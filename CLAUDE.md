@@ -2570,6 +2570,7 @@ pages. HQ is where Luke asks for them and approves them. Spec: badscandal-hq `kn
   "The Notebook (2004)") and `scene`, never `land_line` (a lyric) or `dialogue` (the film's lines). Make shows
   Tone only while Dialogue scene is ticked, Footage for Dialogue scene and Movie card, and says dialogue
   scenes are about 30 s whatever length is picked. Script hash only (cache name stays `bs-hq-v20`).
+
 ## HQ motion (28 Nov 2026)
 
 Luke: make /hq "look modern and cool", the CRT wordmark out ("it looks cheap"). Spec and plan:
