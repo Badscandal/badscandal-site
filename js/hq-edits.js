@@ -1,12 +1,13 @@
-/* Social Farm › Edits (25 Nov 2026). The edit machine's screens: Review (watch, approve, reject, undo),
-   Make (ask the cloud for edits), Jobs, Stock, Scores. Server: /api/edits/* (netlify/functions/edits.mjs).
+/* Social Farm › Edits (25 Nov 2026). The edit machine's screens: Review (watch, approve, reject, undo;
+   how it's learning folds in at the top), Make (ask the cloud for movie dialogue edits), Jobs.
+   28 Nov 2026 (Luke): simpler; movie edits only (romance first); a rejected card gets a red border. Server: /api/edits/* (netlify/functions/edits.mjs).
    Shown only in the Social Farm workspace, behind the Farm | Edits switch. Phone first: 44 px targets.
    ?sample=1 shows made-up edits and saves nothing. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab";
-  var state = { tab: "farm", sub: "review", overview: null, review: null, stock: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", whyOther: false };
+  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", whyOther: false };
   var observer = null;
 
   function esc(s) {
@@ -71,14 +72,15 @@
   }
   function loadSub() {
     var sub = state.sub;
-    if (sub === "review") get("review").then(function (res) { state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read 1 Review." }; count(); if (state.sub === "review") draw(); });
-    if (sub === "stock") get("stock").then(function (res) { state.stock = res && res.s === 200 ? res.j : { error: (res && res.j && res.j.error) || "Couldn't read the stock." }; if (state.sub === "stock") draw(); });
-    if (sub === "scores") get("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : { error: (res && res.j && res.j.error) || "Couldn't read the scores." }; if (state.sub === "scores") draw(); });
+    if (sub === "review") {
+      get("review").then(function (res) { state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read 1 Review." }; count(); if (state.sub === "review") draw(); });
+      get("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : null; if (state.sub === "review") learnPatch(); });
+    }
     if (sub === "jobs") get("jobs").then(function (res) { if (res && res.s === 200 && state.overview && !state.overview.error) { state.overview.jobs = res.j.jobs; } if (state.sub === "jobs") draw(); });
   }
 
   /* ---------- drawing ---------- */
-  var SUBS = [["review", "Review"], ["make", "Make"], ["jobs", "Jobs"], ["stock", "Stock"], ["scores", "Scores"]];
+  var SUBS = [["review", "Review"], ["make", "Make"], ["jobs", "Jobs"]];
   function draw() {
     var body = $("editsBody");
     if (!body) return;
@@ -92,9 +94,7 @@
     if (ov && ov.error) h += '<p class="ednote edwarn">' + esc(ov.error) + "</p>";
     if (state.sub === "review") h += reviewHtml();
     else if (state.sub === "make") h += makeHtml(ov);
-    else if (state.sub === "jobs") h += jobsHtml(ov);
-    else if (state.sub === "stock") h += stockHtml(state.stock);
-    else h += scoresHtml(state.scores);
+    else h += jobsHtml(ov);
     body.innerHTML = h;
     if (state.sub === "review") watchVideos(body);
     if (state.sub === "make") estimate();
@@ -108,12 +108,19 @@
     var open = items.filter(function (it) { return !state.decided[it.id] || state.decided[it.id].undoUntil > Date.now(); });
     var list = open.slice(0, state.shown);
     var pending = list.filter(function (it) { return !state.decided[it.id]; });
-    var h = '<p class="edhead">' + headText() + "</p>";
+    var h = '<div id="edLearn">' + learnHtml() + "</div>" + '<p class="edhead">' + headText() + "</p>";
     h += '<div class="edgrid">' + list.map(card).join("") + "</div>";
     if (open.length > list.length) h += '<button type="button" class="copybtn edmore" data-emore="1">Show ' + Math.min(12, open.length - list.length) + " more</button>";
     if (pending.length > 1) h += '<button type="button" class="sendbtn edall" data-eall="1"' + (state.busy ? " disabled" : "") + ">" + (state.allArm ? "Tap again to approve all " + pending.length : "Approve all " + pending.length + " on screen") + "</button>";
     return h;
   }
+  /* How it's learning (was the Scores tab): one line, tap for the detail */
+  function learnHtml() {
+    var s = state.scores;
+    if (!s || s.error || !s.total) return "";
+    return '<details class="fold edlearn"><summary>How it\'s learning: ' + (s.rate == null ? "—" : esc(s.rate) + "%") + " approved · " + esc(s.total) + " decisions</summary>" + scoresHtml(s) + "</details>";
+  }
+  function learnPatch() { var el = $("edLearn"); if (el) el.innerHTML = learnHtml(); }
   function headText() {
     return (state.review || []).filter(function (it) { return !state.decided[it.id]; }).length + " waiting · newest first · tap a video for sound";
   }
@@ -125,7 +132,7 @@
   function acts(it) {
     var d = state.decided[it.id];
     if (d) {
-      return '<p class="edstate">' + (d.choice === "approve" ? "✓ Approved" : "Rejected: " + esc(d.label)) + (d.saving ? '<span class="edsaving"> · saving…</span>' : "") + "</p>" +
+      return '<p class="edstate">' + (d.choice === "approve" ? "✓ Approved" : "✗ Rejected · " + esc(d.label)) + (d.saving ? '<span class="edsaving"> · saving…</span>' : "") + "</p>" +
         (d.saving ? "" : '<button type="button" class="copybtn" data-eundo="' + esc(it.id) + '">Undo</button>');
     }
     if (state.why === it.id && state.whyOther) {
@@ -161,51 +168,37 @@
     if (head) head.textContent = headText();
   }
 
+  /* Make (28 Nov 2026): movie dialogue edits only. Song, how many, tone, genre (romance first), language. */
   function makeHtml(ov) {
     if (!ov) return '<p class="ednote">Loading…</p>';
     if (ov.error) return "";
     var songs = ov.songs || [];
     if (!songs.length) return '<div class="wscard"><p>No song is ready yet. A song can be made once its folder in Drive has <b>timings.json</b> (0 Songs/&lt;song&gt;/).</p></div>';
-    var h = '<form class="wscard edmake" id="edMake"><h3>Make edits</h3>';
+    var genres = ov.footage || [];
+    var first = genres.some(function (g) { return g.key === "romance"; }) ? "romance" : (genres[0] && genres[0].key);
+    var h = '<form class="wscard edmake" id="edMake"><h3>Make movie edits</h3>';
     h += '<label>Song<select name="song">' + songs.map(function (s) { return '<option value="' + esc(s.slug) + '">' + esc(s.title) + "</option>"; }).join("") + "</select></label>";
-    h += '<fieldset class="edstyles"><legend>Styles</legend>' + (ov.styles || []).map(function (s, i) {
-      return '<label class="edcheck"><input type="checkbox" name="styles" value="' + esc(s.key) + '"' + (s.key === "movie-dialogue" ? " checked" : "") + "><span><b>" + esc(s.label) + "</b> " + esc(s.hint) + "</span></label>";
-    }).join("") + "</fieldset>";
-    /* 26 Nov 2026: dialogue scenes. Tone only while Dialogue scene is ticked; Footage for Dialogue scene and Movie card. */
-    h += '<fieldset class="edchoice" id="edTone" hidden><legend>Tone</legend>' + (ov.tones || []).map(function (t, i) {
+    h += '<label>How many<input name="n" type="number" inputmode="numeric" min="1" max="' + esc(ov.maxEdits || 50) + '" value="10"></label>';
+    h += '<fieldset class="edchoice"><legend>Tone</legend>' + (ov.tones || []).map(function (t, i) {
       return '<label class="edcheck"><input type="radio" name="tone" value="' + esc(t.key) + '"' + (i === 0 ? " checked" : "") + "><span>" + esc(t.label) + "</span></label>";
     }).join("") + '<p class="ednote edsmall">Mix takes turns: heartbreak, then sensual.</p></fieldset>';
-    h += '<fieldset class="edchoice" id="edFootage" hidden><legend>Footage</legend>' + (ov.footage || []).map(function (f) {
-      return '<label class="edcheck"><input type="radio" name="footage" value="' + esc(f.key) + '"' + (f.key === "all" ? " checked" : "") + "><span>" + esc(f.label) + "</span></label>";
-    }).join("") + "</fieldset>";
-    h += '<label>How many<input name="n" type="number" inputmode="numeric" min="1" max="' + esc(ov.maxEdits || 50) + '" value="10"></label>';
+    h += '<label>Genre<select name="footage">' + genres.map(function (g) {
+      return '<option value="' + esc(g.key) + '"' + (g.key === first ? " selected" : "") + ">" + esc(g.label) + "</option>";
+    }).join("") + "</select></label>";
     h += '<label>Language<select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '">' + esc(l.label) + "</option>"; }).join("") + "</select></label>";
-    h += '<fieldset class="edlen"><legend>Length</legend>' + (ov.seconds || [15, 31]).map(function (s, i) {
-      return '<label class="edcheck"><input type="radio" name="seconds" value="' + s + '"' + (i === 0 ? " checked" : "") + "><span>" + s + " seconds</span></label>";
-    }).join("") + '<p class="ednote edsmall" id="edSceneLen" hidden>Dialogue scenes are about 30 seconds whatever length you pick: the film scene sets it.</p></fieldset>';
     h += '<p class="edest" id="edEst"></p>';
     if (!ov.cloud) h += '<p class="ednote">The cloud worker isn\'t switched on yet: a job waits for it.</p>';
     h += '<button class="sendbtn" type="submit"' + (sample() || (ov.drive && !ov.drive.ok) ? " disabled" : "") + ">Make</button>";
     h += '<p class="ferr" id="edMakeErr" hidden></p><p class="fok" id="edMakeOk" role="status"></p></form>';
     return h;
   }
-  function ticked(f) { return [].map.call(f.querySelectorAll('input[name="styles"]:checked'), function (i) { return i.value; }); }
   function picked(f, name, dflt) { return (f.querySelector('input[name="' + name + '"]:checked') || { value: dflt }).value; }
-  /* Shows Tone and Footage only for the styles they're for, then the estimate (the same rule as the
-     server's estimateMinutes: edits shared evenly between the styles, a dialogue scene counts as 31 s). */
+  /* The same rule as the server's estimateMinutes for dialogue scenes (about 31 s each). */
   function estimate() {
     var f = $("edMake"), out = $("edEst");
     if (!f || !out) return;
-    var styles = ticked(f), dlg = styles.indexOf("movie-dialogue") >= 0;
-    var tone = $("edTone"), foot = $("edFootage"), len = $("edSceneLen");
-    if (tone) tone.hidden = !dlg;
-    if (foot) foot.hidden = !(dlg || styles.indexOf("movie-card") >= 0);
-    if (len) len.hidden = !dlg;
     var n = Math.max(0, Math.min(50, parseInt(f.elements.n.value, 10) || 0));
-    var secs = picked(f, "seconds", "15");
-    var list = styles.length ? styles : [""], tenths = 0;
-    list.forEach(function (st) { tenths += st === "movie-dialogue" || secs === "31" ? 11 : 6; });
-    var mins = Math.ceil((30 * list.length + n * tenths) / (10 * list.length));
+    var mins = Math.ceil((30 + n * 11) / 10);
     out.textContent = n ? "About " + mins + " cloud minutes for " + n + (n === 1 ? " edit." : " edits.") : "";
   }
 
@@ -217,19 +210,6 @@
       var bad = j.state === "failed";
       return '<article class="wscard edjob' + (bad ? " bad" : "") + '"><p class="edjw">' + esc(j.words) + "</p><p>" + esc(songTitle(j.song)) + " · " + esc(j.line || (j.styles || []).map(styleWord).join(", ")) + " · " + esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s · " + esc((j.lang || "").toUpperCase()) + '</p><p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + " cloud minutes" : "") + "</p></article>";
     }).join("") + "</div>";
-  }
-
-  function stockHtml(s) {
-    if (!s) return '<p class="ednote">Loading…</p>';
-    if (s.error) return '<p class="ednote edwarn">' + esc(s.error) + "</p>";
-    var h = '<div class="wscard"><h3>Films waiting to be chopped</h3><p class="ednum">' + esc(s.filmsWaiting == null ? "not read" : s.filmsWaiting) + "</p><p>Drop films in 0 Clips/Movies. They're chopped every night.</p></div>";
-    if (!s.reported) h += '<p class="ednote">The cloud worker hasn\'t counted the clips yet. It does after each run.</p>';
-    h += (s.songs || []).map(function (r) {
-      var per = r.per ? Object.keys(r.per).map(function (k) { return '<li><span>' + esc(styleWord(k === "vibe" ? "vibe-bigword" : k).replace("Big word", "Vibe styles")) + '</span><b class="' + (r.per[k] < ((state.overview && state.overview.lowStock) || 30) ? "edlow" : "") + '">' + esc(r.per[k]) + " unused</b></li>"; }).join("") : "<li>Not counted yet.</li>";
-      return '<div class="wscard"><h3>' + esc(r.title) + '</h3><ul class="edrows">' + per + "</ul>" + (r.warn ? '<p class="edwarn">' + esc(r.warn) + "</p>" : "") + "</div>";
-    }).join("");
-    if (s.at) h += '<p class="dmeta">Counted ' + esc(when(new Date(s.at).toISOString())) + "</p>";
-    return h;
   }
 
   function onlyScenes(j) { return !!(j.styles && j.styles.length === 1 && j.styles[0] === "movie-dialogue"); }
@@ -396,9 +376,8 @@
     var err = $("edMakeErr"), ok = $("edMakeOk");
     err.hidden = true; ok.textContent = "";
     if (sample()) { err.hidden = false; err.textContent = "Sample: nothing is saved."; return; }
-    var styles = ticked(f), dlg = styles.indexOf("movie-dialogue") >= 0;
-    var body = { song: f.elements.song.value, styles: styles, n: parseInt(f.elements.n.value, 10), lang: f.elements.lang.value, seconds: parseInt(picked(f, "seconds", "15"), 10),
-      tone: dlg ? picked(f, "tone", "") : "", footage: dlg || styles.indexOf("movie-card") >= 0 ? picked(f, "footage", "all") : "all" };
+    var body = { song: f.elements.song.value, styles: ["movie-dialogue"], n: parseInt(f.elements.n.value, 10), lang: f.elements.lang.value, seconds: 31,
+      tone: picked(f, "tone", ""), footage: f.elements.footage ? f.elements.footage.value : "romance" };
     var btn = f.querySelector('button[type="submit"]');
     btn.disabled = true; btn.textContent = "Sending…";
     post("jobs", body).then(function (res) {
@@ -415,8 +394,8 @@
   document.addEventListener("hq:refreshed", function () { if (inFarm() && state.tab === "edits" && state.sub !== "review") loadSub(); });
   document.addEventListener("visibilitychange", function () { if (document.hidden) stopVideos(); });
 
-  try { state.tab = localStorage.getItem(TAB_KEY) === "edits" ? "edits" : "farm"; } catch (e) {}
-  try { var s = localStorage.getItem(SUB_KEY); if (/^(review|make|jobs|stock|scores)$/.test(s || "")) state.sub = s; } catch (e) {}
+  try { state.tab = localStorage.getItem(TAB_KEY) === "farm" ? "farm" : "edits"; } catch (e) {}
+  try { var s = localStorage.getItem(SUB_KEY); if (/^(review|make|jobs)$/.test(s || "")) state.sub = s; } catch (e) {}
   window.HQEdits = { apply: applyTab, state: function () { return state; } };
   applyTab();
 })();

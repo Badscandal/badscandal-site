@@ -1422,7 +1422,7 @@ body.ws-on main{margin-left:0;max-width:none}
 .farmtabs button,.edsubs button{flex:1;min-height:44px;padding:8px 12px;border-radius:999px;border:.5px solid var(--glass-line);background:transparent;color:var(--uv);font:600 15px/1.2 var(--sans, sans-serif);cursor:pointer}
 .farmtabs button[aria-selected="true"],.edsubs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .edcount{display:inline-block;min-width:22px;padding:1px 7px;margin-left:4px;border-radius:999px;background:var(--red-deep, #8D060C);color:#fff;font:700 13px/18px var(--sans, sans-serif)}
-.edsubs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0 0 12px}
+.edsubs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 12px}
 .edsubs button{padding:8px 2px;font-size:14px}
 #workspace .ednote{color:var(--uv);margin:0 0 12px}
 #workspace .edwarn{color:var(--amber, #FBBF24)}
@@ -1434,6 +1434,11 @@ body.ws-on main{margin-left:0;max-width:none}
 .edcard.done{opacity:.62}
 .edcard.ok{opacity:1;border:2px solid #22c55e;box-shadow:0 0 0 1px rgba(34,197,94,.25),0 0 18px rgba(34,197,94,.18)}
 #workspace .edcard.ok .edstate{color:#4ade80}
+/* 28 Nov 2026 (Luke): anything rejected gets a red border */
+.edcard.no{opacity:1;border:2px solid #ef4444;box-shadow:0 0 0 1px rgba(239,68,68,.25),0 0 18px rgba(239,68,68,.18)}
+#workspace .edcard.no .edstate{color:#f87171}
+#workspace .edlearn{margin:0 0 12px}
+#workspace .edlearn summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--uv);font-weight:600}
 .edsaving{font-weight:500;color:var(--uv)}
 .ednotein{width:100%;box-sizing:border-box;min-height:64px;padding:8px 10px;border-radius:12px;border:1px solid var(--glass-line);background:transparent;color:var(--paper);font:500 16px var(--sans, sans-serif);resize:vertical}
 .edvid{position:relative;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#000;cursor:pointer}
@@ -2088,7 +2093,7 @@ body.ws-on main{margin-left:0;max-width:none}
   </section>
 <section class="card" id="workspace" hidden>
   <p class="wsnote" id="farmNote" hidden>Farm accounts are kept separate from the official BADSCANDAL accounts and ad accounts.</p>
-  <div class="farmtabs" id="farmTabs" role="tablist" aria-label="Social Farm" hidden><button type="button" role="tab" data-ft="farm" aria-selected="true">Farm</button><button type="button" role="tab" data-ft="edits" aria-selected="false">Edits <span class="edcount" id="editsCount" hidden></span></button></div>
+  <div class="farmtabs" id="farmTabs" role="tablist" aria-label="Social Farm" hidden><button type="button" role="tab" data-ft="farm" aria-selected="false">Farm</button><button type="button" role="tab" data-ft="edits" aria-selected="true">Edits <span class="edcount" id="editsCount" hidden></span></button></div>
   <div id="editsBody" hidden></div>
   <div id="wsBody"></div>
 </section>
@@ -2166,19 +2171,19 @@ body.ws-on main{margin-left:0;max-width:none}
   }, 400);
 })();
 </script>
-<script src="js/crt.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-lib.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-chart.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-growth.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-look.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-staff.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-phone.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-shell.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-workspaces.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-edits.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-app.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-cmd.js?v=b0aee04d45ab" defer></script>
-<script src="js/hq-pages.js?v=b0aee04d45ab" defer></script>
+<script src="js/crt.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-lib.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-chart.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-growth.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-look.js?v=438dd93e17a2" defer></script>
+<script src="js/hq.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-staff.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-phone.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-shell.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-workspaces.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-edits.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-app.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-cmd.js?v=438dd93e17a2" defer></script>
+<script src="js/hq-pages.js?v=438dd93e17a2" defer></script>
 </body>
 </html>

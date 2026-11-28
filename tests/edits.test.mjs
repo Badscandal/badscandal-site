@@ -155,8 +155,9 @@ test("a dialogue recipe reads well on the review card and keeps its tone and fil
   assert.equal(r.film, "the-notebook-2004-1");
   assert.equal(r.scene, "the-notebook-2004-1/s003");
   for (const k of ["land_line", "dialogue", "shots", "variant"]) assert.equal(r[k], undefined, k + " is not kept (lyrics and film lines stay in Drive)");
-  assert.equal(E.recipeLine(r), "touchme · Dialogue scene · Heartbreak · The Notebook (2004) · caption from the film · night-blue");
-  assert.equal(E.recipeLine({ ...r, tone: "sensual", film: "one-tree-hill-s08e04-we-all-fall-down", hook: { id: "late-night", text: "x" } }), "touchme · Dialogue scene · Sensual · One Tree Hill S08E04 · hook late-night · night-blue");
+  /* 28 Nov 2026 (Luke: simpler): a dialogue card says just the film and the tone */
+  assert.equal(E.recipeLine(r), "The Notebook (2004) · Heartbreak");
+  assert.equal(E.recipeLine({ ...r, tone: "sensual", film: "one-tree-hill-s08e04-we-all-fall-down", hook: { id: "late-night", text: "x" } }), "One Tree Hill S08E04 · Sensual");
   assert.equal(E.filmWords("the-notebook-2004-1"), "The Notebook (2004)");
   assert.equal(E.filmWords("titanic-1997-1080"), "Titanic (1997)");
   assert.equal(E.filmWords("la-la-land"), "La La Land");
@@ -540,11 +541,45 @@ test("a decision logs what the machine needs to learn: film, scene, tone, captio
   assert.equal(old.S, null);
 });
 
-/* 27 Nov 2026 (Fable review): the Make form pre-ticked Big word and Movie card, the style Luke rejected.
-   Only Dialogue scene, the one he approves, starts ticked. */
-test("the Make form starts with only Dialogue scene ticked", () => {
+/* 28 Nov 2026 (Luke): "make it simpler, easier to use, and anything that gets rejected gets a red bar around it".
+   The machine makes movie dialogue edits only now (romance first), and learns from his approvals and rejections. */
+test("Review: a rejected card gets a red border (approved stays green)", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const form = js.slice(js.indexOf('name="styles"') - 200, js.indexOf('name="styles"') + 200);
-  assert.match(form, /s\.key === "movie-dialogue" \? " checked"/);
-  assert.doesNotMatch(form, /i === 0|"movie-card" \?/);
+  const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
+  assert.match(html, /\.edcard\.no\{[^}]*border:2px solid #ef4444/);
+  assert.match(html, /\.edcard\.ok\{[^}]*border:2px solid #22c55e/);
+  assert.match(js, /"no"\)/, "a rejected card has the class no");
+});
+
+test("Edits has three screens: Review, Make, Jobs; the scores fold into Review", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
+  assert.match(js, /var SUBS = \[\["review", "Review"\], \["make", "Make"\], \["jobs", "Jobs"\]\];/);
+  assert.match(js, /How it's learning/);
+  assert.doesNotMatch(js, /function stockHtml/);
+  assert.match(js, /\^\(review\|make\|jobs\)\$/, "an old saved Stock or Scores tab opens Review");
+  assert.match(html, /\.edsubs\{display:grid;grid-template-columns:repeat\(3,/);
+});
+
+test("Make is for movie dialogue edits only: song, how many, tone, genre (romance first), language", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const form = js.slice(js.indexOf("function makeHtml"), js.indexOf("function jobsHtml"));
+  assert.doesNotMatch(form, /name="styles"|name="seconds"/, "no style boxes and no length choice");
+  assert.match(form, /name="tone"/);
+  assert.match(form, /name="footage"/);
+  assert.match(form, /=== "romance"/, "romance films first");
+  const submit = js.slice(js.indexOf('f.id !== "edMake"'));
+  assert.match(submit, /styles: \["movie-dialogue"\]/);
+  assert.match(submit, /seconds: 31/);
+});
+
+test("Social Farm opens on Edits unless Farm was the last one picked", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(js, /localStorage\.getItem\(TAB_KEY\) === "farm" \? "farm" : "edits"/);
+});
+
+test("Farm: the long forms sit behind + Add account and + Add post", () => {
+  const js = readFileSync(new URL("../js/hq-workspaces.js", import.meta.url), "utf8");
+  assert.match(js, /<summary>\+ Add account<\/summary>/);
+  assert.match(js, /<summary>\+ Add post<\/summary>/);
 });

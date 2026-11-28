@@ -292,12 +292,8 @@ const toneLabel = (key) => (TONES.find((t) => t.key && t.key === key) || { label
 
 export function recipeLine(r) {
   if (!r || !r.style) return "Recipe not read yet";
-  if (r.style === DIALOGUE) {
-    const bits = [r.song, styleLabel(r.style), toneLabel(r.tone), filmWords(r.film)];
-    if (r.hook && r.hook.id === "quote") bits.push("caption from the film");
-    else if (r.hook && r.hook.id && r.hook.id !== "none") bits.push("hook " + r.hook.id);
-    if (r.grade) bits.push(r.grade);
-    return bits.filter(Boolean).join(" · ");
+  if (r.style === DIALOGUE) {   /* 28 Nov 2026 (Luke: simpler): just the film and the tone */
+    return [filmWords(r.film), toneLabel(r.tone)].filter(Boolean).join(" · ") || r.song || "";
   }
   const bits = [r.song, styleLabel(r.style) + (r.variant && r.variant !== "plain" ? " (" + r.variant + ")" : "")];
   if (r.hook && r.hook.id && r.hook.id !== "none") bits.push("hook " + r.hook.id);
