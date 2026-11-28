@@ -62,6 +62,8 @@ card bodies only — and ours are grey.
    scrubbing, the cart — all hand-rolled on purpose. Keep it that way.
 3. **Every animation respects `prefers-reduced-motion`.** Check the
    existing patterns before adding motion.
+   **Exception: /hq** (Luke, 28 Nov 2026: "that rule doesn't apply because only me and lilian will use it
+   and we will never turn off motion"). HQ motion needs no reduced-motion fallback; the public site keeps the rule.
 4. **Brand voice is blunt and a bit rude.** "Wear the trouble." /
    "Nothing in here yet. Fix that." Never corporate, never sanitised.
    Swearing on the site is deliberately assembled in JS (see `.bs-swear`)
@@ -2568,3 +2570,22 @@ pages. HQ is where Luke asks for them and approves them. Spec: badscandal-hq `kn
   "The Notebook (2004)") and `scene`, never `land_line` (a lyric) or `dialogue` (the film's lines). Make shows
   Tone only while Dialogue scene is ticked, Footage for Dialogue scene and Movie card, and says dialogue
   scenes are about 30 s whatever length is picked. Script hash only (cache name stays `bs-hq-v20`).
+## HQ motion (28 Nov 2026)
+
+Luke: make /hq "look modern and cool", the CRT wordmark out ("it looks cheap"). Spec and plan:
+`docs/superpowers/specs/2026-11-28-hq-motion-design.md`, `docs/superpowers/plans/2026-11-28-hq-motion.md`.
+* **The contract:** `js/hq-motion.js` puts `m-enter` on the shown `.view` for 1 s (tab change, the shell shown,
+  the first data when the view opened on placeholders) and fires `hq:view` {tab, view, again}. EVERY entrance
+  rule in hq.html sits under `.view.m-enter`, with fill-mode `backwards`, so the 5-minute refresh and board
+  reloads never replay it. CSS lives between the `MOTION A` / `MOTION B` markers; the 16px field rule stays last.
+* **A (look):** static wordmark `.wm` (crt.js is not loaded by HQ; the public site still uses it), staggered
+  card entrance + scroll reveal (deep links only fade), sliding nav pill `.nav-ind`, springy sheets, press
+  scale .97, `.ph` sweep, `#topProgress` via `HQMotion.busy`, and `HQMotion.done(card)` (check + fold, 660 ms)
+  run only after an answer SAVED, before the reload.
+* **B (numbers):** `js/hq-numbers.js` odometer (`HQLib.odoParts` / `odoPlan`; rolls on first show and on a
+  changed value only; hooks in drawSheet / drawOverview / hq-pages show / hq-phone drawHome), chart line
+  wipe + area fade + glowing tip, `hq-chart` `opts.fit` for running totals only, Upcoming bar fill / Radar
+  flip / release-day edge (accent, never red), disputes stage highlight.
+* **No reduced-motion fallbacks on HQ** (rule 3's exception). Safari on the iPhone was not tested by the
+  builders (Chrome only): the odometer, chart wipe and release-day edge are the parts to look at there.
+

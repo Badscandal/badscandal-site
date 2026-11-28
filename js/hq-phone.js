@@ -150,6 +150,9 @@
     var h = V.homeHtml({ pulse: pulse, decision: decision, milestones: miles, hero: hero, kpis: kpis });
     h += mondayHtml(board);
     el.innerHTML = h;
+    /* 28 Nov 2026 (HQ motion): "11 need you · 9 to check" rolls the first time it is on screen and when the count
+       changes (after an answer it ticks down); a redraw with the same count does nothing (js/hq-numbers.js) */
+    if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(el);
     var ads = $("adsGauge");
     if (ads) ads.innerHTML = gaugeHtml(L.spendGauge(sheet && sheet.money && sheet.money.cap));
   }
@@ -233,10 +236,20 @@
     nSend(x, act, text).then(function (res) {
       b.disabled = false;
       if (res && res.s === 200 && res.j && res.j.ok !== false) {
-        if (card) card.classList.add("gone");
         delete nOpen[key]; delete nDraft[key];
         try { document.dispatchEvent(new CustomEvent("hq:decided", { detail: { ok: true, id: x.id } })); } catch (e) {}
-        if (window.HQStaff && HQStaff.reload) HQStaff.reload(true);
+        /* 28 Nov 2026 (motion, Luke: "modern and cool"): the answer is saved, so the card draws its check and
+           folds away (HQMotion.done, 660ms) and only THEN is it hidden and the list asked for again; when the
+           fresh list is drawn the count at the top rolls down to its new number. Only here: an answer that did
+           not save shows its sentence below and the card stays as it was. */
+        var fin = function () {
+          if (card) card.classList.add("gone");
+          var again = window.HQStaff && HQStaff.reload ? HQStaff.reload(true) : null;
+          var roll = function () { var N = window.HQNumbers; if (N && N.scan) N.scan(); };
+          if (again && again.then) again.then(roll, function () {});
+        };
+        var M = window.HQMotion;
+        if (M && M.done) M.done(card).then(fin, fin); else fin();
         return;
       }
       nErr(key, (res && res.j && res.j.error) || "That didn't send. Nothing changed.");

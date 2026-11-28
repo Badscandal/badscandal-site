@@ -17,7 +17,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Figtree:wght@300..900&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,900&text=BADSCANDAL&display=swap" rel="stylesheet">
 <!-- BADSCANDAL HQ: THE one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here). Stand-alone
      (no site.css, no main.js). Login here: the same password, cookie and lockout as before
      (/api/admin/login). Sheet side: js/hq.js + /api/hq/data. Page-visit side: js/hq.js (Today, Songs,
@@ -298,14 +297,10 @@ table.stack td:first-child::before,table.stack td.empty::before{content:none}
 body{font-size:15px;line-height:1.45}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 :focus-visible{outline:2px solid var(--paper);outline-offset:2px}
-/* header: the CRT wordmark, the one range control, refresh */
+/* header: the wordmark (plain type since 28 Nov 2026, its rules are in MOTION A below), the one range control, refresh */
 .hdr{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;min-height:var(--hdr);padding:8px 16px;padding-top:calc(8px + env(safe-area-inset-top));
   background:rgba(5,5,5,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--ink-3)}
 .mark{display:flex;align-items:center;gap:8px;text-decoration:none;min-width:0;flex:none}
-.crt-hq{width:132px}
-.crt-hq canvas{display:block;width:100%;height:26px}
-.crt-hq .crt-fallback{display:block;margin:0;font-family:"Archivo",Helvetica,Arial,sans-serif;font-weight:900;font-variation-settings:"wdth" 125,"wght" 900;font-size:19px;line-height:26px;letter-spacing:-.01em;color:var(--paper)}
-.crt-hq .crt-fallback[hidden]{display:none}
 .hq-tag{font:500 13px var(--mono);letter-spacing:.14em;color:var(--muted)}
 .hdr-tools{margin-left:auto;display:flex;align-items:center;gap:8px}
 .rangebox{position:relative}
@@ -346,6 +341,10 @@ main{max-width:1100px;padding:20px 16px calc(96px + env(safe-area-inset-bottom))
 .livebar .lbl{font-size:13px;letter-spacing:.06em}
 /* views: one tab at a time */
 .view[hidden]{display:none !important}
+/* 28 Nov 2026: a tab's id is also its address (#today), so on opening the browser jumped down to the section and
+   HQ started part way down with the header hidden. The jump now lands at the top (cards inside keep their own
+   deep links: #songs/touchme scrolls to the card, not the view). */
+.view{scroll-margin-top:100000px}
 /* ---------- Today, the new look ---------- */
 #today{background:none;border:0;padding:0}
 .vhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:2px 0 14px}
@@ -390,7 +389,6 @@ a.t-card:hover{border-color:var(--ink-4)}
 @media(min-width:1100px){.tgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.t-cap{grid-column:span 2}}
 /* desktop: the left rail */
 @media(min-width:1180px){
-  .crt-hq{width:164px}.crt-hq canvas{height:30px}.crt-hq .crt-fallback{font-size:23px;line-height:30px}
   .nav{top:var(--hdr);bottom:0;right:auto;width:220px;flex-direction:column;justify-content:flex-start;gap:2px;padding:14px 10px;border-top:0;border-right:1px solid var(--ink-3);background:var(--ink)}
   .nav a,.nav button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;min-height:46px;padding:0 14px;border-radius:12px;font-size:15px}
   .nav .x{display:flex}.nav .nav-more{display:none}
@@ -450,7 +448,7 @@ a.t-card:hover{border-color:var(--ink-4)}
 #shell .tile.pulse{border-color:var(--red);transition:border-color .3s}
 #shell .duty small,#shell td small,#shell .kv small{font-size:13px}
 /* small phones: the header must fit (wordmark, range, health, refresh) */
-@media(max-width:439px){.hdr{gap:8px;padding-left:12px;padding-right:12px}.hq-tag{display:none}.crt-hq{width:112px}.crt-hq .crt-fallback{font-size:16px}
+@media(max-width:439px){.hdr{gap:8px;padding-left:12px;padding-right:12px}
   .rangebox select{padding:0 28px 0 12px;font-size:14px}.rangebox::after{right:12px}.hdr-tools{gap:6px}}
 
 /* ================= Stage 2: Today as a morning briefing ================= */
@@ -1042,7 +1040,6 @@ a.t-card:hover,button.t-card:hover,#shell a.tile:hover{border-color:var(--accent
 @media(max-width:439px){
   .hdr{gap:6px;padding-left:10px;padding-right:10px}
   .hdr-tools{gap:6px}
-  .crt-hq{width:96px}.crt-hq .crt-fallback{font-size:14px}
   .rangebox select{padding:0 26px 0 12px;font-size:14px}.rangebox::after{right:11px}
 }
 .brief{padding:20px 22px;margin:0 0 10px;border-radius:var(--r-tile);background:var(--glass);border:.5px solid var(--glass-line);
@@ -1857,8 +1854,173 @@ button.rc-chip:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
 body[data-view="releases"] .rangebox,body[data-view="team"] .rangebox,body[data-view="profiles"] .rangebox,
 body[data-view="releases"] #rangeCustom,body[data-view="team"] #rangeCustom,body[data-view="profiles"] #rangeCustom{display:none}
 /* ==== MOTION A: look and feel (js/hq-motion.js, 28 Nov 2026) ==== */
+/* 28 Nov 2026 (Luke: "lets remove the CRT wordmark it looks cheap, it doesn't need to feel badscandal it just
+   needs to look modern and cool"). This block is the LOOK of HQ's motion; js/hq-motion.js only says when.
+   What binds it (tests/hq-motion.test.mjs):
+   - only transform, opacity, clip-path and stroke-dashoffset move (one exception: an answered card folding away);
+   - every animation fills backwards, so nothing is left on an element once it has played;
+   - every entrance sits under .view.m-enter, a class a view carries for one second after it is shown. A redraw
+     of the numbers (the 5-minute refresh, an answer) therefore never replays one;
+   - nothing is hidden waiting for a script: if js/hq-motion.js never runs, the page is simply still.
+   HQ has no reduced-motion versions (Luke: only he and Lilian use it). The public site keeps its own. */
+:root{--m-out:cubic-bezier(.22,1,.36,1);--m-pop:cubic-bezier(.34,1.56,.64,1);--m-spring:cubic-bezier(.32,1.36,.54,1)}
+
+/* the wordmark: plain type where the CRT canvas was. Same word, same caps (the logo's case is Luke's to change).
+   One sheen crosses it when the shell first shows: a second copy of the word in the accent colours, seen
+   through a slanted window that slides across once (0.3s wait + 0.9s), then never again. */
+.wm{position:relative;display:block;font:800 18px/26px var(--sans);letter-spacing:-.02em;color:var(--paper);white-space:nowrap}
+.wm::after{content:attr(data-t);position:absolute;left:0;top:0;pointer-events:none;background:linear-gradient(100deg,var(--accent),#C4B5FD 55%,#5EEAD4);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  clip-path:polygon(-50% 0,-15% 0,-30% 100%,-65% 100%);animation:m-sheen .9s .3s cubic-bezier(.45,0,.25,1) backwards}
+@keyframes m-sheen{from{clip-path:polygon(-50% 0,-15% 0,-30% 100%,-65% 100%)}to{clip-path:polygon(115% 0,150% 0,135% 100%,100% 100%)}}
+@media(min-width:900px){.wm{font-size:20px}}
+
+/* a view comes in: its blocks rise 10px and fade in, 40ms apart (--i is set on the first 8 by js/hq-motion.js,
+   so the last one starts 280ms in). The view itself never moves: a deep link's jump must land where it aimed.
+   On a deep link (#songs/touchme) the blocks only fade (.m-flat). Further down the page a card rises once as it
+   scrolls into view (.m-rise, taken off again by the script). */
+@keyframes m-in{from{opacity:0;transform:translateY(10px)}}
+@keyframes m-fade{from{opacity:0}}
+.view.m-enter .m-i{animation:m-in .28s var(--m-out) backwards;animation-delay:calc(var(--i,0)*40ms)}
+.view.m-enter.m-flat .m-i{animation-name:m-fade}
+.view .m-rise{animation:m-in .42s var(--m-out) backwards}
+
+/* the nav: ONE pill that slides to where you are (sideways on the phone's bar, down the desktop rail). The
+   script gives it its item's place and size. Until it has, the old pill on the item itself stays (.has-ind);
+   the text colour is still aria-current's. */
+.nav-ind{position:absolute;left:0;top:0;width:0;height:0;z-index:-1;border-radius:24px;background:var(--accent-soft);opacity:0;pointer-events:none;
+  transition:transform .36s cubic-bezier(.3,1.25,.45,1),width .36s var(--m-out),height .36s var(--m-out),opacity .2s ease}
+.nav.has-ind [aria-current="page"],.nav.has-ind .on{background:none;box-shadow:none}
+
+/* sheets: the More sheet springs up, the other two slide up, the scrim fades in. Phones only: on a wide
+   screen the release panel is centred with a transform of its own, so there the panels just fade. The spring
+   overshoots a little; the More sheet carries 48px of its own colour below it so no gap opens under it.
+   Closing (where the browser can ease out something that is being hidden): the sheet drops, the scrim fades. */
+@keyframes m-sheet{from{transform:translateY(100%)}}
+@keyframes m-scrim{from{opacity:0}}
+@keyframes m-panel{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+.scrim:not([hidden]){animation:m-scrim .22s ease-out backwards}
+@media(max-width:899px){
+  .moresheet:not([hidden]){animation:m-sheet .34s var(--m-out) backwards}
+  #moreSheet:not([hidden]){animation:m-sheet .46s var(--m-spring) backwards}
+  #moreSheet::after{content:"";position:absolute;left:0;right:0;top:100%;height:48px;background:inherit}
+}
+@media(min-width:900px){
+  .nav-ind{box-shadow:inset 0 0 0 .5px var(--accent-line)}
+  .hpanel:not([hidden]){animation:m-panel .2s var(--m-out) backwards}
+  .detail:not([hidden]){animation:m-scrim .18s ease-out backwards}
+}
+@supports (transition-behavior:allow-discrete){
+  .scrim{transition:opacity .2s ease,display .2s allow-discrete}
+  .scrim[hidden]{opacity:0;pointer-events:none}
+  @media(max-width:899px){
+    .moresheet{transition:transform .22s cubic-bezier(.4,0,1,1),display .22s allow-discrete}
+    .moresheet[hidden]{transform:translateY(105%);pointer-events:none}
+  }
+}
+
+/* press: anything you tap shrinks a touch and springs back. Never a field (typing must not wobble). The nav
+   items and the cards keep the transitions they already had, with the spring added. */
+#shell button,#shell a,#shell summary{-webkit-tap-highlight-color:transparent}
+button,.chip,.rc-chip,.linkbtn,.iconbtn,[data-tab],.copybtn,.sendbtn,.pf-chip,a.rhero,a.siterow{transition:transform .3s var(--m-pop)}
+.nav a,.nav button{transition:background .2s,color .2s,transform .3s var(--m-pop)}
+a.t-card,button.t-card,#shell a.tile{transition:border-color .2s,transform .3s var(--m-pop)}
+button:not(:disabled):active,.chip:active,.rc-chip:active,.linkbtn:active,.iconbtn:active,[data-tab]:active,.copybtn:active,.sendbtn:active,.pf-chip:active,a.rhero:active,a.siterow:active,a.t-card:active,#shell a.tile:active{transform:scale(.97);transition-duration:.08s}
+
+/* loading: a light sweeps across each placeholder (a transform on a layer of its own, not a moving
+   background). A placeholder is a block whatever tag it is: the <span> ones had no size at all, so those
+   cards WERE blank while loading. While a refresh runs a 2px line glides along the very top and runs out
+   when the answers are in (body.hq-busy, then .hq-busy-end); the refresh icon eases through each turn and
+   finishes the one it is on. */
+.ph{display:block;position:relative;overflow:hidden;animation:none;background:rgba(255,255,255,.07);background:color-mix(in srgb,var(--paper) 8%,transparent)}
+.ph::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(100deg,transparent 15%,rgba(255,255,255,.14) 50%,transparent 85%);background:linear-gradient(100deg,transparent 15%,color-mix(in srgb,var(--paper) 14%,transparent) 50%,transparent 85%);animation:m-sweep 1.5s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes m-sweep{to{transform:translateX(100%)}}
+#topProgress{position:fixed;left:0;right:0;top:0;height:2px;z-index:70;pointer-events:none;opacity:0;transform:scaleX(0);transform-origin:0 50%;background:linear-gradient(90deg,var(--accent),#C4B5FD 60%,#5EEAD4);box-shadow:0 0 10px rgba(165,180,252,.55)}
+body.hq-busy #topProgress{opacity:1;transform:scaleX(.82);transition:transform 2.6s cubic-bezier(.1,.7,.2,1),opacity .15s ease}
+body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:transform .2s ease-out,opacity .2s ease .16s}
+@keyframes m-spin{to{transform:rotate(360deg)}}
+.iconbtn.spin svg{animation:m-spin .85s cubic-bezier(.5,.1,.3,.95) infinite}
+
+/* an answered card (Needs you): the rest of the card dims, a check draws itself in the middle, then the card
+   folds away (.m-collapse: the ONE place a height moves, on one element, once) and the page redraws. Only
+   after the answer was saved: a failed answer never gets here. The accent colour, not green or red. */
+.m-done{position:relative;pointer-events:none}
+.m-done > :not(.m-check){opacity:.2;transition:opacity .2s ease}
+.m-check{position:absolute;inset:0;z-index:2;display:grid;place-items:center}
+.m-check svg{width:52px;height:52px;overflow:visible;animation:m-pop .34s var(--m-pop) backwards}
+.m-check circle{fill:var(--accent-soft);stroke:var(--accent-line);stroke-width:1}
+.m-check path{fill:none;stroke:var(--accent);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;animation:m-draw .26s .12s cubic-bezier(.65,0,.35,1) backwards}
+@keyframes m-pop{from{opacity:0;transform:scale(.6)}}
+@keyframes m-draw{from{stroke-dashoffset:1}}
+.m-collapse{height:0 !important;min-height:0 !important;margin-top:0 !important;margin-bottom:0 !important;padding-top:0 !important;padding-bottom:0 !important;opacity:0;
+  transition:height .26s cubic-bezier(.4,0,.2,1),margin .26s cubic-bezier(.4,0,.2,1),padding .26s cubic-bezier(.4,0,.2,1),opacity .2s ease}
 /* ==== end MOTION A ==== */
 /* ==== MOTION B: numbers and moments (js/hq-numbers.js, 28 Nov 2026) ==== */
+/* 28 Nov 2026 (Luke: "modern and cool", like a polished iOS / Linear app; not retro, not brand-themed).
+   The rules this block keeps (tests/hq-numbers.test.mjs):
+   - an ENTRANCE plays only under .view.m-enter (js/hq-motion.js puts that class on a tab for one second when it is
+     shown, or when the first numbers land), so the 5-minute refresh and a board reload, which redraw innerHTML,
+     never replay it; it holds its first frame with fill-mode backwards and leaves nothing on the view after;
+   - only transform, opacity and clip-path move (plus one registered angle for the release-day edge): no layout;
+   - the only loops are the newest point's glow and the release-day edge; no red here (red = needs attention);
+   - HQ has no reduced-motion fallback, by Luke's decision (only he and Lilian use it). */
+
+/* Rolling numbers (js/hq-numbers.js). Each digit is a column: the digit itself stays real text (so the number
+   still copies and reads plain) but is not painted; what shows is a strip of two turns of 0-9 that slides from
+   --from to --to (places 0..19, HQLib.odoPlan), 30ms apart from the right. The column is cut to one line high. */
+.odo-d{display:inline-block;position:relative;-webkit-text-fill-color:transparent;clip-path:inset(0 -.4em)}
+.odo-d::before{content:"0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";white-space:pre;position:absolute;left:50%;top:0;translate:-50% 0;text-align:center;-webkit-text-fill-color:currentColor;transform:translateY(calc(var(--from,0) * -5%));transition:transform .9s cubic-bezier(.22,1,.36,1);transition-delay:calc(var(--i,0) * 30ms);will-change:transform}
+.odo.go .odo-d::before{transform:translateY(calc(var(--to,0) * -5%))}
+
+/* Charts draw in (js/hq-chart.js). The line and the area are on their own layer over the grid: the layer is wiped in
+   from the left (~700ms) while the grid stays put, then the area fades up under the line. A wipe, not a dash: the
+   line is stretched and non-scaling, and browsers measure a dash on such a line differently. The layer never takes
+   the finger, so the scrub works during and after. */
+.hqchart-ink{position:absolute;inset:0;pointer-events:none}
+@keyframes mb-draw{from{clip-path:inset(-8px 100% -8px -8px)}to{clip-path:inset(-8px -8px -8px -8px)}}
+@keyframes mb-fade{from{opacity:0}}
+@keyframes mb-pop{from{transform:scale(0);opacity:0}}
+.view.m-enter .hqchart-ink{animation:mb-draw .7s cubic-bezier(.65,0,.35,1) backwards}
+.view.m-enter .hqchart-area{animation:mb-fade .45s ease-out .4s backwards}
+/* the newest reading: a soft dot that glows, slowly, for as long as the chart is there (opacity and scale only).
+   It lives in the marks layer (pointer-events:none above). While a finger reads another day the glow rests. */
+.hqchart-tip{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.hqchart.spot .hqchart-tip{background:var(--spot);box-shadow:0 0 8px var(--spot)}
+.hqchart-tip::after{content:"";position:absolute;inset:0;border-radius:50%;background:inherit;animation:mb-glow 2.4s ease-out infinite}
+@keyframes mb-glow{0%{transform:scale(1);opacity:.5}70%{transform:scale(3.6);opacity:0}100%{transform:scale(3.6);opacity:0}}
+.hqchart.is-on .hqchart-tip::after{animation:none;opacity:0}
+.view.m-enter .hqchart-tip{animation:mb-pop .35s cubic-bezier(.34,1.56,.64,1) .6s backwards}
+
+/* Upcoming: the Release Radar countdown. The days number sits on a small tile and flips in when the card appears. */
+.flip{display:inline-block;min-width:1.5em;margin:0 1px;padding:1px 5px;border-radius:6px;background:var(--accent-soft);text-align:center;font-weight:700;font-variant-numeric:tabular-nums;perspective:140px}
+.rc-chip.radar.bad .flip{background:rgba(255,255,255,.18)}
+.flip-n{display:inline-block;transform-origin:50% 100%}
+@keyframes mb-flip{from{transform:rotateX(-92deg);opacity:0}}
+.view.m-enter .flip-n{animation:mb-flip .5s cubic-bezier(.34,1.56,.64,1) .3s backwards}
+/* Upcoming: the bar from 3 weeks out to release day fills up to today when the card appears (--to = today's share
+   of the bar, js/hq-staff.js trackHtml), then the today mark lands. Grey to white, like the today mark: on this
+   card green, amber and the accent each already mean one thing. */
+.rc-fill{position:absolute;left:0;right:0;top:8px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--muted),var(--paper));transform:scaleX(var(--to,0));transform-origin:0 50%}
+@keyframes mb-fill{from{transform:scaleX(0)}}
+.view.m-enter .rc-fill{animation:mb-fill .6s cubic-bezier(.22,1,.36,1) .12s backwards}
+.view.m-enter .rc-today{animation:mb-pop .3s cubic-bezier(.34,1.56,.64,1) .5s backwards}
+/* Upcoming: release day. The card of a song that comes out today gets an edge of light that turns slowly, in the
+   accent colours (never red: red only means "needs attention"). One registered angle turns; the gradient is only
+   ever painted in the 2px ring (the mask cuts the middle out), and it never takes a tap. A browser without
+   @property shows the same edge standing still. */
+@property --mb-turn{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes mb-turn{to{--mb-turn:360deg}}
+#shell .relcard.rc-today-out{position:relative}
+.rc-today-out::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:2px;pointer-events:none;background:conic-gradient(from var(--mb-turn),var(--accent) 0deg,transparent 80deg,transparent 170deg,var(--accent-line) 240deg,var(--paper) 318deg,var(--accent) 360deg);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:mb-turn 8s linear infinite}
+
+/* Disputes: the stage line (opened, submitted, waiting on them, response received, solved). Each stage has its own
+   column (--stages of them, HQLib's dispute card), a thin rail runs over them, lit up to the current stage, and
+   the highlight slides from the start to the current one (--stage) when the tab is shown. */
+.csteps{position:relative;display:grid;grid-template-columns:repeat(var(--stages,5),minmax(0,1fr));gap:0;margin:0 0 12px;padding:12px 0 0}
+.csteps li{padding:0 2px;text-align:center;line-height:1.3;letter-spacing:-.01em}
+.csteps::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--accent-line) calc(var(--stage,0) / var(--stages,5) * 100%),var(--ink-3) 0)}
+.csteps::after{content:"";position:absolute;left:0;top:0;height:3px;width:calc(100% / var(--stages,5));border-radius:3px;background:var(--accent);box-shadow:0 0 10px var(--accent-line);transform:translateX(calc(var(--stage,0) * 100%));transition:transform .5s cubic-bezier(.22,1,.36,1)}
+@keyframes mb-stage{from{transform:translateX(0)}}
+.view.m-enter .csteps::after{animation:mb-stage .6s cubic-bezier(.22,1,.36,1) .15s backwards}
 /* ==== end MOTION B ==== */
 /* No zoom on the phone (26 Nov 2026, Luke: HQ should feel like an app). iOS zooms into any field under 16px when
    it is tapped, so on the phone every input, select and textarea is 16px, whatever rule above set it smaller
@@ -1892,9 +2054,10 @@ body[data-view="releases"] #rangeCustom,body[data-view="team"] #rangeCustom,body
 <p class="boot" id="boot" role="status" hidden>Loading…</p>
 
 <div id="shell" hidden>
+<div id="topProgress" aria-hidden="true"></div>
 <header class="hdr">
   <a class="mark" href="#today" aria-label="BADSCANDAL HQ: Today">
-    <div class="crt crt-hq"><canvas role="img" aria-label="BADSCANDAL"></canvas><span class="crt-fallback" hidden>BADSCANDAL</span></div><span class="hq-tag">HQ</span>
+    <span class="wm" data-t="BADSCANDAL">BADSCANDAL</span><span class="hq-tag">HQ</span>
   </a>
   <div class="hdr-tools">
     <button class="iconbtn cmdbtn" id="cmdBtn" type="button" aria-label="Search HQ (⌘K): jump to any page, song, bot, release or message" title="Jump to any page, song, bot, release or message" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span class="cmdhint" aria-hidden="true">Search<kbd>⌘K</kbd></span></button>
@@ -1909,7 +2072,7 @@ body[data-view="releases"] #rangeCustom,body[data-view="team"] #rangeCustom,body
   </div>
 </header>
 <div class="rangecustom" id="rangeCustom" hidden><label class="sr" for="rFrom">From</label><input type="date" id="rFrom"><label class="sr" for="rTo">To</label><input type="date" id="rTo"></div>
-<nav class="nav" id="nav" aria-label="Sections"><a href="#today" data-tab="today" class="t bar1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M2.5 12H5M19 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></svg><span>Needs you</span></a><a href="#songs" data-tab="songs" class="t bar4"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5.5l11-2.5v12.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/></svg><span>Songs</span></a><a href="#ads" data-tab="ads" class="t x"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l7 4V6l-7 4H4z"/><path d="M17.5 9.5a3.5 3.5 0 0 1 0 5"/></svg><span>Ads</span></a><a href="#pages" data-tab="pages" class="t x"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8.5h8M8 12.5h8M8 16.5h5"/></svg><span>Pages</span></a><a href="#growth" data-tab="growth" class="t x"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17l5.5-5.5 4 4 7.5-7.5"/><path d="M15 8h5.5v5.5"/></svg><span>Growth &amp; Fans</span></a><a href="#profiles" data-tab="profiles" class="t x"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M3.5 16.5l4.2-3.6 2.8 2.4 3.2-2.8 6.3 5.2"/></svg><span>Profiles</span></a><a href="#releases" data-tab="releases" class="t bar2"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Upcoming</span></a><a href="#team" data-tab="team" class="t bar3"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-1.5A3.5 3.5 0 0 1 8.5 15h7a3.5 3.5 0 0 1 3.5 3.5V20"/><circle cx="12" cy="8.5" r="3.5"/></svg><span>Team</span></a><button class="nav-more" id="moreBtn" type="button" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/></svg><span>More</span><i class="ndot" id="moreDot" hidden></i></button><button class="railfoot" id="logout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg><span>Log out</span></button></nav>
+<nav class="nav" id="nav" aria-label="Sections"><a href="#today" data-tab="today" class="t bar1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M2.5 12H5M19 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></svg><span>Needs you</span></a><a href="#songs" data-tab="songs" class="t bar4"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5.5l11-2.5v12.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/></svg><span>Songs</span></a><a href="#ads" data-tab="ads" class="t x"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l7 4V6l-7 4H4z"/><path d="M17.5 9.5a3.5 3.5 0 0 1 0 5"/></svg><span>Ads</span></a><a href="#pages" data-tab="pages" class="t x"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8.5h8M8 12.5h8M8 16.5h5"/></svg><span>Pages</span></a><a href="#growth" data-tab="growth" class="t x"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17l5.5-5.5 4 4 7.5-7.5"/><path d="M15 8h5.5v5.5"/></svg><span>Growth &amp; Fans</span></a><a href="#profiles" data-tab="profiles" class="t x"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M3.5 16.5l4.2-3.6 2.8 2.4 3.2-2.8 6.3 5.2"/></svg><span>Profiles</span></a><a href="#releases" data-tab="releases" class="t bar2"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Upcoming</span></a><a href="#team" data-tab="team" class="t bar3"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-1.5A3.5 3.5 0 0 1 8.5 15h7a3.5 3.5 0 0 1 3.5 3.5V20"/><circle cx="12" cy="8.5" r="3.5"/></svg><span>Team</span></a><button class="nav-more" id="moreBtn" type="button" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/></svg><span>More</span><i class="ndot" id="moreDot" hidden></i></button><button class="railfoot" id="logout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg><span>Log out</span></button><i class="nav-ind" aria-hidden="true"></i></nav>
 <div class="scrim" id="scrim" hidden></div>
 <div class="moresheet detail" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle" hidden><div class="grab"></div>
   <button class="dclose" id="detailClose" type="button" aria-label="Close">✕</button>
@@ -2270,20 +2433,20 @@ body[data-view="releases"] #rangeCustom,body[data-view="team"] #rangeCustom,body
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-motion.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-numbers.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-chart.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-growth.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-look.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-staff.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-phone.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-shell.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-workspaces.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-edits.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-app.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-cmd.js?v=acdccd4dcb67" defer></script>
-<script src="js/hq-pages.js?v=acdccd4dcb67" defer></script>
+<script src="js/hq-lib.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-motion.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-numbers.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-chart.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-growth.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-look.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-staff.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-phone.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-shell.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-workspaces.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-edits.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-app.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-cmd.js?v=a0eb0242cf4d" defer></script>
+<script src="js/hq-pages.js?v=a0eb0242cf4d" defer></script>
 </body>
 </html>

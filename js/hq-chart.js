@@ -96,6 +96,48 @@
     for (var i = 0; i < steps.length; i++) if (steps[i] >= n - 1e-6) return steps[i] * pow;
     return 10 * pow;
   }
+  /* 28 Nov 2026 (HQ motion, Luke: "modern and cool"): a running total (followers, subscribers) can FIT its own
+     numbers: the bottom is a round number at or under the lowest reading instead of 0, so a month of growth is a
+     line that moves, not a flat one at the top of the box. bottom / middle / top are all round. A daily count
+     (streams a day, spend) never asks for this: its 0 means something. null = no better than the 0-based scale
+     (the numbers already sit near 0), so the usual one is used. */
+  function fitScale(min, max) {
+    if (!(min > 0) || !isFinite(max)) return null;
+    var level = !(max - min > 0);
+    var span = level ? Math.max(max * 0.02, 2) : max - min; /* a level line: a small window around it */
+    var whole = Math.abs(min - Math.round(min)) < 1e-9 && Math.abs(max - Math.round(max)) < 1e-9;
+    var steps = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5];
+    for (var exp = Math.floor(Math.log10(span / 2)) - 1, guard = 0; guard < 8; exp++, guard++) {
+      var pow = Math.pow(10, exp);
+      for (var i = 0; i < steps.length; i++) {
+        var step = steps[i] * pow;
+        if (whole && Math.abs(step - Math.round(step)) > 1e-9) continue; /* whole followers: never half a person on a tick */
+        if (level && step * 2 < span) continue;
+        var bottom = Math.floor(min / step + 1e-9) * step;
+        if (level && Math.abs(bottom - min) < 1e-9) bottom -= step; /* a level line sits in the middle, not on the floor */
+        var top = bottom + 2 * step;
+        if (top + 1e-9 < max) continue;
+        bottom = Math.round(bottom * 1e6) / 1e6; top = Math.round(top * 1e6) / 1e6;
+        return bottom > 0 ? { bottom: bottom, top: top } : null;
+      }
+    }
+    return null;
+  }
+  /* the three ticks of a fitted scale must read as three different numbers: "4.2K 4.3K 4.4K" rounded from 4,150 /
+     4,275 / 4,400 would lie, so under 10,000 the whole number is written, and above it K or M with as many decimals
+     (up to 3) as it takes to tell them apart */
+  function fitTicks(vals, opts) {
+    if (opts && opts.format === "rate") return vals.map(rateText);
+    var top = Math.max.apply(null, vals.map(Math.abs));
+    if (top < 10000) return vals.map(function (v) { return Math.abs(v - Math.round(v)) < 1e-9 ? group(v) : fixed(v, 2).replace(/0$/, ""); });
+    var div = top >= 1000000 ? 1000000 : 1000, unit = top >= 1000000 ? "M" : "K", out = [];
+    for (var d = 0; d <= 3; d++) {
+      out = vals.map(function (v) { return String(Number((v / div).toFixed(d))) + unit; });
+      var exact = vals.every(function (v) { return Math.abs(Number((v / div).toFixed(d)) * div - v) < 1e-6; });
+      if (exact) break;
+    }
+    return out;
+  }
   function readPoint(p) {
     if (p == null || typeof p !== "object") {
       var n = Number(p);
@@ -133,7 +175,9 @@
     var max = finite.length ? Math.max.apply(null, finite.map(function (p) { return p.v; })) : 0;
     var min = finite.length ? Math.min.apply(null, finite.map(function (p) { return p.v; })) : 0;
     var top, bottom;
-    if (min >= 0) { bottom = 0; top = niceCeil(max); }
+    var fit = opts.fit && finite.length ? fitScale(min, max) : null;
+    if (fit) { bottom = fit.bottom; top = fit.top; }
+    else if (min >= 0) { bottom = 0; top = niceCeil(max); }
     else if (max <= 0) { top = 0; bottom = -niceCeil(-min); }
     else { top = niceCeil(max); bottom = -niceCeil(-min); }
     if (top === bottom) top = bottom + 1;
@@ -143,13 +187,14 @@
       p.y = p.v == null ? null : yOf(p.v, top, bottom);
       p.gap = p.v == null;
     });
-    var tickVals = bottom === 0 ? [0, top / 2, top] : top === 0 ? [bottom, bottom / 2, 0] : [bottom, 0, top];
+    var tickVals = fit ? [bottom, (bottom + top) / 2, top] : bottom === 0 ? [0, top / 2, top] : top === 0 ? [bottom, bottom / 2, 0] : [bottom, 0, top];
+    var tickWords = fit ? fitTicks(tickVals, opts) : null;
     var seen = {}, ticks = [];
-    tickVals.forEach(function (v) {
+    tickVals.forEach(function (v, i) {
       var k = String(Math.round(v * 1000) / 1000);
       if (seen[k]) return;
       seen[k] = 1;
-      ticks.push({ v: v, y: yOf(v, top, bottom), text: tickText(v, opts) });
+      ticks.push({ v: v, y: yOf(v, top, bottom), text: tickWords ? tickWords[i] : tickText(v, opts) });
     });
     var style = {
       currency: opts.currency || "",
@@ -157,7 +202,8 @@
       digits: opts.currency ? 2 : (opts.digits != null ? opts.digits : autoDigits(points)),
       label: opts.label || "",
       totals: opts.totals !== false,
-      tone: opts.tone === "spot" ? "spot" : "accent"
+      tone: opts.tone === "spot" ? "spot" : "accent",
+      fit: !!opts.fit
     };
     return {
       points: points, ticks: ticks, top: top, bottom: bottom, finite: finite.length,
@@ -244,13 +290,20 @@
     var name = m.opts.label || "Chart";
     var described = name + (latest ? ". Latest " + pillText(latest, m.opts) + "." : ".") + " Left and right arrows read each day.";
     var stored = m.points.map(function (p) { return { d: p.d, v: p.v, label: p.label }; });
-    var opt = { currency: m.opts.currency, format: m.opts.format, digits: m.opts.digits, label: m.opts.label, totals: m.opts.totals, tone: m.opts.tone, expand: false };
+    /* fit travels with the chart: the scrub rebuilds the scale from data-opts, and the dot under the finger must sit on the line */
+    var opt = { currency: m.opts.currency, format: m.opts.format, digits: m.opts.digits, label: m.opts.label, totals: m.opts.totals, tone: m.opts.tone, fit: m.opts.fit, expand: false };
+    /* 28 Nov 2026 (HQ motion): the line and the area sit on their own layer over the grid (.hqchart-ink), so the line
+       can draw in left to right while the grid stays put (a wipe, not a dash: a dash on a stretched, non-scaling
+       line is measured differently by each browser). The newest reading gets a soft dot (.hqchart-tip) in the marks
+       layer, which lets the finger through, so the scrub is untouched. CSS: hq.html, MOTION B. */
+    var tip = latest ? '<i class="hqchart-tip" style="left:' + latest.x.toFixed(2) + "%;top:" + latest.y.toFixed(2) + '%"></i>' : "";
     return '<div class="hqchart ' + m.opts.tone + '" tabindex="0" role="slider" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="' + (m.points.length - 1) + '"' +
       (latest ? ' aria-valuenow="' + (m.points.length - 1) + '" aria-valuetext="' + esc(pillText(latest, m.opts)) + '"' : "") +
       ' aria-label="' + esc(described) + '" style="touch-action:pan-y" data-pts="' + esc(JSON.stringify(stored)) + '" data-opts="' + esc(JSON.stringify(opt)) + '">' +
       '<div class="hqchart-plot" style="touch-action:pan-y"><div class="hqchart-ylabels">' + yLabels + '</div><div class="hqchart-stage" style="touch-action:pan-y">' +
-      '<svg class="hqchart-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="touch-action:pan-y"><g class="hqchart-grid">' + grid + "</g>" + paths + "</svg>" +
-      '<div class="hqchart-marks">' + marks + '</div><div class="hqchart-cursor" hidden><i class="hqchart-guide"></i><i class="hqchart-dot"></i></div>' +
+      '<svg class="hqchart-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="touch-action:pan-y"><g class="hqchart-grid">' + grid + "</g></svg>" +
+      '<svg class="hqchart-svg hqchart-ink" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="touch-action:pan-y">' + paths + "</svg>" +
+      '<div class="hqchart-marks">' + marks + tip + '</div><div class="hqchart-cursor" hidden><i class="hqchart-guide"></i><i class="hqchart-dot"></i></div>' +
       '<div class="hqchart-pill" hidden></div></div></div>' + xRow + sumRow +
       '<div class="hqchart-live sr" aria-live="polite"></div></div>';
   }

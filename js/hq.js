@@ -150,8 +150,12 @@
   function showShell() {
     var was = $("shell").hidden;
     $("login").hidden = true; $("shell").hidden = false; $("boot").hidden = true;
-    /* the CRT wordmark (js/crt.js) measured itself while the shell was hidden: let it measure again */
+    /* the bar's padding, the nav pill and the charts measured themselves while the shell was hidden: let them
+       measure again (28 Nov 2026: the CRT wordmark this was first written for is gone from HQ) */
     if (was) setTimeout(function () { window.dispatchEvent(new Event("resize")); }, 0);
+    /* 28 Nov 2026 (motion): the shell has just come on screen, so the tab it opens on eases in now. The
+       show() that picked the tab ran while the shell was still hidden, where nothing can be seen moving. */
+    if (was && window.HQMotion && window.HQMotion.enter) window.HQMotion.enter(document.querySelector(".view:not([hidden])"));
   }
   $("loginForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -246,8 +250,13 @@
   function refresh() {
     denied = {};
     var startedAt = lastRefresh = Date.now();
+    /* 28 Nov 2026 (motion): the thin line at the top runs while the answers are on their way: the button, the
+       5-minute refresh, Retry and coming back to the page all pass through here, and all end in after() */
+    var M = window.HQMotion;
+    if (M && M.busy) M.busy(true);
     /* the board may be the only answer that came back: Today still says what it knows */
     var after = function () {
+      if (M && M.busy) M.busy(false);
       drawDataHealth(); if (sheet || ov) drawSince(); else drawBriefing();
       /* the HQ apps (js/hq-app.js, 12 Nov 2026): the answers are in. loggedIn = HQ's own data answered
          with a good login during THIS refresh and the login form isn't showing; startedAt lets the page
@@ -366,7 +375,9 @@
       netState("ov", "offline", old && old.at);
     });
   }
-  function drawOverview() { drawBriefing(); drawSongs(); drawAds(); drawDataHealth(); drawSongTiles(); }
+  /* 28 Nov 2026 (HQ motion): the big numbers just drawn roll when they are new or changed (a new date range, the
+     first numbers in); a redraw with the same numbers does nothing, and a hidden tab waits (js/hq-numbers.js) */
+  function drawOverview() { drawBriefing(); drawSongs(); drawAds(); drawDataHealth(); drawSongTiles(); if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(); }
 
   /* ---------- Data health: Sheet, Meta, page counter, exchange rate (one dot in the header) ---------- */
   function drawDataHealth() {
@@ -406,6 +417,7 @@
     [drawSheetErrors, drawToday, drawBriefing, drawSongs, drawAdsTop, drawGrowth, drawFans, drawReleases, drawTeam, drawDataHealth].forEach(function (draw) {
       try { draw(); } catch (e) { if (window.console) console.error("HQ: " + (draw.name || "a tab") + " couldn't be drawn", e); }
     });
+    if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(); /* 28 Nov 2026 (HQ motion): as in drawOverview */
   }
 
   /* ---------- Today ---------- */
