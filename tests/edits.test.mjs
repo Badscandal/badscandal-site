@@ -155,8 +155,9 @@ test("a dialogue recipe reads well on the review card and keeps its tone and fil
   assert.equal(r.film, "the-notebook-2004-1");
   assert.equal(r.scene, "the-notebook-2004-1/s003");
   for (const k of ["land_line", "dialogue", "shots", "variant"]) assert.equal(r[k], undefined, k + " is not kept (lyrics and film lines stay in Drive)");
-  assert.equal(E.recipeLine(r), "touchme · Dialogue scene · Heartbreak · The Notebook (2004) · caption from the film · night-blue");
-  assert.equal(E.recipeLine({ ...r, tone: "sensual", film: "one-tree-hill-s08e04-we-all-fall-down", hook: { id: "late-night", text: "x" } }), "touchme · Dialogue scene · Sensual · One Tree Hill S08E04 · hook late-night · night-blue");
+  /* 28 Nov 2026 (Luke: simpler): a dialogue card says just the film and the tone */
+  assert.equal(E.recipeLine(r), "The Notebook (2004) · Heartbreak");
+  assert.equal(E.recipeLine({ ...r, tone: "sensual", film: "one-tree-hill-s08e04-we-all-fall-down", hook: { id: "late-night", text: "x" } }), "One Tree Hill S08E04 · Sensual");
   assert.equal(E.filmWords("the-notebook-2004-1"), "The Notebook (2004)");
   assert.equal(E.filmWords("titanic-1997-1080"), "Titanic (1997)");
   assert.equal(E.filmWords("la-la-land"), "La La Land");
@@ -265,13 +266,15 @@ test("the review list groups the three files, reads a recipe once, and is newest
   assert.equal(drv.calls.reads, 1, "the recipe is kept after the first read");
 });
 
-test("approve moves all three files to 2 Approved/<song>/, once; undo within 10 minutes puts them back", async () => {
+/* 27 Nov 2026, Luke: "in the approved folder i don't want any preview ... just the final version". Only the
+   video goes to 2 Approved/<song>/; its preview and recipe go to 8 Machine files/approved/<song>/. */
+test("approve puts only the video in 2 Approved/<song>/ and the machine's files in 8 Machine files; undo puts each back", async () => {
   const store = memoryDesk(), drv = fakeDrive();
   const r = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "approve" }, store, drv });
   assert.equal(r.s, 200, r.text);
-  assert.deepEqual(drv.calls.made, ["2 Approved/touchme"]);
-  const to = "MADE1FOLDER0";
-  assert.deepEqual(drv.calls.moves, [[F.main, to, "REVIEWFOLDER01"], [F.prev, to, "REVIEWFOLDER01"], [F.json, to, "REVIEWFOLDER01"]]);
+  assert.deepEqual(drv.calls.made, ["2 Approved/touchme", "8 Machine files/approved/touchme"]);
+  const to = "MADE1FOLDER0", side = "MADE2FOLDER0";
+  assert.deepEqual(drv.calls.moves, [[F.main, to, "REVIEWFOLDER01"], [F.prev, side, "REVIEWFOLDER01"], [F.json, side, "REVIEWFOLDER01"]]);
   const again = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", reason: "clip" }, store, drv });
   assert.equal(again.s, 409);
   assert.match(again.j.error, /Already approved/);
@@ -281,9 +284,17 @@ test("approve moves all three files to 2 Approved/<song>/, once; undo within 10 
 
   const u = await call("/api/edits/undo", { method: "POST", body: { id: "touchme__movie-card__a1" }, store, drv });
   assert.equal(u.s, 200, u.text);
-  assert.deepEqual(drv.calls.moves.slice(3), [[F.main, "REVIEWFOLDER01", to], [F.prev, "REVIEWFOLDER01", to], [F.json, "REVIEWFOLDER01", to]]);
+  assert.deepEqual(drv.calls.moves.slice(3), [[F.main, "REVIEWFOLDER01", to], [F.prev, "REVIEWFOLDER01", side], [F.json, "REVIEWFOLDER01", side]]);
   assert.deepEqual(await store.get("log/2026-11.json", { type: "json" }), []);
   assert.equal(await store.get("decision/touchme__movie-card__a1.json"), null);
+});
+
+test("undo of a decision saved before 27 Nov (all files in one folder) still works", async () => {
+  const store = memoryDesk(), drv = fakeDrive();
+  await store.setJSON("decision/touchme__movie-card__a1.json", { id: "touchme__movie-card__a1", choice: "approve", at: NOW - 1000, from: "REVIEWFOLDER01", to: "OLDFOLDER0001", files: [F.main, F.prev, F.json] });
+  const u = await call("/api/edits/undo", { method: "POST", body: { id: "touchme__movie-card__a1" }, store, drv });
+  assert.equal(u.s, 200, u.text);
+  assert.deepEqual(drv.calls.moves, [[F.main, "REVIEWFOLDER01", "OLDFOLDER0001"], [F.prev, "REVIEWFOLDER01", "OLDFOLDER0001"], [F.json, "REVIEWFOLDER01", "OLDFOLDER0001"]]);
 });
 
 test("reject needs a reason and moves to 9 Rejected/; undo after 10 minutes is refused", async () => {
@@ -502,4 +513,73 @@ test("Review: a tap marks the card at once (green when approved) and only that c
   const eok = js.slice(js.indexOf('hasAttribute("data-eok")'), js.indexOf('hasAttribute("data-eno")'));
   assert.doesNotMatch(eok, /draw\(\)|redraw\(/, "approving never redraws the whole list");
   assert.match(eok, /patch\(/);
+});
+
+/* 27 Nov 2026 (Fable review): the machine can only learn from a decision if the log says what was in the
+   edit: which film and scene, the tone, the caption, the song part and the lengths. */
+test("a decision logs what the machine needs to learn: film, scene, tone, caption, song part, lengths", async () => {
+  const recipe = { id: "d1", song: "touchme", style: "movie-dialogue", variant: "caps", grade: "night-blue", tone: "heartbreak",
+    film: "titanic-1997-1080", scene: "titanic-1997-1080/s012", clips: ["titanic-1997-1080/s012"],
+    hook: { id: "quote", text: "“I'll never let go.”" }, land_line: "a made-up lyric", land_key: "a made-up lyric", land: 118.733,
+    S: 14.2, U: 8.8, duration: 23.0, path: "/work/secret/path.mp4" };
+  const store = memoryDesk(), drv = fakeDrive({ recipe });
+  const r = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", reason: "dark" }, store, drv });
+  assert.equal(r.s, 200, r.text);
+  const [l] = await store.get("log/2026-11.json", { type: "json" });
+  assert.deepEqual({ film: l.film, scene: l.scene, tone: l.tone, caption: l.caption, land: l.land, S: l.S, U: l.U, duration: l.duration },
+    { film: "titanic-1997-1080", scene: "titanic-1997-1080/s012", tone: "heartbreak", caption: "“I'll never let go.”",
+      land: 118.733, S: 14.2, U: 8.8, duration: 23.0 });
+  assert.equal(l.reason, "dark");
+  assert.equal(JSON.stringify(l).includes("/work/"), false, "no file paths in the log");
+  assert.equal(JSON.stringify(l).includes("made-up lyric"), false, "no lyrics in the log: the song part is kept as a time");
+  // an older movie-card recipe still logs, with the new fields simply empty
+  const store2 = memoryDesk(), drv2 = fakeDrive();
+  await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "approve" }, store: store2, drv: drv2 });
+  const [old] = await store2.get("log/2026-11.json", { type: "json" });
+  assert.equal(old.style, "movie-card");
+  assert.equal(old.film, "");
+  assert.equal(old.S, null);
+});
+
+/* 28 Nov 2026 (Luke): "make it simpler, easier to use, and anything that gets rejected gets a red bar around it".
+   The machine makes movie dialogue edits only now (romance first), and learns from his approvals and rejections. */
+test("Review: a rejected card gets a red border (approved stays green)", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
+  assert.match(html, /\.edcard\.no\{[^}]*border:2px solid #ef4444/);
+  assert.match(html, /\.edcard\.ok\{[^}]*border:2px solid #22c55e/);
+  assert.match(js, /"no"\)/, "a rejected card has the class no");
+});
+
+test("Edits has three screens: Review, Make, Jobs; the scores fold into Review", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
+  assert.match(js, /var SUBS = \[\["review", "Review"\], \["make", "Make"\], \["jobs", "Jobs"\]\];/);
+  assert.match(js, /How it's learning/);
+  assert.doesNotMatch(js, /function stockHtml/);
+  assert.match(js, /\^\(review\|make\|jobs\)\$/, "an old saved Stock or Scores tab opens Review");
+  assert.match(html, /\.edsubs\{display:grid;grid-template-columns:repeat\(3,/);
+});
+
+test("Make is for movie dialogue edits only: song, how many, tone, genre (romance first), language", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const form = js.slice(js.indexOf("function makeHtml"), js.indexOf("function jobsHtml"));
+  assert.doesNotMatch(form, /name="styles"|name="seconds"/, "no style boxes and no length choice");
+  assert.match(form, /name="tone"/);
+  assert.match(form, /name="footage"/);
+  assert.match(form, /=== "romance"/, "romance films first");
+  const submit = js.slice(js.indexOf('f.id !== "edMake"'));
+  assert.match(submit, /styles: \["movie-dialogue"\]/);
+  assert.match(submit, /seconds: 31/);
+});
+
+test("Social Farm opens on Edits unless Farm was the last one picked", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(js, /localStorage\.getItem\(TAB_KEY\) === "farm" \? "farm" : "edits"/);
+});
+
+test("Farm: the long forms sit behind + Add account and + Add post", () => {
+  const js = readFileSync(new URL("../js/hq-workspaces.js", import.meta.url), "utf8");
+  assert.match(js, /<summary>\+ Add account<\/summary>/);
+  assert.match(js, /<summary>\+ Add post<\/summary>/);
 });

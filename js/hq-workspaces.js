@@ -104,12 +104,12 @@
       field("Content type", "contentType", "text", "clip, photo, duet") + field("Views", "views", "text") + field("Likes", "likes", "text") +
       field("Shares", "shares", "text") + field("Saves", "saves", "text") + field("Follows", "follows", "text") + field("Link", "link", "url", "https://") +
       go("Record post") + '<p class="ferr" hidden></p></form>';
-    var forms = accounts.length ? accountForm + "<h2>Posts</h2>" + postList + postForm
-      : '<details class="fold"><summary>Add account</summary>' + accountForm + "</details>";
-    return needs(v) + '<div class="wscard"><h2>Numbers</h2><p>' + esc(v.numbers.accounts) + " accounts · " + esc(v.numbers.posts) + " posts · " + esc(v.numbers.views) + " views</p></div>" + team(v) +
-      "<h2>Accounts</h2>" + list + (accounts.length ? "" : "") + forms +
-      (accounts.length ? "" : "<h2>Posts</h2>" + postList) +
-      '<div class="wscard"><h2>Rollups</h2><p>Views per song</p><ul>' + songs + "</ul></div>";
+    /* 28 Nov 2026 (Luke: simpler): numbers first, the long forms behind + buttons, team folded away */
+    return '<div class="wscard"><h2>Numbers</h2><p>' + esc(v.numbers.accounts) + " accounts · " + esc(v.numbers.posts) + " posts · " + esc(v.numbers.views) + " views</p></div>" + needs(v) +
+      "<h2>Accounts</h2>" + list + '<details class="fold"><summary>+ Add account</summary>' + accountForm + "</details>" +
+      "<h2>Posts</h2>" + postList + '<details class="fold"><summary>+ Add post</summary>' + postForm + "</details>" +
+      '<div class="wscard"><h2>Views per song</h2><ul>' + songs + "</ul></div>" +
+      '<details class="fold"><summary>Team</summary>' + team(v) + "</details>";
   }
 
   function stepCard(s) {
