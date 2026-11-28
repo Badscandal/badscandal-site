@@ -108,6 +108,9 @@
     if (!state.link) state.link = data.link;
     $("pgLoading").hidden = true; $("pgBody").hidden = false;
     render();
+    /* 28 Nov 2026 (HQ motion): the big numbers roll when they are new or changed (another page, another range);
+       the same numbers again do nothing (js/hq-numbers.js) */
+    if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan($("pages"));
   }
   function banner(msg, html) { $("banner").hidden = !msg; if (html) $("banner").innerHTML = msg; else $("banner").textContent = msg; }
 

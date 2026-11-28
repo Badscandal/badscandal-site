@@ -52,6 +52,11 @@
     focusSub(tab, subFromHash());
     /* the chart in Pages measures itself: redraw once it is visible */
     if (tab === "pages") window.dispatchEvent(new Event("resize"));
+    /* 28 Nov 2026 (Luke: "modern and cool"): the view eases in and the nav pill slides to it (js/hq-motion.js).
+       After the jump to a deep link above, so the jump is measured with nothing moving. Not while another
+       workspace covers the tabs. */
+    var M = window.HQMotion;
+    if (M && M.enter && !wsOn) M.enter($(tab));
   }
   function route() {
     var moved = ALIAS[(location.hash || "").replace(/^#/, "").split("/")[0]];
@@ -135,11 +140,26 @@
   document.addEventListener("click", function (ev) { var a = ev.target.closest && ev.target.closest("[data-health]"); if (a) { ev.preventDefault(); openHealth(); } });
 
   /* refresh: spins until every answer is back */
+  /* 28 Nov 2026 (motion): the line at the top runs with it (HQMotion.busy), and the icon finishes the turn it is
+     on instead of snapping back to the start (each turn eases in and out in the CSS; 950ms is one turn and a bit,
+     for a browser that never says a turn ended). */
   $("refresh").addEventListener("click", function () {
-    var b = $("refresh");
+    var b = $("refresh"), M = window.HQMotion;
     if (b.classList.contains("spin") || !window.HQ || !window.HQ.refresh) return;
     b.classList.add("spin");
-    window.HQ.refresh().then(function () { b.classList.remove("spin"); }, function () { b.classList.remove("spin"); });
+    if (M && M.busy) M.busy(true);
+    var stop = function () {
+      if (M && M.busy) M.busy(false);
+      var svg = b.querySelector && b.querySelector("svg"), ended = false;
+      var end = function () {
+        if (ended) return;
+        ended = true;
+        b.classList.remove("spin");
+        if (svg && svg.removeEventListener) svg.removeEventListener("animationiteration", end);
+      };
+      if (svg && svg.addEventListener) { svg.addEventListener("animationiteration", end); setTimeout(end, 950); } else end();
+    };
+    window.HQ.refresh().then(stop, stop);
   });
 
   window.HQShell = { show: show };

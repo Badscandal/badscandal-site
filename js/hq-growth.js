@@ -127,7 +127,9 @@
     var gaps = p && Array.isArray(p.gapDays) ? p.gapDays : null;
     var gapLine = gaps && gaps.length ? "Gap days: " + esc(gaps.map(function (d) { return L.day ? L.day(d) : d; }).join(", ")) : "";
     var late = row && row.views_date && row.date && row.views_date < row.date;
-    var chart = g.HQChart && p && p.series ? g.HQChart.html(p.series, { label: labelOf(p.platform || id) + " " + unit, totals: false }) : "";
+    /* 28 Nov 2026 (HQ motion): followers and subscribers are running totals, so their chart fits its own numbers
+       (fit: true; a month of growth is visible). Daily counts elsewhere keep their 0. */
+    var chart = g.HQChart && p && p.series ? g.HQChart.html(p.series, { label: labelOf(p.platform || id) + " " + unit, totals: false, fit: true }) : "";
     return '<article class="tile ghead"><div class="row"><h3>' + esc(labelOf(p.platform || id)) + '</h3></div>' +
       '<p class="lbl">' + esc(unit === "subscribers" ? "Subscribers" : "Followers") + "</p>" +
       '<div class="big num">' + num(p.followers) + "</div>" +

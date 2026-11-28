@@ -588,19 +588,34 @@
     if (!b || (b.closest && b.closest("#messages")) || !board || HQ.sample) return;
     var choice = b.getAttribute("data-choice") || "", m = findMsg(b.getAttribute("data-decide"));
     if (!m || (m.options || []).indexOf(choice) < 0) return;
-    b.disabled = true;
     var said = String(choice).trim().length < 2 ? "Answer: " + choice : String(choice);
     var card = b.closest && b.closest(".wallet");
-    if (card) card.classList.add("gone");
+    /* 28 Nov 2026 (integration): the card now stays on screen while the answer travels, so EVERY answer on it is
+       switched off, not just the one tapped (a second, different answer must not go out), and back on only if
+       the answer failed */
+    var btns = card && card.querySelectorAll ? [].slice.call(card.querySelectorAll("[data-decide]")) : [];
+    if (btns.indexOf(b) < 0) btns.push(b);
+    var lock = function (on) { btns.forEach(function (x) { x.disabled = on; }); };
+    lock(true);
+    /* 28 Nov 2026 (motion): the card is no longer hidden the moment the button is tapped (the button is off
+       while the answer travels). Once the answer is SAVED the card draws its check and folds away
+       (HQMotion.done, 660ms), and only then is it hidden and the desk read again. A failed answer: nothing new. */
     answer(m, said, String(choice).slice(0, 240)).then(function (r) {
-      b.disabled = false;
       if (!r.ok) {
+        lock(false);
         if (card) card.classList.remove("gone");
         try { document.dispatchEvent(new CustomEvent("hq:decided", { detail: { ok: false, error: r.error || "That didn't send." } })); } catch (e) {}
         var n = document.createElement("p"); n.className = "ferr"; n.setAttribute("role", "alert"); n.textContent = r.error || "That didn't send."; b.insertAdjacentElement("afterend", n); return;
       }
       try { document.dispatchEvent(new CustomEvent("hq:decided", { detail: { ok: true, id: m.id } })); } catch (e) {}
-      reload();
+      var fin = function () {
+        if (card) card.classList.add("gone");
+        var again = reload();
+        /* the counts roll to their new numbers once the fresh desk is drawn (js/hq-numbers.js) */
+        if (again && again.then) again.then(function () { var N = window.HQNumbers; if (N && N.scan) N.scan(); }, function () {});
+      };
+      var M = window.HQMotion;
+      if (M && M.done) M.done(card).then(fin, fin); else fin();
     });
   });
   $("msgRetry").addEventListener("click", function () { reload(); });
@@ -871,7 +886,10 @@
   function trackHtml(v) {
     var t = L.relTrack(v, board.today);
     if (!t) return "";
+    /* 28 Nov 2026 (HQ motion): the part of the bar from 3 weeks out up to today (.rc-fill, --to = today's share of
+       the bar) fills in when the card appears; no today on the bar, no fill. CSS: hq.html, MOTION B. */
     return '<div class="rc-track" role="img" aria-label="' + esc(t.text) + '"><span class="rc-rail"></span>' +
+      (t.today != null ? '<span class="rc-fill" style="--to:' + (t.today / 100).toFixed(3) + '"></span>' : "") +
       t.ticks.map(function (x) { return '<i class="rc-tick ' + x.tone + '" style="left:' + x.pct + '%" title="' + esc(x.label) + '"></i>'; }).join("") +
       (t.today != null ? '<b class="rc-today" style="left:' + t.today + '%"></b>' : "") + "</div>" +
       '<p class="rc-ends" aria-hidden="true"><span>3 weeks out</span>' + (t.today != null && t.today >= 26 && t.today <= 74 ? '<span class="rc-tl" style="left:' + t.today + '%">Today</span>' : "") + "<span>Release day</span></p>";
@@ -883,7 +901,11 @@
         : '<button class="rc-chip no" type="button" data-rel="asset" data-id="' + esc(v.id) + '" data-field="' + esc(a.key) + '"><i aria-hidden="true">○</i>' + esc(a.label) + '<span class="sr">: missing, add it</span></button>';
     }).join("") : "";
     if (!radar && !assets) return "";
-    return '<div class="rc-chips">' + (radar ? '<span class="rc-chip radar' + (radar.bad ? " bad" : "") + '"><i aria-hidden="true">' + (radar.bad ? "!" : "◷") + "</i>" + esc(radar.text) + "</span>" : "") + assets + "</div>";
+    /* 28 Nov 2026 (HQ motion): the days number of the countdown is its own piece (.flip), so it flips in when the
+       card appears. Same words, same order; a chip with no countdown number is drawn as before. */
+    var rp = radar ? L.radarParts(radar) : null;
+    var radarWords = rp ? "<span>" + esc(rp.pre) + '<b class="flip"><span class="flip-n">' + esc(rp.num) + "</span></b>" + esc(rp.post) + "</span>" : radar ? esc(radar.text) : "";
+    return '<div class="rc-chips">' + (radar ? '<span class="rc-chip radar' + (radar.bad ? " bad" : "") + '"><i aria-hidden="true">' + (radar.bad ? "!" : "◷") + "</i>" + radarWords + "</span>" : "") + assets + "</div>";
   }
   function relCard(v) {
     var today = board.today, live = v.status === "scheduled" && !v.released, off = HQ.sample ? " disabled" : "", open = !!ui.rel.fold["card:" + v.id], sid = safe(v.id);
@@ -914,7 +936,9 @@
     var cautionIn = face.prehq ? [] : wg.caution;
     var problem = !prob ? "" : prob.kind === "resubmit" ? resubmitHtml(v)
       : '<p class="rc-prob"><i aria-hidden="true">!</i><span>' + esc(prob.text) + "</span>" + (prob.more ? '<button class="rmore" type="button" data-rel="fold" data-id="' + esc(v.id) + '" aria-controls="rcb-' + esc(sid) + '">+' + prob.more + " more</button>" : "") + "</p>";
-    return '<article class="tile relcard rc' + (mark.tone ? " tone-" + mark.tone : "") + (open ? " open" : "") + '" id="releases-' + esc(sid) + '">' +
+    /* 28 Nov 2026 (HQ motion): on the day the song comes out its card gets a slowly turning edge (rc-today-out:
+       accent colours, never red) */
+    return '<article class="tile relcard rc' + (mark.tone ? " tone-" + mark.tone : "") + (open ? " open" : "") + (L.releaseDay(v, today) ? " rc-today-out" : "") + '" id="releases-' + esc(sid) + '">' +
       '<button class="rc-head" type="button" data-rel="fold" data-id="' + esc(v.id) + '" aria-expanded="' + open + '" aria-controls="rcb-' + esc(sid) + '">' +
       (face.cover ? '<img class="rcover rc-cover" src="' + esc(face.cover) + '" alt=""' + (!pageCover && art && face.cover !== art ? ' data-art="' + esc(art) + '"' : "") + ' decoding="async">' : '<span class="rc-cover none" aria-hidden="true"></span>') +
       '<span class="rc-t"><b class="rc-title">' + esc(v.title) + '</b><span class="rc-when">' + esc(face.prehq ? face.when + " · pre-HQ" : L.cardWhen(v, today)) + "</span></span>" +

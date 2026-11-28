@@ -2012,6 +2012,60 @@
     if (n < 0) return { text: "Release Radar missed: the pitch had to go by " + day(p.deadline), bad: true, days: n };
     return { text: "Pitch by " + day(p.deadline) + " for Release Radar · " + (n === 0 ? "today" : plural(n, "day")), bad: n <= 2, days: n };
   }
+  /* 28 Nov 2026 (HQ motion, Luke: "modern and cool"): the countdown number of that chip as its own piece, so it can
+     flip in when the card appears. The words are not changed: pre + num + post spell chip.text again. null when the
+     chip has no countdown (today, missed, past the day: the date in those words is not a countdown). */
+  function radarParts(chip) {
+    if (!chip || !(chip.days > 0)) return null;
+    var m = /^(.* · )(\d+)( days?)$/.exec(String(chip.text || ""));
+    return m && Number(m[2]) === chip.days ? { pre: m[1], num: m[2], post: m[3] } : null;
+  }
+  /* 28 Nov 2026 (HQ motion): the day a song comes out, its Upcoming card gets a slowly turning edge (accent
+     colours, never red: red only means "needs attention"). A draft or a cancelled song is not coming out. */
+  function releaseDay(v, today) {
+    if (!v || v.status === "draft" || v.status === "cancelled") return false;
+    if (v.daysToGo === 0) return true;
+    return isDay(v.date) && isDay(today) && v.date === today;
+  }
+  /* 28 Nov 2026 (HQ motion): rolling numbers (js/hq-numbers.js). The text of a number cut into parts: each digit
+     its own part (it becomes a column that rolls), everything else (commas, "K", a currency, words) kept as written,
+     so the parts always spell the text again and the formatting is never touched. */
+  function odoParts(text) {
+    var s = text == null ? "" : String(text), out = [], run = "";
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (c >= "0" && c <= "9") { if (run) { out.push({ d: run, digit: false }); run = ""; } out.push({ d: c, digit: true }); }
+      else run += c;
+    }
+    if (run) out.push({ d: run, digit: false });
+    return out;
+  }
+  /* Where each digit of `next` starts and ends on its strip. The strip is two turns of 0-9 (places 0..19).
+     First show (no `prev`, or a different shape such as one more digit): every digit spins a full turn up from 0.
+     A changed value: only the digits that changed move, from the digit they showed; a number that went UP rolls
+     forward (19 -> 20: the 9 rolls on to 0), one that went DOWN rolls back (the "N need you" count after an answer).
+     i = the digit's place from the right: the right-most starts first. */
+  function odoPlan(prev, next) {
+    var parts = odoParts(next), nums = function (t) { return String(t == null ? "" : t).match(/\d[\d,.]*\d|\d/g) || []; };
+    var only = function (t) { return t.replace(/\D/g, ""); }, val = function (t) { return parseFloat(t.replace(/,/g, "")); };
+    var a = prev == null ? null : nums(prev), b = nums(next), from = null;
+    if (a && a.length === b.length && b.every(function (t, k) { return only(t).length === only(a[k]).length; })) {
+      from = [];
+      b.forEach(function (t, k) {
+        var down = val(t) < val(a[k]), was = only(a[k]), now = only(t);
+        for (var j = 0; j < now.length; j++) {
+          var o = Number(was.charAt(j)), n = Number(now.charAt(j));
+          from.push(o === n ? [n, n] : down ? [o > n ? o : o + 10, n] : [o, n > o ? n : n + 10]);
+        }
+      });
+    }
+    var total = parts.filter(function (p) { return p.digit; }).length, seen = 0;
+    return parts.map(function (p) {
+      if (!p.digit) return { d: p.d, digit: false };
+      var k = seen++, n = Number(p.d), ft = from ? from[k] : [0, n + 10];
+      return { d: p.d, digit: true, from: ft[0], to: ft[1], i: total - 1 - k };
+    });
+  }
   /* four chips: Artwork · Canvas · Visualiser · Lyrics, each ✓ or ○, from the pack (the board's copy has no lyrics,
      only how long they are) */
   var ASSETS = [["artwork", "Artwork"], ["canvas", "Canvas"], ["visualiser", "Visualiser"], ["lyrics", "Lyrics"]];
@@ -2231,9 +2285,11 @@
   }
   function progressHtml(c) {
     var p = caseProgress(c);
-    return '<ol class="csteps" aria-label="Case progress">' + p.steps.map(function (s, i) {
+    /* 28 Nov 2026 (HQ motion): the line knows its stage (--stage of --stages), so the highlight can slide to it
+       (hq.html, MOTION B: each stage has its own column and the highlight sits over the current one) */
+    return '<ol class="csteps" aria-label="Case progress" style="--stage:' + Math.max(0, p.index) + ";--stages:" + p.steps.length + '">' + p.steps.map(function (s, i) {
       var cls = i < p.index ? "done" : i === p.index ? "on" : "";
-      return '<li class="' + cls + '">' + escHtml(s) + "</li>";
+      return '<li class="' + cls + '"' + (i === p.index ? ' aria-current="step"' : "") + ">" + escHtml(s) + "</li>";
     }).join("") + "</ol>";
   }
   /* 23 Nov 2026 (Luke: "kind of unclear what the issue is"; "waiting on bot: can it say what the bot is waiting
@@ -2534,5 +2590,7 @@
     /* Upcoming, one card per song + the form saves typing (26 Nov 2026) */
     STEP_ORDER: STEP_ORDER, stepLook: stepLook, cardPill: cardPill, cardWhen: cardWhen, cardNext: cardNext, relTrack: relTrack, radarChip: radarChip,
     assetChips: assetChips, cardProblem: cardProblem, stepWarning: stepWarning, relNeedsLuke: relNeedsLuke,
-    calendarStart: calendarStart, COPY_KEYS: COPY_KEYS, copySources: copySources, copyValues: copyValues, pickList: pickList };
+    calendarStart: calendarStart, COPY_KEYS: COPY_KEYS, copySources: copySources, copyValues: copyValues, pickList: pickList,
+    /* HQ motion (28 Nov 2026): rolling numbers, the Release Radar flip, release day */
+    odoParts: odoParts, odoPlan: odoPlan, radarParts: radarParts, releaseDay: releaseDay };
 });
