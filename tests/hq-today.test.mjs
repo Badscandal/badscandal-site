@@ -65,7 +65,11 @@ test("needs attention: every rule, each with its place to go", () => {
   });
   const a = L.attention({ sheet, ov });
   const by = (k) => a.filter((x) => x.key.startsWith(k));
-  assert.match(by("cap")[0].text, /past 900/); assert.equal(by("cap")[0].href, "#ads");
+  /* 29 Nov 2026 (Luke: "ads and pages should be the same"): the Ads tab is gone. The cap opens the month's ad spend at
+     the bottom of Pages, an ad's own alert opens Ad spend per song. */
+  assert.match(by("cap")[0].text, /past 900/); assert.equal(by("cap")[0].href, "#pages/spend");
+  assert.equal(by("ad:")[0].href, "#pages/adsongs"); assert.equal(by("cpt")[0].href, "#pages/adsongs"); assert.equal(by("mismatch")[0].href, "#pages/spend");
+  assert.equal(a.some((x) => /^#ads/.test(x.href)), false);
   assert.equal(by("late:")[0].text, "The Spotify pitch for Me Dá Seu Body is late (Atlas, due Tue 10 Nov)"); assert.equal(by("late:")[0].href, "#releases");
   assert.equal(by("sheet:Fans")[0].href, "#today");
   assert.equal(by("key")[0].text, "The Meta key has expired: make a new one"); assert.equal(by("key")[0].href, "#health");

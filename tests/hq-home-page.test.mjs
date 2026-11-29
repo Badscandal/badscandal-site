@@ -106,11 +106,12 @@ test("note row: ✕ for information, Done for a to-do, Reply where a bot can tak
   assert.match(acct, /<span class="note-t">TikTok needs a look<\/span>/);
   assert.match(acct, /data-nact="clear"/);
   /* one of the page's own alerts: ✕ only, where it lives as the small text */
-  const mine = L.clientNotes([{ key: "cap", text: "Ad spend is past 900", href: "#ads" }], [], {})[0];
+  /* 29 Nov 2026 (Luke: "ads and pages should be the same"): the cap alert opens the month's ad spend on Pages (it was #ads / "Ads") */
+  const mine = L.clientNotes([{ key: "cap", text: "Ad spend is past 900", href: "#pages/spend" }], [], {})[0];
   const row = V.noteRowHtml(mine, { now: NOW });
   assert.match(row, /data-nk="x:cap"/);
-  assert.match(row, /<a class="note-t" href="#ads">Ad spend is past 900<\/a>/);
-  assert.match(row, /<p class="note-m">Ads<\/p>/);
+  assert.match(row, /<a class="note-t" href="#pages\/spend">Ad spend is past 900<\/a>/);
+  assert.match(row, /<p class="note-m">Pages<\/p>/);
   assert.match(row, /data-nact="clear"/);
   assert.doesNotMatch(row, /data-nact="done"|data-nact="reply"/);
   /* nothing a bot wrote is ever markup */
@@ -124,7 +125,7 @@ test("the page's own alerts are notifications too: after the server's, never sai
   const alerts = [
     { key: "msgs", text: "2 messages are waiting on you", href: "#messages" },
     { key: "spotify", text: "Spotify for Artists shows 1 song that didn't go through the pipeline: say what it is", href: "#releases/spotify" },
-    { key: "cap", text: "Past the stop line on Luke's call: USD 910 of 1,000", href: "#ads", tone: "amber" },
+    { key: "cap", text: "Past the stop line on Luke's call: USD 910 of 1,000", href: "#pages/spend", tone: "amber" },
     { key: "dutylate:D-nova-1", text: "Nova's duty is late (due 08:05): Reset the duties", href: "#team" },
     { key: "duty:D-kevin-1", text: "Kevin's duty is blocked: the login expired", href: "#team" },
     { key: "quiet:Steve", text: "Steve hasn't logged a number for 4 days", href: "#team" },
@@ -150,7 +151,7 @@ test("the page's own alerts are notifications too: after the server's, never sai
 
 test("the red number: every row Home shows, after this device's clears", () => {
   const items = [decision, reply, chase, signin, action];
-  const alerts = [{ key: "cap", text: "Ad spend is past 900", href: "#ads" }, { key: "key", text: "The Meta key has expired: make a new one", href: "#health" }];
+  const alerts = [{ key: "cap", text: "Ad spend is past 900", href: "#pages/spend" }, { key: "key", text: "The Meta key has expired: make a new one", href: "#health" }];
   assert.equal(L.homeCount(items, alerts, { "x:key": L.notePrint("The Meta key has expired: make a new one") }), 6, "2 questions + 3 notes + 2 alerts, 1 cleared");
   assert.equal(L.homeCount(items, alerts, {}), 7);
   assert.equal(L.homeCount([], [], {}), 0, "nothing: the pill is hidden");
@@ -266,15 +267,16 @@ test("the Growth & Fans tab is gone: no view, no nav item, and its old addresses
   assert.doesNotMatch(PAGE, /id="growth"/);
   assert.doesNotMatch(PAGE, /href="#growth/);
   assert.doesNotMatch(PAGE, /data-tab="growth"/);
-  assert.match(SHELL, /var TABS = \["today", "songs", "ads", "pages", "profiles", "releases", "team"\];/);
-  assert.match(SHELL, /var MORE = \["ads", "pages", "profiles"\];/);
+  /* 29 Nov 2026, later the same day (Luke: "ads and pages should be the same"): the Ads tab is gone as well */
+  assert.match(SHELL, /var TABS = \["today", "songs", "pages", "profiles", "releases", "team"\];/);
+  assert.match(SHELL, /var MORE = \["pages", "profiles"\];/);
   /* review focus 3: #growth, #growth/fans and #fans land on Home, never a blank view. The shell's own route(), run. */
   const alias = Function("return (" + SHELL.match(/var ALIAS = (\{[^}]*\});/)[1] + ")")();
   assert.equal(alias.growth, "today");
   assert.equal(alias.fans, "today");
   for (const hash of ["#growth", "#growth/fans", "#growth/anything-else", "#fans"]) {
     const shown = [], location = { hash, pathname: "/hq", search: "" };
-    const box = { location, TABS: ["today", "songs", "ads", "pages", "profiles", "releases", "team"], ALIAS: alias, KEY: "bs_hq_tab", localStorage: { getItem: () => null },
+    const box = { location, TABS: ["today", "songs", "pages", "profiles", "releases", "team"], ALIAS: alias, KEY: "bs_hq_tab", localStorage: { getItem: () => null },
       history: { replaceState: (a, b, url) => { location.hash = url.slice(url.indexOf("#")); } }, show: (t) => shown.push(t) };
     vm.runInNewContext(fnSource(SHELL, "tabFromHash") + fnSource(SHELL, "route") + "; route();", box);
     assert.deepEqual(shown, ["today"], hash + " opens Home");

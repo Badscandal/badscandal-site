@@ -1,8 +1,8 @@
 /* BADSCANDAL HQ: the one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here).
    This file: the login (the same /api/admin/login password, cookie and lockout as /admin had), the
    sheet side (/api/hq/data: Today, the followers on Home, Releases, Team, the combined cap) and the
-   all-songs page side (/api/admin/overview: Today's yesterday, Songs, Ads). The Pages section is
-   js/hq-pages.js (/api/admin/data), which uses window.HQ from here.
+   all-songs page side (/api/admin/overview: Today's yesterday, Songs, the ad spend on Pages). The Pages
+   section is js/hq-pages.js (/api/admin/data), which uses window.HQ from here.
    The staff desk (/api/staff/board: Team's bot cards, Messages) is js/hq-staff.js.
    Speed: the answers are asked for at the same time and each section is drawn the moment its own
    answer arrives, Today first. ?sample=1 = made-up numbers everywhere, under the SAMPLE banner.
@@ -89,7 +89,7 @@
   }
   function staffBoard() { return window.HQStaff ? window.HQStaff.board() : null; }
 
-  /* ---------- the range shared by Songs, Ads and Pages ---------- */
+  /* ---------- the range shared by Songs and Pages (the ad spend is on Pages since 29 Nov 2026) ---------- */
   /* São Paulo "today" and the 1st of its month, for "This month" (a custom range under the hood) */
   function spToday() { try { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); } catch (e) { return new Date().toISOString().slice(0, 10); } }
   var state = { range: "7d", from: "", to: "" };
@@ -378,7 +378,7 @@
   }
   /* 28 Nov 2026 (HQ motion): the big numbers just drawn roll when they are new or changed (a new date range, the
      first numbers in); a redraw with the same numbers does nothing, and a hidden tab waits (js/hq-numbers.js) */
-  function drawOverview() { drawBriefing(); drawSongs(); drawAds(); drawDataHealth(); drawSongTiles(); if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(); }
+  function drawOverview() { drawBriefing(); drawSongs(); drawAdsTop(); drawDataHealth(); drawPickDot(); if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(); }
 
   /* ---------- Data health: Sheet, Meta, page counter, exchange rate (one dot in the header) ---------- */
   function drawDataHealth() {
@@ -534,35 +534,21 @@
     copyText(lastSummary, function () { $("copied").textContent = "Copied. Paste it into WhatsApp."; setTimeout(function () { $("copied").textContent = ""; }, 4000); });
   });
 
-  /* ---------- Pages: one tile per song page (L6, 17 Nov 2026, Webmaster's #15) ----------
-     live or not, what the button does, people and taps for the header's range, whether Meta is receiving THIS
-     page's events, and the home card. Rules in HQLib.songTile; the build states come with the board. */
-  function drawSongTiles() {
-    var box = $("songTiles");
-    if (!box) return;
-    if (!ov || !ov.songs) { box.innerHTML = ""; return; }
-    var b = staffBoard(), today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-    var songs = ov.songs.filter(function (x) { return x.id && x.id !== "home" && x.date; });
-    if (!songs.length) { box.innerHTML = ""; return; }
-    var rows = window.HQLook ? HQLook.siteRows(songs.map(function (x) { return L.songTile(x, { today: today, now: Date.now(), card: ov.homeCard, builds: b && b.pageBuilds }); })) : [];
-    var strip = rows.length ? rows.map(function (r) {
-      return '<a class="siterow" href="https://' + esc(r.address) + '" target="_blank" rel="noopener"><span>' + esc(r.path) + " · " + esc(r.state) + (r.ago ? " · " + esc(r.ago) : "") + '</span><i class="' + (r.ok ? "ok" : "bad") + '" aria-hidden="true"></i></a>' +
-        (r.ok ? "" : '<p class="d">' + esc(r.detail.join(" · ")) + "</p>");
-    }).join("") : "";
-    box.innerHTML = strip + '<h3 class="sth">Song pages</h3><div class="stgrid">' + songs.map(function (x) {
-      var t = L.songTile(x, { today: today, now: Date.now(), card: ov.homeCard, builds: b && b.pageBuilds });
-      return '<div class="tile stile ' + t.tone + '"><div class="sthead"><button type="button" class="stpick" data-page="' + esc(t.id) + '">' + esc(t.title) + '</button>' +
-        '<a class="staddr" href="https://' + esc(t.address) + '" target="_blank" rel="noopener">' + esc(t.address) + '</a></div><dl>' +
-        t.lines.map(function (l) { return '<div class="' + (l.tone || "") + '"><dt>' + esc(l.label) + '</dt><dd>' + esc(l.text) + '</dd></div>'; }).join("") + '</dl></div>';
-    }).join("") + '</div>';
+  /* ---------- Pages: the picker's live dot (29 Nov 2026, Luke) ----------
+     It was one tile per song page (L6, 17 Nov 2026) and three page rows above them: "the information in those cards
+     just repeats everywhere else". Now a dot before the song's name in the picker: green when that page is live,
+     grey when it is not, and it follows the song he switches to. Rule: HQLib.pageLive (the tiles' own Page line);
+     the songs come with the overview, the build states with the board. */
+  function drawPickDot() {
+    var dot = $("pickDot"), sel = $("link");
+    if (!dot || !sel) return;
+    var id = sel.value, b = staffBoard();
+    var s = id === "home" ? { id: "home" } : ((ov && ov.songs) || []).filter(function (x) { return x.id === id; })[0];
+    var today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    var v = L.pageLive(s, { today: today, now: Date.now(), builds: b && b.pageBuilds });
+    dot.className = v.cls; dot.title = v.words; dot.setAttribute("aria-label", v.words);
   }
-  document.addEventListener("click", function (e) {
-    var t = e.target && e.target.closest ? e.target.closest(".stpick") : null, sel = $("link");
-    if (!t || !sel) return;
-    sel.value = t.getAttribute("data-page");
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-    var k = document.querySelector("#pages .controls"); if (k && k.scrollIntoView) k.scrollIntoView();
-  });
+  document.addEventListener("change", function (ev) { if (ev.target && ev.target.id === "link") drawPickDot(); });
 
   function drawDisputes() {
     var box = $("disputeList");
@@ -619,9 +605,10 @@
     }).join("");
   }
 
-  /* ---------- Ads: ONE cap card (combined, Meta-only under it), cost per tap, events health ---------- */
-  /* ---------- Ads (24 Nov 2026, Luke): the total at the top, then per song (tap for its spend and, later, its
-     return), Meta events health at the bottom. The rule is HQLib.adsBySong; this only draws. ---------- */
+  /* ---------- Ad spend, on Pages (29 Nov 2026, Luke: "ads and pages should be the same"): Ad spend per song
+     (#adsSongList: tap a song for its spend and, later, its return) where Bots & you was, and the month's total
+     with the cap (#adsTotal) as the last card. It was the Ads tab (24 Nov 2026), which is gone, and so is Meta
+     events health ("it works smoothly"). The rule is HQLib.adsBySong; this only draws. ---------- */
   function drawAdsTop() {
     if (!$("adsTotal")) return;
     var rows = (sheet && sheet.money && sheet.money.rows) || [];
@@ -699,33 +686,6 @@
       capErr = (res && res.j && res.j.error) || "Couldn't save that."; drawCapCall();
     }, function () { capBusy = false; capErr = "No connection. Nothing was saved."; drawCapCall(); });
   });
-  function drawAds() {
-    drawAdsTop();
-    drawHealth();
-  }
-  function drawHealth() {
-    var h = ov.health, last = h && h.last, el = $("mstat");
-    el.className = "mstat" + (last ? (last.ok ? " ok" : " bad") : "");
-    $("mstatTxt").textContent = !last ? "Meta: nothing sent yet" : last.ok ? "Meta: sending OK, last event " + ago(last.agoMs) + (last.test ? " (test mode)" : "") : "Meta: ERROR " + ago(last.agoMs) + ": " + (last.message || last.detail);
-    if (!h) { $("hPill").textContent = "No data"; $("hPill").className = "pill"; return; }
-    var t = h.today, g = h.range;
-    $("hSent").textContent = fmt(t.sent); $("hRec").textContent = fmt(t.received); $("hErr").textContent = fmt(t.errors);
-    $("hTaps").textContent = fmt(t.taps) + " / " + fmt(t.tapsReceived);
-    $("hRangeLbl").textContent = ov.days === 1 ? "Today, calls to Meta" : "Last " + ov.days + " days";
-    $("hRange").textContent = fmt(g.sent) + " sent · " + fmt(g.received) + " accepted · " + fmt(g.errors) + " errors";
-    $("hBlocked").textContent = fmt(t.blocked) + " today · " + fmt(g.blocked) + " this period";
-    /* v18 (21 Nov 2026, Forge): "Thu 19 Nov 19:51 SP", never the US "11/19" */
-    var spAt = function (s) { s = String(s || ""); return day(s.slice(0, 10)) + " " + s.slice(11, 16) + " SP"; };
-    $("hLastOk").textContent = h.lastOk ? spAt(h.lastOk) : "none yet";
-    var le = h.lastErrorFull;
-    $("hLastErr").textContent = le ? spAt(le.time) + " · " + le.detail : h.lastError ? spAt(h.lastError.time) + " · " + h.lastError.detail : "none";
-    $("hErrMsg").hidden = !(le && le.message); $("hErrMsg").textContent = le && le.message ? "Meta said: " + le.message : "";
-    $("hTest").hidden = !h.testMode;
-    var pill = $("hPill");
-    if (t.errors) { pill.textContent = t.errors + " error" + (t.errors > 1 ? "s" : "") + " today"; pill.className = "pill bad"; }
-    else if (t.calls) { pill.textContent = "Working"; pill.className = "pill ok"; }
-    else { pill.textContent = "Nothing sent today"; pill.className = "pill"; }
-  }
 
   /* ---------- the Instagram reader (B4, 17 Nov 2026) ----------
      29 Nov 2026 (Home): the Growth & Fans tab is gone, and so are the fan inbox, "needs a reply", the newest
@@ -961,7 +921,9 @@
       return out;
     },
     /* the staff desk answered (or was cleared): Today's attention, the site-check line and Data health read it */
-    boardChanged: function () { drawDisputes(); if (sheet || ov) { drawBriefing(); drawSongs(); } drawDataHealth(); drawSongTiles(); if (!staffBoard()) drawLive(); },
+    boardChanged: function () { drawDisputes(); if (sheet || ov) { drawBriefing(); drawSongs(); } drawDataHealth(); drawPickDot(); if (!staffBoard()) drawLive(); },
+    /* js/hq-pages.js fills the picker: the dot follows the page it opens on */
+    pickDot: drawPickDot,
     overview: function () { return ov; }, instagram: function () { return ig; } };
   /* hq-pages.js is loaded with defer right after this file: start once both are in */
   document.addEventListener("DOMContentLoaded", start);

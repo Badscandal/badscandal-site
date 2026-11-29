@@ -188,7 +188,8 @@ test("scan: only what is on screen rolls (a hidden tab keeps its roll for when i
   /* so are the tabs' numbers (a new date range, another page): rolled in the same pass that drew them, never minutes later */
   const HQJS = read("js/hq.js"), PAGES = read("js/hq-pages.js");
   const SCAN = "if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan();";
-  assert.match(HQJS, /function drawOverview\(\) \{[^\n]*drawSongTiles\(\); if \(window\.HQNumbers && window\.HQNumbers\.scan\) window\.HQNumbers\.scan\(\); \}/);
+  /* 29 Nov 2026: the last draw of the pass is the Pages picker's dot (it was drawSongTiles: the Song pages cards are gone) */
+  assert.match(HQJS, /function drawOverview\(\) \{[^\n]*drawPickDot\(\); if \(window\.HQNumbers && window\.HQNumbers\.scan\) window\.HQNumbers\.scan\(\); \}/);
   assert.ok(HQJS.slice(HQJS.indexOf("function drawSheet()"), HQJS.indexOf("function drawSheet()") + 700).includes(SCAN));
   assert.ok(PAGES.includes('if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan($("pages"));'));
   /* no MutationObserver: the draws say when */

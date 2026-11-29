@@ -48,11 +48,16 @@ test("the sheet answer carries each spend row with its song", () => {
   assert.deepEqual(m.rows, [{ d: "2026-11-20", platform: "TikTok", meta: false, song: "Glass Heart", amount: 12.5, currency: "EUR" }]);
 });
 
-test("the page: the total on top, per song in the middle, Meta events health last; the old cards are gone", () => {
+/* 29 Nov 2026 (Luke: "ads and pages should be the same ads just shows the amount spent so let's just move that to the
+   bottom of the page … meta events health can go"): the same two cards, on Pages now: per song first (where Bots & you
+   was), the total with the cap last. It was "the total on top, per song in the middle, Meta events health last". */
+test("the page: on Pages, per song first and the total with the cap last; Meta events health and the old cards are gone", () => {
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  const ads = page.slice(page.indexOf('id="ads"'), page.indexOf("</section>", page.indexOf('id="ads"')));
+  assert.equal(page.indexOf('id="ads"'), -1, "no Ads view");
+  const ads = page.slice(page.indexOf('id="pages"'), page.indexOf("</section>", page.indexOf('id="pages"')));
   const at = (id) => ads.indexOf('id="' + id + '"');
-  assert.ok(at("adsTotal") > 0 && at("adsTotal") < at("adsSongs") && at("adsSongs") < at("healthCard"));
+  assert.ok(at("adsSongs") > 0 && at("adsSongs") < at("adsSongList") && at("adsSongList") < at("adsTotal") && at("adsTotal") < at("capCall"));
+  assert.equal(at("healthCard"), -1);
   for (const id of ["adsPins", "adsGauge", "capCard", "spendCard"]) assert.equal(at(id), -1, id);
   assert.match(readFileSync(new URL("../js/hq.js", import.meta.url), "utf8"), /kv\("Return", s\.returnLine, "ret"\)/);
 });

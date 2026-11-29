@@ -84,7 +84,7 @@ test("team dots are red only when late or blocked, and the week lists releases, 
   });
   assert.deepEqual(week.map((x) => x.kind), ["release", "card", "ads"]);
   assert.equal(week[2].date, "2026-11-23");
-  assert.equal(week[2].href, "#ads");
+  assert.equal(week[2].href, "#pages/adsongs"); /* 29 Nov 2026: the Ads tab is gone; Monday's ad check opens Ad spend per song on Pages */
 });
 
 test("quiet mode keeps one line per bot, and a missing follower is not reported", () => {

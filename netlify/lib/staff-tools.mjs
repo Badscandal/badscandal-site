@@ -861,7 +861,7 @@ async function runTool(tool, args, ctx, read) {
       if (v.ranking.notSettled) flags.push("under 10 ranked = not settled");
       if (v.ranking.needSix) flags.push("need 6+ ranked to compare top 3 vs bottom 3");
       if (v.ranking.noClearWinner) flags.push("no clear winner: the top two are within 1 point");
-      const answer = { connected: st.connected, ...(st.connected ? { account: "@" + st.username } : { how: "Luke connects it once in HQ (Ads › Instagram)." }),
+      const answer = { connected: st.connected, ...(st.connected ? { account: "@" + st.username } : { how: "Luke connects it once in HQ (Profiles › Instagram)." }),
         ...(st.picture ? { profile_picture: st.picture } : {}),
         ...(st.lastError ? { problem: st.lastError } : {}), followers: st.followers, last_read: S.spStamp(now), calls_left,
         posts: v.posts.map(IG.postLine), new_comments: v.comments.slice(0, 20).map(lineOf),
