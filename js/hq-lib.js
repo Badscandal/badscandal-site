@@ -125,7 +125,8 @@
      Pages at the part it is about: #pages/spend = the month's ad spend (the last card), #pages/adsongs = Ad spend
      per song. js/hq-shell.js jumps to the element "pages-" + that word. */
   /* 29 Nov 2026 (Home): the Growth & Fans tab is gone. The follower cards are on Home, and Fans has no page. */
-  var TAB_HREF = { Growth: "#today", Songs: "#songs", Fans: "#today", Releases: "#releases", Tasks: "#team", Spend: "#pages/spend" };
+  /* 29 Nov 2026 (Songs): Upcoming is part of Songs, so the Releases tab's error opens Songs */
+  var TAB_HREF = { Growth: "#today", Songs: "#songs", Fans: "#today", Releases: "#songs", Tasks: "#team", Spend: "#pages/spend" };
   function metaCur(ov) { return (ov && ((ov.yesterday && ov.yesterday.currency) || (ov.spend && ov.spend.currency))) || "USD"; }
 
   /* "Needs attention": every rule is here. Each item: { key, text, href }.
@@ -183,7 +184,7 @@
         /* a desk release says what its lateness MEANS in its warnings (below), never the bare step twice */
         if (r.desk && (o.board || Array.isArray(r.warnings))) return;
         r.steps.forEach(function (st) {
-          if (st.late) out.push({ key: "late:" + r.song + ":" + st.label, text: "The " + shortStep(st.label) + " for " + r.song + " is late (" + st.owner + ", due " + day(st.due) + ")", href: "#releases" });
+          if (st.late) out.push({ key: "late:" + r.song + ":" + st.label, text: "The " + shortStep(st.label) + " for " + r.song + " is late (" + st.owner + ", due " + day(st.due) + ")", href: "#songs" });
         });
       });
       Object.keys(sheet.sheetErrors || {}).forEach(function (tab) {
@@ -674,7 +675,7 @@
     if (n) out.push({ key: "msgs", text: n === 1 ? "1 message is waiting on you" : n + " messages are waiting on you", href: "#messages" });
     /* v2: a song Spotify for Artists shows that never went through the pipeline is a question for Luke */
     var su = board.sightings && board.sightings.unknown;
-    if (su) out.push({ key: "spotify", text: su === 1 ? "Spotify for Artists shows 1 song that didn't go through the pipeline: say what it is" : "Spotify for Artists shows " + su + " songs that didn't go through the pipeline: say what they are", href: "#releases/spotify" });
+    if (su) out.push({ key: "spotify", text: su === 1 ? "Spotify for Artists shows 1 song that didn't go through the pipeline: say what it is" : "Spotify for Artists shows " + su + " songs that didn't go through the pipeline: say what they are", href: "#songs/spotify" });
     if (board.connector && board.connector.botsOn === false) out.push({ key: "connector", text: "The bots' connector is switched off", href: "#team" });
     return out;
   }
@@ -744,8 +745,8 @@
       return { key: f.key, label: f.short || f.label, group: f.group, value: has(val) ? String(val) : "", state: state, ...(doneOn ? { done_on: doneOn } : {}) };
     });
     var results = [];
-    if (v && v.released && o.song && o.song.week != null) results.push(fmt(o.song.week) + " Spotify streams in the last 7 days" + (o.song.prevWeek != null ? " (" + fmt(o.song.prevWeek) + " the 7 before)" : ""));
-    return { title: v.title, when: releaseWhen(v.date, today), where: v.where || "", ready: okN === check.length, readyText: okN + " of " + check.length + " ready",
+    if (v && songOut(v, today) && o.song && o.song.week != null) results.push(fmt(o.song.week) + " Spotify streams in the last 7 days" + (o.song.prevWeek != null ? " (" + fmt(o.song.prevWeek) + " the 7 before)" : ""));
+    return { title: v.title, when: releaseWhen(v.date, today, false, outStateOf(v, today)), where: v.where || "", ready: okN === check.length, readyText: okN + " of " + check.length + " ready",
       checklist: check, steps: ((v && v.steps) || []).map(function (st) { return { key: st.key, label: st.label, owner: st.owner, due: st.due, done: st.status === "done", skipped: st.status === "skipped", state: stepState(st, today).text }; }),
       fields: fields, adPlan: pack.adplan || "", results: results };
   }
@@ -1180,7 +1181,8 @@
      2026: no release step is Luke's now.) */
   function upcomingAsks(board, today) {
     if (!board) return [];
-    var rels = (board.releases || []).filter(function (v) { return v.status === "scheduled" && !v.released && !v.alreadyOut; });
+    /* 29 Nov 2026 (Songs): a song nobody confirmed as out yet is still coming, so its questions still show */
+    var rels = (board.releases || []).filter(function (v) { return v.status === "scheduled" && !songOut(v, today || board.today) && !v.alreadyOut; });
     var msgs = (board.messages || []).filter(function (m) { return m && m.to === "Luke" && !m.resolved; });
     var out = [];
     rels.forEach(function (v) { if (resubmitAsk(board, v.id)) out.push({ kind: "resubmit", id: v.id, text: v.title + ": " + resubmitAsk(board, v.id).from + " asks whether to resubmit it to the distributor", go: "card" }); });
@@ -1213,12 +1215,14 @@
      opening another release's form never wipes it (11 Nov 2026). Logout clears every bs_hq_last_*. */
   function formKey(id) { return "bs_hq_last_relform:" + (String(id || "").replace(/[^a-z0-9]/gi, "") || "new"); }
   /* a release card's date line: "Tue 24 Nov · 13 days to go" / "Release day" / "Released 12 days ago" */
-  function releaseWhen(date, today, draft) {
+  function releaseWhen(date, today, draft, state) {
     if (!isDay(date)) return "No release day yet";
     var rw = releaseWords(date, today);
     if (!rw) return day(date);
     /* a draft (In the pipeline, v2): "· not sent yet"; one whose day has passed is a song already out */
     if (draft) return day(date) + " · " + (rw.out && rw.days > 0 ? "already out, not recorded yet" : (!rw.out ? plural(-rw.days, "day") + " to go" : "today") + " · not sent yet");
+    /* 29 Nov 2026 (Songs): state "unconfirmed" = its day has come and no bot has confirmed it is out, so not "Released" */
+    if (state === "unconfirmed" && rw.out) return day(date) + " · " + (rw.days === 0 ? "Release day" : "its release day was " + plural(rw.days, "day") + " ago");
     return day(date) + " · " + (!rw.out ? plural(-rw.days, "day") + " to go" : rw.days === 0 ? "Release day" : "Released " + plural(rw.days, "day") + " ago");
   }
   /* "Copyright line (needed for the RouteNote upload, Fri 20 Nov)"; a field needed to send is just its name */
@@ -1226,7 +1230,7 @@
   /* the card's line about the files and details. attn = something a step needs is still missing and
      that step is due within 3 days (or late): the same rule as the site's check. */
   function packLine(v, today) {
-    var miss = (v && v.missing) || [], soon = function (m) { return v.status === "scheduled" && !v.released && !!m.due && isDay(today) && dayDiff(today, m.due) <= 3; };
+    var miss = (v && v.missing) || [], soon = function (m) { return v.status === "scheduled" && !dayCameOf(v, today) && !!m.due && isDay(today) && dayDiff(today, m.due) <= 3; };
     /* v2: a field for a step that WAITS (the pitch, before the song shows in Spotify for Artists) has no
        date that means anything yet, and is never red: the warning says why */
     var waits = function (m) { return (v.steps || []).some(function (s) { return s.key === m.neededBy && s.waiting; }); };
@@ -1262,7 +1266,7 @@
     if (v.status === "cancelled") return { text: "Cancelled", bad: false, rel: false };
     if (v.status === "draft") return { text: "Draft", bad: false, rel: false };
     var rw = releaseWords(v.date, today);
-    if (v.released && rw) return { text: rw.pill, bad: false, rel: true };
+    if (songOut(v, today) && rw) return { text: rw.pill, bad: false, rel: true };
     var c = v.counts || {};
     if (c.blocked) return { text: c.blocked + " blocked", bad: true, rel: false };
     if (c.late) return { text: c.late + " late", bad: true, rel: false };
@@ -1282,22 +1286,196 @@
        openOut    out, but a step is still open (14 days at most, as the site's check): their cards stay,
                   so the step can still be finished
        cancelled */
+  /* 29 Nov 2026 (Songs): "out" is a state a bot confirms (outState), not the release day passing. A desk song whose
+     day has come but nobody confirmed stays in `coming`; a sheet-only row has nobody to confirm it, so it is out
+     from the day after its release day (on the day itself it is still coming). */
   function releaseLists(board, sheet) {
-    var desk = (board && board.releases) || [], have = {};
+    var desk = (board && board.releases) || [], have = {}, today = (board && board.today) || (sheet && sheet.today) || "";
     desk.forEach(function (v) { if (v.status !== "cancelled") have[titleKey(v.title)] = 1; });
     var byDate = function (a, b) { return (a.date || "9") < (b.date || "9") ? -1 : (a.date || "9") > (b.date || "9") ? 1 : 0; };
     var sheetRows = ((sheet && sheet.releases) || []).filter(function (r) { return !r.desk && !have[titleKey(r.song)]; });
-    var gone = function (r) { return r.daysToGo != null && r.daysToGo <= 0; };
-    var out = desk.filter(function (v) { return v.status === "scheduled" && v.released; }).sort(function (a, b) { return -byDate(a, b); });
+    var gone = function (r) { return rowOutState(r, today) === "out"; };
+    var isOut = function (v) { return outStateOf(v, today) === "out"; };
+    var out = desk.filter(function (v) { return v.status === "scheduled" && isOut(v); }).sort(function (a, b) { return -byDate(a, b); });
     return {
       pipeline: desk.filter(function (v) { return v.status === "draft"; }).sort(byDate),
-      coming: desk.filter(function (v) { return v.status === "scheduled" && !v.released; }).sort(byDate),
+      coming: desk.filter(function (v) { return v.status === "scheduled" && !isOut(v); }).sort(byDate),
       sheetOnly: sheetRows.filter(function (r) { return !gone(r); }),
       out: out,
       sheetOut: sheetRows.filter(gone),
-      openOut: out.filter(function (v) { return !v.alreadyOut && v.counts && v.counts.done < v.counts.total && (v.daysToGo == null || v.daysToGo >= -14); }),
+      openOut: out.filter(function (v) { return openAfterOut(v); }),
       cancelled: desk.filter(function (v) { return v.status === "cancelled"; })
     };
+  }
+  /* out, but a step is still open (14 days at most, as the site's check): the step is said on its card */
+  function openAfterOut(v) { return !!v && !v.alreadyOut && !(v.pack && v.pack.prehq === "Yes") && !!v.counts && v.counts.done < v.counts.total && (v.daysToGo == null || v.daysToGo >= -14); }
+
+  /* ---------- Songs (29 Nov 2026, Luke: "merge it and the upcoming section … released means it's out") ----------
+     One Songs tab, one card per song for its whole life. Every release view the desk gives says
+     outState: "coming" | "unconfirmed" | "out" (and dayCame: the release day has come; `released` = out). A board
+     kept on this device from before that (no outState; its `released` still means "the day has come") falls back
+     to the same rule worked out here: out when the song was recorded as already out, its release-day step is done
+     with a Spotify link, or it went to the distributor before HQ and its day has come; else unconfirmed once its
+     day has come; else coming. Drafts and cancelled ones are always "coming": the lists go by their status. */
+  var SPOTIFY_TRACK = /^https:\/\/open\.spotify\.com\/(intl-[a-z]+\/)?track\/[A-Za-z0-9]{10,30}/;
+  function spotifyTrackOk(link) { return SPOTIFY_TRACK.test(String(link == null ? "" : link).trim()); }
+  function dayCameOf(v, today) {
+    if (!v) return false;
+    if (typeof v.dayCame === "boolean") return v.dayCame;
+    /* the old meaning of `released` (a board from before outState): the day has come */
+    if (!v.outState && typeof v.released === "boolean") return v.released;
+    if (isDay(v.date) && isDay(today)) return v.status === "scheduled" && v.date <= today;
+    return !!v.outState && v.outState !== "coming";
+  }
+  function outStateOf(v, today) {
+    if (!v) return "coming";
+    if (v.outState === "coming" || v.outState === "unconfirmed" || v.outState === "out") return v.outState;
+    if (v.status !== "scheduled") return "coming";
+    if ((v.out && v.out.on) || v.alreadyOut) return "out";
+    var live = (v.steps || []).filter(function (x) { return x && x.key === "live"; })[0];
+    if (live && live.status === "done" && (spotifyTrackOk(live.link) || spotifyTrackOk(v.pack && v.pack.spotifyTrack))) return "out";
+    var came = dayCameOf(v, today);
+    /* sent to the distributor before HQ: nobody is asked to confirm it, it is simply out once its day has come */
+    if (v.pack && v.pack.prehq === "Yes") return came ? "out" : "coming";
+    return came ? "unconfirmed" : "coming";
+  }
+  function songOut(v, today) { return outStateOf(v, today) === "out"; }
+  /* a row of the sheet's Releases tab the desk does not have: nobody can confirm it, so it is out from the day
+     AFTER its release day; on the day itself it is not confirmed yet */
+  function rowOutState(r, today) {
+    if (!r) return "coming";
+    if (r.outState === "coming" || r.outState === "unconfirmed" || r.outState === "out") return r.outState;
+    var n = isDay(r.date) && isDay(today) ? dayDiff(today, r.date) : typeof r.daysToGo === "number" ? r.daysToGo : null;
+    return n == null || n > 0 ? "coming" : n === 0 ? "unconfirmed" : "out";
+  }
+  /* the open cases about one song, each once */
+  function songCases(disputes, title) {
+    var k = titleKey(title), seen = {};
+    return ((Array.isArray(disputes) ? disputes : (disputes && disputes.items)) || []).filter(function (c) {
+      if (!c || !k || testPlatform(c) || titleKey(c.song) !== k || c.status === "resolved" || c.status === "ignored") return false;
+      var id = c.id || (shown(c.platform) + "|" + shown(c.type));
+      if (seen[id]) return false;
+      seen[id] = 1;
+      return true;
+    });
+  }
+  /* The open cases of one song as the board gives them. The desk says which case belongs to which song
+     (board.disputesBySong: the release's id, else the song's name as a key -> its open cases); a board from before
+     that is matched here by name, as Songs always did. */
+  function boardCases(board, title, relId) {
+    var by = board && board.disputesBySong;
+    if (!by || typeof by !== "object") return songCases(board && board.disputes, title);
+    var seen = {};
+    return ((relId && by[relId]) || by[titleKey(title)] || []).filter(function (c) {
+      if (!c || testPlatform(c) || c.status === "resolved" || c.status === "ignored") return false;
+      var id = c.id || (shown(c.platform) + "|" + shown(c.type));
+      if (seen[id]) return false;
+      seen[id] = 1;
+      return true;
+    });
+  }
+  /* one case in one line: the platform and what it is, where it stands, who is on it:
+     "YouTube: Content ID claim · needs your decision · Laura is on it" */
+  function caseLine(c) {
+    var what = shown(c.type) || cutWords(caseIssue(c), 60) || "a case", owner = shown(c.owner), wait = caseWaitWords(c, true);
+    return (shown(c.platform) ? shown(c.platform) + ": " : "") + what + " · " + wait + (owner && wait.indexOf(owner) < 0 ? " · " + owner + " is on it" : "");
+  }
+  /* every open case of a song as a line for its card (red: an issue), the one that needs Luke first */
+  function songIssues(cases, title, releases) { return issueLinesOf(songCases(cases, title)); }
+  function issueLinesOf(list) {
+    return (list || []).map(function (c, i) { return { c: c, i: i, rank: c.status === "waiting on Luke" ? 2 : c.status === "solved - confirm" ? 1 : 0 }; })
+      .sort(function (a, b) { return (b.rank - a.rank) || (a.i - b.i); })
+      .map(function (x) { return { id: x.c.id || "", text: caseLine(x.c), tone: "red" }; });
+  }
+  /* the card's issue: { text, tone } for the case that matters most (its text says when there are more), or null */
+  function songIssue(cases, title, releases) { return issueOf(songIssues(cases, title, releases)); }
+  function issueOf(l) { return l && l.length ? { text: l[0].text + (l.length > 1 ? " · +" + (l.length - 1) + " more" : ""), tone: l[0].tone } : null; }
+  /* What the Songs tab draws, top to bottom. Pure: board = the staff board (or null), sheet = /api/hq/data (or
+     null), ov = /api/admin/overview (or null). A song is in exactly one list.
+       coming     sent to the team and not confirmed out, soonest first (state "coming" | "unconfirmed"); also the
+                  sheet's own rows and our song pages for songs the desk doesn't have, while they are still to come
+       out        confirmed out, newest first: the desk's, the sheet-only ones whose day has passed, and every song
+                  that only has Spotify numbers or a page of ours
+       pipeline   the drafts, soonest first
+       cancelled  the cancelled ones
+       spotify    songs Spotify for Artists shows that Luke has to say something about
+     Each item: { id, key, title, state, kind: "desk" | "sheet" | "song", date, release, row, song, page, cases
+     (its open cases), issue, issues, unconfirmed, out (the confirmation record or null), openStep ("Next: …" on
+     an Out card, or "") }. */
+  function songsSections(board, sheet, ov) {
+    var today = (board && board.today) || (sheet && sheet.today) || "";
+    var desk = ((board && board.releases) || []).filter(Boolean);
+    var bySheet = {}, byPage = {}, used = {};
+    ((sheet && sheet.songs) || []).forEach(function (x) { var k = x && titleKey(x.song); if (k && !bySheet[k]) bySheet[k] = x; });
+    ((ov && ov.songs) || []).forEach(function (x) { var k = x && titleKey(x.title); if (k && !byPage[k]) byPage[k] = x; });
+    var d10 = function (d) { d = String(d || "").slice(0, 10); return isDay(d) ? d : ""; };
+    var make = function (state, kind, title, rel, row) {
+      var k = titleKey(title), song = bySheet[k] || null, page = byPage[k] || null;
+      var cases = boardCases(board, title, rel && rel.id), issues = issueLinesOf(cases);
+      var open = state === "out" && rel && openAfterOut(rel) ? cardNext(rel, today) : null;
+      return { id: String(rel ? rel.id : page ? page.id : k).replace(/[^a-z0-9-]/gi, "") || k, key: k, title: title, state: state, kind: kind,
+        date: d10(rel && rel.date) || d10(row && row.date) || d10(song && song.released) || d10(page && page.date),
+        release: rel || null, row: row || null, song: song, page: page,
+        cases: cases, issue: issueOf(issues), issues: issues, unconfirmed: state === "unconfirmed", out: (rel && rel.out) || null, openStep: open ? open.text : "" };
+    };
+    var coming = [], out = [], pipeline = [], cancelled = [];
+    desk.forEach(function (v) { if (v.status !== "cancelled") used[titleKey(v.title)] = 1; });
+    desk.forEach(function (v) {
+      if (v.status === "cancelled") { cancelled.push(make("cancelled", "desk", v.title, v, null)); return; }
+      if (v.status === "draft") { pipeline.push(make("draft", "desk", v.title, v, null)); return; }
+      var st = outStateOf(v, today);
+      (st === "out" ? out : coming).push(make(st, "desk", v.title, v, null));
+    });
+    ((sheet && sheet.releases) || []).forEach(function (r) {
+      var k = r && titleKey(r.song);
+      if (!r || r.desk || !k || used[k]) return;
+      used[k] = 1;
+      var st = rowOutState(r, today);
+      (st === "out" ? out : coming).push(make(st, "sheet", r.song, null, r));
+    });
+    /* a song that only has Spotify numbers in the sheet, or only a page of ours: out, unless its day is still ahead */
+    var loose = function (title, date) {
+      var k = titleKey(title);
+      if (!k || used[k]) return;
+      used[k] = 1;
+      var ahead = isDay(d10(date)) && isDay(today) && d10(date) > today;
+      (ahead ? coming : out).push(make(ahead ? "coming" : "out", "song", title, null, null));
+    };
+    ((sheet && sheet.songs) || []).forEach(function (x) { if (x) loose(x.song, x.released || (byPage[titleKey(x.song)] || {}).date); });
+    ((ov && ov.songs) || []).forEach(function (x) { if (x) loose(x.title, x.date); });
+    var asc = function (a, b) { return (a.date || "9") < (b.date || "9") ? -1 : (a.date || "9") > (b.date || "9") ? 1 : 0; };
+    var desc = function (a, b) { return (a.date || "0") > (b.date || "0") ? -1 : (a.date || "0") < (b.date || "0") ? 1 : 0; };
+    return { today: today, coming: coming.sort(asc), out: out.sort(desc), pipeline: pipeline.sort(asc), cancelled: cancelled,
+      spotify: ((board && board.sightings && board.sightings.items) || []).filter(function (x) { return x && (x.state === "unknown" || x.state === "retry"); }) };
+  }
+  /* the song an address names: #songs/<id> = the desk's release id, our page's slug, the song's name as a key, or
+     the id of a case about it (Home's dispute cards and old links). A case about a song HQ has no card for still
+     gets a page (state "case"), so it is never lost. null: nothing by that name. */
+  function songFind(sections, id, cases) {
+    var want = String(id == null ? "" : id).replace(/[^a-z0-9-]/gi, "").toLowerCase();
+    if (!want || !sections) return null;
+    var all = [].concat(sections.coming || [], sections.out || [], sections.pipeline || [], sections.cancelled || []);
+    var same = function (v) { return String(v == null ? "" : v).replace(/[^a-z0-9-]/gi, "").toLowerCase() === want; };
+    var hit = all.filter(function (x) { return same(x.id); })[0] || all.filter(function (x) { return same(x.key) || (x.page && same(x.page.id)) || (x.release && same(x.release.id)); })[0] ||
+      all.filter(function (x) { return (x.issues || []).some(function (i) { return i.id && same(i.id); }); })[0];
+    if (hit) return hit;
+    var c = ((Array.isArray(cases) ? cases : (cases && cases.items)) || []).filter(function (x) { return x && x.id && same(x.id) && !testPlatform(x); })[0];
+    if (!c) return null;
+    var open = c.status !== "resolved" && c.status !== "ignored";
+    return { id: want, key: titleKey(c.song), title: shown(c.song) || "A song", state: "case", kind: "case", date: "", release: null, row: null, song: null, page: null, cases: open ? [c] : [],
+      issue: open ? { text: caseLine(c), tone: "red" } : null, issues: open ? [{ id: c.id, text: caseLine(c), tone: "red" }] : [], unconfirmed: false, out: null, openStep: "", caseId: c.id };
+  }
+  /* a song's open cases in full for its page (the case view Songs always had: the stages, the issue, who has the
+     next move, Luke's Confirm / Ignore / Reply). list = the item's cases; o = { today, releases } */
+  function songCasesHtml(list, o) {
+    return (list || []).filter(function (c) { return c && !testPlatform(c) && c.status !== "resolved" && c.status !== "ignored"; }).map(function (c) { return disputeCard(c, false, o || {}); }).join("");
+  }
+  /* what Luke's "Mark released" sends, or the sentence that says what is wrong with the link */
+  function markReleasedBody(id, link) {
+    var l = String(link == null ? "" : link).trim();
+    if (!l) return { ok: false, error: "Paste the song's Spotify link first." };
+    if (!spotifyTrackOk(l)) return { ok: false, error: "That is not a Spotify track link. It starts with https://open.spotify.com/track/" };
+    return { ok: true, body: { id: String(id || ""), spotify_link: l.replace(/[?#].*$/, "") } };
   }
   /* under the Upcoming list: "Out: Touch Me (30 Oct), Slow Burn (2 Dec)." (they live in Songs now).
      list = [{ title, date }] */
@@ -1406,10 +1584,10 @@
       : ((sheet && sheet.releases) || []).filter(function (r) { return r.desk; }).map(function (r) { return { id: r.id, title: r.song, days: r.daysToGo, w: warnGroups(r).bad }; });
     var all = [];
     list.filter(function (x) { return x.days == null || x.days >= -14; }).sort(function (a, b) { return (a.days == null ? 999 : a.days) - (b.days == null ? 999 : b.days); }).forEach(function (x) {
-      x.w.forEach(function (w, i) { all.push({ key: "rw:" + x.id + ":" + i, text: x.title + ": " + w, href: "#releases/" + String(x.id || "").replace(/[^a-z0-9]/gi, "") }); });
+      x.w.forEach(function (w, i) { all.push({ key: "rw:" + x.id + ":" + i, text: x.title + ": " + w, href: "#songs/" + String(x.id || "").replace(/[^a-z0-9]/gi, "") }); });
     });
     if (all.length <= 4) return all;
-    return all.slice(0, 4).concat({ key: "rw:more", text: "+" + (all.length - 4) + " more release warnings", href: "#releases" });
+    return all.slice(0, 4).concat({ key: "rw:more", text: "+" + (all.length - 4) + " more release warnings", href: "#songs" });
   }
 
   /* the note on the card once it went: sent (and what it went without), or recorded as already out.
@@ -1437,7 +1615,7 @@
   function sightRow(x) {
     if (!x) return null;
     var base = { key: x.key, title: x.title, when: x.dateWords || day(x.date), shown: x.shownAs || "", id: x.match || "" };
-    if (x.state === "pipeline") base.text = (x.matchStatus === "draft" ? "In the pipeline" : "In Upcoming") + (x.answer && x.answer.answer === "it" ? " (you said it is this song, " + day(x.answer.day) + ")" : "");
+    if (x.state === "pipeline") base.text = (x.matchStatus === "draft" ? "In the pipeline" : "In Coming up") + (x.answer && x.answer.answer === "it" ? " (you said it is this song, " + day(x.answer.day) + ")" : "");
     else if (x.state === "retry") {
       /* "Not mine" / "a mistake" whose message to Nova never went: the page offers to send it again */
       var ra = x.answer || {};
@@ -1471,10 +1649,11 @@
   }
 
   /* ---------- the HQ apps (12 Nov 2026) ---------- */
-  /* #releases/new opens the empty song form, then the address goes back to #releases, so the same
-     address (the iPhone's "New release", the Mac's ⌘N) works again the next time */
+  /* #songs/new opens the empty song form, then the address goes back to #songs, so the same address works again
+     the next time. 29 Nov 2026 (Songs): it was #releases/new, which the iPhone's "New release" and the Mac's ⌘N
+     still open, so that address keeps working and lands on Songs too. */
   function newReleaseRoute(hash) {
-    return /^#releases\/new\/?$/.test(String(hash == null ? "" : hash)) ? { open: true, replace: "#releases" } : { open: false, replace: null };
+    return /^#(songs|releases)\/new\/?$/.test(String(hash == null ? "" : hash)) ? { open: true, replace: "#songs" } : { open: false, replace: null };
   }
   /* the line at the top of Today, and the app badge's count in words */
   function waitWords(n) {
@@ -1784,18 +1963,18 @@
      picks the best matches for what was typed: accents and capitals don't count, a match at the start
      beats one inside, and nothing typed shows what waits on Luke first. */
   /* 29 Nov 2026 (Home): Needs you is Home (questions, notifications, the follower numbers); Growth & Fans is gone */
-  var CMD_TABS = [["today", "Home", "today needs you questions notifications followers growth briefing start"], ["songs", "Songs", "spotify streams tracks disputes"],
+  var CMD_TABS = [["today", "Home", "today needs you questions notifications followers growth briefing start"], ["songs", "Songs", "spotify streams tracks disputes upcoming releases pipeline coming up out released planning new song"],
     /* 29 Nov 2026: no Ads tab; its words find Pages, where the ad spend is now */
     ["pages", "Pages", "visits page counter people ads ad spend meta cap cost tap"],
     ["profiles", "Profiles", "profile photo banner header cover instagram reader"],
-    ["releases", "Upcoming", "releases pipeline new song"], ["team", "Team", "bots duties staff"]]; /* 25 Nov 2026: no Messages tab */
+    ["team", "Team", "bots duties staff"]]; /* 25 Nov 2026: no Messages tab. 29 Nov 2026: no Upcoming tab, its words find Songs */
   function cmdNorm(v) { var s = String(v == null ? "" : v); try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {} return s.toLowerCase().replace(/\s+/g, " ").trim(); }
   function cmdIndex(o) {
     o = o || {};
     var out = [], seen = {}, b = o.board || null;
     var add = function (x) { var k = x.href || "action:" + x.action; if (seen[k]) return; seen[k] = 1; out.push(x); };
     CMD_TABS.forEach(function (t) { add({ kind: "tab", label: t[1], hint: "Tab", href: "#" + t[0], words: t[2] }); });
-    add({ kind: "action", label: "New song", hint: "Start a release", href: "#releases/new", words: "new release add" });
+    add({ kind: "action", label: "New song", hint: "Start a release", href: "#songs/new", words: "new release add" });
     add({ kind: "action", label: "Refresh the numbers", hint: "Action", action: "refresh", words: "reload update" });
     add({ kind: "action", label: "Data health", hint: "Action", action: "health", words: "status sheet meta key" });
     add({ kind: "action", label: "Copy today's summary", hint: "Action", action: "copy", words: "whatsapp share" });
@@ -1804,11 +1983,14 @@
     if (b && b.waiting && Array.isArray(b.waiting.luke)) b.waiting.luke.forEach(function (m) {
       add({ kind: "message", label: cut(m.from + ": " + m.text, 80), hint: needWord[m.needs] || "Waiting", href: "#messages/" + m.id, words: "waiting " + (m.needs || "") }); /* lands on Needs you (js/hq-shell.js ALIAS) */
     });
-    (o.songs || []).forEach(function (s) { if (s && s.name && s.id) add({ kind: "song", label: s.name, hint: "Song", href: "#songs/" + s.id, words: "song" }); });
+    /* 29 Nov 2026 (Songs): a song has ONE page (#songs/<id>), so it is listed once: the desk's own record first
+       (it knows whether the song is out), then the songs only the sheet or our pages have */
     if (b && Array.isArray(b.releases)) b.releases.forEach(function (r) {
       if (!r || r.status === "cancelled" || !r.id) return;
-      add({ kind: "release", label: r.title, hint: r.status === "draft" ? "In the pipeline" : r.released ? "Out" : "Upcoming", href: "#releases/" + r.id, words: "release" });
+      var st = outStateOf(r, b.today);
+      add({ kind: "release", label: r.title, hint: r.status === "draft" ? "In the pipeline" : st === "out" ? "Out" : st === "unconfirmed" ? "Not confirmed out yet" : "Coming up", href: "#songs/" + r.id, words: "release song" });
     });
+    (o.songs || []).forEach(function (s) { if (s && s.name && s.id) add({ kind: "song", label: s.name, hint: "Song", href: "#songs/" + s.id, words: "song" }); });
     if (b && Array.isArray(b.staff)) b.staff.forEach(function (w) { if (w && w.name) add({ kind: "bot", label: w.name, hint: w.role || "Bot", href: "#team/" + String(w.name).toLowerCase(), words: "bot" }); });
     return out;
   }
@@ -1926,7 +2108,7 @@
     extra = extra || {};
     if (!v) return null;
     var pre = !!(v.pack && v.pack.prehq === "Yes"), pr = relProgress(v), next = v.next || null;
-    var when = v.released && v.daysToGo != null && v.daysToGo >= -6 ? "Out now" : releaseWhen(v.date, today, v.status === "draft");
+    var when = songOut(v, today) && v.daysToGo != null && v.daysToGo >= -6 ? "Out now" : releaseWhen(v.date, today, v.status === "draft", outStateOf(v, today));
     var bits = [];
     var store = storeLine(v.store);
     if (store) bits.push(store.replace(/^At the distributor:\s*(\S)/i, function (m, c) { return "at distributor: " + c.toLowerCase(); }));
@@ -1967,12 +2149,14 @@
     if (!v) return { text: "", tone: "" };
     if (v.status === "draft") return { text: "Draft", tone: "todo", icon: "○" };
     var rp = relPill(v, today);
-    if (v.released && rp.rel) return { text: rp.text, tone: "out", icon: "" };
+    if (songOut(v, today) && rp.rel) return { text: rp.text, tone: "out", icon: "" };
     if (relNeedsLuke(v, board)) return { text: "Needs you", tone: "you", icon: "●" };
     var c = v.counts || {}, g = warnGroups(v);
     if (c.blocked) return { text: "Blocked", tone: "bad", icon: "!" };
     if (c.late) return { text: "Late", tone: "bad", icon: "!" };
     if (g.bad.length) return { text: "Warning", tone: "warn", icon: "!" };
+    /* 29 Nov 2026 (Songs): its day has come and nobody confirmed it is out: the card says so in amber, so no "On track" */
+    if (outStateOf(v, today) === "unconfirmed") return { text: "", tone: "", icon: "" };
     return { text: "On track", tone: "ok", icon: "✓" };
   }
   /* "Wed 9 Dec · 13 days" */
@@ -1981,7 +2165,8 @@
     var n = isDay(today) ? dayDiff(today, v.date) : null;
     if (n == null) return day(v.date);
     if (n === 0) return day(v.date) + " · release day";
-    if (n < 0) return day(v.date) + " · out " + plural(-n, "day") + " ago";
+    /* 29 Nov 2026 (Songs): "out" only once it is confirmed out; until then just how long ago its day was */
+    if (n < 0) return day(v.date) + " · " + (songOut(v, today) ? "out " : "") + plural(-n, "day") + " ago";
     return day(v.date) + " · " + plural(n, "day");
   }
   /* the ONE "Next:" line: step · owner · when. A blocked step says only "blocked": the reason is said once, on
@@ -2016,7 +2201,7 @@
      pitch line the desk already makes (v.pitch.deadline); nothing new on the desk. */
   function radarChip(v, today) {
     var p = v && v.pitch;
-    if (!p || p.skipped || p.status === "pitched" || !v || v.status !== "scheduled" || v.released || !isDay(today)) return null;
+    if (!p || p.skipped || p.status === "pitched" || !v || v.status !== "scheduled" || dayCameOf(v, today) || !isDay(today)) return null;
     if (p.status === "missed") return { text: "Release Radar missed: the pitch had to go 7 days before release", bad: true, days: null };
     if (!isDay(p.deadline)) return null;
     var n = dayDiff(today, p.deadline);
@@ -2212,7 +2397,7 @@
     void mail;
     ((board.waiting && board.waiting.luke) || []).forEach(function (m) {
       if (!m || m.ask !== "routenote" || m.resolved) return;
-      out.push({ kind: "routenote", title: "RouteNote needs you", line: m.text || "", href: m.id ? "#messages/" + m.id : "#releases", id: m.id || "" });
+      out.push({ kind: "routenote", title: "RouteNote needs you", line: m.text || "", href: m.id ? "#messages/" + m.id : "#songs", id: m.id || "" });
     });
     ((board.disputes && board.disputes.items) || []).forEach(function (c) {
       if (!c || testPlatform(c) || (c.status !== "waiting on Luke" && c.status !== "solved - confirm")) return;
@@ -2451,7 +2636,7 @@
     var end = plusDays(today, 7), items = [];
     (o.releases || []).forEach(function (r) {
       if (r && isDay(r.date) && r.date >= today && r.date < end && r.status !== "cancelled")
-        items.push({ date: r.date, kind: "release", title: (r.title || "Song") + " comes out", href: "#releases/" + (r.id || ""), id: r.id || "" });
+        items.push({ date: r.date, kind: "release", title: (r.title || "Song") + " comes out", href: "#songs/" + (r.id || ""), id: r.id || "" });
     });
     var card = o.homeCard || {}, now = card.now || {}, due = card.due || {};
     if (due.title && now.slug && due.slug && now.slug !== due.slug && isDay(now.date)) {
@@ -2602,7 +2787,7 @@
      { key: print of the text it had }; a new text shows again). Each: { key: "x:" + the alert's key, local,
      print, tone: red | amber, title, href, where } */
   var HOME_SKIP = { msgs: 1, spotify: 1 };
-  var HOME_PLACE = { "#team": "Team", "#releases": "Upcoming", "#songs": "Songs", "#pages": "Pages", "#profiles": "Profiles", "#health": "Data health" };
+  var HOME_PLACE = { "#team": "Team", "#releases": "Songs", "#upcoming": "Songs", "#songs": "Songs", "#pages": "Pages", "#profiles": "Profiles", "#health": "Data health" };
   function dutyOwner(a) { var m = /^(.+?)'s duty is /.exec(String((a && a.text) || "")); return m ? m[1] : ""; }
   function chasedByHQ(owner, serverNotes) {
     var o = String(owner || "").toLowerCase();
@@ -2674,5 +2859,8 @@
     /* HQ motion (28 Nov 2026): rolling numbers, the Release Radar flip, release day */
     odoParts: odoParts, odoPlan: odoPlan, radarParts: radarParts, releaseDay: releaseDay,
     /* Home (29 Nov 2026): questions vs notifications, the page's own alerts as notifications, the red number */
-    needGroup: needGroup, homeSplit: homeSplit, notePrint: notePrint, clientNotes: clientNotes, homeCount: homeCount };
+    needGroup: needGroup, homeSplit: homeSplit, notePrint: notePrint, clientNotes: clientNotes, homeCount: homeCount,
+    /* Songs (29 Nov 2026): one tab, one card per song; released is a state a bot confirms */
+    outStateOf: outStateOf, dayCameOf: dayCameOf, songOut: songOut, rowOutState: rowOutState, spotifyTrackOk: spotifyTrackOk, songCases: songCases, boardCases: boardCases, songIssues: songIssues, songIssue: songIssue,
+    songsSections: songsSections, songFind: songFind, songCasesHtml: songCasesHtml, markReleasedBody: markReleasedBody };
 });

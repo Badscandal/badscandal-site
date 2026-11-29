@@ -192,7 +192,7 @@ test("the page's lines, the card's confirm, and who has the tool", () => {
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   const shell = readFileSync(new URL("../js/hq-shell.js", import.meta.url), "utf8");
   assert.match(page, /id="profiles"/);
-  assert.equal(page.split('data-tab="profiles"').length - 1, 2, "rail and More sheet");
+  assert.equal(page.split('data-tab="profiles"').length - 1, 1, "in the nav: the bar and the rail are one list, and the More sheet is gone (29 Nov 2026)");
   assert.match(shell, /"profiles"/);
   assert.ok(L.cmdIndex({}).some((x) => x.href === "#profiles" && x.label === "Profiles"));
 });

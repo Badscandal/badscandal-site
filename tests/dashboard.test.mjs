@@ -42,10 +42,11 @@ test("/admin, /admin.html and /stats are permanent, forced redirects to /hq; rob
   /* 24 Nov 2026, Luke: money removed from HQ ("lets fully remove the money section"): no #money section any more */
   /* 29 Nov 2026 (Luke): Needs you is Home and the Growth & Fans page is gone (its follower cards are on Home) */
   /* 29 Nov 2026 (Luke: "ads and pages should be the same"): the Ads page is gone too; what the ads cost is on Pages */
-  for (const id of ["loginForm", "today", "songs", "pages", "releases", "team"]) assert.match(page, new RegExp('id="' + id + '"'), id);
-  for (const id of ["growth", "growth-fans", "ads"]) assert.doesNotMatch(page, new RegExp('id="' + id + '"'), id);
+  /* 29 Nov 2026 (Luke: "merge it and the upcoming section … call the page songs"): the Upcoming page (id "releases") is part of Songs */
+  for (const id of ["loginForm", "today", "songs", "pages", "team"]) assert.match(page, new RegExp('id="' + id + '"'), id);
+  for (const id of ["growth", "growth-fans", "ads", "releases"]) assert.doesNotMatch(page, new RegExp('id="' + id + '"'), id);
   assert.doesNotMatch(page, /<section[^>]*id="money"/);
-  const order = ["today", "songs", "pages", "releases", "team"].map((s) => page.indexOf('href="#' + s + '"'));
+  const order = ["today", "songs", "pages", "team", "profiles"].map((s) => page.indexOf('href="#' + s + '"'));
   assert.ok(order.every((i) => i > 0), "each is in the nav");
   assert.deepEqual([...order].sort((a, b) => a - b), order, "the chip nav is in Luke's order");
 });

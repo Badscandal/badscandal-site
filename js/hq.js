@@ -550,59 +550,88 @@
   }
   document.addEventListener("change", function (ev) { if (ev.target && ev.target.id === "link") drawPickDot(); });
 
-  function drawDisputes() {
-    var box = $("disputeList");
-    if (!box || !window.HQLib || !HQLib.disputeHtml) return;
-    var desk = staffBoard();
-    box.innerHTML = HQLib.disputeHtml(desk && desk.disputes, { today: (sheet && sheet.today) || spToday(), releases: (desk && desk.releases) || [] });
+  /* ---------- Songs (29 Nov 2026, Luke: "merge it and the upcoming section … call the page songs") ----------
+     One tab, one card per song for its whole life. The lists and their order are HQLib.songsSections (pure, tested):
+     Coming up, Out, In the pipeline, cancelled, Spotify for Artists. This file draws the OUT cards (#songList: the
+     sheet's Spotify numbers + our page + Meta, one card each, "Released <day>" with a green dot, an open case as
+     one red line) and the cards of songs the desk doesn't have; js/hq-staff.js draws everything that comes from the
+     desk and the song's own page (#songs/<id>). Gone from here: the Spotify monthly listeners card (it is on Home)
+     and the disputes list (the whole case is on the song's page). */
+  function songsNow() { return L.songsSections(staffBoard(), sheet, ov); }
+  function songToday() { var b = staffBoard(); return (b && b.today) || (sheet && sheet.today) || spToday(); }
+  var songHref = function (it) { return "#songs/" + encodeURIComponent(it.id); };
+  /* the red line(s) for the song's open cases, and the amber one while nobody has confirmed it is out (casesOnly:
+     the song's page says that itself, next to Mark released) */
+  function issueLines(it, casesOnly) {
+    return (it.issues || []).map(function (x) { return '<p class="rc-issue red"><i aria-hidden="true">!</i><span>' + esc(x.text) + "</span></p>"; }).join("") +
+      (it.unconfirmed && !casesOnly ? '<p class="rc-issue amber"><i aria-hidden="true">!</i><span>Not confirmed out yet</span></p>' : "");
   }
-  /* ---------- Songs: the sheet's Spotify numbers + our page + Meta, one card each ---------- */
-  function drawSongs() {
-    drawDisputes();
-    var bySheet = {}, order = [];
-    (sheet ? sheet.songs : []).forEach(function (s) { bySheet[adKey(s.song)] = s; order.push(adKey(s.song)); });
-    var byPage = {};
-    (ov ? ov.songs : []).forEach(function (s) { byPage[adKey(s.title)] = s; if (order.indexOf(adKey(s.title)) < 0) order.push(adKey(s.title)); });
-    var spendBy = {};
-    if (ov && ov.spend && ov.spend.connected && !ov.spend.error) ov.spend.songs.forEach(function (s) { spendBy[adKey(s.title)] = s; });
+  /* a song's numbers: { big, more }. The big line is the streams; more = the trend, the chart, listeners / saves /
+     adds, our page for the header's range, the real Spotify taps, Meta spend and cost per tap. */
+  function songNumbers(it) {
+    var s = it.song, p = it.page, name = it.title, sp = null;
+    if (ov && ov.spend && ov.spend.connected && !ov.spend.error) sp = ov.spend.songs.filter(function (x) { return adKey(x.title) === adKey(name); })[0] || null;
     var cur = ov && ov.spend ? ov.spend.currency : "";
     var rangeTxt = !ov ? "" : ov.range === "today" ? "today" : ov.range === "custom" ? ov.days + " days" : "last " + ov.days + " days";
-    /* A8 (17 Nov 2026, Atlas): the artist's Spotify monthly listeners and Brazil's share, with their trend */
-    var al = L.artistLines(sheet && sheet.artist);
-    $("artistCard").innerHTML = al ? '<div class="tile"><div class="row"><h3>Spotify monthly listeners</h3><span class="lbl">the artist, all songs</span></div><div class="big num">' + esc(al.big) + '</div><div class="d">' + esc(al.sub) + "</div>" + spark(sheet.artist.series, { label: "Monthly listeners", totals: false }) + "</div>" : "";
-    if (!order.length) { $("songList").innerHTML = '<p class="empty">' + (ov || sheet ? "No songs yet." : "Loading…") + "</p>"; return; }
-    $("songList").innerHTML = order.map(function (k) {
-      var s = bySheet[k], p = byPage[k], sp = spendBy[k];
-      var name = s ? s.song : p.title;
-      var tp = L.trendPill(s), pill = !tp ? "" : '<span class="pill' + (tp.cls ? " " + tp.cls : "") + '">' + esc(tp.text) + "</span>"; /* v18: with its baseline */
-      /* released or not, said in words on the card (the sheet's release date, else our song page's) */
-      var rw = HQLib.releaseWords((s && s.released) || (p && p.date), (sheet && sheet.today) || spToday());
-      var relPill = rw ? '<span class="pill ' + (rw.out ? "rel" : "") + '">' + esc(rw.pill) + "</span>" : "";
-      var desk = staffBoard() || {};
-      var mark = HQLib.songMark(desk.disputes, name, (sheet && sheet.today) || spToday(), desk.releases);
-      var out = '<div class="tile' + (mark.tone ? " tone-" + mark.tone : "") + '" id="song-' + esc(p ? p.id : k) + '"><div class="songhead">' + (p && p.cover ? '<img class="cover" src="' + esc(p.cover) + '" alt="">' : "") + "<h3>" + esc(name) + "</h3>" + (relPill || pill ? '<span class="pills">' + relPill + pill + "</span>" : "") + "</div>" + (mark.badge ? '<p class="dbadge">' + esc(mark.badge) + "</p>" : "");
-      /* whose song it is (v2, 11 Nov 2026, Luke: "the current songs section should include if the song is a
-         collaborative release with a label like magic and the split of the song"): from the team's desk;
-         not recorded yet = "Add its details", which opens the form in Upcoming with the title and day in */
-      var deal = HQLib.songDeal(name, s, staffBoard());
-      if (deal !== undefined) {
-        var dw = HQLib.dealWords(deal), rdate = (s && s.released) || (p && p.date) || "";
-        out += '<p class="sdeal' + (dw.known ? "" : " no") + '">' + esc(dw.text) + (dw.known ? "" : ' <button class="linkbtn" type="button" data-adddeal="' + esc(dw.id) + '" data-title="' + esc(name) + '" data-date="' + esc(String(rdate).slice(0, 10)) + '">Add its details</button>') + "</p>";
-      }
-      if (s) out += '<div class="big num">' + fmt(s.streams) + " <small>streams · " + esc(day(s.lastDay)) + "</small></div>";
-      var more = "";
-      if (s) more += '<div class="d">' + signed(s.dayChange) + " vs the day before · " + fmt(s.week) + " in 7 days" + (s.prevWeek != null ? " (" + fmt(s.prevWeek) + " the 7 before)" : "") + "</div>" + spark(s.series, { label: name + " streams per day", totals: true }) +
-        '<div class="d">' + fmt(s.listeners) + " listeners · " + fmt(s.saves) + " saves · " + fmt(s.adds) + " playlist adds" + (s.stale > 3 ? ' · <b style="color:var(--paper)">not logged for ' + s.stale + " days</b>" : "") + "</div>";
-      else more += '<p class="d" style="margin:8px 0">' + (broken("Songs") ? "The Songs tab can't be read." : sheet ? "No Spotify rows in the sheet yet." : "") + "</p>";
-      if (!p && ov) more += '<div class="kv" style="margin-top:8px"><span>Our page</span><b>no song page for this one</b></div>';
-      else more += '<div class="kv" style="margin-top:8px"><span>Our page · ' + esc(rangeTxt || "…") + "</span><b>" + (p ? fmt(p.visits) + " visits · " + fmt(p.people) + " people" : "–") + "</b></div>" +
-        '<div class="kv"><span>Real Spotify taps</span><b>' + (p ? fmt(p.taps) : "–") + "</b></div>" +
-        '<div class="kv"><span>Meta spend · per tap</span><b>' + (sp ? esc(money(sp.spend, cur)) + " · " + esc(money(sp.cpt, cur)) : ov && ov.spend && !ov.spend.connected ? "not connected" : "–") + "</b></div>";
-      /* 24 Nov 2026, Luke: money is no longer on HQ: no "Royalties so far" and no per-song profit here */
-      more += (rw ? '<div class="kv"><span>' + esc(rw.label) + "</span><b>" + esc(rw.line) + "</b></div>" : "");
-      var panel = window.HQLib && HQLib.disputeHtml ? HQLib.disputeHtml((staffBoard() || {}).disputes, { song: name, compact: true, today: (sheet && sheet.today) || spToday(), releases: ((staffBoard() || {}).releases) || [] }) : "";
-      return out + (panel || "") + '<details class="fold"><summary>Numbers</summary>' + more + "</details></div>";
-    }).join("");
+    var big = s ? '<div class="big num">' + fmt(s.streams) + " <small>streams · " + esc(day(s.lastDay)) + "</small></div>" : "";
+    var more = "";
+    if (s) more += '<div class="d">' + signed(s.dayChange) + " vs the day before · " + fmt(s.week) + " in 7 days" + (s.prevWeek != null ? " (" + fmt(s.prevWeek) + " the 7 before)" : "") + "</div>" + spark(s.series, { label: name + " streams per day", totals: true }) +
+      '<div class="d">' + fmt(s.listeners) + " listeners · " + fmt(s.saves) + " saves · " + fmt(s.adds) + " playlist adds" + (s.stale > 3 ? ' · <b style="color:var(--paper)">not logged for ' + s.stale + " days</b>" : "") + "</div>";
+    else more += '<p class="d" style="margin:8px 0">' + (broken("Songs") ? "The Songs tab can't be read." : sheet ? "No Spotify rows in the sheet yet." : "") + "</p>";
+    if (!p && ov) more += '<div class="kv" style="margin-top:8px"><span>Our page</span><b>no song page for this one</b></div>';
+    else more += '<div class="kv" style="margin-top:8px"><span>Our page · ' + esc(rangeTxt || "…") + "</span><b>" + (p ? fmt(p.visits) + " visits · " + fmt(p.people) + " people" : "–") + "</b></div>" +
+      '<div class="kv"><span>Real Spotify taps</span><b>' + (p ? fmt(p.taps) : "–") + "</b></div>" +
+      '<div class="kv"><span>Meta spend · per tap</span><b>' + (sp ? esc(money(sp.spend, cur)) + " · " + esc(money(sp.cpt, cur)) : ov && ov.spend && !ov.spend.connected ? "not connected" : "–") + "</b></div>";
+    /* 24 Nov 2026, Luke: money is no longer on HQ: no "Royalties so far" and no per-song profit here */
+    var rw = it.state === "out" ? L.releaseWords(outDay(it), songToday()) : null;
+    if (rw && rw.out) more += '<div class="kv"><span>' + esc(rw.label) + "</span><b>" + esc(rw.line) + "</b></div>";
+    return { big: big, more: more };
+  }
+  /* the day it came out: the day a bot confirmed (out.on), else its release day */
+  function outDay(it) { var on = it.out && String(it.out.on || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(on || "") ? on : it.date; }
+  function songCover(it) {
+    var p = it.page, v = it.release, s = it.song;
+    if (p && p.cover) return '<img class="cover" src="' + esc(p.cover) + '" alt="">';
+    if (v && v.artworkUrl) return '<img class="cover rcover" src="' + esc(L.artworkThumb(v.artworkUrl)) + '" data-art="' + esc(v.artworkUrl) + '" alt="" decoding="async">';
+    return s && s.cover ? '<img class="cover" src="' + esc(s.cover) + '" alt="">' : "";
+  }
+  /* whose song it is (v2, 11 Nov 2026, Luke: "the current songs section should include if the song is a
+     collaborative release with a label like magic and the split of the song"): from the team's desk; not
+     recorded yet = "Add its details", which opens the form with the title and day in */
+  function dealLine(it) {
+    var deal = L.songDeal(it.title, it.song, staffBoard());
+    if (deal === undefined) return "";
+    var dw = L.dealWords(deal);
+    return '<p class="sdeal' + (dw.known ? "" : " no") + '">' + esc(dw.text) + (dw.known ? "" : ' <button class="linkbtn" type="button" data-adddeal="' + esc(dw.id) + '" data-title="' + esc(it.title) + '" data-date="' + esc(it.date) + '">Add its details</button>') + "</p>";
+  }
+  /* an Out card: the top opens the song's page; "Released <day>" with the green dot; an open case in red; a step
+     still open after release; whose song it is; the streams; the rest under Numbers */
+  function outCard(it) {
+    var desk = staffBoard() || {}, today = songToday(), n = songNumbers(it), d = outDay(it);
+    var tp = L.trendPill(it.song), pill = !tp ? "" : '<span class="pill' + (tp.cls ? " " + tp.cls : "") + '">' + esc(tp.text) + "</span>"; /* v18: with its baseline */
+    var mark = L.songMark(desk.disputes, it.title, today, desk.releases);
+    return '<article class="tile songcard' + (mark.tone ? " tone-" + mark.tone : "") + '" id="song-' + esc(it.id) + '">' +
+      '<a class="sc-head" href="' + esc(songHref(it)) + '">' + (songCover(it) || '<span class="rc-cover none" style="width:48px;height:48px" aria-hidden="true"></span>') + "<h3>" + esc(it.title) + '</h3><span class="rc-chev" aria-hidden="true"></span><span class="sr"> Open the song\'s page</span></a>' +
+      '<p class="sc-rel"><i class="sc-dot" aria-hidden="true"></i><span>Released' + (d ? " " + esc(day(d)) : "") + "</span>" + pill + "</p>" +
+      issueLines(it) +
+      (it.openStep ? '<p class="rc-next">' + esc(it.openStep) + "</p>" : !it.issues.length && mark.badge ? '<p class="dbadge">' + esc(mark.badge) + "</p>" : "") +
+      dealLine(it) + n.big +
+      '<details class="fold"><summary>Numbers</summary>' + n.more + "</details></article>";
+  }
+  /* a Coming up card for a song the desk does not have: the sheet's own row (its steps), or just our song page */
+  function comingCard(it) {
+    if (it.row) return sheetReleaseCard(it.row, { item: it });
+    var n = it.date ? L.releaseWords(it.date, songToday()) : null;
+    return '<article class="tile songcard" id="song-' + esc(it.id) + '"><a class="sc-head" href="' + esc(songHref(it)) + '">' + (songCover(it) || '<span class="rc-cover none" style="width:48px;height:48px" aria-hidden="true"></span>') +
+      "<h3>" + esc(it.title) + '</h3><span class="rc-chev" aria-hidden="true"></span></a>' +
+      '<p class="d" style="margin-top:8px">' + esc(it.date ? day(it.date) + (n && !n.out ? " · in " + (-n.days) + " day" + (n.days === -1 ? "" : "s") : "") : "No release day yet") + " · our song page is up, the team has no record of it yet</p>" +
+      issueLines(it) + dealLine(it) + "</article>";
+  }
+  function drawSongs() {
+    var sec = songsNow(), any = !!(ov || sheet || staffBoard());
+    $("songList").innerHTML = sec.out.length ? sec.out.map(outCard).join("") : '<p class="empty">' + (any ? "No song is out yet." : "Loading…") + "</p>";
+    /* the song's page shows the same numbers: it follows the range and every refresh */
+    if (window.HQStaff && window.HQStaff.drawPage) window.HQStaff.drawPage();
   }
 
   /* ---------- Ad spend, on Pages (29 Nov 2026, Luke: "ads and pages should be the same"): Ad spend per song
@@ -741,27 +770,31 @@
      the sheet's list as before (it already carries the desk's scheduled releases, hq.mjs mergeReleases). */
   function drawReleases() {
     if (window.HQStaff && window.HQStaff.drawReleases()) return;
-    /* without the desk: the sheet's songs still to come, and one line for the ones that are out (v2) */
-    var l = window.HQLib.releaseLists(null, sheet), ol = window.HQLib.outLine(l.sheetOut.map(function (r) { return { title: r.song, date: r.date }; }));
-    $("relDesk").innerHTML = ""; $("relPipe").innerHTML = "";
-    $("relOut").innerHTML = ol ? '<p class="routline">' + esc(ol) + ' <a href="#songs">See Songs</a></p>' : "";
+    /* without the desk: the sheet's songs still to come (the ones that are out are Out cards: drawSongs) */
+    var sec = songsNow();
+    $("relDesk").innerHTML = ""; $("relPipe").innerHTML = ""; $("relOut").innerHTML = "";
     $("relSpot").innerHTML = ""; if ($("relSpotWrap")) $("relSpotWrap").hidden = true;
-    /* 26 Nov 2026: board() is null until the staff board arrives; if the sheet answers first this threw and stopped drawSheet */
-    var b = window.HQStaff && HQStaff.board && HQStaff.board();
-    var deskHas = b && (b.releases || []).length;
-    $("relList").innerHTML = broken("Releases") ? '<p class="empty">See the note above.</p>' : l.sheetOnly.length ? l.sheetOnly.map(sheetReleaseCard).join("") : (deskHas ? "" : '<p class="empty">Nothing coming in the sheet yet.</p>');
+    $("relList").innerHTML = broken("Releases") ? '<p class="empty">See the note above.</p>' : sec.coming.length ? sec.coming.map(comingCard).join("") : '<p class="empty">Nothing coming in the sheet yet.</p>';
+    if (window.HQStaff && window.HQStaff.drawPage) window.HQStaff.drawPage();
   }
-  function sheetReleaseCard(r) {
-    var isOut = !!r.date && r.daysToGo <= 0;
-    var when = r.date ? (r.daysToGo > 0 ? r.daysToGo + " days to go" : r.daysToGo === 0 ? "Released today" : "Released " + (-r.daysToGo) + " day" + (r.daysToGo === -1 ? "" : "s") + " ago") : "No date yet";
+  /* a row of the sheet's Releases tab (a song the desk doesn't have). o.item = its Songs item (the card then has the
+     song's address and its lines); o.page = drawn on the song's own page. 29 Nov 2026 (Songs): "Released" only for
+     a song that IS out; on its release day it says so and "Not confirmed out yet". */
+  function sheetReleaseCard(r, o) {
+    o = o || {};
+    var it = o.item || null, state = it ? it.state : L.rowOutState(r, songToday()), isOut = state === "out";
+    var n = typeof r.daysToGo === "number" ? r.daysToGo : null;
+    var when = !r.date || n == null ? "No date yet" : n > 0 ? n + " days to go" : n === 0 ? "release day" : (isOut ? "released " : "") + (-n) + " day" + (n === -1 ? "" : "s") + " ago";
     /* once it is out the card says Released; "On time" / "N late" are about getting there */
     var tr = L.releaseTrouble(r); /* "On time" only with nothing late, blocked or warned about (A1, 17 Nov 2026) */
-    return '<div class="tile"><div class="row"><h3>' + esc(r.song) + "</h3>" + (isOut ? '<span class="pill rel">Released</span>' : tr.late ? '<span class="pill warn">' + tr.late + " late</span>"
-      : tr.blocked ? '<span class="pill warn">' + tr.blocked + " blocked</span>" : tr.warnings ? '<span class="pill warn">' + tr.warnings + " warning" + (tr.warnings > 1 ? "s" : "") + "</span>" : '<span class="pill">On time</span>') + "</div>" +
+    var title = it && !o.page ? '<a href="' + esc(songHref(it)) + '">' + esc(r.song) + "</a>" : esc(r.song);
+    return '<div class="tile"' + (it && !o.page ? ' id="song-' + esc(it.id) + '"' : "") + '><div class="row"><h3>' + title + "</h3>" + (isOut ? '<span class="pill rel">Released</span>' : tr.late ? '<span class="pill warn">' + tr.late + " late</span>"
+      : tr.blocked ? '<span class="pill warn">' + tr.blocked + " blocked</span>" : tr.warnings ? '<span class="pill warn">' + tr.warnings + " warning" + (tr.warnings > 1 ? "s" : "") + "</span>" : state === "unconfirmed" ? "" : '<span class="pill">On time</span>') + "</div>" +
       '<div class="d" style="margin-top:6px">' + esc(day(r.date)) + " · " + when + (r.status && !(r.daysToGo <= 0 && /^(out|released|live)$/i.test(r.status)) ? " · " + esc(r.status) : "") + (r.weekday && r.weekday !== "Fri" && r.daysToGo > 0 ? " · not a Friday" : "") + "</div>" +
+      (it && !o.page ? issueLines(it) : "") +
       /* v2: the pitch waits (never late) while the latest Spotify for Artists report doesn't show the song;
          a step the label delivers is not ours */
-      '<ul class="steps">' + r.steps.map(function (s) { return '<li class="' + (s.done && !s.skipped ? "done" : s.late ? "late" : "") + '"><span class="dot"></span><span>' + esc(s.label) + ' <span class="lbl">' + esc(s.owner) + '</span></span><span class="w' + (s.waiting && !s.done ? " wait" : "") + '">' +
+      '<ul class="steps">' + (r.steps || []).map(function (s) { return '<li class="' + (s.done && !s.skipped ? "done" : s.late ? "late" : "") + '"><span class="dot"></span><span>' + esc(s.label) + ' <span class="lbl">' + esc(s.owner) + '</span></span><span class="w' + (s.waiting && !s.done ? " wait" : "") + '">' +
         (s.skipped ? "not ours" : s.done ? "done" : s.waiting && !s.late ? esc((s.waitingFor === "spotify-window" || s.waitingText === "waiting on Spotify") ? "Waits until Spotify lists it, about 7 days before release" : (s.waitingText || "waiting")) : esc(day(s.due)) + (s.late ? " · late" : "")) + "</span></li>"; }).join("") + "</ul>" +
       (r.notes ? '<div class="d" style="margin-top:8px">' + esc(r.notes) + "</div>" : "") +
       '<button class="rel-btn" type="button" data-release="' + esc(r.song) + '">See what\'s missing ›</button></div>';
@@ -867,7 +900,7 @@
   }
   $("nextTile").addEventListener("click", function () { if (sheet && sheet.next) openRelease(sheet.next.song); });
   document.addEventListener("click", function (ev) { var b = ev.target.closest && ev.target.closest("[data-release]"); if (b) openRelease(b.getAttribute("data-release")); });
-  /* Songs: "Add its details" for a song whose deal isn't recorded (v2): the form in Upcoming */
+  /* Songs: "Add its details" for a song whose deal isn't recorded (v2): the song form, at the top of Songs */
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest && ev.target.closest("[data-adddeal]");
     if (b && window.HQStaff) window.HQStaff.addDetails({ id: b.getAttribute("data-adddeal"), title: b.getAttribute("data-title"), date: b.getAttribute("data-date") });
@@ -913,15 +946,17 @@
     /* for js/hq-staff.js (11 Nov 2026) */
     postJSON: postJSON, copyText: copyText, link: link, stack: stack, drawFeed: drawFeed, sheet: function () { return sheet; },
     sheetReleaseCard: sheetReleaseCard, releasesBroken: function () { return broken("Releases"); },
-    /* the songs as Songs names its cards (id = the card's song-<id>): for Search (js/hq-cmd.js) */
+    /* Songs (29 Nov 2026), for js/hq-staff.js: the lists, a card for a song the desk doesn't have, a song's numbers
+       and cover, its issue lines */
+    songs: songsNow, comingCard: comingCard, songNumbers: songNumbers, songCover: songCover, issueLines: issueLines, dealLine: dealLine, outDay: outDay,
+    /* the songs as Songs names them (id = the song's address, #songs/<id>): for Search (js/hq-cmd.js) */
     songIndex: function () {
-      var out = [], seen = {};
-      (ov && ov.songs ? ov.songs : []).forEach(function (p) { var k = adKey(p.title); if (k && !seen[k]) { seen[k] = 1; out.push({ name: p.title, id: p.id }); } });
-      (sheet && sheet.songs ? sheet.songs : []).forEach(function (s) { var k = adKey(s.song); if (k && !seen[k]) { seen[k] = 1; out.push({ name: s.song, id: k }); } });
-      return out;
+      var sec = songsNow();
+      return sec.coming.concat(sec.out).map(function (it) { return { name: it.title, id: it.id }; });
     },
-    /* the staff desk answered (or was cleared): Today's attention, the site-check line and Data health read it */
-    boardChanged: function () { drawDisputes(); if (sheet || ov) { drawBriefing(); drawSongs(); } drawDataHealth(); drawPickDot(); if (!staffBoard()) drawLive(); },
+    /* the staff desk answered (or was cleared): Today's attention, the site-check line and Data health read it.
+       29 Nov 2026 (Songs): the Out cards come from the desk too, so they are drawn again whatever else has answered. */
+    boardChanged: function () { drawSongs(); if (sheet || ov) drawBriefing(); drawDataHealth(); drawPickDot(); if (!staffBoard()) drawLive(); },
     /* js/hq-pages.js fills the picker: the dot follows the page it opens on */
     pickDot: drawPickDot,
     overview: function () { return ov; }, instagram: function () { return ig; } };

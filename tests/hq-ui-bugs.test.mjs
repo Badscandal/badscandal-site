@@ -48,11 +48,18 @@ test("the page's bottom space follows the bar (CSS var set by hq-shell.js)", () 
 });
 
 /* ---------- 3. signed out ---------- */
-test("the More sheet stays above the bar, so a second tap on More closes it instead of hitting Log out", () => {
+/* 29 Nov 2026 (Luke: "merge it and the upcoming section"): five tabs fit the bar, so the More sheet is gone, and with
+   it the place where a second tap on More hit Log out (A1, 17 Nov 2026). The phone's Log out is now at the foot of
+   "Where the numbers were read", never under a tab of the bar. */
+test("no More sheet: Log out is never where a tab of the bar is tapped", () => {
   const html = src("hq.html"), shell = src("js/hq-shell.js");
-  assert.match(html, /body\.more-open \.nav\{z-index:45\}/);
-  assert.match(html, /#moreSheet\{padding-bottom:calc\(var\(--navpad,96px\) \+ 8px\)\}/);
-  assert.match(shell, /classList\.(add|toggle)\("more-open"/);
+  assert.doesNotMatch(html, /id="moreSheet"|id="moreBtn"|more-open/);
+  assert.doesNotMatch(shell, /more-open|moreSheet|moreBtn/);
+  const nav = html.slice(html.indexOf('<nav class="nav" id="nav"'), html.indexOf("</nav>"));
+  assert.match(html, /\.nav \.railfoot\{display:none\}/, "the rail's Log out is not on the phone's bar");
+  assert.equal((nav.match(/id="logout"/g) || []).length, 1);
+  const health = html.slice(html.indexOf('id="healthSheet"'), html.indexOf('<div class="cmd-scrim"'));
+  assert.match(health, /id="logout2"[^>]*>Log out</);
 });
 test("signoutWords(): the login says why it appeared", () => {
   const now = Date.parse("2026-11-17T15:00:00Z");

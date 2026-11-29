@@ -72,9 +72,13 @@ test("the ad plan field: Luke's notes, never counted as a file to fill", () => {
   assert.deepEqual([f.kind, f.group, f.required, f.fill], ["text", "notes", false, []]);
 });
 
-test("the page: a Release page button on each song card, drawn from releasePage", () => {
+/* 29 Nov 2026 (Luke: "merge it and the upcoming section"): tapping a song's card opens its own page (#songs/<id>),
+   and the release page is part of it, so there is no separate "Release page" button any more */
+test("the page: a song's card opens its page, which draws the release page from releasePage", () => {
   const js = readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8");
-  assert.match(js, /data-rel="page"/);
+  assert.doesNotMatch(js, /data-rel="page"/);
+  assert.match(js, /<a class="rc-head" href="#songs\/' \+ esc\(w\.sid\)/);
+  assert.match(js, /releasePageHtml\(v, sheet\)/);
   assert.match(js, /L\.releasePage\(/);
   assert.match(readFileSync(new URL("../hq.html", import.meta.url), "utf8"), /id="relPage"/);
 });

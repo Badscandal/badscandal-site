@@ -42,13 +42,16 @@ test("Laura is told to stop checking Content ID; a real problem is still a dispu
   assert.equal(o.saved, true);
 });
 
-test("Disputes is off the bar and the More sheet; Songs has it and takes Money's place on the phone bar", () => {
+/* 29 Nov 2026 (Luke: "the dispute section should be removed fully and it should be shown on the songs card if theres
+   an issue"): there is no disputes list to jump to, so #disputes opens Songs; the More sheet is gone; Songs is the
+   second of five tabs on the bar (the nav's own order, no order classes). */
+test("Disputes is off the bar; its old address opens Songs, which is on the phone bar", () => {
   assert.doesNotMatch(navOf(page), /songs\/disputes|>Disputes</);
-  assert.doesNotMatch(moreOf(page), /songs\/disputes|>Disputes</);
-  assert.match(navOf(page), /href="#songs" data-tab="songs" class="t bar4"/);
-  assert.match(page, /\.nav a\.bar4\{order:4\}/);
+  assert.doesNotMatch(page, /id="moreSheet"/);
+  assert.match(navOf(page), /href="#songs" data-tab="songs" class="t"/);
+  assert.doesNotMatch(page, /\.nav a\.bar\d/);
   assert.doesNotMatch(navOf(page), /data-tab="money"|data-tab="rights"/);
-  assert.match(shell, /disputes: "songs\/disputes"/);
+  assert.match(shell, /disputes: "songs"/);
   assert.equal(L.cmdResults(L.cmdIndex({}), "disputes")[0].href, "#songs");
 });
 
