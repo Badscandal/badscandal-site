@@ -40,9 +40,11 @@ test("/admin, /admin.html and /stats are permanent, forced redirects to /hq; rob
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   /* Growth and Fans are one page since 12 Nov 2026 (Luke: "growth and fans can be on the same page") */
   /* 24 Nov 2026, Luke: money removed from HQ ("lets fully remove the money section"): no #money section any more */
-  for (const id of ["loginForm", "today", "songs", "ads", "pages", "growth", "growth-fans", "releases", "team"]) assert.match(page, new RegExp('id="' + id + '"'), id);
+  /* 29 Nov 2026 (Luke): Needs you is Home and the Growth & Fans page is gone (its follower cards are on Home) */
+  for (const id of ["loginForm", "today", "songs", "ads", "pages", "releases", "team"]) assert.match(page, new RegExp('id="' + id + '"'), id);
+  for (const id of ["growth", "growth-fans"]) assert.doesNotMatch(page, new RegExp('id="' + id + '"'), id);
   assert.doesNotMatch(page, /<section[^>]*id="money"/);
-  const order = ["today", "songs", "ads", "pages", "growth", "releases", "team"].map((s) => page.indexOf('href="#' + s + '"'));
+  const order = ["today", "songs", "ads", "pages", "releases", "team"].map((s) => page.indexOf('href="#' + s + '"'));
   assert.deepEqual([...order].sort((a, b) => a - b), order, "the chip nav is in Luke's order");
 });
 

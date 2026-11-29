@@ -88,7 +88,8 @@ test("Upcoming draws when the sheet answers before the staff board (board() is s
 
 test("one tab that throws doesn't stop the others drawing", () => {
   const ran = [];
-  const names = ["drawSheetErrors", "drawToday", "drawBriefing", "drawSongs", "drawAdsTop", "drawGrowth", "drawFans", "drawReleases", "drawTeam", "drawDataHealth"];
+  /* 29 Nov 2026 (Home): drawGrowth and drawFans went with the Growth & Fans tab */
+  const names = ["drawSheetErrors", "drawToday", "drawBriefing", "drawSongs", "drawAdsTop", "drawReleases", "drawTeam", "drawDataHealth"];
   const sandbox = { window: { console: { error() {} } }, console: { error() {} } };
   for (const n of names) sandbox[n] = n === "drawReleases" ? () => { ran.push(n); throw new TypeError("Cannot read properties of null (reading 'releases')"); } : () => ran.push(n);
   vm.runInNewContext(fnSource(HQ, "drawSheet") + "; drawSheet();", sandbox);

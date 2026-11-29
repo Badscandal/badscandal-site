@@ -134,20 +134,17 @@ test("a profile image with a live link reads Live, and the note is said once", a
   assert.match(r.note, /The owner uploads/);
 });
 
-/* ---------- Kevin: the TikTok block ---------- */
-test("TikTok block: plain first-6-hours line, 2-decimal watch time, best post label, lag flag, gaps on one line", () => {
-  const row = { platform: "TikTok", date: "2026-11-19", views: 852, views_date: "2026-11-18", views_6h: 400, follows_6h: 0, avg_watch_6h: 3.456, avg_watch: 2.1, best_post: "Hook A", best_post_link: "https://example.com/a",
-    followers: null, gaps: { followers: "TikTok did not load the profile page this morning, tried twice and then gave up after the second time it failed", follows_48h: "not out yet" } };
-  const html = L.growthHtml({ rows: [row], platforms: [], igPosts: [] });
-  assert.match(html, /First 6 hours: watch time ok, no new followers/);
-  assert.equal(/PASS|FAIL|\+6h gate/.test(html), false);
-  assert.match(html, /3\.46s/);
-  assert.match(html, /2\.10s/);
-  assert.match(html, /Best post, last 7 days/);
-  assert.match(html, /1 day views 852 \(for [^)]*18 Nov[^)]*, a day late\)/);
-  const gap = (html.match(/<p class="d">Not reported:[^<]*<\/p>/) || [""])[0];
-  assert.ok(gap, "one Not reported line");
-  assert.ok(gap.length < 220);
+/* ---------- Kevin: TikTok on HQ ---------- */
+/* 29 Nov 2026 (Luke: Growth & Fans is gone, only the follower cards moved to Home): the TikTok block this test
+   read (first 6 hours, watch time, best post, the gap line) is no longer drawn anywhere. What HQ still shows for
+   TikTok is its follower card, and a number Kevin could not read stays "not reported", never 0. */
+test("TikTok on Home: the follower card, and a follower count that was not read says not reported", () => {
+  const html = L.homeStatsHtml({ growth: [{ platform: "TikTok", followers: null, day: null, d7: null, series: [] }] });
+  const card = html.slice(html.indexOf("<h3>TikTok</h3>"), html.indexOf("</article>", html.indexOf("<h3>TikTok</h3>")));
+  assert.match(card, /<p class="lbl">Followers<\/p>/);
+  assert.match(card, /<div class="big num"><span class="gmiss">not reported<\/span><\/div>/);
+  assert.equal(/PASS|FAIL|\+6h gate|First 6 hours/.test(html), false);
+  assert.equal(L.growthHtml, undefined, "the Growth page's drawing is gone");
 });
 
 test("a gap note is stored on one line and cut at a word", async () => {

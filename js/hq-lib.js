@@ -121,7 +121,8 @@
     "YouTube video scheduled for the release day": "video", "Ads made with Luke, after the release": "ads with Luke", "Spotify Canvas uploaded": "Spotify Canvas" };
   function shortStep(label) { return SHORT[label] || String(label || "").toLowerCase(); }
   /* 24 Nov 2026, Luke: "lets fully remove the money section". No Royalties or Income tab; Spend errors open Ads. */
-  var TAB_HREF = { Growth: "#growth", Songs: "#songs", Fans: "#growth/fans", Releases: "#releases", Tasks: "#team", Spend: "#ads" };
+  /* 29 Nov 2026 (Home): the Growth & Fans tab is gone. The follower cards are on Home, and Fans has no page. */
+  var TAB_HREF = { Growth: "#today", Songs: "#songs", Fans: "#today", Releases: "#releases", Tasks: "#team", Spend: "#ads" };
   function metaCur(ov) { return (ov && ((ov.yesterday && ov.yesterday.currency) || (ov.spend && ov.spend.currency))) || "USD"; }
 
   /* "Needs attention": every rule is here. Each item: { key, text, href }.
@@ -172,7 +173,8 @@
       if (c.status === "lukes_call") out.push({ key: "cap", text: (c.overrideLine || "Past the stop line on Luke's call") + ": " + money(c.spent, c.currency, true) + " of " + fmt(c.amount), href: "#ads", tone: "amber" });
       else if (c.status === "over") out.push({ key: "cap", text: "Ad spend is over the " + fmt(c.amount) + " cap (" + money(c.spent, c.currency, true) + "): every ad must be off now", href: "#ads" });
       else if (c.status === "stop") out.push({ key: "cap", text: "Ad spend is past " + fmt(c.stop) + " (" + money(c.spent, c.currency, true) + "): every ad should be off for the rest of the month", href: "#ads" });
-      else if (c.status === "warn") out.push({ key: "cap", text: "Ad spend is past " + fmt(c.warn) + " (" + money(c.spent, c.currency, true) + " of " + fmt(c.amount) + ")", href: "#ads" });
+      /* 29 Nov 2026 (Home): past the warn line is a heads-up (amber on Home); past the stop line stays red */
+      else if (c.status === "warn") out.push({ key: "cap", text: "Ad spend is past " + fmt(c.warn) + " (" + money(c.spent, c.currency, true) + " of " + fmt(c.amount) + ")", href: "#ads", tone: "amber" });
       (sheet.releases || []).forEach(function (r) {
         if (r.daysToGo != null && r.daysToGo < 0) return;
         /* a desk release says what its lateness MEANS in its warnings (below), never the bare step twice */
@@ -306,7 +308,7 @@
       snap.streams = {}; (sheet.songs || []).forEach(function (s) { snap.streams[s.song] = s.total; });
       snap.followers = {}; (sheet.growth || []).forEach(function (g) { if (g.followers != null) snap.followers[g.platform] = g.followers; });
       snap.late = (sheet.releases || []).reduce(function (n, r) { return n + (r.daysToGo != null && r.daysToGo < 0 ? 0 : r.late); }, 0);
-      snap.fans = sheet.fans ? sheet.fans.total : null;
+      /* 29 Nov 2026 (Home): fans are off HQ, so "N new fans noticed" is no longer counted here */
       snap.dutiesDone = sheet.team && sheet.team.duties ? sheet.team.duties.done : null; snap.dutiesDay = sheet.today;
     }
     if (ov && ov.yesterday) { snap.yd = ov.yesterday.d; snap.yTaps = ov.yesterday.taps; }
@@ -325,7 +327,6 @@
     });
     if (prev.capSpent != null && cur.capSpent != null && prev.month === cur.month && prev.capCurrency === cur.capCurrency && cur.capSpent - prev.capSpent >= 0.01)
       out.push(money(cur.capSpent - prev.capSpent, cur.capCurrency) + " more ad spend this month");
-    if (prev.fans != null && cur.fans != null && cur.fans > prev.fans) out.push(plural(cur.fans - prev.fans, "new fan") + " noticed");
     if (prev.late != null && cur.late != null && cur.late !== prev.late) out.push(cur.late > prev.late ? plural(cur.late - prev.late, "more release step") + " late" : plural(prev.late - cur.late, "late step") + " done");
     if (prev.dutiesDay === cur.dutiesDay && cur.dutiesDone > prev.dutiesDone) out.push(plural(cur.dutiesDone - prev.dutiesDone, "more duty", "more duties") + " done today");
     if (prev.yd !== cur.yd && cur.yTaps != null) out.push("A new day closed: " + plural(cur.yTaps, "real Spotify tap") + " on " + day(cur.yd));
@@ -1723,13 +1724,7 @@
     if (n.shares != null) bits.push(fmt(n.shares) + " shares");
     return pick[0] + ": " + bits.join(" · ");
   }
-  /* L3 part 1 (18 Nov 2026): the fan inbox, in the words the page uses */
-  var FAN_INTRO = "People asking the song's name or where to listen, and people who comment on more than one post. A reply is yours: nothing here replies, likes or hides a comment.";
-  var FAN_EMPTY = "No song questions, and nobody has commented on more than one post, in the comments read so far.";
-  var FAN_ASK = "Asking the song's name or where to listen";
-  var FAN_BACK = "Comes back";
-  function fanKindWord(kind) { return kind === "listen" ? "Where to listen" : "Song name"; }
-  function fanFlagWord(needs) { return needs ? "Needs your reply" : "Answered"; }
+  /* 29 Nov 2026 (Home): the fan inbox and its words are gone (Luke: "questions from fans should be removed") */
   /* A8 (17 Nov 2026): the monthly listeners card on Songs: { big, sub } or null */
   function artistLines(a) {
     if (!a || a.monthly == null) return null;
@@ -1773,9 +1768,10 @@
      already loaded (o.board = the staff board, o.songs = [{name, id}] as Songs draws them); cmdResults
      picks the best matches for what was typed: accents and capitals don't count, a match at the start
      beats one inside, and nothing typed shows what waits on Luke first. */
-  var CMD_TABS = [["today", "Today", "home briefing start"], ["songs", "Songs", "spotify streams tracks disputes"], ["ads", "Ads", "meta cap spend cost tap"],
-    ["pages", "Pages", "visits page counter people"], ["growth", "Growth & Fans", "followers instagram tiktok fans"], ["growth/fans", "Fans", "fans forming comments dms"],
-    ["profiles", "Profiles", "profile photo banner header cover"],
+  /* 29 Nov 2026 (Home): Needs you is Home (questions, notifications, the follower numbers); Growth & Fans is gone */
+  var CMD_TABS = [["today", "Home", "today needs you questions notifications followers growth briefing start"], ["songs", "Songs", "spotify streams tracks disputes"], ["ads", "Ads", "meta cap spend cost tap"],
+    ["pages", "Pages", "visits page counter people"],
+    ["profiles", "Profiles", "profile photo banner header cover instagram reader"],
     ["releases", "Upcoming", "releases pipeline new song"], ["team", "Team", "bots duties staff"]]; /* 25 Nov 2026: no Messages tab */
   function cmdNorm(v) { var s = String(v == null ? "" : v); try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {} return s.toLowerCase().replace(/\s+/g, " ").trim(); }
   function cmdIndex(o) {
@@ -2181,12 +2177,12 @@
       return { id: a.id || "", label: a.label || "", state: state, owner: a.owner || "" };
     });
     var needs = accounts.filter(function (a) { return a && a.state === "red"; }).map(function (a) {
-      return { id: a.id || "", title: (a.label || "Account") + " needs a look", line: a.headline || "", next: a.next || "", href: "#growth" };
+      return { id: a.id || "", title: (a.label || "Account") + " needs a look", line: a.headline || "", next: a.next || "", href: "#today" };
     });
     var c = report.connection, connection = null;
     if (c && c.state && c.state !== "ok" && c.state !== "gap") {
       connection = { state: c.state, title: "HQ connection", line: c.text || "" };
-      if (c.state === "down") needs.push({ id: "connection", title: "HQ connection", line: c.text || "", next: "Check Account Status and record what that page says. This is the connection, not the account.", href: "#growth" });
+      if (c.state === "down") needs.push({ id: "connection", title: "HQ connection", line: c.text || "", next: "Check Account Status and record what that page says. This is the connection, not the account.", href: "#today" });
     }
     return { dots: dots, needs: needs, connection: connection };
   }
@@ -2553,7 +2549,75 @@
   }
 
 
-  return { rankParts: rankParts, songTile: songTile, igStatusLine: igStatusLine, igPostNumbers: igPostNumbers, fanKindWord: fanKindWord, fanFlagWord: fanFlagWord, FAN_INTRO: FAN_INTRO, FAN_EMPTY: FAN_EMPTY, FAN_ASK: FAN_ASK, FAN_BACK: FAN_BACK, artistLines: artistLines, preflightLine: preflightLine, sixWeeks: sixWeeks, pitchBlock: pitchBlock, recommendLines: recommendLines, recommendedOption: recommendedOption, releaseTrouble: releaseTrouble, navPad: navPad, signoutWords: signoutWords, growthWhen: growthWhen, ago: ago, spMs: spMs, releaseWords: releaseWords, releaseDetail: releaseDetail, healthRows: healthRows, healthState: healthState, median: median, change: change, money: money, attention: attention, briefing: briefing, capCallMessage: capCallMessage, capCallPace: capCallPace, capCallOn: capCallOn, capCallQuestion: capCallQuestion, offHqLine: offHqLine, staleDoneNote: staleDoneNote,
+  /* ---------- Home (29 Nov 2026): what is a question, what is a notification, and the red number ----------
+     Luke: "some things are not questions so they should appear as notifications, not as questions".
+     The server tags every item of board.needs.items with group "question" | "note" (S.waitingOnLuke). A copy of
+     the board kept on this device from before that has no group, so the SAME rule is here:
+       question  a bot's message that needs a decision or a reply, a Yes/No card, a yes a bot waits on, a dispute,
+                 a song in Spotify for Artists only he can name
+       note      any message from HQ (the duty chase), a message that only asks him to do something, Nova's
+                 "handle this", a task, a sign-in, access, an account that needs a look
+     A fan item (an older copy) is on neither list: fans are off HQ. */
+  function needGroup(x) {
+    if (!x) return "";
+    if (x.kind === "fan" || /^fan:/.test(String(x.key || ""))) return "";
+    if (x.group === "question" || x.group === "note") return x.group;
+    var k = String(x.kind || "");
+    if (k === "message") return x.from === "HQ" || x.needs === "action" ? "note" : "question";
+    if (k === "card" || k === "yes" || k === "dispute" || k === "spotify") return "question";
+    if (k === "signin" || k === "access" || k === "account" || k === "handle" || k === "task") return "note";
+    return x.needs === "decision" || x.needs === "reply" || x.type === "decision" ? "question" : "note";
+  }
+  /* -> { questions, notes }, each in the order the list came in (the server puts questions first) */
+  function homeSplit(items) {
+    var q = [], n = [];
+    (items || []).forEach(function (x) { var g = needGroup(x); if (g === "question") q.push(x); else if (g === "note") n.push(x); });
+    return { questions: q, notes: n };
+  }
+  /* a short print of a line of text: a cleared alert comes back when its words change */
+  function notePrint(text) {
+    var t = String(text == null ? "" : text), h = 5381;
+    for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0;
+    return h.toString(36);
+  }
+  /* the page's own alerts (attention() above) as notifications, after the server's. Left out: "N messages are
+     waiting on you" and the Spotify for Artists line (both are already on Home, from the server), a late or
+     blocked duty whose bot HQ is already chasing in a server note, and what this device cleared (cleared =
+     { key: print of the text it had }; a new text shows again). Each: { key: "x:" + the alert's key, local,
+     print, tone: red | amber, title, href, where } */
+  var HOME_SKIP = { msgs: 1, spotify: 1 };
+  var HOME_PLACE = { "#ads": "Ads", "#team": "Team", "#releases": "Upcoming", "#songs": "Songs", "#pages": "Pages", "#profiles": "Profiles", "#health": "Data health" };
+  function dutyOwner(a) { var m = /^(.+?)'s duty is /.exec(String((a && a.text) || "")); return m ? m[1] : ""; }
+  function chasedByHQ(owner, serverNotes) {
+    var o = String(owner || "").toLowerCase();
+    if (!o) return false;
+    return (serverNotes || []).some(function (x) {
+      if (!x || x.from !== "HQ") return false;
+      if (String(x.about || "").toLowerCase() === o) return true;
+      return String(x.title || x.text || "").toLowerCase().indexOf(o + " ") === 0;
+    });
+  }
+  function clientNotes(attention, serverNotes, cleared) {
+    var gone = cleared && typeof cleared === "object" ? cleared : {}, out = [];
+    (attention || []).forEach(function (a) {
+      if (!a || !a.key || !a.text || HOME_SKIP[a.key]) return;
+      if (/^duty(late)?:/.test(a.key) && chasedByHQ(dutyOwner(a), serverNotes)) return;
+      var key = "x:" + a.key, print = notePrint(a.text);
+      if (gone[key] === print) return;
+      var href = String(a.href || "");
+      out.push({ key: key, local: true, print: print, tone: a.tone === "amber" || /^quiet:/.test(a.key) || a.key === "mismatch" ? "amber" : "red",
+        title: a.text, href: href, where: HOME_PLACE["#" + href.replace(/^#/, "").split("/")[0]] || "" });
+    });
+    return out;
+  }
+  /* the red number on the Home tab and the app badge: every row Home shows (questions + notifications, after
+     this device's clears). 0 = no pill. */
+  function homeCount(items, attention, cleared) {
+    var s = homeSplit(items);
+    return s.questions.length + s.notes.length + clientNotes(attention, s.notes, cleared).length;
+  }
+
+  return { rankParts: rankParts, songTile: songTile, igStatusLine: igStatusLine, igPostNumbers: igPostNumbers, artistLines: artistLines, preflightLine: preflightLine, sixWeeks: sixWeeks, pitchBlock: pitchBlock, recommendLines: recommendLines, recommendedOption: recommendedOption, releaseTrouble: releaseTrouble, navPad: navPad, signoutWords: signoutWords, growthWhen: growthWhen, ago: ago, spMs: spMs, releaseWords: releaseWords, releaseDetail: releaseDetail, healthRows: healthRows, healthState: healthState, median: median, change: change, money: money, attention: attention, briefing: briefing, capCallMessage: capCallMessage, capCallPace: capCallPace, capCallOn: capCallOn, capCallQuestion: capCallQuestion, offHqLine: offHqLine, staleDoneNote: staleDoneNote,
     snapshot: snapshot, changesSince: changesSince, tiles: tiles, adsBySong: adsBySong, summaryText: summaryText, shortStep: shortStep, day: day,
     slug: slug, workerLabel: workerLabel, sortWorkers: sortWorkers, workerView: workerView, dutyWhen: dutyWhen, workerCounts: workerCounts, seenLine: seenLine, connectorLine: connectorLine,
     novaMessage: novaMessage, liveFeed: liveFeed, spWhen: spWhen, waitLabel: waitLabel, needWords: needWords, reportParts: reportParts, siteCheckLine: siteCheckLine, composeNames: composeNames,
@@ -2592,5 +2656,7 @@
     assetChips: assetChips, cardProblem: cardProblem, stepWarning: stepWarning, relNeedsLuke: relNeedsLuke,
     calendarStart: calendarStart, COPY_KEYS: COPY_KEYS, copySources: copySources, copyValues: copyValues, pickList: pickList,
     /* HQ motion (28 Nov 2026): rolling numbers, the Release Radar flip, release day */
-    odoParts: odoParts, odoPlan: odoPlan, radarParts: radarParts, releaseDay: releaseDay };
+    odoParts: odoParts, odoPlan: odoPlan, radarParts: radarParts, releaseDay: releaseDay,
+    /* Home (29 Nov 2026): questions vs notifications, the page's own alerts as notifications, the red number */
+    needGroup: needGroup, homeSplit: homeSplit, notePrint: notePrint, clientNotes: clientNotes, homeCount: homeCount };
 });

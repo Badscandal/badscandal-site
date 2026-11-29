@@ -27,6 +27,7 @@ function page({ tz = "America/Sao_Paulo", answers = {} } = {}) {
   return { app, posted, calls, line, window, document,
     refreshed: (loggedIn, startedAt = Date.now()) => fire("doc", "hq:refreshed", { loggedIn, startedAt }),
     login: () => fire("doc", "hq:login"),
+    home: (count) => fire("doc", "hq:home", { count }),
     token: (t = TOKEN) => fire("win", "hqapp", { type: "token", token: t }),
     visible: () => { document.hidden = false; fire("doc", "visibilitychange"); },
     regs: () => calls.filter((c) => c.url === "/api/hq/push/register"), unregs: () => calls.filter((c) => c.url === "/api/hq/push/unregister") };
@@ -109,4 +110,30 @@ test("a registration still on its way at Log out finishes first, then the device
   release(); await out;
   assert.equal(p.unregs().length, 1);
   assert.ok(p.calls.indexOf(p.unregs()[0]) > p.calls.indexOf(p.regs()[0]));
+});
+
+/* 29 Nov 2026 (Home): the red number on the Home tab is the questions and notifications Home shows, the page's own
+   alerts included. While HQ is open the app badge is that number, not the server's count (which has no page alerts). */
+test("the app badge is Home's own number once Home has drawn, and the server's count until then", async () => {
+  const p = page({ answers: waiting(3) });
+  /* Home draws before HQ says who is logged in: nothing is told yet */
+  p.home(6); await tick();
+  assert.deepEqual(p.posted, []);
+  p.refreshed(true); await tick(); await tick();
+  assert.deepEqual(p.posted, [{ type: "ready", loggedIn: true }, { type: "waiting", count: 6 }], "the server said 3; Home shows 6");
+  assert.equal(p.line.textContent, "6 things waiting on you", "one number on the page: the line says Home's too");
+  /* an answer or a clear: Home draws again with one fewer */
+  p.home(5); await tick();
+  assert.deepEqual(p.posted.at(-1), { type: "waiting", count: 5 });
+  assert.equal(p.line.textContent, "5 things waiting on you");
+  p.home("7"); p.home(NaN); await tick();
+  assert.deepEqual(p.posted.at(-1), { type: "waiting", count: 5 }, "only a real number");
+  /* logged out: Home's number is forgotten, so the next login starts from the server's count again */
+  p.login(); await tick();
+  p.refreshed(true); await tick(); await tick();
+  assert.deepEqual(p.posted.at(-1), { type: "waiting", count: 3 });
+  /* a page that never drew Home (no board yet) keeps the old behaviour */
+  const q = page({ answers: waiting(2) });
+  q.refreshed(true); await tick(); await tick();
+  assert.deepEqual(q.posted.at(-1), { type: "waiting", count: 2 });
 });

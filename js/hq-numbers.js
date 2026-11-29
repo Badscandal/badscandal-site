@@ -7,9 +7,9 @@
    dispute card): those entrances play only under `.view.m-enter`, the class js/hq-motion.js puts on a tab for a
    second when it is shown, so the 5-minute refresh and a board reload never replay them.
 
-   Rolling numbers (28 Nov 2026, Luke: "modern and cool"): the big numbers (Growth & Fans totals, "11 need you ·
-   9 to check", every .big tile) roll like an odometer the FIRST time they are on screen and whenever their value
-   changes. The rules that keep it honest:
+   Rolling numbers (28 Nov 2026, Luke: "modern and cool"): the big numbers (the follower totals, Home's headline
+   "2 questions · 5 notifications" (29 Nov 2026; it was "11 need you · 9 to check"), every .big tile) roll like an
+   odometer the FIRST time they are on screen and whenever their value changes. The rules that keep it honest:
    - Words and formatting are never touched. Each digit becomes a column (HQLib.odoPlan says where it starts and
      ends); the digit itself stays real text and the strip of 0-9 it rolls through is CSS (::before), so
      textContent, copy and tests still read the plain number.
@@ -25,7 +25,7 @@
 (function (g) {
   "use strict";
   var doc = g.document;
-  /* the numbers that roll: every big number on a tab, and the Needs you headline */
+  /* the numbers that roll: every big number on a tab, and Home's headline */
   var SEL = ".view .big, .view .pulse-n";
   var ROLL_MS = 900, STEP_MS = 30;
   var seen = {}; /* place on the page -> { text, nodes: the direct text it held } */

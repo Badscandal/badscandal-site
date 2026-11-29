@@ -203,8 +203,10 @@ test("the bots get the ranking (Steve, Kevin and Forge) with the how-to; HQ draw
   assert.match(src, /ranking: \{ how: /); assert.doesNotMatch(src, /needs_reply/); /* 29 Nov 2026: fans left the connector */ assert.match(src, /SAME age/);
   assert.match(readFileSync(new URL("../netlify/functions/pushhourly.mjs", import.meta.url), "utf8"), /syncAdPosts\(/);
   const js = readFileSync(new URL("../js/hq.js", import.meta.url), "utf8");
-  assert.match(readFileSync(new URL("../js/hq-growth.js", import.meta.url), "utf8"), /What worked this week/);
-  assert.match(js, /Needs a reply/); assert.match(js, /Our own accounts/);
+  /* 29 Nov 2026 (Home): the Growth & Fans page is gone ("What worked this week", "Needs a reply"). HQ draws the
+     ranking as "Best post right now" on Home, and the reader's box (on Profiles) keeps our own accounts. */
+  assert.match(readFileSync(new URL("../js/hq-phone.js", import.meta.url), "utf8"), /bestHtml\("Best post right now"/);
+  assert.match(js, /Our own accounts/);
   const x = globalThis.HQLib.rankParts(P.rankPosts(posts, adDoc, { now: NOW, comments }).ranked[1]);
   /* v18, 21 Nov 2026: HQ shows engagement with two decimals everywhere (Forge: 9.01% / 8.9% / 8.97%) */
   assert.deepEqual(x, { rate: "7.81% engaged", window: "At 1 day", views: "1,797 of 23,000 views · 1,600 likes · 37 comments", deep: "Saves + shares 0.70% (100 saves · 60 shares)",
