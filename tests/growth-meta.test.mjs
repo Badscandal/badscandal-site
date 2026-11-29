@@ -46,13 +46,16 @@ test("artistReport: the latest, the change over 7 days (or fewer, said), Brazil'
   const m = hqModel({}, "2026-11-17", {}, null, "12:00", { growth: rows });
   assert.equal(m.artist.monthly, 41200);
 });
-test("Songs draws the monthly listeners card (HQLib.artistLines)", () => {
+/* 29 Nov 2026 (Luke: "monthly listeners should be removed from here"): the card is off Songs. The rule stays, and
+   Home's stats draw it (js/hq-growth.js homeStatsHtml). */
+test("the monthly listeners card (HQLib.artistLines) is on Home, not on Songs", () => {
   assert.deepEqual(HL.artistLines({ monthly: 41200, change: 1200, changeDays: 7, brazil: 9870, brazilShare: 24, lastDay: "2026-11-17" }),
     { big: "41,200", sub: "+1,200 in 7 days · Brazil 9,870 (24%) · logged Tue 17 Nov" });
   assert.equal(HL.artistLines({ monthly: 41200, change: 700, changeDays: 4, lastDay: "2026-11-17" }).sub, "+700 in 4 days · logged Tue 17 Nov");
   assert.equal(HL.artistLines(null), null);
-  assert.match(readFileSync(new URL("../js/hq.js", import.meta.url), "utf8"), /L\.artistLines\(/);
-  assert.match(readFileSync(new URL("../hq.html", import.meta.url), "utf8"), /id="artistCard"/);
+  assert.doesNotMatch(readFileSync(new URL("../js/hq.js", import.meta.url), "utf8"), /L\.artistLines\(/);
+  assert.doesNotMatch(readFileSync(new URL("../hq.html", import.meta.url), "utf8"), /id="artistCard"/);
+  assert.match(readFileSync(new URL("../js/hq-growth.js", import.meta.url), "utf8"), /L\.artistLines \? L\.artistLines\(artist\) : null/);
 });
 
 /* ---------- B3 ---------- */

@@ -307,8 +307,10 @@ test("release day: the card gets a slowly turning edge in the accent colours, ne
   assert.equal(L.releaseDay(v({ status: "cancelled" }), T), false);
   assert.equal(L.releaseDay(v({ date: "" }), T), false);
   assert.equal(L.releaseDay(null, T), false);
-  const card = STAFF.slice(STAFF.indexOf("function relCard(v)"), STAFF.indexOf("function drawNow()"));
-  assert.match(card, /L\.releaseDay\(v, today\) \? " rc-today-out" : ""/);
+  /* 29 Nov 2026 (Songs): the card's parts are worked out once (relView) for the card and the song's page */
+  const card = STAFF.slice(STAFF.indexOf("function relView(v)"), STAFF.indexOf("function drawNow()"));
+  assert.match(card, /dayOut: L\.releaseDay\(v, today\)/);
+  assert.match(card, /w\.dayOut \? " rc-today-out" : ""/);
   const edge = rule(/^\.rc-today-out::after$/)[0];
   assert.ok(edge);
   assert.match(edge.body, /conic-gradient\(from var\(--mb-turn\)/);

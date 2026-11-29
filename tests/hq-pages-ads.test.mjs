@@ -36,10 +36,12 @@ test("the Ads tab is gone: no view, no nav item, nothing on the page links to it
   assert.doesNotMatch(PAGE, /id="ads"/, "no Ads view");
   assert.doesNotMatch(PAGE, /href="#ads"/, "no link to it");
   assert.doesNotMatch(PAGE, /data-tab="ads"/, "not in the rail, the bar or the More sheet");
-  assert.match(SHELL, /var TABS = \["today", "songs", "pages", "profiles", "releases", "team"\];/);
-  assert.match(SHELL, /var MORE = \["pages", "profiles"\];/, "More holds Pages and Profiles only");
-  const more = PAGE.slice(PAGE.indexOf('id="moreSheet"'), PAGE.indexOf("</div>", PAGE.indexOf('id="logout2"')));
-  assert.deepEqual([...more.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]).slice(0, 2), ["pages", "profiles"]);
+  /* 29 Nov 2026, later (Luke: "merge it and the upcoming section"): Upcoming is part of Songs, so five tabs fit the
+     phone's bar and the More sheet is gone: Pages is on the bar itself */
+  assert.match(SHELL, /var TABS = \["today", "songs", "pages", "team", "profiles"\];/);
+  assert.doesNotMatch(SHELL, /var MORE\b/);
+  assert.doesNotMatch(PAGE, /id="moreSheet"/);
+  assert.equal(PAGE.split('data-tab="pages"').length - 1, 1, "once, in the nav");
   /* Home's cap card opens the month's ad spend on Pages */
   assert.match(PAGE, /<a class="t-card t-cap" id="capTile" href="#pages\/spend">/);
 });
@@ -64,7 +66,7 @@ test("old #ads links, bookmarks and a kept last tab open Pages", () => {
 
 test("Search has no Ads tab; its words find Pages", () => {
   const tabs = L.cmdIndex({}).filter((x) => x.kind === "tab");
-  assert.deepEqual(tabs.map((x) => x.href), ["#today", "#songs", "#pages", "#profiles", "#releases", "#team"]);
+  assert.deepEqual(tabs.map((x) => x.href), ["#today", "#songs", "#pages", "#profiles", "#team"]); /* 29 Nov 2026: no Upcoming tab (part of Songs) */
   for (const q of ["pages", "ad spend", "cap", "visits"]) assert.equal(L.cmdResults(L.cmdIndex({}), q)[0].href, "#pages", q);
 });
 

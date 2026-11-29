@@ -103,6 +103,8 @@
     if (!r) return { reported: false, line: "No release on the board." };
     var days = daysBetween(today, r.date);
     var when = days == null ? "not reported" : days > 1 ? days + " days" : days === 1 ? "1 day" : days === 0 ? "Out today" : "Out now";
+    /* 29 Nov 2026 (Songs): "out" is a state a bot confirms. Its day has come and nobody has confirmed it: say that. */
+    if (r.outState === "unconfirmed" && days != null && days <= 0) when = days === 0 ? "Release day" : "Not confirmed out yet";
     var cover = r.cover || covers[r.id] || covers[r.title] || "";
     return { reported: true, id: r.id || "", title: r.title || "Untitled", date: r.date, days: days, when: when, cover: cover, source: "The release list" + (today ? ", as of " + today : "") };
   }
@@ -496,7 +498,7 @@
     h += o.best || "";
     var hero = o.hero;
     if (hero && hero.reported) {
-      h += '<a class="rhero" href="#releases/' + esc(hero.id) + '"' + (hero.cover ? ' style="background-image:url(' + esc(hero.cover) + ')"' : "") + ">" +
+      h += '<a class="rhero" href="#songs/' + esc(hero.id) + '"' + (hero.cover ? ' style="background-image:url(' + esc(hero.cover) + ')"' : "") + ">" +
         '<span class="rhero-in"><span class="kl">Current release</span><strong>' + esc(hero.title) + "</strong><span class=\"rcount\">" + esc(hero.when) + "</span></span></a>";
     } else h += '<p class="look-empty">No release on the board.</p>';
     return h;

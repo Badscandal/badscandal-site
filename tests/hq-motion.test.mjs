@@ -455,17 +455,17 @@ test("the 16px field rule is still the last rule, after both motion blocks", () 
 function navPage(o = {}) {
   const p = makePage(o);
   const nav = new El("nav", { id: "nav", cls: "nav" });
-  const today = new El("a", { cls: "t bar1", left: 6, y: 6, width: 72, h: 56, attrs: { "data-tab": "today", "aria-current": "page" } });
-  const songs = new El("a", { cls: "t bar4", left: 222, y: 6, width: 72, h: 56, attrs: { "data-tab": "songs" } });
-  /* 29 Nov 2026: the tab behind More was "ads" here; the Ads tab is gone, Pages is one that still sits there */
-  const pages = new El("a", { cls: "t x", left: 0, y: 0, width: 0, h: 0, attrs: { "data-tab": "pages" } }); /* behind More on the phone */
-  const more = new El("button", { cls: "nav-more", left: 294, y: 6, width: 72, h: 56 });
+  /* 29 Nov 2026 (Luke: "merge it and the upcoming section"): five tabs, all on the phone's bar; the More button is
+     gone, so Pages has a box of its own there like every other tab */
+  const today = new El("a", { cls: "t", left: 6, y: 6, width: 72, h: 56, attrs: { "data-tab": "today", "aria-current": "page" } });
+  const songs = new El("a", { cls: "t", left: 78, y: 6, width: 72, h: 56, attrs: { "data-tab": "songs" } });
+  const pages = new El("a", { cls: "t", left: 150, y: 6, width: 72, h: 56, attrs: { "data-tab": "pages" } });
   const ind = new El("i", { cls: "nav-ind" });
-  nav.add(today, songs, pages, more, ind);
+  nav.add(today, songs, pages, ind);
   p.ids.nav = nav;
-  return Object.assign(p, { nav, today, songs, pages, more, ind });
+  return Object.assign(p, { nav, today, songs, pages, ind });
 }
-const setCurrent = (p, el) => { [p.today, p.songs, p.pages].forEach((a) => a.removeAttribute("aria-current")); el.setAttribute("aria-current", "page"); p.more.classList.toggle("on", el === p.pages); };
+const setCurrent = (p, el) => { [p.today, p.songs, p.pages].forEach((a) => a.removeAttribute("aria-current")); el.setAttribute("aria-current", "page"); };
 
 test("one sliding pill in the nav, behind the items, never read out", () => {
   const nav = PAGE.slice(PAGE.indexOf('<nav class="nav" id="nav"'), PAGE.indexOf("</nav>"));
@@ -496,7 +496,7 @@ test("the pill goes to the current item on hq:view and on resize: translateX + w
   assert.ok(p.nav.classList.contains("has-ind"));
   setCurrent(p, p.songs);
   p.fire("hq:view", { tab: "songs" });
-  assert.match(p.ind.style.transform, /translateX\(222px\)/);
+  assert.match(p.ind.style.transform, /translateX\(78px\)/); /* 29 Nov 2026: Songs is the second of five on the bar (it was the fourth) */
   /* the phone turns: every item moves */
   p.songs.offsetLeft = 300; p.songs.offsetWidth = 96;
   p.win("resize");
@@ -504,41 +504,40 @@ test("the pill goes to the current item on hq:view and on resize: translateX + w
   assert.equal(p.ind.style.width, "96px");
 });
 
-test("on the rail the pill moves down the list; a tab behind More lights the More button", () => {
+test("on the rail the pill moves down the list; on the phone every tab has its own place (no More button since 29 Nov 2026)", () => {
   const p = navPage();
   p.load();
   p.songs.offsetLeft = 8; p.songs.offsetTop = 120;
   setCurrent(p, p.songs);
   p.fire("hq:view", { tab: "songs" });
   assert.match(p.ind.style.transform, /translateX\(8px\) translateY\(120px\)/);
-  setCurrent(p, p.pages); /* no box on the phone: it lives in the More sheet */
+  setCurrent(p, p.pages);
   p.fire("hq:view", { tab: "pages" });
-  assert.match(p.ind.style.transform, /translateX\(294px\)/, "the More button");
+  assert.match(p.ind.style.transform, /translateX\(150px\)/, "Pages' own item");
+  assert.doesNotMatch(MOTION, /nav-more/, "nothing looks for a More button");
 });
 
 test("no current item on screen (another workspace, the shell hidden): the pill hides and the old pill rule is back", () => {
   const p = navPage();
   p.load();
   p.fire("hq:view", { tab: "today" });
-  p.today.offsetWidth = 0; p.more.offsetWidth = 0;
+  p.today.offsetWidth = 0;
   p.win("resize");
   assert.equal(p.ind.style.opacity, "0");
   assert.ok(!p.nav.classList.contains("has-ind"));
 });
 
-test("the More sheet opens with a spring and the scrim fades in", () => {
-  const sheet = ruleFor(/#moreSheet:not\(\[hidden\]\)/);
-  assert.equal(sheet.length, 1);
-  assert.match(sheet[0].body, /animation:m-sheet [\d.]+s var\(--m-spring\) backwards/);
+/* 29 Nov 2026 (Luke: "merge it and the upcoming section"): five tabs fit the bar, so the More sheet and its spring are
+   gone. The two sheets that are left (the release panel, Where the numbers were read) still slide up. */
+test("the sheets slide up and the scrim fades in; the More sheet is gone", () => {
+  assert.equal(ruleFor(/#moreSheet/).length, 0);
+  assert.doesNotMatch(PAGE, /id="moreSheet"/);
   assert.match(keyframesA()["m-sheet"], /from\{transform:translateY\(100%\)\}/);
-  /* the spring overshoots: the sheet carries its own colour below it so no gap opens under it */
-  assert.match(bodyOf(/^#moreSheet::after$/), /top:100%/);
   assert.match(bodyOf(/^\.scrim:not\(\[hidden\]\)$/), /animation:m-scrim [\d.]+s [^;]*backwards/);
   /* phones only: on a wide screen the detail panel is centred with a transform of its own */
   const phone = /@media\(max-width:899px\)\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g;
   const inPhone = [...blockA().matchAll(phone)].map((m) => m[1]).join("");
-  assert.match(inPhone, /#moreSheet:not\(\[hidden\]\)\{/);
-  assert.match(inPhone, /\.moresheet:not\(\[hidden\]\)\{/);
+  assert.match(inPhone, /\.moresheet:not\(\[hidden\]\)\{animation:m-sheet [\d.]+s var\(--m-out\) backwards\}/);
 });
 
 test("buttons, chips and tabs shrink a little when pressed and spring back; fields never do", () => {

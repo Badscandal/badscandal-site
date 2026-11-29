@@ -1,8 +1,8 @@
 /* BADSCANDAL HQ · the shell (11 Nov 2026, Step 0 of the new look): tabs with their own address
-   (#today, #songs, … — the back button works), the bottom bar on phones (Home, Upcoming, Team,
-   Songs, More) and the left rail on desktop, the More sheet, and the refresh button. The last tab is
-   remembered on this device. The data itself is js/hq.js + js/hq-pages.js + js/hq-staff.js.
-   Messages (the staff desk, 11 Nov 2026) is the tenth tab: in the rail, and in More on phones. */
+   (#today, #songs, … — the back button works), the bottom bar on phones and the left rail on desktop
+   (the same five on both since 29 Nov 2026: Home, Songs, Pages, Team, Profiles; no More sheet), and
+   the refresh button. The last tab is remembered on this device. The data itself is js/hq.js +
+   js/hq-pages.js + js/hq-staff.js. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -12,15 +12,18 @@
      the Growth & Fans tab is gone: its follower cards are on Home. */
   /* 29 Nov 2026 (Luke: "ads and pages should be the same"): the Ads tab is gone. What the ads cost is on Pages
      (per song, then the month's spend at the bottom), and #ads opens Pages. */
-  var TABS = ["today", "songs", "pages", "profiles", "releases", "team"];
-  /* pages and profiles sit behind More on the phone; releases and team are on the bar (18 Nov 2026). 24 Nov 2026
-     (Luke): Rights and Money are gone, and Songs takes Money's place on the bar. The desktop rail lists every tab. */
-  var MORE = ["pages", "profiles"];
+  /* 29 Nov 2026 (Luke: "merge it and the upcoming section … call the page songs"): Upcoming is part of Songs, so
+     there are five tabs and all five fit the phone's bar: the More button and its sheet are gone. */
+  var TABS = ["today", "songs", "pages", "team", "profiles"];
   /* addresses that moved. 29 Nov 2026: #growth, #growth/<anything> and #fans (old links, bookmarks, a kept
      "last tab") open Home: route() looks at the first part of the address only, so a deeper one lands too. */
   /* 24 Nov 2026: #rights and #money (removed) land on Home, and #disputes on Songs' disputes */
   /* 29 Nov 2026: #ads and #ads/<anything> open Pages, and so does a kept "last tab" of ads */
-  var ALIAS = { growth: "today", fans: "today", ads: "pages", rights: "today", money: "today", disputes: "songs/disputes", messages: "today" };
+  /* 29 Nov 2026 (Songs): #releases, #releases/<id> and #upcoming (old links, the bots' messages, the apps' "New
+     release", a kept "last tab") open Songs, and a release's own address opens that song's page: route() keeps
+     the part after the first "/" for those two (#releases/touchme -> #songs/touchme, #releases/new -> #songs/new).
+     The disputes list is gone (a case is a line on its song's card): #disputes and #songs/disputes open Songs. */
+  var ALIAS = { growth: "today", fans: "today", ads: "pages", rights: "today", money: "today", disputes: "songs", messages: "today", releases: "songs", upcoming: "songs" };
   var KEY = "bs_hq_tab";
 
   function tabFromHash() {
@@ -33,7 +36,14 @@
      no second scrollBy to cancel the first. */
   function subFromHash() { var p = (location.hash || "").replace(/^#/, "").split("/"); return p[1] ? decodeURIComponent(p[1]).replace(/[^a-z0-9-]/gi, "") : ""; }
   function focusSub(tab, sub, tries) {
-    var el = sub && (document.getElementById((tab === "songs" ? "song-" : tab + "-") + sub) || (sub === "disputes" ? document.getElementById("disputeList") : null));
+    /* 29 Nov 2026 (Songs): #songs/<id> is that song's page (js/hq-staff.js draws it; the tab was already scrolled
+       to the top), so a card is only jumped to when it is on screen. A place on a tab is id="<tab>-<place>"
+       (#songs/spotify, #pages/spend). */
+    var el = sub && (document.getElementById((tab === "songs" ? "song-" : tab + "-") + sub) || document.getElementById(tab + "-" + sub));
+    if (el && tab === "songs" && !(el.getClientRects && el.getClientRects().length)) {
+      if (el.id === "song-" + sub) return; /* the song's page is open: its card is not on screen */
+      el = null;                           /* a place that is not shown yet (Spotify for Artists before the desk answers): try again */
+    }
     /* 24 Nov 2026: a card inside a folded part (#profiles/<id> -> Every platform) opens that part first */
     var fold = el && el.parentNode && el.parentNode.closest ? el.parentNode.closest("details") : null;
     if (fold && !fold.open) fold.open = true;
@@ -47,12 +57,11 @@
     [].forEach.call(document.querySelectorAll("[data-tab]"), function (a) {
       if (a.getAttribute("data-tab") === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    $("moreBtn").classList.toggle("on", MORE.indexOf(tab) >= 0);
     /* 26 Nov 2026: the page knows its tab (the date range hides on Upcoming, Team and Profiles: it changes nothing there) */
     document.body.setAttribute("data-view", tab);
     document.body.classList.remove("hdr-hide");
     try { localStorage.setItem(KEY, tab); } catch (e) {}
-    closeMore(); closeHealth();
+    closeHealth();
     window.scrollTo(0, 0);
     focusSub(tab, subFromHash());
     /* the chart in Pages measures itself: redraw once it is visible */
@@ -64,7 +73,10 @@
     if (M && M.enter && !wsOn) M.enter($(tab));
   }
   function route() {
-    var moved = ALIAS[(location.hash || "").replace(/^#/, "").split("/")[0]];
+    var parts = (location.hash || "").replace(/^#/, "").split("/"), moved = ALIAS[parts[0]];
+    /* a release's old address keeps its song: #releases/<id> -> #songs/<id> */
+    if (moved && /^(releases|upcoming)$/.test(parts[0]) && parts[1]) moved += "/" + parts.slice(1).join("/");
+    if (!moved && parts[0] === "songs" && parts[1] === "disputes") moved = "songs";
     if (moved) history.replaceState(null, "", location.pathname + location.search + "#" + moved);
     var t = tabFromHash();
     if (!t) {
@@ -80,13 +92,13 @@
   window.addEventListener("hashchange", route);
   /* 26 Nov 2026 (Luke's review: the header and the bar took about a third of the phone's screen): on the phone the
      header slides away while scrolling down past 150px and comes back on any scroll up (CSS: body.hdr-hide, no
-     slide with reduced motion). Not while a field is being typed in, the More sheet is open, or near the top. */
+     slide with reduced motion). Not while a field is being typed in, or near the top. */
   var lastY = 0, ticking = false, HIDE_AFTER = 150;
   function onScroll() {
     ticking = false;
     var y = window.scrollY || window.pageYOffset || 0, b = document.body, dy = y - lastY;
     var typing = document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
-    if (y <= HIDE_AFTER || dy < 0 || b.classList.contains("more-open")) b.classList.remove("hdr-hide");
+    if (y <= HIDE_AFTER || dy < 0) b.classList.remove("hdr-hide");
     else if (dy > 4 && !typing && window.matchMedia && window.matchMedia("(max-width: 899px)").matches) b.classList.add("hdr-hide");
     if (Math.abs(dy) > 4 || y <= HIDE_AFTER) lastY = y;
   }
@@ -98,17 +110,9 @@
     if (!firstLoad) return;
     firstLoad = false;
     var tab = tabFromHash(), sub = subFromHash();
-    var el = tab && sub && document.getElementById((tab === "songs" ? "song-" : tab + "-") + sub);
-    if (el) el.scrollIntoView({ block: "start" });
+    var el = tab && sub && (document.getElementById((tab === "songs" ? "song-" : tab + "-") + sub) || document.getElementById(tab + "-" + sub));
+    if (el && el.getClientRects && el.getClientRects().length) el.scrollIntoView({ block: "start" });
   });
-
-  /* More (phones) */
-  /* A1 (17 Nov 2026): the sheet used to cover the bar, with Log out exactly where the More button was, so a
-     second tap on More ("close it") logged Luke out. Now the bar stays on top while the sheet is open
-     (body.more-open), the sheet's items end above it, and More closes it again. */
-  function openMore() { $("moreSheet").hidden = false; $("scrim").hidden = false; document.body.classList.add("more-open"); $("moreBtn").setAttribute("aria-expanded", "true"); var a = $("moreSheet").querySelector("a"); if (a) a.focus(); }
-  function closeMore() { $("moreSheet").hidden = true; $("scrim").hidden = true; document.body.classList.remove("more-open"); $("moreBtn").setAttribute("aria-expanded", "false"); }
-  $("nav").addEventListener("click", function (ev) { var a = ev.target.closest && ev.target.closest("a[data-tab]"); if (a && !$("moreSheet").hidden) closeMore(); });
 
   /* A1 (17 Nov 2026): the space under every page on phones follows the bottom bar's REAL height and place
      (--navpad, HQLib.navPad), so the bar never covers the end of a page whatever the phone, the text size or
@@ -130,13 +134,12 @@
   if (window.ResizeObserver) try { new ResizeObserver(sizeNav).observe($("nav")); } catch (e) {}
   document.addEventListener("hq:refreshed", sizeNav);
   sizeNav();
-  $("moreBtn").addEventListener("click", function () { if ($("moreSheet").hidden) openMore(); else closeMore(); });
-  $("scrim").addEventListener("click", closeMore);
-  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !$("moreSheet").hidden) { closeMore(); $("moreBtn").focus(); } });
-  $("logout2").addEventListener("click", function () { closeMore(); $("logout").click(); });
+  /* 29 Nov 2026: the More sheet is gone, and Log out was in it on the phone (the rail's own button is desktop
+     only). The phone's Log out is now at the foot of the "Where the numbers were read" panel. */
+  if ($("logout2")) $("logout2").addEventListener("click", function () { closeHealth(); $("logout").click(); });
 
   /* Data health panel */
-  function openHealth() { closeMore(); $("healthSheet").hidden = false; $("scrim").hidden = false; $("healthBtn").setAttribute("aria-expanded", "true"); $("healthRefresh").focus(); }
+  function openHealth() { $("healthSheet").hidden = false; $("scrim").hidden = false; $("healthBtn").setAttribute("aria-expanded", "true"); $("healthRefresh").focus(); }
   function closeHealth() { if ($("healthSheet").hidden) return; $("healthSheet").hidden = true; $("scrim").hidden = true; $("healthBtn").setAttribute("aria-expanded", "false"); }
   $("healthBtn").addEventListener("click", function () { if ($("healthSheet").hidden) openHealth(); else closeHealth(); });
   $("scrim").addEventListener("click", closeHealth);

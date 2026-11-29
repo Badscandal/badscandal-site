@@ -268,8 +268,9 @@ test("the Growth & Fans tab is gone: no view, no nav item, and its old addresses
   assert.doesNotMatch(PAGE, /href="#growth/);
   assert.doesNotMatch(PAGE, /data-tab="growth"/);
   /* 29 Nov 2026, later the same day (Luke: "ads and pages should be the same"): the Ads tab is gone as well */
-  assert.match(SHELL, /var TABS = \["today", "songs", "pages", "profiles", "releases", "team"\];/);
-  assert.match(SHELL, /var MORE = \["pages", "profiles"\];/);
+  /* 29 Nov 2026, later again (Luke: "merge it and the upcoming section"): Upcoming is part of Songs; five tabs, no More */
+  assert.match(SHELL, /var TABS = \["today", "songs", "pages", "team", "profiles"\];/);
+  assert.doesNotMatch(SHELL, /var MORE\b/);
   /* review focus 3: #growth, #growth/fans and #fans land on Home, never a blank view. The shell's own route(), run. */
   const alias = Function("return (" + SHELL.match(/var ALIAS = (\{[^}]*\});/)[1] + ")")();
   assert.equal(alias.growth, "today");
