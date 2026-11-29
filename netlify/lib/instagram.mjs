@@ -46,7 +46,7 @@ export const MEDIA_METRICS = ["views", "reach", "likes", "comments", "saved", "s
 const FALLBACK_METRICS = ["reach", "saved", "shares"];
 
 export const SAY = {
-  missing: "Instagram is not connected yet: paste the key in HQ (Ads › Instagram).",
+  missing: "Instagram is not connected yet: paste the key in HQ (Profiles › Instagram).",
   refused: "Instagram refused the key (it may have expired or been taken back): make a new one in the Meta app and paste it again.",
   notPro: "That key belongs to an account that is not a professional (Business or Creator) Instagram account.",
   down: "Instagram did not answer properly just now. The next read tries again.",

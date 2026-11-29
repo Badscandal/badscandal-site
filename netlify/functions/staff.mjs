@@ -26,6 +26,10 @@
                                      answer: self | label | notmine | mistake (Luke only, 11 Nov 2026)
      GET  /api/staff/fields          the release form's fields and steps, without reading the desk (12 Nov
                                      2026: #releases/new opens the form before the board has arrived)
+     GET  /api/staff/profile-file/master-photo | master-banner | slot-<id>   PUBLIC since 29 Nov 2026: Luke's
+                                     profile master or a sized copy, the picture only, no login, always the latest
+                                     upload; a download named with its real size (?view=1 shows it instead)
+     GET  /api/staff/profile-file/shot-<id>   a bot's screenshot of a profile: behind the login
 
    Push alerts (12 Nov 2026, the HQ apps): after a bot's send_message to Luke that needs him, a
    spotify_upcoming report, or Claude's POST message to Luke that needs him, a push sweep runs
@@ -182,6 +186,11 @@ async function mcp(req, context) {
   return json(out.status, out.body);
 }
 
+/* the name after profile-file/. An address that can't be decoded is no file's name (it answers 404, never a 500). */
+function profileFileName(path) {
+  try { return decodeURIComponent(path.slice("profile-file/".length)); } catch { return ""; }
+}
+
 async function api(req, context, path) {
   const url = new URL(req.url);
   /* a cover Webmaster put on the desk (16 Nov 2026): public, the picture only (it goes on the song page anyway;
@@ -195,14 +204,24 @@ async function api(req, context, path) {
     const saKey = Netlify.env.get("GOOGLE_SA_KEY");
     return artworkResponse(desk, path.slice("artwork/".length), { releases, secret: artSecret(), drive: saKey ? driveClient(saKey) : null, why: url.searchParams.get("why") === "1" });
   }
+  /* the profile masters and the sized copies (29 Nov 2026): public like the desk covers, the picture only, no login
+     and no expiry, always the latest upload. A bot puts them on Spotify and the rest through an ordinary browser,
+     which has no connector key, and they go on public profiles anyway. Luke: "i want hq to just save the image so
+     they can download it easily". It downloads under a name with its real size; ?view=1 shows it instead. The bots'
+     screenshots of a profile (shot-<slot>) are NOT public: they go through the login below, as before. */
+  const fileName = req.method === "GET" && path.startsWith("profile-file/") ? profileFileName(path) : null;
+  if (fileName !== null && !fileName.startsWith("shot-")) {
+    if (!P.profileFileIsPublic(fileName) || url.searchParams.get("sample") === "1") return json(404, { error: "Not found" });
+    return P.profileFileResponse(stores(context).desk, fileName, { view: url.searchParams.get("view") === "1" });
+  }
   const luke = await isLuke(req);
   const role = luke ? "luke" : await keyRole(req);
   if (!role) return json(401, { error: "Not logged in" });
-  /* the master and the sized copies are not public. Luke, Claude and the bots may read one.
+  /* a bot's screenshot of a profile. Luke, Claude and the bots may read one.
      A bot is refused everywhere else on /api/staff. */
-  if (req.method === "GET" && path.startsWith("profile-file/")) {
+  if (fileName !== null) {
     if (url.searchParams.get("sample") === "1") return json(404, { error: "Not found" });
-    return P.profileFileResponse(stores(context).desk, decodeURIComponent(path.slice("profile-file/".length)));
+    return P.profileFileResponse(stores(context).desk, fileName, { login: true });
   }
   if (role === "bot") return json(403, { error: "The bots use the connector at /mcp" });
   if (req.method !== "GET") {

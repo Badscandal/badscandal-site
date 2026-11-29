@@ -428,7 +428,8 @@ test("connector 1.24.0: no fans in the instagram tool, log_growth, read_growth, 
   assert.equal(res.new_comments.length, 2);
   assert.ok(res.ranking && Array.isArray(res.ranking.best));
   assert.ok(Array.isArray(res.our_accounts));
-  assert.match((await call(memoryDesk(), "instagram", { bot: "Kevin" }, { ig: () => memStore() })).how, /Ads › Instagram/);
+  /* 29 Nov 2026: the Instagram connect box moves to the Profiles tab, so the words name it there (was "Ads › Instagram") */
+  assert.match((await call(memoryDesk(), "instagram", { bot: "Kevin" }, { ig: () => memStore() })).how, /Profiles › Instagram/);
   /* the view the page gets has no fan side either, and the old helpers are gone */
   const view = await IG.igView(ig, NOW);
   for (const k of ["needsReply", "fanInbox"]) assert.equal(k in view, false, k);

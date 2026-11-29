@@ -324,7 +324,7 @@ PR #64 plus the master upload in PR #87.
 - `#profList` — `HQLib.profileBlocks(board.profiles)`. Per platform: the image that is live and the day it changed, the size rule (or “Rule not set”), a proposal waiting for “Yes, correct”, and the owner who uploads it by hand.
 - Jobs: `profile_jobs`, `profile_master`, `profile_rework`, `profile_uploaded` (section 3). A job open more than a day asks Luke once (`profileAlerts`).
 - Owners in the tool text: Atlas (Spotify, Apple Music, SoundCloud, Deezer, Amazon Music, TIDAL), Laura (YouTube), Kevin (TikTok), Steve (Facebook). Instagram is Luke’s to upload. X has no owner: Luke uploads that one. Deezer is a square of at least 1200. TikTok’s help only requires 20 px; the file we prepare is 720. TIDAL is a square 1500.
-- `GET /api/staff/profile-file/...` is not public. Luke’s cookie, Claude’s bearer, or the bot’s bearer on that path only.
+- `GET /api/staff/profile-file/master-photo`, `master-banner` and `slot-<id>` are **public since 29 Nov 2026** (branch `hq-home-profiles`; Luke: "i want hq to just save the image so they can download it easily"): no login, no expiry, always the latest upload, a download named with the real size (`?view=1` shows it instead). `shot-<id>` (a bot's screenshot of a profile) still needs Luke’s cookie, Claude’s bearer, or the bot’s bearer.
 - HQ never logs in and never sends a file to a platform.
 
 ### Upcoming (`#releases`)
@@ -845,7 +845,7 @@ The tests that assert `TOOLS.length === 49` include `tests/mcp.test.mjs`, `tests
 
 - **Lines:** 502–506. **Read-only.**
 - **Parameters:** `bot` required. Optional `kind` (`photo|banner`) or `slot` (for example `spotify-header`).
-- **Returns:** width, height, format, and a `url` that is **not public**. Open it with the same Authorization header (`GET /api/staff/profile-file/...`).
+- **Returns:** width, height, format, and a `url` that is a **public link** since 29 Nov 2026: the bot opens it in its browser and the file downloads (`GET /api/staff/profile-file/...`, no header).
 - **Example:** `{"bot":"Kevin","slot":"tiktok-profile"}`
 - **Check:** `tests/profile-images.test.mjs`.
 
@@ -912,7 +912,7 @@ From the header and the `api()` switch in `netlify/functions/staff.mjs`. Cookie 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/staff/cover/<id>` | Public cover image. No auth. |
-| GET | `/api/staff/profile-file/<name>` | Master or reworked image. Cookie, Claude, or a bot bearer. |
+| GET | `/api/staff/profile-file/<name>` | `master-photo`, `master-banner`, `slot-<id>`: public since 29 Nov 2026 (a download; `?view=1` shows it). `shot-<id>`: cookie, Claude, or a bot bearer. |
 | GET | `/api/staff/board` | Everything HQ draws for Team, Messages, Money, Releases, Profiles, account health, `auto`. |
 | GET | `/api/staff/fields` | Form fields and steps. Does not read the desk. |
 | GET | `/api/staff/release?id=` | One release, including lyrics. |
@@ -1313,7 +1313,7 @@ For each tool, a correct **read** returns JSON with no `isError`. A correct **wr
 | `read_guide` | read | The first lines say 49 tools and name them |
 | `sort_payment` | write | Unsorted row becomes received or transfer. A guess is not a successful call |
 | `profile_jobs` | read, and it may message Luke | Jobs for your slots. A stuck job asks once |
-| `profile_master` | read | Exact pixels. The URL needs the bearer |
+| `profile_master` | read | Exact pixels. The URL is a public link (29 Nov 2026) |
 | `profile_rework` | write | Exact size stored. Any other size refused |
 | `profile_uploaded` | write | Slot shows the link, or stays open when `rejected` is true |
 

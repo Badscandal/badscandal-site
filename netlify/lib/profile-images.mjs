@@ -1,6 +1,10 @@
 /* Profile masters (18 Nov 2026). Luke uploads one profile photo and one banner from /hq.
-   The bytes live in the staff blob store (profile-img/<key>.json), behind the same login as the desk.
-   They are not public. A copy is stored for a platform only when the master already has that shape
+   The bytes live in the staff blob store (profile-img/<key>.json).
+   29 Nov 2026 (a bot could not open the master: its browser has no connector login; Luke: "i want hq to just save
+   the image so they can download it easily"): the two masters and the sized copies are PUBLIC links, no login and
+   no expiry, always the latest upload, like the desk covers (these images go on public profiles anyway). The bots'
+   check screenshots (shot-<slot>) stay behind the desk's login.
+   A copy is stored for a platform only when the master already has that shape
    and is at least the prepare size: it is scaled down, never up, and never cropped.
    A different shape becomes a job. Atlas (the music stores), Laura (YouTube) and Kevin (TikTok)
    extend or pad it, then upload the result here. HQ never logs in and never sends a file to a platform.
@@ -15,6 +19,8 @@ import {
 const MAX = 4 * 1024 * 1024;
 const FILE = (key) => `profile-img/${key}.json`;
 const PUBLIC = (key) => `https://badscandal.com/api/staff/profile-file/${key}`;
+/* what a bot does with one of those links (29 Nov 2026): its ordinary browser, no key */
+export const PROFILE_LINK = "url is a public link: open it in your browser, it downloads the file; then upload it";
 const TYPE = { jpg: "image/jpeg", png: "image/png" };
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -149,7 +155,7 @@ async function tellOwners(store, now, roster, group, at) {
     }
     if (msgs.some((m) => m && m.to === bot && m.mailId === mailId)) continue;
     const what = group === "banner" ? "banner" : "profile photo";
-    const text = `Luke uploaded a new ${what}. Now: log in to ${andList([...new Set(mine.map((s) => s.platform))])}, put it up (use the sized copy from profile_master, or the AI version once your job is done), ${PROFILE_STEPS} Slots: ${mine.map((s) => s.id).join(", ")}.`;
+    const text = `Luke uploaded a new ${what}. Now: log in to ${andList([...new Set(mine.map((s) => s.platform))])}, put it up (profile_master gives a public link: open it in your browser, it downloads the file; use the sized copy, or the AI version once your job is done), ${PROFILE_STEPS} Slots: ${mine.map((s) => s.id).join(", ")}.`;
     try { await sendMessage(store, now, roster, { from: "HQ", to: bot, needs: "action", text, mailId }); told.push(bot); } catch { /* a full board never fails the upload */ }
   }
   return told;
@@ -211,7 +217,7 @@ function jobOut(doc, j) {
     exact: spec.exact, formats: spec.formats, mb: spec.mb, rule: spec.rule, circle: spec.circle,
     master: master && master.w ? { width: master.w, height: master.h, format: master.format || "", url: PUBLIC("master-" + spec.group) } : null,
     kind: "rework",
-    how: "Extend the canvas or pad it to the exact size. Do not crop the subject away. Do not scale the picture up. Upload that file with profile_rework. Then put it on the platform yourself, " + PROFILE_STEPS + " HQ never logs in and never sends the file to a platform." };
+    how: "master.url is a public link: open it in your browser, it downloads Luke's master. Extend the canvas or pad it to the exact size. Do not crop the subject away. Do not scale the picture up. Upload that file with profile_rework. Then put it on the platform yourself, " + PROFILE_STEPS + " HQ never logs in and never sends the file to a platform." };
 }
 function visibleJob(by, slot) {
   if (by === "Luke" || by === "Claude" || by === "Nova") return true;
@@ -237,10 +243,10 @@ export async function listProfileJobs(store, now, roster, a) {
       exact: spec.exact, master: { width: c.master.w, height: c.master.h, url: PUBLIC("master-" + spec.group) }, ...(copy ? { copy_url: copy } : {}),
       last_check: c.check ? { result: c.check.result, note: c.check.note, by: c.check.by, at: c.check.at } : null,
       ...(c.retryAt ? { luke_asked_again: c.retryAt } : {}),
-      how: `Log in to ${slot.platform}, put up Luke's ${spec.group === "banner" ? "banner" : "photo"}, ` + PROFILE_STEPS });
+      how: `${copy ? "copy_url (the copy at this platform's size) and master.url are public links" : "master.url is a public link"}: open it in your browser, it downloads the file. Log in to ${slot.platform}, put up Luke's ${spec.group === "banner" ? "banner" : "photo"}, ` + PROFILE_STEPS });
   }
   return { jobs: out,
-    note: out.length ? "Nothing here has been sent to a platform. HQ never logs in: you do." : "No profile image is waiting on you." };
+    note: out.length ? "Nothing here has been sent to a platform. HQ never logs in: you do. Every url here is a public link: open it in your browser, it downloads the file." : "No profile image is waiting on you." };
 }
 
 export async function profileMasterFile(store, roster, a) {
@@ -257,7 +263,7 @@ export async function profileMasterFile(store, roster, a) {
   return { ready: true, kind: group, width: m.w, height: m.h, format: m.format || "", bytes: m.bytes || 0, url: PUBLIC("master-" + group),
     ...(spec ? { slot: slot.id, platform: slot.platform, image: slot.kind, exact: spec.exact, formats: spec.formats, mb: spec.mb, rule: spec.rule } : {}),
     ...(slot && doc.versions && doc.versions[slot.id] && doc.versions[slot.id].w ? { copy_url: PUBLIC("slot-" + slot.id) } : {}),
-    how: "Open the url with the same Authorization header you use for the connector. It is not a public link. HQ never logs in and never sends this file to a platform." };
+    how: PROFILE_LINK + " to the platform yourself. No login is needed and the link does not expire: it always gives Luke's latest upload. copy_url, when it is there, is the same kind of link to the copy already at this platform's exact size. HQ never logs in and never sends this file to a platform." };
 }
 
 /* profile_uploaded. 24 Nov 2026 (Luke): the bot checks the REAL public profile after it uploads, and records what it
@@ -370,7 +376,7 @@ export async function retryProfile(store, now, roster, a) {
   if (open) return { sent: false, already: true, to: bot, platform, at: open.at, slots: todo.map((s) => s.id), note: `${bot} already has your last "Try again". It is on ${bot}'s list for its next run.` };
   const what = andList([...new Set(todo.map((s) => (profileGroup(s) === "banner" ? "banner" : "profile photo")))]);
   const steps = PROFILE_STEPS.replace("sort it out with Luke in your chat", "sort it out with me in your chat");
-  const text = `Try ${platform} again: log in, put up my ${what} (the sized copy from profile_master, or your AI version), ${steps} Slots: ${todo.map((s) => s.id).join(", ")}.`;
+  const text = `Try ${platform} again: log in, put up my ${what} (profile_master gives a public link: open it in your browser, it downloads the file; use the sized copy, or your AI version), ${steps} Slots: ${todo.map((s) => s.id).join(", ")}.`;
   const r = await sendMessage(store, now, roster, { from: "Luke", to: bot, needs: "action", text, mailId });
   return { sent: true, to: bot, platform, at: r.message.at, slots: todo.map((s) => s.id), note: `Sent to ${bot}. ${bot} tries again on its next run.` };
 }
@@ -391,14 +397,35 @@ export async function profileAlerts(store, now, roster) {
   return { asked: !!msg };
 }
 
-export async function profileFileResponse(store, name) {
-  const key = String(name || "").split("?")[0].replace(/\/+$/, "");
+/* GET /api/staff/profile-file/<key>. 29 Nov 2026: master-photo, master-banner and slot-<id> are public (the function
+   answers them before its login check); shot-<id>, a bot's screenshot of a profile, is served only with login: true.
+   A public file downloads under a name that says what it is, its real size and its real type
+   (badscandal-photo-1612x1612.jpg), or shows in the browser with view: true (?view=1). An <img> shows it either way. */
+const FILE_KEY = /^(master-photo|master-banner|(?:slot|shot)-[a-z0-9-]{1,40})$/;
+const keyOf = (name) => String(name || "").split("?")[0].replace(/\/+$/, "");
+export function profileFileIsPublic(name) {
+  const key = keyOf(name);
+  return FILE_KEY.test(key) && !key.startsWith("shot-");
+}
+export async function profileFileResponse(store, name, o = {}) {
+  const key = keyOf(name);
   const nf = () => new Response("Not found", { status: 404, headers: { "content-type": "text/plain", "cache-control": "no-store" } });
-  if (!/^(master-photo|master-banner|(?:slot|shot)-[a-z0-9-]{1,40})$/.test(key)) return nf();
-  if ((key.startsWith("slot-") || key.startsWith("shot-")) && !PROFILE_SLOTS.some((s) => s.id === key.slice(5))) return nf();
+  if (!FILE_KEY.test(key)) return nf();
+  const shot = key.startsWith("shot-");
+  if (shot && o.login !== true) return nf();
+  if ((key.startsWith("slot-") || shot) && !PROFILE_SLOTS.some((s) => s.id === key.slice(5))) return nf();
   let doc = null;
   try { doc = await store.get(FILE(key), { type: "json" }); } catch { doc = null; }
   if (!doc || !doc.b64) return nf();
   const type = doc.type === "image/png" ? "image/png" : "image/jpeg";
-  return new Response(Buffer.from(doc.b64, "base64"), { status: 200, headers: { "content-type": type, "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'", "x-robots-tag": "noindex, nofollow" } });
+  const buf = Buffer.from(doc.b64, "base64");
+  const safe = { "content-type": type, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'", "x-robots-tag": "noindex, nofollow" };
+  if (shot) return new Response(buf, { status: 200, headers: { ...safe, "cache-control": "private, no-store" } });
+  let pic = null;
+  try { pic = pictureOf(buf); } catch { pic = null; }
+  const size = pic && pic.w > 0 && pic.h > 0 ? `-${pic.w}x${pic.h}` : "";
+  const what = key.startsWith("master-") ? key.slice(7) : key.slice(5);
+  const file = `badscandal-${what}${size}.${type === "image/png" ? "png" : "jpg"}`;
+  /* a minute at most: a new upload is what the link gives, with nothing to renew */
+  return new Response(buf, { status: 200, headers: { ...safe, "cache-control": "public, max-age=60", "content-disposition": `${o.view === true ? "inline" : "attachment"}; filename="${file}"` } });
 }
