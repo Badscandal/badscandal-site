@@ -83,7 +83,7 @@ test("Needs you has no Waiting on others: that list is on Team", () => {
 test("the Messages tab is gone: its address lands on Needs you, and You answered is on Needs you", () => {
   const page = read("hq.html"), shell = read("js/hq-shell.js"), lib = read("js/hq-lib.js");
   assert.equal(/data-tab="messages"/.test(page), false, "not in the rail or the More sheet");
-  assert.match(shell, /TABS = \["today", "songs", "ads", "pages", "growth", "profiles", "releases", "team"\]/);
+  assert.match(shell, /TABS = \["today", "songs", "ads", "pages", "profiles", "releases", "team"\]/); /* 29 Nov 2026: Growth & Fans gone (its follower cards are on Home) */
   assert.match(shell, /messages: "today"/);
   assert.match(page, /<section class="card view" id="messages" hidden>/);
   const today = page.slice(page.indexOf('id="today"'), page.indexOf('id="weekAhead"'));

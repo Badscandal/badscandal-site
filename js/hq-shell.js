@@ -1,5 +1,5 @@
 /* BADSCANDAL HQ · the shell (11 Nov 2026, Step 0 of the new look): tabs with their own address
-   (#today, #songs, … — the back button works), the bottom bar on phones (Needs you, Upcoming, Team,
+   (#today, #songs, … — the back button works), the bottom bar on phones (Home, Upcoming, Team,
    Songs, More) and the left rail on desktop, the More sheet, and the refresh button. The last tab is
    remembered on this device. The data itself is js/hq.js + js/hq-pages.js + js/hq-staff.js.
    Messages (the staff desk, 11 Nov 2026) is the tenth tab: in the rail, and in More on phones. */
@@ -8,14 +8,16 @@
   var $ = function (id) { return document.getElementById(id); };
   /* 25 Nov 2026 (Luke: "messages section is pointless"): Messages is no longer a tab. What waits on him is
      on Needs you, and so is "You answered". #messages and #messages/<id> (push alerts, old links) land there. */
-  var TABS = ["today", "songs", "ads", "pages", "growth", "profiles", "releases", "team"];
+  /* 29 Nov 2026 (Luke): Needs you is Home (its id stays "today", so #today and every link keep working), and
+     the Growth & Fans tab is gone: its follower cards are on Home. */
+  var TABS = ["today", "songs", "ads", "pages", "profiles", "releases", "team"];
   /* ads sits behind More on the phone; releases and team are on the bar (18 Nov 2026). 24 Nov 2026 (Luke):
      Rights and Money are gone, and Songs takes Money's place on the bar. The desktop rail lists every tab. */
-  var MORE = ["ads", "pages", "growth", "profiles"];
-  /* addresses that moved: Fans is a part of the Growth & Fans page since 12 Nov 2026 (Luke: "growth and
-     fans can be on the same page"); an old #fans link or bookmark lands on that part */
-  /* 24 Nov 2026: #rights and #money (removed) land on Needs you, and #disputes on Songs' disputes */
-  var ALIAS = { fans: "growth/fans", rights: "today", money: "today", disputes: "songs/disputes", messages: "today" };
+  var MORE = ["ads", "pages", "profiles"];
+  /* addresses that moved. 29 Nov 2026: #growth, #growth/<anything> and #fans (old links, bookmarks, a kept
+     "last tab") open Home: route() looks at the first part of the address only, so a deeper one lands too. */
+  /* 24 Nov 2026: #rights and #money (removed) land on Home, and #disputes on Songs' disputes */
+  var ALIAS = { growth: "today", fans: "today", rights: "today", money: "today", disputes: "songs/disputes", messages: "today" };
   var KEY = "bs_hq_tab";
 
   function tabFromHash() {
@@ -85,7 +87,7 @@
     if (Math.abs(dy) > 4 || y <= HIDE_AFTER) lastY = y;
   }
   window.addEventListener("scroll", function () { if (!ticking) { ticking = true; (window.requestAnimationFrame || setTimeout)(onScroll); } }, { passive: true });
-  /* a deep link opened from scratch (#growth/fans, #songs/touchme, #team/nova…) jumps before the numbers
+  /* a deep link opened from scratch (#songs/touchme, #team/nova…) jumps before the numbers
      above it have loaded, and they then push it out of view: once HQ's first load is in, jump again */
   var firstLoad = true;
   document.addEventListener("hq:refreshed", function () {

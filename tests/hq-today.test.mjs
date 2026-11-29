@@ -54,7 +54,8 @@ test("briefing: no spend yesterday, a cap warning, everything on time", () => {
 });
 
 test("needs attention: every rule, each with its place to go", () => {
-  /* 24 Nov 2026, Luke: money removed from HQ. The Income tab is no longer read; a sheet error is checked on Fans, which goes to Growth & Fans */
+  /* 24 Nov 2026, Luke: money removed from HQ. The Income tab is no longer read; a sheet error is checked on Fans.
+     29 Nov 2026 (Home): the Growth & Fans page is gone, so a Fans (or Growth) error opens Home */
   const sheet = sheetOf({ Fans: [["#REF!"]] });
   sheet.money.cap = { ...sheet.money.cap, status: "stop", spent: 910 };
   const ov = ovOf({
@@ -66,7 +67,7 @@ test("needs attention: every rule, each with its place to go", () => {
   const by = (k) => a.filter((x) => x.key.startsWith(k));
   assert.match(by("cap")[0].text, /past 900/); assert.equal(by("cap")[0].href, "#ads");
   assert.equal(by("late:")[0].text, "The Spotify pitch for Me Dá Seu Body is late (Atlas, due Tue 10 Nov)"); assert.equal(by("late:")[0].href, "#releases");
-  assert.equal(by("sheet:Fans")[0].href, "#growth/fans");
+  assert.equal(by("sheet:Fans")[0].href, "#today");
   assert.equal(by("key")[0].text, "The Meta key has expired: make a new one"); assert.equal(by("key")[0].href, "#health");
   assert.deepEqual(by("ad:").map((x) => x.text), ["“TM EU - clip 3” spent USD 17.50 in 7 days with no real Spotify taps"], "only USD 10+ with 0 taps");
   assert.equal(by("cpt")[0].text, "Cost per tap yesterday was USD 3.00, more than double the usual USD 1.00");
@@ -91,13 +92,13 @@ test("since you last looked: what moved between two visits", () => {
   const before = L.snapshot({ sheet, ov, now: 1 });
   const s2 = JSON.parse(JSON.stringify(sheet));
   s2.songs[0].total += 1240; s2.growth[0].followers += 21; s2.money.cap.spent = Math.round((s2.money.cap.spent + 27.48) * 100) / 100;
-  s2.fans.total += 2; s2.team.duties.done += 1;
+  s2.fans.total += 2; s2.team.duties.done += 1; /* 29 Nov 2026 (Home): fans are off HQ, so two more are not a change */
   const after = L.snapshot({ sheet: s2, ov: { ...ov, yesterday: { ...ov.yesterday, d: "2026-11-11", taps: 30 } }, now: 2 });
   const c = L.changesSince(before, after);
   assert.ok(c.includes("+1,240 Spotify streams logged for " + sheet.songs[0].song), c.join(" | "));
   assert.ok(c.includes("+21 followers on " + sheet.growth[0].platform));
   assert.ok(c.includes("USD 27.48 more ad spend this month"));
-  assert.ok(c.includes("2 new fans noticed"));
+  assert.equal(c.some((x) => /fan/i.test(x)), false, "no fans line");
   assert.ok(c.includes("1 more duty done today"));
   assert.ok(c.includes("A new day closed: 30 real Spotify taps on Wed 11 Nov"));
   assert.deepEqual(L.changesSince(before, before), [], "nothing moved: nothing listed");

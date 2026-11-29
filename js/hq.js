@@ -1,6 +1,6 @@
 /* BADSCANDAL HQ: the one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here).
    This file: the login (the same /api/admin/login password, cookie and lockout as /admin had), the
-   sheet side (/api/hq/data: Today, Growth, Fans, Releases, Team, the combined cap) and the
+   sheet side (/api/hq/data: Today, the followers on Home, Releases, Team, the combined cap) and the
    all-songs page side (/api/admin/overview: Today's yesterday, Songs, Ads). The Pages section is
    js/hq-pages.js (/api/admin/data), which uses window.HQ from here.
    The staff desk (/api/staff/board: Team's bot cards, Messages) is js/hq-staff.js.
@@ -333,9 +333,10 @@
   function offSheet(msg) {
     sheet = null;
     $("sheetOff").hidden = false; $("sheetOffMsg").textContent = msg;
-    ["errToday", "errSongs", "errGrowth", "errFans", "errReleases", "errTeam"].forEach(function (id) { $(id).hidden = true; });
-    $("growthList").innerHTML = $("relList").innerHTML = '<p class="empty">This fills in once the sheet is connected.</p>';
-    ["fanTable", "teamTable", "taskTable"].forEach(function (id) { setTable(id, ""); });
+    /* 29 Nov 2026 (Home): the Growth & Fans tab is gone, with its error lines, its list and the fan table */
+    ["errToday", "errSongs", "errReleases", "errTeam"].forEach(function (id) { $(id).hidden = true; });
+    $("relList").innerHTML = '<p class="empty">This fills in once the sheet is connected.</p>';
+    ["teamTable", "taskTable"].forEach(function (id) { setTable(id, ""); });
     $("teamSub").textContent = "";
     drawLive();
     drawSongs(); drawAdsTop();
@@ -395,7 +396,8 @@
 
   /* ---------- sheet errors: say so instead of looking empty ---------- */
   /* 24 Nov 2026, Luke: "lets fully remove the money section": no Royalties or Income tab, no Money section */
-  var TAB_SECTIONS = { Growth: ["errGrowth"], Songs: ["errSongs"], Fans: ["errFans"],
+  /* 29 Nov 2026 (Home): the follower numbers are on Home, so a Growth error is said there; Fans has no page */
+  var TAB_SECTIONS = { Growth: ["errToday"], Songs: ["errSongs"],
     Releases: ["errReleases", "errToday"], Tasks: ["errTeam", "errToday"], Spend: ["errAds"] };
   function drawSheetErrors() {
     var msgs = {};
@@ -406,7 +408,7 @@
         : tab + " can't be read: the sheet shows an error (" + e.first + "). Fix the tab in the sheet and it comes back here.";
       (TAB_SECTIONS[tab] || []).forEach(function (id) { (msgs[id] = msgs[id] || []).push(line); });
     });
-    ["errToday", "errSongs", "errAds", "errGrowth", "errFans", "errReleases", "errTeam"].forEach(function (id) {
+    ["errToday", "errSongs", "errAds", "errReleases", "errTeam"].forEach(function (id) {
       $(id).hidden = !msgs[id]; $(id).textContent = (msgs[id] || []).join(" ");
     });
   }
@@ -414,7 +416,7 @@
 
   /* 26 Nov 2026: each tab draws on its own, so one that throws can't stop the others on that pass */
   function drawSheet() {
-    [drawSheetErrors, drawToday, drawBriefing, drawSongs, drawAdsTop, drawGrowth, drawFans, drawReleases, drawTeam, drawDataHealth].forEach(function (draw) {
+    [drawSheetErrors, drawToday, drawBriefing, drawSongs, drawAdsTop, drawReleases, drawTeam, drawDataHealth].forEach(function (draw) {
       try { draw(); } catch (e) { if (window.console) console.error("HQ: " + (draw.name || "a tab") + " couldn't be drawn", e); }
     });
     if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(); /* 28 Nov 2026 (HQ motion): as in drawOverview */
@@ -481,11 +483,8 @@
     var lead = br.slice(0, 1), rest = br.slice(1);
     $("brief").innerHTML = lead.map(function (x) { return "<p>" + esc(x) + "</p>"; }).join("") +
       (rest.length ? '<details class="fold"><summary>The rest of the note</summary>' + rest.map(function (x) { return "<p>" + esc(x) + "</p>"; }).join("") + "</details>" : "");
-    /* 25 Nov 2026: Luke's call on the cap is amber, so it alone never turns the card red */
-    $("attnCard").classList.toggle("has", att.some(function (a) { return a.tone !== "amber"; }));
-    var item = function (a) { return '<li' + (a.tone === "amber" ? ' class="amber"' : "") + '><a href="' + esc(a.href) + '"' + (a.href === "#health" ? " data-health" : "") + ">" + esc(a.text) + "</a></li>"; };
-    var top = att.slice(0, 4), moreAtt = att.slice(4);
-    $("attnList").innerHTML = att.length ? top.map(item).join("") + (moreAtt.length ? '<li class="foldli"><details class="fold"><summary>' + moreAtt.length + " more</summary><ul class=\"attn-list\">" + moreAtt.map(item).join("") + "</ul></details></li>" : "") : '<li class="calm">Nothing needs attention.</li>';
+    /* 29 Nov 2026 (Home): the "Needs attention" card is gone from here. The same alerts are notifications on
+       Home (js/hq-phone.js, HQLib.clientNotes); the briefing and the copied summary still count them. */
     $("tilesRange").textContent = ov ? "· " + (ov.range === "today" ? "today" : ov.range === "custom" ? day(ov.from) + " to " + day(ov.to) : "last " + ov.days + " days") + " for ads and taps" : "";
     $("tiles").innerHTML = ti.map(function (x) {
       var arrow = x.change.dir === "up" ? "▲ " : x.change.dir === "down" ? "▼ " : "";
@@ -513,7 +512,7 @@
       prev = JSON.parse(JSON.stringify(cur)); prev.at = Date.now() - 9 * 3600000;
       var song = Object.keys(prev.streams || {})[0], plat = Object.keys(prev.followers || {})[0];
       if (song) prev.streams[song] -= 1240; if (plat) prev.followers[plat] -= 21;
-      if (prev.capSpent != null) prev.capSpent = Math.round((prev.capSpent - 27.48) * 100) / 100; if (prev.fans != null) prev.fans -= 2;
+      if (prev.capSpent != null) prev.capSpent = Math.round((prev.capSpent - 27.48) * 100) / 100;
     } else { try { prev = JSON.parse(localStorage.getItem(SEEN) || "null"); } catch (e) {} }
     if (!sinceShown || sample) {
       var list = L.changesSince(prev, cur);
@@ -728,7 +727,11 @@
     else { pill.textContent = "Nothing sent today"; pill.className = "pill"; }
   }
 
-  /* ---------- the Instagram reader (B4, 17 Nov 2026), under Growth & Fans ---------- */
+  /* ---------- the Instagram reader (B4, 17 Nov 2026) ----------
+     29 Nov 2026 (Home): the Growth & Fans tab is gone, and so are the fan inbox, "needs a reply", the newest
+     comments and the countries. The reader itself stays (it feeds the post ranking on Home and Instagram's
+     followers); its box is at the bottom of Profiles: the status line, the connect form, Read now /
+     Disconnect, and our own accounts. */
   var ig = null, igMsg = "", igBusy = false;
   function loadInstagram() {
     return getJSON("/api/hq/instagram" + (sample ? "?sample=1" : "")).then(function (res) { if (res.s === 200) ig = res.j; drawInstagram(); }, function () { drawInstagram(); });
@@ -737,40 +740,7 @@
     var box = $("igBox"); if (!box) return;
     if (!ig) { box.innerHTML = ""; return; }
     var st = ig.status || {}, line = L.igStatusLine(st, Date.now()), dis = sample || igBusy ? " disabled" : "";
-    var h = '<h3 class="sech">Instagram</h3><p class="sub' + (st.lastError ? " igerr" : "") + '">' + esc(line) + "</p>";
-    /* L3 part 1: song questions and repeat fans, from the comments already read. A reply is Luke's. */
-    var inbox = ig.fanInbox || { questions: [], repeats: [] };
-    var askIds = {};
-    (inbox.questions || []).forEach(function (q) { askIds[q.id] = 1; });
-    if (st.connected && window.HQLook) {
-      var fans = HQLook.fanCards(inbox);
-      if (fans.length) {
-        var fan = fans[0];
-        h += '<article class="wallet"><p class="kl">' + esc(fan.kind === "whose" ? "Ours or a fan?" : "Fan question") + '</p><p>' + esc(fan.user) + "</p><p>" + esc(fan.text) + "</p><p>" + esc(fan.flag || fan.whose || "") + "</p></article>";
-      }
-      var slots = HQLook.uploadSlots(ig.online);
-      if (slots) h += '<p class="d">Best hours are shaded from logged online followers.</p>';
-    }
-    if (st.connected) {
-      var qs = inbox.questions || [], rs = inbox.repeats || [];
-      h += '<div class="tile faninbox" id="fanInbox"><h3>Fan inbox</h3><p class="sub">' + esc(L.FAN_INTRO) + "</p>";
-      if (!qs.length && !rs.length) h += '<p class="d">' + esc(L.FAN_EMPTY) + "</p>";
-      if (qs.length) {
-        h += "<details class=\"look-more\"><summary>" + esc(L.FAN_ASK) + " (" + qs.length + ")</summary><ul>";
-        qs.forEach(function (q) {
-          h += '<li><span class="fanflag' + (q.needsReply ? "" : " ok") + '">' + esc(L.fanFlagWord(q.needsReply)) + '</span> <span class="lbl">' + esc(L.fanKindWord(q.kind)) + "</span> <b>" + esc(q.user) + "</b>: " + esc(q.text) + ' <span class="lbl">on ' + link(q.link, q.postCaption || "a post") + "</span></li>";
-        });
-        h += "</ul></details>";
-      }
-      if (rs.length) {
-        h += "<h3>" + esc(L.FAN_BACK) + " (" + rs.length + ")</h3><ul>";
-        rs.forEach(function (r) {
-          h += "<li>" + (r.needsReply ? '<span class="fanflag">' + esc(L.fanFlagWord(true)) + "</span> " : "") + "<b>" + esc(r.user) + "</b> <span class=\"lbl\">" + r.posts + " post" + (r.posts === 1 ? "" : "s") + "</span>: " + esc(r.lastText) + ' <span class="lbl">on ' + link(r.link, r.postCaption || "a post") + "</span></li>";
-        });
-        h += "</ul>";
-      }
-      h += "</div>";
-    }
+    var h = '<h3 class="sech">Instagram reader</h3><p class="sub' + (st.lastError ? " igerr" : "") + '">' + esc(line) + "</p>";
     if (!st.connected || st.errorKind === "refused") {
       h += '<div class="tile"><p class="d">Paste the key from Meta (the Graph API Explorer key after "Extend Access Token", or the Instagram setup\u2019s "Generate token"). HQ checks it with Instagram and keeps it to itself; a Facebook key is swapped for the Page\u2019s own key, which doesn\u2019t run out. Read-only: it can never post or change anything.</p>' +
         '<form class="igform" id="igForm" autocomplete="off"><input type="password" id="igKey" placeholder="The Instagram key" aria-label="The Instagram key"' + dis + '><button class="sendbtn" type="submit"' + dis + ">" + (igBusy ? "Checking…" : "Connect Instagram") + "</button></form>" +
@@ -778,17 +748,10 @@
     } else {
       h += '<p class="d"><button class="copybtn" type="button" id="igRead"' + dis + ">" + (igBusy ? "Reading…" : "Read now") + '</button> <button class="linkbtn" type="button" id="igOff"' + dis + ">Disconnect</button>" + (igMsg ? " " + esc(igMsg) : "") + "</p>";
     }
-    /* Posts and the week ranking are one list in the tables above (24h and 7d kept apart). */
-    var otherAsks = (ig.needsReply || []).filter(function (c) { return !askIds[c.id]; });
-    if (otherAsks.length) h += '<div class="tile" style="margin:12px 0"><h3>Needs a reply (' + otherAsks.length + ')</h3><p class="sub">Other questions nobody of ours has answered yet. Replying is yours.</p><ul class="igcomments">' +
-      otherAsks.map(function (c) { return "<li><b>" + esc(c.user) + "</b>: " + esc(c.text) + ' <span class="lbl">on ' + link(c.link, c.postCaption || "a post") + "</span></li>"; }).join("") + "</ul></div>";
     /* our own accounts (Nova keeps the list with the instagram tool; Luke sees it here) */
     if (st.connected) h += '<details class="tile" style="margin:12px 0"><summary>Our own accounts (' + (ig.own || []).length + "): their comments don\u2019t count</summary>" +
       '<p class="d">' + esc((ig.own || []).map(function (x) { return "@" + x; }).join(", ")) + '</p><p class="d muted">Nova keeps this list (the connected account is always on it). Ask Nova to add or remove one.</p>' +
       ((ig.ownLog || []).length ? '<ul class="igcomments">' + ig.ownLog.slice(0, 10).map(function (x) { return "<li>" + esc(L.deskWhen(x.at, sheet && sheet.today) + " · " + x.by + " " + (x.action === "add" ? "added" : "removed") + " @" + x.handle) + ' <span class="lbl">' + esc(x.reason) + "</span></li>"; }).join("") + "</ul>" : "") + "</details>";
-    if ((ig.comments || []).length) h += '<div class="tile" style="margin-top:12px"><h3>Newest comments</h3><ul class="igcomments">' + ig.comments.slice(0, 8).map(function (c) {
-      return "<li><b>" + esc(c.user) + "</b>: " + esc(c.text) + ' <span class="lbl">on ' + link(c.link, c.postCaption || "a post") + "</span></li>"; }).join("") + "</ul></div>";
-    if ((ig.countries || []).length) h += '<p class="d" style="margin-top:10px">Followers by country: ' + esc(ig.countries.slice(0, 6).map(function (c) { return c.country + " " + fmt(c.count); }).join(" · ")) + "</p>";
     box.innerHTML = h;
   }
   document.addEventListener("submit", function (ev) {
@@ -810,31 +773,9 @@
     }, function () { igBusy = false; igMsg = "No connection. Try again."; drawInstagram(); });
   });
 
-  /* ---------- Growth, Fans, Releases, Team (the sheet) ---------- */
-  function drawIdeas() { /* Spark's cards are inside the Growth page, one list with the posts. */ }
-  function drawGrowth() {
-    if (!sheet || !$("growthMain") || !L.growthHtml) return;
-    var b = staffBoard() || {};
-    $("growthMain").innerHTML = broken("Growth") ? '<p class="empty">See the note above.</p>' : L.growthHtml({
-      today: sheet.today, platforms: sheet.growth || [], rows: sheet.growthDetail || [],
-      igPosts: (ig && ig.posts) || [], ranking: (ig && ig.ranking) || null, ideas: b.contentIdeas || null, releases: sheet.releases || [],
-      health: b.accountHealth || null
-    });
-  }
-  function drawFans() {
-    var f = sheet.fans;
-    var extra = $("fanExtra");
-    if (extra && L.tiktokFans) {
-      var signals = L.tiktokFans((sheet && sheet.growthDetail) || []);
-      extra.innerHTML = signals.length ? '<div class="tile"><h3>TikTok</h3><ul>' + signals.map(function (s) {
-        return "<li><b>" + esc(s.handle || "not reported") + "</b> " + (s.quote ? "“" + esc(s.quote) + "”" : '<span class="gmiss">not reported</span>') + " <span class=\"lbl\">" + esc(s.date || "") + "</span></li>";
-      }).join("") + "</ul></div>" : '<p class="d">TikTok fan signals <span class="gmiss">not reported</span></p>';
-    }
-    $("fansSub").textContent = f.total ? f.total + " people noticed · " + f.repeat + " came back more than once. Suggestions only: nobody is contacted without your yes." : "People asking for the song name, repeat commenters and DMs. Instagram comments are just above. TikTok signals are logged with log_growth.";
-    setTable("fanTable", broken("Fans") ? "" : f.people.length ? "<tr><th>Who</th><th>Where</th><th class='r'>Times</th><th>What they said</th><th>About them</th><th>How to reach them</th></tr>" + f.people.map(function (p) {
-      return "<tr><td><b>" + link(p.profile, p.handle) + "</b><br><span class='lbl'>" + esc(p.signals.join(" · ").replace(/_/g, " ")) + "</span></td><td>" + esc(p.platform) + "<br><span class='lbl'>" + esc(day(p.last)) + "</span></td><td class='r'>" + (p.times >= 2 ? "<b>" + p.times + "</b>" : p.times) + "</td><td>" + (p.quote ? "“" + link(p.post, p.quote) + "”" : "–") + "</td><td>" + esc(p.about || "–") + "</td><td>" + esc(p.engage || "–") + "</td></tr>";
-    }).join("") : '<tr><td class="empty">No fan signals logged yet.</td></tr>');
-  }
+  /* ---------- Releases, Team (the sheet) ----------
+     29 Nov 2026 (Home): drawGrowth and drawFans went with the Growth & Fans tab. The follower cards are drawn
+     on Home (js/hq-phone.js drawHome, HQLib.homeStatsHtml in js/hq-growth.js). */
   /* Releases (11 Nov 2026): js/hq-staff.js draws the tab from the team's desk (the pipeline, the
      form) and asks for the sheet's own cards for the songs the desk doesn't have. Without the desk,
      the sheet's list as before (it already carries the desk's scheduled releases, hq.mjs mergeReleases). */
@@ -1020,7 +961,7 @@
       return out;
     },
     /* the staff desk answered (or was cleared): Today's attention, the site-check line and Data health read it */
-    boardChanged: function () { drawDisputes(); if (sheet || ov) { drawBriefing(); drawSongs(); } drawIdeas(); if (sheet) drawGrowth(); drawDataHealth(); drawSongTiles(); if (!staffBoard()) drawLive(); },
+    boardChanged: function () { drawDisputes(); if (sheet || ov) { drawBriefing(); drawSongs(); } drawDataHealth(); drawSongTiles(); if (!staffBoard()) drawLive(); },
     overview: function () { return ov; }, instagram: function () { return ig; } };
   /* hq-pages.js is loaded with defer right after this file: start once both are in */
   document.addEventListener("DOMContentLoaded", start);

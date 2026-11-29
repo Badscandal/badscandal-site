@@ -1,7 +1,8 @@
-/* BADSCANDAL HQ · the phone opening screen (18 Nov 2026).
-   Draws Needs you, the numbers strip, the week, the spend gauge, the Monday pick and the lyrics
-   card from data the page already has. Yes / No go through the same message write as Messages
-   (the listener in js/hq-staff.js). Nothing here can pause an ad, post, or store a password. */
+/* BADSCANDAL HQ · the opening screen (18 Nov 2026; Home since 29 Nov 2026).
+   Draws Home (the questions, the notifications, the follower numbers, the best post), the week, the
+   spend gauge and the lyrics card from data the page already has. Yes / No go through the same
+   message write as Messages (the listener in js/hq-staff.js). Nothing here can pause an ad, post, or
+   store a password. */
 (function () {
   "use strict";
   var L = window.HQLib;
@@ -110,6 +111,44 @@
     });
   }
 
+  /* ---------- Home (29 Nov 2026) ----------
+     Luke: "questions for you should appear at the top firstly, should be questions and then notifications. and
+     then the stats and then the best post card thats already there."
+     What this device cleared. One of the page's own alerts (HQLib.clientNotes) has no place on the desk, so its
+     ✕ is kept here: { "x:<the alert's key>": the print of its words }. It stays off Home on this device until
+     its words change, or until the alert has gone away by itself (then it is forgotten, so the same alert
+     tomorrow shows again). The sample keeps its clears for this page only, and never in localStorage. */
+  var CLEARED = "bs_hq_cleared", memCleared = {}, goneHere = {}, moreOpen = false;
+  function clearedMap() {
+    if (window.HQ && HQ.sample) return memCleared;
+    try { var o = JSON.parse(localStorage.getItem(CLEARED) || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+  }
+  function saveCleared(map) {
+    if (window.HQ && HQ.sample) { memCleared = map; return; }
+    try { localStorage.setItem(CLEARED, JSON.stringify(map)); } catch (e) {}
+  }
+  /* an alert that is no longer raised is forgotten; only once every answer is in (a half-loaded page raises fewer) */
+  function forgetGone(map, alerts) {
+    var live = {}, changed = false;
+    (alerts || []).forEach(function (a) { if (a && a.key) live["x:" + a.key] = 1; });
+    Object.keys(map).forEach(function (k) { if (!live[k]) { delete map[k]; changed = true; } });
+    if (changed) saveCleared(map);
+  }
+  /* kept on this device, nothing sent: ✕ on one of the page's own alerts, and any Done or ✕ in the sample */
+  function keepHere(x) {
+    if (x.local) { var map = clearedMap(); map[x.key] = x.print; saveCleared(map); }
+    else goneHere[x.key] = 1;
+    return Promise.resolve({ s: 200, j: { ok: true } });
+  }
+  /* the red number on the Home tab (the phone's bar and the desktop rail): hidden at 0 */
+  function drawBadge(n) {
+    var b = $("homeBadge"); if (!b) return;
+    n = Math.max(0, Math.floor(Number(n) || 0));
+    b.hidden = !n;
+    b.textContent = n ? (n > 99 ? "99+" : String(n)) : "";
+    if (n) b.setAttribute("aria-label", n + (n === 1 ? " thing" : " things") + " on Home"); else b.removeAttribute("aria-label");
+  }
+  var lastHome = null;
   function drawHome() {
     var el = $("phoneHome"); if (!el || !window.HQ) return;
     var V = window.HQLook;
@@ -117,54 +156,77 @@
     var sheet = HQ.sheet ? HQ.sheet() : null;
     var ov = HQ.overview ? HQ.overview() : null;
     if (!V) { el.innerHTML = '<p class="look-empty">The layout did not load. <button type="button" class="sendbtn" data-look-retry>Retry</button></p>'; return; }
-    var allWaiting = (board && board.waiting && board.waiting.luke) || [];
-    var waiting = allWaiting.filter(function (m) { return m && !snoozed(m.id); });
-    var tasks = (sheet && sheet.team && sheet.team.tasks) || (board && board.tasks) || [];
-    var stack = V.decisionStack(waiting, tasks, board && board.actionCards);
-    var auto = board && board.auto;
-    var health = L.accountHealthHome ? L.accountHealthHome(board && board.accountHealth) : { dots: [], needs: [] };
-    var risk = [];
-    try { risk = L.attention({ sheet: sheet, ov: ov, board: board }); } catch (e) { risk = []; }
-    /* ONE count (18 Nov 2026): the server's board.needs.total, the same number the needs_you tool gives. A card
-       snoozed on this phone still counts: it is still waiting on Luke. */
-    var count = board && board.needs && typeof board.needs.total === "number" ? board.needs.total : V.needTotal({ messages: allWaiting, sightings: board && board.sightings, auto: auto, healthNeeds: health.needs }).total;
-    var snoozedN = allWaiting.filter(function (m) { return m && snoozed(m.id); }).length;
-    var pulse = V.homePulse({ need: count, risk: risk });
-    var today = (board && board.today) || (sheet && sheet.today) || "";
+    var sample = !!HQ.sample, now = Date.now();
+    /* ONE list (board.needs.items, the same one needs_you gives the bots), split in two: what he answers, and
+       what he should know. An older copy of the board has no group on its items: HQLib.needGroup has the rule. */
     var items = board && board.needs && Array.isArray(board.needs.items) ? board.needs.items : null;
-    var decision = "";
-    /* one card per item on the shared list. The header count is that list. No second "also waiting" list. */
-    if (items) {
-      decision += askHtml(items);
-      if (!items.length) decision += '<p class="dnone">Nothing is waiting on you.</p>';
+    var split = L.homeSplit(items || []);
+    var serverNotes = split.notes.filter(function (x) { return !goneHere[x.key]; });
+    var alerts = [];
+    try { alerts = L.attention({ sheet: sheet, ov: ov, board: board }); } catch (e) { alerts = []; }
+    var cleared = clearedMap();
+    if (sheet && ov && board) forgetGone(cleared, alerts);
+    /* the page's own alerts come after the server's notes; a duty HQ is already chasing is not said twice */
+    var notes = serverNotes.concat(L.clientNotes(alerts, serverNotes, cleared));
+    var qN = split.questions.length;
+    /* a board with no list at all (a very old copy): the server's count still heads the page */
+    if (!items && board) {
+      var allWaiting = (board.waiting && board.waiting.luke) || [];
+      qN = board.needs && typeof board.needs.total === "number" ? board.needs.total : V.needTotal({ messages: allWaiting, sightings: board.sightings, auto: board.auto, healthNeeds: [] }).total;
     }
-    decision += healthDots(health);
-    /* 25 Nov 2026 (Luke): what waits on the bots is on Team only, not here (js/hq-staff.js drawOthers) */
-    if (snoozedN) decision += '<p class="wcount">' + snoozedN + " snoozed on this phone (still counted above)</p>";
+    var pulse = V.homePulse({ questions: qN, notes: notes.length });
+    var today = (board && board.today) || (sheet && sheet.today) || "";
+    nItems = {}; nNote = {};
+    /* 1. what he answers: one card each (HQLook.needCardHtml). No heading when there is none. */
+    var questions = split.questions.length ? '<section class="hsec" aria-label="Questions for you"><h2 class="t-lbl">Questions for you <b>· ' + split.questions.length + "</b></h2>" + askHtml(split.questions) + "</section>" : "";
+    /* 2. what he should know: one compact row each (HQLook.noteRowHtml). The first six, the rest behind a fold. */
+    var row = function (x) {
+      if (!x || !x.key) return "";
+      nItems[x.key] = x; nNote[x.key] = 1;
+      return V.noteRowHtml(x, { sample: sample, open: !!nOpen[x.key], draft: nDraft[x.key], now: now });
+    };
+    var SHOW = 6, first = notes.slice(0, SHOW), rest = notes.slice(SHOW);
+    var noteList = notes.length ? '<section class="hsec" aria-label="Notifications"><h2 class="t-lbl">Notifications <b>· ' + notes.length + '</b></h2><ul class="notes">' + first.map(row).join("") + "</ul>" +
+      (rest.length ? '<details class="notes-more"' + (moreOpen ? " open" : "") + "><summary>" + rest.length + ' more</summary><ul class="notes">' + rest.map(row).join("") + "</ul></details>" : "") + "</section>" : "";
+    /* 3. how the audience is doing: the follower cards and the monthly listeners (js/hq-growth.js) */
+    var stats = sheet && L.homeStatsHtml ? L.homeStatsHtml({ growth: sheet.growth, artist: sheet.artist }) : "";
     var covers = {};
     ((ov && ov.songs) || []).forEach(function (s) { if (s && s.title) covers[s.title] = s.cover || ""; });
     var hero = V.releaseHero((board && board.releases) || [], today, covers);
     var miles = V.milestones((sheet && sheet.songs) || []);
-    /* the platform numbers live on Growth & Fans (18 Nov 2026, Luke: they cluttered Needs you) */
-    var kpis = [];
-    var h = V.homeHtml({ pulse: pulse, decision: decision, milestones: miles, hero: hero, kpis: kpis });
-    h += mondayHtml(board);
-    el.innerHTML = h;
-    /* 28 Nov 2026 (HQ motion): "11 need you · 9 to check" rolls the first time it is on screen and when the count
-       changes (after an answer it ticks down); a redraw with the same count does nothing (js/hq-numbers.js) */
+    /* 4. the best post (it was "Monday pick"): information only, as fresh as the last Instagram read */
+    var best = bestHtml("Best post right now", now);
+    el.innerHTML = V.homeHtml({ pulse: pulse, questions: questions, notes: noteList, stats: stats, milestones: miles, best: best, hero: hero });
+    /* 28 Nov 2026 (HQ motion): "2 questions · 5 notifications" rolls the first time it is on screen and when a
+       count changes (after an answer it ticks down); a redraw with the same counts does nothing (js/hq-numbers.js) */
     if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(el);
+    /* the red number: every row Home shows. Only once the desk has answered (before that it is not known). */
+    var total = pulse.questions + pulse.notes;
+    if (board) {
+      drawBadge(total);
+      /* the HQ apps' badge is this same number while HQ is open (js/hq-app.js) */
+      if (lastHome !== total) { lastHome = total; try { document.dispatchEvent(new CustomEvent("hq:home", { detail: { count: total, questions: pulse.questions, notes: pulse.notes } })); } catch (e) {} }
+    }
     var ads = $("adsGauge");
     if (ads) ads.innerHTML = gaugeHtml(L.spendGauge(sheet && sheet.money && sheet.money.cap));
   }
+  /* the fold under the first six notifications stays as he left it across redraws */
+  document.addEventListener("toggle", function (ev) {
+    var t = ev.target;
+    if (t && t.classList && t.classList.contains("notes-more")) moreOpen = !!t.open;
+  }, true);
+  /* logged out: the number goes with the rest */
+  document.addEventListener("hq:login", function () { lastHome = null; drawBadge(0); });
 
   /* v18 (21 Nov 2026, Luke): one card per item of the ONE list (board.needs.items). A decision is one short
      question with Yes / No / Reply; the email opens only on Reply and can be edited. An ask has a reply box,
      plus Done when it is an action. Answers are recorded the way they were before (needCard's "via"). The
      drawing is HQLook.needCardHtml; what a tap sends is below. Typing survives the 5-minute refresh. */
-  var nOpen = {}, nDraft = {}, nItems = {};
+  /* 29 Nov 2026 (Home): nItems holds the questions AND the notifications (drawHome empties it once, before
+     both lists are drawn); nNote says which keys are notifications */
+  var nOpen = {}, nDraft = {}, nItems = {}, nNote = {};
   function askHtml(items) {
     var V = window.HQLook;
-    nItems = {};
     return (items || []).map(function (x, i) {
       if (!x || !x.key) return "";
       nItems[x.key] = x;
@@ -189,6 +251,9 @@
   /* one tap -> one write, the same endpoints as before v18 */
   function nSend(x, act, text) {
     var j = function (path, body) { return HQ.postJSON(path, body); };
+    /* 29 Nov 2026 (Home): ✕ on a notification clears it and tells no bot. A message is settled as "cleared";
+       anything else gets its mark (choice "clear": the desk records the mark and sends nothing). */
+    if (act === "clear") return x.via === "message" ? j("/api/staff/resolve", { id: x.id, note: "cleared" }) : j("/api/staff/need", { key: x.key, choice: "clear", text: "Cleared" });
     if (x.via === "message") {
       if (act === "done") return j("/api/staff/resolve", { id: x.id, note: "done" });
       var said = act === "yes" ? x.yes.choice : act === "no" ? x.no.choice : text;
@@ -200,11 +265,10 @@
       return j("/api/staff/case", { id: x.id, choice: c.choice, text: act === "send" ? text : (c.text || "") });
     }
     if (x.via === "card") return j("/api/staff/card", { id: x.id, choice: act === "send" ? "edit" : act, text: act === "send" ? text : "" });
-    /* mark: a sign-in, access, a task, a fan, a bot waiting on his yes */
+    /* mark: a sign-in, access, a task, a bot waiting on his yes */
     var body = { key: x.key, to: x.to };
     if (act === "yes" || act === "no") { body.text = (act === "yes" ? x.yes : x.no).text || (act === "yes" ? "Yes" : "No"); body.choice = act; }
     else if (act === "done") { body.text = "Done: " + (x.title || x.text || ""); body.choice = "done"; }
-    else if (x.kind === "fan") { body.text = "Reply to the fan on Instagram (" + (x.title || "") + "): " + text; body.needs = "action"; body.choice = "reply"; }
     else { body.text = text; body.done = x.type === "decision"; body.choice = "reply"; }
     return j("/api/staff/need", body);
   }
@@ -225,28 +289,34 @@
       if (nOpen[key]) { var first = document.querySelector('[data-nk="' + (window.CSS && CSS.escape ? CSS.escape(key) : key) + '"][data-nf]'); if (first) first.focus(); }
       return;
     }
-    if (HQ.sample) { nErr(key, "This is the sample: nothing is sent."); return; }
+    /* 29 Nov 2026 (Home): ✕ on one of the page's own alerts is kept on this device, and so is a notification's
+       Done or ✕ in the sample (so the row can be seen leaving): nothing is sent for either */
+    var here = !!nNote[key] && (act === "done" || act === "clear") && (!!x.local || !!HQ.sample);
+    if (HQ.sample && !here) { nErr(key, "This is the sample: nothing is sent."); return; }
     var text = "";
     if (act === "send") {
       text = nFields(key).text;
       if (String(text).replace(/^(To|CC|Subject|Body):\s*$/gim, "").trim().length < 2) { nErr(key, "Write the reply first."); return; }
     }
     b.disabled = true; nErr(key, "");
-    var card = b.closest && b.closest(".needcard");
-    nSend(x, act, text).then(function (res) {
+    var card = b.closest && b.closest(".needcard, .note");
+    (here ? keepHere(x) : nSend(x, act, text)).then(function (res) {
       b.disabled = false;
       if (res && res.s === 200 && res.j && res.j.ok !== false) {
         delete nOpen[key]; delete nDraft[key];
-        try { document.dispatchEvent(new CustomEvent("hq:decided", { detail: { ok: true, id: x.id } })); } catch (e) {}
+        try { document.dispatchEvent(new CustomEvent("hq:decided", { detail: { ok: true, id: x.id, say: act === "clear" ? "Cleared" : "" } })); } catch (e) {}
         /* 28 Nov 2026 (motion, Luke: "modern and cool"): the answer is saved, so the card draws its check and
            folds away (HQMotion.done, 660ms) and only THEN is it hidden and the list asked for again; when the
            fresh list is drawn the count at the top rolls down to its new number. Only here: an answer that did
            not save shows its sentence below and the card stays as it was. */
+        /* 29 Nov 2026 (Home): Home is drawn again with the fresh list (it was only hidden until the next
+           refresh), so the row is gone, the counts roll down and the red number follows. A clear kept on this
+           device changes nothing on the desk: Home alone is drawn again. */
         var fin = function () {
           if (card) card.classList.add("gone");
-          var again = window.HQStaff && HQStaff.reload ? HQStaff.reload(true) : null;
-          var roll = function () { var N = window.HQNumbers; if (N && N.scan) N.scan(); };
-          if (again && again.then) again.then(roll, function () {});
+          var again = here ? null : (window.HQStaff && HQStaff.reload ? HQStaff.reload(true) : null);
+          var redraw = function () { drawHome(); var N = window.HQNumbers; if (N && N.scan) N.scan(); };
+          if (here) redraw(); else if (again && again.then) again.then(redraw, function () {});
         };
         var M = window.HQMotion;
         if (M && M.done) M.done(card).then(fin, fin); else fin();
@@ -256,58 +326,21 @@
     }, function () { b.disabled = false; nErr(key, "No connection. Nothing was sent."); });
   });
 
-  function healthDots(health) {
-    var dots = (health && health.dots) || [];
-    if (!dots.length && !(health && health.connection && health.connection.state === "watch")) return "";
-    var row = dots.map(function (d) {
-      return '<a class="adot ' + esc(d.state) + '" href="#growth"><i></i><span>' + esc(d.label) + "</span></a>";
-    }).join("");
-    var note = health.connection && health.connection.state === "watch" ? '<p class="dnone">' + esc(health.connection.line) + "</p>" : "";
-    return '<div class="adots" role="list">' + row + "</div>" + note;
-  }
-
-  function stripHtml(sheet, ov) {
-    var rows = L.followerStrip(sheet && sheet.growth);
-    var bits = rows.map(function (g) {
-      var n = g.reported ? fmt(g.followers) : "not reported";
-      var d = g.reported && g.day != null ? '<span class="' + (g.day > 0 ? "up" : g.day < 0 ? "dn" : "") + '">' + esc(signed(g.day)) + "</span>" : "";
-      return '<div class="fcell"><a href="#growth"><b>' + esc(g.platform) + "</b><span class=\"fn\">" + esc(n) + "</span>" + d + "</a>" + spark(g.series, g.platform) + "</div>";
-    }).join("");
-    var art = sheet && L.artistLines(sheet.artist);
-    var listeners = art ? esc(art.big) : "not reported";
-    var cap = L.spendGauge(sheet && sheet.money && sheet.money.cap);
-    return '<div class="nstrip">' + bits +
-      '<a class="fcell" href="#songs"><b>Listeners</b><span class="fn">' + listeners + "</span></a>" +
-      '<a class="fcell wide" href="#ads">' + gaugeHtml(cap) + "</a></div>";
-  }
-
-  function mondayHtml(board) {
+  /* "Best post right now" (29 Nov 2026; it was "Monday pick"): the top ranked Instagram post and the runner-up
+     from the ranking the page already has (the server reads Instagram every hour and ranks again on every
+     request; HQ asks on every 5-minute refresh). No Yes / No: a question about it is a card under Questions.
+     The drawing is HQLook.bestPostHtml. */
+  function bestHtml(title, now) {
     var ig = window.HQ && HQ.instagram ? HQ.instagram() : null;
     var ranking = ig && ig.ranking;
-    if (!ranking || !(ranking.ranked || []).length) return "";
+    if (!ranking || !(ranking.ranked || []).length || !window.HQLook) return "";
     var songs = [];
     var ov = HQ.overview && HQ.overview();
     var sheet = HQ.sheet && HQ.sheet();
     ((ov && ov.songs) || []).forEach(function (s) { songs.push({ title: s.title, cover: s.cover || "" }); });
     ((sheet && sheet.songs) || []).forEach(function (s) { if (!songs.some(function (x) { return x.title === s.song; })) songs.push({ title: s.song, cover: s.cover || "" }); });
-    var waiting = (board && board.waiting && board.waiting.luke) || [];
-    var decision = waiting.filter(function (m) { return m && m.from === "Forge" && m.needs === "decision" && !m.resolved; })[0] || null;
-    var pick = L.mondayPick(ranking, decision, songs);
-    if (!pick) return "";
-    var slide = function (p, label) {
-      if (!p) return "";
-      /* the post's picture; if Instagram's link has expired, the song's cover, else a plain tile with no "missing" words */
-      var img = p.cover ? '<img src="' + esc(p.cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="' + esc(p.fallback || "") + '">' : '<span class="nothumb">' + esc(p.song) + "</span>";
-      return '<article class="mpick"><p class="dfrom">' + esc(label) + "</p>" + img + "<h3>" + esc(p.song) + "</h3>" +
-        "<p>" + esc(p.rate) + "</p><p>" + esc(p.deep) + "</p>" + (p.cost && p.cost !== "not reported" ? "<p>Cost per engagement: " + esc(p.cost) + "</p>" : "") + "</article>";
-    };
-    var acts = "";
-    if (pick.decisionId && pick.yes) {
-      var dis = HQ.sample ? " disabled" : "";
-      acts = '<div class="dacts"><button class="sendbtn" type="button" data-decide="' + esc(pick.decisionId) + '" data-choice="' + esc(pick.yes) + '"' + dis + ">Yes<small>" + esc(pick.yes) + "</small></button>" +
-        (pick.no ? '<button class="copybtn" type="button" data-decide="' + esc(pick.decisionId) + '" data-choice="' + esc(pick.no) + '"' + dis + ">No<small>" + esc(pick.no) + "</small></button>" : "") + "</div>";
-    } else acts = "";
-    return '<section class="monday"><h2>Monday pick</h2><div class="mswipes">' + slide(pick.pick, "This one") + slide(pick.runner, "Runner-up") + "</div>" + acts + "</section>";
+    var st = ig.status || {};
+    return HQLook.bestPostHtml(L.mondayPick(ranking, null, songs), { title: title, readAt: st.lastOkAt || st.lastRead || null, now: now });
   }
 
   /* the lyrics card is walletCard() with the diff (18 Nov 2026: the unused lyricsCard()/loadLyrics() were removed) */
@@ -408,7 +441,7 @@
   }
   document.addEventListener("hq:decided", function (ev) {
     var d = (ev && ev.detail) || {};
-    toast(d.ok ? "Done" : (d.error || "That didn't send"));
+    toast(d.ok ? (d.say || "Done") : (d.error || "That didn't send"));
   });
   var swipe = null;
   document.addEventListener("pointerdown", function (ev) {

@@ -713,7 +713,9 @@ test("Needs you: the check and the fold happen only after the answer was saved, 
   assert.match(fin, /HQStaff\.reload\(true\)/);
   assert.equal((saved.match(/HQStaff\.reload\(/g) || []).length, 1, "one redraw, inside the step that runs after the fold");
   /* what follows the saved branch is the failed answer: untouched */
-  const rest = PHONE.slice(ok + saved.length, PHONE.indexOf("function healthDots"));
+  /* 29 Nov 2026 (Home): healthDots is gone; the next function after the handler is the best post card */
+  const rest = PHONE.slice(ok + saved.length, PHONE.indexOf("function bestHtml"));
+  assert.ok(rest.length > 100);
   assert.doesNotMatch(rest, /HQMotion|\.done\(|m-done|m-collapse/);
   assert.match(rest, /That didn't send\. Nothing changed\./);
   assert.match(rest, /No connection\. Nothing was sent\./);

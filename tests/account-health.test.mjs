@@ -340,8 +340,11 @@ test("the sample phone has one red account and does not invent a listener count"
   assert.equal(r.accounts.find((a) => a.id === "instagram").state, "green");
   assert.equal(r.connection.state, "watch");
   assert.match(r.connection.text, /connection, not the account/);
+  /* 29 Nov 2026 (Home): a red account is one item of the ONE list (key a:<id>, kind account) and Home draws it as
+     a notification; the row of account dots and the separate health card are gone (no "Nothing is waiting on you."
+     line either: an empty Home says "You're all caught up"). */
   const phone = readFileSync(new URL("../js/hq-phone.js", import.meta.url), "utf8");
-  const waiting = phone.indexOf("Nothing is waiting on you.");
-  const needs = phone.indexOf("health.needs");
-  assert.ok(needs > 0 && needs < waiting, "a red health card is drawn before the empty line");
+  assert.doesNotMatch(phone, /healthDots\(|health\.needs/);
+  assert.match(phone, /L\.homeSplit\(items \|\| \[\]\)/);
+  assert.equal(L.needGroup({ key: "a:tiktok", kind: "account" }), "note");
 });
