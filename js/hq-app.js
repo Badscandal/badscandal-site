@@ -10,6 +10,7 @@
      - asks GET /api/hq/push/waiting only for the COUNT, after each logged-in refresh and when the page
        comes back on screen, and draws the line at the top of Today ("3 things waiting on you"
        -> #messages; in a browser too) and tells the app { type: "waiting", count } for the badge.
+       29 Nov 2026 (Home): once Home has drawn, the badge is Home's own number ("hq:home").
      - registers the token from the app's "hqapp" event with POST /api/hq/push/register: once per token
        per page load, and again when the zone has changed (Luke flew from São Paulo to Dublin and opened
        the app: quiet hours follow him).
@@ -30,6 +31,11 @@
   var session = 0;     /* goes up at every Log out: answers from an older session are dropped */
   var loggedOutAt = 0; /* a refresh that started before this is dropped */
   var lastToken = "", pendingToken = "", sentTz = {}, inflight = null;
+  /* 29 Nov 2026 (Home): while HQ is open the app badge is the red number on the Home tab: the questions and the
+     notifications Home shows, the page's own alerts included, after this device's clears (js/hq-phone.js says
+     it with "hq:home"), and so is the "N things waiting on you" line. /api/hq/push/waiting supplies both until
+     Home has drawn. With HQ closed the badge is the server's count, so it can differ by the page's own alerts. */
+  var homeN = null;
 
   function native(msg) {
     if (!app || sample) return;
@@ -47,7 +53,7 @@
     el.textContent = w; el.hidden = !w;
   }
   function loggedOutSeen() {
-    drawLine(0);
+    drawLine(0); homeN = null;
     if (authed === false) return;
     authed = false;
     native({ type: "ready", loggedIn: false });
@@ -60,8 +66,10 @@
       if (s !== session || authed !== true) return; /* asked before a Log out */
       if (!res || res.s !== 200 || !res.j || typeof res.j.count !== "number") return; /* keep the last line */
       var n = Math.max(0, Math.floor(res.j.count));
-      drawLine(n);
-      native({ type: "waiting", count: n });
+      /* one number on the page: Home's, once Home has drawn */
+      var shown = homeN != null ? homeN : n;
+      drawLine(shown);
+      native({ type: "waiting", count: shown });
     }, function () {});
   }
   function register(token) {
@@ -102,6 +110,13 @@
     checkWaiting();
   });
   document.addEventListener("hq:login", loggedOutSeen);
+  /* Home was drawn with a new number (after an answer, a clear, a refresh) */
+  document.addEventListener("hq:home", function (ev) {
+    var d = (ev && ev.detail) || {};
+    if (typeof d.count !== "number" || !isFinite(d.count)) return;
+    homeN = Math.max(0, Math.floor(d.count));
+    if (authed === true) { drawLine(homeN); native({ type: "waiting", count: homeN }); }
+  });
   document.addEventListener("visibilitychange", function () {
     if (document.hidden || authed !== true) return;
     checkWaiting();
@@ -111,7 +126,7 @@
 
   window.HQAppPage = {
     beforeLogout: function () {
-      session++; loggedOutAt = Date.now(); authed = false; drawLine(0);
+      session++; loggedOutAt = Date.now(); authed = false; drawLine(0); homeN = null;
       if (!app || sample) return Promise.resolve();
       var token = lastToken;
       var first = inflight || Promise.resolve();

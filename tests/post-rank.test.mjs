@@ -117,7 +117,9 @@ test("rankLine: one post in plain words, for Luke and the bots", () => {
   /* 18 Nov 2026: an old post the current ads don't cover says boost unknown, and the song is not guessed from the caption */
   assert.equal(P.rankLine(r.older[0]), "“Old reel” · reels · 2026-10-18 · lifetime: 11.1% engaged (1,000 of 9,000 views) · saves + shares 1.0% · boost unknown · song not linked");
 });
-test("igView: our own accounts' comments left out of the fans' list and the ranking; questions nobody answered need a reply", async () => {
+/* 29 Nov 2026 (Home, Luke: "questions from fans should be removed"): the view no longer has needsReply (it was
+   ["q1", "q5"] here, and the sample had one). The comments are still read, ours left out, and the ranking is unchanged. */
+test("igView: our own accounts' comments left out of the comments and the ranking; no needs-reply list any more", async () => {
   const st = memStore();
   st.m.set("key.json", JSON.stringify({ token: TOKEN, username: "ouraccount", route: "fb" }));
   st.m.set("state.json", JSON.stringify({ username: "ouraccount" }));
@@ -133,11 +135,14 @@ test("igView: our own accounts' comments left out of the fans' list and the rank
   /* 18 Nov 2026: the always-ours handles are on the list, and an unanswered question stays past 14 days */
   assert.deepEqual(v.own, ["ouraccount", "ourpartner", "liliancardos", "liliancardosomakeup"]);
   assert.deepEqual(v.comments.map((c) => c.id), ["q1", "q2", "q4", "q5"], "our partner's comment is not a fan's");
-  assert.deepEqual(v.needsReply.map((c) => c.id), ["q1", "q5"], "answered by us or ours: left out. An old unanswered question stays.");
+  assert.equal("needsReply" in v, false);
+  assert.equal("fanInbox" in v, false);
+  assert.deepEqual(v.comments.map((c) => c.answered), [false, true, false, false], "a comment still says whether one of ours replied");
   assert.deepEqual(v.ranking.ranked.map((x) => x.id), ["m3", "m1", "m2"]);
   assert.deepEqual(v.ranking.older.map((x) => x.id), ["m5"]);
   const sv = IG.sampleView(NOW);
-  assert.ok(sv.ranking.ranked.length >= 1 && sv.needsReply.length >= 1);
+  assert.ok(sv.ranking.ranked.length >= 1 && sv.comments.length >= 1);
+  assert.equal("needsReply" in sv, false);
 });
 /* Luke, 17 Nov 2026: "make it a list Nova manages with a tool … add / remove / list … each change needs a short
    reason and is logged with the date, and HQ › Growth & Fans shows the list … Nova only; other bots can read". */
@@ -195,11 +200,13 @@ test("the bots get the ranking (Steve, Kevin and Forge) with the how-to; HQ draw
   assert.match(INSTRUCTIONS, /engagement per view/i);
   assert.match(INSTRUCTIONS, /never (?:change|touch|start|pause)[^.]*ads?/i);
   const src = readFileSync(new URL("../netlify/lib/staff-tools.mjs", import.meta.url), "utf8");
-  assert.match(src, /ranking: \{ how: /); assert.match(src, /needs_reply: /); assert.match(src, /SAME age/);
+  assert.match(src, /ranking: \{ how: /); assert.doesNotMatch(src, /needs_reply/); /* 29 Nov 2026: fans left the connector */ assert.match(src, /SAME age/);
   assert.match(readFileSync(new URL("../netlify/functions/pushhourly.mjs", import.meta.url), "utf8"), /syncAdPosts\(/);
   const js = readFileSync(new URL("../js/hq.js", import.meta.url), "utf8");
-  assert.match(readFileSync(new URL("../js/hq-growth.js", import.meta.url), "utf8"), /What worked this week/);
-  assert.match(js, /Needs a reply/); assert.match(js, /Our own accounts/);
+  /* 29 Nov 2026 (Home): the Growth & Fans page is gone ("What worked this week", "Needs a reply"). HQ draws the
+     ranking as "Best post right now" on Home, and the reader's box (on Profiles) keeps our own accounts. */
+  assert.match(readFileSync(new URL("../js/hq-phone.js", import.meta.url), "utf8"), /bestHtml\("Best post right now"/);
+  assert.match(js, /Our own accounts/);
   const x = globalThis.HQLib.rankParts(P.rankPosts(posts, adDoc, { now: NOW, comments }).ranked[1]);
   /* v18, 21 Nov 2026: HQ shows engagement with two decimals everywhere (Forge: 9.01% / 8.9% / 8.97%) */
   assert.deepEqual(x, { rate: "7.81% engaged", window: "At 1 day", views: "1,797 of 23,000 views · 1,600 likes · 37 comments", deep: "Saves + shares 0.70% (100 saves · 60 shares)",

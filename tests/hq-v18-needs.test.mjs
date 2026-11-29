@@ -94,7 +94,10 @@ test("a message decision: question, Yes/No from its options, and its email parse
   assert.equal(x.recommend, "Yes, send it: Send it: moderation is slow.");
 });
 
-test("asks: sign-in and access get Done, a fan gets a reply box to Steve; ids are short", async () => {
+/* 29 Nov 2026 (Home, Luke: "some things are not questions so they should appear as notifications … questions from fans
+   should be removed"): a sign-in and an access ask are notifications now (type "note", still with Done and a Reply),
+   and a fan's question is not on the list at all. It was: type "ask", and a fan card to Steve. */
+test("a sign-in and an access ask are notes with Done and Reply; no fan card; ids are short", async () => {
   const d = memoryDesk();
   await S.setCard(d, NOW - 3600000, R, { bot: "Forge", needs: "Google Ads signed out since 14 Nov: Luke needs to sign in" }).catch(() => null);
   await S.setCard(d, NOW - 3600000, R, { bot: "Webmaster", needs: "Luke to give me Netlify Viewer access" }).catch(() => null);
@@ -105,15 +108,20 @@ test("asks: sign-in and access get Done, a fan gets a reply box to Steve; ids ar
   assert.ok(sign, JSON.stringify(items.map((i) => i.text)));
   assert.match(sign.id, /^sign-[a-z0-9-]+$/);
   assert.ok(sign.id.length <= 45);
-  assert.equal(sign.type, "ask");
+  assert.equal(sign.type, "note");
+  assert.equal(sign.group, "note");
   assert.equal(sign.done, true);
+  assert.equal(sign.reply, true);
+  assert.equal(sign.via, "mark");
   assert.equal(sign.to, "Forge");
   const acc = items.find((i) => i.kind === "access");
   assert.equal(acc.title, "Give Webmaster Netlify Viewer access");
+  assert.equal(acc.type, "note");
   assert.equal(acc.done, true);
-  const fan = items.find((i) => i.kind === "fan");
-  assert.equal(fan.title, "A fan on Instagram asks: “can I sing with you?”");
-  assert.equal(fan.to, "Steve");
+  assert.equal(acc.reply, true);
+  assert.equal(acc.to, "Webmaster");
+  assert.equal(items.find((i) => i.kind === "fan"), undefined);
+  assert.equal(JSON.stringify(items).includes("sing with you"), false);
 });
 
 test("Done on an ask records a mark and a message to the bot, and the ask leaves the list", async () => {
@@ -148,6 +156,9 @@ test("T-32 (the Meta system user) is on the list, without runbook words; a step 
   assert.equal(t.via, "mark", "a Nova task has no message: Done and Reply go through /api/staff/need");
   assert.equal(t.done, true);
   assert.equal(t.to, "Nova");
+  /* 29 Nov 2026 (Home): a task is a notification, a yes a bot waits on is a question */
+  assert.deepEqual([t.group, t.type, t.reply], ["note", "note", true]);
+  assert.equal(items.find((i) => i.kind === "yes" && i.from === "Drop").group, "question");
   const y = items.find((i) => i.kind === "yes" && i.from === "Drop");
   assert.ok(y);
   assert.equal(y.type, "decision");

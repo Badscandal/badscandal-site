@@ -41,16 +41,17 @@
   }
   function https(url) { return /^https:\/\//.test(String(url || "")) ? String(url) : ""; }
 
-  /* "3 need you · 1 to check". need = the ONE Needs you count (board.needs.total from the server, else
-     needTotal() below: the same rule). The second number is alerts (late steps, the cap, quiet bots), which are
-     not money, so they are "to check", never "at risk" (18 Nov 2026, handoff bug 1). Both zero is the caught-up
-     line. The words stay as written for 1 as well. */
+  /* Home's headline (29 Nov 2026): "2 questions · 5 notifications". questions = what Luke answers, notes = what
+     he should know (the server's notes and the page's own alerts, after this device's clears): the two lists
+     Home draws under it, so the line and the lists always agree. Both zero is the caught-up line. Before this
+     it was "3 need you · 1 to check" (18 Nov 2026). */
   function homePulse(o) {
     o = o || {};
-    var need = Array.isArray(o.need) ? o.need.length : (num(o.need) || 0);
-    var risk = Array.isArray(o.risk) ? o.risk.length : (num(o.risk) || 0);
-    var caughtUp = need === 0 && risk === 0;
-    return { need: need, risk: risk, caughtUp: caughtUp, line: caughtUp ? "You're all caught up" : need + " need you · " + risk + " to check" };
+    var count = function (v) { return Array.isArray(v) ? v.length : Math.max(0, Math.round(num(v) || 0)); };
+    var q = count(o.questions), n = count(o.notes);
+    var caughtUp = q === 0 && n === 0;
+    return { questions: q, notes: n, caughtUp: caughtUp,
+      line: caughtUp ? "You're all caught up" : q + (q === 1 ? " question" : " questions") + " · " + n + (n === 1 ? " notification" : " notifications") };
   }
   /* The server's rule (S.waitingOnLuke via action-cards.mjs needsCount), for when the board has no count (an
      offline copy): open messages to Luke needing a decision, reply or action + Spotify for Artists songs only he
@@ -402,37 +403,29 @@
     ((ov && ov.songs) || []).forEach(function (s) { var v = num(s && s.people); if (v != null) { any = true; n += v; } });
     return any ? n : null;
   }
-  function bestPost(ranking, songs) {
-    var ranked = (ranking && ranking.ranked) || [];
-    var r = ranked.filter(function (p) { return p && num(p.views) != null && p.views >= 1000; })[0];
-    if (!r) return { reported: false, line: "No post with 1,000 views yet." };
-    var song = "";
-    (songs || []).some(function (s) {
-      var title = s && (s.title || s.song);
-      if (title && String(r.caption || "").toLowerCase().indexOf(String(title).toLowerCase()) >= 0) { song = title; return true; }
-      return false;
-    });
-    var when = String(r.at || "").slice(0, 10);
-    return {
-      reported: true,
-      title: (song || "Post") + (when ? " · " + when : ""),
-      why: (num(r.rate) == null ? "Engagement not reported" : (Math.round(r.rate * 10000) / 100).toFixed(2) + "% engaged per view"), /* v18: two decimals, as on Growth */
-      thumb: https(r.thumb || r.thumbnail || r.media || ""),
-      link: https(r.link),
-      source: "Ranked at the same age, from the posts already read"
+  /* "Best post right now" (29 Nov 2026): the card that was "Monday pick". pick = HQLib.mondayPick(ranking, null,
+     songs): the top ranked Instagram post and the runner-up, with the picture, the rate, the depth, and the cost
+     per engagement when it was boosted. It is information: no Yes / No here (Forge's Monday question, when there
+     is one, is a card under Questions). One small line says how fresh it is: o.readAt = when Instagram was last
+     read (the reader's status), o.now = now. o.title = the heading. "" when nothing is ranked. */
+  function bestPostHtml(pick, o) {
+    o = o || {};
+    if (!pick || !pick.pick) return "";
+    var L = root.HQLib;
+    var slide = function (p, label) {
+      if (!p) return "";
+      /* the post's picture; if Instagram's link has expired, the song's cover, else a plain tile with no "missing" words */
+      var img = p.cover ? '<img src="' + esc(p.cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="' + esc(p.fallback || "") + '">' : '<span class="nothumb">' + esc(p.song) + "</span>";
+      var link = https(p.link);
+      var name = link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">' + esc(p.song) + "</a>" : esc(p.song);
+      return '<article class="mpick"><p class="dfrom">' + esc(label) + "</p>" + img + "<h3>" + name + "</h3>" +
+        '<p class="mrate">' + esc(p.rate) + "</p><p>" + esc(p.deep) + "</p>" + (p.cost && p.cost !== "not reported" ? "<p>Cost per engagement: " + esc(p.cost) + "</p>" : "") + "</article>";
     };
-  }
-  function fanCards(inbox) {
-    var out = [];
-    ((inbox && inbox.questions) || []).forEach(function (q) {
-      if (!q) return;
-      out.push({ id: q.id || "", kind: "question", user: q.user || "", text: q.text || "", needs: !!q.needsReply, flag: q.needsReply ? "Needs your reply" : "Answered" });
-    });
-    ((inbox && inbox.ours) || []).forEach(function (c) {
-      if (!c) return;
-      out.push({ id: c.id || "", kind: "whose", user: c.user || "", text: c.text || "", whose: c.ours ? "Ours" : "Fan" });
-    });
-    return out;
+    var at = num(o.readAt), now = num(o.now) || Date.now();
+    var fresh = at != null && at > 0 && L && L.ago ? "Instagram read " + L.ago(now - at) : "";
+    return '<section class="monday bestnow" aria-label="' + esc(o.title || "Best post right now") + '"><h2 class="t-lbl">' + esc(o.title || "Best post right now") + "</h2>" +
+      (fresh ? '<p class="bfresh">' + esc(fresh) + "</p>" : "") +
+      '<div class="mswipes">' + slide(pick.pick, "Top post") + slide(pick.runner, "Runner-up") + "</div></section>";
   }
   /* A week strip only when real online-follower counts were logged. Otherwise hidden. */
   function uploadSlots(online) {
@@ -441,22 +434,6 @@
     if (rows.length < 7) return null;
     var max = Math.max.apply(null, rows.map(function (x) { return x.n; })) || 1;
     return rows.map(function (x) { return { hour: x.hour, day: x.day || "", n: x.n, shade: x.n / max }; });
-  }
-
-  function siteRows(tiles) {
-    return (tiles || []).filter(function (t) { return t && t.id && t.id !== "home"; }).map(function (t) {
-      var bad = (t.lines || []).filter(function (l) { return l && l.tone === "bad"; });
-      var page = (t.lines || []).filter(function (l) { return l && l.label === "Page"; })[0];
-      return {
-        path: "/" + t.id,
-        title: t.title || t.id,
-        address: t.address || ("badscandal.com/" + t.id),
-        state: bad.length ? "Needs a look" : "Ready",
-        ok: !bad.length,
-        detail: bad.map(function (l) { return l.text; }),
-        ago: (page && page.text) || ""
-      };
-    });
   }
 
   function lyricsDiff(before, after) {
@@ -501,24 +478,27 @@
     }).join("");
     return '<section class="kplat"><h3>' + esc(block.platform) + ' <i class="hdot ' + esc(h.state) + '" title="' + esc(h.label) + '"></i><span class="sr">' + esc(h.label) + "</span></h3><div class=\"krow\">" + cards + "</div></section>";
   }
+  /* Home, top to bottom (29 Nov 2026, Luke's order): the headline, Questions for you, Notifications, the stats,
+     the milestones just under them, the best post, then the current release. questions / notes / stats / best
+     are drawn by the caller (js/hq-phone.js) and are "" when there is nothing: an empty part has no heading. */
   function homeHtml(o) {
     o = o || {};
     if (o.loading) return '<div class="pulse"><p class="ph big"></p></div><div class="ph big"></div><div class="ph"></div>';
     if (o.error) return '<div class="tile look-err" role="alert"><p>' + esc(o.error) + '</p><button type="button" class="sendbtn" data-look-retry>Retry</button></div>';
     var pulse = o.pulse || homePulse({});
     var h = '<header class="pulse"><p class="pulse-n">' + esc(pulse.line) + "</p></header>";
-    h += o.decision || "";
+    h += (o.questions || "") + (o.notes || "") + (o.stats || "");
     if (o.milestones && o.milestones.length) {
       h += '<section class="miles" aria-label="Milestones">' + o.milestones.map(function (m) {
         return '<article class="mile"><p>' + esc(m.line) + '</p><button type="button" class="whybtn" data-source="' + esc(m.source) + '">Source</button></article>';
       }).join("") + "</section>";
     }
+    h += o.best || "";
     var hero = o.hero;
     if (hero && hero.reported) {
       h += '<a class="rhero" href="#releases/' + esc(hero.id) + '"' + (hero.cover ? ' style="background-image:url(' + esc(hero.cover) + ')"' : "") + ">" +
         '<span class="rhero-in"><span class="kl">Current release</span><strong>' + esc(hero.title) + "</strong><span class=\"rcount\">" + esc(hero.when) + "</span></span></a>";
     } else h += '<p class="look-empty">No release on the board.</p>';
-    h += (o.kpis || []).map(kpiHtml).join("");
     return h;
   }
 
@@ -584,12 +564,52 @@
     return h + '<p class="ferr" data-nerr="' + esc(x.key) + '" role="status"></p></article>';
   }
 
+  /* ---------- Home (29 Nov 2026): one notification, one compact row ----------
+     x = a note: one item of board.needs.items in the "note" group, or one of the page's own alerts
+     (HQLib.clientNotes: local, ✕ only). The row: a dot (red = something is wrong or was missed, amber = a
+     heads-up), the line (a link to where it lives, when that is not Home itself), who and when in small text,
+     and its buttons: a to-do has Done (and Reply where a bot can take an answer), information has ✕.
+     The server says which (type "note" with done / reply). An older copy of the board does not, so: a message
+     from HQ and a red account are information; the rest is a to-do when its card had Done. */
+  function noteView(x) {
+    x = x || {};
+    var local = !!x.local, isHQ = x.from === "HQ", told = x.type === "note";
+    var todo = !local && (told ? !!x.done : (!isHQ && x.kind !== "account" && !!x.done));
+    var reply = !local && (told ? !!x.reply : (todo && !!x.to && x.to !== "HQ" && (x.via === "message" || x.via === "mark")));
+    var tone = x.tone === "red" || x.tone === "amber" ? x.tone : (isHQ || x.kind === "account" ? "red" : "amber");
+    var href = String(x.href || "");
+    /* a duty HQ is chasing lives on Team; what lives on Home itself (a message, an old #growth link) has no link */
+    if (isHQ && (!href || /^#(messages|today)\b/.test(href))) href = "#team";
+    if (!/^#[a-z]/i.test(href) || /^#(messages|today|growth|fans)\b/.test(href)) href = "";
+    return { key: String(x.key || ""), local: local, tone: tone, title: String(x.title || x.text || ""), who: local ? String(x.where || "") : String(x.from || x.to || ""),
+      at: local ? "" : (x.at || ""), href: href, done: todo, reply: reply, clear: !todo };
+  }
+  /* o = { sample, open, draft, now } (open / draft: the reply box, as on a question card) */
+  function noteRowHtml(x, o) {
+    if (!x || !x.key) return "";
+    o = o || {};
+    var v = noteView(x), L = root.HQLib, k = esc(v.key);
+    var at = v.at ? Date.parse(v.at) : NaN, when = isFinite(at) && L && L.ago ? L.ago((num(o.now) || Date.now()) - at) : "";
+    var meta = [v.who, when].filter(Boolean).join(" · ");
+    var line = v.href ? '<a class="note-t" href="' + esc(v.href) + '"' + (v.href === "#health" ? " data-health" : "") + ">" + esc(v.title) + "</a>" : '<span class="note-t">' + esc(v.title) + "</span>";
+    /* the sample: a Done or a ✕ plays and the row leaves until the page is opened again; nothing is sent */
+    var btn = function (act, label) { return '<button class="note-btn" type="button" data-nact="' + act + '" data-nk="' + k + '">' + label + "</button>"; };
+    var acts = (v.done ? btn("done", "Done") : "") + (v.reply ? btn("reply", o.open ? "Close" : "Reply") : "") +
+      (v.clear ? '<button class="note-x" type="button" data-nact="clear" data-nk="' + k + '" aria-label="Clear">✕</button>' : "");
+    var h = '<li class="note tone-' + v.tone + '" data-nk="' + k + '">' +
+      '<i class="note-dot" aria-hidden="true"></i><span class="sr">' + (v.tone === "red" ? "Problem: " : "Heads-up: ") + "</span>" +
+      '<div class="note-b">' + line + (meta ? '<p class="note-m">' + esc(meta) + "</p>" : "") + "</div>" +
+      '<div class="note-a">' + acts + "</div>";
+    if (v.reply && o.open) h += needReplyHtml(x, o, o.sample ? " disabled" : "");
+    return h + '<p class="ferr" data-nerr="' + k + '" role="status"></p></li>';
+  }
+
   var api = {
     homePulse: homePulse, needTotal: needTotal, stampDay: stampDay, milestones: milestones, releaseHero: releaseHero, platformKpis: platformKpis, healthDot: healthDot,
     sparkSvg: sparkSvg, decisionStack: decisionStack, waitingOnYou: waitingOnYou, releaseRows: releaseRows, releaseTimeline: releaseTimeline, readinessBox: readinessBox,
     lyricsState: lyricsState, adsPins: adsPins, runningNow: runningNow, creativePlot: creativePlot,
     songVisits: songVisits,
-    bestPost: bestPost, fanCards: fanCards, uploadSlots: uploadSlots, siteRows: siteRows, lyricsDiff: lyricsDiff, lukeSees: lukeSees,
+    bestPostHtml: bestPostHtml, noteView: noteView, noteRowHtml: noteRowHtml, uploadSlots: uploadSlots, lyricsDiff: lyricsDiff, lukeSees: lukeSees,
     homeHtml: homeHtml, kpiHtml: kpiHtml
   };
   api.needCardHtml = needCardHtml; api.needFacts = needFacts; api.needEmailText = needEmailText; /* v18 */

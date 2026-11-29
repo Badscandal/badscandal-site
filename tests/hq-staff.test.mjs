@@ -186,7 +186,7 @@ test("the page: Messages is no longer a tab, the new script is kept offline, and
   assert.match(page, /<script src="js\/hq-staff\.js\?v=[0-9a-f]+" defer><\/script>/);
   assert.ok(page.indexOf("js/hq.js?v=") < page.indexOf("js/hq-staff.js?v=") && page.indexOf("js/hq-staff.js?v=") < page.indexOf("js/hq-shell.js?v="), "after hq.js (it uses window.HQ), before the shell routes");
   assert.equal(page.split('data-tab="messages"').length - 1, 0, "not in the rail or the More sheet");
-  assert.match(shell, /TABS = \["today", "songs", "ads", "pages", "growth", "profiles", "releases", "team"\]/); /* 24 Nov 2026: Rights and Money gone; 25 Nov: Messages gone */
+  assert.match(shell, /TABS = \["today", "songs", "pages", "profiles", "releases", "team"\]/); /* 24 Nov 2026: Rights and Money gone; 25 Nov: Messages gone; 29 Nov: Growth & Fans gone, then Ads (its spend is on Pages) */
   assert.match(shell, /messages: "today"/);
   assert.doesNotMatch(shell, /scrollBy\(/, "the deep link is one plain jump");
   assert.doesNotMatch(page, /scroll-behavior:\s*smooth/);

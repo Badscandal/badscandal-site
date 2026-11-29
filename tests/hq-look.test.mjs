@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 await import("../js/hq-look.js");
 const V = globalThis.HQLook;
 
-test("the opening line counts what needs Luke and what there is to check", () => {
-  assert.equal(V.homePulse({ need: [{}], risk: [{}, {}] }).line, "1 need you · 2 to check");
+/* 29 Nov 2026 (Luke: Needs you is Home): the line was "1 need you · 2 to check"; it counts questions and notifications now */
+test("the opening line counts the questions and the notifications", () => {
+  assert.equal(V.homePulse({ questions: [{}], notes: [{}, {}] }).line, "1 question · 2 notifications");
   assert.equal(V.homePulse({}).line, "You're all caught up");
 });
 
@@ -110,20 +111,27 @@ test("ad tiles name a missing account and never invent a cost per engagement", (
   assert.equal(V.runningNow([{ ad: "A" }]).reported, false);
 });
 
-test("the best post skips anything under 1,000 views and does not use the caption as the title", () => {
-  const low = V.bestPost({ ranked: [{ views: 400, caption: "buy this now", rate: 0.2 }] }, []);
-  assert.equal(low.reported, false);
-  const hit = V.bestPost({ ranked: [{ views: 2000, caption: "Paper Moon out now", rate: 0.1, at: "2026-11-10", link: "https://example.com/p" }] }, [{ title: "Paper Moon" }]);
-  assert.equal(hit.title, "Paper Moon · 2026-11-10");
-  assert.doesNotMatch(hit.title, /buy this|out now/);
+/* 29 Nov 2026 (Home): V.bestPost (never drawn on the page) is gone; the card on Home is "Best post right now"
+   (V.bestPostHtml over HQLib.mondayPick: tests/hq-home-page.test.mjs). The linked song is still its title, not the caption. */
+test("the best post card names the song, not the caption; the upload strip needs a week of readings", async () => {
+  await import("../js/hq-lib.js");
+  const pick = globalThis.HQLib.mondayPick({ ranked: [{ views: 2000, caption: "Paper Moon out now", rate: 0.1, engaged: 200, likes: 150, comments: 10, saves: 30, shares: 10, deep: 0.02, at: "2026-11-10", link: "https://example.com/p" }] }, null, [{ title: "Paper Moon" }]);
+  const html = V.bestPostHtml(pick, { title: "Best post right now" });
+  assert.match(html, /<h3><a href="https:\/\/example\.com\/p"[^>]*>Paper Moon<\/a><\/h3>/);
+  assert.doesNotMatch(html, /out now|buy this/);
+  assert.equal(V.bestPost, undefined);
   assert.equal(V.uploadSlots([{ hour: 1, followers: 2 }]), null);
   assert.equal(V.uploadSlots(Array.from({ length: 7 }, (_, i) => ({ hour: i, followers: i + 1 }))).length, 7);
 });
 
-test("a song page row is green when nothing is wrong, and lyrics compare line by line", () => {
-  const rows = V.siteRows([{ id: "papermoon", title: "Paper Moon", address: "badscandal.com/papermoon", lines: [{ label: "Page", text: "Live", tone: "ok" }] }]);
-  assert.equal(rows[0].ok, true);
-  assert.equal(rows[0].state, "Ready");
+/* 29 Nov 2026 (Luke): the page rows at the top of Pages ("/papermoon · Ready · Live") are gone, and V.siteRows with
+   them. Whether a page is live is the dot in the Pages picker now: HQLib.pageLive (tests/hq-pages-ads.test.mjs). */
+test("a live song page is a green dot in the picker (the page rows are gone), and lyrics compare line by line", async () => {
+  await import("../js/hq-lib.js");
+  assert.equal(V.siteRows, undefined);
+  const live = globalThis.HQLib.pageLive({ id: "papermoon", title: "Paper Moon", date: "2026-11-06", track: true }, { today: "2026-11-29", builds: [] });
+  assert.equal(live.live, true);
+  assert.equal(live.cls, "livedot");
   const diff = V.lyricsDiff("one\ntwo", "one\nthree");
   assert.equal(diff.ready, true);
   assert.ok(diff.rows.some((r) => r.kind === "del" && r.text === "two"));
@@ -139,8 +147,10 @@ test("Luke's first screen hides the connector chatter", () => {
 });
 
 test("the home markup carries the pulse line and a placeholder while it loads", () => {
-  const html = V.homeHtml({ pulse: V.homePulse({ need: 1, risk: 0 }), decision: "<p>Decide</p>", milestones: [], hero: { reported: false }, kpis: [] });
-  assert.match(html, /1 need you · 0 to check/);
+  /* 29 Nov 2026 (Home): the parts are questions, notes, stats and best; the line counts questions and notifications */
+  const html = V.homeHtml({ pulse: V.homePulse({ questions: 1, notes: 0 }), questions: "<p>Decide</p>", milestones: [], hero: { reported: false } });
+  assert.match(html, /1 question · 0 notifications/);
+  assert.match(html, /<p>Decide<\/p>/);
   assert.match(html, /No release on the board/);
   assert.match(V.homeHtml({ loading: true }), /class="ph big"/);
 });

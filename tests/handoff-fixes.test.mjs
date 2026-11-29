@@ -128,14 +128,17 @@ test("Luke's 03:20 screen: one lyrics approval and no cards is 1 need you, every
   const desk = await needsDesk(d, QUIET, {});
   const server = C.needsCount(desk, S.spDay(QUIET), QUIET);
   assert.equal(server.total, 1);
-  assert.equal(server.line, "1 need you");
+  /* 29 Nov 2026 (Home): the server's line says questions and notifications; a lyrics approval is a question */
+  assert.equal(server.line, "1 question · 0 notifications");
+  assert.deepEqual([server.questions, server.notes], [1, 0]);
   assert.deepEqual(server.byKind, { decision: 1 });
   const phone = V.needTotal({ messages: [m], auto: await C.boardAuto(d, QUIET, desk), healthNeeds: [] });
   assert.equal(phone.total, server.total);
-  assert.equal(V.homePulse({ need: server.total, risk: 11 }).line, "1 need you · 11 to check");
+  /* 29 Nov 2026 (Home): the page's line counts questions and notifications (it was "1 need you · 11 to check") */
+  assert.equal(V.homePulse({ questions: server.total, notes: 11 }).line, "1 question · 11 notifications");
   const tool = await call(d, "needs_you", { bot: "Nova" }, { now: QUIET });
   assert.equal(tool.total, 1);
-  assert.equal(tool.line, "1 need you");
+  assert.equal(tool.line, "1 question · 0 notifications"); /* 29 Nov 2026 (Home): the same words as the board */
   assert.equal(tool.open, tool.total, "open is the same count as the cards");
   assert.equal(tool.waiting.length, 1);
   assert.equal(tool.waiting[0].kind, "decision");
@@ -271,14 +274,16 @@ test("the one-pitch skip line reads as a sentence on Luke's card", () => {
 test("Needs you: no platform stat blocks and no 'RouteNote email: not connected' card (18 Nov 2026, Luke)", async () => {
   const fs = await import("node:fs");
   const phone = fs.readFileSync(new URL("../js/hq-phone.js", import.meta.url), "utf8");
-  assert.equal(/V\.platformKpis\(/.test(phone), false, "the platform numbers live on Growth & Fans");
+  /* 29 Nov 2026 (Luke: "the needs you section should include sections from growth"): the follower cards are on
+     Home now, drawn by HQLib.homeStatsHtml; the old platform KPI blocks stay off, and the Growth page's tables
+     ("Views 7d", "Account status") went with the page */
+  assert.equal(/V\.platformKpis\(/.test(phone), false, "the old platform stat blocks stay off Home");
+  assert.match(phone, /L\.homeStatsHtml\(/);
   await import("../js/hq-lib.js");
   const L = globalThis.HQLib;
   assert.deepEqual(L.phoneWatchers({ mail: { connected: false }, waiting: { luke: [] } }), []);
   const growth = fs.readFileSync(new URL("../js/hq-growth.js", import.meta.url), "utf8");
-  assert.match(growth, /Views 7d/);
-  assert.match(growth, /Account status/);
-  assert.equal(/Account health/.test(growth), false, "the engagement dot is not called account health");
+  assert.equal(/Views 7d|Account status|Account health/.test(growth), false, "only the follower cards and the monthly listeners are left");
   const staff = fs.readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8");
   assert.equal(/RouteNote email is not connected yet/.test(staff), false);
 });

@@ -15,8 +15,11 @@ const hrefs = (list) => list.map((x) => x.href || "action:" + x.action);
 test("cmdIndex: every tab, the actions, songs, bots, releases and what waits on Luke", () => {
   const tabs = items.filter((x) => x.kind === "tab");
   /* 24 Nov 2026 (Luke): Rights and Money are gone */
-  assert.deepEqual(tabs.map((x) => x.href), ["#today", "#songs", "#ads", "#pages", "#growth", "#growth/fans", "#profiles", "#releases", "#team"]); /* 25 Nov 2026: no Messages tab */
-  assert.deepEqual(tabs.slice(4, 6).map((x) => x.label), ["Growth & Fans", "Fans"], "Fans is a section of Growth & Fans, still found by its name");
+  /* 29 Nov 2026 (Luke): Needs you is Home; Growth & Fans and its Fans part are gone, so Search no longer offers them */
+  /* 29 Nov 2026 (Luke: "ads and pages should be the same"): no Ads tab; searching for ads or the cap finds Pages */
+  assert.deepEqual(tabs.map((x) => x.href), ["#today", "#songs", "#pages", "#profiles", "#releases", "#team"]); /* 25 Nov 2026: no Messages tab */
+  assert.equal(L.cmdResults(items, "ads")[0].href, "#pages");
+  assert.equal(tabs[0].label, "Home");
   assert.equal(tabs.find((x) => x.href === "#releases").label, "Upcoming");
   const acts = items.filter((x) => x.kind === "action");
   assert.deepEqual(acts.map((x) => x.label), ["New song", "Refresh the numbers", "Data health", "Copy today's summary"]);
@@ -35,7 +38,7 @@ test("cmdIndex: every tab, the actions, songs, bots, releases and what waits on 
   assert.ok(msg[0].label.length <= 80);
   assert.equal(new Set(hrefs(items)).size, items.length, "no doubles");
   /* nothing loaded yet: the tabs and actions are still there */
-  assert.equal(L.cmdIndex({}).length, 13); /* 24 Nov 2026: Rights and Money gone; 25 Nov: Messages gone */
+  assert.equal(L.cmdIndex({}).length, 10); /* 24 Nov 2026: Rights and Money gone; 25 Nov: Messages gone; 29 Nov: Growth & Fans and Fans gone, then Ads (6 tabs + 4 actions) */
 });
 
 test("cmdResults: nothing typed = what waits on you first, then the tabs", () => {

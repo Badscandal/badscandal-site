@@ -67,14 +67,15 @@ export const DEFAULT_ROSTER = [
     why: "Sheet keeps the money on badscandal books (badscandal-books.netlify.app). It does not use HQ and reports to Alfred directly.",
     schedule: [], writes: "Nothing on HQ: the payments are on badscandal books" },
   { name: "Steve", role: "Instagram", duty: "Daily growth and best post", time: "09:10",
-    why: "Instagram is where the fans are found first. Steve ties each day's growth to the post that caused it.",
+    why: "Instagram is where the audience grows first. Steve ties each day's growth to the post that caused it.",
     schedule: [{ time: "09:10", what: "Followers, change, views, best post and its link" }], writes: "The Growth tab" },
-  { name: "Kevin", role: "TikTok", duty: "Daily growth, best post, fan signals", time: "09:10",
-    why: "TikTok growth and the comments that show who is turning into a fan.",
-    schedule: [{ time: "09:10", what: "Followers, change, views, best post; up to 5 fan signals from yesterday's comments" }], writes: "The Growth and Fans tabs" },
-  { name: "Laura", role: "YouTube", duty: "Daily growth, best video, fan signals", time: "09:10",
-    why: "YouTube growth, the release videos, and the comments that show who is turning into a fan.",
-    schedule: [{ time: "09:10", what: "Subscribers, change, views, best video; up to 5 fan signals" }, { time: "7 days before a release", what: "Video scheduled" }], writes: "The Growth and Fans tabs; the release timeline's video step" },
+  /* 29 Nov 2026 (Home): fans are no longer on HQ, so Kevin's and Laura's cards no longer ask for fan signals */
+  { name: "Kevin", role: "TikTok", duty: "Daily growth and best post", time: "09:10",
+    why: "TikTok growth, tied each day to the post that caused it.",
+    schedule: [{ time: "09:10", what: "Followers, change, views, best post and its link" }], writes: "The Growth tab" },
+  { name: "Laura", role: "YouTube", duty: "Daily growth and best video", time: "09:10",
+    why: "YouTube growth and the release videos.",
+    schedule: [{ time: "09:10", what: "Subscribers, change, views, best video" }, { time: "7 days before a release", what: "Video scheduled" }], writes: "The Growth tab; the release timeline's video step" },
   { name: "Atlas", role: "Spotify and stores", duty: "Daily numbers for every released song", time: "09:15",
     why: "Streams per song, day by day, are the number the whole plan is steered by. Atlas also sends every Spotify playlist pitch.",
     schedule: [{ time: "09:15", what: "One row per released song for the newest full day, the Spotify followers row, and the artist's monthly listeners and Brazil listeners (log_growth fields monthly_listeners and brazil_listeners, not a note)" }, { time: "14 days before a release", what: "Send the Spotify pitch (never later than 7 days before), then record the day with pitch_log. After release, record each new editorial playlist." }], writes: "The Songs and Growth tabs; the release timeline's pitch step; editorial playlist adds" },
@@ -478,6 +479,9 @@ export async function postUpdate(store, now, roster, a, extra = {}) {
     list.push(u);
     return { value: u };
   });
+  /* 29 Nov 2026: a duty done takes HQ's "still hasn't done" notification with it (the duty named, or the bot's
+     only duty when none is named: the same rule the duties list uses). A release step's line never does. */
+  if (status === "done" && !extra.release) await clearChase(store, now, (key, v) => key.startsWith("d:") && low(v.bot) === low(bot) && (u.duty ? looseId(key.slice(2), u.duty) : v.solo === true));
   return u;
 }
 export async function listUpdates(store, now, days = 2) {
@@ -610,6 +614,8 @@ export async function sendMessage(store, now, roster, a) {
   if (from === "HQ" && a.ask === "routenote") { tag.ask = "routenote"; if (a.release) tag.release = clean(a.release, 60); }
   /* 24 Nov 2026: Luke's "Try again" on Profiles carries one too (set by the route, never by a tool argument) */
   if ((from === "HQ" || from === "Luke") && a.mailId) tag.mailId = clean(a.mailId, 80);
+  /* 29 Nov 2026: the duty chase's "still hasn't done" (chaseLate): which duty or step, and whose. HQ closes it. */
+  if (from === "HQ" && a.chase) { tag.chase = clean(a.chase, 160); if (a.chaseBot) tag.chaseBot = clean(a.chaseBot, 40); }
   /* the asker's own recommendation (A3, 17 Nov 2026): which option and why, on a message that needs Luke */
   let recs = null;
   if ((a.recommend != null && String(a.recommend).trim()) || (a.recommend_option != null && String(a.recommend_option).trim())) {
@@ -730,10 +736,78 @@ function answersOf(x) {
      first time today -> ONE reminder from HQ to that bot (needs none: it is in its messages_for_you);
      still late 2 hours after the reminder -> ONE message from HQ to Nova, needs action (Nova's own -> Luke).
    Blocked, waiting and skipped work is never chased (the blocker is already said). Each key is claimed in
-   chase/<SP day>.json before its message goes, so two runs at once send once. */
+   chase/<SP day>.json before its message goes, so two runs at once send once.
+
+   29 Nov 2026 (Home): the "still hasn't done" message is a NOTIFICATION, and HQ closes it itself once that
+   duty or step is done (Luke: "bots missing daily duties should appear as notifications and not something i
+   need to respond to"). The message carries chase (the key) and chaseBot; the day's entry keeps its id (msg)
+   and solo (the bot's only duty today, so a "done" with no duty id is about it). Three things close it:
+     postUpdate done  -> that bot's duty (clearChase, the day's entries)
+     setStep done or skipped -> that release step (clearChase)
+     the hourly job   -> every open chase message whose duty or step is done by now, whatever its day
+                         (chaseSettle: the sheet's "done" has no write of its own on the desk)
+   Closing never fails the write it follows. A duty that is blocked stays: it is still not done. */
 const CHASE_FROM = "07:00", CHASE_UNTIL = "22:00", CHASE_AFTER = 2 * 3600000;
+const CHASE_DONE = "done by the bot";
+const looseId = (a, b) => { const x = low(a), y = low(b); return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x)); };
+/* HQ closes its own chase message. Only an open message from HQ that carries a chase key. */
+async function closeChase(store, now, id, note = CHASE_DONE) {
+  const month = monthOfId(clean(id, 20));
+  if (!month) return false;
+  return mutate(store, msgKey(month), [], (list) => {
+    const p = list.find((x) => x.id === id);
+    if (!p || p.from !== "HQ" || !p.chase || !isOpen(p)) return { skip: true, value: false };
+    p.resolved = { by: "HQ", at: new Date(now).toISOString(), note };
+    return { value: true };
+  });
+}
+/* right after a bot's own word: today's chase entries that match are closed. Returns the message ids closed. */
+async function clearChase(store, now, match) {
+  const closed = [];
+  try {
+    const { data } = await readDoc(store, `chase/${spDay(now)}.json`, {});
+    const doc = data && typeof data === "object" && !Array.isArray(data) ? data : {};
+    for (const [key, v] of Object.entries(doc)) {
+      if (!v || !v.msg || !match(key, v)) continue;
+      if (await closeChase(store, now, v.msg)) closed.push(v.msg);
+    }
+  } catch { /* the hourly job closes it instead */ }
+  return closed;
+}
+/* is the work behind a chase key done by now? null = can't tell (the sheet was not read, the row is gone) */
+function chaseDone(key, o) {
+  const k = String(key || "");
+  if (k.startsWith("d:")) {
+    const groups = o.hq && o.hq.team && o.hq.team.duties && o.hq.team.duties.byOwner;
+    if (!groups) return null;
+    for (const g of groups) for (const x of g.items || []) if (String(x.id || x.task) === k.slice(2)) return x.status === "done";
+    return null;
+  }
+  if (k.startsWith("s:")) {
+    const all = o.allReleases || o.releases;
+    if (!all) return null;
+    for (const r of all) {
+      if (!r || !k.startsWith(`s:${r.id}:`)) continue;
+      if (r.status === "cancelled") return true;
+      const st = (r.steps || []).find((s) => s.key === k.slice(`s:${r.id}:`.length));
+      return st ? finished(st) : null;
+    }
+  }
+  return null;
+}
+/* the hourly pass: every open chase message (o.messages = the desk's) whose duty or step is done */
+export async function chaseSettle(store, now, o = {}) {
+  const closed = [];
+  for (const m of o.messages || []) {
+    if (!m || m.from !== "HQ" || !m.chase || !isOpen(m) || chaseDone(m.chase, o) !== true) continue;
+    try { if (await closeChase(store, now, m.id)) closed.push(m.id); } catch {}
+  }
+  return closed;
+}
 export async function chaseLate(store, now, roster, o = {}) {
-  const out = { nudged: [], escalated: [] };
+  const out = { nudged: [], escalated: [], cleared: [] };
+  /* closing comes first and at any hour: a duty finished at 22:30 takes its notification with it */
+  out.cleared = await chaseSettle(store, now, o);
   const hm = spHM(now), day = spDay(now);
   if (hm < CHASE_FROM || hm >= CHASE_UNTIL) return out;
   const active = new Set((roster || []).filter((b) => b.state !== "paused" && !isOffHq(b)).map((b) => b.name));
@@ -741,7 +815,7 @@ export async function chaseLate(store, now, roster, o = {}) {
   const byOwner = (o.hq && o.hq.team && o.hq.team.duties && o.hq.team.duties.byOwner) || [];
   for (const g of byOwner) for (const x of g.items || []) {
     if (!x.late || x.status !== "todo" || !active.has(x.owner)) continue;
-    items.push({ key: `d:${x.id || x.task}`, bot: x.owner, label: `${x.owner}: ${x.task}`, what: `"${x.task}"`, due: x.due || "",
+    items.push({ key: `d:${x.id || x.task}`, bot: x.owner, solo: (g.items || []).length === 1, label: `${x.owner}: ${x.task}`, what: `"${x.task}"`, due: x.due || "",
       remind: `Reminder: your duty "${x.task}" was due at ${x.due} and isn't done yet. Do it now and post_update done (with gaps if something couldn't be read), or blocked with exactly what stops you.` });
   }
   for (const r of o.releases || []) {
@@ -759,7 +833,7 @@ export async function chaseLate(store, now, roster, o = {}) {
     const todo = [];
     for (const it of items) {
       const was = d[it.key];
-      if (!was) { d[it.key] = { nudged: new Date(now).toISOString(), bot: it.bot }; todo.push({ ...it, step: "nudge" }); }
+      if (!was) { d[it.key] = { nudged: new Date(now).toISOString(), bot: it.bot, ...(it.solo ? { solo: true } : {}) }; todo.push({ ...it, step: "nudge" }); }
       else if (!was.escalated && now - Date.parse(was.nudged) >= CHASE_AFTER) { was.escalated = new Date(now).toISOString(); todo.push({ ...it, step: "escalate" }); }
     }
     return todo.length ? { value: todo, replace: d } : { skip: true, value: [] };
@@ -769,9 +843,12 @@ export async function chaseLate(store, now, roster, o = {}) {
       if (it.step === "nudge") { await sendMessage(store, now, roster, { from: "HQ", to: it.bot, needs: "none", text: it.remind }); out.nudged.push(it.label); }
       else {
         const to = it.bot === "Nova" ? "Luke" : "Nova";
-        await sendMessage(store, now, roster, { from: "HQ", to, needs: "action", about: it.bot === "Nova" ? "" : it.bot,
+        const sent = await sendMessage(store, now, roster, { from: "HQ", to, needs: "action", about: it.bot === "Nova" ? "" : it.bot, chase: it.key, chaseBot: it.bot,
           text: `${it.bot} still hasn't done ${it.what}${it.due ? ` (due ${it.due})` : ""}, 2 hours after HQ's reminder. ` + (to === "Nova" ? `Chase ${it.bot}, or tell Luke if it needs him.` : "Nova is the one who resets and chases the duties: check on her.") });
         out.escalated.push(it.label);
+        /* the entry keeps the message's id, so the bot's own "done" can close it at once (clearChase) */
+        const id = sent && sent.message && sent.message.id;
+        if (id) try { await mutate(store, `chase/${day}.json`, {}, (doc) => { if (!doc || !doc[it.key]) return { skip: true, value: null }; doc[it.key].msg = id; doc[it.key].to = to; return { value: id }; }); } catch {}
       }
     } catch {}
   }
@@ -1637,28 +1714,6 @@ function topVideosOf(list) {
     return row;
   });
 }
-function fanSignalsOf(list) {
-  if (list == null) return null;
-  if (!Array.isArray(list)) fail("fan_signals must be a list.");
-  if (list.length > 8) fail("fan_signals is 8 at most.");
-  return list.map((p, i) => {
-    if (!p || typeof p !== "object") fail(`fan_signals ${i + 1} must be an object.`);
-    const quote = clean(p.quote || p.text, 240), handle = clean(p.handle || p.user, 40).replace(/^@/, "");
-    if (!quote && !handle) fail(`fan_signals ${i + 1} needs the words or the handle, as shown.`);
-    const row = { platform: "TikTok" };
-    if (handle) row.handle = "@" + handle;
-    if (quote) row.quote = quote;
-    if (p.link != null && String(p.link).trim()) {
-      const l = httpsLink(clean(p.link, 400));
-      if (!l) fail(`fan_signals ${i + 1}: link must start with https://`);
-      row.link = l;
-    }
-    const about = clean(p.about, 160), engage = clean(p.engage || p.how_to_engage, 160);
-    if (about) row.about = about;
-    if (engage) row.engage = engage;
-    return row;
-  });
-}
 const sameStored = (a, b) => a === b || (a != null && b != null && typeof a === "object" && JSON.stringify(a) === JSON.stringify(b));
 const shortDay = (d) => `${Number(d.slice(8, 10))} ${MONTH[Number(d.slice(5, 7)) - 1]}`;
 export async function listGrowth(store, now, months = 2) {
@@ -1666,7 +1721,9 @@ export async function listGrowth(store, now, months = 2) {
   const keys = [];
   for (let i = 0; i < months; i++) { keys.push(growKey(m)); m = prevMonth(m); }
   const docs = await Promise.all(keys.map((k) => readDoc(store, k, [])));
-  return docs.flatMap((d) => (Array.isArray(d.data) ? d.data : [])).sort((a, b) => String(b && b.date || "").localeCompare(String(a && a.date || "")));
+  /* 29 Nov 2026 (Home): fans are no longer on HQ. An old row's fan_signals is not handed to anyone (the stored row is left as it is). */
+  const noFans = (r) => { if (!r || typeof r !== "object" || !("fan_signals" in r)) return r; const { fan_signals: _gone, ...rest } = r; return rest; };
+  return docs.flatMap((d) => (Array.isArray(d.data) ? d.data : [])).map(noFans).sort((a, b) => String(b && b.date || "").localeCompare(String(a && a.date || "")));
 }
 function noteShown(row, vals, approx, shown) {
   for (const n of Object.keys(vals)) {
@@ -1753,8 +1810,6 @@ export async function logGrowth(store, now, roster, a) {
     if (boosts) { for (const b of boosts) if (!b.as_of) b.as_of = spStamp(now); extra.boosts = boosts; }
     const tops = topVideosOf(a.top_videos);
     if (tops) extra.top_videos = tops;
-    const fans = fanSignalsOf(a.fan_signals);
-    if (fans) extra.fan_signals = fans;
     const g6 = extra.avg_watch_6h != null && vals.follows_6h != null && vals.views_6h > 0 ? (extra.avg_watch_6h >= 2.5 && (vals.follows_6h / vals.views_6h) >= 0.0014 ? "pass" : "fail") : null;
     if (g6) extra.gate_6h = g6;
   }
@@ -1767,7 +1822,7 @@ export async function logGrowth(store, now, roster, a) {
   for (const n of ["comments", "saves", "shares"]) if (gaps[n] && vals[n] === 0) delete vals[n];
   if (!Object.keys(vals).length && !Object.keys(extra).length) fail(`There are no numbers in this call. Send at least one of: ${names.join(", ")}.`);
   const account = clean(a.account, 60);
-  noSecrets(platform, song, account, JSON.stringify(gaps), extra.best_post || "", extra.pattern || "", JSON.stringify(extra.fan_signals || ""));
+  noSecrets(platform, song, account, JSON.stringify(gaps), extra.best_post || "", extra.pattern || "");
   const key = song ? "s:" + songKey(song) : "g:" + low(platform);
   const at = new Date(now).toISOString();
   const earlier = (await listGrowth(store, now, 3)).filter((x) => x.key === key && x.date < date && x.followers != null).sort((x, y) => (x.date < y.date ? 1 : -1))[0];
@@ -3651,6 +3706,8 @@ export async function setStep(store, now, roster, a) {
       await postUpdate(store, now, roster, { bot: by, status: status === "todo" || status === "skipped" ? "info" : status, message: `${r.title}: ${st.label} — ${status === "todo" ? "reopened" : status}` + (note ? `: ${note}` : ""), link: st.link }, { release: r.id });
     } catch {} /* the step is saved; a full live log must not undo it */
   }
+  /* 29 Nov 2026: a step done (or skipped) takes HQ's "still hasn't done" notification with it */
+  if (changed && finished(st)) await clearChase(store, now, (key) => key === `s:${r.id}:${st.key}`);
   return r;
 }
 
@@ -4913,7 +4970,8 @@ export function freshReport(report, hq, liveAt) {
   if (done === Number(d.done) && total === Number(d.total) && (saidBlocked == null || saidBlocked === Number(d.blocked))) return report;
   return { ...report, stale: true, ...(liveAt ? { sp: liveAt } : {}), text: `The board shows ${d.done} of ${d.total} duties done, ${d.blocked} blocked.` };
 }
-/* Sign-ins, access, a yes Luke still owes, and fan replies only he can send. Notes are not asks. */
+/* Sign-ins, access and a yes Luke still owes. Notes are not asks.
+   29 Nov 2026 (Home, Luke: "questions from fans should be removed"): no fan items any more. */
 /* 25 Nov 2026 (Luke: "fully outdated and pointless"): a card line the bot has not said again for two days is
    not on Needs you. A bot's card keeps its last words until the bot rewrites them, so an old "signed out"
    stayed up for days. The blockers have their own clock (blockersAt). A line with no time counts as new. */
@@ -4961,11 +5019,6 @@ function lukeExtraNeeds(desk, nowMs = Date.now()) {
       out.push({ key: "yes:" + who, kind: "yes", id: who, from: who, detail: clipWords(t, 200), text: `${who} is waiting on your yes: ${clipWords(t, 90)}`, href: "#releases/" + r.id, at: st.at || null });
     }
   }
-  for (const f of desk && desk.needsReply || []) {
-    if (!f || !(f.text || f.quote)) continue;
-    const id = String(f.id || f.handle || f.text || f.quote).slice(0, 40);
-    out.push({ key: "fan:" + id, kind: "fan", id, text: `A fan on Instagram needs a reply: ${clipWords(f.text || f.quote, 80)}`, href: "#growth", at: f.at || null });
-  }
   return out;
 }
 export const NEED_DONE_KEY = "needs-done.json", NEED_DONE_DAYS = 3;
@@ -4999,34 +5052,68 @@ function taskPrint(text) {
   for (const ch of String(text || "").toLowerCase().replace(/\s+/g, " ").trim()) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
   return h.toString(36);
 }
-/* v18 (21 Nov 2026): Luke answers an ask that has no message of its own (a sign-in, Netlify access, a task, a
-   fan, a bot waiting on his yes) on its card. ONE write records the mark (key -> when), then the answer goes to
-   the bot as a message from Luke, so the bot reads it in messages_for_you exactly like any other answer. */
+/* v18 (21 Nov 2026): Luke answers an ask that has no message of its own (a sign-in, Netlify access, a task,
+   a bot waiting on his yes) on its card. ONE write records the mark (key -> when), then the answer goes to
+   the bot as a message from Luke, so the bot reads it in messages_for_you exactly like any other answer.
+   29 Nov 2026 (Home): choice "clear" is the ✕ on a notification: the mark is recorded and NOTHING is sent to
+   a bot (no `to`, no text needed). A red account ("a:" key) can only be cleared, there is nobody to answer.
+   "fan:" keys are gone with the fan items. */
+export const NEED_MARK_KEYS = /^(sign|acc|yes|t|a):/;
 export async function markNeedDone(store, now, roster, a) {
   const by = whoIs(a.by, roster, { people: true });
   if (by !== "Luke") fail("Only Luke answers his own asks. Nothing was saved.", "not_allowed");
   const key = clean(a.key, 200);
-  if (!/^(sign|acc|yes|fan|t):/.test(key)) fail("key must be the item's key from the Needs you list. Nothing was saved.");
+  const clear = low(a.choice) === "clear";
+  if (!NEED_MARK_KEYS.test(key) || (!clear && /^a:/.test(key))) fail("key must be the item's key from the Home list. Nothing was saved.");
+  const at = new Date(now).toISOString();
+  const mark = (choice) => mutate(store, NEED_DONE_KEY, { marks: {} }, (doc) => {
+    const marks = doc && doc.marks && typeof doc.marks === "object" ? doc.marks : {};
+    const keep = {};
+    for (const [k, v] of Object.entries(marks)) if (v && v.at && Date.parse(at) - Date.parse(v.at) < 30 * 86400000) keep[k] = v;
+    keep[key] = { at, by, choice };
+    return { replace: { marks: keep }, value: true };
+  });
+  if (clear) { await mark("clear"); return { ok: true, key, done: true, cleared: true, message: null }; }
   const text = cleanText(a.text, 1500);
   if (text.length < 2) fail("Write the answer. Nothing was saved.");
   noSecrets(text);
   const to = whoIs(a.to, roster);
-  const at = new Date(now).toISOString();
   const done = a.done !== false;
-  if (done) await mutate(store, NEED_DONE_KEY, { marks: {} }, (doc) => {
-    const marks = doc && doc.marks && typeof doc.marks === "object" ? doc.marks : {};
-    const keep = {};
-    for (const [k, v] of Object.entries(marks)) if (v && v.at && Date.parse(at) - Date.parse(v.at) < 30 * 86400000) keep[k] = v;
-    keep[key] = { at, by, choice: clean(a.choice, 20) || "done" };
-    return { replace: { marks: keep }, value: true };
-  });
+  if (done) await mark(clean(a.choice, 20) || "done");
   const r = await sendMessage(store, now, roster, { from: "Luke", to, text, needs: a.needs === "action" ? "action" : "none" });
   return { ok: true, key, done, message: r.message };
 }
+/* 29 Nov 2026 (Home, Luke: "some things are not questions so they should appear as notifications"). Every
+   item of the list is one or the other, decided HERE so the page, push, needs_you and the briefings agree:
+     question  Luke answers it: a bot's message needing a decision or a reply, a Yes/No card, a yes a bot waits
+               on, a dispute, a song in Spotify for Artists only he can name. HQ's own decision too (a profile
+               picture choice has options only he can pick).
+     note      a notification, he reads it: any other message from HQ (the duty chase "X still hasn't done"),
+               a bot's message needing an action (Nova's "handle this" too), a task, a sign-in, access, an
+               account that needs a look. */
+export const NEED_QUESTION_KINDS = ["card", "yes", "dispute", "spotify"];
+export function needGroup(x) {
+  if (!x) return "note";
+  if (x.kind === "message") return x.needs === "decision" || (x.needs === "reply" && x.from !== "HQ") ? "question" : "note";
+  return NEED_QUESTION_KINDS.includes(x.kind) ? "question" : "note";
+}
+/* "2 questions · 3 notifications". A part that is zero is left out unless both: true. Nothing at all -> "". */
+export function needWords(questions, notes, { both = false } = {}) {
+  const q = Number(questions) || 0, n = Number(notes) || 0;
+  const qs = `${q} question${q === 1 ? "" : "s"}`, ns = `${n} notification${n === 1 ? "" : "s"}`;
+  if (!q && !n) return "";
+  return both || (q && n) ? `${qs} · ${ns}` : q ? qs : ns;
+}
+export const needSplit = (items) => { const questions = (items || []).filter((x) => x && x.group === "question").length; return { questions, notes: (items || []).length - questions }; };
 /* 25 Nov 2026: ONE rule for what never reaches Needs you (the list, the count, the badge, the alerts and needs_you all
    come from here): an off-HQ bot's ask, and an ask about money (offhq.mjs moneyText; ad spend is not money). */
 export function offNeeds(owner, text, off) {
   return (!!owner && off.has(low(owner))) || moneyText(text);
+}
+/* a chase message from before it carried its key (29 Nov 2026): "Nova still hasn't done "X" (due 07:00), 2 hours after…" */
+function chaseWords(text) {
+  const m = /^([A-Z][A-Za-z0-9 ]{1,30}?) still hasn't done ("[^"]*"( for )?)?/.exec(String(text || ""));
+  return m ? { bot: m[1], step: !!m[3] } : null;
 }
 export function waitingOnLuke(desk, today, now = null) {
   const out = [];
@@ -5043,7 +5130,15 @@ export function waitingOnLuke(desk, today, now = null) {
       const detail = lukeLine(m.text);
       text = detail && detail.toLowerCase() !== head.toLowerCase() ? `${head}: ${detail}` : head;
     }
-    out.push({ key: "m:" + m.id, kind, id: m.id, needs: m.needs, from, text, href: "#messages/" + m.id, at: m.at || null });
+    /* 29 Nov 2026 (Home): HQ's own messages are notifications (its decisions stay questions). The duty chase
+       says who is late and with what kind of work; the lock screen never carries the message itself. */
+    let chase = null;
+    if (from === "HQ" && m.needs !== "decision") {
+      const late = m.chase ? { bot: clean(m.chaseBot, 40), step: /^s:/.test(m.chase) } : chaseWords(m.text);
+      if (late && late.bot) { chase = late; text = `${late.bot} is late with a ${late.step ? "release step" : "duty"}`; }
+      else text = "HQ has something for you to check";
+    }
+    out.push({ key: "m:" + m.id, kind, id: m.id, needs: m.needs, from, text, href: "#messages/" + m.id, at: m.at || null, ...(chase ? { chase: true, about: chase.bot } : {}) });
   }
   /* 18 Nov 2026 (handoff bug 1): his open Yes/No/Edit cards (held overnight ones too) and red accounts are
      waiting on him as well, when the caller loaded them (netlify/lib/needs.mjs needsDesk). The lock-screen
@@ -5054,7 +5149,8 @@ export function waitingOnLuke(desk, today, now = null) {
     out.push({ key: "c:" + c.id, kind: "card", id: c.id, from: clean(c.owner || "HQ", 40), text: `${clean(c.owner || "HQ", 40)} needs your yes or no`, href: "#today", at: null });
   }
   for (const a of redAccounts(desk.health)) {
-    out.push({ key: "a:" + a.id, kind: "account", id: a.id, text: `${clean(a.label || "An account", 40)} needs a look`, href: "#growth", at: null });
+    /* 29 Nov 2026: the Growth tab is gone; a red account is a notification on Home (href stays on Home) */
+    out.push({ key: "a:" + a.id, kind: "account", id: a.id, text: `${clean(a.label || "An account", 40)} needs a look`, href: "#today", at: null });
   }
   const sv = sightingsView(desk.sightings || null, desk.releases || [], today, now);
   for (const x of sv.items) {
@@ -5101,18 +5197,21 @@ export function waitingOnLuke(desk, today, now = null) {
   const seen = new Set(), deduped = [];
   for (const x of out) {
     /* 25 Nov 2026: by key, not kind. A Nova task is kind "handle" too, and its Done never took it off. */
-    if (/^(sign|acc|yes|fan|t):/.test(String(x.key || "")) && isDone(x)) continue;
+    /* 29 Nov 2026: a cleared red account ("a:") stays off for NEED_DONE_DAYS too; "fan:" is gone */
+    if (NEED_MARK_KEYS.test(String(x.key || "")) && isDone(x)) continue;
     const bare = String(x.text || "").toLowerCase().replace(/\b\d{3}-\d{3}-\d{4}\b/g, "").replace(/\s+/g, " ").trim();
     const k = x.kind === "signin" || /^sign in to /.test(bare) ? "signin:" + bare
       : x.kind === "access" || /netlify viewer/.test(bare) ? "access:" + bare
       : x.key;
     if (seen.has(k)) continue;
     seen.add(k);
-    deduped.push(x);
+    deduped.push({ ...x, group: needGroup(x) });
   }
-  /* decisions first, so "Do this first" and the briefing's first item are the same question */
+  /* 29 Nov 2026 (Home): questions first, then notifications. Inside each, decisions first as before, so "Do
+     this first" and the briefing's first item are the same question; then the oldest first. */
+  const grp = (x) => (x.group === "question" ? 0 : 1);
   const rank = (x) => x.needs === "decision" || x.kind === "yes" || x.kind === "card" ? 0 : x.kind === "signin" || x.kind === "access" ? 1 : 2;
-  return deduped.sort((a, b) => rank(a) - rank(b) || (a.at == null ? 1 : b.at == null ? -1 : a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  return deduped.sort((a, b) => grp(a) - grp(b) || rank(a) - rank(b) || (a.at == null ? 1 : b.at == null ? -1 : a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
 export function board(desk, now, hq, o = {}) {

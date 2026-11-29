@@ -1,4 +1,8 @@
-/* Growth page and Rights (19 Nov 2026). Numbers in here are made up. A missing one stays "not reported". */
+/* Growth page and Rights (19 Nov 2026). Numbers in here are made up. A missing one stays "not reported".
+   29 Nov 2026 (Luke: "the needs you section should include sections from growth"): the Growth & Fans page is gone
+   from HQ. Only its follower cards moved to Home (HQLib.homeStatsHtml), so the page halves of these tests (the
+   week card, the post tables, the Boosted block: L.growthHtml) went with it. What the bots log and read back
+   (log_growth, read_growth, the boost report) is unchanged and is still tested here. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";
@@ -50,25 +54,18 @@ test("TikTok gate uses the +6h numbers and is not reported when one is missing",
 });
 
 
-test("the week card and the post table share one engagement-per-view figure", () => {
-  const posts = [
-    { platform: "Instagram", date: "2026-11-18", hook: "North hook", views_24h: 1000, views_7d: 4000, likes: 100, comments: 10, saves: 20, shares: 10, follows: 5, boosted: false, link: "https://example.com/a" },
-    { platform: "TikTok", date: "2026-11-18", hook: "Quiet hook", views_24h: 1000, likes: 1, comments: 0, saves: 0, shares: 0, follows: 0, boosted: false },
-    { platform: "YouTube", date: "2026-11-18", hook: "Mid hook", views_24h: 1000, likes: 40, comments: 4, saves: 4, shares: 2, follows: 1, boosted: true },
-  ];
-  const html = L.growthHtml({ rows: [{ platform: "Instagram", date: "2026-11-18", posts: posts.slice(0, 1), pattern: "The chorus in the first second." }, { platform: "TikTok", date: "2026-11-18", posts: [posts[1]] }, { platform: "YouTube", date: "2026-11-18", posts: [posts[2]], followers: 50, subscribers: 50 }], platforms: [{ platform: "YouTube", followers: 50, day: 2, d7: null, d28: null, gapDays: [] }], igPosts: [] });
+test("Home's follower cards: YouTube says subscribers, and a missing number is not reported, never 0", () => {
+  const html = L.homeStatsHtml({ growth: [{ platform: "YouTube", followers: 50, day: 2, d7: null, d28: null, gapDays: [] }] });
   assert.match(html, /Subscribers/);
-  assert.match(html, /The chorus in the first second/);
-  assert.match(html, /Engagement/);
-  assert.doesNotMatch(html, /Account health/);
-  const north = L.growthEpv(posts[0]);
-  assert.equal(north, 0.14);
-  assert.match(html, /14\.00%/);
-  assert.match(html, /not settled yet/);
-  const bare = L.growthHtml({ platforms: [], rows: [], igPosts: [] });
+  assert.match(html, /<div class="big num">50<\/div>/);
+  assert.match(html, /Today \+2 · 7 days <span class="gmiss">not reported<\/span>/);
+  assert.doesNotMatch(html, /Account health|What worked this week|Engagement/);
+  const bare = L.homeStatsHtml({ growth: [] });
   assert.match(bare, /not reported/);
   assert.match(bare, /Subscribers/);
   assert.doesNotMatch(bare, /<div class="big num">0</);
+  assert.equal(L.growthHtml, undefined);
+  assert.equal(L.growthEpv, undefined);
 });
 
 
@@ -124,40 +121,7 @@ test("a boosted post keeps the title emoji, and a later log that leaves it out d
 });
 
 test("Boosted spend is the post's own read, and cost joins that post's engagements", async () => {
-  const posts = [
-    { platform: "Instagram", id: "traffic", date: "2026-11-18", hook: "Stuck in traffic 🚕🤐", link: "https://example.com/traffic", boosted: true, likes: 10, comments: 2, saves: 3, shares: 5, follows: 4, views_24h: 800 },
-    { platform: "Instagram", date: "2026-11-18", hook: "Other clip", boosted: false, likes: 1, comments: 0, saves: 0, shares: 0, views_24h: 1000 },
-  ];
-  const asOf = Date.parse("2026-11-18T21:00:00Z");
-  const fresh = L.growthHtml({
-    rows: [{ platform: "Instagram", date: "2026-11-18", ad_spend: 11.11, ad_currency: "USD", ads_read_at: "2026-11-18 11:05", posts }],
-    ranking: { ranked: [{ id: "traffic", caption: "Stuck in traffic 🚕🤐", link: "https://example.com/traffic", at: "2026-11-18T12:00:00Z", boosted: true, engReported: true, likes: 10, comments: 2, saves: 3, shares: 5, follows: 4,
-      paid: { spend: 40, currency: "USD", asOf, scope: "ad", stale: false, engaged: 20, costPerEng: 2 } }] },
-  });
-  assert.match(fresh, /Spend USD 40\.00 as of 2026-11-18 18:00/);
-  assert.match(fresh, /Cost per engagement 2\.00/);
-  assert.match(fresh, /cost per follow 10\.00/);
-  assert.doesNotMatch(fresh, /11\.11/);
-  const stale = L.growthHtml({
-    rows: [{ platform: "Instagram", date: "2026-11-18", ad_spend: 11.11, ad_currency: "USD", posts }],
-    ranking: { ranked: [{ id: "traffic", caption: "Stuck in traffic", link: "https://example.com/traffic", boosted: true, paid: { spend: null, stale: true, scope: "ad", asOf: Date.parse("2026-11-18T14:05:00Z") } }] },
-  });
-  assert.match(stale, /spend not read since boost started/);
-  assert.doesNotMatch(stale, /11\.11/);
-  const titled = L.growthHtml({
-    rows: [{ platform: "Instagram", date: "2026-11-18", posts: [{ platform: "Instagram", date: "2026-11-18", hook: "Stuck in traffic 🫠", boosted: true, likes: 10, comments: 2, saves: 3, shares: 5, follows: 4 }] }],
-    ranking: { ranked: [{ id: "other-id", caption: "Stuck in traffic", at: "2026-11-18T12:00:00Z", boosted: true, paid: { spend: 40, currency: "USD", asOf, scope: "post", stale: false } }] },
-  });
-  assert.match(titled, /Spend USD 40\.00/);
-  assert.match(titled, /Cost per engagement 2\.00/);
-  assert.doesNotMatch(titled, /11\.11/);
-  const missing = L.growthHtml({
-    rows: [{ platform: "Instagram", date: "2026-11-18", posts: [{ platform: "Instagram", id: "traffic", hook: "Stuck in traffic", boosted: true, likes: 10 }] }],
-    ranking: { ranked: [{ id: "traffic", caption: "Stuck in traffic", boosted: true, paid: { spend: 40, currency: "USD", asOf, scope: "ad", stale: false } }] },
-  });
-  assert.match(missing, /Spend USD 40\.00/);
-  assert.match(missing, /not reported/);
-  assert.doesNotMatch(missing, /Cost per engagement 0/);
+  /* 29 Nov 2026 (Home): the page's Boosted block (L.growthHtml) is gone; read_growth's boost report below is what is left */
   const d = memoryDesk();
   await call(d, "log_growth", { bot: "Steve", platform: "Instagram", date: "2026-11-18", followers: "10", posts: [
     { id: "traffic", hook: "Stuck in traffic 🚕🤐", date: "2026-11-18", boosted: true, boost_started: "2026-11-18 14:55", likes: "10", comments: "2", saves: "3", shares: "5", follows: "4" },
@@ -206,14 +170,7 @@ test("a best post with no posts[] entry is a boost when the ranking or an ad nam
   assert.equal(fromAd.length, 1);
   assert.equal(fromAd[0].spend, null);
   assert.equal(fromAd[0].note, "spend not read since boost started");
-  const html = L.growthHtml({
-    rows: [row],
-    ranking: staleRank,
-  });
-  assert.match(html, /Stuck in traffic/);
-  assert.match(html, /spend not read since boost started/);
-  assert.doesNotMatch(html, /11\.11/);
-  assert.doesNotMatch(html, /engagements not on this spend row/);
+  /* 29 Nov 2026 (Home): the page's Boosted block (L.growthHtml) is gone; the report itself is checked above and below */
   const d = memoryDesk();
   await call(d, "log_growth", { bot: "Steve", platform: "Instagram", date: "2026-11-18", followers: "10", best_post: "Stuck in traffic", best_post_link: link });
   await d.setJSON("spend/2026-11.json", [account]);
@@ -260,11 +217,7 @@ test("Steve logs a boost with the post link, the ad id, the spend and paused", a
   assert.doesNotMatch(JSON.stringify(read.boosts), /11\.11/);
   assert.match(TOOLS.find((t) => t.name === "log_growth").description, /boosts/);
   assert.match(TOOLS.find((t) => t.name === "log_growth").description, /not the ad account/);
-  const html = L.growthHtml({ rows: [{ platform: "Instagram", date: "2026-11-19", ad_spend: 11.11, best_post: "Stuck in traffic", best_post_link: link, boosts: [{ link, ad: "100000000000001", spend: 40.12, currency: "USD", status: "paused" }] }], ranking: { ranked: [{ id: "999000111", caption: "Stuck in traffic", link, boost: "unknown", boosted: false }] } });
-  assert.match(html, /40\.12/);
-  assert.match(html, /paused/);
-  assert.doesNotMatch(html, /11\.11/);
-  assert.doesNotMatch(html, /spend not read since boost started/);
+  /* 29 Nov 2026 (Home): the page no longer draws the logged boost (the Boosted block went with Growth & Fans) */
 });
 
 test("an Instagram boost with no ad id is keyed on the post link, and an ad account id is refused", async () => {

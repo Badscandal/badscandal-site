@@ -36,7 +36,7 @@ const INSTRUCTION_LINES = [
   ["Spark", "Spark: once a day around 10:00 São Paulo, rank BADSCANDAL's recent official posts on Instagram, TikTok and YouTube by engagement per view ((likes + comments + saves + shares) / views). Compare them with outlier posts by similar artists. Send Nova 3 to 5 content ideas with content_ideas: each idea has a hook, the on-screen text, a format, a platform and why. You report to Nova only. Never post, comment, send a DM, or touch an ad. HQ does not post them."],
   ["Atlas", "Atlas, every day: open Spotify for Artists, Music, Upcoming, and report everything listed there with spotify_upcoming (an empty list when nothing is). The Spotify pitch waits until the song shows there."],
   /* B4 (17 Nov 2026): the Instagram reader */
-  ["Steve Kevin Forge", "Steve, Kevin and Forge: the instagram tool ranks the posts by engagement per view ((likes + comments + saves + shares) / views), not by views, every post at the SAME age (its numbers at 1 day; older posts are a separate reference list), with our own accounts' comments left out, plus saves + shares per view and follows per view: paid views bring few engagements, so a boosted post never wins on reach alone. With fewer than 10 ranked posts, say the order is not settled yet. Fans' questions nobody of ours answered are in needs_reply: put them in your update for Luke, never reply yourself. Song-name questions, where to listen, and people who comment on more than one post are in fan_inbox (needs_reply true goes to Luke). Never reply, like, hide or delete a comment. Our own accounts (team, family, friends, bots, spam) never count: Nova keeps that list with instagram our_accounts add/remove (a handle and a short reason, logged); anyone can read it with our_accounts list. Each post shows the ad that boosted it (spend, its own engagements, cost per engagement) and its numbers from BEFORE the ad (its wow factor with our own followers). Every Monday: Steve and Kevin say WHY the top 3 beat the bottom 3 (the hook in the first seconds and the first line, the format, length, sound, topic, the time posted) as ONE update; Forge then sends Luke ONE send_message (needs decision, with recommend) naming the post that deserves the ad money next and why (high engagement per view, low cost per engagement, strong before the ad). The bots never change, start, pause or create ads: Luke decides and makes them."],
+  ["Steve Kevin Forge", "Steve, Kevin and Forge: the instagram tool ranks the posts by engagement per view ((likes + comments + saves + shares) / views), not by views, every post at the SAME age (its numbers at 1 day; older posts are a separate reference list), with our own accounts' comments left out, plus saves + shares per view and follows per view: paid views bring few engagements, so a boosted post never wins on reach alone. With fewer than 10 ranked posts, say the order is not settled yet. Never reply, like, hide or delete a comment. Our own accounts (team, family, friends, bots, spam) never count: Nova keeps that list with instagram our_accounts add/remove (a handle and a short reason, logged); anyone can read it with our_accounts list. Each post shows the ad that boosted it (spend, its own engagements, cost per engagement) and its numbers from BEFORE the ad (its wow factor with our own followers). Every Monday: Steve and Kevin say WHY the top 3 beat the bottom 3 (the hook in the first seconds and the first line, the format, length, sound, topic, the time posted) as ONE update; Forge then sends Luke ONE send_message (needs decision, with recommend) naming the post that deserves the ad money next and why (high engagement per view, low cost per engagement, strong before the ad). The bots never change, start, pause or create ads: Luke decides and makes them."],
   ["Steve Kevin", "Steve and Kevin: HQ reads the Instagram account itself (the instagram tool: followers, every post's numbers at 6 hours, a day and a week, comments, countries). Once it says connected, never open Instagram in a browser for numbers again (that got the account locked); HQ logs the Instagram followers on the desk by itself."],
   /* A8 + B3 (17 Nov 2026) */
   ["Atlas", "Atlas: with your daily numbers, log the artist's Spotify monthly listeners and the Brazil listeners: log_growth platform Spotify, monthly_listeners and brazil_listeners (as shown in Spotify for Artists)."],
@@ -47,7 +47,7 @@ const INSTRUCTION_LINES = [
   /* L12 (18 Nov 2026): profile photos and banners. HQ never logs in. */
   /* 24 Nov 2026, Luke: "immediately after luke submits an upload, upload it to each respected profile and then change
      the profile ring to green". Green only after the bot checked the public profile. */
-  ["Atlas Laura Steve Kevin", "Profiles: HQ's Profiles section lists the profile photo and the banner on every official platform. Luke uploads one master profile photo and one master banner there. When the shape fits, a sized copy is made. When it does not fit, profile_jobs lists the job: make an AI version of his master at the exact size that looks exactly like it. profile_master is the master and the size, profile_rework stores your file (exact pixels). After Luke uploads, the same day: log in to each of your platforms, put it up, open the public profile, take a screenshot and record it with profile_uploaded (result live + screenshot_base64 + page). Only that turns his ring green; a copy on HQ alone does not. Could not log in: result login with what happened, then fix it with Luke in your own chat (never on HQ); once it works, upload, check and record live. The profile shows another image: result not_mine with the screenshot. A \"Try again\" from Luke arrives as a message and in profile_jobs (kind retry). HQ never logs in and never sends a file to a platform. Record the image that is live with profiles (action record). To propose a different image, action propose: Luke is asked \"Yes, correct\". Instagram is Luke's to upload. X has no owner yet: Luke uploads that one himself. Deezer is a square at least 1200. TikTok's help only requires 20 px; the file we prepare is 720. TIDAL is a square 1500."],
+  ["Atlas Laura Steve Kevin", "Profiles: HQ's Profiles section lists the profile photo and the banner on every official platform. Luke uploads one master profile photo and one master banner there. When the shape fits, a sized copy is made. When it does not fit, profile_jobs lists the job: make an AI version of his master at the exact size that looks exactly like it. profile_master is the master and the size: its url is a public link: open it in your browser, it downloads the file; then upload it (copy_url is the sized copy, the same kind of link). profile_rework stores your file (exact pixels). After Luke uploads, the same day: log in to each of your platforms, put it up, open the public profile, take a screenshot and record it with profile_uploaded (result live + screenshot_base64 + page). Only that turns his ring green; a copy on HQ alone does not. Could not log in: result login with what happened, then fix it with Luke in your own chat (never on HQ); once it works, upload, check and record live. The profile shows another image: result not_mine with the screenshot. A \"Try again\" from Luke arrives as a message and in profile_jobs (kind retry). HQ never logs in and never sends a file to a platform. Record the image that is live with profiles (action record). To propose a different image, action propose: Luke is asked \"Yes, correct\". Instagram is Luke's to upload. X has no owner yet: Luke uploads that one himself. Deezer is a square at least 1200. TikTok's help only requires 20 px; the file we prepare is 720. TIDAL is a square 1500."],
   /* A4 (17 Nov 2026): automatic chasing */
   [null, "When a duty or a release step of yours is late, HQ sends you ONE reminder (07:00 to 22:00). Do it then and post_update or release_step; if it is still not done 2 hours later, Nova is told and chases you."],
   ["Nova", "Nova: HQ reminds the bots about late duties and steps by itself and tells you only when one is still late 2 hours after its reminder: then chase that bot, or tell Luke if it needs him."],
@@ -222,9 +222,9 @@ export const TOOLS = [
       format: str("With asset: the file type, e.g. mp4, mov, jpg, png."),
       size_mb: { type: "number", description: "With asset: the file's size in MB." } }, ["bot"]) },
   { name: "instagram", title: "The Instagram account's numbers, read by HQ itself", idempotent: true,
-    description: "STEVE, KEVIN, FORGE (Nova too). Since 17 Nov 2026 HQ reads the badscandal Instagram account itself through Meta's official API (read-only), so nobody opens Instagram in a browser for numbers again (that got the account locked). Gives: connected or not (and why), followers, the newest posts with their numbers at 6 hours, a day and a week (views, reach, likes, saves, shares), the newest comments, the followers' top countries, the RANKING (which posts engage best per view, with the ads that boosted them and the cost per engagement), and the FAN INBOX: comments asking the song's name or where to listen (needs_reply true when nobody of ours has answered: that is for Luke) and repeat fans (the same account on more than one post). Never reply, like, hide or delete a comment. HQ also logs the day's Instagram followers on the desk by itself. Not read-only: a fresh read can use one of the 3 Meta reads an hour, and post + song or our_accounts add/remove save on the desk.",
+    description: "STEVE, KEVIN, FORGE (Nova too). Since 17 Nov 2026 HQ reads the badscandal Instagram account itself through Meta's official API (read-only), so nobody opens Instagram in a browser for numbers again (that got the account locked). Gives: connected or not (and why), followers, the newest posts with their numbers at 6 hours, a day and a week (views, reach, likes, saves, shares), the newest comments, the followers' top countries and the RANKING (which posts engage best per view, with the ads that boosted them and the cost per engagement). Never reply, like, hide or delete a comment. HQ also logs the day's Instagram followers on the desk by itself. Not read-only: a fresh read can use one of the 3 Meta reads an hour, and post + song or our_accounts add/remove save on the desk.",
     inputSchema: obj({ bot: BOT,
-      our_accounts: str("Optional. The list of OUR OWN accounts, whose comments never count (left out of the ranking, the fans' list and needs_reply). list = show it with its changes (anyone). add = leave a handle's comments out (team, family, friends, bots, spam); remove = count that handle's comments again. Only Nova changes it, always with handle and a short reason.", { enum: ["list", "add", "remove"] }),
+      our_accounts: str("Optional. The list of OUR OWN accounts, whose comments never count (left out of the ranking). list = show it with its changes (anyone). add = leave a handle's comments out (team, family, friends, bots, spam); remove = count that handle's comments again. Only Nova changes it, always with handle and a short reason.", { enum: ["list", "add", "remove"] }),
       handle: str('With add or remove: the Instagram handle, like "@name".'),
       reason: str("With add or remove: a short reason (who it is and why), kept in the log with the date."),
       post: str("With song: the post id or the shortcode from its link. Steve, Forge or Nova sets which song this post is. Never guess it from the caption."),
@@ -281,7 +281,6 @@ export const TOOLS = [
       posts: { type: "array", description: "Optional. The day's posts, one fixed window per column. Each: date, hook, views_24h, views_7d, likes, comments, saves, shares, follows, follows_6h, follows_48h, avg_watch, link or video_id, boosted true or false. Leave a number out when you could not read it. Do not send 0 for a number you did not see.", items: { type: "object" } },
       boosts: { type: "array", description: "Steve. Each: link, ad, spend, currency, status, started, follows, engagements, views, link_clicks, as_of. Cost per follow is spend / follows when follows is above 0.", items: { type: "object", properties: { link: { type: "string" }, ad: { type: "string" }, spend: { type: "number" }, currency: { type: "string" }, status: { type: "string" }, started: { type: "string" }, follows: { type: "number" }, engagements: { type: "number" }, views: { type: "number" }, link_clicks: { type: "number" }, as_of: { type: "string" } } } },
       top_videos: { type: "array", description: "YouTube: the top 3 videos that day. Each: title, views, and link or video_id. 3 at most.", items: { type: "object" } },
-      fan_signals: { type: "array", description: "TikTok (Kevin): fan signals, the same idea as the Instagram fan inbox. Each: handle, quote, link, about, engage. 8 at most. Leave one out when you did not see it.", items: { type: "object" } },
       pattern: str("Optional. One line on what worked, for the week card. Only what you actually saw."),
       ad_spend: str("Optional. Ad spend for this platform that day, the amount shown."),
       ad_currency: str("Optional. The currency of ad_spend, a 3-letter code."),
@@ -320,7 +319,7 @@ export const TOOLS = [
       site_note: str("Webmaster only. One line about what the page showed. Needs site_ok."),
       monetisation: str("YouTube only. What Studio shows: on, limited or off. Leave it out when Studio did not show it.") }, ["bot", "date"]) },
   { name: "read_growth", title: "Read growth rows", readOnly: true,
-    description: "STEVE, ATLAS, KEVIN, LAURA (Nova too): the growth rows already on the desk. Read only. Filter with platform, date or song. A missing number was not logged. It is not zero. channel_views is the lifetime total. views is that day's views. YouTube's count is subscribers. TikTok fan_signals are on the TikTok rows. boosts lists a post Steve logged as boosted. how_to_log_a_boost says what to send: link, ad, spend, currency, status.",
+    description: "STEVE, ATLAS, KEVIN, LAURA (Nova too): the growth rows already on the desk. Read only. Filter with platform, date or song. A missing number was not logged. It is not zero. channel_views is the lifetime total. views is that day's views. YouTube's count is subscribers. boosts lists a post Steve logged as boosted. how_to_log_a_boost says what to send: link, ad, spend, currency, status.",
     inputSchema: obj({ bot: BOT, platform: str("Optional. TikTok, Instagram, YouTube or Spotify."), date: str("Optional. One day, YYYY-MM-DD."), song: str("Optional. A song title, for the Songs rows.") }, ["bot"]) },
   { name: "team_board", title: "The whole team right now", readOnly: true,
     description: "Every bot with today's duties (done, to do, late, blocked), its latest update, what it says it is working on, what is waiting on it, and when it last used this desk; every release with its late steps and warnings, and what Spotify for Artists showed in Atlas's last report. For Nova's standup, the 12:00 chase and the 21:00 wrap-up.",
@@ -330,7 +329,7 @@ export const TOOLS = [
     inputSchema: obj({ bot: BOT }, ["bot"]) },
   /* batch 5 (15 Nov 2026): Alfred's SHORT briefing, a separate tool so luke_briefing stays exactly as it is */
   { name: "luke_short_briefing", title: "Luke's short briefing", readOnly: true,
-    description: "For a SHORT message to Luke (Alfred). Three things, ready to say: ad spend against the monthly cap (with the rate and what was not read), the top 3 decisions waiting on Luke by deadline (the soonest first; how many more), and ONE list of everything that needs Luke to sign in (codes, logins, signed-out accounts). It hands over no messages: luke_briefing is the full one. Say it as given; \"not read\" is never 0.",
+    description: "For a SHORT message to Luke (Alfred). Three things, ready to say: ad spend against the monthly cap (with the rate and what was not read), the top 3 questions waiting on Luke by deadline (decisions: the soonest first; how many more), ONE list of everything that needs Luke to sign in (codes, logins, signed-out accounts), and what is on his Home (needs_you_line, for example \"2 questions · 3 notifications\", with the first notifications: things he should know, not answer). It hands over no messages: luke_briefing is the full one. Say it as given; \"not read\" is never 0.",
     inputSchema: obj({ bot: BOT }, ["bot"]) },
   { name: "set_my_card", title: "Say what I am working on", idempotent: true,
     description: "Update your card on the dashboard's Team page. working_on is optional: leave it out to keep what you last said, so you can clear only a blocker (blockers \"\"). needs is what you need and from whom. A blocker not said again for 48 hours is shown as old and drops off the headline: send it again if it still stands.",
@@ -497,17 +496,17 @@ export const TOOLS = [
   { name: "account_health", title: "Read account health", readOnly: true,
     description: "Read only. The account-health picture HQ already has (Instagram, TikTok, YouTube, Spotify, the site). Nothing is fetched from a platform and nothing is written. Steve, Kevin, Laura, Atlas, Drop and Webmaster (Nova too). Use this instead of guessing, and instead of opening the platform in a browser.",
     inputSchema: obj({ bot: BOT }, ["bot"]) },
-  { name: "needs_you", title: "What needs Luke right now (the count on his phone)", readOnly: true,
-    description: "Read only. What is waiting on Luke, counted the way his phone and his app badge count it: total = messages waiting on him (decisions, lyrics and pitch approvals, replies, actions) + Spotify for Artists songs only he can name + his open Yes/No/Edit cards (open; in quiet hours most wait in held_until_morning) + accounts whose health is red. waiting lists each one. Alerts like a late step are not in total. Nothing is changed. Use this to see what is waiting before you ask again.",
+  { name: "needs_you", title: "What is on Luke's Home right now (the count on his phone)", readOnly: true,
+    description: "Read only. What is on Luke's Home, counted the way his phone and his app badge count it: total = questions + notifications. A QUESTION is something only he answers: a message that needs his decision or his reply (lyrics and pitch approvals too), a Yes/No/Edit card (in quiet hours most wait in held_until_morning), a yes a bot is waiting on, a dispute, a Spotify for Artists song only he can name. A NOTIFICATION is something he reads and is not asked to answer: a message that needs an action from him (handle this, a task, a sign-in, access), a late duty HQ chased (HQ closes that one itself once the duty is done), an account whose health is red. waiting lists each one with its group (question or note), questions first. So ask Luke a question only when you need his answer: send_message needs decision or reply. Nothing is changed. Use this to see what is waiting before you ask again.",
     inputSchema: obj({ bot: BOT }, ["bot"]) },
   { name: "read_guide", title: "Read the staff guide", readOnly: true,
     description: "The written guide to this desk: who does what, the daily times, how messages work, the rules that never bend. Read it once when you are first connected, and again whenever Nova says it changed.",
     inputSchema: obj({ bot: BOT }, ["bot"]) },
   { name: "profile_jobs", title: "List the profile images waiting on you", readOnly: true,
-    description: "ATLAS (Spotify, Apple Music, SoundCloud, Deezer, Amazon Music, TIDAL), LAURA (YouTube), KEVIN (TikTok), STEVE (Facebook). Nova sees every job. kind rework = Luke's master is the wrong shape or too small: make an AI version at the exact size, exactly like his (nothing cropped or changed), then profile_rework. kind upload = Luke uploaded and the public profile has no live check since: log in, put it up, screenshot the profile, profile_uploaded result live. kind retry = Luke pressed Try again: do the same now. HQ never logs in and never sends a file to a platform. Reading this list changes nothing.",
+    description: "ATLAS (Spotify, Apple Music, SoundCloud, Deezer, Amazon Music, TIDAL), LAURA (YouTube), KEVIN (TikTok), STEVE (Facebook). Nova sees every job. kind rework = Luke's master is the wrong shape or too small: make an AI version at the exact size, exactly like his (nothing cropped or changed), then profile_rework. kind upload = Luke uploaded and the public profile has no live check since: log in, put it up, screenshot the profile, profile_uploaded result live. kind retry = Luke pressed Try again: do the same now. Every url in the list (master.url, copy_url) is a public link: open it in your browser, it downloads the file. HQ never logs in and never sends a file to a platform. Reading this list changes nothing.",
     inputSchema: obj({ bot: BOT }, ["bot"]) },
   { name: "profile_master", title: "Download a profile master and its target size", readOnly: true,
-    description: "The master Luke uploaded, and the size a platform needs. kind = photo or banner, or slot = the id from profile_jobs (for example spotify-header). url is not public: open it with the same Authorization header you use for the connector. The answer has the exact width and height. HQ never logs in and never sends the file to a platform.",
+    description: "The master Luke uploaded, and the size a platform needs. kind = photo or banner, or slot = the id from profile_jobs (for example spotify-header). url is a public link: open it in your browser, it downloads the file; then upload it. No login, and it always gives Luke's latest upload. copy_url, when it is there, is the copy already at that platform's size. The answer has the exact width and height. HQ never logs in and never sends the file to a platform.",
     inputSchema: obj({ bot: BOT,
       kind: str("Optional. photo or banner, when you want the whole master."),
       slot: str("Optional. The id from profile_jobs, for example youtube-banner. Use this when you are making one platform's file.") }, ["bot"]) },
@@ -577,7 +576,7 @@ const RULES = [
   "Luke approves all money, logins, account settings and public posts, in writing.",
   "Ad spend: USD 1,000 a month for all platforms; warning at 750; everything off at 900.",
   "No pre-save links and no Feature.fm links, ever. No bought or fake engagement.",
-  "Fans: suggestions only. Nobody is contacted without Luke's yes.",
+  "Nobody outside the team is contacted without Luke's yes. Never reply to, like, hide or delete a comment.",
   "Quiet hours 23:00 to 08:00 São Paulo, unless money is at risk.",
 ];
 const BUILT_IN_GUIDE = "The staff guide has not been loaded onto the desk yet. Until it is: call my_day at the start of every run, post_update when you start, finish or get stuck, and follow Nova's briefs. Ask Nova for anything else.";
@@ -673,7 +672,8 @@ function needRows(count, messages) {
   const byId = new Map((messages || []).filter((m) => m && m.id).map((m) => [m.id, m]));
   return (count.items || []).map((x) => {
     const m = (x.kind === "message" || x.kind === "handle") ? byId.get(x.id) : null;
-    const card = { text: x.title || x.text, card: x.type, ...(x.facts && Object.keys(x.facts).length ? { facts: x.facts } : {}), ...(x.recommend ? { recommend: x.recommend } : {}),
+    /* 29 Nov 2026 (Home): group says whether it is a question (Luke answers it) or a note (a notification) */
+    const card = { text: x.title || x.text, card: x.type, group: x.group, ...(x.facts && Object.keys(x.facts).length ? { facts: x.facts } : {}), ...(x.recommend ? { recommend: x.recommend } : {}),
       ...(x.yes ? { yes: x.yes.choice } : {}), ...(x.no ? { no: x.no.choice } : {}), ...(x.email ? { has_email: true } : {}), ...(x.done ? { done_button: true } : {}) };
     if (!m) return { id: x.id, kind: x.kind, from: x.from || x.to || "", ...card, ...(x.href ? { href: x.href } : {}) };
     const { text: _full, ...rest } = short(m);
@@ -850,7 +850,7 @@ async function runTool(tool, args, ctx, read) {
         if (cached && cached.body && !staleBoost) return { ...cached.body, last_read: S.spStamp(cached.at), cached: `This is the read from ${S.spStamp(cached.at)}. It did not use a call.` };
       }
       const v = await IG.igView(ig, now, { spend, boosts });
-      const ourAccounts = { handles: v.own.map((h) => "@" + h), count: v.own.length, note: "Comments from these accounts never count: not in the ranking, the fans' list or needs_reply. The connected account is always on it. Only Nova changes it.",
+      const ourAccounts = { handles: v.own.map((h) => "@" + h), count: v.own.length, note: "Comments from these accounts never count: they are left out of the ranking. The connected account is always on it. Only Nova changes it.",
         changes: (v.ownLog || []).map((x) => ({ on: S.spStamp(x.at), by: x.by, what: `${x.action} @${x.handle}`, reason: x.reason })) };
       const calls_left = await callsLeft(oa !== "list");
       /* v18, 21 Nov 2026 (Steve): one list, our_accounts (own_accounts was the same list again) */
@@ -861,7 +861,7 @@ async function runTool(tool, args, ctx, read) {
       if (v.ranking.notSettled) flags.push("under 10 ranked = not settled");
       if (v.ranking.needSix) flags.push("need 6+ ranked to compare top 3 vs bottom 3");
       if (v.ranking.noClearWinner) flags.push("no clear winner: the top two are within 1 point");
-      const answer = { connected: st.connected, ...(st.connected ? { account: "@" + st.username } : { how: "Luke connects it once in HQ (Growth & Fans › Connect Instagram)." }),
+      const answer = { connected: st.connected, ...(st.connected ? { account: "@" + st.username } : { how: "Luke connects it once in HQ (Profiles › Instagram)." }),
         ...(st.picture ? { profile_picture: st.picture } : {}),
         ...(st.lastError ? { problem: st.lastError } : {}), followers: st.followers, last_read: S.spStamp(now), calls_left,
         posts: v.posts.map(IG.postLine), new_comments: v.comments.slice(0, 20).map(lineOf),
@@ -873,11 +873,6 @@ async function runTool(tool, args, ctx, read) {
           older: v.ranking.older.map(rankLine), waiting: v.ranking.tooFew.map(rankLine), not_ranked_yet: v.ranking.tooFew.length,
           ...(flags.length ? { flags } : {}),
           ads_read: v.ranking.adsAt ? S.spStamp(v.ranking.adsAt) : "not yet (the ads are read hourly with Meta's read-only key)" },
-        needs_reply: v.needsReply.map(lineOf),
-        needs_reply_note: "Questions from fans nobody of ours has answered. Replying goes outside the team: Luke decides and replies. Put them in your update for Luke; never reply yourself.",
-        fan_inbox: { note: "People asking the song's name or where to listen, and people who commented on more than one post. needs_reply true is for Luke: put it in your update for him. Never reply, like, hide or delete a comment.",
-          questions: (v.fanInbox ? v.fanInbox.questions : []).map((q) => ({ needs_reply: q.needsReply, kind: q.kind === "listen" ? "where to listen" : q.kind === "use" ? "using the music" : "song name", when: String(q.at || "").slice(0, 16).replace("T", " "), user: q.user, text: q.text, on: q.postCaption, ...(q.id ? { comment: q.id } : {}), ...(q.link ? { link: q.link } : {}), ...(q.needsReply ? {} : { replied_by: q.repliedBy && q.repliedBy.length ? q.repliedBy.join(", ") : "one of our accounts", replied_at: q.repliedAt || "the time was not on the comment" }) })),
-          repeat_fans: (v.fanInbox ? v.fanInbox.repeats : []).map((r) => ({ needs_reply: r.needsReply, user: r.user, posts: r.posts, comments: r.comments, latest: r.lastText, on: r.postCaption })) },
         our_accounts: oa ? ourAccounts : v.own.map((h) => "@" + h),
         do_not_reply: IG.HIDDEN_HANDLES.map((h) => "@" + h),
         do_not_reply_note: "These accounts are do-not-reply. Never reply, and never count their comments. @liliancardos and @liliancardosomakeup are on this list.",
@@ -1018,7 +1013,7 @@ async function runTool(tool, args, ctx, read) {
           : "not read just now: the team's sheet could not be read" };
     }
     case "log_growth": {
-      const growthKeys = ["followers", "subscribers", "views", "channel_views", "shorts_views", "watch_hours", "monthly_listeners", "brazil_listeners", "best_post", "best_post_link", "song", "streams", "listeners", "saves", "playlist_adds", "video_id", "official_views", "other_views", "views_6h", "follows_6h", "follows_48h", "avg_watch", "avg_watch_6h", "posts", "boosts", "top_videos", "fan_signals", "pattern", "ad_spend", "paid_views", "organic_views"];
+      const growthKeys = ["followers", "subscribers", "views", "channel_views", "shorts_views", "watch_hours", "monthly_listeners", "brazil_listeners", "best_post", "best_post_link", "song", "streams", "listeners", "saves", "playlist_adds", "video_id", "official_views", "other_views", "views_6h", "follows_6h", "follows_48h", "avg_watch", "avg_watch_6h", "posts", "boosts", "top_videos", "pattern", "ad_spend", "paid_views", "organic_views"];
       const hasNumbers = growthKeys.some((k) => args[k] != null && (Array.isArray(args[k]) ? args[k].length > 0 : String(args[k]).trim() !== ""));
       const checkOf = async () => {
         const c = await recordAccountCheck(store, now, roster, { ...args, by: me });
@@ -1027,7 +1022,7 @@ async function runTool(tool, args, ctx, read) {
       /* A status-page check with no follower numbers does not mark a growth duty done. */
       if (!hasNumbers && hasAccountCheck(args)) {
         const c = await recordAccountCheck(store, now, roster, { ...args, by: me });
-        return { saved: !!c.saved, duplicate: !!c.duplicate, account_check: c.summary, shown_on: "badscandal.com/hq, Needs you" };
+        return { saved: !!c.saved, duplicate: !!c.duplicate, account_check: c.summary, shown_on: "badscandal.com/hq, Home" };
       }
       {
         const ws = String(args.workspace || "").trim().toLowerCase();
@@ -1037,7 +1032,7 @@ async function runTool(tool, args, ctx, read) {
       }
       const prev = me !== "Claude" && args.platform && ctx.hq ? await ctx.hq().then((h) => { const g = h && h.growth ? h.growth.find((p) => String(p.platform).toLowerCase() === String(args.platform).trim().toLowerCase()) : null; return g && g.lastDay ? { date: g.lastDay, followers: g.followers } : null; }).catch(() => null) : null;
       const r = await S.logGrowth(store, now, roster, { by: me, date: args.date, platform: args.platform, account: args.account, followers: args.followers, subscribers: args.subscribers, views: args.views, views_date: args.views_date, channel_views: args.channel_views, shorts_views: args.shorts_views, watch_hours: args.watch_hours, monthly_listeners: args.monthly_listeners, brazil_listeners: args.brazil_listeners, best_post: args.best_post, best_post_link: args.best_post_link,
-        video_id: args.video_id, official_views: args.official_views, other_views: args.other_views, views_6h: args.views_6h, follows_6h: args.follows_6h, follows_48h: args.follows_48h, avg_watch: args.avg_watch, avg_watch_6h: args.avg_watch_6h, posts: args.posts, boosts: args.boosts, top_videos: args.top_videos, fan_signals: args.fan_signals, pattern: args.pattern, ad_spend: args.ad_spend, ad_currency: args.ad_currency, paid_views: args.paid_views, organic_views: args.organic_views, ads_read_at: args.ads_read_at,
+        video_id: args.video_id, official_views: args.official_views, other_views: args.other_views, views_6h: args.views_6h, follows_6h: args.follows_6h, follows_48h: args.follows_48h, avg_watch: args.avg_watch, avg_watch_6h: args.avg_watch_6h, posts: args.posts, boosts: args.boosts, top_videos: args.top_videos, pattern: args.pattern, ad_spend: args.ad_spend, ad_currency: args.ad_currency, paid_views: args.paid_views, organic_views: args.organic_views, ads_read_at: args.ads_read_at,
         song: args.song, streams: args.streams, listeners: args.listeners, saves: args.saves, playlist_adds: args.playlist_adds, gaps: args.gaps, duty: args.duty, change: args.change, late_read: args.late_read, correct: args.correct, prev });
       const extra = hasAccountCheck(args) ? await checkOf() : {};
       const fixedWords = r.corrected && r.corrected.length ? r.corrected.map((c) => `${c.date}: ${c.from == null ? "none" : (c.from >= 0 ? "+" : "") + c.from} -> ${(c.to >= 0 ? "+" : "") + c.to}`) : null;
@@ -1046,7 +1041,7 @@ async function runTool(tool, args, ctx, read) {
       return { saved: true, ...(fixedWords ? { changes_fixed: fixedWords } : {}), ...(r.row.change != null && r.row.kind === "growth" ? { change: r.row.change } : {}), ...(r.filled && r.filled.length ? { filled: r.filled } : {}), ...(r.replaced && r.replaced.length ? { corrected: r.replaced } : {}),
         duty: r.duty, ...(r.gapText ? { gaps: r.gapText } : {}), ...(r.row && r.row.boosts ? { boosts_logged: r.row.boosts.length, boosts: r.row.boosts, note: "Saved on this day's growth row. It is not added to the ad cap. record_spend is not used for this." } : {}), ...(r.row && r.row.channel_views != null ? { channel_views_is: "lifetime total, not the day's views" } : {}), ...(r.row && r.row.official_views != null ? { official_views_is: "views that day on the official channel" } : {}), ...(r.row && r.row.gate_6h ? { gate_6h: r.row.gate_6h } : {}),
         ...(r.row && r.row.live && r.row.live.at === new Date(now).toISOString() && r.row.by !== "HQ" ? { later_read: `Kept beside the day's logged number as a later read (${Object.keys(r.row.live).filter((k) => k !== "at").join(", ")}). The logged day stays as it was. Send correct true only if the logged number was wrong.` } : {}),
-        shown_on: "badscandal.com/hq, Growth and Songs", ...extra };
+        shown_on: "badscandal.com/hq, Home and Songs", ...extra };
     }
     case "read_growth": {
       /* The day's best post is a boost when the ranking or an ad names it, even with no posts[] entry. */
@@ -1274,10 +1269,10 @@ async function runTool(tool, args, ctx, read) {
       const counted = { ...desk, notRead: cap && Array.isArray(cap.notRead) ? cap.notRead : [], lukeTasks: (hqAns && hqAns.team && hqAns.team.tasks) || [] };
       const count = C.needsCount(counted, today, now);
       const rows = needRows(count, desk.messages);
-      return { read_only: true, wrote: false, total: count.total, line: count.line, by_kind: count.byKind, quiet_hours: !!board.quiet,
+      return { read_only: true, wrote: false, total: count.total, questions: count.questions, notifications: count.notes, line: count.line, by_kind: count.byKind, quiet_hours: !!board.quiet,
         waiting: rows, open: count.total, needs_you: rows, held_until_morning: board.held || [],
         ...(desk.health ? {} : { accounts_note: "Account health could not be read just now: red accounts are not in total." }),
-        note: "Read only. total is the number on Luke's phone. Nothing was changed." };
+        note: "Read only. total is the number on Luke's phone: questions + notifications. A row with group note is a notification: Luke reads it, he is not asked to answer it. Nothing was changed." };
     }
     case "read_guide": {
       const g = await S.getGuide(store);
@@ -1286,7 +1281,10 @@ async function runTool(tool, args, ctx, read) {
       const current = [
         /* 24 Nov 2026, Luke: money is no longer on HQ. This line wins over the money rules in an older stored guide. */
         "CURRENT MONEY RULE (it wins over any older date in the guide below): HQ no longer handles money. No income, payments, Revolut or income sheet. Stop checking them and delete money tasks. Ad spend stays: record_spend and the USD 1,000 cap.",
-        "GROWTH (19 Nov 2026). Daily numbers are logged on the desk with log_growth and read back with read_growth. They are not written into a Google Sheet. YouTube's count is subscribers, not followers. watch_hours may be a decimal (56.6). A YouTube video may be a video id when there is no https link. official_views and other_views are that day's views. channel_views is the lifetime total. TikTok fan signals go in fan_signals (handle, quote, link), the same idea as the Instagram fan inbox. A missing number is left out. The page says not reported. Do not send a zero you did not see.",
+        /* 29 Nov 2026, Luke: fans are no longer on HQ, and Needs you is Home (questions, then notifications). These win over an older stored guide. */
+        "CURRENT FANS RULE (29 Nov 2026, it wins over anything older in the guide below): fans are no longer on HQ. Do not collect, log or report fans' comments or signals. The instagram tool no longer lists them and log_growth no longer takes them. Never reply to, like, hide or delete a comment. Growth numbers are logged exactly as before.",
+        "HOME (29 Nov 2026). Luke's first screen is Home: questions for him, then notifications. A question is a send_message that needs decision or reply: use it only when you need his answer. needs action is a notification: he reads it and marks it done. A late duty shows there as a notification, not a question, and HQ's own \"still hasn't done\" message closes itself when you finish the duty with post_update done (or the step with release_step done).",
+        "GROWTH (19 Nov 2026). Daily numbers are logged on the desk with log_growth and read back with read_growth. They are not written into a Google Sheet. YouTube's count is subscribers, not followers. watch_hours may be a decimal (56.6). A YouTube video may be a video id when there is no https link. official_views and other_views are that day's views. channel_views is the lifetime total. A missing number is left out. The page says not reported. Do not send a zero you did not see.",
         `RouteNote mail is read from ${S.ROUTE_NOTE_INBOX} (Lilian's mail is forwarded there). A draft to a moderation team is From ${S.MODERATION_FROM}, CC ${S.MODERATION_CC}. HQ does not send the email.`,
       ].join("\n");
       let text = g.text || BUILT_IN_GUIDE;
@@ -1298,7 +1296,7 @@ async function runTool(tool, args, ctx, read) {
       text = text.replace(new RegExp(`\\b${COUNT_WORD}\\s+in all\\b`, "gi"), `${TOOLS.length} tools in all`);
       text = text.replace(new RegExp(`\\b${COUNT_WORD}\\s+tools\\b`, "gi"), `${TOOLS.length} tools`);
       text = text.replace(/\bv\d+,\s*((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+\d{1,2}\s+[A-Z][a-z]{2}\s+20\d{2})\b/g, "first written $1");
-      text = text.replace(/you still write your numbers into the Google Sheets exactly as before[^.]*\./gi, "Growth, Songs and Fans are logged on the desk with log_growth. Read them with read_growth. They are not written into a Google Sheet.");
+      text = text.replace(/you still write your numbers into the Google Sheets exactly as before[^.]*\./gi, "Growth and Songs are logged on the desk with log_growth. Read them with read_growth. They are not written into a Google Sheet.");
       return `${current}\n\n${live}\n\n` + (g.text ? `STAFF GUIDE (stored ${g.at ? g.at.slice(0, 10) : "?"}; the current rules above win)\n\n${text}` : text);
     }
   }
@@ -1493,7 +1491,9 @@ async function runTool(tool, args, ctx, read) {
         if (m.approval) { const st = v.steps.find((x) => x.key === m.approval.what); return (st && st.due) || v.date || ""; }
         return v.date || "";
       };
-      const asks = b.waiting.luke.map((m) => ({ m, due: due(m) }))
+      /* 29 Nov 2026 (Home): decisions are the QUESTIONS only (S.needGroup). A message that is a notification
+         (HQ's "still hasn't done", a bot's "do this") is said under notifications, never as a decision. */
+      const asks = b.waiting.luke.filter((m) => S.needGroup({ kind: "message", needs: m.needs, from: m.from }) === "question").map((m) => ({ m, due: due(m) }))
         .sort((x, y) => (x.due && y.due ? (x.due < y.due ? -1 : x.due > y.due ? 1 : 0) : x.due ? -1 : y.due ? 1 : x.m.at < y.m.at ? -1 : 1));
       const decisions = asks.slice(0, 3).map(({ m, due: d }) => `${m.from}: ${S.lukeLine(m.text) || (m.text.length > 140 ? m.text.slice(0, 139) + "…" : m.text)}` +
         (m.options && m.options.length ? ` [${m.options.join(" / ")}]` : "") + (d ? ` (by ${S.dayWords(d)})` : "") + recWords(m));
@@ -1549,7 +1549,11 @@ async function runTool(tool, args, ctx, read) {
         ...(asks.length > 3 ? { more_decisions: `${asks.length - 3} more waiting on Luke: see the dashboard` } : {}),
         needs_luke_sign_in: plainSign.length ? plainSign : ["nothing"],
         needs_you: need.total,
-        how_to_report: "Short: four lines at most, numbers exactly as given, \"not read\" never as 0." };
+        /* 29 Nov 2026 (Home): the same count in Luke's words, and the first notifications by their short line */
+        needs_you_line: need.line, questions: need.questions,
+        notifications: need.items.filter((x) => x.group === "note").slice(0, 3).map((x) => x.title || x.text),
+        ...(need.notes > 3 ? { more_notifications: `${need.notes - 3} more on Home` } : {}),
+        how_to_report: "Short: four lines at most, numbers exactly as given, \"not read\" never as 0. A notification is said as something to know, never as a question." };
     }
     case "profile_jobs": return P.listProfileJobs(store, now, roster, { by: me });
     case "profile_master": return P.profileMasterFile(store, roster, { by: me, kind: args.kind, slot: args.slot });

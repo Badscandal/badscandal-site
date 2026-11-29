@@ -56,14 +56,17 @@ test("push api: register -> waiting -> unregister", async () => {
   assert.equal((await call("register", { method: "POST", body: DEVICE, headers: { cookie } })).status, 200);
 
   const empty = await (await call("waiting", { headers: { cookie } })).json();
-  assert.deepEqual(empty, { count: 0, items: [] });
+  /* 29 Nov 2026 (Home): the answer also says how many are questions and how many notifications, and the line */
+  assert.deepEqual(empty, { count: 0, questions: 0, notes: 0, line: "You're all caught up", items: [] });
   /* 25 Nov 2026: Ledger and Sheet are off HQ and money asks never reach Needs you, so the made-up asker is an on-HQ bot */ 
   const m = (await S.sendMessage(desk(), Date.now(), S.DEFAULT_ROSTER, { from: "Forge", to: "Luke", text: "Is USD 1,234.56 of ad spend on the label campaign right?", needs: "decision" })).message;
   const w = await (await call("waiting", { headers: { cookie } })).json();
-  assert.deepEqual(w, { count: 1, items: [{ key: "m:" + m.id, kind: "message", id: m.id, text: "Forge asked you to decide something", href: "#messages/" + m.id }] });
+  assert.deepEqual(w, { count: 1, questions: 1, notes: 0, line: "1 question · 0 notifications", items: [{ key: "m:" + m.id, kind: "message", group: "question", id: m.id, text: "Forge asked you to decide something", href: "#messages/" + m.id }] });
   const sample = await (await call("waiting?sample=1", { headers: { cookie } })).json();
   assert.equal(sample.sample, true);
   assert.ok(sample.count >= 2 && sample.items.every((x) => x.key && x.href.startsWith("#")), "the made-up desk has things waiting");
+  assert.equal(sample.count, sample.questions + sample.notes);
+  assert.ok(sample.questions >= 1 && sample.notes >= 1 && sample.items.every((x) => x.group === "question" || x.group === "note"), "the made-up desk has both groups");
 
   const un = await call("unregister", { method: "POST", body: { token: TOKEN }, headers: luke });
   assert.deepEqual(await un.json(), { ok: true });

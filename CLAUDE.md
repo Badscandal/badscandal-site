@@ -2447,6 +2447,7 @@ Luke: "money is not double counted so if something comes to paypal and i send it
 - **The Page through the business portfolio (17 Nov 2026).** Luke reaches the BADSCANDAL Page through the business portfolio, not a direct Page role, so `/me/accounts` answers `{"data": []}` although every permission is granted. `saveFbKey`: (1) a Page with Instagram in `/me/accounts` (its own key if listed); else (2) the known Page `DEFAULT_PAGE_ID` (101630812698451, public; Netlify env `FB_PAGE_ID` overrides, `pageIdFrom`) read with the user key (`id,name,instagram_business_account`); then ONE try for its `access_token`. Got it → only the Page key is kept (`keyType: "page"`, never runs out); refused → the USER key is kept (`keyType: "user"`, `expiresAt` = paste + 60 days) and HQ says "Meta key: expires around <day>, make a new one before then" (`HQLib.igStatusLine`). "Not linked" (`noPage`) ONLY when the Page itself has no `instagram_business_account`; a Page the key can't open is `noPageAccess`. No key is ever printed, logged, put in an address or answered. A brake refusal during the swap still stops everything.
 
 ## Song page tiles (17 Nov 2026, L6, branch hq-song-tiles)
+**29 Nov 2026: the tiles are no longer drawn** (see "Pages and Ads are one page" at the end). `HQLib.songTile` stays as the rule behind the picker's live dot; the server side below is unchanged.
 Webmaster's #15. The Pages tab opens with ONE tile per song page (`#songTiles`, `drawSongTiles()` in js/hq.js, rule `HQLib.songTile`): **Page** (live; "a change is waiting on your yes"; "Going live: …"; red "The last change didn't go live: …" from the newest song_page request for that slug, `board.pageBuilds` = `S.songPages()` + `slug`), **Button** (before the day: Follow on Spotify with the countdown; from it: Listen → the track, or red when the song is out with no track link), **Visitors** (people + Spotify taps + rate for the header's range), **Meta** (THIS page's sends in the range: "Receiving this page's events · last N min ago", red "Meta refused N of M sends (last: …)", or neutral "No Meta events in this range"), **Home card** (on it / should be on it now / on it but the rule says another song: `overview.homeCard {now: homeCardNow(), due: homeCardSong()}`). The tile's dot is the worst line's colour; tapping its title picks that page in the picker below.
 - **Per-page Meta record:** `healthKey` adds a 10th part, the page's slug (`pageOf(body)` in capi.mjs, from the beacon's URL), only when there is one, so a record without a page is exactly as before; `parseHealthKey` reads 9 or 10 parts. `pageHealth(list, days)` (lib/admin.mjs) → per slug `{sends, errors, blocked, lastOk, lastError}`; records from before 17 Nov count for no page. Overview songs gain `track` (has a Spotify track link) and `health`. Tests: `tests/song-tiles.test.mjs`.
 
@@ -2590,3 +2591,62 @@ Luke: make /hq "look modern and cool", the CRT wordmark out ("it looks cheap"). 
 * **No reduced-motion fallbacks on HQ** (rule 3's exception). Safari on the iPhone was not tested by the
   builders (Chrome only): the odometer, chart wipe and release-day edge are the parts to look at there.
 
+
+
+## Home (29 Nov 2026, branch `hq-home`)
+
+Luke: Needs you becomes **Home**; "some things are not questions so they should appear as notifications"; fans and
+Growth & Fans go; "questions … then notifications … then the stats and then the best post card … which should update
+often". Spec and plan: `docs/superpowers/specs/2026-11-29-hq-home-design.md`, `docs/superpowers/plans/2026-11-29-hq-home.md`.
+* **One list, two groups.** `S.waitingOnLuke` gives every item `group: "question" | "note"` (`S.needGroup`), questions
+  first. Question: a bot's decision or reply, a Yes/No card, a bot waiting on a yes, a dispute, a Spotify for Artists
+  song, and HQ's own decisions (needs `decision`). Note: any other HQ message (the duty chase), a bot's `action`,
+  Nova's handle/task, sign-in, access, a red account. `board.needs` = `{ total, questions, notes, line, byKind, items }`;
+  total = questions + notes everywhere (push, badge, needs_you, my_day, briefings say "questions" / "notifications").
+* **Clearing:** ✕ on an HQ message → `/api/staff/resolve`; ✕ on a mark (`a:` too) → `/api/staff/need {choice:"clear"}`
+  (mark only, no message to a bot); Done on a to-do still tells the bot. The duty chase escalation closes itself when
+  the duty or step is done (`postUpdate`, `setStep`, and hourly `S.chaseSettle` in `chaseLate`).
+* **Home, top to bottom** (`HQLook.homeHtml`, drawn by js/hq-phone.js `drawHome`): headline `.pulse-n` "2 questions ·
+  5 notifications" · Questions for you (need cards) · Notifications (`HQLook.noteRowHtml`: server notes, then the page's
+  own `HQLib.attention` alerts with ✕ kept in localStorage `bs_hq_cleared` until their words change) · stats
+  (`HQLib.homeStatsHtml` in js/hq-growth.js: TikTok, Instagram, YouTube, Spotify + Spotify monthly listeners) ·
+  milestones · **Best post right now** (`mondayPick` with no decision, "Instagram read N min ago"; the reader reads
+  hourly and HQ asks every 5-minute refresh) · current release · You answered · Next 7 days · The rest of today.
+* **The red pill** `#homeBadge` on the Home tab = questions + notification rows Home shows (after this device's
+  clears); `hq:home {count}` → js/hq-app.js sends it as the app badge. Hidden at 0.
+* **Gone:** the Growth & Fans tab (`#growth`, `#growth/…`, `#fans` open Home), fans everywhere (Needs you fan items,
+  `needsReply`/`fanInbox` in the reader, the bots' fan tools and `fan_signals`; connector 1.24.0), the account dots on
+  Home. The Instagram connect box is at the bottom of Profiles. The sheet's Fans tab reader in netlify/lib/hq.mjs is
+  still there, unused by the page.
+* **Profile images are public links** (Luke: "i want hq to just save the image so they can download it easily"):
+  `GET /api/staff/profile-file/master-photo|master-banner|slot-<id>` needs no login and downloads as
+  `badscandal-photo-1612x1612.jpg` (`?view=1` inline). Check screenshots `shot-<id>` stay behind the login.
+
+## Pages and Ads are one page (29 Nov 2026, branch `hq-home`)
+
+Luke: "ads and pages should be the same ads just shows the amount spent so let's just move that to the bottom of the
+page … instead of having a live thing at the top … put a green dot here that shows its live … bots and you section
+can be removed and thats where we can put the total ad spend per song, and meta events health can go".
+* **No Ads tab.** Out of the nav, the More sheet, `TABS` / `MORE` (js/hq-shell.js) and Search (`CMD_TABS`; "ads",
+  "cap", "ad spend" find Pages). `ALIAS.ads = "pages"`: `#ads`, `#ads/…` and a kept last tab of ads open Pages.
+* **Pages, top to bottom:** the picker with its live dot · Humans only / Show everyone · the page's numbers (KPIs …
+  Meta can see) · **Ad spend per song** (`#adsSongs` / `#adsSongList`, where Bots & you was) · Visit log · **Total ad
+  spend** (`#adsTotal`: total, platforms, the cap bar, the cap message, Luke's call `#capCall`, display only), last
+  and outside `#pgBody` so it never waits for the picked page's numbers. Both ad cards are still drawn by
+  `drawAdsTop()` in js/hq.js (rule `HQLib.adsBySong`). A Spend tab error shows in `#errAds` at the top of Pages.
+* **The live dot** (`#pickDot` in `label.picker`): green = live, grey = not. Rule `HQLib.pageLive(song, o)` = the old
+  tile's Page line (`HQLib.songTile`, kept for it): "Live" (also with a change waiting on Luke's yes) is green; a
+  change on its way, one that didn't go live, not set up, or nothing read yet is grey; the Home page is always
+  green. Drawn by `drawPickDot()` in js/hq.js (with the overview, when the board answers, when hq-pages fills the
+  picker via `HQ.pickDot`, and on the select's `change`). The three page rows, the three Song pages cards,
+  `drawSongTiles` and `HQLook.siteRows` are gone.
+* **Places on Pages:** `#pages/spend` (the Total ad spend card) and `#pages/adsongs` (Ad spend per song); the shell's
+  `focusSub` jumps to `id="pages-<place>"` (the two cards' headings). Home's cap card and the cap / mismatch / Spend
+  alerts open `#pages/spend`; an ad with no taps, yesterday's cost per tap and Monday's "Ad check" open
+  `#pages/adsongs` (`HQLib.attention`, `weekAhead`, `TAB_HREF`).
+* **Gone from the page:** Meta events health (`#healthCard`, `drawHealth`, `.mstat`; the server still writes and
+  returns `overview.health`, and Data health in the header still has its Meta row) and the Bots & you card with
+  "Don't count this device" (hq-pages no longer calls `POST /api/admin/exclude`; the endpoint, the `bs_nostat`
+  cookie and `?nostat=1` / `?nostat=0` on our pages work as before, so a device already set stays not counted).
+* The bots' `instagram` tool and the reader's "not connected" line say "Profiles › Instagram" (they said Ads).
+* Tests: `tests/hq-pages-ads.test.mjs`. Script list unchanged, cache still `bs-hq-v21`.

@@ -81,7 +81,10 @@ test("songPages hands each request's page slug (the tile matches on it)", async 
   assert.match(src, /address: `badscandal\.com\/\$\{p\.slug\}`, slug: p\.slug,/);
   assert.ok(typeof S.songPages === "function");
 });
-test("the board carries pageBuilds; overview carries track, health and the home card; HQ draws the tiles", () => {
+/* 29 Nov 2026 (Luke: "the information in those cards just repeats everywhere else"): the tiles are no longer drawn.
+   Their rule stays (HQLib.songTile, tested above): its Page line decides the live dot in the Pages picker
+   (HQLib.pageLive, drawn by drawPickDot; tests/hq-pages-ads.test.mjs). The server's part is unchanged. */
+test("the board carries pageBuilds; overview carries track, health and the home card; HQ draws the picker's live dot from them", () => {
   const fn = readFileSync(new URL("../netlify/functions/staff.mjs", import.meta.url), "utf8");
   /* 26 Nov 2026 (speed): the board reads the song pages beside the desk and the sheet, not after them */
   assert.match(fn, /const \[desk, hqAns, pageBuilds\] = await Promise\.all\(\[[^\n]*S\.songPages\(st\.desk, now\)/); assert.match(fn, /pageBuilds, hqRead/);
@@ -90,6 +93,14 @@ test("the board carries pageBuilds; overview carries track, health and the home 
   const cf = readFileSync(new URL("../netlify/functions/capi.mjs", import.meta.url), "utf8");
   assert.match(cf, /const page = pageOf\(body\);/);
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.ok(html.indexOf('id="songTiles"') > html.indexOf('id="pages"'), "the tiles open the Pages tab");
-  assert.match(readFileSync(new URL("../js/hq.js", import.meta.url), "utf8"), /function drawSongTiles\(/);
+  assert.equal(html.includes('id="songTiles"'), false, "the tiles are gone");
+  assert.ok(html.indexOf('id="pickDot"') > html.indexOf('id="pages"'), "the dot is in the Pages picker");
+  const hq = readFileSync(new URL("../js/hq.js", import.meta.url), "utf8");
+  assert.match(hq, /function drawPickDot\(/);
+  assert.match(hq, /L\.pageLive\(s, \{ today: today, now: Date\.now\(\), builds: b && b\.pageBuilds \}\)/);
+  /* the dot is the tile's own Page line: live, live with a change waiting, and not live while one is on its way */
+  const s = song();
+  assert.equal(L.pageLive(s, { today: "2026-11-17", now: NOW, builds: [] }).words, line(L.songTile(s, { today: "2026-11-17", now: NOW, builds: [] }), "Page").text);
+  assert.equal(L.pageLive(s, { today: "2026-11-17", now: NOW, builds: [{ slug: "touchme", state: "waiting on Luke" }] }).live, true);
+  assert.equal(L.pageLive(s, { today: "2026-11-17", now: NOW, builds: [{ slug: "touchme", state: "built by GitHub 11-17 10:02" }] }).live, false);
 });

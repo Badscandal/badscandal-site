@@ -49,7 +49,9 @@ test("google unread days collapse to one line", () => {
   assert.equal(line, "Google not read since 14 Nov (signed out)");
 });
 
-test("needs you counts sign-ins, access, a yes, and a fan reply", () => {
+/* 29 Nov 2026 (Home, Luke: "questions from fans should be removed"): a fan reply is no longer counted; the yes is a
+   question, the sign-in and the access are notifications, and the empty line is "You're all caught up". */
+test("needs you counts sign-ins, access and a yes; a fan reply is not on it any more", () => {
   const desk = {
     messages: [], releases: [], sightings: null, disputes: [],
     cards: {
@@ -61,13 +63,11 @@ test("needs you counts sign-ins, access, a yes, and a fan reply", () => {
     needsReply: [{ id: "fan1", text: "Can we record something together" }],
   };
   const n = needsCount(desk, "2026-11-19", NOW);
-  assert.ok(n.total >= 4, n.line);
-  assert.equal(n.line.includes("Nothing"), false);
-  assert.ok(n.items.some((x) => x.kind === "signin"));
-  assert.ok(n.items.some((x) => x.kind === "access"));
-  assert.ok(n.items.some((x) => x.kind === "yes"));
-  assert.ok(n.items.some((x) => x.kind === "fan"));
-  assert.equal(needsCount({ messages: [], releases: [], disputes: [] }, "2026-11-19", NOW).line, "Nothing needs you");
+  assert.equal(n.total, 3, n.line);
+  assert.equal(n.line, "1 question · 2 notifications");
+  assert.deepEqual(n.items.map((x) => [x.kind, x.group]), [["yes", "question"], ["signin", "note"], ["access", "note"]]);
+  assert.ok(!n.items.some((x) => x.kind === "fan"));
+  assert.equal(needsCount({ messages: [], releases: [], disputes: [] }, "2026-11-19", NOW).line, "You're all caught up");
 });
 
 test("a status note and a future sign-out are not a yes, and Google Ads is one sign-in", async () => {
@@ -157,7 +157,9 @@ test("a no-impact claim is not Watch, and a blank account is not enough data", (
   assert.match(tt.headline, /Not enough data/);
 });
 
-test("needs you includes a fan question stored on Instagram", async () => {
+/* 29 Nov 2026 (Home): it was "needs you includes a fan question stored on Instagram". Fans are off HQ, so a stored
+   comment that asks something never reaches the list, and the desk no longer carries needsReply. */
+test("a fan question stored on Instagram is not on needs you", async () => {
   const d = memoryDesk();
   const ig = { async get(k) {
     if (k === "comments.json") return [{ id: "c1", at: "2026-11-18T12:00:00Z", user: "fan", text: "can I sing with you?", postCaption: "a clip", link: "https://www.instagram.com/p/sample" }];
@@ -166,8 +168,10 @@ test("needs you includes a fan question stored on Instagram", async () => {
   } };
   const desk = await needsDesk(d, NOW, { ig });
   const n = needsCount(desk, "2026-11-19", NOW);
-  assert.ok(n.items.some((x) => x.kind === "fan"));
-  assert.ok(n.total >= 1);
+  assert.equal("needsReply" in desk, false);
+  assert.ok(!n.items.some((x) => x.kind === "fan"));
+  assert.equal(n.total, 0);
+  assert.equal(JSON.stringify(n).includes("sing with you"), false);
 });
 
 test("a working-on line past its day is not labelled late when nothing is late, and a week later it is gone", () => {

@@ -23,7 +23,10 @@ test("Done on a Nova task card takes it off, and it stays off while the sheet st
   const t = items(desk, NOW).find((x) => x.id === "T-77");
   assert.ok(t, "the task is on the list");
   assert.equal(t.kind, "handle");
-  await S.markNeedDone(d, NOW, R, { by: "Luke", key: t.key, to: "Nova", text: "Done" });
+  /* 29 Nov 2026 (Home): a task is a notification with Done and Reply, never a question; Done still tells Nova */
+  assert.deepEqual([t.group, t.type, t.done, t.reply, t.via], ["note", "note", true, true, "mark"]);
+  const told = await S.markNeedDone(d, NOW, R, { by: "Luke", key: t.key, to: "Nova", text: "Done" });
+  assert.equal(told.message.to, "Nova");
   for (const later of [NOW + 1000, NOW + 5 * DAY]) {
     desk = { ...(await needsDesk(d, later, {})), lukeTasks: [TASK] };
     assert.equal(items(desk, later).some((x) => x.id === "T-77"), false, "still off " + (later - NOW) / DAY + " days later");
@@ -62,9 +65,11 @@ test("Done on a sign-in card holds until the bot says it again", async () => {
   let desk = await needsDesk(d, NOW, {});
   const s = items(desk, NOW).find((x) => x.kind === "signin");
   assert.ok(s);
+  assert.equal(s.group, "note"); /* 29 Nov 2026 (Home): a sign-in is a notification */
   await S.markNeedDone(d, NOW, R, { by: "Luke", key: s.key, to: "Forge", text: "Signed in" });
   desk = await needsDesk(d, NOW + 1000, {});
   assert.equal(items(desk, NOW + 1000).some((x) => x.kind === "signin"), false);
+  assert.equal(needsCount(desk, S.spDay(NOW), NOW + 1000).line, "You're all caught up");
   /* Forge writes the blocker again after Luke's Done: it is back */
   await S.setCard(d, NOW + 60000, R, { bot: "Forge", blockers: "Google Ads 111-222-3333 signed out since 24 Nov, still" });
   desk = await needsDesk(d, NOW + 120000, {});
@@ -83,7 +88,7 @@ test("Needs you has no Waiting on others: that list is on Team", () => {
 test("the Messages tab is gone: its address lands on Needs you, and You answered is on Needs you", () => {
   const page = read("hq.html"), shell = read("js/hq-shell.js"), lib = read("js/hq-lib.js");
   assert.equal(/data-tab="messages"/.test(page), false, "not in the rail or the More sheet");
-  assert.match(shell, /TABS = \["today", "songs", "ads", "pages", "growth", "profiles", "releases", "team"\]/);
+  assert.match(shell, /TABS = \["today", "songs", "pages", "profiles", "releases", "team"\]/); /* 29 Nov 2026: Growth & Fans gone (its follower cards are on Home), and Ads (its spend is on Pages) */
   assert.match(shell, /messages: "today"/);
   assert.match(page, /<section class="card view" id="messages" hidden>/);
   const today = page.slice(page.indexOf('id="today"'), page.indexOf('id="weekAhead"'));

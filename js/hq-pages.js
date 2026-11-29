@@ -1,9 +1,14 @@
 /* BADSCANDAL HQ · the Pages section (11 Nov 2026): everything /admin used to show per page. Moved here
    from js/admin.js when /admin became part of /hq (/admin now 301s to /hq). Talks to the SAME,
    unchanged endpoints: GET /api/admin/data (the numbers), GET /api/admin/csv (the visit log
-   download), POST /api/admin/exclude ("Don't count this device"). The login, the range shared with
-   Songs and Ads, and the helpers come from js/hq.js (window.HQ). Hand-rolled: no libraries, charts
-   are plain SVG. Bots are hidden by default ("Show everyone" asks for bots=1; never remembered). */
+   download). The login, the range shared with Songs, and the helpers come from js/hq.js (window.HQ).
+   Hand-rolled: no libraries, charts are plain SVG. Bots are hidden by default ("Show everyone" asks
+   for bots=1).
+   29 Nov 2026 (Luke): the Bots & you card is gone (Ad spend per song took its place, drawn by js/hq.js),
+   and with it this page's "Don't count this device" button. Nothing about the counting changed: a
+   browser already set (the bs_nostat cookie and localStorage flag) is still left out, and
+   ?nostat=1 / ?nostat=0 on any of our pages still sets and clears it. The server keeps
+   POST /api/admin/exclude; this page no longer calls it. */
 (function () {
   "use strict";
   var HQ = window.HQ;
@@ -138,29 +143,10 @@
     try { localStorage.setItem("bs_hq_bots", state.bots ? "1" : "0"); } catch (e) {}
     load(false);
   }
-  $("botsBtn").addEventListener("click", function () { toggleBots(); });
   $("tHumans").addEventListener("click", function () { if (state.bots) toggleBots(false); });
   $("tBots").addEventListener("click", function () { if (!state.bots) toggleBots(true); });
   $("banner").addEventListener("click", function (ev) { if (ev.target.id === "hideBots") toggleBots(false); });
 
-  /* "Don't count this device": the server cookie is the durable part (Safari keeps it), the
-     localStorage flag makes the song pages and the home page mark the visit "me" before it even reaches the server. */
-  function localExcluded() { try { return localStorage.getItem("bs_nostat") === "1"; } catch (e) { return false; } }
-  $("meBtn").addEventListener("click", function () {
-    var on = !(data && (data.excluded || localExcluded()));
-    if (HQ.sample) return; /* the sample never changes this browser */
-    $("meBtn").disabled = true;
-    fetch("/api/admin/exclude", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: on }) })
-      .then(function (r) {
-        $("meBtn").disabled = false;
-        if (r.status === 401) return HQ.authFail({ s: 401, j: {}, u: "/api/admin/exclude" });
-        if (!r.ok) return;
-        try { if (on) localStorage.setItem("bs_nostat", "1"); else localStorage.removeItem("bs_nostat"); } catch (e) {}
-        data.excluded = on;
-        drawBots();
-      })
-      .catch(function () { $("meBtn").disabled = false; });
-  });
   window.addEventListener("resize", function () { if (data) { clearTimeout(window.__rs); window.__rs = setTimeout(drawSeries, 150); } });
 
   /* ---------- render ---------- */
@@ -173,10 +159,12 @@
     $("tBots").classList.toggle("on", state.bots);
     $("botN").textContent = fmt((data.hidden || {}).visits || 0);
     banner(data.bots ? "Showing bots too: every number below includes the " + fmt(data.hidden.visits) + " bot visits. <button class=\"ghost\" id=\"hideBots\" type=\"button\">Humans only</button>" : "", true);
-    drawKpis(); drawFunnel(); drawSeries(); drawBreakdowns(); drawSpeed(); drawMeta(); drawBots(); drawCpt(); fillFilters(); drawLog();
+    /* 29 Nov 2026: the picker's dot says whether the page it now shows is live (js/hq.js drawPickDot) */
+    if (HQ.pickDot) HQ.pickDot();
+    drawKpis(); drawFunnel(); drawSeries(); drawBreakdowns(); drawSpeed(); drawMeta(); drawCpt(); fillFilters(); drawLog();
   }
 
-  /* the cost per tap KPI for the picked page (the full cost-per-tap tables are in Ads) */
+  /* the cost per tap KPI for the picked page (every song's ad spend is further down, in Ad spend per song) */
   function drawCpt() {
     var sp = data.spend;
     $("cptCard").classList.toggle("muted", !(sp && sp.connected && !sp.error));
@@ -361,20 +349,6 @@
     $("mS").textContent = fmt(m.sent);
     $("mN").textContent = fmt(m.notSent);
     $("mC").textContent = m.yes + m.no ? fmt(m.yes) + " / " + fmt(m.no) + " · " + pct(m.yes / (m.yes + m.no), 0) + " allow" : "–";
-  }
-
-  function drawBots() {
-    var hd = data.hidden || { visits: 0, reasons: [] };
-    $("bHidden").textContent = fmt(hd.visits);
-    $("bReasons").innerHTML = hd.reasons.length ? hd.reasons.map(function (r) {
-      return '<div class="keyrow"><span>' + esc(r.label) + "</span><b>" + fmt(r.n) + "</b></div>";
-    }).join("") : '<p class="empty" style="padding:4px 0">None in this period.</p>';
-    $("botsBtn").textContent = state.bots ? "Humans only" : "Show everyone (incl. bots)";
-    $("botsBtn").classList.toggle("on", state.bots);
-    var ex = !!(data.excluded || localExcluded());
-    $("meState").textContent = ex ? "Not counted: your visits on this browser are left out" : "Counted like any visitor";
-    $("meState").classList.toggle("on", ex);
-    $("meBtn").textContent = ex ? "Count this device again" : "Don't count this device";
   }
 
   function fillFilters() {
