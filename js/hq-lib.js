@@ -121,8 +121,11 @@
     "YouTube video scheduled for the release day": "video", "Ads made with Luke, after the release": "ads with Luke", "Spotify Canvas uploaded": "Spotify Canvas" };
   function shortStep(label) { return SHORT[label] || String(label || "").toLowerCase(); }
   /* 24 Nov 2026, Luke: "lets fully remove the money section". No Royalties or Income tab; Spend errors open Ads. */
+  /* 29 Nov 2026 (Luke: "ads and pages should be the same"): the Ads tab is gone. Everything that opened it opens
+     Pages at the part it is about: #pages/spend = the month's ad spend (the last card), #pages/adsongs = Ad spend
+     per song. js/hq-shell.js jumps to the element "pages-" + that word. */
   /* 29 Nov 2026 (Home): the Growth & Fans tab is gone. The follower cards are on Home, and Fans has no page. */
-  var TAB_HREF = { Growth: "#today", Songs: "#songs", Fans: "#today", Releases: "#releases", Tasks: "#team", Spend: "#ads" };
+  var TAB_HREF = { Growth: "#today", Songs: "#songs", Fans: "#today", Releases: "#releases", Tasks: "#team", Spend: "#pages/spend" };
   function metaCur(ov) { return (ov && ((ov.yesterday && ov.yesterday.currency) || (ov.spend && ov.spend.currency))) || "USD"; }
 
   /* "Needs attention": every rule is here. Each item: { key, text, href }.
@@ -170,11 +173,11 @@
     var sheet = o.sheet, ov = o.ov, out = [];
     if (sheet) {
       var c = sheet.money.cap;
-      if (c.status === "lukes_call") out.push({ key: "cap", text: (c.overrideLine || "Past the stop line on Luke's call") + ": " + money(c.spent, c.currency, true) + " of " + fmt(c.amount), href: "#ads", tone: "amber" });
-      else if (c.status === "over") out.push({ key: "cap", text: "Ad spend is over the " + fmt(c.amount) + " cap (" + money(c.spent, c.currency, true) + "): every ad must be off now", href: "#ads" });
-      else if (c.status === "stop") out.push({ key: "cap", text: "Ad spend is past " + fmt(c.stop) + " (" + money(c.spent, c.currency, true) + "): every ad should be off for the rest of the month", href: "#ads" });
+      if (c.status === "lukes_call") out.push({ key: "cap", text: (c.overrideLine || "Past the stop line on Luke's call") + ": " + money(c.spent, c.currency, true) + " of " + fmt(c.amount), href: "#pages/spend", tone: "amber" });
+      else if (c.status === "over") out.push({ key: "cap", text: "Ad spend is over the " + fmt(c.amount) + " cap (" + money(c.spent, c.currency, true) + "): every ad must be off now", href: "#pages/spend" });
+      else if (c.status === "stop") out.push({ key: "cap", text: "Ad spend is past " + fmt(c.stop) + " (" + money(c.spent, c.currency, true) + "): every ad should be off for the rest of the month", href: "#pages/spend" });
       /* 29 Nov 2026 (Home): past the warn line is a heads-up (amber on Home); past the stop line stays red */
-      else if (c.status === "warn") out.push({ key: "cap", text: "Ad spend is past " + fmt(c.warn) + " (" + money(c.spent, c.currency, true) + " of " + fmt(c.amount) + ")", href: "#ads", tone: "amber" });
+      else if (c.status === "warn") out.push({ key: "cap", text: "Ad spend is past " + fmt(c.warn) + " (" + money(c.spent, c.currency, true) + " of " + fmt(c.amount) + ")", href: "#pages/spend", tone: "amber" });
       (sheet.releases || []).forEach(function (r) {
         if (r.daysToGo != null && r.daysToGo < 0) return;
         /* a desk release says what its lateness MEANS in its warnings (below), never the bare step twice */
@@ -196,22 +199,22 @@
         });
       });
       var src = sheet.money.metaSource;
-      if (src && src.from === "meta" && src.mismatch && src.mismatch.length) out.push({ key: "mismatch", text: "The sheet's Meta spend differs from Meta on " + plural(src.mismatch.length, "day"), href: "#ads" });
+      if (src && src.from === "meta" && src.mismatch && src.mismatch.length) out.push({ key: "mismatch", text: "The sheet's Meta spend differs from Meta on " + plural(src.mismatch.length, "day"), href: "#pages/spend" });
     }
     var k = (ov && ov.metaKey) || (sheet && sheet.metaKey);
     if (k && k.state === "expired") out.push({ key: "key", text: "The Meta key has expired: make a new one", href: "#health" });
     else if (k && k.state === "error") out.push({ key: "key", text: "Meta can't be read: " + k.text.replace(/^Meta key: /, ""), href: "#health" });
     if (ov && ov.recent) {
       (ov.recent.ads7 || []).forEach(function (a) {
-        if (a.currency === "USD" && a.spend >= 10 && !a.taps) out.push({ key: "ad:" + a.ad, text: "“" + a.ad + "” spent " + money(a.spend, "USD") + " in 7 days with no real Spotify taps", href: "#ads" });
+        if (a.currency === "USD" && a.spend >= 10 && !a.taps) out.push({ key: "ad:" + a.ad, text: "“" + a.ad + "” spent " + money(a.spend, "USD") + " in 7 days with no real Spotify taps", href: "#pages/adsongs" });
       });
       var ds = ov.recent.days || [], y = ds[ds.length - 1], cur = metaCur(ov);
       if (y && y.spend != null) {
-        if (!y.taps && y.spend >= 10 && cur === "USD") out.push({ key: "ytaps", text: "Yesterday " + money(y.spend, cur) + " was spent with no real Spotify taps", href: "#ads" });
+        if (!y.taps && y.spend >= 10 && cur === "USD") out.push({ key: "ytaps", text: "Yesterday " + money(y.spend, cur) + " was spent with no real Spotify taps", href: "#pages/adsongs" });
         else if (y.taps && y.spend) {
           var base = ds.slice(0, -1).filter(function (x) { return x.taps && x.spend; }).map(function (x) { return x.spend / x.taps; });
           var med = base.length >= 3 ? median(base) : null, yc = y.spend / y.taps;
-          if (med != null && yc > 2 * med) out.push({ key: "cpt", text: "Cost per tap yesterday was " + money(yc, cur) + ", more than double the usual " + money(med, cur), href: "#ads" });
+          if (med != null && yc > 2 * med) out.push({ key: "cpt", text: "Cost per tap yesterday was " + money(yc, cur) + ", more than double the usual " + money(med, cur), href: "#pages/adsongs" });
         }
       }
     }
@@ -1673,6 +1676,18 @@
     var tone = lines.some(function (x) { return x.tone === "bad"; }) ? "bad" : lines.some(function (x) { return x.tone === "warn"; }) ? "warn" : "ok";
     return { id: id, title: s.title, address: "badscandal.com/" + id, tone: tone, lines: lines };
   }
+  /* 29 Nov 2026 (Luke: "instead of having a live thing at the top … put a green dot here that shows its live … so
+     each song i switch between shows it's live"): the dot in the Pages picker. The same rule the Song pages cards
+     used, their Page line: live = "Live" (also with a change waiting on his yes). A change on its way or one that
+     didn't go live, a page not set up, or nothing read yet = not said to be live (grey). The home page is the site
+     itself. s = an overview song (or { id: "home" }), o as songTile's. -> { live, cls, words } */
+  function pageLive(s, o) {
+    if (s && s.id === "home") return { live: true, cls: "livedot", words: "Live" };
+    if (!s || !s.id) return { live: false, cls: "livedot off", words: "Not live" };
+    var line = songTile(s, o).lines[0] || {};
+    var live = /^Live\b/.test(String(line.text || ""));
+    return { live: live, cls: live ? "livedot" : "livedot off", words: String(line.text || "Not live") };
+  }
   /* v18 (21 Nov 2026, Forge): "RISING +10%" said what it is compared with */
   function trendPill(s) {
     if (!s) return null;
@@ -1769,8 +1784,9 @@
      picks the best matches for what was typed: accents and capitals don't count, a match at the start
      beats one inside, and nothing typed shows what waits on Luke first. */
   /* 29 Nov 2026 (Home): Needs you is Home (questions, notifications, the follower numbers); Growth & Fans is gone */
-  var CMD_TABS = [["today", "Home", "today needs you questions notifications followers growth briefing start"], ["songs", "Songs", "spotify streams tracks disputes"], ["ads", "Ads", "meta cap spend cost tap"],
-    ["pages", "Pages", "visits page counter people"],
+  var CMD_TABS = [["today", "Home", "today needs you questions notifications followers growth briefing start"], ["songs", "Songs", "spotify streams tracks disputes"],
+    /* 29 Nov 2026: no Ads tab; its words find Pages, where the ad spend is now */
+    ["pages", "Pages", "visits page counter people ads ad spend meta cap cost tap"],
     ["profiles", "Profiles", "profile photo banner header cover instagram reader"],
     ["releases", "Upcoming", "releases pipeline new song"], ["team", "Team", "bots duties staff"]]; /* 25 Nov 2026: no Messages tab */
   function cmdNorm(v) { var s = String(v == null ? "" : v); try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {} return s.toLowerCase().replace(/\s+/g, " ").trim(); }
@@ -2444,7 +2460,7 @@
       if (isDay(switchDay) && switchDay >= today && switchDay < end)
         items.push({ date: switchDay, kind: "card", title: "Home card switches to " + due.title, href: "#songs", id: due.slug || "" });
     }
-    for (var i = 0; i < 7; i++) { var d = plusDays(today, i); if (new Date(d + "T12:00:00Z").getUTCDay() === 1) items.push({ date: d, kind: "ads", title: "Ad check", href: "#ads", id: "" }); }
+    for (var i = 0; i < 7; i++) { var d = plusDays(today, i); if (new Date(d + "T12:00:00Z").getUTCDay() === 1) items.push({ date: d, kind: "ads", title: "Ad check", href: "#pages/adsongs", id: "" }); }
     var kindOrder = { release: 0, card: 1, ads: 2 };
     items.sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? -1 : 1;
@@ -2586,7 +2602,7 @@
      { key: print of the text it had }; a new text shows again). Each: { key: "x:" + the alert's key, local,
      print, tone: red | amber, title, href, where } */
   var HOME_SKIP = { msgs: 1, spotify: 1 };
-  var HOME_PLACE = { "#ads": "Ads", "#team": "Team", "#releases": "Upcoming", "#songs": "Songs", "#pages": "Pages", "#profiles": "Profiles", "#health": "Data health" };
+  var HOME_PLACE = { "#team": "Team", "#releases": "Upcoming", "#songs": "Songs", "#pages": "Pages", "#profiles": "Profiles", "#health": "Data health" };
   function dutyOwner(a) { var m = /^(.+?)'s duty is /.exec(String((a && a.text) || "")); return m ? m[1] : ""; }
   function chasedByHQ(owner, serverNotes) {
     var o = String(owner || "").toLowerCase();
@@ -2617,7 +2633,7 @@
     return s.questions.length + s.notes.length + clientNotes(attention, s.notes, cleared).length;
   }
 
-  return { rankParts: rankParts, songTile: songTile, igStatusLine: igStatusLine, igPostNumbers: igPostNumbers, artistLines: artistLines, preflightLine: preflightLine, sixWeeks: sixWeeks, pitchBlock: pitchBlock, recommendLines: recommendLines, recommendedOption: recommendedOption, releaseTrouble: releaseTrouble, navPad: navPad, signoutWords: signoutWords, growthWhen: growthWhen, ago: ago, spMs: spMs, releaseWords: releaseWords, releaseDetail: releaseDetail, healthRows: healthRows, healthState: healthState, median: median, change: change, money: money, attention: attention, briefing: briefing, capCallMessage: capCallMessage, capCallPace: capCallPace, capCallOn: capCallOn, capCallQuestion: capCallQuestion, offHqLine: offHqLine, staleDoneNote: staleDoneNote,
+  return { rankParts: rankParts, songTile: songTile, pageLive: pageLive, igStatusLine: igStatusLine, igPostNumbers: igPostNumbers, artistLines: artistLines, preflightLine: preflightLine, sixWeeks: sixWeeks, pitchBlock: pitchBlock, recommendLines: recommendLines, recommendedOption: recommendedOption, releaseTrouble: releaseTrouble, navPad: navPad, signoutWords: signoutWords, growthWhen: growthWhen, ago: ago, spMs: spMs, releaseWords: releaseWords, releaseDetail: releaseDetail, healthRows: healthRows, healthState: healthState, median: median, change: change, money: money, attention: attention, briefing: briefing, capCallMessage: capCallMessage, capCallPace: capCallPace, capCallOn: capCallOn, capCallQuestion: capCallQuestion, offHqLine: offHqLine, staleDoneNote: staleDoneNote,
     snapshot: snapshot, changesSince: changesSince, tiles: tiles, adsBySong: adsBySong, summaryText: summaryText, shortStep: shortStep, day: day,
     slug: slug, workerLabel: workerLabel, sortWorkers: sortWorkers, workerView: workerView, dutyWhen: dutyWhen, workerCounts: workerCounts, seenLine: seenLine, connectorLine: connectorLine,
     novaMessage: novaMessage, liveFeed: liveFeed, spWhen: spWhen, waitLabel: waitLabel, needWords: needWords, reportParts: reportParts, siteCheckLine: siteCheckLine, composeNames: composeNames,

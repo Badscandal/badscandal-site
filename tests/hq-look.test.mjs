@@ -124,10 +124,14 @@ test("the best post card names the song, not the caption; the upload strip needs
   assert.equal(V.uploadSlots(Array.from({ length: 7 }, (_, i) => ({ hour: i, followers: i + 1 }))).length, 7);
 });
 
-test("a song page row is green when nothing is wrong, and lyrics compare line by line", () => {
-  const rows = V.siteRows([{ id: "papermoon", title: "Paper Moon", address: "badscandal.com/papermoon", lines: [{ label: "Page", text: "Live", tone: "ok" }] }]);
-  assert.equal(rows[0].ok, true);
-  assert.equal(rows[0].state, "Ready");
+/* 29 Nov 2026 (Luke): the page rows at the top of Pages ("/papermoon · Ready · Live") are gone, and V.siteRows with
+   them. Whether a page is live is the dot in the Pages picker now: HQLib.pageLive (tests/hq-pages-ads.test.mjs). */
+test("a live song page is a green dot in the picker (the page rows are gone), and lyrics compare line by line", async () => {
+  await import("../js/hq-lib.js");
+  assert.equal(V.siteRows, undefined);
+  const live = globalThis.HQLib.pageLive({ id: "papermoon", title: "Paper Moon", date: "2026-11-06", track: true }, { today: "2026-11-29", builds: [] });
+  assert.equal(live.live, true);
+  assert.equal(live.cls, "livedot");
   const diff = V.lyricsDiff("one\ntwo", "one\nthree");
   assert.equal(diff.ready, true);
   assert.ok(diff.rows.some((r) => r.kind === "del" && r.text === "two"));

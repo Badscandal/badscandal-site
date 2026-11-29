@@ -24,7 +24,11 @@ test("/hq has no Money section", () => {
   const page = fs.readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   assert.doesNotMatch(page, /<section[^>]*\bid="money"/);
   assert.doesNotMatch(page, /id="(errMoney|incomeBody|songPL|moneyTable|moneyDetail)"/);
-  assert.match(page, /\bid="ads"/, "the Ads section stays");
+  /* 29 Nov 2026 (Luke: "ads and pages should be the same"): the Ads section itself is gone; what the ads cost (per song,
+     then the month's total with the cap) is on Pages. It was "the Ads section stays". */
+  assert.doesNotMatch(page, /\bid="ads"/);
+  const pages = page.slice(page.indexOf('<section class="card view pg" id="pages">'));
+  assert.match(pages.slice(0, pages.indexOf("</section>")), /id="adsSongList"[^]*id="adsTotal"/, "the ad spend stays, on Pages");
 });
 
 test("no income tool on the connector, for anyone; record_spend stays", () => {

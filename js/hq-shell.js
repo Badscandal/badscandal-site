@@ -10,14 +10,17 @@
      on Needs you, and so is "You answered". #messages and #messages/<id> (push alerts, old links) land there. */
   /* 29 Nov 2026 (Luke): Needs you is Home (its id stays "today", so #today and every link keep working), and
      the Growth & Fans tab is gone: its follower cards are on Home. */
-  var TABS = ["today", "songs", "ads", "pages", "profiles", "releases", "team"];
-  /* ads sits behind More on the phone; releases and team are on the bar (18 Nov 2026). 24 Nov 2026 (Luke):
-     Rights and Money are gone, and Songs takes Money's place on the bar. The desktop rail lists every tab. */
-  var MORE = ["ads", "pages", "profiles"];
+  /* 29 Nov 2026 (Luke: "ads and pages should be the same"): the Ads tab is gone. What the ads cost is on Pages
+     (per song, then the month's spend at the bottom), and #ads opens Pages. */
+  var TABS = ["today", "songs", "pages", "profiles", "releases", "team"];
+  /* pages and profiles sit behind More on the phone; releases and team are on the bar (18 Nov 2026). 24 Nov 2026
+     (Luke): Rights and Money are gone, and Songs takes Money's place on the bar. The desktop rail lists every tab. */
+  var MORE = ["pages", "profiles"];
   /* addresses that moved. 29 Nov 2026: #growth, #growth/<anything> and #fans (old links, bookmarks, a kept
      "last tab") open Home: route() looks at the first part of the address only, so a deeper one lands too. */
   /* 24 Nov 2026: #rights and #money (removed) land on Home, and #disputes on Songs' disputes */
-  var ALIAS = { growth: "today", fans: "today", rights: "today", money: "today", disputes: "songs/disputes", messages: "today" };
+  /* 29 Nov 2026: #ads and #ads/<anything> open Pages, and so does a kept "last tab" of ads */
+  var ALIAS = { growth: "today", fans: "today", ads: "pages", rights: "today", money: "today", disputes: "songs/disputes", messages: "today" };
   var KEY = "bs_hq_tab";
 
   function tabFromHash() {
@@ -67,6 +70,7 @@
     if (!t) {
       var last = "today";
       try { last = localStorage.getItem(KEY) || "today"; } catch (e) {}
+      if (ALIAS[last]) last = ALIAS[last]; /* a tab that moved since this device last opened HQ */
       if (TABS.indexOf(last) < 0) last = "today";
       history.replaceState(null, "", location.pathname + location.search + "#" + last);
       t = last;

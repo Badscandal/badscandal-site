@@ -436,22 +436,6 @@
     return rows.map(function (x) { return { hour: x.hour, day: x.day || "", n: x.n, shade: x.n / max }; });
   }
 
-  function siteRows(tiles) {
-    return (tiles || []).filter(function (t) { return t && t.id && t.id !== "home"; }).map(function (t) {
-      var bad = (t.lines || []).filter(function (l) { return l && l.tone === "bad"; });
-      var page = (t.lines || []).filter(function (l) { return l && l.label === "Page"; })[0];
-      return {
-        path: "/" + t.id,
-        title: t.title || t.id,
-        address: t.address || ("badscandal.com/" + t.id),
-        state: bad.length ? "Needs a look" : "Ready",
-        ok: !bad.length,
-        detail: bad.map(function (l) { return l.text; }),
-        ago: (page && page.text) || ""
-      };
-    });
-  }
-
   function lyricsDiff(before, after) {
     if (before == null || after == null || before === "" || after === "") return { ready: false, line: "No earlier version to compare." };
     var a = String(before).replace(/\r\n/g, "\n").split("\n");
@@ -625,7 +609,7 @@
     sparkSvg: sparkSvg, decisionStack: decisionStack, waitingOnYou: waitingOnYou, releaseRows: releaseRows, releaseTimeline: releaseTimeline, readinessBox: readinessBox,
     lyricsState: lyricsState, adsPins: adsPins, runningNow: runningNow, creativePlot: creativePlot,
     songVisits: songVisits,
-    bestPostHtml: bestPostHtml, noteView: noteView, noteRowHtml: noteRowHtml, uploadSlots: uploadSlots, siteRows: siteRows, lyricsDiff: lyricsDiff, lukeSees: lukeSees,
+    bestPostHtml: bestPostHtml, noteView: noteView, noteRowHtml: noteRowHtml, uploadSlots: uploadSlots, lyricsDiff: lyricsDiff, lukeSees: lukeSees,
     homeHtml: homeHtml, kpiHtml: kpiHtml
   };
   api.needCardHtml = needCardHtml; api.needFacts = needFacts; api.needEmailText = needEmailText; /* v18 */

@@ -457,14 +457,15 @@ function navPage(o = {}) {
   const nav = new El("nav", { id: "nav", cls: "nav" });
   const today = new El("a", { cls: "t bar1", left: 6, y: 6, width: 72, h: 56, attrs: { "data-tab": "today", "aria-current": "page" } });
   const songs = new El("a", { cls: "t bar4", left: 222, y: 6, width: 72, h: 56, attrs: { "data-tab": "songs" } });
-  const ads = new El("a", { cls: "t x", left: 0, y: 0, width: 0, h: 0, attrs: { "data-tab": "ads" } }); /* behind More on the phone */
+  /* 29 Nov 2026: the tab behind More was "ads" here; the Ads tab is gone, Pages is one that still sits there */
+  const pages = new El("a", { cls: "t x", left: 0, y: 0, width: 0, h: 0, attrs: { "data-tab": "pages" } }); /* behind More on the phone */
   const more = new El("button", { cls: "nav-more", left: 294, y: 6, width: 72, h: 56 });
   const ind = new El("i", { cls: "nav-ind" });
-  nav.add(today, songs, ads, more, ind);
+  nav.add(today, songs, pages, more, ind);
   p.ids.nav = nav;
-  return Object.assign(p, { nav, today, songs, ads, more, ind });
+  return Object.assign(p, { nav, today, songs, pages, more, ind });
 }
-const setCurrent = (p, el) => { [p.today, p.songs, p.ads].forEach((a) => a.removeAttribute("aria-current")); el.setAttribute("aria-current", "page"); p.more.classList.toggle("on", el === p.ads); };
+const setCurrent = (p, el) => { [p.today, p.songs, p.pages].forEach((a) => a.removeAttribute("aria-current")); el.setAttribute("aria-current", "page"); p.more.classList.toggle("on", el === p.pages); };
 
 test("one sliding pill in the nav, behind the items, never read out", () => {
   const nav = PAGE.slice(PAGE.indexOf('<nav class="nav" id="nav"'), PAGE.indexOf("</nav>"));
@@ -510,8 +511,8 @@ test("on the rail the pill moves down the list; a tab behind More lights the Mor
   setCurrent(p, p.songs);
   p.fire("hq:view", { tab: "songs" });
   assert.match(p.ind.style.transform, /translateX\(8px\) translateY\(120px\)/);
-  setCurrent(p, p.ads); /* no box on the phone: it lives in the More sheet */
-  p.fire("hq:view", { tab: "ads" });
+  setCurrent(p, p.pages); /* no box on the phone: it lives in the More sheet */
+  p.fire("hq:view", { tab: "pages" });
   assert.match(p.ind.style.transform, /translateX\(294px\)/, "the More button");
 });
 
