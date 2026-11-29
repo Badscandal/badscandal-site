@@ -266,6 +266,8 @@ async function api(req, context, path) {
     const cap = hqAns && hqAns.money && hqAns.money.cap;
     counted.notRead = cap && Array.isArray(cap.notRead) ? cap.notRead : [];
     counted.lukeTasks = (hqAns && hqAns.team && hqAns.team.tasks) || [];
+    /* 29 Nov 2026 (Songs): the sheet's songs, so a dispute whose song is on no card becomes a notification */
+    counted.sheetSongs = S.sheetSongTitles(hqAns);
     const needs = C.needsCount(counted, S.spDay(now), now);
     const body = { ...S.board(desk, now, hqAns && hqAns.team ? hqAns : null, { artworkUrl: artworkUrlFor }), pageBuilds, hqRead: !!(hqAns && hqAns.team), accountHealth, needs, ...(auto ? { auto } : {}), keys: { bots: !!Netlify.env.get("STAFF_BOT_KEY"), claude: !!Netlify.env.get("STAFF_CLAUDE_KEY") } };
     lap.total = Date.now() - t0;
@@ -303,6 +305,14 @@ async function api(req, context, path) {
       return json(200, { ok: true, message: r.message, settled: r.settled });
     }
     if (path === "resolve" && req.method === "POST") return json(200, { ok: true, message: await S.resolveMessage(st.desk, now, roster, { id: a.id, by: me, note: a.note }) });
+    /* 29 Nov 2026 (Songs): Luke's "Mark released" on a song's page: { id or song, spotify_link, on?, unmark? }.
+       His login only (Claude's key gets 403: the bots confirm through mark_released). The same rule as the tool. */
+    if ((path === "released" || path === "release/released") && req.method === "POST") {
+      if (role !== "luke") return json(403, { error: "Only Luke marks a song released from the page" });
+      const r = await S.markReleased(st.desk, now, roster, { by: "Luke", id: a.id, song: a.song, spotify_link: a.spotify_link, on: a.on, unmark: a.unmark === true });
+      const sightings = await S.getSightings(st.desk).catch(() => null);
+      return json(200, { ok: true, id: r.id, title: r.title, out: r.out, outState: r.outState, changed: r.changed, release: S.releaseView(r.release, S.spDay(now), { sightings }) });
+    }
     if (path.startsWith("release") && req.method === "POST") {
       const sightings = await S.getSightings(st.desk).catch(() => null);
       const view = (r) => S.releaseView(r, S.spDay(now), { sightings });

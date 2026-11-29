@@ -746,7 +746,13 @@ function answersOf(x) {
      setStep done or skipped -> that release step (clearChase)
      the hourly job   -> every open chase message whose duty or step is done by now, whatever its day
                          (chaseSettle: the sheet's "done" has no write of its own on the desk)
-   Closing never fails the write it follows. A duty that is blocked stays: it is still not done. */
+   Closing never fails the write it follows. A duty that is blocked stays: it is still not done.
+
+   29 Nov 2026 (Songs): a song whose release day was YESTERDAY and that nobody has confirmed out joins the chase,
+   ONCE (that day only), under the key u:<release id>: Nova is reminded to confirm it with mark_released and the
+   Spotify link; 2 hours later HQ tells Luke (Nova's own lateness goes to him). Home already shows "<Song> isn't
+   confirmed out yet" (waitingOnLuke), so that message is not a second notification there. markReleased closes
+   it (clearChase), and so does the hourly pass once the song is out, cancelled, moved or gone. */
 const CHASE_FROM = "07:00", CHASE_UNTIL = "22:00", CHASE_AFTER = 2 * 3600000;
 const CHASE_DONE = "done by the bot";
 const looseId = (a, b) => { const x = low(a), y = low(b); return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x)); };
@@ -783,6 +789,13 @@ function chaseDone(key, o) {
     for (const g of groups) for (const x of g.items || []) if (String(x.id || x.task) === k.slice(2)) return x.status === "done";
     return null;
   }
+  if (k.startsWith("u:")) {
+    const all = o.allReleases || o.releases;
+    if (!all) return null;
+    const r = all.find((x) => x && x.id === k.slice(2));
+    if (!r) return o.allReleases ? true : null; /* the whole desk was passed and the song is not on it any more */
+    return (r.outState || outStateOf(r, o.today || spDay(o.now == null ? Date.now() : o.now)).outState) !== "unconfirmed";
+  }
   if (k.startsWith("s:")) {
     const all = o.allReleases || o.releases;
     if (!all) return null;
@@ -799,7 +812,7 @@ function chaseDone(key, o) {
 export async function chaseSettle(store, now, o = {}) {
   const closed = [];
   for (const m of o.messages || []) {
-    if (!m || m.from !== "HQ" || !m.chase || !isOpen(m) || chaseDone(m.chase, o) !== true) continue;
+    if (!m || m.from !== "HQ" || !m.chase || !isOpen(m) || chaseDone(m.chase, { ...o, now }) !== true) continue;
     try { if (await closeChase(store, now, m.id)) closed.push(m.id); } catch {}
   }
   return closed;
@@ -826,6 +839,13 @@ export async function chaseLate(store, now, roster, o = {}) {
         remind: `Reminder: "${st.label}" for ${r.title} was due ${dayWords(st.due)} and isn't done yet. Do it now and mark it with release_step (done, with the link), or blocked with exactly what stops you.` });
     }
   }
+  /* 29 Nov 2026 (Songs): the day after its release day, a song nobody confirmed out. Nova is chased, once. */
+  for (const r of o.releases || []) {
+    if (r.status !== "scheduled" || r.outState !== "unconfirmed" || !isDay(r.date) || addDays(r.date, 1) !== day || !active.has("Nova")) continue;
+    items.push({ key: `u:${r.id}`, bot: "Nova", label: `Nova: ${r.title}: not confirmed out`, what: `the check that ${r.title} is out`, due: dayWords(r.date),
+      remind: `Reminder: ${r.title} had its release day on ${dayWords(r.date)} and nobody has confirmed it is out. Check that it is live on Spotify, then confirm it with mark_released and the Spotify link (https://open.spotify.com/track/...). You, Drop, Atlas or Webmaster can mark it. If it is not out, tell Luke on the desk why.`,
+      escalate: `${r.title} still isn't confirmed out (release day ${dayWords(r.date)}), 2 hours after HQ's reminder to Nova. If it is live, mark it released on its page in Songs with the Spotify link; if not, check on Nova.` });
+  }
   if (!items.length) return out;
   /* claim first, then send: what this run will send is decided in one write */
   const plan = await mutate(store, `chase/${day}.json`, {}, (doc) => {
@@ -844,7 +864,7 @@ export async function chaseLate(store, now, roster, o = {}) {
       else {
         const to = it.bot === "Nova" ? "Luke" : "Nova";
         const sent = await sendMessage(store, now, roster, { from: "HQ", to, needs: "action", about: it.bot === "Nova" ? "" : it.bot, chase: it.key, chaseBot: it.bot,
-          text: `${it.bot} still hasn't done ${it.what}${it.due ? ` (due ${it.due})` : ""}, 2 hours after HQ's reminder. ` + (to === "Nova" ? `Chase ${it.bot}, or tell Luke if it needs him.` : "Nova is the one who resets and chases the duties: check on her.") });
+          text: it.escalate || `${it.bot} still hasn't done ${it.what}${it.due ? ` (due ${it.due})` : ""}, 2 hours after HQ's reminder. ` + (to === "Nova" ? `Chase ${it.bot}, or tell Luke if it needs him.` : "Nova is the one who resets and chases the duties: check on her.") });
         out.escalated.push(it.label);
         /* the entry keeps the message's id, so the bot's own "done" can close it at once (clearChase) */
         const id = sent && sent.message && sent.message.id;
@@ -2047,7 +2067,8 @@ export function setGuide(store, now, text) {
    dated back from the release day when Luke sends it to the team. The form on /hq, the connector's
    tools and the "still missing" list are all built from these two lists, so a field is added in ONE
    place. A release is "draft" (Luke is still filling it), "scheduled" (sent; the steps have dates)
-   or "cancelled". "Released" is never stored: it is a scheduled release whose day has come. */
+   or "cancelled". Until 29 Nov 2026 "released" was never stored (a scheduled release whose day had come);
+   since then it is a state somebody confirms, kept as r.out (see "Released" at outStateOf). */
 const F = (key, label, short, kind, group, o = {}) => ({ key, label, short, kind, group, required: !!o.required, requiredWhen: o.requiredWhen || null, showWhen: "showWhen" in o ? o.showWhen : o.requiredWhen || null, neededBy: o.neededBy || "",
   choices: o.choices || [], hint: o.hint || "", fill: o.fill || [], max: o.max || (kind === "line" ? 200 : kind === "link" ? 400 : 1000) });
 /* group = where the /hq form shows it: deal | files | stores | lyrics | pitch | later | notes.
@@ -2154,7 +2175,7 @@ export function packFieldView(f, pack, steps, o = {}) {
   const pitchSkip = pitchSkipped && f.neededBy === "pitch";
   const forNext = !!(o.nextKey && (requiredNow(f, pack) || f.neededBy === o.nextKey));
   const state = shown ? "" : routeSkip || pitchSkip ? "not needed" : trackDue(f, o) ? "missing (required)" : forNext && requiredNow(f, pack) ? "missing for next step" : requiredNow(f, pack) ? "missing (required)" : forNext ? "missing for next step" : f.neededBy ? `missing (needed for "${(STEP[f.neededBy] || {}).label || f.neededBy}")` : "optional";
-  return { field: f.key, label: f.label, value: shown, ...(state ? { state } : {}), ...(doneOn ? { done_on: doneOn } : {}), filled_by: f.fill.length ? f.fill.join(" or ") + " (or Luke)" : "Luke" };
+  return { field: f.key, label: f.label, value: shown, ...(state ? { state } : {}), ...(doneOn ? { done_on: doneOn } : {}), filled_by: f.fill.length ? f.fill.join(" or ") + " (or Luke)" : LUKE_FIELDS.includes(f.key) ? "Luke" : "Luke (any bot may correct it with release_fill)" };
 }
 /* my_day schedule: never cut mid-word, never a past date, never a step that is already done (18 Nov 2026) */
 export const MONDAY_SCHEDULE = "Steve and Kevin say WHY the top 3 beat the bottom 3 in one update at 10:00. Nova then sends Luke one recommendation on where the ad money goes next.";
@@ -2645,6 +2666,33 @@ function dealNews(r, by, moved) {
    has passed is recorded this way when it is sent. */
 const outAlready = (r, today) => !!r.alreadyOut || (r.status === "draft" && isDay(r.date) && r.date < today);
 
+/* ---------- Released (29 Nov 2026, Songs; Luke: "released means it's out bots should be able to trigger that") ----------
+   "Released" is a state somebody confirms, not a date passing. A release sent to the team is one of:
+     coming       its release day is still ahead
+     unconfirmed  its release day is today or past and nobody has confirmed it is out
+     out          confirmed: r.out = { on, by, link, at } (markReleased: Drop, Atlas, Webmaster, Nova or Luke), or
+                  the live step is done with a Spotify link (on the step or in the pack) and its day has come, or
+                  it was recorded as already out, or it went to the distributor before HQ and its day has come
+   A draft or a cancelled release is never unconfirmed or out here (the page shows those by their status).
+   dayCame keeps the old meaning of the view's `released` ("the day has come") for the rules that need it. */
+export const SPOTIFY_TRACK_LINK = /^https:\/\/open\.spotify\.com\/(intl-[a-z]+\/)?track\/([A-Za-z0-9]{10,30})/;
+export const RELEASE_MARKERS = ["Drop", "Atlas", "Webmaster", "Nova", "Luke"];
+export const RELEASE_UNMARKERS = ["Nova", "Luke"];
+const onSpotify = (v) => /^https:\/\/open\.spotify\.com\//.test(String(v || ""));
+const outRecord = (r) => (r && r.out && typeof r.out === "object" && isDay(r.out.on) ? { on: r.out.on, by: r.out.by || "", link: r.out.link || "", at: r.out.at || null } : null);
+export function outStateOf(r, today) {
+  const date = r && isDay(r.date) ? r.date : null;
+  const sent = !!r && r.status === "scheduled";
+  const dayCame = sent && !!date && date <= today;
+  const out = sent ? outRecord(r) : null;
+  const pack = (r && r.pack) || {};
+  const live = sent && dayCame && (r.steps || []).some((s) => s.key === "live" && s.status === "done" && (onSpotify(s.link) || onSpotify(pack.spotifyTrack)));
+  const how = !sent ? "" : out ? "marked" : r.alreadyOut ? "alreadyOut" : live ? "live" : dayCame && pack.prehq === "Yes" ? "prehq" : "";
+  return { outState: how ? "out" : dayCame ? "unconfirmed" : "coming", out, dayCame, how };
+}
+/* the day has come: the new field, or the old boolean on a view made before it existed */
+const viewDayCame = (v) => (v && v.dayCame != null ? !!v.dayCame : !!(v && v.released));
+
 /* L7 (18 Nov 2026): the Spotify editorial pitch, as HQ shows it. HQ never pitches and never calls
    Spotify. Atlas sends the pitch in Spotify for Artists and records the day; after release he records
    each editorial playlist he sees there. Status is not pitched, pitched (with the day), or missed
@@ -2806,9 +2854,10 @@ export function releaseView(r, today, o = {}) {
   const open = steps.filter((s) => !finished(s));
   /* next = the first open step someone can work on now (a waiting one only when nothing else is open) */
   const next = open.find((s) => !s.waiting) || open[0] || null;
-  const released = r.status === "scheduled" && !!date && date <= today;
+  /* 29 Nov 2026 (Songs): released = somebody confirmed it is out; dayCame = its day has come (the old `released`) */
+  const os = outStateOf(r, today);
   const v = { id: r.id, title: r.title, date, status: r.status, weekday: date ? WEEKDAY[new Date(date + "T12:00:00Z").getUTCDay()] : null, dateWords: dayWords(date),
-    daysToGo: date ? daysBetween(today, date) : null, released, tight: !!r.tight, alreadyOut: !!r.alreadyOut, sentWithout: Array.isArray(r.sentWithout) ? r.sentWithout : null,
+    daysToGo: date ? daysBetween(today, date) : null, released: os.outState === "out", dayCame: os.dayCame, outState: os.outState, out: os.out, outHow: os.how, tight: !!r.tight, alreadyOut: !!r.alreadyOut, sentWithout: Array.isArray(r.sentWithout) ? r.sentWithout : null,
     createdAt: r.createdAt || null, createdBy: r.createdBy || "", updatedAt: r.updatedAt || null, sentAt: r.sentAt || null,
     pack: Object.fromEntries(PACK_FIELDS.filter((f) => filled(pack[f.key])).map((f) => [f.key, pack[f.key]])),
     deal: dealOf(r),
@@ -2855,7 +2904,9 @@ export function whereWords(v, today) {
   }
   if (v.alreadyOut) return `Already out (${v.dateWords || "no date"}): recorded for its deal`;
   const n = `${v.counts.done} of ${v.counts.total} steps done`;
-  if (v.released) return (v.daysToGo === 0 ? "Out today" : `Out since ${v.dateWords}`) + " · " + n;
+  if (v.released) return (v.daysToGo === 0 ? "Out today" : `Out since ${(v.out && dayWords(v.out.on)) || v.dateWords}`) + " · " + n;
+  /* 29 Nov 2026 (Songs): its day has come and nobody has confirmed it is out */
+  if (viewDayCame(v)) return (v.daysToGo === 0 ? "Release day today" : `Release day was ${v.dateWords}`) + ": not confirmed out yet · " + n;
   const x = v.next;
   if (!x) return `All ${v.counts.total} steps done · out ${v.dateWords}`;
   /* blocked before late (11 Nov 2026, review): "late" pointed at Drop when the step waits on Luke's cover */
@@ -2942,7 +2993,7 @@ export function warningsOf(v, sightings, today) {
   if (isLabel && !filled(v.pack.split)) out.push({ kind: "split", rank: 5, text: `A label release with no split recorded: write down who owns what${v.pack.label ? ` (us and ${v.pack.label})` : ""}` });
   /* count from the day it was uploaded to the distributor, never from the day it was added to the desk
      (18 Nov 2026 night test). No upload day: no "sent late" line. */
-  if (!v.released && v.date) {
+  if (!viewDayCame(v) && v.date) {
     const hist = (v.store && v.store.history) || [];
     const uploaded = [...hist].reverse().find((x) => x && x.status === "uploaded" && isDay(x.on));
     const stepUp = (v.steps || []).find((s) => s.key === "upload" && isDay(s.doneOn));
@@ -3620,7 +3671,15 @@ export async function removeRelease(store, now, roster, a) {
 }
 
 /* who may fill a field: Luke and Claude anything; Nova whatever any bot may fill; a bot its own */
-const mayFill = (f, by) => by === "Luke" || by === "Claude" || (f.fill.length && (by === "Nova" || f.fill.includes(by)));
+/* 29 Nov 2026 (Songs, Luke: "bots should be able to update these cards fully"): a field with no owner (the cover,
+   the master, the store details, the pitch notes...) may now be corrected by any bot, so a card never waits on
+   Luke for a detail a bot can see. What stays Luke's (LUKE_FIELDS; a bot asks with propose_release and he says
+   yes): whose song it is and the deal (ownership is money), the master itself (a wrong link sends the wrong
+   audio to the stores), his lyrics, his three switches and his own ad notes. The title and the release day
+   were never pack fields: propose_release too. */
+export const LUKE_FIELDS = ["kind", "label", "split", "distributor", "deal", "wav", "lyrics", "videoPitch", "thisIs", "adplan", "prehq"];
+export const botFillable = (f) => !!f && (f.fill.length > 0 || !LUKE_FIELDS.includes(f.key));
+const mayFill = (f, by) => by === "Luke" || by === "Claude" || (f.fill.length ? by === "Nova" || f.fill.includes(by) : !LUKE_FIELDS.includes(f.key));
 export const fieldsFor = (bot) => PACK_FIELDS.filter((f) => mayFill(f, bot)).map((f) => f.key);
 
 /* a bot fills ONE field it is responsible for (Drop the ISRC, Verse the lyrics...) */
@@ -3629,7 +3688,8 @@ export async function fillRelease(store, now, roster, a) {
   const key = Object.keys(FIELD).find((k) => low(k) === low(a.field));
   if (!key) { const mine = fieldsFor(by); fail(`"${clean(a.field, 40)}" is not a field of the release pack.` + (mine.length ? ` You can fill: ${mine.join(", ")}.` : " There is no field for you to fill.")); }
   const f = FIELD[key];
-  if (!mayFill(f, by)) fail(`${f.short} is filled by ${f.fill.length ? f.fill.join(" or ") + " (or Nova, Luke or Claude)" : "Luke or Claude only"}, not by you. If it is wrong or missing, send ${f.fill.length ? f.fill[0] : "Luke"} a message.`, "not_allowed");
+  if (!mayFill(f, by)) fail(f.fill.length ? `${f.short} is filled by ${f.fill.join(" or ")} (or Nova, Luke or Claude), not by you. If it is wrong or missing, send ${f.fill[0]} a message.`
+    : `${f.short} is filled by Luke or Claude only, not by you. If it is wrong or missing, ask Luke with propose_release (he says yes with one tap), or send Luke a message.`, "not_allowed");
   const value = packValue(key, a.value);
   if (!value) fail(`value is empty. Write the ${f.short} itself.`);
   if (key === "storeStatus" && value === "rejected") fail("A rejection needs RouteNote's reason: use store_status with status rejected and the reason. Nothing was saved.");
@@ -3709,6 +3769,62 @@ export async function setStep(store, now, roster, a) {
   /* 29 Nov 2026: a step done (or skipped) takes HQ's "still hasn't done" notification with it */
   if (changed && finished(st)) await clearChase(store, now, (key) => key === `s:${r.id}:${st.key}`);
   return r;
+}
+
+/* 29 Nov 2026 (Songs, Luke: "released means it's out bots should be able to trigger that"): somebody who saw
+   the song live confirms it is out, with its Spotify track link. Drop, Atlas, Webmaster, Nova, or Luke from the
+   song's page. Stored as r.out = { on, by, link, at }; the link is kept in its plain form
+   (https://open.spotify.com/track/<id>, whatever country or share code it was copied with) and fills the pack's
+   Spotify track link when that is empty.
+     the same link again          nothing changes (changed: false)
+     another link (or another on) corrects the mark; the pack's link follows when it was the one this mark filled
+     unmark: true                 Nova or Luke only: takes a mistaken mark off (the pack's link stays)
+   Refused: a draft or a cancelled release, and a song whose release day is still ahead (an early release is a
+   change of the release day first, which is Luke's yes). The steps are not touched: an open one still shows.
+   Returns { ok, id, title, out, outState, changed, release }. */
+export async function markReleased(store, now, roster, a) {
+  const by = whoIs(a.by, roster, { people: true });
+  const unmark = a.unmark === true;
+  if (!RELEASE_MARKERS.includes(by)) fail(`Only ${joinWords(RELEASE_MARKERS.filter((n) => n !== "Luke"))} (or Luke, on the song's page) confirm that a song is out. If you saw it live, tell Nova. Nothing was saved.`, "not_allowed");
+  if (unmark && !RELEASE_UNMARKERS.includes(by)) fail("Only Nova or Luke can take a released mark off. If a song was marked by mistake, tell Nova. Nothing was saved.", "not_allowed");
+  const today = spDay(now), at = new Date(now).toISOString();
+  const given = clean(a.spotify_link, 400);
+  const m = SPOTIFY_TRACK_LINK.exec(given);
+  if (!unmark && !given) fail("spotify_link is needed: the song's own Spotify track link, https://open.spotify.com/track/... , copied from Spotify once the song is live. Nothing was saved.");
+  if (!unmark && !m) fail("spotify_link must be the song's Spotify TRACK link: it starts with https://open.spotify.com/track/ (not an album, an artist, a playlist or a pre-save page). Nothing was saved.");
+  const link = m ? `https://open.spotify.com/track/${m[2]}` : "";
+  const on = a.on != null && String(a.on).trim() ? clean(a.on, 10) : "";
+  if (on && !isDay(on)) fail("on must be the day it came out, written YYYY-MM-DD, for example 2026-11-27. Nothing was saved.");
+  if (on && on > today) fail(`on can't be in the future (${dayWords(on)}). Nothing was saved.`);
+  const out = await mutate(store, REL_KEY, [], (list) => {
+    const r = findRelease(list, a.id || a.song, { drafts: by === "Luke" });
+    if (r.status === "cancelled") fail(`${r.title} was cancelled. Nothing was saved.`);
+    if (r.status !== "scheduled") fail(`${r.title} has not been sent to the team yet, so it can't be marked released. Nothing was saved.`);
+    if (unmark) {
+      if (!r.out) return { skip: true, value: { release: r, changed: false } };
+      delete r.out; r.updatedAt = at;
+      logIt(r, at, by, `${by} took the released mark off`);
+      return { value: { release: r, changed: true } };
+    }
+    if (!r.alreadyOut && isDay(r.date) && r.date > today) fail(`${r.title}'s release day is ${dayWords(r.date)}: it can't be marked released before that day. If it really came out early, the release day changes first: propose_release with the new day, and Luke says yes. Nothing was saved.`);
+    const was = r.out && typeof r.out === "object" ? r.out : null;
+    const day = on || (was && isDay(was.on) ? was.on : isDay(r.date) ? r.date : today);
+    if (was && was.link === link && was.on === day) return { skip: true, value: { release: r, changed: false } };
+    r.pack = r.pack || {};
+    if (!filled(r.pack.spotifyTrack) || (was && r.pack.spotifyTrack === was.link)) r.pack.spotifyTrack = link;
+    r.out = { on: day, by, link, at };
+    r.updatedAt = at;
+    logIt(r, at, by, was ? `${by} corrected the released mark: out ${dayWords(day)}` : `${by} marked it released: out ${dayWords(day)}`);
+    return { value: { release: r, changed: true } };
+  });
+  const r = out.release;
+  if (out.changed && !unmark && !PEOPLE.includes(by)) {
+    try { await postUpdate(store, now, roster, { bot: by, status: "info", message: `${r.title}: marked released (out ${dayWords(r.out.on)})`, link: r.out.link }, { release: r.id }); } catch {} /* the mark is saved; a full live log must not undo it */
+  }
+  const state = outStateOf(r, today).outState;
+  /* HQ's "still isn't confirmed out" goes with it */
+  if (state !== "unconfirmed") await clearChase(store, now, (key) => key === `u:${r.id}`);
+  return { ok: true, id: r.id, title: r.title, out: outRecord(r), outState: state, changed: out.changed, release: r };
 }
 
 /* L7 (18 Nov 2026): Atlas records a pitch he already sent, or an editorial playlist he saw in Spotify
@@ -4815,7 +4931,8 @@ export function answeredByLuke(messages, seen, now) {
   return out.sort((a, b) => (a.reply.at < b.reply.at ? 1 : -1)).slice(0, 10);
 }
 /* releases for /hq: coming ones first (soonest first), then the ones that are out (newest first),
-   cancelled last; 20 at most */
+   cancelled last; 20 at most. 29 Nov 2026 (Songs): a song whose day has come and nobody has confirmed out
+   is NOT out: it stays with the coming ones (released = confirmed out). */
 function releaseOrder(views) {
   const rank = (v) => (v.status === "cancelled" ? 2 : v.released ? 1 : 0);
   return views.slice().sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? ((a.date || "") < (b.date || "") ? 1 : -1) : ((a.date || "9") < (b.date || "9") ? -1 : (a.date || "9") > (b.date || "9") ? 1 : 0)));
@@ -4863,6 +4980,38 @@ export function disputeWaits(items) {
     id: c.id, kind: "dispute", from: c.owner || "", to: "Luke", needs: "decision", status: c.status,
     song: c.song || "", platform: c.platform || "", text: disputeNeedText(c), at: c.waitingSince || c.updatedAt || c.createdAt || "",
   }));
+}
+/* ---------- disputes on the song cards (29 Nov 2026, Songs: the disputes list is gone) ----------
+   An open case = not resolved, not ignored, not a TEST. Its song is found the way the page finds it: the same
+   title without accents, case, spaces or signs (songKey; a release keeps its id when it is renamed, so both the
+   id and the title count). */
+const caseOpen = (c) => !!c && !!c.id && !testCase(c) && c.status !== "resolved" && c.status !== "ignored";
+const caseKey = (c) => c.songKey || songKey(c.song) || "~" + low(c.song).replace(/\s+/g, " ").trim();
+const caseRelease = (c, releases) => {
+  const k = caseKey(c);
+  const hits = (releases || []).filter((r) => r && r.workspace !== "label" && (r.id === k || songKey(r.title) === k));
+  return hits.find((r) => r.status !== "cancelled") || hits[0] || null;
+};
+/* { <release id, or the title's key for a song that is not a desk release>: [case views] }, open cases only */
+export function disputesBySong(disputes, releases) {
+  const by = new Map();
+  for (const c of (Array.isArray(disputes) ? disputes : []).slice(0, 80)) {
+    if (!caseOpen(c)) continue;
+    const rel = caseRelease(c, releases), key = rel ? rel.id : caseKey(c);
+    by.set(key, (by.get(key) || []).concat(caseOut(c)));
+  }
+  return Object.fromEntries(by);
+}
+/* the titles of the songs the sheet knows (its Songs and Releases tabs), or null when the sheet was not read */
+export function sheetSongTitles(hq) {
+  if (!hq || (!Array.isArray(hq.songs) && !Array.isArray(hq.releases))) return null;
+  return [...(hq.songs || []).map((x) => x && x.song), ...(hq.releases || []).map((x) => x && (x.song || x.title))].filter(Boolean).map(String);
+}
+/* open cases whose song is on no card. sheetSongs must be a list (null = not read: nothing is said). */
+export function lostCases(disputes, releases, sheetSongs) {
+  if (!Array.isArray(sheetSongs)) return [];
+  const known = new Set(sheetSongs.map((t) => songKey(t)).filter(Boolean));
+  return (Array.isArray(disputes) ? disputes : []).filter((c) => caseOpen(c) && !caseRelease(c, releases) && !known.has(caseKey(c)));
 }
 /* the bot who opened a TEST case can delete it. A real case is never deleted from here. */
 export async function deleteCase(store, now, roster, a) {
@@ -5058,13 +5207,13 @@ function taskPrint(text) {
    29 Nov 2026 (Home): choice "clear" is the ✕ on a notification: the mark is recorded and NOTHING is sent to
    a bot (no `to`, no text needed). A red account ("a:" key) can only be cleared, there is nobody to answer.
    "fan:" keys are gone with the fan items. */
-export const NEED_MARK_KEYS = /^(sign|acc|yes|t|a):/;
+export const NEED_MARK_KEYS = /^(sign|acc|yes|t|a|u|dn):/; /* 29 Nov 2026 (Songs): u: a song not confirmed out, dn: a dispute that matches no song */
 export async function markNeedDone(store, now, roster, a) {
   const by = whoIs(a.by, roster, { people: true });
   if (by !== "Luke") fail("Only Luke answers his own asks. Nothing was saved.", "not_allowed");
   const key = clean(a.key, 200);
   const clear = low(a.choice) === "clear";
-  if (!NEED_MARK_KEYS.test(key) || (!clear && /^a:/.test(key))) fail("key must be the item's key from the Home list. Nothing was saved.");
+  if (!NEED_MARK_KEYS.test(key) || (!clear && /^(a|u|dn):/.test(key))) fail("key must be the item's key from the Home list. Nothing was saved.");
   const at = new Date(now).toISOString();
   const mark = (choice) => mutate(store, NEED_DONE_KEY, { marks: {} }, (doc) => {
     const marks = doc && doc.marks && typeof doc.marks === "object" ? doc.marks : {};
@@ -5121,6 +5270,8 @@ export function waitingOnLuke(desk, today, now = null) {
   for (const m of waitingOn(desk.messages || [], "Luke")) {
     if (!ASKS[m.needs]) continue;
     if (offNeeds(m.from, m.text, off)) continue;
+    /* 29 Nov 2026 (Songs): HQ's "still isn't confirmed out" is the same thing as the song's own notification below */
+    if (m.from === "HQ" && /^u:/.test(String(m.chase || ""))) continue;
     const from = clean(m.from, 40);
     let kind = "message", text = `${from} ${ASKS[m.needs]}`;
     /* Nova's "handle this" / "contact me" is its own card. The answer still goes back to Nova. */
@@ -5160,6 +5311,20 @@ export function waitingOnLuke(desk, today, now = null) {
   /* a dispute waiting on Luke, or solved and waiting for him to confirm (19 Nov 2026). TEST cases stay off this list. */
   for (const c of disputeWaits(desk.disputes)) {
     out.push({ key: "d:" + c.id, kind: "dispute", id: c.id, text: c.text, href: "#songs/" + c.id, at: c.at || null });
+  }
+  /* 29 Nov 2026 (Songs): from the day AFTER its release day, a song nobody has confirmed out is a notification.
+     It leaves by itself once it is marked released (or its live step is done with the Spotify link). */
+  for (const r of desk.releases || []) {
+    if (!r || r.status !== "scheduled" || !isDay(r.date) || r.date >= today || outStateOf(r, today).outState !== "unconfirmed") continue;
+    out.push({ key: "u:" + r.id, kind: "unconfirmed", id: r.id, text: `${clean(r.title, 80)} isn't confirmed out yet`, href: "#songs/" + r.id, at: null });
+  }
+  /* a dispute whose song is on no card (not a release on the desk, not a song in the sheet) would be lost now
+     that the disputes list is gone: a notification. Only when the caller read the sheet's songs (desk.sheetSongs,
+     like lukeTasks); a case already waiting on Luke is a question above and is not said twice. */
+  for (const c of lostCases(desk.disputes, desk.releases, desk.sheetSongs)) {
+    if (out.some((x) => x.key === "d:" + c.id)) continue;
+    const place = clean(stripSecure(c.platform || ""), 40);
+    out.push({ key: "dn:" + c.id, kind: "dispute-nosong", id: c.id, text: `${place || "A"} case for "${clean(stripSecure(c.song || ""), 60)}" matches no song on HQ`, href: "#songs/" + c.id, at: null });
   }
   const nowMs = now == null ? Date.now() : Number(now);
   for (const x of lukeExtraNeeds(desk, nowMs)) out.push(x);
@@ -5251,6 +5416,8 @@ export function board(desk, now, hq, o = {}) {
     /* L5: RouteNote's inbox is not connected until Luke signs it in. */
     mail: routeNoteMailSource(),
     disputes: { items: (Array.isArray(desk.disputes) ? desk.disputes : []).slice(0, 80).map(caseOut) },
+    /* 29 Nov 2026 (Songs): the open cases of each song, for the line on its card */
+    disputesBySong: disputesBySong(desk.disputes, desk.releases),
     contentIdeas: contentIdeasView(desk.contentIdeas),
     connector: { botsOn: desk.config.botsOn, changedAt: desk.config.changedAt, lastUsed: lastSeen ? { bot: lastSeen[0], at: lastSeen[1].at, tool: lastSeen[1].tool } : null,
       connected: staff.filter((w) => w.connected).length, total: staff.length, claudeSeen: desk.seen.Claude ? desk.seen.Claude.at : null },
@@ -5311,7 +5478,7 @@ export function checkReport({ desk, hq, hqState, now }) {
     if (late.length === 1) problems.push(`${v.title}: ${late[0].label} is late (${late[0].owner}, due ${dayWords(late[0].due)})`);
     else if (late.length) problems.push(`${v.title}: ${late.length} steps late: ` + late.map((st) => `${st.key} (${st.owner}, due ${dayWords(st.due)})`).join(", "));
     for (const w of warn) problems.push(`${v.title}: ${w.text}`);
-    if (v.released) continue;
+    if (viewDayCame(v)) continue; /* 29 Nov 2026: was `released`, which now means confirmed out */
     const soon = {};
     for (const m of v.missing) {
       const st = v.steps.find((x) => x.key === m.neededBy);

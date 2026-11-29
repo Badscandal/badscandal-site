@@ -635,7 +635,7 @@ test("the deal changed after sending: Drop is told once, an upload already start
 test("small wording: release_step says Upcoming; 'started the song'; a blocked next step says blocked; a pitch too late has no 'until it does'", async () => {
   const d = memoryDesk();
   const r = await sent(d, "Words", "2026-12-11");
-  assert.equal((await call(d, "release_step", { bot: "Drop", song: "Words", step: "upload", status: "working" })).shown_on, "badscandal.com/hq, Upcoming and the live log");
+  assert.equal((await call(d, "release_step", { bot: "Drop", song: "Words", step: "upload", status: "working" })).shown_on, "badscandal.com/hq, Songs and the live log"); /* 29 Nov 2026 (Songs): Upcoming is inside the Songs tab now */
   assert.match(r.log[0].what, /^Luke started the song for Fri 11 Dec$/);
   const w = warn(made("2026-11-17", "2026-11-01"));
   assert.ok(w.includes("Not showing in Spotify for Artists yet, 5 days before release"), w.join("\n"));
