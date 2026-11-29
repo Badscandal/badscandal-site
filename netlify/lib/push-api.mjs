@@ -3,7 +3,9 @@
 
      POST /api/hq/push/register   {token, platform, env, app, tz} -> {ok:true}   a device for alerts
      POST /api/hq/push/unregister {token}                         -> {ok:true}   (logging out in the app)
-     GET  /api/hq/push/waiting                                     -> {count, items:[{key, kind, id, text, href}]}
+     GET  /api/hq/push/waiting                                     -> {count, questions, notes, line, items:[{key, kind, group, id, text, href}]}
+                                  (29 Nov 2026, Home: count = questions + notes; line = "2 questions · 3 notifications";
+                                  each item's group is "question" or "note")
      POST /api/hq/push/test                                        -> {ok, sent}  one test alert to every device
      POST /api/hq/push/key        {key, keyId}                     -> {ok:true}   WRITE-ONLY: the Apple push key
                                   when it can't go in the Netlify env; checked by importing it, kept at
@@ -13,7 +15,7 @@
    writes and answers /waiting from the made-up desk. Logic: netlify/lib/push.mjs, netlify/lib/apns.mjs. */
 import { importPushKey, KEY_BLOB, pushKeyFromText, TEAM_ID } from "./apns.mjs";
 import { registerDevice, sendTest, unregisterDevice } from "./push.mjs";
-import { spDay, waitingOnLuke } from "./staff.mjs";
+import { needSplit, needWords, spDay, waitingOnLuke } from "./staff.mjs";
 import { needsDesk, sampleNeedsDesk } from "./needs.mjs";
 import { sampleDesk } from "./staff-sample.mjs";
 
@@ -27,8 +29,9 @@ async function bodyOf(req) {
   try { const v = JSON.parse(text || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; }
 }
 const waitingOut = (desk, now) => {
-  const items = waitingOnLuke(desk, spDay(now), now).map(({ key, kind, id, text, href }) => ({ key, kind, id, text, href }));
-  return { count: items.length, items };
+  const items = waitingOnLuke(desk, spDay(now), now).map(({ key, kind, group, id, text, href }) => ({ key, kind, group, id, text, href }));
+  const { questions, notes } = needSplit(items);
+  return { count: items.length, questions, notes, line: needWords(questions, notes, { both: true }) || "You're all caught up", items };
 };
 
 /* o: { store: () => the staff desk store, env: (name) => value, now, send? } */

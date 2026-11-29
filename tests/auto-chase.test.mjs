@@ -72,7 +72,8 @@ test("quiet hours and paused bots: nothing", async () => {
   const paused = R.map((b) => (b.name === "Kevin" ? { ...b, state: "paused" } : b));
   assert.deepEqual((await S.chaseLate(d, at("10:00"), paused, { hq })).nudged, []);
   /* no sheet read and no releases: nothing, no error */
-  assert.deepEqual(await S.chaseLate(d, at("10:00"), R, {}), { nudged: [], escalated: [] });
+  /* 29 Nov 2026 (Home): the answer also lists the chase messages HQ closed because the work is done (none here) */
+  assert.deepEqual(await S.chaseLate(d, at("10:00"), R, {}), { nudged: [], escalated: [], cleared: [] });
 });
 test("the hourly job runs it; the bots are told", () => {
   const js = readFileSync(new URL("../netlify/functions/pushhourly.mjs", import.meta.url), "utf8");

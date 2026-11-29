@@ -169,9 +169,14 @@ export function needsHeader(cards) {
      account  accounts whose health is red, and the HQ connection when it is down
    The same list is the phone's pulse, Today's "N things waiting on you", the app badge and the push alerts,
    and js/hq-look.js needTotal() is the same rule for an offline copy. Alerts (late steps, the cap, quiet
-   bots...) are NOT in it: the phone calls those "to check". */
+   bots...) are NOT in it: the page adds those to its own Notifications list.
+
+   29 Nov 2026 (Home, Luke: "some things are not questions so they should appear as notifications"): the count
+   stays ONE number, total = questions + notes, and each item says which it is (group: "question" | "note",
+   decided in S.needGroup; questions come first). A note has type "note" with done / reply (need-cards.mjs),
+   `at` when it has a time, and an HQ duty chase carries chase: true + about (the late bot). Fans are gone. */
 export const redAccounts = S.redAccounts;
-export const needLine = (n) => (n ? `${n} need you` : "Nothing needs you");
+export const needLine = (questions, notes) => S.needWords(questions, notes, { both: true }) || "You're all caught up";
 export function needsCount(desk, today, now) {
   const byMsg = new Map(((desk && desk.messages) || []).map((m) => [m.id, m]));
   const items = S.waitingOnLuke(desk || {}, today, now).map((x) => {
@@ -185,8 +190,10 @@ export function needsCount(desk, today, now) {
   }
   /* v18 (21 Nov 2026): each item carries its card (title, facts, Yes/No, the email...): netlify/lib/need-cards.mjs */
   const cards = needCards(items, desk || {}, today);
-  return { total: items.length, line: needLine(items.length), byKind, items: cards.map(({ key, kind, needs, options, id, text, href, from, more, type, title, facts, recommend, yes, no, email, draft, via, to, done }) => ({ key, kind, ...(needs ? { needs } : {}), ...(options ? { options } : {}), id, text, href, ...(from ? { from } : {}),
-    type, title, facts, ...(recommend ? { recommend } : {}), ...(more ? { more } : {}), ...(yes ? { yes } : {}), ...(no ? { no } : {}), ...(email ? { email } : {}), ...(draft ? { draft } : {}), via, ...(to ? { to } : {}), done })) };
+  const { questions, notes } = S.needSplit(items);
+  return { total: items.length, questions, notes, line: needLine(questions, notes), byKind, items: cards.map(({ key, kind, group, needs, options, id, text, href, from, at, chase, about, more, type, title, facts, recommend, yes, no, email, draft, via, to, done, reply }) => ({ key, kind, group, ...(needs ? { needs } : {}), ...(options ? { options } : {}), id, text, href, ...(from ? { from } : {}), ...(at ? { at } : {}),
+    ...(chase ? { chase: true, ...(about ? { about } : {}) } : {}),
+    type, title, facts, ...(recommend ? { recommend } : {}), ...(more ? { more } : {}), ...(yes ? { yes } : {}), ...(no ? { no } : {}), ...(email ? { email } : {}), ...(draft ? { draft } : {}), via, ...(to ? { to } : {}), done, ...(group === "note" ? { reply: !!reply } : {}) })) };
 }
 
 function moneyOf(a) {

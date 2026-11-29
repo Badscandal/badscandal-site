@@ -2,11 +2,12 @@
    1. a sweep: anything waiting on Luke that was never alerted (a song that showed in Spotify for Artists, something a
       quiet sweep missed) alerts now, under the same once / flood / quiet-hours rules;
    2. the 08:00 summary: each device whose own clock says 08:xx and that had alerts go silently overnight
-      gets ONE "<n> things are waiting on you".
+      gets ONE "Overnight: 2 questions · 1 notification" (29 Nov 2026: the words are questions and notifications).
    3. the song-page builds (A2, 17 Nov 2026): how each build sent in the last 3 days ended; a failed one tells
       the bot that asked "Not done: <why>" (netlify/lib/staff.mjs checkSongBuilds).
    4. automatic chasing (A4, 17 Nov 2026): a late duty or release step gets ONE reminder to its bot; still
       late 2 hours later, Nova gets ONE message to chase or escalate (07:00-22:00 São Paulo; S.chaseLate).
+      It runs first (29 Nov 2026) and closes its own "still hasn't done" messages once the work is done.
    5. Meta's own spend (B3, 17 Nov 2026): the last 7 finished days, account level, read-only (cached an hour),
       one Meta row a day on the desk by HQ (S.recordMetaSpend), from 07:00 São Paulo; no key: nothing.
    6. the Instagram reader (B4, 17 Nov 2026): followers to the desk, post numbers at 6 h / 1 day / 1 week, comments
@@ -33,6 +34,20 @@ export default async () => {
   let loaded = null;
   /* the desk with Luke's open cards and the account health: the same "waiting on you" list as the phone */
   const desk = () => loaded || (loaded = needsDesk(store, now, { ig: getStore({ name: "instagram", consistency: "strong" }) }));
+  /* 29 Nov 2026 (Home): chasing runs BEFORE the push sweep. It first closes HQ's "still hasn't done"
+     notifications whose duty or step is done by now (S.chaseSettle, any hour), so the sweep never alerts on one
+     that is already moot; and when it closed or sent one, the desk is read again for the sweep. */
+  try {
+    const d = await desk();
+    const hq = await loadHq({ cache: getStore("meta-cache"), desk: store, env, now }).catch(() => null);
+    const today = S.spDay(now), sightings = d.sightings || null;
+    const releases = (d.releases || []).map((r) => S.releaseView(r, today, { sightings })).filter(S.releaseActive);
+    const c = await S.chaseLate(store, now, d.roster || S.DEFAULT_ROSTER, { hq: hq && hq.team ? hq : null, releases, allReleases: d.releases || [], messages: d.messages || [] });
+    if (c.nudged.length || c.escalated.length || c.cleared.length) console.log(`chasing: ${c.nudged.length} reminded, ${c.escalated.length} to Nova, ${c.cleared.length} closed`);
+    if (c.escalated.length || c.cleared.length) loaded = null;
+  } catch (e) {
+    console.error("chasing failed", e?.name || "Error");
+  }
   try {
     const s = await sweep(store, now, { desk, env });
     console.log(`push hourly sweep: ${s.skipped || `${s.newKeys.length} new, ${s.buzzed} buzzed, ${s.silent} silent`}`);
@@ -44,16 +59,6 @@ export default async () => {
     if (m.sent) console.log(`push morning summary: ${m.sent} sent`);
   } catch (e) {
     console.error("push morning summary failed", e?.name || "Error");
-  }
-  try {
-    const d = await desk();
-    const hq = await loadHq({ cache: getStore("meta-cache"), desk: store, env, now }).catch(() => null);
-    const today = S.spDay(now), sightings = d.sightings || null;
-    const releases = (d.releases || []).map((r) => S.releaseView(r, today, { sightings })).filter(S.releaseActive);
-    const c = await S.chaseLate(store, now, d.roster || S.DEFAULT_ROSTER, { hq: hq && hq.team ? hq : null, releases });
-    if (c.nudged.length || c.escalated.length) console.log(`chasing: ${c.nudged.length} reminded, ${c.escalated.length} to Nova`);
-  } catch (e) {
-    console.error("chasing failed", e?.name || "Error");
   }
   try {
     const token = env("META_ADS_TOKEN");

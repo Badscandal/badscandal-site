@@ -342,7 +342,8 @@ test("older posts get their lifetime numbers once, a few per hour; follows only 
   assert.ok(ig.calls.length - n2 <= 3, "once read, never again: " + (ig.calls.length - n2) + " calls");
   assert.ok(n2 - n <= 8);
 });
-test("comments keep who replied (usernames only), so a question we answered isn't 'needs a reply'", async () => {
+/* 29 Nov 2026 (Home): there is no needs-reply list any more (fans are off HQ); the comment still says we answered */
+test("comments keep who replied (usernames only), so a comment we answered says so", async () => {
   const st = memStore(); await IG.saveKey(st, TOKEN, NOW - DAY, fakeIg().f);
   const ig = richIg({ posts: [mp("p", 30 * H)] });
   await IG.syncInstagram({ store: st, now: NOW, fetchImpl: ig.f });
@@ -350,7 +351,8 @@ test("comments keep who replied (usernames only), so a question we answered isn'
   const list = await st.get("comments.json");
   assert.deepEqual(list[0].repliedBy, ["madeupaccount"]);
   const v = await IG.igView(st, NOW);
-  assert.equal(v.needsReply.length, 0, "our own account replied");
+  assert.equal(v.comments[0].answered, true, "our own account replied");
+  assert.equal("needsReply" in v, false);
 });
 
 test("the post's own picture comes in the same read (no extra call), and an expired one falls back on the page (18 Nov 2026)", async () => {

@@ -102,7 +102,9 @@ test("connector: no key, no entry; the key rides in the header only; browsers an
   assert.equal(note.status, 202); assert.equal(await note.text(), "");
   const init = await post(rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "grok", version: "1" } }), "Bearer " + ENV.STAFF_BOT_KEY);
   assert.equal(init.headers.get("content-type"), "application/json; charset=utf-8"); assert.equal(init.headers.get("mcp-session-id"), null);
-  assert.equal((await init.json()).result.protocolVersion, "2025-06-18");
+  const hello = (await init.json()).result;
+  assert.equal(hello.protocolVersion, "2025-06-18");
+  assert.equal(hello.serverInfo.version, "1.24.0"); /* 29 Nov 2026 (Home): fans out of the connector, Needs you items are questions or notifications */
 });
 
 test("connector: a bot's whole day, end to end (the sheet isn't connected in this test, and that is said, not hidden)", async () => {
@@ -128,6 +130,8 @@ test("connector: a bot's whole day, end to end (the sheet isn't connected in thi
   const team = (await tool("team_board", { bot: "Nova" })).data;
   /* 25 Nov 2026: Ledger and Sheet are off HQ (offHq): not on Team, so 12, and Ledger's update is not listed */
   assert.equal(team.team.length, 12); assert.equal(team.duties, "not read"); assert.equal(team.waiting_on_luke.length, 1);
+  /* 29 Nov 2026 (Home): each row says whether it is a question or a notification; a decision is a question */
+  assert.equal(team.waiting_on_luke[0].group, "question"); assert.equal(team.waiting_on_luke[0].card, "decision");
   assert.equal(team.team.some((w) => w.name === "Ledger"), false); assert.equal(team.team.find((w) => w.name === "Atlas").working_on, "Backfilling Touch Me");
   assert.match(team.team.find((w) => w.name === "Atlas").last_used_the_desk, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/, "São Paulo time, not UTC"); /* 25 Nov 2026: Ledger is off Team */ assert.equal(team.team.find((w) => w.name === "Verse").last_used_the_desk, "never");
   const brief = (await tool("luke_briefing", { bot: "Alfred" })).data;

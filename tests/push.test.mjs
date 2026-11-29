@@ -69,7 +69,8 @@ test("flood: eight new items inside 10 minutes = 1 alert + 7 silent", async () =
   await P.registerDevice(e, DAY0, dev(tok("b")));
   for (let i = 0; i < 3; i++) await ask(e, DAY0 + i * 1000, R[i].name);
   await sweep(e, DAY0 + MIN, g.send);
-  assert.deepEqual(g.calls.map((c) => [c.silent, c.payload.aps.alert.body, c.payload.href]), [[false, "3 new things are waiting on you", "#messages"]]);
+  /* 29 Nov 2026 (Home): it said "3 new things are waiting on you"; three decisions are three questions */
+  assert.deepEqual(g.calls.map((c) => [c.silent, c.payload.aps.alert.body, c.payload.href]), [[false, "New: 3 questions", "#messages"]]);
   /* after 10 quiet minutes the next new one buzzes again */
   await ask(d, DAY0 + 30 * MIN, "Atlas");
   assert.equal((await sweep(d, DAY0 + 30 * MIN + 1000, f.send)).buzzed, 1);
@@ -123,12 +124,12 @@ test("morning summary at local 08:00 only, once, then resets", async () => {
   assert.deepEqual(await morning(d, Date.parse("2026-11-13T07:05:00Z"), f.send), { sent: 0 }, "07:05 in Dublin: not yet");
   const m = await morning(d, Date.parse("2026-11-13T08:05:00Z"), f.send);
   assert.deepEqual(m, { sent: 1 });
-  assert.deepEqual(f.calls.map((c) => [c.token, c.silent, c.payload]), [[tok("a"), false, { aps: { alert: { title: "HQ", body: "2 things are waiting on you" }, badge: 2, sound: "default", "thread-id": "hq-waiting" }, href: "#messages" }]]);
+  assert.deepEqual(f.calls.map((c) => [c.token, c.silent, c.payload]), [[tok("a"), false, { aps: { alert: { title: "HQ", body: "Overnight: 1 question · 1 notification" /* 29 Nov 2026 (Home): Nova's decision and Kevin's "do this"; it said "2 things are waiting on you" */ }, badge: 2, sound: "default", "thread-id": "hq-waiting" }, href: "#messages" }]]);
   assert.deepEqual(await morning(d, Date.parse("2026-11-13T08:35:00Z"), f.send), { sent: 0 }, "once");
   /* São Paulo's 08:00 comes later: its device had one silent item (Kevin's at its midnight) */
   const sp = await morning(d, Date.parse("2026-11-13T11:05:00Z"), f.send);
   assert.deepEqual(sp, { sent: 1 });
-  assert.equal(f.calls[1].payload.aps.alert.body, "1 thing is waiting on you");
+  assert.equal(f.calls[1].payload.aps.alert.body, "Overnight: 1 notification"); /* 29 Nov 2026 (Home): Kevin's "do this" is a notification; it said "1 thing is waiting on you" */
   assert.equal(f.calls[1].token, tok("b"));
   /* settled overnight: nothing to say, and the count is reset */
   const e = memoryDesk(), g = fakeSend();
@@ -270,9 +271,10 @@ test("the 08:00 summary counts the overnight items still waiting, and keeps to t
   await ask(e, night + 3 * HOUR, "Drop", "reply");
   await sweep(e, night + 3 * HOUR + MIN, g.send);
   const g8 = fakeSend();
-  /* three went silently overnight; Nova's was settled before 08:00: "2 things" */
+  /* three went silently overnight; Nova's was settled before 08:00: two are left, Drop's reply (a question) and
+     Kevin's "do this" (a notification). 29 Nov 2026 (Home): it said "2 things are waiting on you". */
   assert.deepEqual(await morning(e, at8, g8.send), { sent: 1 });
-  assert.equal(g8.calls[0].payload.aps.alert.body, "2 things are waiting on you");
+  assert.equal(g8.calls[0].payload.aps.alert.body, "Overnight: 1 question · 1 notification");
   assert.equal((await e.get("push/alerted.json", { type: "json" })).lastBuzz, new Date(at8).toISOString());
   await ask(e, at8 + MIN, "Atlas");
   const after = fakeSend();
@@ -309,7 +311,8 @@ test("a card and a red account are on the badge too, and their alert names who, 
   assert.equal(r.newKeys.length, 2);
   const last = f.calls.at(-1).payload;
   assert.equal(last.aps.badge, 3, "the message, the card and the red account");
-  assert.equal(last.aps.alert.body, "2 new things are waiting on you");
+  assert.equal(last.aps.alert.body, "New: 1 question · 1 notification"); /* 29 Nov 2026 (Home): the card is a question, the red account a notification; never the amount */
+  assert.equal(JSON.stringify(last).includes("99"), false);
   assert.ok(m1.id);
   const one = await P.sweep(d, DAY0 + 50 * MIN, { desk: () => needsDesk(d, DAY0 + 50 * MIN, { report }), env: ENV(), send: f.send });
   assert.deepEqual(one.newKeys, [], "nothing new: no second buzz");

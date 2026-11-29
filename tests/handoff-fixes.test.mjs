@@ -128,14 +128,16 @@ test("Luke's 03:20 screen: one lyrics approval and no cards is 1 need you, every
   const desk = await needsDesk(d, QUIET, {});
   const server = C.needsCount(desk, S.spDay(QUIET), QUIET);
   assert.equal(server.total, 1);
-  assert.equal(server.line, "1 need you");
+  /* 29 Nov 2026 (Home): the server's line says questions and notifications; a lyrics approval is a question */
+  assert.equal(server.line, "1 question · 0 notifications");
+  assert.deepEqual([server.questions, server.notes], [1, 0]);
   assert.deepEqual(server.byKind, { decision: 1 });
   const phone = V.needTotal({ messages: [m], auto: await C.boardAuto(d, QUIET, desk), healthNeeds: [] });
   assert.equal(phone.total, server.total);
   assert.equal(V.homePulse({ need: server.total, risk: 11 }).line, "1 need you · 11 to check");
   const tool = await call(d, "needs_you", { bot: "Nova" }, { now: QUIET });
   assert.equal(tool.total, 1);
-  assert.equal(tool.line, "1 need you");
+  assert.equal(tool.line, "1 question · 0 notifications"); /* 29 Nov 2026 (Home): the same words as the board */
   assert.equal(tool.open, tool.total, "open is the same count as the cards");
   assert.equal(tool.waiting.length, 1);
   assert.equal(tool.waiting[0].kind, "decision");

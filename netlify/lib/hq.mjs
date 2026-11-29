@@ -553,7 +553,8 @@ export function mergeUpdates(sheetRows, staffUpdates) {
 /* log_growth's rows (the desk, batch 4) in the sheet's own shape: a sheet row of the same day (and platform
    or song) keeps its numbers and only gains the ones it lacks; a day the sheet doesn't have is added */
 const GROWTH_COLS = { followers: "followers", change: "change", views: "views", best_post: "best_post", best_post_link: "best_post_link", channel_views: "channel_views", shorts_views: "shorts_views", official_views: "official_views", other_views: "other_views", watch_hours: "watch_hours", views_6h: "views_6h", follows_6h: "follows_6h", follows_48h: "follows_48h", paid_views: "paid_views", organic_views: "organic_views", ad_spend: "ad_spend" };
-const GROWTH_KEEP = ["views_date", "gaps", "video_id", "top_videos", "posts", "fan_signals", "avg_watch", "avg_watch_6h", "gate_6h", "ads_read_at", "ad_currency", "pattern", "subscribers"];
+/* 29 Nov 2026 (Home): fan_signals is no longer kept (fans are not on HQ; an old row's field is ignored) */
+const GROWTH_KEEP = ["views_date", "gaps", "video_id", "top_videos", "posts", "avg_watch", "avg_watch_6h", "gate_6h", "ads_read_at", "ad_currency", "pattern", "subscribers"];
 const SONG_COLS = { streams: "spotify_streams", listeners: "spotify_listeners", saves: "saves", playlist_adds: "playlist_adds" };
 function mergeDeskGrowth(t, rows) {
   for (const x of rows) {

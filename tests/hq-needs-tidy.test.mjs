@@ -23,7 +23,10 @@ test("Done on a Nova task card takes it off, and it stays off while the sheet st
   const t = items(desk, NOW).find((x) => x.id === "T-77");
   assert.ok(t, "the task is on the list");
   assert.equal(t.kind, "handle");
-  await S.markNeedDone(d, NOW, R, { by: "Luke", key: t.key, to: "Nova", text: "Done" });
+  /* 29 Nov 2026 (Home): a task is a notification with Done and Reply, never a question; Done still tells Nova */
+  assert.deepEqual([t.group, t.type, t.done, t.reply, t.via], ["note", "note", true, true, "mark"]);
+  const told = await S.markNeedDone(d, NOW, R, { by: "Luke", key: t.key, to: "Nova", text: "Done" });
+  assert.equal(told.message.to, "Nova");
   for (const later of [NOW + 1000, NOW + 5 * DAY]) {
     desk = { ...(await needsDesk(d, later, {})), lukeTasks: [TASK] };
     assert.equal(items(desk, later).some((x) => x.id === "T-77"), false, "still off " + (later - NOW) / DAY + " days later");
@@ -62,9 +65,11 @@ test("Done on a sign-in card holds until the bot says it again", async () => {
   let desk = await needsDesk(d, NOW, {});
   const s = items(desk, NOW).find((x) => x.kind === "signin");
   assert.ok(s);
+  assert.equal(s.group, "note"); /* 29 Nov 2026 (Home): a sign-in is a notification */
   await S.markNeedDone(d, NOW, R, { by: "Luke", key: s.key, to: "Forge", text: "Signed in" });
   desk = await needsDesk(d, NOW + 1000, {});
   assert.equal(items(desk, NOW + 1000).some((x) => x.kind === "signin"), false);
+  assert.equal(needsCount(desk, S.spDay(NOW), NOW + 1000).line, "You're all caught up");
   /* Forge writes the blocker again after Luke's Done: it is back */
   await S.setCard(d, NOW + 60000, R, { bot: "Forge", blockers: "Google Ads 111-222-3333 signed out since 24 Nov, still" });
   desk = await needsDesk(d, NOW + 120000, {});

@@ -31,11 +31,14 @@ test("waitingOnLuke: open decision/reply/action messages to Luke, not to others,
   await say(5, "HQ", "Luke", "HQ check: all good.", "none");
 
   const w = await waiting(d);
-  assert.deepEqual(w.map((x) => x.key), ["m:" + dec.id, "m:" + act.id, "m:" + rep.id], "oldest first; only open ones to Luke");
-  assert.deepEqual(w[0], { key: "m:" + dec.id, kind: "message", id: dec.id, needs: "decision", from: "Nova", text: "Nova asked you to decide something", href: "#messages/" + dec.id, at: dec.at });
-  assert.equal(w[1].text, "Kevin needs you to do something");
-  assert.equal(w[2].text, "Atlas is waiting for your reply");
-  assert.equal(w[2].href, "#messages/" + rep.id);
+  /* 29 Nov 2026 (Home): questions first (the decision, then the reply), then the notification (Kevin's "do this"),
+     and every item says which it is. It was oldest first: dec, act, rep, with no group. */
+  assert.deepEqual(w.map((x) => x.key), ["m:" + dec.id, "m:" + rep.id, "m:" + act.id], "questions first, then notifications; only open ones to Luke");
+  assert.deepEqual(w[0], { key: "m:" + dec.id, kind: "message", id: dec.id, needs: "decision", from: "Nova", text: "Nova asked you to decide something", href: "#messages/" + dec.id, at: dec.at, group: "question" });
+  assert.deepEqual(w.map((x) => x.group), ["question", "question", "note"]);
+  assert.equal(w[2].text, "Kevin needs you to do something");
+  assert.equal(w[1].text, "Atlas is waiting for your reply");
+  assert.equal(w[1].href, "#messages/" + rep.id);
 
   /* Luke's answer settles it, and it leaves the list */
   await S.sendMessage(d, NOW, R, { from: "Luke", to: "Atlas", text: "Yes.", re: rep.id });
@@ -57,7 +60,7 @@ test("waitingOnLuke: spotify unknown and retry count, answered and pipeline don'
   const w = (await waiting(d)).filter((x) => x.kind === "spotify");
   assert.deepEqual(w.map((x) => x.key).sort(), ["s:" + S.sightKey("Lost Song", day(19)), "s:" + S.sightKey("Velvet Night", day(16))].sort());
   const v = w.find((x) => x.id === S.sightKey("Velvet Night", day(16)));
-  assert.deepEqual(v, { key: "s:" + S.sightKey("Velvet Night", day(16)), kind: "spotify", id: S.sightKey("Velvet Night", day(16)), text: "Velvet Night is in Spotify for Artists: say what it is", href: "#releases", at: TODAY });
+  assert.deepEqual(v, { key: "s:" + S.sightKey("Velvet Night", day(16)), kind: "spotify", id: S.sightKey("Velvet Night", day(16)), text: "Velvet Night is in Spotify for Artists: say what it is", href: "#releases", at: TODAY, group: "question" }); /* 29 Nov 2026 (Home): only he can name it, so it is a question */
   assert.ok(!w.some((x) => /Pipeline Song|Told Song/.test(x.text)));
   /* no report at all: nothing */
   assert.deepEqual(await waiting(memoryDesk()), []);

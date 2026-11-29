@@ -316,7 +316,9 @@ async function api(req, context, path) {
       const item = await S.decideCase(st.desk, now, roster, { by: "Luke", id: a.id, choice: a.choice, text: a.text });
       return json(200, { ok: true, case: S.caseOut(item) });
     }
-    /* v18 (21 Nov 2026): Luke answers a sign-in, access, task, fan or "waiting on your yes" ask from its card */
+    /* v18 (21 Nov 2026): Luke answers a sign-in, access, task or "waiting on your yes" ask from its card.
+       29 Nov 2026 (Home): {key, choice: "clear"} is the ✕ on a notification: the mark only, no `to`, no text,
+       and no message goes to a bot (S.markNeedDone). A red account's key ("a:…") is cleared this way. */
     if (path === "need" && req.method === "POST") {
       if (role !== "luke") return json(403, { error: "Only Luke answers his own asks" });
       return json(200, await S.markNeedDone(st.desk, now, roster, { by: "Luke", key: a.key, to: a.to, text: a.text, done: a.done, choice: a.choice, needs: a.needs }));

@@ -88,9 +88,11 @@ test("ranking uses 1,000 views, keeps an old post, and joins a spend row", () =>
   assert.ok(r.older.some((x) => x.id === "b"));
   assert.ok(r.tooFew.some((x) => x.id === "c" && x.under_1000));
   assert.match(P.rankLine(r.ranked.find((x) => x.id === "a")), /boosted USD 32\.71/);
-  const ask = IG.needsReply([{ id: "c1", at: "2026-11-16T21:01:00Z", user: "fan_example", text: "Would it be okay to use it in my videos?", post: "p", postCaption: "A clip", link: "https://example.com/p", own: false }], now);
-  assert.equal(ask.length, 1);
-  assert.equal(ask[0].id, "c1");
+  /* 29 Nov 2026 (Home, Luke: "questions from fans should be removed"): a fan's question is no longer picked out
+     ("Would it be okay to use it in my videos?" was a needs-reply until now). The comment still counts in the ranking. */
+  assert.equal(typeof IG.needsReply, "undefined");
+  const withComment = P.rankPosts(posts, { ads: [] }, { now, comments: [{ id: "c1", at: "2026-11-14T21:01:00Z", user: "fan_example", text: "Would it be okay to use it in my videos?", post: "a", own: false }] });
+  assert.ok(withComment.ranked.some((x) => x.id === "a"));
 });
 
 test("open messages are only the caller's", async () => {

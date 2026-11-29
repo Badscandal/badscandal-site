@@ -46,7 +46,7 @@ export const MEDIA_METRICS = ["views", "reach", "likes", "comments", "saved", "s
 const FALLBACK_METRICS = ["reach", "saved", "shares"];
 
 export const SAY = {
-  missing: "Instagram is not connected yet: paste the key in HQ (Growth & Fans › Connect Instagram).",
+  missing: "Instagram is not connected yet: paste the key in HQ (Ads › Instagram).",
   refused: "Instagram refused the key (it may have expired or been taken back): make a new one in the Meta app and paste it again.",
   notPro: "That key belongs to an account that is not a professional (Business or Creator) Instagram account.",
   down: "Instagram did not answer properly just now. The next read tries again.",
@@ -339,8 +339,9 @@ export async function setPostSong(store, now, a) {
 }
 export const TOOL_CACHE_MS = 20 * 60 * 1000;
 /* 19 Nov 2026: a cached ranking from before a boost's own spend was required still says the account day total.
-   Those answers are not reused. */
-export const TOOL_CACHE_LOGIC = 2;
+   Those answers are not reused.
+   29 Nov 2026 (3): an answer cached before fans left HQ still carries needs_reply and fan_inbox. Not reused either. */
+export const TOOL_CACHE_LOGIC = 3;
 export async function readToolCache(store, now) {
   const data = await readDoc(store, "tool-cache.json", null);
   if (!data || !data.at || !data.body || data.logic !== TOOL_CACHE_LOGIC || now - Number(data.at) > TOOL_CACHE_MS || now - Number(data.at) < 0) return null;
@@ -350,55 +351,9 @@ export async function readToolCache(store, now) {
 export async function writeToolCache(store, now, body) {
   if (typeof store.setJSON === "function") await store.setJSON("tool-cache.json", { at: now, logic: TOOL_CACHE_LOGIC, body });
 }
-/* comments that need a reply (Nova: a fan asked if they can use the music): a question, not ours, nobody of ours
-   answered it. It stays until one of our accounts replies (18 Nov 2026). Replying goes outside the team, so it's Luke's. */
-const ASKS = /\?|\b(can i|could i|may i|would it be|is it okay|okay to|use (your|this|it)|what song|song name|which song|where can|when (is|does)|link|nome da m[uú]sica|qual ([ée] )?a m[uú]sica|posso usar|onde|quando sai)\b/i;
-export function needsReply(comments, now) {
-  void now;
-  return (comments || []).filter((c) => !c.own && !c.hidden && !isHiddenHandle(c.user) && !c.answered && ASKS.test(c.text || ""))
-    .sort((a, b) => (String(a.at) < String(b.at) ? 1 : -1)).slice(0, 30)
-    .map((c) => ({ id: c.id, at: c.at, user: c.user, text: c.text, postCaption: c.postCaption, link: c.link }));
-}
-/* L3 part 1: song name or where to listen, and the same account on more than one post.
-   Built only from comments already stored. needsReply on a question means Luke still has to answer it. */
-const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const SONG_ASK = /\b(what song|what'?s (the |this )?song|what is (the |this )?song|whats (the |this )?song|which song|song name|name of (the |this )?song|this song called|nome da musica|qual (e )?a musica|que musica|nome dessa( musica)?|nome da track|track name|what'?s this called|what is this called|whats this called|como se chama|como se llama|que cancion|nombre de (la |esta )?cancion)\b/;
-const LISTEN_ASK = /\b(where (can i |do i |to )?(listen|hear|stream|find)|on spotify|no spotify|spotify link|link (do |da |de )?(spotify|musica|la cancion)|apple music|where('s| is) (this|it|the song))\b|\bonde\b.{0,24}\b(ouvir|ouco|escuto|escutar|acho|encontrar)\b|\bdonde\b.{0,24}\b(escuchar|oir|encontrar)\b/;
-const USE_ASK = /\b(can i|could i|may i|would it be)\b.{0,80}\b(use|video|videos)\b|\buse (your|this|it|the) music\b|\bposso usar\b/;
-export function askKind(text) {
-  const t = fold(text);
-  if (SONG_ASK.test(t)) return "song";
-  if (LISTEN_ASK.test(t)) return "listen";
-  if (USE_ASK.test(t)) return "use";
-  return "";
-}
-const recentEnough = (c, now) => { const age = now - Date.parse(c.at || ""); return isFinite(age) && age <= 14 * DAY; };
-export function fanInbox(comments, now) {
-  const list = (comments || []).filter((c) => c && !c.own && !c.hidden && !isHiddenHandle(c.user) && parseHandle(c.user));
-  const questions = [];
-  for (const c of list) {
-    const kind = askKind(c.text);
-    /* an unanswered question stays until one of our accounts replies (18 Nov 2026) */
-    if (!kind || (c.answered && !recentEnough(c, now))) continue;
-    questions.push({ id: c.id, at: c.at, user: redactHandles(c.user), text: redactHandles(c.text), post: c.post || "", postCaption: redactHandles(c.postCaption || ""), link: c.link || "", kind, needsReply: !c.answered,
-      ...(c.answered ? { repliedBy: (c.repliedBy || []).map((u) => redactHandles(u)), repliedAt: c.repliedAt || "" } : {}) });
-  }
-  questions.sort((a, b) => (a.needsReply === b.needsReply ? 0 : a.needsReply ? -1 : 1) || (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
-  const by = new Map();
-  for (const c of list) {
-    const u = parseHandle(c.user);
-    let f = by.get(u);
-    if (!f) { f = { user: c.user, posts: new Set(), comments: 0, lastAt: "", lastText: "", postCaption: "", link: "", needsReply: false }; by.set(u, f); }
-    f.comments++;
-    if (c.post) f.posts.add(String(c.post));
-    if (!f.lastAt || String(c.at || "") > f.lastAt) { f.lastAt = c.at || ""; f.lastText = c.text || ""; f.postCaption = c.postCaption || ""; f.link = c.link || ""; f.user = c.user; }
-    if (askKind(c.text) && !c.answered && recentEnough(c, now)) f.needsReply = true;
-  }
-  const repeats = [...by.values()].filter((f) => f.posts.size >= 2).map((f) => ({
-    user: redactHandles(f.user), posts: f.posts.size, comments: f.comments, lastAt: f.lastAt, lastText: redactHandles(f.lastText), postCaption: redactHandles(f.postCaption), link: f.link || "", needsReply: f.needsReply,
-  })).sort((a, b) => (a.needsReply === b.needsReply ? 0 : a.needsReply ? -1 : 1) || b.posts - a.posts || (a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0));
-  return { questions: questions.slice(0, 15), repeats: repeats.slice(0, 15) };
-}
+/* 29 Nov 2026 (Home, Luke: "questions from fans should be removed"): the fan side is gone from here: no
+   needsReply, no fanInbox, no askKind. Comments are still read and kept: the post ranking counts them
+   (postrank.mjs, our own accounts left out), and the newest ones stay on the view. */
 
 /* what HQ and the bots see: never the key */
 export async function igStatus(store, now) {
@@ -422,7 +377,7 @@ export async function igView(store, now, o = {}) {
   return { status: isHiddenHandle(status.username) ? { ...status, username: "" } : status,
     posts: posts.slice(0, 30).map((p) => ({ ...p, caption: redactHandles(p.caption || "") })),
     comments: shown.filter((c) => !c.own).slice(0, 40), countries: countries ? countries.list : [], own: ownAll,
-    ownLog, needsReply: needsReply(shown, now), fanInbox: fanInbox(shown, now),
+    ownLog,
     ranking: { ranked: ranking.ranked, older: ranking.older, tooFew: ranking.tooFew, adsAt: ranking.adsAt, minViews: ranking.minViews,
       noClearWinner: ranking.noClearWinner, notSettled: ranking.notSettled, needSix: ranking.needSix } };
 }
@@ -455,8 +410,6 @@ export function sampleView(now) {
   v.own = ["sampleaccount", "made_up_partner"];
   v.ownLog = [{ at: now - 2 * DAY, by: "Nova", action: "add", handle: "made_up_partner", reason: "Made-up: Luke's own account" }];
   v.comments = v.comments.filter((c) => !isHiddenHandle(c.user)).map((c) => ({ ...c, own: false, answered: !!c.answered, user: redactHandles(c.user), text: redactHandles(c.text), postCaption: redactHandles(c.postCaption || "") }));
-  v.needsReply = needsReply(v.comments, now);
-  v.fanInbox = fanInbox(v.comments, now);
   const r = rankPosts(v.posts, ads, { now, comments: v.comments });
   v.ranking = { ranked: r.ranked, older: r.older, tooFew: r.tooFew.length, adsAt: r.adsAt, minViews: r.minViews };
   return v;

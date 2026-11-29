@@ -19,13 +19,16 @@
    - At most one buzz every 10 minutes: anything new inside that window goes as a SILENT badge update.
      A bot asking 8 questions in a minute = one buzz and a badge of 8. The 08:00 summary keeps to it too.
    - Quiet hours 23:00-08:00 on the DEVICE's own clock (the zone it last registered with): silent badge
-     only, each item kept by key; at that device's 08:00 one summary ("3 things are waiting on you")
-     counting the overnight items still waiting.
+     only, each item kept by key; at that device's 08:00 one summary ("Overnight: 2 questions · 1
+     notification") counting the overnight items still waiting.
+   - 29 Nov 2026 (Home): the words are "questions" and "notifications" (S.needWords), by each item's
+     group. One new item still says its own short text; several say "New: 2 questions · 1 notification".
+     The badge is the whole list, questions + notifications. Never an amount or a message's own text.
    - No key, a broken key or no device: nothing is sent and nothing is recorded, and nothing throws
      (the bots' tool calls run a sweep afterwards; they must never fail because of it).
    - Apple's answers are logged as counts ("403 InvalidProviderToken x2"), never a token or the key. */
 import { apnsJwt, APPS, clearJwtCache, payloadOf, PROVIDER_REFUSED, pushKey, sendApns } from "./apns.mjs";
-import { mutate, readDoc, spDay, StaffError, TZ, waitingOnLuke } from "./staff.mjs";
+import { mutate, needSplit, needWords, readDoc, spDay, StaffError, TZ, waitingOnLuke } from "./staff.mjs";
 
 export const DEVICES = "push/devices.json";
 export const ALERTED = "push/alerted.json";
@@ -150,7 +153,8 @@ export async function sweep(store, now, { desk, env, send = sendApns, today } = 
   });
   if (!plan.fresh.length) return nothing();
   const one = plan.fresh.length === 1;
-  const body = one ? plan.fresh[0].text : `${plan.fresh.length} new things are waiting on you`;
+  const split = needSplit(plan.fresh);
+  const body = one ? plan.fresh[0].text : `New: ${needWords(split.questions, split.notes)}`;
   const href = one ? plan.fresh[0].href : "#messages";
   const items = plan.sends.map((s) => ({ ...s, payload: payloadOf({ body, badge: waiting.length, href, silent: s.silent }) }));
   const res = await sendAll(store, items, sig.jwt, send, "sweep");
@@ -177,8 +181,8 @@ export async function sweep(store, now, { desk, env, send = sendApns, today } = 
 }
 
 /* The 08:00 summary, from the hourly job (after its sweep): each device whose own clock says 08:xx
-   and that had items go silently overnight gets ONE "<n> things are waiting on you", n = those items
-   still waiting. It keeps to the 10-minute rule: when something buzzed in the last 10 minutes (the
+   and that had items go silently overnight gets ONE "Overnight: 2 questions · 1 notification", counting
+   those items still waiting. It keeps to the 10-minute rule: when something buzzed in the last 10 minutes (the
    sweep just before it), the summary is dropped; when it buzzes it sets lastBuzz. */
 export async function morning(store, now, { desk, env, send = sendApns } = {}) {
   const devices = (await listDevices(store)).filter((x) => localHour(x.tz, now) === 8);
@@ -190,6 +194,7 @@ export async function morning(store, now, { desk, env, send = sendApns } = {}) {
   if (!sig.jwt) return { sent: 0 };
   const waiting = waitingOnLuke(await deskOf(desk), spDay(now), now);
   const live = new Set(waiting.map((w) => w.key));
+  const group = new Map(waiting.map((w) => [w.key, w.group]));
   const iso = new Date(now).toISOString();
   const plan = await mutate(store, ALERTED, {}, (st) => {
     st.overnight = obj(st.overnight);
@@ -201,13 +206,14 @@ export async function morning(store, now, { desk, env, send = sendApns } = {}) {
       const keys = list(st.overnight[x.token]);
       if (!keys.length) continue;
       delete st.overnight[x.token];
-      due.push({ dev: x, keys, n: recent ? 0 : keys.filter((k) => live.has(k)).length });
+      const still = recent ? [] : keys.filter((k) => live.has(k));
+      due.push({ dev: x, keys, n: still.length, words: needWords(still.filter((k) => group.get(k) === "question").length, still.filter((k) => group.get(k) !== "question").length) });
     }
     if (due.some((x) => x.n > 0)) st.lastBuzz = iso;
     return due.length ? { value: { due, prevBuzz } } : { skip: true, value: { due, prevBuzz } };
   });
   const items = plan.due.filter((x) => x.n > 0).map((x) => ({ dev: x.dev, silent: false,
-    payload: payloadOf({ body: x.n === 1 ? "1 thing is waiting on you" : `${x.n} things are waiting on you`, badge: waiting.length, href: "#messages" }) }));
+    payload: payloadOf({ body: `Overnight: ${x.words}`, badge: waiting.length, href: "#messages" }) }));
   if (!items.length) return { sent: 0 };
   const res = await sendAll(store, items, sig.jwt, send, "morning");
   if (!res.ok.length && !res.dead) {

@@ -1,13 +1,20 @@
 /* BADSCANDAL HQ · Needs you cards (v18, 21 Nov 2026, Luke: "decision cards get one short question with Yes,
    No and Reply. The full email opens only on Reply and can be edited.").
+   29 Nov 2026 (Home, Luke: "some things are not questions so they should appear as notifications"): an item
+   whose group is "note" (S.needGroup) gets type "note". Fans are gone: there is no fan card.
 
    S.waitingOnLuke is still THE list (one count everywhere). needCard() turns one item of it into what a
    card shows, so the phone, Today, needs_you, my_day, team_board and the briefings say the same thing:
 
      type      decision  Yes / No / Reply      (a message with options or needs decision, a dispute case,
                                                a Yes/No/Edit card, a bot waiting on his yes)
-               ask       Reply box + Send, and Done when it is an action (sign-in, access, a task, a fan)
-               link      only he can answer it on another screen (a song in Spotify for Artists, a red account)
+               ask       Reply box + Send (a bot waiting for his reply)
+               link      only he can answer it on another screen (a song in Spotify for Artists)
+               note      a notification, one row: HQ's duty chase, a bot's "do this", a task, a sign-in, access,
+                         a red account. done + reply say which buttons it gets:
+                           done true     Done (a to-do: the bot is told, as before)
+                           reply true    Reply too (a bot can take an answer)
+                           both false    ✕ only (information: HQ's own messages, a red account)
      title     one short plain question. Never the raw email, never an id.
      facts     { song, status, waiting, next } (only what is known; nothing is invented)
      recommend one line
@@ -18,9 +25,12 @@
                  message  POST /api/staff/message (re = the message) or /api/staff/resolve for Done
                  case     POST /api/staff/case (confirm / ignore / respond)
                  card     POST /api/staff/card (yes / no / edit)
-                 mark     POST /api/staff/need (a message to the bot + a done mark, so the ask leaves the list)
-     to        who an answer goes to (a bot on the roster)
+                 mark     POST /api/staff/need (a message to the bot + a done mark, so the ask leaves the list;
+                          choice "clear" = the mark only and nothing is sent: the ✕ on a note)
+               a note that is a message is cleared with POST /api/staff/resolve
+     to        who an answer goes to (a bot on the roster; "" on a note nobody can answer)
      done      true when a Done button makes sense
+     reply     notes only: true when a Reply box makes sense
 
    Pure: the desk is passed in. Nothing here writes. */
 import * as S from "./staff.mjs";
@@ -112,8 +122,21 @@ export function yesTitle(text) {
   return what ? clip(`Yes to ${what}?`, 90) : clip(S.lukeLine(t) || t, 90);
 }
 
-/* desk: the needsDesk() desk (messages, releases, disputes, lukeCards, needsReply). today: São Paulo day. */
+/* desk: the needsDesk() desk (messages, releases, disputes, lukeCards). today: São Paulo day. */
 export function needCard(x, desk = {}, today = "") {
+  const card = cardOf(x, desk, today);
+  if ((x.group || S.needGroup(x)) !== "note") return card;
+  /* a notification. HQ's own message and a red account are information (✕ only); the rest are to-dos. */
+  if (x.kind === "message" && x.from === "HQ") {
+    const m = (desk.messages || []).find((y) => y && y.id === x.id) || {};
+    /* the duty chase: who and what, without "2 hours after HQ's reminder. Chase …" */
+    const title = x.chase ? clip(String(m.text || "").split(/,? 2 hours after HQ's reminder/)[0].replace(/\s+/g, " ").trim(), 140) : "";
+    return { ...card, type: "note", title: title || card.title, via: "message", to: "", yes: null, no: null, email: null, draft: "", done: false, reply: false };
+  }
+  if (x.kind === "account") return { ...card, type: "note", via: "mark", to: "", done: false, reply: false };
+  return { ...card, type: "note", yes: null, no: null, done: true, reply: true };
+}
+function cardOf(x, desk = {}, today = "") {
   const releases = desk.releases || [];
   const base = { type: "ask", title: S.clean(x.text, 120), facts: {}, recommend: "", yes: null, no: null, email: null, draft: "", via: "mark", to: x.from || "", done: false };
   const msg = (x.kind === "message" || x.kind === "handle") ? (desk.messages || []).find((y) => y && y.id === x.id) : null;
@@ -172,11 +195,6 @@ export function needCard(x, desk = {}, today = "") {
   }
   if (x.kind === "signin") return { ...base, to: x.from || "Nova", done: true };
   if (x.kind === "access") return { ...base, title: clip(`Give ${x.id} Netlify Viewer access`, 90), to: x.id, done: true };
-  if (x.kind === "fan") {
-    const f = (desk.needsReply || []).find((y) => y && String(y.id || y.handle || y.text || y.quote).slice(0, 40) === x.id) || {};
-    const quote = clip(f.text || f.quote || "", 80);
-    return { ...base, title: quote ? `A fan on Instagram asks: “${quote}”` : "A fan on Instagram needs a reply", to: "Steve", done: true, facts: facts({ song: f.song || "" }) };
-  }
   return { ...base, type: "link", via: "", to: "" };
 }
 /* the whole list, each item with its card */

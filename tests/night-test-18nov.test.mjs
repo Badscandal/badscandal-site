@@ -6,7 +6,7 @@ import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
 import { callTool, TOOLS, connectorStatus } from "../netlify/lib/staff-tools.mjs";
 import { handle } from "../netlify/lib/mcp.mjs";
 import { rankPosts, rankLine } from "../netlify/lib/postrank.mjs";
-import { fanInbox } from "../netlify/lib/instagram.mjs";
+import { igView } from "../netlify/lib/instagram.mjs";
 
 const NOW = Date.parse("2026-11-18T15:00:00Z"); /* 12:00 São Paulo */
 const QUIET = Date.parse("2026-11-18T02:00:00Z"); /* 23:00 the night before, São Paulo */
@@ -30,7 +30,7 @@ test("reconnect is the count or the names, never a version bump on its own", () 
 test("the connector says the tools version when a bot connects", async () => {
   const deps = { tools: TOOLS, instructions: "hello", call: async () => ({}) };
   const init = await handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, {}, deps);
-  assert.equal(init.body.result.serverInfo.version, "1.23.0"); /* 26 Nov 2026: the optional Spotify steps (1.22.0, 24 Nov: Ledger and Sheet on the books) */
+  assert.equal(init.body.result.serverInfo.version, "1.24.0"); /* 29 Nov 2026 (Home): fans out, Needs you items are questions or notifications (1.23.0, 26 Nov: the optional Spotify steps; 1.22.0, 24 Nov: Ledger and Sheet on the books) */
   assert.equal(init.body.result.serverInfo.tools, TOOLS.length);
   assert.match(init.body.result.serverInfo.toolsVersion, /^[0-9a-f]{8}$/);
   const disc = await handle({ jsonrpc: "2.0", id: 2, method: "server/discover", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } }, { "mcp-protocol-version": "2026-07-28" }, deps);
@@ -235,12 +235,18 @@ test("a spend row matches the post that names the song, and the organic line is 
   assert.notEqual(other.boost, "boosted");
 });
 
-test("an answered fan question says who replied", () => {
+/* 29 Nov 2026 (Home, Luke: "questions from fans should be removed"): it was "an answered fan question says who
+   replied", on the fan inbox. The inbox is gone; the comment itself still keeps who replied and when. */
+test("a stored comment still says who replied; there is no fan inbox", async () => {
   const now = Date.parse("2026-11-18T15:00:00Z");
-  const box = fanInbox([{ id: "c1", at: "2026-11-17T12:00:00Z", user: "fan_one", text: "what song is this", answered: true, repliedBy: ["sampleaccount"], repliedAt: "2026-11-17T13:00:00Z" }], now);
-  assert.equal(box.questions[0].needsReply, false);
-  assert.deepEqual(box.questions[0].repliedBy, ["sampleaccount"]);
-  assert.equal(box.questions[0].repliedAt, "2026-11-17T13:00:00Z");
+  const docs = { "key.json": { token: "IGAAnotarealkey" + "x".repeat(40), username: "sampleaccount", route: "fb" },
+    "comments.json": [{ id: "c1", at: "2026-11-17T12:00:00Z", user: "fan_one", text: "what song is this", post: "p1", repliedBy: ["sampleaccount"], repliedAt: "2026-11-17T13:00:00Z" }] };
+  const v = await igView({ get: async (k) => (k in docs ? JSON.parse(JSON.stringify(docs[k])) : null) }, now);
+  assert.equal(v.comments[0].answered, true);
+  assert.deepEqual(v.comments[0].repliedBy, ["sampleaccount"]);
+  assert.equal(v.comments[0].repliedAt, "2026-11-17T13:00:00Z");
+  assert.equal("fanInbox" in v, false);
+  assert.equal("needsReply" in v, false);
 });
 
 test("song_pages stamps São Paulo time", async () => {
