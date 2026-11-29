@@ -67,8 +67,8 @@ When HQ is closed the badge is the server's count (questions + server notes): it
   guide line about fan questions; `fan_signals` in log_growth (an old row's field is ignored); fan words in read_growth,
   the GROWTH text, the roster duties ("fan signals", "the Fans tab") and briefings. Connector **1.24.0**.
 - Kept: the Instagram reader (it feeds the ranking and Instagram followers), its comment reading (the ranking uses it),
-  `our_accounts`. Its **connect/read now/disconnect box moves to the Ads tab** under the Meta health card (it is a
-  Meta key). The bots keep logging growth exactly as before.
+  `our_accounts`. Its **connect/read now/disconnect box moves to the bottom of Profiles** (Luke then folded Ads into
+  Pages, so not Ads). The bots keep logging growth exactly as before.
 
 ## Constraints
 Public repo (no money amounts, names, keys in tests). No new dependencies. ES5 on the page. Recompute the HQ script

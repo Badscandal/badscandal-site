@@ -91,6 +91,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 ## In flight
 
+- `hq-home` (PR pending): Home (questions · notifications · stats · best post, red number on the tab), Growth & Fans and fans gone, Ads folded into Pages (live dot, ad spend per song, total + cap at the bottom, Meta events health gone), public profile image links. Connector 1.24.0. Waiting for "deploy".
 
 ## Next up
 

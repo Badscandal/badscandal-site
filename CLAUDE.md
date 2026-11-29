@@ -2592,7 +2592,37 @@ Luke: make /hq "look modern and cool", the CRT wordmark out ("it looks cheap"). 
   builders (Chrome only): the odometer, chart wipe and release-day edge are the parts to look at there.
 
 
-## Pages and Ads are one page (29 Nov 2026, branch `hq-home-pages`, on top of `hq-home`)
+
+## Home (29 Nov 2026, branch `hq-home`)
+
+Luke: Needs you becomes **Home**; "some things are not questions so they should appear as notifications"; fans and
+Growth & Fans go; "questions … then notifications … then the stats and then the best post card … which should update
+often". Spec and plan: `docs/superpowers/specs/2026-11-29-hq-home-design.md`, `docs/superpowers/plans/2026-11-29-hq-home.md`.
+* **One list, two groups.** `S.waitingOnLuke` gives every item `group: "question" | "note"` (`S.needGroup`), questions
+  first. Question: a bot's decision or reply, a Yes/No card, a bot waiting on a yes, a dispute, a Spotify for Artists
+  song, and HQ's own decisions (needs `decision`). Note: any other HQ message (the duty chase), a bot's `action`,
+  Nova's handle/task, sign-in, access, a red account. `board.needs` = `{ total, questions, notes, line, byKind, items }`;
+  total = questions + notes everywhere (push, badge, needs_you, my_day, briefings say "questions" / "notifications").
+* **Clearing:** ✕ on an HQ message → `/api/staff/resolve`; ✕ on a mark (`a:` too) → `/api/staff/need {choice:"clear"}`
+  (mark only, no message to a bot); Done on a to-do still tells the bot. The duty chase escalation closes itself when
+  the duty or step is done (`postUpdate`, `setStep`, and hourly `S.chaseSettle` in `chaseLate`).
+* **Home, top to bottom** (`HQLook.homeHtml`, drawn by js/hq-phone.js `drawHome`): headline `.pulse-n` "2 questions ·
+  5 notifications" · Questions for you (need cards) · Notifications (`HQLook.noteRowHtml`: server notes, then the page's
+  own `HQLib.attention` alerts with ✕ kept in localStorage `bs_hq_cleared` until their words change) · stats
+  (`HQLib.homeStatsHtml` in js/hq-growth.js: TikTok, Instagram, YouTube, Spotify + Spotify monthly listeners) ·
+  milestones · **Best post right now** (`mondayPick` with no decision, "Instagram read N min ago"; the reader reads
+  hourly and HQ asks every 5-minute refresh) · current release · You answered · Next 7 days · The rest of today.
+* **The red pill** `#homeBadge` on the Home tab = questions + notification rows Home shows (after this device's
+  clears); `hq:home {count}` → js/hq-app.js sends it as the app badge. Hidden at 0.
+* **Gone:** the Growth & Fans tab (`#growth`, `#growth/…`, `#fans` open Home), fans everywhere (Needs you fan items,
+  `needsReply`/`fanInbox` in the reader, the bots' fan tools and `fan_signals`; connector 1.24.0), the account dots on
+  Home. The Instagram connect box is at the bottom of Profiles. The sheet's Fans tab reader in netlify/lib/hq.mjs is
+  still there, unused by the page.
+* **Profile images are public links** (Luke: "i want hq to just save the image so they can download it easily"):
+  `GET /api/staff/profile-file/master-photo|master-banner|slot-<id>` needs no login and downloads as
+  `badscandal-photo-1612x1612.jpg` (`?view=1` inline). Check screenshots `shot-<id>` stay behind the login.
+
+## Pages and Ads are one page (29 Nov 2026, branch `hq-home`)
 
 Luke: "ads and pages should be the same ads just shows the amount spent so let's just move that to the bottom of the
 page … instead of having a live thing at the top … put a green dot here that shows its live … bots and you section
