@@ -92,6 +92,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 ## In flight
 
+- `hq-songs` (PR pending): Songs and Upcoming in one Songs tab, Released confirmed by the bots, disputes on the song cards, no More sheet. Connector 1.25.0. Waiting for "deploy".
 
 ## Next up
 
