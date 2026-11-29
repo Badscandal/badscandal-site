@@ -14,7 +14,8 @@
                          a red account. done + reply say which buttons it gets:
                            done true     Done (a to-do: the bot is told, as before)
                            reply true    Reply too (a bot can take an answer)
-                           both false    ✕ only (information: HQ's own messages, a red account)
+                           both false    ✕ only (information: HQ's own messages, a red account, a song
+                                         nobody confirmed out yet, a dispute that matches no song)
      title     one short plain question. Never the raw email, never an id.
      facts     { song, status, waiting, next } (only what is known; nothing is invented)
      recommend one line
@@ -134,6 +135,18 @@ export function needCard(x, desk = {}, today = "") {
     return { ...card, type: "note", title: title || card.title, via: "message", to: "", yes: null, no: null, email: null, draft: "", done: false, reply: false };
   }
   if (x.kind === "account") return { ...card, type: "note", via: "mark", to: "", done: false, reply: false };
+  /* 29 Nov 2026 (Songs): a song whose day has passed and nobody confirmed out. Done is not needed: it leaves by
+     itself once it is marked released (mark_released, or Luke's button on the song's page). ✕ is allowed. */
+  if (x.kind === "unconfirmed") {
+    const r = (desk.releases || []).find((y) => y && y.id === x.id) || {};
+    return { ...card, type: "note", via: "mark", to: "", done: false, reply: false, facts: facts({ song: r.title, status: r.date ? `Release day ${S.dayWords(r.date)}` : "" }) };
+  }
+  /* an open case whose song is on no card: it would be lost with the disputes list gone */
+  if (x.kind === "dispute-nosong") {
+    const v = S.caseOut((desk.disputes || []).find((y) => y && y.id === x.id)) || {};
+    return { ...card, type: "note", via: "mark", to: "", done: false, reply: false,
+      facts: facts({ song: v.song, status: [v.platform, v.type].filter(Boolean).join(" · "), waiting: v.waitingOn, next: v.nextCheck ? nextWords(v.nextCheck) : "" }) };
+  }
   return { ...card, type: "note", yes: null, no: null, done: true, reply: true };
 }
 function cardOf(x, desk = {}, today = "") {

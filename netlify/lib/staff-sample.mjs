@@ -50,8 +50,13 @@ const ROSTER = S.DEFAULT_ROSTER.map((b) => ({ access: "", blockers: b.name === "
    - Touch Me: out 12 days ago, every step done, with its (made-up) deal and both of Luke's approvals.
    Batch 3 (14 Nov 2026): Me Dá Seu Body's distributor history (uploaded, in moderation, rejected with a
    made-up reason) and Drop's "ready to resubmit?" question (sampleDesk's messages).
+   29 Nov 2026 (Songs): Touch Me is marked released by a bot (its made-up `out` record). A fifth song, Glass
+   House (its release day was 2 days ago and nobody has confirmed it out: "Not confirmed out yet"), is made
+   ONLY when asked for, sampleReleases(now, { unconfirmed: true }): in the default sample it would change the
+   lists, the counts and the warnings the page tests of the old Upcoming tab pin. Once the Songs page's tests
+   are in, make it part of the default (the last line of this function).
    Links point at example.com; the "lyrics" are placeholder words; the labels and splits are invented. */
-export function sampleReleases(now = Date.now()) {
+export function sampleReleases(now = Date.now(), o = {}) {
   const today = S.spDay(now);
   const d = (n) => new Date(Date.parse(today + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
   const iso = (n, h = 12) => new Date(Date.parse(d(n) + "T00:00:00Z") + h * 3600000).toISOString();
@@ -88,10 +93,21 @@ export function sampleReleases(now = Date.now()) {
       isrc: "SAMPLE0000001", upc: "0000000000001", storeStatus: "live", spotifyTrack: "https://open.spotify.com/track/sample", video: "https://example.com/sample/touchme-video", page: "https://badscandal.com/touchme" },
     steps: steps(tmDate, tmSent, Object.fromEntries(S.RELEASE_STEPS.map((st) => [st.key, { status: "done", at: iso(-12 - st.days), by: st.owner }]))),
     storeLog: [{ status: "approved", on: d(-30), at: iso(-30), by: "Drop" }, { status: "live", on: tmDate, at: iso(-12), by: "Drop" }],
+    /* marked released by a bot on its release day (mark_released), with a made-up track link */
+    out: { on: tmDate, by: "Drop", link: "https://open.spotify.com/track/sample0000000000000001", at: iso(-12, 9) },
     editorial: [{ name: "Sample Dance Mix", date: d(-8), by: "Atlas", at: iso(-8) }],
     approvals: { pitch: { by: "Luke", at: iso(-25), text: "(sample) A made-up pitch for the sample only." }, lyrics: { by: "Luke", via: "Alfred", at: iso(-20), text: "(sample) Made-up words for the sample only.\nNothing here is a real lyric.", words: "(sample) yes, final" } },
     log: [L(-40, "Luke", "Luke sent it to the team for " + S.dayWords(tmDate)), L(-12, "Webmaster", "Webmaster: Release day: Spotify link on the song page and the home card — done")] };
-  return [surv, mdsb, sb, tm];
+  /* its release day was 2 days ago: the stores have it, the release-day step is still open and nobody has
+     confirmed it out, so it stays in Coming up as "Not confirmed out yet" and is a notification on Home */
+  const ghDate = d(-2), ghSent = d(-30);
+  const gh = { id: "glasshouse", title: "Glass House", date: ghDate, status: "scheduled", createdAt: iso(-31), createdBy: "Luke", updatedAt: iso(-3), sentAt: iso(-30), tight: false,
+    pack: { kind: "Self-release", ...files("glasshouse"), ...stores, language: "English", mood: "bright, driving", instruments: "piano, drums", story: "A made-up two-line story for the sample.\nNothing here is real.",
+      isrc: "SAMPLE0000003", upc: "0000000000003", storeStatus: "delivered", video: "https://example.com/sample/glasshouse-video", page: "https://badscandal.com/glasshouse" },
+    steps: steps(ghDate, ghSent, Object.fromEntries(S.RELEASE_STEPS.filter((st) => !["live", "lyrics", "ads"].includes(st.key)).map((st) => [st.key, { status: "done", at: iso(-2 - Math.max(st.days, 1)), by: st.owner }]))),
+    storeLog: [{ status: "approved", on: d(-20), at: iso(-20), by: "Drop" }, { status: "delivered", on: d(-6), at: iso(-6), by: "Drop" }],
+    log: [L(-30, "Luke", "Luke sent it to the team for " + S.dayWords(ghDate))] };
+  return o.unconfirmed ? [surv, mdsb, sb, tm, gh] : [surv, mdsb, sb, tm];
 }
 
 /* MADE-UP Spotify for Artists report (V4): Atlas looked 3 hours ago; one song is in the pipeline (Slow

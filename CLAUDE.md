@@ -2650,3 +2650,26 @@ can be removed and thats where we can put the total ad spend per song, and meta 
   cookie and `?nostat=1` / `?nostat=0` on our pages work as before, so a device already set stays not counted).
 * The bots' `instagram` tool and the reader's "not connected" line say "Profiles › Instagram" (they said Ads).
 * Tests: `tests/hq-pages-ads.test.mjs`. Script list unchanged, cache still `bs-hq-v21`.
+
+## Songs: Songs and Upcoming are one tab (29 Nov 2026, branch `hq-songs`)
+
+Luke: "merge [Songs] and the upcoming section … monthly listeners should be removed from here, the dispute section
+should be removed fully and it should be shown on the songs card … bots should be able to update these cards fully,
+released means it's out bots should be able to trigger that". Spec + plan `docs/superpowers/specs|plans/2026-11-29-hq-songs*`.
+* **Tabs:** Home · Songs · Pages · Team · Profiles (phone bar and rail); no Upcoming tab, no More sheet (Log out on the
+  phone is `#logout2` at the foot of "Where the numbers were read"). `#releases`, `#releases/<id>`, `#upcoming`,
+  `#songs/disputes` open Songs; a song's page is `#songs/<id>`; `#songs/<caseId>` opens that case.
+* **Songs, top to bottom:** New song + form · Needs you (`relNow`) · Coming up (soonest first; unconfirmed songs here,
+  amber "Not confirmed out yet") · Out (newest first, green dot "Released <day>", the numbers card) · In the pipeline ·
+  Planning (folded) · Found in Spotify for Artists · Cancelled. One card per song for its life
+  (`HQLib.songsSections`); a dispute is a red line on its song's card (`HQLib.songIssue`, `board.disputesBySong`).
+  No monthly listeners card (Home has it), no disputes section.
+* **Released is confirmed, not a date:** stored `release.out = { on, by, link, at }`, set by `mark_released`
+  (Drop, Atlas, Webmaster, Nova; unmark Nova/Luke; Spotify track link required; refused before the day) or Luke's
+  `POST /api/staff/released`. View: `outState` coming|unconfirmed|out (`S.outStateOf`), `out`, `dayCame` (the old
+  "the day has come"), `released` = out, `outHow`. Also out: the live step done with a Spotify link, `alreadyOut`,
+  prehq once its day came. From the day after release day an unconfirmed song is a Home note `u:<id>` and Nova is
+  chased once; both clear when it is marked.
+* **Bots update the cards:** any bot may `release_fill` the un-owned pack fields (artwork, visualiser, canvas, store
+  details, pitch notes…); `S.LUKE_FIELDS` (deal, split, label, distributor, wav, lyrics, his switches) and the title and
+  release day stay Luke's (`propose_release`). Connector 1.25.0.

@@ -175,15 +175,24 @@ test("releases: a bot fills only the fields it is responsible for; Nova what any
   /* the lyrics are Luke's words: Verse puts them live, it never writes them (the guide), so no bot fills them */
   for (const by of ["Drop", "Verse", "Nova"]) await fails(S.fillRelease(d, NOW, R, { by, id: r.id, field: "lyrics", value: "la la" }), /Lyrics is filled by Luke or Claude only, not by you/);
   await fails(S.fillRelease(d, NOW, R, { by: "Verse", id: r.id, field: "wav", value: "https://example.com/x.wav" }), /Master WAV is filled by Luke or Claude only, not by you/);
-  await fails(S.fillRelease(d, NOW, R, { by: "Nova", id: r.id, field: "artwork", value: "https://example.com/x.jpg" }), /Luke or Claude only/);
-  await fails(S.fillRelease(d, NOW, R, { by: "Drop", id: r.id, field: "bpm", value: "124" }), /"bpm" is not a field of the release pack\. You can fill: isrc, upc, storeStatus/);
+  /* 29 Nov 2026 (Songs, Luke: "bots should be able to update these cards fully"): the cover and the other fields
+     with no owner may be corrected by any bot (it was "Luke or Claude only"); Luke's own fields stay his */
+  assert.equal((await S.fillRelease(d, NOW, R, { by: "Nova", id: r.id, field: "artwork", value: "https://example.com/x.jpg" })).pack.artwork, "https://example.com/x.jpg");
+  for (const field of S.LUKE_FIELDS) await fails(S.fillRelease(d, NOW, R, { by: "Nova", id: r.id, field, value: "Yes" }), /is filled by Luke or Claude only, not by you\. If it is wrong or missing, ask Luke with propose_release/);
+  await fails(S.fillRelease(d, NOW, R, { by: "Drop", id: r.id, field: "bpm", value: "124" }), /"bpm" is not a field of the release pack\. You can fill: artwork, .*isrc, upc, storeStatus/);
   await fails(S.fillRelease(d, NOW, R, { by: "Atlas", id: r.id, field: "spotifyTrack", value: "open.spotify.com/track/1" }), /must be a link that starts with https/);
   await fails(S.fillRelease(d, NOW, R, { by: "Drop", id: r.id, field: "upc", value: "  " }), /value is empty/);
   assert.equal((await S.fillRelease(d, NOW, R, { by: "Nova", id: r.id, field: "upc", value: "0000000000009" })).pack.upc, "0000000000009");
   const v = await S.fillRelease(d, NOW, R, { by: "Webmaster", id: r.id, field: "spotifyTrack", value: "https://open.spotify.com/track/sample" });
   assert.equal(v.log.at(-1).what, "Webmaster filled Spotify track link");
-  assert.deepEqual(S.fieldsFor("Drop"), ["isrc", "upc", "storeStatus"]);
-  assert.equal(S.fieldsFor("Nova").length, 7); assert.equal(S.fieldsFor("Luke").length, 36); /* 26 Nov 2026: + videoPitch, thisIs */ assert.deepEqual(S.fieldsFor("Verse"), ["musixmatch"], "16 Nov 2026: Verse keeps the Musixmatch status");
+  /* 29 Nov 2026 (Songs): 18 fields have no owner and are not Luke's own, so every bot may correct them; each
+     bot's OWN fields are unchanged (Drop's three, Verse's one, Nova all seven) */
+  const OPEN = ["artwork", "visualiser", "canvas", "folder", "language", "explicit", "genre", "subgenre", "version", "writers", "producers", "featuring", "primary", "copyright", "mood", "instruments", "story", "notes"];
+  const own = (bot) => S.fieldsFor(bot).filter((k) => !OPEN.includes(k));
+  assert.deepEqual(S.fieldsFor("Kevin"), OPEN);
+  assert.deepEqual(S.PACK_FIELDS.filter((f) => !f.fill.length).map((f) => f.key).filter((k) => !OPEN.includes(k)), ["kind", "label", "split", "distributor", "deal", "wav", "lyrics", "videoPitch", "thisIs", "adplan", "prehq"]);
+  assert.deepEqual(own("Drop"), ["isrc", "upc", "storeStatus"]);
+  assert.equal(own("Nova").length, 7); assert.equal(S.fieldsFor("Luke").length, 36); /* 26 Nov 2026: + videoPitch, thisIs */ assert.deepEqual(own("Verse"), ["musixmatch"], "16 Nov 2026: Verse keeps the Musixmatch status");
 });
 
 test("releases: the view says what is missing (required first), what is late, and what is next", () => {
@@ -215,7 +224,8 @@ test("releases: the view says what is missing (required first), what is late, an
   assert.match(draft.where, /^In the pipeline: 0 of 20 filled · still missing: Release day, Self-release or label, /);
   assert.equal(draft.next, null);
   const out = S.releaseView({ ...r, date: "2026-11-12" }, today);
-  assert.equal(out.released, true, "released is computed: scheduled and its day has come");
+  /* 29 Nov 2026 (Songs): "its day has come" is dayCame now; released means somebody confirmed it is out */
+  assert.deepEqual([out.dayCame, out.released, out.outState], [true, false, "unconfirmed"], "dayCame is computed: scheduled and its day has come; nobody has confirmed it out");
   assert.equal(S.releaseView({ ...r, status: "draft", date: "2026-11-01" }, today).released, false);
 });
 

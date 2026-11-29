@@ -47,7 +47,8 @@ test("New release before login: a fields answer that failed earlier doesn't stop
   });
   p.go("#releases/new");
   await tick();
-  assert.equal(p.loc.hash, "#releases", "the address goes back to #releases");
+  /* 29 Nov 2026 (Luke: "merge it and the upcoming section … call the page songs"): the form is on Songs now */
+  assert.equal(p.loc.hash, "#songs", "the address goes back to #songs");
   assert.equal(fieldsCalls, 1);
   assert.equal(p.els.relForm.hidden, true, "not logged in yet: no fields, no form");
   /* logged in: HQ's refresh asks for the fields and the board again */

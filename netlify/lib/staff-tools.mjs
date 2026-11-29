@@ -31,6 +31,10 @@ const INSTRUCTION_LINES = [
   [null, "Asking Luke several things at once? Put each one in questions (2 to 6): each gets its own answer, and the message stays open until all are answered. A message to Luke about another bot names it in about, so the answer reaches that bot too."],
   [null, "Disputes: RouteNote moderation, YouTube Content ID, a takedown, a distributor issue or a copyright dispute is a case. Open it with open_case, update it with update_case, and read Luke's decision with read_cases. You never set his decision. When the status is waiting on bot, do what he confirmed or wrote, then update the case. HQ does not send the email or file the dispute."],
   [null, "Releases: when Luke sends a new song to the team, your steps and their dates appear in my_day. Read everything about the song with release_pack, mark ONLY your own steps with release_step (done only when it is really done), and fill the fields you are responsible for with release_fill."],
+  /* 29 Nov 2026 (Songs, Luke: "bots should be able to update these cards fully, released means it's out bots should be able to trigger that") */
+  [null, "Songs: Luke's dashboard has ONE card per song for its whole life (before release how the release is going, after release how the song is doing). Every part of that card is yours to keep right with your tools, without asking him: your steps (release_step), the fields of its pack including the cover (release_fill), where it is at the distributor (store_status), its disputes (open_case, update_case: an open case shows on the song's card) and that it is out (mark_released). Only the title, the release day and Luke's own fields (whose song it is and the deal, the master, the lyrics, his ad notes and his three switches) need his yes: propose_release, and he answers with one tap."],
+  ["Drop Atlas Webmaster Nova", "Released is a state somebody confirms, not a date passing. On release day, as soon as you see the song live on Spotify, confirm it with mark_released and its Spotify track link (https://open.spotify.com/track/...). Drop, Atlas, Webmaster or Nova can; one of you is enough, and the same link twice changes nothing. Until someone does, Luke's card says \"Not confirmed out yet\". Never mark a song you have not seen live."],
+  ["Nova", "Nova: the day after a release day, if nobody has confirmed the song is out, HQ reminds you once: check that it is live, then confirm it with mark_released and the Spotify link, or tell Luke on the desk why it is not out. Two hours later Luke is told. A mark made by mistake: mark_released with unmark true (only you or Luke)."],
   [null, "Social Farm and Label stay off the BADSCANDAL numbers, the ad cap and the official accounts. Farm: log_growth with workspace farm (account or post). Label streams: log_growth with workspace label. Label spend: record_spend with workspace label (never the USD 1,000 cap). A Label cover is pack, then licence, then Drop's upload, then Atlas's pitch. The licence step shows waiting on licence until it is licensed, with a proof link. release_step step licence, workspace label: only the Licence bot (bot \"Licence\") or Nova can mark it, and only after Luke has said yes for that song. Fields: esl_order_number, licence_pdf_url, drive_folder_url, original_title, original_writers, original_publisher, status (todo, ordered_waiting_luke, paid, licensed, flagged) and flag_reason. The Licence bot reads its queue and marks one done with licence_queue and a proof link. Drop's upload stays blocked until the licence is licensed. HQ never pays a licence."],
   ["Licence", "Licence: you are idle until Luke starts a cover. He writes the covers himself and keeps the songs. When a pack is ready, and before Drop uploads it to RouteNote, get the mechanical licence through Easy Song Licensing. Save the licence, the song and the assets to Google Drive. Read the queue with licence_queue. Mark one licensed only with a proof link, and only after Luke has said yes for that song. You report to Nova only. Never pay. HQ does not take payment."],
   ["Spark", "Spark: once a day around 10:00 São Paulo, rank BADSCANDAL's recent official posts on Instagram, TikTok and YouTube by engagement per view ((likes + comments + saves + shares) / views). Compare them with outlier posts by similar artists. Send Nova 3 to 5 content ideas with content_ideas: each idea has a hook, the on-screen text, a format, a platform and why. You report to Nova only. Never post, comment, send a DM, or touch an ad. HQ does not post them."],
@@ -91,7 +95,7 @@ const INSTRUCTION_LINES = [
   [null, "One Spotify pitch in two weeks (Luke): when two songs come out less than 14 days apart, only the first is pitched and the later one's pitch step is skipped (it says why)."],
   [null, "There are no teaser steps on releases any more: teasers will get their own place later."],
   /* round 2, 15 Nov 2026 (Luke: "yes novas counts as long as i told him yes") */
-  [null, "To add a song to the releases or change one (its title, day or details), use propose_release: Luke is asked if it is correct first, and nothing changes until he says yes. Never tell Luke a song is added or changed before that."],
+  [null, "To add a song to the releases, or to change a song's title, its release day or one of Luke's own fields, use propose_release: Luke is asked if it is correct first, and nothing changes until he says yes. Never tell Luke a song is added or changed before that. Every other detail of a song you correct yourself with release_fill."],
   ["Webmaster", "Webmaster: check song_pages first (what happened to each request, and which song the home card should show today); a cover that isn't on a public link goes up with upload_cover; the home card changes with song_page kind card, Luke confirming."],
   ["Webmaster Nova", "Webmaster: song pages are made with song_page (kind new: address, title, day, cover link; kind track: the Spotify link on release day). Luke confirms, then GitHub builds and checks the page: never Luke's Mac, never by hand."],
   [null, "my_day's connector line says how many tools the desk has and the version of their list. Pass tools_seen (the number your app lists) and, if you have them, tool_names. Reconnect only when the count or the names differ. A version difference by itself is not a reconnect. The version is also on the connector when you connect."],
@@ -336,10 +340,10 @@ export const TOOLS = [
     inputSchema: obj({ bot: BOT, working_on: str("Optional. What you are working on now, plain words (400 characters at most). Leave it out to keep the last one. \"\" clears it."), needs: str("Optional. What you need and from whom. Empty if nothing. Say it again each day it still stands: after 2 days without a new card it stops showing as an ask."),
       blockers: str('Optional. Your known blockers as they are NOW (300 characters at most). "" (empty) = nothing stands in your way any more: it clears the blocker written in your profile (my_day: your_known_blockers). Leave it out to keep the last one. You can send blockers on their own, with no working_on.') }, ["bot"]) },
   { name: "releases", title: "Releases and my steps", readOnly: true,
-    description: "Every release Luke has sent to the team that is coming up or came out in the last 14 days: the song, its release day, how many days to go, where it is at, its warnings, whose release it is (self-release or with a label), what is still missing from its pack, and YOUR steps for it with their due dates and state (to do, working, late, blocked, done, waiting, skipped). waiting = it can't start yet (the pitch waits until the song shows in Spotify for Artists); skipped = it does not apply (the label delivers it). Call it when my_day lists release steps for you, or when Nova asks about a release.",
+    description: "Every release Luke has sent to the team that is coming up or came out in the last 14 days: the song, its status (coming; not confirmed out yet = its release day has come and nobody has confirmed it with mark_released; released = confirmed out, with who confirmed it and the Spotify link), its release day, how many days to go, where it is at, its warnings, whose release it is (self-release or with a label), what is still missing from its pack, and YOUR steps for it with their due dates and state (to do, working, late, blocked, done, waiting, skipped). waiting = it can't start yet (the pitch waits until the song shows in Spotify for Artists); skipped = it does not apply (the label delivers it). Call it when my_day lists release steps for you, or when Nova asks about a release.",
     inputSchema: obj({ bot: BOT, workspace: str("Leave this out for BADSCANDAL. label = the Label covers (pack, then licence, then Drop's upload, then Atlas's pitch). They are not BADSCANDAL releases. The licence step shows waiting on licence or licensed, with a proof link.") }, ["bot"]) },
   { name: "release_pack", title: "Everything about one release", readOnly: true,
-    description: "The whole pack of ONE release: every field with its label (the master WAV link, the artwork link, the lyrics in full, the writers, the details for RouteNote, the pitch notes, ISRC, UPC...) and every step with its owner, due date and state. Use it before you work on a release step: everything you need should be here. If something you need is missing: mark your step blocked with release_step, naming the field, and send Luke ONE message naming the field (only once, not every run).",
+    description: "The whole pack of ONE release: its status (coming, not confirmed out yet, or released with who confirmed it), every field with its label (the master WAV link, the artwork link, the lyrics in full, the writers, the details for RouteNote, the pitch notes, ISRC, UPC...) and who may fill it, and every step with its owner, due date and state. Use it before you work on a release step: everything you need should be here. If something you need is missing: mark your step blocked with release_step, naming the field, and send Luke ONE message naming the field (only once, not every run).",
     inputSchema: obj({ bot: BOT, song: str('The song\'s title or its id, for example "Me Dá Seu Body" or "medaseubody". Accents and capitals do not matter.') }, ["bot", "song"]) },
   { name: "release_step", title: "Mark one of my release steps",
     description: "Mark ONE of YOUR OWN steps of a release (from my_day or releases). status working = you started it. status done = it is really done in the store or on the platform (uploaded, approved, pitched, live), NOT \"started\" and NOT \"I asked someone\"; put the link that proves it in link when there is one. status blocked = you cannot go on: say in note exactly what is needed and from whom. status todo = undo a mistake. status skipped = the step does not apply to this release (Nova only, with the reason in note). A step that is \"waiting\" (the pitch, until the song shows in Spotify for Artists; the ads, until the song page is live; the lyrics, until the release day) cannot be marked done yet. The step spotify (Showing as upcoming in Spotify for Artists) is done by Atlas's spotify_upcoming report, not by this tool (the staff guide's Atlas part names the only two exceptions). Never mark another bot's step (Nova only: when the owner told you it is done and cannot reach the desk; say so in the note). This also writes a line in the live log Luke sees. Label covers only: the steps are pack, then licence, then Drop's upload, then Atlas's pitch. Pass workspace label. The licence step shows waiting on licence until it is licensed, with a proof link. Status for that step is todo, ordered_waiting_luke, paid, licensed or flagged. Only the Licence bot (bot \"Licence\") or Nova can mark it, and only after the pack is ready and Luke has said yes for that song. HQ does not take payment. Drop's upload stays blocked until the licence is licensed. A BADSCANDAL release has no licence step. To read the queue or mark one licensed with only a proof link, use licence_queue.",
@@ -413,14 +417,21 @@ export const TOOLS = [
       next_song: str("Optional. The next song for an auto idea, when a post beat the average. Leave it out if you do not know it: HQ does not invent a title."),
       compared: str("Optional. One line on the similar artists' outlier posts you compared. No lyrics.") }, ["bot"]) },
   { name: "release_fill", title: "Fill one field of a release pack",
-    description: `Fill ONE field of a release pack that you are responsible for, once you have the real value: ${S.PACK_FIELDS.filter((f) => f.fill.length).map((f) => `${f.key} (${f.short}): ${f.fill.join(" or ")}`).join("; ")}. Nova may fill any of these. Copy the value exactly as the store or platform shows it; links must start with https://. Every other field is filled by Luke on the dashboard: if one is wrong or missing, send Luke a message.`,
+    description: `Fill or correct ONE field of a release pack, once you have the real value. Every part of a song's card is the team's to keep right, so this takes every field of the pack except Luke's own. Fields with an owner: ${S.PACK_FIELDS.filter((f) => f.fill.length).map((f) => `${f.key} (${f.short}): ${f.fill.join(" or ")}`).join("; ")} (Nova may fill any of these; another bot tells the owner). Any bot may correct the rest when it has the real value from the source: ${S.PACK_FIELDS.filter((f) => !f.fill.length && S.botFillable(f)).map((f) => `${f.key} (${f.short})`).join(", ")}. artwork is the cover on the song's card: a link to the square 3000 x 3000 JPG or PNG. Copy the value exactly as the store, the platform or Luke gave it, never guess one; links must start with https://. NOT through this tool, because they need Luke's yes: the title and the release day, and his own fields (${S.LUKE_FIELDS.join(", ")}): use propose_release, and he answers with one tap. Every change is written in the song's log with your name.`,
     inputSchema: obj({ bot: BOT, song: str("The song's title or its id."),
-      field: str("Which field.", { enum: S.PACK_FIELDS.filter((f) => f.fill.length).map((f) => f.key) }),
-      value: str("The value, exactly as shown in the store or platform (for lyrics: the whole text, line by line).") }, ["bot", "song", "field", "value"]) },
+      field: str("Which field.", { enum: S.PACK_FIELDS.filter(S.botFillable).map((f) => f.key) }),
+      value: str("The value, exactly as shown in the store or platform.") }, ["bot", "song", "field", "value"]) },
+  /* 29 Nov 2026 (Songs, Luke: "released means it's out bots should be able to trigger that") */
+  { name: "mark_released", title: "Confirm that a song is out", idempotent: true,
+    description: "DROP, ATLAS, WEBMASTER or NOVA: confirm that ONE song is really out, once you have seen it live on Spotify. Released is a state somebody confirms, not a date passing: until one of you calls this, Luke's card for the song says \"Not confirmed out yet\", and from the day after the release day he gets a notification and HQ reminds Nova. Give the song and spotify_link, the song's own Spotify TRACK link (https://open.spotify.com/track/...; not an album, an artist, a playlist or a pre-save page). It also fills the pack's Spotify track link when that is empty. Calling it again with the same link changes nothing; with another link it corrects the mark. on = the day it came out, only when that was not its release day. It is refused before the release day (an early release is a change of the release day first: propose_release, Luke says yes) and for a draft or a cancelled song. It does not mark any step: your own steps still go through release_step. unmark true takes a mistaken mark off (Nova only). Never mark a song you have not seen live.",
+    inputSchema: obj({ bot: BOT, song: str("The song's title or its id."),
+      spotify_link: str("The song's Spotify track link, https://open.spotify.com/track/... , copied from Spotify once the song is live. Needed, except with unmark."),
+      on: str("Optional. The day it came out, YYYY-MM-DD, when that was not its release day. Not in the future."),
+      unmark: { type: "boolean", description: "Nova only: true takes a released mark off again (it was marked by mistake). No spotify_link needed." } }, ["bot", "song"]) },
   /* 16 Nov 2026 (Luke: "they should be able to add edit and change upcoming songs and should always ask me if
      something is correct before making the addition") */
   { name: "propose_release", title: "Propose a new song, or changes to one (Luke confirms first)", idempotent: false,
-    description: "Add a song to the releases, or change one that is on the desk (its title, its release day, or any field of its pack: the deal, links, store details, ISRC, UPC, status at the distributor...). NOTHING changes yet: Luke is asked ONE question, \"is this correct?\", with every change listed from and to, and the answers Yes, correct / No. Only his \"Yes, correct\" makes the change, in his name (on the dashboard, or through Alfred or Nova when he tells them yes); you are told on the desk when it is done, or why not. New song: give title (and date, and the pack fields you know). Change: give song (its title or id) and only what changes. send true = once he says yes, also send it to the team (needs the release day). Copy values exactly as the store, contract or Luke wrote them; never guess one. Explain in why where the information comes from (\"Luke said yes in chat at 11:40\", \"RouteNote shows UPC ...\"). One open question per song: wait for Luke's answer before asking again.",
+    description: "Add a song to the releases, or change one that is on the desk (its title, its release day, or any field of its pack: the deal, links, store details, ISRC, UPC, status at the distributor...). A song's title and its release day ALWAYS go through this tool, and so do Luke's own fields (whose song it is and the deal, the master, the lyrics, his ad notes and his switches); every other field of the pack you can correct yourself with release_fill, without asking him. NOTHING changes yet: Luke is asked ONE question, \"is this correct?\", with every change listed from and to, and the answers Yes, correct / No. Only his \"Yes, correct\" makes the change, in his name (on the dashboard, or through Alfred or Nova when he tells them yes); you are told on the desk when it is done, or why not. New song: give title (and date, and the pack fields you know). Change: give song (its title or id) and only what changes. send true = once he says yes, also send it to the team (needs the release day). Copy values exactly as the store, contract or Luke wrote them; never guess one. Explain in why where the information comes from (\"Luke said yes in chat at 11:40\", \"RouteNote shows UPC ...\"). One open question per song: wait for Luke's answer before asking again.",
     inputSchema: obj({ bot: BOT,
       song: str("To CHANGE a song on the desk: its title or id. Leave empty to ADD a new song."),
       title: str("A new song's title, or the new title of the song you change."),
@@ -545,7 +556,7 @@ export const TOOL_USERS = {
   record_spend: ["Forge"], log_growth: ["Steve", "Atlas", "Kevin", "Laura"],
   read_growth: ["Steve", "Atlas", "Kevin", "Laura"],
   account_health: ["Steve", "Kevin", "Laura", "Atlas", "Drop", "Webmaster"],
-  store_status: ["Drop"], spotify_upcoming: ["Atlas"], pitch_log: ["Atlas"], song_page: ["Webmaster"], roster_card: ["Nova"], recommend: ["Nova"], preflight: ["Forge", "Drop", "Verse", "Webmaster", "Atlas", "Laura"], instagram: ["Steve", "Kevin", "Forge"], song_pages: ["Webmaster"], upload_cover: ["Webmaster"],
+  store_status: ["Drop"], mark_released: ["Drop", "Atlas", "Webmaster"], spotify_upcoming: ["Atlas"], pitch_log: ["Atlas"], song_page: ["Webmaster"], roster_card: ["Nova"], recommend: ["Nova"], preflight: ["Forge", "Drop", "Verse", "Webmaster", "Atlas", "Laura"], instagram: ["Steve", "Kevin", "Forge"], song_pages: ["Webmaster"], upload_cover: ["Webmaster"],
   profiles: ["Atlas", "Laura", "Steve", "Kevin"],
   profile_jobs: ["Atlas", "Laura", "Steve", "Kevin"], profile_master: ["Atlas", "Laura", "Steve", "Kevin"],
   profile_rework: ["Atlas", "Laura", "Steve", "Kevin"], profile_uploaded: ["Atlas", "Laura", "Steve", "Kevin"],
@@ -631,10 +642,17 @@ function missingForNext(v) {
   if (!rows.length) return "nothing missing for the next step";
   return "missing for next step: " + rows.map(missingOut).join(", ");
 }
+/* 29 Nov 2026 (Songs): coming, not confirmed out yet (its day has come and nobody confirmed it), or released */
+const UNCONFIRMED = "not confirmed out yet";
+const outWord = (v) => (v.outState === "out" ? "released" : v.outState === "unconfirmed" ? UNCONFIRMED : "coming");
+const OUT_HOW = { live: "the release-day step is done with the Spotify link", alreadyOut: "recorded as already out", prehq: "it went to the distributor before HQ and its release day has come" };
+/* who confirmed it and how; for a song not confirmed yet, what to do */
+const outOut = (v) => (v.outState === "out" ? { released: v.out ? { on: when(v.out.on), confirmed_by: v.out.by, spotify_link: v.out.link } : { on: when(v.date), counted_because: OUT_HOW[v.outHow] || "it is out" } }
+  : v.outState === "unconfirmed" ? { released: `not confirmed: the release day ${v.daysToGo === 0 ? "is today" : "was " + when(v.date)}. Once it is live on Spotify, Drop, Atlas, Webmaster or Nova confirms it with mark_released and the Spotify track link.` } : {});
 function releaseCard(v, me, chase, mail) {
   const tightText = (v.warnings || []).map((w) => (w && w.text) || w).find((t) => typeof t === "string" && /Uploaded .+ before release/.test(t));
   const mailLine = !mail || mail.connected !== true ? "not connected" : (v.mail && (v.mail.status || v.mail.on) ? `${v.mail.status || "read"}${v.mail.on ? " " + v.mail.on : ""}` : "no data yet");
-  return { song: v.title, id: v.id, status: v.status === "draft" ? "draft (not sent to the team yet)" : v.released ? "released" : "coming",
+  return { song: v.title, id: v.id, status: v.status === "draft" ? "draft (not sent to the team yet)" : outWord(v), ...outOut(v),
     release_day: when(v.date), days_to_go: v.daysToGo, where: v.where, deal: dealOut(v.deal), ...(tightText ? { tight: tightText } : {}),
     warnings: v.warnings, missing: missingForNext(v), steps_done: `${v.counts.done} of ${v.counts.total}`,
     at_the_distributor: v.store.status || v.store.legacy || "not recorded yet",
@@ -685,6 +703,7 @@ async function oneNeeds(store, now, ctx, desk, hqAns) {
   const cap = hqAns && hqAns.money && hqAns.money.cap;
   counted.notRead = cap && Array.isArray(cap.notRead) ? cap.notRead : [];
   counted.lukeTasks = (hqAns && hqAns.team && hqAns.team.tasks) || [];
+  counted.sheetSongs = S.sheetSongTitles(hqAns); /* 29 Nov 2026 (Songs): a dispute whose song is on no card */
   const count = C.needsCount(counted, S.spDay(now), now);
   return { count, rows: needRows(count, counted.messages || []), briefingRows: needRowsBriefing(count, counted.messages || []) };
 }
@@ -1095,7 +1114,7 @@ async function runTool(tool, args, ctx, read) {
         spotify_for_artists: s4aOut(S.sightingsView(sightings, raw, today, now)),
         /* A5 (17 Nov 2026): Nova's 6-week calendar, every song's steps (drafts' release days too) */
         ...(chase ? { six_weeks: S.sixWeekLines(S.sixWeeks(list, today)) } : {}),
-        how: "Read a song's whole pack with release_pack. Mark your own step with release_step. Fill your own fields with release_fill." };
+        how: "Read a song's whole pack with release_pack. Mark your own step with release_step. Fill or correct a field with release_fill. Once a song is live on Spotify, confirm it with mark_released." };
     }
     case "release_pack": {
       const [raw, sightings, msgs, cardDoc] = await Promise.all([S.listReleases(store), S.getSightings(store), S.listMessages(store, now), S.readDoc(store, "action-cards.json", []).catch(() => ({ data: [] }))]);
@@ -1104,9 +1123,9 @@ async function runTool(tool, args, ctx, read) {
       const lyricsPending = msgs.some((m) => m.proposal && !m.resolved && m.needs === "decision" && (m.proposal.id === r.id || m.proposal.title === r.title) && m.proposal.pack && String(m.proposal.pack.lyrics || "").trim());
       const v = S.releaseView(r, today, { sightings, lyricsPending, messages: msgs, actionCards }), pack = r.pack || {};
       const nextStep = (v.steps || []).find((s) => s.status !== "done" && s.status !== "skipped" && !s.waiting);
-      return { song: v.title, id: v.id, status: v.status === "cancelled" ? "cancelled: do not work on it" : v.status === "draft" ? "draft (not sent to the team yet)" : v.alreadyOut ? "already out (recorded for its deal: no steps)" : v.released ? "released" : "coming",
+      return { song: v.title, id: v.id, status: v.status === "cancelled" ? "cancelled: do not work on it" : v.status === "draft" ? "draft (not sent to the team yet)" : v.alreadyOut ? "already out (recorded for its deal: no steps)" : outWord(v), ...(v.status === "scheduled" && !v.alreadyOut ? outOut(v) : {}),
         release_day: when(v.date), days_to_go: v.daysToGo, where: v.where, deal: dealOut(v.deal), warnings: v.warnings,
-        pack: S.PACK_FIELDS.map((f) => S.packFieldView(f, pack, r.steps, { storeStatus: v.store && v.store.status, nextKey: nextStep && nextStep.key, released: v.status === "scheduled" && !v.alreadyOut && !!v.date && v.date <= today })),
+        pack: S.PACK_FIELDS.map((f) => S.packFieldView(f, pack, r.steps, { storeStatus: v.store && v.store.status, nextKey: nextStep && nextStep.key, released: v.dayCame && !v.alreadyOut })), /* the Spotify track link is due from the release DAY (dayCame), confirmed out or not */
         missing: missingForNext(v), steps: v.steps.map((s) => stepOut(s, pack)),
         pitch: pitchOut(v.pitch),
         approvals: { pitch: approvalOut(v.approvals.pitch, "pitch"), lyrics: approvalOut(v.approvals.lyrics, "lyrics") },
@@ -1121,7 +1140,7 @@ async function runTool(tool, args, ctx, read) {
         not_in_the_pipeline: sv.items.filter((x) => x.state === "unknown").map((x) => `${x.title}, ${x.dateWords}: Luke is asked what it is`),
         answered_by_luke: sv.items.filter((x) => x.state === "answered" || x.state === "retry").map((x) => `${x.title}: ${x.answer.text}`),
         steps_done: r.completed.map((c) => `${c.title}: ${c.label} (the Spotify pitch is open now)`),
-        shown_on: "badscandal.com/hq, Upcoming" };
+        shown_on: "badscandal.com/hq, Songs" };
     }
     case "pitch_log": {
       const r = await S.logPitch(store, now, roster, { by: me, song: args.song, pitched_on: args.pitched_on, playlist: args.playlist, added_on: args.added_on });
@@ -1131,7 +1150,7 @@ async function runTool(tool, args, ctx, read) {
         ...(r.editChange ? { editorial: r.editChange, added_on: when(args.added_on) } : {}),
         ...(r.already ? { already: "Already recorded. Nothing new." } : {}),
         note: "HQ never pitches a song. This only records what you already sent, or a playlist you saw, in Spotify for Artists.",
-        shown_on: "badscandal.com/hq, Upcoming" };
+        shown_on: "badscandal.com/hq, Songs" };
     }
     case "profiles": {
       const action = String(args.action || "list").trim().toLowerCase();
@@ -1193,13 +1212,23 @@ async function runTool(tool, args, ctx, read) {
       const want = String(args.step || "").trim().toLowerCase();
       const st = S.releaseView(r, today).steps.find((s) => s.key === want || s.label.toLowerCase() === want);
       return { saved: true, song: r.title, step: st.key, label: st.label, state: stepState(st), due: when(st.due), ...(st.note ? { note: st.note } : {}), ...(st.link ? { link: st.link } : {}),
-        ...(st.status === "done" && st.doneOn ? { done_on: when(st.doneOn) } : {}), shown_on: "badscandal.com/hq, Upcoming and the live log" };
+        ...(st.status === "done" && st.doneOn ? { done_on: when(st.doneOn) } : {}), shown_on: "badscandal.com/hq, Songs and the live log" };
+    }
+    case "mark_released": {
+      const r = await S.markReleased(store, now, roster, { by: me, song: args.song, spotify_link: args.spotify_link, on: args.on, unmark: args.unmark === true });
+      const pack = (r.release && r.release.pack) || {};
+      const other = r.out && pack.spotifyTrack && pack.spotifyTrack !== r.out.link ? { pack_link: `The pack's Spotify track link is different (${pack.spotifyTrack}): if it is wrong, correct it with release_fill, field spotifyTrack.` } : {};
+      if (args.unmark === true) return { saved: r.changed, song: r.title, id: r.id, status: r.outState === "out" ? "released" : r.outState === "unconfirmed" ? UNCONFIRMED : "coming",
+        note: r.changed ? "The released mark is off." + (r.outState === "out" ? " The song still counts as out: its release-day step is done with the Spotify link." : "") : "It was not marked released. Nothing changed.", shown_on: "badscandal.com/hq, Songs" };
+      return { saved: r.changed, song: r.title, id: r.id, status: "released", released: { on: when(r.out.on), confirmed_by: r.out.by, spotify_link: r.out.link }, ...other,
+        ...(r.changed ? {} : { already: "Already marked released with this link. Nothing changed." }),
+        note: "The song's card on Luke's dashboard says Released now. This marked no step: your own steps still go through release_step.", shown_on: "badscandal.com/hq, Songs" };
     }
     case "store_status": {
       const r = await S.setStoreStatus(store, now, roster, { by: me, id: args.song, status: args.status, reason: args.reason, note: args.note, on: args.on, ready_to_resubmit: args.ready_to_resubmit });
       return { saved: true, song: r.release.title, status: r.store.status, ...(r.store.reason ? { reason: r.store.reason } : {}), history: r.store.history.length,
         ...(r.asked ? { asked_luke: r.asked, note: r.already ? "Luke was already asked and hasn't answered yet: his answer comes back to you in my_day." : "Luke is asked: Yes, resubmit / Not yet. His answer comes back to you in my_day. Do not resubmit before he says yes." } : {}),
-        shown_on: "badscandal.com/hq, Upcoming" };
+        shown_on: "badscandal.com/hq, Songs" };
     }
     case "roster_card": {
       const b = await S.editRosterCard(store, now, roster, { by: me, for: args.for, duty: args.duty, why: args.why, time: args.time, role: args.role, schedule: args.schedule });
@@ -1266,7 +1295,7 @@ async function runTool(tool, args, ctx, read) {
          the app badge. Texts say who and what kind; the first line of a question is masked like my_day's. */
       const [desk, board, hqAns] = await Promise.all([needsDesk(store, now, { ig: ctx.ig ? ctx.ig() : null }), C.workspaceNeeds(store, now, "badscandal"), ctx.hq ? ctx.hq().catch(() => null) : null]);
       const cap = hqAns && hqAns.money && hqAns.money.cap;
-      const counted = { ...desk, notRead: cap && Array.isArray(cap.notRead) ? cap.notRead : [], lukeTasks: (hqAns && hqAns.team && hqAns.team.tasks) || [] };
+      const counted = { ...desk, notRead: cap && Array.isArray(cap.notRead) ? cap.notRead : [], lukeTasks: (hqAns && hqAns.team && hqAns.team.tasks) || [], sheetSongs: S.sheetSongTitles(hqAns) };
       const count = C.needsCount(counted, today, now);
       const rows = needRows(count, desk.messages);
       return { read_only: true, wrote: false, total: count.total, questions: count.questions, notifications: count.notes, line: count.line, by_kind: count.byKind, quiet_hours: !!board.quiet,
@@ -1353,7 +1382,7 @@ async function runTool(tool, args, ctx, read) {
         return { id: m.id, needs: m.needs, waiting: S.waitedFor(now - Date.parse(m.at)), since: m.sp, text: S.excerptText(S.hidePrivate(m.text), 160), ...(link ? { link } : {}) };
       });
       if (me === "Claude") return { ...(conn.reconnect_needed ? { reconnect: conn.status } : {}), connector: { tools: conn.tools, version: conn.version, reconnect_needed: conn.reconnect_needed }, you: "Claude", today, now: b.now, waiting_on_you: b.waiting.claude.map(short), questions_to_luke: questions("Claude"), card_answers, ...(luke_tap ? { luke_tap } : {}), ...forYou(b.waiting.claude.map((m) => m.id)), waiting_on_luke: luke.rows,
-        releases: rel.filter((v) => S.releaseActive(v) || v.status === "draft").map((v) => `${v.title}: ${v.status === "draft" ? "draft" : v.released ? "released" : "coming"}, ${when(v.date)}, ${v.counts.done} of ${v.counts.total} steps done` + (v.counts.late ? `, ${v.counts.late} late` : "") + (v.counts.blocked ? `, ${v.counts.blocked} blocked` : "") + (v.missing.length ? `; missing: ${v.missing.map((m) => m.short).join(", ")}` : "")),
+        releases: rel.filter((v) => S.releaseActive(v) || v.status === "draft").map((v) => `${v.title}: ${v.status === "draft" ? "draft" : outWord(v)}, ${when(v.date)}, ${v.counts.done} of ${v.counts.total} steps done` + (v.counts.late ? `, ${v.counts.late} late` : "") + (v.counts.blocked ? `, ${v.counts.blocked} blocked` : "") + (v.missing.length ? `; missing: ${v.missing.map((m) => m.short).join(", ")}` : "")),
         unknown_in_spotify: b.sightings.items.filter((x) => x.state === "unknown").map((x) => `${x.title}, ${x.dateWords}`),
         ...(sheetNote ? { note: sheetNote } : {}) };
       const w = (b.allStaff || b.staff).find((x) => x.name === me);
@@ -1441,7 +1470,7 @@ async function runTool(tool, args, ctx, read) {
         latest_updates: dedupeGrowthUpdates(pastBlocks(b.updates).slice(0, 20).map((u) => `${u.sp} ${u.bot} ${u.status}: ${u.message}${u.link ? " " + u.link : ""}`)),
         latest_for_luke: S.lukeUpdates(b.updates),
         growth: S.growthOnce(await S.listGrowth(store, now, 2)),
-        releases: rel.filter(S.releaseActive).map((v) => ({ song: v.title, date: when(v.date), done: `${v.counts.done} of ${v.counts.total}`, late: v.counts.late, blocked: v.counts.blocked,
+        releases: rel.filter(S.releaseActive).map((v) => ({ song: v.title, date: when(v.date), status: outWord(v), done: `${v.counts.done} of ${v.counts.total}`, late: v.counts.late, blocked: v.counts.blocked,
           late_steps: v.steps.filter((s) => s.late).map((s) => `${s.label} (${s.owner})`), warnings: v.warnings })),
         spotify_for_artists: s4aOut(b.sightings),
         ...(sheetNote ? { note: sheetNote } : {}) };

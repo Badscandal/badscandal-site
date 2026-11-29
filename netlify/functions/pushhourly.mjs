@@ -8,6 +8,8 @@
    4. automatic chasing (A4, 17 Nov 2026): a late duty or release step gets ONE reminder to its bot; still
       late 2 hours later, Nova gets ONE message to chase or escalate (07:00-22:00 São Paulo; S.chaseLate).
       It runs first (29 Nov 2026) and closes its own "still hasn't done" messages once the work is done.
+      29 Nov 2026 (Songs): the day after a release day, a song nobody has confirmed out joins it, once (Nova is
+      reminded to mark_released with the Spotify link; 2 hours later Luke is told).
    5. Meta's own spend (B3, 17 Nov 2026): the last 7 finished days, account level, read-only (cached an hour),
       one Meta row a day on the desk by HQ (S.recordMetaSpend), from 07:00 São Paulo; no key: nothing.
    6. the Instagram reader (B4, 17 Nov 2026): followers to the desk, post numbers at 6 h / 1 day / 1 week, comments

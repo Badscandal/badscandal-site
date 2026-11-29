@@ -186,7 +186,7 @@ test("the page: Messages is no longer a tab, the new script is kept offline, and
   assert.match(page, /<script src="js\/hq-staff\.js\?v=[0-9a-f]+" defer><\/script>/);
   assert.ok(page.indexOf("js/hq.js?v=") < page.indexOf("js/hq-staff.js?v=") && page.indexOf("js/hq-staff.js?v=") < page.indexOf("js/hq-shell.js?v="), "after hq.js (it uses window.HQ), before the shell routes");
   assert.equal(page.split('data-tab="messages"').length - 1, 0, "not in the rail or the More sheet");
-  assert.match(shell, /TABS = \["today", "songs", "pages", "profiles", "releases", "team"\]/); /* 24 Nov 2026: Rights and Money gone; 25 Nov: Messages gone; 29 Nov: Growth & Fans gone, then Ads (its spend is on Pages) */
+  assert.match(shell, /TABS = \["today", "songs", "pages", "team", "profiles"\]/); /* 24 Nov 2026: Rights and Money gone; 25 Nov: Messages gone; 29 Nov: Growth & Fans gone, then Ads (its spend is on Pages), then Upcoming (part of Songs) */
   assert.match(shell, /messages: "today"/);
   assert.doesNotMatch(shell, /scrollBy\(/, "the deep link is one plain jump");
   assert.doesNotMatch(page, /scroll-behavior:\s*smooth/);
@@ -307,7 +307,10 @@ test("releases: what's missing, the card's pill, and the same sentence the desk 
   assert.equal(L.missingWords({ short: "Artwork", step: "" }), "Artwork");
   assert.deepEqual(L.relPill(v("medaseubody"), b.today), { text: "1 blocked", bad: true, rel: false });
   assert.deepEqual(L.relPill(v("survivors"), b.today), { text: "Draft", bad: false, rel: false });
-  assert.deepEqual(L.relPill(v("touchme"), b.today), { text: "Released", bad: false, rel: true });
+  /* 29 Nov 2026 (Luke: "released means it's out bots should be able to trigger that"): the Released pill is for a song
+     that IS out (the desk's outState), not for one whose day has merely passed */
+  assert.deepEqual(L.relPill({ ...v("touchme"), outState: "out", released: true }, b.today), { text: "Released", bad: false, rel: true });
+  assert.equal(L.relPill({ ...v("touchme"), outState: "unconfirmed", released: false, dayCame: true }, b.today).rel, false, "not confirmed out: no Released pill");
   assert.deepEqual(L.relPill({ ...v("medaseubody"), counts: { done: 1, total: 9, late: 2, blocked: 0 } }, b.today), { text: "2 late", bad: true, rel: false });
   assert.deepEqual(L.relPill({ ...v("medaseubody"), counts: { done: 1, total: 9, late: 0, blocked: 0 } }, b.today), { text: "On time", bad: false, rel: false });
   assert.equal(L.relPill({ ...v("survivors"), status: "cancelled" }, b.today).text, "Cancelled");
@@ -340,6 +343,8 @@ test("releases: the form sends only what changed, so a field the team filled mea
 
 test("releases: one card per song (the desk's first), the sheet's own rows only when the desk doesn't have them", () => {
   const b = sampleBoard(NOW);
+  /* 29 Nov 2026 (Luke: "released means it's out"): out is the desk's outState, said here so the test does not lean on the sample */
+  b.releases = b.releases.map((r) => (r.id === "touchme" ? { ...r, outState: "out", released: true, dayCame: true } : r));
   const sheet = { releases: [{ song: "ME DA SEU BODY", date: "2026-11-24", desk: false, steps: [] }, { song: "Old Song", date: "2026-12-04", steps: [] }, { song: "Survivors", desk: true, steps: [] }] };
   const l = L.releaseLists(b, sheet);
   /* v2: In the pipeline (drafts) and Upcoming (sent, not out yet) are two lists; out songs leave Upcoming */
@@ -350,8 +355,10 @@ test("releases: one card per song (the desk's first), the sheet's own rows only 
   assert.deepEqual(l.openOut, [], "Touch Me has every step done: no card, only the line");
   assert.deepEqual(l.cancelled, []);
   const gone = L.releaseLists(b, { releases: [{ song: "Older Song", date: "2026-10-02", daysToGo: -40, steps: [] }, { song: "Today Song", date: TODAY, daysToGo: 0, steps: [] }, { song: "Later Song", date: "2026-12-04", daysToGo: 23, steps: [] }] });
-  assert.deepEqual(gone.sheetOnly.map((r) => r.song), ["Later Song"]); assert.deepEqual(gone.sheetOut.map((r) => r.song), ["Older Song", "Today Song"], "the sheet's own songs leave Upcoming on their day too");
-  const open = L.releaseLists({ releases: [{ ...b.releases.find((v) => v.id === "medaseubody"), released: true, daysToGo: -2 }] }, null);
+  /* 29 Nov 2026: a sheet-only song has nobody to confirm it, so it is out from the day AFTER its release day; on the day itself it is still coming */
+  assert.deepEqual(gone.sheetOnly.map((r) => r.song), ["Today Song", "Later Song"]); assert.deepEqual(gone.sheetOut.map((r) => r.song), ["Older Song"], "the sheet's own songs leave Coming up the day after their day");
+  const open = L.releaseLists({ releases: [{ ...b.releases.find((v) => v.id === "medaseubody"), outState: "out", released: true, daysToGo: -2 }] }, null);
+  assert.deepEqual(L.releaseLists({ releases: [{ ...b.releases.find((v) => v.id === "medaseubody"), outState: "unconfirmed", released: false, dayCame: true, daysToGo: -2 }] }, null).coming.map((v) => v.id), ["medaseubody"], "its day has come but nobody confirmed it: still coming, never out by itself");
   assert.deepEqual(open.openOut.map((v) => v.id), ["medaseubody"], "out with a step still open: its card stays");
   assert.deepEqual(L.releaseLists({ releases: [{ ...open.openOut[0], daysToGo: -20 }] }, null).openOut, [], "not after 14 days");
   const withCancelled = L.releaseLists({ releases: [{ ...b.releases[0], status: "cancelled" }] }, { releases: [{ song: "Me Dá Seu Body", steps: [] }] });
@@ -378,7 +385,8 @@ test("Team: a late or blocked release step is in Nova's message", () => {
 test("the page: the Releases tab, its form and 'You answered' are there; no developer words", () => {
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   const staff = readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8");
-  for (const id of ["relNew", "relForm", "relPipe", "relDesk", "relList", "relOut", "relSpot", "releases-spotify", "relSample", "answeredCard", "answeredList"]) assert.match(page, new RegExp('id="' + id + '"'), id);
+  /* 29 Nov 2026 (Luke: "merge it and the upcoming section … call the page songs"): these are on Songs; the Spotify part's place is #songs/spotify */
+  for (const id of ["relNew", "relForm", "relPipe", "relDesk", "relList", "relOut", "relSpot", "songs-spotify", "relSample", "answeredCard", "answeredList"]) assert.match(page, new RegExp('id="' + id + '"'), id);
   for (const path of ['"release"', '"release/send"', '"release/date"', '"release/cancel"', '"release/step"', '"sighting"']) assert.ok(staff.includes("write(" + path), path);
   const code = staff.replace(/\/\*[\s\S]*?\*\//g, "");
   const words = code.replace(/"\/api\/staff\/[^"]*"/g, "");
@@ -541,8 +549,9 @@ test("v2: Today's 'Needs attention' lists the release warnings (4 at most, then 
   const items = L.releaseAttention(null, b);
   const all = b.releases.filter((v) => v.status === "scheduled" && !v.alreadyOut && v.daysToGo >= -14).reduce((n, v) => n + v.warnings.length, 0);
   assert.ok(items.length >= 1 && items.length <= 5);
-  assert.match(items[0].text, /^Me Dá Seu Body: /); assert.equal(items[0].href, "#releases/medaseubody");
-  if (all > 4) assert.deepEqual(items[4], { key: "rw:more", text: "+" + (all - 4) + " more release warnings", href: "#releases" });
+  /* 29 Nov 2026: a warning opens the song's page on Songs (it was #releases/<id>) */
+  assert.match(items[0].text, /^Me Dá Seu Body: /); assert.equal(items[0].href, "#songs/medaseubody");
+  if (all > 4) assert.deepEqual(items[4], { key: "rw:more", text: "+" + (all - 4) + " more release warnings", href: "#songs" });
   const many = { releases: [{ id: "a", title: "A", status: "scheduled", daysToGo: 5, warnings: ["w1", "w2", "w3"] }, { id: "b", title: "B", status: "scheduled", daysToGo: 3, warnings: ["x1", "x2", "x3"] }, { id: "c", title: "C", status: "scheduled", alreadyOut: true, daysToGo: -40, warnings: ["never"] }, { id: "d", title: "D", status: "draft", warnings: ["never"] }] };
   assert.deepEqual(L.releaseAttention(null, many).map((x) => x.text), ["B: x1", "B: x2", "B: x3", "A: w1", "+2 more release warnings"], "soonest first; drafts and songs recorded after they came out say nothing");
   /* without the board: the sheet's merged desk rows */
@@ -552,7 +561,7 @@ test("v2: Today's 'Needs attention' lists the release warnings (4 at most, then 
   const att = L.attention({ sheet, ov: null });
   assert.deepEqual(att.map((x) => x.text), ["A: Lyrics live is 2 days late (Verse)"]);
   /* a song in Spotify for Artists that didn't go through the pipeline */
-  assert.deepEqual(L.staffAttention(boardOf({ sightings: { unknown: 1 } })), [{ key: "spotify", text: "Spotify for Artists shows 1 song that didn't go through the pipeline: say what it is", href: "#releases/spotify" }]);
+  assert.deepEqual(L.staffAttention(boardOf({ sightings: { unknown: 1 } })), [{ key: "spotify", text: "Spotify for Artists shows 1 song that didn't go through the pipeline: say what it is", href: "#songs/spotify" /* 29 Nov 2026: a place on Songs (it was #releases/spotify) */ }]);
   assert.match(L.staffAttention(boardOf({ sightings: { unknown: 2 } }))[0].text, /shows 2 songs .* say what they are$/);
   assert.ok(L.staffAttention(b).some((x) => x.key === "spotify"), "the sample's Velvet Night");
   /* review, 11 Nov 2026: the question only Luke can answer goes first, with the messages, not near the end */
@@ -575,7 +584,7 @@ test("v2: In Spotify for Artists: when Atlas looked, never, stale, the matched s
   assert.equal(unknown.title, "Velvet Night"); assert.equal(matched.title, "Slow Burn");
   const q = L.sightQuestion(unknown);
   assert.equal(q.title + q.rest, unknown.question, "the page's question is the desk's own");
-  assert.deepEqual(L.sightRow(matched), { key: matched.key, title: "Slow Burn", when: matched.dateWords, shown: matched.shownAs, id: "slowburn", text: "In Upcoming" });
+  assert.deepEqual(L.sightRow(matched), { key: matched.key, title: "Slow Burn", when: matched.dateWords, shown: matched.shownAs, id: "slowburn", text: "In Coming up" }); /* 29 Nov 2026: the Upcoming tab is the Coming up part of Songs */
   assert.equal(L.sightRow({ ...matched, matchStatus: "draft" }).text, "In the pipeline");
   const ans = (a, told) => L.sightRow({ ...unknown, state: "answered", answer: { answer: a, text: sv.choices.find((c) => c.answer === a).text, label: "", day: "2026-11-11", told } }).text;
   assert.equal(ans("notmine", "m1"), "You said: Not mine, or on the wrong account, Wed 11 Nov. Nova was asked to find out.");
@@ -597,7 +606,7 @@ test("v2: In Spotify for Artists: when Atlas looked, never, stale, the matched s
   /* the fifth answer: a song in the pipeline under another title */
   const near = { title: "Me Dá Seu Body (feat. Sample)", date: "2026-11-24", dateWords: "Tue 24 Nov", near: { id: "medaseubody", title: "Me Dá Seu Body", dateWords: "Tue 24 Nov" } };
   assert.equal(L.sightConfirm(near, "it"), "Is Me Dá Seu Body (feat. Sample) the same song as Me Dá Seu Body (Tue 24 Nov)? Its step “Showing as upcoming in Spotify for Artists” is marked done, and Atlas can send the pitch.");
-  assert.equal(L.sightRow({ ...matched, answer: { answer: "it", day: "2026-11-11" } }).text, "In Upcoming (you said it is this song, Wed 11 Nov)");
+  assert.equal(L.sightRow({ ...matched, answer: { answer: "it", day: "2026-11-11" } }).text, "In Coming up (you said it is this song, Wed 11 Nov)" /* 29 Nov 2026: Coming up, on Songs */);
   const staffJs = readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8");
   assert.match(staffJs, /data-sp="resend"/); assert.match(staffJs, /"It is " \+ x\.near\.title/);
   /* titles with no Latin letter are not all one song on the page either */
@@ -620,19 +629,21 @@ test("v2: the sheet's own late pitch reads 'waiting' while Spotify for Artists d
   assert.equal(L.releaseDetail(r, TODAY).missing.find((x) => x.label === "Spotify pitch sent").when, "waiting: not in Spotify for Artists yet");
 });
 
-test("v2: the page: the tab is called Upcoming (its address stays #releases), three parts, no developer words", () => {
+/* 29 Nov 2026 (Luke: "merge it and the upcoming section … call the page songs"): there is no Upcoming tab; its parts
+   are on Songs (Coming up, then Out, In the pipeline, Found in Spotify for Artists), and #releases opens Songs */
+test("v2: the page: Upcoming's parts are on Songs (#releases opens Songs), no developer words", () => {
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   const staff = readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8");
   const hq = readFileSync(new URL("../js/hq.js", import.meta.url), "utf8");
   /* review, 11 Nov 2026: "the Releases tab" is the SHEET's tab; Luke's HQ tab is Upcoming */
   assert.ok(hq.includes("The Releases tab in the sheet shows an error.") && !hq.includes("The Releases tab shows an error."));
-  assert.equal(page.split('data-tab="releases"').length - 1, 2, "rail and More sheet");
-  assert.equal((page.match(/data-tab="releases"[^]*?<span>([^<]+)<\/span>/g) || []).map((x) => x.match(/<span>([^<]+)<\/span>$/)[1]).join(","), "Upcoming,Upcoming");
-  assert.match(page, /<section class="card view" id="releases"><h2>Upcoming<\/h2>/);
-  const sec = page.slice(page.indexOf('id="releases"'), page.indexOf('id="money"'));
+  assert.equal(page.split('data-tab="releases"').length - 1, 0, "not a tab any more");
+  assert.doesNotMatch(page, /<h2>Upcoming<\/h2>|id="releases"/);
+  assert.match(readFileSync(new URL("../js/hq-shell.js", import.meta.url), "utf8"), /releases: "songs", upcoming: "songs"/);
+  const sec = page.slice(page.indexOf('<section class="card view" id="songs">'), page.indexOf('<section class="card view pg" id="pages">'));
   /* the overhaul (15 Nov 2026): what is sent ("Coming up") before the drafts; tests/hq-upcoming.test.mjs pins the rest */
   /* 23 Nov 2026: the last part is "Found in Spotify for Artists", shown only for a song that skipped Upcoming */
-  const order = ['relh">Coming up<', "In the pipeline", "Found in Spotify for Artists"].map((t) => sec.indexOf(t));
+  const order = ['">Coming up<', '">In the pipeline<', ">Found in Spotify for Artists<"].map((t) => sec.indexOf(t));
   assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), "Coming up, In the pipeline, Found in Spotify for Artists: " + order);
   assert.match(sec, />New song</);
   /* the words Luke reads: the section's own text, and every quoted string in the page's scripts */

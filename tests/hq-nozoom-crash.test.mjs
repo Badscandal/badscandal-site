@@ -74,16 +74,20 @@ test("pinch gestures and two-finger moves are stopped; one finger still scrolls"
   assert.equal(pinch.stopped, true, "Safari's pinch is stopped");
 });
 
-test("Upcoming draws when the sheet answers before the staff board (board() is still null)", () => {
+/* 29 Nov 2026 (Luke: "merge it and the upcoming section"): Coming up is part of Songs; its lists come from songsNow()
+     (HQLib.songsSections), and the song's page is drawn after the lists. */
+test("Coming up draws when the sheet answers before the staff board (board() is still null)", () => {
   const els = {};
   const $ = (id) => (els[id] = els[id] || { innerHTML: "", hidden: false, textContent: "" });
+  let paged = 0;
+  const staff = { drawReleases: () => false, board: () => null, drawPage: () => { paged++; } };
   const sandbox = {
-    window: { HQStaff: { drawReleases: () => false, board: () => null }, HQLib: { releaseLists: () => ({ sheetOut: [], sheetOnly: [] }), outLine: () => "" } },
-    HQStaff: { drawReleases: () => false, board: () => null },
-    $, esc: (s) => String(s), broken: () => false, sheet: {}, sheetReleaseCard: () => "",
+    window: { HQStaff: staff }, HQStaff: staff,
+    $, esc: (s) => String(s), broken: () => false, sheet: {}, songsNow: () => ({ coming: [], out: [] }), comingCard: () => "",
   };
   vm.runInNewContext(fnSource(HQ, "drawReleases") + "; drawReleases();", sandbox);
   assert.match(els.relList.innerHTML, /Nothing coming in the sheet yet/);
+  assert.equal(paged, 1, "and the song's page follows");
 });
 
 test("one tab that throws doesn't stop the others drawing", () => {

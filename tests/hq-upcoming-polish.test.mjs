@@ -27,7 +27,8 @@ const rel = (x = {}) => ({ id: "s1", title: "Sample Song", status: "scheduled", 
 test("one card per song: no compact rows, no ring, no dots and no dots legend on Upcoming", () => {
   assert.ok(!PAGE.includes('id="relRows"'), "the compact Coming up rows are gone");
   assert.ok(!/Dots, in order/.test(STAFF), "no dots legend");
-  const card = STAFF.slice(STAFF.indexOf("function relCard(v)"), STAFF.indexOf("function drawNow()"));
+  /* 29 Nov 2026 (Songs): the card's parts are worked out in relView (the card and the song's page share them) */
+  const card = STAFF.slice(STAFF.indexOf("function relView(v)"), STAFF.indexOf("function drawNow()"));
   assert.ok(card.length > 100);
   assert.ok(!/class="ring"|rdots|face\.dots/.test(card), "no ring and no dot rows on the card");
   assert.match(card, /rc-head/); assert.match(card, /rc-pill/); assert.match(card, /trackHtml\(v\)/); assert.match(card, /chipsHtml\(v\)/);
@@ -118,7 +119,7 @@ test("tap sizes: the card's links, the calendar's arrows and days are 44 px; not
   assert.match(PAGE, /\.cal-head \.iconbtn\{width:44px;height:44px\}/);
   assert.match(PAGE, /\.rc-chip\{[^}]*min-height:44px/);
   assert.match(PAGE, /\.rc-prob \.rmore\{[^}]*min-height:44px;min-width:44px/);
-  assert.match(PAGE, /#releases \.pchip small,[^{]*\{font-size:13px\}/);
+  assert.match(PAGE, /#songs \.pchip small,[^{]*\{font-size:13px\}/); /* 29 Nov 2026: Upcoming is part of Songs (the view's id is "songs") */
   /* the new card's own rules: no font under 13px */
   const mine = PAGE.slice(PAGE.indexOf("/* ---------- Upcoming, one card per song"), PAGE.indexOf("/* No zoom on the phone"));
   for (const m of mine.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)) assert.ok(Number(m[1]) >= 13, m[0]);
@@ -139,8 +140,9 @@ test("the header hides while scrolling down past 150 px and comes back on any sc
   assert.match(PAGE, /body\.hdr-hide \.hdr\{transform:translateY\(-110%\)\}/);
   assert.match(PAGE, /@media \(prefers-reduced-motion:reduce\)\{\.hdr\{transition:none\}/);
   assert.match(SHELL, /document\.body\.setAttribute\("data-view", tab\)/);
-  for (const t of ["releases", "team", "profiles"]) assert.match(PAGE, new RegExp('body\\[data-view="' + t + '"\\] \\.rangebox'));
-  assert.ok(!/body\[data-view="(today|songs|ads|growth|pages)"\] \.rangebox/.test(PAGE), "kept where the range filters the numbers");
+  /* 29 Nov 2026: Upcoming is part of Songs, where the range filters the Out cards' page numbers, so it shows there */
+  for (const t of ["team", "profiles"]) assert.match(PAGE, new RegExp('body\\[data-view="' + t + '"\\] \\.rangebox'));
+  assert.ok(!/body\[data-view="(today|songs|ads|growth|pages|releases)"\] \.rangebox/.test(PAGE), "kept where the range filters the numbers");
 });
 
 /* ---------- C: functions that save Luke time ---------- */
@@ -236,7 +238,7 @@ test("Atlas is told about the optional steps; the tool list says them; the conne
   assert.match(tools, /\["Atlas", "Atlas: two release steps are off unless Luke switched them on for that song in the release form: video_pitch/);
   assert.match(tools, /never a visualiser/);
   /* 29 Nov 2026 (Home): it was 1.23.0 here; fans left the connector and Needs you items carry their group (1.24.0) */
-  assert.equal(SERVER.version, "1.24.0");
+  assert.equal(SERVER.version, "1.25.0"); /* 29 Nov 2026 (Songs): mark_released and the released state moved it from 1.24.0 */
   /* the planning sentence keeps to the steps every song has */
   assert.ok(!/video|this is/i.test(L.stepsSummary(S.releaseStepsOut()).replace("song page and video", "")), L.stepsSummary(S.releaseStepsOut()));
 });

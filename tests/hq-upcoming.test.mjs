@@ -97,10 +97,12 @@ test("upcomingAsks: what on this tab waits on Luke, each with where it goes", ()
   assert.deepEqual(L.upcomingAsks(null, TODAY), []);
 });
 
-test("the page: Needs you, Coming up, In the pipeline, Planning, Found in Spotify for Artists, in that order", () => {
+/* 29 Nov 2026 (Luke: "merge it and the upcoming section … call the page songs"): these parts are on Songs now, with Out
+   between Coming up and In the pipeline, and Planning folded (tests/hq-songs-page.test.mjs pins the whole order) */
+test("the page: Needs you, Coming up, Out, In the pipeline, Planning, Found in Spotify for Artists, in that order", () => {
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  const sec = page.slice(page.indexOf('id="releases"'), page.indexOf('id="money"'));
-  const order = ['id="relNow"', 'relh">Coming up<', 'relh">In the pipeline<', 'relh">Planning<', '>Found in Spotify for Artists<'].map((t) => sec.indexOf(t));
+  const sec = page.slice(page.indexOf('<section class="card view" id="songs">'), page.indexOf('<section class="card view pg" id="pages">'));
+  const order = ['id="relNow"', '">Coming up<', '">Out<', '">In the pipeline<', '<summary>Planning<', '>Found in Spotify for Artists<'].map((t) => sec.indexOf(t));
   assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), "order: " + order);
   assert.ok(sec.indexOf('id="relDesk"') > sec.indexOf("Coming up") && sec.indexOf('id="relDesk"') < sec.indexOf("In the pipeline"));
   assert.ok(sec.indexOf('id="relPlan"') > sec.indexOf("Planning<"));

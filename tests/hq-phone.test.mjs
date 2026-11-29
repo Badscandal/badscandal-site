@@ -70,8 +70,12 @@ test("a release face shows the next step, green/amber/red dots, and hides warnin
   assert.match(f.distributor, /UPC 0000000000017/);
   assert.equal(f.next.owner, "Verse");
   assert.equal(f.progress.text, "1 of 3 steps done");
-  const out = L.releaseFace({ ...v, pack: {}, released: true, daysToGo: -2, warnings: [] }, "2026-11-18");
+  /* 29 Nov 2026 (Luke: "released means it's out bots should be able to trigger that"): "Out now" only for a song that
+     IS out (the desk's outState); one whose day has come that nobody confirmed says how long ago its day was */
+  const out = L.releaseFace({ ...v, pack: {}, date: "2026-11-16", outState: "out", released: true, dayCame: true, daysToGo: -2, warnings: [] }, "2026-11-18");
   assert.equal(out.when, "Out now");
+  const unc = L.releaseFace({ ...v, pack: {}, date: "2026-11-16", outState: "unconfirmed", released: false, dayCame: true, daysToGo: -2, warnings: [] }, "2026-11-18");
+  assert.equal(unc.when, "Mon 16 Nov · its release day was 2 days ago");
 });
 
 test("team dots are red only when late or blocked, and the week lists releases, the card and Monday", () => {

@@ -6,8 +6,10 @@
    Every rule and every sentence is in js/hq-lib.js (tested); this file
    only draws and sends.
 
-     Releases  (11 Nov 2026) the release pipeline: a card per release on the desk with its files and
-               details and every bot's step, the form to start / finish / send one
+     Songs     (11 Nov 2026: the release pipeline, then the Upcoming tab; part of Songs since 29 Nov 2026)
+               a card per release on the desk (Coming up, In the pipeline), the song's own page at
+               #songs/<id> with its files and details and every bot's step, the form to start / finish /
+               send one, and Luke's "Mark released"
    Today's "Needs attention", the site-check line and Data health read the same answer through
    js/hq.js (HQ.boardChanged).
 
@@ -110,6 +112,7 @@
     $("waitList").innerHTML = $("threadList").innerHTML = $("dutyList").innerHTML = '<div class="ph"></div>';
     $("answeredList").innerHTML = ""; $("answeredCard").hidden = true;
     $("relForm").hidden = true; $("relForm").innerHTML = ""; $("relDesk").innerHTML = $("relOut").innerHTML = $("relPipe").innerHTML = $("relSpot").innerHTML = ""; if ($("relSpotWrap")) $("relSpotWrap").hidden = true; $("relMsg").textContent = "";
+    $("relPage").innerHTML = ""; $("relPage").hidden = true; $("songsHome").hidden = false; pageHtml = null; pageShown = "";
     draw();
   }
   function draw() {
@@ -448,7 +451,6 @@
     var n = board ? waitingNow().length : 0;
     /* 25 Nov 2026: the Messages tab is gone, so only its (hidden) list keeps a count; More has no dot for it */
     ["msgBadge", "msgBadge2", "waitN"].forEach(function (id) { var el = $(id); if (!el) return; el.hidden = !n; el.textContent = n; el.setAttribute("aria-label", n + " waiting on you"); });
-    if ($("moreDot")) $("moreDot").hidden = true;
   }
   function focusIn(sel) { var el = $("messages").querySelector(sel); if (el) el.focus(); }
   /* answer a message, to whoever wrote it, filed under THAT message (11 Nov 2026: it used to be filed under
@@ -668,8 +670,8 @@
     if (relFields().length) { ui.pendingNew = false; openForm(""); return; }
     if (bothFailed()) { ui.pendingNew = false; $("relMsg").textContent = NEEDS_DESK; }
   }
-  /* #releases/new (the iPhone's "New release", the Mac's ⌘N / Dock / menu bar, a bookmark): open the
-     form, then put #releases back, so the same address works again next time. This listener runs BEFORE
+  /* #songs/new, and the older #releases/new (the iPhone's "New release", the Mac's ⌘N / Dock / menu bar, a
+     bookmark): open the form, then put #songs back, so the same address works again next time. This listener runs BEFORE
      the shell's (this file loads first), and the shell then shows the tab and scrolls to the top; so the
      form opens on the next tick, after that, and its scroll wins. */
   function routeNew() {
@@ -801,12 +803,12 @@
         return '<button class="pchip' + (x.best ? " best" : "") + '" type="button" data-plan="use" data-id="' + esc(v.id) + '" data-date="' + esc(x.date) + '">' + esc(x.words) + "<small>" + esc(x.weeks + " weeks" + (x.note ? " · holidays" : "")) + "</small></button>";
       }).join("") + "</div>" : "");
   }
-  function pipeCard(v) {
+  function pipeCard(v, onPage) {
     var today = board.today, off = HQ.sample ? " disabled" : "", asking = ui.rel.ask && ui.rel.ask.id === v.id, past = !!v.date && v.date < today;
     var advice = L.planAdvice(v.date, today, board.releases, { except: v.id }), bad = advice.filter(function (a) { return a.bad; });
     var better = !v.date || bad.length ? L.suggestDates(today, board.releases, { except: v.id, n: 3 }) : [];
     var pk = L.packLine(v, today), miss = (v.missing || []).length;
-    return '<article class="tile relcard" id="releases-' + esc(safe(v.id)) + '"><div class="bhead"><div><h3>' + esc(v.title) + "</h3>" +
+    return '<article class="tile relcard"' + (onPage ? "" : ' id="song-' + esc(safe(v.id)) + '"') + '><div class="bhead"><div><h3>' + esc(v.title) + "</h3>" +
       '<p class="rwhen">' + esc(L.releaseWhen(v.date, today, true)) + "</p>" + dealHtml(v) + "</div>" + '<span class="pill">Draft</span></div>' +
       (ui.rel.note[v.id] ? '<p class="rdone" role="status">' + esc(ui.rel.note[v.id]) + "</p>" : "") +
       (past ? '<p class="rstat">' + esc(L.whereLine(v)) + "</p>" : "") +
@@ -895,7 +897,7 @@
       '<p class="rc-ends" aria-hidden="true"><span>3 weeks out</span>' + (t.today != null && t.today >= 26 && t.today <= 74 ? '<span class="rc-tl" style="left:' + t.today + '%">Today</span>' : "") + "<span>Release day</span></p>";
   }
   function chipsHtml(v) {
-    var radar = L.radarChip(v, board.today), live = v.status === "scheduled" && !v.released;
+    var radar = L.radarChip(v, board.today), live = v.status === "scheduled" && !L.songOut(v, board.today);
     var assets = live ? L.assetChips(v).map(function (a) {
       return a.ok ? '<span class="rc-chip ok"><i aria-hidden="true">✓</i>' + esc(a.label) + '<span class="sr"> is filled in</span></span>'
         : '<button class="rc-chip no" type="button" data-rel="asset" data-id="' + esc(v.id) + '" data-field="' + esc(a.key) + '"><i aria-hidden="true">○</i>' + esc(a.label) + '<span class="sr">: missing, add it</span></button>';
@@ -907,14 +909,17 @@
     var radarWords = rp ? "<span>" + esc(rp.pre) + '<b class="flip"><span class="flip-n">' + esc(rp.num) + "</span></b>" + esc(rp.post) + "</span>" : radar ? esc(radar.text) : "";
     return '<div class="rc-chips">' + (radar ? '<span class="rc-chip radar' + (radar.bad ? " bad" : "") + '"><i aria-hidden="true">' + (radar.bad ? "!" : "◷") + "</i>" + radarWords + "</span>" : "") + assets + "</div>";
   }
-  function relCard(v) {
-    var today = board.today, live = v.status === "scheduled" && !v.released, off = HQ.sample ? " disabled" : "", open = !!ui.rel.fold["card:" + v.id], sid = safe(v.id);
+  /* 29 Nov 2026 (Songs, Luke: "merge it and the upcoming section"): the card no longer opens in place. Its top is a
+     link to the song's own page (#songs/<id>), where everything that was inside the open card now is: every step,
+     what the distributor said, the approvals, the files and details and the buttons. relView works both out once. */
+  function relView(v) {
+    var today = board.today, isOut = L.songOut(v, today), live = v.status === "scheduled" && !isOut, off = HQ.sample ? " disabled" : "", sid = safe(v.id);
     var pill = L.cardPill(v, today, board), nx = L.cardNext(v, today), prob = L.cardProblem(v, board, today);
-    var acts = ['<div class="racts-main"><button class="copybtn" type="button" data-rel="page" data-id="' + esc(v.id) + '">Release page</button><button class="copybtn" type="button" data-rel="edit" data-id="' + esc(v.id) + '">Edit the details</button></div>'];
+    var acts = ['<div class="racts-main"><button class="copybtn" type="button" data-rel="edit" data-id="' + esc(v.id) + '">Edit the details</button></div>'];
     if (live) acts.push('<div class="racts-more"><button class="linkbtn" type="button" data-rel="date" data-id="' + esc(v.id) + '"' + off + ">Change the date</button>" +
       '<button class="linkbtn danger" type="button" data-rel="cancel" data-id="' + esc(v.id) + '"' + off + ">Cancel release</button></div>");
-    var asking = ui.rel.ask && ui.rel.ask.id === v.id, wg = L.warnGroups(v);
-    var allDone = v.released && v.counts && v.counts.total && v.counts.done === v.counts.total;
+    var asking = ui.rel.ask && ui.rel.ask.id === v.id && (ui.rel.ask.kind === "date" || ui.rel.ask.kind === "cancel"), wg = L.warnGroups(v);
+    var allDone = isOut && v.counts && v.counts.total && v.counts.done === v.counts.total;
     var g = L.stepGroups(v, board.releaseSteps);
     var stepList = function (list) { return '<ol class="rsteps" aria-label="Steps">' + list.map(function (s) { return relStep(v, s); }).join("") + "</ol>"; };
     var steps = allDone ? '<p class="rnote">All ' + v.counts.total + " steps done.</p>"
@@ -923,7 +928,7 @@
     var sheetSong = (HQ.sheet() && HQ.sheet().songs || []).filter(function (s) { return L.titleKey(s.song) === L.titleKey(v.title); })[0];
     var pageSong = (HQ.overview && HQ.overview() && HQ.overview().songs || []).filter(function (s) { return L.titleKey(s.title) === L.titleKey(v.title); })[0];
     /* the cover (26 Nov 2026): the song page's, else the release's own Artwork link (the site's copy of it, made
-       small by /.netlify/images), else the sheet's. An Artwork link that can't be opened says why inside the card. */
+       small by /.netlify/images), else the sheet's. An Artwork link that can't be opened says why on the song's page. */
     var art = v.artworkUrl && !artWhy[v.artworkUrl] ? v.artworkUrl : "", pageCover = pageSong && pageSong.cover;
     var cover = pageCover || (art ? L.artworkThumb(art) : "") || (sheetSong && sheetSong.cover) || "";
     var face = L.releaseFace(v, today, { cover: cover, taps: pageSong ? pageSong.taps : null, people: pageSong ? pageSong.people : null, spend: "", mail: board && board.mail });
@@ -931,35 +936,61 @@
     var statBits = [face.people != null ? L.fmt(face.people) + " people" : "", face.taps != null ? L.fmt(face.taps) + " Spotify tap" + (tapN === 1 ? "" : "s") : ""].filter(Boolean);
     var stats = statBits.length ? '<p class="rstats">' + esc(statBits.join(" · ")) + ' <span class="rc-range">(' + esc(HQ.rangeWords ? HQ.rangeWords() : "this period") + ")</span></p>" : "";
     var mark = L.songMark(board && board.disputes, v.title, today, [v]);
-    /* inside: the warnings that are not about one step (those are said on the step) and not the headline */
+    /* on the page: the warnings that are not about one step (those are said on the step) and not the headline */
     var badIn = face.prehq ? [] : wg.bad.filter(function (w) { return !L.stepWarning(w, v) && !(prob && prob.kind === "bad" && prob.text === w); });
     var cautionIn = face.prehq ? [] : wg.caution;
     var problem = !prob ? "" : prob.kind === "resubmit" ? resubmitHtml(v)
-      : '<p class="rc-prob"><i aria-hidden="true">!</i><span>' + esc(prob.text) + "</span>" + (prob.more ? '<button class="rmore" type="button" data-rel="fold" data-id="' + esc(v.id) + '" aria-controls="rcb-' + esc(sid) + '">+' + prob.more + " more</button>" : "") + "</p>";
+      : '<p class="rc-prob"><i aria-hidden="true">!</i><span>' + esc(prob.text) + "</span>" + (prob.more ? '<a class="rmore" href="#songs/' + esc(sid) + '">+' + prob.more + " more</a>" : "") + "</p>";
+    var coverHtml = face.cover ? '<img class="rcover rc-cover" src="' + esc(face.cover) + '" alt=""' + (!pageCover && art && face.cover !== art ? ' data-art="' + esc(art) + '"' : "") + ' decoding="async">' : '<span class="rc-cover none" aria-hidden="true"></span>';
+    return { sid: sid, tone: mark.tone, dayOut: L.releaseDay(v, today), cover: coverHtml, when: face.prehq ? face.when + " · pre-HQ" : L.cardWhen(v, today), pill: pill, out: isOut,
+      /* under the top, on the card and on the page: ONE "Next:" line, the bar (until its day), the chips, the problem once */
+      rest: (nx && !face.prehq && !allDone ? '<p class="rc-next">' + esc(nx.text) + "</p>" : "") +
+        (live && !L.dayCameOf(v, today) ? trackHtml(v) : "") + chipsHtml(v) +
+        (ui.rel.note[v.id] ? '<p class="rdone" role="status">' + esc(ui.rel.note[v.id]) + "</p>" : "") +
+        problem + preflightHtml(v),
+      body: '<div class="rc-body" id="rcb-' + esc(sid) + '">' +
+        (mark.badge && !/dispute/.test(mark.badge) ? '<p class="dbadge">' + esc(mark.badge) + "</p>" : "") + dealHtml(v) +
+        (!pageCover && v.artworkUrl && artWhy[v.artworkUrl] && artWhy[v.artworkUrl] !== 1 ? '<p class="rdist rcoverwhy">Cover: ' + esc(artWhy[v.artworkUrl]) + "</p>" : "") +
+        (face.distributor && !/ISRC|UPC/i.test(face.distributor) && !(v.store && v.store.status) ? '<p class="rdist">' + esc(face.distributor) + "</p>" : "") +
+        (face.mailLine && !/^RouteNote email: (not connected|not reported)$/.test(face.mailLine) ? '<p class="rdist">' + esc(face.mailLine) + "</p>" : "") + (isOut ? "" : stats) +
+        (badIn.length ? '<ul class="rwarn" aria-label="Warnings">' + badIn.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>" : "") +
+        (cautionIn.length ? '<ul class="rwarn note" aria-label="Notes">' + cautionIn.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>" : "") +
+        steps + storeHtml(v) + pitchHtml(v) + approvalsHtml(v) + packHtml(v) + relPack(v) +
+        (asking ? relAsk(v) : '<div class="racts racts-card">' + acts.join("") + "</div>") +
+        '<p class="ferr" role="alert">' + esc(ui.rel.err[v.id] || "") + "</p></div>" };
+  }
+  /* Coming up: ONE card per song (26 Nov 2026). The cover (56 px, beside the title), the title, "Wed 9 Dec · 13
+     days", ONE pill, ONE "Next:" line, a thin bar from 3 weeks out to the release day, the Release Radar countdown,
+     the four asset chips, the most urgent problem once with its button; then (29 Nov 2026) an open case about the
+     song in red, and "Not confirmed out yet" in amber once its day has come and no bot has confirmed it is out.
+     it = the song's item from HQLib.songsSections. */
+  function relCard(it) {
+    var v = it.release, w = relView(v);
     /* 28 Nov 2026 (HQ motion): on the day the song comes out its card gets a slowly turning edge (rc-today-out:
        accent colours, never red) */
-    return '<article class="tile relcard rc' + (mark.tone ? " tone-" + mark.tone : "") + (open ? " open" : "") + (L.releaseDay(v, today) ? " rc-today-out" : "") + '" id="releases-' + esc(sid) + '">' +
-      '<button class="rc-head" type="button" data-rel="fold" data-id="' + esc(v.id) + '" aria-expanded="' + open + '" aria-controls="rcb-' + esc(sid) + '">' +
-      (face.cover ? '<img class="rcover rc-cover" src="' + esc(face.cover) + '" alt=""' + (!pageCover && art && face.cover !== art ? ' data-art="' + esc(art) + '"' : "") + ' decoding="async">' : '<span class="rc-cover none" aria-hidden="true"></span>') +
-      '<span class="rc-t"><b class="rc-title">' + esc(v.title) + '</b><span class="rc-when">' + esc(face.prehq ? face.when + " · pre-HQ" : L.cardWhen(v, today)) + "</span></span>" +
-      (pill.text ? '<span class="rc-pill ' + pill.tone + '">' + (pill.icon ? '<i aria-hidden="true">' + esc(pill.icon) + "</i>" : "") + esc(pill.text) + "</span>" : "") +
-      '<span class="rc-chev" aria-hidden="true"></span><span class="sr">' + (open ? "Hide the steps and details" : "Show the steps and details") + "</span></button>" +
-      (nx && !face.prehq && !allDone ? '<p class="rc-next">' + esc(nx.text) + "</p>" : "") +
-      (live ? trackHtml(v) : "") +
-      chipsHtml(v) +
-      (ui.rel.note[v.id] ? '<p class="rdone" role="status">' + esc(ui.rel.note[v.id]) + "</p>" : "") +
-      problem + preflightHtml(v) +
-      '<div class="rc-body" id="rcb-' + esc(sid) + '"' + (open ? "" : " hidden") + ">" +
-      (mark.badge ? '<p class="dbadge">' + esc(mark.badge) + "</p>" : "") + dealHtml(v) +
-      (!pageCover && v.artworkUrl && artWhy[v.artworkUrl] && artWhy[v.artworkUrl] !== 1 ? '<p class="rdist rcoverwhy">Cover: ' + esc(artWhy[v.artworkUrl]) + "</p>" : "") +
-      (face.distributor && !/ISRC|UPC/i.test(face.distributor) && !(v.store && v.store.status) ? '<p class="rdist">' + esc(face.distributor) + "</p>" : "") +
-      (face.mailLine && !/^RouteNote email: (not connected|not reported)$/.test(face.mailLine) ? '<p class="rdist">' + esc(face.mailLine) + "</p>" : "") + stats +
-      (badIn.length ? '<ul class="rwarn" aria-label="Warnings">' + badIn.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>" : "") +
-      (cautionIn.length ? '<ul class="rwarn note" aria-label="Notes">' + cautionIn.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>" : "") +
-      steps + storeHtml(v) + pitchHtml(v) + approvalsHtml(v) + packHtml(v) + relPack(v) +
-      (asking && (ui.rel.ask.kind === "date" || ui.rel.ask.kind === "cancel") ? "" : '<div class="racts racts-card">' + acts.join("") + "</div>") + "</div>" +
-      (asking && (ui.rel.ask.kind === "date" || ui.rel.ask.kind === "cancel") ? relAsk(v) : "") +
+    return '<article class="tile relcard rc' + (w.tone ? " tone-" + w.tone : "") + (w.dayOut ? " rc-today-out" : "") + '" id="song-' + esc(w.sid) + '">' +
+      '<a class="rc-head" href="#songs/' + esc(w.sid) + '">' + w.cover +
+      '<span class="rc-t"><b class="rc-title">' + esc(v.title) + '</b><span class="rc-when">' + esc(w.when) + "</span></span>" +
+      (w.pill.text ? '<span class="rc-pill ' + w.pill.tone + '">' + (w.pill.icon ? '<i aria-hidden="true">' + esc(w.pill.icon) + "</i>" : "") + esc(w.pill.text) + "</span>" : "") +
+      '<span class="rc-chev" aria-hidden="true"></span><span class="sr"> Open the song\'s page: every step and detail</span></a>' +
+      w.rest + HQ.issueLines(it) +
       '<p class="ferr" role="alert">' + esc(ui.rel.err[v.id] || "") + "</p></article>";
+  }
+  /* THE ONE PLACE the page names the route Luke's "Mark released" posts to: POST /api/staff/released
+     { id, spotify_link } (the body is HQLib.markReleasedBody). The bots do the same with their mark_released tool. */
+  var MARK_RELEASED = "released";
+  /* a song whose day has come that no bot has confirmed as out: Luke can confirm it himself, with its Spotify link */
+  function markHtml(v) {
+    var a = ui.rel.ask, on = a && a.id === v.id && a.kind === "released", busy = ui.rel.busy === "ask:" + v.id, dis = HQ.sample || busy ? " disabled" : "", sid = safe(v.id);
+    var h = '<div class="sp-mark" role="group" aria-label="Mark released"><p><b>Not confirmed out yet.</b> No bot has confirmed that ' + esc(v.title) + " is out. If it is on Spotify, mark it released with its Spotify link.</p>";
+    if (!on) return h + '<button class="sendbtn" type="button" data-rel="released" data-id="' + esc(v.id) + '"' + (HQ.sample ? " disabled" : "") + ">Mark released</button>" +
+      (HQ.sample ? '<p class="fok" style="margin:10px 0 0">The sample: this is switched off here.</p>' : "") +
+      '<p class="ferr" role="alert">' + esc(ui.rel.err["out:" + v.id] || "") + "</p></div>";
+    return h + '<label class="flbl" for="rl-' + esc(sid) + '">The song\'s Spotify link</label>' +
+      '<input class="fld" type="url" inputmode="url" id="rl-' + esc(sid) + '" data-rellink="' + esc(v.id) + '" placeholder="https://open.spotify.com/track/…" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" value="' + esc(a.link || "") + '"' + (busy ? " disabled" : "") + ">" +
+      '<div class="conn-acts"><button class="sendbtn" type="button" data-rel="released-yes" data-id="' + esc(v.id) + '"' + dis + ">" + (busy ? "Saving…" : "Yes, it is out") + "</button>" +
+      '<button class="copybtn" type="button" data-rel="no" data-id="' + esc(v.id) + '"' + (busy ? " disabled" : "") + ">Cancel</button></div>" +
+      '<p class="ferr" role="alert">' + esc(ui.rel.err["out:" + v.id] || "") + "</p></div>";
   }
   /* Needs you (the overhaul): what on this tab waits on Luke, first; each one opens its card (or the message,
      or Spotify for Artists). Nothing waiting: the line says so, quietly. */
@@ -973,7 +1004,7 @@
   }
   /* ---------- Planning (14 Nov 2026, Luke: "a calender with team reccomendations … scheduled correctly well
      in advance … when i upload it should suggest dates") ----------
-     At the top of Upcoming: the next good release days (HQLib.suggestDates; a draft with no day yet, like
+     On Songs, folded under In the pipeline (29 Nov 2026; it was at the top of Upcoming): the next good release days (HQLib.suggestDates; a draft with no day yet, like
      Survivors, gets "Use Fri 18 Dec for Survivors"), the calendar (HQLib.calendarMonth: release days and
      every open step on its day; tap a day for its list), and how long things take (HQLib.PLAN_TIMELINE). */
   /* A6 (17 Nov 2026): the pre-flight list (artist spelling, links, file types), folded under one amber line */
@@ -1010,8 +1041,8 @@
     };
     var selCell = sel ? m.weeks.reduce(function (a, w) { return a.concat(w); }, []).filter(function (c) { return c.date === sel; })[0] : null;
     var dayList = selCell ? '<div class="cal-day"><h4>' + esc(L.day(sel)) + "</h4>" + (selCell.items.length ? '<ul class="cal-items">' + selCell.items.map(function (x) {
-        return x.kind === "release" ? '<li class="r"><a href="#releases/' + esc(safe(x.id)) + '"><b>' + esc(x.title) + "</b> comes out" + (x.draft ? " (draft: not sent yet)" : "") + "</a></li>"
-          : '<li class="' + (x.late ? "late" : "") + '"><a href="#releases/' + esc(safe(x.id)) + '"><b>' + esc(x.owner) + "</b> · " + esc(x.label) + " · " + esc(x.title) + (x.late ? " · late" : "") + "</a></li>";
+        return x.kind === "release" ? '<li class="r"><a href="#songs/' + esc(safe(x.id)) + '"><b>' + esc(x.title) + "</b> comes out" + (x.draft ? " (draft: not sent yet)" : "") + "</a></li>"
+          : '<li class="' + (x.late ? "late" : "") + '"><a href="#songs/' + esc(safe(x.id)) + '"><b>' + esc(x.owner) + "</b> · " + esc(x.label) + " · " + esc(x.title) + (x.late ? " · late" : "") + "</a></li>";
       }).join("") + "</ul>" : '<p class="empty2">Nothing due that day.</p>') + "</div>" : '<p class="cal-hint">Tap a day to see what is due.</p>';
     var calHtml = '<section class="tile plan-cal" aria-labelledby="calTitle"><div class="cal-head"><button class="iconbtn" type="button" data-calnav="' + esc(m.prev) + '" aria-label="Previous month">‹</button>' +
       '<h3 id="calTitle">' + esc(m.title) + '</h3><button class="iconbtn" type="button" data-calnav="' + esc(m.next) + '" aria-label="Next month">›</button></div>' +
@@ -1025,8 +1056,8 @@
        weeks, and each song's steps show its pitch. (L.sixWeeks / L.pitchBlock stay for the bots' tools.) */
     el.innerHTML = '<div class="plangrid">' + nextHtml + calHtml + "</div>" + timeHtml;
   }
-  /* -> true when the desk drew the tab (js/hq.js draws the sheet's list when it didn't) */
-  /* the release page (17 Nov 2026): the whole release in one view, on top of Upcoming */
+  /* the release page (17 Nov 2026): the whole release in one view. Since 29 Nov 2026 it is the last part of the
+     song's own page (songPageHtml): is it ready, the checklist, the ad plan, every field with its state. */
   function releasePageHtml(v, sheet) {
     var song = sheet && (sheet.songs || []).filter(function (x) { return L.titleKey(x.song) === L.titleKey(v.title); })[0];
     var p = L.releasePage(v, board.today, { fields: board.packFields || [], song: song });
@@ -1034,43 +1065,102 @@
     var cls = { filled: "", missing: "st-missing", "needed later": "st-later", optional: "st-opt", "not needed": "st-none" };
     var groups = {}; p.fields.forEach(function (f) { (groups[f.group] || (groups[f.group] = [])).push(f); });
     var show = function (f) { return f.state === "filled" ? (/^https:\/\//.test(f.value) ? '<a href="' + esc(f.value) + '" target="_blank" rel="noopener">link</a>' : esc(f.value.length > 160 ? f.value.slice(0, 159) + "…" : f.value)) : '<span class="' + cls[f.state] + '">' + esc(f.state) + "</span>"; };
-    return '<article class="tile rpage" aria-labelledby="rpTitle"><div class="rphead"><div><h3 id="rpTitle">' + esc(p.title) + '</h3><p class="rwhen">' + esc(p.when) + "</p></div>" +
-      '<button class="copybtn" type="button" data-rel="page-close" data-id="' + esc(v.id) + '">Close</button></div>' +
+    return '<article class="tile rpage" aria-label="The whole release"><p class="sp-h">The whole release</p>' +
       '<p class="rpready ' + (p.ready ? "ok" : "no") + '">' + esc(p.ready ? "Ready: everything is done" : p.readyText) + "</p>" +
       '<ul class="rpcheck">' + p.checklist.map(function (c) { return '<li class="' + (c.ok ? "ok" : "no") + '"><span class="mk">' + (c.ok ? "✓" : "○") + "</span><span>" + esc(c.text) + "</span></li>"; }).join("") + "</ul>" +
       '<div class="rpsec"><p class="t-lbl">Ad plan</p>' + (p.adPlan ? '<p class="rpplan">' + esc(p.adPlan) + "</p>" : '<p class="rnote">Not written yet. Add your notes under Edit the details (Ad plan).</p>') + "</div>" +
-      (p.results.length ? '<div class="rpsec"><p class="t-lbl">After the release</p>' + p.results.map(function (r) { return "<p>" + esc(r) + "</p>"; }).join("") + '<p><a href="#songs">See Songs</a></p></div>' : "") +
       Object.keys(groups).map(function (g) { return '<div class="rpsec"><p class="t-lbl">' + esc(GROUPS[g] || g) + '</p><dl class="rpfields">' + groups[g].map(function (f) { return "<dt>" + esc(f.label) + "</dt><dd>" + show(f) + "</dd>"; }).join("") + "</dl></div>"; }).join("") +
       "</article>";
   }
+  /* ---------- the song's page, #songs/<id> (29 Nov 2026) ----------
+     Opened by tapping a card. Top to bottom: Back to Songs · the song (cover, title, its day; "Released <day>" with
+     the green dot once it is out; an open case in red; "Not confirmed out yet" with Luke's Mark released) · once out,
+     its numbers · the open cases in full (the stages, the issue, Confirm / Ignore / Reply) · every step and the
+     buttons (what the open Upcoming card held) · the whole release (ready or not, the checklist, the ad plan, every
+     field). A song the desk doesn't have shows what the sheet and our page know. Which song an address means is
+     HQLib.songFind: the desk's id, our page's slug, the song's name, or the id of a case about it. */
+  var PLACES = { "new": 1, spotify: 1, disputes: 1, coming: 1, out: 1, pipeline: 1 }; /* #songs/<place>, not a song */
+  function pageWant() {
+    var p = String(location.hash || "").replace(/^#/, "").split("/");
+    /* #releases/<id> too: this file hears a new address before the shell has moved it to #songs/<id> */
+    if ((p[0] !== "songs" && p[0] !== "releases" && p[0] !== "upcoming") || !p[1]) return "";
+    var sub = p[1];
+    try { sub = decodeURIComponent(sub); } catch (e) {}
+    sub = sub.replace(/[^a-z0-9-]/gi, "");
+    return PLACES[sub] ? "" : sub;
+  }
+  function openSong(id) { if (id) location.hash = "#songs/" + String(id).replace(/[^a-z0-9-]/gi, ""); }
+  function songPageHtml(it) {
+    var v = it.release, sheet = HQ.sheet(), today = (board && board.today) || (sheet && sheet.today) || "";
+    var isOut = it.state === "out", w = v && v.status === "scheduled" && board ? relView(v) : null;
+    var d = isOut ? HQ.outDay(it) : "", conf = it.out || null, rw = d ? L.releaseWords(d, today) : null;
+    /* once it is out the Released line says its day (and how long ago), so the line under the title is not said twice */
+    var when = isOut ? "" : w ? w.when : v && v.status === "draft" ? L.releaseWhen(v.date, today, true) : v && v.status === "cancelled" ? "Cancelled" : it.date ? L.day(it.date) : it.state === "case" ? "" : "No release day yet";
+    var cover = w ? w.cover : (HQ.songCover(it) || '<span class="rc-cover none" aria-hidden="true"></span>').replace('class="cover', 'class="rc-cover cover');
+    var h = '<a class="sp-back" href="#songs">Songs</a>';
+    h += '<article class="tile sp-top' + (w && w.tone ? " tone-" + w.tone : "") + (w && w.dayOut ? " relcard rc-today-out" : "") + '" aria-labelledby="rpTitle"><div class="sp-head">' + cover +
+      '<div><h3 id="rpTitle">' + esc(it.title) + "</h3>" + (when ? '<p class="rwhen">' + esc(when) + "</p>" : "") + "</div></div>" +
+      (isOut ? '<p class="sc-rel"><i class="sc-dot" aria-hidden="true"></i><span>Released' + (d ? " " + esc(rw && rw.out ? rw.line : L.day(d)) : "") + (conf && conf.by ? " · confirmed by " + esc(conf.by === "Luke" ? "you" : conf.by) : "") + "</span>" +
+        (conf && isLink(conf.link) ? outLink(conf.link, "Open in Spotify", "rl") : "") + "</p>" : "") +
+      HQ.issueLines(it, !!(it.unconfirmed && v && board)) +
+      (it.unconfirmed && v && board ? markHtml(v) : "") +
+      (w ? w.rest : "") + (v ? "" : HQ.dealLine(it)) + "</article>";
+    /* once it is out: its numbers on top */
+    if (isOut || (!v && (it.song || it.page))) {
+      var n = HQ.songNumbers(it);
+      h += '<section class="tile sp-nums" aria-label="Numbers"><p class="sp-h">Numbers</p>' + n.big + n.more + "</section>";
+    }
+    var full = L.songCasesHtml(it.cases, { today: today, releases: (board && board.releases) || [] });
+    h += full || (it.state === "case" ? '<p class="empty2">That case is closed.</p>' : "");
+    if (v && board) {
+      if (w) h += '<section class="tile relcard rc open" aria-label="Steps and details"><p class="sp-h">Steps and details</p>' + w.body + "</section>" + releasePageHtml(v, sheet);
+      else if (v.status === "draft") h += pipeCard(v, true) + releasePageHtml(v, sheet);
+    } else if (it.row) h += HQ.sheetReleaseCard(it.row, { item: it, page: true });
+    return h;
+  }
+  var pageHtml = null, pageShown = "";
+  /* draws the song's page, or the lists when the address names no song. Called with every redraw; the page is only
+     written again when it changed, so a refresh never restarts its entrance or takes the caret out of a field. */
+  function drawPage() {
+    var box = $("relPage"), home = $("songsHome");
+    if (!box || !home) return;
+    var want = pageWant(), it = want && HQ.songs ? L.songFind(HQ.songs(), want, board && board.disputes) : null;
+    var html = it ? songPageHtml(it) : "";
+    pageShown = it ? it.id : "";
+    box.hidden = !it; home.hidden = !!it;
+    var view = $("songs"); if (view && view.classList) view.classList.toggle("on-page", !!it); /* the page has the tab to itself */
+    if (html === pageHtml) return;
+    var act = document.activeElement, keep = act && act.id && box.contains(act) ? { id: act.id, a: act.selectionStart, b: act.selectionEnd } : null;
+    box.innerHTML = html; pageHtml = html;
+    if (keep) { var el = document.getElementById(keep.id); if (el) { el.focus({ preventScroll: true }); try { if (keep.a != null) el.setSelectionRange(keep.a, keep.b); } catch (e) {} } }
+  }
+  /* the address changed: a card was tapped (the page), or Back (the lists, at the card he came from). This runs
+     before the shell's own listener, which then scrolls the tab to the top. */
+  window.addEventListener("hashchange", function () {
+    var was = pageShown;
+    drawPage();
+    if (was && !pageShown && /^#songs\/?$/.test(location.hash || "")) setTimeout(function () { var el = $("song-" + safe(was)); if (el && el.getClientRects().length) el.scrollIntoView({ block: "center" }); }, 0);
+  });
+  /* -> true when the desk drew the tab (js/hq.js draws the sheet's list when it didn't) */
   function drawReleases() {
     if (!board || !Array.isArray(board.releases)) return false;
-    var sheet = HQ.sheet(), lists = L.releaseLists(board, sheet);
+    var sheet = HQ.sheet(), sec = HQ.songs ? HQ.songs() : L.songsSections(board, sheet, HQ.overview ? HQ.overview() : null);
     relById = {}; board.releases.forEach(function (v) { relById[v.id] = v; });
-    var pg = ui.rel.page && relById[ui.rel.page];
-    $("relPage").hidden = !pg;
-    $("relPage").innerHTML = pg ? releasePageHtml(pg, sheet) : "";
     $("relSample").hidden = !HQ.sample;
-    /* a redraw must not take the caret out of the date field being picked */
-    var act = document.activeElement, fk = act && act.getAttribute ? act.getAttribute("data-reldate") : null;
-    $("relPipe").innerHTML = lists.pipeline.length ? lists.pipeline.map(pipeCard).join("") : '<p class="empty2">Nothing is being prepared right now. Start one with New song.</p>';
-    $("relDesk").innerHTML = lists.coming.map(relCard).join("");
+    var desk = sec.coming.filter(function (it) { return it.kind === "desk"; }), loose = sec.coming.filter(function (it) { return it.kind !== "desk"; });
+    $("relPipe").innerHTML = sec.pipeline.length ? sec.pipeline.map(function (it) { return pipeCard(it.release); }).join("") : '<p class="empty2">Nothing is being prepared right now. Start one with New song.</p>';
+    /* Coming up: sent to the team, soonest first; a song whose day has come stays here until a bot (or Luke) confirms it is out */
+    $("relDesk").innerHTML = desk.map(relCard).join("");
     if (sheet && HQ.releasesBroken()) $("relList").innerHTML = '<p class="empty">See the note above.</p>';
-    else $("relList").innerHTML = lists.sheetOnly.map(HQ.sheetReleaseCard).join("") ||
-      ((lists.coming.length || (board.releases || []).some(function (r) { return r && r.status === "scheduled"; })) ? "" : '<p class="empty2">Nothing has been sent to the team yet. A song moves here from “In the pipeline” when you send it.</p>');
-    /* the songs whose day has come leave Upcoming: one quiet line (they live in Songs); one that still has
-       a step open keeps its card, so the step can be finished */
-    var outs = lists.out.map(function (v) { return { title: v.title, date: v.date }; }).concat(lists.sheetOut.map(function (r) { return { title: r.song, date: r.date }; }))
-      .sort(function (a, b) { return (a.date || "") < (b.date || "") ? 1 : -1; });
-    var ol = L.outLine(outs);
-    $("relOut").innerHTML = (ol ? '<p class="routline">' + esc(ol) + ' <a href="#songs">See Songs</a></p>' : "") +
-      (lists.openOut.length ? '<h4 class="lblh">Out, with a step still open</h4><div class="relgrid">' + lists.openOut.map(relCard).join("") + "</div>" : "") +
-      (lists.cancelled.length ? '<details class="relfold" data-fold="cancelled"' + (ui.rel.fold.cancelled ? " open" : "") + "><summary>Cancelled (" + lists.cancelled.length + ")</summary>" + lists.cancelled.map(function (v) {
-        return '<p class="rcanc"><b>' + esc(v.title) + "</b> · " + esc(v.date ? L.day(v.date) : "no release day") + "</p>"; }).join("") + "</details>" : "");
+    else $("relList").innerHTML = loose.map(HQ.comingCard).join("") ||
+      (desk.length ? "" : (board.releases || []).some(function (r) { return r && r.status === "scheduled"; }) ? '<p class="empty2">Nothing is coming up right now.</p>'
+        : '<p class="empty2">Nothing has been sent to the team yet. A song moves here from “In the pipeline” when you send it.</p>');
+    $("relOut").innerHTML = sec.cancelled.length ? '<details class="relfold" data-fold="cancelled"' + (ui.rel.fold.cancelled ? " open" : "") + "><summary>Cancelled (" + sec.cancelled.length + ")</summary>" + sec.cancelled.map(function (it) {
+        return '<p class="rcanc"><b>' + esc(it.title) + "</b> · " + esc(it.release.date ? L.day(it.release.date) : "no release day") + "</p>"; }).join("") + "</details>" : "";
     drawSpotify();
     drawPlan();
     drawNow();
-    if (fk) { var el = $("releases").querySelector('[data-reldate="' + fk.replace(/[^a-z0-9]/gi, "") + '"]'); if (el) el.focus(); }
+    drawPage();
     return true;
   }
 
@@ -1133,7 +1223,7 @@
     var b = ev.target.closest && ev.target.closest("[data-sp]");
     if (!b || !board || !board.sightings) return;
     var act = b.getAttribute("data-sp"), k = b.getAttribute("data-k") || "", S = ui.spot, sk = safe(k);
-    if (act === "go") { jumpTo(b.getAttribute("data-id")); return; }
+    if (act === "go") { openSong(b.getAttribute("data-id")); return; }
     var x = (board.sightings.items || []).filter(function (i) { return i.key === k; })[0];
     if (!x || S.busy) return;
     var focus = function (sel) { var el = $("relSpot").querySelector(sel); if (el) el.focus(); };
@@ -1169,10 +1259,9 @@
       reload();
     });
   });
-  function jumpTo(id, open) {
-    if (open && relById[id]) { ui.rel.fold["card:" + id] = true; drawReleases(); }
-    var el = $("releases-" + safe(id));
-    if (!el) return;
+  function jumpTo(id) {
+    var el = $("song-" + safe(id));
+    if (!el || !el.getClientRects().length) return; /* its page is open: the card is not on screen */
     el.scrollIntoView({ block: "start" });
     el.classList.add("pulse"); setTimeout(function () { el.classList.remove("pulse"); }, 1600);
   }
@@ -1191,26 +1280,17 @@
     if (!b) return;
     var go = b.getAttribute("data-now"), id = b.getAttribute("data-id");
     if (go === "message") { location.hash = "#messages/" + (b.getAttribute("data-msg") || ""); return; }
-    if (go === "spotify") { var sp = $("releases-spotify"); if (sp) sp.scrollIntoView({ block: "start" }); return; }
-    jumpTo(id, true);
+    if (go === "spotify") { var sp = $("songs-spotify"); if (sp) sp.scrollIntoView({ block: "start" }); return; }
+    openSong(id);
   });
-  $("releases").addEventListener("click", function (ev) {
+  $("songs").addEventListener("click", function (ev) {
     var b = ev.target.closest && ev.target.closest("[data-rel]");
     if (!b || !board) return;
     var act = b.getAttribute("data-rel"), id = b.getAttribute("data-id") || "", v = relById[id];
-    /* 26 Nov 2026: one card per song; its top (and "+N more") opens and closes it */
-    if (act === "fold") {
-      var k = "card:" + id, nowOpen = !ui.rel.fold[k];
-      ui.rel.fold[k] = nowOpen; drawReleases();
-      var hd = $("releases").querySelector('#releases-' + id.replace(/[^a-z0-9]/gi, "") + " .rc-head"); if (hd) hd.focus({ preventScroll: true });
-      return;
-    }
     /* an asset chip that is ○: Edit the details, at that field */
     if (act === "asset") { ui.rel.focusField = b.getAttribute("data-field") || ""; act = "edit"; }
-    var focusSel = function (sel) { var el = $("releases").querySelector(sel); if (el) el.focus(); };
+    var focusSel = function (sel) { var el = $("songs").querySelector(sel); if (el) el.focus(); };
     var sid = id.replace(/[^a-z0-9]/gi, "");
-    if (act === "page") { ui.rel.page = id; drawReleases(); var pgEl = $("relPage"); if (pgEl) pgEl.scrollIntoView({ block: "start" }); return; }
-    if (act === "page-close") { ui.rel.page = null; drawReleases(); jumpTo(id, true); return; }
     if (act === "edit") {
       if (ui.rel.loading[id]) return;
       /* the form needs the whole release (the lyrics too), or saving it would look like clearing them */
@@ -1218,8 +1298,24 @@
       openForm(id); return;
     }
     if (!v || ui.rel.busy) return;
-    if (act === "no") { ui.rel.ask = null; drawReleases(); focusSel('[data-rel="date"][data-id="' + sid + '"], [data-rel="cancel"][data-id="' + sid + '"]'); return; }
+    if (act === "no") { ui.rel.ask = null; delete ui.rel.err["out:" + id]; drawReleases(); focusSel('[data-rel="date"][data-id="' + sid + '"], [data-rel="cancel"][data-id="' + sid + '"], [data-rel="released"][data-id="' + sid + '"]'); return; }
     if (HQ.sample) return;
+    /* 29 Nov 2026 (Songs): Luke confirms a song is out himself, with its Spotify link (the bots use mark_released) */
+    if (act === "released") {
+      var known = v.pack && L.spotifyTrackOk(v.pack.spotifyTrack) ? String(v.pack.spotifyTrack) : "";
+      ui.rel.ask = { id: id, kind: "released", link: known }; delete ui.rel.err["out:" + id]; drawReleases(); focusSel("#rl-" + sid); return;
+    }
+    if (act === "released-yes" && ui.rel.ask && ui.rel.ask.id === id && ui.rel.ask.kind === "released") {
+      var mk = L.markReleasedBody(id, ui.rel.ask.link);
+      if (!mk.ok) { ui.rel.err["out:" + id] = mk.error; drawReleases(); focusSel("#rl-" + sid); return; }
+      delete ui.rel.err["out:" + id];
+      ui.rel.busy = "ask:" + id; drawReleases();
+      write(MARK_RELEASED, mk.body).then(function (r) {
+        if (!r.ok) { ui.rel.busy = ""; ui.rel.err["out:" + id] = r.error; drawReleases(); return; }
+        relDone(r, id, function () { ui.rel.ask = null; ui.rel.note[id] = "Marked released at " + hhmm(Date.now()) + "."; });
+      });
+      return;
+    }
     if (act === "date") { ui.rel.ask = { id: id, kind: "date", date: "" }; delete ui.rel.err[id]; drawReleases(); focusSel('[data-reldate="' + sid + '"]'); return; }
     if (act === "cancel") { ui.rel.ask = { id: id, kind: "cancel" }; delete ui.rel.err[id]; drawReleases(); focusSel('[data-rel="no"][data-id="' + sid + '"]'); return; }
     if (act === "date-yes" && ui.rel.ask && ui.rel.ask.id === id && ui.rel.ask.date) {
@@ -1252,7 +1348,10 @@
     if (act === "cancel-yes" && ui.rel.ask && ui.rel.ask.id === id) {
       ui.rel.busy = "ask:" + id; drawReleases();
       write("release/cancel", { id: id }).then(function (r) {
-        relDone(r, id, function (j) { ui.rel.ask = null; $("relMsg").textContent = v.title + " is cancelled." + (j.told ? " The team was told to stop working on it." : ""); });
+        relDone(r, id, function (j) {
+          ui.rel.ask = null; $("relMsg").textContent = v.title + " is cancelled." + (j.told ? " The team was told to stop working on it." : "");
+          if (pageShown) location.hash = "#songs"; /* its page was open: back to the lists, where it is now under Cancelled */
+        });
       });
     }
     if (act === "step") {
@@ -1264,7 +1363,7 @@
       write("release/step", { id: id, step: key, status: want, note: st.status === "blocked" ? "" : st.note || "", link: "" }).then(function (r) { relDone(r, id); });
     }
   });
-  $("releases").addEventListener("click", function (ev) {
+  $("songs").addEventListener("click", function (ev) {
     var b = ev.target.closest && ev.target.closest("[data-calnav],[data-cal],[data-plan]");
     if (!b || !board) return;
     var nav = b.getAttribute("data-calnav"), d = b.getAttribute("data-cal"), plan = b.getAttribute("data-plan"), date = b.getAttribute("data-date") || "";
@@ -1282,13 +1381,19 @@
       if (relById[id] && fullOf(relById[id])) go(); else { b.disabled = true; b.textContent = "Opening…"; loadFull(id).then(function (f) { if (f && fullOf(relById[id])) go(); else drawPlan(); }); }
     }
   });
-  $("releases").addEventListener("change", function (ev) {
+  $("songs").addEventListener("change", function (ev) {
     var id = ev.target.getAttribute && ev.target.getAttribute("data-reldate");
     if (!id || !ui.rel.ask || ui.rel.ask.id !== id) return;
     ui.rel.ask.date = ev.target.value; drawReleases();
   });
+  /* the Spotify link being typed for Mark released is kept, so a redraw never loses it */
+  $("songs").addEventListener("input", function (ev) {
+    var id = ev.target.getAttribute && ev.target.getAttribute("data-rellink");
+    if (!id || !ui.rel.ask || ui.rel.ask.id !== id || ui.rel.ask.kind !== "released") return;
+    ui.rel.ask.link = ev.target.value;
+  });
   /* remember which disclosures are open (toggle doesn't bubble: listen on the way down) */
-  $("releases").addEventListener("toggle", function (ev) {
+  $("songs").addEventListener("toggle", function (ev) {
     var t = ev.target, id = t.getAttribute && t.getAttribute("data-relopen"), fold = t.getAttribute && t.getAttribute("data-fold"), fg = t.getAttribute && t.getAttribute("data-fg");
     if (id) { ui.rel.open[id] = t.open; if (t.open && relById[id] && !fullOf(relById[id])) { delete ui.rel.err[id]; loadFull(id); } }
     if (fold) ui.rel.fold[fold] = t.open;
@@ -1579,10 +1684,10 @@
 
   /* Songs' "Add its details" (v2, 11 Nov 2026): o = { id, title, date }. id = the desk already has the
      song (recorded before whose release it was asked): its own form; else a new one with the title and
-     the day filled in. Upcoming is opened first, so the form is where Luke can see it. */
+     the day filled in. The form is at the top of Songs (it was on Upcoming), above the lists and a song's page. */
   function addDetails(o) {
     o = o || {};
-    if (location.hash.split("/")[0] !== "#releases") location.hash = "#releases";
+    if (location.hash.split("/")[0] !== "#songs") location.hash = "#songs";
     setTimeout(function () {
       if (!board) { $("relMsg").textContent = "The form needs the team's desk, which couldn't be loaded. Try Refresh."; return; }
       var id = o.id && relById[o.id] ? o.id : "";
@@ -1841,5 +1946,5 @@
   }
   bindProfiles();
 
-  window.HQStaff = { reload: reload, showKept: showKept, clear: clear, drawWorkers: drawWorkers, drawReleases: drawReleases, addDetails: addDetails, board: function () { return board; }, problem: function () { return problem; } };
+  window.HQStaff = { reload: reload, showKept: showKept, clear: clear, drawWorkers: drawWorkers, drawReleases: drawReleases, drawPage: drawPage, addDetails: addDetails, board: function () { return board; }, problem: function () { return problem; } };
 })();

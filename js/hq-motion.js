@@ -138,15 +138,15 @@
 
   /* ---------- the nav pill slides ---------- */
   /* One <i class="nav-ind"> in the nav, moved under the current item with a transform (and given its size).
-     On the phone's bar it slides sideways, on the desktop rail down the list. A tab that lives behind More on
-     the phone lights the More button, as before. Until it is placed the old per-item pill stays (.has-ind). */
+     On the phone's bar it slides sideways, on the desktop rail down the list. Until it is placed the old per-item
+     pill stays (.has-ind). 29 Nov 2026 (Songs): the same five tabs are on the bar and the rail, so there is no
+     More button left to light for a tab behind it. */
   var pillOn = false;
   function placePill() {
     var nav = D.getElementById("nav");
     var ind = nav && nav.querySelector(".nav-ind");
     if (!ind) return;
     var cur = nav.querySelector('[aria-current="page"]');
-    if (!cur || !(cur.offsetWidth > 0)) cur = nav.querySelector(".nav-more.on");
     if (!cur || !(cur.offsetWidth > 0)) { ind.style.opacity = "0"; nav.classList.remove("has-ind"); pillOn = false; return; }
     var first = !pillOn;
     if (first) ind.style.transition = "none"; /* the first place is a jump: it never flies in from the corner */

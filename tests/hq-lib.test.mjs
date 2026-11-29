@@ -121,15 +121,18 @@ test("hq: a song that is out says Released (in /hq, never on the public song pag
 });
 
 /* ---------- the HQ apps (12 Nov 2026): New release on Today, #releases/new, the waiting line, the app bridge ---------- */
-test("newReleaseRoute: releases/new → open, then hash becomes releases", () => {
-  assert.deepEqual(L.newReleaseRoute("#releases/new"), { open: true, replace: "#releases" });
-  /* the quick action used twice in a row: the page put #releases back, so #releases/new is a change again */
+/* 29 Nov 2026 (Luke: "merge it and the upcoming section … call the page songs"): the form is on Songs. The apps
+   still open #releases/new, so that address works as before; the page's own is #songs/new; both leave #songs. */
+test("newReleaseRoute: releases/new or songs/new → open, then hash becomes songs", () => {
+  assert.deepEqual(L.newReleaseRoute("#releases/new"), { open: true, replace: "#songs" });
+  assert.deepEqual(L.newReleaseRoute("#songs/new"), { open: true, replace: "#songs" });
+  /* the quick action used twice in a row: the page put #songs back, so #releases/new is a change again */
   const after = L.newReleaseRoute("#releases/new").replace;
   assert.deepEqual(L.newReleaseRoute(after), { open: false, replace: null });
-  assert.deepEqual(L.newReleaseRoute("#releases/new"), { open: true, replace: "#releases" });
-  for (const h of ["", "#", "#releases", "#today", "#releases/medaseubody", "#releases/news", "#messages/new", "releases/new#x", null, undefined])
+  assert.deepEqual(L.newReleaseRoute("#releases/new"), { open: true, replace: "#songs" });
+  for (const h of ["", "#", "#releases", "#songs", "#today", "#releases/medaseubody", "#songs/medaseubody", "#releases/news", "#songs/news", "#messages/new", "releases/new#x", null, undefined])
     assert.deepEqual(L.newReleaseRoute(h), { open: false, replace: null }, String(h));
-  assert.deepEqual(L.newReleaseRoute("#releases/new/"), { open: true, replace: "#releases" });
+  assert.deepEqual(L.newReleaseRoute("#releases/new/"), { open: true, replace: "#songs" });
 });
 
 test("waitWords: the waiting line on Today", () => {
@@ -153,8 +156,9 @@ test("Today: no New release button (Luke, 12 Nov 2026: it lives in Upcoming); th
   const today = page.slice(page.indexOf('id="today"'), page.indexOf('id="brief"'));
   assert.doesNotMatch(page, /id="newRel"|class="newrel/, "the button is gone from Today");
   assert.match(today, /<a class="waitline" id="waitLine" href="#today" hidden><\/a>/ /* 25 Nov 2026: Messages is gone */, "the waiting line is at the top of Today, before the briefing");
-  const upcoming = page.slice(page.indexOf('id="releases"'));
-  assert.match(upcoming, /id="relNew"[^>]*>New song</, "Upcoming keeps its own New song button");
+  /* 29 Nov 2026: Upcoming is part of Songs, and the New song button is at the top of Songs */
+  const songs = page.slice(page.indexOf('<section class="card view" id="songs">'), page.indexOf('<section class="card view pg" id="pages">'));
+  assert.match(songs, /id="relNew"[^>]*>New song</, "Songs has the New song button");
   assert.match(readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8"), /window\.addEventListener\("hashchange", routeNew\)/, "the iPhone's hold-menu and the Mac's ⌘N still land on the form");
 });
 
