@@ -65,7 +65,10 @@ test("a small master opens a job for each platform's bot to make a bigger AI ver
   const file = await P.profileFileResponse(d, "master-photo");
   assert.equal(file.status, 200);
   assert.equal(file.headers.get("content-type"), "image/png");
-  assert.equal(file.headers.get("cache-control"), "private, no-store");
+  /* 29 Nov 2026 (Luke: "i want hq to just save the image so they can download it easily"): the masters are public
+     links now, a minute's cache at most, and they download (tests/profile-public-link.test.mjs). Was "private, no-store". */
+  assert.equal(file.headers.get("cache-control"), "public, max-age=60");
+  assert.equal(file.headers.get("content-disposition"), 'attachment; filename="badscandal-photo-100x100.png"');
   assert.equal((await P.profileFileResponse(d, "master-banner")).status, 404);
   assert.equal((await P.profileFileResponse(d, "../covers/x")).status, 404);
 });
@@ -99,7 +102,9 @@ test("a banner that does not fit becomes a job; the fitting copy is stored only 
   const master = await callTool(TOOLS.find((t) => t.name === "profile_master"), { bot: "Laura", slot: "youtube-banner" }, { store: d, now: NOW, role: "bot" });
   assert.equal(master.ready, true);
   assert.match(master.url, /^https:\/\/badscandal\.com\/api\/staff\/profile-file\/master-banner$/);
-  assert.match(master.how, /Authorization/);
+  /* 29 Nov 2026: a public link the bot opens in its browser; no Authorization header any more (it was "not public") */
+  assert.match(master.how, /^url is a public link: open it in your browser, it downloads the file; then upload it/);
+  assert.doesNotMatch(master.how, /Authorization/);
   assert.match(String((await callTool(TOOLS.find((t) => t.name === "profile_master"), { bot: "Steve", slot: "youtube-banner" }, { store: d, now: NOW, role: "bot" }).catch((e) => ({ error: e.message }))).error), /Laura/);
 });
 
