@@ -6,7 +6,7 @@
      0 Songs/<slug>/   master.wav, lyrics.txt, timings.json (a song can be made once timings.json is there)
      0 Clips/Movies/   films waiting to be chopped        0 Clips/Vibes/  stock + Luke's own footage
      1 Review/         <name>.mp4 + <name>.preview.mp4 (540 px) + <name>.json (the recipe)
-     2 Approved/<slug>/   ONLY the final videos (people post from here)   3 Posted/<slug>/<page>/   9 Rejected/
+     2 Approved/<slug>/   ONLY the final videos (people post from here)   3 Used/<slug>/ (posted)   9 Rejected/
      8 Machine files/approved/<slug>/   an approved edit's preview + recipe (not for people)
 
    Luke asks for edits here, watches the 540 px previews and approves or rejects each one; approving
@@ -31,6 +31,7 @@ export const STYLES = [
   { key: "vibe-mixed", label: "Mixed", hint: "mixed case with a soft glow" },
   { key: "movie-card", label: "Movie card", hint: "film moments, words beside the face" },
   { key: "movie-dialogue", label: "Dialogue scene", hint: "one film scene, then the song comes in under it" },
+  { key: "movie-glow", label: "Full screen", hint: "the scene full screen, glowing words, cut on the beat" },
 ];
 export const STYLE_KEYS = STYLES.map((s) => s.key);
 /* Dialogue scenes (26 Nov 2026, renderer Badscandal/badscandal-edits `--style movie-dialogue`): one film
@@ -40,10 +41,16 @@ export const STYLE_KEYS = STYLES.map((s) => s.key);
    `--collection` (the Drive folder names live in the renderer, not here). Footage counts for dialogue
    scenes and movie cards, tone for dialogue scenes only; elsewhere they are stored as Mix / all. */
 export const DIALOGUE = "movie-dialogue";
+/* Full screen (30 Nov 2026, renderer `--style movie-glow`): the same film scene + song, but the picture fills
+   the screen, the words glow in the middle 1-4 at a time and the song part cuts on the beat. Like a dialogue
+   scene it sets its own length and takes a tone and footage. */
+export const GLOW = "movie-glow";
+export const SCENE_STYLES = [DIALOGUE, GLOW];
+const isScene = (st) => SCENE_STYLES.includes(st);
 export const SCENE_SECONDS = 31;
 export const TONES = [{ key: "", label: "Mix" }, { key: "heartbreak", label: "Heartbreak" }, { key: "sensual", label: "Sensual" }];
 export const FOOTAGE = [{ key: "romance", label: "Romance films" }, { key: "tv", label: "TV shows" }, { key: "all", label: "Everything" }];
-const FOOTAGE_STYLES = ["movie-dialogue", "movie-card"];
+const FOOTAGE_STYLES = ["movie-dialogue", "movie-glow", "movie-card"];
 export const LANGS = [{ key: "en", label: "English" }, { key: "pt", label: "Português" }, { key: "es", label: "Español" }];
 export const SECONDS = [15, 31];
 export const REASONS = [
@@ -84,7 +91,7 @@ const fail = (m, s) => { throw new EditsError(m, s); };
    whatever length was picked. Worked in tenths of a minute, so no rounding error tips a ceiling. */
 export function estimateMinutes(n, seconds, styles) {
   const list = Array.isArray(styles) && styles.length ? styles : [""];
-  const tenths = list.reduce((sum, st) => sum + (st === DIALOGUE || Number(seconds) === 31 ? 11 : 6), 0);
+  const tenths = list.reduce((sum, st) => sum + (isScene(st) || Number(seconds) === 31 ? 11 : 6), 0);
   return Math.ceil((30 * list.length + Math.max(0, Number(n) || 0) * tenths) / (10 * list.length));
 }
 
@@ -105,12 +112,12 @@ export function validateJob(body, songs) {
   if (!LANGS.some((l) => l.key === lang)) fail("Language: English, Português or Español.");
   let seconds = b.seconds == null || b.seconds === "" ? 15 : Number(b.seconds);
   if (!SECONDS.includes(seconds)) fail("Length: 15 or 31 seconds.");
-  if (styles.length === 1 && styles[0] === DIALOGUE) seconds = SCENE_SECONDS;
+  if (styles.every(isScene)) seconds = SCENE_SECONDS;
   let tone = b.tone == null ? "" : b.tone;
   if (typeof tone !== "string" || !TONES.some((t) => t.key === tone)) fail("Tone: Mix, Heartbreak or Sensual.");
   let footage = b.footage == null || b.footage === "" ? "all" : b.footage;
   if (typeof footage !== "string" || !FOOTAGE.some((f) => f.key === footage)) fail("Footage: Romance films, TV shows or Everything.");
-  if (!styles.includes(DIALOGUE)) tone = "";
+  if (!styles.some(isScene)) tone = "";
   if (!styles.some((s) => FOOTAGE_STYLES.includes(s))) footage = "all";
   return { job: { song, styles, n, lang, seconds, tone, footage } };
 }
@@ -293,8 +300,8 @@ const toneLabel = (key) => (TONES.find((t) => t.key && t.key === key) || { label
 
 export function recipeLine(r) {
   if (!r || !r.style) return "Recipe not read yet";
-  if (r.style === DIALOGUE) {   /* 28 Nov 2026 (Luke: simpler): just the film and the tone */
-    return [filmWords(r.film), toneLabel(r.tone)].filter(Boolean).join(" · ") || r.song || "";
+  if (isScene(r.style)) {   /* 28 Nov 2026 (Luke: simpler): just the film and the tone (and which look, if not the usual) */
+    return [filmWords(r.film), toneLabel(r.tone), r.style === GLOW ? styleLabel(GLOW) : ""].filter(Boolean).join(" · ") || r.song || "";
   }
   const bits = [r.song, styleLabel(r.style) + (r.variant && r.variant !== "plain" ? " (" + r.variant + ")" : "")];
   if (r.hook && r.hook.id && r.hook.id !== "none") bits.push("hook " + r.hook.id);

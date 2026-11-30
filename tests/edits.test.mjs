@@ -384,7 +384,7 @@ test("without the Drive folder set, HQ says so instead of failing", async () => 
   assert.equal(rev.s, 503);
   const ov = await call("/api/edits/overview", { store: memoryDesk(), drv: fakeDrive() });
   assert.deepEqual(ov.j.songs, [{ slug: "touchme", title: "Touch Me" }]);
-  assert.equal(ov.j.styles.length, 6); /* 26 Nov 2026: Dialogue scene added (it was 5) */
+  assert.equal(ov.j.styles.length, 7); /* 26 Nov 2026: Dialogue scene added (it was 5); 30 Nov: Full screen */
   assert.deepEqual(ov.j.tones.map((t) => t.label), ["Mix", "Heartbreak", "Sensual"]);
   assert.deepEqual(ov.j.footage.map((f) => f.label), ["Romance films", "TV shows", "Everything"]);
 });
@@ -569,8 +569,35 @@ test("Make is for movie dialogue edits only: song, how many, tone, genre (romanc
   assert.match(form, /name="footage"/);
   assert.match(form, /=== "romance"/, "romance films first");
   const submit = js.slice(js.indexOf('f.id !== "edMake"'));
-  assert.match(submit, /styles: \["movie-dialogue"\]/);
+  assert.match(submit, /styles: lookStyles\(picked\(f, "look", "movie-dialogue"\)\)/);
   assert.match(submit, /seconds: 31/);
+});
+
+/* ---------- Full screen (30 Nov 2026, Luke): the scene fills the screen, glowing words, cut on the beat ---------- */
+test("Full screen is a style of its own that tells a film scene, like the dialogue scene", () => {
+  assert.deepEqual(E.STYLES.find((s) => s.key === "movie-glow"), { key: "movie-glow", label: "Full screen", hint: "the scene full screen, glowing words, cut on the beat" });
+  const job = (o) => E.validateJob({ song: "touchme", n: 4, ...o }, ["touchme"]).job;
+  const glow = job({ styles: ["movie-glow"], tone: "sensual", footage: "tv", seconds: 15 });
+  assert.equal(glow.seconds, 31, "the scene sets the length");
+  assert.equal(glow.tone, "sensual", "tone counts for full screen");
+  assert.equal(glow.footage, "tv", "footage counts for full screen");
+  const both = job({ styles: ["movie-dialogue", "movie-glow"], tone: "heartbreak", seconds: 15 });
+  assert.equal(both.seconds, 31, "both scene looks: still about 30 s");
+  assert.equal(both.tone, "heartbreak");
+  assert.equal(E.estimateMinutes(10, 15, ["movie-glow"]), 14, "a full screen edit costs what a dialogue scene costs");
+  assert.equal(E.estimateMinutes(10, 15, ["movie-dialogue", "movie-glow"]), 14);
+  assert.equal(E.recipeLine({ style: "movie-glow", film: "the-notebook-2004-1", tone: "heartbreak" }), "The Notebook (2004) · Heartbreak · Full screen");
+  assert.equal(E.jobLine({ song: "touchme", n: 4, styles: ["movie-glow"], tone: "", footage: "all" }), "Full screen");
+});
+
+test("Make asks which look: Dialogue scene, Full screen or both taking turns", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const form = js.slice(js.indexOf("function makeHtml"), js.indexOf("function jobsHtml"));
+  assert.match(form, /name="look"/);
+  for (const v of ["movie-dialogue", "movie-glow", "both"]) assert.ok(js.includes('"' + v + '"'), v);
+  const fn = js.slice(js.indexOf("function lookStyles"), js.indexOf("function lookStyles") + 300);
+  assert.match(fn, /"both"/);
+  assert.match(js, /function onlyScenes\(j\) \{ return !!\(j\.styles && j\.styles\.length && j\.styles\.every\(/);
 });
 
 test("Social Farm opens on Edits unless Farm was the last one picked", () => {
