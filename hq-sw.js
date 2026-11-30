@@ -7,7 +7,7 @@
    Script urls carry ?v= (one content hash of the HQ scripts, including hq-look.js and hq-workspaces.js).
    The cache key is the full url, so a new page can never be paired with an older script. */
 var CACHE = "bs-hq-v21"; /* v21 (28 Nov 2026): motion: js/hq-motion.js + js/hq-numbers.js in, js/crt.js out (no CRT wordmark on HQ). v20 (26 Nov 2026): speed: the scripts come from this copy first. v19 (25 Nov 2026): Social Farm › Edits (js/hq-edits.js). v18 (21 Nov 2026): v18 (21 Nov 2026): Needs you as decision and ask cards, the bots' re-check fixes. v17: Needs you cards, dispute cards, money. */
-var V = "8d7d35fd7f4e";
+var V = "b29129213ced";
 var SHELL = ["/hq",
   "/js/hq-lib.js?v=" + V,
   "/js/hq-motion.js?v=" + V,
@@ -32,6 +32,49 @@ var FETCH_MS = 8000;
    FIRST, never asked for again: a new hash is a new url, so a new version can never be paired with an old
    script. Before, every open downloaded all the scripts again (the site serves them no-store). */
 var PAGE_MS = 3500;
+/* 30 Nov 2026 (Luke: "make the whole hq app faster"): on the live site each script took about 240 ms to come out
+   of this copy (the first one about 80 ms). A fresh Chrome on a fast disk answers in 2 to 5 ms, so the 240 ms
+   could not be reproduced on the bench; these are the three things in this file that put work in front of the
+   scripts' reads, and all three are gone:
+   1. The copy was looked for with caches.match(), which looks through EVERY cache of the site and opens ours
+      again for each of the 15 scripts. Now ours is opened ONCE when the worker starts (shell()) and read directly.
+   2. The page's own copy (200 KB) was written again on every open, as soon as the page had arrived, which is the
+      moment the page asks for its scripts (their tags are its last lines). A write to a cache holds up the reads
+      of that cache; one script served fast and the rest together and late is what that looks like. Now a file
+      that has not changed (the same ETag as the copy) is not written at all, and a new one is written KEEP_MS
+      later, when the page has its scripts. The manifest and the icon follow the same rule.
+   3. Old copies of the scripts (an earlier ?v=) stayed in the cache for as long as its name did; nothing can ask
+      for them (the list above is this hash only). They go when a new worker takes over.
+   (hq.html also names the scripts in its head now, so they are asked for while the page is still arriving.)
+   The update rules are as they were: a new hash is a new url, a script comes from the copy first, the page from
+   the network first (3.5 s), the numbers never from a copy. */
+var KEEP_MS = 4000;
+var box = null;
+function shell() {
+  if (!box) box = caches.open(CACHE).then(null, function (e) { box = null; throw e; });
+  return box;
+}
+/* this url's copy, or nothing (never a throw: a cache that can't be read is the network's turn) */
+function copyOf(key) {
+  return shell().then(function (c) { return c.match(key); }).then(null, function () { return undefined; });
+}
+function sameFile(a, b) {
+  var h = function (r, n) { try { return (r && r.headers && r.headers.get(n)) || ""; } catch (x) { return ""; } };
+  var ea = h(a, "etag"), eb = h(b, "etag");
+  if (ea || eb) return ea === eb;
+  var la = h(a, "last-modified");
+  return !!la && la === h(b, "last-modified");
+}
+/* keep a fresh answer as the copy for offline: not when it is the file already kept, and never while the page
+   is still loading */
+function keepLater(e, key, res) {
+  var copy = res.clone();
+  var job = copyOf(key).then(function (old) {
+    if (old && sameFile(old, copy)) { try { if (copy.body && copy.body.cancel) copy.body.cancel(); } catch (x) {} return; }
+    return new Promise(function (go) { setTimeout(go, KEEP_MS); }).then(shell).then(function (c) { return c.put(key, copy); });
+  }).then(null, function () {});
+  try { if (e && e.waitUntil) e.waitUntil(job); } catch (x) {}
+}
 
 function fetchWithTimeout(req, ms) {
   return new Promise(function (resolve, reject) {
@@ -58,7 +101,7 @@ function fetchWithTimeout(req, ms) {
 }
 self.addEventListener("install", function (e) {
   /* A hang must not keep the previous worker (the one that mixed versions) in control. */
-  e.waitUntil(caches.open(CACHE).then(function (c) {
+  e.waitUntil(shell().then(function (c) {
     return Promise.all(SHELL.map(function (path) {
       return fetchWithTimeout(path).then(function (res) {
         if (res && res.ok && res.type === "basic") return c.put(path, res);
@@ -69,8 +112,22 @@ self.addEventListener("install", function (e) {
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.filter(function (k) { return k.indexOf("bs-hq-") === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
+  }).then(sweep).then(function () { return self.clients.claim(); }));
 });
+/* 30 Nov 2026: the scripts of an earlier hash are still in the cache when only the hash changed (the name stays).
+   This worker never answers with them (SHELL is this hash only), so they go. A failure here stops nothing. */
+function sweep() {
+  return shell().then(function (c) {
+    if (!c.keys) return;
+    return c.keys().then(function (reqs) {
+      return Promise.all(reqs.map(function (r) {
+        var u = new URL(r.url), key = u.pathname + u.search;
+        if (u.search.indexOf("?v=") !== 0 || SHELL.indexOf(key) >= 0) return;
+        return c.delete(r);
+      }));
+    });
+  }).then(null, function () {});
+}
 self.addEventListener("fetch", function (e) {
   var req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return;
@@ -78,9 +135,9 @@ self.addEventListener("fetch", function (e) {
   var key = req.mode === "navigate" ? "/hq" : url.pathname + url.search;
   if (req.mode !== "navigate" && SHELL.indexOf(key) < 0) return;
   if (req.mode !== "navigate" && url.search.indexOf("?v=") === 0) {
-    e.respondWith(caches.match(key).then(function (hit) {
+    e.respondWith(copyOf(key).then(function (hit) {
       return hit || fetchWithTimeout(req).then(function (res) {
-        if (res.ok && res.type === "basic") { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(key, copy); }); }
+        if (res.ok && res.type === "basic") { var copy = res.clone(); shell().then(function (c) { return c.put(key, copy); }).then(null, function () {}); }
         return res;
       });
     }));
@@ -88,9 +145,11 @@ self.addEventListener("fetch", function (e) {
   }
   e.respondWith(fetchWithTimeout(req, req.mode === "navigate" ? PAGE_MS : FETCH_MS).then(function (res) {
     /* only a real page: never keep an error or a redirect over the good copy */
-    if (res.ok && res.type === "basic") { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(key, copy); }); }
+    if (res.ok && res.type === "basic") keepLater(e, key, res);
     return res;
   }).catch(function () {
-    return caches.match(key).then(function (hit) { return hit || Response.error(); });
+    return copyOf(key).then(function (hit) { return hit || Response.error(); });
   }));
 });
+/* the cache is opened while the page is still on its way, so the first script does not wait for it */
+shell().then(null, function () {});

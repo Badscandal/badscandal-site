@@ -174,9 +174,11 @@ function loadSW(fetchImpl, store) {
       clients: { claim() { return Promise.resolve(); } },
     },
     location: { origin: "https://badscandal.com" },
+    /* 30 Nov 2026 (speed): the helper reads its ONE opened cache (cache.match), no longer caches.match(), which
+       walks every cache of the site: so the opened cache answers the reads here. caches.match would find nothing. */
     caches: {
-      open: async () => ({ put: async (k, res) => { puts.push(k); store.set(k, res); } }),
-      match: async (k) => store.get(k) || null,
+      open: async () => ({ put: async (k, res) => { puts.push(k); store.set(k, res); }, match: async (k) => store.get(k) || undefined }),
+      match: async () => undefined,
       keys: async () => [],
       delete: async () => true,
     },

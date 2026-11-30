@@ -7,7 +7,8 @@
      window.HQMotion = { enter(viewEl), done(cardEl) -> Promise, busy(on) }
      - enter(view): class "m-enter" on that .view for 1000ms, then off. js/hq-shell.js calls it for the tab it
        shows, js/hq.js when the shell first shows, and this file once more when HQ's first numbers are in (the
-       first hq:refreshed). EVERY entrance rule in hq.html sits under .view.m-enter, so a redraw of the numbers
+       first hq:landed, which is the first answer drawn, or the first hq:refreshed if none was heard: 30 Nov
+       2026). EVERY entrance rule in hq.html sits under .view.m-enter, so a redraw of the numbers
        (the 5-minute refresh, HQStaff.reload()) can never replay one.
      - right after the class is on, document hears the CustomEvent "hq:view" with detail { tab, view, again }.
        again = true when that view was already on screen and had its entrance (the first numbers landing on a
@@ -123,8 +124,7 @@
   /* HQ's first numbers are in: the view on screen gets m-enter once more (charts draw, numbers roll). A
      refresh that ended on the login form does not count: the next one does. */
   var firstData = true;
-  D.addEventListener("hq:refreshed", function () {
-    placePill();
+  function firstNumbers() {
     if (!firstData) return;
     var v = D.querySelector(".view:not([hidden])");
     if (!onScreen(v)) return;
@@ -134,7 +134,12 @@
        js/hq-numbers.js hears hq:refreshed itself). Only a view that opened on placeholders enters again. */
     if (v === lastView && lastPlayed && lastFull) return;
     enter(v);
-  });
+  }
+  D.addEventListener("hq:refreshed", function () { placePill(); firstNumbers(); });
+  /* 30 Nov 2026 (speed): js/hq.js now draws each answer the moment it lands and says "hq:landed" each time. The
+     view enters again at the FIRST of them (its charts draw, its numbers roll, as that answer is drawn). The
+     answers after it are redraws, so nothing is played twice when the last one is in. */
+  D.addEventListener("hq:landed", firstNumbers);
 
   /* ---------- the nav pill slides ---------- */
   /* One <i class="nav-ind"> in the nav, moved under the current item with a transform (and given its size).
