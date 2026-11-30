@@ -4,10 +4,24 @@
 (function () {
   "use strict";
   var KEY = "bs_hq_ws";
-  window.HQWorkspace = { current: function () { return current; } };
+  /* need(): js/hq-edits.js calls it when the Farm | Edits switch shows the Farm side (30 Nov 2026) */
+  window.HQWorkspace = { current: function () { return current; }, need: function () { need(); } };
   var $ = function (id) { return document.getElementById(id); };
   var current = "badscandal";
   var openCard = "", editing = "";
+  /* 30 Nov 2026 (Luke: "make the whole hq app faster"): /api/staff/workspace was asked for twice when HQ opened
+     in Social Farm (once here, once more when HQ's first refresh ended), and also while the Edits side covered
+     it. Now it is asked for when the workspace's own body is ON SCREEN and has nothing current: once on opening,
+     again at a later refresh (the 5 minutes, the button), after a save, and when another workspace is picked.
+     Opening a card or its Edit box draws from the answer already here: no request.
+     booted: the page's scripts have all run (js/hq-edits.js decides whether the Edits side covers the body). */
+  var booted = false, askedAt = 0, drawnFor = "", behind = true, asking = "", last = null;
+  function onScreen() { var b = $("wsBody"); return current !== "badscandal" && !!b && !b.hidden; }
+  function need() {
+    if (!booted || !onScreen()) return;
+    if (drawnFor === current && !behind) return;
+    load(drawnFor === current);
+  }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
@@ -34,23 +48,36 @@
     /* Social Farm › Edits (js/hq-edits.js, 25 Nov 2026) follows the switch */
     try { document.dispatchEvent(new CustomEvent("hq:ws", { detail: current })); } catch (e) {}
     if (window.HQShell) window.HQShell.show((location.hash || "#today").replace(/^#/, "").split("/")[0] || "today");
-    if (current === "badscandal") { if ($("wsBody")) $("wsBody").innerHTML = ""; return; }
-    load();
+    if (current === "badscandal") { if ($("wsBody")) $("wsBody").innerHTML = ""; drawnFor = ""; last = null; return; }
+    need();
   }
 
+  /* one request per workspace at a time; an answer for a workspace Luke has since left is dropped */
   function load(silent) {
     var body = $("wsBody");
     if (!body) return;
+    var ws = current;
+    if (asking === ws) return;
+    asking = ws; askedAt = Date.now(); behind = false;
     if (!silent) body.innerHTML = '<p>Loading…</p>';
     var sample = window.HQ && window.HQ.sample;
-    var url = "/api/staff/workspace?ws=" + current + (sample ? "&sample=1" : "");
+    var url = "/api/staff/workspace?ws=" + ws + (sample ? "&sample=1" : "");
     var ask = window.HQ && window.HQ.getJSON ? window.HQ.getJSON(url) : fetch(url, { credentials: "same-origin", cache: "no-store" }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); });
     ask.then(function (res) {
-      if (!res || res.s === 401) { body.innerHTML = "<p>Sign in to see this workspace.</p>"; return; }
-      if (!res.j || res.j.workspace !== current) { body.innerHTML = "<p>" + esc(res.j && res.j.error || "Could not load this workspace.") + "</p>"; return; }
-      body.innerHTML = res.j.workspace === "farm" ? farmHtml(res.j) : labelHtml(res.j);
-      bind(body, !!res.j.sample || sample);
-    }).catch(function () { body.innerHTML = "<p>Could not load this workspace.</p>"; });
+      if (asking === ws) asking = "";
+      if (ws !== current) return;
+      if (!res || res.s === 401) { behind = true; body.innerHTML = "<p>Sign in to see this workspace.</p>"; return; }
+      if (!res.j || res.j.workspace !== current) { behind = true; body.innerHTML = "<p>" + esc(res.j && res.j.error || "Could not load this workspace.") + "</p>"; return; }
+      last = res.j; drawnFor = ws;
+      redraw();
+    }).catch(function () { if (asking === ws) asking = ""; if (ws !== current) return; behind = true; body.innerHTML = "<p>Could not load this workspace.</p>"; });
+  }
+  /* draw the answer already here (a card opened, its Edit box): nothing is asked */
+  function redraw() {
+    var body = $("wsBody"), sample = window.HQ && window.HQ.sample;
+    if (!body || !last || last.workspace !== current) return;
+    body.innerHTML = last.workspace === "farm" ? farmHtml(last) : labelHtml(last);
+    bind(body, !!last.sample || sample);
   }
 
   function stack(list, topOpen) {
@@ -151,7 +178,7 @@
     if (window.HQ && window.HQ.sample) return;
     var send = window.HQ && window.HQ.postJSON ? window.HQ.postJSON("/api/staff/card", { id: id, choice: choice, text: text || "" }) : Promise.resolve({ s: 0, j: {} });
     send.then(function (res) {
-      if (res && res.s === 200 && res.j && res.j.ok) { editing = ""; openCard = ""; load(); return; }
+      if (res && res.s === 200 && res.j && res.j.ok) { editing = ""; openCard = ""; load(true); return; }
       var p = document.querySelector('[data-wserr="' + id + '"]');
       if (p) { p.hidden = false; p.textContent = (res && res.j && res.j.error) || "Couldn't save that."; }
     }, function () {
@@ -174,7 +201,7 @@
         var send = window.HQ && window.HQ.postJSON ? window.HQ.postJSON("/api/staff/workspace", data) : Promise.resolve({ s: 0, j: {} });
         send.then(function (res) {
           if (!res || res.s >= 400 || (res.j && res.j.error)) { if (err) { err.hidden = false; err.textContent = (res.j && res.j.error) || "Could not save that."; } return; }
-          load();
+          load(true);
         });
       });
     });
@@ -183,14 +210,22 @@
   [].forEach.call(document.querySelectorAll("#wsSwitch [data-ws]"), function (b) {
     b.addEventListener("click", function () { apply(b.getAttribute("data-ws")); });
   });
-  document.addEventListener("hq:refreshed", function () { if (current !== "badscandal") load(); });
+  /* a refresh ended (the 5 minutes, the button): the workspace on screen is read again, quietly. Not the refresh
+     HQ opened with: the workspace was asked for during it (askedAt is not before its start). */
+  document.addEventListener("hq:refreshed", function (ev) {
+    if (current === "badscandal") return;
+    var d = (ev && ev.detail) || {};
+    if (typeof d.startedAt === "number" && askedAt >= d.startedAt) return;
+    behind = true;
+    need();
+  });
   document.addEventListener("click", function (ev) {
     var a = ev.target.closest && ev.target.closest("[data-wsopen],[data-wschoice],[data-wssave]");
     if (!a || current === "badscandal") return;
-    if (a.hasAttribute("data-wsopen")) { openCard = a.getAttribute("data-wsopen"); load(true); return; }
+    if (a.hasAttribute("data-wsopen")) { openCard = a.getAttribute("data-wsopen"); redraw(); return; }
     if (window.HQ && window.HQ.sample) return;
     var id = a.getAttribute("data-wsid") || a.getAttribute("data-wssave");
-    if (a.getAttribute("data-wschoice") === "edit") { editing = id; openCard = id; load(true); return; }
+    if (a.getAttribute("data-wschoice") === "edit") { editing = id; openCard = id; redraw(); return; }
     if (a.hasAttribute("data-wssave")) {
       var box = document.querySelector('[data-wsedit="' + id + '"]');
       sendChoice(id, "edit", box ? box.value : "");
@@ -201,4 +236,7 @@
   var saved = "badscandal";
   try { saved = localStorage.getItem(KEY) || "badscandal"; } catch (e) {}
   if (saved === "farm" || saved === "label") apply(saved);
+  /* every script has run (this one runs before js/hq-edits.js): now the workspace on screen, if any, is read */
+  var boot = function () { booted = true; need(); };
+  if (document.readyState === "complete") boot(); else document.addEventListener("DOMContentLoaded", boot);
 })();

@@ -376,6 +376,48 @@ test("the first hq:refreshed does enter a view that opened on placeholders", () 
   assert.ok(view.classList.contains("m-enter"));
 });
 
+/* 30 Nov 2026 (speed): js/hq.js draws each answer the moment it lands and says "hq:landed"; the refresh ends
+   (hq:refreshed) only when the slowest one is back. The view enters again at the FIRST answer drawn, so nothing
+   is played a second time seconds later, when the last one lands. */
+test("the first hq:landed enters a view that opened on placeholders, once; the end of the refresh replays nothing", () => {
+  const p = makePage();
+  const ph = card(100); ph.cls.add("ph");
+  const view = p.view("today", [ph]);
+  const M = p.load();
+  M.enter(view); /* the shell is shown as the first answer lands */
+  p.fire("hq:landed");
+  assert.equal(p.seen("hq:view").length, 2, "the first numbers: the charts draw, the numbers roll");
+  assert.equal(p.seen("hq:view")[1].detail.again, true, "the cards do not rise a second time");
+  p.advance(1500);
+  p.fire("hq:landed"); p.fire("hq:landed"); /* the other answers */
+  p.fire("hq:refreshed", { loggedIn: true }); /* the last one is in */
+  assert.equal(p.seen("hq:view").length, 2, "redraws: no entrance");
+  assert.ok(!view.classList.contains("m-enter"));
+});
+
+test("hq:landed does not replay the entrance of a view that opened drawn from the kept copies", () => {
+  const p = makePage();
+  const view = p.view("today", [card(100)]);
+  const M = p.load();
+  M.enter(view);
+  p.advance(300);
+  p.fire("hq:landed"); p.fire("hq:refreshed", { loggedIn: true });
+  assert.equal(p.seen("hq:view").length, 1);
+});
+
+test("hq:landed while the shell is still hidden (the kept copies being drawn) does not use up the first entrance", () => {
+  const p = makePage({ shellHidden: true });
+  const ph = card(100); ph.cls.add("ph");
+  const view = p.view("today", [ph]);
+  p.load();
+  p.fire("hq:landed");
+  assert.equal(p.seen("hq:view").length, 0);
+  p.shellHidden = false;
+  p.fire("hq:landed");
+  assert.equal(p.seen("hq:view").length, 1);
+  assert.ok(view.classList.contains("m-enter"));
+});
+
 test("a refresh that ends on the login form does not use up the first entrance", () => {
   const p = makePage({ shellHidden: true });
   const view = p.view("today", [card(100)]);

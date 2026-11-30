@@ -52,7 +52,10 @@
   /* fresh (after a write): never reuse an answer asked for BEFORE the write was saved; wait for it, then ask
      again. 24 Nov 2026, Luke: "lets fully remove the money section": Revolut's state is no longer asked for. */
   /* the fields are asked once (they don't change); a New release waiting for them opens as soon as they land */
-  function reload(fresh) { if (!fields) loadFields().then(pendingNew, pendingNew); return reloadBoard(fresh); }
+  /* 30 Nov 2026 (speed): /api/staff/fields was asked for every time HQ opened. Only a New song form opened
+     BEFORE the desk has answered reads it (the desk's own answer carries the same fields), so it is asked for
+     when such a form is waiting (openNew asks the first time; a refresh asks again while it still waits). */
+  function reload(fresh) { if (!fields && ui.pendingNew) loadFields().then(pendingNew, pendingNew); return reloadBoard(fresh); }
   function reloadBoard(fresh) {
     if (loading) return fresh ? loading.then(function () { return reloadBoard(); }) : loading;
     loading = HQ.getJSON("/api/staff/board" + (HQ.sample ? "?sample=1" : "")).then(function (res) {
@@ -941,7 +944,8 @@
     var cautionIn = face.prehq ? [] : wg.caution;
     var problem = !prob ? "" : prob.kind === "resubmit" ? resubmitHtml(v)
       : '<p class="rc-prob"><i aria-hidden="true">!</i><span>' + esc(prob.text) + "</span>" + (prob.more ? '<a class="rmore" href="#songs/' + esc(sid) + '">+' + prob.more + " more</a>" : "") + "</p>";
-    var coverHtml = face.cover ? '<img class="rcover rc-cover" src="' + esc(face.cover) + '" alt=""' + (!pageCover && art && face.cover !== art ? ' data-art="' + esc(art) + '"' : "") + ' decoding="async">' : '<span class="rc-cover none" aria-hidden="true"></span>';
+    /* 30 Nov 2026 (speed): loading="lazy": a cover is fetched when its card is near the screen, not while Songs is hidden */
+    var coverHtml = face.cover ? '<img class="rcover rc-cover" src="' + esc(face.cover) + '" alt=""' + (!pageCover && art && face.cover !== art ? ' data-art="' + esc(art) + '"' : "") + ' loading="lazy" decoding="async">' : '<span class="rc-cover none" aria-hidden="true"></span>';
     return { sid: sid, tone: mark.tone, dayOut: L.releaseDay(v, today), cover: coverHtml, when: face.prehq ? face.when + " · pre-HQ" : L.cardWhen(v, today), pill: pill, out: isOut,
       /* under the top, on the card and on the page: ONE "Next:" line, the bar (until its day), the chips, the problem once */
       rest: (nx && !face.prehq && !allDone ? '<p class="rc-next">' + esc(nx.text) + "</p>" : "") +
@@ -1707,9 +1711,19 @@
      Open, and the size rule folded away. The words come from HQLib.profileBlocks / profileOverview. */
   /* the sample's own-file pictures (a made-up screenshot) ask with ?sample=1, which always answers 404: the tile
      falls back to the initials and never shows the real desk's picture (24 Nov 2026) */
-  function pSrc(src) { return HQ.sample && /^\/api\/staff\/profile-file\//.test(String(src || "")) ? src + "?sample=1" : src; }
+  /* 30 Nov 2026 (speed): Luke's own uploads (master-…, slot-…) are asked for under ONE address everywhere on the
+     page, ?view=1 (shown, not a download): the same picture is a thumbnail on several cards AND the big preview,
+     and two addresses made the browser fetch it twice. A bot's screenshot (shot-…) keeps its plain address. */
+  function pSrc(src) {
+    var s = String(src || "");
+    if (!/^\/api\/staff\/profile-file\//.test(s)) return src;
+    if (HQ.sample) return s + "?sample=1";
+    return /^\/api\/staff\/profile-file\/(master|slot)-[a-z0-9-]+$/.test(s) ? s + "?view=1" : s;
+  }
+  /* loading="lazy": a picture on a tab that is not shown, or far down the page, is not asked for (30 Nov 2026:
+     decoding="async" too, so a big one never holds up the page) */
   function pImg(src) {
-    return src ? '<img alt="" loading="lazy" referrerpolicy="no-referrer" data-pthumb src="' + esc(pSrc(src)) + '">' : "";
+    return src ? '<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-pthumb src="' + esc(pSrc(src)) + '">' : "";
   }
   /* Profiles, checked (24 Nov 2026, Luke): his two uploads on top; the strip of rings (green = a bot checked the
      public profile and it shows his upload, yellow = a login or one image missing, red = photo AND banner missing,
@@ -1717,15 +1731,30 @@
      when it checked, its screenshot, Try again (straight to the bot) and Open <platform>. Problems are sorted out
      in the bot's own chat, so there is no reply box and no Needs you item. Words from HQLib. */
   var pfUi = { ask: "", busy: "", sent: {}, err: {} };
+  /* 30 Nov 2026 (speed): the two previews at the top of Profiles are Luke's own uploads at full size (the photo
+     is about 700 KB) and were fetched every time HQ opened, on whatever tab. They are put on the page only once
+     Profiles has been shown (profSeen: hq:view, or Profiles being the tab on screen), as ?view=1 (shown, not a
+     download), lazily, with the size of their box so nothing moves when they land. */
+  var profSeen = false;
+  var PREV_SIZE = { photo: [220, 220], banner: [640, 360] };
+  function profOnScreen() { var b = document.body; return !!(b && b.classList && b.getAttribute) && !b.classList.contains("ws-on") && b.getAttribute("data-view") === "profiles"; }
   function masterPrev(boxId, kind, saved) {
     var box = $(boxId);
     if (!box || box.getAttribute("data-local")) return;
     if (!saved) { box.hidden = true; box.innerHTML = ""; return; }
     if (HQ.sample) { box.hidden = true; return; }
-    var src = "/api/staff/profile-file/master-" + kind;
+    if (!profSeen && !profOnScreen()) return; /* not yet: Profiles has not been looked at */
+    profSeen = true;
+    var src = "/api/staff/profile-file/master-" + kind + "?view=1", size = PREV_SIZE[kind] || PREV_SIZE.photo;
     box.hidden = false;
-    if (!box.querySelector("img")) box.innerHTML = '<img alt="" data-pthumb src="' + esc(src) + '">' + (kind === "photo" ? '<i class="safe"></i>' : "");
+    if (!box.querySelector("img")) box.innerHTML = '<img alt="" data-pthumb loading="lazy" decoding="async" width="' + size[0] + '" height="' + size[1] + '" src="' + esc(src) + '">' + (kind === "photo" ? '<i class="safe"></i>' : "");
   }
+  /* Profiles is shown for the first time: its two previews are drawn now */
+  document.addEventListener("hq:view", function (ev) {
+    if (profSeen || !ev || !ev.detail || ev.detail.tab !== "profiles") return;
+    profSeen = true;
+    drawProfiles();
+  });
   function pfActs(p) {
     var r = p.retry || {};
     var acts = "";

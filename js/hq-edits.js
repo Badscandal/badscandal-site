@@ -19,6 +19,20 @@
     if (window.HQ && window.HQ.getJSON) return window.HQ.getJSON(api(path));
     return fetch(api(path), { credentials: "same-origin", cache: "no-store" }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); });
   }
+  /* 30 Nov 2026 (Luke: "make the whole hq app faster"): ONE request per answer at a time. Opening HQ in Social
+     Farm asked for /api/edits/review twice (the list, and the red count on the switch): whoever asks while one
+     is on its way shares it. */
+  var asking = {};
+  function once(path) {
+    if (!asking[path]) {
+      var done = function () { asking[path] = null; };
+      asking[path] = get(path);
+      asking[path].then(done, done);
+    }
+    return asking[path];
+  }
+  /* is the Edits side on screen: Social Farm is the workspace, Edits is the side picked, the page is in front */
+  function shown() { var b = $("editsBody"); return inFarm() && state.tab === "edits" && !!b && !b.hidden && !document.hidden; }
   function post(path, body) {
     if (window.HQ && window.HQ.postJSON) return window.HQ.postJSON(api(path), body);
     return Promise.resolve({ s: 0, j: {} });
@@ -44,11 +58,16 @@
     body.hidden = !edits;
     if (ws) ws.hidden = edits;
     [].forEach.call(tabs.querySelectorAll("[data-ft]"), function (b) { b.setAttribute("aria-selected", b.getAttribute("data-ft") === state.tab ? "true" : "false"); });
+    /* 30 Nov 2026 (speed): the Edits side asks for its answers only when it is the side on screen; on the Farm
+       side only the red count is asked for (once), and the workspace's own numbers (js/hq-workspaces.js) */
     if (edits) load(); else stopVideos();
-    if (on && !state.overview) loadCount();
+    if (on && !edits) {
+      if (!state.review) loadCount();
+      if (window.HQWorkspace && window.HQWorkspace.need) window.HQWorkspace.need();
+    }
   }
   function loadCount() {
-    get("review").then(function (res) {
+    once("review").then(function (res) {
       if (res && res.s === 200 && res.j && res.j.items) { state.review = res.j.items; count(); }
     }).catch(function () {});
   }
@@ -63,28 +82,28 @@
     var body = $("editsBody");
     if (!body) return;
     draw();
-    get("overview").then(function (res) {
-      if (!res || res.s === 401) { state.overview = { error: "Sign in to see the edits." }; draw(); return; }
+    once("overview").then(function (res) {
+      if (!res || res.s === 401) { state.overview = { error: "Sign in to see the edits." }; drawOverview(); return; }
       state.overview = res.j || { error: "Couldn't load the edits." };
-      draw();
-    }).catch(function () { state.overview = { error: "No connection. Try again in a moment." }; draw(); });
+      drawOverview();
+    }).catch(function () { state.overview = { error: "No connection. Try again in a moment." }; drawOverview(); });
     loadSub();
   }
   function loadSub() {
     var sub = state.sub;
     if (sub === "review") {
-      get("review").then(function (res) { state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read 1 Review." }; count(); if (state.sub === "review") draw(); });
-      get("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : null; if (state.sub === "review") learnPatch(); });
+      once("review").then(function (res) { state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read 1 Review." }; count(); if (state.sub === "review") draw(); },
+        /* no answer at all: say so instead of "Loading the edits…" for ever (a list already here stays) */
+        function () { if (!state.review) { state.review = { error: "No connection. Try again in a moment." }; if (state.sub === "review") draw(); } });
+      once("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : null; if (state.sub === "review") learnPatch(); }, function () {});
     }
-    if (sub === "jobs") get("jobs").then(function (res) { if (res && res.s === 200 && state.overview && !state.overview.error) { state.overview.jobs = res.j.jobs; } if (state.sub === "jobs") draw(); });
+    if (sub === "jobs") once("jobs").then(function (res) { if (res && res.s === 200 && state.overview && !state.overview.error) { state.overview.jobs = res.j.jobs; } if (state.sub === "jobs") draw(); }, function () {});
   }
 
   /* ---------- drawing ---------- */
   var SUBS = [["review", "Review"], ["make", "Make"], ["jobs", "Jobs"]];
-  function draw() {
-    var body = $("editsBody");
-    if (!body) return;
-    stopVideos();
+  /* the three tabs and the notes above the list */
+  function topHtml() {
     var ov = state.overview;
     var h = '<div class="edsubs" role="tablist" aria-label="Edits">' + SUBS.map(function (s) {
       return '<button type="button" role="tab" data-esub="' + s[0] + '" aria-selected="' + (state.sub === s[0]) + '">' + esc(s[1]) + "</button>";
@@ -92,12 +111,25 @@
     if (sample()) h += '<p class="ednote">Sample: made-up edits, no video, nothing is saved.</p>';
     if (ov && ov.drive && !ov.drive.ok) h += '<p class="ednote edwarn">' + esc(ov.drive.why) + "</p>";
     if (ov && ov.error) h += '<p class="ednote edwarn">' + esc(ov.error) + "</p>";
-    if (state.sub === "review") h += reviewHtml();
-    else if (state.sub === "make") h += makeHtml(ov);
-    else h += jobsHtml(ov);
-    body.innerHTML = h;
+    return h;
+  }
+  function draw() {
+    var body = $("editsBody");
+    if (!body) return;
+    stopVideos();
+    var ov = state.overview;
+    body.innerHTML = '<div id="edTop">' + topHtml() + '</div><div id="edMain">' + (state.sub === "review" ? reviewHtml() : state.sub === "make" ? makeHtml(ov) : jobsHtml(ov)) + "</div>";
     if (state.sub === "review") watchVideos(body);
     if (state.sub === "make") estimate();
+  }
+  /* 30 Nov 2026 (speed): the overview landed. With the list of edits already on the page only the notes above
+     it are drawn again: drawing the whole side again made every preview a new <video>, so a video that was
+     loading (1 to 2 MB each) was dropped and asked for a second time. */
+  function drawOverview() {
+    var top = $("edTop");
+    /* (the "How it's learning" fold names the styles from the overview, so it is drawn again too) */
+    if (state.sub === "review" && top && document.querySelector("#editsBody .edgrid")) { top.innerHTML = topHtml(); learnPatch(); return; }
+    draw();
   }
 
   function reviewHtml() {
@@ -250,11 +282,14 @@
     var vids = root.querySelectorAll("video[data-src]");
     if (!vids.length) return;
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!("IntersectionObserver" in window)) { [].forEach.call(vids, function (v) { v.src = v.getAttribute("data-src"); v.preload = "metadata"; }); return; }
+    /* 30 Nov 2026 (speed): a preview is fetched ONLY when its card is on screen and the Edits side is the one
+       shown (the videos carry preload="none" and their address in data-src until then). A browser that cannot
+       say what is on screen used to fetch every preview at once: now it fetches none until one is tapped. */
+    if (!("IntersectionObserver" in window)) return;
     observer = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
         var v = en.target;
-        if (en.isIntersecting && en.intersectionRatio >= 0.5) {
+        if (en.isIntersecting && en.intersectionRatio >= 0.5 && shown()) {
           if (!v.getAttribute("src")) v.src = v.getAttribute("data-src");
           if (!reduce || state.sound === v.getAttribute("data-eid")) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
         } else { try { v.pause(); } catch (e) {} }
@@ -392,7 +427,13 @@
   });
   document.addEventListener("hq:ws", applyTab);
   document.addEventListener("hq:refreshed", function () { if (inFarm() && state.tab === "edits" && state.sub !== "review") loadSub(); });
-  document.addEventListener("visibilitychange", function () { if (document.hidden) stopVideos(); });
+  /* behind another tab or app: the videos stop. Back in front on Review: what is on screen plays again
+     (30 Nov 2026: they used to stay stopped until the list was drawn again) */
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { stopVideos(); return; }
+    var body = $("editsBody");
+    if (body && shown() && state.sub === "review" && !observer) watchVideos(body);
+  });
 
   try { state.tab = localStorage.getItem(TAB_KEY) === "farm" ? "farm" : "edits"; } catch (e) {}
   try { var s = localStorage.getItem(SUB_KEY); if (/^(review|make|jobs)$/.test(s || "")) state.sub = s; } catch (e) {}

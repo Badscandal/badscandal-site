@@ -20,6 +20,23 @@
   /* "Humans only / Show everyone" is remembered on this device (Luke, 11 Nov 2026) */
   try { state.bots = localStorage.getItem("bs_hq_bots") === "1"; } catch (e) {}
   var data = null, timer = null, loading = false, again = false;
+  /* 30 Nov 2026 (Luke: "make the whole hq app faster"): /api/admin/data is the slowest answer HQ has and only
+     Pages reads it, so it is no longer asked for when HQ opens. It is asked for when Pages is shown (hq:view), on
+     a link straight to #pages (js/hq.js asks for it first), and once after Home has drawn while the browser is
+     idle (warm), so the tab opens on fresh numbers. This device's kept copy is drawn AT ONCE and the fresh
+     numbers replace it quietly: no dimming, and nothing is drawn again when they are the same.
+     outOfDate = the numbers shown are not this refresh's (a new range, the 5-minute refresh while another tab
+     was up, nothing asked yet). */
+  var outOfDate = true, fromKept = false, shownJson = "", asking = null;
+  function onScreen() { return !document.body.classList.contains("ws-on") && document.body.getAttribute("data-view") === "pages"; }
+  /* this device's last good numbers for this very page and range, at once (only when nothing is drawn yet) */
+  function keptFirst(q) {
+    if (data) return;
+    var k = HQ.kept("bs_hq_last_pages", q);
+    if (!k) return;
+    show(k.j); fromKept = true;
+    try { shownJson = JSON.stringify(k.j); } catch (e) { shownJson = ""; }
+  }
 
   /* ---------- helpers ---------- */
   function fmt(n) { return n == null ? "–" : Math.round(n).toLocaleString("en-US"); }
@@ -79,16 +96,20 @@
   function remember() { try { var v = JSON.parse(localStorage.getItem("bs_admin_view") || "{}"); v.link = state.link; localStorage.setItem("bs_admin_view", JSON.stringify(v)); } catch (e) {} }
 
   /* ---------- loading (refreshed with the rest of /hq: every 5 min while on screen) ---------- */
-  function load(first) {
-    if (loading) { again = true; return Promise.resolve(); }
-    loading = true;
-    if (!first && data) $("pgBody").classList.add("busy");
+  /* quiet = nobody asked for other numbers (opening the tab, the warm-up): the page is not dimmed while the
+     answer is on its way. One request at a time: a second ask while one is out goes after it. */
+  function load(quiet) {
+    if (loading) { again = true; return asking || Promise.resolve(); }
+    loading = true; outOfDate = false;
     var q = query();
-    return HQ.getJSON("/api/admin/data?" + q).then(function (res) {
-      loading = false;
+    if (onScreen()) keptFirst(q);
+    if (!quiet && data) $("pgBody").classList.add("busy");
+    asking = HQ.getJSON("/api/admin/data?" + q).then(function (res) {
+      loading = false; asking = null;
       $("pgBody").classList.remove("busy");
-      if (HQ.authFail(res)) return;
+      if (HQ.authFail(res)) { outOfDate = true; return; }
       if (res.s !== 200) {
+        outOfDate = true;
         var old = HQ.kept("bs_hq_last_pages", q);
         if (old && !data) show(old.j);
         HQ.net("pages", "Couldn't load the Pages numbers (" + res.s + ").", old && old.at);
@@ -96,20 +117,30 @@
       }
       HQ.net("pages", null);
       HQ.showShell();
-      if (res.j.log && res.j.log.length > 400) HQ.keep("bs_hq_last_pages", q, Object.assign({}, res.j, { log: res.j.log.slice(0, 400) }));
-      else HQ.keep("bs_hq_last_pages", q, res.j);
-      show(res.j);
+      var keepJ = res.j.log && res.j.log.length > 400 ? Object.assign({}, res.j, { log: res.j.log.slice(0, 400) }) : res.j;
+      HQ.keep("bs_hq_last_pages", q, keepJ);
+      /* the kept copy is on the page and the fresh numbers are the very same: the page is left as it is */
+      var same = false;
+      if (fromKept) { try { same = JSON.stringify(keepJ) === shownJson; } catch (e) { same = false; } }
+      if (same) { data = res.j; fromKept = false; } else show(res.j);
       if (again) { again = false; return load(false); }
     }).catch(function () {
-      loading = false;
+      loading = false; asking = null; outOfDate = true;
       $("pgBody").classList.remove("busy");
       var old = HQ.kept("bs_hq_last_pages", q);
       if (old && !data) show(old.j);
       HQ.net("pages", "offline", old && old.at);
     });
+    return asking;
   }
+  /* Pages has just been shown: the kept copy at once, and fresh numbers if the ones here are out of date */
+  function need() {
+    keptFirst(query());
+    if (outOfDate && !loading) load(true);
+  }
+  document.addEventListener("hq:view", function (ev) { if (ev && ev.detail && ev.detail.tab === "pages" && onScreen()) need(); });
   function show(j) {
-    data = j;
+    data = j; fromKept = false;
     if (!state.link) state.link = data.link;
     $("pgLoading").hidden = true; $("pgBody").hidden = false;
     render();
@@ -397,7 +428,16 @@
 
   window.HQPages = {
     load: function (first) { return load(first); },
-    reload: function () { state.shown = 50; return load(false); },
+    /* another range, Refresh, the 5-minute refresh. Only while Pages is on screen: otherwise the numbers are
+       marked out of date and asked for when it is shown */
+    reload: function () {
+      state.shown = 50;
+      if (!onScreen()) { outOfDate = true; return Promise.resolve(); }
+      return load(!data || fromKept);
+    },
+    stale: function () { outOfDate = true; },
+    /* once, when Home has drawn and the browser is idle (js/hq.js warmLater) */
+    warm: function () { return outOfDate && !loading ? load(true) : Promise.resolve(); },
     stop: function () { clearInterval(timer); },
   };
 })();

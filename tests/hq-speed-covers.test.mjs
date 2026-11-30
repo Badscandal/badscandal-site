@@ -165,7 +165,9 @@ test("Upcoming: the song page's cover first, else the Artwork copy (small, then 
 
 test("opening HQ draws this device's last good copies at once, then the fresh answers replace them", () => {
   const hq = read("js/hq.js"), st = read("js/hq-staff.js");
-  assert.ok(hq.indexOf("drawKept();\n    refresh();") > 0, "the kept copies before the network is asked");
+  /* 30 Nov 2026 (speed): the shell is now shown BETWEEN the two (the copies are drawn while it is still hidden,
+     so the page comes on already drawn): it was "drawKept();\n    refresh();". Still the copies before the network. */
+  assert.ok(hq.indexOf("drawKept();\n    if (known) showShell();\n    refresh();") > 0, "the kept copies before the network is asked");
   assert.match(hq, /function drawKept\(\) \{\n    if \(sample\) return;/);
   assert.match(hq, /"updating…"/);
   assert.match(st, /function showKept\(\) \{\n    if \(board \|\| HQ\.sample\) return false;/);

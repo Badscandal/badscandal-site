@@ -149,7 +149,12 @@
     if (n) b.setAttribute("aria-label", n + (n === 1 ? " thing" : " things") + " on Home"); else b.removeAttribute("aria-label");
   }
   var lastHome = null;
-  function drawHome() {
+  /* 30 Nov 2026 (speed): Home is drawn each time an answer lands (js/hq.js landed()), not once at the end, so
+     most of those draws have nothing new. A QUIET draw (the answers landing, the 5-minute refresh) that would
+     put the very same page there leaves it alone: nothing flickers, no chart draws in a second time, a field
+     keeps its cursor. A draw Luke caused (a tap, an answer saved) always draws. */
+  var homeHtml = null;
+  function drawHome(quiet) {
     var el = $("phoneHome"); if (!el || !window.HQ) return;
     var V = window.HQLook;
     var board = window.HQStaff && HQStaff.board ? HQStaff.board() : null;
@@ -196,10 +201,13 @@
     var miles = V.milestones((sheet && sheet.songs) || []);
     /* 4. the best post (it was "Monday pick"): information only, as fresh as the last Instagram read */
     var best = bestHtml("Best post right now", now);
-    el.innerHTML = V.homeHtml({ pulse: pulse, questions: questions, notes: noteList, stats: stats, milestones: miles, best: best, hero: hero });
-    /* 28 Nov 2026 (HQ motion): "2 questions · 5 notifications" rolls the first time it is on screen and when a
-       count changes (after an answer it ticks down); a redraw with the same counts does nothing (js/hq-numbers.js) */
-    if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(el);
+    var html = V.homeHtml({ pulse: pulse, questions: questions, notes: noteList, stats: stats, milestones: miles, best: best, hero: hero });
+    if (!(quiet === true && html === homeHtml && el.firstChild)) {
+      el.innerHTML = html; homeHtml = html;
+      /* 28 Nov 2026 (HQ motion): "2 questions · 5 notifications" rolls the first time it is on screen and when a
+         count changes (after an answer it ticks down); a redraw with the same counts does nothing (js/hq-numbers.js) */
+      if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(el);
+    }
     /* the red number: every row Home shows. Only once the desk has answered (before that it is not known). */
     var total = pulse.questions + pulse.notes;
     if (board) {
@@ -366,9 +374,13 @@
     }).join("") + "</div>" : "";
   }
 
-  function draw() { drawHome(); drawWeek(); drawTeam(); }
+  function draw(quiet) { drawHome(quiet === true); drawWeek(); drawTeam(); }
 
-  document.addEventListener("hq:refreshed", draw);
+  /* the answers are in (and every 5 minutes): quietly, see drawHome */
+  document.addEventListener("hq:refreshed", function () { draw(true); });
+  /* 30 Nov 2026 (speed): js/hq.js draws Home through this the moment the desk, the sheet, Instagram or the page
+     numbers land, and from this device's kept copies before the shell is shown */
+  window.HQPhone = { draw: function () { draw(true); } };
   /* a post picture whose Instagram link has expired: the song's cover, else a plain tile (18 Nov 2026) */
   document.addEventListener("error", function (ev) {
     var t = ev.target;
