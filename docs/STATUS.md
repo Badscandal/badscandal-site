@@ -94,6 +94,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 ## In flight
 
+- `hq-hero-cover` (PR pending): Home's release card shows the release's own artwork; "Next release" before release day. Waiting for "deploy".
 
 ## Next up
 
