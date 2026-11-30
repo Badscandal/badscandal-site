@@ -525,8 +525,10 @@ export async function workspaceNeeds(store, now, ws) {
   return workspaceNeedsFrom(cards, auto.tapsCountAsYes === true, now, ws);
 }
 
-export async function boardAuto(store, now, desk) {
-  const [cards, auto] = await Promise.all([load(store), getAuto(store)]);
+/* desk: the loaded desk, or (30 Nov 2026, HQ speed) the desk still on its way: the cards and the switch are read
+   while it loads, not after it */
+export async function boardAuto(store, now, deskOrPromise) {
+  const [cards, auto, desk] = await Promise.all([load(store), getAuto(store), deskOrPromise]);
   const roster = (desk && desk.roster) || S.DEFAULT_ROSTER;
   const official = cardsFor(cards, "badscandal");
   return {

@@ -8,18 +8,25 @@
 import * as S from "./staff.mjs";
 import * as C from "./action-cards.mjs";
 import { loadReport } from "./account-health.mjs";
+import { readOnce } from "./read-once.mjs";
 
 export async function healthReport(store, now, { ig, builds } = {}) {
-  const b = builds != null ? builds : await S.songPages(store, now).catch(() => []);
+  /* 30 Nov 2026 (HQ speed): the report's own reads start while the song pages are still being read */
+  const b = builds != null ? builds : S.songPages(store, now).catch(() => []);
   return loadReport({ store, ig: ig || null, now, builds: b });
 }
 
-/* o.desk: an already-loaded desk; o.auto / o.report: already computed (the board has both) */
+/* o.desk: an already-loaded desk; o.auto / o.report: already computed (the board has both).
+   30 Nov 2026 (HQ speed): the desk, the cards and the health report are read side by side (the cards and the
+   report waited for the whole desk), through a view that reads each blob once for THIS call only
+   (netlify/lib/read-once.mjs: the song pages and the desk both read the messages). Nothing is kept after it. */
 export async function needsDesk(store, now, o = {}) {
-  const desk = o.desk || (await S.loadDesk(store, now));
-  const [auto, report] = await Promise.all([
-    o.auto !== undefined ? o.auto : C.boardAuto(store, now, desk).catch(() => null),
-    o.report !== undefined ? o.report : healthReport(store, now, { ig: o.ig, builds: o.builds }).catch(() => null),
+  const view = o.desk ? store : readOnce(store);
+  const deskP = o.desk ? Promise.resolve(o.desk) : S.loadDesk(view, now);
+  const [desk, auto, report] = await Promise.all([
+    deskP,
+    o.auto !== undefined ? o.auto : C.boardAuto(view, now, deskP).catch(() => null),
+    o.report !== undefined ? o.report : healthReport(view, now, { ig: o.ig, builds: o.builds }).catch(() => null),
   ]);
   return { ...desk, lukeCards: auto ? [...(auto.needsYou || []), ...(auto.held || [])] : [], health: report || null };
 }

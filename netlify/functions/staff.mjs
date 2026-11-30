@@ -63,6 +63,8 @@ import * as W from "../lib/workspaces.mjs";
 import { sampleBoard, sampleReleases, sampleSightings } from "../lib/staff-sample.mjs";
 import { exportMoney } from "../lib/money-export.mjs";
 import { callTool, CLAUDE_TOOLS, INSTRUCTIONS, TOOLS, toolsFor, instructionsFor } from "../lib/staff-tools.mjs";
+import { meter, readOnce, timingPart } from "../lib/read-once.mjs";
+import { reply } from "../lib/respond.mjs";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
 const json = (status, data, extra = {}) => new Response(data === null ? null : JSON.stringify(data), { status, headers: { ...(data === null ? {} : { "Content-Type": "application/json; charset=utf-8" }), ...NO_STORE, ...extra } });
@@ -122,7 +124,7 @@ const asksLuke = (m) => !!m && m.to === "Luke" && m.needs !== "none";
    copy, a hash of its id, its link and ADMIN_KEY, so nobody can guess one */
 const artSecret = () => Netlify.env.get("ADMIN_KEY") || Netlify.env.get("STATS_KEY") || "";
 const artworkUrlFor = (id, link) => artworkPath(artworkToken(id, link, artSecret()));
-const hqLoader = (st, later = null) => { let p = null; return () => p || (p = loadHq({ cache: st.cache, desk: st.desk, env: (k) => Netlify.env.get(k), later })); };
+const hqLoader = (st, later = null, timing = null) => { let p = null; return () => p || (p = loadHq({ cache: st.cache, desk: st.desk, env: (k) => Netlify.env.get(k), later, timing })); };
 
 /* one line in the connector's trouble log for a request that was turned away (and for every first
    contact), so a client's "HTTP 404" can be looked up. Requests without a valid key are noted at most
@@ -243,26 +245,48 @@ async function api(req, context, path) {
   }
   if (path === "fields" && req.method === "GET") return json(200, { today: S.spDay(now), packFields: S.packFieldsOut(), releaseSteps: S.releaseStepsOut() });
   if (path === "board" && req.method === "GET") {
-    if (sample) return json(200, { sample: true, ...sampleBoard(now), auto: C.sampleAuto(now), accountHealth: sampleReport(now), needs: C.needsCount(await sampleNeedsDesk(now), S.spDay(now), now) });
+    if (sample) return reply(req, 200, { sample: true, ...sampleBoard(now), auto: C.sampleAuto(now), accountHealth: sampleReport(now), needs: C.needsCount(await sampleNeedsDesk(now), S.spDay(now), now) }, NO_STORE);
     const st = stores(context);
     /* 26 Nov 2026 (Luke: "it loads kinda slowly when you go to the needs you page"): what doesn't depend on
        each other is read side by side (it was one after another), the sheet may answer from its copy
-       (hq-load SHEET_STALE_OK), and Server-Timing says where the time went */
-    const t0 = Date.now(), lap = {};
+       (hq-load SHEET_STALE_OK), and Server-Timing says where the time went.
+       30 Nov 2026 (Luke: "make the whole hq app faster some things are slow to load"): it was still eight round
+       trips in a row (the release check, then the desk in two rounds, then the cards beside four more for the
+       account health) and 14 blobs were read twice or more (releases.json four times). Now EVERYTHING is asked
+       for at once, through a view of the desk that reads each blob once for this request (netlify/lib/
+       read-once.mjs); the cards and the account health no longer wait for the desk. Nothing is kept between
+       requests: the board after one of Luke's POSTs reads the desk again, every time. */
+    const t0 = Date.now(), lap = {}, own = {}, blobs = meter();
     const timed = (name, p) => Promise.resolve(p).finally(() => { lap[name] = Date.now() - t0; });
+    const part = (name, p) => { const s0 = Date.now(); return Promise.resolve(p).finally(() => { own[name] = Date.now() - s0; }); };
     const later = context && typeof context.waitUntil === "function" ? (p) => { try { context.waitUntil(p); } catch {} } : null;
-    /* a stuck profile job is asked about by the hourly job (pushhourly.mjs), not by opening the page (18 Nov 2026) */
-    await timed("upgrade", S.upgradeReleases(st.desk, now).catch(() => null)); /* releases sent before the pipeline changed (15 Nov 2026) */
-    /* L6: what happened to each song-page request (the Pages tab's tiles) */
-    const [desk, hqAns, pageBuilds] = await Promise.all([timed("desk", S.loadDesk(st.desk, now)), timed("sheet", hqLoader(st, later)().catch(() => null)), timed("pages", S.songPages(st.desk, now).catch(() => []))]);
-    /* the board hands Claude every message, so it counts as Claude having READ them (11 Nov 2026, review:
-       a round that reads the desk this way left Luke's answers to Claude "Not read yet" for good) */
-    /* account health reads the desk and the stored Instagram copy. A failure here must not blank the board. */
-    const [auto, accountHealth] = await Promise.all([timed("auto", C.boardAuto(st.desk, now, desk).catch(() => null)),
-      timed("health", loadReport({ store: st.desk, ig: igStore(context), now, builds: pageBuilds }).catch(() => null)),
-      role === "claude" ? Promise.all([S.touchSeen(st.desk, now, "Claude", "board"), S.touchRead(st.desk, now, "Claude")]) : null]);
+    const readAll = () => {
+      const view = { desk: readOnce(st.desk, blobs), cache: readOnce(st.cache, blobs, { once: false }) }, ig = readOnce(igStore(context), blobs);
+      /* releases sent before the pipeline changed (15 Nov 2026): reads first, writes once per release */
+      const upgrade = timed("upgrade", S.upgradeReleases(view.desk, now).catch(() => null));
+      const deskP = timed("desk", S.loadDesk(view.desk, now));
+      /* L6: what happened to each song-page request (the Pages tab's tiles) */
+      const pagesP = timed("pages", S.songPages(view.desk, now).catch(() => []));
+      /* a stuck profile job is asked about by the hourly job (pushhourly.mjs), not by opening the page (18 Nov 2026).
+         account health reads the desk and the stored Instagram copy. A failure here must not blank the board.
+         the board hands Claude every message, so it counts as Claude having READ them (11 Nov 2026, review:
+         a round that reads the desk this way left Luke's answers to Claude "Not read yet" for good); the marks
+         are written once the desk is read, so this board still shows what stood before it */
+      const all = Promise.all([deskP, timed("sheet", hqLoader(view, later, part)().catch(() => null)), pagesP,
+        timed("auto", C.boardAuto(view.desk, now, deskP).catch(() => null)),
+        timed("health", loadReport({ store: view.desk, ig, now, builds: pagesP }).catch(() => null)),
+        role === "claude" ? deskP.then(() => Promise.all([S.touchSeen(view.desk, now, "Claude", "board"), S.touchRead(view.desk, now, "Claude")])) : null]);
+      all.catch(() => {});
+      return { view, ig, upgrade, all };
+    };
+    let r = readAll();
+    /* the release check ran beside the rest: when it CHANGED a release (once per release, after a pipeline change),
+       what was read beside it is from before the change, so the desk is read again */
+    const up = await r.upgrade;
+    if (up && Array.isArray(up.changed) && up.changed.length) r = readAll();
+    const [desk, hqAns, pageBuilds, auto, accountHealth] = await r.all;
     /* the ONE Needs you count (C.needsCount): the phone's line and the needs_you tool say the same number */
-    const counted = await timed("needs", needsDesk(st.desk, now, { desk, auto, report: accountHealth, ig: igStore(context) }));
+    const counted = await timed("needs", needsDesk(r.view.desk, now, { desk, auto, report: accountHealth, ig: r.ig }));
     const cap = hqAns && hqAns.money && hqAns.money.cap;
     counted.notRead = cap && Array.isArray(cap.notRead) ? cap.notRead : [];
     counted.lukeTasks = (hqAns && hqAns.team && hqAns.team.tasks) || [];
@@ -271,7 +295,10 @@ async function api(req, context, path) {
     const needs = C.needsCount(counted, S.spDay(now), now);
     const body = { ...S.board(desk, now, hqAns && hqAns.team ? hqAns : null, { artworkUrl: artworkUrlFor }), pageBuilds, hqRead: !!(hqAns && hqAns.team), accountHealth, needs, ...(auto ? { auto } : {}), keys: { bots: !!Netlify.env.get("STAFF_BOT_KEY"), claude: !!Netlify.env.get("STAFF_CLAUDE_KEY") } };
     lap.total = Date.now() - t0;
-    return json(200, body, { "Server-Timing": Object.entries(lap).map(([k, v]) => `${k};dur=${v}`).join(", ") });
+    /* blobs = the time at least one blob call was on its way; google / meta / fx = the calls out, when one was made */
+    const timing = [timingPart("blobs", blobs.ms, `${blobs.n} calls, ${blobs.reused} reused`), ...["google", "meta", "fx", "deskside"].filter((k) => own[k] !== undefined).map((k) => timingPart(k, own[k])),
+      ...Object.entries(lap).map(([k, v]) => timingPart(k, v))];
+    return reply(req, 200, body, NO_STORE, timing);
   }
   if (path === "trace" && req.method === "GET") return sample ? json(200, { sample: true, trace: [] }) : json(200, { trace: await S.getTrace(stores(context).desk) });
   if (path === "workspace" && req.method === "GET") {

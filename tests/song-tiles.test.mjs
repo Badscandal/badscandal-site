@@ -87,7 +87,10 @@ test("songPages hands each request's page slug (the tile matches on it)", async 
 test("the board carries pageBuilds; overview carries track, health and the home card; HQ draws the picker's live dot from them", () => {
   const fn = readFileSync(new URL("../netlify/functions/staff.mjs", import.meta.url), "utf8");
   /* 26 Nov 2026 (speed): the board reads the song pages beside the desk and the sheet, not after them */
-  assert.match(fn, /const \[desk, hqAns, pageBuilds\] = await Promise\.all\(\[[^\n]*S\.songPages\(st\.desk, now\)/); assert.match(fn, /pageBuilds, hqRead/);
+  /* 30 Nov 2026 (HQ speed): everything the board reads goes out in ONE round through a view that reads each blob
+     once, so the song pages are named on their own line; they are still read beside the desk and the sheet */
+  assert.match(fn, /const pagesP = timed\("pages", S\.songPages\(view\.desk, now\)\.catch\(\(\) => \[\]\)\);/);
+  assert.match(fn, /const \[desk, hqAns, pageBuilds, auto, accountHealth\] = await r\.all;/); assert.match(fn, /pageBuilds, hqRead/);
   const adm = readFileSync(new URL("../netlify/functions/admin.mjs", import.meta.url), "utf8");
   assert.match(adm, /track: !!l\.track/); assert.match(adm, /homeCard: \{ now: homeCardNow\(\), due: homeCardSong\(/);
   const cf = readFileSync(new URL("../netlify/functions/capi.mjs", import.meta.url), "utf8");

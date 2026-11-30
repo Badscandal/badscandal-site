@@ -11,6 +11,9 @@
                             events health and the Meta key line. Same login, read-only.
    ?sample=1 on data / csv / overview -> MADE-UP numbers from netlify/lib/admin-sample.mjs (in memory,
                             never Meta, never the real stores), for /hq?sample=1.
+   30 Nov 2026 (HQ speed): data and overview read everything side by side, a finished day's visit keys come
+                            from its index blob instead of a list (netlify/lib/day-index.mjs), and both answer
+                            with Server-Timing and packed (netlify/lib/respond.mjs). The JSON is unchanged.
    POST /api/admin/exclude  {on:true|false} -> sets/clears the bs_nostat cookie on THIS browser:
                             hit.mjs files its visits under "me", out of the numbers (9 Nov)
 
@@ -26,6 +29,9 @@ import { convert, fetchMonthAverage, FX_TTL_MS } from "../lib/fx.mjs";
 import { checkPassword, clearCookie, COOKIE, makeSession, readCookie, sessionCookie, verifySession } from "../lib/session.mjs";
 import { parseKey, PREFIX } from "../lib/stats.mjs";
 import { homeCardNow, homeCardSong, SONGS } from "../lib/songs.mjs";
+import { dayView } from "../lib/day-index.mjs";
+import { meter, readOnce, timingPart } from "../lib/read-once.mjs";
+import { reply } from "../lib/respond.mjs";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
 const json = (status, data, extra = {}) =>
@@ -64,9 +70,13 @@ async function login(req, context, secret) {
   return json(200, { ok: true }, { "Set-Cookie": sessionCookie(await makeSession(secret)) });
 }
 
+/* One UTC day's keys, parsed. 30 Nov 2026 (HQ speed): on the real store a day is asked for once per request and a
+   FINISHED day comes from its index, one get instead of a list (netlify/lib/day-index.mjs: store.day). The
+   made-up sample store has no index and is listed as before. */
+const dayOf = (store, prefix, utcDay, parse) => (typeof store.day === "function" ? store.day(prefix, utcDay, parse)
+  : store.list({ prefix: prefix + utcDay + "/" }).then((r) => r.blobs.map((b) => parse(b.key))));
 async function listDay(store, utcDay) {
-  const { blobs } = await store.list({ prefix: PREFIX + utcDay + "/" });
-  return blobs.map((b) => parseKey(b.key)).filter(Boolean);
+  return (await dayOf(store, PREFIX, utcDay, parseKey)).filter(Boolean);
 }
 
 async function listEvents(store, spDays) {
@@ -97,11 +107,13 @@ async function load(store, spDays, page, opts, preloaded) {
 
 async function loadHealth(store, spDays) {
   const utc = utcDaysFor([...new Set([...spDays, spDay(Date.now())])]);
+  /* the two "last send" records are read beside the days, not after them (30 Nov 2026) */
+  const lastP = Promise.all([LAST_KEY, LAST_ERROR_KEY].map((k) => store.get(k, { type: "json" }).catch(() => null)));
   const lists = await Promise.all(utc.map((d) =>
-    store.list({ prefix: HEALTH_PREFIX + d + "/" }).then((r) => r.blobs.map((b) => parseHealthKey(b.key))).catch(() => [])));
+    dayOf(store, HEALTH_PREFIX, d, parseHealthKey).catch(() => [])));
   const h = healthSummary(lists.flat(), spDays);
   h.pages = pageHealth(lists.flat(), spDays); /* L6: per song page */
-  const [last, lastErr] = await Promise.all([LAST_KEY, LAST_ERROR_KEY].map((k) => store.get(k, { type: "json" }).catch(() => null)));
+  const [last, lastErr] = await lastP;
   const show = (r) => r && { ok: r.ok, time: spTime(r.ts), agoMs: Date.now() - r.ts, events: r.events, message: r.message, detail: r.detail, test: r.test };
   h.last = show(last);
   h.lastErrorFull = show(lastErr);
@@ -111,13 +123,17 @@ async function loadHealth(store, spDays) {
 /* Cost per tap: Meta spend for these days (READ-ONLY, see netlify/lib/metaspend.mjs), cached an
    hour, matched to real (people-only) Spotify taps of every song. */
 /* Where the numbers come from: the real Blob stores and Meta settings, or (sample) the made-up ones. */
-function envFor(context, sample) {
-  if (sample) return sampleEnv();
+function envFor(context, sample, now = Date.now()) {
+  /* blobs / meta: this request's stopwatches (Server-Timing). asked: Meta itself was asked (not the hour's copy). */
+  const watch = { blobs: meter(), meta: meter(), asked: 0 };
+  if (sample) return { ...sampleEnv(), ...watch };
   const prod = context.deploy?.context === "production";
+  const after = context && typeof context.waitUntil === "function" ? (p) => { try { context.waitUntil(p); } catch {} } : null;
   return {
+    ...watch,
     sample: false,
-    stats: prod ? getStore("stats") : getDeployStore("stats"),
-    cache: prod ? getStore("meta-cache") : getDeployStore("meta-cache"),
+    stats: dayView(prod ? getStore("stats") : getDeployStore("stats"), { scope: prod ? "production" : "preview", now, after, meter: watch.blobs }),
+    cache: readOnce(prod ? getStore("meta-cache") : getDeployStore("meta-cache"), watch.blobs, { once: false }),
     token: Netlify.env.get("META_ADS_TOKEN") || "",
     account: (Netlify.env.get("META_AD_ACCOUNT_ID") || DEFAULT_ACCOUNT).replace(/\D/g, ""),
     testMode: !!Netlify.env.get("META_TEST_EVENT_CODE"),
@@ -126,15 +142,17 @@ function envFor(context, sample) {
 
 /* Ad-level Meta rows for since..until (read-only, cached an hour). -> { rows, at } | { error } */
 async function adRows(env, since, until) {
-  const r = await readMeta({ cache: env.cache, token: env.token, account: env.account, since, until, level: "ad", key: `insights/${env.account}/${since}_${until}.json` });
+  const r = await env.meta.track(readMeta({ cache: env.cache, token: env.token, account: env.account, since, until, level: "ad", key: `insights/${env.account}/${since}_${until}.json` }));
+  if (!r.cached) env.asked++;
   if (r.error) console.error("meta spend: " + r.error); /* scrubbed: never the token */
   return r.error ? (r.stale || { error: r.error }) : r;
 }
 
-async function loadSpend(env, spDays, events, current) {
+/* events: the range's events, or (30 Nov 2026) the events still on their way: Meta is asked while they are read */
+async function loadSpend(env, spDays, eventsOrPromise, current) {
   if (!env.token) return { connected: false };
   const since = spDays[0], until = spDays[spDays.length - 1];
-  const r = await adRows(env, since, until);
+  const [r, events] = await Promise.all([adRows(env, since, until), eventsOrPromise]);
   if (r.error) return { connected: true, error: r.error };
   const got = r;
   const songs = LINKS.filter((l) => l.date).map((l) => ({ id: l.id, title: l.title, ...adTaps(summarize(events, spDays, l.id)) }));
@@ -146,12 +164,15 @@ async function loadSpend(env, spDays, events, current) {
 async function loadCap(env) {
   if (!env.token) return { connected: false };
   const today = spDay(Date.now()), since = today.slice(0, 8) + "01";
-  const r = await readMeta({ cache: env.cache, token: env.token, account: env.account, since, until: today, level: "account", key: `cap/${env.account}/${today}.json` });
+  /* this month's rate is asked for beside Meta, not after it (30 Nov 2026); the month is the cap's own (capReport) */
+  const fxP = loadFx(env, today.slice(0, 7), today).catch(() => null);
+  const r = await env.meta.track(readMeta({ cache: env.cache, token: env.token, account: env.account, since, until: today, level: "account", key: `cap/${env.account}/${today}.json` }));
+  if (!r.cached) env.asked++;
   if (r.error) console.error("meta cap: " + r.error); /* scrubbed: never the token */
   const got = r.error ? r.stale : r;
   if (!got) return { connected: true, error: r.error };
   const rep = capReport(got.rows, today);
-  const fx = await loadFx(env, rep.month, today).catch(() => null);
+  const fx = rep.month === today.slice(0, 7) ? await fxP : await loadFx(env, rep.month, today).catch(() => null);
   const eur = fx && !fx.error ? convert(rep.spent, rep.currency, "EUR", fx) : null;
   return { connected: true, ...rep, fetched: spTime(got.at), fx: eur == null ? null : { eur, rate: fx[rep.currency], days: fx.days } };
 }
@@ -184,6 +205,15 @@ async function overview(env, r, now) {
   const d8 = daysFrom(addDays(yday, -7), yday), d7 = d8.slice(1);
   const songs = LINKS.filter((l) => l.date);
   const all = [...new Set([...r.days, ...r.prev, ...d8])].sort();
+  /* 30 Nov 2026 (HQ speed): the visits, Meta's ad rows, the cap, Meta's events health and the key record are asked
+     for at once. It was the visits, THEN Meta, THEN the cap and the health side by side: three rounds, two of them
+     lists. Nothing here depends on the visits except the sums below. */
+  const quiet = (p) => { p.catch(() => {}); return p; };
+  const metaSince = all[0], metaLast = r.days[r.days.length - 1] > yday ? r.days[r.days.length - 1] : yday;
+  const adP = env.token ? quiet(adRows(env, metaSince, metaLast)) : null;
+  const capP = loadCap(env).catch((e) => { console.error("meta cap failed", e?.name || e); return { connected: true, error: "Couldn't read Meta spend" }; });
+  const healthP = loadHealth(env.stats, r.days).catch(() => null);
+  const keyP = quiet(Promise.resolve(readKeyHealth(env.cache)));
   const events = await listEvents(env.stats, all);
   const until = r.days[r.days.length - 1] === today ? now - r.days.length * 86400000 : undefined;
   const per = await Promise.all(songs.map(async (l) => {
@@ -204,8 +234,7 @@ async function overview(env, r, now) {
   const recent = { days: d8.map((d) => ({ d, taps: sum((s) => (s.rec[d] || {}).t), people: sum((s) => (s.rec[d] || {}).u), spend: null })), ads7: [] };
   let spend = { connected: false };
   if (env.token) {
-    const since = all[0], last = r.days[r.days.length - 1] > yday ? r.days[r.days.length - 1] : yday;
-    const got = await adRows(env, since, last);
+    const got = await adP;
     if (got.error) spend = { connected: true, error: got.error };
     else {
       const inRange = new Set(r.days);
@@ -243,11 +272,9 @@ async function overview(env, r, now) {
       recent.ads7 = Object.values(ads).sort((a, b) => b.spend - a.spend);
     }
   }
-  const [cap, health, keyRec] = await Promise.all([
-    loadCap(env).catch((e) => { console.error("meta cap failed", e?.name || e); return { connected: true, error: "Couldn't read Meta spend" }; }),
-    loadHealth(env.stats, r.days).catch(() => null),
-    readKeyHealth(env.cache),
-  ]);
+  const [cap, health, keyBefore] = await Promise.all([capP, healthP, keyP]);
+  /* the key line reflects this answer's own reads: when Meta itself was asked just now, its record is read again */
+  const keyRec = env.asked ? await readKeyHealth(env.cache) : keyBefore;
   if (health) health.testMode = env.testMode;
   /* L6: each song page's own Meta record, then the home card (what is on it, and what the rule says) */
   const pages = (health && health.pages) || {};
@@ -305,16 +332,23 @@ export default async (req, context) => {
     from: url.searchParams.get("from"),
     to: url.searchParams.get("to"),
   });
-  const env = envFor(context, url.searchParams.get("sample") === "1");
-  const store = env.stats;
-  const bots = url.searchParams.get("bots") === "1";
   /* A range that ends today is only partly over: compare it with the same stretch of the
      previous period, not the whole of it. */
   const now = Date.now();
+  const env = envFor(context, url.searchParams.get("sample") === "1", now);
+  const store = env.stats;
+  const bots = url.searchParams.get("bots") === "1";
   const until = r.days[r.days.length - 1] === spDay(now) ? now - r.days.length * 86400000 : undefined;
+  /* Server-Timing: blobs = the time at least one blob call was on its way, meta = the same for Meta's reads
+     (the hour's copy, or Meta itself when the copy is too old), total; reply() adds send (text + packing).
+     What is left of total after blobs is the sums. */
+  const timing = () => {
+    const total = Date.now() - now;
+    return [timingPart("blobs", env.blobs.ms, `${env.blobs.n} calls, ${env.blobs.reused} reused`), timingPart("meta", env.meta.ms, env.meta.n ? (env.asked ? "Meta was asked" : "from the copy") : "not read"), timingPart("total", total)];
+  };
 
   try {
-    if (route === "overview") return json(200, await overview(env, { ...r, prev: r.prev }, now));
+    if (route === "overview") return reply(req, 200, await overview(env, { ...r, prev: r.prev }, now), NO_STORE, timing());
     if (route === "csv") {
       const s = await load(store, r.days, link.id, { bots });
       const name = `${link.id}-visits-${r.days[0]}-to-${r.days[r.days.length - 1]}.csv`;
@@ -323,19 +357,22 @@ export default async (req, context) => {
         headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}"`, ...NO_STORE },
       });
     }
-    const events = await listEvents(store, r.days);
-    const [cur, prev, health, spend, cap] = await Promise.all([
-      load(store, r.days, link.id, { bots }, events),
+    /* 30 Nov 2026 (HQ speed): everything at once. It was this range's visits, THEN the period before (listed again),
+       the health keys and Meta, THEN the key record: two rounds of lists and a read in a row. */
+    const eventsP = listEvents(store, r.days);
+    const [cur, prev, health, spend, cap, keyBefore] = await Promise.all([
+      eventsP.then((events) => load(store, r.days, link.id, { bots }, events)),
       load(store, r.prev, link.id, { bots, until }),
       loadHealth(store, r.days).catch(() => null),
-      link.date ? loadSpend(env, r.days, events, link.id).catch((e) => { console.error("meta spend failed", e?.name || e); return { connected: true, error: "Couldn't read Meta spend" }; }) : null,
+      link.date ? loadSpend(env, r.days, eventsP, link.id).catch((e) => { console.error("meta spend failed", e?.name || e); return { connected: true, error: "Couldn't read Meta spend" }; }) : null,
       loadCap(env).catch((e) => { console.error("meta cap failed", e?.name || e); return { connected: true, error: "Couldn't read Meta spend" }; }),
+      Promise.resolve(readKeyHealth(env.cache)).catch(() => null),
     ]);
     if (health) health.testMode = env.testMode;
-    /* after the reads above, so it reflects them */
-    const metaKey = keyHealth(await readKeyHealth(env.cache), !!env.token);
+    /* it reflects the reads above: when Meta itself was asked just now, its record is read again */
+    const metaKey = keyHealth(env.asked ? await readKeyHealth(env.cache) : keyBefore, !!env.token);
     const extra = { health, spend, cap, bots, metaKey, sample: env.sample || undefined, excluded: readCookie(req.headers.get("cookie"), NOSTAT) === "1" };
-    return json(200, { ...dashboard(cur, prev, r.days, link.id, extra), range: r.range, generated: new Date().toISOString() });
+    return reply(req, 200, { ...dashboard(cur, prev, r.days, link.id, extra), range: r.range, generated: new Date().toISOString() }, NO_STORE, timing());
   } catch (e) {
     console.error("admin data failed", e);
     return json(500, { error: "Could not read the numbers" });

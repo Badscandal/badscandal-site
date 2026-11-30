@@ -13,6 +13,8 @@ import { pushApi } from "../lib/push-api.mjs";
 import * as IG from "../lib/instagram.mjs";
 import * as S from "../lib/staff.mjs";
 import { COOKIE, readCookie, verifySession } from "../lib/session.mjs";
+import { meter, readOnce, timingPart } from "../lib/read-once.mjs";
+import { reply } from "../lib/respond.mjs";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...NO_STORE } });
@@ -35,8 +37,9 @@ export default async (req, context) => {
       let spend = [], boosts = [];
       try {
         const desk = prod ? getStore({ name: "staff", consistency: "strong" }) : getDeployStore({ name: "staff", consistency: "strong" });
-        spend = (await S.listSpend(desk, now) || []).filter((r) => /meta|facebook|instagram/i.test(r.platform || ""));
-        const growth = await S.listGrowth(desk, now, 2);
+        /* read together (30 Nov 2026: they were read one after the other) */
+        const [allSpend, growth] = await Promise.all([S.listSpend(desk, now), S.listGrowth(desk, now, 2)]);
+        spend = (allSpend || []).filter((r) => /meta|facebook|instagram/i.test(r.platform || ""));
         boosts = (growth || []).flatMap((r) => (r && r.boosts) || []);
       } catch { spend = []; boosts = []; }
       return json(200, await IG.igView(igStore(prod), now, { spend, boosts }));
@@ -83,7 +86,14 @@ export default async (req, context) => {
   try {
     /* the page's own read: a copy up to 15 minutes old answers at once, the sheet is read again after (hq-load SHEET_STALE_OK) */
     const later = context && typeof context.waitUntil === "function" ? (p) => { try { context.waitUntil(p); } catch {} } : null;
-    return json(200, await loadHq({ cache, desk, env: (k) => Netlify.env.get(k), sample, fresh: url.searchParams.get("fresh") === "1", later }));
+    /* 30 Nov 2026 (HQ speed): Server-Timing says where the time went (blobs = the time at least one blob call was on
+       its way; google / meta / fx = the calls out, when one was made) and the answer goes out packed (respond.mjs).
+       The stores are only watched here: every read still goes to the store. */
+    const t0 = Date.now(), blobs = meter(), own = {};
+    const part = (name, p) => { const s0 = Date.now(); return Promise.resolve(p).finally(() => { own[name] = Date.now() - s0; }); };
+    const body = await loadHq({ cache: readOnce(cache, blobs, { once: false }), desk: desk ? readOnce(desk, blobs, { once: false }) : null, env: (k) => Netlify.env.get(k), sample,
+      fresh: url.searchParams.get("fresh") === "1", later, timing: part });
+    return reply(req, 200, body, NO_STORE, [timingPart("blobs", blobs.ms, `${blobs.n} calls`), ...["google", "meta", "fx", "deskside"].filter((k) => own[k] !== undefined).map((k) => timingPart(k, own[k])), timingPart("total", Date.now() - t0)]);
   } catch (e) {
     console.error("hq data failed", e?.name || e);
     return json(500, { error: "Could not read the numbers" });

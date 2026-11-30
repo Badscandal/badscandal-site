@@ -40,19 +40,25 @@ async function readSheet(rawKey, sheetId, fetchImpl) {
   return read;
 }
 
-async function rates(cache, months, today, fetchImpl) {
+/* one month's average rates: the copy, or a new read when it is too old. Never throws. -> { at, fx } | null */
+async function rateOf(cache, m, today, fetchImpl) {
+  const key = `fx/${m}.json`;
+  let got = null;
+  try { got = await cache.get(key, { type: "json" }); } catch {}
+  /* a past month is final only if it was read after the month ended; a copy cached mid-month
+     would freeze that month's average without its last days */
+  const fresh = got && (m < today.slice(0, 7) ? spDay(got.at).slice(0, 7) > m : Date.now() - got.at < 12 * 3600 * 1000);
+  if (!fresh) {
+    const fx = await fetchMonthAverage(m, today, fetchImpl);
+    if (!fx.error) { got = { at: Date.now(), fx }; try { await cache.setJSON(key, got); } catch {} }
+  }
+  return got || null;
+}
+/* started: { <month>: rateOf() already on its way } (30 Nov 2026: this month's is asked for with the sheet's copy) */
+async function rates(cache, months, today, fetchImpl, started = {}) {
   const out = {}, at = {};
   await Promise.all(months.slice(0, 8).map(async (m) => {
-    const key = `fx/${m}.json`;
-    let got = null;
-    try { got = await cache.get(key, { type: "json" }); } catch {}
-    /* a past month is final only if it was read after the month ended; a copy cached mid-month
-       would freeze that month's average without its last days */
-    const fresh = got && (m < today.slice(0, 7) ? spDay(got.at).slice(0, 7) > m : Date.now() - got.at < 12 * 3600 * 1000);
-    if (!fresh) {
-      const fx = await fetchMonthAverage(m, today, fetchImpl);
-      if (!fx.error) { got = { at: Date.now(), fx }; try { await cache.setJSON(key, got); } catch {} }
-    }
+    const got = await (started[m] || rateOf(cache, m, today, fetchImpl));
     if (got) { out[m] = got.fx; at[m] = got.at; }
   }));
   return { fx: out, at };
@@ -67,13 +73,15 @@ function healthFor(sheetAt, r, today) {
 
 /* Meta's own spend for the whole ad account, the 1st of last month .. today (read-only GET, cached an
    hour in meta-cache). -> the `meta` argument of hqModel(). */
-async function metaForHq(cache, today, env) {
+async function metaForHq(cache, today, env, asked) {
   const token = env("META_ADS_TOKEN");
   if (!token) return { ok: false, reason: "META_ADS_TOKEN is not set on Netlify" };
   const account = (env("META_AD_ACCOUNT_ID") || DEFAULT_ACCOUNT).replace(/\D/g, "");
   const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
   const since = (m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`) + "-01";
   const r = await readMeta({ cache, token, account, since, until: today, level: "account", key: `hq/${account}/${since}_${today}.json` });
+  /* asked(): Meta itself was asked just now (not the hour's copy), so the key's health record was written again */
+  if (!r.cached && typeof asked === "function") asked();
   if (r.error) { console.error("hq meta: " + r.error); return { ok: false, reason: r.error, expired: r.code === EXPIRED_CODE }; }
   return { ok: true, rows: r.rows, since, until: today, at: r.at };
 }
@@ -104,7 +112,14 @@ async function staffSide(desk, now) {
   } catch { return null; }
 }
 
-export async function loadHq({ cache, desk = null, env, now = Date.now(), sample = false, fresh = false, fetchImpl, later = null }) {
+/* 30 Nov 2026 (HQ speed, Luke: "make the whole hq app faster"): what doesn't need the sheet no longer waits for
+   it. The desk's side (a dozen blobs), Meta's spend, the key's health record and this month's exchange rate
+   start together with the sheet's copy (older months' rates come from the sheet). It was: the copy, THEN
+   those, THEN the key record; and after a long break Google THEN Meta, one after the other. The key line still
+   reflects this answer's own Meta read: when Meta itself was asked just now, its record is read again after.
+   timing(name, promise) -> the promise: the caller's stopwatch for Server-Timing (google, meta, fx, deskside). */
+export async function loadHq({ cache, desk = null, env, now = Date.now(), sample = false, fresh = false, fetchImpl, later = null, timing = null }) {
+  const lap = typeof timing === "function" ? timing : (name, p) => p;
   const today = spDay(now);
   const rawKey = env("GOOGLE_SA_KEY"), sheetId = env("HQ_SHEET_ID");
   if (sample || !rawKey || !sheetId) {
@@ -115,6 +130,13 @@ export async function loadHq({ cache, desk = null, env, now = Date.now(), sample
     return { connected: true, sample: true, ...hqModel(sheets, today, r.fx, sampleMeta(sheets, today), spHM(now), { releases: live(sampleReleases(now), today, sampleSightings(now)), sightings: sampleSightings(now), now }), health: healthFor(now - 4 * 60000, r, today),
       metaKey: { state: "ok", text: "Meta key: reading OK, last read 12 min ago (sample)" }, generated: new Date(now).toISOString() };
   }
+  let metaAsked = false;
+  const quiet = (p) => { p.catch(() => {}); return p; };
+  const staffP = quiet(lap("deskside", staffSide(desk, now)));
+  const metaP = quiet(lap("meta", metaForHq(cache, today, env, () => { metaAsked = true; }).catch((e) => ({ ok: false, reason: "Couldn't read Meta (" + (e?.name || "error") + ")" }))));
+  const keyP = quiet(readKeyHealth(cache));
+  /* this month's rate is always wanted; the other months come from the sheet's Spend tab */
+  const fxStarted = { [today.slice(0, 7)]: rateOf(cache, today.slice(0, 7), today, fetchImpl) };
   let got = null;
   try { got = await cache.get("hq/sheets.json", { type: "json" }); } catch {}
   let readError = "";
@@ -126,7 +148,7 @@ export async function loadHq({ cache, desk = null, env, now = Date.now(), sample
       try { await cache.setJSON("hq/sheets.json", { at: Math.max(now, Date.now()), sheets: read.sheets }); } catch {}
     }).catch(() => {}));
   } else if (!got || age > SHEET_TTL || fresh) {
-    const read = await readSheet(rawKey, sheetId, fetchImpl);
+    const read = await lap("google", readSheet(rawKey, sheetId, fetchImpl));
     if (read.error) {
       console.error("hq sheet: " + read.error);
       if (!got) return { connected: true, error: read.error };
@@ -136,10 +158,8 @@ export async function loadHq({ cache, desk = null, env, now = Date.now(), sample
       try { await cache.setJSON("hq/sheets.json", got); } catch {}
     }
   }
-  const [fxr, meta, staff] = await Promise.all([rates(cache, monthsIn(got.sheets, today), today, fetchImpl),
-    metaForHq(cache, today, env).catch((e) => ({ ok: false, reason: "Couldn't read Meta (" + (e?.name || "error") + ")" })),
-    staffSide(desk, now)]);
-  const metaKey = keyHealth(await readKeyHealth(cache), !!env("META_ADS_TOKEN"));
+  const [fxr, meta, staff, keyBefore] = await Promise.all([lap("fx", rates(cache, monthsIn(got.sheets, today), today, fetchImpl, fxStarted)), metaP, staffP, keyP]);
+  const metaKey = keyHealth(metaAsked ? await readKeyHealth(cache) : keyBefore, !!env("META_ADS_TOKEN"));
   return { connected: true, ...hqModel(got.sheets, today, fxr.fx, meta, spHM(now), staff), metaKey, health: healthFor(got.at, fxr, today),
     readAt: new Date(got.at).toISOString(), generated: new Date(now).toISOString(), ...(readError ? { staleBecause: readError } : {}) };
 }
