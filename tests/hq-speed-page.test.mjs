@@ -256,7 +256,10 @@ test("Pages: this device's kept copy is drawn at once, before the network answer
   const q = makePage({ view: "today", ls: { bs_hq_last_pages: kept }, answer: (u) => (u.startsWith("/api/admin/data") ? { s: 200, j: Object.assign({}, PAGES_SAMPLE, { kpis: Object.assign({}, PAGES_SAMPLE.kpis, { taps: PAGES_SAMPLE.kpis.taps + 5 }) }) } : undefined) });
   await q.ready(); await q.show("pages");
   assert.equal(q.el("funnel").sets, 2, "the copy, then the fresh numbers");
-  assert.match(fnSource(PAGESJS, "load"), /if \(onScreen\(\)\) keptFirst\(q\);[\s\S]*HQ\.getJSON\("\/api\/admin\/data\?" \+ q\)/, "the copy is drawn before the request is made");
+  /* 30 Nov 2026 (range speed, intended): the request moved into ask(q) (one per question, shared with asking
+     ahead), and keptFirst now says whether it drew a copy, so a switch with a copy is not dimmed */
+  assert.match(fnSource(PAGESJS, "load"), /var hadKept = onScreen\(\) \? keptFirst\(q\) : false;[\s\S]*ask\(q\)/, "the copy is drawn before the request is made");
+  assert.match(fnSource(PAGESJS, "ask"), /HQ\.getJSON\("\/api\/admin\/data\?" \+ q\)/);
 });
 
 /* ================= 3. Social Farm: the workspace and the Edits ================= */
@@ -522,7 +525,9 @@ test("Home drawn again with nothing new leaves the page alone; a tap always draw
   const drawHome = fnSource(PHONE, "drawHome");
   assert.match(drawHome, /if \(!\(quiet === true && html === homeHtml && el\.firstChild\)\) \{\n      el\.innerHTML = html; homeHtml = html;/);
   assert.match(PHONE, /function draw\(quiet\) \{ drawHome\(quiet === true\); drawWeek\(\); drawTeam\(\); \}/);
-  assert.match(PHONE, /document\.addEventListener\("hq:refreshed", function \(\) \{ draw\(true\); \}\);/);
+  /* 30 Nov 2026 (clears sync): the same quiet draw; the handler now also lets a clear that did not reach the desk
+     be tried again and tells the desk which cleared alerts went away (tests/hq-clear-sync.test.mjs) */
+  assert.match(PHONE, /document\.addEventListener\("hq:refreshed", function \(ev\) \{ retryClears\(\); draw\(true\); forgetOnDesk\(ev && ev\.detail\); \}\);/);
   assert.match(PHONE, /window\.HQPhone = \{ draw: function \(\) \{ draw\(true\); \} \};/);
   /* the taps (Reply opened, an answer saved) still call drawHome() with nothing: a full draw */
   assert.match(PHONE, /nOpen\[key\] = !nOpen\[key\]; drawHome\(\);/);

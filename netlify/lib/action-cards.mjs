@@ -191,7 +191,8 @@ export function needsCount(desk, today, now) {
   /* v18 (21 Nov 2026): each item carries its card (title, facts, Yes/No, the email...): netlify/lib/need-cards.mjs */
   const cards = needCards(items, desk || {}, today);
   const { questions, notes } = S.needSplit(items);
-  return { total: items.length, questions, notes, line: needLine(questions, notes), byKind, items: cards.map(({ key, kind, group, needs, options, id, text, href, from, at, chase, about, more, type, title, facts, recommend, yes, no, email, draft, via, to, done, reply }) => ({ key, kind, group, ...(needs ? { needs } : {}), ...(options ? { options } : {}), id, text, href, ...(from ? { from } : {}), ...(at ? { at } : {}),
+  /* 30 Nov 2026: cleared = the page's own alerts Luke cleared on any device ({ "x:<key>": print }); not in any count */
+  return { total: items.length, questions, notes, line: needLine(questions, notes), byKind, cleared: S.clearedAlerts(desk, now), items: cards.map(({ key, kind, group, needs, options, id, text, href, from, at, chase, about, more, type, title, facts, recommend, yes, no, email, draft, via, to, done, reply }) => ({ key, kind, group, ...(needs ? { needs } : {}), ...(options ? { options } : {}), id, text, href, ...(from ? { from } : {}), ...(at ? { at } : {}),
     ...(chase ? { chase: true, ...(about ? { about } : {}) } : {}),
     type, title, facts, ...(recommend ? { recommend } : {}), ...(more ? { more } : {}), ...(yes ? { yes } : {}), ...(no ? { no } : {}), ...(email ? { email } : {}), ...(draft ? { draft } : {}), via, ...(to ? { to } : {}), done, ...(group === "note" ? { reply: !!reply } : {}) })) };
 }

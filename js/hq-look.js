@@ -105,8 +105,12 @@
     var when = days == null ? "not reported" : days > 1 ? days + " days" : days === 1 ? "1 day" : days === 0 ? "Out today" : "Out now";
     /* 29 Nov 2026 (Songs): "out" is a state a bot confirms. Its day has come and nobody has confirmed it: say that. */
     if (r.outState === "unconfirmed" && days != null && days <= 0) when = days === 0 ? "Release day" : "Not confirmed out yet";
-    var cover = r.cover || covers[r.id] || covers[r.title] || "";
-    return { reported: true, id: r.id || "", title: r.title || "Untitled", date: r.date, days: days, when: when, cover: cover, source: "The release list" + (today ? ", as of " + today : "") };
+    /* 30 Nov 2026 (Luke: "survivors photo isn't showing"): a song with no page of ours yet has no page cover, so its
+       own Artwork link's copy (/api/staff/artwork/<token>, js/hq-lib.js artworkThumb) is the cover, at 400 px */
+    var art = /^\/api\/staff\/artwork\/[a-f0-9]{32}$/.test(String(r.artworkUrl || "")) ? "/.netlify/images?url=" + encodeURIComponent(r.artworkUrl) + "&w=400&h=400&fit=cover&q=80" : "";
+    var cover = r.cover || covers[r.id] || covers[r.title] || art || "";
+    var label = days != null && days > 0 ? "Next release" : "Current release";
+    return { reported: true, id: r.id || "", title: r.title || "Untitled", date: r.date, days: days, when: when, cover: cover, label: label, source: "The release list" + (today ? ", as of " + today : "") };
   }
 
   function healthDot(name, health, row) {
@@ -152,7 +156,7 @@
     var C = root.HQChart;
     if (!C) return "";
     opts = opts || {};
-    return C.html(series, { label: opts.label || "Trend", totals: opts.totals === true, tone: opts.tone || "accent" });
+    return C.html(series, { label: opts.label || "Trend", tone: opts.tone || "accent" });
   }
 
   function amountIn(text) {
@@ -498,8 +502,10 @@
     h += o.best || "";
     var hero = o.hero;
     if (hero && hero.reported) {
-      h += '<a class="rhero" href="#songs/' + esc(hero.id) + '"' + (hero.cover ? ' style="background-image:url(' + esc(hero.cover) + ')"' : "") + ">" +
-        '<span class="rhero-in"><span class="kl">Current release</span><strong>' + esc(hero.title) + "</strong><span class=\"rcount\">" + esc(hero.when) + "</span></span></a>";
+      /* 30 Nov 2026: the cover is a square beside the words (a square cover stretched across a wide card was mostly cropped) */
+      h += '<a class="rhero" href="#songs/' + esc(hero.id) + '">' +
+        (hero.cover ? '<img class="rhero-art" src="' + esc(hero.cover) + '" alt="" loading="lazy" decoding="async" width="96" height="96">' : '<span class="rhero-art none" aria-hidden="true"></span>') +
+        '<span class="rhero-in"><span class="kl">' + esc(hero.label || "Current release") + '</span><strong>' + esc(hero.title) + "</strong><span class=\"rcount\">" + esc(hero.when) + "</span></span></a>";
     } else h += '<p class="look-empty">No release on the board.</p>';
     return h;
   }

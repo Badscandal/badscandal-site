@@ -2649,6 +2649,18 @@ often". Spec and plan: `docs/superpowers/specs/2026-11-29-hq-home-design.md`, `d
   hourly and HQ asks every 5-minute refresh) · current release · You answered · Next 7 days · The rest of today.
 * **The red pill** `#homeBadge` on the Home tab = questions + notification rows Home shows (after this device's
   clears); `hq:home {count}` → js/hq-app.js sends it as the app badge. Hidden at 0.
+* **Clears sync across devices (30 Nov 2026, branch `hq-clear-sync`; Luke: "if i delete notifications on my mac or
+  on my phone it should sync across all devices").** A desk notification's ✕ was already on the desk. The ✕ on one
+  of the page's OWN alerts is now a mark there too: `POST /api/staff/need {key: "x:<alert key>", choice: "clear",
+  print}` (`markAlert` in netlify/lib/staff.mjs: Luke's cookie only, nobody told, 30 days, newest 200; `choice:
+  "forget"` + the same print takes it off); every board returns `needs.cleared = {"x:<key>": print}`. Page
+  (js/hq-phone.js; rules `clearedFor`, `clearPlan`, `clearGone` in js/hq-lib.js): an alert is off Home when its
+  print is in `bs_hq_cleared` OR the desk's; the ✕ writes here first (instant, offline) and posts; a clear the desk
+  never had is posted once; one the desk held (`bs_hq_cleared_sent`) and a FRESH board no longer has is dropped
+  here; after a refresh where sheet, page numbers and desk all came from the network, a desk clear whose alert is
+  no longer raised is forgotten there (the same alert another day shows everywhere). Coming back on screen
+  re-reads the board after 30 s. The sample sends nothing. "Later" (`bs_hq_later`) is dead code. Tests:
+  `tests/hq-clear-sync.test.mjs`.
 * **Gone:** the Growth & Fans tab (`#growth`, `#growth/…`, `#fans` open Home), fans everywhere (Needs you fan items,
   `needsReply`/`fanInbox` in the reader, the bots' fan tools and `fan_signals`; connector 1.24.0), the account dots on
   Home. The Instagram connect box is at the bottom of Profiles. The sheet's Fans tab reader in netlify/lib/hq.mjs is
@@ -2720,3 +2732,125 @@ once per quarter hour; Drive folder ids kept 10 min per warm function. Big JSON 
 (`netlify/lib/respond.mjs`: Brotli/gzip by Accept-Encoding over 1 KB, `Vary`; plain otherwise — Netlify did not
 compress function output). `Server-Timing` (blobs, meta, google, fx, drive, total, send) on board, hq/data, overview,
 data, Edits. No whole-response cache; Meta's one-hour cache unchanged. Harness: `node tests/fixtures/hq-speed-harness.mjs`.
+
+## Charts (30 Nov 2026, branch `hq-charts`)
+
+Luke, from a Pages screenshot of a page one week old: "improve the graphs site wide". On it: "+242700% vs previous
+7 days", a row under each chart saying "This period 1,310" beside a card saying 2,428, two dates wrapped over three
+lines, jagged lines, no chart for Cost per tap. The house method for charts is the `dataviz` skill, adapted to HQ's
+own colours (accent = the line, `--spot` = Spotify taps only, greys for the rest).
+* **One chart, `js/hq-chart.js` (`HQChart.html(series, opts)` returns a string; nothing to mount).** Every line and
+  bar on /hq: Home's follower cards and monthly listeners (`js/hq-growth.js`, `fit: true`), the tiles in "The rest of
+  today" (`trend()` in js/hq.js; the `f:` follower tiles fit too), a song's streams (`spark()` in js/hq.js, on Songs
+  cards and song pages), and on Pages the four KPI lines, Cost per tap, Visits vs Spotify taps and the speed bars
+  (`mountChart`, `drawCpt`, `drawSeries`, `drawSpeed` in js/hq-pages.js; the hand-drawn `#ts` svg and its `#tip` are
+  gone). `HQLook.kpiHtml` / `sparkSvg` and `spark()` in js/hq-phone.js call it too but nothing draws them today.
+* **The plot is ONE stretched svg** (`.hqchart-svg.hqchart-ink`, viewBox 0 0 100 100, `preserveAspectRatio="none"`,
+  non-scaling strokes): it fills its card at any width with no measuring and no resize hook. The grid
+  (`.hqchart-grid i`), the dots and every label are plain boxes over it, so circles stay round. Bars
+  (`opts.kind: "bars"`) are boxes too (`.hqchart-slot i`: 4px round tops, at most 12px wide, 2px apart), no svg.
+  The MOTION B wipe still plays on `.hqchart-ink`; bars rise from the floor (`mb-rise`, staggered by `--i`).
+* **Shape:** `HQChart.curve` = monotone cubic (Fritsch and Carlson), each handle clamped between its piece's two
+  ends, so a count never dips under 0 or over its highest reading. The fill is a gradient (`#hqg-accent` /
+  `#hqg-spot`, put on the page ONCE by the script in `#hqchartDefs`; CSS uses it only under `html.hqchart-grad`, the
+  flat wash is the fallback). `opts.prev` (values, point for point) draws the period before as a faint dashed line
+  on the same scale; `fit` charts ignore it. A missing day is still a gap.
+* **Scale and words:** `HQChart.niceTicks` (steps 1, 2, 2.5, 5 x 10^n from 0, at most 3 steps, the least room
+  wasted, no half visits); `fit` keeps its own bottom / middle / top. `HQChart.compact` = 1K, 1.5K, 12.4K, 1.2M,
+  "USD 0.26". The scale's column is as wide as its longest number (`width:Nch`; labels are 13px fixed-width).
+* **Dates under a chart:** "23 Nov" (`shortDate`), `white-space:nowrap`. The chart writes the sets for 1 to 5
+  labels (`.hqchart-xs.n1` … `.n5`, equal sets once) and `.hqchart-x` (a size container) shows the one that fits:
+  1 under 108px, 2, then 3 from 180, 4 from 240, 5 from 300 (`HQChart.X_STEPS` = the `@container` steps; the test
+  keeps them in step). `HQChart.xLabels(points, width)` is the same pick for a width. Hours step 2/3/4/6/8/12 from
+  00:00. No container queries = the newest date only.
+* **Reading a point:** hover, touch-scrub (sideways; the page still scrolls), a tap pins, ← → Home End move, Esc
+  clears. ONE reader for the page (`.hqchart-cursor`: guide, dot, the dot on the line before, the pill), made on the
+  first read and moved into the chart being read; a chart's own HTML has none. The pill sits above the plot and
+  keeps inside it with `translateX(-x%)` of its own width. The plot's box is read once per touch or hover
+  (`el._rect`, dropped on scroll and resize) and writes are one a frame, so moving the finger measures nothing.
+  `opts.unit` / `unit1` make it say "Sun 29 Nov · 1,310 visits"; bars say "50 visits · 14 taps · 28%" (`ratio`).
+* **The row under a chart** is `opts.sum = { current, previous, days, range }`, the CARD'S own numbers
+  (`HQChart.periodSummary`): "Previous 7 days 1,110 · These 7 days 2,428", "Yesterday by now … · Today …"; no
+  number for the period before (All time) = no row. `periodTotals` and `totals: true` (halves of the line) are
+  gone. With a dashed line the row carries the two line keys (it is the legend). `HQLib.tiles` gives each tile `sum`.
+* **Honest comparisons: `HQLib.compare(cur, prev, o)`** (+ `compareLine`, `periodWords`, `pctWords`): a rate in
+  points; nothing before = "New" ("New this week"); a count under `COMPARE_MIN` (10) before = the plain difference
+  ("+2,427 vs the previous 7 days"); otherwise the percentage up to `COMPARE_CAP` (999), past it "×24", past ×999
+  the difference. Money and averages pass `min: 0`. Used by Pages (`delta`), `HQLib.change` (the tiles; `count:
+  true` for taps, streams, listeners), `trendPill` and the briefing's "up N%".
+* **Server:** `dashboard(cur, prev, days, link, extra, prevDays)` adds `spark.prev` { visits, taps, unique, ctr }
+  for the period before (hour for hour on a one-day range; absent for All time). `HQLib.cptSeries(days,
+  spend.days)` = a day's spend ÷ its taps, null (a gap) with no taps or no spend. On range Today the hours still to
+  come are gaps, not 0.
+* **Also fixed:** `.pg .kpi svg` / `.htile svg` (old sparkline rules) pushed the plot 8px under its own dots
+  (`.hqchart .hqchart-stage .hqchart-svg{margin:0}`); headline tiles are at least 200px wide (`auto-fill`); the
+  quiet bar is `--silver` (3.7:1 on a tile; `--grey-mark` was 2.2:1).
+* Tests: `tests/hq-charts.test.mjs`, `tests/hq-chart.test.mjs`. Script list unchanged, cache still `bs-hq-v21`.
+  **Not checked on iPhone Safari** (headless Chrome only, 390 and 1280 px, dark and light): look at the dates
+  (container queries), the dashed line (dashes on a stretched non-scaling stroke) and the gradient fill there.
+## Switching the date range, fast (30 Nov 2026, branch `hq-range-speed`)
+
+Luke: "the part of the site that's slow is when switching between all time / today / yesterday / custom etc. On
+Spotify for Artists it's so fast". Measured live before: a range nobody had picked in the last hour waited for Meta
+(30 days 3.5 s, a custom fortnight 1.2 s), and the page waited for the answer before drawing. Now every range is its
+DAYS put together, and the page draws what it already has.
+* **Meta by day** (`netlify/lib/meta-days.mjs`, replaces the per-range `insights/…` and `cap/…` copies for
+  `/api/admin/overview` and `/api/admin/data`; the sheet feed, `hq-load` and the desk's spend record still use
+  `readMeta`). Meta was already asked per day (`time_increment=1`), so a range's rows are its days' rows: they are
+  kept per São Paulo day, a calendar month to a blob, `days/<account>/<ad|account>/<YYYY-MM>.json` in `meta-cache`
+  (`{ v, month, days: { <day>: { at, rows } } }`; a day with no ads is kept as `rows: []`). `readDays()` gives any
+  range, preset or custom, from them, rows in day order, through the same `spendReport` / `capReport`. **No rounding
+  difference:** same rows, same sums, same currency (tested against one read of the whole range). The only thing
+  that could differ from an old answer is the order of two ads with equal spend, if Meta lists a multi-day answer in
+  another order than day by day (not checkable offline).
+  How old a day may be (`stateOf`): today fresh 10 min, shown at once and read again AFTER the answer
+  (`context.waitUntil`) up to 75 min, read first when older; a finished day hourly until a read made 72 h after it
+  ended (`SETTLE_MS`: Meta still corrects a day, and the ad account's day need not end with São Paulo's), then kept
+  for good. Meta refusing never replaces a day: kept days are shown however old, only a day with no copy makes the
+  answer an error. A warm function remembers settled days (no blob read). READ-ONLY, the one GET as before; every
+  real read updates the key's health record.
+* **Visits by day** (`netlify/lib/visit-days.mjs`). A finished São Paulo day is summed once: `agg/<day>.json`
+  (per page: the summary `s`, the day's visitor ids `u` and tap ids `tu`, speed samples, when each name first came
+  into each list `o`, and `edge`) and `agglog/<day>.json` (the visit log's newest 300 rows). A range = its kept days
+  + the raw keys of the open days (today; yesterday until 22:00 São Paulo, when its last UTC day is sealed; the day
+  "the same stretch" ends in). **People = the union of the days' ids, never a sum.** The answers are the SAME as
+  from every key, byte for byte (tested on six made-up stores x 13 ranges x 3 pages, key order of equal rows
+  included): a visit that runs across midnight (a reload within 30 minutes either side, a page opened before it and
+  tapped after) is kept apart as raw keys (`edge`, found by `crossers()` from the day before and after) and run
+  through the usual `summarize()` with the open days. Known gap, one visit at most: a page left open across midnight
+  and first touched after its day was summed. `summarize()` now also notes first-seen order and the id sets in a
+  non-enumerable `s._x` (never stored or sent). Not used for "Show everyone", the CSV or the sample (keys only).
+  A day with no sum yet is answered from its keys and summed AFTER the answer (`env.later`, gated on `env.sent()`).
+* **90-day rule:** the sums hold visitor ids. They are built and read only while the day may be indexed (80 days,
+  `sealed()` = both its UTC days `finished()`), and `rollup.mjs` `rollDay` deletes `agg/` and `agglog/` of that day
+  and the day before with the raw keys.
+* **The hourly job** (`pushhourly.mjs` step 8, `keepDays()`, runs last): sums every sealed day that has no sum
+  (`warmVisitDays`, 8 s at most), and keeps Meta's days there (`warmMetaDays`: today + the unsettled days, one
+  question per level; days with no copy for the last 90, newest first, at most 3 questions of 45 days a run; at
+  04:00 São Paulo the last 35 days again, so a late correction arrives; the cap's month at account level).
+* **Yesterday** is a range (`resolveRange`: one day, compared with the whole day before), in the picker after Today.
+* **The page:** every answer is kept under its own question (`HQ.rangeKeep` / `rangeKept` in js/hq.js: memory +
+  localStorage `bs_hq_last_r:<ov|pages>:<query>`, newest 8 of a kind, the Pages log cut to 150 rows, swept by Log
+  out, memory only in the sample). `setRange` draws the kept copy AT ONCE (`showKeptOverview`; js/hq-pages.js
+  `keptFirst` per page + range + humans/everyone), nothing dimmed, asks once (`askOverview` / `ask`: one request per
+  question, shared), and does not draw again when the fresh numbers are the same (`HQ.stable` ignores `generated`,
+  `fetched`, `agoMs` and the key line's words). A range with no copy keeps the old numbers up (Pages dimmed) until
+  its answer. A switch no longer waits for the request of the range before it; a late answer is kept, not drawn.
+  When the first view has drawn and the browser is idle (after the Pages warm-up) the other ranges are asked for
+  ahead, one at a time (`prefetchRanges`, then `HQPages.ahead`): not with Save-Data, not under a workspace, at most
+  every 30 min. Motion rules unchanged: no entrance replays, `HQNumbers` rolls what changed.
+* **Measured** (`node tests/fixtures/hq-range-harness.mjs`: blob 40 ms, list 150 ms, Meta 2 s): a switch was
+  2.2 s for every range on both answers, now 0.15 to 0.16 s (Meta not asked, one round of blobs, only today
+  listed). The very first request after a deploy still asks Meta once. Old `insights/` and `cap/` blobs are simply
+  no longer read.
+* Tests: `tests/hq-range-speed.test.mjs` (19), fixtures `tests/fixtures/made-up-visits.mjs`. Script hash recomputed,
+  cache still `bs-hq-v21`.
+
+## HQ updates itself (30 Nov 2026, branch `hq-batch-30nov`)
+
+Luke's phone app still showed an HQ from before two deploys (an app kept in memory never reloads). js/hq.js reads its
+own version from the `hq-lib.js?v=` url and, when HQ comes back on screen and after each refresh, fetches
+`/hq-sw.js?check=…` (no-store) for the live `V`. A different one = a new HQ: the worker is told to update and the
+page reloads the next time it comes back on screen (at once if it has just come back and nothing is being typed).
+Never in the sample. Tests: `tests/hq-auto-update.test.mjs`.
+

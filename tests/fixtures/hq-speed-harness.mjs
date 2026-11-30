@@ -62,7 +62,10 @@ const { default: staff } = await import("../../netlify/functions/staff.mjs");
 const { default: admin } = await import("../../netlify/functions/admin.mjs");
 const { default: hq } = await import("../../netlify/functions/hq.mjs");
 const { handleEdits } = await import("../../netlify/functions/edits.mjs");
-const { forgetDays } = await import("../../netlify/lib/day-index.mjs").catch(() => ({ forgetDays: null }));
+const DI = await import("../../netlify/lib/day-index.mjs").catch(() => null);
+/* 30 Nov 2026 (range speed): a new copy of the function has not seen Meta's kept days or the visits' sums either */
+const MD = await import("../../netlify/lib/meta-days.mjs").catch(() => null), VD = await import("../../netlify/lib/visit-days.mjs").catch(() => null);
+const forgetDays = DI && DI.forgetDays ? () => { DI.forgetDays(); if (MD) MD.forgetMetaDays(); if (VD) VD.forgetVisitDays(); } : null;
 
 const NOW = Date.now();
 const cookie = sessionCookie(await makeSession(ENV.ADMIN_KEY)).split(";")[0];

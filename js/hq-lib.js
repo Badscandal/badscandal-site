@@ -100,13 +100,83 @@
     var m = Math.floor(v.length / 2);
     return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
   }
-  /* "+12%" / "−8%" / "new" / "–": the change against the period before */
-  function change(cur, prev) {
-    if (cur == null || prev == null) return { text: "–", dir: "flat" };
-    if (!prev) return cur ? { text: "new", dir: "up" } : { text: "–", dir: "flat" };
-    var p = (cur - prev) / prev * 100;
-    if (Math.abs(p) < 0.5) return { text: "same", dir: "flat" };
-    return { text: (p > 0 ? "+" : "−") + Math.abs(p).toFixed(Math.abs(p) < 10 ? 1 : 0) + "%", dir: p > 0 ? "up" : "down" };
+  /* 30 Nov 2026 (Luke, Pages on a page that was one week old: "+242700% vs previous 7 days"): ONE rule for "this
+     period against the one before", used by Pages, the Today tiles and the songs' Rising pill.
+     - a rate (click-through) is compared in points: "+4.9 pts";
+     - nothing before (0) and something now: "New" (compareLine says "New this week");
+     - the period before too small to mean anything as a percentage (a count under COMPARE_MIN = 10): the plain
+       difference, "+2,427";
+     - otherwise the percentage, and never more than three digits of it: past 999% it is said as a multiple
+       ("×24"), and past ×999 as the plain difference again.
+     o: { rate, min (0 for money and averages, which have no "too few"), fmt (how to write a difference) }
+     -> { kind: none|same|pts|new|abs|pct|times, text, dir: up|down|flat } */
+  var COMPARE_MIN = 10, COMPARE_CAP = 999;
+  function compare(cur, prev, o) {
+    o = o || {};
+    var none = { kind: "none", text: "–", dir: "flat" }, same = { kind: "same", text: "same", dir: "flat" };
+    if (cur == null || prev == null || cur === "" || prev === "" || !isFinite(Number(cur)) || !isFinite(Number(prev))) return none;
+    cur = Number(cur); prev = Number(prev);
+    var diff = cur - prev, dir = diff > 0 ? "up" : diff < 0 ? "down" : "flat", sign = diff > 0 ? "+" : "−";
+    if (o.rate) {
+      if (!cur && !prev) return none;
+      var pts = Math.abs(diff) * 100;
+      if (pts < 0.05) return same;
+      return { kind: "pts", text: sign + pts.toFixed(1) + " pts", dir: dir };
+    }
+    var say = typeof o.fmt === "function" ? o.fmt : fmt;
+    var plain = function () { return diff ? { kind: "abs", text: sign + say(Math.abs(diff)), dir: dir } : same; };
+    if (!prev) return cur > 0 ? { kind: "new", text: "New", dir: "up" } : cur < 0 ? plain() : none;
+    if (prev < 0 || Math.abs(prev) < (o.min == null ? COMPARE_MIN : o.min)) return plain();
+    var p = diff / prev * 100;
+    if (Math.abs(p) < 0.5) return same;
+    if (p > COMPARE_CAP) {
+      var times = Math.round(cur / prev);
+      return times > COMPARE_CAP ? plain() : { kind: "times", text: "×" + fmt(times), dir: "up" };
+    }
+    return { kind: "pct", text: sign + Math.abs(p).toFixed(Math.abs(p) < 10 ? 1 : 0) + "%", dir: dir };
+  }
+  /* "vs the previous 7 days" / "vs the previous day" / "vs yesterday by this time" (a range that ends today is
+     compared with the same stretch of yesterday) */
+  function periodWords(o) {
+    o = o || {};
+    if (o.range === "today") return "vs yesterday by this time";
+    var d = Number(o.days) || 0;
+    return d === 1 ? "vs the previous day" : d > 1 ? "vs the previous " + d + " days" : "vs the period before";
+  }
+  /* the whole line under a big number: { kind, text, dir, vs, line }. "+63% vs the previous 7 days",
+     "+2,427 vs the previous 7 days", "×24 vs the previous 7 days", "New this week"; "" when there is nothing to say */
+  function compareLine(cur, prev, o) {
+    o = o || {};
+    var c = compare(cur, prev, o), vs = periodWords(o), d = Number(o.days) || 0;
+    var line = c.kind === "none" ? "" : c.text + " " + vs;
+    if (c.kind === "new") { vs = ""; line = o.range === "today" ? "New today" : d === 7 ? "New this week" : d === 1 ? "New this day" : d > 1 ? "New in these " + d + " days" : "New"; }
+    return { kind: c.kind, text: c.text, dir: c.dir, vs: vs, line: line };
+  }
+  /* a percentage that is already worked out (a song's momentum), kept to three digits: "+266%", "×24" */
+  function pctWords(n) {
+    n = Number(n);
+    if (!isFinite(n)) return "";
+    if (n > COMPARE_CAP) return "×" + fmt(Math.round(1 + n / 100));
+    return (n > 0 ? "+" : "") + Math.round(n) + "%";
+  }
+  /* Pages, the Cost per tap card's line (30 Nov 2026): one point for each day of the range, a day's spend ÷ that
+     day's real taps. A day with no taps, no spend, or that Meta did not report has NO cost per tap: null, a gap in
+     the line, never 0. days = [{ d }] (the range, oldest first), spendDays = the answer's spend.days
+     ([{ d, spend, taps, cpt }]). -> [{ d, v }] */
+  function cptSeries(days, spendDays) {
+    var by = {};
+    (spendDays || []).forEach(function (r) { if (r && r.d) by[r.d] = r; });
+    return (days || []).map(function (r) {
+      var x = by[r.d], ok = x && Number(x.taps) > 0 && Number(x.spend) > 0;
+      return { d: r.d, v: ok ? Number(x.spend) / Number(x.taps) : null };
+    });
+  }
+  /* "+12%" / "−8%" / "new" / "–": the change against the period before (the Today tiles). Since 30 Nov 2026 this
+     is compare() above: a count (o.count: taps, streams, listeners) with fewer than 10 before reads "+2,427", and
+     no percentage has more than three digits. Money and averages have no "too few" (min 0). */
+  function change(cur, prev, o) {
+    var c = compare(cur, prev, { min: o && o.count ? COMPARE_MIN : 0, fmt: o && o.fmt });
+    return { text: c.kind === "new" ? "new" : c.text, dir: c.dir };
   }
   /* the release steps in short words, for sentences */
   var SHORT = { "Master, cover, details to Drop": "master and cover", "Submitted to RouteNote": "RouteNote", "Spotify pitch sent": "Spotify pitch",
@@ -297,7 +367,7 @@
       }
       var moving = (sheet.songs || []).filter(function (s) { return s.trend === "rising" || s.trend === "cooling"; })
         .sort(function (a, b) { return Math.abs(b.momentum) - Math.abs(a.momentum); })[0];
-      if (moving) out.push(moving.song + " is " + moving.trend + ": " + fmt(moving.week) + " Spotify streams in 7 days, " + (moving.momentum > 0 ? "up " : "down ") + Math.abs(Math.round(moving.momentum)) + "%.");
+      if (moving) out.push(moving.song + " is " + moving.trend + ": " + fmt(moving.week) + " Spotify streams in 7 days, " + (moving.momentum > 0 ? "up " : "down ") + pctWords(Math.abs(moving.momentum)).replace(/^\+/, "") + ".");
     }
     /* alerts are "to check": "need you" is the phone's one count (18 Nov 2026, handoff bug 1) */
     out.push(att.length ? (att.length === 1 ? "1 thing to check" : att.length + " things to check") + " below." : "Nothing to check today.");
@@ -344,7 +414,7 @@
      TikTok per song from the rows that name a song. Amounts stay in their own currency: never added across.
      -> { ready, rangeWords, total: {cur: n}, totalLine, platforms: [{platform, line}], songs: [{key, title, total,
      line, platforms, taps, cpt, ads, returnLine}], unlinked: {total, line, platforms} | null, metaNote, empty } */
-  var ADS_RANGE = { today: "Today", "7d": "Last 7 days", "30d": "Last 30 days", all: "All time" };
+  var ADS_RANGE = { today: "Today", yesterday: "Yesterday", "7d": "Last 7 days", "30d": "Last 30 days", all: "All time" };
   function adsBySong(o) {
     o = o || {};
     var ov = o.ov || null, rows = Array.isArray(o.rows) ? o.rows : [];
@@ -406,17 +476,21 @@
   function tiles(o) {
     var sheet = o.sheet, ov = o.ov, out = [];
     if (ov) {
-      var vs = ov.range === "today" ? "vs yesterday by now" : ov.range === "all" ? "all time" : "vs the " + plural(ov.days, "day") + " before";
+      var vs = ov.range === "today" ? "vs yesterday by now" : ov.range === "yesterday" ? "vs the day before" : ov.range === "all" ? "all time" : "vs the " + plural(ov.days, "day") + " before";
       var cur = metaCur(ov), ser = ov.series || [];
       var sumOf = function (f) { return ser.reduce(function (n, x) { return n + (f(x) || 0); }, 0); };
       var taps = sumOf(function (x) { return x.taps; });
       if (ov.spend && ov.spend.connected && !ov.spend.error) {
         var sp = sumOf(function (x) { return x.spend; });
-        out.push({ key: "spend", label: "Ad spend", value: money(sp, cur), change: change(sp, ov.prev.spend), vs: vs, series: ser.map(function (x) { return { d: x.d, v: x.spend }; }) });
-        out.push({ key: "taps", label: "Real Spotify taps", value: fmt(taps), green: true, change: change(taps, ov.prev.taps), vs: vs, series: ser.map(function (x) { return { d: x.d, v: x.taps }; }) });
+        /* 30 Nov 2026: sum = the tile's own number and the same period before, for the row under its chart
+           (the chart no longer adds up halves of its line); counts go through the "too few to compare" rule */
+        var span = function (now, before) { return ov.range === "all" || before == null ? null : { current: now, previous: before, days: ov.days, range: ov.range }; };
+        out.push({ key: "spend", label: "Ad spend", value: money(sp, cur), change: change(sp, ov.prev.spend, { fmt: function (n) { return money(n, cur); } }), vs: vs, sum: span(sp, ov.prev.spend), series: ser.map(function (x) { return { d: x.d, v: x.spend }; }) });
+        out.push({ key: "taps", label: "Real Spotify taps", value: fmt(taps), green: true, change: change(taps, ov.prev.taps, { count: true }), vs: vs, sum: span(taps, ov.prev.taps), series: ser.map(function (x) { return { d: x.d, v: x.taps }; }) });
         out.push({ key: "cpt", label: "Cost per tap", value: taps ? money(sp / taps, cur) : "–", change: change(taps ? sp / taps : null, ov.prev.taps ? ov.prev.spend / ov.prev.taps : null), vs: vs,
           series: ser.map(function (x) { return { d: x.d, v: x.taps ? x.spend / x.taps : null }; }) });
-      } else out.push({ key: "taps", label: "Real Spotify taps", value: fmt(taps), green: true, change: change(taps, ov.prev ? ov.prev.taps : null), vs: vs, series: ser.map(function (x) { return { d: x.d, v: x.taps }; }) });
+      } else out.push({ key: "taps", label: "Real Spotify taps", value: fmt(taps), green: true, change: change(taps, ov.prev ? ov.prev.taps : null, { count: true }), vs: vs,
+        sum: ov.range === "all" || !ov.prev || ov.prev.taps == null ? null : { current: taps, previous: ov.prev.taps, days: ov.days, range: ov.range }, series: ser.map(function (x) { return { d: x.d, v: x.taps }; }) });
     }
     if (sheet && (sheet.songs || []).length) {
       /* dated points, and a day nobody logged stays missing (the chart draws the gap; a null is never 0) */
@@ -432,9 +506,10 @@
       };
       var week = sheet.songs.reduce(function (n, s) { return n + (s.week || 0); }, 0);
       var prevWeek = sheet.songs.every(function (s) { return s.prevWeek != null; }) ? sheet.songs.reduce(function (n, s) { return n + s.prevWeek; }, 0) : null;
-      out.push({ key: "streams", label: "Spotify streams, 7 days", value: fmt(week), change: change(week, prevWeek), vs: "vs the 7 days before", series: bydate("series") });
+      out.push({ key: "streams", label: "Spotify streams, 7 days", value: fmt(week), change: change(week, prevWeek, { count: true }), vs: "vs the 7 days before",
+        sum: prevWeek == null ? null : { current: week, previous: prevWeek, days: 7 }, series: bydate("series") });
       var ls = bydate("listenersSeries"), lnow = ls.length ? ls[ls.length - 1].v : null, lthen = ls.length > 7 ? ls[ls.length - 8].v : null;
-      out.push({ key: "listeners", label: "Spotify listeners", value: fmt(lnow), change: change(lnow, lthen), vs: "vs 7 days earlier", series: ls });
+      out.push({ key: "listeners", label: "Spotify listeners", value: fmt(lnow), change: change(lnow, lthen, { count: true }), vs: "vs 7 days earlier", series: ls });
     }
     if (sheet) (sheet.growth || []).forEach(function (g) {
       out.push({ key: "f:" + g.platform, label: g.platform + " followers", value: fmt(g.followers), change: g.week == null ? { text: "–", dir: "flat" } : { text: (g.week > 0 ? "+" : g.week < 0 ? "−" : "") + fmt(Math.abs(g.week)), dir: g.week > 0 ? "up" : g.week < 0 ? "down" : "flat" },
@@ -1867,10 +1942,16 @@
     var live = /^Live\b/.test(String(line.text || ""));
     return { live: live, cls: live ? "livedot" : "livedot off", words: String(line.text || "Not live") };
   }
-  /* v18 (21 Nov 2026, Forge): "RISING +10%" said what it is compared with */
+  /* v18 (21 Nov 2026, Forge): "RISING +10%" said what it is compared with.
+     30 Nov 2026: the comparison rule above. A song with fewer than 10 streams the week before reads
+     "Rising +2,427 vs the 7 days before", and no percentage has more than three digits ("×24"). */
   function trendPill(s) {
     if (!s) return null;
-    var n = Number(s.momentum), pc = isFinite(n) ? (n > 0 ? "+" : "") + Math.round(n) + "%" : "";
+    var n = Number(s.momentum), pc = isFinite(n) ? pctWords(n) : "";
+    if (isFinite(n) && s.week != null && s.prevWeek != null && (Math.abs(Number(s.prevWeek)) < COMPARE_MIN || n > COMPARE_CAP)) {
+      var c = compare(s.week, s.prevWeek);
+      if (c.kind === "abs" || c.kind === "times") pc = c.text;
+    }
     var base = pc ? " vs the 7 days before" : "";
     if (s.trend === "rising") return { cls: "hot", text: "Rising " + pc + base };
     if (s.trend === "cooling") return { cls: "warn", text: "Cooling " + pc + base };
@@ -2811,8 +2892,53 @@
     });
     return out;
   }
+  /* 30 Nov 2026 (Luke: "if i delete notifications on my mac or on my phone it should sync across all devices").
+     A ✕ on one of the page's own alerts is kept on this device (local, at once, offline too) AND on the desk
+     (server = board.needs.cleared, { "x:<key>": print }), so it is off Home on every device.
+     clearedFor -> the map clientNotes takes: an alert raised now is cleared when its print is the one kept here
+     OR the one the desk holds. */
+  function plainMap(m) { return m && typeof m === "object" && !Array.isArray(m) ? m : {}; }
+  function alertPrints(attention) {
+    var now = {};
+    (attention || []).forEach(function (a) { if (a && a.key && a.text) now["x:" + a.key] = notePrint(a.text); });
+    return now;
+  }
+  function clearedFor(attention, local, server) {
+    var here = plainMap(local), desk = plainMap(server), now = alertPrints(attention), out = {};
+    Object.keys(now).forEach(function (k) { if (here[k] === now[k] || desk[k] === now[k]) out[k] = now[k]; });
+    return out;
+  }
+  /* What this device does about its own clears, given what the desk holds. o: { attention, local, sent, server,
+     held, fresh }. sent = the clears of this device the desk is known to have held; held = the ones posted since
+     the board on screen was asked for (it cannot show them yet); fresh = that board came from the network in
+     this visit (a kept copy proves nothing about what the desk dropped).
+       push  a clear the desk never had and whose alert still reads the same: post it (this is how the clears a
+             device made before the sync, or while offline, reach the others)
+       drop  a clear the desk held and no longer does (the alert went away by itself and another device said so,
+             or its 30 days ran out): forgotten here too, so the alert shows again everywhere
+       sent  the new "the desk has held these" map */
+  function clearPlan(o) {
+    o = o || {};
+    var local = plainMap(o.local), sent = plainMap(o.sent), server = plainMap(o.server), held = plainMap(o.held), now = alertPrints(o.attention);
+    var out = { push: [], drop: [], sent: {} };
+    Object.keys(local).forEach(function (k) {
+      var p = local[k];
+      if (typeof p !== "string" || k.indexOf("x:") !== 0) return;
+      if (server[k] === p || held[k] === p) { out.sent[k] = p; return; }
+      if (sent[k] === p) { if (o.fresh) out.drop.push(k); else out.sent[k] = p; return; }
+      if (now[k] === p) out.push.push({ key: k, print: p });
+    });
+    return out;
+  }
+  /* the desk's clears whose alert is no longer raised at all: [{ key, print }], for the page to tell the desk to
+     forget (only when every answer is fresh; js/hq-phone.js) */
+  function clearGone(attention, server) {
+    var desk = plainMap(server), now = alertPrints(attention), out = [];
+    Object.keys(desk).forEach(function (k) { if (k.indexOf("x:") === 0 && typeof desk[k] === "string" && !(k in now)) out.push({ key: k, print: desk[k] }); });
+    return out;
+  }
   /* the red number on the Home tab and the app badge: every row Home shows (questions + notifications, after
-     this device's clears). 0 = no pill. */
+     the clears). 0 = no pill. */
   function homeCount(items, attention, cleared) {
     var s = homeSplit(items);
     return s.questions.length + s.notes.length + clientNotes(attention, s.notes, cleared).length;
@@ -2838,7 +2964,7 @@
     /* the HQ redesign (12 Nov 2026): Search or Ask */
     cmdIndex: cmdIndex, cmdResults: cmdResults,
     /* Team, simpler (13 Nov 2026) */
-    teamGroups: teamGroups, teamCounts: teamCounts, epvPct: epvPct, trendPill: trendPill, waitedWords: waitedWords, taskListLine: taskListLine, botProblems: botProblems, botNext: botNext,
+    teamGroups: teamGroups, teamCounts: teamCounts, epvPct: epvPct, trendPill: trendPill, compare: compare, compareLine: compareLine, cptSeries: cptSeries, periodWords: periodWords, pctWords: pctWords, COMPARE_MIN: COMPARE_MIN, COMPARE_CAP: COMPARE_CAP, waitedWords: waitedWords, taskListLine: taskListLine, botProblems: botProblems, botNext: botNext,
     /* planning releases (14 Nov 2026) */
     PLAN_RULE: PLAN_RULE, PLAN_TIMELINE: PLAN_TIMELINE, suggestDates: suggestDates, planAdvice: planAdvice, calendarMonth: calendarMonth,
     fmt: fmt,
@@ -2859,7 +2985,7 @@
     /* HQ motion (28 Nov 2026): rolling numbers, the Release Radar flip, release day */
     odoParts: odoParts, odoPlan: odoPlan, radarParts: radarParts, releaseDay: releaseDay,
     /* Home (29 Nov 2026): questions vs notifications, the page's own alerts as notifications, the red number */
-    needGroup: needGroup, homeSplit: homeSplit, notePrint: notePrint, clientNotes: clientNotes, homeCount: homeCount,
+    needGroup: needGroup, homeSplit: homeSplit, notePrint: notePrint, clientNotes: clientNotes, homeCount: homeCount, clearedFor: clearedFor, clearPlan: clearPlan, clearGone: clearGone,
     /* Songs (29 Nov 2026): one tab, one card per song; released is a state a bot confirms */
     outStateOf: outStateOf, dayCameOf: dayCameOf, songOut: songOut, rowOutState: rowOutState, spotifyTrackOk: spotifyTrackOk, songCases: songCases, boardCases: boardCases, songIssues: songIssues, songIssue: songIssue,
     songsSections: songsSections, songFind: songFind, songCasesHtml: songCasesHtml, markReleasedBody: markReleasedBody };

@@ -154,3 +154,18 @@ test("the home markup carries the pulse line and a placeholder while it loads", 
   assert.match(html, /No release on the board/);
   assert.match(V.homeHtml({ loading: true }), /class="ph big"/);
 });
+
+/* 30 Nov 2026 (Luke: "survivors photo isn't showing"): a release with no song page uses its own artwork copy */
+test("the release hero uses the release's own artwork when no song page has a cover, and says Next release", () => {
+  const art = "/api/staff/artwork/" + "a".repeat(32);
+  const hero = V.releaseHero([{ id: "madeup", title: "Made Up", date: "2026-12-19", status: "scheduled", artworkUrl: art }], "2026-11-30", {});
+  assert.match(hero.cover, /^\/\.netlify\/images\?url=%2Fapi%2Fstaff%2Fartwork%2Fa{32}&w=400/);
+  assert.equal(hero.label, "Next release");
+  const page = V.releaseHero([{ id: "madeup", title: "Made Up", date: "2026-12-19", status: "scheduled", artworkUrl: art }], "2026-11-30", { "Made Up": "https://example.com/c.jpg" });
+  assert.equal(page.cover, "https://example.com/c.jpg");
+  const html = V.homeHtml({ hero: hero });
+  assert.match(html, /<img class="rhero-art" src="\/\.netlify\/images/);
+  assert.match(html, />Next release</);
+  assert.equal(V.releaseHero([{ id: "x", title: "X", date: "2026-11-27", status: "scheduled", outState: "out" }], "2026-11-30", {}).label, "Current release");
+  assert.equal(V.releaseHero([{ id: "y", title: "Y", date: "2026-12-19", status: "scheduled", artworkUrl: "https://evil.example/x.jpg" }], "2026-11-30", {}).cover, "");
+});

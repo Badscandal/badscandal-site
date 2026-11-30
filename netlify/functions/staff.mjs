@@ -374,10 +374,12 @@ async function api(req, context, path) {
     }
     /* v18 (21 Nov 2026): Luke answers a sign-in, access, task or "waiting on your yes" ask from its card.
        29 Nov 2026 (Home): {key, choice: "clear"} is the ✕ on a notification: the mark only, no `to`, no text,
-       and no message goes to a bot (S.markNeedDone). A red account's key ("a:…") is cleared this way. */
+       and no message goes to a bot (S.markNeedDone). A red account's key ("a:…") is cleared this way.
+       30 Nov 2026: {key: "x:…", choice: "clear", print} is the ✕ on one of the page's own alerts, kept on the desk so
+       it is gone on his other devices too ("forget" takes it off again); the board hands them back as needs.cleared. */
     if (path === "need" && req.method === "POST") {
       if (role !== "luke") return json(403, { error: "Only Luke answers his own asks" });
-      return json(200, await S.markNeedDone(st.desk, now, roster, { by: "Luke", key: a.key, to: a.to, text: a.text, done: a.done, choice: a.choice, needs: a.needs }));
+      return json(200, await S.markNeedDone(st.desk, now, roster, { by: "Luke", key: a.key, to: a.to, text: a.text, done: a.done, choice: a.choice, needs: a.needs, print: a.print }));
     }
     /* 25 Nov 2026: Luke's call for this month: keep ads running past the stop line (or take it back with off).
        His login only, from our own page (an Origin is required here); Claude's key and the bots get 403. */
