@@ -522,7 +522,9 @@ test("Home drawn again with nothing new leaves the page alone; a tap always draw
   const drawHome = fnSource(PHONE, "drawHome");
   assert.match(drawHome, /if \(!\(quiet === true && html === homeHtml && el\.firstChild\)\) \{\n      el\.innerHTML = html; homeHtml = html;/);
   assert.match(PHONE, /function draw\(quiet\) \{ drawHome\(quiet === true\); drawWeek\(\); drawTeam\(\); \}/);
-  assert.match(PHONE, /document\.addEventListener\("hq:refreshed", function \(\) \{ draw\(true\); \}\);/);
+  /* 30 Nov 2026 (clears sync): the same quiet draw; the handler now also lets a clear that did not reach the desk
+     be tried again and tells the desk which cleared alerts went away (tests/hq-clear-sync.test.mjs) */
+  assert.match(PHONE, /document\.addEventListener\("hq:refreshed", function \(ev\) \{ retryClears\(\); draw\(true\); forgetOnDesk\(ev && ev\.detail\); \}\);/);
   assert.match(PHONE, /window\.HQPhone = \{ draw: function \(\) \{ draw\(true\); \} \};/);
   /* the taps (Reply opened, an answer saved) still call drawHome() with nothing: a full draw */
   assert.match(PHONE, /nOpen\[key\] = !nOpen\[key\]; drawHome\(\);/);

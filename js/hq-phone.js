@@ -114,11 +114,24 @@
   /* ---------- Home (29 Nov 2026) ----------
      Luke: "questions for you should appear at the top firstly, should be questions and then notifications. and
      then the stats and then the best post card thats already there."
-     What this device cleared. One of the page's own alerts (HQLib.clientNotes) has no place on the desk, so its
-     ✕ is kept here: { "x:<the alert's key>": the print of its words }. It stays off Home on this device until
-     its words change, or until the alert has gone away by itself (then it is forgotten, so the same alert
-     tomorrow shows again). The sample keeps its clears for this page only, and never in localStorage. */
-  var CLEARED = "bs_hq_cleared", memCleared = {}, goneHere = {}, moreOpen = false;
+     What this device cleared. One of the page's own alerts (HQLib.clientNotes) is not a message on the desk, so
+     its ✕ is kept here: { "x:<the alert's key>": the print of its words }. It stays off Home until its words
+     change, or until the alert has gone away by itself (then it is forgotten, so the same alert tomorrow shows
+     again). The sample keeps its clears for this page only, and never in localStorage.
+     30 Nov 2026 (Luke: "if i delete notifications on my mac or on my phone it should sync across all devices"):
+     the same ✕ is ALSO posted to the desk as a mark (/api/staff/need { key, choice: "clear", print }; nobody is
+     told), and every board hands the marks back as board.needs.cleared. Home leaves an alert out when its print
+     is the one kept here OR the one on the desk (HQLib.clearedFor). The copy here is what makes the ✕ instant
+     and work offline; a clear the desk does not have yet is posted when Home is drawn (HQLib.clearPlan), which
+     is also how the clears each device made before this reach the others. SENT = the clears of this device the
+     desk is known to have held: one of those the desk no longer has was forgotten there (the alert went away),
+     so it is forgotten here too. */
+  var CLEARED = "bs_hq_cleared", SENT = "bs_hq_cleared_sent", memCleared = {}, goneHere = {}, moreOpen = false;
+  /* asked: a post already made (or on its way) for this key and print; again: the ones that got no answer, tried
+     once more after the next refresh; refused: the desk said no (not asked again in this visit); held: posts the
+     desk took since the board on screen was asked for */
+  var asked = {}, again = {}, refused = {}, held = {}, lastAlerts = { list: [], full: false };
+  function retryClears() { Object.keys(again).forEach(function (k) { delete asked[k]; }); again = {}; }
   function clearedMap() {
     if (window.HQ && HQ.sample) return memCleared;
     try { var o = JSON.parse(localStorage.getItem(CLEARED) || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
@@ -127,6 +140,77 @@
     if (window.HQ && HQ.sample) { memCleared = map; return; }
     try { localStorage.setItem(CLEARED, JSON.stringify(map)); } catch (e) {}
   }
+  function sentMap() {
+    if (window.HQ && HQ.sample) return {};
+    try { var o = JSON.parse(localStorage.getItem(SENT) || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+  }
+  function saveSent(map) {
+    if (window.HQ && HQ.sample) return;
+    try { localStorage.setItem(SENT, JSON.stringify(map)); } catch (e) {}
+  }
+  /* the alerts cleared on any device, as the board gave them: { "x:<key>": print } */
+  function deskCleared(board) {
+    var c = board && board.needs && board.needs.cleared;
+    return c && typeof c === "object" && !Array.isArray(c) ? c : {};
+  }
+  function boardNow() { var S = window.HQStaff; return S && S.board ? S.board() : null; }
+  function reloadDesk() { var S = window.HQStaff; return S && S.reload ? S.reload(true) : null; }
+  function saved(res) { return !!(res && res.s === 200 && res.j && res.j.ok); }
+  /* Clears to the desk: [{ key, print }]. Nothing is sent in the sample. A clear the desk took is written down
+     (SENT) and counts as held until a board asked for AFTER it is on screen; then the desk is read once more, so
+     this device's kept copy has it too (after "wait", when one is given: the row's leaving motion is not cut short by
+     that board landing). A failed post changes nothing: the copy here still hides the alert, and the next
+     refresh tries again. */
+  function pushClears(list, wait) {
+    if (!window.HQ || HQ.sample || !HQ.postJSON || !list || !list.length) return Promise.resolve(false);
+    var before = boardNow();
+    return Promise.all(list.map(function (x) {
+      asked[x.key] = x.print;
+      return HQ.postJSON("/api/staff/need", { key: x.key, choice: "clear", print: x.print, text: "Cleared" }).then(function (res) {
+        if (!saved(res)) { if (res && res.s === 400) refused[x.key] = x.print; else again[x.key] = 1; return false; }
+        if (clearedMap()[x.key] === x.print) { var sent = sentMap(); sent[x.key] = x.print; saveSent(sent); }
+        held[x.key] = { print: x.print, board: before, settled: false };
+        return true;
+      }, function () { again[x.key] = 1; return false; });
+    })).then(function (oks) {
+      if (!oks.some(Boolean)) return false;
+      var settle = function () { list.forEach(function (x) { if (held[x.key] && held[x.key].print === x.print) held[x.key].settled = true; }); };
+      var read = function () { var r = reloadDesk(); if (r && r.then) r.then(settle, settle); else settle(); };
+      if (wait && wait.then) wait.then(read, read); else read();
+      return true;
+    });
+  }
+  /* each time Home is drawn with a board: what the desk holds against what is kept here (HQLib.clearPlan) */
+  function syncCleared(board, alerts, local) {
+    if (!board || !window.HQ || HQ.sample || !L.clearPlan) return;
+    var S = window.HQStaff, heldNow = {};
+    Object.keys(held).forEach(function (k) { var h = held[k]; if (h.settled && h.board !== board) delete held[k]; else heldNow[k] = h.print; });
+    var sent = sentMap();
+    var plan = L.clearPlan({ attention: alerts, local: local, sent: sent, server: deskCleared(board), held: heldNow, fresh: !!(S && S.netAt && S.netAt()) });
+    if (plan.drop.length) { plan.drop.forEach(function (k) { delete local[k]; }); saveCleared(local); }
+    if (JSON.stringify(plan.sent) !== JSON.stringify(sent)) saveSent(plan.sent);
+    var todo = plan.push.filter(function (x) { return asked[x.key] !== x.print && refused[x.key] !== x.print; });
+    if (todo.length) pushClears(todo);
+  }
+  /* After a refresh in which the sheet, the page numbers AND the desk all answered from the network: an alert the
+     desk holds as cleared that is no longer raised at all is forgotten there ({ choice: "forget" }, only while
+     the desk still holds that print), so the same alert another day shows again on every device. Never from a
+     kept copy or a half-answered refresh (those raise fewer alerts), never in the sample. */
+  function forgetOnDesk(d) {
+    var S = window.HQStaff, board = boardNow();
+    if (!board || !window.HQ || HQ.sample || !HQ.postJSON || !L.clearGone) return;
+    if (!d || !d.loggedIn || !d.sheetOk || !d.ovOk || !lastAlerts.full) return;
+    if (!(S && S.netAt && S.netAt() >= d.startedAt)) return;
+    var gone = L.clearGone(lastAlerts.list, deskCleared(board)).filter(function (x) { return asked["f:" + x.key] !== x.print && !held[x.key]; });
+    if (!gone.length) return;
+    Promise.all(gone.map(function (x) {
+      asked["f:" + x.key] = x.print;
+      return HQ.postJSON("/api/staff/need", { key: x.key, choice: "forget", print: x.print }).then(function (res) {
+        if (!saved(res) && !(res && res.s === 400)) again["f:" + x.key] = 1;
+        return saved(res);
+      }, function () { again["f:" + x.key] = 1; return false; });
+    })).then(function (oks) { if (oks.some(Boolean)) reloadDesk(); });
+  }
   /* an alert that is no longer raised is forgotten; only once every answer is in (a half-loaded page raises fewer) */
   function forgetGone(map, alerts) {
     var live = {}, changed = false;
@@ -134,7 +218,8 @@
     Object.keys(map).forEach(function (k) { if (!live[k]) { delete map[k]; changed = true; } });
     if (changed) saveCleared(map);
   }
-  /* kept on this device, nothing sent: ✕ on one of the page's own alerts, and any Done or ✕ in the sample */
+  /* kept on this device at once: ✕ on one of the page's own alerts (the click then posts it to the desk as
+     well, pushClears), and any Done or ✕ in the sample (nothing is sent there) */
   function keepHere(x) {
     if (x.local) { var map = clearedMap(); map[x.key] = x.print; saveCleared(map); }
     else goneHere[x.key] = 1;
@@ -167,10 +252,17 @@
     var items = board && board.needs && Array.isArray(board.needs.items) ? board.needs.items : null;
     var split = L.homeSplit(items || []);
     var serverNotes = split.notes.filter(function (x) { return !goneHere[x.key]; });
-    var alerts = [];
-    try { alerts = L.attention({ sheet: sheet, ov: ov, board: board }); } catch (e) { alerts = []; }
+    var alerts = [], alertsOk = true;
+    try { alerts = L.attention({ sheet: sheet, ov: ov, board: board }); } catch (e) { alerts = []; alertsOk = false; }
     var cleared = clearedMap();
-    if (sheet && ov && board) forgetGone(cleared, alerts);
+    /* 30 Nov 2026: an attention() that threw raised nothing, which is not "every alert went away" */
+    var full = !!(sheet && ov && board && alertsOk);
+    if (full) forgetGone(cleared, alerts);
+    lastAlerts = { list: alerts, full: full };
+    /* 30 Nov 2026 (clears sync): what the desk holds against what is kept here, then ONE map of what is cleared
+       on any device (the print must still match) */
+    if (alertsOk) syncCleared(board, alerts, cleared);
+    if (L.clearedFor) cleared = L.clearedFor(alerts, cleared, deskCleared(board));
     /* the page's own alerts come after the server's notes; a duty HQ is already chasing is not said twice */
     var notes = serverNotes.concat(L.clientNotes(alerts, serverNotes, cleared));
     var qN = split.questions.length;
@@ -298,7 +390,8 @@
       return;
     }
     /* 29 Nov 2026 (Home): ✕ on one of the page's own alerts is kept on this device, and so is a notification's
-       Done or ✕ in the sample (so the row can be seen leaving): nothing is sent for either */
+       Done or ✕ in the sample (so the row can be seen leaving): the row leaves at once, without waiting for
+       the desk. 30 Nov 2026: the alert's ✕ is then posted to the desk too (below), never in the sample. */
     var here = !!nNote[key] && (act === "done" || act === "clear") && (!!x.local || !!HQ.sample);
     if (HQ.sample && !here) { nErr(key, "This is the sample: nothing is sent."); return; }
     var text = "";
@@ -308,6 +401,10 @@
     }
     b.disabled = true; nErr(key, "");
     var card = b.closest && b.closest(".needcard, .note");
+    /* 30 Nov 2026 (clears sync): the same ✕, on the desk, so the alert is gone on his other devices too. The desk
+       is read again only once the row has left (rowLeft, called in fin below). */
+    var rowLeft = null;
+    if (here && x.local && x.print && !HQ.sample) pushClears([{ key: x.key, print: x.print }], new Promise(function (done) { rowLeft = done; }));
     (here ? keepHere(x) : nSend(x, act, text)).then(function (res) {
       b.disabled = false;
       if (res && res.s === 200 && res.j && res.j.ok !== false) {
@@ -325,6 +422,7 @@
           var again = here ? null : (window.HQStaff && HQStaff.reload ? HQStaff.reload(true) : null);
           var redraw = function () { drawHome(); var N = window.HQNumbers; if (N && N.scan) N.scan(); };
           if (here) redraw(); else if (again && again.then) again.then(redraw, function () {});
+          if (rowLeft) rowLeft();
         };
         var M = window.HQMotion;
         if (M && M.done) M.done(card).then(fin, fin); else fin();
@@ -376,8 +474,16 @@
 
   function draw(quiet) { drawHome(quiet === true); drawWeek(); drawTeam(); }
 
-  /* the answers are in (and every 5 minutes): quietly, see drawHome */
-  document.addEventListener("hq:refreshed", function () { draw(true); });
+  /* the answers are in (and every 5 minutes): quietly, see drawHome. 30 Nov 2026: a clear that did not reach the
+     desk is tried again now, and the desk is told which cleared alerts went away by themselves. */
+  document.addEventListener("hq:refreshed", function (ev) { retryClears(); draw(true); forgetOnDesk(ev && ev.detail); });
+  /* 30 Nov 2026 (clears sync): coming back to HQ (he just cleared something on the other device) reads the desk
+     again when the board on screen is more than half a minute old; the full refresh keeps its 5 minutes */
+  document.addEventListener("visibilitychange", function () {
+    var S = window.HQStaff;
+    if (document.hidden || !S || !S.reload || !S.netAt || !boardNow()) return;
+    if (Date.now() - S.netAt() > 30000) S.reload();
+  });
   /* 30 Nov 2026 (speed): js/hq.js draws Home through this the moment the desk, the sheet, Instagram or the page
      numbers land, and from this device's kept copies before the shell is shown */
   window.HQPhone = { draw: function () { draw(true); } };

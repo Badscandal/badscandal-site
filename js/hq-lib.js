@@ -2811,8 +2811,53 @@
     });
     return out;
   }
+  /* 30 Nov 2026 (Luke: "if i delete notifications on my mac or on my phone it should sync across all devices").
+     A ✕ on one of the page's own alerts is kept on this device (local, at once, offline too) AND on the desk
+     (server = board.needs.cleared, { "x:<key>": print }), so it is off Home on every device.
+     clearedFor -> the map clientNotes takes: an alert raised now is cleared when its print is the one kept here
+     OR the one the desk holds. */
+  function plainMap(m) { return m && typeof m === "object" && !Array.isArray(m) ? m : {}; }
+  function alertPrints(attention) {
+    var now = {};
+    (attention || []).forEach(function (a) { if (a && a.key && a.text) now["x:" + a.key] = notePrint(a.text); });
+    return now;
+  }
+  function clearedFor(attention, local, server) {
+    var here = plainMap(local), desk = plainMap(server), now = alertPrints(attention), out = {};
+    Object.keys(now).forEach(function (k) { if (here[k] === now[k] || desk[k] === now[k]) out[k] = now[k]; });
+    return out;
+  }
+  /* What this device does about its own clears, given what the desk holds. o: { attention, local, sent, server,
+     held, fresh }. sent = the clears of this device the desk is known to have held; held = the ones posted since
+     the board on screen was asked for (it cannot show them yet); fresh = that board came from the network in
+     this visit (a kept copy proves nothing about what the desk dropped).
+       push  a clear the desk never had and whose alert still reads the same: post it (this is how the clears a
+             device made before the sync, or while offline, reach the others)
+       drop  a clear the desk held and no longer does (the alert went away by itself and another device said so,
+             or its 30 days ran out): forgotten here too, so the alert shows again everywhere
+       sent  the new "the desk has held these" map */
+  function clearPlan(o) {
+    o = o || {};
+    var local = plainMap(o.local), sent = plainMap(o.sent), server = plainMap(o.server), held = plainMap(o.held), now = alertPrints(o.attention);
+    var out = { push: [], drop: [], sent: {} };
+    Object.keys(local).forEach(function (k) {
+      var p = local[k];
+      if (typeof p !== "string" || k.indexOf("x:") !== 0) return;
+      if (server[k] === p || held[k] === p) { out.sent[k] = p; return; }
+      if (sent[k] === p) { if (o.fresh) out.drop.push(k); else out.sent[k] = p; return; }
+      if (now[k] === p) out.push.push({ key: k, print: p });
+    });
+    return out;
+  }
+  /* the desk's clears whose alert is no longer raised at all: [{ key, print }], for the page to tell the desk to
+     forget (only when every answer is fresh; js/hq-phone.js) */
+  function clearGone(attention, server) {
+    var desk = plainMap(server), now = alertPrints(attention), out = [];
+    Object.keys(desk).forEach(function (k) { if (k.indexOf("x:") === 0 && typeof desk[k] === "string" && !(k in now)) out.push({ key: k, print: desk[k] }); });
+    return out;
+  }
   /* the red number on the Home tab and the app badge: every row Home shows (questions + notifications, after
-     this device's clears). 0 = no pill. */
+     the clears). 0 = no pill. */
   function homeCount(items, attention, cleared) {
     var s = homeSplit(items);
     return s.questions.length + s.notes.length + clientNotes(attention, s.notes, cleared).length;
@@ -2859,7 +2904,7 @@
     /* HQ motion (28 Nov 2026): rolling numbers, the Release Radar flip, release day */
     odoParts: odoParts, odoPlan: odoPlan, radarParts: radarParts, releaseDay: releaseDay,
     /* Home (29 Nov 2026): questions vs notifications, the page's own alerts as notifications, the red number */
-    needGroup: needGroup, homeSplit: homeSplit, notePrint: notePrint, clientNotes: clientNotes, homeCount: homeCount,
+    needGroup: needGroup, homeSplit: homeSplit, notePrint: notePrint, clientNotes: clientNotes, homeCount: homeCount, clearedFor: clearedFor, clearPlan: clearPlan, clearGone: clearGone,
     /* Songs (29 Nov 2026): one tab, one card per song; released is a state a bot confirms */
     outStateOf: outStateOf, dayCameOf: dayCameOf, songOut: songOut, rowOutState: rowOutState, spotifyTrackOk: spotifyTrackOk, songCases: songCases, boardCases: boardCases, songIssues: songIssues, songIssue: songIssue,
     songsSections: songsSections, songFind: songFind, songCasesHtml: songCasesHtml, markReleasedBody: markReleasedBody };

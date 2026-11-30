@@ -330,7 +330,10 @@ test("board.needs counts: total = questions + notes, and the line says both", as
   assert.deepEqual([n.total, n.questions, n.notes], [5, 2, 3]);
   assert.equal(n.total, n.questions + n.notes);
   assert.equal(n.line, "2 questions · 3 notifications");
-  assert.deepEqual(Object.keys(n), ["total", "questions", "notes", "line", "byKind", "items"]);
+  /* 30 Nov 2026 (clears sync): "cleared" joined the answer on purpose: the page's own alerts Luke cleared on any
+     device ({ "x:<key>": print }, tests/hq-clear-sync.test.mjs). It is in no count. */
+  assert.deepEqual(Object.keys(n), ["total", "questions", "notes", "line", "byKind", "cleared", "items"]);
+  assert.deepEqual(n.cleared, {});
   assert.deepEqual(n.items.map((x) => x.group), ["question", "question", "note", "note", "note"]);
   for (const x of n.items) {
     assert.equal(x.type === "note", x.group === "note", x.key);

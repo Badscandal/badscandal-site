@@ -28,6 +28,9 @@
   var esc = HQ.esc;
   var KEY = "bs_hq_last_staff"; /* the last good board, kept on this device (never the sample) */
   var board = null, problem = "", tried = false, goodAt = null, loading = null;
+  /* 30 Nov 2026 (clears sync): when the board on screen last came from the network in this visit (0 = never: it
+     is this device's kept copy, or there is none) */
+  var netAt = 0;
   /* what is open / typed / in flight. Kept OUTSIDE the page so the 5-minute refresh can redraw
      without losing a half-written reply or closing what Luke opened. */
   var ui = fresh();
@@ -63,7 +66,7 @@
       if (HQ.authFail(res)) return;
       HQ.showShell();
       if (res.s !== 200 || !res.j || !Array.isArray(res.j.staff)) { failed("Couldn't load (" + res.s + ")", "Couldn't load the team's desk (" + res.s + ")."); return; }
-      board = res.j; problem = ""; goodAt = Date.now();
+      board = res.j; problem = ""; goodAt = Date.now(); netAt = goodAt;
       HQ.net("staff", null);
       HQ.keep(KEY, "", board);
       draw();
@@ -110,7 +113,7 @@
     draw();
   }
   function clear() {
-    board = null; problem = ""; tried = false; goodAt = null; ui = fresh(); fields = null; fieldsFailed = false;
+    board = null; problem = ""; tried = false; goodAt = null; netAt = 0; ui = fresh(); fields = null; fieldsFailed = false;
     $("msgText").value = ""; counter(); $("msgErr").textContent = ""; $("msgOk").textContent = "";
     $("waitList").innerHTML = $("threadList").innerHTML = $("dutyList").innerHTML = '<div class="ph"></div>';
     $("answeredList").innerHTML = ""; $("answeredCard").hidden = true;
@@ -1975,5 +1978,5 @@
   }
   bindProfiles();
 
-  window.HQStaff = { reload: reload, showKept: showKept, clear: clear, drawWorkers: drawWorkers, drawReleases: drawReleases, drawPage: drawPage, addDetails: addDetails, board: function () { return board; }, problem: function () { return problem; } };
+  window.HQStaff = { reload: reload, showKept: showKept, clear: clear, drawWorkers: drawWorkers, drawReleases: drawReleases, drawPage: drawPage, addDetails: addDetails, board: function () { return board; }, netAt: function () { return netAt; }, problem: function () { return problem; } };
 })();

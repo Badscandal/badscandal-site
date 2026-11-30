@@ -94,6 +94,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 ## In flight
 
+- **HQ clears sync across devices** (branch `hq-clear-sync`, PR pending, not live, 30 Nov 2026): clearing one of Home's own alerts on the Mac or the phone clears it on every device (a mark on the desk, returned as `board.needs.cleared`); desk notifications already did.
 
 ## Next up
 
