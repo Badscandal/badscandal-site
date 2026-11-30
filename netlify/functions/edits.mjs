@@ -18,7 +18,9 @@
 
    Netlify env (Luke adds them): GOOGLE_SA_KEY (already there), EDITS_DRIVE_FOLDER_ID, EDITS_WORKER_TOKEN,
    and for starting the worker EDITS_GCP_PROJECT, EDITS_REGION, EDITS_JOB_NAME. No key is ever logged or
-   answered. Deploy previews use their own throwaway "edits" store (Drive is the real folder). */
+   answered. Deploy previews use their own throwaway "edits" store (Drive is the real folder).
+   30 Nov 2026 (HQ speed): Luke's GETs (overview, review, stock, scores) read side by side and answer with
+   Server-Timing (blobs, drive, total, send) and packed (netlify/lib/respond.mjs); the JSON is unchanged. */
 import { getDeployStore, getStore } from "@netlify/blobs";
 import * as E from "../lib/edits.mjs";
 import * as Sample from "../lib/edits-sample.mjs";
@@ -27,6 +29,9 @@ import { COOKIE, readCookie, verifySession } from "../lib/session.mjs";
 import { SONGS } from "../lib/songs.mjs";
 import { PREFIX, parseKey } from "../lib/stats.mjs";
 import { hardBot, spDay, addDays, utcDaysFor } from "../lib/admin.mjs";
+import { dayView } from "../lib/day-index.mjs";
+import { meter, readOnce, timingPart } from "../lib/read-once.mjs";
+import { reply } from "../lib/respond.mjs";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...NO_STORE } });
@@ -54,8 +59,16 @@ async function route(req, ctx) {
   const { env, prod } = ctx;
   const url = new URL(req.url);
   const sub = url.pathname.replace(/^\/api\/edits\/?/, "").replace(/\/$/, "");
-  const store = ctx.store || (() => (prod ? getStore({ name: "edits", consistency: "strong" }) : getDeployStore({ name: "edits", consistency: "strong" })));
+  /* 30 Nov 2026 (HQ speed): the store and Drive are watched, so Luke's GETs can say where their time went
+     (Server-Timing: blobs, drive, total) and go out packed (netlify/lib/respond.mjs). Nothing is kept: every
+     read still goes to the store. */
+  const t0 = Date.now(), blobs = meter(), driveTime = meter();
+  const openStore = ctx.store || (() => (prod ? getStore({ name: "edits", consistency: "strong" }) : getDeployStore({ name: "edits", consistency: "strong" })));
+  let opened = null;
+  const store = () => opened || (opened = readOnce(openStore(), blobs, { once: false }));
   const now = ctx.now ? ctx.now() : Date.now();
+  const timing = () => [timingPart("blobs", blobs.ms, `${blobs.n} calls`), timingPart("drive", driveTime.ms, `${driveTime.n} calls`), timingPart("total", Date.now() - t0)];
+  const send = (data) => reply(req, 200, data, NO_STORE, timing());
 
   /* the cloud worker */
   if (sub === "status") {
@@ -95,15 +108,16 @@ async function route(req, ctx) {
   const root = env("EDITS_DRIVE_FOLDER_ID");
   const rawKey = env("GOOGLE_SA_KEY");
   const ready = !!(root && rawKey);
-  const drv = ready ? (ctx.drive || drive(rawKey, ctx.fetch || fetch)) : null;
+  const drv = ready ? watched(ctx.drive || drive(rawKey, ctx.fetch || fetch), driveTime) : null;
   const notReady = { drive: { ok: false, why: !rawKey ? "The Google key isn't on Netlify yet." : "The Drive folder isn't connected yet (EDITS_DRIVE_FOLDER_ID on Netlify)." } };
 
   if (sub === "overview" && req.method === "GET") {
-    const jobs = await E.listJobs(store());
+    /* the jobs (the store) and the songs (Drive) are asked for together; it was the jobs, then Drive (30 Nov 2026) */
+    const jobsP = E.listJobs(store());
     const cloud = !!E.cloudStarter(env, rawKey);
-    if (!ready) return json(200, { ...notReady, cloud, songs: [], jobs, ...options() });
-    const songs = await E.songsWithTimings(drv, root, TITLES);
-    return json(200, { drive: { ok: true }, cloud, songs, jobs, ...options() });
+    if (!ready) return send({ ...notReady, cloud, songs: [], jobs: await jobsP, ...options() });
+    const [jobs, songs] = await Promise.all([jobsP, E.songsWithTimings(drv, root, TITLES)]);
+    return send({ drive: { ok: true }, cloud, songs, jobs, ...options() });
   }
   if (sub === "jobs" && req.method === "GET") return json(200, { jobs: await E.listJobs(store()) });
   if (!ready) return json(503, { error: notReady.drive.why, ...notReady });
@@ -117,7 +131,7 @@ async function route(req, ctx) {
   }
   if (sub === "review" && req.method === "GET") {
     const { items } = await E.reviewList(store(), drv, root, now);
-    return json(200, { items });
+    return send({ items });
   }
   if (sub.startsWith("preview/") && req.method === "GET") {
     const fileId = sub.slice("preview/".length);
@@ -136,30 +150,42 @@ async function route(req, ctx) {
   if (sub === "decide" && req.method === "POST") return json(200, await E.decide(store(), drv, root, await readBody(req), now));
   if (sub === "undo" && req.method === "POST") return json(200, await E.undo(store(), drv, await readBody(req), now));
   if (sub === "stock" && req.method === "GET") {
-    const [songs, report, movies] = await Promise.all([
+    /* the films are counted beside the songs, not after them (30 Nov 2026) */
+    const [songs, report, films] = await Promise.all([
       E.songsWithTimings(drv, root, TITLES),
       store().get("stock.json", { type: "json" }).catch(() => null),
-      drv.path(root, E.FOLDERS.movies),
+      drv.path(root, E.FOLDERS.movies).then(async (movies) => (movies ? (await drv.list(movies, { extra: "mimeType != 'application/vnd.google-apps.folder'" })).length : 0)),
     ]);
-    const films = movies ? (await drv.list(movies, { extra: "mimeType != 'application/vnd.google-apps.folder'" })).length : 0;
-    return json(200, E.stockView(report, songs, films));
+    return send(E.stockView(report, songs, films));
   }
   if (sub === "scores" && req.method === "GET") {
-    const decisions = await E.decisionLog(store(), now);
-    const stats = ctx.stats ? ctx.stats() : prod ? getStore("stats") : getDeployStore("stats");
+    /* 30 Nov 2026 (HQ speed): the decisions and the visits are read together, and a FINISHED day's visit keys come
+       from its index, one get instead of a list (netlify/lib/day-index.mjs; the same keys /api/admin reads). It
+       was three reads in a row, then 31 lists. A store handed in by a test is listed as before (no scope). */
+    const decisionsP = E.decisionLog(store(), now);
+    const stats = dayView(ctx.stats ? ctx.stats() : prod ? getStore("stats") : getDeployStore("stats"),
+      { scope: ctx.stats ? ctx.statsScope || "" : prod ? "production" : "preview", now, after: ctx.after || null, meter: blobs });
     const today = spDay(now), days = [];
     for (let i = 29; i >= 0; i--) days.push(addDays(today, -i));
-    const lists = await Promise.all(utcDaysFor(days).map(async (d) => ((await stats.list({ prefix: PREFIX + d + "/" })).blobs || []).map((b) => parseKey(b.key)).filter(Boolean)));
+    const [decisions, lists] = await Promise.all([decisionsP, Promise.all(utcDaysFor(days).map(async (d) => (await stats.day(PREFIX, d, parseKey)).filter(Boolean)))]);
     const events = lists.flat().filter((e) => e.src === "edits" && !hardBot(e));
-    return json(200, E.scoresView(decisions, events));
+    return send(E.scoresView(decisions, events));
   }
   return json(404, { error: "Not found" });
+}
+
+/* the same Drive client with every call timed (the methods and their answers are untouched) */
+function watched(drv, m) {
+  const out = {};
+  for (const k of Object.keys(drv)) out[k] = typeof drv[k] === "function" ? (...a) => m.track(drv[k](...a)) : drv[k];
+  return out;
 }
 
 function options() {
   return { styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, reasons: E.REASONS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
 }
 
-export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production" });
+export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production",
+  after: context && typeof context.waitUntil === "function" ? (p) => { try { context.waitUntil(p); } catch {} } : null });
 
 export const config = { path: "/api/edits/*" };

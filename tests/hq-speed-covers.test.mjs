@@ -165,7 +165,9 @@ test("Upcoming: the song page's cover first, else the Artwork copy (small, then 
 
 test("opening HQ draws this device's last good copies at once, then the fresh answers replace them", () => {
   const hq = read("js/hq.js"), st = read("js/hq-staff.js");
-  assert.ok(hq.indexOf("drawKept();\n    refresh();") > 0, "the kept copies before the network is asked");
+  /* 30 Nov 2026 (speed): the shell is now shown BETWEEN the two (the copies are drawn while it is still hidden,
+     so the page comes on already drawn): it was "drawKept();\n    refresh();". Still the copies before the network. */
+  assert.ok(hq.indexOf("drawKept();\n    if (known) showShell();\n    refresh();") > 0, "the kept copies before the network is asked");
   assert.match(hq, /function drawKept\(\) \{\n    if \(sample\) return;/);
   assert.match(hq, /"updating…"/);
   assert.match(st, /function showKept\(\) \{\n    if \(board \|\| HQ\.sample\) return false;/);
@@ -233,9 +235,14 @@ test("the page's read answers with a copy up to 15 minutes old and reads the she
 
 test("the board reads side by side and says where the time went (Server-Timing)", () => {
   const fn = read("netlify/functions/staff.mjs");
-  assert.match(fn, /const \[desk, hqAns, pageBuilds\] = await Promise\.all\(\[/);
-  assert.match(fn, /const \[auto, accountHealth\] = await Promise\.all\(\[/);
-  assert.match(fn, /"Server-Timing": Object\.entries\(lap\)/);
-  assert.match(fn, /hqLoader\(st, later\)\(\)/);
-  assert.match(read("netlify/functions/hq.mjs"), /fresh: url\.searchParams\.get\("fresh"\) === "1", later \}/);
+  /* 30 Nov 2026 (HQ speed, Luke: "make the whole hq app faster"): the board's reads were two rounds side by side
+     (the desk, the sheet and the song pages, THEN the cards and the account health). They are ONE round now, so the
+     two lines this test pinned are one; the Server-Timing header is written by reply() (netlify/lib/respond.mjs)
+     and /api/hq/data hands loadHq a stopwatch too. What it shows is measured in tests/hq-speed-server.test.mjs. */
+  assert.match(fn, /const all = Promise\.all\(\[deskP, timed\("sheet", hqLoader\(view, later, part\)\(\)\.catch\(\(\) => null\)\), pagesP,/);
+  assert.match(fn, /timed\("auto", C\.boardAuto\(view\.desk, now, deskP\)/);
+  assert.match(fn, /timed\("health", loadReport\(\{ store: view\.desk, ig, now, builds: pagesP \}\)/);
+  assert.match(fn, /const \[desk, hqAns, pageBuilds, auto, accountHealth\] = await r\.all;/);
+  assert.match(fn, /return reply\(req, 200, body, NO_STORE, timing\);/);
+  assert.match(read("netlify/functions/hq.mjs"), /fresh: url\.searchParams\.get\("fresh"\) === "1", later, timing: part \}/);
 });

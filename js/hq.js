@@ -6,6 +6,10 @@
    The staff desk (/api/staff/board: Team's bot cards, Messages) is js/hq-staff.js.
    Speed: the answers are asked for at the same time and each section is drawn the moment its own
    answer arrives, Today first. ?sample=1 = made-up numbers everywhere, under the SAMPLE banner.
+   30 Nov 2026 (Luke: "make the whole hq app faster"): opening asks only for what the view on screen needs:
+   the desk and the sheet first, then Instagram and the page numbers. Home is drawn the moment each of them
+   lands (it used to wait for every answer, the Pages numbers included). The Pages numbers, the other
+   workspaces, the Edits and the Profiles pictures are asked for when their view is shown (see warmLater).
    The page still can't change an ad, a post, the sheet or any money. The ONLY things it writes
    (11 Nov 2026, js/hq-staff.js) are Luke's own messages on the board, the bots' key switch and the
    release pipeline (a release's files and details, sending it, its date, its steps) on the desk. */
@@ -175,7 +179,7 @@
   /* Logging out forgets the numbers kept on this device too (every bs_hq_last_* and bs_hq_seen):
      without a session, even offline, the page must not show the last numbers again. */
   function forget() {
-    sheet = null; ov = null; curSeen = null; sinceShown = false; net = {};
+    sheet = null; ov = null; ig = null; warmed = false; curSeen = null; sinceShown = false; net = {};
     if (window.HQStaff) window.HQStaff.clear();
     try {
       var gone = [];
@@ -218,11 +222,15 @@
   function start() {
     started = true;
     /* never a blank black page: a device that has numbers kept (so it was logged in) gets the shell
-       at once with placeholders; a first visit sees "Loading…" until the first answer says who it is */
-    if (kept("bs_hq_last_sheet") || kept("bs_hq_last_ov") || kept("bs_hq_last_staff")) showShell(); else $("boot").hidden = false;
+       at once; a first visit sees "Loading…" until the first answer says who it is */
+    var known = !!(kept("bs_hq_last_sheet") || kept("bs_hq_last_ov") || kept("bs_hq_last_staff"));
+    if (!known) $("boot").hidden = false;
     $("sample").hidden = !sample;
     syncRangeSelects();
+    /* 30 Nov 2026 (speed): the kept copies are drawn BEFORE the shell is shown, Home included, so the page comes
+       on already drawn and has its entrance once (it used to come on as placeholders and be filled in after) */
     drawKept();
+    if (known) showShell();
     refresh();
     clearInterval(timer);
     timer = setInterval(function () { if (!document.hidden) refresh(); }, EVERY);
@@ -243,7 +251,28 @@
     if (ks && !sheet && ks.j.connected) { sheet = ks.j; any = true; try { drawSheet(); } catch (e) { drewBadly("the kept sheet", e); } }
     if (ko && !ov) { ov = ko.j; any = true; try { drawOverview(); } catch (e) { drewBadly("the kept page numbers", e); } }
     if (window.HQStaff && window.HQStaff.showKept) { try { if (window.HQStaff.showKept()) any = true; } catch (e) { drewBadly("the kept desk", e); } }
-    if (any) $("when").textContent = "updating…";
+    /* 30 Nov 2026: the last Instagram read too (Home's best post), and Home itself: it is drawn from these copies */
+    var ki = kept("bs_hq_last_ig");
+    if (ki && !ig) { ig = ki.j; any = true; try { drawInstagram(); } catch (e) { drewBadly("the kept Instagram read", e); } }
+    if (any) { $("when").textContent = "updating…"; drawHome(); }
+  }
+  /* 30 Nov 2026 (speed): Home (js/hq-phone.js) is drawn the moment an answer it uses has been drawn: the desk
+     (questions, notifications), the sheet (followers), Instagram (the best post), the page numbers (alerts,
+     covers). It used to be drawn only once EVERY answer of the refresh was back, so Home waited for the slowest
+     one. A draw with nothing new changes nothing on the page (HQPhone.draw is quiet). "hq:landed" tells
+     js/hq-motion.js that the first numbers are on the page. */
+  function drawHome() {
+    var P = window.HQPhone;
+    if (P && P.draw) { try { P.draw(); } catch (e) { drewBadly("Home", e); } }
+  }
+  function landed() {
+    drawHome();
+    try { document.dispatchEvent(new CustomEvent("hq:landed")); } catch (e) {}
+  }
+  /* which view is on screen: a tab's id, or "workspace" while Social Farm or Label covers the tabs */
+  function viewNow() {
+    var b = document.body;
+    return b.classList.contains("ws-on") ? "workspace" : (b.getAttribute("data-view") || "today");
   }
   /* every 5 minutes while the page is on screen; coming back after longer than that refreshes at once */
   document.addEventListener("visibilitychange", function () { if (!document.hidden && started && Date.now() - lastRefresh > EVERY) refresh(); });
@@ -264,7 +293,36 @@
       var loggedIn = dataOkAt >= startedAt && $("login").hidden;
       try { document.dispatchEvent(new CustomEvent("hq:refreshed", { detail: { loggedIn: loggedIn, startedAt: startedAt } })); } catch (e) {}
     };
-    return Promise.all([loadInstagram(), loadSheet(), loadOverview(), window.HQPages ? window.HQPages.reload() : null, window.HQStaff ? window.HQStaff.reload() : null]).then(after, after);
+    /* 30 Nov 2026 (speed): only what the view on screen needs, in the order Home needs it: the desk and the
+       sheet first (questions, notifications, followers), Instagram and the page numbers right after. The Pages
+       numbers (/api/admin/data, the slowest answer) are asked for only while Pages is on screen, and then first
+       (a link straight to #pages); otherwise they are marked old and asked for when Pages is shown. */
+    var P = window.HQPages, view = viewNow(), asks = [];
+    if (P && view === "pages") asks.push(P.reload()); else if (P && P.stale) P.stale();
+    asks.push(window.HQStaff ? window.HQStaff.reload() : null, loadSheet());
+    /* while Social Farm or Label covers the tabs, the desk and the sheet are still asked for at once (the login,
+       the red number, the app's badge); Instagram and the page numbers, which only the covered tabs read, go
+       once those two are back, so they are not beside what the workspace itself is asking for */
+    if (view === "workspace") {
+      var rest = function () { return Promise.all([loadInstagram(), loadOverview()]); };
+      return Promise.all(asks).then(rest, rest).then(after, after).then(warmLater);
+    }
+    asks.push(loadInstagram(), loadOverview());
+    return Promise.all(asks).then(after, after).then(warmLater);
+  }
+  /* Once, after the first answers are drawn and the browser has nothing to do: the Pages numbers, so the tab
+     opens on fresh numbers. Never beside the first requests, not on a connection set to save data, and not
+     while another workspace covers the tabs. */
+  var warmed = false;
+  function warmLater() {
+    if (warmed || !started || $("shell").hidden) return;
+    warmed = true;
+    var go = function () {
+      var P = window.HQPages, c = navigator.connection;
+      if (!P || !P.warm || !started || $("shell").hidden || (c && c.saveData) || viewNow() === "workspace") return;
+      P.warm();
+    };
+    if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1200);
   }
 
   /* ---------- the last good numbers, kept on this device for offline ("as of <time>") ---------- */
@@ -307,7 +365,7 @@
       $("sample").hidden = !sample;
       if (res.s !== 200) {
         var old = kept("bs_hq_last_sheet");
-        if (old) { sheet = old.j; drawSheet(); }
+        if (old) { sheet = old.j; drawSheet(); landed(); }
         sheetProblem = "Couldn't load (" + res.s + ")";
         netState("sheet", "Couldn't load the sheet numbers (" + res.s + ").", old && old.at);
         return;
@@ -320,13 +378,14 @@
       sheet = res.j;
       keep("bs_hq_last_sheet", "", sheet);
       drawSheet();
+      landed();
     }).catch(function (e) {
       if (answered) { drewBadly("the sheet", e); return; }
       /* no answer at all (offline, or the request died): ALWAYS show the shell, with the last good
          numbers if this device has them, else the "Offline · no numbers saved" line. Never black. */
       var old = kept("bs_hq_last_sheet");
       showShell();
-      if (old && !sheet) { sheet = old.j; drawSheet(); }
+      if (old && !sheet) { sheet = old.j; drawSheet(); landed(); }
       netState("sheet", "offline", old && old.at);
     });
   }
@@ -367,6 +426,7 @@
       keep("bs_hq_last_ov", q, ov);
       $("when").textContent = (sample ? "sample · " : "live · ") + hhmm(Date.now()) + " SP";
       drawOverview();
+      landed();
     }).catch(function (e) {
       showShell();
       if (answered) { drewBadly("the page numbers", e); return; }
@@ -591,9 +651,10 @@
   function outDay(it) { var on = it.out && String(it.out.on || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(on || "") ? on : it.date; }
   function songCover(it) {
     var p = it.page, v = it.release, s = it.song;
-    if (p && p.cover) return '<img class="cover" src="' + esc(p.cover) + '" alt="">';
-    if (v && v.artworkUrl) return '<img class="cover rcover" src="' + esc(L.artworkThumb(v.artworkUrl)) + '" data-art="' + esc(v.artworkUrl) + '" alt="" decoding="async">';
-    return s && s.cover ? '<img class="cover" src="' + esc(s.cover) + '" alt="">' : "";
+    /* 30 Nov 2026 (speed): a cover is fetched when its card is near the screen, not while Songs is hidden */
+    if (p && p.cover) return '<img class="cover" src="' + esc(p.cover) + '" alt="" loading="lazy" decoding="async">';
+    if (v && v.artworkUrl) return '<img class="cover rcover" src="' + esc(L.artworkThumb(v.artworkUrl)) + '" data-art="' + esc(v.artworkUrl) + '" alt="" loading="lazy" decoding="async">';
+    return s && s.cover ? '<img class="cover" src="' + esc(s.cover) + '" alt="" loading="lazy" decoding="async">' : "";
   }
   /* whose song it is (v2, 11 Nov 2026, Luke: "the current songs section should include if the song is a
      collaborative release with a label like magic and the split of the song"): from the team's desk; not
@@ -723,7 +784,11 @@
      Disconnect, and our own accounts. */
   var ig = null, igMsg = "", igBusy = false;
   function loadInstagram() {
-    return getJSON("/api/hq/instagram" + (sample ? "?sample=1" : "")).then(function (res) { if (res.s === 200) ig = res.j; drawInstagram(); }, function () { drawInstagram(); });
+    return getJSON("/api/hq/instagram" + (sample ? "?sample=1" : "")).then(function (res) {
+      if (res.s === 200) { ig = res.j; keep("bs_hq_last_ig", "", ig); }
+      drawInstagram();
+      if (res.s === 200) landed(); /* Home's best post */
+    }, function () { drawInstagram(); });
   }
   function drawInstagram() {
     var box = $("igBox"); if (!box) return;
@@ -956,7 +1021,7 @@
     },
     /* the staff desk answered (or was cleared): Today's attention, the site-check line and Data health read it.
        29 Nov 2026 (Songs): the Out cards come from the desk too, so they are drawn again whatever else has answered. */
-    boardChanged: function () { drawSongs(); if (sheet || ov) drawBriefing(); drawDataHealth(); drawPickDot(); if (!staffBoard()) drawLive(); },
+    boardChanged: function () { drawSongs(); if (sheet || ov) drawBriefing(); drawDataHealth(); drawPickDot(); if (!staffBoard()) drawLive(); landed(); },
     /* js/hq-pages.js fills the picker: the dot follows the page it opens on */
     pickDot: drawPickDot,
     overview: function () { return ov; }, instagram: function () { return ig; } };

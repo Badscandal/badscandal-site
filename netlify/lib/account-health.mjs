@@ -668,18 +668,19 @@ export async function deliverHealth(store, now, roster, report, prev) {
   return { sent, snapshot: next };
 }
 
+/* 30 Nov 2026 (HQ speed): the four reads go out side by side (they went one after another, four round trips for
+   things that don't depend on each other). builds may be the song pages still on their way. */
 export async function loadReport({ store, ig, now, builds, igUnread }) {
-  const growth = await S.listGrowth(store, now, 3);
-  const checks = await listChecks(store);
-  let igPosts = [], igState = null, unread = !!igUnread;
-  if (ig && !unread) {
-    try {
-      const v = await ig.get("posts.json", { type: "json" });
-      igPosts = Array.isArray(v) ? v : [];
-    } catch { unread = true; igPosts = []; }
-    try { igState = await ig.get("state.json", { type: "json" }); } catch { igState = null; }
-  }
-  return evaluate({ now, growth, checks, igPosts, igUnread: unread, igState, builds: builds || [] });
+  let unread = !!igUnread;
+  const useIg = !!ig && !unread;
+  const [growth, checks, igPosts, igState, pages] = await Promise.all([
+    S.listGrowth(store, now, 3),
+    listChecks(store),
+    useIg ? ig.get("posts.json", { type: "json" }).then((v) => (Array.isArray(v) ? v : []), () => { unread = true; return []; }) : [],
+    useIg ? ig.get("state.json", { type: "json" }).catch(() => null) : null,
+    builds,
+  ]);
+  return evaluate({ now, growth, checks, igPosts, igUnread: unread, igState, builds: pages || [] });
 }
 
 export async function runAccountHealth({ desk, ig, now, roster, builds }) {

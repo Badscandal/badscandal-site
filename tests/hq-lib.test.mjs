@@ -72,7 +72,8 @@ test("install manifest: name, full screen, own icons (new -v1 files), scope /hq 
 function sw() {
   const handlers = {};
   const ctx = { self: { addEventListener: (t, f) => { handlers[t] = f; }, skipWaiting() {}, clients: { claim() {} } }, location: { origin: "https://badscandal.com" },
-    caches: { open: async () => ({ addAll: async () => {}, put: async () => {} }), keys: async () => [], match: async () => null, delete: async () => true },
+    /* 30 Nov 2026 (speed): the helper reads the cache it opened (cache.match), not caches.match() */
+    caches: { open: async () => ({ addAll: async () => {}, put: async () => {}, match: async () => undefined }), keys: async () => [], match: async () => null, delete: async () => true },
     fetch: async () => new Response("ok"), setTimeout: () => 0, clearTimeout: () => {}, Response, URL, Promise };
   ctx.self.location = ctx.location;
   vm.runInNewContext(readFileSync(new URL("../hq-sw.js", import.meta.url), "utf8"), ctx);

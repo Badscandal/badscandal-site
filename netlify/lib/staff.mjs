@@ -4889,9 +4889,17 @@ export async function saveContentIdeas(store, now, a) {
   return { saved: true, ...contentIdeasView({ latest: row }), shown_on: "badscandal.com/hq, Growth" };
 }
 
+/* 30 Nov 2026 (HQ speed): ONE round of reads, side by side (it was two rounds: the profiles, the ideas, the cases
+   and the marks waited for the roster for no reason). Only "who used the desk" and "who read" need the roster's
+   names; on a store that reads each blob once (netlify/lib/read-once.mjs) they are asked for at once under the
+   built-in names, so they are usually on their way before the roster is back (a name that isn't on the stored
+   roster costs one read nobody uses; a stored name that isn't built in is read when the roster arrives). */
+const markerKey = (kind, name) => `${kind}/${low(name).replace(/[^a-z0-9]/g, "")}.json`;
 export async function loadDesk(store, now) {
-  const [roster, updates, messages, cardsDoc, config, releases, sightings] = await Promise.all([getRoster(store), listUpdates(store, now, 3), listMessages(store, now, 2), readDoc(store, "cards.json", {}), getConfig(store), listReleases(store), getSightings(store)]);
-  const [seen, read, profiles, ideasDoc, disputesDoc, doneDoc] = await Promise.all([getSeen(store, roster), getRead(store, roster), getProfiles(store), readDoc(store, IDEAS_KEY, {}), readDoc(store, CASES_KEY, { items: [] }), readDoc(store, NEED_DONE_KEY, { marks: {} })]);
+  const rosterP = getRoster(store);
+  if (store && store.readsOnce) for (const n of botNames(DEFAULT_ROSTER).concat("Claude")) for (const kind of ["seen", "read"]) readDoc(store, markerKey(kind, n), null).catch(() => {});
+  const [roster, updates, messages, cardsDoc, config, releases, sightings, seen, read, profiles, ideasDoc, disputesDoc, doneDoc] = await Promise.all([rosterP, listUpdates(store, now, 3), listMessages(store, now, 2), readDoc(store, "cards.json", {}), getConfig(store), listReleases(store), getSightings(store),
+    rosterP.then((r) => getSeen(store, r)), rosterP.then((r) => getRead(store, r)), getProfiles(store), readDoc(store, IDEAS_KEY, {}), readDoc(store, CASES_KEY, { items: [] }), readDoc(store, NEED_DONE_KEY, { marks: {} })]);
   const disputes = disputesDoc.data && Array.isArray(disputesDoc.data.items) ? disputesDoc.data.items : [];
   const needsDone = doneDoc.data && doneDoc.data.marks && typeof doneDoc.data.marks === "object" ? { marks: doneDoc.data.marks } : { marks: {} };
   return { roster, updates, messages, cards: cardsDoc.data || {}, seen, read, config, releases, sightings, profiles, disputes, contentIdeas: ideasDoc.data || {}, needsDone };

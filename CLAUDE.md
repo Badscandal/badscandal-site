@@ -2593,6 +2593,41 @@ Luke: make /hq "look modern and cool", the CRT wordmark out ("it looks cheap"). 
 
 
 
+## HQ speed, the page's side (30 Nov 2026, branch `hq-speed-page`)
+
+Luke: "make the whole hq app faster some things are slow to load". Opening HQ used to ask for everything at once
+whatever tab was up, and Home (`#phoneHome`) was drawn only on `hq:refreshed`, i.e. when the SLOWEST answer was back.
+* **What opening asks for** (`refresh()` in js/hq.js): the desk and the sheet first, then Instagram and the page
+  numbers (`/api/staff/board`, `/api/hq/data`, `/api/hq/instagram`, `/api/admin/overview`), and nothing else. A link
+  straight to `#pages` asks for `/api/admin/data` first. While Social Farm or Label covers the tabs, Instagram and
+  the page numbers go only once the desk and the sheet are back.
+* **Asked for when their view is shown, one request each:** the Pages numbers (`/api/admin/data`: `hq:view` with
+  tab `pages`; `HQPages.reload()` off the tab only marks them out of date; `HQPages.warm()` once after the first
+  refresh, in `requestIdleCallback`, not with Save-Data); a workspace (`/api/staff/workspace`, only while `#wsBody`
+  is on screen: `HQWorkspace.need()`; a card opens from the answer already here); the Edits (`once(path)` shares a
+  request in flight; the Farm side asks only for the red count); `/api/staff/fields` (only while a New song form
+  waits for it); the two full-size Profiles previews (`profSeen`, `?view=1`, lazy, sized). Every `<img>` the
+  scripts draw is `loading="lazy" decoding="async"`; `pSrc()` gives Luke's uploads ONE address (`?view=1`).
+* **Edits previews:** a `<video>` gets its `src` only when its card is half on screen AND the Edits side is shown
+  (`shown()`); no IntersectionObserver = none until tapped; the overview landing after the list redraws only
+  `#edTop` (a full redraw dropped videos that were loading and asked for them again).
+* **Kept copies first:** `start()` draws them BEFORE the shell is shown (sheet, page numbers, desk, the last
+  Instagram read `bs_hq_last_ig`), Home included, so the page comes on drawn. Pages draws `bs_hq_last_pages` at
+  once (`keptFirst`), is not dimmed for a quiet read, and is not redrawn when the fresh numbers are the same.
+* **Home as each answer lands:** `landed()` in js/hq.js (after the sheet, Instagram, the page numbers, and in
+  `HQ.boardChanged`) calls `HQPhone.draw()` and fires `hq:landed`. A QUIET draw with the same HTML leaves the page
+  alone (`drawHome(quiet)`); a tap always draws. js/hq-motion.js takes "the first numbers" from the first
+  `hq:landed` (else the first `hq:refreshed`), so nothing replays when the last answer is in.
+* **Script delivery:** hq.html names the 15 scripts as `<link rel="preload" as="script">` in the head (the tags are
+  the page's last lines, so they were only asked for once all 200 KB had arrived); keep the two lists in step
+  (tested). `hq-sw.js`: ONE cache opened at start and read directly (no `caches.match()`); a copy is written only
+  when its ETag changed and `KEEP_MS` (4 s) after it was answered, never while the page loads; a new worker sweeps
+  the scripts of an earlier hash. Cache name still `bs-hq-v21`. The live "240 ms per script" was not reproducible
+  on the bench (2 to 5 ms): measure it again on the live site after a deploy.
+* Tests: `tests/hq-speed-page.test.mjs` (the page's own scripts in a made-up page with a fetch that writes down
+  every address), three in `tests/hq-motion.test.mjs`. Measuring: scratch scripts `serve.mjs` / `measure.mjs`
+  (headless Chrome over CDP, a delay per endpoint) are NOT in the repo.
+
 ## Home (29 Nov 2026, branch `hq-home`)
 
 Luke: Needs you becomes **Home**; "some things are not questions so they should appear as notifications"; fans and
@@ -2673,3 +2708,15 @@ released means it's out bots should be able to trigger that". Spec + plan `docs/
 * **Bots update the cards:** any bot may `release_fill` the un-owned pack fields (artwork, visualiser, canvas, store
   details, pitch notes…); `S.LUKE_FIELDS` (deal, split, label, distributor, wav, lyrics, his switches) and the title and
   release day stay Luke's (`propose_release`). Connector 1.25.0.
+
+## HQ speed, the server (30 Nov 2026, branch `hq-speed`)
+
+Luke: "make the whole hq app faster". Board, `needsDesk`, `loadHq`, overview, data and the Edits GETs start every
+independent read at once; `netlify/lib/read-once.mjs` = one read per blob per request (never kept past the request, so
+the next board after a POST always reads the store); `netlify/lib/day-index.mjs` keeps a finished UTC day's visit and
+Meta-health keys as one blob (`idx/ev|mh/<day>.json` in `stats`, written in the background by GETs, deleted by
+`rollup.mjs` with the raw keys, never past 80 days) so only today's prefixes are listed; São Paulo day/hour looked up
+once per quarter hour; Drive folder ids kept 10 min per warm function. Big JSON answers are packed in the function
+(`netlify/lib/respond.mjs`: Brotli/gzip by Accept-Encoding over 1 KB, `Vary`; plain otherwise — Netlify did not
+compress function output). `Server-Timing` (blobs, meta, google, fx, drive, total, send) on board, hq/data, overview,
+data, Edits. No whole-response cache; Meta's one-hour cache unchanged. Harness: `node tests/fixtures/hq-speed-harness.mjs`.

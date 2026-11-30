@@ -45,6 +45,20 @@ const timeFmt = new Intl.DateTimeFormat("en-GB", {
 
 export const spDay = (ts) => dayFmt.format(ts);
 export const spHour = (ts) => parseInt(hourFmt.format(ts), 10) % 24;
+/* The same two answers for the sums below, without asking the calendar for every visit (30 Nov 2026, HQ speed:
+   on the 7-day overview spDay alone was nearly half of the work, 5 sums x every visit). Every clock in the
+   world is a whole number of quarter hours from UTC, so all the moments inside one UTC quarter hour share
+   their São Paulo day and hour: asked once per quarter hour, remembered. The answers are spDay's and spHour's. */
+const QUARTER = 15 * 60 * 1000, quarters = new Map();
+function spAt(ts) {
+  const q = Math.floor(ts / QUARTER);
+  let v = quarters.get(q);
+  if (!v) {
+    if (quarters.size > 120000) quarters.clear();
+    quarters.set(q, (v = { day: spDay(ts), hour: spHour(ts) }));
+  }
+  return v;
+}
 export function spTime(ts) {
   const p = Object.fromEntries(timeFmt.formatToParts(ts).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
@@ -243,7 +257,7 @@ export function summarize(events, days, page, opts = {}) {
   for (const e of events) {
     if (!e || e.page !== page || !e.ts) continue;
     if (opts.until && e.ts > opts.until) continue;
-    const d = spDay(e.ts);
+    const d = spAt(e.ts).day;
     if (!keep.has(d)) continue;
     e.spDay = d;
     mine.push(e);
@@ -268,7 +282,7 @@ export function summarize(events, days, page, opts = {}) {
       visitors.add(e.visitor);
       s.days[e.spDay].v++;
       (dayVisitors[e.spDay] || (dayVisitors[e.spDay] = new Set())).add(e.visitor);
-      s.hours[spHour(e.ts)].v++;
+      s.hours[spAt(e.ts).hour].v++;
       bucket(s.ads, adKey(e)).v++;
       bucket(s.countries, e.country).v++;
       if (e.city && e.city !== "-") {
@@ -287,7 +301,7 @@ export function summarize(events, days, page, opts = {}) {
       tapVisitors.add(c.visitor);
       s.taps++;
       s.days[c.spDay].t++;
-      s.hours[spHour(c.ts)].t++;
+      s.hours[spAt(c.ts).hour].t++;
       bucket(s.ads, adKey(e)).t++;
       bucket(s.countries, e.country).t++;
       bucket(s.apps, appLabel(e)).t++;

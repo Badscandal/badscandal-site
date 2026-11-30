@@ -35,7 +35,15 @@ export class DriveError extends Error {
 
 /* One token per warm function per scope; a token is reused until 5 minutes before it runs out. */
 const tokens = new Map();
-export function forgetTokens() { tokens.clear(); }
+/* Where a folder is (30 Nov 2026, HQ speed): looking "1 Review" or "0 Songs" up under the root is a call to
+   Google on every request, for an id that only changes when someone deletes the folder. A warm function keeps
+   the ids it FOUND for 10 minutes (never "not there", and never a folder it was asked to make: approving an
+   edit still looks its folders up). Any 404 or 403 from Drive forgets them all, so a moved folder costs one
+   failed request at most. Kept per fetch, so a test's own fetch never sees another test's folders. */
+export const PATH_KEEP_MS = 10 * 60 * 1000;
+const paths = new WeakMap();
+const pathsFor = (fetchImpl) => { let m = paths.get(fetchImpl); if (!m) paths.set(fetchImpl, (m = new Map())); return m; };
+export function forgetTokens() { tokens.clear(); const m = paths.get(fetch); if (m) m.clear(); }
 
 export async function accessToken(rawKey, scope = DRIVE_SCOPE, fetchImpl = fetch, now = Date.now()) {
   const sa = parseKey(rawKey || "");
@@ -68,6 +76,7 @@ export function drive(rawKey, fetchImpl = fetch) {
     } catch (e) {
       throw new DriveError(e?.name === "TimeoutError" ? "Google Drive didn't answer in time" : "Couldn't reach Google Drive");
     }
+    if (res.status === 404 || res.status === 403) pathsFor(fetchImpl).clear();
     if (res.status === 404) throw new DriveError(what + " wasn't found, or isn't shared with " + email, 404);
     if (res.status === 403) throw new DriveError("The folder isn't shared with " + email + " as Editor", 403);
     if (!res.ok && res.status !== 206) throw new DriveError(what + " failed (HTTP " + res.status + ")");
@@ -115,11 +124,14 @@ export function drive(rawKey, fetchImpl = fetch) {
 
   /* A path like "2 Approved/touch-me" under the root folder. */
   async function path(rootId, p, make = false) {
+    const kept = pathsFor(fetchImpl), k = rootId + "|" + p, hit = make ? null : kept.get(k);
+    if (hit && Date.now() - hit.at < PATH_KEEP_MS) return hit.id;
     let id = rootId;
     for (const part of String(p).split("/").filter(Boolean)) {
       id = await child(id, part, make);
       if (!id) return null;
     }
+    if (!make) kept.set(k, { id, at: Date.now() });
     return id;
   }
 

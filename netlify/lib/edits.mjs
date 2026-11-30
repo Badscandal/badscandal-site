@@ -266,9 +266,10 @@ export async function songsWithTimings(drv, rootId, titles = {}) {
   if (!songsId) return [];
   const folders = (await drv.folders(songsId)).filter((f) => SLUG_RE.test(f.name));
   const hits = new Set();
-  for (let i = 0; i < folders.length; i += 40) {
-    for (const f of await drv.named(folders.slice(i, i + 40).map((x) => x.id), "timings.json")) for (const p of f.parents || []) hits.add(p);
-  }
+  /* 40 folders per question; the questions go out together (30 Nov 2026: they went one after another) */
+  const asks = [];
+  for (let i = 0; i < folders.length; i += 40) asks.push(drv.named(folders.slice(i, i + 40).map((x) => x.id), "timings.json"));
+  for (const found of await Promise.all(asks)) for (const f of found) for (const p of f.parents || []) hits.add(p);
   return folders.filter((f) => hits.has(f.id)).map((f) => ({ slug: f.name, title: titles[f.name] || f.name })).sort((a, b) => a.title.localeCompare(b.title));
 }
 
@@ -322,24 +323,23 @@ export async function reviewList(store, drv, rootId, now, { maxReads = 12 } = {}
   const folder = await drv.path(rootId, FOLDERS.review);
   if (!folder) return { items: [], folder: null };
   const items = groupReview(await drv.list(folder));
-  let reads = 0;
-  for (const it of items) {
-    const told = await store.get("edit/" + it.id + ".json", { type: "json" }).catch(() => null);
-    let recipe = told && told.recipe && told.recipe.style ? told.recipe : null;
-    if (!recipe) {
-      const kept = await store.get("recipe/" + it.id + ".json", { type: "json" }).catch(() => null);
-      if (kept) recipe = kept;
-      else if (it.json && reads < maxReads) {
-        reads++;
-        try { recipe = cleanRecipe(await drv.readJSON(it.json.id)); await store.setJSON("recipe/" + it.id + ".json", recipe); } catch { recipe = null; }
-      }
-    }
-    it.recipe = recipe || {};
-    it.line = recipeLine(recipe);
-  }
+  /* 30 Nov 2026 (HQ speed): the recipes are read side by side. It was one edit after another, one or two reads each
+     (12 edits waiting = 18 reads in a row), and the list of previews was saved after all of them. The same reads,
+     the same answer: what the worker told (edit/), else the copy kept from Drive (recipe/), else Drive itself for
+     the first `maxReads` edits in the list's order that still have none. */
   const previews = {};
   for (const it of items) if (it.preview) previews[it.preview.id] = it.preview.size;
-  await store.setJSON("review.json", { at: now, folder, previews });
+  const saved = store.setJSON("review.json", { at: now, folder, previews });
+  saved.catch(() => {});
+  const told = await Promise.all(items.map((it) => store.get("edit/" + it.id + ".json", { type: "json" }).catch(() => null)));
+  const recipes = told.map((t) => (t && t.recipe && t.recipe.style ? t.recipe : null));
+  await Promise.all(items.map(async (it, i) => { if (!recipes[i]) recipes[i] = (await store.get("recipe/" + it.id + ".json", { type: "json" }).catch(() => null)) || null; }));
+  const fromDrive = items.map((it, i) => i).filter((i) => !recipes[i] && items[i].json).slice(0, Math.max(0, maxReads));
+  await Promise.all(fromDrive.map(async (i) => {
+    try { recipes[i] = cleanRecipe(await drv.readJSON(items[i].json.id)); await store.setJSON("recipe/" + items[i].id + ".json", recipes[i]); } catch { recipes[i] = null; }
+  }));
+  items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); });
+  await saved;
   return { items, folder };
 }
 
@@ -469,11 +469,12 @@ export function scoresView(decisions, events) {
 export async function decisionLog(store, now, months = 3) {
   const out = [];
   const d = new Date(now);
-  for (let i = 0; i < months; i++) {
+  /* the months are read together, and joined newest month first as before (30 Nov 2026) */
+  const logs = await Promise.all(Array.from({ length: months }, (_, i) => {
     const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)).toISOString().slice(0, 7);
-    const l = await store.get("log/" + m + ".json", { type: "json" }).catch(() => null);
-    if (Array.isArray(l)) out.push(...l);
-  }
+    return store.get("log/" + m + ".json", { type: "json" }).catch(() => null);
+  }));
+  for (const l of logs) if (Array.isArray(l)) out.push(...l);
   return out;
 }
 
