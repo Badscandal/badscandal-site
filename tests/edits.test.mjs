@@ -610,3 +610,13 @@ test("Farm: the long forms sit behind + Add account and + Add post", () => {
   assert.match(js, /<summary>\+ Add account<\/summary>/);
   assert.match(js, /<summary>\+ Add post<\/summary>/);
 });
+
+/* 30 Nov 2026 (Luke): "when jobs are completed i want the Jobs [card] to be green ... around it". */
+test("Jobs: a finished job gets the same green border as an approved edit", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
+  assert.match(html, /\.edjob\.done\{[^}]*border:2px solid #22c55e/);
+  const jobs = js.slice(js.indexOf("function jobsHtml"), js.indexOf("\n  function ", js.indexOf("function jobsHtml") + 10));
+  assert.match(jobs, /j\.state === "done"/);
+  assert.match(jobs, /" done"/, "a finished job card has the class done");
+});
