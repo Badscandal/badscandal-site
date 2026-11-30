@@ -200,7 +200,7 @@
     if (head) head.textContent = headText();
   }
 
-  /* Make (28 Nov 2026): movie dialogue edits only. Song, how many, tone, genre (romance first), language. */
+  /* Make (28 Nov 2026): movie dialogue edits only. Song, how many, look (30 Nov), tone, genre (romance first), language. */
   function makeHtml(ov) {
     if (!ov) return '<p class="ednote">Loading…</p>';
     if (ov.error) return "";
@@ -211,6 +211,9 @@
     var h = '<form class="wscard edmake" id="edMake"><h3>Make movie edits</h3>';
     h += '<label>Song<select name="song">' + songs.map(function (s) { return '<option value="' + esc(s.slug) + '">' + esc(s.title) + "</option>"; }).join("") + "</select></label>";
     h += '<label>How many<input name="n" type="number" inputmode="numeric" min="1" max="' + esc(ov.maxEdits || 50) + '" value="10"></label>';
+    h += '<fieldset class="edchoice"><legend>Look</legend>' + LOOKS.map(function (l, i) {
+      return '<label class="edcheck"><input type="radio" name="look" value="' + esc(l[0]) + '"' + (i === 0 ? " checked" : "") + "><span>" + esc(l[1]) + "</span></label>";
+    }).join("") + '<p class="ednote edsmall">Full screen: the scene fills the screen, glowing words, cut on the beat. Both takes turns.</p></fieldset>';
     h += '<fieldset class="edchoice"><legend>Tone</legend>' + (ov.tones || []).map(function (t, i) {
       return '<label class="edcheck"><input type="radio" name="tone" value="' + esc(t.key) + '"' + (i === 0 ? " checked" : "") + "><span>" + esc(t.label) + "</span></label>";
     }).join("") + '<p class="ednote edsmall">Mix takes turns: heartbreak, then sensual.</p></fieldset>';
@@ -224,6 +227,9 @@
     h += '<p class="ferr" id="edMakeErr" hidden></p><p class="fok" id="edMakeOk" role="status"></p></form>';
     return h;
   }
+  /* 30 Nov 2026 (Luke): the scene can be made as a Dialogue scene (card) or Full screen, or both taking turns. */
+  var LOOKS = [["movie-dialogue", "Dialogue scene"], ["movie-glow", "Full screen"], ["both", "Both"]];
+  function lookStyles(look) { return look === "both" ? ["movie-dialogue", "movie-glow"] : [look === "movie-glow" ? "movie-glow" : "movie-dialogue"]; }
   function picked(f, name, dflt) { return (f.querySelector('input[name="' + name + '"]:checked') || { value: dflt }).value; }
   /* The same rule as the server's estimateMinutes for dialogue scenes (about 31 s each). */
   function estimate() {
@@ -244,7 +250,7 @@
     }).join("") + "</div>";
   }
 
-  function onlyScenes(j) { return !!(j.styles && j.styles.length === 1 && j.styles[0] === "movie-dialogue"); }
+  function onlyScenes(j) { return !!(j.styles && j.styles.length && j.styles.every(function (x) { return x === "movie-dialogue" || x === "movie-glow"; })); }
   function songTitle(slug) {
     var s = ((state.overview && state.overview.songs) || []).filter(function (x) { return x.slug === slug; })[0];
     return s ? s.title : slug;
@@ -411,7 +417,7 @@
     var err = $("edMakeErr"), ok = $("edMakeOk");
     err.hidden = true; ok.textContent = "";
     if (sample()) { err.hidden = false; err.textContent = "Sample: nothing is saved."; return; }
-    var body = { song: f.elements.song.value, styles: ["movie-dialogue"], n: parseInt(f.elements.n.value, 10), lang: f.elements.lang.value, seconds: 31,
+    var body = { song: f.elements.song.value, styles: lookStyles(picked(f, "look", "movie-dialogue")), n: parseInt(f.elements.n.value, 10), lang: f.elements.lang.value, seconds: 31,
       tone: picked(f, "tone", ""), footage: f.elements.footage ? f.elements.footage.value : "romance" };
     var btn = f.querySelector('button[type="submit"]');
     btn.disabled = true; btn.textContent = "Sending…";

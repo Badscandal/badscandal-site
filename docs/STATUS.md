@@ -12,7 +12,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 | When | PR | What |
 |------|----|------|
-| 30 Nov | #141 | Batch: Home's release card shows the release's own artwork; clearing an alert clears it on every device; charts site-wide (smooth lines, read any point, the period before dashed, one "vs previous" rule); instant date-range switching from kept days + Yesterday; HQ reloads itself when a new version is live (not while typing). Supersedes #138–#140. 1108 tests. |
+| 30 Nov | #141 | Batch: Home's release card shows the release's own artwork; clearing an alert clears it on every device; charts site-wide (smooth lines, read any point, the period before dashed, one "vs previous" rule); instant date-range switching from kept days + Yesterday; HQ reloads itself when a new version is live (not while typing). Supersedes #138–#140. 1110 tests. |
 | 30 Nov | #136 | HQ speed: boot asks only Home's data (board + data, then instagram + overview); Home draws from kept copies at once and as each answer lands; Pages, Farm/Label, Edits and Profiles images load on their tab; Edits previews only on screen; duplicate requests gone; scripts preloaded; the service worker opens its cache once. Server: parallel reads, one read per file per request, finished-day visit index, packed JSON, Server-Timing. 1055 tests. |
 | 29 Nov | #135 | Songs and Upcoming are one Songs tab: one card per song for its life (Coming up → Out), disputes as a red line on the song's card, monthly listeners and the disputes section gone. Released is confirmed by a bot (`mark_released`, Spotify track link) or Luke's button, else "Not confirmed out yet" + a Home note + one chase. Bots fill every un-owned pack field. Tabs Home · Songs · Pages · Team · Profiles. Connector 1.25.0. 1007 tests. |
 | 29 Nov | #134 | Home: Questions for you, Notifications (✕ / Done; missed duties are notifications that clear themselves), follower stats + Spotify monthly listeners, Best post right now; red number on the Home tab. Growth & Fans and all fan features gone. Ads folded into Pages (live dot in the picker, ad spend per song, total + cap at the bottom; Meta events health and Bots & you gone). Profile images are public download links for the bots. Connector 1.24.0. 975 tests. |
@@ -95,7 +95,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 ## In flight
 
-- Nothing.
+- **Edits: Full screen look** (PR #137, LIVE 30 Nov 2026; Luke 30 Nov 2026: "make sure the edit machine in the cloud knows how to edit in that style"). Make gets a Look choice: Dialogue scene / Full screen / Both (`styles: ["movie-dialogue"]`, `["movie-glow"]` or both, taking turns). `movie-glow` (renderer Badscandal/badscandal-edits, `edits/glow.py`): the scene fills the 9:16 screen, words glow mid-screen 1-4 at a time, the song part cuts on the beat, every frame checked for a face. Like a dialogue scene it is about 30 s and takes tone + footage (`SCENE_STYLES` in netlify/lib/edits.mjs); its card line adds "Full screen". Also fixes the old "3 Posted" comment (the folder is "3 Used"). Rebased on #136; 1057 tests on Node 24 and 22. The cloud worker already renders `movie-glow` (image worker:7e26075, 30 Nov). Nova told: bots post Full screen edits like any other, from 2 Approved.
 
 ## Next up
 
