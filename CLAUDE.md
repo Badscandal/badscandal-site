@@ -2661,6 +2661,13 @@ often". Spec and plan: `docs/superpowers/specs/2026-11-29-hq-home-design.md`, `d
   no longer raised is forgotten there (the same alert another day shows everywhere). Coming back on screen
   re-reads the board after 30 s. The sample sends nothing. "Later" (`bs_hq_later`) is dead code. Tests:
   `tests/hq-clear-sync.test.mjs`.
+* **A number moving is the same alert (30 Nov 2026, branch `hq-clear-numbers`; Luke: "why is there more
+  notifications showing up on my phone even tho they don't show up on the computer").** The print of one of the
+  page's own alerts is `HQLib.alertPrint` = the print of its words with every number left out, so "Laura hasn't
+  logged a number for 17 days" stays cleared at 18 and the cap line stays cleared when the spend moves; it shows
+  again only when its WORDS change or it goes away by itself and comes back. A print made before this (`notePrint`
+  of the whole text) still counts while the text is exactly the same: `renewPrints` swaps it on this device and
+  `clearPlan` posts the new print for a desk clear that still has the old one.
 * **Gone:** the Growth & Fans tab (`#growth`, `#growth/…`, `#fans` open Home), fans everywhere (Needs you fan items,
   `needsReply`/`fanInbox` in the reader, the bots' fan tools and `fan_signals`; connector 1.24.0), the account dots on
   Home. The Instagram connect box is at the bottom of Profiles. The sheet's Fans tab reader in netlify/lib/hq.mjs is

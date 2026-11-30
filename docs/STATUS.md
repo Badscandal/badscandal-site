@@ -95,6 +95,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 ## In flight
 
+- **Cleared stays cleared when a number moves** (branch `hq-clear-numbers`, not live, 30 Nov 2026): a cleared notification only comes back when its words change, not when a day count or a spend amount moves. Waiting for "deploy".
 - **Edits: Full screen look** (PR #137, LIVE 30 Nov 2026; Luke 30 Nov 2026: "make sure the edit machine in the cloud knows how to edit in that style"). Make gets a Look choice: Dialogue scene / Full screen / Both (`styles: ["movie-dialogue"]`, `["movie-glow"]` or both, taking turns). `movie-glow` (renderer Badscandal/badscandal-edits, `edits/glow.py`): the scene fills the 9:16 screen, words glow mid-screen 1-4 at a time, the song part cuts on the beat, every frame checked for a face. Like a dialogue scene it is about 30 s and takes tone + footage (`SCENE_STYLES` in netlify/lib/edits.mjs); its card line adds "Full screen". Also fixes the old "3 Posted" comment (the folder is "3 Used"). Rebased on #136; 1057 tests on Node 24 and 22. The cloud worker already renders `movie-glow` (image worker:7e26075, 30 Nov). Nova told: bots post Full screen edits like any other, from 2 Approved.
 
 ## Next up

@@ -255,6 +255,8 @@
     var alerts = [], alertsOk = true;
     try { alerts = L.attention({ sheet: sheet, ov: ov, board: board }); } catch (e) { alerts = []; alertsOk = false; }
     var cleared = clearedMap();
+    /* 30 Nov 2026: a clear kept here before numbers stopped counting gets its new print (HQLib.renewPrints) */
+    if (alertsOk && L.renewPrints && L.renewPrints(alerts, cleared)) saveCleared(cleared);
     /* 30 Nov 2026: an attention() that threw raised nothing, which is not "every alert went away" */
     var full = !!(sheet && ov && board && alertsOk);
     if (full) forgetGone(cleared, alerts);

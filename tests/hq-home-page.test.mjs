@@ -141,10 +141,14 @@ test("the page's own alerts are notifications too: after the server's, never sai
   assert.ok(L.clientNotes(alerts, [], {}).some((n) => n.key === "x:dutylate:D-nova-1"));
   assert.ok(L.clientNotes(alerts, [signin], {}).some((n) => n.key === "x:dutylate:D-nova-1"), "another bot's note is not a chase");
   /* cleared on this device: off the list while its words are the same, back when they change */
-  const cleared = { "x:quiet:Steve": L.notePrint("Steve hasn't logged a number for 4 days") };
+  const cleared = { "x:quiet:Steve": L.alertPrint("Steve hasn't logged a number for 4 days") };
+  assert.equal(L.clientNotes(alerts, [chase], { "x:quiet:Steve": L.notePrint("Steve hasn't logged a number for 4 days") }).some((n) => n.key === "x:quiet:Steve"), false, "a print made before 30 Nov still counts while the words are exactly the same");
   assert.equal(L.clientNotes(alerts, [chase], cleared).some((n) => n.key === "x:quiet:Steve"), false);
+  /* 30 Nov 2026: a number moving is the same alert (HQLib.alertPrint); new words show it again */
   const later = alerts.map((a) => (a.key === "quiet:Steve" ? { ...a, text: "Steve hasn't logged a number for 5 days" } : a));
-  assert.equal(L.clientNotes(later, [chase], cleared).some((n) => n.key === "x:quiet:Steve"), true);
+  assert.equal(L.clientNotes(later, [chase], cleared).some((n) => n.key === "x:quiet:Steve"), false);
+  const reworded = alerts.map((a) => (a.key === "quiet:Steve" ? { ...a, text: "Steve's sign-in has stopped working" } : a));
+  assert.equal(L.clientNotes(reworded, [chase], cleared).some((n) => n.key === "x:quiet:Steve"), true);
   assert.notEqual(L.notePrint("a"), L.notePrint("b"));
   assert.deepEqual(L.clientNotes(null, null, null), []);
 });

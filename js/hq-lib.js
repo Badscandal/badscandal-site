@@ -2862,6 +2862,13 @@
     for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0;
     return h.toString(36);
   }
+  /* 30 Nov 2026 (Luke: "why is there more notifications showing up on my phone even tho they don't show up on the
+     computer"): the print of one of the page's own alerts leaves its numbers out. "Laura hasn't logged a number
+     for 17 days" is the same alert at 18 days, and the cap line is the same alert when the spend moves, so a
+     cleared one stays cleared on every device until its WORDS change or it goes away by itself. A print made
+     before this (notePrint of the whole text) still counts while the text is exactly the same, and
+     renewPrints swaps it for the new one. */
+  function alertPrint(text) { return notePrint(String(text == null ? "" : text).replace(/\d[\d,.]*/g, "#")); }
   /* the page's own alerts (attention() above) as notifications, after the server's. Left out: "N messages are
      waiting on you" and the Spotify for Artists line (both are already on Home, from the server), a late or
      blocked duty whose bot HQ is already chasing in a server note, and what this device cleared (cleared =
@@ -2884,8 +2891,8 @@
     (attention || []).forEach(function (a) {
       if (!a || !a.key || !a.text || HOME_SKIP[a.key]) return;
       if (/^duty(late)?:/.test(a.key) && chasedByHQ(dutyOwner(a), serverNotes)) return;
-      var key = "x:" + a.key, print = notePrint(a.text);
-      if (gone[key] === print) return;
+      var key = "x:" + a.key, print = alertPrint(a.text);
+      if (gone[key] === print || gone[key] === notePrint(a.text)) return;
       var href = String(a.href || "");
       out.push({ key: key, local: true, print: print, tone: a.tone === "amber" || /^quiet:/.test(a.key) || a.key === "mismatch" ? "amber" : "red",
         title: a.text, href: href, where: HOME_PLACE["#" + href.replace(/^#/, "").split("/")[0]] || "" });
@@ -2898,15 +2905,26 @@
      clearedFor -> the map clientNotes takes: an alert raised now is cleared when its print is the one kept here
      OR the one the desk holds. */
   function plainMap(m) { return m && typeof m === "object" && !Array.isArray(m) ? m : {}; }
-  function alertPrints(attention) {
+  function alertPrints(attention, whole) {
     var now = {};
-    (attention || []).forEach(function (a) { if (a && a.key && a.text) now["x:" + a.key] = notePrint(a.text); });
+    (attention || []).forEach(function (a) { if (a && a.key && a.text) now["x:" + a.key] = whole ? notePrint(a.text) : alertPrint(a.text); });
     return now;
   }
   function clearedFor(attention, local, server) {
-    var here = plainMap(local), desk = plainMap(server), now = alertPrints(attention), out = {};
-    Object.keys(now).forEach(function (k) { if (here[k] === now[k] || desk[k] === now[k]) out[k] = now[k]; });
+    var here = plainMap(local), desk = plainMap(server), now = alertPrints(attention), old = alertPrints(attention, true), out = {};
+    Object.keys(now).forEach(function (k) {
+      var ok = function (p) { return typeof p === "string" && (p === now[k] || p === old[k]); };
+      if (ok(here[k]) || ok(desk[k])) out[k] = now[k];
+    });
     return out;
+  }
+  /* a clear kept on this device with a print made before 30 Nov (the whole text) gets the new print, while the
+     alert still reads exactly the same: true when the map changed (the page saves it) */
+  function renewPrints(attention, local) {
+    if (!local || typeof local !== "object" || Array.isArray(local)) return false;
+    var now = alertPrints(attention), old = alertPrints(attention, true), changed = false;
+    Object.keys(now).forEach(function (k) { if (local[k] === old[k] && old[k] !== now[k]) { local[k] = now[k]; changed = true; } });
+    return changed;
   }
   /* What this device does about its own clears, given what the desk holds. o: { attention, local, sent, server,
      held, fresh }. sent = the clears of this device the desk is known to have held; held = the ones posted since
@@ -2927,6 +2945,13 @@
       if (server[k] === p || held[k] === p) { out.sent[k] = p; return; }
       if (sent[k] === p) { if (o.fresh) out.drop.push(k); else out.sent[k] = p; return; }
       if (now[k] === p) out.push.push({ key: k, print: p });
+    });
+    /* 30 Nov 2026: a clear the desk holds with a print made before numbers stopped counting is posted again with
+       the new print while the alert still reads exactly the same, so it stays cleared when the number moves */
+    var old = alertPrints(o.attention, true);
+    Object.keys(server).forEach(function (k) {
+      if (k in local || !(k in now) || server[k] !== old[k] || old[k] === now[k] || held[k] === now[k]) return;
+      out.push.push({ key: k, print: now[k] });
     });
     return out;
   }
@@ -2985,7 +3010,7 @@
     /* HQ motion (28 Nov 2026): rolling numbers, the Release Radar flip, release day */
     odoParts: odoParts, odoPlan: odoPlan, radarParts: radarParts, releaseDay: releaseDay,
     /* Home (29 Nov 2026): questions vs notifications, the page's own alerts as notifications, the red number */
-    needGroup: needGroup, homeSplit: homeSplit, notePrint: notePrint, clientNotes: clientNotes, homeCount: homeCount, clearedFor: clearedFor, clearPlan: clearPlan, clearGone: clearGone,
+    needGroup: needGroup, homeSplit: homeSplit, notePrint: notePrint, alertPrint: alertPrint, renewPrints: renewPrints, clientNotes: clientNotes, homeCount: homeCount, clearedFor: clearedFor, clearPlan: clearPlan, clearGone: clearGone,
     /* Songs (29 Nov 2026): one tab, one card per song; released is a state a bot confirms */
     outStateOf: outStateOf, dayCameOf: dayCameOf, songOut: songOut, rowOutState: rowOutState, spotifyTrackOk: spotifyTrackOk, songCases: songCases, boardCases: boardCases, songIssues: songIssues, songIssue: songIssue,
     songsSections: songsSections, songFind: songFind, songCasesHtml: songCasesHtml, markReleasedBody: markReleasedBody };
