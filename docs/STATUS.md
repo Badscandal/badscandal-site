@@ -12,6 +12,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 | When | PR | What |
 |------|----|------|
+| 30 Nov | #141 | Batch: Home's release card shows the release's own artwork; clearing an alert clears it on every device; charts site-wide (smooth lines, read any point, the period before dashed, one "vs previous" rule); instant date-range switching from kept days + Yesterday; HQ reloads itself when a new version is live (not while typing). Supersedes #138–#140. 1108 tests. |
 | 30 Nov | #136 | HQ speed: boot asks only Home's data (board + data, then instagram + overview); Home draws from kept copies at once and as each answer lands; Pages, Farm/Label, Edits and Profiles images load on their tab; Edits previews only on screen; duplicate requests gone; scripts preloaded; the service worker opens its cache once. Server: parallel reads, one read per file per request, finished-day visit index, packed JSON, Server-Timing. 1055 tests. |
 | 29 Nov | #135 | Songs and Upcoming are one Songs tab: one card per song for its life (Coming up → Out), disputes as a red line on the song's card, monthly listeners and the disputes section gone. Released is confirmed by a bot (`mark_released`, Spotify track link) or Luke's button, else "Not confirmed out yet" + a Home note + one chase. Bots fill every un-owned pack field. Tabs Home · Songs · Pages · Team · Profiles. Connector 1.25.0. 1007 tests. |
 | 29 Nov | #134 | Home: Questions for you, Notifications (✕ / Done; missed duties are notifications that clear themselves), follower stats + Spotify monthly listeners, Best post right now; red number on the Home tab. Growth & Fans and all fan features gone. Ads folded into Pages (live dot in the picker, ad spend per song, total + cap at the bottom; Meta events health and Bots & you gone). Profile images are public download links for the bots. Connector 1.24.0. 975 tests. |
@@ -94,11 +95,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 ## In flight
 
-- `hq-hero-cover` (PR pending): Home's release card shows the release's own artwork; "Next release" before release day. Waiting for "deploy".
-- **HQ clears sync across devices** (branch `hq-clear-sync`, PR pending, not live, 30 Nov 2026): clearing one of Home's own alerts on the Mac or the phone clears it on every device (a mark on the desk, returned as `board.needs.cleared`); desk notifications already did.
-- **HQ charts** (branch `hq-charts`, PR pending, not live; 30 Nov 2026). Every chart redrawn from the shared `js/hq-chart.js` (smooth lines, round ticks, dates that never wrap, read any point by hover, touch or arrows, the period before as a dashed line, a Cost per tap chart, bars with round tops); "vs the previous N days" is one rule that never shows a huge percentage (`HQLib.compare`); the row under a chart is the card's own numbers. 1073 tests on Node 24 and 22. iPhone Safari not checked yet. See CLAUDE.md "Charts (30 Nov 2026)".
-- **HQ range speed** (branch `hq-range-speed`, PR pending, not live). Switching Today / Yesterday / 7 days / 30 days / All time / Custom: the numbers of a range already seen are drawn at once and refreshed quietly; the server no longer asks Meta on a switch (Meta's days and each finished day's visits are kept; the hourly job keeps them there). Same numbers as before. "Yesterday" is new in the picker. Waits for Luke's "deploy".
-
+- Nothing.
 
 ## Next up
 
