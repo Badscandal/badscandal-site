@@ -37,7 +37,7 @@
     var week = p && (p.d7 != null ? p.d7 : p.week);
     /* 28 Nov 2026 (HQ motion): followers and subscribers are running totals, so their chart fits its own numbers
        (fit: true; a month of growth is visible). Daily counts elsewhere keep their 0. */
-    var chart = g.HQChart && p && p.series ? g.HQChart.html(p.series, { label: name + " " + unit.toLowerCase(), totals: false, fit: true }) : "";
+    var chart = g.HQChart && p && p.series ? g.HQChart.html(p.series, { label: name + " " + unit.toLowerCase(), unit: unit.toLowerCase(), fit: true }) : "";
     return '<article class="tile ghead p-' + id + '"><h3>' + esc(name) + "</h3>" +
       '<p class="lbl">' + unit + "</p>" +
       '<div class="big num">' + num(p && p.followers) + "</div>" +
@@ -47,7 +47,7 @@
   /* the artist's Spotify monthly listeners: the Songs card's numbers (HQLib.artistLines) */
   function listenersCard(artist) {
     var al = L.artistLines ? L.artistLines(artist) : null;
-    var chart = g.HQChart && al && artist && artist.series ? g.HQChart.html(artist.series, { label: "Monthly listeners", totals: false }) : "";
+    var chart = g.HQChart && al && artist && artist.series ? g.HQChart.html(artist.series, { label: "Monthly listeners", unit: "listeners" }) : "";
     return '<article class="tile ghead hlisten"><h3>Spotify monthly listeners</h3>' +
       '<p class="lbl">The artist, all songs</p>' +
       '<div class="big num">' + (al ? esc(al.big) : miss()) + "</div>" +

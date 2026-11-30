@@ -152,7 +152,7 @@
     var C = root.HQChart;
     if (!C) return "";
     opts = opts || {};
-    return C.html(series, { label: opts.label || "Trend", totals: opts.totals === true, tone: opts.tone || "accent" });
+    return C.html(series, { label: opts.label || "Trend", tone: opts.tone || "accent" });
   }
 
   function amountIn(text) {

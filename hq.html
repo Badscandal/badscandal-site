@@ -21,21 +21,21 @@
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-motion.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-numbers.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-chart.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-growth.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-look.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-staff.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-phone.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-shell.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-edits.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-app.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=b29129213ced">
-<link rel="preload" as="script" href="js/hq-pages.js?v=b29129213ced">
+<link rel="preload" as="script" href="js/hq-lib.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-motion.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-numbers.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-chart.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-growth.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-look.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-staff.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-phone.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-shell.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-edits.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-app.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=b3a368854ec6">
+<link rel="preload" as="script" href="js/hq-pages.js?v=b3a368854ec6">
 <!-- BADSCANDAL HQ: THE one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here). Stand-alone
      (no site.css, no main.js). Login here: the same password, cookie and lockout as before
      (/api/admin/login). Sheet side: js/hq.js + /api/hq/data. Page-visit side: js/hq.js (Today, Songs,
@@ -216,9 +216,6 @@ table.stack td:first-child::before,table.stack td.empty::before{content:none}
 .pg .seg button{font:500 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;border:0;background:transparent;color:var(--muted);padding:6px 11px;border-radius:999px;cursor:pointer}
 .pg .seg button.on{background:var(--ink-3);color:var(--paper)}
 .pg .legend{display:flex;gap:14px;font-size:12px;color:var(--uv);margin:-4px 0 6px}
-.pg #ts{width:100%;height:auto;display:block;touch-action:pan-y}
-.pg .tip{position:absolute;pointer-events:none;background:var(--paper);color:var(--ink);border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.5);white-space:nowrap;z-index:3}
-.pg .tip .lbl{color:#555}
 /* breakdowns */
 .pg .bd-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 0;border-top:1px solid var(--ink-3)}
 .pg .bd-row:first-child{border-top:0}
@@ -239,9 +236,6 @@ table.stack td:first-child::before,table.stack td.empty::before{content:none}
 .pg .mini{background:var(--ink-2);border:1px solid var(--ink-3);border-radius:12px;padding:12px;min-width:0}
 .pg .mini .big{font-size:24px;font-weight:700;margin-top:4px}
 .pg .mini .big small{font-size:14px;color:var(--muted);font-weight:500}
-.pg .hist{display:flex;align-items:flex-end;gap:2px;height:64px;margin-top:14px}
-.pg .hist i{flex:1;background:var(--grey-mark);border-radius:3px 3px 0 0;min-height:2px}
-.pg .hist i.f{background:var(--uv)}
 .pg .hist-ax{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9.5px;color:var(--silver);margin-top:5px}
 .pg .stackbar{display:flex;height:14px;gap:2px;margin:14px 0 8px}
 .pg .stackbar i{display:block;height:100%;border-radius:3px}
@@ -439,7 +433,7 @@ a.t-card:hover{border-color:var(--ink-4)}
 /* nothing under 13 px, anywhere */
 #shell .lbl,#shell th,#shell .pg .mt th,#shell .pg .log th,#shell .pill,#shell .pg .pill,#shell .steps .w,#shell .duty .w,#shell .pg .hist-ax,#shell .pg .cap-ax,
 #shell .pg .best,#shell .pg .botTag,#shell .pg .ret,#shell .pg .vid,#shell .pg .seg button,#shell .pg .tools select,#shell .chip,#shell .rangesel,#shell .pg .bench,
-#shell .pg .fun-row .n small,#shell .pg .mt td small,#shell .pg .mobile-log .lr .m,#shell .pg .foot,#shell .pg .refs,#shell .pg .stores,#shell .pg .legend,#shell .pg .tip{font-size:13px}
+#shell .pg .fun-row .n small,#shell .pg .mt td small,#shell .pg .mobile-log .lr .m,#shell .pg .foot,#shell .pg .refs,#shell .pg .stores,#shell .pg .legend{font-size:13px}
 #shell .lbl{letter-spacing:.08em}
 #shell .d,#shell .sub,#shell td,#shell .note,#shell .pg .note,#shell .pg .keyrow,#shell .kv,#shell .duty,#shell .steps li,#shell .empty,#shell .pg .mt,#shell .pg .log,
 #shell .pg .toggle button,#shell .pg .ghost,#shell .pg .btn,#shell .pg .bd-val,#shell .pg .fun-row .k,#shell .pg .kpi .d,#shell .pg .more-btn,#shell .sheeterr{font-size:14px}
@@ -1632,35 +1626,92 @@ body.ws-on main{margin-left:0;max-width:none}
 .csteps li.on{color:var(--paper);font-weight:600}
 .csteps li.done{color:var(--uv)}
 .dbadge{margin:4px 0 0;font-size:13px}
-/* one chart for every line on /hq (19 Nov 2026). Labels stay 13px; the line stretches. The pill stays dark in both themes. */
-.hqchart{position:relative;margin:10px 0 0;max-width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* one chart for every line and every bar on /hq (19 Nov 2026; redrawn 30 Nov 2026, Luke: "improve the graphs site
+   wide"). js/hq-chart.js writes it. The plot is ONE stretched svg (the line, its soft fill, the dashed line of the
+   period before), so it fills its card at any width; the grid, the dots and every label are plain boxes over it.
+   Labels are 13px in the fixed-width face, so a label's width is its letters (ch): the scale's column is as wide
+   as its longest number and the dates are kept inside the row with clamp(). The dates: the chart writes the sets
+   for 1 to 5 labels (.hqchart-xs.n1 … .n5) and the row shows the one that fits its own width (a container query;
+   the steps are HQChart.X_STEPS, kept in step by tests/hq-charts.test.mjs). A browser without container queries
+   shows the newest date only. The pill stays dark in both themes. */
+.hqchart{position:relative;margin:12px 0 6px;max-width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .hqchart-plot{display:flex;gap:6px;align-items:stretch;height:128px;touch-action:pan-y}
-.hqchart-ylabels{flex:0 0 46px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;font:500 13px/1 var(--mono);color:var(--muted)}
+.hqchart-ylabels{position:relative;flex:0 0 auto;min-width:3ch;font:500 13px/1 var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.hqchart-ylabels span{position:absolute;right:0;transform:translateY(-50%);white-space:nowrap}
 .hqchart-stage{position:relative;flex:1;min-width:0;height:100%;touch-action:pan-y}
+.hqchart-grid{position:absolute;inset:0;pointer-events:none}
+.hqchart-grid i{position:absolute;left:0;right:0;height:1px;margin-top:-.5px;background:var(--ink-3)}
+.hqchart-grid i.base{background:var(--ink-4)}
 .hqchart-svg{display:block;width:100%;height:100%;touch-action:pan-y;overflow:visible}
-.hqchart-grid line{stroke:var(--uv);stroke-opacity:.45;stroke-width:1;vector-effect:non-scaling-stroke}
+/* a card's own "svg" rule (.pg .kpi svg, .htile svg: a 34px sparkline with a margin, from before this chart) must
+   not move the plot: it pushed the line 8px under its own dots */
+.hqchart .hqchart-stage .hqchart-svg{height:100%;margin:0}
 .hqchart-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
-.hqchart-area{fill:var(--accent);opacity:.16;stroke:none}
+.hqchart-prev{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:2 4;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.8}
+.hqchart-area{fill:var(--accent);opacity:.14;stroke:none}
 .hqchart.spot .hqchart-line{stroke:var(--spot)}
 .hqchart.spot .hqchart-area{fill:var(--spot)}
+/* the soft fill: strongest under the line, gone at the foot. The gradients are put on the page once by
+   js/hq-chart.js (#hqchartDefs); until then, and without them, the fill is the flat wash above. */
+.hqchart-grad .hqchart-area{fill:url(#hqg-accent);opacity:1}
+.hqchart-grad .hqchart.spot .hqchart-area{fill:url(#hqg-spot)}
+.hqg-top{stop-color:var(--accent);stop-opacity:.34}
+.hqg-foot{stop-color:var(--accent);stop-opacity:0}
+.hqg-top.spot,.hqg-foot.spot{stop-color:var(--spot)}
 .hqchart-marks{position:absolute;inset:0;pointer-events:none}
-.hqchart-dotpt{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--accent)}
+.hqchart-dotpt{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--ink-2)}
 .hqchart.spot .hqchart-dotpt{background:var(--spot)}
-.hqchart-cursor{position:absolute;inset:0;pointer-events:none}
-.hqchart-guide{position:absolute;top:0;bottom:0;width:1px;background:var(--paper)}
-.hqchart-dot{position:absolute;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:var(--paper);box-shadow:0 0 0 2px var(--accent)}
-.hqchart.spot .hqchart-dot{box-shadow:0 0 0 2px var(--spot)}
-.hqchart-pill{position:absolute;z-index:2;top:6px;left:0;transform:translateX(-50%);background:#14161c;color:#f3f5f9;border-radius:999px;padding:5px 10px;font:600 13px/1.3 var(--sans);white-space:nowrap;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.35)}
-.hqchart-x{display:flex;justify-content:space-between;gap:8px;margin:6px 0 0 52px;font:500 13px/1 var(--mono);color:var(--muted)}
-.hqchart-sum{display:flex;justify-content:space-between;gap:12px;margin:8px 0 0;font-size:13px;color:var(--muted)}
+/* bars: a slot a day (or an hour), one or two bars in it, round tops, never wider than 12px. The quiet bar is
+   --silver, not --grey-mark: 3.7:1 on a tile (grey-mark was 2.2:1, under the 3:1 a mark needs to be seen) */
+.hqchart-bars{position:absolute;inset:0;pointer-events:none}
+.hqchart-slot{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:0 1px;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+.hqchart-slot i{flex:0 1 12px;min-width:1px;min-height:2px;border-radius:4px 4px 0 0;background:var(--silver)}
+.hqchart-slot i.spot{background:var(--spot)}
+.hqchart-slot i.accent{background:var(--accent)}
+.hqchart-slot i.hi{background:var(--uv)}
+.hqchart-slot i.z{min-height:0;height:0;visibility:hidden}
+.hqchart.bare .hqchart-plot{height:64px}
+.hqchart.bare .hqchart-grid i:not(.base){display:none}
+.pg #ts .hqchart-plot{height:190px}
+/* the reader: ONE for the whole page (js/hq-chart.js moves it into the chart being read). The pill sits just above
+   the plot, over the finger and never over the line; it keeps itself inside the plot's width (it slides by its own
+   width as the day moves from the left end to the right end), so nothing is measured while the finger moves. */
+.hqchart-cursor{position:absolute;inset:0;z-index:2;pointer-events:none}
+.hqchart-guide{position:absolute;top:0;bottom:0;width:1px;margin-left:-.5px;background:var(--uv);opacity:.5}
+.hqchart-cursor.band .hqchart-guide{margin-left:0;transform:translateX(-50%);border-radius:6px 6px 0 0;background:var(--paper);opacity:.08}
+.hqchart-dot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--ink-2),0 0 0 4px var(--accent-line)}
+.hqchart.spot .hqchart-dot{background:var(--spot);box-shadow:0 0 0 2px var(--ink-2),0 0 0 4px rgba(30,215,96,.4)}
+.hqchart .hqchart-dot.was{width:8px;height:8px;margin:-4px 0 0 -4px;background:var(--ink-2);box-shadow:0 0 0 1.5px var(--muted)}
+.hqchart-pill{position:absolute;z-index:2;bottom:calc(100% + 8px);left:0;background:#14161c;color:#f3f5f9;border-radius:11px;padding:6px 10px 7px;font:500 13px/1.35 var(--sans);white-space:nowrap;pointer-events:none;box-shadow:0 8px 22px rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.16)}
+.hqchart-when,.hqchart-was{display:block;color:#aeb6c7}
+.hqchart-val{display:block;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+.hqchart-x{position:relative;height:16px;margin-top:9px;font:500 13px/16px var(--mono);color:var(--muted);container-type:inline-size}
+.hqchart-xs{display:none}
+.hqchart-xs.n1{display:block}
+.hqchart-xs span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+@container (min-width:108px){.hqchart-xs.n1{display:none}.hqchart-xs.n2{display:block}}
+@container (min-width:180px){.hqchart-xs.n2{display:none}.hqchart-xs.n3{display:block}}
+@container (min-width:240px){.hqchart-xs.n3{display:none}.hqchart-xs.n4{display:block}}
+@container (min-width:300px){.hqchart-xs.n4{display:none}.hqchart-xs.n5{display:block}}
+/* the row under a chart: the card's own number and the same-length period before it (never halves of the line) */
+.hqchart-sum{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin:10px 0 0;font-size:13px;line-height:1.4;color:var(--muted)}
 .hqchart-sum b{color:var(--paper);font-weight:650;font-variant-numeric:tabular-nums}
-.htile .hqchart-svg,.pg .kpi .hqchart-svg,.fcell .hqchart-svg{height:100%}
+.hqchart-key{display:inline-block;width:14px;height:0;margin:0 6px 0 0;border-top:2px solid var(--accent);border-radius:2px;vertical-align:middle}
+.hqchart.spot .hqchart-key{border-top-color:var(--spot)}
+.hqchart .hqchart-key.dash{border-top:2px dotted var(--muted)}
 .fcell a{color:inherit;text-decoration:none}
-.hqchart:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.hqchart:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:6px}
 .pg .kpi:has(.hqchart){overflow:visible}
 .htile:has(.hqchart.is-on),.tile:has(.hqchart.is-on),.pg .kpi:has(.hqchart.is-on){position:relative;z-index:4}
 @media(max-width:640px){
   .htiles,.pg .kpis{grid-template-columns:1fr}
+}
+/* 30 Nov 2026: a headline tile is never narrower than its chart can use (four across left ~80px of plot and two
+   dates on top of each other): as many 200px tiles as fit */
+@media(min-width:720px){.htiles{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
+@media(min-width:900px){
+  .pg .kpi .hqchart-plot{height:112px}
+  .pg #ts .hqchart-plot{height:220px}
 }
 /* ---------- v18 (21 Nov 2026): Needs you cards: one short question, Yes / No / Reply, the email on Reply ---------- */
 .needcard{margin:0 0 12px;padding:16px;border-radius:18px}
@@ -2058,12 +2109,15 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
 .view.m-enter .hqchart-area{animation:mb-fade .45s ease-out .4s backwards}
 /* the newest reading: a soft dot that glows, slowly, for as long as the chart is there (opacity and scale only).
    It lives in the marks layer (pointer-events:none above). While a finger reads another day the glow rests. */
-.hqchart-tip{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent)}
-.hqchart.spot .hqchart-tip{background:var(--spot);box-shadow:0 0 8px var(--spot)}
+.hqchart-tip{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--ink-2),0 0 10px 2px var(--accent)}
+.hqchart.spot .hqchart-tip{background:var(--spot);box-shadow:0 0 0 2px var(--ink-2),0 0 10px 2px var(--spot)}
 .hqchart-tip::after{content:"";position:absolute;inset:0;border-radius:50%;background:inherit;animation:mb-glow 2.4s ease-out infinite}
 @keyframes mb-glow{0%{transform:scale(1);opacity:.5}70%{transform:scale(3.6);opacity:0}100%{transform:scale(3.6);opacity:0}}
 .hqchart.is-on .hqchart-tip::after{animation:none;opacity:0}
 .view.m-enter .hqchart-tip{animation:mb-pop .35s cubic-bezier(.34,1.56,.64,1) .6s backwards}
+/* 30 Nov 2026: bars grow from the floor, one after the other from the left (--i = the bar's place) */
+@keyframes mb-rise{from{transform:scaleY(0)}}
+.view.m-enter .hqchart-slot i{transform-origin:50% 100%;animation:mb-rise .5s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--i,0) * 14ms)}
 
 /* Upcoming: the Release Radar countdown. The days number sits on a small tile and flips in when the card appears. */
 .flip{display:inline-block;min-width:1.5em;margin:0 1px;padding:1px 5px;border-radius:6px;background:var(--accent-soft);text-align:center;font-weight:700;font-variant-numeric:tabular-nums;perspective:140px}
@@ -2277,15 +2331,15 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
         <div class="tile kpi"><div class="lbl">Visits</div><div class="v num" id="kVisits">0</div><div class="d" id="dVisits"></div><div id="sVisits"></div></div>
         <div class="tile kpi"><div class="lbl">People</div><div class="v num" id="kUnique">0</div><div class="d" id="dUnique"></div><div id="sUnique"></div></div>
         <div class="tile kpi"><div class="lbl">Click-through</div><div class="v num" id="kCtr">–</div><div class="d" id="dCtr"></div><div id="sCtr"></div></div>
-        <div class="tile kpi" id="cptCard"><div class="lbl">Cost per tap</div><div class="v num" id="kCpt">–</div><div class="d" id="dCpt" style="color:var(--muted);font-weight:400"></div></div>
+        <div class="tile kpi" id="cptCard"><div class="lbl">Cost per tap</div><div class="v num" id="kCpt">–</div><div class="d" id="dCpt" style="color:var(--muted);font-weight:400"></div><div id="sCpt"></div></div>
       </div></div>
       <div class="tile w5"><h3>Funnel</h3><p class="sub">From landing on the page to tapping a store.</p>
         <div id="funnel"></div><div class="stores" id="stores"></div>
         <div class="ctrbox"><div><div class="lbl">Taps ÷ visits</div><div class="big num" id="ctr1">–</div><div class="bench">of all counted visits</div></div><div><div class="lbl">Taps ÷ people</div><div class="big num" id="ctr2">–</div><div class="bench">people who tapped at least once</div></div></div>
       </div>
       <div class="tile w7"><div class="head"><div><h3>Visits vs Spotify taps</h3><p class="sub" id="tsSub">Per day, São Paulo time.</p></div><div class="seg" id="seg"><button type="button" data-u="day" class="on">Day</button><button type="button" data-u="hour">Hour</button></div></div>
-        <div class="legend"><span><span class="swatch" style="background:var(--grey-mark)"></span>Visits</span><span><span class="swatch" style="background:var(--spot)"></span>Spotify taps</span></div>
-        <svg id="ts" role="img" aria-label="Visits and Spotify taps over time"></svg><div class="tip" id="tip" hidden></div>
+        <div class="legend"><span><span class="swatch" style="background:var(--silver)"></span>Visits</span><span><span class="swatch" style="background:var(--spot)"></span>Spotify taps</span></div>
+        <div id="ts"></div>
       </div>
       <div class="tile w6"><div class="head"><div><h3>Sources</h3><p class="sub">Ads by name (utm_content), then Meta ads without tags, Instagram (bio, DMs, stories) and Direct.</p></div><span class="lbl">CTR</span></div><div id="bAd"></div></div>
       <div class="tile w6"><div class="head"><div><h3>Places</h3><p class="sub">Country, top city in each.</p></div><span class="lbl">CTR</span></div><div id="bGeo"></div></div>
@@ -2294,7 +2348,7 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
       <div class="tile w4"><h3>Came from</h3><p class="sub">utm_source, else the app or site that sent them.</p><div id="bSrc"></div><div class="refs" id="refs"></div></div>
       <div class="tile w6"><h3>Speed</h3><p class="sub">Page start → Spotify button tappable, measured on the visitor's phone.</p>
         <div class="split"><div class="mini"><div class="lbl">Median</div><div class="big num" id="spMed">–</div></div><div class="mini"><div class="lbl">Slowest 10%</div><div class="big num" id="spP90">–</div></div></div>
-        <div class="hist" id="hist"></div><div class="hist-ax"><span>0s</span><span>0.3s</span><span>0.6s</span><span>1s+</span></div>
+        <div id="hist"></div><div class="hist-ax"><span>0s</span><span>0.3s</span><span>0.6s</span><span>1s+</span></div>
         <div class="keyrow" style="margin-top:10px"><span>CTR when under 0.3 s</span><b id="spFast">–</b></div><div class="keyrow"><span>CTR when over 0.6 s</span><b id="spSlow">–</b></div>
       </div>
       <div class="tile w6"><h3>Meta can see</h3><p class="sub" id="metaSub">Of our counted Spotify taps.</p>
@@ -2489,20 +2543,20 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=b29129213ced" defer></script>
-<script src="js/hq-motion.js?v=b29129213ced" defer></script>
-<script src="js/hq-numbers.js?v=b29129213ced" defer></script>
-<script src="js/hq-chart.js?v=b29129213ced" defer></script>
-<script src="js/hq-growth.js?v=b29129213ced" defer></script>
-<script src="js/hq-look.js?v=b29129213ced" defer></script>
-<script src="js/hq.js?v=b29129213ced" defer></script>
-<script src="js/hq-staff.js?v=b29129213ced" defer></script>
-<script src="js/hq-phone.js?v=b29129213ced" defer></script>
-<script src="js/hq-shell.js?v=b29129213ced" defer></script>
-<script src="js/hq-workspaces.js?v=b29129213ced" defer></script>
-<script src="js/hq-edits.js?v=b29129213ced" defer></script>
-<script src="js/hq-app.js?v=b29129213ced" defer></script>
-<script src="js/hq-cmd.js?v=b29129213ced" defer></script>
-<script src="js/hq-pages.js?v=b29129213ced" defer></script>
+<script src="js/hq-lib.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-motion.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-numbers.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-chart.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-growth.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-look.js?v=b3a368854ec6" defer></script>
+<script src="js/hq.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-staff.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-phone.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-shell.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-workspaces.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-edits.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-app.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-cmd.js?v=b3a368854ec6" defer></script>
+<script src="js/hq-pages.js?v=b3a368854ec6" defer></script>
 </body>
 </html>

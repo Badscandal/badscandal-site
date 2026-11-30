@@ -1,5 +1,10 @@
 /* The shared /hq line chart (19 Nov 2026): lookup at x, last/this period, gaps stay gaps. */
 /* v18, 21 Nov 2026: chart dates read "Tue 10 Nov", not the US "11/10/26" (Forge). */
+/* 30 Nov 2026 (HQ charts, Luke: "improve the graphs site wide"): the new output, case by case below. The reader
+   says "Tue 10 Nov · 26,605" (a middle dot; with a unit when the chart has one); the scale's ticks are 1, 2, 2.5
+   or 5 x 10^n; the axis dates are "10 Nov"; the chart no longer adds up halves of its own line ("Last period /
+   This period" is gone: the row under a chart is the card's own numbers, tests/hq-charts.test.mjs); the guide,
+   dot and pill are one shared reader, not part of each chart's HTML. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -24,16 +29,17 @@ test("a missing day is a gap, and the scrub does not invent a value", () => {
   assert.equal(at.date, "2026-11-10");
   assert.equal(at.value, null);
   assert.equal(at.gap, true);
-  assert.equal(at.label, "Tue 10 Nov • no reading");
+  assert.equal(at.label, "Tue 10 Nov · no reading");
   assert.notEqual(at.value, 30);
   const px = C.valueAt(m, m.w * (2 / 3), m.w);
   assert.equal(px.value, null);
   assert.equal(px.gap, true);
   assert.equal(C.valueAt(m, 0).value, 10);
-  assert.equal(C.valueAt(m, 1).label, "Wed 11 Nov • 40");
-  assert.equal(C.periodTotals(m), null, "a gap in either window means no total");
+  assert.equal(C.valueAt(m, 1).label, "Wed 11 Nov · 40");
+  /* 30 Nov 2026: periodTotals is gone (it halved the line). No numbers from the card = no row at all. */
+  assert.equal(C.periodTotals, undefined);
   const html = C.html(streams, { totals: true, label: "Streams per day" });
-  assert.doesNotMatch(html, /Last period/);
+  assert.doesNotMatch(html, /Last period|This period|hqchart-sum/);
   assert.equal((html.match(/class="hqchart-line"/g) || []).length, 1, "the line stops at the gap; the single day is a dot");
   assert.match(html, /hqchart-dotpt/);
 });
@@ -42,9 +48,10 @@ test("lookup at x reads the point under the finger, and the example pill is the 
   const series = [];
   for (let day = 1; day <= 10; day++) series.push({ d: "2026-11-" + String(day).padStart(2, "0"), v: day === 10 ? 26605 : day * 1000 });
   const m = C.model(series);
-  assert.equal(C.valueAt(m, 1).label, "Tue 10 Nov • 26,605");
-  assert.equal(C.valueAt(m, 0).label, "Sun 1 Nov • 1,000");
-  assert.deepEqual(m.ticks.map((t) => t.text), ["0", "20K", "40K"]);
+  assert.equal(C.valueAt(m, 1).label, "Tue 10 Nov · 26,605");
+  assert.equal(C.valueAt(m, 0).label, "Sun 1 Nov · 1,000");
+  /* 30 Nov 2026: round steps that waste the least room (it was 0 / 20K / 40K for a top of 26,605) */
+  assert.deepEqual(m.ticks.map((t) => t.text), ["0", "10K", "20K", "30K"]);
   const edge = C.valueAt(m, m.plot.r, m.w);
   assert.equal(edge.value, 26605);
   assert.equal(edge.gap, false);
@@ -53,31 +60,32 @@ test("lookup at x reads the point under the finger, and the example pill is the 
   assert.match(html, /tabindex="0"/);
   assert.match(html, />0</);
   assert.match(html, />20K</);
-  assert.match(html, />40K</);
-  assert.match(html, />Sun 1 Nov</);
-  assert.match(html, />Tue 10 Nov</);
-  assert.match(html, /Last period <b>15,000<\/b>/);
-  assert.match(html, /This period <b>56,605<\/b>/);
+  assert.match(html, />30K</);
+  /* 30 Nov 2026: the axis says "1 Nov" (two short words that never wrap); the weekday is in the reader */
+  assert.match(html, />1 Nov</);
+  assert.match(html, />10 Nov</);
+  assert.doesNotMatch(html, />Sun 1 Nov</);
+  /* 30 Nov 2026: "totals: true" alone draws no row any more (it gave Last period 15,000 / This period 56,605:
+     halves of the line, which agreed with no card) */
+  assert.doesNotMatch(html, /Last period|This period|hqchart-sum/);
 });
 
-test("last period and this period are the same length, and a zero is not a gap", () => {
-  const even = C.model([
-    { d: "2026-11-01", v: 10 }, { d: "2026-11-02", v: 20 },
-    { d: "2026-11-03", v: 30 }, { d: "2026-11-04", v: 40 }
-  ]);
-  assert.deepEqual(C.periodTotals(even), { window: 2, last: 30, current: 70 });
-  const odd = C.model([1, 2, 3, 4, 5]);
-  assert.deepEqual(C.periodTotals(odd), { window: 2, last: 5, current: 9 });
-  const html = C.html([1, 2, 3, 4, 5], { totals: true });
-  assert.match(html, /Last period <b>5<\/b>/);
-  assert.match(html, /This period <b>9<\/b>/);
-  assert.doesNotMatch(html, /hqchart-x/);
+/* 30 Nov 2026: was "last period and this period are the same length" (the chart split its own line in two and
+   added each half up). The row is now the card's two numbers, given to the chart (opts.sum). */
+test("the row under a chart is what the card gives it, and a zero is not a gap", () => {
+  const four = [{ d: "2026-11-01", v: 10 }, { d: "2026-11-02", v: 20 }, { d: "2026-11-03", v: 30 }, { d: "2026-11-04", v: 40 }];
+  const html = C.html(four, { sum: { current: 100, previous: 64, days: 4 } });
+  assert.match(html, /Previous 4 days <b>64<\/b>/);
+  assert.match(html, /These 4 days <b>100<\/b>/);
+  const bare = C.html([1, 2, 3, 4, 5], { totals: true });
+  assert.doesNotMatch(bare, /hqchart-sum/);
+  assert.doesNotMatch(bare, /hqchart-x/, "no dates, no date row");
   const z = C.model([{ d: "2026-11-01", v: 0 }, { d: "2026-11-02", v: 40 }]);
   assert.equal(z.points[0].gap, false);
   assert.equal(z.points[0].v, 0);
   assert.equal(z.points[0].y, 100);
   assert.equal(C.valueAt(z, 0).value, 0);
-  assert.equal(C.valueAt(z, 0).label, "Sun 1 Nov • 0");
+  assert.equal(C.valueAt(z, 0).label, "Sun 1 Nov · 0");
 });
 
 test("a level chart omits the totals, and arrows move one point at a time including a gap", () => {
@@ -118,7 +126,7 @@ test("fit: a running total starts near its numbers, on a round number, with bott
   assert.deepEqual(m.ticks.map((t) => t.y), [100, 50, 0]);
   /* every point is inside the plot, and the readings are the real ones */
   m.points.forEach((p) => assert.ok(p.y >= 0 && p.y <= 100));
-  assert.equal(C.valueAt(m, 1).label, "Tue 24 Nov • 4,361");
+  assert.equal(C.valueAt(m, 1).label, "Tue 24 Nov · 4,361");
   /* without fit nothing changes: the bottom is 0 */
   const plain = C.model(month);
   assert.equal(plain.bottom, 0);
@@ -150,18 +158,23 @@ test("fit: a level line, a tiny range, big numbers, numbers near 0 and a gap all
   const gap = C.model([{ d: "2026-11-01", v: 4200 }, { d: "2026-11-03", v: 4300 }], { fit: true });
   assert.equal(gap.points[1].v, null);
   assert.equal(gap.points[1].gap, true);
-  assert.equal(C.valueAt(gap, 0.5).label, "Mon 2 Nov • no reading");
+  assert.equal(C.valueAt(gap, 0.5).label, "Mon 2 Nov · no reading");
 });
 
 test("the drawn chart: the line on its own layer, one dot on the newest point, and the scrub reads the same scale", () => {
   const html = C.html(month, { fit: true, totals: false, label: "Sample followers" });
   assert.equal((html.match(/class="hqchart-svg hqchart-ink"/g) || []).length, 1, "the line and the area sit on their own layer, over the grid");
+  /* 30 Nov 2026: that layer is the chart's ONE svg (the grid is hairline boxes under it) */
+  assert.equal((html.match(/<svg/g) || []).length, 1);
   assert.ok(html.indexOf("hqchart-grid") < html.indexOf("hqchart-ink"), "the grid stays put under it");
   assert.ok(html.indexOf("hqchart-ink") < html.indexOf('class="hqchart-line"'));
   assert.equal((html.match(/class="hqchart-tip"/g) || []).length, 1);
   const last = C.model(month, { fit: true }).points[23];
   assert.ok(html.includes('<i class="hqchart-tip" style="left:' + last.x.toFixed(2) + "%;top:" + last.y.toFixed(2) + '%"></i>'), "the dot is on the newest reading");
-  assert.ok(html.indexOf("hqchart-marks") < html.indexOf("hqchart-tip") && html.indexOf("hqchart-tip") < html.indexOf("hqchart-cursor"), "in the marks layer, which lets the finger through");
+  assert.ok(html.indexOf("hqchart-marks") < html.indexOf("hqchart-tip"), "in the marks layer, which lets the finger through");
+  /* 30 Nov 2026: the guide, the dot and the pill are ONE reader shared by every chart (made by the script when
+     a chart is first read), so a chart's own HTML carries none */
+  assert.doesNotMatch(html, /hqchart-cursor|hqchart-pill/);
   /* the scrub rebuilds the chart from data-opts: fit travels with it, so the dot under the finger is on the line */
   const opts = JSON.parse(html.match(/data-opts="([^"]*)"/)[1].replace(/&quot;/g, '"'));
   assert.equal(opts.fit, true);
@@ -186,4 +199,9 @@ test("Growth & Fans: the follower and subscriber charts fit; every other chart o
   const growth = src("hq-growth.js");
   assert.match(growth, /HQChart\.html\(p\.series, \{[^}]*fit: true[^}]*\}\)/);
   ["hq.js", "hq-pages.js", "hq-phone.js", "hq-look.js"].forEach((f) => assert.doesNotMatch(src(f), /fit:\s*true/, f + ": daily counts start at 0"));
+  /* 30 Nov 2026: the follower tiles in Home's "The rest of today" are the same running totals as Home's cards,
+     so they fit too (from 0 they were a flat line along the top). Only those: the tile's key starts "f:". */
+  assert.match(src("hq.js"), /var level = \/\^f:\/\.test\(x\.key\);/);
+  assert.match(src("hq.js"), /fit: level,/);
+  assert.equal((src("hq.js").match(/\bfit:/g) || []).length, 1);
 });

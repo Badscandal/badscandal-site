@@ -435,7 +435,10 @@ function ranked(obj) {
     .sort((a, b) => b.v - a.v || b.t - a.t);
 }
 
-export function dashboard(cur, prev, days, link, extra = {}) {
+/* prevDays (30 Nov 2026, HQ charts): the days of the period before, oldest first. With them the answer carries
+   spark.prev: the same four lines for that period, point for point (day 1 against day 1, hour against hour), so
+   the page can draw it as a faint dashed line under this period's. No period before (All time) = no spark.prev. */
+export function dashboard(cur, prev, days, link, extra = {}, prevDays = []) {
   const kpi = (s) => ({
     visits: s.visits, unique: s.unique, taps: s.taps,
     ctr: pct(s.taps, s.visits), ctrUnique: pct(s.tapUnique, s.unique),
@@ -443,6 +446,12 @@ export function dashboard(cur, prev, days, link, extra = {}) {
   const oneDay = days.length === 1;
   const dayRows = days.map((d) => ({ d, ...(cur.days[d] || { v: 0, t: 0, u: 0 }) }));
   const hourRows = cur.hours.map((h, i) => ({ h: i, v: h.v, t: h.t }));
+  const rate = (r) => (r.v ? r.t / r.v : 0);
+  let before = null;
+  if (prev && prevDays.length === days.length && days.length) {
+    const rows = oneDay ? (prev.hours || []).map((h) => ({ v: h.v, t: h.t })) : prevDays.map((d) => (prev.days || {})[d] || { v: 0, t: 0, u: 0 });
+    before = { visits: rows.map((r) => r.v || 0), taps: rows.map((r) => r.t || 0), unique: oneDay ? null : rows.map((r) => r.u || 0), ctr: rows.map(rate) };
+  }
   const samples = (cur.speed.samples || []).slice().sort((a, b) => a - b);
   const log = visitLog(cur);
 
@@ -455,9 +464,9 @@ export function dashboard(cur, prev, days, link, extra = {}) {
     kpis: { ...kpi(cur), prev: kpi(prev) },
     spark: oneDay
       ? { unit: "hour", visits: hourRows.map((r) => r.v), taps: hourRows.map((r) => r.t),
-          unique: null, ctr: hourRows.map((r) => (r.v ? r.t / r.v : 0)) }
+          unique: null, ctr: hourRows.map(rate), ...(before ? { prev: before } : {}) }
       : { unit: "day", visits: dayRows.map((r) => r.v), taps: dayRows.map((r) => r.t),
-          unique: dayRows.map((r) => r.u), ctr: dayRows.map((r) => (r.v ? r.t / r.v : 0)) },
+          unique: dayRows.map((r) => r.u), ctr: dayRows.map(rate), ...(before ? { prev: before } : {}) },
     series: { day: dayRows, hour: hourRows },
     funnel: {
       visits: cur.visits, unique: cur.unique, spotify: cur.taps,
