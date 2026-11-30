@@ -372,7 +372,7 @@ export default async (req, context) => {
     /* it reflects the reads above: when Meta itself was asked just now, its record is read again */
     const metaKey = keyHealth(env.asked ? await readKeyHealth(env.cache) : keyBefore, !!env.token);
     const extra = { health, spend, cap, bots, metaKey, sample: env.sample || undefined, excluded: readCookie(req.headers.get("cookie"), NOSTAT) === "1" };
-    return reply(req, 200, { ...dashboard(cur, prev, r.days, link.id, extra), range: r.range, generated: new Date().toISOString() }, NO_STORE, timing());
+    return reply(req, 200, { ...dashboard(cur, prev, r.days, link.id, extra, r.prev), range: r.range, generated: new Date().toISOString() }, NO_STORE, timing());
   } catch (e) {
     console.error("admin data failed", e);
     return json(500, { error: "Could not read the numbers" });

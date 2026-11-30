@@ -2732,3 +2732,59 @@ once per quarter hour; Drive folder ids kept 10 min per warm function. Big JSON 
 (`netlify/lib/respond.mjs`: Brotli/gzip by Accept-Encoding over 1 KB, `Vary`; plain otherwise — Netlify did not
 compress function output). `Server-Timing` (blobs, meta, google, fx, drive, total, send) on board, hq/data, overview,
 data, Edits. No whole-response cache; Meta's one-hour cache unchanged. Harness: `node tests/fixtures/hq-speed-harness.mjs`.
+
+## Charts (30 Nov 2026, branch `hq-charts`)
+
+Luke, from a Pages screenshot of a page one week old: "improve the graphs site wide". On it: "+242700% vs previous
+7 days", a row under each chart saying "This period 1,310" beside a card saying 2,428, two dates wrapped over three
+lines, jagged lines, no chart for Cost per tap. The house method for charts is the `dataviz` skill, adapted to HQ's
+own colours (accent = the line, `--spot` = Spotify taps only, greys for the rest).
+* **One chart, `js/hq-chart.js` (`HQChart.html(series, opts)` returns a string; nothing to mount).** Every line and
+  bar on /hq: Home's follower cards and monthly listeners (`js/hq-growth.js`, `fit: true`), the tiles in "The rest of
+  today" (`trend()` in js/hq.js; the `f:` follower tiles fit too), a song's streams (`spark()` in js/hq.js, on Songs
+  cards and song pages), and on Pages the four KPI lines, Cost per tap, Visits vs Spotify taps and the speed bars
+  (`mountChart`, `drawCpt`, `drawSeries`, `drawSpeed` in js/hq-pages.js; the hand-drawn `#ts` svg and its `#tip` are
+  gone). `HQLook.kpiHtml` / `sparkSvg` and `spark()` in js/hq-phone.js call it too but nothing draws them today.
+* **The plot is ONE stretched svg** (`.hqchart-svg.hqchart-ink`, viewBox 0 0 100 100, `preserveAspectRatio="none"`,
+  non-scaling strokes): it fills its card at any width with no measuring and no resize hook. The grid
+  (`.hqchart-grid i`), the dots and every label are plain boxes over it, so circles stay round. Bars
+  (`opts.kind: "bars"`) are boxes too (`.hqchart-slot i`: 4px round tops, at most 12px wide, 2px apart), no svg.
+  The MOTION B wipe still plays on `.hqchart-ink`; bars rise from the floor (`mb-rise`, staggered by `--i`).
+* **Shape:** `HQChart.curve` = monotone cubic (Fritsch and Carlson), each handle clamped between its piece's two
+  ends, so a count never dips under 0 or over its highest reading. The fill is a gradient (`#hqg-accent` /
+  `#hqg-spot`, put on the page ONCE by the script in `#hqchartDefs`; CSS uses it only under `html.hqchart-grad`, the
+  flat wash is the fallback). `opts.prev` (values, point for point) draws the period before as a faint dashed line
+  on the same scale; `fit` charts ignore it. A missing day is still a gap.
+* **Scale and words:** `HQChart.niceTicks` (steps 1, 2, 2.5, 5 x 10^n from 0, at most 3 steps, the least room
+  wasted, no half visits); `fit` keeps its own bottom / middle / top. `HQChart.compact` = 1K, 1.5K, 12.4K, 1.2M,
+  "USD 0.26". The scale's column is as wide as its longest number (`width:Nch`; labels are 13px fixed-width).
+* **Dates under a chart:** "23 Nov" (`shortDate`), `white-space:nowrap`. The chart writes the sets for 1 to 5
+  labels (`.hqchart-xs.n1` … `.n5`, equal sets once) and `.hqchart-x` (a size container) shows the one that fits:
+  1 under 108px, 2, then 3 from 180, 4 from 240, 5 from 300 (`HQChart.X_STEPS` = the `@container` steps; the test
+  keeps them in step). `HQChart.xLabels(points, width)` is the same pick for a width. Hours step 2/3/4/6/8/12 from
+  00:00. No container queries = the newest date only.
+* **Reading a point:** hover, touch-scrub (sideways; the page still scrolls), a tap pins, ← → Home End move, Esc
+  clears. ONE reader for the page (`.hqchart-cursor`: guide, dot, the dot on the line before, the pill), made on the
+  first read and moved into the chart being read; a chart's own HTML has none. The pill sits above the plot and
+  keeps inside it with `translateX(-x%)` of its own width. The plot's box is read once per touch or hover
+  (`el._rect`, dropped on scroll and resize) and writes are one a frame, so moving the finger measures nothing.
+  `opts.unit` / `unit1` make it say "Sun 29 Nov · 1,310 visits"; bars say "50 visits · 14 taps · 28%" (`ratio`).
+* **The row under a chart** is `opts.sum = { current, previous, days, range }`, the CARD'S own numbers
+  (`HQChart.periodSummary`): "Previous 7 days 1,110 · These 7 days 2,428", "Yesterday by now … · Today …"; no
+  number for the period before (All time) = no row. `periodTotals` and `totals: true` (halves of the line) are
+  gone. With a dashed line the row carries the two line keys (it is the legend). `HQLib.tiles` gives each tile `sum`.
+* **Honest comparisons: `HQLib.compare(cur, prev, o)`** (+ `compareLine`, `periodWords`, `pctWords`): a rate in
+  points; nothing before = "New" ("New this week"); a count under `COMPARE_MIN` (10) before = the plain difference
+  ("+2,427 vs the previous 7 days"); otherwise the percentage up to `COMPARE_CAP` (999), past it "×24", past ×999
+  the difference. Money and averages pass `min: 0`. Used by Pages (`delta`), `HQLib.change` (the tiles; `count:
+  true` for taps, streams, listeners), `trendPill` and the briefing's "up N%".
+* **Server:** `dashboard(cur, prev, days, link, extra, prevDays)` adds `spark.prev` { visits, taps, unique, ctr }
+  for the period before (hour for hour on a one-day range; absent for All time). `HQLib.cptSeries(days,
+  spend.days)` = a day's spend ÷ its taps, null (a gap) with no taps or no spend. On range Today the hours still to
+  come are gaps, not 0.
+* **Also fixed:** `.pg .kpi svg` / `.htile svg` (old sparkline rules) pushed the plot 8px under its own dots
+  (`.hqchart .hqchart-stage .hqchart-svg{margin:0}`); headline tiles are at least 200px wide (`auto-fill`); the
+  quiet bar is `--silver` (3.7:1 on a tile; `--grey-mark` was 2.2:1).
+* Tests: `tests/hq-charts.test.mjs`, `tests/hq-chart.test.mjs`. Script list unchanged, cache still `bs-hq-v21`.
+  **Not checked on iPhone Safari** (headless Chrome only, 390 and 1280 px, dark and light): look at the dates
+  (container queries), the dashed line (dashes on a stretched non-scaling stroke) and the gradient fill there.

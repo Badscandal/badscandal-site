@@ -96,6 +96,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 - `hq-hero-cover` (PR pending): Home's release card shows the release's own artwork; "Next release" before release day. Waiting for "deploy".
 - **HQ clears sync across devices** (branch `hq-clear-sync`, PR pending, not live, 30 Nov 2026): clearing one of Home's own alerts on the Mac or the phone clears it on every device (a mark on the desk, returned as `board.needs.cleared`); desk notifications already did.
+- **HQ charts** (branch `hq-charts`, PR pending, not live; 30 Nov 2026). Every chart redrawn from the shared `js/hq-chart.js` (smooth lines, round ticks, dates that never wrap, read any point by hover, touch or arrows, the period before as a dashed line, a Cost per tap chart, bars with round tops); "vs the previous N days" is one rule that never shows a huge percentage (`HQLib.compare`); the row under a chart is the card's own numbers. 1073 tests on Node 24 and 22. iPhone Safari not checked yet. See CLAUDE.md "Charts (30 Nov 2026)".
 
 ## Next up
 

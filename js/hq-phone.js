@@ -26,7 +26,7 @@
 
   function spark(series, name) {
     if (!window.HQChart) return "";
-    return HQChart.html(series, { label: (name || "Followers") + " followers", totals: false });
+    return HQChart.html(series, { label: (name || "Followers") + " followers", unit: "followers" });
   }
   function fmt(n) { return n == null || !isFinite(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString("en-US"); }
   function signed(n) { if (n == null || !isFinite(n)) return ""; return (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n)); }

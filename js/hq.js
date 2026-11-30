@@ -36,7 +36,7 @@
   function link(url, text) { return /^https:\/\//.test(url || "") ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + "</a>" : esc(text); }
   function spark(series, opts) {
     if (!window.HQChart) return "";
-    return HQChart.html(series, opts || { label: "Streams per day", totals: true });
+    return HQChart.html(series, opts || { label: "Streams per day", unit: "streams", unit1: "stream" });
   }
   function amounts(o) { var k = Object.keys(o || {}); return k.length ? k.map(function (c) { return money(o[c], c); }).join(" + ") : "–"; }
   function flat(block) {
@@ -555,13 +555,22 @@
     }).join("");
     lastSummary = L.summaryText({ date: sheet ? day(sheet.today) : day(spToday()), briefing: br, attention: att, tiles: ti });
   }
-  /* the shared chart. Streams, taps and spend add up; a listener or follower count, or a cost per tap, does not. */
+  /* the shared chart. Streams, taps and spend add up; a listener or follower count, or a cost per tap, does not.
+     30 Nov 2026: the row under a chart is the TILE'S own number and the same period before (x.sum, HQLib.tiles),
+     never halves of the line; the reader says what a point counts ("Sun 29 Nov · 18 taps"). */
+  var TREND_UNIT = { taps: ["taps", "tap"], streams: ["streams", "stream"], listeners: ["listeners", "listener"], cpt: ["a tap", "a tap"] };
   function trend(x) {
     if (!window.HQChart) return "";
     var moneyKey = x.key === "spend" || x.key === "cpt";
+    var level = /^f:/.test(x.key); /* a follower count: a running total, like Home's cards */
+    var unit = TREND_UNIT[x.key] || (level ? [/youtube/i.test(x.key) ? "subscribers" : "followers", ""] : ["", ""]);
     return HQChart.html(x.series, {
       label: x.label,
-      totals: x.key === "spend" || x.key === "taps" || x.key === "streams",
+      sum: x.sum || null,
+      /* 30 Nov 2026: the follower tiles fit their own numbers, as the same counts do on Home (from 0 they were
+         a flat line along the top of the box). Everything that is counted per day keeps its 0. */
+      fit: level,
+      unit: unit[0], unit1: unit[1],
       tone: x.green ? "spot" : "accent",
       currency: moneyKey && ov && ov.spend ? (ov.spend.currency || "") : ""
     });
@@ -637,7 +646,7 @@
     var rangeTxt = !ov ? "" : ov.range === "today" ? "today" : ov.range === "custom" ? ov.days + " days" : "last " + ov.days + " days";
     var big = s ? '<div class="big num">' + fmt(s.streams) + " <small>streams · " + esc(day(s.lastDay)) + "</small></div>" : "";
     var more = "";
-    if (s) more += '<div class="d">' + signed(s.dayChange) + " vs the day before · " + fmt(s.week) + " in 7 days" + (s.prevWeek != null ? " (" + fmt(s.prevWeek) + " the 7 before)" : "") + "</div>" + spark(s.series, { label: name + " streams per day", totals: true }) +
+    if (s) more += '<div class="d">' + signed(s.dayChange) + " vs the day before · " + fmt(s.week) + " in 7 days" + (s.prevWeek != null ? " (" + fmt(s.prevWeek) + " the 7 before)" : "") + "</div>" + spark(s.series, { label: name + " streams per day", unit: "streams", unit1: "stream" }) +
       '<div class="d">' + fmt(s.listeners) + " listeners · " + fmt(s.saves) + " saves · " + fmt(s.adds) + " playlist adds" + (s.stale > 3 ? ' · <b style="color:var(--paper)">not logged for ' + s.stale + " days</b>" : "") + "</div>";
     else more += '<p class="d" style="margin:8px 0">' + (broken("Songs") ? "The Songs tab can't be read." : sheet ? "No Spotify rows in the sheet yet." : "") + "</p>";
     if (!p && ov) more += '<div class="kv" style="margin-top:8px"><span>Our page</span><b>no song page for this one</b></div>';

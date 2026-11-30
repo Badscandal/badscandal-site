@@ -2,8 +2,11 @@
    from js/admin.js when /admin became part of /hq (/admin now 301s to /hq). Talks to the SAME,
    unchanged endpoints: GET /api/admin/data (the numbers), GET /api/admin/csv (the visit log
    download). The login, the range shared with Songs, and the helpers come from js/hq.js (window.HQ).
-   Hand-rolled: no libraries, charts are plain SVG. Bots are hidden by default ("Show everyone" asks
-   for bots=1).
+   Hand-rolled: no libraries. Bots are hidden by default ("Show everyone" asks for bots=1).
+   30 Nov 2026 (Luke: "improve the graphs site wide"): every chart here is the shared one (js/hq-chart.js): the
+   four KPI lines with the period before as a faint dashed line and the card's own two numbers under them, a
+   chart for Cost per tap, and the Visits vs Spotify taps bars and the speed bars (they were hand-drawn here).
+   "vs the previous 7 days" is HQLib.compareLine: never a five-digit percentage.
    29 Nov 2026 (Luke): the Bots & you card is gone (Ad spend per song took its place, drawn by js/hq.js),
    and with it this page's "Don't count this device" button. Nothing about the counting changed: a
    browser already set (the bs_nostat cookie and localStorage flag) is still left out, and
@@ -14,7 +17,6 @@
   var HQ = window.HQ;
   var $ = function (id) { return document.getElementById(id); };
   var esc = HQ.esc;
-  var GREY = "#5A5A5A", GREEN = "#1ED760";
   var state = { link: "", unit: "day", filter: "all", fAd: "", fCc: "", shown: 50, bots: false };
   try { var saved = JSON.parse(localStorage.getItem("bs_admin_view") || "{}"); if (saved.link) state.link = saved.link; } catch (e) {}
   /* "Humans only / Show everyone" is remembered on this device (Luke, 11 Nov 2026) */
@@ -77,14 +79,6 @@
   function spNow() {
     try { return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()); }
     catch (e) { return ""; }
-  }
-  function dayLabel(d, short) {
-    var dt = new Date(d + "T12:00:00Z");
-    var wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dt.getUTCDay()];
-    return short ? String(dt.getUTCDate()) : wd + " " + dt.getUTCDate();
-  }
-  function longDay(d) {
-    return new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   }
   function query(extra) {
     var q = HQ.rangeQuery();
@@ -178,8 +172,6 @@
   $("tBots").addEventListener("click", function () { if (!state.bots) toggleBots(true); });
   $("banner").addEventListener("click", function (ev) { if (ev.target.id === "hideBots") toggleBots(false); });
 
-  window.addEventListener("resize", function () { if (data) { clearTimeout(window.__rs); window.__rs = setTimeout(drawSeries, 150); } });
-
   /* ---------- render ---------- */
   function render() {
     var sel = $("link");
@@ -199,6 +191,7 @@
   function drawCpt() {
     var sp = data.spend;
     $("cptCard").classList.toggle("muted", !(sp && sp.connected && !sp.error));
+    $("sCpt").innerHTML = "";
     if (!sp || !sp.connected || sp.error) {
       $("kCpt").textContent = "–";
       $("dCpt").textContent = !sp ? "no ads on this page" : sp.error ? "Meta spend: " + sp.error : "Meta spend not connected";
@@ -206,6 +199,11 @@
     }
     $("kCpt").innerHTML = sp.song.cpt == null ? "–" : esc(HQ.money(sp.song.cpt, sp.currency));
     $("dCpt").textContent = HQ.money(sp.song.spend, sp.currency) + " spent · " + fmt(sp.song.taps) + " real taps";
+    /* 30 Nov 2026: its own chart, a day's spend ÷ that day's real taps. A day with no taps (or no spend) has no
+       cost per tap: it is a gap in the line, never 0. A one-day range has no line (Meta's spend is by the day). */
+    if (!window.HQChart || data.days === 1) return;
+    var series = window.HQLib.cptSeries((data.series && data.series.day) || [], sp.days);
+    $("sCpt").innerHTML = HQChart.html(series, { label: "Cost per tap", currency: sp.currency || "", unit: "a tap" }) || "";
   }
 
   function noAdSpend() {
@@ -213,35 +211,47 @@
     return !(sp && sp.connected && !sp.error && sp.song && Number(sp.song.spend) > 0);
   }
 
+  /* the line under a big number. 30 Nov 2026: one rule for every card (HQLib.compare): a period before that is
+     too small to compare gives the plain difference ("+2,427 vs the previous 7 days") or "New this week", and no
+     percentage has more than three digits ("×24"). It read "+242700% vs previous 7 days" on a page one week old. */
   function delta(cur, prev, isRate) {
     if (noAdSpend()) return "";
     if (cur == null || prev == null || data.range === "all") return ""; /* All time has no period before it */
-    var vs = "<em> vs " + (data.range === "today" ? "yesterday by this time" : "previous " + (data.days === 1 ? "day" : data.days + " days")) + "</em>";
-    if (isRate) {
-      var pts = (cur - prev) * 100;
-      if (!prev && !cur) return "";
-      return '<span class="' + (pts >= 0 ? "up" : "dn") + '">' + (pts >= 0 ? "+" : "") + pts.toFixed(1) + " pts</span>" + vs;
-    }
-    if (!prev) return cur ? '<span class="up">new</span>' + vs : "";
-    var ch = (cur - prev) / prev * 100;
-    return '<span class="' + (ch >= 0 ? "up" : "dn") + '">' + (ch >= 0 ? "+" : "") + ch.toFixed(0) + "%</span>" + vs;
+    var c = window.HQLib.compareLine(cur, prev, { rate: !!isRate, range: data.range, days: data.days });
+    if (c.kind === "none") return "";
+    if (c.kind === "new") return '<span class="up">' + esc(c.line) + "</span>";
+    return '<span class="' + (c.dir === "down" ? "dn" : c.dir === "up" ? "up" : "") + '">' + esc(c.text) + "</span><em> " + esc(c.vs) + "</em>";
   }
 
-  function mountChart(id, values, opts) {
+  /* the hour it is now in São Paulo, when the range is Today: the hours still to come are not 0, they are not
+     here yet (the line stops at now) */
+  function lastHour() {
+    if (data.range !== "today") return 23;
+    var h = Number(spNow().slice(0, 2));
+    return isFinite(h) && spNow() ? h : 23;
+  }
+  /* one KPI line. values = this period's readings (a day each, or an hour each for a one-day range); o.prev =
+     the same for the period before (data.spark.prev, drawn dashed); o.now / o.before = the CARD'S two numbers
+     for the row under the chart, so the row and the card always agree. */
+  function mountChart(id, values, opts, o) {
     var el = $(id);
     if (!el || !window.HQChart) return;
-    var hour = data.spark && data.spark.unit === "hour";
+    o = o || {};
+    var hour = data.spark && data.spark.unit === "hour", upto = hour ? lastHour() : 23;
     var rows = hour ? ((data.series && data.series.hour) || []) : ((data.series && data.series.day) || []);
+    var before = Array.isArray(o.prev) && data.range !== "all" ? o.prev : null;
     var series = (values || []).map(function (v, i) {
-      var r = rows[i] || {};
-      if (hour) return { label: String(r.h == null ? i : r.h).padStart(2, "0") + ":00", v: v };
-      return { d: r.d || "", v: v };
+      var r = rows[i] || {}, p = before ? before[i] : null;
+      if (hour) return { label: String(r.h == null ? i : r.h).padStart(2, "0") + ":00", v: i > upto ? null : v, p: i > upto ? null : p };
+      return { d: r.d || "", v: v, p: p };
     });
+    if (before) opts.prevLabel = data.range === "today" ? "Yesterday" : data.days === 1 ? "The day before" : data.days + " days before";
+    if (o.now != null && o.before != null && data.range !== "all") opts.sum = { current: o.now, previous: o.before, days: data.days, range: data.range };
     el.innerHTML = HQChart.html(series, opts) || "";
   }
 
   function drawKpis() {
-    var k = data.kpis, p = k.prev;
+    var k = data.kpis, p = k.prev, sp = data.spark, was = sp.prev || {};
     $("kTaps").textContent = fmt(k.taps);
     $("kVisits").textContent = fmt(k.visits);
     $("kUnique").textContent = fmt(k.unique);
@@ -250,10 +260,13 @@
     $("dVisits").innerHTML = delta(k.visits, p.visits);
     $("dUnique").innerHTML = delta(k.unique, p.unique);
     $("dCtr").innerHTML = k.ctr == null || p.ctr == null ? "" : delta(k.ctr, p.ctr, true);
-    mountChart("sTaps", data.spark.taps, { label: "Spotify taps", totals: true, tone: "spot" });
-    mountChart("sVisits", data.spark.visits, { label: "Visits", totals: true });
-    mountChart("sUnique", data.spark.unique || data.spark.visits, { label: "People", totals: true });
-    mountChart("sCtr", data.spark.ctr, { label: "Click-through", totals: false, format: "rate" });
+    mountChart("sTaps", sp.taps, { label: "Spotify taps", unit: "taps", unit1: "tap", tone: "spot" }, { prev: was.taps, now: k.taps, before: p.taps });
+    mountChart("sVisits", sp.visits, { label: "Visits", unit: "visits", unit1: "visit" }, { prev: was.visits, now: k.visits, before: p.visits });
+    /* People per day do not add up to the card (someone who came on two days is one person): the row under the
+       chart is the card's own count, not a sum of the line */
+    mountChart("sUnique", sp.unique || sp.visits, sp.unique ? { label: "People", unit: "people", unit1: "person" } : { label: "Visits", unit: "visits", unit1: "visit" },
+      { prev: sp.unique ? was.unique : was.visits, now: k.unique, before: p.unique });
+    mountChart("sCtr", sp.ctr, { label: "Click-through", format: "rate" }, { prev: was.ctr, now: k.ctr, before: p.ctr });
   }
 
   function drawFunnel() {
@@ -273,62 +286,21 @@
     $("ctr2").textContent = pct(data.kpis.ctrUnique);
   }
 
-  /* Grouped bars, one axis (people). Day view for multi-day ranges, hour-of-day otherwise. */
+  /* Grouped bars, one axis (people). Day view for multi-day ranges, hour-of-day otherwise.
+     30 Nov 2026: drawn by the shared chart (round tops, round ticks, dates picked by the room, the same reader:
+     hover, touch-scrub, arrows; "Sun 29 Nov · 52 visits · 18 taps · 34.6%"). It fills its card by itself, so
+     the old redraw on every window resize is gone. */
   function drawSeries() {
-    if (!data) return;
-    var svg = $("ts"), tip = $("tip");
-    tip.hidden = true;
+    if (!data || !window.HQChart) return;
     var unit = data.days === 1 ? "hour" : state.unit;
     [].forEach.call($("seg").children, function (x) { x.classList.toggle("on", x.getAttribute("data-u") === unit); });
     $("seg").hidden = data.days === 1;
     $("tsSub").textContent = unit === "hour" ? (data.days === 1 ? "By hour, São Paulo time." : "By hour of day, all " + data.days + " days added up. São Paulo time.") : "Per day, São Paulo time.";
     var rows = unit === "hour"
-      ? data.series.hour.map(function (r) { return { label: String(r.h).padStart(2, "0"), tip: String(r.h).padStart(2, "0") + ":00–" + String(r.h).padStart(2, "0") + ":59", v: r.v, t: r.t }; })
-      : data.series.day.map(function (r) { return { label: dayLabel(r.d, data.days > 10), tip: longDay(r.d), v: r.v, t: r.t }; });
-    var W = Math.round(svg.getBoundingClientRect().width) || 640, H = W < 500 ? 230 : 220, L = 44, B = 28, T = 10;
-    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
-    var mx = Math.max.apply(0, rows.map(function (r) { return Math.max(r.v, r.t); }).concat([1]));
-    var step = Math.pow(10, Math.floor(Math.log10(mx)));
-    var nice = [1, 2, 2.5, 5, 10].map(function (m) { return m * step; }).filter(function (s) { return mx / s <= 5; })[0] || step * 10;
-    var top = Math.ceil(mx / nice) * nice, ph = H - B - T, cw = (W - L) / rows.length, out = "";
-    for (var g = 0; g <= top; g += nice) {
-      var y = H - B - g / top * ph;
-      out += '<line x1="' + L + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#1F1F1F"/>' +
-        '<text x="' + (L - 8) + '" y="' + (y + 3.5) + '" fill="#6E6E6E" font-family="DM Mono,monospace" font-size="13" text-anchor="end">' + fmt(g) + "</text>";
-    }
-    var every = Math.ceil(rows.length / Math.max(4, Math.floor((W - L) / 34)));
-    var bw = Math.max(2, Math.min(22, cw * 0.32));
-    function bar(x, h, color) {
-      if (h <= 0) return "";
-      var r = Math.min(4, bw / 2, h);
-      return '<path d="M' + x + " " + (H - B) + "V" + (H - B - h + r) + "q0 -" + r + " " + r + " -" + r + "h" + (bw - 2 * r) + "q" + r + " 0 " + r + " " + r + "V" + (H - B) + 'Z" fill="' + color + '"/>';
-    }
-    rows.forEach(function (r, i) {
-      var cx = L + i * cw + cw / 2;
-      out += '<rect class="hit" data-i="' + i + '" x="' + (L + i * cw) + '" y="' + T + '" width="' + cw + '" height="' + ph + '" fill="#fff" opacity="0"/>';
-      out += bar(cx - bw - 1, r.v / top * ph, GREY) + bar(cx + 1, r.t / top * ph, GREEN);
-      if (i % every === 0) out += '<text x="' + cx + '" y="' + (H - 6) + '" fill="#8A8A8A" font-family="DM Mono,monospace" font-size="13" text-anchor="middle">' + esc(r.label) + "</text>";
-    });
-    svg.innerHTML = out;
-
-    var card = svg.closest(".tile");
-    function show(i) {
-      var r = rows[i];
-      if (!r) return;
-      [].forEach.call(svg.querySelectorAll(".hit"), function (h) { h.setAttribute("opacity", +h.getAttribute("data-i") === i ? ".05" : "0"); });
-      tip.innerHTML = '<div class="lbl">' + esc(r.tip) + "</div><b>" + fmt(r.v) + '</b> visits · <b style="color:#0a8a3a">' + fmt(r.t) + "</b> taps · " + pct(r.v ? r.t / r.v : null);
-      tip.hidden = false;
-      var sr = svg.getBoundingClientRect(), cr = card.getBoundingClientRect();
-      var x = sr.left - cr.left + (L + i * cw + cw / 2) * (sr.width / W);
-      var tw = tip.offsetWidth;
-      tip.style.left = Math.max(8, Math.min(cr.width - tw - 8, x - tw / 2)) + "px";
-      tip.style.top = (sr.top - cr.top + 4) + "px";
-    }
-    svg.onpointermove = svg.onpointerdown = function (ev) {
-      var sr = svg.getBoundingClientRect(), x = (ev.clientX - sr.left) * (W / sr.width);
-      show(Math.floor((x - L) / cw));
-    };
-    svg.onpointerleave = function (ev) { if (ev.pointerType === "mouse") { tip.hidden = true; [].forEach.call(svg.querySelectorAll(".hit"), function (h) { h.setAttribute("opacity", "0"); }); } };
+      ? data.series.hour.map(function (r) { var h = String(r.h).padStart(2, "0"); return { label: h + ":00", tip: h + ":00–" + h + ":59", vs: [r.v, r.t] }; })
+      : data.series.day.map(function (r) { return { d: r.d, vs: [r.v, r.t] }; });
+    $("ts").innerHTML = HQChart.html(rows, { kind: "bars", label: "Visits and Spotify taps " + (unit === "hour" ? "by hour" : "per day"), ratio: true,
+      series: [{ unit: "visits", unit1: "visit", tone: "grey" }, { unit: "taps", unit1: "tap", tone: "spot" }] });
   }
 
   function breakdown(el, rows, name, opts) {
@@ -364,10 +336,11 @@
     var s = data.speed;
     $("spMed").innerHTML = s.median == null ? "–" : secs(s.median) + "<small> s</small>";
     $("spP90").innerHTML = s.p90 == null ? "–" : secs(s.p90) + "<small> s</small>";
-    var mx = Math.max.apply(0, s.hist.concat([1]));
-    $("hist").innerHTML = s.hist.map(function (n, i) {
-      return '<i class="' + (i < 3 ? "f" : "") + '" style="height:' + (n / mx * 100).toFixed(1) + '%" title="' + (i < 10 ? (i / 10).toFixed(1) + "–" + ((i + 1) / 10).toFixed(1) + " s" : "1 s+") + ": " + n + '"></i>';
-    }).join("");
+    /* 30 Nov 2026: the shared chart's bars (read a bar by hover, touch or the arrows; it was a title="" that a
+       phone could not open). The first three (under 0.3 s) stay the lighter ones. Its own axis words are below it. */
+    $("hist").innerHTML = window.HQChart ? HQChart.html(s.hist.map(function (n, i) {
+      return { label: i < 10 ? (i / 10).toFixed(1) + "–" + ((i + 1) / 10).toFixed(1) + " s" : "1 s or more", vs: [n], hi: i < 3 };
+    }), { kind: "bars", axes: false, label: "Visits by how fast the button was ready", series: [{ unit: "visits", unit1: "visit", tone: "grey" }] }) : "";
     $("spFast").textContent = s.fast.v ? pct(s.fast.t / s.fast.v) + " of " + fmt(s.fast.v) : "–";
     $("spSlow").textContent = s.slow.v ? pct(s.slow.t / s.slow.v) + " of " + fmt(s.slow.v) : "–";
   }
