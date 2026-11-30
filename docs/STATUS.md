@@ -93,6 +93,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 ## In flight
 
+- `hq-speed` (PR pending): HQ opens faster (only Home's data at boot, kept copies drawn at once, other tabs load on demand, server reads in parallel, packed answers). Waiting for "deploy".
 
 ## Next up
 

@@ -2708,3 +2708,15 @@ released means it's out bots should be able to trigger that". Spec + plan `docs/
 * **Bots update the cards:** any bot may `release_fill` the un-owned pack fields (artwork, visualiser, canvas, store
   details, pitch notes…); `S.LUKE_FIELDS` (deal, split, label, distributor, wav, lyrics, his switches) and the title and
   release day stay Luke's (`propose_release`). Connector 1.25.0.
+
+## HQ speed, the server (30 Nov 2026, branch `hq-speed`)
+
+Luke: "make the whole hq app faster". Board, `needsDesk`, `loadHq`, overview, data and the Edits GETs start every
+independent read at once; `netlify/lib/read-once.mjs` = one read per blob per request (never kept past the request, so
+the next board after a POST always reads the store); `netlify/lib/day-index.mjs` keeps a finished UTC day's visit and
+Meta-health keys as one blob (`idx/ev|mh/<day>.json` in `stats`, written in the background by GETs, deleted by
+`rollup.mjs` with the raw keys, never past 80 days) so only today's prefixes are listed; São Paulo day/hour looked up
+once per quarter hour; Drive folder ids kept 10 min per warm function. Big JSON answers are packed in the function
+(`netlify/lib/respond.mjs`: Brotli/gzip by Accept-Encoding over 1 KB, `Vary`; plain otherwise — Netlify did not
+compress function output). `Server-Timing` (blobs, meta, google, fx, drive, total, send) on board, hq/data, overview,
+data, Edits. No whole-response cache; Meta's one-hour cache unchanged. Harness: `node tests/fixtures/hq-speed-harness.mjs`.
