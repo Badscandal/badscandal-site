@@ -245,8 +245,8 @@
     if (!ov) return '<p class="ednote">Loading…</p>';
     if (!jobs.length) return '<div class="wscard"><p>No jobs yet. Make some edits.</p></div>';
     return '<div class="edjobs">' + jobs.map(function (j) {
-      var bad = j.state === "failed";
-      return '<article class="wscard edjob' + (bad ? " bad" : "") + '"><p class="edjw">' + esc(j.words) + "</p><p>" + esc(songTitle(j.song)) + " · " + esc(j.line || (j.styles || []).map(styleWord).join(", ")) + " · " + esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s · " + esc((j.lang || "").toUpperCase()) + '</p><p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + " cloud minutes" : "") + "</p></article>";
+      var bad = j.state === "failed", fin = j.state === "done";   /* 30 Nov 2026 (Luke): a finished job is outlined green */
+      return '<article class="wscard edjob' + (bad ? " bad" : fin ? " done" : "") + '"><p class="edjw">' + esc(j.words) + "</p><p>" + esc(songTitle(j.song)) + " · " + esc(j.line || (j.styles || []).map(styleWord).join(", ")) + " · " + esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s · " + esc((j.lang || "").toUpperCase()) + '</p><p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + " cloud minutes" : "") + "</p></article>";
     }).join("") + "</div>";
   }
 
