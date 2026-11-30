@@ -94,6 +94,8 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 ## In flight
 
+- **HQ range speed** (branch `hq-range-speed`, PR pending, not live). Switching Today / Yesterday / 7 days / 30 days / All time / Custom: the numbers of a range already seen are drawn at once and refreshed quietly; the server no longer asks Meta on a switch (Meta's days and each finished day's visits are kept; the hourly job keeps them there). Same numbers as before. "Yesterday" is new in the picker. Waits for Luke's "deploy".
+
 
 ## Next up
 

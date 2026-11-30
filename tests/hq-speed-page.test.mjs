@@ -256,7 +256,10 @@ test("Pages: this device's kept copy is drawn at once, before the network answer
   const q = makePage({ view: "today", ls: { bs_hq_last_pages: kept }, answer: (u) => (u.startsWith("/api/admin/data") ? { s: 200, j: Object.assign({}, PAGES_SAMPLE, { kpis: Object.assign({}, PAGES_SAMPLE.kpis, { taps: PAGES_SAMPLE.kpis.taps + 5 }) }) } : undefined) });
   await q.ready(); await q.show("pages");
   assert.equal(q.el("funnel").sets, 2, "the copy, then the fresh numbers");
-  assert.match(fnSource(PAGESJS, "load"), /if \(onScreen\(\)\) keptFirst\(q\);[\s\S]*HQ\.getJSON\("\/api\/admin\/data\?" \+ q\)/, "the copy is drawn before the request is made");
+  /* 30 Nov 2026 (range speed, intended): the request moved into ask(q) (one per question, shared with asking
+     ahead), and keptFirst now says whether it drew a copy, so a switch with a copy is not dimmed */
+  assert.match(fnSource(PAGESJS, "load"), /var hadKept = onScreen\(\) \? keptFirst\(q\) : false;[\s\S]*ask\(q\)/, "the copy is drawn before the request is made");
+  assert.match(fnSource(PAGESJS, "ask"), /HQ\.getJSON\("\/api\/admin\/data\?" \+ q\)/);
 });
 
 /* ================= 3. Social Farm: the workspace and the Edits ================= */

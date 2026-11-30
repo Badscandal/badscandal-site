@@ -100,12 +100,14 @@
   try {
     var saved = JSON.parse(localStorage.getItem("bs_admin_view") || "{}");
     /* 24 Nov 2026 (Luke): "All time" replaced "This month" (30 days is already the month); a saved "month" opens on 30 days */
-    if (/^(today|7d|30d|all)$/.test(saved.range)) state.range = saved.range;
+    /* 30 Nov 2026: + Yesterday (Luke named it) */
+    if (/^(today|yesterday|7d|30d|all)$/.test(saved.range)) state.range = saved.range;
     if (saved.range === "month") state.range = "30d";
   } catch (e) {}
-  function rangeQuery() {
-    var q = new URLSearchParams({ range: state.range });
-    if (state.range === "custom") { if (state.from) q.set("from", state.from); if (state.to) q.set("to", state.to); }
+  /* range: one of the named ranges instead of the one picked (for asking ahead, see prefetchRanges) */
+  function rangeQuery(range) {
+    var q = new URLSearchParams({ range: range || state.range });
+    if (!range && state.range === "custom") { if (state.from) q.set("from", state.from); if (state.to) q.set("to", state.to); }
     if (sample) q.set("sample", "1");
     return q;
   }
@@ -115,11 +117,16 @@
     var c = $("rangeCustom");
     if (c) { c.hidden = v !== "custom"; if (state.from) $("rFrom").value = state.from; if (state.to) $("rTo").value = state.to; }
   }
-  /* range: today | 7d | 30d | all | custom (from, to) */
+  /* range: today | yesterday | 7d | 30d | all | custom (from, to)
+     30 Nov 2026 (Luke: "the part of the site that's slow is when switching between all time / today / yesterday /
+     custom etc. On Spotify for Artists it's so fast"): the range's LAST answer on this device is drawn at once
+     (showKeptOverview, and js/hq-pages.js does the same for the picked page), with no placeholders and nothing
+     dimmed; the fresh numbers are asked for once, quietly, and replace it only if they differ. */
   function setRange(range, from, to) {
     state.range = range; state.from = from || state.from; state.to = to || state.to;
     try { var v = JSON.parse(localStorage.getItem("bs_admin_view") || "{}"); v.range = range; localStorage.setItem("bs_admin_view", JSON.stringify(v)); } catch (e) {}
     syncRangeSelects();
+    showKeptOverview();
     loadOverview();
     if (window.HQPages) window.HQPages.reload();
   }
@@ -180,6 +187,7 @@
      without a session, even offline, the page must not show the last numbers again. */
   function forget() {
     sheet = null; ov = null; ig = null; warmed = false; curSeen = null; sinceShown = false; net = {};
+    rmem = {}; ovShown = ""; prefetchAt = 0;
     if (window.HQStaff) window.HQStaff.clear();
     try {
       var gone = [];
@@ -314,20 +322,91 @@
      opens on fresh numbers. Never beside the first requests, not on a connection set to save data, and not
      while another workspace covers the tabs. */
   var warmed = false;
+  function whenIdle(go, ms) { if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, ms || 1200); }
   function warmLater() {
-    if (warmed || !started || $("shell").hidden) return;
+    if (!started || $("shell").hidden) return;
+    /* a later refresh: the other ranges are asked for again only when their copies are half an hour old */
+    if (warmed) { if (prefetchAt) whenIdle(prefetchRanges); return; }
     warmed = true;
     var go = function () {
       var P = window.HQPages, c = navigator.connection;
       if (!P || !P.warm || !started || $("shell").hidden || (c && c.saveData) || viewNow() === "workspace") return;
-      P.warm();
+      var next = function () { whenIdle(prefetchRanges); };
+      Promise.resolve(P.warm()).then(next, next);
     };
-    if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1200);
+    whenIdle(go);
+  }
+  /* 30 Nov 2026 (range speed): once the first view has drawn and the browser is idle, the OTHER ranges are asked
+     for ahead (Today, Yesterday, 7 days, 30 days, All time), one request at a time, the page numbers first and
+     then the picked page's, and kept (rangeKeep). So the first switch to any of them already has numbers to
+     draw. Not on a connection set to save data, not while a workspace covers the tabs, and at most every 30
+     minutes (a copy under 5 minutes old is not asked for again). Nothing is drawn by this. */
+  var PRESETS = ["today", "yesterday", "7d", "30d", "all"], prefetchAt = 0, AHEAD_EVERY = 30 * 60 * 1000, AHEAD_FRESH = 5 * 60 * 1000;
+  function prefetchRanges() {
+    var c = navigator.connection;
+    if (!started || $("shell").hidden || (c && c.saveData) || viewNow() === "workspace") return;
+    if (prefetchAt && Date.now() - prefetchAt < AHEAD_EVERY) return;
+    prefetchAt = Date.now();
+    var list = PRESETS.filter(function (r) { return r !== state.range; }), i = 0;
+    var step = function () {
+      if (!started || $("shell").hidden) return;
+      if (i >= list.length) { if (window.HQPages && window.HQPages.ahead) window.HQPages.ahead(list); return; }
+      var q = rangeQuery(list[i++]).toString(), k = rangeKept("ov", q);
+      if (k && Date.now() - k.at < AHEAD_FRESH) return step();
+      askOverview(q).then(step, step);
+    };
+    step();
   }
 
   /* ---------- the last good numbers, kept on this device for offline ("as of <time>") ---------- */
   function keep(key, q, j) { if (sample) return; try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), q: q, j: j })); } catch (e) {} }
   function kept(key, q) { if (sample) return null; try { var v = JSON.parse(localStorage.getItem(key) || "null"); return v && v.j && (q == null || v.q === q) ? v : null; } catch (e) { return null; } }
+  /* ---------- each range's last answer (30 Nov 2026, range speed) ----------
+     kind "ov" (the page numbers) or "pages" (one page's numbers); q = the request's own query, so a range, a page
+     and "Show everyone" each have their copy. In memory for this visit, and on this device (localStorage
+     "bs_hq_last_r:<kind>:<q>", swept by Log out with every bs_hq_last_*): the newest RANGE_MAX of a kind, the
+     oldest dropped first, and dropped at once if the device says its storage is full. The sample keeps them in
+     memory only. */
+  var RK = "bs_hq_last_r:", RIDX = "bs_hq_last_ridx", RANGE_MAX = { ov: 8, pages: 8 }, rmem = {};
+  function rangeIndex() { try { return JSON.parse(localStorage.getItem(RIDX) || "{}") || {}; } catch (e) { return {}; } }
+  function rangeTrim(kind, max, keepKey) {
+    try {
+      var idx = rangeIndex(), pre = RK + kind + ":", mine = [], i, k;
+      for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k && k.indexOf(pre) === 0 && k !== keepKey) mine.push(k); }
+      mine.sort(function (a, b) { return (idx[a] || 0) - (idx[b] || 0); }); /* one the list does not know is the oldest */
+      while (mine.length > max - 1) { var gone = mine.shift(); localStorage.removeItem(gone); delete idx[gone]; }
+      localStorage.setItem(RIDX, JSON.stringify(idx));
+    } catch (e) {}
+  }
+  function rangeKeep(kind, q, j) {
+    var rec = { at: Date.now(), q: q, j: j };
+    rmem[kind + "|" + q] = rec;
+    if (sample) return;
+    var key = RK + kind + ":" + q, text;
+    try { text = JSON.stringify(rec); } catch (e) { return; }
+    try { var idx = rangeIndex(); idx[key] = rec.at; localStorage.setItem(RIDX, JSON.stringify(idx)); } catch (e) {}
+    try { localStorage.setItem(key, text); }
+    catch (e) { rangeTrim(kind, 2, key); try { localStorage.setItem(key, text); } catch (x) {} }
+    rangeTrim(kind, RANGE_MAX[kind] || 8, key);
+  }
+  function rangeKept(kind, q) {
+    var m = rmem[kind + "|" + q];
+    if (m) return m;
+    if (sample) return null;
+    try { var v = JSON.parse(localStorage.getItem(RK + kind + ":" + q) || "null"); if (v && v.j && v.q === q) { rmem[kind + "|" + q] = v; return v; } } catch (e) {}
+    return null;
+  }
+  /* an answer without the parts that change on every read (when it was made, how long ago Meta was read): two
+     answers with the same numbers give the same text, so the page is not drawn again for nothing */
+  function stable(j) {
+    try {
+      return JSON.stringify(j, function (k, v) {
+        if (k === "generated" || k === "agoMs" || k === "fetched") return undefined;
+        if (k === "metaKey" && v) return v.state;
+        return v;
+      });
+    } catch (e) { return ""; }
+  }
   var net = {}; /* part -> { msg, asOf } */
   function hhmm(at) { return new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }); }
   function netState(part, msg, asOf) {
@@ -403,13 +482,32 @@
   }
   $("showSample").addEventListener("click", function () { location.search = "?sample=1"; });
 
+  /* one request per range at a time, whoever asks (a switch, the refresh, asking ahead); every good answer is kept */
+  var ovAsk = {}, ovShown = "";
+  function askOverview(q) {
+    if (ovAsk[q]) return ovAsk[q];
+    return (ovAsk[q] = getJSON("/api/admin/overview?" + q).then(function (res) {
+      delete ovAsk[q];
+      if (res.s === 200 && res.j) rangeKeep("ov", q, res.j);
+      return res;
+    }, function (e) { delete ovAsk[q]; throw e; }));
+  }
+  /* the picked range's last answer, drawn at once (a switch). Home is drawn from it too, quietly. */
+  function showKeptOverview() {
+    var k = rangeKept("ov", rangeQuery().toString());
+    if (!k) return false;
+    ov = k.j;
+    try { drawOverview(); } catch (e) { drewBadly("the kept page numbers", e); }
+    drawHome();
+    return true;
+  }
   function loadOverview() {
     var q = rangeQuery().toString();
     /* the range may change while this is on its way (two quick picks, or the 5-minute refresh): an
        answer for an older range is dropped, the newer request draws */
     var stale = function () { return q !== rangeQuery().toString(); };
     var answered = false;
-    return getJSON("/api/admin/overview?" + q).then(function (res) {
+    return askOverview(q).then(function (res) {
       answered = true;
       if (authFail(res)) return;
       if (res.s === 200) dataOkAt = Date.now();
@@ -422,10 +520,13 @@
         return;
       }
       netState("ov", null);
+      /* the very numbers that are on the page (this range's kept copy, or the last refresh): nothing is drawn
+         again, only the lines that tell the time */
+      var same = !!ovShown && !!ov && stable(res.j) === ovShown;
       ov = res.j;
       keep("bs_hq_last_ov", q, ov);
       $("when").textContent = (sample ? "sample · " : "live · ") + hhmm(Date.now()) + " SP";
-      drawOverview();
+      if (same) drawDataHealth(); else drawOverview();
       landed();
     }).catch(function (e) {
       showShell();
@@ -438,7 +539,7 @@
   }
   /* 28 Nov 2026 (HQ motion): the big numbers just drawn roll when they are new or changed (a new date range, the
      first numbers in); a redraw with the same numbers does nothing, and a hidden tab waits (js/hq-numbers.js) */
-  function drawOverview() { drawBriefing(); drawSongs(); drawAdsTop(); drawDataHealth(); drawPickDot(); if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(); }
+  function drawOverview() { ovShown = ""; drawBriefing(); drawSongs(); drawAdsTop(); drawDataHealth(); drawPickDot(); if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(); ovShown = stable(ov); }
 
   /* ---------- Data health: Sheet, Meta, page counter, exchange rate (one dot in the header) ---------- */
   function drawDataHealth() {
@@ -545,7 +646,7 @@
       (rest.length ? '<details class="fold"><summary>The rest of the note</summary>' + rest.map(function (x) { return "<p>" + esc(x) + "</p>"; }).join("") + "</details>" : "");
     /* 29 Nov 2026 (Home): the "Needs attention" card is gone from here. The same alerts are notifications on
        Home (js/hq-phone.js, HQLib.clientNotes); the briefing and the copied summary still count them. */
-    $("tilesRange").textContent = ov ? "· " + (ov.range === "today" ? "today" : ov.range === "custom" ? day(ov.from) + " to " + day(ov.to) : "last " + ov.days + " days") + " for ads and taps" : "";
+    $("tilesRange").textContent = ov ? "· " + (ov.range === "today" ? "today" : ov.range === "yesterday" ? "yesterday" : ov.range === "custom" ? day(ov.from) + " to " + day(ov.to) : "last " + ov.days + " days") + " for ads and taps" : "";
     $("tiles").innerHTML = ti.map(function (x) {
       var arrow = x.change.dir === "up" ? "▲ " : x.change.dir === "down" ? "▼ " : "";
       return '<div class="htile"><p class="hl">' + esc(x.label) + '</p><p class="hv' + (x.green ? " green" : "") + '">' + esc(x.value) + "</p>" +
@@ -632,7 +733,7 @@
     var s = it.song, p = it.page, name = it.title, sp = null;
     if (ov && ov.spend && ov.spend.connected && !ov.spend.error) sp = ov.spend.songs.filter(function (x) { return adKey(x.title) === adKey(name); })[0] || null;
     var cur = ov && ov.spend ? ov.spend.currency : "";
-    var rangeTxt = !ov ? "" : ov.range === "today" ? "today" : ov.range === "custom" ? ov.days + " days" : "last " + ov.days + " days";
+    var rangeTxt = !ov ? "" : ov.range === "today" ? "today" : ov.range === "yesterday" ? "yesterday" : ov.range === "custom" ? ov.days + " days" : "last " + ov.days + " days";
     var big = s ? '<div class="big num">' + fmt(s.streams) + " <small>streams · " + esc(day(s.lastDay)) + "</small></div>" : "";
     var more = "";
     if (s) more += '<div class="d">' + signed(s.dayChange) + " vs the day before · " + fmt(s.week) + " in 7 days" + (s.prevWeek != null ? " (" + fmt(s.prevWeek) + " the 7 before)" : "") + "</div>" + spark(s.series, { label: name + " streams per day", totals: true }) +
@@ -1004,9 +1105,9 @@
   /* 26 Nov 2026: what the header's range is, in words (Upcoming says it next to a song's people and taps, since the picker is hidden there) */
   function rangeWords() {
     var r = state.range;
-    return r === "today" ? "today" : r === "7d" ? "last 7 days" : r === "30d" ? "last 30 days" : r === "all" ? "all time" : r === "custom" && state.from && state.to ? day(state.from) + " to " + day(state.to) : "this period";
+    return r === "today" ? "today" : r === "yesterday" ? "yesterday" : r === "7d" ? "last 7 days" : r === "30d" ? "last 30 days" : r === "all" ? "all time" : r === "custom" && state.from && state.to ? day(state.from) + " to " + day(state.to) : "this period";
   }
-  window.HQ = { sample: sample, state: state, setRange: setRange, rangeWords: rangeWords, refresh: refresh, net: function (p, m, a) { netState(p, m, a); }, keep: keep, kept: kept, showLogin: showLogin, showShell: showShell, rangeQuery: rangeQuery,
+  window.HQ = { sample: sample, state: state, setRange: setRange, rangeWords: rangeWords, refresh: refresh, net: function (p, m, a) { netState(p, m, a); }, keep: keep, kept: kept, rangeKeep: rangeKeep, rangeKept: rangeKept, stable: stable, showLogin: showLogin, showShell: showShell, rangeQuery: rangeQuery,
     esc: esc, fmt: fmt, money: money, day: day, ago: ago, getJSON: getJSON, authFail: authFail,
     /* for js/hq-staff.js (11 Nov 2026) */
     postJSON: postJSON, copyText: copyText, link: link, stack: stack, drawFeed: drawFeed, sheet: function () { return sheet; },

@@ -59,6 +59,8 @@ function spAt(ts) {
   }
   return v;
 }
+/* the São Paulo day of a moment, the quick way (for netlify/lib/visit-days.mjs) */
+export const spDayFast = (ts) => spAt(ts).day;
 export function spTime(ts) {
   const p = Object.fromEntries(timeFmt.formatToParts(ts).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
@@ -76,10 +78,13 @@ function span(from, to, max = MAX_DAYS) {
   return out;
 }
 
-/* range: today | 7d | 30d | all | custom (+ from/to as YYYY-MM-DD). Returns São Paulo days. */
+/* range: today | yesterday | 7d | 30d | all | custom (+ from/to as YYYY-MM-DD). Returns São Paulo days.
+   30 Nov 2026 (Luke named it when he asked for faster switching): "yesterday" = the one finished day before
+   today, compared with the day before it (whole days, so no "same stretch of time"). */
 export function resolveRange(q, now = Date.now()) {
   const today = spDay(now);
   if (q.range === "all") return { range: "all", days: span(ALL_FROM < today ? ALL_FROM : today, today, ALL_MAX_DAYS), prev: [] };
+  if (q.range === "yesterday") return { range: "yesterday", days: [addDays(today, -1)], prev: [addDays(today, -2)] };
   const n = { today: 1, "7d": 7, "30d": 30 }[q.range];
   let days;
   if (n) days = span(addDays(today, 1 - n), today);
@@ -190,7 +195,7 @@ export function appLabel(e) {
 
 const adKey = (e) => { const a = adOf(e); return a.kind + "|" + a.campaign + "|" + a.ad; };
 /* One page load. Old keys have no pv: each event is its own load. */
-const loadKey = (e) => (e.pv && e.pv !== "-" ? e.pv : e.visitor + ":" + e.ts);
+export const loadKey = (e) => (e.pv && e.pv !== "-" ? e.pv : e.visitor + ":" + e.ts);
 
 /* Page loads -> person or bot (with the reason). */
 function classify(events) {
@@ -264,6 +269,11 @@ export function summarize(events, days, page, opts = {}) {
   }
 
   const all = sessions(classify(mine));
+  /* 30 Nov 2026 (range speed): when each name first came into each list (the start of the visit that brought
+     it). The lists below keep their names in that order, and equal rows are shown in it, so a range put
+     together from kept days (netlify/lib/visit-days.mjs) can put them back in the very same order. */
+  const first = { ads: new Map(), countries: new Map(), cities: new Map(), apps: new Map(), devices: new Map(), sources: new Map(), refs: new Map(), reasons: new Map(), stores: new Map() };
+  const seen = (m, k, ts) => { if (!m.has(k)) m.set(k, ts); };
   const visits = [];
   for (const v of all) {
     if (v.bot && v.hasView) {
@@ -274,6 +284,7 @@ export function summarize(events, days, page, opts = {}) {
   }
 
   const visitors = new Set(), dayVisitors = {}, tapVisitors = new Set();
+  for (const v of all) if (v.bot && v.hasView) seen(first.reasons, v.bot, v.ts);
   for (const v of visits) {
     const e = v.view;
     if (v.hasView) {
@@ -288,14 +299,19 @@ export function summarize(events, days, page, opts = {}) {
       if (e.city && e.city !== "-") {
         const c = s.cities[e.country] || (s.cities[e.country] = {});
         c[e.city] = (c[e.city] || 0) + 1;
+        seen(first.cities, e.country + "/" + e.city, v.ts);
       }
       bucket(s.apps, appLabel(e)).v++;
       bucket(s.devices, deviceLabel(e)).v++;
       bucket(s.sources, e.src).v++;
-      if (e.ref && e.ref !== "-") s.refs[e.ref] = (s.refs[e.ref] || 0) + 1;
+      if (e.ref && e.ref !== "-") { s.refs[e.ref] = (s.refs[e.ref] || 0) + 1; seen(first.refs, e.ref, v.ts); }
+    }
+    if (v.hasView || v.spotify) {
+      seen(first.ads, adKey(e), v.ts); seen(first.countries, e.country, v.ts); seen(first.apps, appLabel(e), v.ts);
+      seen(first.devices, deviceLabel(e), v.ts); seen(first.sources, e.src, v.ts);
     }
     /* stores: one tap per visit per store, however many reloads or double taps */
-    for (const st of v.stores) s.stores[st] = (s.stores[st] || 0) + 1;
+    v.stores.forEach((st, i) => { s.stores[st] = (s.stores[st] || 0) + 1; seen(first.stores, st, v.ts + i / 1000); }); /* two stores in one visit keep their order */
     const c = v.spotify;
     if (c) {
       tapVisitors.add(c.visitor);
@@ -328,6 +344,9 @@ export function summarize(events, days, page, opts = {}) {
   for (const d of days) s.days[d].u = dayVisitors[d] ? dayVisitors[d].size : 0;
 
   s._visits = visits;
+  /* who came and who tapped (for a range's people = the union of its days), and the order above. Not part of
+     what is stored or sent: JSON and compact() never see it. */
+  Object.defineProperty(s, "_x", { value: { visitors, tapVisitors, first }, enumerable: false, writable: true });
   return s;
 }
 
@@ -359,23 +378,25 @@ export function compact(s) {
 
 /* ---------- the visit log ---------- */
 
+/* one visit as the log shows it */
+export function logRow(v) {
+  const e = v.view, a = adOf(e), t = v.spotify;
+  return {
+    ts: e.ts, time: spTime(e.ts), visitor: e.visitor, returning: e.ret === "1", reloads: v.reloads,
+    country: e.country, city: e.city === "-" ? "" : e.city,
+    device: deviceLabel(e), app: appLabel(e), src: e.src, ref: e.ref === "-" ? "" : e.ref,
+    campaign: a.campaign, ad: a.ad, adKind: a.kind, adLabel: adLabel(a),
+    readyMs: e.ms, spotify: !!t, tapMs: t && t.ms != null ? Math.min(t.ms, MAX_TAP_MS) : null,
+    other: v.stores.filter((x) => x !== "spotify"), meta: t ? t.meta === "1" : null,
+    interacted: v.acted, bot: v.bot,
+  };
+}
 export function visitLog(s) {
   return (s._visits || [])
     .filter((v) => v.hasView)
     .slice()
     .sort((a, b) => b.ts - a.ts)
-    .map((v) => {
-      const e = v.view, a = adOf(e), t = v.spotify;
-      return {
-        ts: e.ts, time: spTime(e.ts), visitor: e.visitor, returning: e.ret === "1", reloads: v.reloads,
-        country: e.country, city: e.city === "-" ? "" : e.city,
-        device: deviceLabel(e), app: appLabel(e), src: e.src, ref: e.ref === "-" ? "" : e.ref,
-        campaign: a.campaign, ad: a.ad, adKind: a.kind, adLabel: adLabel(a),
-        readyMs: e.ms, spotify: !!t, tapMs: t && t.ms != null ? Math.min(t.ms, MAX_TAP_MS) : null,
-        other: v.stores.filter((x) => x !== "spotify"), meta: t ? t.meta === "1" : null,
-        interacted: v.acted, bot: v.bot,
-      };
-    });
+    .map(logRow);
 }
 
 /* What the portal and the CSV call where a visit came from. */
@@ -444,7 +465,9 @@ export function dashboard(cur, prev, days, link, extra = {}) {
   const dayRows = days.map((d) => ({ d, ...(cur.days[d] || { v: 0, t: 0, u: 0 }) }));
   const hourRows = cur.hours.map((h, i) => ({ h: i, v: h.v, t: h.t }));
   const samples = (cur.speed.samples || []).slice().sort((a, b) => a - b);
-  const log = visitLog(cur);
+  /* 30 Nov 2026 (range speed): a range put together from kept days brings its newest log rows and its count
+     ready-made (cur._log, netlify/lib/visit-days.mjs); every other summary is turned into rows here, as before */
+  const log = cur._log ? cur._log.rows : visitLog(cur);
 
   return {
     link,
@@ -482,7 +505,7 @@ export function dashboard(cur, prev, days, link, extra = {}) {
     },
     meta: cur.meta,
     log: log.slice(0, 300),
-    logTotal: log.length,
+    logTotal: cur._log ? cur._log.total : log.length,
     reloads: cur.reloads,
     hidden: { visits: cur.hidden.visits, reasons: Object.entries(cur.hidden.reasons).sort((a, b) => b[1] - a[1])
       .map(([k, n]) => ({ k, label: BOT_LABELS[k] || k, n })) },

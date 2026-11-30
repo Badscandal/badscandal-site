@@ -6,12 +6,16 @@
    count survives, under "hidden"). The Meta health keys (mh/…, netlify/functions/capi.mjs) are
    simply deleted after 90 days. So are the day's two index blobs (30 Nov 2026, netlify/lib/day-index.mjs:
    idx/ev/<day>.json and idx/mh/<day>.json hold the same keys as the raw records, so they go on the same day;
-   the portal stops reading them at 80 days). */
+   the portal stops reading them at 80 days). And the days' SUMS (30 Nov 2026, netlify/lib/visit-days.mjs:
+   agg/<day>.json and agglog/<day>.json hold visitor ids and the newest log rows): a São Paulo day's sum is
+   built from the keys of its own UTC day and the first three hours of the next, so when a UTC day's raw
+   keys go, the sums of that day and of the day before go with them. */
 import { getStore } from "@netlify/blobs";
 import { compact, LINKS, summarize, spDay } from "../lib/admin.mjs";
 import { HEALTH_PREFIX } from "../lib/capi.mjs";
 import { dayOf, parseKey, PREFIX } from "../lib/stats.mjs";
 import { indexKey } from "../lib/day-index.mjs";
+import { aggKey, logKey } from "../lib/visit-days.mjs";
 
 const KEEP_DAYS = 90;
 const SCAN_DAYS = 30; /* looks at days 91..120 back; normally only one has raw keys left */
@@ -26,9 +30,12 @@ export default async () => {
   }
 };
 
-/* one UTC day past the 90: its index blobs deleted, its health keys deleted, its visits folded and deleted */
+/* one UTC day past the 90: its index blobs and the sums that hold its visitors deleted, its health keys deleted,
+   its visits folded and deleted */
 export async function rollDay(store, day) {
   await Promise.all([PREFIX, HEALTH_PREFIX].map((p) => Promise.resolve(store.delete(indexKey(p, day))).catch(() => {})));
+  const before = new Date(Date.parse(day + "T12:00:00Z") - 86400000).toISOString().slice(0, 10);
+  await Promise.all([aggKey(day), logKey(day), aggKey(before), logKey(before)].map((k) => Promise.resolve(store.delete(k)).catch(() => {})));
   const health = (await store.list({ prefix: HEALTH_PREFIX + day + "/" })).blobs;
   for (let j = 0; j < health.length; j += 50) {
     await Promise.all(health.slice(j, j + 50).map((b) => store.delete(b.key)));

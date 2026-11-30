@@ -22,7 +22,7 @@ test("All time: every day since the counter started, nothing before it to compar
 
 test("the dropdown: Today, 7 days, 30 days, All time, Custom; an old saved This month opens on 30 days", () => {
   const sel = page.slice(page.indexOf('<select id="rangeSel"'), page.indexOf("</select>", page.indexOf('<select id="rangeSel"')));
-  assert.deepEqual([...sel.matchAll(/<option value="([^"]+)">([^<]+)</g)].map((m) => m[1] + ":" + m[2]), ["today:Today", "7d:7 days", "30d:30 days", "all:All time", "custom:Custom"]);
+  assert.deepEqual([...sel.matchAll(/<option value="([^"]+)">([^<]+)</g)].map((m) => m[1] + ":" + m[2]), ["today:Today", "yesterday:Yesterday", "7d:7 days", "30d:30 days", "all:All time", "custom:Custom"]); /* 30 Nov 2026: + Yesterday (Luke named it; intended) */
   assert.match(hq, /saved\.range === "month"\) state\.range = "30d"/);
 });
 

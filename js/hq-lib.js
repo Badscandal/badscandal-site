@@ -344,7 +344,7 @@
      TikTok per song from the rows that name a song. Amounts stay in their own currency: never added across.
      -> { ready, rangeWords, total: {cur: n}, totalLine, platforms: [{platform, line}], songs: [{key, title, total,
      line, platforms, taps, cpt, ads, returnLine}], unlinked: {total, line, platforms} | null, metaNote, empty } */
-  var ADS_RANGE = { today: "Today", "7d": "Last 7 days", "30d": "Last 30 days", all: "All time" };
+  var ADS_RANGE = { today: "Today", yesterday: "Yesterday", "7d": "Last 7 days", "30d": "Last 30 days", all: "All time" };
   function adsBySong(o) {
     o = o || {};
     var ov = o.ov || null, rows = Array.isArray(o.rows) ? o.rows : [];
@@ -406,7 +406,7 @@
   function tiles(o) {
     var sheet = o.sheet, ov = o.ov, out = [];
     if (ov) {
-      var vs = ov.range === "today" ? "vs yesterday by now" : ov.range === "all" ? "all time" : "vs the " + plural(ov.days, "day") + " before";
+      var vs = ov.range === "today" ? "vs yesterday by now" : ov.range === "yesterday" ? "vs the day before" : ov.range === "all" ? "all time" : "vs the " + plural(ov.days, "day") + " before";
       var cur = metaCur(ov), ser = ov.series || [];
       var sumOf = function (f) { return ser.reduce(function (n, x) { return n + (f(x) || 0); }, 0); };
       var taps = sumOf(function (x) { return x.taps; });

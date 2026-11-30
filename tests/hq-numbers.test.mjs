@@ -189,7 +189,9 @@ test("scan: only what is on screen rolls (a hidden tab keeps its roll for when i
   const HQJS = read("js/hq.js"), PAGES = read("js/hq-pages.js");
   const SCAN = "if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan();";
   /* 29 Nov 2026: the last draw of the pass is the Pages picker's dot (it was drawSongTiles: the Song pages cards are gone) */
-  assert.match(HQJS, /function drawOverview\(\) \{[^\n]*drawPickDot\(\); if \(window\.HQNumbers && window\.HQNumbers\.scan\) window\.HQNumbers\.scan\(\); \}/);
+  /* 30 Nov 2026 (range speed, intended): after the scan the pass notes which numbers it drew (ovShown), so the
+     very same numbers arriving again are not drawn twice. The scan is still in the pass that drew them. */
+  assert.match(HQJS, /function drawOverview\(\) \{[^\n]*drawPickDot\(\); if \(window\.HQNumbers && window\.HQNumbers\.scan\) window\.HQNumbers\.scan\(\); ovShown = stable\(ov\); \}/);
   assert.ok(HQJS.slice(HQJS.indexOf("function drawSheet()"), HQJS.indexOf("function drawSheet()") + 700).includes(SCAN));
   assert.ok(PAGES.includes('if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan($("pages"));'));
   /* no MutationObserver: the draws say when */
