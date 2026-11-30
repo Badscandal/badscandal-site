@@ -163,13 +163,15 @@ test("the real route: Luke's ✕ lands on the next board as needs.cleared; the b
 /* ---------- the page's rules (js/hq-lib.js) ---------- */
 
 const alertsNow = [{ key: "key", text: KEY_TEXT, href: "#health" }, { key: "quiet:Steve", text: "Steve hasn't logged a number for 4 days", href: "#team" }];
-const QUIET_PRINT = L.notePrint("Steve hasn't logged a number for 4 days");
+/* QUIET_PRINT: a print made before 30 Nov (the whole text); QUIET_NEW: today's (numbers left out, HQLib.alertPrint) */
+const QUIET_PRINT = L.notePrint("Steve hasn't logged a number for 4 days"), QUIET_NEW = L.alertPrint("Steve hasn't logged a number for 4 days");
 
 test("cleared here OR on the desk, and only while the print matches (HQLib.clearedFor)", () => {
   assert.deepEqual(L.clearedFor(alertsNow, {}, {}), {});
   assert.deepEqual(L.clearedFor(alertsNow, { "x:key": KEY_PRINT }, {}), { "x:key": KEY_PRINT }, "this device");
   assert.deepEqual(L.clearedFor(alertsNow, {}, { "x:key": KEY_PRINT }), { "x:key": KEY_PRINT }, "another device, through the desk");
-  assert.deepEqual(L.clearedFor(alertsNow, { "x:key": "old1" }, { "x:quiet:Steve": QUIET_PRINT }), { "x:quiet:Steve": QUIET_PRINT }, "old words here, the desk has the other one");
+  assert.deepEqual(L.clearedFor(alertsNow, { "x:key": "old1" }, { "x:quiet:Steve": QUIET_PRINT }), { "x:quiet:Steve": QUIET_NEW }, "old words here, the desk has the other one (an old-style print still counts)");
+  assert.deepEqual(L.clearedFor(alertsNow, { "x:quiet:Steve": L.alertPrint("Steve hasn't logged a number for 2 days") }, {}), { "x:quiet:Steve": QUIET_NEW }, "a number moving is the same alert");
   assert.deepEqual(L.clearedFor(alertsNow, { "x:key": "old1" }, { "x:key": KEY_PRINT }), { "x:key": KEY_PRINT }, "either print may match");
   assert.deepEqual(L.clearedFor(alertsNow, { "x:gone": "p" }, { "x:gone2": "p" }), {}, "an alert that is not raised is not in the map");
   assert.deepEqual(L.clearedFor(null, null, null), {});
@@ -319,24 +321,45 @@ test("cleared on the Mac, gone on the phone: another device with nothing kept hi
   desk.offline(false);
 });
 
-test("when the words change the alert shows again, on every device", async () => {
+/* 30 Nov 2026 (Luke: "why is there more notifications showing up on my phone even tho they don't show up on the
+   computer"): "4 days" becoming "5 days", or the cap's spend moving, used to bring a cleared alert back. Now only
+   new words do (or the alert going away by itself and coming back). */
+test("a number moving keeps an alert cleared on every device; new words show it again", async () => {
+  assert.equal(L.alertPrint("Steve hasn't logged a number for 4 days"), L.alertPrint("Steve hasn't logged a number for 17 days"));
+  assert.equal(L.alertPrint("Ad spend is over the 1,000 cap (USD 1,656): every ad must be off now"), L.alertPrint("Ad spend is over the 1,000 cap (USD 1,702.50): every ad must be off now"));
+  assert.notEqual(L.alertPrint("Ad spend is over the 1,000 cap (USD 1,656): every ad must be off now"), L.alertPrint("Ad spend is near the 1,000 cap (USD 956)"));
   const desk = makeDesk(), mac = await device(desk), phone = await device(desk);
   await mac.refresh();
   await mac.tapClear("x:quiet:Steve");
   await phone.refresh();
   assert.deepEqual(mac.shown(), ["x:key"]); assert.deepEqual(phone.shown(), ["x:key"]);
-  /* a day later the same alert reads "5 days": a new print */
+  /* a day later the same alert reads "5 days": still the same alert, still cleared */
   mac.state.sheet = phone.state.sheet = sheetWith(5);
   await mac.refresh(); await phone.refresh();
-  assert.deepEqual(mac.shown(), ["x:key", "x:quiet:Steve"]);
-  assert.deepEqual(phone.shown(), ["x:key", "x:quiet:Steve"]);
-  assert.equal(phone.badgeNow(), 2);
-  /* cleared again on the phone, with the new words: the Mac follows, and its own old copy is let go */
-  await phone.tapClear("x:quiet:Steve");
-  await mac.refresh();
   assert.deepEqual(mac.shown(), ["x:key"]);
-  assert.equal((await desk.cleared())["x:quiet:Steve"], L.notePrint("Steve hasn't logged a number for 5 days"));
-  assert.equal("x:quiet:Steve" in mac.kept(), false);
+  assert.deepEqual(phone.shown(), ["x:key"]);
+  assert.equal(phone.badgeNow(), 1);
+  assert.equal((await desk.cleared())["x:quiet:Steve"], QUIET_NEW);
+  /* new words show it again (the page's rule) */
+  const cleared = L.clearedFor([{ key: "quiet:Steve", text: "Steve's sign-in has stopped working" }], {}, await desk.cleared());
+  assert.equal(L.clientNotes([{ key: "quiet:Steve", text: "Steve's sign-in has stopped working", href: "#team" }], [], cleared).length, 1);
+});
+
+test("a clear the desk holds with an old-style print is renewed while the words are the same, so it survives the number moving", async () => {
+  const desk = makeDesk();
+  const mac = await device(desk, { store: { bs_hq_cleared: JSON.stringify({ "x:quiet:Steve": QUIET_PRINT }) } });
+  const phone = await device(desk);
+  await mac.refresh();
+  assert.deepEqual(desk.posts.map((x) => x.body.print), [QUIET_NEW], "the Mac posts the new print");
+  assert.equal(mac.kept()["x:quiet:Steve"], QUIET_NEW, "and keeps it");
+  /* a desk with only the old print (posted before this change): the phone renews it */
+  const desk2 = makeDesk(), tab = await device(desk2, { store: { bs_hq_cleared: JSON.stringify({ "x:quiet:Steve": QUIET_PRINT }) } });
+  desk2.offline(true); await tab.refresh(); desk2.offline(false);
+  await phone.refresh();
+  assert.deepEqual(phone.shown(), ["x:key"]);
+  phone.state.sheet = mac.state.sheet = sheetWith(9);
+  await phone.refresh(); await mac.refresh();
+  assert.deepEqual(phone.shown(), ["x:key"]); assert.deepEqual(mac.shown(), ["x:key"]);
 });
 
 test("clears made before the sync (or offline) are posted once when Home is drawn, so the Mac's and the phone's merge", async () => {
@@ -348,7 +371,7 @@ test("clears made before the sync (or offline) are posted once when Home is draw
   assert.deepEqual(desk.posts.map((x) => x.body), [{ key: "x:key", choice: "clear", print: KEY_PRINT, text: "Cleared" }], "the one whose alert is raised with the same words; the stale one is not");
   await phone.refresh();
   assert.deepEqual(desk.posts.map((x) => x.body.key), ["x:key", "x:quiet:Steve"]);
-  assert.deepEqual(await desk.cleared(), { "x:key": KEY_PRINT, "x:quiet:Steve": QUIET_PRINT });
+  assert.deepEqual(await desk.cleared(), { "x:key": KEY_PRINT, "x:quiet:Steve": QUIET_NEW }, "the phone's old-style print is posted as the new one");
   assert.deepEqual(phone.shown(), [], "the phone has the Mac's clear as well as its own");
   await mac.refresh();
   assert.deepEqual(mac.shown(), [], "and the Mac the phone's");
