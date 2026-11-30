@@ -30,14 +30,41 @@
      outOfDate = the numbers shown are not this refresh's (a new range, the 5-minute refresh while another tab
      was up, nothing asked yet). */
   var outOfDate = true, fromKept = false, shownJson = "", asking = null;
+  /* 30 Nov 2026 (Luke: "the part of the site that's slow is when switching between all time / today / yesterday /
+     custom etc. On Spotify for Artists it's so fast"): every answer is kept under its own question (this page,
+     this range, humans or everyone: HQ.rangeKeep, in memory and on this device), so a switch draws the last
+     numbers for THAT page and range at once, nothing dimmed, and the fresh ones replace them quietly, only if
+     they differ. One request per question at a time (asks); a switch never waits for the request of the range
+     before it, whose answer is kept but not drawn. shownQ = the question whose numbers are on the page;
+     askingQ = the one being waited for. */
+  var asks = {}, shownQ = "", askingQ = "", KEPT_LOG = 150;
   function onScreen() { return !document.body.classList.contains("ws-on") && document.body.getAttribute("data-view") === "pages"; }
-  /* this device's last good numbers for this very page and range, at once (only when nothing is drawn yet) */
+  function cut(j, n) { return j && j.log && j.log.length > n ? Object.assign({}, j, { log: j.log.slice(0, n) }) : j; }
+  /* what makes two answers "the same numbers": everything but the moment they were made (the log by its newest rows) */
+  function sig(j) { return HQ.stable ? HQ.stable(cut(j, KEPT_LOG)) : ""; }
+  /* (the first numbers also say which page was opened: when they answered the question of the moment, they are
+     still its answer after show() has filled that page in) */
+  function put(j, q, kept) { var now = query() === q; show(j); fromKept = !!kept; shownQ = now ? query() : q; shownJson = sig(j); }
+  /* this device's last good numbers for this very page and range, at once (unless they are what is drawn) */
   function keptFirst(q) {
-    if (data) return;
-    var k = HQ.kept("bs_hq_last_pages", q);
-    if (!k) return;
-    show(k.j); fromKept = true;
-    try { shownJson = JSON.stringify(k.j); } catch (e) { shownJson = ""; }
+    if (data && shownQ === q) return false;
+    var k = (HQ.rangeKept && HQ.rangeKept("pages", q)) || HQ.kept("bs_hq_last_pages", q);
+    if (!k) return false;
+    put(k.j, q, true);
+    return true;
+  }
+  function ask(q) {
+    if (asks[q]) return asks[q];
+    return (asks[q] = HQ.getJSON("/api/admin/data?" + q).then(function (res) {
+      delete asks[q];
+      if (res.s === 200 && res.j && HQ.rangeKeep) {
+        var j = cut(res.j, KEPT_LOG);
+        HQ.rangeKeep("pages", q, j);
+        /* asked with no page named (the first numbers of a visit): they are also the answer for the page they opened */
+        if (res.j.link && /(^|&)link=(&|$)/.test(q)) HQ.rangeKeep("pages", q.replace(/(^|&)link=(?=&|$)/, "$1link=" + encodeURIComponent(res.j.link)), j);
+      }
+      return res;
+    }, function (e) { delete asks[q]; throw e; }));
   }
 
   /* ---------- helpers ---------- */
@@ -80,8 +107,8 @@
     try { return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()); }
     catch (e) { return ""; }
   }
-  function query(extra) {
-    var q = HQ.rangeQuery();
+  function query(extra, range) {
+    var q = HQ.rangeQuery(range);
     q.set("link", state.link || "");
     if (state.bots) q.set("bots", "1");
     if (extra) for (var k in extra) q.set(k, extra[k]);
@@ -93,36 +120,37 @@
   /* quiet = nobody asked for other numbers (opening the tab, the warm-up): the page is not dimmed while the
      answer is on its way. One request at a time: a second ask while one is out goes after it. */
   function load(quiet) {
-    if (loading) { again = true; return asking || Promise.resolve(); }
-    loading = true; outOfDate = false;
     var q = query();
-    if (onScreen()) keptFirst(q);
-    if (!quiet && data) $("pgBody").classList.add("busy");
-    asking = HQ.getJSON("/api/admin/data?" + q).then(function (res) {
+    if (loading && askingQ === q) { again = true; return asking || Promise.resolve(); }
+    loading = true; outOfDate = false; askingQ = q; again = false;
+    var hadKept = onScreen() ? keptFirst(q) : false;
+    /* dimmed only when somebody asked for other numbers and there is nothing of them to show yet */
+    $("pgBody").classList.toggle("busy", !quiet && !!data && !hadKept);
+    var mine = asking = ask(q).then(function (res) {
+      /* another page or range was picked meanwhile: this answer is kept (ask), not drawn; the newer request draws */
+      if (askingQ !== q || asking !== mine) return;
       loading = false; asking = null;
       $("pgBody").classList.remove("busy");
       if (HQ.authFail(res)) { outOfDate = true; return; }
       if (res.s !== 200) {
         outOfDate = true;
         var old = HQ.kept("bs_hq_last_pages", q);
-        if (old && !data) show(old.j);
+        if (old && !data) put(old.j, q, true);
         HQ.net("pages", "Couldn't load the Pages numbers (" + res.s + ").", old && old.at);
         return;
       }
       HQ.net("pages", null);
       HQ.showShell();
-      var keepJ = res.j.log && res.j.log.length > 400 ? Object.assign({}, res.j, { log: res.j.log.slice(0, 400) }) : res.j;
-      HQ.keep("bs_hq_last_pages", q, keepJ);
-      /* the kept copy is on the page and the fresh numbers are the very same: the page is left as it is */
-      var same = false;
-      if (fromKept) { try { same = JSON.stringify(keepJ) === shownJson; } catch (e) { same = false; } }
-      if (same) { data = res.j; fromKept = false; } else show(res.j);
+      HQ.keep("bs_hq_last_pages", q, cut(res.j, 400));
+      /* the numbers on the page are this question's and the fresh ones are the very same: the page is left as it is */
+      if (data && shownQ === q && shownJson && sig(res.j) === shownJson) { data = res.j; fromKept = false; } else put(res.j, q, false);
       if (again) { again = false; return load(false); }
     }).catch(function () {
+      if (askingQ !== q || asking !== mine) return;
       loading = false; asking = null; outOfDate = true;
       $("pgBody").classList.remove("busy");
       var old = HQ.kept("bs_hq_last_pages", q);
-      if (old && !data) show(old.j);
+      if (old && !data) put(old.j, q, true);
       HQ.net("pages", "offline", old && old.at);
     });
     return asking;
@@ -411,6 +439,18 @@
     stale: function () { outOfDate = true; },
     /* once, when Home has drawn and the browser is idle (js/hq.js warmLater) */
     warm: function () { return outOfDate && !loading ? load(true) : Promise.resolve(); },
+    /* 30 Nov 2026 (range speed): the picked page's numbers for the other ranges, asked for ahead, one at a time,
+       and kept; nothing is drawn (js/hq.js prefetchRanges, after the page numbers of those ranges) */
+    ahead: function (ranges) {
+      var i = 0, FRESH = 5 * 60 * 1000;
+      var step = function () {
+        if (i >= ranges.length) return;
+        var q = query(null, ranges[i++]), k = HQ.rangeKept("pages", q);
+        if (k && Date.now() - k.at < FRESH) return step();
+        ask(q).then(step, step);
+      };
+      step();
+    },
     stop: function () { clearInterval(timer); },
   };
 })();

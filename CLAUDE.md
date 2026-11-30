@@ -2788,3 +2788,69 @@ own colours (accent = the line, `--spot` = Spotify taps only, greys for the rest
 * Tests: `tests/hq-charts.test.mjs`, `tests/hq-chart.test.mjs`. Script list unchanged, cache still `bs-hq-v21`.
   **Not checked on iPhone Safari** (headless Chrome only, 390 and 1280 px, dark and light): look at the dates
   (container queries), the dashed line (dashes on a stretched non-scaling stroke) and the gradient fill there.
+## Switching the date range, fast (30 Nov 2026, branch `hq-range-speed`)
+
+Luke: "the part of the site that's slow is when switching between all time / today / yesterday / custom etc. On
+Spotify for Artists it's so fast". Measured live before: a range nobody had picked in the last hour waited for Meta
+(30 days 3.5 s, a custom fortnight 1.2 s), and the page waited for the answer before drawing. Now every range is its
+DAYS put together, and the page draws what it already has.
+* **Meta by day** (`netlify/lib/meta-days.mjs`, replaces the per-range `insights/…` and `cap/…` copies for
+  `/api/admin/overview` and `/api/admin/data`; the sheet feed, `hq-load` and the desk's spend record still use
+  `readMeta`). Meta was already asked per day (`time_increment=1`), so a range's rows are its days' rows: they are
+  kept per São Paulo day, a calendar month to a blob, `days/<account>/<ad|account>/<YYYY-MM>.json` in `meta-cache`
+  (`{ v, month, days: { <day>: { at, rows } } }`; a day with no ads is kept as `rows: []`). `readDays()` gives any
+  range, preset or custom, from them, rows in day order, through the same `spendReport` / `capReport`. **No rounding
+  difference:** same rows, same sums, same currency (tested against one read of the whole range). The only thing
+  that could differ from an old answer is the order of two ads with equal spend, if Meta lists a multi-day answer in
+  another order than day by day (not checkable offline).
+  How old a day may be (`stateOf`): today fresh 10 min, shown at once and read again AFTER the answer
+  (`context.waitUntil`) up to 75 min, read first when older; a finished day hourly until a read made 72 h after it
+  ended (`SETTLE_MS`: Meta still corrects a day, and the ad account's day need not end with São Paulo's), then kept
+  for good. Meta refusing never replaces a day: kept days are shown however old, only a day with no copy makes the
+  answer an error. A warm function remembers settled days (no blob read). READ-ONLY, the one GET as before; every
+  real read updates the key's health record.
+* **Visits by day** (`netlify/lib/visit-days.mjs`). A finished São Paulo day is summed once: `agg/<day>.json`
+  (per page: the summary `s`, the day's visitor ids `u` and tap ids `tu`, speed samples, when each name first came
+  into each list `o`, and `edge`) and `agglog/<day>.json` (the visit log's newest 300 rows). A range = its kept days
+  + the raw keys of the open days (today; yesterday until 22:00 São Paulo, when its last UTC day is sealed; the day
+  "the same stretch" ends in). **People = the union of the days' ids, never a sum.** The answers are the SAME as
+  from every key, byte for byte (tested on six made-up stores x 13 ranges x 3 pages, key order of equal rows
+  included): a visit that runs across midnight (a reload within 30 minutes either side, a page opened before it and
+  tapped after) is kept apart as raw keys (`edge`, found by `crossers()` from the day before and after) and run
+  through the usual `summarize()` with the open days. Known gap, one visit at most: a page left open across midnight
+  and first touched after its day was summed. `summarize()` now also notes first-seen order and the id sets in a
+  non-enumerable `s._x` (never stored or sent). Not used for "Show everyone", the CSV or the sample (keys only).
+  A day with no sum yet is answered from its keys and summed AFTER the answer (`env.later`, gated on `env.sent()`).
+* **90-day rule:** the sums hold visitor ids. They are built and read only while the day may be indexed (80 days,
+  `sealed()` = both its UTC days `finished()`), and `rollup.mjs` `rollDay` deletes `agg/` and `agglog/` of that day
+  and the day before with the raw keys.
+* **The hourly job** (`pushhourly.mjs` step 8, `keepDays()`, runs last): sums every sealed day that has no sum
+  (`warmVisitDays`, 8 s at most), and keeps Meta's days there (`warmMetaDays`: today + the unsettled days, one
+  question per level; days with no copy for the last 90, newest first, at most 3 questions of 45 days a run; at
+  04:00 São Paulo the last 35 days again, so a late correction arrives; the cap's month at account level).
+* **Yesterday** is a range (`resolveRange`: one day, compared with the whole day before), in the picker after Today.
+* **The page:** every answer is kept under its own question (`HQ.rangeKeep` / `rangeKept` in js/hq.js: memory +
+  localStorage `bs_hq_last_r:<ov|pages>:<query>`, newest 8 of a kind, the Pages log cut to 150 rows, swept by Log
+  out, memory only in the sample). `setRange` draws the kept copy AT ONCE (`showKeptOverview`; js/hq-pages.js
+  `keptFirst` per page + range + humans/everyone), nothing dimmed, asks once (`askOverview` / `ask`: one request per
+  question, shared), and does not draw again when the fresh numbers are the same (`HQ.stable` ignores `generated`,
+  `fetched`, `agoMs` and the key line's words). A range with no copy keeps the old numbers up (Pages dimmed) until
+  its answer. A switch no longer waits for the request of the range before it; a late answer is kept, not drawn.
+  When the first view has drawn and the browser is idle (after the Pages warm-up) the other ranges are asked for
+  ahead, one at a time (`prefetchRanges`, then `HQPages.ahead`): not with Save-Data, not under a workspace, at most
+  every 30 min. Motion rules unchanged: no entrance replays, `HQNumbers` rolls what changed.
+* **Measured** (`node tests/fixtures/hq-range-harness.mjs`: blob 40 ms, list 150 ms, Meta 2 s): a switch was
+  2.2 s for every range on both answers, now 0.15 to 0.16 s (Meta not asked, one round of blobs, only today
+  listed). The very first request after a deploy still asks Meta once. Old `insights/` and `cap/` blobs are simply
+  no longer read.
+* Tests: `tests/hq-range-speed.test.mjs` (19), fixtures `tests/fixtures/made-up-visits.mjs`. Script hash recomputed,
+  cache still `bs-hq-v21`.
+
+## HQ updates itself (30 Nov 2026, branch `hq-batch-30nov`)
+
+Luke's phone app still showed an HQ from before two deploys (an app kept in memory never reloads). js/hq.js reads its
+own version from the `hq-lib.js?v=` url and, when HQ comes back on screen and after each refresh, fetches
+`/hq-sw.js?check=…` (no-store) for the live `V`. A different one = a new HQ: the worker is told to update and the
+page reloads the next time it comes back on screen (at once if it has just come back and nothing is being typed).
+Never in the sample. Tests: `tests/hq-auto-update.test.mjs`.
+

@@ -32,6 +32,8 @@ const { memoryDesk } = await import("../netlify/lib/staff-sample.mjs");
 const { meter, readOnce, timingPart } = await import("../netlify/lib/read-once.mjs");
 const { packingFor, reply, PACK_FROM } = await import("../netlify/lib/respond.mjs");
 const D = await import("../netlify/lib/day-index.mjs");
+const { forgetVisitDays } = await import("../netlify/lib/visit-days.mjs");
+const { forgetMetaDays } = await import("../netlify/lib/meta-days.mjs");
 const { needsDesk } = await import("../netlify/lib/needs.mjs");
 const { loadHq } = await import("../netlify/lib/hq-load.mjs");
 const { KEY_HEALTH } = await import("../netlify/lib/metaread.mjs");
@@ -219,15 +221,19 @@ test("overview: a finished day is listed once ever, then read from its index; th
   assert.ok(warm.oneRound, "the visits, Meta's rows, the cap, the health keys and the key record go out together");
   assert.ok(warm.ms < warm.rep.sum, `${Math.round(warm.ms)} ms < ${warm.rep.sum} ms`);
   /* another copy of the function (it remembers nothing): one get per finished day, still one round */
-  D.forgetDays();
+  D.forgetDays(); forgetVisitDays(); forgetMetaDays();
   const fresh = await measured(() => get(admin, "/api/admin/overview?range=7d"));
   assert.ok(fresh.rep.lists <= 6); assert.equal(fresh.rep.writes, 0);
-  assert.ok(fresh.log.filter((x) => x.op === "get" && x.key.startsWith("idx/")).length >= 15);
+  /* 30 Nov 2026 (range speed, intended): the visits of a finished day now come from its SUM (agg/<day>.json,
+     netlify/lib/visit-days.mjs), made after the first answer, so a new copy reads one small blob per finished
+     day: the sum for the visits, the index for Meta's health keys. It was the index for both. */
+  assert.ok(fresh.log.filter((x) => x.op === "get" && (x.key.startsWith("idx/") || x.key.startsWith("agg/"))).length >= 15);
+  assert.ok(fresh.log.some((x) => x.op === "get" && x.key.startsWith("agg/")), "the finished days' visits come from their sums");
   assert.deepEqual(fresh.rep.twice, []);
   assert.equal(sums(fresh.json), sums(cold.json));
   assert.ok(fresh.oneRound);
   assert.ok(fresh.ms < fresh.rep.sum / 4, `${Math.round(fresh.ms)} ms for calls worth ${fresh.rep.sum} ms one after another`);
-  assert.match(fresh.res.headers.get("server-timing"), /blobs;dur=\d+;desc="\d+ calls, \d+ reused", meta;dur=\d+;desc="from the copy", total;dur=\d+, send;dur=/);
+  assert.match(fresh.res.headers.get("server-timing"), /blobs;dur=\d+;desc="\d+ calls, \d+ reused", meta;dur=\d+;desc="from the kept days", total;dur=\d+, send;dur=/);
 });
 
 test("a visit made just now is on the next overview and the next Pages numbers (today is never indexed)", async () => {

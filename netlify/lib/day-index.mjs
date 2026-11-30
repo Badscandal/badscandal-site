@@ -69,6 +69,9 @@ export async function dayKeys(store, prefix, day, { now = Date.now(), scope = ""
 /* o: { scope, now, after, meter } */
 export function dayView(store, o = {}) {
   const view = readOnce(store, o.meter || null);
+  /* which store this is ("production", "preview"; "" = never indexed): netlify/lib/visit-days.mjs keeps a
+     finished day's sums only for a store that says so */
+  view.scope = o.scope || "";
   const asked = new Map();
   view.day = (prefix, day, parse) => {
     const k = prefix + day;

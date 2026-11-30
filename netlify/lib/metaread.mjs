@@ -24,7 +24,7 @@ export async function readMeta({ cache, token, account, since, until, level = "a
   return { rows: fresh.rows, at: now };
 }
 
-async function noteHealth(cache, rec) {
+export async function noteHealth(cache, rec) {
   let prev = null;
   try { prev = await cache.get(KEY_HEALTH, { type: "json" }); } catch {}
   const lastOk = rec.ok ? rec.at : (prev && (prev.ok ? prev.at : prev.lastOk)) || null;

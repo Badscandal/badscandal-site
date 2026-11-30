@@ -77,10 +77,12 @@ export function sampleStatsEntries(now = Date.now()) {
   return out;
 }
 
-/* Made-up ad-level rows for since..until (USD). */
+/* Made-up ad-level rows for since..until (USD). 30 Nov 2026: a day's made-up spend depends on the day itself
+   (it used to depend on where the range started), so a range is the same rows as its days, as with Meta. */
 export function sampleAdRows(since, until) {
   const rows = [];
-  for (let d = since, k = 0; d <= until && k < 120; d = addDays(d, 1), k++) {
+  for (let d = since, n = 0; d <= until && n < 900; d = addDays(d, 1), n++) {
+    const k = Math.round(Date.parse(d + "T12:00:00Z") / 86400000);
     for (const a of SAMPLE_ADS) {
       const spend = Math.round(a.usd * (0.8 + ((k * 7 + a.usd * 3) % 5) / 10) * 100) / 100;
       const impressions = Math.round(spend * 180), reach = Math.round(impressions * 0.8), clicks = Math.round(spend * 4);
@@ -104,6 +106,16 @@ function sampleMetaCache(now) {
         const by = {};
         for (const r of rows) by[r.day] = (by[r.day] || 0) + r.spend;
         return { at: now - 20 * 60000, rows: Object.entries(by).map(([day, spend]) => ({ day, spend: Math.round(spend * 100) / 100, currency: "USD" })) };
+      }
+      /* Meta's kept days (netlify/lib/meta-days.mjs), a month to a blob: days/<account>/<level>/<YYYY-MM>.json */
+      const kept = /^days\/[^/]+\/(ad|account)\/(\d{4}-\d{2})\.json$/.exec(key);
+      if (kept) {
+        const days = {}, today = spDay(now);
+        for (let d = kept[2] + "-01"; d.slice(0, 7) === kept[2] && d <= today; d = addDays(d, 1)) {
+          const rows = sampleAdRows(d, d);
+          days[d] = { at: now - 60000, rows: kept[1] === "ad" ? rows : [{ day: d, spend: Math.round(rows.reduce((n, r) => n + r.spend, 0) * 100) / 100, currency: "USD" }] };
+        }
+        return { v: 1, month: kept[2], days };
       }
       const r = range(key);
       if (key.startsWith("insights/") && r) return { at: now - 20 * 60000, rows: sampleAdRows(r[0], r[1]) };

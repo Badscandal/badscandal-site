@@ -16,6 +16,12 @@
       every 3 hours, countries daily; renews its own key weekly. Not connected: nothing.
    7. L5 watchers: Verse's release-day note (once, São Paulo). RouteNote mail only when a mailbox is connected,
       which it is not: the job does not invent a status and does not email anyone.
+   8. the kept days (30 Nov 2026, range speed: Luke, "the part of the site that's slow is when switching between
+      all time / today / yesterday / custom"): every finished day's visits that have no sum yet are summed
+      (netlify/lib/visit-days.mjs), and Meta's days are kept warm (netlify/lib/meta-days.mjs: today and the
+      days Meta may still correct are read again, days with no copy are filled in for the last 90 days, and
+      once a night the last 35 are read again). READ-ONLY towards Meta, like every read here. So switching
+      the date range on /hq never waits for Meta. It runs last: nothing above waits for it.
    Logic: netlify/lib/push.mjs. No key or no device: it does nothing. */
 import { getStore } from "@netlify/blobs";
 import { morning, sweep } from "../lib/push.mjs";
@@ -28,6 +34,9 @@ import { syncAdPosts } from "../lib/postrank.mjs";
 import { loadHq } from "../lib/hq-load.mjs";
 import { readMeta } from "../lib/metaread.mjs";
 import { DEFAULT_ACCOUNT } from "../lib/metaspend.mjs";
+import { dayView } from "../lib/day-index.mjs";
+import { warmMetaDays } from "../lib/meta-days.mjs";
+import { warmVisitDays } from "../lib/visit-days.mjs";
 
 export default async () => {
   const now = Date.now();
@@ -118,6 +127,28 @@ export default async () => {
   } catch (e) {
     console.error("song builds check failed", e?.name || "Error");
   }
+  await keepDays({ env, now, stats: getStore("stats"), cache: getStore("meta-cache") });
 };
+
+/* step 8: the visits' sums and Meta's days, for instant range switches. Never throws. */
+export async function keepDays({ env, now, stats, cache, fetchImpl = fetch }) {
+  const out = { visits: [], meta: {} };
+  try {
+    out.visits = await warmVisitDays(dayView(stats, { scope: "production", now }), { now, budgetMs: 8000 });
+    if (out.visits.length) console.log(`kept days: ${out.visits.length} day${out.visits.length === 1 ? "" : "s"} of visits summed`);
+  } catch (e) {
+    console.error("kept days: summing the visits failed", e?.name || "Error");
+  }
+  try {
+    const token = env("META_ADS_TOKEN");
+    if (token) {
+      out.meta = await warmMetaDays({ cache, token, account: (env("META_AD_ACCOUNT_ID") || DEFAULT_ACCOUNT).replace(/\D/g, ""), now, fetchImpl });
+      for (const level of Object.keys(out.meta)) if (out.meta[level].error) console.error("kept days: meta " + level + ": " + out.meta[level].error); /* scrubbed: never the token */
+    }
+  } catch (e) {
+    console.error("kept days: reading Meta failed", e?.name || "Error");
+  }
+  return out;
+}
 
 export const config = { schedule: "5 * * * *" };
