@@ -5216,9 +5216,55 @@ function taskPrint(text) {
    a bot (no `to`, no text needed). A red account ("a:" key) can only be cleared, there is nobody to answer.
    "fan:" keys are gone with the fan items. */
 export const NEED_MARK_KEYS = /^(sign|acc|yes|t|a|u|dn):/; /* 29 Nov 2026 (Songs): u: a song not confirmed out, dn: a dispute that matches no song */
+/* 30 Nov 2026 (Luke: "if i delete notifications on my mac or on my phone it should sync across all devices").
+   The page's OWN alerts (HQLib.attention: the cap, a late step, a sheet error, a quiet bot, the Meta key, an ad
+   with no taps...) are not on the desk, so their ✕ was kept on one device. Now the ✕ is a mark here too:
+     key    "x:" + the alert's key, exactly as the page has it (never cleaned: it must compare equal there)
+     print  the short print of the alert's words the page computes (HQLib.notePrint); the alert stays off
+            Home on every device while its words give this print, and shows again when they change
+     choice "clear" records { at, by, choice, print }; "forget" takes the mark off again, only while it still
+            holds that print (the page asks for it when the alert went away by itself, so the same alert
+            another day shows again)
+   Nothing is sent to anyone. Kept 30 days like the other marks, the newest ALERT_MARKS_MAX of them. */
+export const ALERT_KEY = /^x:[^\u0000-\u001f\u007f]{1,238}$/, ALERT_PRINT = /^[a-z0-9]{1,16}$/, ALERT_MARKS_MAX = 200;
+const MARK_DAYS = 30;
+async function markAlert(store, now, a) {
+  const key = String(a.key), choice = low(a.choice), at = new Date(now).toISOString();
+  if (!ALERT_KEY.test(key)) fail("key must be the alert's key from the Home list. Nothing was saved.");
+  if (choice !== "clear" && choice !== "forget") fail("One of the page's own alerts can only be cleared (choice: clear). Nothing was saved.");
+  const print = typeof a.print === "string" ? a.print : "";
+  if (!ALERT_PRINT.test(print)) fail("print must be the short print of the alert's words. Nothing was saved.");
+  const changed = await mutate(store, NEED_DONE_KEY, { marks: {} }, (doc) => {
+    const marks = doc && doc.marks && typeof doc.marks === "object" ? doc.marks : {};
+    const keep = {};
+    for (const [k, v] of Object.entries(marks)) if (v && v.at && Date.parse(at) - Date.parse(v.at) < MARK_DAYS * 86400000) keep[k] = v;
+    if (choice === "forget") {
+      if (!keep[key] || keep[key].print !== print) return { skip: true, value: false };
+      delete keep[key];
+      return { replace: { marks: keep }, value: true };
+    }
+    keep[key] = { at, by: "Luke", choice: "clear", print };
+    const alerts = Object.keys(keep).filter((k) => /^x:/.test(k)).sort((x, y) => (keep[x].at < keep[y].at ? 1 : keep[x].at > keep[y].at ? -1 : 0));
+    for (const k of alerts.slice(ALERT_MARKS_MAX)) delete keep[k];
+    return { replace: { marks: keep }, value: true };
+  });
+  return choice === "forget" ? { ok: true, key, done: false, cleared: false, forgotten: !!changed, message: null } : { ok: true, key, done: true, cleared: true, message: null };
+}
+/* what the board hands the page: { "x:<alert key>": print } for the alerts cleared on any device (needs.cleared) */
+export function clearedAlerts(desk, now) {
+  const marks = (desk && desk.needsDone && desk.needsDone.marks) || {}, out = {};
+  const nowMs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+  for (const [k, v] of Object.entries(marks)) {
+    if (!ALERT_KEY.test(k) || !v || v.choice !== "clear" || typeof v.print !== "string" || !ALERT_PRINT.test(v.print)) continue;
+    if (!v.at || !(nowMs - Date.parse(v.at) < MARK_DAYS * 86400000)) continue;
+    out[k] = v.print;
+  }
+  return out;
+}
 export async function markNeedDone(store, now, roster, a) {
   const by = whoIs(a.by, roster, { people: true });
   if (by !== "Luke") fail("Only Luke answers his own asks. Nothing was saved.", "not_allowed");
+  if (typeof a.key === "string" && /^x:/.test(a.key)) return markAlert(store, now, a);
   const key = clean(a.key, 200);
   const clear = low(a.choice) === "clear";
   if (!NEED_MARK_KEYS.test(key) || (!clear && /^(a|u|dn):/.test(key))) fail("key must be the item's key from the Home list. Nothing was saved.");
@@ -5226,7 +5272,7 @@ export async function markNeedDone(store, now, roster, a) {
   const mark = (choice) => mutate(store, NEED_DONE_KEY, { marks: {} }, (doc) => {
     const marks = doc && doc.marks && typeof doc.marks === "object" ? doc.marks : {};
     const keep = {};
-    for (const [k, v] of Object.entries(marks)) if (v && v.at && Date.parse(at) - Date.parse(v.at) < 30 * 86400000) keep[k] = v;
+    for (const [k, v] of Object.entries(marks)) if (v && v.at && Date.parse(at) - Date.parse(v.at) < MARK_DAYS * 86400000) keep[k] = v;
     keep[key] = { at, by, choice };
     return { replace: { marks: keep }, value: true };
   });

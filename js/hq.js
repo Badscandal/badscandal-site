@@ -218,7 +218,7 @@
   var EVERY = 5 * 60 * 1000, timer = null, lastRefresh = 0, sheetProblem = "";
   /* when HQ's own data last answered with a good login (the sheet or the overview, 200): the HQ apps
      take "logged in" from this, never from another answer (js/hq-app.js, 12 Nov 2026) */
-  var dataOkAt = 0;
+  var dataOkAt = 0, sheetNetAt = 0, ovNetAt = 0;
   function start() {
     started = true;
     /* never a blank black page: a device that has numbers kept (so it was logged in) gets the shell
@@ -291,7 +291,9 @@
          with a good login during THIS refresh and the login form isn't showing; startedAt lets the page
          drop a refresh that began before a Log out */
       var loggedIn = dataOkAt >= startedAt && $("login").hidden;
-      try { document.dispatchEvent(new CustomEvent("hq:refreshed", { detail: { loggedIn: loggedIn, startedAt: startedAt } })); } catch (e) {}
+      /* 30 Nov 2026 (clears sync): sheetOk / ovOk = that answer came from the network during THIS refresh (not
+         a kept copy, not an older one): js/hq-phone.js only tells the desk an alert went away when both are */
+      try { document.dispatchEvent(new CustomEvent("hq:refreshed", { detail: { loggedIn: loggedIn, startedAt: startedAt, sheetOk: sheetNetAt >= startedAt, ovOk: ovNetAt >= startedAt } })); } catch (e) {}
     };
     /* 30 Nov 2026 (speed): only what the view on screen needs, in the order Home needs it: the desk and the
        sheet first (questions, notifications, followers), Instagram and the page numbers right after. The Pages
@@ -375,7 +377,7 @@
       if (!res.j.connected) { sheetProblem = "Not connected (" + (res.j.need || []).join(", ") + " missing on Netlify)"; offSheet("The sheet sections read the bots' \"BADSCANDAL HQ\" sheet. Still to add on Netlify: " + (res.j.need || []).join(" and ") + "."); return; }
       sheetProblem = "";
       $("sheetOff").hidden = true;
-      sheet = res.j;
+      sheet = res.j; sheetNetAt = Date.now();
       keep("bs_hq_last_sheet", "", sheet);
       drawSheet();
       landed();
@@ -422,7 +424,7 @@
         return;
       }
       netState("ov", null);
-      ov = res.j;
+      ov = res.j; ovNetAt = Date.now();
       keep("bs_hq_last_ov", q, ov);
       $("when").textContent = (sample ? "sample · " : "live · ") + hhmm(Date.now()) + " SP";
       drawOverview();

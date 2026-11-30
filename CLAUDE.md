@@ -2649,6 +2649,18 @@ often". Spec and plan: `docs/superpowers/specs/2026-11-29-hq-home-design.md`, `d
   hourly and HQ asks every 5-minute refresh) · current release · You answered · Next 7 days · The rest of today.
 * **The red pill** `#homeBadge` on the Home tab = questions + notification rows Home shows (after this device's
   clears); `hq:home {count}` → js/hq-app.js sends it as the app badge. Hidden at 0.
+* **Clears sync across devices (30 Nov 2026, branch `hq-clear-sync`; Luke: "if i delete notifications on my mac or
+  on my phone it should sync across all devices").** A desk notification's ✕ was already on the desk. The ✕ on one
+  of the page's OWN alerts is now a mark there too: `POST /api/staff/need {key: "x:<alert key>", choice: "clear",
+  print}` (`markAlert` in netlify/lib/staff.mjs: Luke's cookie only, nobody told, 30 days, newest 200; `choice:
+  "forget"` + the same print takes it off); every board returns `needs.cleared = {"x:<key>": print}`. Page
+  (js/hq-phone.js; rules `clearedFor`, `clearPlan`, `clearGone` in js/hq-lib.js): an alert is off Home when its
+  print is in `bs_hq_cleared` OR the desk's; the ✕ writes here first (instant, offline) and posts; a clear the desk
+  never had is posted once; one the desk held (`bs_hq_cleared_sent`) and a FRESH board no longer has is dropped
+  here; after a refresh where sheet, page numbers and desk all came from the network, a desk clear whose alert is
+  no longer raised is forgotten there (the same alert another day shows everywhere). Coming back on screen
+  re-reads the board after 30 s. The sample sends nothing. "Later" (`bs_hq_later`) is dead code. Tests:
+  `tests/hq-clear-sync.test.mjs`.
 * **Gone:** the Growth & Fans tab (`#growth`, `#growth/…`, `#fans` open Home), fans everywhere (Needs you fan items,
   `needsReply`/`fanInbox` in the reader, the bots' fan tools and `fan_signals`; connector 1.24.0), the account dots on
   Home. The Instagram connect box is at the bottom of Profiles. The sheet's Fans tab reader in netlify/lib/hq.mjs is

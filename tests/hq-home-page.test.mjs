@@ -310,7 +310,10 @@ test("the Instagram reader's box is at the bottom of Profiles: status, connect, 
   assert.doesNotMatch(draw, /needsReply|fanInbox|Newest comments|countries|Needs a reply/);
 });
 
-test("clearing a notification: ✕ tells no bot, Done on a to-do still does; one of the page's alerts never leaves this device", () => {
+/* 30 Nov 2026 (clears sync, Luke: "if i delete notifications on my mac or on my phone it should sync across all
+   devices"): the title said one of the page's alerts "never leaves this device". It is still kept on this device at
+   once (what this test checks), and its ✕ is now ALSO posted to the desk as a mark: tests/hq-clear-sync.test.mjs. */
+test("clearing a notification: ✕ tells no bot, Done on a to-do still does; one of the page's alerts is kept on this device at once", () => {
   const calls = [];
   const box = { HQ: { postJSON: (path, body) => { calls.push({ path, body: JSON.parse(JSON.stringify(body)) }); return "sent"; } }, String, window: {} };
   const send = (x, act, text) => { calls.length = 0; vm.runInNewContext(fnSource(PHONE, "nSend") + "; nSend(x, act, text);", { ...box, x, act, text }); return calls.slice(); };
@@ -321,7 +324,8 @@ test("clearing a notification: ✕ tells no bot, Done on a to-do still does; one
   assert.deepEqual(send(signin, "done"), [{ path: "/api/staff/need", body: { key: "sign:meta", to: "Forge", text: "Done: Sign in to the made-up ads account", choice: "done" } }], "Done still tells the bot");
   assert.deepEqual(send(action, "done"), [{ path: "/api/staff/resolve", body: { id: "m2", note: "done" } }]);
   assert.doesNotMatch(fnSource(PHONE, "nSend"), /fan/i);
-  /* the page's own alert: kept on this device (localStorage bs_hq_cleared), nothing sent; the sample never writes there */
+  /* the page's own alert: kept on this device (localStorage bs_hq_cleared) by keepHere, which sends nothing itself;
+     the sample never writes there */
   assert.match(PHONE, /var CLEARED = "bs_hq_cleared"/);
   const store = {};
   const env = (sample) => ({ window: { HQ: { sample } }, HQ: { sample }, localStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } }, JSON, Array, Object, Promise,
@@ -337,8 +341,10 @@ test("clearing a notification: ✕ tells no bot, Done on a to-do still does; one
   vm.runInNewContext(src + '; keepHere({ key: "x:key", local: true, print: "p" }); keepHere({ key: "m:m1" }); var out = [clearedMap()["x:key"], goneHere["m:m1"]];', sample);
   assert.deepEqual(Array.from(sample.out), ["p", 1]);
   assert.deepEqual(JSON.parse(store.bs_hq_cleared), {}, "the sample left this device's real clears alone");
-  /* the click: a clear kept here is never sent, and Home is drawn again once the answer is in */
+  /* the click: a clear kept here does not go through nSend (30 Nov 2026: its own post to the desk is pushClears,
+     never in the sample), and Home is drawn again once the answer is in */
   assert.match(PHONE, /\(here \? keepHere\(x\) : nSend\(x, act, text\)\)/);
+  assert.match(PHONE, /if \(here && x\.local && x\.print && !HQ\.sample\) pushClears\(/);
   assert.match(PHONE, /var here = !!nNote\[key\] && \(act === "done" \|\| act === "clear"\) && \(!!x\.local \|\| !!HQ\.sample\);/);
   assert.match(PHONE, /var redraw = function \(\) \{ drawHome\(\);/);
   assert.match(PHONE, /b\.closest\("\.needcard, \.note"\)/, "the answered-card motion runs on a notification row too");
