@@ -119,7 +119,10 @@ export function validateJob(body, songs) {
   if (typeof footage !== "string" || !FOOTAGE.some((f) => f.key === footage)) fail("Footage: Romance films, TV shows or Everything.");
   if (!styles.some(isScene)) tone = "";
   if (!styles.some((s) => FOOTAGE_STYLES.includes(s))) footage = "all";
-  return { job: { song, styles, n, lang, seconds, tone, footage } };
+  const job = { song, styles, n, lang, seconds, tone, footage };
+  /* 1 Dec 2026 (Luke): Couple only, on unless Make turns it off: the scene is the film's couple talking */
+  if (styles.some(isScene)) job.couple = !(b.couple === false || b.couple === "false");
+  return { job };
 }
 
 export function newJobId(now = Date.now(), rand = Math.random) {
@@ -161,6 +164,7 @@ export function jobLine(j) {
   if (tone) bits.push(tone.label);
   const foot = FOOTAGE.find((f) => f.key !== "all" && f.key === j.footage);
   if (foot) bits.push(foot.label);
+  if (j.couple === false) bits.push("Any scene");
   return bits.filter(Boolean).join(" · ");
 }
 

@@ -221,6 +221,9 @@
       return '<option value="' + esc(g.key) + '"' + (g.key === first ? " selected" : "") + ">" + esc(g.label) + "</option>";
     }).join("") + "</select></label>";
     h += '<label>Language<select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '">' + esc(l.label) + "</option>"; }).join("") + "</select></label>";
+    /* 1 Dec 2026 (Luke): "sometimes it's just talk with friends": only scenes of the couple talking to each other */
+    h += '<label class="edcheck"><input type="checkbox" name="couple" checked><span>Couple only</span></label>' +
+      '<p class="ednote edsmall">Only scenes where the couple talk to each other, and that make sense on their own.</p>';
     h += '<p class="edest" id="edEst"></p>';
     if (!ov.cloud) h += '<p class="ednote">The cloud worker isn\'t switched on yet: a job waits for it.</p>';
     h += '<button class="sendbtn" type="submit"' + (sample() || (ov.drive && !ov.drive.ok) ? " disabled" : "") + ">Make</button>";
@@ -418,7 +421,8 @@
     err.hidden = true; ok.textContent = "";
     if (sample()) { err.hidden = false; err.textContent = "Sample: nothing is saved."; return; }
     var body = { song: f.elements.song.value, styles: lookStyles(picked(f, "look", "movie-dialogue")), n: parseInt(f.elements.n.value, 10), lang: f.elements.lang.value, seconds: 31,
-      tone: picked(f, "tone", ""), footage: f.elements.footage ? f.elements.footage.value : "romance" };
+      tone: picked(f, "tone", ""), footage: f.elements.footage ? f.elements.footage.value : "romance",
+      couple: f.elements.couple ? f.elements.couple.checked : true };
     var btn = f.querySelector('button[type="submit"]');
     btn.disabled = true; btn.textContent = "Sending…";
     post("jobs", body).then(function (res) {

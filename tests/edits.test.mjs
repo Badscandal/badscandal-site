@@ -95,7 +95,7 @@ test("tone is Mix, Heartbreak or Sensual and footage is Romance films, TV shows 
   const card = E.validateJob({ song: "touchme", styles: ["movie-card"], n: 2, tone: "sensual", footage: "tv" }, ["touchme"]).job;
   assert.equal(card.tone, "");
   assert.equal(card.footage, "tv");
-  assert.deepEqual(job({ tone: "sensual", footage: "tv", lang: "pt" }), { song: "touchme", styles: ["movie-dialogue"], n: 4, lang: "pt", seconds: 31, tone: "sensual", footage: "tv" });
+  assert.deepEqual(job({ tone: "sensual", footage: "tv", lang: "pt" }), { song: "touchme", styles: ["movie-dialogue"], n: 4, lang: "pt", seconds: 31, tone: "sensual", footage: "tv", couple: true });
   assert.deepEqual(E.STYLES.find((s) => s.key === "movie-dialogue"), { key: "movie-dialogue", label: "Dialogue scene", hint: "one film scene, then the song comes in under it" });
   assert.deepEqual(E.TONES.map((t) => [t.key, t.label]), [["", "Mix"], ["heartbreak", "Heartbreak"], ["sensual", "Sensual"]]);
   assert.deepEqual(E.FOOTAGE.map((f) => [f.key, f.label]), [["romance", "Romance films"], ["tv", "TV shows"], ["all", "Everything"]]);
@@ -619,4 +619,26 @@ test("Jobs: a finished job gets the same green border as an approved edit", () =
   const jobs = js.slice(js.indexOf("function jobsHtml"), js.indexOf("\n  function ", js.indexOf("function jobsHtml") + 10));
   assert.match(jobs, /j\.state === "done"/);
   assert.match(jobs, /" done"/, "a finished job card has the class done");
+});
+
+
+/* 1 Dec 2026 (Luke): "a lot of the videos make no sense, sometimes it's just talk with friends". Make gets
+   Couple only at the bottom, on by default: the scene is the film's couple talking to each other. */
+test("Couple only: on unless Make turns it off, and only for scenes", () => {
+  const job = (o) => E.validateJob({ song: "touchme", styles: ["movie-dialogue"], n: 4, ...o }, ["touchme"]).job;
+  for (const on of [undefined, null, true, "true", ""]) assert.equal(job({ couple: on }).couple, true);
+  for (const off of [false, "false"]) assert.equal(job({ couple: off }).couple, false);
+  assert.equal(job({ styles: ["movie-glow"], couple: false }).couple, false);
+  assert.equal("couple" in E.validateJob({ song: "touchme", styles: ["vibe-wall"], n: 2, couple: false }, ["touchme"]).job, false);
+  const base = { song: "touchme", n: 4, lang: "en", seconds: 31, state: "waiting", styles: ["movie-dialogue"], tone: "", footage: "all" };
+  assert.equal(E.jobLine({ ...base, couple: true }), "Dialogue scene", "the default isn't said");
+  assert.equal(E.jobLine({ ...base, couple: false }), "Dialogue scene · Any scene");
+});
+
+test("Make: Couple only is a tick box at the bottom, ticked, and its answer goes with the job", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const make = js.slice(js.indexOf("function makeHtml"), js.indexOf("\n  function ", js.indexOf("function makeHtml") + 10));
+  assert.match(make, /type="checkbox" name="couple" checked/);
+  assert.ok(make.indexOf('name="couple"') > make.indexOf('name="lang"'), "at the bottom, after Language");
+  assert.match(js, /couple: f\.elements\.couple \? f\.elements\.couple\.checked : true/);
 });
