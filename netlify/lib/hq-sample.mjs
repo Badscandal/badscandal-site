@@ -22,6 +22,8 @@ export function sampleSheets(today, now = Date.now()) {
     }
     if (d.slice(0, 7) === m && k % 4 !== 0) Spend.push([d, "Meta", "Touch Me BR", (38 + (k % 3)).toFixed(2), "USD"]);
   }
+  // on the 1st every day above is last month: spend a little today so the cap is never empty (1 Dec 2026)
+  if (!Spend.some((r) => r[1] === "Meta" && String(r[0]).slice(0, 7) === m)) Spend.push([today, "Meta", "Touch Me BR", "38.00", "USD"]);
   Spend.push([day(today, 6), "TikTok", "Touch Me follows", "12.50", "EUR", "Touch Me"], [day(today, 5), "Google", "YouTube subs", "9.00", "EUR"]);
   const Fans = [["date", "platform", "handle", "signal", "quote", "post_link", "logged_by", "profile_link", "about", "how_to_engage"],
     [day(today, 1), "Instagram", "@sample_marina.br", "asked_song", "Qual o nome dessa música??", "https://www.instagram.com/badscandal/", "Steve", "https://www.instagram.com/", "São Paulo, posts DJ sets", "Reply with the song name and a 🔥, then follow back"],
