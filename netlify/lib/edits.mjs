@@ -97,9 +97,10 @@ const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FILE_ID_RE = /^[A-Za-z0-9_-]{10,100}$/;
 
 export class EditsError extends Error {
-  constructor(message, status = 400) { super(message); this.name = "EditsError"; this.status = status; }
+  /* code (2 Dec 2026, cancel): a word the Mac acts on, answered beside the error ("finished", "cancelled") */
+  constructor(message, status = 400, code = "") { super(message); this.name = "EditsError"; this.status = status; if (code) this.code = code; }
 }
-const fail = (m, s) => { throw new EditsError(m, s); };
+const fail = (m, s, code) => { throw new EditsError(m, s, code); };
 
 /* ---------- making edits ---------- */
 
@@ -186,8 +187,19 @@ function stale(j, o) {
   if (!o || o.now == null || j.for !== "mac" || (j.state !== "claimed" && j.state !== "rendering")) return false;
   return !o.beat || !Number.isFinite(o.beat.at) || o.now - o.beat.at > STALE_MS;
 }
+/* a cancelled job the Mac still has to stop: is the Mac quiet (no poll for 10 minutes)? Without o, no. */
+function macQuiet(o) {
+  if (!o || o.now == null) return false;
+  return !o.beat || !Number.isFinite(o.beat.at) || o.now - o.beat.at > STALE_MS;
+}
 export function jobWords(j, o) {
   if (!j) return "";
+  /* 2 Dec 2026 (cancel, mac-worker/CANCEL.md §2) */
+  if (j.state === "cancelled") {
+    if (j.stopping) return macQuiet(o) ? "Cancelled · the Mac mini stops it when it is back" : "Cancelling… the Mac mini is stopping it";
+    const n = Array.isArray(j.edits) ? j.edits.length : 0;
+    return "Cancelled" + (n ? " · " + n + (n === 1 ? " edit" : " edits") + " already in Review" : "");
+  }
   if (j.for === "mac") {
     if (stale(j, o)) return "Mac mini stopped answering";
     if (j.state === "waiting") return "Waiting for the Mac mini";
@@ -263,7 +275,10 @@ export function cleanRecipe(r) {
 
 const has = (v) => v !== undefined && v !== null && v !== "";
 const FINISHED = "That job is finished and can't be reopened.";
-const finished = (j) => !!j && (j.state === "done" || j.state === "failed");
+const CANCELLED = "That job was cancelled.";
+/* 2 Dec 2026 (cancel): "cancelled" is final too, like done and failed */
+const finished = (j) => !!j && (j.state === "done" || j.state === "failed" || j.state === "cancelled");
+const cancelled = (j) => !!j && j.state === "cancelled";
 export async function workerUpdate(store, body, now) {
   const b = body && typeof body === "object" ? body : {};
   const at = new Date(now).toISOString();
@@ -271,12 +286,19 @@ export async function workerUpdate(store, body, now) {
   /* 2 Dec 2026: the job is checked FIRST, so a report that would reopen a finished job saves nothing (409) */
   const key = b.job ? "jobs/" + b.job + ".json" : "";
   const reopens = has(b.state) || has(b.done) || has(b.error);
+  /* a cancelled job takes only edits (already in Review) and the Mac's ack {job, stopped:true}: a state, a count,
+     an error or a note is refused (409 code "cancelled"), before anything is saved */
+  const reports = reopens || has(b.note);
+  const stopped = b.stopped === true;
   if (b.job) {
     if (!/^j[a-z0-9]{6,20}$/.test(String(b.job))) fail("Unknown job.", 404);
     const before = await store.get(key, { type: "json" });
     if (!before) fail("Unknown job.", 404);
+    if (cancelled(before) && reports) fail(CANCELLED, 409, "cancelled");
     if (finished(before) && reopens) fail(FINISHED, 409);
-  }
+    /* an ack for a job that isn't cancelled: ignored, nothing written */
+    if (stopped && !cancelled(before)) return { ok: true, saved: 0, ignored: true, job: jobView(before) };
+  } else if (stopped) fail("Which job?");
   for (const e of (Array.isArray(b.edits) ? b.edits : []).slice(0, 60)) {
     if (!e || !NAME_RE.test(String(e.name || "")) || !FILE_ID_RE.test(String(e.file || ""))) continue;
     const rec = { name: e.name, file: e.file, preview: FILE_ID_RE.test(String(e.preview || "")) ? e.preview : "", job: String(b.job || "").slice(0, 40), recipe: cleanRecipe(e.recipe), at };
@@ -286,9 +308,21 @@ export async function workerUpdate(store, body, now) {
   if (b.stock && typeof b.stock === "object") await store.setJSON("stock.json", { at, ...cleanStock(b.stock) });
   let job = null;
   if (b.job) {
-    let wasOpen = false;
+    let wasOpen = false, acked = false;
     job = await mutate(store, key, null, (j) => {
+      acked = false;
       if (!j) return { skip: true, value: null };
+      if (cancelled(j)) {
+        if (reports) fail(CANCELLED, 409, "cancelled");
+        /* the ack: the Mac has stopped. Again, or edits alone: only the edits are added */
+        acked = stopped && j.stopping === true;
+        if (!acked && !saved.length) return { skip: true, value: j };
+        if (acked) { j.stopping = false; j.stoppedAt = at; }
+        j.edits = [...new Set([...(j.edits || []), ...saved])].slice(-MAX_EDITS);
+        j.beatAt = at;
+        j.updatedAt = at;
+        return { value: j };
+      }
       if (finished(j) && reopens) fail(FINISHED, 409);
       wasOpen = !finished(j);
       /* "claimed" is the poll's alone: sent here it is ignored. The first "rendering" moves claimed on. */
@@ -302,7 +336,7 @@ export async function workerUpdate(store, body, now) {
       return { value: j };
     });
     /* a Mac job that has just finished leaves the queue's "held" */
-    if (job && wasOpen && finished(job) && job.for === "mac") {
+    if (job && (acked || (wasOpen && finished(job))) && job.for === "mac") {
       await mutate(store, QUEUE, null, (d) => { const q = normQueue(d); unheld(q, job.id); q.waiting = q.waiting.filter((x) => x !== job.id); return { replace: q }; });
     }
   }
@@ -385,9 +419,23 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
   /* 1. its own unfinished job comes back (even when it says it isn't free); finished or missing ones leave held.
      A job that can't be READ is never taken for missing: the poll fails (503) and the next one tries again. */
   const q = normQueue(await readOrFail(store, QUEUE));
-  const gone = [];
+  const gone = [], cancel = [];
+  /* the Mac says it is free and holds no job: whatever it was told to stop has stopped */
+  const idle = b.free === true && !b.job;
   for (const id of q.held) {
     const j = await readOrFail(store, "jobs/" + id + ".json");
+    /* 2 Dec 2026 (cancel): a cancelled job the Mac still has to stop stays held; its own worker is told.
+       Escape hatch (mac-worker/CANCEL.md §4): an older worker never acks (it meets the 409 and goes quiet), so once
+       the cancel is STOP_GRACE_MS old, an idle poll from that worker counts as its ack and the queue moves again. */
+    if (stopping(j) && j.worker === worker && idle && now - Date.parse(j.cancelledAt || "") >= STOP_GRACE_MS) {
+      const done = await mutate(store, "jobs/" + id + ".json", null, (x) => {
+        if (!stopping(x) || x.worker !== worker) return { skip: true, value: null };
+        Object.assign(x, { stopping: false, stoppedAt: iso, stoppedBy: "idle poll", updatedAt: iso });
+        return { value: x };
+      });
+      if (done) { gone.push(id); continue; }
+    }
+    if (stopping(j)) { if (j.worker === worker) cancel.push(id); continue; }
     if (!j || finished(j)) { gone.push(id); continue; }
     if (!job && j.worker === worker && (j.state === "claimed" || j.state === "rendering")) { job = j; resume = true; }
   }
@@ -395,7 +443,8 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
   /* 2. claim. The queue is the lock: one write-if-unchanged moves the oldest waiting id to held under this worker's
      name, and refuses while this worker already holds one (then that one is answered). The job's own
      write-if-unchanged then claims it; a job that turns out not to be claimable leaves held again. */
-  for (let tries = 0; !job && b.free === true && tries < 5; tries++) {
+  /* no claim while a cancel is unanswered: the Mac stops and acks first */
+  for (let tries = 0; !job && !cancel.length && b.free === true && tries < 5; tries++) {
     const id = await mutate(store, QUEUE, null, (d) => {
       const x = normQueue(d);
       const mine = x.held.find((h) => x.owners[h] === worker);
@@ -419,18 +468,56 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
     if (mine) { job = mine; resume = true; break; } /* the same worker won it a moment ago in another call */
     /* not claimable: missing, finished, not for the Mac, or (an old queue) someone else's: held says who has it */
     const j = await readOrFail(store, "jobs/" + id + ".json");
+    const keep = stopping(j) || (j && !finished(j) && WORKER_RE.test(String(j.worker || "")) && (j.state === "claimed" || j.state === "rendering"));
     await mutate(store, QUEUE, null, (d) => {
       const x = normQueue(d);
       x.waiting = x.waiting.filter((w) => w !== id);
-      if (j && !finished(j) && WORKER_RE.test(String(j.worker || "")) && (j.state === "claimed" || j.state === "rendering")) {
+      if (keep) {
         if (!x.held.includes(id)) x.held.push(id);
         x.owners[id] = j.worker;
       } else unheld(x, id);
       return { replace: x };
     });
+    /* cancelled while this poll was claiming: never dropped from held (the Mac must still hear it) */
+    if (stopping(j)) { if (j.worker === worker) cancel.push(id); break; }
   }
   const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
-  return { ok: true, mode, job, resume, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now };
+  return { ok: true, mode, job, resume, cancel, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now };
+}
+/* an idle poll (free, no job) from the worker of a job cancelled this long ago counts as its ack */
+export const STOP_GRACE_MS = 2 * 60 * 1000;
+/* a cancelled Mac job whose worker hasn't said it has stopped */
+const stopping = (j) => cancelled(j) && j.stopping === true && WORKER_RE.test(String(j.worker || ""));
+
+/* POST /api/edits/cancel {job} (Luke only; mac-worker/CANCEL.md §3). waiting|queued|claimed|rendering -> "cancelled".
+   A job a worker holds is "stopping" and stays in held until that worker's ack; anything else leaves the queue.
+   A second cancel writes nothing. -> { job, ring } (ring: the Mac has something to stop). */
+const CANCELLABLE = ["waiting", "queued", "claimed", "rendering"];
+export async function cancelJob(store, body, now) {
+  const id = body && typeof body === "object" ? body.job : undefined;
+  if (typeof id !== "string" || !JOB_ID_RE.test(id)) fail("Unknown job.", 404);
+  const iso = new Date(now).toISOString();
+  let changed = false;
+  const job = await mutate(store, "jobs/" + id + ".json", null, (j) => {
+    changed = false;
+    if (!j) fail("Unknown job.", 404);
+    if (j.state === "cancelled") return { skip: true, value: j };
+    if (!CANCELLABLE.includes(j.state)) fail("That job is finished and can't be cancelled.", 409, "finished");
+    const busy = (j.state === "claimed" || j.state === "rendering") && j.for === "mac" && WORKER_RE.test(String(j.worker || ""));
+    Object.assign(j, { state: "cancelled", cancelledAt: iso, updatedAt: iso, stopping: busy });
+    changed = true;
+    return { value: j };
+  });
+  if (changed && job.for === "mac") {
+    /* the job is already saved as cancelled: a queue that can't be written now is mended by the next poll or sweep */
+    await mutate(store, QUEUE, null, (d) => {
+      const x = normQueue(d);
+      x.waiting = x.waiting.filter((w) => w !== id);
+      if (!job.stopping) unheld(x, id);
+      return { replace: x };
+    }).catch(() => {});
+  }
+  return { job, ring: changed && job.stopping === true };
 }
 
 /* The newest 20 jobs: a Mac job still waiting but missing from the queue goes back in. A held id whose job is
@@ -441,13 +528,18 @@ async function sweepQueue(store) {
   const q = normQueue(await readOrFail(store, QUEUE));
   const stuck = (await Promise.all(q.held.map((id) => store.get("jobs/" + id + ".json", { type: "json" }).catch(() => null))))
     .filter((j) => j && j.for === "mac" && j.state === "waiting").map((j) => j.id);
-  if (!jobs.length && !stuck.length) return;
+  /* 2 Dec 2026 (cancel): a waiting id whose job is finished (cancelled, say) leaves the queue */
+  const dead = (await Promise.all(q.waiting.map((id) => store.get("jobs/" + id + ".json", { type: "json" }).catch(() => null))))
+    .filter((j) => j && finished(j)).map((j) => j.id);
+  if (!jobs.length && !stuck.length && !dead.length) return;
   await mutate(store, QUEUE, null, (d) => {
     const x = normQueue(d);
     const back = stuck.filter((id) => x.held.includes(id));
     for (const id of back) unheld(x, id);
+    const drop = dead.filter((id) => x.waiting.includes(id));
+    x.waiting = x.waiting.filter((id) => !drop.includes(id));
     const missing = [...new Set([...jobs.map((j) => j.id), ...back])].filter((id) => !x.waiting.includes(id) && !x.held.includes(id));
-    if (!missing.length && !back.length) return { skip: true, value: null };
+    if (!missing.length && !back.length && !drop.length) return { skip: true, value: null };
     x.waiting = [...x.waiting, ...missing].sort();
     return { replace: x };
   });

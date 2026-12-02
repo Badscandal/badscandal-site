@@ -34,6 +34,7 @@ export function sampleJobs(now = Date.now()) {
     j("jsample4", 1, { n: 4, total: 4, done: 0, state: "waiting", tone: "heartbreak", model: "fable5" }),
     j("jsample3", 3, { n: 10, total: 10, done: 3, state: "rendering", model: "half", note: "rendering edit 4" }),
     j("jsample2", 40, { n: 2, total: 2, done: 0, state: "claimed", song: "medaseubody" }),
+    j("jsample5", 120, { n: 3, total: 3, done: 1, state: "cancelled", worker: "mac-mini", stopping: false, edits: ["touchme__movie-dialogue__s900"] }), /* 2 Dec 2026: cancel */
     j("jsample1", 300, { n: 10, total: 10, done: 8, state: "done", error: "Made 8 of 10: two failed the checks", styles: ["movie-glow"] }),
     j("jsample0", 1500, { n: 6, total: 6, done: 0, state: "failed", error: "After Effects didn't answer three times" }),
   ].map((x) => jobView({ ...x, minutes: macMinutes(x.n) }, { beat: sampleBeat(now), now }));

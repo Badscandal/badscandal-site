@@ -7,12 +7,16 @@
    light, a "Made by" choice (Opus 5 ticked, Fable 5, Half and half), Claude's login warning and the estimate in
    minutes on the Mac mini; after Make the jobs are read every 2 s for 30 s. Review checks for new edits once a
    minute (only while HQ has the focus and was touched in the last 5 minutes) and only offers them ("N new edits · tap to load"); the card never names the model (Luke judges blind).
-   How it's learning gains By model, By reference and By film. */
+   How it's learning gains By model, By reference and By film.
+   2 Dec 2026 (Luke: "add the option to cancel edits, if we trigger the wrong one"; mac-worker/CANCEL.md): an open
+   job's card has a Cancel button that asks first, inline ("Cancel this job? Edits already in Review stay." Yes,
+   cancel / Keep it). Yes posts cancel {job}; the card shows the answer's words, then the jobs are read every 2 s
+   for 30 s so "Cancelling…" turns into "Cancelled" by itself. Edits already in Review stay. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab";
-  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", whyOther: false, fresh: null, follow: 0 };
+  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", whyOther: false, fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null };
   var observer = null;
 
   function esc(s) {
@@ -297,10 +301,25 @@
     if (!jobs.length) return '<div class="wscard"><p>No jobs yet. Make some edits.</p></div>';
     return '<div class="edjobs">' + jobs.map(function (j) {
       var bad = j.state === "failed", fin = j.state === "done";   /* 30 Nov 2026 (Luke): a finished job is outlined green */
-      return '<article class="wscard edjob' + (bad ? " bad" : fin ? " done" : "") + '"><p class="edjw">' + esc(j.words) + "</p><p>" + esc(songTitle(j.song)) + " · " + esc(j.line || (j.styles || []).map(styleWord).join(", ")) + " · " + esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s · " + esc((j.lang || "").toUpperCase()) + '</p><p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + (j.for === "mac" ? " minutes on the Mac mini" : " cloud minutes") : "") + "</p></article>";
+      var gone = j.state === "cancelled";                          /* 2 Dec 2026: a cancelled job looks finished, in grey */
+      return '<article class="wscard edjob' + (bad ? " bad" : fin ? " done" : gone ? " done cancelled" : "") + '"><p class="edjw">' + esc(j.words) + "</p><p>" + esc(songTitle(j.song)) + " · " + esc(j.line || (j.styles || []).map(styleWord).join(", ")) + " · " + esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s · " + esc((j.lang || "").toUpperCase()) + '</p><p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + (j.for === "mac" ? " minutes on the Mac mini" : " cloud minutes") : "") + "</p>" + jobActs(j) + "</article>";
     }).join("") + "</div>";
   }
 
+  /* Cancel (2 Dec 2026): only on an open job, and it asks first (inline, never the browser's own box) */
+  function jobActs(j) {
+    /* a cancel that failed keeps its words in state.jerr, so the 2 s follow and hq:refreshed redraws keep them
+       (and a job that has just finished still says why it wasn't cancelled) */
+    var said = state.jerr && state.jerr.id === j.id ? state.jerr.text : "";
+    var id = esc(j.id), err = '<p class="ferr" data-jerr="' + id + '"' + (said ? ">" + esc(said) : " hidden>") + "</p>";
+    if (!/^(waiting|queued|claimed|rendering)$/.test(j.state || "")) return said ? err : "";
+    if (state.jbusy === j.id) return '<p class="edq">Cancelling…</p>' + err;
+    if (state.jcancel === j.id) {
+      return '<p class="edq">Cancel this job? Edits already in Review stay.</p><div class="edacts"><button type="button" class="edno" data-ejyes="' + id + '">Yes, cancel</button>' +
+        '<button type="button" class="copybtn" data-ejkeep="' + id + '">Keep it</button></div>' + err;
+    }
+    return '<div class="edacts"><button type="button" class="copybtn" data-ejcancel="' + id + '">Cancel</button></div>' + err;
+  }
   function onlyScenes(j) { return !!(j.styles && j.styles.length && j.styles.every(function (x) { return x === "movie-dialogue" || x === "movie-glow"; })); }
   function songTitle(slug) {
     var s = ((state.overview && state.overview.songs) || []).filter(function (x) { return x.slug === slug; })[0];
@@ -425,7 +444,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-ereason],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew]");
+    var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-ereason],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep]");
     if (!t) return;
     if (t.hasAttribute("data-ft")) {
       state.tab = t.getAttribute("data-ft") === "edits" ? "edits" : "farm";
@@ -439,6 +458,9 @@
       draw(); loadSub(); return;
     }
     if (t.hasAttribute("data-etap")) { toggleSound(t.getAttribute("data-etap")); return; }
+    if (t.hasAttribute("data-ejcancel")) { state.jcancel = t.getAttribute("data-ejcancel"); state.jerr = null; draw(); return; }
+    if (t.hasAttribute("data-ejkeep")) { state.jcancel = ""; state.jerr = null; draw(); return; }
+    if (t.hasAttribute("data-ejyes")) { cancelJob(t.getAttribute("data-ejyes")); return; }
     if (t.hasAttribute("data-emore")) { state.shown += 12; draw(); return; }
     if (t.hasAttribute("data-enew")) {
       if (!state.fresh) return;
@@ -508,6 +530,26 @@
       err.hidden = false; err.textContent = (res && res.j && res.j.error) || "Couldn't send that. Nothing was asked.";
     }, function () { btn.disabled = false; btn.textContent = "Make"; err.hidden = false; err.textContent = "No connection. Nothing was asked."; });
   });
+  /* Yes, cancel: the answer's words go on the card at once, then the jobs are followed (Cancelling… -> Cancelled) */
+  function cancelJob(id) {
+    function shownErr(text) {
+      state.jbusy = ""; state.jerr = { id: id, text: text };
+      if (state.sub === "jobs") draw();
+    }
+    if (sample()) { state.jcancel = ""; shownErr("Sample: nothing is saved."); return; }
+    state.jcancel = ""; state.jbusy = id; state.jerr = null; if (state.sub === "jobs") draw();
+    post("cancel", { job: id }).then(function (res) {
+      if (res && res.s === 200 && res.j && res.j.ok && res.j.job) {
+        state.jbusy = "";
+        var jobs = (state.overview && state.overview.jobs) || [];
+        for (var i = 0; i < jobs.length; i++) if (jobs[i].id === id) jobs[i] = res.j.job;
+        if (state.sub === "jobs") draw();
+        followJobs(id);
+        return;
+      }
+      shownErr((res && res.j && res.j.error) || "Couldn't cancel that. Nothing changed.");
+    }, function () { shownErr("No connection. Nothing changed."); });
+  }
   /* After Make (2 Dec 2026): the jobs are read every 2 s for 30 s, so "Mac mini picked it up" shows within seconds. */
   function followJobs(id) {
     if (state.follow) clearInterval(state.follow);
