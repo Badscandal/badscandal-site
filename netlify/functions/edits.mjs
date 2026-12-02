@@ -8,7 +8,7 @@
      GET  /api/edits/jobs              the newest 20 jobs
      GET  /api/edits/review            the edits in 1 Review, newest first, with their recipes
      GET  /api/edits/preview/<fileId>  the 540 px preview, streamed with Range (only ids in the review list)
-     POST /api/edits/decide            { id, choice: approve|reject, reason? } (one decision per edit)
+     POST /api/edits/decide            { id, choice: approve|reject, note } (one decision per edit; a reject needs a typed note, 2 Dec 2026)
      POST /api/edits/undo              { id } (within 10 minutes)
      POST /api/edits/cancel            { job } (2 Dec 2026): waiting|queued|claimed|rendering -> cancelled; done/failed
                                        -> 409 code "finished"; again -> 200, nothing written. A job the Mac holds is
@@ -234,7 +234,7 @@ function watched(drv, m) {
 }
 
 function options() {
-  return { styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, reasons: E.REASONS, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
+  return { styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
 }
 
 export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production",

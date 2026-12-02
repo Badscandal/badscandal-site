@@ -11,13 +11,17 @@
    2 Dec 2026 (Luke: "add the option to cancel edits, if we trigger the wrong one"; mac-worker/CANCEL.md): an open
    job's card has a Cancel button that asks first, inline ("Cancel this job? Edits already in Review stay." Yes,
    cancel / Keep it). Yes posts cancel {job}; the card shows the answer's words, then the jobs are read every 2 s
-   for 30 s so "Cancelling…" turns into "Cancelled" by itself. Edits already in Review stay. */
+   for 30 s so "Cancelling…" turns into "Cancelled" by itself. Edits already in Review stay.
+   2 Dec 2026 (Luke: "remove all the options for why we reject it we must only type why"): Reject opens one box,
+   "Why? (be specific: which moment, what's wrong)", and can't be sent empty. Approve stays one tap; "Approve with a
+   note" opens an optional "What did you like?" box. Up to 1000 characters. No preset reason buttons anywhere. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab";
-  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", whyOther: false, fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null };
+  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null };
   var observer = null;
+  var NOTE_MIN = 5; /* the server's NOTE_MIN (netlify/lib/edits.mjs): a reject needs a few words */
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
@@ -195,23 +199,26 @@
     var d = state.decided[it.id];
     return "edcard" + (d ? " done " + (d.choice === "approve" ? "ok" : "no") : "");
   }
-  /* The buttons under a card: Approve/Reject, then Why? (Something else opens a box for Luke's own words), then the result with Undo. */
+  /* Luke's words, shortened for the card's result line (the whole note is saved) */
+  function short(t) { t = String(t || ""); return t.length > 90 ? t.slice(0, 89) + "…" : t; }
+  /* The buttons under a card: Approve (one tap) / Reject (opens the "Why?" box, typed only), "Approve with a note"
+     (optional words), then the result with Undo. */
   function acts(it) {
     var d = state.decided[it.id];
     if (d) {
-      return '<p class="edstate">' + (d.choice === "approve" ? "✓ Approved" : "✗ Rejected · " + esc(d.label)) + (d.saving ? '<span class="edsaving"> · saving…</span>' : "") + "</p>" +
+      return '<p class="edstate">' + (d.choice === "approve" ? "✓ Approved" + (d.note ? " · " + esc(short(d.note)) : "") : "✗ Rejected · " + esc(short(d.note))) + (d.saving ? '<span class="edsaving"> · saving…</span>' : "") + "</p>" +
         (d.saving ? "" : '<button type="button" class="copybtn" data-eundo="' + esc(it.id) + '">Undo</button>');
     }
-    if (state.why === it.id && state.whyOther) {
-      return '<p class="edq">Say why</p><textarea class="ednotein" data-enotefor="' + esc(it.id) + '" maxlength="200" rows="2" placeholder="e.g. too dark, not sensual, wrong film"></textarea>' +
+    if (state.why === it.id) {
+      return '<p class="edq">Why? (be specific: which moment, what\'s wrong)</p><textarea class="ednotein" data-enotefor="' + esc(it.id) + '" maxlength="1000" rows="3" placeholder="e.g. at 0:09 the song comes in before she finishes her line"></textarea>' +
         '<div class="edacts"><button type="button" class="edno" data-enote="' + esc(it.id) + '">Reject</button><button type="button" class="copybtn" data-ecancel="1">Back</button></div>';
     }
-    if (state.why === it.id) {
-      return '<p class="edq">Why?</p><div class="edchips">' + ((state.overview && state.overview.reasons) || []).map(function (r) {
-        return '<button type="button" class="copybtn" data-ereason="' + esc(r.key) + '" data-eid="' + esc(it.id) + '">' + esc(r.label) + "</button>";
-      }).join("") + '<button type="button" class="copybtn" data-ecancel="1">Back</button></div>';
+    if (state.like === it.id) {
+      return '<p class="edq">What did you like? (optional)</p><textarea class="ednotein" data-elikefor="' + esc(it.id) + '" maxlength="1000" rows="2" placeholder="e.g. the pause before the drop"></textarea>' +
+        '<div class="edacts"><button type="button" class="edok" data-elike="' + esc(it.id) + '">Approve</button><button type="button" class="copybtn" data-ecancel="1">Back</button></div>';
     }
-    return '<div class="edacts"><button type="button" class="edok" data-eok="' + esc(it.id) + '">Approve</button><button type="button" class="edno" data-eno="' + esc(it.id) + '">Reject</button></div>';
+    return '<div class="edacts"><button type="button" class="edok" data-eok="' + esc(it.id) + '">Approve</button><button type="button" class="edno" data-eno="' + esc(it.id) + '">Reject</button></div>' +
+      '<button type="button" class="edlikebtn" data-elikeopen="' + esc(it.id) + '">Approve with a note</button>';
   }
   function card(it) {
     var vid = it.preview && it.preview.id
@@ -357,8 +364,10 @@
     /* 2 Dec 2026: the Mac mini's edits, by who made them, which reference they copied, and the film */
     if ((s.models && s.models.length) || mac()) h += table("By model", s.models, "No Mac mini edits decided yet.", modelWord) + table("By reference", s.refs, "No Mac mini edits decided yet.") + table("By film", s.films, "No decisions yet.", filmWord);
     h += table("By hook", s.hooks) + table("By grade", s.grades);
-    if (s.notes && s.notes.length) h += '<div class="wscard"><h3>Your notes</h3><ul class="edrows">' + s.notes.map(function (n) { return "<li><span>" + esc(n.note) + "</span><i>" + esc([n.hook, n.grade].filter(Boolean).join(" · ")) + "</i></li>"; }).join("") + "</ul></div>";
-    if (s.reasons && s.reasons.length) h += '<div class="wscard"><h3>Why rejected</h3><ul class="edrows">' + s.reasons.map(function (r) { return "<li><span>" + esc(r.label) + "</span><b>" + esc(r.n) + "</b></li>"; }).join("") + "</ul></div>";
+    /* Luke's typed words, newest first (✗ why he rejected, ✓ what he liked) */
+    if (s.notes && s.notes.length) h += '<div class="wscard"><h3>Your notes</h3><ul class="edrows">' + s.notes.map(function (n) { return "<li><span>" + (n.choice === "approve" ? "✓ " : "✗ ") + esc(n.note) + "</span><i>" + esc([n.hook, n.grade].filter(Boolean).join(" · ")) + "</i></li>"; }).join("") + "</ul></div>";
+    /* the old preset reasons (before 2 Dec 2026), kept as history: only rows that have a count */
+    if (s.reasons && s.reasons.length) h += '<div class="wscard"><h3>Why rejected (before typed reasons)</h3><ul class="edrows">' + s.reasons.map(function (r) { return "<li><span>" + esc(r.label) + "</span><b>" + esc(r.n) + "</b></li>"; }).join("") + "</ul></div>";
     h += '<div class="wscard"><h3>Spotify taps per farm page</h3>' + (s.pages && s.pages.length
       ? '<ul class="edrows">' + s.pages.map(function (p) { return "<li><span>" + esc(p.page) + "</span><b>" + esc(p.taps) + " taps</b><i>" + esc(p.visits) + " visits</i></li>"; }).join("") + "</ul><p class=\"dmeta\">Last 30 days, people only.</p>"
       : '<p class="dnone">No taps from farm pages yet. Each page\'s bio link is badscandal.com/&lt;song&gt;?utm_source=edits&amp;utm_content=&lt;page&gt;.</p>') + "</div>";
@@ -405,20 +414,17 @@
     var p = document.querySelector('[data-eerr="' + id + '"]');
     if (p) { p.hidden = false; p.textContent = text; }
   }
-  function reasonLabel(key) {
-    var r = ((state.overview && state.overview.reasons) || []).filter(function (x) { return x.key === key; })[0];
-    return r ? r.label : key;
-  }
   /* A tap shows its result at once (green border for Approve); the save runs behind it, and a failed save puts the card back. */
-  function mark(id, choice, reason, note) {
-    state.decided[id] = { choice: choice, label: reason === "other" && note ? note : reasonLabel(reason), undoUntil: Date.now() + 600000, saving: true };
-    if (state.why === id) { state.why = ""; state.whyOther = false; }
+  function mark(id, choice, note) {
+    state.decided[id] = { choice: choice, note: note || "", undoUntil: Date.now() + 600000, saving: true };
+    if (state.why === id) state.why = "";
+    if (state.like === id) state.like = "";
     patch(id);
   }
-  function decide(id, choice, reason, note) {
+  function decide(id, choice, note) {
     if (sample()) { delete state.decided[id]; patch(id); showErr(id, "Sample: nothing is saved."); return Promise.resolve(false); }
     function failed(text) { delete state.decided[id]; patch(id); showErr(id, text); return false; }
-    return post("decide", { id: id, choice: choice, reason: reason || "", note: note || "" }).then(function (res) {
+    return post("decide", { id: id, choice: choice, note: note || "" }).then(function (res) {
       if (res && res.s === 200 && res.j && res.j.ok) {
         var d = state.decided[id];
         if (d) { d.saving = false; d.undoUntil = res.j.undoUntil || Date.now() + 600000; }
@@ -444,7 +450,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-ereason],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep]");
+    var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep]");
     if (!t) return;
     if (t.hasAttribute("data-ft")) {
       state.tab = t.getAttribute("data-ft") === "edits" ? "edits" : "farm";
@@ -477,23 +483,27 @@
       clearTimeout(state.allArm); approveAll(); return;
     }
     if (t.hasAttribute("data-eok")) { var id = t.getAttribute("data-eok"); mark(id, "approve"); patch(id); decide(id, "approve"); return; }
-    if (t.hasAttribute("data-eno")) { var was = state.why; state.why = t.getAttribute("data-eno"); state.whyOther = false; if (was) patch(was); patch(state.why); return; }
-    if (t.hasAttribute("data-ecancel")) { var back = state.why; state.why = ""; state.whyOther = false; if (back) patch(back); return; }
-    if (t.hasAttribute("data-ereason")) {
-      var rid = t.getAttribute("data-eid"), key = t.getAttribute("data-ereason");
-      if (key === "other") {
-        state.whyOther = true; patch(rid);
-        var box = document.querySelector('[data-enotefor="' + rid + '"]');
-        if (box) box.focus();
-        return;
-      }
-      mark(rid, "reject", key); decide(rid, "reject", key); return;
+    if (t.hasAttribute("data-eno") || t.hasAttribute("data-elikeopen")) {
+      /* one box open at a time: Reject's "Why?" or Approve's optional note */
+      var was = [state.why, state.like], nowId = t.getAttribute(t.hasAttribute("data-eno") ? "data-eno" : "data-elikeopen");
+      state.why = t.hasAttribute("data-eno") ? nowId : ""; state.like = state.why ? "" : nowId;
+      was.forEach(function (w) { if (w && w !== nowId) patch(w); });
+      patch(nowId);
+      var box = document.querySelector('[data-' + (state.why ? "enotefor" : "elikefor") + '="' + nowId + '"]');
+      if (box) box.focus();
+      return;
     }
+    if (t.hasAttribute("data-ecancel")) { var back = [state.why, state.like]; state.why = ""; state.like = ""; back.forEach(function (w) { if (w) patch(w); }); return; }
     if (t.hasAttribute("data-enote")) {
       var nid = t.getAttribute("data-enote"), inp = document.querySelector('[data-enotefor="' + nid + '"]');
       var note = inp ? inp.value.replace(/\s+/g, " ").trim() : "";
-      if (!note) { showErr(nid, "Say why in a few words."); return; }
-      mark(nid, "reject", "other", note); decide(nid, "reject", "other", note); return;
+      if (note.length < NOTE_MIN) { showErr(nid, "Say why you're rejecting it: which moment, what's wrong."); if (inp) inp.focus(); return; }
+      mark(nid, "reject", note); decide(nid, "reject", note); return;
+    }
+    if (t.hasAttribute("data-elike")) {
+      var lid = t.getAttribute("data-elike"), lin = document.querySelector('[data-elikefor="' + lid + '"]');
+      var liked = lin ? lin.value.replace(/\s+/g, " ").trim() : "";
+      mark(lid, "approve", liked); decide(lid, "approve", liked); return;
     }
     if (t.hasAttribute("data-eundo")) {
       var uid = t.getAttribute("data-eundo");

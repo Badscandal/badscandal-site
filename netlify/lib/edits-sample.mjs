@@ -50,7 +50,8 @@ export function sampleStock(now = Date.now()) {
 
 export function sampleScores() {
   const d = [];
-  const add = (n, choice, o) => { for (let i = 0; i < n; i++) d.push({ choice, song: "touchme", ...o, reason: choice === "reject" ? o.reason || REASONS[i % REASONS.length].key : "" }); };
+  let at = 1;
+  const add = (n, choice, o) => { for (let i = 0; i < n; i++) d.push({ choice, song: "touchme", at: at++, ...o, reason: choice === "reject" ? o.reason || REASONS[i % REASONS.length].key : "" }); };
   add(14, "approve", { style: "movie-card", variant: "serif", hook: "let-go", grade: "warm-film" });
   add(3, "reject", { style: "movie-card", variant: "serif", hook: "let-go", grade: "warm-film", reason: "clip" });
   add(9, "approve", { style: "vibe-bigword", variant: "glow", hook: "pov-her", grade: "cold-film" });
@@ -64,6 +65,9 @@ export function sampleScores() {
   add(1, "reject", { style: "movie-dialogue", variant: "ae-opus5", model: "opus5", ref: "7000000000000000002", film: "a-made-up-film-2010", reason: "dark" });
   add(2, "approve", { style: "movie-dialogue", variant: "ae-fable5", model: "fable5", ref: "7000000000000000001", film: "a-made-up-film-2010" });
   add(2, "reject", { style: "movie-dialogue", variant: "ae-fable5", model: "fable5", ref: "7000000000000000002", film: "the-notebook-2004-1", reason: "timing" });
+  /* 2 Dec 2026: typed reasons (reject) and an optional note on approve; made-up words */
+  add(1, "reject", { style: "movie-dialogue", model: "fable5", ref: "7000000000000000002", film: "a-made-up-film-2010", reason: "note", note: "At 0:09 the song comes in before she finishes her line, and the last shot is too dark." });
+  add(1, "approve", { style: "movie-dialogue", model: "opus5", ref: "7000000000000000001", film: "the-notebook-2004-1", note: "The pause before the drop is perfect." });
   const ev = [];
   const page = (content, views, taps) => { for (let i = 0; i < views; i++) ev.push({ src: "edits", type: "view", content, page: "touchme" }); for (let i = 0; i < taps; i++) ev.push({ src: "edits", type: "click", target: "spotify", content, page: "touchme" }); };
   page("lovecore.edits", 140, 31);
