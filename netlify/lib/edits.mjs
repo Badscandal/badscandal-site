@@ -18,7 +18,15 @@
    Blob store "edits":  jobs/<id>.json · edit/<name>.json (what the worker reported) · recipe/<name>.json
    (a recipe read from Drive once) · decision/<name>.json · log/<YYYY-MM>.json (decisions, for the
    scores) · review.json (the last review list: which previews may be streamed) · stock.json (the worker's
-   count of unused clips). Nothing here spends money except the cloud minutes Luke switches on. */
+   count of unused clips). Nothing here spends money except the cloud minutes Luke switches on.
+
+   2 Dec 2026 (Plan 1 "Doorbell"): the Mac mini can be the worker instead of the cloud. With Netlify env
+   EDITS_WORKER_MODE=mac, Make never starts Cloud Run: the job is stamped `for: "mac"`, queued in
+   worker/queue.json, and the doorbell (EDITS_WAKE_URL, https://ntfy.sh/<topic>) is rung with an empty body.
+   The Mac polls POST /api/edits/poll (heartbeat + claim, worker/beat.json), reports on POST status, and reads
+   Luke's decisions from GET /api/edits/decisions. More keys: worker/beat.json (the last poll) ·
+   worker/signal.json {lastDecisionAt} · worker/wake.json (the last ring). The light ("online" for 90 s after
+   a poll) and "Mac mini stopped answering" (10 min) are worked out when shown, never stored. */
 import { createHash } from "node:crypto";
 import { DriveError, RUN_SCOPE, accessToken } from "./gdrive.mjs";
 import { sameString } from "./session.mjs";
@@ -63,12 +71,21 @@ export const REASONS = [
   { key: "other", label: "Something else" }, // Luke types why (a note, at most NOTE_MAX characters)
 ];
 export const NOTE_MAX = 200;
+/* 2 Dec 2026: who makes the edits on the Mac mini. "half" = they take turns, slot 0 Opus 5. The exact model id
+   lives only on the Mac (its models.json), never here. */
+export const MODELS = [{ key: "opus5", label: "Opus 5" }, { key: "fable5", label: "Fable 5" }, { key: "half", label: "Half and half" }];
+const MODEL_KEYS = MODELS.map((m) => m.key);
+export const DEFAULT_MODEL = "opus5";
+const modelLabel = (k) => (MODELS.find((m) => m.key === k) || { label: "" }).label;
 
 /* Luke's own words for a reject: one line, no control characters, at most NOTE_MAX characters. */
 export function cleanNote(v) {
   return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX);
 }
 export const UNDO_MS = 10 * 60 * 1000;
+/* A decision is "final" (the Mac learns from it) a minute after the undo window closes: an undo let in at 9:59
+   still has its Drive moves (3 x 9 s at most) to make before the decision is gone. Undo refuses from 10:00 on. */
+export const FINAL_MS = UNDO_MS + 60 * 1000;
 export const LOW_STOCK = 30;
 export const MAX_EDITS = 50;
 export const FOLDERS = { songs: "0 Songs", movies: "0 Clips/Movies", review: "1 Review", approved: "2 Approved", rejected: "9 Rejected", machine: "8 Machine files" };
@@ -94,6 +111,8 @@ export function estimateMinutes(n, seconds, styles) {
   const tenths = list.reduce((sum, st) => sum + (isScene(st) || Number(seconds) === 31 ? 11 : 6), 0);
   return Math.ceil((30 * list.length + Math.max(0, Number(n) || 0) * tenths) / (10 * list.length));
 }
+/* On the Mac mini (2 Dec 2026): about 15 minutes an edit with two side by side, never under half an hour. */
+export function macMinutes(n) { return Math.max(30, Math.ceil(Math.max(0, Number(n) || 0) * 15)); }
 
 /* -> { job } or throws EditsError with a plain sentence. `songs` = the slugs that have timings. */
 export function validateJob(body, songs) {
@@ -122,6 +141,10 @@ export function validateJob(body, songs) {
   const job = { song, styles, n, lang, seconds, tone, footage };
   /* 1 Dec 2026 (Luke): Couple only, on unless Make turns it off: the scene is the film's couple talking */
   if (styles.some(isScene)) job.couple = !(b.couple === false || b.couple === "false");
+  /* 2 Dec 2026: Made by (the Mac mini reads it; kept in every mode) */
+  const model = b.model == null || b.model === "" ? DEFAULT_MODEL : b.model;
+  if (typeof model !== "string" || !MODEL_KEYS.includes(model)) fail("Made by: Opus 5, Fable 5 or Half and half.");
+  job.model = model;
   return { job };
 }
 
@@ -129,12 +152,22 @@ export function newJobId(now = Date.now(), rand = Math.random) {
   return "j" + now.toString(36) + Math.floor(rand() * 36 ** 4).toString(36).padStart(4, "0");
 }
 
-export async function createJob(store, input, now, start) {
+/* opts.mac (EDITS_WORKER_MODE=mac, 2 Dec 2026): stamped for the Mac mini and queued; Cloud Run is never asked. */
+export async function createJob(store, input, now, start, { mac = false } = {}) {
   const job = {
     id: newJobId(now), ...input, state: "waiting", done: 0, total: input.n, edits: [], error: "",
-    minutes: estimateMinutes(input.n, input.seconds, input.styles), createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
+    minutes: mac ? macMinutes(input.n) : estimateMinutes(input.n, input.seconds, input.styles), createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
   };
+  if (mac) job.for = "mac";
   await store.setJSON("jobs/" + job.id + ".json", job);
+  if (mac) {
+    /* The job is saved: a queue that can't be written now never turns that into "Nothing was saved" (Luke would
+       press Make again and get the edits twice). The sweep (worker start, then every 5 minutes) queues it. */
+    try {
+      await mutate(store, QUEUE, null, (d) => { const q = normQueue(d); if (!q.waiting.includes(job.id)) q.waiting.push(job.id); q.waiting.sort(); return { replace: q }; });
+    } catch { job.queueLater = true; }
+    return job;
+  }
   if (start) {
     const r = await start(job).catch(() => ({ started: false, error: "Couldn't reach Google Cloud" }));
     if (r && r.started) job.state = "queued";
@@ -145,8 +178,22 @@ export async function createJob(store, input, now, start) {
   return job;
 }
 
-export function jobWords(j) {
+/* o = { beat, now } (the Mac's last poll, read once per answer): a claimed or rendering Mac job whose worker
+   hasn't polled for 10 minutes "stopped answering". Without o the stale rule isn't applied. */
+export const STALE_MS = 10 * 60 * 1000;
+export const OFFLINE_MS = 90 * 1000;
+function stale(j, o) {
+  if (!o || o.now == null || j.for !== "mac" || (j.state !== "claimed" && j.state !== "rendering")) return false;
+  return !o.beat || !Number.isFinite(o.beat.at) || o.now - o.beat.at > STALE_MS;
+}
+export function jobWords(j, o) {
   if (!j) return "";
+  if (j.for === "mac") {
+    if (stale(j, o)) return "Mac mini stopped answering";
+    if (j.state === "waiting") return "Waiting for the Mac mini";
+    if (j.state === "claimed") return "Mac mini picked it up";
+    if (j.state === "rendering") return "Mac mini working: " + (j.done || 0) + " of " + (j.total || j.n) + (j.note ? " · " + j.note : "");
+  }
   if (j.state === "waiting") return "Waiting for the cloud worker";
   if (j.state === "queued") return "Queued";
   if (j.state === "rendering") return "Rendering " + (j.done || 0) + " of " + (j.total || j.n);
@@ -165,17 +212,18 @@ export function jobLine(j) {
   const foot = FOOTAGE.find((f) => f.key !== "all" && f.key === j.footage);
   if (foot) bits.push(foot.label);
   if (j.couple === false) bits.push("Any scene");
+  if (j.for === "mac" && modelLabel(j.model)) bits.push(modelLabel(j.model)); /* 2 Dec 2026: the Mac job names its model */
   return bits.filter(Boolean).join(" · ");
 }
 
 /* The words go on when a job is listed or answered, never stored. */
-export const jobView = (j) => ({ ...j, words: jobWords(j), line: jobLine(j) });
+export const jobView = (j, o) => ({ ...j, words: jobWords(j, o), line: jobLine(j) });
 
 /* The newest jobs first (ids carry the time, so the keys sort by it). */
-export async function listJobs(store, limit = 20) {
+export async function listJobs(store, limit = 20, o) {
   const keys = ((await store.list({ prefix: "jobs/" })).blobs || []).map((b) => b.key).sort().reverse().slice(0, limit);
   const jobs = await Promise.all(keys.map((k) => store.get(k, { type: "json" }).catch(() => null)));
-  return jobs.filter(Boolean).map(jobView);
+  return jobs.filter(Boolean).map((j) => jobView(j, o));
 }
 
 /* ---------- the worker (bearer EDITS_WORKER_TOKEN) ---------- */
@@ -191,8 +239,9 @@ export function workerOk(header, token) {
 
 /* 26 Nov 2026: + tone, film (the renderer's film slug, e.g. "the-notebook-2004-1") and scene for dialogue
    scenes. A dialogue recipe's land_line (a lyric) and dialogue (the film's lines) are never kept here. */
+/* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration"];  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job"];  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -212,10 +261,22 @@ export function cleanRecipe(r) {
   return out;
 }
 
+const has = (v) => v !== undefined && v !== null && v !== "";
+const FINISHED = "That job is finished and can't be reopened.";
+const finished = (j) => !!j && (j.state === "done" || j.state === "failed");
 export async function workerUpdate(store, body, now) {
   const b = body && typeof body === "object" ? body : {};
   const at = new Date(now).toISOString();
   const saved = [];
+  /* 2 Dec 2026: the job is checked FIRST, so a report that would reopen a finished job saves nothing (409) */
+  const key = b.job ? "jobs/" + b.job + ".json" : "";
+  const reopens = has(b.state) || has(b.done) || has(b.error);
+  if (b.job) {
+    if (!/^j[a-z0-9]{6,20}$/.test(String(b.job))) fail("Unknown job.", 404);
+    const before = await store.get(key, { type: "json" });
+    if (!before) fail("Unknown job.", 404);
+    if (finished(before) && reopens) fail(FINISHED, 409);
+  }
   for (const e of (Array.isArray(b.edits) ? b.edits : []).slice(0, 60)) {
     if (!e || !NAME_RE.test(String(e.name || "")) || !FILE_ID_RE.test(String(e.file || ""))) continue;
     const rec = { name: e.name, file: e.file, preview: FILE_ID_RE.test(String(e.preview || "")) ? e.preview : "", job: String(b.job || "").slice(0, 40), recipe: cleanRecipe(e.recipe), at };
@@ -225,18 +286,25 @@ export async function workerUpdate(store, body, now) {
   if (b.stock && typeof b.stock === "object") await store.setJSON("stock.json", { at, ...cleanStock(b.stock) });
   let job = null;
   if (b.job) {
-    if (!/^j[a-z0-9]{6,20}$/.test(String(b.job))) fail("Unknown job.", 404);
-    const key = "jobs/" + b.job + ".json";
-    if (!(await store.get(key, { type: "json" }))) fail("Unknown job.", 404);
+    let wasOpen = false;
     job = await mutate(store, key, null, (j) => {
       if (!j) return { skip: true, value: null };
+      if (finished(j) && reopens) fail(FINISHED, 409);
+      wasOpen = !finished(j);
+      /* "claimed" is the poll's alone: sent here it is ignored. The first "rendering" moves claimed on. */
       if (["rendering", "done", "failed", "queued"].includes(b.state)) j.state = b.state;
       if (Number.isInteger(b.done) && b.done >= 0) j.done = Math.min(b.done, j.total || MAX_EDITS);
       if (b.error) j.error = String(b.error).slice(0, 200);
+      if (has(b.note)) j.note = cleanLine(b.note);
       j.edits = [...new Set([...(j.edits || []), ...saved])].slice(-MAX_EDITS);
+      j.beatAt = at;
       j.updatedAt = at;
       return { value: j };
     });
+    /* a Mac job that has just finished leaves the queue's "held" */
+    if (job && wasOpen && finished(job) && job.for === "mac") {
+      await mutate(store, QUEUE, null, (d) => { const q = normQueue(d); unheld(q, job.id); q.waiting = q.waiting.filter((x) => x !== job.id); return { replace: q }; });
+    }
   }
   return { ok: true, saved: saved.length, job: job ? jobView(job) : null };
 }
@@ -267,6 +335,178 @@ export function cloudStarter(env, rawKey, fetchImpl = fetch) {
     if (res.ok) return { started: true };
     return { started: false, error: res.status === 403 ? "the service account needs Cloud Run Invoker on the job" : res.status === 404 ? "the job " + name + " isn't in " + region : "HTTP " + res.status };
   };
+}
+
+/* ---------- the Mac mini (2 Dec 2026, Plan 1 "Doorbell") ---------- */
+
+export const QUEUE = "worker/queue.json", BEAT = "worker/beat.json", SIGNAL = "worker/signal.json", WAKE = "worker/wake.json";
+export const POLL_MS = 30000;
+const JOB_ID_RE = /^j[a-z0-9]{6,20}$/;
+const WORKER_RE = /^[a-z0-9-]{1,40}$/;
+/* owners = { <held id>: <worker> }: who reserved it. The reservation is made in the queue's own write-if-unchanged,
+   so one worker never holds two unfinished jobs (contract §4 step 5), even when its polls overlap. */
+function normQueue(d) {
+  const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string" && JOB_ID_RE.test(x)))] : []);
+  const held = ids(d && d.held), raw = d && d.owners && typeof d.owners === "object" && !Array.isArray(d.owners) ? d.owners : {};
+  const owners = {};
+  for (const id of held) if (typeof raw[id] === "string" && WORKER_RE.test(raw[id])) owners[id] = raw[id];
+  return { waiting: ids(d && d.waiting).sort().filter((id) => !held.includes(id)), held, owners };
+}
+const unheld = (x, id) => { x.held = x.held.filter((h) => h !== id); delete x.owners[id]; };
+/* One plain line: no control characters, no paths, at most 120 characters. */
+export function cleanLine(v, max = 120) {
+  /* a path with spaces in its folder names ("/Users/x/Claude Works/Edit Machine/a.aep") goes whole: from where it
+     starts to its last "/" and the name after it; then any other path-like word */
+  return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/(^|\s)(?:~|\.{1,2})?\/[^\n]*\/\S*/g, "$1…").replace(/(^|\s)(?:~|\.{1,2})?\/\S*/g, "$1…").replace(/\s+/g, " ").trim().slice(0, max);
+}
+export const macMode = (env) => env("EDITS_WORKER_MODE") === "mac";
+
+/* The heartbeat as kept: the poll's known fields, cleaned, plus the server's own time. */
+function cleanBeat(b, worker, now) {
+  const int = (v, lo, hi) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : null);
+  const day = typeof b.claudeLoginExpires === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.claudeLoginExpires) ? b.claudeLoginExpires : null;
+  return {
+    name: worker, at: now, v: int(b.v, 0, 999), free: b.free === true,
+    job: typeof b.job === "string" && JOB_ID_RE.test(b.job) ? b.job : "", done: int(b.done, 0, MAX_EDITS) || 0, total: int(b.total, 0, MAX_EDITS) || 0,
+    note: cleanLine(b.note), ae: b.ae === true, stream: b.stream === true, lanes: int(b.lanes, 1, 3),
+    claudeLoginExpires: day, claudeLoginDays: int(b.claudeLoginDays, -9999, 9999),
+  };
+}
+
+/* POST /api/edits/poll: heartbeat, sweep, own unfinished job back first, else claim the oldest waiting Mac job. */
+export async function poll(store, body, now, { mode = "cloud" } = {}) {
+  const b = body && typeof body === "object" ? body : {};
+  const worker = typeof b.worker === "string" ? b.worker : "";
+  if (!WORKER_RE.test(worker)) fail("Which worker?");
+  const iso = new Date(now).toISOString();
+  await store.setJSON(BEAT, cleanBeat(b, worker, now));
+  if (b.sweep === true) await sweepQueue(store);
+  let job = null, resume = false;
+  /* 1. its own unfinished job comes back (even when it says it isn't free); finished or missing ones leave held.
+     A job that can't be READ is never taken for missing: the poll fails (503) and the next one tries again. */
+  const q = normQueue(await readOrFail(store, QUEUE));
+  const gone = [];
+  for (const id of q.held) {
+    const j = await readOrFail(store, "jobs/" + id + ".json");
+    if (!j || finished(j)) { gone.push(id); continue; }
+    if (!job && j.worker === worker && (j.state === "claimed" || j.state === "rendering")) { job = j; resume = true; }
+  }
+  if (gone.length) await mutate(store, QUEUE, null, (d) => { const x = normQueue(d); for (const id of gone) unheld(x, id); return { replace: x }; });
+  /* 2. claim. The queue is the lock: one write-if-unchanged moves the oldest waiting id to held under this worker's
+     name, and refuses while this worker already holds one (then that one is answered). The job's own
+     write-if-unchanged then claims it; a job that turns out not to be claimable leaves held again. */
+  for (let tries = 0; !job && b.free === true && tries < 5; tries++) {
+    const id = await mutate(store, QUEUE, null, (d) => {
+      const x = normQueue(d);
+      const mine = x.held.find((h) => x.owners[h] === worker);
+      if (mine) return { skip: true, value: mine };
+      const next = x.waiting[0];
+      if (!next) return { skip: true, value: null };
+      x.waiting = x.waiting.filter((w) => w !== next);
+      x.held.push(next);
+      x.owners[next] = worker;
+      return { replace: x, value: next };
+    });
+    if (!id) break;
+    let mine = null;
+    const won = await mutate(store, "jobs/" + id + ".json", null, (j) => {
+      if (j && j.worker === worker && (j.state === "claimed" || j.state === "rendering")) { mine = j; return { skip: true, value: null }; }
+      if (!j || j.state !== "waiting" || j.for !== "mac") return { skip: true, value: null };
+      Object.assign(j, { state: "claimed", worker, claimedAt: iso, beatAt: iso, attempts: (Number.isInteger(j.attempts) ? j.attempts : 0) + 1, updatedAt: iso });
+      return { value: j };
+    });
+    if (won) { job = won; break; }
+    if (mine) { job = mine; resume = true; break; } /* the same worker won it a moment ago in another call */
+    /* not claimable: missing, finished, not for the Mac, or (an old queue) someone else's: held says who has it */
+    const j = await readOrFail(store, "jobs/" + id + ".json");
+    await mutate(store, QUEUE, null, (d) => {
+      const x = normQueue(d);
+      x.waiting = x.waiting.filter((w) => w !== id);
+      if (j && !finished(j) && WORKER_RE.test(String(j.worker || "")) && (j.state === "claimed" || j.state === "rendering")) {
+        if (!x.held.includes(id)) x.held.push(id);
+        x.owners[id] = j.worker;
+      } else unheld(x, id);
+      return { replace: x };
+    });
+  }
+  const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
+  return { ok: true, mode, job, resume, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now };
+}
+
+/* The newest 20 jobs: a Mac job still waiting but missing from the queue goes back in. A held id whose job is
+   still waiting (a poll reserved it, then died before the claim) goes back to waiting. */
+async function sweepQueue(store) {
+  const keys = ((await store.list({ prefix: "jobs/" })).blobs || []).map((x) => x.key).sort().reverse().slice(0, 20);
+  const jobs = (await Promise.all(keys.map((k) => store.get(k, { type: "json" }).catch(() => null)))).filter((j) => j && j.for === "mac" && j.state === "waiting" && JOB_ID_RE.test(String(j.id)));
+  const q = normQueue(await readOrFail(store, QUEUE));
+  const stuck = (await Promise.all(q.held.map((id) => store.get("jobs/" + id + ".json", { type: "json" }).catch(() => null))))
+    .filter((j) => j && j.for === "mac" && j.state === "waiting").map((j) => j.id);
+  if (!jobs.length && !stuck.length) return;
+  await mutate(store, QUEUE, null, (d) => {
+    const x = normQueue(d);
+    const back = stuck.filter((id) => x.held.includes(id));
+    for (const id of back) unheld(x, id);
+    const missing = [...new Set([...jobs.map((j) => j.id), ...back])].filter((id) => !x.waiting.includes(id) && !x.held.includes(id));
+    if (!missing.length && !back.length) return { skip: true, value: null };
+    x.waiting = [...x.waiting, ...missing].sort();
+    return { replace: x };
+  });
+}
+/* absent -> null; a store that fails -> 503 (never "absent") */
+async function readOrFail(store, key) {
+  try { return await store.get(key, { type: "json" }); } catch { fail("The edits store couldn't be read just now. Try again.", 503); }
+}
+
+/* The Mac light for the page: online = a poll in the last 90 s. Worked out here, never stored. */
+export function workerView(beat, wake, now) {
+  if (!beat || !Number.isFinite(beat.at)) return null;
+  const online = now - beat.at <= OFFLINE_MS;
+  return {
+    name: beat.name || "", at: beat.at, online, offlineSince: online ? null : beat.at,
+    job: beat.job || "", done: beat.done || 0, total: beat.total || 0, note: beat.note || "", ae: !!beat.ae, stream: !!beat.stream,
+    claudeLoginDays: Number.isInteger(beat.claudeLoginDays) ? beat.claudeLoginDays : null, claudeLoginExpires: beat.claudeLoginExpires || null,
+    loginWarn: Number.isInteger(beat.claudeLoginDays) && beat.claudeLoginDays <= 7,
+    wake: wake && Number.isFinite(wake.at) ? { at: wake.at, ok: !!wake.ok, status: Number(wake.status) || 0 } : null,
+  };
+}
+
+/* The doorbell: only an https://ntfy.sh/<topic> address counts; anything else = no ring. */
+export function wakeUrl(env) {
+  const u = String(env("EDITS_WAKE_URL") || "");
+  return /^https:\/\/ntfy\.sh\/[A-Za-z0-9_-]{32,64}$/.test(u) ? u : null;
+}
+/* One ring with no data in it. Never throws; the answer (never the address) goes to worker/wake.json. */
+export async function ring(store, url, fetchImpl, why, now) {
+  let ok = false, status = 0;
+  try {
+    const res = await fetchImpl(url, { method: "POST", body: "", headers: { Cache: "no", Firebase: "no" }, signal: AbortSignal.timeout(1500) });
+    status = Number(res && res.status) || 0;
+    ok = !!(res && res.ok);
+  } catch { ok = false; status = 0; }
+  await Promise.resolve().then(() => store.setJSON(WAKE, { at: now, ok, status, why })).catch(() => {});
+  return { ok, status };
+}
+
+/* decide and undo say "something changed" to the Mac (its poll answer carries lastDecisionAt) */
+async function signal(store, now) {
+  /* never fails the decision: the Mac also re-reads the whole list every 15 minutes */
+  await mutate(store, SIGNAL, null, () => ({ replace: { lastDecisionAt: now } })).catch(() => {});
+}
+
+/* GET /api/edits/decisions: every decision of the last 1-3 months, newest first, with what the Mac learns from.
+   `final` = past the 10-minute undo and a minute more (FINAL_MS). No file ids, no paths. */
+export async function decisionRows(store, now, months = 3) {
+  const rows = (await decisionLog(store, now, months)).filter((d) => d && typeof d.id === "string");
+  const str = (v) => (v == null ? "" : String(v));
+  const out = rows.map((d) => ({
+    name: d.id, id: d.id, choice: d.choice === "approve" ? "approve" : "reject", reason: str(d.reason), note: str(d.note),
+    model: str(d.model), ref: str(d.ref), job: str(d.job), song: str(d.song), style: str(d.style), variant: str(d.variant), hook: str(d.hook), grade: str(d.grade),
+    film: str(d.film), scene: str(d.scene), tone: str(d.tone), caption: str(d.caption),
+    land: d.land ?? null, S: d.S ?? null, U: d.U ?? null, duration: d.duration ?? null,
+    at: Number(d.at) || 0, final: now - (Number(d.at) || 0) >= FINAL_MS,
+  })).sort((a, b) => b.at - a.at);
+  const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
+  return { rows: out, now, undoMinutes: UNDO_MS / 60000, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null };
 }
 
 /* ---------- songs ---------- */
@@ -389,9 +629,12 @@ export async function decide(store, drv, rootId, body, now) {
   recipe = recipe || {};
   const song = SLUG_RE.test(String(recipe.song || "")) ? recipe.song : "";
   if (choice === "approve" && !song) fail("This edit's recipe doesn't name its song, so it can't go to 2 Approved/<song>.");
+  /* 2 Dec 2026: who made it, from which reference, in which job (the job: the recipe's, else what the worker told) */
+  const told = recipe.job ? null : await store.get("edit/" + id + ".json", { type: "json" }).catch(() => null);
+  const made = { model: String(recipe.model || "").slice(0, 20), ref: String(recipe.ref || "").slice(0, 40), job: String(recipe.job || (told && told.job) || "").slice(0, 40) };
   const rec = {
     id, choice, reason, note, song, style: recipe.style || "", variant: recipe.variant || "", hook: (recipe.hook && recipe.hook.id) || "", grade: recipe.grade || "",
-    ...learnFields(recipe), at: now, from: folder, to: "", files: [it.file, it.preview, it.json].filter(Boolean).map((f) => f.id), moves: [],
+    ...learnFields(recipe), ...made, at: now, from: folder, to: "", files: [it.file, it.preview, it.json].filter(Boolean).map((f) => f.id), moves: [],
   };
   const claim = await store.setJSON("decision/" + id + ".json", rec, { onlyIfNew: true });
   if (claim && claim.modified === false) fail("Already decided.", 409);
@@ -409,9 +652,10 @@ export async function decide(store, drv, rootId, body, now) {
   await store.setJSON("decision/" + id + ".json", rec);
   await mutate(store, "log/" + month(now) + ".json", [], (list) => {
     const l = Array.isArray(list) ? list.filter((x) => x && x.id !== id) : [];
-    l.push({ id, choice, reason, note, song, style: rec.style, variant: rec.variant, hook: rec.hook, grade: rec.grade, ...learnFields(recipe), at: now });
+    l.push({ id, choice, reason, note, song, style: rec.style, variant: rec.variant, hook: rec.hook, grade: rec.grade, ...learnFields(recipe), ...made, at: now });
     return { replace: l.slice(-5000) };
   });
+  await signal(store, now);
   return { ok: true, id, choice, reason, note, undoUntil: now + UNDO_MS };
 }
 
@@ -420,11 +664,12 @@ export async function undo(store, drv, body, now) {
   if (!NAME_RE.test(id)) fail("Which edit?");
   const rec = await store.get("decision/" + id + ".json", { type: "json" }).catch(() => null);
   if (!rec) fail("Nothing to undo.", 404);
-  if (now - rec.at > UNDO_MS) fail("Too late to undo: that was more than 10 minutes ago.", 409);
+  if (!(now - rec.at < UNDO_MS)) fail("Too late to undo: that was more than 10 minutes ago.", 409);
   const moves = Array.isArray(rec.moves) && rec.moves.length ? rec.moves : (rec.files || []).map((f) => [f, rec.to]);
   for (const [f, to] of moves) await drv.move(f, rec.from, to);
   await store.delete("decision/" + id + ".json");
   await mutate(store, "log/" + month(rec.at) + ".json", [], (list) => ({ replace: (Array.isArray(list) ? list : []).filter((x) => x && x.id !== id) }));
+  await signal(store, now);
   return { ok: true, id };
 }
 
@@ -447,13 +692,18 @@ function rate(map) {
 
 /* decisions = the log rows; events = parsed visit keys (netlify/lib/stats.mjs) with the bot filter applied by the caller. */
 export function scoresView(decisions, events) {
-  const by = { style: new Map(), hook: new Map(), grade: new Map(), reason: new Map() };
+  const by = { style: new Map(), hook: new Map(), grade: new Map(), reason: new Map(), model: new Map(), ref: new Map(), film: new Map() };
   const bump = (m, k, ok) => { if (!k) return; const v = m.get(k) || { a: 0, r: 0 }; ok ? v.a++ : v.r++; m.set(k, v); };
   for (const d of decisions || []) {
     const ok = d.choice === "approve";
     bump(by.style, d.style + (d.variant && d.variant !== "plain" ? " · " + d.variant : ""), ok);
     bump(by.hook, d.hook, ok);
     bump(by.grade, d.grade, ok);
+    /* 2 Dec 2026: by model (a row from before the change says it in its variant, ae-opus5 / ae-fable5), reference, film */
+    const vm = /^ae-(opus5|fable5)$/.exec(String(d.variant || ""));
+    bump(by.model, d.model || (vm ? vm[1] : ""), ok);
+    bump(by.ref, d.ref, ok);
+    bump(by.film, d.film, ok);
     if (!ok) { const v = by.reason.get(d.reason) || { a: 0, r: 0 }; v.r++; by.reason.set(d.reason, v); }
   }
   const pages = new Map();
@@ -469,7 +719,7 @@ export function scoresView(decisions, events) {
   const total = (decisions || []).length, approved = (decisions || []).filter((d) => d.choice === "approve").length;
   return {
     total, approved, rate: total ? Math.round((100 * approved) / total) : null,
-    styles: rate(by.style), hooks: rate(by.hook), grades: rate(by.grade),
+    styles: rate(by.style), hooks: rate(by.hook), grades: rate(by.grade), models: rate(by.model), refs: rate(by.ref), films: rate(by.film),
     notes: (decisions || []).filter((d) => d.choice === "reject" && d.note).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 20)
       .map((d) => ({ note: d.note, hook: d.hook || "", grade: d.grade || "", at: d.at || null })),
     reasons: [...by.reason.entries()].map(([key, v]) => ({ key, label: (REASONS.find((r) => r.key === key) || { label: key }).label, n: v.r })).sort((a, b) => b.n - a.n),

@@ -1,7 +1,7 @@
 /* MADE-UP edits for /hq?sample=1 (25 Nov 2026): Social Farm › Edits without Drive. Nothing here is real,
    nothing is read from Google and nothing is saved. There is no video in the sample (footage never goes
    in this repo): the review cards show a blank frame with the recipe. */
-import { REASONS, estimateMinutes, jobView, recipeLine, scoresView, stockView } from "./edits.mjs";
+import { REASONS, jobView, macMinutes, recipeLine, scoresView, stockView, workerView } from "./edits.mjs";
 
 const SONGS = [{ slug: "medaseubody", title: "Me Dá Seu Body" }, { slug: "touchme", title: "Touch Me" }];
 
@@ -25,19 +25,22 @@ export function sampleReview(now = Date.now()) {
   });
 }
 
+/* 2 Dec 2026: the Mac mini makes the edits (made-up heartbeat: online, on a job, Claude's login fine). */
+const sampleBeat = (now) => ({ name: "mac-mini", at: now - 12000, job: "jsample3", done: 3, total: 10, note: "", ae: true, stream: true, lanes: 2, claudeLoginDays: 29, claudeLoginExpires: "2026-12-31" });
+
 export function sampleJobs(now = Date.now()) {
-  const j = (id, mins, o) => ({ id, song: "touchme", styles: ["vibe-bigword", "movie-card"], lang: "en", seconds: 15, tone: "", footage: "all", edits: [], error: "", createdAt: new Date(now - mins * 60000).toISOString(), ...o });
+  const j = (id, mins, o) => ({ id, for: "mac", model: "opus5", song: "touchme", styles: ["movie-dialogue"], lang: "en", seconds: 31, tone: "", footage: "romance", couple: true, edits: [], error: "", createdAt: new Date(now - mins * 60000).toISOString(), ...o });
   return [
-    j("jsample4", 1, { n: 6, total: 6, done: 0, state: "waiting", styles: ["movie-dialogue"], seconds: 31, tone: "heartbreak", footage: "romance" }),
-    j("jsample3", 2, { n: 12, total: 12, done: 0, state: "waiting", footage: "tv" }),
-    j("jsample2", 25, { n: 20, total: 20, done: 7, state: "rendering", song: "medaseubody" }),
-    j("jsample1", 300, { n: 10, total: 10, done: 10, state: "done", styles: ["vibe-wall"] }),
-    j("jsample0", 1500, { n: 6, total: 6, done: 2, state: "failed", error: "No film moments yet: drop a film in 0 Clips/Movies" }),
-  ].map((x) => jobView({ ...x, minutes: estimateMinutes(x.n, x.seconds, x.styles) }));
+    j("jsample4", 1, { n: 4, total: 4, done: 0, state: "waiting", tone: "heartbreak", model: "fable5" }),
+    j("jsample3", 3, { n: 10, total: 10, done: 3, state: "rendering", model: "half", note: "rendering edit 4" }),
+    j("jsample2", 40, { n: 2, total: 2, done: 0, state: "claimed", song: "medaseubody" }),
+    j("jsample1", 300, { n: 10, total: 10, done: 8, state: "done", error: "Made 8 of 10: two failed the checks", styles: ["movie-glow"] }),
+    j("jsample0", 1500, { n: 6, total: 6, done: 0, state: "failed", error: "After Effects didn't answer three times" }),
+  ].map((x) => jobView({ ...x, minutes: macMinutes(x.n) }, { beat: sampleBeat(now), now }));
 }
 
 export function sampleOverview(now = Date.now()) {
-  return { sample: true, drive: { ok: true }, cloud: false, songs: SONGS, jobs: sampleJobs(now), reviewCount: RECIPES.length };
+  return { sample: true, drive: { ok: true }, cloud: false, mode: "mac", worker: workerView(sampleBeat(now), { at: now - 60000, ok: true, status: 200 }, now), songs: SONGS, jobs: sampleJobs(now), reviewCount: RECIPES.length };
 }
 
 export function sampleStock(now = Date.now()) {
@@ -55,6 +58,11 @@ export function sampleScores() {
   add(1, "reject", { style: "movie-dialogue", hook: "quote", grade: "night-blue", reason: "text" });
   add(5, "approve", { style: "vibe-wall", variant: "plain", hook: "our-song", grade: "night-blue" });
   add(1, "reject", { style: "vibe-wall", variant: "plain", hook: "our-song", grade: "night-blue", reason: "timing" });
+  /* 2 Dec 2026: Mac mini edits, by model, reference (made-up ids) and film */
+  add(4, "approve", { style: "movie-dialogue", variant: "ae-opus5", model: "opus5", ref: "7000000000000000001", film: "the-notebook-2004-1" });
+  add(1, "reject", { style: "movie-dialogue", variant: "ae-opus5", model: "opus5", ref: "7000000000000000002", film: "a-made-up-film-2010", reason: "dark" });
+  add(2, "approve", { style: "movie-dialogue", variant: "ae-fable5", model: "fable5", ref: "7000000000000000001", film: "a-made-up-film-2010" });
+  add(2, "reject", { style: "movie-dialogue", variant: "ae-fable5", model: "fable5", ref: "7000000000000000002", film: "the-notebook-2004-1", reason: "timing" });
   const ev = [];
   const page = (content, views, taps) => { for (let i = 0; i < views; i++) ev.push({ src: "edits", type: "view", content, page: "touchme" }); for (let i = 0; i < taps; i++) ev.push({ src: "edits", type: "click", target: "spotify", content, page: "touchme" }); };
   page("lovecore.edits", 140, 31);
