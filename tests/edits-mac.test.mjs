@@ -529,7 +529,7 @@ test("decisions: behind the worker key, newest first, with name, model, referenc
   const [x, old] = r.j.rows;
   assert.equal(x.id, NAME);
   assert.equal(x.choice, "reject");
-  assert.equal(x.reason, "dark");
+  assert.equal(x.reason, "note", "2 Dec 2026: a reject is Luke's typed words; the Mac reads note");
   assert.equal(x.note, "the middle is too dark");
   assert.equal(x.model, "fable5");
   assert.equal(x.ref, "7617209284463545630");
@@ -990,4 +990,19 @@ test("sample: one cancelled job", () => {
   const c = jobs.filter((j) => j.state === "cancelled");
   assert.equal(c.length, 1);
   assert.match(c[0].words, /^Cancelled/);
+});
+
+/* 2 Dec 2026: Reject is typed only. The Mac's learning reads note; the row keeps its shape (reason + note), an old
+   row with a preset reason reads as before, and an approve can carry an optional note. */
+test("decisions keep their row shape: typed reject (reason note), old preset row, approve with a note", async () => {
+  const store = memoryDesk(), drv = fakeDrive();
+  await store.setJSON("log/2026-11.json", [{ id: "touchme__movie-dialogue__0ld00002", choice: "reject", reason: "dark", note: "", song: "touchme", style: "movie-dialogue", variant: "", at: NOW - 86400000 * 3 }]);
+  const d = await call("/api/edits/decide", { method: "POST", body: { id: NAME, choice: "approve", note: "the look before the drop" }, store, drv });
+  assert.equal(d.s, 200, d.text);
+  const r = await call("/api/edits/decisions", { cookie: false, headers: AUTH, store, now: NOW + 60000 });
+  assert.equal(r.s, 200, r.text);
+  const [mine, old] = r.j.rows;
+  assert.deepEqual([mine.choice, mine.reason, mine.note], ["approve", "", "the look before the drop"]);
+  assert.deepEqual([old.choice, old.reason, old.note], ["reject", "dark", ""]);
+  for (const k of ["name", "id", "choice", "reason", "note", "model", "ref", "job", "song", "style", "film", "scene", "tone", "at", "final"]) assert.ok(k in mine && k in old, k);
 });

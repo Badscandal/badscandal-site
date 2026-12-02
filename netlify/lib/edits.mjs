@@ -61,6 +61,9 @@ export const FOOTAGE = [{ key: "romance", label: "Romance films" }, { key: "tv",
 const FOOTAGE_STYLES = ["movie-dialogue", "movie-glow", "movie-card"];
 export const LANGS = [{ key: "en", label: "English" }, { key: "pt", label: "Português" }, { key: "es", label: "Español" }];
 export const SECONDS = [15, 31];
+/* The preset reject reasons of 25-26 Nov 2026. Since 2 Dec 2026 (Luke: "remove all the options for why we reject it
+   we must only type why") they are never offered: a reject carries Luke's typed words and reason NOTE_REASON. The list
+   is kept only so old decisions still read and count under their labels ("How it's learning", the Mac's learning). */
 export const REASONS = [
   { key: "timing", label: "Wrong timing" },
   { key: "clip", label: "Weak clip" },
@@ -68,9 +71,13 @@ export const REASONS = [
   { key: "text", label: "Text hard to read" },
   { key: "vibe", label: "Off-vibe" },
   { key: "repeat", label: "Repeat" },
-  { key: "other", label: "Something else" }, // Luke types why (a note, at most NOTE_MAX characters)
+  { key: "other", label: "Something else" }, // the old "type why" button (a note, then at most 200 characters)
 ];
-export const NOTE_MAX = 200;
+export const NOTE_REASON = "note"; // a reject since 2 Dec 2026: the reason is in Luke's note
+/* 2 Dec 2026: 200 -> 1000 characters (a typed reason says which moment and what's wrong); a reject needs NOTE_MIN */
+export const NOTE_MAX = 1000;
+export const NOTE_MIN = 5;
+export const NOTE_NEEDED = "Say why you're rejecting it: which moment, what's wrong. A few words at least.";
 /* 2 Dec 2026: who makes the edits on the Mac mini. "half" = they take turns, slot 0 Opus 5. The exact model id
    lives only on the Mac (its models.json), never here. */
 export const MODELS = [{ key: "opus5", label: "Opus 5" }, { key: "fable5", label: "Fable 5" }, { key: "half", label: "Half and half" }];
@@ -78,7 +85,7 @@ const MODEL_KEYS = MODELS.map((m) => m.key);
 export const DEFAULT_MODEL = "opus5";
 const modelLabel = (k) => (MODELS.find((m) => m.key === k) || { label: "" }).label;
 
-/* Luke's own words for a reject: one line, no control characters, at most NOTE_MAX characters. */
+/* Luke's own words on a decision (a reject's reason, or an optional note on approve): one line, no control characters, at most NOTE_MAX characters. */
 export function cleanNote(v) {
   return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX);
 }
@@ -707,10 +714,11 @@ export async function decide(store, drv, rootId, body, now) {
   if (!NAME_RE.test(id)) fail("Which edit?");
   const choice = b.choice;
   if (choice !== "approve" && choice !== "reject") fail("Approve or reject?");
-  const reason = choice === "reject" ? String(b.reason || "") : "";
-  if (choice === "reject" && !REASONS.some((r) => r.key === reason)) fail("Pick why: " + REASONS.map((r) => r.label.toLowerCase()).join(", ") + ".");
-  const note = choice === "reject" ? cleanNote(b.note) : "";
-  if (reason === "other" && !note) fail("Say why in a few words.");
+  /* 2 Dec 2026: no preset reasons. A reject is Luke's typed words (reason "note"; an old page's preset is ignored);
+     an approve may carry an optional note ("What did you like?"). */
+  const note = cleanNote(b.note);
+  if (choice === "reject" && note.length < NOTE_MIN) fail(NOTE_NEEDED);
+  const reason = choice === "reject" ? NOTE_REASON : "";
   const before = await store.get("decision/" + id + ".json", { type: "json" }).catch(() => null);
   if (before) fail("Already " + (before.choice === "approve" ? "approved" : "rejected") + ".", 409);
   const { items, folder } = await reviewList(store, drv, rootId, now, { maxReads: 0 });
@@ -796,7 +804,8 @@ export function scoresView(decisions, events) {
     bump(by.model, d.model || (vm ? vm[1] : ""), ok);
     bump(by.ref, d.ref, ok);
     bump(by.film, d.film, ok);
-    if (!ok) { const v = by.reason.get(d.reason) || { a: 0, r: 0 }; v.r++; by.reason.set(d.reason, v); }
+    /* the old preset reasons still count; a typed reject (reason "note") is read in Your notes, not counted here */
+    if (!ok && d.reason && d.reason !== NOTE_REASON) { const v = by.reason.get(d.reason) || { a: 0, r: 0 }; v.r++; by.reason.set(d.reason, v); }
   }
   const pages = new Map();
   for (const e of events || []) {
@@ -812,8 +821,9 @@ export function scoresView(decisions, events) {
   return {
     total, approved, rate: total ? Math.round((100 * approved) / total) : null,
     styles: rate(by.style), hooks: rate(by.hook), grades: rate(by.grade), models: rate(by.model), refs: rate(by.ref), films: rate(by.film),
-    notes: (decisions || []).filter((d) => d.choice === "reject" && d.note).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 20)
-      .map((d) => ({ note: d.note, hook: d.hook || "", grade: d.grade || "", at: d.at || null })),
+    /* Luke's typed words, newest first: why he rejected, and (2 Dec 2026) what he liked on an approve */
+    notes: (decisions || []).filter((d) => d.note).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 20)
+      .map((d) => ({ choice: d.choice === "approve" ? "approve" : "reject", note: d.note, hook: d.hook || "", grade: d.grade || "", at: d.at || null })),
     reasons: [...by.reason.entries()].map(([key, v]) => ({ key, label: (REASONS.find((r) => r.key === key) || { label: key }).label, n: v.r })).sort((a, b) => b.n - a.n),
     pages: [...pages.values()].map((v) => ({ page: v.page, visits: v.visits, taps: v.taps, songs: [...v.songs] })).sort((a, b) => b.taps - a.taps || b.visits - a.visits),
   };

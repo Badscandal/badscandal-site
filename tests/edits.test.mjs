@@ -277,7 +277,7 @@ test("approve puts only the video in 2 Approved/<song>/ and the machine's files 
   assert.deepEqual(drv.calls.made, ["2 Approved/touchme", "8 Machine files/approved/touchme"]);
   const to = "MADE1FOLDER0", side = "MADE2FOLDER0";
   assert.deepEqual(drv.calls.moves, [[F.main, to, "REVIEWFOLDER01"], [F.prev, side, "REVIEWFOLDER01"], [F.json, side, "REVIEWFOLDER01"]]);
-  const again = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", reason: "clip" }, store, drv });
+  const again = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", note: "the clip is weak" }, store, drv });
   assert.equal(again.s, 409);
   assert.match(again.j.error, /Already approved/);
   const log = await store.get("log/2026-11.json", { type: "json" });
@@ -299,13 +299,15 @@ test("undo of a decision saved before 27 Nov (all files in one folder) still wor
   assert.deepEqual(drv.calls.moves, [[F.main, "REVIEWFOLDER01", "OLDFOLDER0001"], [F.prev, "REVIEWFOLDER01", "OLDFOLDER0001"], [F.json, "REVIEWFOLDER01", "OLDFOLDER0001"]]);
 });
 
-test("reject needs a reason and moves to 9 Rejected/; undo after 10 minutes is refused", async () => {
+/* 2 Dec 2026 (Luke): "remove all the options for why we reject it we must only type why". A reject carries his words. */
+test("reject needs Luke's words and moves to 9 Rejected/; undo after 10 minutes is refused", async () => {
   const store = memoryDesk(), drv = fakeDrive();
   const no = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject" }, store, drv });
   assert.equal(no.s, 400);
-  assert.match(no.j.error, /Pick why: wrong timing, weak clip, too dark, text hard to read, off-vibe, repeat, something else/);
+  assert.match(no.j.error, /^Say why you're rejecting it/);
+  assert.doesNotMatch(no.j.error, /wrong timing|weak clip|off-vibe/i, "no preset list in the answer");
   assert.equal(drv.calls.moves.length, 0);
-  const r = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", reason: "text" }, store, drv });
+  const r = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", note: "the words at 0:08 are too small to read" }, store, drv });
   assert.equal(r.s, 200, r.text);
   assert.deepEqual(drv.calls.made, ["9 Rejected"]);
   assert.ok(drv.calls.moves.every((m) => m[1] === "MADE1FOLDER0" && m[2] === "REVIEWFOLDER01"));
@@ -465,45 +467,83 @@ test("robots keeps /api/edits/ out of search; the page never sees the key", () =
   assert.doesNotMatch(ui, /GOOGLE_SA_KEY|EDITS_WORKER_TOKEN|private_key/);
 });
 
-/* 26 Nov 2026: Luke wants to say "too dark", and to type his own reason when none of the buttons fit. */
-test("reject can say too dark, or something else in Luke's own words (kept short and plain)", async () => {
-  assert.deepEqual(E.REASONS.map((r) => r.key), ["timing", "clip", "dark", "text", "vibe", "repeat", "other"]);
-  const store = memoryDesk(), drv = fakeDrive();
-  const dark = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", reason: "dark" }, store, drv });
-  assert.equal(dark.s, 200, dark.text);
-  assert.equal(dark.j.reason, "dark");
-
-  const store2 = memoryDesk(), drv2 = fakeDrive();
-  const empty = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", reason: "other", note: "   " }, store: store2, drv: drv2 });
-  assert.equal(empty.s, 400);
-  assert.match(empty.j.error, /Say why in a few words/);
-  assert.equal(drv2.calls.moves.length, 0);
-  const long = "  not\u0007 sensual   enough,\n the  girl looks sad " + "x".repeat(400);
-  const r = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", reason: "other", note: long }, store: store2, drv: drv2 });
-  assert.equal(r.s, 200, r.text);
-  const saved = await store2.get("decision/touchme__movie-card__a1.json", { type: "json" });
-  assert.ok(saved.note.startsWith("not sensual enough, the girl looks sad x"));
-  assert.equal(saved.note.length, 200);
-  const log = await store2.get("log/2026-11.json", { type: "json" });
-  assert.equal(log[0].note, saved.note);
+/* 26 Nov 2026 the reject had seven preset reasons. 2 Dec 2026 (Luke): "remove all the options for why we reject it
+   we must only type why, because the options there don't explain much". The old keys stay readable (old rows). */
+test("reject is typed only: no note or a too-short one is refused in plain words, a preset alone is not enough", async () => {
+  assert.deepEqual(E.REASONS.map((r) => r.key), ["timing", "clip", "dark", "text", "vibe", "repeat", "other"], "kept to label old rows");
+  assert.ok(E.NOTE_MIN >= 3 && E.NOTE_MIN <= 10);
+  for (const body of [{}, { note: "   " }, { note: "no" }, { reason: "dark" }, { reason: "other", note: "  " }]) {
+    const store = memoryDesk(), drv = fakeDrive();
+    const r = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", ...body }, store, drv });
+    assert.equal(r.s, 400, JSON.stringify(body));
+    assert.match(r.j.error, /^Say why you're rejecting it: which moment, what's wrong\./);
+    assert.equal(drv.calls.moves.length, 0);
+    assert.equal(await store.get("decision/touchme__movie-card__a1.json"), null);
+  }
 });
 
-test("an approval never keeps a note, and scores list the latest typed reasons", () => {
+test("a reject keeps Luke's words (one plain line, up to 1000 characters) with reason \"note\"", async () => {
+  assert.equal(E.NOTE_MAX, 1000);
+  const store = memoryDesk(), drv = fakeDrive();
+  const long = "  at 0:12\u0007 the   cut lands\n before she finishes the line " + "x".repeat(1500);
+  const r = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", reason: "dark", note: long }, store, drv });
+  assert.equal(r.s, 200, r.text);
+  assert.equal(r.j.reason, "note", "an old client's preset is ignored: the words are the reason");
+  const saved = await store.get("decision/touchme__movie-card__a1.json", { type: "json" });
+  assert.equal(saved.reason, "note");
+  assert.ok(saved.note.startsWith("at 0:12 the cut lands before she finishes the line x"));
+  assert.equal(saved.note.length, 1000);
+  const log = await store.get("log/2026-11.json", { type: "json" });
+  assert.equal(log[0].note, saved.note);
+  assert.equal(log[0].reason, "note");
+});
+
+test("approve stays one tap; an optional note on approve is kept (same cap), empty is fine", async () => {
+  const store = memoryDesk(), drv = fakeDrive();
+  const plain = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "approve" }, store, drv });
+  assert.equal(plain.s, 200, plain.text);
+  assert.equal(plain.j.note, "");
+  assert.equal(plain.j.reason, "");
+  const store2 = memoryDesk(), drv2 = fakeDrive();
+  const liked = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "approve", reason: "dark", note: "  the  look before the drop\n " + "y".repeat(1200) } , store: store2, drv: drv2 });
+  assert.equal(liked.s, 200, liked.text);
+  const [l] = await store2.get("log/2026-11.json", { type: "json" });
+  assert.equal(l.choice, "approve");
+  assert.equal(l.reason, "", "an approve has no reason");
+  assert.ok(l.note.startsWith("the look before the drop y"));
+  assert.equal(l.note.length, 1000);
+});
+
+test("scores: old preset rows still count under their labels, typed rejects add no preset row, notes list both choices", () => {
   const s = E.scoresView([
     { choice: "reject", reason: "other", note: "older note", hook: "quote", grade: "red", at: 1 },
     { choice: "approve", hook: "quote", grade: "red", at: 2 },
     { choice: "reject", reason: "dark", hook: "try-again", grade: "night-blue", at: 3 },
     { choice: "reject", reason: "other", note: "not sensual", hook: "the-pull", grade: "red", at: 4 },
+    { choice: "reject", reason: "note", note: "the song comes in too early", hook: "quote", grade: "red", at: 5 },
+    { choice: "approve", reason: "", note: "loved the look before the drop", hook: "quote", grade: "red", at: 6 },
   ], []);
-  assert.deepEqual(s.notes, [{ note: "not sensual", hook: "the-pull", grade: "red", at: 4 }, { note: "older note", hook: "quote", grade: "red", at: 1 }]);
-  assert.deepEqual(s.reasons.map((r) => r.label).sort(), ["Something else", "Too dark"]);
+  assert.deepEqual(s.notes, [
+    { choice: "approve", note: "loved the look before the drop", hook: "quote", grade: "red", at: 6 },
+    { choice: "reject", note: "the song comes in too early", hook: "quote", grade: "red", at: 5 },
+    { choice: "reject", note: "not sensual", hook: "the-pull", grade: "red", at: 4 },
+    { choice: "reject", note: "older note", hook: "quote", grade: "red", at: 1 },
+  ]);
+  assert.deepEqual(s.reasons.map((r) => r.label).sort(), ["Something else", "Too dark"], "no row for typed rejects");
+  assert.equal(s.total, 6);
 });
 
-test("Review shows a box for Luke's own reason when he picks Something else", () => {
+test("Review: Reject opens a box only (no preset buttons), Approve is one tap, an optional note on approve", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(js, /Why\? \(be specific: which moment, what's wrong\)/);
+  assert.match(js, /What did you like\? \(optional\)/);
+  assert.match(js, /maxlength="1000"/);
+  assert.doesNotMatch(js, /data-ereason/, "no preset reason buttons");
+  assert.doesNotMatch(js, /overview && state\.overview\.reasons/, "the page never draws the preset list");
   assert.match(js, /data-enote=/);
-  assert.match(js, /maxlength="200"/);
   assert.match(js, /Your notes/);
+  const eok = js.slice(js.indexOf('hasAttribute("data-eok")'), js.indexOf('hasAttribute("data-eno")'));
+  assert.match(eok, /decide\(id, "approve"/, "Approve saves on the first tap");
 });
 
 /* 26 Nov 2026: Luke: approvals quicker, and a green border when approved. */
@@ -525,13 +565,14 @@ test("a decision logs what the machine needs to learn: film, scene, tone, captio
     hook: { id: "quote", text: "“I'll never let go.”" }, land_line: "a made-up lyric", land_key: "a made-up lyric", land: 118.733,
     S: 14.2, U: 8.8, duration: 23.0, path: "/work/secret/path.mp4" };
   const store = memoryDesk(), drv = fakeDrive({ recipe });
-  const r = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", reason: "dark" }, store, drv });
+  const r = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "reject", note: "too dark in the middle" }, store, drv });
   assert.equal(r.s, 200, r.text);
   const [l] = await store.get("log/2026-11.json", { type: "json" });
   assert.deepEqual({ film: l.film, scene: l.scene, tone: l.tone, caption: l.caption, land: l.land, S: l.S, U: l.U, duration: l.duration },
     { film: "titanic-1997-1080", scene: "titanic-1997-1080/s012", tone: "heartbreak", caption: "“I'll never let go.”",
       land: 118.733, S: 14.2, U: 8.8, duration: 23.0 });
-  assert.equal(l.reason, "dark");
+  assert.equal(l.reason, "note"); // 2 Dec 2026: rejects are typed, reason "note"
+  assert.equal(l.note, "too dark in the middle");
   assert.equal(JSON.stringify(l).includes("/work/"), false, "no file paths in the log");
   assert.equal(JSON.stringify(l).includes("made-up lyric"), false, "no lyrics in the log: the song part is kept as a time");
   // an older movie-card recipe still logs, with the new fields simply empty

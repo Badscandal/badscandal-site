@@ -2540,9 +2540,12 @@ pages. HQ is where Luke asks for them and approves them. Spec: badscandal-hq `kn
   `EDITS_WORKER_TOKEN`, SHA-256 then constant time), `workerUpdate` (progress, edits with a cleaned recipe,
   stock counts), `reviewList` (groups the three files, recipe from the worker, else read from Drive once and
   kept; writes `review.json` = which previews may be streamed), `decide` (one per edit, claimed with
-  `onlyIfNew`; approve -> `2 Approved/<song>/`, reject -> `9 Rejected/` with a reason from `REASONS`; a Drive
+  `onlyIfNew`; approve -> `2 Approved/<song>/`, reject -> `9 Rejected/` with Luke's typed words (2 Dec 2026: `note`, at least `NOTE_MIN` 5 and at
+  most `NOTE_MAX` 1000 characters, `reason` "note"; the old `REASONS` keys only label old rows; an approve may
+  carry an optional note); a Drive
   failure moves back what moved and frees the claim), `undo` (10 minutes), `stockView` (warn under 30
-  unused), `scoresView` (approve rate per style / hook / grade, reject reasons, taps per farm page from the
+  unused), `scoresView` (approve rate per style / hook / grade, old preset reject reasons (typed
+  rejects are not counted there), Luke's notes (both choices), taps per farm page from the
   counter: src `edits`, content = the page, people only via `hardBot`).
 * **`netlify/functions/edits.mjs`**, `/api/edits/*`: Luke's cookie for overview, jobs, review,
   preview/<fileId> (only previews in the review list; `Cache-Control: private, max-age=300`), decide, undo,
@@ -2552,7 +2555,8 @@ pages. HQ is where Luke asks for them and approves them. Spec: badscandal-hq `kn
 * **The page**: `js/hq-edits.js` (after hq-workspaces.js; `hq:ws` event + `window.HQWorkspace.current()`).
   In Social Farm a Farm | Edits switch (`bs_hq_farmtab`, red count of edits waiting) and five tabs (Review,
   Make, Jobs, Stock, Scores; `bs_hq_editstab`). Review: two columns on a phone, previews load and play muted
-  only on screen, tap for sound; Approve / Reject (reasons), Undo, "Approve all N on screen" with a second
+  only on screen, tap for sound; Approve (one tap; "Approve with a note" optional) / Reject (a typed "Why?" box only, since
+  2 Dec 2026), Undo, "Approve all N on screen" with a second
   tap to confirm. Cache `bs-hq-v19`. Tests: `tests/edits.test.mjs`. robots.txt disallows `/api/edits/`.
 * **Netlify env (Luke adds; names only):** `EDITS_DRIVE_FOLDER_ID`; for the worker (Phase 3)
   `EDITS_WORKER_TOKEN`, `EDITS_GCP_PROJECT`, `EDITS_REGION`, `EDITS_JOB_NAME`.
