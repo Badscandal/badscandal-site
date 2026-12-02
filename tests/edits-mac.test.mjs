@@ -1,0 +1,501 @@
+/* HQ Edits: the Mac mini worker (Plan 1 "Doorbell", 2 Dec 2026). The contract both sides code to is
+   mac-worker/CONTRACT.md on Luke's Mac (not in this repo). What it pins on the site:
+   - POST /api/edits/poll (worker key): heartbeat + claim the oldest waiting job stamped for the Mac, one
+     winner, own unfinished job back first; GET /api/edits/decisions (worker key); status can't reopen a
+     finished job;
+   - EDITS_WORKER_MODE=mac: Make never starts Cloud Run, stamps the job for the Mac and queues it;
+   - EDITS_WAKE_URL (https://ntfy.sh/<topic>): the doorbell, rung after Make, decide and undo through
+     ctx.after, with an empty body; a failed ring never fails anything;
+   - the job keeps its model, the recipe and the decision log keep model, reference and job;
+   - the Mac light (offline after 90 s) and "Mac mini stopped answering" (after 10 min) are worked out
+     when shown, never stored.
+   Drive is a fake, the Blob store is the in-memory desk, every name, id and key is made up. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
+import * as E from "../netlify/lib/edits.mjs";
+import * as Sample from "../netlify/lib/edits-sample.mjs";
+import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
+import { makeSession } from "../netlify/lib/session.mjs";
+import { handleEdits } from "../netlify/functions/edits.mjs";
+
+const NOW = Date.parse("2026-12-02T18:00:00Z");
+const ADMIN = "made-up-admin-password";
+const WORKER = "made-up-worker-token-0123456789";
+const WAKE = "https://ntfy.sh/madeuptopic_0123456789abcdefABCDEF-xyz";
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const SA = JSON.stringify({ client_email: "edits@example-project.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
+const ORIGIN = "https://badscandal.com";
+const AUTH = { authorization: "Bearer " + WORKER };
+const NAME = "touchme__movie-dialogue__3fa91c07";
+const F = { main: "fileMAIN000001", prev: "filePREV000001", json: "fileJSON000001" };
+const RECIPE = { id: NAME, song: "touchme", style: "movie-dialogue", variant: "ae-fable5", model: "fable5", ref: "7617209284463545630", job: "jmb1x2y3abcd",
+  tone: "sensual", film: "a-made-up-film-1999", scene: "t6375-6390", land: 34.84, S: 14.7, U: 15.5, duration: 30.2, land_line: "a made-up lyric", path: "/Users/someone/x.mp4", modelId: "claude-made-up-9" };
+
+function fakeDrive({ recipe = RECIPE } = {}) {
+  const map = { "1 Review": "REVIEWFOLDER01", "0 Songs": "SONGSFOLDER001" };
+  const calls = { moves: [], made: [], reads: 0 };
+  const files = [
+    { id: F.main, name: NAME + ".mp4", size: "9000000", createdTime: "2026-12-02T17:00:00Z" },
+    { id: F.prev, name: NAME + ".preview.mp4", size: "1500000", createdTime: "2026-12-02T17:00:00Z" },
+    { id: F.json, name: NAME + ".json", size: "900", createdTime: "2026-12-02T17:00:00Z" },
+  ];
+  return {
+    calls,
+    async path(root, p, make) { if (map[p]) return map[p]; if (!make) return null; calls.made.push(p); return (map[p] = "MADE" + calls.made.length + "FOLDER0"); },
+    async list(id) { return id === map["1 Review"] ? files : []; },
+    async folders(id) { return id === map["0 Songs"] ? [{ id: "FOLDERTOUCHME1", name: "touchme" }] : []; },
+    async named(ids, name) { return name === "timings.json" && ids.includes("FOLDERTOUCHME1") ? [{ id: "timings1", parents: ["FOLDERTOUCHME1"] }] : []; },
+    async move(f, to, from) { calls.moves.push([f, to, from]); },
+    async readJSON() { calls.reads++; return { ...recipe }; },
+    async stream() { return new Response(""); },
+  };
+}
+
+const envOf = (o = {}) => (k) => ({ ADMIN_KEY: ADMIN, EDITS_DRIVE_FOLDER_ID: "ROOTFOLDER0001", GOOGLE_SA_KEY: SA, EDITS_WORKER_TOKEN: WORKER, ...o })[k];
+const MAC = envOf({ EDITS_WORKER_MODE: "mac" });
+const MAC_WAKE = envOf({ EDITS_WORKER_MODE: "mac", EDITS_WAKE_URL: WAKE });
+const throwing = () => { throw new Error("no network in tests"); };
+
+async function call(path, { method = "GET", body, cookie = true, headers = {}, env, drv, store, fetchImpl, now = NOW, after } = {}) {
+  const h = { ...headers };
+  if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
+  if (cookie && method === "POST") h.origin = ORIGIN;
+  const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
+  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, drive: drv || fakeDrive(), now: () => now, fetch: fetchImpl || throwing, after, stats: () => memoryDesk() });
+  const text = await res.text();
+  let j = null; try { j = JSON.parse(text); } catch {}
+  return { s: res.status, j, text };
+}
+const poll = (store, body = {}, o = {}) => call("/api/edits/poll", { method: "POST", cookie: false, headers: AUTH, store, body: { worker: "mac-mini", v: 1, free: true, ...body }, env: MAC, ...o });
+const status = (store, body, o = {}) => call("/api/edits/status", { method: "POST", cookie: false, headers: AUTH, store, body, ...o });
+const make = (store, o = {}) => call("/api/edits/jobs", { method: "POST", body: { song: "touchme", styles: ["movie-dialogue"], n: 2, ...(o.body || {}) }, store, env: o.env || MAC, fetchImpl: o.fetchImpl, after: o.after, now: o.now });
+const job = (store, id) => store.get("jobs/" + id + ".json", { type: "json" });
+
+/* ---------- the key ---------- */
+test("poll and decisions: 404 with no worker key on Netlify, 401 with a wrong or missing key, 405 on the wrong method, Luke's login is not the worker", async () => {
+  const store = memoryDesk();
+  for (const [path, method] of [["/api/edits/poll", "POST"], ["/api/edits/decisions", "GET"]]) {
+    const unset = await call(path, { method, cookie: false, headers: AUTH, env: envOf({ EDITS_WORKER_TOKEN: "" }), store, body: method === "POST" ? {} : undefined });
+    assert.equal(unset.s, 404, path);
+    assert.deepEqual(unset.j, { error: "Not found" });
+    const wrong = await call(path, { method, cookie: false, headers: { authorization: "Bearer nope" }, store, body: method === "POST" ? {} : undefined });
+    assert.equal(wrong.s, 401, path);
+    assert.deepEqual(wrong.j, { error: "Wrong token" });
+    const none = await call(path, { method, cookie: false, store, body: method === "POST" ? {} : undefined });
+    assert.equal(none.s, 401, path);
+    const luke = await call(path, { method, cookie: true, store, body: method === "POST" ? {} : undefined });
+    assert.equal(luke.s, 401, path + ": the login cookie never opens a worker route");
+  }
+  const getPoll = await call("/api/edits/poll", { cookie: false, headers: AUTH, store });
+  assert.equal(getPoll.s, 405);
+  assert.deepEqual(getPoll.j, { error: "Use POST" });
+  const postDec = await call("/api/edits/decisions", { method: "POST", cookie: false, headers: AUTH, store, body: {} });
+  assert.equal(postDec.s, 405);
+  assert.deepEqual(postDec.j, { error: "Use GET" });
+  const who = await poll(store, { worker: "Mac Mini!" });
+  assert.equal(who.s, 400);
+  assert.deepEqual(who.j, { error: "Which worker?" });
+  assert.equal(store._map.size, 0, "nothing was written by a refused call");
+});
+
+/* ---------- mac mode ---------- */
+test("mac mode: Make never calls Cloud Run, stamps the job for the Mac and queues it; the estimate is Mac mini minutes", async () => {
+  const store = memoryDesk();
+  const gcp = { EDITS_WORKER_MODE: "mac", EDITS_GCP_PROJECT: "made-up-project", EDITS_REGION: "europe-west1", EDITS_JOB_NAME: "edits-worker" };
+  const r = await make(store, { env: envOf(gcp), body: { n: 10 } });
+  assert.equal(r.s, 200, r.text);
+  assert.equal(r.j.job.state, "waiting");
+  assert.equal(r.j.job.for, "mac");
+  assert.equal(r.j.job.words, "Waiting for the Mac mini");
+  assert.equal(r.j.job.minutes, 150);
+  assert.equal(r.j.job.model, "opus5");
+  assert.deepEqual(await store.get("worker/queue.json", { type: "json" }), { waiting: [r.j.job.id], held: [] });
+  assert.equal(E.macMinutes(1), 30);
+  assert.equal(E.macMinutes(2), 30);
+  assert.equal(E.macMinutes(3), 45);
+  const ov = await call("/api/edits/overview", { store, env: envOf(gcp) });
+  assert.equal(ov.j.mode, "mac");
+  assert.equal(ov.j.cloud, false, "in mac mode the cloud is not offered");
+  assert.equal(ov.j.worker, null, "no light until the first poll");
+  assert.deepEqual(ov.j.models.map((m) => [m.key, m.label]), [["opus5", "Opus 5"], ["fable5", "Fable 5"], ["half", "Half and half"]]);
+});
+
+test("without EDITS_WORKER_MODE the site behaves as today: the cloud starts, no queue, no Mac words", async () => {
+  const store = memoryDesk();
+  const r = await make(store, { env: envOf() });
+  assert.equal(r.j.job.state, "waiting");
+  assert.equal(r.j.job.words, "Waiting for the cloud worker");
+  assert.equal(r.j.job.for, undefined);
+  assert.equal(r.j.job.minutes, E.estimateMinutes(2, 31, ["movie-dialogue"]));
+  assert.equal(await store.get("worker/queue.json"), null);
+  const other = await make(store, { env: envOf({ EDITS_WORKER_MODE: "cloud" }) });
+  assert.equal(other.j.job.for, undefined, "any other value is today's behaviour");
+  const ov = await call("/api/edits/overview", { store });
+  assert.equal(ov.j.mode, "cloud");
+  /* a cloud job is never claimed by the Mac */
+  const p = await poll(store, {}, { env: envOf() });
+  assert.equal(p.s, 200, p.text);
+  assert.equal(p.j.job, null);
+  assert.equal(p.j.mode, "cloud");
+});
+
+/* ---------- the model ---------- */
+test("Made by: Opus 5 by default, Fable 5 or Half and half, anything else is one plain sentence", async () => {
+  const v = (o) => E.validateJob({ song: "touchme", styles: ["movie-dialogue"], n: 2, ...o }, ["touchme"]).job.model;
+  for (const none of [undefined, null, ""]) assert.equal(v({ model: none }), "opus5");
+  assert.equal(v({ model: "fable5" }), "fable5");
+  assert.equal(v({ model: "half" }), "half");
+  for (const bad of ["opus", "claude-opus-5-5", "Fable5", 5, ["opus5"]]) {
+    assert.throws(() => v({ model: bad }), (e) => e instanceof E.EditsError && e.message === "Made by: Opus 5, Fable 5 or Half and half.");
+  }
+  const store = memoryDesk();
+  const bad = await make(store, { body: { model: "gpt" } });
+  assert.equal(bad.s, 400);
+  assert.deepEqual(bad.j, { error: "Made by: Opus 5, Fable 5 or Half and half." });
+  const ok = await make(store, { body: { model: "fable5" } });
+  assert.equal((await job(store, ok.j.job.id)).model, "fable5", "the job keeps its model");
+  assert.match(ok.j.job.line, /Fable 5/, "the jobs card names the model");
+});
+
+/* ---------- the poll and the claim ---------- */
+test("a poll writes the heartbeat, claims the oldest waiting Mac job and says when the last decision was", async () => {
+  const store = memoryDesk();
+  const a = await make(store, { now: NOW - 3000 });
+  const b = await make(store, { now: NOW - 2000 });
+  const p = await poll(store, { note: "idle /Users/someone/secret", ae: true, stream: true, lanes: 9, claudeLoginExpires: "2026-12-31", claudeLoginDays: 29, extra: "x".repeat(50) });
+  assert.equal(p.s, 200, p.text);
+  assert.equal(p.j.ok, true);
+  assert.equal(p.j.mode, "mac");
+  assert.equal(p.j.resume, false);
+  assert.equal(p.j.job.id, a.j.job.id, "oldest first");
+  assert.equal(p.j.job.state, "claimed");
+  assert.equal(p.j.job.worker, "mac-mini");
+  assert.equal(p.j.job.attempts, 1);
+  assert.equal(p.j.job.claimedAt, new Date(NOW).toISOString());
+  assert.equal(p.j.job.beatAt, new Date(NOW).toISOString());
+  assert.equal(p.j.lastDecisionAt, null);
+  assert.equal(p.j.pollMs, 30000);
+  assert.equal(p.j.now, NOW);
+  const beat = await store.get("worker/beat.json", { type: "json" });
+  assert.equal(beat.at, NOW);
+  assert.equal(beat.name, "mac-mini");
+  assert.equal(beat.lanes, 3, "lanes 1-3");
+  assert.equal(beat.claudeLoginDays, 29);
+  assert.equal(beat.note.includes("/Users"), false, "no paths in the note");
+  assert.equal("extra" in beat, false, "only known fields");
+  assert.deepEqual(await store.get("worker/queue.json", { type: "json" }), { waiting: [b.j.job.id], held: [a.j.job.id] });
+  /* one job at a time: the next poll gives the same job back, it never claims the second */
+  const again = await poll(store, { free: true });
+  assert.equal(again.j.job.id, a.j.job.id);
+  assert.equal(again.j.resume, true);
+  assert.equal((await job(store, b.j.job.id)).state, "waiting");
+  /* resume even when it says it is busy */
+  const busy = await poll(store, { free: false });
+  assert.equal(busy.j.job.id, a.j.job.id);
+  assert.equal(busy.j.resume, true);
+});
+
+test("free:false is a heartbeat only and claims nothing", async () => {
+  const store = memoryDesk();
+  const a = await make(store);
+  const p = await poll(store, { free: false });
+  assert.equal(p.j.job, null);
+  assert.equal((await job(store, a.j.job.id)).state, "waiting");
+  assert.ok(await store.get("worker/beat.json", { type: "json" }));
+});
+
+test("two polls at once: one job, one winner", async () => {
+  const store = memoryDesk();
+  const a = await make(store);
+  const [x, y] = await Promise.all([poll(store, { worker: "mac-mini" }), poll(store, { worker: "mac-mini-2" })]);
+  assert.equal(x.s, 200, x.text);
+  assert.equal(y.s, 200, y.text);
+  const won = [x, y].filter((r) => r.j.job);
+  assert.equal(won.length, 1, "exactly one claim");
+  const kept = await job(store, a.j.job.id);
+  assert.equal(kept.attempts, 1);
+  assert.equal(kept.worker, won[0] === x ? "mac-mini" : "mac-mini-2");
+  /* the same worker polling twice at once: still one claim; the second answer is the same job */
+  const s2 = memoryDesk();
+  const c = await make(s2);
+  const [p, q] = await Promise.all([poll(s2), poll(s2)]);
+  assert.equal((await job(s2, c.j.job.id)).attempts, 1);
+  assert.equal(p.j.job.id, c.j.job.id);
+  assert.equal(q.j.job.id, c.j.job.id);
+  assert.equal([p, q].filter((r) => r.j.resume).length, 1);
+});
+
+test("a job that wasn't stamped for the Mac is never claimed, and the sweep puts a lost Mac job back in the queue", async () => {
+  const store = memoryDesk();
+  const old = await E.createJob(store, { song: "touchme", styles: ["movie-dialogue"], n: 2, lang: "en", seconds: 31, model: "opus5" }, NOW - 60000);
+  await store.setJSON("worker/queue.json", { waiting: [old.id], held: [] });
+  const p = await poll(store);
+  assert.equal(p.j.job, null, "an old cloud job sitting in waiting is never started");
+  assert.equal((await job(store, old.id)).state, "waiting");
+  assert.deepEqual((await store.get("worker/queue.json", { type: "json" })).waiting, [], "it leaves the queue");
+  /* a Mac job missing from the queue: only a sweep finds it */
+  const lost = await E.createJob(store, { song: "touchme", styles: ["movie-dialogue"], n: 2, lang: "en", seconds: 31, model: "opus5" }, NOW - 1000, null, { mac: true });
+  await store.setJSON("worker/queue.json", { waiting: [], held: [] });
+  assert.equal((await poll(store)).j.job, null);
+  const swept = await poll(store, { sweep: true });
+  assert.equal(swept.j.job.id, lost.id);
+  assert.equal((await poll(store, { sweep: true })).j.resume, true, "a sweep never queues a claimed job again");
+});
+
+/* ---------- status ---------- */
+test("status: claimed only by the poll, the first rendering report moves it on, every report is a heartbeat with a note", async () => {
+  const store = memoryDesk();
+  const a = await make(store);
+  const ignored = await status(store, { job: a.j.job.id, state: "claimed" });
+  assert.equal(ignored.s, 200);
+  assert.equal((await job(store, a.j.job.id)).state, "waiting", "the worker can't say claimed");
+  await poll(store);
+  const r = await status(store, { job: a.j.job.id, state: "rendering", done: 1, note: "planning edit 2" }, { now: NOW + 60000 });
+  assert.equal(r.s, 200, r.text);
+  const kept = await job(store, a.j.job.id);
+  assert.equal(kept.state, "rendering");
+  assert.equal(kept.note, "planning edit 2");
+  assert.equal(kept.beatAt, new Date(NOW + 60000).toISOString());
+  assert.equal(r.j.job.words, "Mac mini working: 1 of 2 · planning edit 2");
+  await status(store, { job: a.j.job.id }, { now: NOW + 120000 });
+  assert.equal((await job(store, a.j.job.id)).beatAt, new Date(NOW + 120000).toISOString());
+});
+
+test("a finished job can't be reopened: 409 before anything is saved; late edits alone are still added; it leaves held", async () => {
+  const store = memoryDesk();
+  const a = await make(store);
+  await poll(store);
+  const done = await status(store, { job: a.j.job.id, state: "done", done: 2 });
+  assert.equal(done.j.job.words, "Done: 2 edits");
+  assert.deepEqual((await store.get("worker/queue.json", { type: "json" })).held, [], "a finished job leaves held");
+  for (const body of [{ state: "rendering" }, { done: 1 }, { error: "oops" }, { state: "failed", edits: [{ name: NAME, file: F.main, recipe: RECIPE }] }]) {
+    const r = await status(store, { job: a.j.job.id, ...body });
+    assert.equal(r.s, 409, JSON.stringify(body));
+    assert.deepEqual(r.j, { error: "That job is finished and can't be reopened." });
+  }
+  assert.equal(await store.get("edit/" + NAME + ".json"), null, "nothing was saved with the refused report");
+  assert.equal((await job(store, a.j.job.id)).state, "done");
+  const late = await status(store, { job: a.j.job.id, edits: [{ name: NAME, file: F.main, preview: F.prev, recipe: RECIPE }] });
+  assert.equal(late.s, 200, late.text);
+  assert.deepEqual((await job(store, a.j.job.id)).edits, [NAME]);
+  /* its own job is no longer handed back */
+  assert.equal((await poll(store, { free: false })).j.job, null);
+});
+
+/* ---------- words, light and stale ---------- */
+test("the jobs card words for a Mac job, and 'Mac mini stopped answering' after 10 silent minutes (worked out, never stored)", async () => {
+  const base = { id: "jabcdef1", for: "mac", n: 10, total: 10, done: 3, styles: ["movie-dialogue"], model: "half" };
+  assert.equal(E.jobWords({ ...base, state: "waiting" }), "Waiting for the Mac mini");
+  assert.equal(E.jobWords({ ...base, state: "claimed" }), "Mac mini picked it up");
+  assert.equal(E.jobWords({ ...base, state: "rendering" }), "Mac mini working: 3 of 10");
+  assert.equal(E.jobWords({ ...base, state: "rendering", note: "rendering in After Effects" }), "Mac mini working: 3 of 10 · rendering in After Effects");
+  assert.equal(E.jobWords({ ...base, state: "done", done: 8, error: "Made 8 of 10: two failed the checks" }), "Done: 8 edits");
+  assert.equal(E.jobWords({ ...base, state: "waiting", for: undefined }), "Waiting for the cloud worker");
+  assert.match(E.jobLine({ ...base, state: "waiting" }), /Half and half/);
+  const fresh = { beat: { at: NOW - 9 * 60000 }, now: NOW }, quiet = { beat: { at: NOW - 10 * 60000 - 1 }, now: NOW };
+  assert.equal(E.jobView({ ...base, state: "rendering" }, fresh).words, "Mac mini working: 3 of 10");
+  assert.equal(E.jobView({ ...base, state: "rendering" }, quiet).words, "Mac mini stopped answering");
+  assert.equal(E.jobView({ ...base, state: "claimed" }, { beat: null, now: NOW }).words, "Mac mini stopped answering");
+  assert.equal(E.jobView({ ...base, state: "waiting" }, quiet).words, "Waiting for the Mac mini", "a waiting job just waits");
+  assert.equal(E.jobView({ ...base, state: "done" }, quiet).words, "Done: 3 edits");
+
+  const store = memoryDesk();
+  const a = await make(store);
+  await poll(store);
+  const list = await call("/api/edits/jobs", { store, env: MAC, now: NOW + 11 * 60000 });
+  assert.equal(list.j.jobs[0].words, "Mac mini stopped answering");
+  assert.equal((await job(store, a.j.job.id)).state, "claimed", "stale is never stored");
+  const back = await call("/api/edits/jobs", { store, env: MAC, now: NOW + 60000 });
+  assert.equal(back.j.jobs[0].words, "Mac mini picked it up");
+});
+
+test("the Mac light: online after a poll, offline after 90 s of silence, Claude's login warning at 7 days, the last ring", async () => {
+  const store = memoryDesk();
+  await poll(store, { claudeLoginDays: 29, claudeLoginExpires: "2026-12-31", note: "idle" });
+  const on = await call("/api/edits/overview", { store, env: MAC, now: NOW + 90000 });
+  assert.equal(on.j.worker.online, true);
+  assert.equal(on.j.worker.offlineSince, null);
+  assert.equal(on.j.worker.loginWarn, false);
+  assert.equal(on.j.worker.at, NOW);
+  const off = await call("/api/edits/overview", { store, env: MAC, now: NOW + 90001 });
+  assert.equal(off.j.worker.online, false);
+  assert.equal(off.j.worker.offlineSince, NOW);
+  assert.equal((await store.get("worker/beat.json", { type: "json" })).online, undefined, "the light is never stored");
+  await poll(store, { claudeLoginDays: 7 });
+  const warn = await call("/api/edits/overview", { store, env: MAC });
+  assert.equal(warn.j.worker.loginWarn, true);
+  const view = E.workerView({ name: "mac-mini", at: NOW, claudeLoginDays: null }, { at: NOW - 5, ok: true, status: 200, why: "make" }, NOW);
+  assert.equal(view.loginWarn, false);
+  assert.deepEqual(view.wake, { at: NOW - 5, ok: true, status: 200 });
+  assert.equal(E.workerView(null, null, NOW), null);
+});
+
+/* ---------- the doorbell ---------- */
+test("the doorbell rings once after Make, through ctx.after, with an empty body and no data; the result goes to worker/wake.json", async () => {
+  const store = memoryDesk(), rings = [], later = [];
+  const fetchImpl = async (url, init) => { rings.push({ url: String(url), init }); return new Response("{}", { status: 200 }); };
+  const r = await make(store, { env: MAC_WAKE, fetchImpl, after: (p) => later.push(p) });
+  assert.equal(r.s, 200, r.text);
+  assert.equal(later.length, 1, "the ring goes through ctx.after");
+  await Promise.all(later);
+  assert.equal(rings.length, 1);
+  assert.equal(rings[0].url, WAKE);
+  assert.equal(rings[0].init.method, "POST");
+  assert.equal(rings[0].init.body, "", "the ring carries nothing");
+  assert.equal(rings[0].init.headers.Cache, "no");
+  assert.equal(rings[0].init.headers.Firebase, "no");
+  assert.ok(rings[0].init.signal, "a timeout");
+  const wake = await store.get("worker/wake.json", { type: "json" });
+  assert.deepEqual(wake, { at: NOW, ok: true, status: 200, why: "make" });
+  assert.equal(JSON.stringify(wake).includes("ntfy"), false, "the address is never stored");
+});
+
+test("a failed ring never fails Make, decide or undo, and is written down as failed", async () => {
+  const store = memoryDesk(), later = [];
+  const r = await make(store, { env: MAC_WAKE, fetchImpl: throwing, after: (p) => later.push(p) });
+  assert.equal(r.s, 200, r.text);
+  await Promise.all(later);
+  assert.deepEqual(await store.get("worker/wake.json", { type: "json" }), { at: NOW, ok: false, status: 0, why: "make" });
+  const s2 = memoryDesk();
+  const refused = await make(s2, { env: MAC_WAKE, fetchImpl: async () => new Response("", { status: 429 }), after: (p) => later.push(p) });
+  assert.equal(refused.s, 200);
+  await Promise.all(later);
+  assert.equal((await s2.get("worker/wake.json", { type: "json" })).status, 429);
+  /* no ctx.after: fired, its failure swallowed */
+  const s3 = memoryDesk();
+  const bare = await make(s3, { env: MAC_WAKE, fetchImpl: async () => { throw new Error("down"); } });
+  assert.equal(bare.s, 200);
+  /* decide and undo ring too, and never fail because of it */
+  const s4 = memoryDesk(), drv = fakeDrive(), rang = [];
+  const d = await call("/api/edits/decide", { method: "POST", body: { id: NAME, choice: "reject", reason: "dark", note: "too dark" }, store: s4, drv, env: MAC_WAKE, fetchImpl: throwing, after: (p) => rang.push(p) });
+  assert.equal(d.s, 200, d.text);
+  const u = await call("/api/edits/undo", { method: "POST", body: { id: NAME }, store: s4, drv, env: MAC_WAKE, fetchImpl: throwing, after: (p) => rang.push(p) });
+  assert.equal(u.s, 200, u.text);
+  assert.equal(rang.length, 2);
+  await Promise.all(rang);
+  assert.equal((await s4.get("worker/wake.json", { type: "json" })).why, "undo");
+});
+
+test("no ring without EDITS_WAKE_URL, or with an address that isn't https://ntfy.sh/<long topic>", async () => {
+  for (const url of [undefined, "", "http://ntfy.sh/madeuptopic_0123456789abcdefABCDEF-xyz", "https://example.com/madeuptopic_0123456789abcdefABCDEF", "https://ntfy.sh/short", "https://ntfy.sh/madeuptopic_0123456789abcdefABCDEF/extra"]) {
+    const store = memoryDesk(), later = [], rings = [];
+    const r = await make(store, { env: envOf({ EDITS_WORKER_MODE: "mac", EDITS_WAKE_URL: url }), fetchImpl: async (u) => { rings.push(u); return new Response(""); }, after: (p) => later.push(p) });
+    assert.equal(r.s, 200, String(url));
+    await Promise.all(later);
+    assert.equal(rings.length, 0, String(url));
+    assert.equal(await store.get("worker/wake.json"), null);
+  }
+  assert.equal(E.wakeUrl(() => WAKE), WAKE);
+  /* without mac mode, Make never rings (today's behaviour) */
+  const store = memoryDesk(), rings = [];
+  await make(store, { env: envOf({ EDITS_WAKE_URL: WAKE }), fetchImpl: async (u) => { rings.push(u); return new Response(""); }, after: () => {} });
+  assert.equal(rings.length, 0);
+});
+
+/* ---------- the recipe, the log and the decisions ---------- */
+test("model, reference and job survive the recipe, reach the decision log and the scores; no lyric, path or model id", async () => {
+  const clean = E.cleanRecipe(RECIPE);
+  assert.equal(clean.model, "fable5");
+  assert.equal(clean.ref, "7617209284463545630");
+  assert.equal(clean.job, "jmb1x2y3abcd");
+  assert.equal(clean.land_line, undefined);
+  assert.equal(clean.path, undefined);
+  assert.equal(clean.modelId, undefined);
+  const store = memoryDesk(), drv = fakeDrive();
+  const d = await call("/api/edits/decide", { method: "POST", body: { id: NAME, choice: "reject", reason: "dark", note: "the middle is too dark" }, store, drv });
+  assert.equal(d.s, 200, d.text);
+  const [row] = await store.get("log/2026-12.json", { type: "json" });
+  assert.equal(row.model, "fable5");
+  assert.equal(row.ref, "7617209284463545630");
+  assert.equal(row.job, "jmb1x2y3abcd");
+  const rec = await store.get("decision/" + NAME + ".json", { type: "json" });
+  assert.equal(rec.model, "fable5");
+  assert.equal(rec.ref, "7617209284463545630");
+  for (const bad of ["made-up lyric", "/Users/", "claude-made-up-9"]) assert.equal(JSON.stringify(row).includes(bad), false, bad);
+  /* the job comes from what the worker told when the recipe has none */
+  const s2 = memoryDesk(), drv2 = fakeDrive({ recipe: { ...RECIPE, job: undefined } });
+  await s2.setJSON("edit/" + NAME + ".json", { name: NAME, file: F.main, job: "jtoldbyworker", recipe: E.cleanRecipe({ ...RECIPE, job: undefined }) });
+  await call("/api/edits/decide", { method: "POST", body: { id: NAME, choice: "approve" }, store: s2, drv: drv2 });
+  assert.equal((await s2.get("log/2026-12.json", { type: "json" }))[0].job, "jtoldbyworker");
+  /* How it's learning: by model, by reference, by film; an old row with only the variant still counts by model */
+  const s = E.scoresView([
+    { choice: "approve", style: "movie-dialogue", model: "opus5", ref: "111", film: "film-a-2001" },
+    { choice: "reject", reason: "dark", style: "movie-dialogue", model: "fable5", ref: "111", film: "film-a-2001" },
+    { choice: "approve", style: "movie-dialogue", variant: "ae-fable5", film: "film-b-2002" },
+  ], []);
+  assert.deepEqual(s.models, [{ key: "fable5", approved: 1, rejected: 1, rate: 50 }, { key: "opus5", approved: 1, rejected: 0, rate: 100 }]);
+  assert.deepEqual(s.refs, [{ key: "111", approved: 1, rejected: 1, rate: 50 }]);
+  assert.deepEqual(s.films, [{ key: "film-a-2001", approved: 1, rejected: 1, rate: 50 }, { key: "film-b-2002", approved: 1, rejected: 0, rate: 100 }]);
+});
+
+test("decisions: behind the worker key, newest first, with name, model, reference, job and final; an undone one is gone; lastDecisionAt moves", async () => {
+  const store = memoryDesk(), drv = fakeDrive();
+  await store.setJSON("log/2026-11.json", [{ id: "touchme__movie-dialogue__0ld00001", choice: "approve", reason: "", note: "", song: "touchme", style: "movie-dialogue", variant: "", at: NOW - 86400000 * 5 }]);
+  const d = await call("/api/edits/decide", { method: "POST", body: { id: NAME, choice: "reject", reason: "dark", note: "the middle is too dark" }, store, drv });
+  assert.equal(d.s, 200, d.text);
+  assert.equal((await store.get("worker/signal.json", { type: "json" })).lastDecisionAt, NOW);
+  assert.equal((await poll(store)).j.lastDecisionAt, NOW);
+  const r = await call("/api/edits/decisions?months=3", { cookie: false, headers: AUTH, store, now: NOW + 60000 });
+  assert.equal(r.s, 200, r.text);
+  assert.deepEqual(r.j.rows.map((x) => x.name), [NAME, "touchme__movie-dialogue__0ld00001"]);
+  const [x, old] = r.j.rows;
+  assert.equal(x.id, NAME);
+  assert.equal(x.choice, "reject");
+  assert.equal(x.reason, "dark");
+  assert.equal(x.note, "the middle is too dark");
+  assert.equal(x.model, "fable5");
+  assert.equal(x.ref, "7617209284463545630");
+  assert.equal(x.job, "jmb1x2y3abcd");
+  assert.equal(x.film, "a-made-up-film-1999");
+  assert.equal(x.final, false, "inside the 10-minute undo");
+  assert.equal(old.final, true);
+  assert.equal(old.model, "", "older decisions have no model");
+  assert.equal(r.j.now, NOW + 60000);
+  assert.equal(r.j.undoMinutes, 10);
+  assert.equal(r.j.lastDecisionAt, NOW);
+  const later = await call("/api/edits/decisions?months=1", { cookie: false, headers: AUTH, store, now: NOW + E.UNDO_MS });
+  assert.deepEqual(later.j.rows.map((x) => [x.name, x.final]), [[NAME, true]], "months=1 reads this month only");
+  /* undo: the row is gone, the signal moves */
+  const u = await call("/api/edits/undo", { method: "POST", body: { id: NAME }, store, drv, now: NOW + 120000 });
+  assert.equal(u.s, 200, u.text);
+  assert.equal((await store.get("worker/signal.json", { type: "json" })).lastDecisionAt, NOW + 120000);
+  const after = await call("/api/edits/decisions", { cookie: false, headers: AUTH, store, now: NOW + 130000 });
+  assert.deepEqual(after.j.rows.map((x) => x.name), ["touchme__movie-dialogue__0ld00001"]);
+  assert.equal(JSON.stringify(after.j).includes("fileMAIN"), false, "no file ids");
+});
+
+/* ---------- the page ---------- */
+test("HQ page: Made by (Opus 5 ticked), the Mac mini light, Claude's login warning, Mac minutes, jobs re-read after Make, new edits to load, By model / reference / film", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const make = js.slice(js.indexOf("function makeHtml"), js.indexOf("\n  function ", js.indexOf("function makeHtml") + 10));
+  assert.match(make, /Made by/);
+  assert.match(make, /name="model"/);
+  assert.match(js, /model: picked\(f, "model", "opus5"\)/);
+  assert.match(js, /Mac mini online · idle/);
+  assert.match(js, /Mac mini offline since /);
+  assert.match(js, /The job waits until it is back\./);
+  assert.match(js, /Claude's login on the Mac mini runs out in /);
+  assert.match(js, /minutes on the Mac mini/);
+  assert.match(js, /Math\.max\(30, n \* 15\)/);
+  assert.match(js, /new edits · tap to load|new edit · tap to load/);
+  for (const t of ["By model", "By reference", "By film"]) assert.ok(js.includes(t), t);
+  assert.match(js, /when the Mac mini has made them/);
+  /* after Make the jobs are read every 2 s for 30 s */
+  assert.match(js, /2000/);
+  assert.match(js, /30000/);
+  /* Review stays blind: the card never names the model or the reference */
+  const card = js.slice(js.indexOf("function card(it)"), js.indexOf("\n  function ", js.indexOf("function card(it)") + 10));
+  assert.doesNotMatch(card, /model|\.ref\b/);
+});
+
+test("sample: a made-up Mac mini, Mac jobs and scores by model, reference and film", () => {
+  const ov = Sample.sampleOverview(NOW);
+  assert.equal(ov.mode, "mac");
+  assert.equal(ov.worker.online, true);
+  assert.ok(ov.jobs.some((j) => j.words === "Mac mini picked it up"));
+  assert.ok(ov.jobs.some((j) => /^Mac mini working/.test(j.words)));
+  const s = Sample.sampleScores();
+  assert.ok(s.models.length && s.refs.length && s.films.length);
+});

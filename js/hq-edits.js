@@ -2,12 +2,17 @@
    how it's learning folds in at the top), Make (ask the cloud for movie dialogue edits), Jobs.
    28 Nov 2026 (Luke): simpler; movie edits only (romance first); a rejected card gets a red border. Server: /api/edits/* (netlify/functions/edits.mjs).
    Shown only in the Social Farm workspace, behind the Farm | Edits switch. Phone first: 44 px targets.
-   ?sample=1 shows made-up edits and saves nothing. */
+   ?sample=1 shows made-up edits and saves nothing.
+   2 Dec 2026 (the Mac mini worker, Plan 1 "Doorbell"): when the overview says mode "mac", Make shows the Mac mini
+   light, a "Made by" choice (Opus 5 ticked, Fable 5, Half and half), Claude's login warning and the estimate in
+   minutes on the Mac mini; after Make the jobs are read every 2 s for 30 s. Review checks for new edits once a
+   minute and only offers them ("N new edits · tap to load"); the card never names the model (Luke judges blind).
+   How it's learning gains By model, By reference and By film. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab";
-  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", whyOther: false };
+  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", whyOther: false, fresh: null, follow: 0 };
   var observer = null;
 
   function esc(s) {
@@ -136,11 +141,11 @@
     var items = state.review;
     if (!items) return '<p class="ednote">Loading the edits…</p>';
     if (items.error) return '<p class="ednote edwarn">' + esc(items.error) + "</p>";
-    if (!items.length) return '<div class="wscard"><p>Nothing to review. Make some edits, and they land here when the cloud has made them.</p></div>';
+    if (!items.length) return '<div class="wscard"><p>Nothing to review. Make some edits, and they land here ' + (mac() ? "when the Mac mini has made them" : "when the cloud has made them") + ".</p></div>" + '<div id="edNew">' + newHtml() + "</div>";
     var open = items.filter(function (it) { return !state.decided[it.id] || state.decided[it.id].undoUntil > Date.now(); });
     var list = open.slice(0, state.shown);
     var pending = list.filter(function (it) { return !state.decided[it.id]; });
-    var h = '<div id="edLearn">' + learnHtml() + "</div>" + '<p class="edhead">' + headText() + "</p>";
+    var h = '<div id="edLearn">' + learnHtml() + "</div>" + '<p class="edhead">' + headText() + "</p>" + '<div id="edNew">' + newHtml() + "</div>";
     h += '<div class="edgrid">' + list.map(card).join("") + "</div>";
     if (open.length > list.length) h += '<button type="button" class="copybtn edmore" data-emore="1">Show ' + Math.min(12, open.length - list.length) + " more</button>";
     if (pending.length > 1) h += '<button type="button" class="sendbtn edall" data-eall="1"' + (state.busy ? " disabled" : "") + ">" + (state.allArm ? "Tap again to approve all " + pending.length : "Approve all " + pending.length + " on screen") + "</button>";
@@ -153,6 +158,27 @@
     return '<details class="fold edlearn"><summary>How it\'s learning: ' + (s.rate == null ? "—" : esc(s.rate) + "%") + " approved · " + esc(s.total) + " decisions</summary>" + scoresHtml(s) + "</details>";
   }
   function learnPatch() { var el = $("edLearn"); if (el) el.innerHTML = learnHtml(); }
+  /* 2 Dec 2026: new edits found by the minute's check wait behind one button, so nothing moves under Luke's thumb */
+  function mac() { return !!(state.overview && state.overview.mode === "mac"); }
+  function newCount() {
+    if (!state.fresh || !Array.isArray(state.review)) return 0;
+    var have = {};
+    state.review.forEach(function (it) { have[it.id] = 1; });
+    return state.fresh.filter(function (it) { return !have[it.id]; }).length;
+  }
+  function newHtml() {
+    var n = newCount();
+    return n ? '<button type="button" class="copybtn ednew" data-enew="1">' + n + (n === 1 ? " new edit · tap to load" : " new edits · tap to load") + "</button>" : "";
+  }
+  function checkNew() {
+    if (!shown() || state.sub !== "review" || !Array.isArray(state.review) || sample()) return;
+    once("review").then(function (res) {
+      if (!res || res.s !== 200 || !res.j || !res.j.items) return;
+      state.fresh = res.j.items;
+      var el = $("edNew");
+      if (el) el.innerHTML = newHtml();
+    }, function () {});
+  }
   function headText() {
     return (state.review || []).filter(function (it) { return !state.decided[it.id]; }).length + " waiting · newest first · tap a video for sound";
   }
@@ -209,6 +235,7 @@
     var genres = ov.footage || [];
     var first = genres.some(function (g) { return g.key === "romance"; }) ? "romance" : (genres[0] && genres[0].key);
     var h = '<form class="wscard edmake" id="edMake"><h3>Make movie edits</h3>';
+    if (ov.mode === "mac") h += macLight(ov);
     h += '<label>Song<select name="song">' + songs.map(function (s) { return '<option value="' + esc(s.slug) + '">' + esc(s.title) + "</option>"; }).join("") + "</select></label>";
     h += '<label>How many<input name="n" type="number" inputmode="numeric" min="1" max="' + esc(ov.maxEdits || 50) + '" value="10"></label>';
     h += '<fieldset class="edchoice"><legend>Look</legend>' + LOOKS.map(function (l, i) {
@@ -224,10 +251,25 @@
     /* 1 Dec 2026 (Luke): "sometimes it's just talk with friends": only scenes of the couple talking to each other */
     h += '<label class="edcheck"><input type="checkbox" name="couple" checked><span>Couple only</span></label>' +
       '<p class="ednote edsmall">Only scenes where the couple talk to each other, and that make sense on their own.</p>';
+    /* 2 Dec 2026: who makes them on the Mac mini (one edit = one model; Half and half takes turns) */
+    if (ov.mode === "mac") h += '<fieldset class="edchoice"><legend>Made by</legend>' + (ov.models || []).map(function (m) {
+      return '<label class="edcheck"><input type="radio" name="model" value="' + esc(m.key) + '"' + (m.key === "opus5" ? " checked" : "") + "><span>" + esc(m.label) + "</span></label>";
+    }).join("") + '<p class="ednote edsmall">Half and half takes turns: Opus 5, then Fable 5.</p></fieldset>';
     h += '<p class="edest" id="edEst"></p>';
-    if (!ov.cloud) h += '<p class="ednote">The cloud worker isn\'t switched on yet: a job waits for it.</p>';
+    if (!ov.cloud && ov.mode !== "mac") h += '<p class="ednote">The cloud worker isn\'t switched on yet: a job waits for it.</p>';
     h += '<button class="sendbtn" type="submit"' + (sample() || (ov.drive && !ov.drive.ok) ? " disabled" : "") + ">Make</button>";
     h += '<p class="ferr" id="edMakeErr" hidden></p><p class="fok" id="edMakeOk" role="status"></p></form>';
+    return h;
+  }
+  /* The Mac mini light (2 Dec 2026): offline after 90 s without a poll (the server works it out). */
+  function hm(ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  function macLight(ov) {
+    var w = ov.worker, h;
+    if (!w) h = '<p class="edlight off">The Mac mini hasn\'t checked in yet. A job waits until it does.</p>';
+    else if (!w.online) h = '<p class="edlight off">Mac mini offline since ' + esc(hm(w.offlineSince)) + ". The job waits until it is back.</p>";
+    else if (w.job) h = '<p class="edlight on">Mac mini working: ' + esc(w.done || 0) + " of " + esc(w.total || 0) + "</p>";
+    else h = '<p class="edlight on">Mac mini online · idle</p>';
+    if (w && w.loginWarn) h += '<p class="ednote edwarn">' + "Claude's login on the Mac mini runs out in " + esc(w.claudeLoginDays) + (w.claudeLoginDays === 1 ? " day" : " days") + ". Log Claude in again on the Mac mini.</p>";
     return h;
   }
   /* 30 Nov 2026 (Luke): the scene can be made as a Dialogue scene (card) or Full screen, or both taking turns. */
@@ -239,6 +281,7 @@
     var f = $("edMake"), out = $("edEst");
     if (!f || !out) return;
     var n = Math.max(0, Math.min(50, parseInt(f.elements.n.value, 10) || 0));
+    if (mac()) { out.textContent = n ? "About " + Math.max(30, n * 15) + " minutes on the Mac mini for " + n + (n === 1 ? " edit." : " edits.") : ""; return; }
     var mins = Math.ceil((30 + n * 11) / 10);
     out.textContent = n ? "About " + mins + " cloud minutes for " + n + (n === 1 ? " edit." : " edits.") : "";
   }
@@ -249,7 +292,7 @@
     if (!jobs.length) return '<div class="wscard"><p>No jobs yet. Make some edits.</p></div>';
     return '<div class="edjobs">' + jobs.map(function (j) {
       var bad = j.state === "failed", fin = j.state === "done";   /* 30 Nov 2026 (Luke): a finished job is outlined green */
-      return '<article class="wscard edjob' + (bad ? " bad" : fin ? " done" : "") + '"><p class="edjw">' + esc(j.words) + "</p><p>" + esc(songTitle(j.song)) + " · " + esc(j.line || (j.styles || []).map(styleWord).join(", ")) + " · " + esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s · " + esc((j.lang || "").toUpperCase()) + '</p><p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + " cloud minutes" : "") + "</p></article>";
+      return '<article class="wscard edjob' + (bad ? " bad" : fin ? " done" : "") + '"><p class="edjw">' + esc(j.words) + "</p><p>" + esc(songTitle(j.song)) + " · " + esc(j.line || (j.styles || []).map(styleWord).join(", ")) + " · " + esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s · " + esc((j.lang || "").toUpperCase()) + '</p><p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + (j.for === "mac" ? " minutes on the Mac mini" : " cloud minutes") : "") + "</p></article>";
     }).join("") + "</div>";
   }
 
@@ -263,6 +306,19 @@
     var st = ((state.overview && state.overview.styles) || []).filter(function (x) { return x.key === parts[0]; })[0];
     return (st ? st.label : parts[0]) + (parts[1] ? " (" + parts[1] + ")" : "");
   }
+  function modelWord(key) {
+    var m = ((state.overview && state.overview.models) || []).filter(function (x) { return x.key === key; })[0];
+    return m ? m.label : key === "opus5" ? "Opus 5" : key === "fable5" ? "Fable 5" : key;
+  }
+  /* "the-notebook-2004-1" -> "The Notebook (2004)" (the server's filmWords, short) */
+  function filmWord(slug) {
+    var parts = String(slug || "").toLowerCase().split("-").filter(Boolean), tail = "";
+    for (var i = 1; i < parts.length; i++) {
+      if (/^(19|20)\d\d$/.test(parts[i])) { tail = " (" + parts[i] + ")"; parts.length = i; break; }
+      if (/^s\d{1,2}e\d{1,3}$/.test(parts[i])) { tail = " " + parts[i].toUpperCase(); parts.length = i; break; }
+    }
+    return parts.map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(" ") + tail;
+  }
   function table(title, rows, emptyWord, label) {
     if (!rows || !rows.length) return '<div class="wscard"><h3>' + esc(title) + '</h3><p class="dnone">' + esc(emptyWord || "No decisions yet.") + "</p></div>";
     return '<div class="wscard"><h3>' + esc(title) + '</h3><ul class="edrows">' + rows.map(function (r) {
@@ -273,7 +329,10 @@
     if (!s) return '<p class="ednote">Loading…</p>';
     if (s.error) return '<p class="ednote edwarn">' + esc(s.error) + "</p>";
     var h = '<div class="wscard"><h3>Approved</h3><p class="ednum">' + (s.rate == null ? "—" : esc(s.rate) + "%") + "</p><p>" + esc(s.approved) + " of " + esc(s.total) + " edits in the last 3 months.</p></div>";
-    h += table("By style", s.styles, "", styleWord) + table("By hook", s.hooks) + table("By grade", s.grades);
+    h += table("By style", s.styles, "", styleWord);
+    /* 2 Dec 2026: the Mac mini's edits, by who made them, which reference they copied, and the film */
+    if ((s.models && s.models.length) || mac()) h += table("By model", s.models, "No Mac mini edits decided yet.", modelWord) + table("By reference", s.refs, "No Mac mini edits decided yet.") + table("By film", s.films, "No decisions yet.", filmWord);
+    h += table("By hook", s.hooks) + table("By grade", s.grades);
     if (s.notes && s.notes.length) h += '<div class="wscard"><h3>Your notes</h3><ul class="edrows">' + s.notes.map(function (n) { return "<li><span>" + esc(n.note) + "</span><i>" + esc([n.hook, n.grade].filter(Boolean).join(" · ")) + "</i></li>"; }).join("") + "</ul></div>";
     if (s.reasons && s.reasons.length) h += '<div class="wscard"><h3>Why rejected</h3><ul class="edrows">' + s.reasons.map(function (r) { return "<li><span>" + esc(r.label) + "</span><b>" + esc(r.n) + "</b></li>"; }).join("") + "</ul></div>";
     h += '<div class="wscard"><h3>Spotify taps per farm page</h3>' + (s.pages && s.pages.length
@@ -361,7 +420,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-ereason],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall]");
+    var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-ereason],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew]");
     if (!t) return;
     if (t.hasAttribute("data-ft")) {
       state.tab = t.getAttribute("data-ft") === "edits" ? "edits" : "farm";
@@ -376,6 +435,14 @@
     }
     if (t.hasAttribute("data-etap")) { toggleSound(t.getAttribute("data-etap")); return; }
     if (t.hasAttribute("data-emore")) { state.shown += 12; draw(); return; }
+    if (t.hasAttribute("data-enew")) {
+      if (!state.fresh) return;
+      /* the new list, plus any card decided a moment ago (it keeps its Undo while it can) */
+      var ids = {};
+      state.fresh.forEach(function (x) { ids[x.id] = 1; });
+      var kept = (state.review || []).filter(function (x) { return !ids[x.id] && state.decided[x.id]; });
+      state.review = state.fresh.concat(kept); state.fresh = null; count(); draw(); return;
+    }
     if (t.hasAttribute("data-eall")) {
       if (state.busy) return;
       if (sample()) { t.textContent = "Sample: nothing is saved."; return; }
@@ -422,7 +489,7 @@
     if (sample()) { err.hidden = false; err.textContent = "Sample: nothing is saved."; return; }
     var body = { song: f.elements.song.value, styles: lookStyles(picked(f, "look", "movie-dialogue")), n: parseInt(f.elements.n.value, 10), lang: f.elements.lang.value, seconds: 31,
       tone: picked(f, "tone", ""), footage: f.elements.footage ? f.elements.footage.value : "romance",
-      couple: f.elements.couple ? f.elements.couple.checked : true };
+      couple: f.elements.couple ? f.elements.couple.checked : true, model: picked(f, "model", "opus5") };
     var btn = f.querySelector('button[type="submit"]');
     btn.disabled = true; btn.textContent = "Sending…";
     post("jobs", body).then(function (res) {
@@ -430,11 +497,29 @@
       if (res && res.s === 200 && res.j && res.j.ok) {
         ok.textContent = "Asked for " + body.n + (body.n === 1 ? " edit" : " edits") + ". " + res.j.job.words + ".";
         if (state.overview && state.overview.jobs) state.overview.jobs.unshift(res.j.job);
+        followJobs(res.j.job.id);
         return;
       }
       err.hidden = false; err.textContent = (res && res.j && res.j.error) || "Couldn't send that. Nothing was asked.";
     }, function () { btn.disabled = false; btn.textContent = "Make"; err.hidden = false; err.textContent = "No connection. Nothing was asked."; });
   });
+  /* After Make (2 Dec 2026): the jobs are read every 2 s for 30 s, so "Mac mini picked it up" shows within seconds. */
+  function followJobs(id) {
+    if (state.follow) clearInterval(state.follow);
+    var until = Date.now() + 30000;
+    state.follow = setInterval(function () {
+      if (Date.now() > until || document.hidden) { clearInterval(state.follow); state.follow = 0; return; }
+      once("jobs").then(function (res) {
+        if (!res || res.s !== 200 || !res.j || !state.overview || state.overview.error) return;
+        state.overview.jobs = res.j.jobs;
+        var j = (res.j.jobs || []).filter(function (x) { return x.id === id; })[0], ok = $("edMakeOk");
+        if (j && ok && state.sub === "make") ok.textContent = "Asked for " + j.n + (j.n === 1 ? " edit" : " edits") + ". " + j.words + ".";
+        if (state.sub === "jobs") draw();
+      }, function () {});
+    }, 2000);
+  }
+  /* Review: once a minute while it is on screen, look for new edits (offered, never drawn in by themselves) */
+  setInterval(checkNew, 60000);
   document.addEventListener("hq:ws", applyTab);
   document.addEventListener("hq:refreshed", function () { if (inFarm() && state.tab === "edits" && state.sub !== "review") loadSub(); });
   /* behind another tab or app: the videos stop. Back in front on Review: what is on screen plays again

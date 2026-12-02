@@ -14,7 +14,15 @@
      GET  /api/edits/scores            approve rate per style / hook / grade + taps per farm page
    The cloud worker (Authorization: Bearer EDITS_WORKER_TOKEN; 404 when the token isn't set):
      GET  /api/edits/status?job=<id>   the job to render
-     POST /api/edits/status            { job, state, done, error, edits: [{name, file, preview, recipe}], stock }
+     POST /api/edits/status            { job, state, done, error, note, edits: [{name, file, preview, recipe}], stock }
+                                       (a done/failed job sent state/done/error -> 409, nothing saved)
+   The Mac mini (2 Dec 2026, Plan 1 "Doorbell"; the same key, checked BEFORE Luke's login):
+     POST /api/edits/poll              heartbeat + claim the oldest waiting job stamped for the Mac (one winner)
+                                       -> { ok, mode, job, resume, lastDecisionAt, pollMs, now }
+     GET  /api/edits/decisions?months=1..3   Luke's decisions, newest first, with model, ref, job and final
+   EDITS_WORKER_MODE=mac: Make never starts Cloud Run, the job is stamped for the Mac and queued.
+   EDITS_WAKE_URL (https://ntfy.sh/<topic>): rung after Make (mac mode), decide and undo, with an empty body,
+   through ctx.after (context.waitUntil): it never slows or fails the action. The address is never logged.
 
    Netlify env (Luke adds them): GOOGLE_SA_KEY (already there), EDITS_DRIVE_FOLDER_ID, EDITS_WORKER_TOKEN,
    and for starting the worker EDITS_GCP_PROJECT, EDITS_REGION, EDITS_JOB_NAME. No key is ever logged or
@@ -70,11 +78,29 @@ async function route(req, ctx) {
   const timing = () => [timingPart("blobs", blobs.ms, `${blobs.n} calls`), timingPart("drive", driveTime.ms, `${driveTime.n} calls`), timingPart("total", Date.now() - t0)];
   const send = (data) => reply(req, 200, data, NO_STORE, timing());
 
-  /* the cloud worker */
-  if (sub === "status") {
+  const mode = E.macMode(env) ? "mac" : "cloud";
+  /* the doorbell: after the answer (ctx.after = context.waitUntil), never awaited, never failing anything */
+  const ringLater = (why) => {
+    const url = E.wakeUrl(env);
+    if (!url) return;
+    const p = E.ring(store(), url, ctx.fetch || fetch, why, now).catch(() => {});
+    if (ctx.after) { try { ctx.after(p); } catch {} }
+  };
+
+  /* the worker: the cloud, or the Mac mini (status, poll, decisions all before the login check) */
+  if (sub === "status" || sub === "poll" || sub === "decisions") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
+    if (sub === "poll") {
+      if (req.method !== "POST") return json(405, { error: "Use POST" });
+      return json(200, await E.poll(store(), await readBody(req), now, { mode }));
+    }
+    if (sub === "decisions") {
+      if (req.method !== "GET") return json(405, { error: "Use GET" });
+      const m = parseInt(url.searchParams.get("months") || "3", 10);
+      return json(200, await E.decisionRows(store(), now, Number.isInteger(m) ? Math.min(3, Math.max(1, m)) : 3));
+    }
     if (req.method === "GET") {
       const id = url.searchParams.get("job") || "";
       if (!/^j[a-z0-9]{6,20}$/.test(id)) return json(404, { error: "Unknown job" });
@@ -113,19 +139,28 @@ async function route(req, ctx) {
 
   if (sub === "overview" && req.method === "GET") {
     /* the jobs (the store) and the songs (Drive) are asked for together; it was the jobs, then Drive (30 Nov 2026) */
-    const jobsP = E.listJobs(store());
-    const cloud = !!E.cloudStarter(env, rawKey);
-    if (!ready) return send({ ...notReady, cloud, songs: [], jobs: await jobsP, ...options() });
+    /* 2 Dec 2026: + mode and the Mac light (worker/beat.json and worker/wake.json, read once with the jobs) */
+    const macP = macSide(store(), now);
+    const jobsP = macP.then((m) => E.listJobs(store(), 20, m.o));
+    const cloud = mode === "mac" ? false : !!E.cloudStarter(env, rawKey);
+    const extra = async () => ({ mode, worker: (await macP).worker });
+    if (!ready) return send({ ...notReady, cloud, songs: [], jobs: await jobsP, ...(await extra()), ...options() });
     const [jobs, songs] = await Promise.all([jobsP, E.songsWithTimings(drv, root, TITLES)]);
-    return send({ drive: { ok: true }, cloud, songs, jobs, ...options() });
+    return send({ drive: { ok: true }, cloud, songs, jobs, ...(await extra()), ...options() });
   }
-  if (sub === "jobs" && req.method === "GET") return json(200, { jobs: await E.listJobs(store()) });
+  if (sub === "jobs" && req.method === "GET") return json(200, { jobs: await E.listJobs(store(), 20, (await macSide(store(), now)).o) });
   if (!ready) return json(503, { error: notReady.drive.why, ...notReady });
 
   if (sub === "jobs" && req.method === "POST") {
     const body = await readBody(req);
     const songs = (await E.songsWithTimings(drv, root, TITLES)).map((s) => s.slug);
     const { job } = E.validateJob(body, songs);
+    if (mode === "mac") {
+      /* the Mac mini: Cloud Run is never asked; the job is stamped, queued, and the doorbell rings */
+      const made = await E.createJob(store(), job, now, null, { mac: true });
+      ringLater("make");
+      return json(200, { ok: true, job: E.jobView(made) });
+    }
     const made = await E.createJob(store(), job, now, E.cloudStarter(env, rawKey, ctx.fetch || fetch));
     return json(200, { ok: true, job: E.jobView(made) });
   }
@@ -147,8 +182,8 @@ async function route(req, ctx) {
     if (r.partial) headers["Content-Range"] = "bytes " + r.start + "-" + r.end + "/" + size;
     return new Response(up.body, { status: r.partial ? 206 : 200, headers });
   }
-  if (sub === "decide" && req.method === "POST") return json(200, await E.decide(store(), drv, root, await readBody(req), now));
-  if (sub === "undo" && req.method === "POST") return json(200, await E.undo(store(), drv, await readBody(req), now));
+  if (sub === "decide" && req.method === "POST") { const r = await E.decide(store(), drv, root, await readBody(req), now); ringLater("decide"); return json(200, r); }
+  if (sub === "undo" && req.method === "POST") { const r = await E.undo(store(), drv, await readBody(req), now); ringLater("undo"); return json(200, r); }
   if (sub === "stock" && req.method === "GET") {
     /* the films are counted beside the songs, not after them (30 Nov 2026) */
     const [songs, report, films] = await Promise.all([
@@ -174,6 +209,12 @@ async function route(req, ctx) {
   return json(404, { error: "Not found" });
 }
 
+/* the Mac's last poll and last ring, read once per answer: the light, and the stale rule for the jobs */
+async function macSide(store, now) {
+  const [beat, wake] = await Promise.all([store.get(E.BEAT, { type: "json" }).catch(() => null), store.get(E.WAKE, { type: "json" }).catch(() => null)]);
+  return { worker: E.workerView(beat, wake, now), o: { beat, now } };
+}
+
 /* the same Drive client with every call timed (the methods and their answers are untouched) */
 function watched(drv, m) {
   const out = {};
@@ -182,7 +223,7 @@ function watched(drv, m) {
 }
 
 function options() {
-  return { styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, reasons: E.REASONS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
+  return { styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, reasons: E.REASONS, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
 }
 
 export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production",

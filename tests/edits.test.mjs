@@ -59,8 +59,9 @@ async function call(path, { method = "GET", body, cookie = true, origin = ORIGIN
 test("a job is checked: a song with timings, known styles, 1-50, en/pt/es, 15 or 31 s", () => {
   /* 26 Nov 2026: every job now also carries tone ("" = Mix) and footage ("all" = everything) for the dialogue scenes */
   const ok = E.validateJob({ song: "touchme", styles: ["vibe-wall", "movie-card", "vibe-wall"], n: 12, lang: "pt", seconds: 31 }, ["touchme"]);
-  assert.deepEqual(ok.job, { song: "touchme", styles: ["vibe-wall", "movie-card"], n: 12, lang: "pt", seconds: 31, tone: "", footage: "all" });
-  assert.deepEqual(E.validateJob({ song: "touchme", styles: "vibe-bigword", n: 1 }, ["touchme"]).job, { song: "touchme", styles: ["vibe-bigword"], n: 1, lang: "en", seconds: 15, tone: "", footage: "all" });
+  assert.deepEqual(ok.job, { song: "touchme", styles: ["vibe-wall", "movie-card"], n: 12, lang: "pt", seconds: 31, tone: "", footage: "all", model: "opus5" });
+  /* 2 Dec 2026: every job also carries `model` (Made by, the Mac mini; Opus 5 when not said). Intended. */
+  assert.deepEqual(E.validateJob({ song: "touchme", styles: "vibe-bigword", n: 1 }, ["touchme"]).job, { song: "touchme", styles: ["vibe-bigword"], n: 1, lang: "en", seconds: 15, tone: "", footage: "all", model: "opus5" });
   const no = (b, re) => assert.throws(() => E.validateJob(b, ["touchme"]), (e) => e instanceof E.EditsError && re.test(e.message));
   no({ song: "medaseubody", styles: ["vibe-wall"], n: 2 }, /no timings yet/);
   no({ song: "", styles: ["vibe-wall"], n: 2 }, /Pick a song/);
@@ -95,7 +96,8 @@ test("tone is Mix, Heartbreak or Sensual and footage is Romance films, TV shows 
   const card = E.validateJob({ song: "touchme", styles: ["movie-card"], n: 2, tone: "sensual", footage: "tv" }, ["touchme"]).job;
   assert.equal(card.tone, "");
   assert.equal(card.footage, "tv");
-  assert.deepEqual(job({ tone: "sensual", footage: "tv", lang: "pt" }), { song: "touchme", styles: ["movie-dialogue"], n: 4, lang: "pt", seconds: 31, tone: "sensual", footage: "tv", couple: true });
+  /* 2 Dec 2026: + model (Made by; Opus 5 when not said). Intended. */
+  assert.deepEqual(job({ tone: "sensual", footage: "tv", lang: "pt" }), { song: "touchme", styles: ["movie-dialogue"], n: 4, lang: "pt", seconds: 31, tone: "sensual", footage: "tv", couple: true, model: "opus5" });
   assert.deepEqual(E.STYLES.find((s) => s.key === "movie-dialogue"), { key: "movie-dialogue", label: "Dialogue scene", hint: "one film scene, then the song comes in under it" });
   assert.deepEqual(E.TONES.map((t) => [t.key, t.label]), [["", "Mix"], ["heartbreak", "Heartbreak"], ["sensual", "Sensual"]]);
   assert.deepEqual(E.FOOTAGE.map((f) => [f.key, f.label]), [["romance", "Romance films"], ["tv", "TV shows"], ["all", "Everything"]]);
