@@ -10,15 +10,20 @@
      GET  /api/edits/preview/<fileId>  the 540 px preview, streamed with Range (only ids in the review list)
      POST /api/edits/decide            { id, choice: approve|reject, reason? } (one decision per edit)
      POST /api/edits/undo              { id } (within 10 minutes)
+     POST /api/edits/cancel            { job } (2 Dec 2026): waiting|queued|claimed|rendering -> cancelled; done/failed
+                                       -> 409 code "finished"; again -> 200, nothing written. A job the Mac holds is
+                                       "stopping" until the Mac's ack (mac-worker/CANCEL.md). Needs no Drive.
      GET  /api/edits/stock             unused clips per song (the worker's count) + films waiting
      GET  /api/edits/scores            approve rate per style / hook / grade + taps per farm page
    The cloud worker (Authorization: Bearer EDITS_WORKER_TOKEN; 404 when the token isn't set):
      GET  /api/edits/status?job=<id>   the job to render
      POST /api/edits/status            { job, state, done, error, note, edits: [{name, file, preview, recipe}], stock }
-                                       (a done/failed job sent state/done/error -> 409, nothing saved)
+                                       (a done/failed job sent state/done/error -> 409, nothing saved; a cancelled job
+                                       sent state/done/error/note -> 409 code "cancelled"; { job, stopped: true } = the
+                                       Mac's ack that it has stopped a cancelled job)
    The Mac mini (2 Dec 2026, Plan 1 "Doorbell"; the same key, checked BEFORE Luke's login):
      POST /api/edits/poll              heartbeat + claim the oldest waiting job stamped for the Mac (one winner)
-                                       -> { ok, mode, job, resume, lastDecisionAt, pollMs, now }
+                                       -> { ok, mode, job, resume, cancel: [ids to stop], lastDecisionAt, pollMs, now }
      GET  /api/edits/decisions?months=1..3   Luke's decisions, newest first, with model, ref, job and final
    EDITS_WORKER_MODE=mac: Make never starts Cloud Run, the job is stamped for the Mac and queued.
    EDITS_WAKE_URL (https://ntfy.sh/<topic>): rung after Make (mac mode), decide and undo, with an empty body,
@@ -56,7 +61,7 @@ export async function handleEdits(req, ctx) {
   try {
     return await route(req, ctx);
   } catch (e) {
-    if (e instanceof E.EditsError || e instanceof DriveError) return json(e.status || 400, { error: e.message });
+    if (e instanceof E.EditsError || e instanceof DriveError) return json(e.status || 400, e.code && e instanceof E.EditsError ? { error: e.message, code: e.code } : { error: e.message });
     if (e && e.name === "StaffError") return json(503, { error: e.message });
     console.error("edits failed", e?.name || "Error");
     return json(500, { error: "Something went wrong" });
@@ -149,6 +154,12 @@ async function route(req, ctx) {
     return send({ drive: { ok: true }, cloud, songs, jobs, ...(await extra()), ...options() });
   }
   if (sub === "jobs" && req.method === "GET") return json(200, { jobs: await E.listJobs(store(), 20, (await macSide(store(), now)).o) });
+  /* 2 Dec 2026 (cancel): Luke stops a job started by mistake. The doorbell rings only when the Mac has one to stop. */
+  if (sub === "cancel" && req.method === "POST") {
+    const r = await E.cancelJob(store(), await readBody(req), now);
+    if (r.ring) ringLater("cancel");
+    return json(200, { ok: true, job: E.jobView(r.job, (await macSide(store(), now)).o) });
+  }
   if (!ready) return json(503, { error: notReady.drive.why, ...notReady });
 
   if (sub === "jobs" && req.method === "POST") {

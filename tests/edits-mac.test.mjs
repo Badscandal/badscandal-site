@@ -61,7 +61,7 @@ const throwing = () => { throw new Error("no network in tests"); };
 async function call(path, { method = "GET", body, cookie = true, headers = {}, env, drv, store, fetchImpl, now = NOW, after } = {}) {
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
-  if (cookie && method === "POST") h.origin = ORIGIN;
+  if (cookie && method === "POST" && !h.origin) h.origin = ORIGIN;
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
   const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, drive: drv || fakeDrive(), now: () => now, fetch: fetchImpl || throwing, after, stats: () => memoryDesk() });
   const text = await res.text();
@@ -588,4 +588,341 @@ test("sample: a made-up Mac mini, Mac jobs and scores by model, reference and fi
   assert.ok(ov.jobs.some((j) => /^Mac mini working/.test(j.words)));
   const s = Sample.sampleScores();
   assert.ok(s.models.length && s.refs.length && s.films.length);
+});
+
+/* ---------- cancel (2 Dec 2026, Luke: "add the option to cancel edits, if we trigger the wrong one") ----------
+   mac-worker/CANCEL.md (contract §12): POST /api/edits/cancel {job}, Luke only. waiting|queued|claimed|rendering ->
+   "cancelled" (final). A Mac job a worker holds stays in held, "stopping", until the Mac acks {job, stopped:true}. */
+const cancel = (store, id, o = {}) => call("/api/edits/cancel", { method: "POST", body: { job: id }, store, env: MAC, ...o });
+const queue = (store) => store.get("worker/queue.json", { type: "json" });
+/* a job claimed (and, with rendering, reported on) by the Mac */
+async function claimed(store, { rendering = false } = {}) {
+  const a = await make(store);
+  await poll(store);
+  if (rendering) await status(store, { job: a.j.job.id, state: "rendering", done: 1, note: "rendering edit 2" });
+  return a.j.job.id;
+}
+
+test("cancel: Luke's login only (no cookie 401, the worker key 401, another origin 403); ?sample=1 saves nothing", async () => {
+  const store = memoryDesk();
+  const id = await claimed(store);
+  const before = JSON.stringify([...store._map.entries()]);
+  const none = await call("/api/edits/cancel", { method: "POST", cookie: false, body: { job: id }, store, env: MAC });
+  assert.equal(none.s, 401);
+  assert.deepEqual(none.j, { error: "Not logged in" });
+  const worker = await call("/api/edits/cancel", { method: "POST", cookie: false, headers: AUTH, body: { job: id }, store, env: MAC });
+  assert.equal(worker.s, 401, "the worker key can't cancel");
+  const other = await call("/api/edits/cancel", { method: "POST", headers: { origin: "https://evil.example" }, body: { job: id }, store, env: MAC });
+  assert.equal(other.s, 403);
+  const sample = await call("/api/edits/cancel?sample=1", { method: "POST", body: { job: id }, store, env: MAC });
+  assert.equal(sample.s, 200);
+  assert.equal(sample.j.sample, true);
+  assert.equal(sample.j.ok, false);
+  assert.equal(JSON.stringify([...store._map.entries()]), before, "nothing was written");
+  const get = await call("/api/edits/cancel", { store, env: MAC });
+  assert.equal(get.s, 404, "a GET is not a cancel");
+});
+
+test("cancel: an unknown or bad job is 404; a done or failed job is 409 code finished and nothing is saved", async () => {
+  const store = memoryDesk();
+  for (const bad of ["jnothere123", "../x", "", 5]) {
+    const r = await cancel(store, bad);
+    assert.equal(r.s, 404, String(bad));
+    assert.deepEqual(r.j, { error: "Unknown job." });
+  }
+  const id = await claimed(store);
+  await status(store, { job: id, state: "done", done: 2 });
+  const doneJob = JSON.stringify(await job(store, id));
+  const r = await cancel(store, id);
+  assert.equal(r.s, 409, r.text);
+  assert.deepEqual(r.j, { error: "That job is finished and can't be cancelled.", code: "finished" });
+  assert.equal(JSON.stringify(await job(store, id)), doneJob);
+  const f = await claimed(store);
+  await status(store, { job: f, state: "failed", error: "oops" });
+  const rf = await cancel(store, f);
+  assert.equal(rf.s, 409);
+  assert.equal(rf.j.code, "finished");
+  assert.equal((await job(store, f)).state, "failed");
+});
+
+test("cancel a waiting job: cancelled, not stopping, out of the queue, never claimed, no ring, the card says Cancelled", async () => {
+  const store = memoryDesk(), later = [], rings = [];
+  const a = await make(store, { now: NOW - 2000 });
+  const r = await cancel(store, a.j.job.id, { env: MAC_WAKE, fetchImpl: async (u, i) => { rings.push(i); return new Response(""); }, after: (p) => later.push(p) });
+  assert.equal(r.s, 200, r.text);
+  assert.equal(r.j.ok, true);
+  assert.equal(r.j.job.state, "cancelled");
+  assert.equal(r.j.job.stopping, false);
+  assert.equal(r.j.job.words, "Cancelled");
+  const kept = await job(store, a.j.job.id);
+  assert.equal(kept.state, "cancelled");
+  assert.equal(kept.cancelledAt, new Date(NOW).toISOString());
+  assert.equal(kept.updatedAt, new Date(NOW).toISOString());
+  assert.equal(kept.stopping, false);
+  assert.deepEqual(await queue(store), { waiting: [], held: [], owners: {} });
+  await Promise.all(later);
+  assert.equal(rings.length, 0, "nobody needs telling about a job that never started");
+  const p = await poll(store, { sweep: true });
+  assert.equal(p.j.job, null);
+  assert.deepEqual(p.j.cancel, [], "cancel is always a list");
+  assert.equal((await job(store, a.j.job.id)).state, "cancelled");
+});
+
+test("cancel a claimed or rendering job: stopping, stays held, the doorbell rings once (empty, why cancel) and a failed ring never fails it", async () => {
+  for (const rendering of [false, true]) {
+    const store = memoryDesk(), later = [], rings = [];
+    const id = await claimed(store, { rendering });
+    const r = await cancel(store, id, { env: MAC_WAKE, now: NOW + 5000, fetchImpl: async (u, init) => { rings.push({ u: String(u), init }); return new Response("{}", { status: 200 }); }, after: (p) => later.push(p) });
+    assert.equal(r.s, 200, r.text);
+    assert.equal(r.j.job.state, "cancelled");
+    assert.equal(r.j.job.stopping, true);
+    assert.equal(r.j.job.words, "Cancelling… the Mac mini is stopping it");
+    assert.deepEqual(await queue(store), { waiting: [], held: [id], owners: { [id]: "mac-mini" } }, "held: that is how the Mac is told");
+    assert.equal(later.length, 1);
+    await Promise.all(later);
+    assert.equal(rings.length, 1);
+    assert.equal(rings[0].u, WAKE);
+    assert.equal(rings[0].init.body, "");
+    assert.deepEqual(await store.get("worker/wake.json", { type: "json" }), { at: NOW + 5000, ok: true, status: 200, why: "cancel" });
+  }
+  const store = memoryDesk(), later = [];
+  const id = await claimed(store);
+  const r = await cancel(store, id, { env: MAC_WAKE, fetchImpl: throwing, after: (p) => later.push(p) });
+  assert.equal(r.s, 200, r.text);
+  await Promise.all(later);
+  assert.equal((await store.get("worker/wake.json", { type: "json" })).ok, false);
+  assert.equal((await job(store, id)).state, "cancelled");
+});
+
+test("cancel twice: the second answers 200 with the job as it is and writes nothing", async () => {
+  const base = memoryDesk();
+  const id = await claimed(base);
+  const first = await cancel(base, id);
+  assert.equal(first.s, 200);
+  const writes = [];
+  const store = { ...base, async setJSON(k, v, o) { writes.push(k); return base.setJSON(k, v, o); } };
+  const again = await cancel(store, id, { now: NOW + 60000 });
+  assert.equal(again.s, 200, again.text);
+  assert.equal(again.j.ok, true);
+  assert.equal(again.j.job.state, "cancelled");
+  assert.equal(again.j.job.cancelledAt, new Date(NOW).toISOString(), "the first cancel's time");
+  assert.deepEqual(writes, [], "no write");
+});
+
+test("poll: the Mac is told cancel:[id] (not resume), claims nothing while it is there, and the id stays held; another worker is not told", async () => {
+  const store = memoryDesk();
+  const id = await claimed(store);
+  const next = await make(store, { now: NOW + 1000 });
+  await cancel(store, id);
+  const p = await poll(store, { free: true });
+  assert.equal(p.s, 200, p.text);
+  assert.deepEqual(p.j.cancel, [id]);
+  assert.equal(p.j.job, null, "never handed back to resume");
+  assert.equal(p.j.resume, false);
+  assert.equal((await job(store, next.j.job.id)).state, "waiting", "no claim while a cancel is unanswered");
+  assert.deepEqual((await queue(store)).held, [id]);
+  const other = await poll(store, { worker: "mac-mini-2", free: false });
+  assert.deepEqual(other.j.cancel, [], "only the worker holding it is told");
+  assert.deepEqual((await queue(store)).held, [id], "another worker's poll never drops it");
+  const again = await poll(store, { free: true, sweep: true });
+  assert.deepEqual(again.j.cancel, [id], "told again until it acks");
+});
+
+test("poll: the claim branch never drops a held cancelled job that is still stopping", async () => {
+  /* the held read sees it still waiting (a poll reserved it), then it is claimed and cancelled before this poll's claim */
+  const base = memoryDesk();
+  const id = await claimed(base);
+  await cancel(base, id);
+  const real = await job(base, id);
+  let stale = true;
+  const store = { ...base, async get(k, o) {
+    if (stale && k === "jobs/" + id + ".json") { stale = false; return { ...real, state: "waiting", worker: undefined, stopping: undefined }; }
+    return base.get(k, o);
+  } };
+  const p = await poll(store, { free: true });
+  assert.equal(p.s, 200, p.text);
+  assert.equal(p.j.job, null);
+  assert.deepEqual((await queue(base)).held, [id], "still held: the Mac must still hear it");
+  assert.deepEqual((await queue(base)).owners, { [id]: "mac-mini" });
+  assert.deepEqual((await poll(base)).j.cancel, [id]);
+});
+
+test("status on a cancelled job: state, done, error or note -> 409 code cancelled, nothing saved; edits alone are saved", async () => {
+  const store = memoryDesk();
+  const id = await claimed(store, { rendering: true });
+  await cancel(store, id);
+  const before = JSON.stringify(await job(store, id));
+  for (const body of [{ state: "rendering" }, { state: "done", done: 2 }, { done: 2 }, { error: "oops" }, { note: "rendering edit 3" }, { state: "failed", edits: [{ name: NAME, file: F.main, recipe: RECIPE }] }]) {
+    const r = await status(store, { job: id, ...body });
+    assert.equal(r.s, 409, JSON.stringify(body));
+    assert.deepEqual(r.j, { error: "That job was cancelled.", code: "cancelled" });
+  }
+  assert.equal(await store.get("edit/" + NAME + ".json"), null, "edits in a refused body are not saved");
+  assert.equal(JSON.stringify(await job(store, id)), before);
+  const late = await status(store, { job: id, edits: [{ name: NAME, file: F.main, preview: F.prev, recipe: RECIPE }] });
+  assert.equal(late.s, 200, late.text);
+  assert.ok(await store.get("edit/" + NAME + ".json"));
+  const kept = await job(store, id);
+  assert.deepEqual(kept.edits, [NAME]);
+  assert.equal(kept.state, "cancelled");
+  assert.equal(kept.stopping, true, "edits alone are not the ack");
+  /* the GET still shows it */
+  const g = await call("/api/edits/status?job=" + id, { cookie: false, headers: AUTH, store });
+  assert.equal(g.j.job.state, "cancelled");
+});
+
+test("the Mac's ack {job, stopped:true}: stopping false, stoppedAt, leaves held, the next poll claims the next job; a second ack changes nothing", async () => {
+  const store = memoryDesk();
+  const id = await claimed(store, { rendering: true });
+  const next = await make(store, { now: NOW + 1000 });
+  await status(store, { job: id, edits: [{ name: NAME, file: F.main, preview: F.prev, recipe: RECIPE }] });
+  await cancel(store, id);
+  const ack = await status(store, { job: id, stopped: true }, { now: NOW + 9000 });
+  assert.equal(ack.s, 200, ack.text);
+  const kept = await job(store, id);
+  assert.equal(kept.state, "cancelled");
+  assert.equal(kept.stopping, false);
+  assert.equal(kept.stoppedAt, new Date(NOW + 9000).toISOString());
+  assert.equal(kept.beatAt, new Date(NOW + 9000).toISOString());
+  assert.equal(ack.j.job.words, "Cancelled · 1 edit already in Review");
+  assert.deepEqual((await queue(store)).held, []);
+  const p = await poll(store, { free: true });
+  assert.deepEqual(p.j.cancel, []);
+  assert.equal(p.j.job.id, next.j.job.id, "free again: the next job is claimed");
+  const writes = [];
+  const wrapped = { ...store, async setJSON(k, v, o) { writes.push(k); return store.setJSON(k, v, o); } };
+  const twice = await status(wrapped, { job: id, stopped: true }, { now: NOW + 20000 });
+  assert.equal(twice.s, 200);
+  assert.deepEqual(writes, [], "a repeated ack writes nothing");
+  /* with edits already delivered, the ack may carry them */
+  const s2 = memoryDesk();
+  const id2 = await claimed(s2, { rendering: true });
+  await cancel(s2, id2);
+  const withEdits = await status(s2, { job: id2, stopped: true, edits: [{ name: NAME, file: F.main, preview: F.prev, recipe: RECIPE }] });
+  assert.equal(withEdits.s, 200, withEdits.text);
+  assert.deepEqual((await job(s2, id2)).edits, [NAME]);
+  assert.equal((await job(s2, id2)).stopping, false);
+});
+
+test("an ack on a job that isn't cancelled writes nothing", async () => {
+  const base = memoryDesk();
+  const id = await claimed(base, { rendering: true });
+  const before = JSON.stringify(await job(base, id));
+  const writes = [];
+  const store = { ...base, async setJSON(k, v, o) { writes.push(k); return base.setJSON(k, v, o); } };
+  const r = await status(store, { job: id, stopped: true }, { now: NOW + 5000 });
+  assert.equal(r.s, 200, r.text);
+  assert.deepEqual(writes, []);
+  assert.equal(JSON.stringify(await job(base, id)), before);
+  assert.equal("stoppedAt" in (await job(base, id)), false);
+});
+
+test("cancel and claim at the same moment: either the claim never happens, or the Mac holds it and is told", async () => {
+  for (let i = 0; i < 6; i++) {
+    const store = memoryDesk();
+    const a = await make(store);
+    const [p, c] = await Promise.all(i % 2 ? [poll(store), cancel(store, a.j.job.id)] : [cancel(store, a.j.job.id), poll(store)].reverse());
+    assert.equal(c.s, 200, c.text);
+    assert.equal(p.s, 200, p.text);
+    const j = await job(store, a.j.job.id), q = await queue(store);
+    assert.equal(j.state, "cancelled");
+    if (j.stopping) {
+      assert.equal(j.worker, "mac-mini");
+      assert.deepEqual(q.held, [a.j.job.id]);
+      assert.deepEqual((await poll(store)).j.cancel, [a.j.job.id]);
+    } else {
+      assert.deepEqual(q.held, []);
+      assert.deepEqual(q.waiting, []);
+      const again = await poll(store);
+      assert.equal(again.j.job, null);
+      assert.deepEqual(again.j.cancel, []);
+    }
+  }
+  /* cancel first: the claim skips it. claim first: the cancel says stopping */
+  const s1 = memoryDesk();
+  const a = await make(s1);
+  await cancel(s1, a.j.job.id);
+  assert.equal((await poll(s1)).j.job, null);
+  assert.equal((await job(s1, a.j.job.id)).worker, undefined);
+  const s2 = memoryDesk();
+  const id = await claimed(s2);
+  assert.equal((await cancel(s2, id)).j.job.stopping, true);
+});
+
+test("sweep: a stopping held id stays; a cancelled id left in waiting is dropped", async () => {
+  const store = memoryDesk();
+  const id = await claimed(store);
+  await cancel(store, id);
+  const w = await make(store, { now: NOW + 1000 });
+  await cancel(store, w.j.job.id);
+  await store.setJSON("worker/queue.json", { waiting: [w.j.job.id], held: [id], owners: { [id]: "mac-mini" } });
+  const p = await poll(store, { free: false, sweep: true });
+  assert.equal(p.s, 200, p.text);
+  assert.deepEqual(await queue(store), { waiting: [], held: [id], owners: { [id]: "mac-mini" } });
+  /* a cancelled held job that is not stopping leaves held like a finished one */
+  await store.setJSON("jobs/" + id + ".json", { ...(await job(store, id)), stopping: false });
+  await poll(store, { free: false });
+  assert.deepEqual((await queue(store)).held, []);
+});
+
+test("the jobs card words for a cancelled job: Cancelling…, Cancelled · stopped when back (Mac stale), Cancelled · N edits already in Review", () => {
+  const base = { id: "jabcdef1", for: "mac", n: 10, total: 10, done: 3, styles: ["movie-dialogue"], state: "cancelled", worker: "mac-mini" };
+  const fresh = { beat: { at: NOW - 9 * 60000 }, now: NOW }, quiet = { beat: { at: NOW - 10 * 60000 - 1 }, now: NOW };
+  assert.equal(E.jobWords({ ...base, stopping: true }, fresh), "Cancelling… the Mac mini is stopping it");
+  assert.equal(E.jobWords({ ...base, stopping: true }, quiet), "Cancelled · the Mac mini stops it when it is back");
+  assert.equal(E.jobWords({ ...base, stopping: true }, { beat: null, now: NOW }), "Cancelled · the Mac mini stops it when it is back");
+  assert.equal(E.jobWords({ ...base, stopping: true }), "Cancelling… the Mac mini is stopping it", "without o the stale rule isn't applied");
+  assert.equal(E.jobWords({ ...base, stopping: false }, fresh), "Cancelled");
+  assert.equal(E.jobWords({ ...base, stopping: false, edits: ["a"] }, fresh), "Cancelled · 1 edit already in Review");
+  assert.equal(E.jobWords({ ...base, stopping: false, edits: ["a", "b"] }, quiet), "Cancelled · 2 edits already in Review");
+  assert.equal(E.jobWords({ ...base, for: undefined, stopping: false }), "Cancelled", "a cloud job too");
+});
+
+test("a queued cloud job can be cancelled; a late cloud status is 409 cancelled; without mac mode (or Drive) the cancel route still works and nothing else changes", async () => {
+  const store = memoryDesk();
+  const old = await E.createJob(store, { song: "touchme", styles: ["movie-dialogue"], n: 2, lang: "en", seconds: 31, model: "opus5" }, NOW - 60000);
+  await status(store, { job: old.id, state: "queued" });
+  assert.equal((await job(store, old.id)).state, "queued");
+  const r = await cancel(store, old.id, { env: envOf({ GOOGLE_SA_KEY: "", EDITS_DRIVE_FOLDER_ID: "" }) });
+  assert.equal(r.s, 200, r.text);
+  assert.equal(r.j.job.state, "cancelled");
+  assert.equal(r.j.job.stopping, false);
+  assert.equal(r.j.job.words, "Cancelled");
+  const late = await status(store, { job: old.id, state: "rendering", done: 1 });
+  assert.equal(late.s, 409);
+  assert.equal(late.j.code, "cancelled");
+  /* a waiting cloud job, no mac mode: no queue file appears */
+  const c = await make(store, { env: envOf() });
+  const rc = await cancel(store, c.j.job.id, { env: envOf() });
+  assert.equal(rc.s, 200, rc.text);
+  assert.equal(rc.j.job.state, "cancelled");
+  assert.equal(await store.get("worker/queue.json"), null);
+  /* a finished job leaves the 409 for the status call unchanged */
+  const s2 = memoryDesk();
+  const d = await claimed(s2);
+  await status(s2, { job: d, state: "done", done: 2 });
+  assert.deepEqual((await status(s2, { job: d, state: "rendering" })).j, { error: "That job is finished and can't be reopened." });
+});
+
+test("HQ page: a Cancel button on open jobs with an inline confirm (Yes, cancel / Keep it), no button on finished ones, the jobs followed after", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const jobs = js.slice(js.indexOf("function jobsHtml"), js.indexOf("function onlyScenes")); /* the card and its buttons (jobActs) */
+  assert.match(jobs, /data-ejcancel/);
+  assert.match(jobs, /waiting\|queued\|claimed\|rendering/);
+  assert.match(jobs, /cancelled/, "a cancelled card gets the finished look");
+  assert.match(js, /Cancel this job\? Edits already in Review stay\./);
+  assert.match(js, /Yes, cancel/);
+  assert.match(js, /Keep it/);
+  assert.match(js, /post\("cancel", \{ job: /);
+  assert.doesNotMatch(js, /window\.confirm|[^.\w]confirm\(/, "an inline confirm, never the browser's");
+  const yes = js.slice(js.indexOf("function cancelJob"), js.indexOf("\n  function ", js.indexOf("function cancelJob") + 10));
+  assert.match(yes, /followJobs\(/);
+  assert.match(yes, /Sample: nothing is saved\./);
+});
+
+test("sample: one cancelled job", () => {
+  const jobs = Sample.sampleJobs(NOW);
+  const c = jobs.filter((j) => j.state === "cancelled");
+  assert.equal(c.length, 1);
+  assert.match(c[0].words, /^Cancelled/);
 });
