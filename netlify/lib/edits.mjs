@@ -83,6 +83,9 @@ export function cleanNote(v) {
   return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX);
 }
 export const UNDO_MS = 10 * 60 * 1000;
+/* A decision is "final" (the Mac learns from it) a minute after the undo window closes: an undo let in at 9:59
+   still has its Drive moves (3 x 9 s at most) to make before the decision is gone. Undo refuses from 10:00 on. */
+export const FINAL_MS = UNDO_MS + 60 * 1000;
 export const LOW_STOCK = 30;
 export const MAX_EDITS = 50;
 export const FOLDERS = { songs: "0 Songs", movies: "0 Clips/Movies", review: "1 Review", approved: "2 Approved", rejected: "9 Rejected", machine: "8 Machine files" };
@@ -158,7 +161,11 @@ export async function createJob(store, input, now, start, { mac = false } = {}) 
   if (mac) job.for = "mac";
   await store.setJSON("jobs/" + job.id + ".json", job);
   if (mac) {
-    await mutate(store, QUEUE, null, (d) => { const q = normQueue(d); if (!q.waiting.includes(job.id)) q.waiting.push(job.id); q.waiting.sort(); return { replace: q }; });
+    /* The job is saved: a queue that can't be written now never turns that into "Nothing was saved" (Luke would
+       press Make again and get the edits twice). The sweep (worker start, then every 5 minutes) queues it. */
+    try {
+      await mutate(store, QUEUE, null, (d) => { const q = normQueue(d); if (!q.waiting.includes(job.id)) q.waiting.push(job.id); q.waiting.sort(); return { replace: q }; });
+    } catch { job.queueLater = true; }
     return job;
   }
   if (start) {
@@ -296,7 +303,7 @@ export async function workerUpdate(store, body, now) {
     });
     /* a Mac job that has just finished leaves the queue's "held" */
     if (job && wasOpen && finished(job) && job.for === "mac") {
-      await mutate(store, QUEUE, null, (d) => { const q = normQueue(d); q.held = q.held.filter((x) => x !== job.id); q.waiting = q.waiting.filter((x) => x !== job.id); return { replace: q }; });
+      await mutate(store, QUEUE, null, (d) => { const q = normQueue(d); unheld(q, job.id); q.waiting = q.waiting.filter((x) => x !== job.id); return { replace: q }; });
     }
   }
   return { ok: true, saved: saved.length, job: job ? jobView(job) : null };
@@ -336,13 +343,21 @@ export const QUEUE = "worker/queue.json", BEAT = "worker/beat.json", SIGNAL = "w
 export const POLL_MS = 30000;
 const JOB_ID_RE = /^j[a-z0-9]{6,20}$/;
 const WORKER_RE = /^[a-z0-9-]{1,40}$/;
+/* owners = { <held id>: <worker> }: who reserved it. The reservation is made in the queue's own write-if-unchanged,
+   so one worker never holds two unfinished jobs (contract §4 step 5), even when its polls overlap. */
 function normQueue(d) {
   const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string" && JOB_ID_RE.test(x)))] : []);
-  return { waiting: ids(d && d.waiting).sort(), held: ids(d && d.held) };
+  const held = ids(d && d.held), raw = d && d.owners && typeof d.owners === "object" && !Array.isArray(d.owners) ? d.owners : {};
+  const owners = {};
+  for (const id of held) if (typeof raw[id] === "string" && WORKER_RE.test(raw[id])) owners[id] = raw[id];
+  return { waiting: ids(d && d.waiting).sort().filter((id) => !held.includes(id)), held, owners };
 }
+const unheld = (x, id) => { x.held = x.held.filter((h) => h !== id); delete x.owners[id]; };
 /* One plain line: no control characters, no paths, at most 120 characters. */
 export function cleanLine(v, max = 120) {
-  return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/(^|\s)(?:~|\.{1,2})?\/\S*/g, "$1…").replace(/\s+/g, " ").trim().slice(0, max);
+  /* a path with spaces in its folder names ("/Users/x/Claude Works/Edit Machine/a.aep") goes whole: from where it
+     starts to its last "/" and the name after it; then any other path-like word */
+  return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/(^|\s)(?:~|\.{1,2})?\/[^\n]*\/\S*/g, "$1…").replace(/(^|\s)(?:~|\.{1,2})?\/\S*/g, "$1…").replace(/\s+/g, " ").trim().slice(0, max);
 }
 export const macMode = (env) => env("EDITS_WORKER_MODE") === "mac";
 
@@ -367,18 +382,31 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
   await store.setJSON(BEAT, cleanBeat(b, worker, now));
   if (b.sweep === true) await sweepQueue(store);
   let job = null, resume = false;
-  /* 1. its own unfinished job comes back (even when it says it isn't free); finished or missing ones leave held */
-  const q = normQueue(await store.get(QUEUE, { type: "json" }).catch(() => null));
+  /* 1. its own unfinished job comes back (even when it says it isn't free); finished or missing ones leave held.
+     A job that can't be READ is never taken for missing: the poll fails (503) and the next one tries again. */
+  const q = normQueue(await readOrFail(store, QUEUE));
   const gone = [];
   for (const id of q.held) {
-    const j = await store.get("jobs/" + id + ".json", { type: "json" }).catch(() => null);
+    const j = await readOrFail(store, "jobs/" + id + ".json");
     if (!j || finished(j)) { gone.push(id); continue; }
     if (!job && j.worker === worker && (j.state === "claimed" || j.state === "rendering")) { job = j; resume = true; }
   }
-  if (gone.length) await mutate(store, QUEUE, null, (d) => { const x = normQueue(d); x.held = x.held.filter((id) => !gone.includes(id)); return { replace: x }; });
-  /* 2. claim: the oldest waiting id; the job's own write-if-unchanged lets only one poll win it */
+  if (gone.length) await mutate(store, QUEUE, null, (d) => { const x = normQueue(d); for (const id of gone) unheld(x, id); return { replace: x }; });
+  /* 2. claim. The queue is the lock: one write-if-unchanged moves the oldest waiting id to held under this worker's
+     name, and refuses while this worker already holds one (then that one is answered). The job's own
+     write-if-unchanged then claims it; a job that turns out not to be claimable leaves held again. */
   for (let tries = 0; !job && b.free === true && tries < 5; tries++) {
-    const id = normQueue(await store.get(QUEUE, { type: "json" }).catch(() => null)).waiting[0];
+    const id = await mutate(store, QUEUE, null, (d) => {
+      const x = normQueue(d);
+      const mine = x.held.find((h) => x.owners[h] === worker);
+      if (mine) return { skip: true, value: mine };
+      const next = x.waiting[0];
+      if (!next) return { skip: true, value: null };
+      x.waiting = x.waiting.filter((w) => w !== next);
+      x.held.push(next);
+      x.owners[next] = worker;
+      return { replace: x, value: next };
+    });
     if (!id) break;
     let mine = null;
     const won = await mutate(store, "jobs/" + id + ".json", null, (j) => {
@@ -387,31 +415,46 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
       Object.assign(j, { state: "claimed", worker, claimedAt: iso, beatAt: iso, attempts: (Number.isInteger(j.attempts) ? j.attempts : 0) + 1, updatedAt: iso });
       return { value: j };
     });
+    if (won) { job = won; break; }
+    if (mine) { job = mine; resume = true; break; } /* the same worker won it a moment ago in another call */
+    /* not claimable: missing, finished, not for the Mac, or (an old queue) someone else's: held says who has it */
+    const j = await readOrFail(store, "jobs/" + id + ".json");
     await mutate(store, QUEUE, null, (d) => {
       const x = normQueue(d);
       x.waiting = x.waiting.filter((w) => w !== id);
-      if ((won || mine) && !x.held.includes(id)) x.held.push(id);
+      if (j && !finished(j) && WORKER_RE.test(String(j.worker || "")) && (j.state === "claimed" || j.state === "rendering")) {
+        if (!x.held.includes(id)) x.held.push(id);
+        x.owners[id] = j.worker;
+      } else unheld(x, id);
       return { replace: x };
     });
-    if (won) job = won;
-    else if (mine) { job = mine; resume = true; } /* the same worker won it a moment ago in another call */
   }
   const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
   return { ok: true, mode, job, resume, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now };
 }
 
-/* The newest 20 jobs: a Mac job still waiting but missing from the queue goes back in. */
+/* The newest 20 jobs: a Mac job still waiting but missing from the queue goes back in. A held id whose job is
+   still waiting (a poll reserved it, then died before the claim) goes back to waiting. */
 async function sweepQueue(store) {
   const keys = ((await store.list({ prefix: "jobs/" })).blobs || []).map((x) => x.key).sort().reverse().slice(0, 20);
   const jobs = (await Promise.all(keys.map((k) => store.get(k, { type: "json" }).catch(() => null)))).filter((j) => j && j.for === "mac" && j.state === "waiting" && JOB_ID_RE.test(String(j.id)));
-  if (!jobs.length) return;
+  const q = normQueue(await readOrFail(store, QUEUE));
+  const stuck = (await Promise.all(q.held.map((id) => store.get("jobs/" + id + ".json", { type: "json" }).catch(() => null))))
+    .filter((j) => j && j.for === "mac" && j.state === "waiting").map((j) => j.id);
+  if (!jobs.length && !stuck.length) return;
   await mutate(store, QUEUE, null, (d) => {
     const x = normQueue(d);
-    const missing = jobs.map((j) => j.id).filter((id) => !x.waiting.includes(id) && !x.held.includes(id));
-    if (!missing.length) return { skip: true, value: null };
+    const back = stuck.filter((id) => x.held.includes(id));
+    for (const id of back) unheld(x, id);
+    const missing = [...new Set([...jobs.map((j) => j.id), ...back])].filter((id) => !x.waiting.includes(id) && !x.held.includes(id));
+    if (!missing.length && !back.length) return { skip: true, value: null };
     x.waiting = [...x.waiting, ...missing].sort();
     return { replace: x };
   });
+}
+/* absent -> null; a store that fails -> 503 (never "absent") */
+async function readOrFail(store, key) {
+  try { return await store.get(key, { type: "json" }); } catch { fail("The edits store couldn't be read just now. Try again.", 503); }
 }
 
 /* The Mac light for the page: online = a poll in the last 90 s. Worked out here, never stored. */
@@ -451,7 +494,7 @@ async function signal(store, now) {
 }
 
 /* GET /api/edits/decisions: every decision of the last 1-3 months, newest first, with what the Mac learns from.
-   `final` = past the 10-minute undo. No file ids, no paths. */
+   `final` = past the 10-minute undo and a minute more (FINAL_MS). No file ids, no paths. */
 export async function decisionRows(store, now, months = 3) {
   const rows = (await decisionLog(store, now, months)).filter((d) => d && typeof d.id === "string");
   const str = (v) => (v == null ? "" : String(v));
@@ -460,7 +503,7 @@ export async function decisionRows(store, now, months = 3) {
     model: str(d.model), ref: str(d.ref), job: str(d.job), song: str(d.song), style: str(d.style), variant: str(d.variant), hook: str(d.hook), grade: str(d.grade),
     film: str(d.film), scene: str(d.scene), tone: str(d.tone), caption: str(d.caption),
     land: d.land ?? null, S: d.S ?? null, U: d.U ?? null, duration: d.duration ?? null,
-    at: Number(d.at) || 0, final: now - (Number(d.at) || 0) >= UNDO_MS,
+    at: Number(d.at) || 0, final: now - (Number(d.at) || 0) >= FINAL_MS,
   })).sort((a, b) => b.at - a.at);
   const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
   return { rows: out, now, undoMinutes: UNDO_MS / 60000, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null };
@@ -621,7 +664,7 @@ export async function undo(store, drv, body, now) {
   if (!NAME_RE.test(id)) fail("Which edit?");
   const rec = await store.get("decision/" + id + ".json", { type: "json" }).catch(() => null);
   if (!rec) fail("Nothing to undo.", 404);
-  if (now - rec.at > UNDO_MS) fail("Too late to undo: that was more than 10 minutes ago.", 409);
+  if (!(now - rec.at < UNDO_MS)) fail("Too late to undo: that was more than 10 minutes ago.", 409);
   const moves = Array.isArray(rec.moves) && rec.moves.length ? rec.moves : (rec.files || []).map((f) => [f, rec.to]);
   for (const [f, to] of moves) await drv.move(f, rec.from, to);
   await store.delete("decision/" + id + ".json");

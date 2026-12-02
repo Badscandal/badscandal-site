@@ -6,7 +6,7 @@
    2 Dec 2026 (the Mac mini worker, Plan 1 "Doorbell"): when the overview says mode "mac", Make shows the Mac mini
    light, a "Made by" choice (Opus 5 ticked, Fable 5, Half and half), Claude's login warning and the estimate in
    minutes on the Mac mini; after Make the jobs are read every 2 s for 30 s. Review checks for new edits once a
-   minute and only offers them ("N new edits · tap to load"); the card never names the model (Luke judges blind).
+   minute (only while HQ has the focus and was touched in the last 5 minutes) and only offers them ("N new edits · tap to load"); the card never names the model (Luke judges blind).
    How it's learning gains By model, By reference and By film. */
 (function () {
   "use strict";
@@ -170,8 +170,13 @@
     var n = newCount();
     return n ? '<button type="button" class="copybtn ednew" data-enew="1">' + n + (n === 1 ? " new edit · tap to load" : " new edits · tap to load") + "</button>" : "";
   }
+  /* Each check is a function call + a Drive list (Plan 1's call budget), so it runs only while HQ has the focus
+     and Luke touched it in the last 5 minutes: a window left open behind others asks nothing. */
+  var lastTouch = Date.now();
+  ["pointerdown", "keydown", "wheel", "touchstart", "focus"].forEach(function (ev) { window.addEventListener(ev, function () { lastTouch = Date.now(); }, { passive: true, capture: true }); });
   function checkNew() {
     if (!shown() || state.sub !== "review" || !Array.isArray(state.review) || sample()) return;
+    if (!document.hasFocus() || Date.now() - lastTouch > 5 * 60000) return;
     once("review").then(function (res) {
       if (!res || res.s !== 200 || !res.j || !res.j.items) return;
       state.fresh = res.j.items;

@@ -111,7 +111,7 @@ test("mac mode: Make never calls Cloud Run, stamps the job for the Mac and queue
   assert.equal(r.j.job.words, "Waiting for the Mac mini");
   assert.equal(r.j.job.minutes, 150);
   assert.equal(r.j.job.model, "opus5");
-  assert.deepEqual(await store.get("worker/queue.json", { type: "json" }), { waiting: [r.j.job.id], held: [] });
+  assert.deepEqual(await store.get("worker/queue.json", { type: "json" }), { waiting: [r.j.job.id], held: [], owners: {} });
   assert.equal(E.macMinutes(1), 30);
   assert.equal(E.macMinutes(2), 30);
   assert.equal(E.macMinutes(3), 45);
@@ -185,7 +185,7 @@ test("a poll writes the heartbeat, claims the oldest waiting Mac job and says wh
   assert.equal(beat.claudeLoginDays, 29);
   assert.equal(beat.note.includes("/Users"), false, "no paths in the note");
   assert.equal("extra" in beat, false, "only known fields");
-  assert.deepEqual(await store.get("worker/queue.json", { type: "json" }), { waiting: [b.j.job.id], held: [a.j.job.id] });
+  assert.deepEqual(await store.get("worker/queue.json", { type: "json" }), { waiting: [b.j.job.id], held: [a.j.job.id], owners: { [a.j.job.id]: "mac-mini" } });
   /* one job at a time: the next poll gives the same job back, it never claims the second */
   const again = await poll(store, { free: true });
   assert.equal(again.j.job.id, a.j.job.id);
@@ -242,6 +242,92 @@ test("a job that wasn't stamped for the Mac is never claimed, and the sweep puts
   const swept = await poll(store, { sweep: true });
   assert.equal(swept.j.job.id, lost.id);
   assert.equal((await poll(store, { sweep: true })).j.resume, true, "a sweep never queues a claimed job again");
+});
+
+/* Review 2 Dec 2026: a slow poll and the worker's retry overlapping must never hand one worker a second job */
+test("one job at a time even when two polls of the same worker overlap: the second never claims the next job", async () => {
+  const base = memoryDesk();
+  const a = await make(base, { now: NOW - 3000 });
+  const b = await make(base, { now: NOW - 2000 });
+  /* P2 reads the queue (nothing held yet), then P1 runs to the end and claims A, then P2 carries on */
+  let first = true, p1 = null;
+  const store = { ...base, async get(k, o) {
+    if (first && k === "worker/queue.json") { first = false; const before = await base.get(k, o); p1 = await poll(base); return before; }
+    return base.get(k, o);
+  } };
+  const p2 = await poll(store);
+  assert.equal(p1.j.job.id, a.j.job.id);
+  assert.equal(p2.s, 200, p2.text);
+  assert.equal(p2.j.job.id, a.j.job.id, "the job it already holds, never B");
+  assert.equal(p2.j.resume, true);
+  assert.equal((await job(base, b.j.job.id)).state, "waiting");
+  const q = await base.get("worker/queue.json", { type: "json" });
+  assert.deepEqual(q.held, [a.j.job.id]);
+  assert.deepEqual(q.waiting, [b.j.job.id]);
+  /* another worker still takes B */
+  const other = await poll(base, { worker: "mac-mini-2" });
+  assert.equal(other.j.job.id, b.j.job.id);
+});
+
+test("a held job that can't be read is never dropped: the poll answers 503 and the next poll gives it back", async () => {
+  const base = memoryDesk();
+  const a = await make(base);
+  assert.equal((await poll(base)).j.job.id, a.j.job.id);
+  let fails = 1;
+  const store = { ...base, async get(k, o) {
+    if (fails && k === "jobs/" + a.j.job.id + ".json") { fails--; throw new Error("502 from the store"); }
+    return base.get(k, o);
+  } };
+  const bad = await poll(store);
+  assert.equal(bad.s, 503, bad.text);
+  assert.deepEqual((await base.get("worker/queue.json", { type: "json" })).held, [a.j.job.id], "still held");
+  const again = await poll(store, { sweep: true });
+  assert.equal(again.j.job.id, a.j.job.id);
+  assert.equal(again.j.resume, true);
+});
+
+test("Make: a queue that can't be written never says Nothing was saved once the job is saved; the sweep queues it", async () => {
+  const base = memoryDesk();
+  const store = { ...base, async setJSON(k, v, o) { if (k === "worker/queue.json") return { modified: false }; return base.setJSON(k, v, o); } };
+  const r = await make(store);
+  assert.equal(r.s, 200, r.text);
+  assert.doesNotMatch(r.text, /Nothing was saved/);
+  const keys = (await base.list({ prefix: "jobs/" })).blobs;
+  assert.equal(keys.length, 1);
+  const p = await poll(base, { sweep: true });
+  assert.equal(p.j.job.id, r.j.job.id);
+});
+
+test("a held job left waiting (a poll that died between the reservation and the claim) goes back to waiting on a sweep", async () => {
+  const store = memoryDesk();
+  const a = await make(store);
+  await store.setJSON("worker/queue.json", { waiting: [], held: [a.j.job.id], owners: { [a.j.job.id]: "mac-mini-9" } });
+  assert.equal((await poll(store)).j.job, null);
+  const p = await poll(store, { sweep: true });
+  assert.equal(p.j.job.id, a.j.job.id);
+  assert.equal(p.j.job.worker, "mac-mini");
+});
+
+test("undo and final agree: undo refused from exactly 10 minutes on; a row is final only a minute later", async () => {
+  const store = memoryDesk(), drv = fakeDrive();
+  const d = await call("/api/edits/decide", { method: "POST", body: { id: NAME, choice: "approve" }, store, drv });
+  assert.equal(d.s, 200, d.text);
+  const at10 = await call("/api/edits/decisions", { cookie: false, headers: AUTH, store, now: NOW + E.UNDO_MS });
+  assert.equal(at10.j.rows[0].final, false, "not final while an undo let in just before 10:00 may still be moving files");
+  assert.ok(E.FINAL_MS >= E.UNDO_MS + 30000);
+  const late = await call("/api/edits/undo", { method: "POST", body: { id: NAME }, store, drv, now: NOW + E.UNDO_MS });
+  assert.equal(late.s, 409, late.text);
+  const fin = await call("/api/edits/decisions", { cookie: false, headers: AUTH, store, now: NOW + E.FINAL_MS });
+  assert.equal(fin.j.rows[0].final, true);
+});
+
+test("a note keeps no path, even one with spaces in its folder names", () => {
+  const out = E.cleanLine("render failed /Users/someone/Desktop/Made Up Folder/Some Machine/AE Things/clip.aep at frame 3");
+  assert.equal(out.includes("/"), false, out);
+  assert.equal(/Folder|Machine|AE Things|clip\.aep/.test(out), false, out);
+  assert.match(out, /^render failed …/);
+  assert.equal(E.cleanLine("2 of 10 done"), "2 of 10 done");
+  assert.equal(E.cleanLine("idle ~/x/y"), "idle …");
 });
 
 /* ---------- status ---------- */
@@ -455,7 +541,7 @@ test("decisions: behind the worker key, newest first, with name, model, referenc
   assert.equal(r.j.now, NOW + 60000);
   assert.equal(r.j.undoMinutes, 10);
   assert.equal(r.j.lastDecisionAt, NOW);
-  const later = await call("/api/edits/decisions?months=1", { cookie: false, headers: AUTH, store, now: NOW + E.UNDO_MS });
+  const later = await call("/api/edits/decisions?months=1", { cookie: false, headers: AUTH, store, now: NOW + E.FINAL_MS });
   assert.deepEqual(later.j.rows.map((x) => [x.name, x.final]), [[NAME, true]], "months=1 reads this month only");
   /* undo: the row is gone, the signal moves */
   const u = await call("/api/edits/undo", { method: "POST", body: { id: NAME }, store, drv, now: NOW + 120000 });
@@ -482,6 +568,10 @@ test("HQ page: Made by (Opus 5 ticked), the Mac mini light, Claude's login warni
   assert.match(js, /new edits · tap to load|new edit · tap to load/);
   for (const t of ["By model", "By reference", "By film"]) assert.ok(js.includes(t), t);
   assert.match(js, /when the Mac mini has made them/);
+  /* the minute's check runs only while HQ has the focus and Luke touched it in the last 5 minutes */
+  const check = js.slice(js.indexOf("function checkNew"), js.indexOf("\n  function ", js.indexOf("function checkNew") + 10));
+  assert.match(check, /document\.hasFocus\(\)/);
+  assert.match(check, /lastTouch/);
   /* after Make the jobs are read every 2 s for 30 s */
   assert.match(js, /2000/);
   assert.match(js, /30000/);
