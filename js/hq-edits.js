@@ -16,7 +16,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab";
-  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", whyOther: false, fresh: null, follow: 0, jcancel: "", jbusy: "" };
+  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", whyOther: false, fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null };
   var observer = null;
 
   function esc(s) {
@@ -308,8 +308,11 @@
 
   /* Cancel (2 Dec 2026): only on an open job, and it asks first (inline, never the browser's own box) */
   function jobActs(j) {
-    if (!/^(waiting|queued|claimed|rendering)$/.test(j.state || "")) return "";
-    var id = esc(j.id), err = '<p class="ferr" data-jerr="' + id + '" hidden></p>';
+    /* a cancel that failed keeps its words in state.jerr, so the 2 s follow and hq:refreshed redraws keep them
+       (and a job that has just finished still says why it wasn't cancelled) */
+    var said = state.jerr && state.jerr.id === j.id ? state.jerr.text : "";
+    var id = esc(j.id), err = '<p class="ferr" data-jerr="' + id + '"' + (said ? ">" + esc(said) : " hidden>") + "</p>";
+    if (!/^(waiting|queued|claimed|rendering)$/.test(j.state || "")) return said ? err : "";
     if (state.jbusy === j.id) return '<p class="edq">Cancelling…</p>' + err;
     if (state.jcancel === j.id) {
       return '<p class="edq">Cancel this job? Edits already in Review stay.</p><div class="edacts"><button type="button" class="edno" data-ejyes="' + id + '">Yes, cancel</button>' +
@@ -455,8 +458,8 @@
       draw(); loadSub(); return;
     }
     if (t.hasAttribute("data-etap")) { toggleSound(t.getAttribute("data-etap")); return; }
-    if (t.hasAttribute("data-ejcancel")) { state.jcancel = t.getAttribute("data-ejcancel"); draw(); return; }
-    if (t.hasAttribute("data-ejkeep")) { state.jcancel = ""; draw(); return; }
+    if (t.hasAttribute("data-ejcancel")) { state.jcancel = t.getAttribute("data-ejcancel"); state.jerr = null; draw(); return; }
+    if (t.hasAttribute("data-ejkeep")) { state.jcancel = ""; state.jerr = null; draw(); return; }
     if (t.hasAttribute("data-ejyes")) { cancelJob(t.getAttribute("data-ejyes")); return; }
     if (t.hasAttribute("data-emore")) { state.shown += 12; draw(); return; }
     if (t.hasAttribute("data-enew")) {
@@ -530,12 +533,11 @@
   /* Yes, cancel: the answer's words go on the card at once, then the jobs are followed (Cancelling… -> Cancelled) */
   function cancelJob(id) {
     function shownErr(text) {
-      state.jbusy = ""; if (state.sub === "jobs") draw();
-      var p = document.querySelector('[data-jerr="' + id + '"]');
-      if (p) { p.hidden = false; p.textContent = text; }
+      state.jbusy = ""; state.jerr = { id: id, text: text };
+      if (state.sub === "jobs") draw();
     }
     if (sample()) { state.jcancel = ""; shownErr("Sample: nothing is saved."); return; }
-    state.jcancel = ""; state.jbusy = id; if (state.sub === "jobs") draw();
+    state.jcancel = ""; state.jbusy = id; state.jerr = null; if (state.sub === "jobs") draw();
     post("cancel", { job: id }).then(function (res) {
       if (res && res.s === 200 && res.j && res.j.ok && res.j.job) {
         state.jbusy = "";

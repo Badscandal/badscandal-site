@@ -771,6 +771,49 @@ test("status on a cancelled job: state, done, error or note -> 409 code cancelle
   assert.equal(g.j.job.state, "cancelled");
 });
 
+/* review fix (2 Dec 2026): an older worker meets the cancel as a 409, goes quiet and never acks. Without an escape
+   hatch the queue stayed blocked for good ("Cancelling…" forever, nothing else claimed). */
+test("poll: an idle poll (free, no job) from the stopping job's worker, STOP_GRACE_MS after the cancel, is its ack and the next job is claimed", async () => {
+  const store = memoryDesk();
+  const id = await claimed(store, { rendering: true });
+  const next = await make(store, { now: NOW + 1000 });
+  await cancel(store, id, { now: NOW + 2000 });
+  const t0 = NOW + 2000;
+  /* still busy (not free, or still on the job): told, nothing claimed, however long it takes */
+  for (const body of [{ free: false, job: id }, { free: true, job: id }, { free: false }]) {
+    const p = await poll(store, { ...body, sweep: true }, { now: t0 + 24 * 3600 * 1000 });
+    assert.deepEqual(p.j.cancel, [id], JSON.stringify(body));
+    assert.equal(p.j.job, null);
+  }
+  /* idle, but the cancel is fresh: told again, no claim (the ack has time to arrive) */
+  const fresh = await poll(store, { free: true }, { now: t0 + E.STOP_GRACE_MS - 1 });
+  assert.deepEqual(fresh.j.cancel, [id]);
+  assert.equal(fresh.j.job, null);
+  assert.equal((await job(store, id)).stopping, true);
+  /* another worker's idle poll is not this worker's ack */
+  const other = await poll(store, { worker: "mac-mini-2", free: false }, { now: t0 + 3600 * 1000 });
+  assert.deepEqual(other.j.cancel, []);
+  assert.equal((await job(store, id)).stopping, true);
+  /* idle and old enough: that is the ack; it leaves held and the same poll claims the next job */
+  const at = t0 + E.STOP_GRACE_MS;
+  const p = await poll(store, { free: true }, { now: at });
+  assert.equal(p.s, 200, p.text);
+  assert.deepEqual(p.j.cancel, []);
+  assert.equal(p.j.job && p.j.job.id, next.j.job.id, "the queue moves again");
+  const kept = await job(store, id);
+  assert.equal(kept.state, "cancelled");
+  assert.equal(kept.stopping, false);
+  assert.equal(kept.stoppedAt, new Date(at).toISOString());
+  assert.deepEqual((await queue(store)).held, [next.j.job.id]);
+  /* the card stops saying Cancelling… */
+  const list = await call("/api/edits/jobs", { store, env: MAC, now: at + 1000 });
+  assert.equal(list.j.jobs.find((j) => j.id === id).words, "Cancelled");
+  /* a late real ack from a new worker changes nothing and is not an error */
+  const ack = await status(store, { job: id, stopped: true }, { now: at + 5000 });
+  assert.equal(ack.s, 200, ack.text);
+  assert.equal((await job(store, id)).stoppedAt, new Date(at).toISOString());
+});
+
 test("the Mac's ack {job, stopped:true}: stopping false, stoppedAt, leaves held, the next poll claims the next job; a second ack changes nothing", async () => {
   const store = memoryDesk();
   const id = await claimed(store, { rendering: true });
@@ -918,6 +961,28 @@ test("HQ page: a Cancel button on open jobs with an inline confirm (Yes, cancel 
   const yes = js.slice(js.indexOf("function cancelJob"), js.indexOf("\n  function ", js.indexOf("function cancelJob") + 10));
   assert.match(yes, /followJobs\(/);
   assert.match(yes, /Sample: nothing is saved\./);
+});
+
+test("HQ page: a failed cancel keeps its words through a redraw (state.jerr), even when the job has just finished", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const src = js.slice(js.indexOf("function jobActs"), js.indexOf("function onlyScenes"));
+  const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const state = { jcancel: "", jbusy: "", jerr: { id: "jaaaaaaa1", text: "That job is finished and can't be cancelled." } };
+  const jobActs = new Function("state", "esc", src + "\nreturn jobActs;")(state, esc);
+  const done = jobActs({ id: "jaaaaaaa1", state: "done" });
+  assert.match(done, /data-jerr="jaaaaaaa1">That job is finished and can&#?\w*;?t be cancelled\.|data-jerr="jaaaaaaa1">That job is finished and can't be cancelled\./);
+  assert.doesNotMatch(done, /hidden/);
+  assert.match(jobActs({ id: "jaaaaaaa1", state: "rendering" }), /data-jerr="jaaaaaaa1">.*can't be cancelled/);
+  assert.equal(jobActs({ id: "jbbbbbbb2", state: "done" }), "", "another finished card: nothing");
+  assert.match(jobActs({ id: "jbbbbbbb2", state: "waiting" }), /data-jerr="jbbbbbbb2" hidden>/);
+  state.jerr = null;
+  assert.equal(jobActs({ id: "jaaaaaaa1", state: "done" }), "");
+  /* the error lives in state, not only in the DOM; Cancel / Keep it / Yes clear it */
+  const yes = js.slice(js.indexOf("function cancelJob"), js.indexOf("function followJobs"));
+  assert.match(yes, /state\.jerr = \{ id: id, text: text \}/);
+  assert.doesNotMatch(yes, /querySelector\('\[data-jerr/);
+  assert.match(js, /data-ejcancel"\)\) \{[^}]*state\.jerr = null/);
+  assert.match(js, /data-ejkeep"\)\) \{[^}]*state\.jerr = null/);
 });
 
 test("sample: one cancelled job", () => {

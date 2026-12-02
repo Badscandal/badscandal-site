@@ -420,9 +420,21 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
      A job that can't be READ is never taken for missing: the poll fails (503) and the next one tries again. */
   const q = normQueue(await readOrFail(store, QUEUE));
   const gone = [], cancel = [];
+  /* the Mac says it is free and holds no job: whatever it was told to stop has stopped */
+  const idle = b.free === true && !b.job;
   for (const id of q.held) {
     const j = await readOrFail(store, "jobs/" + id + ".json");
-    /* 2 Dec 2026 (cancel): a cancelled job the Mac still has to stop stays held; its own worker is told */
+    /* 2 Dec 2026 (cancel): a cancelled job the Mac still has to stop stays held; its own worker is told.
+       Escape hatch (mac-worker/CANCEL.md §4): an older worker never acks (it meets the 409 and goes quiet), so once
+       the cancel is STOP_GRACE_MS old, an idle poll from that worker counts as its ack and the queue moves again. */
+    if (stopping(j) && j.worker === worker && idle && now - Date.parse(j.cancelledAt || "") >= STOP_GRACE_MS) {
+      const done = await mutate(store, "jobs/" + id + ".json", null, (x) => {
+        if (!stopping(x) || x.worker !== worker) return { skip: true, value: null };
+        Object.assign(x, { stopping: false, stoppedAt: iso, stoppedBy: "idle poll", updatedAt: iso });
+        return { value: x };
+      });
+      if (done) { gone.push(id); continue; }
+    }
     if (stopping(j)) { if (j.worker === worker) cancel.push(id); continue; }
     if (!j || finished(j)) { gone.push(id); continue; }
     if (!job && j.worker === worker && (j.state === "claimed" || j.state === "rendering")) { job = j; resume = true; }
@@ -472,6 +484,8 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
   const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
   return { ok: true, mode, job, resume, cancel, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now };
 }
+/* an idle poll (free, no job) from the worker of a job cancelled this long ago counts as its ack */
+export const STOP_GRACE_MS = 2 * 60 * 1000;
 /* a cancelled Mac job whose worker hasn't said it has stopped */
 const stopping = (j) => cancelled(j) && j.stopping === true && WORKER_RE.test(String(j.worker || ""));
 
