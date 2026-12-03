@@ -14,12 +14,19 @@
    for 30 s so "Cancelling…" turns into "Cancelled" by itself. Edits already in Review stay.
    2 Dec 2026 (Luke: "remove all the options for why we reject it we must only type why"): Reject opens one box,
    "Why? (be specific: which moment, what's wrong)", and can't be sent empty. Approve stays one tap; "Approve with a
-   note" opens an optional "What did you like?" box. Up to 1000 characters. No preset reason buttons anywhere. */
+   note" opens an optional "What did you like?" box. Up to 1000 characters. No preset reason buttons anywhere.
+   3 Dec 2026 (Luke: "no bots will ever take anything from the google drive folder"): a fourth tab, Ready to post. The
+   Mac mini uploads every approved edit into HQ, stripped of every tag (mac-worker/READY-TO-POST.md); here Luke watches
+   its preview, taps Download (the file comes in 3 MiB pieces, the most a function can answer, checked against its
+   sha256), then "Save to phone" (the share sheet with the file, so it lands in Photos; a plain download where the
+   phone can't share files), then answers "Saved to your phone?". Yes hides it at once and, after a 2-minute Undo, HQ
+   deletes it and moves its Drive files to 3 Used. Make (same day): Song, Style type (Romantic first: Look, Tone,
+   Genre, Couple only), Language, How many, Made by. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab";
-  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null };
+  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {} };
   var observer = null;
   var NOTE_MIN = 5; /* the server's NOTE_MIN (netlify/lib/edits.mjs): a reject needs a few words */
 
@@ -101,6 +108,7 @@
       drawOverview();
     }).catch(function () { state.overview = { error: "No connection. Try again in a moment." }; drawOverview(); });
     loadSub();
+    if (state.sub !== "ready") loadPosts(); /* the count on the Ready to post tab */
   }
   function loadSub() {
     var sub = state.sub;
@@ -110,16 +118,18 @@
         function () { if (!state.review) { state.review = { error: "No connection. Try again in a moment." }; if (state.sub === "review") draw(); } });
       once("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : null; if (state.sub === "review") learnPatch(); }, function () {});
     }
+    if (sub === "ready") loadPosts();
     if (sub === "jobs") once("jobs").then(function (res) { if (res && res.s === 200 && state.overview && !state.overview.error) { state.overview.jobs = res.j.jobs; } if (state.sub === "jobs") draw(); }, function () {});
   }
 
   /* ---------- drawing ---------- */
-  var SUBS = [["review", "Review"], ["make", "Make"], ["jobs", "Jobs"]];
+  var SUBS = [["review", "Review"], ["ready", "Ready to post"], ["make", "Make"], ["jobs", "Jobs"]];
   /* the three tabs and the notes above the list */
   function topHtml() {
     var ov = state.overview;
     var h = '<div class="edsubs" role="tablist" aria-label="Edits">' + SUBS.map(function (s) {
-      return '<button type="button" role="tab" data-esub="' + s[0] + '" aria-selected="' + (state.sub === s[0]) + '">' + esc(s[1]) + "</button>";
+      var n = s[0] === "ready" ? readyCount() : 0;
+      return '<button type="button" role="tab" data-esub="' + s[0] + '" aria-selected="' + (state.sub === s[0]) + '">' + esc(s[1]) + (n ? ' <span class="edcount">' + n + "</span>" : "") + "</button>";
     }).join("") + "</div>";
     if (sample()) h += '<p class="ednote">Sample: made-up edits, no video, nothing is saved.</p>';
     if (ov && ov.drive && !ov.drive.ok) h += '<p class="ednote edwarn">' + esc(ov.drive.why) + "</p>";
@@ -131,9 +141,9 @@
     if (!body) return;
     stopVideos();
     var ov = state.overview;
-    body.innerHTML = '<div id="edTop">' + topHtml() + '</div><div id="edMain">' + (state.sub === "review" ? reviewHtml() : state.sub === "make" ? makeHtml(ov) : jobsHtml(ov)) + "</div>";
+    body.innerHTML = '<div id="edTop">' + topHtml() + '</div><div id="edMain">' + (state.sub === "review" ? reviewHtml() : state.sub === "ready" ? readyHtml() : state.sub === "make" ? makeHtml(ov) : jobsHtml(ov)) + "</div>";
     if (state.sub === "review") watchVideos(body);
-    if (state.sub === "make") estimate();
+    if (state.sub === "make") { applyType($("edMake")); estimate(); }
   }
   /* 30 Nov 2026 (speed): the overview landed. With the list of edits already on the page only the notes above
      it are drawn again: drawing the whole side again made every preview a new <video>, so a video that was
@@ -242,40 +252,57 @@
     if (head) head.textContent = headText();
   }
 
-  /* Make (28 Nov 2026): movie dialogue edits only. Song, how many, look (30 Nov), tone, genre (romance first), language. */
+  /* Make (3 Dec 2026, Luke): Song, Style type, Language, How many, Made by. A style type brings its own options
+     (Romantic: Look, Tone, Genre, Couple only); types that aren't ready show as "coming soon" and can't be picked. */
+  var TYPES_DEFAULT = [{ key: "romantic", label: "Romantic", ready: true, hint: "a film couple talking, then the song comes in under it", styles: ["movie-dialogue", "movie-glow"], options: ["look", "tone", "footage", "couple"] }];
+  function styleTypes() { var t = state.overview && state.overview.styleTypes; return t && t.length ? t : TYPES_DEFAULT; }
   function makeHtml(ov) {
     if (!ov) return '<p class="ednote">Loading…</p>';
     if (ov.error) return "";
     var songs = ov.songs || [];
     if (!songs.length) return '<div class="wscard"><p>No song is ready yet. A song can be made once its folder in Drive has <b>timings.json</b> (0 Songs/&lt;song&gt;/).</p></div>';
-    var genres = ov.footage || [];
+    var genres = ov.footage || [], types = styleTypes();
     var first = genres.some(function (g) { return g.key === "romance"; }) ? "romance" : (genres[0] && genres[0].key);
-    var h = '<form class="wscard edmake" id="edMake"><h3>Make movie edits</h3>';
+    var firstType = (types.filter(function (t) { return t.ready; })[0] || {}).key;
+    var h = '<form class="wscard edmake" id="edMake"><h3>Make edits</h3>';
     if (ov.mode === "mac") h += macLight(ov);
     h += '<label>Song<select name="song">' + songs.map(function (s) { return '<option value="' + esc(s.slug) + '">' + esc(s.title) + "</option>"; }).join("") + "</select></label>";
-    h += '<label>How many<input name="n" type="number" inputmode="numeric" min="1" max="' + esc(ov.maxEdits || 50) + '" value="10"></label>';
-    h += '<fieldset class="edchoice"><legend>Look</legend>' + LOOKS.map(function (l, i) {
+    h += '<fieldset class="edchoice"><legend>Style type</legend>' + types.map(function (t) {
+      return '<label class="edcheck' + (t.ready ? "" : " edsoon") + '"><input type="radio" name="type" value="' + esc(t.key) + '"' + (t.key === firstType ? " checked" : "") + (t.ready ? "" : " disabled") + "><span>" + esc(t.label) + (t.ready ? "" : " · coming soon") + "</span></label>";
+    }).join("") + '<p class="ednote edsmall" id="edTypeHint"></p><p class="ednote edsmall">More styles are coming.</p></fieldset>';
+    /* Romantic's options (data-eopt: shown only when the picked type lists it) */
+    h += '<fieldset class="edchoice" data-eopt="look"><legend>Look</legend>' + LOOKS.map(function (l, i) {
       return '<label class="edcheck"><input type="radio" name="look" value="' + esc(l[0]) + '"' + (i === 0 ? " checked" : "") + "><span>" + esc(l[1]) + "</span></label>";
     }).join("") + '<p class="ednote edsmall">Full screen: the scene fills the screen, glowing words, cut on the beat. Both takes turns.</p></fieldset>';
-    h += '<fieldset class="edchoice"><legend>Tone</legend>' + (ov.tones || []).map(function (t, i) {
+    h += '<fieldset class="edchoice" data-eopt="tone"><legend>Tone</legend>' + (ov.tones || []).map(function (t, i) {
       return '<label class="edcheck"><input type="radio" name="tone" value="' + esc(t.key) + '"' + (i === 0 ? " checked" : "") + "><span>" + esc(t.label) + "</span></label>";
     }).join("") + '<p class="ednote edsmall">Mix takes turns: heartbreak, then sensual.</p></fieldset>';
-    h += '<label>Genre<select name="footage">' + genres.map(function (g) {
+    h += '<label data-eopt="footage">Genre<select name="footage">' + genres.map(function (g) {
       return '<option value="' + esc(g.key) + '"' + (g.key === first ? " selected" : "") + ">" + esc(g.label) + "</option>";
     }).join("") + "</select></label>";
-    h += '<label>Language<select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '">' + esc(l.label) + "</option>"; }).join("") + "</select></label>";
     /* 1 Dec 2026 (Luke): "sometimes it's just talk with friends": only scenes of the couple talking to each other */
-    h += '<label class="edcheck"><input type="checkbox" name="couple" checked><span>Couple only</span></label>' +
-      '<p class="ednote edsmall">Only scenes where the couple talk to each other, and that make sense on their own.</p>';
+    h += '<div data-eopt="couple"><label class="edcheck"><input type="checkbox" name="couple" checked><span>Couple only</span></label>' +
+      '<p class="ednote edsmall">Only scenes where the couple talk to each other, and that make sense on their own.</p></div>';
+    h += '<label>Language<select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '">' + esc(l.label) + "</option>"; }).join("") + "</select></label>";
+    h += '<label>How many<input name="n" type="number" inputmode="numeric" min="1" max="' + esc(ov.maxEdits || 50) + '" value="10"></label>';
     /* 2 Dec 2026: who makes them on the Mac mini (one edit = one model; Half and half takes turns) */
     if (ov.mode === "mac") h += '<fieldset class="edchoice"><legend>Made by</legend>' + (ov.models || []).map(function (m) {
       return '<label class="edcheck"><input type="radio" name="model" value="' + esc(m.key) + '"' + (m.key === "opus5" ? " checked" : "") + "><span>" + esc(m.label) + "</span></label>";
     }).join("") + '<p class="ednote edsmall">Half and half takes turns: Opus 5, then Fable 5.</p></fieldset>';
     h += '<p class="edest" id="edEst"></p>';
     if (!ov.cloud && ov.mode !== "mac") h += '<p class="ednote">The cloud worker isn\'t switched on yet: a job waits for it.</p>';
-    h += '<button class="sendbtn" type="submit"' + (sample() || (ov.drive && !ov.drive.ok) ? " disabled" : "") + ">Make</button>";
+    h += '<button class="sendbtn" type="submit"' + (sample() || (ov.drive && !ov.drive.ok) || !firstType ? " disabled" : "") + ">Make</button>";
     h += '<p class="ferr" id="edMakeErr" hidden></p><p class="fok" id="edMakeOk" role="status"></p></form>';
     return h;
+  }
+  function pickedType(f) { var k = picked(f, "type", ""); return styleTypes().filter(function (t) { return t.key === k; })[0] || null; }
+  /* the picked type's options are shown, the others hidden (and not sent) */
+  function applyType(f) {
+    if (!f) return;
+    var t = pickedType(f), opts = (t && t.options) || [];
+    [].forEach.call(f.querySelectorAll("[data-eopt]"), function (el) { el.hidden = opts.indexOf(el.getAttribute("data-eopt")) < 0; });
+    var hint = $("edTypeHint");
+    if (hint) hint.textContent = t && t.hint ? t.label + ": " + t.hint + "." : "";
   }
   /* The Mac mini light (2 Dec 2026): offline after 90 s without a poll (the server works it out). */
   function hm(ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
@@ -374,6 +401,148 @@
     return h;
   }
 
+  /* ---------- Ready to post (3 Dec 2026) ---------- */
+  function readyCount() { return Array.isArray(state.posts && state.posts.items) ? state.posts.items.filter(function (it) { return !gone(it.id); }).length : 0; }
+  function gone(id) { var d = state.dl[id]; return !!(d && d.phase === "saved"); }
+  function loadPosts() {
+    once("posts").then(function (res) {
+      if (res && res.s === 200 && res.j && res.j.items) {
+        state.posts = res.j;
+        /* a "Yes" from this page stays shown with its Undo until its time is up */
+        (res.j.saving || []).forEach(function (x) { if (!state.dl[x.id] && x.canUndo) state.dl[x.id] = { phase: "saved", undoUntil: x.undoUntil, line: x.line }; });
+      } else if (!state.posts) state.posts = { error: (res && res.j && res.j.error) || "Couldn't read Ready to post." };
+      var top = $("edTop"); if (top) top.innerHTML = topHtml();
+      if (state.sub === "ready") drawReady();
+    }, function () { if (!state.posts) { state.posts = { error: "No connection. Try again in a moment." }; if (state.sub === "ready") drawReady(); } });
+  }
+  function drawReady() { var m = $("edMain"); if (m && state.sub === "ready") m.innerHTML = readyHtml(); var top = $("edTop"); if (top) top.innerHTML = topHtml(); }
+  function mb(n) { return (Math.round((Number(n) || 0) / 104857.6) / 10) + " MB"; }
+  function readyHtml() {
+    var p = state.posts;
+    if (!p) return '<p class="ednote">Loading…</p>';
+    if (p.error) return '<p class="ednote edwarn">' + esc(p.error) + "</p>";
+    var h = '<p class="edhead">Approved edits, clean of any tags, newest first. Download, save to your phone, post by hand.</p>';
+    var saved = Object.keys(state.dl).filter(function (id) { return state.dl[id].phase === "saved"; });
+    h += saved.map(function (id) {
+      var d = state.dl[id], left = Math.max(0, Math.ceil(((d.undoUntil || 0) - Date.now()) / 60000));
+      return '<div class="wscard edsaved"><p class="edstate">✓ Saved to your phone' + (d.line ? " · " + esc(d.line) : "") + "</p>" +
+        (left > 0 ? '<p class="dmeta">It leaves HQ in ' + left + (left === 1 ? " minute" : " minutes") + ', and its Drive files move to 3 Used.</p><button type="button" class="copybtn" data-pundo="' + esc(id) + '"' + (d.busy ? " disabled" : "") + ">Undo</button>" : '<p class="dmeta">Gone from HQ.</p>') +
+        '<p class="ferr" data-perr="' + esc(id) + '"' + (d.err ? ">" + esc(d.err) : " hidden>") + "</p></div>";
+    }).join("");
+    (p.saving || []).forEach(function (x) { if (x.tidyError && !state.dl[x.id]) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
+    var items = (p.items || []).filter(function (it) { return !gone(it.id); });
+    if (!items.length) h += '<div class="wscard"><p>Nothing ready to post. An approved edit lands here about 15 minutes after you approve it (once its 10-minute undo is over), when the Mac mini has uploaded it.</p></div>';
+    else h += '<div class="edgrid">' + items.map(postCard).join("") + "</div>";
+    if (p.coming) h += '<p class="ednote">' + esc(p.coming) + (p.coming === 1 ? " more is" : " more are") + " on the way from the Mac mini.</p>";
+    return h;
+  }
+  function postCard(it) {
+    var id = esc(it.id);
+    var vid = it.preview && !sample() ? '<video controls playsinline preload="none" src="' + esc(api("posts/" + encodeURIComponent(it.id) + "/preview")) + '"></video>' : '<div class="edblank">' + (sample() ? "Sample: no video" : "No preview") + "</div>";
+    return '<article class="edcard edpost" id="post-' + id + '"><div class="edvid">' + vid + "</div>" +
+      '<p class="edline">' + esc(it.title || it.song || "") + (it.line ? " · " + esc(it.line) : "") + '</p><p class="dmeta">' + esc(it.fileName) + " · " + esc(mb(it.size)) + " · ready " + esc(when(new Date(it.readyAt).toISOString())) + "</p>" +
+      '<div class="edfoot" data-pfoot="' + id + '">' + postActs(it) + '</div><p class="ferr" data-perr="' + id + '" hidden></p></article>';
+  }
+  /* Download -> (pieces) -> Save to phone -> Saved to your phone? Yes / Not yet */
+  function postActs(it) {
+    var d = state.dl[it.id], id = esc(it.id);
+    if (!d) return '<div class="edacts"><button type="button" class="edok" data-pdl="' + id + '">Download</button></div>';
+    if (d.phase === "loading") return '<p class="edq">Downloading… ' + esc(d.got || 0) + " of " + esc(it.chunks) + "</p>";
+    if (d.phase === "file") return '<div class="edacts"><button type="button" class="edok" data-psave="' + id + '">Save to phone</button></div><button type="button" class="edlikebtn" data-pfile="' + id + '">Download as a file instead</button>' + (d.note ? '<p class="dmeta">' + esc(d.note) + "</p>" : "");
+    if (d.phase === "ask") return '<p class="edq">Saved to your phone?</p><div class="edacts"><button type="button" class="edok" data-pyes="' + id + '"' + (d.busy ? " disabled" : "") + ">" + (d.busy ? "Saving…" : "Yes") + '</button><button type="button" class="copybtn" data-pnot="' + id + '">Not yet</button></div>';
+    return "";
+  }
+  function patchPost(id) {
+    var it = postItem(id), foot = document.querySelector('[data-pfoot="' + id + '"]');
+    if (it && foot) foot.innerHTML = postActs(it);
+  }
+  function postItem(id) { return ((state.posts && state.posts.items) || []).filter(function (x) { return x.id === id; })[0] || null; }
+  function postErr(id, text) { var p = document.querySelector('[data-perr="' + id + '"]'); if (p) { p.hidden = !text; p.textContent = text || ""; } }
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  /* one 401 is retried once after 600 ms, like HQ.getJSON: a phone sometimes drops the cookie on a single call */
+  function fetchPiece(id, i, tries, re401) {
+    return fetch(api("posts/" + encodeURIComponent(id) + "/part/" + i), { credentials: "same-origin", cache: "no-store" }).then(function (r) {
+      if (r.status === 404) throw new Error("gone");
+      if (r.status === 401 && !re401) return new Promise(function (ok) { setTimeout(ok, 600); }).then(function () { return fetchPiece(id, i, tries, 1); });
+      if (r.status === 401) throw new Error("login");
+      if (!r.ok) throw new Error("http");
+      return r.arrayBuffer();
+    }).catch(function (e) { if (tries > 1 && e.message !== "gone" && e.message !== "login") return fetchPiece(id, i, tries - 1); throw e; });
+  }
+  /* the pieces one after another (one function answer each), put together and checked against size and sha256 */
+  function download(id) {
+    var it = postItem(id);
+    if (!it) return;
+    if (sample()) { postErr(id, "Sample: there is no video to download."); return; }
+    var d = state.dl[id] = { phase: "loading", got: 0 }, parts = [];
+    postErr(id, ""); patchPost(id);
+    var i = 0;
+    (function next() {
+      if (i >= it.chunks) return Promise.resolve();
+      return fetchPiece(id, i, 3).then(function (ab) { parts.push(ab); d.got = ++i; patchPost(id); return next(); });
+    })().then(function () {
+      var blob = new Blob(parts, { type: "video/mp4" });
+      parts = null;
+      if (blob.size !== it.size) throw new Error("size");
+      if (!(window.crypto && crypto.subtle && blob.arrayBuffer)) return blob;
+      return blob.arrayBuffer().then(function (ab) { return crypto.subtle.digest("SHA-256", ab); }).then(function (h) { if (hex(h) !== it.sha256) throw new Error("size"); return blob; });
+    }).then(function (blob) {
+      var file;
+      try { file = new File([blob], it.fileName, { type: "video/mp4" }); } catch (e) { file = blob; file.name = it.fileName; }
+      state.dl[id] = { phase: "file", file: file };
+      patchPost(id);
+    }).catch(function (e) {
+      delete state.dl[id]; patchPost(id);
+      postErr(id, e.message === "gone" ? "It isn't in HQ any more." : e.message === "login" ? "Sign in again, then download." : e.message === "size" ? "The download came in damaged. Try again." : "The download stopped (no connection?). Try again.");
+      if (e.message === "gone") { state.posts = null; loadPosts(); }
+    });
+  }
+  /* A fresh tap (a share sheet needs one): the share sheet with the file ("Save Video" puts it in Photos), else a plain download */
+  function saveToPhone(id, plainOnly) {
+    var d = state.dl[id];
+    if (!d || !d.file) return;
+    var f = d.file;
+    function asked() { state.dl[id] = { phase: "ask", file: f }; patchPost(id); }
+    function plain() {
+      var u = URL.createObjectURL(f), a = document.createElement("a");
+      a.href = u; a.download = f.name || "video.mp4"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 120000);
+      asked();
+    }
+    var can = false;
+    try { can = !plainOnly && !!(navigator.canShare && navigator.share && navigator.canShare({ files: [f] })); } catch (e) { can = false; }
+    if (!can) { plain(); return; }
+    navigator.share({ files: [f] }).then(asked, function (e) {
+      if (e && e.name === "AbortError") { d.note = "Not saved. Tap Save to phone again, then Save Video."; patchPost(id); return; }
+      plain();
+    });
+  }
+  function confirmSaved(id) {
+    var d = state.dl[id];
+    if (!d) return;
+    var it = postItem(id);
+    if (sample()) { postErr(id, "Sample: nothing is saved."); return; }
+    d.busy = true; patchPost(id);
+    post("posts/confirm", { name: id }).then(function (res) {
+      if (res && res.s === 200 && res.j && res.j.ok) {
+        state.dl[id] = { phase: "saved", undoUntil: res.j.undoUntil || Date.now() + 120000, line: it ? [it.title, it.line].filter(Boolean).join(" · ") : "" };
+        drawReady();
+        setTimeout(function () { var x = state.dl[id]; if (x && x.phase === "saved" && Date.now() >= x.undoUntil) { if (state.posts && state.posts.items) state.posts.items = state.posts.items.filter(function (p) { return p.id !== id; }); delete state.dl[id]; if (state.sub === "ready") drawReady(); } }, (res.j.undoUntil || Date.now() + 120000) - Date.now() + 500);
+        return;
+      }
+      d.busy = false; patchPost(id); postErr(id, (res && res.j && res.j.error) || "Couldn't save that. Nothing changed.");
+    }, function () { d.busy = false; patchPost(id); postErr(id, "No connection. Nothing changed."); });
+  }
+  function undoSaved(id) {
+    var d = state.dl[id];
+    if (!d) return;
+    d.busy = true; d.err = ""; drawReady();
+    post("posts/unconfirm", { name: id }).then(function (res) {
+      if (res && res.s === 200 && res.j && res.j.ok) { delete state.dl[id]; state.posts = null; loadPosts(); drawReady(); return; }
+      d.busy = false; d.err = (res && res.j && res.j.error) || "Couldn't undo."; drawReady();
+    }, function () { d.busy = false; d.err = "No connection. Nothing changed."; drawReady(); });
+  }
+
   /* ---------- videos: play what's on screen, muted; tap for sound ---------- */
   function stopVideos() {
     if (observer) { observer.disconnect(); observer = null; }
@@ -450,7 +619,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep]");
+    var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo]");
     if (!t) return;
     if (t.hasAttribute("data-ft")) {
       state.tab = t.getAttribute("data-ft") === "edits" ? "edits" : "farm";
@@ -464,6 +633,12 @@
       draw(); loadSub(); return;
     }
     if (t.hasAttribute("data-etap")) { toggleSound(t.getAttribute("data-etap")); return; }
+    if (t.hasAttribute("data-pdl")) { download(t.getAttribute("data-pdl")); return; }
+    if (t.hasAttribute("data-psave")) { saveToPhone(t.getAttribute("data-psave")); return; }
+    if (t.hasAttribute("data-pfile")) { saveToPhone(t.getAttribute("data-pfile"), true); return; }
+    if (t.hasAttribute("data-pyes")) { confirmSaved(t.getAttribute("data-pyes")); return; }
+    if (t.hasAttribute("data-pnot")) { var nd = state.dl[t.getAttribute("data-pnot")]; if (nd) { nd.phase = "file"; nd.note = ""; patchPost(t.getAttribute("data-pnot")); } return; }
+    if (t.hasAttribute("data-pundo")) { undoSaved(t.getAttribute("data-pundo")); return; }
     if (t.hasAttribute("data-ejcancel")) { state.jcancel = t.getAttribute("data-ejcancel"); state.jerr = null; draw(); return; }
     if (t.hasAttribute("data-ejkeep")) { state.jcancel = ""; state.jerr = null; draw(); return; }
     if (t.hasAttribute("data-ejyes")) { cancelJob(t.getAttribute("data-ejyes")); return; }
@@ -516,7 +691,11 @@
     }
   });
   document.addEventListener("input", function (ev) { if (ev.target.closest && ev.target.closest("#edMake")) estimate(); });
-  document.addEventListener("change", function (ev) { if (ev.target.closest && ev.target.closest("#edMake")) estimate(); });
+  document.addEventListener("change", function (ev) {
+    if (!(ev.target.closest && ev.target.closest("#edMake"))) return;
+    if (ev.target.name === "type") applyType($("edMake"));
+    estimate();
+  });
   document.addEventListener("submit", function (ev) {
     var f = ev.target;
     if (!f || f.id !== "edMake") return;
@@ -524,9 +703,14 @@
     var err = $("edMakeErr"), ok = $("edMakeOk");
     err.hidden = true; ok.textContent = "";
     if (sample()) { err.hidden = false; err.textContent = "Sample: nothing is saved."; return; }
-    var body = { song: f.elements.song.value, styles: lookStyles(picked(f, "look", "movie-dialogue")), n: parseInt(f.elements.n.value, 10), lang: f.elements.lang.value, seconds: 31,
-      tone: picked(f, "tone", ""), footage: f.elements.footage ? f.elements.footage.value : "romance",
-      couple: f.elements.couple ? f.elements.couple.checked : true, model: picked(f, "model", "opus5") };
+    var type = pickedType(f);
+    if (!type) { err.hidden = false; err.textContent = "Pick a style type."; return; }
+    var has = function (o) { return (type.options || []).indexOf(o) >= 0; };
+    var body = { song: f.elements.song.value, type: type.key, styles: has("look") ? lookStyles(picked(f, "look", "movie-dialogue")) : (type.styles || []).slice(0, 1), n: parseInt(f.elements.n.value, 10), lang: f.elements.lang.value, seconds: 31,
+      model: picked(f, "model", "opus5") };
+    if (has("tone")) body.tone = picked(f, "tone", "");
+    if (has("footage")) body.footage = f.elements.footage ? f.elements.footage.value : "romance";
+    if (has("couple")) body.couple = f.elements.couple ? f.elements.couple.checked : true;
     var btn = f.querySelector('button[type="submit"]');
     btn.disabled = true; btn.textContent = "Sending…";
     post("jobs", body).then(function (res) {
@@ -588,7 +772,7 @@
   });
 
   try { state.tab = localStorage.getItem(TAB_KEY) === "farm" ? "farm" : "edits"; } catch (e) {}
-  try { var s = localStorage.getItem(SUB_KEY); if (/^(review|make|jobs)$/.test(s || "")) state.sub = s; } catch (e) {}
+  try { var s = localStorage.getItem(SUB_KEY); if (/^(review|ready|make|jobs)$/.test(s || "")) state.sub = s; } catch (e) {}
   window.HQEdits = { apply: applyTab, state: function () { return state; } };
   applyTab();
 })();

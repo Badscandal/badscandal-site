@@ -1,0 +1,369 @@
+/* HQ Edits › Ready to post (3 Dec 2026). Luke: no bot ever posts to Instagram and nobody touches Drive. An approved
+   edit is uploaded by the Mac mini into HQ (worker key: upload/begin, upload/chunk, upload/commit, sha256 checked),
+   Luke downloads it to his phone from "Ready to post" (his login only, in pieces under the function limits), says
+   "Saved to your phone? Yes", and after a 2-minute undo HQ deletes the file and moves the Drive files to 3 Used.
+   Also: Make's "Style type" (Romantic first). Contract: mac-worker/READY-TO-POST.md on Luke's Mac (not in this repo).
+   Drive is a fake, the Blob store is the in-memory desk, every name, id and key is made up. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import * as E from "../netlify/lib/edits.mjs";
+import * as P from "../netlify/lib/posts.mjs";
+import * as Sample from "../netlify/lib/edits-sample.mjs";
+import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
+import { makeSession } from "../netlify/lib/session.mjs";
+import { handleEdits } from "../netlify/functions/edits.mjs";
+
+const NOW = Date.parse("2026-12-03T15:00:00Z");
+const ADMIN = "made-up-admin-password";
+const WORKER = "made-up-worker-token-0123456789";
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const SA = JSON.stringify({ client_email: "edits@example-project.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
+const ORIGIN = "https://badscandal.com";
+const AUTH = { authorization: "Bearer " + WORKER };
+const NAME = "touchme__movie-dialogue__a1b2c3d4";
+const F = { mp4: "fileMP4000000001", prev: "filePREV00000001", json: "fileJSON00000001", appr: "APPROVEDFOLDER01", side: "MACHINEFOLDER001" };
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+
+/* a made-up "video": 2.5 pieces long, so the last piece is short */
+const BYTES = Buffer.alloc(P.CHUNK_BYTES * 2 + 12345);
+for (let i = 0; i < BYTES.length; i++) BYTES[i] = (i * 7 + 3) & 255;
+
+const envOf = (o = {}) => (k) => ({ ADMIN_KEY: ADMIN, EDITS_DRIVE_FOLDER_ID: "ROOTFOLDER0001", GOOGLE_SA_KEY: SA, EDITS_WORKER_TOKEN: WORKER, ...o })[k];
+function fakeDrive() {
+  const calls = { moves: [], made: [] };
+  return {
+    calls,
+    async path(root, p, make) { if (!make) return null; calls.made.push(p); return "USED" + p.replace(/[^a-z0-9]/gi, "").slice(0, 20); },
+    async move(f, to, from) { calls.moves.push([f, to, from]); },
+    async stream(id, s, e) { return new Response("p".repeat(e - s + 1)); },
+    async list() { return []; }, async folders() { return []; }, async named() { return []; },
+  };
+}
+async function call(path, { method = "GET", body, raw, cookie = true, origin = ORIGIN, headers = {}, env, drv, store, now = NOW, after } = {}) {
+  const h = { ...headers };
+  if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
+  if (origin && method !== "GET") h.origin = origin;
+  const req = new Request(ORIGIN + path, { method, headers: h, body: raw != null ? raw : body == null ? undefined : JSON.stringify(body) });
+  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, drive: drv || fakeDrive(), now: () => now, fetch: () => { throw new Error("no network in tests"); }, stats: () => memoryDesk(), after });
+  const buf = Buffer.from(await res.arrayBuffer());
+  let j = null; try { j = JSON.parse(buf.toString()); } catch {}
+  return { s: res.status, j, buf, res };
+}
+async function approved(store, o = {}) {
+  await store.setJSON("decision/" + NAME + ".json", {
+    id: NAME, choice: "approve", song: "touchme", style: "movie-dialogue", film: "the-notebook-2004-1", tone: "heartbreak", at: NOW - E.FINAL_MS - 1000,
+    from: "REVIEWFOLDER01", to: F.appr, files: [F.mp4, F.prev, F.json], moves: [[F.mp4, F.appr], [F.prev, F.side], [F.json, F.side]], ...o,
+  });
+  await store.setJSON("log/2026-12.json", [{ id: NAME, choice: "approve", song: "touchme", at: NOW - E.FINAL_MS - 1000 }]);
+}
+const begin = (store, o = {}) => call("/api/edits/upload/begin", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME, size: BYTES.length, sha256: sha(BYTES), preview: F.prev, previewSize: 1500000, ...o } });
+function piece(i) { return BYTES.subarray(i * P.CHUNK_BYTES, Math.min(BYTES.length, (i + 1) * P.CHUNK_BYTES)); }
+const put = (store, i, bytes = piece(i), shaOf = sha(bytes)) => call("/api/edits/upload/chunk?name=" + NAME + "&i=" + i, { method: "PUT", cookie: false, headers: { ...AUTH, "content-type": "application/octet-stream", "x-chunk-sha256": shaOf }, raw: bytes, store });
+async function uploadAll(store) {
+  assert.equal((await begin(store)).s, 200);
+  for (let i = 0; i < 3; i++) assert.equal((await put(store, i)).s, 200);
+  return call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } });
+}
+
+/* ---------- the limits the design rests on ---------- */
+test("a piece stays well under Netlify's 6 MB buffered body, even base64-encoded", () => {
+  assert.equal(P.CHUNK_BYTES, 3 * 1024 * 1024);
+  assert.ok(Math.ceil(P.CHUNK_BYTES / 3) * 4 < 6 * 1000 * 1000);
+  assert.equal(P.CONFIRM_MS, 2 * 60 * 1000);
+});
+
+test("the file name on the phone is neutral: VID_<São Paulo date>_<time>.mp4, never the internal name", () => {
+  assert.equal(P.neutralName(Date.parse("2026-12-03T15:04:05Z")), "VID_20261203_120405.mp4");
+  assert.equal(P.neutralName(Date.parse("2026-12-04T01:00:00Z")), "VID_20261203_220000.mp4");
+  assert.doesNotMatch(P.neutralName(NOW), /touchme|dialogue|ai|edit/i);
+});
+
+/* ---------- the worker uploads ---------- */
+test("only the worker key uploads: no key 401, Luke's cookie alone 401, token unset 404", async () => {
+  const store = memoryDesk();
+  await approved(store);
+  assert.equal((await call("/api/edits/upload/begin", { method: "POST", store, body: { name: NAME } })).s, 401);
+  assert.equal((await call("/api/edits/upload/begin", { method: "POST", cookie: false, headers: { authorization: "Bearer wrong-token-000000000000" }, store, body: { name: NAME } })).s, 401);
+  assert.equal((await call("/api/edits/upload/begin", { method: "POST", cookie: false, headers: AUTH, store, env: envOf({ EDITS_WORKER_TOKEN: "" }), body: { name: NAME } })).s, 404);
+  /* and the worker key opens none of Luke's routes */
+  for (const p of ["posts", "posts/" + NAME + "/part/0", "posts/" + NAME + "/preview"]) assert.equal((await call("/api/edits/" + p, { cookie: false, headers: AUTH, store })).s, 401, p);
+  assert.equal((await call("/api/edits/posts/confirm", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } })).s, 401);
+});
+
+test("begin: only an approved edit past the undo window; a reject, an unknown edit or a fresh approve is refused", async () => {
+  const store = memoryDesk();
+  let r = await begin(store);
+  assert.equal(r.s, 404); assert.equal(r.j.code, "not-approved");
+  await approved(store, { choice: "reject" });
+  assert.equal((await begin(store)).j.code, "not-approved");
+  await approved(store, { at: NOW - E.UNDO_MS });
+  r = await begin(store);
+  assert.equal(r.s, 409); assert.equal(r.j.code, "not-final");
+  await approved(store);
+  for (const bad of [{ size: 0 }, { size: P.MAX_BYTES + 1 }, { sha256: "abc" }, { name: "../x" }]) assert.equal((await begin(store, bad)).s, bad.name ? 400 : 400, JSON.stringify(bad));
+  r = await begin(store);
+  assert.equal(r.s, 200);
+  assert.deepEqual({ state: r.j.state, chunks: r.j.chunks, chunk: r.j.chunk, have: r.j.have }, { state: "uploading", chunks: 3, chunk: P.CHUNK_BYTES, have: [] });
+});
+
+test("pieces are checked (index, length, sha256), a resumed upload says what it already has, commit re-hashes the whole file", async () => {
+  const store = memoryDesk();
+  await approved(store);
+  await begin(store);
+  assert.equal((await put(store, 3, piece(0))).s, 400);                                  /* no 4th piece */
+  assert.equal((await put(store, 0, piece(0).subarray(1))).s, 400);                       /* short */
+  const bad = await put(store, 0, piece(0), sha(Buffer.from("other")));
+  assert.equal(bad.s, 400); assert.equal(bad.j.code, "hash");
+  assert.equal((await put(store, 0)).s, 200);
+  /* commit before every piece is in: 409 missing, with the list */
+  let c = await call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } });
+  assert.equal(c.s, 409); assert.equal(c.j.code, "missing"); assert.deepEqual(c.j.missing, [1, 2]);
+  /* the Mac restarts: begin again with the same file -> what it has */
+  assert.deepEqual((await begin(store)).j.have, [0]);
+  assert.equal((await put(store, 1)).s, 200);
+  assert.equal((await put(store, 2)).s, 200);
+  c = await call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } });
+  assert.equal(c.s, 200, c.buf.toString());
+  assert.equal(c.j.state, "ready");
+  assert.match(c.j.fileName, /^VID_\d{8}_\d{6}\.mp4$/);
+  /* again: nothing changes */
+  const again = await call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } });
+  assert.equal(again.j.state, "ready"); assert.equal(again.j.already, true);
+  assert.equal((await begin(store)).j.state, "ready");
+});
+
+test("commit: a stored file that doesn't match the size and sha256 is thrown away and asked for again", async () => {
+  const store = memoryDesk();
+  await approved(store);
+  await begin(store);
+  for (let i = 0; i < 3; i++) await put(store, i);
+  /* the store hands back something else for piece 1 */
+  await store.set("postpart/" + NAME + "/1", Buffer.alloc(P.CHUNK_BYTES, 1));
+  const c = await call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } });
+  assert.equal(c.s, 409); assert.equal(c.j.code, "hash");
+  assert.equal((await store.list({ prefix: "postpart/" })).blobs.length, 0);
+  assert.deepEqual((await begin(store)).j.have, []);
+});
+
+test("commit: a piece that can't be read just now keeps every piece (503), and the next commit marks it ready", async () => {
+  const store = memoryDesk();
+  await approved(store);
+  await begin(store);
+  for (let i = 0; i < 3; i++) await put(store, i);
+  const get = store.get.bind(store);
+  let glitch = true;
+  store.get = async (k, o) => { if (glitch && k === "postpart/" + NAME + "/1") { glitch = false; throw new Error("blobs hiccup"); } return get(k, o); };
+  const c = await call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } });
+  assert.equal(c.s, 503); assert.equal(c.j.code, "retry");
+  assert.equal((await store.list({ prefix: "postpart/" })).blobs.length, 3);
+  assert.equal((await store.get("post/" + NAME + ".json", { type: "json" })).state, "uploading");
+  const again = await call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } });
+  assert.equal(again.s, 200); assert.equal(again.j.state, "ready");
+});
+
+/* ---------- Luke downloads ---------- */
+test("Ready to post lists ready edits newest first, without the internal name in the file name; pieces put the file back together byte for byte", async () => {
+  const store = memoryDesk();
+  await approved(store);
+  assert.equal((await uploadAll(store)).s, 200);
+  /* an upload still on its way is counted, not listed */
+  await store.setJSON("post/other__x__1.json", { name: "other__x__1", state: "uploading", size: 10, chunks: 1, got: {} });
+  const l = await call("/api/edits/posts", { store });
+  assert.equal(l.s, 200);
+  assert.equal(l.j.items.length, 1);
+  assert.equal(l.j.coming, 1);
+  const it = l.j.items[0];
+  assert.equal(it.id, NAME);
+  assert.equal(it.size, BYTES.length);
+  assert.equal(it.chunks, 3);
+  assert.equal(it.sha256, sha(BYTES));
+  assert.equal(it.line, "The Notebook (2004) · Heartbreak");
+  assert.equal(it.song, "touchme");
+  assert.equal(it.preview, true);
+  assert.doesNotMatch(it.fileName, /touchme|dialogue/);
+  const parts = [];
+  for (let i = 0; i < it.chunks; i++) {
+    const r = await call("/api/edits/posts/" + NAME + "/part/" + i, { store });
+    assert.equal(r.s, 200);
+    assert.equal(r.res.headers.get("content-type"), "application/octet-stream");
+    assert.match(r.res.headers.get("cache-control"), /no-store/);
+    parts.push(r.buf);
+  }
+  assert.ok(Buffer.concat(parts).equals(BYTES));
+  assert.equal((await call("/api/edits/posts/" + NAME + "/part/3", { store })).s, 404);
+  assert.equal((await call("/api/edits/posts/" + NAME + "/part/0", { store, cookie: false })).s, 401);
+  /* the preview is streamed from Drive with Range, only for a ready post's own preview */
+  const pv = await call("/api/edits/posts/" + NAME + "/preview", { store, headers: { range: "bytes=0-9" } });
+  assert.equal(pv.s, 206); assert.equal(pv.buf.length, 10);
+  assert.equal((await call("/api/edits/posts/nothing__here__1/preview", { store })).s, 404);
+});
+
+test("Yes, saved: gone from the list at once, undo for 2 minutes, then the file is deleted and Drive moves to 3 Used/<song>/", async () => {
+  const store = memoryDesk();
+  await approved(store);
+  await uploadAll(store);
+  const drv = fakeDrive();
+  /* a GET from another site can't confirm, a POST from another origin is refused */
+  assert.equal((await call("/api/edits/posts/confirm", { method: "POST", store, origin: "https://evil.example", body: { name: NAME } })).s, 403);
+  let r = await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
+  assert.equal(r.s, 200); assert.equal(r.j.undoUntil, NOW + P.CONFIRM_MS);
+  let l = await call("/api/edits/posts", { store, drv });
+  assert.equal(l.j.items.length, 0);
+  assert.deepEqual(l.j.saving.map((x) => x.id), [NAME]);
+  /* within 2 minutes nothing is finished, and undo brings it back */
+  await P.finishDue(store, drv, "ROOTFOLDER0001", NOW + 60000);
+  assert.equal(drv.calls.moves.length, 0);
+  r = await call("/api/edits/posts/unconfirm", { method: "POST", store, body: { name: NAME }, now: NOW + 60000 });
+  assert.equal(r.s, 200);
+  assert.equal((await call("/api/edits/posts", { store })).j.items.length, 1);
+  /* confirm again; undo after 2 minutes is refused */
+  await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
+  r = await call("/api/edits/posts/unconfirm", { method: "POST", store, body: { name: NAME }, now: NOW + P.CONFIRM_MS });
+  assert.equal(r.s, 409);
+  /* the finish: Drive first, then the pieces, then the records */
+  const done = await P.finishDue(store, drv, "ROOTFOLDER0001", NOW + P.CONFIRM_MS + 1);
+  assert.deepEqual(done, { finished: [NAME], failed: [] });
+  assert.deepEqual(drv.calls.made, ["3 Used/touchme"]);
+  assert.deepEqual(drv.calls.moves.map((m) => [m[0], m[2]]), [[F.mp4, F.appr], [F.prev, F.side], [F.json, F.side]]);
+  assert.ok(drv.calls.moves.every((m) => m[1] === "USED3Usedtouchme"));
+  assert.equal((await store.list({ prefix: "postpart/" })).blobs.length, 0);
+  assert.equal(await store.get("post/" + NAME + ".json"), null);
+  const used = await store.get("postused/" + NAME + ".json", { type: "json" });
+  assert.equal(used.state, "used"); assert.equal(used.usedAt, NOW + P.CONFIRM_MS + 1);
+  /* the Mac learns which ones were posted: the decision, the log and the decisions answer carry usedAt */
+  assert.equal((await store.get("decision/" + NAME + ".json", { type: "json" })).usedAt, NOW + P.CONFIRM_MS + 1);
+  const rows = await call("/api/edits/decisions", { cookie: false, headers: AUTH, store });
+  assert.equal(rows.j.rows[0].usedAt, NOW + P.CONFIRM_MS + 1);
+  assert.equal(rows.j.rows[0].posted, true);
+  assert.equal(rows.j.lastDecisionAt, NOW + P.CONFIRM_MS + 1);
+  /* a used edit is never uploaded again, and its pieces are gone for Luke */
+  assert.equal((await begin(store)).j.state, "used");
+  assert.equal((await call("/api/edits/posts/" + NAME + "/part/0", { store })).s, 404);
+  assert.equal((await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } })).s, 409);
+  /* and nothing is done twice */
+  assert.deepEqual(await P.finishDue(store, drv, "ROOTFOLDER0001", NOW + P.CONFIRM_MS + 99), { finished: [], failed: [] });
+});
+
+test("a Drive failure keeps the file in HQ (confirmed, hidden) and is tried again; a file missing from Drive is skipped", async () => {
+  const store = memoryDesk();
+  await approved(store);
+  await uploadAll(store);
+  await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
+  const broken = { ...fakeDrive(), async move() { throw new E.DriveError("Google Drive didn't answer in time"); } };
+  const later = NOW + P.CONFIRM_MS + 1;
+  assert.deepEqual(await P.finishDue(store, broken, "ROOTFOLDER0001", later), { finished: [], failed: [NAME] });
+  assert.equal((await store.list({ prefix: "postpart/" })).blobs.length, 3);
+  const rec = await store.get("post/" + NAME + ".json", { type: "json" });
+  assert.equal(rec.state, "confirming"); assert.match(rec.tidyError, /didn't answer/);
+  const l = await call("/api/edits/posts", { store, drv: broken, now: later });
+  assert.equal(l.j.items.length, 0);
+  assert.match(l.j.saving[0].tidyError, /didn't answer/);
+  /* one file is gone from Drive (404): the others move and it finishes */
+  const drv = fakeDrive();
+  drv.move = async (f, to, from) => { if (f === F.json) throw new E.DriveError("The file wasn't found", 404); drv.calls.moves.push([f, to, from]); };
+  /* it waits out its back-off first */
+  assert.deepEqual(await P.finishDue(store, drv, "ROOTFOLDER0001", later + 1000), { finished: [], failed: [] });
+  assert.deepEqual(await P.finishDue(store, drv, "ROOTFOLDER0001", later + P.tidyBackoff(1)), { finished: [NAME], failed: [] });
+  assert.equal(drv.calls.moves.length, 2);
+});
+
+test("edits that keep failing to tidy back off and never block the others: oldest-tried first, a failed one waits longer each time", async () => {
+  const store = memoryDesk();
+  const mk = async (n, until) => {
+    await store.setJSON("post/" + n + ".json", { name: n, state: "confirming", song: "touchme", size: 1, chunks: 1, confirmedAt: until - P.CONFIRM_MS, confirmUntil: until });
+    await store.setJSON("decision/" + n + ".json", { id: n, choice: "approve", song: "touchme", at: NOW, to: F.appr, moves: [["file_" + n + "_00000", F.appr]] });
+  };
+  for (const n of ["a1", "a2", "a3", "z9"]) await mk(n, NOW);
+  const drv = fakeDrive();
+  drv.move = async (f, to, from) => { if (/^file_a/.test(f)) throw new E.DriveError("Forbidden", 403); drv.calls.moves.push([f, to, from]); };
+  const finished = [];
+  let failedRuns = 0;
+  for (let k = 0; k < 5; k++) {
+    const r = await P.finishDue(store, drv, "ROOTFOLDER0001", NOW + 1 + k * 30000);
+    finished.push(...r.finished);
+    if (r.failed.length) failedRuns++;
+  }
+  /* z9 is tidied even though a1..a3 fail for good */
+  assert.deepEqual(finished, ["z9"]);
+  assert.equal(await store.get("post/z9.json"), null);
+  /* and the failing ones are not retried on every 30 s poll */
+  assert.ok(failedRuns < 5, "failing edits were retried on every run");
+  const a1 = await store.get("post/a1.json", { type: "json" });
+  assert.equal(a1.state, "confirming"); assert.ok(a1.tries >= 1); assert.ok(a1.nextTryAt > NOW + 1);
+  /* back-off grows with each try and is capped */
+  assert.ok(P.tidyBackoff(1) < P.tidyBackoff(2));
+  assert.ok(P.tidyBackoff(50) <= 30 * 60 * 1000);
+  /* once the back-off is over it is tried again */
+  const r = await P.finishDue(store, fakeDrive(), "ROOTFOLDER0001", NOW + 60 * 60 * 1000);
+  assert.deepEqual(r.finished.sort(), ["a1", "a2", "a3"]);
+});
+
+test("the Mac's poll finishes due confirmations after its answer (ctx.after), never slowing it", async () => {
+  const store = memoryDesk();
+  await approved(store);
+  await uploadAll(store);
+  await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
+  const later = [];
+  const drv = fakeDrive();
+  const r = await call("/api/edits/poll", { method: "POST", cookie: false, headers: AUTH, store, drv, body: { worker: "mac-mini", free: true }, now: NOW + P.CONFIRM_MS + 5, after: (p) => later.push(p) });
+  assert.equal(r.s, 200);
+  assert.equal(later.length, 1);
+  await Promise.all(later);
+  assert.equal(drv.calls.moves.length, 3);
+  assert.ok(await store.get("postused/" + NAME + ".json"));
+});
+
+test("the sample lists made-up posts and saves nothing", async () => {
+  const store = memoryDesk();
+  const l = await call("/api/edits/posts?sample=1", { store });
+  assert.equal(l.s, 200); assert.equal(l.j.sample, true); assert.ok(l.j.items.length >= 2);
+  assert.ok(l.j.items.every((x) => /^VID_\d{8}_\d{6}\.mp4$/.test(x.fileName)));
+  assert.deepEqual(Sample.samplePosts(NOW).items.map((x) => x.id), l.j.items.map((x) => x.id));
+  assert.equal((await call("/api/edits/posts/confirm?sample=1", { method: "POST", store, body: { name: l.j.items[0].id } })).j.sample, true);
+  assert.equal(store._map.size, 0);
+});
+
+/* ---------- Make: Song, Style type, Language, How many, Made by ---------- */
+test("Style type: Romantic is today's movie-dialogue look with its options; a type that isn't ready is refused; old jobs still read", () => {
+  const romantic = E.STYLE_TYPES.find((t) => t.key === "romantic");
+  assert.equal(romantic.ready, true);
+  assert.deepEqual(romantic.styles, ["movie-dialogue", "movie-glow"]);
+  assert.deepEqual(romantic.options, ["look", "tone", "footage", "couple"]);
+  assert.ok(E.STYLE_TYPES.every((t) => /^[a-z-]{2,20}$/.test(t.key) && t.label));
+  const job = (b) => E.validateJob({ song: "touchme", n: 2, ...b }, ["touchme"]).job;
+  /* type alone = today's default look */
+  assert.deepEqual(job({ type: "romantic" }), { song: "touchme", styles: ["movie-dialogue"], n: 2, lang: "en", seconds: 31, tone: "", footage: "all", couple: true, model: "opus5", type: "romantic" });
+  assert.deepEqual(job({ type: "romantic", styles: ["movie-dialogue", "movie-glow"], tone: "sensual" }).styles, ["movie-dialogue", "movie-glow"]);
+  assert.throws(() => job({ type: "romantic", styles: ["vibe-wall"] }), /isn't part of Romantic/);
+  assert.throws(() => job({ type: "club" }), /Style type/);
+  for (const t of E.STYLE_TYPES.filter((x) => !x.ready)) assert.throws(() => job({ type: t.key }), /coming soon/);
+  /* no type = as before (the old page, the old tests) */
+  assert.equal("type" in job({ styles: ["movie-dialogue"] }), false);
+  assert.equal(E.jobLine({ styles: ["movie-dialogue"], type: "romantic", tone: "heartbreak" }), "Romantic · Dialogue scene · Heartbreak");
+});
+
+/* ---------- the page (js/hq-edits.js) ---------- */
+test("the page: pieces fetched one by one and checked against size and sha256; Save to phone is its own tap (share sheet with the file, else a plain download); then Saved to your phone? Yes / Not yet, with Undo", async () => {
+  const { readFileSync } = await import("node:fs");
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(js, /"posts\/" \+ encodeURIComponent\(id\) \+ "\/part\/" \+ i/);
+  assert.match(js, /crypto\.subtle\.digest\("SHA-256"/);
+  assert.match(js, /blob\.size !== it\.size/);
+  assert.match(js, /new File\(\[blob\], it\.fileName, \{ type: "video\/mp4" \}\)/);
+  /* the share sheet needs a fresh tap: it is never called right after the download's awaits */
+  const save = js.slice(js.indexOf("function saveToPhone"), js.indexOf("function confirmSaved"));
+  assert.match(save, /navigator\.canShare\(\{ files: \[f\] \}\)/);
+  assert.match(save, /navigator\.share\(\{ files: \[f\] \}\)/);
+  assert.match(save, /a\.download = /);
+  assert.doesNotMatch(js.slice(js.indexOf("function download"), js.indexOf("function saveToPhone")), /navigator\.share/);
+  assert.match(js, /Saved to your phone\?/);
+  assert.match(js, /post\("posts\/confirm", \{ name: id \}\)/);
+  assert.match(js, /post\("posts\/unconfirm", \{ name: id \}\)/);
+  /* a phone sometimes drops the cookie on one call: a piece's 401 is retried once before "Sign in again" */
+  const fp = js.slice(js.indexOf("function fetchPiece"), js.indexOf("function download"));
+  assert.match(fp, /r\.status === 401 && !re401/);
+  assert.match(fp, /setTimeout\(ok, 600\)/);
+  /* never the internal name as the saved file's name */
+  assert.doesNotMatch(save, /it\.id|\.name \+/);
+});
