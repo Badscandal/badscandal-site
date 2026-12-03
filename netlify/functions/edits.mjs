@@ -25,6 +25,14 @@
      POST /api/edits/poll              heartbeat + claim the oldest waiting job stamped for the Mac (one winner)
                                        -> { ok, mode, job, resume, cancel: [ids to stop], lastDecisionAt, pollMs, now }
      GET  /api/edits/decisions?months=1..3   Luke's decisions, newest first, with model, ref, job and final
+   Ready to post (3 Dec 2026, netlify/lib/posts.mjs; mac-worker/READY-TO-POST.md): no bot ever posts; the Mac uploads
+   each approved, final edit (stripped of every tag) and Luke downloads it to his phone.
+     Worker key:  POST upload/begin {name, size, sha256, preview, previewSize} · PUT upload/chunk?name=&i= (raw bytes
+                  <= 3 MiB, header x-chunk-sha256) · POST upload/commit {name} (the whole file re-hashed -> "ready")
+     Luke:        GET posts (ready ones, newest first) · GET posts/<name>/part/<i> (one piece) · GET posts/<name>/preview
+                  (the Drive preview, Range) · POST posts/confirm {name} ("Saved to your phone? Yes") · POST
+                  posts/unconfirm {name} (within 2 minutes). After the 2 minutes the file is deleted and its Drive files
+                  move to 3 Used/<song>/ (finishDue, after the Mac's poll and after Luke's list, through ctx.after).
    EDITS_WORKER_MODE=mac: Make never starts Cloud Run, the job is stamped for the Mac and queued.
    EDITS_WAKE_URL (https://ntfy.sh/<topic>): rung after Make (mac mode), decide and undo, with an empty body,
    through ctx.after (context.waitUntil): it never slows or fails the action. The address is never logged.
@@ -37,6 +45,7 @@
 import { getDeployStore, getStore } from "@netlify/blobs";
 import * as E from "../lib/edits.mjs";
 import * as Sample from "../lib/edits-sample.mjs";
+import * as P from "../lib/posts.mjs";
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
 import { COOKIE, readCookie, verifySession } from "../lib/session.mjs";
 import { SONGS } from "../lib/songs.mjs";
@@ -50,6 +59,15 @@ const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofoll
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...NO_STORE } });
 const TITLES = Object.fromEntries(SONGS.map((s) => [s.slug, s.title]));
 
+/* one piece of a Ready-to-post upload: raw bytes, at most one piece long */
+async function readBytes(req) {
+  const len = Number(req.headers.get("content-length"));
+  if (Number.isFinite(len) && len > P.CHUNK_BYTES) throw new E.EditsError("Too large: pieces are at most " + P.CHUNK_BYTES + " bytes.", 413);
+  const b = new Uint8Array(await req.arrayBuffer());
+  if (b.length > P.CHUNK_BYTES) throw new E.EditsError("Too large: pieces are at most " + P.CHUNK_BYTES + " bytes.", 413);
+  return b;
+}
+
 async function readBody(req) {
   const t = await req.text();
   if (t.length > 64 * 1024) throw new E.EditsError("Too large.", 413);
@@ -61,7 +79,7 @@ export async function handleEdits(req, ctx) {
   try {
     return await route(req, ctx);
   } catch (e) {
-    if (e instanceof E.EditsError || e instanceof DriveError) return json(e.status || 400, e.code && e instanceof E.EditsError ? { error: e.message, code: e.code } : { error: e.message });
+    if (e instanceof E.EditsError || e instanceof DriveError) return json(e.status || 400, e.code && e instanceof E.EditsError ? { error: e.message, code: e.code, ...(e.extra || {}) } : { error: e.message });
     if (e && e.name === "StaffError") return json(503, { error: e.message });
     console.error("edits failed", e?.name || "Error");
     return json(500, { error: "Something went wrong" });
@@ -92,15 +110,37 @@ async function route(req, ctx) {
     if (ctx.after) { try { ctx.after(p); } catch {} }
   };
 
-  /* the worker: the cloud, or the Mac mini (status, poll, decisions all before the login check) */
-  if (sub === "status" || sub === "poll" || sub === "decisions") {
+  /* Drive, when it is set up (the tidy-up after "Saved to your phone" needs it on the worker's poll too) */
+  const root = env("EDITS_DRIVE_FOLDER_ID");
+  const rawKey = env("GOOGLE_SA_KEY");
+  const ready = !!(root && rawKey);
+  let drvOpened = null;
+  const driveClient = () => (ready ? drvOpened || (drvOpened = watched(ctx.drive || drive(rawKey, ctx.fetch || fetch), driveTime)) : null);
+  /* 3 Dec 2026: confirmed downloads past their 2-minute undo are tidied after the answer, never slowing it */
+  const tidyLater = () => {
+    if (!ready || !ctx.after) return;
+    const p = P.finishDue(store(), driveClient(), root, now).catch(() => {});
+    try { ctx.after(p); } catch {}
+  };
+
+  /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
+  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/")) {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
     if (sub === "poll") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
-      return json(200, await E.poll(store(), await readBody(req), now, { mode }));
+      const r = await E.poll(store(), await readBody(req), now, { mode });
+      tidyLater();
+      return json(200, r);
     }
+    /* Ready to post: the worker key may only put an approved edit's file in (never list, read or delete) */
+    if (sub === "upload/begin" && req.method === "POST") return json(200, await P.begin(store(), await readBody(req), now));
+    if (sub === "upload/chunk" && req.method === "PUT") {
+      return json(200, await P.chunk(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now));
+    }
+    if (sub === "upload/commit" && req.method === "POST") return json(200, await P.commit(store(), await readBody(req), now));
+    if (sub.startsWith("upload/")) return json(404, { error: "Not found" });
     if (sub === "decisions") {
       if (req.method !== "GET") return json(405, { error: "Use GET" });
       const m = parseInt(url.searchParams.get("months") || "3", 10);
@@ -133,13 +173,11 @@ async function route(req, ctx) {
     if (sub === "review") return json(200, { sample: true, items: Sample.sampleReview(now) });
     if (sub === "stock") return json(200, { sample: true, ...Sample.sampleStock(now) });
     if (sub === "scores") return json(200, { sample: true, ...Sample.sampleScores() });
+    if (sub === "posts") return json(200, { sample: true, ...Sample.samplePosts(now) });
     return json(404, { error: "Not found" });
   }
 
-  const root = env("EDITS_DRIVE_FOLDER_ID");
-  const rawKey = env("GOOGLE_SA_KEY");
-  const ready = !!(root && rawKey);
-  const drv = ready ? watched(ctx.drive || drive(rawKey, ctx.fetch || fetch), driveTime) : null;
+  const drv = driveClient();
   const notReady = { drive: { ok: false, why: !rawKey ? "The Google key isn't on Netlify yet." : "The Drive folder isn't connected yet (EDITS_DRIVE_FOLDER_ID on Netlify)." } };
 
   if (sub === "overview" && req.method === "GET") {
@@ -160,7 +198,31 @@ async function route(req, ctx) {
     if (r.ring) ringLater("cancel");
     return json(200, { ok: true, job: E.jobView(r.job, (await macSide(store(), now)).o) });
   }
+  /* Ready to post (3 Dec 2026): Luke's list, pieces, Yes/undo need no Drive; the preview and the tidy-up do */
+  if (sub === "posts" && req.method === "GET") {
+    const r = await P.listPosts(store(), now, TITLES);
+    tidyLater();
+    return json(200, r);
+  }
+  const pm = /^posts\/([^/]+)\/(part\/(\d{1,3})|preview)$/.exec(sub);
+  if (pm && req.method === "GET" && pm[3] != null) {
+    const bytes = await P.part(store(), pm[1], pm[3]);
+    if (!bytes) return json(404, { error: "Not found" });
+    return new Response(bytes, { status: 200, headers: { "Content-Type": "application/octet-stream", "Content-Length": String(bytes.length), ...NO_STORE } });
+  }
+  if (sub === "posts/confirm" && req.method === "POST") return json(200, await P.confirm(store(), await readBody(req), now));
+  if (sub === "posts/unconfirm" && req.method === "POST") return json(200, await P.unconfirm(store(), await readBody(req), now));
   if (!ready) return json(503, { error: notReady.drive.why, ...notReady });
+  if (pm && req.method === "GET") {
+    const pv = await P.previewOf(store(), pm[1]);
+    if (!pv) return json(404, { error: "Not found" });
+    const r = parseRange(req.headers.get("range"), pv.size);
+    if (!r) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + pv.size, ...NO_STORE } });
+    const up = await drv.stream(pv.id, r.start, r.end);
+    const headers = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Content-Length": String(r.end - r.start + 1), "Cache-Control": "private, max-age=300", "X-Robots-Tag": "noindex, nofollow" };
+    if (r.partial) headers["Content-Range"] = "bytes " + r.start + "-" + r.end + "/" + pv.size;
+    return new Response(up.body, { status: r.partial ? 206 : 200, headers });
+  }
 
   if (sub === "jobs" && req.method === "POST") {
     const body = await readBody(req);
@@ -234,7 +296,7 @@ function watched(drv, m) {
 }
 
 function options() {
-  return { styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
+  return { styleTypes: E.STYLE_TYPES, styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
 }
 
 export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production",

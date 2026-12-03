@@ -1,6 +1,7 @@
 /* MADE-UP edits for /hq?sample=1 (25 Nov 2026): Social Farm › Edits without Drive. Nothing here is real,
    nothing is read from Google and nothing is saved. There is no video in the sample (footage never goes
    in this repo): the review cards show a blank frame with the recipe. */
+import { CHUNK_BYTES, CONFIRM_MS, neutralName } from "./posts.mjs";
 import { REASONS, jobView, macMinutes, recipeLine, scoresView, stockView, workerView } from "./edits.mjs";
 
 const SONGS = [{ slug: "medaseubody", title: "Me Dá Seu Body" }, { slug: "touchme", title: "Touch Me" }];
@@ -73,4 +74,14 @@ export function sampleScores() {
   page("lovecore.edits", 140, 31);
   page("filmlines", 96, 12);
   return scoresView(d, ev);
+}
+
+/* 3 Dec 2026: Ready to post (netlify/lib/posts.mjs), made up: two edits uploaded by the Mac, one on its way. No video. */
+export function samplePosts(now = Date.now()) {
+  const p = (id, mins, film, tone, title) => ({ id, fileName: neutralName(now - mins * 60000), size: 26000000 + mins * 1000, chunks: 9, chunk: CHUNK_BYTES, sha256: "0".repeat(64),
+    song: id.split("__")[0], title, line: recipeLine({ style: "movie-dialogue", film, tone }), film, tone, readyAt: now - mins * 60000, preview: false });
+  return {
+    items: [p("touchme__movie-dialogue__s901", 25, "the-notebook-2004-1", "heartbreak", "Touch Me"), p("medaseubody__movie-dialogue__s902", 190, "one-tree-hill-s08e04-we-all-fall-down", "sensual", "Me Dá Seu Body")],
+    saving: [], coming: 1, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
+  };
 }

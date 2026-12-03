@@ -42,6 +42,16 @@ export const STYLES = [
   { key: "movie-glow", label: "Full screen", hint: "the scene full screen, glowing words, cut on the beat" },
 ];
 export const STYLE_KEYS = STYLES.map((s) => s.key);
+/* 3 Dec 2026 (Luke: "prepare the "make" section for other things, like different styles this is the romantic style, so
+   should be song selection, style type, language selection"): Make = Song, Style type, Language, How many, Made by.
+   A style type names the renderer styles it may use and which of Make's options it shows. Romantic = today's movie
+   scenes (Look, Tone, Footage, Couple only). A new type is one entry here (ready: false shows it as "coming soon" and
+   refuses it) plus its options on the page and the Mac. The job keeps `styles` as before; `type` is added only when
+   Make sends one, so old jobs and the Mac read exactly as before. */
+export const STYLE_TYPES = [
+  { key: "romantic", label: "Romantic", ready: true, hint: "a film couple talking, then the song comes in under it", styles: ["movie-dialogue", "movie-glow"], options: ["look", "tone", "footage", "couple"] },
+];
+const typeLabel = (k) => (STYLE_TYPES.find((t) => t.key === k) || { label: "" }).label;
 /* Dialogue scenes (26 Nov 2026, renderer Badscandal/badscandal-edits `--style movie-dialogue`): one film
    scene with its subtitles, then the song comes in under it. The scene sets the length (about 25-31 s), so a
    job of only dialogue scenes is stored as 31 s. Tone: "" = Mix (the renderer alternates heartbreak and
@@ -95,7 +105,7 @@ export const UNDO_MS = 10 * 60 * 1000;
 export const FINAL_MS = UNDO_MS + 60 * 1000;
 export const LOW_STOCK = 30;
 export const MAX_EDITS = 50;
-export const FOLDERS = { songs: "0 Songs", movies: "0 Clips/Movies", review: "1 Review", approved: "2 Approved", rejected: "9 Rejected", machine: "8 Machine files" };
+export const FOLDERS = { songs: "0 Songs", movies: "0 Clips/Movies", review: "1 Review", approved: "2 Approved", used: "3 Used", rejected: "9 Rejected", machine: "8 Machine files" };
 /* 27 Nov 2026 (Luke): 2 Approved/<song>/ holds ONLY the final videos, for the people who post them; an approved
    edit's preview and recipe go to 8 Machine files/approved/<song>/. Rejected edits keep all three in 9 Rejected/. */
 
@@ -128,11 +138,20 @@ export function validateJob(body, songs) {
   const song = String(b.song || "").trim();
   if (!song) fail("Pick a song.");
   if (!songs.includes(song)) fail("That song has no timings yet, so it can't be made (it needs 0 Songs/" + song.slice(0, 40) + "/timings.json).");
+  /* 3 Dec 2026: the style type (optional; the old page sends only styles) */
+  let type = null;
+  if (b.type != null && b.type !== "") {
+    type = STYLE_TYPES.find((t) => t.key === b.type);
+    if (!type) fail("Style type: " + STYLE_TYPES.filter((t) => t.ready).map((t) => t.label).join(", ") + ".");
+    if (!type.ready) fail(type.label + " is coming soon: it can't be made yet.");
+  }
   const raw = Array.isArray(b.styles) ? b.styles : typeof b.styles === "string" ? b.styles.split(",") : [];
   const styles = [...new Set(raw.map((s) => String(s).trim()))];
+  if (!styles.length && type) styles.push(type.styles[0]);
   if (!styles.length) fail("Pick at least one style.");
   const bad = styles.filter((s) => !STYLE_KEYS.includes(s));
   if (bad.length) fail("Unknown style: " + bad.join(", ").slice(0, 80) + ".");
+  if (type && styles.some((s) => !type.styles.includes(s))) fail(styleLabel(styles.find((s) => !type.styles.includes(s))) + " isn't part of " + type.label + ".");
   const n = Number(b.n);
   if (!Number.isInteger(n) || n < 1 || n > MAX_EDITS) fail("How many: a whole number from 1 to " + MAX_EDITS + ".");
   const lang = b.lang == null || b.lang === "" ? "en" : String(b.lang);
@@ -153,6 +172,7 @@ export function validateJob(body, songs) {
   const model = b.model == null || b.model === "" ? DEFAULT_MODEL : b.model;
   if (typeof model !== "string" || !MODEL_KEYS.includes(model)) fail("Made by: Opus 5, Fable 5 or Half and half.");
   job.model = model;
+  if (type) job.type = type.key;
   return { job };
 }
 
@@ -225,7 +245,7 @@ export function jobWords(j, o) {
    Everything) aren't said; a job from before 26 Nov has neither. */
 export function jobLine(j) {
   if (!j) return "";
-  const bits = [(j.styles || []).map(styleLabel).join(", ")];
+  const bits = [typeLabel(j.type), (j.styles || []).map(styleLabel).join(", ")];
   const tone = TONES.find((t) => t.key && t.key === j.tone);
   if (tone) bits.push(tone.label);
   const foot = FOOTAGE.find((f) => f.key !== "all" && f.key === j.footage);
@@ -587,7 +607,7 @@ export async function ring(store, url, fetchImpl, why, now) {
 }
 
 /* decide and undo say "something changed" to the Mac (its poll answer carries lastDecisionAt) */
-async function signal(store, now) {
+export async function signal(store, now) {
   /* never fails the decision: the Mac also re-reads the whole list every 15 minutes */
   await mutate(store, SIGNAL, null, () => ({ replace: { lastDecisionAt: now } })).catch(() => {});
 }
@@ -603,6 +623,8 @@ export async function decisionRows(store, now, months = 3) {
     film: str(d.film), scene: str(d.scene), tone: str(d.tone), caption: str(d.caption),
     land: d.land ?? null, S: d.S ?? null, U: d.U ?? null, duration: d.duration ?? null,
     at: Number(d.at) || 0, final: now - (Number(d.at) || 0) >= FINAL_MS,
+    /* 3 Dec 2026 (Ready to post, netlify/lib/posts.mjs): Luke saved it to his phone to post it by hand */
+    usedAt: Number.isFinite(d.usedAt) ? d.usedAt : null, posted: Number.isFinite(d.usedAt),
   })).sort((a, b) => b.at - a.at);
   const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
   return { rows: out, now, undoMinutes: UNDO_MS / 60000, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null };

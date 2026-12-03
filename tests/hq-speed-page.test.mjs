@@ -291,10 +291,11 @@ test("Social Farm on its Farm side: the workspace once (it was twice), and the E
   assert.doesNotMatch(p.el("wsBody").innerHTML, /Loading…/, "what is on the page stays while the fresh answer is on its way");
 });
 
-test("Social Farm on its Edits side: the overview, the list and the scores once each (the list was asked for twice); no workspace until Farm is tapped", async () => {
+/* 3 Dec 2026: + the Ready to post list, once, for the count on its tab */
+test("Social Farm on its Edits side: the overview, the list, the scores and Ready to post once each (the list was asked for twice); no workspace until Farm is tapped", async () => {
   const p = makePage({ view: "today", ls: { bs_hq_ws: "farm" } });
   await p.ready();
-  assert.deepEqual(p.api("/api/edits/").slice().sort(), ["/api/edits/overview", "/api/edits/review", "/api/edits/scores"]);
+  assert.deepEqual(p.api("/api/edits/").slice().sort(), ["/api/edits/overview", "/api/edits/posts", "/api/edits/review", "/api/edits/scores"]);
   assert.equal(p.api("/api/staff/workspace").length, 0, "the Farm side is covered by the Edits");
   p.fire("hq:refreshed", { loggedIn: true, startedAt: Date.now() + 1000 }); await flush();
   assert.equal(p.api("/api/staff/workspace").length, 0, "a refresh does not ask for what is not on screen");

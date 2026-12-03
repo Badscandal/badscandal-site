@@ -594,14 +594,16 @@ test("Review: a rejected card gets a red border (approved stays green)", () => {
   assert.match(js, /"no"\)/, "a rejected card has the class no");
 });
 
-test("Edits has three screens: Review, Make, Jobs; the scores fold into Review", () => {
+/* 3 Dec 2026: a fourth screen, Ready to post (tests/edits-posts.test.mjs); two by two on a phone, four in a row from 520 px */
+test("Edits has four screens: Review, Ready to post, Make, Jobs; the scores fold into Review", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(js, /var SUBS = \[\["review", "Review"\], \["make", "Make"\], \["jobs", "Jobs"\]\];/);
+  assert.match(js, /var SUBS = \[\["review", "Review"\], \["ready", "Ready to post"\], \["make", "Make"\], \["jobs", "Jobs"\]\];/);
   assert.match(js, /How it's learning/);
   assert.doesNotMatch(js, /function stockHtml/);
-  assert.match(js, /\^\(review\|make\|jobs\)\$/, "an old saved Stock or Scores tab opens Review");
-  assert.match(html, /\.edsubs\{display:grid;grid-template-columns:repeat\(3,/);
+  assert.match(js, /\^\(review\|ready\|make\|jobs\)\$/, "an old saved Stock or Scores tab opens Review");
+  assert.match(html, /\.edsubs\{display:grid;grid-template-columns:repeat\(2,/);
+  assert.match(html, /@media\(min-width:520px\)\{\.edsubs\{grid-template-columns:repeat\(4,/);
 });
 
 test("Make is for movie dialogue edits only: song, how many, tone, genre (romance first), language", () => {
@@ -612,7 +614,9 @@ test("Make is for movie dialogue edits only: song, how many, tone, genre (romanc
   assert.match(form, /name="footage"/);
   assert.match(form, /=== "romance"/, "romance films first");
   const submit = js.slice(js.indexOf('f.id !== "edMake"'));
-  assert.match(submit, /styles: lookStyles\(picked\(f, "look", "movie-dialogue"\)\)/);
+  /* 3 Dec 2026: the look is Romantic's option; the job also says its style type */
+  assert.match(submit, /has\("look"\) \? lookStyles\(picked\(f, "look", "movie-dialogue"\)\)/);
+  assert.match(submit, /type: type\.key/);
   assert.match(submit, /seconds: 31/);
 });
 
@@ -678,10 +682,17 @@ test("Couple only: on unless Make turns it off, and only for scenes", () => {
   assert.equal(E.jobLine({ ...base, couple: false }), "Dialogue scene · Any scene");
 });
 
-test("Make: Couple only is a tick box at the bottom, ticked, and its answer goes with the job", () => {
+/* 3 Dec 2026 (Luke: "song selection, style type, language selection"): Couple only is one of Romantic's options, the
+   last of them, under Style type; Language, How many and Made by follow. */
+test("Make: Song, Style type with Romantic's options (Couple only last, ticked), then Language, How many, Made by", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const make = js.slice(js.indexOf("function makeHtml"), js.indexOf("\n  function ", js.indexOf("function makeHtml") + 10));
   assert.match(make, /type="checkbox" name="couple" checked/);
-  assert.ok(make.indexOf('name="couple"') > make.indexOf('name="lang"'), "at the bottom, after Language");
-  assert.match(js, /couple: f\.elements\.couple \? f\.elements\.couple\.checked : true/);
+  const at = (n) => make.indexOf('name="' + n + '"');
+  const order = ["song", "type", "look", "tone", "footage", "couple", "lang", "n", "model"].map(at);
+  assert.ok(order.every((x) => x > 0), JSON.stringify(order));
+  assert.deepEqual(order.slice().sort((a, b) => a - b), order, "in Luke's order");
+  assert.match(make, /data-eopt="couple"/);
+  assert.match(js, /body\.couple = f\.elements\.couple \? f\.elements\.couple\.checked : true/);
+  assert.match(make, /coming soon/);
 });
