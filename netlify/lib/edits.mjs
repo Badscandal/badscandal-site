@@ -344,13 +344,19 @@ function normNotes(list) {
   return (Array.isArray(list) ? list : []).filter((n) => n && typeof n === "object" && NOTE_LEVELS.includes(n.level) && typeof n.text === "string" && n.text)
     .map((n) => ({ level: n.level, text: cleanLine(n.text, 140), at: Number.isFinite(n.at) ? n.at : 0 })).filter((n) => n.text);
 }
+/* review (3 Dec 2026): the worker's error and its own red note are worded apart ("Made 6 of 10: why" vs "Made 6 of
+   10: why." or "Made 6 of 10."), so the old error becomes a red note only when the Mac sent no red note at all (an old
+   worker); and a failed job already says its error in its words ("Failed: Refused: …"), so a red note with the same
+   words (a full stop either way) isn't said twice. */
+const sameWords = (a, b) => String(a || "").trim().replace(/\.+$/, "") === String(b || "").trim().replace(/\.+$/, "");
 function notesView(j) {
   if (!j) return [];
-  const out = normNotes(j.notes);
+  let out = normNotes(j.notes);
   const err = typeof j.error === "string" ? j.error : "";
-  if (j.state === "done" && /^Made /.test(err) && !out.some((n) => n.level === "red" && n.text === cleanLine(err, 140))) {
+  if (j.state === "done" && /^Made /.test(err) && !out.some((n) => n.level === "red")) {
     out.push({ level: "red", text: cleanLine(err, 140), at: Date.parse(j.updatedAt || "") || 0 });
   }
+  if (j.state === "failed" && err) out = out.filter((n) => !(n.level === "red" && (sameWords(n.text, err) || sameWords(n.text, cleanLine(err, 140)))));
   return out.map((n, i) => [n, i]).sort((a, b) => NOTE_LEVELS.indexOf(a[0].level) - NOTE_LEVELS.indexOf(b[0].level) || b[0].at - a[0].at || b[1] - a[1]).map((x) => x[0]);
 }
 /* status `notes` (at most 5 a call): red|yellow, one clean line of at most 140 characters, anything else dropped */

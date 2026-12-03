@@ -281,6 +281,21 @@ test("jobView: notes cleaned and ordered red first then newest; an old 'Made X o
   /* the Mac's own red note with the same words is not doubled */
   const both = E.jobView({ ...base, error: "Made 8 of 10: x", notes: [{ level: "red", text: "Made 8 of 10: x", at: 5 }] });
   assert.equal(both.notes.length, 1);
+  /* review (3 Dec 2026): the worker's error and its red note never match word for word ("Made 6 of 10: why" vs
+     "Made 6 of 10: why." or "Made 6 of 10."): any red note from the Mac means the old error isn't added */
+  const short = E.jobView({ ...base, done: 6, error: "Made 6 of 10: no unused romance film left tonight", notes: [{ level: "red", text: "Made 6 of 10: no unused romance film left tonight.", at: 5 }, { level: "yellow", text: "Add films: romance is running out.", at: 5 }] });
+  assert.deepEqual(short.notes.map((n) => n.level), ["red", "yellow"]);
+  const checksShort = E.jobView({ ...base, done: 6, error: "Made 6 of 10: it failed its checks twice (x)", notes: [{ level: "red", text: "Made 6 of 10.", at: 5 }] });
+  assert.equal(checksShort.notes.length, 1);
+  /* a failed job already says its error in its words ("Failed: Refused: …"): the red note with the same words (a
+     full stop either way) isn't said again; a different red note stays */
+  const refused = E.jobView({ ...base, state: "failed", done: 0, error: "Refused: Love You is never heartbreak (sensual or sexy only).", notes: [{ level: "red", text: "Refused: Love You is never heartbreak (sensual or sexy only).", at: 5 }] });
+  assert.match(refused.words, /^Failed: Refused: Love You is never heartbreak/);
+  assert.deepEqual(refused.notes, []);
+  const zero = E.jobView({ ...base, state: "failed", done: 0, error: "No romance film left tonight: made 0", notes: [{ level: "red", text: "No romance film left tonight: made 0.", at: 5 }, { level: "yellow", text: "Add films: romance is running out.", at: 5 }] });
+  assert.deepEqual(zero.notes.map((n) => n.text), ["Add films: romance is running out."]);
+  const other = E.jobView({ ...base, state: "failed", done: 0, error: "Mac mini crashed", notes: [{ level: "red", text: "1 edit failed its checks.", at: 5 }] });
+  assert.equal(other.notes.length, 1);
 });
 
 /* ---------- the page (js/hq-edits.js, run in a sandbox) ---------- */
