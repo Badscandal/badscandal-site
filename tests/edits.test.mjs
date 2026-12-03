@@ -388,7 +388,7 @@ test("without the Drive folder set, HQ says so instead of failing", async () => 
   assert.equal(rev.s, 503);
   const ov = await call("/api/edits/overview", { store: memoryDesk(), drv: fakeDrive() });
   assert.deepEqual(ov.j.songs, [{ slug: "touchme", title: "Touch Me" }]);
-  assert.equal(ov.j.styles.length, 7); /* 26 Nov 2026: Dialogue scene added (it was 5); 30 Nov: Full screen */
+  assert.equal(ov.j.styles.length, 8); /* 26 Nov 2026: Dialogue scene added (it was 5); 30 Nov: Full screen; 3 Dec: Song only (movie-lyric) */
   assert.deepEqual(ov.j.tones.map((t) => t.label), ["Mix", "Heartbreak", "Sensual"]);
   assert.deepEqual(ov.j.footage.map((f) => f.label), ["Romance films", "TV shows", "Everything"]);
 });
@@ -606,18 +606,16 @@ test("Edits has four screens: Review, Ready to post, Make, Jobs; the scores fold
   assert.match(html, /@media\(min-width:520px\)\{\.edsubs\{grid-template-columns:repeat\(4,/);
 });
 
-test("Make is for movie dialogue edits only: song, how many, tone, genre (romance first), language", () => {
+/* 3 Dec 2026 (Make overhaul): Make no longer asks Tone or Footage. It asks Mood (which limits the songs), Song, Genre
+   (Romance or Drama, TV shows inside each), Edit style and its options; the full rules are in tests/edits-make.test.mjs.
+   The job still carries tone (= the mood), footage (from the genre) and seconds 31, so an old worker reads it safely. */
+test("Make is for movie edits: mood, song, genre, edit style (no Tone or Footage pickers, no Mix), seconds 31", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const form = js.slice(js.indexOf("function makeHtml"), js.indexOf("function jobsHtml"));
-  assert.doesNotMatch(form, /name="styles"|name="seconds"/, "no style boxes and no length choice");
-  assert.match(form, /name="tone"/);
-  assert.match(form, /name="footage"/);
-  assert.match(form, /=== "romance"/, "romance films first");
-  const submit = js.slice(js.indexOf('f.id !== "edMake"'));
-  /* 3 Dec 2026: the look is Romantic's option; the job also says its style type */
-  assert.match(submit, /has\("look"\) \? lookStyles\(picked\(f, "look", "movie-dialogue"\)\)/);
-  assert.match(submit, /type: type\.key/);
-  assert.match(submit, /seconds: 31/);
+  assert.doesNotMatch(form, /name="styles"|name="seconds"|name="tone"|name="footage"/, "no style boxes, no length, no tone, no footage");
+  for (const n of ["mood", "song", "genre", "style"]) assert.match(form, new RegExp('radio\\("' + n + '"'));
+  const body = js.slice(js.indexOf("function makeBody"), js.indexOf("function readLast"));
+  assert.match(body, /b\.seconds = 31; b\.tone = m\.mood; b\.footage = m\.genre === "romance" \? "romance" : "all"/);
 });
 
 /* ---------- Full screen (30 Nov 2026, Luke): the scene fills the screen, glowing words, cut on the beat ---------- */
@@ -637,13 +635,14 @@ test("Full screen is a style of its own that tells a film scene, like the dialog
   assert.equal(E.jobLine({ song: "touchme", n: 4, styles: ["movie-glow"], tone: "", footage: "all" }), "Full screen");
 });
 
-test("Make asks which look: Dialogue scene, Full screen or both taking turns", () => {
+test("Make asks which look for a Dialogue scene: Dialogue scene, Full screen or both taking turns", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const form = js.slice(js.indexOf("function makeHtml"), js.indexOf("function jobsHtml"));
-  assert.match(form, /name="look"/);
-  for (const v of ["movie-dialogue", "movie-glow", "both"]) assert.ok(js.includes('"' + v + '"'), v);
+  assert.match(form, /seg\("look", LOOKS, m\.look\)/);
+  assert.match(js, /var LOOKS = \[\["dialogue", "Dialogue scene"/);
   const fn = js.slice(js.indexOf("function lookStyles"), js.indexOf("function lookStyles") + 300);
   assert.match(fn, /"both"/);
+  assert.match(fn, /"movie-dialogue", "movie-glow"/);
   assert.match(js, /function onlyScenes\(j\) \{ return !!\(j\.styles && j\.styles\.length && j\.styles\.every\(/);
 });
 
@@ -682,17 +681,16 @@ test("Couple only: on unless Make turns it off, and only for scenes", () => {
   assert.equal(E.jobLine({ ...base, couple: false }), "Dialogue scene · Any scene");
 });
 
-/* 3 Dec 2026 (Luke: "song selection, style type, language selection"): Couple only is one of Romantic's options, the
-   last of them, under Style type; Language, How many and Made by follow. */
-test("Make: Song, Style type with Romantic's options (Couple only last, ticked), then Language, How many, Made by", () => {
+/* 3 Dec 2026 (Make overhaul): Couple only is an option of both edit styles, ticked unless Luke turns it off; then How many
+   (a stepper), Made by and Language. Style type (Romantic) is no longer asked: the server still reads an old page's type. */
+test("Make: Couple only (ticked) for both edit styles, then How many, Made by, Language", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const make = js.slice(js.indexOf("function makeHtml"), js.indexOf("\n  function ", js.indexOf("function makeHtml") + 10));
-  assert.match(make, /type="checkbox" name="couple" checked/);
-  const at = (n) => make.indexOf('name="' + n + '"');
-  const order = ["song", "type", "look", "tone", "footage", "couple", "lang", "n", "model"].map(at);
+  assert.match(make, /type="checkbox" name="couple"' \+ \(m\.couple \? " checked" : ""\)/);
+  const at = (n) => make.indexOf(n);
+  const order = ['radio("mood"', 'radio("song"', 'radio("genre"', 'radio("style"', 'name="couple"', 'name="n"', 'seg("model"', 'name="lang"'].map(at);
   assert.ok(order.every((x) => x > 0), JSON.stringify(order));
   assert.deepEqual(order.slice().sort((a, b) => a - b), order, "in Luke's order");
-  assert.match(make, /data-eopt="couple"/);
-  assert.match(js, /body\.couple = f\.elements\.couple \? f\.elements\.couple\.checked : true/);
-  assert.match(make, /coming soon/);
+  assert.match(js, /mk\.couple !== false/);
+  assert.match(make, /Coming soon|s\.why/);
 });

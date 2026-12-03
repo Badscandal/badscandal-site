@@ -5,6 +5,10 @@
      GET  /api/edits/overview          songs with timings, the jobs, whether Drive and the cloud are set up
      POST /api/edits/jobs              { song, styles[], n 1-50, lang, seconds 15|31, tone ""|heartbreak|sensual,
                                          footage romance|tv|all } -> the job (only dialogue scenes = 31 s)
+                                       3 Dec 2026 (Make overhaul, mac-worker/MAKE-OVERHAUL.md): the new page sends
+                                       { song, mood, genre, editStyle, look|caption, couple, n, lang, model, styles };
+                                       a mood the song doesn't allow, a style off its genre, Song only + Sexy, and Song
+                                       only before the Mac's poll lists "lyric" are 400s in a plain sentence
      GET  /api/edits/jobs              the newest 20 jobs
      GET  /api/edits/review            the edits in 1 Review, newest first, with their recipes
      GET  /api/edits/preview/<fileId>  the 540 px preview, streamed with Range (only ids in the review list)
@@ -17,7 +21,8 @@
      GET  /api/edits/scores            approve rate per style / hook / grade + taps per farm page
    The cloud worker (Authorization: Bearer EDITS_WORKER_TOKEN; 404 when the token isn't set):
      GET  /api/edits/status?job=<id>   the job to render
-     POST /api/edits/status            { job, state, done, error, note, edits: [{name, file, preview, recipe}], stock }
+     POST /api/edits/status            { job, state, done, error, note, notes: [{level red|yellow, text}] (3 Dec 2026),
+                                       edits: [{name, file, preview, recipe}], stock }
                                        (a done/failed job sent state/done/error -> 409, nothing saved; a cancelled job
                                        sent state/done/error/note -> 409 code "cancelled"; { job, stopped: true } = the
                                        Mac's ack that it has stopped a cancelled job)
@@ -44,6 +49,7 @@
    Server-Timing (blobs, drive, total, send) and packed (netlify/lib/respond.mjs); the JSON is unchanged. */
 import { getDeployStore, getStore } from "@netlify/blobs";
 import * as E from "../lib/edits.mjs";
+import { MOODS, SONG_MOODS } from "../lib/moods.mjs";
 import * as Sample from "../lib/edits-sample.mjs";
 import * as P from "../lib/posts.mjs";
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
@@ -227,7 +233,9 @@ async function route(req, ctx) {
   if (sub === "jobs" && req.method === "POST") {
     const body = await readBody(req);
     const songs = (await E.songsWithTimings(drv, root, TITLES)).map((s) => s.slug);
-    const { job } = E.validateJob(body, songs);
+    /* 3 Dec 2026 (Make overhaul): Song only waits until the Mac's poll says it can make it (worker/beat.json styles) */
+    const beat = await store().get(E.BEAT, { type: "json" }).catch(() => null);
+    const { job } = E.validateJob(body, songs, { workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [] });
     if (mode === "mac") {
       /* the Mac mini: Cloud Run is never asked; the job is stamped, queued, and the doorbell rings */
       const made = await E.createJob(store(), job, now, null, { mac: true });
@@ -296,7 +304,8 @@ function watched(drv, m) {
 }
 
 function options() {
-  return { styleTypes: E.STYLE_TYPES, styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
+  /* 3 Dec 2026 (Make overhaul): the page reads every list from here and never hard-codes a song or a mood */
+  return { moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
 }
 
 export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production",

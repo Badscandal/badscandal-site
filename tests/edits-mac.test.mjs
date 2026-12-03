@@ -557,8 +557,10 @@ test("HQ page: Made by (Opus 5 ticked), the Mac mini light, Claude's login warni
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const make = js.slice(js.indexOf("function makeHtml"), js.indexOf("\n  function ", js.indexOf("function makeHtml") + 10));
   assert.match(make, /Made by/);
-  assert.match(make, /name="model"/);
-  assert.match(js, /model: picked\(f, "model", "opus5"\)/);
+  /* 3 Dec 2026 (Make overhaul): Made by is a segmented control of real radios; the body takes the model picked */
+  assert.match(make, /seg\("model"/);
+  assert.match(js, /b\.model = m\.model/);
+  assert.match(js, /var model = keyIn\(ov\.models, mk\.model\) \? mk\.model : "opus5"/);
   assert.match(js, /Mac mini online · idle/);
   assert.match(js, /Mac mini offline since /);
   assert.match(js, /The job waits until it is back\./);

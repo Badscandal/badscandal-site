@@ -31,6 +31,8 @@ import { createHash } from "node:crypto";
 import { DriveError, RUN_SCOPE, accessToken } from "./gdrive.mjs";
 import { sameString } from "./session.mjs";
 import { mutate } from "./staff.mjs";
+import { MOODS, SONG_MOODS, moodRefusal, songMoods } from "./moods.mjs";
+import { SONGS as SITE_SONGS } from "./songs.mjs";
 
 export const STYLES = [
   { key: "vibe-bigword", label: "Big word", hint: "big capitals on the vocal" },
@@ -40,6 +42,9 @@ export const STYLES = [
   { key: "movie-card", label: "Movie card", hint: "film moments, words beside the face" },
   { key: "movie-dialogue", label: "Dialogue scene", hint: "one film scene, then the song comes in under it" },
   { key: "movie-glow", label: "Full screen", hint: "the scene full screen, glowing words, cut on the beat" },
+  /* 3 Dec 2026 (Make overhaul): "Song only · lyric captions", the whoisjax style (Edit Machine/References/whoisjax/STYLE.md):
+     one film muted, sad or longing looks, the song from a chorus line, its words on screen. Made on the Mac mini only. */
+  { key: "movie-lyric", label: "Song only", hint: "no dialogue: sad looks and the couple, the song's words on screen" },
 ];
 export const STYLE_KEYS = STYLES.map((s) => s.key);
 /* 3 Dec 2026 (Luke: "prepare the "make" section for other things, like different styles this is the romantic style, so
@@ -63,12 +68,30 @@ export const DIALOGUE = "movie-dialogue";
    the screen, the words glow in the middle 1-4 at a time and the song part cuts on the beat. Like a dialogue
    scene it sets its own length and takes a tone and footage. */
 export const GLOW = "movie-glow";
-export const SCENE_STYLES = [DIALOGUE, GLOW];
+/* Song only (3 Dec 2026): like a scene, about 31 s of film footage */
+export const LYRIC = "movie-lyric";
+export const SCENE_STYLES = [DIALOGUE, GLOW, LYRIC];
 const isScene = (st) => SCENE_STYLES.includes(st);
 export const SCENE_SECONDS = 31;
 export const TONES = [{ key: "", label: "Mix" }, { key: "heartbreak", label: "Heartbreak" }, { key: "sensual", label: "Sensual" }];
 export const FOOTAGE = [{ key: "romance", label: "Romance films" }, { key: "tv", label: "TV shows" }, { key: "all", label: "Everything" }];
-const FOOTAGE_STYLES = ["movie-dialogue", "movie-glow", "movie-card"];
+const FOOTAGE_STYLES = ["movie-dialogue", "movie-glow", "movie-card", "movie-lyric"];
+/* ---------- Make overhaul (3 Dec 2026, mac-worker/MAKE-OVERHAUL.md) ----------
+   Make = Mood (netlify/lib/moods.mjs) -> Song -> Genre -> Edit style -> its options -> How many -> Made by.
+   A genre holds films AND TV shows (no TV genre; Comedy is never added). An edit style names where it applies
+   (`genres`), the moods it is made for, its renderer styles and the options Make shows for it. `needsWorker`: the
+   Mac mini must list that word in its poll's `styles` (worker/beat.json) before the style can be made. */
+export const GENRES = [{ key: "romance", label: "Romance" }, { key: "drama", label: "Drama" }];
+export const EDIT_STYLES = [
+  { key: "dialogue", label: "Dialogue scene", short: "Dialogue scene", genres: ["romance", "drama"], moods: ["sensual", "sexy", "heartbreak"],
+    styles: ["movie-dialogue", "movie-glow"], options: ["look", "couple"], hint: "a film couple talking, then the song comes in under it" },
+  /* Sexy is not offered: the whoisjax style is sad and longing (Love You still has it with Sensual, longing not crying) */
+  { key: "lyric", label: "Song only · lyric captions", short: "Song only", genres: ["romance", "drama"], moods: ["heartbreak", "sensual"],
+    styles: ["movie-lyric"], options: ["caption", "couple"], needsWorker: "lyric", hint: "no dialogue: sad looks and the couple, the song's words on screen" },
+];
+export const CAPTIONS = [{ key: "lyrics", label: "Lyrics" }, { key: "line", label: "One line" }, { key: "none", label: "None" }];
+const labelOf = (list, k) => (list.find((x) => x.key === k) || { label: "" }).label;
+const songTitle = (slug) => (SITE_SONGS.find((s) => s.slug === slug) || { title: slug }).title;
 export const LANGS = [{ key: "en", label: "English" }, { key: "pt", label: "Português" }, { key: "es", label: "Español" }];
 export const SECONDS = [15, 31];
 /* The preset reject reasons of 25-26 Nov 2026. Since 2 Dec 2026 (Luke: "remove all the options for why we reject it
@@ -132,12 +155,19 @@ export function estimateMinutes(n, seconds, styles) {
 /* On the Mac mini (2 Dec 2026): about 15 minutes an edit with two side by side, never under half an hour. */
 export function macMinutes(n) { return Math.max(30, Math.ceil(Math.max(0, Number(n) || 0) * 15)); }
 
-/* -> { job } or throws EditsError with a plain sentence. `songs` = the slugs that have timings. */
-export function validateJob(body, songs) {
+/* -> { job } or throws EditsError with a plain sentence. `songs` = the slugs that have timings.
+   opts.workerStyles (3 Dec 2026): the edit styles the Mac mini said it can make (worker/beat.json `styles`).
+   Two bodies (mac-worker/MAKE-OVERHAUL.md section 3): the new page sends mood, genre and editStyle; an old page (still
+   cached) sends song, styles, tone and footage and is read as before, except that its tone must fit the song. */
+export function validateJob(body, songs, opts = {}) {
   const b = body && typeof body === "object" ? body : {};
   const song = String(b.song || "").trim();
   if (!song) fail("Pick a song.");
   if (!songs.includes(song)) fail("That song has no timings yet, so it can't be made (it needs 0 Songs/" + song.slice(0, 40) + "/timings.json).");
+  /* 3 Dec 2026: a song with no moods set can't be made (netlify/lib/moods.mjs) */
+  const allowed = songMoods(song);
+  if (!allowed.length) fail(songTitle(song) + " has no moods set yet.");
+  if (has(b.mood) || has(b.genre) || has(b.editStyle)) return { job: newJob(b, song, allowed, opts) };
   /* 3 Dec 2026: the style type (optional; the old page sends only styles) */
   let type = null;
   if (b.type != null && b.type !== "") {
@@ -151,11 +181,10 @@ export function validateJob(body, songs) {
   if (!styles.length) fail("Pick at least one style.");
   const bad = styles.filter((s) => !STYLE_KEYS.includes(s));
   if (bad.length) fail("Unknown style: " + bad.join(", ").slice(0, 80) + ".");
+  /* Song only is asked for through the new page only (it needs a mood, a genre and the Mac's word) */
+  if (styles.includes(LYRIC)) fail("Song only needs the new Make page: reload HQ.");
   if (type && styles.some((s) => !type.styles.includes(s))) fail(styleLabel(styles.find((s) => !type.styles.includes(s))) + " isn't part of " + type.label + ".");
-  const n = Number(b.n);
-  if (!Number.isInteger(n) || n < 1 || n > MAX_EDITS) fail("How many: a whole number from 1 to " + MAX_EDITS + ".");
-  const lang = b.lang == null || b.lang === "" ? "en" : String(b.lang);
-  if (!LANGS.some((l) => l.key === lang)) fail("Language: English, Português or Español.");
+  const { n, lang, model } = common(b);
   let seconds = b.seconds == null || b.seconds === "" ? 15 : Number(b.seconds);
   if (!SECONDS.includes(seconds)) fail("Length: 15 or 31 seconds.");
   if (styles.every(isScene)) seconds = SCENE_SECONDS;
@@ -165,15 +194,55 @@ export function validateJob(body, songs) {
   if (typeof footage !== "string" || !FOOTAGE.some((f) => f.key === footage)) fail("Footage: Romance films, TV shows or Everything.");
   if (!styles.some(isScene)) tone = "";
   if (!styles.some((s) => FOOTAGE_STYLES.includes(s))) footage = "all";
+  /* 3 Dec 2026: an old page's tone must fit the song too (Love You can't get heartbreak by any path). Mix ("") stays
+     Mix: the job carries songMoods, so the Mac takes turns only within them. */
+  if (tone && !allowed.includes(tone)) fail(moodRefusal(songTitle(song), song, tone));
   const job = { song, styles, n, lang, seconds, tone, footage };
   /* 1 Dec 2026 (Luke): Couple only, on unless Make turns it off: the scene is the film's couple talking */
-  if (styles.some(isScene)) job.couple = !(b.couple === false || b.couple === "false");
+  if (styles.some(isScene)) job.couple = coupleOf(b);
   /* 2 Dec 2026: Made by (the Mac mini reads it; kept in every mode) */
-  const model = b.model == null || b.model === "" ? DEFAULT_MODEL : b.model;
-  if (typeof model !== "string" || !MODEL_KEYS.includes(model)) fail("Made by: Opus 5, Fable 5 or Half and half.");
   job.model = model;
   if (type) job.type = type.key;
   return { job };
+}
+const coupleOf = (b) => !(b.couple === false || b.couple === "false");
+/* How many, Language, Made by: the same for both bodies */
+function common(b) {
+  const n = Number(b.n);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_EDITS) fail("How many: a whole number from 1 to " + MAX_EDITS + ".");
+  const lang = b.lang == null || b.lang === "" ? "en" : String(b.lang);
+  if (!LANGS.some((l) => l.key === lang)) fail("Language: English, Português or Español.");
+  const model = b.model == null || b.model === "" ? DEFAULT_MODEL : b.model;
+  if (typeof model !== "string" || !MODEL_KEYS.includes(model)) fail("Made by: Opus 5, Fable 5 or Half and half.");
+  return { n, lang, model };
+}
+/* The new page's body, checked in the order of MAKE-OVERHAUL.md section 3.2. The old fields are still stored, set to
+   what an old worker reads safely: tone = the mood, footage romance -> "romance", drama -> "all". */
+function newJob(b, song, allowed, opts) {
+  const mood = b.mood;
+  if (typeof mood !== "string" || !MOODS.some((m) => m.key === mood)) fail("Mood: " + MOODS.map((m) => m.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
+  if (!allowed.includes(mood)) fail(moodRefusal(songTitle(song), song, mood));
+  const genre = b.genre;
+  if (typeof genre !== "string" || !GENRES.some((g) => g.key === genre)) fail("Genre: " + GENRES.map((g) => g.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
+  const es = EDIT_STYLES.find((x) => x.key === b.editStyle);
+  if (!es) fail("Edit style: " + EDIT_STYLES.map((x) => x.short).join(" or ") + ".");
+  if (!es.genres.includes(genre)) fail(es.short + " doesn't apply to " + labelOf(GENRES, genre) + ".");
+  if (!es.moods.includes(mood)) fail(es.short + " isn't made for a " + mood + " mood.");
+  const can = Array.isArray(opts.workerStyles) ? opts.workerStyles : [];
+  if (es.needsWorker && !can.includes(es.needsWorker)) fail(es.short + " isn't ready on the Mac mini yet.");
+  const raw = Array.isArray(b.styles) ? b.styles : typeof b.styles === "string" ? b.styles.split(",") : [];
+  const styles = [...new Set(raw.map((s) => String(s).trim()).filter(Boolean))];
+  if (!styles.length) styles.push(es.styles[0]);
+  const off = styles.find((s) => !es.styles.includes(s));
+  if (off) fail(styleLabel(off) + " isn't part of " + es.short + ".");
+  const { n, lang, model } = common(b);
+  const job = { song, styles, n, lang, seconds: SCENE_SECONDS, tone: mood, footage: genre === "romance" ? "romance" : "all", couple: coupleOf(b), model, mood, genre, editStyle: es.key };
+  if (es.options.includes("caption")) {
+    const caption = b.caption == null || b.caption === "" ? CAPTIONS[0].key : b.caption;
+    if (typeof caption !== "string" || !CAPTIONS.some((c) => c.key === caption)) fail("Captions: " + CAPTIONS.map((c) => c.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
+    job.caption = caption;
+  }
+  return job;
 }
 
 export function newJobId(now = Date.now(), rand = Math.random) {
@@ -183,7 +252,8 @@ export function newJobId(now = Date.now(), rand = Math.random) {
 /* opts.mac (EDITS_WORKER_MODE=mac, 2 Dec 2026): stamped for the Mac mini and queued; Cloud Run is never asked. */
 export async function createJob(store, input, now, start, { mac = false } = {}) {
   const job = {
-    id: newJobId(now), ...input, state: "waiting", done: 0, total: input.n, edits: [], error: "",
+    /* 3 Dec 2026: every job carries the song's moods (the Mac checks the mood against them) and its notes */
+    id: newJobId(now), ...input, songMoods: songMoods(input.song), notes: [], state: "waiting", done: 0, total: input.n, edits: [], error: "",
     minutes: mac ? macMinutes(input.n) : estimateMinutes(input.n, input.seconds, input.styles), createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
   };
   if (mac) job.for = "mac";
@@ -245,6 +315,15 @@ export function jobWords(j, o) {
    Everything) aren't said; a job from before 26 Nov has neither. */
 export function jobLine(j) {
   if (!j) return "";
+  /* 3 Dec 2026: a job from the new Make: "Sensual · Romance · Song only · Lyrics · Couple only · Opus 5" */
+  const es = EDIT_STYLES.find((x) => x.key === j.editStyle);
+  if (es) {
+    const bits = [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
+    if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, j.caption));
+    bits.push(j.couple === false ? "Any scene" : "Couple only");
+    if (j.for === "mac" && modelLabel(j.model)) bits.push(modelLabel(j.model));
+    return bits.filter(Boolean).join(" · ");
+  }
   const bits = [typeLabel(j.type), (j.styles || []).map(styleLabel).join(", ")];
   const tone = TONES.find((t) => t.key && t.key === j.tone);
   if (tone) bits.push(tone.label);
@@ -255,8 +334,31 @@ export function jobLine(j) {
   return bits.filter(Boolean).join(" · ");
 }
 
-/* The words go on when a job is listed or answered, never stored. */
-export const jobView = (j, o) => ({ ...j, words: jobWords(j, o), line: jobLine(j) });
+/* The words go on when a job is listed or answered, never stored. 3 Dec 2026: + the job's notes from the Mac, red
+   (a problem) first then yellow (a suggestion), newest first; an old worker's done-but-short job ("Made 6 of 10…" in
+   its error) shows that error as a red note, worked out here and never stored. */
+export const jobView = (j, o) => ({ ...j, words: jobWords(j, o), line: jobLine(j), notes: notesView(j) });
+export const NOTE_LEVELS = ["red", "yellow"];
+export const NOTES_KEPT = 8;
+function normNotes(list) {
+  return (Array.isArray(list) ? list : []).filter((n) => n && typeof n === "object" && NOTE_LEVELS.includes(n.level) && typeof n.text === "string" && n.text)
+    .map((n) => ({ level: n.level, text: cleanLine(n.text, 140), at: Number.isFinite(n.at) ? n.at : 0 })).filter((n) => n.text);
+}
+function notesView(j) {
+  if (!j) return [];
+  const out = normNotes(j.notes);
+  const err = typeof j.error === "string" ? j.error : "";
+  if (j.state === "done" && /^Made /.test(err) && !out.some((n) => n.level === "red" && n.text === cleanLine(err, 140))) {
+    out.push({ level: "red", text: cleanLine(err, 140), at: Date.parse(j.updatedAt || "") || 0 });
+  }
+  return out.map((n, i) => [n, i]).sort((a, b) => NOTE_LEVELS.indexOf(a[0].level) - NOTE_LEVELS.indexOf(b[0].level) || b[0].at - a[0].at || b[1] - a[1]).map((x) => x[0]);
+}
+/* status `notes` (at most 5 a call): red|yellow, one clean line of at most 140 characters, anything else dropped */
+function cleanNotes(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 5).filter((n) => n && typeof n === "object" && NOTE_LEVELS.includes(n.level))
+    .map((n) => ({ level: n.level, text: cleanLine(n.text, 140) })).filter((n) => n.text);
+}
 
 /* The newest jobs first (ids carry the time, so the keys sort by it). */
 export async function listJobs(store, limit = 20, o) {
@@ -279,8 +381,9 @@ export function workerOk(header, token) {
 /* 26 Nov 2026: + tone, film (the renderer's film slug, e.g. "the-notebook-2004-1") and scene for dialogue
    scenes. A dialogue recipe's land_line (a lyric) and dialogue (the film's lines) are never kept here. */
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
+/* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job"];  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption"];  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -315,7 +418,10 @@ export async function workerUpdate(store, body, now) {
   const reopens = has(b.state) || has(b.done) || has(b.error);
   /* a cancelled job takes only edits (already in Review) and the Mac's ack {job, stopped:true}: a state, a count,
      an error or a note is refused (409 code "cancelled"), before anything is saved */
-  const reports = reopens || has(b.note);
+  /* 3 Dec 2026: notes [{level, text}] from the Mac: allowed while rendering, with the finishing call and after it
+     (like late edits); a cancelled job refuses them like everything else */
+  const notes = cleanNotes(b.notes);
+  const reports = reopens || has(b.note) || notes.length > 0;
   const stopped = b.stopped === true;
   if (b.job) {
     if (!/^j[a-z0-9]{6,20}$/.test(String(b.job))) fail("Unknown job.", 404);
@@ -357,6 +463,11 @@ export async function workerUpdate(store, body, now) {
       if (Number.isInteger(b.done) && b.done >= 0) j.done = Math.min(b.done, j.total || MAX_EDITS);
       if (b.error) j.error = String(b.error).slice(0, 200);
       if (has(b.note)) j.note = cleanLine(b.note);
+      if (notes.length) {
+        const kept = normNotes(j.notes);
+        for (const n of notes) if (!kept.some((k) => k.level === n.level && k.text === n.text)) kept.push({ ...n, at: now });
+        j.notes = kept.slice(-NOTES_KEPT);
+      }
       j.edits = [...new Set([...(j.edits || []), ...saved])].slice(-MAX_EDITS);
       j.beatAt = at;
       j.updatedAt = at;
@@ -431,7 +542,22 @@ function cleanBeat(b, worker, now) {
     job: typeof b.job === "string" && JOB_ID_RE.test(b.job) ? b.job : "", done: int(b.done, 0, MAX_EDITS) || 0, total: int(b.total, 0, MAX_EDITS) || 0,
     note: cleanLine(b.note), ae: b.ae === true, stream: b.stream === true, lanes: int(b.lanes, 1, 3),
     claudeLoginExpires: day, claudeLoginDays: int(b.claudeLoginDays, -9999, 9999),
+    /* 3 Dec 2026 (Make overhaul): the edit styles it can make, and films per genre (all, and not used yet tonight) */
+    styles: Array.isArray(b.styles) ? [...new Set(b.styles.filter((x) => typeof x === "string" && /^[a-z]{1,20}$/.test(x)))].slice(0, 10) : [],
+    library: cleanLibrary(b.library),
   };
+}
+function cleanLibrary(l) {
+  const out = {};
+  if (!l || typeof l !== "object" || Array.isArray(l)) return out;
+  const n = (v) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Math.min(999, Math.max(0, Math.round(Number(v)))) : null);
+  for (const [k, v] of Object.entries(l).slice(0, 10)) {
+    if (!/^[a-z]{1,20}$/.test(k) || !v || typeof v !== "object" || Array.isArray(v)) continue;
+    const films = n(v.films), free = n(v.freeTonight);
+    if (films == null && free == null) continue;
+    out[k] = { films: films ?? 0, freeTonight: free ?? 0 };
+  }
+  return out;
 }
 
 /* POST /api/edits/poll: heartbeat, sweep, own unfinished job back first, else claim the oldest waiting Mac job. */
@@ -586,6 +712,7 @@ export function workerView(beat, wake, now) {
     claudeLoginDays: Number.isInteger(beat.claudeLoginDays) ? beat.claudeLoginDays : null, claudeLoginExpires: beat.claudeLoginExpires || null,
     loginWarn: Number.isInteger(beat.claudeLoginDays) && beat.claudeLoginDays <= 7,
     wake: wake && Number.isFinite(wake.at) ? { at: wake.at, ok: !!wake.ok, status: Number(wake.status) || 0 } : null,
+    styles: Array.isArray(beat.styles) ? beat.styles : [], library: beat.library && typeof beat.library === "object" ? beat.library : {},
   };
 }
 
@@ -661,12 +788,12 @@ export function filmWords(slug) {
   const name = parts.map((w, i) => (i > 0 && SMALL_WORDS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
   return (name + tail).slice(0, 60);
 }
-const toneLabel = (key) => (TONES.find((t) => t.key && t.key === key) || { label: "" }).label;
+const toneLabel = (key) => (TONES.find((t) => t.key && t.key === key) || MOODS.find((m) => m.key === key) || { label: "" }).label;
 
 export function recipeLine(r) {
   if (!r || !r.style) return "Recipe not read yet";
   if (isScene(r.style)) {   /* 28 Nov 2026 (Luke: simpler): just the film and the tone (and which look, if not the usual) */
-    return [filmWords(r.film), toneLabel(r.tone), r.style === GLOW ? styleLabel(GLOW) : ""].filter(Boolean).join(" · ") || r.song || "";
+    return [filmWords(r.film), toneLabel(r.tone), r.style === GLOW || r.style === LYRIC ? styleLabel(r.style) : ""].filter(Boolean).join(" · ") || r.song || "";
   }
   const bits = [r.song, styleLabel(r.style) + (r.variant && r.variant !== "plain" ? " (" + r.variant + ")" : "")];
   if (r.hook && r.hook.id && r.hook.id !== "none") bits.push("hook " + r.hook.id);

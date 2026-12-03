@@ -4,7 +4,8 @@
 import { CHUNK_BYTES, CONFIRM_MS, neutralName } from "./posts.mjs";
 import { REASONS, jobView, macMinutes, recipeLine, scoresView, stockView, workerView } from "./edits.mjs";
 
-const SONGS = [{ slug: "medaseubody", title: "Me Dá Seu Body" }, { slug: "touchme", title: "Touch Me" }];
+/* 3 Dec 2026 (Make overhaul): + Love you, so Make shows a song greyed out by the mood */
+const SONGS = [{ slug: "loveyou", title: "Love you" }, { slug: "medaseubody", title: "Me Dá Seu Body" }, { slug: "touchme", title: "Touch Me" }];
 
 /* 26 Nov 2026: two dialogue scenes on top (film = the renderer's film slug; the hook texts are made up). */
 const RECIPES = [
@@ -27,12 +28,16 @@ export function sampleReview(now = Date.now()) {
 }
 
 /* 2 Dec 2026: the Mac mini makes the edits (made-up heartbeat: online, on a job, Claude's login fine). */
-const sampleBeat = (now) => ({ name: "mac-mini", at: now - 12000, job: "jsample3", done: 3, total: 10, note: "", ae: true, stream: true, lanes: 2, claudeLoginDays: 29, claudeLoginExpires: "2026-12-31" });
+const sampleBeat = (now) => ({ name: "mac-mini", at: now - 12000, job: "jsample3", done: 3, total: 10, note: "", ae: true, stream: true, lanes: 2, claudeLoginDays: 29, claudeLoginExpires: "2026-12-31",
+  styles: ["dialogue", "lyric"], library: { romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } } });
 
 export function sampleJobs(now = Date.now()) {
   const j = (id, mins, o) => ({ id, for: "mac", model: "opus5", song: "touchme", styles: ["movie-dialogue"], lang: "en", seconds: 31, tone: "", footage: "romance", couple: true, edits: [], error: "", createdAt: new Date(now - mins * 60000).toISOString(), ...o });
   return [
     j("jsample4", 1, { n: 4, total: 4, done: 0, state: "waiting", tone: "heartbreak", model: "fable5" }),
+    /* 3 Dec 2026 (Make overhaul): a Song only job that ran short, with the Mac's notes (one red, one yellow) */
+    j("jsample6", 90, { n: 5, total: 5, done: 3, state: "done", styles: ["movie-lyric"], mood: "heartbreak", tone: "heartbreak", genre: "drama", footage: "all", editStyle: "lyric", caption: "lyrics", songMoods: ["heartbreak", "sensual"],
+      error: "Made 3 of 5: no unused drama film left tonight.", notes: [{ level: "red", text: "Made 3 of 5: no unused drama film left tonight.", at: now - 80 * 60000 }, { level: "yellow", text: "Add films: drama is running out.", at: now - 80 * 60000 }] }),
     j("jsample3", 3, { n: 10, total: 10, done: 3, state: "rendering", model: "half", note: "rendering edit 4" }),
     j("jsample2", 40, { n: 2, total: 2, done: 0, state: "claimed", song: "medaseubody" }),
     j("jsample5", 120, { n: 3, total: 3, done: 1, state: "cancelled", worker: "mac-mini", stopping: false, edits: ["touchme__movie-dialogue__s900"] }), /* 2 Dec 2026: cancel */
