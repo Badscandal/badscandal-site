@@ -23,6 +23,8 @@ export const MAX_BYTES = 200 * 1024 * 1024;
 export const CONFIRM_MS = 2 * 60 * 1000;     /* "Saved to your phone? Yes" can be undone for 2 minutes */
 export const FINISH_STALE_MS = 5 * 60 * 1000; /* a finish that died half way is taken up again after this */
 export const USED = "3 Used";
+/* a tidy-up that failed waits before its next try: 1 min, 2, 4 ... at most 30 min (so a file Drive keeps refusing never blocks the others) */
+export const tidyBackoff = (tries) => Math.min(30 * 60 * 1000, 60 * 1000 * 2 ** Math.max(0, Math.min(20, (Number(tries) || 1) - 1)));
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/;
 const FILE_ID_RE = /^[A-Za-z0-9_-]{10,100}$/;
@@ -204,11 +206,14 @@ export async function unconfirm(store, body, now) {
 export async function finishDue(store, drv, rootId, now, { max = 3 } = {}) {
   const out = { finished: [], failed: [] };
   if (!drv || !rootId) return out;
-  const due = (await records(store)).filter((r) => (r.state === "confirming" && now >= (r.confirmUntil || 0)) || (r.state === "finishing" && now - (r.finishingAt || 0) >= FINISH_STALE_MS)).slice(0, max);
+  const isDue = (r) => (r.state === "confirming" && now >= (r.confirmUntil || 0) && now >= (r.nextTryAt || 0)) || (r.state === "finishing" && now - (r.finishingAt || 0) >= FINISH_STALE_MS);
+  /* fewest failed tries first, then the oldest confirmation: one that keeps failing goes to the back of the line */
+  const due = (await records(store)).filter(isDue)
+    .sort((a, b) => (a.tries || 0) - (b.tries || 0) || (a.confirmUntil || 0) - (b.confirmUntil || 0) || (a.name < b.name ? -1 : 1)).slice(0, max);
   for (const r of due) {
     const name = r.name;
     const mine = await mutate(store, recKey(name), null, (cur) => {
-      const ok = cur && ((cur.state === "confirming" && now >= (cur.confirmUntil || 0)) || (cur.state === "finishing" && now - (cur.finishingAt || 0) >= FINISH_STALE_MS));
+      const ok = cur && isDue(cur);
       if (!ok) return { skip: true, value: null };
       cur.state = "finishing"; cur.finishingAt = now;
       return { value: cur };
@@ -239,7 +244,7 @@ export async function finishDue(store, drv, rootId, now, { max = 3 } = {}) {
         });
       }
       const done = { ...mine, state: "used", usedAt: now, moved, missingInDrive: missing };
-      delete done.got; delete done.tidyError;
+      delete done.got; delete done.tidyError; delete done.nextTryAt;
       await store.setJSON(usedKey(name), done);
       await store.delete(recKey(name));
       await signal(store, now);
@@ -248,7 +253,8 @@ export async function finishDue(store, drv, rootId, now, { max = 3 } = {}) {
       const why = String((e && e.message) || "Couldn't tidy up").slice(0, 160);
       await mutate(store, recKey(name), null, (cur) => {
         if (!cur || cur.state !== "finishing") return { skip: true };
-        Object.assign(cur, { state: "confirming", tidyError: why, tries: (cur.tries || 0) + 1 });
+        const tries = (cur.tries || 0) + 1;
+        Object.assign(cur, { state: "confirming", tidyError: why, tries, nextTryAt: now + tidyBackoff(tries) });
         return { value: cur };
       }).catch(() => {});
       out.failed.push(name);

@@ -459,9 +459,11 @@
   function postItem(id) { return ((state.posts && state.posts.items) || []).filter(function (x) { return x.id === id; })[0] || null; }
   function postErr(id, text) { var p = document.querySelector('[data-perr="' + id + '"]'); if (p) { p.hidden = !text; p.textContent = text || ""; } }
   function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
-  function fetchPiece(id, i, tries) {
+  /* one 401 is retried once after 600 ms, like HQ.getJSON: a phone sometimes drops the cookie on a single call */
+  function fetchPiece(id, i, tries, re401) {
     return fetch(api("posts/" + encodeURIComponent(id) + "/part/" + i), { credentials: "same-origin", cache: "no-store" }).then(function (r) {
       if (r.status === 404) throw new Error("gone");
+      if (r.status === 401 && !re401) return new Promise(function (ok) { setTimeout(ok, 600); }).then(function () { return fetchPiece(id, i, tries, 1); });
       if (r.status === 401) throw new Error("login");
       if (!r.ok) throw new Error("http");
       return r.arrayBuffer();

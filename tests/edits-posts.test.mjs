@@ -246,8 +246,41 @@ test("a Drive failure keeps the file in HQ (confirmed, hidden) and is tried agai
   /* one file is gone from Drive (404): the others move and it finishes */
   const drv = fakeDrive();
   drv.move = async (f, to, from) => { if (f === F.json) throw new E.DriveError("The file wasn't found", 404); drv.calls.moves.push([f, to, from]); };
-  assert.deepEqual(await P.finishDue(store, drv, "ROOTFOLDER0001", later + 1000), { finished: [NAME], failed: [] });
+  /* it waits out its back-off first */
+  assert.deepEqual(await P.finishDue(store, drv, "ROOTFOLDER0001", later + 1000), { finished: [], failed: [] });
+  assert.deepEqual(await P.finishDue(store, drv, "ROOTFOLDER0001", later + P.tidyBackoff(1)), { finished: [NAME], failed: [] });
   assert.equal(drv.calls.moves.length, 2);
+});
+
+test("edits that keep failing to tidy back off and never block the others: oldest-tried first, a failed one waits longer each time", async () => {
+  const store = memoryDesk();
+  const mk = async (n, until) => {
+    await store.setJSON("post/" + n + ".json", { name: n, state: "confirming", song: "touchme", size: 1, chunks: 1, confirmedAt: until - P.CONFIRM_MS, confirmUntil: until });
+    await store.setJSON("decision/" + n + ".json", { id: n, choice: "approve", song: "touchme", at: NOW, to: F.appr, moves: [["file_" + n + "_00000", F.appr]] });
+  };
+  for (const n of ["a1", "a2", "a3", "z9"]) await mk(n, NOW);
+  const drv = fakeDrive();
+  drv.move = async (f, to, from) => { if (/^file_a/.test(f)) throw new E.DriveError("Forbidden", 403); drv.calls.moves.push([f, to, from]); };
+  const finished = [];
+  let failedRuns = 0;
+  for (let k = 0; k < 5; k++) {
+    const r = await P.finishDue(store, drv, "ROOTFOLDER0001", NOW + 1 + k * 30000);
+    finished.push(...r.finished);
+    if (r.failed.length) failedRuns++;
+  }
+  /* z9 is tidied even though a1..a3 fail for good */
+  assert.deepEqual(finished, ["z9"]);
+  assert.equal(await store.get("post/z9.json"), null);
+  /* and the failing ones are not retried on every 30 s poll */
+  assert.ok(failedRuns < 5, "failing edits were retried on every run");
+  const a1 = await store.get("post/a1.json", { type: "json" });
+  assert.equal(a1.state, "confirming"); assert.ok(a1.tries >= 1); assert.ok(a1.nextTryAt > NOW + 1);
+  /* back-off grows with each try and is capped */
+  assert.ok(P.tidyBackoff(1) < P.tidyBackoff(2));
+  assert.ok(P.tidyBackoff(50) <= 30 * 60 * 1000);
+  /* once the back-off is over it is tried again */
+  const r = await P.finishDue(store, fakeDrive(), "ROOTFOLDER0001", NOW + 60 * 60 * 1000);
+  assert.deepEqual(r.finished.sort(), ["a1", "a2", "a3"]);
 });
 
 test("the Mac's poll finishes due confirmations after its answer (ctx.after), never slowing it", async () => {
@@ -311,6 +344,10 @@ test("the page: pieces fetched one by one and checked against size and sha256; S
   assert.match(js, /Saved to your phone\?/);
   assert.match(js, /post\("posts\/confirm", \{ name: id \}\)/);
   assert.match(js, /post\("posts\/unconfirm", \{ name: id \}\)/);
+  /* a phone sometimes drops the cookie on one call: a piece's 401 is retried once before "Sign in again" */
+  const fp = js.slice(js.indexOf("function fetchPiece"), js.indexOf("function download"));
+  assert.match(fp, /r\.status === 401 && !re401/);
+  assert.match(fp, /setTimeout\(ok, 600\)/);
   /* never the internal name as the saved file's name */
   assert.doesNotMatch(save, /it\.id|\.name \+/);
 });
