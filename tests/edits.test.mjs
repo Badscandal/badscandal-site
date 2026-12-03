@@ -584,6 +584,20 @@ test("a decision logs what the machine needs to learn: film, scene, tone, captio
   assert.equal(old.S, null);
 });
 
+/* 3 Dec 2026 (Mix): a Song only edit's variation goes in the log, so approvals per variation can be learned */
+test("a decision logs the edit's variation (empty for an edit without one)", async () => {
+  const recipe = { id: "d2", song: "touchme", style: "movie-lyric", tone: "heartbreak", film: "the-notebook-2004-1", caption: "mix", variation: "ML" };
+  const store = memoryDesk(), drv = fakeDrive({ recipe });
+  const r = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "approve" }, store, drv });
+  assert.equal(r.s, 200, r.text);
+  const [l] = await store.get("log/2026-11.json", { type: "json" });
+  assert.equal(l.variation, "ML");
+  const store2 = memoryDesk(), drv2 = fakeDrive();
+  await call("/api/edits/decide", { method: "POST", body: { id: "touchme__movie-card__a1", choice: "approve" }, store: store2, drv: drv2 });
+  const [old] = await store2.get("log/2026-11.json", { type: "json" });
+  assert.equal(old.variation, "");
+});
+
 /* 28 Nov 2026 (Luke): "make it simpler, easier to use, and anything that gets rejected gets a red bar around it".
    The machine makes movie dialogue edits only now (romance first), and learns from his approvals and rejections. */
 test("Review: a rejected card gets a red border (approved stays green)", () => {

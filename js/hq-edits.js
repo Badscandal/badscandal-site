@@ -414,7 +414,7 @@
       var o = m.es.options, body = "";
       if (o.indexOf("look") >= 0) body += '<p class="edlab">Look</p>' + seg("look", LOOKS, m.look) + '<p class="ednote edsmall">' + esc(LOOKS.filter(function (l) { return l[0] === m.look; })[0][2]) + ".</p>";
       if (o.indexOf("caption") >= 0) body += '<p class="edlab">Captions</p>' + seg("caption", (ov.captions || []).map(function (c) { return [c.key, c.label]; }), m.caption) +
-        '<p class="ednote edsmall">' + (m.caption === "lyrics" ? "The song's words, a few at a time, as they are sung." : m.caption === "line" ? "One line for the whole edit." : "No words on screen.") + "</p>";
+        '<p class="ednote edsmall">' + (m.caption === "mix" ? "Mostly the song's words as they are sung; now and then one line, a mood loop, no words or a film line first." : m.caption === "lyrics" ? "The song's words, a few at a time, as they are sung." : m.caption === "line" ? "One line for the whole edit." : "No words on screen.") + "</p>";
       if (o.indexOf("couple") >= 0) body += '<label class="edcheck"><input type="checkbox" name="couple"' + (m.couple ? " checked" : "") + "><span>Couple only</span></label>" +
         '<p class="ednote edsmall">' + (m.es.key === "lyric" ? "The film's couple: their close-ups and the two of them." : "Only scenes where the couple talk to each other, and that make sense on their own.") + "</p>";
       h += '<section class="edsec open" data-mksec="opts"><fieldset><legend class="edsechead"><span class="edsn">5</span><span class="edst">' + esc(m.es.short) + "</span></legend>" + body + "</fieldset></section>";

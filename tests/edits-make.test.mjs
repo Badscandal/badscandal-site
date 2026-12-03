@@ -58,7 +58,7 @@ const v = (b, o) => E.validateJob(b, SONGS, o).job;
 const no = (b, re, o) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => e instanceof E.EditsError && e.status === 400 && re.test(e.message), JSON.stringify(b));
 
 /* ---------- the lists ---------- */
-test("genres are Romance and Drama (no TV, no Comedy); edit styles are Dialogue scene and Song only; captions Lyrics / One line / None", () => {
+test("genres are Romance and Drama (no TV, no Comedy); edit styles are Dialogue scene and Song only; captions Mix / Lyrics / One line / None", () => {
   assert.deepEqual(E.GENRES.map((g) => [g.key, g.label]), [["romance", "Romance"], ["drama", "Drama"]]);
   assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"]]);
   const [dia, lyr] = E.EDIT_STYLES;
@@ -68,7 +68,7 @@ test("genres are Romance and Drama (no TV, no Comedy); edit styles are Dialogue 
   assert.deepEqual(dia.moods, ["sensual", "sexy", "heartbreak"]);
   assert.deepEqual(lyr.moods, ["heartbreak", "sensual"], "Sexy + Song only is not offered (whoisjax is sad and longing)");
   assert.equal(lyr.needsWorker, "lyric"); assert.equal(dia.needsWorker, undefined);
-  assert.deepEqual(E.CAPTIONS.map((c) => c.key), ["lyrics", "line", "none"]);
+  assert.deepEqual(E.CAPTIONS.map((c) => [c.key, c.label]), [["mix", "Mix"], ["lyrics", "Lyrics"], ["line", "One line"], ["none", "None"]]);
   assert.deepEqual(E.STYLES.find((s) => s.key === "movie-lyric").label, "Song only");
   assert.ok(E.SCENE_STYLES.includes("movie-lyric"), "31 s, film footage");
   /* the old lists stay for old pages and old jobs */
@@ -109,14 +109,18 @@ test("a song with no moods set can't be made, by either body", () => {
   no({ ...NEW, song: "nightdrive" }, /no timings yet/);
 });
 
-test("Song only: lyric captions (default Lyrics), Couple only, Romance or Drama; never Sexy; only once the Mac says it can make it", () => {
+test("Song only: lyric captions (default Mix), Couple only, Romance or Drama; never Sexy; only once the Mac says it can make it", () => {
   const L = { ...NEW, song: "touchme", mood: "heartbreak", editStyle: "lyric", styles: ["movie-lyric"], look: null };
-  assert.deepEqual(v(L, LYRIC_OK), { song: "touchme", styles: ["movie-lyric"], n: 5, lang: "en", seconds: 31, tone: "heartbreak", footage: "romance", couple: true, model: "opus5", mood: "heartbreak", genre: "romance", editStyle: "lyric", caption: "lyrics" });
+  assert.deepEqual(v(L, LYRIC_OK), { song: "touchme", styles: ["movie-lyric"], n: 5, lang: "en", seconds: 31, tone: "heartbreak", footage: "romance", couple: true, model: "opus5", mood: "heartbreak", genre: "romance", editStyle: "lyric", caption: "mix" });
   assert.deepEqual(v({ ...L, styles: undefined }, LYRIC_OK).styles, ["movie-lyric"]);
   assert.equal(v({ ...L, caption: "line" }, LYRIC_OK).caption, "line");
   assert.equal(v({ ...L, caption: "none" }, LYRIC_OK).caption, "none");
-  assert.equal(v({ ...L, caption: "" }, LYRIC_OK).caption, "lyrics");
-  no({ ...L, caption: "karaoke" }, /^Captions: Lyrics, One line or None\.$/, LYRIC_OK);
+  assert.equal(v({ ...L, caption: "lyrics" }, LYRIC_OK).caption, "lyrics");
+  assert.equal(v({ ...L, caption: "mix" }, LYRIC_OK).caption, "mix");
+  assert.equal(v({ ...L, caption: "" }, LYRIC_OK).caption, "mix");
+  no({ ...L, caption: "karaoke" }, /^Captions: Mix, Lyrics, One line or None\.$/, LYRIC_OK);
+  no({ ...L, caption: "Mix" }, /^Captions: /, LYRIC_OK);
+  no({ ...L, caption: ["mix"] }, /^Captions: /, LYRIC_OK);
   assert.equal(v({ ...L, song: "loveyou", mood: "sensual" }, LYRIC_OK).mood, "sensual", "Love You can use Song only with Sensual");
   no({ ...L, song: "loveyou", mood: "sexy" }, /^Song only isn't made for a sexy mood\.$/, LYRIC_OK);
   no({ ...L, styles: ["movie-dialogue"] }, /isn't part of Song only/, LYRIC_OK);
@@ -206,7 +210,7 @@ test("overview: moods, songMoods, genres, editStyles, captions for the page (als
   assert.deepEqual(r.j.songMoods, M.SONG_MOODS);
   assert.deepEqual(r.j.genres.map((g) => g.key), ["romance", "drama"]);
   assert.deepEqual(r.j.editStyles.map((s) => s.key), ["dialogue", "lyric"]);
-  assert.deepEqual(r.j.captions.map((c) => c.key), ["lyrics", "line", "none"]);
+  assert.deepEqual(r.j.captions.map((c) => c.key), ["mix", "lyrics", "line", "none"]);
   assert.deepEqual(r.j.songs.map((s) => s.slug).sort(), ["loveyou", "medaseubody", "touchme"]);
   const s = await call("/api/edits/overview?sample=1", { store });
   assert.deepEqual(s.j.songMoods, M.SONG_MOODS);
@@ -501,4 +505,66 @@ test("recipes keep genre and caption; a Song only edit reads as film · mood · 
   const r = E.cleanRecipe({ style: "movie-lyric", film: "the-notebook-2004-1", tone: "heartbreak", genre: "romance", caption: "lyrics", ref: "7562960997250551047" });
   assert.equal(r.genre, "romance"); assert.equal(r.caption, "lyrics");
   assert.equal(E.recipeLine(r), "The Notebook (2004) · Heartbreak · Song only");
+});
+
+/* 3 Dec 2026 (Luke: "we shouldn't change how we're editing it should just be sometimes it does edits like that for
+   variation"): Song only's captions get Mix, the new default. The Mac rotates through the whoisjax variations
+   (Edit Machine/References/whoisjax/VARIATIONS.md); a set mode keeps the Mac to the non-dialogue variations with that
+   text (E.CAPTION_VARIATIONS: Lyrics LY1/LY3, One line SQ/ML, None NT). */
+test("Mix: the default caption for Song only; a job carries caption mix; its job line says nothing new", async () => {
+  const L = { ...NEW, song: "touchme", mood: "heartbreak", editStyle: "lyric", styles: ["movie-lyric"], look: null };
+  assert.equal(v(L, LYRIC_OK).caption, "mix");
+  assert.equal(v({ ...L, caption: null }, LYRIC_OK).caption, "mix");
+  assert.equal("caption" in v(NEW), false, "Dialogue scene has no caption, Mix or not");
+  const store = memoryDesk();
+  await poll(store, { styles: ["dialogue", "lyric"] });
+  const ok = await make(store, L);
+  assert.equal(ok.s, 200, ok.text);
+  assert.equal(ok.j.job.caption, "mix");
+  assert.equal(ok.j.job.line, "Heartbreak · Romance · Song only · Couple only · Opus 5", "the default isn't said");
+  const set = await make(store, { ...L, caption: "line" });
+  assert.equal(set.j.job.line, "Heartbreak · Romance · Song only · One line · Couple only · Opus 5");
+});
+
+test("Mix on the page: first in Captions and picked by default, with its own note; the body sends caption mix", () => {
+  const { E: P } = page();
+  const ov = OV(); ov.worker.styles = ["dialogue", "lyric"];
+  const mk = { mood: "heartbreak", song: "touchme", genre: "romance", style: "lyric", n: 5, model: "opus5" };
+  const m = P.makeModel(ov, mk);
+  assert.equal(m.caption, "mix");
+  assert.equal(m.summary, "5 · Touch Me · Heartbreak · Romance · Song only · Mix");
+  const html = P.makeHtml(ov, mk);
+  const seg = html.slice(html.indexOf("Captions"));
+  assert.ok(seg.indexOf('value="mix"') >= 0 && seg.indexOf('value="mix"') < seg.indexOf('value="lyrics"'), "Mix comes first");
+  assert.match(seg, /value="mix" checked/);
+  assert.match(seg, /mostly the song's words/i);
+  const body = P.makeBody(ov, mk);
+  assert.equal(body.caption, "mix");
+  assert.doesNotThrow(() => E.validateJob(body, SONGS, LYRIC_OK));
+  /* a set mode still goes as it is */
+  assert.equal(P.makeBody(ov, { ...mk, caption: "none" }).caption, "none");
+  assert.match(P.makeHtml(ov, { ...mk, caption: "none" }), /No words on screen/);
+});
+
+test("recipes keep the variation; Review's line names it (the usual LY1 isn't said)", async () => {
+  const base = { style: "movie-lyric", film: "the-notebook-2004-1", tone: "heartbreak", genre: "romance", caption: "mix" };
+  assert.equal(E.cleanRecipe({ ...base, variation: "ML" }).variation, "ML");
+  assert.equal(E.recipeLine(E.cleanRecipe({ ...base, variation: "ML" })), "The Notebook (2004) · Heartbreak · Song only · Mood loop");
+  assert.equal(E.recipeLine(E.cleanRecipe({ ...base, variation: "sq" })), "The Notebook (2004) · Heartbreak · Song only · One line");
+  assert.equal(E.recipeLine({ ...base, variation: "DL" }), "The Notebook (2004) · Heartbreak · Song only · Film line, then lyrics");
+  assert.equal(E.recipeLine({ ...base, variation: "DM" }), "The Notebook (2004) · Heartbreak · Song only · Film line, then the song");
+  assert.equal(E.recipeLine({ ...base, variation: "LY3" }), "The Notebook (2004) · Heartbreak · Song only · Small yellow lyrics");
+  assert.equal(E.recipeLine({ ...base, variation: "NT" }), "The Notebook (2004) · Heartbreak · Song only · No text");
+  assert.equal(E.recipeLine({ ...base, variation: "LY1" }), "The Notebook (2004) · Heartbreak · Song only");
+  assert.equal(E.recipeLine({ ...base, variation: "<b>x</b>" }), "The Notebook (2004) · Heartbreak · Song only", "an unknown variation isn't said");
+  assert.equal(E.recipeLine(base), "The Notebook (2004) · Heartbreak · Song only", "an edit from before Mix reads as before");
+  assert.deepEqual(E.VARIATIONS.map((x) => x.key), ["LY1", "SQ", "DL", "LY3", "ML", "NT", "DM"]);
+});
+
+/* review, 3 Dec 2026: the site, the worker (variations.pool) and CONTRACT.md must say the same thing about which
+   variations a set caption mode allows. A dialogue opening shows spoken captions, so it is neither Lyrics nor None. */
+test("a set caption mode keeps to the non-dialogue variations with exactly that text", () => {
+  assert.deepEqual(E.CAPTION_VARIATIONS, { mix: ["LY1", "SQ", "DL", "LY3", "ML", "NT", "DM"], lyrics: ["LY1", "LY3"], line: ["SQ", "ML"], none: ["NT"] });
+  for (const keys of Object.values(E.CAPTION_VARIATIONS)) for (const k of keys) assert.ok(E.VARIATIONS.some((x) => x.key === k), k);
+  assert.deepEqual(Object.keys(E.CAPTION_VARIATIONS), E.CAPTIONS.map((c) => c.key));
 });
