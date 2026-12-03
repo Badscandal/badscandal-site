@@ -146,6 +146,22 @@ test("commit: a stored file that doesn't match the size and sha256 is thrown awa
   assert.deepEqual((await begin(store)).j.have, []);
 });
 
+test("commit: a piece that can't be read just now keeps every piece (503), and the next commit marks it ready", async () => {
+  const store = memoryDesk();
+  await approved(store);
+  await begin(store);
+  for (let i = 0; i < 3; i++) await put(store, i);
+  const get = store.get.bind(store);
+  let glitch = true;
+  store.get = async (k, o) => { if (glitch && k === "postpart/" + NAME + "/1") { glitch = false; throw new Error("blobs hiccup"); } return get(k, o); };
+  const c = await call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } });
+  assert.equal(c.s, 503); assert.equal(c.j.code, "retry");
+  assert.equal((await store.list({ prefix: "postpart/" })).blobs.length, 3);
+  assert.equal((await store.get("post/" + NAME + ".json", { type: "json" })).state, "uploading");
+  const again = await call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } });
+  assert.equal(again.s, 200); assert.equal(again.j.state, "ready");
+});
+
 /* ---------- Luke downloads ---------- */
 test("Ready to post lists ready edits newest first, without the internal name in the file name; pieces put the file back together byte for byte", async () => {
   const store = memoryDesk();

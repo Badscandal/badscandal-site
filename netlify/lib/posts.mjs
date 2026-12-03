@@ -115,7 +115,13 @@ export async function commit(store, body, now) {
   const missing = [];
   for (let i = 0; i < rec.chunks; i++) if (!got.has(i)) missing.push(i);
   if (missing.length) { const e = new EditsError("Pieces still missing: " + missing.join(", ") + ".", 409, "missing"); e.extra = { missing }; throw e; }
-  const parts = await Promise.all(Array.from({ length: rec.chunks }, (_, i) => store.get(partKey(name, i), { type: "arrayBuffer" }).catch(() => null)));
+  /* a read that fails (a passing Blobs error) is not a mismatch: nothing is thrown away and the Mac asks again (503) */
+  let parts;
+  try {
+    parts = await Promise.all(Array.from({ length: rec.chunks }, (_, i) => store.get(partKey(name, i), { type: "arrayBuffer" })));
+  } catch {
+    fail("HQ couldn't read the pieces back just now. Ask again.", 503, "retry");
+  }
   const h = createHash("sha256");
   let size = 0;
   for (const p of parts) { if (!p) { size = -1; break; } h.update(Buffer.from(p)); size += p.byteLength; }
