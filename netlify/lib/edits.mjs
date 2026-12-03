@@ -89,7 +89,18 @@ export const EDIT_STYLES = [
   { key: "lyric", label: "Song only · lyric captions", short: "Song only", genres: ["romance", "drama"], moods: ["heartbreak", "sensual"],
     styles: ["movie-lyric"], options: ["caption", "couple"], needsWorker: "lyric", hint: "no dialogue: sad looks and the couple, the song's words on screen" },
 ];
-export const CAPTIONS = [{ key: "lyrics", label: "Lyrics" }, { key: "line", label: "One line" }, { key: "none", label: "None" }];
+/* 3 Dec 2026 (Mix, Luke: "it should just be sometimes it does edits like that for variation"): Mix is the default. The Mac
+   rotates Song only through the whoisjax variations, the usual lyric captions most often; a set mode (Lyrics, One line,
+   None) keeps the Mac to the variations with that mode. */
+export const CAPTIONS = [{ key: "mix", label: "Mix" }, { key: "lyrics", label: "Lyrics" }, { key: "line", label: "One line" }, { key: "none", label: "None" }];
+/* The variations a Song only edit may be (Edit Machine/References/whoisjax/VARIATIONS.md, rotation order). The Mac writes
+   one key in the recipe's "variation"; Review's line names it, except the usual LY1. VO and BW are not made. */
+export const VARIATIONS = [
+  { key: "LY1", label: "Lyrics" }, { key: "SQ", label: "One line" }, { key: "DL", label: "Film line, then lyrics" },
+  { key: "LY3", label: "Small yellow lyrics" }, { key: "ML", label: "Mood loop" }, { key: "NT", label: "No text" },
+  { key: "DM", label: "Film line, then the song" },
+];
+const variationOf = (r) => { const k = String((r && r.variation) || "").toUpperCase(); return VARIATIONS.some((x) => x.key === k) ? k : ""; };
 const labelOf = (list, k) => (list.find((x) => x.key === k) || { label: "" }).label;
 const songTitle = (slug) => (SITE_SONGS.find((s) => s.slug === slug) || { title: slug }).title;
 export const LANGS = [{ key: "en", label: "English" }, { key: "pt", label: "Português" }, { key: "es", label: "Español" }];
@@ -319,7 +330,7 @@ export function jobLine(j) {
   const es = EDIT_STYLES.find((x) => x.key === j.editStyle);
   if (es) {
     const bits = [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
-    if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, j.caption));
+    if (es.options.includes("caption") && j.caption !== CAPTIONS[0].key) bits.push(labelOf(CAPTIONS, j.caption)); /* Mix, the default, isn't said */
     bits.push(j.couple === false ? "Any scene" : "Couple only");
     if (j.for === "mac" && modelLabel(j.model)) bits.push(modelLabel(j.model));
     return bits.filter(Boolean).join(" · ");
@@ -389,7 +400,7 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption"];  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "variation"];  /* + variation (3 Dec 2026, Mix) */  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -397,7 +408,7 @@ function learnFields(recipe) {
   return {
     film: String(r.film || "").slice(0, 80), scene: String(r.scene || (Array.isArray(r.clips) && r.clips[0]) || "").slice(0, 80),
     tone: String(r.tone || "").slice(0, 20), caption: String((r.hook && r.hook.text) || "").slice(0, 160),
-    land: num(r.land), S: num(r.S), U: num(r.U), duration: num(r.duration),
+    land: num(r.land), S: num(r.S), U: num(r.U), duration: num(r.duration), variation: variationOf(r),
   };
 }
 export function cleanRecipe(r) {
@@ -799,7 +810,8 @@ const toneLabel = (key) => (TONES.find((t) => t.key && t.key === key) || MOODS.f
 export function recipeLine(r) {
   if (!r || !r.style) return "Recipe not read yet";
   if (isScene(r.style)) {   /* 28 Nov 2026 (Luke: simpler): just the film and the tone (and which look, if not the usual) */
-    return [filmWords(r.film), toneLabel(r.tone), r.style === GLOW || r.style === LYRIC ? styleLabel(r.style) : ""].filter(Boolean).join(" · ") || r.song || "";
+    const v = r.style === LYRIC ? variationOf(r) : "";  /* 3 Dec 2026 (Mix): the variation, except the usual LY1 */
+    return [filmWords(r.film), toneLabel(r.tone), r.style === GLOW || r.style === LYRIC ? styleLabel(r.style) : "", v && v !== "LY1" ? labelOf(VARIATIONS, v) : ""].filter(Boolean).join(" · ") || r.song || "";
   }
   const bits = [r.song, styleLabel(r.style) + (r.variant && r.variant !== "plain" ? " (" + r.variant + ")" : "")];
   if (r.hook && r.hook.id && r.hook.id !== "none") bits.push("hook " + r.hook.id);
