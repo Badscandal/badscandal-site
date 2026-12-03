@@ -141,7 +141,8 @@
     if (!body) return;
     stopVideos();
     var ov = state.overview;
-    body.innerHTML = '<div id="edTop">' + topHtml() + '</div><div id="edMain">' + (state.sub === "review" ? reviewHtml() : state.sub === "ready" ? readyHtml() : state.sub === "make" ? makeHtml(ov) : jobsHtml(ov)) + "</div>";
+    body.innerHTML = '<div id="edTop">' + topHtml() + '</div><div id="edMain">' + (state.sub === "review" ? reviewHtml() : state.sub === "ready" ? readyHtml() : state.sub === "make" ? makeHtml(ov) : jobsHtml(ov)) + "</div>" +
+      '<p class="edlive" id="edLive" aria-live="polite"></p>';
     if (state.sub === "review") watchVideos(body);
     if (state.sub === "make") estimate();
   }
@@ -314,14 +315,25 @@
     mk[name] = value;
     var m = makeModel(ov, mk);
     if (name === "mood") {
+      var warn = [];
+      /* review (3 Dec 2026): when exactly one other song fits, the page picks it, so the line says so (it used to
+         say "pick a song" while the song had already changed); every reason is said, not only the first */
       if (mk.song && m.song !== mk.song) {
         var t = (m.songs.filter(function (r) { return r.slug === mk.song; })[0] || {}).title || mk.song;
-        mk.warn = t + " doesn't fit " + labelIn(m.moods, value) + ", pick a song";
-        mk.song = "";
+        warn.push(t + " doesn't fit " + labelIn(m.moods, value) + (m.song ? ", so " + m.title + " is picked" : ", pick a song"));
+        mk.song = m.song;
       }
-      if (mk.style && !m.style) { if (!mk.warn) mk.warn = (m.styles.filter(function (s) { return s.key === mk.style; })[0] || {}).why + ", pick a style"; mk.style = ""; }
+      if (mk.style && !m.style) { warn.push((m.styles.filter(function (s) { return s.key === mk.style; })[0] || {}).why + ", pick a style"); mk.style = ""; }
+      mk.warn = warn.join(". ");
     }
     if (name === "genre" && mk.style && !m.style) mk.style = "";
+    return mk;
+  }
+  /* A pick from the page. By the arrow keys (a radio group moves AND picks on each press) the section stays open,
+     so a keyboard user can move through the choices; a tap folds it (review, 3 Dec 2026). */
+  function choose(ov, mk, name, value, byKeys) {
+    pick(ov, mk, name, value);
+    if (byKeys && /^(mood|song|genre|style)$/.test(name)) mk.open = name;
     return mk;
   }
   /* "Same as last time": what was asked last, checked against today's moods, songs and styles */
@@ -356,6 +368,8 @@
   function sec(key, num, title, answer, body, open) {
     if (!answer && !open) return '<section class="edsec locked" data-mksec="' + key + '"><p class="edsechead"><span class="edsn">' + num + '</span><span class="edst">' + esc(title) + "</span></p></section>";
     if (answer && !open) return '<section class="edsec done" data-mksec="' + key + '"><button type="button" class="edsechead" data-mkopen="' + key + '" aria-expanded="false"><span class="edsn">' + num + '</span><span class="edst">' + esc(title) + "</span><b>" + esc(answer) + '</b><i aria-hidden="true">›</i></button></section>';
+    /* answered and opened again: the header is a toggle that folds it (aria-expanded true) */
+    if (answer) return '<section class="edsec open" data-mksec="' + key + '"><fieldset><legend class="edleg"><button type="button" class="edsechead" data-mkopen="' + key + '" aria-expanded="true"><span class="edsn">' + num + '</span><span class="edst">' + esc(title) + "</span><b>" + esc(answer) + '</b><i aria-hidden="true">⌄</i></button></legend>' + body + "</fieldset></section>";
     return '<section class="edsec open" data-mksec="' + key + '"><fieldset><legend class="edsechead"><span class="edsn">' + num + '</span><span class="edst">' + esc(title) + "</span></legend>" + body + "</fieldset></section>";
   }
   function radio(name, value, on) { return '<input class="vh" type="radio" name="' + name + '" value="' + esc(value) + '"' + (on ? " checked" : "") + ">"; }
@@ -407,7 +421,7 @@
     }
     /* Details: How many (a stepper, no keyboard), Made by, Language */
     h += '<section class="edsec open eddetails" data-mksec="n"><p class="edsechead"><span class="edst">How many</span></p><div class="edstep">' +
-      '<button type="button" class="edround" data-mkn="-1" aria-label="One fewer">−</button><output class="ednum" aria-live="polite">' + m.n + '</output><button type="button" class="edround" data-mkn="1" aria-label="One more">+</button>' +
+      '<button type="button" class="edround" data-mkn="-1" aria-label="One fewer">−</button><output class="ednum" aria-live="off">' + m.n + '</output><button type="button" class="edround" data-mkn="1" aria-label="One more">+</button>' +
       '<span class="edquick">' + [3, 5, 10, 20].map(function (q) { return '<button type="button" data-mkset="' + q + '"' + (q === m.n ? ' class="on"' : "") + ">" + q + "</button>"; }).join("") + "</span></div>" +
       '<input type="hidden" name="n" value="' + m.n + '"><p class="edest" id="edEst"></p></section>';
     /* 2 Dec 2026: who makes them on the Mac mini (one edit = one model; Half and half takes turns) */
@@ -421,16 +435,27 @@
       '<button class="sendbtn" type="submit"' + ((ov.drive && !ov.drive.ok) || state.mkBusy ? " disabled" : "") + ">" + esc(state.mkBusy ? "Sending…" : m.missing || "Make " + m.n) + "</button></div>";
     return h + "</form>";
   }
-  /* draw Make again after a pick, keeping the focus where it was */
-  function redrawMake() {
+  /* The selector that finds a control again after Make is drawn again (review, 3 Dec 2026: the stepper, the quick
+     picks, the grey choices and Same as last have no name, so the focus fell to <body> after every tap). */
+  function focusKey(a) {
+    if (!a || !a.getAttribute) return "";
+    if (a.name) return '[name="' + a.name + '"]' + (a.type === "radio" ? '[value="' + a.value + '"]' : "");
+    var keys = ["data-mkopen", "data-mkn", "data-mkset", "data-mkwhy"];
+    for (var i = 0; i < keys.length; i++) { var v = a.getAttribute(keys[i]); if (v != null) return "[" + keys[i] + '="' + v + '"]'; }
+    return a.getAttribute("data-mklast") != null ? "[data-mklast]" : "";
+  }
+  /* draw Make again after a pick, keeping the focus where it was; say is read out by the steady live region */
+  function redrawMake(say) {
     var main = $("edMain");
     if (!main || state.sub !== "make") return;
-    var a = document.activeElement, keep = a && a.closest && a.closest("#edMake") ? (a.name ? '[name="' + a.name + '"]' + (a.type === "radio" ? '[value="' + a.value + '"]' : "") : a.getAttribute("data-mkopen") ? '[data-mkopen="' + a.getAttribute("data-mkopen") + '"]' : "") : "";
+    var a = document.activeElement, keep = a && a.closest && a.closest("#edMake") ? focusKey(a) : "";
     main.innerHTML = makeHtml(state.overview);
     estimate();
     var f = keep && main.querySelector(keep);
-    if (!f && keep && /^\[name="(mood|song|genre|style)"/.test(keep)) f = main.querySelector(".edsec.open input, .edsec.open [data-mkwhy]");
+    if (!f && keep) f = main.querySelector(".edsec.open input:not([type=hidden]), .edsec.open [data-mkwhy], #edMake .sendbtn");
     if (f && f.focus) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
+    var live = $("edLive");
+    if (live && say) { live.textContent = ""; live.textContent = say; }
   }
   function tap() { try { if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(8); } catch (e) {} }
   /* The Mac mini light (2 Dec 2026): offline after 90 s without a poll (the server works it out). */
@@ -777,7 +802,8 @@
       else if (t.hasAttribute("data-mkn")) pick(ov, mk, "n", makeModel(ov, mk).n + parseInt(t.getAttribute("data-mkn"), 10));
       else if (t.hasAttribute("data-mkset")) pick(ov, mk, "n", t.getAttribute("data-mkset"));
       else { var last = readLast(); if (last) state.mk = fromLast(ov, last); }
-      tap(); state.mkMsg = null; redrawMake(); return;
+      var said = t.hasAttribute("data-mkn") || t.hasAttribute("data-mkset") ? makeModel(ov, mk).n + (makeModel(ov, mk).n === 1 ? " edit" : " edits") : "";
+      tap(); state.mkMsg = null; redrawMake(said); return;
     }
     if (t.hasAttribute("data-pdl")) { download(t.getAttribute("data-pdl")); return; }
     if (t.hasAttribute("data-psave")) { saveToPhone(t.getAttribute("data-psave")); return; }
@@ -843,11 +869,16 @@
     var mk = state.mk || (state.mk = {});
     if (t.name === "couple") pick(state.overview, mk, "couple", t.checked);
     else if (t.name === "lang") mk.lang = t.value;
-    else if (/^(mood|song|genre|style|look|caption|model)$/.test(t.name)) { pick(state.overview, mk, t.name, t.value); tap(); }
+    else if (/^(mood|song|genre|style|look|caption|model)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value, state.mkKeys); tap(); }
     else return;
     state.mkMsg = null;
     redrawMake();
   });
+  /* an arrow key in Make's choice groups (the change it fires keeps the section open); a pointer folds as before */
+  document.addEventListener("keydown", function (ev) {
+    if (ev.target && ev.target.closest && ev.target.closest("#edMake")) state.mkKeys = /^(Arrow| $|Spacebar$)/.test(ev.key || "");
+  }, true);
+  document.addEventListener("pointerdown", function () { state.mkKeys = false; }, true);
   document.addEventListener("submit", function (ev) {
     var f = ev.target;
     if (!f || f.id !== "edMake") return;
@@ -933,7 +964,7 @@
   try { var s = localStorage.getItem(SUB_KEY); if (/^(review|ready|make|jobs)$/.test(s || "")) state.sub = s; } catch (e) {}
   window.HQEdits = { apply: applyTab, state: function () { return state; },
     /* Make's rules, for the tests (tests/edits-make.test.mjs) */
-    makeModel: makeModel, makeBody: makeBody, pick: pick, fromLast: fromLast,
+    makeModel: makeModel, makeBody: makeBody, pick: pick, choose: choose, fromLast: fromLast, focusKey: focusKey,
     makeHtml: function (ov, mk) { if (mk) state.mk = mk; state.overview = ov; return makeHtml(ov); },
     jobsHtml: function (ov) { state.overview = ov; return jobsHtml(ov); } };
   applyTab();

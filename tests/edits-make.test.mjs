@@ -335,14 +335,75 @@ test("page: a song that doesn't fit the mood stays visible but grey with its rea
   assert.deepEqual(P.makeModel(ov, {}).moods.map((x) => x.key), ["sensual", "heartbreak"]);
 });
 
-test("page: changing the mood clears a song that no longer fits and says so in amber", () => {
+test("page: changing the mood clears a song that no longer fits and says so in amber (a swap to the only fit is said, never silent)", () => {
   const { E: P } = page();
+  /* exactly one other song fits: it is picked and the amber line says so (review, 3 Dec 2026: it said "pick a song") */
   const mk = { mood: "sexy", song: "loveyou", genre: "romance", style: "dialogue" };
   P.pick(OV(), mk, "mood", "heartbreak");
-  assert.equal(mk.song, "", "cleared, never swapped silently");
-  assert.equal(mk.warn, "Love You doesn't fit Heartbreak, pick a song");
-  /* (the page then picks Touch Me for you, the only fit) */
+  assert.equal(mk.song, "touchme");
+  assert.equal(mk.warn, "Love You doesn't fit Heartbreak, so Touch Me is picked");
   assert.equal(P.makeModel(OV(), mk).song, "touchme");
+  /* the song and the style both go: both reasons are said */
+  const ov = OV(); ov.worker.styles = ["dialogue", "lyric"];
+  const both = { mood: "heartbreak", song: "touchme", genre: "romance", style: "lyric" };
+  P.pick(ov, both, "mood", "sexy");
+  assert.equal(both.song, "loveyou"); assert.equal(both.style, "");
+  assert.equal(both.warn, "Touch Me doesn't fit Sexy, so Love You is picked. Song only isn't made for a sexy mood, pick a style");
+  /* two songs fit the new mood: cleared, Luke picks */
+  const two = OV(); two.songMoods = { ...M.SONG_MOODS, medaseubody: ["sexy"] };
+  const mk2 = { mood: "heartbreak", song: "touchme" };
+  P.pick(two, mk2, "mood", "sexy");
+  assert.equal(mk2.song, "");
+  assert.equal(mk2.warn, "Touch Me doesn't fit Sexy, pick a song");
+});
+
+test("page (a11y): arrow keys in a choice group pick without folding it; an opened answered section has a close toggle (aria-expanded true)", () => {
+  const { E: P } = page();
+  /* by keys: the section stays open, so the next arrow press moves on */
+  const mk = {};
+  P.choose(OV(), mk, "mood", "sexy", true);
+  assert.equal(mk.mood, "sexy"); assert.equal(mk.open, "mood");
+  const html = P.makeHtml(OV(), mk);
+  assert.match(html, /data-mksec="mood"><fieldset><legend[^>]*><button type="button" class="edsechead" data-mkopen="mood" aria-expanded="true"/);
+  assert.match(html, /name="mood" value="heartbreak"/, "the other moods are still there");
+  /* by tap: it folds as before */
+  const tapped = {};
+  P.choose(OV(), tapped, "mood", "sexy", false);
+  assert.equal(tapped.open, "");
+  assert.match(P.makeHtml(OV(), tapped), /data-mkopen="mood" aria-expanded="false"/);
+  /* How many: a steady live region says the count (the redrawn <output> is not live) */
+  const n = P.makeHtml(OV(), { mood: "sexy" });
+  assert.doesNotMatch(n, /<output[^>]*aria-live="polite"/);
+});
+
+test("page (a11y): after a redraw the focus goes back to the same control, buttons with no name included", () => {
+  const { E: P } = page();
+  const el = (attrs, extra = {}) => ({ getAttribute: (k) => (k in attrs ? attrs[k] : null), hasAttribute: (k) => k in attrs, ...extra });
+  assert.equal(P.focusKey(el({ "data-mkn": "1" })), '[data-mkn="1"]');
+  assert.equal(P.focusKey(el({ "data-mkn": "-1" })), '[data-mkn="-1"]');
+  assert.equal(P.focusKey(el({ "data-mkset": "5" })), '[data-mkset="5"]');
+  assert.equal(P.focusKey(el({ "data-mkwhy": "loveyou" })), '[data-mkwhy="loveyou"]');
+  assert.equal(P.focusKey(el({ "data-mkopen": "mood" })), '[data-mkopen="mood"]');
+  assert.equal(P.focusKey(el({ "data-mklast": "1" })), "[data-mklast]");
+  assert.equal(P.focusKey(el({}, { name: "mood", type: "radio", value: "sexy" })), '[name="mood"][value="sexy"]');
+  assert.equal(P.focusKey(el({}, { name: "couple", type: "checkbox" })), '[name="couple"]');
+  assert.equal(P.focusKey(el({})), "");
+  /* the open-section toggle is drawn under the same selector, folded or open */
+  assert.match(P.makeHtml(OV(), { mood: "sexy" }), /data-mkopen="mood"/);
+  assert.match(P.makeHtml(OV(), { mood: "sexy", open: "mood" }), /data-mkopen="mood"/);
+});
+
+test("css: the Make bar sits on the bottom edge in the Farm workspace (no tab bar there); 44 px pills; amber readable in light mode", () => {
+  const css = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
+  assert.match(css, /body\.ws-on \.nav\{display:none\}/);
+  assert.doesNotMatch(css, /@media\(max-width:899px\)\{\.edbar\{bottom:calc\(61px/, "the 61 px lift floated the bar over nothing");
+  assert.match(css, /body:not\(\.ws-on\) \.edbar\{bottom:calc\(84px \+ env\(safe-area-inset-bottom\)\)/, "where the pill nav shows, above it");
+  assert.match(css, /#workspace \.edseg label\{[^}]*min-height:44px/);
+  const light = css.slice(css.indexOf("@media (prefers-color-scheme: light)"));
+  const block = light.slice(0, light.indexOf("\n}\n") + 3);
+  assert.match(block, /\.edleft[^{]*\{[^}]*color:#92400e/);
+  assert.match(block, /\.ednb\.yellow\{[^}]*background:#b45309/);
+  assert.match(block, /\.edchip\.on \.edleft\{[^}]*color:#FBBF24/, "the picked chip is dark in light mode");
 });
 
 test("page: genre chips show films left tonight when fewer than twice How many; Song only says Coming soon until the Mac can make it, and isn't offered with Sexy", () => {
