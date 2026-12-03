@@ -91,7 +91,7 @@ export const EDIT_STYLES = [
 ];
 /* 3 Dec 2026 (Mix, Luke: "it should just be sometimes it does edits like that for variation"): Mix is the default. The Mac
    rotates Song only through the whoisjax variations, the usual lyric captions most often; a set mode (Lyrics, One line,
-   None) keeps the Mac to the variations with that mode. */
+   None) keeps the Mac to the non-dialogue variations with that text (CAPTION_VARIATIONS below). */
 export const CAPTIONS = [{ key: "mix", label: "Mix" }, { key: "lyrics", label: "Lyrics" }, { key: "line", label: "One line" }, { key: "none", label: "None" }];
 /* The variations a Song only edit may be (Edit Machine/References/whoisjax/VARIATIONS.md, rotation order). The Mac writes
    one key in the recipe's "variation"; Review's line names it, except the usual LY1. VO and BW are not made. */
@@ -100,6 +100,12 @@ export const VARIATIONS = [
   { key: "LY3", label: "Small yellow lyrics" }, { key: "ML", label: "Mood loop" }, { key: "NT", label: "No text" },
   { key: "DM", label: "Film line, then the song" },
 ];
+/* Which variations each Captions choice lets the Mac make (the worker's variations.pool, CONTRACT.md "Mix captions").
+   Mix: all of them. A set mode: the non-dialogue variations with exactly that text (a dialogue opening shows spoken
+   captions, so it is neither Lyrics nor None). */
+export const CAPTION_VARIATIONS = {
+  mix: VARIATIONS.map((x) => x.key), lyrics: ["LY1", "LY3"], line: ["SQ", "ML"], none: ["NT"],
+};
 const variationOf = (r) => { const k = String((r && r.variation) || "").toUpperCase(); return VARIATIONS.some((x) => x.key === k) ? k : ""; };
 const labelOf = (list, k) => (list.find((x) => x.key === k) || { label: "" }).label;
 const songTitle = (slug) => (SITE_SONGS.find((s) => s.slug === slug) || { title: slug }).title;

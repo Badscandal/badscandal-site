@@ -509,7 +509,8 @@ test("recipes keep genre and caption; a Song only edit reads as film · mood · 
 
 /* 3 Dec 2026 (Luke: "we shouldn't change how we're editing it should just be sometimes it does edits like that for
    variation"): Song only's captions get Mix, the new default. The Mac rotates through the whoisjax variations
-   (Edit Machine/References/whoisjax/VARIATIONS.md); a set mode keeps the Mac to the variations with that mode. */
+   (Edit Machine/References/whoisjax/VARIATIONS.md); a set mode keeps the Mac to the non-dialogue variations with that
+   text (E.CAPTION_VARIATIONS: Lyrics LY1/LY3, One line SQ/ML, None NT). */
 test("Mix: the default caption for Song only; a job carries caption mix; its job line says nothing new", async () => {
   const L = { ...NEW, song: "touchme", mood: "heartbreak", editStyle: "lyric", styles: ["movie-lyric"], look: null };
   assert.equal(v(L, LYRIC_OK).caption, "mix");
@@ -558,4 +559,12 @@ test("recipes keep the variation; Review's line names it (the usual LY1 isn't sa
   assert.equal(E.recipeLine({ ...base, variation: "<b>x</b>" }), "The Notebook (2004) · Heartbreak · Song only", "an unknown variation isn't said");
   assert.equal(E.recipeLine(base), "The Notebook (2004) · Heartbreak · Song only", "an edit from before Mix reads as before");
   assert.deepEqual(E.VARIATIONS.map((x) => x.key), ["LY1", "SQ", "DL", "LY3", "ML", "NT", "DM"]);
+});
+
+/* review, 3 Dec 2026: the site, the worker (variations.pool) and CONTRACT.md must say the same thing about which
+   variations a set caption mode allows. A dialogue opening shows spoken captions, so it is neither Lyrics nor None. */
+test("a set caption mode keeps to the non-dialogue variations with exactly that text", () => {
+  assert.deepEqual(E.CAPTION_VARIATIONS, { mix: ["LY1", "SQ", "DL", "LY3", "ML", "NT", "DM"], lyrics: ["LY1", "LY3"], line: ["SQ", "ML"], none: ["NT"] });
+  for (const keys of Object.values(E.CAPTION_VARIATIONS)) for (const k of keys) assert.ok(E.VARIATIONS.some((x) => x.key === k), k);
+  assert.deepEqual(Object.keys(E.CAPTION_VARIATIONS), E.CAPTIONS.map((c) => c.key));
 });
