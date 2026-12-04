@@ -4,6 +4,16 @@
   "spotifyArtist": "https://open.spotify.com/artist/29kaubgb6Esvwu0idVndGy",
   "songs": [
     {
+      "slug": "survivors",
+      "title": "Survivors",
+      "date": "2026-12-18",
+      "cover": "assets/listen-survivors-cover-v1.jpg",
+      "coverWeb": "assets/survivors-cover-600-v1.webp",
+      "share": "assets/share-survivors-1200-v1.jpg",
+      "spotifyTrack": "",
+      "spotifyArtist": "https://open.spotify.com/artist/29kaubgb6Esvwu0idVndGy"
+    },
+    {
       "slug": "loveyou",
       "title": "Love you",
       "date": "2026-11-27",
