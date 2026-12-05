@@ -2635,6 +2635,12 @@ pages. HQ is where Luke asks for them and approves them. Spec: badscandal-hq `kn
   - **A new family** (e.g. the "bad girl" style Luke's agent is adding) = one line in `netlify/lib/banks.mjs`
     `FAMILIES` naming edit styles the Mac can make (`netlify/lib/edits.mjs` `EDIT_STYLES`, a new look is an entry there
     first); then Luke makes its styles and pages in Set up.
+  - **Review fixes (5 Dec 2026, spec §13.3a):** what an edit waits for = its snapshot minus platforms since turned to
+    warming up or without a handle; a retired page waits for nothing (Saved? Yes + 2 min); no page found = the
+    snapshot, and `finishDue` reads pages strictly (`readPagesStrict`: a failed read finishes nothing). post_seen refuses
+    an exact dated before the take; the held cards read at least posting_check's 7 days of sightings. Mark posted never
+    replaces an exact already recorded (answers `already: true`). The sample's held cards, Posted items and Farm red
+    lines are one set (`sampleHeld`). Light-theme colours for the held line, warming note and icons.
   - Tests `tests/banks-hold.test.mjs` + the page's in `tests/edits-banks-page.test.mjs`; script hash recomputed, cache
     stays `bs-hq-v21`.
 

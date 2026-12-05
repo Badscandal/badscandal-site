@@ -444,3 +444,104 @@ test("?sample=1 shows a warming page, a held card posted on Instagram waiting fo
   assert.ok(items.every((i) => i.postState !== "used" || i.state === "posted" || i.state === "nohandle"), "nothing left HQ before it was posted everywhere");
   assert.ok(tr.pages.some((p) => p.warming.length));
 });
+
+/* ---------- review fixes, 5 Dec 2026 ---------- */
+test("review: a failed read of the pages never finishes a saved edit nobody posted (it was read as 'no handle'); a missing page falls back to the take's snapshot", async () => {
+  const store = await setup();
+  const name = "touchme__movie-dialogue__r1";
+  await ready(store, name);
+  await take(store, name, FAN.id);
+  await P.confirm(store, { name }, NOW + 1000);
+  const drv = fakeDrive();
+  const later = NOW + 1000 + P.CONFIRM_MS + 60000;
+  /* the same store, but banks/pages.json can't be read */
+  const flaky = Object.create(store);
+  flaky.get = (k, o) => (k === B.PAGES_KEY ? Promise.reject(new Error("blobs down")) : store.get(k, o));
+  assert.deepEqual(await P.finishDue(flaky, drv, ROOT, later), { finished: [], failed: [] });
+  assert.equal((await rec(store, name)).state, "confirming", "still held");
+  assert.ok(await store.get("postpart/" + name + "/0", { type: "arrayBuffer" }), "its piece is still there");
+  assert.deepEqual(drv.calls.moves, []);
+  /* a page that isn't found: the snapshot, never nothing */
+  assert.deepEqual(B.required({ edit: name, platforms: ["tiktok", "instagram"] }, null), ["tiktok", "instagram"]);
+  /* a normal run (pages read fine, nothing posted) finishes nothing either */
+  assert.deepEqual(await P.finishDue(store, drv, ROOT, later), { finished: [], failed: [] });
+});
+
+test("review: one rule for warming switched on after a take: the edit stops waiting for that platform, the bots don't check it, and no red message is sent about it", async () => {
+  const store = await setup();
+  const name = "touchme__movie-dialogue__r2";
+  await ready(store, name);
+  await take(store, name, FAN.id, NOW - 50 * H);
+  assert.deepEqual((await rec(store, name)).taken.platforms, ["tiktok", "instagram"]);
+  await B.savePage(store, NOW - 40 * H, { id: FAN.id, warming: ["tiktok"] });
+  const page = (await B.readPages(store)).find((p) => p.id === FAN.id);
+  assert.deepEqual(B.required(B.rowOfRecord(await rec(store, name)), page), ["instagram"]);
+  /* posting_check: TikTok on that page is warming (not listed); post_seen refuses it */
+  const k = await B.postingCheck(store, NOW, { bot: "Kevin" });
+  assert.ok(k.warming.includes("Sample Fan Page"));
+  assert.ok(!k.pages.some((p) => p.page === FAN.id));
+  /* red: nothing about TikTok; Instagram is red until Steve sees it */
+  const sent = [];
+  const r = await B.redAlerts(store, memoryDesk(), NOW, S.DEFAULT_ROSTER, async (st, now, roster, a) => { sent.push(a); });
+  assert.equal(r.red, 1);
+  assert.doesNotMatch(sent[0].text, /TikTok/);
+  /* Steve's exact on Instagram is everything it waits for: it leaves HQ without anyone pressing anything */
+  await B.recordSeen(store, NOW, { bot: "Steve", platform: "instagram", match: "exact", page: FAN.id, edit: name, day: B.spDayOf(NOW) });
+  const held = (await P.listPosts(store, NOW, { touchme: "Touch Me" })).taken.find((x) => x.id === name);
+  assert.equal(held.held, "Posted on Instagram · leaving HQ");
+  assert.deepEqual(await P.finishDue(store, fakeDrive(), ROOT, NOW + 1000), { finished: [name], failed: [] });
+});
+
+test("review: a page retired with a held edit: nothing to wait for (no bot checks it), so it leaves by Saved? Yes + 2 min; Mark posted says why; no red message", async () => {
+  const store = await setup();
+  const name = "touchme__movie-dialogue__r3";
+  await ready(store, name);
+  await take(store, name, FAN.id, NOW - 50 * H);
+  await B.retirePage(store, NOW - 40 * H, { id: FAN.id, retired: true });
+  const page = (await B.readPages(store)).find((p) => p.id === FAN.id);
+  assert.deepEqual(B.required(B.rowOfRecord(await rec(store, name)), page), []);
+  const held = (await P.listPosts(store, NOW, { touchme: "Touch Me" })).taken.find((x) => x.id === name);
+  assert.equal(held.held, "Sample Fan Page is retired, so nothing checks it: it leaves HQ 2 minutes after Saved to your phone? Yes");
+  assert.deepEqual(held.markable, []);
+  await assert.rejects(P.markPosted(store, { name, platform: "tiktok" }, NOW, "Lilian"), (e) => e instanceof EditsError && /is retired, so there is nothing to mark/.test(e.message));
+  assert.equal((await B.redAlerts(store, memoryDesk(), NOW, S.DEFAULT_ROSTER, async () => { throw new Error("never sent"); })).red, 0);
+  const drv = fakeDrive();
+  assert.deepEqual(await P.finishDue(store, drv, ROOT, NOW), { finished: [], failed: [] }, "not saved: it stays to download");
+  await P.confirm(store, { name }, NOW);
+  assert.deepEqual(await P.finishDue(store, drv, ROOT, NOW + P.CONFIRM_MS), { finished: [name], failed: [] });
+});
+
+test("review: post_seen refuses an exact dated before the take; the held cards read the same sightings window as posting_check", async () => {
+  const store = await setup();
+  const name = "touchme__movie-dialogue__r4";
+  await ready(store, name);
+  const at = Date.parse("2026-12-03T12:00:00Z");
+  await take(store, name, FAN.id, at);
+  await assert.rejects(B.recordSeen(store, NOW, { bot: "Kevin", platform: "tiktok", match: "exact", page: FAN.id, edit: name, day: "2026-11-30" }),
+    (e) => /is before that edit was taken \(Thu 3 Dec\): a post can't go up before its take\. .*Nothing was saved\./.test(e.message));
+  assert.equal(await store.get(B.seenKey("2026-11"), { type: "json" }), null, "nothing written");
+  /* a sighting already in an earlier month (written before this rule) is seen by the held card, as posting_check sees it */
+  await seen(store, [{ ...exact(FAN.id, "instagram", name, NOW - H), day: "2026-11-30" }]);
+  const held = (await P.listPosts(store, NOW, { touchme: "Touch Me" })).taken.find((x) => x.id === name);
+  assert.equal(held.platforms.find((p) => p.platform === "instagram").state, "posted");
+  const k = await B.postingCheck(store, NOW, { bot: "Steve" });
+  assert.ok(!k.pages.some((p) => p.page === FAN.id), "Steve has nothing left there either");
+});
+
+test("review: Mark posted never replaces an exact already recorded since the take (the bot's link and name stay); before one, it writes the person's", async () => {
+  const store = await setup();
+  const name = "touchme__movie-dialogue__r5";
+  await ready(store, name);
+  await take(store, name, FAN.id, NOW - 5 * H);
+  const url = "https://www.tiktok.com/@example_page/video/1234567890";
+  await B.recordSeen(store, NOW - H, { bot: "Kevin", platform: "tiktok", match: "exact", page: FAN.id, edit: name, url, day: B.spDayOf(NOW - H) });
+  const r = await P.markPosted(store, { name, platform: "tiktok" }, NOW, "Lilian");
+  assert.deepEqual([r.ok, r.already, r.by, r.everywhere], [true, true, "Kevin", false]);
+  const rows = ((await store.get(B.seenKey("2026-12"), { type: "json" })) || []).filter((s) => s.edit === name && s.platform === "tiktok");
+  assert.deepEqual(rows.map((s) => [s.bot, s.url, !!s.manual]), [["Kevin", url, false]]);
+  /* Instagram has none yet: the person's mark is written */
+  const r2 = await P.markPosted(store, { name, platform: "instagram" }, NOW, "Lilian");
+  assert.deepEqual([r2.already, r2.everywhere], [undefined, true]);
+  const ig = ((await store.get(B.seenKey("2026-12"), { type: "json" })) || []).filter((s) => s.edit === name && s.platform === "instagram");
+  assert.deepEqual(ig.map((s) => [s.bot, s.manual]), [["Lilian", true]]);
+});

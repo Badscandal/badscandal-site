@@ -357,11 +357,12 @@ test("?sample=1: setup, posts, tracking, overview and review answer made-up data
   assert.deepEqual(setup.pages.map((p) => p.name), ["Sample Fan Page", "Second Sample Page", "Old Sample Page"]);
   assert.ok(setup.pages.every((p) => !p.tiktok || /^example_/.test(p.tiktok)), "made-up handles only");
   const tr = (await call("/api/edits/tracking?sample=1", { store })).j;
-  assert.deepEqual(tr.counts, { downloaded: 2, posted: 1, day: 1, missing: 3, nohandle: 1 });
+  /* review, 5 Dec 2026: Posted's held items are the Ready to post sample's held edits, so one more is downloaded (3; it was 2) */
+  assert.deepEqual(tr.counts, { downloaded: 3, posted: 1, day: 1, missing: 3, nohandle: 1 });
   const posts = (await call("/api/edits/posts?sample=1", { store })).j;
   /* 5 Dec 2026 (hold until posted everywhere): four held cards (not posted yet, posted on Instagram and waiting for
      TikTok, said saved, red); it was one */
-  assert.ok(posts.banks.length && posts.taken.length === 4 && posts.low.length === 1);
+  assert.ok(posts.banks.length && posts.taken.length === 7 && posts.low.length === 1, "review, 5 Dec 2026: seven held, the same edits as Posted's held items");
   for (const path of ["presets", "presets/retire", "pages", "pages/retire", "posts/take", "posts/putback", "posts/sort", "posts/posted"]) {
     const r = await post(store, path + "?sample=1", { family: "movie", name: NAME, fields: HB, page: "pgsample01", by: "Luke", preset: "psample01" });
     assert.deepEqual([r.s, r.j.ok, r.j.sample], [200, false, true], path);

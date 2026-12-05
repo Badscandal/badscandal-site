@@ -213,10 +213,12 @@ const takenView = (r, presets, titles, page = null, seen = [], now = Date.now())
     saved, canUndo: saved && now < (r.confirmUntil || 0), undoUntil: saved ? r.confirmUntil || 0 : 0, platforms: st.platforms, held: st.held, markable: st.markable, tidyError: r.tidyError || "" };
 };
 export const heldView = (r, presets, titles, page, seen, now) => takenView(r, presets, titles, page, seen, now);
-/* the sightings a set of held records needs (one read per month touched), none when nothing is held */
+/* the sightings a set of held records needs (one read per month touched), none when nothing is held.
+   review, 5 Dec 2026: at least the window posting_check reads (the last CHECK_DAYS days), so the held cards, finishDue
+   and the bots never see different sightings */
 async function seenFor(store, recs, now) {
   if (!recs.length) return [];
-  const from = Math.min(...recs.map((r) => Number(r.taken.at) || now));
+  const from = Math.min(now - B.CHECK_DAYS * 86400000, ...recs.map((r) => Number(r.taken.at) || now));
   return B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000));
 }
 
@@ -404,14 +406,20 @@ export async function markPosted(store, body, now, by) {
   if (rec.state === "finishing") fail("It's already leaving HQ: it was posted everywhere.", 409, "gone");
   if (!isHeld(rec)) fail("Only an edit taken for a page can be marked posted.", 409, "not-taken");
   const page = pages.find((p) => p.id === rec.taken.page) || null;
-  const req = B.required(B.rowOfRecord(rec), page);
-  if (!req.includes(pl)) fail(req.length ? "This edit doesn't wait for " + L + ": only " + req.map((x) => B.PLATFORM_LABEL[x]).join(" and ") + "." : (page ? page.name : "Its page") + " has no handle to check, so there is nothing to mark.", 400, "platform");
+  const row = B.rowOfRecord(rec);
+  const req = B.required(row, page);
+  if (!req.includes(pl)) fail(req.length ? "This edit doesn't wait for " + L + ": only " + req.map((x) => B.PLATFORM_LABEL[x]).join(" and ") + "."
+    : page && page.retired ? page.name + " is retired, so there is nothing to mark: Saved to your phone? Yes lets it leave HQ."
+      : (page ? page.name : "Its page") + " has no handle to check, so there is nothing to mark.", 400, "platform");
   const url = b.url == null ? "" : String(b.url).trim();
   if (url && !B.urlOk(url, pl)) fail("The link must be the post's https link on " + (pl === "tiktok" ? "tiktok.com" : "instagram.com") + ". Or leave it empty.", 400, "url");
   const day = B.spDayOf(now);
-  await B.writeSeen(store, { page: rec.taken.page, platform: pl, match: "exact", edit: name, url, day, bot: who, manual: true, at: now, note: "" });
-  const seen = await B.readSeen(store, B.monthsBetween(Number(rec.taken.at) - 86400000, now + 86400000));
-  return { ok: true, id: name, platform: pl, everywhere: B.postedEverywhere(B.rowOfRecord(rec), page, seen) };
+  /* review, 5 Dec 2026: an exact already recorded since the take (a bot's, with the post's link) stays as it is */
+  const kept = await B.writeSeen(store, { page: rec.taken.page, platform: pl, match: "exact", edit: name, url, day, bot: who, manual: true, at: now, note: "" }, { keepAfter: rec.taken.at });
+  const seen = await seenFor(store, [rec], now);
+  const out = { ok: true, id: name, platform: pl, everywhere: B.postedEverywhere(row, page, seen) };
+  if (kept) { const ex = B.exactFor(row, seen, pl); out.already = true; out.by = (ex && ex.bot) || ""; }
+  return out;
 }
 
 /* ---------- the tidy-up (after the undo): Drive, then the bytes, then the records ---------- */
@@ -433,12 +441,19 @@ export async function finishDue(store, drv, rootId, now, { max = 3 } = {}) {
   if (!recs.length) return out;
   const withTake = recs.filter((r) => r.taken && r.state !== "finishing");
   let pages = [], seen = [];
-  if (withTake.length) [pages, seen] = await Promise.all([B.readPages(store), seenFor(store, withTake, now)]);
+  /* review, 5 Dec 2026: pages read strictly: if banks/pages.json can't be read, nothing with a take finishes this run
+     (an empty list read as "no handle" once finished every saved edit). Old confirmations and stale finishes go on. */
+  let pagesOk = true;
+  if (withTake.length) {
+    try { [pages, seen] = await Promise.all([B.readPagesStrict(store), seenFor(store, withTake, now)]); }
+    catch { pagesOk = false; }
+  }
   const isDue = (r) => {
     if (!r) return false;
     if (stale(r)) return true;
     if (!waited(r)) return false;
     if (!r.taken) return pastUndo(r); /* an old confirmation from before takes */
+    if (!pagesOk) return false;
     if (r.state !== "taken" && !pastUndo(r)) return false;
     const page = pages.find((p) => p.id === r.taken.page) || null, row = B.rowOfRecord(r);
     if (!B.required(row, page).length) return pastUndo(r); /* nothing can confirm a post: Yes + 2 minutes */

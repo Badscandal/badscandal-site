@@ -100,6 +100,9 @@ export function monthsBetween(fromMs, toMs) {
 /* ---------- reading ---------- */
 export async function readPresets(store) { return listOf(await store.get(PRESETS_KEY, { type: "json" }).catch(() => null)); }
 export async function readPages(store) { return listOf(await store.get(PAGES_KEY, { type: "json" }).catch(() => null)); }
+/* the same, but a read that fails THROWS (review, 5 Dec 2026): finishDue must never take "couldn't read the pages" for
+   "this page has no handle" and move an edit nobody posted to 3 Used */
+export async function readPagesStrict(store) { return listOf(await store.get(PAGES_KEY, { type: "json" })); }
 async function readMonths(store, keyOf, months) {
   const docs = await Promise.all(months.map((m) => store.get(keyOf(m), { type: "json" }).catch(() => null)));
   return docs.flatMap(listOf);
@@ -225,9 +228,17 @@ export function presetLine(p) {
    posts on now, and what one take waits for (its snapshot, else the live platforms, cut to the handles it still has) */
 export const warmingOf = (page) => (page && Array.isArray(page.warming) ? PLATFORMS.filter((pl) => page.warming.includes(pl) && !!page[pl]) : []);
 export const livePlatforms = (page) => { const w = warmingOf(page); return PLATFORMS.filter((pl) => page && page[pl] && !w.includes(pl)); };
+/* review, 5 Dec 2026: one rule for the three places (what an edit waits for, posting_check, post_seen):
+   - no page found (a read that failed, a damaged list): the take's own snapshot, never "nothing to wait for";
+   - a retired page: nothing (no bot checks it any more), so it leaves by the no-handle rule (Saved? Yes + 2 min);
+   - a platform turned to "Still warming up" after the take: no longer waited for (the bots don't check it either),
+     and a handle removed since the take isn't either. */
 export function required(row, page) {
-  const base = row && Array.isArray(row.platforms) ? row.platforms : livePlatforms(page);
-  return PLATFORMS.filter((pl) => base.includes(pl) && !!(page && page[pl]));
+  const snap = row && Array.isArray(row.platforms) ? row.platforms : null;
+  if (!page) return snap ? PLATFORMS.filter((pl) => snap.includes(pl)) : [];
+  if (page.retired) return [];
+  const base = snap || livePlatforms(page), warm = warmingOf(page);
+  return PLATFORMS.filter((pl) => base.includes(pl) && !!page[pl] && !warm.includes(pl));
 }
 function cleanWarming(v) {
   if (v == null || v === "") return [];
@@ -473,12 +484,19 @@ export function postedEverywhere(row, page, seen) {
 /* a post record's take as a row (the record carries the snapshot too) */
 export const rowOfRecord = (rec) => (rec && rec.taken ? { edit: rec.name, page: rec.taken.page, at: rec.taken.at, ...(Array.isArray(rec.taken.platforms) ? { platforms: rec.taken.platforms } : {}) } : null);
 /* the one line a held card says under its title */
-export function heldLine(list) {
+export function heldLine(list, page = null) {
+  if (!list.length && page && page.retired) return page.name + " is retired, so nothing checks it: it leaves HQ 2 minutes after Saved to your phone? Yes";
   if (!list.length) return "No handle to check: it leaves HQ 2 minutes after Saved to your phone? Yes";
   const names = (xs) => xs.map((x) => x.label).join(" and ");
   const posted = list.filter((x) => x.state === "posted"), rest = list.filter((x) => x.state !== "posted");
   if (!rest.length) return "Posted on " + names(posted) + " · leaving HQ";
-  if (posted.length) return "Posted on " + names(posted) + " · waiting for " + names(rest);
+  /* review, 5 Dec 2026: a red or light-green platform next to a posted one says so (it read "waiting for") */
+  if (posted.length) {
+    const mis = rest.filter((x) => x.state === "missing");
+    if (mis.length) return "Posted on " + names(posted) + " · nothing seen on " + names(mis) + " 48 h after it was taken";
+    if (rest.every((x) => x.state === "day")) return "Posted on " + names(posted) + " · " + rest.map((x) => x.words).join(" · ");
+    return "Posted on " + names(posted) + " · waiting for " + names(rest);
+  }
   const day = rest.filter((x) => x.state === "day");
   if (day.length) return day.map((x) => x.words).join(" · ");
   if (rest.some((x) => x.state === "missing")) return "Not posted yet · nothing seen 48 h after it was taken";
@@ -489,7 +507,7 @@ export function heldStatus(rec, page, seen, now) {
   const row = rowOfRecord(rec);
   const v = trackView(row, page, seen, now, rec.state);
   const list = v.required.map((pl) => ({ platform: pl, label: PLATFORM_LABEL[pl], state: v.platforms[pl].state, words: v.platforms[pl].words, url: v.platforms[pl].url || "" }));
-  return { platforms: list, held: heldLine(list), state: v.state, markable: v.markable };
+  return { platforms: list, held: heldLine(list, page), state: v.state, markable: v.markable };
 }
 
 /* the post's state for a take row, or null when the row no longer stands (put back, taken again since) */
@@ -620,11 +638,16 @@ export function urlOk(u, pl) {
 }
 /* one sighting into banks/seen/<month of day>, with the keeping rules below -> "day" when a day was kept instead of a
    none (nothing written), else "". Used by post_seen and by a person's "Mark posted" (posts.mjs markPosted). */
-export async function writeSeen(store, rec) {
+export async function writeSeen(store, rec, { keepAfter = null } = {}) {
   let kept = "";
   await mutate(store, seenKey(rec.day.slice(0, 7)), [], (doc) => {
     kept = "";
     let l = listOf(doc);
+    /* a person's "Mark posted" never replaces an exact a bot (or someone) already recorded since the take: the post's
+       link and who saw it stay (review, 5 Dec 2026). keepAfter = the take's time. */
+    if (rec.match === "exact" && keepAfter != null && l.some((s) => s.match === "exact" && s.edit === rec.edit && s.page === rec.page && s.platform === rec.platform && Number(s.at) >= Number(keepAfter))) {
+      kept = "exact"; return { skip: true };
+    }
     if (rec.match === "exact") l = l.filter((s) => !(s.match === "exact" && s.edit === rec.edit && s.page === rec.page && s.platform === rec.platform));
     else {
       const same = l.find((s) => s.match !== "exact" && s.page === rec.page && s.platform === rec.platform && s.day === rec.day);
@@ -671,6 +694,9 @@ export async function recordSeen(store, now, a) {
   if (edit) {
     row = rows.filter((r) => r.edit === edit).sort((x, y) => Number(y.at) - Number(x.at))[0] || null;
     if (!row) refuse(`That edit wasn't taken for ${page.name}. Use an edit id posting_check listed under this page. ${NOTHING}`, "not_found");
+    /* review, 5 Dec 2026: a post can't go up before its take (and a day that early sat in a month HQ's held cards never read) */
+    const takeDay = spDay(Number(row.at));
+    if (match === "exact" && day < takeDay) refuse(`day ${day} is before that edit was taken (${dayWords(takeDay)}): a post can't go up before its take. Give the day the post went up. ${NOTHING}`);
   }
   const rec = { page: page.id, platform: pl, match, edit: match === "exact" ? edit : "", url: match === "none" ? "" : url, day, bot: a.bot, at: now, note };
   const kept = await writeSeen(store, rec);

@@ -222,8 +222,9 @@ test("Take: posts {name, page}; the edit leaves the bank and the download starts
   assert.ok(!st.items.some((x) => x.id === it.id));
   assert.equal(st.taken[0].id, it.id);
   /* 5 Dec 2026 (hold until posted everywhere): the section is "Taken, waiting to be posted" and holds every taken edit
-     (the sample has four held, so five with this one); it was "Taken, not saved yet · 2" */
-  assert.match(P.readyHtml(), /Taken, waiting to be posted · 5/);
+     (the sample has seven held, so eight with this one; review 5 Dec 2026: the held cards are Posted's held items now);
+     it was "Taken, not saved yet · 2" */
+  assert.match(P.readyHtml(), /Taken, waiting to be posted · 8/);
   assert.match(P.readyHtml(), /Downloading… 0 of 9/);
 });
 
@@ -423,7 +424,8 @@ const cardOf = (html, id) => { const at = html.indexOf('id="post-' + id + '"'); 
 test("held cards: each says where it was seen; posted on Instagram waiting for TikTok keeps Download again and offers Mark posted on TikTok but no Put back; saved shows ✓ and no Yes; red is red", () => {
   const { P } = page();
   const html = P.readyHtml(POSTS());
-  assert.match(html, /Taken, waiting to be posted · 4/);
+  /* review, 5 Dec 2026: the held cards are the same made-up edits as Posted's held items (seven; it was four) */
+  assert.match(html, /Taken, waiting to be posted · 7/);
   assert.match(html, /stays here to download again until it is posted on every platform/);
   const ig = cardOf(html, "touchme__movie-dialogue__s941");
   assert.match(ig, /class="edheld s-waiting">Posted on Instagram · waiting for TikTok</);
@@ -432,12 +434,24 @@ test("held cards: each says where it was seen; posted on Instagram waiting for T
   assert.match(ig, /data-pmark="touchme__movie-dialogue__s941\|tiktok">Mark posted on TikTok</);
   assert.doesNotMatch(ig, /data-pback=/, "seen posted: never put back");
   assert.doesNotMatch(ig, /data-pmark="[^"]*\|instagram"/);
+  /* review, 5 Dec 2026: posted somewhere means saved: no "Saved to your phone? Yes" on it */
+  assert.doesNotMatch(ig, /data-pyes=/);
   const saved = cardOf(html, "touchme__movie-dialogue__s942");
   assert.match(saved, /✓ Saved to a phone/);
   assert.doesNotMatch(saved, /data-pyes=/);
-  const red = cardOf(html, "touchme__movie-dialogue__s943");
+  /* review, 5 Dec 2026: the sample's red held edits are Posted's red items (s943 posted on TikTok, red on Instagram;
+     s945 and s946 nothing seen) */
+  const red = cardOf(html, "medaseubody__movie-dialogue__s945");
   assert.match(red, /class="wscard edtakenc[^"]*edredc/);
   assert.match(red, /class="edheld s-missing">Not posted yet · nothing seen 48 h after it was taken</);
+  const half = cardOf(html, "touchme__movie-dialogue__s943");
+  assert.match(half, /class="wscard edtakenc[^"]*edredc/);
+  assert.match(half, /class="edheld s-missing">Posted on TikTok · nothing seen on Instagram 48 h after it was taken</);
+  /* each red held card is a red item on Posted and a red line on Farm Home */
+  const tr = Sample.sampleTracking(NOW), redPosted = tr.pages.flatMap((pg) => pg.items).filter((i) => i.state === "missing").map((i) => i.edit).sort();
+  const redHeld = POSTS().taken.filter((x) => x.platforms.some((pl) => pl.state === "missing")).map((x) => x.id).sort();
+  assert.deepEqual(redHeld, redPosted);
+  assert.deepEqual(Sample.sampleRed(NOW).map((x) => x.id.slice(4)).sort(), redPosted);
 });
 
 test("Mark posted asks first in place (Not yet cancels), then posts posts/posted {name, platform} and reloads; a refusal says the server's sentence; the sample saves nothing", async () => {

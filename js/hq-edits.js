@@ -853,7 +853,8 @@
     var ask = markAsk(it.id); if (ask) return ask;
     var posted = (it.platforms || []).some(function (x) { return x.state === "posted"; });
     var undo = it.saved && it.canUndo && Date.now() < (it.undoUntil || 0);
-    var h = !it.saved ? '<div class="edacts one"><button type="button" class="edok" data-pyes="' + id + '">Saved to your phone? Yes</button></div>'
+    /* posted somewhere already means it was saved: no "Saved? Yes" then (review, 5 Dec 2026) */
+    var h = !it.saved && !posted ? '<div class="edacts one"><button type="button" class="edok" data-pyes="' + id + '">Saved to your phone? Yes</button></div>'
       : undo ? '<div class="edacts one"><button type="button" class="copybtn" data-pundo="' + id + '">Undo "Saved"</button></div>' : "";
     h += '<div class="edacts"><button type="button" class="copybtn" data-pdl="' + id + '">Download again</button>' + (!it.saved && !posted ? '<button type="button" class="copybtn" data-pback="' + id + '">Put it back</button>' : "") + "</div>";
     return h + markButtons(it.id, it.markable);

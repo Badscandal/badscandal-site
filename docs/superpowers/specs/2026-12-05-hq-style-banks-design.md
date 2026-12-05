@@ -583,7 +583,8 @@ stuff" (a new TikTok account). Every page, handle and name in code, tests and th
 - `livePlatforms(page)` = the page's platforms with a handle that are not warming up. `take()` snapshots them into
   `post.taken.platforms` and the take row's `platforms`.
 - `required(row, page)` = that snapshot (rows from before it: the page's live platforms now), cut to the platforms the
-  page STILL has a handle for. A platform that goes live after the take is never waited for by that take.
+  page STILL has a handle for and is not warming up on (review, 13.3a); a retired page: none; no page found: the
+  snapshot. A platform that goes live after the take is never waited for by that take.
 - `finishDue` finishes an edit (Drive files to 3 Used, pieces deleted, record to `postused/`) only when it is posted on
   EVERY required platform: an exact sighting (`exactFor`, at or after the take). A "day" sighting never counts; red
   (48 h, nothing seen) never finishes anything, it only alerts (13.3). A confirmed ("Saved? Yes") edit still waits out
@@ -631,6 +632,29 @@ stuff" (a new TikTok account). Every page, handle and name in code, tests and th
   sweep right after buzzes Luke's phone; the lock screen never shows the message itself. luke_briefing is unchanged.
 - Social Farm's Home "Needs you" gets one line per red held edit (`red:<edit>`); the sample has its own.
 - Lilian sees the same message on the desk (Messages) when she logs in; push goes to the registered devices.
+
+### 13.3a Review fixes (5 Dec 2026, same branch)
+
+- **One rule for "what an edit waits for"** (`required`): its take's snapshot, minus platforms the page has since
+  turned to "Still warming up" or lost the handle for. A RETIRED page waits for nothing (no bot checks it), so its held
+  edits leave by Saved? Yes + 2 minutes; the card says "<page> is retired, so nothing checks it: …" and Mark posted
+  says why it can't. posting_check, post_seen, the held cards, finishDue and the red messages all agree: nothing waits
+  for (or is alerted about) a platform the bots are not allowed to check.
+- **A page that can't be found is never "no handle":** `required(row, null)` = the take's snapshot, and `finishDue`
+  reads the pages with `readPagesStrict` (a failed read finishes nothing with a take that run). One failed read of
+  `banks/pages.json` used to finish every saved held edit.
+- **post_seen refuses an exact dated before its take** ("a post can't go up before its take"), and the held cards /
+  finishDue / Mark posted read sightings from at least the last 7 days (posting_check's window), so a Posted item, the
+  bots and the held card never disagree.
+- **Mark posted never replaces an exact already recorded since the take** (a bot's, with the post's link): it answers
+  `{ok, already: true, by, everywhere}` and writes nothing (`writeSeen(..., {keepAfter})`, inside the same write).
+- **Held line:** next to a posted platform a red one reads "Posted on TikTok · nothing seen on Instagram 48 h after it
+  was taken" and a light-green one gives its words (it said "waiting for"). "Saved to your phone? Yes" is hidden once
+  any platform is posted (posted means saved).
+- **Light theme:** the held line, the warming note and the platform icons are readable on white (#92400e / #047857,
+  white "!" on the red dot).
+- **Sample:** Ready to post's held cards, Posted's held items and Farm Home's red lines are the SAME seven made-up edits
+  with one set of sightings (`sampleHeld`), plus two that have left HQ (posted everywhere; a page with no handle).
 
 ### 13.4 Adding a family (e.g. Luke's agent's "bad girl" style)
 

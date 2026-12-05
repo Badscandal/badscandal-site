@@ -351,7 +351,11 @@ test("a message from the page stays from Luke; sent_by names Lilian for the bots
   assert.deepEqual(Object.keys(briefAfter).sort(), Object.keys(briefBefore).sort());
   assert.ok(!JSON.stringify(briefAfter).includes("sent_by"));
   /* 5 Dec 2026 (review): her message TO Alfred is handed to him in luke_briefing's messages_for_you: no sent_by there
-     (rule 6: luke_briefing's output never changes); the other tools carry it */
+     (rule 6: luke_briefing's output never changes); the other tools carry it.
+     Review, 5 Dec 2026 (flaky): the briefing just above marked Alfred read at Date.now(), and messagesFor takes only
+     messages strictly after that; a message in the same millisecond was skipped about 1 run in 3. Let the clock move on. */
+  const readAt = Date.now();
+  while (Date.now() <= readAt + 1) await new Promise((r) => setTimeout(r, 2));
   const toAlfred = await staff(req("/api/staff/message", { method: "POST", cookie: lil.cookie, body: { to: "Alfred", text: "A made-up note for Alfred" } }), ctx());
   assert.equal(toAlfred.status, 200);
   const brief3 = await briefing();
