@@ -160,6 +160,18 @@ test("post_seen keeping: a day replaces a none; a none never replaces a day (sav
   assert.equal(fan.edits.find((e) => e.edit === "touchme__movie-dialogue__e2").status, "page posted that day, video not matched");
 });
 
+test("post_seen: a page is found by its id, its name or its handle on the bot's OWN platform; the other platform's handle is refused, nothing saved", async () => {
+  await seed();
+  await edits.setJSON(B.PAGES_KEY, [{ ...FAN, tiktok: "example_tt_only", instagram: "example_ig_only" }]);
+  const k = await tool("post_seen", { bot: "Kevin", page: "@example_ig_only", platform: "tiktok", match: "day" });
+  assert.equal(k.err, true); assert.match(k.text, /^No page called "@example_ig_only" on HQ\. .*Nothing was saved\.$/);
+  assert.doesNotMatch(k.text, /Sample Fan Page|pgfan/);
+  const st = await tool("post_seen", { bot: "Steve", page: "example_tt_only", platform: "instagram", match: "none" });
+  assert.equal(st.err, true); assert.match(st.text, /^No page called/);
+  assert.deepEqual([...edits._map.keys()].filter((x) => x.startsWith("banks/seen/")), []);
+  assert.equal((await tool("post_seen", { bot: "Kevin", page: "@example_tt_only", platform: "tiktok", match: "none" })).err, false);
+});
+
 test("low stock is a line on Social Farm's Home only (real and sample), never on BADSCANDAL's, never in luke_briefing; a broken edits store adds nothing", async () => {
   await seed();
   const ws = async (q) => (await staff(new Request("https://badscandal.com/api/staff/workspace?" + q, { headers: { cookie } }), ctx));

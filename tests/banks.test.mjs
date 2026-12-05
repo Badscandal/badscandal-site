@@ -230,3 +230,45 @@ test("tracking: a 60-day window reads three months; put-back rows and rows taken
   assert.equal((await B.trackingView(s, now, "0")).days, 1);
   assert.deepEqual((await B.trackingView(s, now, "30")).pages[0].items.map((i) => i.edit), ["e_dec", "e_again", "e_nov"]);
 });
+
+/* review fixes (5 Dec 2026): a "day" sighting on the take's own day counts only when the bot recorded it at or after
+   the take (the page may have posted some other video that morning); sightings for the next days count whenever */
+test("posted status: a day sighting recorded BEFORE the take on the take's own day doesn't count (amber, then red at 48:00); one recorded after does", () => {
+  const take = Date.parse("2026-12-05T17:00:00Z"); /* 14:00 in São Paulo */
+  const r = { ...ROW, at: take };
+  const morning = seen("tiktok", "day", { day: "2026-12-05", at: Date.parse("2026-12-05T12:00:00Z") /* 09:00 SP */ });
+  const v = (ms) => B.trackView(r, { ...FAN, instagram: "" }, [morning], take + ms);
+  assert.equal(v(H).state, "downloaded");
+  assert.equal(v(48 * H - 60000).platforms.tiktok.state, "waiting");
+  assert.equal(v(48 * H).state, "missing");
+  assert.equal(v(60 * H).platforms.tiktok.state, "missing");
+  /* recorded after the take, same day: counts */
+  assert.equal(B.trackView(r, FAN, [{ ...morning, at: take + H }], take + 50 * H).platforms.tiktok.state, "day");
+  /* the next day's sighting counts even if recorded the same moment (a later day can't be before the take) */
+  assert.equal(B.trackView(r, FAN, [{ ...morning, day: "2026-12-06", at: Date.parse("2026-12-06T23:00:00Z") }], take + 50 * H).platforms.tiktok.state, "day");
+});
+
+/* review fixes (5 Dec 2026): a none/day row only covers a day in posting_check's days_to_check once it was recorded after
+   that day ended in São Paulo; a check made while the day is still going (or before a later take that day) asks again */
+test("posting_check: a none recorded while the day is still going doesn't hide that day next time; one recorded after the day ended does", async () => {
+  const s = memoryDesk();
+  await s.setJSON(B.PAGES_KEY, [{ ...FAN, instagram: "", runBy: "Luke", retired: false }]);
+  await s.setJSON(B.PRESETS_KEY, [{ id: "pa000001", name: "Movie edits 1", family: "movie", threshold: 5 }]);
+  const take = Date.parse("2026-12-04T23:00:00Z"); /* 20:00 SP, 4 Dec */
+  const r = { ...ROW, at: take, scene: "", caption: "", seconds: 31, back: null };
+  await s.setJSON(B.takenKey("2026-12"), [r]);
+  await s.setJSON("post/" + r.edit + ".json", { name: r.edit, state: "taken", taken: { page: FAN.id, by: "Lilian", at: take } });
+  const t1 = Date.parse("2026-12-05T12:00:00Z"); /* 09:00 SP, 5 Dec */
+  const c1 = await B.postingCheck(s, t1, { bot: "Kevin" });
+  assert.deepEqual(c1.pages[0].days_to_check, ["2026-12-04", "2026-12-05"]);
+  for (const day of c1.pages[0].days_to_check) await B.recordSeen(s, t1, { bot: "Kevin", page: FAN.id, platform: "tiktok", match: "none", day });
+  const t2 = Date.parse("2026-12-06T12:00:00Z"); /* 09:00 SP, 6 Dec */
+  const c2 = await B.postingCheck(s, t2, { bot: "Kevin" });
+  assert.deepEqual(c2.pages[0].days_to_check, ["2026-12-05", "2026-12-06"], "4 Dec was checked after it ended; 5 Dec was still going");
+  /* the afternoon post of 5 Dec can now be recorded and counts */
+  await B.recordSeen(s, t2, { bot: "Kevin", page: FAN.id, platform: "tiktok", match: "day", day: "2026-12-05" });
+  const c3 = await B.postingCheck(s, t2 + H, { bot: "Kevin" });
+  assert.deepEqual(c3.pages[0].days_to_check, ["2026-12-06"]);
+  assert.equal(c3.pages[0].edits[0].status, "page posted that day, video not matched");
+  assert.match(c3.how, /Today is not over/);
+});

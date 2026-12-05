@@ -2585,8 +2585,8 @@ pages. HQ is where Luke asks for them and approves them. Spec: badscandal-hq `kn
   `posts/putback`, `posts/sort`, `tracking`); connector 1.26.0, 46 tools (+ `posting_check`, `post_seen`: Kevin checks
   TikTok, Steve Instagram, Nova both), so the bots must reconnect. The page (js/hq-edits.js, CSS block "Style banks, fan
   pages and "was it posted?"" in hq.html; rules tested in `tests/edits-banks-page.test.mjs` through `window.HQEdits`):
-  - **Six tabs:** Review · Ready to post · Posted (red count = red items) · Make · Jobs · Set up; on a phone one row that
-    scrolls sideways, six in a row from 760 px; `posted` and `setup` are remembered (`bs_hq_editstab`). A style under its
+  - **Six tabs:** Review · Ready to post · Posted (red count = red items) · Make · Jobs · Set up; all always in view:
+    2 x 3 on a phone, 3 x 2 from 520 px, six in a row from 760 px (no hidden sideways row; the bank chips wrap too); `posted` and `setup` are remembered (`bs_hq_editstab`). A style under its
     line shows an amber "<style> is running low: N ready" with **Make more** (opens Make on that style).
   - **Make** starts from "Which style are you filling?" (name, what it is, N ready, a low mark; retired styles not
     offered); mood, genre, edit style and its options come from the style, shown locked ("Set in the style. Change it in
@@ -2611,6 +2611,12 @@ pages. HQ is where Luke asks for them and approves them. Spec: badscandal-hq `kn
   - Script hash recomputed, cache stays `bs-hq-v21` (no file added). Screenshots: "HQ style banks - screenshots/" next
     to the repo. Still to do outside the repo: the bots' guide and Nova's brief need Kevin's and Steve's daily check.
     Luke to confirm where the low-stock line sits. Waits on Luke: deploy.
+  - **Review fixes (5 Dec 2026):** a "day" sighting on the take's own São Paulo day counts only if recorded at or after
+    the take (`dayFor`); posting_check's `days_to_check` treats a day as covered only by a day/none recorded after that
+    day ended (a check made today asks about today again tomorrow; the `how`, the guide line and both tool descriptions
+    say so); post_seen finds a page by id, name or the handle on the bot's OWN platform only. Page: tabs and bank chips
+    wrap (nothing off the edge at 390 px), the low pill is readable on the picked bank in both schemes, "Open ↗" is
+    44 px, Set up's mood tiles are two a row under 420 px.
 
 ## HQ motion (28 Nov 2026)
 

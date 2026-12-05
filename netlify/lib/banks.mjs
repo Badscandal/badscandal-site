@@ -370,7 +370,9 @@ export const exactFor = (row, seen, platform) => seen.find((s) => s.match === "e
 const dayFor = (row, seen, platform) => {
   const d0 = spDayOf(row.at), days = [d0];
   for (let i = 1; i <= DAY_WINDOW; i++) days.push(addDays(d0, i));
-  return seen.find((s) => s.match === "day" && s.page === row.page && s.platform === platform && days.includes(s.day)) || null;
+  /* on the take's own day the sighting must be recorded at or after the take: an earlier one saw some other video
+     (review fix, 5 Dec 2026); a later day can't have been seen before the take */
+  return seen.find((s) => s.match === "day" && s.page === row.page && s.platform === platform && days.includes(s.day) && (s.day !== d0 || Number(s.at) >= Number(row.at))) || null;
 };
 const PLATFORM_WORDS = {
   posted: (L) => "Posted on " + L,
@@ -502,7 +504,9 @@ export async function postingCheck(store, now, { bot, platform }) {
       const label = platforms.length > 1 ? page.name + " (" + PLATFORM_LABEL[pl] + ")" : page.name;
       if (!edits.length) { nothing.push(label); continue; }
       const oldest = spDay(Math.min(...edits.map((r) => Number(r.at))));
-      const covered = new Set(mine.filter((s) => s.match === "day" || s.match === "none").map((s) => s.day));
+      /* a day is covered only by a day/none recorded after that day ended in São Paulo: a check while the day is still
+         going (or before a later take that day) says nothing about the rest of it (review fix, 5 Dec 2026) */
+      const covered = new Set(mine.filter((s) => (s.match === "day" || s.match === "none") && spDay(Number(s.at)) > s.day).map((s) => s.day));
       const toCheck = [];
       for (let d = oldest; d <= today; d = addDays(d, 1)) if (!covered.has(d)) toCheck.push(d);
       const last = latestCheck(seen, page.id, pl);
@@ -515,7 +519,7 @@ export async function postingCheck(store, now, { bot, platform }) {
     }
   }
   const answer = { today, platforms, pages: out, nothing_to_check: nothing,
-    how: "For each page: open profile. For each day in days_to_check: an edit you can match: post_seen match exact with page, edit, url and the day it went up. Posted that day but you can't tell which: post_seen match day with that day. Nothing posted that day: post_seen match none with that day." };
+    how: "For each page: open profile. For each day in days_to_check: an edit you can match: post_seen match exact with page, edit, url and the day it went up. Posted that day but you can't tell which: post_seen match day with that day. Nothing posted that day: post_seen match none with that day. Today is not over, so today (and any day you report while it is still going) is listed again on your next check: report it again then." };
   if (!out.length && !nothing.length) answer.note = "No page has a " + platforms.map((p) => PLATFORM_LABEL[p]).join(" or ") + " handle on HQ yet.";
   return answer;
 }
@@ -526,7 +530,7 @@ function findPage(pages, given, pl) {
   if (!g) return null;
   const live = pages.filter((p) => !p.retired);
   const h = low(g.replace(/^@+/, ""));
-  return live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || live.find((p) => p[pl] && low(p[pl]) === h) || live.find((p) => PLATFORMS.some((x) => p[x] && low(p[x]) === h)) || null;
+  return live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || live.find((p) => p[pl] && low(p[pl]) === h) || null; /* only the bot's own platform's handle (review fix, 5 Dec 2026) */
 }
 function urlOk(u, pl) {
   let x;

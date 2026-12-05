@@ -1431,18 +1431,18 @@ body.ws-on main{margin-left:0;max-width:none}
 .farmtabs button,.edsubs button{flex:1;min-height:44px;padding:8px 12px;border-radius:999px;border:.5px solid var(--glass-line);background:transparent;color:var(--uv);font:600 15px/1.2 var(--sans, sans-serif);cursor:pointer}
 .farmtabs button[aria-selected="true"],.edsubs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .edcount{display:inline-block;min-width:22px;padding:1px 7px;margin-left:4px;border-radius:999px;background:var(--red-deep, #8D060C);color:#fff;font:700 13px/18px var(--sans, sans-serif)}
-/* 5 Dec 2026 (style banks): six tabs; on a phone they scroll sideways in one row, from 760 px six in a row */
-.edsubs{display:flex;gap:6px;margin:0 0 12px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:1px}
-.edsubs::-webkit-scrollbar{display:none}
-@media(min-width:760px){.edsubs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible}}
+/* 5 Dec 2026 (style banks): six tabs, all always in view (review: a hidden sideways row hid Make on a phone):
+   2 x 3 on a phone, 3 x 2 from 520 px, six in a row from 760 px */
+.edsubs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 12px}
+@media(min-width:520px){.edsubs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:760px){.edsubs{grid-template-columns:repeat(6,minmax(0,1fr))}}
 /* 3 Dec 2026: Ready to post (download to the phone) and Make's style types */
 .edpost .edvid{cursor:default}
 .edpost .edvid video{object-fit:contain}
 .edsaved{margin:0 0 10px}
 #workspace .edsaved .edstate{color:#4ade80}
 #workspace .edsoon{opacity:.5}
-.edsubs button{flex:none;padding:8px 14px;font-size:14px;white-space:nowrap}
-@media(min-width:760px){.edsubs button{padding:8px 2px}}
+.edsubs button{padding:8px 4px;font-size:14px}
 #workspace .ednote{color:var(--uv);margin:0 0 12px}
 #workspace .edwarn{color:var(--amber, #FBBF24)}
 #workspace .edhead{color:var(--uv);margin:0 0 10px}
@@ -1523,6 +1523,8 @@ body.ws-on main{margin-left:0;max-width:none}
 #workspace .edtile{flex-direction:column;justify-content:center;gap:2px;min-height:64px;padding:10px}
 #workspace .edtile b{font:600 15px var(--sans, sans-serif)}
 #workspace .edtile small{font-size:13px;color:var(--uv)}
+/* Set up's style form sits in an extra card: two mood tiles a row on a narrow phone so "Heartbreak" fits (review, 5 Dec 2026) */
+@media(max-width:419px){#workspace .edsuform .edtiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #workspace .edtile:active,#workspace .edsong:active,#workspace .edchip:active,#workspace .edstyle:active,.edround:active,.edquick button:active,.edseg label:active{transform:scale(.97)}
 #workspace .edtile.on,#workspace .edsong.on,#workspace .edchip.on,#workspace .edstyle.on{background:var(--accent-soft);border-color:var(--accent-line)}
 #workspace .edtile.on::after,#workspace .edsong.on::after,#workspace .edstyle.on::after{content:"✓";position:absolute;top:8px;right:10px;font:700 14px var(--sans, sans-serif);color:var(--accent)}
@@ -1601,8 +1603,8 @@ body.ws-on main{margin-left:0;max-width:none}
 #workspace .edfixed .ednote{margin:8px 0 0}
 #workspace .edfirst .sendbtn{width:100%;margin-top:8px}
 /* Ready to post: bank chips, who is posting, the page it's for, Take */
-.edbanks{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 1px 4px;margin:0 0 10px;-webkit-overflow-scrolling:touch}
-.edbanks::-webkit-scrollbar{display:none}
+/* every bank in view, Unsorted and the low pill too (review, 5 Dec 2026: no hidden sideways row) */
+.edbanks{display:flex;flex-wrap:wrap;gap:8px;padding:2px 1px 4px;margin:0 0 10px}
 .edbank{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 8px 6px 16px;border-radius:999px;border:.5px solid var(--glass-line);background:var(--glass-2);color:var(--paper);font:600 15px var(--sans, sans-serif);cursor:pointer;transition:transform .12s ease,background-color .18s ease}
 .edbank:active{transform:scale(.97)}
 .edbank .edbn{min-width:26px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.08);font:700 14px/18px var(--sans, sans-serif);text-align:center}
@@ -1610,6 +1612,8 @@ body.ws-on main{margin-left:0;max-width:none}
 .edbank.on .edbn{background:rgba(0,0,0,.1)}
 .edbank.low{border-color:rgba(251,191,36,.55)}
 .edbank .edlowpill{margin-left:-2px;margin-right:4px}
+/* the picked bank is light here, so its low pill goes dark amber (about 7:1) */
+.edbank.on .edlowpill{color:#92400e;background:rgba(146,64,14,.12);border-color:rgba(146,64,14,.55)}
 .edposter{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0 0 12px}
 #workspace .edposter .edlab{margin:0;flex:none}
 .edposter .edwho{flex:1;min-width:200px;margin:0}
@@ -1664,7 +1668,7 @@ body.ws-on main{margin-left:0;max-width:none}
 .edplat.p-day .edpi{background:#a7f3d0;color:#064e3b;border-color:transparent}
 .edplat.p-missing{color:var(--red)}.edplat.p-missing .edpi{background:var(--red);color:#2a0507;border-color:transparent}
 .edplat.p-waiting .edpi{color:var(--amber,#FBBF24);border-color:rgba(251,191,36,.5)}
-.edplat a{display:inline-flex;align-items:center;min-height:32px;margin-left:4px;color:var(--accent);font-weight:700;text-decoration:none}
+.edplat a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 6px;margin-left:4px;color:var(--accent);font-weight:700;text-decoration:none}
 #workspace .edtrk .edacts{margin-top:10px}
 /* Set up: styles and pages */
 #workspace .edsu h3{margin:0 0 4px}
@@ -1784,6 +1788,8 @@ body.ws-on main{margin-left:0;max-width:none}
   #workspace .edlowline,.edlowpill,.edtl.s-downloaded b,.edpill.s-downloaded,#workspace .edsubh{color:#92400e}
   .edtl.s-posted b,.edpill.s-posted,#workspace .edok2{color:#047857}
   .edtl.s-day b,.edpill.s-day{color:#15803d}
+  /* the picked bank is dark here, so its low pill keeps the light amber */
+  .edbank.on .edlowpill{color:#FBBF24;background:rgba(251,191,36,.16);border-color:rgba(251,191,36,.55)}
 }
 
 /* Upcoming, tidied (18 Nov 2026, Luke: buttons too close together, odd spacing) */

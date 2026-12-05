@@ -613,8 +613,9 @@ test("Review: a rejected card gets a red border (approved stays green)", () => {
 
 /* 3 Dec 2026: a fourth screen, Ready to post (tests/edits-posts.test.mjs); two by two on a phone, four in a row from 520 px.
    5 Dec 2026 (style banks): intended new behaviour: six screens, Review · Ready to post · Posted · Make · Jobs · Set up;
-   on a phone they scroll sideways in one row, from 760 px six in a row; Posted and Set up are remembered too (an old
-   saved Stock or Scores tab still opens Review). */
+   Posted and Set up are remembered too (an old saved Stock or Scores tab still opens Review).
+   5 Dec 2026 (review fix): intended new behaviour: no hidden sideways row (it hid Make on a 390 px phone); all six
+   always in view: 2 x 3 on a phone, 3 x 2 from 520 px, six in a row from 760 px. The bank chips wrap too. */
 test("Edits has six screens: Review, Ready to post, Posted, Make, Jobs, Set up; the scores fold into Review", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
@@ -622,8 +623,16 @@ test("Edits has six screens: Review, Ready to post, Posted, Make, Jobs, Set up; 
   assert.match(js, /How it's learning/);
   assert.doesNotMatch(js, /function stockHtml/);
   assert.match(js, /\^\(review\|ready\|posted\|make\|jobs\|setup\)\$/, "an old saved Stock or Scores tab opens Review");
-  assert.match(html, /\.edsubs\{display:flex;[^}]*overflow-x:auto/);
-  assert.match(html, /@media\(min-width:760px\)\{\.edsubs\{display:grid;grid-template-columns:repeat\(6,/);
+  assert.match(html, /\.edsubs\{display:grid;grid-template-columns:repeat\(2,/);
+  assert.match(html, /@media\(min-width:520px\)\{\.edsubs\{grid-template-columns:repeat\(3,/);
+  assert.match(html, /@media\(min-width:760px\)\{\.edsubs\{grid-template-columns:repeat\(6,/);
+  assert.doesNotMatch(html, /\.edsubs\{[^}]*overflow-x:auto/, "nothing hidden off the edge");
+  assert.match(html, /\.edbanks\{display:flex;flex-wrap:wrap;/);
+  assert.doesNotMatch(html, /\.edbanks\{[^}]*overflow-x:auto/);
+  /* the low pill stays readable on the picked (light) bank chip, and on the dark one in the light scheme */
+  assert.match(html, /\.edbank\.on \.edlowpill\{color:#92400e;/);
+  assert.match(html, /\.edbank\.on \.edlowpill\{color:#FBBF24;/);
+  assert.match(html, /\.edplat a\{[^}]*min-height:44px;min-width:44px;/, "the Open link is a 44 px target");
 });
 
 /* 3 Dec 2026 (Make overhaul): Make no longer asks Tone or Footage. It asks Mood (which limits the songs), Song, Genre
