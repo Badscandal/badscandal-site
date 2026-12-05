@@ -61,7 +61,7 @@ import * as S from "../lib/staff.mjs";
 import * as P from "../lib/profile-images.mjs";
 import * as W from "../lib/workspaces.mjs";
 import * as B from "../lib/banks.mjs";
-import { sampleLow } from "../lib/edits-sample.mjs";
+import { sampleLow, sampleRed } from "../lib/edits-sample.mjs";
 import { sampleBoard, sampleReleases, sampleSightings } from "../lib/staff-sample.mjs";
 import { exportMoney } from "../lib/money-export.mjs";
 import { callTool, CLAUDE_TOOLS, INSTRUCTIONS, TOOLS, toolsFor, instructionsFor } from "../lib/staff-tools.mjs";
@@ -314,12 +314,17 @@ async function api(req, context, path) {
   if (path === "workspace" && req.method === "GET") {
     const ws = String(url.searchParams.get("ws") || "");
     /* 5 Dec 2026 (style banks): a style whose bank runs low is a plain line on Social Farm's own Home (never on
-       BADSCANDAL's Needs you, push, needs_you or luke_briefing). A store that can't be read adds nothing. */
-    if (sample) { const v = W.sampleWorkspace(ws, now); if (ws === "farm") v.needs = [...(v.needs || []), ...sampleLow()]; return json(200, v); }
+       BADSCANDAL's Needs you, push, needs_you or luke_briefing). A store that can't be read adds nothing.
+       5 Dec 2026 (red messages): next to them, each held edit nothing was seen of 48 h after it was taken ("red:<edit>");
+       the message to Luke and Lilian about it comes from the hourly job (banks.mjs redAlerts). */
+    if (sample) { const v = W.sampleWorkspace(ws, now); if (ws === "farm") v.needs = [...(v.needs || []), ...sampleLow(), ...sampleRed(now)]; return json(200, v); }
     try {
       const st = stores(context);
       const v = await W.view(st.desk, now, ws);
-      if (ws === "farm") { try { v.needs = [...(v.needs || []), ...(await B.lowStock(st.edits()))]; } catch {} }
+      if (ws === "farm") {
+        const [lowL, redL] = await Promise.all([B.lowStock(st.edits()).catch(() => []), B.redLines(st.edits(), now).catch(() => [])]);
+        v.needs = [...(v.needs || []), ...lowL, ...redL];
+      }
       return json(200, v);
     }
     catch (e) { if (e && e.name === "StaffError") return json(400, { error: e.message }); throw e; }

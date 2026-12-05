@@ -359,8 +359,10 @@ test("?sample=1: setup, posts, tracking, overview and review answer made-up data
   const tr = (await call("/api/edits/tracking?sample=1", { store })).j;
   assert.deepEqual(tr.counts, { downloaded: 2, posted: 1, day: 1, missing: 3, nohandle: 1 });
   const posts = (await call("/api/edits/posts?sample=1", { store })).j;
-  assert.ok(posts.banks.length && posts.taken.length === 1 && posts.low.length === 1);
-  for (const path of ["presets", "presets/retire", "pages", "pages/retire", "posts/take", "posts/putback", "posts/sort"]) {
+  /* 5 Dec 2026 (hold until posted everywhere): four held cards (not posted yet, posted on Instagram and waiting for
+     TikTok, said saved, red); it was one */
+  assert.ok(posts.banks.length && posts.taken.length === 4 && posts.low.length === 1);
+  for (const path of ["presets", "presets/retire", "pages", "pages/retire", "posts/take", "posts/putback", "posts/sort", "posts/posted"]) {
     const r = await post(store, path + "?sample=1", { family: "movie", name: NAME, fields: HB, page: "pgsample01", by: "Luke", preset: "psample01" });
     assert.deepEqual([r.s, r.j.ok, r.j.sample], [200, false, true], path);
   }

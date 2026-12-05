@@ -221,7 +221,9 @@ test("Take: posts {name, page}; the edit leaves the bank and the download starts
   const st = P.state().posts;
   assert.ok(!st.items.some((x) => x.id === it.id));
   assert.equal(st.taken[0].id, it.id);
-  assert.match(P.readyHtml(), /Taken, not saved yet · 2/);
+  /* 5 Dec 2026 (hold until posted everywhere): the section is "Taken, waiting to be posted" and holds every taken edit
+     (the sample has four held, so five with this one); it was "Taken, not saved yet · 2" */
+  assert.match(P.readyHtml(), /Taken, waiting to be posted · 5/);
   assert.match(P.readyHtml(), /Downloading… 0 of 9/);
 });
 
@@ -261,10 +263,13 @@ test("Take: someone was faster (409 taken) -> the card goes with their sentence;
   assert.equal(busy.fetched.filter((u) => /\/part\//.test(u)).length, 0);
 });
 
-test("Taken, not saved yet: Saved to your phone? Yes (posts/confirm, no download needed), Download again, Put it back (asks first, then posts/putback)", async () => {
-  const { P, posts } = page({ answer: (url) => (url.includes("confirm") ? { s: 200, j: { ok: true, undoUntil: NOW + 120000 } } : { s: 200, j: { ok: true } }) });
+/* 5 Dec 2026 (hold until posted everywhere): it was "Taken, not saved yet"; the card no longer goes away on Yes, it is
+   marked saved with its Undo and stays until the edit is posted everywhere */
+test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no download needed), Download again, Put it back (asks first, then posts/putback)", async () => {
+  const { P, posts } = page({ answer: (url) => (url.includes("confirm") ? { s: 200, j: { ok: true, undoUntil: Date.now() + 120000 } } : { s: 200, j: { ok: true } }) });
   const html = P.readyHtml(POSTS());
-  const card = html.slice(html.indexOf('class="wscard edtakenc'), html.indexOf("</article>", html.indexOf('class="wscard edtakenc')));
+  const at = html.indexOf('id="post-touchme__movie-dialogue__s940"');
+  const card = html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
   assert.match(card, /<b class="edtag">\[Movie edits 1\]<\/b> Lilian · Second Sample Page · \d+ h ago/);
   assert.match(card, /data-pyes="touchme__movie-dialogue__s940">Saved to your phone\? Yes</);
   assert.match(card, /data-pdl="touchme__movie-dialogue__s940">Download again</);
@@ -272,9 +277,14 @@ test("Taken, not saved yet: Saved to your phone? Yes (posts/confirm, no download
   P.confirmSaved("touchme__movie-dialogue__s940");
   await Promise.resolve(); await Promise.resolve();
   assert.deepEqual(posts[0], { url: "/api/edits/posts/confirm", body: { name: "touchme__movie-dialogue__s940" } });
-  assert.equal(P.state().dl["touchme__movie-dialogue__s940"].phase, "saved");
-  assert.doesNotMatch(P.readyHtml(), /Taken, not saved yet/, "it shows as saved, with its Undo");
-  assert.match(P.readyHtml(), /✓ Saved to your phone/);
+  /* 5 Dec 2026: still on the page, marked saved, with its Undo (it was hidden behind a "Saved" note) */
+  assert.equal(P.state().dl["touchme__movie-dialogue__s940"], undefined);
+  const after = P.readyHtml(), at2 = after.indexOf('id="post-touchme__movie-dialogue__s940"');
+  const card2 = after.slice(after.lastIndexOf("<article", at2), after.indexOf("</article>", at2));
+  assert.match(card2, /✓ Saved to a phone/);
+  assert.match(card2, /data-pundo="touchme__movie-dialogue__s940">Undo "Saved"</);
+  assert.doesNotMatch(card2, /data-pyes=|data-pback=/, "no second Yes, and a saved edit isn't put back");
+  assert.match(card2, /data-pdl="touchme__movie-dialogue__s940">Download again</, "still downloadable");
   /* put back asks first, in place */
   const b = page();
   b.P.readyHtml(POSTS());
@@ -303,7 +313,8 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
   const t = clone(Sample.sampleTracking(NOW));
   const html = P.trackingHtml(t);
   assert.match(html, /<h3>Sample Fan Page<\/h3><p class="dmeta">TikTok @example_page · Instagram @example_page · run by Luke<\/p>/);
-  assert.match(html, /<h3>Second Sample Page<\/h3><p class="dmeta">TikTok @example_page_two · run by Lilian<\/p>/);
+  /* 5 Dec 2026 (warming up): the sample's second page has an Instagram still warming up (it had no Instagram) */
+  assert.match(html, /<h3>Second Sample Page<\/h3><p class="dmeta">TikTok @example_page_two · Instagram @example_page_two · Instagram warming up · run by Lilian<\/p>/);
   assert.match(html, /Old Sample Page <span class="edret">retired<\/span>[\s\S]*?No handle yet/);
   assert.match(html, /Kevin checked TikTok today \d\d:\d\d: matched a video · Steve checked Instagram (today \d\d:\d\d|yesterday): nothing posted/);
   for (const s of ["downloaded", "posted", "day", "missing", "nohandle"]) assert.match(html, new RegExp('class="edtrk s-' + s + '"'), s);
@@ -347,7 +358,8 @@ test("Set up: styles by family (what it is, N ready, Low under N, low mark; reti
   assert.match(html, /data-sunew="s:movie">\+ New style/);
   assert.match(html, /<h3>Pages<\/h3>/);
   assert.match(html, /<b>Sample Fan Page<\/b><span class="edfamtag">Movie edits<\/span><\/p><p class="edsul">TikTok @example_page · Instagram @example_page<\/p><p class="dmeta">Run by Luke<\/p>/);
-  assert.match(html, /<b>Second Sample Page<\/b>[\s\S]*?TikTok @example_page_two · No Instagram/);
+  /* 5 Dec 2026 (warming up): it was "TikTok @example_page_two · No Instagram" */
+  assert.match(html, /<b>Second Sample Page<\/b>[\s\S]*?TikTok @example_page_two · Instagram @example_page_two · warming up/);
   assert.match(html, /Retired pages · 1<\/summary>[\s\S]*Old Sample Page[\s\S]*data-suback="p:pgsample03"/);
   assert.match(html, /data-sunew="p:movie">\+ New page/);
 });
@@ -392,17 +404,90 @@ test("Set up: saving posts presets / pages; retire and bring back post the retir
   assert.equal(posts[0].body.threshold, 0, "0 = never warn");
   P.state().pf = { family: "movie", name: " Sample Fan Page 2 ", tiktok: "@example_page_three", instagram: "", runBy: "Lilian" };
   await P.saveForm("page");
-  assert.deepEqual(posts[1], { url: "/api/edits/pages", body: { family: "movie", name: "Sample Fan Page 2", tiktok: "@example_page_three", instagram: "", runBy: "Lilian" } });
+  /* 5 Dec 2026 (warming up): the body carries warming (none ticked) */
+  assert.deepEqual(posts[1], { url: "/api/edits/pages", body: { family: "movie", name: "Sample Fan Page 2", tiktok: "@example_page_three", instagram: "", runBy: "Lilian", warming: [] } });
   await P.retire("s:psample02", true);
   await P.retire("p:pgsample03", false);
   assert.deepEqual(posts.slice(2), [{ url: "/api/edits/presets/retire", body: { id: "psample02", retired: true } }, { url: "/api/edits/pages/retire", body: { id: "pgsample03", retired: false } }]);
-  assert.deepEqual(clone(P.pageBody({ id: "pgsample01", family: "movie", name: "x y", tiktok: " example_page ", instagram: "example _page", runBy: "" })), { family: "movie", name: "x y", tiktok: "example_page", instagram: "example_page", runBy: "", id: "pgsample01" });
+  assert.deepEqual(clone(P.pageBody({ id: "pgsample01", family: "movie", name: "x y", tiktok: " example_page ", instagram: "example _page", runBy: "" })), { family: "movie", name: "x y", tiktok: "example_page", instagram: "example_page", runBy: "", warming: [], id: "pgsample01" });
   const s = page({ sample: true });
   s.P.setupHtml(su, ov);
   s.P.state().pf = { family: "movie", name: "Sample Fan Page 2" };
   assert.equal(await s.P.saveForm("page"), false);
   assert.equal(await s.P.retire("s:psample01", true), false);
   assert.equal(s.posts.length, 0);
+});
+
+/* ---------- 5 Dec 2026: hold until posted everywhere, Mark posted, warming up (spec §13) ---------- */
+const cardOf = (html, id) => { const at = html.indexOf('id="post-' + id + '"'); return html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at)); };
+test("held cards: each says where it was seen; posted on Instagram waiting for TikTok keeps Download again and offers Mark posted on TikTok but no Put back; saved shows ✓ and no Yes; red is red", () => {
+  const { P } = page();
+  const html = P.readyHtml(POSTS());
+  assert.match(html, /Taken, waiting to be posted · 4/);
+  assert.match(html, /stays here to download again until it is posted on every platform/);
+  const ig = cardOf(html, "touchme__movie-dialogue__s941");
+  assert.match(ig, /class="edheld s-waiting">Posted on Instagram · waiting for TikTok</);
+  assert.match(ig, /class="edplat p-posted">[\s\S]*?Posted on Instagram/);
+  assert.match(ig, /data-pdl="touchme__movie-dialogue__s941">Download again</);
+  assert.match(ig, /data-pmark="touchme__movie-dialogue__s941\|tiktok">Mark posted on TikTok</);
+  assert.doesNotMatch(ig, /data-pback=/, "seen posted: never put back");
+  assert.doesNotMatch(ig, /data-pmark="[^"]*\|instagram"/);
+  const saved = cardOf(html, "touchme__movie-dialogue__s942");
+  assert.match(saved, /✓ Saved to a phone/);
+  assert.doesNotMatch(saved, /data-pyes=/);
+  const red = cardOf(html, "touchme__movie-dialogue__s943");
+  assert.match(red, /class="wscard edtakenc[^"]*edredc/);
+  assert.match(red, /class="edheld s-missing">Not posted yet · nothing seen 48 h after it was taken</);
+});
+
+test("Mark posted asks first in place (Not yet cancels), then posts posts/posted {name, platform} and reloads; a refusal says the server's sentence; the sample saves nothing", async () => {
+  const { P, posts } = page({ answer: (url) => (url === "/api/edits/posts/posted" ? { s: 200, j: { ok: true, id: "touchme__movie-dialogue__s941", platform: "tiktok", everywhere: true } } : { s: 200, j: { ok: true } }) });
+  P.readyHtml(POSTS());
+  P.state().markArm = "touchme__movie-dialogue__s941|tiktok";
+  const ask = cardOf(P.readyHtml(), "touchme__movie-dialogue__s941");
+  assert.match(ask, /Mark as posted on TikTok\? HQ moves it to 3 Used once every platform is posted\./);
+  assert.match(ask, /data-pmarkyes="touchme__movie-dialogue__s941\|tiktok">Mark posted</);
+  assert.match(ask, /data-pmarkno="1">Not yet</);
+  assert.equal(await P.markPosted("touchme__movie-dialogue__s941|tiktok"), true);
+  assert.deepEqual(posts[0], { url: "/api/edits/posts/posted", body: { name: "touchme__movie-dialogue__s941", platform: "tiktok" } });
+  assert.equal(P.state().markArm, "");
+  const no = page({ answer: () => ({ s: 400, j: { error: "This edit doesn't wait for TikTok: only Instagram.", code: "platform" } }) });
+  no.P.readyHtml(POSTS());
+  assert.equal(await no.P.markPosted("touchme__movie-dialogue__s941|tiktok"), false);
+  const s = page({ sample: true });
+  s.P.readyHtml(POSTS());
+  assert.equal(await s.P.markPosted("touchme__movie-dialogue__s941|tiktok"), false);
+  assert.equal(s.posts.length, 0);
+});
+
+test("Posted: a held item offers Mark posted on each platform not posted yet and says it's held in HQ; a used one says it moved to 3 Used", () => {
+  const { P } = page();
+  const t = clone(Sample.sampleTracking(NOW));
+  const html = P.trackingHtml(t);
+  assert.match(html, /held in HQ until it's posted everywhere/);
+  assert.match(html, /posted everywhere, moved to 3 Used/);
+  const marks = t.pages.flatMap((pg) => pg.items).reduce((n, it) => n + (it.markable || []).length, 0);
+  assert.ok(marks >= 1);
+  assert.equal((html.match(/data-pmark="/g) || []).length, marks);
+});
+
+test("warming up: Set up's page form has the checkbox under each handle; ticking it sends warming (only with a handle typed); the take says where to post", () => {
+  const { P } = page();
+  const su = clone(Sample.sampleSetup());
+  P.setupHtml(su, OV());
+  P.state().pf = P.pageFromPage(su.pages.find((x) => x.name === "Second Sample Page"));
+  const form = P.setupHtml(su, OV());
+  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_tiktok"><span>Still warming up: not posting here yet<\/span><\/label>/);
+  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_instagram" checked><span>Still warming up: not posting here yet<\/span><\/label>/);
+  assert.deepEqual(clone(P.pageBody({ family: "movie", name: "x", tiktok: "example_warm", instagram: "", warming: ["tiktok", "instagram"] })).warming, ["tiktok"]);
+  assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "example_warm", warming: ["tiktok"] }), "Post on Instagram only: TikTok is warming up.");
+  assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "", warming: ["tiktok"] }), "TikTok is warming up: nothing to post there yet.");
+  assert.equal(P.warmNote({ tiktok: "example_page", instagram: "", warming: [] }), "");
+  /* the take: the note under the page picked */
+  const p = POSTS();
+  const it = p.items.find((x) => x.presetId === "psample01");
+  P.state().pick[it.id] = "pgsample02";
+  assert.match(P.readyHtml(p), /class="ednote edsmall edwarmnote">Post on TikTok only: Instagram is warming up\.</);
 });
 
 /* ---------- the look ---------- */

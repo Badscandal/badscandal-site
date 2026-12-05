@@ -52,6 +52,10 @@
      POST posts/putback {name} (409 posted|confirming|gone) · POST posts/sort {name, preset}
      posts/<name>/part/<i> only while taken|confirming; posts/confirm only from taken (409 take-first from ready)
      GET  tracking?days=1..60 (default 30): per page, every take with its posted status (spec §7.2)
+   5 Dec 2026 (hold until posted everywhere, warming up; spec §13): GET posts' `taken` = every held edit (taken or said
+   saved) with its posted status per platform; it leaves HQ only once posted on every platform its take waits for.
+     POST posts/posted {name, platform, url?} (admin) "Mark posted by hand": an exact sighting by the logged-in person
+     POST pages takes warming: [platforms not posting yet]
    EDITS_WORKER_MODE=mac: Make never starts Cloud Run, the job is stamped for the Mac and queued.
    EDITS_WAKE_URL (https://ntfy.sh/<topic>): rung after Make (mac mode), decide and undo, with an empty body,
    through ctx.after (context.waitUntil): it never slows or fails the action. The address is never logged.
@@ -248,6 +252,8 @@ async function route(req, ctx) {
   const admin = () => { if (!B.isAdmin(me)) throw new E.EditsError("Only an admin can do that.", 403); };
   if (sub === "posts/putback" && req.method === "POST") { admin(); return json(200, await P.putBack(store(), await readBody(req), now)); }
   if (sub === "posts/sort" && req.method === "POST") { admin(); return json(200, await P.sort(store(), await readBody(req), now)); }
+  /* 5 Dec 2026 (hold until posted): "Mark posted on <platform>" by hand, under the login's name; the tidy-up runs after */
+  if (sub === "posts/posted" && req.method === "POST") { admin(); const r = await P.markPosted(store(), await readBody(req), now, me.name); tidyLater(); return json(200, r); }
   if (sub === "setup" && req.method === "GET") {
     const [side, pages] = await Promise.all([banksSide(store()), B.readPages(store())]);
     return json(200, { families: side.families, presets: side.presets, pages, posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD });

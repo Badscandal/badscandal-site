@@ -9,13 +9,30 @@
 
    Blob store "edits" (every shared document written through mutate()):
      banks/presets.json           [{id, family, name, fields, threshold, retired, createdAt, updatedAt}]
-     banks/pages.json             [{id, family, name, tiktok, instagram, runBy, retired, createdAt, updatedAt}]
+     banks/pages.json             [{id, family, name, tiktok, instagram, warming, runBy, retired, createdAt, updatedAt}]
      banks/taken/<YYYY-MM>.json   take rows (month of `at`, UTC): who took which edit for which page, when
      banks/seen/<YYYY-MM>.json    what a bot saw (month of `day`): exact | day | none, per page and platform
+                                  (5 Dec 2026: + a person's "Mark posted" = an exact row with manual: true)
+     banks/alerted.json           {keys: {"<edit>@<takenAt>:<platform>": iso}}: red edits HQ already messaged about
    The posted status, the banks and low stock are worked out when shown, never stored. Everything here is pure:
    the store and the clock are passed in (tests: tests/banks.test.mjs, tests/edits-banks.test.mjs,
-   tests/mcp-posting.test.mjs). No real handle ever goes in this repo: Luke types his pages in HQ. */
-import { mutate, spDay, spStamp, dayWords, secretIn, StaffError } from "./staff.mjs";
+   tests/mcp-posting.test.mjs). No real handle ever goes in this repo: Luke types his pages in HQ.
+
+   5 Dec 2026 additions (spec §13: hold until posted, warming up, red messages; tests/banks-hold.test.mjs):
+   - HOLD UNTIL POSTED EVERYWHERE. Luke: "i think nothing should be deleted from the HQ until that edit is confirmed as
+     posted for that song a download should still be avaialbe in case we miss it, so for instance posted to ig and not
+     tiktok it should be held until it's also posted there. and then it's green". A take snapshots the page's LIVE
+     platforms (a handle, not warming up) into its row and record (`platforms`); required(row, page) = that snapshot
+     (else the live platforms) cut to the platforms the page still has a handle for. A taken edit keeps its file until
+     an exact sighting (a bot's, or a person's "Mark posted") stands on every required platform; only then
+     posts.mjs finishDue moves it to 3 Used. A "day" sighting does not count; red finishes nothing.
+   - WARMING UP. Luke: "right now it's warming up, so we won't be posting there yet. but we will use
+     that account to post stuff." A page's `warming` lists the
+     platforms it is not posting on yet: takes don't wait for them, posting_check skips them, post_seen refuses them.
+   - RED -> A MESSAGE. Luke: "someone should get a message if there's an issue me or lilian". redAlerts sends ONE
+     message from HQ to Luke (the shared admin inbox Lilian reads too) per run for edits newly red, once per
+     edit, take and platform (banks/alerted.json); Social Farm's Home lists them (redLines). */
+import { mutate, spDay, spStamp, dayWords, secretIn, StaffError, sendMessage } from "./staff.mjs";
 import { MOODS } from "./moods.mjs";
 import { CAPTIONS, EDIT_STYLES, EditsError, GENRES, STYLES, cleanLine, filmWords } from "./edits.mjs";
 
@@ -40,6 +57,9 @@ export const PAGES_KEY = "banks/pages.json";
 export const takenKey = (month) => "banks/taken/" + month + ".json";
 export const seenKey = (month) => "banks/seen/" + month + ".json";
 export const UNSORTED = "unsorted";
+export const ALERTED_KEY = "banks/alerted.json";
+export const ALERT_KEEP_MS = 30 * 86400000; /* a red key no longer red is forgotten 30 days after its message */
+export const ALERT_MAX_LINES = 8;
 
 /* Every admin check goes through here (under C everyone logged in was an admin).
    5 Dec 2026 (stage A1, separate logins): the login's role (netlify/lib/people.mjs who); a creator is not an admin. */
@@ -201,6 +221,26 @@ export function presetLine(p) {
 
 /* ---------- pages ---------- */
 
+/* 5 Dec 2026 (warming up): the platforms a page isn't posting on yet (only ones it has a handle for), the platforms it
+   posts on now, and what one take waits for (its snapshot, else the live platforms, cut to the handles it still has) */
+export const warmingOf = (page) => (page && Array.isArray(page.warming) ? PLATFORMS.filter((pl) => page.warming.includes(pl) && !!page[pl]) : []);
+export const livePlatforms = (page) => { const w = warmingOf(page); return PLATFORMS.filter((pl) => page && page[pl] && !w.includes(pl)); };
+export function required(row, page) {
+  const base = row && Array.isArray(row.platforms) ? row.platforms : livePlatforms(page);
+  return PLATFORMS.filter((pl) => base.includes(pl) && !!(page && page[pl]));
+}
+function cleanWarming(v) {
+  if (v == null || v === "") return [];
+  if (!Array.isArray(v)) fail("Warming up: a list of the platforms not posting yet (tiktok, instagram).");
+  const out = [];
+  for (const x of v) {
+    const pl = low(String(x == null ? "" : x).trim());
+    if (!PLATFORMS.includes(pl)) fail("Warming up: TikTok or Instagram only.");
+    if (!out.includes(pl)) out.push(pl);
+  }
+  return out;
+}
+
 function cleanHandle(v, platform) {
   const h = String(v == null ? "" : v).trim().replace(/^@+/, "");
   if (!h) return "";
@@ -214,7 +254,8 @@ function handleClash(list, page) {
     if (other) fail("@" + page[pl] + " on " + PLATFORM_LABEL[pl] + " is already " + other.name + ".");
   }
 }
-/* POST pages {id?, family, name, tiktok, instagram, runBy} -> the page. Both handles may be empty. */
+/* POST pages {id?, family, name, tiktok, instagram, warming, runBy} -> the page. Both handles may be empty.
+   5 Dec 2026: warming = the platforms not posting yet; a warming platform without a handle is simply dropped. */
 export async function savePage(store, now, body) {
   const b = body && typeof body === "object" ? body : {};
   const id = b.id == null || b.id === "" ? "" : String(b.id);
@@ -231,6 +272,7 @@ export async function savePage(store, now, body) {
       page = { ...cur };
       if (b.name != null) page.name = cleanName(b.name, "The page's name");
       for (const pl of PLATFORMS) if (b[pl] !== undefined) page[pl] = cleanHandle(b[pl], pl);
+      if (b.warming !== undefined) page.warming = cleanWarming(b.warming);
       if (b.runBy !== undefined) page.runBy = cleanLine(b.runBy, 40);
       page.updatedAt = at;
     } else {
@@ -239,8 +281,9 @@ export async function savePage(store, now, body) {
       let pid = newId("pg", now);
       while (list.some((p) => p.id === pid)) pid = newId("pg", now);
       page = { id: pid, family, name: cleanName(b.name, "The page's name"), tiktok: cleanHandle(b.tiktok, "tiktok"), instagram: cleanHandle(b.instagram, "instagram"),
-        runBy: cleanLine(b.runBy, 40), retired: false, createdAt: at, updatedAt: at };
+        warming: cleanWarming(b.warming), runBy: cleanLine(b.runBy, 40), retired: false, createdAt: at, updatedAt: at };
     }
+    page.warming = warmingOf(page);
     if (!page.retired) {
       const clash = liveClash(list, page.name, page.id);
       if (clash) fail("There is already a page called " + page.name + ".");
@@ -272,7 +315,7 @@ export async function retirePage(store, now, body) {
   });
   return saved;
 }
-export const pageOut = (p) => ({ id: p.id, family: p.family, name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", runBy: p.runBy || "" });
+export const pageOut = (p) => ({ id: p.id, family: p.family, name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", warming: warmingOf(p), runBy: p.runBy || "" });
 
 /* ---------- banks and low stock (worked out from the post records) ---------- */
 
@@ -365,7 +408,6 @@ export async function markRowBack(store, edit, at, back) {
 /* ---------- the posted status ---------- */
 
 export const spDayOf = (ms) => spDay(ms);
-const platformsOf = (page) => PLATFORMS.filter((pl) => page && page[pl]);
 /* the exact sighting that counts for this take: same edit, same page, recorded at or after the take */
 export const exactFor = (row, seen, platform) => seen.find((s) => s.match === "exact" && s.edit === row.edit && s.page === row.page && (!platform || s.platform === platform) && Number(s.at) >= Number(row.at)) || null;
 const dayFor = (row, seen, platform) => {
@@ -377,30 +419,36 @@ const dayFor = (row, seen, platform) => {
 };
 const PLATFORM_WORDS = {
   posted: (L) => "Posted on " + L,
+  manual: (L, who) => "Posted on " + L + " (marked by " + (who || "hand") + ")",
   day: (L) => L + ": the page posted that day, video not matched",
   waiting: (L) => L + ": not seen yet",
   missing: (L) => L + ": nothing seen after 48 h",
 };
 export const STATE_WORDS = { downloaded: "Downloaded", posted: "Posted", day: "Page posted that day, video not matched", missing: "Nothing seen 48 h after it was taken", nohandle: "No handle to check" };
 
-/* one take: per platform posted | day | missing | waiting; overall the WORST platform (spec §6.2) */
+/* one take: per platform posted | day | missing | waiting; overall the WORST platform (spec §6.2).
+   5 Dec 2026: only the platforms this take waits for (required: its snapshot), a person's mark says who marked it, and a
+   HELD edit (taken or confirming: its file still in HQ) lists the platforms that can still be marked posted by hand. */
 export function trackView(row, page, seen, now, postState = "taken") {
   const platforms = {};
-  for (const pl of platformsOf(page)) {
+  const req = required(row, page);
+  for (const pl of req) {
     const L = PLATFORM_LABEL[pl];
     const mine = seen.filter((s) => s.page === row.page && s.platform === pl);
     const checked = mine.some((s) => Number(s.at) >= Number(row.at));
     const ex = exactFor(row, mine, pl);
     let state, url = "", at = null, bot = "";
+    const manual = !!(ex && ex.manual);
     if (ex) { state = "posted"; url = ex.url || ""; at = ex.at; bot = ex.bot || ""; }
     else {
       const d = dayFor(row, mine, pl);
       if (d) { state = "day"; at = d.at; bot = d.bot || ""; }
       else state = now - Number(row.at) >= RED_MS ? "missing" : "waiting";
     }
-    const words = PLATFORM_WORDS[state](L) + (state === "missing" && !checked ? " · nobody has checked since it was taken" : "");
-    platforms[pl] = { state, words, url, at, bot, checked };
+    const words = (manual ? PLATFORM_WORDS.manual(L, bot) : PLATFORM_WORDS[state](L)) + (state === "missing" && !checked ? " · nobody has checked since it was taken" : "");
+    platforms[pl] = { state, words, url, at, bot, checked, ...(manual ? { manual: true } : {}) };
   }
+  const held = postState === "taken" || postState === "confirming";
   const st = Object.values(platforms).map((p) => p.state);
   const state = !st.length ? "nohandle" : st.includes("missing") ? "missing" : st.includes("waiting") ? "downloaded" : st.includes("day") ? "day" : "posted";
   let words = STATE_WORDS[state];
@@ -413,7 +461,35 @@ export function trackView(row, page, seen, now, postState = "taken") {
     edit: row.edit, title: row.title || row.song || "", line: row.line || "", film: row.film || "", presetId: row.presetId || "", presetName: row.presetName || "",
     by: row.by, at: row.at, overdueAt: Number(row.at) + RED_MS, postState, state, words, platforms,
     canPutBack: postState === "taken" && !st.includes("posted"),
+    held, required: req, markable: held ? req.filter((pl) => platforms[pl].state !== "posted").map((pl) => ({ platform: pl, label: PLATFORM_LABEL[pl] })) : [],
   };
+}
+
+/* 5 Dec 2026 (hold until posted): an exact sighting on EVERY platform the take waits for (a day sighting is not one) */
+export function postedEverywhere(row, page, seen) {
+  const req = required(row, page);
+  return req.length > 0 && req.every((pl) => !!exactFor(row, seen, pl));
+}
+/* a post record's take as a row (the record carries the snapshot too) */
+export const rowOfRecord = (rec) => (rec && rec.taken ? { edit: rec.name, page: rec.taken.page, at: rec.taken.at, ...(Array.isArray(rec.taken.platforms) ? { platforms: rec.taken.platforms } : {}) } : null);
+/* the one line a held card says under its title */
+export function heldLine(list) {
+  if (!list.length) return "No handle to check: it leaves HQ 2 minutes after Saved to your phone? Yes";
+  const names = (xs) => xs.map((x) => x.label).join(" and ");
+  const posted = list.filter((x) => x.state === "posted"), rest = list.filter((x) => x.state !== "posted");
+  if (!rest.length) return "Posted on " + names(posted) + " · leaving HQ";
+  if (posted.length) return "Posted on " + names(posted) + " · waiting for " + names(rest);
+  const day = rest.filter((x) => x.state === "day");
+  if (day.length) return day.map((x) => x.words).join(" · ");
+  if (rest.some((x) => x.state === "missing")) return "Not posted yet · nothing seen 48 h after it was taken";
+  return "Not posted yet";
+}
+/* what a held card shows: [{platform, label, state, words, url}] + the line (the same rule as Posted) */
+export function heldStatus(rec, page, seen, now) {
+  const row = rowOfRecord(rec);
+  const v = trackView(row, page, seen, now, rec.state);
+  const list = v.required.map((pl) => ({ platform: pl, label: PLATFORM_LABEL[pl], state: v.platforms[pl].state, words: v.platforms[pl].words, url: v.platforms[pl].url || "" }));
+  return { platforms: list, held: heldLine(list), state: v.state, markable: v.markable };
 }
 
 /* the post's state for a take row, or null when the row no longer stands (put back, taken again since) */
@@ -496,13 +572,16 @@ export async function postingCheck(store, now, { bot, platform }) {
     readSeen(store, monthsBetween(from - 86400000, now + 86400000))]);
   const names = Object.fromEntries(presets.map((p) => [p.id, p.name]));
   const standing = await standingRows(store, rows.filter((r) => Number(r.at) >= from && Number(r.at) <= now));
-  const out = [], nothing = [];
+  const out = [], nothing = [], warming = [];
   for (const pl of platforms) {
     for (const page of pages.filter((p) => !p.retired && p[pl])) {
-      const mine = seen.filter((s) => s.page === page.id && s.platform === pl);
-      const edits = standing.filter((x) => x.row.page === page.id && !exactFor(x.row, mine, pl)).map((x) => x.row)
-        .sort((a, b) => Number(b.at) - Number(a.at)).slice(0, 30);
       const label = platforms.length > 1 ? page.name + " (" + PLATFORM_LABEL[pl] + ")" : page.name;
+      /* 5 Dec 2026 (warming up): a platform the page isn't posting on yet is not checked at all */
+      if (warmingOf(page).includes(pl)) { warming.push(label); continue; }
+      const mine = seen.filter((s) => s.page === page.id && s.platform === pl);
+      /* only takes that wait for this platform (an edit taken while it was warming up never does) */
+      const edits = standing.filter((x) => x.row.page === page.id && required(x.row, page).includes(pl) && !exactFor(x.row, mine, pl)).map((x) => x.row)
+        .sort((a, b) => Number(b.at) - Number(a.at)).slice(0, 30);
       if (!edits.length) { nothing.push(label); continue; }
       const oldest = spDay(Math.min(...edits.map((r) => Number(r.at))));
       /* a day is covered only by a day/none recorded after that day ended in São Paulo: a check while the day is still
@@ -519,9 +598,9 @@ export async function postingCheck(store, now, { bot, platform }) {
           status: dayFor(r, mine, pl) ? "page posted that day, video not matched" : "not seen yet", overdue: now - Number(r.at) >= RED_MS })) });
     }
   }
-  const answer = { today, platforms, pages: out, nothing_to_check: nothing,
-    how: "For each page: open profile. For each day in days_to_check: an edit you can match: post_seen match exact with page, edit, url and the day it went up. Posted that day but you can't tell which: post_seen match day with that day. Nothing posted that day: post_seen match none with that day. Today is not over, so today (and any day you report while it is still going) is listed again on your next check: report it again then." };
-  if (!out.length && !nothing.length) answer.note = "No page has a " + platforms.map((p) => PLATFORM_LABEL[p]).join(" or ") + " handle on HQ yet.";
+  const answer = { today, platforms, pages: out, nothing_to_check: nothing, warming,
+    how: "For each page: open profile. For each day in days_to_check: an edit you can match: post_seen match exact with page, edit, url and the day it went up. Posted that day but you can't tell which: post_seen match day with that day. Nothing posted that day: post_seen match none with that day. Today is not over, so today (and any day you report while it is still going) is listed again on your next check: report it again then. Pages under warming are still warming up: nothing to check there yet. Exact matters: an edit only leaves HQ once every platform has an exact match." };
+  if (!out.length && !nothing.length && !warming.length) answer.note = "No page has a " + platforms.map((p) => PLATFORM_LABEL[p]).join(" or ") + " handle on HQ yet.";
   return answer;
 }
 
@@ -533,11 +612,29 @@ function findPage(pages, given, pl) {
   const h = low(g.replace(/^@+/, ""));
   return live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || live.find((p) => p[pl] && low(p[pl]) === h) || null; /* only the bot's own platform's handle (review fix, 5 Dec 2026) */
 }
-function urlOk(u, pl) {
+export function urlOk(u, pl) {
   let x;
   try { x = new URL(u); } catch { return false; }
   const host = low(x.hostname), site = pl === "tiktok" ? "tiktok.com" : "instagram.com";
   return x.protocol === "https:" && (host === site || host.endsWith("." + site));
+}
+/* one sighting into banks/seen/<month of day>, with the keeping rules below -> "day" when a day was kept instead of a
+   none (nothing written), else "". Used by post_seen and by a person's "Mark posted" (posts.mjs markPosted). */
+export async function writeSeen(store, rec) {
+  let kept = "";
+  await mutate(store, seenKey(rec.day.slice(0, 7)), [], (doc) => {
+    kept = "";
+    let l = listOf(doc);
+    if (rec.match === "exact") l = l.filter((s) => !(s.match === "exact" && s.edit === rec.edit && s.page === rec.page && s.platform === rec.platform));
+    else {
+      const same = l.find((s) => s.match !== "exact" && s.page === rec.page && s.platform === rec.platform && s.day === rec.day);
+      if (same && same.match === "day" && rec.match === "none") { kept = "day"; return { skip: true }; }
+      l = l.filter((s) => s !== same);
+    }
+    l.push(rec);
+    return { replace: l.slice(-MAX_ROWS) };
+  });
+  return kept;
 }
 /* post_seen: what a bot saw on one page's public profile. Keeping: exact = one per (edit, page, platform), the newer
    replaces it; day/none = one per (page, platform, day), a day replaces a none, a none never replaces a day. */
@@ -552,6 +649,7 @@ export async function recordSeen(store, now, a) {
   const page = findPage(pages, a.page, pl);
   if (!page) refuse(`No page called "${cleanLine(a.page, 40)}" on HQ. Call posting_check for the pages and their ids. ${NOTHING}`, "not_found");
   if (!page[pl]) refuse(`${page.name} has no ${L} handle on HQ, so there is nothing to check there. ${NOTHING}`);
+  if (warmingOf(page).includes(pl)) refuse(`${L} on ${page.name} is still warming up: nothing to check there yet. ${NOTHING}`);
   const edit = a.edit == null ? "" : String(a.edit).trim();
   if (match === "exact" && !edit) refuse("match exact needs edit: the edit id posting_check listed that you matched. " + NOTHING);
   if (match !== "exact" && edit) refuse("Leave edit out for match day or none (they are about the page, not one video). " + NOTHING);
@@ -575,19 +673,7 @@ export async function recordSeen(store, now, a) {
     if (!row) refuse(`That edit wasn't taken for ${page.name}. Use an edit id posting_check listed under this page. ${NOTHING}`, "not_found");
   }
   const rec = { page: page.id, platform: pl, match, edit: match === "exact" ? edit : "", url: match === "none" ? "" : url, day, bot: a.bot, at: now, note };
-  let kept = "";
-  await mutate(store, seenKey(day.slice(0, 7)), [], (doc) => {
-    kept = "";
-    let l = listOf(doc);
-    if (match === "exact") l = l.filter((s) => !(s.match === "exact" && s.edit === edit && s.page === page.id && s.platform === pl));
-    else {
-      const same = l.find((s) => s.match !== "exact" && s.page === page.id && s.platform === pl && s.day === day);
-      if (same && same.match === "day" && match === "none") { kept = "day"; return { skip: true }; }
-      l = l.filter((s) => s !== same);
-    }
-    l.push(rec);
-    return { replace: l.slice(-MAX_ROWS) };
-  });
+  const kept = await writeSeen(store, rec);
   const out = { saved: !kept, page: page.id, name: page.name, platform: pl, match, day };
   if (edit) out.edit = edit;
   if (rec.url) out.url = rec.url;
@@ -604,4 +690,85 @@ export async function recordSeen(store, now, a) {
   out.shown_on = "badscandal.com/hq, Social Farm › Edits › Posted";
   out.note = "HQ only records what you saw. Never post, like, follow, comment or message.";
   return out;
+}
+
+/* ---------- red -> a message to Luke and Lilian (5 Dec 2026) ---------- */
+/* Luke, 5 Dec 2026: "someone should get a message if there's an issue me or lilian". A HELD edit (its file still in HQ:
+   taken or confirming) with a platform red (nothing seen 48 h after the take). One key per edit, take and platform. */
+const HELD_STATES = ["taken", "confirming"];
+export function redFrom(view) {
+  const out = [];
+  for (const page of (view && view.pages) || []) {
+    for (const it of page.items || []) {
+      if (!HELD_STATES.includes(it.postState)) continue;
+      for (const pl of PLATFORMS) {
+        const p = it.platforms && it.platforms[pl];
+        if (!p || p.state !== "missing") continue;
+        out.push({ key: it.edit + "@" + Number(it.at) + ":" + pl, edit: it.edit, at: Number(it.at), platform: pl, label: PLATFORM_LABEL[pl], title: it.title || "An edit", pageName: page.name, by: it.by || "" });
+      }
+    }
+  }
+  return out;
+}
+/* the same edit and take on several platforms is one line: "on TikTok and Instagram" */
+function redGroups(list) {
+  const by = new Map();
+  for (const r of list) {
+    const k = r.edit + "@" + r.at;
+    if (!by.has(k)) by.set(k, { ...r, labels: [] });
+    by.get(k).labels.push(r.label);
+  }
+  return [...by.values()].sort((a, b) => a.at - b.at);
+}
+export function redText(list) {
+  const groups = redGroups(list);
+  const line = (g) => `${g.title} for ${g.pageName} on ${g.labels.join(" and ")} (taken by ${g.by || "someone"}, ${takenWords(g.at)})`;
+  if (groups.length === 1) return `Nothing seen 48 h after it was taken: ${line(groups[0])}. It's still in HQ to download again: Social Farm › Edits › Posted.`;
+  const shown = groups.slice(0, ALERT_MAX_LINES).map((g) => "· " + line(g));
+  if (groups.length > ALERT_MAX_LINES) shown.push(`and ${groups.length - ALERT_MAX_LINES} more`);
+  return `Nothing seen 48 h after they were taken:\n${shown.join("\n")}\nThey're still in HQ to download again: Social Farm › Edits › Posted.`;
+}
+/* Social Farm's Home ("Needs you"), next to the low-stock lines: [{id: "red:<edit>", text}] */
+export function redLinesFrom(view) {
+  return redGroups(redFrom(view)).map((g) => ({ id: "red:" + g.edit, text: `${g.title} for ${g.pageName}: nothing seen on ${g.labels.join(" and ")} 48 h after it was taken` }));
+}
+export async function redLines(store, now) { return redLinesFrom(await trackingView(store, now)); }
+
+/* The hourly job (netlify/functions/pushhourly.mjs), before the push sweep: ONE message from HQ to Luke for every edit
+   newly red. Messages to Luke are the shared admin inbox (Lilian sees it under her own login); waitingOnLuke turns it
+   into "HQ has something for you to check" and the sweep buzzes the apps. The keys are recorded BEFORE sending (two runs
+   can't both send); a send that fails takes this run's keys back, so the next run tries again. Keys no longer red are
+   forgotten 30 days after their message. send = staff.mjs sendMessage (tests hand in their own). */
+export async function redAlerts(editsStore, deskStore, now, roster, send = sendMessage) {
+  const red = redFrom(await trackingView(editsStore, now));
+  const redKeys = new Set(red.map((r) => r.key));
+  const stamp = iso(now);
+  let fresh = [];
+  await mutate(editsStore, ALERTED_KEY, { keys: {} }, (doc) => {
+    const keys = doc && typeof doc === "object" && doc.keys && typeof doc.keys === "object" && !Array.isArray(doc.keys) ? { ...doc.keys } : {};
+    fresh = red.filter((r) => !keys[r.key]);
+    for (const r of fresh) keys[r.key] = stamp;
+    let forgot = false;
+    for (const [k, v] of Object.entries(keys)) {
+      if (redKeys.has(k)) continue;
+      const t = Date.parse(v);
+      if (!Number.isFinite(t) || now - t > ALERT_KEEP_MS) { delete keys[k]; forgot = true; }
+    }
+    if (!fresh.length && !forgot) return { skip: true };
+    return { replace: { keys } };
+  });
+  if (!fresh.length) return { sent: 0, red: red.length, fresh: 0 };
+  try {
+    await send(deskStore, now, roster, { from: "HQ", to: "Luke", needs: "action", text: redText(fresh) });
+  } catch (e) {
+    const mine = new Set(fresh.map((r) => r.key));
+    await mutate(editsStore, ALERTED_KEY, { keys: {} }, (doc) => {
+      const keys = doc && doc.keys && typeof doc.keys === "object" ? { ...doc.keys } : {};
+      let n = 0;
+      for (const k of mine) if (keys[k] === stamp) { delete keys[k]; n++; }
+      return n ? { replace: { keys } } : { skip: true };
+    }).catch(() => {});
+    return { sent: 0, red: red.length, fresh: fresh.length, failed: true };
+  }
+  return { sent: 1, red: red.length, fresh: fresh.length };
 }

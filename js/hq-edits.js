@@ -31,7 +31,16 @@
    everyone, then the download starts. "Taken, not saved yet" keeps Saved? Yes / Download again / Put it back. Posted
    shows each page's takes: amber Downloaded, a green tick per platform a bot matched (with its link), light green when
    the page only posted that day, red 48 h after the take with nothing seen. Set up adds, edits and retires styles and
-   pages. A style below its low-stock line says so in amber on every tab ("Make more" opens Make on it). */
+   pages. A style below its low-stock line says so in amber on every tab ("Make more" opens Make on it).
+   5 Dec 2026 additions (spec §13). Luke: "i think nothing should be deleted from the HQ until that edit is confirmed as
+   posted for that song a download should still be avaialbe in case we miss it, so for instance posted to ig and not
+   tiktok it should be held until it's also posted there. and then it's green". "Taken, waiting to be posted" holds
+   every taken edit (said saved or not) until it is posted on every platform its take waits for: each card says where it
+   was seen ("Posted on Instagram · waiting for TikTok"), keeps Download again, Saved? Yes (a marker, with its 2-minute
+   Undo; the card stays), Put it back, and "Mark posted on <Platform>" (asks first; for a post no bot could match).
+   Posted offers the same mark. Warming up (Luke: "right now it's warming up, so we won't be posting there
+   yet"): Set up's page form has "Still warming up: not posting here yet" under each handle; the list and Posted say
+   "TikTok warming up"; the take says "Post on Instagram only: TikTok is warming up." */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -39,7 +48,9 @@
   var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {},
     /* 5 Dec 2026 (style banks): the bank shown, who is posting, the page picked per edit, a take on its way, the line
        above the bank, the put-back asking, Posted's answer, Set up's answer and its two forms */
-    bank: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false };
+    bank: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false,
+    /* 5 Dec 2026 (hold until posted): the "Mark posted on <platform>" asking ("<edit>|<platform>") and one on its way */
+    markArm: "", marking: "" };
   var observer = null;
   var NOTE_MIN = 5; /* the server's NOTE_MIN (netlify/lib/edits.mjs): a reject needs a few words */
 
@@ -689,13 +700,12 @@
 
   /* ---------- Ready to post (3 Dec 2026; one content bank per style since 5 Dec 2026) ---------- */
   function readyCount() { return Array.isArray(state.posts && state.posts.items) ? state.posts.items.filter(function (it) { return !gone(it.id); }).length : 0; }
-  function gone(id) { var d = state.dl[id]; return !!(d && d.phase === "saved"); }
+  /* 5 Dec 2026 (hold until posted): a saved edit no longer leaves the page, so nothing is "gone" from it any more */
+  function gone(id) { return false; }
   function loadPosts() {
     once("posts").then(function (res) {
       if (res && res.s === 200 && res.j && res.j.items) {
         state.posts = res.j;
-        /* a "Yes" from this page stays shown with its Undo until its time is up */
-        (res.j.saving || []).forEach(function (x) { if (!state.dl[x.id] && x.canUndo) state.dl[x.id] = { phase: "saved", undoUntil: x.undoUntil, line: x.line }; });
       } else if (!state.posts) state.posts = { error: (res && res.j && res.j.error) || "Couldn't read Ready to post." };
       var top = $("edTop"); if (top) top.innerHTML = topHtml();
       if (state.sub === "ready") drawReady();
@@ -754,17 +764,12 @@
     if (!p) return '<p class="ednote">Loading…</p>';
     if (p.error) return '<p class="ednote edwarn">' + esc(p.error) + "</p>";
     var h = '<p class="edhead">Approved edits, clean of any tags, one bank per style. Take one for a page, save it to your phone, post it by hand.</p>';
-    var saved = Object.keys(state.dl).filter(function (id) { return state.dl[id].phase === "saved"; });
-    h += saved.map(function (id) {
-      var d = state.dl[id], left = Math.max(0, Math.ceil(((d.undoUntil || 0) - Date.now()) / 60000));
-      return '<div class="wscard edsaved"><p class="edstate">✓ Saved to your phone' + (d.line ? " · " + esc(d.line) : "") + "</p>" +
-        (left > 0 ? '<p class="dmeta">It leaves HQ in ' + left + (left === 1 ? " minute" : " minutes") + ', and its Drive files move to 3 Used.</p><button type="button" class="copybtn" data-pundo="' + esc(id) + '"' + (d.busy ? " disabled" : "") + ">Undo</button>" : '<p class="dmeta">Gone from HQ.</p>') +
-        '<p class="ferr" data-perr="' + esc(id) + '"' + (d.err ? ">" + esc(d.err) : " hidden>") + "</p></div>";
-    }).join("");
-    (p.saving || []).forEach(function (x) { if (x.tidyError && !state.dl[x.id]) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
-    /* taken, not saved yet: on top, so a download in progress is never under the bank */
-    var taken = (p.taken || []).filter(function (x) { return !gone(x.id); });
-    if (taken.length) h += '<section class="edtakenlist" aria-label="Taken, not saved yet"><h3 class="edsubh">Taken, not saved yet · ' + taken.length + "</h3>" + taken.map(takenCard).join("") + "</section>";
+    (p.saving || []).forEach(function (x) { if (x.tidyError) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
+    /* 5 Dec 2026 (hold until posted): every taken edit, saved or not, until it is posted everywhere; on top, so a
+       download in progress is never under the bank. It was "Taken, not saved yet". */
+    var taken = p.taken || [];
+    if (taken.length) h += '<section class="edtakenlist" aria-label="Taken, waiting to be posted"><h3 class="edsubh">Taken, waiting to be posted · ' + taken.length + "</h3>" +
+      '<p class="ednote edsmall">Each one stays here to download again until it is posted on every platform. Then it turns green and moves to 3 Used.</p>' + taken.map(takenCard).join("") + "</section>";
     var banks = bankList(p), b = currentBank(banks);
     if (!banks.length || !b) {
       h += '<div class="wscard"><p>Nothing ready to post. An approved edit lands here about 15 minutes after you approve it (once its 10-minute undo is over), when the Mac mini has uploaded it.</p></div>';
@@ -809,22 +814,65 @@
     else h += '<label class="edfor">For<select data-ppage="' + id + '"><option value="">Pick the page</option>' + pages.map(function (x) {
       return '<option value="' + esc(x.id) + '"' + (x.id === pg ? " selected" : "") + ">" + esc(x.name) + "</option>";
     }).join("") + "</select></label>";
+    var wn = warmNote(pages.filter(function (x) { return x.id === pg; })[0]);
+    if (wn) h += '<p class="ednote edsmall edwarmnote">' + esc(wn) + "</p>";
     return h + '<div class="edacts one"><button type="button" class="edok" data-ptake="' + id + '"' + (busy ? " disabled" : "") + ">" + (busy ? "Taking…" : "Take it and download") + "</button></div>";
   }
-  /* a taken edit, not saved yet: who took it for which page, then the download's steps or Saved? Yes / Download again / Put it back */
+  /* "Post on Instagram only: TikTok is warming up." under the page choice (5 Dec 2026, warming up) */
+  function warmNote(pg) {
+    var w = pg && Array.isArray(pg.warming) ? pg.warming : [];
+    if (!w.length) return "";
+    var label = function (k) { var x = PLATS.filter(function (y) { return y[0] === k; })[0]; return x ? x[1] : k; };
+    var warm = w.map(label).join(" and "), live = PLATS.filter(function (x) { return pg[x[0]] && w.indexOf(x[0]) < 0; }).map(function (x) { return x[1]; });
+    return live.length ? "Post on " + live.join(" and ") + " only: " + warm + (w.length === 1 ? " is" : " are") + " warming up." : warm + (w.length === 1 ? " is" : " are") + " warming up: nothing to post there yet.";
+  }
+  /* one platform line, the same as Posted's (a link only when it is https) */
+  function platLi(pl) {
+    var link = pl.state === "posted" && /^https:\/\//.test(pl.url || "") ? ' <a href="' + esc(pl.url) + '" target="_blank" rel="noopener noreferrer">Open ↗</a>' : "";
+    return '<li class="edplat p-' + esc(pl.state) + '"><span class="edpi" aria-hidden="true">' + (PICON[pl.state] || "·") + "</span><span>" + esc(pl.words) + link + "</span></li>";
+  }
+  /* a HELD edit (5 Dec 2026: taken, saved or not, until it is posted everywhere): who took it for which page, where it
+     was seen, then the download's steps or Download again / Saved? Yes or Undo / Put it back / Mark posted on <platform> */
   function takenCard(it) {
     var id = esc(it.id);
     var fresh = state.arrive === it.id; if (fresh) state.arrive = "";
-    return '<article class="wscard edtakenc' + (fresh ? " edarrive" : "") + '" id="post-' + id + '"><p class="edline"><b>' + esc(it.title || it.song || "") + "</b>" + (it.line ? " · " + esc(it.line) : "") + "</p>" +
+    var plats = Array.isArray(it.platforms) ? it.platforms : [];
+    var worst = plats.some(function (x) { return x.state === "missing"; }) ? "missing" : plats.length && plats.every(function (x) { return x.state === "posted"; }) ? "posted" : "waiting";
+    return '<article class="wscard edtakenc' + (it.saved ? " edsavedc" : "") + (worst === "missing" ? " edredc" : "") + (fresh ? " edarrive" : "") + '" id="post-' + id + '"><p class="edline"><b>' + esc(it.title || it.song || "") + "</b>" + (it.line ? " · " + esc(it.line) : "") + "</p>" +
       '<p class="dmeta">' + styleTag(it.presetName) + esc([it.by, it.pageName, ago(it.takenAt)].filter(Boolean).join(" · ")) + "</p>" +
+      (it.held ? '<p class="edheld s-' + worst + '">' + esc(it.held) + "</p>" : "") +
+      (plats.length ? '<ul class="edplats">' + plats.map(platLi).join("") + "</ul>" : "") +
+      (it.saved ? '<p class="edstate edsavedl">✓ Saved to a phone</p>' : "") +
+      (it.tidyError ? '<p class="ednote edwarn">Tidying Drive failed (' + esc(it.tidyError) + "). HQ tries again by itself.</p>" : "") +
       '<div class="edfoot" data-pfoot="' + id + '">' + takenActs(it) + '</div><p class="ferr" data-perr="' + id + '" hidden></p></article>';
   }
   function takenActs(it) {
     var d = state.dl[it.id], id = esc(it.id);
-    if (d && d.phase !== "saved") return dlActs(it, d);
+    if (d) return dlActs(it, d);
     if (state.pbArm === it.id) return backAsk(it.id, it.presetName);
-    return '<div class="edacts one"><button type="button" class="edok" data-pyes="' + id + '">Saved to your phone? Yes</button></div>' +
-      '<div class="edacts"><button type="button" class="copybtn" data-pdl="' + id + '">Download again</button><button type="button" class="copybtn" data-pback="' + id + '">Put it back</button></div>';
+    var ask = markAsk(it.id); if (ask) return ask;
+    var posted = (it.platforms || []).some(function (x) { return x.state === "posted"; });
+    var undo = it.saved && it.canUndo && Date.now() < (it.undoUntil || 0);
+    var h = !it.saved ? '<div class="edacts one"><button type="button" class="edok" data-pyes="' + id + '">Saved to your phone? Yes</button></div>'
+      : undo ? '<div class="edacts one"><button type="button" class="copybtn" data-pundo="' + id + '">Undo "Saved"</button></div>' : "";
+    h += '<div class="edacts"><button type="button" class="copybtn" data-pdl="' + id + '">Download again</button>' + (!it.saved && !posted ? '<button type="button" class="copybtn" data-pback="' + id + '">Put it back</button>' : "") + "</div>";
+    return h + markButtons(it.id, it.markable);
+  }
+  /* "Mark posted on TikTok" per platform not posted yet; it asks first (5 Dec 2026) */
+  function markButtons(id, list) {
+    list = Array.isArray(list) ? list : [];
+    if (!list.length) return "";
+    return '<div class="edacts edmarks">' + list.map(function (x) {
+      var key = id + "|" + x.platform, busy = state.marking === key;
+      return '<button type="button" class="copybtn" data-pmark="' + esc(key) + '"' + (busy ? " disabled" : "") + ">" + esc(busy ? "Marking…" : "Mark posted on " + x.label) + "</button>";
+    }).join("") + "</div>";
+  }
+  function markAsk(id) {
+    var k = state.markArm, i = k.lastIndexOf("|");
+    if (!k || k.slice(0, i) !== id) return "";
+    var pl = k.slice(i + 1), label = (PLATS.filter(function (x) { return x[0] === pl; })[0] || [pl, pl])[1];
+    return '<p class="edq">Mark as posted on ' + esc(label) + "? HQ moves it to 3 Used once every platform is posted.</p>" +
+      '<div class="edacts"><button type="button" class="edok" data-pmarkyes="' + esc(k) + '">Mark posted</button><button type="button" class="copybtn" data-pmarkno="1">Not yet</button></div>';
   }
   function backAsk(id, bank) {
     return '<p class="edq">Put it back in ' + esc(bank || "its bank") + "? Anyone can take it again.</p>" +
@@ -852,7 +900,7 @@
   function postItem(id) { var w = postWhere(id); return w ? w.it : null; }
   function postErr(id, text) { var p = document.querySelector('[data-perr="' + id + '"]'); if (p) { p.hidden = !text; p.textContent = text || ""; } }
   /* Take it (5 Dec 2026): POST posts/take {name, page, by}. It leaves the bank for everyone at once; the answer's post
-     goes under "Taken, not saved yet" (the bank's list no longer has it) and the download starts. Someone faster: the
+     goes under "Taken, waiting to be posted" (the bank's list no longer has it) and the download starts. Someone faster: the
      card goes, with their name. The sample takes nothing and downloads nothing. */
   function take(id) {
     var it = postItem(id);
@@ -974,25 +1022,22 @@
       plain();
     });
   }
-  /* Saved to your phone? Yes: from the download's question, or straight from "Taken, not saved yet" (a page that was
-     reloaded, or another device, says Yes without downloading the whole file again; 5 Dec 2026) */
+  /* Saved to your phone? Yes: from the download's question, or straight from the held card (a page that was reloaded,
+     or another device, says Yes without downloading the whole file again; 5 Dec 2026). 5 Dec 2026 (hold until posted):
+     the card stays, marked saved, with its Undo for 2 minutes; it leaves once it is posted everywhere. */
   function confirmSaved(id) {
     var d = state.dl[id], fresh = !d;
     if (fresh) d = state.dl[id] = { phase: "ask" };
-    var it = postItem(id);
     if (sample()) { if (fresh) delete state.dl[id]; patchPost(id); postErr(id, "Sample: nothing is saved."); return; }
     d.busy = true; patchPost(id);
     post("posts/confirm", { name: id }).then(function (res) {
       if (res && res.s === 200 && res.j && res.j.ok) {
-        state.dl[id] = { phase: "saved", undoUntil: res.j.undoUntil || Date.now() + 120000, line: it ? [it.title, it.line].filter(Boolean).join(" · ") : "" };
+        var until = res.j.undoUntil || Date.now() + 120000, it = postItem(id);
+        delete state.dl[id];
+        if (it) { it.saved = true; it.canUndo = true; it.undoUntil = until; it.state = "confirming"; }
         drawReady();
-        setTimeout(function () {
-          var x = state.dl[id];
-          if (x && x.phase === "saved" && Date.now() >= x.undoUntil) {
-            ["items", "taken"].forEach(function (k) { if (state.posts && state.posts[k]) state.posts[k] = state.posts[k].filter(function (p) { return p.id !== id; }); });
-            delete state.dl[id]; if (state.sub === "ready") drawReady();
-          }
-        }, (res.j.undoUntil || Date.now() + 120000) - Date.now() + 500);
+        setTimeout(function () { var x = postItem(id); if (x && x.saved && Date.now() >= (x.undoUntil || 0)) { x.canUndo = false; if (state.sub === "ready") drawReady(); } }, until - Date.now() + 500);
+        loadPosts();
         return;
       }
       if (fresh) delete state.dl[id]; else d.busy = false;
@@ -1000,15 +1045,27 @@
       if (res && res.j && res.j.code === "take-first") { state.posts = null; loadPosts(); }
     }, function () { if (fresh) delete state.dl[id]; else d.busy = false; patchPost(id); postErr(id, "No connection. Nothing changed."); });
   }
-  /* Undo "Saved": back under "Taken, not saved yet" */
+  /* Undo "Saved" (within its 2 minutes): the card is no longer marked saved */
   function undoSaved(id) {
-    var d = state.dl[id];
-    if (!d) return;
-    d.busy = true; d.err = ""; drawReady();
-    post("posts/unconfirm", { name: id }).then(function (res) {
-      if (res && res.s === 200 && res.j && res.j.ok) { delete state.dl[id]; state.posts = null; loadPosts(); drawReady(); return; }
-      d.busy = false; d.err = (res && res.j && res.j.error) || "Couldn't undo."; drawReady();
-    }, function () { d.busy = false; d.err = "No connection. Nothing changed."; drawReady(); });
+    if (sample()) { postErr(id, "Sample: nothing is saved."); return Promise.resolve(false); }
+    return post("posts/unconfirm", { name: id }).then(function (res) {
+      if (res && res.s === 200 && res.j && res.j.ok) { var it = postItem(id); if (it) { it.saved = false; it.canUndo = false; it.state = "taken"; } drawReady(); loadPosts(); return true; }
+      patchPost(id); postErr(id, (res && res.j && res.j.error) || "Couldn't undo."); return false;
+    }, function () { patchPost(id); postErr(id, "No connection. Nothing changed."); return false; });
+  }
+  /* "Mark posted on <platform>" (5 Dec 2026): POST posts/posted {name, platform}, for a post no bot could match. The
+     server writes it under the login's name; once every platform is posted the edit moves to 3 Used. */
+  function markPosted(key) {
+    var i = String(key).lastIndexOf("|"), id = key.slice(0, i), pl = key.slice(i + 1);
+    state.markArm = "";
+    if (sample()) { redrawHere(); postErr(id, "Sample: nothing is saved."); return Promise.resolve(false); }
+    state.marking = key; redrawHere();
+    return post("posts/posted", { name: id, platform: pl }).then(function (res) {
+      state.marking = "";
+      var j = (res && res.j) || {};
+      if (res && res.s === 200 && j.ok) { loadPosts(); loadTracking(); redrawHere(); return true; }
+      redrawHere(); postErr(id, j.error || "Couldn't mark it. Nothing changed."); return false;
+    }, function () { state.marking = ""; redrawHere(); postErr(id, "No connection. Nothing changed."); return false; });
   }
 
   /* ---------- Posted (5 Dec 2026): every take per page, and whether the bots saw it posted ---------- */
@@ -1041,15 +1098,20 @@
   var PICON = { posted: "✓", day: "◐", missing: "!", waiting: "·" };
   function trackItem(it) {
     var plats = it.platforms || {}, keys = PLATS.filter(function (x) { return plats[x[0]]; });
-    var post2 = it.postState === "taken" ? " · not saved yet" : /^(confirming|finishing|used)$/.test(it.postState || "") ? " · saved" : "";
+    /* 5 Dec 2026 (hold until posted): where its file is (it was " · not saved yet" / " · saved") */
+    var post2 = it.postState === "taken" ? " · held in HQ until it's posted everywhere" : it.postState === "confirming" ? " · saved to a phone, held in HQ until it's posted everywhere"
+      : it.postState === "finishing" ? " · leaving HQ" : it.postState === "used" ? (it.state === "posted" ? " · posted everywhere, moved to 3 Used" : " · moved to 3 Used") : "";
     var h = '<article class="edtrk s-' + esc(it.state) + '"><div class="edtrkh"><p class="edtrkt"><b>' + esc(it.title) + "</b>" + (it.line ? " · " + esc(it.line) : "") + " " + styleTag(it.presetName) + "</p>" +
       '<span class="edpill s-' + esc(it.state) + '">' + esc(it.words) + "</span></div>" +
       '<p class="dmeta">Taken by ' + esc(it.by) + " · " + esc(takenWhen(it.at)) + post2 + "</p>";
-    if (keys.length) h += '<ul class="edplats">' + keys.map(function (x) {
-      var pl = plats[x[0]], link = pl.state === "posted" && /^https:\/\//.test(pl.url || "") ? ' <a href="' + esc(pl.url) + '" target="_blank" rel="noopener noreferrer">Open ↗</a>' : "";
-      return '<li class="edplat p-' + esc(pl.state) + '"><span class="edpi" aria-hidden="true">' + (PICON[pl.state] || "·") + "</span><span>" + esc(pl.words) + link + "</span></li>";
-    }).join("") + "</ul>";
-    if (it.canPutBack) h += state.pbArm === it.edit ? backAsk(it.edit, it.presetName) : '<div class="edacts one"><button type="button" class="copybtn" data-pback="' + esc(it.edit) + '">Put it back</button></div>';
+    if (keys.length) h += '<ul class="edplats">' + keys.map(function (x) { return platLi(plats[x[0]]); }).join("") + "</ul>";
+    var ask = markAsk(it.edit);
+    if (ask) h += ask;
+    else if (it.canPutBack && state.pbArm === it.edit) h += backAsk(it.edit, it.presetName);
+    else {
+      if (it.canPutBack) h += '<div class="edacts one"><button type="button" class="copybtn" data-pback="' + esc(it.edit) + '">Put it back</button></div>';
+      h += markButtons(it.edit, it.markable);
+    }
     return h + '<p class="ferr" data-perr="' + esc(it.edit) + '" hidden></p></article>';
   }
   function trackingHtml(t) {
@@ -1062,7 +1124,8 @@
     var pages = t.pages || [];
     if (!pages.length) return h + '<div class="wscard"><p>No pages yet. Add your first fan page in Set up.</p><button type="button" class="copybtn" data-esub="setup">Set up</button></div>';
     return h + pages.map(function (pg) {
-      var hand = PLATS.filter(function (x) { return pg[x[0]]; }).map(function (x) { return x[1] + " @" + esc(pg[x[0]]); });
+      var warm = Array.isArray(pg.warming) ? pg.warming : [];
+      var hand = PLATS.filter(function (x) { return pg[x[0]]; }).map(function (x) { return x[1] + " @" + esc(pg[x[0]]) + (warm.indexOf(x[0]) >= 0 ? " · " + x[1] + " warming up" : ""); });
       var cl = checkLine(pg, t);
       return '<section class="wscard edtrkpage"><h3>' + esc(pg.name) + (pg.retired ? ' <span class="edret">retired</span>' : "") + "</h3>" +
         '<p class="dmeta">' + (hand.length ? hand.join(" · ") : "No handle yet") + (pg.runBy ? " · run by " + esc(pg.runBy) : "") + "</p>" +
@@ -1111,11 +1174,14 @@
     if (sf && sf.id) b.id = sf.id;
     return b;
   }
-  /* POST pages {id?, family, name, tiktok, instagram, runBy} (a leading @ is fine: the server drops it) */
+  /* POST pages {id?, family, name, tiktok, instagram, warming, runBy} (a leading @ is fine: the server drops it).
+     5 Dec 2026: warming = the platforms ticked "Still warming up" that have a handle typed */
   function pageBody(pf) {
     pf = pf || {};
     var t = function (v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); };
     var b = { family: pf.family, name: t(pf.name), tiktok: t(pf.tiktok).replace(/\s/g, ""), instagram: t(pf.instagram).replace(/\s/g, ""), runBy: t(pf.runBy) };
+    var w = Array.isArray(pf.warming) ? pf.warming : [];
+    b.warming = PLATS.filter(function (x) { return w.indexOf(x[0]) >= 0 && !!b[x[0]]; }).map(function (x) { return x[0]; });
     if (pf.id) b.id = pf.id;
     return b;
   }
@@ -1123,7 +1189,7 @@
     var f = p.fields || {};
     return { id: p.id, family: p.family, name: p.name, mood: f.mood, genre: f.genre, style: f.editStyle, look: lookOf(f.styles), caption: f.caption, couple: f.couple !== false, threshold: p.threshold };
   }
-  function pageFromPage(p) { return { id: p.id, family: p.family, name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", runBy: p.runBy || "" }; }
+  function pageFromPage(p) { return { id: p.id, family: p.family, name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", warming: Array.isArray(p.warming) ? p.warming.slice() : [], runBy: p.runBy || "" }; }
   function suActs(kind, x) {
     var key = kind + ":" + x.id, id = esc(key);
     if (x.retired) return '<div class="edacts one"><button type="button" class="copybtn" data-suback="' + id + '">Bring back</button></div>';
@@ -1136,9 +1202,10 @@
     return '<article class="edsucard' + (p.low ? " low" : "") + (p.retired ? " retired" : "") + '"><p class="edsuh"><b>' + esc(p.name) + "</b>" + (p.low ? '<i class="edlowpill">low</i>' : "") + "</p>" +
       '<p class="edsul">' + esc(p.line || "") + '</p><p class="dmeta">' + esc(Number(p.ready) || 0) + " ready · " + (thr > 0 ? "Low under " + thr : "Never warns") + "</p>" + suActs("s", p) + "</article>";
   }
+  function warmWord(p, pl) { return Array.isArray(p.warming) && p.warming.indexOf(pl) >= 0 ? " · warming up" : ""; }
   function pageCard(p, famLabel) {
     return '<article class="edsucard' + (p.retired ? " retired" : "") + '"><p class="edsuh"><b>' + esc(p.name) + '</b><span class="edfamtag">' + esc(famLabel) + "</span></p>" +
-      '<p class="edsul">' + (p.tiktok ? "TikTok @" + esc(p.tiktok) : "No TikTok") + " · " + (p.instagram ? "Instagram @" + esc(p.instagram) : "No Instagram") + "</p>" +
+      '<p class="edsul">' + (p.tiktok ? "TikTok @" + esc(p.tiktok) + warmWord(p, "tiktok") : "No TikTok") + " · " + (p.instagram ? "Instagram @" + esc(p.instagram) + warmWord(p, "instagram") : "No Instagram") + "</p>" +
       '<p class="dmeta">' + (p.runBy ? "Run by " + esc(p.runBy) : "Nobody named to run it") + "</p>" + suActs("p", p) + "</article>";
   }
   function formErr() { return '<p class="ferr" id="edSuErr"' + (state.suErr ? ">" + esc(state.suErr) : " hidden>") + "</p>"; }
@@ -1173,9 +1240,12 @@
     if (!pf.id && fams.length > 1) h += '<p class="edlab">Family</p>' + seg("pffamily", fams.map(function (f) { return [f.key, f.label]; }), pf.family);
     else h += '<p class="dmeta">Family: <b>' + esc(fam.label || "") + "</b>" + (pf.id ? " (a page stays in its family)" : "") + "</p>";
     h += '<label>Page name<input name="pfname" maxlength="40" autocomplete="off" value="' + esc(pf.name || "") + '" placeholder="The page\'s name"></label>';
-    h += '<label>TikTok handle<input name="pftiktok" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.tiktok || "") + '" placeholder="e.g. example_page"></label>';
-    h += '<label>Instagram handle<input name="pfinstagram" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.instagram || "") + '" placeholder="e.g. example_page"></label>';
-    h += '<p class="ednote edsmall">Leave one empty if the page isn\'t on that app. The same video goes to both, each with its own description.</p>';
+    /* 5 Dec 2026 (warming up): under each handle, "Still warming up: not posting here yet" */
+    var warm = Array.isArray(pf.warming) ? pf.warming : [];
+    var wbox = function (pl) { return '<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_' + pl + '"' + (warm.indexOf(pl) >= 0 ? " checked" : "") + "><span>Still warming up: not posting here yet</span></label>"; };
+    h += '<label>TikTok handle<input name="pftiktok" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.tiktok || "") + '" placeholder="e.g. example_page"></label>' + wbox("tiktok");
+    h += '<label>Instagram handle<input name="pfinstagram" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.instagram || "") + '" placeholder="e.g. example_page"></label>' + wbox("instagram");
+    h += '<p class="ednote edsmall">Leave one empty if the page isn\'t on that app. The same video goes to both, each with its own description. A handle still warming up gets no edits to post and isn\'t checked until you untick it.</p>';
     h += '<label>Run by<input name="pfrunby" maxlength="40" autocomplete="off" list="edPosters" value="' + esc(pf.runBy || "") + '" placeholder="Luke"></label><datalist id="edPosters">' + ((su.posters || []).map(function (n) { return '<option value="' + esc(n) + '">'; }).join("")) + "</datalist>";
     var b = pageBody(pf), missing = b.name.length < 2 ? "Name it" : "";
     return h + formErr() + '<div class="edacts"><button type="submit" class="edok"' + (state.suBusy ? " disabled" : "") + ">" + esc(state.suBusy ? "Saving…" : missing || "Save page") + '</button><button type="button" class="copybtn" data-sucancel="1">Cancel</button></div></form>';
@@ -1324,7 +1394,7 @@
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
-      "[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]");
+      "[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]");
     if (!t) return;
     if (t.hasAttribute("data-ft")) {
       state.tab = t.getAttribute("data-ft") === "edits" ? "edits" : "farm";
@@ -1346,6 +1416,10 @@
     if (t.hasAttribute("data-pbackno")) { state.pbArm = ""; redrawHere(); return; }
     if (t.hasAttribute("data-pbackyes")) { putBack(t.getAttribute("data-pbackyes")); return; }
     if (t.hasAttribute("data-psort")) { sortPost(t.getAttribute("data-psort")); return; }
+    /* 5 Dec 2026: Mark posted on <platform> asks first, in place */
+    if (t.hasAttribute("data-pmark")) { state.markArm = t.getAttribute("data-pmark"); state.pbArm = ""; redrawHere(); return; }
+    if (t.hasAttribute("data-pmarkno")) { state.markArm = ""; redrawHere(); return; }
+    if (t.hasAttribute("data-pmarkyes")) { markPosted(t.getAttribute("data-pmarkyes")); return; }
     if (t.hasAttribute("data-sunew")) {
       var nk = t.getAttribute("data-sunew"), fam = nk.slice(2);
       state.suMsg = null; state.suErr = "";
@@ -1472,14 +1546,20 @@
   document.addEventListener("change", function (ev) {
     var t = ev.target;
     /* 5 Dec 2026: Ready to post's page and style pickers; Set up's choices */
-    if (t && t.hasAttribute && t.hasAttribute("data-ppage")) { state.pick[t.getAttribute("data-ppage")] = t.value; postErr(t.getAttribute("data-ppage"), ""); return; }
+    /* the take's warming note follows the page picked (5 Dec 2026) */
+    if (t && t.hasAttribute && t.hasAttribute("data-ppage")) { var pid = t.getAttribute("data-ppage"); state.pick[pid] = t.value; patchPost(pid); postErr(pid, ""); return; }
     if (t && t.hasAttribute && t.hasAttribute("data-psortsel")) { state.sortPick[t.getAttribute("data-psortsel")] = t.value; return; }
     if (t && t.closest && t.closest("#edStyleForm") && state.sf) {
       var smap = { sfmood: "mood", sfgenre: "genre", sfstyle: "style", sflook: "look", sfcaption: "caption" };
       if (smap[t.name]) state.sf[smap[t.name]] = t.value; else if (t.name === "sfcouple") state.sf.couple = t.checked; else return;
       state.suErr = ""; tap(); redrawForm(); return;
     }
-    if (t && t.closest && t.closest("#edPageForm") && state.pf) { if (t.name === "pffamily") { state.pf.family = t.value; redrawForm(); } return; }
+    if (t && t.closest && t.closest("#edPageForm") && state.pf) {
+      if (t.name === "pffamily") { state.pf.family = t.value; redrawForm(); }
+      var wm = /^pfwarm_(tiktok|instagram)$/.exec(t.name || "");
+      if (wm) { var wl = (state.pf.warming || []).filter(function (x) { return x !== wm[1]; }); if (t.checked) wl.push(wm[1]); state.pf.warming = wl; tap(); }
+      return;
+    }
     if (!(t.closest && t.closest("#edMake")) || !state.overview) return;
     var mk = state.mk || (state.mk = {});
     if (t.name === "couple") pick(state.overview, mk, "couple", t.checked);
@@ -1592,6 +1672,8 @@
     trackingHtml: function (t) { state.track = t; return trackingHtml(t); },
     setupHtml: function (su, ov) { state.setup = su; if (ov) state.overview = ov; return setupHtml(su, ov || state.overview); },
     styleModel: styleModel, styleBody: styleBody, pageBody: pageBody, styleFromPreset: styleFromPreset,
-    take: take, putBack: putBack, sortPost: sortPost, confirmSaved: confirmSaved, saveForm: saveForm, retire: retire, makeMore: makeMore };
+    take: take, putBack: putBack, sortPost: sortPost, confirmSaved: confirmSaved, saveForm: saveForm, retire: retire, makeMore: makeMore,
+    /* 5 Dec 2026 (hold until posted, warming up) */
+    markPosted: markPosted, undoSaved: undoSaved, warmNote: warmNote, pageFromPage: pageFromPage };
   applyTab();
 })();

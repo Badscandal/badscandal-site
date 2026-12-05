@@ -1,7 +1,7 @@
 /* MADE-UP edits for /hq?sample=1 (25 Nov 2026): Social Farm › Edits without Drive. Nothing here is real,
    nothing is read from Google and nothing is saved. There is no video in the sample (footage never goes
    in this repo): the review cards show a blank frame with the recipe. */
-import { CHUNK_BYTES, CONFIRM_MS, neutralName } from "./posts.mjs";
+import { CHUNK_BYTES, CONFIRM_MS, heldView, neutralName } from "./posts.mjs";
 import { REASONS, jobView, macMinutes, recipeLine, scoresView, stockView, workerView } from "./edits.mjs";
 import * as B from "./banks.mjs";
 
@@ -97,7 +97,8 @@ const SAMPLE_PRESETS = [
 ];
 const SAMPLE_PAGES = [
   { id: "pgsample01", family: "movie", name: "Sample Fan Page", tiktok: "example_page", instagram: "example_page", runBy: "Luke", retired: false },
-  { id: "pgsample02", family: "movie", name: "Second Sample Page", tiktok: "example_page_two", instagram: "", runBy: "Lilian", retired: false },
+  /* 5 Dec 2026 (warming up): its Instagram is still warming up, so its edits only wait for TikTok */
+  { id: "pgsample02", family: "movie", name: "Second Sample Page", tiktok: "example_page_two", instagram: "example_page_two", warming: ["instagram"], runBy: "Lilian", retired: false },
   { id: "pgsample03", family: "movie", name: "Old Sample Page", tiktok: "", instagram: "", runBy: "Luke", retired: true },
 ];
 const stamp = (o) => ({ ...o, createdAt: "2026-12-01T12:00:00.000Z", updatedAt: "2026-12-01T12:00:00.000Z" });
@@ -135,12 +136,25 @@ export function samplePosts(now = Date.now()) {
       readyAt: r.readyAt, preview: false, presetId: p ? p.id : null, presetName: p ? p.name : "Unsorted", family: p ? p.family : "" };
   };
   const counts = B.readyCounts(recs, presets);
-  const takenRec = { name: "touchme__movie-dialogue__s940", fileName: neutralName(now - 3 * 3600000), size: 25800000, chunks: 9, sha256: "0".repeat(64), song: "touchme",
-    line: recipeLine({ style: "movie-dialogue", film: FILMS[0][0], tone: "heartbreak" }), film: FILMS[0][0], tone: "heartbreak", readyAt: now - 3 * 3600000, presetId: "psample01" };
+  /* 5 Dec 2026 (hold until posted everywhere): the held edits, each worked out by the real rule (posts.mjs heldView):
+     not posted yet; posted on Instagram and waiting for TikTok; said saved; red (nothing seen 48 h after the take) */
+  const H = 3600000, pages = samplePages();
+  const pageOf = (id) => pages.find((p) => p.id === id);
+  const held = (n, pageId, by, hours, o = {}) => {
+    const pg = pageOf(pageId);
+    return { name: "touchme__movie-dialogue__s94" + n, state: "taken", fileName: neutralName(now - (hours + 1) * H), size: 25800000 + n, chunks: 9, sha256: "0".repeat(64), song: "touchme",
+      line: recipeLine({ style: "movie-dialogue", film: FILMS[0][0], tone: "heartbreak" }), film: FILMS[0][0], tone: "heartbreak", readyAt: now - (hours + 1) * H, presetId: "psample01",
+      taken: { page: pg.id, pageName: pg.name, family: "movie", by, at: now - hours * H, platforms: B.livePlatforms(pg) }, ...o };
+  };
+  const heldRecs = [held(0, "pgsample02", "Lilian", 2), held(1, "pgsample01", "Luke", 6), held(2, "pgsample01", "Lilian", 1, { state: "confirming", confirmedAt: now - 40 * 60000, confirmUntil: now - 38 * 60000 }),
+    held(3, "pgsample01", "Luke", 50)];
+  const seen = [{ page: "pgsample01", platform: "instagram", match: "exact", edit: heldRecs[1].name, url: "https://www.instagram.com/reel/EXAMPLE0001/", day: B.spDayOf(now - 3 * H), bot: "Steve", at: now - 3 * H, note: "" },
+    { page: "pgsample01", platform: "tiktok", match: "none", edit: "", url: "", day: B.spDayOf(now - 30 * H), bot: "Kevin", at: now - 20 * H, note: "" }];
+  const titles2 = { touchme: "Touch Me", medaseubody: "Me Dá Seu Body" };
   return {
     items: recs.sort((a, b) => b.readyAt - a.readyAt).map(view),
     banks: B.banksFrom(presets, counts),
-    taken: [{ ...view(takenRec), page: "pgsample02", pageName: "Second Sample Page", by: "Lilian", takenAt: now - 2 * 3600000, state: "taken" }],
+    taken: heldRecs.sort((a, b) => b.taken.at - a.taken.at).map((r) => heldView(r, presets, titles2, pageOf(r.taken.page), seen, now)),
     saving: [], coming: 1, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
     low: B.lowFrom(presets, counts), pages: samplePages().filter((p) => !p.retired).map(B.pageOut), posters: B.POSTERS.slice(),
   };
@@ -151,7 +165,7 @@ export function samplePosts(now = Date.now()) {
 export function sampleTracking(now = Date.now()) {
   const H = 3600000;
   const pages = samplePages();
-  const [fan, second, old] = pages;
+  const [fan, second, old] = ["pgsample01", "pgsample02", "pgsample03"].map((id) => pages.find((p) => p.id === id));
   const day = (ms) => B.spDayOf(ms);
   const row = (n, page, hours, presetId, by, f = FILMS[0]) => ({ edit: f[3] + "__movie-dialogue__s95" + n, presetId, presetName: presetId === "psample02" ? "Movie edits 2" : "Movie edits 1", family: "movie",
     page: page.id, pageName: page.name, by, at: now - hours * H, song: f[3], title: f[2], film: f[0], scene: "", line: recipeLine({ style: "movie-dialogue", film: f[0], tone: f[1] }), caption: "", seconds: 31, back: null });
@@ -161,16 +175,17 @@ export function sampleTracking(now = Date.now()) {
   const add = (page, r, s, postState = "taken") => list.push({ page, item: B.trackView(r, page, s, now, postState) });
   /* downloaded, 5 h ago: nothing seen yet (amber) */
   const a = row(1, fan, 5, "psample01", "Lilian"); add(fan, a, []);
-  /* posted on TikTok with its link, Instagram not seen yet: amber overall, a green tick for TikTok */
-  const b = row(2, fan, 20, "psample01", "Luke"); add(fan, b, [seen(b, "tiktok", "exact", 4, { url: tiktokUrl(1) })], "used");
+  /* posted on TikTok with its link, Instagram not seen yet: amber overall, a green tick for TikTok; still held in HQ
+     (5 Dec 2026: it waits for Instagram, it was "used") */
+  const b = row(2, fan, 20, "psample01", "Luke"); add(fan, b, [seen(b, "tiktok", "exact", 4, { url: tiktokUrl(1) })]);
   /* posted on both (green) */
   const c = row(3, fan, 30, "psample02", "Luke", FILMS[1]); add(fan, c, [seen(c, "tiktok", "exact", 6, { url: tiktokUrl(2) }), seen(c, "instagram", "exact", 5, { url: "https://www.instagram.com/reel/EXAMPLE0002/" })], "used");
-  /* the page posted that day, video not matched (light green) */
-  const d = row(4, second, 26, "psample01", "Lilian"); add(second, d, [seen(d, "tiktok", "day", 3)], "used");
-  /* red: 60 h, nothing seen (a bot did look) */
-  const e = row(5, second, 60, "psample02", "Lilian", FILMS[1]); add(second, e, [seen(e, "tiktok", "none", 30)], "used");
-  /* red: posted on TikTok, nothing on Instagram after 48 h */
-  const f = row(6, fan, 50, "psample01", "Luke"); add(fan, f, [seen(f, "tiktok", "exact", 40, { url: tiktokUrl(3) }), seen(f, "instagram", "none", 20)], "used");
+  /* the page posted that day, video not matched (light green: not posted, so still held, 5 Dec 2026) */
+  const d = row(4, second, 26, "psample01", "Lilian"); add(second, d, [seen(d, "tiktok", "day", 3)]);
+  /* red: 60 h, nothing seen (a bot did look); held */
+  const e = row(5, second, 60, "psample02", "Lilian", FILMS[1]); add(second, e, [seen(e, "tiktok", "none", 30)]);
+  /* red: posted on TikTok, nothing on Instagram after 48 h; held until Instagram */
+  const f = row(6, fan, 50, "psample01", "Luke"); add(fan, f, [seen(f, "tiktok", "exact", 40, { url: tiktokUrl(3) }), seen(f, "instagram", "none", 20)]);
   /* red: and nobody has checked since it was taken */
   const g = row(7, second, 49, "psample01", "Lilian"); add(second, g, []);
   /* a page with no handle: nothing to check */
@@ -184,3 +199,6 @@ export function sampleTracking(now = Date.now()) {
     pages: pages.map((p) => ({ ...B.pageOut(p), retired: !!p.retired, checks: checks[p.id], items: list.filter((x) => x.page.id === p.id).map((x) => x.item).sort((m, n) => n.at - m.at) })),
   };
 }
+
+/* 5 Dec 2026 (red messages): Social Farm's Home lines for the sample's red held edits, by the real rule */
+export function sampleRed(now = Date.now()) { return B.redLinesFrom(sampleTracking(now)); }
