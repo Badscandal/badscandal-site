@@ -45,6 +45,10 @@ export const STYLES = [
   /* 3 Dec 2026 (Make overhaul): "Song only · lyric captions", the whoisjax style (Edit Machine/References/whoisjax/STYLE.md):
      one film muted, sad or longing looks, the song from a chorus line, its words on screen. Made on the Mac mini only. */
   { key: "movie-lyric", label: "Song only", hint: "no dialogue: sad looks and the couple, the song's words on screen" },
+  /* 5 Dec 2026 (Luke: "add this to the HQ in the make section as female power" + "toxic badgirl hashtag baddy vibes"):
+     the darkfemchick style (Edit Machine/References/darkfemchick/VARIATIONS.md): one toxic bad girl line on screen the
+     whole time, Storyblocks stock graded black and white, slow motion, blur and whips. Made on the Mac mini only. */
+  { key: "stock-badgirl", label: "Bad girl", hint: "one toxic bad girl line over black-and-white stock" },
 ];
 export const STYLE_KEYS = STYLES.map((s) => s.key);
 /* 3 Dec 2026 (Luke: "prepare the "make" section for other things, like different styles this is the romantic style, so
@@ -71,6 +75,7 @@ export const GLOW = "movie-glow";
 /* Song only (3 Dec 2026): like a scene, about 31 s of film footage */
 export const LYRIC = "movie-lyric";
 export const SCENE_STYLES = [DIALOGUE, GLOW, LYRIC];
+export const BADGIRL = "stock-badgirl"; // 5 Dec 2026: Female power, stock footage (never a film scene)
 const isScene = (st) => SCENE_STYLES.includes(st);
 export const SCENE_SECONDS = 31;
 export const TONES = [{ key: "", label: "Mix" }, { key: "heartbreak", label: "Heartbreak" }, { key: "sensual", label: "Sensual" }];
@@ -81,14 +86,24 @@ const FOOTAGE_STYLES = ["movie-dialogue", "movie-glow", "movie-card", "movie-lyr
    A genre holds films AND TV shows (no TV genre; Comedy is never added). An edit style names where it applies
    (`genres`), the moods it is made for, its renderer styles and the options Make shows for it. `needsWorker`: the
    Mac mini must list that word in its poll's `styles` (worker/beat.json) before the style can be made. */
-export const GENRES = [{ key: "romance", label: "Romance" }, { key: "drama", label: "Drama" }];
+/* note: the line Make shows under the genres once that genre is picked (5 Dec 2026: Female power is stock, not films) */
+export const GENRES = [
+  { key: "romance", label: "Romance", note: "Films and TV shows of that genre." },
+  { key: "drama", label: "Drama", note: "Films and TV shows of that genre." },
+  { key: "femalepower", label: "Female power", note: "Storyblocks stock clips, black and white." },
+];
 export const EDIT_STYLES = [
   { key: "dialogue", label: "Dialogue scene", short: "Dialogue scene", genres: ["romance", "drama"], moods: ["sensual", "sexy", "heartbreak"],
     styles: ["movie-dialogue", "movie-glow"], options: ["look", "couple"], hint: "a film couple talking, then the song comes in under it" },
   /* Sexy is not offered: the whoisjax style is sad and longing (Love You still has it with Sensual, longing not crying) */
   { key: "lyric", label: "Song only · lyric captions", short: "Song only", genres: ["romance", "drama"], moods: ["heartbreak", "sensual"],
     styles: ["movie-lyric"], options: ["caption", "couple"], needsWorker: "lyric", hint: "no dialogue: sad looks and the couple, the song's words on screen" },
+  /* 5 Dec 2026: Female power. About 10 s (one caption to read, then it loops), stock footage, no couple, no options:
+     the Mac writes the line. `seconds` is the job's length when a style sets its own. */
+  { key: "badgirl", label: "Bad girl · one caption", short: "Bad girl", genres: ["femalepower"], moods: ["sexy", "sensual", "heartbreak"],
+    styles: ["stock-badgirl"], options: [], seconds: 10, needsWorker: "badgirl", hint: "one toxic bad girl line, black-and-white stock, slow motion and whips" },
 ];
+const orList = (a) => a.join(", ").replace(/, ([^,]*)$/, " or $1");
 export const CAPTIONS = [{ key: "lyrics", label: "Lyrics" }, { key: "line", label: "One line" }, { key: "none", label: "None" }];
 const labelOf = (list, k) => (list.find((x) => x.key === k) || { label: "" }).label;
 const songTitle = (slug) => (SITE_SONGS.find((s) => s.slug === slug) || { title: slug }).title;
@@ -183,6 +198,7 @@ export function validateJob(body, songs, opts = {}) {
   if (bad.length) fail("Unknown style: " + bad.join(", ").slice(0, 80) + ".");
   /* Song only is asked for through the new page only (it needs a mood, a genre and the Mac's word) */
   if (styles.includes(LYRIC)) fail("Song only needs the new Make page: reload HQ.");
+  if (styles.includes(BADGIRL)) fail("Bad girl needs the new Make page: reload HQ.");
   if (type && styles.some((s) => !type.styles.includes(s))) fail(styleLabel(styles.find((s) => !type.styles.includes(s))) + " isn't part of " + type.label + ".");
   const { n, lang, model } = common(b);
   let seconds = b.seconds == null || b.seconds === "" ? 15 : Number(b.seconds);
@@ -223,9 +239,9 @@ function newJob(b, song, allowed, opts) {
   if (typeof mood !== "string" || !MOODS.some((m) => m.key === mood)) fail("Mood: " + MOODS.map((m) => m.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
   if (!allowed.includes(mood)) fail(moodRefusal(songTitle(song), song, mood));
   const genre = b.genre;
-  if (typeof genre !== "string" || !GENRES.some((g) => g.key === genre)) fail("Genre: " + GENRES.map((g) => g.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
+  if (typeof genre !== "string" || !GENRES.some((g) => g.key === genre)) fail("Genre: " + orList(GENRES.map((g) => g.label)) + ".");
   const es = EDIT_STYLES.find((x) => x.key === b.editStyle);
-  if (!es) fail("Edit style: " + EDIT_STYLES.map((x) => x.short).join(" or ") + ".");
+  if (!es) fail("Edit style: " + orList(EDIT_STYLES.map((x) => x.short)) + ".");
   if (!es.genres.includes(genre)) fail(es.short + " doesn't apply to " + labelOf(GENRES, genre) + ".");
   if (!es.moods.includes(mood)) fail(es.short + " isn't made for a " + mood + " mood.");
   const can = Array.isArray(opts.workerStyles) ? opts.workerStyles : [];
@@ -236,7 +252,12 @@ function newJob(b, song, allowed, opts) {
   const off = styles.find((s) => !es.styles.includes(s));
   if (off) fail(styleLabel(off) + " isn't part of " + es.short + ".");
   const { n, lang, model } = common(b);
-  const job = { song, styles, n, lang, seconds: SCENE_SECONDS, tone: mood, footage: genre === "romance" ? "romance" : "all", couple: coupleOf(b), model, mood, genre, editStyle: es.key };
+  /* 5 Dec 2026: a style may set its own length (Bad girl 10 s) and Female power's footage is "stock"; couple only
+     where the style has the option (a stock edit has no film couple) */
+  const footage = genre === "romance" ? "romance" : genre === "femalepower" ? "stock" : "all";
+  const job = { song, styles, n, lang, seconds: es.seconds || SCENE_SECONDS, tone: mood, footage };
+  if (es.options.includes("couple")) job.couple = coupleOf(b);
+  Object.assign(job, { model, mood, genre, editStyle: es.key });
   if (es.options.includes("caption")) {
     const caption = b.caption == null || b.caption === "" ? CAPTIONS[0].key : b.caption;
     if (typeof caption !== "string" || !CAPTIONS.some((c) => c.key === caption)) fail("Captions: " + CAPTIONS.map((c) => c.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
@@ -320,7 +341,7 @@ export function jobLine(j) {
   if (es) {
     const bits = [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
     if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, j.caption));
-    bits.push(j.couple === false ? "Any scene" : "Couple only");
+    if (es.options.includes("couple")) bits.push(j.couple === false ? "Any scene" : "Couple only");
     if (j.for === "mac" && modelLabel(j.model)) bits.push(modelLabel(j.model));
     return bits.filter(Boolean).join(" · ");
   }
