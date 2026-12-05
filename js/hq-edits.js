@@ -286,7 +286,7 @@
     var n = clampN(mk.n, ov);
     var genres = (ov.genres || []).map(function (g) {
       var l = own(lib, g.key) ? lib[g.key] : null, free = l && typeof l.freeTonight === "number" ? l.freeTonight : null;
-      return { key: g.key, label: g.label, left: free != null && free < 2 * n ? free : null };
+      return { key: g.key, label: g.label, note: g.note || "", left: free != null && free < 2 * n ? free : null };
     });
     var genre = keyIn(genres, mk.genre) ? mk.genre : "";
     var styles = (ov.editStyles || []).filter(function (es) { return !genre || (es.genres || []).indexOf(genre) >= 0; }).map(function (es) {
@@ -402,7 +402,7 @@
     /* 3 Genre: TV shows are inside each genre */
     h += sec("genre", 3, "Genre", m.song ? answers.genre : "", '<div class="edchips">' + m.genres.map(function (g) {
       return '<label class="edchip' + (g.key === m.genre ? " on" : "") + '">' + radio("genre", g.key, g.key === m.genre) + "<span>" + esc(g.label) + "</span>" + (g.left != null ? '<small class="edleft">' + esc(g.left) + (g.left === 1 ? " film" : " films") + " left tonight</small>" : "") + "</label>";
-    }).join("") + '</div><p class="ednote edsmall">Films and TV shows of that genre.</p>', m.song && isOpen("genre"));
+    }).join("") + '</div><p class="ednote edsmall">' + esc((m.genres.filter(function (g) { return g.key === m.genre; })[0] || {}).note || "Films and TV shows of that genre.") + "</p>", m.song && isOpen("genre"));
     /* 4 Edit style: only the styles that apply to the genre; one the Mac can't make yet says Coming soon */
     h += sec("style", 4, "Edit style", m.genre ? answers.style : "", '<div class="edstyles">' + m.styles.map(function (s) {
       var thumb = '<span class="edthumb ' + esc(s.key) + '" aria-hidden="true"><span class="edth-pic"></span><span class="edth-cap"></span></span>';
@@ -417,6 +417,8 @@
         '<p class="ednote edsmall">' + (m.caption === "lyrics" ? "The song's words, a few at a time, as they are sung." : m.caption === "line" ? "One line for the whole edit." : "No words on screen.") + "</p>";
       if (o.indexOf("couple") >= 0) body += '<label class="edcheck"><input type="checkbox" name="couple"' + (m.couple ? " checked" : "") + "><span>Couple only</span></label>" +
         '<p class="ednote edsmall">' + (m.es.key === "lyric" ? "The film's couple: their close-ups and the two of them." : "Only scenes where the couple talk to each other, and that make sense on their own.") + "</p>";
+      /* 5 Dec 2026: a style with no options (Bad girl) says what it makes instead of an empty step */
+      if (!body) body = '<p class="ednote edsmall">' + esc(m.es.hint.charAt(0).toUpperCase() + m.es.hint.slice(1)) + ". The Mac writes the line.</p>";
       h += '<section class="edsec open" data-mksec="opts"><fieldset><legend class="edsechead"><span class="edsn">5</span><span class="edst">' + esc(m.es.short) + "</span></legend>" + body + "</fieldset></section>";
     }
     /* Details: How many (a stepper, no keyboard), Made by, Language */
