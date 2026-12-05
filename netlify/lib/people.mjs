@@ -107,7 +107,8 @@ export async function addPerson(store, now, body) {
   const person = await mutatePeople(store, (list) => {
     if (list.length >= MAX_PEOPLE) fail(`HQ keeps ${MAX_PEOPLE} people at most. Turn someone off or ask Claude.`, 400, "full");
     if (list.some((x) => x.email === email)) fail("Someone already logs in with that email.", 409, "email_taken");
-    if (list.some((x) => x.name.toLowerCase() === name.toLowerCase())) fail("Someone already has that name. Add a surname or an initial.", 409, "name_taken");
+    /* 5 Dec 2026 (review): never the owner's name, so nobody else is taken for Luke on the desk, in Make jobs or the banks */
+    if (name.toLowerCase() === OWNER.name.toLowerCase() || list.some((x) => x.name.toLowerCase() === name.toLowerCase())) fail("Someone already has that name. Add a surname or an initial.", 409, "name_taken");
     const at = new Date(now).toISOString();
     const p = { id: newId(), name, email, role, salt: "", hash: "", pv: 1, createdAt: at, updatedAt: at, disabled: false, link: { hash: tokenHash(token), exp: now + LINK_MS } };
     list.push(p);

@@ -23,7 +23,8 @@
                             hit.mjs files its visits under "me", out of the numbers (9 Nov)
 
    The password is the Netlify env var ADMIN_KEY (secret; STATS_KEY still works as a fallback).
-   Wrong passwords: 5 per 10 minutes per IP (hashed), counted in the "admin-auth" Blob store.
+   Wrong passwords: 5 per 10 minutes per IP (hashed), counted in the "admin-auth" Blob store (5 Dec 2026: every try is
+   counted before the check, and a good login takes back only its own misses: see countTry / clearTries).
 
    5 Dec 2026 (stage A1, separate logins; netlify/lib/people.mjs, spec docs/superpowers/specs/2026-12-05-hq-logins-design.md):
    POST /api/admin/login    {email, password}: that person's own password -> a cookie naming them; no email = the
@@ -67,22 +68,69 @@ async function ipKey(ip, secret) {
 
 const authStore = () => getStore({ name: "admin-auth", consistency: "strong" });
 
+/* The lockout (5 Dec 2026, review fixes): ONE counter per IP for both logins, { n, t, by: { <login>: misses } }, where
+   <login> is "owner" (the shared password) or a hash of the email tried.
+   - Each try is counted BEFORE any password is checked, and the count is written only if nobody wrote in between
+     (onlyIfMatch / onlyIfNew), so tries sent at the same moment can't all read the same count.
+   - A good login takes back only the tries at THAT login (its own typos). The owner's takes back all of them (the
+     shared password can already do everything). So your own login never resets guesses at someone else's.
+   - The store can't be read or written: refused (503), never "let through". */
+const tryTarget = (email) => (email ? "e" + People.tokenHash(email.toLowerCase()).slice(0, 16) : "owner");
+const liveCount = (rl, now) => (rl && typeof rl.n === "number" && rl.n > 0 && now - rl.t < WINDOW_MS ? rl : null);
+const pause = (i) => new Promise((r) => setTimeout(r, Math.random() * 15 * i));
+/* the real store always answers etags; a plain stand-in (no getWithMetadata, as people.mjs readDoc allows) is read and
+   written without the check */
+const readCount = async (auth, key) => (typeof auth.getWithMetadata === "function" ? auth.getWithMetadata(key, { type: "json" })
+  : { data: await auth.get(key, { type: "json" }), etag: null, plain: true });
+const writeCount = (auth, key, value, got) => auth.setJSON(key, value, got.plain ? {} : got && got.etag ? { onlyIfMatch: got.etag } : { onlyIfNew: true });
+async function countTry(auth, key, target, now) {
+  for (let i = 0; i < 12; i++) {
+    if (i) await pause(i);
+    const got = (await readCount(auth, key)) || {};
+    const rl = liveCount(got.data, now);
+    if (rl && rl.n >= MAX_TRIES) return { locked: rl };
+    const by = rl && rl.by && typeof rl.by === "object" ? { ...rl.by } : {};
+    by[target] = (by[target] || 0) + 1;
+    const next = { n: (rl ? rl.n : 0) + 1, t: rl ? rl.t : now, by };
+    const res = await writeCount(auth, key, next, got);
+    if (res && res.modified === false) continue;
+    return { next };
+  }
+  return { busy: true };
+}
+async function clearTries(auth, key, target, now) {
+  for (let i = 0; i < 6; i++) {
+    if (i) await pause(i);
+    const got = (await readCount(auth, key)) || {};
+    const rl = liveCount(got.data, now);
+    if (!rl) return;
+    const by = rl.by && typeof rl.by === "object" ? { ...rl.by } : {};
+    const n = target === "owner" ? 0 : rl.n - (by[target] || 0);
+    delete by[target];
+    /* n 0 is written as an empty, finished window (a delete can't be made conditional) */
+    const res = await writeCount(auth, key, n > 0 ? { n, t: rl.t, by } : { n: 0, t: 0, by: {} }, got);
+    if (!(res && res.modified === false)) return;
+  }
+}
+
 async function login(req, context, secret) {
   const origin = req.headers.get("origin");
   if (origin && origin !== new URL(req.url).origin) return json(403, { error: "Wrong origin" });
 
+  let password = "", email = "";
+  try { const b = await req.json(); password = String((b && b.password) || ""); email = String((b && b.email) || "").trim().slice(0, 200); } catch {}
   const auth = authStore();
   const key = await ipKey(context.ip, secret);
+  const target = tryTarget(email);
   const now = Date.now();
-  let rl = null;
-  try { rl = await auth.get(key, { type: "json" }); } catch {}
-  if (rl && now - rl.t < WINDOW_MS && rl.n >= MAX_TRIES) {
-    const mins = Math.ceil((WINDOW_MS - (now - rl.t)) / 60000);
+  let c;
+  try { c = await countTry(auth, key, target, now); } catch (e) { console.error("admin rate-limit failed", e?.name || "Error"); return json(503, { error: "Can't log in just now. Try again in a minute." }); }
+  if (c.busy) return json(429, { error: "Too many tries at once. Wait a moment." });
+  if (c.locked) {
+    const mins = Math.ceil((WINDOW_MS - (now - c.locked.t)) / 60000);
     return json(429, { error: `Too many tries. Wait ${mins} min.` });
   }
 
-  let password = "", email = "";
-  try { const b = await req.json(); password = String((b && b.password) || ""); email = String((b && b.email) || "").trim().slice(0, 200); } catch {}
   /* 5 Dec 2026: an email = that person's own password; none = the shared ADMIN_KEY password (the owner, Luke) */
   let value = null, me = null;
   if (!email) { if (await checkPassword(password, secret)) { value = await makeSession(secret, now); me = People.OWNER; } }
@@ -90,12 +138,8 @@ async function login(req, context, secret) {
     const p = await People.checkLogin(auth, email, password).catch((e) => { console.error("people read failed", e?.name || "Error"); return null; });
     if (p) { value = await makeSession(secret, now, { id: p.id, pv: p.pv }); me = p; }
   }
-  if (!value) {
-    const next = rl && now - rl.t < WINDOW_MS ? { n: rl.n + 1, t: rl.t } : { n: 1, t: now };
-    try { await auth.setJSON(key, next); } catch (e) { console.error("admin rate-limit write failed", e); }
-    return json(401, { error: email ? "Wrong email or password" : "Wrong password", left: Math.max(0, MAX_TRIES - next.n) });
-  }
-  try { await auth.delete(key); } catch {}
+  if (!value) return json(401, { error: email ? "Wrong email or password" : "Wrong password", left: Math.max(0, MAX_TRIES - c.next.n) });
+  try { await clearTries(auth, key, target, now); } catch {}
   return json(200, { ok: true, me: People.meView(me) }, { "Set-Cookie": sessionCookie(value, now) });
 }
 

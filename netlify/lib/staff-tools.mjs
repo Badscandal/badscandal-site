@@ -1386,9 +1386,11 @@ async function runTool(tool, args, ctx, read) {
   /* everything new for the caller since its last read (S.messagesFor), not repeating what the same answer
      already lists (shown = ids); a reply to one of its own messages carries the start of that message */
   const byId = Object.fromEntries(desk.messages.map((m) => [m.id, m]));
-  const forYou = (shown) => {
+  /* plain: luke_briefing's rows exactly as before 5 Dec 2026 (rule 6), so no sent_by there */
+  const forYou = (shown, plain = false) => {
     const got = S.messagesFor(desk.messages, me, readSince), skip = new Set(shown);
-    return { messages_for_you: got.list.filter((m) => !skip.has(m.id)).map((m) => ({ ...short(m), ...(m.re && byId[m.re] && byId[m.re].from === me ? { answering_yours: byId[m.re].text.slice(0, 160) } : {}) })),
+    const row = (m) => { const r = short(m); if (plain) delete r.sent_by; return r; };
+    return { messages_for_you: got.list.filter((m) => !skip.has(m.id)).map((m) => ({ ...row(m), ...(m.re && byId[m.re] && byId[m.re].from === me ? { answering_yours: byId[m.re].text.slice(0, 160) } : {}) })),
       ...(got.more ? { more_messages: `${got.more} older message${got.more === 1 ? "" : "s"} for you did not fit here: call read_messages to see ${got.more === 1 ? "it" : "them"}.` } : {}) };
   };
 
@@ -1514,7 +1516,7 @@ async function runTool(tool, args, ctx, read) {
         next_release: next ? { song: next.song, date: next.date, days_to_go: next.daysToGo, late_steps: next.steps.filter((s) => s.late).map((s) => `${s.label} (${s.owner})`),
           ...(hq ? {} : { source: "the desk only: the sheet's Releases tab was not read, so an earlier release there can't be ruled out" }) } : hq ? "none planned" : "not read",
         unknown_in_spotify: b.sightings.items.filter((x) => x.state === "unknown").map((x) => `${x.title}, ${x.dateWords}`),
-        ...(me === "Alfred" ? forYou([]) : {}), /* Alfred's call marks his messages read: they are handed to him here */
+        ...(me === "Alfred" ? forYou([], true) : {}), /* Alfred's call marks his messages read: they are handed to him here (5 Dec 2026: never sent_by, rule 6) */
         /* v18 (21 Nov 2026, Luke's spec): the same keys. 24 Nov 2026, Luke: "lets fully remove the money section".
            Rule 6 (Alfred depends on luke_briefing) keeps the SHAPE: the key, an object with the same four fields,
            three strings and a list. The strings now say money is no longer on HQ and the list is empty. */

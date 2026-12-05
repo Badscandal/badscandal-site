@@ -10,7 +10,10 @@ from the login. Creator accounts (stage A2) are NOT built here: the role field o
   this change is an owner cookie and stays valid (apps, push devices, open phones). Changing `ADMIN_KEY` on Netlify
   still logs everyone out (every cookie is signed with it).
 - The lockout: 5 wrong tries per 10 minutes per IP (hashed), one counter for both kinds of login (`admin-auth`
-  store, `rl/<hash>`), the same 429 "Too many tries. Wait N min.".
+  store, `rl/<hash>`), the same 429 "Too many tries. Wait N min.". Review fixes (5 Dec 2026): every try is counted
+  BEFORE its password is checked, written only if nobody wrote in between (so parallel tries can't slip past), and a
+  good login takes back only the misses at that same login (the owner's takes back all), so your own login never
+  resets guesses at the shared password or at someone else's. A store that can't be read refuses (503).
 - Push device registration, `luke_briefing`, the bots' keys and `/mcp`: unchanged.
 
 ## People (the Blob document)
@@ -79,7 +82,8 @@ writes nothing.
   `luke_briefing` all key on it, so an admin's answer settles exactly as Luke's did (**Lilian, as an admin, may settle
   a decision too**). When the writer is not Luke, the message also carries `sentBy: "Lilian"`, and the bots see it as
   `sent_by: "Lilian"` next to `from: "Luke"` (the `short()` view of `read_messages` / `my_day`). Messages from the
-  bots never have it, so `luke_briefing`'s rows are unchanged.
+  bots never have it, and `luke_briefing` leaves it out of the messages it hands Alfred, so its rows are unchanged
+  (review fix, 5 Dec 2026). `sentBy` keys on the owner login, never on the name, and People refuses the name "Luke".
 
 ## The page
 

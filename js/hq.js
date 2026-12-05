@@ -235,7 +235,7 @@
     return '<span class="pp-state">Can log in' + (p.link ? " · a new link is waiting (" + esc(peopleWhen(p.link.exp)) + ")" : "") + "</span>";
   }
   function peopleHtml() {
-    var h = '<p class="pp-lead">' + (me ? "You're logged in as " + esc(me.name) + ". " : "") + "Everyone here is an admin: they see and do everything on HQ. The shared password still works as Luke.</p>";
+    var h = '<p class="pp-lead">' + (me ? "You're logged in as " + esc(me.name) + ". " : "") + "Everyone here is an admin: they see and do everything on HQ. The shared password still works as Luke, so turning someone off doesn't stop them if they know it. Once everyone has their own login, change the shared password (ADMIN_KEY on Netlify): that logs out every device still using it.</p>";
     if (ppl.link) {
       h += '<div class="pp-link" role="status"><p>Send this link to ' + esc(ppl.link.name) + " yourself. It works once, for 48 hours, and sets their password.</p><code id=\"ppLink\">" + esc(ppl.link.url) + '</code><button type="button" class="pp-btn main" data-ppcopy="1">' + (ppl.link.copied ? "Copied" : "Copy the link") + "</button></div>";
     }

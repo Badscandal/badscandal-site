@@ -142,6 +142,78 @@ test("ONE lockout for both logins: 5 wrong tries of either kind per 10 minutes, 
   assert.ok(keys.length >= 1 && keys.every((k) => !k.includes("203.0.113")));
 });
 
+/* 5 Dec 2026 (review): one person's good login cleared the whole counter, so 4 guesses at the shared password + 1 good
+   login with your own account, over and over, never locked. Now a good login clears only the misses at THAT login (the
+   owner's clears all: it can do everything anyway); the lockout is still one counter for both kinds. */
+test("a good login clears only its own misses: your own login never resets guesses at the shared password or at someone else", async () => {
+  ip = 31;
+  const a = await person("Sample Six", "six@example.com"), b = await person("Sample Seven", "seven@example.com");
+  const wrongShared = () => A("login", { method: "POST", body: { password: "wrong shared" } });
+  for (let i = 0; i < 4; i++) assert.equal((await wrongShared()).s, 401);
+  assert.equal((await A("login", { method: "POST", body: { email: a.email, password: a.password } })).s, 200);
+  const fifth = await wrongShared();
+  assert.deepEqual([fifth.s, fifth.j.left], [401, 0], "the 4 misses at the shared password are still counted");
+  assert.equal((await A("login", { method: "POST", body: { password: SECRET } })).s, 429, "the 6th try waits, even the right one");
+  /* guessing at someone else's email: the same */
+  ip = 32;
+  for (let i = 0; i < 4; i++) assert.equal((await A("login", { method: "POST", body: { email: b.email, password: "wrong password " + i } })).s, 401);
+  assert.equal((await A("login", { method: "POST", body: { email: a.email, password: a.password } })).s, 200);
+  assert.deepEqual((await A("login", { method: "POST", body: { email: b.email, password: "wrong password 5" } })).j.left, 0);
+  assert.equal((await A("login", { method: "POST", body: { email: b.email, password: b.password } })).s, 429);
+  /* your own typos are cleared by your own good login; the owner's good login clears everything */
+  ip = 33;
+  for (let i = 0; i < 4; i++) await A("login", { method: "POST", body: { email: a.email, password: "typo " + i } });
+  assert.equal((await A("login", { method: "POST", body: { email: a.email, password: a.password } })).s, 200);
+  assert.equal((await wrongShared()).j.left, 4);
+  ip = 34;
+  for (let i = 0; i < 4; i++) await A("login", { method: "POST", body: { email: b.email, password: "typo " + i } });
+  assert.equal((await A("login", { method: "POST", body: { password: SECRET } })).s, 200);
+  assert.equal((await wrongShared()).j.left, 4);
+  /* the reviewer's loop: 10 rounds of 4 guesses at the shared password + 1 own login; no more than 5 guesses are ever checked */
+  ip = 35;
+  let checked = 0;
+  for (let round = 0; round < 10; round++) {
+    for (let i = 0; i < 4; i++) if ((await wrongShared()).s === 401) checked++;
+    await A("login", { method: "POST", body: { email: a.email, password: a.password } });
+  }
+  assert.ok(checked <= 5, "guesses checked: " + checked);
+});
+
+/* 5 Dec 2026 (review): the counter was read, then written after the password check, so tries sent at the same moment
+   all read the same count. Now each try is counted (a write only if nobody wrote in between) BEFORE any check. */
+test("tries sent at the same moment can't slip past the lockout", async () => {
+  ip = 36;
+  const a = await person("Sample Eight", "eight@example.com");
+  const burst = (n, body) => Promise.all(Array.from({ length: n }, () => A("login", { method: "POST", body })));
+  let all = [];
+  for (let i = 0; i < 5; i++) all = all.concat(await burst(20, { password: "wrong shared" }));
+  assert.ok(all.every((r) => r.s === 401 || r.s === 429), JSON.stringify([...new Set(all.map((r) => r.s))]));
+  const wrong = all.filter((r) => r.s === 401).length;
+  assert.ok(wrong >= 1 && wrong <= 5, "wrong passwords checked: " + wrong);
+  ip = 37;
+  const em = await burst(30, { email: a.email, password: "wrong password 1" });
+  const emWrong = em.filter((r) => r.s === 401).length;
+  assert.ok(emWrong >= 1 && emWrong <= 5, "wrong passwords checked: " + emWrong);
+  assert.ok(em.every((r) => r.s === 401 || r.s === 429));
+});
+
+/* 5 Dec 2026 (review): nobody can be added as "Luke": the desk, Make jobs and the banks would take them for the owner */
+test("People refuses the owner's name; sent_by keys on the owner login, never on the name", async () => {
+  const store = memoryDesk(), T = Date.parse("2026-12-05T12:00:00Z");
+  for (const name of ["Luke", "luke", " LUKE "]) await assert.rejects(People.addPerson(store, T, { name, email: "other@example.com" }), (e) => e.code === "name_taken", name);
+  ip = 38;
+  const r = await A("people", { method: "POST", cookie: OWNER_COOKIE, body: { name: "Luke", email: "other@example.com", role: "admin" } });
+  assert.equal(r.s, 409);
+  /* even one put straight into the document (never through People) is not the owner on the desk */
+  const made = await People.hashPassword("a made up password 1");
+  const list = await users();
+  list.push({ id: "uluke000001", name: "Luke", email: "luke.sample@example.com", role: "admin", ...made, pv: 2, createdAt: "", updatedAt: "", disabled: false, link: null });
+  await auth().setJSON(People.USERS_KEY, { users: list });
+  const c = "__Host-bs_admin=" + (await makeSession(SECRET, Date.now(), { id: "uluke000001", pv: 2 }));
+  const m = await (await staff(req("/api/staff/message", { method: "POST", cookie: c, body: { to: "Nova", text: "A made-up note from a second Luke" } }), ctx())).json();
+  assert.deepEqual([m.message.from, m.message.sentBy], ["Luke", "Luke"]);
+});
+
 test("a new password logs that person out everywhere; turning them off refuses at once, and on again needs a fresh login", async () => {
   ip = 40;
   const p = await person("Sample Three", "three@example.com");
@@ -278,6 +350,15 @@ test("a message from the page stays from Luke; sent_by names Lilian for the bots
   const briefAfter = await briefing();
   assert.deepEqual(Object.keys(briefAfter).sort(), Object.keys(briefBefore).sort());
   assert.ok(!JSON.stringify(briefAfter).includes("sent_by"));
+  /* 5 Dec 2026 (review): her message TO Alfred is handed to him in luke_briefing's messages_for_you: no sent_by there
+     (rule 6: luke_briefing's output never changes); the other tools carry it */
+  const toAlfred = await staff(req("/api/staff/message", { method: "POST", cookie: lil.cookie, body: { to: "Alfred", text: "A made-up note for Alfred" } }), ctx());
+  assert.equal(toAlfred.status, 200);
+  const brief3 = await briefing();
+  const row = (brief3.messages_for_you || []).find((m) => m.text === "A made-up note for Alfred");
+  assert.ok(row, "the message is in the briefing");
+  assert.deepEqual(Object.keys(row).sort(), ["at", "from", "id", "needs", "text", "to"]);
+  assert.equal(row.from, "Luke");
 });
 async function mcpTool(name, args) {
   const r = await staff(new Request(ORIGIN + "/mcp", { method: "POST", headers: { authorization: "Bearer " + ENV.STAFF_BOT_KEY, "content-type": "application/json" },

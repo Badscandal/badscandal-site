@@ -344,9 +344,10 @@ async function api(req, context, path) {
   try {
     if (path === "workspace" && req.method === "POST") return json(200, { ok: true, ...(await W.workspaceAct(st.desk, now, { ...a, by: me })) });
     if (path === "message" && req.method === "POST") {
-      /* 5 Dec 2026: from "Luke" whoever wrote it on the page (the desk's rules key on it); sentBy = the person when not Luke */
+      /* 5 Dec 2026: from "Luke" whoever wrote it on the page (the desk's rules key on it); sentBy = the person when it is not
+         the owner's login (keyed on the owner flag, never on the name: review fix) */
       const r = await S.sendMessage(st.desk, now, roster, { from: me, to: a.to, text: a.text, needs: a.needs, re: a.re, options: a.options, note: a.note, answers: a.answers, questions: a.questions, about: a.about,
-        ...(luke && login.name !== "Luke" ? { sentBy: login.name } : {}) });
+        ...(luke && !login.owner ? { sentBy: login.name } : {}) });
       if (role === "claude" && asksLuke(r.message)) await pushAfter(context, st, now);
       return json(200, { ok: true, message: r.message, settled: r.settled });
     }
