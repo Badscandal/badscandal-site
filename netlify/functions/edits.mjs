@@ -38,6 +38,20 @@
                   (the Drive preview, Range) · POST posts/confirm {name} ("Saved to your phone? Yes") · POST
                   posts/unconfirm {name} (within 2 minutes). After the 2 minutes the file is deleted and its Drive files
                   move to 3 Used/<song>/ (finishDue, after the Mac's poll and after Luke's list, through ctx.after).
+   Style banks, fan pages and "was it posted?" (5 Dec 2026, stage C; netlify/lib/banks.mjs; spec
+   docs/superpowers/specs/2026-12-05-hq-style-banks-design.md). Luke's login (under C everyone logged in is an admin,
+   B.isAdmin()); none of these needs Drive:
+     GET  setup                        {families, presets (with ready + low), pages, posters, defaultThreshold}
+     POST presets {id?, family, name, fields, threshold?} · POST presets/retire {id, retired}     -> {ok, preset}
+     POST pages {id?, family, name, tiktok, instagram, runBy} · POST pages/retire {id, retired}   -> {ok, page}
+     POST jobs now needs {preset, song, n, lang, model}: the style's fields win; the job carries presetId (the worker's
+          answers leave it out: E.forWorker). No preset -> 400 "Pick which style you're filling first. …"
+     GET  overview + families, presets, low · GET review: items + presetId, presetName ("Unsorted")
+     GET  posts + banks, taken, low, pages, posters (items + presetId, presetName, family)
+     POST posts/take {name, page, by} -> {ok, id, taken, post} (409 taken|unsorted|retired|gone, 503 retry)
+     POST posts/putback {name} (409 posted|confirming|gone) · POST posts/sort {name, preset}
+     posts/<name>/part/<i> only while taken|confirming; posts/confirm only from taken (409 take-first from ready)
+     GET  tracking?days=1..60 (default 30): per page, every take with its posted status (spec §7.2)
    EDITS_WORKER_MODE=mac: Make never starts Cloud Run, the job is stamped for the Mac and queued.
    EDITS_WAKE_URL (https://ntfy.sh/<topic>): rung after Make (mac mode), decide and undo, with an empty body,
    through ctx.after (context.waitUntil): it never slows or fails the action. The address is never logged.
@@ -52,6 +66,7 @@ import * as E from "../lib/edits.mjs";
 import { MOODS, SONG_MOODS } from "../lib/moods.mjs";
 import * as Sample from "../lib/edits-sample.mjs";
 import * as P from "../lib/posts.mjs";
+import * as B from "../lib/banks.mjs";
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
 import { COOKIE, readCookie, verifySession } from "../lib/session.mjs";
 import { SONGS } from "../lib/songs.mjs";
@@ -156,7 +171,7 @@ async function route(req, ctx) {
       const id = url.searchParams.get("job") || "";
       if (!/^j[a-z0-9]{6,20}$/.test(id)) return json(404, { error: "Unknown job" });
       const job = await store().get("jobs/" + id + ".json", { type: "json" });
-      return job ? json(200, { job }) : json(404, { error: "Unknown job" });
+      return job ? json(200, { job: E.forWorker(job) }) : json(404, { error: "Unknown job" });
     }
     if (req.method !== "POST") return json(405, { error: "Use GET or POST" });
     return json(200, await E.workerUpdate(store(), await readBody(req), now));
@@ -175,6 +190,8 @@ async function route(req, ctx) {
   if (sample) {
     if (req.method === "POST") return json(200, { ok: false, sample: true, error: "This is the sample: nothing is saved." });
     if (sub === "overview") return json(200, { ...Sample.sampleOverview(now), ...options() });
+    if (sub === "setup") return json(200, { sample: true, ...Sample.sampleSetup(now) });
+    if (sub === "tracking") return json(200, { sample: true, ...Sample.sampleTracking(now) });
     if (sub === "jobs") return json(200, { jobs: Sample.sampleJobs(now) });
     if (sub === "review") return json(200, { sample: true, items: Sample.sampleReview(now) });
     if (sub === "stock") return json(200, { sample: true, ...Sample.sampleStock(now) });
@@ -192,7 +209,9 @@ async function route(req, ctx) {
     const macP = macSide(store(), now);
     const jobsP = macP.then((m) => E.listJobs(store(), 20, m.o));
     const cloud = mode === "mac" ? false : !!E.cloudStarter(env, rawKey);
-    const extra = async () => ({ mode, worker: (await macP).worker });
+    /* 5 Dec 2026 (style banks): the families, every style with its ready count, and the low-stock lines */
+    const banksP = banksSide(store());
+    const extra = async () => ({ mode, worker: (await macP).worker, ...(await banksP) });
     if (!ready) return send({ ...notReady, cloud, songs: [], jobs: await jobsP, ...(await extra()), ...options() });
     const [jobs, songs] = await Promise.all([jobsP, E.songsWithTimings(drv, root, TITLES)]);
     return send({ drive: { ok: true }, cloud, songs, jobs, ...(await extra()), ...options() });
@@ -218,6 +237,20 @@ async function route(req, ctx) {
   }
   if (sub === "posts/confirm" && req.method === "POST") return json(200, await P.confirm(store(), await readBody(req), now));
   if (sub === "posts/unconfirm" && req.method === "POST") return json(200, await P.unconfirm(store(), await readBody(req), now));
+  /* 5 Dec 2026 (style banks): none of these needs Drive. The admin ones go through B.isAdmin() (true under C). */
+  if (sub === "posts/take" && req.method === "POST") return json(200, await P.take(store(), await readBody(req), now, TITLES));
+  const admin = () => { if (!B.isAdmin()) throw new E.EditsError("Only an admin can do that.", 403); };
+  if (sub === "posts/putback" && req.method === "POST") { admin(); return json(200, await P.putBack(store(), await readBody(req), now)); }
+  if (sub === "posts/sort" && req.method === "POST") { admin(); return json(200, await P.sort(store(), await readBody(req), now)); }
+  if (sub === "setup" && req.method === "GET") {
+    const [side, pages] = await Promise.all([banksSide(store()), B.readPages(store())]);
+    return json(200, { families: side.families, presets: side.presets, pages, posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD });
+  }
+  if (sub === "presets" && req.method === "POST") { admin(); return json(200, { ok: true, preset: await B.savePreset(store(), now, await readBody(req)) }); }
+  if (sub === "presets/retire" && req.method === "POST") { admin(); return json(200, { ok: true, preset: await B.retirePreset(store(), now, await readBody(req)) }); }
+  if (sub === "pages" && req.method === "POST") { admin(); return json(200, { ok: true, page: await B.savePage(store(), now, await readBody(req)) }); }
+  if (sub === "pages/retire" && req.method === "POST") { admin(); return json(200, { ok: true, page: await B.retirePage(store(), now, await readBody(req)) }); }
+  if (sub === "tracking" && req.method === "GET") { admin(); return json(200, await B.trackingView(store(), now, url.searchParams.get("days"))); }
   if (!ready) return json(503, { error: notReady.drive.why, ...notReady });
   if (pm && req.method === "GET") {
     const pv = await P.previewOf(store(), pm[1]);
@@ -231,11 +264,16 @@ async function route(req, ctx) {
   }
 
   if (sub === "jobs" && req.method === "POST") {
-    const body = await readBody(req);
+    const raw = await readBody(req);
+    /* 5 Dec 2026 (style banks): every new job belongs to a style. Its fields win over the body; then Make's checks
+       run unchanged (the song must fit the style's mood); the job is stamped with the style's id. */
+    const preset = B.presetForMake(await B.readPresets(store()), raw && raw.preset);
+    const body = B.presetBody(raw, preset);
     const songs = (await E.songsWithTimings(drv, root, TITLES)).map((s) => s.slug);
     /* 3 Dec 2026 (Make overhaul): Song only waits until the Mac's poll says it can make it (worker/beat.json styles) */
     const beat = await store().get(E.BEAT, { type: "json" }).catch(() => null);
     const { job } = E.validateJob(body, songs, { workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [] });
+    job.presetId = preset.id;
     if (mode === "mac") {
       /* the Mac mini: Cloud Run is never asked; the job is stamped, queued, and the doorbell rings */
       const made = await E.createJob(store(), job, now, null, { mac: true });
@@ -247,6 +285,8 @@ async function route(req, ctx) {
   }
   if (sub === "review" && req.method === "GET") {
     const { items } = await E.reviewList(store(), drv, root, now);
+    /* 5 Dec 2026 (style banks): each card says its style ("Unsorted" for an edit from before styles) */
+    await B.labelItems(store(), items);
     return send({ items });
   }
   if (sub.startsWith("preview/") && req.method === "GET") {
@@ -294,6 +334,13 @@ async function route(req, ctx) {
 async function macSide(store, now) {
   const [beat, wake] = await Promise.all([store.get(E.BEAT, { type: "json" }).catch(() => null), store.get(E.WAKE, { type: "json" }).catch(() => null)]);
   return { worker: E.workerView(beat, wake, now), o: { beat, now } };
+}
+
+/* 5 Dec 2026 (style banks): the families, every style with its ready count and low flag, and the low lines */
+async function banksSide(store) {
+  const [presets, records] = await Promise.all([B.readPresets(store), B.postRecords(store)]);
+  const counts = B.readyCounts(records, presets);
+  return { families: B.FAMILIES, presets: B.presetsView(presets, counts), low: B.lowFrom(presets, counts) };
 }
 
 /* the same Drive client with every call timed (the methods and their answers are untouched) */

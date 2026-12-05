@@ -43,6 +43,9 @@ function fakeDrive({ files, recipe = RECIPE, folders } = {}) {
   };
 }
 
+/* 5 Dec 2026 (style banks): every new job belongs to a style; a made-up one, put straight in the store */
+const PRESET = { id: "ptest00001", family: "movie", name: "Test style", fields: { mood: "heartbreak", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"], couple: true }, threshold: 5, retired: false };
+const seedPreset = (store) => store.setJSON("banks/presets.json", [PRESET]);
 const envOf = (o = {}) => (k) => ({ ADMIN_KEY: ADMIN, EDITS_DRIVE_FOLDER_ID: "ROOTFOLDER0001", GOOGLE_SA_KEY: SA, EDITS_WORKER_TOKEN: WORKER, ...o })[k];
 async function call(path, { method = "GET", body, cookie = true, origin = ORIGIN, headers = {}, env, drv, store, fetchImpl, stats } = {}) {
   const h = { ...headers };
@@ -126,24 +129,34 @@ test("the job card says the style, the tone and the footage in words", async () 
   assert.equal(E.jobLine({ ...base, styles: ["movie-dialogue"], tone: "", footage: "all" }), "Dialogue scene", "Mix and Everything are the defaults: not said");
   assert.equal(E.jobLine({ ...base, styles: ["vibe-wall", "movie-card"], tone: "", footage: "tv" }), "Wall, Movie card · TV shows");
   assert.equal(E.jobLine({ ...base, styles: ["vibe-bigword"] }), "Big word", "a job from before 26 Nov has no tone or footage");
-  /* the stored job, the list and the answer to POST all carry the line */
+  /* 5 Dec 2026 (style banks): POST jobs needs a style now, so the old page's body (styles, tone, footage) is checked on
+     E.validateJob itself (pure and unchanged), and the route says the old body without a style is a 400 */
+  const old = E.validateJob({ song: "touchme", styles: ["movie-dialogue"], n: 3, seconds: 15, tone: "heartbreak", footage: "romance" }, ["touchme"]).job;
+  assert.equal(old.seconds, 31);
+  assert.equal(old.tone, "heartbreak");
+  assert.equal(old.footage, "romance");
+  assert.equal(E.jobLine(old), "Dialogue scene · Heartbreak · Romance films");
+  assert.throws(() => E.validateJob({ song: "touchme", styles: ["movie-dialogue"], n: 3, tone: "angry" }, ["touchme"]), /^EditsError: Tone: Mix, Heartbreak or Sensual\.$/);
   const store = memoryDesk(), drv = fakeDrive();
-  const r = await call("/api/edits/jobs", { method: "POST", body: { song: "touchme", styles: ["movie-dialogue"], n: 3, seconds: 15, tone: "heartbreak", footage: "romance" }, store, drv });
+  const refused = await call("/api/edits/jobs", { method: "POST", body: { song: "touchme", styles: ["movie-dialogue"], n: 3, seconds: 15, tone: "heartbreak", footage: "romance" }, store, drv });
+  assert.equal(refused.s, 400);
+  assert.equal(refused.j.error, "Pick which style you're filling first. (Reload HQ if you don't see the choice.)");
+  /* the stored job, the list and the answer to POST all carry the line (a job made from a style) */
+  await seedPreset(store);
+  const r = await call("/api/edits/jobs", { method: "POST", body: { preset: PRESET.id, song: "touchme", n: 3 }, store, drv });
   assert.equal(r.s, 200, r.text);
   assert.equal(r.j.job.seconds, 31);
   assert.equal(r.j.job.tone, "heartbreak");
   assert.equal(r.j.job.footage, "romance");
   assert.equal(r.j.job.minutes, E.estimateMinutes(3, 31));
-  assert.equal(r.j.job.line, "Dialogue scene · Heartbreak · Romance films");
+  assert.equal(r.j.job.line, "Heartbreak · Romance · Dialogue scene · Couple only");
   const kept = await store.get("jobs/" + r.j.job.id + ".json", { type: "json" });
   assert.equal(kept.tone, "heartbreak");
   assert.equal(kept.footage, "romance");
+  assert.equal(kept.presetId, PRESET.id);
   assert.equal(kept.line, undefined, "the words are made when listed, not stored");
   const list = await call("/api/edits/jobs", { store, drv });
-  assert.equal(list.j.jobs[0].line, "Dialogue scene · Heartbreak · Romance films");
-  const bad = await call("/api/edits/jobs", { method: "POST", body: { song: "touchme", styles: ["movie-dialogue"], n: 3, tone: "angry" }, store, drv });
-  assert.equal(bad.s, 400);
-  assert.equal(bad.j.error, "Tone: Mix, Heartbreak or Sensual.");
+  assert.equal(list.j.jobs[0].line, "Heartbreak · Romance · Dialogue scene · Couple only");
 });
 
 test("a dialogue recipe reads well on the review card and keeps its tone and film, never the lines", () => {
@@ -172,14 +185,16 @@ test("a dialogue recipe reads well on the review card and keeps its tone and fil
 });
 
 test("POST jobs stores the job and, with no cloud set up, it waits for the cloud worker", async () => {
+  /* 5 Dec 2026 (style banks): through a style (POST jobs needs one); it was the old body with styles movie-card */
   const store = memoryDesk(), drv = fakeDrive();
-  const r = await call("/api/edits/jobs", { method: "POST", body: { song: "touchme", styles: ["movie-card"], n: 3 }, store, drv });
+  await seedPreset(store);
+  const r = await call("/api/edits/jobs", { method: "POST", body: { preset: PRESET.id, song: "touchme", n: 3 }, store, drv });
   assert.equal(r.s, 200, r.text);
   assert.equal(r.j.job.state, "waiting");
   assert.equal(r.j.job.words, "Waiting for the cloud worker");
   const kept = await store.get("jobs/" + r.j.job.id + ".json", { type: "json" });
   assert.equal(kept.total, 3);
-  const bad = await call("/api/edits/jobs", { method: "POST", body: { song: "medaseubody", styles: ["movie-card"], n: 3 }, store, drv });
+  const bad = await call("/api/edits/jobs", { method: "POST", body: { preset: PRESET.id, song: "medaseubody", n: 3 }, store, drv });
   assert.equal(bad.s, 400);
   assert.match(bad.j.error, /no timings yet/);
   const list = await call("/api/edits/jobs", { store, drv });
@@ -195,7 +210,9 @@ test("with the cloud set up, a job starts the Cloud Run job with its id as the a
     return Response.json({ name: "operation" });
   };
   const env = envOf({ EDITS_GCP_PROJECT: "made-up-project", EDITS_REGION: "europe-west1", EDITS_JOB_NAME: "edits-worker" });
-  const r = await call("/api/edits/jobs", { method: "POST", body: { song: "touchme", styles: ["vibe-wall"], n: 2 }, store, drv, env, fetchImpl });
+  /* 5 Dec 2026 (style banks): through a style (POST jobs needs one); it was the old body with styles vibe-wall */
+  await seedPreset(store);
+  const r = await call("/api/edits/jobs", { method: "POST", body: { preset: PRESET.id, song: "touchme", n: 2 }, store, drv, env, fetchImpl });
   assert.equal(r.j.job.state, "queued");
   const run = asked.find((a) => a.url.includes("run.googleapis.com"));
   assert.equal(run.url, "https://run.googleapis.com/v2/projects/made-up-project/locations/europe-west1/jobs/edits-worker:run");
@@ -594,16 +611,28 @@ test("Review: a rejected card gets a red border (approved stays green)", () => {
   assert.match(js, /"no"\)/, "a rejected card has the class no");
 });
 
-/* 3 Dec 2026: a fourth screen, Ready to post (tests/edits-posts.test.mjs); two by two on a phone, four in a row from 520 px */
-test("Edits has four screens: Review, Ready to post, Make, Jobs; the scores fold into Review", () => {
+/* 3 Dec 2026: a fourth screen, Ready to post (tests/edits-posts.test.mjs); two by two on a phone, four in a row from 520 px.
+   5 Dec 2026 (style banks): intended new behaviour: six screens, Review · Ready to post · Posted · Make · Jobs · Set up;
+   Posted and Set up are remembered too (an old saved Stock or Scores tab still opens Review).
+   5 Dec 2026 (review fix): intended new behaviour: no hidden sideways row (it hid Make on a 390 px phone); all six
+   always in view: 2 x 3 on a phone, 3 x 2 from 520 px, six in a row from 760 px. The bank chips wrap too. */
+test("Edits has six screens: Review, Ready to post, Posted, Make, Jobs, Set up; the scores fold into Review", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(js, /var SUBS = \[\["review", "Review"\], \["ready", "Ready to post"\], \["make", "Make"\], \["jobs", "Jobs"\]\];/);
+  assert.match(js, /var SUBS = \[\["review", "Review"\], \["ready", "Ready to post"\], \["posted", "Posted"\], \["make", "Make"\], \["jobs", "Jobs"\], \["setup", "Set up"\]\];/);
   assert.match(js, /How it's learning/);
   assert.doesNotMatch(js, /function stockHtml/);
-  assert.match(js, /\^\(review\|ready\|make\|jobs\)\$/, "an old saved Stock or Scores tab opens Review");
+  assert.match(js, /\^\(review\|ready\|posted\|make\|jobs\|setup\)\$/, "an old saved Stock or Scores tab opens Review");
   assert.match(html, /\.edsubs\{display:grid;grid-template-columns:repeat\(2,/);
-  assert.match(html, /@media\(min-width:520px\)\{\.edsubs\{grid-template-columns:repeat\(4,/);
+  assert.match(html, /@media\(min-width:520px\)\{\.edsubs\{grid-template-columns:repeat\(3,/);
+  assert.match(html, /@media\(min-width:760px\)\{\.edsubs\{grid-template-columns:repeat\(6,/);
+  assert.doesNotMatch(html, /\.edsubs\{[^}]*overflow-x:auto/, "nothing hidden off the edge");
+  assert.match(html, /\.edbanks\{display:flex;flex-wrap:wrap;/);
+  assert.doesNotMatch(html, /\.edbanks\{[^}]*overflow-x:auto/);
+  /* the low pill stays readable on the picked (light) bank chip, and on the dark one in the light scheme */
+  assert.match(html, /\.edbank\.on \.edlowpill\{color:#92400e;/);
+  assert.match(html, /\.edbank\.on \.edlowpill\{color:#FBBF24;/);
+  assert.match(html, /\.edplat a\{[^}]*min-height:44px;min-width:44px;/, "the Open link is a 44 px target");
 });
 
 /* 3 Dec 2026 (Make overhaul): Make no longer asks Tone or Footage. It asks Mood (which limits the songs), Song, Genre

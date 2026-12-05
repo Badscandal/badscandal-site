@@ -2576,6 +2576,48 @@ pages. HQ is where Luke asks for them and approves them. Spec: badscandal-hq `kn
   Tone only while Dialogue scene is ticked, Footage for Dialogue scene and Movie card, and says dialogue
   scenes are about 30 s whatever length is picked. Script hash only (cache name stays `bs-hq-v20`).
 
+* **Style banks, fan pages and "was it posted?" (5 Dec 2026, branch `hq-banks`, NOT merged; Luke 5 Dec 2026: "yes they
+  can log the was it posted, start with c").** Spec `docs/superpowers/specs/2026-12-05-hq-style-banks-design.md`, plan
+  `docs/superpowers/plans/2026-12-05-hq-style-banks.md`. Words: a **family** (Movie edits) holds **styles** (presets: a
+  saved set of Make's options + a low-stock line); every **page** (a TikTok and/or Instagram account) belongs to one family
+  and only gets that family's edits. Server: `netlify/lib/banks.mjs`, `posts.mjs`, `edits.mjs` (routes `setup`, `presets`,
+  `presets/retire`, `pages`, `pages/retire`, `posts/take` {name, page, by} with 409 taken/gone/unsorted/retired,
+  `posts/putback`, `posts/sort`, `tracking`); connector 1.26.0, 46 tools (+ `posting_check`, `post_seen`: Kevin checks
+  TikTok, Steve Instagram, Nova both), so the bots must reconnect. The page (js/hq-edits.js, CSS block "Style banks, fan
+  pages and "was it posted?"" in hq.html; rules tested in `tests/edits-banks-page.test.mjs` through `window.HQEdits`):
+  - **Six tabs:** Review · Ready to post · Posted (red count = red items) · Make · Jobs · Set up; all always in view:
+    2 x 3 on a phone, 3 x 2 from 520 px, six in a row from 760 px (no hidden sideways row; the bank chips wrap too); `posted` and `setup` are remembered (`bs_hq_editstab`). A style under its
+    line shows an amber "<style> is running low: N ready" with **Make more** (opens Make on that style).
+  - **Make** starts from "Which style are you filling?" (name, what it is, N ready, a low mark; retired styles not
+    offered); mood, genre, edit style and its options come from the style, shown locked ("Set in the style. Change it in
+    Set up."); only songs of the style's mood can be picked (one fitting song is picked for you; another style clears a
+    song that doesn't fit, said in amber). The body is `{preset, song, n, lang, model}`. No style yet: "Make a style
+    first" -> Set up. "Same as last" keeps the style. An overview without `presets` (an old server) keeps the free Make.
+  - **[Style]** in brackets before the line on Review cards ([Unsorted] for edits from before styles) and Jobs cards.
+  - **Ready to post** = one bank chip per style with its count and a low mark (Unsorted only while it holds edits, a
+    retired style only while it still has some); "Who is posting: Luke / Lilian" kept on the device (`bs_hq_poster`,
+    never written in the sample); "For <page>" (the family's only page) or a pick of the family's live pages; **Take it
+    and download** posts the take, the edit moves to "Taken, not saved yet" on top and its download starts (409 taken:
+    the card goes with the server's sentence; 503: it stays; the sample takes nothing and downloads nothing). A taken
+    card: Saved to your phone? Yes (`posts/confirm`, works without a download) / Download again / Put it back (asks
+    first). Unsorted edits get "Move to a style" (`posts/sort`), never a Take button.
+  - **Posted** (`/api/edits/tracking`): one card per page (handles, run by, the bots' last check per platform), each
+    taken edit with its state colour: amber Downloaded, green Posted with a tick and an "Open ↗" link per platform (https
+    links only), light green "Page posted that day, video not matched", red after 48 h with nothing seen; Put it back
+    only where the server says `canPutBack`.
+  - **Set up:** styles by family (+ New style; Edit, Retire with a confirm, Bring back in the retired fold) and pages
+    (+ New page: name, family, TikTok, Instagram, run by). The style form offers only the family's edit styles and that
+    edit style's options; the low-stock stepper (0 = never warn). Forms are never redrawn while someone types.
+  - Script hash recomputed, cache stays `bs-hq-v21` (no file added). Screenshots: "HQ style banks - screenshots/" next
+    to the repo. Still to do outside the repo: the bots' guide and Nova's brief need Kevin's and Steve's daily check.
+    Luke to confirm where the low-stock line sits. Waits on Luke: deploy.
+  - **Review fixes (5 Dec 2026):** a "day" sighting on the take's own São Paulo day counts only if recorded at or after
+    the take (`dayFor`); posting_check's `days_to_check` treats a day as covered only by a day/none recorded after that
+    day ended (a check made today asks about today again tomorrow; the `how`, the guide line and both tool descriptions
+    say so); post_seen finds a page by id, name or the handle on the bot's OWN platform only. Page: tabs and bank chips
+    wrap (nothing off the edge at 390 px), the low pill is readable on the picked bank in both schemes, "Open ↗" is
+    44 px, Set up's mood tiles are two a row under 420 px.
+
 ## HQ motion (28 Nov 2026)
 
 Luke: make /hq "look modern and cool", the CRT wordmark out ("it looks cheap"). Spec and plan:

@@ -3,6 +3,7 @@
    in this repo): the review cards show a blank frame with the recipe. */
 import { CHUNK_BYTES, CONFIRM_MS, neutralName } from "./posts.mjs";
 import { REASONS, jobView, macMinutes, recipeLine, scoresView, stockView, workerView } from "./edits.mjs";
+import * as B from "./banks.mjs";
 
 /* 3 Dec 2026 (Make overhaul): + Love you, so Make shows a song greyed out by the mood */
 const SONGS = [{ slug: "loveyou", title: "Love you" }, { slug: "medaseubody", title: "Me Dá Seu Body" }, { slug: "touchme", title: "Touch Me" }];
@@ -23,7 +24,10 @@ export function sampleReview(now = Date.now()) {
   return RECIPES.map((r, i) => {
     const recipe = { seconds: 15, ...r, id: "s" + (900 + i), song: i % 3 === 2 ? "medaseubody" : "touchme", lang: "en" };
     const id = recipe.song + "__" + recipe.style + "__" + recipe.id;
-    return { id, createdTime: new Date(now - i * 7 * 60000).toISOString(), file: { id: "sample-file-" + i, size: 9000000 }, preview: null, recipe, line: recipeLine(recipe) };
+    /* 5 Dec 2026 (style banks): each card names its style: Movie edits 1, Movie edits 2, Unsorted in turn */
+    const p = [SAMPLE_PRESETS[0], SAMPLE_PRESETS[1], null][i % 3];
+    return { id, createdTime: new Date(now - i * 7 * 60000).toISOString(), file: { id: "sample-file-" + i, size: 9000000 }, preview: null, recipe, line: recipeLine(recipe),
+      job: p ? "jsample" + (i % 3 ? 3 : 4) : "", presetId: p ? p.id : "", presetName: p ? p.name : "Unsorted" };
   });
 }
 
@@ -34,11 +38,11 @@ const sampleBeat = (now) => ({ name: "mac-mini", at: now - 12000, job: "jsample3
 export function sampleJobs(now = Date.now()) {
   const j = (id, mins, o) => ({ id, for: "mac", model: "opus5", song: "touchme", styles: ["movie-dialogue"], lang: "en", seconds: 31, tone: "", footage: "romance", couple: true, edits: [], error: "", createdAt: new Date(now - mins * 60000).toISOString(), ...o });
   return [
-    j("jsample4", 1, { n: 4, total: 4, done: 0, state: "waiting", tone: "heartbreak", model: "fable5" }),
+    j("jsample4", 1, { n: 4, total: 4, done: 0, state: "waiting", tone: "heartbreak", model: "fable5", presetId: SAMPLE_PRESETS[0].id }),
     /* 3 Dec 2026 (Make overhaul): a Song only job that ran short, with the Mac's notes (one red, one yellow) */
     j("jsample6", 90, { n: 5, total: 5, done: 3, state: "done", styles: ["movie-lyric"], mood: "heartbreak", tone: "heartbreak", genre: "drama", footage: "all", editStyle: "lyric", caption: "lyrics", songMoods: ["heartbreak", "sensual"],
       error: "Made 3 of 5: no unused drama film left tonight.", notes: [{ level: "red", text: "Made 3 of 5: no unused drama film left tonight.", at: now - 80 * 60000 }, { level: "yellow", text: "Add films: drama is running out.", at: now - 80 * 60000 }] }),
-    j("jsample3", 3, { n: 10, total: 10, done: 3, state: "rendering", model: "half", note: "rendering edit 4" }),
+    j("jsample3", 3, { n: 10, total: 10, done: 3, state: "rendering", model: "half", note: "rendering edit 4", presetId: SAMPLE_PRESETS[1].id }),
     j("jsample2", 40, { n: 2, total: 2, done: 0, state: "claimed", song: "medaseubody" }),
     j("jsample5", 120, { n: 3, total: 3, done: 1, state: "cancelled", worker: "mac-mini", stopping: false, edits: ["touchme__movie-dialogue__s900"] }), /* 2 Dec 2026: cancel */
     j("jsample1", 300, { n: 10, total: 10, done: 8, state: "done", error: "Made 8 of 10: two failed the checks", styles: ["movie-glow"] }),
@@ -47,7 +51,8 @@ export function sampleJobs(now = Date.now()) {
 }
 
 export function sampleOverview(now = Date.now()) {
-  return { sample: true, drive: { ok: true }, cloud: false, mode: "mac", worker: workerView(sampleBeat(now), { at: now - 60000, ok: true, status: 200 }, now), songs: SONGS, jobs: sampleJobs(now), reviewCount: RECIPES.length };
+  return { sample: true, drive: { ok: true }, cloud: false, mode: "mac", worker: workerView(sampleBeat(now), { at: now - 60000, ok: true, status: 200 }, now), songs: SONGS, jobs: sampleJobs(now), reviewCount: RECIPES.length,
+    ...sampleBanks() };
 }
 
 export function sampleStock(now = Date.now()) {
@@ -81,12 +86,101 @@ export function sampleScores() {
   return scoresView(d, ev);
 }
 
-/* 3 Dec 2026: Ready to post (netlify/lib/posts.mjs), made up: two edits uploaded by the Mac, one on its way. No video. */
+/* 3 Dec 2026: Ready to post (netlify/lib/posts.mjs), made up. No video.
+   5 Dec 2026 (style banks): three made-up styles (Movie edits 1 with 7 ready, Movie edits 2 with 2 ready so it shows
+   as low, Movie edits 3 retired), three made-up pages (the handles are example_page and example_page_two; never a real
+   handle), one unsorted edit, one taken and waiting for "Saved? Yes", one upload on its way. */
+const SAMPLE_PRESETS = [
+  { id: "psample01", family: "movie", name: "Movie edits 1", fields: { mood: "heartbreak", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"], couple: true }, threshold: 5, retired: false },
+  { id: "psample02", family: "movie", name: "Movie edits 2", fields: { mood: "sensual", genre: "romance", editStyle: "dialogue", styles: ["movie-glow"], couple: true }, threshold: 5, retired: false },
+  { id: "psample03", family: "movie", name: "Movie edits 3", fields: { mood: "heartbreak", genre: "drama", editStyle: "lyric", styles: ["movie-lyric"], caption: "lyrics", couple: true }, threshold: 5, retired: true },
+];
+const SAMPLE_PAGES = [
+  { id: "pgsample01", family: "movie", name: "Sample Fan Page", tiktok: "example_page", instagram: "example_page", runBy: "Luke", retired: false },
+  { id: "pgsample02", family: "movie", name: "Second Sample Page", tiktok: "example_page_two", instagram: "", runBy: "Lilian", retired: false },
+  { id: "pgsample03", family: "movie", name: "Old Sample Page", tiktok: "", instagram: "", runBy: "Luke", retired: true },
+];
+const stamp = (o) => ({ ...o, createdAt: "2026-12-01T12:00:00.000Z", updatedAt: "2026-12-01T12:00:00.000Z" });
+export const samplePresets = () => SAMPLE_PRESETS.map(stamp);
+export const samplePages = () => SAMPLE_PAGES.map(stamp);
+const FILMS = [["the-notebook-2004-1", "heartbreak", "Touch Me", "touchme"], ["one-tree-hill-s08e04-we-all-fall-down", "sensual", "Me Dá Seu Body", "medaseubody"]];
+/* the post records the sample's banks are counted from: 7 in Movie edits 1, 2 in Movie edits 2, 1 unsorted */
+function sampleRecords(now) {
+  const out = [];
+  const add = (id, mins, f, presetId) => out.push({ name: id, state: "ready", fileName: neutralName(now - mins * 60000), size: 26000000 + mins * 1000, chunks: 9, sha256: "0".repeat(64),
+    song: f[3], line: recipeLine({ style: "movie-dialogue", film: f[0], tone: f[1] }), film: f[0], tone: f[1], readyAt: now - mins * 60000, preview: "", presetId });
+  add("touchme__movie-dialogue__s901", 25, FILMS[0], "psample01");
+  add("medaseubody__movie-dialogue__s902", 190, FILMS[1], "psample02");
+  for (let i = 0; i < 6; i++) add("touchme__movie-dialogue__s91" + i, 40 + i * 30, FILMS[0], "psample01");
+  add("medaseubody__movie-glow__s920", 70, FILMS[1], "psample02");
+  add("touchme__movie-dialogue__s930", 400, FILMS[0], null);
+  return out;
+}
+function sampleBanks() {
+  const presets = samplePresets();
+  const counts = B.readyCounts(sampleRecords(Date.now()), presets);
+  return { families: B.FAMILIES, presets: B.presetsView(presets, counts), low: B.lowFrom(presets, counts) };
+}
+export function sampleLow() { return sampleBanks().low.map((x) => ({ id: "low:" + x.presetId, text: x.text })); }
+export function sampleSetup() {
+  const side = sampleBanks();
+  return { families: side.families, presets: side.presets, pages: samplePages(), posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD };
+}
 export function samplePosts(now = Date.now()) {
-  const p = (id, mins, film, tone, title) => ({ id, fileName: neutralName(now - mins * 60000), size: 26000000 + mins * 1000, chunks: 9, chunk: CHUNK_BYTES, sha256: "0".repeat(64),
-    song: id.split("__")[0], title, line: recipeLine({ style: "movie-dialogue", film, tone }), film, tone, readyAt: now - mins * 60000, preview: false });
+  const presets = samplePresets(), recs = sampleRecords(now);
+  const titles = { touchme: "Touch Me", medaseubody: "Me Dá Seu Body" };
+  const view = (r) => {
+    const p = B.presetFor(r, presets);
+    return { id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: titles[r.song], line: r.line, film: r.film, tone: r.tone,
+      readyAt: r.readyAt, preview: false, presetId: p ? p.id : null, presetName: p ? p.name : "Unsorted", family: p ? p.family : "" };
+  };
+  const counts = B.readyCounts(recs, presets);
+  const takenRec = { name: "touchme__movie-dialogue__s940", fileName: neutralName(now - 3 * 3600000), size: 25800000, chunks: 9, sha256: "0".repeat(64), song: "touchme",
+    line: recipeLine({ style: "movie-dialogue", film: FILMS[0][0], tone: "heartbreak" }), film: FILMS[0][0], tone: "heartbreak", readyAt: now - 3 * 3600000, presetId: "psample01" };
   return {
-    items: [p("touchme__movie-dialogue__s901", 25, "the-notebook-2004-1", "heartbreak", "Touch Me"), p("medaseubody__movie-dialogue__s902", 190, "one-tree-hill-s08e04-we-all-fall-down", "sensual", "Me Dá Seu Body")],
+    items: recs.sort((a, b) => b.readyAt - a.readyAt).map(view),
+    banks: B.banksFrom(presets, counts),
+    taken: [{ ...view(takenRec), page: "pgsample02", pageName: "Second Sample Page", by: "Lilian", takenAt: now - 2 * 3600000, state: "taken" }],
     saving: [], coming: 1, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
+    low: B.lowFrom(presets, counts), pages: samplePages().filter((p) => !p.retired).map(B.pageOut), posters: B.POSTERS.slice(),
+  };
+}
+
+/* Posted (tracking), made up: every state at once. Each item is worked out by the real rule (B.trackView) from its own
+   made-up sightings, so the sample can never show a state the server wouldn't. */
+export function sampleTracking(now = Date.now()) {
+  const H = 3600000;
+  const pages = samplePages();
+  const [fan, second, old] = pages;
+  const day = (ms) => B.spDayOf(ms);
+  const row = (n, page, hours, presetId, by, f = FILMS[0]) => ({ edit: f[3] + "__movie-dialogue__s95" + n, presetId, presetName: presetId === "psample02" ? "Movie edits 2" : "Movie edits 1", family: "movie",
+    page: page.id, pageName: page.name, by, at: now - hours * H, song: f[3], title: f[2], film: f[0], scene: "", line: recipeLine({ style: "movie-dialogue", film: f[0], tone: f[1] }), caption: "", seconds: 31, back: null });
+  const seen = (r, platform, match, hoursAgo, o = {}) => ({ page: r.page, platform, match, edit: match === "exact" ? r.edit : "", url: "", day: day(r.at), bot: platform === "tiktok" ? "Kevin" : "Steve", at: now - hoursAgo * H, note: "", ...o });
+  const tiktokUrl = (n) => "https://www.tiktok.com/@example_page/video/000000000000000000" + n;
+  const list = [];
+  const add = (page, r, s, postState = "taken") => list.push({ page, item: B.trackView(r, page, s, now, postState) });
+  /* downloaded, 5 h ago: nothing seen yet (amber) */
+  const a = row(1, fan, 5, "psample01", "Lilian"); add(fan, a, []);
+  /* posted on TikTok with its link, Instagram not seen yet: amber overall, a green tick for TikTok */
+  const b = row(2, fan, 20, "psample01", "Luke"); add(fan, b, [seen(b, "tiktok", "exact", 4, { url: tiktokUrl(1) })], "used");
+  /* posted on both (green) */
+  const c = row(3, fan, 30, "psample02", "Luke", FILMS[1]); add(fan, c, [seen(c, "tiktok", "exact", 6, { url: tiktokUrl(2) }), seen(c, "instagram", "exact", 5, { url: "https://www.instagram.com/reel/EXAMPLE0002/" })], "used");
+  /* the page posted that day, video not matched (light green) */
+  const d = row(4, second, 26, "psample01", "Lilian"); add(second, d, [seen(d, "tiktok", "day", 3)], "used");
+  /* red: 60 h, nothing seen (a bot did look) */
+  const e = row(5, second, 60, "psample02", "Lilian", FILMS[1]); add(second, e, [seen(e, "tiktok", "none", 30)], "used");
+  /* red: posted on TikTok, nothing on Instagram after 48 h */
+  const f = row(6, fan, 50, "psample01", "Luke"); add(fan, f, [seen(f, "tiktok", "exact", 40, { url: tiktokUrl(3) }), seen(f, "instagram", "none", 20)], "used");
+  /* red: and nobody has checked since it was taken */
+  const g = row(7, second, 49, "psample01", "Lilian"); add(second, g, []);
+  /* a page with no handle: nothing to check */
+  const h = row(8, old, 12, "psample01", "Luke"); add(old, h, [], "used");
+  const counts = { downloaded: 0, posted: 0, day: 0, missing: 0, nohandle: 0 };
+  for (const x of list) counts[x.item.state]++;
+  const check = (bot, hoursAgo, match) => ({ day: day(now - hoursAgo * H), match, bot, at: now - hoursAgo * H });
+  const checks = { pgsample01: { tiktok: check("Kevin", 4, "exact"), instagram: check("Steve", 20, "none") }, pgsample02: { tiktok: check("Kevin", 3, "day"), instagram: null }, pgsample03: { tiktok: null, instagram: null } };
+  return {
+    now, today: B.spDayOf(now), days: 30, counts,
+    pages: pages.map((p) => ({ ...B.pageOut(p), retired: !!p.retired, checks: checks[p.id], items: list.filter((x) => x.page.id === p.id).map((x) => x.item).sort((m, n) => n.at - m.at) })),
   };
 }

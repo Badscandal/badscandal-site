@@ -21,12 +21,25 @@
    sha256), then "Save to phone" (the share sheet with the file, so it lands in Photos; a plain download where the
    phone can't share files), then answers "Saved to your phone?". Yes hides it at once and, after a 2-minute Undo, HQ
    deletes it and moves its Drive files to 3 Used. Make (same day): Song, Style type (Romantic first: Look, Tone,
-   Genre, Couple only), Language, How many, Made by. */
+   Genre, Couple only), Language, How many, Made by.
+   5 Dec 2026 (Luke: "yes they can log the was it posted, start with c"; spec
+   docs/superpowers/specs/2026-12-05-hq-style-banks-design.md): six tabs, Review · Ready to post · Posted · Make · Jobs ·
+   Set up. A STYLE (code: preset) is a saved set of Make's options inside a FAMILY ("Movie edits"); Make starts from
+   "Which style are you filling?" and locks what the style sets. Review and Jobs cards say [Style]. Ready to post is one
+   CONTENT BANK per style: whoever posts says who they are (Luke / Lilian, remembered on this device, bs_hq_poster) and
+   picks the page (only that family's pages; picked for you when there is one); Take moves the edit out of the bank for
+   everyone, then the download starts. "Taken, not saved yet" keeps Saved? Yes / Download again / Put it back. Posted
+   shows each page's takes: amber Downloaded, a green tick per platform a bot matched (with its link), light green when
+   the page only posted that day, red 48 h after the take with nothing seen. Set up adds, edits and retires styles and
+   pages. A style below its low-stock line says so in amber on every tab ("Make more" opens Make on it). */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
-  var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab";
-  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {} };
+  var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab", POSTER_KEY = "bs_hq_poster";
+  var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {},
+    /* 5 Dec 2026 (style banks): the bank shown, who is posting, the page picked per edit, a take on its way, the line
+       above the bank, the put-back asking, Posted's answer, Set up's answer and its two forms */
+    bank: "", poster: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false };
   var observer = null;
   var NOTE_MIN = 5; /* the server's NOTE_MIN (netlify/lib/edits.mjs): a reject needs a few words */
 
@@ -109,6 +122,7 @@
     }).catch(function () { state.overview = { error: "No connection. Try again in a moment." }; drawOverview(); });
     loadSub();
     if (state.sub !== "ready") loadPosts(); /* the count on the Ready to post tab */
+    if (state.sub !== "posted") loadTracking(); /* 5 Dec 2026: the red count on the Posted tab */
   }
   function loadSub() {
     var sub = state.sub;
@@ -119,21 +133,39 @@
       once("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : null; if (state.sub === "review") learnPatch(); }, function () {});
     }
     if (sub === "ready") loadPosts();
+    if (sub === "posted") loadTracking();
+    if (sub === "setup") loadSetup();
     if (sub === "jobs") once("jobs").then(function (res) { if (res && res.s === 200 && state.overview && !state.overview.error) { state.overview.jobs = res.j.jobs; } if (state.sub === "jobs") draw(); }, function () {});
   }
 
   /* ---------- drawing ---------- */
-  var SUBS = [["review", "Review"], ["ready", "Ready to post"], ["make", "Make"], ["jobs", "Jobs"]];
-  /* the three tabs and the notes above the list */
+  /* 5 Dec 2026 (style banks): six tabs, scrolling sideways on a phone; Ready to post keeps its count, Posted gets a red
+     one when anything is red (nothing seen 48 h after it was taken) */
+  var SUBS = [["review", "Review"], ["ready", "Ready to post"], ["posted", "Posted"], ["make", "Make"], ["jobs", "Jobs"], ["setup", "Set up"]];
+  function missingCount() { var t = state.track; return t && t.counts && !t.error ? Number(t.counts.missing) || 0 : 0; }
+  /* the low-stock lines: Ready to post's answer when it is here (fresher), else the overview's */
+  function lowList() {
+    var p = state.posts, ov = state.overview;
+    if (p && Array.isArray(p.low)) return p.low;
+    return ov && Array.isArray(ov.low) ? ov.low : [];
+  }
+  function lowHtml(list) {
+    return (list || []).map(function (x) {
+      return '<p class="edlowline" role="status"><span><b aria-hidden="true">⚠</b> ' + esc(x.text) + '</span><button type="button" class="copybtn" data-elowmake="' + esc(x.presetId) + '">Make more</button></p>';
+    }).join("");
+  }
+  /* the tabs and the notes above the list */
   function topHtml() {
     var ov = state.overview;
     var h = '<div class="edsubs" role="tablist" aria-label="Edits">' + SUBS.map(function (s) {
-      var n = s[0] === "ready" ? readyCount() : 0;
-      return '<button type="button" role="tab" data-esub="' + s[0] + '" aria-selected="' + (state.sub === s[0]) + '">' + esc(s[1]) + (n ? ' <span class="edcount">' + n + "</span>" : "") + "</button>";
+      var n = s[0] === "ready" ? readyCount() : s[0] === "posted" ? missingCount() : 0;
+      var badge = n ? ' <span class="edcount' + (s[0] === "posted" ? " red" : "") + '"' + (s[0] === "posted" ? ' aria-label="' + n + ' red"' : "") + ">" + n + "</span>" : "";
+      return '<button type="button" role="tab" data-esub="' + s[0] + '" aria-selected="' + (state.sub === s[0]) + '">' + esc(s[1]) + badge + "</button>";
     }).join("") + "</div>";
     if (sample()) h += '<p class="ednote">Sample: made-up edits, no video, nothing is saved.</p>';
     if (ov && ov.drive && !ov.drive.ok) h += '<p class="ednote edwarn">' + esc(ov.drive.why) + "</p>";
     if (ov && ov.error) h += '<p class="ednote edwarn">' + esc(ov.error) + "</p>";
+    h += lowHtml(lowList());
     return h;
   }
   function draw() {
@@ -141,7 +173,7 @@
     if (!body) return;
     stopVideos();
     var ov = state.overview;
-    body.innerHTML = '<div id="edTop">' + topHtml() + '</div><div id="edMain">' + (state.sub === "review" ? reviewHtml() : state.sub === "ready" ? readyHtml() : state.sub === "make" ? makeHtml(ov) : jobsHtml(ov)) + "</div>" +
+    body.innerHTML = '<div id="edTop">' + topHtml() + '</div><div id="edMain">' + mainHtml() + "</div>" +
       '<p class="edlive" id="edLive" aria-live="polite"></p>';
     if (state.sub === "review") watchVideos(body);
     if (state.sub === "make") estimate();
@@ -236,9 +268,11 @@
       ? '<video muted loop playsinline preload="none" data-src="' + esc("/api/edits/preview/" + it.preview.id) + '" data-eid="' + esc(it.id) + '"></video><span class="edsound" aria-hidden="true">' + (state.sound === it.id ? "Sound on" : "Muted") + "</span>"
       : '<div class="edblank">' + (sample() ? "Sample: no video" : "Preview not made") + "</div>";
     return '<article class="' + cardClass(it) + '" id="ed-' + esc(it.id) + '"><div class="edvid" data-etap="' + esc(it.id) + '">' + vid + "</div>" +
-      '<p class="edline">' + esc(it.line || "") + "</p>" + (it.recipe && it.recipe.hook && it.recipe.hook.text ? '<p class="edhook">“' + esc(String(it.recipe.hook.text).replace(/^[“"]+|[”"]+$/g, "")) + "”</p>" : "") +
+      '<p class="edline">' + styleTag(it.presetName) + esc(it.line || "") + "</p>" + (it.recipe && it.recipe.hook && it.recipe.hook.text ? '<p class="edhook">“' + esc(String(it.recipe.hook.text).replace(/^[“"]+|[”"]+$/g, "")) + "”</p>" : "") +
       '<div class="edfoot">' + acts(it) + '</div><p class="ferr" data-eerr="' + esc(it.id) + '" hidden></p></article>';
   }
+  /* 5 Dec 2026 (style banks): "[Movie edits 1] " in front of a card's line ("[Unsorted] " for an edit from before styles) */
+  function styleTag(name) { return name ? '<b class="edtag">[' + esc(name) + "]</b> " : ""; }
   /* Redraw ONE card (its border and buttons) without touching the others, so their videos keep playing. */
   function patch(id) {
     var el = $("ed-" + id), it = (state.review || []).filter(function (x) { return x.id === id; })[0];
@@ -271,9 +305,26 @@
   function moodsOf(ov, slug) { var sm = ov.songMoods || {}; return own(sm, slug) && Array.isArray(sm[slug]) ? sm[slug] : []; }
   function moodWords(list) { return list.length ? (list.length === 1 ? list[0] : list.slice(0, -1).join(", ") + " or " + list[list.length - 1]) + " only" : "no moods set yet"; }
   function clampN(v, ov) { var n = parseInt(v, 10), max = (ov && ov.maxEdits) || 50; return isNaN(n) ? 10 : Math.max(1, Math.min(max, n)); }
-  /* Everything Make shows, worked out from the overview and Luke's picks (mk). Pure: no page, no storage. */
+  /* 5 Dec 2026 (style banks): a style's renderer looks back to Make's Look ("both" when it has the two) */
+  function lookOf(styles) {
+    styles = styles || [];
+    var d = styles.indexOf("movie-dialogue") >= 0, g = styles.indexOf("movie-glow") >= 0;
+    return d && g ? "both" : g ? "glow" : "dialogue";
+  }
+  /* the styles Make offers: the overview's, retired ones left out; null = an overview from before styles */
+  function livePresets(ov) { return ov && Array.isArray(ov.presets) ? ov.presets.filter(function (p) { return p && !p.retired; }) : null; }
+  /* Everything Make shows, worked out from the overview and Luke's picks (mk). Pure: no page, no storage.
+     5 Dec 2026 (style banks): with styles in the overview, Make starts from one; its mood, genre, edit style, look,
+     captions and Couple only come from the style (mk's own picks of those are ignored), so only the song and the
+     details are asked. An overview without a styles list (from before the change) keeps the free Make: the server
+     then refuses with its own sentence ("Pick which style you're filling first. (Reload HQ…)"). */
   function makeModel(ov, mk) {
     ov = ov || {}; mk = mk || {};
+    var presets = livePresets(ov), preset = presets ? presets.filter(function (p) { return p.id === mk.preset; })[0] || null : null;
+    if (preset) {
+      var pf = preset.fields || {};
+      mk = { song: mk.song, n: mk.n, model: mk.model, lang: mk.lang, mood: pf.mood, genre: pf.genre, style: pf.editStyle, look: lookOf(pf.styles), caption: pf.caption || mk.caption, couple: pf.couple !== false };
+    }
     var songs = ov.songs || [], lib = (ov.worker && ov.worker.library) || {}, can = (ov.worker && ov.worker.styles) || [];
     var moods = (ov.moods || []).filter(function (m) { return songs.some(function (s) { return moodsOf(ov, s.slug).indexOf(m.key) >= 0; }); });
     var mood = keyIn(moods, mk.mood) ? mk.mood : "";
@@ -301,11 +352,21 @@
     var model = keyIn(ov.models, mk.model) ? mk.model : "opus5";
     var lang = keyIn(ov.langs, mk.lang) ? mk.lang : "en";
     var missing = !mood ? "Pick a mood" : !song ? "Pick a song" : !genre ? "Pick a genre" : !es ? "Pick a style" : "";
+    /* with styles: the style first; a style no song fits, or one the Mac can't make yet, says so */
+    var blocked = "";
+    if (presets) {
+      var want = preset ? styles.filter(function (s) { return s.key === (preset.fields || {}).editStyle; })[0] : null;
+      if (preset && !mood) blocked = "No song is set for " + (labelIn(ov.moods, (preset.fields || {}).mood) || "this style's mood") + " yet, so " + preset.name + " can't be made.";
+      else if (preset && want && !want.ok) blocked = want.soon ? want.label + " is coming soon: the Mac mini can't make it yet." : want.why + ".";
+      missing = !preset ? (presets.length ? "Pick a style" : "Make a style first") : blocked ? "Can't make this style yet" : !song ? "Pick a song" : !genre || !es ? "Can't make this style yet" : "";
+    }
     var title = (rows.filter(function (r) { return r.slug === song; })[0] || {}).title || "";
     var styleWord = !es ? "" : es.key === "dialogue" ? (look === "both" ? "Dialogue + Full screen" : look === "glow" ? "Full screen" : "Dialogue scene") : es.short;
-    var summary = [String(n), title, labelIn(moods, mood), labelIn(genres, genre), styleWord, es && es.options.indexOf("caption") >= 0 ? labelIn(caps, caption) : ""].filter(Boolean).join(" · ");
+    var summary = preset ? [String(n), title, preset.name].filter(Boolean).join(" · ")
+      : [String(n), title, labelIn(moods, mood), labelIn(genres, genre), styleWord, es && es.options.indexOf("caption") >= 0 ? labelIn(caps, caption) : ""].filter(Boolean).join(" · ");
     return { moods: moods, mood: mood, songs: rows, song: song, genres: genres, genre: genre, styles: styles, style: es ? es.key : "", es: es, look: look, caption: caption,
-      couple: mk.couple !== false, n: n, model: model, lang: lang, missing: missing, summary: summary, title: title };
+      couple: mk.couple !== false, n: n, model: model, lang: lang, missing: missing, summary: summary, title: title,
+      presets: presets, preset: preset, blocked: blocked, styleWord: styleWord };
   }
   /* A pick. Something that no longer fits is cleared and said in amber, never swapped silently. */
   function pick(ov, mk, name, value) {
@@ -314,6 +375,12 @@
     if (name === "couple") { mk.couple = !!value; return mk; }
     mk[name] = value;
     var m = makeModel(ov, mk);
+    /* 5 Dec 2026: another style: a song that doesn't fit its mood is cleared and said, as with a mood */
+    if (name === "preset" && mk.song && m.song !== mk.song) {
+      var was = (m.songs.filter(function (r) { return r.slug === mk.song; })[0] || {}).title || mk.song;
+      mk.warn = was + " doesn't fit " + (m.preset ? m.preset.name : "that style") + (m.song ? ", so " + m.title + " is picked" : ", pick a song");
+      mk.song = m.song;
+    }
     if (name === "mood") {
       var warn = [];
       /* review (3 Dec 2026): when exactly one other song fits, the page picks it, so the line says so (it used to
@@ -333,18 +400,24 @@
      so a keyboard user can move through the choices; a tap folds it (review, 3 Dec 2026). */
   function choose(ov, mk, name, value, byKeys) {
     pick(ov, mk, name, value);
-    if (byKeys && /^(mood|song|genre|style)$/.test(name)) mk.open = name;
+    if (byKeys && /^(preset|mood|song|genre|style)$/.test(name)) mk.open = name;
     return mk;
   }
   /* "Same as last time": what was asked last, checked against today's moods, songs and styles */
   function fromLast(ov, last) {
     last = last || {};
     var mk = { mood: last.mood, song: last.song, genre: last.genre, style: last.style, look: last.look, caption: last.caption, couple: last.couple !== false, n: last.n, model: last.model, lang: last.lang };
-    var m = makeModel(ov, mk), warn = [];
+    /* 5 Dec 2026: the style too (a style retired or gone since is said, and Luke picks again) */
+    var live = livePresets(ov), warn = [];
+    if (live) {
+      mk.preset = live.some(function (p) { return p.id === last.preset; }) ? last.preset : "";
+      if (!mk.preset) warn.push(last.preset ? "Last time's style isn't on HQ any more" : "Last time was before styles");
+    }
+    var m = makeModel(ov, mk);
     mk.mood = m.mood; mk.genre = m.genre; mk.n = m.n; mk.model = m.model; mk.lang = m.lang; mk.look = m.look; mk.caption = m.caption;
-    if (last.song && m.song !== last.song) {
+    if (last.song && m.song !== last.song && (!live || mk.preset)) {
       var t = (m.songs.filter(function (r) { return r.slug === last.song; })[0] || {}).title;
-      warn.push(t ? t + " doesn't fit " + (labelIn(m.moods, m.mood) || "that mood") : "Last time's song can't be made now");
+      warn.push(t ? t + " doesn't fit " + (m.preset ? m.preset.name : labelIn(m.moods, m.mood) || "that mood") : "Last time's song can't be made now");
     }
     mk.song = m.song === last.song ? m.song : "";
     if (last.style && m.style !== last.style) { var s = m.styles.filter(function (x) { return x.key === last.style; })[0]; if (s && s.why && m.genre) warn.push(s.short + ": " + s.why.toLowerCase().replace(/^song only |^dialogue scene /, "")); }
@@ -354,7 +427,10 @@
   }
   /* The body sent: the new fields, plus the old ones an old worker reads safely (styles, tone = mood, footage) */
   function makeBody(ov, mk) {
-    var m = makeModel(ov, mk), b = { song: m.song, mood: m.mood, genre: m.genre, editStyle: m.style };
+    var m = makeModel(ov, mk);
+    /* 5 Dec 2026 (style banks): the style's id; the server fills the job's fields from it (its fields win) */
+    if (m.preset) return { preset: m.preset.id, song: m.song, n: m.n, lang: m.lang, model: m.model };
+    var b = { song: m.song, mood: m.mood, genre: m.genre, editStyle: m.style };
     var opts = (m.es && m.es.options) || [];
     if (opts.indexOf("look") >= 0) b.look = m.look;
     if (opts.indexOf("caption") >= 0) b.caption = m.caption;
@@ -380,44 +456,45 @@
     if (!ov) return '<p class="ednote">Loading…</p>';
     if (ov.error) return "";
     if (!(ov.songs || []).length) return '<div class="wscard"><p>No song is ready yet. A song can be made once its folder in Drive has <b>timings.json</b> (0 Songs/&lt;song&gt;/).</p></div>';
-    var mk = state.mk || (state.mk = {}), m = makeModel(ov, mk);
-    mk.song = m.song; mk.mood = m.mood; mk.genre = m.genre; mk.style = m.style; /* what was picked for you (one fitting song) sticks */
-    var answers = { mood: labelIn(m.moods, m.mood), song: m.title, genre: labelIn(m.genres, m.genre), style: m.es ? m.es.short + (m.es.key === "lyric" ? " · " + labelIn(ov.captions, m.caption) : "") : "" };
-    var first = ""; SECS.forEach(function (s) { if (!first && !answers[s[0]]) first = s[0]; });
-    var isOpen = function (k) { return mk.open === k || first === k; };
-    var h = '<form class="wscard edmake" id="edMake" novalidate><h3>Make edits</h3>';
-    if (ov.mode === "mac") h += macLight(ov);
-    var last = readLast();
-    if (last && last.summary) h += '<button type="button" class="edlast" data-mklast="1"><span aria-hidden="true">↺</span> Same as last: ' + esc(last.summary) + "</button>";
-    if (mk.warn) h += '<p class="ednote edwarn" role="status">' + esc(mk.warn) + "</p>";
-    /* 1 Mood */
-    h += sec("mood", 1, "Mood", answers.mood, '<div class="edtiles">' + m.moods.map(function (x) {
-      return '<label class="edtile' + (x.key === m.mood ? " on" : "") + '">' + radio("mood", x.key, x.key === m.mood) + "<b>" + esc(x.label) + "</b>" + (x.hint ? "<small>" + esc(x.hint) + "</small>" : "") + "</label>";
-    }).join("") + "</div>", isOpen("mood"));
-    /* 2 Song: the ones that don't fit stay, grey, with the reason (aria-disabled, so they can still be reached and say why) */
-    h += sec("song", 2, "Song", m.mood ? answers.song : "", '<div class="edsongs">' + m.songs.map(function (s) {
-      if (!s.ok) return '<button type="button" class="edsong off' + (mk.why === s.slug ? " said" : "") + '" aria-disabled="true" data-mkwhy="' + esc(s.slug) + '"><b>' + esc(s.title) + '</b><span class="edwhy">' + esc(s.why) + "</span></button>";
-      return '<label class="edsong' + (s.slug === m.song ? " on" : "") + '">' + radio("song", s.slug, s.slug === m.song) + "<b>" + esc(s.title) + '</b><span class="edpills">' + s.moods.map(function (x) { return "<i>" + esc(x) + "</i>"; }).join("") + "</span></label>";
-    }).join("") + "</div>", m.mood && isOpen("song"));
-    /* 3 Genre: TV shows are inside each genre */
-    h += sec("genre", 3, "Genre", m.song ? answers.genre : "", '<div class="edchips">' + m.genres.map(function (g) {
-      return '<label class="edchip' + (g.key === m.genre ? " on" : "") + '">' + radio("genre", g.key, g.key === m.genre) + "<span>" + esc(g.label) + "</span>" + (g.left != null ? '<small class="edleft">' + esc(g.left) + (g.left === 1 ? " film" : " films") + " left tonight</small>" : "") + "</label>";
-    }).join("") + '</div><p class="ednote edsmall">Films and TV shows of that genre.</p>', m.song && isOpen("genre"));
-    /* 4 Edit style: only the styles that apply to the genre; one the Mac can't make yet says Coming soon */
-    h += sec("style", 4, "Edit style", m.genre ? answers.style : "", '<div class="edstyles">' + m.styles.map(function (s) {
-      var thumb = '<span class="edthumb ' + esc(s.key) + '" aria-hidden="true"><span class="edth-pic"></span><span class="edth-cap"></span></span>';
-      if (!s.ok) return '<button type="button" class="edstyle off' + (mk.why === "style:" + s.key ? " said" : "") + '" aria-disabled="true" data-mkwhy="style:' + esc(s.key) + '">' + thumb + "<b>" + esc(s.label) + '</b><small class="' + (s.soon ? "edsoonpill" : "edwhy") + '">' + esc(s.why) + "</small></button>";
-      return '<label class="edstyle' + (s.key === m.style ? " on" : "") + '">' + radio("style", s.key, s.key === m.style) + thumb + "<b>" + esc(s.label) + "</b><small>" + esc(s.hint) + "</small></label>";
-    }).join("") + "</div>", m.genre && isOpen("style"));
-    /* 5 the style's options */
-    if (m.es) {
-      var o = m.es.options, body = "";
-      if (o.indexOf("look") >= 0) body += '<p class="edlab">Look</p>' + seg("look", LOOKS, m.look) + '<p class="ednote edsmall">' + esc(LOOKS.filter(function (l) { return l[0] === m.look; })[0][2]) + ".</p>";
-      if (o.indexOf("caption") >= 0) body += '<p class="edlab">Captions</p>' + seg("caption", (ov.captions || []).map(function (c) { return [c.key, c.label]; }), m.caption) +
-        '<p class="ednote edsmall">' + (m.caption === "lyrics" ? "The song's words, a few at a time, as they are sung." : m.caption === "line" ? "One line for the whole edit." : "No words on screen.") + "</p>";
-      if (o.indexOf("couple") >= 0) body += '<label class="edcheck"><input type="checkbox" name="couple"' + (m.couple ? " checked" : "") + "><span>Couple only</span></label>" +
-        '<p class="ednote edsmall">' + (m.es.key === "lyric" ? "The film's couple: their close-ups and the two of them." : "Only scenes where the couple talk to each other, and that make sense on their own.") + "</p>";
-      h += '<section class="edsec open" data-mksec="opts"><fieldset><legend class="edsechead"><span class="edsn">5</span><span class="edst">' + esc(m.es.short) + "</span></legend>" + body + "</fieldset></section>";
+    var mk = state.mk || (state.mk = {}), m = makeModel(ov, mk), h;
+    /* 5 Dec 2026 (style banks): the style first (makeStyledHtml), then the same details and Make bar */
+    if (m.presets && !m.presets.length) return firstStyleHtml();
+    if (m.presets) h = makeStyledHtml(ov, mk, m);
+    else {
+      mk.song = m.song; mk.mood = m.mood; mk.genre = m.genre; mk.style = m.style; /* what was picked for you (one fitting song) sticks */
+      var answers = { mood: labelIn(m.moods, m.mood), song: m.title, genre: labelIn(m.genres, m.genre), style: m.es ? m.es.short + (m.es.key === "lyric" ? " · " + labelIn(ov.captions, m.caption) : "") : "" };
+      var first = ""; SECS.forEach(function (s) { if (!first && !answers[s[0]]) first = s[0]; });
+      var isOpen = function (k) { return mk.open === k || first === k; };
+      h = makeHead(ov, mk);
+      /* 1 Mood */
+      h += sec("mood", 1, "Mood", answers.mood, '<div class="edtiles">' + m.moods.map(function (x) {
+        return '<label class="edtile' + (x.key === m.mood ? " on" : "") + '">' + radio("mood", x.key, x.key === m.mood) + "<b>" + esc(x.label) + "</b>" + (x.hint ? "<small>" + esc(x.hint) + "</small>" : "") + "</label>";
+      }).join("") + "</div>", isOpen("mood"));
+      /* 2 Song: the ones that don't fit stay, grey, with the reason (aria-disabled, so they can still be reached and say why) */
+      h += sec("song", 2, "Song", m.mood ? answers.song : "", '<div class="edsongs">' + m.songs.map(function (s) {
+        if (!s.ok) return '<button type="button" class="edsong off' + (mk.why === s.slug ? " said" : "") + '" aria-disabled="true" data-mkwhy="' + esc(s.slug) + '"><b>' + esc(s.title) + '</b><span class="edwhy">' + esc(s.why) + "</span></button>";
+        return '<label class="edsong' + (s.slug === m.song ? " on" : "") + '">' + radio("song", s.slug, s.slug === m.song) + "<b>" + esc(s.title) + '</b><span class="edpills">' + s.moods.map(function (x) { return "<i>" + esc(x) + "</i>"; }).join("") + "</span></label>";
+      }).join("") + "</div>", m.mood && isOpen("song"));
+      /* 3 Genre: TV shows are inside each genre */
+      h += sec("genre", 3, "Genre", m.song ? answers.genre : "", '<div class="edchips">' + m.genres.map(function (g) {
+        return '<label class="edchip' + (g.key === m.genre ? " on" : "") + '">' + radio("genre", g.key, g.key === m.genre) + "<span>" + esc(g.label) + "</span>" + (g.left != null ? '<small class="edleft">' + esc(g.left) + (g.left === 1 ? " film" : " films") + " left tonight</small>" : "") + "</label>";
+      }).join("") + '</div><p class="ednote edsmall">Films and TV shows of that genre.</p>', m.song && isOpen("genre"));
+      /* 4 Edit style: only the styles that apply to the genre; one the Mac can't make yet says Coming soon */
+      h += sec("style", 4, "Edit style", m.genre ? answers.style : "", '<div class="edstyles">' + m.styles.map(function (s) {
+        var thumb = '<span class="edthumb ' + esc(s.key) + '" aria-hidden="true"><span class="edth-pic"></span><span class="edth-cap"></span></span>';
+        if (!s.ok) return '<button type="button" class="edstyle off' + (mk.why === "style:" + s.key ? " said" : "") + '" aria-disabled="true" data-mkwhy="style:' + esc(s.key) + '">' + thumb + "<b>" + esc(s.label) + '</b><small class="' + (s.soon ? "edsoonpill" : "edwhy") + '">' + esc(s.why) + "</small></button>";
+        return '<label class="edstyle' + (s.key === m.style ? " on" : "") + '">' + radio("style", s.key, s.key === m.style) + thumb + "<b>" + esc(s.label) + "</b><small>" + esc(s.hint) + "</small></label>";
+      }).join("") + "</div>", m.genre && isOpen("style"));
+      /* 5 the style's options */
+      if (m.es) {
+        var o = m.es.options, body = "";
+        if (o.indexOf("look") >= 0) body += '<p class="edlab">Look</p>' + seg("look", LOOKS, m.look) + '<p class="ednote edsmall">' + esc(LOOKS.filter(function (l) { return l[0] === m.look; })[0][2]) + ".</p>";
+        if (o.indexOf("caption") >= 0) body += '<p class="edlab">Captions</p>' + seg("caption", (ov.captions || []).map(function (c) { return [c.key, c.label]; }), m.caption) +
+          '<p class="ednote edsmall">' + (m.caption === "lyrics" ? "The song's words, a few at a time, as they are sung." : m.caption === "line" ? "One line for the whole edit." : "No words on screen.") + "</p>";
+        if (o.indexOf("couple") >= 0) body += '<label class="edcheck"><input type="checkbox" name="couple"' + (m.couple ? " checked" : "") + "><span>Couple only</span></label>" +
+          '<p class="ednote edsmall">' + (m.es.key === "lyric" ? "The film's couple: their close-ups and the two of them." : "Only scenes where the couple talk to each other, and that make sense on their own.") + "</p>";
+        h += '<section class="edsec open" data-mksec="opts"><fieldset><legend class="edsechead"><span class="edsn">5</span><span class="edst">' + esc(m.es.short) + "</span></legend>" + body + "</fieldset></section>";
+      }
     }
     /* Details: How many (a stepper, no keyboard), Made by, Language */
     h += '<section class="edsec open eddetails" data-mksec="n"><p class="edsechead"><span class="edst">How many</span></p><div class="edstep">' +
@@ -431,9 +508,56 @@
     var msg = state.mkMsg || {};
     h += '<p class="ferr" id="edMakeErr"' + (msg.err ? ">" + esc(msg.err) : " hidden>") + '</p><p class="fok" id="edMakeOk" role="status">' + esc(msg.ok || "") + "</p>";
     /* the Make bar: what will be asked for, and the button names what is still missing */
-    h += '<div class="edbar"><p class="edsum">' + esc(m.missing ? m.summary.replace(/^\d+$/, "") || "Pick a mood to start" : m.summary) + "</p>" +
+    h += '<div class="edbar"><p class="edsum">' + esc(m.missing ? m.summary.replace(/^\d+$/, "") || (m.presets ? "Pick a style to start" : "Pick a mood to start") : m.summary) + "</p>" +
       '<button class="sendbtn" type="submit"' + ((ov.drive && !ov.drive.ok) || state.mkBusy ? " disabled" : "") + ">" + esc(state.mkBusy ? "Sending…" : m.missing || "Make " + m.n) + "</button></div>";
     return h + "</form>";
+  }
+  /* Make's form opening: the Mac mini light, Same as last, the amber line */
+  function makeHead(ov, mk) {
+    var h = '<form class="wscard edmake" id="edMake" novalidate><h3>Make edits</h3>';
+    if (ov.mode === "mac") h += macLight(ov);
+    var last = readLast();
+    if (last && last.summary) h += '<button type="button" class="edlast" data-mklast="1"><span aria-hidden="true">↺</span> Same as last: ' + esc(last.summary) + "</button>";
+    if (mk.warn) h += '<p class="ednote edwarn" role="status">' + esc(mk.warn) + "</p>";
+    return h;
+  }
+  function firstStyleHtml() {
+    return '<div class="wscard edfirst"><h3>Make edits</h3><p>Every edit now belongs to a style: a saved set of Make\'s options (mood, genre, edit style, look), with its own bank in Ready to post.</p>' +
+      '<button type="button" class="sendbtn" data-esub="setup">Make a style first</button></div>';
+  }
+  /* 5 Dec 2026 (style banks): Make starts from "Which style are you filling?". The style's mood, genre, edit style and
+     options are shown answered and locked ("Set in the style. Change it in Set up."); then the song (only songs that
+     fit the style's mood stay pickable, the rest grey with the reason), How many, Made by, Language, the Make bar. */
+  function makeStyledHtml(ov, mk, m) {
+    var pr = m.preset;
+    mk.song = m.song; /* the one fitting song picked for you sticks */
+    var first = !pr ? "preset" : !m.blocked && !m.song ? "song" : "";
+    var isOpen = function (k) { return mk.open === k || first === k; };
+    var h = makeHead(ov, mk);
+    /* 1 Which style are you filling? */
+    h += sec("preset", 1, "Which style are you filling?", pr ? pr.name : "", '<div class="edstyles edpresets">' + m.presets.map(function (p) {
+      return '<label class="edstyle edpreset' + (pr && p.id === pr.id ? " on" : "") + (p.low ? " low" : "") + '">' + radio("preset", p.id, !!pr && p.id === pr.id) + "<b>" + esc(p.name) + "</b><small>" + esc(p.line || "") + "</small>" +
+        '<span class="edready">' + esc(Number(p.ready) || 0) + " ready" + (p.low ? ' <i class="edlowpill">low</i>' : "") + "</span></label>";
+    }).join("") + "</div>", isOpen("preset"));
+    if (pr) {
+      var f = pr.fields || {}, lock = '<i aria-hidden="true" class="edlock">Set</i>';
+      var fixed = function (key, title, answer) { return '<section class="edsec done fixed" data-mksec="' + key + '"><p class="edsechead"><span class="edst">' + esc(title) + "</span><b>" + esc(answer) + "</b>" + lock + "</p></section>"; };
+      h += '<div class="edfixed">' + fixed("mood", "Mood", labelIn(ov.moods, f.mood) || f.mood || "") + fixed("genre", "Genre", labelIn(ov.genres, f.genre) || f.genre || "");
+      var esx = (ov.editStyles || []).filter(function (x) { return x.key === f.editStyle; })[0];
+      h += fixed("style", "Edit style", esx ? esx.short || esx.label : f.editStyle || "");
+      var opts = [];
+      if (esx && (esx.options || []).indexOf("look") >= 0) opts.push(LOOKS.filter(function (l) { return l[0] === m.look; })[0][1]);
+      if (esx && (esx.options || []).indexOf("caption") >= 0) opts.push(labelIn(ov.captions, m.caption));
+      opts.push(m.couple ? "Couple only" : "Any scene");
+      h += fixed("opts", "Options", opts.filter(Boolean).join(" · ")) + '<p class="ednote edsmall">Set in the style. Change it in Set up.</p></div>';
+      if (m.blocked) h += '<p class="ednote edwarn" role="status">' + esc(m.blocked) + "</p>";
+    }
+    /* 2 Song: the songs the style's mood allows; the others grey with the reason */
+    h += sec("song", 2, "Song", pr && !m.blocked ? m.title : "", '<div class="edsongs">' + m.songs.map(function (s) {
+      if (!s.ok) return '<button type="button" class="edsong off' + (mk.why === s.slug ? " said" : "") + '" aria-disabled="true" data-mkwhy="' + esc(s.slug) + '"><b>' + esc(s.title) + '</b><span class="edwhy">' + esc(s.why) + "</span></button>";
+      return '<label class="edsong' + (s.slug === m.song ? " on" : "") + '">' + radio("song", s.slug, s.slug === m.song) + "<b>" + esc(s.title) + '</b><span class="edpills">' + s.moods.map(function (x) { return "<i>" + esc(x) + "</i>"; }).join("") + "</span></label>";
+    }).join("") + "</div>", !!pr && !m.blocked && isOpen("song"));
+    return h;
   }
   /* The selector that finds a control again after Make is drawn again (review, 3 Dec 2026: the stepper, the quick
      picks, the grey choices and Same as last have no name, so the focus fell to <body> after every tap). */
@@ -486,10 +610,12 @@
     return '<div class="edjobs">' + jobs.map(function (j) {
       var bad = j.state === "failed", fin = j.state === "done";   /* 30 Nov 2026 (Luke): a finished job is outlined green */
       var gone = j.state === "cancelled";                          /* 2 Dec 2026: a cancelled job looks finished, in grey */
-      return '<article class="wscard edjob' + (bad ? " bad" : fin ? " done" : gone ? " done cancelled" : "") + '"><p class="edjw">' + esc(j.words) + "</p><p>" + esc(songTitle(j.song)) + " · " + esc(j.line || (j.styles || []).map(styleWord).join(", ")) + " · " + esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s · " + esc((j.lang || "").toUpperCase()) + "</p>" + notesHtml(j) + '<p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + (j.for === "mac" ? " minutes on the Mac mini" : " cloud minutes") : "") + "</p>" + jobActs(j) + "</article>";
+      return '<article class="wscard edjob' + (bad ? " bad" : fin ? " done" : gone ? " done cancelled" : "") + '"><p class="edjw">' + esc(j.words) + "</p><p>" + styleTag(presetName(ov, j.presetId)) + esc(songTitle(j.song)) + " · " + esc(j.line || (j.styles || []).map(styleWord).join(", ")) + " · " + esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s · " + esc((j.lang || "").toUpperCase()) + "</p>" + notesHtml(j) + '<p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + (j.for === "mac" ? " minutes on the Mac mini" : " cloud minutes") : "") + "</p>" + jobActs(j) + "</article>";
     }).join("") + "</div>";
   }
 
+  /* 5 Dec 2026: a job's style by its id, from the overview ("" for a job from before styles: no tag) */
+  function presetName(ov, id) { var p = id && ov && Array.isArray(ov.presets) ? ov.presets.filter(function (x) { return x.id === id; })[0] : null; return p ? p.name : ""; }
   /* 3 Dec 2026 (Make overhaul): the Mac's notes on a job: red = a problem with it (refused, ran out of films, made
      fewer), yellow = a suggestion (add films, feeling stale). The server orders them, red first. */
   function notesHtml(j) {
@@ -561,7 +687,7 @@
     return h;
   }
 
-  /* ---------- Ready to post (3 Dec 2026) ---------- */
+  /* ---------- Ready to post (3 Dec 2026; one content bank per style since 5 Dec 2026) ---------- */
   function readyCount() { return Array.isArray(state.posts && state.posts.items) ? state.posts.items.filter(function (it) { return !gone(it.id); }).length : 0; }
   function gone(id) { var d = state.dl[id]; return !!(d && d.phase === "saved"); }
   function loadPosts() {
@@ -577,11 +703,63 @@
   }
   function drawReady() { var m = $("edMain"); if (m && state.sub === "ready") m.innerHTML = readyHtml(); var top = $("edTop"); if (top) top.innerHTML = topHtml(); }
   function mb(n) { return (Math.round((Number(n) || 0) / 104857.6) / 10) + " MB"; }
+  /* "2 h ago" from a time in ms */
+  function ago(ms) { var t = Number(ms); return t ? when(new Date(t).toISOString()) : ""; }
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  /* "Fri 4 Dec 14:20" (this device's clock) */
+  function takenWhen(ms) { var d = new Date(Number(ms)); return isNaN(d.getTime()) ? "" : DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()] + " " + hm(d.getTime()); }
+  function bankKey(it) { return it && it.presetId ? it.presetId : "unsorted"; }
+  /* The banks shown: the server's list, counted from what is on the page (an edit taken here leaves at once); a
+     retired style only while it still holds edits; Unsorted only when it has some. Low = under the style's line. */
+  function bankList(p) {
+    var n = {};
+    ((p && p.items) || []).forEach(function (it) { if (!gone(it.id)) { var k = bankKey(it); n[k] = (n[k] || 0) + 1; } });
+    return ((p && p.banks) || []).map(function (b) {
+      var c = n[b.id] || 0, thr = Number(b.threshold) || 0;
+      return { id: b.id, name: b.name, family: b.family || "", familyLabel: b.familyLabel || "", ready: c, threshold: thr, retired: !!b.retired, low: b.id !== "unsorted" && !b.retired && thr > 0 && c < thr };
+    }).filter(function (b) { return b.id === "unsorted" || b.retired ? b.ready > 0 : true; });
+  }
+  function currentBank(banks) {
+    return banks.filter(function (b) { return b.id === state.bank; })[0] || banks.filter(function (b) { return b.ready > 0; })[0] || banks[0] || null;
+  }
+  function bankItems(p, id) { return ((p && p.items) || []).filter(function (it) { return !gone(it.id) && bankKey(it) === id; }); }
+  /* the pages an edit may go to: live pages of its style's family, never another family's */
+  function pagesFor(p, family) { return ((p && p.pages) || []).filter(function (pg) { return pg.family === family && !pg.retired && !!family; }); }
+  /* the page it is for: picked for you when the family has one page */
+  function pageFor(p, it) {
+    var list = pagesFor(p, it.family);
+    if (list.length === 1) return list[0].id;
+    var k = state.pick[it.id];
+    return list.some(function (x) { return x.id === k; }) ? k : "";
+  }
+  function familyWord(fam) {
+    var b = ((state.posts && state.posts.banks) || []).filter(function (x) { return x.family === fam && x.familyLabel; })[0];
+    var f = ((state.overview && state.overview.families) || []).filter(function (x) { return x.key === fam; })[0];
+    return (b && b.familyLabel) || (f && f.label) || "this family";
+  }
+  /* Who is posting (under one shared login): a plain name, remembered on this device; never stored in the sample */
+  function posters() { var p = state.posts; return p && Array.isArray(p.posters) && p.posters.length ? p.posters : ["Luke", "Lilian"]; }
+  function poster() {
+    if (state.poster) return state.poster;
+    if (sample()) return "";
+    var v = ""; try { v = localStorage.getItem(POSTER_KEY) || ""; } catch (e) {}
+    return posters().indexOf(v) >= 0 ? v : "";
+  }
+  function setPoster(v) {
+    if (posters().indexOf(v) < 0) return;
+    state.poster = v;
+    if (!sample()) { try { localStorage.setItem(POSTER_KEY, v); } catch (e) {} }
+  }
+  /* the styles an Unsorted edit can move to (live ones) */
+  function sortPresets() {
+    var ov = state.overview, list = ov && Array.isArray(ov.presets) ? ov.presets : ((state.posts && state.posts.banks) || []).filter(function (b) { return b.id !== "unsorted"; });
+    return list.filter(function (x) { return !x.retired; });
+  }
   function readyHtml() {
     var p = state.posts;
     if (!p) return '<p class="ednote">Loading…</p>';
     if (p.error) return '<p class="ednote edwarn">' + esc(p.error) + "</p>";
-    var h = '<p class="edhead">Approved edits, clean of any tags, newest first. Download, save to your phone, post by hand.</p>';
+    var h = '<p class="edhead">Approved edits, clean of any tags, one bank per style. Take one for a page, save it to your phone, post it by hand.</p>';
     var saved = Object.keys(state.dl).filter(function (id) { return state.dl[id].phase === "saved"; });
     h += saved.map(function (id) {
       var d = state.dl[id], left = Math.max(0, Math.ceil(((d.undoUntil || 0) - Date.now()) / 60000));
@@ -590,9 +768,27 @@
         '<p class="ferr" data-perr="' + esc(id) + '"' + (d.err ? ">" + esc(d.err) : " hidden>") + "</p></div>";
     }).join("");
     (p.saving || []).forEach(function (x) { if (x.tidyError && !state.dl[x.id]) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
-    var items = (p.items || []).filter(function (it) { return !gone(it.id); });
-    if (!items.length) h += '<div class="wscard"><p>Nothing ready to post. An approved edit lands here about 15 minutes after you approve it (once its 10-minute undo is over), when the Mac mini has uploaded it.</p></div>';
-    else h += '<div class="edgrid">' + items.map(postCard).join("") + "</div>";
+    /* taken, not saved yet: on top, so a download in progress is never under the bank */
+    var taken = (p.taken || []).filter(function (x) { return !gone(x.id); });
+    if (taken.length) h += '<section class="edtakenlist" aria-label="Taken, not saved yet"><h3 class="edsubh">Taken, not saved yet · ' + taken.length + "</h3>" + taken.map(takenCard).join("") + "</section>";
+    var banks = bankList(p), b = currentBank(banks);
+    if (!banks.length || !b) {
+      h += '<div class="wscard"><p>Nothing ready to post. An approved edit lands here about 15 minutes after you approve it (once its 10-minute undo is over), when the Mac mini has uploaded it.</p></div>';
+    } else {
+      h += '<div class="edbanks" role="group" aria-label="Content banks">' + banks.map(function (x) {
+        return '<button type="button" class="edbank' + (x.id === b.id ? " on" : "") + (x.low ? " low" : "") + '" data-pbank="' + esc(x.id) + '" aria-pressed="' + (x.id === b.id) + '"><span>' + esc(x.name) + (x.retired ? " · retired" : "") + '</span><b class="edbn">' + x.ready + "</b>" +
+          (x.low ? '<i class="edlowpill" aria-label="running low">low</i>' : "") + "</button>";
+      }).join("") + "</div>";
+      var who = poster();
+      h += '<div class="edposter"><span class="edlab" id="edWhoLab">Who is posting</span><div class="edseg edwho" role="group" aria-labelledby="edWhoLab">' + posters().map(function (n) {
+        return '<button type="button" class="' + (n === who ? "on" : "") + '" data-pposter="' + esc(n) + '" aria-pressed="' + (n === who) + '">' + esc(n) + "</button>";
+      }).join("") + "</div></div>";
+      if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
+      var items = bankItems(p, b.id);
+      if (!items.length) h += '<div class="wscard"><p>Nothing in ' + esc(b.name) + " right now.</p>" + (b.id !== "unsorted" && !b.retired ? '<button type="button" class="copybtn" data-elowmake="' + esc(b.id) + '">Make more</button>' : "") + "</div>";
+      else h += '<p class="edhead">' + esc(b.name) + (b.familyLabel ? " · " + esc(b.familyLabel) : "") + " · " + items.length + " ready · newest first</p>" + '<div class="edgrid' + (state.swap ? " edswap" : "") + '">' + items.map(postCard).join("") + "</div>";
+      state.swap = false; /* the cards rise in once, after a bank was tapped; a refresh never replays it */
+    }
     if (p.coming) h += '<p class="ednote">' + esc(p.coming) + (p.coming === 1 ? " more is" : " more are") + " on the way from the Mac mini.</p>";
     return h;
   }
@@ -600,24 +796,133 @@
     var id = esc(it.id);
     var vid = it.preview && !sample() ? '<video controls playsinline preload="none" src="' + esc(api("posts/" + encodeURIComponent(it.id) + "/preview")) + '"></video>' : '<div class="edblank">' + (sample() ? "Sample: no video" : "No preview") + "</div>";
     return '<article class="edcard edpost" id="post-' + id + '"><div class="edvid">' + vid + "</div>" +
-      '<p class="edline">' + esc(it.title || it.song || "") + (it.line ? " · " + esc(it.line) : "") + '</p><p class="dmeta">' + esc(it.fileName) + " · " + esc(mb(it.size)) + " · ready " + esc(when(new Date(it.readyAt).toISOString())) + "</p>" +
+      '<p class="edline">' + esc(it.title || it.song || "") + (it.line ? " · " + esc(it.line) : "") + '</p><p class="dmeta">' + esc(it.fileName) + " · " + esc(mb(it.size)) + " · ready " + esc(ago(it.readyAt)) + "</p>" +
       '<div class="edfoot" data-pfoot="' + id + '">' + postActs(it) + '</div><p class="ferr" data-perr="' + id + '" hidden></p></article>';
   }
-  /* Download -> (pieces) -> Save to phone -> Saved to your phone? Yes / Not yet */
+  /* A ready edit: the page it is for (only its family's; picked for you when there is one), then Take it and download.
+     An Unsorted edit (from before styles) is moved into a style first. No page in the family: Set up. */
   function postActs(it) {
+    var id = esc(it.id);
+    if (!it.presetId) {
+      var opts = sortPresets();
+      if (!opts.length) return '<p class="edq">Make a style first, then move it into one.</p><button type="button" class="copybtn edwide" data-esub="setup">Set up</button>';
+      return '<label class="edfor">Move to a style<select data-psortsel="' + id + '"><option value="">Pick a style</option>' + opts.map(function (x) {
+        return '<option value="' + esc(x.id) + '"' + (state.sortPick[it.id] === x.id ? " selected" : "") + ">" + esc(x.name) + "</option>";
+      }).join("") + '</select></label><div class="edacts one"><button type="button" class="edok" data-psort="' + id + '"' + (state.taking[it.id] ? " disabled" : "") + ">" + (state.taking[it.id] ? "Moving…" : "Move it") + "</button></div>";
+    }
+    var pages = pagesFor(state.posts, it.family), h = "";
+    if (!pages.length) return '<p class="edq">No ' + esc(familyWord(it.family)) + ' page yet.</p><button type="button" class="copybtn edwide" data-esub="setup">Add a page for ' + esc(familyWord(it.family)) + " first</button>";
+    var pg = pageFor(state.posts, it), busy = state.taking[it.id];
+    if (pages.length === 1) h += '<p class="edfor1">For <b>' + esc(pages[0].name) + "</b></p>";
+    else h += '<label class="edfor">For<select data-ppage="' + id + '"><option value="">Pick the page</option>' + pages.map(function (x) {
+      return '<option value="' + esc(x.id) + '"' + (x.id === pg ? " selected" : "") + ">" + esc(x.name) + "</option>";
+    }).join("") + "</select></label>";
+    return h + '<div class="edacts one"><button type="button" class="edok" data-ptake="' + id + '"' + (busy ? " disabled" : "") + ">" + (busy ? "Taking…" : "Take it and download") + "</button></div>";
+  }
+  /* a taken edit, not saved yet: who took it for which page, then the download's steps or Saved? Yes / Download again / Put it back */
+  function takenCard(it) {
+    var id = esc(it.id);
+    var fresh = state.arrive === it.id; if (fresh) state.arrive = "";
+    return '<article class="wscard edtakenc' + (fresh ? " edarrive" : "") + '" id="post-' + id + '"><p class="edline"><b>' + esc(it.title || it.song || "") + "</b>" + (it.line ? " · " + esc(it.line) : "") + "</p>" +
+      '<p class="dmeta">' + styleTag(it.presetName) + esc([it.by, it.pageName, ago(it.takenAt)].filter(Boolean).join(" · ")) + "</p>" +
+      '<div class="edfoot" data-pfoot="' + id + '">' + takenActs(it) + '</div><p class="ferr" data-perr="' + id + '" hidden></p></article>';
+  }
+  function takenActs(it) {
     var d = state.dl[it.id], id = esc(it.id);
-    if (!d) return '<div class="edacts"><button type="button" class="edok" data-pdl="' + id + '">Download</button></div>';
+    if (d && d.phase !== "saved") return dlActs(it, d);
+    if (state.pbArm === it.id) return backAsk(it.id, it.presetName);
+    return '<div class="edacts one"><button type="button" class="edok" data-pyes="' + id + '">Saved to your phone? Yes</button></div>' +
+      '<div class="edacts"><button type="button" class="copybtn" data-pdl="' + id + '">Download again</button><button type="button" class="copybtn" data-pback="' + id + '">Put it back</button></div>';
+  }
+  function backAsk(id, bank) {
+    return '<p class="edq">Put it back in ' + esc(bank || "its bank") + "? Anyone can take it again.</p>" +
+      '<div class="edacts"><button type="button" class="edno" data-pbackyes="' + esc(id) + '">Put it back</button><button type="button" class="copybtn" data-pbackno="' + esc(id) + '">Keep it</button></div>';
+  }
+  /* Download -> (pieces) -> Save to phone -> Saved to your phone? Yes / Not yet */
+  function dlActs(it, d) {
+    var id = esc(it.id);
     if (d.phase === "loading") return '<p class="edq">Downloading… ' + esc(d.got || 0) + " of " + esc(it.chunks) + "</p>";
-    if (d.phase === "file") return '<div class="edacts"><button type="button" class="edok" data-psave="' + id + '">Save to phone</button></div><button type="button" class="edlikebtn" data-pfile="' + id + '">Download as a file instead</button>' + (d.note ? '<p class="dmeta">' + esc(d.note) + "</p>" : "");
-    if (d.phase === "ask") return '<p class="edq">Saved to your phone?</p><div class="edacts"><button type="button" class="edok" data-pyes="' + id + '"' + (d.busy ? " disabled" : "") + ">" + (d.busy ? "Saving…" : "Yes") + '</button><button type="button" class="copybtn" data-pnot="' + id + '">Not yet</button></div>';
+    if (d.phase === "file") return '<div class="edacts one"><button type="button" class="edok" data-psave="' + id + '">Save to phone</button></div><button type="button" class="edlikebtn" data-pfile="' + id + '">Download as a file instead</button>' + (d.note ? '<p class="dmeta">' + esc(d.note) + "</p>" : "");
+    if (d.phase === "ask") return '<p class="edq">Saved to your phone?</p><div class="edacts"><button type="button" class="edok" data-pyes="' + id + '"' + (d.busy ? " disabled" : "") + ">" + (d.busy ? "Saving…" : "Yes") + '</button><button type="button" class="copybtn" data-pnot="' + id + '"' + (d.file ? "" : " hidden") + ">Not yet</button></div>";
     return "";
   }
   function patchPost(id) {
-    var it = postItem(id), foot = document.querySelector('[data-pfoot="' + id + '"]');
-    if (it && foot) foot.innerHTML = postActs(it);
+    var w = postWhere(id), foot = document.querySelector('[data-pfoot="' + id + '"]');
+    if (w && foot) foot.innerHTML = w.taken ? takenActs(w.it) : postActs(w.it);
   }
-  function postItem(id) { return ((state.posts && state.posts.items) || []).filter(function (x) { return x.id === id; })[0] || null; }
+  /* an edit by id: in the bank (items) or taken by this page or another (taken) */
+  function postWhere(id) {
+    var p = state.posts || {}, a = (p.items || []).filter(function (x) { return x.id === id; })[0];
+    if (a) return { it: a, taken: false };
+    var b = (p.taken || []).filter(function (x) { return x.id === id; })[0];
+    return b ? { it: b, taken: true } : null;
+  }
+  function postItem(id) { var w = postWhere(id); return w ? w.it : null; }
   function postErr(id, text) { var p = document.querySelector('[data-perr="' + id + '"]'); if (p) { p.hidden = !text; p.textContent = text || ""; } }
+  /* Take it (5 Dec 2026): POST posts/take {name, page, by}. It leaves the bank for everyone at once; the answer's post
+     goes under "Taken, not saved yet" (the bank's list no longer has it) and the download starts. Someone faster: the
+     card goes, with their name. The sample takes nothing and downloads nothing. */
+  function take(id) {
+    var it = postItem(id);
+    if (!it || state.taking[id]) return Promise.resolve(false);
+    var by = poster(), page = pageFor(state.posts, it);
+    if (!by) { postErr(id, "Pick who is posting first (above the edits)."); return Promise.resolve(false); }
+    if (!page) { postErr(id, "Pick the page it's for."); return Promise.resolve(false); }
+    state.taking[id] = 1; state.readyMsg = ""; postErr(id, ""); patchPost(id);
+    return post("posts/take", { name: id, page: page, by: by }).then(function (res) {
+      delete state.taking[id];
+      var j = (res && res.j) || {};
+      if (j.sample) { patchPost(id); postErr(id, "Sample: nothing is taken, and there is no video to download."); return false; }
+      if (res && res.s === 200 && j.ok) {
+        var p = state.posts, tk = j.post || it, at = j.taken || {};
+        var row = {}; Object.keys(tk).forEach(function (k) { row[k] = tk[k]; });
+        row.page = row.page || at.page || page; row.pageName = row.pageName || at.pageName || ""; row.by = row.by || at.by || by; row.takenAt = row.takenAt || at.at || Date.now(); row.state = "taken";
+        if (!row.presetName) row.presetName = it.presetName;
+        p.items = (p.items || []).filter(function (x) { return x.id !== id; });
+        p.taken = [row].concat((p.taken || []).filter(function (x) { return x.id !== id; }));
+        var card = $("post-" + id), fold = window.HQMotion && window.HQMotion.done && card ? window.HQMotion.done(card) : Promise.resolve();
+        return Promise.resolve(fold).then(function () {
+          state.arrive = id; drawReady();
+          download(id);
+          var el = $("post-" + id); if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: "center" }); } catch (e) {} }
+          return true;
+        });
+      }
+      if (res && res.s === 409 && (j.code === "taken" || j.code === "gone")) {
+        state.posts.items = (state.posts.items || []).filter(function (x) { return x.id !== id; });
+        state.readyMsg = j.error || "Someone just took that one."; drawReady(); loadPosts(); return false;
+      }
+      if (res && res.s === 409 && j.code === "unsorted") { state.readyMsg = j.error || "Move it into a style first."; state.posts = null; loadPosts(); drawReady(); return false; }
+      patchPost(id); postErr(id, j.error || "Couldn't take it. Nothing changed."); return false;
+    }, function () { delete state.taking[id]; patchPost(id); postErr(id, "No connection. Nothing changed."); return false; });
+  }
+  /* Put it back (an admin): a taken edit goes back in its bank, for a download that failed or was abandoned */
+  function putBack(id) {
+    state.pbArm = "";
+    if (sample()) { redrawHere(); postErr(id, "Sample: nothing is saved."); return Promise.resolve(false); }
+    return post("posts/putback", { name: id }).then(function (res) {
+      var j = (res && res.j) || {};
+      if (res && res.s === 200 && j.ok) {
+        delete state.dl[id]; state.readyMsg = "";
+        state.posts = null; loadPosts(); if (state.track) loadTracking(); redrawHere(); return true;
+      }
+      redrawHere(); postErr(id, j.error || "Couldn't put it back. Nothing changed."); return false;
+    }, function () { redrawHere(); postErr(id, "No connection. Nothing changed."); return false; });
+  }
+  /* an Unsorted edit moves into a style's bank */
+  function sortPost(id) {
+    var preset = state.sortPick[id];
+    if (!preset) { postErr(id, "Pick the style it belongs to."); return Promise.resolve(false); }
+    if (sample()) { postErr(id, "Sample: nothing is saved."); return Promise.resolve(false); }
+    state.taking[id] = 1; patchPost(id);
+    return post("posts/sort", { name: id, preset: preset }).then(function (res) {
+      delete state.taking[id];
+      if (res && res.s === 200 && res.j && res.j.ok) { state.bank = preset; state.posts = null; loadPosts(); drawReady(); return true; }
+      patchPost(id); postErr(id, (res && res.j && res.j.error) || "Couldn't move it. Nothing changed."); return false;
+    }, function () { delete state.taking[id]; patchPost(id); postErr(id, "No connection. Nothing changed."); return false; });
+  }
+  /* Ready to post or Posted, whichever is on screen */
+  function redrawHere() { if (state.sub === "ready") drawReady(); else if (state.sub === "posted") drawMain(); }
   function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
   /* one 401 is retried once after 600 ms, like HQ.getJSON: a phone sometimes drops the cookie on a single call */
   function fetchPiece(id, i, tries, re401) {
@@ -677,22 +982,33 @@
       plain();
     });
   }
+  /* Saved to your phone? Yes: from the download's question, or straight from "Taken, not saved yet" (a page that was
+     reloaded, or another device, says Yes without downloading the whole file again; 5 Dec 2026) */
   function confirmSaved(id) {
-    var d = state.dl[id];
-    if (!d) return;
+    var d = state.dl[id], fresh = !d;
+    if (fresh) d = state.dl[id] = { phase: "ask" };
     var it = postItem(id);
-    if (sample()) { postErr(id, "Sample: nothing is saved."); return; }
+    if (sample()) { if (fresh) delete state.dl[id]; patchPost(id); postErr(id, "Sample: nothing is saved."); return; }
     d.busy = true; patchPost(id);
     post("posts/confirm", { name: id }).then(function (res) {
       if (res && res.s === 200 && res.j && res.j.ok) {
         state.dl[id] = { phase: "saved", undoUntil: res.j.undoUntil || Date.now() + 120000, line: it ? [it.title, it.line].filter(Boolean).join(" · ") : "" };
         drawReady();
-        setTimeout(function () { var x = state.dl[id]; if (x && x.phase === "saved" && Date.now() >= x.undoUntil) { if (state.posts && state.posts.items) state.posts.items = state.posts.items.filter(function (p) { return p.id !== id; }); delete state.dl[id]; if (state.sub === "ready") drawReady(); } }, (res.j.undoUntil || Date.now() + 120000) - Date.now() + 500);
+        setTimeout(function () {
+          var x = state.dl[id];
+          if (x && x.phase === "saved" && Date.now() >= x.undoUntil) {
+            ["items", "taken"].forEach(function (k) { if (state.posts && state.posts[k]) state.posts[k] = state.posts[k].filter(function (p) { return p.id !== id; }); });
+            delete state.dl[id]; if (state.sub === "ready") drawReady();
+          }
+        }, (res.j.undoUntil || Date.now() + 120000) - Date.now() + 500);
         return;
       }
-      d.busy = false; patchPost(id); postErr(id, (res && res.j && res.j.error) || "Couldn't save that. Nothing changed.");
-    }, function () { d.busy = false; patchPost(id); postErr(id, "No connection. Nothing changed."); });
+      if (fresh) delete state.dl[id]; else d.busy = false;
+      patchPost(id); postErr(id, (res && res.j && res.j.error) || "Couldn't save that. Nothing changed.");
+      if (res && res.j && res.j.code === "take-first") { state.posts = null; loadPosts(); }
+    }, function () { if (fresh) delete state.dl[id]; else d.busy = false; patchPost(id); postErr(id, "No connection. Nothing changed."); });
   }
+  /* Undo "Saved": back under "Taken, not saved yet" */
   function undoSaved(id) {
     var d = state.dl[id];
     if (!d) return;
@@ -701,6 +1017,242 @@
       if (res && res.s === 200 && res.j && res.j.ok) { delete state.dl[id]; state.posts = null; loadPosts(); drawReady(); return; }
       d.busy = false; d.err = (res && res.j && res.j.error) || "Couldn't undo."; drawReady();
     }, function () { d.busy = false; d.err = "No connection. Nothing changed."; drawReady(); });
+  }
+
+  /* ---------- Posted (5 Dec 2026): every take per page, and whether the bots saw it posted ---------- */
+  function loadTracking() {
+    once("tracking").then(function (res) {
+      if (res && res.s === 200 && res.j && Array.isArray(res.j.pages)) state.track = res.j;
+      else if (!state.track || state.track.error) state.track = { error: (res && res.j && res.j.error) || "Couldn't read Posted." };
+      var top = $("edTop"); if (top) top.innerHTML = topHtml();
+      if (state.sub === "posted") drawMain();
+    }, function () { if (!state.track) { state.track = { error: "No connection. Try again in a moment." }; if (state.sub === "posted") drawMain(); } });
+  }
+  function mainHtml() {
+    var ov = state.overview, s = state.sub;
+    return s === "review" ? reviewHtml() : s === "ready" ? readyHtml() : s === "posted" ? trackingHtml(state.track) : s === "setup" ? setupHtml(state.setup, ov) : s === "make" ? makeHtml(ov) : jobsHtml(ov);
+  }
+  function drawMain() { var m = $("edMain"); if (m) m.innerHTML = mainHtml(); }
+  var PLATS = [["tiktok", "TikTok"], ["instagram", "Instagram"]];
+  var TALLY = [["missing", "Red"], ["downloaded", "Downloaded"], ["posted", "Posted"], ["day", "Posted that day"], ["nohandle", "No handle"]];
+  function dayShift(day, n) { var d = new Date(day + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function dayWord(day) { var d = new Date(day + "T12:00:00Z"); return isNaN(d.getTime()) ? day : DAYS[d.getUTCDay()] + " " + d.getUTCDate() + " " + MONTHS[d.getUTCMonth()]; }
+  /* "Kevin checked TikTok today 10:12: nothing posted" (the latest look per platform) */
+  function checkLine(pg, t) {
+    return PLATS.filter(function (x) { return pg[x[0]]; }).map(function (x) {
+      var c = pg.checks && pg.checks[x[0]];
+      if (!c) return "Nobody has checked " + x[1] + " yet";
+      var when2 = c.day === t.today ? "today " + hm(c.at) : c.day === dayShift(t.today, -1) ? "yesterday" : dayWord(c.day);
+      return (c.bot || "A bot") + " checked " + x[1] + " " + when2 + ": " + (c.match === "exact" ? "matched a video" : c.match === "day" ? "the page posted" : "nothing posted");
+    }).join(" · ");
+  }
+  var PICON = { posted: "✓", day: "◐", missing: "!", waiting: "·" };
+  function trackItem(it) {
+    var plats = it.platforms || {}, keys = PLATS.filter(function (x) { return plats[x[0]]; });
+    var post2 = it.postState === "taken" ? " · not saved yet" : /^(confirming|finishing|used)$/.test(it.postState || "") ? " · saved" : "";
+    var h = '<article class="edtrk s-' + esc(it.state) + '"><div class="edtrkh"><p class="edtrkt"><b>' + esc(it.title) + "</b>" + (it.line ? " · " + esc(it.line) : "") + " " + styleTag(it.presetName) + "</p>" +
+      '<span class="edpill s-' + esc(it.state) + '">' + esc(it.words) + "</span></div>" +
+      '<p class="dmeta">Taken by ' + esc(it.by) + " · " + esc(takenWhen(it.at)) + post2 + "</p>";
+    if (keys.length) h += '<ul class="edplats">' + keys.map(function (x) {
+      var pl = plats[x[0]], link = pl.state === "posted" && /^https:\/\//.test(pl.url || "") ? ' <a href="' + esc(pl.url) + '" target="_blank" rel="noopener noreferrer">Open ↗</a>' : "";
+      return '<li class="edplat p-' + esc(pl.state) + '"><span class="edpi" aria-hidden="true">' + (PICON[pl.state] || "·") + "</span><span>" + esc(pl.words) + link + "</span></li>";
+    }).join("") + "</ul>";
+    if (it.canPutBack) h += state.pbArm === it.edit ? backAsk(it.edit, it.presetName) : '<div class="edacts one"><button type="button" class="copybtn" data-pback="' + esc(it.edit) + '">Put it back</button></div>';
+    return h + '<p class="ferr" data-perr="' + esc(it.edit) + '" hidden></p></article>';
+  }
+  function trackingHtml(t) {
+    if (!t) return '<p class="ednote">Loading…</p>';
+    if (t.error) return '<p class="ednote edwarn">' + esc(t.error) + "</p>";
+    var c = t.counts || {};
+    var h = '<p class="edhead">Every edit taken for a page in the last ' + esc(t.days || 30) + " days, and whether Kevin (TikTok) or Steve (Instagram) saw it posted. Red: nothing seen 48 h after it was taken.</p>";
+    var tally = TALLY.filter(function (x) { return Number(c[x[0]]) > 0; });
+    if (tally.length) h += '<div class="edtally">' + tally.map(function (x) { return '<span class="edtl s-' + x[0] + '"><b>' + esc(c[x[0]]) + "</b> " + x[1] + "</span>"; }).join("") + "</div>";
+    var pages = t.pages || [];
+    if (!pages.length) return h + '<div class="wscard"><p>No pages yet. Add your first fan page in Set up.</p><button type="button" class="copybtn" data-esub="setup">Set up</button></div>';
+    return h + pages.map(function (pg) {
+      var hand = PLATS.filter(function (x) { return pg[x[0]]; }).map(function (x) { return x[1] + " @" + esc(pg[x[0]]); });
+      var cl = checkLine(pg, t);
+      return '<section class="wscard edtrkpage"><h3>' + esc(pg.name) + (pg.retired ? ' <span class="edret">retired</span>' : "") + "</h3>" +
+        '<p class="dmeta">' + (hand.length ? hand.join(" · ") : "No handle yet") + (pg.runBy ? " · run by " + esc(pg.runBy) : "") + "</p>" +
+        (cl ? '<p class="edchecks">' + esc(cl) + "</p>" : "") +
+        ((pg.items || []).length ? '<div class="edtrks">' + pg.items.map(trackItem).join("") + "</div>" : '<p class="dnone">Nothing taken for this page in the last ' + esc(t.days || 30) + " days.</p>") + "</section>";
+    }).join("");
+  }
+
+  /* ---------- Set up (5 Dec 2026): styles and pages ---------- */
+  function loadSetup() {
+    once("setup").then(function (res) {
+      if (res && res.s === 200 && res.j && Array.isArray(res.j.presets)) state.setup = res.j;
+      else if (!state.setup || state.setup.error) state.setup = { error: (res && res.j && res.j.error) || "Couldn't read the styles and pages." };
+      /* a form being typed in is never drawn again under the thumb */
+      if (state.sub === "setup" && !state.sf && !state.pf) drawMain();
+    }, function () { if (!state.setup) { state.setup = { error: "No connection. Try again in a moment." }; if (state.sub === "setup") drawMain(); } });
+  }
+  function clampThr(v, dflt) { var n = parseInt(v, 10); return isNaN(n) ? (dflt == null ? 5 : dflt) : Math.max(0, Math.min(100, n)); }
+  /* The style form's model: the family's edit styles only, and only the options the edit style shows (Make's own
+     lists and wording). Pure. */
+  function styleModel(ov, su, sf) {
+    ov = ov || {}; su = su || {}; sf = sf || {};
+    var fam = (su.families || []).filter(function (f) { return f.key === sf.family; })[0] || { key: sf.family, label: "", editStyles: [] };
+    var moods = ov.moods || [], genres = ov.genres || [], can = (ov.worker && ov.worker.styles) || [];
+    var mood = keyIn(moods, sf.mood) ? sf.mood : "", genre = keyIn(genres, sf.genre) ? sf.genre : "";
+    var styles = (ov.editStyles || []).filter(function (es) { return (fam.editStyles || []).indexOf(es.key) >= 0 && (!genre || (es.genres || []).indexOf(genre) >= 0); }).map(function (es) {
+      var why = mood && (es.moods || []).indexOf(mood) < 0 ? (es.short || es.label) + " isn't made for a " + mood + " mood" : "";
+      return { key: es.key, label: es.label, short: es.short || es.label, hint: es.hint || "", options: es.options || [], styles: es.styles || [], ok: !why, why: why, soon: !!es.needsWorker && can.indexOf(es.needsWorker) < 0 };
+    });
+    var es = styles.filter(function (x) { return x.key === sf.style && x.ok; })[0] || null;
+    var look = LOOKS.some(function (l) { return l[0] === sf.look; }) ? sf.look : "dialogue";
+    var caps = ov.captions || [], caption = keyIn(caps, sf.caption) ? sf.caption : (caps[0] && caps[0].key) || "lyrics";
+    var name = String(sf.name || "").replace(/\s+/g, " ").trim();
+    var threshold = clampThr(sf.threshold, su.defaultThreshold == null ? 5 : su.defaultThreshold);
+    var missing = name.length < 2 ? "Name it" : !mood ? "Pick a mood" : !genre ? "Pick a genre" : !es ? "Pick an edit style" : "";
+    return { family: fam, moods: moods, mood: mood, genres: genres, genre: genre, styles: styles, es: es, look: look, caption: caption, couple: sf.couple !== false, name: name, threshold: threshold, missing: missing };
+  }
+  /* POST presets {id?, family, name, fields, threshold}: fields = exactly Make's options for that edit style */
+  function styleBody(ov, su, sf) {
+    var m = styleModel(ov, su, sf), f = { mood: m.mood, genre: m.genre, editStyle: m.es ? m.es.key : "" };
+    var o = (m.es && m.es.options) || [];
+    f.styles = m.es && m.es.key === "dialogue" ? lookStyles(m.look) : ((m.es && m.es.styles) || []).slice(0, 1);
+    if (o.indexOf("caption") >= 0) f.caption = m.caption;
+    f.couple = m.couple;
+    var b = { family: m.family.key, name: m.name, fields: f, threshold: m.threshold };
+    if (sf && sf.id) b.id = sf.id;
+    return b;
+  }
+  /* POST pages {id?, family, name, tiktok, instagram, runBy} (a leading @ is fine: the server drops it) */
+  function pageBody(pf) {
+    pf = pf || {};
+    var t = function (v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); };
+    var b = { family: pf.family, name: t(pf.name), tiktok: t(pf.tiktok).replace(/\s/g, ""), instagram: t(pf.instagram).replace(/\s/g, ""), runBy: t(pf.runBy) };
+    if (pf.id) b.id = pf.id;
+    return b;
+  }
+  function styleFromPreset(p) {
+    var f = p.fields || {};
+    return { id: p.id, family: p.family, name: p.name, mood: f.mood, genre: f.genre, style: f.editStyle, look: lookOf(f.styles), caption: f.caption, couple: f.couple !== false, threshold: p.threshold };
+  }
+  function pageFromPage(p) { return { id: p.id, family: p.family, name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", runBy: p.runBy || "" }; }
+  function suActs(kind, x) {
+    var key = kind + ":" + x.id, id = esc(key);
+    if (x.retired) return '<div class="edacts one"><button type="button" class="copybtn" data-suback="' + id + '">Bring back</button></div>';
+    if (state.suArm === key) return '<p class="edq">' + (kind === "s" ? "Retire " + esc(x.name) + "? Make stops offering it; edits already in its bank can still be taken." : "Retire " + esc(x.name) + "? It stops getting edits; what it already took stays in Posted.") + "</p>" +
+      '<div class="edacts"><button type="button" class="edno" data-suretireyes="' + id + '">Retire</button><button type="button" class="copybtn" data-suretireno="1">Keep it</button></div>';
+    return '<div class="edacts"><button type="button" class="copybtn" data-suedit="' + id + '">Edit</button><button type="button" class="copybtn" data-suretire="' + id + '">Retire</button></div>';
+  }
+  function styleCard(p) {
+    var thr = Number(p.threshold) || 0;
+    return '<article class="edsucard' + (p.low ? " low" : "") + (p.retired ? " retired" : "") + '"><p class="edsuh"><b>' + esc(p.name) + "</b>" + (p.low ? '<i class="edlowpill">low</i>' : "") + "</p>" +
+      '<p class="edsul">' + esc(p.line || "") + '</p><p class="dmeta">' + esc(Number(p.ready) || 0) + " ready · " + (thr > 0 ? "Low under " + thr : "Never warns") + "</p>" + suActs("s", p) + "</article>";
+  }
+  function pageCard(p, famLabel) {
+    return '<article class="edsucard' + (p.retired ? " retired" : "") + '"><p class="edsuh"><b>' + esc(p.name) + '</b><span class="edfamtag">' + esc(famLabel) + "</span></p>" +
+      '<p class="edsul">' + (p.tiktok ? "TikTok @" + esc(p.tiktok) : "No TikTok") + " · " + (p.instagram ? "Instagram @" + esc(p.instagram) : "No Instagram") + "</p>" +
+      '<p class="dmeta">' + (p.runBy ? "Run by " + esc(p.runBy) : "Nobody named to run it") + "</p>" + suActs("p", p) + "</article>";
+  }
+  function formErr() { return '<p class="ferr" id="edSuErr"' + (state.suErr ? ">" + esc(state.suErr) : " hidden>") + "</p>"; }
+  function styleFormHtml(ov, su) {
+    var sf = state.sf, m = styleModel(ov, su, sf), was = sf.id ? ((su.presets || []).filter(function (p) { return p.id === sf.id; })[0] || {}).name : "";
+    var h = '<form class="wscard edsuform" id="edStyleForm" novalidate><h4>' + (sf.id ? "Edit " + esc(was || "the style") : "New " + esc(m.family.label || "") + " style") + "</h4>";
+    h += '<label>Name<input name="sfname" maxlength="40" autocomplete="off" value="' + esc(sf.name || "") + '" placeholder="e.g. ' + esc((m.family.label || "Style") + " " + (((su.presets || []).filter(function (p) { return p.family === sf.family; }).length) + 1)) + '"></label>';
+    h += '<p class="edlab">Mood</p><div class="edtiles">' + m.moods.map(function (x) {
+      return '<label class="edtile' + (x.key === m.mood ? " on" : "") + '">' + radio("sfmood", x.key, x.key === m.mood) + "<b>" + esc(x.label) + "</b>" + (x.hint ? "<small>" + esc(x.hint) + "</small>" : "") + "</label>";
+    }).join("") + "</div>";
+    h += '<p class="edlab">Genre</p><div class="edchips">' + m.genres.map(function (g) {
+      return '<label class="edchip' + (g.key === m.genre ? " on" : "") + '">' + radio("sfgenre", g.key, g.key === m.genre) + "<span>" + esc(g.label) + "</span></label>";
+    }).join("") + "</div>";
+    h += '<p class="edlab">Edit style</p><div class="edstyles">' + m.styles.map(function (s) {
+      if (!s.ok) return '<p class="edstyle off" aria-disabled="true"><b>' + esc(s.label) + '</b><small class="edwhy">' + esc(s.why) + "</small></p>";
+      return '<label class="edstyle' + (m.es && s.key === m.es.key ? " on" : "") + '">' + radio("sfstyle", s.key, !!m.es && s.key === m.es.key) + "<b>" + esc(s.label) + "</b><small>" + esc(s.hint) + "</small>" + (s.soon ? '<small class="edsoonpill">The Mac mini can\'t make it yet</small>' : "") + "</label>";
+    }).join("") + "</div>";
+    if (m.es) {
+      var o = m.es.options;
+      if (o.indexOf("look") >= 0) h += '<p class="edlab">Look</p>' + seg("sflook", LOOKS, m.look) + '<p class="ednote edsmall">' + esc(LOOKS.filter(function (l) { return l[0] === m.look; })[0][2]) + ".</p>";
+      if (o.indexOf("caption") >= 0) h += '<p class="edlab">Captions</p>' + seg("sfcaption", (ov.captions || []).map(function (c) { return [c.key, c.label]; }), m.caption);
+      if (o.indexOf("couple") >= 0) h += '<label class="edcheck"><input type="checkbox" name="sfcouple"' + (m.couple ? " checked" : "") + "><span>Couple only</span></label>";
+    }
+    h += '<p class="edlab">Low-stock warning</p><div class="edstep"><button type="button" class="edround" data-sfthr="-1" aria-label="One fewer">−</button><output class="ednum">' + m.threshold + '</output><button type="button" class="edround" data-sfthr="1" aria-label="One more">+</button></div>' +
+      '<p class="ednote edsmall">' + (m.threshold ? "HQ warns when fewer than " + m.threshold + " are ready." : "Never warns.") + "</p>";
+    return h + formErr() + '<div class="edacts"><button type="submit" class="edok"' + (state.suBusy ? " disabled" : "") + ">" + esc(state.suBusy ? "Saving…" : m.missing || "Save style") + '</button><button type="button" class="copybtn" data-sucancel="1">Cancel</button></div></form>';
+  }
+  function pageFormHtml(su) {
+    var pf = state.pf, fams = su.families || [], fam = fams.filter(function (f) { return f.key === pf.family; })[0] || {};
+    var was = pf.id ? ((su.pages || []).filter(function (p) { return p.id === pf.id; })[0] || {}).name : "";
+    var h = '<form class="wscard edsuform" id="edPageForm" novalidate><h4>' + (pf.id ? "Edit " + esc(was || "the page") : "New page") + "</h4>";
+    if (!pf.id && fams.length > 1) h += '<p class="edlab">Family</p>' + seg("pffamily", fams.map(function (f) { return [f.key, f.label]; }), pf.family);
+    else h += '<p class="dmeta">Family: <b>' + esc(fam.label || "") + "</b>" + (pf.id ? " (a page stays in its family)" : "") + "</p>";
+    h += '<label>Page name<input name="pfname" maxlength="40" autocomplete="off" value="' + esc(pf.name || "") + '" placeholder="The page\'s name"></label>';
+    h += '<label>TikTok handle<input name="pftiktok" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.tiktok || "") + '" placeholder="e.g. example_page"></label>';
+    h += '<label>Instagram handle<input name="pfinstagram" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.instagram || "") + '" placeholder="e.g. example_page"></label>';
+    h += '<p class="ednote edsmall">Leave one empty if the page isn\'t on that app. The same video goes to both, each with its own description.</p>';
+    h += '<label>Run by<input name="pfrunby" maxlength="40" autocomplete="off" list="edPosters" value="' + esc(pf.runBy || "") + '" placeholder="Luke"></label><datalist id="edPosters">' + ((su.posters || []).map(function (n) { return '<option value="' + esc(n) + '">'; }).join("")) + "</datalist>";
+    var b = pageBody(pf), missing = b.name.length < 2 ? "Name it" : "";
+    return h + formErr() + '<div class="edacts"><button type="submit" class="edok"' + (state.suBusy ? " disabled" : "") + ">" + esc(state.suBusy ? "Saving…" : missing || "Save page") + '</button><button type="button" class="copybtn" data-sucancel="1">Cancel</button></div></form>';
+  }
+  function setupHtml(su, ov) {
+    if (!su) return '<p class="ednote">Loading…</p>';
+    if (su.error) return '<p class="ednote edwarn">' + esc(su.error) + "</p>";
+    var fams = su.families || [], presets = su.presets || [], pages = su.pages || [], h = "";
+    if (state.suMsg) h += '<p class="ednote' + (state.suMsg.err ? " edwarn" : " edok2") + '" role="status">' + esc(state.suMsg.text) + "</p>";
+    var busy = !!(state.sf || state.pf);
+    h += '<section class="wscard edsu"><h3>Styles</h3><p class="ednote">A style is a saved set of Make\'s options. Make fills one style at a time, and its edits get their own bank in Ready to post.</p>';
+    fams.forEach(function (f) {
+      var live = presets.filter(function (p) { return p.family === f.key && !p.retired; }), old = presets.filter(function (p) { return p.family === f.key && p.retired; });
+      h += '<h4 class="edfam">' + esc(f.label) + "</h4>";
+      if (state.sf && !state.sf.id && state.sf.family === f.key) h += styleFormHtml(ov, su);
+      h += live.map(function (p) { return state.sf && state.sf.id === p.id ? styleFormHtml(ov, su) : styleCard(p); }).join("");
+      if (!live.length && !(state.sf && state.sf.family === f.key)) h += '<p class="dnone">No ' + esc(f.label) + " style yet.</p>";
+      if (!busy) h += '<button type="button" class="copybtn edadd" data-sunew="s:' + esc(f.key) + '">+ New style</button>';
+      if (old.length) h += '<details class="fold edretired"><summary>Retired styles · ' + old.length + "</summary>" + old.map(styleCard).join("") + "</details>";
+    });
+    h += "</section>";
+    var label = function (k) { var f = fams.filter(function (x) { return x.key === k; })[0]; return f ? f.label : k; };
+    var livePg = pages.filter(function (p) { return !p.retired; }), oldPg = pages.filter(function (p) { return p.retired; });
+    h += '<section class="wscard edsu"><h3>Pages</h3><p class="ednote">One fan page: a TikTok and/or an Instagram account posting the same videos. A page only gets edits from its own family. Kevin checks TikTok, Steve checks Instagram.</p>';
+    if (state.pf && !state.pf.id) h += pageFormHtml(su);
+    h += livePg.map(function (p) { return state.pf && state.pf.id === p.id ? pageFormHtml(su) : pageCard(p, label(p.family)); }).join("");
+    if (!livePg.length && !(state.pf && !state.pf.id)) h += '<p class="dnone">No page yet. Add your first one: its name and its handles.</p>';
+    if (!busy && fams.length) h += '<button type="button" class="copybtn edadd" data-sunew="p:' + esc(fams[0].key) + '">+ New page</button>';
+    if (oldPg.length) h += '<details class="fold edretired"><summary>Retired pages · ' + oldPg.length + "</summary>" + oldPg.map(function (p) { return pageCard(p, label(p.family)); }).join("") + "</details>";
+    return h + "</section>";
+  }
+  /* after a style or page changed: Set up, Make's styles (the overview) and the banks read again */
+  function afterSetup() {
+    state.setup = state.setup && !state.setup.error ? state.setup : null;
+    loadSetup();
+    once("overview").then(function (res) { if (res && res.s === 200 && res.j && !res.j.error) { state.overview = res.j; var top = $("edTop"); if (top) top.innerHTML = topHtml(); } }, function () {});
+    loadPosts();
+  }
+  function setupDone(text) { state.sf = null; state.pf = null; state.suErr = ""; state.suArm = ""; state.suMsg = { text: text }; drawMain(); afterSetup(); }
+  function saveForm(kind) {
+    var ov = state.overview, su = state.setup;
+    if (!su || state.suBusy) return Promise.resolve(false);
+    var body, path;
+    if (kind === "style") {
+      var m = styleModel(ov, su, state.sf);
+      if (m.missing) { state.suErr = m.missing + " first."; drawMain(); return Promise.resolve(false); }
+      body = styleBody(ov, su, state.sf); path = "presets";
+    } else {
+      body = pageBody(state.pf); path = "pages";
+      if (body.name.length < 2) { state.suErr = "Give the page a name first."; drawMain(); return Promise.resolve(false); }
+    }
+    if (sample()) { state.suErr = "Sample: nothing is saved."; drawMain(); return Promise.resolve(false); }
+    state.suBusy = true; state.suErr = ""; drawMain();
+    return post(path, body).then(function (res) {
+      state.suBusy = false;
+      if (res && res.s === 200 && res.j && res.j.ok) { setupDone("Saved " + body.name + "."); return true; }
+      state.suErr = (res && res.j && res.j.error) || "Couldn't save that. Nothing changed."; drawMain(); return false;
+    }, function () { state.suBusy = false; state.suErr = "No connection. Nothing changed."; drawMain(); return false; });
+  }
+  /* retire or bring back: key "s:<id>" (a style) or "p:<id>" (a page) */
+  function retire(key, retired) {
+    var kind = key.slice(0, 1), id = key.slice(2);
+    state.suArm = "";
+    if (sample()) { state.suMsg = { err: true, text: "Sample: nothing is saved." }; drawMain(); return Promise.resolve(false); }
+    return post(kind === "s" ? "presets/retire" : "pages/retire", { id: id, retired: retired }).then(function (res) {
+      var x = res && res.j && (res.j.preset || res.j.page);
+      if (res && res.s === 200 && res.j && res.j.ok) { setupDone((x && x.name ? x.name : "It") + (retired ? " is retired." : " is back.")); return true; }
+      state.suMsg = { err: true, text: (res && res.j && res.j.error) || "Couldn't change that. Nothing changed." }; drawMain(); return false;
+    }, function () { state.suMsg = { err: true, text: "No connection. Nothing changed." }; drawMain(); return false; });
   }
 
   /* ---------- videos: play what's on screen, muted; tap for sound ---------- */
@@ -779,7 +1331,8 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]");
+    var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
+      "[data-elowmake],[data-pbank],[data-pposter],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]");
     if (!t) return;
     if (t.hasAttribute("data-ft")) {
       state.tab = t.getAttribute("data-ft") === "edits" ? "edits" : "farm";
@@ -793,6 +1346,41 @@
       draw(); loadSub(); return;
     }
     if (t.hasAttribute("data-etap")) { toggleSound(t.getAttribute("data-etap")); return; }
+    /* 5 Dec 2026 (style banks) */
+    if (t.hasAttribute("data-elowmake")) { makeMore(t.getAttribute("data-elowmake")); return; }
+    if (t.hasAttribute("data-pbank")) { var nb = t.getAttribute("data-pbank"); state.swap = nb !== state.bank; state.bank = nb; state.readyMsg = ""; tap(); drawReady(); return; }
+    if (t.hasAttribute("data-pposter")) { setPoster(t.getAttribute("data-pposter")); tap(); drawReady(); return; }
+    if (t.hasAttribute("data-ptake")) { take(t.getAttribute("data-ptake")); return; }
+    if (t.hasAttribute("data-pback")) { state.pbArm = t.getAttribute("data-pback"); redrawHere(); return; }
+    if (t.hasAttribute("data-pbackno")) { state.pbArm = ""; redrawHere(); return; }
+    if (t.hasAttribute("data-pbackyes")) { putBack(t.getAttribute("data-pbackyes")); return; }
+    if (t.hasAttribute("data-psort")) { sortPost(t.getAttribute("data-psort")); return; }
+    if (t.hasAttribute("data-sunew")) {
+      var nk = t.getAttribute("data-sunew"), fam = nk.slice(2);
+      state.suMsg = null; state.suErr = "";
+      if (nk.charAt(0) === "s") state.sf = { family: fam, couple: true, threshold: (state.setup && state.setup.defaultThreshold) || 5 };
+      else state.pf = { family: fam, runBy: poster() };
+      drawMain();
+      var first = document.querySelector("#edStyleForm input[name=sfname], #edPageForm input[name=pfname]"); if (first && first.focus) first.focus();
+      return;
+    }
+    if (t.hasAttribute("data-suedit")) {
+      var ek = t.getAttribute("data-suedit"), eid = ek.slice(2), su = state.setup || {};
+      state.suMsg = null; state.suErr = ""; state.suArm = "";
+      if (ek.charAt(0) === "s") { var pr = (su.presets || []).filter(function (x) { return x.id === eid; })[0]; if (pr) state.sf = styleFromPreset(pr); }
+      else { var pg = (su.pages || []).filter(function (x) { return x.id === eid; })[0]; if (pg) state.pf = pageFromPage(pg); }
+      drawMain(); return;
+    }
+    if (t.hasAttribute("data-suretire")) { state.suArm = t.getAttribute("data-suretire"); drawMain(); return; }
+    if (t.hasAttribute("data-suretireno")) { state.suArm = ""; drawMain(); return; }
+    if (t.hasAttribute("data-suretireyes")) { retire(t.getAttribute("data-suretireyes"), true); return; }
+    if (t.hasAttribute("data-suback")) { retire(t.getAttribute("data-suback"), false); return; }
+    if (t.hasAttribute("data-sucancel")) { state.sf = null; state.pf = null; state.suErr = ""; drawMain(); return; }
+    if (t.hasAttribute("data-sfthr")) {
+      if (!state.sf) return;
+      var m0 = styleModel(state.overview, state.setup, state.sf);
+      state.sf.threshold = clampThr(m0.threshold + parseInt(t.getAttribute("data-sfthr"), 10), 5); tap(); redrawForm("[data-sfthr=\"" + t.getAttribute("data-sfthr") + "\"]"); return;
+    }
     /* Make (3 Dec 2026): reopen an answered section, say why a grey choice can't be picked, How many, Same as last */
     if (t.hasAttribute("data-mkopen") || t.hasAttribute("data-mkwhy") || t.hasAttribute("data-mkn") || t.hasAttribute("data-mkset") || t.hasAttribute("data-mklast")) {
       var ov = state.overview, mk = state.mk || (state.mk = {});
@@ -862,14 +1450,50 @@
       }, function () { showErr(uid, "No connection. Nothing changed."); t.disabled = false; });
     }
   });
+  /* 5 Dec 2026: "Make more" on a low-stock line: Make, on that style */
+  function makeMore(id) {
+    state.sub = "make"; try { localStorage.setItem(SUB_KEY, "make"); } catch (e) {}
+    var mk = state.mk || (state.mk = {});
+    if (state.overview) pick(state.overview, mk, "preset", id); else mk.preset = id;
+    mk.open = ""; state.mkMsg = null; draw(); loadSub();
+  }
+  /* Set up's forms: draw again after a pick, the focus back on the same control */
+  function redrawForm(sel) {
+    var a = document.activeElement, keep = sel || (a && a.name ? '[name="' + a.name + '"]' + (a.type === "radio" ? '[value="' + a.value + '"]' : "") : "");
+    drawMain();
+    var f = keep && document.querySelector("#edMain " + keep);
+    if (f && f.focus) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
+  }
+  /* typing in Set up's forms is kept as it goes (never drawn again under the thumb); the save button follows the name */
+  document.addEventListener("input", function (ev) {
+    var t = ev.target;
+    if (!t || !t.name || !(t.closest && t.closest("#edStyleForm, #edPageForm"))) return;
+    if (t.name === "sfname" && state.sf) state.sf.name = t.value;
+    var pmap = { pfname: "name", pftiktok: "tiktok", pfinstagram: "instagram", pfrunby: "runBy" };
+    if (pmap[t.name] && state.pf) state.pf[pmap[t.name]] = t.value;
+    var btn = document.querySelector("#edMain .edsuform button[type=submit]");
+    if (btn && !state.suBusy) {
+      var miss = state.sf ? styleModel(state.overview, state.setup, state.sf).missing : pageBody(state.pf).name.length < 2 ? "Name it" : "";
+      btn.textContent = miss || (state.sf ? "Save style" : "Save page");
+    }
+  });
   /* Make: every pick draws Make again (the folding, the greyed songs, the bar); the real inputs stay the controls */
   document.addEventListener("change", function (ev) {
     var t = ev.target;
+    /* 5 Dec 2026: Ready to post's page and style pickers; Set up's choices */
+    if (t && t.hasAttribute && t.hasAttribute("data-ppage")) { state.pick[t.getAttribute("data-ppage")] = t.value; postErr(t.getAttribute("data-ppage"), ""); return; }
+    if (t && t.hasAttribute && t.hasAttribute("data-psortsel")) { state.sortPick[t.getAttribute("data-psortsel")] = t.value; return; }
+    if (t && t.closest && t.closest("#edStyleForm") && state.sf) {
+      var smap = { sfmood: "mood", sfgenre: "genre", sfstyle: "style", sflook: "look", sfcaption: "caption" };
+      if (smap[t.name]) state.sf[smap[t.name]] = t.value; else if (t.name === "sfcouple") state.sf.couple = t.checked; else return;
+      state.suErr = ""; tap(); redrawForm(); return;
+    }
+    if (t && t.closest && t.closest("#edPageForm") && state.pf) { if (t.name === "pffamily") { state.pf.family = t.value; redrawForm(); } return; }
     if (!(t.closest && t.closest("#edMake")) || !state.overview) return;
     var mk = state.mk || (state.mk = {});
     if (t.name === "couple") pick(state.overview, mk, "couple", t.checked);
     else if (t.name === "lang") mk.lang = t.value;
-    else if (/^(mood|song|genre|style|look|caption|model)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value, state.mkKeys); tap(); }
+    else if (/^(preset|mood|song|genre|style|look|caption|model)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value, state.mkKeys); tap(); }
     else return;
     state.mkMsg = null;
     redrawMake();
@@ -881,6 +1505,7 @@
   document.addEventListener("pointerdown", function () { state.mkKeys = false; }, true);
   document.addEventListener("submit", function (ev) {
     var f = ev.target;
+    if (f && (f.id === "edStyleForm" || f.id === "edPageForm")) { ev.preventDefault(); saveForm(f.id === "edStyleForm" ? "style" : "page"); return; }
     if (!f || f.id !== "edMake") return;
     ev.preventDefault();
     var ov = state.overview, mk = state.mk || (state.mk = {});
@@ -888,7 +1513,9 @@
     var m = makeModel(ov, mk);
     /* the button said what's missing: it opens that section instead of sending */
     if (m.missing) {
-      var key = !m.mood ? "mood" : !m.song ? "song" : !m.genre ? "genre" : "style";
+      /* 5 Dec 2026: with styles, the style or the song (a style that can't be made says why above) */
+      var key = m.presets ? (!m.preset || m.blocked ? "preset" : "song") : !m.mood ? "mood" : !m.song ? "song" : !m.genre ? "genre" : "style";
+      if (m.presets && !m.presets.length) { state.sub = "setup"; try { localStorage.setItem(SUB_KEY, "setup"); } catch (e) {} draw(); loadSub(); return; }
       mk.open = key; state.mkMsg = null; redrawMake();
       var el = document.querySelector('#edMake [data-mksec="' + key + '"]');
       if (el && el.scrollIntoView) el.scrollIntoView({ block: "center" });
@@ -903,7 +1530,7 @@
       state.mkBusy = false;
       if (res && res.s === 200 && res.j && res.j.ok) {
         state.mkMsg = { ok: "Asked for " + body.n + (body.n === 1 ? " edit" : " edits") + ". " + res.j.job.words + "." };
-        try { localStorage.setItem(LAST_KEY, JSON.stringify({ mood: body.mood, song: body.song, genre: body.genre, style: body.editStyle, look: body.look, caption: body.caption, couple: body.couple, n: body.n, model: body.model, lang: body.lang, summary: m.summary })); } catch (e) {}
+        try { localStorage.setItem(LAST_KEY, JSON.stringify(body.preset ? { preset: body.preset, song: body.song, n: body.n, model: body.model, lang: body.lang, summary: m.summary } : { mood: body.mood, song: body.song, genre: body.genre, style: body.editStyle, look: body.look, caption: body.caption, couple: body.couple, n: body.n, model: body.model, lang: body.lang, summary: m.summary })); } catch (e) {}
         if (state.overview && state.overview.jobs) state.overview.jobs.unshift(res.j.job);
         redrawMake();
         followJobs(res.j.job.id);
@@ -961,11 +1588,19 @@
   });
 
   try { state.tab = localStorage.getItem(TAB_KEY) === "farm" ? "farm" : "edits"; } catch (e) {}
-  try { var s = localStorage.getItem(SUB_KEY); if (/^(review|ready|make|jobs)$/.test(s || "")) state.sub = s; } catch (e) {}
+  /* 5 Dec 2026: Posted and Set up are remembered too */
+  try { var s = localStorage.getItem(SUB_KEY); if (/^(review|ready|posted|make|jobs|setup)$/.test(s || "")) state.sub = s; } catch (e) {}
   window.HQEdits = { apply: applyTab, state: function () { return state; },
     /* Make's rules, for the tests (tests/edits-make.test.mjs) */
     makeModel: makeModel, makeBody: makeBody, pick: pick, choose: choose, fromLast: fromLast, focusKey: focusKey,
     makeHtml: function (ov, mk) { if (mk) state.mk = mk; state.overview = ov; return makeHtml(ov); },
-    jobsHtml: function (ov) { state.overview = ov; return jobsHtml(ov); } };
+    jobsHtml: function (ov) { state.overview = ov; return jobsHtml(ov); },
+    /* 5 Dec 2026 (style banks), for tests/edits-banks-page.test.mjs */
+    topHtml: topHtml, reviewCard: card, bankList: bankList, pagesFor: pagesFor, pageFor: pageFor, poster: poster, setPoster: setPoster,
+    readyHtml: function (posts) { if (posts !== undefined) state.posts = posts; return readyHtml(); },
+    trackingHtml: function (t) { state.track = t; return trackingHtml(t); },
+    setupHtml: function (su, ov) { state.setup = su; if (ov) state.overview = ov; return setupHtml(su, ov || state.overview); },
+    styleModel: styleModel, styleBody: styleBody, pageBody: pageBody, styleFromPreset: styleFromPreset,
+    take: take, putBack: putBack, sortPost: sortPost, confirmSaved: confirmSaved, saveForm: saveForm, retire: retire, makeMore: makeMore };
   applyTab();
 })();

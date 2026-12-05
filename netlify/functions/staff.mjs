@@ -60,6 +60,8 @@ import { pingNames } from "../lib/desk-push.mjs";
 import * as S from "../lib/staff.mjs";
 import * as P from "../lib/profile-images.mjs";
 import * as W from "../lib/workspaces.mjs";
+import * as B from "../lib/banks.mjs";
+import { sampleLow } from "../lib/edits-sample.mjs";
 import { sampleBoard, sampleReleases, sampleSightings } from "../lib/staff-sample.mjs";
 import { exportMoney } from "../lib/money-export.mjs";
 import { callTool, CLAUDE_TOOLS, INSTRUCTIONS, TOOLS, toolsFor, instructionsFor } from "../lib/staff-tools.mjs";
@@ -108,7 +110,10 @@ function igStore(context) { return context.deploy?.context === "production" ? ge
 function stores(context) {
   const prod = context.deploy?.context === "production";
   const open = (name, strong) => (prod ? getStore(strong ? { name, consistency: "strong" } : name) : getDeployStore(strong ? { name, consistency: "strong" } : name));
-  return { desk: open("staff", true), cache: open("meta-cache", false) };
+  /* 5 Dec 2026 (style banks): the edits store, opened only when asked for (posting_check, post_seen, Farm's low
+     stock), with the same production / deploy-store rule as netlify/functions/edits.mjs */
+  let edits = null;
+  return { desk: open("staff", true), cache: open("meta-cache", false), edits: () => edits || (edits = open("edits", true)) };
 }
 /* a push sweep after something new may wait on Luke; never throws, never fails the call it follows */
 function pushAfter(context, st, now) {
@@ -161,7 +166,7 @@ async function mcp(req, context) {
   if (b.bad) { await note(context, req, 400, who, "", "the body was not JSON"); return json(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error: the body is not JSON" } }); }
   const st = stores(context), now = Date.now();
   const headers = Object.fromEntries([...req.headers].map(([k, v]) => [k.toLowerCase(), v]));
-  const ctx = { store: st.desk, now, role, hq: hqLoader(st), ig: () => igStore(context) };
+  const ctx = { store: st.desk, now, role, hq: hqLoader(st), ig: () => igStore(context), edits: st.edits };
   /* batch 5: /mcp/<bot> (or /mcp?bot=<bot>) = that bot's own tools and instruction lines; a call there
      without `bot` is that bot's, and another bot's name is refused. /mcp, a name not on the team, and
      Claude's key keep the whole list. */
@@ -303,8 +308,15 @@ async function api(req, context, path) {
   if (path === "trace" && req.method === "GET") return sample ? json(200, { sample: true, trace: [] }) : json(200, { trace: await S.getTrace(stores(context).desk) });
   if (path === "workspace" && req.method === "GET") {
     const ws = String(url.searchParams.get("ws") || "");
-    if (sample) return json(200, W.sampleWorkspace(ws, now));
-    try { return json(200, await W.view(stores(context).desk, now, ws)); }
+    /* 5 Dec 2026 (style banks): a style whose bank runs low is a plain line on Social Farm's own Home (never on
+       BADSCANDAL's Needs you, push, needs_you or luke_briefing). A store that can't be read adds nothing. */
+    if (sample) { const v = W.sampleWorkspace(ws, now); if (ws === "farm") v.needs = [...(v.needs || []), ...sampleLow()]; return json(200, v); }
+    try {
+      const st = stores(context);
+      const v = await W.view(st.desk, now, ws);
+      if (ws === "farm") { try { v.needs = [...(v.needs || []), ...(await B.lowStock(st.edits()))]; } catch {} }
+      return json(200, v);
+    }
     catch (e) { if (e && e.name === "StaffError") return json(400, { error: e.message }); throw e; }
   }
   if (path === "release" && req.method === "GET") {

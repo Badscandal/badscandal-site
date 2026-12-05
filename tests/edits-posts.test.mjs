@@ -50,9 +50,16 @@ async function call(path, { method = "GET", body, raw, cookie = true, origin = O
   let j = null; try { j = JSON.parse(buf.toString()); } catch {}
   return { s: res.status, j, buf, res };
 }
+/* 5 Dec 2026 (style banks): an edit is downloaded only once it is TAKEN for a page (POST posts/take), so the approved
+   edit belongs to a made-up style and a made-up page is on HQ (both put straight in the store) */
+const PRESET = { id: "ptest00001", family: "movie", name: "Test style", fields: { mood: "heartbreak", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"], couple: true }, threshold: 5, retired: false };
+const PAGE = { id: "pgtest00001", family: "movie", name: "Sample Fan Page", tiktok: "example_page", instagram: "", runBy: "Luke", retired: false };
+const takeIt = (store, o = {}) => call("/api/edits/posts/take", { method: "POST", store, body: { name: NAME, page: PAGE.id, by: "Luke" }, ...o });
 async function approved(store, o = {}) {
+  await store.setJSON("banks/presets.json", [PRESET]);
+  await store.setJSON("banks/pages.json", [PAGE]);
   await store.setJSON("decision/" + NAME + ".json", {
-    id: NAME, choice: "approve", song: "touchme", style: "movie-dialogue", film: "the-notebook-2004-1", tone: "heartbreak", at: NOW - E.FINAL_MS - 1000,
+    id: NAME, choice: "approve", song: "touchme", style: "movie-dialogue", film: "the-notebook-2004-1", tone: "heartbreak", at: NOW - E.FINAL_MS - 1000, presetId: PRESET.id,
     from: "REVIEWFOLDER01", to: F.appr, files: [F.mp4, F.prev, F.json], moves: [[F.mp4, F.appr], [F.prev, F.side], [F.json, F.side]], ...o,
   });
   await store.setJSON("log/2026-12.json", [{ id: NAME, choice: "approve", song: "touchme", at: NOW - E.FINAL_MS - 1000 }]);
@@ -182,6 +189,9 @@ test("Ready to post lists ready edits newest first, without the internal name in
   assert.equal(it.song, "touchme");
   assert.equal(it.preview, true);
   assert.doesNotMatch(it.fileName, /touchme|dialogue/);
+  /* 5 Dec 2026 (style banks): a ready edit's pieces aren't handed out; taking it for a page opens them */
+  assert.equal((await call("/api/edits/posts/" + NAME + "/part/0", { store })).s, 404);
+  assert.equal((await takeIt(store)).s, 200);
   const parts = [];
   for (let i = 0; i < it.chunks; i++) {
     const r = await call("/api/edits/posts/" + NAME + "/part/" + i, { store });
@@ -206,6 +216,10 @@ test("Yes, saved: gone from the list at once, undo for 2 minutes, then the file 
   const drv = fakeDrive();
   /* a GET from another site can't confirm, a POST from another origin is refused */
   assert.equal((await call("/api/edits/posts/confirm", { method: "POST", store, origin: "https://evil.example", body: { name: NAME } })).s, 403);
+  /* 5 Dec 2026 (style banks): "Saved? Yes" comes after the take (from ready: 409 take-first) */
+  const early = await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
+  assert.equal(early.s, 409); assert.equal(early.j.code, "take-first");
+  assert.equal((await takeIt(store)).s, 200);
   let r = await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
   assert.equal(r.s, 200); assert.equal(r.j.undoUntil, NOW + P.CONFIRM_MS);
   let l = await call("/api/edits/posts", { store, drv });
@@ -216,7 +230,10 @@ test("Yes, saved: gone from the list at once, undo for 2 minutes, then the file 
   assert.equal(drv.calls.moves.length, 0);
   r = await call("/api/edits/posts/unconfirm", { method: "POST", store, body: { name: NAME }, now: NOW + 60000 });
   assert.equal(r.s, 200);
-  assert.equal((await call("/api/edits/posts", { store })).j.items.length, 1);
+  /* 5 Dec 2026 (style banks): undo goes back to taken (it was back to the ready list) */
+  const back = (await call("/api/edits/posts", { store })).j;
+  assert.equal(back.items.length, 0);
+  assert.deepEqual(back.taken.map((x) => x.id), [NAME]);
   /* confirm again; undo after 2 minutes is refused */
   await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
   r = await call("/api/edits/posts/unconfirm", { method: "POST", store, body: { name: NAME }, now: NOW + P.CONFIRM_MS });
@@ -249,6 +266,7 @@ test("a Drive failure keeps the file in HQ (confirmed, hidden) and is tried agai
   const store = memoryDesk();
   await approved(store);
   await uploadAll(store);
+  await takeIt(store); /* 5 Dec 2026 (style banks): taken first */
   await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
   const broken = { ...fakeDrive(), async move() { throw new E.DriveError("Google Drive didn't answer in time"); } };
   const later = NOW + P.CONFIRM_MS + 1;
@@ -303,6 +321,7 @@ test("the Mac's poll finishes due confirmations after its answer (ctx.after), ne
   const store = memoryDesk();
   await approved(store);
   await uploadAll(store);
+  await takeIt(store); /* 5 Dec 2026 (style banks): taken first */
   await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
   const later = [];
   const drv = fakeDrive();

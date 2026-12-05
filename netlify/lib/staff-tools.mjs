@@ -14,6 +14,7 @@ import * as S from "./staff.mjs";
 import * as P from "./profile-images.mjs";
 import * as W from "./workspaces.mjs";
 import * as IG from "./instagram.mjs";
+import * as B from "./banks.mjs";
 import { rankLine, rankPosts } from "./postrank.mjs";
 import "../../js/hq-lib.js";
 
@@ -101,6 +102,8 @@ const INSTRUCTION_LINES = [
   [null, "my_day's connector line says how many tools the desk has and the version of their list. Pass tools_seen (the number your app lists) and, if you have them, tool_names. Reconnect only when the count or the names differ. A version difference by itself is not a reconnect. The version is also on the connector when you connect."],
   [null, "Nova's yes counts as Luke's, as long as Luke told Nova yes himself: Nova records it with record_luke_answer (Luke's exact words), and it reaches you as Luke's answer, via Nova. Never for money (ad spend): only Luke answers those."],
   [null, "A finished action Luke can tap is a card: send_message with card {kind, text, dedupe_key, action, owner, recipient, amount, currency, link, preview, deadline, expires_at, waiting_on, money_at_risk, ticket}. The same dedupe_key is never posted twice. Read his answer in my_day (card_answers): choice, time and the card version. An edit after a Yes is a new version and needs a new Yes. The card is done only when you post_update with card (the id) and proof_message, proof_ref or proof_link. Until Luke switches on \"taps count as Luke's yes\", a Yes is recorded and you still confirm with him. Payments and signatures always say Luke does this himself. Only a money_at_risk card may reach him between 23:00 and 08:00 São Paulo. Ads and the Monday pick: HQ never changes an ad and never chooses an amount."],
+  /* 5 Dec 2026 (style banks, netlify/lib/banks.mjs): people post the edits by hand; the bots only look */
+  ["Kevin Steve Nova", "Kevin (TikTok) and Steve (Instagram), once a day after your numbers: call posting_check, open each page it lists on your platform (its public profile; never log in as the page), and for each edit it lists say what you saw with post_seen: match exact (with edit and the post's url) when you are sure it is that video; match day when the page posted on that day but you can't tell which video; match none when it posted nothing on that day. day is the day the post went up, not the day you looked: report every day in days_to_check (yesterday too); today is not over, so it comes back on your next check: report it again then. One call per edit you matched, else one per page per day. Never post, like, follow, comment or message. Nova may check either platform."],
   ["Drop", "Drop: before you distribute, resubmit, or reply to a moderation note, call my_day with luke_tap (the card id or dedupe_key, the version, and the action). Go ahead only when it says yes and gives the time he tapped. A tap while \"taps count as Luke's yes\" is off does not let you proceed. Payments and signatures are never yours to send."],
 ];
 export const INSTRUCTIONS = INSTRUCTION_LINES.map((l) => l[1]).join("\n");
@@ -536,6 +539,20 @@ export const TOOLS = [
       link: str("Optional: an https link that shows the image there."),
       rejected: { type: "boolean", description: "Old: true when the platform refused the image. Say what it said in note." },
       note: str("What happened, in plain words (login, failed, rejected). Never a password or a code.") }, ["bot", "slot"]) },
+  /* 5 Dec 2026 (style banks): people post the edits by hand; the bots only look at public profiles and record it */
+  { name: "posting_check", title: "Which fan-page edits to check today", idempotent: true, readOnly: true,
+    description: "KEVIN (TikTok) and STEVE (Instagram); Nova may do either. Once a day: the fan pages with a handle on your platform, and for each page the edits a person took for it in the last 7 days that are not confirmed on your platform yet. Open the page's public profile (profile link given), compare its posts since the edit was taken with the edit's song (the sound), film, scene, on-screen text and length in seconds, then record what you saw with post_seen, one day at a time for the days in days_to_check (today is listed again on your next check, because it is not over). platform: Kevin is always tiktok and Steve always instagram (leave it out); Nova gives it, or leaves it out for both. It changes nothing. Never post, like, follow, comment, message or log in as the page.",
+    inputSchema: obj({ bot: BOT, platform: { type: "string", enum: ["tiktok", "instagram"], description: "Nova only: tiktok or instagram. Leave out for both. Kevin and Steve leave it out." } }, ["bot"]) },
+  { name: "post_seen", title: "Record whether a fan page posted an edit", idempotent: true,
+    description: "KEVIN (TikTok) and STEVE (Instagram); Nova may do either. After posting_check: record what one page's public profile showed. match exact = you are sure a post is that edit: give edit (the id posting_check listed) and url. match day = the page posted that day but you can't tell which video. match none = it posted nothing that day. day = the day the post went up (for none: the day with no post), default today. A none for today only means nothing so far: today is asked again on your next check. HQ only records what you saw. Never post, like, follow, comment or message.",
+    inputSchema: obj({ bot: BOT,
+      page: str("The page id from posting_check (its name or handle also works)."),
+      platform: { type: "string", enum: ["tiktok", "instagram"], description: "Where you looked: Kevin tiktok, Steve instagram." },
+      match: { type: "string", enum: ["exact", "day", "none"], description: "exact, day or none (see above)." },
+      edit: str("match exact only: the edit id posting_check listed."),
+      url: str("Optional: the post's https link (exact or day). Never with none."),
+      day: str("Optional: YYYY-MM-DD, the day the post went up (none: the day with no post), within the last 7 days. Default today."),
+      note: str("Optional, one line. Never a password or a code.") }, ["bot", "page", "platform", "match"]) },
 ];
 
 /* Nothing is Claude-only. (24 Nov 2026, Luke: "lets fully remove the money section": the income tools
@@ -560,6 +577,7 @@ export const TOOL_USERS = {
   profiles: ["Atlas", "Laura", "Steve", "Kevin"],
   profile_jobs: ["Atlas", "Laura", "Steve", "Kevin"], profile_master: ["Atlas", "Laura", "Steve", "Kevin"],
   profile_rework: ["Atlas", "Laura", "Steve", "Kevin"], profile_uploaded: ["Atlas", "Laura", "Steve", "Kevin"],
+  posting_check: ["Kevin", "Steve"], post_seen: ["Kevin", "Steve"],
 };
 const onTeam = (bot, roster) => { const k = String(bot || "").trim().toLowerCase(); return k ? (roster.find((b) => b.name.toLowerCase() === k) || {}).name || "" : ""; };
 const LICENCE_TOOLS = ["my_day", "post_update", "send_message", "set_my_card", "releases", "release_step", "licence_queue"];
@@ -1583,6 +1601,15 @@ async function runTool(tool, args, ctx, read) {
         notifications: need.items.filter((x) => x.group === "note").slice(0, 3).map((x) => x.title || x.text),
         ...(need.notes > 3 ? { more_notifications: `${need.notes - 3} more on Home` } : {}),
         how_to_report: "Short: four lines at most, numbers exactly as given, \"not read\" never as 0. A notification is said as something to know, never as a question." };
+    }
+    /* 5 Dec 2026 (style banks): who may look is checked in banks.mjs (Kevin TikTok, Steve Instagram, Nova both) */
+    case "posting_check": {
+      if (typeof ctx.edits !== "function") throw new S.StaffError("The fan-page checks aren't connected on this desk. Nothing was read.");
+      return B.postingCheck(ctx.edits(), now, { bot: me, platform: args.platform });
+    }
+    case "post_seen": {
+      if (typeof ctx.edits !== "function") throw new S.StaffError("The fan-page checks aren't connected on this desk. Nothing was saved.");
+      return B.recordSeen(ctx.edits(), now, { bot: me, page: args.page, platform: args.platform, match: args.match, edit: args.edit, url: args.url, day: args.day, note: args.note });
     }
     case "profile_jobs": return P.listProfileJobs(store, now, roster, { by: me });
     case "profile_master": return P.profileMasterFile(store, roster, { by: me, kind: args.kind, slot: args.slot });

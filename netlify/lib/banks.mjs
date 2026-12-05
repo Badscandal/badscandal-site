@@ -1,0 +1,606 @@
+/* HQ › Social Farm › Edits: styles, content banks, fan pages and "was it posted?" (stage C, 5 Dec 2026).
+   Luke: "yes they can log the was it posted, start with c and then do A". Design + contract:
+   docs/superpowers/specs/2026-12-05-hq-style-banks-design.md.
+
+   Words: Luke reads "style"; the code, the API and the blobs say PRESET (presetId, presets), because "style" is
+   already the renderer's `styles`, Make's `editStyle` and the recipe's `style`. A bank = the ready posts of one
+   preset; bank id "unsorted" = no presetId (edits from before this). A PAGE is one fan page brand (an optional
+   TikTok handle + an optional Instagram handle), never a Farm workspace account (ws/farm/accounts.json).
+
+   Blob store "edits" (every shared document written through mutate()):
+     banks/presets.json           [{id, family, name, fields, threshold, retired, createdAt, updatedAt}]
+     banks/pages.json             [{id, family, name, tiktok, instagram, runBy, retired, createdAt, updatedAt}]
+     banks/taken/<YYYY-MM>.json   take rows (month of `at`, UTC): who took which edit for which page, when
+     banks/seen/<YYYY-MM>.json    what a bot saw (month of `day`): exact | day | none, per page and platform
+   The posted status, the banks and low stock are worked out when shown, never stored. Everything here is pure:
+   the store and the clock are passed in (tests: tests/banks.test.mjs, tests/edits-banks.test.mjs,
+   tests/mcp-posting.test.mjs). No real handle ever goes in this repo: Luke types his pages in HQ. */
+import { mutate, spDay, spStamp, dayWords, secretIn, StaffError } from "./staff.mjs";
+import { MOODS } from "./moods.mjs";
+import { CAPTIONS, EDIT_STYLES, EditsError, GENRES, STYLES, cleanLine, filmWords } from "./edits.mjs";
+
+/* A family = a broad kind of content. A new family is one line here; its editStyles must be ones the Mac makes. */
+export const FAMILIES = [
+  { key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric"] },
+];
+/* exactly Make's options a style may fix (a later renderer option is one entry here once the Mac mini knows it) */
+export const PRESET_FIELDS = ["mood", "genre", "editStyle", "styles", "caption", "couple"];
+export const DEFAULT_THRESHOLD = 5;
+/* under C there is one shared login: "who is posting" is a plain name (stage A replaces it with the login) */
+export const POSTERS = ["Luke", "Lilian"];
+export const RED_MS = 48 * 3600 * 1000;
+export const DAY_WINDOW = 2;          /* a "day" sighting counts on the take's São Paulo day or the next 2 */
+export const CHECK_DAYS = 7;          /* posting_check: takes of the last 7 days */
+export const SEEN_EDIT_DAYS = 14;     /* post_seen: an edit taken for that page in the last 14 days */
+export const MAX_ROWS = 3000;         /* take rows / sightings kept per month */
+export const PLATFORMS = ["tiktok", "instagram"];
+export const PLATFORM_LABEL = { tiktok: "TikTok", instagram: "Instagram" };
+export const PRESETS_KEY = "banks/presets.json";
+export const PAGES_KEY = "banks/pages.json";
+export const takenKey = (month) => "banks/taken/" + month + ".json";
+export const seenKey = (month) => "banks/seen/" + month + ".json";
+export const UNSORTED = "unsorted";
+
+/* Every admin check goes through here. Under C everyone logged in is an admin; stage A changes this one place. */
+export function isAdmin() { return true; }
+
+const PRESET_ID = /^p[a-z0-9]{6,20}$/;
+const PAGE_ID = /^pg[a-z0-9]{6,20}$/;
+const HANDLE = /^[A-Za-z0-9._]{2,30}$/;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const fail = (m, s = 400, code) => { throw new EditsError(m, s, code); };
+const refuse = (m, code = "bad_request") => { throw new StaffError(m, code); };
+const low = (s) => String(s || "").toLowerCase();
+const listOf = (d) => (Array.isArray(d) ? d.filter((x) => x && typeof x === "object") : []);
+const iso = (now) => new Date(now).toISOString();
+const monthOf = (ms) => new Date(ms).toISOString().slice(0, 7);
+const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const labelOf = (list, k) => (list.find((x) => x.key === k) || { label: "" }).label;
+const orList = (labels) => labels.join(", ").replace(/, ([^,]*)$/, " or $1");
+export const familyOf = (key) => FAMILIES.find((f) => f.key === key) || null;
+export const familyLabel = (key) => (familyOf(key) || { label: "" }).label;
+const styleLabel = (k) => (STYLES.find((s) => s.key === k) || { label: k }).label;
+
+export function newId(prefix, now = Date.now(), rand = Math.random) {
+  return prefix + now.toString(36) + Math.floor(rand() * 36 ** 4).toString(36).padStart(4, "0");
+}
+/* the months a window touches, oldest first (UTC months, the keys' months) */
+export function monthsBetween(fromMs, toMs) {
+  const out = [];
+  const a = new Date(Math.min(fromMs, toMs)), b = new Date(Math.max(fromMs, toMs));
+  let y = a.getUTCFullYear(), m = a.getUTCMonth();
+  while (y < b.getUTCFullYear() || (y === b.getUTCFullYear() && m <= b.getUTCMonth())) {
+    out.push(y + "-" + String(m + 1).padStart(2, "0"));
+    m++; if (m > 11) { m = 0; y++; }
+  }
+  return out;
+}
+
+/* ---------- reading ---------- */
+export async function readPresets(store) { return listOf(await store.get(PRESETS_KEY, { type: "json" }).catch(() => null)); }
+export async function readPages(store) { return listOf(await store.get(PAGES_KEY, { type: "json" }).catch(() => null)); }
+async function readMonths(store, keyOf, months) {
+  const docs = await Promise.all(months.map((m) => store.get(keyOf(m), { type: "json" }).catch(() => null)));
+  return docs.flatMap(listOf);
+}
+export const readTaken = (store, months) => readMonths(store, takenKey, months);
+export const readSeen = (store, months) => readMonths(store, seenKey, months);
+
+/* ---------- styles (presets) ---------- */
+
+/* Make's options for a style, checked with newJob's rules and sentences (netlify/lib/edits.mjs), except the song/mood
+   fit and needsWorker: those are checked at Make, when the song is picked and the Mac has said what it can make. */
+export function cleanFields(family, fields) {
+  const fam = familyOf(family);
+  if (!fam) fail("Family: " + orList(FAMILIES.map((f) => f.label)) + ".");
+  if (!fields || typeof fields !== "object" || Array.isArray(fields)) fail("Pick the style's mood, genre and edit style.");
+  const unknown = Object.keys(fields).filter((k) => !PRESET_FIELDS.includes(k));
+  if (unknown.length) fail("Unknown setting: " + unknown.join(", ").slice(0, 60) + ". Nothing was saved.");
+  const mood = fields.mood;
+  if (typeof mood !== "string" || !MOODS.some((m) => m.key === mood)) fail("Mood: " + orList(MOODS.map((m) => m.label)) + ".");
+  const genre = fields.genre;
+  if (typeof genre !== "string" || !GENRES.some((g) => g.key === genre)) fail("Genre: " + orList(GENRES.map((g) => g.label)) + ".");
+  const es = EDIT_STYLES.find((x) => x.key === fields.editStyle);
+  if (!es) fail("Edit style: " + EDIT_STYLES.map((x) => x.short).join(" or ") + ".");
+  if (!fam.editStyles.includes(es.key)) fail(es.short + " isn't part of " + fam.label + ".");
+  if (!es.genres.includes(genre)) fail(es.short + " doesn't apply to " + labelOf(GENRES, genre) + ".");
+  if (!es.moods.includes(mood)) fail(es.short + " isn't made for a " + mood + " mood.");
+  const raw = Array.isArray(fields.styles) ? fields.styles : typeof fields.styles === "string" ? fields.styles.split(",") : [];
+  const styles = [...new Set(raw.map((s) => String(s).trim()).filter(Boolean))];
+  if (!styles.length) styles.push(es.styles[0]);
+  const off = styles.find((s) => !es.styles.includes(s));
+  if (off) fail(styleLabel(off) + " isn't part of " + es.short + ".");
+  const out = { mood, genre, editStyle: es.key, styles };
+  const cap = fields.caption;
+  if (es.options.includes("caption")) {
+    const caption = cap == null || cap === "" ? CAPTIONS[0].key : cap;
+    if (typeof caption !== "string" || !CAPTIONS.some((c) => c.key === caption)) fail("Captions: " + orList(CAPTIONS.map((c) => c.label)) + ".");
+    out.caption = caption;
+  } else if (cap != null && cap !== "") fail(es.short + " has no captions: leave captions out.");
+  out.couple = !(fields.couple === false || fields.couple === "false");
+  return out;
+}
+function cleanThreshold(v, fallback) {
+  if (v == null || v === "") return fallback;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 100) fail("Low-stock warning: a whole number from 0 to 100 (0 = never warn).");
+  return n;
+}
+function cleanName(v, what) {
+  const n = cleanLine(v, 60);
+  if (n.length < 2 || n.length > 40) fail(what + ": 2 to 40 characters.");
+  return n;
+}
+const liveClash = (list, name, self) => list.find((x) => !x.retired && x.id !== self && low(x.name) === low(name));
+
+/* POST presets {id?, family, name, fields, threshold?} -> the preset. A new one needs all of it; a change keeps
+   what it doesn't send. The family never changes. */
+export async function savePreset(store, now, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const id = b.id == null || b.id === "" ? "" : String(b.id);
+  if (id && !PRESET_ID.test(id)) fail("That style isn't on HQ any more.", 404, "unknown");
+  const at = iso(now);
+  let saved = null;
+  await mutate(store, PRESETS_KEY, [], (doc) => {
+    const list = listOf(doc);
+    if (id) {
+      const cur = list.find((p) => p.id === id);
+      if (!cur) fail("That style isn't on HQ any more.", 404, "unknown");
+      if (b.family != null && b.family !== "" && b.family !== cur.family) fail("A style stays in its family: retire it and make a new one.");
+      const name = b.name == null ? cur.name : cleanName(b.name, "The style's name");
+      if (!cur.retired && liveClash(list, name, id)) fail("There is already a style called " + name + ".");
+      const fields = b.fields == null ? cur.fields : cleanFields(cur.family, b.fields);
+      const threshold = cleanThreshold(b.threshold, cur.threshold);
+      Object.assign(cur, { name, fields, threshold, updatedAt: at });
+      saved = cur;
+      return { replace: list };
+    }
+    const family = String(b.family || "");
+    if (!familyOf(family)) fail("Family: " + orList(FAMILIES.map((f) => f.label)) + ".");
+    const name = cleanName(b.name, "The style's name");
+    if (liveClash(list, name, "")) fail("There is already a style called " + name + ".");
+    const fields = cleanFields(family, b.fields);
+    let pid = newId("p", now);
+    while (list.some((p) => p.id === pid)) pid = newId("p", now);
+    saved = { id: pid, family, name, fields, threshold: cleanThreshold(b.threshold, DEFAULT_THRESHOLD), retired: false, createdAt: at, updatedAt: at };
+    list.push(saved);
+    return { replace: list };
+  });
+  return saved;
+}
+/* POST presets/retire {id, retired}: a retired style is not offered at Make; its leftovers can still be taken */
+export async function retirePreset(store, now, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const id = String(b.id || "");
+  if (typeof b.retired !== "boolean") fail("Retire it or bring it back? (retired: true or false)");
+  let saved = null;
+  await mutate(store, PRESETS_KEY, [], (doc) => {
+    const list = listOf(doc);
+    const cur = list.find((p) => p.id === id);
+    if (!cur) fail("That style isn't on HQ any more.", 404, "unknown");
+    if (!b.retired && cur.retired && liveClash(list, cur.name, id)) fail("There is already a style called " + cur.name + ": rename one first.");
+    cur.retired = b.retired; cur.updatedAt = iso(now);
+    saved = cur;
+    return { replace: list };
+  });
+  return saved;
+}
+
+/* "Dialogue scene · Heartbreak · Romance · Full screen · Couple only" (what Set up and Make say a style is) */
+export function presetLine(p) {
+  const f = (p && p.fields) || {};
+  const es = EDIT_STYLES.find((x) => x.key === f.editStyle);
+  if (!es) return "";
+  const bits = [es.short, labelOf(MOODS, f.mood), labelOf(GENRES, f.genre)];
+  if (es.key === "dialogue") bits.push((f.styles || []).map(styleLabel).join(", "));
+  if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, f.caption));
+  bits.push(f.couple === false ? "Any scene" : "Couple only");
+  return bits.filter(Boolean).join(" · ");
+}
+
+/* ---------- pages ---------- */
+
+function cleanHandle(v, platform) {
+  const h = String(v == null ? "" : v).trim().replace(/^@+/, "");
+  if (!h) return "";
+  if (!HANDLE.test(h)) fail(PLATFORM_LABEL[platform] + " handle: letters, digits, dots and underscores, 2 to 30 characters (the @ is optional).");
+  return h;
+}
+function handleClash(list, page) {
+  for (const pl of PLATFORMS) {
+    if (!page[pl]) continue;
+    const other = list.find((x) => !x.retired && x.id !== page.id && low(x[pl]) === low(page[pl]));
+    if (other) fail("@" + page[pl] + " on " + PLATFORM_LABEL[pl] + " is already " + other.name + ".");
+  }
+}
+/* POST pages {id?, family, name, tiktok, instagram, runBy} -> the page. Both handles may be empty. */
+export async function savePage(store, now, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const id = b.id == null || b.id === "" ? "" : String(b.id);
+  if (id && !PAGE_ID.test(id)) fail("That page isn't on HQ any more.", 404, "unknown");
+  const at = iso(now);
+  let saved = null;
+  await mutate(store, PAGES_KEY, [], (doc) => {
+    const list = listOf(doc);
+    let page;
+    if (id) {
+      const cur = list.find((p) => p.id === id);
+      if (!cur) fail("That page isn't on HQ any more.", 404, "unknown");
+      if (b.family != null && b.family !== "" && b.family !== cur.family) fail("A page stays in its family: retire it and add a new one.");
+      page = { ...cur };
+      if (b.name != null) page.name = cleanName(b.name, "The page's name");
+      for (const pl of PLATFORMS) if (b[pl] !== undefined) page[pl] = cleanHandle(b[pl], pl);
+      if (b.runBy !== undefined) page.runBy = cleanLine(b.runBy, 40);
+      page.updatedAt = at;
+    } else {
+      const family = String(b.family || "");
+      if (!familyOf(family)) fail("Family: " + orList(FAMILIES.map((f) => f.label)) + ".");
+      let pid = newId("pg", now);
+      while (list.some((p) => p.id === pid)) pid = newId("pg", now);
+      page = { id: pid, family, name: cleanName(b.name, "The page's name"), tiktok: cleanHandle(b.tiktok, "tiktok"), instagram: cleanHandle(b.instagram, "instagram"),
+        runBy: cleanLine(b.runBy, 40), retired: false, createdAt: at, updatedAt: at };
+    }
+    if (!page.retired) {
+      const clash = liveClash(list, page.name, page.id);
+      if (clash) fail("There is already a page called " + page.name + ".");
+      handleClash(list, page);
+    }
+    const i = list.findIndex((p) => p.id === page.id);
+    if (i >= 0) list[i] = page; else list.push(page);
+    saved = page;
+    return { replace: list };
+  });
+  return saved;
+}
+export async function retirePage(store, now, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const id = String(b.id || "");
+  if (typeof b.retired !== "boolean") fail("Retire it or bring it back? (retired: true or false)");
+  let saved = null;
+  await mutate(store, PAGES_KEY, [], (doc) => {
+    const list = listOf(doc);
+    const cur = list.find((p) => p.id === id);
+    if (!cur) fail("That page isn't on HQ any more.", 404, "unknown");
+    if (!b.retired && cur.retired) {
+      if (liveClash(list, cur.name, id)) fail("There is already a page called " + cur.name + ": rename one first.");
+      handleClash(list, cur);
+    }
+    cur.retired = b.retired; cur.updatedAt = iso(now);
+    saved = cur;
+    return { replace: list };
+  });
+  return saved;
+}
+export const pageOut = (p) => ({ id: p.id, family: p.family, name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", runBy: p.runBy || "" });
+
+/* ---------- banks and low stock (worked out from the post records) ---------- */
+
+/* the preset a post belongs to: a presetId that names no preset reads as Unsorted (null) */
+export const presetFor = (rec, presets) => (rec && rec.presetId ? presets.find((p) => p.id === rec.presetId) || null : null);
+export function readyCounts(records, presets) {
+  const counts = { [UNSORTED]: 0 };
+  for (const p of presets) counts[p.id] = 0;
+  for (const r of records) if (r && r.state === "ready") { const p = presetFor(r, presets); counts[p ? p.id : UNSORTED]++; }
+  return counts;
+}
+export const lowText = (name, n) => name + " is running low: " + n + " ready";
+/* a live preset with threshold > 0 and fewer ready edits than its threshold */
+export function lowFrom(presets, counts) {
+  return presets.filter((p) => !p.retired && Number(p.threshold) > 0 && (counts[p.id] || 0) < Number(p.threshold))
+    .map((p) => ({ presetId: p.id, name: p.name, ready: counts[p.id] || 0, threshold: Number(p.threshold), text: lowText(p.name, counts[p.id] || 0) }));
+}
+export function banksFrom(presets, counts) {
+  const lows = new Set(lowFrom(presets, counts).map((x) => x.presetId));
+  const out = presets.filter((p) => !p.retired || (counts[p.id] || 0) > 0).map((p) => ({ id: p.id, name: p.name, family: p.family, familyLabel: familyLabel(p.family),
+    ready: counts[p.id] || 0, threshold: Number(p.threshold) || 0, low: lows.has(p.id), retired: !!p.retired }));
+  if (counts[UNSORTED] > 0) out.push({ id: UNSORTED, name: "Unsorted", family: "", familyLabel: "", ready: counts[UNSORTED], threshold: 0, low: false, retired: false });
+  return out;
+}
+/* overview / setup: every preset with its ready count and low flag */
+export function presetsView(presets, counts) {
+  const lows = new Set(lowFrom(presets, counts).map((x) => x.presetId));
+  return presets.map((p) => ({ ...p, familyLabel: familyLabel(p.family), line: presetLine(p), ready: counts[p.id] || 0, low: lows.has(p.id) }));
+}
+export async function postRecords(store) {
+  const keys = ((await store.list({ prefix: "post/" })).blobs || []).map((x) => x.key).filter((k) => /^post\/[^/]+\.json$/.test(k));
+  return (await Promise.all(keys.map((k) => store.get(k, { type: "json" }).catch(() => null)))).filter((r) => r && typeof r.name === "string");
+}
+/* Social Farm's Home ("Needs you") and the Edits screen: [{id: "low:<presetId>", text}] */
+export async function lowStock(store) {
+  const [presets, records] = await Promise.all([readPresets(store), postRecords(store)]);
+  return lowFrom(presets, readyCounts(records, presets)).map((x) => ({ id: "low:" + x.presetId, text: x.text }));
+}
+
+/* ---------- jobs and review ---------- */
+
+/* POST jobs {preset, song, n, lang, model}: the body Make's checks get. The preset's fields win over the body. */
+export function presetBody(body, preset) {
+  const b = body && typeof body === "object" ? body : {};
+  const f = preset.fields || {};
+  return { ...b, ...f, song: b.song, seconds: 31, tone: f.mood, footage: f.genre === "romance" ? "romance" : "all" };
+}
+export function presetForMake(presets, id) {
+  if (id == null || id === "") fail("Pick which style you're filling first. (Reload HQ if you don't see the choice.)");
+  const p = presets.find((x) => x.id === String(id));
+  if (!p) fail("That style isn't on HQ any more. Pick another.");
+  if (p.retired) fail(p.name + " is retired: pick another style.");
+  return p;
+}
+/* GET review: each item gains presetId ("" when none) and presetName ("Unsorted" when none), from its job */
+export async function labelItems(store, items) {
+  const ids = [...new Set(items.map((it) => it.job).filter((j) => /^j[a-z0-9]{6,20}$/.test(String(j || ""))))];
+  /* no item names a job (edits from before jobs were told): all Unsorted, nothing read */
+  if (!ids.length) { for (const it of items) { it.presetId = ""; it.presetName = "Unsorted"; } return items; }
+  const [presets, jobs] = await Promise.all([readPresets(store), Promise.all(ids.map((id) => store.get("jobs/" + id + ".json", { type: "json" }).catch(() => null)))]);
+  const by = Object.fromEntries(ids.map((id, i) => [id, jobs[i]]));
+  for (const it of items) {
+    const p = presetFor(by[it.job] || null, presets);
+    it.presetId = p ? p.id : "";
+    it.presetName = p ? p.name : "Unsorted";
+  }
+  return items;
+}
+
+/* ---------- take rows ---------- */
+
+/* one row per take, upserted by (edit, at): a retry never adds a second row */
+export async function writeTakeRow(store, row) {
+  await mutate(store, takenKey(monthOf(row.at)), [], (doc) => {
+    const l = listOf(doc).filter((x) => !(x.edit === row.edit && x.at === row.at));
+    l.push(row);
+    return { replace: l.slice(-MAX_ROWS) };
+  });
+}
+export async function markRowBack(store, edit, at, back) {
+  await mutate(store, takenKey(monthOf(at)), [], (doc) => {
+    const l = listOf(doc);
+    const row = l.find((x) => x.edit === edit && x.at === at);
+    if (!row) return { skip: true };
+    row.back = back;
+    return { replace: l };
+  });
+}
+
+/* ---------- the posted status ---------- */
+
+export const spDayOf = (ms) => spDay(ms);
+const platformsOf = (page) => PLATFORMS.filter((pl) => page && page[pl]);
+/* the exact sighting that counts for this take: same edit, same page, recorded at or after the take */
+export const exactFor = (row, seen, platform) => seen.find((s) => s.match === "exact" && s.edit === row.edit && s.page === row.page && (!platform || s.platform === platform) && Number(s.at) >= Number(row.at)) || null;
+const dayFor = (row, seen, platform) => {
+  const d0 = spDayOf(row.at), days = [d0];
+  for (let i = 1; i <= DAY_WINDOW; i++) days.push(addDays(d0, i));
+  /* on the take's own day the sighting must be recorded at or after the take: an earlier one saw some other video
+     (review fix, 5 Dec 2026); a later day can't have been seen before the take */
+  return seen.find((s) => s.match === "day" && s.page === row.page && s.platform === platform && days.includes(s.day) && (s.day !== d0 || Number(s.at) >= Number(row.at))) || null;
+};
+const PLATFORM_WORDS = {
+  posted: (L) => "Posted on " + L,
+  day: (L) => L + ": the page posted that day, video not matched",
+  waiting: (L) => L + ": not seen yet",
+  missing: (L) => L + ": nothing seen after 48 h",
+};
+export const STATE_WORDS = { downloaded: "Downloaded", posted: "Posted", day: "Page posted that day, video not matched", missing: "Nothing seen 48 h after it was taken", nohandle: "No handle to check" };
+
+/* one take: per platform posted | day | missing | waiting; overall the WORST platform (spec §6.2) */
+export function trackView(row, page, seen, now, postState = "taken") {
+  const platforms = {};
+  for (const pl of platformsOf(page)) {
+    const L = PLATFORM_LABEL[pl];
+    const mine = seen.filter((s) => s.page === row.page && s.platform === pl);
+    const checked = mine.some((s) => Number(s.at) >= Number(row.at));
+    const ex = exactFor(row, mine, pl);
+    let state, url = "", at = null, bot = "";
+    if (ex) { state = "posted"; url = ex.url || ""; at = ex.at; bot = ex.bot || ""; }
+    else {
+      const d = dayFor(row, mine, pl);
+      if (d) { state = "day"; at = d.at; bot = d.bot || ""; }
+      else state = now - Number(row.at) >= RED_MS ? "missing" : "waiting";
+    }
+    const words = PLATFORM_WORDS[state](L) + (state === "missing" && !checked ? " · nobody has checked since it was taken" : "");
+    platforms[pl] = { state, words, url, at, bot, checked };
+  }
+  const st = Object.values(platforms).map((p) => p.state);
+  const state = !st.length ? "nohandle" : st.includes("missing") ? "missing" : st.includes("waiting") ? "downloaded" : st.includes("day") ? "day" : "posted";
+  let words = STATE_WORDS[state];
+  if (state === "missing" && st.includes("posted")) {
+    const pos = Object.keys(platforms).filter((pl) => platforms[pl].state === "posted").map((pl) => PLATFORM_LABEL[pl]);
+    const mis = Object.keys(platforms).filter((pl) => platforms[pl].state === "missing").map((pl) => PLATFORM_LABEL[pl]);
+    words = "Posted on " + pos.join(" and ") + " · nothing seen on " + mis.join(" and ") + " after 48 h";
+  }
+  return {
+    edit: row.edit, title: row.title || row.song || "", line: row.line || "", film: row.film || "", presetId: row.presetId || "", presetName: row.presetName || "",
+    by: row.by, at: row.at, overdueAt: Number(row.at) + RED_MS, postState, state, words, platforms,
+    canPutBack: postState === "taken" && !st.includes("posted"),
+  };
+}
+
+/* the post's state for a take row, or null when the row no longer stands (put back, taken again since) */
+function rowStanding(row, rec, used) {
+  if (row.back) return null;
+  if (rec) {
+    if (rec.state === "ready" || rec.state === "uploading") return null;
+    if (rec.taken && Number(rec.taken.at) !== Number(row.at)) return null;
+    return rec.state;
+  }
+  if (used) return used.taken && Number(used.taken.at) !== Number(row.at) ? null : "used";
+  return "gone";
+}
+/* take rows of a window that still stand, each with its post state (one read per edit, side by side) */
+export async function standingRows(store, rows) {
+  const names = [...new Set(rows.filter((r) => !r.back).map((r) => r.edit))];
+  const got = await Promise.all(names.map(async (n) => [n, await store.get("post/" + n + ".json", { type: "json" }).catch(() => null),
+    await store.get("postused/" + n + ".json", { type: "json" }).catch(() => null)]));
+  const by = Object.fromEntries(got.map(([n, rec, used]) => [n, { rec, used }]));
+  const out = [];
+  for (const r of rows) {
+    if (r.back) continue;
+    const s = by[r.edit] || {};
+    const postState = rowStanding(r, s.rec || null, s.used || null);
+    if (postState) out.push({ row: r, postState });
+  }
+  return out;
+}
+const latestCheck = (seen, pageId, pl) => {
+  const mine = seen.filter((s) => s.page === pageId && s.platform === pl).sort((a, b) => Number(b.at) - Number(a.at));
+  return mine.length ? { day: mine[0].day, match: mine[0].match, bot: mine[0].bot, at: mine[0].at } : null;
+};
+/* pure: GET tracking's answer from the data (the sample uses it too) */
+export function buildTracking({ pages, presets, standing, seen, now, days }) {
+  const counts = { downloaded: 0, posted: 0, day: 0, missing: 0, nohandle: 0 };
+  const names = Object.fromEntries(presets.map((p) => [p.id, p.name]));
+  const out = [];
+  for (const page of pages) {
+    const items = standing.filter((x) => x.row.page === page.id).sort((a, b) => Number(b.row.at) - Number(a.row.at)).map(({ row, postState }) => {
+      const v = trackView({ ...row, presetName: names[row.presetId] || row.presetName || "Unsorted" }, page, seen, now, postState);
+      counts[v.state]++;
+      return v;
+    });
+    if (page.retired && !items.length) continue;
+    out.push({ ...pageOut(page), retired: !!page.retired, checks: { tiktok: page.tiktok ? latestCheck(seen, page.id, "tiktok") : null, instagram: page.instagram ? latestCheck(seen, page.id, "instagram") : null }, items });
+  }
+  return { now, today: spDay(now), days, pages: out, counts };
+}
+/* GET tracking?days=1..60 (default 30) */
+export async function trackingView(store, now, daysAsked) {
+  const n = Number(daysAsked);
+  const days = daysAsked == null || daysAsked === "" || !Number.isFinite(n) ? 30 : Math.min(60, Math.max(1, Math.round(n)));
+  const from = now - days * 86400000;
+  const months = monthsBetween(from, now);
+  const [pages, presets, rows, seen] = await Promise.all([readPages(store), readPresets(store), readTaken(store, months), readSeen(store, monthsBetween(from - 86400000, now + 86400000))]);
+  const standing = await standingRows(store, rows.filter((r) => Number(r.at) >= from && Number(r.at) <= now));
+  return buildTracking({ pages, presets, standing, seen, now, days });
+}
+
+/* ---------- the bots: posting_check and post_seen (Kevin TikTok, Steve Instagram, Nova both) ---------- */
+
+const WHO = "Only Kevin (TikTok) and Steve (Instagram) check whether edits were posted; Nova may check either.";
+/* -> the platforms this bot may look at; refuses anyone else in a plain sentence */
+export function botPlatforms(bot, platform, ending) {
+  const p = platform == null || platform === "" ? "" : low(platform);
+  if (p && !PLATFORMS.includes(p)) refuse("platform: tiktok or instagram. " + ending);
+  if (bot === "Kevin") { if (p === "instagram") refuse("Kevin checks TikTok only. Instagram is Steve's. " + ending, "not_allowed"); return ["tiktok"]; }
+  if (bot === "Steve") { if (p === "tiktok") refuse("Steve checks Instagram only. TikTok is Kevin's. " + ending, "not_allowed"); return ["instagram"]; }
+  if (bot === "Nova") return p ? [p] : PLATFORMS.slice();
+  refuse(WHO + " " + (bot || "That name") + " can't use this. " + ending, "not_allowed");
+}
+export const profileOf = (pl, h) => (pl === "tiktok" ? "https://www.tiktok.com/@" + h : "https://www.instagram.com/" + h + "/");
+const takenWords = (ms) => { const t = spStamp(ms); return dayWords(t.slice(0, 10)) + " " + t.slice(11, 16); };
+
+export async function postingCheck(store, now, { bot, platform }) {
+  const platforms = botPlatforms(bot, platform, "Nothing was read.");
+  const from = now - CHECK_DAYS * 86400000;
+  const today = spDay(now);
+  const [pages, presets, rows, seen] = await Promise.all([readPages(store), readPresets(store), readTaken(store, monthsBetween(from, now)),
+    readSeen(store, monthsBetween(from - 86400000, now + 86400000))]);
+  const names = Object.fromEntries(presets.map((p) => [p.id, p.name]));
+  const standing = await standingRows(store, rows.filter((r) => Number(r.at) >= from && Number(r.at) <= now));
+  const out = [], nothing = [];
+  for (const pl of platforms) {
+    for (const page of pages.filter((p) => !p.retired && p[pl])) {
+      const mine = seen.filter((s) => s.page === page.id && s.platform === pl);
+      const edits = standing.filter((x) => x.row.page === page.id && !exactFor(x.row, mine, pl)).map((x) => x.row)
+        .sort((a, b) => Number(b.at) - Number(a.at)).slice(0, 30);
+      const label = platforms.length > 1 ? page.name + " (" + PLATFORM_LABEL[pl] + ")" : page.name;
+      if (!edits.length) { nothing.push(label); continue; }
+      const oldest = spDay(Math.min(...edits.map((r) => Number(r.at))));
+      /* a day is covered only by a day/none recorded after that day ended in São Paulo: a check while the day is still
+         going (or before a later take that day) says nothing about the rest of it (review fix, 5 Dec 2026) */
+      const covered = new Set(mine.filter((s) => (s.match === "day" || s.match === "none") && spDay(Number(s.at)) > s.day).map((s) => s.day));
+      const toCheck = [];
+      for (let d = oldest; d <= today; d = addDays(d, 1)) if (!covered.has(d)) toCheck.push(d);
+      const last = latestCheck(seen, page.id, pl);
+      out.push({ page: page.id, name: page.name, platform: pl, handle: "@" + page[pl], profile: profileOf(pl, page[pl]), run_by: page.runBy || "",
+        checked_today: mine.some((s) => spDay(Number(s.at)) === today), last_checked: last ? { day: last.day, match: last.match, bot: last.bot } : null, days_to_check: toCheck,
+        edits: edits.map((r) => ({ edit: r.edit, taken: takenWords(Number(r.at)), taken_at: iso(Number(r.at)), hours_since: Math.floor((now - Number(r.at)) / 3600000),
+          song: r.title || r.song || "", film: filmWords(r.film), scene: r.scene || "", line: r.line || "", length_seconds: Number.isFinite(r.seconds) ? r.seconds : null,
+          on_screen_text: r.caption || "", style: names[r.presetId] || r.presetName || "",
+          status: dayFor(r, mine, pl) ? "page posted that day, video not matched" : "not seen yet", overdue: now - Number(r.at) >= RED_MS })) });
+    }
+  }
+  const answer = { today, platforms, pages: out, nothing_to_check: nothing,
+    how: "For each page: open profile. For each day in days_to_check: an edit you can match: post_seen match exact with page, edit, url and the day it went up. Posted that day but you can't tell which: post_seen match day with that day. Nothing posted that day: post_seen match none with that day. Today is not over, so today (and any day you report while it is still going) is listed again on your next check: report it again then." };
+  if (!out.length && !nothing.length) answer.note = "No page has a " + platforms.map((p) => PLATFORM_LABEL[p]).join(" or ") + " handle on HQ yet.";
+  return answer;
+}
+
+const NOTHING = "Nothing was saved.";
+function findPage(pages, given, pl) {
+  const g = String(given == null ? "" : given).trim();
+  if (!g) return null;
+  const live = pages.filter((p) => !p.retired);
+  const h = low(g.replace(/^@+/, ""));
+  return live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || live.find((p) => p[pl] && low(p[pl]) === h) || null; /* only the bot's own platform's handle (review fix, 5 Dec 2026) */
+}
+function urlOk(u, pl) {
+  let x;
+  try { x = new URL(u); } catch { return false; }
+  const host = low(x.hostname), site = pl === "tiktok" ? "tiktok.com" : "instagram.com";
+  return x.protocol === "https:" && (host === site || host.endsWith("." + site));
+}
+/* post_seen: what a bot saw on one page's public profile. Keeping: exact = one per (edit, page, platform), the newer
+   replaces it; day/none = one per (page, platform, day), a day replaces a none, a none never replaces a day. */
+export async function recordSeen(store, now, a) {
+  const pl0 = a.platform == null || a.platform === "" ? "" : low(a.platform);
+  if (!pl0) refuse("platform: tiktok or instagram. " + NOTHING);
+  const [pl] = botPlatforms(a.bot, pl0, NOTHING);
+  const L = PLATFORM_LABEL[pl];
+  const match = low(a.match);
+  if (!["exact", "day", "none"].includes(match)) refuse("match: exact, day or none. " + NOTHING);
+  const pages = await readPages(store);
+  const page = findPage(pages, a.page, pl);
+  if (!page) refuse(`No page called "${cleanLine(a.page, 40)}" on HQ. Call posting_check for the pages and their ids. ${NOTHING}`, "not_found");
+  if (!page[pl]) refuse(`${page.name} has no ${L} handle on HQ, so there is nothing to check there. ${NOTHING}`);
+  const edit = a.edit == null ? "" : String(a.edit).trim();
+  if (match === "exact" && !edit) refuse("match exact needs edit: the edit id posting_check listed that you matched. " + NOTHING);
+  if (match !== "exact" && edit) refuse("Leave edit out for match day or none (they are about the page, not one video). " + NOTHING);
+  const today = spDay(now);
+  const day = a.day == null || a.day === "" ? today : String(a.day).trim();
+  if (!DAY_RE.test(day) || addDays(day, 0) !== day || day > today || day < addDays(today, -CHECK_DAYS)) refuse("day is the day the post went up (for match none: the day with no post), YYYY-MM-DD, within the last 7 days. " + NOTHING);
+  const url = a.url == null ? "" : String(a.url).trim();
+  if (url && match === "none") refuse("match none means nothing was posted, so leave url out. " + NOTHING);
+  if (url && !urlOk(url, pl)) refuse(`url must be the post's https link on ${pl === "tiktok" ? "tiktok.com" : "instagram.com"}. ${NOTHING}`);
+  const note = cleanLine(a.note, 200);
+  if (secretIn(note)) refuse(`That looks like ${secretIn(note)}. Never write passwords, codes, keys, card or bank account numbers here. Say what is needed in words and ask Luke. ${NOTHING}`, "secret");
+  const from = now - SEEN_EDIT_DAYS * 86400000;
+  let rows = [];
+  if (edit || match === "day") {
+    const all = await readTaken(store, monthsBetween(from, now));
+    rows = (await standingRows(store, all.filter((r) => r.page === page.id && Number(r.at) >= from && Number(r.at) <= now))).map((x) => x.row);
+  }
+  let row = null;
+  if (edit) {
+    row = rows.filter((r) => r.edit === edit).sort((x, y) => Number(y.at) - Number(x.at))[0] || null;
+    if (!row) refuse(`That edit wasn't taken for ${page.name}. Use an edit id posting_check listed under this page. ${NOTHING}`, "not_found");
+  }
+  const rec = { page: page.id, platform: pl, match, edit: match === "exact" ? edit : "", url: match === "none" ? "" : url, day, bot: a.bot, at: now, note };
+  let kept = "";
+  await mutate(store, seenKey(day.slice(0, 7)), [], (doc) => {
+    kept = "";
+    let l = listOf(doc);
+    if (match === "exact") l = l.filter((s) => !(s.match === "exact" && s.edit === edit && s.page === page.id && s.platform === pl));
+    else {
+      const same = l.find((s) => s.match !== "exact" && s.page === page.id && s.platform === pl && s.day === day);
+      if (same && same.match === "day" && match === "none") { kept = "day"; return { skip: true }; }
+      l = l.filter((s) => s !== same);
+    }
+    l.push(rec);
+    return { replace: l.slice(-MAX_ROWS) };
+  });
+  const out = { saved: !kept, page: page.id, name: page.name, platform: pl, match, day };
+  if (edit) out.edit = edit;
+  if (rec.url) out.url = rec.url;
+  if (kept) {
+    out.kept = "day";
+    out.status = `A match day is already recorded for ${page.name} on ${L} that day, so it stays (none never replaces day).`;
+  } else if (match === "exact") out.status = PLATFORM_WORDS.posted(L);
+  else if (match === "day") {
+    const seenNow = await readSeen(store, monthsBetween(from, now + 86400000));
+    const mine = seenNow.filter((s) => s.page === page.id && s.platform === pl);
+    const open = rows.filter((r) => !exactFor(r, mine, pl) && dayFor(r, mine, pl)).length;
+    out.status = `${open} open edit${open === 1 ? "" : "s"} on this page now read: page posted that day, video not matched`;
+  } else out.status = `Recorded: ${page.name} posted nothing on ${L} on ${dayWords(day)}.`;
+  out.shown_on = "badscandal.com/hq, Social Farm › Edits › Posted";
+  out.note = "HQ only records what you saw. Never post, like, follow, comment or message.";
+  return out;
+}

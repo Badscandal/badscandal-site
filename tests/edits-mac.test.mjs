@@ -70,7 +70,12 @@ async function call(path, { method = "GET", body, cookie = true, headers = {}, e
 }
 const poll = (store, body = {}, o = {}) => call("/api/edits/poll", { method: "POST", cookie: false, headers: AUTH, store, body: { worker: "mac-mini", v: 1, free: true, ...body }, env: MAC, ...o });
 const status = (store, body, o = {}) => call("/api/edits/status", { method: "POST", cookie: false, headers: AUTH, store, body, ...o });
-const make = (store, o = {}) => call("/api/edits/jobs", { method: "POST", body: { song: "touchme", styles: ["movie-dialogue"], n: 2, ...(o.body || {}) }, store, env: o.env || MAC, fetchImpl: o.fetchImpl, after: o.after, now: o.now });
+/* 5 Dec 2026 (style banks): every new job belongs to a style (POST jobs needs `preset`). make() goes through a made-up
+   style with the same look it always asked for (Dialogue scene, touchme's heartbreak), seeded in the store first; the
+   body it sends otherwise is unchanged. The preset is put in with the store's own setJSON, before anything is watched. */
+const PRESET = { id: "ptest00001", family: "movie", name: "Test style", fields: { mood: "heartbreak", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"], couple: true }, threshold: 5, retired: false };
+async function seedPreset(store) { if (store && !(await store.get("banks/presets.json"))) await store.setJSON("banks/presets.json", [PRESET]); }
+const make = async (store, o = {}) => { await seedPreset(store); return call("/api/edits/jobs", { method: "POST", body: { preset: PRESET.id, song: "touchme", styles: ["movie-dialogue"], n: 2, ...(o.body || {}) }, store, env: o.env || MAC, fetchImpl: o.fetchImpl, after: o.after, now: o.now }); };
 const job = (store, id) => store.get("jobs/" + id + ".json", { type: "json" });
 
 /* ---------- the key ---------- */

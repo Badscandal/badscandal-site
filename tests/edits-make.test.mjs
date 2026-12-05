@@ -53,6 +53,17 @@ async function call(path, { method = "GET", body, cookie = true, headers = {}, s
 const poll = (store, body = {}) => call("/api/edits/poll", { method: "POST", cookie: false, headers: AUTH, store, body: { worker: "mac-mini", v: 2, free: false, ...body } });
 const status = (store, body) => call("/api/edits/status", { method: "POST", cookie: false, headers: AUTH, store, body });
 const make = (store, body) => call("/api/edits/jobs", { method: "POST", store, body: { n: 2, ...body } });
+/* 5 Dec 2026 (style banks): every new job belongs to a style (POST jobs needs `preset`). styled() puts a made-up style
+   with these Make options straight into the store and gives its id; Make then sends {preset, song, n}. */
+let styleN = 0;
+async function styled(store, fields) {
+  const list = (await store.get("banks/presets.json", { type: "json" })) || [];
+  const id = "ptest" + String(++styleN).padStart(5, "0");
+  list.push({ id, family: "movie", name: "Test style " + styleN, fields: { couple: true, ...fields }, threshold: 5, retired: false });
+  await store.setJSON("banks/presets.json", list);
+  return id;
+}
+const HEARTBREAK = { mood: "heartbreak", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"] };
 const NEW = { song: "loveyou", mood: "sensual", genre: "romance", editStyle: "dialogue", look: "dialogue", styles: ["movie-dialogue"], n: 5 };
 const v = (b, o) => E.validateJob(b, SONGS, o).job;
 const no = (b, re, o) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => e instanceof E.EditsError && e.status === 400 && re.test(e.message), JSON.stringify(b));
@@ -147,13 +158,15 @@ test("old body: read as before, but its tone must fit the song (Love You can't g
 
 test("every job carries the song's moods and an empty notes list (old bodies too); the Mix job on Love You stores tone '' + songMoods", async () => {
   const store = memoryDesk();
-  const mix = await make(store, { song: "loveyou", styles: ["movie-dialogue"], tone: "" });
-  assert.equal(mix.s, 200, mix.text);
+  /* 5 Dec 2026 (style banks): the old body can't come through the route any more (no style: 400), so its job is made
+     the way the route made it: E.validateJob (unchanged), then E.createJob */
+  assert.equal((await make(store, { song: "loveyou", styles: ["movie-dialogue"], tone: "" })).s, 400);
+  const mix = { j: { job: await E.createJob(store, E.validateJob({ song: "loveyou", styles: ["movie-dialogue"], tone: "", n: 2 }, SONGS).job, NOW, null, { mac: true }) } };
   const saved = await store.get("jobs/" + mix.j.job.id + ".json", { type: "json" });
   assert.equal(saved.tone, "");
   assert.deepEqual(saved.songMoods, ["sensual", "sexy"]);
   assert.deepEqual(saved.notes, []);
-  const fresh = await make(store, NEW);
+  const fresh = await make(store, { preset: await styled(store, { mood: "sensual", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"] }), song: "loveyou", n: 5 });
   assert.equal(fresh.s, 200, fresh.text);
   const j = await store.get("jobs/" + fresh.j.job.id + ".json", { type: "json" });
   assert.equal(j.mood, "sensual"); assert.equal(j.genre, "romance"); assert.equal(j.editStyle, "dialogue");
@@ -163,12 +176,15 @@ test("every job carries the song's moods and an empty notes list (old bodies too
 
 test("Make: Love You + Heartbreak is 400 and nothing is saved, by the new body and the old; Song only waits for the Mac's poll", async () => {
   const store = memoryDesk();
-  const a = await make(store, { ...NEW, mood: "heartbreak" });
+  /* 5 Dec 2026 (style banks): the new body comes through a style; the old body is checked on E.validateJob (the route
+     refuses it for having no style); "nothing is saved" = no job (the made-up styles are the test's own) */
+  const a = await make(store, { preset: await styled(store, HEARTBREAK), song: "loveyou" });
   assert.equal(a.s, 400); assert.deepEqual(a.j, { error: "Love you is sensual or sexy only, not heartbreak." });
+  assert.throws(() => E.validateJob({ song: "loveyou", styles: ["movie-dialogue"], tone: "heartbreak", n: 2 }, SONGS), /^EditsError: Love you is sensual or sexy only, not heartbreak\.$/);
   const b = await make(store, { song: "loveyou", styles: ["movie-dialogue"], tone: "heartbreak" });
-  assert.equal(b.s, 400); assert.deepEqual(b.j, { error: "Love you is sensual or sexy only, not heartbreak." });
-  assert.equal(store._map.size, 0);
-  const L = { ...NEW, song: "touchme", mood: "heartbreak", editStyle: "lyric", styles: ["movie-lyric"], caption: "lyrics" };
+  assert.equal(b.s, 400); assert.deepEqual(b.j, { error: "Pick which style you're filling first. (Reload HQ if you don't see the choice.)" });
+  assert.deepEqual([...store._map.keys()].filter((k) => k !== "banks/presets.json"), []);
+  const L = { preset: await styled(store, { mood: "heartbreak", genre: "romance", editStyle: "lyric", styles: ["movie-lyric"], caption: "lyrics" }), song: "touchme", n: 5 };
   const early = await make(store, L);
   assert.equal(early.s, 400); assert.deepEqual(early.j, { error: "Song only isn't ready on the Mac mini yet." });
   assert.equal((await poll(store, { styles: ["dialogue"] })).s, 200);
@@ -217,7 +233,8 @@ test("overview: moods, songMoods, genres, editStyles, captions for the page (als
 
 /* ---------- job notes ---------- */
 async function rendering(store) {
-  const m = await make(store, { song: "touchme", styles: ["movie-dialogue"], tone: "heartbreak" });
+  /* 5 Dec 2026 (style banks): through a style; it was the old body (movie-dialogue, heartbreak) */
+  const m = await make(store, { preset: await styled(store, HEARTBREAK), song: "touchme" });
   await poll(store, { free: true });
   return m.j.job.id;
 }
