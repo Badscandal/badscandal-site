@@ -47,3 +47,13 @@
   X-Robots-Tag: noindex, nofollow
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
+# 5 Dec 2026 (separate logins): the one-time set-password page. Not under /hq on purpose: the /hq offline helper
+# (hq-sw.js, scope "/hq") would take any /hq… page for HQ's own and keep it as HQ's offline copy.
+/set-password
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+/set-password.html
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer

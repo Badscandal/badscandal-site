@@ -54,6 +54,10 @@ async function call(path, { method = "GET", body, raw, cookie = true, origin = O
    edit belongs to a made-up style and a made-up page is on HQ (both put straight in the store) */
 const PRESET = { id: "ptest00001", family: "movie", name: "Test style", fields: { mood: "heartbreak", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"], couple: true }, threshold: 5, retired: false };
 const PAGE = { id: "pgtest00001", family: "movie", name: "Sample Fan Page", tiktok: "example_page", instagram: "", runBy: "Luke", retired: false };
+/* 5 Dec 2026 (hold until posted everywhere): an edit leaves HQ only once it is posted on every platform its take waits
+   for (PAGE: TikTok only). Here a person marks it posted by hand (POST posts/posted), the same exact sighting a bot's
+   post_seen writes. */
+const markPosted = (store, o = {}) => call("/api/edits/posts/posted", { method: "POST", store, body: { name: NAME, platform: "tiktok" }, ...o });
 const takeIt = (store, o = {}) => call("/api/edits/posts/take", { method: "POST", store, body: { name: NAME, page: PAGE.id, by: "Luke" }, ...o });
 async function approved(store, o = {}) {
   await store.setJSON("banks/presets.json", [PRESET]);
@@ -209,7 +213,11 @@ test("Ready to post lists ready edits newest first, without the internal name in
   assert.equal((await call("/api/edits/posts/nothing__here__1/preview", { store })).s, 404);
 });
 
-test("Yes, saved: gone from the list at once, undo for 2 minutes, then the file is deleted and Drive moves to 3 Used/<song>/", async () => {
+/* 5 Dec 2026 (hold until posted everywhere; Luke: "nothing should be deleted from the HQ until that edit is confirmed as
+   posted"): "Saved? Yes" no longer hides the edit or deletes it after 2 minutes. It stays held (saved, with its undo)
+   and leaves only once it is posted everywhere. It was: "Yes, saved: gone from the list at once, undo for 2 minutes,
+   then the file is deleted and Drive moves to 3 Used/<song>/". */
+test("Yes, saved: held in HQ with its 2-minute undo; once posted everywhere the file is deleted and Drive moves to 3 Used/<song>/", async () => {
   const store = memoryDesk();
   await approved(store);
   await uploadAll(store);
@@ -224,7 +232,9 @@ test("Yes, saved: gone from the list at once, undo for 2 minutes, then the file 
   assert.equal(r.s, 200); assert.equal(r.j.undoUntil, NOW + P.CONFIRM_MS);
   let l = await call("/api/edits/posts", { store, drv });
   assert.equal(l.j.items.length, 0);
-  assert.deepEqual(l.j.saving.map((x) => x.id), [NAME]);
+  /* 5 Dec 2026: still held, said saved, with its undo (it was in `saving`, hidden) */
+  assert.deepEqual(l.j.saving, []);
+  assert.deepEqual(l.j.taken.map((x) => [x.id, x.saved, x.canUndo, x.undoUntil]), [[NAME, true, true, NOW + P.CONFIRM_MS]]);
   /* within 2 minutes nothing is finished, and undo brings it back */
   await P.finishDue(store, drv, "ROOTFOLDER0001", NOW + 60000);
   assert.equal(drv.calls.moves.length, 0);
@@ -238,6 +248,10 @@ test("Yes, saved: gone from the list at once, undo for 2 minutes, then the file 
   await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
   r = await call("/api/edits/posts/unconfirm", { method: "POST", store, body: { name: NAME }, now: NOW + P.CONFIRM_MS });
   assert.equal(r.s, 409);
+  /* 5 Dec 2026: past the undo but not posted yet: nothing leaves, and its pieces can still be downloaded */
+  assert.deepEqual(await P.finishDue(store, drv, "ROOTFOLDER0001", NOW + P.CONFIRM_MS + 1), { finished: [], failed: [] });
+  assert.equal((await call("/api/edits/posts/" + NAME + "/part/0", { store, now: NOW + P.CONFIRM_MS + 1 })).s, 200);
+  assert.equal((await markPosted(store, { now: NOW + P.CONFIRM_MS })).j.everywhere, true);
   /* the finish: Drive first, then the pieces, then the records */
   const done = await P.finishDue(store, drv, "ROOTFOLDER0001", NOW + P.CONFIRM_MS + 1);
   assert.deepEqual(done, { finished: [NAME], failed: [] });
@@ -268,6 +282,7 @@ test("a Drive failure keeps the file in HQ (confirmed, hidden) and is tried agai
   await uploadAll(store);
   await takeIt(store); /* 5 Dec 2026 (style banks): taken first */
   await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
+  await markPosted(store); /* 5 Dec 2026 (hold until posted everywhere): posted first */
   const broken = { ...fakeDrive(), async move() { throw new E.DriveError("Google Drive didn't answer in time"); } };
   const later = NOW + P.CONFIRM_MS + 1;
   assert.deepEqual(await P.finishDue(store, broken, "ROOTFOLDER0001", later), { finished: [], failed: [NAME] });
@@ -276,7 +291,8 @@ test("a Drive failure keeps the file in HQ (confirmed, hidden) and is tried agai
   assert.equal(rec.state, "confirming"); assert.match(rec.tidyError, /didn't answer/);
   const l = await call("/api/edits/posts", { store, drv: broken, now: later });
   assert.equal(l.j.items.length, 0);
-  assert.match(l.j.saving[0].tidyError, /didn't answer/);
+  /* 5 Dec 2026: the held card says so (it was saving[0]) */
+  assert.match(l.j.taken[0].tidyError, /didn't answer/);
   /* one file is gone from Drive (404): the others move and it finishes */
   const drv = fakeDrive();
   drv.move = async (f, to, from) => { if (f === F.json) throw new E.DriveError("The file wasn't found", 404); drv.calls.moves.push([f, to, from]); };
@@ -323,6 +339,7 @@ test("the Mac's poll finishes due confirmations after its answer (ctx.after), ne
   await uploadAll(store);
   await takeIt(store); /* 5 Dec 2026 (style banks): taken first */
   await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
+  await markPosted(store); /* 5 Dec 2026 (hold until posted everywhere): posted first */
   const later = [];
   const drv = fakeDrive();
   const r = await call("/api/edits/poll", { method: "POST", cookie: false, headers: AUTH, store, drv, body: { worker: "mac-mini", free: true }, now: NOW + P.CONFIRM_MS + 5, after: (p) => later.push(p) });

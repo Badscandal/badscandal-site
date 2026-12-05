@@ -4,7 +4,15 @@
      __Host-bs_admin = <expiry ms>.<HMAC-SHA256(ADMIN_KEY, "bs-admin|" + expiry)>
 
    HttpOnly + Secure + SameSite=Strict, 30 days. Nothing is stored server-side, so changing the
-   password in Netlify logs every device out at once. */
+   password in Netlify logs every device out at once.
+
+   5 Dec 2026 (stage A1, separate logins; docs/superpowers/specs/2026-12-05-hq-logins-design.md): a PERSON's cookie
+   names the person and their password version, signed with the same secret:
+
+     __Host-bs_admin = <expiry ms>.<person id>.<pv>.<HMAC-SHA256(ADMIN_KEY, "bs-admin|" + expiry + "|" + id + "|" + pv)>
+
+   The old two-part cookie is the owner's (the ADMIN_KEY login, "Luke") and stays valid. Who a cookie is, and whether
+   that person is still on and on the same pv, is netlify/lib/people.mjs who(): readSession() only checks the seal. */
 
 export const COOKIE = "__Host-bs_admin";
 export const SESSION_DAYS = 30;
@@ -39,16 +47,35 @@ export async function checkPassword(given, secret) {
   return sameString(a, b);
 }
 
-export async function makeSession(secret, now = Date.now()) {
+export const PERSON_ID = /^u[a-z0-9]{10}$/;
+
+/* person: { id, pv } for a person's login; nothing for the owner (the ADMIN_KEY login) */
+export async function makeSession(secret, now = Date.now(), person = null) {
   const exp = now + SESSION_DAYS * 86400000;
+  if (person && PERSON_ID.test(String(person.id)) && Number.isInteger(person.pv) && person.pv > 0) {
+    const mid = exp + "|" + person.id + "|" + person.pv;
+    return exp + "." + person.id + "." + person.pv + "." + (await hmac(secret, "bs-admin|" + mid));
+  }
   return exp + "." + (await hmac(secret, "bs-admin|" + exp));
 }
 
+/* -> null (no cookie, expired, forged) | { exp, owner: true } | { exp, id, pv } */
+export async function readSession(value, secret, now = Date.now()) {
+  if (!secret || typeof value !== "string") return null;
+  let m = /^(\d{13})\.([A-Za-z0-9_-]{43})$/.exec(value);
+  if (m) {
+    if (Number(m[1]) <= now) return null;
+    return sameString(m[2], await hmac(secret, "bs-admin|" + m[1])) ? { exp: Number(m[1]), owner: true } : null;
+  }
+  m = /^(\d{13})\.(u[a-z0-9]{10})\.([1-9]\d{0,8})\.([A-Za-z0-9_-]{43})$/.exec(value);
+  if (!m || Number(m[1]) <= now) return null;
+  const ok = sameString(m[4], await hmac(secret, "bs-admin|" + m[1] + "|" + m[2] + "|" + m[3]));
+  return ok ? { exp: Number(m[1]), id: m[2], pv: Number(m[3]) } : null;
+}
+
+/* the seal only (either kind). Every route asks people.mjs who() instead, which also checks the person. */
 export async function verifySession(value, secret, now = Date.now()) {
-  if (!secret || typeof value !== "string") return false;
-  const m = /^(\d{13})\.([A-Za-z0-9_-]{43})$/.exec(value);
-  if (!m || Number(m[1]) <= now) return false;
-  return sameString(m[2], await hmac(secret, "bs-admin|" + m[1]));
+  return !!(await readSession(value, secret, now));
 }
 
 export function readCookie(header, name) {

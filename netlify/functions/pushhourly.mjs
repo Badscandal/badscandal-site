@@ -22,6 +22,7 @@
       days Meta may still correct are read again, days with no copy are filled in for the last 90 days, and
       once a night the last 35 are read again). READ-ONLY towards Meta, like every read here. So switching
       the date range on /hq never waits for Meta. It runs last: nothing above waits for it.
+   9. (5 Dec 2026, before the sweep) red fan-page edits: one message from HQ to Luke and Lilian (banks.mjs redAlerts).
    Logic: netlify/lib/push.mjs. No key or no device: it does nothing. */
 import { getStore } from "@netlify/blobs";
 import { morning, sweep } from "../lib/push.mjs";
@@ -37,6 +38,7 @@ import { DEFAULT_ACCOUNT } from "../lib/metaspend.mjs";
 import { dayView } from "../lib/day-index.mjs";
 import { warmMetaDays } from "../lib/meta-days.mjs";
 import { warmVisitDays } from "../lib/visit-days.mjs";
+import { redAlerts } from "../lib/banks.mjs";
 
 export default async () => {
   const now = Date.now();
@@ -58,6 +60,16 @@ export default async () => {
     if (c.escalated.length || c.cleared.length) loaded = null;
   } catch (e) {
     console.error("chasing failed", e?.name || "Error");
+  }
+  /* 5 Dec 2026 (red messages; Luke: "someone should get a message if there's an issue me or lilian"): a held fan-page
+     edit nothing was seen of 48 h after it was taken -> ONE message from HQ to Luke (the shared admin inbox Lilian reads
+     too), once per edit, take and platform (netlify/lib/banks.mjs redAlerts). BEFORE the sweep, so this run pushes it. */
+  try {
+    const r = await redAlerts(getStore({ name: "edits", consistency: "strong" }), store, now, (await desk()).roster || S.DEFAULT_ROSTER);
+    if (r.sent) { console.log(`red edits: 1 message (${r.fresh} new red)`); loaded = null; }
+    else if (r.failed) console.error(`red edits: the message failed (${r.fresh} new red), tried again next hour`);
+  } catch (e) {
+    console.error("red edits check failed", e?.name || "Error");
   }
   try {
     const s = await sweep(store, now, { desk, env });

@@ -20,7 +20,15 @@
    is one bank per style. Taking an edit for a page (POST posts/take {name, page, by}) moves it ready -> TAKEN for
    everyone at once (one winner) and writes a take row the bots check; only a taken edit's pieces can be downloaded;
    "Saved? Yes" goes taken -> confirming; undo goes back to taken; an admin can put a taken edit back in its bank
-   (putback) or move an unsorted one into a style (sort). */
+   (putback) or move an unsorted one into a style (sort).
+
+   5 Dec 2026 (hold until posted everywhere; banks.mjs header, spec §13). Luke: "i think nothing should be deleted from
+   the HQ until that edit is confirmed as posted for that song a download should still be avaialbe in case we miss it,
+   so for instance posted to ig and not tiktok it should be held until it's also posted there. and then it's green".
+   A take snapshots the page's live platforms (taken.platforms). A taken edit stays in HQ, downloadable, until an exact
+   sighting stands on every one of them (a bot's post_seen, or POST posts/posted: a person's "Mark posted"); only then
+   does finishDue move its Drive files to 3 Used and drop its pieces. "Saved to your phone? Yes" (confirming) is a
+   marker with its 2-minute undo; the card stays. A page with no handle to check keeps the old rule (Yes + 2 minutes). */
 import { createHash } from "node:crypto";
 import { mutate } from "./staff.mjs";
 import { EditsError, FINAL_MS, recipeLine, signal } from "./edits.mjs";
@@ -195,16 +203,37 @@ const withPreset = (r, presets, titles) => {
   const p = B.presetFor(r, presets);
   return { ...postView(r, titles), presetId: p ? p.id : null, presetName: p ? p.name : "Unsorted", family: p ? p.family : "" };
 };
-const takenView = (r, presets, titles) => ({ ...withPreset(r, presets, titles), page: r.taken.page, pageName: r.taken.pageName, by: r.taken.by, takenAt: r.taken.at, state: "taken" });
+/* 5 Dec 2026: a HELD edit (taken, or said saved: confirming) with its saved marker, its undo and its posted status per
+   platform (the same rule as Posted: banks.mjs heldStatus) */
+const isHeld = (r) => (r.state === "taken" || r.state === "confirming") && !!r.taken;
+const takenView = (r, presets, titles, page = null, seen = [], now = Date.now()) => {
+  const st = B.heldStatus(r, page, seen, now);
+  const saved = r.state === "confirming";
+  return { ...withPreset(r, presets, titles), page: r.taken.page, pageName: r.taken.pageName, by: r.taken.by, takenAt: r.taken.at, state: r.state,
+    saved, canUndo: saved && now < (r.confirmUntil || 0), undoUntil: saved ? r.confirmUntil || 0 : 0, platforms: st.platforms, held: st.held, markable: st.markable, tidyError: r.tidyError || "" };
+};
+export const heldView = (r, presets, titles, page, seen, now) => takenView(r, presets, titles, page, seen, now);
+/* the sightings a set of held records needs (one read per month touched), none when nothing is held.
+   review, 5 Dec 2026: at least the window posting_check reads (the last CHECK_DAYS days), so the held cards, finishDue
+   and the bots never see different sightings */
+async function seenFor(store, recs, now) {
+  if (!recs.length) return [];
+  const from = Math.min(now - B.CHECK_DAYS * 86400000, ...recs.map((r) => Number(r.taken.at) || now));
+  return B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000));
+}
 
-/* GET posts: ready ones newest first (each with its style); the banks; `taken` = taken, not saved yet; `saving` = said
-   saved, still in its undo or being tidied; `coming` = uploads on their way; low, the live pages, who may post */
+/* GET posts: ready ones newest first (each with its style); the banks; `taken` = every HELD edit (5 Dec 2026: taken or
+   said saved, until it is posted everywhere), each with saved, canUndo, undoUntil, platforms and its held line;
+   `saving` = being tidied (finishing; and an old confirmation from before takes); `coming` = uploads on their way;
+   low, the live pages, who may post */
 export async function listPosts(store, now, titles = {}) {
   const [raw, presets, pages] = await Promise.all([records(store), B.readPresets(store), B.readPages(store)]);
   const all = await Promise.all(raw.map((r) => (r.state === "uploading" ? r : resolveLegacy(store, r))));
   const items = all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map((r) => withPreset(r, presets, titles));
-  const taken = all.filter((r) => r.state === "taken" && r.taken).sort((a, b) => (b.taken.at || 0) - (a.taken.at || 0)).map((r) => takenView(r, presets, titles));
-  const saving = all.filter((r) => r.state === "confirming" || r.state === "finishing")
+  const heldRecs = all.filter(isHeld).sort((a, b) => (b.taken.at || 0) - (a.taken.at || 0));
+  const seen = await seenFor(store, heldRecs, now);
+  const taken = heldRecs.map((r) => takenView(r, presets, titles, pages.find((p) => p.id === r.taken.page) || null, seen, now));
+  const saving = all.filter((r) => r.state === "finishing" || (r.state === "confirming" && !r.taken))
     .map((r) => ({ id: r.name, fileName: r.fileName, line: r.line || "", undoUntil: r.confirmUntil || 0, canUndo: r.state === "confirming" && now < (r.confirmUntil || 0), tidyError: r.tidyError || "" }));
   const counts = B.readyCounts(all, presets);
   return {
@@ -219,8 +248,9 @@ export async function listPosts(store, now, titles = {}) {
 export async function take(store, body, now, titles = {}) {
   const b = body && typeof body === "object" ? body : {};
   const name = okName(b.name);
-  const by = B.POSTERS.find((p) => p.toLowerCase() === String(b.by || "").trim().toLowerCase());
-  if (!by) fail("Who is posting: " + B.POSTERS.join(" or ") + ".");
+  /* 5 Dec 2026 (stage A1): the route puts the logged-in person's name here; it was "Luke or Lilian" from the page */
+  const by = String(b.by == null ? "" : b.by).replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!by) fail("Who is posting? Log in again.");
   const [presets, pages, first, d] = await Promise.all([B.readPresets(store), B.readPages(store), store.get(recKey(name), { type: "json" }).catch(() => null),
     store.get("decision/" + name + ".json", { type: "json" }).catch(() => null)]);
   const page = pages.find((p) => p.id === String(b.page || ""));
@@ -242,10 +272,11 @@ export async function take(store, body, now, titles = {}) {
     if (page.family !== preset.family) fail(page.name + " is a " + B.familyLabel(page.family) + " page: it can't post " + preset.name + ". Pick a " + B.familyLabel(preset.family) + " page.");
     gotPreset = preset;
     cur.state = "taken";
-    cur.taken = { page: page.id, pageName: page.name, family: page.family, by, at };
+    /* 5 Dec 2026: the platforms this take waits for, as they are now (a platform still warming up is not one of them) */
+    cur.taken = { page: page.id, pageName: page.name, family: page.family, by, at, platforms: B.livePlatforms(page) };
     return { value: cur };
   });
-  const row = { edit: name, presetId: gotPreset.id, presetName: gotPreset.name, family: gotPreset.family, page: page.id, pageName: page.name, by, at,
+  const row = { edit: name, presetId: gotPreset.id, presetName: gotPreset.name, family: gotPreset.family, page: page.id, pageName: page.name, by, at, platforms: rec.taken.platforms,
     song: rec.song || "", title: titles[rec.song] || rec.song || "", film: rec.film || "", scene: String((d && d.scene) || ""), line: rec.line || "",
     caption: String((d && d.caption) || ""), seconds: d && Number.isFinite(d.duration) ? d.duration : null, back: null };
   try {
@@ -258,7 +289,7 @@ export async function take(store, body, now, titles = {}) {
     }).catch(() => {});
     fail("Couldn't take it just now: nothing changed. Try again.", 503, "retry");
   }
-  return { ok: true, id: name, taken: rec.taken, post: takenView(rec, presets, titles) };
+  return { ok: true, id: name, taken: rec.taken, post: takenView(rec, presets, titles, page, [], now) };
 }
 
 /* POST posts/putback {name} (admin): a taken edit goes back in its bank (a download that failed or was abandoned).
@@ -327,8 +358,9 @@ export async function previewOf(store, name) {
   return { id: rec.preview, size: rec.previewSize };
 }
 
-/* POST posts/confirm {name}: "Saved to your phone? Yes", from taken (5 Dec 2026: it was from ready). Hidden from the
-   list at once; tidied after CONFIRM_MS. From ready: 409 "take-first" (an old cached page). */
+/* POST posts/confirm {name}: "Saved to your phone? Yes", from taken (5 Dec 2026: it was from ready). From ready: 409
+   "take-first" (an old cached page). 5 Dec 2026 (hold until posted): a marker with its 2-minute undo; the card stays
+   in HQ until the edit is posted everywhere (only a page with no handle to check leaves after the 2 minutes). */
 export async function confirm(store, body, now) {
   const name = okName(body && body.name);
   const r = await mutate(store, recKey(name), null, (cur) => {
@@ -354,22 +386,89 @@ export async function unconfirm(store, body, now) {
   return { ok: true, id: name, state };
 }
 
+/* POST posts/posted {name, platform, url?} (admin, 5 Dec 2026): "Mark posted on TikTok" when a bot can't match the video
+   (a light-green day sighting, say). Only a held edit, only a platform its take waits for; url optional, but an https
+   link on that platform when given. Written as an exact sighting by the person (manual: true), with post_seen's own
+   keeping rules; once every platform is posted finishDue moves it to 3 Used. */
+export async function markPosted(store, body, now, by) {
+  const b = body && typeof body === "object" ? body : {};
+  const name = okName(b.name);
+  const who = String(by == null ? "" : by).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40);
+  if (!who) fail("Who is marking it? Log in again.", 401);
+  const pl = String(b.platform == null ? "" : b.platform).trim().toLowerCase();
+  if (!B.PLATFORMS.includes(pl)) fail("Which platform: TikTok or Instagram?");
+  const L = B.PLATFORM_LABEL[pl];
+  const [rec, pages] = await Promise.all([store.get(recKey(name), { type: "json" }).catch(() => null), B.readPages(store)]);
+  if (!rec) {
+    if (await store.get(usedKey(name), { type: "json" }).catch(() => null)) fail("It has already left HQ: it was posted everywhere.", 409, "gone");
+    fail("That edit isn't in HQ any more.", 409, "gone");
+  }
+  if (rec.state === "finishing") fail("It's already leaving HQ: it was posted everywhere.", 409, "gone");
+  if (!isHeld(rec)) fail("Only an edit taken for a page can be marked posted.", 409, "not-taken");
+  const page = pages.find((p) => p.id === rec.taken.page) || null;
+  const row = B.rowOfRecord(rec);
+  const req = B.required(row, page);
+  if (!req.includes(pl)) fail(req.length ? "This edit doesn't wait for " + L + ": only " + req.map((x) => B.PLATFORM_LABEL[x]).join(" and ") + "."
+    : page && page.retired ? page.name + " is retired, so there is nothing to mark: Saved to your phone? Yes lets it leave HQ."
+      : (page ? page.name : "Its page") + " has no handle to check, so there is nothing to mark.", 400, "platform");
+  const url = b.url == null ? "" : String(b.url).trim();
+  if (url && !B.urlOk(url, pl)) fail("The link must be the post's https link on " + (pl === "tiktok" ? "tiktok.com" : "instagram.com") + ". Or leave it empty.", 400, "url");
+  const day = B.spDayOf(now);
+  /* review, 5 Dec 2026: an exact already recorded since the take (a bot's, with the post's link) stays as it is */
+  const kept = await B.writeSeen(store, { page: rec.taken.page, platform: pl, match: "exact", edit: name, url, day, bot: who, manual: true, at: now, note: "" }, { keepAfter: rec.taken.at });
+  const seen = await seenFor(store, [rec], now);
+  const out = { ok: true, id: name, platform: pl, everywhere: B.postedEverywhere(row, page, seen) };
+  if (kept) { const ex = B.exactFor(row, seen, pl); out.already = true; out.by = (ex && ex.bot) || ""; }
+  return out;
+}
+
 /* ---------- the tidy-up (after the undo): Drive, then the bytes, then the records ---------- */
 
 /* Run after the Mac's poll and after Luke's list (ctx.after: never slowing either). At most `max` edits a run.
-   Drive first: if it fails, the bytes stay, the edit stays hidden, and the next run tries again. -> {finished, failed} */
+   Drive first: if it fails, the bytes stay, the edit stays held, and the next run tries again. -> {finished, failed}
+   5 Dec 2026 (hold until posted everywhere): due = taken, or confirming past its undo, AND an exact sighting on every
+   platform its take waits for. Only a take that waits for none (a page with no handle to check, or an old confirmation
+   from before takes) keeps the old rule: "Saved? Yes" + 2 minutes. A finish that died half way is taken up again. The
+   pages and the months of sightings are read once a run, and only when some record could be due. */
 export async function finishDue(store, drv, rootId, now, { max = 3 } = {}) {
   const out = { finished: [], failed: [] };
   if (!drv || !rootId) return out;
-  const isDue = (r) => (r.state === "confirming" && now >= (r.confirmUntil || 0) && now >= (r.nextTryAt || 0)) || (r.state === "finishing" && now - (r.finishingAt || 0) >= FINISH_STALE_MS);
-  /* fewest failed tries first, then the oldest confirmation: one that keeps failing goes to the back of the line */
-  const due = (await records(store)).filter(isDue)
-    .sort((a, b) => (a.tries || 0) - (b.tries || 0) || (a.confirmUntil || 0) - (b.confirmUntil || 0) || (a.name < b.name ? -1 : 1)).slice(0, max);
+  const waited = (r) => now >= (r.nextTryAt || 0);
+  const pastUndo = (r) => r.state === "confirming" && now >= (r.confirmUntil || 0);
+  const stale = (r) => r.state === "finishing" && now - (r.finishingAt || 0) >= FINISH_STALE_MS;
+  const candidate = (r) => stale(r) || (waited(r) && (pastUndo(r) || (r.state === "taken" && !!r.taken)));
+  const recs = (await records(store)).filter(candidate);
+  if (!recs.length) return out;
+  const withTake = recs.filter((r) => r.taken && r.state !== "finishing");
+  let pages = [], seen = [];
+  /* review, 5 Dec 2026: pages read strictly: if banks/pages.json can't be read, nothing with a take finishes this run
+     (an empty list read as "no handle" once finished every saved edit). Old confirmations and stale finishes go on. */
+  let pagesOk = true;
+  if (withTake.length) {
+    try { [pages, seen] = await Promise.all([B.readPagesStrict(store), seenFor(store, withTake, now)]); }
+    catch { pagesOk = false; }
+  }
+  const isDue = (r) => {
+    if (!r) return false;
+    if (stale(r)) return true;
+    if (!waited(r)) return false;
+    if (!r.taken) return pastUndo(r); /* an old confirmation from before takes */
+    if (!pagesOk) return false;
+    if (r.state !== "taken" && !pastUndo(r)) return false;
+    const page = pages.find((p) => p.id === r.taken.page) || null, row = B.rowOfRecord(r);
+    if (!B.required(row, page).length) return pastUndo(r); /* nothing can confirm a post: Yes + 2 minutes */
+    return B.postedEverywhere(row, page, seen);
+  };
+  /* fewest failed tries first, then the oldest: one that keeps failing goes to the back of the line */
+  const due = recs.filter(isDue)
+    .sort((a, b) => (a.tries || 0) - (b.tries || 0) || (a.confirmUntil || (a.taken && a.taken.at) || 0) - (b.confirmUntil || (b.taken && b.taken.at) || 0) || (a.name < b.name ? -1 : 1)).slice(0, max);
   for (const r of due) {
     const name = r.name;
     const mine = await mutate(store, recKey(name), null, (cur) => {
       const ok = cur && isDue(cur);
       if (!ok) return { skip: true, value: null };
+      /* where a failed tidy goes back to (it was always "confirming") */
+      if (cur.state !== "finishing") cur.finishFrom = cur.state;
       cur.state = "finishing"; cur.finishingAt = now;
       return { value: cur };
     }).catch(() => null);
@@ -399,7 +498,7 @@ export async function finishDue(store, drv, rootId, now, { max = 3 } = {}) {
         });
       }
       const done = { ...mine, state: "used", usedAt: now, moved, missingInDrive: missing };
-      delete done.got; delete done.tidyError; delete done.nextTryAt;
+      delete done.got; delete done.tidyError; delete done.nextTryAt; delete done.finishFrom;
       await store.setJSON(usedKey(name), done);
       await store.delete(recKey(name));
       await signal(store, now);
@@ -409,7 +508,8 @@ export async function finishDue(store, drv, rootId, now, { max = 3 } = {}) {
       await mutate(store, recKey(name), null, (cur) => {
         if (!cur || cur.state !== "finishing") return { skip: true };
         const tries = (cur.tries || 0) + 1;
-        Object.assign(cur, { state: "confirming", tidyError: why, tries, nextTryAt: now + tidyBackoff(tries) });
+        Object.assign(cur, { state: cur.finishFrom === "taken" ? "taken" : "confirming", tidyError: why, tries, nextTryAt: now + tidyBackoff(tries) });
+        delete cur.finishFrom;
         return { value: cur };
       }).catch(() => {});
       out.failed.push(name);

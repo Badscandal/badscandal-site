@@ -21,21 +21,21 @@
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-motion.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-numbers.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-chart.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-growth.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-look.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-staff.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-phone.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-shell.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-edits.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-app.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=7e60c00e50b2">
-<link rel="preload" as="script" href="js/hq-pages.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-lib.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-motion.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-numbers.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-chart.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-growth.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-look.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-staff.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-phone.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-shell.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-edits.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-app.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=7cc8817f2a6d">
+<link rel="preload" as="script" href="js/hq-pages.js?v=7cc8817f2a6d">
 <!-- BADSCANDAL HQ: THE one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here). Stand-alone
      (no site.css, no main.js). Login here: the same password, cookie and lockout as before
      (/api/admin/login). Sheet side: js/hq.js + /api/hq/data. Page-visit side: js/hq.js (Today, Songs,
@@ -139,6 +139,43 @@ table.stack td:first-child::before,table.stack td.empty::before{content:none}
 .login button{width:100%;margin-top:12px;background:var(--paper);color:var(--ink);border:0;border-radius:999px;padding:14px;font-weight:700;font-size:15px;cursor:pointer}
 .login button:disabled{opacity:.5}
 .login .err{min-height:20px;margin:12px 0 0;font-size:13px;color:var(--uv)}
+/* 5 Dec 2026 (separate logins): the email field, labels at 13 px, the hint under the email */
+.login .lbl{font-size:13px}
+.login label[for="pw"]{margin-top:18px}
+.login .lhint{margin:8px 0 0;font-size:13px;color:var(--muted)}
+/* who is logged in (the Sources panel) and People */
+.hp-me{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 6px 0;padding-top:12px;border-top:1px solid var(--ink-3);font-size:14px;color:var(--uv)}
+#healthSheet .hp-people{all:unset;box-sizing:border-box;flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:999px;border:.5px solid var(--glass-line,#333);background:rgba(255,255,255,.06);font:600 15px var(--sans);color:var(--paper);cursor:pointer}
+#healthSheet .hp-people:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
+#peopleSheet{max-height:88vh;max-height:88svh;overflow-y:auto}
+@media(min-width:900px){#peopleSheet{left:50%;right:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);width:520px;border:1px solid var(--ink-3);border-radius:22px}#peopleSheet .grab{display:none}}
+#peopleSheet .pp-lead{margin:0 6px 14px;font-size:14px;color:var(--uv)}
+#peopleSheet .pp-list{list-style:none;margin:0 0 18px;padding:0}
+#peopleSheet .pp-row{padding:14px 6px;border-top:1px solid var(--ink-3)}
+#peopleSheet .pp-row:first-child{border-top:0}
+#peopleSheet .pp-name{display:block;font-size:16px;font-weight:700;color:var(--paper)}
+#peopleSheet .pp-sub{display:block;margin-top:2px;font-size:14px;color:var(--uv);overflow-wrap:anywhere}
+#peopleSheet .pp-state{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
+#peopleSheet .pp-state.off{color:var(--red)}
+#peopleSheet .pp-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#peopleSheet .pp-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:999px;border:.5px solid var(--glass-line,#333);background:rgba(255,255,255,.06);font:600 15px var(--sans);color:var(--paper);cursor:pointer;text-align:center}
+#peopleSheet .pp-btn.main{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+#peopleSheet .pp-btn:disabled{opacity:.5;cursor:default}
+#peopleSheet .pp-btn:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
+#peopleSheet .pp-form{margin:0 6px;padding-top:14px;border-top:1px solid var(--ink-3)}
+#peopleSheet .pp-form h3{margin:0 0 10px;font-size:16px;font-weight:700}
+#peopleSheet .pp-form label{display:block;margin:10px 0 6px;font-size:13px;color:var(--muted)}
+#peopleSheet .pp-form input{width:100%;box-sizing:border-box;min-height:48px;padding:12px 14px;border-radius:12px;border:1px solid var(--ink-4);background:var(--ink);color:var(--paper);font:400 16px var(--sans);outline:none}
+#peopleSheet .pp-form input:focus{border-color:var(--paper)}
+#peopleSheet .pp-form .pp-role{margin:10px 0 0;font-size:14px;color:var(--uv)}
+#peopleSheet .pp-form .pp-btn.main{width:100%;margin-top:14px}
+#peopleSheet .pp-link{margin:12px 6px 16px;padding:14px;border-radius:14px;border:1px solid var(--spot);background:rgba(30,215,96,.06)}
+#peopleSheet .pp-link p{margin:0 0 8px;font-size:14px;color:var(--paper)}
+#peopleSheet .pp-link code{display:block;margin:0 0 10px;padding:10px;border-radius:10px;background:var(--ink);font:400 13px var(--mono);color:var(--uv);overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+#peopleSheet .pp-err{margin:10px 6px 0;font-size:14px;font-weight:600;color:var(--red)}
+#peopleSheet .pp-err:empty{display:none}
+#peopleSheet .pp-ok{margin:10px 6px 0;font-size:14px;color:var(--spot)}
+#peopleSheet .pp-ok:empty{display:none}
 .banner{border:1px dashed var(--silver);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--uv)}
 .banner .btn{margin-top:10px}
 .sheeterr{border:1px dashed var(--paper);border-radius:10px;padding:8px 10px;font-size:12.5px;color:var(--paper);margin:0 0 12px}
@@ -1617,6 +1654,9 @@ body.ws-on main{margin-left:0;max-width:none}
 .edposter{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0 0 12px}
 #workspace .edposter .edlab{margin:0;flex:none}
 .edposter .edwho{flex:1;min-width:200px;margin:0}
+/* 5 Dec 2026 (separate logins): "Posting as <name>" replaces the Luke / Lilian choice */
+#workspace p.edposter.edwho{display:block;font-size:14px;color:var(--uv);margin:0 0 12px}
+#workspace p.edposter.edwho b{color:var(--paper);font-weight:700}
 .edseg button{flex:1;min-height:44px;margin:0;padding:0 8px;border:0;border-radius:999px;background:transparent;font:600 15px var(--sans, sans-serif);color:var(--uv);cursor:pointer;transition:background-color .18s ease}
 .edseg button.on{background:var(--paper);color:var(--ink)}
 #workspace .edfor{margin:2px 0 6px;font-size:14px;color:var(--uv)}
@@ -1631,6 +1671,16 @@ body.ws-on main{margin-left:0;max-width:none}
 #workspace .edtakenc{border-color:rgba(251,191,36,.4);margin:0 0 8px}
 #workspace .edtakenc .edline{font-size:15px;color:var(--paper);margin:0 0 2px}
 #workspace .edtakenc .dmeta{margin:0 0 10px}
+/* 5 Dec 2026 (hold until posted everywhere): the held card's line, its platforms, its saved mark, red; warming up */
+#workspace .edheld{margin:0 0 4px;font:600 14px/1.35 var(--sans, sans-serif);color:var(--amber,#FBBF24)}
+#workspace .edheld.s-posted{color:#4ade80}
+#workspace .edheld.s-missing{color:var(--red)}
+#workspace .edtakenc .edplats{margin:0 0 8px}
+#workspace .edtakenc.edredc{border-color:rgba(255,122,122,.55);background:rgba(255,59,69,.06)}
+#workspace .edsavedl{margin:0 0 8px;font-size:14px}
+.edacts.edmarks{margin-top:6px}
+#workspace .edwarmnote{margin:2px 0 6px;color:var(--amber,#FBBF24)}
+#workspace .edwarm{margin:-4px 0 8px;font-size:14px;color:var(--uv)}
 .edgrid.edswap > *,.edarrive{animation:edrise .42s cubic-bezier(.22,.9,.24,1) both}
 .edgrid.edswap > :nth-child(2){animation-delay:40ms}.edgrid.edswap > :nth-child(3){animation-delay:80ms}.edgrid.edswap > :nth-child(4){animation-delay:120ms}.edgrid.edswap > :nth-child(n+5){animation-delay:160ms}
 @keyframes edrise{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
@@ -1788,6 +1838,12 @@ body.ws-on main{margin-left:0;max-width:none}
   #workspace .edlowline,.edlowpill,.edtl.s-downloaded b,.edpill.s-downloaded,#workspace .edsubh{color:#92400e}
   .edtl.s-posted b,.edpill.s-posted,#workspace .edok2{color:#047857}
   .edtl.s-day b,.edpill.s-day{color:#15803d}
+  /* 5 Dec 2026 (review, hold until posted): the held card's line, the warming note and the platform icons on white
+     (#FBBF24 on white was 1.67:1, the red icon's dark glyph 2.33:1) */
+  #workspace .edheld,#workspace .edwarmnote{color:#92400e}
+  #workspace .edheld.s-posted{color:#047857}
+  .edplat.p-missing .edpi{color:#fff}
+  .edplat.p-waiting .edpi{color:#92400e;border-color:rgba(146,64,14,.5)}
   /* the picked bank is dark here, so its low pill keeps the light amber */
   .edbank.on .edlowpill{color:#FBBF24;background:rgba(251,191,36,.16);border-color:rgba(251,191,36,.55)}
 }
@@ -2395,6 +2451,10 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
 <section class="login" id="login" hidden>
   <form id="loginForm" autocomplete="on">
     <h1>BADSCANDAL<span>HQ</span></h1>
+    <!-- 5 Dec 2026 (separate logins): your own email + password; an empty email = the shared password (Luke) -->
+    <label class="lbl" for="em">Email</label>
+    <input id="em" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false">
+    <p class="lhint" id="emHint">Leave it empty to use the shared password.</p>
     <label class="lbl" for="pw">Password</label>
     <input id="pw" name="password" type="password" autocomplete="current-password" required>
     <button type="submit" id="go">Log in</button>
@@ -2434,8 +2494,16 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
   <ul class="hp-rows" id="healthRows"><li><span class="ph"></span></li></ul>
   <p class="hp-note">Updated by itself every 5 minutes while this page is on screen.</p>
   <button class="hp-refresh" id="healthRefresh" type="button">Refresh now</button>
+  <!-- 5 Dec 2026 (separate logins): who is logged in on this device, and People (admins only) -->
+  <div class="hp-me" id="meRow" hidden><span id="meLine"></span><button class="hp-people" id="peopleBtn" type="button" aria-haspopup="dialog" hidden>People</button></div>
   <!-- 29 Nov 2026: the phone's Log out (it was in the More sheet, which is gone; the desktop rail has its own) -->
   <button class="hp-out" id="logout2" type="button">Log out</button>
+</div>
+<!-- 5 Dec 2026 (separate logins): People (admins only). js/hq.js draws it from GET /api/admin/people. -->
+<div class="moresheet detail pp" id="peopleSheet" role="dialog" aria-modal="true" aria-labelledby="peopleTitle" hidden><div class="grab"></div>
+  <button class="dclose" id="peopleClose" type="button" aria-label="Close">✕</button>
+  <h2 class="d-title" id="peopleTitle">People</h2>
+  <div id="peopleBody"></div>
 </div>
 <div class="cmd-scrim" id="cmdScrim" hidden></div>
 <div class="cmd" id="cmdBox" role="dialog" aria-modal="true" aria-label="Search HQ" hidden>
@@ -2765,20 +2833,20 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-motion.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-numbers.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-chart.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-growth.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-look.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-staff.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-phone.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-shell.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-workspaces.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-edits.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-app.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-cmd.js?v=7e60c00e50b2" defer></script>
-<script src="js/hq-pages.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-lib.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-motion.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-numbers.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-chart.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-growth.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-look.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-staff.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-phone.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-shell.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-workspaces.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-edits.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-app.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-cmd.js?v=7cc8817f2a6d" defer></script>
+<script src="js/hq-pages.js?v=7cc8817f2a6d" defer></script>
 </body>
 </html>

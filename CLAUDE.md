@@ -2617,6 +2617,32 @@ pages. HQ is where Luke asks for them and approves them. Spec: badscandal-hq `kn
     say so); post_seen finds a page by id, name or the handle on the bot's OWN platform only. Page: tabs and bank chips
     wrap (nothing off the edge at 390 px), the low pill is readable on the picked bank in both schemes, "Open ↗" is
     44 px, Set up's mood tiles are two a row under 420 px.
+* **Hold until posted, warming up, red messages (5 Dec 2026, branch `hq-logins`, NOT merged; spec §13).** Luke: "nothing
+  should be deleted from the HQ until that edit is confirmed as posted for that song ... posted to ig and not tiktok it
+  should be held until it's also posted there. and then it's green".
+  - **Hold:** a take snapshots the page's live platforms (`taken.platforms`; `required(row, page)`); `finishDue` moves an
+    edit to 3 Used only once every one of them has an EXACT sighting (a day sighting never counts, red never finishes).
+    No handle to check: the old Saved? Yes + 2 minutes. "Taken, waiting to be posted" holds every taken edit with where
+    it was seen, Download again, Saved? Yes (a marker; the card stays), Put it back (never saved, nothing posted) and
+    **Mark posted on <Platform>** (`POST /api/edits/posts/posted {name, platform, url?}`, asks first; a manual exact
+    sighting under the login's name, "Posted on Instagram (marked by Lilian)"). Posted offers the same mark.
+  - **Warming up:** pages have `warming` (Set up: "Still warming up: not posting here yet" under each handle). A take on
+    a warming page waits only for the live platform ("Post on Instagram only: TikTok is warming up."); `posting_check`
+    skips it (`warming` list); `post_seen` refuses it. 46 tools, 1.26.0 unchanged.
+  - **Red -> a message:** `redAlerts()` (banks.mjs, `banks/alerted.json`) in `pushhourly.mjs` before the push sweep:
+    ONE message from HQ to Luke (needs action) per run for newly red edits, once per edit, take and platform; the
+    sweep buzzes it as "HQ has something for you to check". Social Farm Home "Needs you" lists red held edits.
+  - **A new family** (e.g. the "bad girl" style Luke's agent is adding) = one line in `netlify/lib/banks.mjs`
+    `FAMILIES` naming edit styles the Mac can make (`netlify/lib/edits.mjs` `EDIT_STYLES`, a new look is an entry there
+    first); then Luke makes its styles and pages in Set up.
+  - **Review fixes (5 Dec 2026, spec §13.3a):** what an edit waits for = its snapshot minus platforms since turned to
+    warming up or without a handle; a retired page waits for nothing (Saved? Yes + 2 min); no page found = the
+    snapshot, and `finishDue` reads pages strictly (`readPagesStrict`: a failed read finishes nothing). post_seen refuses
+    an exact dated before the take; the held cards read at least posting_check's 7 days of sightings. Mark posted never
+    replaces an exact already recorded (answers `already: true`). The sample's held cards, Posted items and Farm red
+    lines are one set (`sampleHeld`). Light-theme colours for the held line, warming note and icons.
+  - Tests `tests/banks-hold.test.mjs` + the page's in `tests/edits-banks-page.test.mjs`; script hash recomputed, cache
+    stays `bs-hq-v21`.
 
 ## HQ motion (28 Nov 2026)
 

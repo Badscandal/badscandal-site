@@ -569,3 +569,96 @@ posts `posts/confirm`, Make with a preset sends `{preset, song, n, lang, model}`
 sections, review `[Style]` prefix, tracking colours/words per state (incl. a green chip inside a red item and
 "nobody has checked"), Put back only when `canPutBack`, Set up form bodies, `posted`/`setup` remembered as the tab; script content hash recomputed (`tests/hq-boot.test.mjs` passes; cache name stays `bs-hq-v21`: no file
 added). Old Ready-to-post page tests that assumed Download straight from ready: update with a dated comment.
+
+## 13. 5 Dec 2026 additions: hold until posted, warming up, red messages
+
+Built on branch `hq-logins` (PR #153), on top of stage C and A1. Luke, 5 Dec 2026: "i think nothing should be deleted
+from the HQ until that edit is confirmed as posted for that song a download should still be avaialbe in case we miss
+it, so for instance posted to ig and not tiktok it should be held until it's also posted there. and then it's green";
+"someone should get a message if there's an issue me or lilian"; "right now it's warming up, so we won't be posting there yet. but we will use that account to post
+stuff" (a new TikTok account). Every page, handle and name in code, tests and the sample is made up.
+
+### 13.1 Hold until posted everywhere
+
+- `livePlatforms(page)` = the page's platforms with a handle that are not warming up. `take()` snapshots them into
+  `post.taken.platforms` and the take row's `platforms`.
+- `required(row, page)` = that snapshot (rows from before it: the page's live platforms now), cut to the platforms the
+  page STILL has a handle for and is not warming up on (review, 13.3a); a retired page: none; no page found: the
+  snapshot. A platform that goes live after the take is never waited for by that take.
+- `finishDue` finishes an edit (Drive files to 3 Used, pieces deleted, record to `postused/`) only when it is posted on
+  EVERY required platform: an exact sighting (`exactFor`, at or after the take). A "day" sighting never counts; red
+  (48 h, nothing seen) never finishes anything, it only alerts (13.3). A confirmed ("Saved? Yes") edit still waits out
+  its 2-minute undo first. A taken edit posted everywhere leaves without anyone pressing Yes.
+- Required empty (no handle, or every handle warming up): the old rule, Saved? Yes + 2 minutes.
+- A failed tidy goes back to the state it came from (`finishFrom`: taken stays taken, never "saved").
+- `GET posts`: `taken` = every held edit (taken or confirming with a take), newest take first, each with `state`,
+  `saved`, `canUndo`, `undoUntil`, `platforms` [{platform, label, state, words, url}], `held` (one line: "Posted on
+  Instagram · waiting for TikTok", "Posted on TikTok and Instagram · leaving HQ", "Not posted yet", "Not posted yet ·
+  nothing seen 48 h after it was taken", "No handle to check: it leaves HQ 2 minutes after Saved to your phone? Yes"),
+  `markable`, `tidyError`. `saving` = only what is leaving (finishing, or a confirmation from before takes).
+- `POST /api/edits/posts/posted {name, platform, url?}` (admin login, our Origin; the sample saves nothing): a manual
+  EXACT sighting (`bot` = the login's name, `manual: true`, today in São Paulo). Refused: not held (409 not-taken),
+  gone or leaving (409 gone), a platform the take doesn't wait for (400 platform), a link that isn't https on that
+  platform (400 url). Answers `{ok, id, platform, everywhere}`; the tidy-up runs after the answer. Posted shows it as
+  "Posted on Instagram (marked by Lilian)". Put it back stays refused once anything was seen posted.
+- The page: "Taken, waiting to be posted · N" (was "Taken, not saved yet"); each card says where it was seen, keeps
+  Download again, Saved? Yes (a marker: the card stays, "✓ Saved to a phone", Undo for 2 minutes), Put it back (only
+  never saved and nothing posted) and "Mark posted on <Platform>" (asks first: "Mark as posted on TikTok? HQ moves it to
+  3 Used once every platform is posted."). Posted offers the same Mark and says "held in HQ until it's posted
+  everywhere" / "posted everywhere, moved to 3 Used".
+
+### 13.2 Warming up
+
+- Pages get `warming` (["tiktok"], ["instagram"], both or none). `savePage` takes it (a platform without a handle is
+  dropped, anything else refused "Warming up: TikTok or Instagram only."); taking a handle off takes its warming with
+  it; `pageOut` includes it.
+- Set up: "Still warming up: not posting here yet" under each handle (44 px). The list says "· warming up"; Posted's
+  header "TikTok warming up"; the take says "Post on Instagram only: TikTok is warming up." under the page picked.
+- `posting_check` skips warming platforms and lists their pages in `warming` (Nova: "<page> (TikTok)"); an edit is
+  asked about only on the platforms its take waits for. `post_seen` refuses: "TikTok on <page> is still warming up:
+  nothing to check there yet. Nothing was saved." Tool count stays 46, version 1.26.0 (nothing on these branches is
+  live). The bots' line: "Exact matters: an edit only leaves HQ once every platform has an exact match, so give match
+  exact whenever you are sure."
+
+### 13.3 Red becomes a message
+
+- `redAlerts(editsStore, deskStore, now, roster, send)` (banks.mjs), run by `pushhourly.mjs` BEFORE the push sweep, in
+  its own try/catch (it never stops the sweep): every held edit's platform that is red (key `edit@takeAt:platform`)
+  is alerted ONCE. Keys are recorded in `banks/alerted.json` before sending; a failed send takes this run's keys back
+  (the next hour tries again); keys no longer red are forgotten after 30 days.
+- ONE message per run from "HQ" to Luke, needs action: "Nothing seen 48 h after it was taken: <song> for <page> on
+  <platforms> (taken by <name>, <day time>). It's still in HQ to download again: Social Farm › Edits › Posted." (several:
+  one line each, 8 then "and N more"). `waitingOnLuke` turns it into "HQ has something for you to check", so the push
+  sweep right after buzzes Luke's phone; the lock screen never shows the message itself. luke_briefing is unchanged.
+- Social Farm's Home "Needs you" gets one line per red held edit (`red:<edit>`); the sample has its own.
+- Lilian sees the same message on the desk (Messages) when she logs in; push goes to the registered devices.
+
+### 13.3a Review fixes (5 Dec 2026, same branch)
+
+- **One rule for "what an edit waits for"** (`required`): its take's snapshot, minus platforms the page has since
+  turned to "Still warming up" or lost the handle for. A RETIRED page waits for nothing (no bot checks it), so its held
+  edits leave by Saved? Yes + 2 minutes; the card says "<page> is retired, so nothing checks it: …" and Mark posted
+  says why it can't. posting_check, post_seen, the held cards, finishDue and the red messages all agree: nothing waits
+  for (or is alerted about) a platform the bots are not allowed to check.
+- **A page that can't be found is never "no handle":** `required(row, null)` = the take's snapshot, and `finishDue`
+  reads the pages with `readPagesStrict` (a failed read finishes nothing with a take that run). One failed read of
+  `banks/pages.json` used to finish every saved held edit.
+- **post_seen refuses an exact dated before its take** ("a post can't go up before its take"), and the held cards /
+  finishDue / Mark posted read sightings from at least the last 7 days (posting_check's window), so a Posted item, the
+  bots and the held card never disagree.
+- **Mark posted never replaces an exact already recorded since the take** (a bot's, with the post's link): it answers
+  `{ok, already: true, by, everywhere}` and writes nothing (`writeSeen(..., {keepAfter})`, inside the same write).
+- **Held line:** next to a posted platform a red one reads "Posted on TikTok · nothing seen on Instagram 48 h after it
+  was taken" and a light-green one gives its words (it said "waiting for"). "Saved to your phone? Yes" is hidden once
+  any platform is posted (posted means saved).
+- **Light theme:** the held line, the warming note and the platform icons are readable on white (#92400e / #047857,
+  white "!" on the red dot).
+- **Sample:** Ready to post's held cards, Posted's held items and Farm Home's red lines are the SAME seven made-up edits
+  with one set of sightings (`sampleHeld`), plus two that have left HQ (posted everywhere; a page with no handle).
+
+### 13.4 Adding a family (e.g. Luke's agent's "bad girl" style)
+
+A family is ONE line in `netlify/lib/banks.mjs` `FAMILIES` (`{key, label, editStyles}`); its `editStyles` must be
+edit styles the Mac mini can make (`netlify/lib/edits.mjs` `EDIT_STYLES`; a new look the Mac learns is a new entry
+there first, with its genres, moods, styles and options). Then Luke makes the family's styles (presets) and its pages
+in Set up; pages only ever get their own family's edits.

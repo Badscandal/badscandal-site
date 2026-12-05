@@ -20,7 +20,10 @@ test("the constants: one family (Movie edits), Make's six options, threshold 5, 
   assert.equal(B.DEFAULT_THRESHOLD, 5);
   assert.deepEqual(B.POSTERS, ["Luke", "Lilian"]);
   assert.equal(B.RED_MS, 48 * 3600000);
-  assert.equal(B.isAdmin(), true);
+  /* 5 Dec 2026 (stage A1, separate logins): isAdmin takes the login (people.mjs who); a creator or no login is not */
+  assert.equal(B.isAdmin({ name: "Luke", role: "admin" }), true);
+  assert.equal(B.isAdmin({ name: "Sample Creator", role: "creator" }), false);
+  assert.equal(B.isAdmin(null), false);
   assert.deepEqual(B.monthsBetween(Date.parse("2026-10-20T00:00:00Z"), Date.parse("2026-12-05T00:00:00Z")), ["2026-10", "2026-11", "2026-12"]);
   assert.deepEqual(B.monthsBetween(Date.parse("2026-12-30T00:00:00Z"), Date.parse("2027-01-02T00:00:00Z")), ["2026-12", "2027-01"]);
 });

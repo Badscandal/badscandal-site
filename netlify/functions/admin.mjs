@@ -23,7 +23,21 @@
                             hit.mjs files its visits under "me", out of the numbers (9 Nov)
 
    The password is the Netlify env var ADMIN_KEY (secret; STATS_KEY still works as a fallback).
-   Wrong passwords: 5 per 10 minutes per IP (hashed), counted in the "admin-auth" Blob store. */
+   Wrong passwords: 5 per 10 minutes per IP (hashed), counted in the "admin-auth" Blob store (5 Dec 2026: every try is
+   counted before the check, and a good login takes back only its own misses: see countTry / clearTries).
+
+   5 Dec 2026 (stage A1, separate logins; netlify/lib/people.mjs, spec docs/superpowers/specs/2026-12-05-hq-logins-design.md):
+   POST /api/admin/login    {email, password}: that person's own password -> a cookie naming them; no email = the
+                            ADMIN_KEY password as before (the owner, "Luke"). ONE lockout for both.
+   GET  /api/admin/session  also answers me: {name, role, owner}
+   GET  /api/admin/people                         admins: {me, people} (never a hash, a salt or a link's hash)
+   POST /api/admin/people {name, email, role}     admins: add a person -> {person, link} (the one-time link, shown once)
+   POST /api/admin/people/reset {id}              admins: a new one-time link -> {person, link}
+   POST /api/admin/people/disable {id, disabled}  admins: turn off / on
+   POST /api/admin/password/check {token}         the set-password page (no login): {name, email} | 410
+   POST /api/admin/password/set {token, password} sets it (used once) and logs this browser in -> {ok, name}
+   Every POST but login/logout needs our own Origin. ?sample=1: made-up people, nothing is ever written.
+   Every other route needs an admin's cookie (a creator's is 403: stage A2). */
 import { getDeployStore, getStore } from "@netlify/blobs";
 import { adTaps, dashboard, defaultLink, healthSummary, pageHealth, LINKS, mergeSummary, resolveRange, spDay, spTime, toCSV, utcDaysFor, visitLog, addDays } from "../lib/admin.mjs";
 import { HEALTH_PREFIX, LAST_ERROR_KEY, LAST_KEY, parseHealthKey } from "../lib/capi.mjs";
@@ -33,7 +47,8 @@ import { readDays } from "../lib/meta-days.mjs";
 import { visits } from "../lib/visit-days.mjs";
 import { sampleEnv } from "../lib/admin-sample.mjs";
 import { convert, fetchMonthAverage, FX_TTL_MS } from "../lib/fx.mjs";
-import { checkPassword, clearCookie, COOKIE, makeSession, readCookie, sessionCookie, verifySession } from "../lib/session.mjs";
+import { checkPassword, clearCookie, makeSession, readCookie, sessionCookie } from "../lib/session.mjs";
+import * as People from "../lib/people.mjs";
 import { homeCardNow, homeCardSong, SONGS } from "../lib/songs.mjs";
 import { dayView } from "../lib/day-index.mjs";
 import { meter, readOnce, timingPart } from "../lib/read-once.mjs";
@@ -51,29 +66,134 @@ async function ipKey(ip, secret) {
   return "rl/" + [...new Uint8Array(buf)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+const authStore = () => getStore({ name: "admin-auth", consistency: "strong" });
+
+/* The lockout (5 Dec 2026, review fixes): ONE counter per IP for both logins, { n, t, by: { <login>: misses } }, where
+   <login> is "owner" (the shared password) or a hash of the email tried.
+   - Each try is counted BEFORE any password is checked, and the count is written only if nobody wrote in between
+     (onlyIfMatch / onlyIfNew), so tries sent at the same moment can't all read the same count.
+   - A good login takes back only the tries at THAT login (its own typos). The owner's takes back all of them (the
+     shared password can already do everything). So your own login never resets guesses at someone else's.
+   - The store can't be read or written: refused (503), never "let through". */
+const tryTarget = (email) => (email ? "e" + People.tokenHash(email.toLowerCase()).slice(0, 16) : "owner");
+const liveCount = (rl, now) => (rl && typeof rl.n === "number" && rl.n > 0 && now - rl.t < WINDOW_MS ? rl : null);
+const pause = (i) => new Promise((r) => setTimeout(r, Math.random() * 15 * i));
+/* the real store always answers etags; a plain stand-in (no getWithMetadata, as people.mjs readDoc allows) is read and
+   written without the check */
+const readCount = async (auth, key) => (typeof auth.getWithMetadata === "function" ? auth.getWithMetadata(key, { type: "json" })
+  : { data: await auth.get(key, { type: "json" }), etag: null, plain: true });
+const writeCount = (auth, key, value, got) => auth.setJSON(key, value, got.plain ? {} : got && got.etag ? { onlyIfMatch: got.etag } : { onlyIfNew: true });
+async function countTry(auth, key, target, now) {
+  for (let i = 0; i < 12; i++) {
+    if (i) await pause(i);
+    const got = (await readCount(auth, key)) || {};
+    const rl = liveCount(got.data, now);
+    if (rl && rl.n >= MAX_TRIES) return { locked: rl };
+    const by = rl && rl.by && typeof rl.by === "object" ? { ...rl.by } : {};
+    by[target] = (by[target] || 0) + 1;
+    const next = { n: (rl ? rl.n : 0) + 1, t: rl ? rl.t : now, by };
+    const res = await writeCount(auth, key, next, got);
+    if (res && res.modified === false) continue;
+    return { next };
+  }
+  return { busy: true };
+}
+async function clearTries(auth, key, target, now) {
+  for (let i = 0; i < 6; i++) {
+    if (i) await pause(i);
+    const got = (await readCount(auth, key)) || {};
+    const rl = liveCount(got.data, now);
+    if (!rl) return;
+    const by = rl.by && typeof rl.by === "object" ? { ...rl.by } : {};
+    const n = target === "owner" ? 0 : rl.n - (by[target] || 0);
+    delete by[target];
+    /* n 0 is written as an empty, finished window (a delete can't be made conditional) */
+    const res = await writeCount(auth, key, n > 0 ? { n, t: rl.t, by } : { n: 0, t: 0, by: {} }, got);
+    if (!(res && res.modified === false)) return;
+  }
+}
+
 async function login(req, context, secret) {
   const origin = req.headers.get("origin");
   if (origin && origin !== new URL(req.url).origin) return json(403, { error: "Wrong origin" });
 
-  const auth = getStore({ name: "admin-auth", consistency: "strong" });
+  let password = "", email = "";
+  try { const b = await req.json(); password = String((b && b.password) || ""); email = String((b && b.email) || "").trim().slice(0, 200); } catch {}
+  const auth = authStore();
   const key = await ipKey(context.ip, secret);
+  const target = tryTarget(email);
   const now = Date.now();
-  let rl = null;
-  try { rl = await auth.get(key, { type: "json" }); } catch {}
-  if (rl && now - rl.t < WINDOW_MS && rl.n >= MAX_TRIES) {
-    const mins = Math.ceil((WINDOW_MS - (now - rl.t)) / 60000);
+  let c;
+  try { c = await countTry(auth, key, target, now); } catch (e) { console.error("admin rate-limit failed", e?.name || "Error"); return json(503, { error: "Can't log in just now. Try again in a minute." }); }
+  if (c.busy) return json(429, { error: "Too many tries at once. Wait a moment." });
+  if (c.locked) {
+    const mins = Math.ceil((WINDOW_MS - (now - c.locked.t)) / 60000);
     return json(429, { error: `Too many tries. Wait ${mins} min.` });
   }
 
-  let password = "";
-  try { password = String((await req.json()).password || ""); } catch {}
-  if (!(await checkPassword(password, secret))) {
-    const next = rl && now - rl.t < WINDOW_MS ? { n: rl.n + 1, t: rl.t } : { n: 1, t: now };
-    try { await auth.setJSON(key, next); } catch (e) { console.error("admin rate-limit write failed", e); }
-    return json(401, { error: "Wrong password", left: Math.max(0, MAX_TRIES - next.n) });
+  /* 5 Dec 2026: an email = that person's own password; none = the shared ADMIN_KEY password (the owner, Luke) */
+  let value = null, me = null;
+  if (!email) { if (await checkPassword(password, secret)) { value = await makeSession(secret, now); me = People.OWNER; } }
+  else {
+    const p = await People.checkLogin(auth, email, password).catch((e) => { console.error("people read failed", e?.name || "Error"); return null; });
+    if (p) { value = await makeSession(secret, now, { id: p.id, pv: p.pv }); me = p; }
   }
-  try { await auth.delete(key); } catch {}
-  return json(200, { ok: true }, { "Set-Cookie": sessionCookie(await makeSession(secret)) });
+  if (!value) return json(401, { error: email ? "Wrong email or password" : "Wrong password", left: Math.max(0, MAX_TRIES - c.next.n) });
+  try { await clearTries(auth, key, target, now); } catch {}
+  return json(200, { ok: true, me: People.meView(me) }, { "Set-Cookie": sessionCookie(value, now) });
+}
+
+async function bodyJSON(req) {
+  const t = await req.text();
+  if (t.length > 8192) return null;
+  try { const v = JSON.parse(t || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; }
+}
+const peopleFail = (e) => {
+  if (e && e.name === "PeopleError") return json(e.status || 400, { error: e.message, ...(e.code ? { code: e.code } : {}) });
+  console.error("people failed", e?.name || "Error");
+  return json(500, { error: "Something went wrong. Nothing changed." });
+};
+
+/* the set-password page (no login: the link is the key). Our own Origin only. */
+async function passwordRoute(req, route, secret) {
+  const url = new URL(req.url);
+  if (req.method !== "POST") return json(405, { error: "Use POST" });
+  if (req.headers.get("origin") !== url.origin) return json(403, { error: "Wrong origin" });
+  const b = await bodyJSON(req);
+  if (!b) return json(400, { error: "Bad request" });
+  const now = Date.now();
+  try {
+    if (route === "password/check") return json(200, { ok: true, ...(await People.checkLink(authStore(), now, b.token)) });
+    if (route === "password/set") {
+      const p = await People.setPassword(authStore(), now, b);
+      return json(200, { ok: true, name: p.name }, { "Set-Cookie": sessionCookie(await makeSession(secret, now, { id: p.id, pv: p.pv }), now) });
+    }
+  } catch (e) { return peopleFail(e); }
+  return json(404, { error: "Not found" });
+}
+
+/* People (admins only). ?sample=1: made-up people, POSTs save nothing. */
+async function peopleRoute(req, route, me) {
+  const url = new URL(req.url);
+  const sample = url.searchParams.get("sample") === "1";
+  const now = Date.now();
+  if (req.method === "GET") {
+    if (route !== "people") return json(404, { error: "Not found" });
+    if (sample) return json(200, { sample: true, me: People.meView(me), people: People.samplePeople(now) });
+    try { return json(200, { me: People.meView(me), people: await People.listPeople(authStore(), now) }); } catch (e) { return peopleFail(e); }
+  }
+  if (req.method !== "POST") return json(405, { error: "Use GET or POST" });
+  if (req.headers.get("origin") !== url.origin) return json(403, { error: "Wrong origin" });
+  const b = await bodyJSON(req);
+  if (!b) return json(400, { error: "Bad request" });
+  if (sample) return json(200, { ok: false, sample: true, error: "This is the sample: nothing is saved." });
+  const linkOf = (token) => url.origin + "/set-password#" + token;
+  try {
+    if (route === "people") { const r = await People.addPerson(authStore(), now, b); return json(200, { ok: true, person: r.person, link: linkOf(r.token) }); }
+    if (route === "people/reset") { const r = await People.newLink(authStore(), now, b); return json(200, { ok: true, person: r.person, link: linkOf(r.token) }); }
+    if (route === "people/disable") return json(200, { ok: true, ...(await People.setDisabled(authStore(), now, b, me)) });
+  } catch (e) { return peopleFail(e); }
+  return json(404, { error: "Not found" });
 }
 
 /* One UTC day's keys, parsed. 30 Nov 2026 (HQ speed): on the real store a day is asked for once per request and a
@@ -308,15 +428,18 @@ export default async (req, context) => {
 
   if (route === "login" && req.method === "POST") return login(req, context, secret);
   if (route === "logout" && req.method === "POST") return json(200, { ok: true }, { "Set-Cookie": clearCookie() });
+  if (route === "password/check" || route === "password/set") return passwordRoute(req, route, secret);
 
-  if (!(await verifySession(readCookie(req.headers.get("cookie"), COOKIE), secret))) {
-    return json(401, { error: "Not logged in" });
-  }
+  /* 5 Dec 2026: who the cookie is (the owner, or an enabled person on the same password version) */
+  const me = await People.who(req, { secret, store: authStore });
+  if (!me) return json(401, { error: "Not logged in" });
   /* the open page touches this every couple of minutes so the cookie slides forward another 30 days */
   if (route === "session" && req.method === "GET") {
-    const fresh = await makeSession(secret);
-    return json(200, { ok: true }, { "Set-Cookie": sessionCookie(fresh) });
+    const fresh = await makeSession(secret, Date.now(), People.sessionFor(me));
+    return json(200, { ok: true, me: People.meView(me) }, { "Set-Cookie": sessionCookie(fresh) });
   }
+  if (!People.isAdmin(me)) return json(403, { error: "This login can't open HQ yet." });
+  if (route === "people" || route.startsWith("people/")) return peopleRoute(req, route, me);
   if (route === "exclude" && req.method === "POST") {
     const origin = req.headers.get("origin");
     if (origin && origin !== url.origin) return json(403, { error: "Wrong origin" });

@@ -122,7 +122,8 @@ test("the board hands every release with an Artwork link its cover address; the 
   assert.equal(r.artworkUrl, A.artworkPath(A.artworkToken(r.id, r.pack.artwork, SECRET)));
   assert.equal(S.board(desk, NOW, null).releases[0].artworkUrl, undefined, "no address function, no address");
   const fn = read("netlify/functions/staff.mjs");
-  assert.ok(fn.indexOf('path.startsWith("artwork/")') < fn.indexOf("const luke = await isLuke(req)"), "served before the login, like the desk covers");
+  /* 5 Dec 2026 (stage A1, separate logins): the login check is pageLogin (people.mjs who), no longer isLuke */
+  assert.ok(fn.indexOf('path.startsWith("artwork/")') < fn.indexOf("const login = await pageLogin(req)"), "served before the login, like the desk covers");
   assert.match(fn, /artworkUrl: artworkUrlFor/);
   assert.doesNotMatch(read("netlify/lib/artwork.mjs"), /console\.(log|error)\([^)]*(link|artwork)/, "a link is never logged");
 });
