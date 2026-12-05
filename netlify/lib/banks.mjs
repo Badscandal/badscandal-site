@@ -41,8 +41,9 @@ export const takenKey = (month) => "banks/taken/" + month + ".json";
 export const seenKey = (month) => "banks/seen/" + month + ".json";
 export const UNSORTED = "unsorted";
 
-/* Every admin check goes through here. Under C everyone logged in is an admin; stage A changes this one place. */
-export function isAdmin() { return true; }
+/* Every admin check goes through here (under C everyone logged in was an admin).
+   5 Dec 2026 (stage A1, separate logins): the login's role (netlify/lib/people.mjs who); a creator is not an admin. */
+export function isAdmin(me) { return !!me && me.role === "admin"; }
 
 const PRESET_ID = /^p[a-z0-9]{6,20}$/;
 const PAGE_ID = /^pg[a-z0-9]{6,20}$/;

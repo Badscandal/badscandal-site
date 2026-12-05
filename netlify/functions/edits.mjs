@@ -68,7 +68,7 @@ import * as Sample from "../lib/edits-sample.mjs";
 import * as P from "../lib/posts.mjs";
 import * as B from "../lib/banks.mjs";
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
-import { COOKIE, readCookie, verifySession } from "../lib/session.mjs";
+import { isAdmin, who } from "../lib/people.mjs";
 import { SONGS } from "../lib/songs.mjs";
 import { PREFIX, parseKey } from "../lib/stats.mjs";
 import { hardBot, spDay, addDays, utcDaysFor } from "../lib/admin.mjs";
@@ -180,7 +180,11 @@ async function route(req, ctx) {
   /* everything else is Luke's */
   const secret = env("ADMIN_KEY") || env("STATS_KEY");
   if (!secret) return json(503, { error: "ADMIN_KEY is not set on Netlify" });
-  if (!(await verifySession(readCookie(req.headers.get("cookie"), COOKIE), secret, now))) return json(401, { error: "Not logged in" });
+  /* 5 Dec 2026 (separate logins): any enabled admin (netlify/lib/people.mjs who); the person's name goes on Make jobs,
+     decisions and takes. ctx.auth: the admin-auth store (tests hand in their own). */
+  const me = await who(req, { secret, now, store: ctx.auth || (() => getStore({ name: "admin-auth", consistency: "strong" })) });
+  if (!me) return json(401, { error: "Not logged in" });
+  if (!isAdmin(me)) return json(403, { error: "This login can't open HQ yet." });
   if (req.method === "POST") {
     const origin = req.headers.get("origin");
     if (!origin || origin !== url.origin) return json(403, { error: "Forbidden" });
@@ -196,7 +200,7 @@ async function route(req, ctx) {
     if (sub === "review") return json(200, { sample: true, items: Sample.sampleReview(now) });
     if (sub === "stock") return json(200, { sample: true, ...Sample.sampleStock(now) });
     if (sub === "scores") return json(200, { sample: true, ...Sample.sampleScores() });
-    if (sub === "posts") return json(200, { sample: true, ...Sample.samplePosts(now) });
+    if (sub === "posts") return json(200, { sample: true, ...Sample.samplePosts(now), me: me.name });
     return json(404, { error: "Not found" });
   }
 
@@ -227,7 +231,8 @@ async function route(req, ctx) {
   if (sub === "posts" && req.method === "GET") {
     const r = await P.listPosts(store(), now, TITLES);
     tidyLater();
-    return json(200, r);
+    /* 5 Dec 2026: who is posting = the login ("Posting as <name>") */
+    return json(200, { ...r, me: me.name });
   }
   const pm = /^posts\/([^/]+)\/(part\/(\d{1,3})|preview)$/.exec(sub);
   if (pm && req.method === "GET" && pm[3] != null) {
@@ -238,8 +243,9 @@ async function route(req, ctx) {
   if (sub === "posts/confirm" && req.method === "POST") return json(200, await P.confirm(store(), await readBody(req), now));
   if (sub === "posts/unconfirm" && req.method === "POST") return json(200, await P.unconfirm(store(), await readBody(req), now));
   /* 5 Dec 2026 (style banks): none of these needs Drive. The admin ones go through B.isAdmin() (true under C). */
-  if (sub === "posts/take" && req.method === "POST") return json(200, await P.take(store(), await readBody(req), now, TITLES));
-  const admin = () => { if (!B.isAdmin()) throw new E.EditsError("Only an admin can do that.", 403); };
+  /* 5 Dec 2026 (separate logins): the take is the logged-in person's; a `by` in the body is ignored */
+  if (sub === "posts/take" && req.method === "POST") return json(200, await P.take(store(), { ...(await readBody(req)), by: me.name }, now, TITLES));
+  const admin = () => { if (!B.isAdmin(me)) throw new E.EditsError("Only an admin can do that.", 403); };
   if (sub === "posts/putback" && req.method === "POST") { admin(); return json(200, await P.putBack(store(), await readBody(req), now)); }
   if (sub === "posts/sort" && req.method === "POST") { admin(); return json(200, await P.sort(store(), await readBody(req), now)); }
   if (sub === "setup" && req.method === "GET") {
@@ -274,6 +280,7 @@ async function route(req, ctx) {
     const beat = await store().get(E.BEAT, { type: "json" }).catch(() => null);
     const { job } = E.validateJob(body, songs, { workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [] });
     job.presetId = preset.id;
+    job.by = me.name; /* 5 Dec 2026: who pressed Make (the Mac's copy leaves it out, E.forWorker) */
     if (mode === "mac") {
       /* the Mac mini: Cloud Run is never asked; the job is stamped, queued, and the doorbell rings */
       const made = await E.createJob(store(), job, now, null, { mac: true });
@@ -303,7 +310,7 @@ async function route(req, ctx) {
     if (r.partial) headers["Content-Range"] = "bytes " + r.start + "-" + r.end + "/" + size;
     return new Response(up.body, { status: r.partial ? 206 : 200, headers });
   }
-  if (sub === "decide" && req.method === "POST") { const r = await E.decide(store(), drv, root, await readBody(req), now); ringLater("decide"); return json(200, r); }
+  if (sub === "decide" && req.method === "POST") { const r = await E.decide(store(), drv, root, await readBody(req), now, { by: me.name }); ringLater("decide"); return json(200, r); }
   if (sub === "undo" && req.method === "POST") { const r = await E.undo(store(), drv, await readBody(req), now); ringLater("undo"); return json(200, r); }
   if (sub === "stock" && req.method === "GET") {
     /* the films are counted beside the songs, not after them (30 Nov 2026) */

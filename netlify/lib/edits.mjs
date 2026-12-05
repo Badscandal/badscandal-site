@@ -343,7 +343,8 @@ export const jobView = (j, o) => ({ ...j, words: jobWords(j, o), line: jobLine(j
    is unchanged whatever its job reader does with a key it doesn't know. Luke's routes keep it. */
 export function forWorker(job) {
   if (!job || typeof job !== "object") return job;
-  const { presetId, ...rest } = job;
+  /* by (5 Dec 2026): who pressed Make stays on HQ's side too */
+  const { presetId, by, ...rest } = job;
   return rest;
 }
 export const NOTE_LEVELS = ["red", "yellow"];
@@ -872,7 +873,8 @@ export async function previewSize(store, fileId, refresh) {
 
 const month = (now) => new Date(now).toISOString().slice(0, 7);
 
-export async function decide(store, drv, rootId, body, now) {
+/* o.by (5 Dec 2026, separate logins): who decided, on the decision record only (never the month log or decisionRows) */
+export async function decide(store, drv, rootId, body, now, o = {}) {
   const b = body && typeof body === "object" ? body : {};
   const id = String(b.id || "");
   if (!NAME_RE.test(id)) fail("Which edit?");
@@ -902,6 +904,7 @@ export async function decide(store, drv, rootId, body, now) {
   const rec = {
     id, choice, reason, note, song, style: recipe.style || "", variant: recipe.variant || "", hook: (recipe.hook && recipe.hook.id) || "", grade: recipe.grade || "",
     ...learnFields(recipe), ...made, presetId, at: now, from: folder, to: "", files: [it.file, it.preview, it.json].filter(Boolean).map((f) => f.id), moves: [],
+    ...(o && typeof o.by === "string" && o.by ? { by: o.by.slice(0, 40) } : {}),
   };
   const claim = await store.setJSON("decision/" + id + ".json", rec, { onlyIfNew: true });
   if (claim && claim.modified === false) fail("Already decided.", 409);

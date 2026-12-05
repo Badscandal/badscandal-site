@@ -53,7 +53,7 @@ import { artworkPath, artworkResponse, artworkToken } from "../lib/artwork.mjs";
 import { drive as driveClient } from "../lib/gdrive.mjs";
 import { handle } from "../lib/mcp.mjs";
 import { sweep as pushSweep } from "../lib/push.mjs";
-import { COOKIE, readCookie, verifySession } from "../lib/session.mjs";
+import { isAdmin, who } from "../lib/people.mjs";
 import { needsDesk, sampleNeedsDesk } from "../lib/needs.mjs";
 import * as C from "../lib/action-cards.mjs";
 import { pingNames } from "../lib/desk-push.mjs";
@@ -100,9 +100,12 @@ async function keyRole(req) {
   if (await keyOk(given, Netlify.env.get("STAFF_BOT_KEY"))) return "bot";
   return null;
 }
-async function isLuke(req) {
+/* the page's login (5 Dec 2026, separate logins): the owner or an enabled person (netlify/lib/people.mjs who), or null.
+   Every admin acts on the desk as "Luke" (the page's name there); the person's own name rides along on messages. */
+async function pageLogin(req) {
   const secret = Netlify.env.get("ADMIN_KEY") || Netlify.env.get("STATS_KEY");
-  return !!secret && (await verifySession(readCookie(req.headers.get("cookie"), COOKIE), secret));
+  if (!secret) return null;
+  return who(req, { secret, store: () => getStore({ name: "admin-auth", consistency: "strong" }) });
 }
 
 /* the Instagram reader's store (B4): read-only for the bots, through the instagram tool */
@@ -221,7 +224,9 @@ async function api(req, context, path) {
     if (!P.profileFileIsPublic(fileName) || url.searchParams.get("sample") === "1") return json(404, { error: "Not found" });
     return P.profileFileResponse(stores(context).desk, fileName, { view: url.searchParams.get("view") === "1" });
   }
-  const luke = await isLuke(req);
+  const login = await pageLogin(req);
+  if (login && !isAdmin(login)) return json(403, { error: "This login can't open HQ yet." });
+  const luke = !!login;
   const role = luke ? "luke" : await keyRole(req);
   if (!role) return json(401, { error: "Not logged in" });
   /* a bot's screenshot of a profile. Luke, Claude and the bots may read one.
@@ -339,7 +344,9 @@ async function api(req, context, path) {
   try {
     if (path === "workspace" && req.method === "POST") return json(200, { ok: true, ...(await W.workspaceAct(st.desk, now, { ...a, by: me })) });
     if (path === "message" && req.method === "POST") {
-      const r = await S.sendMessage(st.desk, now, roster, { from: me, to: a.to, text: a.text, needs: a.needs, re: a.re, options: a.options, note: a.note, answers: a.answers, questions: a.questions, about: a.about });
+      /* 5 Dec 2026: from "Luke" whoever wrote it on the page (the desk's rules key on it); sentBy = the person when not Luke */
+      const r = await S.sendMessage(st.desk, now, roster, { from: me, to: a.to, text: a.text, needs: a.needs, re: a.re, options: a.options, note: a.note, answers: a.answers, questions: a.questions, about: a.about,
+        ...(luke && login.name !== "Luke" ? { sentBy: login.name } : {}) });
       if (role === "claude" && asksLuke(r.message)) await pushAfter(context, st, now);
       return json(200, { ok: true, message: r.message, settled: r.settled });
     }

@@ -728,6 +728,8 @@ async function oneNeeds(store, now, ctx, desk, hqAns) {
 const short = (m) => ({ id: m.id, from: m.from, to: m.to, at: m.sp, needs: m.needs, text: m.text, ...(m.options && m.options.length ? { options: m.options } : {}),
   ...(m.questions && m.questions.length ? { questions: m.questions.map((q, i) => ({ n: i + 1, q: q.q, answer: q.answer || "", by: q.by || "" })) } : {}),
   ...(m.answers ? { answers: m.answers } : {}), ...(m.about ? { about: m.about } : {}), ...(m.via ? { via: m.via } : {}),
+  /* 5 Dec 2026: a message from the page written by someone other than Luke (Lilian): from stays "Luke" */
+  ...(m.sentBy ? { sent_by: m.sentBy } : {}),
   ...(m.re ? { reply_to: m.re } : {}), ...(m.resolved ? { handled_by: m.resolved.by, handled_note: m.resolved.note } : {}) });
 
 /* ctx: { store, now, role: "bot" | "claude", hq: async () => the dashboard answer or null } */

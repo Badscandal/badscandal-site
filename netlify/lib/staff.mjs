@@ -622,6 +622,10 @@ export async function sendMessage(store, now, roster, a) {
     if (to !== "Luke" || needs === "none") fail("recommend goes only on a message to Luke that needs him (needs: decision, reply or action).");
     recs = [recommendation(from, now, opts, a.recommend_option, a.recommend)];
   }
+  /* 5 Dec 2026 (separate logins): who on the page wrote a message from "Luke" when it wasn't Luke (set only by the
+     page's route, from the login; never by a tool). The message stays from "Luke": every rule keys on it. */
+  const sentBy = from === "Luke" && !via && a.sentBy != null ? clean(a.sentBy, 40) : "";
+  if (sentBy) tag.sentBy = sentBy;
   const m = { id: newId("m", now), at: new Date(now).toISOString(), sp: spStamp(now), from, to, text, needs, re, options: opts, kind, resolved: null, ...(approval ? { approval } : {}), ...(proposal ? { proposal } : {}), ...tag, ...(recs ? { recommendations: recs } : {}),
     ...(qs.length >= 2 ? { questions: qs.map((q) => ({ q, answer: "", by: "", at: "" })) } : {}), ...(answers ? { answers } : {}), ...(via ? { via } : {}) };
   /* what Luke's answer settles the message with (an option he picked); "answered" otherwise */

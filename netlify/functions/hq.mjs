@@ -12,7 +12,7 @@ import { loadHq } from "../lib/hq-load.mjs";
 import { pushApi } from "../lib/push-api.mjs";
 import * as IG from "../lib/instagram.mjs";
 import * as S from "../lib/staff.mjs";
-import { COOKIE, readCookie, verifySession } from "../lib/session.mjs";
+import { isAdmin, who } from "../lib/people.mjs";
 import { meter, readOnce, timingPart } from "../lib/read-once.mjs";
 import { reply } from "../lib/respond.mjs";
 
@@ -22,7 +22,10 @@ const json = (status, data) => new Response(JSON.stringify(data), { status, head
 export default async (req, context) => {
   const secret = Netlify.env.get("ADMIN_KEY") || Netlify.env.get("STATS_KEY");
   if (!secret) return json(503, { error: "ADMIN_KEY is not set on Netlify" });
-  if (!(await verifySession(readCookie(req.headers.get("cookie"), COOKIE), secret))) return json(401, { error: "Not logged in" });
+  /* 5 Dec 2026 (separate logins): any enabled admin (netlify/lib/people.mjs who); a creator's login is 403 for now */
+  const me = await who(req, { secret, store: () => getStore({ name: "admin-auth", consistency: "strong" }) });
+  if (!me) return json(401, { error: "Not logged in" });
+  if (!isAdmin(me)) return json(403, { error: "This login can't open HQ yet." });
   const url = new URL(req.url);
   const prod = context.deploy?.context === "production";
   /* the Instagram reader (B4, 17 Nov 2026), the same login: GET /api/hq/instagram (status, posts, comments,

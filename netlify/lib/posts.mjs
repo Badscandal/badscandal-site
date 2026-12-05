@@ -219,8 +219,9 @@ export async function listPosts(store, now, titles = {}) {
 export async function take(store, body, now, titles = {}) {
   const b = body && typeof body === "object" ? body : {};
   const name = okName(b.name);
-  const by = B.POSTERS.find((p) => p.toLowerCase() === String(b.by || "").trim().toLowerCase());
-  if (!by) fail("Who is posting: " + B.POSTERS.join(" or ") + ".");
+  /* 5 Dec 2026 (stage A1): the route puts the logged-in person's name here; it was "Luke or Lilian" from the page */
+  const by = String(b.by == null ? "" : b.by).replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!by) fail("Who is posting? Log in again.");
   const [presets, pages, first, d] = await Promise.all([B.readPresets(store), B.readPages(store), store.get(recKey(name), { type: "json" }).catch(() => null),
     store.get("decision/" + name + ".json", { type: "json" }).catch(() => null)]);
   const page = pages.find((p) => p.id === String(b.page || ""));

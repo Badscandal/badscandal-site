@@ -26,8 +26,8 @@
    docs/superpowers/specs/2026-12-05-hq-style-banks-design.md): six tabs, Review · Ready to post · Posted · Make · Jobs ·
    Set up. A STYLE (code: preset) is a saved set of Make's options inside a FAMILY ("Movie edits"); Make starts from
    "Which style are you filling?" and locks what the style sets. Review and Jobs cards say [Style]. Ready to post is one
-   CONTENT BANK per style: whoever posts says who they are (Luke / Lilian, remembered on this device, bs_hq_poster) and
-   picks the page (only that family's pages; picked for you when there is one); Take moves the edit out of the bank for
+   CONTENT BANK per style: whoever posts is the person logged in ("Posting as Lilian"; 5 Dec 2026, separate logins:
+   it was a Luke / Lilian choice remembered on the device, bs_hq_poster) and picks the page (only that family's pages; picked for you when there is one); Take moves the edit out of the bank for
    everyone, then the download starts. "Taken, not saved yet" keeps Saved? Yes / Download again / Put it back. Posted
    shows each page's takes: amber Downloaded, a green tick per platform a bot matched (with its link), light green when
    the page only posted that day, red 48 h after the take with nothing seen. Set up adds, edits and retires styles and
@@ -35,11 +35,11 @@
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
-  var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab", POSTER_KEY = "bs_hq_poster";
+  var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab";
   var state = { tab: "edits", sub: "review", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {},
     /* 5 Dec 2026 (style banks): the bank shown, who is posting, the page picked per edit, a take on its way, the line
        above the bank, the put-back asking, Posted's answer, Set up's answer and its two forms */
-    bank: "", poster: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false };
+    bank: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false };
   var observer = null;
   var NOTE_MIN = 5; /* the server's NOTE_MIN (netlify/lib/edits.mjs): a reject needs a few words */
 
@@ -737,18 +737,12 @@
     var f = ((state.overview && state.overview.families) || []).filter(function (x) { return x.key === fam; })[0];
     return (b && b.familyLabel) || (f && f.label) || "this family";
   }
-  /* Who is posting (under one shared login): a plain name, remembered on this device; never stored in the sample */
-  function posters() { var p = state.posts; return p && Array.isArray(p.posters) && p.posters.length ? p.posters : ["Luke", "Lilian"]; }
+  /* Who is posting = the person logged in (5 Dec 2026, stage A1: separate logins). The server records the take under the
+     login whatever the page sends; GET posts says who that is (me), else the page's own login line (HQ.me). */
   function poster() {
-    if (state.poster) return state.poster;
-    if (sample()) return "";
-    var v = ""; try { v = localStorage.getItem(POSTER_KEY) || ""; } catch (e) {}
-    return posters().indexOf(v) >= 0 ? v : "";
-  }
-  function setPoster(v) {
-    if (posters().indexOf(v) < 0) return;
-    state.poster = v;
-    if (!sample()) { try { localStorage.setItem(POSTER_KEY, v); } catch (e) {} }
+    var p = state.posts;
+    if (p && typeof p.me === "string" && p.me) return p.me;
+    return (window.HQ && window.HQ.me && window.HQ.me.name) || "";
   }
   /* the styles an Unsorted edit can move to (live ones) */
   function sortPresets() {
@@ -780,9 +774,7 @@
           (x.low ? '<i class="edlowpill" aria-label="running low">low</i>' : "") + "</button>";
       }).join("") + "</div>";
       var who = poster();
-      h += '<div class="edposter"><span class="edlab" id="edWhoLab">Who is posting</span><div class="edseg edwho" role="group" aria-labelledby="edWhoLab">' + posters().map(function (n) {
-        return '<button type="button" class="' + (n === who ? "on" : "") + '" data-pposter="' + esc(n) + '" aria-pressed="' + (n === who) + '">' + esc(n) + "</button>";
-      }).join("") + "</div></div>";
+      if (who) h += '<p class="edposter edwho">Posting as <b>' + esc(who) + "</b></p>";
       if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
       var items = bankItems(p, b.id);
       if (!items.length) h += '<div class="wscard"><p>Nothing in ' + esc(b.name) + " right now.</p>" + (b.id !== "unsorted" && !b.retired ? '<button type="button" class="copybtn" data-elowmake="' + esc(b.id) + '">Make more</button>' : "") + "</div>";
@@ -866,10 +858,10 @@
     var it = postItem(id);
     if (!it || state.taking[id]) return Promise.resolve(false);
     var by = poster(), page = pageFor(state.posts, it);
-    if (!by) { postErr(id, "Pick who is posting first (above the edits)."); return Promise.resolve(false); }
     if (!page) { postErr(id, "Pick the page it's for."); return Promise.resolve(false); }
     state.taking[id] = 1; state.readyMsg = ""; postErr(id, ""); patchPost(id);
-    return post("posts/take", { name: id, page: page, by: by }).then(function (res) {
+    /* no `by`: the server takes it under the login */
+    return post("posts/take", { name: id, page: page }).then(function (res) {
       delete state.taking[id];
       var j = (res && res.j) || {};
       if (j.sample) { patchPost(id); postErr(id, "Sample: nothing is taken, and there is no video to download."); return false; }
@@ -1332,7 +1324,7 @@
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
-      "[data-elowmake],[data-pbank],[data-pposter],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]");
+      "[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]");
     if (!t) return;
     if (t.hasAttribute("data-ft")) {
       state.tab = t.getAttribute("data-ft") === "edits" ? "edits" : "farm";
@@ -1349,7 +1341,6 @@
     /* 5 Dec 2026 (style banks) */
     if (t.hasAttribute("data-elowmake")) { makeMore(t.getAttribute("data-elowmake")); return; }
     if (t.hasAttribute("data-pbank")) { var nb = t.getAttribute("data-pbank"); state.swap = nb !== state.bank; state.bank = nb; state.readyMsg = ""; tap(); drawReady(); return; }
-    if (t.hasAttribute("data-pposter")) { setPoster(t.getAttribute("data-pposter")); tap(); drawReady(); return; }
     if (t.hasAttribute("data-ptake")) { take(t.getAttribute("data-ptake")); return; }
     if (t.hasAttribute("data-pback")) { state.pbArm = t.getAttribute("data-pback"); redrawHere(); return; }
     if (t.hasAttribute("data-pbackno")) { state.pbArm = ""; redrawHere(); return; }
@@ -1596,7 +1587,7 @@
     makeHtml: function (ov, mk) { if (mk) state.mk = mk; state.overview = ov; return makeHtml(ov); },
     jobsHtml: function (ov) { state.overview = ov; return jobsHtml(ov); },
     /* 5 Dec 2026 (style banks), for tests/edits-banks-page.test.mjs */
-    topHtml: topHtml, reviewCard: card, bankList: bankList, pagesFor: pagesFor, pageFor: pageFor, poster: poster, setPoster: setPoster,
+    topHtml: topHtml, reviewCard: card, bankList: bankList, pagesFor: pagesFor, pageFor: pageFor, poster: poster,
     readyHtml: function (posts) { if (posts !== undefined) state.posts = posts; return readyHtml(); },
     trackingHtml: function (t) { state.track = t; return trackingHtml(t); },
     setupHtml: function (su, ov) { state.setup = su; if (ov) state.overview = ov; return setupHtml(su, ov || state.overview); },

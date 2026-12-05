@@ -173,12 +173,14 @@
     var btn = $("go");
     btn.disabled = true;
     $("err").textContent = "";
-    fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ password: $("pw").value }) })
+    /* 5 Dec 2026 (separate logins): your own email + password; an empty email = the shared password (Luke) */
+    var email = String($("em").value || "").trim();
+    fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ email: $("em").value, password: $("pw").value }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (res) {
         btn.disabled = false;
-        if (res.s === 200) { $("pw").value = ""; try { localStorage.removeItem(SIGNOUT); } catch (e) {} start(); return; }
-        if (res.s === 401) $("err").textContent = "Wrong password." + (res.j.left != null ? " " + res.j.left + " tries left." : "");
+        if (res.s === 200) { $("pw").value = ""; try { localStorage.removeItem(SIGNOUT); } catch (e) {} setMe(res.j.me || null); start(); return; }
+        if (res.s === 401) $("err").textContent = (email ? "Wrong email or password." : "Wrong password.") + (res.j.left != null ? " " + res.j.left + " tries left." : "");
         else $("err").textContent = res.j.error || "Couldn't log in (" + res.s + ").";
       })
       .catch(function () { btn.disabled = false; $("err").textContent = "No connection. Try again."; });
@@ -202,7 +204,127 @@
     var first = window.HQAppPage && window.HQAppPage.beforeLogout ? window.HQAppPage.beforeLogout() : null;
     Promise.resolve(first).catch(function () {})
       .then(function () { return fetch("/api/admin/logout", { method: "POST", credentials: "same-origin" }).catch(function () {}); })
-      .then(function () { forget(); showLogin(""); });
+      .then(function () { forget(); setMe(null); closePeople(); showLogin(""); });
+  });
+
+  /* ---------- who is logged in, and People (5 Dec 2026, separate logins) ---------- */
+  /* me = {name, role, owner} from the login or GET /api/admin/session. Shown in the Sources panel ("Logged in as
+     Lilian") with the People button for admins. People: add a person (name, email; role Admin is the only one in this
+     stage) -> a one-time link to copy and send yourself (48 hours, used once), the list, Turn off / Turn on, New link.
+     Every write goes through postJSON (our own origin). The sample shows made-up people and saves nothing. */
+  var me = null, ppl = { list: null, err: "", ok: "", link: null, busy: "", arm: "" }, peopleFrom = null;
+  function setMe(m) {
+    me = m && m.name ? m : null;
+    if (window.HQ) window.HQ.me = me;
+    $("meRow").hidden = !me;
+    $("meLine").textContent = me ? "Logged in as " + me.name : "";
+    $("peopleBtn").hidden = !(me && me.role === "admin");
+    try { document.dispatchEvent(new CustomEvent("hq:me", { detail: me })); } catch (e) {}
+  }
+  function loadMe() {
+    return getJSON("/api/admin/session").then(function (r) { if (r && r.s === 200 && r.j && r.j.me) setMe(r.j.me); }, function () {});
+  }
+  var PQ = sample ? "?sample=1" : "";
+  function peopleWhen(ms) {
+    var h = Math.max(0, Math.round((ms - Date.now()) / 3600000));
+    return h >= 1 ? "for " + h + (h === 1 ? " more hour" : " more hours") : "for less than an hour";
+  }
+  function personState(p) {
+    if (p.disabled) return '<span class="pp-state off">Turned off: can\'t log in</span>';
+    if (!p.hasPassword) return '<span class="pp-state">' + (p.link ? "Hasn't set a password yet · the link works " + esc(peopleWhen(p.link.exp)) : "Hasn't set a password yet · the link ran out: make a new one") + "</span>";
+    return '<span class="pp-state">Can log in' + (p.link ? " · a new link is waiting (" + esc(peopleWhen(p.link.exp)) + ")" : "") + "</span>";
+  }
+  function peopleHtml() {
+    var h = '<p class="pp-lead">' + (me ? "You're logged in as " + esc(me.name) + ". " : "") + "Everyone here is an admin: they see and do everything on HQ. The shared password still works as Luke.</p>";
+    if (ppl.link) {
+      h += '<div class="pp-link" role="status"><p>Send this link to ' + esc(ppl.link.name) + " yourself. It works once, for 48 hours, and sets their password.</p><code id=\"ppLink\">" + esc(ppl.link.url) + '</code><button type="button" class="pp-btn main" data-ppcopy="1">' + (ppl.link.copied ? "Copied" : "Copy the link") + "</button></div>";
+    }
+    if (ppl.list === null) h += '<p class="pp-lead">Loading…</p>';
+    else if (!ppl.list.length) h += '<p class="pp-lead">Nobody has their own login yet.</p>';
+    else h += '<ul class="pp-list">' + ppl.list.map(function (p) {
+      var busy = ppl.busy === p.id ? " disabled" : "";
+      var acts = p.disabled ? '<button type="button" class="pp-btn" data-ppon="' + esc(p.id) + '"' + busy + ">Turn on</button>"
+        : (ppl.arm === p.id ? '<button type="button" class="pp-btn main" data-ppoffyes="' + esc(p.id) + '"' + busy + '>Yes, turn off</button><button type="button" class="pp-btn" data-ppoffno="1">Keep</button>'
+          : '<button type="button" class="pp-btn" data-ppreset="' + esc(p.id) + '"' + busy + '>New link</button><button type="button" class="pp-btn" data-ppoff="' + esc(p.id) + '"' + busy + ">Turn off</button>");
+      return '<li class="pp-row"><span class="pp-name">' + esc(p.name) + '</span><span class="pp-sub">' + esc(p.email) + " · Admin</span>" + personState(p) +
+        (ppl.arm === p.id ? '<span class="pp-state">Turn off ' + esc(p.name) + "? They're logged out everywhere at once.</span>" : "") + '<div class="pp-acts">' + acts + "</div></li>";
+    }).join("") + "</ul>";
+    h += '<form class="pp-form" id="ppForm" novalidate><h3>Add a person</h3>' +
+      '<label for="ppName">Name</label><input id="ppName" name="name" maxlength="40" autocomplete="off" required>' +
+      '<label for="ppEmail">Email (what they log in with)</label><input id="ppEmail" name="email" type="email" inputmode="email" autocapitalize="off" spellcheck="false" autocomplete="off" required>' +
+      '<p class="pp-role">Role: Admin (creator accounts come later)</p>' +
+      '<button type="submit" class="pp-btn main"' + (ppl.busy === "add" ? " disabled" : "") + ">" + (ppl.busy === "add" ? "Adding…" : "Add and make their link") + "</button></form>";
+    h += '<p class="pp-err" role="alert">' + esc(ppl.err) + '</p><p class="pp-ok" role="status">' + esc(ppl.ok) + "</p>";
+    return h;
+  }
+  function drawPeople() {
+    var keep = document.activeElement && document.activeElement.id, n = $("ppName"), e = $("ppEmail");
+    var vals = n ? [n.value, e.value] : null;
+    $("peopleBody").innerHTML = peopleHtml();
+    if (vals) { $("ppName").value = vals[0]; $("ppEmail").value = vals[1]; }
+    if (keep && $(keep)) $(keep).focus();
+  }
+  function loadPeople() {
+    return getJSON("/api/admin/people" + PQ).then(function (r) {
+      if (r.s === 200 && r.j && Array.isArray(r.j.people)) { ppl.list = r.j.people; if (r.j.me) setMe(r.j.me); }
+      else { ppl.list = ppl.list || []; ppl.err = (r.j && r.j.error) || "Couldn't read People (" + r.s + ")."; }
+      drawPeople();
+    }, function () { ppl.list = ppl.list || []; ppl.err = "No connection. Try again."; drawPeople(); });
+  }
+  function openPeople() {
+    peopleFrom = document.activeElement;
+    var hs = $("healthSheet"); if (hs && !hs.hidden) { hs.hidden = true; $("healthBtn").setAttribute("aria-expanded", "false"); }
+    ppl.err = ""; ppl.ok = ""; ppl.arm = "";
+    $("peopleSheet").hidden = false; $("scrim").hidden = false;
+    drawPeople(); loadPeople();
+    $("peopleClose").focus();
+  }
+  function closePeople() {
+    if ($("peopleSheet").hidden) return;
+    $("peopleSheet").hidden = true; $("scrim").hidden = true;
+    ppl.link = null;
+    if (peopleFrom && peopleFrom.focus) peopleFrom.focus();
+  }
+  function peopleSend(path, body, busy, done) {
+    ppl.busy = busy; ppl.err = ""; ppl.ok = ""; drawPeople();
+    return postJSON("/api/admin/" + path + PQ, body).then(function (r) {
+      ppl.busy = "";
+      if (r.j && r.j.sample) { ppl.err = "Sample: nothing is saved."; drawPeople(); return; }
+      if (r.s !== 200 || !r.j || !r.j.ok) { ppl.err = (r.j && r.j.error) || "Couldn't save that (" + r.s + "). Nothing changed."; drawPeople(); return; }
+      done(r.j); loadPeople();
+    }, function () { ppl.busy = ""; ppl.err = "No connection. Nothing changed."; drawPeople(); });
+  }
+  /* who is logged in is asked for when the Sources panel opens (and comes with the login and the 2-minute session
+     touch), never on opening HQ: the first answers stay the four the tabs read (tests/hq-speed-page.test.mjs) */
+  $("healthBtn").addEventListener("click", function () { if (!me) loadMe(); });
+  $("peopleBtn").addEventListener("click", openPeople);
+  $("peopleClose").addEventListener("click", closePeople);
+  $("scrim").addEventListener("click", closePeople);
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !$("peopleSheet").hidden) closePeople(); });
+  $("peopleBody").addEventListener("submit", function (ev) {
+    if (ev.target.id !== "ppForm") return;
+    ev.preventDefault();
+    var name = $("ppName").value.trim(), email = $("ppEmail").value.trim();
+    if (!name) { ppl.err = "Write their name."; drawPeople(); $("ppName").focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { ppl.err = "Write the email they'll log in with."; drawPeople(); $("ppEmail").focus(); return; }
+    peopleSend("people", { name: name, email: email, role: "admin" }, "add", function (j) {
+      ppl.link = { name: j.person.name, url: j.link, copied: false };
+      $("ppName").value = ""; $("ppEmail").value = "";
+    });
+  });
+  $("peopleBody").addEventListener("click", function (ev) {
+    var t = ev.target.closest && ev.target.closest("button");
+    if (!t) return;
+    if (t.hasAttribute("data-ppcopy") && ppl.link) { copyText(ppl.link.url, function () { ppl.link.copied = true; drawPeople(); }); return; }
+    if (t.hasAttribute("data-ppreset")) {
+      var p = (ppl.list || []).filter(function (x) { return x.id === t.getAttribute("data-ppreset"); })[0];
+      peopleSend("people/reset", { id: t.getAttribute("data-ppreset") }, t.getAttribute("data-ppreset"), function (j) { ppl.link = { name: (j.person && j.person.name) || (p && p.name) || "them", url: j.link, copied: false }; });
+      return;
+    }
+    if (t.hasAttribute("data-ppoff")) { ppl.arm = t.getAttribute("data-ppoff"); drawPeople(); return; }
+    if (t.hasAttribute("data-ppoffno")) { ppl.arm = ""; drawPeople(); return; }
+    if (t.hasAttribute("data-ppoffyes")) { var id = t.getAttribute("data-ppoffyes"); peopleSend("people/disable", { id: id, disabled: true }, id, function (j) { ppl.arm = ""; ppl.ok = j.person.name + " is turned off and logged out everywhere."; }); return; }
+    if (t.hasAttribute("data-ppon")) { var on = t.getAttribute("data-ppon"); peopleSend("people/disable", { id: on, disabled: false }, on, function (j) { ppl.ok = j.person.name + " can log in again with their password."; }); return; }
   });
   /* any 401 / 503 from any of the three answers lands here.
      One endpoint saying "not logged in" is not a sign-out (18 Nov 2026: phones were dropped after a
@@ -246,7 +368,7 @@
        Still the same HttpOnly cookie: nothing readable is stored here. */
     setInterval(function () {
       if (document.hidden || $("shell").hidden) return;
-      getJSON("/api/admin/session").then(function (r) { if (r && r.s === 401) authFail(r); }, function () {});
+      getJSON("/api/admin/session").then(function (r) { if (r && r.s === 401) authFail(r); else if (r && r.s === 200 && r.j && r.j.me) setMe(r.j.me); }, function () {});
     }, 2 * 60 * 1000);
   }
   /* 26 Nov 2026 (Luke: "it loads kinda slowly when you go to the needs you page"): on opening, this device's last
@@ -1157,7 +1279,7 @@
     var r = state.range;
     return r === "today" ? "today" : r === "yesterday" ? "yesterday" : r === "7d" ? "last 7 days" : r === "30d" ? "last 30 days" : r === "all" ? "all time" : r === "custom" && state.from && state.to ? day(state.from) + " to " + day(state.to) : "this period";
   }
-  window.HQ = { sample: sample, state: state, setRange: setRange, rangeWords: rangeWords, refresh: refresh, net: function (p, m, a) { netState(p, m, a); }, keep: keep, kept: kept, rangeKeep: rangeKeep, rangeKept: rangeKept, stable: stable, showLogin: showLogin, showShell: showShell, rangeQuery: rangeQuery,
+  window.HQ = { sample: sample, state: state, setRange: setRange, rangeWords: rangeWords, refresh: refresh, net: function (p, m, a) { netState(p, m, a); }, keep: keep, kept: kept, rangeKeep: rangeKeep, rangeKept: rangeKept, stable: stable, showLogin: showLogin, showShell: showShell, me: null, openPeople: function () { openPeople(); }, rangeQuery: rangeQuery,
     esc: esc, fmt: fmt, money: money, day: day, ago: ago, getJSON: getJSON, authFail: authFail,
     /* for js/hq-staff.js (11 Nov 2026) */
     postJSON: postJSON, copyText: copyText, link: link, stack: stack, drawFeed: drawFeed, sheet: function () { return sheet; },

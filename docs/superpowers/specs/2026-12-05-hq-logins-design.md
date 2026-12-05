@@ -28,7 +28,7 @@ person = { id: "u" + 10 letters/digits, name (1-40), email (lowercase, unique), 
 - `role` allows `"creator"`, but People refuses to make one in A1 ("Creator accounts come later.") and a creator
   cookie is refused on every HQ route (403), so nothing can be reached by one yet.
 - **Set-password link:** 32 random bytes (base64url), only its SHA-256 is stored, good for 48 hours, used once.
-  The address is `/hq-password#<token>` (after `#`, so it never reaches a server log). HQ shows it once; Luke
+  The address is `/set-password#<token>` (after `#`, so it never reaches a server log). HQ shows it once; Luke
   copies it and sends it himself. No email is sent and no real address is in the repo.
 - **Setting the password** (min 10, max 200 characters) bumps `pv`, clears the link and logs that browser in.
 - **pv bumps** on every new password and when a person is turned off: every cookie made before is dead at once.
@@ -84,10 +84,11 @@ writes nothing.
 ## The page
 
 - **Login form:** Email (may be left empty: then the password is the shared one) + Password. Inputs 16 px.
-- **People:** a sheet opened from "People" in the "Where the numbers were read" panel (phone) and the rail (desktop),
-  admins only. Add a person (name, email; role is Admin, the only choice in A1) -> the one-time link with a Copy
+- **People:** a sheet opened from "People" in the "Where the numbers were read" panel (the Sources pill, phone
+  and desktop), next to "Logged in as <name>", admins only (the nav is unchanged). Add a person (name, email; role is Admin, the only choice in A1) -> the one-time link with a Copy
   button; the list with Turn off / Turn on and New link. It says who is logged in.
-- **`/hq-password`:** a small page of its own: "Set your HQ password" for <name>, password twice, Save -> HQ.
+- **`/set-password`** (not `/hq-…`: the offline helper's scope is the prefix `/hq`, and it keeps any page it serves
+  there as HQ's offline copy): a small page of its own: "Set your HQ password" for <name>, password twice, Save -> HQ.
   An expired or used link says so and to ask Luke for a new one. Never indexed, never framed, no referrer.
 - Log out logs out this device (unchanged). 13 px minimum, 44 px tap targets, no reduced-motion rule on /hq.
 

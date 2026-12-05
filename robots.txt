@@ -1,6 +1,7 @@
 User-agent: *
 Disallow: /admin
 Disallow: /hq
+Disallow: /set-password
 Disallow: /stats
 Disallow: /api/
 Disallow: /api/edits/
