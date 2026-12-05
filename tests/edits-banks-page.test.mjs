@@ -171,21 +171,19 @@ test("Ready to post: one bank chip per style with its count and a low mark; Unso
   assert.match(P.readyHtml(q), /Movie edits 3 · retired/);
 });
 
-test("Who is posting: Luke or Lilian, remembered on this device (bs_hq_poster); never stored in the sample", () => {
+/* 5 Dec 2026 (stage A1, separate logins): who posts is the person logged in, no longer a Luke / Lilian choice kept on
+   the device (bs_hq_poster). GET posts says who that is (me); without it the page's own login line (HQ.me). */
+test("Posting as: the logged-in person (GET posts' me, else HQ.me); no choice, nothing kept on the device", () => {
   const a = page();
-  a.P.readyHtml(POSTS());
-  assert.equal(a.P.poster(), "");
-  a.P.setPoster("Lilian");
-  assert.equal(a.mem.bs_hq_poster, "Lilian");
-  assert.match(a.P.readyHtml(), /class="on" data-pposter="Lilian" aria-pressed="true">Lilian/);
-  a.P.setPoster("Someone else");
-  assert.equal(a.mem.bs_hq_poster, "Lilian", "only the names the server gives");
-  assert.equal(page({ ls: { bs_hq_poster: "Luke" } }).P.poster(), "Luke");
-  const s = page({ sample: true });
-  s.P.readyHtml(POSTS());
-  s.P.setPoster("Luke");
-  assert.equal(s.P.poster(), "Luke");
-  assert.equal(s.mem.bs_hq_poster, undefined, "the sample writes nothing on the device");
+  assert.equal(a.P.readyHtml({ ...POSTS(), me: "Lilian" }).includes('<p class="edposter edwho">Posting as <b>Lilian</b></p>'), true);
+  assert.equal(a.P.poster(), "Lilian");
+  assert.doesNotMatch(a.P.readyHtml(), /data-pposter|Who is posting/);
+  assert.equal(a.P.setPoster, undefined, "nothing to pick");
+  assert.equal(a.mem.bs_hq_poster, undefined);
+  const b = page();
+  b.P.readyHtml(POSTS());
+  assert.equal(b.P.poster(), "", "not known yet: no line");
+  assert.doesNotMatch(b.P.readyHtml(), /Posting as/);
 });
 
 test("the page an edit is for: only live pages of its style's family (never another family's); picked for you when there is one", () => {
@@ -207,17 +205,18 @@ test("the page an edit is for: only live pages of its style's family (never anot
   assert.doesNotMatch(P.readyHtml(none), /data-ptake=/);
 });
 
-test("Take: posts {name, page, by}; the edit leaves the bank and the download starts on the post the take answered", async () => {
+test("Take: posts {name, page}; the edit leaves the bank and the download starts on the post the take answered", async () => {
   const p = POSTS();
   const it = p.items.find((x) => x.presetId === "psample01");
   const answer = (url, body) => (url.startsWith("/api/edits/posts/take")
     ? { s: 200, j: { ok: true, id: body.name, taken: { page: body.page, pageName: "Sample Fan Page", family: "movie", by: body.by, at: NOW }, post: { ...it, page: body.page, pageName: "Sample Fan Page", by: body.by, takenAt: NOW, state: "taken" } } }
     : { s: 200, j: { ok: true } });
-  const { P, posts, fetched } = page({ ls: { bs_hq_poster: "Luke" }, answer });
-  P.readyHtml(p);
+  /* 5 Dec 2026 (stage A1): no `by` in the body: the server takes it under the login */
+  const { P, posts, fetched } = page({ answer });
+  P.readyHtml({ ...p, me: "Luke" });
   P.state().pick[it.id] = "pgsample01";
   assert.equal(await P.take(it.id), true);
-  assert.deepEqual(posts.map((x) => [x.url, x.body]), [["/api/edits/posts/take", { name: it.id, page: "pgsample01", by: "Luke" }]]);
+  assert.deepEqual(posts.map((x) => [x.url, x.body]), [["/api/edits/posts/take", { name: it.id, page: "pgsample01" }]]);
   assert.deepEqual(fetched, ["/api/edits/posts/" + encodeURIComponent(it.id) + "/part/0"], "the download found the edit under taken");
   const st = P.state().posts;
   assert.ok(!st.items.some((x) => x.id === it.id));
@@ -226,20 +225,16 @@ test("Take: posts {name, page, by}; the edit leaves the bank and the download st
   assert.match(P.readyHtml(), /Downloading… 0 of 9/);
 });
 
-test("Take: nobody picked as poster or no page -> said on the card, nothing sent; the sample takes nothing and downloads nothing", async () => {
+/* 5 Dec 2026 (stage A1): "nobody picked as poster" is gone (the login is the poster); no page is still refused */
+test("Take: no page -> said on the card, nothing sent; the sample takes nothing and downloads nothing", async () => {
   const p = POSTS();
   const it = p.items.find((x) => x.presetId === "psample01");
-  const a = page();
-  a.P.readyHtml(p);
-  assert.equal(await a.P.take(it.id), false);
-  assert.equal(a.posts.length, 0);
-  const b = page({ ls: { bs_hq_poster: "Lilian" } });
+  const b = page();
   b.P.readyHtml(POSTS());
   assert.equal(await b.P.take(it.id), false, "two pages, none picked");
   assert.equal(b.posts.length, 0);
   const s = page({ sample: true, answer: () => ({ s: 200, j: { ok: false, sample: true, error: "This is the sample: nothing is saved." } }) });
   s.P.readyHtml(POSTS());
-  s.P.setPoster("Luke");
   s.P.state().pick[it.id] = "pgsample02";
   assert.equal(await s.P.take(it.id), false);
   assert.equal(s.posts.length, 1);
@@ -251,14 +246,14 @@ test("Take: nobody picked as poster or no page -> said on the card, nothing sent
 test("Take: someone was faster (409 taken) -> the card goes with their sentence; 503 -> the card stays", async () => {
   const p = POSTS();
   const it = p.items.find((x) => x.presetId === "psample01");
-  const late = page({ ls: { bs_hq_poster: "Luke" }, answer: () => ({ s: 409, j: { error: "Lilian just took this one for Second Sample Page.", code: "taken", by: "Lilian" } }) });
+  const late = page({ answer: () => ({ s: 409, j: { error: "Lilian just took this one for Second Sample Page.", code: "taken", by: "Lilian" } }) });
   late.P.readyHtml(p);
   late.P.state().pick[it.id] = "pgsample01";
   await late.P.take(it.id);
   assert.ok(!late.P.state().posts.items.some((x) => x.id === it.id));
   assert.equal(late.P.state().readyMsg, "Lilian just took this one for Second Sample Page.");
   assert.equal(late.fetched.filter((u) => /\/part\//.test(u)).length, 0, "no download (the list is read again)");
-  const busy = page({ ls: { bs_hq_poster: "Luke" }, answer: () => ({ s: 503, j: { error: "Couldn't take it just now: nothing changed. Try again.", code: "retry" } }) });
+  const busy = page({ answer: () => ({ s: 503, j: { error: "Couldn't take it just now: nothing changed. Try again.", code: "retry" } }) });
   busy.P.readyHtml(POSTS());
   busy.P.state().pick[it.id] = "pgsample01";
   assert.equal(await busy.P.take(it.id), false);

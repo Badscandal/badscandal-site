@@ -12,6 +12,7 @@ import * as B from "../netlify/lib/banks.mjs";
 import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
 import { makeSession } from "../netlify/lib/session.mjs";
 import { handleEdits } from "../netlify/functions/edits.mjs";
+import * as People from "../netlify/lib/people.mjs";
 
 const NOW = Date.parse("2026-12-05T15:00:00Z");
 const H = 3600000;
@@ -43,12 +44,19 @@ function fakeDrive({ recipe = RECIPE } = {}) {
 const envOf = (o = {}) => (k) => ({ ADMIN_KEY: ADMIN, EDITS_DRIVE_FOLDER_ID: "ROOTFOLDER0001", GOOGLE_SA_KEY: SA, EDITS_WORKER_TOKEN: WORKER, ...o })[k];
 const MAC = envOf({ EDITS_WORKER_MODE: "mac" });
 const NO_DRIVE = (k) => ({ ADMIN_KEY: ADMIN, EDITS_WORKER_TOKEN: WORKER })[k];
-async function call(path, { method = "GET", body, cookie = true, origin = ORIGIN, headers = {}, env, drv, store, now = NOW } = {}) {
+/* 5 Dec 2026 (stage A1, separate logins): a second admin with her own login (a made-up email), in the admin-auth
+   store the edits route reads through ctx.auth. Before, the page said who was posting; now the login does. */
+const LOGINS = memoryDesk();
+const LILIAN = await (async () => {
+  const { token } = await People.addPerson(LOGINS, NOW - H, { name: "Lilian", email: "lilian@example.com", role: "admin" });
+  return People.setPassword(LOGINS, NOW - H, { token, password: "a made up password 1" });
+})();
+async function call(path, { method = "GET", body, cookie = true, origin = ORIGIN, headers = {}, env, drv, store, now = NOW, as = null } = {}) {
   const h = { ...headers };
-  if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
+  if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now, as ? { id: as.id, pv: as.pv } : null));
   if (origin && method !== "GET") h.origin = origin;
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null || method === "GET" ? undefined : JSON.stringify(body) });
-  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, drive: drv || fakeDrive(), now: () => now, fetch: () => { throw new Error("no network in tests"); }, stats: () => memoryDesk(), after: () => {} });
+  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, auth: () => LOGINS, drive: drv || fakeDrive(), now: () => now, fetch: () => { throw new Error("no network in tests"); }, stats: () => memoryDesk(), after: () => {} });
   const text = await res.text();
   let j = null; try { j = JSON.parse(text); } catch {}
   return { s: res.status, j, text };
@@ -145,6 +153,41 @@ test("the worker contract is unchanged: poll, GET status and POST status hand th
   assert.equal(rows.s, 200); assert.ok(!("presetId" in rows.j.rows[0]));
 });
 
+/* 5 Dec 2026 (stage A1, separate logins; tests/hq-logins.test.mjs covers the login itself): the person's NAME goes on
+   what they do here, and the Mac mini's copy of a job never carries it */
+test("names on records: Make job, decision and take are the logged-in person's; the Mac never sees `by`; a body's `by` is ignored", async () => {
+  const store = memoryDesk();
+  const { p, pg } = await styleAndPage(store);
+  const made = await post(store, "jobs", { preset: p.id, song: "touchme", n: 2 }, { env: MAC, as: LILIAN });
+  assert.equal(made.s, 200, made.text);
+  const id = made.j.job.id;
+  assert.equal((await store.get("jobs/" + id + ".json", { type: "json" })).by, "Lilian");
+  const poll = await call("/api/edits/poll", { method: "POST", cookie: false, headers: AUTH, store, body: { worker: "mac-mini", v: 1, free: true }, env: MAC });
+  assert.equal(poll.j.job.id, id); assert.ok(!("by" in poll.j.job), "the Mac's copy has no by");
+  const got = await call("/api/edits/status?job=" + id, { cookie: false, headers: AUTH, store, env: MAC });
+  assert.ok(!("by" in got.j.job), "GET status");
+  /* the owner's (ADMIN_KEY) login is Luke */
+  const mine = await post(store, "jobs", { preset: p.id, song: "touchme", n: 1 }, { env: MAC });
+  assert.equal((await store.get("jobs/" + mine.j.job.id + ".json", { type: "json" })).by, "Luke");
+  /* decide */
+  await store.setJSON("jobs/" + JOB + ".json", { id: JOB, presetId: p.id, state: "done" });
+  assert.equal((await post(store, "decide", { id: NAME, choice: "approve" }, { as: LILIAN })).s, 200);
+  assert.equal((await store.get("decision/" + NAME + ".json", { type: "json" })).by, "Lilian");
+  assert.ok(!JSON.stringify(await store.get("log/2026-12.json", { type: "json" })).includes("Lilian"), "the month log is unchanged");
+  const rows = await call("/api/edits/decisions", { cookie: false, headers: AUTH, store });
+  assert.ok(!("by" in rows.j.rows[0]), "the Mac's decision rows are unchanged");
+  /* take: whoever is logged in, whatever the body says; GET posts says who that is */
+  await ready(store, "touchme__movie-dialogue__second1", { presetId: p.id });
+  const list = await call("/api/edits/posts", { store, as: LILIAN });
+  assert.equal(list.j.me, "Lilian");
+  assert.equal((await call("/api/edits/posts", { store })).j.me, "Luke");
+  const t = await post(store, "posts/take", { name: "touchme__movie-dialogue__second1", page: pg.id, by: "Luke" }, { as: LILIAN });
+  assert.equal(t.s, 200, t.text); assert.equal(t.j.post.by, "Lilian");
+  assert.equal((await store.get(B.takenKey("2026-12"), { type: "json" }))[0].by, "Lilian");
+  /* the sample says who is logged in too, and writes nothing */
+  assert.equal((await call("/api/edits/posts?sample=1", { store, as: LILIAN })).j.me, "Lilian");
+});
+
 test("Review: every edit says its style (from its job), an edit with no job or an unknown style says Unsorted", async () => {
   const store = memoryDesk();
   const { p } = await styleAndPage(store);
@@ -188,7 +231,7 @@ test("two people take the same edit at once: one wins, the other hears who took 
   const { p, pg } = await styleAndPage(store);
   const two = (await post(store, "pages", { family: "movie", name: "Second Sample Page", tiktok: "example_page_two" })).j.page;
   await ready(store, NAME, { presetId: p.id });
-  const [a, b] = await Promise.all([post(store, "posts/take", { name: NAME, page: pg.id, by: "Luke" }), post(store, "posts/take", { name: NAME, page: two.id, by: "lilian" })]);
+  const [a, b] = await Promise.all([post(store, "posts/take", { name: NAME, page: pg.id, by: "Luke" }), post(store, "posts/take", { name: NAME, page: two.id }, { as: LILIAN })]);
   const win = a.s === 200 ? a : b, lose = a.s === 200 ? b : a;
   assert.equal(win.s, 200, win.text); assert.equal(lose.s, 409, lose.text);
   assert.equal(lose.j.code, "taken");
@@ -208,8 +251,9 @@ test("take refusals: who posts, the page, a retired page, Unsorted (also a style
   const { p, pg } = await styleAndPage(store);
   await ready(store, NAME, { presetId: p.id });
   const t = (body) => post(store, "posts/take", { name: NAME, page: pg.id, by: "Luke", ...body });
-  let r = await t({ by: "Nova" }); assert.equal(r.s, 400); assert.equal(r.j.error, "Who is posting: Luke or Lilian.");
-  r = await t({ page: "pgnothere000" }); assert.equal(r.s, 400); assert.equal(r.j.code, "page");
+  /* 5 Dec 2026 (stage A1): who posts is the login now, a `by` in the body is ignored (tests/hq-logins.test.mjs), so
+     "Who is posting: Luke or Lilian." can no longer happen from the page */
+  let r = await t({ page: "pgnothere000" }); assert.equal(r.s, 400); assert.equal(r.j.code, "page");
   /* another family's page (a made-up second family, put straight into the store) */
   await store.setJSON(B.PAGES_KEY, [...(await B.readPages(store)), { id: "pgflow00001", family: "flow", name: "Flow Page", tiktok: "example_flow", instagram: "", runBy: "", retired: false }]);
   B.FAMILIES.push({ key: "flow", label: "Flow edits", editStyles: ["dialogue"] });
@@ -253,7 +297,8 @@ test("pieces and Saved come after the take; undo goes back to taken; put back re
   assert.equal((await call("/api/edits/posts/" + NAME + "/part/0", { store })).s, 404, "a ready edit's bytes aren't handed out");
   const early = await post(store, "posts/confirm", { name: NAME });
   assert.equal(early.s, 409); assert.equal(early.j.code, "take-first");
-  assert.equal((await post(store, "posts/take", { name: NAME, page: pg.id, by: "Lilian" })).s, 200);
+  /* 5 Dec 2026 (stage A1): Lilian takes it with her own login (it was by: "Lilian" from the page) */
+  assert.equal((await post(store, "posts/take", { name: NAME, page: pg.id }, { as: LILIAN })).s, 200);
   assert.equal((await post(store, "posts/confirm", { name: NAME })).s, 200);
   let pb = await post(store, "posts/putback", { name: NAME });
   assert.equal(pb.s, 409); assert.equal(pb.j.code, "confirming");
