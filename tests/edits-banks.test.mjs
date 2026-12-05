@@ -1,0 +1,323 @@
+/* HQ › Social Farm › Edits: style banks through the routes (stage C, 5 Dec 2026; netlify/functions/edits.mjs,
+   netlify/lib/posts.mjs, netlify/lib/banks.mjs). Luke: "start with c". Spec:
+   docs/superpowers/specs/2026-12-05-hq-style-banks-design.md.
+   Pinned here: styles and pages are Luke's login only; Make needs a style; the Mac mini's contract is unchanged (no
+   presetId in what it reads); decide carries the job's style; Review and Ready to post are labelled by style
+   (Unsorted for old edits); taking an edit for a page has one winner; put back, sort, the tracking page; ?sample=1
+   writes nothing. Drive is a fake, the Blob store is the in-memory desk, every name, id and key is made up. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import * as B from "../netlify/lib/banks.mjs";
+import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
+import { makeSession } from "../netlify/lib/session.mjs";
+import { handleEdits } from "../netlify/functions/edits.mjs";
+
+const NOW = Date.parse("2026-12-05T15:00:00Z");
+const H = 3600000;
+const ADMIN = "made-up-admin-password";
+const WORKER = "made-up-worker-token-0123456789";
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const SA = JSON.stringify({ client_email: "edits@example-project.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
+const ORIGIN = "https://badscandal.com";
+const AUTH = { authorization: "Bearer " + WORKER };
+const JOB = "jmb1x2y3abcd";
+const NAME = "touchme__movie-dialogue__3fa91c07";
+const F = { main: "fileMAIN000001", prev: "filePREV000001", json: "fileJSON000001" };
+const RECIPE = { id: NAME, song: "touchme", style: "movie-dialogue", model: "fable5", ref: "7617209284463545630", job: JOB, tone: "heartbreak", film: "a-made-up-film-1999", scene: "t6375-6390", duration: 30.2 };
+function fakeDrive({ recipe = RECIPE } = {}) {
+  const map = { "1 Review": "REVIEWFOLDER01", "0 Songs": "SONGSFOLDER001" };
+  const files = [
+    { id: F.main, name: NAME + ".mp4", size: "9000000", createdTime: "2026-12-05T14:00:00Z" },
+    { id: F.prev, name: NAME + ".preview.mp4", size: "1500000", createdTime: "2026-12-05T14:00:00Z" },
+    { id: F.json, name: NAME + ".json", size: "900", createdTime: "2026-12-05T14:00:00Z" },
+  ];
+  return {
+    async path(root, p, make) { if (map[p]) return map[p]; if (!make) return null; return (map[p] = "MADE" + p.length + "FOLDER0"); },
+    async list(id) { return id === map["1 Review"] ? files : []; },
+    async folders(id) { return id === map["0 Songs"] ? [{ id: "FOLDERTOUCHME1", name: "touchme" }] : []; },
+    async named(ids, name) { return name === "timings.json" && ids.includes("FOLDERTOUCHME1") ? [{ id: "timings1", parents: ["FOLDERTOUCHME1"] }] : []; },
+    async move() {}, async readJSON() { return { ...recipe }; }, async stream() { return new Response(""); },
+  };
+}
+const envOf = (o = {}) => (k) => ({ ADMIN_KEY: ADMIN, EDITS_DRIVE_FOLDER_ID: "ROOTFOLDER0001", GOOGLE_SA_KEY: SA, EDITS_WORKER_TOKEN: WORKER, ...o })[k];
+const MAC = envOf({ EDITS_WORKER_MODE: "mac" });
+const NO_DRIVE = (k) => ({ ADMIN_KEY: ADMIN, EDITS_WORKER_TOKEN: WORKER })[k];
+async function call(path, { method = "GET", body, cookie = true, origin = ORIGIN, headers = {}, env, drv, store, now = NOW } = {}) {
+  const h = { ...headers };
+  if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
+  if (origin && method !== "GET") h.origin = origin;
+  const req = new Request(ORIGIN + path, { method, headers: h, body: body == null || method === "GET" ? undefined : JSON.stringify(body) });
+  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, drive: drv || fakeDrive(), now: () => now, fetch: () => { throw new Error("no network in tests"); }, stats: () => memoryDesk(), after: () => {} });
+  const text = await res.text();
+  let j = null; try { j = JSON.parse(text); } catch {}
+  return { s: res.status, j, text };
+}
+const post = (store, path, body, o = {}) => call("/api/edits/" + path, { method: "POST", store, body, ...o });
+const HB = { mood: "heartbreak", genre: "romance", editStyle: "dialogue" };
+async function styleAndPage(store) {
+  const p = (await post(store, "presets", { family: "movie", name: "Movie edits 1", fields: HB })).j.preset;
+  const pg = (await post(store, "pages", { family: "movie", name: "Sample Fan Page", tiktok: "@example_page", instagram: "example_page", runBy: "Luke" })).j.page;
+  return { p, pg };
+}
+/* a ready edit in Ready to post (the record as the Mac's upload/commit leaves it) */
+const ready = (store, name, o = {}) => store.setJSON("post/" + name + ".json", { name, state: "ready", song: "touchme", line: "A Made Up Film (1999) · Heartbreak", film: "a-made-up-film-1999",
+  fileName: "IMG_0001.mp4", size: 100, chunks: 1, sha256: "0".repeat(64), readyAt: NOW - H, ...o });
+const rec = (store, name) => store.get("post/" + name + ".json", { type: "json" });
+
+/* ---------- who may ---------- */
+test("styles, pages, setup, tracking, take, put back, sort: Luke's login only (no cookie 401, the worker key 401, another origin 403)", async () => {
+  const store = memoryDesk();
+  for (const [path, method] of [["setup", "GET"], ["tracking", "GET"], ["presets", "POST"], ["presets/retire", "POST"], ["pages", "POST"], ["pages/retire", "POST"], ["posts/take", "POST"], ["posts/putback", "POST"], ["posts/sort", "POST"]]) {
+    assert.equal((await call("/api/edits/" + path, { method, cookie: false, body: {}, store })).s, 401, path);
+    assert.equal((await call("/api/edits/" + path, { method, cookie: false, headers: AUTH, body: {}, store })).s, 401, path + " with the worker key");
+    if (method === "POST") assert.equal((await call("/api/edits/" + path, { method, origin: "https://example.com", body: {}, store })).s, 403, path + " from another site");
+  }
+  assert.equal(store._map.size, 0);
+});
+
+test("setup + presets + pages: made, edited, retired; the answers the page draws; a refusal is 400 with its sentence; all without Drive set up", async () => {
+  const store = memoryDesk();
+  const empty = await call("/api/edits/setup", { store, env: NO_DRIVE });
+  assert.equal(empty.s, 200, empty.text);
+  assert.deepEqual(empty.j, { families: B.FAMILIES, presets: [], pages: [], posters: ["Luke", "Lilian"], defaultThreshold: 5 });
+  const made = await post(store, "presets", { family: "movie", name: "Movie edits 1", fields: HB }, { env: NO_DRIVE });
+  assert.equal(made.s, 200, made.text); assert.equal(made.j.ok, true); assert.equal(made.j.preset.name, "Movie edits 1");
+  const bad = await post(store, "presets", { family: "movie", name: "Movie edits 2", fields: { ...HB, grade: "x" } }, { env: NO_DRIVE });
+  assert.equal(bad.s, 400); assert.equal(bad.j.error, "Unknown setting: grade. Nothing was saved.");
+  const pg = await post(store, "pages", { family: "movie", name: "Sample Fan Page", tiktok: "@example_page", runBy: "Luke" }, { env: NO_DRIVE });
+  assert.equal(pg.s, 200, pg.text); assert.equal(pg.j.page.tiktok, "example_page");
+  const dup = await post(store, "pages", { family: "movie", name: "Second Sample Page", tiktok: "example_page" }, { env: NO_DRIVE });
+  assert.equal(dup.s, 400); assert.equal(dup.j.error, "@example_page on TikTok is already Sample Fan Page.");
+  const s = (await call("/api/edits/setup", { store, env: NO_DRIVE })).j;
+  assert.deepEqual(s.presets.map((p) => [p.name, p.ready, p.low, p.line]), [["Movie edits 1", 0, true, "Dialogue scene · Heartbreak · Romance · Dialogue scene · Couple only"]]);
+  assert.deepEqual(s.pages.map((p) => [p.name, p.tiktok, p.instagram, p.runBy]), [["Sample Fan Page", "example_page", "", "Luke"]]);
+  const r = await post(store, "presets/retire", { id: made.j.preset.id, retired: true }, { env: NO_DRIVE });
+  assert.equal(r.j.preset.retired, true);
+  assert.equal((await post(store, "pages/retire", { id: pg.j.page.id, retired: true }, { env: NO_DRIVE })).j.page.retired, true);
+  /* the overview carries the families, the styles and the low lines for Make */
+  const ov = await call("/api/edits/overview", { store });
+  assert.deepEqual(ov.j.families, B.FAMILIES); assert.equal(ov.j.presets.length, 1); assert.deepEqual(ov.j.low, [], "a retired style never warns");
+});
+
+/* ---------- Make ---------- */
+test("Make needs a live style: none, unknown or retired is 400 and nothing is saved; the job takes the style's options and keeps presetId", async () => {
+  const store = memoryDesk();
+  const none = await post(store, "jobs", { song: "touchme", styles: ["movie-dialogue"], n: 2 });
+  assert.equal(none.s, 400); assert.equal(none.j.error, "Pick which style you're filling first. (Reload HQ if you don't see the choice.)");
+  const unknown = await post(store, "jobs", { preset: "pnothere0001", song: "touchme", n: 2 });
+  assert.equal(unknown.s, 400); assert.match(unknown.j.error, /isn't on HQ any more/);
+  const { p } = await styleAndPage(store);
+  const job = await post(store, "jobs", { preset: p.id, song: "touchme", n: 2, mood: "sensual" }, { env: MAC });
+  assert.equal(job.s, 200, job.text);
+  assert.equal(job.j.job.presetId, p.id, "Luke's answer keeps it");
+  assert.equal(job.j.job.mood, "heartbreak", "the style's options win over anything sent with it");
+  const kept = await store.get("jobs/" + job.j.job.id + ".json", { type: "json" });
+  assert.equal(kept.presetId, p.id); assert.equal(kept.editStyle, "dialogue");
+  assert.equal((await call("/api/edits/jobs", { store })).j.jobs[0].presetId, p.id, "Luke's GET jobs keeps it");
+  await post(store, "presets/retire", { id: p.id, retired: true });
+  const retired = await post(store, "jobs", { preset: p.id, song: "touchme", n: 2 }, { env: MAC });
+  assert.equal(retired.s, 400); assert.match(retired.j.error, /retired/);
+});
+
+test("the worker contract is unchanged: poll, GET status and POST status hand the job over without presetId; decisions rows never carry it", async () => {
+  const store = memoryDesk();
+  const { p } = await styleAndPage(store);
+  const made = await post(store, "jobs", { preset: p.id, song: "touchme", n: 2 }, { env: MAC });
+  const id = made.j.job.id;
+  const poll = await call("/api/edits/poll", { method: "POST", cookie: false, headers: AUTH, store, body: { worker: "mac-mini", v: 1, free: true }, env: MAC });
+  assert.equal(poll.s, 200, poll.text);
+  assert.equal(poll.j.job.id, id);
+  assert.ok(!("presetId" in poll.j.job), "poll");
+  assert.equal(poll.j.job.mood, "heartbreak", "the options the Mac reads are all still there");
+  const got = await call("/api/edits/status?job=" + id, { cookie: false, headers: AUTH, store, env: MAC });
+  assert.equal(got.s, 200, got.text); assert.ok(!("presetId" in got.j.job), "GET status");
+  const upd = await call("/api/edits/status", { method: "POST", cookie: false, headers: AUTH, store, env: MAC, body: { job: id, state: "rendering", done: 1 } });
+  assert.equal(upd.s, 200, upd.text); assert.ok(!("presetId" in upd.j.job), "POST status");
+  assert.equal((await store.get("jobs/" + id + ".json", { type: "json" })).presetId, p.id, "still stored");
+  /* decide puts the job's style on the decision; the month log and the worker's rows never have it */
+  await store.setJSON("jobs/" + JOB + ".json", { id: JOB, presetId: p.id, state: "done" });
+  const d = await post(store, "decide", { id: NAME, choice: "approve" });
+  assert.equal(d.s, 200, d.text);
+  assert.equal((await store.get("decision/" + NAME + ".json", { type: "json" })).presetId, p.id);
+  assert.ok(!JSON.stringify(await store.get("log/2026-12.json", { type: "json" })).includes("presetId"));
+  const rows = await call("/api/edits/decisions", { cookie: false, headers: AUTH, store });
+  assert.equal(rows.s, 200); assert.ok(!("presetId" in rows.j.rows[0]));
+});
+
+test("Review: every edit says its style (from its job), an edit with no job or an unknown style says Unsorted", async () => {
+  const store = memoryDesk();
+  const { p } = await styleAndPage(store);
+  await store.setJSON("jobs/" + JOB + ".json", { id: JOB, presetId: p.id });
+  const r = await call("/api/edits/review", { store });
+  assert.equal(r.s, 200, r.text);
+  assert.deepEqual([r.j.items[0].presetId, r.j.items[0].presetName], [p.id, "Movie edits 1"]);
+  await store.setJSON("jobs/" + JOB + ".json", { id: JOB, presetId: "pgone000001" });
+  const u = await call("/api/edits/review", { store });
+  assert.deepEqual([u.j.items[0].presetId, u.j.items[0].presetName], ["", "Unsorted"]);
+  const old = await call("/api/edits/review", { store: memoryDesk(), drv: fakeDrive({ recipe: { ...RECIPE, job: "" } }) });
+  assert.deepEqual([old.j.items[0].presetId, old.j.items[0].presetName], ["", "Unsorted"]);
+});
+
+/* ---------- Ready to post ---------- */
+test("GET posts: items with their style, the banks, taken, low, pages and posters; a legacy record is resolved once from its decision and written back", async () => {
+  const store = memoryDesk();
+  const { p, pg } = await styleAndPage(store);
+  await store.setJSON("jobs/" + JOB + ".json", { id: JOB, presetId: p.id });
+  await store.setJSON("decision/touchme__movie-dialogue__old1.json", { id: "touchme__movie-dialogue__old1", choice: "approve", job: JOB });
+  await store.setJSON("decision/touchme__movie-dialogue__old2.json", { id: "touchme__movie-dialogue__old2", choice: "approve" });
+  await ready(store, "touchme__movie-dialogue__old1");
+  await ready(store, "touchme__movie-dialogue__old2");
+  await ready(store, "touchme__movie-dialogue__gone", { presetId: "pgone000001" });
+  const r = await call("/api/edits/posts", { store });
+  assert.equal(r.s, 200, r.text);
+  const by = Object.fromEntries(r.j.items.map((i) => [i.id, [i.presetId, i.presetName, i.family]]));
+  assert.deepEqual(by, { "touchme__movie-dialogue__old1": [p.id, "Movie edits 1", "movie"], "touchme__movie-dialogue__old2": [null, "Unsorted", ""], "touchme__movie-dialogue__gone": [null, "Unsorted", ""] });
+  assert.equal((await rec(store, "touchme__movie-dialogue__old1")).presetId, p.id, "written back");
+  assert.ok(Object.prototype.hasOwnProperty.call(await rec(store, "touchme__movie-dialogue__old2"), "presetId"));
+  assert.equal((await rec(store, "touchme__movie-dialogue__old2")).presetId, null, "no job: Unsorted, decided once");
+  assert.deepEqual(r.j.banks.map((b) => [b.id, b.ready, b.low]), [[p.id, 1, true], ["unsorted", 2, false]]);
+  assert.deepEqual(r.j.low, [{ presetId: p.id, name: "Movie edits 1", ready: 1, threshold: 5, text: "Movie edits 1 is running low: 1 ready" }]);
+  assert.deepEqual(r.j.pages.map((x) => x.id), [pg.id]);
+  assert.deepEqual(r.j.posters, ["Luke", "Lilian"]);
+  assert.deepEqual(r.j.taken, []);
+});
+
+test("two people take the same edit at once: one wins, the other hears who took it and for which page; one take row", async () => {
+  const store = memoryDesk();
+  const { p, pg } = await styleAndPage(store);
+  const two = (await post(store, "pages", { family: "movie", name: "Second Sample Page", tiktok: "example_page_two" })).j.page;
+  await ready(store, NAME, { presetId: p.id });
+  const [a, b] = await Promise.all([post(store, "posts/take", { name: NAME, page: pg.id, by: "Luke" }), post(store, "posts/take", { name: NAME, page: two.id, by: "lilian" })]);
+  const win = a.s === 200 ? a : b, lose = a.s === 200 ? b : a;
+  assert.equal(win.s, 200, win.text); assert.equal(lose.s, 409, lose.text);
+  assert.equal(lose.j.code, "taken");
+  const who = win === a ? ["Luke", pg] : ["Lilian", two];
+  assert.equal(lose.j.error, who[0] + " just took this one for " + who[1].name + ".");
+  assert.deepEqual([lose.j.by, lose.j.page, lose.j.pageName], [who[0], who[1].id, who[1].name]);
+  assert.deepEqual([win.j.ok, win.j.id, win.j.post.state, win.j.post.presetName, win.j.post.pageName, win.j.post.by], [true, NAME, "taken", "Movie edits 1", who[1].name, who[0]]);
+  const rows = await store.get(B.takenKey("2026-12"), { type: "json" });
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].edit, rows[0].page, rows[0].by, rows[0].presetId, rows[0].back], [NAME, who[1].id, who[0], p.id, null]);
+  const list = (await call("/api/edits/posts", { store })).j;
+  assert.deepEqual([list.items.length, list.taken.length, list.taken[0].id], [0, 1, NAME]);
+});
+
+test("take refusals: who posts, the page, a retired page, Unsorted (also a style no longer on HQ), family isolation, an edit already gone", async () => {
+  const store = memoryDesk();
+  const { p, pg } = await styleAndPage(store);
+  await ready(store, NAME, { presetId: p.id });
+  const t = (body) => post(store, "posts/take", { name: NAME, page: pg.id, by: "Luke", ...body });
+  let r = await t({ by: "Nova" }); assert.equal(r.s, 400); assert.equal(r.j.error, "Who is posting: Luke or Lilian.");
+  r = await t({ page: "pgnothere000" }); assert.equal(r.s, 400); assert.equal(r.j.code, "page");
+  /* another family's page (a made-up second family, put straight into the store) */
+  await store.setJSON(B.PAGES_KEY, [...(await B.readPages(store)), { id: "pgflow00001", family: "flow", name: "Flow Page", tiktok: "example_flow", instagram: "", runBy: "", retired: false }]);
+  B.FAMILIES.push({ key: "flow", label: "Flow edits", editStyles: ["dialogue"] });
+  try {
+    r = await t({ page: "pgflow00001" });
+    assert.equal(r.s, 400); assert.equal(r.j.error, "Flow Page is a Flow edits page: it can't post Movie edits 1. Pick a Movie edits page.");
+  } finally { B.FAMILIES.pop(); }
+  assert.equal((await rec(store, NAME)).state, "ready");
+  await ready(store, "touchme__movie-dialogue__uns1", { presetId: null });
+  await ready(store, "touchme__movie-dialogue__uns2", { presetId: "pgone000001" });
+  for (const n of ["touchme__movie-dialogue__uns1", "touchme__movie-dialogue__uns2"]) {
+    r = await post(store, "posts/take", { name: n, page: pg.id, by: "Luke" });
+    assert.equal(r.s, 409, n); assert.equal(r.j.code, "unsorted"); assert.equal(r.j.error, "Move it into a style first.");
+  }
+  r = await post(store, "posts/take", { name: "touchme__movie-dialogue__nothere", page: pg.id, by: "Luke" });
+  assert.equal(r.s, 409); assert.equal(r.j.code, "gone");
+  await post(store, "pages/retire", { id: pg.id, retired: true });
+  r = await t({}); assert.equal(r.s, 409); assert.equal(r.j.code, "retired");
+  assert.equal(await store.get(B.takenKey("2026-12")), null, "no take row from any refusal");
+});
+
+test("a take row that can't be written undoes the take: 503 retry, the edit is ready again, nothing half done", async () => {
+  const store = memoryDesk();
+  const { p, pg } = await styleAndPage(store);
+  await ready(store, NAME, { presetId: p.id });
+  const real = store.setJSON.bind(store);
+  store.setJSON = async (k, v, o) => { if (String(k).startsWith("banks/taken/")) throw new Error("the store is down"); return real(k, v, o); };
+  const r = await post(store, "posts/take", { name: NAME, page: pg.id, by: "Luke" });
+  store.setJSON = real;
+  assert.equal(r.s, 503, r.text); assert.equal(r.j.code, "retry"); assert.equal(r.j.error, "Couldn't take it just now: nothing changed. Try again.");
+  const back = await rec(store, NAME);
+  assert.equal(back.state, "ready"); assert.equal(back.taken, undefined);
+  assert.equal((await post(store, "posts/take", { name: NAME, page: pg.id, by: "Luke" })).s, 200, "and it can be taken after");
+});
+
+test("pieces and Saved come after the take; undo goes back to taken; put back returns it to its bank (not once posted or saved)", async () => {
+  const store = memoryDesk();
+  const { p, pg } = await styleAndPage(store);
+  await ready(store, NAME, { presetId: p.id });
+  await store.setJSON("postpart/" + NAME + "/0", "x");
+  assert.equal((await call("/api/edits/posts/" + NAME + "/part/0", { store })).s, 404, "a ready edit's bytes aren't handed out");
+  const early = await post(store, "posts/confirm", { name: NAME });
+  assert.equal(early.s, 409); assert.equal(early.j.code, "take-first");
+  assert.equal((await post(store, "posts/take", { name: NAME, page: pg.id, by: "Lilian" })).s, 200);
+  assert.equal((await post(store, "posts/confirm", { name: NAME })).s, 200);
+  let pb = await post(store, "posts/putback", { name: NAME });
+  assert.equal(pb.s, 409); assert.equal(pb.j.code, "confirming");
+  const un = await post(store, "posts/unconfirm", { name: NAME }, { now: NOW + 30000 });
+  assert.deepEqual([un.s, un.j.state], [200, "taken"]);
+  pb = await post(store, "posts/putback", { name: NAME });
+  assert.equal(pb.s, 200, pb.text);
+  const r1 = await rec(store, NAME);
+  assert.equal(r1.state, "ready"); assert.equal(r1.putBacks.length, 1); assert.equal(r1.putBacks[0].by, "Lilian");
+  assert.equal((await store.get(B.takenKey("2026-12"), { type: "json" }))[0].back, NOW, "the row says it went back");
+  assert.equal((await post(store, "posts/putback", { name: NAME })).j.code, "ready");
+  /* taken again, and a bot saw it posted: it can't go back */
+  assert.equal((await post(store, "posts/take", { name: NAME, page: pg.id, by: "Luke" }, { now: NOW + H })).s, 200);
+  await store.setJSON(B.seenKey("2026-12"), [{ page: pg.id, platform: "tiktok", match: "exact", edit: NAME, url: "", day: "2026-12-05", bot: "Kevin", at: NOW + 2 * H, note: "" }]);
+  pb = await post(store, "posts/putback", { name: NAME }, { now: NOW + 3 * H });
+  assert.equal(pb.s, 409); assert.equal(pb.j.code, "posted"); assert.equal(pb.j.error, "Kevin saw it posted on TikTok: it can't go back in the bank.");
+});
+
+test("sort moves a ready edit into a live style (Unsorted, mostly); never a taken one, never into a retired style", async () => {
+  const store = memoryDesk();
+  const { p, pg } = await styleAndPage(store);
+  await ready(store, NAME, { presetId: null });
+  let r = await post(store, "posts/sort", { name: NAME, preset: p.id });
+  assert.equal(r.s, 200, r.text); assert.deepEqual(r.j, { ok: true, id: NAME, presetId: p.id });
+  assert.equal((await rec(store, NAME)).presetId, p.id);
+  assert.equal((await post(store, "posts/take", { name: NAME, page: pg.id, by: "Luke" })).s, 200);
+  r = await post(store, "posts/sort", { name: NAME, preset: p.id });
+  assert.equal(r.s, 409); assert.equal(r.j.code, "gone");
+  await post(store, "presets/retire", { id: p.id, retired: true });
+  r = await post(store, "posts/sort", { name: NAME, preset: p.id });
+  assert.equal(r.s, 400); assert.match(r.j.error, /retired/);
+});
+
+test("GET tracking: every take per page with its posted status; days 1..60", async () => {
+  const store = memoryDesk();
+  const { p, pg } = await styleAndPage(store);
+  await ready(store, NAME, { presetId: p.id });
+  await post(store, "posts/take", { name: NAME, page: pg.id, by: "Luke" }, { now: NOW - 49 * H });
+  const t = await call("/api/edits/tracking?days=7", { store });
+  assert.equal(t.s, 200, t.text);
+  assert.equal(t.j.days, 7);
+  assert.deepEqual(t.j.pages.map((x) => x.name), ["Sample Fan Page"]);
+  const it = t.j.pages[0].items[0];
+  assert.deepEqual([it.edit, it.state, it.by, it.presetName, Object.keys(it.platforms)], [NAME, "missing", "Luke", "Movie edits 1", ["tiktok", "instagram"]]);
+  assert.deepEqual(t.j.counts, { downloaded: 0, posted: 0, day: 0, missing: 1, nohandle: 0 });
+});
+
+test("?sample=1: setup, posts, tracking, overview and review answer made-up data; every POST saves nothing; no store is written", async () => {
+  const store = memoryDesk();
+  for (const sub of ["setup", "posts", "tracking", "overview", "review"]) {
+    const r = await call("/api/edits/" + sub + "?sample=1", { store });
+    assert.equal(r.s, 200, sub + " " + r.text);
+  }
+  const setup = (await call("/api/edits/setup?sample=1", { store })).j;
+  assert.equal(setup.sample, true);
+  assert.deepEqual(setup.pages.map((p) => p.name), ["Sample Fan Page", "Second Sample Page", "Old Sample Page"]);
+  assert.ok(setup.pages.every((p) => !p.tiktok || /^example_/.test(p.tiktok)), "made-up handles only");
+  const tr = (await call("/api/edits/tracking?sample=1", { store })).j;
+  assert.deepEqual(tr.counts, { downloaded: 2, posted: 1, day: 1, missing: 3, nohandle: 1 });
+  const posts = (await call("/api/edits/posts?sample=1", { store })).j;
+  assert.ok(posts.banks.length && posts.taken.length === 1 && posts.low.length === 1);
+  for (const path of ["presets", "presets/retire", "pages", "pages/retire", "posts/take", "posts/putback", "posts/sort"]) {
+    const r = await post(store, path + "?sample=1", { family: "movie", name: NAME, fields: HB, page: "pgsample01", by: "Luke", preset: "psample01" });
+    assert.deepEqual([r.s, r.j.ok, r.j.sample], [200, false, true], path);
+  }
+  assert.equal(store._map.size, 0, "the sample never writes");
+});

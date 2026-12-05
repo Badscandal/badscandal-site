@@ -8,15 +8,23 @@
    phone fetches it in the same pieces and puts it together itself (js/hq-edits.js). A Blob object may be 5 GB.
 
    Blob store "edits" (the same store as the rest of Edits):
-     post/<name>.json        the record while it is in HQ: uploading | ready | confirming | finishing
+     post/<name>.json        the record while it is in HQ: uploading | ready | taken | confirming | finishing
      postpart/<name>/<i>     the bytes, piece i (CHUNK_BYTES each, the last one shorter)
      postused/<name>.json    the record once it was saved and tidied (state "used"); the pieces are gone
    The worker key can only begin/chunk/commit; only Luke's login can list, download, confirm or undo. Nothing here is
    public: the bytes leave only through Luke's routes. The internal name stays in these records, never in the file
-   (the Mac strips every tag before upload) and never in its file name (neutralName). */
+   (the Mac strips every tag before upload) and never in its file name (neutralName).
+
+   5 Dec 2026 (style banks, stage C; netlify/lib/banks.mjs, spec docs/superpowers/specs/2026-12-05-hq-style-banks-design.md):
+   a post carries presetId (its style; null = Unsorted), stamped at begin from the decision, else the job. Ready to post
+   is one bank per style. Taking an edit for a page (POST posts/take {name, page, by}) moves it ready -> TAKEN for
+   everyone at once (one winner) and writes a take row the bots check; only a taken edit's pieces can be downloaded;
+   "Saved? Yes" goes taken -> confirming; undo goes back to taken; an admin can put a taken edit back in its bank
+   (putback) or move an unsorted one into a style (sort). */
 import { createHash } from "node:crypto";
 import { mutate } from "./staff.mjs";
 import { EditsError, FINAL_MS, recipeLine, signal } from "./edits.mjs";
+import * as B from "./banks.mjs";
 
 export const CHUNK_BYTES = 3 * 1024 * 1024;
 export const MAX_BYTES = 200 * 1024 * 1024;
@@ -66,6 +74,8 @@ export async function begin(store, body, now) {
   const preview = FILE_ID_RE.test(String(b.preview || "")) && (d.files || []).includes(b.preview) && b.preview !== (d.files || [])[0] ? b.preview : "";
   const previewSize = preview && Number.isInteger(b.previewSize) && b.previewSize > 0 ? b.previewSize : 0;
   const iso = new Date(now).toISOString();
+  /* 5 Dec 2026 (style banks): the edit's style, from the decision, else its job (null = Unsorted) */
+  const presetId = await presetOfDecision(store, d);
   const rec = await mutate(store, recKey(name), null, (cur) => {
     if (cur && cur.state !== "uploading") return { skip: true, value: cur };
     if (cur && cur.sha256 === hash && cur.size === size) return { skip: true, value: cur };
@@ -73,7 +83,7 @@ export async function begin(store, body, now) {
       replace: {
         name, state: "uploading", size, sha256: hash, chunks: chunksFor(size), got: {}, song: String(d.song || ""), style: String(d.style || ""),
         film: String(d.film || ""), tone: String(d.tone || ""), line: recipeLine({ style: d.style, film: d.film, tone: d.tone, song: d.song }), preview, previewSize,
-        decidedAt: Number(d.at) || 0, beganAt: iso,
+        decidedAt: Number(d.at) || 0, beganAt: iso, presetId,
       },
     };
   });
@@ -148,6 +158,30 @@ async function dropParts(store, name) {
 
 /* ---------- Luke (the /hq login) ---------- */
 
+/* the style of an edit: the decision's presetId, else its job's; null = Unsorted (a failed read is Unsorted too) */
+async function presetOfDecision(store, d) {
+  if (!d) return null;
+  if (typeof d.presetId === "string" && d.presetId) return d.presetId;
+  const job = String(d.job || "");
+  if (!/^j[a-z0-9]{6,20}$/.test(job)) return null;
+  const j = await store.get("jobs/" + job + ".json", { type: "json" }).catch(() => null);
+  return j && typeof j.presetId === "string" && j.presetId ? j.presetId : null;
+}
+const hasPreset = (r) => !!r && Object.prototype.hasOwnProperty.call(r, "presetId");
+/* a record from before style banks (no presetId key) is resolved once and written back. The write ONLY sets presetId
+   while the key is still absent, never state or anything else: a take or a confirm landing meanwhile is never undone. */
+async function resolveLegacy(store, rec) {
+  if (hasPreset(rec)) return rec;
+  const d = await store.get("decision/" + rec.name + ".json", { type: "json" }).catch(() => null);
+  const presetId = await presetOfDecision(store, d);
+  await mutate(store, recKey(rec.name), null, (cur) => {
+    if (!cur || hasPreset(cur)) return { skip: true };
+    cur.presetId = presetId;
+    return { value: cur };
+  }).catch(() => {});
+  return { ...rec, presetId };
+}
+
 async function records(store) {
   const keys = ((await store.list({ prefix: "post/" })).blobs || []).map((x) => x.key).filter((k) => /^post\/[^/]+\.json$/.test(k));
   return (await Promise.all(keys.map((k) => store.get(k, { type: "json" }).catch(() => null)))).filter((r) => r && NAME_RE.test(String(r.name || "")));
@@ -156,53 +190,168 @@ export const postView = (r, titles = {}) => ({
   id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: titles[r.song] || r.song,
   line: r.line || "", film: r.film || "", tone: r.tone || "", readyAt: r.readyAt || 0, preview: !!r.preview,
 });
-/* GET posts: ready ones newest first; `saving` = said saved, still in its undo or being tidied; `coming` = uploads on their way */
+/* + its style (5 Dec 2026): presetId null and "Unsorted" when it has none, or names a style no longer on HQ */
+const withPreset = (r, presets, titles) => {
+  const p = B.presetFor(r, presets);
+  return { ...postView(r, titles), presetId: p ? p.id : null, presetName: p ? p.name : "Unsorted", family: p ? p.family : "" };
+};
+const takenView = (r, presets, titles) => ({ ...withPreset(r, presets, titles), page: r.taken.page, pageName: r.taken.pageName, by: r.taken.by, takenAt: r.taken.at, state: "taken" });
+
+/* GET posts: ready ones newest first (each with its style); the banks; `taken` = taken, not saved yet; `saving` = said
+   saved, still in its undo or being tidied; `coming` = uploads on their way; low, the live pages, who may post */
 export async function listPosts(store, now, titles = {}) {
-  const all = await records(store);
-  const items = all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map((r) => postView(r, titles));
+  const [raw, presets, pages] = await Promise.all([records(store), B.readPresets(store), B.readPages(store)]);
+  const all = await Promise.all(raw.map((r) => (r.state === "uploading" ? r : resolveLegacy(store, r))));
+  const items = all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map((r) => withPreset(r, presets, titles));
+  const taken = all.filter((r) => r.state === "taken" && r.taken).sort((a, b) => (b.taken.at || 0) - (a.taken.at || 0)).map((r) => takenView(r, presets, titles));
   const saving = all.filter((r) => r.state === "confirming" || r.state === "finishing")
     .map((r) => ({ id: r.name, fileName: r.fileName, line: r.line || "", undoUntil: r.confirmUntil || 0, canUndo: r.state === "confirming" && now < (r.confirmUntil || 0), tidyError: r.tidyError || "" }));
-  return { items, saving, coming: all.filter((r) => r.state === "uploading").length, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now };
+  const counts = B.readyCounts(all, presets);
+  return {
+    items, banks: B.banksFrom(presets, counts), taken, saving, coming: all.filter((r) => r.state === "uploading").length, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
+    low: B.lowFrom(presets, counts), pages: pages.filter((p) => !p.retired).map(B.pageOut), posters: B.POSTERS.slice(),
+  };
 }
 
-/* GET posts/<name>/part/<i>: the bytes of one piece, while the edit is ready (or in its undo) */
+/* POST posts/take {name, page, by}: ready -> taken, for everyone at once. One winner: the loser hears who took it and
+   for which page (409 "taken"). Then the take row the bots check is written; if it can't be, the take is undone
+   (only if nothing else moved the record meanwhile) and the answer is 503: a taken edit always has a row. */
+export async function take(store, body, now, titles = {}) {
+  const b = body && typeof body === "object" ? body : {};
+  const name = okName(b.name);
+  const by = B.POSTERS.find((p) => p.toLowerCase() === String(b.by || "").trim().toLowerCase());
+  if (!by) fail("Who is posting: " + B.POSTERS.join(" or ") + ".");
+  const [presets, pages, first, d] = await Promise.all([B.readPresets(store), B.readPages(store), store.get(recKey(name), { type: "json" }).catch(() => null),
+    store.get("decision/" + name + ".json", { type: "json" }).catch(() => null)]);
+  const page = pages.find((p) => p.id === String(b.page || ""));
+  if (!page) fail("Pick the page it's for.", 400, "page");
+  if (page.retired) fail(page.name + " is retired: pick another page.", 409, "retired");
+  const legacy = first && !hasPreset(first) ? await presetOfDecision(store, d) : null;
+  const at = now;
+  let gotPreset = null;
+  const rec = await mutate(store, recKey(name), null, (cur) => {
+    if (cur && (cur.state === "taken" || cur.state === "confirming" || cur.state === "finishing") && cur.taken) {
+      const e = new EditsError(cur.taken.by + " just took this one for " + cur.taken.pageName + ".", 409, "taken");
+      e.extra = { by: cur.taken.by, page: cur.taken.page, pageName: cur.taken.pageName };
+      throw e;
+    }
+    if (!cur || cur.state !== "ready") fail("That edit isn't in Ready to post any more.", 409, "gone");
+    if (!hasPreset(cur)) cur.presetId = legacy;
+    const preset = B.presetFor(cur, presets);
+    if (!preset) fail("Move it into a style first.", 409, "unsorted");
+    if (page.family !== preset.family) fail(page.name + " is a " + B.familyLabel(page.family) + " page: it can't post " + preset.name + ". Pick a " + B.familyLabel(preset.family) + " page.");
+    gotPreset = preset;
+    cur.state = "taken";
+    cur.taken = { page: page.id, pageName: page.name, family: page.family, by, at };
+    return { value: cur };
+  });
+  const row = { edit: name, presetId: gotPreset.id, presetName: gotPreset.name, family: gotPreset.family, page: page.id, pageName: page.name, by, at,
+    song: rec.song || "", title: titles[rec.song] || rec.song || "", film: rec.film || "", scene: String((d && d.scene) || ""), line: rec.line || "",
+    caption: String((d && d.caption) || ""), seconds: d && Number.isFinite(d.duration) ? d.duration : null, back: null };
+  try {
+    await B.writeTakeRow(store, row);
+  } catch {
+    await mutate(store, recKey(name), null, (cur) => {
+      if (!cur || cur.state !== "taken" || !cur.taken || cur.taken.at !== at || cur.taken.by !== by) return { skip: true };
+      cur.state = "ready"; delete cur.taken;
+      return { value: cur };
+    }).catch(() => {});
+    fail("Couldn't take it just now: nothing changed. Try again.", 503, "retry");
+  }
+  return { ok: true, id: name, taken: rec.taken, post: takenView(rec, presets, titles) };
+}
+
+/* POST posts/putback {name} (admin): a taken edit goes back in its bank (a download that failed or was abandoned).
+   Refused once a bot saw it posted for that page since it was taken, and once it was said saved. */
+export async function putBack(store, body, now) {
+  const name = okName(body && body.name);
+  const first = await store.get(recKey(name), { type: "json" }).catch(() => null);
+  if (!first) {
+    if (await store.get(usedKey(name), { type: "json" }).catch(() => null)) fail("It has already left HQ.", 409, "gone");
+    fail("That edit isn't in Ready to post any more.", 409, "gone");
+  }
+  if (first.state === "taken" && first.taken) {
+    const seen = await B.readSeen(store, B.monthsBetween(Number(first.taken.at) - 86400000, now + 86400000));
+    const ex = B.exactFor({ edit: name, page: first.taken.page, at: first.taken.at }, seen);
+    if (ex) fail((ex.bot || "A bot") + " saw it posted on " + B.PLATFORM_LABEL[ex.platform] + ": it can't go back in the bank.", 409, "posted");
+  }
+  let was = null;
+  await mutate(store, recKey(name), null, (cur) => {
+    if (!cur) fail("That edit isn't in Ready to post any more.", 409, "gone");
+    if (cur.state === "confirming") fail("Undo \"Saved\" first.", 409, "confirming");
+    if (cur.state === "finishing") fail("It has already left HQ.", 409, "gone");
+    if (cur.state === "ready") fail("It's already in its bank.", 409, "ready");
+    if (cur.state !== "taken" || !cur.taken) fail("That edit isn't in Ready to post any more.", 409, "gone");
+    if (first.taken && cur.taken.at !== first.taken.at) fail("It was just taken again: reload.", 409, "taken");
+    was = cur.taken;
+    cur.putBacks = [{ page: cur.taken.page, by: cur.taken.by, at: cur.taken.at, back: now }, ...(Array.isArray(cur.putBacks) ? cur.putBacks : [])].slice(0, 5);
+    cur.state = "ready"; delete cur.taken;
+    return { value: cur };
+  });
+  /* the row is ignored anyway once the record is ready again (banks.mjs rowStanding); this only says so in the log */
+  await B.markRowBack(store, name, was.at, now).catch(() => {});
+  return { ok: true, id: name };
+}
+
+/* POST posts/sort {name, preset} (admin): a ready edit moves to a live style's bank (an Unsorted one, mostly) */
+export async function sort(store, body, now) {
+  const b = body && typeof body === "object" ? body : {};
+  const name = okName(b.name);
+  const presets = await B.readPresets(store);
+  const p = presets.find((x) => x.id === String(b.preset || ""));
+  if (!p) fail("That style isn't on HQ any more. Pick another.");
+  if (p.retired) fail(p.name + " is retired: pick another style.");
+  await mutate(store, recKey(name), null, (cur) => {
+    if (!cur || cur.state !== "ready") fail("Only an edit waiting in Ready to post can move to a style.", 409, "gone");
+    cur.presetId = p.id; cur.sortedAt = now;
+    return { value: cur };
+  });
+  return { ok: true, id: name, presetId: p.id };
+}
+
+/* GET posts/<name>/part/<i>: the bytes of one piece, once the edit is taken (or in its undo) */
 export async function part(store, name, i) {
   if (!NAME_RE.test(String(name || ""))) return null;
   const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
   const n = Number(i);
-  if (!rec || (rec.state !== "ready" && rec.state !== "confirming") || !Number.isInteger(n) || n < 0 || n >= rec.chunks) return null;
+  if (!rec || (rec.state !== "taken" && rec.state !== "confirming") || !Number.isInteger(n) || n < 0 || n >= rec.chunks) return null;
   const ab = await store.get(partKey(name, n), { type: "arrayBuffer" });
   return ab ? new Uint8Array(ab) : null;
 }
 
-/* the Drive preview of a ready post: {id, size} or null */
+/* the Drive preview of a ready (or taken) post: {id, size} or null */
 export async function previewOf(store, name) {
   if (!NAME_RE.test(String(name || ""))) return null;
   const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
-  if (!rec || (rec.state !== "ready" && rec.state !== "confirming") || !rec.preview || !rec.previewSize) return null;
+  if (!rec || (rec.state !== "ready" && rec.state !== "taken" && rec.state !== "confirming") || !rec.preview || !rec.previewSize) return null;
   return { id: rec.preview, size: rec.previewSize };
 }
 
-/* POST posts/confirm {name}: "Saved to your phone? Yes". Hidden from the list at once; tidied after CONFIRM_MS. */
+/* POST posts/confirm {name}: "Saved to your phone? Yes", from taken (5 Dec 2026: it was from ready). Hidden from the
+   list at once; tidied after CONFIRM_MS. From ready: 409 "take-first" (an old cached page). */
 export async function confirm(store, body, now) {
   const name = okName(body && body.name);
   const r = await mutate(store, recKey(name), null, (cur) => {
-    if (!cur || (cur.state !== "ready" && cur.state !== "confirming")) fail("That edit isn't in Ready to post any more.", 409, "gone");
+    if (cur && cur.state === "ready") fail("Pick the page it's for first.", 409, "take-first");
+    if (!cur || (cur.state !== "taken" && cur.state !== "confirming")) fail("That edit isn't in Ready to post any more.", 409, "gone");
     if (cur.state === "confirming") return { skip: true, value: cur };
     Object.assign(cur, { state: "confirming", confirmedAt: now, confirmUntil: now + CONFIRM_MS });
     return { value: cur };
   });
   return { ok: true, id: name, undoUntil: r.confirmUntil };
 }
-/* POST posts/unconfirm {name}: within the 2 minutes it goes back to Ready to post */
+/* POST posts/unconfirm {name}: within the 2 minutes it goes back to taken (a record confirmed before style banks,
+   with no `taken`, goes back to ready as it did) */
 export async function unconfirm(store, body, now) {
   const name = okName(body && body.name);
+  let state = "";
   await mutate(store, recKey(name), null, (cur) => {
     if (!cur || cur.state !== "confirming" || !(now < cur.confirmUntil)) fail("Too late to undo: it has already left HQ.", 409, "late");
-    cur.state = "ready"; delete cur.confirmedAt; delete cur.confirmUntil; delete cur.tidyError;
+    cur.state = cur.taken ? "taken" : "ready"; delete cur.confirmedAt; delete cur.confirmUntil; delete cur.tidyError;
+    state = cur.state;
     return { value: cur };
   });
-  return { ok: true, id: name };
+  return { ok: true, id: name, state };
 }
 
 /* ---------- the tidy-up (after the undo): Drive, then the bytes, then the records ---------- */

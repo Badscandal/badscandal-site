@@ -338,6 +338,14 @@ export function jobLine(j) {
    (a problem) first then yellow (a suggestion), newest first; an old worker's done-but-short job ("Made 6 of 10…" in
    its error) shows that error as a red note, worked out here and never stored. */
 export const jobView = (j, o) => ({ ...j, words: jobWords(j, o), line: jobLine(j), notes: notesView(j) });
+/* 5 Dec 2026 (style banks, netlify/lib/banks.mjs): a job made from a style carries presetId. The three answers that
+   hand a job to the worker (poll's job, GET status's job, POST status's job) leave it out, so the Mac mini's contract
+   is unchanged whatever its job reader does with a key it doesn't know. Luke's routes keep it. */
+export function forWorker(job) {
+  if (!job || typeof job !== "object") return job;
+  const { presetId, ...rest } = job;
+  return rest;
+}
 export const NOTE_LEVELS = ["red", "yellow"];
 export const NOTES_KEPT = 8;
 function normNotes(list) {
@@ -436,7 +444,7 @@ export async function workerUpdate(store, body, now) {
     if (cancelled(before) && reports) fail(CANCELLED, 409, "cancelled");
     if (finished(before) && reopens) fail(FINISHED, 409);
     /* an ack for a job that isn't cancelled: ignored, nothing written */
-    if (stopped && !cancelled(before)) return { ok: true, saved: 0, ignored: true, job: jobView(before) };
+    if (stopped && !cancelled(before)) return { ok: true, saved: 0, ignored: true, job: jobView(forWorker(before)) };
   } else if (stopped) fail("Which job?");
   for (const e of (Array.isArray(b.edits) ? b.edits : []).slice(0, 60)) {
     if (!e || !NAME_RE.test(String(e.name || "")) || !FILE_ID_RE.test(String(e.file || ""))) continue;
@@ -484,7 +492,7 @@ export async function workerUpdate(store, body, now) {
       await mutate(store, QUEUE, null, (d) => { const q = normQueue(d); unheld(q, job.id); q.waiting = q.waiting.filter((x) => x !== job.id); return { replace: q }; });
     }
   }
-  return { ok: true, saved: saved.length, job: job ? jobView(job) : null };
+  return { ok: true, saved: saved.length, job: job ? jobView(forWorker(job)) : null };
 }
 
 function cleanStock(s) {
@@ -641,7 +649,7 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
     if (stopping(j)) { if (j.worker === worker) cancel.push(id); break; }
   }
   const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
-  return { ok: true, mode, job, resume, cancel, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now };
+  return { ok: true, mode, job: forWorker(job), resume, cancel, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now };
 }
 /* an idle poll (free, no job) from the worker of a job cancelled this long ago counts as its ack */
 export const STOP_GRACE_MS = 2 * 60 * 1000;
@@ -843,7 +851,8 @@ export async function reviewList(store, drv, rootId, now, { maxReads = 12 } = {}
   await Promise.all(fromDrive.map(async (i) => {
     try { recipes[i] = cleanRecipe(await drv.readJSON(items[i].json.id)); await store.setJSON("recipe/" + items[i].id + ".json", recipes[i]); } catch { recipes[i] = null; }
   }));
-  items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); });
+  /* 5 Dec 2026 (style banks): the job it came from (the recipe's, else what the worker told), so Review can name its style */
+  items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); it.job = String((recipes[i] && recipes[i].job) || (told[i] && told[i].job) || "").slice(0, 40); });
   await saved;
   return { items, folder };
 }
@@ -887,9 +896,12 @@ export async function decide(store, drv, rootId, body, now) {
   /* 2 Dec 2026: who made it, from which reference, in which job (the job: the recipe's, else what the worker told) */
   const told = recipe.job ? null : await store.get("edit/" + id + ".json", { type: "json" }).catch(() => null);
   const made = { model: String(recipe.model || "").slice(0, 20), ref: String(recipe.ref || "").slice(0, 40), job: String(recipe.job || (told && told.job) || "").slice(0, 40) };
+  /* 5 Dec 2026 (style banks): the job's style, on the decision only (never the month log, never decisionRows) */
+  const jobRec = JOB_ID_RE.test(made.job) ? await store.get("jobs/" + made.job + ".json", { type: "json" }).catch(() => null) : null;
+  const presetId = jobRec && typeof jobRec.presetId === "string" ? jobRec.presetId : "";
   const rec = {
     id, choice, reason, note, song, style: recipe.style || "", variant: recipe.variant || "", hook: (recipe.hook && recipe.hook.id) || "", grade: recipe.grade || "",
-    ...learnFields(recipe), ...made, at: now, from: folder, to: "", files: [it.file, it.preview, it.json].filter(Boolean).map((f) => f.id), moves: [],
+    ...learnFields(recipe), ...made, presetId, at: now, from: folder, to: "", files: [it.file, it.preview, it.json].filter(Boolean).map((f) => f.id), moves: [],
   };
   const claim = await store.setJSON("decision/" + id + ".json", rec, { onlyIfNew: true });
   if (claim && claim.modified === false) fail("Already decided.", 409);
