@@ -611,16 +611,19 @@ test("Review: a rejected card gets a red border (approved stays green)", () => {
   assert.match(js, /"no"\)/, "a rejected card has the class no");
 });
 
-/* 3 Dec 2026: a fourth screen, Ready to post (tests/edits-posts.test.mjs); two by two on a phone, four in a row from 520 px */
-test("Edits has four screens: Review, Ready to post, Make, Jobs; the scores fold into Review", () => {
+/* 3 Dec 2026: a fourth screen, Ready to post (tests/edits-posts.test.mjs); two by two on a phone, four in a row from 520 px.
+   5 Dec 2026 (style banks): intended new behaviour: six screens, Review · Ready to post · Posted · Make · Jobs · Set up;
+   on a phone they scroll sideways in one row, from 760 px six in a row; Posted and Set up are remembered too (an old
+   saved Stock or Scores tab still opens Review). */
+test("Edits has six screens: Review, Ready to post, Posted, Make, Jobs, Set up; the scores fold into Review", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(js, /var SUBS = \[\["review", "Review"\], \["ready", "Ready to post"\], \["make", "Make"\], \["jobs", "Jobs"\]\];/);
+  assert.match(js, /var SUBS = \[\["review", "Review"\], \["ready", "Ready to post"\], \["posted", "Posted"\], \["make", "Make"\], \["jobs", "Jobs"\], \["setup", "Set up"\]\];/);
   assert.match(js, /How it's learning/);
   assert.doesNotMatch(js, /function stockHtml/);
-  assert.match(js, /\^\(review\|ready\|make\|jobs\)\$/, "an old saved Stock or Scores tab opens Review");
-  assert.match(html, /\.edsubs\{display:grid;grid-template-columns:repeat\(2,/);
-  assert.match(html, /@media\(min-width:520px\)\{\.edsubs\{grid-template-columns:repeat\(4,/);
+  assert.match(js, /\^\(review\|ready\|posted\|make\|jobs\|setup\)\$/, "an old saved Stock or Scores tab opens Review");
+  assert.match(html, /\.edsubs\{display:flex;[^}]*overflow-x:auto/);
+  assert.match(html, /@media\(min-width:760px\)\{\.edsubs\{display:grid;grid-template-columns:repeat\(6,/);
 });
 
 /* 3 Dec 2026 (Make overhaul): Make no longer asks Tone or Footage. It asks Mood (which limits the songs), Song, Genre

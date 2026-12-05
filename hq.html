@@ -21,21 +21,21 @@
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-motion.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-numbers.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-chart.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-growth.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-look.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-staff.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-phone.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-shell.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-edits.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-app.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=b842f512df8d">
-<link rel="preload" as="script" href="js/hq-pages.js?v=b842f512df8d">
+<link rel="preload" as="script" href="js/hq-lib.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-motion.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-numbers.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-chart.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-growth.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-look.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-staff.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-phone.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-shell.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-edits.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-app.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=7e60c00e50b2">
+<link rel="preload" as="script" href="js/hq-pages.js?v=7e60c00e50b2">
 <!-- BADSCANDAL HQ: THE one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here). Stand-alone
      (no site.css, no main.js). Login here: the same password, cookie and lockout as before
      (/api/admin/login). Sheet side: js/hq.js + /api/hq/data. Page-visit side: js/hq.js (Today, Songs,
@@ -1431,15 +1431,18 @@ body.ws-on main{margin-left:0;max-width:none}
 .farmtabs button,.edsubs button{flex:1;min-height:44px;padding:8px 12px;border-radius:999px;border:.5px solid var(--glass-line);background:transparent;color:var(--uv);font:600 15px/1.2 var(--sans, sans-serif);cursor:pointer}
 .farmtabs button[aria-selected="true"],.edsubs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .edcount{display:inline-block;min-width:22px;padding:1px 7px;margin-left:4px;border-radius:999px;background:var(--red-deep, #8D060C);color:#fff;font:700 13px/18px var(--sans, sans-serif)}
-.edsubs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 12px}
-@media(min-width:520px){.edsubs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* 5 Dec 2026 (style banks): six tabs; on a phone they scroll sideways in one row, from 760 px six in a row */
+.edsubs{display:flex;gap:6px;margin:0 0 12px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:1px}
+.edsubs::-webkit-scrollbar{display:none}
+@media(min-width:760px){.edsubs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible}}
 /* 3 Dec 2026: Ready to post (download to the phone) and Make's style types */
 .edpost .edvid{cursor:default}
 .edpost .edvid video{object-fit:contain}
 .edsaved{margin:0 0 10px}
 #workspace .edsaved .edstate{color:#4ade80}
 #workspace .edsoon{opacity:.5}
-.edsubs button{padding:8px 2px;font-size:14px}
+.edsubs button{flex:none;padding:8px 14px;font-size:14px;white-space:nowrap}
+@media(min-width:760px){.edsubs button{padding:8px 2px}}
 #workspace .ednote{color:var(--uv);margin:0 0 12px}
 #workspace .edwarn{color:var(--amber, #FBBF24)}
 #workspace .edhead{color:var(--uv);margin:0 0 10px}
@@ -1579,6 +1582,110 @@ body.ws-on main{margin-left:0;max-width:none}
 .ednb{flex:none;width:10px;height:10px;border-radius:50%;transform:translateY(1px)}
 .ednb.red{background:var(--red, #FF7A7A);box-shadow:0 0 6px rgba(255,122,122,.5)}
 .ednb.yellow{background:var(--amber, #FBBF24);box-shadow:0 0 6px rgba(251,191,36,.45)}
+/* Style banks, fan pages and "was it posted?" (5 Dec 2026, js/hq-edits.js; spec 2026-12-05-hq-style-banks-design).
+   Amber = running low / downloaded and waiting; green = a bot matched the video; light green = the page posted that
+   day; red = nothing seen 48 h after the take; grey = no handle to check. The accent still marks a pick. */
+.edcount.red{background:#dc2626}
+#workspace .edlowline{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:6px 6px 6px 14px;border-radius:14px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);color:var(--amber,#FBBF24);font-weight:600;font-size:15px}
+#workspace .edlowline span{flex:1;min-width:0}
+#workspace .edlowline .copybtn{flex:none;min-height:44px;border-color:rgba(251,191,36,.5);color:var(--paper)}
+#workspace .edtag{font-weight:700;color:var(--paper)}
+.edlowpill{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:rgba(251,191,36,.16);border:.5px solid rgba(251,191,36,.55);color:var(--amber,#FBBF24);font:700 13px/18px var(--sans, sans-serif);font-style:normal;letter-spacing:0;text-transform:none}
+#workspace .edpreset{padding:12px}
+#workspace .edpreset .edready{margin-top:2px;font:600 14px var(--sans, sans-serif);color:var(--uv)}
+#workspace .edpreset.low{border-color:rgba(251,191,36,.5)}
+.edfixed{margin:0 0 10px;padding:4px 10px 8px;border-radius:var(--r-in, 16px);border:.5px dashed var(--glass-line);background:rgba(255,255,255,.025)}
+#workspace .edsec.fixed{margin:0}
+#workspace .edsec.fixed .edsechead{margin:0;border-bottom:.5px solid var(--glass-line)}
+.edlock{flex:none;padding:1px 8px;border-radius:999px;border:.5px solid var(--glass-line);font:600 13px var(--sans, sans-serif);font-style:normal;color:var(--uv);letter-spacing:0;text-transform:none}
+#workspace .edfixed .ednote{margin:8px 0 0}
+#workspace .edfirst .sendbtn{width:100%;margin-top:8px}
+/* Ready to post: bank chips, who is posting, the page it's for, Take */
+.edbanks{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 1px 4px;margin:0 0 10px;-webkit-overflow-scrolling:touch}
+.edbanks::-webkit-scrollbar{display:none}
+.edbank{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 8px 6px 16px;border-radius:999px;border:.5px solid var(--glass-line);background:var(--glass-2);color:var(--paper);font:600 15px var(--sans, sans-serif);cursor:pointer;transition:transform .12s ease,background-color .18s ease}
+.edbank:active{transform:scale(.97)}
+.edbank .edbn{min-width:26px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.08);font:700 14px/18px var(--sans, sans-serif);text-align:center}
+.edbank.on{background:var(--paper);color:var(--ink);border-color:transparent}
+.edbank.on .edbn{background:rgba(0,0,0,.1)}
+.edbank.low{border-color:rgba(251,191,36,.55)}
+.edbank .edlowpill{margin-left:-2px;margin-right:4px}
+.edposter{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0 0 12px}
+#workspace .edposter .edlab{margin:0;flex:none}
+.edposter .edwho{flex:1;min-width:200px;margin:0}
+.edseg button{flex:1;min-height:44px;margin:0;padding:0 8px;border:0;border-radius:999px;background:transparent;font:600 15px var(--sans, sans-serif);color:var(--uv);cursor:pointer;transition:background-color .18s ease}
+.edseg button.on{background:var(--paper);color:var(--ink)}
+#workspace .edfor{margin:2px 0 6px;font-size:14px;color:var(--uv)}
+#workspace .edfor select{margin-top:4px}
+#workspace .edfor1{margin:2px 0 6px;font-size:14px;color:var(--uv)}
+#workspace .edfor1 b{color:var(--paper)}
+.edacts.one{grid-template-columns:1fr}
+.edacts + .edacts{margin-top:6px}
+#workspace .edwide{width:100%;margin-top:6px}
+.edtakenlist{margin:0 0 14px}
+#workspace .edsubh{margin:4px 0 8px;font:700 13px/1.2 var(--sans, sans-serif);letter-spacing:.08em;text-transform:uppercase;color:var(--amber,#FBBF24)}
+#workspace .edtakenc{border-color:rgba(251,191,36,.4);margin:0 0 8px}
+#workspace .edtakenc .edline{font-size:15px;color:var(--paper);margin:0 0 2px}
+#workspace .edtakenc .dmeta{margin:0 0 10px}
+.edgrid.edswap > *,.edarrive{animation:edrise .42s cubic-bezier(.22,.9,.24,1) both}
+.edgrid.edswap > :nth-child(2){animation-delay:40ms}.edgrid.edswap > :nth-child(3){animation-delay:80ms}.edgrid.edswap > :nth-child(4){animation-delay:120ms}.edgrid.edswap > :nth-child(n+5){animation-delay:160ms}
+@keyframes edrise{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+/* Posted: one card per page, every take with its state */
+.edtally{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.edtl{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border-radius:999px;border:.5px solid var(--glass-line);font:600 14px var(--sans, sans-serif);color:var(--uv)}
+.edtl b{color:var(--paper)}
+.edtl.s-missing{border-color:rgba(255,122,122,.55)}.edtl.s-missing b{color:var(--red)}
+.edtl.s-downloaded b{color:var(--amber,#FBBF24)}.edtl.s-posted b{color:#4ade80}.edtl.s-day b{color:#a7f3d0}
+#workspace .edtrkpage h3{margin:0 0 2px}
+.edret{font:600 13px var(--sans, sans-serif);color:var(--muted);border:.5px solid var(--glass-line);border-radius:999px;padding:1px 8px;vertical-align:middle}
+#workspace .edchecks{margin:6px 0 10px;font-size:14px;color:var(--uv)}
+.edtrks{display:grid;gap:8px}
+.edtrk{position:relative;padding:12px 12px 12px 16px;border-radius:14px;background:var(--glass-2);border:.5px solid var(--glass-line);overflow:hidden}
+.edtrk::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--muted)}
+.edtrk.s-downloaded::before{background:var(--amber,#FBBF24)}
+.edtrk.s-posted::before{background:#22c55e}
+.edtrk.s-day::before{background:#86efac}
+.edtrk.s-missing{border-color:rgba(255,122,122,.45);background:rgba(255,59,69,.06)}
+.edtrk.s-missing::before{background:var(--red)}
+.edtrkh{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 10px}
+#workspace .edtrkt{flex:1 1 200px;min-width:0;margin:0;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.edpill{flex:none;display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 10px;border-radius:999px;font:700 13px/1.3 var(--sans, sans-serif);border:.5px solid var(--glass-line);color:var(--uv)}
+.edpill::before{content:"";width:8px;height:8px;border-radius:50%;flex:none;background:currentColor}
+.edpill.s-downloaded{color:var(--amber,#FBBF24);border-color:rgba(251,191,36,.5)}
+.edpill.s-posted{color:#4ade80;border-color:rgba(74,222,128,.5)}
+.edpill.s-day{color:#a7f3d0;border-color:rgba(167,243,208,.45)}
+.edpill.s-missing{color:var(--red);border-color:rgba(255,122,122,.55)}
+.edpill.s-nohandle{color:var(--muted)}
+#workspace .edtrk .dmeta{margin:6px 0 0}
+.edplats{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
+.edplat{display:flex;align-items:baseline;gap:8px;font-size:14px;line-height:1.35;color:var(--uv)}
+.edpi{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font:800 13px/1 var(--sans, sans-serif);border:.5px solid var(--glass-line);transform:translateY(4px)}
+.edplat.p-posted{color:var(--paper)}.edplat.p-posted .edpi{background:#22c55e;color:#04210f;border-color:transparent}
+.edplat.p-day .edpi{background:#a7f3d0;color:#064e3b;border-color:transparent}
+.edplat.p-missing{color:var(--red)}.edplat.p-missing .edpi{background:var(--red);color:#2a0507;border-color:transparent}
+.edplat.p-waiting .edpi{color:var(--amber,#FBBF24);border-color:rgba(251,191,36,.5)}
+.edplat a{display:inline-flex;align-items:center;min-height:32px;margin-left:4px;color:var(--accent);font-weight:700;text-decoration:none}
+#workspace .edtrk .edacts{margin-top:10px}
+/* Set up: styles and pages */
+#workspace .edsu h3{margin:0 0 4px}
+#workspace .edfam{margin:14px 0 8px;font:700 13px/1.2 var(--sans, sans-serif);letter-spacing:.08em;text-transform:uppercase;color:var(--uv)}
+.edsucard{padding:12px;margin:0 0 8px;border-radius:14px;background:var(--glass-2);border:.5px solid var(--glass-line)}
+.edsucard.low{border-color:rgba(251,191,36,.5)}
+.edsucard.retired{opacity:.7}
+#workspace .edsuh{display:flex;align-items:center;gap:6px;margin:0 0 2px;font-size:16px}
+#workspace .edsul{margin:0 0 2px;font-size:14px;color:var(--uv);overflow-wrap:anywhere}
+#workspace .edsucard .dmeta{margin:0 0 10px}
+.edfamtag{margin-left:auto;padding:1px 8px;border-radius:999px;border:.5px solid var(--glass-line);font:600 13px var(--sans, sans-serif);color:var(--uv)}
+#workspace .edadd{width:100%;min-height:44px;margin:4px 0 0}
+#workspace .edsuform{border:1px solid var(--accent-line);background:rgba(255,255,255,.03)}
+#workspace .edsuform h4{margin:0 0 10px;font-size:16px}
+#workspace .edsuform .vh{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;opacity:0}
+#workspace .edsuform .edstyles p.edstyle{margin:0;cursor:not-allowed}
+#workspace .edsuform .edstyle>b,#workspace .edpreset>b{padding-right:16px} /* the ✓ never sits on the name */
+#workspace .edsuform .edacts{margin-top:12px}
+.edretired{margin:8px 0 0}
+.edretired summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--uv);font-weight:600}
+#workspace .edok2{color:#4ade80}
 /* the phone look (18 Nov 2026): fixed-height cards, a source on every number, light theme on request */
 .pulse-n{font:700 28px/1.15 var(--sans);letter-spacing:-.03em;margin:0 0 12px}
 .wallet{border-radius:var(--r-tile);background:var(--glass);border:.5px solid var(--glass-line);margin:0 0 10px;overflow:hidden}
@@ -1673,6 +1780,10 @@ body.ws-on main{margin-left:0;max-width:none}
   .edleft,#workspace .edwarn,#workspace .edsong.said .edwhy,#workspace .edstyle.said .edwhy{color:#92400e}
   .ednb.yellow{background:#b45309;box-shadow:none}
   #workspace .edchip.on .edleft{color:#FBBF24}
+  /* 5 Dec 2026 (style banks): amber and the greens readable on white */
+  #workspace .edlowline,.edlowpill,.edtl.s-downloaded b,.edpill.s-downloaded,#workspace .edsubh{color:#92400e}
+  .edtl.s-posted b,.edpill.s-posted,#workspace .edok2{color:#047857}
+  .edtl.s-day b,.edpill.s-day{color:#15803d}
 }
 
 /* Upcoming, tidied (18 Nov 2026, Luke: buttons too close together, odd spacing) */
@@ -2648,20 +2759,20 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=b842f512df8d" defer></script>
-<script src="js/hq-motion.js?v=b842f512df8d" defer></script>
-<script src="js/hq-numbers.js?v=b842f512df8d" defer></script>
-<script src="js/hq-chart.js?v=b842f512df8d" defer></script>
-<script src="js/hq-growth.js?v=b842f512df8d" defer></script>
-<script src="js/hq-look.js?v=b842f512df8d" defer></script>
-<script src="js/hq.js?v=b842f512df8d" defer></script>
-<script src="js/hq-staff.js?v=b842f512df8d" defer></script>
-<script src="js/hq-phone.js?v=b842f512df8d" defer></script>
-<script src="js/hq-shell.js?v=b842f512df8d" defer></script>
-<script src="js/hq-workspaces.js?v=b842f512df8d" defer></script>
-<script src="js/hq-edits.js?v=b842f512df8d" defer></script>
-<script src="js/hq-app.js?v=b842f512df8d" defer></script>
-<script src="js/hq-cmd.js?v=b842f512df8d" defer></script>
-<script src="js/hq-pages.js?v=b842f512df8d" defer></script>
+<script src="js/hq-lib.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-motion.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-numbers.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-chart.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-growth.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-look.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-staff.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-phone.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-shell.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-workspaces.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-edits.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-app.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-cmd.js?v=7e60c00e50b2" defer></script>
+<script src="js/hq-pages.js?v=7e60c00e50b2" defer></script>
 </body>
 </html>
