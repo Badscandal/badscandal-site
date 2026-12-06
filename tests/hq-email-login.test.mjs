@@ -87,7 +87,8 @@ test("Your email: one owner person (Luke, admin, owner), set and changed only by
   /* adding someone makes no link; the answer says how they sign in */
   const add = await A("people", { method: "POST", cookie: OWNER_COOKIE, body: { name: "Third Sample", email: "third@example.com" } });
   assert.equal(add.j.link, undefined); assert.equal(add.j.person.link, null);
-  assert.equal(add.j.how, "Third Sample signs in at badscandal.com/hq with their email and the old HQ password the first time, then makes their own password.");
+  /* 6 Dec 2026 (review): no "their" about a named person; the email itself (Luke read "Luke signs in ... with their email") */
+  assert.equal(add.j.how, "Third Sample signs in at badscandal.com/hq with third@example.com and the old HQ password the first time, then makes a new password.");
   /* the one-time link is still there as the second way */
   assert.match((await A("people/reset", { method: "POST", cookie: OWNER_COOKIE, body: { id: add.j.person.id } })).j.link, /\/set-password#[A-Za-z0-9_-]{43}$/);
 });

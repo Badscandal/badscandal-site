@@ -980,7 +980,10 @@ Brief: `../TOUCHME-LANDING-BUILD-BRIEF.md` (outside the repo on purpose).
   email = the OLD HQ password (ADMIN_KEY) -> `{setPassword, token}` (10 min, once) -> `password/set` -> cookie.
   "Sign everyone out and use email logins only" (owner, after his email) sets `emailOnly`: two-part cookies are dead,
   every `pv` bumped, a login with no email is refused. Change my password (`password/change`), Reset password for
-  someone else (`people/clear`). A new password may never be the old HQ password.
+  someone else (`people/clear`). A new password may never be the old HQ password, and that is checked ONLY after the
+  token / current password is accepted (never answer "that's the old password" to someone without one: it would
+  confirm ADMIN_KEY). A one-time link for Luke's own login only from Luke; moving his email needs his own password
+  once he has one; Sign everyone out clears every open link; names are compared as they look (`nameLooks`).
   **Do NOT change ADMIN_KEY on Netlify:** it signs every login cookie and the artwork links
   (`netlify/lib/artwork.mjs`, staff.mjs `artSecret`) and is the stats salt fallback (hit.mjs). Changing it would break
   every artwork link and sign everybody out; email logins only already retires it as a login. The People screen no

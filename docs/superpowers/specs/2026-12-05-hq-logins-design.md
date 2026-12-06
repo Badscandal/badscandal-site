@@ -160,3 +160,37 @@ on Netlify** (the A1 note "change ADMIN_KEY once everyone has their own login" i
 
 **Luke's steps after deploy:** on /hq › Sources › People: 1. Your email (his). 2. Add Lilian with hers. 3. Sign
 everyone out. Then each signs in with their email and the old HQ password once and makes their own password.
+
+### 6 Dec 2026: review fixes (same branch, PR #155)
+
+- **The old HQ password is never confirmed to a stranger.** `password/set` (no login) used to answer 400 `old` when the
+  new password was ADMIN_KEY, before it looked at the token, with no lockout: an open oracle for the key. Now that
+  question is asked only inside `People.setPassword` after the token is accepted (a bad, used or expired token is 410
+  `gone` whatever the password), and inside `People.changePassword` only after the current password is right (wrong
+  current = 400 `current`, counted by the lockout).
+- **A one-time link for Luke's own login only from Luke** (`newLink(..., me)`; anyone else 403 `owner_only`). A link
+  needs no old HQ password, so from another admin (or a stolen admin cookie) it handed over the owner login, then his
+  email and the switch. Other admins still have Reset password for him (he then needs the old HQ password).
+- **Moving Luke's email once he has his own password needs that password** (`people/owner {email, current}`; 400
+  `current_needed` / `current`), through the same lockout (target "o…"). The same email again, or before he has a
+  password (or after a reset), needs nothing.
+- **Sign everyone out also clears every open link and first-sign-in token** (`link: null` for everyone).
+- **"Nobody else is called Luke" compares how names LOOK** (`nameLooks`): names are NFKC'd and lose control and
+  invisible format characters (zero-width spaces/joiners, BOM); the comparison drops accents, maps Cyrillic/Greek
+  look-alikes to Latin and keeps letters and digits only; for Luke also l/I/i/1. Look-alikes of anyone else are refused
+  the same way.
+- **People screen:** each answer (error, OK, how they sign in, the one-time link) is drawn inside the box or row it came
+  from and scrolled into view; your own row speaks to you ("You have your own password"), and on the shared login
+  Luke's owner row is "you" too (no Reset or link to himself); the "Or send a one-time link" button on Luke's row only
+  for Luke; Your email asks "Your password (only needed to change your email)" once he has one; Change my password
+  carries a hidden username for iCloud Keychain / Chrome; 20 px between the Add form and Step 3; wording without
+  "their" about a named person: add = "<name> signs in at badscandal.com/hq with <email> and the old HQ password the
+  first time, then makes a new password.", reset = "Next time, <name> signs in at badscandal.com/hq with <email> and
+  the old HQ password, then makes a new password."
+- **Light mode:** the sheets (People, Sources, details) are light glass (`rgba(255,255,255,.94)`); they stayed dark
+  while the text turned dark (1.2-1.5:1).
+- **Login:** the make-your-password error sits right under the second box (seen with the iPhone keyboard up); the "HQ"
+  beside the wordmark is 13 px; a device that last signed in with the shared password (`bs_hq_way`, or none) and is
+  signed out after the switch says "Luke switched HQ to email logins. Sign in with your email: the old HQ password the
+  first time, then make your own."
+- **Tests:** `tests/hq-email-login-review.test.mjs`.

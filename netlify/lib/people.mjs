@@ -39,6 +39,10 @@ export const ROLES = ["admin", "creator"];
 export const LINK_MS = 48 * 3600000;
 export const FIRST_MS = 10 * 60000; /* 6 Dec 2026: the first-sign-in token, 10 minutes */
 export const PW_MIN = 10;
+/* 6 Dec 2026 (A1b): a new password may never be the old HQ password. Checked only AFTER the one-time token (password/set)
+   or the current password (password/change) has been accepted (review: before that, the answer told anyone whether a
+   guess was the old HQ password, with no lockout). */
+export const NOT_OLD = "Make a password of your own, not the old HQ password.";
 export const PW_MAX = 200;
 export const MAX_PEOPLE = 20;
 export const OWNER = Object.freeze({ id: "owner", name: "Luke", role: "admin", owner: true });
@@ -118,7 +122,18 @@ export function personView(p, now = Date.now()) {
 }
 export async function listPeople(store, now = Date.now()) { return (await readPeople(store)).map((p) => personView(p, now)); }
 
-const cleanName = (v) => String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim();
+/* 6 Dec 2026 (review): NFKC first, then no control or invisible format characters (zero-width spaces and joiners, the
+   byte-order mark: \p{Cf}), so "Luke" with a hidden character in it is just "Luke" */
+const cleanName = (v) => String(v == null ? "" : v).normalize("NFKC").replace(/[\p{Cc}\p{Cf}<>]/gu, "").replace(/\s+/g, " ").trim();
+/* the name as it LOOKS, for "nobody else is called that": accents off, Cyrillic and Greek letters that look like Latin
+   ones read as those (Cyrillic е is e, Greek Κ is K), letters only, lower case. 6 Dec 2026 (review: "Lukе" with a
+   Cyrillic е and "Luke" with a zero-width space both looked like Luke on the desk and in Make jobs). */
+const LOOKS = { "а": "a", "в": "b", "е": "e", "ё": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t", "у": "y", "х": "x",
+  "і": "i", "ї": "i", "ј": "j", "ӏ": "l", "ѕ": "s", "ԁ": "d", "ԛ": "q", "ԝ": "w", "ս": "u", "ⅼ": "l",
+  "α": "a", "β": "b", "ε": "e", "η": "n", "ι": "i", "κ": "k", "μ": "u", "ν": "v", "ο": "o", "ρ": "p", "τ": "t", "υ": "u", "χ": "x", "ζ": "z" };
+export const nameLooks = (v) => [...cleanName(v).toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")].map((c) => LOOKS[c] || c).join("").replace(/[^\p{L}\p{N}]/gu, "");
+/* Luke's own name, read even more loosely (l, I, i, 1 and | all look alike in some fonts) */
+const looksLikeOwner = (v) => nameLooks(v).replace(/[i1]/g, "l") === nameLooks(OWNER.name);
 const findById = (list, id) => { const p = list.find((x) => x.id === String(id || "")); if (!p) fail("There is no such person. Refresh People.", 404, "not_found"); return p; };
 
 const cleanEmail = (v) => String(v == null ? "" : v).trim().toLowerCase();
@@ -140,7 +155,8 @@ export async function addPerson(store, now, body) {
     if (list.length >= MAX_PEOPLE) fail(`HQ keeps ${MAX_PEOPLE} people at most. Turn someone off or ask Claude.`, 400, "full");
     if (list.some((x) => x.email === email)) fail("Someone already logs in with that email.", 409, "email_taken");
     /* 5 Dec 2026 (review): never the owner's name, so nobody else is taken for Luke on the desk, in Make jobs or the banks */
-    if (name.toLowerCase() === OWNER.name.toLowerCase() || list.some((x) => x.name.toLowerCase() === name.toLowerCase())) fail("Someone already has that name. Add a surname or an initial.", 409, "name_taken");
+    /* 6 Dec 2026 (review): compared as the names LOOK (nameLooks), so a look-alike of Luke or of anyone else is refused */
+    if (looksLikeOwner(name) || list.some((x) => nameLooks(x.name) === nameLooks(name))) fail("Someone already has that name. Add a surname or an initial.", 409, "name_taken");
     const at = isoAt(now);
     const p = { id: newId(), name, email, role, salt: "", hash: "", pv: 1, createdAt: at, updatedAt: at, disabled: false, link: null };
     list.push(p);
@@ -152,12 +168,28 @@ export async function addPerson(store, now, body) {
 /* 6 Dec 2026 (A1b): POST people/owner {email} -> { person }. The owner's own email ("Your email" in People): ONE person
    with owner: true, name "Luke", role admin. Only the owner (me.owner) sets or changes it. Made without a password: Luke
    signs in with it and the old HQ password the first time, then makes his own. Changing the email keeps the password. */
+/* 6 Dec 2026 (review): once Luke has his own password, MOVING his email also needs that password (body.current), so a
+   phone or app left signed in as Luke can't quietly move his login somewhere else and lock him out.
+   ownerEmailNeedsCurrent() tells the route whether this call checks a password (it then goes through the login lockout). */
+export async function ownerEmailNeedsCurrent(store, body) {
+  const email = cleanEmail(body && body.email);
+  const mine = (await readPeople(store)).find((x) => x.owner === true);
+  return !!(mine && mine.hash && mine.email !== email);
+}
 export async function setOwnerEmail(store, now, body, me) {
   if (!me || !me.owner) fail("Only Luke can set his own email.", 403, "owner_only");
   const email = cleanEmail(body && body.email);
   if (!okEmail(email)) fail("That email doesn't look right.", 400, "email");
+  const m0 = (await readPeople(store)).find((x) => x.owner === true);
+  if (m0 && m0.hash && m0.email !== email) {
+    const cur = body && typeof body.current === "string" ? body.current : "";
+    if (!cur) fail("Type your own password to change your email.", 400, "current_needed");
+    if (!(await passwordMatches(cur, m0))) fail("Your password isn't right.", 400, "current");
+  }
   const person = await mutatePeople(store, (list) => {
     const mine = list.find((x) => x.owner === true);
+    /* his password changed in between (another device): check again */
+    if (mine && mine.hash && mine.email !== email && (!m0 || mine.hash !== m0.hash)) fail("Your password changed on another device. Try again.", 409, "changed");
     if (list.some((x) => x.email === email && x !== mine)) fail("Someone already logs in with that email.", 409, "email_taken");
     const at = isoAt(now);
     if (mine) {
@@ -174,10 +206,14 @@ export async function setOwnerEmail(store, now, body, me) {
 
 /* POST people/reset {id} -> a new link; the old one stops working. The password they have keeps working until they set
    the new one (a mis-tap never locks anyone out; turning them off is the way to stop a login at once). */
-export async function newLink(store, now, body) {
+/* 6 Dec 2026 (review): a link for Luke's OWN login only from Luke (me.owner). A link needs no old HQ password, so from
+   anyone else it would hand them his login (and with it his email and the switch). Someone else who needs to help him
+   uses Reset password: he then signs in with his email and the old HQ password. */
+export async function newLink(store, now, body, me) {
   const token = newToken();
   const person = await mutatePeople(store, (list) => {
     const p = findById(list, body && body.id);
+    if (p.owner === true && !(me && me.owner)) fail("Only Luke can make a link for his own login. Use Reset password instead.", 403, "owner_only");
     if (p.disabled) fail(p.name + " is turned off. Turn them on first.", 409, "disabled");
     p.link = { hash: tokenHash(token), exp: now + LINK_MS };
     p.updatedAt = new Date(now).toISOString();
@@ -219,10 +255,12 @@ export async function checkLink(store, now, token) {
 }
 /* POST password/set {token, password} -> the person (raw, for the cookie). Used once: the link is cleared in the same
    write that stores the password, so a second use is "already used". */
-export async function setPassword(store, now, body) {
+export async function setPassword(store, now, body, opts = {}) {
   const b = body && typeof body === "object" ? body : {};
   checkNewPassword(b.password);
   byToken(await readPeople(store), b.token, now); /* refused before the slow hash when the link is no good */
+  /* 6 Dec 2026 (review): only someone holding a good token learns that a password is the old HQ password */
+  if (opts.isOld && await opts.isOld(b.password)) fail(NOT_OLD, 400, "old");
   const made = await hashPassword(b.password);
   return mutatePeople(store, (list) => {
     const p = byToken(list, b.token, now);
@@ -266,7 +304,7 @@ export async function emailLogin(store, now, list, email, password, secret) {
 
 /* 6 Dec 2026 (A1b): POST password/change {current, password}: your own password, with the current one. Bumps pv, so
    your other phones and Macs are signed out; the caller gives this device a new cookie. -> the person (raw). */
-export async function changePassword(store, now, me, body) {
+export async function changePassword(store, now, me, body, opts = {}) {
   const b = body && typeof body === "object" ? body : {};
   if (!me || !PERSON_ID.test(String(me.id || ""))) fail("Sign in with your email first: the old shared login has no password of its own to change.", 400, "no_person");
   const p0 = (await readPeople(store)).find((x) => x.id === me.id);
@@ -274,6 +312,8 @@ export async function changePassword(store, now, me, body) {
   if (!p0 || !ok) fail("Your current password isn't right.", 400, "current");
   checkNewPassword(b.password);
   if (b.password === b.current) fail("That's the password you have now. Pick a new one.", 400, "same");
+  /* 6 Dec 2026 (review): after the current password is confirmed, never before */
+  if (opts.isOld && await opts.isOld(b.password)) fail(NOT_OLD, 400, "old");
   const made = await hashPassword(b.password);
   return mutatePeople(store, (list) => {
     const p = list.find((x) => x.id === me.id);
@@ -311,7 +351,9 @@ export async function signOutEveryone(store, now, me) {
     if (!mine || !okEmail(String(mine.email || ""))) fail("Save your own email first, so you can still sign in afterwards.", 409, "no_owner_email");
     flags.emailOnly = true;
     flags.signedOutAt = isoAt(now);
-    for (const p of list) { p.pv = (p.pv || 1) + 1; p.updatedAt = flags.signedOutAt; }
+    /* 6 Dec 2026 (review): open one-time links and first-sign-in tokens go too: a link made before the switch must not
+       log anyone in after it */
+    for (const p of list) { p.pv = (p.pv || 1) + 1; p.link = null; p.updatedAt = flags.signedOutAt; }
     return { emailOnly: true, signedOutAt: flags.signedOutAt, people: list.length };
   });
 }
