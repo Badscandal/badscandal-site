@@ -52,6 +52,7 @@ export const STYLES = [
   /* 6 Dec 2026 (Luke's 4 Dec flow tests, "super solid"): the klyx473 style (Edit Machine/References/klyx473): one film's
      moving moments re-timed to the song, slow motion, zoom-throughs, whips and flashes, 16:9. Made on the Mac mini only. */
   { key: "movie-flow", label: "Flow edit", hint: "one film's moving moments in slow motion, cut to the beat, 16:9" },
+  { key: "gp-line", label: "Girl Power (BR) line", hint: "one Portuguese line over the locked clip" },
 ];
 export const STYLE_KEYS = STYLES.map((s) => s.key);
 /* 3 Dec 2026 (Luke: "prepare the "make" section for other things, like different styles this is the romantic style, so
@@ -85,6 +86,7 @@ export const SCENE_SECONDS = 31;
 export const TONES = [{ key: "", label: "Mix" }, { key: "heartbreak", label: "Heartbreak" }, { key: "sensual", label: "Sensual" }];
 export const FOOTAGE = [{ key: "romance", label: "Romance films" }, { key: "tv", label: "TV shows" }, { key: "all", label: "Everything" }];
 const FOOTAGE_STYLES = ["movie-dialogue", "movie-glow", "movie-card", "movie-lyric", "movie-flow"];
+export const GP = "gp-line";
 /* ---------- Make overhaul (3 Dec 2026, mac-worker/MAKE-OVERHAUL.md) ----------
    Make = Mood (netlify/lib/moods.mjs) -> Song -> Genre -> Edit style -> its options -> How many -> Made by.
    A genre holds films AND TV shows (no TV genre; Comedy is never added). An edit style names where it applies
@@ -95,6 +97,7 @@ export const GENRES = [
   { key: "romance", label: "Romance", note: "Films and TV shows of that genre." },
   { key: "drama", label: "Drama", note: "Films and TV shows of that genre." },
   { key: "femalepower", label: "Female power", note: "Storyblocks stock clips, black and white." },
+  { key: "girlpowerbr", label: "Girl Power (BR)", note: "One locked clip of her; a new Portuguese line on every post." },
 ];
 export const EDIT_STYLES = [
   { key: "dialogue", label: "Dialogue scene", short: "Dialogue scene", genres: ["romance", "drama"], moods: ["sensual", "sexy", "heartbreak"],
@@ -113,7 +116,15 @@ export const EDIT_STYLES = [
      the rest with a plain line). */
   { key: "flow", label: "Flow edit · slow motion", short: "Flow edit", genres: ["romance", "drama"], moods: ["sensual", "sexy", "heartbreak"],
     styles: ["movie-flow"], options: [], seconds: 37, needsWorker: "flow", hint: "one film's moving moments in slow motion, cut to the beat, 16:9" },
+  /* 6 Dec 2026: Girl Power (BR) (Luke's HQ section brief). One locked 6 s clip of her, a fresh Brazilian Portuguese line
+     burned in above her (Luke's approved type test C). No song (silent: the sound is picked at posting), no mood, no
+     film: `noSong` skips Make's mood and song, `lang` fixes the language. Nothing posts on its own: every post comes to
+     Review. */
+  { key: "girlpower", label: "Girl Power (BR) · one line", short: "Girl Power (BR)", genres: ["girlpowerbr"], moods: [],
+    styles: ["gp-line"], options: [], seconds: 6, noSong: true, lang: "pt", needsWorker: "girlpower", hint: "one fresh Portuguese line over the locked clip of her, silent, 9:16" },
 ];
+/* the edit style a body names when it is one with no song (Girl Power (BR)) */
+export const noSongStyle = (key) => EDIT_STYLES.find((x) => x.key === key && x.noSong) || null;
 const orList = (a) => a.join(", ").replace(/, ([^,]*)$/, " or $1");
 export const CAPTIONS = [{ key: "lyrics", label: "Lyrics" }, { key: "line", label: "One line" }, { key: "none", label: "None" }];
 const labelOf = (list, k) => (list.find((x) => x.key === k) || { label: "" }).label;
@@ -187,6 +198,9 @@ export function macMinutes(n) { return Math.max(30, Math.ceil(Math.max(0, Number
    cached) sends song, styles, tone and footage and is read as before, except that its tone must fit the song. */
 export function validateJob(body, songs, opts = {}) {
   const b = body && typeof body === "object" ? body : {};
+  /* 6 Dec 2026: Girl Power (BR) has no song and no mood: its own short path */
+  const ns = noSongStyle(b.editStyle);
+  if (ns) return { job: noSongJob(b, ns, opts) };
   const song = String(b.song || "").trim();
   if (!song) fail("Pick a song.");
   if (!songs.includes(song)) fail("That song has no timings yet, so it can't be made (it needs 0 Songs/" + song.slice(0, 40) + "/timings.json).");
@@ -278,6 +292,18 @@ function newJob(b, song, allowed, opts) {
   return job;
 }
 
+/* A style with no song (Girl Power (BR)): its genre, its language, the Mac's word, How many and Made by. The job keeps
+   the fields an old worker reads, empty (song "", tone ""), so an old worker refuses it plainly instead of guessing. */
+function noSongJob(b, es, opts) {
+  const genre = b.genre == null || b.genre === "" ? es.genres[0] : b.genre;
+  if (!es.genres.includes(genre)) fail(es.short + " doesn't apply to " + (labelOf(GENRES, genre) || "that genre") + ".");
+  const can = Array.isArray(opts.workerStyles) ? opts.workerStyles : [];
+  if (es.needsWorker && !can.includes(es.needsWorker)) fail(es.short + " isn't ready on the Mac mini yet.");
+  const { n, model } = common(b);
+  if (b.lang != null && b.lang !== "" && b.lang !== es.lang) fail(es.short + " is " + labelOf(LANGS, es.lang) + " only.");
+  return { song: "", styles: [es.styles[0]], n, lang: es.lang, seconds: es.seconds, tone: "", footage: "all", model, mood: "", genre, editStyle: es.key };
+}
+
 export function newJobId(now = Date.now(), rand = Math.random) {
   return "j" + now.toString(36) + Math.floor(rand() * 36 ** 4).toString(36).padStart(4, "0");
 }
@@ -351,7 +377,8 @@ export function jobLine(j) {
   /* 3 Dec 2026: a job from the new Make: "Sensual · Romance · Song only · Lyrics · Couple only · Opus 5" */
   const es = EDIT_STYLES.find((x) => x.key === j.editStyle);
   if (es) {
-    const bits = [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
+    /* 6 Dec 2026: a style with no song (Girl Power (BR)): "Girl Power (BR) · Português · Opus 5" */
+    const bits = es.noSong ? [es.short, labelOf(LANGS, j.lang)] : [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
     if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, j.caption));
     if (es.options.includes("couple")) bits.push(j.couple === false ? "Any scene" : "Couple only");
     if (j.for === "mac" && modelLabel(j.model)) bits.push(modelLabel(j.model));
@@ -431,7 +458,7 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look"];  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post"];  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -445,7 +472,7 @@ function learnFields(recipe) {
 export function cleanRecipe(r) {
   if (!r || typeof r !== "object") return {};
   const out = {};
-  for (const k of RECIPE_KEYS) if (r[k] != null && (typeof r[k] === "string" || typeof r[k] === "number")) out[k] = typeof r[k] === "string" ? r[k].slice(0, 120) : r[k];
+  for (const k of RECIPE_KEYS) if (r[k] != null && (typeof r[k] === "string" || typeof r[k] === "number")) out[k] = typeof r[k] === "string" ? r[k].slice(0, k === "post" ? 300 : 120) : r[k];
   if (r.hook && typeof r.hook === "object") out.hook = { id: String(r.hook.id || "").slice(0, 40), text: String(r.hook.text || "").slice(0, 160) };
   if (Array.isArray(r.clips)) out.clips = r.clips.slice(0, 30).map((c) => String(c).slice(0, 80));
   return out;
@@ -840,6 +867,7 @@ const toneLabel = (key) => (TONES.find((t) => t.key && t.key === key) || MOODS.f
 
 export function recipeLine(r) {
   if (!r || !r.style) return "Recipe not read yet";
+  if (r.style === GP) return "Girl Power (BR) · Portuguese line";   /* 6 Dec 2026: the line itself shows under it */
   if (r.style === FLOW) {   /* 6 Dec 2026: film · mood · Flow edit (and its look) */
     const look = { centre: "centred words", kinetic: "kinetic words", trailer: "title card" }[r.look] || "";
     return [filmWords(r.film), toneLabel(r.tone), "Flow edit" + (look ? " (" + look + ")" : "")].filter(Boolean).join(" · ");

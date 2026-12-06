@@ -41,6 +41,8 @@ export const FAMILIES = [
   { key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] },
   /* 6 Dec 2026: Female power (PR #154): Storyblocks stock, not films */
   { key: "stock", label: "Stock edits", editStyles: ["badgirl"] },
+  /* 6 Dec 2026: Girl Power (BR): one locked clip, a Portuguese line (no mood, no song) */
+  { key: "lines", label: "Girl Power (BR)", editStyles: ["girlpower"] },
 ];
 /* exactly Make's options a style may fix (a later renderer option is one entry here once the Mac mini knows it) */
 export const PRESET_FIELDS = ["mood", "genre", "editStyle", "styles", "caption", "couple"];
@@ -122,6 +124,16 @@ export function cleanFields(family, fields) {
   if (!fields || typeof fields !== "object" || Array.isArray(fields)) fail("Pick the style's mood, genre and edit style.");
   const unknown = Object.keys(fields).filter((k) => !PRESET_FIELDS.includes(k));
   if (unknown.length) fail("Unknown setting: " + unknown.join(", ").slice(0, 60) + ". Nothing was saved.");
+  /* 6 Dec 2026: a style with no song (Girl Power (BR)) has no mood: only its genre and edit style */
+  const ns = EDIT_STYLES.find((x) => x.key === fields.editStyle && x.noSong);
+  if (ns) {
+    if (!fam.editStyles.includes(ns.key)) fail(ns.short + " isn't part of " + fam.label + ".");
+    const g = fields.genre == null || fields.genre === "" ? ns.genres[0] : fields.genre;
+    if (!ns.genres.includes(g)) fail(ns.short + " doesn't apply to " + (labelOf(GENRES, g) || "that genre") + ".");
+    if (fields.mood != null && fields.mood !== "") fail(ns.short + " has no mood: leave the mood out.");
+    if (fields.caption != null && fields.caption !== "") fail(ns.short + " has no captions: leave captions out.");
+    return { mood: "", genre: g, editStyle: ns.key, styles: [ns.styles[0]] };
+  }
   const mood = fields.mood;
   if (typeof mood !== "string" || !MOODS.some((m) => m.key === mood)) fail("Mood: " + orList(MOODS.map((m) => m.label)) + ".");
   const genre = fields.genre;
@@ -218,6 +230,7 @@ export function presetLine(p) {
   const f = (p && p.fields) || {};
   const es = EDIT_STYLES.find((x) => x.key === f.editStyle);
   if (!es) return "";
+  if (es.noSong) return es.short + " · " + (es.lang === "pt" ? "Português" : es.lang);   /* 6 Dec 2026: no mood, one genre */
   const bits = [es.short, labelOf(MOODS, f.mood), labelOf(GENRES, f.genre)];
   if (es.key === "dialogue") bits.push((f.styles || []).map(styleLabel).join(", "));
   if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, f.caption));
