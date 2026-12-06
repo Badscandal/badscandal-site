@@ -283,3 +283,12 @@ test("route: a Retro film style is refused until the Mac's poll lists retro, the
   assert.equal(sexy.s, 200, sexy.text);
   assert.deepEqual((await store.get("jobs/" + sexy.j.job.id + ".json", { type: "json" })).songMoods, ["sexy"]);
 });
+
+// 7 Dec 2026: flow edits record their Smooth Echo transition (trans, trans_at) so approvals can be learned per transition
+test("a flow recipe keeps trans and trans_at", async () => {
+  const { cleanRecipe } = await import("../netlify/lib/edits.mjs");
+  const r = cleanRecipe({ id: "touchme__movie-flow__0a1b2c3d", song: "touchme", style: "movie-flow", look: "centre", trans: "echo", trans_at: [-9, 27, "x"] });
+  assert.equal(r.trans, "echo");
+  assert.deepEqual(r.trans_at, [-9, 27]);
+  assert.equal(cleanRecipe({ id: "a", song: "b", style: "movie-flow" }).trans_at, undefined);
+});

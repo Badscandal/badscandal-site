@@ -485,7 +485,7 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post"];  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans"];  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -494,6 +494,7 @@ function learnFields(recipe) {
     film: String(r.film || "").slice(0, 80), scene: String(r.scene || (Array.isArray(r.clips) && r.clips[0]) || "").slice(0, 80),
     tone: String(r.tone || "").slice(0, 20), caption: String((r.hook && r.hook.text) || "").slice(0, 160),
     land: num(r.land), S: num(r.S), U: num(r.U), duration: num(r.duration),
+    ...(r.trans ? { trans: String(r.trans).slice(0, 20) } : {}),  // 7 Dec 2026: flow edits with the Smooth Echo or not
   };
 }
 export function cleanRecipe(r) {
@@ -502,6 +503,8 @@ export function cleanRecipe(r) {
   for (const k of RECIPE_KEYS) if (r[k] != null && (typeof r[k] === "string" || typeof r[k] === "number")) out[k] = typeof r[k] === "string" ? r[k].slice(0, k === "post" ? 300 : 120) : r[k];
   if (r.hook && typeof r.hook === "object") out.hook = { id: String(r.hook.id || "").slice(0, 40), text: String(r.hook.text || "").slice(0, 160) };
   if (Array.isArray(r.clips)) out.clips = r.clips.slice(0, 30).map((c) => String(c).slice(0, 80));
+  // 7 Dec 2026: the beats a flow edit's Smooth Echo transitions sit on, so approvals can be learned per transition
+  if (Array.isArray(r.trans_at)) out.trans_at = r.trans_at.slice(0, 8).map(num).filter((x) => x != null);
   return out;
 }
 
