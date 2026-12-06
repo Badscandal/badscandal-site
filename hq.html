@@ -21,21 +21,21 @@
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-motion.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-numbers.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-chart.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-growth.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-look.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-staff.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-phone.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-shell.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-edits.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-app.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=2c564235c471">
-<link rel="preload" as="script" href="js/hq-pages.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-lib.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-motion.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-numbers.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-chart.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-growth.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-look.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-staff.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-phone.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-shell.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-edits.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-app.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=a131e4562425">
+<link rel="preload" as="script" href="js/hq-pages.js?v=a131e4562425">
 <!-- BADSCANDAL HQ: THE one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here). Stand-alone
      (no site.css, no main.js). Login here: the same password, cookie and lockout as before
      (/api/admin/login). Sheet side: js/hq.js + /api/hq/data. Page-visit side: js/hq.js (Today, Songs,
@@ -1474,7 +1474,7 @@ a.rc-head{text-decoration:none;color:inherit}
 .wsswitch button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 body.ws-on .nav{display:none}
 #workspace{padding:16px var(--pad, 12px) 32px;margin-left:0}
-body.ws-on main{margin-left:0;max-width:none}
+body.ws-on:not(.ws-farm) main{margin-left:0;max-width:none} /* 6 Dec 2026: the Farm has its own rail, so it keeps the page's own margins */
 #workspace h2{font-size:22px;margin:0 0 8px}
 #workspace h3{font-size:18px;margin:16px 0 8px}
 #workspace p,#workspace li{font-size:15px;line-height:1.4}
@@ -1491,23 +1491,15 @@ body.ws-farm #workspace input[type=checkbox],body.ws-farm #workspace input[type=
 #workspace .wsstep{padding:12px;border-radius:12px;background:var(--glass-2)}
 #workspace .blocked{color:var(--red)}
 @media(min-width:900px){#workspace .wscols{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
-/* Social Farm › Edits (25 Nov 2026, js/hq-edits.js): phone first, 44 px targets, previews 9:16 */
-.farmtabs{display:flex;gap:8px;margin:0 0 14px}
-.farmtabs button,.edsubs button{flex:1;min-height:44px;padding:8px 12px;border-radius:999px;border:.5px solid var(--glass-line);background:transparent;color:var(--uv);font:600 15px/1.2 var(--sans, sans-serif);cursor:pointer}
-.farmtabs button[aria-selected="true"],.edsubs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+/* Social Farm › Edits (25 Nov 2026, js/hq-edits.js): phone first, 44 px targets, previews 9:16. 6 Dec 2026 (UI overhaul):
+   the Farm | Edits switch and the six tabs are gone (the Farm's own bar, #farmNav) */
 .edcount{display:inline-block;min-width:22px;padding:1px 7px;margin-left:4px;border-radius:999px;background:var(--red-deep, #8D060C);color:#fff;font:700 13px/18px var(--sans, sans-serif)}
-/* 5 Dec 2026 (style banks): six tabs, all always in view (review: a hidden sideways row hid Make on a phone):
-   2 x 3 on a phone, 3 x 2 from 520 px, six in a row from 760 px */
-.edsubs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 12px}
-@media(min-width:520px){.edsubs{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(min-width:760px){.edsubs{grid-template-columns:repeat(6,minmax(0,1fr))}}
 /* 3 Dec 2026: Ready to post (download to the phone) and Make's style types */
 .edpost .edvid{cursor:default}
 .edpost .edvid video{object-fit:contain}
 .edsaved{margin:0 0 10px}
 #workspace .edsaved .edstate{color:#4ade80}
 #workspace .edsoon{opacity:.5}
-.edsubs button{padding:8px 4px;font-size:14px}
 #workspace .ednote{color:var(--uv);margin:0 0 12px}
 #workspace .edwarn{color:var(--amber, #FBBF24)}
 #workspace .edhead{color:var(--uv);margin:0 0 10px}
@@ -1648,7 +1640,7 @@ body.ws-farm #workspace input[type=checkbox],body.ws-farm #workspace input[type=
 /* phones (review, 3 Dec 2026): Make lives in the Farm workspace, where the tab bar is hidden (body.ws-on .nav), so
    the bar sits on the bottom edge and its own padding clears the home indicator. Where the floating pill nav does
    show (bottom 10 px + safe area, about 69 px tall), the bar sits above it. */
-@media(max-width:899px){body:not(.ws-on) .edbar{bottom:calc(84px + env(safe-area-inset-bottom));padding-bottom:10px}}
+@media(max-width:899px){body:not(.ws-on) .edbar,body.ws-farm .edbar{bottom:calc(84px + env(safe-area-inset-bottom));padding-bottom:10px}}
 /* (Make is drawn again on every pick, so sections do not animate in: they would flash on each tap) */
 @media(prefers-reduced-motion:reduce){#workspace .edsong.said,#workspace .edstyle.said{animation:none}#workspace .edmake *{transition:none}}
 /* job notes from the Mac (3 Dec 2026): red = a problem with the job, amber = a suggestion */
@@ -1789,6 +1781,54 @@ body.ws-farm .rangebox,body.ws-farm #healthBtn,body.ws-farm #rangeCustom,body.ws
 #workspace .fmheld{margin:8px 0 0}
 #workspace .fmheld > summary{color:var(--uv)}
 #workspace .edtakenlist > summary{color:var(--paper)}
+/* P1 (6 Dec 2026): the Farm's own bar / rail (#farmNav, the same .nav look as BADSCANDAL's), no card around the page,
+   a title per area, Post's three parts, Today's tiles, Make with its jobs beside it on a wide screen */
+#farmNav{display:none}
+body.ws-farm #farmNav{display:flex}
+body.ws-farm #workspace.card{background:none;border:0;padding:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.ws-farm #workspace .vhead h1{font-size:34px;letter-spacing:-.025em}
+#workspace .fmhead{margin:2px 0 12px;flex-wrap:wrap}
+#workspace .fmhead .vsub{font-size:15px}
+#workspace .fmhead .vsub b{color:var(--paper)}
+.nav .nbadge.fmb-acc{background:var(--accent);color:var(--accent-ink)}
+.nav .nbadge.fmb-neu{background:var(--ink-3,#2a2a2a);color:var(--paper)}
+.nav .nbadge.fmb-red{background:#DC2F38;color:#fff}
+.fmseg{display:flex;gap:4px;padding:4px;margin:0 0 14px;border-radius:999px;background:var(--glass-2);border:.5px solid var(--glass-line);max-width:520px}
+.fmseg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 8px;border:0;border-radius:999px;background:transparent;color:var(--uv);font:600 15px var(--sans,sans-serif);cursor:pointer}
+.fmseg button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.fmcount{display:inline-block;min-width:22px;padding:0 7px;border-radius:999px;font:700 13px/20px var(--sans,sans-serif);text-align:center}
+.fmcount.fmb-neu{background:var(--glass-2);color:inherit;box-shadow:inset 0 0 0 .5px var(--glass-line)}
+.fmcount.fmb-red{background:#DC2F38;color:#fff}
+.fmseg button[aria-selected="true"] .fmcount.fmb-neu{background:rgba(0,0,0,.14);box-shadow:none}
+.fmsec{margin:0 0 24px}
+#workspace h2.t-lbl{margin:0 2px 10px;font:500 13px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.fmstatus{margin:0 0 12px;padding:10px 14px;border-radius:var(--r-in,16px);background:var(--glass);border:.5px solid var(--glass-line)}
+#workspace .fmstatus .edlight{margin:0}
+#workspace .fmstatus .ednote{margin:6px 0 0}
+.fmtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0}
+.fmtile{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;min-height:92px;padding:12px;border-radius:var(--r-in,16px);background:var(--glass);border:.5px solid var(--glass-line);color:var(--paper);text-align:left;cursor:pointer;font:inherit}
+.fmtile b{font:700 28px/1 var(--sans,sans-serif);font-variant-numeric:tabular-nums}
+.fmtile span{font:500 13px/1.25 var(--sans,sans-serif);color:var(--uv)}
+.fmtile.is-acc b{color:var(--accent)}
+.fmtile.is-bad{border-color:var(--red-line,rgba(255,122,122,.42))}
+.fmtile.is-bad b,.fmtile.is-bad span{color:var(--red)}
+.fmtile:active{transform:scale(.98)}
+.fm-text{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;border:0;background:transparent;color:var(--uv);font:600 15px var(--sans,sans-serif);cursor:pointer;text-align:left}
+.fm-text:hover{color:var(--paper)}
+#workspace .fmlearnlink{margin:10px 0 0}
+#workspace .fmfoot{margin:20px 2px 0;font-size:13px;color:var(--muted)}
+#workspace .fmh3{margin:16px 0 8px;font-size:17px}
+#workspace .fmbig{margin:0;font-size:17px;font-weight:600}
+.fmacc{padding:12px 14px}
+#workspace .fmacch{display:flex;align-items:center;gap:8px;margin:0 0 2px;font-size:16px}
+.fmpill{display:inline-flex;align-items:center;gap:6px;padding:1px 9px;border-radius:999px;font:600 13px/20px var(--sans,sans-serif);border:.5px solid var(--glass-line);color:var(--uv)}
+.fmpill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.fmpill.s-ok{color:var(--ok,#4ade80)}.fmpill.s-warn{color:var(--warn,#FBBF24)}.fmpill.s-bad{color:var(--red)}
+#workspace .fmjobs > .t-lbl{margin:20px 2px 10px}
+@media(min-width:1000px){
+  .fmmake{display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:24px;align-items:start}
+  #workspace .fmjobs > .t-lbl{margin-top:0}
+}
 /* the phone look (18 Nov 2026): fixed-height cards, a source on every number, light theme on request */
 .pulse-n{font:700 28px/1.15 var(--sans);letter-spacing:-.03em;margin:0 0 12px}
 .wallet{border-radius:var(--r-tile);background:var(--glass);border:.5px solid var(--glass-line);margin:0 0 10px;overflow:hidden}
@@ -2557,6 +2597,9 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
 </header>
 <div class="rangecustom" id="rangeCustom" hidden><label class="sr" for="rFrom">From</label><input type="date" id="rFrom"><label class="sr" for="rTo">To</label><input type="date" id="rTo"></div>
 <nav class="nav" id="nav" aria-label="Sections"><a href="#today" data-tab="today" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M5.8 9.6V19a1.5 1.5 0 0 0 1.5 1.5h2.9v-5.3h3.6v5.3h2.9a1.5 1.5 0 0 0 1.5-1.5V9.6"/></svg><span>Home</span><i class="nbadge" id="homeBadge" hidden></i></a><a href="#songs" data-tab="songs" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5.5l11-2.5v12.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/></svg><span>Songs</span></a><a href="#pages" data-tab="pages" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8.5h8M8 12.5h8M8 16.5h5"/></svg><span>Pages</span></a><a href="#team" data-tab="team" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-1.5A3.5 3.5 0 0 1 8.5 15h7a3.5 3.5 0 0 1 3.5 3.5V20"/><circle cx="12" cy="8.5" r="3.5"/></svg><span>Team</span></a><a href="#profiles" data-tab="profiles" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M3.5 16.5l4.2-3.6 2.8 2.4 3.2-2.8 6.3 5.2"/></svg><span>Profiles</span></a><button class="railfoot" id="logout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg><span>Log out</span></button><i class="nav-ind" aria-hidden="true"></i></nav>
+<!-- 6 Dec 2026 (Social Farm UI overhaul): the Farm's own bar (desktop: the rail), shown by body.ws-farm in place of #nav.
+     js/hq-edits.js draws the area; Review's count is accent (waiting on you), Post's is red only when something is overdue. -->
+<nav class="nav fmnav" id="farmNav" aria-label="Social Farm" hidden><button type="button" data-farea="today"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg><span>Today</span></button><button type="button" data-farea="review"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3.5" width="12" height="17" rx="2.5"/><path d="M9.5 12.2l1.8 1.8 3.5-3.8"/></svg><span>Review</span><i class="nbadge fmb-acc" id="editsCount" hidden></i></button><button type="button" data-farea="post"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg><span>Post</span><i class="nbadge fmb-neu" id="fmPostCount" hidden></i></button><button type="button" data-farea="make"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg><span>Make</span></button><button type="button" data-farea="pages"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8.5h8M8 12.5h8M8 16.5h5"/></svg><span>Pages</span></button><button class="railfoot" type="button" data-fmlogout="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg><span>Log out</span></button></nav>
 <div class="scrim" id="scrim" hidden></div>
 <div class="moresheet detail" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle" hidden><div class="grab"></div>
   <button class="dclose" id="detailClose" type="button" aria-label="Close">✕</button>
@@ -2827,8 +2870,8 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
     </div>
   </section>
 <section class="card" id="workspace" hidden>
-  <p class="wsnote" id="farmNote" hidden>Farm accounts are kept separate from the official BADSCANDAL accounts and ad accounts.</p>
-  <div class="farmtabs" id="farmTabs" role="tablist" aria-label="Social Farm" hidden><button type="button" role="tab" data-ft="farm" aria-selected="false">Farm</button><button type="button" role="tab" data-ft="edits" aria-selected="true">Edits <span class="edcount" id="editsCount" hidden></span></button></div>
+  <!-- 6 Dec 2026 (Social Farm UI overhaul): the Farm | Edits switch is gone (the Farm has its own bar, #farmNav); the note
+       that Farm accounts are kept apart is at the foot of Pages -->
   <div id="editsBody" hidden></div>
   <div id="wsBody"></div>
 </section>
@@ -2906,20 +2949,20 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=2c564235c471" defer></script>
-<script src="js/hq-motion.js?v=2c564235c471" defer></script>
-<script src="js/hq-numbers.js?v=2c564235c471" defer></script>
-<script src="js/hq-chart.js?v=2c564235c471" defer></script>
-<script src="js/hq-growth.js?v=2c564235c471" defer></script>
-<script src="js/hq-look.js?v=2c564235c471" defer></script>
-<script src="js/hq.js?v=2c564235c471" defer></script>
-<script src="js/hq-staff.js?v=2c564235c471" defer></script>
-<script src="js/hq-phone.js?v=2c564235c471" defer></script>
-<script src="js/hq-shell.js?v=2c564235c471" defer></script>
-<script src="js/hq-workspaces.js?v=2c564235c471" defer></script>
-<script src="js/hq-edits.js?v=2c564235c471" defer></script>
-<script src="js/hq-app.js?v=2c564235c471" defer></script>
-<script src="js/hq-cmd.js?v=2c564235c471" defer></script>
-<script src="js/hq-pages.js?v=2c564235c471" defer></script>
+<script src="js/hq-lib.js?v=a131e4562425" defer></script>
+<script src="js/hq-motion.js?v=a131e4562425" defer></script>
+<script src="js/hq-numbers.js?v=a131e4562425" defer></script>
+<script src="js/hq-chart.js?v=a131e4562425" defer></script>
+<script src="js/hq-growth.js?v=a131e4562425" defer></script>
+<script src="js/hq-look.js?v=a131e4562425" defer></script>
+<script src="js/hq.js?v=a131e4562425" defer></script>
+<script src="js/hq-staff.js?v=a131e4562425" defer></script>
+<script src="js/hq-phone.js?v=a131e4562425" defer></script>
+<script src="js/hq-shell.js?v=a131e4562425" defer></script>
+<script src="js/hq-workspaces.js?v=a131e4562425" defer></script>
+<script src="js/hq-edits.js?v=a131e4562425" defer></script>
+<script src="js/hq-app.js?v=a131e4562425" defer></script>
+<script src="js/hq-cmd.js?v=a131e4562425" defer></script>
+<script src="js/hq-pages.js?v=a131e4562425" defer></script>
 </body>
 </html>

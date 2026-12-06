@@ -30,7 +30,8 @@ test("the switch, the farm note and Add genre are on the page", () => {
   assert.match(html, /data-ws="badscandal"/);
   assert.match(html, /data-ws="farm"/);
   assert.match(html, /data-ws="label"/);
-  assert.match(html, /Farm accounts are kept separate from the official BADSCANDAL accounts and ad accounts\./);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the note moved from the top of the Farm to the foot of Pages */
+  assert.match(read("js/hq-edits.js"), /Farm accounts are kept separate from the official BADSCANDAL accounts and ad accounts\./);
   assert.match(read("js/hq-workspaces.js"), /Add genre/);
   assert.match(read("js/hq-workspaces.js"), /not set up/);
   assert.match(read("js/hq-workspaces.js"), /class="dhead"/);

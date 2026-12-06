@@ -5,7 +5,9 @@
   "use strict";
   var KEY = "bs_hq_ws";
   /* need(): js/hq-edits.js calls it when the Farm | Edits switch shows the Farm side (30 Nov 2026) */
-  window.HQWorkspace = { current: function () { return current; }, need: function () { need(); } };
+  /* 6 Dec 2026 (Social Farm UI overhaul): redraw() and data() for the Farm's Today and Pages (js/hq-edits.js), which hold
+     this script's parts: Needs you (#fmNeedsSlot), the numbers (#fmFarmNums), the accounts, posts and team (#fmFarmHand) */
+  window.HQWorkspace = { current: function () { return current; }, need: function () { need(); }, redraw: function () { redraw(); }, data: function () { return last; } };
   var $ = function (id) { return document.getElementById(id); };
   var current = "badscandal";
   var openCard = "", editing = "";
@@ -16,7 +18,11 @@
      Opening a card or its Edit box draws from the answer already here: no request.
      booted: the page's scripts have all run (js/hq-edits.js decides whether the Edits side covers the body). */
   var booted = false, askedAt = 0, drawnFor = "", behind = true, asking = "", last = null;
-  function onScreen() { var b = $("wsBody"); return current !== "badscandal" && !!b && !b.hidden; }
+  /* the Farm: Today or Pages is on screen (js/hq-edits.js says); Label: its body */
+  function onScreen() {
+    if (current === "farm") return !!(window.HQEdits && window.HQEdits.wantsWs && window.HQEdits.wantsWs());
+    var b = $("wsBody"); return current !== "badscandal" && !!b && !b.hidden;
+  }
   function need() {
     if (!booted || !onScreen()) return;
     if (drawnFor === current && !behind) return;
@@ -41,8 +47,6 @@
     document.body.classList.toggle("ws-on", current !== "badscandal");
     /* 6 Dec 2026 (Social Farm UI overhaul): the Farm's own look and chrome hang off body.ws-farm, so Label stays as it is */
     document.body.classList.toggle("ws-farm", current === "farm");
-    var note = $("farmNote");
-    if (note) note.hidden = current !== "farm";
     [].forEach.call(document.querySelectorAll("#wsSwitch [data-ws]"), function (b) {
       b.setAttribute("aria-selected", b.getAttribute("data-ws") === current ? "true" : "false");
     });
@@ -55,30 +59,44 @@
   }
 
   /* one request per workspace at a time; an answer for a workspace Luke has since left is dropped */
+  /* where a message goes: Label's body, or the Farm's Needs you slot */
+  function msgTo(html) {
+    if (current !== "farm") { var b = $("wsBody"); if (b) b.innerHTML = html; return; }
+    ["fmNeedsSlot", "fmFarmHand"].forEach(function (id) { var el = $(id); if (el && !last) el.innerHTML = html; });
+  }
   function load(silent) {
     var body = $("wsBody");
     if (!body) return;
     var ws = current;
     if (asking === ws) return;
     asking = ws; askedAt = Date.now(); behind = false;
-    if (!silent) body.innerHTML = '<p>Loading…</p>';
+    if (!silent && ws !== "farm") body.innerHTML = '<p>Loading…</p>';
     var sample = window.HQ && window.HQ.sample;
     var url = "/api/staff/workspace?ws=" + ws + (sample ? "&sample=1" : "");
     var ask = window.HQ && window.HQ.getJSON ? window.HQ.getJSON(url) : fetch(url, { credentials: "same-origin", cache: "no-store" }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); });
     ask.then(function (res) {
       if (asking === ws) asking = "";
       if (ws !== current) return;
-      if (!res || res.s === 401) { behind = true; body.innerHTML = "<p>Sign in to see this workspace.</p>"; return; }
-      if (!res.j || res.j.workspace !== current) { behind = true; body.innerHTML = "<p>" + esc(res.j && res.j.error || "Could not load this workspace.") + "</p>"; return; }
+      if (!res || res.s === 401) { behind = true; msgTo("<p>Sign in to see this workspace.</p>"); return; }
+      if (!res.j || res.j.workspace !== current) { behind = true; msgTo("<p>" + esc(res.j && res.j.error || "Could not load this workspace.") + "</p>"); return; }
       last = res.j; drawnFor = ws;
       redraw();
-    }).catch(function () { if (asking === ws) asking = ""; if (ws !== current) return; behind = true; body.innerHTML = "<p>Could not load this workspace.</p>"; });
+    }).catch(function () { if (asking === ws) asking = ""; if (ws !== current) return; behind = true; msgTo("<p>Could not load this workspace.</p>"); });
   }
   /* draw the answer already here (a card opened, its Edit box): nothing is asked */
   function redraw() {
     var body = $("wsBody"), sample = window.HQ && window.HQ.sample;
     if (!body || !last || last.workspace !== current) return;
-    body.innerHTML = last.workspace === "farm" ? farmHtml(last) : labelHtml(last);
+    if (last.workspace === "farm") {
+      /* 6 Dec 2026 (UI overhaul): the Farm's parts go where Today and Pages put their slots; wsBody stays empty */
+      var parts = farmParts(last);
+      [["fmNeedsSlot", parts.needs], ["fmFarmNums", parts.nums], ["fmFarmHand", parts.hand]].forEach(function (x) {
+        var el = $(x[0]); if (!el || !x[1]) return;
+        el.innerHTML = x[1]; bind(el, !!last.sample || sample);
+      });
+      return;
+    }
+    body.innerHTML = labelHtml(last);
     bind(body, !!last.sample || sample);
   }
 
@@ -124,7 +142,7 @@
     /* each line says where it is fixed: a low style -> Make more on it, a red edit -> where it waits, an account -> Accounts */
     h += lines.map(function (x) {
       var id = String(x.id || ""), btn = /^low:/.test(id) ? '<button type="button" class="copybtn" data-wsedits="make" data-wspreset="' + esc(id.slice(4)) + '">Make more</button>'
-        : /^red:/.test(id) ? '<button type="button" class="copybtn" data-wsedits="ready">See it</button>' : '<button type="button" class="copybtn" data-wsgo="wsAccounts">See accounts</button>';
+        : /^red:/.test(id) ? '<button type="button" class="copybtn" data-wsedits="waiting">See it</button>' : '<button type="button" class="copybtn" data-wsedits="pages" data-wsto="wsAccounts">See accounts</button>';
       return '<p class="fmrow"><span>' + esc(x.text) + "</span>" + btn + "</p>";
     }).join("");
     if (!n) h += '<p class="dnone">Nothing is waiting on you.</p>';
@@ -135,15 +153,25 @@
     return '<div class="wscard"><h2>Team</h2><ul>' + v.team.map(function (t) { return "<li><b>" + esc(t.name) + "</b> — " + esc(t.role) + "</li>"; }).join("") + "</ul></div>";
   }
 
-  function farmHtml(v) {
-    var accounts = v.accounts || [], posts = v.posts || [], roll = v.rollups || {};
+  /* 6 Dec 2026 (UI overhaul): the Farm side as parts for Today (Needs you) and Pages (numbers; recorded by hand + team).
+     The forms stay behind their + folds. */
+  function farmParts(v) {
+    var roll = v.rollups || {};
+    var songs = (roll.viewsPerSong || []).map(function (s) { return "<li><span>" + esc(s.song) + "</span><b>" + esc(plural(s.views, "view", "views")) + "</b></li>"; }).join("");
+    var nums = '<div class="wscard fmnums"><p class="fmbig">' + esc(plural(v.numbers.accounts, "account", "accounts")) + " · " + esc(plural(v.numbers.posts, "post", "posts")) + " · " + esc(plural(v.numbers.views, "view", "views")) + '</p><p class="dmeta">Recorded by hand below.</p>' +
+      (songs ? '<h3 class="fmh3">Views per song</h3><ul class="edrows">' + songs + "</ul>" : "") + "</div>";
+    return { needs: needs(v), nums: nums, hand: handHtml(v) };
+  }
+  /* the Farm side's accounts and posts (recorded by hand), each with its form behind a + fold, then the team folded */
+  function handHtml(v) {
+    var accounts = v.accounts || [], posts = v.posts || [];
     var list = accounts.length ? accounts.map(function (a) {
-      return '<article class="wscard"><h3>@' + esc(a.handle) + '</h3><p>' + esc(a.platform) + ' · ' + esc(a.niche || "no niche yet") + '</p><p>Health: ' + esc(a.status) + '</p><p>Songs: ' + esc((a.songs || []).join(", ") || "none recorded") + '</p><p>Owner: ' + esc(a.owner || "not set") + ' · since ' + esc(a.created || "") + '</p></article>';
-    }).join("") : '<div class="wscard"><p>No farm accounts yet. Add a TikTok, Instagram or YouTube page that already posts using our audio.</p></div>';
-    var postList = posts.length ? '<ul>' + posts.map(function (p) {
-      return "<li>" + esc(p.date) + " · @" + esc(p.handle) + " · " + esc(p.song) + " · " + esc(p.contentType || "post") + " · " + esc(p.views == null ? "views not read" : p.views + " views") + "</li>";
-    }).join("") + "</ul>" : "<p>No posts recorded yet. A post needs the account, the day, the song and the numbers you could read.</p>";
-    var songs = (roll.viewsPerSong || []).map(function (s) { return "<li>" + esc(s.song) + ": " + esc(s.views) + " views</li>"; }).join("") || "<li>No song rollup yet.</li>";
+      return '<article class="wscard fmacc"><p class="fmacch"><b>@' + esc(a.handle) + '</b><span class="fmpill s-' + esc(/^(active)$/.test(a.status) ? "ok" : /^(paused)$/.test(a.status) ? "warn" : "bad") + '">' + esc(a.status) + "</span></p>" +
+        '<p class="dmeta">' + esc(a.platform) + " · " + esc(a.niche || "no niche yet") + " · songs: " + esc((a.songs || []).join(", ") || "none recorded") + " · owner " + esc(a.owner || "not set") + (a.created ? " · since " + esc(a.created) : "") + "</p></article>";
+    }).join("") : '<p class="dnone">No other accounts. Record a TikTok, Instagram or YouTube page that already posts using our audio.</p>';
+    var postList = posts.length ? '<ul class="edrows">' + posts.map(function (p) {
+      return "<li><span>@" + esc(p.handle) + " · " + esc(p.song) + " · " + esc(p.contentType || "post") + "</span><b>" + esc(p.views == null ? "views not read" : plural(p.views, "view", "views")) + "</b><i>" + esc(p.date) + "</i></li>";
+    }).join("") + "</ul>" : '<p class="dnone">No posts recorded yet. A post needs the account, the day, the song and the numbers you could read.</p>';
     var accountForm = '<form class="wscard" data-act="add_account"><h3>Record an account</h3><p>' + esc(v.recording) + "</p>" +
       '<label>Platform<select name="platform"><option>TikTok</option><option>Instagram</option><option>YouTube</option></select></label>' +
       field("Handle", "handle", "text", "without the @") + field("Niche", "niche", "text", "what it posts") + field("Songs", "songs", "text", "our songs, separated by commas") +
@@ -154,12 +182,8 @@
       field("Content type", "contentType", "text", "clip, photo, duet") + field("Views", "views", "text") + field("Likes", "likes", "text") +
       field("Shares", "shares", "text") + field("Saves", "saves", "text") + field("Follows", "follows", "text") + field("Link", "link", "url", "https://") +
       go("Record post") + '<p class="ferr" hidden></p></form>';
-    /* 28 Nov 2026 (Luke: simpler): numbers first, the long forms behind + buttons, team folded away */
-    /* 6 Dec 2026 (UI overhaul): "1 account", not "1 accounts" */
-    return '<div class="wscard"><h2>Numbers</h2><p>' + esc(plural(v.numbers.accounts, "account", "accounts")) + " · " + esc(plural(v.numbers.posts, "post", "posts")) + " · " + esc(plural(v.numbers.views, "view", "views")) + "</p></div>" + needs(v) +
-      '<h2 id="wsAccounts">Accounts</h2>' + list + '<details class="fold"><summary>+ Add account</summary>' + accountForm + "</details>" +
-      "<h2>Posts</h2>" + postList + '<details class="fold"><summary>+ Add post</summary>' + postForm + "</details>" +
-      '<div class="wscard"><h2>Views per song</h2><ul>' + songs + "</ul></div>" +
+    return '<h3 class="fmh3" id="wsAccounts">Other accounts</h3>' + list + '<details class="fold"><summary>+ Record an account</summary>' + accountForm + "</details>" +
+      '<h3 class="fmh3">Posts</h3>' + postList + '<details class="fold"><summary>+ Record a post</summary>' + postForm + "</details>" +
       '<details class="fold"><summary>Team</summary>' + team(v) + "</details>";
   }
 
@@ -212,6 +236,7 @@
   }
   function bind(root, sample) {
     if (sample) [].forEach.call(root.querySelectorAll("#wsNeeds .dacts button, #wsNeeds .aedit button, #wsNeeds textarea"), function (el) { el.disabled = true; });
+    if (!root.querySelectorAll) return;
     [].forEach.call(root.querySelectorAll("form"), function (form) {
       if (sample) {
         [].forEach.call(form.querySelectorAll("input,select,button"), function (el) { el.disabled = true; });
@@ -245,7 +270,7 @@
   });
   document.addEventListener("click", function (ev) {
     var ed = ev.target.closest && ev.target.closest("[data-wsedits]");
-    if (ed && window.HQEdits && window.HQEdits.go) { window.HQEdits.go(ed.getAttribute("data-wsedits"), ed.getAttribute("data-wspreset") || ""); return; }
+    if (ed && window.HQEdits && window.HQEdits.go) { window.HQEdits.go(ed.getAttribute("data-wsedits"), ed.getAttribute("data-wspreset") || "", ed.getAttribute("data-wsto") || ""); return; }
     var go = ev.target.closest && ev.target.closest("[data-wsgo]");
     if (go) { var to = $(go.getAttribute("data-wsgo")); if (to && to.scrollIntoView) to.scrollIntoView({ block: "start" }); return; }
     var a = ev.target.closest && ev.target.closest("[data-wsopen],[data-wschoice],[data-wssave]");

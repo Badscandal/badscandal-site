@@ -618,22 +618,22 @@ test("Review: a rejected card gets a red border (approved stays green)", () => {
    Posted and Set up are remembered too (an old saved Stock or Scores tab still opens Review).
    5 Dec 2026 (review fix): intended new behaviour: no hidden sideways row (it hid Make on a 390 px phone); all six
    always in view: 2 x 3 on a phone, 3 x 2 from 520 px, six in a row from 760 px. The bank chips wrap too. */
-test("Edits has six screens: Review, Ready to post, Posted, Make, Jobs, Set up; the scores fold into Review", () => {
+/* 6 Dec 2026 (Social Farm UI overhaul): intended change. The six Edits tabs (2 x 3 pills on a phone) under a Farm | Edits
+   switch are gone: the Farm has its own bar like BADSCANDAL's, Today · Review · Post · Make · Pages; Post holds Ready ·
+   Waiting · Done, Jobs sit under Make, Set up is in Pages; How it's learning is in Pages too (one line on Review). */
+test("the Farm has five areas on its own bar: Today, Review, Post (Ready · Waiting · Done), Make (with Jobs), Pages", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(js, /var SUBS = \[\["review", "Review"\], \["ready", "Ready to post"\], \["posted", "Posted"\], \["make", "Make"\], \["jobs", "Jobs"\], \["setup", "Set up"\]\];/);
+  assert.match(js, /var AREAS = \[\["today", "Today"\], \["review", "Review"\], \["post", "Post"\], \["make", "Make"\], \["pages", "Pages"\]\];/);
+  assert.match(js, /var POSTS3 = \[\["ready", "Ready"\], \["waiting", "Waiting"\], \["done", "Done"\]\];/);
   assert.match(js, /How it's learning/);
   assert.doesNotMatch(js, /function stockHtml/);
-  assert.match(js, /\^\(review\|ready\|posted\|make\|jobs\|setup\)\$/, "an old saved Stock or Scores tab opens Review");
-  assert.match(html, /\.edsubs\{display:grid;grid-template-columns:repeat\(2,/);
-  assert.match(html, /@media\(min-width:520px\)\{\.edsubs\{grid-template-columns:repeat\(3,/);
-  assert.match(html, /@media\(min-width:760px\)\{\.edsubs\{grid-template-columns:repeat\(6,/);
-  assert.doesNotMatch(html, /\.edsubs\{[^}]*overflow-x:auto/, "nothing hidden off the edge");
+  assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["today", "review", "post", "make", "pages"]);
+  assert.match(html, /<nav class="nav fmnav" id="farmNav"/);
+  assert.match(html, /body\.ws-farm #farmNav\{display:flex\}/);
+  assert.doesNotMatch(html, /id="farmTabs"|class="edsubs"|\.edsubs\{/, "the old switch and tabs are gone");
   assert.match(html, /\.edbanks\{display:flex;flex-wrap:wrap;/);
   assert.doesNotMatch(html, /\.edbanks\{[^}]*overflow-x:auto/);
-  /* the low pill stays readable on the picked (light) bank chip, and on the dark one in the light scheme */
-  assert.match(html, /\.edbank\.on \.edlowpill\{color:#92400e;/);
-  assert.match(html, /\.edbank\.on \.edlowpill\{color:#FBBF24;/);
   assert.match(html, /\.edplat a\{[^}]*min-height:44px;min-width:44px;/, "the Open link is a 44 px target");
 });
 
@@ -677,15 +677,18 @@ test("Make asks which look for a Dialogue scene: Dialogue scene, Full screen or 
   assert.match(js, /function onlyScenes\(j\) \{ return !!\(j\.styles && j\.styles\.length && j\.styles\.every\(/);
 });
 
-test("Social Farm opens on Edits unless Farm was the last one picked", () => {
+/* 6 Dec 2026 (Social Farm UI overhaul): intended change. The Farm | Edits switch is gone; the old Farm side opens Today
+   (tests/edits-banks-page.test.mjs checks every old saved value) */
+test("Social Farm opens on Today when the Farm side was the last one picked", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /localStorage\.getItem\(TAB_KEY\) === "farm" \? "farm" : "edits"/);
+  assert.match(js, /if \(localStorage\.getItem\(TAB_KEY\) === "farm" \|\| !pl\) state\.sub = "today";/);
 });
 
-test("Farm: the long forms sit behind + Add account and + Add post", () => {
+/* 6 Dec 2026 (Social Farm UI overhaul): intended new words, they are in Pages › Recorded by hand */
+test("Farm: the long forms sit behind + Record an account and + Record a post", () => {
   const js = readFileSync(new URL("../js/hq-workspaces.js", import.meta.url), "utf8");
-  assert.match(js, /<summary>\+ Add account<\/summary>/);
-  assert.match(js, /<summary>\+ Add post<\/summary>/);
+  assert.match(js, /<summary>\+ Record an account<\/summary>/);
+  assert.match(js, /<summary>\+ Record a post<\/summary>/);
 });
 
 /* 30 Nov 2026 (Luke): "when jobs are completed i want the Jobs [card] to be green ... around it". */
