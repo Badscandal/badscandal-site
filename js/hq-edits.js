@@ -309,15 +309,76 @@
      (js/hq-workspaces.js fills it; it is empty when no card needs you) */
   function reviewHtml() { return '<div id="fmBotsSlot">' + botsHtml() + "</div>" + reviewList(); }
   function botsHtml() { var W = window.HQWorkspace; return W && W.botsHtml ? W.botsHtml() : ""; }
+  /* ---------- Review by genre (7 Dec 2026, Luke: "in the review category lets set it up that we can review by genre") ----------
+     A row of chips over the cards: All · Romance · Drama · Female power · Girl Power (BR) (· Other), only the genres
+     with edits waiting, each with its count; no row when only one genre is waiting. A chip shows that genre's edits
+     only, and "Approve all N on screen" acts on what is shown. The choice is kept on the phone (GENRE_KEY) through a
+     refresh and every decision; when its genre has nothing left waiting, Review goes back to All. The genre is the
+     server's (netlify/lib/edits.mjs reviewGenre); a card from an older answer is filed here by the same rule. */
+  var GENRE_KEY = "bs_hq_review_genre";
+  var GENRE_LIST = [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Female power"], ["girlpowerbr", "Girl Power (BR)"]];
+  function genreOf(it) {
+    var g = it && it.genre, r = (it && it.recipe) || {};
+    var known = function (k) { return GENRE_LIST.some(function (x) { return x[0] === k; }); };
+    if (known(g)) return g;
+    if (known(r.genre)) return r.genre;
+    if (r.style === "stock-badgirl") return "femalepower";
+    if (r.style === "gp-line") return "girlpowerbr";
+    return "other";
+  }
+  /* pure: the chips (genres with edits waiting, in Make's order, Other last), the genre in force and the cards it shows.
+     `decided` = the cards already approved or rejected (they keep their place while their Undo lasts, but aren't counted) */
+  function reviewByGenre(items, decided, sel, labels) {
+    items = Array.isArray(items) ? items : []; decided = decided || {};
+    var n = {};
+    items.forEach(function (it) { if (!decided[it.id]) { var g = genreOf(it); n[g] = (n[g] || 0) + 1; } });
+    var chips = GENRE_LIST.concat([["other", "Other"]]).filter(function (x) { return n[x[0]]; }).map(function (x) {
+      return { key: x[0], label: (x[0] !== "other" && labelIn(labels, x[0])) || x[1], n: n[x[0]] };
+    });
+    if (chips.length < 2) chips = [];
+    var on = sel && sel !== "all" && chips.some(function (c) { return c.key === sel; }) ? sel : "all";
+    var total = 0; chips.forEach(function (c) { total += c.n; });
+    return { chips: chips, sel: on, total: total, items: on === "all" ? items : items.filter(function (it) { return genreOf(it) === on; }) };
+  }
+  function readGenre() { try { return localStorage.getItem(GENRE_KEY) || "all"; } catch (e) { return "all"; } }
+  function saveGenre(g) { state.genre = g; try { localStorage.setItem(GENRE_KEY, g); } catch (e) {} }
+  /* the view in force; a genre left with nothing waiting goes back to All (only once the list is here and holds edits) */
+  function genreView() {
+    var items = Array.isArray(state.review) ? state.review : [];
+    if (state.genre == null) state.genre = readGenre();
+    var v = reviewByGenre(items, state.decided, state.genre, state.overview && state.overview.genres);
+    if (v.sel !== state.genre && items.length) saveGenre(v.sel);
+    return v;
+  }
+  function genreHtml(v) {
+    v = v || genreView();
+    if (!v.chips.length) return "";
+    var chip = function (key, label, n) {
+      return '<button type="button" class="edbank' + (v.sel === key ? " on" : "") + '" data-egenre="' + esc(key) + '" aria-pressed="' + (v.sel === key) + '"><span>' + esc(label) + '</span><b class="edbn">' + n + "</b></button>";
+    };
+    return '<div class="edbanks edgenres" role="group" aria-label="Review by genre">' + chip("all", "All", v.total) + v.chips.map(function (c) { return chip(c.key, c.label, c.n); }).join("") + "</div>";
+  }
+  /* after a decision: the counts change in place; a genre just emptied draws Review again (on All) */
+  function genrePatch() {
+    var before = state.genre, v = genreView();
+    if (v.sel !== before && state.sub === "review" && !state.busy) { draw(); return; }  /* Approve all draws once at its end */
+    var el = $("edGenres"); if (el) el.innerHTML = genreHtml(v);
+  }
+  function setGenre(g) {
+    saveGenre(g || "all"); state.shown = 12; state.allArm = 0;
+    draw();
+  }
   function reviewList() {
     var items = state.review;
     if (!items) return '<p class="ednote">Loading the edits…</p>';
     if (items.error) return '<p class="ednote edwarn">' + esc(items.error) + "</p>";
     if (!items.length) return '<div class="wscard"><p>Nothing to review. Make some edits, and they land here ' + (mac() ? "when the Mac mini has made them" : "when the cloud has made them") + ".</p></div>" + '<div id="edNew">' + newHtml() + "</div>";
-    var open = items.filter(function (it) { return !state.decided[it.id] || state.decided[it.id].undoUntil > Date.now(); });
+    var gv = genreView();
+    var open = gv.items.filter(function (it) { return !state.decided[it.id] || state.decided[it.id].undoUntil > Date.now(); });
     var list = open.slice(0, state.shown);
     var pending = list.filter(function (it) { return !state.decided[it.id]; });
     var h = '<div id="edNew">' + newHtml() + "</div>";
+    h += '<div id="edGenres">' + genreHtml(gv) + "</div>";
     h += '<div class="edgrid">' + list.map(card).join("") + "</div>";
     if (open.length > list.length) h += '<button type="button" class="copybtn edmore" data-emore="1">Show ' + Math.min(12, open.length - list.length) + " more</button>";
     h += '<div id="edAll">' + allHtml(pending.length) + "</div>";
@@ -328,12 +389,14 @@
      and a second tap 4 s later approved a dozen edits. It is a secondary button now and asks in a row of its own:
      Approve all N (primary) or Cancel; nothing times out under the thumb. */
   function allHtml(n) {
-    if (n == null) n = (state.review || []).filter(function (it) { return !state.decided[it.id]; }).slice(0, state.shown).length;
+    if (n == null) n = onScreen().length;
     if (n < 2) return "";
     if (state.allArm) return '<div class="fmconfirm" role="group" aria-label="Approve all"><p class="edq">Approve all ' + n + ' edits on screen? Each one can still be undone for a while.</p><div class="edacts">' +
       '<button type="button" class="sendbtn" data-eallyes="1"' + (state.busy ? " disabled" : "") + ">Approve all " + n + '</button><button type="button" class="fm-text" data-eallno="1">Cancel</button></div></div>';
     return '<button type="button" class="copybtn edall" data-eall="1"' + (state.busy ? " disabled" : "") + ">Approve all " + n + " on screen…</button>";
   }
+  /* the waiting cards on screen: the genre's (7 Dec 2026: Approve all acts on what is shown, never a hidden genre) */
+  function onScreen() { return genreView().items.filter(function (it) { return !state.decided[it.id]; }).slice(0, state.shown); }
   function allPatch() { var el = $("edAll"); if (el) el.innerHTML = allHtml(); }
   function learnLinkHtml() {
     var s = state.scores;
@@ -467,6 +530,7 @@
     var head = $("edHeadN");
     if (head) head.textContent = headText();
     allPatch();
+    genrePatch();
   }
 
   /* ---------- Make (3 Dec 2026 overhaul; mac-worker/MAKE-OVERHAUL.md + MAKE-UI-RESEARCH.md) ----------
@@ -2072,7 +2136,7 @@
     }, function () { return failed("No connection. Nothing changed."); });
   }
   function approveAll() {
-    var list = (state.review || []).filter(function (it) { return !state.decided[it.id]; }).slice(0, state.shown);
+    var list = onScreen();
     state.busy = true; state.allArm = 0;
     list.forEach(function (it) { mark(it.id, "approve"); });
     var btn = document.querySelector("#editsBody [data-eallyes]");
@@ -2086,7 +2150,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]," +
       "[data-pgopen],[data-pgedit],[data-pgadd],[data-pgaddmode],[data-pgpost],[data-pgpostno],[data-pggive],[data-accretire],[data-accretireyes],[data-accretireno],[data-accback],[data-sthr]");
     if (!t) return;
@@ -2210,6 +2274,7 @@
     if (t.hasAttribute("data-ejkeep")) { state.jcancel = ""; state.jerr = null; drawJobs(); return; }
     if (t.hasAttribute("data-ejyes")) { cancelJob(t.getAttribute("data-ejyes")); return; }
     if (t.hasAttribute("data-emore")) { state.shown += 12; draw(); return; }
+    if (t.hasAttribute("data-egenre")) { tap(); setGenre(t.getAttribute("data-egenre")); return; }
     if (t.hasAttribute("data-enew")) {
       if (!state.fresh) return;
       /* the new list, plus any card decided a moment ago (it keeps its Undo while it can) */
@@ -2457,6 +2522,8 @@
     jobsHtml: function (ov) { state.overview = ov; return jobsHtml(ov); },
     makeAgain: makeAgain,
     /* 5 Dec 2026 (style banks), for tests/edits-banks-page.test.mjs */
+    /* 7 Dec 2026 (Review by genre), for tests/edits-review-genre.test.mjs */
+    reviewByGenre: reviewByGenre, genreOf: genreOf, reviewList: reviewList, onScreen: onScreen, setGenre: setGenre,
     topHtml: topHtml, reviewCard: card, allHtml: allHtml, bankList: bankList, pagesFor: pagesFor, pageFor: pageFor, poster: poster,
     readyHtml: function (posts) { if (posts !== undefined) state.posts = posts; return readyHtml(); },
     waitingHtml: function (posts) { if (posts !== undefined) state.posts = posts; return waitingHtml(); },

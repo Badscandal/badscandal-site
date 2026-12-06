@@ -928,6 +928,18 @@ export function groupReview(files) {
   return [...by.values()].filter((it) => it.file).sort((a, b) => String(b.createdTime).localeCompare(String(a.createdTime)) || b.id.localeCompare(a.id));
 }
 
+/* 7 Dec 2026 (Luke: "in the review category lets set it up that we can review by genre"): the genre a review card is
+   filed under. The recipe's genre (the Mac mini stamps the job's genre on it), else what its renderer style can only be
+   (Bad girl is Female power, Girl Power (BR)'s line is Girl Power (BR)), else "other" (an edit from before genres, or a
+   film edit whose recipe doesn't say). Review's chips use it (js/hq-edits.js reviewByGenre). */
+export function reviewGenre(recipe) {
+  const r = recipe || {};
+  if (typeof r.genre === "string" && GENRES.some((g) => g.key === r.genre)) return r.genre;
+  if (r.style === "stock-badgirl") return "femalepower";
+  if (r.style === GP) return "girlpowerbr";
+  return "other";
+}
+
 export async function reviewList(store, drv, rootId, now, { maxReads = 12 } = {}) {
   const folder = await drv.path(rootId, FOLDERS.review);
   if (!folder) return { items: [], folder: null };
@@ -948,7 +960,7 @@ export async function reviewList(store, drv, rootId, now, { maxReads = 12 } = {}
     try { recipes[i] = cleanRecipe(await drv.readJSON(items[i].json.id)); await store.setJSON("recipe/" + items[i].id + ".json", recipes[i]); } catch { recipes[i] = null; }
   }));
   /* 5 Dec 2026 (style banks): the job it came from (the recipe's, else what the worker told), so Review can name its style */
-  items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); it.job = String((recipes[i] && recipes[i].job) || (told[i] && told[i].job) || "").slice(0, 40); });
+  items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); it.job = String((recipes[i] && recipes[i].job) || (told[i] && told[i].job) || "").slice(0, 40); it.genre = reviewGenre(recipes[i]); });
   await saved;
   return { items, folder };
 }

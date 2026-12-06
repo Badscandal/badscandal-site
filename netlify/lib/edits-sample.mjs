@@ -2,7 +2,7 @@
    nothing is read from Google and nothing is saved. There is no video in the sample (footage never goes
    in this repo): the review cards show a blank frame with the recipe. */
 import { CHUNK_BYTES, CONFIRM_MS, heldView, neutralName } from "./posts.mjs";
-import { REASONS, jobView, macMinutes, recipeLine, scoresView, stockView, workerView } from "./edits.mjs";
+import { REASONS, jobView, macMinutes, recipeLine, reviewGenre, scoresView, stockView, workerView } from "./edits.mjs";
 import * as B from "./banks.mjs";
 
 /* 3 Dec 2026 (Make overhaul): + Love you, so Make shows a song greyed out by the mood */
@@ -10,23 +10,29 @@ const SONGS = [{ slug: "loveyou", title: "Love you" }, { slug: "medaseubody", ti
 
 /* 26 Nov 2026: two dialogue scenes on top (film = the renderer's film slug; the hook texts are made up). */
 const RECIPES = [
-  { style: "movie-dialogue", tone: "heartbreak", film: "the-notebook-2004-1", scene: "the-notebook-2004-1/s003", grade: "night-blue", hook: { id: "quote", text: "“made-up line from the scene”" }, clips: ["the-notebook-2004-1/s003"], seconds: 31 },
-  { style: "movie-dialogue", tone: "sensual", film: "one-tree-hill-s08e04-we-all-fall-down", scene: "one-tree-hill-s08e04-we-all-fall-down/s011", grade: "golden", hook: { id: "late-night", text: "when it's just us" }, clips: ["one-tree-hill-s08e04-we-all-fall-down/s011"], seconds: 31 },
-  { style: "movie-card", variant: "serif", grade: "warm-film", hook: { id: "let-go", text: "Having to let go of the person you love..." }, clips: ["m043", "m072", "m012", "m118"], opener_text: "Thank you." },
+  { style: "movie-dialogue", genre: "romance", tone: "heartbreak", film: "the-notebook-2004-1", scene: "the-notebook-2004-1/s003", grade: "night-blue", hook: { id: "quote", text: "“made-up line from the scene”" }, clips: ["the-notebook-2004-1/s003"], seconds: 31 },
+  { style: "movie-dialogue", genre: "drama", tone: "sensual", film: "one-tree-hill-s08e04-we-all-fall-down", scene: "one-tree-hill-s08e04-we-all-fall-down/s011", grade: "golden", hook: { id: "late-night", text: "when it's just us" }, clips: ["one-tree-hill-s08e04-we-all-fall-down/s011"], seconds: 31 },
+  { style: "movie-card", genre: "romance", variant: "serif", grade: "warm-film", hook: { id: "let-go", text: "Having to let go of the person you love..." }, clips: ["m043", "m072", "m012", "m118"], opener_text: "Thank you." },
   { style: "vibe-bigword", variant: "glow", grade: "cold-film", hook: { id: "pov-her", text: "pov: she's the one" }, clips: ["s011", "s019", "s004"] },
   { style: "vibe-wall", variant: "plain", grade: "night-blue", hook: { id: "our-song", text: "our song" }, clips: ["s022", "s002"] },
   { style: "vibe-bigword", variant: "neon", grade: "lilac", hook: { id: "in-love-again", text: "falling in love again" }, clips: ["s031", "s017", "s008"] },
-  { style: "movie-card", variant: "caps", grade: "golden", hook: { id: "before-after", text: "Me before / Me after" }, clips: ["m101", "m055", "m009"] },
+  { style: "movie-card", genre: "drama", variant: "caps", grade: "golden", hook: { id: "before-after", text: "Me before / Me after" }, clips: ["m101", "m055", "m009"] },
   { style: "vibe-mixed", variant: "plain", grade: "red", hook: { id: "send-this", text: "send this to them" }, clips: ["s040", "s013"] },
+  /* 7 Dec 2026 (Review by genre): Review shows its genre chips in the sample too. Two Female power (one stamped by the
+     worker, one told by its style alone), one Girl Power (BR) with no genre on its recipe (filed by its style); the
+     vibe-* edits from before genres are "Other". The lines are made up. */
+  { style: "stock-badgirl", genre: "femalepower", seconds: 10, hook: { id: "badgirl", text: "made-up bad girl line" } },
+  { style: "stock-badgirl", seconds: 10, hook: { id: "badgirl", text: "another made-up line" } },
+  { style: "gp-line", seconds: 6, lang: "pt", post: "made-up caption" },
 ];
 
 export function sampleReview(now = Date.now()) {
   return RECIPES.map((r, i) => {
-    const recipe = { seconds: 15, ...r, id: "s" + (900 + i), song: i % 3 === 2 ? "medaseubody" : "touchme", lang: "en" };
-    const id = recipe.song + "__" + recipe.style + "__" + recipe.id;
+    const recipe = { seconds: 15, lang: "en", ...r, id: "s" + (900 + i), song: r.style === "gp-line" ? "" : i % 3 === 2 ? "medaseubody" : "touchme" };
+    const id = (recipe.song || "gp") + "__" + recipe.style + "__" + recipe.id;
     /* 5 Dec 2026 (style banks): each card names its style: Movie edits 1, Movie edits 2, Unsorted in turn */
     const p = [SAMPLE_PRESETS[0], SAMPLE_PRESETS[1], null][i % 3];
-    return { id, createdTime: new Date(now - i * 7 * 60000).toISOString(), file: { id: "sample-file-" + i, size: 9000000 }, preview: null, recipe, line: recipeLine(recipe),
+    return { id, createdTime: new Date(now - i * 7 * 60000).toISOString(), file: { id: "sample-file-" + i, size: 9000000 }, preview: null, recipe, line: recipeLine(recipe), genre: reviewGenre(recipe),
       job: p ? "jsample" + (i % 3 ? 3 : 4) : "", presetId: p ? p.id : "", presetName: p ? p.name : "Unsorted" };
   });
 }

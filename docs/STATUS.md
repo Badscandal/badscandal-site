@@ -1,6 +1,7 @@
 # HQ status (update on every deploy)
 
 **7 Dec 2026 (branch `make-retro-look`, not deployed):** Make gets the Retro film look for Dialogue scenes (offered once the Mac lists `retro`), and Luke's rule: a Dialogue scene takes Love You with Sexy only (Touch Me for Sensual and Heartbreak). 1357 tests on Node 24 and 22.
+- **Review by genre** (7 Dec 2026, Luke: "review by genre"): chips All · Romance · Drama · Female power · Girl Power (BR) · Other with counts over Review (only genres waiting; none when one); Approve all acts on the shown genre only; the pick is remembered and falls back to All when its genre empties. Items carry `genre` (`reviewGenre`). 1365 tests on Node 24 and 22.
 - **Flow edits record their transition**: recipes keep `trans` (echo | none) and `trans_at` (beats), and the decision log keeps `trans`, so approvals can be learned per transition (the Mac mini's Smooth Echo, used at 1-2 soft cuts in about half the flow edits).
 
 **7 Dec 2026:** Social Farm Pages round: nav Review · Post · Make · Pages · Styles (Today gone), one accounts list on Pages, Styles its own area (see the first Live row). 1343 tests on Node 24 and 22.
