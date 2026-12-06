@@ -2022,8 +2022,11 @@ body.ws-farm .fmbots .fmrisk{color:var(--bad)}
   body.ws-farm #fmPagesList > .fmadd,body.ws-farm #fmPagesList > .fmaddbox,body.ws-farm #fmPagesList > .edretired,body.ws-farm #fmPagesList > .dnone,body.ws-farm #fmPagesList > .edsuform{grid-column:1 / -1}
   body.ws-farm .fmstylegrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:start}
   body.ws-farm .fmstylegrid > .edsuform{grid-column:1 / -1}
-  body.ws-farm #edMain.fm-pages,body.ws-farm #edMain.fm-styles{max-width:1040px}
+  body.ws-farm #fmPagesList > .fmadd{justify-self:start}
 }
+/* 6 Dec 2026 (Pages round): Log out once. Where the rail shows (1180 px and up) its foot has Log out, so the Pages foot
+   keeps only who is logged in and People */
+@media(min-width:1180px){body.ws-farm #fmAccount [data-fmlogout]{display:none}}
 @media (prefers-color-scheme: light){body.ws-farm .fmbots .dacts .copybtn{background:#fff;border-color:rgba(18,20,26,.22)}}
 /* the phone look (18 Nov 2026): fixed-height cards, a source on every number, light theme on request */
 .pulse-n{font:700 28px/1.15 var(--sans);letter-spacing:-.03em;margin:0 0 12px}
