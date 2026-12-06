@@ -338,7 +338,7 @@
     var s = state.scores;
     if (!s) return '<p class="ednote">Loading…</p>';
     if (s.error || !s.total) return '<p class="dnone">No decisions yet.</p>';
-    return '<details class="fold edlearn" id="fmLearn"' + (state.learnOpen ? " open" : "") + '><summary>How it\'s learning: ' + (s.rate == null ? "—" : esc(s.rate) + "%") + " approved · " + esc(s.total) + " decisions</summary>" + scoresHtml(s) + "</details>";
+    return '<details class="fold edlearn" id="fmLearn"' + (state.learnOpen || state.sub === "styles" ? " open" : "") /* open by default in Styles, its report (6 Dec 2026) */ + '><summary>How it\'s learning: ' + (s.rate == null ? "—" : esc(s.rate) + "%") + " approved · " + esc(s.total) + " decisions</summary>" + scoresHtml(s) + "</details>";
   }
   function learnPatch() { var el = $("edLearn"); if (el) el.innerHTML = learnHtml(); var k = $("edLearnLink"); if (k) k.innerHTML = learnLinkHtml(); }
   /* 2 Dec 2026: new edits found by the minute's check wait behind one button, so nothing moves under Luke's thumb */
@@ -469,7 +469,9 @@
      Every list comes from the overview (moods, songMoods, genres, editStyles, captions, worker.styles,
      worker.library): nothing here names a song or a mood. The server checks every pair again (the page is a help). */
   var LAST_KEY = "hq.make.last";
-  var LOOKS = [["dialogue", "Dialogue scene", "the film's subtitles on a card, then the song"], ["glow", "Full screen", "the scene fills the screen, glowing words, cut on the beat"], ["both", "Both", "they take turns"]];
+  /* 6 Dec 2026 (Pages round, persona): the look was also called "Dialogue scene", the edit style's name; it is the
+     subtitle card */
+  var LOOKS = [["dialogue", "Subtitle card", "the film's subtitles on a card, then the song"], ["glow", "Full screen", "the scene fills the screen, glowing words, cut on the beat"], ["both", "Both", "they take turns"]];
   var SECS = [["mood", "Mood"], ["song", "Song"], ["genre", "Genre"], ["style", "Edit style"]];
   function lookStyles(look) { return look === "both" ? ["movie-dialogue", "movie-glow"] : [look === "glow" ? "movie-glow" : "movie-dialogue"]; }
   function own(o, k) { return !!o && typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k); }
@@ -885,11 +887,16 @@
     var s = ((state.overview && state.overview.songs) || []).filter(function (x) { return x.slug === slug; })[0];
     return s ? s.title : slug;
   }
+  /* 6 Dec 2026 (Pages round, persona): readable names only in How it's learning. A variant like "ae-opus5" reads
+     "made by Opus 5"; a key with no name is said in words ("warm-film" -> "Warm film"); a reference (a video id) has no
+     name, so it is numbered and folded under Details */
   function styleWord(key) {
     var parts = String(key || "").split(" · ");
     var st = ((state.overview && state.overview.styles) || []).filter(function (x) { return x.key === parts[0]; })[0];
-    return (st ? st.label : parts[0]) + (parts[1] ? " (" + parts[1] + ")" : "");
+    var v = parts[1] ? /^ae-(.+)$/.exec(parts[1]) : null;
+    return (st ? st.label : plainWord(parts[0])) + (parts[1] ? " (" + (v ? "made by " + modelWord(v[1]) : plainWord(parts[1])) + ")" : "");
   }
+  function plainWord(key) { var w = String(key || "").replace(/[-_]+/g, " ").trim(); return w ? w.charAt(0).toUpperCase() + w.slice(1) : ""; }
   function modelWord(key) {
     var m = ((state.overview && state.overview.models) || []).filter(function (x) { return x.key === key; })[0];
     return m ? m.label : key === "opus5" ? "Opus 5" : key === "fable5" ? "Fable 5" : key;
@@ -915,8 +922,9 @@
     var h = '<div class="wscard"><h3>Approved</h3><p class="ednum">' + (s.rate == null ? "—" : esc(s.rate) + "%") + "</p><p>" + esc(s.approved) + " of " + esc(s.total) + " edits in the last 3 months.</p></div>";
     h += table("By style", s.styles, "", styleWord);
     /* 2 Dec 2026: the Mac mini's edits, by who made them, which reference they copied, and the film */
-    if ((s.models && s.models.length) || mac()) h += table("By model", s.models, "No Mac mini edits decided yet.", modelWord) + table("By reference", s.refs, "No Mac mini edits decided yet.") + table("By film", s.films, "No decisions yet.", filmWord);
-    h += table("By hook", s.hooks) + table("By grade", s.grades);
+    if ((s.models && s.models.length) || mac()) h += table("By model", s.models, "No Mac mini edits decided yet.", modelWord) + table("By film", s.films, "No decisions yet.", filmWord);
+    h += table("By hook", s.hooks, "", plainWord) + table("By colour grade", s.grades, "", plainWord);
+    if (s.refs && s.refs.length) { var rn = s.refs.map(function (r) { return r.key; }); h += '<details class="fold"><summary>Details: by reference video</summary>' + table("By reference video", s.refs, "", function (k) { return "Reference " + (rn.indexOf(k) + 1); }) + "</details>"; }
     /* Luke's typed words, newest first (✗ why he rejected, ✓ what he liked) */
     if (s.notes && s.notes.length) h += '<div class="wscard"><h3>Your notes</h3><ul class="edrows">' + s.notes.map(function (n) { return "<li><span>" + (n.choice === "approve" ? "✓ " : "✗ ") + esc(n.note) + "</span><i>" + esc([n.hook, n.grade].filter(Boolean).join(" · ")) + "</i></li>"; }).join("") + "</ul></div>";
     /* the old preset reasons (before 2 Dec 2026), kept as history: only rows that have a count */
@@ -1052,7 +1060,7 @@
       }).join("") + '</select></label><div class="edacts one"><button type="button" class="edok" data-psort="' + id + '"' + (state.taking[it.id] ? " disabled" : "") + ">" + (state.taking[it.id] ? "Moving…" : "Move it") + "</button></div>";
     }
     var pages = pagesFor(state.posts, it.family), h = "";
-    if (!pages.length) return '<p class="edq">No ' + esc(familyWord(it.family)) + ' page yet.</p><button type="button" class="copybtn edwide" data-esub="setup">Add a page for ' + esc(familyWord(it.family)) + " first</button>";
+    if (!pages.length) return '<p class="edq">No ' + esc(familyWord(it.family)) + ' page yet.</p><button type="button" class="copybtn edwide" data-esub="pages">Add a page for ' + esc(familyWord(it.family)) + " first</button>";
     var pg = pageFor(state.posts, it), busy = state.taking[it.id];
     if (pages.length === 1) h += '<p class="edfor1">For <b>' + esc(pages[0].name) + "</b></p>";
     else h += '<label class="edfor">For<select data-ppage="' + id + '"><option value="">Pick the page</option>' + pages.map(function (x) {
@@ -1512,7 +1520,7 @@
     h += '<label>Page name<input name="pfname" maxlength="40" autocomplete="off" value="' + esc(pf.name || "") + '" placeholder="The page\'s name"></label>';
     /* 5 Dec 2026 (warming up): under each handle, "Still warming up: not posting here yet" */
     var warm = Array.isArray(pf.warming) ? pf.warming : [];
-    var wbox = function (pl) { return '<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_' + pl + '"' + (warm.indexOf(pl) >= 0 ? " checked" : "") + "><span>Still warming up: not posting here yet</span></label>"; };
+    var wbox = function (pl) { return '<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_' + pl + '"' + (warm.indexOf(pl) >= 0 ? " checked" : "") + "><span>Not ready for posts yet (no edits, no checks)</span></label>"; };
     h += '<label>TikTok handle<input name="pftiktok" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.tiktok || "") + '" placeholder="e.g. example_page"></label>' + wbox("tiktok");
     h += '<label>Instagram handle<input name="pfinstagram" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.instagram || "") + '" placeholder="e.g. example_page"></label>' + wbox("instagram");
     h += '<p class="ednote edsmall">The @ is optional. Leave one empty if the page isn\'t on that app. The same video goes to both, each with its own description. A handle not ready for posts yet gets no edits to post and isn\'t checked until you untick it.</p>';
@@ -2355,7 +2363,7 @@
     setArea: setArea, wantsWs: wantsWs, navBadges: navBadges,
     /* 6 Dec 2026 (Pages round) */
     farmList: farmList, stylesHtml: function (su, ov) { if (su !== undefined) state.setup = su; if (ov) state.overview = ov; return stylesHtml(state.setup, ov || state.overview); },
-    pagesPatch: pagesPatch, setThreshold: setThreshold, saveAccount: saveAccount, retireRow: retireRow,
+    pagesPatch: pagesPatch, setThreshold: setThreshold, saveAccount: saveAccount, retireRow: retireRow, scoresHtml: scoresHtml,
     setupHtml: function (su, ov) { state.setup = su; if (ov) state.overview = ov; return setupHtml(su, ov || state.overview); },
     styleModel: styleModel, styleBody: styleBody, pageBody: pageBody, styleFromPreset: styleFromPreset,
     take: take, putBack: putBack, sortPost: sortPost, confirmSaved: confirmSaved, saveForm: saveForm, retire: retire, makeMore: makeMore,

@@ -673,7 +673,7 @@ test("Make asks which look for a Dialogue scene: Dialogue scene, Full screen or 
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const form = js.slice(js.indexOf("function makeHtml"), js.indexOf("function jobsHtml"));
   assert.match(form, /seg\("look", LOOKS, m\.look\)/);
-  assert.match(js, /var LOOKS = \[\["dialogue", "Dialogue scene"/);
+  assert.match(js, /var LOOKS = \[\["dialogue", "Subtitle card"/); /* 6 Dec 2026 (Pages round): intended, no name clash with the edit style */
   const fn = js.slice(js.indexOf("function lookStyles"), js.indexOf("function lookStyles") + 300);
   assert.match(fn, /"both"/);
   assert.match(fn, /"movie-dialogue", "movie-glow"/);

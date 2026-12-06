@@ -122,7 +122,7 @@ test("Make: 'Which style are you filling?' first (name, what it is, N ready, low
 test("Make: picking a style fills and locks its mood, genre, edit style and options; only songs of its mood can be picked; the body is {preset, song, n, lang, model}", () => {
   const { P } = page();
   const html = P.makeHtml(OV(), { preset: "psample01", mood: "sexy", genre: "drama" });
-  for (const [k, word] of [["mood", "Heartbreak"], ["genre", "Romance"], ["style", "Dialogue scene"], ["opts", "Dialogue scene · Couple only"]]) {
+  for (const [k, word] of [["mood", "Heartbreak"], ["genre", "Romance"], ["style", "Dialogue scene"], ["opts", "Subtitle card · Couple only"]]) {
     assert.match(html, new RegExp('data-mksec="' + k + '"><p class="edsechead"><span class="edst">[^<]+</span><b>' + word + "</b>"), k);
     assert.doesNotMatch(html, new RegExp('data-mkopen="' + k + '"'), k + " is locked, not a button");
   }
@@ -241,7 +241,7 @@ test("the page an edit is for: only live pages of its style's family (never anot
   assert.equal(P.pageFor(one, it), "pgsample01");
   assert.match(P.readyHtml(one), /<p class="edfor1">For <b>Sample Fan Page<\/b><\/p>/);
   const none = POSTS(); none.pages = [];
-  assert.match(P.readyHtml(none), /data-esub="setup">Add a page for Movie edits first</);
+  assert.match(P.readyHtml(none), /data-esub="pages">Add a page for Movie edits first</);
   assert.doesNotMatch(P.readyHtml(none), /data-ptake=/);
 });
 
@@ -583,8 +583,8 @@ test("warming up: Set up's page form has the checkbox under each handle; ticking
   P.setupHtml(su, OV());
   P.state().pf = P.pageFromPage(su.pages.find((x) => x.name === "Second Sample Page"));
   const form = P.setupHtml(su, OV());
-  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_tiktok"><span>Still warming up: not posting here yet<\/span><\/label>/);
-  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_instagram" checked><span>Still warming up: not posting here yet<\/span><\/label>/);
+  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_tiktok"><span>Not ready for posts yet \(no edits, no checks\)<\/span><\/label>/);
+  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_instagram" checked><span>Not ready for posts yet \(no edits, no checks\)<\/span><\/label>/);
   assert.deepEqual(clone(P.pageBody({ family: "movie", name: "x", tiktok: "example_warm", instagram: "", warming: ["tiktok", "instagram"] })).warming, ["tiktok"]);
   assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "example_warm", warming: ["tiktok"] }), "Post on Instagram only: TikTok isn't ready for posts yet."); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "", warming: ["tiktok"] }), "TikTok isn't ready for posts yet: nothing to post there.");
@@ -676,4 +676,17 @@ test("Review: Approve all asks in a row of its own (no 4 s second tap); Reject's
   P.state().why = "";
   P.state().decided[it.id] = { choice: "approve", undoUntil: Date.now() + 60000 };
   assert.match(P.reviewCard(it), /<p class="edstate" role="status">✓ Approved<\/p><button type="button" class="copybtn" data-eundo="/);
+});
+
+/* 6 Dec 2026 (Pages round, persona): How it's learning says names, never raw keys; a reference video (an id) is numbered
+   and folded under Details */
+test("How it's learning: readable names (made by Opus 5, Warm film, Let go); references numbered under Details, never their id", () => {
+  const { P } = page();
+  const row = (key) => ({ key, rate: 50, approved: 1, rejected: 1 });
+  const html = P.scoresHtml({ rate: 50, approved: 2, total: 4, styles: [row("movie-dialogue · ae-opus5")], models: [row("opus5")], refs: [row("7000000000000000001"), row("7000000000000000002")], films: [], hooks: [row("let-go")], grades: [row("warm-film")] });
+  assert.match(html, /\(made by Opus 5\)/);
+  assert.match(html, /<span>Let go<\/span>/);
+  assert.match(html, /<span>Warm film<\/span>/);
+  assert.match(html, /<summary>Details: by reference video<\/summary>[\s\S]*<span>Reference 1<\/span>[\s\S]*<span>Reference 2<\/span>/);
+  assert.doesNotMatch(html, /7000000000000000001|warm-film|ae-opus5/);
 });
