@@ -31,7 +31,7 @@ import { createHash } from "node:crypto";
 import { DriveError, RUN_SCOPE, accessToken } from "./gdrive.mjs";
 import { sameString } from "./session.mjs";
 import { mutate } from "./staff.mjs";
-import { MOODS, SONG_MOODS, moodRefusal, songMoods } from "./moods.mjs";
+import { MOODS, SONG_MOODS, STYLE_SONG_MOODS, STYLE_SONG_RULES, moodRefusal, songMoods, songMoodsFor, styleSongRefusal } from "./moods.mjs";
 import { SONGS as SITE_SONGS } from "./songs.mjs";
 
 export const STYLES = [
@@ -42,6 +42,9 @@ export const STYLES = [
   { key: "movie-card", label: "Movie card", hint: "film moments, words beside the face" },
   { key: "movie-dialogue", label: "Dialogue scene", hint: "one film scene, then the song comes in under it" },
   { key: "movie-glow", label: "Full screen", hint: "the scene full screen, glowing words, cut on the beat" },
+  /* 7 Dec 2026 (the Mac mini already makes it): a third dialogue look, the scene in a rounded vintage-TV window with grain
+     and scratches, italic words appearing one by one. `needsWorker`: the Mac must list "retro" in its poll's styles. */
+  { key: "movie-retro", label: "Retro film", hint: "the scene in a rounded vintage-TV window, grain and scratches, italic words appearing one by one", needsWorker: "retro" },
   /* 3 Dec 2026 (Make overhaul): "Song only · lyric captions", the whoisjax style (Edit Machine/References/whoisjax/STYLE.md):
      one film muted, sad or longing looks, the song from a chorus line, its words on screen. Made on the Mac mini only. */
   { key: "movie-lyric", label: "Song only", hint: "no dialogue: sad looks and the couple, the song's words on screen" },
@@ -76,16 +79,18 @@ export const DIALOGUE = "movie-dialogue";
    the screen, the words glow in the middle 1-4 at a time and the song part cuts on the beat. Like a dialogue
    scene it sets its own length and takes a tone and footage. */
 export const GLOW = "movie-glow";
+/* Retro film (7 Dec 2026, renderer `--style movie-retro`): like Full screen, a 31 s film scene that takes tone and footage */
+export const RETRO = "movie-retro";
 /* Song only (3 Dec 2026): like a scene, about 31 s of film footage */
 export const LYRIC = "movie-lyric";
-export const SCENE_STYLES = [DIALOGUE, GLOW, LYRIC];
+export const SCENE_STYLES = [DIALOGUE, GLOW, LYRIC, RETRO];
 export const BADGIRL = "stock-badgirl"; // 5 Dec 2026: Female power, stock footage (never a film scene)
 export const FLOW = "movie-flow"; // 6 Dec 2026: Flow edit, 16:9, sets its own length (about 37 s), not a scene
 const isScene = (st) => SCENE_STYLES.includes(st);
 export const SCENE_SECONDS = 31;
 export const TONES = [{ key: "", label: "Mix" }, { key: "heartbreak", label: "Heartbreak" }, { key: "sensual", label: "Sensual" }];
 export const FOOTAGE = [{ key: "romance", label: "Romance films" }, { key: "tv", label: "TV shows" }, { key: "all", label: "Everything" }];
-const FOOTAGE_STYLES = ["movie-dialogue", "movie-glow", "movie-card", "movie-lyric", "movie-flow"];
+const FOOTAGE_STYLES = ["movie-dialogue", "movie-glow", "movie-card", "movie-lyric", "movie-flow", "movie-retro"];
 export const GP = "gp-line";
 /* ---------- Make overhaul (3 Dec 2026, mac-worker/MAKE-OVERHAUL.md) ----------
    Make = Mood (netlify/lib/moods.mjs) -> Song -> Genre -> Edit style -> its options -> How many -> Made by.
@@ -101,7 +106,10 @@ export const GENRES = [
 ];
 export const EDIT_STYLES = [
   { key: "dialogue", label: "Dialogue scene", short: "Dialogue scene", genres: ["romance", "drama"], moods: ["sensual", "sexy", "heartbreak"],
-    styles: ["movie-dialogue", "movie-glow"], options: ["look", "couple"], hint: "a film couple talking, then the song comes in under it" },
+    styles: ["movie-dialogue", "movie-glow", "movie-retro"], options: ["look", "couple"], hint: "a film couple talking, then the song comes in under it",
+    /* 7 Dec 2026: + Retro film (movie-retro). Luke's rule: Love You is Sexy only here (netlify/lib/moods.mjs STYLE_SONG_MOODS);
+       songMoods and songRule go to Make with the overview, so the page greys Love You out with the same words */
+    songMoods: STYLE_SONG_MOODS.dialogue, songRule: STYLE_SONG_RULES.dialogue },
   /* Sexy is not offered: the whoisjax style is sad and longing (Love You still has it with Sensual, longing not crying) */
   { key: "lyric", label: "Song only · lyric captions", short: "Song only", genres: ["romance", "drama"], moods: ["heartbreak", "sensual"],
     styles: ["movie-lyric"], options: ["caption", "couple"], needsWorker: "lyric", hint: "no dialogue: sad looks and the couple, the song's words on screen" },
@@ -225,6 +233,7 @@ export function validateJob(body, songs, opts = {}) {
   if (styles.includes(LYRIC)) fail("Song only needs the new Make page: reload HQ.");
   if (styles.includes(BADGIRL)) fail("Bad girl needs the new Make page: reload HQ.");
   if (styles.includes(FLOW)) fail("Flow edit needs the new Make page: reload HQ.");
+  if (styles.includes(RETRO)) fail("Retro film needs the new Make page: reload HQ."); // 7 Dec 2026: it needs the Mac's word
   if (type && styles.some((s) => !type.styles.includes(s))) fail(styleLabel(styles.find((s) => !type.styles.includes(s))) + " isn't part of " + type.label + ".");
   const { n, lang, model } = common(b);
   let seconds = b.seconds == null || b.seconds === "" ? 15 : Number(b.seconds);
@@ -239,6 +248,8 @@ export function validateJob(body, songs, opts = {}) {
   /* 3 Dec 2026: an old page's tone must fit the song too (Love You can't get heartbreak by any path). Mix ("") stays
      Mix: the job carries songMoods, so the Mac takes turns only within them. */
   if (tone && !allowed.includes(tone)) fail(moodRefusal(songTitle(song), song, tone));
+  /* 7 Dec 2026: an old page's dialogue scenes follow Luke's rule too (Love You is Sexy only there) */
+  if (tone && styles.every(isDialogueLook)) { const no = styleSongRefusal(song, "dialogue", tone); if (no) fail(no); }
   const job = { song, styles, n, lang, seconds, tone, footage };
   /* 1 Dec 2026 (Luke): Couple only, on unless Make turns it off: the scene is the film's couple talking */
   if (styles.some(isScene)) job.couple = coupleOf(b);
@@ -246,6 +257,16 @@ export function validateJob(body, songs, opts = {}) {
   job.model = model;
   if (type) job.type = type.key;
   return { job };
+}
+/* the renderer looks of the Dialogue scene edit style (Subtitle card, Full screen, Retro film) */
+const isDialogueLook = (st) => (EDIT_STYLES.find((x) => x.key === "dialogue") || { styles: [] }).styles.includes(st);
+/* 7 Dec 2026: the moods a job may take turns within (stamped on it as songMoods): the edit style's narrower list (an old
+   page's job of dialogue looks only counts as a dialogue scene) */
+export function jobSongMoods(job) {
+  const j = job || {};
+  if (j.editStyle) return songMoodsFor(j.song, j.editStyle);
+  if (Array.isArray(j.styles) && j.styles.length && j.styles.every(isDialogueLook)) return songMoodsFor(j.song, "dialogue");
+  return songMoods(j.song);
 }
 const coupleOf = (b) => !(b.couple === false || b.couple === "false");
 /* How many, Language, Made by: the same for both bodies */
@@ -263,6 +284,8 @@ function common(b) {
 function newJob(b, song, allowed, opts) {
   const mood = b.mood;
   if (typeof mood !== "string" || !MOODS.some((m) => m.key === mood)) fail("Mood: " + MOODS.map((m) => m.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
+  /* 7 Dec 2026 (Luke's rule): the edit style's own word first (Dialogue scene + Love You is Sexy only) */
+  if (typeof b.editStyle === "string") { const no = styleSongRefusal(song, b.editStyle, mood); if (no) fail(no); }
   if (!allowed.includes(mood)) fail(moodRefusal(songTitle(song), song, mood));
   const genre = b.genre;
   if (typeof genre !== "string" || !GENRES.some((g) => g.key === genre)) fail("Genre: " + orList(GENRES.map((g) => g.label)) + ".");
@@ -277,6 +300,9 @@ function newJob(b, song, allowed, opts) {
   if (!styles.length) styles.push(es.styles[0]);
   const off = styles.find((s) => !es.styles.includes(s));
   if (off) fail(styleLabel(off) + " isn't part of " + es.short + ".");
+  /* 7 Dec 2026: a look the Mac has to say it can make (Retro film: "retro" in its poll's styles) */
+  const notYet = styles.map((s) => STYLES.find((x) => x.key === s)).find((x) => x && x.needsWorker && !can.includes(x.needsWorker));
+  if (notYet) fail(notYet.label + " isn't ready on the Mac mini yet.");
   const { n, lang, model } = common(b);
   /* 5 Dec 2026: a style may set its own length (Bad girl 10 s) and Female power's footage is "stock"; couple only
      where the style has the option (a stock edit has no film couple) */
@@ -311,8 +337,9 @@ export function newJobId(now = Date.now(), rand = Math.random) {
 /* opts.mac (EDITS_WORKER_MODE=mac, 2 Dec 2026): stamped for the Mac mini and queued; Cloud Run is never asked. */
 export async function createJob(store, input, now, start, { mac = false } = {}) {
   const job = {
-    /* 3 Dec 2026: every job carries the song's moods (the Mac checks the mood against them) and its notes */
-    id: newJobId(now), ...input, songMoods: songMoods(input.song), notes: [], state: "waiting", done: 0, total: input.n, edits: [], error: "",
+    /* 3 Dec 2026: every job carries the song's moods (the Mac checks the mood against them) and its notes
+       7 Dec 2026: for a dialogue scene, the edit style's narrower list (Love You: Sexy only) */
+    id: newJobId(now), ...input, songMoods: jobSongMoods(input), notes: [], state: "waiting", done: 0, total: input.n, edits: [], error: "",
     minutes: mac ? macMinutes(input.n) : estimateMinutes(input.n, input.seconds, input.styles), createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
   };
   if (mac) job.for = "mac";
@@ -458,7 +485,7 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post"];  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans"];  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -467,6 +494,7 @@ function learnFields(recipe) {
     film: String(r.film || "").slice(0, 80), scene: String(r.scene || (Array.isArray(r.clips) && r.clips[0]) || "").slice(0, 80),
     tone: String(r.tone || "").slice(0, 20), caption: String((r.hook && r.hook.text) || "").slice(0, 160),
     land: num(r.land), S: num(r.S), U: num(r.U), duration: num(r.duration),
+    ...(r.trans ? { trans: String(r.trans).slice(0, 20) } : {}),  // 7 Dec 2026: flow edits with the Smooth Echo or not
   };
 }
 export function cleanRecipe(r) {
@@ -475,6 +503,8 @@ export function cleanRecipe(r) {
   for (const k of RECIPE_KEYS) if (r[k] != null && (typeof r[k] === "string" || typeof r[k] === "number")) out[k] = typeof r[k] === "string" ? r[k].slice(0, k === "post" ? 300 : 120) : r[k];
   if (r.hook && typeof r.hook === "object") out.hook = { id: String(r.hook.id || "").slice(0, 40), text: String(r.hook.text || "").slice(0, 160) };
   if (Array.isArray(r.clips)) out.clips = r.clips.slice(0, 30).map((c) => String(c).slice(0, 80));
+  // 7 Dec 2026: the beats a flow edit's Smooth Echo transitions sit on, so approvals can be learned per transition
+  if (Array.isArray(r.trans_at)) out.trans_at = r.trans_at.slice(0, 8).map(num).filter((x) => x != null);
   return out;
 }
 
@@ -873,7 +903,7 @@ export function recipeLine(r) {
     return [filmWords(r.film), toneLabel(r.tone), "Flow edit" + (look ? " (" + look + ")" : "")].filter(Boolean).join(" · ");
   }
   if (isScene(r.style)) {   /* 28 Nov 2026 (Luke: simpler): just the film and the tone (and which look, if not the usual) */
-    return [filmWords(r.film), toneLabel(r.tone), r.style === GLOW || r.style === LYRIC ? styleLabel(r.style) : ""].filter(Boolean).join(" · ") || r.song || "";
+    return [filmWords(r.film), toneLabel(r.tone), r.style === GLOW || r.style === LYRIC || r.style === RETRO ? styleLabel(r.style) : ""].filter(Boolean).join(" · ") || r.song || "";
   }
   const bits = [r.song, styleLabel(r.style) + (r.variant && r.variant !== "plain" ? " (" + r.variant + ")" : "")];
   if (r.hook && r.hook.id && r.hook.id !== "none") bits.push("hook " + r.hook.id);
@@ -898,6 +928,18 @@ export function groupReview(files) {
   return [...by.values()].filter((it) => it.file).sort((a, b) => String(b.createdTime).localeCompare(String(a.createdTime)) || b.id.localeCompare(a.id));
 }
 
+/* 7 Dec 2026 (Luke: "in the review category lets set it up that we can review by genre"): the genre a review card is
+   filed under. The recipe's genre (the Mac mini stamps the job's genre on it), else what its renderer style can only be
+   (Bad girl is Female power, Girl Power (BR)'s line is Girl Power (BR)), else "other" (an edit from before genres, or a
+   film edit whose recipe doesn't say). Review's chips use it (js/hq-edits.js reviewByGenre). */
+export function reviewGenre(recipe) {
+  const r = recipe || {};
+  if (typeof r.genre === "string" && GENRES.some((g) => g.key === r.genre)) return r.genre;
+  if (r.style === "stock-badgirl") return "femalepower";
+  if (r.style === GP) return "girlpowerbr";
+  return "other";
+}
+
 export async function reviewList(store, drv, rootId, now, { maxReads = 12 } = {}) {
   const folder = await drv.path(rootId, FOLDERS.review);
   if (!folder) return { items: [], folder: null };
@@ -918,7 +960,7 @@ export async function reviewList(store, drv, rootId, now, { maxReads = 12 } = {}
     try { recipes[i] = cleanRecipe(await drv.readJSON(items[i].json.id)); await store.setJSON("recipe/" + items[i].id + ".json", recipes[i]); } catch { recipes[i] = null; }
   }));
   /* 5 Dec 2026 (style banks): the job it came from (the recipe's, else what the worker told), so Review can name its style */
-  items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); it.job = String((recipes[i] && recipes[i].job) || (told[i] && told[i].job) || "").slice(0, 40); });
+  items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); it.job = String((recipes[i] && recipes[i].job) || (told[i] && told[i].job) || "").slice(0, 40); it.genre = reviewGenre(recipes[i]); });
   await saved;
   return { items, folder };
 }

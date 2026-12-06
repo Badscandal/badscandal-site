@@ -310,15 +310,76 @@
      (js/hq-workspaces.js fills it; it is empty when no card needs you) */
   function reviewHtml() { return '<div id="fmBotsSlot">' + botsHtml() + "</div>" + reviewList(); }
   function botsHtml() { var W = window.HQWorkspace; return W && W.botsHtml ? W.botsHtml() : ""; }
+  /* ---------- Review by genre (7 Dec 2026, Luke: "in the review category lets set it up that we can review by genre") ----------
+     A row of chips over the cards: All · Romance · Drama · Female power · Girl Power (BR) (· Other), only the genres
+     with edits waiting, each with its count; no row when only one genre is waiting. A chip shows that genre's edits
+     only, and "Approve all N on screen" acts on what is shown. The choice is kept on the phone (GENRE_KEY) through a
+     refresh and every decision; when its genre has nothing left waiting, Review goes back to All. The genre is the
+     server's (netlify/lib/edits.mjs reviewGenre); a card from an older answer is filed here by the same rule. */
+  var GENRE_KEY = "bs_hq_review_genre";
+  var GENRE_LIST = [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Female power"], ["girlpowerbr", "Girl Power (BR)"]];
+  function genreOf(it) {
+    var g = it && it.genre, r = (it && it.recipe) || {};
+    var known = function (k) { return GENRE_LIST.some(function (x) { return x[0] === k; }); };
+    if (known(g)) return g;
+    if (known(r.genre)) return r.genre;
+    if (r.style === "stock-badgirl") return "femalepower";
+    if (r.style === "gp-line") return "girlpowerbr";
+    return "other";
+  }
+  /* pure: the chips (genres with edits waiting, in Make's order, Other last), the genre in force and the cards it shows.
+     `decided` = the cards already approved or rejected (they keep their place while their Undo lasts, but aren't counted) */
+  function reviewByGenre(items, decided, sel, labels) {
+    items = Array.isArray(items) ? items : []; decided = decided || {};
+    var n = {};
+    items.forEach(function (it) { if (!decided[it.id]) { var g = genreOf(it); n[g] = (n[g] || 0) + 1; } });
+    var chips = GENRE_LIST.concat([["other", "Other"]]).filter(function (x) { return n[x[0]]; }).map(function (x) {
+      return { key: x[0], label: (x[0] !== "other" && labelIn(labels, x[0])) || x[1], n: n[x[0]] };
+    });
+    if (chips.length < 2) chips = [];
+    var on = sel && sel !== "all" && chips.some(function (c) { return c.key === sel; }) ? sel : "all";
+    var total = 0; chips.forEach(function (c) { total += c.n; });
+    return { chips: chips, sel: on, total: total, items: on === "all" ? items : items.filter(function (it) { return genreOf(it) === on; }) };
+  }
+  function readGenre() { try { return localStorage.getItem(GENRE_KEY) || "all"; } catch (e) { return "all"; } }
+  function saveGenre(g) { state.genre = g; try { localStorage.setItem(GENRE_KEY, g); } catch (e) {} }
+  /* the view in force; a genre left with nothing waiting goes back to All (only once the list is here and holds edits) */
+  function genreView() {
+    var items = Array.isArray(state.review) ? state.review : [];
+    if (state.genre == null) state.genre = readGenre();
+    var v = reviewByGenre(items, state.decided, state.genre, state.overview && state.overview.genres);
+    if (v.sel !== state.genre && items.length) saveGenre(v.sel);
+    return v;
+  }
+  function genreHtml(v) {
+    v = v || genreView();
+    if (!v.chips.length) return "";
+    var chip = function (key, label, n) {
+      return '<button type="button" class="edbank' + (v.sel === key ? " on" : "") + '" data-egenre="' + esc(key) + '" aria-pressed="' + (v.sel === key) + '"><span>' + esc(label) + '</span><b class="edbn">' + n + "</b></button>";
+    };
+    return '<div class="edbanks edgenres" role="group" aria-label="Review by genre">' + chip("all", "All", v.total) + v.chips.map(function (c) { return chip(c.key, c.label, c.n); }).join("") + "</div>";
+  }
+  /* after a decision: the counts change in place; a genre just emptied draws Review again (on All) */
+  function genrePatch() {
+    var before = state.genre, v = genreView();
+    if (v.sel !== before && state.sub === "review" && !state.busy) { draw(); return; }  /* Approve all draws once at its end */
+    var el = $("edGenres"); if (el) el.innerHTML = genreHtml(v);
+  }
+  function setGenre(g) {
+    saveGenre(g || "all"); state.shown = 12; state.allArm = 0;
+    draw();
+  }
   function reviewList() {
     var items = state.review;
     if (!items) return '<p class="ednote">Loading the edits…</p>';
     if (items.error) return '<p class="ednote edwarn">' + esc(items.error) + "</p>";
     if (!items.length) return '<div class="wscard"><p>Nothing to review. Make some edits, and they land here ' + (mac() ? "when the Mac mini has made them" : "when the cloud has made them") + ".</p></div>" + '<div id="edNew">' + newHtml() + "</div>";
-    var open = items.filter(function (it) { return !state.decided[it.id] || state.decided[it.id].undoUntil > Date.now(); });
+    var gv = genreView();
+    var open = gv.items.filter(function (it) { return !state.decided[it.id] || state.decided[it.id].undoUntil > Date.now(); });
     var list = open.slice(0, state.shown);
     var pending = list.filter(function (it) { return !state.decided[it.id]; });
     var h = '<div id="edNew">' + newHtml() + "</div>";
+    h += '<div id="edGenres">' + genreHtml(gv) + "</div>";
     h += '<div class="edgrid">' + list.map(card).join("") + "</div>";
     if (open.length > list.length) h += '<button type="button" class="copybtn edmore" data-emore="1">Show ' + Math.min(12, open.length - list.length) + " more</button>";
     h += '<div id="edAll">' + allHtml(pending.length) + "</div>";
@@ -329,12 +390,14 @@
      and a second tap 4 s later approved a dozen edits. It is a secondary button now and asks in a row of its own:
      Approve all N (primary) or Cancel; nothing times out under the thumb. */
   function allHtml(n) {
-    if (n == null) n = (state.review || []).filter(function (it) { return !state.decided[it.id]; }).slice(0, state.shown).length;
+    if (n == null) n = onScreen().length;
     if (n < 2) return "";
     if (state.allArm) return '<div class="fmconfirm" role="group" aria-label="Approve all"><p class="edq">Approve all ' + n + ' edits on screen? Each one can still be undone for a while.</p><div class="edacts">' +
       '<button type="button" class="sendbtn" data-eallyes="1"' + (state.busy ? " disabled" : "") + ">Approve all " + n + '</button><button type="button" class="fm-text" data-eallno="1">Cancel</button></div></div>';
     return '<button type="button" class="copybtn edall" data-eall="1"' + (state.busy ? " disabled" : "") + ">Approve all " + n + " on screen…</button>";
   }
+  /* the waiting cards on screen: the genre's (7 Dec 2026: Approve all acts on what is shown, never a hidden genre) */
+  function onScreen() { return genreView().items.filter(function (it) { return !state.decided[it.id]; }).slice(0, state.shown); }
   function allPatch() { var el = $("edAll"); if (el) el.innerHTML = allHtml(); }
   function learnLinkHtml() {
     var s = state.scores;
@@ -468,6 +531,7 @@
     var head = $("edHeadN");
     if (head) head.textContent = headText();
     allPatch();
+    genrePatch();
   }
 
   /* ---------- Make (3 Dec 2026 overhaul; mac-worker/MAKE-OVERHAUL.md + MAKE-UI-RESEARCH.md) ----------
@@ -481,9 +545,30 @@
   var LAST_KEY = "hq.make.last";
   /* 6 Dec 2026 (Pages round, persona): the look was also called "Dialogue scene", the edit style's name; it is the
      subtitle card */
-  var LOOKS = [["dialogue", "Subtitle card", "the film's subtitles on a card, then the song"], ["glow", "Full screen", "the scene fills the screen, glowing words, cut on the beat"], ["both", "Both", "they take turns"]];
+  var LOOKS = [["dialogue", "Subtitle card", "the film's subtitles on a card, then the song"], ["glow", "Full screen", "the scene fills the screen, glowing words, cut on the beat"], ["both", "Both", "they take turns"],
+    /* 7 Dec 2026: Retro film (movie-retro). The 4th item is the word the Mac mini must list in its poll's styles before
+       the look is offered (like an edit style's needsWorker) */
+    ["retro", "Retro film", "the scene in a rounded vintage-TV window, grain and scratches, italic words appearing one by one", "retro"]];
   var SECS = [["mood", "Mood"], ["song", "Song"], ["genre", "Genre"], ["style", "Edit style"]];
-  function lookStyles(look) { return look === "both" ? ["movie-dialogue", "movie-glow"] : [look === "glow" ? "movie-glow" : "movie-dialogue"]; }
+  function lookStyles(look) { return look === "both" ? ["movie-dialogue", "movie-glow"] : [look === "glow" ? "movie-glow" : look === "retro" ? "movie-retro" : "movie-dialogue"]; }
+  /* the looks offered: a look the Mac mini hasn't said it can make is left out, unless it is the one already set (keep) */
+  function looksFor(ov, keep) {
+    var can = (ov && ov.worker && ov.worker.styles) || [];
+    return LOOKS.filter(function (l) { return !l[3] || can.indexOf(l[3]) >= 0 || l[0] === keep; });
+  }
+  function lookRow(look) { return LOOKS.filter(function (l) { return l[0] === look; })[0] || LOOKS[0]; }
+  /* 7 Dec 2026 (Luke's rule): the moods a song takes in one edit style (the overview's editStyles carry songMoods: Dialogue
+     scene + Love You is Sexy only), and the style's own words when it narrows that song and the mood is out */
+  function styleSongMoods(ov, slug, esKey) {
+    var es = (ov.editStyles || []).filter(function (x) { return x.key === esKey; })[0], all = moodsOf(ov, slug);
+    var per = es && es.songMoods;
+    return own(per, slug) && Array.isArray(per[slug]) ? per[slug].filter(function (x) { return all.indexOf(x) >= 0; }) : all;
+  }
+  function styleSongWhy(ov, slug, esKey, mood) {
+    var es = (ov.editStyles || []).filter(function (x) { return x.key === esKey; })[0];
+    if (!es || !own(es.songMoods, slug) || !mood || styleSongMoods(ov, slug, esKey).indexOf(mood) >= 0) return "";
+    return es.songRule || (es.short || es.label) + " doesn't take this song with a " + mood + " mood";
+  }
   function own(o, k) { return !!o && typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k); }
   function keyIn(list, k) { return (list || []).some(function (x) { return x.key === k; }); }
   function labelIn(list, k) { var x = (list || []).filter(function (y) { return y.key === k; })[0]; return x ? x.label : ""; }
@@ -494,8 +579,8 @@
   /* 5 Dec 2026 (style banks): a style's renderer looks back to Make's Look ("both" when it has the two) */
   function lookOf(styles) {
     styles = styles || [];
-    var d = styles.indexOf("movie-dialogue") >= 0, g = styles.indexOf("movie-glow") >= 0;
-    return d && g ? "both" : g ? "glow" : "dialogue";
+    var d = styles.indexOf("movie-dialogue") >= 0, g = styles.indexOf("movie-glow") >= 0, r = styles.indexOf("movie-retro") >= 0;
+    return d && g ? "both" : g ? "glow" : r ? "retro" : "dialogue";
   }
   /* the styles Make offers: the overview's, retired ones left out; null = an overview from before styles */
   function livePresets(ov) { return ov && Array.isArray(ov.presets) ? ov.presets.filter(function (p) { return p && !p.retired; }) : null; }
@@ -516,8 +601,13 @@
     var songs = ov.songs || [], lib = (ov.worker && ov.worker.library) || {}, can = (ov.worker && ov.worker.styles) || [];
     var moods = (ov.moods || []).filter(function (m) { return songs.some(function (s) { return moodsOf(ov, s.slug).indexOf(m.key) >= 0; }); });
     var mood = keyIn(moods, mk.mood) ? mk.mood : "";
+    /* 7 Dec 2026: with a style picked, its edit style may narrow a song (Luke's rule: a Dialogue scene takes Love You with
+       Sexy only); the song stays grey with the rule's words */
+    var presetEs = preset ? (preset.fields || {}).editStyle : "";
     var rows = songs.map(function (s) {
       var ms = moodsOf(ov, s.slug), ok = !!mood && ms.indexOf(mood) >= 0;
+      var rule = ok && presetEs ? styleSongWhy(ov, s.slug, presetEs, mood) : "";
+      if (rule) return { slug: s.slug, title: s.title, moods: styleSongMoods(ov, s.slug, presetEs), ok: false, why: s.title + " · " + rule };
       return { slug: s.slug, title: s.title, moods: ms, ok: ok, why: ok ? "" : s.title + " · " + moodWords(ms) };
     });
     var fit = rows.filter(function (r) { return r.ok; });
@@ -531,10 +621,14 @@
     var styles = (ov.editStyles || []).filter(function (es) { return !genre || (es.genres || []).indexOf(genre) >= 0; }).map(function (es) {
       var soon = !!es.needsWorker && can.indexOf(es.needsWorker) < 0;
       var why = soon ? "Coming soon" : mood && (es.moods || []).indexOf(mood) < 0 ? (es.short || es.label) + " isn't made for a " + mood + " mood" : "";
+      /* 7 Dec 2026 (Luke's rule): the free Make picks the song before the edit style, so the style says it */
+      if (!why && song) why = styleSongWhy(ov, song, es.key, mood);
       return { key: es.key, label: es.label, short: es.short || es.label, hint: es.hint || "", options: es.options || [], styles: es.styles || [], ok: !why, soon: soon, why: why };
     });
     var es = genre ? styles.filter(function (s) { return s.key === mk.style && s.ok; })[0] || null : null;
-    var look = LOOKS.some(function (l) { return l[0] === mk.look; }) ? mk.look : "dialogue";
+    /* 7 Dec 2026: a look the Mac can't make yet (Retro film) isn't offered by the free Make; a style keeps its own look
+       and says it is blocked below */
+    var look = looksFor(ov, preset ? mk.look : "").some(function (l) { return l[0] === mk.look; }) ? mk.look : "dialogue";
     var caps = ov.captions || [];
     var caption = keyIn(caps, mk.caption) ? mk.caption : (caps[0] && caps[0].key) || "lyrics";
     var model = keyIn(ov.models, mk.model) ? mk.model : "opus5";
@@ -546,10 +640,11 @@
       var want = preset ? styles.filter(function (s) { return s.key === (preset.fields || {}).editStyle; })[0] : null;
       if (preset && !mood && !nsx) blocked = "No song is set for " + (labelIn(ov.moods, (preset.fields || {}).mood) || "this style's mood") + " yet, so " + preset.name + " can't be made.";
       else if (preset && want && !want.ok) blocked = want.soon ? want.label + " is coming soon: the Mac mini can't make it yet." : want.why + ".";
+      else if (preset && want && want.options.indexOf("look") >= 0 && looksFor(ov, "").every(function (l) { return l[0] !== look; })) blocked = lookRow(look)[1] + " is coming soon: the Mac mini can't make it yet.";
       missing = !preset ? (presets.length ? "Pick a style" : "Make a style first") : blocked ? "Can't make this style yet" : !song && !nsx ? "Pick a song" : !genre || !es ? "Can't make this style yet" : "";
     }
     var title = (rows.filter(function (r) { return r.slug === song; })[0] || {}).title || "";
-    var styleWord = !es ? "" : es.key === "dialogue" ? (look === "both" ? "Dialogue + Full screen" : look === "glow" ? "Full screen" : "Dialogue scene") : es.short;
+    var styleWord = !es ? "" : es.key === "dialogue" ? (look === "both" ? "Dialogue + Full screen" : look === "glow" ? "Full screen" : look === "retro" ? "Retro film" : "Dialogue scene") : es.short;
     var summary = preset ? [String(n), title, preset.name].filter(Boolean).join(" · ")
       : [String(n), title, labelIn(moods, mood), labelIn(genres, genre), styleWord, es && es.options.indexOf("caption") >= 0 ? labelIn(caps, caption) : ""].filter(Boolean).join(" · ");
     return { moods: moods, mood: mood, songs: rows, song: song, genres: genres, genre: genre, styles: styles, style: es ? es.key : "", es: es, look: look, caption: caption,
@@ -582,6 +677,12 @@
       mk.warn = warn.join(". ");
     }
     if (name === "genre" && mk.style && !m.style) mk.style = "";
+    /* 7 Dec 2026 (Luke's rule): another song can rule the picked edit style out (Love You + a Sensual Dialogue scene) */
+    if (name === "song" && mk.style && !m.style) {
+      var gone = m.styles.filter(function (s) { return s.key === mk.style; })[0];
+      if (gone && gone.why) mk.warn = gone.why + ", pick a style";
+      mk.style = "";
+    }
     return mk;
   }
   /* A pick from the page. By the arrow keys (a radio group moves AND picks on each press) the section stays open,
@@ -676,7 +777,7 @@
       /* 5 the style's options */
       if (m.es) {
         var o = m.es.options, body = "";
-        if (o.indexOf("look") >= 0) body += '<p class="edlab">Look</p>' + seg("look", LOOKS, m.look) + '<p class="ednote edsmall">' + esc(LOOKS.filter(function (l) { return l[0] === m.look; })[0][2]) + ".</p>";
+        if (o.indexOf("look") >= 0) body += '<p class="edlab">Look</p>' + seg("look", looksFor(ov, ""), m.look) + '<p class="ednote edsmall">' + esc(lookRow(m.look)[2]) + ".</p>";
         if (o.indexOf("caption") >= 0) body += '<p class="edlab">Captions</p>' + seg("caption", (ov.captions || []).map(function (c) { return [c.key, c.label]; }), m.caption) +
           '<p class="ednote edsmall">' + (m.caption === "lyrics" ? "The song's words, a few at a time, as they are sung." : m.caption === "line" ? "One line for the whole edit." : "No words on screen.") + "</p>";
         if (o.indexOf("couple") >= 0) body += '<label class="edcheck"><input type="checkbox" name="couple"' + (m.couple ? " checked" : "") + "><span>Couple only</span></label>" +
@@ -743,7 +844,7 @@
       var esx = (ov.editStyles || []).filter(function (x) { return x.key === f.editStyle; })[0];
       h += fixed("style", "Edit style", esx ? esx.short || esx.label : f.editStyle || "");
       var opts = [];
-      if (esx && (esx.options || []).indexOf("look") >= 0) opts.push(LOOKS.filter(function (l) { return l[0] === m.look; })[0][1]);
+      if (esx && (esx.options || []).indexOf("look") >= 0) opts.push(lookRow(m.look)[1]);
       if (esx && (esx.options || []).indexOf("caption") >= 0) opts.push(labelIn(ov.captions, m.caption));
       if (esx && (esx.options || []).indexOf("couple") >= 0) opts.push(m.couple ? "Couple only" : "Any scene");
       h += fixed("opts", "Options", opts.filter(Boolean).join(" · ")) + '<p class="ednote edsmall">Set in the style. Change it in Styles.</p></div>';
@@ -892,7 +993,7 @@
     }
     return '<div class="edacts one"><button type="button" class="fm-text" data-ejcancel="' + id + '">Cancel this job</button></div>' + err;
   }
-  function onlyScenes(j) { return !!(j.styles && j.styles.length && j.styles.every(function (x) { return x === "movie-dialogue" || x === "movie-glow" || x === "movie-lyric"; })); }
+  function onlyScenes(j) { return !!(j.styles && j.styles.length && j.styles.every(function (x) { return x === "movie-dialogue" || x === "movie-glow" || x === "movie-lyric" || x === "movie-retro"; })); } /* 7 Dec 2026: + Retro film */
   function songTitle(slug) {
     var s = ((state.overview && state.overview.songs) || []).filter(function (x) { return x.slug === slug; })[0];
     return s ? s.title : slug;
@@ -1585,7 +1686,7 @@
       return { key: es.key, label: es.label, short: es.short || es.label, hint: es.hint || "", options: es.options || [], styles: es.styles || [], ok: !why, why: why, soon: !!es.needsWorker && can.indexOf(es.needsWorker) < 0 };
     });
     var es = styles.filter(function (x) { return x.key === sfStyle && x.ok; })[0] || null;
-    var look = LOOKS.some(function (l) { return l[0] === sf.look; }) ? sf.look : "dialogue";
+    var look = looksFor(ov, sf.look).some(function (l) { return l[0] === sf.look; }) ? sf.look : "dialogue";
     var caps = ov.captions || [], caption = keyIn(caps, sf.caption) ? sf.caption : (caps[0] && caps[0].key) || "lyrics";
     var name = String(sf.name || "").replace(/\s+/g, " ").trim();
     var threshold = clampThr(sf.threshold, su.defaultThreshold == null ? 5 : su.defaultThreshold);
@@ -1650,7 +1751,7 @@
     }).join("") + "</div>";
     if (m.es) {
       var o = m.es.options;
-      if (o.indexOf("look") >= 0) h += '<p class="edlab">Look</p>' + seg("sflook", LOOKS, m.look) + '<p class="ednote edsmall">' + esc(LOOKS.filter(function (l) { return l[0] === m.look; })[0][2]) + ".</p>";
+      if (o.indexOf("look") >= 0) h += '<p class="edlab">Look</p>' + seg("sflook", looksFor(ov, m.look), m.look) + '<p class="ednote edsmall">' + esc(lookRow(m.look)[2]) + ".</p>";
       if (o.indexOf("caption") >= 0) h += '<p class="edlab">Captions</p>' + seg("sfcaption", (ov.captions || []).map(function (c) { return [c.key, c.label]; }), m.caption);
       if (o.indexOf("couple") >= 0) h += '<label class="edcheck"><input type="checkbox" name="sfcouple"' + (m.couple ? " checked" : "") + "><span>Couple only</span></label>";
     }
@@ -2176,7 +2277,7 @@
     }, function () { return failed("No connection. Nothing changed."); });
   }
   function approveAll() {
-    var list = (state.review || []).filter(function (it) { return !state.decided[it.id]; }).slice(0, state.shown);
+    var list = onScreen();
     state.busy = true; state.allArm = 0;
     list.forEach(function (it) { mark(it.id, "approve"); });
     var btn = document.querySelector("#editsBody [data-eallyes]");
@@ -2190,7 +2291,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]," +
       "[data-pgopen],[data-pgedit],[data-pgadd],[data-pgaddmode],[data-pgpost],[data-pgpostno],[data-pggive],[data-accretire],[data-accretireyes],[data-accretireno],[data-accback],[data-sthr]");
     if (!t) return;
@@ -2314,6 +2415,7 @@
     if (t.hasAttribute("data-ejkeep")) { state.jcancel = ""; state.jerr = null; drawJobs(); return; }
     if (t.hasAttribute("data-ejyes")) { cancelJob(t.getAttribute("data-ejyes")); return; }
     if (t.hasAttribute("data-emore")) { state.shown += 12; draw(); return; }
+    if (t.hasAttribute("data-egenre")) { tap(); setGenre(t.getAttribute("data-egenre")); return; }
     if (t.hasAttribute("data-enew")) {
       if (!state.fresh) return;
       /* the new list, plus any card decided a moment ago (it keeps its Undo while it can) */
@@ -2561,6 +2663,8 @@
     jobsHtml: function (ov) { state.overview = ov; return jobsHtml(ov); },
     makeAgain: makeAgain,
     /* 5 Dec 2026 (style banks), for tests/edits-banks-page.test.mjs */
+    /* 7 Dec 2026 (Review by genre), for tests/edits-review-genre.test.mjs */
+    reviewByGenre: reviewByGenre, genreOf: genreOf, reviewList: reviewList, onScreen: onScreen, setGenre: setGenre,
     topHtml: topHtml, reviewCard: card, allHtml: allHtml, bankList: bankList, pagesFor: pagesFor, pageFor: pageFor, poster: poster,
     readyHtml: function (posts) { if (posts !== undefined) state.posts = posts; return readyHtml(); },
     waitingHtml: function (posts) { if (posts !== undefined) state.posts = posts; return waitingHtml(); },

@@ -19,10 +19,32 @@ export const SONG_MOODS = {
   touchme: ["heartbreak", "sensual"],
 };
 
+/* 7 Dec 2026 (Luke rejected 10 of 12 Love You dialogue edits: "use touch me for romantics"): an edit style may narrow a
+   song's moods further. Dialogue scenes take Love You with Sexy only; Sensual and Heartbreak dialogue scenes are Touch
+   Me's. Make (the overview's editStyles carry it), validateJob and the job's stamped songMoods all read this. Other edit
+   styles keep the song's own moods. */
+export const STYLE_SONG_MOODS = {
+  dialogue: { loveyou: ["sexy"] },
+};
+export const STYLE_SONG_RULES = {
+  dialogue: "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)",
+};
+
 const own = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);
 
 /* the song's moods (a copy), [] for a song with no entry */
 export function songMoods(slug) { return own(SONG_MOODS, slug) ? SONG_MOODS[slug].slice() : []; }
+/* the song's moods for one edit style (7 Dec 2026): the style's narrower list when it has one for that song */
+export function songMoodsFor(slug, editStyle) {
+  const per = own(STYLE_SONG_MOODS, editStyle) ? STYLE_SONG_MOODS[editStyle] : null;
+  return per && own(per, slug) ? per[slug].filter((m) => songMoods(slug).includes(m)) : songMoods(slug);
+}
+/* the edit style's own refusal (7 Dec 2026), "" when the style doesn't narrow that song or the mood is fine */
+export function styleSongRefusal(slug, editStyle, mood) {
+  const per = own(STYLE_SONG_MOODS, editStyle) ? STYLE_SONG_MOODS[editStyle] : null;
+  if (!per || !own(per, slug) || songMoodsFor(slug, editStyle).includes(mood)) return "";
+  return STYLE_SONG_RULES[editStyle] + ".";
+}
 export function moodFits(slug, mood) { return songMoods(slug).includes(mood); }
 
 /* "sensual or sexy only" / "no moods set yet" (the grey song's reason on Make) */
