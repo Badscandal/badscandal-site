@@ -485,6 +485,19 @@ function genreBlock(g, aliases, releases, spend, stats, trends, today) {
     },
   };
 }
+/* 6 Dec 2026 (Social Farm UI overhaul; review A1): the Farm's Needs you header said "0 need you · nothing at risk" above
+   a card held for the morning and a list of accounts in trouble. It now counts everything it shows: the cards that need
+   Luke now, the ones held for 08:00 and the account lines. count is the same number, for the page's own total. Label keeps
+   the shared header. */
+export function farmNeeds(auto, needs) {
+  const a = auto || { needsYou: [], held: [] };
+  /* fix round (same day, review re-check #12): the cards held for 08:00 are said apart ("4 need you · 1 waits for
+     08:00"); they are only shown (and counted) when the page is quiet, as the page shows them */
+  const held = a.quiet ? (a.held || []).length : 0;
+  const now = (a.needsYou || []).length + (needs || []).length;
+  const count = now + held;
+  return { ...a, count, header: `${now} need you${held ? ` · ${held} ${held === 1 ? "waits" : "wait"} for 08:00` : ""} · ${a.money || "nothing at risk"}` };
+}
 export async function view(store, now, which) {
   const ws = low(which);
   if (!WORKSPACES.includes(ws)) fail("Workspace must be badscandal, farm or label.");
@@ -494,7 +507,7 @@ export async function view(store, now, which) {
     const [accounts, posts] = await Promise.all([readList(store, KEY.accounts), readList(store, KEY.posts)]);
     const needs = [];
     for (const a of accounts) if (a.status === "restricted" || a.status === "banned") needs.push({ id: a.id, text: `@${a.handle} on ${a.platform} is ${a.status}.` });
-    return { ok: true, workspace: "farm", note: FARM_NOTE, needs, auto: await C.workspaceNeeds(store, now, "farm"), numbers: { accounts: accounts.length, posts: posts.length, views: posts.reduce((n, p) => n + (p.views || 0), 0) },
+    return { ok: true, workspace: "farm", note: FARM_NOTE, needs, auto: farmNeeds(await C.workspaceNeeds(store, now, "farm"), needs), numbers: { accounts: accounts.length, posts: posts.length, views: posts.reduce((n, p) => n + (p.views || 0), 0) },
       team: [{ name: "Steve", role: "Records Instagram pages" }, { name: "Kevin", role: "Records TikTok pages" }, { name: "Laura", role: "Records YouTube pages" }, { name: "Nova", role: "Can record any farm page" }],
       accounts, posts: posts.slice(0, 40), rollups: rollups(accounts, posts),
       recording: "This only records a page that already exists. HQ does not create accounts, log in, post, or invent engagement." };
@@ -527,7 +540,7 @@ export function sampleWorkspace(which, now) {
   now = Number.isFinite(now) ? now : Date.now();
   const farmCard = { id: "kfarmsample", version: 1, kind: "other", owner: "Nova", status: "open", waitingOn: "luke", workspace: "farm", moneyAtRisk: false, text: "Confirm the sample farm page is only a record.", preview: "Confirm the sample farm page is only a record.", createdAt: "2026-11-18T12:00:00Z" };
   const labelCard = { id: "klabelsample", version: 1, kind: "other", owner: "Nova", status: "open", waitingOn: "luke", workspace: "label", moneyAtRisk: false, text: "Order the Easy Song licence for Northwind Cover. HQ does not take payment.", preview: "Order the Easy Song licence for Northwind Cover.", createdAt: "2026-11-18T12:00:00Z" };
-  if (ws === "farm") return { ok: true, sample: true, workspace: "farm", note: FARM_NOTE, needs: [], auto: C.workspaceNeedsFrom([farmCard, labelCard], false, now, "farm"), numbers: { accounts: 1, posts: 1, views: 1200 },
+  if (ws === "farm") return { ok: true, sample: true, workspace: "farm", note: FARM_NOTE, needs: [], auto: farmNeeds(C.workspaceNeedsFrom([farmCard, labelCard], false, now, "farm"), []), numbers: { accounts: 1, posts: 1, views: 1200 },
     team: [{ name: "Steve", role: "Records Instagram pages" }],
     accounts: [{ id: "fa-sample", platform: "TikTok", handle: "northwind.wav", niche: "covers", songs: ["Northwind"], owner: "Nova", status: "active", created: "2026-11-01" }],
     posts: [{ id: "fp-sample", handle: "northwind.wav", platform: "TikTok", date: "2026-11-02", song: "Northwind", contentType: "clip", views: 1200, likes: 40, shares: 3, saves: 5, follows: 2, link: "https://example.com/farm" }],

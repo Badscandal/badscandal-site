@@ -50,25 +50,55 @@ const OV = () => ({ ...Sample.sampleOverview(NOW), drive: { ok: true }, mode: "m
 const POSTS = () => clone(Sample.samplePosts(NOW));
 
 /* ---------- P1: tabs, low stock, the remembered tab ---------- */
-test("tabs: Review · Ready to post · Posted · Make · Jobs · Set up; Posted's red count is the red items; each low style says so with Make more", () => {
+/* 6 Dec 2026 (Social Farm UI overhaul): intended change. The six tabs are the Farm's bar (hq.html #farmNav: Today · Review ·
+   Post · Make · Pages; tests/edits.test.mjs); Post's parts carry the counts: Ready 10, Waiting 7 in red (3 overdue). The
+   low-stock line is on Make and Post › Ready only. */
+test("Post: Ready · Waiting · Done with their counts (overdue is a red dot on Waiting's number); each low style says so with Make more, on Make only", () => {
   const { P } = page();
   P.readyHtml(POSTS());
   P.trackingHtml(clone(Sample.sampleTracking(NOW)));
+  P.state().sub = "post"; P.state().post = "ready";
   const top = P.topHtml();
-  const tabs = [...top.matchAll(/data-esub="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tabs, ["review", "ready", "posted", "make", "jobs", "setup"]);
-  assert.match(top, /data-esub="ready"[^>]*>Ready to post <span class="edcount">10<\/span>/, "7 + 2 + 1 unsorted ready");
+  assert.match(top, /<h1>Post<\/h1>/);
+  assert.deepEqual([...top.matchAll(/data-fpost="([a-z]+)"/g)].map((m) => m[1]), ["ready", "waiting", "done"]);
+  assert.match(top, /data-fpost="ready" aria-selected="true">Ready <span class="fmcount fmb-neu">10<\/span>/, "7 + 2 + 1 unsorted ready");
   const red = Sample.sampleTracking(NOW).counts.missing;
   assert.ok(red >= 2);
-  assert.match(top, new RegExp('data-esub="posted"[^>]*>Posted <span class="edcount red" aria-label="' + red + ' red">' + red + "</span>"));
-  assert.match(top, /class="edlowline" role="status"><span><b aria-hidden="true">⚠<\/b> Movie edits 2 is running low: 2 ready<\/span><button type="button" class="copybtn" data-elowmake="psample02">Make more<\/button>/);
-  assert.doesNotMatch(top, /Movie edits 1 is running low/, "7 ready is not under 5");
+  /* 6 Dec 2026 (fix round): intended, Waiting's number is neutral like everywhere; overdue is a red dot said in its label;
+     the low line is on Make only (Today says it in Needs you, Ready's bank chip says low) */
+  assert.match(top, new RegExp('data-fpost="waiting" aria-selected="false">Waiting <span class="fmcount fmb-neu fm-late" aria-label="7 waiting, ' + red + ' overdue">7</span>'));
+  assert.doesNotMatch(top, /edlowline/);
+  P.state().sub = "make";
+  assert.match(P.topHtml(), /class="edlowline" role="status"><span><b aria-hidden="true">⚠<\/b> Movie edits 2 is running low: 2 ready<\/span><button type="button" class="copybtn" data-elowmake="psample02">Make more<\/button>/);
+  assert.doesNotMatch(P.topHtml(), /Movie edits 1 is running low/, "7 ready is not under 5");
+  for (const [sub, post] of [["post", "ready"], ["review", "ready"], ["post", "waiting"], ["post", "done"], ["pages", "ready"], ["today", "ready"]]) {
+    P.state().sub = sub; P.state().post = post;
+    assert.doesNotMatch(P.topHtml(), /edlowline/, sub + " " + post);
+  }
+  P.state().sub = "make";
+  assert.match(P.topHtml(), /edlowline/);
 });
 
-test("the remembered tab: Posted and Set up come back after a reload (an unknown one opens Review)", () => {
-  assert.equal(page({ ls: { bs_hq_editstab: "posted" } }).P.state().sub, "posted");
-  assert.equal(page({ ls: { bs_hq_editstab: "setup" } }).P.state().sub, "setup");
-  assert.equal(page({ ls: { bs_hq_editstab: "stock" } }).P.state().sub, "review");
+/* 6 Dec 2026 (Social Farm UI overhaul): intended change. The area is remembered; an old saved tab opens its new place,
+   the old Farm side opens Today, nothing saved or something unknown opens Today. */
+test("the remembered place: old tabs open their new place (Posted -> Post › Done, Set up -> Pages, Jobs -> Make), Farm -> Today", () => {
+  const at = (ls) => { const st = page({ ls }).P.state(); return st.sub + (st.sub === "post" ? "/" + st.post : ""); };
+  assert.equal(at({ bs_hq_editstab: "posted" }), "post/done");
+  assert.equal(at({ bs_hq_editstab: "ready" }), "post/ready");
+  assert.equal(at({ bs_hq_editstab: "setup" }), "pages");
+  assert.equal(at({ bs_hq_editstab: "jobs" }), "make");
+  assert.equal(at({ bs_hq_editstab: "review" }), "review");
+  assert.equal(at({ bs_hq_editstab: "make" }), "make");
+  assert.equal(at({ bs_hq_editstab: "review", bs_hq_farmtab: "farm" }), "today", "the Farm side was the last one shown");
+  assert.equal(at({ bs_hq_editstab: "stock" }), "today");
+  assert.equal(at({}), "today");
+  assert.equal(at({ bs_hq_editstab: "post", bs_hq_posttab: "waiting" }), "post/waiting");
+  /* going somewhere keeps it, and the old Farm flag no longer wins */
+  const p = page({ ls: { bs_hq_farmtab: "farm" } });
+  p.P.setArea("post", "done");
+  assert.deepEqual([p.mem.bs_hq_editstab, p.mem.bs_hq_posttab, p.mem.bs_hq_farmtab], ["post", "done", "edits"]);
+  p.P.setArea("setup");
+  assert.equal(p.P.state().sub, "pages", "an old name still finds its place");
 });
 
 /* ---------- P2: Make starts from a style ---------- */
@@ -77,8 +107,8 @@ test("Make: 'Which style are you filling?' first (name, what it is, N ready, low
   const html = P.makeHtml(OV(), {});
   const at = (k) => html.indexOf('data-mksec="' + k + '"');
   assert.ok(at("preset") >= 0 && at("preset") < at("song") && at("song") < at("n"), "style, then song, then How many");
-  assert.match(html, /Which style are you filling\?/);
-  assert.match(html, /name="preset" value="psample01"[\s\S]*?<b>Movie edits 1<\/b><small>Dialogue scene · Heartbreak · Romance · Dialogue scene · Couple only<\/small><span class="edready">7 ready<\/span>/);
+  assert.match(html, /<span class="edst">Style<\/span>/); /* 6 Dec 2026 (Social Farm UI overhaul): intended, it asked "Which style are you filling?" */
+  assert.match(html, /name="preset" value="psample01"[\s\S]*?<b>Movie edits 1<\/b><small>Dialogue scene · Heartbreak · Romance · Couple only<\/small><span class="edready">7 ready<\/span>/);
   assert.match(html, /<b>Movie edits 2<\/b>[\s\S]*?2 ready <i class="edlowpill">low<\/i>/);
   assert.doesNotMatch(html, /Movie edits 3/, "retired");
   assert.doesNotMatch(html, /name="mood"/, "the mood comes from the style");
@@ -140,12 +170,13 @@ test("Make: a style whose edit style the Mac can't make yet says so and can't be
 test("Review: a card's line starts with its style in brackets ([Unsorted] for an edit from before styles); Jobs: [Style] before the line, nothing for an old job", () => {
   const { P } = page();
   const items = Sample.sampleReview(NOW);
-  assert.match(P.reviewCard(items[0]), /<p class="edline"><b class="edtag">\[Movie edits 1\]<\/b> /);
-  assert.match(P.reviewCard(items[1]), /<p class="edline"><b class="edtag">\[Movie edits 2\]<\/b> /);
-  assert.match(P.reviewCard(items[2]), /<p class="edline"><b class="edtag">\[Unsorted\]<\/b> /);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the style is a pill without brackets; no style yet says so */
+  assert.match(P.reviewCard(items[0]), /<p class="edline"><b class="edtag">Movie edits 1<\/b> /);
+  assert.match(P.reviewCard(items[1]), /<p class="edline"><b class="edtag">Movie edits 2<\/b> /);
+  assert.match(P.reviewCard(items[2]), /<p class="edline"><b class="edtag is-none">No style yet<\/b> /);
   const html = P.jobsHtml(OV());
-  assert.match(html, /<b class="edtag">\[Movie edits 1\]<\/b> Touch Me/);
-  assert.match(html, /<b class="edtag">\[Movie edits 2\]<\/b> Touch Me/);
+  assert.match(html, /<b class="edtag">Movie edits 1<\/b> Touch Me/);
+  assert.match(html, /<b class="edtag">Movie edits 2<\/b> Touch Me/);
   const old = html.split("<article").find((a) => /Me Dá Seu Body|medaseubody/.test(a));
   assert.ok(old && !/edtag/.test(old), "a job from before styles has no tag");
 });
@@ -175,7 +206,12 @@ test("Ready to post: one bank chip per style with its count and a low mark; Unso
    the device (bs_hq_poster). GET posts says who that is (me); without it the page's own login line (HQ.me). */
 test("Posting as: the logged-in person (GET posts' me, else HQ.me); no choice, nothing kept on the device", () => {
   const a = page();
-  assert.equal(a.P.readyHtml({ ...POSTS(), me: "Lilian" }).includes('<p class="edposter edwho">Posting as <b>Lilian</b></p>'), true);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, "Posting as" is said once, under Today's title (it floated
+     between the bank chips and the list) */
+  a.P.readyHtml({ ...POSTS(), me: "Lilian" });
+  a.P.state().sub = "today";
+  assert.equal(a.P.topHtml().includes('<p class="vsub">Posting as <b>Lilian</b></p>'), true);
+  assert.doesNotMatch(a.P.readyHtml(), /Posting as/);
   assert.equal(a.P.poster(), "Lilian");
   assert.doesNotMatch(a.P.readyHtml(), /data-pposter|Who is posting/);
   assert.equal(a.P.setPoster, undefined, "nothing to pick");
@@ -183,7 +219,8 @@ test("Posting as: the logged-in person (GET posts' me, else HQ.me); no choice, n
   const b = page();
   b.P.readyHtml(POSTS());
   assert.equal(b.P.poster(), "", "not known yet: no line");
-  assert.doesNotMatch(b.P.readyHtml(), /Posting as/);
+  b.P.state().sub = "today";
+  assert.doesNotMatch(b.P.topHtml(), /Posting as/);
 });
 
 test("the page an edit is for: only live pages of its style's family (never another family's); picked for you when there is one", () => {
@@ -224,8 +261,10 @@ test("Take: posts {name, page}; the edit leaves the bank and the download starts
   /* 5 Dec 2026 (hold until posted everywhere): the section is "Taken, waiting to be posted" and holds every taken edit
      (the sample has seven held, so eight with this one; review 5 Dec 2026: the held cards are Posted's held items now);
      it was "Taken, not saved yet · 2" */
-  assert.match(P.readyHtml(), /Taken, waiting to be posted · 8/);
-  assert.match(P.readyHtml(), /Downloading… 0 of 9/);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the held list is folded under the bank as "Waiting to be posted" */
+  assert.match(P.waitingHtml(), /Waiting to be posted · 8/);
+  assert.match(P.waitingHtml(), /Downloading… 0 of 9/);
+  assert.equal(P.state().post, "waiting", "the page follows the edit to Post › Waiting");
 });
 
 /* 5 Dec 2026 (stage A1): "nobody picked as poster" is gone (the login is the poster); no page is still refused */
@@ -268,11 +307,14 @@ test("Take: someone was faster (409 taken) -> the card goes with their sentence;
    marked saved with its Undo and stays until the edit is posted everywhere */
 test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no download needed), Download again, Put it back (asks first, then posts/putback)", async () => {
   const { P, posts } = page({ answer: (url) => (url.includes("confirm") ? { s: 200, j: { ok: true, undoUntil: Date.now() + 120000 } } : { s: 200, j: { ok: true } }) });
-  const html = P.readyHtml(POSTS());
+/* 6 Dec 2026 (Social Farm UI overhaul): intended change, the held edits are Post › Waiting (they were above the bank in Ready to post) */
+  const html = P.waitingHtml(POSTS());
   const at = html.indexOf('id="post-touchme__movie-dialogue__s940"');
   const card = html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
-  assert.match(card, /<b class="edtag">\[Movie edits 1\]<\/b> Lilian · Second Sample Page · \d+ h ago/);
-  assert.match(card, /data-pyes="touchme__movie-dialogue__s940">Saved to your phone\? Yes</);
+  assert.match(card, /<b class="edtag">Movie edits 1<\/b> Lilian · Second Sample Page · \d+ h ago/);
+  /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended change, "is it saved?" is a quiet question at the end, and
+     Mark posted is the filled button */
+  assert.match(card, /<p class="edsavedq">Is it saved on your phone\? <button type="button" class="fm-text" data-pyes="touchme__movie-dialogue__s940">Yes, it's saved</);
   assert.match(card, /data-pdl="touchme__movie-dialogue__s940">Download again</);
   assert.match(card, /data-pback="touchme__movie-dialogue__s940">Put it back</);
   P.confirmSaved("touchme__movie-dialogue__s940");
@@ -280,7 +322,7 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   assert.deepEqual(posts[0], { url: "/api/edits/posts/confirm", body: { name: "touchme__movie-dialogue__s940" } });
   /* 5 Dec 2026: still on the page, marked saved, with its Undo (it was hidden behind a "Saved" note) */
   assert.equal(P.state().dl["touchme__movie-dialogue__s940"], undefined);
-  const after = P.readyHtml(), at2 = after.indexOf('id="post-touchme__movie-dialogue__s940"');
+  const after = P.waitingHtml(), at2 = after.indexOf('id="post-touchme__movie-dialogue__s940"');
   const card2 = after.slice(after.lastIndexOf("<article", at2), after.indexOf("</article>", at2));
   assert.match(card2, /✓ Saved to a phone/);
   assert.match(card2, /data-pundo="touchme__movie-dialogue__s940">Undo "Saved"</);
@@ -288,9 +330,9 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   assert.match(card2, /data-pdl="touchme__movie-dialogue__s940">Download again</, "still downloadable");
   /* put back asks first, in place */
   const b = page();
-  b.P.readyHtml(POSTS());
+  b.P.waitingHtml(POSTS());
   b.P.state().pbArm = "touchme__movie-dialogue__s940";
-  assert.match(b.P.readyHtml(), /Put it back in Movie edits 1\? Anyone can take it again\.[\s\S]*data-pbackyes="touchme__movie-dialogue__s940"/);
+  assert.match(b.P.waitingHtml(), /Put it back in Movie edits 1\? Anyone can take it again\.[\s\S]*data-pbackyes="touchme__movie-dialogue__s940"/);
   await b.P.putBack("touchme__movie-dialogue__s940");
   assert.deepEqual(b.posts[0], { url: "/api/edits/posts/putback", body: { name: "touchme__movie-dialogue__s940" } });
 });
@@ -315,7 +357,7 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
   const html = P.trackingHtml(t);
   assert.match(html, /<h3>Sample Fan Page<\/h3><p class="dmeta">TikTok @example_page · Instagram @example_page · run by Luke<\/p>/);
   /* 5 Dec 2026 (warming up): the sample's second page has an Instagram still warming up (it had no Instagram) */
-  assert.match(html, /<h3>Second Sample Page<\/h3><p class="dmeta">TikTok @example_page_two · Instagram @example_page_two · Instagram warming up · run by Lilian<\/p>/);
+  assert.match(html, /<h3>Second Sample Page<\/h3><p class="dmeta">TikTok @example_page_two · Instagram @example_page_two · Instagram not ready for posts yet · run by Lilian<\/p>/); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.match(html, /Old Sample Page <span class="edret">retired<\/span>[\s\S]*?No handle yet/);
   assert.match(html, /Kevin checked TikTok today \d\d:\d\d: matched a video · Steve checked Instagram (today \d\d:\d\d|yesterday): nothing posted/);
   for (const s of ["downloaded", "posted", "day", "missing", "nohandle"]) assert.match(html, new RegExp('class="edtrk s-' + s + '"'), s);
@@ -350,17 +392,19 @@ test("Posted: no page yet -> Set up; a page with no takes says so", () => {
 test("Set up: styles by family (what it is, N ready, Low under N, low mark; retired folded with Bring back); pages (handles, run by); New style / New page", () => {
   const { P } = page();
   const html = P.setupHtml(clone(Sample.sampleSetup()), OV());
-  assert.match(html, /<h3>Styles<\/h3>/);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended, no "Styles" / "Pages" titles inside Pages' own sections, and a
+     family with no style yet is one folded line with its + New style */
+  assert.doesNotMatch(html, /<h3>(Styles|Pages)<\/h3>/);
   assert.match(html, /<h4 class="edfam">Movie edits<\/h4>/);
-  assert.match(html, /<b>Movie edits 1<\/b><\/p><p class="edsul">Dialogue scene · Heartbreak · Romance · Dialogue scene · Couple only<\/p><p class="dmeta">7 ready · Low under 5<\/p>/);
+  assert.match(html, /<details class="fold edfamempty"><summary>[^<]+ · no style yet<\/summary><button type="button" class="copybtn edadd" data-sunew="s:[a-z-]+">\+ New [^<]+ style<\/button><\/details>/);
+  assert.match(html, /<b>Movie edits 1<\/b><\/p><p class="edsul">Dialogue scene · Heartbreak · Romance · Couple only<\/p><p class="dmeta">7 ready · Low under 5<\/p>/);
   assert.match(html, /<b>Movie edits 2<\/b><i class="edlowpill">low<\/i>/);
   assert.match(html, /Retired styles · 1<\/summary>[\s\S]*Movie edits 3[\s\S]*data-suback="s:psample03">Bring back/);
   assert.match(html, /data-suedit="s:psample01">Edit<[\s\S]*?data-suretire="s:psample01">Retire</);
   assert.match(html, /data-sunew="s:movie">\+ New style/);
-  assert.match(html, /<h3>Pages<\/h3>/);
   assert.match(html, /<b>Sample Fan Page<\/b><span class="edfamtag">Movie edits<\/span><\/p><p class="edsul">TikTok @example_page · Instagram @example_page<\/p><p class="dmeta">Run by Luke<\/p>/);
   /* 5 Dec 2026 (warming up): it was "TikTok @example_page_two · No Instagram" */
-  assert.match(html, /<b>Second Sample Page<\/b>[\s\S]*?TikTok @example_page_two · Instagram @example_page_two · warming up/);
+  assert.match(html, /<b>Second Sample Page<\/b>[\s\S]*?TikTok @example_page_two · Instagram @example_page_two · not ready for posts yet/); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.match(html, /Retired pages · 1<\/summary>[\s\S]*Old Sample Page[\s\S]*data-suback="p:pgsample03"/);
   assert.match(html, /data-sunew="p:movie">\+ New page/);
 });
@@ -423,9 +467,12 @@ test("Set up: saving posts presets / pages; retire and bring back post the retir
 const cardOf = (html, id) => { const at = html.indexOf('id="post-' + id + '"'); return html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at)); };
 test("held cards: each says where it was seen; posted on Instagram waiting for TikTok keeps Download again and offers Mark posted on TikTok but no Put back; saved shows ✓ and no Yes; red is red", () => {
   const { P } = page();
-  const html = P.readyHtml(POSTS());
+/* 6 Dec 2026 (Social Farm UI overhaul): intended change, the held edits are Post › Waiting (they were above the bank in Ready to post) */
+  const html = P.waitingHtml(POSTS());
   /* review, 5 Dec 2026: the held cards are the same made-up edits as Posted's held items (seven; it was four) */
-  assert.match(html, /Taken, waiting to be posted · 7/);
+  assert.match(html, /Waiting to be posted · 7/);
+  assert.doesNotMatch(P.readyHtml(), /edtakenc/, "Ready shows the bank only");
+  assert.ok(html.indexOf("medaseubody__movie-dialogue__s945") < html.indexOf("touchme__movie-dialogue__s941"), "red ones first");
   assert.match(html, /stays here to download again until it is posted on every platform/);
   const ig = cardOf(html, "touchme__movie-dialogue__s941");
   assert.match(ig, /class="edheld s-waiting">Posted on Instagram · waiting for TikTok</);
@@ -456,20 +503,20 @@ test("held cards: each says where it was seen; posted on Instagram waiting for T
 
 test("Mark posted asks first in place (Not yet cancels), then posts posts/posted {name, platform} and reloads; a refusal says the server's sentence; the sample saves nothing", async () => {
   const { P, posts } = page({ answer: (url) => (url === "/api/edits/posts/posted" ? { s: 200, j: { ok: true, id: "touchme__movie-dialogue__s941", platform: "tiktok", everywhere: true } } : { s: 200, j: { ok: true } }) });
-  P.readyHtml(POSTS());
+  P.waitingHtml(POSTS());
   P.state().markArm = "touchme__movie-dialogue__s941|tiktok";
-  const ask = cardOf(P.readyHtml(), "touchme__movie-dialogue__s941");
-  assert.match(ask, /Mark as posted on TikTok\? HQ moves it to 3 Used once every platform is posted\./);
+  const ask = cardOf(P.waitingHtml(), "touchme__movie-dialogue__s941");
+  assert.match(ask, /Mark as posted on TikTok\? It leaves HQ once every platform is posted\./ /* 6 Dec 2026 (UI overhaul): intended, no Drive folder names */);
   assert.match(ask, /data-pmarkyes="touchme__movie-dialogue__s941\|tiktok">Mark posted</);
   assert.match(ask, /data-pmarkno="1">Not yet</);
   assert.equal(await P.markPosted("touchme__movie-dialogue__s941|tiktok"), true);
   assert.deepEqual(posts[0], { url: "/api/edits/posts/posted", body: { name: "touchme__movie-dialogue__s941", platform: "tiktok" } });
   assert.equal(P.state().markArm, "");
   const no = page({ answer: () => ({ s: 400, j: { error: "This edit doesn't wait for TikTok: only Instagram.", code: "platform" } }) });
-  no.P.readyHtml(POSTS());
+  no.P.waitingHtml(POSTS());
   assert.equal(await no.P.markPosted("touchme__movie-dialogue__s941|tiktok"), false);
   const s = page({ sample: true });
-  s.P.readyHtml(POSTS());
+  s.P.waitingHtml(POSTS());
   assert.equal(await s.P.markPosted("touchme__movie-dialogue__s941|tiktok"), false);
   assert.equal(s.posts.length, 0);
 });
@@ -479,7 +526,7 @@ test("Posted: a held item offers Mark posted on each platform not posted yet and
   const t = clone(Sample.sampleTracking(NOW));
   const html = P.trackingHtml(t);
   assert.match(html, /held in HQ until it's posted everywhere/);
-  assert.match(html, /posted everywhere, moved to 3 Used/);
+  assert.match(html, /· posted everywhere</); /* 6 Dec 2026 (UI overhaul): intended, no Drive folder names ("moved to 3 Used") */
   const marks = t.pages.flatMap((pg) => pg.items).reduce((n, it) => n + (it.markable || []).length, 0);
   assert.ok(marks >= 1);
   assert.equal((html.match(/data-pmark="/g) || []).length, marks);
@@ -494,14 +541,14 @@ test("warming up: Set up's page form has the checkbox under each handle; ticking
   assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_tiktok"><span>Still warming up: not posting here yet<\/span><\/label>/);
   assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_instagram" checked><span>Still warming up: not posting here yet<\/span><\/label>/);
   assert.deepEqual(clone(P.pageBody({ family: "movie", name: "x", tiktok: "example_warm", instagram: "", warming: ["tiktok", "instagram"] })).warming, ["tiktok"]);
-  assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "example_warm", warming: ["tiktok"] }), "Post on Instagram only: TikTok is warming up.");
-  assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "", warming: ["tiktok"] }), "TikTok is warming up: nothing to post there yet.");
+  assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "example_warm", warming: ["tiktok"] }), "Post on Instagram only: TikTok isn't ready for posts yet."); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
+  assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "", warming: ["tiktok"] }), "TikTok isn't ready for posts yet: nothing to post there.");
   assert.equal(P.warmNote({ tiktok: "example_page", instagram: "", warming: [] }), "");
   /* the take: the note under the page picked */
   const p = POSTS();
   const it = p.items.find((x) => x.presetId === "psample01");
   P.state().pick[it.id] = "pgsample02";
-  assert.match(P.readyHtml(p), /class="ednote edsmall edwarmnote">Post on TikTok only: Instagram is warming up\.</);
+  assert.match(P.readyHtml(p), /class="ednote edsmall edwarmnote">Post on TikTok only: Instagram isn&#39;t ready for posts yet\.</);
 });
 
 /* ---------- the look ---------- */
@@ -517,4 +564,71 @@ test("css: the new Edits parts keep HQ's rules: nothing under 13 px, 44 px taps 
   assert.match(block, /\.edtrk\.s-day::before\{background:#86efac/);
   assert.match(block, /\.edtrk\.s-missing::before\{background:var\(--red\)/);
   assert.doesNotMatch(block, /prefers-reduced-motion/, "HQ has no reduced-motion rule");
+});
+
+
+/* ---------- 6 Dec 2026 (Social Farm UI overhaul): Jobs in order, only the real running one looks running, Make again ---------- */
+const JOBS_OV = (o = {}) => ({ mode: "mac", worker: { online: true, job: "jrun" }, songs: [], presets: [{ id: "psample01", name: "Movie edits 1" }, { id: "pold", name: "Old style", retired: true }],
+  jobs: [
+    { id: "jdone", state: "done", words: "Done: 3 edits", song: "s1", n: 3, lang: "en", createdAt: 1 },
+    { id: "jfail", state: "failed", words: "Failed: made-up reason", song: "s1", n: 4, lang: "en", model: "opus5", presetId: "psample01", createdAt: 2 },
+    { id: "jclaim", state: "claimed", words: "Mac mini picked it up", song: "s1", n: 2, lang: "en", createdAt: 3 },
+    { id: "jrun", state: "rendering", words: "Mac mini working: 1 of 2", song: "s1", n: 2, lang: "en", createdAt: 4 },
+    { id: "jgone", state: "cancelled", words: "Cancelled", song: "s1", n: 2, lang: "en", createdAt: 5 },
+    { id: "jfail2", state: "failed", words: "Failed: another made-up reason", song: "s1", n: 2, lang: "en", presetId: "pold", createdAt: 6 },
+  ], ...o });
+test("Jobs: running, waiting, failed, then the finished ones folded; only the job the Mac mini is on looks running", () => {
+  const { P } = page();
+  const html = P.jobsHtml(JOBS_OV());
+  const order = ["jrun", "jclaim", "jfail", "jfail2"].map((id) => html.indexOf(id === "jrun" ? "Mac mini working: 1 of 2" : id === "jclaim" ? "Mac mini picked it up" : id === "jfail" ? "Failed: made-up reason" : "Failed: another"));
+  assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), "running, waiting, failed");
+  const fold = html.indexOf('<details class="fold fmfin"');
+  assert.ok(fold > order[3], "finished after the failed ones");
+  assert.match(html.slice(fold), /<summary>Finished · 2<\/summary>[\s\S]*Done: 3 edits[\s\S]*Cancelled/);
+  assert.equal((html.match(/class="wscard edjob run"/g) || []).length, 1, "one running job");
+  assert.match(html, /class="wscard edjob run" id="job-jrun"><p class="edjhead"><span class="fmpill s-acc">Running<\/span><span class="edjw">Mac mini working: 1 of 2/);
+  /* fix round: the pill matches the words */
+  assert.match(html, /class="wscard edjob wait" id="job-jclaim"><p class="edjhead"><span class="fmpill ">Picked up<\/span><span class="edjw">Mac mini picked it up/, "claimed, but the Mac isn't on it");
+  /* the Mac mini offline: nothing looks running */
+  assert.doesNotMatch(P.jobsHtml(JOBS_OV({ worker: { online: false, job: "jrun" } })), /edjob run/);
+  /* the cloud: a claimed or rendering job is running */
+  assert.equal((P.jobsHtml(JOBS_OV({ mode: "cloud", worker: null })).match(/edjob run/g) || []).length, 2);
+});
+
+test("Jobs: Make again on a failed job from a live style posts Make's own call (style, song, number, language, model)", async () => {
+  const { P, posts } = page({ answer: () => ({ s: 200, j: { ok: true, job: { id: "jnew", state: "waiting", words: "Waiting for the Mac mini", song: "s1", n: 4, lang: "en", createdAt: 7 } } }) });
+  const ov = JOBS_OV(), html = P.jobsHtml(ov);
+  assert.match(html, /data-ejagain="jfail">Make again</);
+  assert.doesNotMatch(html, /data-ejagain="jfail2"/, "its style is retired");
+  assert.doesNotMatch(html, /data-ejagain="j(done|run|claim|gone)"/);
+  assert.equal(await P.makeAgain("jfail"), true);
+  assert.deepEqual(posts[0], { url: "/api/edits/jobs", body: { preset: "psample01", song: "s1", n: 4, lang: "en", model: "opus5" } });
+  assert.equal(P.state().overview.jobs[0].id, "jnew", "the new job is listed");
+  assert.equal(await P.makeAgain("jfail2"), false);
+  assert.equal(posts.length, 1, "nothing asked for a retired style");
+  const s = page({ sample: true });
+  s.P.jobsHtml(JOBS_OV());
+  assert.equal(await s.P.makeAgain("jfail"), false);
+  assert.equal(s.posts.length, 0, "the sample saves nothing");
+});
+
+test("Review: Approve all asks in a row of its own (no 4 s second tap); Reject's box sends with Send reject", () => {
+  const { P } = page();
+  const items = clone(Sample.sampleReview ? Sample.sampleReview(NOW) : []);
+  P.state().review = items.length ? items : [{ id: "a1", line: "x" }, { id: "a2", line: "y" }];
+  P.state().shown = 12;
+  const n = P.state().review.length;
+  assert.match(P.allHtml(), new RegExp('<button type="button" class="copybtn edall" data-eall="1">Approve all ' + n + " on screen…</button>"));
+  P.state().allArm = 1;
+  assert.match(P.allHtml(), new RegExp('data-eallyes="1">Approve all ' + n + '</button><button type="button" class="fm-text" data-eallno="1">Cancel</button>'));
+  P.state().allArm = 0;
+  const it = P.state().review[0];
+  P.state().why = it.id;
+  const card = P.reviewCard(it);
+  assert.match(card, /class="fm-danger" data-enote="[^"]+">Send reject</);
+  assert.match(card, /placeholder="e\.g\. at 0:09 the song cuts in early"/);
+  assert.match(card, /class="fm-text" data-ecancel="1">Back</);
+  P.state().why = "";
+  P.state().decided[it.id] = { choice: "approve", undoUntil: Date.now() + 60000 };
+  assert.match(P.reviewCard(it), /<p class="edstate" role="status">✓ Approved<\/p><button type="button" class="copybtn" data-eundo="/);
 });

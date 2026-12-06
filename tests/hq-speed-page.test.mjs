@@ -275,40 +275,46 @@ test("opening in BADSCANDAL asks for no workspace and no Edits", async () => {
   assert.equal(p.api("/api/edits/").length, 0);
 });
 
-test("Social Farm on its Farm side: the workspace once (it was twice), and the Edits' list once for the red count", async () => {
+/* 6 Dec 2026 (Social Farm UI overhaul): intended change. The Farm side is Today now (bs_hq_farmtab "farm" opens it): the
+   workspace once (its Needs you), and the overview (the Mac mini), the list, Ready to post and Posted once each for its
+   tiles and the bar's counts; never the scores */
+test("Social Farm on Today (it was the Farm side): the workspace once (it was twice), the Edits' answers once each, no scores", async () => {
   const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_farmtab: "farm" }, answer: (u) => (u.startsWith("/api/staff/workspace") ? FARM : undefined) });
   const before = Date.now();
   await p.ready();
   assert.deepEqual(p.api("/api/staff/workspace"), ["/api/staff/workspace?ws=farm"]);
-  assert.deepEqual(p.api("/api/edits/"), ["/api/edits/review"], "the count on the Farm | Edits switch: not the overview, not the scores");
-  assert.match(p.el("wsBody").innerHTML, /2 accounts · 5 posts · 900 views/);
+  assert.deepEqual(p.api("/api/edits/").slice().sort(), ["/api/edits/overview", "/api/edits/posts", "/api/edits/review", "/api/edits/tracking"]);
+  assert.match(p.el("fmNeedsSlot").innerHTML, /Needs you/);
+  assert.match(p.el("fmFarmNums").innerHTML, /2 accounts · 5 posts · 900 views/, "(Pages' slot; every id exists in this made-up page)");
   /* HQ's first refresh ends: the workspace was asked for during it, so it is not asked for again */
   p.fire("hq:refreshed", { loggedIn: true, startedAt: before }); await flush();
   assert.equal(p.api("/api/staff/workspace").length, 1, "one request when HQ opens");
   /* a later refresh (the 5 minutes, the button) reads it again, quietly */
   p.fire("hq:refreshed", { loggedIn: true, startedAt: Date.now() + 1000 }); await flush();
   assert.equal(p.api("/api/staff/workspace").length, 2);
-  assert.doesNotMatch(p.el("wsBody").innerHTML, /Loading…/, "what is on the page stays while the fresh answer is on its way");
+  assert.doesNotMatch(p.el("fmNeedsSlot").innerHTML, /Loading…/, "what is on the page stays while the fresh answer is on its way");
 });
 
 /* 3 Dec 2026: + the Ready to post list, once, for the count on its tab.
    5 Dec 2026 (style banks): intended new behaviour: + Posted's answer (tracking), once, for the red count on its tab */
-test("Social Farm on its Edits side: the overview, the list, the scores, Ready to post and Posted once each (the list was asked for twice); no workspace until Farm is tapped", async () => {
-  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm" } });
+/* 6 Dec 2026 (Social Farm UI overhaul): intended, Review is an area of its own (it was the Edits side's first tab) */
+test("Social Farm on Review: the overview, the list, the scores, Ready to post and Posted once each (the list was asked for twice); no workspace until Today is opened", async () => {
+  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_editstab: "review" } });
   await p.ready();
   assert.deepEqual(p.api("/api/edits/").slice().sort(), ["/api/edits/overview", "/api/edits/posts", "/api/edits/review", "/api/edits/scores", "/api/edits/tracking"]);
   assert.equal(p.api("/api/staff/workspace").length, 0, "the Farm side is covered by the Edits");
   p.fire("hq:refreshed", { loggedIn: true, startedAt: Date.now() + 1000 }); await flush();
   assert.equal(p.api("/api/staff/workspace").length, 0, "a refresh does not ask for what is not on screen");
   assert.equal(p.api("/api/edits/review").length, 1);
-  /* the Farm side is shown: now it is asked for */
-  p.sandbox.HQEdits.state().tab = "farm"; p.sandbox.HQEdits.apply(); await flush();
+  /* Today is shown: now it is asked for */
+  p.sandbox.HQEdits.setArea("today"); await flush();
   assert.equal(p.api("/api/staff/workspace").length, 1);
 });
 
 test("while a workspace covers the tabs: the desk and the sheet at once, Instagram and the page numbers only when those two are back", async () => {
   const answers = {};
-  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm" }, answer: (u) => (u.startsWith("/api/edits/") ? undefined : new Promise((r) => { answers[u.split("?")[0]] = r; })) });
+  /* 6 Dec 2026 (UI overhaul): on Review (Today would add the Farm's own workspace answer, which is not what this is about) */
+  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_editstab: "review" }, answer: (u) => (u.startsWith("/api/edits/") ? undefined : new Promise((r) => { answers[u.split("?")[0]] = r; })) });
   await p.ready();
   const mine = () => paths(p.calls).filter((u) => !u.startsWith("/api/edits/"));
   assert.deepEqual(mine(), ["/api/staff/board", "/api/hq/data"], "the login, the red number and the app's badge still come at once");
@@ -341,7 +347,8 @@ const ITEMS = Array.from({ length: 6 }, (_, i) => ({ id: "made-up-" + i, line: "
 const video = (i) => { const v = element("v" + i); v.setAttribute("data-src", "/api/edits/preview/prev" + i); v.setAttribute("data-eid", "made-up-" + i); v.src = ""; v.played = 0; v.play = () => { v.played++; }; v.pause = () => {}; const g = v.getAttribute; v.getAttribute = (k) => (k === "src" ? (v.src || null) : g(k)); return v; };
 async function editsPage(o = {}) {
   const answers = {};
-  const p = makePage(Object.assign({ view: "today", ls: { bs_hq_ws: "farm" }, answer: (u) => new Promise((r) => { answers[u] = r; }) }, o));
+  /* 6 Dec 2026 (UI overhaul): the previews are on Review (the Farm opens on Today when nothing is saved) */
+  const p = makePage(Object.assign({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_editstab: "review" }, answer: (u) => new Promise((r) => { answers[u] = r; }) }, o));
   const vids = ITEMS.map((_, i) => video(i));
   p.el("editsBody").q["video[data-src]"] = vids;
   await p.ready();
@@ -373,10 +380,10 @@ test("a card on screen while the Edits side is NOT shown fetches nothing: the Fa
   p.sandbox.document.hidden = true; /* HQ is behind another tab */
   io.cb(on(vids[1]));
   p.sandbox.document.hidden = false;
-  p.sandbox.HQEdits.state().tab = "farm"; /* the Farm side is the one picked */
+  p.sandbox.HQEdits.state().sub = "today"; /* another area is the one picked (6 Dec 2026: it was the Farm side) */
   io.cb(on(vids[2]));
   assert.equal(vids.filter((v) => v.src).length, 0);
-  p.sandbox.HQEdits.state().tab = "edits";
+  p.sandbox.HQEdits.state().sub = "review";
   io.cb(on(vids[3]));
   assert.equal(vids[3].src, "/api/edits/preview/prev3", "shown again: the card on screen loads");
 });

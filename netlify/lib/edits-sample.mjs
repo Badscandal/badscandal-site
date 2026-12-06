@@ -46,7 +46,8 @@ export function sampleJobs(now = Date.now()) {
     j("jsample2", 40, { n: 2, total: 2, done: 0, state: "claimed", song: "medaseubody" }),
     j("jsample5", 120, { n: 3, total: 3, done: 1, state: "cancelled", worker: "mac-mini", stopping: false, edits: ["touchme__movie-dialogue__s900"] }), /* 2 Dec 2026: cancel */
     j("jsample1", 300, { n: 10, total: 10, done: 8, state: "done", error: "Made 8 of 10: two failed the checks", styles: ["movie-glow"] }),
-    j("jsample0", 1500, { n: 6, total: 6, done: 0, state: "failed", error: "After Effects didn't answer three times" }),
+    /* 6 Dec 2026 (Social Farm UI overhaul, fix round): from a live style, so the sample shows Make again */
+    j("jsample0", 1500, { n: 6, total: 6, done: 0, state: "failed", error: "After Effects didn't answer three times", presetId: SAMPLE_PRESETS[0].id }),
   ].map((x) => jobView({ ...x, minutes: macMinutes(x.n) }, { beat: sampleBeat(now), now }));
 }
 

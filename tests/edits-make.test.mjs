@@ -432,12 +432,18 @@ test("css: the Make bar sits on the bottom edge in the Farm workspace (no tab ba
   assert.match(css, /body\.ws-on \.nav\{display:none\}/);
   assert.doesNotMatch(css, /@media\(max-width:899px\)\{\.edbar\{bottom:calc\(61px/, "the 61 px lift floated the bar over nothing");
   assert.match(css, /body:not\(\.ws-on\) \.edbar\{bottom:calc\(84px \+ env\(safe-area-inset-bottom\)\)/, "where the pill nav shows, above it");
+  /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, the Farm has its own bar, so on a phone the Make bar is the
+     end of the form there (two stacked bars hid the steps) */
+  assert.match(css, /@media\(max-width:899px\)\{body\.ws-farm \.edbar\{position:static;/);
   assert.match(css, /#workspace \.edseg label\{[^}]*min-height:44px/);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, amber is the --warn token, dark amber (#92400e, about 7:1) in
+     the light scheme; the picked chip is a soft accent now (not dark), so its count is amber like the others */
   const light = css.slice(css.indexOf("@media (prefers-color-scheme: light)"));
   const block = light.slice(0, light.indexOf("\n}\n") + 3);
-  assert.match(block, /\.edleft[^{]*\{[^}]*color:#92400e/);
-  assert.match(block, /\.ednb\.yellow\{[^}]*background:#b45309/);
-  assert.match(block, /\.edchip\.on \.edleft\{[^}]*color:#FBBF24/, "the picked chip is dark in light mode");
+  assert.match(block, /--warn:#92400e/);
+  assert.match(css, /\.edleft,[^{]*\{color:var\(--warn\)\}|\.edleft[^{]*\{color:var\(--warn\)\}/);
+  assert.match(css, /\.ednb\.yellow\{background:var\(--warn\)/);
+  assert.match(css, /#workspace \.edchip\.on \.edleft\{color:var\(--warn\)\}/);
 });
 
 test("page: genre chips show films left tonight when fewer than twice How many; Song only says Coming soon until the Mac can make it, and isn't offered with Sexy", () => {

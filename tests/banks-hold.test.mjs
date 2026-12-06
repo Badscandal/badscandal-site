@@ -354,7 +354,8 @@ test("redAlerts: ONE message from HQ to Luke (needs action) for the newly red, o
   assert.equal(msgs.length, 1);
   const m = msgs[0];
   assert.deepEqual([m.from, m.to, m.needs], ["HQ", "Luke", "action"]);
-  assert.equal(m.text, "Nothing seen 48 h after they were taken:\n· Touch Me for Sample Fan Page on TikTok and Instagram (taken by Luke, Thu 3 Dec 10:00)\n· Touch Me for Sample Fan Page on Instagram (taken by Luke, Thu 3 Dec 11:00)\nThey're still in HQ to download again: Social Farm › Edits › Posted.");
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, Posted is now Social Farm › Post › Waiting */
+  assert.equal(m.text, "Nothing seen 48 h after they were taken:\n· Touch Me for Sample Fan Page on TikTok and Instagram (taken by Luke, Thu 3 Dec 10:00)\n· Touch Me for Sample Fan Page on Instagram (taken by Luke, Thu 3 Dec 11:00)\nThey're still in HQ to download again: Social Farm › Post › Waiting.");
   const keys = Object.keys((await store.get(B.ALERTED_KEY, { type: "json" })).keys).sort();
   assert.deepEqual(keys, ["touchme__movie-dialogue__x1@" + (NOW - 50 * H) + ":instagram", "touchme__movie-dialogue__x1@" + (NOW - 50 * H) + ":tiktok", "touchme__movie-dialogue__x2@" + (NOW - 49 * H) + ":instagram"]);
   /* the next run sends nothing */
@@ -367,7 +368,7 @@ test("redAlerts: ONE message from HQ to Luke (needs action) for the newly red, o
   assert.equal(w[0].href, "#messages/" + m.id);
   /* one edit: the sentence Luke reads */
   assert.equal(B.redText([{ edit: "e1", at: NOW - 50 * H, label: "Instagram", title: "Touch Me", pageName: "Sample Fan Page", by: "Lilian" }]),
-    "Nothing seen 48 h after it was taken: Touch Me for Sample Fan Page on Instagram (taken by Lilian, Thu 3 Dec 10:00). It's still in HQ to download again: Social Farm › Edits › Posted.");
+    "Nothing seen 48 h after it was taken: Touch Me for Sample Fan Page on Instagram (taken by Lilian, Thu 3 Dec 10:00). It's still in HQ to download again: Social Farm › Post › Waiting.");
   /* many: eight lines, then "and N more" */
   const many = Array.from({ length: 11 }, (_, i) => ({ edit: "e" + i, at: NOW - (60 - i) * H, label: "TikTok", title: "Touch Me", pageName: "Sample Fan Page", by: "Luke" }));
   const t = B.redText(many);
@@ -503,7 +504,7 @@ test("review: a page retired with a held edit: nothing to wait for (no bot check
   const page = (await B.readPages(store)).find((p) => p.id === FAN.id);
   assert.deepEqual(B.required(B.rowOfRecord(await rec(store, name)), page), []);
   const held = (await P.listPosts(store, NOW, { touchme: "Touch Me" })).taken.find((x) => x.id === name);
-  assert.equal(held.held, "Sample Fan Page is retired, so nothing checks it: it leaves HQ 2 minutes after Saved to your phone? Yes");
+  assert.equal(held.held, "Sample Fan Page is retired, so nothing checks it: it leaves HQ 2 minutes after you say it's saved on your phone"); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended new words, the button says "Yes, it's saved" now */
   assert.deepEqual(held.markable, []);
   await assert.rejects(P.markPosted(store, { name, platform: "tiktok" }, NOW, "Lilian"), (e) => e instanceof EditsError && /is retired, so there is nothing to mark/.test(e.message));
   assert.equal((await B.redAlerts(store, memoryDesk(), NOW, S.DEFAULT_ROSTER, async () => { throw new Error("never sent"); })).red, 0);
