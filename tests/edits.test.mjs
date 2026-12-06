@@ -698,9 +698,10 @@ test("Jobs: a finished job gets the same green border as an approved edit", () =
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the same green 4 px edge as an approved edit (no glow) */
   assert.match(html, /#workspace \.edjob\.done\{[^}]*box-shadow:inset 4px 0 0 var\(--ok\)/);
-  const jobs = js.slice(js.indexOf("function jobsHtml"), js.indexOf("\n  function ", js.indexOf("function jobsHtml") + 10));
-  assert.match(jobs, /j\.state === "done"/);
-  assert.match(jobs, /" done"/, "a finished job card has the class done");
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended, the job's kind is worked out in jobKind and drawn by jobCard */
+  const kind = js.slice(js.indexOf("function jobKind"), js.indexOf("\n  function ", js.indexOf("function jobKind") + 10));
+  assert.match(kind, /st === "done"/);
+  assert.match(js, /done: " done"/, "a finished job card has the class done");
 });
 
 

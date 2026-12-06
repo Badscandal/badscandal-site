@@ -103,7 +103,7 @@ test("Make: 'Which style are you filling?' first (name, what it is, N ready, low
   const html = P.makeHtml(OV(), {});
   const at = (k) => html.indexOf('data-mksec="' + k + '"');
   assert.ok(at("preset") >= 0 && at("preset") < at("song") && at("song") < at("n"), "style, then song, then How many");
-  assert.match(html, /Which style are you filling\?/);
+  assert.match(html, /<span class="edst">Style<\/span>/); /* 6 Dec 2026 (Social Farm UI overhaul): intended, it asked "Which style are you filling?" */
   assert.match(html, /name="preset" value="psample01"[\s\S]*?<b>Movie edits 1<\/b><small>Dialogue scene · Heartbreak · Romance · Couple only<\/small><span class="edready">7 ready<\/span>/);
   assert.match(html, /<b>Movie edits 2<\/b>[\s\S]*?2 ready <i class="edlowpill">low<\/i>/);
   assert.doesNotMatch(html, /Movie edits 3/, "retired");
@@ -166,12 +166,13 @@ test("Make: a style whose edit style the Mac can't make yet says so and can't be
 test("Review: a card's line starts with its style in brackets ([Unsorted] for an edit from before styles); Jobs: [Style] before the line, nothing for an old job", () => {
   const { P } = page();
   const items = Sample.sampleReview(NOW);
-  assert.match(P.reviewCard(items[0]), /<p class="edline"><b class="edtag">\[Movie edits 1\]<\/b> /);
-  assert.match(P.reviewCard(items[1]), /<p class="edline"><b class="edtag">\[Movie edits 2\]<\/b> /);
-  assert.match(P.reviewCard(items[2]), /<p class="edline"><b class="edtag">\[Unsorted\]<\/b> /);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the style is a pill without brackets; no style yet says so */
+  assert.match(P.reviewCard(items[0]), /<p class="edline"><b class="edtag">Movie edits 1<\/b> /);
+  assert.match(P.reviewCard(items[1]), /<p class="edline"><b class="edtag">Movie edits 2<\/b> /);
+  assert.match(P.reviewCard(items[2]), /<p class="edline"><b class="edtag is-none">No style yet<\/b> /);
   const html = P.jobsHtml(OV());
-  assert.match(html, /<b class="edtag">\[Movie edits 1\]<\/b> Touch Me/);
-  assert.match(html, /<b class="edtag">\[Movie edits 2\]<\/b> Touch Me/);
+  assert.match(html, /<b class="edtag">Movie edits 1<\/b> Touch Me/);
+  assert.match(html, /<b class="edtag">Movie edits 2<\/b> Touch Me/);
   const old = html.split("<article").find((a) => /Me Dá Seu Body|medaseubody/.test(a));
   assert.ok(old && !/edtag/.test(old), "a job from before styles has no tag");
 });
@@ -306,7 +307,7 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   const html = P.waitingHtml(POSTS());
   const at = html.indexOf('id="post-touchme__movie-dialogue__s940"');
   const card = html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
-  assert.match(card, /<b class="edtag">\[Movie edits 1\]<\/b> Lilian · Second Sample Page · \d+ h ago/);
+  assert.match(card, /<b class="edtag">Movie edits 1<\/b> Lilian · Second Sample Page · \d+ h ago/);
   assert.match(card, /data-pyes="touchme__movie-dialogue__s940">Saved to your phone\? Yes</);
   assert.match(card, /data-pdl="touchme__movie-dialogue__s940">Download again</);
   assert.match(card, /data-pback="touchme__movie-dialogue__s940">Put it back</);
@@ -385,14 +386,16 @@ test("Posted: no page yet -> Set up; a page with no takes says so", () => {
 test("Set up: styles by family (what it is, N ready, Low under N, low mark; retired folded with Bring back); pages (handles, run by); New style / New page", () => {
   const { P } = page();
   const html = P.setupHtml(clone(Sample.sampleSetup()), OV());
-  assert.match(html, /<h3>Styles<\/h3>/);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended, no "Styles" / "Pages" titles inside Pages' own sections, and a
+     family with no style yet is one folded line with its + New style */
+  assert.doesNotMatch(html, /<h3>(Styles|Pages)<\/h3>/);
   assert.match(html, /<h4 class="edfam">Movie edits<\/h4>/);
+  assert.match(html, /<details class="fold edfamempty"><summary>[^<]+ · no style yet<\/summary><button type="button" class="copybtn edadd" data-sunew="s:[a-z-]+">\+ New [^<]+ style<\/button><\/details>/);
   assert.match(html, /<b>Movie edits 1<\/b><\/p><p class="edsul">Dialogue scene · Heartbreak · Romance · Couple only<\/p><p class="dmeta">7 ready · Low under 5<\/p>/);
   assert.match(html, /<b>Movie edits 2<\/b><i class="edlowpill">low<\/i>/);
   assert.match(html, /Retired styles · 1<\/summary>[\s\S]*Movie edits 3[\s\S]*data-suback="s:psample03">Bring back/);
   assert.match(html, /data-suedit="s:psample01">Edit<[\s\S]*?data-suretire="s:psample01">Retire</);
   assert.match(html, /data-sunew="s:movie">\+ New style/);
-  assert.match(html, /<h3>Pages<\/h3>/);
   assert.match(html, /<b>Sample Fan Page<\/b><span class="edfamtag">Movie edits<\/span><\/p><p class="edsul">TikTok @example_page · Instagram @example_page<\/p><p class="dmeta">Run by Luke<\/p>/);
   /* 5 Dec 2026 (warming up): it was "TikTok @example_page_two · No Instagram" */
   assert.match(html, /<b>Second Sample Page<\/b>[\s\S]*?TikTok @example_page_two · Instagram @example_page_two · warming up/);
@@ -555,4 +558,70 @@ test("css: the new Edits parts keep HQ's rules: nothing under 13 px, 44 px taps 
   assert.match(block, /\.edtrk\.s-day::before\{background:#86efac/);
   assert.match(block, /\.edtrk\.s-missing::before\{background:var\(--red\)/);
   assert.doesNotMatch(block, /prefers-reduced-motion/, "HQ has no reduced-motion rule");
+});
+
+
+/* ---------- 6 Dec 2026 (Social Farm UI overhaul): Jobs in order, only the real running one looks running, Make again ---------- */
+const JOBS_OV = (o = {}) => ({ mode: "mac", worker: { online: true, job: "jrun" }, songs: [], presets: [{ id: "psample01", name: "Movie edits 1" }, { id: "pold", name: "Old style", retired: true }],
+  jobs: [
+    { id: "jdone", state: "done", words: "Done: 3 edits", song: "s1", n: 3, lang: "en", createdAt: 1 },
+    { id: "jfail", state: "failed", words: "Failed: made-up reason", song: "s1", n: 4, lang: "en", model: "opus5", presetId: "psample01", createdAt: 2 },
+    { id: "jclaim", state: "claimed", words: "Mac mini picked it up", song: "s1", n: 2, lang: "en", createdAt: 3 },
+    { id: "jrun", state: "rendering", words: "Mac mini working: 1 of 2", song: "s1", n: 2, lang: "en", createdAt: 4 },
+    { id: "jgone", state: "cancelled", words: "Cancelled", song: "s1", n: 2, lang: "en", createdAt: 5 },
+    { id: "jfail2", state: "failed", words: "Failed: another made-up reason", song: "s1", n: 2, lang: "en", presetId: "pold", createdAt: 6 },
+  ], ...o });
+test("Jobs: running, waiting, failed, then the finished ones folded; only the job the Mac mini is on looks running", () => {
+  const { P } = page();
+  const html = P.jobsHtml(JOBS_OV());
+  const order = ["jrun", "jclaim", "jfail", "jfail2"].map((id) => html.indexOf(id === "jrun" ? "Mac mini working: 1 of 2" : id === "jclaim" ? "Mac mini picked it up" : id === "jfail" ? "Failed: made-up reason" : "Failed: another"));
+  assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), "running, waiting, failed");
+  const fold = html.indexOf('<details class="fold fmfin"');
+  assert.ok(fold > order[3], "finished after the failed ones");
+  assert.match(html.slice(fold), /<summary>Finished · 2<\/summary>[\s\S]*Done: 3 edits[\s\S]*Cancelled/);
+  assert.equal((html.match(/class="wscard edjob run"/g) || []).length, 1, "one running job");
+  assert.match(html, /class="wscard edjob run"><p class="edjhead"><span class="fmpill s-acc">Running<\/span><span class="edjw">Mac mini working: 1 of 2/);
+  assert.match(html, /class="wscard edjob wait"><p class="edjhead"><span class="fmpill ">Waiting<\/span><span class="edjw">Mac mini picked it up/, "claimed, but the Mac isn't on it");
+  /* the Mac mini offline: nothing looks running */
+  assert.doesNotMatch(P.jobsHtml(JOBS_OV({ worker: { online: false, job: "jrun" } })), /edjob run/);
+  /* the cloud: a claimed or rendering job is running */
+  assert.equal((P.jobsHtml(JOBS_OV({ mode: "cloud", worker: null })).match(/edjob run/g) || []).length, 2);
+});
+
+test("Jobs: Make again on a failed job from a live style posts Make's own call (style, song, number, language, model)", async () => {
+  const { P, posts } = page({ answer: () => ({ s: 200, j: { ok: true, job: { id: "jnew", state: "waiting", words: "Waiting for the Mac mini", song: "s1", n: 4, lang: "en", createdAt: 7 } } }) });
+  const ov = JOBS_OV(), html = P.jobsHtml(ov);
+  assert.match(html, /data-ejagain="jfail">Make again</);
+  assert.doesNotMatch(html, /data-ejagain="jfail2"/, "its style is retired");
+  assert.doesNotMatch(html, /data-ejagain="j(done|run|claim|gone)"/);
+  assert.equal(await P.makeAgain("jfail"), true);
+  assert.deepEqual(posts[0], { url: "/api/edits/jobs", body: { preset: "psample01", song: "s1", n: 4, lang: "en", model: "opus5" } });
+  assert.equal(P.state().overview.jobs[0].id, "jnew", "the new job is listed");
+  assert.equal(await P.makeAgain("jfail2"), false);
+  assert.equal(posts.length, 1, "nothing asked for a retired style");
+  const s = page({ sample: true });
+  s.P.jobsHtml(JOBS_OV());
+  assert.equal(await s.P.makeAgain("jfail"), false);
+  assert.equal(s.posts.length, 0, "the sample saves nothing");
+});
+
+test("Review: Approve all asks in a row of its own (no 4 s second tap); Reject's box sends with Send reject", () => {
+  const { P } = page();
+  const items = clone(Sample.sampleReview ? Sample.sampleReview(NOW) : []);
+  P.state().review = items.length ? items : [{ id: "a1", line: "x" }, { id: "a2", line: "y" }];
+  P.state().shown = 12;
+  const n = P.state().review.length;
+  assert.match(P.allHtml(), new RegExp('<button type="button" class="copybtn edall" data-eall="1">Approve all ' + n + " on screen…</button>"));
+  P.state().allArm = 1;
+  assert.match(P.allHtml(), new RegExp('data-eallyes="1">Approve all ' + n + '</button><button type="button" class="fm-text" data-eallno="1">Cancel</button>'));
+  P.state().allArm = 0;
+  const it = P.state().review[0];
+  P.state().why = it.id;
+  const card = P.reviewCard(it);
+  assert.match(card, /class="fm-danger" data-enote="[^"]+">Send reject</);
+  assert.match(card, /placeholder="e\.g\. at 0:09 the song cuts in early"/);
+  assert.match(card, /class="fm-text" data-ecancel="1">Back</);
+  P.state().why = "";
+  P.state().decided[it.id] = { choice: "approve", undoUntil: Date.now() + 60000 };
+  assert.match(P.reviewCard(it), /<p class="edstate" role="status">✓ Approved<\/p><button type="button" class="copybtn" data-eundo="/);
 });

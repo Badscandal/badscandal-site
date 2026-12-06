@@ -298,10 +298,21 @@
     var h = '<div id="edNew">' + newHtml() + "</div>";
     h += '<div class="edgrid">' + list.map(card).join("") + "</div>";
     if (open.length > list.length) h += '<button type="button" class="copybtn edmore" data-emore="1">Show ' + Math.min(12, open.length - list.length) + " more</button>";
-    if (pending.length > 1) h += '<button type="button" class="sendbtn edall" data-eall="1"' + (state.busy ? " disabled" : "") + ">" + (state.allArm ? "Tap again to approve all " + pending.length : "Approve all " + pending.length + " on screen") + "</button>";
+    h += '<div id="edAll">' + allHtml(pending.length) + "</div>";
     /* 6 Dec 2026 (UI overhaul): How it's learning lives in Pages › Numbers; one line here opens it */
     return h + '<div id="edLearnLink">' + learnLinkHtml() + "</div>";
   }
+  /* 6 Dec 2026 (Social Farm UI overhaul, review R6 + persona): "Approve all on screen" was the loudest button on Review
+     and a second tap 4 s later approved a dozen edits. It is a secondary button now and asks in a row of its own:
+     Approve all N (primary) or Cancel; nothing times out under the thumb. */
+  function allHtml(n) {
+    if (n == null) n = (state.review || []).filter(function (it) { return !state.decided[it.id]; }).slice(0, state.shown).length;
+    if (n < 2) return "";
+    if (state.allArm) return '<div class="fmconfirm" role="group" aria-label="Approve all"><p class="edq">Approve all ' + n + ' edits on screen? Each one can still be undone for a while.</p><div class="edacts">' +
+      '<button type="button" class="sendbtn" data-eallyes="1"' + (state.busy ? " disabled" : "") + ">Approve all " + n + '</button><button type="button" class="fm-text" data-eallno="1">Cancel</button></div></div>';
+    return '<button type="button" class="copybtn edall" data-eall="1"' + (state.busy ? " disabled" : "") + ">Approve all " + n + " on screen…</button>";
+  }
+  function allPatch() { var el = $("edAll"); if (el) el.innerHTML = allHtml(); }
   function learnLinkHtml() {
     var s = state.scores;
     if (!s || s.error || !s.total) return "";
@@ -358,31 +369,43 @@
   function acts(it) {
     var d = state.decided[it.id];
     if (d) {
-      return '<p class="edstate">' + (d.choice === "approve" ? "✓ Approved" + (d.note ? " · " + esc(short(d.note)) : "") : "✗ Rejected · " + esc(short(d.note))) + (d.saving ? '<span class="edsaving"> · saving…</span>' : "") + "</p>" +
-        (d.saving ? "" : '<button type="button" class="copybtn" data-eundo="' + esc(it.id) + '">Undo</button>');
+      /* 6 Dec 2026 (UI overhaul, persona): the decision is said in big letters on its own line, its note under it, and
+         Undo beside it, so a decided card can't be mistaken for one still waiting */
+      return '<div class="eddecided"><p class="edstate" role="status">' + (d.choice === "approve" ? "✓ Approved" : "✗ Rejected") + (d.saving ? '<span class="edsaving"> · saving…</span>' : "") + "</p>" +
+        (d.saving ? "" : '<button type="button" class="copybtn" data-eundo="' + esc(it.id) + '">Undo</button>') + "</div>" +
+        (d.note ? '<p class="ednoteq">' + esc(short(d.note)) + "</p>" : "");
     }
     if (state.why === it.id) {
-      return '<p class="edq">Why? (be specific: which moment, what\'s wrong)</p><textarea class="ednotein" data-enotefor="' + esc(it.id) + '" maxlength="1000" rows="3" placeholder="e.g. at 0:09 the song comes in before she finishes her line"></textarea>' +
-        '<div class="edacts"><button type="button" class="edno" data-enote="' + esc(it.id) + '">Reject</button><button type="button" class="copybtn" data-ecancel="1">Back</button></div>';
+      /* 6 Dec 2026 (UI overhaul, persona): one clear "Send reject" (it read as a second Reject), a short placeholder that
+         fits a phone, Back as plain text */
+      return '<label class="edq" for="ednote-' + esc(it.id) + '">Why? Which moment, what\'s wrong</label><textarea class="ednotein" id="ednote-' + esc(it.id) + '" data-enotefor="' + esc(it.id) + '" maxlength="1000" rows="3" placeholder="e.g. at 0:09 the song cuts in early"></textarea>' +
+        '<div class="edacts"><button type="button" class="fm-danger" data-enote="' + esc(it.id) + '">Send reject</button><button type="button" class="fm-text" data-ecancel="1">Back</button></div>';
     }
     if (state.like === it.id) {
       return '<p class="edq">What did you like? (optional)</p><textarea class="ednotein" data-elikefor="' + esc(it.id) + '" maxlength="1000" rows="2" placeholder="e.g. the pause before the drop"></textarea>' +
-        '<div class="edacts"><button type="button" class="edok" data-elike="' + esc(it.id) + '">Approve</button><button type="button" class="copybtn" data-ecancel="1">Back</button></div>';
+        '<div class="edacts"><button type="button" class="edok" data-elike="' + esc(it.id) + '">Approve</button><button type="button" class="fm-text" data-ecancel="1">Back</button></div>';
     }
     return '<div class="edacts"><button type="button" class="edok" data-eok="' + esc(it.id) + '">Approve</button><button type="button" class="edno" data-eno="' + esc(it.id) + '">Reject</button></div>' +
-      '<button type="button" class="edlikebtn" data-elikeopen="' + esc(it.id) + '">Approve with a note</button>';
+      '<button type="button" class="edlikebtn fm-text" data-elikeopen="' + esc(it.id) + '">Approve with a note</button>';
   }
   function card(it) {
     var vid = it.preview && it.preview.id
       ? '<video muted loop playsinline preload="none" data-src="' + esc("/api/edits/preview/" + it.preview.id) + '" data-eid="' + esc(it.id) + '"></video><span class="edsound" aria-hidden="true">' + (state.sound === it.id ? "Sound on" : "Muted") + "</span>"
       : '<div class="edblank">' + (sample() ? "Sample: no video" : "Preview not made") + "</div>";
     return '<article class="' + cardClass(it) + '" id="ed-' + esc(it.id) + '"><div class="edvid" data-etap="' + esc(it.id) + '">' + vid + "</div>" +
-      '<p class="edline">' + styleTag(it.presetName) + esc(it.line || "") + "</p>" + (it.recipe && it.recipe.hook && it.recipe.hook.text ? '<p class="edhook">“' + esc(String(it.recipe.hook.text).replace(/^[“"]+|[”"]+$/g, "")) + "”</p>" : "") +
-      (it.recipe && it.recipe.post ? '<p class="edcaption"><span>Post caption:</span> ' + esc(String(it.recipe.post)) + "</p>" : "") +
+      /* 6 Dec 2026 (UI overhaul, review R2): the style pill and the song stay in view; how it was made (font, grade,
+         clips) and the caption are behind Details */
+      '<p class="edline">' + styleTag(it.presetName) + esc(lineHead(it.line)) + "</p>" + (it.recipe && it.recipe.hook && it.recipe.hook.text ? '<p class="edhook">“' + esc(String(it.recipe.hook.text).replace(/^[“"]+|[”"]+$/g, "")) + "”</p>" : "") +
+      (lineRest(it.line) || (it.recipe && it.recipe.post) ? '<details class="fold eddet"><summary>Details</summary>' + (lineRest(it.line) ? '<p class="edsmall">' + esc(lineRest(it.line)) + "</p>" : "") +
+        (it.recipe && it.recipe.post ? '<p class="edcaption"><span>Post caption:</span> ' + esc(String(it.recipe.post)) + "</p>" : "") + "</details>" : "") +
       '<div class="edfoot">' + acts(it) + '</div><p class="ferr" data-eerr="' + esc(it.id) + '" hidden></p></article>';
   }
-  /* 5 Dec 2026 (style banks): "[Movie edits 1] " in front of a card's line ("[Unsorted] " for an edit from before styles) */
-  function styleTag(name) { return name ? '<b class="edtag">[' + esc(name) + "]</b> " : ""; }
+  /* 5 Dec 2026 (style banks): "[Movie edits 1] " in front of a card's line ("[Unsorted] " for an edit from before styles).
+     6 Dec 2026 (UI overhaul, review R2): a pill, no brackets; an edit from before styles says "No style yet" */
+  function styleTag(name) { return name ? (name === "Unsorted" ? '<b class="edtag is-none">No style yet</b> ' : '<b class="edtag">' + esc(name) + "</b> ") : ""; }
+  /* the line's first part (the song) stays on the card, the rest goes in Details */
+  function lineHead(l) { l = String(l || ""); var i = l.indexOf(" · "); return i < 0 ? l : l.slice(0, i); }
+  function lineRest(l) { l = String(l || ""); var i = l.indexOf(" · "); return i < 0 ? "" : l.slice(i + 3); }
   /* Redraw ONE card (its border and buttons) without touching the others, so their videos keep playing. */
   function patch(id) {
     var el = $("ed-" + id), it = (state.review || []).filter(function (x) { return x.id === id; })[0];
@@ -395,6 +418,7 @@
     if (err) { err.hidden = true; err.textContent = ""; }
     var head = $("edHeadN");
     if (head) head.textContent = headText();
+    allPatch();
   }
 
   /* ---------- Make (3 Dec 2026 overhaul; mac-worker/MAKE-OVERHAUL.md + MAKE-UI-RESEARCH.md) ----------
@@ -611,12 +635,14 @@
       }
     }
     /* Details: How many (a stepper, no keyboard), Made by, Language */
-    h += '<section class="edsec open eddetails" data-mksec="n"><p class="edsechead"><span class="edst">How many</span></p><div class="edstep">' +
+    /* 6 Dec 2026 (UI overhaul, review M3): the steps after the style are numbered on, so the count doesn't stop at 2 */
+    var nn = m.presets ? (m.nsx ? 2 : 3) : m.es ? 6 : 5;
+    h += '<section class="edsec open eddetails" data-mksec="n"><p class="edsechead"><span class="edsn">' + nn + '</span><span class="edst">How many</span></p><div class="edstep">' +
       '<button type="button" class="edround" data-mkn="-1" aria-label="One fewer">−</button><output class="ednum" aria-live="off">' + m.n + '</output><button type="button" class="edround" data-mkn="1" aria-label="One more">+</button>' +
       '<span class="edquick">' + [3, 5, 10, 20].map(function (q) { return '<button type="button" data-mkset="' + q + '"' + (q === m.n ? ' class="on"' : "") + ">" + q + "</button>"; }).join("") + "</span></div>" +
       '<input type="hidden" name="n" value="' + m.n + '"><p class="edest" id="edEst"></p></section>';
     /* 2 Dec 2026: who makes them on the Mac mini (one edit = one model; Half and half takes turns) */
-    if (ov.mode === "mac") h += '<section class="edsec open eddetails" data-mksec="model"><p class="edsechead"><span class="edst">Made by</span></p>' + seg("model", (ov.models || []).map(function (x) { return [x.key, x.label]; }), m.model) + "</section>";
+    if (ov.mode === "mac") h += '<section class="edsec open eddetails" data-mksec="model"><p class="edsechead"><span class="edsn">' + (nn + 1) + '</span><span class="edst">Made by</span></p>' + seg("model", (ov.models || []).map(function (x) { return [x.key, x.label]; }), m.model) + "</section>";
     if (m.nsx) h += '<p class="edlang">Language <b>' + esc(labelIn(ov.langs, m.lang) || m.lang) + "</b> <small>(" + esc(m.nsx.short) + " is " + esc(labelIn(ov.langs, m.lang) || m.lang) + " only. Silent: the sound is picked when it's posted.)</small></p>";
     else h += '<label class="edlang">Language<select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '"' + (l.key === m.lang ? " selected" : "") + ">" + esc(l.label) + "</option>"; }).join("") + "</select></label>";
     if (!ov.cloud && ov.mode !== "mac") h += '<p class="ednote">The cloud worker isn\'t switched on yet: a job waits for it.</p>';
@@ -629,7 +655,8 @@
   }
   /* Make's form opening: the Mac mini light, Same as last, the amber line */
   function makeHead(ov, mk) {
-    var h = '<form class="wscard edmake" id="edMake" novalidate><h3>Make edits</h3>';
+    /* 6 Dec 2026 (UI overhaul): the page's title says Make; the Mac mini's line is the first thing in the form */
+    var h = '<form class="wscard edmake" id="edMake" novalidate><h2 class="vh">Make edits</h2>';
     if (ov.mode === "mac") h += macLight(ov);
     var last = readLast();
     if (last && last.summary) h += '<button type="button" class="edlast" data-mklast="1"><span aria-hidden="true">↺</span> Same as last: ' + esc(last.summary) + "</button>";
@@ -649,13 +676,14 @@
     var first = !pr ? "preset" : !m.blocked && !m.song && !m.nsx ? "song" : "";
     var isOpen = function (k) { return mk.open === k || first === k; };
     var h = makeHead(ov, mk);
-    /* 1 Which style are you filling? */
-    h += sec("preset", 1, "Which style are you filling?", pr ? pr.name : "", '<div class="edstyles edpresets">' + m.presets.map(function (p) {
+    /* 1 Style (6 Dec 2026, UI overhaul: it asked "Which style are you filling?") */
+    h += sec("preset", 1, "Style", pr ? pr.name : "", '<div class="edstyles edpresets">' + m.presets.map(function (p) {
       return '<label class="edstyle edpreset' + (pr && p.id === pr.id ? " on" : "") + (p.low ? " low" : "") + '">' + radio("preset", p.id, !!pr && p.id === pr.id) + "<b>" + esc(p.name) + "</b><small>" + esc(p.line || "") + "</small>" +
         '<span class="edready">' + esc(Number(p.ready) || 0) + " ready" + (p.low ? ' <i class="edlowpill">low</i>' : "") + "</span></label>";
     }).join("") + "</div>", isOpen("preset"));
     if (pr) {
-      var f = pr.fields || {}, lock = '<i aria-hidden="true" class="edlock">Set</i>';
+      /* 6 Dec 2026 (UI overhaul, review M2): a small lock instead of a "Set" pill on every line (they looked like buttons) */
+      var f = pr.fields || {}, lock = '<i class="edlock" title="Set in the style"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="vh">Set in the style</span></i>';
       var fixed = function (key, title, answer) { return '<section class="edsec done fixed" data-mksec="' + key + '"><p class="edsechead"><span class="edst">' + esc(title) + "</span><b>" + esc(answer) + "</b>" + lock + "</p></section>"; };
       h += '<div class="edfixed">' + (m.nsx ? "" : fixed("mood", "Mood", labelIn(ov.moods, f.mood) || f.mood || "")) + fixed("genre", "Genre", labelIn(ov.genres, f.genre) || f.genre || "");
       var esx = (ov.editStyles || []).filter(function (x) { return x.key === f.editStyle; })[0];
@@ -703,7 +731,7 @@
     var w = ov.worker, h;
     if (!w) h = '<p class="edlight off">The Mac mini hasn\'t checked in yet. A job waits until it does.</p>';
     else if (!w.online) h = '<p class="edlight off">Mac mini offline since ' + esc(hm(w.offlineSince)) + ". The job waits until it is back.</p>";
-    else if (w.job) h = '<p class="edlight on">Mac mini working: ' + esc(w.done || 0) + " of " + esc(w.total || 0) + "</p>";
+    else if (w.job) h = '<p class="edlight on">Mac mini is making edits: ' + esc(w.done || 0) + " of " + esc(w.total || 0) + " done</p>"; /* 6 Dec 2026 (UI overhaul): plainer */
     else h = '<p class="edlight on">Mac mini online · idle</p>';
     if (w && w.loginWarn) h += '<p class="ednote edwarn">' + "Claude's login on the Mac mini runs out in " + esc(w.claudeLoginDays) + (w.claudeLoginDays === 1 ? " day" : " days") + ". Log Claude in again on the Mac mini.</p>";
     return h;
@@ -718,15 +746,64 @@
     out.textContent = n ? "About " + mins + " cloud minutes for " + n + (n === 1 ? " edit." : " edits.") : "";
   }
 
+  /* 6 Dec 2026 (Social Farm UI overhaul, review J1-J3 + persona): Jobs in the order that matters: running, waiting,
+     failed, then the finished ones folded ("Finished · N"). Only the job the Mac mini says it is on looks running (a
+     claimed job the Mac isn't on waits); without a Mac mini (the cloud), a claimed or rendering job is running. Each
+     job: a status pill and a 4 px edge, the song in view, how it was made behind Details; a failed job made from a
+     style that is still live offers Make again (the same style, song, number, language and model). */
+  var JOB_PILL = { run: "Running", wait: "Waiting", bad: "Failed", done: "Done", gone: "Cancelled" };
+  function jobKind(ov, j) {
+    var st = j.state || "";
+    if (st === "failed") return "bad";
+    if (st === "done") return "done";
+    if (st === "cancelled") return "gone";
+    var w = ov && ov.worker;
+    if (ov && ov.mode === "mac") return w && w.online && w.job === j.id ? "run" : "wait";
+    return /^(claimed|rendering)$/.test(st) ? "run" : "wait";
+  }
   function jobsHtml(ov) {
     var jobs = (ov && ov.jobs) || [];
     if (!ov) return '<p class="ednote">Loading…</p>';
     if (!jobs.length) return '<div class="wscard"><p>No jobs yet. Make some edits.</p></div>';
-    return '<div class="edjobs">' + jobs.map(function (j) {
-      var bad = j.state === "failed", fin = j.state === "done";   /* 30 Nov 2026 (Luke): a finished job is outlined green */
-      var gone = j.state === "cancelled";                          /* 2 Dec 2026: a cancelled job looks finished, in grey */
-      return '<article class="wscard edjob' + (bad ? " bad" : fin ? " done" : gone ? " done cancelled" : "") + '"><p class="edjw">' + esc(j.words) + "</p><p>" + styleTag(presetName(ov, j.presetId)) + esc(songTitle(j.song)) + " · " + esc(j.line || (j.styles || []).map(styleWord).join(", ")) + " · " + esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s · " + esc((j.lang || "").toUpperCase()) + "</p>" + notesHtml(j) + '<p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + (j.for === "mac" ? " minutes on the Mac mini" : " cloud minutes") : "") + "</p>" + jobActs(j) + "</article>";
-    }).join("") + "</div>";
+    var order = { run: 0, wait: 1, bad: 2, done: 3, gone: 3 }, rows = jobs.map(function (j, i) { return { j: j, k: jobKind(ov, j), i: i }; });
+    rows.sort(function (a, b) { return order[a.k] - order[b.k] || a.i - b.i; });
+    var open = rows.filter(function (r) { return order[r.k] < 3; }), fin = rows.filter(function (r) { return order[r.k] === 3; });
+    var h = '<div class="edjobs">' + open.map(function (r) { return jobCard(ov, r.j, r.k); }).join("") + "</div>";
+    if (fin.length) h += '<details class="fold fmfin"' + (state.finOpen || !open.length ? " open" : "") + '><summary>Finished · ' + fin.length + '</summary><div class="edjobs">' + fin.map(function (r) { return jobCard(ov, r.j, r.k); }).join("") + "</div></details>";
+    return h;
+  }
+  function jobCard(ov, j, k) {
+    var cls = { run: " run", wait: " wait", bad: " bad", done: " done", gone: " done cancelled" }[k];
+    var spec = [esc(j.line || (j.styles || []).map(styleWord).join(", ")), esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s", esc((j.lang || "").toUpperCase())].filter(Boolean).join(" · ");
+    return '<article class="wscard edjob' + cls + '"><p class="edjhead"><span class="fmpill ' + (k === "bad" ? "s-bad" : k === "done" ? "s-ok" : k === "run" ? "s-acc" : "") + '">' + JOB_PILL[k] + '</span><span class="edjw">' + esc(j.words) + "</span></p>" +
+      "<p>" + styleTag(presetName(ov, j.presetId)) + esc(songTitle(j.song)) + " · " + esc(j.n) + (Number(j.n) === 1 ? " edit" : " edits") + "</p>" + notesHtml(j) +
+      '<details class="fold eddet"><summary>Details</summary><p class="edsmall">' + spec + "</p></details>" +
+      '<p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + (j.for === "mac" ? " minutes on the Mac mini" : " cloud minutes") : "") + "</p>" + jobActs(j) + againHtml(ov, j, k) + "</article>";
+  }
+  /* Make again: only for a failed job from a style that is still live (it reuses Make's own call, POST jobs) */
+  function canAgain(ov, j) {
+    if (!j || j.state !== "failed" || !j.presetId || !(Number(j.n) > 0)) return false;
+    return ((ov && ov.presets) || []).some(function (p) { return p.id === j.presetId && !p.retired; });
+  }
+  function againHtml(ov, j, k) {
+    if (k !== "bad" || !canAgain(ov, j)) return "";
+    var busy = state.jagain === j.id;
+    return '<div class="edacts one"><button type="button" class="copybtn" data-ejagain="' + esc(j.id) + '"' + (busy ? " disabled" : "") + ">" + (busy ? "Sending…" : "Make again") + "</button></div>";
+  }
+  function makeAgain(id) {
+    var ov = state.overview, j = ov && (ov.jobs || []).filter(function (x) { return x.id === id; })[0];
+    if (!canAgain(ov, j) || state.jagain) return Promise.resolve(false);
+    if (sample()) { state.jerr = { id: id, text: "Sample: nothing is saved." }; drawJobs(); return Promise.resolve(false); }
+    state.jagain = id; state.jerr = null; drawJobs();
+    var body = { preset: j.presetId, song: j.song || "", n: Number(j.n), lang: j.lang || "", model: j.model || "" };
+    return post("jobs", body).then(function (res) {
+      state.jagain = "";
+      if (res && res.s === 200 && res.j && res.j.ok && res.j.job) {
+        if (state.overview && state.overview.jobs) state.overview.jobs.unshift(res.j.job);
+        drawJobs(); followJobs(res.j.job.id); return true;
+      }
+      state.jerr = { id: id, text: (res && res.j && res.j.error) || "Couldn't send that. Nothing was asked." }; drawJobs(); return false;
+    }, function () { state.jagain = ""; state.jerr = { id: id, text: "No connection. Nothing was asked." }; drawJobs(); return false; });
   }
 
   /* 5 Dec 2026: a job's style by its id, from the overview ("" for a job from before styles: no tag) */
@@ -909,7 +986,10 @@
     var id = esc(it.id);
     var vid = it.preview && !sample() ? '<video controls playsinline preload="none" src="' + esc(api("posts/" + encodeURIComponent(it.id) + "/preview")) + '"></video>' : '<div class="edblank">' + (sample() ? "Sample: no video" : "No preview") + "</div>";
     return '<article class="edcard edpost" id="post-' + id + '"><div class="edvid">' + vid + "</div>" +
-      '<p class="edline">' + esc(it.title || it.song || "") + (it.line ? " · " + esc(it.line) : "") + '</p><p class="dmeta">' + esc(it.fileName) + " · " + esc(mb(it.size)) + " · ready " + esc(ago(it.readyAt)) + "</p>" +
+      /* 6 Dec 2026 (Social Farm UI overhaul, review P1): the song and when it was ready stay in view; the file name,
+         size and how it was made are behind Details */
+      '<p class="edline">' + esc(it.title || it.song || "") + '</p><p class="dmeta">Ready ' + esc(ago(it.readyAt)) + "</p>" +
+      '<details class="fold eddet"><summary>Details</summary><p class="edsmall">' + (it.line ? esc(it.line) + " · " : "") + esc(it.fileName) + " · " + esc(mb(it.size)) + "</p></details>" +
       '<div class="edfoot" data-pfoot="' + id + '">' + postActs(it) + '</div><p class="ferr" data-perr="' + id + '" hidden></p></article>';
   }
   /* A ready edit: the page it is for (only its family's; picked for you when there is one), then Take it and download.
@@ -972,16 +1052,19 @@
     /* posted somewhere already means it was saved: no "Saved? Yes" then (review, 5 Dec 2026) */
     var h = !it.saved && !posted ? '<div class="edacts one"><button type="button" class="edok" data-pyes="' + id + '">Saved to your phone? Yes</button></div>'
       : undo ? '<div class="edacts one"><button type="button" class="copybtn" data-pundo="' + id + '">Undo "Saved"</button></div>' : "";
-    h += '<div class="edacts"><button type="button" class="copybtn" data-pdl="' + id + '">Download again</button>' + (!it.saved && !posted ? '<button type="button" class="fm-text" data-pback="' + id + '">Put it back</button>' : "") + "</div>";
-    return h + markButtons(it.id, it.markable);
+    /* 6 Dec 2026 (Social Farm UI overhaul, review P2): the next step is the one filled button: Saved? Yes until it is
+       saved, then Mark posted (all platforms in one row); Download again and Put it back come last, quieter */
+    var next = it.saved || posted;
+    h += markButtons(it.id, it.markable, next);
+    return h + '<div class="edacts"><button type="button" class="copybtn" data-pdl="' + id + '">Download again</button>' + (!it.saved && !posted ? '<button type="button" class="fm-text" data-pback="' + id + '">Put it back</button>' : "") + "</div>";
   }
   /* "Mark posted on TikTok" per platform not posted yet; it asks first (5 Dec 2026) */
-  function markButtons(id, list) {
+  function markButtons(id, list, next) {
     list = Array.isArray(list) ? list : [];
     if (!list.length) return "";
-    return '<div class="edacts edmarks">' + list.map(function (x) {
+    return '<div class="edacts edmarks' + (list.length === 1 ? " one" : "") + '">' + list.map(function (x) {
       var key = id + "|" + x.platform, busy = state.marking === key;
-      return '<button type="button" class="copybtn" data-pmark="' + esc(key) + '"' + (busy ? " disabled" : "") + ">" + esc(busy ? "Marking…" : "Mark posted on " + x.label) + "</button>";
+      return '<button type="button" class="' + (next ? "edok" : "copybtn") + '" data-pmark="' + esc(key) + '"' + (busy ? " disabled" : "") + ">" + esc(busy ? "Marking…" : "Mark posted on " + x.label) + "</button>";
     }).join("") + "</div>";
   }
   function markAsk(id) {
@@ -1248,7 +1331,10 @@
     if (t.error) return '<p class="ednote edwarn">' + esc(t.error) + "</p>";
     if (done) t = { now: t.now, today: t.today, days: t.days, counts: {}, pages: (t.pages || []).map(function (pg) { var o = {}; Object.keys(pg).forEach(function (k) { o[k] = pg[k]; }); o.items = (pg.items || []).filter(function (it) { return !heldItem(it); }); o.held = (pg.items || []).length - o.items.length; return o; }) };
     var c = t.counts || {};
-    var h = '<p class="edhead">Every edit taken for a page in the last ' + esc(t.days || 30) + " days, and whether it was seen posted. Red: nothing seen 48 h after it was taken.</p>";
+    /* 6 Dec 2026 (UI overhaul, review D1): Done says what it is in one line (no tally: its counts are the held ones,
+       which are in Waiting); each page's bot check line is folded */
+    var h = done ? '<p class="edhead">What was posted in the last ' + esc(t.days || 30) + " days, by page.</p>"
+      : '<p class="edhead">Every edit taken for a page in the last ' + esc(t.days || 30) + " days, and whether it was seen posted. Red: nothing seen 48 h after it was taken.</p>";
     var tally = TALLY.filter(function (x) { return Number(c[x[0]]) > 0; });
     if (tally.length) h += '<div class="edtally">' + tally.map(function (x) { return '<span class="edtl s-' + x[0] + '"><b>' + esc(c[x[0]]) + "</b> " + x[1] + "</span>"; }).join("") + "</div>";
     var pages = t.pages || [];
@@ -1259,7 +1345,7 @@
       var cl = checkLine(pg, t);
       return '<section class="wscard edtrkpage"><h3>' + esc(pg.name) + (pg.retired ? ' <span class="edret">retired</span>' : "") + "</h3>" +
         '<p class="dmeta">' + (hand.length ? hand.join(" · ") : "No handle yet") + (pg.runBy ? " · run by " + esc(pg.runBy) : "") + "</p>" +
-        (cl ? '<p class="edchecks">' + esc(cl) + "</p>" : "") +
+        (cl ? '<details class="fold edcheckfold"><summary>Last checked</summary><p class="edchecks">' + esc(cl) + "</p></details>" : "") +
         ((pg.items || []).length ? '<div class="edtrks">' + pg.items.map(trackItem).join("") + "</div>" : '<p class="dnone">' + (done ? "Nothing posted for this page in the last " : "Nothing taken for this page in the last ") + esc(t.days || 30) + " days.</p>") +
         (done && pg.held ? '<button type="button" class="fm-text" data-fpost="waiting">' + esc(pg.held) + (pg.held === 1 ? " more is" : " more are") + " waiting to be posted ›</button>" : "") + "</section>";
     }).join("");
@@ -1397,9 +1483,16 @@
   function setupStylesHtml(su, ov) {
     var fams = su.families || [], presets = su.presets || [], h = "";
     var busy = !!(state.sf || state.pf);
-    h += '<section class="wscard edsu"><h3>Styles</h3><p class="ednote">A style is a saved set of Make\'s options. Make fills one style at a time, and its edits get their own bank in Ready to post.</p>';
+    /* 6 Dec 2026 (UI overhaul, review S1): no second "Styles" title under the section's own; a family with no style yet
+       is one folded line (it took a heading, a sentence and a button each) */
+    h += '<section class="wscard edsu"><p class="ednote">A style is a saved set of Make\'s options. Make fills one style at a time, and its edits get their own bank in Ready to post.</p>';
     fams.forEach(function (f) {
       var live = presets.filter(function (p) { return p.family === f.key && !p.retired; }), old = presets.filter(function (p) { return p.family === f.key && p.retired; });
+      var forming = state.sf && state.sf.family === f.key;
+      if (!live.length && !old.length && !forming) {
+        h += '<details class="fold edfamempty"><summary>' + esc(f.label) + " · no style yet</summary>" + (busy ? "" : '<button type="button" class="copybtn edadd" data-sunew="s:' + esc(f.key) + '">+ New ' + esc(f.label) + " style</button>") + "</details>";
+        return;
+      }
       h += '<h4 class="edfam">' + esc(f.label) + "</h4>";
       if (state.sf && !state.sf.id && state.sf.family === f.key) h += styleFormHtml(ov, su);
       h += live.map(function (p) { return state.sf && state.sf.id === p.id ? styleFormHtml(ov, su) : styleCard(p); }).join("");
@@ -1413,7 +1506,7 @@
     var fams = su.families || [], pages = su.pages || [], h = "", busy = !!(state.sf || state.pf);
     var label = function (k) { var f = fams.filter(function (x) { return x.key === k; })[0]; return f ? f.label : k; };
     var livePg = pages.filter(function (p) { return !p.retired; }), oldPg = pages.filter(function (p) { return p.retired; });
-    h += '<section class="wscard edsu"><h3>Pages</h3><p class="ednote">One fan page: a TikTok and/or an Instagram account posting the same videos. A page only gets edits from its own family. HQ checks each handle for the posts.</p>';
+    h += '<section class="wscard edsu"><p class="ednote">One fan page: a TikTok and/or an Instagram account posting the same videos. A page only gets edits from its own family. HQ checks each handle for the posts.</p>';
     if (state.pf && !state.pf.id) h += pageFormHtml(su);
     h += livePg.map(function (p) { return state.pf && state.pf.id === p.id ? pageFormHtml(su) : pageCard(p, label(p.family)); }).join("");
     if (!livePg.length && !(state.pf && !state.pf.id)) h += '<p class="dnone">No page yet. Add your first one: its name and its handles.</p>';
@@ -1555,7 +1648,7 @@
     var list = (state.review || []).filter(function (it) { return !state.decided[it.id]; }).slice(0, state.shown);
     state.busy = true; state.allArm = 0;
     list.forEach(function (it) { mark(it.id, "approve"); });
-    var btn = document.querySelector("#editsBody [data-eall]");
+    var btn = document.querySelector("#editsBody [data-eallyes]");
     if (btn) { btn.disabled = true; btn.textContent = "Saving " + list.length + "…"; }
     var i = 0;
     (function next() {
@@ -1566,7 +1659,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]");
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area, a Post part */
@@ -1635,6 +1728,7 @@
     if (t.hasAttribute("data-pyes")) { confirmSaved(t.getAttribute("data-pyes")); return; }
     if (t.hasAttribute("data-pnot")) { var nd = state.dl[t.getAttribute("data-pnot")]; if (nd) { nd.phase = "file"; nd.note = ""; patchPost(t.getAttribute("data-pnot")); } return; }
     if (t.hasAttribute("data-pundo")) { undoSaved(t.getAttribute("data-pundo")); return; }
+    if (t.hasAttribute("data-ejagain")) { makeAgain(t.getAttribute("data-ejagain")); return; }
     if (t.hasAttribute("data-ejcancel")) { state.jcancel = t.getAttribute("data-ejcancel"); state.jerr = null; draw(); return; }
     if (t.hasAttribute("data-ejkeep")) { state.jcancel = ""; state.jerr = null; draw(); return; }
     if (t.hasAttribute("data-ejyes")) { cancelJob(t.getAttribute("data-ejyes")); return; }
@@ -1650,9 +1744,10 @@
     if (t.hasAttribute("data-eall")) {
       if (state.busy) return;
       if (sample()) { t.textContent = "Sample: nothing is saved."; return; }
-      if (!state.allArm) { state.allArm = setTimeout(function () { state.allArm = 0; if (state.sub === "review") draw(); }, 4000); draw(); return; }
-      clearTimeout(state.allArm); approveAll(); return;
+      state.allArm = 1; allPatch(); return;
     }
+    if (t.hasAttribute("data-eallno")) { state.allArm = 0; allPatch(); return; }
+    if (t.hasAttribute("data-eallyes")) { if (!state.busy) approveAll(); return; }
     if (t.hasAttribute("data-eok")) { var id = t.getAttribute("data-eok"); mark(id, "approve"); patch(id); decide(id, "approve"); return; }
     if (t.hasAttribute("data-eno") || t.hasAttribute("data-elikeopen")) {
       /* one box open at a time: Reject's "Why?" or Approve's optional note */
@@ -1694,7 +1789,7 @@
     setArea("make");
   }
   /* 6 Dec 2026 (UI overhaul): the folded "Waiting to be posted" list stays as Luke left it when the page is drawn again */
-  document.addEventListener("toggle", function (ev) { var d = ev.target; if (d && d.classList && d.classList.contains("edtakenlist")) state.heldOpen = !!d.open; }, true);
+  document.addEventListener("toggle", function (ev) { var d = ev.target; if (d && d.classList && d.classList.contains("edtakenlist")) state.heldOpen = !!d.open; if (d && d.classList && d.classList.contains("fmfin")) state.finOpen = !!d.open; }, true);
   /* Set up's forms: draw again after a pick, the focus back on the same control */
   function redrawForm(sel) {
     var a = document.activeElement, keep = sel || (a && a.name ? '[name="' + a.name + '"]' + (a.type === "radio" ? '[value="' + a.value + '"]' : "") : "");
@@ -1773,7 +1868,8 @@
     post("jobs", body).then(function (res) {
       state.mkBusy = false;
       if (res && res.s === 200 && res.j && res.j.ok) {
-        state.mkMsg = { ok: "Asked for " + body.n + (body.n === 1 ? " edit" : " edits") + ". " + res.j.job.words + "." };
+        /* 6 Dec 2026 (UI overhaul): say where it went (the job is the first one under Jobs) */
+        state.mkMsg = { ok: "Asked for " + body.n + (body.n === 1 ? " edit" : " edits") + ". " + res.j.job.words + ". It's at the top of Jobs below." };
         try { localStorage.setItem(LAST_KEY, JSON.stringify(body.preset ? { preset: body.preset, song: body.song, n: body.n, model: body.model, lang: body.lang, summary: m.summary } : { mood: body.mood, song: body.song, genre: body.genre, style: body.editStyle, look: body.look, caption: body.caption, couple: body.couple, n: body.n, model: body.model, lang: body.lang, summary: m.summary })); } catch (e) {}
         if (state.overview && state.overview.jobs) state.overview.jobs.unshift(res.j.job);
         redrawMake();
@@ -1851,8 +1947,9 @@
     makeModel: makeModel, makeBody: makeBody, pick: pick, choose: choose, fromLast: fromLast, focusKey: focusKey,
     makeHtml: function (ov, mk) { if (mk) state.mk = mk; state.overview = ov; return makeHtml(ov); },
     jobsHtml: function (ov) { state.overview = ov; return jobsHtml(ov); },
+    makeAgain: makeAgain,
     /* 5 Dec 2026 (style banks), for tests/edits-banks-page.test.mjs */
-    topHtml: topHtml, reviewCard: card, bankList: bankList, pagesFor: pagesFor, pageFor: pageFor, poster: poster,
+    topHtml: topHtml, reviewCard: card, allHtml: allHtml, bankList: bankList, pagesFor: pagesFor, pageFor: pageFor, poster: poster,
     readyHtml: function (posts) { if (posts !== undefined) state.posts = posts; return readyHtml(); },
     waitingHtml: function (posts) { if (posts !== undefined) state.posts = posts; return waitingHtml(); },
     trackingHtml: function (t, done) { state.track = t; return trackingHtml(t, done); },
