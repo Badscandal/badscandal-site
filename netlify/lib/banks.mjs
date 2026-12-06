@@ -39,6 +39,8 @@ import { CAPTIONS, EDIT_STYLES, EditsError, GENRES, STYLES, cleanLine, filmWords
 /* A family = a broad kind of content. A new family is one line here; its editStyles must be ones the Mac makes. */
 export const FAMILIES = [
   { key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric"] },
+  /* 6 Dec 2026: Female power (PR #154): Storyblocks stock, not films */
+  { key: "stock", label: "Stock edits", editStyles: ["badgirl"] },
 ];
 /* exactly Make's options a style may fix (a later renderer option is one entry here once the Mac mini knows it) */
 export const PRESET_FIELDS = ["mood", "genre", "editStyle", "styles", "caption", "couple"];
@@ -125,7 +127,7 @@ export function cleanFields(family, fields) {
   const genre = fields.genre;
   if (typeof genre !== "string" || !GENRES.some((g) => g.key === genre)) fail("Genre: " + orList(GENRES.map((g) => g.label)) + ".");
   const es = EDIT_STYLES.find((x) => x.key === fields.editStyle);
-  if (!es) fail("Edit style: " + EDIT_STYLES.map((x) => x.short).join(" or ") + ".");
+  if (!es) fail("Edit style: " + orList(EDIT_STYLES.map((x) => x.short)) + ".");
   if (!fam.editStyles.includes(es.key)) fail(es.short + " isn't part of " + fam.label + ".");
   if (!es.genres.includes(genre)) fail(es.short + " doesn't apply to " + labelOf(GENRES, genre) + ".");
   if (!es.moods.includes(mood)) fail(es.short + " isn't made for a " + mood + " mood.");
@@ -141,7 +143,8 @@ export function cleanFields(family, fields) {
     if (typeof caption !== "string" || !CAPTIONS.some((c) => c.key === caption)) fail("Captions: " + orList(CAPTIONS.map((c) => c.label)) + ".");
     out.caption = caption;
   } else if (cap != null && cap !== "") fail(es.short + " has no captions: leave captions out.");
-  out.couple = !(fields.couple === false || fields.couple === "false");
+  /* a style without the couple option (Bad girl: stock, no film couple) never carries it (a sent couple is ignored) */
+  if (es.options.includes("couple")) out.couple = !(fields.couple === false || fields.couple === "false");
   return out;
 }
 function cleanThreshold(v, fallback) {
@@ -218,7 +221,7 @@ export function presetLine(p) {
   const bits = [es.short, labelOf(MOODS, f.mood), labelOf(GENRES, f.genre)];
   if (es.key === "dialogue") bits.push((f.styles || []).map(styleLabel).join(", "));
   if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, f.caption));
-  bits.push(f.couple === false ? "Any scene" : "Couple only");
+  if (es.options.includes("couple")) bits.push(f.couple === false ? "Any scene" : "Couple only");
   return bits.filter(Boolean).join(" · ");
 }
 
