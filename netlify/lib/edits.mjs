@@ -99,8 +99,10 @@ export const EDIT_STYLES = [
   { key: "lyric", label: "Song only · lyric captions", short: "Song only", genres: ["romance", "drama"], moods: ["heartbreak", "sensual"],
     styles: ["movie-lyric"], options: ["caption", "couple"], needsWorker: "lyric", hint: "no dialogue: sad looks and the couple, the song's words on screen" },
   /* 5 Dec 2026: Female power. About 10 s (one caption to read, then it loops), stock footage, no couple, no options:
-     the Mac writes the line. `seconds` is the job's length when a style sets its own. */
-  { key: "badgirl", label: "Bad girl · one caption", short: "Bad girl", genres: ["femalepower"], moods: ["sexy", "sensual", "heartbreak"],
+     the Mac writes the line. `seconds` is the job's length when a style sets its own.
+     6 Dec 2026 (Luke: "we can just never use touch me with these clips, it's not sexy or badass"): Sexy only, so only a
+     song with Sexy in its moods (today Love You) can be picked; Touch Me never can. */
+  { key: "badgirl", label: "Bad girl · one caption", short: "Bad girl", genres: ["femalepower"], moods: ["sexy"],
     styles: ["stock-badgirl"], options: [], seconds: 10, needsWorker: "badgirl", hint: "one toxic bad girl line, black-and-white stock, slow motion and whips" },
 ];
 const orList = (a) => a.join(", ").replace(/, ([^,]*)$/, " or $1");

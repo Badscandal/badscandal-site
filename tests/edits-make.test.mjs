@@ -506,9 +506,14 @@ test("recipes keep genre and caption; a Song only edit reads as film · mood · 
 /* ---------- Female power (5 Dec 2026, Luke: "add this to the HQ in the make section as female power") ---------- */
 const BAD_OK = { workerStyles: ["dialogue", "lyric", "badgirl"] };
 const BG = { song: "loveyou", mood: "sexy", genre: "femalepower", editStyle: "badgirl", n: 3 };
-test("Female power + Bad girl: a 10 s stock job (footage stock, no couple), any mood the song allows, only once the Mac says badgirl", () => {
+test("Female power + Bad girl: a 10 s stock job (footage stock, no couple), Sexy only (never Touch Me), only once the Mac says badgirl", () => {
   assert.deepEqual(v(BG, BAD_OK), { song: "loveyou", styles: ["stock-badgirl"], n: 3, lang: "en", seconds: 10, tone: "sexy", footage: "stock", model: "opus5", mood: "sexy", genre: "femalepower", editStyle: "badgirl" });
-  assert.equal(v({ ...BG, song: "touchme", mood: "heartbreak" }, BAD_OK).mood, "heartbreak");
+  /* 6 Dec 2026 (Luke): never Touch Me with these clips, "it's not sexy or badass" */
+  assert.deepEqual(E.EDIT_STYLES.find((s) => s.key === "badgirl").moods, ["sexy"]);
+  no({ ...BG, song: "touchme", mood: "heartbreak" }, /^Bad girl isn't made for a heartbreak mood\.$/, BAD_OK);
+  no({ ...BG, song: "touchme", mood: "sensual" }, /^Bad girl isn't made for a sensual mood\.$/, BAD_OK);
+  no({ ...BG, song: "touchme", mood: "sexy" }, /^Touch Me is heartbreak or sensual only, not sexy\.$/, BAD_OK);
+  no({ ...BG, mood: "sensual" }, /^Bad girl isn't made for a sensual mood\.$/, BAD_OK);
   assert.equal("couple" in v({ ...BG, couple: false }, BAD_OK), false, "a stock edit has no film couple");
   assert.equal("caption" in v({ ...BG, caption: "line" }, BAD_OK), false, "the Mac writes the line");
   no({ ...BG, mood: "heartbreak" }, /^Love you is sensual or sexy only, not heartbreak\.$/, BAD_OK);
