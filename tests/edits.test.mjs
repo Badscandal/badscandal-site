@@ -622,14 +622,16 @@ test("Review: a rejected card gets a red border (approved stays green)", () => {
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change. The six Edits tabs (2 x 3 pills on a phone) under a Farm | Edits
    switch are gone: the Farm has its own bar like BADSCANDAL's, Today · Review · Post · Make · Pages; Post holds Ready ·
    Waiting · Done, Jobs sit under Make, Set up is in Pages; How it's learning is in Pages too (one line on Review). */
-test("the Farm has five areas on its own bar: Today, Review, Post (Ready · Waiting · Done), Make (with Jobs), Pages", () => {
+/* 6 Dec 2026 (Pages round): intended, Luke: "daily is unnecessary ... separate pages and styles". Today is gone; the bar
+   is Review · Post · Make · Pages · Styles; How it's learning is in Styles. */
+test("the Farm has five areas on its own bar: Review, Post (Ready · Waiting · Done), Make (with Jobs), Pages, Styles", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(js, /var AREAS = \[\["today", "Today"\], \["review", "Review"\], \["post", "Post"\], \["make", "Make"\], \["pages", "Pages"\]\];/);
+  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Post"\], \["make", "Make"\], \["pages", "Pages"\], \["styles", "Styles"\]\];/);
   assert.match(js, /var POSTS3 = \[\["ready", "Ready"\], \["waiting", "Waiting"\], \["done", "Done"\]\];/);
   assert.match(js, /How it's learning/);
   assert.doesNotMatch(js, /function stockHtml/);
-  assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["today", "review", "post", "make", "pages"]);
+  assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["review", "post", "make", "pages", "styles"]);
   assert.match(html, /<nav class="nav fmnav" id="farmNav"/);
   assert.match(html, /body\.ws-farm #farmNav\{display:flex\}/);
   assert.doesNotMatch(html, /id="farmTabs"|class="edsubs"|\.edsubs\{/, "the old switch and tabs are gone");
@@ -680,16 +682,20 @@ test("Make asks which look for a Dialogue scene: Dialogue scene, Full screen or 
 
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change. The Farm | Edits switch is gone; the old Farm side opens Today
    (tests/edits-banks-page.test.mjs checks every old saved value) */
-test("Social Farm opens on Today when the Farm side was the last one picked", () => {
+/* 6 Dec 2026 (Pages round): intended, Today is gone: Review */
+test("Social Farm opens on Review when the Farm side was the last one picked", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /if \(localStorage\.getItem\(TAB_KEY\) === "farm" \|\| !pl\) state\.sub = "today";/);
+  assert.match(js, /if \(localStorage\.getItem\(TAB_KEY\) === "farm" \|\| !pl\) state\.sub = "review";/);
 });
 
 /* 6 Dec 2026 (Social Farm UI overhaul): intended new words, they are in Pages › Recorded by hand */
-test("Farm: the long forms sit behind + Record an account and + Record a post", () => {
-  const js = readFileSync(new URL("../js/hq-workspaces.js", import.meta.url), "utf8");
-  assert.match(js, /<summary>\+ Record an account<\/summary>/);
-  assert.match(js, /<summary>\+ Record a post<\/summary>/);
+/* 6 Dec 2026 (Pages round): intended, the account form is "+ Add a page › Track only" and Record a post is on each
+   page's card (Details); both live in js/hq-edits.js now */
+test("Farm: Track only and + Record a post are on Pages, one form each", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(js, /\["track", "Track only"\]/);
+  assert.match(js, /\+ Record a post</);
+  assert.match(js, /action: "add_post", platform: pick2\[0\], handle: pick2\[1\], create: true/);
 });
 
 /* 30 Nov 2026 (Luke): "when jobs are completed i want the Jobs [card] to be green ... around it". */

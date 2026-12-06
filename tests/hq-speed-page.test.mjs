@@ -275,46 +275,43 @@ test("opening in BADSCANDAL asks for no workspace and no Edits", async () => {
   assert.equal(p.api("/api/edits/").length, 0);
 });
 
-/* 6 Dec 2026 (Social Farm UI overhaul): intended change. The Farm side is Today now (bs_hq_farmtab "farm" opens it): the
-   workspace once (its Needs you), and the overview (the Mac mini), the list, Ready to post and Posted once each for its
-   tiles and the bar's counts; never the scores */
-test("Social Farm on Today (it was the Farm side): the workspace once (it was twice), the Edits' answers once each, no scores", async () => {
-  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_farmtab: "farm" }, answer: (u) => (u.startsWith("/api/staff/workspace") ? FARM : undefined) });
+/* 6 Dec 2026 (Pages round): intended change. Today is gone; Review is the default (bs_hq_farmtab "farm" opens it) and
+   it carries the bots' Yes / No / Edit cards at its top, so it asks for the workspace once, plus the Edits' answers
+   once each and the scores (its learning line) */
+const FARMBOTS = { s: 200, j: Object.assign({}, FARM.j, { auto: { needsYou: [{ id: "c1", bot: "Nova", text: "Confirm the made-up page is only a record.", preview: "Confirm the made-up page is only a record.", buttons: ["Yes", "No", "Edit"] }], held: [], quiet: false } }) };
+test("Social Farm on Review (also the old Farm side): the workspace once, the Edits' answers once each; the bots' cards at the top", async () => {
+  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_farmtab: "farm" }, answer: (u) => (u.startsWith("/api/staff/workspace") ? FARMBOTS : undefined) });
   const before = Date.now();
   await p.ready();
+  assert.equal(p.sandbox.HQEdits.state().sub, "review");
   assert.deepEqual(p.api("/api/staff/workspace"), ["/api/staff/workspace?ws=farm"]);
-  assert.deepEqual(p.api("/api/edits/").slice().sort(), ["/api/edits/overview", "/api/edits/posts", "/api/edits/review", "/api/edits/tracking"]);
-  assert.match(p.el("fmNeedsSlot").innerHTML, /Needs you/);
-  assert.match(p.el("fmFarmNums").innerHTML, /2 accounts · 5 posts · 900 views/, "(Pages' slot; every id exists in this made-up page)");
+  assert.deepEqual(p.api("/api/edits/").slice().sort(), ["/api/edits/overview", "/api/edits/posts", "/api/edits/review", "/api/edits/scores", "/api/edits/tracking"]);
+  const bots = p.el("fmBotsSlot").innerHTML;
+  assert.match(bots, /From the bots · 1/);
+  assert.equal(bots.split("Confirm the made-up page is only a record.").length - 1, 1, "the card's text once");
   /* HQ's first refresh ends: the workspace was asked for during it, so it is not asked for again */
   p.fire("hq:refreshed", { loggedIn: true, startedAt: before }); await flush();
   assert.equal(p.api("/api/staff/workspace").length, 1, "one request when HQ opens");
-  /* a later refresh (the 5 minutes, the button) reads it again, quietly */
   p.fire("hq:refreshed", { loggedIn: true, startedAt: Date.now() + 1000 }); await flush();
-  assert.equal(p.api("/api/staff/workspace").length, 2);
-  assert.doesNotMatch(p.el("fmNeedsSlot").innerHTML, /Loading…/, "what is on the page stays while the fresh answer is on its way");
+  assert.equal(p.api("/api/staff/workspace").length, 2, "a later refresh reads it again, quietly");
+  assert.equal(p.api("/api/edits/review").length, 1);
 });
 
-/* 3 Dec 2026: + the Ready to post list, once, for the count on its tab.
-   5 Dec 2026 (style banks): intended new behaviour: + Posted's answer (tracking), once, for the red count on its tab */
-/* 6 Dec 2026 (Social Farm UI overhaul): intended, Review is an area of its own (it was the Edits side's first tab) */
-test("Social Farm on Review: the overview, the list, the scores, Ready to post and Posted once each (the list was asked for twice); no workspace until Today is opened", async () => {
-  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_editstab: "review" } });
+test("Social Farm on Make asks for no workspace; Pages does (its one list joins the recorded accounts), Styles doesn't", async () => {
+  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_editstab: "make" }, answer: (u) => (u.startsWith("/api/staff/workspace") ? FARM : undefined) });
   await p.ready();
-  assert.deepEqual(p.api("/api/edits/").slice().sort(), ["/api/edits/overview", "/api/edits/posts", "/api/edits/review", "/api/edits/scores", "/api/edits/tracking"]);
-  assert.equal(p.api("/api/staff/workspace").length, 0, "the Farm side is covered by the Edits");
-  p.fire("hq:refreshed", { loggedIn: true, startedAt: Date.now() + 1000 }); await flush();
-  assert.equal(p.api("/api/staff/workspace").length, 0, "a refresh does not ask for what is not on screen");
-  assert.equal(p.api("/api/edits/review").length, 1);
-  /* Today is shown: now it is asked for */
-  p.sandbox.HQEdits.setArea("today"); await flush();
+  assert.equal(p.api("/api/staff/workspace").length, 0, "Make is covered by the Edits");
+  p.sandbox.HQEdits.setArea("styles"); await flush();
+  assert.equal(p.api("/api/staff/workspace").length, 0);
+  p.sandbox.HQEdits.setArea("pages"); await flush();
   assert.equal(p.api("/api/staff/workspace").length, 1);
+  assert.match(p.el("fmFarmNums").innerHTML, /5 posts recorded · 900 views/);
 });
 
 test("while a workspace covers the tabs: the desk and the sheet at once, Instagram and the page numbers only when those two are back", async () => {
   const answers = {};
-  /* 6 Dec 2026 (UI overhaul): on Review (Today would add the Farm's own workspace answer, which is not what this is about) */
-  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_editstab: "review" }, answer: (u) => (u.startsWith("/api/edits/") ? undefined : new Promise((r) => { answers[u.split("?")[0]] = r; })) });
+  /* 6 Dec 2026 (Pages round): on Make (Review and Pages add the Farm's own workspace answer, not what this is about) */
+  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_editstab: "make" }, answer: (u) => (u.startsWith("/api/edits/") ? undefined : new Promise((r) => { answers[u.split("?")[0]] = r; })) });
   await p.ready();
   const mine = () => paths(p.calls).filter((u) => !u.startsWith("/api/edits/"));
   assert.deepEqual(mine(), ["/api/staff/board", "/api/hq/data"], "the login, the red number and the app's badge still come at once");

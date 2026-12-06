@@ -7,7 +7,13 @@
   /* need(): js/hq-edits.js calls it when the Farm | Edits switch shows the Farm side (30 Nov 2026) */
   /* 6 Dec 2026 (Social Farm UI overhaul): redraw() and data() for the Farm's Today and Pages (js/hq-edits.js), which hold
      this script's parts: Needs you (#fmNeedsSlot), the numbers (#fmFarmNums), the accounts, posts and team (#fmFarmHand) */
-  window.HQWorkspace = { current: function () { return current; }, need: function () { need(); }, redraw: function () { redraw(); }, data: function () { return last; } };
+  /* 6 Dec 2026 (Pages round): Today is gone. botsHtml() is the bots' Yes / No / Edit cards at the top of Review; the
+     recorded accounts, posts, numbers and team are drawn by js/hq-edits.js (Pages joins them with the fan pages), which
+     data() hands over; reload() reads the workspace again after a write there */
+  window.HQWorkspace = { current: function () { return current; }, need: function () { need(); }, redraw: function () { redraw(); }, data: function () { return last; },
+    botsHtml: function () { return current === "farm" && last && last.workspace === "farm" ? farmBotsHtml(last) : ""; },
+    botCount: function () { return current === "farm" && last && last.workspace === "farm" && last.auto ? (last.auto.needsYou || []).length : 0; },
+    reload: function () { behind = true; load(true); } };
   var $ = function (id) { return document.getElementById(id); };
   var current = "badscandal";
   var openCard = "", editing = "";
@@ -62,7 +68,7 @@
   /* where a message goes: Label's body, or the Farm's Needs you slot */
   function msgTo(html) {
     if (current !== "farm") { var b = $("wsBody"); if (b) b.innerHTML = html; return; }
-    ["fmNeedsSlot", "fmFarmHand"].forEach(function (id) { var el = $(id); if (el && !last) el.innerHTML = html; });
+    ["fmBotsSlot", "fmFarmNums"].forEach(function (id) { var el = $(id); if (el && !last) el.innerHTML = html; });
   }
   function load(silent) {
     var body = $("wsBody");
@@ -88,12 +94,10 @@
     var body = $("wsBody"), sample = window.HQ && window.HQ.sample;
     if (!body || !last || last.workspace !== current) return;
     if (last.workspace === "farm") {
-      /* 6 Dec 2026 (UI overhaul): the Farm's parts go where Today and Pages put their slots; wsBody stays empty */
-      var parts = farmParts(last);
-      [["fmNeedsSlot", parts.needs], ["fmFarmNums", parts.nums], ["fmFarmHand", parts.hand]].forEach(function (x) {
-        var el = $(x[0]); if (!el || !x[1]) return;
-        el.innerHTML = x[1]; bind(el, !!last.sample || sample);
-      });
+      /* 6 Dec 2026 (Pages round): the bots' cards go to the top of Review; Pages draws the rest itself; wsBody stays empty */
+      var el = $("fmBotsSlot");
+      if (el) { el.innerHTML = farmBotsHtml(last); bind(el, !!last.sample || sample); }
+      if (window.HQEdits && window.HQEdits.pagesPatch) window.HQEdits.pagesPatch();
       return;
     }
     body.innerHTML = labelHtml(last);
@@ -106,7 +110,8 @@
       var money = c.money_at_risk && c.amount != null ? " · " + c.currency + " " + c.amount : "";
       var link = /^https:\/\//.test(c.link || "") ? '<p class="dmeta"><a href="' + esc(c.link) + '">' + esc(c.link) + "</a></p>" : "";
       return '<article class="dcard astack' + (open ? " open" : "") + '"><button class="astackbtn" type="button" data-wsopen="' + esc(c.id) + '"><b>' + esc(c.owner_bot || c.owner) + "</b> " + esc(c.preview || c.text) + esc(money) + "</button>" +
-        '<div class="abody"' + (open ? "" : " hidden") + "><p>" + esc(c.text) + "</p>" +
+        /* 6 Dec 2026 (Pages round): the text once (the button already shows it when the preview is the whole text) */
+        '<div class="abody"' + (open ? "" : " hidden") + ">" + (c.preview && c.preview !== c.text ? "<p>" + esc(c.text) + "</p>" : "") +
         (c.recipient ? "<p>To " + esc(c.recipient) + "</p>" : "") + link +
         (c.deadline ? '<p class="dmeta">' + esc(c.deadline) + "</p>" : "") +
         '<p class="drec">' + esc(c.line) + "</p>" +
@@ -120,7 +125,6 @@
   function needs(v) {
     var auto = v.auto || { header: "0 need you · nothing at risk", needsYou: [], held: [], waitingOnOthers: [] };
     var cards = auto.needsYou || [];
-    if (current === "farm") return farmNeedsHtml(v, auto, cards);
     var h = '<div class="wscard" id="wsNeeds"><h2>Needs you</h2><p class="dhead">' + esc(auto.header || "0 need you · nothing at risk") + "</p>";
     h += stack(cards, true);
     if (auto.quiet && auto.held && auto.held.length) h += '<p class="dnone">Quiet hours until 08:00. These wait.</p>' + stack(auto.held, false);
@@ -129,64 +133,23 @@
     /* 25 Nov 2026 (Luke): what waits on the bots is not on Needs you */
     return h + "</div>";
   }
-  /* 6 Dec 2026 (Social Farm UI overhaul, review A1-A3): the Farm's Needs you. The header counts everything under it (the
-     server's farmNeeds), the cards held for the morning fold under "Waiting for 08:00", an account line says where to
-     look, and the sample says why the buttons are off. Label's Needs you is the one above, as it was. */
-  function farmNeedsHtml(v, auto, cards) {
-    var held = auto.quiet && auto.held ? auto.held : [], lines = v.needs || [];
-    var n = typeof auto.count === "number" ? auto.count : cards.length + held.length + lines.length;
-    /* 6 Dec 2026 (fix round, review re-check #9, #13): a plain section with the mono label like the rest of the Farm
-       (it was a card holding cards) */
-    var h = '<section class="fmsec" id="wsNeeds"><h2 class="t-lbl">Needs you</h2><p class="dhead">' + esc(auto.header || n + " need you · nothing at risk") + "</p>";
+  /* 6 Dec 2026 (Pages round): "From the bots", at the top of Review: the cards that need a Yes, No or Edit (the first
+     open), the ones held for 08:00 folded under them. Nothing at all when no card needs you. The other Needs you lines
+     (low styles, overdue edits, accounts) are shown where they are fixed (Make and Styles, Post › Waiting, the page's
+     card); the server keeps them for the bots' tools. */
+  function farmBotsHtml(v) {
+    var auto = v.auto || {}, cards = auto.needsYou || [], held = auto.quiet && auto.held ? auto.held : [];
+    if (!cards.length && !held.length) return "";
+    var h = '<section class="fmsec fmbots" id="wsNeeds"><h2 class="t-lbl">From the bots · ' + (cards.length + held.length) + "</h2>";
+    if (auto.money && auto.money !== "nothing at risk") h += '<p class="dhead fmrisk">' + esc(auto.money) + "</p>";
     if ((v.sample || (window.HQ && window.HQ.sample)) && (cards.length || held.length)) h += '<p class="dnone">Sample: Yes, No and Edit are off.</p>';
     h += stack(cards, true);
     if (held.length) h += '<details class="fold fmheld"><summary>Waiting for 08:00 · ' + held.length + "</summary>" + stack(held, false) + "</details>";
-    /* each line says where it is fixed: a low style -> Make more on it, a red edit -> where it waits, an account -> Accounts */
-    h += lines.map(function (x) {
-      var id = String(x.id || ""), btn = /^low:/.test(id) ? '<button type="button" class="copybtn" data-wsedits="make" data-wspreset="' + esc(id.slice(4)) + '">Make more</button>'
-        : /^red:/.test(id) ? '<button type="button" class="copybtn" data-wsedits="waiting" data-wsto="post-' + esc(id.slice(4)) + '">See it</button>' /* 6 Dec 2026 (fix round): that edit */ : '<button type="button" class="copybtn" data-wsedits="pages" data-wsto="wsAccounts">See accounts</button>';
-      return '<p class="fmrow"><span>' + esc(x.text) + "</span>" + btn + "</p>";
-    }).join("");
-    if (!n) h += '<p class="dnone">Nothing is waiting on you.</p>';
     return h + "</section>";
   }
   function plural(n, one, many) { var x = Number(n); return (isFinite(x) ? x : (n == null ? "not reported" : n)) + " " + (x === 1 ? one : many); }
   function team(v) {
     return '<div class="wscard"><h2>Team</h2><ul>' + v.team.map(function (t) { return "<li><b>" + esc(t.name) + "</b> — " + esc(t.role) + "</li>"; }).join("") + "</ul></div>";
-  }
-
-  /* 6 Dec 2026 (UI overhaul): the Farm side as parts for Today (Needs you) and Pages (numbers; recorded by hand + team).
-     The forms stay behind their + folds. */
-  function farmParts(v) {
-    var roll = v.rollups || {};
-    var songs = (roll.viewsPerSong || []).map(function (s) { return "<li><span>" + esc(s.song) + "</span><b>" + esc(plural(s.views, "view", "views")) + "</b></li>"; }).join("");
-    var nums = '<div class="wscard fmnums"><p class="fmbig">' + esc(plural(v.numbers.accounts, "account", "accounts")) + " · " + esc(plural(v.numbers.posts, "post", "posts")) + " · " + esc(plural(v.numbers.views, "view", "views")) + '</p><p class="dmeta">Recorded by hand below.</p>' +
-      (songs ? '<h3 class="fmh3">Views per song</h3><ul class="edrows">' + songs + "</ul>" : "") + "</div>";
-    return { needs: needs(v), nums: nums, hand: handHtml(v) };
-  }
-  /* the Farm side's accounts and posts (recorded by hand), each with its form behind a + fold, then the team folded */
-  function handHtml(v) {
-    var accounts = v.accounts || [], posts = v.posts || [];
-    var list = accounts.length ? accounts.map(function (a) {
-      return '<article class="wscard fmacc"><p class="fmacch"><b>@' + esc(a.handle) + '</b><span class="fmpill s-' + esc(/^(active)$/.test(a.status) ? "ok" : /^(paused)$/.test(a.status) ? "warn" : "bad") + '">' + esc(a.status) + "</span></p>" +
-        '<p class="dmeta">' + esc(a.platform) + " · " + esc(a.niche || "no niche yet") + " · songs: " + esc((a.songs || []).join(", ") || "none recorded") + " · owner " + esc(a.owner || "not set") + (a.created ? " · since " + esc(a.created) : "") + "</p></article>";
-    }).join("") : '<p class="dnone">No other accounts. Record a TikTok, Instagram or YouTube page that already posts using our audio.</p>';
-    var postList = posts.length ? '<ul class="edrows">' + posts.map(function (p) {
-      return "<li><span>@" + esc(p.handle) + " · " + esc(p.song) + " · " + esc(p.contentType || "post") + "</span><b>" + esc(p.views == null ? "views not read" : plural(p.views, "view", "views")) + "</b><i>" + esc(p.date) + "</i></li>";
-    }).join("") + "</ul>" : '<p class="dnone">No posts recorded yet. A post needs the account, the day, the song and the numbers you could read.</p>';
-    var accountForm = '<form class="wscard" data-act="add_account"><h3>Record an account</h3><p>' + esc(v.recording) + "</p>" +
-      '<label>Platform<select name="platform"><option>TikTok</option><option>Instagram</option><option>YouTube</option></select></label>' +
-      field("Handle", "handle", "text", "without the @") + field("Niche", "niche", "text", "what it posts") + field("Songs", "songs", "text", "our songs, separated by commas") +
-      field("Owner", "owner", "text", "person or bot") + '<label>Health<select name="status"><option>active</option><option>paused</option><option>restricted</option><option>banned</option></select></label>' +
-      field("Created", "created", "date") + go("Record account") + '<p class="ferr" hidden></p></form>';
-    var postForm = '<form class="wscard" data-act="add_post"><h3>Record a post</h3>' +
-      field("Account", "account", "text", "the handle") + field("Date", "date", "date") + field("Song", "song", "text", "which of our songs") +
-      field("Content type", "contentType", "text", "clip, photo, duet") + field("Views", "views", "text") + field("Likes", "likes", "text") +
-      field("Shares", "shares", "text") + field("Saves", "saves", "text") + field("Follows", "follows", "text") + field("Link", "link", "url", "https://") +
-      go("Record post") + '<p class="ferr" hidden></p></form>';
-    return '<h3 class="fmh3" id="wsAccounts">Other accounts</h3>' + list + '<details class="fold"><summary>+ Record an account</summary>' + accountForm + "</details>" +
-      '<h3 class="fmh3">Posts</h3>' + postList + '<details class="fold"><summary>+ Record a post</summary>' + postForm + "</details>" +
-      '<details class="fold"><summary>Team</summary>' + team(v) + "</details>";
   }
 
   function stepCard(s) {
