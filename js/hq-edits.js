@@ -750,10 +750,10 @@
     if (!/^(waiting|queued|claimed|rendering)$/.test(j.state || "")) return said ? err : "";
     if (state.jbusy === j.id) return '<p class="edq">Cancelling…</p>' + err;
     if (state.jcancel === j.id) {
-      return '<p class="edq">Cancel this job? Edits already in Review stay.</p><div class="edacts"><button type="button" class="edno" data-ejyes="' + id + '">Yes, cancel</button>' +
+      return '<p class="edq">Cancel this job? Edits already in Review stay.</p><div class="edacts"><button type="button" class="fm-danger" data-ejyes="' + id + '">Yes, cancel</button>' +
         '<button type="button" class="copybtn" data-ejkeep="' + id + '">Keep it</button></div>' + err;
     }
-    return '<div class="edacts"><button type="button" class="copybtn" data-ejcancel="' + id + '">Cancel</button></div>' + err;
+    return '<div class="edacts one"><button type="button" class="fm-text" data-ejcancel="' + id + '">Cancel this job</button></div>' + err;
   }
   function onlyScenes(j) { return !!(j.styles && j.styles.length && j.styles.every(function (x) { return x === "movie-dialogue" || x === "movie-glow" || x === "movie-lyric"; })); }
   function songTitle(slug) {
@@ -972,7 +972,7 @@
     /* posted somewhere already means it was saved: no "Saved? Yes" then (review, 5 Dec 2026) */
     var h = !it.saved && !posted ? '<div class="edacts one"><button type="button" class="edok" data-pyes="' + id + '">Saved to your phone? Yes</button></div>'
       : undo ? '<div class="edacts one"><button type="button" class="copybtn" data-pundo="' + id + '">Undo "Saved"</button></div>' : "";
-    h += '<div class="edacts"><button type="button" class="copybtn" data-pdl="' + id + '">Download again</button>' + (!it.saved && !posted ? '<button type="button" class="copybtn" data-pback="' + id + '">Put it back</button>' : "") + "</div>";
+    h += '<div class="edacts"><button type="button" class="copybtn" data-pdl="' + id + '">Download again</button>' + (!it.saved && !posted ? '<button type="button" class="fm-text" data-pback="' + id + '">Put it back</button>' : "") + "</div>";
     return h + markButtons(it.id, it.markable);
   }
   /* "Mark posted on TikTok" per platform not posted yet; it asks first (5 Dec 2026) */
@@ -993,7 +993,7 @@
   }
   function backAsk(id, bank) {
     return '<p class="edq">Put it back in ' + esc(bank || "its bank") + "? Anyone can take it again.</p>" +
-      '<div class="edacts"><button type="button" class="edno" data-pbackyes="' + esc(id) + '">Put it back</button><button type="button" class="copybtn" data-pbackno="' + esc(id) + '">Keep it</button></div>';
+      '<div class="edacts"><button type="button" class="fm-danger" data-pbackyes="' + esc(id) + '">Put it back</button><button type="button" class="copybtn" data-pbackno="' + esc(id) + '">Keep it</button></div>';
   }
   /* Download -> (pieces) -> Save to phone -> Saved to your phone? Yes / Not yet */
   function dlActs(it, d) {
@@ -1236,7 +1236,7 @@
     if (ask) h += ask;
     else if (it.canPutBack && state.pbArm === it.edit) h += backAsk(it.edit, it.presetName);
     else {
-      if (it.canPutBack) h += '<div class="edacts one"><button type="button" class="copybtn" data-pback="' + esc(it.edit) + '">Put it back</button></div>';
+      if (it.canPutBack) h += '<div class="edacts one"><button type="button" class="fm-text" data-pback="' + esc(it.edit) + '">Put it back</button></div>';
       h += markButtons(it.edit, it.markable);
     }
     return h + '<p class="ferr" data-perr="' + esc(it.edit) + '" hidden></p></article>';
@@ -1330,8 +1330,9 @@
     var key = kind + ":" + x.id, id = esc(key);
     if (x.retired) return '<div class="edacts one"><button type="button" class="copybtn" data-suback="' + id + '">Bring back</button></div>';
     if (state.suArm === key) return '<p class="edq">' + (kind === "s" ? "Retire " + esc(x.name) + "? Make stops offering it; edits already in its bank can still be taken." : "Retire " + esc(x.name) + "? It stops getting edits; what it already took stays in Posted.") + "</p>" +
-      '<div class="edacts"><button type="button" class="edno" data-suretireyes="' + id + '">Retire</button><button type="button" class="copybtn" data-suretireno="1">Keep it</button></div>';
-    return '<div class="edacts"><button type="button" class="copybtn" data-suedit="' + id + '">Edit</button><button type="button" class="copybtn" data-suretire="' + id + '">Retire</button></div>';
+      '<div class="edacts"><button type="button" class="fm-danger" data-suretireyes="' + id + '">Retire</button><button type="button" class="copybtn" data-suretireno="1">Keep it</button></div>';
+    /* 6 Dec 2026 (UI overhaul, review S2): Retire is not as loud as Edit (it asks first, then in red) */
+    return '<div class="edacts"><button type="button" class="copybtn" data-suedit="' + id + '">Edit</button><button type="button" class="fm-text" data-suretire="' + id + '">Retire</button></div>';
   }
   function styleCard(p) {
     var thr = Number(p.threshold) || 0;

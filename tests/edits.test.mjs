@@ -569,7 +569,7 @@ test("Review: Reject opens a box only (no preset buttons), Approve is one tap, a
 test("Review: a tap marks the card at once (green when approved) and only that card is redrawn", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(html, /\.edcard\.ok\{[^}]*border:2px solid #22c55e/);
+  assert.match(html, /#workspace \.edcard\.ok\{[^}]*var\(--ok\)/); /* 6 Dec 2026 (UI overhaul): intended, a green edge, no glow */
   assert.match(js, /function patch\(id\)/);
   const eok = js.slice(js.indexOf('hasAttribute("data-eok")'), js.indexOf('hasAttribute("data-eno")'));
   assert.doesNotMatch(eok, /draw\(\)|redraw\(/, "approving never redraws the whole list");
@@ -608,8 +608,9 @@ test("a decision logs what the machine needs to learn: film, scene, tone, captio
 test("Review: a rejected card gets a red border (approved stays green)", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(html, /\.edcard\.no\{[^}]*border:2px solid #ef4444/);
-  assert.match(html, /\.edcard\.ok\{[^}]*border:2px solid #22c55e/);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, a 4 px edge in the status colour instead of a glowing border */
+  assert.match(html, /#workspace \.edcard\.no\{[^}]*border:\.5px solid var\(--bad-line\);[^}]*box-shadow:inset 4px 0 0 var\(--bad\)/);
+  assert.match(html, /#workspace \.edcard\.ok\{[^}]*box-shadow:inset 4px 0 0 var\(--ok\)/);
   assert.match(js, /"no"\)/, "a rejected card has the class no");
 });
 
@@ -695,7 +696,8 @@ test("Farm: the long forms sit behind + Record an account and + Record a post", 
 test("Jobs: a finished job gets the same green border as an approved edit", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(html, /\.edjob\.done\{[^}]*border:2px solid #22c55e/);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the same green 4 px edge as an approved edit (no glow) */
+  assert.match(html, /#workspace \.edjob\.done\{[^}]*box-shadow:inset 4px 0 0 var\(--ok\)/);
   const jobs = js.slice(js.indexOf("function jobsHtml"), js.indexOf("\n  function ", js.indexOf("function jobsHtml") + 10));
   assert.match(jobs, /j\.state === "done"/);
   assert.match(jobs, /" done"/, "a finished job card has the class done");
