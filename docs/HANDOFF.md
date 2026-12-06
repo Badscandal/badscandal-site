@@ -2,6 +2,8 @@
 
 **Full picture:** [docs/HQ-FULL-HANDOFF.md](HQ-FULL-HANDOFF.md) (18 Nov 2026). It was checked against the code at `9e447e2` (PR #88). If this file disagrees with it, the full file wins. Main is through PR #89: 47 connector tools, service worker `bs-hq-v8`, 745 tests. The paragraphs below still describe the state at PR #84 in places. They are kept as the running log.
 
+**6 Dec 2026 (late): PR #162 (tests only).** `edits-banks-page`'s Waiting card check accepts "N h ago" or "N day(s) ago": its sample is pinned to 5 Dec but `when()` reads the real clock, which turned main's Tests run red from late 6 Dec.
+
 **6 Dec 2026 (late): Make › Downloads (PR #161, deployed on Luke's "deploy"; Luke: "in the social farm page theres an option to add a download link i add it there and it instantly goes to the mac mini and begins downloading in the open torrent app on the desktop").**
 - Make has a Downloads box beside Jobs. `POST downloads {link}` (magnet with a hash, or http(s) .torrent) stores an item in `downloads/list.json` (max 40, open ones never dropped; same torrent twice while open = 409) and rings the doorbell (`why: "download"`). `downloads/stop` (waiting → gone; open → stopping until the Mac drops it), `downloads/clear` (finished/stopped/error only).
 - The Mac side is MagnetDown (`Claude Works/MagnetDown/` on Luke's Mac, not in this repo): it listens to the doorbell and calls `POST downloads/pull` with the worker key (`have` = ids it holds, `status` = numbers). HQ hands out anything waiting/sent it doesn't hold (so a crash before adding re-sends), cleans every number, and writes `downloads/beat.json` for the "MagnetDown open" light. The key can't add, stop or clear.
