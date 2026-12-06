@@ -1,6 +1,6 @@
 # HQ status (update on every deploy)
 
-**6 Dec 2026:** Make gained Female power (Bad girl), Flow edit and Girl Power (BR) (see the first Live row). 1328 tests on Node 24 and 22.
+**6 Dec 2026 (night):** Social Farm UI overhaul (own bottom bar: Today · Review · Post · Make · Pages) and an approved edit goes into Ready to post at once (see the first Live row). 1336 tests on Node 24 and 22.
 
 **Full picture:** [docs/HQ-FULL-HANDOFF.md](HQ-FULL-HANDOFF.md). It supersedes the "through PR #84 / 40 tools / 716 tests" lines below. Main is through PR #89 (47 tools, `bs-hq-v8`, 745 tests).
 
@@ -14,6 +14,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 | When | PR | What |
 |------|----|------|
+| 6 Dec | deploy (Luke: "go ahead and do it all on your own deploy it") | HQ **Social Farm UI overhaul**: the Farm's own bottom bar / rail (Today · Review · Post with Ready · Waiting · Done · Make with Jobs underneath · Pages), Farm-only visual system (status tokens, four button tiers, left-edge status), plain words, review cards show song · film · mood, Mark posted is the main Waiting button, jobs sorted with Make again on a failed one, header extras hidden in the Farm. **Approve → Ready to post at once** (no 11-minute wait); undo takes it back out, refused once someone took it. BADSCANDAL and Label unchanged. 1336 tests on Node 24 and 22. |
 | 6 Dec | deploy (Luke: "deploy") | HQ **Make: Female power, Flow edit, Girl Power (BR)** on the Mac mini. Female power genre + Bad girl (stock, B&W, Sexy only so Touch Me can't be picked, 10 s). Flow edit (`movie-flow`, 16:9, 37 s, review cards wide). Girl Power (BR) (`gp-line`, family "Girl Power (BR)": no song, no mood, Português only, 6 s, silent; the review card shows the line and the post caption; recipe keeps `post`, 300 chars). Each shows "Coming soon" until the Mac's poll lists `badgirl` / `flow` / `girlpower`. Supersedes PR #154. 1328 tests on Node 24 and 22. |
 | 3 Dec | make-overhaul (PR open) | HQ **Make overhaul**: the mood comes first and limits the songs (`netlify/lib/moods.mjs`: Love you = sensual/sexy, Touch Me = heartbreak/sensual; no entry = can't be made), then Genre (Romance/Drama), Edit style (Dialogue scene; Song only · lyric captions, shown "Coming soon" until the Mac lists `lyric`), its options, How many, Made by, with a pinned Make bar. The server refuses off-vibe pairs from new and old pages; jobs carry `songMoods`; the Mac's red/yellow job notes show on Jobs. Not merged. |
 | 3 Dec | #149 | HQ Edits › **Ready to post**: no bot ever posts. The Mac mini uploads each approved, final edit into HQ (worker key, `upload/begin|chunk|commit`, 3 MiB pieces, sha256 re-checked), stripped of every tool/AI tag; Luke downloads it on his phone (pieces joined in the page, share sheet → Photos, else a plain download, file name `VID_<date>_<time>.mp4`), says "Saved to your phone? Yes" (2-minute Undo), then HQ deletes it and moves its Drive files to `3 Used/<song>/`; `usedAt` reaches the Mac's decisions. Make = Song · Style type (Romantic) · Language · How many · Made by. Contract: mac-worker/READY-TO-POST.md (Luke's Mac). |
