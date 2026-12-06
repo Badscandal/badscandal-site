@@ -314,7 +314,8 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   const html = P.waitingHtml(POSTS());
   const at = html.indexOf('id="post-touchme__movie-dialogue__s940"');
   const card = html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
-  assert.match(card, /<b class="edtag">Movie edits 1<\/b> Lilian · Second Sample Page · \d+ h ago/);
+  /* 6 Dec 2026: the sample is pinned to NOW but "ago" is worked out from the real clock, so hours turn into days */
+  assert.match(card, /<b class="edtag">Movie edits 1<\/b> Lilian · Second Sample Page · \d+ (h|days?) ago/);
   /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended change, "is it saved?" is a quiet question at the end, and
      Mark posted is the filled button */
   assert.match(card, /<p class="edsavedq">Is it saved on your phone\? <button type="button" class="fm-text" data-pyes="touchme__movie-dialogue__s940">Yes, it's saved</);
