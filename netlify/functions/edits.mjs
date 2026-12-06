@@ -265,7 +265,8 @@ async function route(req, ctx) {
   if (sub === "tracking" && req.method === "GET") { admin(); return json(200, await B.trackingView(store(), now, url.searchParams.get("days"))); }
   if (!ready) return json(503, { error: notReady.drive.why, ...notReady });
   if (pm && req.method === "GET") {
-    const pv = await P.previewOf(store(), pm[1]);
+    /* 6 Dec 2026: no preview id on the record (an older upload): look for it in Drive once (P.findPreview) */
+    const pv = (await P.previewOf(store(), pm[1])) || (await P.findPreview(store(), drv, pm[1]).catch(() => null));
     if (!pv) return json(404, { error: "Not found" });
     const r = parseRange(req.headers.get("range"), pv.size);
     if (!r) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + pv.size, ...NO_STORE } });
