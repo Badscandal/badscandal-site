@@ -31,7 +31,7 @@
    marker with its 2-minute undo; the card stays. A page with no handle to check keeps the old rule (Yes + 2 minutes). */
 import { createHash } from "node:crypto";
 import { mutate } from "./staff.mjs";
-import { EditsError, FINAL_MS, recipeLine, signal } from "./edits.mjs";
+import { EditsError, recipeLine, signal } from "./edits.mjs";
 import * as B from "./banks.mjs";
 import { q as driveQuote } from "./gdrive.mjs";
 
@@ -66,7 +66,10 @@ export function neutralName(ms) {
 /* ---------- the Mac mini (worker key) ---------- */
 
 /* POST upload/begin {name, size, sha256, preview?, previewSize?} -> {state, chunk, chunks, have}.
-   Only an approved edit whose decision is final (past the 10-minute undo and a minute). Begin again with the same
+   Any approved edit, at once (6 Dec 2026, Luke: "when we approve an edit it doesnt go to its corresponding area
+   immediately... we cant approve and then go download"). It was: only once the decision was final (the 10-minute undo
+   and a minute), so an approve took 11-26 minutes to reach Ready to post. An undo now takes it back out (withdraw).
+   Begin again with the same
    file = resume (have = the pieces already in). A ready, saved or used edit is never replaced. */
 export async function begin(store, body, now) {
   const b = body && typeof body === "object" ? body : {};
@@ -78,7 +81,6 @@ export async function begin(store, body, now) {
   if (await store.get(usedKey(name), { type: "json" }).catch(() => null)) return { ok: true, state: "used" };
   const d = await store.get("decision/" + name + ".json", { type: "json" }).catch(() => null);
   if (!d || d.choice !== "approve") fail("That edit isn't approved.", 404, "not-approved");
-  if (now - (Number(d.at) || now) < FINAL_MS) fail("That approve can still be undone: send it after " + new Date((Number(d.at) || 0) + FINAL_MS).toISOString() + ".", 409, "not-final");
   /* the preview Luke watches is the Drive preview of this very decision (one of its files, never the video) */
   const preview = FILE_ID_RE.test(String(b.preview || "")) && (d.files || []).includes(b.preview) && b.preview !== (d.files || [])[0] ? b.preview : "";
   const previewSize = preview && Number.isInteger(b.previewSize) && b.previewSize > 0 ? b.previewSize : 0;
@@ -158,6 +160,31 @@ export async function commit(store, body, now) {
     return { value: cur };
   });
   return { ok: true, state: done ? done.state : "ready", fileName: done ? done.fileName : rec.fileName };
+}
+
+/* 6 Dec 2026 (approve goes up at once): an undo of an approve may take its edit back out of Ready to post, but only
+   while nobody holds it. canWithdraw runs BEFORE the undo moves anything; withdraw after it (the decision is gone by
+   then, so the Mac can't begin it again; a piece or commit still on its way finds no record and stops). */
+export async function canWithdraw(store, name) {
+  if (!NAME_RE.test(String(name || ""))) return;
+  if (await store.get(usedKey(name), { type: "json" }).catch(() => null)) fail("It was already posted from Ready to post, so it can't be undone.", 409, "held");
+  const r = await store.get(recKey(name), { type: "json" }).catch(() => null);
+  if (r && r.state !== "uploading" && r.state !== "ready") fail((r.taken && r.taken.by ? r.taken.by : "Someone") + " already took it for posting: put it back first, then undo.", 409, "held");
+}
+export async function withdraw(store, name) {
+  if (!NAME_RE.test(String(name || ""))) return false;
+  let gone = false;
+  await mutate(store, recKey(name), null, (cur) => {
+    if (!cur || (cur.state !== "uploading" && cur.state !== "ready")) return { skip: true };
+    gone = true;
+    cur.state = "withdrawn";   /* first marked (a take or a piece arriving now is refused), then deleted */
+    return { value: cur };
+  });
+  if (gone) {
+    await dropParts(store, name).catch(() => {});
+    await store.delete(recKey(name)).catch(() => {});
+  }
+  return gone;
 }
 
 async function dropParts(store, name) {

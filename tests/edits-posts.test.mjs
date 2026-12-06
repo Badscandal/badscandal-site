@@ -104,15 +104,18 @@ test("only the worker key uploads: no key 401, Luke's cookie alone 401, token un
   assert.equal((await call("/api/edits/posts/confirm", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } })).s, 401);
 });
 
-test("begin: only an approved edit past the undo window; a reject, an unknown edit or a fresh approve is refused", async () => {
+/* 6 Dec 2026 (intended change, Luke: "when we approve an edit it doesnt go to its corresponding area immediately"):
+   a fresh approve, still in its undo, goes up at once (it was refused 409 not-final for 11 minutes) */
+test("begin: any approved edit, a fresh one too; a reject or an unknown edit is refused", async () => {
   const store = memoryDesk();
   let r = await begin(store);
   assert.equal(r.s, 404); assert.equal(r.j.code, "not-approved");
   await approved(store, { choice: "reject" });
   assert.equal((await begin(store)).j.code, "not-approved");
-  await approved(store, { at: NOW - E.UNDO_MS });
+  await approved(store, { at: NOW - 5000 });
   r = await begin(store);
-  assert.equal(r.s, 409); assert.equal(r.j.code, "not-final");
+  assert.equal(r.s, 200); assert.equal(r.j.state, "uploading");
+  await store.delete("post/" + NAME + ".json");
   await approved(store);
   for (const bad of [{ size: 0 }, { size: P.MAX_BYTES + 1 }, { sha256: "abc" }, { name: "../x" }]) assert.equal((await begin(store, bad)).s, bad.name ? 400 : 400, JSON.stringify(bad));
   r = await begin(store);
@@ -448,4 +451,50 @@ test("no preview in Drive: the card says No preview and Drive isn't asked again;
   const before = asked;
   assert.equal((await call("/api/edits/posts/" + NAME + "/preview", { store, drv: empty })).s, 404);
   assert.equal(asked, before);
+});
+
+/* 6 Dec 2026: approve -> Ready to post at once; undo inside the 10 minutes takes it back out; never once someone took it */
+const undoIt = (store, o = {}) => call("/api/edits/undo", { method: "POST", store, body: { id: NAME }, ...o });
+test("a fresh approve is in Ready to post at once, and its undo takes it back out (file pieces too)", async () => {
+  const store = memoryDesk();
+  await approved(store, { at: NOW - 60000 });
+  assert.equal((await uploadAll(store)).j.state, "ready");
+  let l = await call("/api/edits/posts", { store });
+  assert.deepEqual(l.j.items.map((x) => x.id), [NAME]);
+  const u = await undoIt(store);
+  assert.equal(u.s, 200);
+  l = await call("/api/edits/posts", { store });
+  assert.deepEqual(l.j.items, []);
+  assert.equal(await store.get("post/" + NAME + ".json"), null);
+  assert.deepEqual(((await store.list({ prefix: "postpart/" + NAME + "/" })).blobs || []).length, 0);
+  /* the Mac can't put it back: the decision is gone */
+  assert.equal((await begin(store)).j.code, "not-approved");
+});
+test("an undo mid-upload stops the upload: the next piece and the commit find nothing", async () => {
+  const store = memoryDesk();
+  await approved(store, { at: NOW - 60000 });
+  assert.equal((await begin(store)).s, 200);
+  assert.equal((await put(store, 0)).s, 200);
+  assert.equal((await undoIt(store)).s, 200);
+  assert.equal((await put(store, 1)).j.code, "not-begun");
+  assert.equal((await call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } })).j.code, "not-begun");
+});
+test("undo is refused once someone took the edit for posting, and nothing moves", async () => {
+  const store = memoryDesk();
+  await approved(store, { at: NOW - 60000 });
+  await uploadAll(store);
+  assert.equal((await takeIt(store)).s, 200);
+  const drv = fakeDrive();
+  const u = await undoIt(store, { drv });
+  assert.equal(u.s, 409); assert.equal(u.j.code, "held"); assert.match(u.j.error, /Luke already took it/);
+  assert.deepEqual(drv.calls.moves, []);
+  assert.ok(await store.get("decision/" + NAME + ".json", { type: "json" }));
+  assert.equal((await store.get("post/" + NAME + ".json", { type: "json" })).state, "taken");
+});
+test("an undo of an approve that never went up (or a reject) still works as before", async () => {
+  const store = memoryDesk();
+  await approved(store, { at: NOW - 60000 });
+  assert.equal((await undoIt(store)).s, 200);
+  await approved(store, { at: NOW - 60000, choice: "reject" });
+  assert.equal((await undoIt(store)).s, 200);
 });

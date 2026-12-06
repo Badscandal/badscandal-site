@@ -318,7 +318,15 @@ async function route(req, ctx) {
     return new Response(up.body, { status: r.partial ? 206 : 200, headers });
   }
   if (sub === "decide" && req.method === "POST") { const r = await E.decide(store(), drv, root, await readBody(req), now, { by: me.name }); ringLater("decide"); return json(200, r); }
-  if (sub === "undo" && req.method === "POST") { const r = await E.undo(store(), drv, await readBody(req), now); ringLater("undo"); return json(200, r); }
+  if (sub === "undo" && req.method === "POST") {
+    /* 6 Dec 2026: an approve goes into Ready to post at once, so its undo takes it back out (never once someone took it) */
+    const b = await readBody(req);
+    await P.canWithdraw(store(), b && b.id);
+    const r = await E.undo(store(), drv, b, now);
+    await P.withdraw(store(), r.id);
+    ringLater("undo");
+    return json(200, r);
+  }
   if (sub === "stock" && req.method === "GET") {
     /* the films are counted beside the songs, not after them (30 Nov 2026) */
     const [songs, report, films] = await Promise.all([
