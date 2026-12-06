@@ -47,12 +47,14 @@ function fakeDrive({ files, recipe = RECIPE, folders } = {}) {
 const PRESET = { id: "ptest00001", family: "movie", name: "Test style", fields: { mood: "heartbreak", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"], couple: true }, threshold: 5, retired: false };
 const seedPreset = (store) => store.setJSON("banks/presets.json", [PRESET]);
 const envOf = (o = {}) => (k) => ({ ADMIN_KEY: ADMIN, EDITS_DRIVE_FOLDER_ID: "ROOTFOLDER0001", GOOGLE_SA_KEY: SA, EDITS_WORKER_TOKEN: WORKER, ...o })[k];
+/* 6 Dec 2026 (HQ email logins, A1b; intended change): the login check reads the people list for the old two-part owner cookie too, so the handler gets its own admin-auth store (an empty one: email logins only is off) */
+const LOGINS = memoryDesk();
 async function call(path, { method = "GET", body, cookie = true, origin = ORIGIN, headers = {}, env, drv, store, fetchImpl, stats } = {}) {
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, NOW));
   if (origin && method === "POST") h.origin = origin;
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
-  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, drive: drv, now: () => NOW, fetch: fetchImpl || (() => { throw new Error("no network in tests"); }), stats: () => stats || memoryDesk() });
+  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, auth: () => LOGINS, drive: drv, now: () => NOW, fetch: fetchImpl || (() => { throw new Error("no network in tests"); }), stats: () => stats || memoryDesk() });
   const text = res.status === 206 || (res.headers.get("content-type") || "").startsWith("video") ? await res.text() : await res.text();
   let j = null; try { j = JSON.parse(text); } catch {}
   return { s: res.status, j, text, res };
@@ -329,7 +331,7 @@ test("reject needs Luke's words and moves to 9 Rejected/; undo after 10 minutes 
   assert.deepEqual(drv.calls.made, ["9 Rejected"]);
   assert.ok(drv.calls.moves.every((m) => m[1] === "MADE1FOLDER0" && m[2] === "REVIEWFOLDER01"));
   const late = await handleEdits(new Request(ORIGIN + "/api/edits/undo", { method: "POST", headers: { origin: ORIGIN, cookie: "__Host-bs_admin=" + (await makeSession(ADMIN, NOW)) }, body: JSON.stringify({ id: "touchme__movie-card__a1" }) }),
-    { env: envOf(), prod: false, store: () => store, drive: drv, now: () => NOW + E.UNDO_MS + 1000 });
+    { env: envOf(), prod: false, store: () => store, auth: () => LOGINS, drive: drv, now: () => NOW + E.UNDO_MS + 1000 });
   assert.equal(late.status, 409);
   const gone = await call("/api/edits/decide", { method: "POST", body: { id: "touchme__nothere__z9", choice: "approve" }, store, drv });
   assert.equal(gone.s, 404);

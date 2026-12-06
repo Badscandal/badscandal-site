@@ -33,6 +33,7 @@ import { createHash } from "node:crypto";
 import { mutate } from "./staff.mjs";
 import { EditsError, FINAL_MS, recipeLine, signal } from "./edits.mjs";
 import * as B from "./banks.mjs";
+import { q as driveQuote } from "./gdrive.mjs";
 
 export const CHUNK_BYTES = 3 * 1024 * 1024;
 export const MAX_BYTES = 200 * 1024 * 1024;
@@ -196,7 +197,10 @@ async function records(store) {
 }
 export const postView = (r, titles = {}) => ({
   id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: titles[r.song] || r.song,
-  line: r.line || "", film: r.film || "", tone: r.tone || "", readyAt: r.readyAt || 0, preview: !!r.preview,
+  line: r.line || "", film: r.film || "", tone: r.tone || "", readyAt: r.readyAt || 0,
+  /* 6 Dec 2026: an edit that came without its preview id still offers one (findPreview looks it up in Drive), until a
+     lookup found nothing there */
+  preview: !!r.preview || !r.previewMissing,
 });
 /* + its style (5 Dec 2026): presetId null and "Unsorted" when it has none, or names a style no longer on HQ */
 const withPreset = (r, presets, titles) => {
@@ -356,6 +360,43 @@ export async function previewOf(store, name) {
   const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
   if (!rec || (rec.state !== "ready" && rec.state !== "taken" && rec.state !== "confirming") || !rec.preview || !rec.previewSize) return null;
   return { id: rec.preview, size: rec.previewSize };
+}
+
+/* 6 Dec 2026 (Luke: "trrying to organise some videos in hq unsorted section seeing no preview on unsorted section").
+   An edit the Mac uploaded without its preview id (upload/begin's preview is optional) had no preview at all, so its
+   card said "No preview". Its 540 px preview is still in Drive: <name>.preview.mp4, one of its decision's own files,
+   moved at approval to the folder its decision's `moves` names. This finds it there (only a file that IS one of the
+   decision's files and is not the video itself), keeps the id and size on the record, and answers {id, size}.
+   A lookup that worked and found nothing marks the record previewMissing (the card then says "No preview" and Drive
+   is not asked again); a Drive error marks nothing, so the next look tries again. */
+export const PREVIEW_SUFFIX = ".preview.mp4";
+export async function findPreview(store, drv, name) {
+  if (!NAME_RE.test(String(name || "")) || !drv) return null;
+  const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
+  if (!rec || (rec.state !== "ready" && rec.state !== "taken" && rec.state !== "confirming")) return null;
+  if (rec.preview && rec.previewSize) return { id: rec.preview, size: rec.previewSize };
+  if (rec.previewMissing) return null;
+  const d = await store.get("decision/" + name + ".json", { type: "json" }).catch(() => null);
+  const files = d && Array.isArray(d.files) ? d.files.filter((f) => FILE_ID_RE.test(String(f || ""))) : [];
+  if (!files.length) return null;
+  const video = files[0];
+  const folders = [];
+  for (const m of Array.isArray(d.moves) ? d.moves : []) {
+    if (Array.isArray(m) && m[0] !== video && files.includes(m[0]) && FILE_ID_RE.test(String(m[1] || "")) && !folders.includes(m[1])) folders.push(m[1]);
+  }
+  for (const f of [d.to, d.from]) if (FILE_ID_RE.test(String(f || "")) && !folders.includes(f)) folders.push(f);
+  let hit = null;
+  for (const folder of folders.slice(0, 4)) {
+    const found = await drv.list(folder, { extra: "name = " + driveQuote(name + PREVIEW_SUFFIX), fields: "id,name,size" });
+    hit = (found || []).find((x) => x && x.id !== video && files.includes(x.id) && Number(x.size) > 0) || null;
+    if (hit) break;
+  }
+  await mutate(store, recKey(name), null, (cur) => {
+    if (!cur || cur.preview) return { skip: true };
+    if (hit) { cur.preview = hit.id; cur.previewSize = Number(hit.size); delete cur.previewMissing; } else cur.previewMissing = true;
+    return { value: cur };
+  }).catch(() => {});
+  return hit ? { id: hit.id, size: Number(hit.size) } : null;
 }
 
 /* POST posts/confirm {name}: "Saved to your phone? Yes", from taken (5 Dec 2026: it was from ready). From ready: 409

@@ -65,7 +65,12 @@ async function measured(ask) {
   const t0 = performance.now();
   const res = await ask();
   const text = await res.text();
-  const ms = performance.now() - t0, log = slow.log.slice(), rep = slow.report(log);
+  /* 6 Dec 2026 (HQ email logins, stage A1b; intended change): the login check now reads the people document for the old
+     two-part owner cookie too (it is refused once "email logins only" is on), as it already did for a person's cookie.
+     That ONE read comes before the data, so it is kept out of the rounds measured here and checked on its own. */
+  const all = slow.log.slice(), logins = all.filter((r) => r.store === "admin-auth");
+  assert.ok(logins.length <= 1 && logins.every((r) => r.op === "get" && r.key === "auth/users.json"), "the login check is one read: " + JSON.stringify(logins.map((r) => r.key)));
+  const ms = performance.now() - t0, log = all.filter((r) => r.store !== "admin-auth"), rep = slow.report(log);
   await settle();
   const calls = log.filter((r) => r.t1 !== null);
   const oneRound = calls.length > 0 && Math.max(...calls.map((r) => r.t0)) < Math.min(...calls.map((r) => r.t1));

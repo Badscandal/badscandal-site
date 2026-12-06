@@ -175,9 +175,10 @@ test("staff api: the sample is made up, needs the login, and never opens the rea
   globalThis.__asked.length = 0;
   const s = await (await api("board?sample=1", { headers: { cookie } })).json();
   assert.equal(s.sample, true); assert.equal(s.staff.length, 12); /* 25 Nov 2026: Ledger and Sheet off HQ */ assert.equal(s.waiting.luke.length, 6); /* + a profile image waiting for yes, L12, 18 Nov 2026 */ assert.equal(s.income, undefined); /* 24 Nov 2026: money removed from HQ */
-  assert.deepEqual(globalThis.__asked, [], "no store was opened");
+  const opened = () => globalThis.__asked.filter((n) => n !== "admin-auth"); /* 6 Dec 2026 (HQ email logins, A1b; intended change): the login check reads the people list (admin-auth) for every cookie now, so that one is not "the sample opening a store" */
+  assert.deepEqual(opened(), [], "no store was opened");
   assert.equal((await (await api("message?sample=1", { method: "POST", headers: { cookie }, body: JSON.stringify({ to: "Nova", text: "hello" }) })).json()).sample, true);
-  assert.deepEqual(globalThis.__asked, []);
+  assert.deepEqual(opened(), []);
 });
 
 test("/api/hq/data still answers as before through the shared loader (login, sample, not connected)", async () => {
@@ -307,7 +308,7 @@ test("release pipeline: Luke's routes, the bots' four tools, refusals as sentenc
   assert.deepEqual([sb.sightings.items.length, sb.sightings.unknown], [2, 1]);
   const sw = await (await api("release?id=touchme&sample=1", { headers: { cookie } })).json();
   assert.deepEqual([sw.sample, sw.release.id, /^\(sample\)/.test(sw.release.pack.lyrics)], [true, "touchme", true]);
-  assert.deepEqual(globalThis.__asked, [], "the sample never opened a store");
+  assert.deepEqual(globalThis.__asked.filter((n) => n !== "admin-auth"), [], "the sample never opened a store"); /* 6 Dec 2026 (HQ email logins, A1b; intended change): the login check reads the people list (admin-auth) for every cookie now, so that one is not "the sample opening a store" */
 });
 
 /* ---- v2 (11 Nov 2026, evening): spotify_upcoming through /mcp, Luke's answer, send anyway ---- */

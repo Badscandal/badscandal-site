@@ -40,12 +40,14 @@ function fakeDrive() {
     async list() { return []; }, async folders() { return []; }, async named() { return []; },
   };
 }
+/* 6 Dec 2026 (HQ email logins, A1b; intended change): the login check reads the people list for the old two-part owner cookie too, so the handler gets its own admin-auth store (an empty one: email logins only is off) */
+const LOGINS = memoryDesk();
 async function call(path, { method = "GET", body, raw, cookie = true, origin = ORIGIN, headers = {}, env, drv, store, now = NOW, after } = {}) {
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
   if (origin && method !== "GET") h.origin = origin;
   const req = new Request(ORIGIN + path, { method, headers: h, body: raw != null ? raw : body == null ? undefined : JSON.stringify(body) });
-  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, drive: drv || fakeDrive(), now: () => now, fetch: () => { throw new Error("no network in tests"); }, stats: () => memoryDesk(), after });
+  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, auth: () => LOGINS, drive: drv || fakeDrive(), now: () => now, fetch: () => { throw new Error("no network in tests"); }, stats: () => memoryDesk(), after });
   const buf = Buffer.from(await res.arrayBuffer());
   let j = null; try { j = JSON.parse(buf.toString()); } catch {}
   return { s: res.status, j, buf, res };
@@ -402,4 +404,48 @@ test("the page: pieces fetched one by one and checked against size and sha256; S
   assert.match(fp, /setTimeout\(ok, 600\)/);
   /* never the internal name as the saved file's name */
   assert.doesNotMatch(save, /it\.id|\.name \+/);
+});
+
+/* 6 Dec 2026 (Luke: "seeing no preview on unsorted section"): an edit the Mac uploaded without its preview id still
+   shows its preview: HQ finds <name>.preview.mp4 among the decision's own files in Drive, once, and keeps it. */
+test("an upload without a preview id finds its preview in Drive once, keeps it, and says No preview when there is none", async () => {
+  const store = memoryDesk();
+  await approved(store, { presetId: "" });
+  const lists = [];
+  const drv = { ...fakeDrive(), async list(folder, o) { lists.push([folder, o && o.extra]); return folder === F.side ? [{ id: "fileNOTOURS00001", name: NAME + ".preview.mp4", size: "9" }, { id: F.prev, name: NAME + ".preview.mp4", size: "1500000" }] : []; } };
+  assert.equal((await begin(store, { preview: undefined, previewSize: undefined })).s, 200);
+  for (let i = 0; i < 3; i++) assert.equal((await put(store, i)).s, 200);
+  assert.equal((await call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } })).s, 200);
+  const l = await call("/api/edits/posts", { store, drv });
+  assert.equal(l.j.items[0].preview, true, "the card offers a preview before anyone looked");
+  const pv = await call("/api/edits/posts/" + NAME + "/preview", { store, drv, headers: { range: "bytes=0-9" } });
+  assert.equal(pv.s, 206); assert.equal(pv.buf.length, 10);
+  assert.equal(lists[0][0], F.side, "it looks in the folder the preview was moved to");
+  assert.match(lists[0][1], new RegExp("name = '" + NAME + "\\.preview\\.mp4'"));
+  const rec = await store.get("post/" + NAME + ".json", { type: "json" });
+  assert.equal(rec.preview, F.prev, "only a file that is one of the decision's own files");
+  assert.equal(rec.previewSize, 1500000);
+  const n = lists.length;
+  assert.equal((await call("/api/edits/posts/" + NAME + "/preview", { store, drv, headers: { range: "bytes=0-9" } })).s, 206);
+  assert.equal(lists.length, n, "kept: Drive is not asked again");
+});
+
+test("no preview in Drive: the card says No preview and Drive isn't asked again; a Drive error marks nothing", async () => {
+  const store = memoryDesk();
+  await approved(store, { presetId: "" });
+  assert.equal((await begin(store, { preview: undefined, previewSize: undefined })).s, 200);
+  for (let i = 0; i < 3; i++) assert.equal((await put(store, i)).s, 200);
+  assert.equal((await call("/api/edits/upload/commit", { method: "POST", cookie: false, headers: AUTH, store, body: { name: NAME } })).s, 200);
+  const broken = { ...fakeDrive(), async list() { throw new Error("Drive is down"); } };
+  assert.equal((await call("/api/edits/posts/" + NAME + "/preview", { store, drv: broken })).s, 404);
+  assert.equal((await store.get("post/" + NAME + ".json", { type: "json" })).previewMissing, undefined);
+  let asked = 0;
+  const empty = { ...fakeDrive(), async list() { asked++; return []; } };
+  assert.equal((await call("/api/edits/posts/" + NAME + "/preview", { store, drv: empty })).s, 404);
+  assert.equal((await store.get("post/" + NAME + ".json", { type: "json" })).previewMissing, true);
+  const l = await call("/api/edits/posts", { store, drv: empty });
+  assert.equal(l.j.items[0].preview, false);
+  const before = asked;
+  assert.equal((await call("/api/edits/posts/" + NAME + "/preview", { store, drv: empty })).s, 404);
+  assert.equal(asked, before);
 });

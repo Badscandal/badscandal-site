@@ -147,14 +147,57 @@
   var SIGNOUT = "bs_hq_signout";
   function noteSignout(why, what) { try { localStorage.setItem(SIGNOUT, JSON.stringify({ at: Date.now(), why: why, what: what || "" })); } catch (e) {} }
   function signoutLine() { try { return L.signoutWords(JSON.parse(localStorage.getItem(SIGNOUT) || "null"), Date.now()); } catch (e) { return ""; } }
+  /* 6 Dec 2026 (A1b, email logins only; Luke: "on lilians hq app it says posting as luke how can we sign us both out ...
+     i'll sign in with [my email] and make my own password on first sign in and it should let her do the same").
+     emailOnly comes from GET /api/admin/login when the form is shown: then the email box is required. A first sign-in
+     (email + the old HQ password) answers {setPassword, token, name}: the form switches to "Make your own password"
+     in this same screen (no new page, no window: the apps' web view) and posts it to /api/admin/password/set. */
+  var loginMode = { emailOnly: false }, firstTok = null;
+  function setLoginMode(on) {
+    loginMode.emailOnly = !!on;
+    $("em").required = loginMode.emailOnly;
+    $("emHint").textContent = L.firstTimeHint(loginMode.emailOnly);
+  }
+  /* 6 Dec 2026 (review): how this device last signed in ("email" or "shared"), so a phone or app that was on the shared
+     password and was signed out by the switch is told why (Lilian's app said "the sheet numbers answered not logged in") */
+  var WAY = "bs_hq_way";
+  function noteWay(w) { try { localStorage.setItem(WAY, w); } catch (e) {} }
+  function switchedLine() {
+    var way = "", rec = null, cur = $("err").textContent;
+    try { way = localStorage.getItem(WAY) || ""; rec = JSON.parse(localStorage.getItem(SIGNOUT) || "null"); } catch (e) {}
+    if (way === "email") return "";
+    if (!cur || (cur === signoutLine() && !(rec && rec.why === "button"))) return L.switchedNote();
+    return "";
+  }
+  function askLoginMode() {
+    return fetch("/api/admin/login", { credentials: "same-origin", cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || typeof j.emailOnly !== "boolean") return;
+        setLoginMode(j.emailOnly);
+        var why = j.emailOnly ? switchedLine() : "";
+        if (why && $("setPwForm").hidden) $("err").textContent = why;
+      }, function () {});
+  }
+  function showPwStep(on) {
+    $("loginForm").hidden = !!on; $("setPwForm").hidden = !on;
+    if (!on) { firstTok = null; $("np1").value = ""; $("np2").value = ""; $("npErr").textContent = ""; showPw(false); }
+  }
+  function showPw(on) {
+    $("np1").type = on ? "text" : "password"; $("np2").type = on ? "text" : "password";
+    $("npShow").setAttribute("aria-pressed", on ? "true" : "false");
+    $("npShow").textContent = on ? "Hide the passwords" : "Show the passwords";
+  }
   function showLogin(msg) {
     $("shell").hidden = true;
     $("login").hidden = false; $("boot").hidden = true;
+    showPwStep(false);
     $("err").textContent = msg || signoutLine();
     clearInterval(timer);
     started = false;
     if (window.HQPages) window.HQPages.stop();
-    setTimeout(function () { $("pw").focus(); }, 50);
+    askLoginMode();
+    setTimeout(function () { (loginMode.emailOnly && !$("em").value ? $("em") : $("pw")).focus(); }, 50);
     /* the HQ apps (js/hq-app.js, 12 Nov 2026): the login form is showing */
     try { document.dispatchEvent(new CustomEvent("hq:login")); } catch (e) {}
   }
@@ -175,15 +218,46 @@
     $("err").textContent = "";
     /* 5 Dec 2026 (separate logins): your own email + password; an empty email = the shared password (Luke) */
     var email = String($("em").value || "").trim();
+    if (loginMode.emailOnly && !email) { btn.disabled = false; $("err").textContent = "Sign in with your email."; $("em").focus(); return; }
     fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ email: $("em").value, password: $("pw").value }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (res) {
         btn.disabled = false;
-        if (res.s === 200) { $("pw").value = ""; try { localStorage.removeItem(SIGNOUT); } catch (e) {} setMe(res.j.me || null); start(); return; }
-        if (res.s === 401) $("err").textContent = (email ? "Wrong email or password." : "Wrong password.") + (res.j.left != null ? " " + res.j.left + " tries left." : "");
+        /* 6 Dec 2026 (A1b): the first sign-in with the old HQ password: no session yet, make your own password */
+        if (res.s === 200 && res.j.setPassword && res.j.token) {
+          $("pw").value = ""; firstTok = res.j.token;
+          $("npWho").textContent = "For " + (res.j.name || "you") + ". From now on you sign in with " + email + " and this password.";
+          $("npEm").value = email;
+          showPwStep(true); $("np1").focus();
+          return;
+        }
+        if (res.s === 200) { $("pw").value = ""; try { localStorage.removeItem(SIGNOUT); } catch (e) {} noteWay(email ? "email" : "shared"); setMe(res.j.me || null); start(); return; }
+        var tries = res.j.left != null ? " " + res.j.left + " tries left." : "";
+        if (res.s === 401 && res.j.code === "need_email") { setLoginMode(true); $("err").textContent = "Sign in with your email." + tries; $("em").focus(); return; }
+        if (res.s === 401) $("err").textContent = (email ? "Wrong email or password." : "Wrong password.") + tries;
         else $("err").textContent = res.j.error || "Couldn't log in (" + res.s + ").";
       })
       .catch(function () { btn.disabled = false; $("err").textContent = "No connection. Try again."; });
+  });
+  $("npShow").addEventListener("click", function () { showPw($("np1").type === "password"); });
+  $("npBack").addEventListener("click", function () { showPwStep(false); $("pw").focus(); });
+  $("setPwForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var a = $("np1").value, b = $("np2").value, bad = L.newPasswordProblem(a, b);
+    $("npErr").textContent = bad;
+    if (bad) { (bad.indexOf("same") >= 0 ? $("np2") : $("np1")).focus(); return; }
+    if (!firstTok) { showLogin("Sign in again with your email and the old HQ password."); return; }
+    var go = $("npGo"); go.disabled = true; go.textContent = "Saving…";
+    fetch("/api/admin/password/set", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", cache: "no-store", body: JSON.stringify({ token: firstTok, password: a }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (res) {
+        go.disabled = false; go.textContent = "Save and open HQ";
+        if (res.s === 200 && res.j.ok) { showPwStep(false); try { localStorage.removeItem(SIGNOUT); } catch (e) {} noteWay("email"); setMe(res.j.me || null); start(); return; }
+        /* the token is good for 10 minutes and once */
+        if (res.s === 410) { showLogin("That took longer than 10 minutes. Sign in again with your email and the old HQ password."); return; }
+        $("npErr").textContent = res.j.error || "Couldn't save it (" + res.s + "). Try again.";
+      })
+      .catch(function () { go.disabled = false; go.textContent = "Save and open HQ"; $("npErr").textContent = "No connection. Try again."; });
   });
   /* Logging out forgets the numbers kept on this device too (every bs_hq_last_* and bs_hq_seen):
      without a session, even offline, the page must not show the last numbers again. */
@@ -212,7 +286,10 @@
      Lilian") with the People button for admins. People: add a person (name, email; role Admin is the only one in this
      stage) -> a one-time link to copy and send yourself (48 hours, used once), the list, Turn off / Turn on, New link.
      Every write goes through postJSON (our own origin). The sample shows made-up people and saves nothing. */
-  var me = null, ppl = { list: null, err: "", ok: "", link: null, busy: "", arm: "" }, peopleFrom = null;
+  /* 6 Dec 2026 (review: messages showed where Luke couldn't see them, at the very top or bottom of a long sheet):
+     ppl.at says which box the last action came from ("owner", "change", "add", "out", "row:<id>"; "" = the top), its
+     answer (how, link, err, ok) is drawn inside that box, and ppl.scroll brings it into view once after the draw. */
+  var me = null, ppl = { list: null, err: "", ok: "", link: null, busy: "", arm: "", how: "", emailOnly: false, signedOutAt: "", canChange: false, armOut: false, armClear: "", change: false, at: "", scroll: false }, peopleFrom = null;
   function setMe(m) {
     me = m && m.name ? m : null;
     if (window.HQ) window.HQ.me = me;
@@ -229,52 +306,115 @@
     var h = Math.max(0, Math.round((ms - Date.now()) / 3600000));
     return h >= 1 ? "for " + h + (h === 1 ? " more hour" : " more hours") : "for less than an hour";
   }
+  /* 6 Dec 2026 (A1b): someone with no password yet signs in with their email and the old HQ password the first time */
   function personState(p) {
     if (p.disabled) return '<span class="pp-state off">Turned off: can\'t log in</span>';
-    if (!p.hasPassword) return '<span class="pp-state">' + (p.link ? "Hasn't set a password yet · the link works " + esc(peopleWhen(p.link.exp)) : "Hasn't set a password yet · the link ran out: make a new one") + "</span>";
-    return '<span class="pp-state">Can log in' + (p.link ? " · a new link is waiting (" + esc(peopleWhen(p.link.exp)) + ")" : "") + "</span>";
+    /* 6 Dec 2026 (review): your own row speaks to you */
+    if (p.you) return '<span class="pp-state">' + (p.hasPassword ? "You have your own password" : "No password yet: you sign in with your email and the old HQ password the first time, then make your own") + "</span>";
+    if (!p.hasPassword) return '<span class="pp-state">No password yet: signs in with their email and the old HQ password the first time' + (p.link ? " (or the one-time link, " + esc(peopleWhen(p.link.exp)) + ")" : "") + "</span>";
+    return '<span class="pp-state">Has their own password' + (p.link ? " · a one-time link is waiting (" + esc(peopleWhen(p.link.exp)) + ")" : "") + "</span>";
+  }
+  function ownerRow() { return (ppl.list || []).filter(function (p) { return p.owner; })[0] || null; }
+  function youRow() { return (ppl.list || []).filter(function (p) { return p.you; })[0] || null; }
+  /* the last action's answer, inside the box it came from */
+  function ppMsgs(where) {
+    if (ppl.at !== where) return "";
+    var h = "";
+    if (ppl.how) h += '<p class="pp-how pp-msg" role="status">' + esc(ppl.how) + "</p>";
+    if (ppl.link) h += '<div class="pp-link pp-msg" role="status"><p>Send this link to ' + esc(ppl.link.name) + " yourself. It works once, for 48 hours, and sets their password.</p><code id=\"ppLink\">" + esc(ppl.link.url) + '</code><button type="button" class="pp-btn main" data-ppcopy="1">' + (ppl.link.copied ? "Copied" : "Copy the link") + "</button></div>";
+    if (ppl.err) h += '<p class="pp-err pp-msg" role="alert">' + esc(ppl.err) + "</p>";
+    if (ppl.ok) h += '<p class="pp-ok pp-msg" role="status">' + esc(ppl.ok) + "</p>";
+    return h;
   }
   function peopleHtml() {
-    var h = '<p class="pp-lead">' + (me ? "You're logged in as " + esc(me.name) + ". " : "") + "Everyone here is an admin: they see and do everything on HQ. The shared password still works as Luke, so turning someone off doesn't stop them if they know it. Once everyone has their own login, change the shared password (ADMIN_KEY on Netlify): that logs out every device still using it.</p>";
-    if (ppl.link) {
-      h += '<div class="pp-link" role="status"><p>Send this link to ' + esc(ppl.link.name) + " yourself. It works once, for 48 hours, and sets their password.</p><code id=\"ppLink\">" + esc(ppl.link.url) + '</code><button type="button" class="pp-btn main" data-ppcopy="1">' + (ppl.link.copied ? "Copied" : "Copy the link") + "</button></div>";
+    var mine = ownerRow(), owner = !!(me && me.owner), busy = function (k) { return ppl.busy === k ? " disabled" : ""; };
+    var h = '<p class="pp-lead">' + (me ? "You're logged in as " + esc(me.name) + ". " : "") + esc(L.peopleLead({ emailOnly: ppl.emailOnly, owner: owner, ownerEmail: mine ? mine.email : "" })) + "</p>";
+    h += ppMsgs("");
+    /* 1. Your email (Luke only) */
+    if (owner && ppl.list !== null) {
+      h += '<form class="pp-box" id="ppOwnerForm" novalidate><h3>Your email</h3>' +
+        "<p>" + (mine ? (mine.hasPassword ? "You sign in with " + esc(mine.email) + " and your own password." : "Sign in with " + esc(mine.email) + " and the old HQ password the first time, then make your own.") : "Step 1. The email you'll sign in with. Only you can set or change it.") + "</p>" +
+        '<label for="ppOwnerEmail">Your email</label><input id="ppOwnerEmail" type="email" inputmode="email" autocapitalize="off" spellcheck="false" autocomplete="email" value="' + esc(mine ? mine.email : "") + '">' +
+        /* 6 Dec 2026 (review): once you have your own password, moving your email needs it */
+        (mine && mine.hasPassword ? '<label for="ppOwnerCur">Your password (only needed to change your email)</label><input id="ppOwnerCur" type="password" autocomplete="current-password">' : "") +
+        '<button type="submit" class="pp-btn main"' + busy("owner") + ">" + (ppl.busy === "owner" ? "Saving…" : mine ? "Change my email" : "Save my email") + "</button>" + ppMsgs("owner") + "</form>";
+    }
+    /* Change my password (signed in with an email) */
+    if (ppl.canChange) {
+      var you = youRow();
+      if (!ppl.change) h += '<div class="pp-box"><h3>Your password</h3><button type="button" class="pp-btn" data-ppchange="1">Change my password</button>' + ppMsgs("change") + "</div>";
+      else h += '<form class="pp-box" id="ppChangeForm" novalidate><h3>Change my password</h3><p>Your other phones, Macs and apps are signed out. This one stays signed in.</p>' +
+        /* 6 Dec 2026 (review): which saved login this is, for iCloud Keychain and Chrome (not shown, not tabbed to) */
+        '<input class="sr" type="email" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" readonly value="' + esc(you ? you.email : "") + '">' +
+        '<label for="ppCur">Current password</label><input id="ppCur" type="password" autocomplete="current-password">' +
+        '<label for="ppNew1">New password (at least 10 characters)</label><input id="ppNew1" type="password" autocomplete="new-password" minlength="10" maxlength="200">' +
+        '<label for="ppNew2">The same new password again</label><input id="ppNew2" type="password" autocomplete="new-password" minlength="10" maxlength="200">' +
+        '<button type="submit" class="pp-btn main"' + busy("change") + ">" + (ppl.busy === "change" ? "Saving…" : "Save my new password") + '</button> <button type="button" class="pp-btn" data-ppchangeno="1">Not now</button>' + ppMsgs("change") + "</form>";
     }
     if (ppl.list === null) h += '<p class="pp-lead">Loading…</p>';
     else if (!ppl.list.length) h += '<p class="pp-lead">Nobody has their own login yet.</p>';
     else h += '<ul class="pp-list">' + ppl.list.map(function (p) {
-      var busy = ppl.busy === p.id ? " disabled" : "";
-      var acts = p.disabled ? '<button type="button" class="pp-btn" data-ppon="' + esc(p.id) + '"' + busy + ">Turn on</button>"
-        : (ppl.arm === p.id ? '<button type="button" class="pp-btn main" data-ppoffyes="' + esc(p.id) + '"' + busy + '>Yes, turn off</button><button type="button" class="pp-btn" data-ppoffno="1">Keep</button>'
-          : '<button type="button" class="pp-btn" data-ppreset="' + esc(p.id) + '"' + busy + '>New link</button><button type="button" class="pp-btn" data-ppoff="' + esc(p.id) + '"' + busy + ">Turn off</button>");
-      return '<li class="pp-row"><span class="pp-name">' + esc(p.name) + '</span><span class="pp-sub">' + esc(p.email) + " · Admin</span>" + personState(p) +
-        (ppl.arm === p.id ? '<span class="pp-state">Turn off ' + esc(p.name) + "? They're logged out everywhere at once.</span>" : "") + '<div class="pp-acts">' + acts + "</div></li>";
+      var b = ppl.busy === p.id ? " disabled" : "", acts = "";
+      if (p.disabled) acts = '<button type="button" class="pp-btn" data-ppon="' + esc(p.id) + '"' + b + ">Turn on</button>";
+      else if (ppl.arm === p.id) acts = '<button type="button" class="pp-btn main" data-ppoffyes="' + esc(p.id) + '"' + b + '>Yes, turn off</button><button type="button" class="pp-btn" data-ppoffno="1">Keep</button>';
+      else if (ppl.armClear === p.id) acts = '<button type="button" class="pp-btn main" data-ppclearyes="' + esc(p.id) + '"' + b + '>Yes, reset it</button><button type="button" class="pp-btn" data-ppclearno="1">Keep</button>';
+      else if (!p.you) acts = '<button type="button" class="pp-btn" data-ppclear="' + esc(p.id) + '"' + b + ">Reset password</button>" +
+        /* 6 Dec 2026 (review): a link for Luke's own login only from Luke (the server refuses anyone else) */
+        (p.owner && !owner ? "" : '<button type="button" class="pp-btn" data-ppreset="' + esc(p.id) + '"' + b + ">Or send a one-time link</button>") +
+        (p.owner ? "" : '<button type="button" class="pp-btn" data-ppoff="' + esc(p.id) + '"' + b + ">Turn off</button>");
+      return '<li class="pp-row"><span class="pp-name">' + esc(p.name) + (p.you ? " (you)" : "") + '</span><span class="pp-sub">' + esc(p.email) + " · Admin" + (p.owner ? " · Owner" : "") + "</span>" + personState(p) +
+        (ppl.arm === p.id ? '<span class="pp-state">Turn off ' + esc(p.name) + "? They're logged out everywhere at once.</span>" : "") +
+        (ppl.armClear === p.id ? '<span class="pp-state">Reset ' + esc(p.name) + "'s password? They're signed out everywhere, then sign in with their email and the old HQ password and make a new one.</span>" : "") +
+        (acts ? '<div class="pp-acts">' + acts + "</div>" : "") + ppMsgs("row:" + p.id) + "</li>";
     }).join("") + "</ul>";
-    h += '<form class="pp-form" id="ppForm" novalidate><h3>Add a person</h3>' +
+    h += '<form class="pp-form" id="ppForm" novalidate><h3>' + (ppl.emailOnly ? "Add a person" : "Step 2. Add a person") + "</h3>" +
       '<label for="ppName">Name</label><input id="ppName" name="name" maxlength="40" autocomplete="off" required>' +
       '<label for="ppEmail">Email (what they log in with)</label><input id="ppEmail" name="email" type="email" inputmode="email" autocapitalize="off" spellcheck="false" autocomplete="off" required>' +
-      '<p class="pp-role">Role: Admin (creator accounts come later)</p>' +
-      '<button type="submit" class="pp-btn main"' + (ppl.busy === "add" ? " disabled" : "") + ">" + (ppl.busy === "add" ? "Adding…" : "Add and make their link") + "</button></form>";
-    h += '<p class="pp-err" role="alert">' + esc(ppl.err) + '</p><p class="pp-ok" role="status">' + esc(ppl.ok) + "</p>";
+      '<p class="pp-role">Role: Admin (creator accounts come later). They sign in with this email and the old HQ password the first time, then make their own.</p>' +
+      '<button type="submit" class="pp-btn main"' + busy("add") + ">" + (ppl.busy === "add" ? "Adding…" : "Add them") + "</button>" + ppMsgs("add") + "</form>";
+    /* 3. Sign everyone out (Luke only, once his email is saved) */
+    if (owner && ppl.list !== null) {
+      var ready = !!(mine && mine.email);
+      h += '<div class="pp-box' + (ppl.armOut ? " warn" : "") + '"><h3>' + (ppl.emailOnly ? "Sign everyone out" : "Step 3. Sign everyone out") + "</h3>" +
+        "<p>" + (ppl.emailOnly ? "Email logins only" + (ppl.signedOutAt ? " since " + esc(new Date(ppl.signedOutAt).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "") + ". You can press it again: everyone is signed out again." : ready ? "After this the shared password alone opens nothing." : "Save your email first (step 1), so you can still sign in afterwards.") + "</p>";
+      if (ppl.armOut) h += "<p><b>" + esc(L.signOutConfirm()) + '</b></p><button type="button" class="pp-btn main" data-ppoutyes="1"' + busy("out") + ">" + (ppl.busy === "out" ? "Signing everyone out…" : "Yes, sign everyone out") + '</button> <button type="button" class="pp-btn" data-ppoutno="1">Not now</button>';
+      else h += '<button type="button" class="pp-btn" data-ppout="1"' + (ready ? "" : " disabled") + ">Sign everyone out and use email logins only</button>";
+      h += ppMsgs("out") + "</div>";
+    }
     return h;
   }
+  /* every input in People keeps what was typed when the sheet is drawn again */
   function drawPeople() {
-    var keep = document.activeElement && document.activeElement.id, n = $("ppName"), e = $("ppEmail");
-    var vals = n ? [n.value, e.value] : null;
+    var keep = document.activeElement && document.activeElement.id, vals = {};
+    var ins = $("peopleBody").querySelectorAll("input[id]");
+    for (var i = 0; i < ins.length; i++) vals[ins[i].id] = ins[i].value;
     $("peopleBody").innerHTML = peopleHtml();
-    if (vals) { $("ppName").value = vals[0]; $("ppEmail").value = vals[1]; }
-    if (keep && $(keep)) $(keep).focus();
+    Object.keys(vals).forEach(function (k) { if ($(k) && vals[k] !== "") $(k).value = vals[k]; });
+    if (keep && $(keep)) focusQuiet(keep);
+    /* the answer to the last tap, brought into view once (6 Dec 2026, review) */
+    if (ppl.scroll) {
+      ppl.scroll = false;
+      var m = $("peopleBody").querySelector(".pp-msg");
+      if (m && m.scrollIntoView) m.scrollIntoView({ block: "nearest" });
+    }
   }
+  function focusQuiet(id) { var el = $(id); if (!el) return; try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
+  /* a check on this device failed: say it in that box and put the cursor back without scrolling it away */
+  function ppSay(at, err, field) { ppl.at = at; ppl.err = err; ppl.ok = ""; ppl.how = ""; ppl.link = null; ppl.scroll = true; drawPeople(); if (field) focusQuiet(field); }
   function loadPeople() {
     return getJSON("/api/admin/people" + PQ).then(function (r) {
-      if (r.s === 200 && r.j && Array.isArray(r.j.people)) { ppl.list = r.j.people; if (r.j.me) setMe(r.j.me); }
-      else { ppl.list = ppl.list || []; ppl.err = (r.j && r.j.error) || "Couldn't read People (" + r.s + ")."; }
+      if (r.s === 200 && r.j && Array.isArray(r.j.people)) {
+        ppl.list = r.j.people; ppl.emailOnly = !!r.j.emailOnly; ppl.signedOutAt = r.j.signedOutAt || ""; ppl.canChange = !!r.j.canChange;
+        if (r.j.me) setMe(r.j.me);
+      }
+      else { ppl.list = ppl.list || []; ppl.at = ""; ppl.err = (r.j && r.j.error) || "Couldn't read People (" + r.s + ")."; ppl.scroll = true; }
       drawPeople();
-    }, function () { ppl.list = ppl.list || []; ppl.err = "No connection. Try again."; drawPeople(); });
+    }, function () { ppl.list = ppl.list || []; ppl.at = ""; ppl.err = "No connection. Try again."; ppl.scroll = true; drawPeople(); });
   }
   function openPeople() {
     peopleFrom = document.activeElement;
     var hs = $("healthSheet"); if (hs && !hs.hidden) { hs.hidden = true; $("healthBtn").setAttribute("aria-expanded", "false"); }
-    ppl.err = ""; ppl.ok = ""; ppl.arm = "";
+    ppl.err = ""; ppl.ok = ""; ppl.arm = ""; ppl.armClear = ""; ppl.armOut = false; ppl.how = ""; ppl.change = false; ppl.at = ""; ppl.link = null;
     $("peopleSheet").hidden = false; $("scrim").hidden = false;
     drawPeople(); loadPeople();
     $("peopleClose").focus();
@@ -282,17 +422,18 @@
   function closePeople() {
     if ($("peopleSheet").hidden) return;
     $("peopleSheet").hidden = true; $("scrim").hidden = true;
-    ppl.link = null;
+    ppl.link = null; ppl.how = "";
     if (peopleFrom && peopleFrom.focus) peopleFrom.focus();
   }
-  function peopleSend(path, body, busy, done) {
-    ppl.busy = busy; ppl.err = ""; ppl.ok = ""; drawPeople();
+  function peopleSend(path, body, busy, at, done) {
+    ppl.busy = busy; ppl.at = at; ppl.err = ""; ppl.ok = ""; ppl.how = ""; ppl.link = null; drawPeople();
     return postJSON("/api/admin/" + path + PQ, body).then(function (r) {
-      ppl.busy = "";
+      ppl.busy = ""; ppl.scroll = true;
       if (r.j && r.j.sample) { ppl.err = "Sample: nothing is saved."; drawPeople(); return; }
       if (r.s !== 200 || !r.j || !r.j.ok) { ppl.err = (r.j && r.j.error) || "Couldn't save that (" + r.s + "). Nothing changed."; drawPeople(); return; }
-      done(r.j); loadPeople();
-    }, function () { ppl.busy = ""; ppl.err = "No connection. Nothing changed."; drawPeople(); });
+      if (done(r.j) === false) return;
+      loadPeople();
+    }, function () { ppl.busy = ""; ppl.scroll = true; ppl.err = "No connection. Nothing changed."; drawPeople(); });
   }
   /* who is logged in is asked for when the Sources panel opens (and comes with the login and the 2-minute session
      touch), never on opening HQ: the first answers stay the four the tabs read (tests/hq-speed-page.test.mjs) */
@@ -302,29 +443,68 @@
   $("scrim").addEventListener("click", closePeople);
   document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !$("peopleSheet").hidden) closePeople(); });
   $("peopleBody").addEventListener("submit", function (ev) {
-    if (ev.target.id !== "ppForm") return;
+    var id = ev.target.id;
+    if (id !== "ppForm" && id !== "ppOwnerForm" && id !== "ppChangeForm") return;
     ev.preventDefault();
+    if (id === "ppOwnerForm") {
+      var mail = $("ppOwnerEmail").value.trim(), had = ownerRow(), ownCur = $("ppOwnerCur") ? $("ppOwnerCur").value : "";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) { ppSay("owner", "Write the email you'll sign in with.", "ppOwnerEmail"); return; }
+      if (had && had.hasPassword && had.email !== mail.toLowerCase() && !ownCur) { ppSay("owner", "Type your own password to change your email.", "ppOwnerCur"); return; }
+      peopleSend("people/owner", ownCur ? { email: mail, current: ownCur } : { email: mail }, "owner", "owner", function () {
+        if ($("ppOwnerCur")) $("ppOwnerCur").value = "";
+        ppl.ok = had && had.hasPassword ? "Saved. Sign in with " + mail + " and your own password from now on." : "Saved. Sign in with " + mail + " from now on (the old HQ password the first time).";
+      });
+      return;
+    }
+    if (id === "ppChangeForm") {
+      var cur = $("ppCur").value, a = $("ppNew1").value, b = $("ppNew2").value, bad = L.newPasswordProblem(a, b);
+      if (!cur) { ppSay("change", "Write your current password.", "ppCur"); return; }
+      if (bad) { ppSay("change", bad, bad.indexOf("same") >= 0 ? "ppNew2" : "ppNew1"); return; }
+      peopleSend("password/change", { current: cur, password: a }, "change", "change", function () {
+        ppl.change = false; ["ppCur", "ppNew1", "ppNew2"].forEach(function (k) { if ($(k)) $(k).value = ""; });
+        ppl.ok = "Your password is changed. Your other phones, Macs and apps are signed out; this one stays signed in.";
+      });
+      return;
+    }
     var name = $("ppName").value.trim(), email = $("ppEmail").value.trim();
-    if (!name) { ppl.err = "Write their name."; drawPeople(); $("ppName").focus(); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { ppl.err = "Write the email they'll log in with."; drawPeople(); $("ppEmail").focus(); return; }
-    peopleSend("people", { name: name, email: email, role: "admin" }, "add", function (j) {
-      ppl.link = { name: j.person.name, url: j.link, copied: false };
+    if (!name) { ppSay("add", "Write their name.", "ppName"); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { ppSay("add", "Write the email they'll log in with.", "ppEmail"); return; }
+    peopleSend("people", { name: name, email: email, role: "admin" }, "add", "add", function (j) {
+      ppl.how = j.how || ""; ppl.link = null;
       $("ppName").value = ""; $("ppEmail").value = "";
     });
   });
   $("peopleBody").addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("button");
     if (!t) return;
+    var attr = function (k) { return t.getAttribute(k); };
     if (t.hasAttribute("data-ppcopy") && ppl.link) { copyText(ppl.link.url, function () { ppl.link.copied = true; drawPeople(); }); return; }
     if (t.hasAttribute("data-ppreset")) {
-      var p = (ppl.list || []).filter(function (x) { return x.id === t.getAttribute("data-ppreset"); })[0];
-      peopleSend("people/reset", { id: t.getAttribute("data-ppreset") }, t.getAttribute("data-ppreset"), function (j) { ppl.link = { name: (j.person && j.person.name) || (p && p.name) || "them", url: j.link, copied: false }; });
+      var p = (ppl.list || []).filter(function (x) { return x.id === attr("data-ppreset"); })[0];
+      peopleSend("people/reset", { id: attr("data-ppreset") }, attr("data-ppreset"), "row:" + attr("data-ppreset"), function (j) { ppl.how = ""; ppl.link = { name: (j.person && j.person.name) || (p && p.name) || "them", url: j.link, copied: false }; });
       return;
     }
-    if (t.hasAttribute("data-ppoff")) { ppl.arm = t.getAttribute("data-ppoff"); drawPeople(); return; }
+    if (t.hasAttribute("data-ppoff")) { ppl.arm = attr("data-ppoff"); ppl.armClear = ""; drawPeople(); return; }
     if (t.hasAttribute("data-ppoffno")) { ppl.arm = ""; drawPeople(); return; }
-    if (t.hasAttribute("data-ppoffyes")) { var id = t.getAttribute("data-ppoffyes"); peopleSend("people/disable", { id: id, disabled: true }, id, function (j) { ppl.arm = ""; ppl.ok = j.person.name + " is turned off and logged out everywhere."; }); return; }
-    if (t.hasAttribute("data-ppon")) { var on = t.getAttribute("data-ppon"); peopleSend("people/disable", { id: on, disabled: false }, on, function (j) { ppl.ok = j.person.name + " can log in again with their password."; }); return; }
+    if (t.hasAttribute("data-ppoffyes")) { var id = attr("data-ppoffyes"); peopleSend("people/disable", { id: id, disabled: true }, id, "row:" + id, function (j) { ppl.arm = ""; ppl.ok = j.person.name + " is turned off and logged out everywhere."; }); return; }
+    if (t.hasAttribute("data-ppon")) { var on = attr("data-ppon"); peopleSend("people/disable", { id: on, disabled: false }, on, "row:" + on, function (j) { ppl.ok = j.person.name + " can log in again with their password."; }); return; }
+    /* 6 Dec 2026 (A1b): Reset password (someone else), Change my password, Sign everyone out */
+    if (t.hasAttribute("data-ppclear")) { ppl.armClear = attr("data-ppclear"); ppl.arm = ""; drawPeople(); return; }
+    if (t.hasAttribute("data-ppclearno")) { ppl.armClear = ""; drawPeople(); return; }
+    if (t.hasAttribute("data-ppclearyes")) { var cid = attr("data-ppclearyes"); peopleSend("people/clear", { id: cid }, cid, "row:" + cid, function (j) { ppl.armClear = ""; ppl.link = null; ppl.how = j.how || ""; ppl.ok = j.person.name + " is signed out everywhere."; }); return; }
+    if (t.hasAttribute("data-ppchange")) { ppl.change = true; ppl.err = ""; ppl.ok = ""; drawPeople(); if ($("ppCur")) $("ppCur").focus(); return; }
+    if (t.hasAttribute("data-ppchangeno")) { ppl.change = false; drawPeople(); return; }
+    if (t.hasAttribute("data-ppout")) { ppl.armOut = true; drawPeople(); return; }
+    if (t.hasAttribute("data-ppoutno")) { ppl.armOut = false; drawPeople(); return; }
+    if (t.hasAttribute("data-ppoutyes")) {
+      peopleSend("people/signout-all", {}, "out", "out", function () {
+        /* this device is signed out too (the answer cleared its cookie): straight to the login, email required */
+        ppl.armOut = false; setLoginMode(true);
+        forget(); setMe(null); closePeople(); showLogin("Everyone is signed out. Sign in with your email: the old HQ password the first time, then make your own.");
+        return false;
+      });
+      return;
+    }
   });
   /* any 401 / 503 from any of the three answers lands here.
      One endpoint saying "not logged in" is not a sign-out (18 Nov 2026: phones were dropped after a

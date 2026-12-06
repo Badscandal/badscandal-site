@@ -1,18 +1,18 @@
 {
   "artist": "BADSCANDAL",
-  "updated": "2026-11-27",
+  "updated": "2026-12-06",
   "streams": {
     "total": 450000000,
     "asOf": "September 2026",
     "source": "songstats"
   },
   "release": {
-    "mode": "out",
-    "title": "Love you",
+    "mode": "upcoming",
+    "title": "Survivors",
     "kicker": "New single",
-    "date": "2026-11-27",
-    "cover": "assets/listen-loveyou-cover-v1.jpg",
-    "cta": "https://open.spotify.com/track/1faSDnb1WjkTkD97wmaPpZ",
+    "date": "2026-12-18",
+    "cover": "assets/listen-survivors-cover-v1.jpg",
+    "cta": "https://open.spotify.com/artist/29kaubgb6Esvwu0idVndGy",
     "links": {}
   },
   "links": {
