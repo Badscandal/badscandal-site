@@ -970,6 +970,24 @@ Brief: `../TOUCHME-LANDING-BUILD-BRIEF.md` (outside the repo on purpose).
   The link picker = every song in songs.json (newest first) + "Home page"; it
   opens on the newest song that is already out. The humans/bots switch reads
   "Humans only" / "Show everyone (incl. bots)".
+* **HQ logins: one per person, then email logins only (5–6 Dec 2026; spec
+  `docs/superpowers/specs/2026-12-05-hq-logins-design.md`).** People live in `netlify/lib/people.mjs` (Blob
+  `admin-auth`, `auth/users.json` `{users, emailOnly?, signedOutAt?}`; scrypt + own salt; `pv` in the cookie).
+  `who(req)` is the ONE check on admin, hq, staff and edits, and since 6 Dec it reads the document for EVERY cookie
+  (the old two-part owner cookie too; an unreadable store refuses). Luke's own login is the person with `owner: true`
+  (name "Luke", set in People › Your email, owner only, never off, never deleted); `who()` answers it as the owner,
+  so `sentBy`, `luke_briefing` and owner-only actions behave as for the old shared login. First sign-in with an
+  email = the OLD HQ password (ADMIN_KEY) -> `{setPassword, token}` (10 min, once) -> `password/set` -> cookie.
+  "Sign everyone out and use email logins only" (owner, after his email) sets `emailOnly`: two-part cookies are dead,
+  every `pv` bumped, a login with no email is refused. Change my password (`password/change`), Reset password for
+  someone else (`people/clear`). A new password may never be the old HQ password, and that is checked ONLY after the
+  token / current password is accepted (never answer "that's the old password" to someone without one: it would
+  confirm ADMIN_KEY). A one-time link for Luke's own login only from Luke; moving his email needs his own password
+  once he has one; Sign everyone out clears every open link; names are compared as they look (`nameLooks`).
+  **Do NOT change ADMIN_KEY on Netlify:** it signs every login cookie and the artwork links
+  (`netlify/lib/artwork.mjs`, staff.mjs `artSecret`) and is the stats salt fallback (hit.mjs). Changing it would break
+  every artwork link and sign everybody out; email logins only already retires it as a login. The People screen no
+  longer suggests changing it (the 5 Dec note in HANDOFF that did is withdrawn).
 * **Cost per tap (10 Nov 2026), READ-ONLY Meta reader** (`netlify/lib/
   metaspend.mjs`, via `metaread.mjs` since 11 Nov): Netlify env `META_ADS_TOKEN` (Luke adds it; an ads_read
   token) + `META_AD_ACCOUNT_ID` (default 230002830106369). ONE kind of call: GET

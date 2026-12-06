@@ -48,7 +48,9 @@ const NO_DRIVE = (k) => ({ ADMIN_KEY: ADMIN, EDITS_WORKER_TOKEN: WORKER })[k];
    store the edits route reads through ctx.auth. Before, the page said who was posting; now the login does. */
 const LOGINS = memoryDesk();
 const LILIAN = await (async () => {
-  const { token } = await People.addPerson(LOGINS, NOW - H, { name: "Lilian", email: "lilian@example.com", role: "admin" });
+  /* 6 Dec 2026 (HQ email logins, A1b): adding makes no link any more; the one-time link is its own step */
+  const { person } = await People.addPerson(LOGINS, NOW - H, { name: "Lilian", email: "lilian@example.com", role: "admin" });
+  const { token } = await People.newLink(LOGINS, NOW - H, { id: person.id });
   return People.setPassword(LOGINS, NOW - H, { token, password: "a made up password 1" });
 })();
 async function call(path, { method = "GET", body, cookie = true, origin = ORIGIN, headers = {}, env, drv, store, now = NOW, as = null } = {}) {

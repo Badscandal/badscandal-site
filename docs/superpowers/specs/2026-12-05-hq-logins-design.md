@@ -103,3 +103,94 @@ the lockout shared by both logins; a new password kills old cookies; a turned-of
 logs in as Luke and old cookies still work; every admin-only route (admin, hq, staff, edits) accepts a person's
 cookie and refuses none / forged / creator; the sample never writes; names land on jobs, decisions, takes and
 messages; `luke_briefing` unchanged.
+
+## 6 Dec 2026: email logins only (stage A1b)
+
+Luke, 6 Dec 2026: "on lilians hq app it says posting as luke how can we sign us both out and make my account admin
+i'll sign in with [my email] and make my own password on first sign in and it should let her do the same when we input
+those emails, lets set it up that way. do it now". Lilian's app was signed in with the old shared password, so HQ took
+her for the owner ("Posting as Luke"). A1b gives Luke a login of his own and retires the shared password AS A LOGIN.
+`ADMIN_KEY` itself never changes: it signs every cookie and the artwork links and salts the stats. **Nobody changes it
+on Netlify** (the A1 note "change ADMIN_KEY once everyone has their own login" is withdrawn).
+
+- **Luke's own email.** People › Your email (owner only: `me.owner`) -> `POST people/owner {email}`: creates or updates
+  ONE person with `owner: true`, name "Luke", role admin, the email (lowercased, unique), no password yet. Never turned
+  off (`people/disable` refuses it), never deleted. `who()` answers its cookie as
+  `{ id, name: "Luke", role: "admin", owner: true, pv }`, so `sentBy`, `luke_briefing` and the owner-only actions behave
+  exactly as for the old owner cookie. Nobody else may be called Luke (unchanged). `sessionFor()` keys on a person's id,
+  so Luke's own session slides as a three-part cookie.
+- **First sign-in sets your own password.** `POST login {email, password}` for an enabled person with NO password: the
+  password must be the OLD HQ password (ADMIN_KEY, constant-time). That makes no session: `{ ok, setPassword: true,
+  token, name }`, token = a fresh one-time token (only its SHA-256 on the person, in the link's place, replacing any
+  open link; 10 minutes; used once). The login form switches to "Make your own password" in the same screen (new +
+  repeat, at least 10 characters, show/hide, 16 px inputs; no new page or window, so it works in the apps' web view)
+  and posts `password/set {token, password}`, which stores the hash, bumps pv and logs that person in (cookie + `me`).
+  A person WITH a password: their own password only; the old HQ password never works for them. Every email login does
+  both checks (the HMAC compare and one scrypt, a dummy one without a hash), so an unknown email, a wrong password and a
+  first sign-in answer the same "Wrong email or password" and take the same time. The shared lockout counts every try.
+- **A new password may never be the old HQ password** (`password/set`, `password/change`: 400 code `old`).
+- **Adding someone** (`POST people {name, email}`) makes no link any more: the answer carries `how` ("<name> signs in at
+  badscandal.com/hq with their email and the old HQ password the first time, then makes their own password."). The
+  one-time link stays as "Or send a one-time link" (`people/reset`).
+- **Sign everyone out.** `POST people/signout-all` (owner only; 409 `no_owner_email` until Luke's email is saved): sets
+  `emailOnly: true` and `signedOutAt` on `auth/users.json` (etag write; both flags kept by every later write) and bumps
+  every person's pv; the answer clears the caller's cookie. From then on `who()` refuses the two-part owner cookie (it
+  reads the document for EVERY cookie now; a store that can't be read refuses either kind), and `POST login` without an
+  email answers 401 `{error: "Sign in with your email.", code: "need_email"}` (counted by the lockout). `GET login` ->
+  `{emailOnly}` (no login needed) so the form can make the email box required and say "First time? Use the old HQ
+  password, then make your own." The button can be pressed again (everyone out again). The confirm step says:
+  "Everyone, you included, is signed out on every phone, Mac and app. Then each of you signs in with your email. First
+  time: the old HQ password, then you make your own."
+- **Change my password.** `POST password/change {current, password}` (a person's cookie; the old shared login gets 400
+  `no_person`): the current password is checked through the same lockout, the new one stored, pv bumped (other devices
+  out), and this device gets a new cookie.
+- **Reset password.** `POST people/clear {id}` (any admin, for ANOTHER person, Luke's own included for when he forgets
+  his): hash, salt and link cleared, pv bumped. They sign in again with their email and the old HQ password and make a
+  new one. Nobody resets themselves (400 `self`; Change my password is for that). Turn off still works for non-owners.
+- **People screen:** before the switch the lead says the three steps: "1. Save your email. 2. Add Lilian with her
+  email. 3. Sign everyone out." (and that the shared password still works as Luke until step 3); after it, that everyone
+  signs in with their email. Rows say "Has their own password" / "No password yet: signs in with their email and the
+  old HQ password the first time"; buttons Reset password, Or send a one-time link, Turn off (not on Luke's). GET
+  `people` also answers `emailOnly`, `signedOutAt`, `canChange` and marks your own row `you: true`.
+- **Unaffected:** push devices (registered once, never re-checked against the cookie), the bots' and Claude's keys,
+  the Mac mini worker's token, artwork links and the stats salt.
+- **`?sample=1`:** a made-up owner row (`owner@example.com`), every new POST answers "This is the sample: nothing is
+  saved." and writes nothing.
+- **Tests:** `tests/hq-email-login.test.mjs`.
+
+**Luke's steps after deploy:** on /hq › Sources › People: 1. Your email (his). 2. Add Lilian with hers. 3. Sign
+everyone out. Then each signs in with their email and the old HQ password once and makes their own password.
+
+### 6 Dec 2026: review fixes (same branch, PR #155)
+
+- **The old HQ password is never confirmed to a stranger.** `password/set` (no login) used to answer 400 `old` when the
+  new password was ADMIN_KEY, before it looked at the token, with no lockout: an open oracle for the key. Now that
+  question is asked only inside `People.setPassword` after the token is accepted (a bad, used or expired token is 410
+  `gone` whatever the password), and inside `People.changePassword` only after the current password is right (wrong
+  current = 400 `current`, counted by the lockout).
+- **A one-time link for Luke's own login only from Luke** (`newLink(..., me)`; anyone else 403 `owner_only`). A link
+  needs no old HQ password, so from another admin (or a stolen admin cookie) it handed over the owner login, then his
+  email and the switch. Other admins still have Reset password for him (he then needs the old HQ password).
+- **Moving Luke's email once he has his own password needs that password** (`people/owner {email, current}`; 400
+  `current_needed` / `current`), through the same lockout (target "o…"). The same email again, or before he has a
+  password (or after a reset), needs nothing.
+- **Sign everyone out also clears every open link and first-sign-in token** (`link: null` for everyone).
+- **"Nobody else is called Luke" compares how names LOOK** (`nameLooks`): names are NFKC'd and lose control and
+  invisible format characters (zero-width spaces/joiners, BOM); the comparison drops accents, maps Cyrillic/Greek
+  look-alikes to Latin and keeps letters and digits only; for Luke also l/I/i/1. Look-alikes of anyone else are refused
+  the same way.
+- **People screen:** each answer (error, OK, how they sign in, the one-time link) is drawn inside the box or row it came
+  from and scrolled into view; your own row speaks to you ("You have your own password"), and on the shared login
+  Luke's owner row is "you" too (no Reset or link to himself); the "Or send a one-time link" button on Luke's row only
+  for Luke; Your email asks "Your password (only needed to change your email)" once he has one; Change my password
+  carries a hidden username for iCloud Keychain / Chrome; 20 px between the Add form and Step 3; wording without
+  "their" about a named person: add = "<name> signs in at badscandal.com/hq with <email> and the old HQ password the
+  first time, then makes a new password.", reset = "Next time, <name> signs in at badscandal.com/hq with <email> and
+  the old HQ password, then makes a new password."
+- **Light mode:** the sheets (People, Sources, details) are light glass (`rgba(255,255,255,.94)`); they stayed dark
+  while the text turned dark (1.2-1.5:1).
+- **Login:** the make-your-password error sits right under the second box (seen with the iPhone keyboard up); the "HQ"
+  beside the wordmark is 13 px; a device that last signed in with the shared password (`bs_hq_way`, or none) and is
+  signed out after the switch says "Luke switched HQ to email logins. Sign in with your email: the old HQ password the
+  first time, then make your own."
+- **Tests:** `tests/hq-email-login-review.test.mjs`.

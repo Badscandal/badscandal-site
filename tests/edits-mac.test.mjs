@@ -58,12 +58,14 @@ const MAC = envOf({ EDITS_WORKER_MODE: "mac" });
 const MAC_WAKE = envOf({ EDITS_WORKER_MODE: "mac", EDITS_WAKE_URL: WAKE });
 const throwing = () => { throw new Error("no network in tests"); };
 
+/* 6 Dec 2026 (HQ email logins, A1b; intended change): the login check reads the people list for the old two-part owner cookie too, so the handler gets its own admin-auth store (an empty one: email logins only is off) */
+const LOGINS = memoryDesk();
 async function call(path, { method = "GET", body, cookie = true, headers = {}, env, drv, store, fetchImpl, now = NOW, after } = {}) {
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
   if (cookie && method === "POST" && !h.origin) h.origin = ORIGIN;
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
-  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, drive: drv || fakeDrive(), now: () => now, fetch: fetchImpl || throwing, after, stats: () => memoryDesk() });
+  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, auth: () => LOGINS, drive: drv || fakeDrive(), now: () => now, fetch: fetchImpl || throwing, after, stats: () => memoryDesk() });
   const text = await res.text();
   let j = null; try { j = JSON.parse(text); } catch {}
   return { s: res.status, j, text };
