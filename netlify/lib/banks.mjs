@@ -503,8 +503,8 @@ export function postedEverywhere(row, page, seen) {
 export const rowOfRecord = (rec) => (rec && rec.taken ? { edit: rec.name, page: rec.taken.page, at: rec.taken.at, ...(Array.isArray(rec.taken.platforms) ? { platforms: rec.taken.platforms } : {}) } : null);
 /* the one line a held card says under its title */
 export function heldLine(list, page = null) {
-  if (!list.length && page && page.retired) return page.name + " is retired, so nothing checks it: it leaves HQ 2 minutes after Saved to your phone? Yes";
-  if (!list.length) return "No handle to check: it leaves HQ 2 minutes after Saved to your phone? Yes";
+  if (!list.length && page && page.retired) return page.name + " is retired, so nothing checks it: it leaves HQ 2 minutes after you say it's saved on your phone";
+  if (!list.length) return "No handle to check: it leaves HQ 2 minutes after you say it's saved on your phone";
   const names = (xs) => xs.map((x) => x.label).join(" and ");
   const posted = list.filter((x) => x.state === "posted"), rest = list.filter((x) => x.state !== "posted");
   if (!rest.length) return "Posted on " + names(posted) + " · leaving HQ";

@@ -491,8 +491,12 @@ function genreBlock(g, aliases, releases, spend, stats, trends, today) {
    the shared header. */
 export function farmNeeds(auto, needs) {
   const a = auto || { needsYou: [], held: [] };
-  const count = (a.needsYou || []).length + (a.held || []).length + (needs || []).length;
-  return { ...a, count, header: `${count} need you · ${a.money || "nothing at risk"}` };
+  /* fix round (same day, review re-check #12): the cards held for 08:00 are said apart ("4 need you · 1 waits for
+     08:00"); they are only shown (and counted) when the page is quiet, as the page shows them */
+  const held = a.quiet ? (a.held || []).length : 0;
+  const now = (a.needsYou || []).length + (needs || []).length;
+  const count = now + held;
+  return { ...a, count, header: `${now} need you${held ? ` · ${held} ${held === 1 ? "waits" : "wait"} for 08:00` : ""} · ${a.money || "nothing at risk"}` };
 }
 export async function view(store, now, which) {
   const ws = low(which);

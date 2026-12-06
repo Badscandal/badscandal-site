@@ -53,7 +53,7 @@ const POSTS = () => clone(Sample.samplePosts(NOW));
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change. The six tabs are the Farm's bar (hq.html #farmNav: Today · Review ·
    Post · Make · Pages; tests/edits.test.mjs); Post's parts carry the counts: Ready 10, Waiting 7 in red (3 overdue). The
    low-stock line is on Make and Post › Ready only. */
-test("Post: Ready · Waiting · Done with their counts (Waiting red when something is overdue); each low style says so with Make more, on Ready and Make only", () => {
+test("Post: Ready · Waiting · Done with their counts (overdue is a red dot on Waiting's number); each low style says so with Make more, on Make only", () => {
   const { P } = page();
   P.readyHtml(POSTS());
   P.trackingHtml(clone(Sample.sampleTracking(NOW)));
@@ -64,10 +64,14 @@ test("Post: Ready · Waiting · Done with their counts (Waiting red when somethi
   assert.match(top, /data-fpost="ready" aria-selected="true">Ready <span class="fmcount fmb-neu">10<\/span>/, "7 + 2 + 1 unsorted ready");
   const red = Sample.sampleTracking(NOW).counts.missing;
   assert.ok(red >= 2);
-  assert.match(top, new RegExp('data-fpost="waiting" aria-selected="false">Waiting <span class="fmcount fmb-red" aria-label="7, ' + red + ' overdue">7</span>'));
-  assert.match(top, /class="edlowline" role="status"><span><b aria-hidden="true">⚠<\/b> Movie edits 2 is running low: 2 ready<\/span><button type="button" class="copybtn" data-elowmake="psample02">Make more<\/button>/);
-  assert.doesNotMatch(top, /Movie edits 1 is running low/, "7 ready is not under 5");
-  for (const [sub, post] of [["review", "ready"], ["post", "waiting"], ["post", "done"], ["pages", "ready"], ["today", "ready"]]) {
+  /* 6 Dec 2026 (fix round): intended, Waiting's number is neutral like everywhere; overdue is a red dot said in its label;
+     the low line is on Make only (Today says it in Needs you, Ready's bank chip says low) */
+  assert.match(top, new RegExp('data-fpost="waiting" aria-selected="false">Waiting <span class="fmcount fmb-neu fm-late" aria-label="7 waiting, ' + red + ' overdue">7</span>'));
+  assert.doesNotMatch(top, /edlowline/);
+  P.state().sub = "make";
+  assert.match(P.topHtml(), /class="edlowline" role="status"><span><b aria-hidden="true">⚠<\/b> Movie edits 2 is running low: 2 ready<\/span><button type="button" class="copybtn" data-elowmake="psample02">Make more<\/button>/);
+  assert.doesNotMatch(P.topHtml(), /Movie edits 1 is running low/, "7 ready is not under 5");
+  for (const [sub, post] of [["post", "ready"], ["review", "ready"], ["post", "waiting"], ["post", "done"], ["pages", "ready"], ["today", "ready"]]) {
     P.state().sub = sub; P.state().post = post;
     assert.doesNotMatch(P.topHtml(), /edlowline/, sub + " " + post);
   }
@@ -308,7 +312,9 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   const at = html.indexOf('id="post-touchme__movie-dialogue__s940"');
   const card = html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
   assert.match(card, /<b class="edtag">Movie edits 1<\/b> Lilian · Second Sample Page · \d+ h ago/);
-  assert.match(card, /data-pyes="touchme__movie-dialogue__s940">Saved to your phone\? Yes</);
+  /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended change, "is it saved?" is a quiet question at the end, and
+     Mark posted is the filled button */
+  assert.match(card, /<p class="edsavedq">Is it saved on your phone\? <button type="button" class="fm-text" data-pyes="touchme__movie-dialogue__s940">Yes, it's saved</);
   assert.match(card, /data-pdl="touchme__movie-dialogue__s940">Download again</);
   assert.match(card, /data-pback="touchme__movie-dialogue__s940">Put it back</);
   P.confirmSaved("touchme__movie-dialogue__s940");
@@ -351,7 +357,7 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
   const html = P.trackingHtml(t);
   assert.match(html, /<h3>Sample Fan Page<\/h3><p class="dmeta">TikTok @example_page · Instagram @example_page · run by Luke<\/p>/);
   /* 5 Dec 2026 (warming up): the sample's second page has an Instagram still warming up (it had no Instagram) */
-  assert.match(html, /<h3>Second Sample Page<\/h3><p class="dmeta">TikTok @example_page_two · Instagram @example_page_two · Instagram warming up · run by Lilian<\/p>/);
+  assert.match(html, /<h3>Second Sample Page<\/h3><p class="dmeta">TikTok @example_page_two · Instagram @example_page_two · Instagram not ready for posts yet · run by Lilian<\/p>/); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.match(html, /Old Sample Page <span class="edret">retired<\/span>[\s\S]*?No handle yet/);
   assert.match(html, /Kevin checked TikTok today \d\d:\d\d: matched a video · Steve checked Instagram (today \d\d:\d\d|yesterday): nothing posted/);
   for (const s of ["downloaded", "posted", "day", "missing", "nohandle"]) assert.match(html, new RegExp('class="edtrk s-' + s + '"'), s);
@@ -398,7 +404,7 @@ test("Set up: styles by family (what it is, N ready, Low under N, low mark; reti
   assert.match(html, /data-sunew="s:movie">\+ New style/);
   assert.match(html, /<b>Sample Fan Page<\/b><span class="edfamtag">Movie edits<\/span><\/p><p class="edsul">TikTok @example_page · Instagram @example_page<\/p><p class="dmeta">Run by Luke<\/p>/);
   /* 5 Dec 2026 (warming up): it was "TikTok @example_page_two · No Instagram" */
-  assert.match(html, /<b>Second Sample Page<\/b>[\s\S]*?TikTok @example_page_two · Instagram @example_page_two · warming up/);
+  assert.match(html, /<b>Second Sample Page<\/b>[\s\S]*?TikTok @example_page_two · Instagram @example_page_two · not ready for posts yet/); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.match(html, /Retired pages · 1<\/summary>[\s\S]*Old Sample Page[\s\S]*data-suback="p:pgsample03"/);
   assert.match(html, /data-sunew="p:movie">\+ New page/);
 });
@@ -535,14 +541,14 @@ test("warming up: Set up's page form has the checkbox under each handle; ticking
   assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_tiktok"><span>Still warming up: not posting here yet<\/span><\/label>/);
   assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_instagram" checked><span>Still warming up: not posting here yet<\/span><\/label>/);
   assert.deepEqual(clone(P.pageBody({ family: "movie", name: "x", tiktok: "example_warm", instagram: "", warming: ["tiktok", "instagram"] })).warming, ["tiktok"]);
-  assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "example_warm", warming: ["tiktok"] }), "Post on Instagram only: TikTok is warming up.");
-  assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "", warming: ["tiktok"] }), "TikTok is warming up: nothing to post there yet.");
+  assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "example_warm", warming: ["tiktok"] }), "Post on Instagram only: TikTok isn't ready for posts yet."); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
+  assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "", warming: ["tiktok"] }), "TikTok isn't ready for posts yet: nothing to post there.");
   assert.equal(P.warmNote({ tiktok: "example_page", instagram: "", warming: [] }), "");
   /* the take: the note under the page picked */
   const p = POSTS();
   const it = p.items.find((x) => x.presetId === "psample01");
   P.state().pick[it.id] = "pgsample02";
-  assert.match(P.readyHtml(p), /class="ednote edsmall edwarmnote">Post on TikTok only: Instagram is warming up\.</);
+  assert.match(P.readyHtml(p), /class="ednote edsmall edwarmnote">Post on TikTok only: Instagram isn&#39;t ready for posts yet\.</);
 });
 
 /* ---------- the look ---------- */
@@ -580,8 +586,9 @@ test("Jobs: running, waiting, failed, then the finished ones folded; only the jo
   assert.ok(fold > order[3], "finished after the failed ones");
   assert.match(html.slice(fold), /<summary>Finished · 2<\/summary>[\s\S]*Done: 3 edits[\s\S]*Cancelled/);
   assert.equal((html.match(/class="wscard edjob run"/g) || []).length, 1, "one running job");
-  assert.match(html, /class="wscard edjob run"><p class="edjhead"><span class="fmpill s-acc">Running<\/span><span class="edjw">Mac mini working: 1 of 2/);
-  assert.match(html, /class="wscard edjob wait"><p class="edjhead"><span class="fmpill ">Waiting<\/span><span class="edjw">Mac mini picked it up/, "claimed, but the Mac isn't on it");
+  assert.match(html, /class="wscard edjob run" id="job-jrun"><p class="edjhead"><span class="fmpill s-acc">Running<\/span><span class="edjw">Mac mini working: 1 of 2/);
+  /* fix round: the pill matches the words */
+  assert.match(html, /class="wscard edjob wait" id="job-jclaim"><p class="edjhead"><span class="fmpill ">Picked up<\/span><span class="edjw">Mac mini picked it up/, "claimed, but the Mac isn't on it");
   /* the Mac mini offline: nothing looks running */
   assert.doesNotMatch(P.jobsHtml(JOBS_OV({ worker: { online: false, job: "jrun" } })), /edjob run/);
   /* the cloud: a claimed or rendering job is running */

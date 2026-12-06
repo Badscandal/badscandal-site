@@ -21,21 +21,21 @@
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-motion.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-numbers.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-chart.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-growth.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-look.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-staff.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-phone.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-shell.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-edits.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-app.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=4b0bce1f4361">
-<link rel="preload" as="script" href="js/hq-pages.js?v=4b0bce1f4361">
+<link rel="preload" as="script" href="js/hq-lib.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-motion.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-numbers.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-chart.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-growth.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-look.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-staff.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-phone.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-shell.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-edits.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-app.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=bfe1659f838c">
+<link rel="preload" as="script" href="js/hq-pages.js?v=bfe1659f838c">
 <!-- BADSCANDAL HQ: THE one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here). Stand-alone
      (no site.css, no main.js). Login here: the same password, cookie and lockout as before
      (/api/admin/login). Sheet side: js/hq.js + /api/hq/data. Page-visit side: js/hq.js (Today, Songs,
@@ -1632,7 +1632,10 @@ body.ws-farm #workspace input[type=checkbox],body.ws-farm #workspace input[type=
 /* phones (review, 3 Dec 2026): Make lives in the Farm workspace, where the tab bar is hidden (body.ws-on .nav), so
    the bar sits on the bottom edge and its own padding clears the home indicator. Where the floating pill nav does
    show (bottom 10 px + safe area, about 69 px tall), the bar sits above it. */
-@media(max-width:899px){body:not(.ws-on) .edbar,body.ws-farm .edbar{bottom:calc(84px + env(safe-area-inset-bottom));padding-bottom:10px}}
+@media(max-width:899px){body:not(.ws-on) .edbar{bottom:calc(84px + env(safe-area-inset-bottom));padding-bottom:10px}}
+/* 6 Dec 2026 (fix round, persona): in the Farm on a phone the Make bar stacked on the Farm's own bar (about 190 px of
+   the screen) and hid the step names and the "Asked for" line. It is the end of the form there, not sticky. */
+@media(max-width:899px){body.ws-farm .edbar{position:static;margin:16px 0 0;padding:12px 0 0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border:0;border-top:.5px solid var(--glass-line);box-shadow:none}}
 /* (Make is drawn again on every pick, so sections do not animate in: they would flash on each tap) */
 @media(prefers-reduced-motion:reduce){#workspace .edsong.said,#workspace .edstyle.said{animation:none}#workspace .edmake *{transition:none}}
 /* job notes from the Mac (3 Dec 2026): red = a problem with the job, amber = a suggestion */
@@ -1801,8 +1804,11 @@ body.ws-farm #workspace .vhead h1{font-size:34px;letter-spacing:-.025em}
 .fmtile b{font:700 28px/1 var(--sans,sans-serif);font-variant-numeric:tabular-nums}
 .fmtile span{font:500 13px/1.25 var(--sans,sans-serif);color:var(--uv)}
 .fmtile.is-acc b{color:var(--accent)}
-.fmtile.is-bad{border-color:var(--red-line,rgba(255,122,122,.42))}
-.fmtile.is-bad b,.fmtile.is-bad span{color:var(--red)}
+/* 6 Dec 2026 (fix round): the number stays neutral; only the "N overdue" line is red */
+.fmtile .fmlate{font:600 13px/1.2 var(--sans,sans-serif);font-style:normal;color:var(--bad,var(--red))}
+.fmtile.is-late{box-shadow:inset 3px 0 0 var(--bad,var(--red))}
+.fmcount.fm-late{position:relative}
+.fmcount.fm-late::after,.nav .nbadge.fm-late::after{content:"";position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--bad,#dc2626);box-shadow:0 0 0 2px var(--ink,#0b0c10)}
 .fmtile:active{transform:scale(.98)}
 .fm-text{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;border:0;background:transparent;color:var(--uv);font:600 15px var(--sans,sans-serif);cursor:pointer;text-align:left}
 .fm-text:hover{color:var(--paper)}
@@ -1935,6 +1941,27 @@ body.ws-farm #workspace .vhead h1{font-size:34px;letter-spacing:-.025em}
   body.ws-farm #edMain .edacts{max-width:520px}
   body.ws-farm #edMain .edsuform{max-width:640px}
 }
+#workspace .edsavedq{display:flex;align-items:center;flex-wrap:wrap;gap:0 6px;margin:6px 0 0;font-size:14px;color:var(--muted)}
+#workspace .fmsent{margin:0 0 10px;font-weight:600}
+#workspace .edjob.edjnew{outline:2px solid var(--accent-line);outline-offset:2px}
+#workspace .fmflash{outline:3px solid var(--accent);outline-offset:3px;transition:outline-color .6s}
+/* P4 fix round (6 Dec 2026, review re-check + persona re-test), Farm only:
+   - the phone header is one row (only search and refresh are left in it), about 56 px back on every screen
+   - one primary look: every filled button in the Farm is the accent (Approve all, Make a style first, the Make bar)
+   - no cards inside cards: Pages' Fan pages and Styles and Done's pages are plain sections under their label
+   - a Ready card's page picker and Take button use the card's full width on a phone (the name was cut off)
+   - every fold's summary is the same quiet colour
+   - desktop: decided buttons line up across a row of Review cards; Waiting keeps a readable width */
+@media(max-width:439px){body.ws-farm .hdr-tools{width:auto;margin-left:auto;flex-wrap:nowrap}}
+body.ws-farm #workspace .sendbtn{background:var(--accent);color:var(--accent-ink)}
+body.ws-farm #workspace .edsu,body.ws-farm #workspace .edtrkpage{background:transparent;border:0;box-shadow:none;padding:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.ws-farm #workspace .edtrkpage{margin:0 0 22px}
+body.ws-farm #workspace .edtrkpage > h3{font:600 17px var(--sans,sans-serif);margin:0 0 4px}
+@media(max-width:419px){body.ws-farm .edcard.edpost:not(.wide) > .edfoot{grid-column:1 / -1;margin-top:8px}}
+#workspace .edfor select{width:100%;max-width:100%}
+body.ws-farm #workspace .fold > summary{color:var(--uv)}
+body.ws-farm .edgrid .edcard .edfoot{margin-top:auto}
+@media(min-width:900px){body.ws-farm #edMain.fm-post .edtakenlist{max-width:880px}}
 /* the phone look (18 Nov 2026): fixed-height cards, a source on every number, light theme on request */
 .pulse-n{font:700 28px/1.15 var(--sans);letter-spacing:-.03em;margin:0 0 12px}
 .wallet{border-radius:var(--r-tile);background:var(--glass);border:.5px solid var(--glass-line);margin:0 0 10px;overflow:hidden}
@@ -3046,20 +3073,20 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-motion.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-numbers.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-chart.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-growth.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-look.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-staff.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-phone.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-shell.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-workspaces.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-edits.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-app.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-cmd.js?v=4b0bce1f4361" defer></script>
-<script src="js/hq-pages.js?v=4b0bce1f4361" defer></script>
+<script src="js/hq-lib.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-motion.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-numbers.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-chart.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-growth.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-look.js?v=bfe1659f838c" defer></script>
+<script src="js/hq.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-staff.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-phone.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-shell.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-workspaces.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-edits.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-app.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-cmd.js?v=bfe1659f838c" defer></script>
+<script src="js/hq-pages.js?v=bfe1659f838c" defer></script>
 </body>
 </html>

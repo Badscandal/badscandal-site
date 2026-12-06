@@ -477,7 +477,7 @@ export async function markPosted(store, body, now, by) {
   const row = B.rowOfRecord(rec);
   const req = B.required(row, page);
   if (!req.includes(pl)) fail(req.length ? "This edit doesn't wait for " + L + ": only " + req.map((x) => B.PLATFORM_LABEL[x]).join(" and ") + "."
-    : page && page.retired ? page.name + " is retired, so there is nothing to mark: Saved to your phone? Yes lets it leave HQ."
+    : page && page.retired ? page.name + " is retired, so there is nothing to mark: say it's saved on your phone and it leaves HQ."
       : (page ? page.name : "Its page") + " has no handle to check, so there is nothing to mark.", 400, "platform");
   const url = b.url == null ? "" : String(b.url).trim();
   if (url && !B.urlOk(url, pl)) fail("The link must be the post's https link on " + (pl === "tiktok" ? "tiktok.com" : "instagram.com") + ". Or leave it empty.", 400, "url");

@@ -135,18 +135,20 @@
   function farmNeedsHtml(v, auto, cards) {
     var held = auto.quiet && auto.held ? auto.held : [], lines = v.needs || [];
     var n = typeof auto.count === "number" ? auto.count : cards.length + held.length + lines.length;
-    var h = '<div class="wscard" id="wsNeeds"><h2>Needs you</h2><p class="dhead">' + esc(auto.header || n + " need you · nothing at risk") + "</p>";
+    /* 6 Dec 2026 (fix round, review re-check #9, #13): a plain section with the mono label like the rest of the Farm
+       (it was a card holding cards) */
+    var h = '<section class="fmsec" id="wsNeeds"><h2 class="t-lbl">Needs you</h2><p class="dhead">' + esc(auto.header || n + " need you · nothing at risk") + "</p>";
     if ((v.sample || (window.HQ && window.HQ.sample)) && (cards.length || held.length)) h += '<p class="dnone">Sample: Yes, No and Edit are off.</p>';
     h += stack(cards, true);
     if (held.length) h += '<details class="fold fmheld"><summary>Waiting for 08:00 · ' + held.length + "</summary>" + stack(held, false) + "</details>";
     /* each line says where it is fixed: a low style -> Make more on it, a red edit -> where it waits, an account -> Accounts */
     h += lines.map(function (x) {
       var id = String(x.id || ""), btn = /^low:/.test(id) ? '<button type="button" class="copybtn" data-wsedits="make" data-wspreset="' + esc(id.slice(4)) + '">Make more</button>'
-        : /^red:/.test(id) ? '<button type="button" class="copybtn" data-wsedits="waiting">See it</button>' : '<button type="button" class="copybtn" data-wsedits="pages" data-wsto="wsAccounts">See accounts</button>';
+        : /^red:/.test(id) ? '<button type="button" class="copybtn" data-wsedits="waiting" data-wsto="post-' + esc(id.slice(4)) + '">See it</button>' /* 6 Dec 2026 (fix round): that edit */ : '<button type="button" class="copybtn" data-wsedits="pages" data-wsto="wsAccounts">See accounts</button>';
       return '<p class="fmrow"><span>' + esc(x.text) + "</span>" + btn + "</p>";
     }).join("");
     if (!n) h += '<p class="dnone">Nothing is waiting on you.</p>';
-    return h + "</div>";
+    return h + "</section>";
   }
   function plural(n, one, many) { var x = Number(n); return (isFinite(x) ? x : (n == null ? "not reported" : n)) + " " + (x === 1 ? one : many); }
   function team(v) {

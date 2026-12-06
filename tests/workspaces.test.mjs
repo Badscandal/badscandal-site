@@ -186,11 +186,12 @@ test("the Farm's Needs you header counts the held cards and the account lines to
   const quiet = { quiet: true, needsYou: [], held: [{ id: "a" }], money: "" };
   const f = W.farmNeeds(quiet, [{ id: "acc", text: "@x on TikTok is banned." }]);
   assert.equal(f.count, 2);
-  assert.equal(f.header, "2 need you · nothing at risk");
+  assert.equal(f.header, "1 need you · 1 waits for 08:00 · nothing at risk"); /* 6 Dec 2026 (fix round): intended, the held card is said apart */
+  assert.equal(W.farmNeeds({ needsYou: [{ id: "b" }], held: [{ id: "a" }] }, []).header, "1 need you · nothing at risk", "held cards aren't shown unless the page is quiet");
   assert.deepEqual(f.held, [{ id: "a" }], "the cards themselves are kept");
   assert.equal(W.farmNeeds({ needsYou: [], held: [] }, []).header, "0 need you · nothing at risk");
   const sample = W.sampleWorkspace("farm", NOW);
-  assert.equal(sample.auto.count, sample.auto.needsYou.length + sample.auto.held.length);
-  assert.match(sample.auto.header, new RegExp("^" + sample.auto.count + " need you"));
+  assert.equal(sample.auto.count, sample.auto.needsYou.length + (sample.auto.quiet ? sample.auto.held.length : 0));
+  assert.match(sample.auto.header, new RegExp("^" + sample.auto.needsYou.length + " need you"));
   assert.equal("count" in W.sampleWorkspace("label", NOW).auto, false, "Label's answer is as it was");
 });

@@ -504,7 +504,7 @@ test("review: a page retired with a held edit: nothing to wait for (no bot check
   const page = (await B.readPages(store)).find((p) => p.id === FAN.id);
   assert.deepEqual(B.required(B.rowOfRecord(await rec(store, name)), page), []);
   const held = (await P.listPosts(store, NOW, { touchme: "Touch Me" })).taken.find((x) => x.id === name);
-  assert.equal(held.held, "Sample Fan Page is retired, so nothing checks it: it leaves HQ 2 minutes after Saved to your phone? Yes");
+  assert.equal(held.held, "Sample Fan Page is retired, so nothing checks it: it leaves HQ 2 minutes after you say it's saved on your phone"); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended new words, the button says "Yes, it's saved" now */
   assert.deepEqual(held.markable, []);
   await assert.rejects(P.markPosted(store, { name, platform: "tiktok" }, NOW, "Lilian"), (e) => e instanceof EditsError && /is retired, so there is nothing to mark/.test(e.message));
   assert.equal((await B.redAlerts(store, memoryDesk(), NOW, S.DEFAULT_ROSTER, async () => { throw new Error("never sent"); })).red, 0);

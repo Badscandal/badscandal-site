@@ -431,8 +431,10 @@ test("css: the Make bar sits on the bottom edge in the Farm workspace (no tab ba
   const css = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   assert.match(css, /body\.ws-on \.nav\{display:none\}/);
   assert.doesNotMatch(css, /@media\(max-width:899px\)\{\.edbar\{bottom:calc\(61px/, "the 61 px lift floated the bar over nothing");
-  /* 6 Dec 2026 (Social Farm UI overhaul): intended, the Farm has its own bar now, so the Make bar sits above it there too */
-  assert.match(css, /body:not\(\.ws-on\) \.edbar,body\.ws-farm \.edbar\{bottom:calc\(84px \+ env\(safe-area-inset-bottom\)\)/, "where a pill nav shows, above it");
+  assert.match(css, /body:not\(\.ws-on\) \.edbar\{bottom:calc\(84px \+ env\(safe-area-inset-bottom\)\)/, "where the pill nav shows, above it");
+  /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, the Farm has its own bar, so on a phone the Make bar is the
+     end of the form there (two stacked bars hid the steps) */
+  assert.match(css, /@media\(max-width:899px\)\{body\.ws-farm \.edbar\{position:static;/);
   assert.match(css, /#workspace \.edseg label\{[^}]*min-height:44px/);
   /* 6 Dec 2026 (Social Farm UI overhaul): intended change, amber is the --warn token, dark amber (#92400e, about 7:1) in
      the light scheme; the picked chip is a soft accent now (not dark), so its count is amber like the others */
