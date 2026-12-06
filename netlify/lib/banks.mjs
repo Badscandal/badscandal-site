@@ -42,7 +42,9 @@ export const FAMILIES = [
   /* 6 Dec 2026: Female power (PR #154): Storyblocks stock, not films */
   { key: "stock", label: "Stock edits", editStyles: ["badgirl"] },
   /* 6 Dec 2026: Girl Power (BR): one locked clip, a Portuguese line (no mood, no song) */
-  { key: "lines", label: "Girl Power (BR)", editStyles: ["girlpower"] },
+  /* 6 Dec 2026 (Pages fix round, persona): the type was called the same as the genre "Girl Power (BR)"; the genre keeps
+     its name, the type says what it makes */
+  { key: "lines", label: "Girl Power (BR) lines", editStyles: ["girlpower"] },
 ];
 /* exactly Make's options a style may fix (a later renderer option is one entry here once the Mac mini knows it) */
 export const PRESET_FIELDS = ["mood", "genre", "editStyle", "styles", "caption", "couple"];

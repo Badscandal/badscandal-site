@@ -10,6 +10,9 @@
   /* 6 Dec 2026 (Pages round): Today is gone. botsHtml() is the bots' Yes / No / Edit cards at the top of Review; the
      recorded accounts, posts, numbers and team are drawn by js/hq-edits.js (Pages joins them with the fan pages), which
      data() hands over; reload() reads the workspace again after a write there */
+  /* 6 Dec 2026 (Pages re-review #6): what is typed in a bot card's Edit box survives a redraw (Review redraws often) */
+  var drafts = {};
+  document.addEventListener("input", function (ev) { var t = ev.target; if (t && t.getAttribute && t.hasAttribute("data-wsedit")) drafts[t.getAttribute("data-wsedit")] = t.value; });
   window.HQWorkspace = { current: function () { return current; }, need: function () { need(); }, redraw: function () { redraw(); }, data: function () { return last; },
     botsHtml: function () { return current === "farm" && last && last.workspace === "farm" ? farmBotsHtml(last) : ""; },
     botCount: function () { return current === "farm" && last && last.workspace === "farm" && last.auto ? (last.auto.needsYou || []).length : 0; },
@@ -118,7 +121,7 @@
         '<div class="dacts"><button class="sendbtn" type="button" data-wschoice="yes" data-wsid="' + esc(c.id) + '">Yes</button>' +
         '<button class="copybtn" type="button" data-wschoice="no" data-wsid="' + esc(c.id) + '">No</button>' +
         '<button class="copybtn" type="button" data-wschoice="edit" data-wsid="' + esc(c.id) + '">Edit</button></div>' +
-        (editing === c.id ? '<div class="aedit"><textarea class="fld" rows="4" maxlength="600" data-wsedit="' + esc(c.id) + '">' + esc(c.text) + '</textarea><button class="sendbtn" type="button" data-wssave="' + esc(c.id) + '">Save this version</button></div>' : "") +
+        (editing === c.id ? '<div class="aedit"><textarea class="fld" rows="4" maxlength="600" data-wsedit="' + esc(c.id) + '">' + esc(drafts[c.id] != null ? drafts[c.id] : c.text) + '</textarea><button class="sendbtn" type="button" data-wssave="' + esc(c.id) + '">Save this version</button></div>' : "") +
         '<p class="ferr" data-wserr="' + esc(c.id) + '" hidden></p></div></article>';
     }).join("");
   }

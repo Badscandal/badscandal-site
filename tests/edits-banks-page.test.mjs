@@ -31,9 +31,9 @@ const HTML = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 /* the page in a sandbox: HQ.postJSON answers from `answer`, fetch records the pieces asked for */
-function page({ ls = {}, sample = false, answer } = {}) {
+function page({ ls = {}, sample = false, answer, els } = {}) {
   const mem = { ...ls }, posts = [], fetched = [];
-  const doc = { getElementById: () => null, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], hidden: false, hasFocus: () => true };
+  const doc = { getElementById: (id) => (els && els[id]) || null, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], hidden: false, hasFocus: () => true };
   const win = { addEventListener() {}, matchMedia: () => ({ matches: false }) };
   win.HQ = { sample, postJSON: (url, body) => { posts.push({ url, body: clone(body) }); return Promise.resolve(answer ? answer(url, body) : { s: 200, j: { ok: true } }); } };
   const fetchStub = (url) => { fetched.push(url); return new Promise(() => {}); };
@@ -362,7 +362,8 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
   /* 5 Dec 2026 (warming up): the sample's second page has an Instagram still warming up (it had no Instagram) */
   assert.match(html, /<h3>Second Sample Page<\/h3><p class="dmeta">TikTok @example_page_two · Instagram @example_page_two · Instagram not ready for posts yet · run by Lilian<\/p>/); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.match(html, /Old Sample Page <span class="edret">retired<\/span>[\s\S]*?No handle yet/);
-  assert.match(html, /Kevin checked TikTok today \d\d:\d\d: matched a video · Steve checked Instagram (today \d\d:\d\d|yesterday): nothing posted/);
+  /* 6 Dec 2026 (Pages fix round, persona): intended, it says they are the bots */
+  assert.match(html, /The bot Kevin checked TikTok today \d\d:\d\d: matched a video · The bot Steve checked Instagram (today \d\d:\d\d|yesterday): nothing posted/);
   for (const s of ["downloaded", "posted", "day", "missing", "nohandle"]) assert.match(html, new RegExp('class="edtrk s-' + s + '"'), s);
   assert.match(html, /class="edpill s-day">Page posted that day, video not matched</);
   assert.match(html, /class="edpill s-missing">Posted on TikTok · nothing seen on Instagram after 48 h</);
@@ -387,7 +388,7 @@ test("Posted: no page yet -> Pages; a page with no takes says so", () => {
   assert.match(P.trackingHtml({ now: NOW, today: "2026-12-05", days: 30, pages: [], counts: {} }), /Add your first fan page in Pages[\s\S]*data-esub="pages"/);
   const one = { now: NOW, today: "2026-12-05", days: 30, counts: {}, pages: [{ id: "pgsample01", family: "movie", name: "Sample Fan Page", tiktok: "example_page", instagram: "", runBy: "Luke", retired: false, checks: { tiktok: null, instagram: null }, items: [] }] };
   const html = P.trackingHtml(one);
-  assert.match(html, /Nobody has checked TikTok yet/);
+  assert.match(html, /No bot has checked TikTok yet/);
   assert.match(html, /Nothing taken for this page in the last 30 days\./);
 });
 
@@ -405,7 +406,7 @@ test("Styles: by type, low first, a stock card each (meter, N ready, the warn-un
   assert.match(html, /data-sthr="psample01\|-1"[^>]*>−<\/button><output aria-live="polite">5<\/output>/);
   assert.match(html, /class="edok" data-elowmake="psample02">Make more</);
   assert.match(html, /<p class="fmemptyrow"><span>Stock edits: no style yet<\/span><button type="button" class="fm-text" data-sunew="s:stock">\+ Add<\/button><\/p>/);
-  assert.match(html, /<p class="fmemptyrow"><span>Girl Power \(BR\): no style yet<\/span>/);
+  assert.match(html, /<p class="fmemptyrow"><span>Girl Power \(BR\) lines: no style yet<\/span>/);
   assert.match(html, /Retired styles · 1<\/summary>[\s\S]*Movie edits 3[\s\S]*data-suback="s:psample03">Bring back/);
   assert.match(html, /data-sunew="s:movie">\+ New Movie edits style/);
   assert.doesNotMatch(html, /data-suretire=/, "Retire is inside Edit");
@@ -419,8 +420,9 @@ test("Pages: one card per page (pill, a chip per handle, run by); not ready for 
   const { P } = page();
   const html = P.setupHtml(clone(Sample.sampleSetup()), OV());
   assert.match(html, /data-pgadd="1">\+ Add a page</);
-  assert.match(html, /<b>Sample Fan Page<\/b><span class="edfamtag">Movie edits<\/span><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page<\/span><\/p><p class="dmeta">Run by Luke<\/p>/);
-  assert.match(html, /TikTok @example_page_two<\/span><span class="fmchip"><i class="fmhd s-warn" aria-hidden="true"><\/i>Instagram @example_page_two <em class="s-warn">not ready for posts yet<\/em>/);
+  /* 6 Dec 2026 (Pages fix round): intended, the type is on the meta line (the pill stays beside the name) */
+  assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page<\/span><\/p><p class="dmeta">Movie edits · Run by Luke<\/p>/);
+  assert.match(html, /TikTok @example_page_two<\/span><span class="fmchip fmchip2"><i class="fmhd s-warn" aria-hidden="true"><\/i>Instagram @example_page_two <em class="s-warn">not ready for posts yet<\/em>/);
   assert.match(html, /Retired · 1<\/summary>[\s\S]*Old Sample Page[\s\S]*data-suback="p:pgsample03"/);
 });
 
@@ -442,7 +444,7 @@ test("Pages: farmList joins fan pages and recorded accounts by platform + handle
   ];
   const posts = [{ id: "x1", accountId: "a1", views: 1200 }, { id: "x2", accountId: "a2", views: 300 }, { id: "x3", accountId: "a4", views: 5 }];
   const rows = clone(P.farmList(pages, accounts, posts, null));
-  assert.deepEqual(rows.map((r) => [r.key, r.pill]), [["p:pg1", "Restricted"], ["p:pg2", "Warming up"], ["a:a4", "Recorded only"], ["a:a3", "Recorded only"]]);
+  assert.deepEqual(rows.map((r) => [r.key, r.pill]), [["p:pg1", "Restricted"], ["p:pg2", "Warming up"], ["a:a4", "Track only"], ["a:a3", "Track only"]]);
   assert.deepEqual(Object.keys(rows[0].accounts).sort(), ["instagram", "tiktok"]);
   assert.equal(rows[0].views, 1500);
   assert.equal(rows[0].runBy, "Luke");
@@ -689,4 +691,37 @@ test("How it's learning: readable names (made by Opus 5, Warm film, Let go); ref
   assert.match(html, /<span>Warm film<\/span>/);
   assert.match(html, /<summary>Details: by reference video<\/summary>[\s\S]*<span>Reference 1<\/span>[\s\S]*<span>Reference 2<\/span>/);
   assert.doesNotMatch(html, /7000000000000000001|warm-film|ae-opus5/);
+});
+
+/* 6 Dec 2026 (Pages fix round): the Pages and Styles counts on the bar show from any area (re-review #4); Review's header
+   counts the bots' cards like its badge; one Team list (posters, every Run by, every owner) feeds Run by; a bare handle has
+   its Health select; Track only is the one name; switching Add keeps only the handle, in its own app's box */
+test("Pages fix round: bar counts from Review, Review header = badge, one Team list, Health for a bare handle, Track only, Add switching", () => {
+  const el = () => ({ hidden: true, textContent: "", className: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, classList: { toggle() {} } });
+  const els = { fmPagesDot: el(), fmStylesDot: el(), editsCount: el(), fmPostCount: el() };
+  const { P, win } = page({ els });
+  const farm = { workspace: "farm", accounts: [{ id: "fa1", platform: "TikTok", handle: "made.up.track", status: "active", owner: "Nova" }], posts: [], rollups: { perAccount: { fa1: { posts: 45, views: 4500 } } }, team: [] };
+  win.HQWorkspace = { data: () => farm, botCount: () => 1 };
+  const st = P.state();
+  st.sub = "review"; st.review = [{ id: "e1" }, { id: "e2" }];
+  st.setup = clone(Sample.sampleSetup()); st.track = clone(Sample.sampleTracking(NOW)); st.overview = OV();
+  P.navBadges();
+  assert.equal(els.fmPagesDot.hidden, false);
+  assert.match(els.fmPagesDot.className, /fmb-red/);
+  assert.equal(els.fmPagesDot.textContent, "2", "two sample pages are overdue");
+  assert.equal(els.fmStylesDot.textContent, "1");
+  assert.equal(els.editsCount.textContent, "3");
+  assert.match(P.topHtml(), /2 to review · 1 from the bots/);
+  /* Team and Run by: everyone a page is run by and every owner */
+  st.sub = "pages";
+  const html = P.setupHtml(st.setup, OV());
+  assert.match(html, /<span class="fmpill s-neu">Track only<\/span>/);
+  assert.match(html, /Recorded by hand: 45 posts · 4,500 views/, "every post, from the server's totals");
+  st.pf = P.pageFromPage(st.setup.pages[0]);
+  const form = P.setupHtml(st.setup, OV());
+  for (const n of ["Luke", "Lilian", "Nova"]) assert.match(form, new RegExp("<option[^>]*>" + n + "</option>"), n);
+  st.pf = null;
+  /* a fan page's handle with no account row: the same Health select, saved as add_account */
+  st.pgOpen["p:pgsample01"] = true;
+  assert.match(P.setupHtml(st.setup, OV()), /data-pghealthnew="TikTok\|example_page\|Luke"/);
 });

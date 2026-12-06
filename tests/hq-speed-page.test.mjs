@@ -285,7 +285,8 @@ test("Social Farm on Review (also the old Farm side): the workspace once, the Ed
   await p.ready();
   assert.equal(p.sandbox.HQEdits.state().sub, "review");
   assert.deepEqual(p.api("/api/staff/workspace"), ["/api/staff/workspace?ws=farm"]);
-  assert.deepEqual(p.api("/api/edits/").slice().sort(), ["/api/edits/overview", "/api/edits/posts", "/api/edits/review", "/api/edits/scores", "/api/edits/tracking"]);
+  /* 6 Dec 2026 (Pages fix round): + the styles and pages (setup), once, for the Pages and Styles counts on the bar */
+  assert.deepEqual(p.api("/api/edits/").slice().sort(), ["/api/edits/overview", "/api/edits/posts", "/api/edits/review", "/api/edits/scores", "/api/edits/setup", "/api/edits/tracking"]);
   const bots = p.el("fmBotsSlot").innerHTML;
   assert.match(bots, /From the bots · 1/);
   assert.equal(bots.split("Confirm the made-up page is only a record.").length - 1, 1, "the card's text once");
