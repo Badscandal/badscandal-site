@@ -38,7 +38,7 @@ import { CAPTIONS, EDIT_STYLES, EditsError, GENRES, STYLES, cleanLine, filmWords
 
 /* A family = a broad kind of content. A new family is one line here; its editStyles must be ones the Mac makes. */
 export const FAMILIES = [
-  { key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric"] },
+  { key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] },
   /* 6 Dec 2026: Female power (PR #154): Storyblocks stock, not films */
   { key: "stock", label: "Stock edits", editStyles: ["badgirl"] },
 ];

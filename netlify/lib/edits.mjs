@@ -49,6 +49,9 @@ export const STYLES = [
      the darkfemchick style (Edit Machine/References/darkfemchick/VARIATIONS.md): one toxic bad girl line on screen the
      whole time, Storyblocks stock graded black and white, slow motion, blur and whips. Made on the Mac mini only. */
   { key: "stock-badgirl", label: "Bad girl", hint: "one toxic bad girl line over black-and-white stock" },
+  /* 6 Dec 2026 (Luke's 4 Dec flow tests, "super solid"): the klyx473 style (Edit Machine/References/klyx473): one film's
+     moving moments re-timed to the song, slow motion, zoom-throughs, whips and flashes, 16:9. Made on the Mac mini only. */
+  { key: "movie-flow", label: "Flow edit", hint: "one film's moving moments in slow motion, cut to the beat, 16:9" },
 ];
 export const STYLE_KEYS = STYLES.map((s) => s.key);
 /* 3 Dec 2026 (Luke: "prepare the "make" section for other things, like different styles this is the romantic style, so
@@ -76,11 +79,12 @@ export const GLOW = "movie-glow";
 export const LYRIC = "movie-lyric";
 export const SCENE_STYLES = [DIALOGUE, GLOW, LYRIC];
 export const BADGIRL = "stock-badgirl"; // 5 Dec 2026: Female power, stock footage (never a film scene)
+export const FLOW = "movie-flow"; // 6 Dec 2026: Flow edit, 16:9, sets its own length (about 37 s), not a scene
 const isScene = (st) => SCENE_STYLES.includes(st);
 export const SCENE_SECONDS = 31;
 export const TONES = [{ key: "", label: "Mix" }, { key: "heartbreak", label: "Heartbreak" }, { key: "sensual", label: "Sensual" }];
 export const FOOTAGE = [{ key: "romance", label: "Romance films" }, { key: "tv", label: "TV shows" }, { key: "all", label: "Everything" }];
-const FOOTAGE_STYLES = ["movie-dialogue", "movie-glow", "movie-card", "movie-lyric"];
+const FOOTAGE_STYLES = ["movie-dialogue", "movie-glow", "movie-card", "movie-lyric", "movie-flow"];
 /* ---------- Make overhaul (3 Dec 2026, mac-worker/MAKE-OVERHAUL.md) ----------
    Make = Mood (netlify/lib/moods.mjs) -> Song -> Genre -> Edit style -> its options -> How many -> Made by.
    A genre holds films AND TV shows (no TV genre; Comedy is never added). An edit style names where it applies
@@ -104,6 +108,11 @@ export const EDIT_STYLES = [
      song with Sexy in its moods (today Love You) can be picked; Touch Me never can. */
   { key: "badgirl", label: "Bad girl · one caption", short: "Bad girl", genres: ["femalepower"], moods: ["sexy"],
     styles: ["stock-badgirl"], options: [], seconds: 10, needsWorker: "badgirl", hint: "one toxic bad girl line, black-and-white stock, slow motion and whips" },
+  /* 6 Dec 2026: Flow edit. 16:9, about 37 s (the song's fixed beat window), no options: the Mac takes turns between its
+     looks (centred lyrics, kinetic lyrics, a trailer title card). Only songs the Mac has a beat grid for (it refuses
+     the rest with a plain line). */
+  { key: "flow", label: "Flow edit · slow motion", short: "Flow edit", genres: ["romance", "drama"], moods: ["sensual", "sexy", "heartbreak"],
+    styles: ["movie-flow"], options: [], seconds: 37, needsWorker: "flow", hint: "one film's moving moments in slow motion, cut to the beat, 16:9" },
 ];
 const orList = (a) => a.join(", ").replace(/, ([^,]*)$/, " or $1");
 export const CAPTIONS = [{ key: "lyrics", label: "Lyrics" }, { key: "line", label: "One line" }, { key: "none", label: "None" }];
@@ -201,6 +210,7 @@ export function validateJob(body, songs, opts = {}) {
   /* Song only is asked for through the new page only (it needs a mood, a genre and the Mac's word) */
   if (styles.includes(LYRIC)) fail("Song only needs the new Make page: reload HQ.");
   if (styles.includes(BADGIRL)) fail("Bad girl needs the new Make page: reload HQ.");
+  if (styles.includes(FLOW)) fail("Flow edit needs the new Make page: reload HQ.");
   if (type && styles.some((s) => !type.styles.includes(s))) fail(styleLabel(styles.find((s) => !type.styles.includes(s))) + " isn't part of " + type.label + ".");
   const { n, lang, model } = common(b);
   let seconds = b.seconds == null || b.seconds === "" ? 15 : Number(b.seconds);
@@ -421,7 +431,7 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption"];  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look"];  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -830,6 +840,10 @@ const toneLabel = (key) => (TONES.find((t) => t.key && t.key === key) || MOODS.f
 
 export function recipeLine(r) {
   if (!r || !r.style) return "Recipe not read yet";
+  if (r.style === FLOW) {   /* 6 Dec 2026: film · mood · Flow edit (and its look) */
+    const look = { centre: "centred words", kinetic: "kinetic words", trailer: "title card" }[r.look] || "";
+    return [filmWords(r.film), toneLabel(r.tone), "Flow edit" + (look ? " (" + look + ")" : "")].filter(Boolean).join(" · ");
+  }
   if (isScene(r.style)) {   /* 28 Nov 2026 (Luke: simpler): just the film and the tone (and which look, if not the usual) */
     return [filmWords(r.film), toneLabel(r.tone), r.style === GLOW || r.style === LYRIC ? styleLabel(r.style) : ""].filter(Boolean).join(" · ") || r.song || "";
   }

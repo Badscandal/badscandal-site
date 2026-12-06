@@ -15,7 +15,7 @@ const no = async (p, re, status = 400) => assert.rejects(p, (e) => e instanceof 
 const noSync = (fn, re) => assert.throws(fn, (e) => e instanceof EditsError && e.status === 400 && re.test(e.message), String(re));
 
 test("the constants: two families (Movie edits, Stock edits), Make's six options, threshold 5, Luke and Lilian, 48 h; everyone logged in is an admin under C", () => {
-  assert.deepEqual(B.FAMILIES, [{ key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric"] }, { key: "stock", label: "Stock edits", editStyles: ["badgirl"] }]);
+  assert.deepEqual(B.FAMILIES, [{ key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] }, { key: "stock", label: "Stock edits", editStyles: ["badgirl"] }]);
   assert.deepEqual(B.PRESET_FIELDS, ["mood", "genre", "editStyle", "styles", "caption", "couple"]);
   assert.equal(B.DEFAULT_THRESHOLD, 5);
   assert.deepEqual(B.POSTERS, ["Luke", "Lilian"]);
@@ -51,7 +51,7 @@ test("a style is checked with Make's sentences, except the song/mood fit and the
   await no(make({ ...HB, grade: "warm" }), /^Unknown setting: grade\. Nothing was saved\.$/);
   await no(make({ ...HB, mood: "angry" }), /^Mood: Sensual, Sexy or Heartbreak\.$/);
   await no(make({ ...HB, genre: "tv" }), /^Genre: Romance, Drama or Female power\.$/);
-  await no(make({ ...HB, editStyle: "club" }), /^Edit style: Dialogue scene, Song only or Bad girl\.$/);
+  await no(make({ ...HB, editStyle: "club" }), /^Edit style: Dialogue scene, Song only, Bad girl or Flow edit\.$/);
   await no(make({ mood: "sexy", genre: "romance", editStyle: "lyric" }), /^Song only isn't made for a sexy mood\.$/);
   await no(make({ ...HB, styles: ["movie-lyric"] }), /^Song only isn't part of Dialogue scene\.$/);
   /* 6 Dec 2026: Bad girl (Female power) is a Stock edits style: never in Movie edits, never carries a couple */

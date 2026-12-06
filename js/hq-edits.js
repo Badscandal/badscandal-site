@@ -251,7 +251,8 @@
   }
   function cardClass(it) {
     var d = state.decided[it.id];
-    return "edcard" + (d ? " done " + (d.choice === "approve" ? "ok" : "no") : "");
+    var wide = it.recipe && it.recipe.style === "movie-flow" ? " wide" : "";  /* 6 Dec 2026: a flow edit is 16:9 */
+    return "edcard" + wide + (d ? " done " + (d.choice === "approve" ? "ok" : "no") : "");
   }
   /* Luke's words, shortened for the card's result line (the whole note is saved) */
   function short(t) { t = String(t || ""); return t.length > 90 ? t.slice(0, 89) + "…" : t; }
