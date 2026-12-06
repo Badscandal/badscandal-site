@@ -316,6 +316,29 @@
      device (bs_hq_signout). Older than a day: nothing */
   var SIGNOUT_WHAT = { "/api/hq/data": "the sheet numbers", "/api/admin/overview": "the page numbers", "/api/admin/data": "the Pages numbers",
     "/api/staff/board": "the team's desk", "/api/staff/fields": "the release form", "/api/staff/release": "a release" };
+  /* 6 Dec 2026 (A1b, email logins only; Luke: "on lilians hq app it says posting as luke how can we sign us both out and
+     make my account admin ... and make my own password on first sign in and it should let her do the same"). The words
+     People and the login form use, here so they are tested. o: { emailOnly, owner (the viewer is Luke), ownerEmail } */
+  function peopleLead(o) {
+    o = o || {};
+    var base = "Everyone here is an admin: they see and do everything on HQ. ";
+    if (o.emailOnly) return base + "Everyone signs in with their email and their own password. Someone new signs in with their email and the old HQ password the first time, then makes their own.";
+    return base + (o.owner ? "To give each of you your own login: " : "Luke sets up your own logins: ") + "1. Save your email. 2. Add Lilian with her email. 3. Sign everyone out. The shared password still works as Luke until step 3.";
+  }
+  function signOutConfirm() {
+    return "Everyone, you included, is signed out on every phone, Mac and app. Then each of you signs in with your email. First time: the old HQ password, then you make your own.";
+  }
+  function firstTimeHint(emailOnly) {
+    return emailOnly ? "First time? Use the old HQ password, then make your own." : "First time with your email? Use the old HQ password, then make your own. No email: the shared password.";
+  }
+  /* "" when the two new passwords are fine to send */
+  function newPasswordProblem(a, b) {
+    a = String(a == null ? "" : a); b = String(b == null ? "" : b);
+    if (a.length < 10) return "At least 10 characters.";
+    if (a.length > 200) return "200 characters at most.";
+    if (a !== b) return "The two passwords aren't the same.";
+    return "";
+  }
   function signoutWords(rec, now) {
     if (!rec || !rec.at || !(now - rec.at < 86400000) || now < rec.at) return "";
     var hm = new Date(rec.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -2969,7 +2992,7 @@
     return s.questions.length + s.notes.length + clientNotes(attention, s.notes, cleared).length;
   }
 
-  return { rankParts: rankParts, songTile: songTile, pageLive: pageLive, igStatusLine: igStatusLine, igPostNumbers: igPostNumbers, artistLines: artistLines, preflightLine: preflightLine, sixWeeks: sixWeeks, pitchBlock: pitchBlock, recommendLines: recommendLines, recommendedOption: recommendedOption, releaseTrouble: releaseTrouble, navPad: navPad, signoutWords: signoutWords, growthWhen: growthWhen, ago: ago, spMs: spMs, releaseWords: releaseWords, releaseDetail: releaseDetail, healthRows: healthRows, healthState: healthState, median: median, change: change, money: money, attention: attention, briefing: briefing, capCallMessage: capCallMessage, capCallPace: capCallPace, capCallOn: capCallOn, capCallQuestion: capCallQuestion, offHqLine: offHqLine, staleDoneNote: staleDoneNote,
+  return { rankParts: rankParts, songTile: songTile, pageLive: pageLive, igStatusLine: igStatusLine, igPostNumbers: igPostNumbers, artistLines: artistLines, preflightLine: preflightLine, sixWeeks: sixWeeks, pitchBlock: pitchBlock, recommendLines: recommendLines, recommendedOption: recommendedOption, releaseTrouble: releaseTrouble, navPad: navPad, signoutWords: signoutWords, peopleLead: peopleLead, signOutConfirm: signOutConfirm, firstTimeHint: firstTimeHint, newPasswordProblem: newPasswordProblem, growthWhen: growthWhen, ago: ago, spMs: spMs, releaseWords: releaseWords, releaseDetail: releaseDetail, healthRows: healthRows, healthState: healthState, median: median, change: change, money: money, attention: attention, briefing: briefing, capCallMessage: capCallMessage, capCallPace: capCallPace, capCallOn: capCallOn, capCallQuestion: capCallQuestion, offHqLine: offHqLine, staleDoneNote: staleDoneNote,
     snapshot: snapshot, changesSince: changesSince, tiles: tiles, adsBySong: adsBySong, summaryText: summaryText, shortStep: shortStep, day: day,
     slug: slug, workerLabel: workerLabel, sortWorkers: sortWorkers, workerView: workerView, dutyWhen: dutyWhen, workerCounts: workerCounts, seenLine: seenLine, connectorLine: connectorLine,
     novaMessage: novaMessage, liveFeed: liveFeed, spWhen: spWhen, waitLabel: waitLabel, needWords: needWords, reportParts: reportParts, siteCheckLine: siteCheckLine, composeNames: composeNames,

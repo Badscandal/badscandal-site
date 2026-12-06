@@ -37,6 +37,20 @@
    POST /api/admin/password/check {token}         the set-password page (no login): {name, email} | 410
    POST /api/admin/password/set {token, password} sets it (used once) and logs this browser in -> {ok, name}
    Every POST but login/logout needs our own Origin. ?sample=1: made-up people, nothing is ever written.
+
+   6 Dec 2026 (stage A1b, "email logins only"; Luke: "on lilians hq app it says posting as luke how can we sign us both
+   out and make my account admin ... and make my own password on first sign in and it should let her do the same"):
+   POST /api/admin/login {email, password}: a person with NO password yet + the OLD HQ password (ADMIN_KEY) -> no cookie,
+                            {setPassword: true, token, name} (a one-time token, 10 minutes); the page then posts
+                            password/set {token, password}, which logs them in. Once emailOnly is on, no email ->
+                            401 "Sign in with your email." (counted by the lockout like any try).
+   GET  /api/admin/login    -> {emailOnly} (no login needed: the form makes the email box required)
+   POST /api/admin/people/owner {email}           the owner only: Luke's own email (one person, owner: true)
+   POST /api/admin/people/clear {id}              admins: "Reset password" for someone else (cleared, signed out)
+   POST /api/admin/people/signout-all             the owner only, once his email is saved: emailOnly on, everyone out
+   POST /api/admin/password/change {current, password}   a person: their own password; a new cookie for this device
+   A new password may never be the old HQ password. ADMIN_KEY itself stays as it is: it signs the cookies and the
+   artwork links and salts the stats, so changing it on Netlify is never part of this.
    Every other route needs an admin's cookie (a creator's is 403: stage A2). */
 import { getDeployStore, getStore } from "@netlify/blobs";
 import { adTaps, dashboard, defaultLink, healthSummary, pageHealth, LINKS, mergeSummary, resolveRange, spDay, spTime, toCSV, utcDaysFor, visitLog, addDays } from "../lib/admin.mjs";
@@ -131,14 +145,28 @@ async function login(req, context, secret) {
     return json(429, { error: `Too many tries. Wait ${mins} min.` });
   }
 
-  /* 5 Dec 2026: an email = that person's own password; none = the shared ADMIN_KEY password (the owner, Luke) */
+  /* 5 Dec 2026: an email = that person's own password; none = the shared ADMIN_KEY password (the owner, Luke).
+     6 Dec 2026 (A1b): the people document is read first (emailOnly, and who has no password yet); a store that can't be
+     read refuses, like the lockout above. */
+  let state;
+  try { state = await People.readState(auth); } catch (e) { console.error("people read failed", e?.name || "Error"); return json(503, { error: "Can't log in just now. Try again in a minute." }); }
+  const left = Math.max(0, MAX_TRIES - c.next.n);
   let value = null, me = null;
-  if (!email) { if (await checkPassword(password, secret)) { value = await makeSession(secret, now); me = People.OWNER; } }
-  else {
-    const p = await People.checkLogin(auth, email, password).catch((e) => { console.error("people read failed", e?.name || "Error"); return null; });
-    if (p) { value = await makeSession(secret, now, { id: p.id, pv: p.pv }); me = p; }
+  if (!email) {
+    /* once everyone signs in with an email, the shared password alone opens nothing (the try is still counted) */
+    if (state.emailOnly) return json(401, { error: "Sign in with your email.", code: "need_email", left });
+    if (await checkPassword(password, secret)) { value = await makeSession(secret, now); me = People.OWNER; }
+  } else {
+    let got = null;
+    try { got = await People.emailLogin(auth, now, state.list, email, password, secret); } catch (e) { console.error("people login failed", e?.name || "Error"); got = null; }
+    if (got && got.first) {
+      /* first sign-in: no session yet, the page asks them to make their own password with this token */
+      try { await clearTries(auth, key, target, now); } catch {}
+      return json(200, { ok: true, setPassword: true, token: got.first.token, name: got.first.name });
+    }
+    if (got && got.person) { value = await makeSession(secret, now, { id: got.person.id, pv: got.person.pv }); me = got.person.owner === true ? { ...got.person, name: People.OWNER.name, owner: true } : got.person; }
   }
-  if (!value) return json(401, { error: email ? "Wrong email or password" : "Wrong password", left: Math.max(0, MAX_TRIES - c.next.n) });
+  if (!value) return json(401, { error: email ? "Wrong email or password" : "Wrong password", left });
   try { await clearTries(auth, key, target, now); } catch {}
   return json(200, { ok: true, me: People.meView(me) }, { "Set-Cookie": sessionCookie(value, now) });
 }
@@ -154,7 +182,9 @@ const peopleFail = (e) => {
   return json(500, { error: "Something went wrong. Nothing changed." });
 };
 
-/* the set-password page (no login: the link is the key). Our own Origin only. */
+/* the set-password page (no login: the link is the key). Our own Origin only.
+   6 Dec 2026 (A1b): the login form's "Make your own password" step posts here too, with the first-sign-in token. */
+const NOT_OLD = "Make a password of your own, not the old HQ password.";
 async function passwordRoute(req, route, secret) {
   const url = new URL(req.url);
   if (req.method !== "POST") return json(405, { error: "Use POST" });
@@ -165,22 +195,57 @@ async function passwordRoute(req, route, secret) {
   try {
     if (route === "password/check") return json(200, { ok: true, ...(await People.checkLink(authStore(), now, b.token)) });
     if (route === "password/set") {
+      if (typeof b.password === "string" && await checkPassword(b.password, secret)) return json(400, { error: NOT_OLD, code: "old" });
       const p = await People.setPassword(authStore(), now, b);
-      return json(200, { ok: true, name: p.name }, { "Set-Cookie": sessionCookie(await makeSession(secret, now, { id: p.id, pv: p.pv }), now) });
+      const me = p.owner === true ? { name: People.OWNER.name, role: "admin", owner: true } : { name: p.name, role: p.role, owner: false };
+      return json(200, { ok: true, name: me.name, me: People.meView(me) }, { "Set-Cookie": sessionCookie(await makeSession(secret, now, { id: p.id, pv: p.pv }), now) });
     }
   } catch (e) { return peopleFail(e); }
   return json(404, { error: "Not found" });
 }
 
-/* People (admins only). ?sample=1: made-up people, POSTs save nothing. */
+/* 6 Dec 2026 (A1b): POST password/change {current, password}: the signed-in person's own password. The current password
+   is a guess like any login's, so it goes through the same lockout (counted before the check, its own misses taken
+   back when it is right). Your other devices are signed out (pv); this one gets a new cookie. */
+async function changeRoute(req, context, secret, me) {
+  const url = new URL(req.url);
+  if (req.method !== "POST") return json(405, { error: "Use POST" });
+  if (req.headers.get("origin") !== url.origin) return json(403, { error: "Wrong origin" });
+  const b = await bodyJSON(req);
+  if (!b) return json(400, { error: "Bad request" });
+  if (url.searchParams.get("sample") === "1") return json(200, { ok: false, sample: true, error: "This is the sample: nothing is saved." });
+  if (!People.isPerson(me)) return json(400, { error: "Sign in with your email first: the old shared login has no password of its own to change.", code: "no_person" });
+  if (typeof b.password === "string" && await checkPassword(b.password, secret)) return json(400, { error: NOT_OLD, code: "old" });
+  const auth = authStore(), now = Date.now();
+  const key = await ipKey(context.ip, secret), target = "c" + People.tokenHash(me.id).slice(0, 16);
+  let c;
+  try { c = await countTry(auth, key, target, now); } catch { return json(503, { error: "Can't change it just now. Try again in a minute." }); }
+  if (c.busy) return json(429, { error: "Too many tries at once. Wait a moment." });
+  if (c.locked) return json(429, { error: `Too many tries. Wait ${Math.ceil((WINDOW_MS - (now - c.locked.t)) / 60000)} min.` });
+  try {
+    const p = await People.changePassword(auth, now, me, b);
+    try { await clearTries(auth, key, target, now); } catch {}
+    return json(200, { ok: true }, { "Set-Cookie": sessionCookie(await makeSession(secret, now, { id: p.id, pv: p.pv }), now) });
+  } catch (e) { return peopleFail(e); }
+}
+
+/* People (admins only). ?sample=1: made-up people, POSTs save nothing.
+   6 Dec 2026 (A1b): GET also answers emailOnly, signedOutAt, the row that is you (you: true) and whether you signed in
+   with an email (canChange: "Change my password"). Adding someone makes no link any more (they sign in with their email
+   and the old HQ password the first time); "Or send a one-time link" is people/reset as before. */
+const howFirst = (name) => `${name} signs in at badscandal.com/hq with their email and the old HQ password the first time, then makes their own password.`;
 async function peopleRoute(req, route, me) {
   const url = new URL(req.url);
   const sample = url.searchParams.get("sample") === "1";
   const now = Date.now();
   if (req.method === "GET") {
     if (route !== "people") return json(404, { error: "Not found" });
-    if (sample) return json(200, { sample: true, me: People.meView(me), people: People.samplePeople(now) });
-    try { return json(200, { me: People.meView(me), people: await People.listPeople(authStore(), now) }); } catch (e) { return peopleFail(e); }
+    const mark = (list) => list.map((p) => (me && p.id === me.id ? { ...p, you: true } : p));
+    if (sample) return json(200, { sample: true, me: People.meView(me), people: People.samplePeople(now), emailOnly: false, signedOutAt: "", canChange: People.isPerson(me) });
+    try {
+      const st = await People.readState(authStore());
+      return json(200, { me: People.meView(me), people: mark(st.list.map((p) => People.personView(p, now))), emailOnly: st.emailOnly, signedOutAt: st.signedOutAt || "", canChange: People.isPerson(me) });
+    } catch (e) { return peopleFail(e); }
   }
   if (req.method !== "POST") return json(405, { error: "Use GET or POST" });
   if (req.headers.get("origin") !== url.origin) return json(403, { error: "Wrong origin" });
@@ -189,9 +254,16 @@ async function peopleRoute(req, route, me) {
   if (sample) return json(200, { ok: false, sample: true, error: "This is the sample: nothing is saved." });
   const linkOf = (token) => url.origin + "/set-password#" + token;
   try {
-    if (route === "people") { const r = await People.addPerson(authStore(), now, b); return json(200, { ok: true, person: r.person, link: linkOf(r.token) }); }
+    if (route === "people") { const r = await People.addPerson(authStore(), now, b); return json(200, { ok: true, person: r.person, how: howFirst(r.person.name) }); }
     if (route === "people/reset") { const r = await People.newLink(authStore(), now, b); return json(200, { ok: true, person: r.person, link: linkOf(r.token) }); }
     if (route === "people/disable") return json(200, { ok: true, ...(await People.setDisabled(authStore(), now, b, me)) });
+    if (route === "people/owner") { const r = await People.setOwnerEmail(authStore(), now, b, me); return json(200, { ok: true, person: r.person }); }
+    if (route === "people/clear") { const r = await People.clearPassword(authStore(), now, b, me); return json(200, { ok: true, person: r.person, how: howFirst(r.person.name) }); }
+    if (route === "people/signout-all") {
+      const r = await People.signOutEveryone(authStore(), now, me);
+      /* the one who pressed it is signed out too: this device's cookie goes at once */
+      return json(200, { ok: true, ...r }, { "Set-Cookie": clearCookie() });
+    }
   } catch (e) { return peopleFail(e); }
   return json(404, { error: "Not found" });
 }
@@ -427,6 +499,10 @@ export default async (req, context) => {
   const route = url.pathname.replace(/^\/api\/admin\/?/, "");
 
   if (route === "login" && req.method === "POST") return login(req, context, secret);
+  /* 6 Dec 2026 (A1b): whether the login needs an email (the form asks before it is shown). Nothing else, no login. */
+  if (route === "login" && req.method === "GET") {
+    try { return json(200, { emailOnly: (await People.readState(authStore())).emailOnly }); } catch { return json(200, { emailOnly: false, unknown: true }); }
+  }
   if (route === "logout" && req.method === "POST") return json(200, { ok: true }, { "Set-Cookie": clearCookie() });
   if (route === "password/check" || route === "password/set") return passwordRoute(req, route, secret);
 
@@ -440,6 +516,7 @@ export default async (req, context) => {
   }
   if (!People.isAdmin(me)) return json(403, { error: "This login can't open HQ yet." });
   if (route === "people" || route.startsWith("people/")) return peopleRoute(req, route, me);
+  if (route === "password/change") return changeRoute(req, context, secret, me);
   if (route === "exclude" && req.method === "POST") {
     const origin = req.headers.get("origin");
     if (origin && origin !== url.origin) return json(403, { error: "Wrong origin" });

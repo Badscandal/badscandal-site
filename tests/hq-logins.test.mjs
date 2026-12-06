@@ -37,13 +37,17 @@ const cookieOf = (set) => set.split(";")[0];
 const OWNER_COOKIE = cookieOf(sessionCookie(await makeSession(SECRET)));
 const tokenOf = (link) => link.slice(link.indexOf("#") + 1);
 
-/* a person with a password, through the real routes (an admin adds them, the link sets the password) */
+/* a person with a password, through the real routes (an admin adds them, the link sets the password).
+   6 Dec 2026 (A1b): adding someone makes no link any more (they sign in with the old HQ password the first time), so
+   the helper asks for the one-time link ("Or send a one-time link") as a second step. */
 async function person(name, email, password = "a made up password 1") {
   const add = await A("people", { method: "POST", cookie: OWNER_COOKIE, body: { name, email, role: "admin" } });
   assert.equal(add.s, 200, JSON.stringify(add.j));
-  const set = await A("password/set", { method: "POST", body: { token: tokenOf(add.j.link), password } });
+  const link = await A("people/reset", { method: "POST", cookie: OWNER_COOKIE, body: { id: add.j.person.id } });
+  assert.equal(link.s, 200, JSON.stringify(link.j));
+  const set = await A("password/set", { method: "POST", body: { token: tokenOf(link.j.link), password } });
   assert.equal(set.s, 200, JSON.stringify(set.j));
-  return { id: add.j.person.id, cookie: cookieOf(set.set), email, password, link: add.j.link };
+  return { id: add.j.person.id, cookie: cookieOf(set.set), email, password, link: link.j.link };
 }
 const users = async () => People.readPeople(auth());
 
@@ -64,7 +68,10 @@ test("passwords: scrypt with a salt per person; the same password twice gives tw
 /* ---------- the one-time link ---------- */
 test("the set-password link: only its hash is kept, 48 hours, used once; a new link kills the old one; no password in the document", async () => {
   const store = memoryDesk(), T = Date.parse("2026-12-05T12:00:00Z");
-  const { person: p, token } = await People.addPerson(store, T, { name: "Sample Person", email: "Person@Example.com", role: "admin" });
+  /* 6 Dec 2026 (A1b): adding makes no link; "Or send a one-time link" (newLink) does */
+  const added = await People.addPerson(store, T, { name: "Sample Person", email: "Person@Example.com", role: "admin" });
+  assert.equal(added.person.link, null); assert.ok(!("token" in added));
+  const { person: p, token } = await People.newLink(store, T, { id: added.person.id });
   assert.deepEqual([p.email, p.role, p.hasPassword, p.disabled, p.link.open, p.link.exp], ["person@example.com", "admin", false, false, true, T + 48 * 3600000]);
   assert.ok(!("hash" in p) && !("salt" in p), "the view never carries a hash");
   const raw = JSON.stringify(await store.get(People.USERS_KEY, { type: "json" }));
@@ -317,7 +324,11 @@ test("every admin route takes a person's cookie and refuses none, forged, anothe
   /* a store that can't be read refuses a person (never "logged in by default"); the owner needs no read */
   const down = { getWithMetadata: async () => { throw new Error("down"); } };
   assert.equal(await People.whoFromCookie(v, SECRET, down), null);
-  assert.deepEqual(await People.whoFromCookie(OWNER_COOKIE.split("=")[1], SECRET, () => { throw new Error("never opened"); }), { ...People.OWNER });
+  /* 6 Dec 2026 (A1b, intended change): the owner's two-part cookie needs a read now too (it is refused once emailOnly is
+     on), so a store that can't be read refuses it as well; with the store readable it is still the owner */
+  assert.equal(await People.whoFromCookie(OWNER_COOKIE.split("=")[1], SECRET, () => { throw new Error("down"); }), null);
+  assert.equal(await People.whoFromCookie(OWNER_COOKIE.split("=")[1], SECRET, down), null);
+  assert.deepEqual(await People.whoFromCookie(OWNER_COOKIE.split("=")[1], SECRET, auth), { ...People.OWNER });
   /* the bots' and Claude's keys are unchanged: they never become a login */
   assert.equal((await staff(req("/api/staff/board?sample=1", { headers: { authorization: "Bearer " + ENV.STAFF_CLAUDE_KEY } }), ctx())).status, 200);
   assert.equal((await hq(req("/api/hq/data?sample=1", { headers: { authorization: "Bearer " + ENV.STAFF_CLAUDE_KEY } }), ctx())).status, 401);

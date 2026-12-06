@@ -105,7 +105,7 @@ test("sample mode never touches the real stores or Meta", async () => {
     const r = await call(p, { headers: { cookie } });
     assert.equal(r.status, 200, p);
   }
-  assert.deepEqual(globalThis.__asked, [], "no real Blob store was opened");
+  assert.deepEqual(globalThis.__asked.filter((n) => n !== "admin-auth"), [], "no real Blob store was opened"); /* 6 Dec 2026 (HQ email logins, A1b; intended change): the login check reads the people list (admin-auth) for every cookie now, so that one is not "the sample opening a store" */
   assert.deepEqual(fetches, [], "nothing was asked of Meta or anyone");
   delete ENV.META_ADS_TOKEN;
 });

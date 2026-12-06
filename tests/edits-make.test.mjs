@@ -40,12 +40,14 @@ function fakeDrive() {
 }
 /* a made-up service account key shape is enough: the fake Drive never signs anything */
 const envOf = (o = {}) => (k) => ({ ADMIN_KEY: ADMIN, EDITS_DRIVE_FOLDER_ID: "ROOTFOLDER0001", GOOGLE_SA_KEY: '{"client_email":"x@example.com","private_key":"made-up"}', EDITS_WORKER_TOKEN: WORKER, EDITS_WORKER_MODE: "mac", ...o })[k];
+/* 6 Dec 2026 (HQ email logins, A1b; intended change): the login check reads the people list for the old two-part owner cookie too, so the handler gets its own admin-auth store (an empty one: email logins only is off) */
+const LOGINS = memoryDesk();
 async function call(path, { method = "GET", body, cookie = true, headers = {}, store, now = NOW, env } = {}) {
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
   if (cookie && method === "POST" && !h.origin) h.origin = ORIGIN;
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
-  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, drive: fakeDrive(), now: () => now, fetch: () => { throw new Error("no network"); }, stats: () => memoryDesk() });
+  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, auth: () => LOGINS, drive: fakeDrive(), now: () => now, fetch: () => { throw new Error("no network"); }, stats: () => memoryDesk() });
   const text = await res.text();
   let j = null; try { j = JSON.parse(text); } catch {}
   return { s: res.status, j, text };

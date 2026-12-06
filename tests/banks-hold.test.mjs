@@ -36,7 +36,9 @@ const BARE = { id: "pgbare0001", family: "movie", name: "No Handle Page", tiktok
 const ALLWARM = { id: "pgallw0001", family: "movie", name: "All Warming Page", tiktok: "example_allwarm", instagram: "", warming: ["tiktok"], runBy: "", retired: false };
 const LOGINS = memoryDesk();
 const LILIAN = await (async () => {
-  const { token } = await People.addPerson(LOGINS, NOW - H, { name: "Lilian", email: "lilian@example.com", role: "admin" });
+  /* 6 Dec 2026 (HQ email logins, A1b): adding makes no link any more; the one-time link is its own step */
+  const { person } = await People.addPerson(LOGINS, NOW - H, { name: "Lilian", email: "lilian@example.com", role: "admin" });
+  const { token } = await People.newLink(LOGINS, NOW - H, { id: person.id });
   return People.setPassword(LOGINS, NOW - H, { token, password: "a made up password 1" });
 })();
 

@@ -40,12 +40,14 @@ function fakeDrive() {
     async list() { return []; }, async folders() { return []; }, async named() { return []; },
   };
 }
+/* 6 Dec 2026 (HQ email logins, A1b; intended change): the login check reads the people list for the old two-part owner cookie too, so the handler gets its own admin-auth store (an empty one: email logins only is off) */
+const LOGINS = memoryDesk();
 async function call(path, { method = "GET", body, raw, cookie = true, origin = ORIGIN, headers = {}, env, drv, store, now = NOW, after } = {}) {
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
   if (origin && method !== "GET") h.origin = origin;
   const req = new Request(ORIGIN + path, { method, headers: h, body: raw != null ? raw : body == null ? undefined : JSON.stringify(body) });
-  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, drive: drv || fakeDrive(), now: () => now, fetch: () => { throw new Error("no network in tests"); }, stats: () => memoryDesk(), after });
+  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, auth: () => LOGINS, drive: drv || fakeDrive(), now: () => now, fetch: () => { throw new Error("no network in tests"); }, stats: () => memoryDesk(), after });
   const buf = Buffer.from(await res.arrayBuffer());
   let j = null; try { j = JSON.parse(buf.toString()); } catch {}
   return { s: res.status, j, buf, res };
