@@ -369,7 +369,7 @@ test("Set up: the style form offers the family's edit styles and only the option
   const { P } = page();
   const ov = OV(), su = clone(Sample.sampleSetup());
   const m = P.styleModel(ov, su, { family: "movie", name: "Movie edits 4", mood: "sexy", genre: "romance", style: "lyric" });
-  assert.deepEqual(m.styles.map((s) => [s.key, s.ok]), [["dialogue", true], ["lyric", false]], "Song only isn't made for sexy");
+  assert.deepEqual(m.styles.map((s) => [s.key, s.ok]), [["dialogue", true], ["lyric", false], ["flow", true]], "Song only isn't made for sexy");
   assert.equal(m.missing, "Pick an edit style");
   const sf = { family: "movie", name: "  Movie   edits 4 ", mood: "sensual", genre: "romance", style: "dialogue", look: "both", couple: false, threshold: 3 };
   P.state().sf = sf;

@@ -251,7 +251,8 @@
   }
   function cardClass(it) {
     var d = state.decided[it.id];
-    return "edcard" + (d ? " done " + (d.choice === "approve" ? "ok" : "no") : "");
+    var wide = it.recipe && it.recipe.style === "movie-flow" ? " wide" : "";  /* 6 Dec 2026: a flow edit is 16:9 */
+    return "edcard" + wide + (d ? " done " + (d.choice === "approve" ? "ok" : "no") : "");
   }
   /* Luke's words, shortened for the card's result line (the whole note is saved) */
   function short(t) { t = String(t || ""); return t.length > 90 ? t.slice(0, 89) + "…" : t; }
@@ -280,6 +281,7 @@
       : '<div class="edblank">' + (sample() ? "Sample: no video" : "Preview not made") + "</div>";
     return '<article class="' + cardClass(it) + '" id="ed-' + esc(it.id) + '"><div class="edvid" data-etap="' + esc(it.id) + '">' + vid + "</div>" +
       '<p class="edline">' + styleTag(it.presetName) + esc(it.line || "") + "</p>" + (it.recipe && it.recipe.hook && it.recipe.hook.text ? '<p class="edhook">“' + esc(String(it.recipe.hook.text).replace(/^[“"]+|[”"]+$/g, "")) + "”</p>" : "") +
+      (it.recipe && it.recipe.post ? '<p class="edpost"><span>Post caption:</span> ' + esc(String(it.recipe.post)) + "</p>" : "") +
       '<div class="edfoot">' + acts(it) + '</div><p class="ferr" data-eerr="' + esc(it.id) + '" hidden></p></article>';
   }
   /* 5 Dec 2026 (style banks): "[Movie edits 1] " in front of a card's line ("[Unsorted] " for an edit from before styles) */
@@ -336,6 +338,8 @@
       var pf = preset.fields || {};
       mk = { song: mk.song, n: mk.n, model: mk.model, lang: mk.lang, mood: pf.mood, genre: pf.genre, style: pf.editStyle, look: lookOf(pf.styles), caption: pf.caption || mk.caption, couple: pf.couple !== false };
     }
+    /* 6 Dec 2026: a style with no song (Girl Power (BR)): no mood, no song, its own language */
+    var nsx = preset ? (ov.editStyles || []).filter(function (x) { return x.key === (preset.fields || {}).editStyle && x.noSong; })[0] || null : null;
     var songs = ov.songs || [], lib = (ov.worker && ov.worker.library) || {}, can = (ov.worker && ov.worker.styles) || [];
     var moods = (ov.moods || []).filter(function (m) { return songs.some(function (s) { return moodsOf(ov, s.slug).indexOf(m.key) >= 0; }); });
     var mood = keyIn(moods, mk.mood) ? mk.mood : "";
@@ -348,7 +352,7 @@
     var n = clampN(mk.n, ov);
     var genres = (ov.genres || []).map(function (g) {
       var l = own(lib, g.key) ? lib[g.key] : null, free = l && typeof l.freeTonight === "number" ? l.freeTonight : null;
-      return { key: g.key, label: g.label, left: free != null && free < 2 * n ? free : null };
+      return { key: g.key, label: g.label, note: g.note || "", left: free != null && free < 2 * n ? free : null };
     });
     var genre = keyIn(genres, mk.genre) ? mk.genre : "";
     var styles = (ov.editStyles || []).filter(function (es) { return !genre || (es.genres || []).indexOf(genre) >= 0; }).map(function (es) {
@@ -361,15 +365,15 @@
     var caps = ov.captions || [];
     var caption = keyIn(caps, mk.caption) ? mk.caption : (caps[0] && caps[0].key) || "lyrics";
     var model = keyIn(ov.models, mk.model) ? mk.model : "opus5";
-    var lang = keyIn(ov.langs, mk.lang) ? mk.lang : "en";
+    var lang = nsx ? nsx.lang : keyIn(ov.langs, mk.lang) ? mk.lang : "en";
     var missing = !mood ? "Pick a mood" : !song ? "Pick a song" : !genre ? "Pick a genre" : !es ? "Pick a style" : "";
     /* with styles: the style first; a style no song fits, or one the Mac can't make yet, says so */
     var blocked = "";
     if (presets) {
       var want = preset ? styles.filter(function (s) { return s.key === (preset.fields || {}).editStyle; })[0] : null;
-      if (preset && !mood) blocked = "No song is set for " + (labelIn(ov.moods, (preset.fields || {}).mood) || "this style's mood") + " yet, so " + preset.name + " can't be made.";
+      if (preset && !mood && !nsx) blocked = "No song is set for " + (labelIn(ov.moods, (preset.fields || {}).mood) || "this style's mood") + " yet, so " + preset.name + " can't be made.";
       else if (preset && want && !want.ok) blocked = want.soon ? want.label + " is coming soon: the Mac mini can't make it yet." : want.why + ".";
-      missing = !preset ? (presets.length ? "Pick a style" : "Make a style first") : blocked ? "Can't make this style yet" : !song ? "Pick a song" : !genre || !es ? "Can't make this style yet" : "";
+      missing = !preset ? (presets.length ? "Pick a style" : "Make a style first") : blocked ? "Can't make this style yet" : !song && !nsx ? "Pick a song" : !genre || !es ? "Can't make this style yet" : "";
     }
     var title = (rows.filter(function (r) { return r.slug === song; })[0] || {}).title || "";
     var styleWord = !es ? "" : es.key === "dialogue" ? (look === "both" ? "Dialogue + Full screen" : look === "glow" ? "Full screen" : "Dialogue scene") : es.short;
@@ -377,7 +381,7 @@
       : [String(n), title, labelIn(moods, mood), labelIn(genres, genre), styleWord, es && es.options.indexOf("caption") >= 0 ? labelIn(caps, caption) : ""].filter(Boolean).join(" · ");
     return { moods: moods, mood: mood, songs: rows, song: song, genres: genres, genre: genre, styles: styles, style: es ? es.key : "", es: es, look: look, caption: caption,
       couple: mk.couple !== false, n: n, model: model, lang: lang, missing: missing, summary: summary, title: title,
-      presets: presets, preset: preset, blocked: blocked, styleWord: styleWord };
+      presets: presets, preset: preset, blocked: blocked, styleWord: styleWord, nsx: nsx };
   }
   /* A pick. Something that no longer fits is cleared and said in amber, never swapped silently. */
   function pick(ov, mk, name, value) {
@@ -489,7 +493,7 @@
       /* 3 Genre: TV shows are inside each genre */
       h += sec("genre", 3, "Genre", m.song ? answers.genre : "", '<div class="edchips">' + m.genres.map(function (g) {
         return '<label class="edchip' + (g.key === m.genre ? " on" : "") + '">' + radio("genre", g.key, g.key === m.genre) + "<span>" + esc(g.label) + "</span>" + (g.left != null ? '<small class="edleft">' + esc(g.left) + (g.left === 1 ? " film" : " films") + " left tonight</small>" : "") + "</label>";
-      }).join("") + '</div><p class="ednote edsmall">Films and TV shows of that genre.</p>', m.song && isOpen("genre"));
+      }).join("") + '</div><p class="ednote edsmall">' + esc((m.genres.filter(function (g) { return g.key === m.genre; })[0] || {}).note || "Films and TV shows of that genre.") + "</p>", m.song && isOpen("genre"));
       /* 4 Edit style: only the styles that apply to the genre; one the Mac can't make yet says Coming soon */
       h += sec("style", 4, "Edit style", m.genre ? answers.style : "", '<div class="edstyles">' + m.styles.map(function (s) {
         var thumb = '<span class="edthumb ' + esc(s.key) + '" aria-hidden="true"><span class="edth-pic"></span><span class="edth-cap"></span></span>';
@@ -504,6 +508,8 @@
           '<p class="ednote edsmall">' + (m.caption === "lyrics" ? "The song's words, a few at a time, as they are sung." : m.caption === "line" ? "One line for the whole edit." : "No words on screen.") + "</p>";
         if (o.indexOf("couple") >= 0) body += '<label class="edcheck"><input type="checkbox" name="couple"' + (m.couple ? " checked" : "") + "><span>Couple only</span></label>" +
           '<p class="ednote edsmall">' + (m.es.key === "lyric" ? "The film's couple: their close-ups and the two of them." : "Only scenes where the couple talk to each other, and that make sense on their own.") + "</p>";
+        /* 5 Dec 2026: a style with no options (Bad girl) says what it makes instead of an empty step */
+        if (!body) body = '<p class="ednote edsmall">' + esc(m.es.hint.charAt(0).toUpperCase() + m.es.hint.slice(1)) + ". The Mac writes the line.</p>";
         h += '<section class="edsec open" data-mksec="opts"><fieldset><legend class="edsechead"><span class="edsn">5</span><span class="edst">' + esc(m.es.short) + "</span></legend>" + body + "</fieldset></section>";
       }
     }
@@ -514,7 +520,8 @@
       '<input type="hidden" name="n" value="' + m.n + '"><p class="edest" id="edEst"></p></section>';
     /* 2 Dec 2026: who makes them on the Mac mini (one edit = one model; Half and half takes turns) */
     if (ov.mode === "mac") h += '<section class="edsec open eddetails" data-mksec="model"><p class="edsechead"><span class="edst">Made by</span></p>' + seg("model", (ov.models || []).map(function (x) { return [x.key, x.label]; }), m.model) + "</section>";
-    h += '<label class="edlang">Language<select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '"' + (l.key === m.lang ? " selected" : "") + ">" + esc(l.label) + "</option>"; }).join("") + "</select></label>";
+    if (m.nsx) h += '<p class="edlang">Language <b>' + esc(labelIn(ov.langs, m.lang) || m.lang) + "</b> <small>(" + esc(m.nsx.short) + " is " + esc(labelIn(ov.langs, m.lang) || m.lang) + " only. Silent: the sound is picked when it's posted.)</small></p>";
+    else h += '<label class="edlang">Language<select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '"' + (l.key === m.lang ? " selected" : "") + ">" + esc(l.label) + "</option>"; }).join("") + "</select></label>";
     if (!ov.cloud && ov.mode !== "mac") h += '<p class="ednote">The cloud worker isn\'t switched on yet: a job waits for it.</p>';
     var msg = state.mkMsg || {};
     h += '<p class="ferr" id="edMakeErr"' + (msg.err ? ">" + esc(msg.err) : " hidden>") + '</p><p class="fok" id="edMakeOk" role="status">' + esc(msg.ok || "") + "</p>";
@@ -542,7 +549,7 @@
   function makeStyledHtml(ov, mk, m) {
     var pr = m.preset;
     mk.song = m.song; /* the one fitting song picked for you sticks */
-    var first = !pr ? "preset" : !m.blocked && !m.song ? "song" : "";
+    var first = !pr ? "preset" : !m.blocked && !m.song && !m.nsx ? "song" : "";
     var isOpen = function (k) { return mk.open === k || first === k; };
     var h = makeHead(ov, mk);
     /* 1 Which style are you filling? */
@@ -553,18 +560,18 @@
     if (pr) {
       var f = pr.fields || {}, lock = '<i aria-hidden="true" class="edlock">Set</i>';
       var fixed = function (key, title, answer) { return '<section class="edsec done fixed" data-mksec="' + key + '"><p class="edsechead"><span class="edst">' + esc(title) + "</span><b>" + esc(answer) + "</b>" + lock + "</p></section>"; };
-      h += '<div class="edfixed">' + fixed("mood", "Mood", labelIn(ov.moods, f.mood) || f.mood || "") + fixed("genre", "Genre", labelIn(ov.genres, f.genre) || f.genre || "");
+      h += '<div class="edfixed">' + (m.nsx ? "" : fixed("mood", "Mood", labelIn(ov.moods, f.mood) || f.mood || "")) + fixed("genre", "Genre", labelIn(ov.genres, f.genre) || f.genre || "");
       var esx = (ov.editStyles || []).filter(function (x) { return x.key === f.editStyle; })[0];
       h += fixed("style", "Edit style", esx ? esx.short || esx.label : f.editStyle || "");
       var opts = [];
       if (esx && (esx.options || []).indexOf("look") >= 0) opts.push(LOOKS.filter(function (l) { return l[0] === m.look; })[0][1]);
       if (esx && (esx.options || []).indexOf("caption") >= 0) opts.push(labelIn(ov.captions, m.caption));
-      opts.push(m.couple ? "Couple only" : "Any scene");
+      if (esx && (esx.options || []).indexOf("couple") >= 0) opts.push(m.couple ? "Couple only" : "Any scene");
       h += fixed("opts", "Options", opts.filter(Boolean).join(" · ")) + '<p class="ednote edsmall">Set in the style. Change it in Set up.</p></div>';
       if (m.blocked) h += '<p class="ednote edwarn" role="status">' + esc(m.blocked) + "</p>";
     }
-    /* 2 Song: the songs the style's mood allows; the others grey with the reason */
-    h += sec("song", 2, "Song", pr && !m.blocked ? m.title : "", '<div class="edsongs">' + m.songs.map(function (s) {
+    /* 2 Song: the songs the style's mood allows; the others grey with the reason (none for a style with no song) */
+    if (!m.nsx) h += sec("song", 2, "Song", pr && !m.blocked ? m.title : "", '<div class="edsongs">' + m.songs.map(function (s) {
       if (!s.ok) return '<button type="button" class="edsong off' + (mk.why === s.slug ? " said" : "") + '" aria-disabled="true" data-mkwhy="' + esc(s.slug) + '"><b>' + esc(s.title) + '</b><span class="edwhy">' + esc(s.why) + "</span></button>";
       return '<label class="edsong' + (s.slug === m.song ? " on" : "") + '">' + radio("song", s.slug, s.slug === m.song) + "<b>" + esc(s.title) + '</b><span class="edpills">' + s.moods.map(function (x) { return "<i>" + esc(x) + "</i>"; }).join("") + "</span></label>";
     }).join("") + "</div>", !!pr && !m.blocked && isOpen("song"));
@@ -1152,17 +1159,22 @@
     var fam = (su.families || []).filter(function (f) { return f.key === sf.family; })[0] || { key: sf.family, label: "", editStyles: [] };
     var moods = ov.moods || [], genres = ov.genres || [], can = (ov.worker && ov.worker.styles) || [];
     var mood = keyIn(moods, sf.mood) ? sf.mood : "", genre = keyIn(genres, sf.genre) ? sf.genre : "";
+    /* 6 Dec 2026: a family whose edit styles have no song (Girl Power (BR)): no mood, the style's own genre */
+    var famStyles = (ov.editStyles || []).filter(function (es) { return (fam.editStyles || []).indexOf(es.key) >= 0; });
+    var noSong = !!famStyles.length && famStyles.every(function (es) { return es.noSong; });
+    var sfStyle = noSong && !sf.style ? famStyles[0].key : sf.style;
+    if (noSong) { mood = ""; genre = (famStyles.filter(function (es) { return es.key === sfStyle; })[0] || famStyles[0]).genres[0]; }
     var styles = (ov.editStyles || []).filter(function (es) { return (fam.editStyles || []).indexOf(es.key) >= 0 && (!genre || (es.genres || []).indexOf(genre) >= 0); }).map(function (es) {
       var why = mood && (es.moods || []).indexOf(mood) < 0 ? (es.short || es.label) + " isn't made for a " + mood + " mood" : "";
       return { key: es.key, label: es.label, short: es.short || es.label, hint: es.hint || "", options: es.options || [], styles: es.styles || [], ok: !why, why: why, soon: !!es.needsWorker && can.indexOf(es.needsWorker) < 0 };
     });
-    var es = styles.filter(function (x) { return x.key === sf.style && x.ok; })[0] || null;
+    var es = styles.filter(function (x) { return x.key === sfStyle && x.ok; })[0] || null;
     var look = LOOKS.some(function (l) { return l[0] === sf.look; }) ? sf.look : "dialogue";
     var caps = ov.captions || [], caption = keyIn(caps, sf.caption) ? sf.caption : (caps[0] && caps[0].key) || "lyrics";
     var name = String(sf.name || "").replace(/\s+/g, " ").trim();
     var threshold = clampThr(sf.threshold, su.defaultThreshold == null ? 5 : su.defaultThreshold);
-    var missing = name.length < 2 ? "Name it" : !mood ? "Pick a mood" : !genre ? "Pick a genre" : !es ? "Pick an edit style" : "";
-    return { family: fam, moods: moods, mood: mood, genres: genres, genre: genre, styles: styles, es: es, look: look, caption: caption, couple: sf.couple !== false, name: name, threshold: threshold, missing: missing };
+    var missing = name.length < 2 ? "Name it" : !mood && !noSong ? "Pick a mood" : !genre ? "Pick a genre" : !es ? "Pick an edit style" : "";
+    return { noSong: noSong, family: fam, moods: moods, mood: mood, genres: genres, genre: genre, styles: styles, es: es, look: look, caption: caption, couple: sf.couple !== false, name: name, threshold: threshold, missing: missing };
   }
   /* POST presets {id?, family, name, fields, threshold}: fields = exactly Make's options for that edit style */
   function styleBody(ov, su, sf) {
@@ -1214,10 +1226,10 @@
     var sf = state.sf, m = styleModel(ov, su, sf), was = sf.id ? ((su.presets || []).filter(function (p) { return p.id === sf.id; })[0] || {}).name : "";
     var h = '<form class="wscard edsuform" id="edStyleForm" novalidate><h4>' + (sf.id ? "Edit " + esc(was || "the style") : "New " + esc(m.family.label || "") + " style") + "</h4>";
     h += '<label>Name<input name="sfname" maxlength="40" autocomplete="off" value="' + esc(sf.name || "") + '" placeholder="e.g. ' + esc((m.family.label || "Style") + " " + (((su.presets || []).filter(function (p) { return p.family === sf.family; }).length) + 1)) + '"></label>';
-    h += '<p class="edlab">Mood</p><div class="edtiles">' + m.moods.map(function (x) {
+    if (!m.noSong) h += '<p class="edlab">Mood</p><div class="edtiles">' + m.moods.map(function (x) {
       return '<label class="edtile' + (x.key === m.mood ? " on" : "") + '">' + radio("sfmood", x.key, x.key === m.mood) + "<b>" + esc(x.label) + "</b>" + (x.hint ? "<small>" + esc(x.hint) + "</small>" : "") + "</label>";
     }).join("") + "</div>";
-    h += '<p class="edlab">Genre</p><div class="edchips">' + m.genres.map(function (g) {
+    if (!m.noSong) h += '<p class="edlab">Genre</p><div class="edchips">' + m.genres.map(function (g) {
       return '<label class="edchip' + (g.key === m.genre ? " on" : "") + '">' + radio("sfgenre", g.key, g.key === m.genre) + "<span>" + esc(g.label) + "</span></label>";
     }).join("") + "</div>";
     h += '<p class="edlab">Edit style</p><div class="edstyles">' + m.styles.map(function (s) {

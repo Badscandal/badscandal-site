@@ -21,21 +21,21 @@
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-motion.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-numbers.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-chart.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-growth.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-look.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-staff.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-phone.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-shell.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-edits.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-app.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=0d08bb4ccf73">
-<link rel="preload" as="script" href="js/hq-pages.js?v=0d08bb4ccf73">
+<link rel="preload" as="script" href="js/hq-lib.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-motion.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-numbers.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-chart.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-growth.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-look.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-staff.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-phone.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-shell.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-edits.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-app.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-pages.js?v=687336894644">
 <!-- BADSCANDAL HQ: THE one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here). Stand-alone
      (no site.css, no main.js). Login here: the same password, cookie and lockout as before
      (/api/admin/login). Sheet side: js/hq.js + /api/hq/data. Page-visit side: js/hq.js (Today, Songs,
@@ -1529,10 +1529,13 @@ body.ws-on main{margin-left:0;max-width:none}
 .ednotein{width:100%;box-sizing:border-box;min-height:64px;padding:8px 10px;border-radius:12px;border:1px solid var(--glass-line);background:transparent;color:var(--paper);font:500 16px var(--sans, sans-serif);resize:vertical}
 .edvid{position:relative;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#000;cursor:pointer}
 .edvid video{width:100%;height:100%;object-fit:cover;display:block}
+.edcard.wide .edvid{aspect-ratio:16/9}
 .edblank{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;color:var(--uv);font:500 14px var(--sans, sans-serif);background:linear-gradient(160deg,#1c1c22,#050505 70%)}
 .edsound{position:absolute;left:8px;bottom:8px;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font:600 13px var(--sans, sans-serif);pointer-events:none}
 #workspace .edline{font-size:13px;line-height:1.35;color:var(--uv);margin:0;overflow-wrap:anywhere}
 #workspace .edhook{font-size:14px;margin:0;overflow-wrap:anywhere}
+#workspace .edpost{font-size:12px;margin:4px 0 0;opacity:.8;overflow-wrap:anywhere}
+#workspace .edpost span{font-weight:600}
 .edacts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .edok,.edno{min-height:48px;border-radius:12px;border:0;font:700 15px var(--sans, sans-serif);cursor:pointer}
 .edok{background:var(--paper);color:var(--ink)}
@@ -1617,6 +1620,9 @@ body.ws-on main{margin-left:0;max-width:none}
 .edthumb .edth-cap{position:absolute;left:24%;right:24%;top:62%;height:5px;border-radius:3px;background:rgba(255,255,255,.7)}
 .edthumb.lyric .edth-pic{left:0;right:0;top:22%;height:auto;aspect-ratio:1/1;border-radius:0;background:linear-gradient(170deg,#4b4f5e,#1d1f27)}
 .edthumb.lyric .edth-cap{left:30%;right:30%;top:48%;height:4px}
+.edthumb.flow{width:200px;aspect-ratio:16/9}
+.edthumb.flow .edth-pic{left:0;right:0;top:0;bottom:0;height:auto;border-radius:0;background:linear-gradient(120deg,#5a5f70,#16171d 75%)}
+.edthumb.flow .edth-cap{left:34%;right:34%;top:46%;height:4px}
 .edsoonpill{align-self:flex-start;padding:2px 9px;border-radius:999px;border:.5px solid var(--glass-line);font:600 13px var(--sans, sans-serif);color:var(--uv)}
 #workspace .edlab{margin:8px 0 6px;font-weight:600}
 .edseg{display:flex;gap:4px;padding:4px;margin:0 0 4px;border-radius:999px;background:rgba(255,255,255,.055);border:.5px solid var(--glass-line)}
@@ -2881,20 +2887,20 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-motion.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-numbers.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-chart.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-growth.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-look.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-staff.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-phone.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-shell.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-workspaces.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-edits.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-app.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-cmd.js?v=0d08bb4ccf73" defer></script>
-<script src="js/hq-pages.js?v=0d08bb4ccf73" defer></script>
+<script src="js/hq-lib.js?v=687336894644" defer></script>
+<script src="js/hq-motion.js?v=687336894644" defer></script>
+<script src="js/hq-numbers.js?v=687336894644" defer></script>
+<script src="js/hq-chart.js?v=687336894644" defer></script>
+<script src="js/hq-growth.js?v=687336894644" defer></script>
+<script src="js/hq-look.js?v=687336894644" defer></script>
+<script src="js/hq.js?v=687336894644" defer></script>
+<script src="js/hq-staff.js?v=687336894644" defer></script>
+<script src="js/hq-phone.js?v=687336894644" defer></script>
+<script src="js/hq-shell.js?v=687336894644" defer></script>
+<script src="js/hq-workspaces.js?v=687336894644" defer></script>
+<script src="js/hq-edits.js?v=687336894644" defer></script>
+<script src="js/hq-app.js?v=687336894644" defer></script>
+<script src="js/hq-cmd.js?v=687336894644" defer></script>
+<script src="js/hq-pages.js?v=687336894644" defer></script>
 </body>
 </html>

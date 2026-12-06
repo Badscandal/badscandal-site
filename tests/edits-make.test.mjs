@@ -71,9 +71,9 @@ const v = (b, o) => E.validateJob(b, SONGS, o).job;
 const no = (b, re, o) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => e instanceof E.EditsError && e.status === 400 && re.test(e.message), JSON.stringify(b));
 
 /* ---------- the lists ---------- */
-test("genres are Romance and Drama (no TV, no Comedy); edit styles are Dialogue scene and Song only; captions Lyrics / One line / None", () => {
-  assert.deepEqual(E.GENRES.map((g) => [g.key, g.label]), [["romance", "Romance"], ["drama", "Drama"]]);
-  assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"]]);
+test("genres are Romance, Drama and Female power (no TV, no Comedy); edit styles Dialogue scene, Song only, Bad girl; captions Lyrics / One line / None", () => {
+  assert.deepEqual(E.GENRES.map((g) => [g.key, g.label]), [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Female power"], ["girlpowerbr", "Girl Power (BR)"]]);
+  assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"], ["badgirl", "Bad girl · one caption", "Bad girl"], ["flow", "Flow edit · slow motion", "Flow edit"], ["girlpower", "Girl Power (BR) · one line", "Girl Power (BR)"]]);
   const [dia, lyr] = E.EDIT_STYLES;
   assert.deepEqual(dia.genres, ["romance", "drama"]); assert.deepEqual(lyr.genres, ["romance", "drama"]);
   assert.deepEqual(dia.styles, ["movie-dialogue", "movie-glow"]); assert.deepEqual(lyr.styles, ["movie-lyric"]);
@@ -108,9 +108,9 @@ test("Love You + Heartbreak is refused with a plain sentence built from the tabl
   assert.equal(v({ ...NEW, song: "touchme", mood: "heartbreak" }).mood, "heartbreak");
   no({ ...NEW, mood: "happy" }, /^Mood: Sensual, Sexy or Heartbreak\.$/);
   no({ ...NEW, mood: undefined }, /^Mood: Sensual, Sexy or Heartbreak\.$/, "the new page always says a mood");
-  no({ ...NEW, genre: "comedy" }, /^Genre: Romance or Drama\.$/);
-  no({ ...NEW, genre: "tv" }, /^Genre: Romance or Drama\.$/);
-  no({ ...NEW, editStyle: "flow" }, /^Edit style: Dialogue scene or Song only\.$/);
+  no({ ...NEW, genre: "comedy" }, /^Genre: Romance, Drama, Female power or Girl Power \(BR\)\.$/);
+  no({ ...NEW, genre: "tv" }, /^Genre: Romance, Drama, Female power or Girl Power \(BR\)\.$/);
+  no({ ...NEW, editStyle: "club" }, /^Edit style: Dialogue scene, Song only, Bad girl, Flow edit or Girl Power \(BR\)\.$/);
   no({ ...NEW, styles: ["vibe-wall"] }, /isn't part of Dialogue scene/);
   no({ ...NEW, styles: ["movie-lyric"] }, /isn't part of Dialogue scene/);
 });
@@ -144,7 +144,7 @@ test("a style that doesn't apply to the genre is refused (a test-only third genr
   try {
     no({ ...NEW, genre: "thriller" }, /^Dialogue scene doesn't apply to Thriller\.$/);
   } finally { E.GENRES.pop(); }
-  assert.equal(E.GENRES.length, 2);
+  assert.equal(E.GENRES.length, 4);
 });
 
 /* ---------- the old body (a page still cached) ---------- */
@@ -222,8 +222,8 @@ test("overview: moods, songMoods, genres, editStyles, captions for the page (als
   assert.equal(r.s, 200, r.text);
   assert.deepEqual(r.j.moods.map((m) => m.key), ["sensual", "sexy", "heartbreak"]);
   assert.deepEqual(r.j.songMoods, M.SONG_MOODS);
-  assert.deepEqual(r.j.genres.map((g) => g.key), ["romance", "drama"]);
-  assert.deepEqual(r.j.editStyles.map((s) => s.key), ["dialogue", "lyric"]);
+  assert.deepEqual(r.j.genres.map((g) => g.key), ["romance", "drama", "femalepower", "girlpowerbr"]);
+  assert.deepEqual(r.j.editStyles.map((s) => s.key), ["dialogue", "lyric", "badgirl", "flow", "girlpower"]);
   assert.deepEqual(r.j.captions.map((c) => c.key), ["lyrics", "line", "none"]);
   assert.deepEqual(r.j.songs.map((s) => s.slug).sort(), ["loveyou", "medaseubody", "touchme"]);
   const s = await call("/api/edits/overview?sample=1", { store });
@@ -449,9 +449,13 @@ test("page: genre chips show films left tonight when fewer than twice How many; 
   assert.match(st, /Dialogue scene/);
   assert.match(st, /Song only · lyric captions[\s\S]{0,400}Coming soon/);
   const m = P.makeModel(OV(), { mood: "heartbreak", song: "touchme", genre: "drama" });
-  assert.deepEqual(m.styles.map((s) => [s.key, s.ok]), [["dialogue", true], ["lyric", false]]);
+  assert.deepEqual(m.styles.map((s) => [s.key, s.ok]), [["dialogue", true], ["lyric", false], ["flow", false]]);
+  assert.match(st, /Flow edit · slow motion[\s\S]{0,400}Coming soon/);
   const ov = OV(); ov.worker.styles = ["dialogue", "lyric"];
-  assert.deepEqual(P.makeModel(ov, { mood: "heartbreak", song: "touchme", genre: "drama" }).styles.map((s) => s.ok), [true, true]);
+  assert.deepEqual(P.makeModel(ov, { mood: "heartbreak", song: "touchme", genre: "drama" }).styles.map((s) => s.ok), [true, true, false]);
+  ov.worker.styles = ["dialogue", "lyric", "flow"];
+  assert.deepEqual(P.makeModel(ov, { mood: "heartbreak", song: "touchme", genre: "drama" }).styles.map((s) => s.ok), [true, true, true]);
+  ov.worker.styles = ["dialogue", "lyric"];
   const sexy = P.makeModel(ov, { mood: "sexy", song: "loveyou", genre: "romance" });
   assert.equal(sexy.styles.find((s) => s.key === "lyric").ok, false);
   assert.match(sexy.styles.find((s) => s.key === "lyric").why, /sexy/);
@@ -520,4 +524,54 @@ test("recipes keep genre and caption; a Song only edit reads as film · mood · 
   const r = E.cleanRecipe({ style: "movie-lyric", film: "the-notebook-2004-1", tone: "heartbreak", genre: "romance", caption: "lyrics", ref: "7562960997250551047" });
   assert.equal(r.genre, "romance"); assert.equal(r.caption, "lyrics");
   assert.equal(E.recipeLine(r), "The Notebook (2004) · Heartbreak · Song only");
+});
+
+/* ---------- Female power (5 Dec 2026, Luke: "add this to the HQ in the make section as female power") ---------- */
+const BAD_OK = { workerStyles: ["dialogue", "lyric", "badgirl"] };
+const BG = { song: "loveyou", mood: "sexy", genre: "femalepower", editStyle: "badgirl", n: 3 };
+test("Female power + Bad girl: a 10 s stock job (footage stock, no couple), Sexy only (never Touch Me), only once the Mac says badgirl", () => {
+  assert.deepEqual(v(BG, BAD_OK), { song: "loveyou", styles: ["stock-badgirl"], n: 3, lang: "en", seconds: 10, tone: "sexy", footage: "stock", model: "opus5", mood: "sexy", genre: "femalepower", editStyle: "badgirl" });
+  /* 6 Dec 2026 (Luke): never Touch Me with these clips, "it's not sexy or badass" */
+  assert.deepEqual(E.EDIT_STYLES.find((s) => s.key === "badgirl").moods, ["sexy"]);
+  no({ ...BG, song: "touchme", mood: "heartbreak" }, /^Bad girl isn't made for a heartbreak mood\.$/, BAD_OK);
+  no({ ...BG, song: "touchme", mood: "sensual" }, /^Bad girl isn't made for a sensual mood\.$/, BAD_OK);
+  no({ ...BG, song: "touchme", mood: "sexy" }, /^Touch Me is heartbreak or sensual only, not sexy\.$/, BAD_OK);
+  no({ ...BG, mood: "sensual" }, /^Bad girl isn't made for a sensual mood\.$/, BAD_OK);
+  assert.equal("couple" in v({ ...BG, couple: false }, BAD_OK), false, "a stock edit has no film couple");
+  assert.equal("caption" in v({ ...BG, caption: "line" }, BAD_OK), false, "the Mac writes the line");
+  no({ ...BG, mood: "heartbreak" }, /^Love you is sensual or sexy only, not heartbreak\.$/, BAD_OK);
+  no(BG, /^Bad girl isn't ready on the Mac mini yet\.$/);
+  no(BG, /^Bad girl isn't ready on the Mac mini yet\.$/, LYRIC_OK);
+  no({ ...BG, genre: "romance" }, /^Bad girl doesn't apply to Romance\.$/, BAD_OK);
+  no({ ...BG, editStyle: "dialogue" }, /^Dialogue scene doesn't apply to Female power\.$/, BAD_OK);
+  no({ ...BG, styles: ["movie-lyric"] }, /isn't part of Bad girl/, BAD_OK);
+  /* an old page can't ask for it */
+  no({ song: "loveyou", styles: ["stock-badgirl"], n: 2 }, /^Bad girl needs the new Make page: reload HQ\.$/);
+  /* the job card */
+  const j = { ...v(BG, BAD_OK), for: "mac" };
+  assert.equal(E.jobLine(j), "Sexy · Female power · Bad girl · Opus 5");
+  /* existing styles' jobs read as before */
+  assert.equal(v(NEW).seconds, 31); assert.equal(v(NEW).couple, true);
+  assert.equal(E.GENRES.find((g) => g.key === "femalepower").note, "Storyblocks stock clips, black and white.");
+});
+
+const FLOW_OK = { workerStyles: ["dialogue", "lyric", "flow"] };
+const FL = { song: "touchme", mood: "sensual", genre: "romance", editStyle: "flow", n: 2 };
+test("Flow edit: a 37 s 16:9 film job (no options, no couple), Romance or Drama, any mood the song has, only once the Mac says flow", () => {
+  assert.deepEqual(v(FL, FLOW_OK), { song: "touchme", styles: ["movie-flow"], n: 2, lang: "en", seconds: 37, tone: "sensual", footage: "romance", model: "opus5", mood: "sensual", genre: "romance", editStyle: "flow" });
+  assert.equal(v({ ...FL, genre: "drama", mood: "heartbreak" }, FLOW_OK).footage, "all");
+  assert.equal(v({ ...FL, song: "loveyou", mood: "sexy" }, FLOW_OK).mood, "sexy");
+  no({ ...FL, mood: "sexy" }, /^Touch Me is heartbreak or sensual only, not sexy\.$/, FLOW_OK);
+  no({ ...FL, genre: "femalepower" }, /^Flow edit doesn't apply to Female power\.$/, FLOW_OK);
+  no({ ...FL, styles: ["movie-lyric"] }, /isn't part of Flow edit/, FLOW_OK);
+  assert.equal("couple" in v({ ...FL, couple: false }, FLOW_OK), false);
+  assert.equal("caption" in v({ ...FL, caption: "line" }, FLOW_OK), false, "the Mac picks the look");
+  no(FL, /^Flow edit isn't ready on the Mac mini yet\.$/);
+  no(FL, /^Flow edit isn't ready on the Mac mini yet\.$/, LYRIC_OK);
+  no({ song: "touchme", styles: ["movie-flow"], n: 2 }, /^Flow edit needs the new Make page: reload HQ\.$/);
+  /* its recipe keeps the look, and the review line says it */
+  const r = E.cleanRecipe({ style: "movie-flow", film: "pride-and-prejudice-2005", tone: "sensual", look: "kinetic", seconds: 37 });
+  assert.equal(r.look, "kinetic");
+  assert.equal(E.recipeLine(r), "Pride and Prejudice (2005) · Sensual · Flow edit (kinetic words)");
+  assert.equal(E.recipeLine({ ...r, look: "trailer" }), "Pride and Prejudice (2005) · Sensual · Flow edit (title card)");
 });
