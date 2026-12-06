@@ -235,6 +235,7 @@
     if (sub === "post" || sub === "pages") { loadPosts(); loadTracking(); }
     if (sub === "pages" || sub === "styles") loadSetup();
     if (sub === "pages") askMe();
+    if (sub === "make") loadDl();
     if (sub === "make") once("jobs").then(function (res) { if (res && res.s === 200 && state.overview && !state.overview.error) { state.overview.jobs = res.j.jobs; } drawJobs(); }, function () {});
     /* Review and Pages draw the workspace's own parts (the bots' cards; the accounts, numbers, team) */
     if (sub === "review" || sub === "pages") wsDraw();
@@ -1341,12 +1342,152 @@
       if (state.sub === "post") { drawMain(); drawTop(); } else { navBadges(); if (state.sub === "pages") pagesPatch(); }
     }, function () { if (!state.track) { state.track = { error: "No connection. Try again in a moment." }; if (state.sub === "post") drawMain(); } });
   }
+  /* ---------- Downloads (6 Dec 2026; netlify/lib/downloads.mjs) ----------
+     Luke: "in the social farm page theres an option to add a download link i add it there and it instantly goes to the
+     mac mini and begins downloading in the open torrent app on the desktop". A box in Make (beside the jobs, where work
+     is sent to the Mac): paste a magnet link, Send to the Mac mini. HQ rings the doorbell and MagnetDown (the torrent
+     app on the Mac's desktop) starts it within a second or two and reports back: each card shows the name, a progress
+     bar, %, down and up speed, peers, seeds, time left and the state. Read every 3 s while one is open and Make is on
+     screen, every 15 s otherwise. Stop asks first; Clear takes a finished one off the list. Files stay on the Mac. */
+  var DL_WORDS = { waiting: "Waiting for the Mac", sent: "On the Mac · starting", downloading: "Downloading", seeding: "Seeding", paused: "Paused", done: "Done", error: "Error", stopping: "Stopping…", stopped: "Stopped" };
+  var DL_PILL = { downloading: "s-acc", seeding: "s-ok", done: "s-ok", error: "s-bad", paused: "s-warn", stopping: "s-warn", stopped: "s-neu" };
+  var DL_OPEN = ["waiting", "sent", "downloading", "seeding", "paused", "stopping"];
+  function dlBytes(n) {
+    n = Number(n) || 0;
+    var u = ["B", "KB", "MB", "GB", "TB"], i = 0;
+    while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+    return (i && n < 10 ? n.toFixed(1) : Math.round(n)) + " " + u[i];
+  }
+  function dlEta(s) {
+    if (s == null || !(s >= 0)) return "∞";
+    if (s < 60) return Math.max(1, Math.round(s)) + " s";
+    var m = Math.round(s / 60);
+    if (m < 60) return m + " min";
+    var h = Math.floor(m / 60);
+    return h < 48 ? h + " h " + (m % 60) + " min" : Math.round(h / 24) + " days";
+  }
+  function dlAppHtml() {
+    var d = state.dl2;
+    if (!d) return '<p class="dmeta">Checking the Mac mini…</p>';
+    if (d.error) return '<p class="ednote edwarn">' + esc(d.error) + "</p>";
+    var on = d.app && d.app.online;
+    return '<p class="dmeta fmdlapp"><span class="fmpill ' + (on ? "s-ok" : "s-warn") + '">' + (on ? "MagnetDown open" : "MagnetDown closed") + "</span> " +
+      (on ? "Links start on the Mac mini within a few seconds." : "Links wait here and start as soon as MagnetDown opens on the Mac mini.") + "</p>";
+  }
+  function dlCard(it) {
+    var pct = Math.max(0, Math.min(100, (Number(it.progress) || 0) * 100));
+    var pctText = (pct >= 100 ? "100" : pct.toFixed(1)) + "%";
+    var live = it.state === "downloading" || it.state === "seeding";
+    var bits = [pctText];
+    if (it.size) bits.push(dlBytes(it.size));
+    if (live) { bits.push("↓ " + dlBytes(it.down) + "/s", "↑ " + dlBytes(it.up) + "/s", it.peers + " peers", it.seeds + " seeds"); }
+    if (it.state === "downloading") bits.push(dlEta(it.eta) + " left");
+    var noPeers = it.state === "downloading" && !it.peers && !it.down;
+    var note = it.note || (noPeers ? "Searching for peers…" : "");
+    var arm = state.dlArm === it.id, busy = state.dlBusy === it.id;
+    var acts = "";
+    if (DL_OPEN.indexOf(it.state) >= 0 && it.state !== "stopping") {
+      acts = arm ? '<div class="edacts"><p class="edq">Stop this download? Files already on the Mac stay.</p><button type="button" class="fm-danger" data-dlstopyes="' + esc(it.id) + '"' + (busy ? " disabled" : "") + '>Yes, stop</button><button type="button" class="fm-text" data-dlstopno="1">Keep it</button></div>'
+        : '<div class="edacts one"><button type="button" class="fm-text" data-dlstop="' + esc(it.id) + '">Stop</button></div>';
+    } else if (it.state !== "stopping") acts = '<div class="edacts one"><button type="button" class="fm-text" data-dlclear="' + esc(it.id) + '"' + (busy ? " disabled" : "") + ">Clear</button></div>";
+    return '<article class="wscard fmdlcard s-' + esc(it.state) + '" id="dl-' + esc(it.id) + '"><p class="edjhead"><span class="fmpill ' + (DL_PILL[it.state] || "") + '">' + esc(DL_WORDS[it.state] || it.state) + '</span></p>' +
+      '<p class="fmdlname">' + esc(it.name || "Getting the name…") + "</p>" +
+      '<div class="fmdlbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pct) + '"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+      '<p class="dmeta">' + esc(bits.join(" · ")) + "</p>" + (note ? '<p class="edsmall">' + esc(note) + "</p>" : "") +
+      (state.dlErr && state.dlErr.id === it.id ? '<p class="ednote edwarn" role="alert">' + esc(state.dlErr.text) + "</p>" : "") + acts + "</article>";
+  }
+  function dlListHtml() {
+    var d = state.dl2;
+    if (!d || d.error) return "";
+    var items = d.items || [];
+    if (!items.length) return '<div class="wscard"><p>Nothing yet. Paste a magnet link above.</p></div>';
+    var open = items.filter(function (x) { return DL_OPEN.indexOf(x.state) >= 0; }), fin = items.filter(function (x) { return DL_OPEN.indexOf(x.state) < 0; });
+    var h = '<div class="edjobs">' + open.map(dlCard).join("") + "</div>";
+    if (fin.length) h += '<details class="fold fmfin"' + (state.dlFinOpen || !open.length ? " open" : "") + ' id="fmDlFin"><summary>Finished · ' + fin.length + '</summary><div class="edjobs">' + fin.map(dlCard).join("") + "</div></details>";
+    return h;
+  }
+  function dlHtml() {
+    var busy = state.dlSending;
+    return '<form class="fmdlform" id="fmDlForm" autocomplete="off"><label class="edq" for="fmDlLink">Paste a magnet link</label>' +
+      '<div class="fmdlrow"><input id="fmDlLink" name="dllink" type="text" inputmode="url" spellcheck="false" autocapitalize="off" placeholder="magnet:?xt=urn:btih:…" value="' + esc(state.dlLink || "") + '">' +
+      '<button type="submit" class="copybtn sendbtn"' + (busy ? " disabled" : "") + ">" + (busy ? "Sending…" : "Send to Mac mini") + "</button></div>" +
+      '<p id="fmDlMsg" role="status">' + (state.dlMsg ? '<span class="' + (state.dlMsg.ok ? "fok" : "ednote edwarn") + '">' + esc(state.dlMsg.text) + "</span>" : "") + "</p></form>" +
+      '<div id="fmDlApp">' + dlAppHtml() + '</div><div id="fmDlList">' + dlListHtml() + "</div>";
+  }
+  function dlPatch() {
+    var a = $("fmDlApp"), l = $("fmDlList"), m = $("fmDlMsg");
+    if (a) a.innerHTML = dlAppHtml();
+    if (l) { var f = $("fmDlFin"); if (f) state.dlFinOpen = f.open; l.innerHTML = dlListHtml(); }
+    if (m) m.innerHTML = state.dlMsg ? '<span class="' + (state.dlMsg.ok ? "fok" : "ednote edwarn") + '">' + esc(state.dlMsg.text) + "</span>" : "";
+    var b = document.querySelector("#fmDlForm button[type=submit]");
+    if (b) { b.disabled = !!state.dlSending; b.textContent = state.dlSending ? "Sending…" : "Send to Mac mini"; }
+  }
+  function loadDl() {
+    return once("downloads").then(function (res) {
+      if (res && res.s === 200 && res.j) state.dl2 = res.j;
+      else if (!state.dl2) state.dl2 = { error: (res && res.j && res.j.error) || "Couldn't read the downloads." };
+      dlPatch();
+    }, function () { if (!state.dl2) { state.dl2 = { error: "No connection. Try again in a moment." }; dlPatch(); } });
+  }
+  function sendDl() {
+    var inp = $("fmDlLink"), link = String((inp && inp.value) || state.dlLink || "").trim();
+    if (state.dlSending) return Promise.resolve(false);
+    if (!link) { state.dlMsg = { ok: false, text: "Paste a magnet link first." }; dlPatch(); return Promise.resolve(false); }
+    if (sample()) { state.dlMsg = { ok: false, text: "Sample: nothing is saved." }; dlPatch(); return Promise.resolve(false); }
+    state.dlSending = true; state.dlMsg = null; dlPatch();
+    return post("downloads", { link: link }).then(function (res) {
+      state.dlSending = false;
+      if (res && res.s === 200 && res.j && res.j.ok) {
+        state.dlLink = ""; if (inp) inp.value = "";
+        state.dlMsg = { ok: true, text: "✓ Sent to the Mac mini" + (res.j.item && res.j.item.name ? ": " + res.j.item.name : "") + "." };
+        if (state.dl2 && state.dl2.items && res.j.item) state.dl2.items.unshift(res.j.item);
+        dlPatch(); dlFollow(); return true;
+      }
+      state.dlMsg = { ok: false, text: (res && res.j && res.j.error) || "Couldn't send that. Nothing was sent." }; dlPatch(); return false;
+    }, function () { state.dlSending = false; state.dlMsg = { ok: false, text: "No connection. Nothing was sent." }; dlPatch(); return false; });
+  }
+  function dlAct(path, id) {
+    if (sample()) { state.dlErr = { id: id, text: "Sample: nothing is saved." }; dlPatch(); return Promise.resolve(false); }
+    state.dlBusy = id; state.dlErr = null; dlPatch();
+    return post(path, { id: id }).then(function (res) {
+      state.dlBusy = ""; state.dlArm = "";
+      if (res && res.s === 200 && res.j && res.j.ok) { loadDl(); dlFollow(); return true; }
+      state.dlErr = { id: id, text: (res && res.j && res.j.error) || "Couldn't do that. Try again." }; dlPatch(); return false;
+    }, function () { state.dlBusy = ""; state.dlErr = { id: id, text: "No connection. Try again." }; dlPatch(); return false; });
+  }
+  /* right after a send or a stop, read every second for 20 s, so "Waiting for the Mac" turns into "Downloading" */
+  function dlFollow() {
+    clearInterval(state.dlFollowT); var n = 0;
+    state.dlFollowT = setInterval(function () { if (++n > 20 || state.sub !== "make") { clearInterval(state.dlFollowT); return; } loadDl(); }, 1000);
+  }
+  var dlTick = 0;
+  setInterval(function () {
+    if (!inFarm() || state.sub !== "make" || document.hidden || !$("fmDlList")) return;
+    var items = (state.dl2 && state.dl2.items) || [];
+    var live = items.some(function (x) { return DL_OPEN.indexOf(x.state) >= 0; });
+    dlTick++;
+    if (live || dlTick % 5 === 0) loadDl();
+  }, 3000);
+  document.addEventListener("submit", function (ev) {
+    if (!ev.target || ev.target.id !== "fmDlForm") return;
+    ev.preventDefault(); sendDl();
+  });
+  document.addEventListener("input", function (ev) { if (ev.target && ev.target.id === "fmDlLink") state.dlLink = ev.target.value; });
+  document.addEventListener("click", function (ev) {
+    var t = ev.target.closest && ev.target.closest("[data-dlstop],[data-dlstopyes],[data-dlstopno],[data-dlclear]");
+    if (!t || !t.closest("#fmDl")) return;
+    if (t.hasAttribute("data-dlstop")) { state.dlArm = t.getAttribute("data-dlstop"); dlPatch(); return; }
+    if (t.hasAttribute("data-dlstopno")) { state.dlArm = ""; dlPatch(); return; }
+    if (t.hasAttribute("data-dlstopyes")) { dlAct("downloads/stop", t.getAttribute("data-dlstopyes")); return; }
+    if (t.hasAttribute("data-dlclear")) { dlAct("downloads/clear", t.getAttribute("data-dlclear")); }
+  });
+
   function mainHtml() {
     var ov = state.overview, s = state.sub;
     if (s === "review") return reviewHtml();
     if (s === "styles") return stylesHtml(state.setup, ov);
     if (s === "post") return state.post === "done" ? trackingHtml(state.track, true) : state.post === "waiting" ? waitingHtml() : readyHtml();
-    if (s === "make") return '<div class="fmmake"><div id="fmMakeForm">' + makeHtml(ov) + '</div><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section></div>";
+    if (s === "make") return '<div class="fmmake"><div id="fmMakeForm">' + makeHtml(ov) + '</div><div class="fmside"><section class="fmdl" id="fmDl" aria-label="Downloads"><h2 class="t-lbl">Downloads</h2><div id="fmDlBody">' + dlHtml() + '</div></section><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section></div></div>";
     return pagesHtml(state.setup, ov);
   }
   function drawMain() {
@@ -2433,6 +2574,8 @@
     styleModel: styleModel, styleBody: styleBody, pageBody: pageBody, styleFromPreset: styleFromPreset,
     take: take, putBack: putBack, sortPost: sortPost, confirmSaved: confirmSaved, saveForm: saveForm, retire: retire, makeMore: makeMore,
     /* 5 Dec 2026 (hold until posted, warming up) */
-    markPosted: markPosted, undoSaved: undoSaved, warmNote: warmNote, pageFromPage: pageFromPage };
+    markPosted: markPosted, undoSaved: undoSaved, warmNote: warmNote, pageFromPage: pageFromPage,
+    /* 6 Dec 2026 (Downloads), for tests/edits-downloads.test.mjs */
+    dlHtml: function (d) { if (d !== undefined) state.dl2 = d; return dlHtml(); }, dlCard: dlCard, sendDl: sendDl, dlEta: dlEta, dlBytes: dlBytes };
   applyTab();
 })();
