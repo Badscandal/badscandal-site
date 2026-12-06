@@ -56,6 +56,12 @@
    saved) with its posted status per platform; it leaves HQ only once posted on every platform its take waits for.
      POST posts/posted {name, platform, url?} (admin) "Mark posted by hand": an exact sighting by the logged-in person
      POST pages takes warming: [platforms not posting yet]
+   Downloads (6 Dec 2026, netlify/lib/downloads.mjs; Luke: "an option to add a download link ... it instantly goes to
+   the mac mini and begins downloading in the open torrent app on the desktop"). No Drive needed:
+     Luke:        GET downloads -> {items, app:{online, at}} · POST downloads {link} (a magnet, or an http(s) .torrent
+                  link; rings the doorbell) · POST downloads/stop {id} · POST downloads/clear {id}
+     Worker key:  POST downloads/pull {app, v, have:[ids], status:[{id, state, progress, down, up, peers, seeds, eta,
+                  size, name, note}]} -> {ok, add:[{id, link, name}], stop:[ids], pollMs, now} (MagnetDown on the Mac)
    EDITS_WORKER_MODE=mac: Make never starts Cloud Run, the job is stamped for the Mac and queued.
    EDITS_WAKE_URL (https://ntfy.sh/<topic>): rung after Make (mac mode), decide and undo, with an empty body,
    through ctx.after (context.waitUntil): it never slows or fails the action. The address is never logged.
@@ -71,6 +77,7 @@ import { MOODS, SONG_MOODS } from "../lib/moods.mjs";
 import * as Sample from "../lib/edits-sample.mjs";
 import * as P from "../lib/posts.mjs";
 import * as B from "../lib/banks.mjs";
+import * as D from "../lib/downloads.mjs";
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
 import { isAdmin, who } from "../lib/people.mjs";
 import { SONGS } from "../lib/songs.mjs";
@@ -149,7 +156,7 @@ async function route(req, ctx) {
   };
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
-  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/")) {
+  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
@@ -158,6 +165,11 @@ async function route(req, ctx) {
       const r = await E.poll(store(), await readBody(req), now, { mode });
       tidyLater();
       return json(200, r);
+    }
+    /* Downloads: MagnetDown asks for new links and reports its progress (it can't add, stop or clear one) */
+    if (sub === "downloads/pull") {
+      if (req.method !== "POST") return json(405, { error: "Use POST" });
+      return json(200, await D.pull(store(), await readBody(req), now));
     }
     /* Ready to post: the worker key may only put an approved edit's file in (never list, read or delete) */
     if (sub === "upload/begin" && req.method === "POST") return json(200, await P.begin(store(), await readBody(req), now));
@@ -205,6 +217,7 @@ async function route(req, ctx) {
     if (sub === "stock") return json(200, { sample: true, ...Sample.sampleStock(now) });
     if (sub === "scores") return json(200, { sample: true, ...Sample.sampleScores() });
     if (sub === "posts") return json(200, { sample: true, ...Sample.samplePosts(now), me: me.name });
+    if (sub === "downloads") return json(200, D.sampleList(now));
     return json(404, { error: "Not found" });
   }
 
@@ -224,6 +237,10 @@ async function route(req, ctx) {
     const [jobs, songs] = await Promise.all([jobsP, E.songsWithTimings(drv, root, TITLES)]);
     return send({ drive: { ok: true }, cloud, songs, jobs, ...(await extra()), ...options() });
   }
+  if (sub === "downloads" && req.method === "GET") return json(200, await D.list(store(), now));
+  if (sub === "downloads" && req.method === "POST") { const r = await D.add(store(), await readBody(req), now, me.name); ringLater("download"); return json(200, r); }
+  if (sub === "downloads/stop" && req.method === "POST") { const r = await D.stop(store(), await readBody(req), now); ringLater("download"); return json(200, r); }
+  if (sub === "downloads/clear" && req.method === "POST") return json(200, await D.clear(store(), await readBody(req), now));
   if (sub === "jobs" && req.method === "GET") return json(200, { jobs: await E.listJobs(store(), 20, (await macSide(store(), now)).o) });
   /* 2 Dec 2026 (cancel): Luke stops a job started by mistake. The doorbell rings only when the Mac has one to stop. */
   if (sub === "cancel" && req.method === "POST") {
