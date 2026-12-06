@@ -134,9 +134,11 @@ test("Make: picking a style fills and locks its mood, genre, edit style and opti
   assert.equal(m.missing, "");
   assert.equal(m.summary, "10 · Touch Me · Movie edits 1");
   assert.deepEqual(clone(P.makeBody(OV(), { preset: "psample01", n: 4, lang: "pt", model: "fable5" })), { preset: "psample01", song: "touchme", n: 4, lang: "pt", model: "fable5" });
-  /* Movie edits 2 is sensual: Love You and Touch Me both fit, so Luke picks */
+  /* Movie edits 2 is a sensual Dialogue scene. 7 Dec 2026: intended change (Luke's rule: a Dialogue scene takes Love You
+     with Sexy only), Love You is grey with the rule's words, so Touch Me is the one song and is picked for you */
   const two = P.makeModel(OV(), { preset: "psample02" });
-  assert.equal(two.song, ""); assert.equal(two.missing, "Pick a song"); assert.equal(two.look, "glow");
+  assert.equal(two.song, "touchme"); assert.equal(two.missing, ""); assert.equal(two.look, "glow");
+  assert.deepEqual(clone(two.songs.find((s) => s.slug === "loveyou")), { slug: "loveyou", title: "Love You", moods: ["sexy"], ok: false, why: "Love You · Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)" });
   /* the server takes that body: the style's fields win, then Make's own checks */
   const b = B.presetBody(P.makeBody(OV(), { preset: "psample01" }), Sample.samplePresets()[0]);
   assert.doesNotThrow(() => E.validateJob(b, ["loveyou", "touchme", "medaseubody"]));
@@ -311,7 +313,9 @@ test("Take: someone was faster (409 taken) -> the card goes with their sentence;
 test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no download needed), Download again, Put it back (asks first, then posts/putback)", async () => {
   const { P, posts } = page({ answer: (url) => (url.includes("confirm") ? { s: 200, j: { ok: true, undoUntil: Date.now() + 120000 } } : { s: 200, j: { ok: true } }) });
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the held edits are Post › Waiting (they were above the bank in Ready to post) */
-  const html = P.waitingHtml(POSTS());
+  /* 7 Dec 2026: the held edits made from the real clock (the card's age is worked out from it: "2 h ago" from NOW read
+     "1 day ago" once the day of NOW had passed) */
+  const html = P.waitingHtml(clone(Sample.samplePosts(Date.now())));
   const at = html.indexOf('id="post-touchme__movie-dialogue__s940"');
   const card = html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
   assert.match(card, /<b class="edtag">Movie edits 1<\/b> Lilian · Second Sample Page · \d+ h ago/);

@@ -407,7 +407,7 @@ test("without the Drive folder set, HQ says so instead of failing", async () => 
   assert.equal(rev.s, 503);
   const ov = await call("/api/edits/overview", { store: memoryDesk(), drv: fakeDrive() });
   assert.deepEqual(ov.j.songs, [{ slug: "touchme", title: "Touch Me" }]);
-  assert.equal(ov.j.styles.length, 11); /* 6 Dec: + Girl Power (gp-line); 26 Nov 2026: Dialogue scene added (it was 5); 30 Nov: Full screen; 3 Dec: Song only (movie-lyric); 5 Dec: Bad girl (stock-badgirl); 6 Dec: Flow edit (movie-flow) */
+  assert.equal(ov.j.styles.length, 12); /* 7 Dec 2026: + Retro film (movie-retro); 6 Dec: + Girl Power (gp-line); 26 Nov 2026: Dialogue scene added (it was 5); 30 Nov: Full screen; 3 Dec: Song only (movie-lyric); 5 Dec: Bad girl (stock-badgirl); 6 Dec: Flow edit (movie-flow) */
   assert.deepEqual(ov.j.tones.map((t) => t.label), ["Mix", "Heartbreak", "Sensual"]);
   assert.deepEqual(ov.j.footage.map((f) => f.label), ["Romance films", "TV shows", "Everything"]);
 });
@@ -672,7 +672,7 @@ test("Full screen is a style of its own that tells a film scene, like the dialog
 test("Make asks which look for a Dialogue scene: Dialogue scene, Full screen or both taking turns", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const form = js.slice(js.indexOf("function makeHtml"), js.indexOf("function jobsHtml"));
-  assert.match(form, /seg\("look", LOOKS, m\.look\)/);
+  assert.match(form, /seg\("look", looksFor\(ov, ""\), m\.look\)/); /* 7 Dec 2026: intended, the looks the Mac can make (Retro film waits for "retro") */
   assert.match(js, /var LOOKS = \[\["dialogue", "Subtitle card"/); /* 6 Dec 2026 (Pages round): intended, no name clash with the edit style */
   const fn = js.slice(js.indexOf("function lookStyles"), js.indexOf("function lookStyles") + 300);
   assert.match(fn, /"both"/);

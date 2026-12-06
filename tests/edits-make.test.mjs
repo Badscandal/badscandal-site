@@ -66,7 +66,9 @@ async function styled(store, fields) {
   return id;
 }
 const HEARTBREAK = { mood: "heartbreak", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"] };
-const NEW = { song: "loveyou", mood: "sensual", genre: "romance", editStyle: "dialogue", look: "dialogue", styles: ["movie-dialogue"], n: 5 };
+/* 7 Dec 2026 (Luke's rule, netlify/lib/moods.mjs STYLE_SONG_MOODS): intended change, a Dialogue scene takes Love You with
+   Sexy only, so the plain new body is Love You + Sexy (it was + Sensual) */
+const NEW = { song: "loveyou", mood: "sexy", genre: "romance", editStyle: "dialogue", look: "dialogue", styles: ["movie-dialogue"], n: 5 };
 const v = (b, o) => E.validateJob(b, SONGS, o).job;
 const no = (b, re, o) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => e instanceof E.EditsError && e.status === 400 && re.test(e.message), JSON.stringify(b));
 
@@ -76,7 +78,7 @@ test("genres are Romance, Drama and Female power (no TV, no Comedy); edit styles
   assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"], ["badgirl", "Bad girl · one caption", "Bad girl"], ["flow", "Flow edit · slow motion", "Flow edit"], ["girlpower", "Girl Power (BR) · one line", "Girl Power (BR)"]]);
   const [dia, lyr] = E.EDIT_STYLES;
   assert.deepEqual(dia.genres, ["romance", "drama"]); assert.deepEqual(lyr.genres, ["romance", "drama"]);
-  assert.deepEqual(dia.styles, ["movie-dialogue", "movie-glow"]); assert.deepEqual(lyr.styles, ["movie-lyric"]);
+  assert.deepEqual(dia.styles, ["movie-dialogue", "movie-glow", "movie-retro"]); /* 7 Dec 2026: intended, + Retro film */ assert.deepEqual(lyr.styles, ["movie-lyric"]);
   assert.deepEqual(dia.options, ["look", "couple"]); assert.deepEqual(lyr.options, ["caption", "couple"]);
   assert.deepEqual(dia.moods, ["sensual", "sexy", "heartbreak"]);
   assert.deepEqual(lyr.moods, ["heartbreak", "sensual"], "Sexy + Song only is not offered (whoisjax is sad and longing)");
@@ -90,20 +92,21 @@ test("genres are Romance, Drama and Female power (no TV, no Comedy); edit styles
 });
 
 /* ---------- the new body ---------- */
-test("new body: Love You + Sensual + Romance + Dialogue scene is a job with mood, genre, editStyle; tone = mood, footage from the genre", () => {
-  assert.deepEqual(v(NEW), { song: "loveyou", styles: ["movie-dialogue"], n: 5, lang: "en", seconds: 31, tone: "sensual", footage: "romance", couple: true, model: "opus5", mood: "sensual", genre: "romance", editStyle: "dialogue" });
-  assert.equal(v({ ...NEW, mood: "sexy" }).tone, "sexy");
+test("new body: Love You + Sexy + Romance + Dialogue scene is a job with mood, genre, editStyle; tone = mood, footage from the genre", () => {
+  assert.deepEqual(v(NEW), { song: "loveyou", styles: ["movie-dialogue"], n: 5, lang: "en", seconds: 31, tone: "sexy", footage: "romance", couple: true, model: "opus5", mood: "sexy", genre: "romance", editStyle: "dialogue" });
+  assert.equal(v({ ...NEW, song: "touchme", mood: "sensual" }).tone, "sensual");
   assert.equal(v({ ...NEW, genre: "drama" }).footage, "all", "drama -> all (the worker deals by genre)");
   assert.deepEqual(v({ ...NEW, styles: ["movie-dialogue", "movie-glow"] }).styles, ["movie-dialogue", "movie-glow"]);
   assert.deepEqual(v({ ...NEW, styles: undefined }).styles, ["movie-dialogue"], "no styles = the style's first");
   assert.equal(v({ ...NEW, couple: false }).couple, false);
   assert.equal("caption" in v(NEW), false, "a caption only for Song only");
   /* tone and footage sent by the page are ignored: the mood and the genre say it */
-  assert.equal(v({ ...NEW, tone: "heartbreak", footage: "tv" }).tone, "sensual");
+  assert.equal(v({ ...NEW, tone: "heartbreak", footage: "tv" }).tone, "sexy");
 });
 
 test("Love You + Heartbreak is refused with a plain sentence built from the table (the title from songs.json); Touch Me + Sexy too", () => {
-  no({ ...NEW, mood: "heartbreak" }, /^Love you is sensual or sexy only, not heartbreak\.$/);
+  /* 7 Dec 2026: intended, a Dialogue scene says Luke's rule first (Love You is Sexy only there) */
+  no({ ...NEW, mood: "heartbreak" }, /^Dialogue scenes use Touch Me for Sensual and Heartbreak \(Luke's rule\)\.$/);
   no({ ...NEW, song: "touchme", mood: "sexy" }, /^Touch Me is heartbreak or sensual only, not sexy\.$/);
   assert.equal(v({ ...NEW, song: "touchme", mood: "heartbreak" }).mood, "heartbreak");
   no({ ...NEW, mood: "happy" }, /^Mood: Sensual, Sexy or Heartbreak\.$/);
@@ -153,7 +156,9 @@ test("old body: read as before, but its tone must fit the song (Love You can't g
   assert.deepEqual(v(old), { song: "touchme", styles: ["movie-dialogue"], n: 4, lang: "en", seconds: 31, tone: "heartbreak", footage: "romance", couple: true, model: "opus5" });
   no({ ...old, song: "loveyou" }, /^Love you is sensual or sexy only, not heartbreak\.$/);
   no({ ...old, song: "loveyou", type: "romantic" }, /^Love you is sensual or sexy only, not heartbreak\.$/);
-  assert.equal(v({ ...old, song: "loveyou", tone: "sensual" }).tone, "sensual");
+  /* 7 Dec 2026: intended, an old page's dialogue scenes follow Luke's rule too (Love You is Sexy only there) */
+  no({ ...old, song: "loveyou", tone: "sensual" }, /^Dialogue scenes use Touch Me for Sensual and Heartbreak \(Luke's rule\)\.$/);
+  assert.equal(v({ ...old, song: "loveyou", tone: "sensual", styles: ["movie-glow", "movie-card"] }).tone, "sensual", "not only dialogue scenes: the song's own moods");
   /* Mix stays Mix: the job carries songMoods (createJob), so the Mac alternates only within them */
   assert.equal(v({ ...old, song: "loveyou", tone: "" }).tone, "");
 });
@@ -166,14 +171,15 @@ test("every job carries the song's moods and an empty notes list (old bodies too
   const mix = { j: { job: await E.createJob(store, E.validateJob({ song: "loveyou", styles: ["movie-dialogue"], tone: "", n: 2 }, SONGS).job, NOW, null, { mac: true }) } };
   const saved = await store.get("jobs/" + mix.j.job.id + ".json", { type: "json" });
   assert.equal(saved.tone, "");
-  assert.deepEqual(saved.songMoods, ["sensual", "sexy"]);
+  assert.deepEqual(saved.songMoods, ["sexy"], "7 Dec 2026: intended, a dialogue scene's Love You is Sexy only (Luke's rule)");
   assert.deepEqual(saved.notes, []);
-  const fresh = await make(store, { preset: await styled(store, { mood: "sensual", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"] }), song: "loveyou", n: 5 });
+  /* 7 Dec 2026: intended, Sexy (a Sensual Dialogue scene can't take Love You any more: Luke's rule) */
+  const fresh = await make(store, { preset: await styled(store, { mood: "sexy", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"] }), song: "loveyou", n: 5 });
   assert.equal(fresh.s, 200, fresh.text);
   const j = await store.get("jobs/" + fresh.j.job.id + ".json", { type: "json" });
-  assert.equal(j.mood, "sensual"); assert.equal(j.genre, "romance"); assert.equal(j.editStyle, "dialogue");
-  assert.deepEqual(j.songMoods, ["sensual", "sexy"]);
-  assert.equal(fresh.j.job.line, "Sensual · Romance · Dialogue scene · Couple only · Opus 5");
+  assert.equal(j.mood, "sexy"); assert.equal(j.genre, "romance"); assert.equal(j.editStyle, "dialogue");
+  assert.deepEqual(j.songMoods, ["sexy"]);
+  assert.equal(fresh.j.job.line, "Sexy · Romance · Dialogue scene · Couple only · Opus 5");
 });
 
 test("Make: Love You + Heartbreak is 400 and nothing is saved, by the new body and the old; Song only waits for the Mac's poll", async () => {
@@ -181,7 +187,8 @@ test("Make: Love You + Heartbreak is 400 and nothing is saved, by the new body a
   /* 5 Dec 2026 (style banks): the new body comes through a style; the old body is checked on E.validateJob (the route
      refuses it for having no style); "nothing is saved" = no job (the made-up styles are the test's own) */
   const a = await make(store, { preset: await styled(store, HEARTBREAK), song: "loveyou" });
-  assert.equal(a.s, 400); assert.deepEqual(a.j, { error: "Love you is sensual or sexy only, not heartbreak." });
+  /* 7 Dec 2026: intended, a Dialogue scene style says Luke's rule */
+  assert.equal(a.s, 400); assert.deepEqual(a.j, { error: "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)." });
   assert.throws(() => E.validateJob({ song: "loveyou", styles: ["movie-dialogue"], tone: "heartbreak", n: 2 }, SONGS), /^EditsError: Love you is sensual or sexy only, not heartbreak\.$/);
   const b = await make(store, { song: "loveyou", styles: ["movie-dialogue"], tone: "heartbreak" });
   assert.equal(b.s, 400); assert.deepEqual(b.j, { error: "Pick which style you're filling first. (Reload HQ if you don't see the choice.)" });
@@ -470,7 +477,7 @@ test("page: genre chips show films left tonight when fewer than twice How many; 
 test("page: the style's options (Look for Dialogue scene, Captions for Song only, Couple only for both); the body sent; the summary", () => {
   const { E: P } = page();
   const ov = OV(); ov.worker.styles = ["dialogue", "lyric"];
-  const dia = P.makeHtml(ov, { mood: "sensual", song: "loveyou", genre: "romance", style: "dialogue" });
+  const dia = P.makeHtml(ov, { mood: "sexy", song: "loveyou", genre: "romance", style: "dialogue" }); /* 7 Dec 2026: intended, Sexy (Luke's rule) */
   assert.match(dia, /name="look"/); assert.doesNotMatch(dia, /name="caption"/); assert.match(dia, /name="couple"/);
   const lyr = P.makeHtml(ov, { mood: "heartbreak", song: "touchme", genre: "drama", style: "lyric" });
   assert.match(lyr, /name="caption"/); assert.doesNotMatch(lyr, /name="look"/); assert.match(lyr, /name="couple"/);

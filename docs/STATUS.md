@@ -1,5 +1,7 @@
 # HQ status (update on every deploy)
 
+**7 Dec 2026 (branch `make-retro-look`, not deployed):** Make gets the Retro film look for Dialogue scenes (offered once the Mac lists `retro`), and Luke's rule: a Dialogue scene takes Love You with Sexy only (Touch Me for Sensual and Heartbreak). 1357 tests on Node 24 and 22.
+
 **7 Dec 2026:** Social Farm Pages round: nav Review · Post · Make · Pages · Styles (Today gone), one accounts list on Pages, Styles its own area (see the first Live row). 1343 tests on Node 24 and 22.
 
 **Full picture:** [docs/HQ-FULL-HANDOFF.md](HQ-FULL-HANDOFF.md). It supersedes the "through PR #84 / 40 tools / 716 tests" lines below. Main is through PR #89 (47 tools, `bs-hq-v8`, 745 tests).

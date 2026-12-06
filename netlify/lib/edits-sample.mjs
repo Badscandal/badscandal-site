@@ -33,7 +33,7 @@ export function sampleReview(now = Date.now()) {
 
 /* 2 Dec 2026: the Mac mini makes the edits (made-up heartbeat: online, on a job, Claude's login fine). */
 const sampleBeat = (now) => ({ name: "mac-mini", at: now - 12000, job: "jsample3", done: 3, total: 10, note: "", ae: true, stream: true, lanes: 2, claudeLoginDays: 29, claudeLoginExpires: "2026-12-31",
-  styles: ["dialogue", "lyric"], library: { romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } } });
+  styles: ["dialogue", "lyric", "retro"], library: { romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } } });
 
 export function sampleJobs(now = Date.now()) {
   const j = (id, mins, o) => ({ id, for: "mac", model: "opus5", song: "touchme", styles: ["movie-dialogue"], lang: "en", seconds: 31, tone: "", footage: "romance", couple: true, edits: [], error: "", createdAt: new Date(now - mins * 60000).toISOString(), ...o });
