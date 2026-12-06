@@ -45,7 +45,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab";
-  var state = { sub: "today", post: "ready", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {},
+  var state = { pgOpen: {}, adding: "", af: null, rp: null, accArm: "", thrBusy: "", pgFlash: "", sub: "review", post: "ready", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {},
     /* 5 Dec 2026 (style banks): the bank shown, who is posting, the page picked per edit, a take on its way, the line
        above the bank, the put-back asking, Posted's answer, Set up's answer and its two forms */
     bank: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false,
@@ -104,10 +104,14 @@
        Set up + the Farm side's accounts, posts, numbers, team, and How it's learning -> Pages
      Old saved values open the right place: bs_hq_editstab "ready" -> Post › Ready, "posted" -> Post › Done, "jobs" -> Make
      (at its jobs), "setup" -> Pages; bs_hq_farmtab "farm" -> Today. */
-  var AREAS = [["today", "Today"], ["review", "Review"], ["post", "Post"], ["make", "Make"], ["pages", "Pages"]];
+  /* 6 Dec 2026 (Pages round; Luke: "daily is unnecessary in here i think the accounts should be one and separate pages
+     and styles"): Today is gone (four of its five blocks repeated what Make, Post and the badges show; its bots' cards
+     are at the top of Review), and Styles is its own area. Review is the default. Old saved values: today and the old
+     Farm side -> Review, pages and setup -> Pages, anything unknown -> Review. */
+  var AREAS = [["review", "Review"], ["post", "Post"], ["make", "Make"], ["pages", "Pages"], ["styles", "Styles"]];
   var POSTS3 = [["ready", "Ready"], ["waiting", "Waiting"], ["done", "Done"]];
   var POST_KEY = "bs_hq_posttab";
-  var LEGACY = { ready: ["post", "ready"], posted: ["post", "done"], jobs: ["make", ""], setup: ["pages", ""] };
+  var LEGACY = { ready: ["post", "ready"], posted: ["post", "done"], jobs: ["make", ""], setup: ["pages", ""], today: ["review", ""], farm: ["review", ""] };
   function areaWord(a) { var x = AREAS.filter(function (y) { return y[0] === a; })[0]; return x ? x[1] : ""; }
   /* an area (or an old tab name) to [area, post part] */
   function placeOf(v) {
@@ -120,8 +124,9 @@
   }
   /* go to an area (and a Post part); to = an element id to bring into view once it is drawn */
   function setArea(v, part, to) {
-    var pl = placeOf(v) || ["today", ""];
+    var pl = placeOf(v) || ["review", ""];
     var was = state.sub;
+    if (pl[0] !== was) state.suMsg = null; /* 6 Dec 2026 (Pages fix round): a status line stays in the area it was said in */
     state.sub = pl[0];
     if (part || pl[1]) state.post = part || pl[1];
     if (v === "jobs") to = to || "edJobs";
@@ -161,7 +166,16 @@
   }
   function navBadges() {
     var red = missingCount();
-    badge("editsCount", reviewCount(), "acc", reviewCount() + " to review");
+    /* 6 Dec 2026 (Pages round): Review counts the bots' cards too (they are at its top now); Pages has a red dot when a
+       page needs a look (banned, restricted, paused, overdue), Styles an amber one when a style is low */
+    var W = window.HQWorkspace, bots = W && W.botCount ? W.botCount() : 0, rv = reviewCount() + bots;
+    badge("editsCount", rv, "acc", reviewCount() + " to review" + (bots ? ", " + bots + " from the bots" : ""));
+    /* 6 Dec 2026 (Pages fix round): a count or nothing; red when a page is banned, restricted or overdue, amber when only
+       paused */
+    var su = state.setup, rows = su && !su.error ? pagesRows() : [];
+    var bad = rows.filter(function (r) { return r.tone === "bad"; }).length, look = needsLook(rows), low = lowList().length;
+    badge("fmPagesDot", look, bad ? "red" : "warn", look + (look === 1 ? " page needs a look" : " pages need a look"));
+    badge("fmStylesDot", low, "warn", low + (low === 1 ? " style is low" : " styles are low"));
     /* 6 Dec 2026 (fix round, review re-check #2): one Waiting number everywhere (bar, Post's part, Today's tile): how
        many edits wait to be posted, in a quiet badge; overdue is a red dot on it and said as its own count */
     var held = heldCount(), el = $("fmPostCount");
@@ -189,7 +203,8 @@
     var h = $("edHeadN"); if (h && state.sub === "review") h.textContent = headText();
   }
   /* does the Farm's own Needs you / numbers (js/hq-workspaces.js) have a place on screen: Today or Pages */
-  function wantsWs() { return inFarm() && (state.sub === "today" || state.sub === "pages") && !!$("editsBody") && !$("editsBody").hidden; }
+  /* 6 Dec 2026 (Pages round): Review (the bots' cards) and Pages (the recorded accounts, numbers, team) */
+  function wantsWs() { return inFarm() && (state.sub === "review" || state.sub === "pages") && !!$("editsBody") && !$("editsBody").hidden; }
 
   /* ---------- loading ---------- */
   function load() {
@@ -203,22 +218,26 @@
     }).catch(function () { state.overview = { error: "No connection. Try again in a moment." }; drawOverview(); });
     loadSub();
     /* the badges on the bar: Review's count, Post's (ready, or red when something is overdue) */
-    if (state.sub !== "post" && state.sub !== "today") { loadPosts(); loadTracking(); }
-    if (state.sub !== "review" && state.sub !== "today" && !state.review) loadCount();
+    if (state.sub !== "post" && state.sub !== "pages") { loadPosts(); loadTracking(); }
+    /* 6 Dec 2026 (Pages re-review #4): the styles and pages (small) on every area, so the Pages and Styles counts on the
+       bar show without opening them */
+    if (state.sub !== "pages" && state.sub !== "styles") loadSetup();
+    if (state.sub !== "review" && !state.review) loadCount();
   }
   function loadSub() {
     var sub = state.sub;
-    if (sub === "review" || sub === "today") {
-      once("review").then(function (res) { state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read the review list." }; count(); if (state.sub === "review") draw(); else if (state.sub === "today") drawMain(); },
+    if (sub === "review") {
+      once("review").then(function (res) { state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read the review list." }; count(); if (state.sub === "review") draw(); },
         /* no answer at all: say so instead of "Loading the edits…" for ever (a list already here stays) */
         function () { if (!state.review) { state.review = { error: "No connection. Try again in a moment." }; if (state.sub === "review") draw(); } });
     }
-    if (sub === "review" || sub === "pages") once("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : null; learnPatch(); }, function () {});
-    if (sub === "post" || sub === "today") { loadPosts(); loadTracking(); }
-    if (sub === "pages") { loadSetup(); askMe(); }
+    if (sub === "review" || sub === "styles" || sub === "pages") once("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : null; learnPatch(); if (state.sub === "pages") { var nm = $("fmFarmNums"); if (nm) nm.innerHTML = numbersHtml(); } }, function () {});
+    if (sub === "post" || sub === "pages") { loadPosts(); loadTracking(); }
+    if (sub === "pages" || sub === "styles") loadSetup();
+    if (sub === "pages") askMe();
     if (sub === "make") once("jobs").then(function (res) { if (res && res.s === 200 && state.overview && !state.overview.error) { state.overview.jobs = res.j.jobs; } drawJobs(); }, function () {});
-    /* Today and Pages draw the workspace's own parts (Needs you; accounts, posts, team) */
-    if (sub === "today" || sub === "pages") wsDraw();
+    /* Review and Pages draw the workspace's own parts (the bots' cards; the accounts, numbers, team) */
+    if (sub === "review" || sub === "pages") wsDraw();
   }
   function wsDraw() { var W = window.HQWorkspace; if (W && W.need) W.need(); if (W && W.redraw) W.redraw(); }
 
@@ -249,8 +268,11 @@
   /* the area's title and the notes above it */
   function topHtml() {
     var ov = state.overview, sub = state.sub, who = poster();
+    /* 6 Dec 2026 (Pages round): "Posting as" is said on Post (Today is gone); Pages and Styles say how they are doing */
     var subline = sub === "review" ? '<p class="vsub" id="edHeadN">' + esc(headText()) + "</p>"
-      : sub === "today" && who ? '<p class="vsub">Posting as <b>' + esc(who) + "</b></p>" : "";
+      : sub === "post" && who ? '<p class="vsub">Posting as <b>' + esc(who) + "</b></p>"
+      : sub === "pages" ? '<p class="vsub" id="fmPagesHead">' + esc(pagesHead()) + "</p>"
+      : sub === "styles" ? '<p class="vsub">' + esc(stylesHead()) + "</p>" : "";
     var h = '<div class="vhead fmhead"><h1>' + esc(areaWord(sub)) + "</h1>" + subline + "</div>";
     if (sub === "post") h += postSegHtml();
     if (sample()) h += '<p class="ednote">Sample: made-up edits, no video, nothing is saved.</p>';
@@ -259,6 +281,7 @@
     /* 6 Dec 2026 (Social Farm UI overhaul, review N5): the low-stock line only where "Make more" makes sense (Today lists
        it under Needs you) */
     /* 6 Dec 2026 (fix round): the low line is on Make (and in Today's Needs you); on Ready the bank chip's "low" says it */
+    /* 6 Dec 2026 (Pages fix round): not on Styles, where the low style's card (sorted first) says it once */
     if (sub === "make") h += lowHtml(lowList());
     return h;
   }
@@ -270,7 +293,7 @@
       '<p class="edlive" id="edLive" aria-live="polite"></p>';
     if (state.sub === "review") watchVideos(body);
     if (state.sub === "make") estimate();
-    if (state.sub === "today" || state.sub === "pages") { var W = window.HQWorkspace; if (W && W.redraw) W.redraw(); }
+    if (state.sub === "review" || state.sub === "pages") { var W = window.HQWorkspace; if (W && W.redraw) W.redraw(); }
     navMark();
   }
   function drawTop() { var top = $("edTop"); if (top) top.innerHTML = topHtml(); navBadges(); }
@@ -282,24 +305,11 @@
     if (state.sub === "review" && top && document.querySelector("#editsBody .edgrid")) { drawTop(); patchLines(); return; }
     draw();
   }
-  /* Today (6 Dec 2026): the Mac mini, Needs you (js/hq-workspaces.js draws it into #fmNeedsSlot: the bots' cards, the
-     low styles with Make more, the red edits, the accounts) and three tiles that open their area */
-  function todayHtml() {
-    var ov = state.overview, h = "";
-    if (ov && !ov.error && ov.mode === "mac") h += '<div class="fmstatus">' + macLight(ov) + "</div>";
-    h += '<div id="fmNeedsSlot"><p class="ednote">Loading Needs you…</p></div>';
-    var rv = Array.isArray(state.review) ? reviewCount() : null, rd = state.posts && !state.posts.error ? readyCount() : null;
-    var held = state.posts && !state.posts.error ? heldCount() : null, red = missingCount();
-    var tile = function (area, part, n, word, cls, extra) {
-      return '<button type="button" class="fmtile' + (cls ? " " + cls : "") + '" data-farea="' + area + '"' + (part ? ' data-fpost="' + part + '"' : "") + '><b>' + (n == null ? "…" : esc(n)) + "</b><span>" + esc(word) + "</span>" + (extra || "") + "</button>";
-    };
-    /* 6 Dec 2026 (fix round): the Waiting number is neutral like everywhere else; only "N overdue" is red */
-    h += '<div class="fmtiles">' + tile("review", "", rv, "To review", rv ? "is-acc" : "") + tile("post", "ready", rd, "Ready to post", "") +
-      tile("post", "waiting", held, "Waiting to be posted", red ? "is-late" : "", red ? '<em class="fmlate">' + esc(red) + " overdue</em>" : "") + "</div>";
-    return h;
-  }
-
-  function reviewHtml() {
+  /* 6 Dec 2026 (Pages round): the bots' Yes / No / Edit cards (Today's one job of its own) come first, in #fmBotsSlot
+     (js/hq-workspaces.js fills it; it is empty when no card needs you) */
+  function reviewHtml() { return '<div id="fmBotsSlot">' + botsHtml() + "</div>" + reviewList(); }
+  function botsHtml() { var W = window.HQWorkspace; return W && W.botsHtml ? W.botsHtml() : ""; }
+  function reviewList() {
     var items = state.review;
     if (!items) return '<p class="ednote">Loading the edits…</p>';
     if (items.error) return '<p class="ednote edwarn">' + esc(items.error) + "</p>";
@@ -328,14 +338,14 @@
   function learnLinkHtml() {
     var s = state.scores;
     if (!s || s.error || !s.total) return "";
-    return '<button type="button" class="fm-text fmlearnlink" data-farea="pages" data-fto="fmLearn">' + (s.rate == null ? "—" : esc(s.rate) + "%") + " approved · see how it's learning ›</button>";
+    return '<button type="button" class="fm-text fmlearnlink" data-farea="styles" data-fto="fmLearn">' + (s.rate == null ? "—" : esc(s.rate) + "%") + " approved · see how it's learning ›</button>";
   }
   /* How it's learning (was the Scores tab): one line, tap for the detail */
   function learnHtml() {
     var s = state.scores;
     if (!s) return '<p class="ednote">Loading…</p>';
     if (s.error || !s.total) return '<p class="dnone">No decisions yet.</p>';
-    return '<details class="fold edlearn" id="fmLearn"' + (state.learnOpen ? " open" : "") + '><summary>How it\'s learning: ' + (s.rate == null ? "—" : esc(s.rate) + "%") + " approved · " + esc(s.total) + " decisions</summary>" + scoresHtml(s) + "</details>";
+    return '<details class="fold edlearn" id="fmLearn"' + (state.learnOpen || state.sub === "styles" ? " open" : "") /* open by default in Styles, its report (6 Dec 2026) */ + '><summary>How it\'s learning: ' + (s.rate == null ? "—" : esc(s.rate) + "%") + " approved · " + esc(s.total) + " decisions</summary>" + scoresHtml(s) + "</details>";
   }
   function learnPatch() { var el = $("edLearn"); if (el) el.innerHTML = learnHtml(); var k = $("edLearnLink"); if (k) k.innerHTML = learnLinkHtml(); }
   /* 2 Dec 2026: new edits found by the minute's check wait behind one button, so nothing moves under Luke's thumb */
@@ -367,7 +377,9 @@
   function headText() {
     /* 6 Dec 2026 (UI overhaul, review R1): just the number ("newest first · tap a video for sound" was said every time) */
     var n = Array.isArray(state.review) ? reviewCount() : 0;
-    return n ? n + " to review" : Array.isArray(state.review) ? "Nothing to review" : "";
+    /* 6 Dec 2026 (Pages fix round): the same number as the bar's badge (edits + the bots' cards) */
+    var W = window.HQWorkspace, bots = W && W.botCount ? W.botCount() : 0, tail = bots ? " · " + bots + " from the bots" : "";
+    return n ? n + " to review" + tail : Array.isArray(state.review) ? (bots ? bots + " from the bots" : "Nothing to review") : "";
   }
   function cardClass(it) {
     var d = state.decided[it.id];
@@ -466,7 +478,9 @@
      Every list comes from the overview (moods, songMoods, genres, editStyles, captions, worker.styles,
      worker.library): nothing here names a song or a mood. The server checks every pair again (the page is a help). */
   var LAST_KEY = "hq.make.last";
-  var LOOKS = [["dialogue", "Dialogue scene", "the film's subtitles on a card, then the song"], ["glow", "Full screen", "the scene fills the screen, glowing words, cut on the beat"], ["both", "Both", "they take turns"]];
+  /* 6 Dec 2026 (Pages round, persona): the look was also called "Dialogue scene", the edit style's name; it is the
+     subtitle card */
+  var LOOKS = [["dialogue", "Subtitle card", "the film's subtitles on a card, then the song"], ["glow", "Full screen", "the scene fills the screen, glowing words, cut on the beat"], ["both", "Both", "they take turns"]];
   var SECS = [["mood", "Mood"], ["song", "Song"], ["genre", "Genre"], ["style", "Edit style"]];
   function lookStyles(look) { return look === "both" ? ["movie-dialogue", "movie-glow"] : [look === "glow" ? "movie-glow" : "movie-dialogue"]; }
   function own(o, k) { return !!o && typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k); }
@@ -704,10 +718,10 @@
   }
   function firstStyleHtml() {
     return '<div class="wscard edfirst"><h3>Make edits</h3><p>Every edit now belongs to a style: a saved set of Make\'s options (mood, genre, edit style, look), with its own row in Post › Ready.</p>' +
-      '<button type="button" class="sendbtn" data-esub="setup">Make a style first</button></div>';
+      '<button type="button" class="sendbtn" data-esub="styles">Make a style first</button></div>';
   }
   /* 5 Dec 2026 (style banks): Make starts from "Which style are you filling?". The style's mood, genre, edit style and
-     options are shown answered and locked ("Set in the style. Change it in Set up."); then the song (only songs that
+     options are shown answered and locked ("Set in the style. Change it in Styles."); then the song (only songs that
      fit the style's mood stay pickable, the rest grey with the reason), How many, Made by, Language, the Make bar. */
   function makeStyledHtml(ov, mk, m) {
     var pr = m.preset;
@@ -731,7 +745,7 @@
       if (esx && (esx.options || []).indexOf("look") >= 0) opts.push(LOOKS.filter(function (l) { return l[0] === m.look; })[0][1]);
       if (esx && (esx.options || []).indexOf("caption") >= 0) opts.push(labelIn(ov.captions, m.caption));
       if (esx && (esx.options || []).indexOf("couple") >= 0) opts.push(m.couple ? "Couple only" : "Any scene");
-      h += fixed("opts", "Options", opts.filter(Boolean).join(" · ")) + '<p class="ednote edsmall">Set in the style. Change it in Set up.</p></div>';
+      h += fixed("opts", "Options", opts.filter(Boolean).join(" · ")) + '<p class="ednote edsmall">Set in the style. Change it in Styles.</p></div>';
       if (m.blocked) h += '<p class="ednote edwarn" role="status">' + esc(m.blocked) + "</p>";
     }
     /* 2 Song: the songs the style's mood allows; the others grey with the reason (none for a style with no song) */
@@ -778,7 +792,7 @@
   /* The same rule as the server's estimateMinutes for dialogue scenes (about 31 s each). */
   function estimate() {
     var f = $("edMake"), out = $("edEst");
-    if (!f || !out) return;
+    if (!f || !out || !f.elements || !f.elements.n) return;
     var n = Math.max(0, Math.min(50, parseInt(f.elements.n.value, 10) || 0));
     if (mac()) { out.textContent = n ? "About " + Math.max(30, n * 15) + " minutes on the Mac mini for " + n + (n === 1 ? " edit." : " edits.") : ""; return; }
     var mins = Math.ceil((30 + n * 11) / 10);
@@ -882,11 +896,16 @@
     var s = ((state.overview && state.overview.songs) || []).filter(function (x) { return x.slug === slug; })[0];
     return s ? s.title : slug;
   }
+  /* 6 Dec 2026 (Pages round, persona): readable names only in How it's learning. A variant like "ae-opus5" reads
+     "made by Opus 5"; a key with no name is said in words ("warm-film" -> "Warm film"); a reference (a video id) has no
+     name, so it is numbered and folded under Details */
   function styleWord(key) {
     var parts = String(key || "").split(" · ");
     var st = ((state.overview && state.overview.styles) || []).filter(function (x) { return x.key === parts[0]; })[0];
-    return (st ? st.label : parts[0]) + (parts[1] ? " (" + parts[1] + ")" : "");
+    var v = parts[1] ? /^ae-(.+)$/.exec(parts[1]) : null;
+    return (st ? st.label : plainWord(parts[0])) + (parts[1] ? " (" + (v ? "made by " + modelWord(v[1]) : plainWord(parts[1])) + ")" : "");
   }
+  function plainWord(key) { var w = String(key || "").replace(/[-_]+/g, " ").trim(); return w ? w.charAt(0).toUpperCase() + w.slice(1) : ""; }
   function modelWord(key) {
     var m = ((state.overview && state.overview.models) || []).filter(function (x) { return x.key === key; })[0];
     return m ? m.label : key === "opus5" ? "Opus 5" : key === "fable5" ? "Fable 5" : key;
@@ -910,17 +929,16 @@
     if (!s) return '<p class="ednote">Loading…</p>';
     if (s.error) return '<p class="ednote edwarn">' + esc(s.error) + "</p>";
     var h = '<div class="wscard"><h3>Approved</h3><p class="ednum">' + (s.rate == null ? "—" : esc(s.rate) + "%") + "</p><p>" + esc(s.approved) + " of " + esc(s.total) + " edits in the last 3 months.</p></div>";
-    h += table("By style", s.styles, "", styleWord);
+    /* 6 Dec 2026 (Pages fix round): counted from each edit's recipe (the decision log has no style names), so it says so */
+    h += table("By edit look", s.styles, "", styleWord).replace("</h3>", '</h3><p class="dmeta">What each edit was made as. Your style names (Movie edits 1…) aren\'t counted here.</p>');
     /* 2 Dec 2026: the Mac mini's edits, by who made them, which reference they copied, and the film */
-    if ((s.models && s.models.length) || mac()) h += table("By model", s.models, "No Mac mini edits decided yet.", modelWord) + table("By reference", s.refs, "No Mac mini edits decided yet.") + table("By film", s.films, "No decisions yet.", filmWord);
-    h += table("By hook", s.hooks) + table("By grade", s.grades);
+    if ((s.models && s.models.length) || mac()) h += table("By model", s.models, "No Mac mini edits decided yet.", modelWord) + table("By film", s.films, "No decisions yet.", filmWord);
+    h += table("By hook", s.hooks, "", plainWord) + table("By colour grade", s.grades, "", plainWord);
+    if (s.refs && s.refs.length) { var rn = s.refs.map(function (r) { return r.key; }); h += '<details class="fold"><summary>Details: by reference video</summary>' + table("By reference video", s.refs, "", function (k) { return "Reference " + (rn.indexOf(k) + 1); }) + "</details>"; }
     /* Luke's typed words, newest first (✗ why he rejected, ✓ what he liked) */
     if (s.notes && s.notes.length) h += '<div class="wscard"><h3>Your notes</h3><ul class="edrows">' + s.notes.map(function (n) { return "<li><span>" + (n.choice === "approve" ? "✓ " : "✗ ") + esc(n.note) + "</span><i>" + esc([n.hook, n.grade].filter(Boolean).join(" · ")) + "</i></li>"; }).join("") + "</ul></div>";
     /* the old preset reasons (before 2 Dec 2026), kept as history: only rows that have a count */
     if (s.reasons && s.reasons.length) h += '<div class="wscard"><h3>Why rejected (before typed reasons)</h3><ul class="edrows">' + s.reasons.map(function (r) { return "<li><span>" + esc(r.label) + "</span><b>" + esc(r.n) + "</b></li>"; }).join("") + "</ul></div>";
-    h += '<div class="wscard"><h3>Spotify taps per farm page</h3>' + (s.pages && s.pages.length
-      ? '<ul class="edrows">' + s.pages.map(function (p) { return "<li><span>" + esc(p.page) + "</span><b>" + esc(p.taps) + " taps</b><i>" + esc(p.visits) + " visits</i></li>"; }).join("") + "</ul><p class=\"dmeta\">Last 30 days, people only.</p>"
-      : '<p class="dnone">No taps from farm pages yet. Each page\'s bio link is badscandal.com/&lt;song&gt;?utm_source=edits&amp;utm_content=&lt;page&gt;.</p>') + "</div>";
     return h;
   }
 
@@ -933,11 +951,11 @@
       if (res && res.s === 200 && res.j && res.j.items) {
         state.posts = res.j;
       } else if (!state.posts) state.posts = { error: (res && res.j && res.j.error) || "Couldn't read Ready to post." };
-      if (state.sub === "post" || state.sub === "today") drawReady(); else navBadges();
+      if (state.sub === "post") drawReady(); else navBadges();
     }, function () { if (!state.posts) { state.posts = { error: "No connection. Try again in a moment." }; if (state.sub === "post") drawReady(); } });
   }
   /* Post (or Today's tiles) drawn again after a take, a save, an answer */
-  function drawReady() { if (state.sub === "post" || state.sub === "today") { drawMain(); drawTop(); } else navBadges(); }
+  function drawReady() { if (state.sub === "post") { drawMain(); drawTop(); } else navBadges(); }
   function mb(n) { return (Math.round((Number(n) || 0) / 104857.6) / 10) + " MB"; }
   /* "2 h ago" from a time in ms */
   function ago(ms) { var t = Number(ms); return t ? when(new Date(t).toISOString()) : ""; }
@@ -1043,13 +1061,13 @@
     var id = esc(it.id);
     if (!it.presetId) {
       var opts = sortPresets();
-      if (!opts.length) return '<p class="edq">Make a style first, then move it into one.</p><button type="button" class="copybtn edwide" data-esub="setup">Set up</button>';
+      if (!opts.length) return '<p class="edq">Make a style first, then move it into one.</p><button type="button" class="copybtn edwide" data-esub="styles">Styles</button>'; /* 6 Dec 2026 (Pages round): styles have their own place */
       return '<label class="edfor">Move to a style<select data-psortsel="' + id + '"><option value="">Pick a style</option>' + opts.map(function (x) {
         return '<option value="' + esc(x.id) + '"' + (state.sortPick[it.id] === x.id ? " selected" : "") + ">" + esc(x.name) + "</option>";
       }).join("") + '</select></label><div class="edacts one"><button type="button" class="edok" data-psort="' + id + '"' + (state.taking[it.id] ? " disabled" : "") + ">" + (state.taking[it.id] ? "Moving…" : "Move it") + "</button></div>";
     }
     var pages = pagesFor(state.posts, it.family), h = "";
-    if (!pages.length) return '<p class="edq">No ' + esc(familyWord(it.family)) + ' page yet.</p><button type="button" class="copybtn edwide" data-esub="setup">Add a page for ' + esc(familyWord(it.family)) + " first</button>";
+    if (!pages.length) return '<p class="edq">No ' + esc(familyWord(it.family)) + ' page yet.</p><button type="button" class="copybtn edwide" data-esub="pages">Add a page for ' + esc(familyWord(it.family)) + " first</button>";
     var pg = pageFor(state.posts, it), busy = state.taking[it.id];
     if (pages.length === 1) h += '<p class="edfor1">For <b>' + esc(pages[0].name) + "</b></p>";
     else h += '<label class="edfor">For<select data-ppage="' + id + '"><option value="">Pick the page</option>' + pages.map(function (x) {
@@ -1320,13 +1338,13 @@
     once("tracking").then(function (res) {
       if (res && res.s === 200 && res.j && Array.isArray(res.j.pages)) state.track = res.j;
       else if (!state.track || state.track.error) state.track = { error: (res && res.j && res.j.error) || "Couldn't read Posted." };
-      if (state.sub === "post" || state.sub === "today") { drawMain(); drawTop(); } else navBadges();
+      if (state.sub === "post") { drawMain(); drawTop(); } else { navBadges(); if (state.sub === "pages") pagesPatch(); }
     }, function () { if (!state.track) { state.track = { error: "No connection. Try again in a moment." }; if (state.sub === "post") drawMain(); } });
   }
   function mainHtml() {
     var ov = state.overview, s = state.sub;
-    if (s === "today") return todayHtml();
     if (s === "review") return reviewHtml();
+    if (s === "styles") return stylesHtml(state.setup, ov);
     if (s === "post") return state.post === "done" ? trackingHtml(state.track, true) : state.post === "waiting" ? waitingHtml() : readyHtml();
     if (s === "make") return '<div class="fmmake"><div id="fmMakeForm">' + makeHtml(ov) + '</div><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section></div>";
     return pagesHtml(state.setup, ov);
@@ -1335,7 +1353,7 @@
     var m = $("edMain");
     if (!m) return;
     m.innerHTML = mainHtml();
-    if (state.sub === "today" || state.sub === "pages") { var W = window.HQWorkspace; if (W && W.redraw) W.redraw(); }
+    if (state.sub === "review" || state.sub === "pages") { var W = window.HQWorkspace; if (W && W.redraw) W.redraw(); }
   }
   function drawJobs() { var j = $("edJobsBody"); if (j && state.sub === "make") j.innerHTML = jobsHtml(state.overview); }
   var PLATS = [["tiktok", "TikTok"], ["instagram", "Instagram"]];
@@ -1346,9 +1364,10 @@
   function checkLine(pg, t) {
     return PLATS.filter(function (x) { return pg[x[0]]; }).map(function (x) {
       var c = pg.checks && pg.checks[x[0]];
-      if (!c) return "Nobody has checked " + x[1] + " yet";
+      if (!c) return "No bot has checked " + x[1] + " yet";
       var when2 = c.day === t.today ? "today " + hm(c.at) : c.day === dayShift(t.today, -1) ? "yesterday" : dayWord(c.day);
-      return (c.bot || "A bot") + " checked " + x[1] + " " + when2 + ": " + (c.match === "exact" ? "matched a video" : c.match === "day" ? "the page posted" : "nothing posted");
+      /* 6 Dec 2026 (Pages fix round, persona): a name alone (Kevin, Steve) didn't say it was the bot checking the page */
+      return (c.bot ? "The bot " + c.bot : "A bot") + " checked " + x[1] + " " + when2 + ": " + (c.match === "exact" ? "matched a video" : c.match === "day" ? "the page posted" : "nothing posted");
     }).join(" · ");
   }
   var PICON = { posted: "✓", day: "◐", missing: "!", waiting: "·" };
@@ -1384,7 +1403,7 @@
     var tally = TALLY.filter(function (x) { return Number(c[x[0]]) > 0; });
     if (tally.length) h += '<div class="edtally">' + tally.map(function (x) { return '<span class="edtl s-' + x[0] + '"><b>' + esc(c[x[0]]) + "</b> " + x[1] + "</span>"; }).join("") + "</div>";
     var pages = t.pages || [];
-    if (!pages.length) return h + '<div class="wscard"><p>No pages yet. Add your first fan page in Set up.</p><button type="button" class="copybtn" data-esub="setup">Set up</button></div>';
+    if (!pages.length) return h + '<div class="wscard"><p>No pages yet. Add your first fan page in Pages.</p><button type="button" class="copybtn" data-esub="pages">Pages</button></div>';
     return h + pages.map(function (pg) {
       var warm = Array.isArray(pg.warming) ? pg.warming : [];
       var hand = PLATS.filter(function (x) { return pg[x[0]]; }).map(function (x) { return x[1] + " @" + esc(pg[x[0]]) + (warm.indexOf(x[0]) >= 0 ? " · " + x[1] + " not ready for posts yet" : ""); });
@@ -1403,8 +1422,9 @@
       if (res && res.s === 200 && res.j && Array.isArray(res.j.presets)) state.setup = res.j;
       else if (!state.setup || state.setup.error) state.setup = { error: (res && res.j && res.j.error) || "Couldn't read the styles and pages." };
       /* a form being typed in is never drawn again under the thumb */
-      if (state.sub === "pages" && !state.sf && !state.pf) drawMain();
-    }, function () { if (!state.setup) { state.setup = { error: "No connection. Try again in a moment." }; if (state.sub === "pages") drawMain(); } });
+      if ((state.sub === "pages" || state.sub === "styles") && !state.sf && !state.pf && !state.af && !state.rp) { drawMain(); drawTop(); }
+      else navBadges();
+    }, function () { if (!state.setup) { state.setup = { error: "No connection. Try again in a moment." }; if (state.sub === "pages" || state.sub === "styles") drawMain(); } });
   }
   function clampThr(v, dflt) { var n = parseInt(v, 10); return isNaN(n) ? (dflt == null ? 5 : dflt) : Math.max(0, Math.min(100, n)); }
   /* The style form's model: the family's edit styles only, and only the options the edit style shows (Make's own
@@ -1458,29 +1478,24 @@
     return { id: p.id, family: p.family, name: p.name, mood: f.mood, genre: f.genre, style: f.editStyle, look: lookOf(f.styles), caption: f.caption, couple: f.couple !== false, threshold: p.threshold };
   }
   function pageFromPage(p) { return { id: p.id, family: p.family, name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", warming: Array.isArray(p.warming) ? p.warming.slice() : [], runBy: p.runBy || "" }; }
-  function suActs(kind, x) {
-    var key = kind + ":" + x.id, id = esc(key);
-    if (x.retired) return '<div class="edacts one"><button type="button" class="copybtn" data-suback="' + id + '">Bring back</button></div>';
-    if (state.suArm === key) return '<p class="edq">' + (kind === "s" ? "Retire " + esc(x.name) + "? Make stops offering it; edits already in its bank can still be taken." : "Retire " + esc(x.name) + "? It stops getting edits; what it already took stays in Posted.") + "</p>" +
-      '<div class="edacts"><button type="button" class="fm-danger" data-suretireyes="' + id + '">Retire</button><button type="button" class="copybtn" data-suretireno="1">Keep it</button></div>';
-    /* 6 Dec 2026 (UI overhaul, review S2): Retire is not as loud as Edit (it asks first, then in red) */
-    return '<div class="edacts"><button type="button" class="copybtn" data-suedit="' + id + '">Edit</button><button type="button" class="fm-text" data-suretire="' + id + '">Retire</button></div>';
+  /* the save row: one label always; off with a hint until the form is complete */
+  function saveRow(label, missing) {
+    return (missing && !state.suBusy ? '<p class="ednote edsmall fmhint" id="edSuHint">' + esc(missing) + " to save.</p>" : '<p class="ednote edsmall fmhint" id="edSuHint" hidden></p>') +
+      '<div class="edacts"><button type="submit" class="edok"' + (state.suBusy || missing ? " disabled" : "") + ">" + esc(state.suBusy ? "Saving…" : label) + '</button><button type="button" class="fm-text" data-sucancel="1">Cancel</button></div>';
   }
-  function styleCard(p) {
-    var thr = Number(p.threshold) || 0;
-    return '<article class="edsucard' + (p.low ? " low" : "") + (p.retired ? " retired" : "") + '"><p class="edsuh"><b>' + esc(p.name) + "</b>" + (p.low ? '<i class="edlowpill">low</i>' : "") + "</p>" +
-      '<p class="edsul">' + esc(p.line || "") + '</p><p class="dmeta">' + esc(Number(p.ready) || 0) + " ready · " + (thr > 0 ? "Low under " + thr : "Never warns") + "</p>" + suActs("s", p) + "</article>";
-  }
-  function warmWord(p, pl) { return Array.isArray(p.warming) && p.warming.indexOf(pl) >= 0 ? " · not ready for posts yet" : ""; }
-  function pageCard(p, famLabel) {
-    return '<article class="edsucard' + (p.retired ? " retired" : "") + '"><p class="edsuh"><b>' + esc(p.name) + '</b><span class="edfamtag">' + esc(famLabel) + "</span></p>" +
-      '<p class="edsul">' + (p.tiktok ? "TikTok @" + esc(p.tiktok) + warmWord(p, "tiktok") : "No TikTok") + " · " + (p.instagram ? "Instagram @" + esc(p.instagram) + warmWord(p, "instagram") : "No Instagram") + "</p>" +
-      '<p class="dmeta">' + (p.runBy ? "Run by " + esc(p.runBy) : "Nobody named to run it") + "</p>" + suActs("p", p) + "</article>";
+  /* Retire, at the foot of Edit: asks first, in place */
+  function retireRow(kind, id, name) {
+    var key = kind + ":" + id;
+    if (state.suArm === key) return '<p class="edq">' + (kind === "s" ? "Retire " + esc(name) + "? Make stops offering it; edits already in its row in Post › Ready can still be taken." : "Retire " + esc(name) + "? It stops getting edits; what it already took stays in Post › Done.") + "</p>" +
+      '<div class="edacts"><button type="button" class="fm-danger" data-suretireyes="' + esc(key) + '">Retire</button><button type="button" class="copybtn" data-suretireno="1">Keep it</button></div>';
+    return '<button type="button" class="fm-text fm-dangertext" data-suretire="' + esc(key) + '">' + (kind === "s" ? "Retire this style" : "Retire this page") + "</button>";
   }
   function formErr() { return '<p class="ferr" id="edSuErr"' + (state.suErr ? ">" + esc(state.suErr) : " hidden>") + "</p>"; }
   function styleFormHtml(ov, su) {
     var sf = state.sf, m = styleModel(ov, su, sf), was = sf.id ? ((su.presets || []).filter(function (p) { return p.id === sf.id; })[0] || {}).name : "";
     var h = '<form class="wscard edsuform" id="edStyleForm" novalidate><h4>' + (sf.id ? "Edit " + esc(was || "the style") : "New " + esc(m.family.label || "") + " style") + "</h4>";
+    /* 6 Dec 2026 (Pages round, persona): a style has no song on purpose; it says so instead of looking like it's missing */
+    if (!m.noSong) h += '<p class="ednote edsmall">You pick the song each time you Make.</p>';
     h += '<label>Name<input name="sfname" maxlength="40" autocomplete="off" value="' + esc(sf.name || "") + '" placeholder="e.g. ' + esc((m.family.label || "Style") + " " + (((su.presets || []).filter(function (p) { return p.family === sf.family; }).length) + 1)) + '"></label>';
     if (!m.noSong) h += '<p class="edlab">Mood</p><div class="edtiles">' + m.moods.map(function (x) {
       return '<label class="edtile' + (x.key === m.mood ? " on" : "") + '">' + radio("sfmood", x.key, x.key === m.mood) + "<b>" + esc(x.label) + "</b>" + (x.hint ? "<small>" + esc(x.hint) + "</small>" : "") + "</label>";
@@ -1500,80 +1515,374 @@
     }
     h += '<p class="edlab">Low-stock warning</p><div class="edstep"><button type="button" class="edround" data-sfthr="-1" aria-label="One fewer">−</button><output class="ednum">' + m.threshold + '</output><button type="button" class="edround" data-sfthr="1" aria-label="One more">+</button></div>' +
       '<p class="ednote edsmall">' + (m.threshold ? "HQ warns when fewer than " + m.threshold + " are ready." : "Never warns.") + "</p>";
-    return h + formErr() + '<div class="edacts"><button type="submit" class="edok"' + (state.suBusy ? " disabled" : "") + ">" + esc(state.suBusy ? "Saving…" : m.missing || "Save style") + '</button><button type="button" class="copybtn" data-sucancel="1">Cancel</button></div></form>';
+    /* 6 Dec 2026 (Pages round): the button keeps its name ("Save style"), off with a hint line until the form is complete;
+       Retire is at the foot of Edit (it asks first) */
+    return h + formErr() + saveRow("Save style", m.missing) + (sf.id ? retireRow("s", sf.id, was) : "") + "</form>";
   }
   function pageFormHtml(su) {
     var pf = state.pf, fams = su.families || [], fam = fams.filter(function (f) { return f.key === pf.family; })[0] || {};
     var was = pf.id ? ((su.pages || []).filter(function (p) { return p.id === pf.id; })[0] || {}).name : "";
-    var h = '<form class="wscard edsuform" id="edPageForm" novalidate><h4>' + (pf.id ? "Edit " + esc(was || "the page") : "New page") + "</h4>";
+    var h = '<form class="wscard edsuform" id="edPageForm" novalidate>' + (pf.id ? "<h4>Edit " + esc(was || "the page") + "</h4>" : state.adding ? "" : "<h4>New page</h4>");
     /* 6 Dec 2026 (fix round): one plain word, "type", for what the code calls a family */
     if (!pf.id && fams.length > 1) h += '<p class="edlab">Type</p>' + seg("pffamily", fams.map(function (f) { return [f.key, f.label]; }), pf.family);
     else h += '<p class="dmeta">Type: <b>' + esc(fam.label || "") + "</b>" + (pf.id ? " (a page keeps its type)" : "") + "</p>";
     h += '<label>Page name<input name="pfname" maxlength="40" autocomplete="off" value="' + esc(pf.name || "") + '" placeholder="The page\'s name"></label>';
     /* 5 Dec 2026 (warming up): under each handle, "Still warming up: not posting here yet" */
     var warm = Array.isArray(pf.warming) ? pf.warming : [];
-    var wbox = function (pl) { return '<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_' + pl + '"' + (warm.indexOf(pl) >= 0 ? " checked" : "") + "><span>Still warming up: not posting here yet</span></label>"; };
+    var wbox = function (pl) { return '<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_' + pl + '"' + (warm.indexOf(pl) >= 0 ? " checked" : "") + "><span>Not ready for posts yet (no edits, no checks)</span></label>"; };
     h += '<label>TikTok handle<input name="pftiktok" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.tiktok || "") + '" placeholder="e.g. example_page"></label>' + wbox("tiktok");
     h += '<label>Instagram handle<input name="pfinstagram" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.instagram || "") + '" placeholder="e.g. example_page"></label>' + wbox("instagram");
-    h += '<p class="ednote edsmall">Leave one empty if the page isn\'t on that app. The same video goes to both, each with its own description. A handle still warming up gets no edits to post and isn\'t checked until you untick it.</p>';
-    h += '<label>Run by<input name="pfrunby" maxlength="40" autocomplete="off" list="edPosters" value="' + esc(pf.runBy || "") + '" placeholder="Luke"></label><datalist id="edPosters">' + ((su.posters || []).map(function (n) { return '<option value="' + esc(n) + '">'; }).join("")) + "</datalist>";
+    h += '<p class="ednote edsmall">The @ is optional. Leave one empty if the page isn\'t on that app. The same video goes to both, each with its own description. A handle not ready for posts yet gets no edits to post and isn\'t checked until you untick it.</p>';
+    /* 6 Dec 2026 (Pages round): Run by is a picker of the people who run pages (a name saved before stays offered) */
+    h += runByHtml("pfrunby", pf.runBy || "", teamNames(pf.runBy || ""));
     var b = pageBody(pf), missing = b.name.length < 2 ? "Name it" : "";
-    return h + formErr() + '<div class="edacts"><button type="submit" class="edok"' + (state.suBusy ? " disabled" : "") + ">" + esc(state.suBusy ? "Saving…" : missing || "Save page") + '</button><button type="button" class="copybtn" data-sucancel="1">Cancel</button></div></form>';
+    return h + formErr() + saveRow("Save page", missing) + (pf.id ? retireRow("p", pf.id, was) : "") + "</form>";
   }
   /* Set up's styles and pages (both, in that order), as Pages draws them */
   function setupHtml(su, ov) {
     if (!su) return '<p class="ednote">Loading…</p>';
     if (su.error) return '<p class="ednote edwarn">' + esc(su.error) + "</p>";
-    return suMsgHtml() + setupStylesHtml(su, ov) + setupPagesHtml(su);
+    return stylesHtml(su, ov) + pagesListHtml(su); /* 6 Dec 2026 (Pages round): Styles, then the Pages list */
   }
   function suMsgHtml() { return state.suMsg ? '<p class="ednote' + (state.suMsg.err ? " edwarn" : " edok2") + '" role="status">' + esc(state.suMsg.text) + "</p>" : ""; }
-  function setupStylesHtml(su, ov) {
-    var fams = su.families || [], presets = su.presets || [], h = "";
-    var busy = !!(state.sf || state.pf);
-    /* 6 Dec 2026 (UI overhaul, review S1): no second "Styles" title under the section's own; a family with no style yet
-       is one folded line (it took a heading, a sentence and a button each) */
-    h += '<section class="wscard edsu"><p class="ednote">A style is a saved set of Make\'s options. Make fills one style at a time, and its edits get their own row in Post › Ready.</p>';
-    fams.forEach(function (f) {
-      var live = presets.filter(function (p) { return p.family === f.key && !p.retired; }), old = presets.filter(function (p) { return p.family === f.key && p.retired; });
-      var forming = state.sf && state.sf.family === f.key;
-      if (!live.length && !old.length && !forming) {
-        h += '<details class="fold edfamempty"><summary>' + esc(f.label) + " · no style yet</summary>" + (busy ? "" : '<button type="button" class="copybtn edadd" data-sunew="s:' + esc(f.key) + '">+ New ' + esc(f.label) + " style</button>") + "</details>";
-        return;
-      }
-      h += '<h4 class="edfam">' + esc(f.label) + "</h4>";
-      if (state.sf && !state.sf.id && state.sf.family === f.key) h += styleFormHtml(ov, su);
-      h += live.map(function (p) { return state.sf && state.sf.id === p.id ? styleFormHtml(ov, su) : styleCard(p); }).join("");
-      if (!live.length && !(state.sf && state.sf.family === f.key)) h += '<p class="dnone">No ' + esc(f.label) + " style yet.</p>";
-      if (!busy) h += '<button type="button" class="copybtn edadd" data-sunew="s:' + esc(f.key) + '">+ New style</button>';
-      if (old.length) h += '<details class="fold edretired"><summary>Retired styles · ' + old.length + "</summary>" + old.map(styleCard).join("") + "</details>";
+  /* ---------- Pages and Styles (6 Dec 2026, Pages round; reviewer/REVIEW.md "## Pages round") ----------
+     Luke: "the accounts should be one and separate pages and styles". Pages is ONE list: the fan pages (banks/pages.json,
+     they get our edits) joined with the accounts recorded by hand or by the bots (ws/farm/accounts.json, the desk) on
+     platform + handle (no @, any case). Nothing is moved or copied between the two stores: the join is drawn here, so
+     the bots' log_growth, posting_check and post_seen work as before. A retired page claims nothing; a handle that
+     changed simply lets its old account show on its own; YouTube accounts and pages that only use our audio show as
+     "Recorded only". Styles is its own area. */
+  function normH(h) { return String(h == null ? "" : h).replace(/^@+/, "").trim().toLowerCase(); }
+  function wsData() { var W = window.HQWorkspace; var d = W && W.data ? W.data() : null; return d && d.workspace === "farm" ? d : null; }
+  /* pure: the rows of the Pages list (exported for the tests) */
+  function farmList(pages, accounts, posts, track, per) {
+    accounts = (accounts || []).filter(function (a) { return a && !a.retired; }); posts = posts || []; pages = pages || [];
+    var claimed = {}, rows = [];
+    var tpages = (track && Array.isArray(track.pages)) ? track.pages : [];
+    pages.filter(function (p) { return p && !p.retired; }).forEach(function (p) {
+      var acc = {}, ids = [];
+      PLATS.forEach(function (x) {
+        if (!p[x[0]]) return;
+        var a = accounts.filter(function (y) { return !claimed[y.id] && String(y.platform || "").toLowerCase() === x[0] && normH(y.handle) === normH(p[x[0]]); })[0];
+        if (a) { acc[x[0]] = a; claimed[a.id] = 1; ids.push(a.id); }
+      });
+      var mine = posts.filter(function (q) { return ids.indexOf(q.accountId) >= 0; });
+      rows.push(rowFacts({ kind: "page", key: "p:" + p.id, page: p, accounts: acc, posts: mine, per: per, track: tpages.filter(function (t) { return t.id === p.id; })[0] || null }));
     });
-    return h + "</section>";
+    accounts.filter(function (a) { return !claimed[a.id]; }).forEach(function (a) {
+      rows.push(rowFacts({ kind: "recorded", key: "a:" + a.id, account: a, accounts: {}, posts: posts.filter(function (q) { return q.accountId === a.id; }), per: per, track: null }));
+    });
+    var rank = { bad: 0, warn: 1, ok: 2, warm: 3, neu: 4 };
+    return rows.sort(function (a, b) { return rank[a.tone] - rank[b.tone] || a.title.toLowerCase().localeCompare(b.title.toLowerCase()); });
   }
-  function setupPagesHtml(su) {
-    var fams = su.families || [], pages = su.pages || [], h = "", busy = !!(state.sf || state.pf);
-    var label = function (k) { var f = fams.filter(function (x) { return x.key === k; })[0]; return f ? f.label : k; };
-    var livePg = pages.filter(function (p) { return !p.retired; }), oldPg = pages.filter(function (p) { return p.retired; });
-    h += '<section class="wscard edsu"><p class="ednote">One fan page: a TikTok and/or an Instagram account posting the same videos. A page only gets edits of its own type (Movie edits, Stock edits…). HQ checks each handle for the posts.</p>';
-    if (state.pf && !state.pf.id) h += pageFormHtml(su);
-    h += livePg.map(function (p) { return state.pf && state.pf.id === p.id ? pageFormHtml(su) : pageCard(p, label(p.family)); }).join("");
-    if (!livePg.length && !(state.pf && !state.pf.id)) h += '<p class="dnone">No page yet. Add your first one: its name and its handles.</p>';
-    if (!busy && fams.length) h += '<button type="button" class="copybtn edadd" data-sunew="p:' + esc(fams[0].key) + '">+ New page</button>';
-    if (oldPg.length) h += '<details class="fold edretired"><summary>Retired pages · ' + oldPg.length + "</summary>" + oldPg.map(function (p) { return pageCard(p, label(p.family)); }).join("") + "</details>";
-    return h + "</section>";
+  /* a row's status (one pill), its numbers and its title */
+  function rowFacts(r) {
+    var items = (r.track && r.track.items) || [];
+    r.posted = items.filter(function (i) { return i.state === "posted" || i.state === "day"; }).length;
+    /* 6 Dec 2026 (Pages re-review #7): waiting leaves out the overdue ones (they are said on their own) */
+    r.waiting = items.filter(function (i) { return (i.postState === "taken" || i.postState === "confirming") && i.state !== "missing"; }).length;
+    r.overdue = items.filter(function (i) { return i.state === "missing"; }).length;
+    var accs = r.kind === "page" ? Object.keys(r.accounts).map(function (k) { return r.accounts[k]; }) : [r.account];
+    /* (#3) the totals per account from the server (every post; the list it sends is the latest 40) */
+    if (r.per) { r.views = 0; r.recorded = 0; accs.forEach(function (a) { var x = r.per[a.id]; if (x) { r.views += Number(x.views) || 0; r.recorded += Number(x.posts) || 0; } }); }
+    else { r.views = r.posts.reduce(function (n, q) { return n + (Number(q.views) || 0); }, 0); r.recorded = r.posts.length; }
+    delete r.per;
+    var worst = accs.filter(function (a) { return a.status === "banned"; })[0] || accs.filter(function (a) { return a.status === "restricted"; })[0];
+    var paused = accs.filter(function (a) { return a.status === "paused"; })[0];
+    if (r.kind === "page") {
+      var p = r.page, live = PLATS.filter(function (x) { return p[x[0]]; }), warm = Array.isArray(p.warming) ? p.warming : [];
+      r.title = p.name || ("@" + (p.tiktok || p.instagram || ""));
+      r.runBy = p.runBy || (accs[0] && accs[0].owner) || "";
+      if (worst) { r.tone = "bad"; r.pill = worst.status === "banned" ? "Banned" : "Restricted"; }
+      else if (r.overdue) { r.tone = "bad"; r.pill = "Overdue " + r.overdue; }
+      else if (paused) { r.tone = "warn"; r.pill = "Paused"; }
+      else if (live.length && live.every(function (x) { return warm.indexOf(x[0]) >= 0; })) { r.tone = "warm"; r.pill = "Warming up"; }
+      else if (!live.length) { r.tone = "neu"; r.pill = "No handle yet"; }
+      else { r.tone = "ok"; r.pill = "Posting"; }
+    } else {
+      var a = r.account;
+      r.title = "@" + a.handle; r.runBy = a.owner || "";
+      if (worst) { r.tone = "bad"; r.pill = worst.status === "banned" ? "Banned" : "Restricted"; }
+      else if (paused) { r.tone = "warn"; r.pill = "Paused"; }
+      else { r.tone = "neu"; r.pill = "Track only"; } /* 6 Dec 2026 (Pages fix round): one name, as in + Add a page */
+    }
+    return r;
   }
-  /* Pages (6 Dec 2026, UI overhaul): the fan pages and the styles (Set up), the numbers (the Farm side's, and How it's
-     learning), what was recorded by hand (the Farm side's accounts and posts, with their forms), the team, the login, and
-     the note that Farm accounts are kept apart. js/hq-workspaces.js fills #fmFarmNums and #fmFarmHand. */
+  function pagesRows() { var su = state.setup, d = wsData(); return farmList(su && !su.error ? su.pages : [], d ? d.accounts : [], d ? d.posts : [], state.track && !state.track.error ? state.track : null, d && d.rollups ? d.rollups.perAccount : null); }
+  function needsLook(rows) { return rows.filter(function (r) { return r.tone === "bad" || r.tone === "warn"; }).length; }
+  function pagesHead() {
+    if (!state.setup || state.setup.error) return "";
+    var rows = pagesRows(), n = needsLook(rows);
+    return plural(rows.length, "page", "pages") + " · " + (n ? n + (n === 1 ? " needs a look" : " need a look") : "all fine");
+  }
+  function plural(n, one, many) { return fmtN(n) + " " + (Number(n) === 1 ? one : many); }
+  function fmtN(n) { var x = Number(n) || 0; try { return x.toLocaleString("en-GB"); } catch (e) { return String(x); } }
+  /* "2026-11-01" -> "1 Nov" (the year only when it isn't this one) */
+  function shortDay(day) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day || ""));
+    if (!m) return String(day || "");
+    return Number(m[3]) + " " + MONTHS[Number(m[2]) - 1] + (Number(m[1]) !== new Date().getFullYear() ? " " + m[1] : "");
+  }
+  var PLAT_WORD = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" };
+  /* one chip per platform, with a health dot */
+  function chipHtml(pl, handle, acc, warm, check) {
+    var tone = "neu", word = "";
+    if (acc && (acc.status === "banned" || acc.status === "restricted")) { tone = "bad"; word = acc.status; }
+    else if (warm) { tone = "warn"; word = "not ready for posts yet"; }
+    /* 6 Dec 2026 (Pages fix round): the state word sits on its own line in the chip (it wrapped mid-handle) */
+    else if (acc && acc.status === "paused") { tone = "warn"; word = "paused"; }
+    else if (check || (acc && acc.status === "active")) tone = "ok";
+    return '<span class="fmchip' + (word ? " fmchip2" : "") + '"><i class="fmhd s-' + tone + '" aria-hidden="true"></i>' + esc(PLAT_WORD[pl] || pl) + " @" + esc(handle) + (word ? ' <em class="s-' + tone + '">' + esc(word) + "</em>" : "") + "</span>";
+  }
+  function rowChips(r) {
+    if (r.kind === "recorded") { var a = r.account, pl = String(a.platform || "").toLowerCase(); return chipHtml(pl, a.handle, a, false, null); }
+    var p = r.page, warm = Array.isArray(p.warming) ? p.warming : [];
+    var h = PLATS.filter(function (x) { return p[x[0]]; }).map(function (x) { return chipHtml(x[0], p[x[0]], r.accounts[x[0]], warm.indexOf(x[0]) >= 0, r.track && r.track.checks && r.track.checks[x[0]]); }).join("");
+    return h || '<span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"></i>No handle yet</span>';
+  }
+  /* 6 Dec 2026 (Pages fix round, persona): two kinds of numbers, said apart: our edits (taken in Post, seen posted by the
+     bots) and the posts recorded by hand or in the bots' growth notes */
+  function rowMeta(r) {
+    var tag = r.kind === "page" ? famLabelOf(r.page.family) : "", top = [];
+    if (tag) top.push(esc(tag));
+    if (r.runBy) top.push("Run by " + esc(r.runBy));
+    var h = top.length ? '<p class="dmeta">' + top.join(" · ") + "</p>" : "";
+    var ed = [];
+    if (r.posted) ed.push(fmtN(r.posted) + " posted");
+    if (r.waiting) ed.push(fmtN(r.waiting) + " waiting");
+    if (r.overdue) ed.push(fmtN(r.overdue) + " overdue");
+    if (ed.length) h += '<p class="dmeta">Our edits, last ' + esc((state.track && state.track.days) || 30) + " days: " + ed.join(" · ") + "</p>";
+    if (r.recorded) h += '<p class="dmeta">Recorded by hand: ' + esc(plural(r.recorded, "post", "posts")) + " · " + esc(plural(r.views, "view", "views")) + "</p>";
+    return h;
+  }
+  function famLabelOf(k) { var f = ((state.setup && state.setup.families) || []).filter(function (x) { return x.key === k; })[0]; return f ? f.label : ""; }
+  function pageRowHtml(r) {
+    if (r.kind === "page" && state.pf && state.pf.id === r.page.id) return pageFormHtml(state.setup);
+    if (r.kind === "recorded" && state.af && state.af.id === r.account.id) return accFormHtml();
+    var open = !!state.pgOpen[r.key], key = esc(r.key), flash = state.pgFlash === r.key ? " fmflash" : "";
+    var pill = { ok: "s-ok", bad: "s-bad", warn: "s-warn", warm: "s-neu", neu: "s-neu" }[r.tone];
+    /* 6 Dec 2026 (Pages fix round): the type moved to the meta line, so the pill stays beside the name on a phone */
+    return '<article class="fmpage t-' + r.tone + flash + '" id="pg-' + key.replace(/[^a-zA-Z0-9_-]/g, "_") + '"><p class="fmpgh"><b>' + esc(r.title) + "</b>" + '<span class="fmpill ' + pill + '">' + esc(r.pill) + "</span></p>" +
+      '<p class="fmchips">' + rowChips(r) + "</p>" + rowMeta(r) +
+      '<div class="edacts"><button type="button" class="copybtn" data-pgopen="' + key + '" aria-expanded="' + open + '">' + (open ? "Hide details" : "Details") + '</button><button type="button" class="copybtn" data-pgedit="' + key + '">Edit</button></div>' +
+      (open ? detailsHtml(r) : "") + "</article>";
+  }
+  function detailsHtml(r) {
+    var h = '<div class="fmdet">', t = state.track;
+    if (r.kind === "page" && r.track && t) { var cl = checkLine(r.track, t); if (cl) h += '<p class="edsmall">' + esc(cl) + ".</p>"; }
+    var accs = r.kind === "page" ? Object.keys(r.accounts).map(function (k) { return r.accounts[k]; }) : [r.account];
+    /* 6 Dec 2026 (Pages re-review #5): a fan page's handle with no account row yet gets the same Health select; picking
+       one records the account with that health */
+    if (r.kind === "page") PLATS.forEach(function (x) {
+      if (!r.page[x[0]] || r.accounts[x[0]]) return;
+      h += '<p class="edsmall"><b>' + esc(x[1]) + " @" + esc(r.page[x[0]]) + '</b></p><label class="fmhealth">Health<select data-pghealthnew="' + esc(x[1] + "|" + r.page[x[0]] + "|" + (r.runBy || "")) + '">' + ["active", "paused", "restricted", "banned"].map(function (s2) { return "<option>" + s2 + "</option>"; }).join("") + "</select></label>";
+    });
+    accs.forEach(function (a) {
+      var facts = [a.niche ? esc(a.niche) : "", (a.songs || []).length ? "songs: " + esc(a.songs.join(", ")) : "", a.created ? "since " + esc(shortDay(a.created)) : ""].filter(Boolean).join(" · ");
+      h += '<p class="edsmall"><b>' + esc(PLAT_WORD[String(a.platform).toLowerCase()] || a.platform) + " @" + esc(a.handle) + "</b>" + (facts ? " · " + facts : "") + "</p>" +
+        '<label class="fmhealth">Health<select data-pghealth="' + esc(a.id) + '">' + ["active", "paused", "restricted", "banned"].map(function (s) { return "<option" + (a.status === s ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></label>";
+    });
+    var ps = r.posts.slice(0, 5);
+    h += '<p class="edlab fmreclab">Posts recorded by hand</p>';
+    h += ps.length ? '<ul class="edrows">' + ps.map(function (q) {
+      return "<li><span>" + esc(PLAT_WORD[String(q.platform).toLowerCase()] || q.platform) + " · " + esc(shortDay(q.date)) + " · " + esc(q.song || "") + (q.contentType ? " · " + esc(q.contentType) : "") + "</span><b>" + (q.views == null ? "views not read" : esc(plural(q.views, "view", "views"))) + "</b></li>";
+    }).join("") + "</ul>" : '<p class="dnone">None recorded by hand yet.' + (r.kind === "page" && (r.posted || r.waiting) ? " Our edits it posted are counted above and listed in Post › Done." : "") + "</p>";
+    h += state.rp && state.rp.key === r.key ? postFormHtml(r) : '<button type="button" class="fm-text" data-pgpost="' + esc(r.key) + '">+ Record a post</button>';
+    if (r.kind === "page") h += '<button type="button" class="fm-text" data-farea="post" data-fpost="done">See its edits in Post › Done ›</button>';
+    else if (/^(tiktok|instagram)$/i.test(r.account.platform)) h += '<p class="edsmall">Doesn\'t get our edits.</p><button type="button" class="copybtn" data-pggive="' + esc(r.account.id) + '">Give it our edits</button>';
+    return h + "</div>";
+  }
+  /* Record a post, from a card: the platform is one of the card's handles; create:true makes the account row for a fan
+     page's handle that has none yet */
+  function postFormHtml(r) {
+    var hs = r.kind === "page" ? PLATS.filter(function (x) { return r.page[x[0]]; }).map(function (x) { return [x[1], r.page[x[0]]]; }) : [[r.account.platform, r.account.handle]];
+    var songs = ((state.overview && state.overview.songs) || []).map(function (s) { return s.title; });
+    var f = function (label, name, type, ph, val) { return "<label>" + esc(label) + '<input name="' + name + '" type="' + (type || "text") + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : "") + (val ? ' value="' + esc(val) + '"' : "") + (type === "text" && /views|likes|shares|saves|follows/.test(name) ? ' inputmode="numeric"' : "") + "></label>"; };
+    return '<form class="edsuform fmpostform" id="fmPostForm" data-key="' + esc(r.key) + '" novalidate><h4>Record a post</h4>' +
+      '<label>Account<select name="acct">' + hs.map(function (x, i) { return '<option value="' + i + '">' + esc(x[0]) + " @" + esc(x[1]) + "</option>"; }).join("") + "</select></label>" +
+      f("Date", "date", "date", "", localDay()) +
+      '<label>Song<input name="song" list="fmSongs" placeholder="which of our songs"></label><datalist id="fmSongs">' + songs.map(function (t) { return '<option value="' + esc(t) + '">'; }).join("") + "</datalist>" +
+      f("Content type", "contentType", "text", "clip, photo, duet") + '<div class="fmgrid2">' + f("Views", "views", "text") + f("Likes", "likes", "text") + f("Shares", "shares", "text") + f("Saves", "saves", "text") + f("Follows", "follows", "text") + "</div>" +
+      f("Link", "link", "url", "https://") + '<p class="ferr" id="fmPostErr"' + (state.rp.err ? ">" + esc(state.rp.err) : " hidden>") + "</p>" +
+      '<div class="edacts"><button type="submit" class="edok"' + (state.rp.busy ? " disabled" : "") + ">" + (state.rp.busy ? "Saving…" : "Save post") + '</button><button type="button" class="fm-text" data-pgpostno="1">Cancel</button></div></form>';
+  }
+  /* the device's own day (toISOString is the UTC day: tomorrow, late in the evening in Brazil) */
+  function localDay() { var d = new Date(), z = function (n) { return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); }
+  /* Track only: an account recorded by hand (add_account), or one being corrected (update_account) */
+  function accFormHtml() {
+    var af = state.af, team = teamNames(af.owner);
+    var h = '<form class="wscard edsuform" id="fmAccForm" novalidate>' + (af.id ? "<h4>Edit @" + esc(af.handle) + "</h4>" : "");
+    if (!af.id) h += '<label>Platform<select name="afplatform">' + ["TikTok", "Instagram", "YouTube"].map(function (p) { return "<option" + (af.platform === p ? " selected" : "") + ">" + p + "</option>"; }).join("") + "</select></label>" +
+      '<label>Handle<input name="afhandle" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(af.handle || "") + '" placeholder="e.g. example_page"></label><p class="ednote edsmall">The @ is optional.</p>';
+    h += '<label>Niche<input name="afniche" maxlength="80" value="' + esc(af.niche || "") + '" placeholder="what it posts"></label>' +
+      '<label>Songs<input name="afsongs" maxlength="200" value="' + esc(af.songs || "") + '" placeholder="our songs, separated by commas"></label>' +
+      runByHtml("afowner", af.owner, team) +
+      '<label>Health<select name="afstatus">' + ["active", "paused", "restricted", "banned"].map(function (s) { return "<option" + ((af.status || "active") === s ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></label>";
+    if (!af.id) { var d = wsData(); h += '<p class="ednote edsmall">' + esc((d && d.recording) || "This only records a page that already exists.") + "</p>"; }
+    var ok = af.id || normH(af.handle).length >= 2;
+    h += '<p class="ferr" id="fmAccErr"' + (af.err ? ">" + esc(af.err) : " hidden>") + "</p>" + (ok ? "" : '<p class="ednote edsmall fmhint">Type the handle to save.</p>') +
+      '<div class="edacts"><button type="submit" class="edok"' + (af.busy || !ok ? " disabled" : "") + ">" + (af.busy ? "Saving…" : "Save page") + '</button><button type="button" class="fm-text" data-sucancel="1">Cancel</button></div>';
+    if (af.id) h += state.accArm === af.id ? '<p class="edq">Stop tracking @' + esc(af.handle) + "? Its posts stay; it leaves the numbers.</p><div class=\"edacts\"><button type=\"button\" class=\"fm-danger\" data-accretireyes=\"" + esc(af.id) + '">Stop tracking</button><button type="button" class="copybtn" data-accretireno="1">Keep it</button></div>'
+      : '<button type="button" class="fm-text fm-dangertext" data-accretire="' + esc(af.id) + '">Stop tracking</button>';
+    return h + "</form>";
+  }
+  /* Run by: a picker of the people who run pages (HQ's posters), keeping a name already saved that isn't one of them */
+  /* 6 Dec 2026 (Pages fix round, persona): ONE list of who runs pages: HQ's posters, everyone a page is run by and every
+     tracked account's owner. Team shows it and Run by offers it. */
+  function teamNames(cur) {
+    var su = state.setup || {}, d = wsData(), names = [];
+    var add = function (n) { n = String(n || "").trim(); if (n && names.indexOf(n) < 0) names.push(n); };
+    (su.posters || []).forEach(add);
+    (su.pages || []).filter(function (p) { return !p.retired; }).forEach(function (p) { add(p.runBy); });
+    (d ? d.accounts || [] : []).filter(function (a) { return !a.retired; }).forEach(function (a) { add(a.owner); });
+    add(cur);
+    return names;
+  }
+  function runByHtml(name, cur, names) {
+    if (!names.length) return '<label>Run by<input name="' + name + '" maxlength="40" value="' + esc(cur || "") + '"></label>';
+    return '<label>Run by<select name="' + name + '"><option value="">Nobody yet</option>' + names.map(function (n) { return '<option' + (n === cur ? " selected" : "") + ">" + esc(n) + "</option>"; }).join("") + "</select></label>";
+  }
+  function pagesListHtml(su) {
+    var rows = pagesRows(), h = "";
+    if (state.adding) h += addFormHtml(su);
+    else h += '<button type="button" class="' + (rows.length ? "copybtn" : "sendbtn") + ' fmadd" data-pgadd="1">+ Add a page</button>';
+    if (!rows.length && !state.adding) h += '<p class="dnone">No pages yet. Add one: a page that gets our edits, or one you only track.</p>';
+    h += rows.map(pageRowHtml).join("");
+    var oldPg = (su.pages || []).filter(function (p) { return p.retired; }), d = wsData(), oldAcc = d ? (d.accounts || []).filter(function (a) { return a.retired; }) : [];
+    if (oldPg.length || oldAcc.length) h += '<details class="fold edretired"><summary>Retired · ' + (oldPg.length + oldAcc.length) + "</summary>" +
+      oldPg.map(function (p) { return '<p class="fmrow"><span>' + esc(p.name) + ' <small class="dmeta">' + esc(famLabelOf(p.family)) + '</small></span><button type="button" class="copybtn" data-suback="p:' + esc(p.id) + '">Bring back</button></p>'; }).join("") +
+      oldAcc.map(function (a) { return '<p class="fmrow"><span>@' + esc(a.handle) + ' <small class="dmeta">' + esc(a.platform) + '</small></span><button type="button" class="copybtn" data-accback="' + esc(a.id) + '">Bring back</button></p>'; }).join("") + "</details>";
+    return h;
+  }
+  /* + Add a page: "Gets our edits" (a fan page, Set up's page form) or "Track only" (an account recorded by hand) */
+  function addFormHtml(su) {
+    var mode = state.adding;
+    /* 6 Dec 2026 (Pages fix round, persona): the choice under the New page heading, one line each */
+    var h = '<div class="fmaddbox"><h4>New page</h4><div class="edseg fmaddseg" role="radiogroup" aria-label="What kind of page">' + [["edits", "Gets our edits"], ["track", "Track only"]].map(function (x) {
+      return '<button type="button" class="' + (mode === x[0] ? "on" : "") + '" data-pgaddmode="' + x[0] + '" aria-pressed="' + (mode === x[0]) + '">' + x[1] + "</button>";
+    }).join("") + '</div><p class="edsmall fmaddwhy"><b>Gets our edits:</b> HQ hands it edits to post and the bots check it posted them.<br><b>Track only:</b> just its numbers, recorded by hand or by the bots; no edits from HQ.</p>';
+    if (mode === "edits") h += pageFormHtml(su) + '<p class="ednote edsmall">Already tracked? Its numbers join this page by handle.</p>';
+    else h += accFormHtml();
+    return h + "</div>";
+  }
   function pagesHtml(su, ov) {
     var h = suMsgHtml();
     var body = function (f) { return !su ? '<p class="ednote">Loading…</p>' : su.error ? '<p class="ednote edwarn">' + esc(su.error) + "</p>" : f(); };
-    h += '<section class="fmsec" id="fmPagesList"><h2 class="t-lbl">Fan pages</h2>' + body(function () { return setupPagesHtml(su); }) + "</section>";
-    h += '<section class="fmsec" id="fmStyles"><h2 class="t-lbl">Styles</h2>' + body(function () { return setupStylesHtml(su, ov); }) + "</section>";
-    h += '<section class="fmsec" id="fmNumbers"><h2 class="t-lbl">Numbers</h2><div id="fmFarmNums"></div><div id="edLearn">' + learnHtml() + "</div></section>";
-    h += '<section class="fmsec" id="fmHand"><h2 class="t-lbl">Recorded by hand</h2><div id="fmFarmHand"><p class="ednote">Loading…</p></div></section>';
+    h += '<section class="fmsec" id="fmPagesList">' + body(function () { return pagesListHtml(su); }) + "</section>";
+    h += '<section class="fmsec" id="fmNumbers"><h2 class="t-lbl">Numbers</h2><div id="fmFarmNums">' + numbersHtml() + "</div></section>";
+    h += '<section class="fmsec" id="fmTeam"><div id="fmFarmTeam">' + teamHtml() + "</div></section>";
     h += accountHtml();
-    h += '<p class="fmfoot">Farm accounts are kept separate from the official BADSCANDAL accounts and ad accounts.</p>';
+    h += '<p class="fmfoot">Social Farm pages are kept separate from the official BADSCANDAL accounts and ad accounts.</p>';
     return h;
+  }
+  function numbersHtml() {
+    var d = wsData();
+    if (!d) return '<p class="ednote">Loading…</p>';
+    var rows = pagesRows(), nm = d.numbers || {}, roll = d.rollups || {};
+    var songs = (roll.viewsPerSong || []).map(function (s) { return "<li><span>" + esc(s.song) + "</span><b>" + esc(plural(s.views, "view", "views")) + "</b></li>"; }).join("");
+    return '<p class="fmbig">' + esc(plural(rows.length, "page", "pages")) + " · " + esc(plural(nm.posts, "post", "posts")) + " recorded · " + esc(plural(nm.views, "view", "views")) + "</p>" +
+      '<p class="dmeta">Posts recorded by hand or by the bots\' growth notes. The edits the bots saw posted are on each page.</p>' +
+      (songs ? '<details class="fold"><summary>Views per song</summary><ul class="edrows">' + songs + "</ul></details>" : "") + tapsHtml();
+  }
+  /* 6 Dec 2026 (Pages fix round, persona): Spotify taps per page live with the numbers (they were in How it's learning).
+     A bio link names a page that isn't on the list: said so */
+  function tapsHtml() {
+    var sc = state.scores;
+    if (!sc || sc.error || !Array.isArray(sc.pages)) return "";
+    var su = state.setup || {}, d = wsData(), known = [];
+    (su.pages || []).filter(function (p) { return !p.retired; }).forEach(function (p) { known.push(normH(p.tiktok), normH(p.instagram), normH(p.name)); });
+    (d ? d.accounts || [] : []).filter(function (a) { return !a.retired; }).forEach(function (a) { known.push(normH(a.handle)); });
+    var rows = sc.pages.map(function (p) { var on = known.indexOf(normH(p.page)) >= 0; return "<li><span>" + esc(p.page) + (on ? "" : ' <small class="dmeta">not on the farm list</small>') + "</span><b>" + esc(plural(p.taps, "tap", "taps")) + "</b><i>" + esc(plural(p.visits, "visit", "visits")) + "</i></li>"; }).join("");
+    return '<details class="fold"><summary>Spotify taps per page</summary>' + (rows ? '<ul class="edrows">' + rows + '</ul><p class="dmeta">Last 30 days, people only, from each page\'s bio link.</p>'
+      : '<p class="dnone">No taps from farm pages yet. Each page\'s bio link is badscandal.com/&lt;song&gt;?utm_source=edits&amp;utm_content=&lt;page&gt;.</p>') + "</details>";
+  }
+  /* Team: who runs pages (the names Run by offers) and who records them (the bots). People, the logins, is under Your
+     login (admins only). */
+  function teamHtml() {
+    var d = wsData(), names = teamNames(""), bots = d ? (d.team || []) : [];
+    var runs = function (n) { return pagesRows().filter(function (r) { return r.runBy === n; }).length; };
+    return '<details class="fold"><summary>Team: who runs pages · ' + names.length + "</summary>" +
+      (names.length ? '<ul class="edrows">' + names.map(function (n) { var k = runs(n); return "<li><span><b>" + esc(n) + "</b></span><i>" + (k ? esc(plural(k, "page", "pages")) : "no page yet") + "</i></li>"; }).join("") + "</ul>" : '<p class="dnone">Nobody yet.</p>') +
+      '<p class="dmeta">Run by offers these names.</p>' +
+      (bots.length ? '<p class="edlab">The bots that check and record pages</p><ul class="edrows">' + bots.map(function (t) { return "<li><span><b>" + esc(t.name) + "</b></span><i>" + esc(t.role) + "</i></li>"; }).join("") + "</ul>" : "") + "</details>";
+  }
+  /* the workspace answer landed (js/hq-workspaces.js): the list, the numbers, the team and the badges follow */
+  function pagesPatch() {
+    navBadges();
+    if (state.sub !== "pages") return;
+    var hd = $("fmPagesHead"); if (hd) hd.textContent = pagesHead();
+    if (state.pf || state.af || state.rp || state.adding) { var n = $("fmFarmNums"); if (n) n.innerHTML = numbersHtml(); return; }
+    var l = $("fmPagesList"), su = state.setup;
+    if (l && su && !su.error) l.innerHTML = pagesListHtml(su);
+    var nn = $("fmFarmNums"); if (nn) nn.innerHTML = numbersHtml();
+    var tm = $("fmFarmTeam"); if (tm) tm.innerHTML = teamHtml();
+  }
+  /* desk writes for the recorded accounts (POST /api/staff/workspace); the answer is read again after */
+  function deskAct(body) {
+    if (sample()) return Promise.resolve({ s: 0, j: { error: "Sample: nothing is saved." } });
+    var b = { workspace: "farm" }; Object.keys(body).forEach(function (k) { b[k] = body[k]; });
+    var send = window.HQ && window.HQ.postJSON ? window.HQ.postJSON("/api/staff/workspace", b) : Promise.resolve({ s: 0, j: {} });
+    return send.then(function (res) {
+      if (res && res.s === 200 && res.j && !res.j.error) { var W = window.HQWorkspace; if (W && W.reload) W.reload(); }
+      return res;
+    }, function () { return { s: 0, j: { error: "No connection. Nothing changed." } }; });
+  }
+
+  /* ---------- Styles (its own area) ---------- */
+  function stylesHead() {
+    var su = state.setup;
+    if (!su || su.error) return "";
+    var live = (su.presets || []).filter(function (p) { return !p.retired; }), low = live.filter(function (p) { return p.low; }).length;
+    return plural(live.length, "style", "styles") + " · " + (low ? low + " low" : "all stocked");
+  }
+  function stylesHtml(su, ov) {
+    var h = suMsgHtml();
+    if (!su) return h + '<p class="ednote">Loading…</p>';
+    if (su.error) return h + '<p class="ednote edwarn">' + esc(su.error) + "</p>";
+    var fams = su.families || [], presets = su.presets || [], busy = !!state.sf;
+    var any = presets.some(function (p) { return !p.retired; });
+    if (!any && !state.sf) h += '<p class="dnone">No styles yet. A style is a saved set of Make\'s options; Make fills one at a time and its edits get their own row in Post › Ready.</p>';
+    var old = presets.filter(function (p) { return p.retired; });
+    fams.forEach(function (f) {
+      var live = presets.filter(function (p) { return p.family === f.key && !p.retired; }).sort(function (a, b) { return (b.low ? 1 : 0) - (a.low ? 1 : 0); });
+      var forming = state.sf && !state.sf.id && state.sf.family === f.key;
+      if (!live.length && !forming) {
+        h += '<p class="fmemptyrow"><span>' + esc(f.label) + ": no style yet</span>" + (busy ? "" : '<button type="button" class="fm-text" data-sunew="s:' + esc(f.key) + '">+ Add</button>') + "</p>";
+        return;
+      }
+      h += '<section class="fmsec fmfam"><h2 class="t-lbl">' + esc(f.label) + '</h2><div class="fmstylegrid">';
+      if (forming) h += styleFormHtml(ov, su);
+      h += live.map(function (p) { return state.sf && state.sf.id === p.id ? styleFormHtml(ov, su) : styleCard(p); }).join("");
+      h += "</div>" + (busy ? "" : '<button type="button" class="fm-text" data-sunew="s:' + esc(f.key) + '">+ New ' + esc(f.label) + " style</button>") + "</section>";
+    });
+    if (old.length) h += '<details class="fold edretired"><summary>Retired styles · ' + old.length + "</summary>" + old.map(function (p) { return '<p class="fmrow"><span>' + esc(p.name) + '</span><button type="button" class="copybtn" data-suback="s:' + esc(p.id) + '">Bring back</button></p>'; }).join("") + "</details>";
+    h += '<section class="fmsec" id="fmLearnSec"><div id="edLearn">' + learnHtml() + "</div></section>";
+    return h;
+  }
+  /* a style card: name (+ low), what it is, a stock meter, Make more, and the low-stock number changed right here */
+  function styleCard(p) {
+    var thr = Number(p.threshold) || 0, ready = Number(p.ready) || 0, busy = state.thrBusy === p.id;
+    var fill = Math.max(0, Math.min(100, Math.round(100 * ready / Math.max(1, thr ? thr * 2 : Math.max(ready, 10)))));
+    var tone = ready === 0 && thr ? "bad" : p.low ? "warn" : "ok";
+    return '<article class="fmstyle t-' + (p.low ? "warn" : "ok") + '" id="st-' + esc(p.id) + '"><p class="fmpgh"><b>' + esc(p.name) + "</b>" + (p.low ? '<span class="fmpill s-warn">low</span>' : "") + "</p>" +
+      '<p class="edsul">' + esc(p.line || "") + "</p>" +
+      '<div class="fmmeter s-' + tone + '" role="img" aria-label="' + esc(ready) + ' ready"><i style="width:' + fill + '%"></i></div>' +
+      '<div class="fmstock"><span><b>' + esc(fmtN(ready)) + " ready</b> · " + (thr ? "warns under" : "never warns") + "</span>" +
+      '<span class="fmthr"><button type="button" class="edround" data-sthr="' + esc(p.id) + '|-1" aria-label="Warn at one fewer"' + (busy || thr <= 0 ? " disabled" : "") + '>−</button><output aria-live="polite">' + esc(thr) + '</output><button type="button" class="edround" data-sthr="' + esc(p.id) + '|1" aria-label="Warn at one more"' + (busy ? " disabled" : "") + ">+</button></span></div>" +
+      '<div class="edacts"><button type="button" class="' + (p.low ? "edok" : "copybtn") + '" data-elowmake="' + esc(p.id) + '">Make more</button><button type="button" class="copybtn" data-suedit="s:' + esc(p.id) + '">Edit</button></div></article>';
+  }
+  /* the low-stock number, saved on its own: the style as it is with the new number (POST presets) */
+  function setThreshold(id, delta) {
+    var su = state.setup, p = su && (su.presets || []).filter(function (x) { return x.id === id; })[0];
+    if (!p || state.thrBusy) return Promise.resolve(false);
+    var thr = clampThr((Number(p.threshold) || 0) + delta, 5);
+    if (sample()) { p.threshold = thr; p.low = thr > 0 && (Number(p.ready) || 0) < thr; state.suMsg = { text: "Sample: changed here only, nothing is saved." }; drawMain(); return Promise.resolve(false); }
+    state.thrBusy = id; drawMain();
+    return post("presets", { id: p.id, family: p.family, name: p.name, fields: p.fields, threshold: thr }).then(function (res) {
+      state.thrBusy = "";
+      if (res && res.s === 200 && res.j && res.j.ok) { p.threshold = thr; p.low = thr > 0 && (Number(p.ready) || 0) < thr; state.suMsg = { text: p.name + " warns under " + thr + " now." }; drawMain(); afterSetup(); return true; }
+      state.suMsg = { err: true, text: (res && res.j && res.j.error) || "Couldn't save that. Nothing changed." }; drawMain(); return false;
+    }, function () { state.thrBusy = ""; state.suMsg = { err: true, text: "No connection. Nothing changed." }; drawMain(); return false; });
   }
   /* 6 Dec 2026 (Social Farm UI overhaul): the header's Sources button (where "Logged in as" and Log out live) is hidden in
      the Farm, so who is logged in, People (admins) and Log out are here. The buttons press the header's own. */
@@ -1581,7 +1890,7 @@
   function accountHtml() {
     var m = me(), who = (m && m.name) || poster();
     return '<section class="fmaccount" id="fmAccount" aria-label="Your login"><p class="fmwho">' + (who ? "Logged in as <b>" + esc(who) + "</b>" : "Logged in") + "</p>" +
-      '<div class="fmacts">' + (m && m.role === "admin" ? '<button type="button" class="copybtn" data-fmpeople="1">People</button>' : "") + '<button type="button" class="copybtn" data-fmlogout="1">Log out</button></div></section>';
+      '<div class="fmacts">' + (m && m.role === "admin" ? '<button type="button" class="copybtn" data-fmpeople="1">Who can log in to HQ</button>' : "") + '<button type="button" class="copybtn" data-fmlogout="1">Log out</button></div></section>';
   }
   function askMe() {
     if (me() || state.meAsked || !(window.HQ && window.HQ.getJSON)) return;
@@ -1597,7 +1906,7 @@
     once("overview").then(function (res) { if (res && res.s === 200 && res.j && !res.j.error) { state.overview = res.j; var top = $("edTop"); if (top) top.innerHTML = topHtml(); } }, function () {});
     loadPosts();
   }
-  function setupDone(text) { state.sf = null; state.pf = null; state.suErr = ""; state.suArm = ""; state.suMsg = { text: text }; drawMain(); afterSetup(); }
+  function setupDone(text) { state.sf = null; state.pf = null; state.af = null; state.adding = ""; state.suErr = ""; state.suArm = ""; state.suMsg = { text: text }; drawMain(); afterSetup(); }
   function saveForm(kind) {
     var ov = state.overview, su = state.setup;
     if (!su || state.suBusy) return Promise.resolve(false);
@@ -1610,7 +1919,7 @@
       body = pageBody(state.pf); path = "pages";
       if (body.name.length < 2) { state.suErr = "Give the page a name first."; drawMain(); return Promise.resolve(false); }
     }
-    if (sample()) { state.suErr = "Sample: nothing is saved."; drawMain(); return Promise.resolve(false); }
+    if (sample()) { setupDone("Sample: nothing was saved. A real save closes the form like this."); return Promise.resolve(false); } /* 6 Dec 2026 (Pages fix round) */
     state.suBusy = true; state.suErr = ""; drawMain();
     return post(path, body).then(function (res) {
       state.suBusy = false;
@@ -1622,12 +1931,44 @@
   function retire(key, retired) {
     var kind = key.slice(0, 1), id = key.slice(2);
     state.suArm = "";
-    if (sample()) { state.suMsg = { err: true, text: "Sample: nothing is saved." }; drawMain(); return Promise.resolve(false); }
+    if (sample()) { setupDone("Sample: nothing was saved. A real retire closes the form like this."); return Promise.resolve(false); }
     return post(kind === "s" ? "presets/retire" : "pages/retire", { id: id, retired: retired }).then(function (res) {
       var x = res && res.j && (res.j.preset || res.j.page);
       if (res && res.s === 200 && res.j && res.j.ok) { setupDone((x && x.name ? x.name : "It") + (retired ? " is retired." : " is back.")); return true; }
       state.suMsg = { err: true, text: (res && res.j && res.j.error) || "Couldn't change that. Nothing changed." }; drawMain(); return false;
     }, function () { state.suMsg = { err: true, text: "No connection. Nothing changed." }; drawMain(); return false; });
+  }
+
+  /* 6 Dec 2026 (Pages round): Track only (add_account) or Edit of a recorded account (update_account) */
+  function saveAccount() {
+    var af = state.af;
+    if (!af || af.busy) return Promise.resolve(false);
+    var body = af.id ? { action: "update_account", id: af.id, niche: af.niche || "", songs: af.songs || "", owner: af.owner || "", status: af.status || "active" }
+      : { action: "add_account", platform: af.platform || "TikTok", handle: normH(af.handle), niche: af.niche || "", songs: af.songs || "", owner: af.owner || "", status: af.status || "active" };
+    if (!af.id && normH(af.handle).length < 2) { af.err = "Type the handle first."; drawMain(); return Promise.resolve(false); }
+    if (sample()) { state.af = null; state.adding = ""; state.suMsg = { text: "Sample: nothing was saved. A real save closes the form like this." }; drawMain(); return Promise.resolve(false); }
+    af.busy = true; af.err = ""; drawMain();
+    return deskAct(body).then(function (res) {
+      af.busy = false;
+      if (res && res.s === 200 && res.j && !res.j.error) { var a = res.j.account || {}; state.af = null; state.adding = ""; state.suMsg = { text: (a.broughtBack ? "@" + a.handle + " was under Retired: it's tracked again." : "Saved @" + (a.handle || body.handle || af.handle) + ".") }; state.pgFlash = a.id ? "a:" + a.id : ""; drawMain(); return true; }
+      af.err = (res && res.j && res.j.error) || "Couldn't save that. Nothing changed."; drawMain(); return false;
+    });
+  }
+  function savePost(f) {
+    var rp = state.rp, r = rp && pagesRows().filter(function (x) { return x.key === rp.key; })[0];
+    if (!r || rp.busy) return Promise.resolve(false);
+    var hs = r.kind === "page" ? PLATS.filter(function (x) { return r.page[x[0]]; }).map(function (x) { return [x[1], r.page[x[0]]]; }) : [[r.account.platform, r.account.handle]];
+    var pick2 = hs[Number(f.elements.acct.value) || 0] || hs[0];
+    var body = { action: "add_post", platform: pick2[0], handle: pick2[1], create: true, owner: r.runBy || "" };
+    ["date", "song", "contentType", "views", "likes", "shares", "saves", "follows", "link"].forEach(function (k) { if (f.elements[k]) body[k] = f.elements[k].value; });
+    if (!String(body.song || "").trim()) { rp.err = "Which of our songs did it use?"; drawMain(); return Promise.resolve(false); }
+    if (sample()) { state.rp = null; state.suMsg = { text: "Sample: nothing was saved. A real save closes the form like this." }; drawMain(); return Promise.resolve(false); }
+    rp.busy = true; rp.err = ""; drawMain();
+    return deskAct(body).then(function (res) {
+      rp.busy = false;
+      if (res && res.s === 200 && res.j && !res.j.error) { state.rp = null; state.suMsg = { text: "Post saved." }; drawMain(); return true; }
+      rp.err = (res && res.j && res.j.error) || "Couldn't save that. Nothing changed."; drawMain(); return false;
+    });
   }
 
   /* ---------- videos: play what's on screen, muted; tap for sound ---------- */
@@ -1709,7 +2050,8 @@
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
-      "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]");
+      "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]," +
+      "[data-pgopen],[data-pgedit],[data-pgadd],[data-pgaddmode],[data-pgpost],[data-pgpostno],[data-pggive],[data-accretire],[data-accretireyes],[data-accretireno],[data-accback],[data-sthr]");
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area, a Post part */
     if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || "", t.getAttribute("data-fto") || ""); return; }
@@ -1733,6 +2075,55 @@
     if (t.hasAttribute("data-pmark")) { state.markArm = t.getAttribute("data-pmark"); state.pbArm = ""; redrawHere(); return; }
     if (t.hasAttribute("data-pmarkno")) { state.markArm = ""; redrawHere(); return; }
     if (t.hasAttribute("data-pmarkyes")) { markPosted(t.getAttribute("data-pmarkyes")); return; }
+    /* 6 Dec 2026 (Pages round): the Pages list and the Styles cards */
+    if (t.hasAttribute("data-pgopen")) { var ok = t.getAttribute("data-pgopen"); state.pgOpen[ok] = !state.pgOpen[ok]; if (!state.pgOpen[ok] && state.rp && state.rp.key === ok) state.rp = null; drawMain(); return; }
+    if (t.hasAttribute("data-pgedit")) {
+      var gk = t.getAttribute("data-pgedit"), gid = gk.slice(2), su2 = state.setup || {}, dd = wsData();
+      state.suMsg = null; state.suErr = ""; state.suArm = ""; state.adding = ""; state.sf = null; state.pf = null; state.af = null;
+      if (gk.charAt(0) === "p") { var pg2 = (su2.pages || []).filter(function (x) { return x.id === gid; })[0]; if (pg2) state.pf = pageFromPage(pg2); }
+      else { var ac = dd && (dd.accounts || []).filter(function (x) { return x.id === gid; })[0]; if (ac) state.af = { id: ac.id, platform: ac.platform, handle: ac.handle, niche: ac.niche || "", songs: (ac.songs || []).join(", "), owner: ac.owner || "", status: ac.status }; }
+      drawMain(); return;
+    }
+    if (t.hasAttribute("data-pgadd")) { state.suMsg = null; state.suErr = ""; state.sf = null; state.af = null; state.adding = "edits"; var fams2 = (state.setup && state.setup.families) || []; state.pf = { family: fams2[0] ? fams2[0].key : "", runBy: poster() }; drawMain(); var fi = document.querySelector("#edPageForm input[name=pfname]"); if (fi && fi.focus) fi.focus(); return; }
+    if (t.hasAttribute("data-pgaddmode")) {
+      /* 6 Dec 2026 (Pages re-review #10): only the handle crosses over, and only to the box of its own app; the rest is cleared */
+      var md = t.getAttribute("data-pgaddmode"), fromPf = state.pf, fromAf = state.af;
+      if (md === state.adding) return;
+      state.adding = md; state.suErr = "";
+      if (md === "edits") {
+        var fams3 = (state.setup && state.setup.families) || [];
+        state.pf = { family: fams3[0] ? fams3[0].key : "", runBy: (fromAf && fromAf.owner) || poster(), name: "", tiktok: "", instagram: "" };
+        if (fromAf && fromAf.handle && /^(TikTok|Instagram)$/.test(fromAf.platform)) state.pf[fromAf.platform.toLowerCase()] = normH(fromAf.handle);
+        state.af = null;
+      } else {
+        var ph = fromPf && fromPf.tiktok ? ["TikTok", fromPf.tiktok] : fromPf && fromPf.instagram ? ["Instagram", fromPf.instagram] : ["TikTok", ""];
+        state.af = { platform: ph[0], handle: normH(ph[1]), owner: (fromPf && fromPf.runBy) || poster(), status: "active" };
+        state.pf = null;
+      }
+      drawMain(); return;
+    }
+    if (t.hasAttribute("data-pgpost")) { state.rp = { key: t.getAttribute("data-pgpost") }; drawMain(); var pf2 = document.querySelector("#fmPostForm input[name=song]"); if (pf2 && pf2.focus) pf2.focus(); return; }
+    if (t.hasAttribute("data-pgpostno")) { state.rp = null; drawMain(); return; }
+    if (t.hasAttribute("data-pggive")) {
+      var gd = wsData(), ga = gd && (gd.accounts || []).filter(function (x) { return x.id === t.getAttribute("data-pggive"); })[0];
+      if (!ga) return;
+      var fams4 = (state.setup && state.setup.families) || [], np = { family: fams4[0] ? fams4[0].key : "", runBy: ga.owner || poster(), name: "" };
+      np[String(ga.platform).toLowerCase()] = ga.handle;
+      state.adding = "edits"; state.af = null; state.pf = np; state.suMsg = null; drawMain(); try { window.scrollTo(0, 0); } catch (e) {} return;
+    }
+    if (t.hasAttribute("data-accretire")) { state.accArm = t.getAttribute("data-accretire"); drawMain(); return; }
+    if (t.hasAttribute("data-accretireno")) { state.accArm = ""; drawMain(); return; }
+    if (t.hasAttribute("data-accretireyes") || t.hasAttribute("data-accback")) {
+      var rid = t.getAttribute("data-accretireyes") || t.getAttribute("data-accback"), back = t.hasAttribute("data-accback");
+      state.accArm = "";
+      deskAct({ action: "retire_account", id: rid, retired: !back }).then(function (res) {
+        if (res && res.s === 200 && res.j && !res.j.error) { state.af = null; state.suMsg = { text: back ? "It's tracked again." : "Stopped tracking it. Its posts stay." }; }
+        else state.suMsg = { err: true, text: (res && res.j && res.j.error) || "Couldn't change that. Nothing changed." };
+        drawMain();
+      });
+      return;
+    }
+    if (t.hasAttribute("data-sthr")) { var th = t.getAttribute("data-sthr").split("|"); tap(); setThreshold(th[0], parseInt(th[1], 10)); return; }
     if (t.hasAttribute("data-sunew")) {
       var nk = t.getAttribute("data-sunew"), fam = nk.slice(2);
       state.suMsg = null; state.suErr = "";
@@ -1753,7 +2144,7 @@
     if (t.hasAttribute("data-suretireno")) { state.suArm = ""; drawMain(); return; }
     if (t.hasAttribute("data-suretireyes")) { retire(t.getAttribute("data-suretireyes"), true); return; }
     if (t.hasAttribute("data-suback")) { retire(t.getAttribute("data-suback"), false); return; }
-    if (t.hasAttribute("data-sucancel")) { state.sf = null; state.pf = null; state.suErr = ""; drawMain(); return; }
+    if (t.hasAttribute("data-sucancel")) { state.sf = null; state.pf = null; state.af = null; state.adding = ""; state.suErr = ""; state.suArm = ""; drawMain(); return; }
     if (t.hasAttribute("data-sfthr")) {
       if (!state.sf) return;
       var m0 = styleModel(state.overview, state.setup, state.sf);
@@ -1849,14 +2240,23 @@
   /* typing in Set up's forms is kept as it goes (never drawn again under the thumb); the save button follows the name */
   document.addEventListener("input", function (ev) {
     var t = ev.target;
-    if (!t || !t.name || !(t.closest && t.closest("#edStyleForm, #edPageForm"))) return;
+    if (!t || !t.name || !(t.closest && t.closest("#edStyleForm, #edPageForm, #fmAccForm"))) return;
+    if (t.closest("#fmAccForm")) {
+      var amap = { afhandle: "handle", afniche: "niche", afsongs: "songs", afowner: "owner" };
+      if (amap[t.name] && state.af) state.af[amap[t.name]] = t.value;
+      var ab = document.querySelector("#fmAccForm button[type=submit]");
+      if (ab && state.af && !state.af.id && !state.af.busy) { var okA = normH(state.af.handle).length >= 2; ab.disabled = !okA; var hn = document.querySelector("#fmAccForm .fmhint"); if (hn) hn.hidden = okA; }
+      return;
+    }
     if (t.name === "sfname" && state.sf) state.sf.name = t.value;
     var pmap = { pfname: "name", pftiktok: "tiktok", pfinstagram: "instagram", pfrunby: "runBy" };
     if (pmap[t.name] && state.pf) state.pf[pmap[t.name]] = t.value;
-    var btn = document.querySelector("#edMain .edsuform button[type=submit]");
+    /* 6 Dec 2026 (Pages round): the button keeps its name; it turns on, and the hint goes, once the form is complete */
+    var btn = document.querySelector("#edMain .edsuform:not(#fmAccForm) button[type=submit]"), hint = $("edSuHint");
     if (btn && !state.suBusy) {
       var miss = state.sf ? styleModel(state.overview, state.setup, state.sf).missing : pageBody(state.pf).name.length < 2 ? "Name it" : "";
-      btn.textContent = miss || (state.sf ? "Save style" : "Save page");
+      btn.disabled = !!miss;
+      if (hint) { hint.hidden = !miss; hint.textContent = miss ? miss + " to save." : ""; }
     }
   });
   /* Make: every pick draws Make again (the folding, the greyed songs, the bar); the real inputs stay the controls */
@@ -1866,6 +2266,24 @@
     /* the take's warming note follows the page picked (5 Dec 2026) */
     if (t && t.hasAttribute && t.hasAttribute("data-ppage")) { var pid = t.getAttribute("data-ppage"); state.pick[pid] = t.value; patchPost(pid); postErr(pid, ""); return; }
     if (t && t.hasAttribute && t.hasAttribute("data-psortsel")) { state.sortPick[t.getAttribute("data-psortsel")] = t.value; return; }
+    /* 6 Dec 2026 (Pages round): a handle's health, changed right in its page's details (update_account) */
+    if (t && t.hasAttribute && t.hasAttribute("data-pghealth")) {
+      var hid = t.getAttribute("data-pghealth"), hv = t.value; t.disabled = true;
+      deskAct({ action: "update_account", id: hid, status: hv }).then(function (res) {
+        state.suMsg = res && res.s === 200 && res.j && !res.j.error ? { text: "Health saved: " + hv + "." } : { err: true, text: (res && res.j && res.j.error) || "Couldn't save that. Nothing changed." };
+        drawMain();
+      });
+      return;
+    }
+    if (t && t.hasAttribute && t.hasAttribute("data-pghealthnew")) {
+      var hn = t.getAttribute("data-pghealthnew").split("|"), hv2 = t.value; t.disabled = true;
+      deskAct({ action: "add_account", platform: hn[0], handle: hn[1], owner: hn[2] || "", status: hv2 }).then(function (res) {
+        state.suMsg = res && res.s === 200 && res.j && !res.j.error ? { text: "Health saved: " + hv2 + "." } : { err: true, text: (res && res.j && res.j.error) || "Couldn't save that. Nothing changed." };
+        drawMain();
+      });
+      return;
+    }
+    if (t && t.closest && t.closest("#fmAccForm") && state.af) { if (t.name === "afplatform") state.af.platform = t.value; else if (t.name === "afstatus") state.af.status = t.value; else if (t.name === "afowner") state.af.owner = t.value; return; }
     if (t && t.closest && t.closest("#edStyleForm") && state.sf) {
       var smap = { sfmood: "mood", sfgenre: "genre", sfstyle: "style", sflook: "look", sfcaption: "caption" };
       if (smap[t.name]) state.sf[smap[t.name]] = t.value; else if (t.name === "sfcouple") state.sf.couple = t.checked; else return;
@@ -1894,6 +2312,8 @@
   document.addEventListener("submit", function (ev) {
     var f = ev.target;
     if (f && (f.id === "edStyleForm" || f.id === "edPageForm")) { ev.preventDefault(); saveForm(f.id === "edStyleForm" ? "style" : "page"); return; }
+    if (f && f.id === "fmAccForm") { ev.preventDefault(); saveAccount(); return; }
+    if (f && f.id === "fmPostForm") { ev.preventDefault(); savePost(f); return; }
     if (!f || f.id !== "edMake") return;
     ev.preventDefault();
     var ov = state.overview, mk = state.mk || (state.mk = {});
@@ -1903,7 +2323,7 @@
     if (m.missing) {
       /* 5 Dec 2026: with styles, the style or the song (a style that can't be made says why above) */
       var key = m.presets ? (!m.preset || m.blocked ? "preset" : "song") : !m.mood ? "mood" : !m.song ? "song" : !m.genre ? "genre" : "style";
-      if (m.presets && !m.presets.length) { setArea("pages", "", "fmStyles"); return; }
+      if (m.presets && !m.presets.length) { setArea("styles"); return; }
       mk.open = key; state.mkMsg = null; redrawMake();
       var el = document.querySelector('#edMake [data-mksec="' + key + '"]');
       if (el && el.scrollIntoView) el.scrollIntoView({ block: "center" });
@@ -1984,13 +2404,13 @@
   try {
     var ps = localStorage.getItem(POST_KEY); if (/^(ready|waiting|done)$/.test(ps || "")) state.post = ps;
     var s = localStorage.getItem(SUB_KEY), pl = placeOf(s);
-    if (localStorage.getItem(TAB_KEY) === "farm" || !pl) state.sub = "today";
+    if (localStorage.getItem(TAB_KEY) === "farm" || !pl) state.sub = "review";
     else { state.sub = pl[0]; if (pl[1]) state.post = pl[1]; if (s === "jobs") setTimeout(function () { bringIn("edJobs", 0); }, 600); }
   } catch (e) {}
   /* 6 Dec 2026 (Social Farm UI overhaul): a Needs you line opens the screen that fixes it */
   function go(sub, preset, to) {
     if (preset) { makeMore(preset); return; }
-    var pl = placeOf(sub) || ["today", ""];
+    var pl = placeOf(sub) || ["review", ""];
     setArea(pl[0], pl[1], to);
   }
   window.HQEdits = { apply: applyTab, state: function () { return state; }, go: go,
@@ -2004,8 +2424,11 @@
     readyHtml: function (posts) { if (posts !== undefined) state.posts = posts; return readyHtml(); },
     waitingHtml: function (posts) { if (posts !== undefined) state.posts = posts; return waitingHtml(); },
     trackingHtml: function (t, done) { state.track = t; return trackingHtml(t, done); },
-    todayHtml: todayHtml, pagesHtml: function (su, ov) { if (su !== undefined) state.setup = su; if (ov) state.overview = ov; return pagesHtml(state.setup, ov || state.overview); },
+    pagesHtml: function (su, ov) { if (su !== undefined) state.setup = su; if (ov) state.overview = ov; return pagesHtml(state.setup, ov || state.overview); },
     setArea: setArea, wantsWs: wantsWs, navBadges: navBadges,
+    /* 6 Dec 2026 (Pages round) */
+    farmList: farmList, stylesHtml: function (su, ov) { if (su !== undefined) state.setup = su; if (ov) state.overview = ov; return stylesHtml(state.setup, ov || state.overview); },
+    pagesPatch: pagesPatch, setThreshold: setThreshold, saveAccount: saveAccount, retireRow: retireRow, scoresHtml: scoresHtml,
     setupHtml: function (su, ov) { state.setup = su; if (ov) state.overview = ov; return setupHtml(su, ov || state.overview); },
     styleModel: styleModel, styleBody: styleBody, pageBody: pageBody, styleFromPreset: styleFromPreset,
     take: take, putBack: putBack, sortPost: sortPost, confirmSaved: confirmSaved, saveForm: saveForm, retire: retire, makeMore: makeMore,

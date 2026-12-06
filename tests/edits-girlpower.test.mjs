@@ -50,7 +50,7 @@ test("the job is saved with no song moods and goes to the Mac", async () => {
 });
 
 test("Set up: a Girl Power (BR) style has no mood; its line says Português; Make's body passes the server", async () => {
-  assert.deepEqual(B.FAMILIES.find((f) => f.key === "lines"), { key: "lines", label: "Girl Power (BR)", editStyles: ["girlpower"] });
+  assert.deepEqual(B.FAMILIES.find((f) => f.key === "lines"), { key: "lines", label: "Girl Power (BR) lines", editStyles: ["girlpower"] });
   assert.deepEqual(B.cleanFields("lines", { editStyle: "girlpower" }), { mood: "", genre: "girlpowerbr", editStyle: "girlpower", styles: ["gp-line"] });
   assert.deepEqual(B.cleanFields("lines", { mood: "", genre: "girlpowerbr", editStyle: "girlpower", styles: ["gp-line"], couple: true }), { mood: "", genre: "girlpowerbr", editStyle: "girlpower", styles: ["gp-line"] });
   assert.throws(() => B.cleanFields("lines", { mood: "sexy", editStyle: "girlpower" }), /has no mood/);

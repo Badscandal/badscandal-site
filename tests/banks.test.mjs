@@ -15,7 +15,7 @@ const no = async (p, re, status = 400) => assert.rejects(p, (e) => e instanceof 
 const noSync = (fn, re) => assert.throws(fn, (e) => e instanceof EditsError && e.status === 400 && re.test(e.message), String(re));
 
 test("the constants: two families (Movie edits, Stock edits), Make's six options, threshold 5, Luke and Lilian, 48 h; everyone logged in is an admin under C", () => {
-  assert.deepEqual(B.FAMILIES, [{ key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] }, { key: "stock", label: "Stock edits", editStyles: ["badgirl"] }, { key: "lines", label: "Girl Power (BR)", editStyles: ["girlpower"] }]);
+  assert.deepEqual(B.FAMILIES, [{ key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] }, { key: "stock", label: "Stock edits", editStyles: ["badgirl"] }, { key: "lines", label: "Girl Power (BR) lines", editStyles: ["girlpower"] }]);
   assert.deepEqual(B.PRESET_FIELDS, ["mood", "genre", "editStyle", "styles", "caption", "couple"]);
   assert.equal(B.DEFAULT_THRESHOLD, 5);
   assert.deepEqual(B.POSTERS, ["Luke", "Lilian"]);
@@ -64,7 +64,7 @@ test("a style is checked with Make's sentences, except the song/mood fit and the
   await no(make({ ...HB, caption: "lyrics" }), /^Dialogue scene has no captions: leave captions out\.$/);
   await no(make({ mood: "heartbreak", genre: "romance", editStyle: "lyric", caption: "karaoke" }), /^Captions: Lyrics, One line or None\.$/);
   for (const t of [-1, 101, 2.5, "lots"]) await no(make(HB, { threshold: t }), /^Low-stock warning: a whole number from 0 to 100 \(0 = never warn\)\.$/);
-  await no(B.savePreset(s, NOW, { family: "flow", name: "Flow 1", fields: HB }), /^Family: Movie edits, Stock edits or Girl Power \(BR\)\.$/);
+  await no(B.savePreset(s, NOW, { family: "flow", name: "Flow 1", fields: HB }), /^Family: Movie edits, Stock edits or Girl Power \(BR\) lines\.$/);
   await no(make(HB, { name: "x" }), /^The style's name: 2 to 40 characters\.$/);
   await no(make(HB, { name: "x".repeat(41) }), /^The style's name: 2 to 40 characters\.$/);
   /* an edit style a family doesn't have is refused (a made-up second family for the test) */
@@ -112,7 +112,7 @@ test("pages: a name, a family, optional handles (the @ is dropped), run by (free
   await no(B.savePage(s, NOW, { family: "movie", name: "Second Sample Page", tiktok: "bad handle!" }), /^TikTok handle: letters, digits, dots and underscores, 2 to 30 characters \(the @ is optional\)\.$/);
   await no(B.savePage(s, NOW, { family: "movie", name: "Second Sample Page", instagram: "x" }), /^Instagram handle:/);
   await no(B.savePage(s, NOW, { family: "movie", name: "sample fan page" }), /^There is already a page called sample fan page\.$/);
-  await no(B.savePage(s, NOW, { family: "flow", name: "Flow Page" }), /^Family: Movie edits, Stock edits or Girl Power \(BR\)\.$/);
+  await no(B.savePage(s, NOW, { family: "flow", name: "Flow Page" }), /^Family: Movie edits, Stock edits or Girl Power \(BR\) lines\.$/);
   const two = await B.savePage(s, NOW, { family: "movie", name: "Second Sample Page", tiktok: "example_page_two", runBy: "Lilian " + "x".repeat(60) });
   assert.equal(two.runBy.length, 40);
   /* an edit keeps what it doesn't send; "" clears a handle; the family is fixed */

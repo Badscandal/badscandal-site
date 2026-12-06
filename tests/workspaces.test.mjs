@@ -31,7 +31,8 @@ test("the switch, the farm note and Add genre are on the page", () => {
   assert.match(html, /data-ws="farm"/);
   assert.match(html, /data-ws="label"/);
   /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the note moved from the top of the Farm to the foot of Pages */
-  assert.match(read("js/hq-edits.js"), /Farm accounts are kept separate from the official BADSCANDAL accounts and ad accounts\./);
+  /* 6 Dec 2026 (Pages round): intended, "Social Farm pages" (one list of pages now) */
+  assert.match(read("js/hq-edits.js"), /Social Farm pages are kept separate from the official BADSCANDAL accounts and ad accounts\./);
   assert.match(read("js/hq-workspaces.js"), /Add genre/);
   assert.match(read("js/hq-workspaces.js"), /not set up/);
   assert.match(read("js/hq-workspaces.js"), /class="dhead"/);
@@ -194,4 +195,92 @@ test("the Farm's Needs you header counts the held cards and the account lines to
   assert.equal(sample.auto.count, sample.auto.needsYou.length + (sample.auto.quiet ? sample.auto.held.length : 0));
   assert.match(sample.auto.header, new RegExp("^" + sample.auto.needsYou.length + " need you"));
   assert.equal("count" in W.sampleWorkspace("label", NOW).auto, false, "Label's answer is as it was");
+});
+
+/* 6 Dec 2026 (Pages round, review A8/A9): a recorded account can be corrected and retired; Record a post from a fan
+   page's card can make the bare account row (create:true); without create it refuses as before, so the bots don't
+   change. Desk store only, the allow list holds. */
+test("farm accounts: update_account and retire_account; add_post create:true makes the row, without it refuses", async () => {
+  const d = memoryDesk();
+  const act = (a) => W.workspaceAct(d, NOW, { workspace: "farm", by: "Luke", ...a });
+  const { account } = await act({ action: "add_account", platform: "TikTok", handle: "@sample.page", status: "active", owner: "Nova" });
+  let farm = await W.view(d, NOW, "farm");
+  assert.equal(farm.needs.length, 0);
+  const up = await act({ action: "update_account", id: account.id, status: "banned", niche: "made-up niche", songs: "Northwind, Southwind", owner: "Lilian" });
+  assert.equal(up.account.status, "banned");
+  assert.deepEqual(up.account.songs, ["Northwind", "Southwind"]);
+  assert.equal(up.account.owner, "Lilian");
+  farm = await W.view(d, NOW, "farm");
+  assert.deepEqual(farm.needs.map((n) => n.text), ["@sample.page on TikTok is banned."]);
+  await act({ action: "update_account", id: account.id, status: "active" });
+  assert.equal((await W.view(d, NOW, "farm")).needs.length, 0, "the line goes when it is fine again");
+  await rejects(act({ action: "update_account", id: account.id, status: "sleeping" }), /Status must be one of/);
+  await rejects(act({ action: "update_account", id: "fa-nope", status: "active" }), /not on the list/);
+  await rejects(W.workspaceAct(d, NOW, { workspace: "farm", by: "Someone", action: "update_account", id: account.id, status: "paused" }), /^Only /);
+  /* a post on it, then retire: out of the numbers, posts kept, back again */
+  await act({ action: "add_post", platform: "TikTok", handle: "sample.page", date: "2026-11-17", song: "Northwind", views: "1,500" });
+  await act({ action: "update_account", id: account.id, status: "banned" });
+  const r = await act({ action: "retire_account", id: account.id, retired: true });
+  assert.equal(r.account.retired, true);
+  farm = await W.view(d, NOW, "farm");
+  assert.equal(farm.numbers.accounts, 0, "a retired account is not counted");
+  assert.equal(farm.posts.length, 1, "its posts stay");
+  assert.equal(farm.needs.length, 0, "and it is not a need");
+  await act({ action: "retire_account", id: account.id, retired: false });
+  assert.equal((await W.view(d, NOW, "farm")).numbers.accounts, 1);
+  /* create */
+  await rejects(act({ action: "add_post", platform: "Instagram", handle: "fan.page", date: "2026-11-17", song: "Northwind" }), /Record the account first/);
+  assert.equal((await W.view(d, NOW, "farm")).accounts.length, 1, "nothing made without create");
+  const made = await act({ action: "add_post", platform: "Instagram", handle: "@fan.page", create: true, date: "2026-11-17", song: "Northwind", views: "300" });
+  farm = await W.view(d, NOW, "farm");
+  assert.equal(farm.accounts.length, 2);
+  const row = farm.accounts.find((a) => a.handle === "fan.page");
+  assert.deepEqual([row.platform, row.status, row.owner], ["Instagram", "active", "Luke"]);
+  assert.equal(made.post.accountId, row.id);
+  /* a second post with create reuses the row */
+  await act({ action: "add_post", platform: "Instagram", handle: "fan.page", create: true, date: "2026-11-18", song: "Northwind" });
+  assert.equal((await W.view(d, NOW, "farm")).accounts.length, 2);
+  /* the bots' log_growth still refuses a post for an account that isn't recorded */
+  await rejects(call(d, "log_growth", { bot: "Kevin", date: "2026-11-17", workspace: "farm", farm: "post", platform: "TikTok", handle: "unknown.page", song: "Northwind", create: true }), /Record the account first|not on the list|create/);
+});
+
+/* 6 Dec 2026 (Pages re-review #1, #2, #3, #11) */
+test("add_post create: a refused post leaves no account behind; a retired account takes no post; re-adding it from HQ brings it back, a bot is told", async () => {
+  const d = memoryDesk();
+  const act = (a) => W.workspaceAct(d, NOW, { workspace: "farm", by: "Luke", ...a });
+  await rejects(act({ action: "add_post", platform: "TikTok", handle: "page.one", create: true, date: "2026-11-17", song: "Northwind", link: "not a link" }), /Link|link/);
+  await rejects(act({ action: "add_post", platform: "TikTok", handle: "page.one", create: true, date: "2026-11-17", song: "" }), /Nothing was saved/);
+  await rejects(act({ action: "add_post", platform: "TikTok", handle: "page.one", create: true, date: "2026-11-17", song: "Northwind", views: "lots" }), /Views/);
+  assert.equal((await W.view(d, NOW, "farm")).accounts.length, 0, "no phantom account");
+  /* retired */
+  const { account } = await act({ action: "add_account", platform: "TikTok", handle: "page.two", owner: "Nova" });
+  await act({ action: "retire_account", id: account.id, retired: true });
+  await rejects(act({ action: "add_post", platform: "TikTok", handle: "page.two", date: "2026-11-17", song: "Northwind", views: "10" }), /under Retired in HQ › Pages\. Bring it back there first\. Nothing was saved\./);
+  assert.equal((await W.view(d, NOW, "farm")).numbers.views, 0);
+  await rejects(call(d, "log_growth", { bot: "Steve", date: "2026-11-17", workspace: "farm", farm: "account", platform: "TikTok", handle: "page.two", page_status: "active" }), /under Retired/);
+  await rejects(call(d, "log_growth", { bot: "Kevin", date: "2026-11-17", workspace: "farm", farm: "post", platform: "TikTok", handle: "page.two", song: "Northwind" }), /under Retired/);
+  const back = await act({ action: "add_account", platform: "TikTok", handle: "@Page.Two", status: "paused" });
+  assert.equal(back.account.broughtBack, true);
+  assert.equal(back.account.id, account.id);
+  const farm = await W.view(d, NOW, "farm");
+  assert.deepEqual([farm.accounts.length, farm.accounts[0].retired, farm.accounts[0].status, farm.accounts[0].owner], [1, undefined, "paused", "Nova"]);
+  await rejects(act({ action: "add_account", platform: "TikTok", handle: "page.two" }), /already on the farm/);
+});
+
+test("farm view: per-account posts and views count every post (the list shows the latest 40); the cap drops retired rows first", async () => {
+  const d = memoryDesk();
+  const act = (a) => W.workspaceAct(d, NOW, { workspace: "farm", by: "Luke", ...a });
+  const { account } = await act({ action: "add_account", platform: "TikTok", handle: "page.many" });
+  for (let i = 0; i < 45; i++) await act({ action: "add_post", account: account.id, date: "2026-11-17", song: "Northwind", views: "10" });
+  const farm = await W.view(d, NOW, "farm");
+  assert.equal(farm.posts.length, 40);
+  assert.deepEqual(farm.rollups.perAccount[account.id], { posts: 45, views: 450 });
+  /* the cap */
+  const old = (await act({ action: "add_account", platform: "Instagram", handle: "old.retired" })).account;
+  await act({ action: "retire_account", id: old.id, retired: true });
+  for (let i = 0; i < 79; i++) await act({ action: "add_account", platform: "YouTube", handle: "page" + i });
+  const after = (await W.view(d, NOW, "farm")).accounts;
+  assert.equal(after.length, 80);
+  assert.ok(after.some((x) => x.id === account.id), "the oldest live account stays");
+  assert.ok(!after.some((x) => x.id === old.id), "the retired one went first");
 });

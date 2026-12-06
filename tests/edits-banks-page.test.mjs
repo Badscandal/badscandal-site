@@ -31,9 +31,9 @@ const HTML = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 /* the page in a sandbox: HQ.postJSON answers from `answer`, fetch records the pieces asked for */
-function page({ ls = {}, sample = false, answer } = {}) {
+function page({ ls = {}, sample = false, answer, els } = {}) {
   const mem = { ...ls }, posts = [], fetched = [];
-  const doc = { getElementById: () => null, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], hidden: false, hasFocus: () => true };
+  const doc = { getElementById: (id) => (els && els[id]) || null, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], hidden: false, hasFocus: () => true };
   const win = { addEventListener() {}, matchMedia: () => ({ matches: false }) };
   win.HQ = { sample, postJSON: (url, body) => { posts.push({ url, body: clone(body) }); return Promise.resolve(answer ? answer(url, body) : { s: 200, j: { ok: true } }); } };
   const fetchStub = (url) => { fetched.push(url); return new Promise(() => {}); };
@@ -81,7 +81,8 @@ test("Post: Ready · Waiting · Done with their counts (overdue is a red dot on 
 
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change. The area is remembered; an old saved tab opens its new place,
    the old Farm side opens Today, nothing saved or something unknown opens Today. */
-test("the remembered place: old tabs open their new place (Posted -> Post › Done, Set up -> Pages, Jobs -> Make), Farm -> Today", () => {
+/* 6 Dec 2026 (Pages round): intended, Today is gone; Review is the default and the old Farm / Today places open it */
+test("the remembered place: old tabs open their new place (Posted -> Post › Done, Set up -> Pages, Jobs -> Make), Farm and Today -> Review", () => {
   const at = (ls) => { const st = page({ ls }).P.state(); return st.sub + (st.sub === "post" ? "/" + st.post : ""); };
   assert.equal(at({ bs_hq_editstab: "posted" }), "post/done");
   assert.equal(at({ bs_hq_editstab: "ready" }), "post/ready");
@@ -89,9 +90,11 @@ test("the remembered place: old tabs open their new place (Posted -> Post › Do
   assert.equal(at({ bs_hq_editstab: "jobs" }), "make");
   assert.equal(at({ bs_hq_editstab: "review" }), "review");
   assert.equal(at({ bs_hq_editstab: "make" }), "make");
-  assert.equal(at({ bs_hq_editstab: "review", bs_hq_farmtab: "farm" }), "today", "the Farm side was the last one shown");
-  assert.equal(at({ bs_hq_editstab: "stock" }), "today");
-  assert.equal(at({}), "today");
+  assert.equal(at({ bs_hq_editstab: "review", bs_hq_farmtab: "farm" }), "review", "the Farm side was the last one shown");
+  assert.equal(at({ bs_hq_editstab: "today" }), "review");
+  assert.equal(at({ bs_hq_editstab: "styles" }), "styles");
+  assert.equal(at({ bs_hq_editstab: "stock" }), "review");
+  assert.equal(at({}), "review");
   assert.equal(at({ bs_hq_editstab: "post", bs_hq_posttab: "waiting" }), "post/waiting");
   /* going somewhere keeps it, and the old Farm flag no longer wins */
   const p = page({ ls: { bs_hq_farmtab: "farm" } });
@@ -119,11 +122,11 @@ test("Make: 'Which style are you filling?' first (name, what it is, N ready, low
 test("Make: picking a style fills and locks its mood, genre, edit style and options; only songs of its mood can be picked; the body is {preset, song, n, lang, model}", () => {
   const { P } = page();
   const html = P.makeHtml(OV(), { preset: "psample01", mood: "sexy", genre: "drama" });
-  for (const [k, word] of [["mood", "Heartbreak"], ["genre", "Romance"], ["style", "Dialogue scene"], ["opts", "Dialogue scene · Couple only"]]) {
+  for (const [k, word] of [["mood", "Heartbreak"], ["genre", "Romance"], ["style", "Dialogue scene"], ["opts", "Subtitle card · Couple only"]]) {
     assert.match(html, new RegExp('data-mksec="' + k + '"><p class="edsechead"><span class="edst">[^<]+</span><b>' + word + "</b>"), k);
     assert.doesNotMatch(html, new RegExp('data-mkopen="' + k + '"'), k + " is locked, not a button");
   }
-  assert.match(html, /Set in the style\. Change it in Set up\./);
+  assert.match(html, /Set in the style\. Change it in Styles\./); /* 6 Dec 2026 (Pages round): styles have their own area */
   const m = P.makeModel(OV(), { preset: "psample01", mood: "sexy" });
   assert.equal(m.mood, "heartbreak", "Luke's own old mood pick is ignored");
   assert.equal(m.song, "touchme", "Touch Me is the only heartbreak song: picked for you");
@@ -139,7 +142,7 @@ test("Make: picking a style fills and locks its mood, genre, edit style and opti
   assert.doesNotThrow(() => E.validateJob(b, ["loveyou", "touchme", "medaseubody"]));
 });
 
-test("Make: another style clears a song that doesn't fit it (said in amber); no style yet -> Make a style first -> Set up; Same as last keeps the style", () => {
+test("Make: another style clears a song that doesn't fit it (said in amber); no style yet -> Make a style first -> Styles; Same as last keeps the style", () => {
   const { P } = page();
   const mk = { preset: "psample02", song: "loveyou" };
   P.pick(OV(), mk, "preset", "psample01");
@@ -147,7 +150,7 @@ test("Make: another style clears a song that doesn't fit it (said in amber); no 
   assert.equal(mk.warn, "Love You doesn't fit Movie edits 1, so Touch Me is picked");
   const none = { ...OV(), presets: [] };
   const html = P.makeHtml(none, {});
-  assert.match(html, /data-esub="setup">Make a style first</);
+  assert.match(html, /data-esub="styles">Make a style first</);
   assert.doesNotMatch(html, /id="edMake"/);
   assert.equal(P.makeModel(none, {}).missing, "Make a style first");
   const last = P.fromLast(OV(), { preset: "psample01", song: "touchme", n: 6, model: "opus5", lang: "en" });
@@ -209,7 +212,7 @@ test("Posting as: the logged-in person (GET posts' me, else HQ.me); no choice, n
   /* 6 Dec 2026 (Social Farm UI overhaul): intended change, "Posting as" is said once, under Today's title (it floated
      between the bank chips and the list) */
   a.P.readyHtml({ ...POSTS(), me: "Lilian" });
-  a.P.state().sub = "today";
+  a.P.state().sub = "post"; /* 6 Dec 2026 (Pages round): intended, under Post's title now that Today is gone */
   assert.equal(a.P.topHtml().includes('<p class="vsub">Posting as <b>Lilian</b></p>'), true);
   assert.doesNotMatch(a.P.readyHtml(), /Posting as/);
   assert.equal(a.P.poster(), "Lilian");
@@ -219,7 +222,7 @@ test("Posting as: the logged-in person (GET posts' me, else HQ.me); no choice, n
   const b = page();
   b.P.readyHtml(POSTS());
   assert.equal(b.P.poster(), "", "not known yet: no line");
-  b.P.state().sub = "today";
+  b.P.state().sub = "post";
   assert.doesNotMatch(b.P.topHtml(), /Posting as/);
 });
 
@@ -238,7 +241,7 @@ test("the page an edit is for: only live pages of its style's family (never anot
   assert.equal(P.pageFor(one, it), "pgsample01");
   assert.match(P.readyHtml(one), /<p class="edfor1">For <b>Sample Fan Page<\/b><\/p>/);
   const none = POSTS(); none.pages = [];
-  assert.match(P.readyHtml(none), /data-esub="setup">Add a page for Movie edits first</);
+  assert.match(P.readyHtml(none), /data-esub="pages">Add a page for Movie edits first</);
   assert.doesNotMatch(P.readyHtml(none), /data-ptake=/);
 });
 
@@ -359,7 +362,8 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
   /* 5 Dec 2026 (warming up): the sample's second page has an Instagram still warming up (it had no Instagram) */
   assert.match(html, /<h3>Second Sample Page<\/h3><p class="dmeta">TikTok @example_page_two · Instagram @example_page_two · Instagram not ready for posts yet · run by Lilian<\/p>/); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.match(html, /Old Sample Page <span class="edret">retired<\/span>[\s\S]*?No handle yet/);
-  assert.match(html, /Kevin checked TikTok today \d\d:\d\d: matched a video · Steve checked Instagram (today \d\d:\d\d|yesterday): nothing posted/);
+  /* 6 Dec 2026 (Pages fix round, persona): intended, it says they are the bots */
+  assert.match(html, /The bot Kevin checked TikTok today \d\d:\d\d: matched a video · The bot Steve checked Instagram (today \d\d:\d\d|yesterday): nothing posted/);
   for (const s of ["downloaded", "posted", "day", "missing", "nohandle"]) assert.match(html, new RegExp('class="edtrk s-' + s + '"'), s);
   assert.match(html, /class="edpill s-day">Page posted that day, video not matched</);
   assert.match(html, /class="edpill s-missing">Posted on TikTok · nothing seen on Instagram after 48 h</);
@@ -379,34 +383,77 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
   assert.equal((html.match(/data-pback="/g) || []).length, can);
 });
 
-test("Posted: no page yet -> Set up; a page with no takes says so", () => {
+test("Posted: no page yet -> Pages; a page with no takes says so", () => {
   const { P } = page();
-  assert.match(P.trackingHtml({ now: NOW, today: "2026-12-05", days: 30, pages: [], counts: {} }), /Add your first fan page in Set up[\s\S]*data-esub="setup"/);
+  assert.match(P.trackingHtml({ now: NOW, today: "2026-12-05", days: 30, pages: [], counts: {} }), /Add your first fan page in Pages[\s\S]*data-esub="pages"/);
   const one = { now: NOW, today: "2026-12-05", days: 30, counts: {}, pages: [{ id: "pgsample01", family: "movie", name: "Sample Fan Page", tiktok: "example_page", instagram: "", runBy: "Luke", retired: false, checks: { tiktok: null, instagram: null }, items: [] }] };
   const html = P.trackingHtml(one);
-  assert.match(html, /Nobody has checked TikTok yet/);
+  assert.match(html, /No bot has checked TikTok yet/);
   assert.match(html, /Nothing taken for this page in the last 30 days\./);
 });
 
 /* ---------- Set up ---------- */
-test("Set up: styles by family (what it is, N ready, Low under N, low mark; retired folded with Bring back); pages (handles, run by); New style / New page", () => {
+/* 6 Dec 2026 (Pages round): intended, Styles is its own area (stock cards: a meter, N ready, the low-stock number on the
+   card, Make more; low ones first; a type with no style yet is one line with + Add) and Pages is one list of page cards
+   (a status pill, one chip per handle, "not ready for posts yet" on the right handle). Retire moved into Edit. */
+test("Styles: by type, low first, a stock card each (meter, N ready, the warn-under number, Make more); an empty type is one line with + Add; retired folded", () => {
+  const { P } = page();
+  const html = P.stylesHtml(clone(Sample.sampleSetup()), OV());
+  assert.match(html, /<h2 class="t-lbl">Movie edits<\/h2>/);
+  assert.ok(html.indexOf("Movie edits 2") < html.indexOf("Movie edits 1"), "the low one first");
+  assert.match(html, /<b>Movie edits 2<\/b><span class="fmpill s-warn">low<\/span>/);
+  assert.match(html, /<b>Movie edits 1<\/b><\/p><p class="edsul">Dialogue scene · Heartbreak · Romance · Couple only<\/p><div class="fmmeter s-ok"[^>]*><i style="width:70%"><\/i><\/div><div class="fmstock"><span><b>7 ready<\/b> · warns under<\/span>/);
+  assert.match(html, /data-sthr="psample01\|-1"[^>]*>−<\/button><output aria-live="polite">5<\/output>/);
+  assert.match(html, /class="edok" data-elowmake="psample02">Make more</);
+  assert.match(html, /<p class="fmemptyrow"><span>Stock edits: no style yet<\/span><button type="button" class="fm-text" data-sunew="s:stock">\+ Add<\/button><\/p>/);
+  assert.match(html, /<p class="fmemptyrow"><span>Girl Power \(BR\) lines: no style yet<\/span>/);
+  assert.match(html, /Retired styles · 1<\/summary>[\s\S]*Movie edits 3[\s\S]*data-suback="s:psample03">Bring back/);
+  assert.match(html, /data-sunew="s:movie">\+ New Movie edits style/);
+  assert.doesNotMatch(html, /data-suretire=/, "Retire is inside Edit");
+  /* Retire, inside Edit, asks first and says where the taken edits are */
+  P.state().suArm = "p:pgsample01";
+  assert.match(P.retireRow("p", "pgsample01", "Sample Fan Page"), /Retire Sample Fan Page\? It stops getting edits; what it already took stays in Post › Done\./);
+  P.state().suArm = "";
+});
+
+test("Pages: one card per page (pill, a chip per handle, run by); not ready for posts yet on the right handle; retired folded; + Add a page", () => {
   const { P } = page();
   const html = P.setupHtml(clone(Sample.sampleSetup()), OV());
-  /* 6 Dec 2026 (Social Farm UI overhaul): intended, no "Styles" / "Pages" titles inside Pages' own sections, and a
-     family with no style yet is one folded line with its + New style */
-  assert.doesNotMatch(html, /<h3>(Styles|Pages)<\/h3>/);
-  assert.match(html, /<h4 class="edfam">Movie edits<\/h4>/);
-  assert.match(html, /<details class="fold edfamempty"><summary>[^<]+ · no style yet<\/summary><button type="button" class="copybtn edadd" data-sunew="s:[a-z-]+">\+ New [^<]+ style<\/button><\/details>/);
-  assert.match(html, /<b>Movie edits 1<\/b><\/p><p class="edsul">Dialogue scene · Heartbreak · Romance · Couple only<\/p><p class="dmeta">7 ready · Low under 5<\/p>/);
-  assert.match(html, /<b>Movie edits 2<\/b><i class="edlowpill">low<\/i>/);
-  assert.match(html, /Retired styles · 1<\/summary>[\s\S]*Movie edits 3[\s\S]*data-suback="s:psample03">Bring back/);
-  assert.match(html, /data-suedit="s:psample01">Edit<[\s\S]*?data-suretire="s:psample01">Retire</);
-  assert.match(html, /data-sunew="s:movie">\+ New style/);
-  assert.match(html, /<b>Sample Fan Page<\/b><span class="edfamtag">Movie edits<\/span><\/p><p class="edsul">TikTok @example_page · Instagram @example_page<\/p><p class="dmeta">Run by Luke<\/p>/);
-  /* 5 Dec 2026 (warming up): it was "TikTok @example_page_two · No Instagram" */
-  assert.match(html, /<b>Second Sample Page<\/b>[\s\S]*?TikTok @example_page_two · Instagram @example_page_two · not ready for posts yet/); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
-  assert.match(html, /Retired pages · 1<\/summary>[\s\S]*Old Sample Page[\s\S]*data-suback="p:pgsample03"/);
-  assert.match(html, /data-sunew="p:movie">\+ New page/);
+  assert.match(html, /data-pgadd="1">\+ Add a page</);
+  /* 6 Dec 2026 (Pages fix round): intended, the type is on the meta line (the pill stays beside the name) */
+  assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page<\/span><\/p><p class="dmeta">Movie edits · Run by Luke<\/p>/);
+  assert.match(html, /TikTok @example_page_two<\/span><span class="fmchip fmchip2"><i class="fmhd s-warn" aria-hidden="true"><\/i>Instagram @example_page_two <em class="s-warn">not ready for posts yet<\/em>/);
+  assert.match(html, /Retired · 1<\/summary>[\s\S]*Old Sample Page[\s\S]*data-suback="p:pgsample03"/);
+});
+
+/* 6 Dec 2026 (Pages round): the one list joins the fan pages and the recorded accounts on platform + handle (no @, any
+   case), in the page only; nothing is moved between the two stores */
+test("Pages: farmList joins fan pages and recorded accounts by platform + handle; a retired page claims nothing; needs a look first", () => {
+  const { P } = page();
+  const pages = [
+    { id: "pg1", family: "movie", name: "Page One", tiktok: "Example_Page", instagram: "example_page", warming: [], runBy: "Luke" },
+    { id: "pg2", family: "movie", name: "Page Two", tiktok: "page_two", instagram: "", warming: ["tiktok"], runBy: "" },
+    { id: "pg3", family: "movie", name: "Old Page", tiktok: "old_page", instagram: "", retired: true },
+  ];
+  const accounts = [
+    { id: "a1", platform: "TikTok", handle: "@example_page", status: "active", owner: "Nova" },
+    { id: "a2", platform: "Instagram", handle: "EXAMPLE_PAGE", status: "restricted" },
+    { id: "a3", platform: "TikTok", handle: "old_page", status: "active", owner: "Nova" },
+    { id: "a4", platform: "YouTube", handle: "example_page", status: "active" },
+    { id: "a5", platform: "TikTok", handle: "gone_page", status: "banned", retired: true },
+  ];
+  const posts = [{ id: "x1", accountId: "a1", views: 1200 }, { id: "x2", accountId: "a2", views: 300 }, { id: "x3", accountId: "a4", views: 5 }];
+  const rows = clone(P.farmList(pages, accounts, posts, null));
+  assert.deepEqual(rows.map((r) => [r.key, r.pill]), [["p:pg1", "Restricted"], ["p:pg2", "Warming up"], ["a:a4", "Track only"], ["a:a3", "Track only"]]);
+  assert.deepEqual(Object.keys(rows[0].accounts).sort(), ["instagram", "tiktok"]);
+  assert.equal(rows[0].views, 1500);
+  assert.equal(rows[0].runBy, "Luke");
+  assert.equal(rows[3].title, "@old_page", "a retired page claims nothing: its account shows on its own");
+  assert.ok(!rows.some((r) => r.key === "a:a5"), "a retired account is not listed");
+  /* overdue from the tracking: red */
+  const track = { days: 30, pages: [{ id: "pg2", checks: {}, items: [{ state: "missing" }, { state: "posted" }, { state: "downloaded", postState: "taken" }] }] };
+  const r2 = clone(P.farmList(pages, accounts, posts, track)).find((r) => r.key === "p:pg2");
+  assert.deepEqual([r2.tone, r2.pill, r2.posted, r2.waiting, r2.overdue], ["bad", "Overdue 1", 1, 1, 1]);
 });
 
 test("Set up: the style form offers the family's edit styles and only the options that edit style shows; its body passes the server's own checks", () => {
@@ -538,8 +585,8 @@ test("warming up: Set up's page form has the checkbox under each handle; ticking
   P.setupHtml(su, OV());
   P.state().pf = P.pageFromPage(su.pages.find((x) => x.name === "Second Sample Page"));
   const form = P.setupHtml(su, OV());
-  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_tiktok"><span>Still warming up: not posting here yet<\/span><\/label>/);
-  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_instagram" checked><span>Still warming up: not posting here yet<\/span><\/label>/);
+  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_tiktok"><span>Not ready for posts yet \(no edits, no checks\)<\/span><\/label>/);
+  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_instagram" checked><span>Not ready for posts yet \(no edits, no checks\)<\/span><\/label>/);
   assert.deepEqual(clone(P.pageBody({ family: "movie", name: "x", tiktok: "example_warm", instagram: "", warming: ["tiktok", "instagram"] })).warming, ["tiktok"]);
   assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "example_warm", warming: ["tiktok"] }), "Post on Instagram only: TikTok isn't ready for posts yet."); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "", warming: ["tiktok"] }), "TikTok isn't ready for posts yet: nothing to post there.");
@@ -631,4 +678,50 @@ test("Review: Approve all asks in a row of its own (no 4 s second tap); Reject's
   P.state().why = "";
   P.state().decided[it.id] = { choice: "approve", undoUntil: Date.now() + 60000 };
   assert.match(P.reviewCard(it), /<p class="edstate" role="status">✓ Approved<\/p><button type="button" class="copybtn" data-eundo="/);
+});
+
+/* 6 Dec 2026 (Pages round, persona): How it's learning says names, never raw keys; a reference video (an id) is numbered
+   and folded under Details */
+test("How it's learning: readable names (made by Opus 5, Warm film, Let go); references numbered under Details, never their id", () => {
+  const { P } = page();
+  const row = (key) => ({ key, rate: 50, approved: 1, rejected: 1 });
+  const html = P.scoresHtml({ rate: 50, approved: 2, total: 4, styles: [row("movie-dialogue · ae-opus5")], models: [row("opus5")], refs: [row("7000000000000000001"), row("7000000000000000002")], films: [], hooks: [row("let-go")], grades: [row("warm-film")] });
+  assert.match(html, /\(made by Opus 5\)/);
+  assert.match(html, /<span>Let go<\/span>/);
+  assert.match(html, /<span>Warm film<\/span>/);
+  assert.match(html, /<summary>Details: by reference video<\/summary>[\s\S]*<span>Reference 1<\/span>[\s\S]*<span>Reference 2<\/span>/);
+  assert.doesNotMatch(html, /7000000000000000001|warm-film|ae-opus5/);
+});
+
+/* 6 Dec 2026 (Pages fix round): the Pages and Styles counts on the bar show from any area (re-review #4); Review's header
+   counts the bots' cards like its badge; one Team list (posters, every Run by, every owner) feeds Run by; a bare handle has
+   its Health select; Track only is the one name; switching Add keeps only the handle, in its own app's box */
+test("Pages fix round: bar counts from Review, Review header = badge, one Team list, Health for a bare handle, Track only, Add switching", () => {
+  const el = () => ({ hidden: true, textContent: "", className: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, classList: { toggle() {} } });
+  const els = { fmPagesDot: el(), fmStylesDot: el(), editsCount: el(), fmPostCount: el() };
+  const { P, win } = page({ els });
+  const farm = { workspace: "farm", accounts: [{ id: "fa1", platform: "TikTok", handle: "made.up.track", status: "active", owner: "Nova" }], posts: [], rollups: { perAccount: { fa1: { posts: 45, views: 4500 } } }, team: [] };
+  win.HQWorkspace = { data: () => farm, botCount: () => 1 };
+  const st = P.state();
+  st.sub = "review"; st.review = [{ id: "e1" }, { id: "e2" }];
+  st.setup = clone(Sample.sampleSetup()); st.track = clone(Sample.sampleTracking(NOW)); st.overview = OV();
+  P.navBadges();
+  assert.equal(els.fmPagesDot.hidden, false);
+  assert.match(els.fmPagesDot.className, /fmb-red/);
+  assert.equal(els.fmPagesDot.textContent, "2", "two sample pages are overdue");
+  assert.equal(els.fmStylesDot.textContent, "1");
+  assert.equal(els.editsCount.textContent, "3");
+  assert.match(P.topHtml(), /2 to review · 1 from the bots/);
+  /* Team and Run by: everyone a page is run by and every owner */
+  st.sub = "pages";
+  const html = P.setupHtml(st.setup, OV());
+  assert.match(html, /<span class="fmpill s-neu">Track only<\/span>/);
+  assert.match(html, /Recorded by hand: 45 posts · 4,500 views/, "every post, from the server's totals");
+  st.pf = P.pageFromPage(st.setup.pages[0]);
+  const form = P.setupHtml(st.setup, OV());
+  for (const n of ["Luke", "Lilian", "Nova"]) assert.match(form, new RegExp("<option[^>]*>" + n + "</option>"), n);
+  st.pf = null;
+  /* a fan page's handle with no account row: the same Health select, saved as add_account */
+  st.pgOpen["p:pgsample01"] = true;
+  assert.match(P.setupHtml(st.setup, OV()), /data-pghealthnew="TikTok\|example_page\|Luke"/);
 });

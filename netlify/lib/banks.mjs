@@ -42,7 +42,9 @@ export const FAMILIES = [
   /* 6 Dec 2026: Female power (PR #154): Storyblocks stock, not films */
   { key: "stock", label: "Stock edits", editStyles: ["badgirl"] },
   /* 6 Dec 2026: Girl Power (BR): one locked clip, a Portuguese line (no mood, no song) */
-  { key: "lines", label: "Girl Power (BR)", editStyles: ["girlpower"] },
+  /* 6 Dec 2026 (Pages fix round, persona): the type was called the same as the genre "Girl Power (BR)"; the genre keeps
+     its name, the type says what it makes */
+  { key: "lines", label: "Girl Power (BR) lines", editStyles: ["girlpower"] },
 ];
 /* exactly Make's options a style may fix (a later renderer option is one entry here once the Mac mini knows it) */
 export const PRESET_FIELDS = ["mood", "genre", "editStyle", "styles", "caption", "couple"];
@@ -232,7 +234,10 @@ export function presetLine(p) {
   if (!es) return "";
   if (es.noSong) return es.short + " · " + (es.lang === "pt" ? "Português" : es.lang);   /* 6 Dec 2026: no mood, one genre */
   const bits = [es.short, labelOf(MOODS, f.mood), labelOf(GENRES, f.genre)];
-  if (es.key === "dialogue") bits.push((f.styles || []).map(styleLabel).join(", "));
+  /* 6 Dec 2026 (Pages round, persona): the dialogue look is called "Subtitle card" (what it is: the film's subtitles on a
+     card, then the song), so it no longer shares a name with the Dialogue scene edit style; the plain one isn't said */
+  const looks = f.styles || [];
+  if (es.key === "dialogue" && !(looks.length === 1 && looks[0] === "movie-dialogue")) bits.push(looks.map((s) => (s === "movie-dialogue" ? "Subtitle card" : styleLabel(s))).join(", "));
   if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, f.caption));
   if (es.options.includes("couple")) bits.push(f.couple === false ? "Any scene" : "Couple only");
   /* 6 Dec 2026 (Social Farm UI overhaul): a word said once. A dialogue style with the dialogue look said "Dialogue scene"

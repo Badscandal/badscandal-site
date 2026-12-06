@@ -106,31 +106,88 @@ export async function addAccount(store, now, a) {
   if (!status) fail(`Status must be one of: ${FARM_STATUS.join(", ")}.`);
   const songs = (Array.isArray(a.songs) ? a.songs : String(a.songs || "").split(",")).map((s) => text(s, 80, "Song")).filter(Boolean).slice(0, 8);
   const row = { id: S.newId("fa", now), platform, handle, niche: text(a.niche, 80, "Niche"), songs, owner: text(a.owner, 40, "Owner"), status, created: a.created ? dayOf(a.created, "Created") : S.spDay(now), by: a.by, at: new Date(now).toISOString() };
-  await S.mutate(store, KEY.accounts, [], (list) => {
-    if (list.some((x) => x.platform === platform && low(x.handle) === low(handle))) fail(`@${handle} on ${platform} is already on the farm. Nothing was added.`);
-    list.unshift(row); list.splice(80);
+  /* 6 Dec 2026 (Pages re-review #2, #11): a retired handle added again from HQ (revive, set by workspaceAct) is brought
+     back with what was typed; anyone else (the bots' log_growth) is told it is under Retired. Past 80 rows the oldest
+     retired rows go first, so a live account never drops out before a retired one. */
+  return S.mutate(store, KEY.accounts, [], (list) => {
+    const old = list.find((x) => x.platform === platform && low(x.handle) === low(handle));
+    if (old && old.retired) {
+      if (!a.revive) fail(`@${old.handle} on ${platform} is under Retired in HQ › Pages. Bring it back there first. Nothing was added.`);
+      delete old.retired; old.status = status;
+      if (a.niche) old.niche = row.niche;
+      if (songs.length) old.songs = songs;
+      if (a.owner) old.owner = row.owner;
+      old.updatedAt = row.at; old.updatedBy = a.by;
+      return { value: { ...old, broughtBack: true } };
+    }
+    if (old) fail(`@${handle} on ${platform} is already on the farm. Nothing was added.`);
+    list.unshift(row);
+    while (list.length > 80) { let i = -1; for (let k = list.length - 1; k >= 0; k--) if (list[k].retired) { i = k; break; } list.splice(i >= 0 ? i : list.length - 1, 1); }
     return { value: row };
   });
-  return row;
+}
+/* 6 Dec 2026 (Pages round, review A8): a recorded account can be corrected (health, niche, songs, who runs it) and
+   retired (stop tracking: left out of the numbers and of Needs you, its posts kept). Desk store only; the bots'
+   log_growth is unchanged. */
+export async function updateAccount(store, now, a) {
+  allow(a.by, FARM_WHO, "change a farm account");
+  const id = String(a.id || "");
+  const status = a.status == null || a.status === "" ? null : FARM_STATUS.find((s) => low(s) === low(a.status));
+  if (a.status != null && a.status !== "" && !status) fail(`Status must be one of: ${FARM_STATUS.join(", ")}.`);
+  const songs = a.songs == null ? null : (Array.isArray(a.songs) ? a.songs : String(a.songs).split(",")).map((s) => text(s, 80, "Song")).filter(Boolean).slice(0, 8);
+  return S.mutate(store, KEY.accounts, [], (list) => {
+    const row = list.find((x) => x.id === id);
+    if (!row) fail("That farm account is not on the list. Nothing was changed.");
+    if (status) row.status = status;
+    if (a.niche != null) row.niche = text(a.niche, 80, "Niche");
+    if (songs) row.songs = songs;
+    if (a.owner != null) row.owner = text(a.owner, 40, "Owner");
+    row.updatedAt = new Date(now).toISOString(); row.updatedBy = a.by;
+    return { value: { ...row } };
+  });
+}
+export async function retireAccount(store, now, a) {
+  allow(a.by, FARM_WHO, "stop tracking a farm account");
+  const id = String(a.id || ""), retired = a.retired !== false && a.retired !== "false";
+  return S.mutate(store, KEY.accounts, [], (list) => {
+    const row = list.find((x) => x.id === id);
+    if (!row) fail("That farm account is not on the list. Nothing was changed.");
+    if (retired) row.retired = true; else delete row.retired;
+    row.updatedAt = new Date(now).toISOString(); row.updatedBy = a.by;
+    return { value: { ...row } };
+  });
 }
 export async function addPost(store, now, a) {
   allow(a.by, FARM_WHO, "record a farm post");
   const accounts = await readList(store, KEY.accounts);
-  const account = accounts.find((x) => x.id === a.account || (low(x.handle) === low(String(a.handle || a.account || "").replace(/^@/, "")) && (!a.platform || low(x.platform) === low(a.platform))));
-  if (!account) fail("That farm account is not on the list. Record the account first.");
-  const row = {
-    id: S.newId("fp", now), accountId: account.id, handle: account.handle, platform: account.platform,
+  let account = accounts.find((x) => x.id === a.account || (low(x.handle) === low(String(a.handle || a.account || "").replace(/^@/, "")) && (!a.platform || low(x.platform) === low(a.platform))));
+  /* 6 Dec 2026 (Pages re-review #2): a retired account takes no posts (they would count in the totals under a card that
+     isn't shown) */
+  if (account && account.retired) fail(`@${account.handle} on ${account.platform} is under Retired in HQ › Pages. Bring it back there first. Nothing was saved.`);
+  /* 6 Dec 2026 (Pages re-review #1): the post is built and checked BEFORE an account row is made, so a refused post
+     (a bad link, no song, a bad number) leaves nothing behind */
+  const post = {
     date: dayOf(a.date, "Date"), song: text(a.song, 80, "Song"), contentType: text(a.contentType || a.content_type, 80, "Content type"),
     views: numOf(a.views, "Views"), likes: numOf(a.likes, "Likes"), shares: numOf(a.shares, "Shares"), saves: numOf(a.saves, "Saves"), follows: numOf(a.follows, "Follows"),
-    link: linkOf(a.link, "Link"), by: a.by, at: new Date(now).toISOString(),
+    link: linkOf(a.link, "Link"),
   };
-  if (!row.song) fail("Which of our songs or sounds did the post use? Nothing was saved.");
+  if (!post.song) fail("Which of our songs or sounds did the post use? Nothing was saved.");
+  /* 6 Dec 2026 (Pages round, review A9): from a fan page's card HQ sends create:true, so a post can be recorded for a
+     handle that has no account row yet (the bare row is made: active, run by whoever records it). Without create it
+     refuses as before, so the bots don't change. */
+  if (!account && (a.create === true || a.create === "true") && a.platform && (a.handle || a.account)) {
+    account = await addAccount(store, now, { platform: a.platform, handle: a.handle || a.account, owner: a.owner || a.by, status: "active", by: a.by });
+  }
+  if (!account) fail("That farm account is not on the list. Record the account first.");
+  const row = { id: S.newId("fp", now), accountId: account.id, handle: account.handle, platform: account.platform, ...post, by: a.by, at: new Date(now).toISOString() };
   await S.mutate(store, KEY.posts, [], (list) => { list.unshift(row); list.splice(400); return { value: row }; });
   return row;
 }
 function rollups(accounts, posts) {
-  const views = new Map(), types = new Map(), acc = new Map(), use = new Map();
+  const views = new Map(), types = new Map(), acc = new Map(), use = new Map(), per = {};
   for (const p of posts) {
+    /* 6 Dec 2026 (Pages re-review #3): every post per account (the view lists only the latest 40) */
+    if (p.accountId) { const x = per[p.accountId] || (per[p.accountId] = { posts: 0, views: 0 }); x.posts += 1; x.views += p.views || 0; }
     const v = p.views || 0;
     if (p.song) { views.set(p.song, (views.get(p.song) || 0) + v); use.set(p.song, (use.get(p.song) || 0) + 1); }
     if (p.contentType) types.set(p.contentType, (types.get(p.contentType) || 0) + v);
@@ -142,6 +199,7 @@ function rollups(accounts, posts) {
     bestTypes: sort(types).map(([type, n]) => ({ type, views: n })),
     bestAccounts: sort(acc).map(([id, n]) => { const a = accounts.find((x) => x.id === id); return { handle: a ? a.handle : id, platform: a ? a.platform : "", views: n }; }),
     soundUse: sort(use).map(([song, posts]) => ({ song, posts })),
+    perAccount: per,
   };
 }
 
@@ -506,8 +564,10 @@ export async function view(store, now, which) {
   if (ws === "farm") {
     const [accounts, posts] = await Promise.all([readList(store, KEY.accounts), readList(store, KEY.posts)]);
     const needs = [];
-    for (const a of accounts) if (a.status === "restricted" || a.status === "banned") needs.push({ id: a.id, text: `@${a.handle} on ${a.platform} is ${a.status}.` });
-    return { ok: true, workspace: "farm", note: FARM_NOTE, needs, auto: farmNeeds(await C.workspaceNeeds(store, now, "farm"), needs), numbers: { accounts: accounts.length, posts: posts.length, views: posts.reduce((n, p) => n + (p.views || 0), 0) },
+    /* 6 Dec 2026 (Pages round): a retired (no longer tracked) account is not a need and not in the numbers */
+    const live = accounts.filter((a) => !a.retired);
+    for (const a of live) if (a.status === "restricted" || a.status === "banned") needs.push({ id: a.id, text: `@${a.handle} on ${a.platform} is ${a.status}.` });
+    return { ok: true, workspace: "farm", note: FARM_NOTE, needs, auto: farmNeeds(await C.workspaceNeeds(store, now, "farm"), needs), numbers: { accounts: live.length, posts: posts.length, views: posts.reduce((n, p) => n + (p.views || 0), 0) },
       team: [{ name: "Steve", role: "Records Instagram pages" }, { name: "Kevin", role: "Records TikTok pages" }, { name: "Laura", role: "Records YouTube pages" }, { name: "Nova", role: "Can record any farm page" }],
       accounts, posts: posts.slice(0, 40), rollups: rollups(accounts, posts),
       recording: "This only records a page that already exists. HQ does not create accounts, log in, post, or invent engagement." };
@@ -543,8 +603,8 @@ export function sampleWorkspace(which, now) {
   if (ws === "farm") return { ok: true, sample: true, workspace: "farm", note: FARM_NOTE, needs: [], auto: farmNeeds(C.workspaceNeedsFrom([farmCard, labelCard], false, now, "farm"), []), numbers: { accounts: 1, posts: 1, views: 1200 },
     team: [{ name: "Steve", role: "Records Instagram pages" }],
     accounts: [{ id: "fa-sample", platform: "TikTok", handle: "northwind.wav", niche: "covers", songs: ["Northwind"], owner: "Nova", status: "active", created: "2026-11-01" }],
-    posts: [{ id: "fp-sample", handle: "northwind.wav", platform: "TikTok", date: "2026-11-02", song: "Northwind", contentType: "clip", views: 1200, likes: 40, shares: 3, saves: 5, follows: 2, link: "https://example.com/farm" }],
-    rollups: { viewsPerSong: [{ song: "Northwind", views: 1200 }], bestTypes: [{ type: "clip", views: 1200 }], bestAccounts: [{ handle: "northwind.wav", platform: "TikTok", views: 1200 }], soundUse: [{ song: "Northwind", posts: 1 }] },
+    posts: [{ id: "fp-sample", accountId: "fa-sample", handle: "northwind.wav", platform: "TikTok", date: "2026-11-02", song: "Northwind", contentType: "clip", views: 1200, likes: 40, shares: 3, saves: 5, follows: 2, link: "https://example.com/farm" }],
+    rollups: { viewsPerSong: [{ song: "Northwind", views: 1200 }], bestTypes: [{ type: "clip", views: 1200 }], bestAccounts: [{ handle: "northwind.wav", platform: "TikTok", views: 1200 }], soundUse: [{ song: "Northwind", posts: 1 }], perAccount: { "fa-sample": { posts: 1, views: 1200 } } },
     recording: "This only records a page that already exists. HQ does not create accounts, log in, post, or invent engagement." };
   const lic = emptyLicence();
   const steps = stepsFor("2026-12-18", "2026-11-18").map((s) => s.key === "upload" ? { ...s, status: "blocked", blocked: true, note: "Blocked until the licence is licensed. The Licence bot marks it. HQ does not take payment." } : s.key === "licence" ? { ...s, ...lic, ...licenceShown(lic) } : s.key === "pitch" ? { ...s, note: "no S4A access yet" } : s);
@@ -559,8 +619,10 @@ export async function workspaceAct(store, now, a) {
   const by = a.by || "Luke";
   const action = low(a.action);
   if (action === "mark_licence" || low(a.step) === "licence") fail("Only the Licence bot or Nova can mark the licence step. HQ does not take payment.", "not_allowed");
-  if (action === "add_account") return { account: await addAccount(store, now, { ...a, by }) };
+  if (action === "add_account") return { account: await addAccount(store, now, { ...a, by, revive: true }) }; /* HQ: a retired handle comes back */
   if (action === "add_post") return { post: await addPost(store, now, { ...a, by }) };
+  if (action === "update_account") return { account: await updateAccount(store, now, { ...a, by }) };
+  if (action === "retire_account") return { account: await retireAccount(store, now, { ...a, by }) };
   if (action === "add_genre") return { genre: await addGenre(store, now, { ...a, by }) };
   if (action === "add_alias") return { alias: await addAlias(store, now, { ...a, by }) };
   if (action === "rename_alias") return { alias: await renameAlias(store, now, { ...a, by }) };
@@ -574,7 +636,8 @@ export async function workspaceAct(store, now, a) {
 export async function fromGrowth(store, now, a) {
   const ws = low(a.workspace);
   if (ws === "farm") {
-    const row = { ...a, status: a.page_status || a.status, saves: a.saves_count != null ? a.saves_count : a.saves, link: a.post_link || a.link };
+    /* 6 Dec 2026 (Pages round): create is HQ's own (a fan page's card); a bot's post still needs the account recorded */
+    const row = { ...a, create: false, revive: false, status: a.page_status || a.status, saves: a.saves_count != null ? a.saves_count : a.saves, link: a.post_link || a.link };
     if (low(a.farm) === "post" || a.song) return { ...(await addPost(store, now, row)), shown_on: "badscandal.com/hq, Social Farm" };
     return { ...(await addAccount(store, now, row)), shown_on: "badscandal.com/hq, Social Farm" };
   }
