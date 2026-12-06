@@ -100,7 +100,7 @@ test("setup + presets + pages: made, edited, retired; the answers the page draws
   const dup = await post(store, "pages", { family: "movie", name: "Second Sample Page", tiktok: "example_page" }, { env: NO_DRIVE });
   assert.equal(dup.s, 400); assert.equal(dup.j.error, "@example_page on TikTok is already Sample Fan Page.");
   const s = (await call("/api/edits/setup", { store, env: NO_DRIVE })).j;
-  assert.deepEqual(s.presets.map((p) => [p.name, p.ready, p.low, p.line]), [["Movie edits 1", 0, true, "Dialogue scene · Heartbreak · Romance · Dialogue scene · Couple only"]]);
+  assert.deepEqual(s.presets.map((p) => [p.name, p.ready, p.low, p.line]), [["Movie edits 1", 0, true, "Dialogue scene · Heartbreak · Romance · Couple only"]]);
   assert.deepEqual(s.pages.map((p) => [p.name, p.tiktok, p.instagram, p.runBy]), [["Sample Fan Page", "example_page", "", "Luke"]]);
   const r = await post(store, "presets/retire", { id: made.j.preset.id, retired: true }, { env: NO_DRIVE });
   assert.equal(r.j.preset.retired, true);

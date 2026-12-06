@@ -21,21 +21,21 @@
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-motion.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-numbers.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-chart.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-growth.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-look.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-staff.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-phone.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-shell.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-edits.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-app.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=687336894644">
-<link rel="preload" as="script" href="js/hq-pages.js?v=687336894644">
+<link rel="preload" as="script" href="js/hq-lib.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-motion.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-numbers.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-chart.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-growth.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-look.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-staff.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-phone.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-shell.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-edits.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-app.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=2c564235c471">
+<link rel="preload" as="script" href="js/hq-pages.js?v=2c564235c471">
 <!-- BADSCANDAL HQ: THE one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here). Stand-alone
      (no site.css, no main.js). Login here: the same password, cookie and lockout as before
      (/api/admin/login). Sheet side: js/hq.js + /api/hq/data. Page-visit side: js/hq.js (Today, Songs,
@@ -1481,6 +1481,10 @@ body.ws-on main{margin-left:0;max-width:none}
 #workspace .wsnote{color:var(--uv)}
 #workspace label{display:block;margin:0 0 10px;font-size:15px}
 #workspace input,#workspace select,#workspace textarea{display:block;font-size:16px;min-height:44px;width:100%;box-sizing:border-box;margin:4px 0 0;padding:8px 12px;border-radius:12px;border:1px solid #f2f2f2;background:#141414;color:#f2f2f2}
+/* 6 Dec 2026 (Social Farm UI overhaul, review F4): the Farm's fields follow the theme (they were black boxes on the light
+   page). Label keeps the rule above. */
+body.ws-farm #workspace input,body.ws-farm #workspace select,body.ws-farm #workspace textarea{border:1px solid var(--glass-line);background:var(--fld-bg,rgba(255,255,255,.05));color:var(--paper)}
+body.ws-farm #workspace input[type=checkbox],body.ws-farm #workspace input[type=radio]{accent-color:var(--accent)}
 #workspace button.wsgo{min-height:44px;padding:8px 14px;border-radius:12px;border:0;background:var(--accent);color:var(--accent-ink);font:600 15px var(--sans, sans-serif);cursor:pointer}
 #workspace .wscard{background:var(--glass);border:.5px solid var(--glass-line);border-radius:var(--r-in);padding:14px;margin:0 0 12px}
 #workspace .wssteps{display:grid;gap:8px}
@@ -1534,8 +1538,10 @@ body.ws-on main{margin-left:0;max-width:none}
 .edsound{position:absolute;left:8px;bottom:8px;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font:600 13px var(--sans, sans-serif);pointer-events:none}
 #workspace .edline{font-size:13px;line-height:1.35;color:var(--uv);margin:0;overflow-wrap:anywhere}
 #workspace .edhook{font-size:14px;margin:0;overflow-wrap:anywhere}
-#workspace .edpost{font-size:12px;margin:4px 0 0;opacity:.8;overflow-wrap:anywhere}
-#workspace .edpost span{font-weight:600}
+/* 6 Dec 2026 (Social Farm UI overhaul, review P3): the caption's class was edpost, which Ready to post's cards also carry,
+   so every Ready card was drawn at 80% and 12 px ("Take it and download" looked switched off) */
+#workspace .edcaption{font-size:13px;margin:4px 0 0;color:var(--uv);overflow-wrap:anywhere}
+#workspace .edcaption span{font-weight:600}
 .edacts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .edok,.edno{min-height:48px;border-radius:12px;border:0;font:700 15px var(--sans, sans-serif);cursor:pointer}
 .edok{background:var(--paper);color:var(--ink)}
@@ -1770,6 +1776,19 @@ body.ws-on main{margin-left:0;max-width:none}
 .edretired{margin:8px 0 0}
 .edretired summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--uv);font-weight:600}
 #workspace .edok2{color:#4ade80}
+/* Social Farm UI overhaul (6 Dec 2026). P0: the date range and Sources change nothing in the Farm (Log out and who is
+   logged in are at the foot of Pages), and BADSCANDAL's sheet and desk bars are not about the Farm. */
+body.ws-farm .rangebox,body.ws-farm #healthBtn,body.ws-farm #rangeCustom,body.ws-farm #sheetOff,body.ws-farm .livebar,body.ws-farm #netBar{display:none}
+.fmaccount{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:16px 0 0;padding:12px 16px;border-radius:var(--r-in,16px);background:var(--glass);border:.5px solid var(--glass-line)}
+#workspace .fmwho{flex:1 1 160px;margin:0;color:var(--uv)}
+#workspace .fmwho b{color:var(--paper)}
+.fmacts{display:flex;gap:8px}
+#workspace .fmrow{display:flex;align-items:center;gap:10px;margin:8px 0 0;padding:6px 6px 6px 14px;border-radius:14px;background:var(--glass-2);border:.5px solid var(--glass-line)}
+#workspace .fmrow span{flex:1;min-width:0}
+#workspace .fmrow .copybtn{flex:none}
+#workspace .fmheld{margin:8px 0 0}
+#workspace .fmheld > summary{color:var(--uv)}
+#workspace .edtakenlist > summary{color:var(--paper)}
 /* the phone look (18 Nov 2026): fixed-height cards, a source on every number, light theme on request */
 .pulse-n{font:700 28px/1.15 var(--sans);letter-spacing:-.03em;margin:0 0 12px}
 .wallet{border-radius:var(--r-tile);background:var(--glass);border:.5px solid var(--glass-line);margin:0 0 10px;overflow:hidden}
@@ -2887,20 +2906,20 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=687336894644" defer></script>
-<script src="js/hq-motion.js?v=687336894644" defer></script>
-<script src="js/hq-numbers.js?v=687336894644" defer></script>
-<script src="js/hq-chart.js?v=687336894644" defer></script>
-<script src="js/hq-growth.js?v=687336894644" defer></script>
-<script src="js/hq-look.js?v=687336894644" defer></script>
-<script src="js/hq.js?v=687336894644" defer></script>
-<script src="js/hq-staff.js?v=687336894644" defer></script>
-<script src="js/hq-phone.js?v=687336894644" defer></script>
-<script src="js/hq-shell.js?v=687336894644" defer></script>
-<script src="js/hq-workspaces.js?v=687336894644" defer></script>
-<script src="js/hq-edits.js?v=687336894644" defer></script>
-<script src="js/hq-app.js?v=687336894644" defer></script>
-<script src="js/hq-cmd.js?v=687336894644" defer></script>
-<script src="js/hq-pages.js?v=687336894644" defer></script>
+<script src="js/hq-lib.js?v=2c564235c471" defer></script>
+<script src="js/hq-motion.js?v=2c564235c471" defer></script>
+<script src="js/hq-numbers.js?v=2c564235c471" defer></script>
+<script src="js/hq-chart.js?v=2c564235c471" defer></script>
+<script src="js/hq-growth.js?v=2c564235c471" defer></script>
+<script src="js/hq-look.js?v=2c564235c471" defer></script>
+<script src="js/hq.js?v=2c564235c471" defer></script>
+<script src="js/hq-staff.js?v=2c564235c471" defer></script>
+<script src="js/hq-phone.js?v=2c564235c471" defer></script>
+<script src="js/hq-shell.js?v=2c564235c471" defer></script>
+<script src="js/hq-workspaces.js?v=2c564235c471" defer></script>
+<script src="js/hq-edits.js?v=2c564235c471" defer></script>
+<script src="js/hq-app.js?v=2c564235c471" defer></script>
+<script src="js/hq-cmd.js?v=2c564235c471" defer></script>
+<script src="js/hq-pages.js?v=2c564235c471" defer></script>
 </body>
 </html>

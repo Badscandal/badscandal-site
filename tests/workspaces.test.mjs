@@ -178,3 +178,18 @@ test("a Farm or Label card uses the Needs you header and stays off the BADSCANDA
   assert.equal(sample.auto.needsYou[0].id, "klabelsample");
   assert.equal(W.sampleWorkspace("farm", NOW).auto.needsYou.some((c) => c.id === "klabelsample"), false);
 });
+
+/* 6 Dec 2026 (Social Farm UI overhaul, review A1): the Farm's Needs you header counts everything under it: the cards for
+   Luke now, the cards held for 08:00 and the account lines. Label keeps the shared header. */
+test("the Farm's Needs you header counts the held cards and the account lines too; Label's is unchanged", async () => {
+  const quiet = { quiet: true, needsYou: [], held: [{ id: "a" }], money: "" };
+  const f = W.farmNeeds(quiet, [{ id: "acc", text: "@x on TikTok is banned." }]);
+  assert.equal(f.count, 2);
+  assert.equal(f.header, "2 need you · nothing at risk");
+  assert.deepEqual(f.held, [{ id: "a" }], "the cards themselves are kept");
+  assert.equal(W.farmNeeds({ needsYou: [], held: [] }, []).header, "0 need you · nothing at risk");
+  const sample = W.sampleWorkspace("farm", NOW);
+  assert.equal(sample.auto.count, sample.auto.needsYou.length + sample.auto.held.length);
+  assert.match(sample.auto.header, new RegExp("^" + sample.auto.count + " need you"));
+  assert.equal("count" in W.sampleWorkspace("label", NOW).auto, false, "Label's answer is as it was");
+});

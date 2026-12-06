@@ -134,5 +134,6 @@ test("page: a Girl Power review card shows the line and the post caption", () =>
     recipe: { style: "gp-line", hook: { id: "gp", text: "Uma linha inventada." }, post: "Legenda inventada #teste" } };
   const html = P.reviewCard(it);
   assert.match(html, /<p class="edhook">“Uma linha inventada\.”<\/p>/);
-  assert.match(html, /<p class="edpost"><span>Post caption:<\/span> Legenda inventada #teste<\/p>/);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended, the caption's class is edcaption (edpost dimmed Ready to post's cards) */
+  assert.match(html, /<p class="edcaption"><span>Post caption:<\/span> Legenda inventada #teste<\/p>/);
 });

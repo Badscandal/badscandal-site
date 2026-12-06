@@ -138,14 +138,14 @@
   function loadSub() {
     var sub = state.sub;
     if (sub === "review") {
-      once("review").then(function (res) { state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read 1 Review." }; count(); if (state.sub === "review") draw(); },
+      once("review").then(function (res) { state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read the review list." }; count(); if (state.sub === "review") draw(); },
         /* no answer at all: say so instead of "Loading the edits…" for ever (a list already here stays) */
         function () { if (!state.review) { state.review = { error: "No connection. Try again in a moment." }; if (state.sub === "review") draw(); } });
       once("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : null; if (state.sub === "review") learnPatch(); }, function () {});
     }
     if (sub === "ready") loadPosts();
     if (sub === "posted") loadTracking();
-    if (sub === "setup") loadSetup();
+    if (sub === "setup") { loadSetup(); askMe(); }
     if (sub === "jobs") once("jobs").then(function (res) { if (res && res.s === 200 && state.overview && !state.overview.error) { state.overview.jobs = res.j.jobs; } if (state.sub === "jobs") draw(); }, function () {});
   }
 
@@ -176,7 +176,8 @@
     if (sample()) h += '<p class="ednote">Sample: made-up edits, no video, nothing is saved.</p>';
     if (ov && ov.drive && !ov.drive.ok) h += '<p class="ednote edwarn">' + esc(ov.drive.why) + "</p>";
     if (ov && ov.error) h += '<p class="ednote edwarn">' + esc(ov.error) + "</p>";
-    h += lowHtml(lowList());
+    /* 6 Dec 2026 (Social Farm UI overhaul, review N5): the low-stock line only where "Make more" makes sense */
+    if (state.sub === "make" || state.sub === "ready") h += lowHtml(lowList());
     return h;
   }
   function draw() {
@@ -281,7 +282,7 @@
       : '<div class="edblank">' + (sample() ? "Sample: no video" : "Preview not made") + "</div>";
     return '<article class="' + cardClass(it) + '" id="ed-' + esc(it.id) + '"><div class="edvid" data-etap="' + esc(it.id) + '">' + vid + "</div>" +
       '<p class="edline">' + styleTag(it.presetName) + esc(it.line || "") + "</p>" + (it.recipe && it.recipe.hook && it.recipe.hook.text ? '<p class="edhook">“' + esc(String(it.recipe.hook.text).replace(/^[“"]+|[”"]+$/g, "")) + "”</p>" : "") +
-      (it.recipe && it.recipe.post ? '<p class="edpost"><span>Post caption:</span> ' + esc(String(it.recipe.post)) + "</p>" : "") +
+      (it.recipe && it.recipe.post ? '<p class="edcaption"><span>Post caption:</span> ' + esc(String(it.recipe.post)) + "</p>" : "") +
       '<div class="edfoot">' + acts(it) + '</div><p class="ferr" data-eerr="' + esc(it.id) + '" hidden></p></article>';
   }
   /* 5 Dec 2026 (style banks): "[Movie edits 1] " in front of a card's line ("[Unsorted] " for an edit from before styles) */
@@ -774,9 +775,6 @@
     (p.saving || []).forEach(function (x) { if (x.tidyError) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
     /* 5 Dec 2026 (hold until posted): every taken edit, saved or not, until it is posted everywhere; on top, so a
        download in progress is never under the bank. It was "Taken, not saved yet". */
-    var taken = p.taken || [];
-    if (taken.length) h += '<section class="edtakenlist" aria-label="Taken, waiting to be posted"><h3 class="edsubh">Taken, waiting to be posted · ' + taken.length + "</h3>" +
-      '<p class="ednote edsmall">Each one stays here to download again until it is posted on every platform. Then it turns green and moves to 3 Used.</p>' + taken.map(takenCard).join("") + "</section>";
     var banks = bankList(p), b = currentBank(banks);
     if (!banks.length || !b) {
       h += '<div class="wscard"><p>Nothing ready to post. An approved edit lands here about 15 minutes after you approve it (once its 10-minute undo is over), when the Mac mini has uploaded it.</p></div>';
@@ -794,7 +792,17 @@
       state.swap = false; /* the cards rise in once, after a bank was tapped; a refresh never replays it */
     }
     if (p.coming) h += '<p class="ednote">' + esc(p.coming) + (p.coming === 1 ? " more is" : " more are") + " on the way from the Mac mini.</p>";
+    /* 6 Dec 2026 (Social Farm UI overhaul, review P1): the bank first (it was under every held card, four screens down on
+       a phone); the held ones folded under it, red ones on top, open while one of them is downloading */
+    var taken = heldSorted(p.taken || []);
+    if (taken.length) h += '<details class="fold edtakenlist" aria-label="Waiting to be posted"' + (state.heldOpen || taken.some(function (x) { return state.dl[x.id] || state.arrive === x.id || state.pbArm === x.id || state.markArm.indexOf(x.id + "|") === 0; }) ? " open" : "") + '><summary>Waiting to be posted · ' + taken.length + "</summary>" +
+      '<p class="ednote edsmall">Each one stays here to download again until it is posted on every platform.</p>' + taken.map(takenCard).join("") + "</details>";
     return h;
+  }
+  /* red first (nothing seen 48 h after the take), then the newest take */
+  function worstOf(it) { var pl = Array.isArray(it.platforms) ? it.platforms : []; return pl.some(function (x) { return x.state === "missing"; }) ? "missing" : pl.length && pl.every(function (x) { return x.state === "posted"; }) ? "posted" : "waiting"; }
+  function heldSorted(list) {
+    return list.slice().sort(function (a, b) { return (worstOf(b) === "missing") - (worstOf(a) === "missing") || (Number(b.takenAt) || 0) - (Number(a.takenAt) || 0); });
   }
   function postCard(it) {
     var id = esc(it.id);
@@ -879,7 +887,7 @@
     var k = state.markArm, i = k.lastIndexOf("|");
     if (!k || k.slice(0, i) !== id) return "";
     var pl = k.slice(i + 1), label = (PLATS.filter(function (x) { return x[0] === pl; })[0] || [pl, pl])[1];
-    return '<p class="edq">Mark as posted on ' + esc(label) + "? HQ moves it to 3 Used once every platform is posted.</p>" +
+    return '<p class="edq">Mark as posted on ' + esc(label) + "? It leaves HQ once every platform is posted.</p>" +
       '<div class="edacts"><button type="button" class="edok" data-pmarkyes="' + esc(k) + '">Mark posted</button><button type="button" class="copybtn" data-pmarkno="1">Not yet</button></div>';
   }
   function backAsk(id, bank) {
@@ -1108,7 +1116,7 @@
     var plats = it.platforms || {}, keys = PLATS.filter(function (x) { return plats[x[0]]; });
     /* 5 Dec 2026 (hold until posted): where its file is (it was " · not saved yet" / " · saved") */
     var post2 = it.postState === "taken" ? " · held in HQ until it's posted everywhere" : it.postState === "confirming" ? " · saved to a phone, held in HQ until it's posted everywhere"
-      : it.postState === "finishing" ? " · leaving HQ" : it.postState === "used" ? (it.state === "posted" ? " · posted everywhere, moved to 3 Used" : " · moved to 3 Used") : "";
+      : it.postState === "finishing" ? " · leaving HQ" : it.postState === "used" ? (it.state === "posted" ? " · posted everywhere" : " · done") : "";
     var h = '<article class="edtrk s-' + esc(it.state) + '"><div class="edtrkh"><p class="edtrkt"><b>' + esc(it.title) + "</b>" + (it.line ? " · " + esc(it.line) : "") + " " + styleTag(it.presetName) + "</p>" +
       '<span class="edpill s-' + esc(it.state) + '">' + esc(it.words) + "</span></div>" +
       '<p class="dmeta">Taken by ' + esc(it.by) + " · " + esc(takenWhen(it.at)) + post2 + "</p>";
@@ -1126,7 +1134,7 @@
     if (!t) return '<p class="ednote">Loading…</p>';
     if (t.error) return '<p class="ednote edwarn">' + esc(t.error) + "</p>";
     var c = t.counts || {};
-    var h = '<p class="edhead">Every edit taken for a page in the last ' + esc(t.days || 30) + " days, and whether Kevin (TikTok) or Steve (Instagram) saw it posted. Red: nothing seen 48 h after it was taken.</p>";
+    var h = '<p class="edhead">Every edit taken for a page in the last ' + esc(t.days || 30) + " days, and whether it was seen posted. Red: nothing seen 48 h after it was taken.</p>";
     var tally = TALLY.filter(function (x) { return Number(c[x[0]]) > 0; });
     if (tally.length) h += '<div class="edtally">' + tally.map(function (x) { return '<span class="edtl s-' + x[0] + '"><b>' + esc(c[x[0]]) + "</b> " + x[1] + "</span>"; }).join("") + "</div>";
     var pages = t.pages || [];
@@ -1282,13 +1290,28 @@
     h += "</section>";
     var label = function (k) { var f = fams.filter(function (x) { return x.key === k; })[0]; return f ? f.label : k; };
     var livePg = pages.filter(function (p) { return !p.retired; }), oldPg = pages.filter(function (p) { return p.retired; });
-    h += '<section class="wscard edsu"><h3>Pages</h3><p class="ednote">One fan page: a TikTok and/or an Instagram account posting the same videos. A page only gets edits from its own family. Kevin checks TikTok, Steve checks Instagram.</p>';
+    h += '<section class="wscard edsu"><h3>Pages</h3><p class="ednote">One fan page: a TikTok and/or an Instagram account posting the same videos. A page only gets edits from its own family. HQ checks each handle for the posts.</p>';
     if (state.pf && !state.pf.id) h += pageFormHtml(su);
     h += livePg.map(function (p) { return state.pf && state.pf.id === p.id ? pageFormHtml(su) : pageCard(p, label(p.family)); }).join("");
     if (!livePg.length && !(state.pf && !state.pf.id)) h += '<p class="dnone">No page yet. Add your first one: its name and its handles.</p>';
     if (!busy && fams.length) h += '<button type="button" class="copybtn edadd" data-sunew="p:' + esc(fams[0].key) + '">+ New page</button>';
     if (oldPg.length) h += '<details class="fold edretired"><summary>Retired pages · ' + oldPg.length + "</summary>" + oldPg.map(function (p) { return pageCard(p, label(p.family)); }).join("") + "</details>";
-    return h + "</section>";
+    return h + "</section>" + accountHtml();
+  }
+  /* 6 Dec 2026 (Social Farm UI overhaul): the header's Sources button (where "Logged in as" and Log out live) is hidden in
+     the Farm, so who is logged in, People (admins) and Log out are here. The buttons press the header's own. */
+  function me() { return (window.HQ && window.HQ.me) || null; }
+  function accountHtml() {
+    var m = me(), who = (m && m.name) || poster();
+    return '<section class="fmaccount" id="fmAccount" aria-label="Your login"><p class="fmwho">' + (who ? "Logged in as <b>" + esc(who) + "</b>" : "Logged in") + "</p>" +
+      '<div class="fmacts">' + (m && m.role === "admin" ? '<button type="button" class="copybtn" data-fmpeople="1">People</button>' : "") + '<button type="button" class="copybtn" data-fmlogout="1">Log out</button></div></section>';
+  }
+  function askMe() {
+    if (me() || state.meAsked || !(window.HQ && window.HQ.getJSON)) return;
+    state.meAsked = true;
+    window.HQ.getJSON("/api/admin/session").then(function (r) {
+      if (r && r.s === 200 && r.j && r.j.me && window.HQ) { window.HQ.me = r.j.me; var a = $("fmAccount"); if (a) a.outerHTML = accountHtml(); }
+    }, function () {});
   }
   /* after a style or page changed: Set up, Make's styles (the overview) and the banks read again */
   function afterSetup() {
@@ -1407,7 +1430,7 @@
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-ft],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-eall],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
-      "[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]");
+      "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-sunew],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-sfthr]");
     if (!t) return;
     if (t.hasAttribute("data-ft")) {
       state.tab = t.getAttribute("data-ft") === "edits" ? "edits" : "farm";
@@ -1421,6 +1444,8 @@
       draw(); loadSub(); return;
     }
     if (t.hasAttribute("data-etap")) { toggleSound(t.getAttribute("data-etap")); return; }
+    if (t.hasAttribute("data-fmlogout")) { var lo = $("logout"); if (lo) lo.click(); return; }
+    if (t.hasAttribute("data-fmpeople")) { var pb = $("peopleBtn"); if (pb) pb.click(); return; }
     /* 5 Dec 2026 (style banks) */
     if (t.hasAttribute("data-elowmake")) { makeMore(t.getAttribute("data-elowmake")); return; }
     if (t.hasAttribute("data-pbank")) { var nb = t.getAttribute("data-pbank"); state.swap = nb !== state.bank; state.bank = nb; state.readyMsg = ""; tap(); drawReady(); return; }
@@ -1535,6 +1560,8 @@
     if (state.overview) pick(state.overview, mk, "preset", id); else mk.preset = id;
     mk.open = ""; state.mkMsg = null; draw(); loadSub();
   }
+  /* 6 Dec 2026 (UI overhaul): the folded "Waiting to be posted" list stays as Luke left it when the page is drawn again */
+  document.addEventListener("toggle", function (ev) { var d = ev.target; if (d && d.classList && d.classList.contains("edtakenlist")) state.heldOpen = !!d.open; }, true);
   /* Set up's forms: draw again after a pick, the focus back on the same control */
   function redrawForm(sel) {
     var a = document.activeElement, keep = sel || (a && a.name ? '[name="' + a.name + '"]' + (a.type === "radio" ? '[value="' + a.value + '"]' : "") : "");
@@ -1662,6 +1689,7 @@
   /* Review: once a minute while it is on screen, look for new edits (offered, never drawn in by themselves) */
   setInterval(checkNew, 60000);
   document.addEventListener("hq:ws", applyTab);
+  document.addEventListener("hq:me", function () { var a = $("fmAccount"); if (a) a.outerHTML = accountHtml(); });
   document.addEventListener("hq:refreshed", function () { if (inFarm() && state.tab === "edits" && state.sub !== "review") loadSub(); });
   /* behind another tab or app: the videos stop. Back in front on Review: what is on screen plays again
      (30 Nov 2026: they used to stay stopped until the list was drawn again) */
@@ -1674,7 +1702,14 @@
   try { state.tab = localStorage.getItem(TAB_KEY) === "farm" ? "farm" : "edits"; } catch (e) {}
   /* 5 Dec 2026: Posted and Set up are remembered too */
   try { var s = localStorage.getItem(SUB_KEY); if (/^(review|ready|posted|make|jobs|setup)$/.test(s || "")) state.sub = s; } catch (e) {}
-  window.HQEdits = { apply: applyTab, state: function () { return state; },
+  /* 6 Dec 2026 (Social Farm UI overhaul): a Needs you line opens the screen that fixes it */
+  function go(sub, preset) {
+    state.tab = "edits"; try { localStorage.setItem(TAB_KEY, "edits"); } catch (e) {}
+    if (preset) { applyTab(); makeMore(preset); return; }
+    state.sub = sub; try { localStorage.setItem(SUB_KEY, sub); } catch (e) {}
+    applyTab(); draw(); loadSub(); window.scrollTo(0, 0);
+  }
+  window.HQEdits = { apply: applyTab, state: function () { return state; }, go: go,
     /* Make's rules, for the tests (tests/edits-make.test.mjs) */
     makeModel: makeModel, makeBody: makeBody, pick: pick, choose: choose, fromLast: fromLast, focusKey: focusKey,
     makeHtml: function (ov, mk) { if (mk) state.mk = mk; state.overview = ov; return makeHtml(ov); },

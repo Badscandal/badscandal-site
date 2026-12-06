@@ -61,7 +61,9 @@ test("tabs: Review · Ready to post · Posted · Make · Jobs · Set up; Posted'
   const red = Sample.sampleTracking(NOW).counts.missing;
   assert.ok(red >= 2);
   assert.match(top, new RegExp('data-esub="posted"[^>]*>Posted <span class="edcount red" aria-label="' + red + ' red">' + red + "</span>"));
-  assert.match(top, /class="edlowline" role="status"><span><b aria-hidden="true">⚠<\/b> Movie edits 2 is running low: 2 ready<\/span><button type="button" class="copybtn" data-elowmake="psample02">Make more<\/button>/);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the low-stock line shows only where Make more makes sense */
+  P.state().sub = "ready";
+  assert.match(P.topHtml(), /class="edlowline" role="status"><span><b aria-hidden="true">⚠<\/b> Movie edits 2 is running low: 2 ready<\/span><button type="button" class="copybtn" data-elowmake="psample02">Make more<\/button>/);
   assert.doesNotMatch(top, /Movie edits 1 is running low/, "7 ready is not under 5");
 });
 
@@ -78,7 +80,7 @@ test("Make: 'Which style are you filling?' first (name, what it is, N ready, low
   const at = (k) => html.indexOf('data-mksec="' + k + '"');
   assert.ok(at("preset") >= 0 && at("preset") < at("song") && at("song") < at("n"), "style, then song, then How many");
   assert.match(html, /Which style are you filling\?/);
-  assert.match(html, /name="preset" value="psample01"[\s\S]*?<b>Movie edits 1<\/b><small>Dialogue scene · Heartbreak · Romance · Dialogue scene · Couple only<\/small><span class="edready">7 ready<\/span>/);
+  assert.match(html, /name="preset" value="psample01"[\s\S]*?<b>Movie edits 1<\/b><small>Dialogue scene · Heartbreak · Romance · Couple only<\/small><span class="edready">7 ready<\/span>/);
   assert.match(html, /<b>Movie edits 2<\/b>[\s\S]*?2 ready <i class="edlowpill">low<\/i>/);
   assert.doesNotMatch(html, /Movie edits 3/, "retired");
   assert.doesNotMatch(html, /name="mood"/, "the mood comes from the style");
@@ -224,7 +226,8 @@ test("Take: posts {name, page}; the edit leaves the bank and the download starts
   /* 5 Dec 2026 (hold until posted everywhere): the section is "Taken, waiting to be posted" and holds every taken edit
      (the sample has seven held, so eight with this one; review 5 Dec 2026: the held cards are Posted's held items now);
      it was "Taken, not saved yet · 2" */
-  assert.match(P.readyHtml(), /Taken, waiting to be posted · 8/);
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the held list is folded under the bank as "Waiting to be posted" */
+  assert.match(P.readyHtml(), /Waiting to be posted · 8/);
   assert.match(P.readyHtml(), /Downloading… 0 of 9/);
 });
 
@@ -352,7 +355,7 @@ test("Set up: styles by family (what it is, N ready, Low under N, low mark; reti
   const html = P.setupHtml(clone(Sample.sampleSetup()), OV());
   assert.match(html, /<h3>Styles<\/h3>/);
   assert.match(html, /<h4 class="edfam">Movie edits<\/h4>/);
-  assert.match(html, /<b>Movie edits 1<\/b><\/p><p class="edsul">Dialogue scene · Heartbreak · Romance · Dialogue scene · Couple only<\/p><p class="dmeta">7 ready · Low under 5<\/p>/);
+  assert.match(html, /<b>Movie edits 1<\/b><\/p><p class="edsul">Dialogue scene · Heartbreak · Romance · Couple only<\/p><p class="dmeta">7 ready · Low under 5<\/p>/);
   assert.match(html, /<b>Movie edits 2<\/b><i class="edlowpill">low<\/i>/);
   assert.match(html, /Retired styles · 1<\/summary>[\s\S]*Movie edits 3[\s\S]*data-suback="s:psample03">Bring back/);
   assert.match(html, /data-suedit="s:psample01">Edit<[\s\S]*?data-suretire="s:psample01">Retire</);
@@ -425,7 +428,8 @@ test("held cards: each says where it was seen; posted on Instagram waiting for T
   const { P } = page();
   const html = P.readyHtml(POSTS());
   /* review, 5 Dec 2026: the held cards are the same made-up edits as Posted's held items (seven; it was four) */
-  assert.match(html, /Taken, waiting to be posted · 7/);
+  assert.match(html, /Waiting to be posted · 7/); /* 6 Dec 2026 (UI overhaul): intended new name, folded under the bank */
+  assert.ok(html.indexOf("data-pbank=") < html.indexOf("Waiting to be posted"), "the bank comes first");
   assert.match(html, /stays here to download again until it is posted on every platform/);
   const ig = cardOf(html, "touchme__movie-dialogue__s941");
   assert.match(ig, /class="edheld s-waiting">Posted on Instagram · waiting for TikTok</);
@@ -459,7 +463,7 @@ test("Mark posted asks first in place (Not yet cancels), then posts posts/posted
   P.readyHtml(POSTS());
   P.state().markArm = "touchme__movie-dialogue__s941|tiktok";
   const ask = cardOf(P.readyHtml(), "touchme__movie-dialogue__s941");
-  assert.match(ask, /Mark as posted on TikTok\? HQ moves it to 3 Used once every platform is posted\./);
+  assert.match(ask, /Mark as posted on TikTok\? It leaves HQ once every platform is posted\./ /* 6 Dec 2026 (UI overhaul): intended, no Drive folder names */);
   assert.match(ask, /data-pmarkyes="touchme__movie-dialogue__s941\|tiktok">Mark posted</);
   assert.match(ask, /data-pmarkno="1">Not yet</);
   assert.equal(await P.markPosted("touchme__movie-dialogue__s941|tiktok"), true);
@@ -479,7 +483,7 @@ test("Posted: a held item offers Mark posted on each platform not posted yet and
   const t = clone(Sample.sampleTracking(NOW));
   const html = P.trackingHtml(t);
   assert.match(html, /held in HQ until it's posted everywhere/);
-  assert.match(html, /posted everywhere, moved to 3 Used/);
+  assert.match(html, /· posted everywhere</); /* 6 Dec 2026 (UI overhaul): intended, no Drive folder names ("moved to 3 Used") */
   const marks = t.pages.flatMap((pg) => pg.items).reduce((n, it) => n + (it.markable || []).length, 0);
   assert.ok(marks >= 1);
   assert.equal((html.match(/data-pmark="/g) || []).length, marks);

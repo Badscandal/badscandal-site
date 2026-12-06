@@ -41,7 +41,8 @@ test("a style: created with an id, its fields cleaned like Make's (look defaults
   const l = await B.savePreset(s, NOW + 1, { family: "movie", name: "Movie edits 2", fields: { mood: "sensual", genre: "drama", editStyle: "lyric", caption: "line", couple: false }, threshold: 0 });
   assert.deepEqual(l.fields, { mood: "sensual", genre: "drama", editStyle: "lyric", styles: ["movie-lyric"], caption: "line", couple: false });
   assert.equal(l.threshold, 0);
-  assert.equal(B.presetLine(p), "Dialogue scene · Heartbreak · Romance · Dialogue scene · Couple only");
+  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, a word is said once ("Dialogue scene" was there twice) */
+  assert.equal(B.presetLine(p), "Dialogue scene · Heartbreak · Romance · Couple only");
   assert.equal(B.presetLine(l), "Song only · Sensual · Drama · One line · Any scene");
 });
 

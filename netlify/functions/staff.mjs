@@ -317,13 +317,15 @@ async function api(req, context, path) {
        BADSCANDAL's Needs you, push, needs_you or luke_briefing). A store that can't be read adds nothing.
        5 Dec 2026 (red messages): next to them, each held edit nothing was seen of 48 h after it was taken ("red:<edit>");
        the message to Luke and Lilian about it comes from the hourly job (banks.mjs redAlerts). */
-    if (sample) { const v = W.sampleWorkspace(ws, now); if (ws === "farm") v.needs = [...(v.needs || []), ...sampleLow(), ...sampleRed(now)]; return json(200, v); }
+    /* 6 Dec 2026 (Social Farm UI overhaul): the Farm's header counts these lines too (W.farmNeeds) */
+    if (sample) { const v = W.sampleWorkspace(ws, now); if (ws === "farm") { v.needs = [...(v.needs || []), ...sampleLow(), ...sampleRed(now)]; v.auto = W.farmNeeds(v.auto, v.needs); } return json(200, v); }
     try {
       const st = stores(context);
       const v = await W.view(st.desk, now, ws);
       if (ws === "farm") {
         const [lowL, redL] = await Promise.all([B.lowStock(st.edits()).catch(() => []), B.redLines(st.edits(), now).catch(() => [])]);
         v.needs = [...(v.needs || []), ...lowL, ...redL];
+        v.auto = W.farmNeeds(v.auto, v.needs);
       }
       return json(200, v);
     }

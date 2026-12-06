@@ -235,7 +235,9 @@ export function presetLine(p) {
   if (es.key === "dialogue") bits.push((f.styles || []).map(styleLabel).join(", "));
   if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, f.caption));
   if (es.options.includes("couple")) bits.push(f.couple === false ? "Any scene" : "Couple only");
-  return bits.filter(Boolean).join(" · ");
+  /* 6 Dec 2026 (Social Farm UI overhaul): a word said once. A dialogue style with the dialogue look said "Dialogue scene"
+     twice ("Dialogue scene · Heartbreak · Romance · Dialogue scene · Couple only") */
+  return bits.filter((b, i) => b && bits.indexOf(b) === i).join(" · ");
 }
 
 /* ---------- pages ---------- */
@@ -729,7 +731,7 @@ export async function recordSeen(store, now, a) {
     const open = rows.filter((r) => !exactFor(r, mine, pl) && dayFor(r, mine, pl)).length;
     out.status = `${open} open edit${open === 1 ? "" : "s"} on this page now read: page posted that day, video not matched`;
   } else out.status = `Recorded: ${page.name} posted nothing on ${L} on ${dayWords(day)}.`;
-  out.shown_on = "badscandal.com/hq, Social Farm › Edits › Posted";
+  out.shown_on = "badscandal.com/hq, Social Farm › Post"; /* 6 Dec 2026 (UI overhaul): Posted is part of Post */
   out.note = "HQ only records what you saw. Never post, like, follow, comment or message.";
   return out;
 }
@@ -765,10 +767,10 @@ function redGroups(list) {
 export function redText(list) {
   const groups = redGroups(list);
   const line = (g) => `${g.title} for ${g.pageName} on ${g.labels.join(" and ")} (taken by ${g.by || "someone"}, ${takenWords(g.at)})`;
-  if (groups.length === 1) return `Nothing seen 48 h after it was taken: ${line(groups[0])}. It's still in HQ to download again: Social Farm › Edits › Posted.`;
+  if (groups.length === 1) return `Nothing seen 48 h after it was taken: ${line(groups[0])}. It's still in HQ to download again: Social Farm › Post › Waiting.`;
   const shown = groups.slice(0, ALERT_MAX_LINES).map((g) => "· " + line(g));
   if (groups.length > ALERT_MAX_LINES) shown.push(`and ${groups.length - ALERT_MAX_LINES} more`);
-  return `Nothing seen 48 h after they were taken:\n${shown.join("\n")}\nThey're still in HQ to download again: Social Farm › Edits › Posted.`;
+  return `Nothing seen 48 h after they were taken:\n${shown.join("\n")}\nThey're still in HQ to download again: Social Farm › Post › Waiting.`;
 }
 /* Social Farm's Home ("Needs you"), next to the low-stock lines: [{id: "red:<edit>", text}] */
 export function redLinesFrom(view) {

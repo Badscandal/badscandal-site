@@ -39,6 +39,8 @@
   function apply(name) {
     current = name === "farm" || name === "label" ? name : "badscandal";
     document.body.classList.toggle("ws-on", current !== "badscandal");
+    /* 6 Dec 2026 (Social Farm UI overhaul): the Farm's own look and chrome hang off body.ws-farm, so Label stays as it is */
+    document.body.classList.toggle("ws-farm", current === "farm");
     var note = $("farmNote");
     if (note) note.hidden = current !== "farm";
     [].forEach.call(document.querySelectorAll("#wsSwitch [data-ws]"), function (b) {
@@ -100,6 +102,7 @@
   function needs(v) {
     var auto = v.auto || { header: "0 need you · nothing at risk", needsYou: [], held: [], waitingOnOthers: [] };
     var cards = auto.needsYou || [];
+    if (current === "farm") return farmNeedsHtml(v, auto, cards);
     var h = '<div class="wscard" id="wsNeeds"><h2>Needs you</h2><p class="dhead">' + esc(auto.header || "0 need you · nothing at risk") + "</p>";
     h += stack(cards, true);
     if (auto.quiet && auto.held && auto.held.length) h += '<p class="dnone">Quiet hours until 08:00. These wait.</p>' + stack(auto.held, false);
@@ -108,6 +111,26 @@
     /* 25 Nov 2026 (Luke): what waits on the bots is not on Needs you */
     return h + "</div>";
   }
+  /* 6 Dec 2026 (Social Farm UI overhaul, review A1-A3): the Farm's Needs you. The header counts everything under it (the
+     server's farmNeeds), the cards held for the morning fold under "Waiting for 08:00", an account line says where to
+     look, and the sample says why the buttons are off. Label's Needs you is the one above, as it was. */
+  function farmNeedsHtml(v, auto, cards) {
+    var held = auto.quiet && auto.held ? auto.held : [], lines = v.needs || [];
+    var n = typeof auto.count === "number" ? auto.count : cards.length + held.length + lines.length;
+    var h = '<div class="wscard" id="wsNeeds"><h2>Needs you</h2><p class="dhead">' + esc(auto.header || n + " need you · nothing at risk") + "</p>";
+    if ((v.sample || (window.HQ && window.HQ.sample)) && (cards.length || held.length)) h += '<p class="dnone">Sample: Yes, No and Edit are off.</p>';
+    h += stack(cards, true);
+    if (held.length) h += '<details class="fold fmheld"><summary>Waiting for 08:00 · ' + held.length + "</summary>" + stack(held, false) + "</details>";
+    /* each line says where it is fixed: a low style -> Make more on it, a red edit -> where it waits, an account -> Accounts */
+    h += lines.map(function (x) {
+      var id = String(x.id || ""), btn = /^low:/.test(id) ? '<button type="button" class="copybtn" data-wsedits="make" data-wspreset="' + esc(id.slice(4)) + '">Make more</button>'
+        : /^red:/.test(id) ? '<button type="button" class="copybtn" data-wsedits="ready">See it</button>' : '<button type="button" class="copybtn" data-wsgo="wsAccounts">See accounts</button>';
+      return '<p class="fmrow"><span>' + esc(x.text) + "</span>" + btn + "</p>";
+    }).join("");
+    if (!n) h += '<p class="dnone">Nothing is waiting on you.</p>';
+    return h + "</div>";
+  }
+  function plural(n, one, many) { var x = Number(n); return (isFinite(x) ? x : (n == null ? "not reported" : n)) + " " + (x === 1 ? one : many); }
   function team(v) {
     return '<div class="wscard"><h2>Team</h2><ul>' + v.team.map(function (t) { return "<li><b>" + esc(t.name) + "</b> — " + esc(t.role) + "</li>"; }).join("") + "</ul></div>";
   }
@@ -132,8 +155,9 @@
       field("Shares", "shares", "text") + field("Saves", "saves", "text") + field("Follows", "follows", "text") + field("Link", "link", "url", "https://") +
       go("Record post") + '<p class="ferr" hidden></p></form>';
     /* 28 Nov 2026 (Luke: simpler): numbers first, the long forms behind + buttons, team folded away */
-    return '<div class="wscard"><h2>Numbers</h2><p>' + esc(v.numbers.accounts) + " accounts · " + esc(v.numbers.posts) + " posts · " + esc(v.numbers.views) + " views</p></div>" + needs(v) +
-      "<h2>Accounts</h2>" + list + '<details class="fold"><summary>+ Add account</summary>' + accountForm + "</details>" +
+    /* 6 Dec 2026 (UI overhaul): "1 account", not "1 accounts" */
+    return '<div class="wscard"><h2>Numbers</h2><p>' + esc(plural(v.numbers.accounts, "account", "accounts")) + " · " + esc(plural(v.numbers.posts, "post", "posts")) + " · " + esc(plural(v.numbers.views, "view", "views")) + "</p></div>" + needs(v) +
+      '<h2 id="wsAccounts">Accounts</h2>' + list + '<details class="fold"><summary>+ Add account</summary>' + accountForm + "</details>" +
       "<h2>Posts</h2>" + postList + '<details class="fold"><summary>+ Add post</summary>' + postForm + "</details>" +
       '<div class="wscard"><h2>Views per song</h2><ul>' + songs + "</ul></div>" +
       '<details class="fold"><summary>Team</summary>' + team(v) + "</details>";
@@ -220,6 +244,10 @@
     need();
   });
   document.addEventListener("click", function (ev) {
+    var ed = ev.target.closest && ev.target.closest("[data-wsedits]");
+    if (ed && window.HQEdits && window.HQEdits.go) { window.HQEdits.go(ed.getAttribute("data-wsedits"), ed.getAttribute("data-wspreset") || ""); return; }
+    var go = ev.target.closest && ev.target.closest("[data-wsgo]");
+    if (go) { var to = $(go.getAttribute("data-wsgo")); if (to && to.scrollIntoView) to.scrollIntoView({ block: "start" }); return; }
     var a = ev.target.closest && ev.target.closest("[data-wsopen],[data-wschoice],[data-wssave]");
     if (!a || current === "badscandal") return;
     if (a.hasAttribute("data-wsopen")) { openCard = a.getAttribute("data-wsopen"); redraw(); return; }
