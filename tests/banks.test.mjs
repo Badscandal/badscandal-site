@@ -243,7 +243,8 @@ test("tracking: a 60-day window reads three months; put-back rows and rows taken
   assert.deepEqual(fan.items.map((i) => [i.edit, i.postState]), [["e_dec", "taken"], ["e_again", "confirming"], ["e_nov", "taken"], ["e_oct", "used"]]);
   /* 7 Dec 2026 (Make rework): intended change, a take is named by its group (here its old style's family), not the style */
   assert.equal(fan.items[0].presetName, "Movie edits", "the group's name");
-  assert.deepEqual(fan.checks, { tiktok: { day: "2026-12-05", match: "exact", bot: "Kevin", at: now - H }, instagram: null });
+  /* 7 Dec 2026 (Accounts): intended change, a check per app (YouTube too; FAN has no YouTube handle) */
+  assert.deepEqual(fan.checks, { tiktok: { day: "2026-12-05", match: "exact", bot: "Kevin", at: now - H }, instagram: null, youtube: null });
   assert.deepEqual(t.pages[1].items, []);
   assert.deepEqual(t.counts, { downloaded: 2, posted: 0, day: 0, missing: 2, nohandle: 0 });
   /* the default is 30 days; 1..60 */

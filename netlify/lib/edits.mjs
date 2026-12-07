@@ -228,6 +228,34 @@ export function cleanCaptions(v, n) {
 }
 /* the edit style a body names when it is one with no song (Girl Power (BR)) */
 export const noSongStyle = (key) => EDIT_STYLES.find((x) => x.key === key && x.noSong) || null;
+/* 7 Dec 2026 (Luke: "these are the photos for the br edits we should be able to select between them"): Girl Power's base
+   video. The Mac lists the ones it has in its poll (gpPhotos: [{id, label, thumb}]: "base" = the original, "photo-1"...
+   = a "Girl Power BR - Photo N.mp4" beside it). A job carries photo: "base" | "mix" (the Mac takes turns, never the
+   same photo twice in a row) | one of the ids the Mac listed. No photo = the original (old pages and jobs). */
+export const GP_PHOTO_RE = /^(base|photo-[a-z0-9][a-z0-9-]{0,29})$/;
+export const GP_PHOTO_MIX = "mix";
+export const GP_PHOTOS_MAX = 12, GP_THUMB_MAX = 12000;
+export function cleanGpPhotos(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const p of list) {
+    if (!p || typeof p !== "object" || typeof p.id !== "string" || !GP_PHOTO_RE.test(p.id) || out.some((x) => x.id === p.id)) continue;
+    const thumb = typeof p.thumb === "string" && p.thumb.length <= GP_THUMB_MAX && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.thumb) ? p.thumb : "";
+    out.push({ id: p.id, label: cleanLine(p.label, 40) || (p.id === "base" ? "Original" : p.id), thumb });
+    if (out.length >= GP_PHOTOS_MAX) break;
+  }
+  return out;
+}
+/* the job's photo, checked against what the Mac listed -> { photo, photoLabel } or {} (none asked) */
+function gpPhotoOf(b, opts) {
+  if (!has(b.photo)) return {};
+  const listed = Array.isArray(opts.gpPhotos) ? opts.gpPhotos : [];
+  if (b.photo === GP_PHOTO_MIX) return { photo: GP_PHOTO_MIX, photoLabel: "Mix" };
+  if (b.photo === "base") return { photo: "base", photoLabel: (listed.find((p) => p.id === "base") || { label: "Original" }).label };
+  const p = typeof b.photo === "string" && GP_PHOTO_RE.test(b.photo) ? listed.find((x) => x.id === b.photo) : null;
+  if (!p) fail("That photo isn't on the Mac mini any more. Pick another photo (or Original).");
+  return { photo: p.id, photoLabel: p.label };
+}
 const orList = (a) => a.join(", ").replace(/, ([^,]*)$/, " or $1");
 export const CAPTIONS = [{ key: "lyrics", label: "Lyrics" }, { key: "line", label: "One line" }, { key: "none", label: "None" }];
 const labelOf = (list, k) => (list.find((x) => x.key === k) || { label: "" }).label;
@@ -304,6 +332,7 @@ export function validateJob(body, songs, opts = {}) {
   /* 6 Dec 2026: Girl Power (BR) has no song and no mood: its own short path */
   const ns = noSongStyle(b.editStyle);
   if (ns) return { job: noSongJob(b, ns, opts) };
+  if (has(b.photo)) fail("A photo is for Girl Power (BR) only."); /* 7 Dec 2026 */
   const song = String(b.song || "").trim();
   if (!song) fail("Pick a song.");
   if (!songs.includes(song)) fail("That song has no timings yet, so it can't be made (it needs 0 Songs/" + song.slice(0, 40) + "/timings.json).");
@@ -471,6 +500,8 @@ function noSongJob(b, es, opts) {
   const job = { song: "", styles: [es.styles[0]], n, lang: es.lang, seconds: es.seconds, tone: "", footage: "all", model, mood: "", genre, editStyle: es.key };
   const caps = cleanCaptions(b.captions, n); /* 7 Dec 2026: Luke's lines, slot i = edit i */
   if (caps) job.captions = caps;
+  if (es.key === "girlpower") Object.assign(job, gpPhotoOf(b, opts)); /* 7 Dec 2026: which base video (photo) */
+  else if (has(b.photo)) fail("A photo is for Girl Power (BR) only.");
   return job;
 }
 
@@ -543,6 +574,12 @@ export function jobWords(j, o) {
 
 /* What the job card says it asked for: "Dialogue scene · Heartbreak · Romance films". The defaults (Mix,
    Everything) aren't said; a job from before 26 Nov has neither. */
+export function gpPhotoWords(id, label) {
+  if (!id) return "";
+  if (id === GP_PHOTO_MIX) return "Mix of photos";
+  if (id === "base") return "Original photo";
+  return String(label || id.replace(/^photo-/, "Photo ")).slice(0, 40);
+}
 export function jobLine(j) {
   if (!j) return "";
   /* 3 Dec 2026: a job from the new Make: "Sensual · Romance · Song only · Lyrics · Couple only · Opus 5" */
@@ -553,6 +590,8 @@ export function jobLine(j) {
     const vb = vibeOf(j.vibe);
     const looks = (j.styles || []).map((st) => (LOOKS.find((l) => l.style === st) || { label: styleLabel(st) }).label).join(", ");
     const bits = es.noSong ? [es.short, labelOf(LANGS, j.lang)] : vb ? [vb.label, looks] : [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
+    /* 7 Dec 2026: Girl Power's photo ("Photo 2", "Original photo", "Mix of photos"); an old job says nothing */
+    if (j.photo) bits.push(gpPhotoWords(j.photo, j.photoLabel));
     const yours = Array.isArray(j.captions) ? j.captions.filter(Boolean).length : 0; /* 7 Dec 2026: "" slots are the Mac's */
     if (yours) bits.push(yours + (yours === 1 ? " line of yours" : " lines of yours"));
     if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, j.caption));
@@ -635,7 +674,7 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans", "caption_by"];  // 7 Dec 2026: + caption_by (Bad girl / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans", "caption_by", "photo", "photo_label"];  // 7 Dec 2026: + photo, photo_label (which Girl Power base video: "base" / "photo-2", "Original" / "Photo 2")  // 7 Dec 2026: + caption_by (Bad girl / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -645,7 +684,8 @@ function learnFields(recipe) {
     tone: String(r.tone || "").slice(0, 20), caption: String((r.hook && r.hook.text) || "").slice(0, 160),
     land: num(r.land), S: num(r.S), U: num(r.U), duration: num(r.duration),
     ...(r.trans ? { trans: String(r.trans).slice(0, 20) } : {}),  // 7 Dec 2026: flow edits with the Smooth Echo or not
-    ...(r.caption_by === "luke" || r.caption_by === "mac" ? { caption_by: r.caption_by } : {}),  // 7 Dec 2026 (Make rework): whose line it was, so approvals can be learned per writer
+    ...(r.caption_by === "luke" || r.caption_by === "mac" ? { caption_by: r.caption_by } : {}),
+    ...(typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? { photo: r.photo } : {}),  // 7 Dec 2026: which Girl Power photo it was made on  // 7 Dec 2026 (Make rework): whose line it was, so approvals can be learned per writer
   };
 }
 export function cleanRecipe(r) {
@@ -801,6 +841,7 @@ function cleanBeat(b, worker, now) {
     /* 3 Dec 2026 (Make overhaul): the edit styles it can make, and films per genre (all, and not used yet tonight) */
     styles: Array.isArray(b.styles) ? [...new Set(b.styles.filter((x) => typeof x === "string" && /^[a-z]{1,20}$/.test(x)))].slice(0, 10) : [],
     library: cleanLibrary(b.library),
+    gpPhotos: cleanGpPhotos(b.gpPhotos), /* 7 Dec 2026: Girl Power's photos, for Make's picker */
   };
 }
 function cleanLibrary(l) {
@@ -969,6 +1010,7 @@ export function workerView(beat, wake, now) {
     loginWarn: Number.isInteger(beat.claudeLoginDays) && beat.claudeLoginDays <= 7,
     wake: wake && Number.isFinite(wake.at) ? { at: wake.at, ok: !!wake.ok, status: Number(wake.status) || 0 } : null,
     styles: Array.isArray(beat.styles) ? beat.styles : [], library: beat.library && typeof beat.library === "object" ? beat.library : {},
+    gpPhotos: Array.isArray(beat.gpPhotos) ? beat.gpPhotos : [], /* 7 Dec 2026: Girl Power's photos (offline too: the last list) */
   };
 }
 
@@ -1048,7 +1090,8 @@ const toneLabel = (key) => (TONES.find((t) => t.key && t.key === key) || MOODS.f
 
 export function recipeLine(r) {
   if (!r || !r.style) return "Recipe not read yet";
-  if (r.style === GP) return "Girl Power (BR) · Portuguese line";   /* 6 Dec 2026: the line itself shows under it */
+  /* 6 Dec 2026: the line itself shows under it. 7 Dec 2026: + which photo it was made on (Original, Photo 2...) */
+  if (r.style === GP) return ["Girl Power (BR) · Portuguese line", typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? (r.photo === "base" ? "Original photo" : gpPhotoWords(r.photo, r.photo_label)) : ""].filter(Boolean).join(" · ");
   if (r.style === FLOW) {   /* 6 Dec 2026: film · mood · Flow edit (and its look) */
     const look = { centre: "centred words", kinetic: "kinetic words", trailer: "title card" }[r.look] || "";
     return [filmWords(r.film), toneLabel(r.tone), "Flow edit" + (look ? " (" + look + ")" : "")].filter(Boolean).join(" · ");

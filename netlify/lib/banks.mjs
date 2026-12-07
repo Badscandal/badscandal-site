@@ -60,8 +60,11 @@ export const DAY_WINDOW = 2;          /* a "day" sighting counts on the take's S
 export const CHECK_DAYS = 7;          /* posting_check: takes of the last 7 days */
 export const SEEN_EDIT_DAYS = 14;     /* post_seen: an edit taken for that page in the last 14 days */
 export const MAX_ROWS = 3000;         /* take rows / sightings kept per month */
-export const PLATFORMS = ["tiktok", "instagram"];
-export const PLATFORM_LABEL = { tiktok: "TikTok", instagram: "Instagram" };
+/* 7 Dec 2026 (Accounts, Luke: "add a youtube account to every option"): YouTube (Shorts) is a third app an account group
+   can post on. No bot checks YouTube yet (BOT_PLATFORMS): a YouTube post is marked posted by hand (posts/posted). */
+export const PLATFORMS = ["tiktok", "instagram", "youtube"];
+export const PLATFORM_LABEL = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" };
+export const BOT_PLATFORMS = ["tiktok", "instagram"];
 export const PRESETS_KEY = "banks/presets.json";
 export const GROUPS_KEY = "banks/groups.json";   /* 7 Dec 2026: {thresholds: {<group>: n}} (the low-stock line per group) */
 export const PAGES_KEY = "banks/pages.json";
@@ -79,6 +82,7 @@ export function isAdmin(me) { return !!me && me.role === "admin"; }
 const PRESET_ID = /^p[a-z0-9]{6,20}$/;
 const PAGE_ID = /^pg[a-z0-9]{6,20}$/;
 const HANDLE = /^[A-Za-z0-9._]{2,30}$/;
+const YT_HANDLE = /^[A-Za-z0-9._-]{2,30}$/; /* 7 Dec 2026: a YouTube @handle may also have hyphens */
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const fail = (m, s = 400, code) => { throw new EditsError(m, s, code); };
 const refuse = (m, code = "bad_request") => { throw new StaffError(m, code); };
@@ -250,7 +254,29 @@ export function presetLine(p) {
   return bits.filter((b, i) => b && bits.indexOf(b) === i).join(" · ");
 }
 
-/* ---------- pages ---------- */
+/* ---------- pages (account groups) ---------- */
+
+/* 7 Dec 2026 (Accounts, Luke: "an option to add a style that these accounts handle and we can group 3 accounts
+   together"): a page record IS an account group: a name, up to 3 accounts (one handle per app: TikTok, Instagram,
+   YouTube) and the styles it handles (`styles`: group keys, Movie edits / Bad girl / Girl Power (BR)). `family` stays
+   on the record as its first style, so old code and old rows read as before. A record from before has no `styles`:
+   it reads as [family] (migrated on read, nothing rewritten). */
+export const stylesOf = (page) => {
+  const own = page && Array.isArray(page.styles) ? page.styles.filter((k, i, a) => !!familyOf(k) && a.indexOf(k) === i) : [];
+  return own.length ? own : page && familyOf(page.family) ? [page.family] : [];
+};
+export const handlesStyle = (page, group) => !!group && stylesOf(page).includes(group);
+function cleanStyles(v) {
+  if (!Array.isArray(v)) fail("Styles: a list of the styles it handles (" + orList(FAMILIES.map((f) => f.label)) + ").");
+  const out = [];
+  for (const x of v) {
+    const k = String(x == null ? "" : x).trim();
+    if (!familyOf(k)) fail("Styles: " + orList(FAMILIES.map((f) => f.label)) + ".");
+    if (!out.includes(k)) out.push(k);
+  }
+  if (!out.length) fail("Pick at least one style it handles.");
+  return out;
+}
 
 /* 5 Dec 2026 (warming up): the platforms a page isn't posting on yet (only ones it has a handle for), the platforms it
    posts on now, and what one take waits for (its snapshot, else the live platforms, cut to the handles it still has) */
@@ -270,11 +296,11 @@ export function required(row, page) {
 }
 function cleanWarming(v) {
   if (v == null || v === "") return [];
-  if (!Array.isArray(v)) fail("Warming up: a list of the platforms not posting yet (tiktok, instagram).");
+  if (!Array.isArray(v)) fail("Warming up: a list of the platforms not posting yet (tiktok, instagram, youtube).");
   const out = [];
   for (const x of v) {
     const pl = low(String(x == null ? "" : x).trim());
-    if (!PLATFORMS.includes(pl)) fail("Warming up: TikTok or Instagram only.");
+    if (!PLATFORMS.includes(pl)) fail("Warming up: TikTok, Instagram or YouTube only.");
     if (!out.includes(pl)) out.push(pl);
   }
   return out;
@@ -283,7 +309,7 @@ function cleanWarming(v) {
 function cleanHandle(v, platform) {
   const h = String(v == null ? "" : v).trim().replace(/^@+/, "");
   if (!h) return "";
-  if (!HANDLE.test(h)) fail(PLATFORM_LABEL[platform] + " handle: letters, digits, dots and underscores, 2 to 30 characters (the @ is optional).");
+  if (platform === "youtube" ? !YT_HANDLE.test(h) : !HANDLE.test(h)) fail(PLATFORM_LABEL[platform] + " handle: letters, digits, dots" + (platform === "youtube" ? ", hyphens" : "") + " and underscores, 2 to 30 characters (the @ is optional).");
   return h;
 }
 function handleClash(list, page) {
@@ -293,8 +319,10 @@ function handleClash(list, page) {
     if (other) fail("@" + page[pl] + " on " + PLATFORM_LABEL[pl] + " is already " + other.name + ".");
   }
 }
-/* POST pages {id?, family, name, tiktok, instagram, warming, runBy} -> the page. Both handles may be empty.
-   5 Dec 2026: warming = the platforms not posting yet; a warming platform without a handle is simply dropped. */
+/* POST pages {id?, family, styles?, name, tiktok, instagram, youtube, warming, runBy} -> the page. Every handle may be empty.
+   5 Dec 2026: warming = the platforms not posting yet; a warming platform without a handle is simply dropped.
+   7 Dec 2026 (Accounts): styles = the styles it handles (one or more; family is its first). A new group sends styles or
+   family; an old cached page that sends only family still works. A group's styles may change; family alone may not. */
 export async function savePage(store, now, body) {
   const b = body && typeof body === "object" ? body : {};
   const id = b.id == null || b.id === "" ? "" : String(b.id);
@@ -307,20 +335,22 @@ export async function savePage(store, now, body) {
     if (id) {
       const cur = list.find((p) => p.id === id);
       if (!cur) fail("That page isn't on HQ any more.", 404, "unknown");
-      if (b.family != null && b.family !== "" && b.family !== cur.family) fail("A page stays in its family: retire it and add a new one.");
+      if (b.styles == null && b.family != null && b.family !== "" && b.family !== cur.family) fail("A page stays in its family: retire it and add a new one.");
       page = { ...cur };
+      if (b.styles != null) { page.styles = cleanStyles(b.styles); page.family = page.styles[0]; }
       if (b.name != null) page.name = cleanName(b.name, "The page's name");
       for (const pl of PLATFORMS) if (b[pl] !== undefined) page[pl] = cleanHandle(b[pl], pl);
       if (b.warming !== undefined) page.warming = cleanWarming(b.warming);
       if (b.runBy !== undefined) page.runBy = cleanLine(b.runBy, 40);
       page.updatedAt = at;
     } else {
-      const family = String(b.family || "");
+      const styles = b.styles != null ? cleanStyles(b.styles) : null;
+      const family = styles ? styles[0] : String(b.family || "");
       if (!familyOf(family)) fail("Family: " + orList(FAMILIES.map((f) => f.label)) + ".");
       let pid = newId("pg", now);
       while (list.some((p) => p.id === pid)) pid = newId("pg", now);
-      page = { id: pid, family, name: cleanName(b.name, "The page's name"), tiktok: cleanHandle(b.tiktok, "tiktok"), instagram: cleanHandle(b.instagram, "instagram"),
-        warming: cleanWarming(b.warming), runBy: cleanLine(b.runBy, 40), retired: false, createdAt: at, updatedAt: at };
+      page = { id: pid, family, ...(styles ? { styles } : {}), name: cleanName(b.name, "The page's name"), tiktok: cleanHandle(b.tiktok, "tiktok"), instagram: cleanHandle(b.instagram, "instagram"),
+        youtube: cleanHandle(b.youtube, "youtube"), warming: cleanWarming(b.warming), runBy: cleanLine(b.runBy, 40), retired: false, createdAt: at, updatedAt: at };
     }
     page.warming = warmingOf(page);
     if (!page.retired) {
@@ -354,7 +384,9 @@ export async function retirePage(store, now, body) {
   });
   return saved;
 }
-export const pageOut = (p) => ({ id: p.id, family: p.family, name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", warming: warmingOf(p), runBy: p.runBy || "" });
+export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "" });
+/* GET setup's list: every stored field, read the new way (styles, youtube) */
+export const pageRead = (p) => ({ ...p, styles: stylesOf(p), youtube: p.youtube || "" });
 
 /* ---------- banks and low stock (worked out from the post records) ---------- */
 
@@ -552,7 +584,7 @@ export function trackView(row, page, seen, now, postState = "taken") {
     edit: row.edit, title: row.title || row.song || "", line: row.line || "", film: row.film || "", presetId: row.presetId || "", presetName: row.presetName || "",
     by: row.by, at: row.at, overdueAt: Number(row.at) + RED_MS, postState, state, words, platforms,
     canPutBack: postState === "taken" && !st.includes("posted"),
-    held, required: req, markable: held ? req.filter((pl) => platforms[pl].state !== "posted").map((pl) => ({ platform: pl, label: PLATFORM_LABEL[pl] })) : [],
+    held, required: req, markable: held ? req.filter((pl) => platforms[pl].state !== "posted").map((pl) => ({ platform: pl, label: PLATFORM_LABEL[pl], handle: (page && page[pl]) || "" })) : [],
   };
 }
 
@@ -628,12 +660,13 @@ export function buildTracking({ pages, presets, standing, seen, now, days }) {
   for (const page of pages) {
     const items = standing.filter((x) => x.row.page === page.id).sort((a, b) => Number(b.row.at) - Number(a.row.at)).map(({ row, postState }) => {
       const g = GROUP_KEYS.includes(row.family) ? row.family : groupOf(row, presets) || (GROUP_KEYS.includes(page.family) ? page.family : "");
+      /* 7 Dec 2026 (Accounts): the item says its group's key too, so Posted can file it under the right style */
       const v = trackView({ ...row, presetName: groupLabel(g) || row.presetName || "Unsorted" }, page, seen, now, postState);
       counts[v.state]++;
-      return v;
+      return { ...v, group: g };
     });
     if (page.retired && !items.length) continue;
-    out.push({ ...pageOut(page), retired: !!page.retired, checks: { tiktok: page.tiktok ? latestCheck(seen, page.id, "tiktok") : null, instagram: page.instagram ? latestCheck(seen, page.id, "instagram") : null }, items });
+    out.push({ ...pageOut(page), retired: !!page.retired, checks: Object.fromEntries(PLATFORMS.map((pl) => [pl, page[pl] ? latestCheck(seen, page.id, pl) : null])), items });
   }
   return { now, today: spDay(now), days, pages: out, counts, groups: GROUPS.map((g) => ({ key: g.key, label: g.label })) };
 }
@@ -657,10 +690,11 @@ export function botPlatforms(bot, platform, ending) {
   if (p && !PLATFORMS.includes(p)) refuse("platform: tiktok or instagram. " + ending);
   if (bot === "Kevin") { if (p === "instagram") refuse("Kevin checks TikTok only. Instagram is Steve's. " + ending, "not_allowed"); return ["tiktok"]; }
   if (bot === "Steve") { if (p === "tiktok") refuse("Steve checks Instagram only. TikTok is Kevin's. " + ending, "not_allowed"); return ["instagram"]; }
-  if (bot === "Nova") return p ? [p] : PLATFORMS.slice();
+  if (p === "youtube") refuse("No bot checks YouTube yet: a YouTube post is marked posted by hand in HQ. " + ending);
+  if (bot === "Nova") return p ? [p] : BOT_PLATFORMS.slice();
   refuse(WHO + " " + (bot || "That name") + " can't use this. " + ending, "not_allowed");
 }
-export const profileOf = (pl, h) => (pl === "tiktok" ? "https://www.tiktok.com/@" + h : "https://www.instagram.com/" + h + "/");
+export const profileOf = (pl, h) => (pl === "tiktok" ? "https://www.tiktok.com/@" + h : pl === "youtube" ? "https://www.youtube.com/@" + h : "https://www.instagram.com/" + h + "/");
 const takenWords = (ms) => { const t = spStamp(ms); return dayWords(t.slice(0, 10)) + " " + t.slice(11, 16); };
 
 export async function postingCheck(store, now, { bot, platform }) {
@@ -715,7 +749,8 @@ function findPage(pages, given, pl) {
 export function urlOk(u, pl) {
   let x;
   try { x = new URL(u); } catch { return false; }
-  const host = low(x.hostname), site = pl === "tiktok" ? "tiktok.com" : "instagram.com";
+  const host = low(x.hostname), site = pl === "tiktok" ? "tiktok.com" : pl === "youtube" ? "youtube.com" : "instagram.com";
+  if (pl === "youtube" && x.protocol === "https:" && host === "youtu.be") return true;
   return x.protocol === "https:" && (host === site || host.endsWith("." + site));
 }
 /* one sighting into banks/seen/<month of day>, with the keeping rules below -> "day" when a day was kept instead of a

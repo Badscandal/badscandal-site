@@ -88,7 +88,9 @@ test("warming: savePage takes known platforms that have a handle (one without a 
   assert.deepEqual(B.pageOut(pg).warming, ["tiktok"]);
   const none = await B.savePage(s, NOW, { family: "movie", name: "Second Sample Page", tiktok: "example_two" });
   assert.deepEqual(none.warming, []);
-  for (const bad of [["youtube"], "tiktok", [5]]) {
+  /* 7 Dec 2026 (Accounts): intended change, YouTube is a platform now (warming without its handle is simply dropped) */
+  assert.deepEqual((await B.savePage(s, NOW, { family: "movie", name: "YouTube Sample Page", youtube: "example-yt", warming: ["youtube"] })).warming, ["youtube"]);
+  for (const bad of [["myspace"], "tiktok", [5]]) {
     await assert.rejects(B.savePage(s, NOW, { family: "movie", name: "Third Sample Page", warming: bad }), (e) => e instanceof EditsError && e.status === 400 && /^Warming up:/.test(e.message), JSON.stringify(bad));
   }
   const ed = await B.savePage(s, NOW + 1, { id: pg.id, instagram: "example_warm", warming: ["instagram"] });
@@ -234,7 +236,8 @@ test("GET posts: `taken` holds every held edit (taken or saved) with saved, canU
   assert.equal(by.l1.held, "Posted on Instagram · waiting for TikTok");
   assert.deepEqual(by.l1.platforms, [{ platform: "tiktok", label: "TikTok", state: "waiting", words: "TikTok: not seen yet", url: "" },
     { platform: "instagram", label: "Instagram", state: "posted", words: "Posted on Instagram", url: "https://www.instagram.com/reel/EXAMPLE0001/" }]);
-  assert.deepEqual(by.l1.markable, [{ platform: "tiktok", label: "TikTok" }]);
+  /* 7 Dec 2026 (Accounts): intended change, each account to mark says its handle (Mark posted lists them) */
+  assert.deepEqual(by.l1.markable, [{ platform: "tiktok", label: "TikTok", handle: "example_page" }]);
   assert.deepEqual([by.l1.saved, by.l1.canUndo, by.l1.undoUntil], [false, false, 0]);
   assert.deepEqual([by.l2.saved, by.l2.canUndo, by.l2.undoUntil, by.l2.state, by.l2.held], [true, true, NOW - 60000 + P.CONFIRM_MS, "confirming", "Not posted yet"]);
   assert.deepEqual(by.l3.platforms.map((x) => x.platform), ["instagram"], "TikTok was warming up when it was taken");
@@ -264,7 +267,7 @@ test("POST posts/posted: an exact sighting under the logged-in person's name (ma
   const it = tr.pages.find((p) => p.id === FAN.id).items[0];
   assert.equal(it.platforms.instagram.words, "Posted on Instagram (marked by Lilian)");
   assert.equal(it.platforms.instagram.manual, true);
-  assert.deepEqual(it.markable, [{ platform: "tiktok", label: "TikTok" }]);
+  assert.deepEqual(it.markable, [{ platform: "tiktok", label: "TikTok", handle: "example_page" }]);
   assert.equal(it.held, true);
   /* put back is refused once a platform was posted, a manual mark included */
   const back = await post(store, "posts/putback", { name });
@@ -293,7 +296,10 @@ test("POST posts/posted refusals: not taken, a platform the take doesn't wait fo
   await no({ name: "touchme__movie-dialogue__r1", platform: "tiktok" }, 409, /Only an edit taken for a page/);
   await no({ name: "touchme__movie-dialogue__r2", platform: "tiktok" }, 400, /^This edit doesn't wait for TikTok: only Instagram\.$/);
   await no({ name: "touchme__movie-dialogue__r3", platform: "tiktok" }, 400, /No Handle Page has no handle to check/);
-  await no({ name: "touchme__movie-dialogue__r2", platform: "youtube" }, 400, /TikTok or Instagram/);
+  /* 7 Dec 2026 (Accounts): intended change, YouTube is a platform now; this take doesn't wait for it */
+  await no({ name: "touchme__movie-dialogue__r2", platform: "youtube" }, 400, /^This edit doesn't wait for YouTube: only Instagram\.$/);
+  await no({ name: "touchme__movie-dialogue__r2", platform: "myspace" }, 400, /TikTok, Instagram or YouTube/);
+  await no({ name: "touchme__movie-dialogue__r2", platforms: ["instagram", "youtube"] }, 400, /doesn't wait for YouTube/);
   await no({ name: "touchme__movie-dialogue__r2", platform: "instagram", url: "https://www.tiktok.com/@example_warm/video/1" }, 400, /instagram\.com/);
   await no({ name: "touchme__movie-dialogue__r2", platform: "instagram", url: "http://www.instagram.com/reel/X/" }, 400, /https link/);
   await no({ name: "nothing__here__1", platform: "instagram" }, 409, /isn't in HQ/);

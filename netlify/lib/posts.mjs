@@ -330,7 +330,7 @@ export async function take(store, body, now, titles = {}) {
   const [presets, pages, first, d] = await Promise.all([B.readPresets(store), B.readPages(store), store.get(recKey(name), { type: "json" }).catch(() => null),
     store.get("decision/" + name + ".json", { type: "json" }).catch(() => null)]);
   const page = pages.find((p) => p.id === String(b.page || ""));
-  if (!page) fail("Pick the page it's for.", 400, "page");
+  if (!page) fail("Pick the account group it's for.", 400, "page");
   if (page.retired) fail(page.name + " is retired: pick another page.", 409, "retired");
   const legacy = first && !hasPreset(first) ? await presetOfDecision(store, d) : null;
   const at = now;
@@ -346,12 +346,13 @@ export async function take(store, body, now, titles = {}) {
     /* 7 Dec 2026 (Make rework): the edit's GROUP decides which pages may post it (no style needed) */
     const group = B.groupOf(cur, presets);
     if (!group) fail("HQ can't tell which group this edit is: pick its group first.", 409, "unsorted");
-    if (page.family !== group) fail(page.name + " is a " + B.familyLabel(page.family) + " page: it can't post " + groupLabel(group) + ". Pick a " + groupLabel(group) + " page.");
+    /* 7 Dec 2026 (Accounts): an account group may handle several styles (banks.mjs stylesOf: an old page = its family) */
+    if (!B.handlesStyle(page, group)) fail(page.name + " doesn't handle " + groupLabel(group) + ". Pick an account group that does.");
     const preset = B.presetFor(cur, presets);
     gotPreset = { id: preset ? preset.id : "", name: groupLabel(group), family: group };
     cur.state = "taken";
     /* 5 Dec 2026: the platforms this take waits for, as they are now (a platform still warming up is not one of them) */
-    cur.taken = { page: page.id, pageName: page.name, family: page.family, by, at, platforms: B.livePlatforms(page) };
+    cur.taken = { page: page.id, pageName: page.name, family: group, by, at, platforms: B.livePlatforms(page) };
     return { value: cur };
   });
   const row = { edit: name, presetId: gotPreset.id, presetName: gotPreset.name, family: gotPreset.family, page: page.id, pageName: page.name, by, at, platforms: rec.taken.platforms,
@@ -512,15 +513,20 @@ export async function unconfirm(store, body, now) {
 /* POST posts/posted {name, platform, url?} (admin, 5 Dec 2026): "Mark posted on TikTok" when a bot can't match the video
    (a light-green day sighting, say). Only a held edit, only a platform its take waits for; url optional, but an https
    link on that platform when given. Written as an exact sighting by the person (manual: true), with post_seen's own
-   keeping rules; once every platform is posted finishDue moves it to 3 Used. */
+   keeping rules; once every platform is posted finishDue moves it to 3 Used.
+   7 Dec 2026 (Accounts): YouTube too (no bot checks it, so this is how a YouTube post is recorded), and
+   {name, platforms: [..]} marks several of the group's accounts at once (every one is checked before any is written;
+   url only with a single platform). The answer for one platform is as before; for several it adds platforms. */
 export async function markPosted(store, body, now, by) {
   const b = body && typeof body === "object" ? body : {};
   const name = okName(b.name);
   const who = String(by == null ? "" : by).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40);
   if (!who) fail("Who is marking it? Log in again.", 401);
-  const pl = String(b.platform == null ? "" : b.platform).trim().toLowerCase();
-  if (!B.PLATFORMS.includes(pl)) fail("Which platform: TikTok or Instagram?");
-  const L = B.PLATFORM_LABEL[pl];
+  const many = Array.isArray(b.platforms);
+  const asked = (many ? b.platforms : [b.platform]).map((x) => String(x == null ? "" : x).trim().toLowerCase()).filter((x, i, a) => a.indexOf(x) === i);
+  if (!asked.length || asked.some((x) => !B.PLATFORMS.includes(x))) fail("Which app: TikTok, Instagram or YouTube?");
+  if (asked.length > 1 && b.url) fail("A link goes with one app at a time. Mark them one by one, or leave the link empty.", 400, "url");
+  const pl = asked[0];
   const [rec, pages] = await Promise.all([store.get(recKey(name), { type: "json" }).catch(() => null), B.readPages(store)]);
   if (!rec) {
     if (await store.get(usedKey(name), { type: "json" }).catch(() => null)) fail("It has already left HQ: it was posted everywhere.", 409, "gone");
@@ -531,17 +537,21 @@ export async function markPosted(store, body, now, by) {
   const page = pages.find((p) => p.id === rec.taken.page) || null;
   const row = B.rowOfRecord(rec);
   const req = B.required(row, page);
-  if (!req.includes(pl)) fail(req.length ? "This edit doesn't wait for " + L + ": only " + req.map((x) => B.PLATFORM_LABEL[x]).join(" and ") + "."
-    : page && page.retired ? page.name + " is retired, so there is nothing to mark: say it's saved on your phone and it leaves HQ."
-      : (page ? page.name : "Its page") + " has no handle to check, so there is nothing to mark.", 400, "platform");
+  for (const x of asked) {
+    if (!req.includes(x)) fail(req.length ? "This edit doesn't wait for " + B.PLATFORM_LABEL[x] + ": only " + req.map((y) => B.PLATFORM_LABEL[y]).join(" and ") + "."
+      : page && page.retired ? page.name + " is retired, so there is nothing to mark: say it's saved on your phone and it leaves HQ."
+        : (page ? page.name : "Its page") + " has no handle to check, so there is nothing to mark.", 400, "platform");
+  }
   const url = b.url == null ? "" : String(b.url).trim();
-  if (url && !B.urlOk(url, pl)) fail("The link must be the post's https link on " + (pl === "tiktok" ? "tiktok.com" : "instagram.com") + ". Or leave it empty.", 400, "url");
+  if (url && !B.urlOk(url, pl)) fail("The link must be the post's https link on " + (pl === "tiktok" ? "tiktok.com" : pl === "youtube" ? "youtube.com" : "instagram.com") + ". Or leave it empty.", 400, "url");
   const day = B.spDayOf(now);
   /* review, 5 Dec 2026: an exact already recorded since the take (a bot's, with the post's link) stays as it is */
-  const kept = await B.writeSeen(store, { page: rec.taken.page, platform: pl, match: "exact", edit: name, url, day, bot: who, manual: true, at: now, note: "" }, { keepAfter: rec.taken.at });
+  const kept = {};
+  for (const x of asked) kept[x] = await B.writeSeen(store, { page: rec.taken.page, platform: x, match: "exact", edit: name, url, day, bot: who, manual: true, at: now, note: "" }, { keepAfter: rec.taken.at });
   const seen = await seenFor(store, [rec], now);
   const out = { ok: true, id: name, platform: pl, everywhere: B.postedEverywhere(row, page, seen) };
-  if (kept) { const ex = B.exactFor(row, seen, pl); out.already = true; out.by = (ex && ex.bot) || ""; }
+  if (many) out.platforms = asked;
+  if (kept[pl]) { const ex = B.exactFor(row, seen, pl); out.already = true; out.by = (ex && ex.bot) || ""; }
   return out;
 }
 

@@ -357,14 +357,18 @@ test("page: Make asks what you're making first (three cards), then Vibe, Look, S
   const first = P.makeHtml(OV(), {});
   assert.match(first, /data-mksec="group"/);
   assert.doesNotMatch(first, /data-mksec="vibe"/);
-  assert.match(first, />Pick what to make</);
+  /* 7 Dec 2026 (Make chooser): intended change, the chooser has no Make bar (a card opens its group's screen) */
+  assert.doesNotMatch(first, /class="edbar"|class="sendbtn"/);
+  assert.match(first, /data-mkgo="movie"/);
   for (const g of ["Movie edits", "Bad girl", "Girl Power \\(BR\\)"]) assert.match(first, new RegExp("<b>" + g + "</b>"));
   /* the Mac here can't make Bad girl or Girl Power (BR): grey with the reason on the card, never a banner */
   assert.match(first, /data-mkwhy="group:stock"><b>Bad girl<\/b><small class="edwhy">The Mac mini can&#39;t make it yet</);
   assert.doesNotMatch(first, /class="ednote edwarn"/, "no warning line when nothing blocks Make");
   const html = P.makeHtml(OV(), { group: "movie" });
   const at = (k) => html.indexOf('data-mksec="' + k + '"');
-  const order = ["group", "vibe", "look", "song", "n", "model", "lang"].map(at);
+  /* 7 Dec 2026 (Make chooser): intended change, a group's screen shows only that group (no group cards on it) */
+  assert.equal(at("group"), -1);
+  const order = ["vibe", "look", "song", "n", "model", "lang"].map(at);
   assert.ok(order.every((x) => x >= 0), JSON.stringify(order));
   assert.deepEqual(order.slice().sort((a, b) => a - b), order, "in Luke's order");
   assert.match(html, />Pick a vibe</);
@@ -579,4 +583,52 @@ test("Flow edit: a 37 s 16:9 film job (no options, no couple), Romance or Drama,
   assert.equal(r.look, "kinetic");
   assert.equal(E.recipeLine(r), "Pride and Prejudice (2005) · Sensual · Flow edit (kinetic words)");
   assert.equal(E.recipeLine({ ...r, look: "trailer" }), "Pride and Prejudice (2005) · Sensual · Flow edit (title card)");
+});
+
+/* 7 Dec 2026 (Make chooser). Luke: "when we pick one it opens a screen for that and we can go back or continue to make it
+   shouldnt keep showing all the genre options". The chooser: one card per group, nothing else. A group's screen: ‹ Back,
+   its name, only its own options, Make N at the bottom. After Make: a confirmation with Jobs, more of the same, back. */
+test("page: Make chooser -> a group's own screen (Back, only its options, Make N) -> the confirmation", () => {
+  const { E: P } = page();
+  const ov = OV(); ov.worker.styles = ["dialogue", "badgirl", "girlpower"];
+  const ch = P.makeHtml(ov, {});
+  assert.match(ch, /class="wscard edmake mk-chooser"/);
+  assert.deepEqual([...ch.matchAll(/data-mkgo="([a-z]+)"/g)].map((m) => m[1]), ["movie", "stock", "lines"]);
+  assert.doesNotMatch(ch, /data-mkback|name="vibe"|name="look"|data-mksec="n"|data-mksec="captions"|name="model"/, "nothing to set on the chooser");
+  /* Movie edits: its own options only */
+  const mv = P.makeHtml(ov, { group: "movie", vibe: "heartbreak", look: "dialogue" });
+  assert.match(mv, /class="wscard edmake mk-group"/);
+  assert.match(mv, /data-mkback="1"><span aria-hidden="true">‹<\/span> Back<\/button>/);
+  assert.match(mv, /<h2 class="mkh" tabindex="-1">Movie edits<\/h2>/);
+  assert.doesNotMatch(mv, /data-mkgo=|data-mksec="group"|data-mksec="captions"|Bad girl|Girl Power/);
+  assert.match(mv, /<button class="sendbtn" type="submit">Make 10<\/button>/);
+  /* Bad girl: captions, no vibe, look or song choices, no other group */
+  P.ideasOf("badgirl").loaded = true; /* no ideas call here */
+  const bg = P.makeHtml(ov, { group: "stock" });
+  assert.match(bg, /<h2 class="mkh" tabindex="-1">Bad girl<\/h2>/);
+  assert.match(bg, /data-mksec="captions"/);
+  assert.doesNotMatch(bg, /data-mkgo=|name="vibe"|name="look"|Movie edits|Girl Power/);
+  /* a group that can't be made falls back to the chooser */
+  assert.match(P.makeHtml(OV(), { group: "stock" }), /mk-chooser/);
+  /* after Make: the confirmation (See it in Jobs, Make more, Back to start); the picks are kept */
+  P.state().mkDone = { group: "stock" }; P.state().mkMsg = { ok: "Asked for 3 edits. Waiting for the Mac mini." };
+  const done = P.makeHtml(ov, { group: "stock", n: 3 });
+  assert.match(done, /class="wscard edmake mk-done"/);
+  assert.match(done, /id="edMakeOk" role="status">✓ Asked for 3 edits\. Waiting for the Mac mini\.</);
+  for (const a of ['data-mkjobs="1">See it in Jobs', 'data-mkmore="1">Make more Bad girl', 'data-mkback="1">Back to start']) assert.ok(done.includes(a), a);
+  assert.doesNotMatch(done, /data-mksec=/);
+  P.state().mkDone = null; P.state().mkMsg = null;
+  /* the body sent is unchanged by the new screens */
+  assert.deepEqual(JSON.parse(JSON.stringify(P.makeBody(ov, { group: "stock", n: 3 }))), { editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, lang: "en", model: "opus5", captions: [] });
+});
+
+test("page: Make chooser wiring (back gesture via history, Jobs hidden on a group's screen on a phone, the group kept this visit only)", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
+  assert.match(js, /history\.pushState\(\{ hqMake: 1 \}/);
+  assert.match(js, /addEventListener\("popstate"/);
+  assert.match(js, /\[data-mkgo\],\[data-mkback\],\[data-mkjobs\],\[data-mkmore\]/);
+  assert.match(css, /@media\(max-width:999px\)\{#workspace \.fmmake\.mkin \.fmside\{display:none\}\}/);
+  assert.match(css, /#workspace \.mkback\{[^}]*min-height:44px/);
+  assert.doesNotMatch(js.slice(js.indexOf("function mkOpen"), js.indexOf("function mkTop")), /localStorage/, "the open group isn't saved between visits");
 });
