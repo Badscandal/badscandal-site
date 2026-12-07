@@ -15,6 +15,8 @@ import * as P from "./profile-images.mjs";
 import * as W from "./workspaces.mjs";
 import * as IG from "./instagram.mjs";
 import * as B from "./banks.mjs";
+import * as U from "./uploads.mjs";
+const SONG_TITLES = Object.fromEntries(SONGS.map((s) => [s.slug, s.title]));
 import { rankLine, rankPosts } from "./postrank.mjs";
 import "../../js/hq-lib.js";
 
@@ -103,6 +105,8 @@ const INSTRUCTION_LINES = [
   [null, "Nova's yes counts as Luke's, as long as Luke told Nova yes himself: Nova records it with record_luke_answer (Luke's exact words), and it reaches you as Luke's answer, via Nova. Never for money (ad spend): only Luke answers those."],
   [null, "A finished action Luke can tap is a card: send_message with card {kind, text, dedupe_key, action, owner, recipient, amount, currency, link, preview, deadline, expires_at, waiting_on, money_at_risk, ticket}. The same dedupe_key is never posted twice. Read his answer in my_day (card_answers): choice, time and the card version. An edit after a Yes is a new version and needs a new Yes. The card is done only when you post_update with card (the id) and proof_message, proof_ref or proof_link. Until Luke switches on \"taps count as Luke's yes\", a Yes is recorded and you still confirm with him. Payments and signatures always say Luke does this himself. Only a money_at_risk card may reach him between 23:00 and 08:00 São Paulo. Ads and the Monday pick: HQ never changes an ad and never chooses an amount."],
   /* 5 Dec 2026 (style banks, netlify/lib/banks.mjs): people post the edits by hand; the bots only look */
+  /* 7 Dec 2026 (bot uploads, netlify/lib/uploads.mjs): Laura uploads the approved fan-page edits to YouTube as Shorts */
+  ["Laura Nova", "Laura: the fan-page YouTube Shorts are yours (Social Farm, not the badscandal channel). 4 times a day (about 09:00, 13:00, 17:00 and 21:00 São Paulo) call upload_queue. For each account group it lists: every edit in waiting_for_you first, oldest first: open its download link in your browser (the video saves), upload it in YouTube Studio to that group's channel as a Short, write the title and description yourself from the video (the song, the film or scene, the on-screen text, in the edit's language), set it to go public at the group's next open slot (today, else tomorrow, spread over the day), then upload_done with result uploaded, the Short's link (youtube.com/shorts/...) and goes_live. Then, while that group has open slots and approved edits in its bank, upload_take and do the same. Couldn't upload: upload_done result failed with what happened, and try again on your next check. HQ keeps every video until you confirm it; then it moves on by itself. Never upload anything HQ did not give you, never post on TikTok or Instagram (people do those for now), never sign in anywhere but the group's own channel. Nova: only Laura uploads for now; Kevin and Steve keep checking with posting_check and post_seen."],
   ["Kevin Steve Nova", "Kevin (TikTok) and Steve (Instagram), once a day after your numbers: call posting_check, open each page it lists on your platform (its public profile; never log in as the page), and for each edit it lists say what you saw with post_seen: match exact (with edit and the post's url) when you are sure it is that video; match day when the page posted on that day but you can't tell which video; match none when it posted nothing on that day. day is the day the post went up, not the day you looked: report every day in days_to_check (yesterday too); today is not over, so it comes back on your next check: report it again then. One call per edit you matched, else one per page per day. A page listed under warming is still warming up on your platform: skip it, nothing to check there yet. Exact matters: an edit only leaves HQ once every platform has an exact match, so give match exact whenever you are sure. Never post, like, follow, comment or message. Nova may check either platform."],
   ["Drop", "Drop: before you distribute, resubmit, or reply to a moderation note, call my_day with luke_tap (the card id or dedupe_key, the version, and the action). Go ahead only when it says yes and gives the time he tapped. A tap while \"taps count as Luke's yes\" is off does not let you proceed. Payments and signatures are never yours to send."],
 ];
@@ -553,6 +557,20 @@ export const TOOLS = [
       url: str("Optional: the post's https link (exact or day). Never with none."),
       day: str("Optional: YYYY-MM-DD, the day the post went up (none: the day with no post), within the last 7 days. Default today."),
       note: str("Optional, one line. Never a password or a code.") }, ["bot", "page", "platform", "match"]) },
+  /* 7 Dec 2026 (bot uploads): Laura uploads the approved fan-page edits to YouTube; TikTok and Instagram are built, not switched on */
+  { name: "upload_queue", title: "Fan-page edits to upload now", idempotent: true,
+    description: "LAURA (YouTube); Nova may look. 4 times a day. Per account group with a channel on your platform: posts_a_day, what is already uploaded or scheduled today and tomorrow, open_slots, the edits waiting_for_you (each with a download link that saves the video in your browser, and what it is: song, film, on-screen text, language, length) and how many approved edits wait in its bank. not_enough says when too few are approved for tomorrow (Luke sees it on HQ too). It changes nothing except noting that you checked. platform: leave it out (Laura is YouTube). TikTok and Instagram are not switched on yet.",
+    inputSchema: obj({ bot: BOT, platform: { type: "string", enum: ["youtube", "tiktok", "instagram"], description: "Leave it out. Nova only: which platform." } }, ["bot"]) },
+  { name: "upload_take", title: "Take one more approved edit to upload", 
+    description: "LAURA (YouTube); Nova may. When an account group still has open slots today or tomorrow and nothing left in waiting_for_you: takes the oldest approved edit of that group's styles from Ready to post, for that group (people see it taken by you). Answers its download link and what it is. Refused when the group already has enough waiting, has no Posts a day set, or nothing is approved.",
+    inputSchema: obj({ bot: BOT, page: str("The account group's id from upload_queue (its name or channel handle also works)."), platform: { type: "string", enum: ["youtube", "tiktok", "instagram"], description: "Leave it out. Nova only." } }, ["bot", "page"]) },
+  { name: "upload_done", title: "Confirm an upload (or say it failed)",
+    description: "LAURA (YouTube); Nova may. After you uploaded one edit in YouTube Studio: result uploaded with url (the Short's https link, youtube.com/shorts/...) and goes_live (when it goes public, ISO with offset, e.g. 2026-12-08T13:00:00-03:00; leave it out if it is public now), and the caption you wrote. This is what lets HQ move the video on: without it the video stays waiting. Couldn't upload: result failed with note (what happened). Never a password or a code.",
+    inputSchema: obj({ bot: BOT, edit: str("The edit id upload_queue or upload_take gave you."), page: str("Optional: the account group's id (a check)."),
+      result: { type: "string", enum: ["uploaded", "failed"], description: "uploaded (default) or failed." },
+      url: str("uploaded: the Short's https link on youtube.com."), goes_live: str("Optional: when it goes public, ISO date and time with offset. Leave out when public now."),
+      caption: str("Optional: the title and description you wrote, one line."), note: str("failed: what happened. Optional otherwise."),
+      platform: { type: "string", enum: ["youtube", "tiktok", "instagram"], description: "Leave it out. Nova only." } }, ["bot", "edit"]) },
 ];
 
 /* Nothing is Claude-only. (24 Nov 2026, Luke: "lets fully remove the money section": the income tools
@@ -578,6 +596,7 @@ export const TOOL_USERS = {
   profile_jobs: ["Atlas", "Laura", "Steve", "Kevin"], profile_master: ["Atlas", "Laura", "Steve", "Kevin"],
   profile_rework: ["Atlas", "Laura", "Steve", "Kevin"], profile_uploaded: ["Atlas", "Laura", "Steve", "Kevin"],
   posting_check: ["Kevin", "Steve"], post_seen: ["Kevin", "Steve"],
+  upload_queue: ["Laura"], upload_take: ["Laura"], upload_done: ["Laura"],
 };
 const onTeam = (bot, roster) => { const k = String(bot || "").trim().toLowerCase(); return k ? (roster.find((b) => b.name.toLowerCase() === k) || {}).name || "" : ""; };
 const LICENCE_TOOLS = ["my_day", "post_update", "send_message", "set_my_card", "releases", "release_step", "licence_queue"];
@@ -1444,12 +1463,15 @@ async function runTool(tool, args, ctx, read) {
       });
       const licenceDay = me === "Licence" ? await W.licenceQueue(store, now) : null;
       const sparkDay = me === "Spark" ? await S.readContentIdeas(store) : null;
+      /* 7 Dec 2026 (bot uploads): Laura's four checks of the fan-page uploads (a read that fails never fails my_day) */
+      const upChecks = me === "Laura" && typeof ctx.edits === "function" ? await U.checksToday(ctx.edits(), now).catch(() => null) : null;
       return { ...(conn.reconnect_needed ? { reconnect: conn.status } : {}), connector: { tools: conn.tools, version: conn.version, reconnect_needed: conn.reconnect_needed }, you: me, role: w.role, why_you_are_needed: S.freshWhy(me, w.why), today, now_sao_paulo: b.now,
         ...(w.grok ? { grok_bot: w.grok } : {}),
         ...(licenceDay ? { reports_to: "Nova", licence_queue: licenceDay, idle_until: "Luke starts a cover. He writes the covers and keeps the songs." } : {}),
         ...(sparkDay ? { reports_to: "Nova", content_ideas: sparkDay, posts: "Read only. Never post, comment, send a DM, or touch an ad." } : {}),
         ...(me === "Atlas" ? { numbers_how: "Monthly listeners and Brazil listeners go in log_growth as monthly_listeners and brazil_listeners. They are not a note." } : {}),
         /* 24 Nov 2026 (Luke): "fully remove the rights section ... leave a note for the bots to ignore this" */
+        ...(upChecks ? { fan_uploads: { checks_today: upChecks.map((c) => c.text), how: "4 times a day (about " + U.CHECK_TIMES.join(", ") + " São Paulo): upload_queue, upload what is waiting_for_you in YouTube Studio, upload_done for each; upload_take while a group has open slots." } } : {}),
         ...(me === "Laura" ? { rights_removed: "The Rights page is gone. Stop checking YouTube Content ID claims for HQ and delete any task about them. A real problem with a video is still a dispute: open_case." } : {}),
         daily_duty: dutyShown.text, daily_duty_full: dutyShown.full, usual_time: w.time, schedule: S.scheduleForMyDay(me, w.schedule, { today, releases: rel, nextDate: nextRel && nextRel.date, duty: duties[0] }),
         duties_today: duties,
@@ -1614,6 +1636,14 @@ async function runTool(tool, args, ctx, read) {
     case "post_seen": {
       if (typeof ctx.edits !== "function") throw new S.StaffError("The fan-page checks aren't connected on this desk. Nothing was saved.");
       return B.recordSeen(ctx.edits(), now, { bot: me, page: args.page, platform: args.platform, match: args.match, edit: args.edit, url: args.url, day: args.day, note: args.note });
+    }
+    /* 7 Dec 2026 (bot uploads): who may upload where is checked in uploads.mjs (Laura YouTube; Nova any switched-on one) */
+    case "upload_queue": case "upload_take": case "upload_done": {
+      if (typeof ctx.edits !== "function") throw new S.StaffError("The fan-page uploads aren't connected on this desk. Nothing was read or saved.");
+      const base = { bot: me, platform: args.platform };
+      if (tool.name === "upload_queue") return U.uploadQueue(ctx.edits(), now, { ...base, secret: ctx.linkSecret || "", titles: SONG_TITLES });
+      if (tool.name === "upload_take") return U.uploadTake(ctx.edits(), now, { ...base, page: args.page, secret: ctx.linkSecret || "", titles: SONG_TITLES });
+      return U.uploadDone(ctx.edits(), now, { ...base, edit: args.edit, page: args.page, result: args.result, url: args.url, goes_live: args.goes_live, caption: args.caption, note: args.note });
     }
     case "profile_jobs": return P.listProfileJobs(store, now, roster, { by: me });
     case "profile_master": return P.profileMasterFile(store, roster, { by: me, kind: args.kind, slot: args.slot });

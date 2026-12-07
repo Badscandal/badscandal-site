@@ -306,6 +306,21 @@ function cleanWarming(v) {
   return out;
 }
 
+/* 7 Dec 2026 (bot uploads, netlify/lib/uploads.mjs; Luke: "we also need a posting frequency option in the accounts section
+   so the bots knows to upload the approved videos"): Posts a day per app, 0 (not set) to MAX_FREQ */
+export const MAX_FREQ = 10;
+export function cleanFreq(v) {
+  if (v == null || v === "") return {};
+  if (typeof v !== "object" || Array.isArray(v)) fail("Posts a day: a number per app (0 to " + MAX_FREQ + ").");
+  const out = {};
+  for (const pl of PLATFORMS) {
+    if (v[pl] == null || v[pl] === "") continue;
+    const n = Number(v[pl]);
+    if (!Number.isInteger(n) || n < 0 || n > MAX_FREQ) fail("Posts a day on " + PLATFORM_LABEL[pl] + ": a whole number from 0 to " + MAX_FREQ + ".");
+    if (n) out[pl] = n;
+  }
+  return out;
+}
 function cleanHandle(v, platform) {
   const h = String(v == null ? "" : v).trim().replace(/^@+/, "");
   if (!h) return "";
@@ -342,6 +357,7 @@ export async function savePage(store, now, body) {
       for (const pl of PLATFORMS) if (b[pl] !== undefined) page[pl] = cleanHandle(b[pl], pl);
       if (b.warming !== undefined) page.warming = cleanWarming(b.warming);
       if (b.runBy !== undefined) page.runBy = cleanLine(b.runBy, 40);
+      if (b.freq !== undefined) page.freq = cleanFreq(b.freq);
       page.updatedAt = at;
     } else {
       const styles = b.styles != null ? cleanStyles(b.styles) : null;
@@ -350,7 +366,7 @@ export async function savePage(store, now, body) {
       let pid = newId("pg", now);
       while (list.some((p) => p.id === pid)) pid = newId("pg", now);
       page = { id: pid, family, ...(styles ? { styles } : {}), name: cleanName(b.name, "The page's name"), tiktok: cleanHandle(b.tiktok, "tiktok"), instagram: cleanHandle(b.instagram, "instagram"),
-        youtube: cleanHandle(b.youtube, "youtube"), warming: cleanWarming(b.warming), runBy: cleanLine(b.runBy, 40), retired: false, createdAt: at, updatedAt: at };
+        youtube: cleanHandle(b.youtube, "youtube"), warming: cleanWarming(b.warming), runBy: cleanLine(b.runBy, 40), freq: cleanFreq(b.freq), retired: false, createdAt: at, updatedAt: at };
     }
     page.warming = warmingOf(page);
     if (!page.retired) {
@@ -384,9 +400,11 @@ export async function retirePage(store, now, body) {
   });
   return saved;
 }
-export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "" });
+export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p) });
 /* GET setup's list: every stored field, read the new way (styles, youtube) */
-export const pageRead = (p) => ({ ...p, styles: stylesOf(p), youtube: p.youtube || "" });
+export const pageRead = (p) => ({ ...p, styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p) });
+/* a stored freq read safely (a damaged one reads as not set) */
+export function freqClean(p) { try { return cleanFreq(p && p.freq); } catch { return {}; } }
 
 /* ---------- banks and low stock (worked out from the post records) ---------- */
 

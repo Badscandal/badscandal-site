@@ -339,8 +339,8 @@ test("the board maps each open case to its song; a case whose song is on no card
 test("mark_released is on the connector: who gets it, what it answers, and the refusals as sentences", async () => {
   const t = tool("mark_released");
   assert.ok(t, "the tool exists");
-  assert.equal(TOOLS.length, 46); /* 5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46 */
-  assert.equal(SERVER.version, "1.26.0"); /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */
+  assert.equal(TOOLS.length, 49); /* 5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46 */
+  assert.equal(SERVER.version, "1.27.0"); /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */
   assert.deepEqual(t.inputSchema.required, ["bot", "song"]);
   assert.deepEqual(Object.keys(t.inputSchema.properties).sort(), ["bot", "on", "song", "spotify_link", "unmark"]);
   assert.match(t.description, /Released is a state somebody confirms, not a date passing/);

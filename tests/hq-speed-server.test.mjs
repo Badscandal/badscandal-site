@@ -325,7 +325,8 @@ test("Edits review: the recipes are read side by side, the answer is the same", 
   assert.equal(r.res.status, 200); assert.equal(r.json.items.length, N);
   assert.equal(driveReads, 4, "only the edits with no recipe anywhere are read from Drive");
   assert.deepEqual(r.json.items.slice(0, 3).map((x) => x.line), ["A Made Up Film (2004) · Heartbreak", "Another Made Up Film (1999) · Sensual", "A Third Made Up Film (2011)"]);
-  assert.equal(r.rep.reads, N + 8, "what the worker told for each, then the kept copy for the 8 without");
+  /* 7 Dec 2026 (bot uploads): + 1, the account groups (which groups have no YouTube channel; no Posts a day set, so no more) */
+  assert.equal(r.rep.reads, N + 9, "what the worker told for each, then the kept copy for the 8 without, then the account groups");
   assert.ok(r.ms < r.rep.sum / 2, `${Math.round(r.ms)} ms for ${r.rep.sum} ms of calls (it was one after another)`);
   assert.match(r.res.headers.get("server-timing"), /blobs;dur=\d+;desc="\d+ calls", drive;dur=\d+;desc="6 calls", total;dur=\d+/);
   assert.equal(Object.keys((await seed.get("review.json", { type: "json" })).previews).length, N, "the previews that may be streamed are saved as before");

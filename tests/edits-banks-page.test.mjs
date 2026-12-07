@@ -467,10 +467,10 @@ test("Set up: saving posts pages; retire and bring back post pages/retire; the s
   P.state().pf = { family: "movie", name: " Sample Fan Page 2 ", tiktok: "@example_page_three", instagram: "", runBy: "Lilian" };
   await P.saveForm("page");
   /* 5 Dec 2026 (warming up): the body carries warming (none ticked). 7 Dec 2026 (Accounts): intended, + styles and youtube */
-  assert.deepEqual(posts[0], { url: "/api/edits/pages", body: { family: "movie", styles: ["movie"], name: "Sample Fan Page 2", tiktok: "@example_page_three", instagram: "", youtube: "", runBy: "Lilian", warming: [] } });
+  assert.deepEqual(posts[0], { url: "/api/edits/pages", body: { family: "movie", styles: ["movie"], name: "Sample Fan Page 2", tiktok: "@example_page_three", instagram: "", youtube: "", runBy: "Lilian", warming: [], freq: {} } });
   await P.retire("p:pgsample03", false);
   assert.deepEqual(posts.slice(1), [{ url: "/api/edits/pages/retire", body: { id: "pgsample03", retired: false } }]);
-  assert.deepEqual(clone(P.pageBody({ id: "pgsample01", family: "movie", name: "x y", tiktok: " example_page ", instagram: "example _page", runBy: "" })), { family: "movie", styles: ["movie"], name: "x y", tiktok: "example_page", instagram: "example_page", youtube: "", runBy: "", warming: [], id: "pgsample01" });
+  assert.deepEqual(clone(P.pageBody({ id: "pgsample01", family: "movie", name: "x y", tiktok: " example_page ", instagram: "example _page", runBy: "" })), { family: "movie", styles: ["movie"], name: "x y", tiktok: "example_page", instagram: "example_page", youtube: "", runBy: "", warming: [], freq: {}, id: "pgsample01" });
   assert.deepEqual(clone(P.pageBody({ family: "movie", styles: ["stock", "lines"], name: "Group", youtube: " example-yt " })).family, "stock", "family = the first style");
   const s = page({ sample: true });
   s.P.pagesListHtml(su);
