@@ -635,7 +635,7 @@
   }
   /* Mix: the looks that fit the vibe (and the song, once there is one) */
   function mixOf(ov, vibe, slug) {
-    return ((ov && ov.looks) || []).filter(function (l) { return !lookWhy(ov, l.key, vibe) && (!slug || !songWhy(ov, slug, l.key, vibe)); });
+    return ((ov && ov.looks) || []).filter(function (l) { return !l.noMix && !lookWhy(ov, l.key, vibe) && (!slug || !songWhy(ov, slug, l.key, vibe)); });
   }
   /* Girl Power's photos as the overview has them: [{id, label, thumb}] (a thumb only if it's a picture data URL) */
   function gpPhotosOf(ov) {
@@ -773,7 +773,7 @@
     if (m.group === "movie") {
       var b = { vibe: m.vibe, song: m.song, couple: m.couple, n: m.n, lang: m.lang, model: m.model };
       if (m.look === MIX_KEY) b.look = MIX_KEY;
-      else { var l = lookIn(ov, m.look); b.editStyle = l ? l.editStyle : ""; b.styles = l ? [l.style] : []; }
+      else { var l = lookIn(ov, m.look); b.editStyle = l ? l.editStyle : ""; b.styles = l ? [l.style] : []; if (l && l.frame) b.frame = l.frame; /* 8 Dec 2026: Flow edit 9:16 */ }
       return b;
     }
     if (m.group === "stock") return { editStyle: "badgirl", song: m.song, mood: "sexy", genre: "femalepower", n: m.n, lang: "en", model: m.model, captions: m.captions };
@@ -1251,6 +1251,7 @@
     if (j.vibe) b.vibe = j.vibe; else { if (j.mood) b.mood = j.mood; if (j.genre) b.genre = j.genre; }
     if (j.couple === false || j.couple === true) b.couple = j.couple;
     if (j.caption) b.caption = j.caption;
+    if (j.frame) b.frame = j.frame; /* 8 Dec 2026: a 9:16 flow job is made again as 9:16 */
     if (Array.isArray(j.captions) && j.captions.length) b.captions = j.captions.slice();
     return b;
   }
