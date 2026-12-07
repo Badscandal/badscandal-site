@@ -1501,8 +1501,10 @@
      is sent to the Mac): paste a magnet link, Send to the Mac mini. HQ rings the doorbell and MagnetDown (the torrent
      app on the Mac's desktop) starts it within a second or two and reports back: each card shows the name, a progress
      bar, %, down and up speed, peers, seeds, time left and the state. Read every 3 s while one is open and Make is on
-     screen, every 15 s otherwise. Stop asks first; Clear takes a finished one off the list. Files stay on the Mac. */
-  var DL_WORDS = { waiting: "Waiting for the Mac", sent: "On the Mac · starting", downloading: "Downloading", seeding: "Seeding", paused: "Paused", done: "Done", error: "Error", stopping: "Stopping…", stopped: "Stopped" };
+     screen, every 15 s otherwise. Stop asks first; Clear takes a finished one off the list. Files stay on the Mac.
+     7 Dec 2026 (Luke: "once something finishes downloading we shouldn't seed it. change it to completed in HQ"):
+     MagnetDown never seeds; a finished download is reported "done" and shows Completed (100%, its size). */
+  var DL_WORDS = { waiting: "Waiting for the Mac", sent: "On the Mac · starting", downloading: "Downloading", seeding: "Seeding", paused: "Paused", done: "Completed", error: "Error", stopping: "Stopping…", stopped: "Stopped" };
   var DL_PILL = { downloading: "s-acc", seeding: "s-ok", done: "s-ok", error: "s-bad", paused: "s-warn", stopping: "s-warn", stopped: "s-neu" };
   var DL_OPEN = ["waiting", "sent", "downloading", "seeding", "paused", "stopping"];
   function dlBytes(n) {
