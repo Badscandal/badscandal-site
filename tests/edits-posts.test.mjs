@@ -7,6 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
 import * as E from "../netlify/lib/edits.mjs";
 import * as P from "../netlify/lib/posts.mjs";
 import * as Sample from "../netlify/lib/edits-sample.mjs";
@@ -561,4 +562,16 @@ test("Post previews: posts/<name>/poster answers the Mac's first frame as a JPEG
   assert.match(card, /"\/poster"/);
   assert.match(card, /data-etap="/);
   assert.match(js, /function vidSub\(\) \{ return state\.sub === "review" \|\| state\.sub === "post"; \}/);
+});
+
+/* 8 Dec 2026 (Luke: "i want it straight to the photos when we click it"): inside the HQ app that says saveVideo, the
+   file goes to the app in pieces and the app saves it to Photos; an older app keeps the share sheet */
+test("Save to Photos: the page hands the video to the HQ app only when the app says it can", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(js, /A\.platform === "ios" && A\.saveVideo === true && window\.webkit/);
+  assert.match(js, /if \(appSaves\(\)\) \{ appSave\(id, f\); return; \}/);
+  assert.match(js, /postMessage\(\{ type: "saveVideo", job: job, i: i, n: n, name: f\.name \|\| "video\.mp4", size: f\.size, data:/);
+  assert.match(js, /m\.type === "videoSaved" && m\.job === job/);
+  assert.match(js, /if \(ok\) \{ confirmSaved\(id\); return; \}/);
+  assert.match(js, /"Save to Photos"/);
 });

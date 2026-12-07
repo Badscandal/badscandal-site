@@ -1616,6 +1616,8 @@
   function dlActs(it, d) {
     var id = esc(it.id);
     if (d.phase === "loading") return '<p class="edq">Downloading… ' + esc(d.got || 0) + " of " + esc(it.chunks) + "</p>";
+    /* 8 Dec 2026: inside the HQ app that saves by itself: "Save to Photos", one tap, no share sheet */
+    if (d.phase === "file" && phoneKind() === "ios" && appSaves()) return '<div class="edacts one"><button type="button" class="edok" data-psave="' + id + '"' + (d.saving ? " disabled" : "") + ">" + (d.saving ? "Saving to Photos…" : "Save to Photos") + "</button></div>" + (d.note && !d.saving ? '<p class="dmeta">' + esc(d.note) + "</p>" : "");
     if (d.phase === "file") return '<div class="edacts one"><button type="button" class="edok" data-psave="' + id + '">' + (phoneKind() === "ios" ? "Save to camera roll" : "Save to phone") + '</button></div>' + (phoneKind() === "ios" ? '<p class="dmeta">Then tap Save Video.</p>' : "") + '<button type="button" class="edlikebtn" data-pfile="' + id + '">Download as a file instead</button>' + (d.note ? '<p class="dmeta">' + esc(d.note) + "</p>" : "");
     if (d.phase === "ask") return '<p class="edq">Saved to your phone?</p><div class="edacts"><button type="button" class="edok" data-pyes="' + id + '"' + (d.busy ? " disabled" : "") + ">" + (d.busy ? "Saving…" : "Yes") + '</button><button type="button" class="copybtn" data-pnot="' + id + '"' + (d.file ? "" : " hidden") + ">Not yet</button></div>";
     return "";
@@ -1761,6 +1763,7 @@
       asked();
     }
     if (plainOnly || kind !== "ios") { plain(); return; }
+    if (appSaves()) { appSave(id, f); return; }
     var can = false;
     try { can = !!(navigator.canShare && navigator.share && navigator.canShare({ files: [f] })); } catch (e) { can = false; }
     if (!can) { note("This browser can't save to your camera roll. Open HQ in Safari, then tap Save to camera roll."); return; }
@@ -1768,6 +1771,44 @@
       if (e && e.name === "AbortError") { note("Not saved. Tap Save to camera roll again, then Save Video."); return; }
       note("Your phone didn't open Save Video" + (e && e.name ? " (" + String(e.name) + ")" : "") + ". Tap Save to camera roll again.");
     });
+  }
+  /* 8 Dec 2026 (Luke: "i want it straight to the photos when we click it"). Inside the HQ iPhone app, iOS's share
+     sheet offers only Save to Files (the app had no Photos permission), so the app saves the video itself: when it says
+     it can (window.HQApp.saveVideo === true), the file goes to it in 2 MB pieces of base64
+     ({type: "saveVideo", job, i, n, name, size, data}) and the app answers with the "hqapp" event
+     {type: "videoSaved", job, ok, error}. Saved = marked saved at once (with its Undo), no question asked. An app
+     without it (an older build) keeps the share sheet. */
+  var APP_PIECE = 2 * 1024 * 1024, APP_WAIT_MS = 90000;
+  function appSaves() {
+    var A = typeof window !== "undefined" ? window.HQApp : null;
+    return !!(A && A.platform === "ios" && A.saveVideo === true && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.hqApp);
+  }
+  function appSave(id, f) {
+    var d = state.dl[id], job = String(id) + "." + Date.now(), n = Math.max(1, Math.ceil(f.size / APP_PIECE)), i = 0, done = false, timer = 0;
+    function note(t) { var x = state.dl[id]; if (x) { x.note = t; x.saving = false; patchPost(id); } }
+    function finish(ok, why) {
+      if (done) return;
+      done = true; clearTimeout(timer); window.removeEventListener("hqapp", answer);
+      if (ok) { confirmSaved(id); return; }
+      note("Not saved to Photos" + (why ? " (" + String(why).slice(0, 80) + ")" : "") + ". Tap Save to camera roll again.");
+    }
+    function answer(ev) { var m = ev && ev.detail; if (m && m.type === "videoSaved" && m.job === job) finish(m.ok === true, m.error); }
+    function send() {
+      if (done || i >= n) return;
+      var r = new FileReader();
+      r.onload = function () {
+        var b64 = String(r.result || ""), c = b64.indexOf(",");
+        try { window.webkit.messageHandlers.hqApp.postMessage({ type: "saveVideo", job: job, i: i, n: n, name: f.name || "video.mp4", size: f.size, data: c >= 0 ? b64.slice(c + 1) : b64 }); }
+        catch (e) { finish(false, "the app didn't take it"); return; }
+        i++; send();
+      };
+      r.onerror = function () { finish(false, "couldn't read the video"); };
+      r.readAsDataURL(f.slice(i * APP_PIECE, (i + 1) * APP_PIECE));
+    }
+    if (d) { d.saving = true; d.note = "Saving to Photos…"; patchPost(id); }
+    window.addEventListener("hqapp", answer);
+    timer = setTimeout(function () { finish(false, "no answer from the app"); }, APP_WAIT_MS);
+    send();
   }
   /* Saved to your phone? Yes: from the download's question, or straight from the held card (a page that was reloaded,
      or another device, says Yes without downloading the whole file again; 5 Dec 2026). 5 Dec 2026 (hold until posted):
