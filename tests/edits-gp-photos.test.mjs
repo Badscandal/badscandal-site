@@ -107,7 +107,7 @@ test("recipe: photo and photo_label are kept; Review's line says the photo; the 
   assert.match(learn, /GP_PHOTO_RE\.test\(r\.photo\) \? \{ photo: r\.photo \}/);
 });
 
-test("sample: five grey placeholder thumbs (never the real photos) and a Girl Power edit with its photo", () => {
+test("sample: five drawn placeholder scenes (never the real photos) and a Girl Power edit with its photo", () => {
   const ov = Sample.sampleOverview(NOW);
   assert.deepEqual(ov.worker.gpPhotos.map((p) => p.id), ["base", "photo-1", "photo-2", "photo-3", "photo-4"]);
   assert.ok(ov.worker.gpPhotos.every((p) => p.thumb.startsWith("data:image/svg+xml,") && !/jpeg/.test(p.thumb)));
@@ -133,38 +133,97 @@ const OV = (photos = BEAT_PHOTOS) => ({ ...Sample.sampleOverview(NOW), drive: { 
   models: E.MODELS, langs: E.LANGS, maxEdits: 50, vibes: E.VIBES, looks: E.LOOKS, captionMax: 160,
   worker: { online: true, styles: ["dialogue", "badgirl", "girlpower"], library: {}, gpPhotos: photos } });
 
-test("page: Girl Power shows a Photo step with one big tile per photo plus Mix; Original is picked first; the body carries the pick and passes the server", () => {
+test("page: Girl Power's Photo step: a big 9:16 preview (‹ ›, place, dots) over a filmstrip; Original first; the body carries the pick and passes the server", () => {
   const P = page();
   const ov = OV();
   const mk = { group: "lines", n: 4 };
   let html = P.makeHtml(ov, mk);
   assert.match(html, /data-mksec="photo"/);
-  assert.equal((html.match(/class="mkphoto[ "]/g) || []).length, 4, "three photos + Mix");
-  assert.match(html, /<label class="mkphoto on"><input class="vh" type="radio" name="photo" value="base" checked>/);
+  assert.match(html, /class="mkpv" role="group" aria-roledescription="carousel" aria-label="Photo preview: swipe, or use the arrow keys" tabindex="0" data-mkpvbox="1">/);
+  assert.equal((html.match(/class="mkpvslide"/g) || []).length, 3, "one slide per photo");
+  assert.equal((html.match(/class="mkthumb[ "]/g) || []).length, 3, "one filmstrip tile per photo (no Mix tile)");
+  assert.match(html, /<label class="mkthumb on view"><input class="vh" type="radio" name="photo" value="base" checked>/);
+  assert.match(html, /data-mkpv="-1" aria-label="Previous photo" aria-disabled="true"/, "at the first photo ‹ is out of the way");
+  assert.match(html, /data-mkpv="1" aria-label="Next photo"><span/);
+  assert.match(html, /<span class="mkpvpos">1 of 3<\/span>/);
+  assert.match(html, /<span class="mkpvtag" aria-hidden="true">preview<\/span>/);
   assert.match(html, /<img src="data:image\/jpeg;base64,\/9j\/AAAA" alt=""/);
-  assert.match(html, /value="mix"[^>]*><span class="mkpimg"><span class="mkpmixart"/);
+  assert.match(html, /name="photomode" value="one" checked>.*Rotate between/);
   assert.match(html, /Girl Power BR - Photo 5\.mp4/, "the help says how to add a photo, in plain words");
-  assert.ok(html.indexOf('data-mksec="photo"') < html.indexOf('data-mksec="n"'), "the photo comes before How many");
+  assert.ok(html.indexOf('data-mksec="captions"') < html.indexOf('data-mksec="photo"'), "8 Dec 2026: the captions come first, then the photo");
+  assert.ok(html.indexOf('data-mksec="n"') < html.indexOf('data-mksec="photo"'));
   assert.equal(P.makeBody(ov, mk).photo, "base");
   P.choose(ov, mk, "photo", "photo-2");
   html = P.makeHtml(ov, mk);
-  assert.match(html, /<label class="mkphoto on"><input class="vh" type="radio" name="photo" value="photo-2" checked>/);
+  assert.match(html, /<label class="mkthumb on view"><input class="vh" type="radio" name="photo" value="photo-2" checked>/);
+  assert.match(html, /<span class="mkpvpos">3 of 3<\/span>/);
+  assert.match(html, /data-mkpv="1" aria-label="Next photo" aria-disabled="true"/);
   assert.match(html, /Every edit in this batch uses this photo/);
   assert.equal(P.makeModel(ov, mk).summary.split(" · ").includes("Photo 2"), true);
   const b = P.makeBody(ov, mk);
   assert.equal(b.photo, "photo-2");
   assert.equal(E.validateJob(clone(b), SONGS, OK).job.photo, "photo-2");
+  /* the old Mix (from "Same as last" or an old page) is Rotate between with every photo ticked */
   P.choose(ov, mk, "photo", "mix");
-  assert.match(P.makeHtml(ov, mk), /never the same one twice in a row/);
+  assert.match(P.makeHtml(ov, mk), /takes turns through all 3 photos, never the same one twice in a row/);
   assert.equal(P.makeBody(ov, mk).photo, "mix");
   /* a photo that's gone from the Mac's list falls back to the original */
-  mk.photo = "photo-2";
-  assert.equal(P.makeBody(OV([BEAT_PHOTOS[0], BEAT_PHOTOS[1]]), mk).photo, "base");
+  const mk2 = { group: "lines", n: 4, photo: "photo-2" };
+  assert.equal(P.makeBody(OV([BEAT_PHOTOS[0], BEAT_PHOTOS[1]]), mk2).photo, "base");
   /* "Same as last" keeps the photo */
   assert.equal(P.fromLast(ov, { group: "lines", n: 3, photo: "photo-1" }).photo, "photo-1");
 });
 
-test("page: no photos listed (an old Mac) = no Photo step and no photo sent; one photo = no Mix; a bad thumb is never drawn", () => {
+test("page: the preview shows the first caption (or a sample line) in the Mac's screen lines; Instrument Serif, never Advercase", () => {
+  const P = page();
+  const ov = OV();
+  let html = P.makeHtml(ov, { group: "lines", n: 2 });
+  const line = (h) => (/<p class="mkpvline" aria-hidden="true">(.*?)<\/p>/.exec(h) || [])[1];
+  assert.ok(line(html) && line(html).split("<br>").every((l) => l.length <= 30), line(html));
+  const css = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
+  assert.match(css, /\.mkpvline\{[^}]*"Instrument Serif"/);
+  assert.doesNotMatch(css + readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8"), /Advercase[^"]*\.(woff2?|otf|ttf)/i, "the Advercase files are never on the website");
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.mkpvarrow/);
+});
+
+test("page: Rotate between ticks 2+ photos (a list), all of them = mix, fewer than two blocks Make; one photo = no Rotate; an old Mac (no sig) rotates through all only", () => {
+  const P = page();
+  const SIGS = BEAT_PHOTOS.map((p, i) => ({ ...p, sig: "0a1b2c3d" + i }));
+  const ov = OV(SIGS);
+  const mk = { group: "lines", n: 4 };
+  P.choose(ov, mk, "photo", "photo-1");
+  P.choose(ov, mk, "photomode", "rotate");
+  let m = P.makeModel(ov, mk);
+  assert.equal(m.photoView, "photo-1", "the photo on screen stays on screen");
+  assert.equal(m.photo, "mix", "Rotate starts with every photo ticked (the old Mix)");
+  let html = P.makeHtml(ov, mk);
+  assert.match(html, /<label class="mkthumb on"><input class="vh" type="checkbox" name="photoset" value="base" checked>/);
+  assert.match(html, /data-mkpvtick="photo-1" aria-pressed="true">✓ In the rotation/);
+  P.choose(ov, mk, "photoset", "base");
+  assert.deepEqual(P.makeBody(ov, mk).photo, ["photo-1", "photo-2"]);
+  assert.match(P.makeHtml(ov, mk), /takes turns through Photos 1, 2, never the same one twice in a row/);
+  assert.equal(P.makeModel(ov, mk).summary.split(" · ").includes("Rotating 2 photos"), true);
+  const v = E.validateJob(clone(P.makeBody(ov, mk)), SONGS, { workerStyles: ["girlpower"], gpPhotos: SIGS }).job;
+  assert.deepEqual([v.photo, v.photoLabel], [["photo-1", "photo-2"], "Photos 1, 2"]);
+  P.choose(ov, mk, "photoset", "photo-2");
+  m = P.makeModel(ov, mk);
+  assert.equal(m.missing, "Tick 2 or more photos");
+  assert.match(P.makeHtml(ov, mk), />Tick 2 or more photos<\/button>/);
+  /* back to One photo: the photo on screen becomes the one photo */
+  P.choose(ov, mk, "photoview", "photo-2");
+  P.choose(ov, mk, "photomode", "one");
+  assert.equal(P.makeBody(ov, mk).photo, "photo-2");
+  /* "Same as last" brings a list back as Rotate between */
+  const back = P.fromLast(ov, { group: "lines", n: 3, photo: ["base", "photo-2"] });
+  assert.deepEqual(back.photo, ["base", "photo-2"]);
+  /* an old Mac (photos without sig): only all of them */
+  const old = OV();
+  const mk3 = { group: "lines", n: 2, photoMode: "rotate", photoSet: ["base", "photo-1"] };
+  assert.equal(P.makeModel(old, mk3).missing, "Tick every photo");
+  assert.match(P.makeHtml(old, mk3), /needs its update before it can rotate between some photos/);
+});
+
+test("page: no photos listed (an old Mac) = no Photo step and no photo sent; one photo = no Rotate; a bad thumb is never drawn", () => {
   const P = page();
   let ov = OV([]);
   const mk = { group: "lines", n: 2 };
@@ -174,11 +233,132 @@ test("page: no photos listed (an old Mac) = no Photo step and no photo sent; one
   assert.equal("photo" in P.makeBody(ov, mk), false);
   ov = OV([{ id: "base", label: "Original", thumb: "javascript:alert(1)" }]);
   html = P.makeHtml(ov, mk);
-  assert.equal((html.match(/class="mkphoto[ "]/g) || []).length, 1, "one photo, no Mix");
+  assert.equal((html.match(/class="mkthumb[ "]/g) || []).length, 1);
+  assert.doesNotMatch(html, /photomode|data-mkpv=|mkdots/, "one photo: no Rotate between, no arrows, no dots");
   assert.doesNotMatch(html, /javascript:/);
   assert.match(html, /class="mkpnone"/);
   P.choose(ov, mk, "photo", "mix");
-  assert.equal(P.makeBody(ov, mk).photo, "base", "Mix needs two photos");
+  assert.equal(P.makeBody(ov, mk).photo, "base", "Rotate needs two photos");
   /* the other groups never send a photo */
   assert.equal("photo" in P.makeBody(OV(), { group: "stock", n: 1, photo: "photo-1" }), false);
+});
+
+/* ---------- 8 Dec 2026: Rotate between (server), the big previews, and the captions that didn't show ---------- */
+const SIGGED = BEAT_PHOTOS.concat([{ id: "photo-3", label: "Photo 3", thumb: GREY }]).map((p, i) => ({ ...p, sig: "0a1b2c3d" + i }));
+const ROT = { workerStyles: ["girlpower"], gpPhotos: SIGGED };
+
+test("server: photo may be a list of 2-12 listed ids (deduped, in the Mac's order, labelled); all of them = mix; anything else is a plain 400", () => {
+  const j = v({ ...GPB, photo: ["photo-3", "photo-1", "photo-1"] }, ROT);
+  assert.deepEqual([j.photo, j.photoLabel], [["photo-1", "photo-3"], "Photos 1, 3"]);
+  assert.deepEqual(v({ ...GPB, photo: ["photo-2", "base"] }, ROT).photoLabel, "Original, Photo 2");
+  assert.deepEqual([v({ ...GPB, photo: SIGGED.map((p) => p.id) }, ROT).photo, v({ ...GPB, photo: SIGGED.map((p) => p.id) }, ROT).photoLabel], ["mix", "Mix"]);
+  no({ ...GPB, photo: ["photo-1"] }, /^Tick two or more photos to rotate between, or pick one photo\.$/, ROT);
+  no({ ...GPB, photo: ["photo-1", "photo-1"] }, /^Tick two or more photos/, ROT);
+  no({ ...GPB, photo: [] }, /^Tick two or more photos/, ROT);
+  no({ ...GPB, photo: ["photo-1", "photo-77"] }, /^One of those photos isn't on the Mac mini any more\. Tick the photos again\.$/, ROT);
+  no({ ...GPB, photo: ["photo-1", "../x"] }, /^One of those photos isn't on the Mac mini any more/, ROT);
+  no({ ...GPB, photo: ["photo-1", 3] }, /^One of those photos/, ROT);
+  no({ ...GPB, photo: Array.from({ length: 13 }, () => "photo-1") }, /^Pick at most 12 photos to rotate between\.$/, ROT);
+  /* a Mac from before 8 Dec 2026 (no sigs) reads a list as the original: refused, all of them still works */
+  no({ ...GPB, photo: ["photo-1", "photo-2"] }, /^The Mac mini needs its update before it can rotate between some photos\./);
+  assert.equal(v({ ...GPB, photo: ["base", "photo-1", "photo-2"] }).photo, "mix");
+  assert.equal(E.jobLine({ ...j, for: "mac" }), "Girl Power (BR) · Português · Photos 1, 3 in turn · Opus 5");
+  /* the old values are unchanged */
+  assert.equal(v({ ...GPB, photo: "mix" }, ROT).photo, "mix");
+  assert.equal(v({ ...GPB, photo: "photo-2" }, ROT).photo, "photo-2");
+});
+
+test("previews: the poll keeps each photo's sig and answers gpPreviews; the Mac sends a preview apart (POST gp-preview); Make reads them (GET gp-previews)", async () => {
+  const store = memoryDesk();
+  const big = "data:image/jpeg;base64," + "B".repeat(30000);
+  const beat = (photos) => ({ worker: "mac-mini", v: 2, free: false, styles: ["girlpower"], gpPhotos: photos });
+  let p = await worker(store, "poll", beat(SIGGED));
+  assert.equal(p.s, 200, p.text);
+  assert.deepEqual(p.j.gpPreviews, {}, "HQ has none yet");
+  assert.deepEqual((await store.get(E.BEAT, { type: "json" })).gpPhotos.map((x) => x.sig), SIGGED.map((x) => x.sig));
+  /* one preview up */
+  const up = await worker(store, "gp-preview", { id: "photo-1", sig: SIGGED[1].sig, preview: big });
+  assert.equal(up.s, 200, up.text);
+  assert.deepEqual(up.j.gpPreviews, { "photo-1": SIGGED[1].sig });
+  p = await worker(store, "poll", beat(SIGGED));
+  assert.deepEqual(p.j.gpPreviews, { "photo-1": SIGGED[1].sig });
+  const ov = await call("/api/edits/overview", { store });
+  assert.equal(ov.j.worker.gpPhotos[1].big, SIGGED[1].sig, "the page's cue to read the previews");
+  assert.ok(!JSON.stringify(ov.j).includes("BBBB"), "the overview never carries a preview");
+  assert.ok(!JSON.stringify(await store.get(E.BEAT, { type: "json" })).includes("BBBB"), "nor does the heartbeat");
+  let g = await call("/api/edits/gp-previews", { store });
+  assert.equal(g.s, 200, g.text);
+  assert.deepEqual(Object.keys(g.j.previews), ["photo-1"]);
+  assert.equal(g.j.previews["photo-1"], big);
+  /* the photo changes on the Drive (new sig): the old preview is no longer given, and the poll asks for it again */
+  const changed = SIGGED.map((x) => (x.id === "photo-1" ? { ...x, sig: "ffff0000aa" } : x));
+  p = await worker(store, "poll", beat(changed));
+  assert.deepEqual(p.j.gpPreviews, {});
+  assert.deepEqual((await call("/api/edits/gp-previews", { store })).j.previews, {});
+  /* refusals: too big, not a JPEG, a photo or version the Mac didn't list, no token */
+  for (const [body, re, st] of [
+    [{ id: "photo-2", sig: SIGGED[2].sig, preview: "data:image/jpeg;base64," + "C".repeat(40001) }, /at most 40000 characters/, 400],
+    [{ id: "photo-2", sig: SIGGED[2].sig, preview: "data:image/png;base64,AAAA" }, /JPEG data URL/, 400],
+    [{ id: "photo-2", sig: "nothex!!", preview: big }, /sig/, 400],
+    [{ id: "../x", sig: SIGGED[2].sig, preview: big }, /Which photo/, 400],
+    [{ id: "photo-1", sig: SIGGED[1].sig, preview: big }, /isn't in the Mac mini's last poll/, 409],
+  ]) {
+    const r = await worker(store, "gp-preview", body);
+    assert.equal(r.s, st, r.text); assert.match(r.j.error, re);
+  }
+  assert.equal((await call("/api/edits/gp-preview", { method: "POST", cookie: false, body: { id: "base" }, store })).s, 401);
+  assert.equal((await call("/api/edits/gp-previews", { store, cookie: false })).s, 401);
+  /* a photo taken off the Drive: its preview goes with the next one sent */
+  await worker(store, "gp-preview", { id: "base", sig: SIGGED[0].sig, preview: big });
+  await worker(store, "poll", beat(changed.filter((x) => x.id !== "base")));
+  await worker(store, "gp-preview", { id: "photo-2", sig: SIGGED[2].sig, preview: big });
+  assert.equal(await store.get("worker/gp-preview/base.json", { type: "json" }), null);
+  /* the sample: none (its drawn tiles are sharp) */
+  assert.deepEqual((await call("/api/edits/gp-previews?sample=1", { store })).j, { previews: {} });
+});
+
+test("previews: a full poll from the Mac (12 photos at the thumb cap, with sigs) stays under the 64 KB a poll may be", async () => {
+  const store = memoryDesk();
+  const photos = Array.from({ length: 12 }, (_, i) => ({ id: i ? "photo-" + i : "base", label: i ? "Photo " + i : "Original", thumb: "data:image/jpeg;base64," + "A".repeat(40000 / 12 - 30 | 0), sig: "0123456789ab" }));
+  const body = { worker: "mac-mini", v: 2, free: true, job: "", done: 0, total: 0, note: "idle", ae: true, stream: true, lanes: 2, claudeLoginExpires: "2026-12-31", claudeLoginDays: 24, sweep: false,
+    styles: ["dialogue", "lyric", "retro", "flow", "badgirl", "girlpower"], library: { romance: { films: 14, freeTonight: 9 } }, gpPhotos: photos };
+  assert.ok(JSON.stringify(body).length < 64 * 1024, String(JSON.stringify(body).length));
+  const p = await worker(store, "poll", body);
+  assert.equal(p.s, 200, p.text);
+  assert.equal((await store.get(E.BEAT, { type: "json" })).gpPhotos.length, 12);
+});
+
+/* 8 Dec 2026 (Luke: "the caption samples weren't showing up, for me to add my own or edit them but it works perfectly for
+   that badgirl english one"): Girl Power's first ideas were still being written when Make started following them; leaving
+   Make (or the phone sleeping) stopped the following for good, so the Mac's answer never showed ("Writing ideas…" stayed).
+   Bad girl already had an answered request, so it never met this. */
+test("captions: a request still being written is followed again when Make is drawn, waits (doesn't stop) while Make is away, and stops blocking More ideas when old", async () => {
+  let T = Date.parse("2026-12-08T10:00:00Z");
+  const FakeDate = class extends Date { static now() { return T; } };
+  const JS = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const intervals = [], cleared = [];
+  const doc = { getElementById: () => null, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], hidden: false, hasFocus: () => true };
+  const win = { addEventListener() {}, matchMedia: () => ({ matches: false }) };
+  const waiting = { id: "imadeup0001", family: "girlpower", n: 10, state: "waiting", at: T, lines: [], error: "" };
+  win.HQ = { sample: false, postJSON: () => Promise.resolve({ s: 200, j: { ok: true } }), getJSON: (u) => Promise.resolve(/ideas\?family=girlpower/.test(u) ? { s: 200, j: { request: waiting, dislikes: [] } } : { s: 200, j: {} }) };
+  const ctx = { window: win, document: doc, localStorage: { getItem: () => null, setItem() {} }, fetch: () => new Promise(() => {}),
+    setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: (id) => cleared.push(id), setTimeout: () => 0, clearTimeout() {},
+    Date: FakeDate, JSON, Math, String, Number, Object, Array, Promise, parseInt, isNaN };
+  win.document = doc;
+  vm.createContext(ctx); vm.runInContext(JS, ctx);
+  const P = win.HQEdits, ov = OV(SIGGED), mk = { group: "lines", n: 3 };
+  const n0 = intervals.length;
+  P.makeHtml(ov, mk);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(intervals.length, n0 + 1, "the waiting request is followed");
+  const tick = intervals[n0], id = n0 + 1;
+  tick();   /* a tick while Make isn't on screen (this page has no Make on screen) */
+  assert.ok(!cleared.includes(id), "it waits instead of stopping for good");
+  T += 4 * 60000 + 1000; tick();   /* past its 4 minutes: this round stops */
+  assert.ok(cleared.includes(id));
+  T += 2 * 60000;
+  const html = P.makeHtml(ov, mk);
+  assert.equal(intervals.length, n0 + 2, "drawn again: the request is followed again");
+  assert.match(html, /data-capmore="1">More ideas</, "a request older than 5 minutes no longer blocks More ideas");
+  assert.match(html, /data-capadd="1">\+ Add my own</);
 });

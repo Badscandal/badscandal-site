@@ -43,10 +43,21 @@ export function sampleReview(now = Date.now()) {
 const sampleBeat = (now) => ({ name: "mac-mini", at: now - 12000, job: "jsample3", done: 3, total: 10, note: "", ae: true, stream: true, lanes: 2, claudeLoginDays: 29, claudeLoginExpires: "2026-12-31",
   styles: ["dialogue", "lyric", "retro", "badgirl", "girlpower"], library: { romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } },
   gpPhotos: SAMPLE_GP_PHOTOS });
-/* 7 Dec 2026: Girl Power's photos in the sample: plain grey placeholder tiles drawn here (never the real photos) */
-const greyTile = (shade) => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="213"><rect width="120" height="213" fill="' + shade + '"/></svg>');
-const SAMPLE_GP_PHOTOS = [["base", "Original", "#8a8a8a"], ["photo-1", "Photo 1", "#9a9a9a"], ["photo-2", "Photo 2", "#7a7a7a"], ["photo-3", "Photo 3", "#aaaaaa"], ["photo-4", "Photo 4", "#6a6a6a"]]
-  .map(([id, label, shade]) => ({ id, label, thumb: greyTile(shade) }));
+/* 7 Dec 2026: Girl Power's photos in the sample: placeholder tiles drawn here (never the real photos). 8 Dec 2026: grey
+   skies with a dark shape each (a hill, rooftops, a sea wall, palms, a low sun) so the big preview reads like a photo;
+   drawn as SVG, so they stay sharp at any size. sig: made-up preview hashes (the Mac sends real ones). */
+const scene = (sky, shape) => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 160" width="90" height="160" preserveAspectRatio="xMidYMid slice">' +
+  '<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + sky[0] + '"/><stop offset="1" stop-color="' + sky[1] + '"/></linearGradient></defs>' +
+  '<rect width="90" height="160" fill="url(#s)"/><g fill="#fff" opacity=".12"><ellipse cx="30" cy="40" rx="26" ry="5"/><ellipse cx="62" cy="58" rx="22" ry="4"/></g><g fill="#1d1d1d">' + shape + "</g></svg>");
+const SHAPES = {
+  base: "<path d='M0 124 Q14 112 26 118 T52 112 T90 120 V160 H0Z'/>",
+  "photo-1": "<path d='M0 160V122h9v-8h7v46zM20 160v-52h9v52zM32 160v-38h10v38zM46 160v-60h8v60zM58 160v-30h12v30zM74 160v-46h9v46z'/>",
+  "photo-2": "<rect y='120' width='90' height='40' fill='#2b2b2b'/><rect y='118' width='90' height='3' fill='#555'/>",
+  "photo-3": "<path d='M18 160 Q22 120 20 84 h2 Q26 120 23 160Z M48 160 Q52 124 50 92 h2 Q56 124 53 160Z M74 160 Q78 128 76 100 h2 Q82 128 79 160Z'/><g><ellipse cx='21' cy='84' rx='15' ry='3'/><ellipse cx='21' cy='84' rx='3' ry='12'/><ellipse cx='51' cy='92' rx='14' ry='3'/><ellipse cx='51' cy='92' rx='3' ry='11'/><ellipse cx='77' cy='100' rx='13' ry='3'/><ellipse cx='77' cy='100' rx='3' ry='10'/></g>",
+  "photo-4": "<circle cx='62' cy='100' r='12' fill='#ececec'/><rect y='110' width='90' height='50' fill='#262626'/>",
+};
+const SAMPLE_GP_PHOTOS = [["base", "Original", ["#c9c9c9", "#8e8e8e"]], ["photo-1", "Photo 1", ["#b4b4b4", "#7c7c7c"]], ["photo-2", "Photo 2", ["#d6d6d6", "#a1a1a1"]], ["photo-3", "Photo 3", ["#a9a9a9", "#6f6f6f"]], ["photo-4", "Photo 4", ["#bdbdbd", "#858585"]]]
+  .map(([id, label, sky], i) => ({ id, label, thumb: scene(sky, SHAPES[id]), sig: "5a3b1e0" + i }));
 
 export function sampleJobs(now = Date.now()) {
   const j = (id, mins, o) => ({ id, for: "mac", model: "opus5", song: "touchme", styles: ["movie-dialogue"], lang: "en", seconds: 31, tone: "", footage: "romance", couple: true, edits: [], error: "", createdAt: new Date(now - mins * 60000).toISOString(), ...o });
