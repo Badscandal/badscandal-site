@@ -112,7 +112,7 @@ export async function addAccount(store, now, a) {
   return S.mutate(store, KEY.accounts, [], (list) => {
     const old = list.find((x) => x.platform === platform && low(x.handle) === low(handle));
     if (old && old.retired) {
-      if (!a.revive) fail(`@${old.handle} on ${platform} is under Retired in HQ › Pages. Bring it back there first. Nothing was added.`);
+      if (!a.revive) fail(`@${old.handle} on ${platform} is under Retired in HQ › Accounts. Bring it back there first. Nothing was added.`);
       delete old.retired; old.status = status;
       if (a.niche) old.niche = row.niche;
       if (songs.length) old.songs = songs;
@@ -163,7 +163,7 @@ export async function addPost(store, now, a) {
   let account = accounts.find((x) => x.id === a.account || (low(x.handle) === low(String(a.handle || a.account || "").replace(/^@/, "")) && (!a.platform || low(x.platform) === low(a.platform))));
   /* 6 Dec 2026 (Pages re-review #2): a retired account takes no posts (they would count in the totals under a card that
      isn't shown) */
-  if (account && account.retired) fail(`@${account.handle} on ${account.platform} is under Retired in HQ › Pages. Bring it back there first. Nothing was saved.`);
+  if (account && account.retired) fail(`@${account.handle} on ${account.platform} is under Retired in HQ › Accounts. Bring it back there first. Nothing was saved.`);
   /* 6 Dec 2026 (Pages re-review #1): the post is built and checked BEFORE an account row is made, so a refused post
      (a bad link, no song, a bad number) leaves nothing behind */
   const post = {

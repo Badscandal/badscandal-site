@@ -113,7 +113,8 @@ const SAMPLE_PRESETS = [
   { id: "psample03", family: "movie", name: "Movie edits 3", fields: { mood: "heartbreak", genre: "drama", editStyle: "lyric", styles: ["movie-lyric"], caption: "lyrics", couple: true }, threshold: 5, retired: true },
 ];
 const SAMPLE_PAGES = [
-  { id: "pgsample01", family: "movie", name: "Sample Fan Page", tiktok: "example_page", instagram: "example_page", runBy: "Luke", retired: false },
+  /* 7 Dec 2026 (Accounts): an account group of three (TikTok, Instagram, YouTube) handling two styles (made-up handles) */
+  { id: "pgsample01", family: "movie", styles: ["movie", "stock"], name: "Sample Fan Page", tiktok: "example_page", instagram: "example_page", youtube: "example_page", runBy: "Luke", retired: false },
   /* 5 Dec 2026 (warming up): its Instagram is still warming up, so its edits only wait for TikTok */
   { id: "pgsample02", family: "movie", name: "Second Sample Page", tiktok: "example_page_two", instagram: "example_page_two", warming: ["instagram"], runBy: "Lilian", retired: false },
   { id: "pgsample03", family: "movie", name: "Old Sample Page", tiktok: "", instagram: "", runBy: "Luke", retired: true },
@@ -151,7 +152,7 @@ export function sampleBanks() {
 export function sampleLow() { return sampleBanks().low.map((x) => ({ id: "low:" + x.group, text: x.text })); }
 export function sampleSetup() {
   const side = sampleBanks();
-  return { families: side.families, groups: side.groups, presets: side.presets, pages: samplePages(), posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD };
+  return { families: side.families, groups: side.groups, presets: side.presets, pages: samplePages().map(B.pageRead), posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD };
 }
 export function samplePosts(now = Date.now()) {
   const presets = samplePresets(), recs = sampleRecords(now);
@@ -182,11 +183,14 @@ const SONG_OF = { touchme: FILMS[0], medaseubody: FILMS[1] };
 function sampleHeld(now) {
   const H = 3600000;
   const pages = samplePages(), pageOf = (id) => pages.find((p) => p.id === id);
+  /* 7 Dec 2026 (Accounts): Sample Fan Page's YouTube was added after most of these were taken, so only the one with
+     yt waits for YouTube too (a take waits for what its group posted on when it was taken) */
   const one = (n, pageId, by, hours, presetId, song, o = {}) => {
-    const pg = pageOf(pageId), f = SONG_OF[song];
+    const pg = pageOf(pageId), f = SONG_OF[song], yt = !!o.yt;
+    delete o.yt;
     return { name: song + "__movie-dialogue__s94" + n, state: "taken", style: "movie-dialogue", fileName: neutralName(now - (hours + 1) * H), size: 25800000 + n, chunks: 9, sha256: "0".repeat(64), song,
       line: recipeLine({ style: "movie-dialogue", film: f[0], tone: f[1] }), film: f[0], tone: f[1], readyAt: now - (hours + 1) * H, presetId,
-      taken: { page: pg.id, pageName: pg.name, family: "movie", by, at: now - hours * H, platforms: B.livePlatforms(pg) }, ...o };
+      taken: { page: pg.id, pageName: pg.name, family: "movie", by, at: now - hours * H, platforms: B.livePlatforms(pg).filter((pl) => yt || pl !== "youtube") }, ...o };
   };
   const held = [
     /* not posted yet, 2 h (Second Sample Page: its Instagram is warming up, so it waits for TikTok only) */
@@ -194,7 +198,7 @@ function sampleHeld(now) {
     /* posted on Instagram, waiting for TikTok */
     one(1, "pgsample01", "Luke", 30, "psample01", "touchme"),
     /* said saved ("Saved to your phone? Yes"), still held */
-    one(2, "pgsample01", "Lilian", 1, "psample01", "touchme", { state: "confirming", confirmedAt: now - 40 * 60000, confirmUntil: now - 38 * 60000 }),
+    one(2, "pgsample01", "Lilian", 1, "psample01", "touchme", { state: "confirming", confirmedAt: now - 40 * 60000, confirmUntil: now - 38 * 60000, yt: true }),
     /* red: posted on TikTok, nothing on Instagram 48 h after the take */
     one(3, "pgsample01", "Luke", 50, "psample01", "touchme"),
     /* posted on Instagram; on TikTok the page posted that day, video not matched (light green: not posted, so held) */
@@ -236,7 +240,7 @@ export function sampleTracking(now = Date.now()) {
     list.push({ page, item: B.trackView(row, page, heldSeen, now, r.state) });
   }
   const row = (n, page, hours, presetId, by, f = FILMS[0]) => ({ edit: f[3] + "__movie-dialogue__s95" + n, presetId, presetName: presetName(presetId), family: "movie",
-    page: page.id, pageName: page.name, by, at: now - hours * H, platforms: B.livePlatforms(page), song: f[3], title: f[2], film: f[0], scene: "", line: recipeLine({ style: "movie-dialogue", film: f[0], tone: f[1] }), caption: "", seconds: 31, back: null });
+    page: page.id, pageName: page.name, by, at: now - hours * H, platforms: B.livePlatforms(page).filter((pl) => pl !== "youtube"), song: f[3], title: f[2], film: f[0], scene: "", line: recipeLine({ style: "movie-dialogue", film: f[0], tone: f[1] }), caption: "", seconds: 31, back: null });
   const seen = (r, platform, match, hoursAgo, o = {}) => ({ page: r.page, platform, match, edit: match === "exact" ? r.edit : "", url: "", day: day(r.at), bot: platform === "tiktok" ? "Kevin" : "Steve", at: now - hoursAgo * H, note: "", ...o });
   /* posted on both (green): posted everywhere, moved to 3 Used */
   const c = row(3, fan, 30, "psample02", "Luke", FILMS[1]);
@@ -247,7 +251,7 @@ export function sampleTracking(now = Date.now()) {
   const counts = { downloaded: 0, posted: 0, day: 0, missing: 0, nohandle: 0 };
   for (const x of list) counts[x.item.state]++;
   const check = (bot, hoursAgo, match) => ({ day: day(now - hoursAgo * H), match, bot, at: now - hoursAgo * H });
-  const checks = { pgsample01: { tiktok: check("Kevin", 4, "exact"), instagram: check("Steve", 20, "none") }, pgsample02: { tiktok: check("Kevin", 55, "none"), instagram: null }, pgsample03: { tiktok: null, instagram: null } };
+  const checks = { pgsample01: { tiktok: check("Kevin", 4, "exact"), instagram: check("Steve", 20, "none"), youtube: null }, pgsample02: { tiktok: check("Kevin", 55, "none"), instagram: null }, pgsample03: { tiktok: null, instagram: null } };
   return {
     now, today: B.spDayOf(now), days: 30, counts, groups: GROUPS.map((g) => ({ key: g.key, label: g.label })),
     pages: pages.map((p) => ({ ...B.pageOut(p), retired: !!p.retired, checks: checks[p.id], items: list.filter((x) => x.page.id === p.id).map((x) => x.item).sort((m, n) => n.at - m.at) })),
