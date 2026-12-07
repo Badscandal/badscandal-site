@@ -182,7 +182,7 @@ test("low stock is a line on Social Farm's Home only (real and sample), never on
   /* 7 Dec 2026 (Make rework): intended change, low stock is per group ("low:<group>"), named by the group */
   assert.ok(v.needs.some((n) => n.id === "low:movie" && n.text === "Movie edits is running low: 1 ready" /* the put-back edit is ready again */), JSON.stringify(v.needs));
   const s = await (await ws("ws=farm&sample=1")).json();
-  assert.ok(s.needs.some((n) => n.id === "low:stock" && /Bad girl is running low: 2 ready/.test(n.text)), JSON.stringify(s.needs));
+  assert.ok(s.needs.some((n) => n.id === "low:stock" && /Female power \(English\) is running low: 2 ready/.test(n.text)), JSON.stringify(s.needs));
   const label = await (await ws("ws=label")).json();
   assert.ok(!JSON.stringify(label).includes("running low"));
   const brief = await tool("luke_briefing", { bot: "Alfred" });

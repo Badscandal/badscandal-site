@@ -116,7 +116,7 @@ test("take: an account group takes any style it handles (its own family no longe
   assert.deepEqual([t1.taken.family, t1.taken.platforms], ["stock", ["tiktok", "instagram", "youtube"]]);
   assert.deepEqual(t1.post.markable.map((x) => [x.platform, x.handle]), [["tiktok", "example_group"], ["instagram", "example_group"], ["youtube", "example-group"]]);
   await ready(store, "touchme__badgirl__g3", { group: "stock", presetId: "" });
-  await assert.rejects(take(store, "touchme__badgirl__g3", FAN.id), (e) => e instanceof EditsError && e.message === "Sample Fan Page doesn't handle Bad girl. Pick an account group that does.");
+  await assert.rejects(take(store, "touchme__badgirl__g3", FAN.id), (e) => e instanceof EditsError && e.message === "Sample Fan Page doesn't handle Female power (English). Pick an account group that does.");
   const t2 = await take(store, "touchme__movie-dialogue__g1", FAN.id);
   assert.deepEqual(t2.taken.platforms, ["tiktok", "instagram"], "an old page with no YouTube: as before");
 });

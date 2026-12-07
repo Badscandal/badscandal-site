@@ -45,9 +45,9 @@ import { CAPTIONS, EDIT_STYLES, EditsError, GENRES, GROUPS, STYLES, cleanLine, f
 export const FAMILIES = [
   { key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] },
   /* 6 Dec 2026: Female power (PR #154): Storyblocks stock, not films */
-  { key: "stock", label: "Bad girl", editStyles: ["badgirl"] },
+  { key: "stock", label: "Female power (English)", editStyles: ["badgirl"] },
   /* 6 Dec 2026: Girl Power (BR): one locked clip, a Portuguese line (no mood, no song) */
-  { key: "lines", label: "Girl Power (BR)", editStyles: ["girlpower"] },
+  { key: "lines", label: "Female power (Brazil)", editStyles: ["girlpower"] },
 ];
 export { GROUPS };
 /* exactly Make's options a style may fix (a later renderer option is one entry here once the Mac mini knows it) */
@@ -258,7 +258,7 @@ export function presetLine(p) {
 
 /* 7 Dec 2026 (Accounts, Luke: "an option to add a style that these accounts handle and we can group 3 accounts
    together"): a page record IS an account group: a name, up to 3 accounts (one handle per app: TikTok, Instagram,
-   YouTube) and the styles it handles (`styles`: group keys, Movie edits / Bad girl / Girl Power (BR)). `family` stays
+   YouTube) and the styles it handles (`styles`: group keys, Movie edits / Female power (English) / Female power (Brazil)). `family` stays
    on the record as its first style, so old code and old rows read as before. A record from before has no `styles`:
    it reads as [family] (migrated on read, nothing rewritten). */
 export const stylesOf = (page) => {

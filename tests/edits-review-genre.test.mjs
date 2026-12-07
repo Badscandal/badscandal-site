@@ -1,7 +1,7 @@
 /* HQ Social Farm › Review by genre (7 Dec 2026, Luke: "in the review category lets set it up that we can review by genre").
    1. The server files each review card under a genre: the recipe's genre (the Mac mini stamps it), else its renderer
-      style's (stock-badgirl = Female power, gp-line = Girl Power (BR)), else "other". /api/edits/review sends it.
-   2. Review shows a row of chips (All · Romance · Drama · Female power · Girl Power (BR) · Other), only the genres with
+      style's (stock-badgirl = Female power, gp-line = Female power (Brazil)), else "other". /api/edits/review sends it.
+   2. Review shows a row of chips (All · Romance · Drama · Female power · Female power (Brazil) · Other), only the genres with
       edits waiting, each with its count, no row when one genre only. A chip shows that genre's cards; "Approve all N on
       screen" acts on those only; the choice is kept on the phone and goes back to All when its genre empties.
    Every name, id and key here is made up; the store is the in-memory desk, Drive a fake. */
@@ -34,7 +34,7 @@ const item = (id, recipe, genre) => ({ id, recipe, line: "x", ...(genre !== unde
 const LABELS = E.GENRES;
 
 /* ---------- 1. the server ---------- */
-test("reviewGenre: the recipe's genre, else Bad girl = Female power, Girl Power's line = Girl Power (BR), else other", () => {
+test("reviewGenre: the recipe's genre, else Female power (English) = Female power, Girl Power's line = Female power (Brazil), else other", () => {
   assert.equal(E.reviewGenre({ style: "movie-dialogue", genre: "romance" }), "romance");
   assert.equal(E.reviewGenre({ style: "movie-lyric", genre: "drama" }), "drama");
   assert.equal(E.reviewGenre({ style: "stock-badgirl", genre: "femalepower" }), "femalepower");
@@ -76,8 +76,8 @@ test("reviewByGenre: chips for the genres waiting, in Make's order with Other la
   const items = [item("a", { style: "movie-dialogue", genre: "drama" }, "drama"), item("b", { style: "stock-badgirl" }), item("c", { style: "movie-dialogue" }, "other"),
     item("d", { style: "movie-glow" }, "romance"), item("e", { style: "gp-line" }, "girlpowerbr"), item("f", { style: "stock-badgirl", genre: "femalepower" })];
   const v = P.reviewByGenre(items, {}, "all", LABELS);
-  assert.deepEqual(clone(v.chips), [{ key: "romance", label: "Romance", n: 1 }, { key: "drama", label: "Drama", n: 1 }, { key: "femalepower", label: "Bad girl", n: 2 }, /* 7 Dec 2026 (Farm UI round 2): intended, the group's name */
-    { key: "girlpowerbr", label: "Girl Power (BR)", n: 1 }, { key: "other", label: "Other", n: 1 }]);
+  assert.deepEqual(clone(v.chips), [{ key: "romance", label: "Romance", n: 1 }, { key: "drama", label: "Drama", n: 1 }, { key: "femalepower", label: "Female power (English)", n: 2 }, /* 7 Dec 2026 (Farm UI round 2): intended, the group's name */
+    { key: "girlpowerbr", label: "Female power (Brazil)", n: 1 }, { key: "other", label: "Other", n: 1 }]);
   assert.equal(v.sel, "all"); assert.equal(v.total, 6); assert.equal(v.items.length, 6);
   /* a genre picked: its cards only */
   const fp = P.reviewByGenre(items, {}, "femalepower", LABELS);
@@ -93,10 +93,10 @@ test("reviewByGenre: chips for the genres waiting, in Make's order with Other la
   assert.deepEqual(clone(one.chips), []); assert.equal(one.sel, "all"); assert.equal(one.items.length, 2);
   assert.deepEqual(clone(P.reviewByGenre([], {}, "drama").chips), []);
   /* the labels without the overview still read right */
-  assert.equal(P.reviewByGenre(items, {}, "all").chips.find((c) => c.key === "girlpowerbr").label, "Girl Power (BR)");
+  assert.equal(P.reviewByGenre(items, {}, "all").chips.find((c) => c.key === "girlpowerbr").label, "Female power (Brazil)");
 });
 
-test("genreOf: the server's genre, else the recipe's, else Bad girl / Girl Power by style, else Other", () => {
+test("genreOf: the server's genre, else the recipe's, else Female power (English) / Girl Power by style, else Other", () => {
   const { P } = page();
   assert.equal(P.genreOf(item("a", { genre: "drama" }, "romance")), "romance");
   assert.equal(P.genreOf(item("a", { genre: "drama" })), "drama");
@@ -117,7 +117,7 @@ test("Review: the chip row (All first, counts, the pick pressed), the cards of t
   assert.match(all, /<div class="edbanks edgenres" role="group" aria-label="Review by genre">/);
   const n = items.length, fp = items.filter((x) => x.genre === "femalepower").length;
   assert.match(all, new RegExp('class="edbank on" data-egenre="all" aria-pressed="true"><span>All</span><b class="edbn">' + n + "</b>"));
-  assert.match(all, new RegExp('data-egenre="femalepower" aria-pressed="false"><span>Bad girl</span><b class="edbn">' + fp + "</b>"));
+  assert.match(all, new RegExp('data-egenre="femalepower" aria-pressed="false"><span>Female power \\(English\\)</span><b class="edbn">' + fp + "</b>"));
   assert.deepEqual([...all.matchAll(/data-egenre="([a-z]+)"/g)].map((m) => m[1]), ["all", "romance", "drama", "femalepower", "girlpowerbr", "other"]);
   assert.equal((all.match(/<article class="edcard/g) || []).length, Math.min(12, n));
   assert.match(P.allHtml(), new RegExp("Approve all " + Math.min(12, n) + " on screen"));

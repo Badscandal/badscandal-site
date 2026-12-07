@@ -70,14 +70,14 @@
      Worker key:  POST downloads/pull {app, v, have:[ids], status:[{id, state, progress, down, up, peers, seeds, eta,
                   size, name, note}]} -> {ok, add:[{id, link, name}], stop:[ids], pollMs, now} (MagnetDown on the Mac)
    Make rework (7 Dec 2026; the Make rework contract). Groups instead of saved styles: every edit is filed under Movie
-   edits, Bad girl or Girl Power (BR) by its renderer style (netlify/lib/edits.mjs GROUPS; banks.mjs groupOf):
+   edits, Female power (English) or Female power (Brazil) by its renderer style (netlify/lib/edits.mjs GROUPS; banks.mjs groupOf):
      POST jobs no longer needs a preset: the new Make sends {vibe, look|editStyle+styles, song, couple, n, lang, model}
           for Movie edits ({look: "mix"} = one job per edit style, the edits shared out: the answer's `jobs` lists them
           all, `job` is the first), {editStyle: "badgirl", song, mood, genre, n, model, captions} and {editStyle:
           "girlpower", n, model, captions}. An old page's {preset, ...} still works. Every job is stamped with its group.
      GET  overview + groups [{key, label, hint, threshold, ready, low}], vibes, looks · GET posts: banks = the groups
      POST groups {group, threshold} (admin): a group's low-stock line (set in Post) · POST posts/sort {name, group}
-   Caption ideas (netlify/lib/ideas.mjs; Bad girl = family badgirl, Girl Power (BR) = girlpower):
+   Caption ideas (netlify/lib/ideas.mjs; Female power (English) = family badgirl, Female power (Brazil) = girlpower):
      Luke:        GET ideas?family= -> {request, dislikes} · POST ideas {family, n 1-20} -> {ok, request} (rings the
                   doorbell) · POST ideas/skip {family, line} -> {ok, dislikes}
      Worker key:  POST ideas/answer {id, lines} | {id, error} -> {ok, request} (409 code "gone": replaced or answered)

@@ -73,9 +73,9 @@ const v = (b, o) => E.validateJob(b, SONGS, o).job;
 const no = (b, re, o) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => e instanceof E.EditsError && e.status === 400 && re.test(e.message), JSON.stringify(b));
 
 /* ---------- the lists ---------- */
-test("genres are Romance, Drama and Female power (no TV, no Comedy); edit styles Dialogue scene, Song only, Bad girl; captions Lyrics / One line / None", () => {
-  assert.deepEqual(E.GENRES.map((g) => [g.key, g.label]), [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Female power"], ["girlpowerbr", "Girl Power (BR)"]]);
-  assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"], ["badgirl", "Bad girl · one caption", "Bad girl"], ["flow", "Flow edit · slow motion", "Flow edit"], ["girlpower", "Girl Power (BR) · one line", "Girl Power (BR)"]]);
+test("genres are Romance, Drama and Female power (no TV, no Comedy); edit styles Dialogue scene, Song only, Female power (English); captions Lyrics / One line / None", () => {
+  assert.deepEqual(E.GENRES.map((g) => [g.key, g.label]), [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Female power (English)"], ["girlpowerbr", "Female power (Brazil)"]]);
+  assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"], ["badgirl", "Female power (English) · one caption", "Female power (English)"], ["flow", "Flow edit · slow motion", "Flow edit"], ["girlpower", "Female power (Brazil) · one line", "Female power (Brazil)"]]);
   const [dia, lyr] = E.EDIT_STYLES;
   assert.deepEqual(dia.genres, ["romance", "drama"]); assert.deepEqual(lyr.genres, ["romance", "drama"]);
   assert.deepEqual(dia.styles, ["movie-dialogue", "movie-glow", "movie-retro"]); /* 7 Dec 2026: intended, + Retro film */ assert.deepEqual(lyr.styles, ["movie-lyric"]);
@@ -111,9 +111,9 @@ test("Love You + Heartbreak is refused with a plain sentence built from the tabl
   assert.equal(v({ ...NEW, song: "touchme", mood: "heartbreak" }).mood, "heartbreak");
   no({ ...NEW, mood: "happy" }, /^Mood: Sensual, Sexy or Heartbreak\.$/);
   no({ ...NEW, mood: undefined }, /^Mood: Sensual, Sexy or Heartbreak\.$/, "the new page always says a mood");
-  no({ ...NEW, genre: "comedy" }, /^Genre: Romance, Drama, Female power or Girl Power \(BR\)\.$/);
-  no({ ...NEW, genre: "tv" }, /^Genre: Romance, Drama, Female power or Girl Power \(BR\)\.$/);
-  no({ ...NEW, editStyle: "club" }, /^Edit style: Dialogue scene, Song only, Bad girl, Flow edit or Girl Power \(BR\)\.$/);
+  no({ ...NEW, genre: "comedy" }, /^Genre: Romance, Drama, Female power \(English\) or Female power \(Brazil\)\.$/);
+  no({ ...NEW, genre: "tv" }, /^Genre: Romance, Drama, Female power \(English\) or Female power \(Brazil\)\.$/);
+  no({ ...NEW, editStyle: "club" }, /^Edit style: Dialogue scene, Song only, Female power \(English\), Flow edit or Female power \(Brazil\)\.$/);
   no({ ...NEW, styles: ["vibe-wall"] }, /isn't part of Dialogue scene/);
   no({ ...NEW, styles: ["movie-lyric"] }, /isn't part of Dialogue scene/);
 });
@@ -283,13 +283,13 @@ test("status notes: red/yellow only, cleaned (no paths, 140 characters), at most
 test("notes come with the finishing call and after it; a cancelled job refuses them", async () => {
   const store = memoryDesk();
   const id = await rendering(store);
-  const fin = await status(store, { job: id, state: "done", done: 6, error: "Made 6 of 10: no unused romance film left tonight.", notes: [{ level: "red", text: "Made 6 of 10: no unused romance film left tonight." }] });
+  const fin = await status(store, { job: id, state: "done", done: 6, error: "Made 6 of 10: 4 edits failed their checks.", notes: [{ level: "red", text: "Made 6 of 10: 4 edits failed their checks." }] });
   assert.equal(fin.s, 200, fin.text);
-  const late = await status(store, { job: id, notes: [{ level: "yellow", text: "Add films: romance is running out." }] });
+  const late = await status(store, { job: id, notes: [{ level: "yellow", text: "Try another look: romance feels samey." }] });
   assert.equal(late.s, 200, late.text);
   const j = await store.get("jobs/" + id + ".json", { type: "json" });
   assert.equal(j.state, "done");
-  assert.deepEqual(j.notes.map((n) => n.level + ":" + n.text), ["red:Made 6 of 10: no unused romance film left tonight.", "yellow:Add films: romance is running out."]);
+  assert.deepEqual(j.notes.map((n) => n.level + ":" + n.text), ["red:Made 6 of 10: 4 edits failed their checks.", "yellow:Try another look: romance feels samey."]);
   /* the answer's job view: red first; the old error isn't said twice */
   assert.deepEqual(late.j.job.notes.map((n) => n.level), ["red", "yellow"]);
   /* still can't be reopened */
@@ -316,7 +316,7 @@ test("jobView: notes cleaned and ordered red first then newest; an old 'Made X o
   assert.equal(both.notes.length, 1);
   /* review (3 Dec 2026): the worker's error and its red note never match word for word ("Made 6 of 10: why" vs
      "Made 6 of 10: why." or "Made 6 of 10."): any red note from the Mac means the old error isn't added */
-  const short = E.jobView({ ...base, done: 6, error: "Made 6 of 10: no unused romance film left tonight", notes: [{ level: "red", text: "Made 6 of 10: no unused romance film left tonight.", at: 5 }, { level: "yellow", text: "Add films: romance is running out.", at: 5 }] });
+  const short = E.jobView({ ...base, done: 6, error: "Made 6 of 10: 4 edits failed their checks", notes: [{ level: "red", text: "Made 6 of 10: 4 edits failed their checks.", at: 5 }, { level: "yellow", text: "Try another look: romance feels samey.", at: 5 }] });
   assert.deepEqual(short.notes.map((n) => n.level), ["red", "yellow"]);
   const checksShort = E.jobView({ ...base, done: 6, error: "Made 6 of 10: it failed its checks twice (x)", notes: [{ level: "red", text: "Made 6 of 10.", at: 5 }] });
   assert.equal(checksShort.notes.length, 1);
@@ -325,8 +325,8 @@ test("jobView: notes cleaned and ordered red first then newest; an old 'Made X o
   const refused = E.jobView({ ...base, state: "failed", done: 0, error: "Refused: Love You is never heartbreak (sensual or sexy only).", notes: [{ level: "red", text: "Refused: Love You is never heartbreak (sensual or sexy only).", at: 5 }] });
   assert.match(refused.words, /^Failed: Refused: Love You is never heartbreak/);
   assert.deepEqual(refused.notes, []);
-  const zero = E.jobView({ ...base, state: "failed", done: 0, error: "No romance film left tonight: made 0", notes: [{ level: "red", text: "No romance film left tonight: made 0.", at: 5 }, { level: "yellow", text: "Add films: romance is running out.", at: 5 }] });
-  assert.deepEqual(zero.notes.map((n) => n.text), ["Add films: romance is running out."]);
+  const zero = E.jobView({ ...base, state: "failed", done: 0, error: "Made 0 of 10: the Mac mini stopped", notes: [{ level: "red", text: "Made 0 of 10: the Mac mini stopped.", at: 5 }, { level: "yellow", text: "Try another look: romance feels samey.", at: 5 }] });
+  assert.deepEqual(zero.notes.map((n) => n.text), ["Try another look: romance feels samey."]);
   const other = E.jobView({ ...base, state: "failed", done: 0, error: "Mac mini crashed", notes: [{ level: "red", text: "1 edit failed its checks.", at: 5 }] });
   assert.equal(other.notes.length, 1);
 });
@@ -360,9 +360,9 @@ test("page: Make asks what you're making first (three cards), then Vibe, Look, S
   /* 7 Dec 2026 (Make chooser): intended change, the chooser has no Make bar (a card opens its group's screen) */
   assert.doesNotMatch(first, /class="edbar"|class="sendbtn"/);
   assert.match(first, /data-mkgo="movie"/);
-  for (const g of ["Movie edits", "Bad girl", "Girl Power \\(BR\\)"]) assert.match(first, new RegExp("<b>" + g + "</b>"));
+  for (const g of ["Movie edits", "Female power \\(English\\)", "Female power \\(Brazil\\)"]) assert.match(first, new RegExp("<b>" + g + "</b>"));
   /* the Mac here can't make Bad girl or Girl Power (BR): grey with the reason on the card, never a banner */
-  assert.match(first, /data-mkwhy="group:stock"><b>Bad girl<\/b><small class="edwhy">The Mac mini can&#39;t make it yet</);
+  assert.match(first, /data-mkwhy="group:stock"><b>Female power \(English\)<\/b><small class="edwhy">The Mac mini can&#39;t make it yet</);
   assert.doesNotMatch(first, /class="ednote edwarn"/, "no warning line when nothing blocks Make");
   const html = P.makeHtml(OV(), { group: "movie" });
   const at = (k) => html.indexOf('data-mksec="' + k + '"');
@@ -507,12 +507,12 @@ test("page: the Jobs card shows notes as a red or amber badge with its words (re
   const { E: P } = page();
   const ov = OV();
   ov.jobs = [E.jobView({ id: "jabc123", song: "touchme", n: 10, total: 10, done: 6, state: "done", styles: ["movie-lyric"], mood: "heartbreak", genre: "romance", editStyle: "lyric", caption: "lyrics", tone: "heartbreak", footage: "romance", couple: true,
-    notes: [{ level: "yellow", text: "Add films: romance is running out.", at: 2 }, { level: "red", text: "Made 6 of 10: no unused romance film left tonight.", at: 1 }], createdAt: "2026-12-03T10:00:00.000Z" })];
+    notes: [{ level: "yellow", text: "Try another look: romance feels samey.", at: 2 }, { level: "red", text: "Made 6 of 10: 4 edits failed their checks.", at: 1 }], createdAt: "2026-12-03T10:00:00.000Z" })];
   const html = P.jobsHtml(ov);
   assert.match(html, /class="ednotes"/);
   assert.match(html, /ednb red" role="img" aria-label="Problem"/);
   assert.match(html, /ednb yellow" role="img" aria-label="Suggestion"/);
-  assert.ok(html.indexOf("Made 6 of 10") < html.indexOf("Add films"));
+  assert.ok(html.indexOf("Made 6 of 10") < html.indexOf("Try another look"));
   assert.match(html, /Heartbreak · Romance · Song only · Lyrics/);
   const css = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   assert.match(css, /\.ednb\.red\{[^}]*var\(--red/);
@@ -538,27 +538,27 @@ test("recipes keep genre and caption; a Song only edit reads as film · mood · 
 /* ---------- Female power (5 Dec 2026, Luke: "add this to the HQ in the make section as female power") ---------- */
 const BAD_OK = { workerStyles: ["dialogue", "lyric", "badgirl"] };
 const BG = { song: "loveyou", mood: "sexy", genre: "femalepower", editStyle: "badgirl", n: 3 };
-test("Female power + Bad girl: a 10 s stock job (footage stock, no couple), Sexy only (never Touch Me), only once the Mac says badgirl", () => {
+test("Female power + Female power (English): a 10 s stock job (footage stock, no couple), Sexy only (never Touch Me), only once the Mac says badgirl", () => {
   assert.deepEqual(v(BG, BAD_OK), { song: "loveyou", styles: ["stock-badgirl"], n: 3, lang: "en", seconds: 10, tone: "sexy", footage: "stock", model: "opus5", mood: "sexy", genre: "femalepower", editStyle: "badgirl" });
   /* 6 Dec 2026 (Luke): never Touch Me with these clips, "it's not sexy or badass" */
   assert.deepEqual(E.EDIT_STYLES.find((s) => s.key === "badgirl").moods, ["sexy"]);
-  no({ ...BG, song: "touchme", mood: "heartbreak" }, /^Bad girl isn't made for a heartbreak mood\.$/, BAD_OK);
-  no({ ...BG, song: "touchme", mood: "sensual" }, /^Bad girl isn't made for a sensual mood\.$/, BAD_OK);
+  no({ ...BG, song: "touchme", mood: "heartbreak" }, /^Female power \(English\) isn't made for a heartbreak mood\.$/, BAD_OK);
+  no({ ...BG, song: "touchme", mood: "sensual" }, /^Female power \(English\) isn't made for a sensual mood\.$/, BAD_OK);
   no({ ...BG, song: "touchme", mood: "sexy" }, /^Touch Me is heartbreak or sensual only, not sexy\.$/, BAD_OK);
-  no({ ...BG, mood: "sensual" }, /^Bad girl isn't made for a sensual mood\.$/, BAD_OK);
+  no({ ...BG, mood: "sensual" }, /^Female power \(English\) isn't made for a sensual mood\.$/, BAD_OK);
   assert.equal("couple" in v({ ...BG, couple: false }, BAD_OK), false, "a stock edit has no film couple");
   assert.equal("caption" in v({ ...BG, caption: "line" }, BAD_OK), false, "the Mac writes the line");
   no({ ...BG, mood: "heartbreak" }, /^Love you is sensual or sexy only, not heartbreak\.$/, BAD_OK);
-  no(BG, /^Bad girl isn't ready on the Mac mini yet\.$/);
-  no(BG, /^Bad girl isn't ready on the Mac mini yet\.$/, LYRIC_OK);
-  no({ ...BG, genre: "romance" }, /^Bad girl doesn't apply to Romance\.$/, BAD_OK);
-  no({ ...BG, editStyle: "dialogue" }, /^Dialogue scene doesn't apply to Female power\.$/, BAD_OK);
-  no({ ...BG, styles: ["movie-lyric"] }, /isn't part of Bad girl/, BAD_OK);
+  no(BG, /^Female power \(English\) isn't ready on the Mac mini yet\.$/);
+  no(BG, /^Female power \(English\) isn't ready on the Mac mini yet\.$/, LYRIC_OK);
+  no({ ...BG, genre: "romance" }, /^Female power \(English\) doesn't apply to Romance\.$/, BAD_OK);
+  no({ ...BG, editStyle: "dialogue" }, /^Dialogue scene doesn't apply to Female power \(English\)\.$/, BAD_OK);
+  no({ ...BG, styles: ["movie-lyric"] }, /isn't part of Female power \(English\)/, BAD_OK);
   /* an old page can't ask for it */
-  no({ song: "loveyou", styles: ["stock-badgirl"], n: 2 }, /^Bad girl needs the new Make page: reload HQ\.$/);
+  no({ song: "loveyou", styles: ["stock-badgirl"], n: 2 }, /^Female power \(English\) needs the new Make page: reload HQ\.$/);
   /* the job card */
   const j = { ...v(BG, BAD_OK), for: "mac" };
-  assert.equal(E.jobLine(j), "Sexy · Female power · Bad girl · Opus 5");
+  assert.equal(E.jobLine(j), "Sexy · Female power (English) · Opus 5");
   /* existing styles' jobs read as before */
   assert.equal(v(NEW).seconds, 31); assert.equal(v(NEW).couple, true);
   assert.equal(E.GENRES.find((g) => g.key === "femalepower").note, "Storyblocks stock clips, black and white.");
@@ -571,7 +571,7 @@ test("Flow edit: a 37 s 16:9 film job (no options, no couple), Romance or Drama,
   assert.equal(v({ ...FL, genre: "drama", mood: "heartbreak" }, FLOW_OK).footage, "all");
   assert.equal(v({ ...FL, song: "loveyou", mood: "sexy" }, FLOW_OK).mood, "sexy");
   no({ ...FL, mood: "sexy" }, /^Touch Me is heartbreak or sensual only, not sexy\.$/, FLOW_OK);
-  no({ ...FL, genre: "femalepower" }, /^Flow edit doesn't apply to Female power\.$/, FLOW_OK);
+  no({ ...FL, genre: "femalepower" }, /^Flow edit doesn't apply to Female power \(English\)\.$/, FLOW_OK);
   no({ ...FL, styles: ["movie-lyric"] }, /isn't part of Flow edit/, FLOW_OK);
   assert.equal("couple" in v({ ...FL, couple: false }, FLOW_OK), false);
   assert.equal("caption" in v({ ...FL, caption: "line" }, FLOW_OK), false, "the Mac picks the look");
@@ -600,12 +600,12 @@ test("page: Make chooser -> a group's own screen (Back, only its options, Make N
   assert.match(mv, /class="wscard edmake mk-group"/);
   assert.match(mv, /data-mkback="1"><span aria-hidden="true">‹<\/span> Back<\/button>/);
   assert.match(mv, /<h2 class="mkh" tabindex="-1">Movie edits<\/h2>/);
-  assert.doesNotMatch(mv, /data-mkgo=|data-mksec="group"|data-mksec="captions"|Bad girl|Girl Power/);
+  assert.doesNotMatch(mv, /data-mkgo=|data-mksec="group"|data-mksec="captions"|Female power \(English\)|Girl Power/);
   assert.match(mv, /<button class="sendbtn" type="submit">Make 10<\/button>/);
   /* Bad girl: captions, no vibe, look or song choices, no other group */
   P.ideasOf("badgirl").loaded = true; /* no ideas call here */
   const bg = P.makeHtml(ov, { group: "stock" });
-  assert.match(bg, /<h2 class="mkh" tabindex="-1">Bad girl<\/h2>/);
+  assert.match(bg, /<h2 class="mkh" tabindex="-1">Female power \(English\)<\/h2>/);
   assert.match(bg, /data-mksec="captions"/);
   assert.doesNotMatch(bg, /data-mkgo=|name="vibe"|name="look"|Movie edits|Girl Power/);
   /* a group that can't be made falls back to the chooser */
@@ -615,7 +615,7 @@ test("page: Make chooser -> a group's own screen (Back, only its options, Make N
   const done = P.makeHtml(ov, { group: "stock", n: 3 });
   assert.match(done, /class="wscard edmake mk-done"/);
   assert.match(done, /id="edMakeOk" role="status">✓ Asked for 3 edits\. Waiting for the Mac mini\.</);
-  for (const a of ['data-mkjobs="1">See it in Jobs', 'data-mkmore="1">Make more Bad girl', 'data-mkback="1">Back to start']) assert.ok(done.includes(a), a);
+  for (const a of ['data-mkjobs="1">See it in Jobs', 'data-mkmore="1">Make more Female power (English)', 'data-mkback="1">Back to start']) assert.ok(done.includes(a), a);
   assert.doesNotMatch(done, /data-mksec=/);
   P.state().mkDone = null; P.state().mkMsg = null;
   /* the body sent is unchanged by the new screens */

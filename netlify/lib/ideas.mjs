@@ -9,7 +9,7 @@
      ideas/<family>/request.json   {id, family, n, state: waiting|done|failed, at, lines, error, answeredAt}
                                    ONE request per family: a new one replaces a waiting one
      ideas/<family>/dislikes.json  [{line, at}] (deduped, case and spaces ignored; the newest DISLIKE_KEEP kept)
-   family = "badgirl" (Bad girl, edit style badgirl) | "girlpower" (Girl Power (BR), edit style girlpower).
+   family = "badgirl" (Female power (English), edit style badgirl) | "girlpower" (Female power (Brazil), edit style girlpower).
 
    Routes (netlify/functions/edits.mjs): Luke's GET/POST ideas, POST ideas/skip; the worker's POST ideas/answer; the
    worker's poll answer gains `ideas` (waitingIdeas). Pure: the store and the clock are passed in
@@ -18,8 +18,8 @@ import { mutate } from "./staff.mjs";
 import { EditsError, CAPTION_MAX, decisionLog } from "./edits.mjs";
 
 export const FAMILIES = [
-  { key: "badgirl", label: "Bad girl", style: "stock-badgirl", editStyle: "badgirl" },
-  { key: "girlpower", label: "Girl Power (BR)", style: "gp-line", editStyle: "girlpower" },
+  { key: "badgirl", label: "Female power (English)", style: "stock-badgirl", editStyle: "badgirl" },
+  { key: "girlpower", label: "Female power (Brazil)", style: "gp-line", editStyle: "girlpower" },
 ];
 export const MAX_LINES = 20;
 export const DISLIKE_KEEP = 500;

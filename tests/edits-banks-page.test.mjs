@@ -65,7 +65,7 @@ test("Post: Ready · Waiting · Done with their counts (overdue is a red dot on 
   const top = P.topHtml();
   assert.match(top, /<h1>Post<\/h1>/);
   assert.deepEqual([...top.matchAll(/data-fpost="([a-z]+)"/g)].map((m) => m[1]), ["ready", "waiting", "done"]);
-  assert.match(top, /data-fpost="ready" aria-selected="true">Ready <span class="fmcount fmb-neu">13<\/span>/, "10 movie + 2 Bad girl + 1 Girl Power (BR)");
+  assert.match(top, /data-fpost="ready" aria-selected="true">Ready <span class="fmcount fmb-neu">13<\/span>/, "10 movie + 2 Female power (English) + 1 Female power (Brazil)");
   const red = Sample.sampleTracking(NOW).counts.missing;
   assert.ok(red >= 2);
   assert.match(top, new RegExp('data-fpost="waiting" aria-selected="false">Waiting <span class="fmcount fmb-neu fm-late" aria-label="7 waiting, ' + red + ' overdue">7</span>'));
@@ -76,7 +76,7 @@ test("Post: Ready · Waiting · Done with their counts (overdue is a red dot on 
   /* on Make, a low group says so on its own card */
   P.state().sub = "make";
   const make = P.makeHtml({ ...OV(), groups: Sample.sampleBanks().groups, worker: { online: true, styles: ["dialogue", "badgirl", "girlpower"], library: {} } }, {});
-  assert.match(make, /<b>Bad girl<\/b><small>[^<]*<\/small><span class="edready">2 ready <i class="edlowpill">low<\/i><\/span>/);
+  assert.match(make, /<b>Female power \(English\)<\/b><small>[^<]*<\/small><span class="edready">2 ready <i class="edlowpill">low<\/i><\/span>/);
   assert.match(make, /<b>Movie edits<\/b><small>[^<]*<\/small><span class="edready">10 ready<\/span>/);
 });
 
@@ -107,7 +107,7 @@ test("the remembered place: old tabs open their new place (Posted -> Post › Do
 
 /* ---------- P2: Make (7 Dec 2026, Make rework: intended change) ----------
    Make no longer starts from a style (Luke: "remove the need for presets"): it starts from the group. The full Make rules
-   are in tests/edits-make.test.mjs; here: the group cards, that an old style id changes nothing, and that Bad girl picks
+   are in tests/edits-make.test.mjs; here: the group cards, that an old style id changes nothing, and that Female power (English) picks
    its one song for you. */
 test("Make: 'What are you making?' first (three group cards with N ready and low); no style choice anywhere", () => {
   const { P } = page();
@@ -140,21 +140,21 @@ test("Make: a group the Mac can't make yet is grey with its reason on its card a
 /* ---------- P3: [Style] on Review and Jobs ---------- */
 /* 7 Dec 2026 (Make rework): intended change, the tag is the edit's GROUP, worked out from its style (Luke: "add the group
    as the card's tag"); the genre chips stay as they are. An edit whose group can't be told has no tag. */
-test("Review: a card's line starts with its group (Movie edits, Bad girl, Girl Power (BR)); Jobs: the group before the line", () => {
+test("Review: a card's line starts with its group (Movie edits, Female power (English), Female power (Brazil)); Jobs: the group before the line", () => {
   const { P } = page();
   const items = Sample.sampleReview(NOW);
   const card = (id) => P.reviewCard(items.find((i) => i.id === id));
   assert.match(card("touchme__movie-dialogue__s900"), /<p class="edline"><b class="edtag">Movie edits<\/b> /);
   assert.match(card("medaseubody__movie-card__s902"), /<p class="edline"><b class="edtag">Movie edits<\/b> /, "an edit from before styles is filed all the same");
-  assert.match(card("touchme__stock-badgirl__s909"), /<p class="edline"><b class="edtag">Bad girl<\/b> /, "its old style said Movie edits 1: the style wins");
-  assert.match(card("gp__gp-line__s910"), /<p class="edline"><b class="edtag">Girl Power \(BR\)<\/b> /);
+  assert.match(card("touchme__stock-badgirl__s909"), /<p class="edline"><b class="edtag">Female power \(English\)<\/b> /, "its old style said Movie edits 1: the style wins");
+  assert.match(card("gp__gp-line__s910"), /<p class="edline"><b class="edtag">Female power \(Brazil\)<\/b> /);
   assert.doesNotMatch(card("touchme__vibe-bigword__s903"), /edtag/);
   /* without a groupLabel from the server, the page works it out from the recipe's style */
-  assert.equal(P.groupWord({ recipe: { style: "stock-badgirl" } }), "Bad girl");
+  assert.equal(P.groupWord({ recipe: { style: "stock-badgirl" } }), "Female power (English)");
   assert.equal(P.groupWord({ style: "movie-flow" }), "Movie edits");
   const html = P.jobsHtml(OV());
   assert.match(html, /<b class="edtag">Movie edits<\/b> Touch Me/);
-  assert.match(html, /<b class="edtag">Bad girl<\/b> Love You/);
+  assert.match(html, /<b class="edtag">Female power \(English\)<\/b> Love You/);
 });
 
 /* ---------- P4: banks and the take ---------- */
@@ -167,7 +167,7 @@ test("Ready to post: one bank chip per group with its count and a low mark; its 
   assert.deepEqual(P.bankList(p).map((b) => [b.id, b.ready, b.low]), [["movie", 10, false], ["stock", 2, true], ["lines", 1, true]]);
   const html = P.readyHtml(p);
   assert.match(html, /data-pbank="movie" aria-pressed="true"><span>Movie edits<\/span><b class="edbn">10<\/b>/);
-  assert.match(html, /class="edbank low" data-pbank="stock"[^>]*><span>Bad girl<\/span><b class="edbn">2<\/b><i class="edlowpill" aria-label="running low">low<\/i>/);
+  assert.match(html, /class="edbank low" data-pbank="stock"[^>]*><span>Female power \(English\)<\/span><b class="edbn">2<\/b><i class="edlowpill" aria-label="running low">low<\/i>/);
   assert.doesNotMatch(html, /data-pbank="unsorted"/);
   assert.equal((html.match(/class="edcard edpost"/g) || []).length, 10, "the first bank's 10 edits");
   /* 7 Dec 2026 (Farm UI round 2): intended, the setting is said plainly and sits under the cards */
@@ -349,7 +349,7 @@ test("Not sorted: 'What is it?' (posts/sort {name, group}), never a Take button"
   P.state().bank = "unsorted";
   P.state().overview = OV();
   const html = P.readyHtml(p);
-  assert.match(html, new RegExp('<label class="edfor">What is it\\?<select data-psortsel="' + id + '"><option value="">Pick its group</option><option value="movie">Movie edits</option><option value="stock">Bad girl</option><option value="lines">Girl Power \\(BR\\)</option></select>'));
+  assert.match(html, new RegExp('<label class="edfor">What is it\\?<select data-psortsel="' + id + '"><option value="">Pick its group</option><option value="movie">Movie edits</option><option value="stock">Female power \\(English\\)</option><option value="lines">Female power \\(Brazil\\)</option></select>'));
   assert.doesNotMatch(html.slice(html.indexOf("edgrid")), /data-ptake=/);
   await P.sortPost(id);
   assert.equal(posts.length, 0, "nothing picked: nothing sent");
@@ -365,7 +365,7 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
   const html = P.trackingHtml(t);
   /* 7 Dec 2026 (Accounts): intended, its YouTube too, and a group that handles two styles shows under each */
   assert.match(html, /<h3>Sample Fan Page<\/h3><p class="dmeta">TikTok @example_page · Instagram @example_page · YouTube @example_page · run by Luke<\/p>/);
-  assert.equal((html.match(/<h3>Sample Fan Page<\/h3>/g) || []).length, 2, "under Movie edits and under Bad girl");
+  assert.equal((html.match(/<h3>Sample Fan Page<\/h3>/g) || []).length, 2, "under Movie edits and under Female power (English)");
   assert.match(html, /No bot checks YouTube yet: mark it posted by hand/);
   /* 5 Dec 2026 (warming up): the sample's second page has an Instagram still warming up (it had no Instagram) */
   assert.match(html, /<h3>Second Sample Page<\/h3><p class="dmeta">TikTok @example_page_two · Instagram @example_page_two · Instagram not ready for posts yet · run by Lilian<\/p>/); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
@@ -424,7 +424,7 @@ test("Pages: one card per page (pill, a chip per handle, run by); not ready for 
   /* 7 Dec 2026 (Accounts): intended, + Add accounts; a chip per account (YouTube too); the styles it handles on the meta line */
   assert.match(html, /data-pgadd="1">\+ Add accounts</);
   /* 6 Dec 2026 (Pages fix round): intended, the type is on the meta line (the pill stays beside the name) */
-  assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page<\/span><span class="fmchip fmchip2 fmyt"><i class="fmhd s-warn" aria-hidden="true"><\/i>YouTube @example_page <em class="s-warn">waiting for Laura to confirm<\/em><\/span><\/p><p class="dmeta">Movie edits, Bad girl · Run by Luke<\/p>/);
+  assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page<\/span><span class="fmchip fmchip2 fmyt"><i class="fmhd s-warn" aria-hidden="true"><\/i>YouTube @example_page <em class="s-warn">waiting for Laura to confirm<\/em><\/span><\/p><p class="dmeta">Movie edits, Female power \(English\) · Run by Luke<\/p>/);
   assert.match(html, /TikTok @example_page_two<\/span><span class="fmchip fmchip2"><i class="fmhd s-warn" aria-hidden="true"><\/i>Instagram @example_page_two <em class="s-warn">not ready for posts yet<\/em>/);
   assert.match(html, /Retired · 1<\/summary>[\s\S]*Old Sample Page[\s\S]*data-suback="p:pgsample03"/);
 });
@@ -733,7 +733,7 @@ test("Accounts: the group form names the group, ticks the styles it handles, has
   P.state().pf = P.pageFromPage(su.pages.find((x) => x.id === "pgsample01"));
   const form = P.pagesListHtml(su);
   assert.match(form, /<h4>Edit Sample Fan Page<\/h4><label>Group name<input name="pfname"/);
-  assert.match(form, /<label class="edcheck fmstylebox on"><input type="checkbox" name="pfstyle_movie" checked><span>Movie edits<\/span><\/label><label class="edcheck fmstylebox on"><input type="checkbox" name="pfstyle_stock" checked><span>Bad girl<\/span><\/label><label class="edcheck fmstylebox"><input type="checkbox" name="pfstyle_lines"><span>Girl Power \(BR\)<\/span><\/label>/);
+  assert.match(form, /<label class="edcheck fmstylebox on"><input type="checkbox" name="pfstyle_movie" checked><span>Movie edits<\/span><\/label><label class="edcheck fmstylebox on"><input type="checkbox" name="pfstyle_stock" checked><span>Female power \(English\)<\/span><\/label><label class="edcheck fmstylebox"><input type="checkbox" name="pfstyle_lines"><span>Female power \(Brazil\)<\/span><\/label>/);
   assert.match(form, /<label>YouTube handle<input name="pfyoutube"[^>]*value="example_page"[^>]*><\/label><label class="edcheck edwarm"><input type="checkbox" name="pfwarm_youtube">/);
   assert.match(form, />Save group<\/button>/);
   assert.match(form, /data-suretire="p:pgsample01">Remove this group</);

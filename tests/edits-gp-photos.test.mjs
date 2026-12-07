@@ -62,11 +62,11 @@ test("server: photo is base, mix or an id the Mac listed; none = the original (o
   assert.equal(v({ ...GPB, photo: "base" }, { workerStyles: ["girlpower"] }).photo, "base");
   for (const bad of ["photo-9", "Photo 1", "../x", 3, "photo-"]) no({ ...GPB, photo: bad }, /^That photo isn't on the Mac mini any more\. Pick another photo \(or Original\)\.$/);
   no({ ...GPB, photo: "photo-1" }, /^That photo isn't on the Mac mini any more/, { workerStyles: ["girlpower"] });
-  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, photo: "base" }, /^A photo is for Girl Power \(BR\) only\.$/, { workerStyles: ["badgirl"] });
-  no({ song: "touchme", styles: ["movie-dialogue"], n: 1, photo: "mix" }, /^A photo is for Girl Power \(BR\) only\.$/);
-  assert.equal(E.jobLine({ ...v({ ...GPB, photo: "photo-2" }), for: "mac" }), "Girl Power (BR) · Português · Photo 2 · Opus 5");
-  assert.equal(E.jobLine({ ...v({ ...GPB, photo: "mix" }), for: "mac" }), "Girl Power (BR) · Português · Mix of photos · Opus 5");
-  assert.equal(E.jobLine({ ...v(GPB), for: "mac" }), "Girl Power (BR) · Português · Opus 5", "an old job says nothing new");
+  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, photo: "base" }, /^A photo is for Female power \(Brazil\) only\.$/, { workerStyles: ["badgirl"] });
+  no({ song: "touchme", styles: ["movie-dialogue"], n: 1, photo: "mix" }, /^A photo is for Female power \(Brazil\) only\.$/);
+  assert.equal(E.jobLine({ ...v({ ...GPB, photo: "photo-2" }), for: "mac" }), "Female power (Brazil) · Português · Photo 2 · Opus 5");
+  assert.equal(E.jobLine({ ...v({ ...GPB, photo: "mix" }), for: "mac" }), "Female power (Brazil) · Português · Mix of photos · Opus 5");
+  assert.equal(E.jobLine({ ...v(GPB), for: "mac" }), "Female power (Brazil) · Português · Opus 5", "an old job says nothing new");
 });
 
 test("poll: the Mac's gpPhotos are kept cleaned (ids, short labels, small JPEG thumbs, at most 12) and shown to the page; POST jobs checks against them", async () => {
@@ -99,9 +99,9 @@ test("poll: the Mac's gpPhotos are kept cleaned (ids, short labels, small JPEG t
 test("recipe: photo and photo_label are kept; Review's line says the photo; the decision log learns it", () => {
   const r = E.cleanRecipe({ id: "girlpower__gp-line__0a1b2c3d", style: "gp-line", photo: "photo-2", photo_label: "Photo 2", hook: { id: "gp", text: "made-up line" } });
   assert.deepEqual([r.photo, r.photo_label], ["photo-2", "Photo 2"]);
-  assert.equal(E.recipeLine(r), "Girl Power (BR) · Portuguese line · Photo 2");
-  assert.equal(E.recipeLine({ style: "gp-line", photo: "base", photo_label: "Original" }), "Girl Power (BR) · Portuguese line · Original photo");
-  assert.equal(E.recipeLine({ style: "gp-line" }), "Girl Power (BR) · Portuguese line", "an edit from before photos");
+  assert.equal(E.recipeLine(r), "Female power (Brazil) · Portuguese line · Photo 2");
+  assert.equal(E.recipeLine({ style: "gp-line", photo: "base", photo_label: "Original" }), "Female power (Brazil) · Portuguese line · Original photo");
+  assert.equal(E.recipeLine({ style: "gp-line" }), "Female power (Brazil) · Portuguese line", "an edit from before photos");
   const src = readFileSync(new URL("../netlify/lib/edits.mjs", import.meta.url), "utf8");
   const learn = src.slice(src.indexOf("function learnFields"), src.indexOf("export function cleanRecipe"));
   assert.match(learn, /GP_PHOTO_RE\.test\(r\.photo\) \? \{ photo: r\.photo \}/);
@@ -262,7 +262,7 @@ test("server: photo may be a list of 2-12 listed ids (deduped, in the Mac's orde
   /* a Mac from before 8 Dec 2026 (no sigs) reads a list as the original: refused, all of them still works */
   no({ ...GPB, photo: ["photo-1", "photo-2"] }, /^The Mac mini needs its update before it can rotate between some photos\./);
   assert.equal(v({ ...GPB, photo: ["base", "photo-1", "photo-2"] }).photo, "mix");
-  assert.equal(E.jobLine({ ...j, for: "mac" }), "Girl Power (BR) · Português · Photos 1, 3 in turn · Opus 5");
+  assert.equal(E.jobLine({ ...j, for: "mac" }), "Female power (Brazil) · Português · Photos 1, 3 in turn · Opus 5");
   /* the old values are unchanged */
   assert.equal(v({ ...GPB, photo: "mix" }, ROT).photo, "mix");
   assert.equal(v({ ...GPB, photo: "photo-2" }, ROT).photo, "photo-2");
@@ -331,7 +331,7 @@ test("previews: a full poll from the Mac (12 photos at the thumb cap, with sigs)
 /* 8 Dec 2026 (Luke: "the caption samples weren't showing up, for me to add my own or edit them but it works perfectly for
    that badgirl english one"): Girl Power's first ideas were still being written when Make started following them; leaving
    Make (or the phone sleeping) stopped the following for good, so the Mac's answer never showed ("Writing ideas…" stayed).
-   Bad girl already had an answered request, so it never met this. */
+   Female power (English) already had an answered request, so it never met this. */
 test("captions: a request still being written is followed again when Make is drawn, waits (doesn't stop) while Make is away, and stops blocking More ideas when old", async () => {
   let T = Date.parse("2026-12-08T10:00:00Z");
   const FakeDate = class extends Date { static now() { return T; } };
