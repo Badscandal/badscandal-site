@@ -498,3 +498,45 @@ test("an undo of an approve that never went up (or a reject) still works as befo
   await approved(store, { at: NOW - 60000, choice: "reject" });
   assert.equal((await undoIt(store)).s, 200);
 });
+
+/* 7 Dec 2026 (Luke: "when we download one it comes to our phones as a file we want it to save to camera roll"):
+   an iPhone never falls back to a plain download by itself -- the share sheet ("Save Video") or a note saying why;
+   Android and a computer download the file (the Gallery shows Downloads) */
+test("Save to camera roll: iPhone share sheet only, never a silent file; Android/computer a plain download", async () => {
+  const { readFileSync } = await import("node:fs");
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const src = js.slice(js.indexOf("  function phoneKind"), js.indexOf("  /* Saved to your phone? Yes: from the download's question"));
+  async function run(ua, opts = {}) {
+    const clicks = [], shared = [];
+    const navigator = { userAgent: ua, maxTouchPoints: opts.touch || 0,
+      canShare: opts.noShare ? undefined : () => true,
+      share: opts.noShare ? undefined : (x) => { shared.push(x); return opts.fail ? Promise.reject({ name: opts.fail }) : Promise.resolve(); } };
+    const document = { createElement: () => ({ click() { clicks.push(this.download); }, remove() {} }), body: { appendChild() {} } };
+    const URL = { createObjectURL: () => "blob:x", revokeObjectURL() {} };
+    const state = { dl: { e1: { phase: "file", file: { name: "VID_1.mp4" } } } };
+    const fn = new Function("navigator", "document", "URL", "state", "patchPost", "setTimeout", src + "; return { saveToPhone, phoneKind };");
+    const api = fn(navigator, document, URL, state, () => {}, () => {});
+    api.saveToPhone("e1", opts.plainOnly);
+    await new Promise((r) => setImmediate(r));
+    return { clicks, shared, d: state.dl.e1, kind: api.phoneKind() };
+  }
+  const IOS = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Version/19.0 Mobile/15E148 Safari/604.1";
+  let r = await run(IOS);
+  assert.equal(r.kind, "ios"); assert.equal(r.shared.length, 1); assert.equal(r.clicks.length, 0); assert.equal(r.d.phase, "ask");
+  r = await run(IOS, { fail: "NotAllowedError" });
+  assert.equal(r.clicks.length, 0); assert.equal(r.d.phase, "file"); assert.match(r.d.note, /didn't open Save Video \(NotAllowedError\)/);
+  r = await run(IOS, { fail: "AbortError" });
+  assert.equal(r.clicks.length, 0); assert.match(r.d.note, /Not saved/);
+  r = await run(IOS, { noShare: true });
+  assert.equal(r.clicks.length, 0); assert.match(r.d.note, /Open HQ in Safari/);
+  r = await run(IOS, { plainOnly: true });
+  assert.deepEqual(r.clicks, ["VID_1.mp4"]);
+  r = await run("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/19.0 Safari/605.1.15", { touch: 5 });
+  assert.equal(r.kind, "ios"); assert.equal(r.shared.length, 1);
+  r = await run("Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140.0 Mobile Safari/537.36");
+  assert.equal(r.kind, "android"); assert.deepEqual(r.clicks, ["VID_1.mp4"]); assert.equal(r.shared.length, 0); assert.equal(r.d.phase, "ask");
+  r = await run("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/140.0 Safari/537.36");
+  assert.equal(r.kind, "computer"); assert.deepEqual(r.clicks, ["VID_1.mp4"]);
+  assert.match(js, /"Save to camera roll" : "Save to phone"/);
+  assert.match(js, /Then tap Save Video\./);
+});

@@ -18,7 +18,7 @@
    3 Dec 2026 (Luke: "no bots will ever take anything from the google drive folder"): a fourth tab, Ready to post. The
    Mac mini uploads every approved edit into HQ, stripped of every tag (mac-worker/READY-TO-POST.md); here Luke watches
    its preview, taps Download (the file comes in 3 MiB pieces, the most a function can answer, checked against its
-   sha256), then "Save to phone" (the share sheet with the file, so it lands in Photos; a plain download where the
+   sha256), then "Save to camera roll" on an iPhone (the share sheet with the file, so it lands in Photos; a plain download where the
    phone can't share files), then answers "Saved to your phone?". Yes hides it at once and, after a 2-minute Undo, HQ
    deletes it and moves its Drive files to 3 Used. Make (same day): Song, Style type (Romantic first: Look, Tone,
    Genre, Couple only), Language, How many, Made by.
@@ -1577,7 +1577,7 @@
   function dlActs(it, d) {
     var id = esc(it.id);
     if (d.phase === "loading") return '<p class="edq">Downloading… ' + esc(d.got || 0) + " of " + esc(it.chunks) + "</p>";
-    if (d.phase === "file") return '<div class="edacts one"><button type="button" class="edok" data-psave="' + id + '">Save to phone</button></div><button type="button" class="edlikebtn" data-pfile="' + id + '">Download as a file instead</button>' + (d.note ? '<p class="dmeta">' + esc(d.note) + "</p>" : "");
+    if (d.phase === "file") return '<div class="edacts one"><button type="button" class="edok" data-psave="' + id + '">' + (phoneKind() === "ios" ? "Save to camera roll" : "Save to phone") + '</button></div>' + (phoneKind() === "ios" ? '<p class="dmeta">Then tap Save Video.</p>' : "") + '<button type="button" class="edlikebtn" data-pfile="' + id + '">Download as a file instead</button>' + (d.note ? '<p class="dmeta">' + esc(d.note) + "</p>" : "");
     if (d.phase === "ask") return '<p class="edq">Saved to your phone?</p><div class="edacts"><button type="button" class="edok" data-pyes="' + id + '"' + (d.busy ? " disabled" : "") + ">" + (d.busy ? "Saving…" : "Yes") + '</button><button type="button" class="copybtn" data-pnot="' + id + '"' + (d.file ? "" : " hidden") + ">Not yet</button></div>";
     return "";
   }
@@ -1698,24 +1698,36 @@
       if (e.message === "gone") { state.posts = null; loadPosts(); }
     });
   }
-  /* A fresh tap (a share sheet needs one): the share sheet with the file ("Save Video" puts it in Photos), else a plain download */
+  /* A fresh tap (a share sheet needs one). 7 Dec 2026 (Luke: "when we download one it comes to our phones as a file we
+     want it to save to camera roll"): iPhone -> the share sheet with the file, whose "Save Video" puts it in Photos; a
+     failed or missing share sheet no longer quietly downloads a file (that went to Files) -- it says why and how, and
+     "Download as a file instead" stays. Android -> a plain download (the Gallery / Photos shows the Download folder; its
+     share sheet has no Save). A computer -> a plain download. */
+  function phoneKind() {
+    var ua = navigator.userAgent || "";
+    if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "ios";
+    if (/Android/.test(ua)) return "android";
+    return "computer";
+  }
   function saveToPhone(id, plainOnly) {
     var d = state.dl[id];
     if (!d || !d.file) return;
-    var f = d.file;
+    var f = d.file, kind = phoneKind();
     function asked() { state.dl[id] = { phase: "ask", file: f }; patchPost(id); }
+    function note(t) { d.note = t; patchPost(id); }
     function plain() {
       var u = URL.createObjectURL(f), a = document.createElement("a");
       a.href = u; a.download = f.name || "video.mp4"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(u); }, 120000);
       asked();
     }
+    if (plainOnly || kind !== "ios") { plain(); return; }
     var can = false;
-    try { can = !plainOnly && !!(navigator.canShare && navigator.share && navigator.canShare({ files: [f] })); } catch (e) { can = false; }
-    if (!can) { plain(); return; }
+    try { can = !!(navigator.canShare && navigator.share && navigator.canShare({ files: [f] })); } catch (e) { can = false; }
+    if (!can) { note("This browser can't save to your camera roll. Open HQ in Safari, then tap Save to camera roll."); return; }
     navigator.share({ files: [f] }).then(asked, function (e) {
-      if (e && e.name === "AbortError") { d.note = "Not saved. Tap Save to phone again, then Save Video."; patchPost(id); return; }
-      plain();
+      if (e && e.name === "AbortError") { note("Not saved. Tap Save to camera roll again, then Save Video."); return; }
+      note("Your phone didn't open Save Video" + (e && e.name ? " (" + String(e.name) + ")" : "") + ". Tap Save to camera roll again.");
     });
   }
   /* Saved to your phone? Yes: from the download's question, or straight from the held card (a page that was reloaded,
