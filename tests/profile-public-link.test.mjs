@@ -167,7 +167,7 @@ test("the tools tell a bot the link is public and how to use it; no Authorizatio
   assert.match(tool("profile_jobs").description, /public link/);
   assert.match(instructionsFor("Atlas", R), /public link: open it in your browser, it downloads the file/);
   /* 29 Nov 2026 (Songs): the public links added no version of their own; mark_released made it 1.25.0 */
-  assert.match(SERVER.version, /^1\.26\.0$/); /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */
+  assert.match(SERVER.version, /^1\.27\.0$/); /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */
 
   const said = [JSON.stringify(master), JSON.stringify(jobs), mail[0].text, again.text, tool("profile_master").description, tool("profile_jobs").description,
     tool("profile_rework").description, tool("profile_uploaded").description, INSTRUCTIONS, instructionsFor("Atlas", R), instructionsFor("Laura", R), instructionsFor("Kevin", R)];

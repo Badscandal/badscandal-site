@@ -85,7 +85,7 @@ test("stylesOf: an old page reads as its family; styles win when stored; unknown
   assert.equal(B.handlesStyle(FAN, "movie"), true);
   assert.equal(B.handlesStyle(FAN, "stock"), false);
   assert.equal(B.handlesStyle(GROUP3, "stock"), true);
-  assert.deepEqual(B.pageOut(FAN), { id: FAN.id, family: "movie", styles: ["movie"], name: FAN.name, tiktok: "example_page", instagram: "example_page", youtube: "", warming: [], runBy: "Luke" });
+  assert.deepEqual(B.pageOut(FAN), { id: FAN.id, family: "movie", styles: ["movie"], name: FAN.name, tiktok: "example_page", instagram: "example_page", youtube: "", warming: [], runBy: "Luke", freq: {}, access: { youtube: { state: "none" } } });
   const read = B.pageRead(FAN);
   assert.deepEqual([read.styles, read.youtube, read.retired], [["movie"], "", false], "every stored field, read the new way");
   assert.equal(FAN.styles, undefined, "nothing is written onto the stored record");

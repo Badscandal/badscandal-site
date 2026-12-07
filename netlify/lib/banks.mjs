@@ -306,13 +306,28 @@ function cleanWarming(v) {
   return out;
 }
 
-function cleanHandle(v, platform) {
+/* 7 Dec 2026 (bot uploads, netlify/lib/uploads.mjs; Luke: "we also need a posting frequency option in the accounts section
+   so the bots knows to upload the approved videos"): Posts a day per app, 0 (not set) to MAX_FREQ */
+export const MAX_FREQ = 10;
+export function cleanFreq(v) {
+  if (v == null || v === "") return {};
+  if (typeof v !== "object" || Array.isArray(v)) fail("Posts a day: a number per app (0 to " + MAX_FREQ + ").");
+  const out = {};
+  for (const pl of PLATFORMS) {
+    if (v[pl] == null || v[pl] === "") continue;
+    const n = Number(v[pl]);
+    if (!Number.isInteger(n) || n < 0 || n > MAX_FREQ) fail("Posts a day on " + PLATFORM_LABEL[pl] + ": a whole number from 0 to " + MAX_FREQ + ".");
+    if (n) out[pl] = n;
+  }
+  return out;
+}
+export function cleanHandle(v, platform) {
   const h = String(v == null ? "" : v).trim().replace(/^@+/, "");
   if (!h) return "";
   if (platform === "youtube" ? !YT_HANDLE.test(h) : !HANDLE.test(h)) fail(PLATFORM_LABEL[platform] + " handle: letters, digits, dots" + (platform === "youtube" ? ", hyphens" : "") + " and underscores, 2 to 30 characters (the @ is optional).");
   return h;
 }
-function handleClash(list, page) {
+export function handleClash(list, page) {
   for (const pl of PLATFORMS) {
     if (!page[pl]) continue;
     const other = list.find((x) => !x.retired && x.id !== page.id && low(x[pl]) === low(page[pl]));
@@ -342,6 +357,7 @@ export async function savePage(store, now, body) {
       for (const pl of PLATFORMS) if (b[pl] !== undefined) page[pl] = cleanHandle(b[pl], pl);
       if (b.warming !== undefined) page.warming = cleanWarming(b.warming);
       if (b.runBy !== undefined) page.runBy = cleanLine(b.runBy, 40);
+      if (b.freq !== undefined) page.freq = cleanFreq(b.freq);
       page.updatedAt = at;
     } else {
       const styles = b.styles != null ? cleanStyles(b.styles) : null;
@@ -350,7 +366,7 @@ export async function savePage(store, now, body) {
       let pid = newId("pg", now);
       while (list.some((p) => p.id === pid)) pid = newId("pg", now);
       page = { id: pid, family, ...(styles ? { styles } : {}), name: cleanName(b.name, "The page's name"), tiktok: cleanHandle(b.tiktok, "tiktok"), instagram: cleanHandle(b.instagram, "instagram"),
-        youtube: cleanHandle(b.youtube, "youtube"), warming: cleanWarming(b.warming), runBy: cleanLine(b.runBy, 40), retired: false, createdAt: at, updatedAt: at };
+        youtube: cleanHandle(b.youtube, "youtube"), warming: cleanWarming(b.warming), runBy: cleanLine(b.runBy, 40), freq: cleanFreq(b.freq), retired: false, createdAt: at, updatedAt: at };
     }
     page.warming = warmingOf(page);
     if (!page.retired) {
@@ -384,9 +400,20 @@ export async function retirePage(store, now, body) {
   });
   return saved;
 }
-export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "" });
+export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: { youtube: accessOf(p, "youtube") } });
 /* GET setup's list: every stored field, read the new way (styles, youtube) */
-export const pageRead = (p) => ({ ...p, styles: stylesOf(p), youtube: p.youtube || "" });
+export const pageRead = (p) => ({ ...p, styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: { youtube: accessOf(p, "youtube") } });
+/* a stored freq read safely (a damaged one reads as not set) */
+export function freqClean(p) { try { return cleanFreq(p && p.freq); } catch { return {}; } }
+/* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just the
+   name. and a light should show up on that account ... it's up to the bot to put the name of the channel there"):
+   page.access = {youtube: {state: "ok" | "lost", by, at, note, handle}}, written only by the bot (uploads.mjs
+   setChannelAccess). It stands only while the handle it was confirmed for is still the page's handle. */
+export function accessOf(page, pl = "youtube") {
+  const a = page && page.access && typeof page.access === "object" ? page.access[pl] : null;
+  if (!a || typeof a !== "object" || !page[pl] || low(a.handle) !== low(page[pl])) return { state: page && page[pl] ? "waiting" : "none" };
+  return { state: a.state === "ok" ? "ok" : "lost", by: String(a.by || ""), at: Number(a.at) || 0, note: String(a.note || "") };
+}
 
 /* ---------- banks and low stock (worked out from the post records) ---------- */
 

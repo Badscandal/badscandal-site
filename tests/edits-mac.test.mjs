@@ -510,6 +510,11 @@ test("model, reference and job survive the recipe, reach the decision log and th
   /* the job comes from what the worker told when the recipe has none */
   const s2 = memoryDesk(), drv2 = fakeDrive({ recipe: { ...RECIPE, job: undefined } });
   await s2.setJSON("edit/" + NAME + ".json", { name: NAME, file: F.main, job: "jtoldbyworker", recipe: E.cleanRecipe({ ...RECIPE, job: undefined }) });
+  /* 7 Dec 2026 (bot uploads): a group is reviewed only once an account group handling it has a YouTube channel */
+  const blocked = await call("/api/edits/decide", { method: "POST", body: { id: NAME, choice: "approve" }, store: s2, drv: drv2 });
+  assert.equal(blocked.s, 409); assert.equal(blocked.j.code, "needs-youtube"); assert.match(blocked.j.error, /is locked: Laura hasn't confirmed/);
+  assert.equal(await s2.get("decision/" + NAME + ".json", { type: "json" }), null, "nothing decided");
+  await s2.setJSON("banks/pages.json", [{ id: "pgsample01", family: "movie", styles: ["movie", "stock", "lines"], name: "Sample Page", tiktok: "", instagram: "", youtube: "example-page", warming: [], runBy: "", retired: false, access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "example-page" } } }]);
   await call("/api/edits/decide", { method: "POST", body: { id: NAME, choice: "approve" }, store: s2, drv: drv2 });
   assert.equal((await s2.get("log/2026-12.json", { type: "json" }))[0].job, "jtoldbyworker");
   /* How it's learning: by model, by reference, by film; an old row with only the variant still counts by model */

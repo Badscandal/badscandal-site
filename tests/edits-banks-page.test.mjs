@@ -424,7 +424,7 @@ test("Pages: one card per page (pill, a chip per handle, run by); not ready for 
   /* 7 Dec 2026 (Accounts): intended, + Add accounts; a chip per account (YouTube too); the styles it handles on the meta line */
   assert.match(html, /data-pgadd="1">\+ Add accounts</);
   /* 6 Dec 2026 (Pages fix round): intended, the type is on the meta line (the pill stays beside the name) */
-  assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>YouTube @example_page<\/span><\/p><p class="dmeta">Movie edits, Bad girl · Run by Luke<\/p>/);
+  assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page<\/span><span class="fmchip fmchip2 fmyt"><i class="fmhd s-warn" aria-hidden="true"><\/i>YouTube @example_page <em class="s-warn">waiting for Laura to confirm<\/em><\/span><\/p><p class="dmeta">Movie edits, Bad girl · Run by Luke<\/p>/);
   assert.match(html, /TikTok @example_page_two<\/span><span class="fmchip fmchip2"><i class="fmhd s-warn" aria-hidden="true"><\/i>Instagram @example_page_two <em class="s-warn">not ready for posts yet<\/em>/);
   assert.match(html, /Retired · 1<\/summary>[\s\S]*Old Sample Page[\s\S]*data-suback="p:pgsample03"/);
 });
@@ -467,10 +467,10 @@ test("Set up: saving posts pages; retire and bring back post pages/retire; the s
   P.state().pf = { family: "movie", name: " Sample Fan Page 2 ", tiktok: "@example_page_three", instagram: "", runBy: "Lilian" };
   await P.saveForm("page");
   /* 5 Dec 2026 (warming up): the body carries warming (none ticked). 7 Dec 2026 (Accounts): intended, + styles and youtube */
-  assert.deepEqual(posts[0], { url: "/api/edits/pages", body: { family: "movie", styles: ["movie"], name: "Sample Fan Page 2", tiktok: "@example_page_three", instagram: "", youtube: "", runBy: "Lilian", warming: [] } });
+  assert.deepEqual(posts[0], { url: "/api/edits/pages", body: { family: "movie", styles: ["movie"], name: "Sample Fan Page 2", tiktok: "@example_page_three", instagram: "", youtube: "", runBy: "Lilian", warming: [], freq: {} } });
   await P.retire("p:pgsample03", false);
   assert.deepEqual(posts.slice(1), [{ url: "/api/edits/pages/retire", body: { id: "pgsample03", retired: false } }]);
-  assert.deepEqual(clone(P.pageBody({ id: "pgsample01", family: "movie", name: "x y", tiktok: " example_page ", instagram: "example _page", runBy: "" })), { family: "movie", styles: ["movie"], name: "x y", tiktok: "example_page", instagram: "example_page", youtube: "", runBy: "", warming: [], id: "pgsample01" });
+  assert.deepEqual(clone(P.pageBody({ id: "pgsample01", family: "movie", name: "x y", tiktok: " example_page ", instagram: "example _page", runBy: "" })), { family: "movie", styles: ["movie"], name: "x y", tiktok: "example_page", instagram: "example_page", youtube: "", runBy: "", warming: [], freq: {}, id: "pgsample01" });
   assert.deepEqual(clone(P.pageBody({ family: "movie", styles: ["stock", "lines"], name: "Group", youtube: " example-yt " })).family, "stock", "family = the first style");
   const s = page({ sample: true });
   s.P.pagesListHtml(su);

@@ -213,10 +213,13 @@
     if (on) load(); else stopVideos();
     navMark();
   }
+  /* 7 Dec 2026 (bot uploads): which groups can't be reviewed yet (no YouTube channel) and which are short for tomorrow */
+  function reviewMeta(j) { state.needsChannel = Array.isArray(j.needsChannel) ? j.needsChannel : []; state.reviewShort = Array.isArray(j.shortages) ? j.shortages : []; }
+  function channelMissing(group) { return group ? (state.needsChannel || []).filter(function (x) { return x.group === group; })[0] || null : null; }
   function reviewCount() { return Array.isArray(state.review) ? state.review.filter(function (it) { return !state.decided[it.id]; }).length : 0; }
   function loadCount() {
     once("review").then(function (res) {
-      if (res && res.s === 200 && res.j && res.j.items) { state.review = res.j.items; count(); }
+      if (res && res.s === 200 && res.j && res.j.items) { state.review = res.j.items; reviewMeta(res.j); count(); }
     }).catch(function () {});
   }
   function count() {
@@ -248,7 +251,7 @@
   function loadSub() {
     var sub = state.sub;
     if (sub === "review") {
-      once("review").then(function (res) { state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read the review list." }; count(); if (state.sub === "review") draw(); },
+      once("review").then(function (res) { if (res && res.s === 200 && res.j) reviewMeta(res.j); state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read the review list." }; count(); if (state.sub === "review") draw(); },
         /* no answer at all: say so instead of "Loading the edits…" for ever (a list already here stays) */
         function () { if (!state.review) { state.review = { error: "No connection. Try again in a moment." }; if (state.sub === "review") draw(); } });
     }
@@ -393,6 +396,13 @@
     var pending = list.filter(function (it) { return !state.decided[it.id]; });
     var h = '<div id="edNew">' + newHtml() + "</div>";
     h += '<div id="edGenres">' + genreHtml(gv) + "</div>";
+    /* 7 Dec 2026 (Luke: "we cannot review anything in a genre that doesn't have a youtube account"; "a message will appear
+       above that genre if we havent approved enough") */
+    var gsel = gv.sel && gv.sel !== "all" ? gv.sel : null;
+    (state.needsChannel || []).forEach(function (x) {
+      if ((!gsel || x.group === gsel) && open.some(function (it) { return it.group === x.group; })) h += '<div class="fmshort fmnochan" role="status"><span>' + esc(x.text) + '</span><button type="button" class="copybtn" data-farea="pages">Accounts</button></div>';
+    });
+    h += shortHtml(state.reviewShort, gsel);
     h += '<div class="edgrid">' + list.map(card).join("") + "</div>";
     if (open.length > list.length) h += '<button type="button" class="copybtn edmore" data-emore="1">Show ' + Math.min(12, open.length - list.length) + " more</button>";
     h += '<div id="edAll">' + allHtml(pending.length) + "</div>";
@@ -410,7 +420,7 @@
     return '<button type="button" class="copybtn edall" data-eall="1"' + (state.busy ? " disabled" : "") + ">Approve all " + n + " on screen…</button>";
   }
   /* the waiting cards on screen: the genre's (7 Dec 2026: Approve all acts on what is shown, never a hidden genre) */
-  function onScreen() { return genreView().items.filter(function (it) { return !state.decided[it.id]; }).slice(0, state.shown); }
+  function onScreen() { return genreView().items.filter(function (it) { return !state.decided[it.id] && !channelMissing(it.group); }).slice(0, state.shown); }
   function allPatch() { var el = $("edAll"); if (el) el.innerHTML = allHtml(); }
   function learnLinkHtml() {
     var s = state.scores;
@@ -446,6 +456,7 @@
     if (!document.hasFocus() || Date.now() - lastTouch > 5 * 60000) return;
     once("review").then(function (res) {
       if (!res || res.s !== 200 || !res.j || !res.j.items) return;
+      reviewMeta(res.j);
       state.fresh = res.j.items;
       var el = $("edNew");
       if (el) el.innerHTML = newHtml();
@@ -486,6 +497,8 @@
       return '<p class="edq">What did you like? (optional)</p><textarea class="ednotein" data-elikefor="' + esc(it.id) + '" maxlength="1000" rows="2" placeholder="e.g. the pause before the drop"></textarea>' +
         '<div class="edacts"><button type="button" class="edok" data-elike="' + esc(it.id) + '">Approve</button><button type="button" class="fm-text" data-ecancel="1">Back</button></div>';
     }
+    var nc = channelMissing(it.group);
+    if (nc) return '<p class="ednote edwarn">Set up a YouTube channel for ' + esc(nc.label) + " in Accounts first, then review it.</p>";
     return '<div class="edacts"><button type="button" class="edok" data-eok="' + esc(it.id) + '">Approve</button><button type="button" class="edno" data-eno="' + esc(it.id) + '">Reject</button></div>' +
       '<button type="button" class="edlikebtn fm-text" data-elikeopen="' + esc(it.id) + '">Approve with a note</button>';
   }
@@ -1402,6 +1415,25 @@
     var p = state.posts, list = p && Array.isArray(p.groups) && p.groups.length ? p.groups : GROUPS_DEF;
     return list.map(function (g) { return { id: g.key, name: g.label }; });
   }
+  /* 7 Dec 2026 (bot uploads; Luke: "a message will appear above that genre if we havent approved enough with the bot
+     saying not enough to meet frequency for tomorrow"): the server's shortages, one amber line per group, signed by the bot */
+  function shortHtml(list, group) {
+    return (Array.isArray(list) ? list : []).filter(function (x) { return !group || x.group === group; }).map(function (x) {
+      return '<p class="fmshort" role="status"><b>' + esc(x.bot || "Laura") + ":</b> not enough " + esc(x.label) + " approved for " + esc(x.platform === "youtube" ? "YouTube" : x.platform) + " through tomorrow. " + esc(x.need) + " needed, " + esc(x.have) + " waiting: approve " + esc(x.short) + " more.</p>";
+    }).join("");
+  }
+  /* Laura's check-ins today (she checks 4 times a day) */
+  function checksHtml(list) {
+    return (Array.isArray(list) ? list : []).map(function (c) { return '<p class="ednote edsmall fmchecks' + (c.times ? "" : " edwarn") + '">' + esc(c.text) + "</p>"; }).join("");
+  }
+  /* a held card: what the bot did on YouTube (uploaded with its link and when it goes public, or why it failed) */
+  function botUpHtml(u) {
+    if (!u) return "";
+    if (u.result === "failed") return '<p class="ednote edwarn">' + esc(u.bot) + " couldn't upload it: " + esc(u.note || "no reason given") + ". She tries again on her next check.</p>";
+    var when = u.goesLive ? new Date(u.goesLive) : null;
+    return '<p class="edstate">✓ ' + esc(u.bot) + " uploaded it" + (when && when.getTime() > Date.now() ? ", public " + esc(when.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })) : "") +
+      (u.url ? ' · <a href="' + esc(u.url) + '" target="_blank" rel="noopener">Open</a>' : "") + "</p>";
+  }
   function readyHtml() {
     var p = state.posts;
     if (!p) return '<p class="ednote">Loading…</p>';
@@ -1420,6 +1452,7 @@
           (x.low ? '<i class="edlowpill" aria-label="running low">low</i>' : "") + "</button>";
       }).join("") + "</div>";
       if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
+      h += shortHtml(p.shortages, b.id) + checksHtml(p.uploadChecks);
       var items = bankItems(p, b.id);
       /* 7 Dec 2026 (Make rework): the group's low-stock line is set right here (it was on each style in Styles).
          7 Dec 2026 (Farm UI round 2): the edits come first; a low group says so in one amber line with Make more on top,
@@ -1522,6 +1555,7 @@
       '<p class="dmeta">' + styleTag(it.presetName) + esc([it.by, it.pageName, ago(it.takenAt)].filter(Boolean).join(" · ")) + "</p>" +
       (it.held ? '<p class="edheld s-' + worst + '">' + esc(it.held) + "</p>" : "") +
       (plats.length ? '<ul class="edplats">' + plats.map(platLi).join("") + "</ul>" : "") +
+      botUpHtml(it.botUpload) +
       (it.saved ? '<p class="edstate edsavedl">✓ Saved to a phone</p>' : "") +
       (it.tidyError ? '<p class="ednote edwarn">Tidying Drive failed (' + esc(it.tidyError) + "). HQ tries again by itself.</p>" : "") +
       '<div class="edfoot" data-pfoot="' + id + '">' + takenActs(it) + '</div><p class="ferr" data-perr="' + id + '" hidden></p></article>';
@@ -2065,10 +2099,14 @@
     var b = { family: st[0] || pf.family, styles: st, name: t(pf.name), tiktok: t(pf.tiktok).replace(/\s/g, ""), instagram: t(pf.instagram).replace(/\s/g, ""), youtube: t(pf.youtube).replace(/\s/g, ""), runBy: t(pf.runBy) };
     var w = Array.isArray(pf.warming) ? pf.warming : [];
     b.warming = PLATS.filter(function (x) { return w.indexOf(x[0]) >= 0 && !!b[x[0]]; }).map(function (x) { return x[0]; });
+    /* 7 Dec 2026 (bot uploads): Posts a day per app (0-10; an app without a handle sends nothing) */
+    var fq = pf.freq && typeof pf.freq === "object" ? pf.freq : {};
+    b.freq = {};
+    PLATS.forEach(function (x) { var n = parseInt(fq[x[0]], 10); if (b[x[0]] && !isNaN(n) && n > 0) b.freq[x[0]] = Math.min(10, n); });
     if (pf.id) b.id = pf.id;
     return b;
   }
-  function pageFromPage(p) { return { id: p.id, family: p.family, styles: stylesOfPg(p).slice(), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: Array.isArray(p.warming) ? p.warming.slice() : [], runBy: p.runBy || "" }; }
+  function pageFromPage(p) { return { id: p.id, family: p.family, styles: stylesOfPg(p).slice(), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: Array.isArray(p.warming) ? p.warming.slice() : [], runBy: p.runBy || "", freq: p.freq && typeof p.freq === "object" ? Object.assign({}, p.freq) : {} }; }
   /* what the group form still needs before it saves */
   function pageMissing(pf) { var b = pageBody(pf); return b.name.length < 2 ? "Name it" : !b.styles.length ? "Pick a style it handles" : ""; }
   /* the save row: one label always; off with a hint until the form is complete */
@@ -2100,12 +2138,16 @@
     /* 5 Dec 2026 (warming up): under each handle, "Still warming up: not posting here yet" */
     var warm = Array.isArray(pf.warming) ? pf.warming : [];
     var wbox = function (pl) { return '<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_' + pl + '"' + (warm.indexOf(pl) >= 0 ? " checked" : "") + "><span>Not ready for posts yet (no edits, no checks)</span></label>"; };
+    /* 7 Dec 2026 (bot uploads; Luke: "a posting frequency option in the accounts section so the bots knows to upload the
+       approved videos"): Posts a day per app. Laura uploads YouTube at that pace; TikTok and Instagram wait for the farm */
+    var fq0 = pf.freq && typeof pf.freq === "object" ? pf.freq : {};
+    var fbox = function (pl) { return '<label class="edfreq">Posts a day<input name="pffreq_' + pl + '" type="number" inputmode="numeric" min="0" max="10" step="1" value="' + esc(fq0[pl] ? String(fq0[pl]) : "") + '" placeholder="0"></label>'; };
     /* 7 Dec 2026 (Accounts): up to 3 accounts, one per app; YouTube (Shorts) is the third */
     h += '<p class="edlab">Its accounts (up to 3)</p>';
-    h += '<label>TikTok handle<input name="pftiktok" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.tiktok || "") + '" placeholder="e.g. example_page"></label>' + wbox("tiktok");
-    h += '<label>Instagram handle<input name="pfinstagram" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.instagram || "") + '" placeholder="e.g. example_page"></label>' + wbox("instagram");
-    h += '<label>YouTube handle<input name="pfyoutube" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.youtube || "") + '" placeholder="e.g. example-page"></label>' + wbox("youtube");
-    h += '<p class="ednote edsmall">The @ is optional. Leave a box empty if the group isn\'t on that app. An edit taken for the group is for all its accounts: the same video, each with its own description. No bot checks YouTube yet: you mark a YouTube post by hand. An account not ready for posts yet gets no edits and isn\'t checked until you untick it.</p>';
+    h += '<label>TikTok handle<input name="pftiktok" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.tiktok || "") + '" placeholder="e.g. example_page"></label>' + wbox("tiktok") + fbox("tiktok");
+    h += '<label>Instagram handle<input name="pfinstagram" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.instagram || "") + '" placeholder="e.g. example_page"></label>' + wbox("instagram") + fbox("instagram");
+    h += '<label>YouTube handle<input name="pfyoutube" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.youtube || "") + '" placeholder="e.g. example-page"></label>' + wbox("youtube") + fbox("youtube");
+    h += '<p class="ednote edsmall">The @ is optional. Leave a box empty if the group isn\'t on that app. An edit taken for the group is for all its accounts: the same video, each with its own description. Posts a day: how many it posts on that app each day. Laura uploads the YouTube ones herself (she takes approved edits from Post › Ready and confirms each upload). She also adds and confirms the YouTube channel: its light turns green, and until then that genre stays locked in Review; TikTok and Instagram are still posted by hand. An account not ready for posts yet gets no edits and isn\'t checked until you untick it.</p>';
     /* 6 Dec 2026 (Pages round): Run by is a picker of the people who run pages (a name saved before stays offered) */
     h += runByHtml("pfrunby", pf.runBy || "", teamNames(pf.runBy || ""));
     return h + formErr() + saveRow("Save group", pageMissing(pf)) + (pf.id ? retireRow("p", pf.id, was) : "") + "</form>";
@@ -2202,10 +2244,24 @@
     else if (check || (acc && acc.status === "active")) tone = "ok";
     return '<span class="fmchip' + (word ? " fmchip2" : "") + '"><i class="fmhd s-' + tone + '" aria-hidden="true"></i>' + esc(PLAT_WORD[pl] || pl) + " @" + esc(handle) + (word ? ' <em class="s-' + tone + '">' + esc(word) + "</em>" : "") + "</span>";
   }
+  /* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just
+     the name. and a light should show up on that account"): the YouTube light. Green = Laura confirmed she can get in
+     (channel_access); amber = a handle, not confirmed; red = she lost access; grey = no channel yet (she adds it) */
+  function ytChip(p) {
+    var a = p.access && p.access.youtube ? p.access.youtube : { state: p.youtube ? "waiting" : "none" };
+    var tone = a.state === "ok" ? "ok" : a.state === "lost" ? "bad" : a.state === "waiting" ? "warn" : "neu";
+    var word = a.state === "ok" ? (a.by || "Laura") + " has access" : a.state === "lost" ? (a.by || "Laura") + " lost access" + (a.note ? ": " + a.note : "") : a.state === "waiting" ? "waiting for Laura to confirm" : "no channel yet: Laura adds it";
+    return '<span class="fmchip fmchip2 fmyt"><i class="fmhd s-' + tone + '" aria-hidden="true"></i>YouTube' + (p.youtube ? " @" + esc(p.youtube) : "") + ' <em class="s-' + tone + '">' + esc(word) + "</em></span>";
+  }
   function rowChips(r) {
     if (r.kind === "recorded") { var a = r.account, pl = String(a.platform || "").toLowerCase(); return chipHtml(pl, a.handle, a, false, null); }
     var p = r.page, warm = Array.isArray(p.warming) ? p.warming : [];
-    var h = PLATS.filter(function (x) { return p[x[0]]; }).map(function (x) { return chipHtml(x[0], p[x[0]], r.accounts[x[0]], warm.indexOf(x[0]) >= 0, r.track && r.track.checks && r.track.checks[x[0]]); }).join("");
+    var h = PLATS.filter(function (x) { return p[x[0]]; }).map(function (x) { return x[0] === "youtube" ? ytChip(p) : chipHtml(x[0], p[x[0]], r.accounts[x[0]], warm.indexOf(x[0]) >= 0, r.track && r.track.checks && r.track.checks[x[0]]); }).join("");
+    if (!p.youtube) h += ytChip(p);
+    /* 7 Dec 2026 (bot uploads): Posts a day per app */
+    var fq = p.freq && typeof p.freq === "object" ? p.freq : {};
+    var fl = PLATS.filter(function (x) { return p[x[0]] && fq[x[0]]; }).map(function (x) { return x[1] + " " + fq[x[0]] + "/day"; });
+    if (fl.length) h += '<span class="fmchip fmfreq">' + esc(fl.join(" · ")) + "</span>";
     return h || '<span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"></i>No handle yet</span>';
   }
   /* 6 Dec 2026 (Pages fix round, persona): two kinds of numbers, said apart: our edits (taken in Post, seen posted by the
@@ -3232,6 +3288,8 @@
     }
     var pmap = { pfname: "name", pftiktok: "tiktok", pfinstagram: "instagram", pfyoutube: "youtube", pfrunby: "runBy" };
     if (pmap[t.name] && state.pf) state.pf[pmap[t.name]] = t.value;
+    var fm = /^pffreq_(tiktok|instagram|youtube)$/.exec(t.name || "");
+    if (fm && state.pf) { state.pf.freq = Object.assign({}, state.pf.freq || {}); state.pf.freq[fm[1]] = t.value; }
     /* 6 Dec 2026 (Pages round): the button keeps its name; it turns on, and the hint goes, once the form is complete */
     var btn = document.querySelector("#edMain .edsuform:not(#fmAccForm) button[type=submit]"), hint = $("edSuHint");
     if (btn && !state.suBusy) {

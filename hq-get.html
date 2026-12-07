@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Download video</title>
+<style>
+  body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0d0d0d; color: #f2f2f2; margin: 0; display: flex; min-height: 100vh; align-items: center; justify-content: center; }
+  main { max-width: 420px; padding: 24px; text-align: center; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  p { margin: 8px 0; color: #cfcfcf; }
+  .bar { height: 8px; background: #2a2a2a; border-radius: 4px; overflow: hidden; margin: 16px 0; }
+  .bar i { display: block; height: 100%; width: 0; background: #e8e8e8; transition: width .2s; }
+  button { font: inherit; padding: 12px 20px; border-radius: 8px; border: 0; background: #f2f2f2; color: #0d0d0d; font-weight: 600; cursor: pointer; min-height: 44px; }
+  .bad { color: #ff8a80; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="t">Getting the video…</h1>
+  <div class="bar"><i id="bar"></i></div>
+  <p id="msg">Keep this page open.</p>
+  <p><button id="again" type="button" hidden>Save the video again</button></p>
+</main>
+<script>
+/* 7 Dec 2026 (bot uploads, netlify/lib/uploads.mjs). Luke: "the bots will upload from their own computer they need to be
+   able to download it themselves". A link HQ gives a bot (upload_queue / upload_take): #<edit>.<exp>.<sig>. The part
+   after # never leaves this computer except to HQ's own botfile route. The pieces come one by one, are put together,
+   checked against the size and sha256, and saved as an .mp4. No login, no cookies. */
+(function () {
+  var t = document.getElementById("t"), msg = document.getElementById("msg"), bar = document.getElementById("bar"), again = document.getElementById("again");
+  function bad(text) { t.textContent = "Couldn't get the video"; msg.textContent = text; msg.className = "bad"; }
+  var m = /^#([A-Za-z0-9][A-Za-z0-9_.-]{0,119})\.(\d{10,13})\.([0-9a-f]{32})$/.exec(location.hash || "");
+  if (!m) { bad("This link isn't complete. Copy the whole download link from HQ again."); return; }
+  var base = "/api/edits/botfile/" + encodeURIComponent(m[1]) + "/" + m[2] + "/" + m[3];
+  function get(u, tries) {
+    return fetch(u, { cache: "no-store", credentials: "omit" }).then(function (r) {
+      if (r.status === 403 || r.status === 404) return r.json().catch(function () { return {}; }).then(function (j) { var e = new Error(j.error || "That video isn't waiting in HQ any more."); e.final = true; throw e; });
+      if (!r.ok) throw new Error("HQ didn't answer (" + r.status + ").");
+      return r;
+    }).catch(function (e) { if (!e.final && tries > 1) return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return get(u, tries - 1); }); throw e; });
+  }
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  var file = null;
+  function save() {
+    var u = URL.createObjectURL(file.blob), a = document.createElement("a");
+    a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(u); }, 600000);
+  }
+  again.onclick = function () { if (file) save(); };
+  get(base, 3).then(function (r) { return r.json(); }).then(function (info) {
+    var parts = [], i = 0;
+    function next() {
+      if (i >= info.chunks) return Promise.resolve();
+      return get(base + "/part/" + i, 4).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+        parts.push(ab); i++; bar.style.width = Math.round(100 * i / info.chunks) + "%";
+        msg.textContent = "Piece " + i + " of " + info.chunks; return next();
+      });
+    }
+    return next().then(function () {
+      var blob = new Blob(parts, { type: "video/mp4" });
+      if (blob.size !== info.size) throw new Error("The video came in damaged (wrong size). Open the link again.");
+      var check = window.crypto && crypto.subtle ? blob.arrayBuffer().then(function (ab) { return crypto.subtle.digest("SHA-256", ab); }).then(function (h) { if (hex(h) !== info.sha256) throw new Error("The video came in damaged. Open the link again."); }) : Promise.resolve();
+      return check.then(function () {
+        file = { blob: blob, name: info.fileName || "video.mp4" };
+        save();
+        t.textContent = "Saved: " + file.name;
+        msg.textContent = "It is in your Downloads folder. Upload that file, then confirm with upload_done.";
+        again.hidden = false;
+      });
+    });
+  }).catch(function (e) { bad(e && e.message ? e.message : "Something went wrong. Open the link again."); });
+})();
+</script>
+</body>
+</html>

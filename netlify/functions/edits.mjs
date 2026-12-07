@@ -101,6 +101,7 @@ import * as P from "../lib/posts.mjs";
 import * as B from "../lib/banks.mjs";
 import * as D from "../lib/downloads.mjs";
 import * as I from "../lib/ideas.mjs";
+import * as U from "../lib/uploads.mjs";
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
 import { isAdmin, who } from "../lib/people.mjs";
 import { SONGS } from "../lib/songs.mjs";
@@ -240,6 +241,23 @@ async function route(req, ctx) {
     return json(200, await E.workerUpdate(store(), await readBody(req), now));
   }
 
+  /* 7 Dec 2026 (bot uploads, netlify/lib/uploads.mjs): the bot's download link, no login. Only a link HQ signed (ADMIN_KEY,
+     LINK_HOURS) and only while the edit is held (taken or said saved): botfile/<edit>/<exp>/<sig> = what to fetch,
+     botfile/<edit>/<exp>/<sig>/part/<i> = one piece. hq-get.html puts them together and checks the sha256. */
+  const bf = /^botfile\/([^/]+)\/(\d{10,13})\/([0-9a-f]{32})(?:\/part\/(\d{1,3}))?$/.exec(sub);
+  if (bf) {
+    if (req.method !== "GET") return json(405, { error: "Use GET" });
+    const key = env("ADMIN_KEY") || env("STATS_KEY");
+    if (!U.linkOk(key, bf[1], bf[2], bf[3], now)) return json(403, { error: "This download link has expired or isn't right. Ask HQ for a new one (upload_queue)." });
+    if (bf[4] == null) {
+      const info = await U.fileInfo(store(), bf[1]);
+      return info ? json(200, info) : json(404, { error: "That video isn't waiting in HQ any more." });
+    }
+    const bytes = await P.part(store(), bf[1], bf[4]);
+    if (!bytes) return json(404, { error: "Not found" });
+    return new Response(bytes, { status: 200, headers: { "Content-Type": "application/octet-stream", "Content-Length": String(bytes.length), ...NO_STORE } });
+  }
+
   /* everything else is Luke's */
   const secret = env("ADMIN_KEY") || env("STATS_KEY");
   if (!secret) return json(503, { error: "ADMIN_KEY is not set on Netlify" });
@@ -302,6 +320,13 @@ async function route(req, ctx) {
   /* Ready to post (3 Dec 2026): Luke's list, pieces, Yes/undo need no Drive; the preview and the tidy-up do */
   if (sub === "posts" && req.method === "GET") {
     const r = await P.listPosts(store(), now, TITLES);
+    /* 7 Dec 2026 (bot uploads): not enough approved for tomorrow (per group), the bot's checks today, its upload notes */
+    const [short, checks, ups] = await Promise.all([U.shortagesNow(store(), now).catch(() => []), U.checksToday(store(), now).catch(() => []), U.uploadRowsFor(store(), now).catch(() => ({}))]);
+    r.shortages = short; r.uploadChecks = checks;
+    for (const t of r.taken || []) {
+      const u = ups[t.id + ":youtube"];
+      if (u && u.page === t.page) t.botUpload = { platform: u.platform, bot: u.bot, result: u.result, url: u.url || "", goesLive: u.goesLive || "", note: u.note || "", at: u.at };
+    }
     tidyLater();
     /* 5 Dec 2026: who is posting = the login ("Posting as <name>") */
     return json(200, { ...r, me: me.name });
@@ -383,7 +408,10 @@ async function route(req, ctx) {
     const { items } = await E.reviewList(store(), drv, root, now);
     /* 5 Dec 2026 (style banks): each card says its style ("Unsorted" for an edit from before styles) */
     await B.labelItems(store(), items);
-    return send({ items });
+    /* 7 Dec 2026: a group with no YouTube channel can't be reviewed yet; not enough approved for tomorrow */
+    const pages = await B.readPages(store());
+    const short = await U.shortagesNow(store(), now, null, pages).catch(() => []);
+    return send({ items, needsChannel: U.needsChannel(pages), shortages: short });
   }
   if (sub.startsWith("preview/") && req.method === "GET") {
     const fileId = sub.slice("preview/".length);
@@ -393,7 +421,19 @@ async function route(req, ctx) {
     if (!r) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size, ...NO_STORE } });
     return previewAnswer(drv, fileId, r, size);
   }
-  if (sub === "decide" && req.method === "POST") { const r = await E.decide(store(), drv, root, await readBody(req), now, { by: me.name }); ringLater("decide"); return json(200, r); }
+  if (sub === "decide" && req.method === "POST") {
+    const body = await readBody(req);
+    /* 7 Dec 2026 (Luke: "we cannot review anything in a genre that doesn't have a youtube account") */
+    const missing = U.needsChannel(await B.readPages(store()));
+    if (missing.length) {
+      const { items } = await E.reviewList(store(), drv, root, now, { maxReads: 0 });
+      const it = items.find((x) => x.id === String(body.id || ""));
+      if (it) await B.labelItems(store(), [it]);
+      const m = it && it.group ? missing.find((x) => x.group === it.group) : null;
+      if (m) return json(409, { error: m.text, code: U.NEEDS_CHANNEL_CODE, group: m.group });
+    }
+    const r = await E.decide(store(), drv, root, body, now, { by: me.name }); ringLater("decide"); return json(200, r);
+  }
   if (sub === "undo" && req.method === "POST") {
     /* 6 Dec 2026: an approve goes into Ready to post at once, so its undo takes it back out (never once someone took it) */
     const b = await readBody(req);
