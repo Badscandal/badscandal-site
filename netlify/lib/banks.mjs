@@ -34,18 +34,22 @@
      edit, take and platform (banks/alerted.json); Social Farm's Home lists them (redLines). */
 import { mutate, spDay, spStamp, dayWords, secretIn, StaffError, sendMessage } from "./staff.mjs";
 import { MOODS } from "./moods.mjs";
-import { CAPTIONS, EDIT_STYLES, EditsError, GENRES, STYLES, cleanLine, filmWords } from "./edits.mjs";
+import { CAPTIONS, EDIT_STYLES, EditsError, GENRES, GROUPS, STYLES, cleanLine, filmWords, groupLabel, groupOfJob, groupOfStyle } from "./edits.mjs";
 
-/* A family = a broad kind of content. A new family is one line here; its editStyles must be ones the Mac makes. */
+/* A family = a broad kind of content. A new family is one line here; its editStyles must be ones the Mac makes.
+   7 Dec 2026 (Make rework, Luke: "do away with the need for us to categorise things, things auto-categorised"): a family
+   IS a group now (netlify/lib/edits.mjs GROUPS: the same keys, the group's name). Every edit is filed under its group by
+   its renderer style alone; a page keeps pointing at its family key, which is its group, so no page had to change.
+   Saved styles (presets) are no longer needed: the code below that reads and writes them stays, so old data still reads,
+   but HQ no longer offers them. The labels were "Stock edits" and "Girl Power (BR) lines". */
 export const FAMILIES = [
   { key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] },
   /* 6 Dec 2026: Female power (PR #154): Storyblocks stock, not films */
-  { key: "stock", label: "Stock edits", editStyles: ["badgirl"] },
+  { key: "stock", label: "Bad girl", editStyles: ["badgirl"] },
   /* 6 Dec 2026: Girl Power (BR): one locked clip, a Portuguese line (no mood, no song) */
-  /* 6 Dec 2026 (Pages fix round, persona): the type was called the same as the genre "Girl Power (BR)"; the genre keeps
-     its name, the type says what it makes */
-  { key: "lines", label: "Girl Power (BR) lines", editStyles: ["girlpower"] },
+  { key: "lines", label: "Girl Power (BR)", editStyles: ["girlpower"] },
 ];
+export { GROUPS };
 /* exactly Make's options a style may fix (a later renderer option is one entry here once the Mac mini knows it) */
 export const PRESET_FIELDS = ["mood", "genre", "editStyle", "styles", "caption", "couple"];
 export const DEFAULT_THRESHOLD = 5;
@@ -59,6 +63,7 @@ export const MAX_ROWS = 3000;         /* take rows / sightings kept per month */
 export const PLATFORMS = ["tiktok", "instagram"];
 export const PLATFORM_LABEL = { tiktok: "TikTok", instagram: "Instagram" };
 export const PRESETS_KEY = "banks/presets.json";
+export const GROUPS_KEY = "banks/groups.json";   /* 7 Dec 2026: {thresholds: {<group>: n}} (the low-stock line per group) */
 export const PAGES_KEY = "banks/pages.json";
 export const takenKey = (month) => "banks/taken/" + month + ".json";
 export const seenKey = (month) => "banks/seen/" + month + ".json";
@@ -353,40 +358,85 @@ export const pageOut = (p) => ({ id: p.id, family: p.family, name: p.name, tikto
 
 /* ---------- banks and low stock (worked out from the post records) ---------- */
 
-/* the preset a post belongs to: a presetId that names no preset reads as Unsorted (null) */
+/* the preset a post belongs to: a presetId that names no preset reads as none (null) */
 export const presetFor = (rec, presets) => (rec && rec.presetId ? presets.find((p) => p.id === rec.presetId) || null : null);
-export function readyCounts(records, presets) {
+/* 7 Dec 2026 (Make rework): the GROUP a post (or a job, a decision) belongs to, worked out when shown, never stored on its
+   own: a group set by hand (posts/sort) first, then its renderer style, then its old preset's family (an edit from before
+   that names no style). "" = can't be told (it shows under "Not sorted" until someone picks its group). */
+const GROUP_KEYS = GROUPS.map((g) => g.key);
+export function groupOf(rec, presets = []) {
+  if (!rec || typeof rec !== "object") return "";
+  if (GROUP_KEYS.includes(rec.group)) return rec.group;
+  const g = groupOfStyle(rec.style) || groupOfJob(rec);
+  if (g) return g;
+  const p = presetFor(rec, presets);
+  return p && GROUP_KEYS.includes(p.family) ? p.family : "";
+}
+/* the low-stock line per group: what Post saved (banks/groups.json), else (migrated on read, nothing written) the highest
+   line of that family's live presets, else DEFAULT_THRESHOLD */
+export async function readGroups(store, presets = null) {
+  const [doc, ps] = await Promise.all([store.get(GROUPS_KEY, { type: "json" }).catch(() => null), presets ? presets : readPresets(store)]);
+  return groupsFrom(doc, ps);
+}
+export function groupsFrom(doc, presets = []) {
+  const saved = doc && typeof doc === "object" && doc.thresholds && typeof doc.thresholds === "object" ? doc.thresholds : {};
+  return GROUPS.map((g) => {
+    let thr = Number.isInteger(saved[g.key]) ? saved[g.key] : null;
+    if (thr == null) {
+      const live = presets.filter((p) => p && p.family === g.key && !p.retired && Number.isInteger(Number(p.threshold)));
+      thr = live.length ? Math.max(...live.map((p) => Number(p.threshold))) : DEFAULT_THRESHOLD;
+    }
+    return { key: g.key, label: g.label, threshold: thr };
+  });
+}
+/* POST groups {group, threshold 0-100} (admin, from Post): the group's low-stock line -> {key, label, threshold} */
+export async function saveGroupThreshold(store, now, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const g = GROUPS.find((x) => x.key === String(b.group || ""));
+  if (!g) fail("Which group: " + orList(GROUPS.map((x) => x.label)) + "?");
+  const thr = cleanThreshold(b.threshold, null);
+  if (thr == null) fail("Low-stock warning: a whole number from 0 to 100 (0 = never warn).");
+  await mutate(store, GROUPS_KEY, { thresholds: {} }, (doc) => {
+    const t = doc && doc.thresholds && typeof doc.thresholds === "object" && !Array.isArray(doc.thresholds) ? { ...doc.thresholds } : {};
+    t[g.key] = thr;
+    return { replace: { thresholds: t, updatedAt: iso(now) } };
+  });
+  return { key: g.key, label: g.label, threshold: thr };
+}
+/* ready posts per group (+ UNSORTED: a post whose group can't be told) */
+export function readyCounts(records, presets = []) {
   const counts = { [UNSORTED]: 0 };
-  for (const p of presets) counts[p.id] = 0;
-  for (const r of records) if (r && r.state === "ready") { const p = presetFor(r, presets); counts[p ? p.id : UNSORTED]++; }
+  for (const g of GROUPS) counts[g.key] = 0;
+  for (const r of records) if (r && r.state === "ready") counts[groupOf(r, presets) || UNSORTED]++;
   return counts;
 }
 export const lowText = (name, n) => name + " is running low: " + n + " ready";
-/* a live preset with threshold > 0 and fewer ready edits than its threshold */
-export function lowFrom(presets, counts) {
-  return presets.filter((p) => !p.retired && Number(p.threshold) > 0 && (counts[p.id] || 0) < Number(p.threshold))
-    .map((p) => ({ presetId: p.id, name: p.name, ready: counts[p.id] || 0, threshold: Number(p.threshold), text: lowText(p.name, counts[p.id] || 0) }));
+/* a group with a line > 0 and fewer ready edits than its line. presetId = the group key (the "Make more" link's key,
+   kept under its old name for a page still cached) */
+export function lowFrom(groups, counts) {
+  return groups.filter((g) => Number(g.threshold) > 0 && (counts[g.key] || 0) < Number(g.threshold))
+    .map((g) => ({ group: g.key, presetId: g.key, name: g.label, ready: counts[g.key] || 0, threshold: Number(g.threshold), text: lowText(g.label, counts[g.key] || 0) }));
 }
-export function banksFrom(presets, counts) {
-  const lows = new Set(lowFrom(presets, counts).map((x) => x.presetId));
-  const out = presets.filter((p) => !p.retired || (counts[p.id] || 0) > 0).map((p) => ({ id: p.id, name: p.name, family: p.family, familyLabel: familyLabel(p.family),
-    ready: counts[p.id] || 0, threshold: Number(p.threshold) || 0, low: lows.has(p.id), retired: !!p.retired }));
-  if (counts[UNSORTED] > 0) out.push({ id: UNSORTED, name: "Unsorted", family: "", familyLabel: "", ready: counts[UNSORTED], threshold: 0, low: false, retired: false });
+/* one bank per group, always all three (in GROUPS order); "Not sorted" only when it holds edits */
+export function banksFrom(groups, counts) {
+  const lows = new Set(lowFrom(groups, counts).map((x) => x.group));
+  const out = groups.map((g) => ({ id: g.key, name: g.label, family: g.key, familyLabel: g.label, ready: counts[g.key] || 0, threshold: Number(g.threshold) || 0, low: lows.has(g.key), retired: false }));
+  if (counts[UNSORTED] > 0) out.push({ id: UNSORTED, name: "Not sorted", family: "", familyLabel: "", ready: counts[UNSORTED], threshold: 0, low: false, retired: false });
   return out;
 }
-/* overview / setup: every preset with its ready count and low flag */
+/* overview / setup: every preset with its ready count (old data, read only: HQ no longer offers presets) */
 export function presetsView(presets, counts) {
-  const lows = new Set(lowFrom(presets, counts).map((x) => x.presetId));
-  return presets.map((p) => ({ ...p, familyLabel: familyLabel(p.family), line: presetLine(p), ready: counts[p.id] || 0, low: lows.has(p.id) }));
+  return presets.map((p) => ({ ...p, familyLabel: familyLabel(p.family), line: presetLine(p), ready: 0, low: false }));
 }
 export async function postRecords(store) {
   const keys = ((await store.list({ prefix: "post/" })).blobs || []).map((x) => x.key).filter((k) => /^post\/[^/]+\.json$/.test(k));
   return (await Promise.all(keys.map((k) => store.get(k, { type: "json" }).catch(() => null)))).filter((r) => r && typeof r.name === "string");
 }
-/* Social Farm's Home ("Needs you") and the Edits screen: [{id: "low:<presetId>", text}] */
+/* Social Farm's Home ("Needs you") and the Edits screen: [{id: "low:<group>", text}] (7 Dec 2026: per group) */
 export async function lowStock(store) {
-  const [presets, records] = await Promise.all([readPresets(store), postRecords(store)]);
-  return lowFrom(presets, readyCounts(records, presets)).map((x) => ({ id: "low:" + x.presetId, text: x.text }));
+  /* the groups doc is read without a fallback: a store that is down says nothing (never "everything is low") */
+  const [presets, records, doc] = await Promise.all([readPresets(store), postRecords(store), store.get(GROUPS_KEY, { type: "json" })]);
+  return lowFrom(groupsFrom(doc, presets), readyCounts(records, presets)).map((x) => ({ id: "low:" + x.group, text: x.text }));
 }
 
 /* ---------- jobs and review ---------- */
@@ -404,17 +454,24 @@ export function presetForMake(presets, id) {
   if (p.retired) fail(p.name + " is retired: pick another style.");
   return p;
 }
-/* GET review: each item gains presetId ("" when none) and presetName ("Unsorted" when none), from its job */
+/* GET review: each item gains presetId ("" when none) and presetName ("Unsorted" when none), from its job.
+   7 Dec 2026 (Make rework): + group and groupLabel (the card's tag): its recipe's style, else its job's edit style, else
+   its job's old preset's family; "" / "" when none of them tells */
 export async function labelItems(store, items) {
   const ids = [...new Set(items.map((it) => it.job).filter((j) => /^j[a-z0-9]{6,20}$/.test(String(j || ""))))];
+  const tag = (it, job, presets) => {
+    const g = groupOfStyle(it.recipe && it.recipe.style) || (job ? groupOf(job, presets) : "");
+    it.group = g; it.groupLabel = groupLabel(g);
+  };
   /* no item names a job (edits from before jobs were told): all Unsorted, nothing read */
-  if (!ids.length) { for (const it of items) { it.presetId = ""; it.presetName = "Unsorted"; } return items; }
+  if (!ids.length) { for (const it of items) { it.presetId = ""; it.presetName = "Unsorted"; tag(it, null, []); } return items; }
   const [presets, jobs] = await Promise.all([readPresets(store), Promise.all(ids.map((id) => store.get("jobs/" + id + ".json", { type: "json" }).catch(() => null)))]);
   const by = Object.fromEntries(ids.map((id, i) => [id, jobs[i]]));
   for (const it of items) {
     const p = presetFor(by[it.job] || null, presets);
     it.presetId = p ? p.id : "";
     it.presetName = p ? p.name : "Unsorted";
+    tag(it, by[it.job] || null, presets);
   }
   return items;
 }
@@ -566,18 +623,19 @@ const latestCheck = (seen, pageId, pl) => {
 /* pure: GET tracking's answer from the data (the sample uses it too) */
 export function buildTracking({ pages, presets, standing, seen, now, days }) {
   const counts = { downloaded: 0, posted: 0, day: 0, missing: 0, nohandle: 0 };
-  const names = Object.fromEntries(presets.map((p) => [p.id, p.name]));
+  /* 7 Dec 2026 (Make rework): a take is named by its group (the page's own group, the row's, else its old preset's) */
   const out = [];
   for (const page of pages) {
     const items = standing.filter((x) => x.row.page === page.id).sort((a, b) => Number(b.row.at) - Number(a.row.at)).map(({ row, postState }) => {
-      const v = trackView({ ...row, presetName: names[row.presetId] || row.presetName || "Unsorted" }, page, seen, now, postState);
+      const g = GROUP_KEYS.includes(row.family) ? row.family : groupOf(row, presets) || (GROUP_KEYS.includes(page.family) ? page.family : "");
+      const v = trackView({ ...row, presetName: groupLabel(g) || row.presetName || "Unsorted" }, page, seen, now, postState);
       counts[v.state]++;
       return v;
     });
     if (page.retired && !items.length) continue;
     out.push({ ...pageOut(page), retired: !!page.retired, checks: { tiktok: page.tiktok ? latestCheck(seen, page.id, "tiktok") : null, instagram: page.instagram ? latestCheck(seen, page.id, "instagram") : null }, items });
   }
-  return { now, today: spDay(now), days, pages: out, counts };
+  return { now, today: spDay(now), days, pages: out, counts, groups: GROUPS.map((g) => ({ key: g.key, label: g.label })) };
 }
 /* GET tracking?days=1..60 (default 30) */
 export async function trackingView(store, now, daysAsked) {
@@ -611,7 +669,8 @@ export async function postingCheck(store, now, { bot, platform }) {
   const today = spDay(now);
   const [pages, presets, rows, seen] = await Promise.all([readPages(store), readPresets(store), readTaken(store, monthsBetween(from, now)),
     readSeen(store, monthsBetween(from - 86400000, now + 86400000))]);
-  const names = Object.fromEntries(presets.map((p) => [p.id, p.name]));
+  /* 7 Dec 2026 (Make rework): an edit's style is said as its group */
+  const names = Object.fromEntries(presets.map((p) => [p.id, groupLabel(p.family) || p.name]));
   const standing = await standingRows(store, rows.filter((r) => Number(r.at) >= from && Number(r.at) <= now));
   const out = [], nothing = [], warming = [];
   for (const pl of platforms) {
@@ -635,7 +694,7 @@ export async function postingCheck(store, now, { bot, platform }) {
         checked_today: mine.some((s) => spDay(Number(s.at)) === today), last_checked: last ? { day: last.day, match: last.match, bot: last.bot } : null, days_to_check: toCheck,
         edits: edits.map((r) => ({ edit: r.edit, taken: takenWords(Number(r.at)), taken_at: iso(Number(r.at)), hours_since: Math.floor((now - Number(r.at)) / 3600000),
           song: r.title || r.song || "", film: filmWords(r.film), scene: r.scene || "", line: r.line || "", length_seconds: Number.isFinite(r.seconds) ? r.seconds : null,
-          on_screen_text: r.caption || "", style: names[r.presetId] || r.presetName || "",
+          on_screen_text: r.caption || "", style: groupLabel(r.family) || names[r.presetId] || r.presetName || "",
           status: dayFor(r, mine, pl) ? "page posted that day, video not matched" : "not seen yet", overdue: now - Number(r.at) >= RED_MS })) });
     }
   }

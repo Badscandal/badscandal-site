@@ -140,9 +140,11 @@ test("the job card says the style, the tone and the footage in words", async () 
   assert.equal(E.jobLine(old), "Dialogue scene · Heartbreak · Romance films");
   assert.throws(() => E.validateJob({ song: "touchme", styles: ["movie-dialogue"], n: 3, tone: "angry" }, ["touchme"]), /^EditsError: Tone: Mix, Heartbreak or Sensual\.$/);
   const store = memoryDesk(), drv = fakeDrive();
-  const refused = await call("/api/edits/jobs", { method: "POST", body: { song: "touchme", styles: ["movie-dialogue"], n: 3, seconds: 15, tone: "heartbreak", footage: "romance" }, store, drv });
-  assert.equal(refused.s, 400);
-  assert.equal(refused.j.error, "Pick which style you're filling first. (Reload HQ if you don't see the choice.)");
+  /* 7 Dec 2026 (Make rework): intended change, POST jobs needs no style any more: the old body is taken as it is (its
+     own store here, so the list below holds only the style's job) and the job is stamped with its group */
+  const taken = await call("/api/edits/jobs", { method: "POST", body: { song: "touchme", styles: ["movie-dialogue"], n: 3, seconds: 15, tone: "heartbreak", footage: "romance" }, store: memoryDesk(), drv });
+  assert.equal(taken.s, 200, taken.text);
+  assert.deepEqual([taken.j.job.line, taken.j.job.group], ["Dialogue scene · Heartbreak · Romance films", "movie"]);
   /* the stored job, the list and the answer to POST all carry the line (a job made from a style) */
   await seedPreset(store);
   const r = await call("/api/edits/jobs", { method: "POST", body: { preset: PRESET.id, song: "touchme", n: 3 }, store, drv });
@@ -624,14 +626,18 @@ test("Review: a rejected card gets a red border (approved stays green)", () => {
    Waiting · Done, Jobs sit under Make, Set up is in Pages; How it's learning is in Pages too (one line on Review). */
 /* 6 Dec 2026 (Pages round): intended, Luke: "daily is unnecessary ... separate pages and styles". Today is gone; the bar
    is Review · Post · Make · Pages · Styles; How it's learning is in Styles. */
-test("the Farm has five areas on its own bar: Review, Post (Ready · Waiting · Done), Make (with Jobs), Pages, Styles", () => {
+/* 7 Dec 2026 (Make rework): intended, Luke: "REMOVE the Styles tab". Four areas: Review · Post · Make · Pages; How it's
+   learning is in Pages. */
+test("the Farm has four areas on its own bar: Review, Post (Ready · Waiting · Done), Make (with Jobs), Pages", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Post"\], \["make", "Make"\], \["pages", "Pages"\], \["styles", "Styles"\]\];/);
+  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Post"\], \["make", "Make"\], \["pages", "Pages"\]\];/);
+  assert.doesNotMatch(js, /function stylesHtml|function styleFormHtml|fmStylesDot/, "the Styles area and its form are gone");
   assert.match(js, /var POSTS3 = \[\["ready", "Ready"\], \["waiting", "Waiting"\], \["done", "Done"\]\];/);
   assert.match(js, /How it's learning/);
   assert.doesNotMatch(js, /function stockHtml/);
-  assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["review", "post", "make", "pages", "styles"]);
+  assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["review", "post", "make", "pages"]);
+  assert.doesNotMatch(html, /fmStylesDot/);
   assert.match(html, /<nav class="nav fmnav" id="farmNav"/);
   assert.match(html, /body\.ws-farm #farmNav\{display:flex\}/);
   assert.doesNotMatch(html, /id="farmTabs"|class="edsubs"|\.edsubs\{/, "the old switch and tabs are gone");
@@ -643,13 +649,19 @@ test("the Farm has five areas on its own bar: Review, Post (Ready · Waiting · 
 /* 3 Dec 2026 (Make overhaul): Make no longer asks Tone or Footage. It asks Mood (which limits the songs), Song, Genre
    (Romance or Drama, TV shows inside each), Edit style and its options; the full rules are in tests/edits-make.test.mjs.
    The job still carries tone (= the mood), footage (from the genre) and seconds 31, so an old worker reads it safely. */
-test("Make is for movie edits: mood, song, genre, edit style (no Tone or Footage pickers, no Mix), seconds 31", () => {
+/* 7 Dec 2026 (Make rework): intended change. Make asks what you're making first (three group cards); Movie edits then asks
+   Vibe, Look, Song (no Mood, Genre or Edit style pickers: the vibe and the look stand for them, and the server maps them,
+   tests/edits-make-rework.test.mjs). The job still carries tone, footage and seconds 31 for an old worker. */
+test("Make: the group first, then Vibe, Look and Song for Movie edits (no Mood, Genre or Edit style pickers); the body sends vibe and look", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const form = js.slice(js.indexOf("function makeHtml"), js.indexOf("function jobsHtml"));
-  assert.doesNotMatch(form, /name="styles"|name="seconds"|name="tone"|name="footage"/, "no style boxes, no length, no tone, no footage");
-  for (const n of ["mood", "song", "genre", "style"]) assert.match(form, new RegExp('radio\\("' + n + '"'));
+  assert.doesNotMatch(form, /name="styles"|name="seconds"|name="tone"|name="footage"|radio\("mood"|radio\("genre"/, "no style boxes, no length, no tone, no footage, no mood, no genre");
+  for (const n of ["group", "vibe", "look", "song"]) assert.match(form, new RegExp('step\\("' + n + '"'));
   const body = js.slice(js.indexOf("function makeBody"), js.indexOf("function readLast"));
-  assert.match(body, /b\.seconds = 31; b\.tone = m\.mood; b\.footage = m\.genre === "romance" \? "romance" : "all"/);
+  assert.match(body, /var b = \{ vibe: m\.vibe, song: m\.song, couple: m\.couple, n: m\.n, lang: m\.lang, model: m\.model \}/);
+  assert.match(body, /if \(m\.look === MIX_KEY\) b\.look = MIX_KEY;/);
+  const job = E.validateJob({ vibe: "heartbreak", editStyle: "dialogue", styles: ["movie-dialogue"], song: "touchme", n: 3 }, ["touchme"]).job;
+  assert.deepEqual([job.seconds, job.tone, job.footage, job.mood, job.genre, job.vibe], [31, "heartbreak", "romance", "heartbreak", "romance", "heartbreak"]);
 });
 
 /* ---------- Full screen (30 Nov 2026, Luke): the scene fills the screen, glowing words, cut on the beat ---------- */
@@ -669,15 +681,16 @@ test("Full screen is a style of its own that tells a film scene, like the dialog
   assert.equal(E.jobLine({ song: "touchme", n: 4, styles: ["movie-glow"], tone: "", footage: "all" }), "Full screen");
 });
 
-test("Make asks which look for a Dialogue scene: Dialogue scene, Full screen or both taking turns", () => {
+/* 7 Dec 2026 (Make rework): intended change. Look is its own step for Movie edits, from the overview's looks (Subtitle
+   card, Full screen, Retro film, Song only, Flow edit 16:9) plus Mix (takes turns between the looks that fit) */
+test("Make: Look offers the overview's looks plus Mix; a look that can't be picked is grey with its reason on the card", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const form = js.slice(js.indexOf("function makeHtml"), js.indexOf("function jobsHtml"));
-  assert.match(form, /seg\("look", looksFor\(ov, ""\), m\.look\)/); /* 7 Dec 2026: intended, the looks the Mac can make (Retro film waits for "retro") */
-  assert.match(js, /var LOOKS = \[\["dialogue", "Subtitle card"/); /* 6 Dec 2026 (Pages round): intended, no name clash with the edit style */
-  const fn = js.slice(js.indexOf("function lookStyles"), js.indexOf("function lookStyles") + 300);
-  assert.match(fn, /"both"/);
-  assert.match(fn, /"movie-dialogue", "movie-glow"/);
+  assert.match(form, /step\("look", num\+\+, "Look"/);
+  assert.match(js, /m\.looks\.push\(\{ key: MIX_KEY, label: "Mix"/);
+  assert.match(js, /function choiceCard\(cls, name, key, label, hint, on, why, extra, said\) \{\n    if \(why\) return '<button type="button" class="' \+ cls \+ " off"/);
   assert.match(js, /function onlyScenes\(j\) \{ return !!\(j\.styles && j\.styles\.length && j\.styles\.every\(/);
+  assert.deepEqual(E.LOOKS.map((l) => l.label), ["Subtitle card", "Full screen", "Retro film", "Song only", "Flow edit 16:9"]);
 });
 
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change. The Farm | Edits switch is gone; the old Farm side opens Today
@@ -725,13 +738,15 @@ test("Couple only: on unless Make turns it off, and only for scenes", () => {
 });
 
 /* 3 Dec 2026 (Make overhaul): Couple only is an option of both edit styles, ticked unless Luke turns it off; then How many
-   (a stepper), Made by and Language. Style type (Romantic) is no longer asked: the server still reads an old page's type. */
-test("Make: Couple only (ticked) for both edit styles, then How many, Made by, Language", () => {
+   (a stepper), Made by and Language. Style type (Romantic) is no longer asked: the server still reads an old page's type.
+   7 Dec 2026 (Make rework): intended, the new order: group, Vibe, Look, Couple only (where it applies), Song, How many,
+   Made by, Language */
+test("Make: Couple only (ticked) where it applies, in Luke's order: group, Vibe, Look, Couple only, Song, How many, Made by, Language", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const make = js.slice(js.indexOf("function makeHtml"), js.indexOf("\n  function ", js.indexOf("function makeHtml") + 10));
   assert.match(make, /type="checkbox" name="couple"' \+ \(m\.couple \? " checked" : ""\)/);
   const at = (n) => make.indexOf(n);
-  const order = ['radio("mood"', 'radio("song"', 'radio("genre"', 'radio("style"', 'name="couple"', 'name="n"', 'seg("model"', 'name="lang"'].map(at);
+  const order = ['step("group"', 'step("vibe"', 'step("look"', 'step("couple"', 'step("song"', 'step("n"', 'step("model"', 'step("lang"'].map(at);
   assert.ok(order.every((x) => x > 0), JSON.stringify(order));
   assert.deepEqual(order.slice().sort((a, b) => a - b), order, "in Luke's order");
   assert.match(js, /mk\.couple !== false/);

@@ -566,8 +566,9 @@ test("HQ page: Made by (Opus 5 ticked), the Mac mini light, Claude's login warni
   assert.match(make, /Made by/);
   /* 3 Dec 2026 (Make overhaul): Made by is a segmented control of real radios; the body takes the model picked */
   assert.match(make, /seg\("model"/);
-  assert.match(js, /b\.model = m\.model/);
-  assert.match(js, /var model = keyIn\(ov\.models, mk\.model\) \? mk\.model : "opus5"/);
+  /* 7 Dec 2026 (Make rework): intended, every group's body carries model: m.model */
+  assert.match(js, /model: m\.model/);
+  assert.match(js, /model = keyIn\(ov\.models, mk\.model\) \? mk\.model : "opus5"/); /* 7 Dec 2026: part of a longer var line now */
   assert.match(js, /Mac mini online · idle/);
   assert.match(js, /Mac mini offline since /);
   assert.match(js, /The job waits until it is back\./);

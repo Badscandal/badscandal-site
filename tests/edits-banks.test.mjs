@@ -90,6 +90,9 @@ test("setup + presets + pages: made, edited, retired; the answers the page draws
   const store = memoryDesk();
   const empty = await call("/api/edits/setup", { store, env: NO_DRIVE });
   assert.equal(empty.s, 200, empty.text);
+  /* 7 Dec 2026 (Make rework): intended change, setup also says the three groups (each with its low-stock line) */
+  assert.deepEqual(empty.j.groups.map((g) => [g.key, g.label, g.threshold, g.ready]), [["movie", "Movie edits", 5, 0], ["stock", "Bad girl", 5, 0], ["lines", "Girl Power (BR)", 5, 0]]);
+  delete empty.j.groups;
   assert.deepEqual(empty.j, { families: B.FAMILIES, presets: [], pages: [], posters: ["Luke", "Lilian"], defaultThreshold: 5 });
   const made = await post(store, "presets", { family: "movie", name: "Movie edits 1", fields: HB }, { env: NO_DRIVE });
   assert.equal(made.s, 200, made.text); assert.equal(made.j.ok, true); assert.equal(made.j.preset.name, "Movie edits 1");
@@ -100,34 +103,41 @@ test("setup + presets + pages: made, edited, retired; the answers the page draws
   const dup = await post(store, "pages", { family: "movie", name: "Second Sample Page", tiktok: "example_page" }, { env: NO_DRIVE });
   assert.equal(dup.s, 400); assert.equal(dup.j.error, "@example_page on TikTok is already Sample Fan Page.");
   const s = (await call("/api/edits/setup", { store, env: NO_DRIVE })).j;
-  assert.deepEqual(s.presets.map((p) => [p.name, p.ready, p.low, p.line]), [["Movie edits 1", 0, true, "Dialogue scene · Heartbreak · Romance · Couple only"]]);
+  /* 7 Dec 2026 (Make rework): intended change, an old style is shown read-only (no stock of its own: stock is per group) */
+  assert.deepEqual(s.presets.map((p) => [p.name, p.ready, p.low, p.line]), [["Movie edits 1", 0, false, "Dialogue scene · Heartbreak · Romance · Couple only"]]);
   assert.deepEqual(s.pages.map((p) => [p.name, p.tiktok, p.instagram, p.runBy]), [["Sample Fan Page", "example_page", "", "Luke"]]);
   const r = await post(store, "presets/retire", { id: made.j.preset.id, retired: true }, { env: NO_DRIVE });
   assert.equal(r.j.preset.retired, true);
   assert.equal((await post(store, "pages/retire", { id: pg.j.page.id, retired: true }, { env: NO_DRIVE })).j.page.retired, true);
   /* the overview carries the families, the styles and the low lines for Make */
   const ov = await call("/api/edits/overview", { store });
-  assert.deepEqual(ov.j.families, B.FAMILIES); assert.equal(ov.j.presets.length, 1); assert.deepEqual(ov.j.low, [], "a retired style never warns");
+  /* 7 Dec 2026 (Make rework): intended change, the low lines are the groups' (an empty store: all three are under 5) */
+  assert.deepEqual(ov.j.families, B.FAMILIES); assert.equal(ov.j.presets.length, 1); assert.deepEqual(ov.j.low.map((x) => x.group), ["movie", "stock", "lines"]);
 });
 
 /* ---------- Make ---------- */
-test("Make needs a live style: none, unknown or retired is 400 and nothing is saved; the job takes the style's options and keeps presetId", async () => {
+/* 7 Dec 2026 (Make rework): intended change, Make no longer needs a style (Luke: "remove the need for presets"): a body
+   without one is checked as it is and the job is stamped with its group. An old page that still sends a style gets the
+   old behaviour (its fields win, presetId kept), and an unknown or retired one is still refused. */
+test("Make needs no style (the job is stamped with its group); an old page's style still wins its fields; unknown or retired is 400 and nothing is saved", async () => {
   const store = memoryDesk();
-  const none = await post(store, "jobs", { song: "touchme", styles: ["movie-dialogue"], n: 2 });
-  assert.equal(none.s, 400); assert.equal(none.j.error, "Pick which style you're filling first. (Reload HQ if you don't see the choice.)");
+  const none = await post(store, "jobs", { song: "touchme", styles: ["movie-dialogue"], n: 2 }, { env: MAC });
+  assert.equal(none.s, 200, none.text); assert.equal(none.j.job.group, "movie"); assert.equal(none.j.job.groupLabel, "Movie edits"); assert.equal(none.j.job.presetId, undefined);
   const unknown = await post(store, "jobs", { preset: "pnothere0001", song: "touchme", n: 2 });
   assert.equal(unknown.s, 400); assert.match(unknown.j.error, /isn't on HQ any more/);
   const { p } = await styleAndPage(store);
+  const before = (await store.list({ prefix: "jobs/" })).blobs.length;
   const job = await post(store, "jobs", { preset: p.id, song: "touchme", n: 2, mood: "sensual" }, { env: MAC });
   assert.equal(job.s, 200, job.text);
   assert.equal(job.j.job.presetId, p.id, "Luke's answer keeps it");
   assert.equal(job.j.job.mood, "heartbreak", "the style's options win over anything sent with it");
   const kept = await store.get("jobs/" + job.j.job.id + ".json", { type: "json" });
   assert.equal(kept.presetId, p.id); assert.equal(kept.editStyle, "dialogue");
-  assert.equal((await call("/api/edits/jobs", { store })).j.jobs[0].presetId, p.id, "Luke's GET jobs keeps it");
+  assert.equal((await call("/api/edits/jobs", { store })).j.jobs.find((x) => x.id === job.j.job.id).presetId, p.id, "Luke's GET jobs keeps it"); /* 7 Dec 2026: two jobs now, found by id */
   await post(store, "presets/retire", { id: p.id, retired: true });
   const retired = await post(store, "jobs", { preset: p.id, song: "touchme", n: 2 }, { env: MAC });
   assert.equal(retired.s, 400); assert.match(retired.j.error, /retired/);
+  assert.equal((await store.list({ prefix: "jobs/" })).blobs.length, before + 1, "only the good one was saved");
 });
 
 test("the worker contract is unchanged: poll, GET status and POST status hand the job over without presetId; decisions rows never carry it", async () => {
@@ -216,13 +226,17 @@ test("GET posts: items with their style, the banks, taken, low, pages and poster
   await ready(store, "touchme__movie-dialogue__gone", { presetId: "pgone000001" });
   const r = await call("/api/edits/posts", { store });
   assert.equal(r.s, 200, r.text);
-  const by = Object.fromEntries(r.j.items.map((i) => [i.id, [i.presetId, i.presetName, i.family]]));
-  assert.deepEqual(by, { "touchme__movie-dialogue__old1": [p.id, "Movie edits 1", "movie"], "touchme__movie-dialogue__old2": [null, "Unsorted", ""], "touchme__movie-dialogue__gone": [null, "Unsorted", ""] });
+  /* 7 Dec 2026 (Make rework): intended change, an item is named by its GROUP (here from its old style's family); one whose
+     group can't be told is "Not sorted" */
+  const by = Object.fromEntries(r.j.items.map((i) => [i.id, [i.presetId, i.presetName, i.family, i.group]]));
+  assert.deepEqual(by, { "touchme__movie-dialogue__old1": [p.id, "Movie edits", "movie", "movie"], "touchme__movie-dialogue__old2": [null, "Not sorted", "", ""], "touchme__movie-dialogue__gone": [null, "Not sorted", "", ""] });
   assert.equal((await rec(store, "touchme__movie-dialogue__old1")).presetId, p.id, "written back");
   assert.ok(Object.prototype.hasOwnProperty.call(await rec(store, "touchme__movie-dialogue__old2"), "presetId"));
   assert.equal((await rec(store, "touchme__movie-dialogue__old2")).presetId, null, "no job: Unsorted, decided once");
-  assert.deepEqual(r.j.banks.map((b) => [b.id, b.ready, b.low]), [[p.id, 1, true], ["unsorted", 2, false]]);
-  assert.deepEqual(r.j.low, [{ presetId: p.id, name: "Movie edits 1", ready: 1, threshold: 5, text: "Movie edits 1 is running low: 1 ready" }]);
+  /* 7 Dec 2026 (Make rework): intended change, one bank per group (all three), low per group */
+  assert.deepEqual(r.j.banks.map((b) => [b.id, b.ready, b.low]), [["movie", 1, true], ["stock", 0, true], ["lines", 0, true], ["unsorted", 2, false]]);
+  assert.deepEqual(r.j.low[0], { group: "movie", presetId: "movie", name: "Movie edits", ready: 1, threshold: 5, text: "Movie edits is running low: 1 ready" });
+  assert.deepEqual(r.j.groups.map((g) => [g.key, g.threshold]), [["movie", 5], ["stock", 5], ["lines", 5]]);
   assert.deepEqual(r.j.pages.map((x) => x.id), [pg.id]);
   assert.deepEqual(r.j.posters, ["Luke", "Lilian"]);
   assert.deepEqual(r.j.taken, []);
@@ -240,7 +254,8 @@ test("two people take the same edit at once: one wins, the other hears who took 
   const who = win === a ? ["Luke", pg] : ["Lilian", two];
   assert.equal(lose.j.error, who[0] + " just took this one for " + who[1].name + ".");
   assert.deepEqual([lose.j.by, lose.j.page, lose.j.pageName], [who[0], who[1].id, who[1].name]);
-  assert.deepEqual([win.j.ok, win.j.id, win.j.post.state, win.j.post.presetName, win.j.post.pageName, win.j.post.by], [true, NAME, "taken", "Movie edits 1", who[1].name, who[0]]);
+  /* 7 Dec 2026 (Make rework): intended change, the post is named by its group */
+  assert.deepEqual([win.j.ok, win.j.id, win.j.post.state, win.j.post.presetName, win.j.post.pageName, win.j.post.by], [true, NAME, "taken", "Movie edits", who[1].name, who[0]]);
   const rows = await store.get(B.takenKey("2026-12"), { type: "json" });
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].edit, rows[0].page, rows[0].by, rows[0].presetId, rows[0].back], [NAME, who[1].id, who[0], p.id, null]);
@@ -261,20 +276,25 @@ test("take refusals: who posts, the page, a retired page, Unsorted (also a style
   B.FAMILIES.push({ key: "flow", label: "Flow edits", editStyles: ["dialogue"] });
   try {
     r = await t({ page: "pgflow00001" });
-    assert.equal(r.s, 400); assert.equal(r.j.error, "Flow Page is a Flow edits page: it can't post Movie edits 1. Pick a Movie edits page.");
+    /* 7 Dec 2026 (Make rework): intended change, the group's name, not the style's */
+    assert.equal(r.s, 400); assert.equal(r.j.error, "Flow Page is a Flow edits page: it can't post Movie edits. Pick a Movie edits page.");
   } finally { B.FAMILIES.pop(); }
   assert.equal((await rec(store, NAME)).state, "ready");
   await ready(store, "touchme__movie-dialogue__uns1", { presetId: null });
   await ready(store, "touchme__movie-dialogue__uns2", { presetId: "pgone000001" });
   for (const n of ["touchme__movie-dialogue__uns1", "touchme__movie-dialogue__uns2"]) {
     r = await post(store, "posts/take", { name: n, page: pg.id, by: "Luke" });
-    assert.equal(r.s, 409, n); assert.equal(r.j.code, "unsorted"); assert.equal(r.j.error, "Move it into a style first.");
+    /* 7 Dec 2026 (Make rework): intended change, an edit whose group can't be told is given its group first */
+    assert.equal(r.s, 409, n); assert.equal(r.j.code, "unsorted"); assert.equal(r.j.error, "HQ can't tell which group this edit is: pick its group first.");
   }
   r = await post(store, "posts/take", { name: "touchme__movie-dialogue__nothere", page: pg.id, by: "Luke" });
   assert.equal(r.s, 409); assert.equal(r.j.code, "gone");
   await post(store, "pages/retire", { id: pg.id, retired: true });
   r = await t({}); assert.equal(r.s, 409); assert.equal(r.j.code, "retired");
-  assert.equal(await store.get(B.takenKey("2026-12")), null, "no take row from any refusal");
+  assert.equal(await store.get(B.takenKey("2026-12")), null, "no take row from any refusal");  /* 7 Dec 2026 (Make rework): an edit with a style is filed by it, whatever its old style says */
+  await post(store, "pages/retire", { id: pg.id, retired: false });
+  await ready(store, "touchme__movie-dialogue__uns3", { presetId: "pgone000001", style: "movie-dialogue" });
+  assert.equal((await post(store, "posts/take", { name: "touchme__movie-dialogue__uns3", page: pg.id, by: "Luke" })).s, 200);
 });
 
 test("a take row that can't be written undoes the take: 503 retry, the edit is ready again, nothing half done", async () => {
@@ -319,12 +339,21 @@ test("pieces and Saved come after the take; undo goes back to taken; put back re
   assert.equal(pb.s, 409); assert.equal(pb.j.code, "posted"); assert.equal(pb.j.error, "Kevin saw it posted on TikTok: it can't go back in the bank.");
 });
 
-test("sort moves a ready edit into a live style (Unsorted, mostly); never a taken one, never into a retired style", async () => {
+/* 7 Dec 2026 (Make rework): intended change, sort files an edit into a GROUP ({name, group}); an old page's {preset} still
+   works (it files into that style's family, and the answer says the group too) */
+test("sort files a ready edit into a group (Not sorted, mostly) or, from an old page, a live style; never a taken one, never into a retired style", async () => {
   const store = memoryDesk();
   const { p, pg } = await styleAndPage(store);
+  await ready(store, "touchme__movie-dialogue__g1", { presetId: null });
+  let g = await post(store, "posts/sort", { name: "touchme__movie-dialogue__g1", group: "stock" });
+  assert.equal(g.s, 200, g.text); assert.deepEqual(g.j, { ok: true, id: "touchme__movie-dialogue__g1", group: "stock" });
+  assert.equal((await rec(store, "touchme__movie-dialogue__g1")).group, "stock");
+  assert.equal((await call("/api/edits/posts", { store })).j.items.find((i) => i.id === "touchme__movie-dialogue__g1").presetName, "Bad girl");
+  g = await post(store, "posts/sort", { name: "touchme__movie-dialogue__g1", group: "flow" });
+  assert.equal(g.s, 400);
   await ready(store, NAME, { presetId: null });
   let r = await post(store, "posts/sort", { name: NAME, preset: p.id });
-  assert.equal(r.s, 200, r.text); assert.deepEqual(r.j, { ok: true, id: NAME, presetId: p.id });
+  assert.equal(r.s, 200, r.text); assert.deepEqual(r.j, { ok: true, id: NAME, group: "movie", presetId: p.id });
   assert.equal((await rec(store, NAME)).presetId, p.id);
   assert.equal((await post(store, "posts/take", { name: NAME, page: pg.id, by: "Luke" })).s, 200);
   r = await post(store, "posts/sort", { name: NAME, preset: p.id });
@@ -344,7 +373,9 @@ test("GET tracking: every take per page with its posted status; days 1..60", asy
   assert.equal(t.j.days, 7);
   assert.deepEqual(t.j.pages.map((x) => x.name), ["Sample Fan Page"]);
   const it = t.j.pages[0].items[0];
-  assert.deepEqual([it.edit, it.state, it.by, it.presetName, Object.keys(it.platforms)], [NAME, "missing", "Luke", "Movie edits 1", ["tiktok", "instagram"]]);
+  /* 7 Dec 2026 (Make rework): intended change, a take is named by its group */
+  assert.deepEqual([it.edit, it.state, it.by, it.presetName, Object.keys(it.platforms)], [NAME, "missing", "Luke", "Movie edits", ["tiktok", "instagram"]]);
+  assert.deepEqual(t.j.groups.map((g) => g.key), ["movie", "stock", "lines"]);
   assert.deepEqual(t.j.counts, { downloaded: 0, posted: 0, day: 0, missing: 1, nohandle: 0 });
 });
 
@@ -356,7 +387,8 @@ test("?sample=1: setup, posts, tracking, overview and review answer made-up data
   }
   const setup = (await call("/api/edits/setup?sample=1", { store })).j;
   assert.equal(setup.sample, true);
-  assert.deepEqual(setup.pages.map((p) => p.name), ["Sample Fan Page", "Second Sample Page", "Old Sample Page"]);
+  /* 7 Dec 2026 (Make rework): intended change, a made-up page per group, so Post shows every group's pages */
+  assert.deepEqual(setup.pages.map((p) => [p.name, p.family]), [["Sample Fan Page", "movie"], ["Second Sample Page", "movie"], ["Old Sample Page", "movie"], ["Sample Bad Girl Page", "stock"], ["Sample BR Page", "lines"]]);
   assert.ok(setup.pages.every((p) => !p.tiktok || /^example_/.test(p.tiktok)), "made-up handles only");
   const tr = (await call("/api/edits/tracking?sample=1", { store })).j;
   /* review, 5 Dec 2026: Posted's held items are the Ready to post sample's held edits, so one more is downloaded (3; it was 2) */
@@ -364,8 +396,11 @@ test("?sample=1: setup, posts, tracking, overview and review answer made-up data
   const posts = (await call("/api/edits/posts?sample=1", { store })).j;
   /* 5 Dec 2026 (hold until posted everywhere): four held cards (not posted yet, posted on Instagram and waiting for
      TikTok, said saved, red); it was one */
-  assert.ok(posts.banks.length && posts.taken.length === 7 && posts.low.length === 1, "review, 5 Dec 2026: seven held, the same edits as Posted's held items");
-  for (const path of ["presets", "presets/retire", "pages", "pages/retire", "posts/take", "posts/putback", "posts/sort", "posts/posted"]) {
+  /* 7 Dec 2026 (Make rework): intended change, the banks are the three groups; Bad girl and Girl Power (BR) are low */
+  assert.ok(posts.banks.length && posts.taken.length === 7, "review, 5 Dec 2026: seven held, the same edits as Posted's held items");
+  assert.deepEqual(posts.banks.map((b) => [b.id, b.ready, b.low]), [["movie", 10, false], ["stock", 2, true], ["lines", 1, true]]);
+  assert.deepEqual(posts.low.map((x) => x.group), ["stock", "lines"]);
+  for (const path of ["presets", "presets/retire", "pages", "pages/retire", "posts/take", "posts/putback", "posts/sort", "posts/posted", "groups", "ideas", "ideas/skip"]) {
     const r = await post(store, path + "?sample=1", { family: "movie", name: NAME, fields: HB, page: "pgsample01", by: "Luke", preset: "psample01" });
     assert.deepEqual([r.s, r.j.ok, r.j.sample], [200, false, true], path);
   }
