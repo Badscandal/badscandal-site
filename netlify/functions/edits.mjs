@@ -337,6 +337,15 @@ async function route(req, ctx) {
     if (!bytes) return json(404, { error: "Not found" });
     return new Response(bytes, { status: 200, headers: { "Content-Type": "application/octet-stream", "Content-Length": String(bytes.length), ...NO_STORE } });
   }
+  /* 8 Dec 2026: a Post card's poster = the first frame the Mac sent with the edit (edit/<name>.json poster), no Drive */
+  const pp = /^posts\/([^/]+)\/poster$/.exec(sub), NAME_OK = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/;
+  if (pp && req.method === "GET") {
+    const rec = NAME_OK.test(pp[1]) ? await store().get("edit/" + pp[1] + ".json", { type: "json" }).catch(() => null) : null;
+    const m = rec && typeof rec.poster === "string" ? /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(rec.poster) : null;
+    if (!m) return new Response(null, { status: 404, headers: NO_STORE });
+    const jpg = Buffer.from(m[1], "base64");
+    return new Response(jpg, { status: 200, headers: { "Content-Type": "image/jpeg", "Content-Length": String(jpg.length), "Cache-Control": "private, max-age=86400" } });
+  }
   if (sub === "posts/confirm" && req.method === "POST") return json(200, await P.confirm(store(), await readBody(req), now));
   if (sub === "posts/unconfirm" && req.method === "POST") return json(200, await P.unconfirm(store(), await readBody(req), now));
   /* 5 Dec 2026 (style banks): none of these needs Drive. The admin ones go through B.isAdmin() (true under C). */

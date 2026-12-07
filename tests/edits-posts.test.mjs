@@ -540,3 +540,25 @@ test("Save to camera roll: iPhone share sheet only, never a silent file; Android
   assert.match(js, /"Save to camera roll" : "Save to phone"/);
   assert.match(js, /Then tap Save Video\./);
 });
+
+/* 8 Dec 2026 (Luke: "the post page in social farm let's make the previews load there well so we can see them"): a Post
+   card's poster is the first frame the Mac sent with the edit, served behind the login; the card loads like Review's */
+test("Post previews: posts/<name>/poster answers the Mac's first frame as a JPEG behind the login; none = 404", async () => {
+  const store = memoryDesk();
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40, 7)]);
+  await store.setJSON("edit/" + NAME + ".json", { name: NAME, file: "f", poster: "data:image/jpeg;base64," + jpg.toString("base64") });
+  assert.equal((await call("/api/edits/posts/" + NAME + "/poster", { cookie: false, store })).s, 401);
+  const r = await call("/api/edits/posts/" + NAME + "/poster", { store });
+  assert.equal(r.s, 200); assert.equal(r.res.headers.get("content-type"), "image/jpeg");
+  assert.match(r.res.headers.get("cache-control"), /^private/);
+  assert.deepEqual(r.buf, jpg);
+  assert.equal((await call("/api/edits/posts/nobody__here__x1/poster", { store })).s, 404);
+  assert.equal((await call("/api/edits/posts/" + encodeURIComponent("../x") + "/poster", { store })).s, 404);
+  const { readFileSync } = await import("node:fs");
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const card = js.slice(js.indexOf("function postCard(it)"), js.indexOf("function postCard(it)") + 1500);
+  assert.match(card, /muted loop playsinline preload="none" data-src="/);
+  assert.match(card, /"\/poster"/);
+  assert.match(card, /data-etap="/);
+  assert.match(js, /function vidSub\(\) \{ return state\.sub === "review" \|\| state\.sub === "post"; \}/);
+});

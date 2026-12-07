@@ -129,7 +129,8 @@ test("Post › Ready: each card with a preview has Full screen too", () => {
   posts.items.forEach((x) => { x.preview = true; });
   const html = P.readyHtml(posts);
   const n = [...html.matchAll(/data-efullin="post"/g)].length;
-  assert.ok(n > 0 && n === [...html.matchAll(/<video controls/g)].length, n + " buttons");
+  /* 8 Dec 2026 (intended change): Post's cards load like Review's (muted, looping, a poster, the clip while on screen) */
+  assert.ok(n > 0 && n === [...html.matchAll(/<video muted loop playsinline preload="none" data-src="[^"]+\/preview" data-eid="[^"]+" poster="[^"]+\/poster"/g)].length, n + " buttons");
 });
 
 test("previews start one at a time: the cards on screen first, top to bottom; the next card below only once they can play on", () => {

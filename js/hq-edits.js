@@ -94,7 +94,10 @@
   }
   /* is Review on screen: Social Farm is the workspace, Review is the area picked (6 Dec 2026: it was the Edits side), the
      page is in front */
-  function shown() { var b = $("editsBody"); return inFarm() && state.sub === "review" && !!b && !b.hidden && !document.hidden; }
+  /* 8 Dec 2026 (Luke: "the post page in social farm let's make the previews load there well so we can see them"): Post's
+     cards load like Review's: the first frame at once, then the clips on screen one at a time */
+  function vidSub() { return state.sub === "review" || state.sub === "post"; }
+  function shown() { var b = $("editsBody"); return inFarm() && vidSub() && !!b && !b.hidden && !document.hidden; }
   function post(path, body) {
     if (window.HQ && window.HQ.postJSON) return window.HQ.postJSON(api(path), body);
     return Promise.resolve({ s: 0, j: {} });
@@ -305,7 +308,7 @@
     stopVideos();
     body.innerHTML = '<div id="edTop">' + topHtml() + '</div><div id="edMain" class="fm-' + esc(state.sub) + '">' + mainHtml() + "</div>" +
       '<p class="edlive" id="edLive" aria-live="polite"></p>';
-    if (state.sub === "review") { adopt(body); watchVideos(body); }
+    if (vidSub()) { adopt(body); watchVideos(body); }
     if (state.sub === "make") estimate();
     if (state.sub === "review" || state.sub === "pages") { var W = window.HQWorkspace; if (W && W.redraw) W.redraw(); }
     navMark();
@@ -1493,8 +1496,10 @@
   function postCard(it) {
     var id = esc(it.id);
     /* 8 Dec 2026: + Full screen (with the app's buttons over it) */
-    var vid = it.preview && !sample() ? '<video controls playsinline preload="none" src="' + esc(api("posts/" + encodeURIComponent(it.id) + "/preview")) + '"></video>' + fullBtn(it.id, "post") : '<div class="edblank">' + (sample() ? "Sample: no video" : "No preview") + "</div>";
-    return '<article class="edcard edpost" id="post-' + id + '"><div class="edvid">' + vid + "</div>" +
+    /* 8 Dec 2026: the Mac's first frame as the poster (posts/<name>/poster), the clip loaded only while the card is on
+       screen, muted and looping like Review; a tap turns the sound on */
+    var vid = it.preview && !sample() ? '<video muted loop playsinline preload="none" data-src="' + esc(api("posts/" + encodeURIComponent(it.id) + "/preview")) + '" data-eid="' + id + '" poster="' + esc(api("posts/" + encodeURIComponent(it.id) + "/poster")) + '"></video><span class="edsound" aria-hidden="true">' + (state.sound === it.id ? "Sound on" : "Muted") + "</span>" + fullBtn(it.id, "post") : '<div class="edblank">' + (sample() ? "Sample: no video" : "No preview") + "</div>";
+    return '<article class="edcard edpost" id="post-' + id + '"><div class="edvid"' + (it.preview && !sample() ? ' data-etap="' + id + '"' : "") + ">" + vid + "</div>" +
       /* 6 Dec 2026 (Social Farm UI overhaul, review P1): the song and when it was ready stay in view; the file name,
          size and how it was made are behind Details */
       '<p class="edline">' + esc(it.title || songTitle(it.song) || "") + '</p><p class="dmeta">Ready ' + esc(ago(it.readyAt)) + "</p>" +
@@ -1990,7 +1995,9 @@
   function drawMain() {
     var m = $("edMain");
     if (!m) return;
+    if (state.sub === "post") stopVideos();
     m.innerHTML = mainHtml();
+    if (state.sub === "post") { adopt(m); watchVideos(m); }
     if (state.sub === "make" && mkScreen() !== "chooser") mkPush(); /* 7 Dec 2026 (Make chooser): back here this visit, on a group */
     if (state.sub === "review" || state.sub === "pages") { var W = window.HQWorkspace; if (W && W.redraw) W.redraw(); }
   }
@@ -2961,7 +2968,7 @@
     if (R.root.parentNode) R.root.parentNode.removeChild(R.root);
     document.documentElement.classList.remove("reel-open");
     var body = $("editsBody");
-    if (body && state.sub === "review") { adopt(body); watchVideos(body); }
+    if (body && vidSub()) { adopt(body); watchVideos(body); }
     if (R.from && inPage(R.from) && R.from.focus) R.from.focus();
     return R;
   }
@@ -3500,7 +3507,7 @@
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) { stopVideos(); if (reel && reel.v) reel.v.pause(); return; }
     var body = $("editsBody");
-    if (body && shown() && state.sub === "review" && !observer) watchVideos(body);
+    if (body && shown() && !observer) watchVideos(body);
   });
 
   /* 5 Dec 2026: Posted and Set up are remembered too. 6 Dec 2026 (UI overhaul): the area is remembered; an old tab opens
