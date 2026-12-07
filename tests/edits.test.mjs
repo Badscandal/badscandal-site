@@ -180,6 +180,7 @@ test("a dialogue recipe reads well on the review card and keeps its tone and fil
   assert.equal(E.filmWords("the-notebook-2004-1"), "The Notebook (2004)");
   assert.equal(E.filmWords("titanic-1997-1080"), "Titanic (1997)");
   assert.equal(E.filmWords("la-la-land"), "La La Land");
+  assert.equal(E.filmWords("storyblocks"), "AI footage");   // 7 Dec 2026: Bad girl footage is AI now
   assert.equal(E.filmWords("gossip-girl-s01e01-pilot"), "Gossip Girl S01E01");
   assert.equal(E.filmWords("me-before-you-2016"), "Me Before You (2016)");
   assert.equal(E.filmWords("a-walk-to-remember-2002"), "A Walk to Remember (2002)");
