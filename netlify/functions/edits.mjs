@@ -17,6 +17,7 @@
      POST /api/edits/cancel            { job } (2 Dec 2026): waiting|queued|claimed|rendering -> cancelled; done/failed
                                        -> 409 code "finished"; again -> 200, nothing written. A job the Mac holds is
                                        "stopping" until the Mac's ack (mac-worker/CANCEL.md). Needs no Drive.
+     GET  /api/edits/gp-previews       (8 Dec 2026) Girl Power's ~360x640 photo previews for Make: {previews: {id: data URL}}
      GET  /api/edits/stock             unused clips per song (the worker's count) + films waiting
      GET  /api/edits/scores            approve rate per style / hook / grade + taps per farm page
    The cloud worker (Authorization: Bearer EDITS_WORKER_TOKEN; 404 when the token isn't set):
@@ -28,6 +29,8 @@
                                        Mac's ack that it has stopped a cancelled job)
    The Mac mini (2 Dec 2026, Plan 1 "Doorbell"; the same key, checked BEFORE Luke's login):
      POST /api/edits/poll              heartbeat + claim the oldest waiting job stamped for the Mac (one winner)
+     POST /api/edits/gp-preview        (8 Dec 2026) {id, sig, preview}: a Girl Power photo's ~360x640 JPEG, sent when the
+                                       poll's gpPreviews {id: sig} lacks it
                                        -> { ok, mode, job, resume, cancel: [ids to stop], lastDecisionAt, pollMs, now }
      GET  /api/edits/decisions?months=1..3   Luke's decisions, newest first, with model, ref, job and final
    Ready to post (3 Dec 2026, netlify/lib/posts.mjs; mac-worker/READY-TO-POST.md): no bot ever posts; the Mac uploads
@@ -175,7 +178,7 @@ async function route(req, ctx) {
   };
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
-  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "ideas/answer") {
+  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "ideas/answer" || sub === "gp-preview") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
@@ -186,6 +189,11 @@ async function route(req, ctx) {
       r.ideas = await I.waitingIdeas(store(), now).catch(() => []);
       tidyLater();
       return json(200, r);
+    }
+    /* 8 Dec 2026: one Girl Power photo's big preview (apart from the poll, which is at most 64 KB) */
+    if (sub === "gp-preview") {
+      if (req.method !== "POST") return json(405, { error: "Use POST" });
+      return json(200, await E.putGpPreview(store(), await readBody(req)));
     }
     if (sub === "ideas/answer") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
@@ -244,6 +252,7 @@ async function route(req, ctx) {
     if (sub === "posts") return json(200, { sample: true, ...Sample.samplePosts(now), me: me.name });
     if (sub === "downloads") return json(200, D.sampleList(now));
     if (sub === "ideas") return json(200, I.sampleIdeas(url.searchParams.get("family"), now)); /* 7 Dec 2026: made-up lines */
+    if (sub === "gp-previews") return json(200, { previews: {} }); /* 8 Dec 2026: the sample's drawn tiles are sharp already */
     return json(404, { error: "Not found" });
   }
 
@@ -267,6 +276,8 @@ async function route(req, ctx) {
   if (sub === "downloads" && req.method === "POST") { const r = await D.add(store(), await readBody(req), now, me.name); ringLater("download"); return json(200, r); }
   if (sub === "downloads/stop" && req.method === "POST") { const r = await D.stop(store(), await readBody(req), now); ringLater("download"); return json(200, r); }
   if (sub === "downloads/clear" && req.method === "POST") return json(200, await D.clear(store(), await readBody(req), now));
+  /* 8 Dec 2026: Girl Power's big photo previews for Make (kept apart from the heartbeat; read once per visit) */
+  if (sub === "gp-previews" && req.method === "GET") return send(await E.gpPreviews(store()));
   if (sub === "jobs" && req.method === "GET") return json(200, { jobs: await E.listJobs(store(), 20, (await macSide(store(), now)).o) });
   /* 2 Dec 2026 (cancel): Luke stops a job started by mistake. The doorbell rings only when the Mac has one to stop. */
   if (sub === "cancel" && req.method === "POST") {

@@ -624,7 +624,8 @@
   function gpPhotosOf(ov) {
     var list = (ov && ov.worker && Array.isArray(ov.worker.gpPhotos)) ? ov.worker.gpPhotos : [];
     return list.filter(function (p) { return p && typeof p.id === "string" && /^(base|photo-[a-z0-9][a-z0-9-]{0,29})$/.test(p.id); }).map(function (p) {
-      return { id: p.id, label: String(p.label || (p.id === "base" ? "Original" : p.id)), thumb: typeof p.thumb === "string" && /^data:image\/(jpeg|svg\+xml)[;,]/.test(p.thumb) ? p.thumb : "" };
+      return { id: p.id, label: String(p.label || (p.id === "base" ? "Original" : p.id)), thumb: typeof p.thumb === "string" && /^data:image\/(jpeg|svg\+xml)[;,]/.test(p.thumb) ? p.thumb : "",
+        sig: typeof p.sig === "string" && /^[a-f0-9]{8,40}$/.test(p.sig) ? p.sig : "", big: typeof p.big === "string" && /^[a-f0-9]{8,40}$/.test(p.big) ? p.big : "" };
     });
   }
   function clampN(v, ov) { var n = parseInt(v, 10), max = (ov && ov.maxEdits) || 50; return isNaN(n) ? 10 : Math.max(1, Math.min(max, n)); }
@@ -683,13 +684,25 @@
       /* 7 Dec 2026 (Luke: "these are the photos for the br edits we should be able to select between them"): the photos
          the Mac mini listed (none listed: no picker, the original is used). Mix only when there are two or more. */
       m.photos = gpPhotosOf(ov);
-      m.photo = m.photos.length ? (mk.photo === MIX_KEY && m.photos.length > 1 ? MIX_KEY : m.photos.some(function (p) { return p.id === mk.photo; }) ? mk.photo : m.photos.some(function (p) { return p.id === "base"; }) ? "base" : m.photos[0].id) : "";
+      /* 8 Dec 2026 (Luke: "let's improve the UI for that photo switching"): One photo (the default) or Rotate between the
+         photos ticked (two or more; all of them = Mix, as before). photoView = the one the big preview shows. A Mac from
+         before 8 Dec (its photos carry no sig) can only rotate through all of them. */
+      var ids = m.photos.map(function (p) { return p.id; }), lp = mk.photo;
+      m.photoOne = typeof lp === "string" && ids.indexOf(lp) >= 0 ? lp : ids.indexOf("base") >= 0 ? "base" : ids[0] || "";
+      m.photoRotate = ids.length > 1 && (mk.photoMode ? mk.photoMode === "rotate" : lp === MIX_KEY || Array.isArray(lp));
+      var want = Array.isArray(mk.photoSet) ? mk.photoSet : Array.isArray(lp) ? lp : ids;
+      m.photoSet = ids.filter(function (id) { return want.indexOf(id) >= 0; });
+      m.photoView = m.photoRotate ? (ids.indexOf(mk.photoView) >= 0 ? mk.photoView : m.photoSet[0] || ids[0]) : m.photoOne;
+      m.photoOld = m.photos.some(function (p) { return !p.sig; });
+      m.photo = !ids.length ? "" : !m.photoRotate ? m.photoOne : m.photoSet.length === ids.length ? MIX_KEY : m.photoSet.length >= 2 && !m.photoOld ? m.photoSet.slice() : "";
+      if (m.photoRotate && m.photoSet.length < 2) m.missing = "Tick 2 or more photos";
+      else if (m.photoRotate && !m.photo) m.missing = "Tick every photo";
     }
     /* slot i = edit i; an empty slot is "" (the Mac writes that one); trailing empties are left off (7 Dec 2026) */
     m.captions = capsOf(group).slice(0, n).map(function (c) { return (c && c.text) || ""; });
     while (m.captions.length && !m.captions[m.captions.length - 1]) m.captions.pop();
     var mine = m.captions.filter(Boolean).length;
-    var photoWord = m.photo === MIX_KEY ? "Mix of photos" : m.photo && m.photos.length > 1 ? (m.photos.filter(function (p) { return p.id === m.photo; })[0] || {}).label : "";
+    var photoWord = m.photos.length < 2 || !m.photo ? "" : m.photo === MIX_KEY ? "Mix of photos" : Array.isArray(m.photo) ? "Rotating " + m.photo.length + " photos" : (m.photos.filter(function (p) { return p.id === m.photo; })[0] || {}).label;
     m.summary = [String(n), grp.label, m.title, photoWord, mine ? mine + (mine === 1 ? " caption" : " captions") : ""].filter(Boolean).join(" · ");
     return m;
   }
@@ -698,6 +711,21 @@
     mk.note = null; mk.why = "";
     if (name === "n") { mk.n = clampN(value, ov); return mk; }
     if (name === "couple") { mk.couple = !!value; return mk; }
+    /* 8 Dec 2026: One photo <-> Rotate between keeps the photo on screen (it becomes the one photo, or the first seen) */
+    if (name === "photomode") {
+      var pm = makeModel(ov, mk);
+      if (value === "rotate") { mk.photoView = pm.photoOne; if (!Array.isArray(mk.photoSet)) mk.photoSet = pm.photoSet.slice(); }
+      else if (pm.photoRotate) mk.photo = pm.photoView;
+      mk.photoMode = value === "rotate" ? "rotate" : "one";
+      return mk;
+    }
+    if (name === "photoset") {
+      var ps = makeModel(ov, mk), set = ps.photoSet.slice(), at = set.indexOf(value);
+      if (at >= 0) set.splice(at, 1); else set.push(value);
+      mk.photoSet = set; mk.photoView = value;
+      return mk;
+    }
+    if (name === "photoview") { mk.photoView = value; return mk; }
     var before = makeModel(ov, mk);
     mk[name] = value;
     var m = makeModel(ov, mk);
@@ -716,7 +744,7 @@
   /* "Same as last time": what was asked last, checked against today's lists (anything that no longer fits is left out) */
   function fromLast(ov, last) {
     last = last || {};
-    var mk = { group: last.group, vibe: last.vibe, look: last.look, song: last.song, couple: last.couple !== false, n: last.n, model: last.model, lang: last.lang, photo: last.photo };
+    var mk = { group: last.group, vibe: last.vibe, look: last.look, song: last.song, couple: last.couple !== false, n: last.n, model: last.model, lang: last.lang, photo: Array.isArray(last.photo) ? last.photo.slice() : last.photo };
     var m = makeModel(ov, mk);
     return { group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo };
   }
@@ -812,7 +840,6 @@
     }
     if (m.group === "lines") {
       h += '<p class="ednote edsmall mkfixed">' + (m.photos.length ? "A new Portuguese line on each · silent" : "Her locked clip · a new Portuguese line on each · silent") + " (the sound is picked when it's posted).</p>";
-      if (m.photos.length) h += step("photo", num++, "Photo", photoPickHtml(m), mk);
     }
     if (m.group) {
       /* How many (a stepper, no keyboard), Made by, Language */
@@ -821,11 +848,15 @@
         '<input type="hidden" name="n" value="' + m.n + '"><p class="edest" id="edEst"></p>', mk);
       /* 7 Dec 2026 (phone check): the captions come after How many, so the lines follow the number picked */
       if (IDEA_FAM[m.group]) h += step("captions", num++, "Captions", capsHtml(m.group, m.n), mk);
+      /* 8 Dec 2026: Girl Power's photo comes after the captions (they were three screens down under the old photo grid),
+         and its preview shows the first line */
+      if (m.group === "lines" && m.photos.length) h += step("photo", num++, "Photo", photoPickHtml(m), mk);
       if (ov.mode === "mac") h += step("model", num++, "Made by", seg("model", (ov.models || []).map(function (x) { return [x.key, x.label]; }), m.model) +
         '<p class="ednote edsmall">Which AI on the Mac mini plans the edits. Half and half takes turns, so you can compare them in Review.</p>', mk);
       if (m.group === "movie") h += step("lang", num++, "Language", '<label class="edlang"><span class="vh">Language</span><select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '"' + (l.key === m.lang ? " selected" : "") + ">" + esc(l.label) + "</option>"; }).join("") + "</select></label>", mk);
     }
     h += makeStops(ov);
+    if (m.group === "lines" && m.photos.length && window.requestAnimationFrame) window.requestAnimationFrame(gpPvSync);
     var msg = state.mkMsg || {};
     h += '<p class="ferr" id="edMakeErr"' + (msg.err ? ">" + esc(msg.err) : " hidden>") + '</p><p class="fok" id="edMakeOk" role="status">' + esc(msg.ok || "") + "</p>";
     /* the Make bar: what will be asked for, and the button names what is still missing */
@@ -834,22 +865,123 @@
     return h + "</form>";
   }
 
+  /* 8 Dec 2026 (Luke: "let's improve the UI for that photo switching it's not great it's practical but let's improve"):
+     Girl Power's photo picker. A big 9:16 preview of the photo (swipe it, or ‹ › and the arrow keys) with a faint
+     "preview" of where the line sits (the Mac's top-third block, centred, black serif: Instrument Serif, the font the
+     Mac falls back to; Advercase isn't licensed for the web), its place ("2 of 5") and dots, then a filmstrip of every
+     photo (tap to choose). One photo | Rotate between: in Rotate the filmstrip ticks the photos the Mac takes turns
+     through (never the same one twice in a row). The preview is the Mac's ~360x640 picture (GET gp-previews) once it
+     has landed, the small thumb until then. */
+  var GP_SAMPLE_LINE = "ela não pede licença pra ser quem ela é";
+  function gpSetWords(list) {
+    var nums = [], other = [], base = "";
+    list.forEach(function (p) { var mm = /^Photo (.+)$/.exec(p.label || ""); if (p.id === "base") base = p.label || "Original"; else if (mm) nums.push(mm[1]); else other.push(p.label || p.id); });
+    return [base].concat(nums.length ? [(nums.length === 1 ? "Photo " : "Photos ") + nums.join(", ")] : [], other).filter(Boolean).join(", ");
+  }
+  /* the line in screen lines as the Mac sets it: at most 30 characters a line (gp_build.py MAX_LINE_CHARS), 5 lines */
+  function gpWrap(text) {
+    var out = [], cur = "", t = String(text).replace(/\s+/g, " ").trim();
+    var width = Math.min(30, Math.ceil(t.length / Math.max(1, Math.ceil(t.length / 30))) + 1); /* even lines, as the Mac's */
+    t.split(" ").filter(Boolean).forEach(function (w) {
+      if (cur && (cur + " " + w).length > width) { out.push(cur); cur = w; } else cur = cur ? cur + " " + w : w;
+    });
+    if (cur) out.push(cur);
+    return out.slice(0, 5);
+  }
+  function gpPrevOf(p) {
+    var g = state.gpPrev;
+    var u = g && g.map && p.big ? g.map[p.id] : "";
+    return typeof u === "string" && /^data:image\/jpeg;base64,/.test(u) ? u : "";
+  }
+  /* the previews, once per list of sigs; they go straight into the slides (no redraw: a swipe isn't interrupted) */
+  function gpPrevLoad(photos) {
+    var key = photos.map(function (p) { return p.id + ":" + p.big; }).join(",");
+    if (!photos.some(function (p) { return p.big; }) || (state.gpPrev && state.gpPrev.key === key) || state.gpPrevAsk === key) return;
+    state.gpPrevAsk = key;
+    once("gp-previews").then(function (res) {
+      state.gpPrevAsk = "";
+      var map = res && res.s === 200 && res.j && res.j.previews && typeof res.j.previews === "object" ? res.j.previews : {};
+      state.gpPrev = { key: key, map: map };
+      var slides = document.querySelectorAll ? document.querySelectorAll("#edMake .mkpvslide[data-id]") : [];
+      for (var i = 0; i < slides.length; i++) {
+        var p = photos.filter(function (x) { return x.id === slides[i].getAttribute("data-id"); })[0], im = slides[i].querySelector("img"), u = p ? gpPrevOf(p) : "";
+        if (u && im) im.src = u;
+      }
+    }, function () { state.gpPrevAsk = ""; });
+  }
+  /* Instrument Serif for the preview's line, asked for only when the picker is drawn (the site's own Google Fonts) */
+  function gpSerif() {
+    if (state.gpSerif || typeof document.createElement !== "function" || !document.head) return;
+    state.gpSerif = true;
+    var l = document.createElement("link");
+    l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Instrument+Serif&display=swap";
+    document.head.appendChild(l);
+  }
+  function photoPickHtml(m) {
+    var ps = m.photos, n = ps.length, ids = ps.map(function (p) { return p.id; });
+    var vi = Math.max(0, ids.indexOf(m.photoView)), cur = ps[vi], rot = m.photoRotate;
+    var line = (m.captions || []).filter(Boolean)[0] || GP_SAMPLE_LINE;
+    gpPrevLoad(ps); gpSerif();
+    var h = '<div class="mkpv' + (rot ? " mkrot" : "") + '" role="group" aria-roledescription="carousel" aria-label="Photo preview' + (n > 1 ? ": swipe, or use the arrow keys" : "") + '" tabindex="0" data-mkpvbox="1">' +
+      '<div class="mkpvtrack" data-mkpvtrack="1">' + ps.map(function (p, i) {
+        var src = gpPrevOf(p) || p.thumb;
+        return '<div class="mkpvslide" data-id="' + esc(p.id) + '" role="group" aria-roledescription="slide" aria-label="' + esc(p.label + ", " + (i + 1) + " of " + n) + '"' + (i === vi ? "" : ' aria-hidden="true"') + ">" +
+          (src ? '<img src="' + esc(src) + '" alt="" decoding="async"' + (Math.abs(i - vi) > 1 ? ' loading="lazy"' : "") + ">" : '<span class="mkpvnone">No picture yet</span>') + "</div>";
+      }).join("") + "</div>" +
+      '<p class="mkpvline" aria-hidden="true">' + gpWrap(line).map(esc).join("<br>") + "</p>" +
+      '<span class="mkpvtag" aria-hidden="true">preview</span>';
+    if (n > 1) h += '<button type="button" class="mkpvarrow mkprev" data-mkpv="-1" aria-label="Previous photo"' + (vi === 0 ? ' aria-disabled="true"' : "") + '><span aria-hidden="true">‹</span></button>' +
+      '<button type="button" class="mkpvarrow mknext" data-mkpv="1" aria-label="Next photo"' + (vi === n - 1 ? ' aria-disabled="true"' : "") + '><span aria-hidden="true">›</span></button>';
+    if (rot) { var inSet = m.photoSet.indexOf(cur.id) >= 0; h += '<button type="button" class="mkpvtick' + (inSet ? " on" : "") + '" data-mkpvtick="' + esc(cur.id) + '" aria-pressed="' + inSet + '">' + (inSet ? "✓ In the rotation" : "+ Add to the rotation") + "</button>"; }
+    h += "</div>";
+    h += '<p class="mkpvcap"><b>' + esc(cur.label) + "</b>" + (n > 1 ? '<span class="mkpvpos">' + (vi + 1) + " of " + n + "</span>" : "") + "</p>";
+    if (n > 1) h += '<p class="mkdots" aria-hidden="true">' + ps.map(function (p, i) { return "<i" + (i === vi ? ' class="on"' : rot && m.photoSet.indexOf(p.id) >= 0 ? ' class="in"' : "") + "></i>"; }).join("") + "</p>";
+    h += '<div class="mkstrip' + (rot ? " mkrot" : "") + '">' + ps.map(function (p, i) {
+      var on = rot ? m.photoSet.indexOf(p.id) >= 0 : p.id === m.photoOne;
+      var input = rot ? '<input class="vh" type="checkbox" name="photoset" value="' + esc(p.id) + '"' + (on ? " checked" : "") + ">" : radio("photo", p.id, on);
+      return '<label class="mkthumb' + (on ? " on" : "") + (i === vi ? " view" : "") + '">' + input +
+        '<span class="mkpimg">' + (p.thumb || gpPrevOf(p) ? '<img src="' + esc(p.thumb || gpPrevOf(p)) + '" alt="" width="54" height="96" loading="lazy" decoding="async">' : '<span class="mkpnone" aria-hidden="true">?</span>') + "</span>" +
+        "<b>" + esc(p.label) + "</b></label>";
+    }).join("") + "</div>";
+    if (n > 1) h += '<div class="mkpmode">' + seg("photomode", [["one", "One photo"], ["rotate", "Rotate between"]], rot ? "rotate" : "one") + "</div>";
+    var picked = ps.filter(function (p) { return m.photoSet.indexOf(p.id) >= 0; });
+    var say = !rot ? "Every edit in this batch uses this photo." :
+      picked.length < 2 ? "Tick two or more photos: the Mac mini takes turns through them." :
+      m.photo === MIX_KEY ? "The Mac mini takes turns through all " + n + " photos, never the same one twice in a row." :
+      m.photoOld ? "The Mac mini needs its update before it can rotate between some photos. Tick them all, or pick one photo." :
+      "The Mac mini takes turns through " + gpSetWords(picked) + ", never the same one twice in a row.";
+    return h + '<p class="ednote edsmall mkpsay" role="status">' + esc(say) + "</p>" +
+      '<p class="ednote edsmall">To add a photo, put its video in the Girl Power BR folder on the Drive (8 Machine files) named like “Girl Power BR - Photo 5.mp4”. It shows up here within a few minutes.</p>';
+  }
+  /* the preview strip sits on the photo on screen (right after Make is drawn, before it is painted) */
+  function gpPvSync() {
+    var t = document.querySelector && document.querySelector("#edMake [data-mkpvtrack]");
+    if (!t || !state.overview) return;
+    var m = makeModel(state.overview, state.mk || {}), i = Math.max(0, m.photos.map(function (p) { return p.id; }).indexOf(m.photoView));
+    var x = i * t.clientWidth;
+    if (Math.abs(t.scrollLeft - x) > 1) { state.gpPvSet = true; t.scrollLeft = x; }
+  }
+  /* a swipe (or ‹ ›) has settled on a photo: One photo picks it; Rotate between only looks at it */
+  function gpPvSettle(t) {
+    var ov = state.overview, mk = state.mk || (state.mk = {});
+    if (!ov || !t.clientWidth) return;
+    var m = makeModel(ov, mk), i = Math.round(t.scrollLeft / t.clientWidth), p = m.photos[Math.max(0, Math.min(m.photos.length - 1, i))];
+    if (!p || p.id === m.photoView) return;
+    if (m.photoRotate) pick(ov, mk, "photoview", p.id); else choose(ov, mk, "photo", p.id);
+    tap(); state.mkMsg = null;
+    redrawMake(p.label + ", " + (i + 1) + " of " + m.photos.length);
+  }
+  function gpPvStep(dir) {
+    var t = document.querySelector("#edMake [data-mkpvtrack]");
+    if (!t) return;
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var i = Math.round(t.scrollLeft / (t.clientWidth || 1)) + dir;
+    if (i < 0 || i >= t.children.length) return;
+    if (t.scrollTo) t.scrollTo({ left: i * t.clientWidth, behavior: reduce ? "auto" : "smooth" }); else t.scrollLeft = i * t.clientWidth;
+    if (reduce) gpPvSettle(t);
+  }
   /* only what blocks making, here inside the card (never at the top): Drive not connected, Claude logged out, no cloud;
      then the Mac mini light. 7 Dec 2026 (Make chooser): on the chooser and on a group's screen alike */
-  /* 7 Dec 2026: Girl Power's photo picker: one big tile per photo (its first frame), then Mix (takes turns) */
-  function photoPickHtml(m) {
-    var tiles = m.photos.map(function (p) {
-      var on = p.id === m.photo;
-      return '<label class="mkphoto' + (on ? " on" : "") + '">' + radio("photo", p.id, on) +
-        '<span class="mkpimg">' + (p.thumb ? '<img src="' + esc(p.thumb) + '" alt="" width="120" height="213" loading="lazy" decoding="async">' : '<span class="mkpnone" aria-hidden="true">?</span>') + "</span>" +
-        "<b>" + esc(p.label) + "</b></label>";
-    });
-    if (m.photos.length > 1) tiles.push('<label class="mkphoto mkpmix' + (m.photo === MIX_KEY ? " on" : "") + '">' + radio("photo", MIX_KEY, m.photo === MIX_KEY) +
-      '<span class="mkpimg"><span class="mkpmixart" aria-hidden="true">' + m.photos.slice(0, 4).map(function (p) { return p.thumb ? '<img src="' + esc(p.thumb) + '" alt="">' : "<i></i>"; }).join("") + "</span></span><b>Mix</b></label>");
-    return '<div class="mkphotos">' + tiles.join("") + "</div>" +
-      '<p class="ednote edsmall">' + (m.photo === MIX_KEY ? "Mix: the Mac mini takes turns through all the photos, never the same one twice in a row." : "Every edit in this batch uses this photo.") +
-      " To add a photo, put its video in the Girl Power BR folder on the Drive (8 Machine files) named like “Girl Power BR - Photo 5.mp4”. It shows up here within a few minutes.</p>";
-  }
   function makeStops(ov) {
     var w = ov.worker, stop = "", h = "";
     if (ov.drive && !ov.drive.ok) stop = ov.drive.why;
@@ -937,6 +1069,11 @@
     var filled = caps.slice(0, n).filter(function (c) { return c && c.text; }).length, rest = n - filled;
     if (rest > 0) h += '<p class="mkcaprest">' + (filled ? (rest === 1 ? "1 more edit" : rest + " more edits") : rest === 1 ? "The edit" : "All " + rest + " edits") + ": the Mac mini writes " + (rest === 1 ? "its line" : "their lines") + ".</p>";
     var waiting = I.request && I.request.state === "waiting";
+    /* 8 Dec 2026 (Luke: "the caption samples weren't showing up"): a request still being written is followed again
+       whenever Make is drawn (it used to be followed once: leaving Make or the phone sleeping stopped it for good, so the
+       Mac's answer never showed and "Writing ideas…" stayed). One older than IDEAS_STALE_MS no longer blocks More ideas. */
+    if (waiting && !I.follow) followIdeas(fam);
+    if (waiting && Number(I.request.at) && Date.now() - Number(I.request.at) > IDEAS_STALE_MS) waiting = false;
     h += '<div class="edacts mkcapbtns"><button type="button" class="copybtn" data-capadd="1">+ Add my own</button><button type="button" class="copybtn" data-capmore="1"' + (waiting || I.busy ? " disabled" : "") + ">" + (waiting ? "Writing ideas…" : "More ideas") + "</button></div>";
     var say = I.msg || (waiting ? "The Mac mini is writing new ideas. They fill the empty lines when they land." : I.request && I.request.state === "failed" ? "The Mac mini couldn't write ideas just now" + (I.request.error ? " (" + I.request.error + ")" : "") + ". Try More ideas again, or write your own." : !I.loaded ? "Getting ideas…" : !ideaPool(fam, caps).length && filled < n && !I.request ? "No ideas yet. Tap More ideas, or write your own." : "");
     if (say) h += '<p class="ednote edsmall" role="status">' + esc(say) + "</p>";
@@ -959,12 +1096,15 @@
       redrawMake();
     }, function () { I.loading = false; I.loaded = true; I.msg = "No connection. Write your own lines, or try again in a moment."; redrawMake(); });
   }
+  var IDEAS_STALE_MS = 5 * 60000;
   function followIdeas(fam) {
     var I = ideasOf(fam);
     if (I.follow) return;
     var until = Date.now() + 4 * 60000;
+    /* 8 Dec 2026: while the page is hidden or Make isn't on screen it waits (no read), instead of stopping for good */
     I.follow = setInterval(function () {
-      if (Date.now() > until || document.hidden || state.sub !== "make") { clearInterval(I.follow); I.follow = 0; return; }
+      if (Date.now() > until) { clearInterval(I.follow); I.follow = 0; return; }
+      if (document.hidden || state.sub !== "make") return;
       once("ideas?family=" + fam).then(function (res) {
         if (!res || res.s !== 200 || !res.j) return;
         I.request = res.j.request || I.request;
@@ -998,8 +1138,8 @@
      picks, the grey choices and Same as last have no name, so the focus fell to <body> after every tap). */
   function focusKey(a) {
     if (!a || !a.getAttribute) return "";
-    if (a.name) return '[name="' + a.name + '"]' + (a.type === "radio" ? '[value="' + a.value + '"]' : "");
-    var keys = ["data-mkopen", "data-mkn", "data-mkset", "data-mkwhy", "data-mkgo"];
+    if (a.name) return '[name="' + a.name + '"]' + (a.type === "radio" || a.name === "photoset" ? '[value="' + a.value + '"]' : "");
+    var keys = ["data-mkopen", "data-mkn", "data-mkset", "data-mkwhy", "data-mkgo", "data-mkpv", "data-mkpvbox", "data-mkpvtick"];
     for (var i = 0; i < keys.length; i++) { var v = a.getAttribute(keys[i]); if (v != null) return "[" + keys[i] + '="' + v + '"]'; }
     return a.getAttribute("data-mklast") != null ? "[data-mklast]" : "";
   }
@@ -1009,6 +1149,7 @@
     if (!main || state.sub !== "make") return;
     var a = document.activeElement, keep = a && a.closest && a.closest("#edMake") ? focusKey(a) : "";
     main.innerHTML = makeHtml(state.overview);
+    gpPvSync(); /* 8 Dec 2026: the preview on the photo picked, before it is painted */
     /* 7 Dec 2026 (Make chooser): on a phone the Jobs list shows on the chooser and after Make, not on a group's screen */
     var scr = mkScreen();
     if (main.parentNode && main.parentNode.classList) main.parentNode.classList.toggle("mkin", scr === "group");
@@ -2446,7 +2587,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
       "[data-soyes],[data-ppick],[data-pgopen],[data-pgedit],[data-pgadd],[data-pgaddmode],[data-pgpost],[data-pgpostno],[data-pggive],[data-accretire],[data-accretireyes],[data-accretireno],[data-accback]");
     if (!t) return;
@@ -2544,6 +2685,14 @@
     if (t.hasAttribute("data-mkjobs")) { bringIn("edJobs", 0); return; }
     if (t.hasAttribute("data-mkmore")) { tap(); state.mkDone = null; state.mkMsg = null; redrawMake(); mkTop(".mkh"); return; }
     /* Make (3 Dec 2026): reopen an answered section, say why a grey choice can't be picked, How many, Same as last */
+    /* 8 Dec 2026: Girl Power's photo preview: ‹ › and (Rotate between) "In the rotation" */
+    if (t.hasAttribute("data-mkpv")) { if (t.getAttribute("aria-disabled") !== "true") gpPvStep(parseInt(t.getAttribute("data-mkpv"), 10)); return; }
+    if (t.hasAttribute("data-mkpvtick")) {
+      if (!state.overview) return;
+      choose(state.overview, state.mk || (state.mk = {}), "photoset", t.getAttribute("data-mkpvtick")); tap(); state.mkMsg = null;
+      redrawMake(t.getAttribute("aria-pressed") === "true" ? "Taken out of the rotation" : "Added to the rotation");
+      return;
+    }
     if (t.hasAttribute("data-mkopen") || t.hasAttribute("data-mkwhy") || t.hasAttribute("data-mkn") || t.hasAttribute("data-mkset") || t.hasAttribute("data-mklast")) {
       var ov = state.overview, mk = state.mk || (state.mk = {});
       if (!ov) return;
@@ -2751,7 +2900,7 @@
     var mk = state.mk || (state.mk = {});
     if (t.name === "couple") pick(state.overview, mk, "couple", t.checked);
     else if (t.name === "lang") mk.lang = t.value;
-    else if (/^(group|vibe|look|song|model|photo)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
+    else if (/^(group|vibe|look|song|model|photo|photomode|photoset)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
     else return;
     state.mkMsg = null;
     redrawMake();
@@ -2759,6 +2908,18 @@
   /* an arrow key in Make's choice groups (the change it fires keeps the section open); a pointer folds as before */
   document.addEventListener("keydown", function (ev) {
     if (ev.target && ev.target.closest && ev.target.closest("#edMake")) state.mkKeys = /^(Arrow| $|Spacebar$)/.test(ev.key || "");
+    /* 8 Dec 2026: ← → on Girl Power's photo preview (or its ‹ › buttons) */
+    if (ev.target && ev.target.closest && ev.target.closest("#edMake [data-mkpvbox]") && /^(ArrowLeft|ArrowRight)$/.test(ev.key || "") && !ev.target.closest("[data-mkpvtick]")) {
+      ev.preventDefault(); gpPvStep(ev.key === "ArrowLeft" ? -1 : 1);
+    }
+  }, true);
+  /* 8 Dec 2026: a swipe on the photo preview counts once it has come to rest (a short quiet after the last scroll) */
+  document.addEventListener("scroll", function (ev) {
+    var t = ev.target;
+    if (!t || !t.hasAttribute || !t.hasAttribute("data-mkpvtrack")) return;
+    if (state.gpPvSet) { state.gpPvSet = false; return; }
+    clearTimeout(state.gpPvT);
+    state.gpPvT = setTimeout(function () { gpPvSettle(t); }, 140);
   }, true);
   document.addEventListener("pointerdown", function () { state.mkKeys = false; }, true);
   document.addEventListener("submit", function (ev) {
@@ -2774,7 +2935,7 @@
     /* the button said what's missing: it opens that section instead of sending */
     if (m.missing) {
       /* 7 Dec 2026 (Make rework): the step still to answer */
-      var key = !m.group ? "group" : m.group === "movie" ? (!m.vibe ? "vibe" : !m.look ? "look" : "song") : "song";
+      var key = !m.group ? "group" : m.group === "movie" ? (!m.vibe ? "vibe" : !m.look ? "look" : "song") : m.group === "lines" ? "photo" : "song";
       state.mkMsg = null; redrawMake();
       var el = document.querySelector('#edMake [data-mksec="' + key + '"]');
       if (el && el.scrollIntoView) el.scrollIntoView({ block: "center" });

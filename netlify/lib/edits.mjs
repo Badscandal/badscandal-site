@@ -231,20 +231,45 @@ export const noSongStyle = (key) => EDIT_STYLES.find((x) => x.key === key && x.n
 /* 7 Dec 2026 (Luke: "these are the photos for the br edits we should be able to select between them"): Girl Power's base
    video. The Mac lists the ones it has in its poll (gpPhotos: [{id, label, thumb}]: "base" = the original, "photo-1"...
    = a "Girl Power BR - Photo N.mp4" beside it). A job carries photo: "base" | "mix" (the Mac takes turns, never the
-   same photo twice in a row) | one of the ids the Mac listed. No photo = the original (old pages and jobs). */
+   same photo twice in a row) | one of the ids the Mac listed. No photo = the original (old pages and jobs).
+   8 Dec 2026 (Luke: "let's improve the UI for that photo switching"): photo may also be a list of 2-12 ids the Mac
+   listed ("Rotate between": the Mac takes turns through only those, never the same twice in a row; all of them = "mix").
+   And a sharper picture for Make's big preview: each photo in the poll may carry sig (a short hash of its ~360x640
+   preview); the poll answers gpPreviews {id: sig} = the previews HQ holds, and the Mac sends any other one on its own
+   (POST /api/edits/gp-preview: a poll is at most 64 KB). They are kept apart from the heartbeat (worker/gp-preview/<id>.json
+   + the index worker/gp-previews.json, so beat.json and the overview stay small) and Make reads them once from GET
+   /api/edits/gp-previews. */
 export const GP_PHOTO_RE = /^(base|photo-[a-z0-9][a-z0-9-]{0,29})$/;
 export const GP_PHOTO_MIX = "mix";
-export const GP_PHOTOS_MAX = 12, GP_THUMB_MAX = 12000;
+export const GP_PHOTOS_MAX = 12, GP_THUMB_MAX = 12000, GP_PREVIEW_MAX = 40000;
+export const GP_PREVIEWS = "worker/gp-previews.json";
+const GP_SIG_RE = /^[a-f0-9]{8,40}$/;
+const GP_JPEG_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 export function cleanGpPhotos(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
   for (const p of list) {
     if (!p || typeof p !== "object" || typeof p.id !== "string" || !GP_PHOTO_RE.test(p.id) || out.some((x) => x.id === p.id)) continue;
-    const thumb = typeof p.thumb === "string" && p.thumb.length <= GP_THUMB_MAX && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.thumb) ? p.thumb : "";
-    out.push({ id: p.id, label: cleanLine(p.label, 40) || (p.id === "base" ? "Original" : p.id), thumb });
+    const thumb = typeof p.thumb === "string" && p.thumb.length <= GP_THUMB_MAX && GP_JPEG_RE.test(p.thumb) ? p.thumb : "";
+    const x = { id: p.id, label: cleanLine(p.label, 40) || (p.id === "base" ? "Original" : p.id), thumb };
+    if (typeof p.sig === "string" && GP_SIG_RE.test(p.sig)) x.sig = p.sig; /* 8 Dec 2026: its preview's hash */
+    out.push(x);
     if (out.length >= GP_PHOTOS_MAX) break;
   }
   return out;
+}
+/* "Photo 1", "Photo 3" -> "Photos 1, 3"; with the original first: "Original, Photos 1, 3" */
+export function gpSetLabel(photos) {
+  const nums = [], other = [];
+  for (const p of photos) {
+    if (p.id === "base") continue;
+    const m = /^Photo (.+)$/.exec(p.label || "");
+    if (m) nums.push(m[1]); else other.push(p.label || p.id);
+  }
+  const parts = [];
+  if (photos.some((p) => p.id === "base")) parts.push((photos.find((p) => p.id === "base") || {}).label || "Original");
+  if (nums.length) parts.push((nums.length === 1 ? "Photo " : "Photos ") + nums.join(", "));
+  return [...parts, ...other].join(", ").slice(0, 80);
 }
 /* the job's photo, checked against what the Mac listed -> { photo, photoLabel } or {} (none asked) */
 function gpPhotoOf(b, opts) {
@@ -252,6 +277,18 @@ function gpPhotoOf(b, opts) {
   const listed = Array.isArray(opts.gpPhotos) ? opts.gpPhotos : [];
   if (b.photo === GP_PHOTO_MIX) return { photo: GP_PHOTO_MIX, photoLabel: "Mix" };
   if (b.photo === "base") return { photo: "base", photoLabel: (listed.find((p) => p.id === "base") || { label: "Original" }).label };
+  if (Array.isArray(b.photo)) {
+    /* 8 Dec 2026: Rotate between (2-12 of the listed photos, in the Mac's order; every one = Mix) */
+    if (b.photo.length > GP_PHOTOS_MAX) fail("Pick at most " + GP_PHOTOS_MAX + " photos to rotate between.");
+    const want = [...new Set(b.photo)];
+    if (want.some((id) => typeof id !== "string" || !GP_PHOTO_RE.test(id) || !listed.some((x) => x.id === id))) fail("One of those photos isn't on the Mac mini any more. Tick the photos again.");
+    const picked = listed.filter((x) => want.includes(x.id));
+    if (picked.length < 2) fail("Tick two or more photos to rotate between, or pick one photo.");
+    if (picked.length === listed.length) return { photo: GP_PHOTO_MIX, photoLabel: "Mix" };
+    /* the Mac mini from before 8 Dec 2026 reads a list as the original: only one that sends sigs knows lists */
+    if (!picked.every((x) => x.sig)) fail("The Mac mini needs its update before it can rotate between some photos. Tick them all, or pick one photo.");
+    return { photo: picked.map((x) => x.id), photoLabel: gpSetLabel(picked) };
+  }
   const p = typeof b.photo === "string" && GP_PHOTO_RE.test(b.photo) ? listed.find((x) => x.id === b.photo) : null;
   if (!p) fail("That photo isn't on the Mac mini any more. Pick another photo (or Original).");
   return { photo: p.id, photoLabel: p.label };
@@ -576,6 +613,7 @@ export function jobWords(j, o) {
    Everything) aren't said; a job from before 26 Nov has neither. */
 export function gpPhotoWords(id, label) {
   if (!id) return "";
+  if (Array.isArray(id)) return (String(label || id.length + " photos").slice(0, 80) + " in turn"); /* 8 Dec 2026 */
   if (id === GP_PHOTO_MIX) return "Mix of photos";
   if (id === "base") return "Original photo";
   return String(label || id.replace(/^photo-/, "Photo ")).slice(0, 40);
@@ -863,7 +901,9 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
   const worker = typeof b.worker === "string" ? b.worker : "";
   if (!WORKER_RE.test(worker)) fail("Which worker?");
   const iso = new Date(now).toISOString();
-  await store.setJSON(BEAT, cleanBeat(b, worker, now));
+  const beat = cleanBeat(b, worker, now);
+  const gpPreviews = await keepGpPreviews(store, beat).catch(() => ({})); /* 8 Dec 2026: Make's sharper photo previews */
+  await store.setJSON(BEAT, beat);
   if (b.sweep === true) await sweepQueue(store);
   let job = null, resume = false;
   /* 1. its own unfinished job comes back (even when it says it isn't free); finished or missing ones leave held.
@@ -932,7 +972,54 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
     if (stopping(j)) { if (j.worker === worker) cancel.push(id); break; }
   }
   const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
-  return { ok: true, mode, job: forWorker(job), resume, cancel, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now };
+  return { ok: true, mode, job: forWorker(job), resume, cancel, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now, gpPreviews };
+}
+/* 8 Dec 2026: which photos HQ holds a preview for, as the Mac lists them now: each photo whose sig matches the index
+   (worker/gp-previews.json {id: sig}) gets big = that sig (the page's cue to read GET gp-previews). One small read,
+   only when the Mac sends sigs; a read that fails says "none" (the Mac sends them again). -> {id: sig} for the answer. */
+async function keepGpPreviews(store, beat) {
+  const list = beat.gpPhotos;
+  if (!list.some((p) => p.sig)) return {};
+  const idx = (await store.get(GP_PREVIEWS, { type: "json" }).catch(() => null)) || {};
+  const out = {};
+  for (const p of list) if (p.sig && idx[p.id] === p.sig) { p.big = p.sig; out[p.id] = p.sig; }
+  return out;
+}
+const gpPreviewKey = (id) => "worker/gp-preview/" + id + ".json";
+/* POST /api/edits/gp-preview (the worker's key) {id, sig, preview}: one photo's ~360x640 JPEG for Make's big preview,
+   sent apart from the poll (a poll is at most 64 KB) and only when the poll's gpPreviews says HQ hasn't got that sig.
+   The photo must be in the Mac's last poll with that sig. Photos no longer listed lose theirs. -> {ok, gpPreviews} */
+export async function putGpPreview(store, body) {
+  const b = body && typeof body === "object" ? body : {};
+  if (typeof b.id !== "string" || !GP_PHOTO_RE.test(b.id)) fail("Which photo?");
+  if (typeof b.sig !== "string" || !GP_SIG_RE.test(b.sig)) fail("Which version of the photo (sig)?");
+  if (typeof b.preview !== "string" || b.preview.length > GP_PREVIEW_MAX || !GP_JPEG_RE.test(b.preview)) fail("The preview must be a JPEG data URL of at most " + GP_PREVIEW_MAX + " characters.");
+  const beat = await readOrFail(store, BEAT);
+  const list = beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos : [];
+  if (!list.some((p) => p.id === b.id && p.sig === b.sig)) fail("That photo isn't in the Mac mini's last poll (or has changed since).", 409, "gone");
+  await store.setJSON(gpPreviewKey(b.id), { sig: b.sig, preview: b.preview });
+  let gone = [];
+  const idx = await mutate(store, GP_PREVIEWS, null, (d) => {
+    const x = d && typeof d === "object" && !Array.isArray(d) ? d : {};
+    const next = {};
+    for (const p of list) if (p.id === b.id) next[p.id] = b.sig; else if (typeof x[p.id] === "string") next[p.id] = x[p.id];
+    gone = Object.keys(x).filter((k) => !(k in next) && GP_PHOTO_RE.test(k));
+    return { replace: next, value: next };
+  });
+  for (const k of gone) await store.delete(gpPreviewKey(k)).catch(() => {});
+  return { ok: true, gpPreviews: idx };
+}
+/* GET /api/edits/gp-previews (Luke's): {previews: {id: data URL}} for the photos the Mac lists now, at their sig */
+export async function gpPreviews(store) {
+  const beat = await store.get(BEAT, { type: "json" }).catch(() => null);
+  const list = beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos.filter((p) => p && p.sig && GP_PHOTO_RE.test(String(p.id))) : [];
+  if (!list.length) return { previews: {} };
+  const idx = (await store.get(GP_PREVIEWS, { type: "json" }).catch(() => null)) || {};
+  const want = list.filter((p) => idx[p.id] === p.sig);
+  const got = await Promise.all(want.map((p) => store.get(gpPreviewKey(p.id), { type: "json" }).catch(() => null)));
+  const previews = {};
+  want.forEach((p, i) => { const g = got[i]; if (g && g.sig === p.sig && typeof g.preview === "string" && GP_JPEG_RE.test(g.preview)) previews[p.id] = g.preview; });
+  return { previews };
 }
 /* an idle poll (free, no job) from the worker of a job cancelled this long ago counts as its ack */
 export const STOP_GRACE_MS = 2 * 60 * 1000;
