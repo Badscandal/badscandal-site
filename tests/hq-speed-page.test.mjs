@@ -365,7 +365,16 @@ test("a preview is a <video> with no address of its own (preload none, the addre
   assert.equal(io.seen.length, 6, "each card is watched");
   /* two cards come on screen (half of each or more), one is only peeking in */
   io.cb([{ target: vids[0], isIntersecting: true, intersectionRatio: 0.9 }, { target: vids[1], isIntersecting: true, intersectionRatio: 0.5 }, { target: vids[2], isIntersecting: true, intersectionRatio: 0.2 }, { target: vids[3], isIntersecting: false, intersectionRatio: 0 }]);
+  /* 8 Dec 2026 (preview speed; intended change): one at a time, top to bottom. The second card starts when the first has
+     its first frame (it was both at once, so the first frame waited behind the second's download). */
+  assert.deepEqual(vids.map((v) => v.src), ["/api/edits/preview/prev0", "", "", "", "", ""]);
+  vids[0].readyState = 2; vids[0].on.loadeddata.forEach((f) => f());
   assert.deepEqual(vids.map((v) => v.src), ["/api/edits/preview/prev0", "/api/edits/preview/prev1", "", "", "", ""]);
+  assert.deepEqual([vids[0].preload, vids[1].preload], ["auto", "auto"]);
+  /* once both can play on, the card just below gets its first bytes only; nothing further down */
+  vids[0].readyState = 4; vids[1].readyState = 4; vids[1].on.loadeddata.forEach((f) => f());
+  assert.deepEqual(vids.map((v) => v.src), ["/api/edits/preview/prev0", "/api/edits/preview/prev1", "/api/edits/preview/prev2", "", "", ""]);
+  assert.equal(vids[2].preload, "metadata");
 });
 
 test("a card on screen while the Edits side is NOT shown fetches nothing: the Farm side, another workspace, the page behind another tab", async () => {

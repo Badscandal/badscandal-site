@@ -245,6 +245,12 @@ export const GP_PHOTOS_MAX = 12, GP_THUMB_MAX = 12000, GP_PREVIEW_MAX = 40000;
 export const GP_PREVIEWS = "worker/gp-previews.json";
 const GP_SIG_RE = /^[a-f0-9]{8,40}$/;
 const GP_JPEG_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+/* 8 Dec 2026 (Luke: "let's try to get all the previews to load quicker"): a review card's poster, the preview's first
+   frame as a small JPEG (~180x320) the Mac sends with the edit (jobs.py edit_poster), so the card shows a picture the
+   moment the list lands instead of black until the video's first bytes come in. Optional: an edit without one (every
+   edit made before this) shows the video when it loads, as before. */
+export const POSTER_MAX = 12000;
+export function cleanPoster(v) { return typeof v === "string" && v.length <= POSTER_MAX && GP_JPEG_RE.test(v) ? v : ""; }
 export function cleanGpPhotos(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
@@ -769,6 +775,8 @@ export async function workerUpdate(store, body, now) {
   for (const e of (Array.isArray(b.edits) ? b.edits : []).slice(0, 60)) {
     if (!e || !NAME_RE.test(String(e.name || "")) || !FILE_ID_RE.test(String(e.file || ""))) continue;
     const rec = { name: e.name, file: e.file, preview: FILE_ID_RE.test(String(e.preview || "")) ? e.preview : "", job: String(b.job || "").slice(0, 40), recipe: cleanRecipe(e.recipe), at };
+    const poster = cleanPoster(e.poster);
+    if (poster) rec.poster = poster;
     await store.setJSON("edit/" + e.name + ".json", rec);
     saved.push(e.name);
   }
@@ -1244,7 +1252,7 @@ export async function reviewList(store, drv, rootId, now, { maxReads = 12 } = {}
     try { recipes[i] = cleanRecipe(await drv.readJSON(items[i].json.id)); await store.setJSON("recipe/" + items[i].id + ".json", recipes[i]); } catch { recipes[i] = null; }
   }));
   /* 5 Dec 2026 (style banks): the job it came from (the recipe's, else what the worker told), so Review can name its style */
-  items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); it.job = String((recipes[i] && recipes[i].job) || (told[i] && told[i].job) || "").slice(0, 40); it.genre = reviewGenre(recipes[i]); it.group = groupOfStyle(recipes[i] && recipes[i].style); });  // 7 Dec 2026: + its group (Make rework)
+  items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); it.job = String((recipes[i] && recipes[i].job) || (told[i] && told[i].job) || "").slice(0, 40); it.genre = reviewGenre(recipes[i]); it.group = groupOfStyle(recipes[i] && recipes[i].style); const pst = cleanPoster(told[i] && told[i].poster); if (pst) it.poster = pst; });  // 7 Dec 2026: + its group (Make rework)
   await saved;
   return { items, folder };
 }
