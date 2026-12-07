@@ -167,7 +167,10 @@ test("every job carries the song's moods and an empty notes list (old bodies too
   const store = memoryDesk();
   /* 5 Dec 2026 (style banks): the old body can't come through the route any more (no style: 400), so its job is made
      the way the route made it: E.validateJob (unchanged), then E.createJob */
-  assert.equal((await make(store, { song: "loveyou", styles: ["movie-dialogue"], tone: "" })).s, 400);
+  /* 7 Dec 2026 (Make rework): intended change, the old body comes through the route again (no style needed): 200 */
+  const viaRoute = await make(store, { song: "loveyou", styles: ["movie-dialogue"], tone: "" });
+  assert.equal(viaRoute.s, 200, viaRoute.text);
+  assert.deepEqual((await store.get("jobs/" + viaRoute.j.job.id + ".json", { type: "json" })).songMoods, ["sexy"]);
   const mix = { j: { job: await E.createJob(store, E.validateJob({ song: "loveyou", styles: ["movie-dialogue"], tone: "", n: 2 }, SONGS).job, NOW, null, { mac: true }) } };
   const saved = await store.get("jobs/" + mix.j.job.id + ".json", { type: "json" });
   assert.equal(saved.tone, "");
@@ -190,8 +193,12 @@ test("Make: Love You + Heartbreak is 400 and nothing is saved, by the new body a
   /* 7 Dec 2026: intended, a Dialogue scene style says Luke's rule */
   assert.equal(a.s, 400); assert.deepEqual(a.j, { error: "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)." });
   assert.throws(() => E.validateJob({ song: "loveyou", styles: ["movie-dialogue"], tone: "heartbreak", n: 2 }, SONGS), /^EditsError: Love you is sensual or sexy only, not heartbreak\.$/);
+  /* 7 Dec 2026 (Make rework): intended change, the old body is checked by the route itself now (no style needed) */
   const b = await make(store, { song: "loveyou", styles: ["movie-dialogue"], tone: "heartbreak" });
-  assert.equal(b.s, 400); assert.deepEqual(b.j, { error: "Pick which style you're filling first. (Reload HQ if you don't see the choice.)" });
+  assert.equal(b.s, 400); assert.deepEqual(b.j, { error: "Love you is sensual or sexy only, not heartbreak." });
+  /* and the new Make's body (a vibe): Heartbreak on Love You is refused with the same rule */
+  const c = await make(store, { vibe: "heartbreak", editStyle: "dialogue", styles: ["movie-dialogue"], song: "loveyou" });
+  assert.equal(c.s, 400); assert.deepEqual(c.j, { error: "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)." });
   assert.deepEqual([...store._map.keys()].filter((k) => k !== "banks/presets.json"), []);
   const L = { preset: await styled(store, { mood: "heartbreak", genre: "romance", editStyle: "lyric", styles: ["movie-lyric"], caption: "lyrics" }), song: "touchme", n: 5 };
   const early = await make(store, L);
@@ -338,83 +345,82 @@ function page() {
 }
 const OV = () => ({ mode: "mac", drive: { ok: true }, songs: [{ slug: "loveyou", title: "Love You" }, { slug: "medaseubody", title: "Me Dá Seu Body" }, { slug: "touchme", title: "Touch Me" }],
   moods: M.MOODS, songMoods: M.SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, models: E.MODELS, langs: E.LANGS, maxEdits: 50,
+  vibes: E.VIBES, looks: E.LOOKS, captionMax: E.CAPTION_MAX, /* 7 Dec 2026 (Make rework): the overview's new lists */
   worker: { online: true, styles: ["dialogue"], library: { romance: { films: 14, freeTonight: 12 }, drama: { films: 6, freeTonight: 3 } } }, jobs: [] });
 
-test("page: Make asks Mood first, then Song, Genre, Edit style, its options, How many, Made by; the Make bar names what's missing", () => {
+/* 7 Dec 2026 (Make rework): intended change, the old Mood -> Song -> Genre -> Edit style page is gone. Luke: "movie edits
+   grouped into one", "remove all the yellow warnings at the top (they already show on the card)". Make asks what you're
+   making (three cards), then Movie edits asks Vibe, Look, Couple only, Song, How many, Made by, Language. Anything that
+   can't be picked stays on screen, grey, with its reason ON its card; a cleared choice is said in its own section. */
+test("page: Make asks what you're making first (three cards), then Vibe, Look, Song, How many, Made by, Language; the Make bar names what's missing", () => {
   const { E: P } = page();
-  const html = P.makeHtml(OV(), {});
+  const first = P.makeHtml(OV(), {});
+  assert.match(first, /data-mksec="group"/);
+  assert.doesNotMatch(first, /data-mksec="vibe"/);
+  assert.match(first, />Pick what to make</);
+  for (const g of ["Movie edits", "Bad girl", "Girl Power \\(BR\\)"]) assert.match(first, new RegExp("<b>" + g + "</b>"));
+  /* the Mac here can't make Bad girl or Girl Power (BR): grey with the reason on the card, never a banner */
+  assert.match(first, /data-mkwhy="group:stock"><b>Bad girl<\/b><small class="edwhy">The Mac mini can&#39;t make it yet</);
+  assert.doesNotMatch(first, /class="ednote edwarn"/, "no warning line when nothing blocks Make");
+  const html = P.makeHtml(OV(), { group: "movie" });
   const at = (k) => html.indexOf('data-mksec="' + k + '"');
-  const order = ["mood", "song", "genre", "style", "n", "model"].map(at);
+  const order = ["group", "vibe", "look", "song", "n", "model", "lang"].map(at);
   assert.ok(order.every((x) => x >= 0), JSON.stringify(order));
-  assert.deepEqual(order.slice().sort((a, b) => a - b), order, "Mood before Song before Genre before Style");
-  assert.match(html, /class="edbar"/);
-  assert.match(html, />Pick a mood</);
+  assert.deepEqual(order.slice().sort((a, b) => a - b), order, "in Luke's order");
+  assert.match(html, />Pick a vibe</);
   assert.doesNotMatch(html, /<select name="song"/, "songs are cards, not a dropdown");
-  assert.doesNotMatch(html, /Mix/, "no Mix tile");
-  assert.doesNotMatch(html, /TV shows|Comedy/);
-  for (const m of ["Sensual", "Sexy", "Heartbreak"]) assert.match(html, new RegExp(">" + m + "<"));
+  assert.doesNotMatch(html, /radio\("mood"|name="mood"|name="genre"/);
+  for (const v of ["Romance", "Heartbreak", "Drama", "Bad ass"]) assert.match(html, new RegExp("<b>" + v + "</b>"));
+  for (const l of ["Subtitle card", "Full screen", "Retro film", "Song only", "Flow edit 16:9", "Mix"]) assert.match(html, new RegExp("<b>" + l + "</b>"));
 });
 
-test("page: a song that doesn't fit the mood stays visible but grey with its reason; one fitting song is picked for you", () => {
+test("page: a look that can't be made is grey with its reason (the Mac's word, or not made for the vibe); Mix needs two that fit", () => {
   const { E: P } = page();
-  /* (Touch Me is picked for you and its section folds; opened again, the grey songs say why) */
-  assert.match(P.makeHtml(OV(), { mood: "heartbreak" }), /data-mkopen="song"[^>]*>[\s\S]*?<b>Touch Me<\/b>/);
-  const html = P.makeHtml(OV(), { mood: "heartbreak", open: "song" });
-  assert.match(html, /aria-disabled="true"[^>]*data-mkwhy="loveyou"|data-mkwhy="loveyou"[^>]*aria-disabled="true"/);
-  assert.match(html, /Love You · sensual or sexy only/);
-  assert.match(html, /Me Dá Seu Body · no moods set yet/);
-  const m = P.makeModel(OV(), { mood: "heartbreak" });
+  const why = (ov, vibe) => Object.fromEntries(P.makeModel(ov, { group: "movie", vibe }).looks.map((l) => [l.key, l.why]));
+  assert.deepEqual(why(OV(), "heartbreak"), { dialogue: "", glow: "", retro: "The Mac mini can't make it yet", lyric: "The Mac mini can't make it yet", flow: "The Mac mini can't make it yet", mix: "" });
+  const ov = OV(); ov.worker.styles = ["dialogue", "lyric", "flow", "retro"];
+  assert.deepEqual(why(ov, "badass"), { dialogue: "", glow: "", retro: "", lyric: "Not made for Bad ass", flow: "", mix: "" });
+  const html = P.makeHtml(ov, { group: "movie", vibe: "badass" });
+  assert.match(html, /data-mkwhy="look:lyric"><b>Song only<\/b><small class="edwhy">Not made for Bad ass<\/small>/);
+  /* before a vibe is picked the looks aren't greyed (the reason depends on the vibe) and can't be picked yet */
+  assert.equal(P.makeModel(ov, { group: "movie", look: "dialogue" }).look, "");
+  /* a Mac that makes only one look: Mix can't take turns */
+  const one = OV(); one.worker.styles = []; one.editStyles = E.EDIT_STYLES.map((e) => e.key === "dialogue" ? e : { ...e, needsWorker: "never" });
+  one.looks = E.LOOKS.filter((l) => l.key !== "glow");
+  const mix = P.makeModel(one, { group: "movie", vibe: "heartbreak" }).looks.find((l) => l.key === "mix");
+  assert.deepEqual([mix.ok, mix.why], [false, "Fewer than two looks fit Heartbreak"]);
+});
+
+test("page: a song that doesn't fit the vibe and look stays visible but grey with its reason; one fitting song is picked for you", () => {
+  const { E: P } = page();
+  const mk = { group: "movie", vibe: "heartbreak", look: "dialogue" };
+  const m = P.makeModel(OV(), mk);
   assert.equal(m.song, "touchme", "only Touch Me fits Heartbreak: picked");
-  assert.deepEqual(m.songs.map((s) => [s.slug, s.ok]), [["loveyou", false], ["medaseubody", false], ["touchme", true]]);
-  const sexy = P.makeModel(OV(), { mood: "sexy" });
-  assert.equal(sexy.song, "loveyou");
-  const sens = P.makeModel(OV(), { mood: "sensual" });
-  assert.equal(sens.song, "", "two fit Sensual: Luke picks");
-  assert.equal(sens.missing, "Pick a song");
-  /* a mood no Make-able song allows isn't shown */
-  const ov = OV(); ov.songs = [{ slug: "touchme", title: "Touch Me" }];
-  assert.deepEqual(P.makeModel(ov, {}).moods.map((x) => x.key), ["sensual", "heartbreak"]);
-});
-
-test("page: changing the mood clears a song that no longer fits and says so in amber (a swap to the only fit is said, never silent)", () => {
-  const { E: P } = page();
-  /* exactly one other song fits: it is picked and the amber line says so (review, 3 Dec 2026: it said "pick a song") */
-  const mk = { mood: "sexy", song: "loveyou", genre: "romance", style: "dialogue" };
-  P.pick(OV(), mk, "mood", "heartbreak");
-  assert.equal(mk.song, "touchme");
-  assert.equal(mk.warn, "Love You doesn't fit Heartbreak, so Touch Me is picked");
-  assert.equal(P.makeModel(OV(), mk).song, "touchme");
-  /* the song and the style both go: both reasons are said */
-  const ov = OV(); ov.worker.styles = ["dialogue", "lyric"];
-  const both = { mood: "heartbreak", song: "touchme", genre: "romance", style: "lyric" };
-  P.pick(ov, both, "mood", "sexy");
-  assert.equal(both.song, "loveyou"); assert.equal(both.style, "");
-  assert.equal(both.warn, "Touch Me doesn't fit Sexy, so Love You is picked. Song only isn't made for a sexy mood, pick a style");
-  /* two songs fit the new mood: cleared, Luke picks */
-  const two = OV(); two.songMoods = { ...M.SONG_MOODS, medaseubody: ["sexy"] };
-  const mk2 = { mood: "heartbreak", song: "touchme" };
-  P.pick(two, mk2, "mood", "sexy");
-  assert.equal(mk2.song, "");
-  assert.equal(mk2.warn, "Touch Me doesn't fit Sexy, pick a song");
-});
-
-test("page (a11y): arrow keys in a choice group pick without folding it; an opened answered section has a close toggle (aria-expanded true)", () => {
-  const { E: P } = page();
-  /* by keys: the section stays open, so the next arrow press moves on */
-  const mk = {};
-  P.choose(OV(), mk, "mood", "sexy", true);
-  assert.equal(mk.mood, "sexy"); assert.equal(mk.open, "mood");
+  assert.deepEqual(m.songs.map((x) => [x.slug, x.ok]), [["loveyou", false], ["medaseubody", false], ["touchme", true]]);
   const html = P.makeHtml(OV(), mk);
-  assert.match(html, /data-mksec="mood"><fieldset><legend[^>]*><button type="button" class="edsechead" data-mkopen="mood" aria-expanded="true"/);
-  assert.match(html, /name="mood" value="heartbreak"/, "the other moods are still there");
-  /* by tap: it folds as before */
-  const tapped = {};
-  P.choose(OV(), tapped, "mood", "sexy", false);
-  assert.equal(tapped.open, "");
-  assert.match(P.makeHtml(OV(), tapped), /data-mkopen="mood" aria-expanded="false"/);
-  /* How many: a steady live region says the count (the redrawn <output> is not live) */
-  const n = P.makeHtml(OV(), { mood: "sexy" });
-  assert.doesNotMatch(n, /<output[^>]*aria-live="polite"/);
+  assert.match(html, /data-mkwhy="song:loveyou"><b>Love You<\/b><span class="edwhy">Love You · Dialogue scenes use Touch Me for Sensual and Heartbreak \(Luke&#39;s rule\)/);
+  assert.match(html, /Me Dá Seu Body · no moods set yet/);
+  assert.equal(P.makeModel(OV(), { group: "movie", vibe: "badass", look: "dialogue" }).song, "loveyou", "Bad ass (sexy): Love You");
+  /* no look yet: the songs are shown but not offered */
+  assert.equal(P.makeModel(OV(), { group: "movie", vibe: "heartbreak" }).missing, "Pick a look");
+  assert.equal(P.makeModel(OV(), { group: "movie", vibe: "heartbreak", look: "dialogue" }).missing, "");
+});
+
+test("page: a new vibe clears a look or song that no longer fits, and says so in that section (never at the top)", () => {
+  const { E: P } = page();
+  const ov = OV(); ov.worker.styles = ["dialogue", "lyric"];
+  const mk = { group: "movie", vibe: "heartbreak", look: "lyric", song: "touchme" };
+  P.pick(ov, mk, "vibe", "badass");
+  assert.equal(mk.look, "");
+  assert.deepEqual(JSON.parse(JSON.stringify(mk.note)), { sec: "look", text: "Song only: not made for bad ass. Pick another look." });
+  const html = P.makeHtml(ov, mk);
+  assert.ok(html.indexOf("mknote") > html.indexOf('data-mksec="look"'), "the note sits in the Look section");
+  assert.ok(html.indexOf("mknote") < html.indexOf('data-mksec="song"'));
+  /* the song swaps to the only fit, and that is said too */
+  const mk2 = { group: "movie", vibe: "badass", look: "dialogue", song: "loveyou" };
+  P.pick(OV(), mk2, "vibe", "heartbreak");
+  assert.equal(mk2.song, "touchme");
+  assert.deepEqual(JSON.parse(JSON.stringify(mk2.note)), { sec: "song", text: "Love You doesn't fit this, so Touch Me is picked." });
 });
 
 test("page (a11y): after a redraw the focus goes back to the same control, buttons with no name included", () => {
@@ -429,9 +435,9 @@ test("page (a11y): after a redraw the focus goes back to the same control, butto
   assert.equal(P.focusKey(el({}, { name: "mood", type: "radio", value: "sexy" })), '[name="mood"][value="sexy"]');
   assert.equal(P.focusKey(el({}, { name: "couple", type: "checkbox" })), '[name="couple"]');
   assert.equal(P.focusKey(el({})), "");
-  /* the open-section toggle is drawn under the same selector, folded or open */
-  assert.match(P.makeHtml(OV(), { mood: "sexy" }), /data-mkopen="mood"/);
-  assert.match(P.makeHtml(OV(), { mood: "sexy", open: "mood" }), /data-mkopen="mood"/);
+  /* 7 Dec 2026 (Make rework): every step is always open now (no fold toggle); a grey card says why under its own key */
+  assert.match(P.makeHtml(OV(), { group: "movie", vibe: "heartbreak" }), /data-mkwhy="look:retro"/);
+  assert.doesNotMatch(P.makeHtml(OV(), { group: "movie" }), /data-mkopen=/);
 });
 
 test("css: the Make bar sits on the bottom edge in the Farm workspace (no tab bar there); 44 px pills; amber readable in light mode", () => {
@@ -453,58 +459,44 @@ test("css: the Make bar sits on the bottom edge in the Farm workspace (no tab ba
   assert.match(css, /#workspace \.edchip\.on \.edleft\{color:var\(--warn\)\}/);
 });
 
-test("page: genre chips show films left tonight when fewer than twice How many; Song only says Coming soon until the Mac can make it, and isn't offered with Sexy", () => {
-  const { E: P } = page();
-  const html = P.makeHtml(OV(), { mood: "heartbreak", song: "touchme", n: 5 });
-  assert.match(html, /3 films left tonight/);
-  assert.doesNotMatch(html, /12 films left tonight/);
-  const st = P.makeHtml(OV(), { mood: "heartbreak", song: "touchme", genre: "drama" });
-  assert.match(st, /Dialogue scene/);
-  assert.match(st, /Song only · lyric captions[\s\S]{0,400}Coming soon/);
-  const m = P.makeModel(OV(), { mood: "heartbreak", song: "touchme", genre: "drama" });
-  assert.deepEqual(m.styles.map((s) => [s.key, s.ok]), [["dialogue", true], ["lyric", false], ["flow", false]]);
-  assert.match(st, /Flow edit · slow motion[\s\S]{0,400}Coming soon/);
-  const ov = OV(); ov.worker.styles = ["dialogue", "lyric"];
-  assert.deepEqual(P.makeModel(ov, { mood: "heartbreak", song: "touchme", genre: "drama" }).styles.map((s) => s.ok), [true, true, false]);
-  ov.worker.styles = ["dialogue", "lyric", "flow"];
-  assert.deepEqual(P.makeModel(ov, { mood: "heartbreak", song: "touchme", genre: "drama" }).styles.map((s) => s.ok), [true, true, true]);
-  ov.worker.styles = ["dialogue", "lyric"];
-  const sexy = P.makeModel(ov, { mood: "sexy", song: "loveyou", genre: "romance" });
-  assert.equal(sexy.styles.find((s) => s.key === "lyric").ok, false);
-  assert.match(sexy.styles.find((s) => s.key === "lyric").why, /sexy/);
-});
-
-test("page: the style's options (Look for Dialogue scene, Captions for Song only, Couple only for both); the body sent; the summary", () => {
+/* 7 Dec 2026 (Make rework): intended change, the body is {vibe, look or editStyle + styles, song, couple, n, lang, model};
+   the server maps the vibe to mood and genre. Mix sends look "mix" and the server makes one job per edit style. */
+test("page: the body sent for one look and for Mix; both pass the server's own checks; the summary", () => {
   const { E: P } = page();
   const ov = OV(); ov.worker.styles = ["dialogue", "lyric"];
-  const dia = P.makeHtml(ov, { mood: "sexy", song: "loveyou", genre: "romance", style: "dialogue" }); /* 7 Dec 2026: intended, Sexy (Luke's rule) */
-  assert.match(dia, /name="look"/); assert.doesNotMatch(dia, /name="caption"/); assert.match(dia, /name="couple"/);
-  const lyr = P.makeHtml(ov, { mood: "heartbreak", song: "touchme", genre: "drama", style: "lyric" });
-  assert.match(lyr, /name="caption"/); assert.doesNotMatch(lyr, /name="look"/); assert.match(lyr, /name="couple"/);
-  const mk = { mood: "heartbreak", song: "touchme", genre: "drama", style: "lyric", caption: "line", couple: false, n: 5, model: "fable5" };
+  const mk = { group: "movie", vibe: "heartbreak", look: "lyric", song: "touchme", couple: false, n: 5, model: "fable5" };
   const m = P.makeModel(ov, mk);
   assert.equal(m.missing, "");
-  assert.equal(m.summary, "5 · Touch Me · Heartbreak · Drama · Song only · One line");
-  const body = P.makeBody(ov, mk);
-  assert.deepEqual(JSON.parse(JSON.stringify(body)), { song: "touchme", mood: "heartbreak", genre: "drama", editStyle: "lyric", caption: "line", couple: false, n: 5, lang: "en", model: "fable5", styles: ["movie-lyric"], seconds: 31, tone: "heartbreak", footage: "all" });
-  const d = P.makeBody(ov, { mood: "sexy", song: "loveyou", genre: "romance", style: "dialogue", look: "both" });
-  assert.deepEqual(JSON.parse(JSON.stringify(d.styles)), ["movie-dialogue", "movie-glow"]);
-  assert.equal(d.look, "both"); assert.equal("caption" in d, false); assert.equal(d.couple, true); assert.equal(d.n, 10);
-  /* every answer the server checks is checked again there: the page is never the only guard */
-  assert.doesNotThrow(() => E.validateJob(body, SONGS, LYRIC_OK));
-  assert.doesNotThrow(() => E.validateJob(d, SONGS));
+  assert.equal(m.summary, "5 · Heartbreak · Song only · Touch Me");
+  assert.equal(m.coupleShown, true);
+  const body = JSON.parse(JSON.stringify(P.makeBody(ov, mk)));
+  assert.deepEqual(body, { vibe: "heartbreak", song: "touchme", couple: false, n: 5, lang: "en", model: "fable5", editStyle: "lyric", styles: ["movie-lyric"] });
+  const one = E.validateJobs(body, SONGS, LYRIC_OK).jobs;
+  assert.deepEqual(one.map((j) => [j.mood, j.genre, j.editStyle, j.n, j.couple]), [["heartbreak", "romance", "lyric", 5, false]]);
+  /* Mix: Subtitle card, Full screen and Song only fit Heartbreak on this Mac; the server splits it by edit style */
+  const mix = { group: "movie", vibe: "heartbreak", look: "mix", song: "touchme", n: 6 };
+  assert.deepEqual(P.makeModel(ov, mix).mix.map((l) => l.key), ["dialogue", "glow", "lyric"]);
+  const mb = JSON.parse(JSON.stringify(P.makeBody(ov, mix)));
+  assert.deepEqual(mb, { vibe: "heartbreak", song: "touchme", couple: true, n: 6, lang: "en", model: "opus5", look: "mix" });
+  const jobs = E.validateJobs(mb, SONGS, LYRIC_OK).jobs;
+  assert.deepEqual(jobs.map((j) => [j.editStyle, j.styles.join("+"), j.n]), [["dialogue", "movie-dialogue+movie-glow", 4], ["lyric", "movie-lyric", 2]]);
+  /* Flow takes no Couple only: the step isn't shown for it */
+  const fl = OV(); fl.worker.styles = ["dialogue", "flow"];
+  assert.equal(P.makeModel(fl, { group: "movie", vibe: "drama", look: "flow" }).coupleShown, false);
+  assert.doesNotMatch(P.makeHtml(fl, { group: "movie", vibe: "drama", look: "flow" }), /data-mksec="couple"/);
 });
 
-test("page: 'Same as last time' fills what still fits and drops what doesn't, with the amber line", () => {
+test("page: 'Same as last time' fills what still fits and drops what doesn't", () => {
   const { E: P } = page();
-  const mk = P.fromLast(OV(), { mood: "heartbreak", song: "loveyou", genre: "romance", style: "lyric", caption: "lyrics", n: 7, model: "opus5" });
-  assert.equal(mk.mood, "heartbreak");
-  assert.equal(mk.song, "", "Love You doesn't fit Heartbreak any more");
-  assert.equal(mk.style, "", "Song only isn't ready on this Mac");
+  const mk = P.fromLast(OV(), { group: "movie", vibe: "heartbreak", look: "lyric", song: "loveyou", n: 7, model: "opus5" });
+  assert.equal(mk.group, "movie");
+  assert.equal(mk.vibe, "heartbreak");
+  assert.equal(mk.look, "", "Song only isn't ready on this Mac");
   assert.equal(mk.n, 7);
-  assert.match(mk.warn, /Love You doesn't fit Heartbreak/);
-  assert.equal(P.fromLast(OV(), { mood: "happy", n: 999 }).mood, "");
-  assert.equal(P.fromLast(OV(), { mood: "happy", n: 999 }).n, 50);
+  const kept = P.fromLast(OV(), { group: "movie", vibe: "heartbreak", look: "dialogue", song: "loveyou" });
+  assert.equal(kept.song, "touchme", "Love You doesn't fit Heartbreak: the only fit is picked");
+  assert.equal(P.fromLast(OV(), { group: "flow", n: 999 }).group, "");
+  assert.equal(P.fromLast(OV(), { group: "flow", n: 999 }).n, 50);
 });
 
 test("page: the Jobs card shows notes as a red or amber badge with its words (red first), with an accessible name", () => {

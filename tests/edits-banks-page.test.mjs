@@ -46,14 +46,18 @@ function page({ ls = {}, sample = false, answer, els } = {}) {
 }
 const OV = () => ({ ...Sample.sampleOverview(NOW), drive: { ok: true }, mode: "mac",
   songs: [{ slug: "loveyou", title: "Love You" }, { slug: "medaseubody", title: "Me Dá Seu Body" }, { slug: "touchme", title: "Touch Me" }],
-  moods: M.MOODS, songMoods: M.SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, models: E.MODELS, langs: E.LANGS, maxEdits: 50 });
+  moods: M.MOODS, songMoods: M.SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, models: E.MODELS, langs: E.LANGS, maxEdits: 50,
+  vibes: E.VIBES, looks: E.LOOKS }); /* 7 Dec 2026 (Make rework) */
 const POSTS = () => clone(Sample.samplePosts(NOW));
 
 /* ---------- P1: tabs, low stock, the remembered tab ---------- */
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change. The six tabs are the Farm's bar (hq.html #farmNav: Today · Review ·
    Post · Make · Pages; tests/edits.test.mjs); Post's parts carry the counts: Ready 10, Waiting 7 in red (3 overdue). The
    low-stock line is on Make and Post › Ready only. */
-test("Post: Ready · Waiting · Done with their counts (overdue is a red dot on Waiting's number); each low style says so with Make more, on Make only", () => {
+/* 7 Dec 2026 (Make rework): intended change. Ready counts every group's edits (10 + 2 + 1); the low-stock line is no
+   longer drawn at the top of any area (Luke: "remove all the yellow warnings at the top (they already show on the
+   card)"): a low group says "low" on its bank in Post › Ready and on its card in Make. */
+test("Post: Ready · Waiting · Done with their counts (overdue is a red dot on Waiting's number); no low-stock line at the top of any area", () => {
   const { P } = page();
   P.readyHtml(POSTS());
   P.trackingHtml(clone(Sample.sampleTracking(NOW)));
@@ -61,22 +65,19 @@ test("Post: Ready · Waiting · Done with their counts (overdue is a red dot on 
   const top = P.topHtml();
   assert.match(top, /<h1>Post<\/h1>/);
   assert.deepEqual([...top.matchAll(/data-fpost="([a-z]+)"/g)].map((m) => m[1]), ["ready", "waiting", "done"]);
-  assert.match(top, /data-fpost="ready" aria-selected="true">Ready <span class="fmcount fmb-neu">10<\/span>/, "7 + 2 + 1 unsorted ready");
+  assert.match(top, /data-fpost="ready" aria-selected="true">Ready <span class="fmcount fmb-neu">13<\/span>/, "10 movie + 2 Bad girl + 1 Girl Power (BR)");
   const red = Sample.sampleTracking(NOW).counts.missing;
   assert.ok(red >= 2);
-  /* 6 Dec 2026 (fix round): intended, Waiting's number is neutral like everywhere; overdue is a red dot said in its label;
-     the low line is on Make only (Today says it in Needs you, Ready's bank chip says low) */
   assert.match(top, new RegExp('data-fpost="waiting" aria-selected="false">Waiting <span class="fmcount fmb-neu fm-late" aria-label="7 waiting, ' + red + ' overdue">7</span>'));
-  assert.doesNotMatch(top, /edlowline/);
-  P.state().sub = "make";
-  assert.match(P.topHtml(), /class="edlowline" role="status"><span><b aria-hidden="true">⚠<\/b> Movie edits 2 is running low: 2 ready<\/span><button type="button" class="copybtn" data-elowmake="psample02">Make more<\/button>/);
-  assert.doesNotMatch(P.topHtml(), /Movie edits 1 is running low/, "7 ready is not under 5");
-  for (const [sub, post] of [["post", "ready"], ["review", "ready"], ["post", "waiting"], ["post", "done"], ["pages", "ready"], ["today", "ready"]]) {
+  for (const [sub, post] of [["post", "ready"], ["review", "ready"], ["post", "waiting"], ["post", "done"], ["pages", "ready"], ["make", "ready"]]) {
     P.state().sub = sub; P.state().post = post;
-    assert.doesNotMatch(P.topHtml(), /edlowline/, sub + " " + post);
+    assert.doesNotMatch(P.topHtml(), /edlowline|running low/, sub + " " + post);
   }
+  /* on Make, a low group says so on its own card */
   P.state().sub = "make";
-  assert.match(P.topHtml(), /edlowline/);
+  const make = P.makeHtml({ ...OV(), groups: Sample.sampleBanks().groups, worker: { online: true, styles: ["dialogue", "badgirl", "girlpower"], library: {} } }, {});
+  assert.match(make, /<b>Bad girl<\/b><small>[^<]*<\/small><span class="edready">2 ready <i class="edlowpill">low<\/i><\/span>/);
+  assert.match(make, /<b>Movie edits<\/b><small>[^<]*<\/small><span class="edready">10 ready<\/span>/);
 });
 
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change. The area is remembered; an old saved tab opens its new place,
@@ -92,7 +93,7 @@ test("the remembered place: old tabs open their new place (Posted -> Post › Do
   assert.equal(at({ bs_hq_editstab: "make" }), "make");
   assert.equal(at({ bs_hq_editstab: "review", bs_hq_farmtab: "farm" }), "review", "the Farm side was the last one shown");
   assert.equal(at({ bs_hq_editstab: "today" }), "review");
-  assert.equal(at({ bs_hq_editstab: "styles" }), "styles");
+  assert.equal(at({ bs_hq_editstab: "styles" }), "post/ready"); /* 7 Dec 2026 (Make rework): intended, no Styles area: Post › Ready (the banks and their low-stock lines) */
   assert.equal(at({ bs_hq_editstab: "stock" }), "review");
   assert.equal(at({}), "review");
   assert.equal(at({ bs_hq_editstab: "post", bs_hq_posttab: "waiting" }), "post/waiting");
@@ -104,107 +105,85 @@ test("the remembered place: old tabs open their new place (Posted -> Post › Do
   assert.equal(p.P.state().sub, "pages", "an old name still finds its place");
 });
 
-/* ---------- P2: Make starts from a style ---------- */
-test("Make: 'Which style are you filling?' first (name, what it is, N ready, low); a retired style is not offered", () => {
+/* ---------- P2: Make (7 Dec 2026, Make rework: intended change) ----------
+   Make no longer starts from a style (Luke: "remove the need for presets"): it starts from the group. The full Make rules
+   are in tests/edits-make.test.mjs; here: the group cards, that an old style id changes nothing, and that Bad girl picks
+   its one song for you. */
+test("Make: 'What are you making?' first (three group cards with N ready and low); no style choice anywhere", () => {
   const { P } = page();
-  const html = P.makeHtml(OV(), {});
-  const at = (k) => html.indexOf('data-mksec="' + k + '"');
-  assert.ok(at("preset") >= 0 && at("preset") < at("song") && at("song") < at("n"), "style, then song, then How many");
-  assert.match(html, /<span class="edst">Style<\/span>/); /* 6 Dec 2026 (Social Farm UI overhaul): intended, it asked "Which style are you filling?" */
-  assert.match(html, /name="preset" value="psample01"[\s\S]*?<b>Movie edits 1<\/b><small>Dialogue scene · Heartbreak · Romance · Couple only<\/small><span class="edready">7 ready<\/span>/);
-  assert.match(html, /<b>Movie edits 2<\/b>[\s\S]*?2 ready <i class="edlowpill">low<\/i>/);
-  assert.doesNotMatch(html, /Movie edits 3/, "retired");
-  assert.doesNotMatch(html, /name="mood"/, "the mood comes from the style");
-  assert.match(html, />Pick a style</);
-  assert.equal(P.makeModel(OV(), {}).missing, "Pick a style");
+  const ov = { ...OV(), groups: Sample.sampleBanks().groups, worker: { online: true, styles: ["dialogue", "badgirl", "girlpower"], library: {} } };
+  const html = P.makeHtml(ov, {});
+  assert.match(html, /<span class="edst">What are you making\?<\/span>/);
+  assert.deepEqual([...html.matchAll(/name="group" value="([a-z]+)"/g)].map((m) => m[1]), ["movie", "stock", "lines"]);
+  assert.doesNotMatch(html, /name="preset"|Movie edits 1|Make a style first/);
+  assert.match(html, />Pick what to make</);
+  assert.equal(P.makeModel(ov, { preset: "psample01" }).missing, "Pick what to make", "an old style id is ignored");
+  /* Bad girl: Love You (the one Sexy song) is picked for you; English, black and white; the body passes the server */
+  const bg = P.makeModel(ov, { group: "stock" });
+  assert.deepEqual([bg.song, bg.missing, bg.lang], ["loveyou", "", "en"]);
+  const body = clone(P.makeBody(ov, { group: "stock", n: 3 }));
+  assert.deepEqual(body, { editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, lang: "en", model: "opus5", captions: [] });
+  assert.doesNotThrow(() => E.validateJob(body, ["loveyou", "touchme", "medaseubody"], { workerStyles: ["dialogue", "badgirl"] }));
+  assert.match(P.makeHtml(ov, { group: "stock" }), /Love You · black and white stock · English\. Nothing else to choose\./);
 });
 
-test("Make: picking a style fills and locks its mood, genre, edit style and options; only songs of its mood can be picked; the body is {preset, song, n, lang, model}", () => {
+test("Make: a group the Mac can't make yet is grey with its reason on its card and can't be picked", () => {
   const { P } = page();
-  const html = P.makeHtml(OV(), { preset: "psample01", mood: "sexy", genre: "drama" });
-  for (const [k, word] of [["mood", "Heartbreak"], ["genre", "Romance"], ["style", "Dialogue scene"], ["opts", "Subtitle card · Couple only"]]) {
-    assert.match(html, new RegExp('data-mksec="' + k + '"><p class="edsechead"><span class="edst">[^<]+</span><b>' + word + "</b>"), k);
-    assert.doesNotMatch(html, new RegExp('data-mkopen="' + k + '"'), k + " is locked, not a button");
-  }
-  assert.match(html, /Set in the style\. Change it in Styles\./); /* 6 Dec 2026 (Pages round): styles have their own area */
-  const m = P.makeModel(OV(), { preset: "psample01", mood: "sexy" });
-  assert.equal(m.mood, "heartbreak", "Luke's own old mood pick is ignored");
-  assert.equal(m.song, "touchme", "Touch Me is the only heartbreak song: picked for you");
-  assert.deepEqual(m.songs.map((s) => [s.slug, s.ok]), [["loveyou", false], ["medaseubody", false], ["touchme", true]]);
-  assert.equal(m.missing, "");
-  assert.equal(m.summary, "10 · Touch Me · Movie edits 1");
-  assert.deepEqual(clone(P.makeBody(OV(), { preset: "psample01", n: 4, lang: "pt", model: "fable5" })), { preset: "psample01", song: "touchme", n: 4, lang: "pt", model: "fable5" });
-  /* Movie edits 2 is a sensual Dialogue scene. 7 Dec 2026: intended change (Luke's rule: a Dialogue scene takes Love You
-     with Sexy only), Love You is grey with the rule's words, so Touch Me is the one song and is picked for you */
-  const two = P.makeModel(OV(), { preset: "psample02" });
-  assert.equal(two.song, "touchme"); assert.equal(two.missing, ""); assert.equal(two.look, "glow");
-  assert.deepEqual(clone(two.songs.find((s) => s.slug === "loveyou")), { slug: "loveyou", title: "Love You", moods: ["sexy"], ok: false, why: "Love You · Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)" });
-  /* the server takes that body: the style's fields win, then Make's own checks */
-  const b = B.presetBody(P.makeBody(OV(), { preset: "psample01" }), Sample.samplePresets()[0]);
-  assert.doesNotThrow(() => E.validateJob(b, ["loveyou", "touchme", "medaseubody"]));
-});
-
-test("Make: another style clears a song that doesn't fit it (said in amber); no style yet -> Make a style first -> Styles; Same as last keeps the style", () => {
-  const { P } = page();
-  const mk = { preset: "psample02", song: "loveyou" };
-  P.pick(OV(), mk, "preset", "psample01");
-  assert.equal(mk.song, "touchme");
-  assert.equal(mk.warn, "Love You doesn't fit Movie edits 1, so Touch Me is picked");
-  const none = { ...OV(), presets: [] };
-  const html = P.makeHtml(none, {});
-  assert.match(html, /data-esub="styles">Make a style first</);
-  assert.doesNotMatch(html, /id="edMake"/);
-  assert.equal(P.makeModel(none, {}).missing, "Make a style first");
-  const last = P.fromLast(OV(), { preset: "psample01", song: "touchme", n: 6, model: "opus5", lang: "en" });
-  assert.equal(last.preset, "psample01"); assert.equal(last.song, "touchme"); assert.equal(last.warn, "");
-  const gone = P.fromLast(OV(), { preset: "psample03", song: "touchme" });
-  assert.equal(gone.preset, ""); assert.match(gone.warn, /Last time's style isn't on HQ any more/);
-});
-
-test("Make: a style whose edit style the Mac can't make yet says so and can't be sent", () => {
-  const { P } = page();
-  const ov = OV();
-  ov.worker = { ...ov.worker, styles: ["dialogue"] };
-  ov.presets = [...ov.presets, { id: "psample09", family: "movie", name: "Lyric test", fields: { mood: "heartbreak", genre: "romance", editStyle: "lyric", styles: ["movie-lyric"], caption: "line", couple: true }, threshold: 5, retired: false, ready: 0, low: true, line: "" }];
-  const m = P.makeModel(ov, { preset: "psample09" });
-  assert.equal(m.missing, "Can't make this style yet");
-  assert.match(m.blocked, /coming soon: the Mac mini can't make it yet/);
+  const ov = { ...OV(), worker: { online: true, styles: ["dialogue"], library: {} } };
+  const m = P.makeModel(ov, { group: "stock" });
+  assert.equal(m.group, "");
+  assert.equal(m.groups.find((g) => g.key === "stock").why, "The Mac mini can't make it yet");
+  assert.equal(m.groups.find((g) => g.key === "movie").why, "");
 });
 
 /* ---------- P3: [Style] on Review and Jobs ---------- */
-test("Review: a card's line starts with its style in brackets ([Unsorted] for an edit from before styles); Jobs: [Style] before the line, nothing for an old job", () => {
+/* 7 Dec 2026 (Make rework): intended change, the tag is the edit's GROUP, worked out from its style (Luke: "add the group
+   as the card's tag"); the genre chips stay as they are. An edit whose group can't be told has no tag. */
+test("Review: a card's line starts with its group (Movie edits, Bad girl, Girl Power (BR)); Jobs: the group before the line", () => {
   const { P } = page();
   const items = Sample.sampleReview(NOW);
-  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the style is a pill without brackets; no style yet says so */
-  assert.match(P.reviewCard(items[0]), /<p class="edline"><b class="edtag">Movie edits 1<\/b> /);
-  assert.match(P.reviewCard(items[1]), /<p class="edline"><b class="edtag">Movie edits 2<\/b> /);
-  assert.match(P.reviewCard(items[2]), /<p class="edline"><b class="edtag is-none">No style yet<\/b> /);
+  const card = (id) => P.reviewCard(items.find((i) => i.id === id));
+  assert.match(card("touchme__movie-dialogue__s900"), /<p class="edline"><b class="edtag">Movie edits<\/b> /);
+  assert.match(card("medaseubody__movie-card__s902"), /<p class="edline"><b class="edtag">Movie edits<\/b> /, "an edit from before styles is filed all the same");
+  assert.match(card("touchme__stock-badgirl__s909"), /<p class="edline"><b class="edtag">Bad girl<\/b> /, "its old style said Movie edits 1: the style wins");
+  assert.match(card("gp__gp-line__s910"), /<p class="edline"><b class="edtag">Girl Power \(BR\)<\/b> /);
+  assert.doesNotMatch(card("touchme__vibe-bigword__s903"), /edtag/);
+  /* without a groupLabel from the server, the page works it out from the recipe's style */
+  assert.equal(P.groupWord({ recipe: { style: "stock-badgirl" } }), "Bad girl");
+  assert.equal(P.groupWord({ style: "movie-flow" }), "Movie edits");
   const html = P.jobsHtml(OV());
-  assert.match(html, /<b class="edtag">Movie edits 1<\/b> Touch Me/);
-  assert.match(html, /<b class="edtag">Movie edits 2<\/b> Touch Me/);
-  const old = html.split("<article").find((a) => /Me Dá Seu Body|medaseubody/.test(a));
-  assert.ok(old && !/edtag/.test(old), "a job from before styles has no tag");
+  assert.match(html, /<b class="edtag">Movie edits<\/b> Touch Me/);
+  assert.match(html, /<b class="edtag">Bad girl<\/b> Love You/);
 });
 
 /* ---------- P4: banks and the take ---------- */
-test("Ready to post: one bank chip per style with its count and a low mark; Unsorted only when it holds edits; a retired style only while it still has some", () => {
-  const { P } = page();
+/* 7 Dec 2026 (Make rework): intended change, one bank per GROUP (Luke: "post banks per group, with the low-stock threshold
+   per group set in Post"); each bank has its stock line (N ready · warns under T, − / +) and Make more when low; "Not
+   sorted" only while it holds an edit HQ can't file by its style */
+test("Ready to post: one bank chip per group with its count and a low mark; its low-stock line set right there; Not sorted only when it holds edits", async () => {
+  const { P, posts } = page();
   const p = POSTS();
-  assert.deepEqual(P.bankList(p).map((b) => [b.id, b.ready, b.low]), [["psample01", 7, false], ["psample02", 2, true], ["unsorted", 1, false]]);
+  assert.deepEqual(P.bankList(p).map((b) => [b.id, b.ready, b.low]), [["movie", 10, false], ["stock", 2, true], ["lines", 1, true]]);
   const html = P.readyHtml(p);
-  assert.match(html, /data-pbank="psample01" aria-pressed="true"><span>Movie edits 1<\/span><b class="edbn">7<\/b>/);
-  assert.match(html, /class="edbank low" data-pbank="psample02"[^>]*><span>Movie edits 2<\/span><b class="edbn">2<\/b><i class="edlowpill" aria-label="running low">low<\/i>/);
-  assert.match(html, /data-pbank="unsorted"[^>]*><span>Unsorted<\/span><b class="edbn">1<\/b>/);
-  assert.equal((html.match(/class="edcard edpost"/g) || []).length, 7, "the first bank's 7 edits");
-  /* a retired style that still holds edits stays, marked; one with none goes; Unsorted at 0 goes */
+  assert.match(html, /data-pbank="movie" aria-pressed="true"><span>Movie edits<\/span><b class="edbn">10<\/b>/);
+  assert.match(html, /class="edbank low" data-pbank="stock"[^>]*><span>Bad girl<\/span><b class="edbn">2<\/b><i class="edlowpill" aria-label="running low">low<\/i>/);
+  assert.doesNotMatch(html, /data-pbank="unsorted"/);
+  assert.equal((html.match(/class="edcard edpost"/g) || []).length, 10, "the first bank's 10 edits");
+  assert.match(html, /<b>10 ready<\/b> · warns under<\/span><span class="fmthr"><button type="button" class="edround" data-pgthr="movie\|-1"/);
+  /* the low bank: Make more opens Make on that group */
+  P.state().bank = "stock";
+  assert.match(P.readyHtml(), /class="fmstock mkstock is-low"[\s\S]*?data-elowmake="stock">Make more</);
+  /* + raises the line: POST groups {group, threshold} */
+  P.state().posts = p;
+  await P.setGroupThreshold("stock", 1);
+  assert.deepEqual(posts.at(-1), { url: "/api/edits/groups", body: { group: "stock", threshold: 6 } });
+  assert.equal(P.bankList(P.state().posts).find((b) => b.id === "stock").threshold, 6);
+  /* an edit HQ can't file: Not sorted, offered while it holds one */
   const q = POSTS();
-  q.banks = q.banks.concat([{ id: "psample03", name: "Movie edits 3", family: "movie", familyLabel: "Movie edits", ready: 1, threshold: 5, low: false, retired: true }]);
-  q.items[0].presetId = "psample03";
-  q.items = q.items.filter((it) => it.presetId !== null);
-  const list = P.bankList(q);
-  assert.ok(list.some((b) => b.id === "psample03" && b.retired && b.ready === 1));
-  assert.ok(!list.some((b) => b.id === "unsorted"));
-  assert.match(P.readyHtml(q), /Movie edits 3 · retired/);
+  q.items[0] = { ...q.items[0], group: "", style: "", presetName: "Not sorted" };
+  q.banks = q.banks.concat([{ id: "unsorted", name: "Not sorted", family: "", familyLabel: "", ready: 1, threshold: 0, low: false, retired: false }]);
+  assert.ok(P.bankList(q).some((b) => b.id === "unsorted" && b.ready === 1));
+  assert.match(P.readyHtml(q), /data-pbank="unsorted"[^>]*><span>Not sorted<\/span><b class="edbn">1<\/b>/);
 });
 
 /* 5 Dec 2026 (stage A1, separate logins): who posts is the person logged in, no longer a Luke / Lilian choice kept on
@@ -319,7 +298,8 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   const at = html.indexOf('id="post-touchme__movie-dialogue__s940"');
   const card = html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
   /* 6 Dec 2026: the sample is pinned to NOW but "ago" is worked out from the real clock, so hours turn into days */
-  assert.match(card, /<b class="edtag">Movie edits 1<\/b> Lilian · Second Sample Page · \d+ (h|days?) ago/);
+  /* 7 Dec 2026 (Make rework): intended change, the tag is the group */
+  assert.match(card, /<b class="edtag">Movie edits<\/b> Lilian · Second Sample Page · \d+ (h|days?) ago/);
   /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended change, "is it saved?" is a quiet question at the end, and
      Mark posted is the filled button */
   assert.match(card, /<p class="edsavedq">Is it saved on your phone\? <button type="button" class="fm-text" data-pyes="touchme__movie-dialogue__s940">Yes, it's saved</);
@@ -340,22 +320,30 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   const b = page();
   b.P.waitingHtml(POSTS());
   b.P.state().pbArm = "touchme__movie-dialogue__s940";
-  assert.match(b.P.waitingHtml(), /Put it back in Movie edits 1\? Anyone can take it again\.[\s\S]*data-pbackyes="touchme__movie-dialogue__s940"/);
+  assert.match(b.P.waitingHtml(), /Put it back in Movie edits\? Anyone can take it again\.[\s\S]*data-pbackyes="touchme__movie-dialogue__s940"/);
   await b.P.putBack("touchme__movie-dialogue__s940");
   assert.deepEqual(b.posts[0], { url: "/api/edits/posts/putback", body: { name: "touchme__movie-dialogue__s940" } });
 });
 
-test("Unsorted: 'Move to a style' (posts/sort {name, preset}), never a Take button", async () => {
+/* 7 Dec 2026 (Make rework): intended change, an edit HQ can't file by its style is given its GROUP (posts/sort {name,
+   group}); there is no style to move it into */
+test("Not sorted: 'What is it?' (posts/sort {name, group}), never a Take button", async () => {
   const { P, posts } = page();
   const p = POSTS();
+  const id = "touchme__movie-dialogue__s930";
+  const it = p.items.find((x) => x.id === id);
+  Object.assign(it, { group: "", style: "", family: "", presetName: "Not sorted" });
+  p.banks = p.banks.concat([{ id: "unsorted", name: "Not sorted", family: "", familyLabel: "", ready: 1, threshold: 0, low: false, retired: false }]);
   P.state().bank = "unsorted";
   P.state().overview = OV();
   const html = P.readyHtml(p);
-  assert.match(html, /<label class="edfor">Move to a style<select data-psortsel="touchme__movie-dialogue__s930"><option value="">Pick a style<\/option><option value="psample01">Movie edits 1<\/option><option value="psample02">Movie edits 2<\/option><\/select>/);
+  assert.match(html, new RegExp('<label class="edfor">What is it\\?<select data-psortsel="' + id + '"><option value="">Pick its group</option><option value="movie">Movie edits</option><option value="stock">Bad girl</option><option value="lines">Girl Power \\(BR\\)</option></select>'));
   assert.doesNotMatch(html.slice(html.indexOf("edgrid")), /data-ptake=/);
-  P.state().sortPick["touchme__movie-dialogue__s930"] = "psample02";
-  await P.sortPost("touchme__movie-dialogue__s930");
-  assert.deepEqual(posts[0], { url: "/api/edits/posts/sort", body: { name: "touchme__movie-dialogue__s930", preset: "psample02" } });
+  await P.sortPost(id);
+  assert.equal(posts.length, 0, "nothing picked: nothing sent");
+  P.state().sortPick[id] = "movie";
+  await P.sortPost(id);
+  assert.deepEqual(posts[0], { url: "/api/edits/posts/sort", body: { name: id, group: "movie" } });
 });
 
 /* ---------- P5: Posted ---------- */
@@ -398,24 +386,16 @@ test("Posted: no page yet -> Pages; a page with no takes says so", () => {
 });
 
 /* ---------- Set up ---------- */
-/* 6 Dec 2026 (Pages round): intended, Styles is its own area (stock cards: a meter, N ready, the low-stock number on the
-   card, Make more; low ones first; a type with no style yet is one line with + Add) and Pages is one list of page cards
-   (a status pill, one chip per handle, "not ready for posts yet" on the right handle). Retire moved into Edit. */
-test("Styles: by type, low first, a stock card each (meter, N ready, the warn-under number, Make more); an empty type is one line with + Add; retired folded", () => {
+/* 7 Dec 2026 (Make rework): intended change, the Styles area is gone (Luke: "REMOVE the Styles tab"): each group's stock
+   and low-stock line are on its bank in Post › Ready (tested above); How it's learning moved to Pages; Retire, inside a
+   page's Edit, asks first as before. */
+test("Pages holds How it's learning (the Styles area is gone); Retire inside Edit asks first", () => {
   const { P } = page();
-  const html = P.stylesHtml(clone(Sample.sampleSetup()), OV());
-  assert.match(html, /<h2 class="t-lbl">Movie edits<\/h2>/);
-  assert.ok(html.indexOf("Movie edits 2") < html.indexOf("Movie edits 1"), "the low one first");
-  assert.match(html, /<b>Movie edits 2<\/b><span class="fmpill s-warn">low<\/span>/);
-  assert.match(html, /<b>Movie edits 1<\/b><\/p><p class="edsul">Dialogue scene · Heartbreak · Romance · Couple only<\/p><div class="fmmeter s-ok"[^>]*><i style="width:70%"><\/i><\/div><div class="fmstock"><span><b>7 ready<\/b> · warns under<\/span>/);
-  assert.match(html, /data-sthr="psample01\|-1"[^>]*>−<\/button><output aria-live="polite">5<\/output>/);
-  assert.match(html, /class="edok" data-elowmake="psample02">Make more</);
-  assert.match(html, /<p class="fmemptyrow"><span>Stock edits: no style yet<\/span><button type="button" class="fm-text" data-sunew="s:stock">\+ Add<\/button><\/p>/);
-  assert.match(html, /<p class="fmemptyrow"><span>Girl Power \(BR\) lines: no style yet<\/span>/);
-  assert.match(html, /Retired styles · 1<\/summary>[\s\S]*Movie edits 3[\s\S]*data-suback="s:psample03">Bring back/);
-  assert.match(html, /data-sunew="s:movie">\+ New Movie edits style/);
-  assert.doesNotMatch(html, /data-suretire=/, "Retire is inside Edit");
-  /* Retire, inside Edit, asks first and says where the taken edits are */
+  P.state().scores = { total: 4, rate: 50, approved: 2, rejected: 2, styles: [], tones: [], films: [], models: [], refs: [], reasons: [] };
+  const html = P.pagesHtml(clone(Sample.sampleSetup()), OV());
+  assert.match(html, /id="fmLearnSec"/);
+  assert.match(html, /How it&#39;s learning|How it's learning/);
+  assert.doesNotMatch(html, /data-sunew="s:|data-sthr=|Retired styles/);
   P.state().suArm = "p:pgsample01";
   assert.match(P.retireRow("p", "pgsample01", "Sample Fan Page"), /Retire Sample Fan Page\? It stops getting edits; what it already took stays in Post › Done\./);
   P.state().suArm = "";
@@ -423,7 +403,7 @@ test("Styles: by type, low first, a stock card each (meter, N ready, the warn-un
 
 test("Pages: one card per page (pill, a chip per handle, run by); not ready for posts yet on the right handle; retired folded; + Add a page", () => {
   const { P } = page();
-  const html = P.setupHtml(clone(Sample.sampleSetup()), OV());
+  const html = P.pagesListHtml(clone(Sample.sampleSetup())); /* 7 Dec 2026: the pages list alone (no styles before it) */
   assert.match(html, /data-pgadd="1">\+ Add a page</);
   /* 6 Dec 2026 (Pages fix round): intended, the type is on the meta line (the pill stays beside the name) */
   assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page<\/span><\/p><p class="dmeta">Movie edits · Run by Luke<\/p>/);
@@ -461,57 +441,23 @@ test("Pages: farmList joins fan pages and recorded accounts by platform + handle
   assert.deepEqual([r2.tone, r2.pill, r2.posted, r2.waiting, r2.overdue], ["bad", "Overdue 1", 1, 1, 1]);
 });
 
-test("Set up: the style form offers the family's edit styles and only the options that edit style shows; its body passes the server's own checks", () => {
-  const { P } = page();
-  const ov = OV(), su = clone(Sample.sampleSetup());
-  const m = P.styleModel(ov, su, { family: "movie", name: "Movie edits 4", mood: "sexy", genre: "romance", style: "lyric" });
-  assert.deepEqual(m.styles.map((s) => [s.key, s.ok]), [["dialogue", true], ["lyric", false], ["flow", true]], "Song only isn't made for sexy");
-  assert.equal(m.missing, "Pick an edit style");
-  const sf = { family: "movie", name: "  Movie   edits 4 ", mood: "sensual", genre: "romance", style: "dialogue", look: "both", couple: false, threshold: 3 };
-  P.state().sf = sf;
-  const html = P.setupHtml(su, ov);
-  assert.match(html, /id="edStyleForm"/);
-  assert.match(html, /name="sflook"/); assert.doesNotMatch(html, /name="sfcaption"/); assert.match(html, /name="sfcouple"/);
-  assert.match(html, />Save style</);
-  const body = clone(P.styleBody(ov, su, sf));
-  assert.deepEqual(body, { family: "movie", name: "Movie edits 4", fields: { mood: "sensual", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue", "movie-glow"], couple: false }, threshold: 3 });
-  assert.doesNotThrow(() => B.cleanFields("movie", body.fields));
-  const lyric = { family: "movie", name: "Lyric one", mood: "heartbreak", genre: "drama", style: "lyric", caption: "line" };
-  P.state().sf = lyric;
-  const lh = P.setupHtml(su, ov);
-  assert.match(lh, /name="sfcaption"/); assert.doesNotMatch(lh, /name="sflook"/);
-  const lb = clone(P.styleBody(ov, su, lyric));
-  assert.deepEqual(lb.fields, { mood: "heartbreak", genre: "drama", editStyle: "lyric", styles: ["movie-lyric"], caption: "line", couple: true });
-  assert.equal(lb.threshold, 5, "the default line");
-  assert.doesNotThrow(() => B.cleanFields("movie", lb.fields));
-  /* editing keeps its id and reads its look back */
-  const back = P.styleFromPreset(Sample.samplePresets()[1]);
-  assert.equal(back.look, "glow");
-  assert.equal(clone(P.styleBody(ov, su, back)).id, "psample02");
-  assert.deepEqual(clone(P.styleBody(ov, su, back)).fields.styles, ["movie-glow"]);
-});
-
-test("Set up: saving posts presets / pages; retire and bring back post the retire routes; the sample saves nothing", async () => {
+/* 7 Dec 2026 (Make rework): intended change, only pages are saved here now (the style form went with the Styles area) */
+test("Set up: saving posts pages; retire and bring back post pages/retire; the sample saves nothing", async () => {
   const { P, posts } = page();
-  const ov = OV(), su = clone(Sample.sampleSetup());
-  P.setupHtml(su, ov);
-  P.state().sf = { family: "movie", name: "Movie edits 4", mood: "heartbreak", genre: "romance", style: "dialogue", look: "dialogue", couple: true, threshold: 0 };
-  await P.saveForm("style");
-  assert.equal(posts[0].url, "/api/edits/presets");
-  assert.equal(posts[0].body.threshold, 0, "0 = never warn");
+  const su = clone(Sample.sampleSetup());
+  P.pagesListHtml(su);
   P.state().pf = { family: "movie", name: " Sample Fan Page 2 ", tiktok: "@example_page_three", instagram: "", runBy: "Lilian" };
   await P.saveForm("page");
   /* 5 Dec 2026 (warming up): the body carries warming (none ticked) */
-  assert.deepEqual(posts[1], { url: "/api/edits/pages", body: { family: "movie", name: "Sample Fan Page 2", tiktok: "@example_page_three", instagram: "", runBy: "Lilian", warming: [] } });
-  await P.retire("s:psample02", true);
+  assert.deepEqual(posts[0], { url: "/api/edits/pages", body: { family: "movie", name: "Sample Fan Page 2", tiktok: "@example_page_three", instagram: "", runBy: "Lilian", warming: [] } });
   await P.retire("p:pgsample03", false);
-  assert.deepEqual(posts.slice(2), [{ url: "/api/edits/presets/retire", body: { id: "psample02", retired: true } }, { url: "/api/edits/pages/retire", body: { id: "pgsample03", retired: false } }]);
+  assert.deepEqual(posts.slice(1), [{ url: "/api/edits/pages/retire", body: { id: "pgsample03", retired: false } }]);
   assert.deepEqual(clone(P.pageBody({ id: "pgsample01", family: "movie", name: "x y", tiktok: " example_page ", instagram: "example _page", runBy: "" })), { family: "movie", name: "x y", tiktok: "example_page", instagram: "example_page", runBy: "", warming: [], id: "pgsample01" });
   const s = page({ sample: true });
-  s.P.setupHtml(su, ov);
+  s.P.pagesListHtml(su);
   s.P.state().pf = { family: "movie", name: "Sample Fan Page 2" };
   assert.equal(await s.P.saveForm("page"), false);
-  assert.equal(await s.P.retire("s:psample01", true), false);
+  assert.equal(await s.P.retire("p:pgsample01", true), false);
   assert.equal(s.posts.length, 0);
 });
 
@@ -587,9 +533,9 @@ test("Posted: a held item offers Mark posted on each platform not posted yet and
 test("warming up: Set up's page form has the checkbox under each handle; ticking it sends warming (only with a handle typed); the take says where to post", () => {
   const { P } = page();
   const su = clone(Sample.sampleSetup());
-  P.setupHtml(su, OV());
+  P.pagesListHtml(su); /* 7 Dec 2026: the pages list alone (no styles before it) */
   P.state().pf = P.pageFromPage(su.pages.find((x) => x.name === "Second Sample Page"));
-  const form = P.setupHtml(su, OV());
+  const form = P.pagesListHtml(su);
   assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_tiktok"><span>Not ready for posts yet \(no edits, no checks\)<\/span><\/label>/);
   assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_instagram" checked><span>Not ready for posts yet \(no edits, no checks\)<\/span><\/label>/);
   assert.deepEqual(clone(P.pageBody({ family: "movie", name: "x", tiktok: "example_warm", instagram: "", warming: ["tiktok", "instagram"] })).warming, ["tiktok"]);
@@ -623,7 +569,8 @@ test("css: the new Edits parts keep HQ's rules: nothing under 13 px, 44 px taps 
 const JOBS_OV = (o = {}) => ({ mode: "mac", worker: { online: true, job: "jrun" }, songs: [], presets: [{ id: "psample01", name: "Movie edits 1" }, { id: "pold", name: "Old style", retired: true }],
   jobs: [
     { id: "jdone", state: "done", words: "Done: 3 edits", song: "s1", n: 3, lang: "en", createdAt: 1 },
-    { id: "jfail", state: "failed", words: "Failed: made-up reason", song: "s1", n: 4, lang: "en", model: "opus5", presetId: "psample01", createdAt: 2 },
+    { id: "jfail", state: "failed", words: "Failed: made-up reason", song: "s1", n: 4, lang: "en", model: "opus5", presetId: "psample01", createdAt: 2,
+      vibe: "heartbreak", mood: "heartbreak", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"], couple: true }, /* 7 Dec 2026: Make again reads the job's own choices */
     { id: "jclaim", state: "claimed", words: "Mac mini picked it up", song: "s1", n: 2, lang: "en", createdAt: 3 },
     { id: "jrun", state: "rendering", words: "Mac mini working: 1 of 2", song: "s1", n: 2, lang: "en", createdAt: 4 },
     { id: "jgone", state: "cancelled", words: "Cancelled", song: "s1", n: 2, lang: "en", createdAt: 5 },
@@ -647,17 +594,22 @@ test("Jobs: running, waiting, failed, then the finished ones folded; only the jo
   assert.equal((P.jobsHtml(JOBS_OV({ mode: "cloud", worker: null })).match(/edjob run/g) || []).length, 2);
 });
 
-test("Jobs: Make again on a failed job from a live style posts Make's own call (style, song, number, language, model)", async () => {
+/* 7 Dec 2026 (Make rework): intended change, Make again needs no style: it asks for the failed job's own choices again
+   (vibe or mood and genre, edit style, looks, song, number, language, model, captions). A job from before edit styles
+   (no editStyle) can't be asked again. */
+test("Jobs: Make again on a failed job posts Make's own call with the job's own choices; an old job without an edit style can't", async () => {
   const { P, posts } = page({ answer: () => ({ s: 200, j: { ok: true, job: { id: "jnew", state: "waiting", words: "Waiting for the Mac mini", song: "s1", n: 4, lang: "en", createdAt: 7 } } }) });
   const ov = JOBS_OV(), html = P.jobsHtml(ov);
   assert.match(html, /data-ejagain="jfail">Make again</);
-  assert.doesNotMatch(html, /data-ejagain="jfail2"/, "its style is retired");
+  assert.doesNotMatch(html, /data-ejagain="jfail2"/, "from before edit styles");
   assert.doesNotMatch(html, /data-ejagain="j(done|run|claim|gone)"/);
   assert.equal(await P.makeAgain("jfail"), true);
-  assert.deepEqual(posts[0], { url: "/api/edits/jobs", body: { preset: "psample01", song: "s1", n: 4, lang: "en", model: "opus5" } });
+  assert.deepEqual(posts[0], { url: "/api/edits/jobs", body: { editStyle: "dialogue", styles: ["movie-dialogue"], n: 4, lang: "en", model: "opus5", song: "s1", vibe: "heartbreak", couple: true } });
   assert.equal(P.state().overview.jobs[0].id, "jnew", "the new job is listed");
   assert.equal(await P.makeAgain("jfail2"), false);
-  assert.equal(posts.length, 1, "nothing asked for a retired style");
+  assert.equal(posts.length, 1, "nothing asked for an old job");
+  assert.deepEqual(clone(P.againBody({ editStyle: "badgirl", styles: ["stock-badgirl"], n: 2, song: "loveyou", mood: "sexy", genre: "femalepower", captions: ["a made-up line", ""] })),
+    { editStyle: "badgirl", styles: ["stock-badgirl"], n: 2, lang: "", model: "", song: "loveyou", mood: "sexy", genre: "femalepower", captions: ["a made-up line", ""] });
   const s = page({ sample: true });
   s.P.jobsHtml(JOBS_OV());
   assert.equal(await s.P.makeAgain("jfail"), false);
@@ -703,7 +655,7 @@ test("How it's learning: readable names (made by Opus 5, Warm film, Let go); ref
    its Health select; Track only is the one name; switching Add keeps only the handle, in its own app's box */
 test("Pages fix round: bar counts from Review, Review header = badge, one Team list, Health for a bare handle, Track only, Add switching", () => {
   const el = () => ({ hidden: true, textContent: "", className: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, classList: { toggle() {} } });
-  const els = { fmPagesDot: el(), fmStylesDot: el(), editsCount: el(), fmPostCount: el() };
+  const els = { fmPagesDot: el(), editsCount: el(), fmPostCount: el() }; /* 7 Dec 2026 (Make rework): no Styles dot */
   const { P, win } = page({ els });
   const farm = { workspace: "farm", accounts: [{ id: "fa1", platform: "TikTok", handle: "made.up.track", status: "active", owner: "Nova" }], posts: [], rollups: { perAccount: { fa1: { posts: 45, views: 4500 } } }, team: [] };
   win.HQWorkspace = { data: () => farm, botCount: () => 1 };
@@ -714,19 +666,18 @@ test("Pages fix round: bar counts from Review, Review header = badge, one Team l
   assert.equal(els.fmPagesDot.hidden, false);
   assert.match(els.fmPagesDot.className, /fmb-red/);
   assert.equal(els.fmPagesDot.textContent, "2", "two sample pages are overdue");
-  assert.equal(els.fmStylesDot.textContent, "1");
   assert.equal(els.editsCount.textContent, "3");
   assert.match(P.topHtml(), /2 to review · 1 from the bots/);
   /* Team and Run by: everyone a page is run by and every owner */
   st.sub = "pages";
-  const html = P.setupHtml(st.setup, OV());
+  const html = P.pagesListHtml(st.setup);
   assert.match(html, /<span class="fmpill s-neu">Track only<\/span>/);
   assert.match(html, /Recorded by hand: 45 posts · 4,500 views/, "every post, from the server's totals");
   st.pf = P.pageFromPage(st.setup.pages[0]);
-  const form = P.setupHtml(st.setup, OV());
+  const form = P.pagesListHtml(st.setup);
   for (const n of ["Luke", "Lilian", "Nova"]) assert.match(form, new RegExp("<option[^>]*>" + n + "</option>"), n);
   st.pf = null;
   /* a fan page's handle with no account row: the same Health select, saved as add_account */
   st.pgOpen["p:pgsample01"] = true;
-  assert.match(P.setupHtml(st.setup, OV()), /data-pghealthnew="TikTok\|example_page\|Luke"/);
+  assert.match(P.pagesListHtml(st.setup), /data-pghealthnew="TikTok\|example_page\|Luke"/);
 });

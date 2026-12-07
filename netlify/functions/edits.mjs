@@ -62,6 +62,19 @@
                   link; rings the doorbell) · POST downloads/stop {id} · POST downloads/clear {id}
      Worker key:  POST downloads/pull {app, v, have:[ids], status:[{id, state, progress, down, up, peers, seeds, eta,
                   size, name, note}]} -> {ok, add:[{id, link, name}], stop:[ids], pollMs, now} (MagnetDown on the Mac)
+   Make rework (7 Dec 2026; the Make rework contract). Groups instead of saved styles: every edit is filed under Movie
+   edits, Bad girl or Girl Power (BR) by its renderer style (netlify/lib/edits.mjs GROUPS; banks.mjs groupOf):
+     POST jobs no longer needs a preset: the new Make sends {vibe, look|editStyle+styles, song, couple, n, lang, model}
+          for Movie edits ({look: "mix"} = one job per edit style, the edits shared out: the answer's `jobs` lists them
+          all, `job` is the first), {editStyle: "badgirl", song, mood, genre, n, model, captions} and {editStyle:
+          "girlpower", n, model, captions}. An old page's {preset, ...} still works. Every job is stamped with its group.
+     GET  overview + groups [{key, label, hint, threshold, ready, low}], vibes, looks · GET posts: banks = the groups
+     POST groups {group, threshold} (admin): a group's low-stock line (set in Post) · POST posts/sort {name, group}
+   Caption ideas (netlify/lib/ideas.mjs; Bad girl = family badgirl, Girl Power (BR) = girlpower):
+     Luke:        GET ideas?family= -> {request, dislikes} · POST ideas {family, n 1-20} -> {ok, request} (rings the
+                  doorbell) · POST ideas/skip {family, line} -> {ok, dislikes}
+     Worker key:  POST ideas/answer {id, lines} | {id, error} -> {ok, request} (409 code "gone": replaced or answered)
+                  POST poll's answer gains ideas: [{id, family, n, dislikes, used}] (waiting requests, oldest first)
    EDITS_WORKER_MODE=mac: Make never starts Cloud Run, the job is stamped for the Mac and queued.
    EDITS_WAKE_URL (https://ntfy.sh/<topic>): rung after Make (mac mode), decide and undo, with an empty body,
    through ctx.after (context.waitUntil): it never slows or fails the action. The address is never logged.
@@ -78,6 +91,7 @@ import * as Sample from "../lib/edits-sample.mjs";
 import * as P from "../lib/posts.mjs";
 import * as B from "../lib/banks.mjs";
 import * as D from "../lib/downloads.mjs";
+import * as I from "../lib/ideas.mjs";
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
 import { isAdmin, who } from "../lib/people.mjs";
 import { SONGS } from "../lib/songs.mjs";
@@ -156,15 +170,21 @@ async function route(req, ctx) {
   };
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
-  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull") {
+  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "ideas/answer") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
     if (sub === "poll") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       const r = await E.poll(store(), await readBody(req), now, { mode });
+      /* 7 Dec 2026 (Make rework): caption ideas waiting for the Mac (an ideas read that fails never fails the poll) */
+      r.ideas = await I.waitingIdeas(store(), now).catch(() => []);
       tidyLater();
       return json(200, r);
+    }
+    if (sub === "ideas/answer") {
+      if (req.method !== "POST") return json(405, { error: "Use POST" });
+      return json(200, await I.answerIdeas(store(), await readBody(req), now));
     }
     /* Downloads: MagnetDown asks for new links and reports its progress (it can't add, stop or clear one) */
     if (sub === "downloads/pull") {
@@ -218,6 +238,7 @@ async function route(req, ctx) {
     if (sub === "scores") return json(200, { sample: true, ...Sample.sampleScores() });
     if (sub === "posts") return json(200, { sample: true, ...Sample.samplePosts(now), me: me.name });
     if (sub === "downloads") return json(200, D.sampleList(now));
+    if (sub === "ideas") return json(200, I.sampleIdeas(url.searchParams.get("family"), now)); /* 7 Dec 2026: made-up lines */
     return json(404, { error: "Not found" });
   }
 
@@ -273,8 +294,14 @@ async function route(req, ctx) {
   if (sub === "posts/posted" && req.method === "POST") { admin(); const r = await P.markPosted(store(), await readBody(req), now, me.name); tidyLater(); return json(200, r); }
   if (sub === "setup" && req.method === "GET") {
     const [side, pages] = await Promise.all([banksSide(store()), B.readPages(store())]);
-    return json(200, { families: side.families, presets: side.presets, pages, posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD });
+    return json(200, { families: side.families, groups: side.groups, presets: side.presets, pages, posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD });
   }
+  /* 7 Dec 2026 (Make rework): a group's low-stock line, set in Post */
+  if (sub === "groups" && req.method === "POST") { admin(); return json(200, { ok: true, group: await B.saveGroupThreshold(store(), now, await readBody(req)) }); }
+  /* 7 Dec 2026 (Make rework): caption ideas. None of these needs Drive. */
+  if (sub === "ideas" && req.method === "GET") return json(200, await I.readIdeas(store(), url.searchParams.get("family")));
+  if (sub === "ideas" && req.method === "POST") { const r = await I.askIdeas(store(), await readBody(req), now); ringLater("ideas"); return json(200, r); }
+  if (sub === "ideas/skip" && req.method === "POST") return json(200, await I.skipIdea(store(), await readBody(req), now));
   if (sub === "presets" && req.method === "POST") { admin(); return json(200, { ok: true, preset: await B.savePreset(store(), now, await readBody(req)) }); }
   if (sub === "presets/retire" && req.method === "POST") { admin(); return json(200, { ok: true, preset: await B.retirePreset(store(), now, await readBody(req)) }); }
   if (sub === "pages" && req.method === "POST") { admin(); return json(200, { ok: true, page: await B.savePage(store(), now, await readBody(req)) }); }
@@ -295,24 +322,27 @@ async function route(req, ctx) {
 
   if (sub === "jobs" && req.method === "POST") {
     const raw = await readBody(req);
-    /* 5 Dec 2026 (style banks): every new job belongs to a style. Its fields win over the body; then Make's checks
-       run unchanged (the song must fit the style's mood); the job is stamped with the style's id. */
-    const preset = B.presetForMake(await B.readPresets(store()), raw && raw.preset);
-    const body = B.presetBody(raw, preset);
+    /* 5 Dec 2026 (style banks): a job made from a style: its fields win over the body; the job keeps the style's id.
+       7 Dec 2026 (Make rework): a style is no longer needed (only an old cached page still sends one); the body is
+       checked as it is, and every job is stamped with its group. */
+    const preset = raw && raw.preset != null && raw.preset !== "" ? B.presetForMake(await B.readPresets(store()), raw.preset) : null;
+    const body = preset ? B.presetBody(raw, preset) : raw;
     const songs = (await E.songsWithTimings(drv, root, TITLES)).map((s) => s.slug);
     /* 3 Dec 2026 (Make overhaul): Song only waits until the Mac's poll says it can make it (worker/beat.json styles) */
     const beat = await store().get(E.BEAT, { type: "json" }).catch(() => null);
-    const { job } = E.validateJob(body, songs, { workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [] });
-    job.presetId = preset.id;
-    job.by = me.name; /* 5 Dec 2026: who pressed Make (the Mac's copy leaves it out, E.forWorker) */
-    if (mode === "mac") {
-      /* the Mac mini: Cloud Run is never asked; the job is stamped, queued, and the doorbell rings */
-      const made = await E.createJob(store(), job, now, null, { mac: true });
-      ringLater("make");
-      return json(200, { ok: true, job: E.jobView(made) });
+    const { jobs } = E.validateJobs(body, songs, { workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [] });
+    const made = [];
+    for (const job of jobs) {
+      if (preset) job.presetId = preset.id;
+      job.group = E.groupOfJob(job);
+      job.by = me.name; /* 5 Dec 2026: who pressed Make (the Mac's copy leaves it out, E.forWorker) */
+      /* the Mac mini: Cloud Run is never asked; the job is stamped and queued (the doorbell rings once, after) */
+      made.push(mode === "mac" ? await E.createJob(store(), job, now + made.length, null, { mac: true })
+        : await E.createJob(store(), job, now + made.length, E.cloudStarter(env, rawKey, ctx.fetch || fetch)));
     }
-    const made = await E.createJob(store(), job, now, E.cloudStarter(env, rawKey, ctx.fetch || fetch));
-    return json(200, { ok: true, job: E.jobView(made) });
+    if (mode === "mac") ringLater("make");
+    const views = made.map((j) => E.jobView(j));
+    return json(200, { ok: true, job: views[0], ...(views.length > 1 ? { jobs: views } : {}) });
   }
   if (sub === "review" && req.method === "GET") {
     const { items } = await E.reviewList(store(), drv, root, now);
@@ -376,10 +406,13 @@ async function macSide(store, now) {
 }
 
 /* 5 Dec 2026 (style banks): the families, every style with its ready count and low flag, and the low lines */
+/* 7 Dec 2026 (Make rework): + the groups, each with its ready count, its low-stock line and its low flag; low per group */
 async function banksSide(store) {
   const [presets, records] = await Promise.all([B.readPresets(store), B.postRecords(store)]);
-  const counts = B.readyCounts(records, presets);
-  return { families: B.FAMILIES, presets: B.presetsView(presets, counts), low: B.lowFrom(presets, counts) };
+  const counts = B.readyCounts(records, presets), groups = await B.readGroups(store, presets);
+  const lows = new Set(B.lowFrom(groups, counts).map((x) => x.group));
+  return { families: B.FAMILIES, groups: groups.map((g) => ({ ...g, hint: (E.GROUPS.find((x) => x.key === g.key) || {}).hint || "", ready: counts[g.key] || 0, low: lows.has(g.key) })),
+    presets: B.presetsView(presets, counts), low: B.lowFrom(groups, counts) };
 }
 
 /* the same Drive client with every call timed (the methods and their answers are untouched) */
@@ -391,7 +424,8 @@ function watched(drv, m) {
 
 function options() {
   /* 3 Dec 2026 (Make overhaul): the page reads every list from here and never hard-codes a song or a mood */
-  return { moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
+  /* 7 Dec 2026 (Make rework): + vibes and looks (Movie edits' Make), the Make page greys what doesn't fit with the same rules */
+  return { vibes: E.VIBES, looks: E.LOOKS, captionMax: E.CAPTION_MAX, moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
 }
 
 export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production",

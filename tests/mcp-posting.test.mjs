@@ -78,7 +78,8 @@ test("posting_check: Kevin gets TikTok pages with a handle and the edits taken f
   assert.equal(fan.handle, "@example_page"); assert.equal(fan.profile, "https://www.tiktok.com/@example_page");
   assert.deepEqual(fan.edits.map((e) => e.edit), ["touchme__movie-dialogue__e1", "touchme__movie-dialogue__e2"]);
   const [e1, e2] = fan.edits;
-  assert.deepEqual([e1.song, e1.film, e1.length_seconds, e1.style, e1.status, e1.overdue], ["Touch Me", "A Made Up Film (2004)", 31, "Movie edits 1", "not seen yet", false]);
+  /* 7 Dec 2026 (Make rework): intended change, "style" is the edit's group (Movie edits), no longer its saved style's name */
+  assert.deepEqual([e1.song, e1.film, e1.length_seconds, e1.style, e1.status, e1.overdue], ["Touch Me", "A Made Up Film (2004)", 31, "Movie edits", "not seen yet", false]);
   assert.equal(e2.overdue, true, "50 h after it was taken");
   assert.ok(fan.days_to_check.includes(spDay(NOW)) && fan.days_to_check.includes(spDay(NOW - 50 * H)));
   assert.equal(fan.checked_today, false); assert.equal(fan.last_checked, null);
@@ -178,9 +179,10 @@ test("low stock is a line on Social Farm's Home only (real and sample), never on
   let r = await ws("ws=farm");
   assert.equal(r.status, 200);
   let v = await r.json();
-  assert.ok(v.needs.some((n) => n.id === "low:pa000001" && n.text === "Movie edits 1 is running low: 1 ready" /* the put-back edit is ready again */), JSON.stringify(v.needs));
+  /* 7 Dec 2026 (Make rework): intended change, low stock is per group ("low:<group>"), named by the group */
+  assert.ok(v.needs.some((n) => n.id === "low:movie" && n.text === "Movie edits is running low: 1 ready" /* the put-back edit is ready again */), JSON.stringify(v.needs));
   const s = await (await ws("ws=farm&sample=1")).json();
-  assert.ok(s.needs.some((n) => n.id === "low:psample02" && /Movie edits 2 is running low: 2 ready/.test(n.text)));
+  assert.ok(s.needs.some((n) => n.id === "low:stock" && /Bad girl is running low: 2 ready/.test(n.text)), JSON.stringify(s.needs));
   const label = await (await ws("ws=label")).json();
   assert.ok(!JSON.stringify(label).includes("running low"));
   const brief = await tool("luke_briefing", { bot: "Alfred" });

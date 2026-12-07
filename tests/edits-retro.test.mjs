@@ -85,62 +85,33 @@ function page() {
 }
 const OV = (styles = ["dialogue"]) => ({ mode: "mac", drive: { ok: true }, songs: [{ slug: "loveyou", title: "Love You" }, { slug: "medaseubody", title: "Me Dá Seu Body" }, { slug: "touchme", title: "Touch Me" }],
   moods: M.MOODS, songMoods: M.SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, models: E.MODELS, langs: E.LANGS, maxEdits: 50,
+  vibes: E.VIBES, looks: E.LOOKS, /* 7 Dec 2026 (Make rework) */
   worker: { online: true, styles, library: {} }, jobs: [] });
-const FREE = { mood: "heartbreak", song: "touchme", genre: "romance", style: "dialogue" };
 
-test("page: the Look offers Retro film only once the Mac's poll says retro; it sends styles [movie-retro]; the other looks are as before", () => {
+/* 7 Dec 2026 (Make rework): intended change. Retro film is a card in Make's Look step: shown always, grey with "The Mac
+   mini can't make it yet" until the Mac's poll says retro (it was left out until then). No styles any more, so the style
+   tests (locked look, the style form) are gone: an old retro style stays stored and still reads on the server (above). */
+const FREE = { group: "movie", vibe: "heartbreak", song: "touchme" };
+test("page: the Look shows Retro film grey until the Mac's poll says retro; then it sends styles [movie-retro]; the other looks as before", () => {
   const P = page();
   const off = P.makeHtml(OV(), { ...FREE, look: "retro" });
-  assert.match(off, /name="look" value="dialogue"/); assert.match(off, /name="look" value="glow"/); assert.match(off, /name="look" value="both"/);
-  assert.doesNotMatch(off, /value="retro"/, "not offered before the Mac says retro");
-  assert.equal(P.makeModel(OV(), { ...FREE, look: "retro" }).look, "dialogue", "a retro pick the Mac can't make falls back to the subtitle card");
+  assert.match(off, /data-mkwhy="look:retro"><b>Retro film<\/b><small class="edwhy">The Mac mini can&#39;t make it yet<\/small>/);
+  assert.doesNotMatch(off, /name="look" value="retro"/, "it can't be picked yet");
+  assert.equal(P.makeModel(OV(), { ...FREE, look: "retro" }).look, "", "a retro pick the Mac can't make is not kept");
   const ov = OV(["dialogue", "retro"]);
   const on = P.makeHtml(ov, { ...FREE, look: "retro" });
-  assert.match(on, /<label class="on"><input class="vh" type="radio" name="look" value="retro" checked><span>Retro film<\/span><\/label>/);
-  assert.match(on, /the scene in a rounded vintage-TV window, grain and scratches, italic words appearing one by one\./);
+  assert.match(on, /<label class="edstyle on"><input class="vh" type="radio" name="look" value="retro" checked><b>Retro film<\/b><small>a rounded vintage-TV window, grain, words one by one<\/small><\/label>/);
   const m = P.makeModel(ov, { ...FREE, look: "retro" });
   assert.equal(m.look, "retro"); assert.equal(m.missing, "");
-  assert.equal(m.summary, "10 · Touch Me · Heartbreak · Romance · Retro film");
+  assert.equal(m.summary, "10 · Heartbreak · Retro film · Touch Me");
   const body = clone(P.makeBody(ov, { ...FREE, look: "retro", n: 3 }));
-  assert.deepEqual(body.styles, ["movie-retro"]); assert.equal(body.look, "retro");
+  assert.deepEqual([body.editStyle, body.styles], ["dialogue", ["movie-retro"]]);
   assert.doesNotThrow(() => E.validateJob(body, SONGS, RETRO_OK), "the server takes what the page sends");
-  /* the looks that were there behave exactly as before */
   assert.deepEqual(clone(P.makeBody(ov, { ...FREE, look: "dialogue" }).styles), ["movie-dialogue"]);
   assert.deepEqual(clone(P.makeBody(ov, { ...FREE, look: "glow" }).styles), ["movie-glow"]);
-  assert.deepEqual(clone(P.makeBody(ov, { ...FREE, look: "both" }).styles), ["movie-dialogue", "movie-glow"]);
-  assert.deepEqual(clone(P.makeBody(ov, { ...FREE }).styles), ["movie-dialogue"]);
-});
-
-test("page: a style with the Retro film look shows it locked, and is blocked until the Mac says retro", () => {
-  const P = page();
-  const preset = { id: "pretro001", family: "movie", name: "Retro test", fields: { mood: "heartbreak", genre: "romance", editStyle: "dialogue", styles: ["movie-retro"], couple: true }, threshold: 5, retired: false, ready: 0, low: false, line: "" };
-  const withP = (styles) => ({ ...OV(styles), presets: [preset] });
-  const blocked = P.makeModel(withP(["dialogue"]), { preset: "pretro001" });
-  assert.equal(blocked.look, "retro");
-  assert.equal(blocked.blocked, "Retro film is coming soon: the Mac mini can't make it yet.");
-  assert.equal(blocked.missing, "Can't make this style yet");
-  const ok = P.makeModel(withP(["dialogue", "retro"]), { preset: "pretro001" });
-  assert.equal(ok.blocked, ""); assert.equal(ok.song, "touchme"); assert.equal(ok.missing, "");
-  assert.match(P.makeHtml(withP(["dialogue", "retro"]), { preset: "pretro001" }), /<span class="edst">Options<\/span><b>Retro film · Couple only<\/b>/);
-  /* a Full screen style isn't touched by the Mac's word */
-  assert.equal(P.makeModel(withP(["dialogue"]), { preset: "pretro001" }).look, "retro");
-  const glow = { ...preset, id: "pglow0001", fields: { ...preset.fields, styles: ["movie-glow"] } };
-  assert.equal(P.makeModel({ ...OV(["dialogue"]), presets: [glow] }, { preset: "pglow0001" }).blocked, "");
-});
-
-test("page: the style form offers Retro film once the Mac says retro and saves it as styles [movie-retro]; an existing retro style keeps it", () => {
-  const P = page();
-  const su = { families: B.FAMILIES, presets: [], defaultThreshold: 5 };
-  const sf = { family: "movie", name: "Retro one", mood: "heartbreak", genre: "romance", style: "dialogue", look: "retro" };
-  assert.equal(P.styleModel(OV(["dialogue", "retro"]), su, sf).look, "retro");
-  const body = clone(P.styleBody(OV(["dialogue", "retro"]), su, sf));
-  assert.deepEqual(body.fields.styles, ["movie-retro"]);
-  assert.doesNotThrow(() => B.cleanFields(body.family, body.fields));
-  /* a style already saved with it keeps it while the Mac is away (it is read back from the style) */
-  const back = P.styleFromPreset({ id: "pretro001", family: "movie", name: "Retro test", fields: { mood: "heartbreak", genre: "romance", editStyle: "dialogue", styles: ["movie-retro"], couple: true }, threshold: 5 });
-  assert.equal(back.look, "retro");
-  assert.equal(P.styleModel(OV(["dialogue"]), su, back).look, "retro");
-  assert.equal(P.styleFromPreset({ id: "p2", family: "movie", name: "x", fields: { styles: ["movie-dialogue", "movie-glow"] } }).look, "both", "unchanged");
+  /* Mix takes Retro film in once the Mac can make it */
+  assert.deepEqual(P.makeModel(ov, { ...FREE, look: "mix" }).mix.map((l) => l.key), ["dialogue", "glow", "retro"]);
+  assert.deepEqual(P.makeModel(OV(), { ...FREE, look: "mix" }).mix.map((l) => l.key), ["dialogue", "glow"]);
 });
 
 test("page: a job of Retro film edits only counts as scenes (no length asked); the sample Mac mini says retro", () => {
@@ -190,43 +161,26 @@ test("a Love You dialogue job carries songMoods [sexy] (the Mac takes turns only
   assert.deepEqual(E.jobSongMoods({ song: "touchme", editStyle: "dialogue" }), ["heartbreak", "sensual"]);
 });
 
-test("page: a Sensual Dialogue scene style greys Love You out with Luke's rule and picks Touch Me; Song only still offers Love You", () => {
-  const P = page();
-  const sens = { id: "psens0001", family: "movie", name: "Sensual dialogue", fields: { mood: "sensual", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"], couple: true }, threshold: 5, retired: false, ready: 0, low: false, line: "" };
-  const lyr = { id: "plyr00001", family: "movie", name: "Sensual song only", fields: { mood: "sensual", genre: "romance", editStyle: "lyric", styles: ["movie-lyric"], caption: "lyrics", couple: true }, threshold: 5, retired: false, ready: 0, low: false, line: "" };
-  const sexy = { ...sens, id: "psexy0001", name: "Sexy dialogue", fields: { ...sens.fields, mood: "sexy" } };
-  const ov = { ...OV(["dialogue", "lyric"]), presets: [sens, lyr, sexy] };
-  const m = P.makeModel(ov, { preset: "psens0001", song: "loveyou" });
-  assert.equal(m.song, "touchme");
-  const ly = m.songs.find((s) => s.slug === "loveyou");
-  assert.equal(ly.ok, false); assert.equal(ly.why, "Love You · Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)");
-  const html = P.makeHtml(ov, { preset: "psens0001", open: "song" });
-  assert.match(html, /aria-disabled="true" data-mkwhy="loveyou"><b>Love You<\/b><span class="edwhy">Love You · Dialogue scenes use Touch Me for Sensual and Heartbreak \(Luke&#39;s rule\)<\/span>/);
-  assert.doesNotMatch(html, /name="song" value="loveyou"/);
-  /* Song only and a Sexy dialogue style: unchanged */
-  const l = P.makeModel(ov, { preset: "plyr00001" });
-  assert.equal(l.songs.find((s) => s.slug === "loveyou").ok, true); assert.equal(l.song, "");
-  const x = P.makeModel(ov, { preset: "psexy0001" });
-  assert.equal(x.song, "loveyou");
-  /* switching to the sensual dialogue style from Love You says so in amber */
-  const mk = { preset: "psexy0001", song: "loveyou" };
-  P.pick(ov, mk, "preset", "psens0001");
-  assert.equal(mk.song, "touchme"); assert.equal(mk.warn, "Love You doesn't fit Sensual dialogue, so Touch Me is picked");
-});
-
-test("page (free Make): with Love You + Sensual, Dialogue scene is grey with Luke's rule; picking Love You after it clears the style in amber", () => {
+/* 7 Dec 2026 (Make rework): intended change, the rule shows on the new Make: with the Romance vibe (sensual) and a Subtitle
+   card, Love You is grey with Luke's rule and Touch Me is picked; Song only still offers Love You; Bad ass picks Love You;
+   a new look that drops Love You says so in the Song section */
+test("page: Romance + Subtitle card greys Love You out with Luke's rule and picks Touch Me; Song only still offers Love You", () => {
   const P = page();
   const ov = OV(["dialogue", "lyric"]);
-  const m = P.makeModel(ov, { mood: "sensual", song: "loveyou", genre: "romance" });
-  const dia = m.styles.find((s) => s.key === "dialogue");
-  assert.equal(dia.ok, false); assert.equal(dia.why, "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)");
-  assert.equal(m.styles.find((s) => s.key === "lyric").ok, true);
-  assert.equal(P.makeModel(ov, { mood: "sexy", song: "loveyou", genre: "romance" }).styles.find((s) => s.key === "dialogue").ok, true);
-  assert.equal(P.makeModel(ov, { mood: "sensual", song: "touchme", genre: "romance" }).styles.find((s) => s.key === "dialogue").ok, true);
-  const mk = { mood: "sensual", song: "touchme", genre: "romance", style: "dialogue" };
-  P.pick(ov, mk, "song", "loveyou");
-  assert.equal(mk.style, "");
-  assert.equal(mk.warn, "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule), pick a style");
+  const m = P.makeModel(ov, { group: "movie", vibe: "romance", look: "dialogue", song: "loveyou" });
+  assert.equal(m.song, "touchme");
+  const ly = m.songs.find((x) => x.slug === "loveyou");
+  assert.equal(ly.ok, false); assert.equal(ly.why, "Love You · Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)");
+  const html = P.makeHtml(ov, { group: "movie", vibe: "romance", look: "dialogue" });
+  assert.match(html, /aria-disabled="true" data-mkwhy="song:loveyou"><b>Love You<\/b><span class="edwhy">Love You · Dialogue scenes use Touch Me for Sensual and Heartbreak \(Luke&#39;s rule\)<\/span>/);
+  assert.doesNotMatch(html, /name="song" value="loveyou"/);
+  const l = P.makeModel(ov, { group: "movie", vibe: "romance", look: "lyric" });
+  assert.equal(l.songs.find((x) => x.slug === "loveyou").ok, true); assert.equal(l.song, "", "two fit: Luke picks");
+  assert.equal(P.makeModel(ov, { group: "movie", vibe: "badass", look: "dialogue" }).song, "loveyou");
+  const mk = { group: "movie", vibe: "romance", look: "lyric", song: "loveyou" };
+  P.pick(ov, mk, "look", "dialogue");
+  assert.equal(mk.song, "touchme");
+  assert.equal(mk.note.sec, "song"); assert.equal(mk.note.text, "Love You doesn't fit this, so Touch Me is picked.");
 });
 
 /* ---------- the route: Make with a style, before and after the Mac's poll says retro ---------- */

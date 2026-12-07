@@ -50,7 +50,8 @@ test("the job is saved with no song moods and goes to the Mac", async () => {
 });
 
 test("Set up: a Girl Power (BR) style has no mood; its line says Português; Make's body passes the server", async () => {
-  assert.deepEqual(B.FAMILIES.find((f) => f.key === "lines"), { key: "lines", label: "Girl Power (BR) lines", editStyles: ["girlpower"] });
+  /* 7 Dec 2026 (Make rework): intended change, the family is named as Make's card names the group */
+  assert.deepEqual(B.FAMILIES.find((f) => f.key === "lines"), { key: "lines", label: "Girl Power (BR)", editStyles: ["girlpower"] });
   assert.deepEqual(B.cleanFields("lines", { editStyle: "girlpower" }), { mood: "", genre: "girlpowerbr", editStyle: "girlpower", styles: ["gp-line"] });
   assert.deepEqual(B.cleanFields("lines", { mood: "", genre: "girlpowerbr", editStyle: "girlpower", styles: ["gp-line"], couple: true }), { mood: "", genre: "girlpowerbr", editStyle: "girlpower", styles: ["gp-line"] });
   assert.throws(() => B.cleanFields("lines", { mood: "sexy", editStyle: "girlpower" }), /has no mood/);
@@ -92,40 +93,43 @@ const OV = (can) => ({ ...Sample.sampleOverview(NOW), drive: { ok: true }, mode:
   moods: M.MOODS, songMoods: M.SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, models: E.MODELS, langs: E.LANGS, maxEdits: 50,
   presets: [GPP], worker: { styles: can || ["dialogue", "lyric", "flow", "girlpower"], library: {} } });
 
-test("page: Make with a Girl Power style asks no song and no language, says it's silent, and sends song \"\" and lang pt", () => {
+/* 7 Dec 2026 (Make rework): intended change. No styles: Make's "Girl Power (BR)" card is picked instead; it still asks no
+   song and no language, says it's silent, and sends the edit style with lang pt (by the server) plus the captions. */
+test("page: Make's Girl Power (BR) card asks no song and no language, says it's silent, and sends editStyle girlpower with its captions", () => {
   const P = page();
-  const m = P.makeModel(OV(), { preset: "pgp00001", lang: "en", song: "touchme" });
+  const m = P.makeModel(OV(), { group: "lines", lang: "en", song: "touchme" });
+  assert.equal(m.group, "lines");
   assert.equal(m.missing, "");
   assert.equal(m.lang, "pt");
   assert.equal(m.song, "");
-  assert.equal(m.blocked, "");
-  const html = P.makeHtml(OV(), { preset: "pgp00001" });
+  const html = P.makeHtml(OV(), { group: "lines" });
   assert.doesNotMatch(html, /data-mksec="song"/);
-  assert.doesNotMatch(html, /data-mksec="mood"/);
+  assert.doesNotMatch(html, /data-mksec="vibe"|data-mksec="look"/);
   assert.doesNotMatch(html, /<select name="lang"/);
-  assert.match(html, /Language <b>Português<\/b>/);
-  assert.match(html, /Silent: the sound is picked when it's posted/);
+  assert.match(html, /silent \(the sound is picked when it's posted\)/);
+  assert.match(html, /data-mksec="captions"/);
   assert.match(html, />Make 10</);
-  assert.deepEqual(clone(P.makeBody(OV(), { preset: "pgp00001", n: 4, lang: "en", model: "fable5" })), { preset: "pgp00001", song: "", n: 4, lang: "pt", model: "fable5" });
-  /* before the Mac says girlpower: it can't be made yet, and says why */
-  const soon = P.makeModel(OV(["dialogue"]), { preset: "pgp00001" });
-  assert.match(soon.blocked, /coming soon/);
+  const body = clone(P.makeBody(OV(), { group: "lines", n: 4, lang: "en", model: "fable5" }));
+  assert.deepEqual(body, { editStyle: "girlpower", genre: "girlpowerbr", n: 4, model: "fable5", captions: [] });
+  assert.deepEqual(v(body, GP_OK), { song: "", styles: ["gp-line"], n: 4, lang: "pt", seconds: 6, tone: "", footage: "all", model: "fable5", mood: "", genre: "girlpowerbr", editStyle: "girlpower" });
+  /* before the Mac says girlpower: the card is grey and says why, on the card */
+  const soon = P.makeModel(OV(["dialogue"]), { group: "lines" });
+  assert.equal(soon.group, "");
+  assert.equal(soon.groups.find((g) => g.key === "lines").why, "The Mac mini can't make it yet");
+  assert.match(P.makeHtml(OV(["dialogue"]), {}), /<button type="button" class="edstyle mkgroup off" aria-disabled="true" data-mkwhy="group:lines"><b>Girl Power \(BR\)<\/b><small class="edwhy">The Mac mini can&#39;t make it yet<\/small>/);
 });
 
-test("page: Set up's Girl Power (BR) form asks only the name; its body passes the server's checks", () => {
+/* 7 Dec 2026 (Make rework): intended change, the style form is gone with the Styles area. An old Girl Power (BR) style
+   stays stored and still reads on the server (above); "Make more" from a low line opens Make on the group itself. */
+test("page: no style form; Make more opens Make on the Girl Power (BR) group", () => {
   const P = page();
-  const ov = OV(), su = { families: B.FAMILIES, presets: [], pages: [], posters: ["Luke"], defaultThreshold: 5 };
-  const sf = { family: "lines", name: "Girl Power 2" };
-  const m = P.styleModel(ov, su, sf);
-  assert.equal(m.missing, "");
-  assert.equal(m.es.key, "girlpower");
-  assert.equal(sf.style, undefined, "the model doesn't write to the form");
-  P.state().sf = sf;
-  const html = P.setupHtml(su, ov);
-  assert.doesNotMatch(html, /name="sfmood"/);
-  assert.doesNotMatch(html, /name="sfgenre"/);
-  const body = clone(P.styleBody(ov, su, sf));
-  assert.deepEqual(B.cleanFields(body.family, body.fields), { mood: "", genre: "girlpowerbr", editStyle: "girlpower", styles: ["gp-line"] });
+  assert.equal(P.styleModel, undefined);
+  assert.equal(P.setupHtml, undefined);
+  P.state().overview = OV();
+  P.makeMore("lines");
+  assert.equal(P.state().mk.group, "lines");
+  P.makeMore("pgp00001");
+  assert.equal(P.state().mk.group, "lines", "an old style id changes nothing");
 });
 
 test("page: a Girl Power review card shows the line and the post caption", () => {

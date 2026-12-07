@@ -31,7 +31,7 @@
    marker with its 2-minute undo; the card stays. A page with no handle to check keeps the old rule (Yes + 2 minutes). */
 import { createHash } from "node:crypto";
 import { mutate } from "./staff.mjs";
-import { EditsError, recipeLine, signal } from "./edits.mjs";
+import { EditsError, GROUPS, groupLabel, recipeLine, signal } from "./edits.mjs";
 import * as B from "./banks.mjs";
 import { q as driveQuote } from "./gdrive.mjs";
 
@@ -229,10 +229,12 @@ export const postView = (r, titles = {}) => ({
      lookup found nothing there */
   preview: !!r.preview || !r.previewMissing,
 });
-/* + its style (5 Dec 2026): presetId null and "Unsorted" when it has none, or names a style no longer on HQ */
+/* + its style (5 Dec 2026): presetId null and "Unsorted" when it has none, or names a style no longer on HQ.
+   7 Dec 2026 (Make rework): + group (its bank: banks.mjs groupOf, from its style) and groupLabel; family = the group (the
+   pages it may go to); presetName = the group's name (a page still cached tags the card with it) */
 const withPreset = (r, presets, titles) => {
-  const p = B.presetFor(r, presets);
-  return { ...postView(r, titles), presetId: p ? p.id : null, presetName: p ? p.name : "Unsorted", family: p ? p.family : "" };
+  const p = B.presetFor(r, presets), g = B.groupOf(r, presets);
+  return { ...postView(r, titles), presetId: p ? p.id : null, presetName: g ? groupLabel(g) : "Not sorted", family: g, group: g, groupLabel: groupLabel(g) };
 };
 /* 5 Dec 2026: a HELD edit (taken, or said saved: confirming) with its saved marker, its undo and its posted status per
    platform (the same rule as Posted: banks.mjs heldStatus) */
@@ -258,7 +260,7 @@ async function seenFor(store, recs, now) {
    `saving` = being tidied (finishing; and an old confirmation from before takes); `coming` = uploads on their way;
    low, the live pages, who may post */
 export async function listPosts(store, now, titles = {}) {
-  const [raw, presets, pages] = await Promise.all([records(store), B.readPresets(store), B.readPages(store)]);
+  const [raw, presets, pages, gdoc] = await Promise.all([records(store), B.readPresets(store), B.readPages(store), store.get(B.GROUPS_KEY, { type: "json" }).catch(() => null)]);
   const all = await Promise.all(raw.map((r) => (r.state === "uploading" ? r : resolveLegacy(store, r))));
   const items = all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map((r) => withPreset(r, presets, titles));
   const heldRecs = all.filter(isHeld).sort((a, b) => (b.taken.at || 0) - (a.taken.at || 0));
@@ -266,10 +268,11 @@ export async function listPosts(store, now, titles = {}) {
   const taken = heldRecs.map((r) => takenView(r, presets, titles, pages.find((p) => p.id === r.taken.page) || null, seen, now));
   const saving = all.filter((r) => r.state === "finishing" || (r.state === "confirming" && !r.taken))
     .map((r) => ({ id: r.name, fileName: r.fileName, line: r.line || "", undoUntil: r.confirmUntil || 0, canUndo: r.state === "confirming" && now < (r.confirmUntil || 0), tidyError: r.tidyError || "" }));
-  const counts = B.readyCounts(all, presets);
+  /* 7 Dec 2026 (Make rework): one bank per group, each with its own low-stock line (set in Post) */
+  const counts = B.readyCounts(all, presets), groups = B.groupsFrom(gdoc, presets);
   return {
-    items, banks: B.banksFrom(presets, counts), taken, saving, coming: all.filter((r) => r.state === "uploading").length, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
-    low: B.lowFrom(presets, counts), pages: pages.filter((p) => !p.retired).map(B.pageOut), posters: B.POSTERS.slice(),
+    items, banks: B.banksFrom(groups, counts), taken, saving, coming: all.filter((r) => r.state === "uploading").length, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
+    low: B.lowFrom(groups, counts), pages: pages.filter((p) => !p.retired).map(B.pageOut), posters: B.POSTERS.slice(), groups,
   };
 }
 
@@ -298,10 +301,12 @@ export async function take(store, body, now, titles = {}) {
     }
     if (!cur || cur.state !== "ready") fail("That edit isn't in Ready to post any more.", 409, "gone");
     if (!hasPreset(cur)) cur.presetId = legacy;
+    /* 7 Dec 2026 (Make rework): the edit's GROUP decides which pages may post it (no style needed) */
+    const group = B.groupOf(cur, presets);
+    if (!group) fail("HQ can't tell which group this edit is: pick its group first.", 409, "unsorted");
+    if (page.family !== group) fail(page.name + " is a " + B.familyLabel(page.family) + " page: it can't post " + groupLabel(group) + ". Pick a " + groupLabel(group) + " page.");
     const preset = B.presetFor(cur, presets);
-    if (!preset) fail("Move it into a style first.", 409, "unsorted");
-    if (page.family !== preset.family) fail(page.name + " is a " + B.familyLabel(page.family) + " page: it can't post " + preset.name + ". Pick a " + B.familyLabel(preset.family) + " page.");
-    gotPreset = preset;
+    gotPreset = { id: preset ? preset.id : "", name: groupLabel(group), family: group };
     cur.state = "taken";
     /* 5 Dec 2026: the platforms this take waits for, as they are now (a platform still warming up is not one of them) */
     cur.taken = { page: page.id, pageName: page.name, family: page.family, by, at, platforms: B.livePlatforms(page) };
@@ -355,20 +360,28 @@ export async function putBack(store, body, now) {
   return { ok: true, id: name };
 }
 
-/* POST posts/sort {name, preset} (admin): a ready edit moves to a live style's bank (an Unsorted one, mostly) */
+/* POST posts/sort {name, group} (admin): a ready edit whose group can't be told is filed under one (7 Dec 2026, Make
+   rework: it was {name, preset}, a style's bank; an old page's {preset} still files it under that style's group) */
 export async function sort(store, body, now) {
   const b = body && typeof body === "object" ? body : {};
   const name = okName(b.name);
-  const presets = await B.readPresets(store);
-  const p = presets.find((x) => x.id === String(b.preset || ""));
-  if (!p) fail("That style isn't on HQ any more. Pick another.");
-  if (p.retired) fail(p.name + " is retired: pick another style.");
+  let group = GROUPS.some((g) => g.key === b.group) ? b.group : "";
+  let presetId = "";
+  if (!group && b.preset != null && b.preset !== "") {
+    const presets = await B.readPresets(store);
+    const p = presets.find((x) => x.id === String(b.preset || ""));
+    if (!p) fail("That style isn't on HQ any more. Pick another.");
+    if (p.retired) fail(p.name + " is retired: pick another style.");
+    group = p.family; presetId = p.id;
+  }
+  if (!group) fail("Pick its group: " + GROUPS.map((g) => g.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
   await mutate(store, recKey(name), null, (cur) => {
-    if (!cur || cur.state !== "ready") fail("Only an edit waiting in Ready to post can move to a style.", 409, "gone");
-    cur.presetId = p.id; cur.sortedAt = now;
+    if (!cur || cur.state !== "ready") fail("Only an edit waiting in Ready to post can be filed.", 409, "gone");
+    cur.group = group; cur.sortedAt = now;
+    if (presetId) cur.presetId = presetId;
     return { value: cur };
   });
-  return { ok: true, id: name, presetId: p.id };
+  return { ok: true, id: name, group, ...(presetId ? { presetId } : {}) };
 }
 
 /* GET posts/<name>/part/<i>: the bytes of one piece, once the edit is taken (or in its undo) */

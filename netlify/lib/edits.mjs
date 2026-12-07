@@ -131,6 +131,101 @@ export const EDIT_STYLES = [
   { key: "girlpower", label: "Girl Power (BR) · one line", short: "Girl Power (BR)", genres: ["girlpowerbr"], moods: [],
     styles: ["gp-line"], options: [], seconds: 6, noSong: true, lang: "pt", needsWorker: "girlpower", hint: "one fresh Portuguese line over the locked clip of her, silent, 9:16" },
 ];
+/* ---------- Make rework (7 Dec 2026, Luke: "I want to do away with the need for us to categorise things, things
+   auto-categorised"; plan: the Make rework contract) ----------
+   GROUPS: every edit is filed by its renderer style alone, no saved style (preset) needed. The keys are the banks'
+   family keys (netlify/lib/banks.mjs FAMILIES), so a fan page that was set up for a family already points at its group.
+   VIBES: what Make asks first for Movie edits; each maps onto the job fields the Mac mini already reads (genre + mood;
+   Drama is mood "" = Mix, taking turns between the moods in `fits`). LOOKS: Movie edits' looks, each one renderer style
+   of one edit style. "mix" (Make only) = one job per edit style, the edits shared out between the looks that fit. */
+export const GROUPS = [
+  { key: "movie", label: "Movie edits", hint: "film scenes cut to the song" },
+  { key: "stock", label: "Bad girl", hint: "one toxic line over black-and-white stock, English" },
+  { key: "lines", label: "Girl Power (BR)", hint: "one Portuguese line over her clip, silent" },
+];
+export const groupLabel = (k) => (GROUPS.find((g) => g.key === k) || { label: "" }).label;
+/* the group of a renderer style ("" when it can't be told: an old vibe-* edit) */
+export function groupOfStyle(style) {
+  const s = String(style || "");
+  if (s === "stock-badgirl") return "stock";
+  if (s === "gp-line") return "lines";
+  if (/^movie-/.test(s)) return "movie";
+  return "";
+}
+const ES_GROUP = { dialogue: "movie", lyric: "movie", flow: "movie", badgirl: "stock", girlpower: "lines" };
+/* the group of a job: its edit style, else its first renderer style */
+export function groupOfJob(j) {
+  if (!j || typeof j !== "object") return "";
+  if (ES_GROUP[j.editStyle]) return ES_GROUP[j.editStyle];
+  return groupOfStyle(Array.isArray(j.styles) ? j.styles[0] : "");
+}
+export const VIBES = [
+  { key: "romance", label: "Romance", hint: "warm, close, in love", genre: "romance", mood: "sensual", fits: ["sensual"] },
+  { key: "heartbreak", label: "Heartbreak", hint: "sad, longing, gone", genre: "romance", mood: "heartbreak", fits: ["heartbreak"] },
+  { key: "drama", label: "Drama", hint: "big feelings, takes turns between sad and close", genre: "drama", mood: "", fits: ["heartbreak", "sensual"] },
+  { key: "badass", label: "Bad ass", hint: "bold, hot, confident", genre: "romance", mood: "sexy", fits: ["sexy"] },
+];
+export const LOOKS = [
+  { key: "dialogue", label: "Subtitle card", hint: "the film's subtitles on a card, then the song", editStyle: "dialogue", style: "movie-dialogue" },
+  { key: "glow", label: "Full screen", hint: "the scene fills the screen, glowing words, cut on the beat", editStyle: "dialogue", style: "movie-glow" },
+  { key: "retro", label: "Retro film", hint: "a rounded vintage-TV window, grain, words one by one", editStyle: "dialogue", style: "movie-retro", needsWorker: "retro" },
+  { key: "lyric", label: "Song only", hint: "no talking: sad looks and the couple, the song's words on screen", editStyle: "lyric", style: "movie-lyric" },
+  { key: "flow", label: "Flow edit 16:9", hint: "moving moments in slow motion, cut to the beat, wide", editStyle: "flow", style: "movie-flow" },
+];
+export const MIX = "mix";
+const vibeOf = (k) => VIBES.find((v) => v.key === k) || null;
+/* why a look can't be made for a vibe ("" = it can): the Mac's word first, then the edit style's moods */
+export function lookRefusal(lookKey, vibeKey, workerStyles) {
+  const l = LOOKS.find((x) => x.key === lookKey), v = vibeOf(vibeKey);
+  if (!l) return "Unknown look.";
+  const es = EDIT_STYLES.find((x) => x.key === l.editStyle);
+  const can = Array.isArray(workerStyles) ? workerStyles : [];
+  if ((l.needsWorker && !can.includes(l.needsWorker)) || (es.needsWorker && !can.includes(es.needsWorker))) return "The Mac mini can't make it yet";
+  if (v && !es.genres.includes(v.genre)) return "Not made for " + v.label;
+  if (v && v.mood && !es.moods.includes(v.mood)) return "Not made for " + v.label;
+  if (v && !v.mood && !es.moods.some((m) => v.fits.includes(m))) return "Not made for " + v.label;
+  return "";
+}
+/* the moods of a song in an edit style that a vibe may use ([] = the song doesn't fit) */
+export function vibeSongMoods(slug, editStyle, vibeKey) {
+  const v = vibeOf(vibeKey);
+  if (!v) return [];
+  const ms = songMoodsFor(slug, editStyle);
+  return v.mood ? (ms.includes(v.mood) ? [v.mood] : []) : ms.filter((m) => v.fits.includes(m));
+}
+/* why a song can't be used with a vibe and a look ("" = it can), in Make's words */
+export function songRefusal(slug, lookKey, vibeKey) {
+  const l = LOOKS.find((x) => x.key === lookKey), v = vibeOf(vibeKey);
+  if (!l || !v) return "";
+  if (vibeSongMoods(slug, l.editStyle, vibeKey).length) return "";
+  if (!songMoods(slug).length) return songTitle(slug) + " has no moods set yet";
+  if (v.mood) { const rule = styleSongRefusal(slug, l.editStyle, v.mood); if (rule) return rule.replace(/\.$/, ""); }
+  return songTitle(slug) + " doesn't fit " + v.label;
+}
+/* "mix": the looks that fit this vibe, song and Mac, in LOOKS order */
+export function mixLooks(slug, vibeKey, workerStyles) {
+  return LOOKS.filter((l) => !lookRefusal(l.key, vibeKey, workerStyles) && !songRefusal(slug, l.key, vibeKey));
+}
+/* Captions for Bad girl and Girl Power (BR) (7 Dec 2026, contract section 3): Luke's kept, picked or typed lines, slot i
+   = edit i. One line each (no newlines), at most 160 characters, empties dropped, at most n. undefined = none sent. */
+export const CAPTION_MAX = 160;
+export function cleanCaptions(v, n) {
+  if (v == null || v === "") return undefined;
+  if (!Array.isArray(v)) fail("Captions: a list of lines.");
+  const out = [];
+  for (const x of v) {
+    if (x != null && typeof x !== "string") fail("Captions: each one is a line of words.");
+    const line = String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+    /* 7 Dec 2026: slot i = edit i; an empty slot stays "" (the Mac writes that edit's line), so the lines keep their places */
+    if (!line) { out.push(""); continue; }
+    if (line.length > CAPTION_MAX) fail("Each caption: at most " + CAPTION_MAX + " characters.");
+    out.push(line);
+  }
+  while (out.length && !out[out.length - 1]) out.pop(); /* trailing empty slots say nothing */
+  const lines = out.filter(Boolean).length;
+  if (out.length > n) fail("More captions than edits: " + out.length + " lines for " + n + (n === 1 ? " edit." : " edits."));
+  return lines ? out : undefined;
+}
 /* the edit style a body names when it is one with no song (Girl Power (BR)) */
 export const noSongStyle = (key) => EDIT_STYLES.find((x) => x.key === key && x.noSong) || null;
 const orList = (a) => a.join(", ").replace(/, ([^,]*)$/, " or $1");
@@ -215,7 +310,7 @@ export function validateJob(body, songs, opts = {}) {
   /* 3 Dec 2026: a song with no moods set can't be made (netlify/lib/moods.mjs) */
   const allowed = songMoods(song);
   if (!allowed.length) fail(songTitle(song) + " has no moods set yet.");
-  if (has(b.mood) || has(b.genre) || has(b.editStyle)) return { job: newJob(b, song, allowed, opts) };
+  if (has(b.mood) || has(b.genre) || has(b.editStyle) || has(b.vibe)) return { job: newJob(b, song, allowed, opts) };
   /* 3 Dec 2026: the style type (optional; the old page sends only styles) */
   let type = null;
   if (b.type != null && b.type !== "") {
@@ -258,12 +353,41 @@ export function validateJob(body, songs, opts = {}) {
   if (type) job.type = type.key;
   return { job };
 }
+/* 7 Dec 2026 (Make rework): Movie edits' "Mix" look. One body {vibe, look: "mix", song, n, ...} becomes one job per edit
+   style, the n edits shared out in turn between the looks that fit the vibe, the song and the Mac (a dialogue job keeps
+   its looks in `styles`, so the Mac takes turns as it always has). Every job is checked before any is made: one bad
+   one makes none. Any other body is one job, as before. -> { jobs: [job, ...] } */
+export function validateJobs(body, songs, opts = {}) {
+  const b = body && typeof body === "object" ? body : {};
+  if (b.look !== MIX) return { jobs: [validateJob(b, songs, opts).job] };
+  if (!has(b.vibe)) fail("Mix is for Movie edits: pick a vibe.");
+  if (!vibeOf(b.vibe)) fail("Vibe: " + orList(VIBES.map((v) => v.label)) + ".");
+  const song = String(b.song || "").trim();
+  if (!song) fail("Pick a song.");
+  const n = Number(b.n);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_EDITS) fail("How many: a whole number from 1 to " + MAX_EDITS + ".");
+  const looks = mixLooks(song, b.vibe, opts.workerStyles);
+  if (!looks.length) fail("No look fits " + vibeOf(b.vibe).label + " with " + songTitle(song) + " right now.");
+  const per = looks.map(() => 0);
+  for (let i = 0; i < n; i++) per[i % looks.length]++;
+  const byEs = [];
+  looks.forEach((l, i) => {
+    if (!per[i]) return;
+    let g = byEs.find((x) => x.editStyle === l.editStyle);
+    if (!g) byEs.push((g = { editStyle: l.editStyle, styles: [], n: 0 }));
+    g.styles.push(l.style); g.n += per[i];
+  });
+  const { look, ...rest } = b;
+  return { jobs: byEs.map((g) => validateJob({ ...rest, editStyle: g.editStyle, styles: g.styles, n: g.n }, songs, opts).job) };
+}
 /* the renderer looks of the Dialogue scene edit style (Subtitle card, Full screen, Retro film) */
 const isDialogueLook = (st) => (EDIT_STYLES.find((x) => x.key === "dialogue") || { styles: [] }).styles.includes(st);
 /* 7 Dec 2026: the moods a job may take turns within (stamped on it as songMoods): the edit style's narrower list (an old
    page's job of dialogue looks only counts as a dialogue scene) */
 export function jobSongMoods(job) {
   const j = job || {};
+  /* 7 Dec 2026 (Make rework): a vibe narrows it to the moods it may use (Drama: heartbreak and sensual only) */
+  if (j.editStyle && j.vibe && vibeOf(j.vibe)) return vibeSongMoods(j.song, j.editStyle, j.vibe);
   if (j.editStyle) return songMoodsFor(j.song, j.editStyle);
   if (Array.isArray(j.styles) && j.styles.length && j.styles.every(isDialogueLook)) return songMoodsFor(j.song, "dialogue");
   return songMoods(j.song);
@@ -282,17 +406,29 @@ function common(b) {
 /* The new page's body, checked in the order of MAKE-OVERHAUL.md section 3.2. The old fields are still stored, set to
    what an old worker reads safely: tone = the mood, footage romance -> "romance", drama -> "all". */
 function newJob(b, song, allowed, opts) {
-  const mood = b.mood;
-  if (typeof mood !== "string" || !MOODS.some((m) => m.key === mood)) fail("Mood: " + MOODS.map((m) => m.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
-  /* 7 Dec 2026 (Luke's rule): the edit style's own word first (Dialogue scene + Love You is Sexy only) */
-  if (typeof b.editStyle === "string") { const no = styleSongRefusal(song, b.editStyle, mood); if (no) fail(no); }
-  if (!allowed.includes(mood)) fail(moodRefusal(songTitle(song), song, mood));
-  const genre = b.genre;
+  /* 7 Dec 2026 (Make rework): a vibe sets the genre and the mood (they win over any sent); Drama's mood is "" (Mix) */
+  let vibe = null;
+  if (has(b.vibe)) {
+    vibe = vibeOf(b.vibe);
+    if (!vibe) fail("Vibe: " + orList(VIBES.map((v) => v.label)) + ".");
+    if (!ES_GROUP[b.editStyle] || ES_GROUP[b.editStyle] !== "movie") fail("A vibe is for Movie edits only.");
+  }
+  const mood = vibe ? vibe.mood : b.mood;
+  if (!(vibe && mood === "")) {
+    if (typeof mood !== "string" || !MOODS.some((m) => m.key === mood)) fail("Mood: " + MOODS.map((m) => m.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
+    /* 7 Dec 2026 (Luke's rule): the edit style's own word first (Dialogue scene + Love You is Sexy only) */
+    if (typeof b.editStyle === "string") { const no = styleSongRefusal(song, b.editStyle, mood); if (no) fail(no); }
+    if (!allowed.includes(mood)) fail(moodRefusal(songTitle(song), song, mood));
+  } else if (typeof b.editStyle === "string" && EDIT_STYLES.some((x) => x.key === b.editStyle) && !vibeSongMoods(song, b.editStyle, vibe.key).length) {
+    /* Drama takes turns between heartbreak and sensual: the song must have one of them (in this edit style) */
+    fail(songTitle(song) + " doesn't fit " + vibe.label + ": it needs a heartbreak or sensual song.");
+  }
+  const genre = vibe ? vibe.genre : b.genre;
   if (typeof genre !== "string" || !GENRES.some((g) => g.key === genre)) fail("Genre: " + orList(GENRES.map((g) => g.label)) + ".");
   const es = EDIT_STYLES.find((x) => x.key === b.editStyle);
   if (!es) fail("Edit style: " + orList(EDIT_STYLES.map((x) => x.short)) + ".");
   if (!es.genres.includes(genre)) fail(es.short + " doesn't apply to " + labelOf(GENRES, genre) + ".");
-  if (!es.moods.includes(mood)) fail(es.short + " isn't made for a " + mood + " mood.");
+  if (mood && !es.moods.includes(mood)) fail(es.short + " isn't made for a " + mood + " mood.");
   const can = Array.isArray(opts.workerStyles) ? opts.workerStyles : [];
   if (es.needsWorker && !can.includes(es.needsWorker)) fail(es.short + " isn't ready on the Mac mini yet.");
   const raw = Array.isArray(b.styles) ? b.styles : typeof b.styles === "string" ? b.styles.split(",") : [];
@@ -310,6 +446,11 @@ function newJob(b, song, allowed, opts) {
   const job = { song, styles, n, lang, seconds: es.seconds || SCENE_SECONDS, tone: mood, footage };
   if (es.options.includes("couple")) job.couple = coupleOf(b);
   Object.assign(job, { model, mood, genre, editStyle: es.key });
+  if (vibe) job.vibe = vibe.key;
+  /* 7 Dec 2026: Bad girl's captions (Luke's lines, slot i = edit i); any other style refuses them */
+  const caps = cleanCaptions(b.captions, n);
+  if (caps && es.key !== "badgirl") fail("Captions are for Bad girl and Girl Power (BR) only.");
+  if (caps) job.captions = caps;
   if (es.options.includes("caption")) {
     const caption = b.caption == null || b.caption === "" ? CAPTIONS[0].key : b.caption;
     if (typeof caption !== "string" || !CAPTIONS.some((c) => c.key === caption)) fail("Captions: " + CAPTIONS.map((c) => c.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
@@ -327,7 +468,10 @@ function noSongJob(b, es, opts) {
   if (es.needsWorker && !can.includes(es.needsWorker)) fail(es.short + " isn't ready on the Mac mini yet.");
   const { n, model } = common(b);
   if (b.lang != null && b.lang !== "" && b.lang !== es.lang) fail(es.short + " is " + labelOf(LANGS, es.lang) + " only.");
-  return { song: "", styles: [es.styles[0]], n, lang: es.lang, seconds: es.seconds, tone: "", footage: "all", model, mood: "", genre, editStyle: es.key };
+  const job = { song: "", styles: [es.styles[0]], n, lang: es.lang, seconds: es.seconds, tone: "", footage: "all", model, mood: "", genre, editStyle: es.key };
+  const caps = cleanCaptions(b.captions, n); /* 7 Dec 2026: Luke's lines, slot i = edit i */
+  if (caps) job.captions = caps;
+  return job;
 }
 
 export function newJobId(now = Date.now(), rand = Math.random) {
@@ -405,7 +549,12 @@ export function jobLine(j) {
   const es = EDIT_STYLES.find((x) => x.key === j.editStyle);
   if (es) {
     /* 6 Dec 2026: a style with no song (Girl Power (BR)): "Girl Power (BR) · Português · Opus 5" */
-    const bits = es.noSong ? [es.short, labelOf(LANGS, j.lang)] : [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
+    /* 7 Dec 2026 (Make rework): a job from a vibe says the vibe and its looks ("Drama · Subtitle card, Full screen") */
+    const vb = vibeOf(j.vibe);
+    const looks = (j.styles || []).map((st) => (LOOKS.find((l) => l.style === st) || { label: styleLabel(st) }).label).join(", ");
+    const bits = es.noSong ? [es.short, labelOf(LANGS, j.lang)] : vb ? [vb.label, looks] : [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
+    const yours = Array.isArray(j.captions) ? j.captions.filter(Boolean).length : 0; /* 7 Dec 2026: "" slots are the Mac's */
+    if (yours) bits.push(yours + (yours === 1 ? " line of yours" : " lines of yours"));
     if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, j.caption));
     if (es.options.includes("couple")) bits.push(j.couple === false ? "Any scene" : "Couple only");
     if (j.for === "mac" && modelLabel(j.model)) bits.push(modelLabel(j.model));
@@ -424,7 +573,8 @@ export function jobLine(j) {
 /* The words go on when a job is listed or answered, never stored. 3 Dec 2026: + the job's notes from the Mac, red
    (a problem) first then yellow (a suggestion), newest first; an old worker's done-but-short job ("Made 6 of 10…" in
    its error) shows that error as a red note, worked out here and never stored. */
-export const jobView = (j, o) => ({ ...j, words: jobWords(j, o), line: jobLine(j), notes: notesView(j) });
+/* 7 Dec 2026 (Make rework): + its group, worked out from its edit style (never stored) */
+export const jobView = (j, o) => ({ ...j, words: jobWords(j, o), line: jobLine(j), notes: notesView(j), group: groupOfJob(j), groupLabel: groupLabel(groupOfJob(j)) });
 /* 5 Dec 2026 (style banks, netlify/lib/banks.mjs): a job made from a style carries presetId. The three answers that
    hand a job to the worker (poll's job, GET status's job, POST status's job) leave it out, so the Mac mini's contract
    is unchanged whatever its job reader does with a key it doesn't know. Luke's routes keep it. */
@@ -485,7 +635,7 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans"];  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans", "caption_by"];  // 7 Dec 2026: + caption_by (Bad girl / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -495,6 +645,7 @@ function learnFields(recipe) {
     tone: String(r.tone || "").slice(0, 20), caption: String((r.hook && r.hook.text) || "").slice(0, 160),
     land: num(r.land), S: num(r.S), U: num(r.U), duration: num(r.duration),
     ...(r.trans ? { trans: String(r.trans).slice(0, 20) } : {}),  // 7 Dec 2026: flow edits with the Smooth Echo or not
+    ...(r.caption_by === "luke" || r.caption_by === "mac" ? { caption_by: r.caption_by } : {}),  // 7 Dec 2026 (Make rework): whose line it was, so approvals can be learned per writer
   };
 }
 export function cleanRecipe(r) {
@@ -960,7 +1111,7 @@ export async function reviewList(store, drv, rootId, now, { maxReads = 12 } = {}
     try { recipes[i] = cleanRecipe(await drv.readJSON(items[i].json.id)); await store.setJSON("recipe/" + items[i].id + ".json", recipes[i]); } catch { recipes[i] = null; }
   }));
   /* 5 Dec 2026 (style banks): the job it came from (the recipe's, else what the worker told), so Review can name its style */
-  items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); it.job = String((recipes[i] && recipes[i].job) || (told[i] && told[i].job) || "").slice(0, 40); it.genre = reviewGenre(recipes[i]); });
+  items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); it.job = String((recipes[i] && recipes[i].job) || (told[i] && told[i].job) || "").slice(0, 40); it.genre = reviewGenre(recipes[i]); it.group = groupOfStyle(recipes[i] && recipes[i].style); });  // 7 Dec 2026: + its group (Make rework)
   await saved;
   return { items, folder };
 }

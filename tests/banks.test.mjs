@@ -15,7 +15,10 @@ const no = async (p, re, status = 400) => assert.rejects(p, (e) => e instanceof 
 const noSync = (fn, re) => assert.throws(fn, (e) => e instanceof EditsError && e.status === 400 && re.test(e.message), String(re));
 
 test("the constants: two families (Movie edits, Stock edits), Make's six options, threshold 5, Luke and Lilian, 48 h; everyone logged in is an admin under C", () => {
-  assert.deepEqual(B.FAMILIES, [{ key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] }, { key: "stock", label: "Stock edits", editStyles: ["badgirl"] }, { key: "lines", label: "Girl Power (BR) lines", editStyles: ["girlpower"] }]);
+  /* 7 Dec 2026 (Make rework): intended change, the families are the three GROUPS now, named as Make's cards name them
+     ("Bad girl", "Girl Power (BR)"); the keys stay, so every saved page keeps its family */
+  assert.deepEqual(B.FAMILIES, [{ key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] }, { key: "stock", label: "Bad girl", editStyles: ["badgirl"] }, { key: "lines", label: "Girl Power (BR)", editStyles: ["girlpower"] }]);
+  assert.deepEqual(B.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["stock", "Bad girl"], ["lines", "Girl Power (BR)"]]);
   assert.deepEqual(B.PRESET_FIELDS, ["mood", "genre", "editStyle", "styles", "caption", "couple"]);
   assert.equal(B.DEFAULT_THRESHOLD, 5);
   assert.deepEqual(B.POSTERS, ["Luke", "Lilian"]);
@@ -64,7 +67,7 @@ test("a style is checked with Make's sentences, except the song/mood fit and the
   await no(make({ ...HB, caption: "lyrics" }), /^Dialogue scene has no captions: leave captions out\.$/);
   await no(make({ mood: "heartbreak", genre: "romance", editStyle: "lyric", caption: "karaoke" }), /^Captions: Lyrics, One line or None\.$/);
   for (const t of [-1, 101, 2.5, "lots"]) await no(make(HB, { threshold: t }), /^Low-stock warning: a whole number from 0 to 100 \(0 = never warn\)\.$/);
-  await no(B.savePreset(s, NOW, { family: "flow", name: "Flow 1", fields: HB }), /^Family: Movie edits, Stock edits or Girl Power \(BR\) lines\.$/);
+  await no(B.savePreset(s, NOW, { family: "flow", name: "Flow 1", fields: HB }), /^Family: Movie edits, Bad girl or Girl Power \(BR\)\.$/ /* 7 Dec 2026 (Make rework): the groups' names */);
   await no(make(HB, { name: "x" }), /^The style's name: 2 to 40 characters\.$/);
   await no(make(HB, { name: "x".repeat(41) }), /^The style's name: 2 to 40 characters\.$/);
   /* an edit style a family doesn't have is refused (a made-up second family for the test) */
@@ -112,7 +115,7 @@ test("pages: a name, a family, optional handles (the @ is dropped), run by (free
   await no(B.savePage(s, NOW, { family: "movie", name: "Second Sample Page", tiktok: "bad handle!" }), /^TikTok handle: letters, digits, dots and underscores, 2 to 30 characters \(the @ is optional\)\.$/);
   await no(B.savePage(s, NOW, { family: "movie", name: "Second Sample Page", instagram: "x" }), /^Instagram handle:/);
   await no(B.savePage(s, NOW, { family: "movie", name: "sample fan page" }), /^There is already a page called sample fan page\.$/);
-  await no(B.savePage(s, NOW, { family: "flow", name: "Flow Page" }), /^Family: Movie edits, Stock edits or Girl Power \(BR\) lines\.$/);
+  await no(B.savePage(s, NOW, { family: "flow", name: "Flow Page" }), /^Family: Movie edits, Bad girl or Girl Power \(BR\)\.$/ /* 7 Dec 2026 (Make rework): the groups' names */);
   const two = await B.savePage(s, NOW, { family: "movie", name: "Second Sample Page", tiktok: "example_page_two", runBy: "Lilian " + "x".repeat(60) });
   assert.equal(two.runBy.length, 40);
   /* an edit keeps what it doesn't send; "" clears a handle; the family is fixed */
@@ -130,31 +133,39 @@ test("pages: a name, a family, optional handles (the @ is dropped), run by (free
 });
 
 /* ---------- low stock ---------- */
-test("low stock: a live style with threshold > 0 and fewer ready edits than it; threshold 0 and retired styles never warn; ready == threshold is not low", async () => {
+/* 7 Dec 2026 (Make rework): intended change. Low stock is per GROUP now (Luke: "the low-stock threshold per group set in
+   Post"); an edit is counted under the group of its style. A group's line is what Post saved (banks/groups.json), else,
+   migrated on read, the highest line of that family's live old styles, else 5. The old styles stay stored, untouched. */
+test("low stock: per group (by the edit's style, else its old style's family); the line migrates from the old styles on read; 0 never warns; ready == line is not low", async () => {
   const presets = [
     { id: "pa000001", name: "Movie edits 1", family: "movie", threshold: 5, retired: false },
-    { id: "pb000001", name: "Movie edits 2", family: "movie", threshold: 5, retired: false },
-    { id: "pc000001", name: "Movie edits 3", family: "movie", threshold: 0, retired: false },
-    { id: "pd000001", name: "Movie edits 4", family: "movie", threshold: 5, retired: true },
-    { id: "pe000001", name: "Movie edits 5", family: "movie", threshold: 1, retired: false },
+    { id: "pb000001", name: "Movie edits 2", family: "movie", threshold: 12, retired: true },
+    { id: "pc000001", name: "Bad girl 1", family: "stock", threshold: 3, retired: false },
   ];
-  const rec = (presetId, state = "ready") => ({ name: "x", state, presetId });
-  const records = [...Array(5)].map(() => rec("pa000001")).concat([rec("pb000001"), rec("pb000001"), rec("pb000001", "taken"), rec("pb000001", "uploading"), rec(null), rec("pgone0001"), rec("pd000001")]);
+  const rec = (o, state = "ready") => ({ name: "x", state, ...o });
+  const records = [...Array(5)].map(() => rec({ style: "movie-dialogue" })).concat([rec({ style: "movie-flow" }), rec({ presetId: "pa000001" }), rec({ style: "stock-badgirl" }), rec({ style: "stock-badgirl" }, "taken"),
+    rec({ style: "gp-line" }, "uploading"), rec({}), rec({ presetId: "pgone0001" }), rec({ presetId: "pc000001" }), rec({ group: "lines", style: "" })]);
   const counts = B.readyCounts(records, presets);
-  assert.deepEqual(counts, { unsorted: 2, pa000001: 5, pb000001: 2, pc000001: 0, pd000001: 1, pe000001: 0 }, "a style no longer on HQ reads as Unsorted; taken and uploads don't count");
-  assert.deepEqual(B.lowFrom(presets, counts), [
-    { presetId: "pb000001", name: "Movie edits 2", ready: 2, threshold: 5, text: "Movie edits 2 is running low: 2 ready" },
-    { presetId: "pe000001", name: "Movie edits 5", ready: 0, threshold: 1, text: "Movie edits 5 is running low: 0 ready" },
-  ]);
-  const banks = B.banksFrom(presets, counts);
-  assert.deepEqual(banks.map((b) => [b.id, b.ready, b.low, b.retired]), [["pa000001", 5, false, false], ["pb000001", 2, true, false], ["pc000001", 0, false, false], ["pd000001", 1, false, true], ["pe000001", 0, true, false], ["unsorted", 2, false, false]]);
-  assert.equal(banks.find((b) => b.id === "pa000001").familyLabel, "Movie edits");
-  /* lowStock reads the store */
+  assert.deepEqual(counts, { unsorted: 2, movie: 7, stock: 2, lines: 1 }, "by style, then old style's family, then a group set by hand; taken and uploads don't count");
+  const groups = B.groupsFrom(null, presets);
+  assert.deepEqual(groups.map((g) => [g.key, g.threshold]), [["movie", 5], ["stock", 3], ["lines", 5]], "the line: the live old styles' highest (retired ones ignored), else 5");
+  assert.deepEqual(B.groupsFrom({ thresholds: { movie: 0, lines: 2 } }, presets).map((g) => g.threshold), [0, 3, 2], "a saved line wins");
+  assert.deepEqual(B.lowFrom(groups, counts).map((x) => [x.group, x.ready, x.threshold, x.text]), [["stock", 2, 3, "Bad girl is running low: 2 ready"], ["lines", 1, 5, "Girl Power (BR) is running low: 1 ready"]]);
+  assert.deepEqual(B.lowFrom(groups, { ...counts, stock: 3 }).map((x) => x.group), ["lines"], "ready == line is not low");
+  const banks = B.banksFrom(groups, counts);
+  assert.deepEqual(banks.map((b) => [b.id, b.name, b.ready, b.low]), [["movie", "Movie edits", 7, false], ["stock", "Bad girl", 2, true], ["lines", "Girl Power (BR)", 1, true], ["unsorted", "Not sorted", 2, false]]);
+  assert.deepEqual(B.banksFrom(groups, { ...counts, unsorted: 0 }).map((b) => b.id), ["movie", "stock", "lines"], "Not sorted only while it holds edits");
+  /* lowStock reads the store; saving a line writes banks/groups.json only (the old styles are never rewritten) */
   const s = memoryDesk();
   await s.setJSON(B.PRESETS_KEY, presets);
   for (const [i, r] of records.entries()) await s.setJSON("post/e" + i + ".json", { ...r, name: "e" + i });
-  assert.deepEqual(await B.lowStock(s), [{ id: "low:pb000001", text: "Movie edits 2 is running low: 2 ready" }, { id: "low:pe000001", text: "Movie edits 5 is running low: 0 ready" }]);
-  assert.deepEqual(await B.lowStock(memoryDesk()), []);
+  assert.deepEqual(await B.lowStock(s), [{ id: "low:stock", text: "Bad girl is running low: 2 ready" }, { id: "low:lines", text: "Girl Power (BR) is running low: 1 ready" }]);
+  assert.deepEqual(await B.saveGroupThreshold(s, NOW, { group: "lines", threshold: 0 }), { key: "lines", label: "Girl Power (BR)", threshold: 0 });
+  assert.deepEqual(await B.lowStock(s), [{ id: "low:stock", text: "Bad girl is running low: 2 ready" }]);
+  assert.deepEqual(await s.get(B.PRESETS_KEY, { type: "json" }), presets, "the old styles are kept as they were");
+  await no(B.saveGroupThreshold(s, NOW, { group: "flow", threshold: 2 }), /^Which group: Movie edits, Bad girl or Girl Power \(BR\)\?$/);
+  for (const t of [-1, 101, 2.5, "lots"]) await no(B.saveGroupThreshold(s, NOW, { group: "movie", threshold: t }), /^Low-stock warning: a whole number from 0 to 100 \(0 = never warn\)\.$/);
+  assert.deepEqual(await B.lowStock(memoryDesk()), [{ id: "low:movie", text: "Movie edits is running low: 0 ready" }, { id: "low:stock", text: "Bad girl is running low: 0 ready" }, { id: "low:lines", text: "Girl Power (BR) is running low: 0 ready" }]);
 });
 
 /* ---------- the posted status ---------- */
@@ -230,7 +241,8 @@ test("tracking: a 60-day window reads three months; put-back rows and rows taken
   assert.deepEqual(t.pages.map((p) => p.name), ["Sample Fan Page", "Second Sample Page"], "the retired page has no takes, so it isn't shown");
   const fan = t.pages[0];
   assert.deepEqual(fan.items.map((i) => [i.edit, i.postState]), [["e_dec", "taken"], ["e_again", "confirming"], ["e_nov", "taken"], ["e_oct", "used"]]);
-  assert.equal(fan.items[0].presetName, "Movie edits 1 (renamed)", "the style's name as it is now");
+  /* 7 Dec 2026 (Make rework): intended change, a take is named by its group (here its old style's family), not the style */
+  assert.equal(fan.items[0].presetName, "Movie edits", "the group's name");
   assert.deepEqual(fan.checks, { tiktok: { day: "2026-12-05", match: "exact", bot: "Kevin", at: now - H }, instagram: null });
   assert.deepEqual(t.pages[1].items, []);
   assert.deepEqual(t.counts, { downloaded: 2, posted: 0, day: 0, missing: 2, nohandle: 0 });
