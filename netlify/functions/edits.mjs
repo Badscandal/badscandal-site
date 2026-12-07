@@ -75,6 +75,8 @@
                   doorbell) · POST ideas/skip {family, line} -> {ok, dislikes}
      Worker key:  POST ideas/answer {id, lines} | {id, error} -> {ok, request} (409 code "gone": replaced or answered)
                   POST poll's answer gains ideas: [{id, family, n, dislikes, used}] (waiting requests, oldest first)
+   Start over (7 Dec 2026): POST posts/startover {confirm: "START OVER"} (Luke's own login: admin + owner) -> {ok,
+     removed}: every edit still waiting in HQ and the Review list cache go (P.startOver); history, posted, pages stay.
    EDITS_WORKER_MODE=mac: Make never starts Cloud Run, the job is stamped for the Mac and queued.
    EDITS_WAKE_URL (https://ntfy.sh/<topic>): rung after Make (mac mode), decide and undo, with an empty body,
    through ctx.after (context.waitUntil): it never slows or fails the action. The address is never logged.
@@ -292,6 +294,12 @@ async function route(req, ctx) {
   if (sub === "posts/sort" && req.method === "POST") { admin(); return json(200, await P.sort(store(), await readBody(req), now)); }
   /* 5 Dec 2026 (hold until posted): "Mark posted on <platform>" by hand, under the login's name; the tidy-up runs after */
   if (sub === "posts/posted" && req.method === "POST") { admin(); const r = await P.markPosted(store(), await readBody(req), now, me.name); tidyLater(); return json(200, r); }
+  /* 7 Dec 2026 (Start over): Luke's own login only (an admin, and the owner); deletes what is waiting in HQ (P.startOver) */
+  if (sub === "posts/startover" && req.method === "POST") {
+    admin();
+    if (!me.owner) throw new E.EditsError("Only Luke can start over.", 403, "owner_only");
+    return json(200, await P.startOver(store(), await readBody(req), now));
+  }
   if (sub === "setup" && req.method === "GET") {
     const [side, pages] = await Promise.all([banksSide(store()), B.readPages(store())]);
     return json(200, { families: side.families, groups: side.groups, presets: side.presets, pages, posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD });

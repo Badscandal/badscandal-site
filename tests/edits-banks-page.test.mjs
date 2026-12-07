@@ -169,10 +169,11 @@ test("Ready to post: one bank chip per group with its count and a low mark; its 
   assert.match(html, /class="edbank low" data-pbank="stock"[^>]*><span>Bad girl<\/span><b class="edbn">2<\/b><i class="edlowpill" aria-label="running low">low<\/i>/);
   assert.doesNotMatch(html, /data-pbank="unsorted"/);
   assert.equal((html.match(/class="edcard edpost"/g) || []).length, 10, "the first bank's 10 edits");
-  assert.match(html, /<b>10 ready<\/b> · warns under<\/span><span class="fmthr"><button type="button" class="edround" data-pgthr="movie\|-1"/);
-  /* the low bank: Make more opens Make on that group */
+  /* 7 Dec 2026 (Farm UI round 2): intended, the setting is said plainly and sits under the cards */
+  assert.match(html, /class="edcard edpost"[\s\S]*<b>Movie edits<\/b> · warn me when fewer than this are ready<\/span><span class="fmthr"><button type="button" class="edround" data-pgthr="movie\|-1"/);
+  /* the low bank: one amber line on top with Make more (opens Make on that group), the setting under the cards */
   P.state().bank = "stock";
-  assert.match(P.readyHtml(), /class="fmstock mkstock is-low"[\s\S]*?data-elowmake="stock">Make more</);
+  assert.match(P.readyHtml(), /class="fmlowtop" role="status"><span>Running low: 2 ready\.<\/span><button type="button" class="copybtn" data-elowmake="stock">Make more<[\s\S]*?class="edcard edpost"[\s\S]*class="fmstock mkstock is-low"/);
   /* + raises the line: POST groups {group, threshold} */
   P.state().posts = p;
   await P.setGroupThreshold("stock", 1);
@@ -216,7 +217,13 @@ test("the page an edit is for: only live pages of its style's family (never anot
   const it = p.items.find((x) => x.presetId === "psample01");
   assert.equal(P.pageFor(p, it), "", "two movie pages: pick one");
   const html = P.readyHtml(p);
-  assert.match(html, /<label class="edfor">For<select data-ppage="[^"]+"><option value="">Pick the page<\/option><option value="pgsample01">Sample Fan Page<\/option><option value="pgsample02">Second Sample Page<\/option><\/select>/);
+  /* 7 Dec 2026 (Farm UI round 2): intended, up to four pages are buttons with their whole name; more stay a list */
+  assert.match(html, /<p class="edfor">For<\/p><div class="fmpgpick" role="radiogroup" aria-label="Which page"><button type="button" role="radio" aria-checked="false" class="fmpgp" data-ppick="[^"|]+\|pgsample01">Sample Fan Page<\/button><button type="button" role="radio" aria-checked="false" class="fmpgp" data-ppick="[^"|]+\|pgsample02">Second Sample Page<\/button><\/div>/);
+  P.state().pick[it.id] = "pgsample02";
+  assert.match(P.readyHtml(p), new RegExp('aria-checked="true" class="fmpgp on" data-ppick="' + it.id + '\\|pgsample02">Second Sample Page<'));
+  const many = POSTS();
+  for (let i = 3; i <= 5; i++) many.pages.push({ id: "pgsample0" + i, family: "movie", name: "Sample Page " + i, tiktok: "", instagram: "", runBy: "" });
+  assert.match(P.readyHtml(many), /<label class="edfor">For<select data-ppage="[^"]+"><option value="">Pick the page<\/option><option value="pgsample01">Sample Fan Page<\/option>/);
   assert.doesNotMatch(html, /Flow Sample Page/);
   const one = POSTS(); one.pages = one.pages.slice(0, 1);
   assert.equal(P.pageFor(one, it), "pgsample01");
