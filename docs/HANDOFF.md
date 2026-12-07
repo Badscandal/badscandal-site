@@ -2,6 +2,8 @@
 
 **Full picture:** [docs/HQ-FULL-HANDOFF.md](HQ-FULL-HANDOFF.md) (18 Nov 2026). It was checked against the code at `9e447e2` (PR #88). If this file disagrees with it, the full file wins. Main is through PR #89: 47 connector tools, service worker `bs-hq-v8`, 745 tests. The paragraphs below still describe the state at PR #84 in places. They are kept as the running log.
 
+**8 Dec 2026: Post previews (PR #176, deployed).** Post cards use Review's video queue (`vidSub()` in js/hq-edits.js) and a poster from `GET posts/<name>/poster` (edit/<name>.json poster). Open: "Save to camera roll" inside the HQ iPhone app shows only Save to Files, because the app lacks NSPhotoLibraryAddUsageDescription; Luke wants a one-tap save straight to Photos (a native bridge). Needs the HQ-App code + Xcode, neither on the Mac mini.
+
 **8 Dec 2026: bot uploads round 2 (PR #175, deployed).** netlify/lib/uploads.mjs: slots (`slotTimes`, `dayPlan`), `banks/reserved.json`, `expireTakes` (bot takes, 2 h), `report_issue` / `fixIssue` (`banks/issues.json`, screenshots `issues/shot/<id>`), `accountsNow` (GET setup `uploads`), `farmLines` (Social Farm Home). Routes: POST `issues/fix`, GET `issues/<id>/shot`. TikTok/Instagram uploads still off. Not stored on purpose: the managing Google account.
 
 **7 Dec 2026 (late): names + Jobs (PR #174, deployed).** The two Female power groups are called Female power (English) (key `stock`, edit style `badgirl`, genre `femalepower`) and Female power (Brazil) (key `lines`, edit style `girlpower`, genre `girlpowerbr`): only labels changed. `notesView` / `jobWords` in netlify/lib/edits.mjs hide the Mac's old "film left tonight" / "Add films" notes (`filmWarn`).
