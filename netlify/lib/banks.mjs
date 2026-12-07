@@ -400,9 +400,9 @@ export async function retirePage(store, now, body) {
   });
   return saved;
 }
-export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: { youtube: accessOf(p, "youtube") } });
+export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p) });
 /* GET setup's list: every stored field, read the new way (styles, youtube) */
-export const pageRead = (p) => ({ ...p, styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: { youtube: accessOf(p, "youtube") } });
+export const pageRead = (p) => ({ ...p, styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
 /* a stored freq read safely (a damaged one reads as not set) */
 export function freqClean(p) { try { return cleanFreq(p && p.freq); } catch { return {}; } }
 /* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just the
@@ -412,8 +412,11 @@ export function freqClean(p) { try { return cleanFreq(p && p.freq); } catch { re
 export function accessOf(page, pl = "youtube") {
   const a = page && page.access && typeof page.access === "object" ? page.access[pl] : null;
   if (!a || typeof a !== "object" || !page[pl] || low(a.handle) !== low(page[pl])) return { state: page && page[pl] ? "waiting" : "none" };
-  return { state: a.state === "ok" ? "ok" : "lost", by: String(a.by || ""), at: Number(a.at) || 0, note: String(a.note || "") };
+  /* 8 Dec 2026 (the bots' round 2): + the channel id, the bot's role (owner | manager) and the browser or device it posts from */
+  return { state: a.state === "ok" ? "ok" : "lost", by: String(a.by || ""), at: Number(a.at) || 0, note: String(a.note || ""),
+    ...(a.channelId ? { channelId: String(a.channelId) } : {}), ...(a.role ? { role: String(a.role) } : {}), ...(a.device ? { device: String(a.device) } : {}) };
 }
+export const accessAll = (p) => Object.fromEntries(PLATFORMS.map((pl) => [pl, accessOf(p, pl)]));
 
 /* ---------- banks and low stock (worked out from the post records) ---------- */
 

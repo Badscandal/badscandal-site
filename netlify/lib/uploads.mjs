@@ -200,6 +200,9 @@ async function editFacts(store, rec, presets, titles) {
     edit: rec.name, style: groupLabel(group) || "", song: titles[rec.song] || rec.song || "", film: filmWords(rec.film || ""), line: rec.line || "",
     on_screen_text: String((d && d.caption) || ""), length_seconds: d && Number.isFinite(d.duration) ? d.duration : null,
     language: lang === "pt" ? "Portuguese (Brazil)" : lang === "en" ? "English" : lang || "",
+    /* 8 Dec 2026 (the bots' round 2): the sound to post it with, and who approved it */
+    sound: rec.song ? (titles[rec.song] || rec.song) + " by BADSCANDAL: post with this song as the sound, never as original sound" : "silent: no song",
+    approved_by: (d && typeof d.by === "string" && d.by) || "", approved: d && Number(d.at) ? dayWords(spDay(Number(d.at))) : "",
   };
 }
 
@@ -207,7 +210,10 @@ async function editFacts(store, rec, presets, titles) {
 export async function uploadQueue(store, now, { bot, platform, secret, titles = {} }) {
   const pl = uploadPlatform(bot, platform, NOTHING_READ);
   await noteCheck(store, pl, now).catch(() => {});
-  const [pages, presets, recs, uploads] = await Promise.all([B.readPages(store), B.readPresets(store), held(store), readUploads(store, monthsAround(now))]);
+  const [pages, presets, recs, uploads, reserved, issues, checked] = await Promise.all([B.readPages(store), B.readPresets(store), held(store), readUploads(store, monthsAround(now)),
+    readReserved(store), readIssues(store), readPageChecks(store)]);
+  const expired = await expireTakes(store, now, recs, uploads);
+  for (const n of expired) delete reserved[n];
   const holding = recs.filter((r) => HELD.includes(r.state) && r.taken);
   const seen = holding.length ? await B.readSeen(store, B.monthsBetween(Math.min(...holding.map((r) => Number(r.taken.at))) - 86400000, now + 86400000)) : [];
   const today = spDay(now), tomorrow = addDays(today, 1);
@@ -224,33 +230,54 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     const freq = freqOf(page, pl);
     const waiting = recs.filter((r) => waitsFor(r, page, seen, pl)).sort((a, b) => Number(a.taken.at) - Number(b.taken.at)).slice(0, MAX_WAITING);
     const items = [];
-    for (const r of waiting) items.push({ ...(await editFacts(store, r, presets, titles)), taken: dayWords(spDay(Number(r.taken.at))) + " " + spStamp(Number(r.taken.at)).slice(11, 16), taken_by: r.taken.by,
-      download: fileLink(secret, r.name, now), file_name: r.fileName || "" });
+    for (const r of waiting) {
+      const res = reserved[r.name];
+      const mine = BOT_NAMES.includes(r.taken.by);
+      items.push({ ...(await editFacts(store, r, presets, titles)), taken: dayWords(spDay(Number(r.taken.at))) + " " + hm(Number(r.taken.at)), taken_by: r.taken.by,
+        ...(res && res.page === page.id ? { slot: res.slot, slot_day: dayWords(res.day) } : {}),
+        ...(mine ? { goes_back: "goes back in its bank at " + hm(Number(r.taken.at) + TAKE_HOURS * 3600000) + " unless you confirm it (upload_done)" } : {}),
+        download: fileLink(secret, r.name, now), file_name: r.fileName || "" });
+    }
     const doneToday = countFor(uploads, page.id, pl, today), doneTomorrow = countFor(uploads, page.id, pl, tomorrow);
     const open = { today: Math.max(0, freq - doneToday), tomorrow: Math.max(0, freq - doneTomorrow) };
     const styles = B.stylesOf(page);
-    const bank = recs.filter((r) => r.state === "ready" && styles.includes(B.groupOf(r, presets))).length;
+    const ready = recs.filter((r) => r.state === "ready" && styles.includes(B.groupOf(r, presets))).sort((a, b) => (a.readyAt || 0) - (b.readyAt || 0));
+    const nextUp = [];
+    for (const r of ready.slice(0, 3)) { const f = await editFacts(store, r, presets, titles); nextUp.push({ edit: f.edit, style: f.style, song: f.song, sound: f.sound, on_screen_text: f.on_screen_text, approved_by: f.approved_by, approved: f.approved }); }
+    const plan = (day) => { const d = dayPlan({ uploads, seen, reserved, page, pl, day, now }); return { slots: d.slots.map((x) => ({ time: x.time, state: x.state, ...(x.edit ? { edit: x.edit } : {}), ...(x.url ? { url: x.url } : {}) })), up: d.up, open: d.open, next_slot: d.next_slot }; };
+    const acc = B.accessOf(page, pl);
+    const stop = pausing(issues, page.id, pl).map(issueView);
     groups.push({ page: page.id, name: page.name, handle: "@" + page[pl], profile: B.profileOf(pl, page[pl]), styles: styles.map(groupLabel), posts_a_day: freq,
-      uploaded: { today: doneToday, tomorrow: doneTomorrow }, open_slots: open, waiting_for_you: items, approved_in_bank: bank,
+      channel: { handle: "@" + page[pl], ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { your_role: acc.role } : {}), ...(acc.device ? { posts_from: acc.device } : {}), last_confirmed: acc.at ? spStamp(acc.at) : "" },
+      last_checked: checked[pl] && checked[pl][page.id] ? spStamp(Number(checked[pl][page.id])) : "never",
+      slots_sao_paulo: { today: plan(today), tomorrow: plan(tomorrow) },
+      uploaded: { today: doneToday, tomorrow: doneTomorrow }, open_slots: open, waiting_for_you: items, approved_in_bank: ready.length, next_in_bank: nextUp,
+      ...(stop.length ? { paused: "Uploads to this account are paused: " + stop.map((i) => i.label + " (" + i.note + ")").join("; ") + ". Upload nothing here until Luke marks it fixed in Accounts" + (stop.some((i) => i.type === "lost_access" || i.type === "verify") ? " or you confirm access again with channel_access" : "") + "." } : {}),
+      ...(openIssues(issues, page.id, pl).length ? { issues: openIssues(issues, page.id, pl).map((i) => ({ issue: i.id, type: i.type, note: i.note, since: spStamp(Number(i.at)) })) } : {}),
       ...(freq ? {} : { note: "Posts a day is not set for " + L(pl) + " in Accounts: upload what is waiting, take nothing new." }) });
   }
+  await notePageChecks(store, pl, groups.map((g) => g.page), now);
   const short = shortages({ pages, recs, uploads, seen, presets, now }).filter((s) => s.platform === pl);
-  const answer = { today, platform: pl, check_times_sao_paulo: CHECK_TIMES, groups, warming: skipped, not_enough: short.map((s) => s.text), needs_channel: needs,
-    how: "Check this " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " São Paulo). For each account group: first every edit in waiting_for_you (oldest first): open its download link in your browser (it saves the video), upload it in " + L(pl) + " Studio to that group's channel as a Short, write a caption from the video (song, film, on-screen text, in its language; never copy the on-screen text word for word as the only line), set it public at the next open slot (today, else tomorrow; spread across the day), then call upload_done with result uploaded, the Short's link and goes_live. Then, while open_slots today or tomorrow is above 0 and approved_in_bank is above 0, call upload_take for that group and do the same. Couldn't upload: upload_done result failed with what happened. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the group's own channel. needs_channel: account groups whose channel you haven't confirmed: their genres stay locked in Review until you call channel_access." };
+  const answer = { today, now_sao_paulo: spStamp(now), platform: pl, check_times_sao_paulo: CHECK_TIMES, groups, warming: skipped, not_enough: short.map((s) => s.text), needs_channel: needs,
+    ...(expired.length ? { went_back: expired.length + " edit" + (expired.length === 1 ? "" : "s") + " taken more than " + TAKE_HOURS + " hours ago without upload_done went back in their bank: " + expired.join(", ") } : {}),
+    how: "Check this " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " São Paulo). For each account group: first every edit in waiting_for_you (oldest first): open its download link in your browser (it saves the video), upload it in " + L(pl) + " Studio to that group's channel as a Short, write a caption from the video (song, film, on-screen text, in its language; never copy the on-screen text word for word as the only line), set it public at its slot (slot, else the next open time in slots_sao_paulo; today, else tomorrow), then call upload_done with result uploaded, the Short's link and goes_live. Then, while open_slots today or tomorrow is above 0 and approved_in_bank is above 0, call upload_take for that group (it reserves the next open slot; next_in_bank shows what comes) and do the same; the download link comes with the take. A take you don't confirm within " + TAKE_HOURS + " hours goes back in its bank by itself; can't post it: upload_done result released. Couldn't upload: upload_done result failed with what happened. A problem with the account (lost access, a verify or code prompt, a captcha, rate limited, a warning): report_issue. A group with paused: upload nothing there. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the group's own channel. needs_channel: account groups whose channel you haven't confirmed: their genres stay locked in Review until you call channel_access." };
   if (!groups.length && !skipped.length) answer.note = "No account group has a confirmed " + L(pl) + " channel yet: see needs_channel.";
   return answer;
 }
 
 /* upload_take: one more approved edit for an account group, from its banks (oldest first) */
-export async function uploadTake(store, now, { bot, platform, page: given, secret, titles = {} }) {
+export async function uploadTake(store, now, { bot, platform, page: given, slot: wantSlot, secret, titles = {} }) {
   const pl = uploadPlatform(bot, platform, "Nothing was taken.");
-  const [pages, presets, recs, uploads] = await Promise.all([B.readPages(store), B.readPresets(store), held(store), readUploads(store, monthsAround(now))]);
+  const [pages, presets, recs, uploads, reserved, issues] = await Promise.all([B.readPages(store), B.readPresets(store), held(store), readUploads(store, monthsAround(now)), readReserved(store), readIssues(store)]);
+  for (const n of await expireTakes(store, now, recs, uploads)) delete reserved[n];
   const g = String(given == null ? "" : given).trim(), h = low(g.replace(/^@+/, ""));
   const live = pages.filter((p) => !p.retired);
   const page = live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || live.find((p) => p[pl] && low(p[pl]) === h) || null;
   if (!page) refuse(`No account group called "${cleanLine(g, 40)}" on HQ. Call upload_queue for the groups and their ids. Nothing was taken.`, "not_found");
   if (B.accessOf(page, pl).state !== "ok") refuse(page.name + ": you haven't confirmed its " + L(pl) + " channel yet (channel_access). Nothing was taken.");
   if (!postsOn(page, pl)) refuse(page.name + (page[pl] ? " is still warming up on " + L(pl) : " has no " + L(pl) + " handle in Accounts") + ". Nothing was taken.");
+  const stop = pausing(issues, page.id, pl);
+  if (stop.length) refuse(page.name + "'s " + L(pl) + " uploads are paused: " + stop.map((i) => ISSUE_TYPES[i.type].label + " (" + i.note + ")").join("; ") + ". Nothing was taken.", "paused");
   const freq = freqOf(page, pl);
   if (!freq) refuse("Posts a day is not set for " + page.name + " on " + L(pl) + " in Accounts, so HQ doesn't know how many to give. Nothing was taken.", "no_frequency");
   const holding = recs.filter((r) => HELD.includes(r.state) && r.taken);
@@ -259,6 +286,17 @@ export async function uploadTake(store, now, { bot, platform, page: given, secre
   const open = [0, 1].reduce((n, k) => n + Math.max(0, freq - countFor(uploads, page.id, pl, addDays(today, k))), 0);
   const waiting = recs.filter((r) => waitsFor(r, page, seen, pl)).length;
   if (waiting >= open) refuse(`${page.name} already has ${waiting} edit${waiting === 1 ? "" : "s"} waiting for ${L(pl)}, enough for its open slots today and tomorrow. Upload those first (upload_queue lists them). Nothing was taken.`, "enough");
+  /* 8 Dec 2026: the slot it is for (asked, else the next open one: today after now, else tomorrow) */
+  const opens = [today, addDays(today, 1)].flatMap((day) => dayPlan({ uploads, seen, reserved, page, pl, day, now }).slots.filter((x) => x.state === "open").map((x) => ({ day, time: x.time, at: slotAt(day, x.time) })));
+  let pick = null;
+  if (wantSlot != null && wantSlot !== "") {
+    const w = String(wantSlot).trim();
+    const m = /^(?:(today|tomorrow|\d{4}-\d{2}-\d{2})\s+)?(\d{2}:\d{2})$/i.exec(w);
+    if (!m || !HM_RE.test(m[2])) refuse("slot: a time from slots_sao_paulo, HH:MM (\"tomorrow 17:00\" for tomorrow's). Nothing was taken.");
+    const day = !m[1] || low(m[1]) === "today" ? today : low(m[1]) === "tomorrow" ? addDays(today, 1) : m[1];
+    pick = opens.find((o) => o.day === day && o.time === m[2]) || null;
+    if (!pick) refuse(`${m[2]} ${day === today ? "today" : dayWords(day)} isn't an open slot for ${page.name} (it is taken, reserved or not one of its times). Open: ${opens.map((o) => (o.day === today ? "" : "tomorrow ") + o.time).join(", ") || "none"}. Nothing was taken.`, "slot");
+  } else pick = opens.find((o) => o.at > now) || opens[0] || null;
   const styles = B.stylesOf(page);
   const ready = recs.filter((r) => r.state === "ready" && styles.includes(B.groupOf(r, presets))).sort((a, b) => (a.readyAt || 0) - (b.readyAt || 0));
   if (!ready.length) refuse(`Nothing approved in ${styles.map(groupLabel).join(" or ")} is waiting in Ready to post. Luke and Lilian approve more in Review; HQ tells them. Nothing was taken.`, "empty");
@@ -266,9 +304,16 @@ export async function uploadTake(store, now, { bot, platform, page: given, secre
   for (const r of ready.slice(0, 5)) {
     try {
       await P.take(store, { name: r.name, page: page.id, by: bot }, now, titles);
+      if (pick) await mutate(store, RESERVED_KEY, {}, (doc) => {
+        const d = doc && typeof doc === "object" && !Array.isArray(doc) ? doc : {};
+        d[r.name] = { page: page.id, platform: pl, day: pick.day, slot: pick.time, by: bot, at: now };
+        return { replace: d };
+      }).catch(() => {});
       const rec = await store.get("post/" + r.name + ".json", { type: "json" });
       return { taken: true, page: page.id, name: page.name, platform: pl, ...(await editFacts(store, rec, presets, titles)), download: fileLink(secret, r.name, now), file_name: rec.fileName || "",
-        next: "Open download in your browser, upload it to @" + page[pl] + " in " + L(pl) + " Studio as a Short with your caption, then upload_done." };
+        ...(pick ? { slot: pick.time, slot_day: pick.day === today ? "today" : "tomorrow", goes_live: pick.day + "T" + pick.time + ":00" + SP_OFFSET } : {}),
+        goes_back: "If you haven't confirmed it with upload_done by " + hm(now + TAKE_HOURS * 3600000) + " São Paulo, it goes back in its bank. Can't post it: upload_done result released.",
+        next: "Open download in your browser, upload it to @" + page[pl] + " in " + L(pl) + " Studio as a Short with your caption" + (pick ? ", scheduled for " + (pick.day === today ? "today" : "tomorrow") + " " + pick.time + " São Paulo" : "") + ", then upload_done." };
     } catch (e) { lastErr = e; if (!(e && (e.code === "taken" || e.code === "gone"))) break; }
   }
   refuse("Couldn't take an edit just now (" + (lastErr && lastErr.message ? cleanLine(lastErr.message, 120) : "try again") + "). Nothing was taken.", "retry");
@@ -278,7 +323,7 @@ export async function uploadTake(store, now, { bot, platform, page: given, secre
 export async function uploadDone(store, now, a) {
   const pl = uploadPlatform(a.bot, a.platform, NOTHING_SAVED);
   const result = low(a.result || "uploaded");
-  if (!["uploaded", "failed"].includes(result)) refuse("result: uploaded or failed. " + NOTHING_SAVED);
+  if (!["uploaded", "failed", "released"].includes(result)) refuse("result: uploaded, failed or released. " + NOTHING_SAVED);
   const edit = String(a.edit == null ? "" : a.edit).trim();
   if (!NAME_RE.test(edit)) refuse("edit: the edit id upload_queue or upload_take gave you. " + NOTHING_SAVED);
   const rec = await store.get("post/" + edit + ".json", { type: "json" }).catch(() => null);
@@ -290,6 +335,15 @@ export async function uploadDone(store, now, a) {
   const note = cleanLine(a.note, 300), caption = cleanLine(a.caption, 300);
   for (const t of [note, caption]) if (secretIn(t)) refuse(`That looks like ${secretIn(t)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
   const row = { edit, page: page.id, platform: pl, bot: a.bot, at: now, result, url: "", goesLive: "", caption, note };
+  /* 8 Dec 2026: released = the bot hands it back (it couldn't post it): back in its bank, the slot freed */
+  if (result === "released") {
+    if (!note) refuse("result released needs note: why you couldn't post it, in plain words. " + NOTHING_SAVED);
+    if (rec.state !== "taken" || !BOT_NAMES.includes(rec.taken.by)) refuse(`That edit was taken by ${rec.taken.by}, not by a bot: only a person puts it back. Use failed with what happened. ${NOTHING_SAVED}`);
+    try { await P.putBack(store, { name: edit }, now); } catch (e) { refuse(String((e && e.message) || "It couldn't go back.") + " " + NOTHING_SAVED); }
+    await unreserve(store, edit);
+    await addRow(store, row);
+    return { saved: true, edit, page: page.id, name: page.name, platform: pl, result, status: "Handed back: it is in its bank again (" + note + ") and its slot is open. Take another with upload_take." };
+  }
   if (result === "failed") {
     if (!note) refuse("result failed needs note: what happened, in plain words. " + NOTHING_SAVED);
     await addRow(store, row);
@@ -303,11 +357,26 @@ export async function uploadDone(store, now, a) {
     if (!Number.isFinite(t) || t < now - 86400000 || t > now + 14 * 86400000) refuse("goes_live: when it goes public, an ISO date and time with its offset (2026-12-08T13:00:00-03:00), within the next 14 days. Leave it out if it is public now. " + NOTHING_SAVED);
     goesLive = new Date(t).toISOString();
   }
-  row.url = url; row.goesLive = goesLive;
+  /* 8 Dec 2026: the video id, scheduled vs live, the link check, and on TikTok the sound the post shows */
+  const scheduled = !!goesLive && Date.parse(goesLive) > now;
+  const videoId = videoIdOf(url, pl);
+  const linkCheck = await checkLink(url, pl, scheduled, a.fetchFn);
+  const sound = cleanLine(a.sound, 120);
+  const originalSound = a.original_sound === true || low(a.original_sound) === "true" || /^original sound\b/i.test(sound);
+  if (pl === "tiktok" && !sound && a.original_sound == null) refuse("TikTok: sound is the sound name the live post shows (and original_sound true if it says original sound). " + NOTHING_SAVED);
+  row.url = url; row.goesLive = goesLive; row.videoId = videoId; row.state = scheduled ? "scheduled" : "live"; row.linkCheck = linkCheck;
+  if (sound) row.sound = sound;
+  if (originalSound) row.originalSound = true;
   await B.writeSeen(store, { page: page.id, platform: pl, match: "exact", edit, url, day: spDay(now), bot: a.bot, at: now, note: caption ? "Caption: " + caption : note, upload: true, ...(goesLive ? { goesLive } : {}) });
   await addRow(store, row);
+  await unreserve(store, edit);
+  /* an amber issue there clears after a good upload; original sound opens one */
+  await autoFix(store, now, page.id, pl, (i) => (ISSUE_TYPES[i.type] || {}).tone === "warn" && !(originalSound && i.type === "sound_dropped"), a.bot, "the next upload worked");
+  if (originalSound) await reportIssue(store, now, { bot: a.bot, platform: a.bot === "Nova" ? pl : undefined, page: page.id, type: "sound_dropped", edit, note: "Posted with original sound" + (sound ? " (" + sound + ")" : "") + ", not the song" }).catch(() => {});
   const still = B.required(B.rowOfRecord(rec), page).filter((x) => x !== pl);
-  return { saved: true, edit, page: page.id, name: page.name, platform: pl, result, url, ...(goesLive ? { goes_live: goesLive } : {}),
+  return { saved: true, edit, page: page.id, name: page.name, platform: pl, result, url, video_id: videoId, state: scheduled ? "scheduled" : "live", link_check: LINK_WORDS[linkCheck], ...(goesLive ? { goes_live: goesLive } : {}),
+    ...(linkCheck === "not_found" ? { warning: "HQ couldn't open that link as a public post. Check it is the right link and the post is up; if not, upload_done again with the right one." } : {}),
+    ...(originalSound ? { warning_sound: "It shows original sound, not the song: HQ opened a sound dropped issue on this account." } : {}),
     status: "Uploaded to " + L(pl) + (goesLive ? ", public " + dayWords(spDay(Date.parse(goesLive))) + " " + spStamp(Date.parse(goesLive)).slice(11, 16) : "") + ". " +
       (still.length ? "HQ keeps the file until it is also posted on " + still.map(L).join(" and ") + " (people do those for now)." : "Posted everywhere it needs: HQ moves its files to 3 Used."),
     shown_on: "badscandal.com/hq, Social Farm › Post" };
@@ -345,6 +414,15 @@ export async function setChannelAccess(store, now, a) {
   if (!["ok", "lost"].includes(access)) refuse("access: ok (you are signed in to that channel and can upload) or lost (you can't get in any more). " + NOTHING_SAVED);
   const note = cleanLine(a.note, 200);
   if (secretIn(note)) refuse(`That looks like ${secretIn(note)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
+  /* 8 Dec 2026 (the bots' round 2): the channel's id, your role there, the browser or device you post from */
+  const channelId = a.channel_id == null ? "" : String(a.channel_id).trim();
+  const ID_RE = pl === "youtube" ? /^UC[A-Za-z0-9_-]{22}$/ : /^\d{5,25}$/;
+  if (channelId && !ID_RE.test(channelId)) refuse("channel_id: " + (pl === "youtube" ? "the channel id, UC followed by 22 letters, digits, - or _ (YouTube Studio › Settings › Channel › Advanced)" : "the account's number id") + ". " + NOTHING_SAVED);
+  const role = a.role == null || a.role === "" ? "" : low(a.role);
+  if (role && !["owner", "manager"].includes(role)) refuse("role: owner or manager. " + NOTHING_SAVED);
+  const device = cleanLine(a.device, 60);
+  if (secretIn(device)) refuse(`That looks like ${secretIn(device)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
+  if (access === "ok" && pl !== "youtube" && !device) refuse("device: which browser or device you post to " + L(pl) + " from (e.g. \"Chrome on Kevin's Mac\"). " + L(pl) + " needs it before any upload. " + NOTHING_SAVED);
   let channel = "";
   try { channel = a.channel == null ? "" : B.cleanHandle(a.channel, pl); } catch (e) { refuse(String(e.message || "channel: the handle.") + " " + NOTHING_SAVED); }
   const g = String(a.page == null ? "" : a.page).trim();
@@ -359,14 +437,291 @@ export async function setChannelAccess(store, now, a) {
     if (page[pl] && channel && low(page[pl]) !== low(channel) && B.accessOf(page, pl).state === "ok") refuse(`${page.name} already has @${page[pl]} on ${L(pl)}, confirmed. Ask Luke to change it in Accounts first. ${NOTHING_SAVED}`);
     const next = { ...page, [pl]: handle };
     try { B.handleClash(list, next); } catch (e) { refuse(String(e.message) + " " + NOTHING_SAVED); }
-    next.access = { ...(page.access && typeof page.access === "object" ? page.access : {}), [pl]: { state: access, by: a.bot, at: now, note, handle } };
+    const was = page.access && typeof page.access === "object" && page.access[pl] && typeof page.access[pl] === "object" && low(page.access[pl].handle) === low(handle) ? page.access[pl] : {};
+    const keep = (k, v) => (v ? { [k]: v } : was[k] ? { [k]: was[k] } : {});
+    next.access = { ...(page.access && typeof page.access === "object" ? page.access : {}), [pl]: { state: access, by: a.bot, at: now, note, handle, ...keep("channelId", channelId), ...keep("role", role), ...keep("device", device) } };
     next.updatedAt = new Date(now).toISOString();
     list[list.indexOf(page)] = next;
     out = next;
     return { replace: list };
   });
-  return { saved: true, page: out.id, name: out.name, platform: pl, channel: "@" + out[pl], access,
+  if (access === "ok") await autoFix(store, now, out.id, pl, (i) => i.type === "lost_access" || i.type === "verify", a.bot, a.bot + " confirmed access again");
+  const acc = B.accessOf(out, pl);
+  return { saved: true, page: out.id, name: out.name, platform: pl, channel: "@" + out[pl], access, ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { role: acc.role } : {}), ...(acc.device ? { device: acc.device } : {}),
     status: access === "ok" ? `${out.name}: @${out[pl]} confirmed. Its light in Accounts is green and its genres can be reviewed now.` : `${out.name}: @${out[pl]} marked lost. Its light is red, uploads to it stop, and Luke sees it.`,
     shown_on: "badscandal.com/hq, Social Farm › Accounts" };
 }
 export const NEEDS_CHANNEL_CODE = "needs-youtube";
+
+/* ---------- 8 Dec 2026: the bots' round 2 (Laura, Kevin and Steve sent one list for Accounts; Luke: "here's some
+   things from the bots to add") ----------
+   - slots: each account group's posts a day become set times in São Paulo (SLOT_FROM..SLOT_TO, evenly spread); an
+     upload fills the slot nearest the time it goes public; upload_take reserves one (banks/reserved.json), so two takes
+     never aim at the same slot. A bot's take not confirmed within TAKE_HOURS goes back in its bank by itself.
+   - upload_done: + released (hand an edit back), the video id, scheduled vs live, a link check (oEmbed, where the app
+     has one), and on TikTok the sound the post shows (original sound opens a "sound dropped" issue).
+   - channel_access: + the channel id, the bot's role and the browser or device it posts from (TikTok and Instagram
+     need the device before any upload).
+   - report_issue: banks/issues.json. A red issue (lost access, verify or code prompt, captcha, rejected or restricted,
+     account warning) pauses that account's uploads until someone marks it fixed in Accounts (lost access and a verify
+     prompt also clear when the bot confirms access again); an amber one (rate limited, upload failed, sound dropped,
+     missing or broken file, other) doesn't pause and clears after the next good upload there.
+   - Accounts: per account one line ("Today 3/4 up (2 scheduled, 1 live), next slot 17:00. Tomorrow 0/4."), the
+     approved count against what is needed through tomorrow, posted vs seen live, the issues, when the bot last checked. */
+export const TAKE_HOURS = 2;
+export const SLOT_FROM = 9;
+export const SLOT_TO = 22;
+export const RESERVED_KEY = "banks/reserved.json";
+export const ISSUES_KEY = "banks/issues.json";
+export const PAGECHECKS_KEY = "banks/pagechecks.json";
+const SP_OFFSET = "-03:00";   /* São Paulo has had no summer time since 2019 */
+const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const hm = (ms) => spStamp(ms).slice(11, 16);
+export const slotAt = (day, t) => Date.parse(day + "T" + t + ":00" + SP_OFFSET);
+export function slotTimes(freq) {
+  const out = [];
+  for (let i = 0; i < freq; i++) {
+    const m = Math.round((SLOT_FROM * 60 + ((SLOT_TO - SLOT_FROM) * 60 * (i + 0.5)) / freq) / 15) * 15;
+    out.push(String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"));
+  }
+  return out;
+}
+const upAt = (u) => (u.goesLive ? Date.parse(u.goesLive) : Number(u.at));
+/* one account's day: its slots (open | reserved | scheduled | live), what was posted and what the checks saw */
+export function dayPlan({ uploads, seen, reserved, page, pl, day, now }) {
+  const freq = freqOf(page, pl);
+  const slots = slotTimes(freq).map((t) => ({ time: t, at: slotAt(day, t), state: "open" }));
+  for (const [edit, r] of Object.entries(reserved || {})) {
+    if (!r || r.page !== page.id || r.platform !== pl || r.day !== day) continue;
+    const s = slots.find((x) => x.time === r.slot && x.state === "open");
+    if (s) Object.assign(s, { state: "reserved", edit, by: r.by || "" });
+  }
+  const ups = uploads.filter((u) => u.result === "uploaded" && u.page === page.id && u.platform === pl && countDay(u) === day).sort((a, b) => upAt(a) - upAt(b));
+  const extra = [];
+  for (const u of ups) {
+    const t = upAt(u);
+    const fill = { state: t > now ? "scheduled" : "live", edit: u.edit, url: u.url || "", ...(u.linkCheck ? { link: u.linkCheck } : {}), ...(u.originalSound ? { originalSound: true } : {}) };
+    const own = slots.find((s) => s.state === "reserved" && s.edit === u.edit);
+    const free = own ? [own] : slots.filter((s) => s.state === "open");
+    const s = free.sort((a, b) => Math.abs(a.at - t) - Math.abs(b.at - t))[0];
+    if (s) Object.assign(s, fill); else extra.push({ time: hm(t), at: t, ...fill });
+  }
+  const all = [...slots, ...extra].sort((a, b) => a.at - b.at);
+  const n = (st) => all.filter((s) => s.state === st).length;
+  const next = slots.find((s) => s.state === "open" && s.at > now) || null;
+  const seenLive = seen.filter((r) => r.page === page.id && r.platform === pl && r.day === day && !r.upload && (r.match === "exact" || r.match === "day")).length;
+  return { day, posts_a_day: freq, slots: all.map(({ at, ...s }) => s), up: n("scheduled") + n("live"), scheduled: n("scheduled"), live: n("live"),
+    reserved: n("reserved"), open: n("open"), next_slot: next ? next.time : "", posted: ups.length, seen_live: seenLive };
+}
+
+/* ---------- issues ---------- */
+export const ISSUE_TYPES = {
+  lost_access: { label: "Lost access", tone: "bad", luke: true },
+  verify: { label: "Verify or code prompt", tone: "bad", luke: true },
+  captcha: { label: "Captcha", tone: "bad" },
+  rate_limited: { label: "Rate limited", tone: "warn" },
+  upload_failed: { label: "Upload failed", tone: "warn" },
+  sound_dropped: { label: "Sound dropped", tone: "warn" },
+  missing_file: { label: "Missing or broken file", tone: "warn" },
+  rejected: { label: "Rejected or restricted", tone: "bad" },
+  account_warning: { label: "Account warning", tone: "bad", luke: true },
+  other: { label: "Other", tone: "warn" },
+};
+const ISSUE_BOTS = ["Laura", "Kevin", "Steve", "Nova"];
+const SHOT_MAX = 3 * 1024 * 1024;
+export const issueShotKey = (id) => "issues/shot/" + id;
+async function readIssues(store) { return listOf(await store.get(ISSUES_KEY, { type: "json" }).catch(() => null)); }
+export const openIssues = (issues, pageId, pl) => issues.filter((i) => !i.fixedAt && (!pageId || i.page === pageId) && (!pl || i.platform === pl));
+/* a red issue pauses that account's uploads; an amber one doesn't */
+export const pausing = (issues, pageId, pl) => openIssues(issues, pageId, pl).filter((i) => (ISSUE_TYPES[i.type] || {}).tone === "bad");
+export const issueView = (i) => ({ id: i.id, page: i.page, pageName: i.pageName || "", platform: i.platform, type: i.type, label: (ISSUE_TYPES[i.type] || { label: i.type }).label,
+  tone: (ISSUE_TYPES[i.type] || { tone: "warn" }).tone, edit: i.edit || "", note: i.note || "", by: i.by || "", at: Number(i.at) || 0, times: Number(i.times) || 1, shot: !!i.shot,
+  ...(i.fixedAt ? { fixedAt: i.fixedAt, fixedBy: i.fixedBy || "", fixedHow: i.fixedHow || "" } : {}) });
+function shotOf(b64) {
+  const raw = String(b64 || "").replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
+  if (raw.length > Math.ceil(SHOT_MAX / 3) * 4 + 8) refuse("The screenshot is over 3 MB. " + NOTHING_SAVED);
+  const buf = Buffer.from(raw, "base64");
+  if (!buf.length || buf.length > SHOT_MAX) refuse("The screenshot is over 3 MB. " + NOTHING_SAVED);
+  const jpg = buf[0] === 0xff && buf[1] === 0xd8, png = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  if (!jpg && !png) refuse("screenshot_base64: a JPG or PNG. " + NOTHING_SAVED);
+  return buf;
+}
+function issuePlatform(bot, platform) {
+  if (!ISSUE_BOTS.includes(bot)) refuse("Only Laura, Kevin, Steve and Nova report account issues. " + NOTHING_SAVED, "not_allowed");
+  const p = platform == null || platform === "" ? "" : low(platform);
+  if (p && !B.PLATFORMS.includes(p)) refuse("platform: youtube, tiktok or instagram. " + NOTHING_SAVED);
+  if (bot === "Nova") { if (!p) refuse("platform: which app (youtube, tiktok or instagram). " + NOTHING_SAVED); return p; }
+  const mine = Object.keys(UPLOAD_BOT).find((k) => UPLOAD_BOT[k] === bot);
+  if (p && p !== mine) refuse(bot + " reports " + L(mine) + " issues only. " + NOTHING_SAVED, "not_allowed");
+  return mine;
+}
+const findPage = (pages, g, pl) => {
+  const live = pages.filter((p) => !p.retired), h = low(String(g).replace(/^@+/, ""));
+  return live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || (pl ? live.find((p) => p[pl] && low(p[pl]) === h) : null) || null;
+};
+/* report_issue: one problem on one account. The same open problem again counts up instead of making a second one. */
+export async function reportIssue(store, now, a) {
+  const pl = issuePlatform(a.bot, a.platform);
+  const type = low(a.type);
+  if (!ISSUE_TYPES[type]) refuse("type: " + Object.keys(ISSUE_TYPES).join(", ") + ". " + NOTHING_SAVED);
+  const note = cleanLine(a.note, 200);
+  if (secretIn(note)) refuse(`That looks like ${secretIn(note)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
+  if (!note) refuse("note: one line saying what happened. " + NOTHING_SAVED);
+  const edit = a.edit == null || a.edit === "" ? "" : String(a.edit).trim();
+  if (edit && !NAME_RE.test(edit)) refuse("edit: the edit id HQ gave you, or leave it out. " + NOTHING_SAVED);
+  const g = String(a.page == null ? "" : a.page).trim();
+  const page = findPage(await B.readPages(store), g, pl);
+  if (!page) refuse(`No account group called "${cleanLine(g, 40)}" on HQ. ${NOTHING_SAVED}`, "not_found");
+  const shot = a.screenshot_base64 != null && String(a.screenshot_base64).trim() !== "" ? shotOf(a.screenshot_base64) : null;
+  let out = null, again = false;
+  await mutate(store, ISSUES_KEY, [], (doc) => {
+    const l = listOf(doc);
+    const same = l.find((i) => !i.fixedAt && i.page === page.id && i.platform === pl && i.type === type);
+    if (same) { again = true; Object.assign(same, { note, by: a.bot, at: now, times: (Number(same.times) || 1) + 1, ...(edit ? { edit } : {}), ...(shot ? { shot: true } : {}) }); out = same; }
+    else {
+      out = { id: "i" + now.toString(36) + Math.random().toString(36).slice(2, 6), page: page.id, pageName: page.name, platform: pl, type, edit, note, by: a.bot, at: now, times: 1, ...(shot ? { shot: true } : {}) };
+      l.push(out);
+    }
+    const open = l.filter((i) => !i.fixedAt), done = l.filter((i) => i.fixedAt).slice(-150);
+    return { replace: [...done, ...open] };
+  });
+  if (shot) await store.set(issueShotKey(out.id), shot).catch(() => {});
+  const t = ISSUE_TYPES[type];
+  return { saved: true, issue: out.id, page: page.id, name: page.name, platform: pl, type, again, luke: !!t.luke,
+    status: (again ? "Already reported: counted again. " : "Reported. ") + page.name + " on " + L(pl) + " is " + (t.tone === "bad" ? "red in Accounts and its uploads are paused until it is marked fixed" + (type === "lost_access" || type === "verify" ? " (or you confirm access again with channel_access)" : "") : "amber in Accounts; it clears after your next good upload there") + "." + (t.luke ? " It is on Luke's needs-you list." : ""),
+    shown_on: "badscandal.com/hq, Social Farm › Accounts" };
+}
+/* Accounts' "Mark fixed" (a person), or by itself (how: what fixed it) */
+export async function fixIssue(store, now, { id, by, how = "" }) {
+  let out = null;
+  await mutate(store, ISSUES_KEY, [], (doc) => {
+    const l = listOf(doc);
+    const i = l.find((x) => x.id === String(id || ""));
+    if (!i) throw new StaffError("That issue isn't on HQ any more: reload.", "not_found");
+    if (i.fixedAt) { out = i; return { skip: true }; }
+    Object.assign(i, { fixedAt: now, fixedBy: String(by || "").slice(0, 40), fixedHow: cleanLine(how, 120) });
+    out = i;
+    return { replace: l };
+  });
+  return issueView(out);
+}
+async function autoFix(store, now, pageId, pl, which, by, how) {
+  const issues = await readIssues(store);
+  if (!openIssues(issues, pageId, pl).some(which)) return 0;
+  let n = 0;
+  await mutate(store, ISSUES_KEY, [], (doc) => {
+    const l = listOf(doc);
+    for (const i of l) if (!i.fixedAt && i.page === pageId && i.platform === pl && which(i)) { Object.assign(i, { fixedAt: now, fixedBy: by, fixedHow: how }); n++; }
+    return n ? { replace: l } : { skip: true };
+  }).catch(() => {});
+  return n;
+}
+
+/* ---------- reservations and takes that ran out ---------- */
+async function readReserved(store) { const d = await store.get(RESERVED_KEY, { type: "json" }).catch(() => null); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; }
+async function unreserve(store, edit) {
+  await mutate(store, RESERVED_KEY, {}, (doc) => {
+    const d = doc && typeof doc === "object" && !Array.isArray(doc) ? doc : {};
+    if (!d[edit]) return { skip: true };
+    delete d[edit];
+    return { replace: d };
+  }).catch(() => {});
+}
+const BOT_NAMES = [...Object.values(UPLOAD_BOT), "Nova"];
+/* a bot's take with no upload confirmed after TAKE_HOURS goes back in its bank (a person's take never does) */
+export async function expireTakes(store, now, recs, uploads) {
+  const back = [];
+  const done = new Set(uploads.filter((u) => u.result === "uploaded").map((u) => u.edit));
+  for (const r of recs) {
+    if (r.state !== "taken" || !r.taken || !BOT_NAMES.includes(r.taken.by) || done.has(r.name)) continue;
+    if (now - Number(r.taken.at) < TAKE_HOURS * 3600000) continue;
+    try { await P.putBack(store, { name: r.name }, now); back.push(r.name); r.state = "ready"; delete r.taken; } catch { /* seen posted, or moved meanwhile: left as it is */ }
+    await unreserve(store, r.name);
+  }
+  return back;
+}
+
+/* ---------- the link check (oEmbed: public posts only; Instagram has none without a key) ---------- */
+export function videoIdOf(url, pl) {
+  const u = String(url || "");
+  const m = pl === "youtube" ? /(?:shorts\/|[?&]v=|youtu\.be\/)([A-Za-z0-9_-]{6,20})/.exec(u) : pl === "tiktok" ? /\/video\/(\d{6,25})/.exec(u) : /\/(?:reel|reels|p)\/([A-Za-z0-9_-]{5,40})/.exec(u);
+  return m ? m[1] : "";
+}
+export async function checkLink(url, pl, scheduled, fetchFn) {
+  if (typeof fetchFn !== "function" || pl === "instagram") return "unchecked";
+  const api = pl === "youtube" ? "https://www.youtube.com/oembed?format=json&url=" : "https://www.tiktok.com/oembed?url=";
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 4000);
+  try {
+    const r = await fetchFn(api + encodeURIComponent(url), { signal: ac.signal, redirect: "follow" });
+    if (r.status === 200) return "ok";
+    if ([401, 403, 404, 400].includes(r.status)) return scheduled ? "private" : "not_found";
+    return "unchecked";
+  } catch { return "unchecked"; } finally { clearTimeout(timer); }
+}
+export const LINK_WORDS = { ok: "the link opens", private: "private until it goes public", not_found: "the link didn't open", unchecked: "not checked" };
+
+/* ---------- Accounts ---------- */
+const TONE_RANK = { ok: 0, neu: 0, warn: 1, bad: 2 };
+const worse = (a, b) => (TONE_RANK[b] > TONE_RANK[a] ? b : a);
+export function accountStatus({ page, pl, uploads, seen, reserved, recs, presets, issues, now }) {
+  const today = spDay(now), tomorrow = addDays(today, 1);
+  const freq = freqOf(page, pl);
+  const iss = openIssues(issues, page.id, pl).map(issueView);
+  const t = dayPlan({ uploads, seen, reserved, page, pl, day: today, now });
+  const base = { platform: pl, label: L(pl), bot: UPLOAD_BOT[pl], on: ON.includes(pl), posts_a_day: freq, issues: iss, paused: iss.some((i) => i.tone === "bad"),
+    posted: t.posted, seen_live: t.seen_live, unseen: pl !== "youtube" && t.posted > t.seen_live };
+  const issueTone = iss.reduce((a, i) => worse(a, i.tone), "ok");
+  if (!ON.includes(pl)) return { ...base, tone: issueTone === "ok" ? "neu" : issueTone, text: "Posted by hand for now: " + t.seen_live + (freq ? " of " + freq : "") + " seen live today" };
+  if (!freq) return { ...base, tone: issueTone === "ok" ? "neu" : issueTone, notSet: true, text: "Posts a day not set: " + UPLOAD_BOT[pl] + " takes nothing new for it" };
+  const m = dayPlan({ uploads, seen, reserved, page, pl, day: tomorrow, now });
+  const waiting = recs.filter((r) => waitsFor(r, page, seen, pl)).length;
+  const styles = B.stylesOf(page);
+  const bank = recs.filter((r) => r.state === "ready" && styles.includes(B.groupOf(r, presets))).length;
+  const approved = waiting + bank, need = t.open + m.open, short = Math.max(0, need - approved);
+  const evening = Number(hm(now).slice(0, 2)) >= 18;
+  const shortTone = approved < t.open ? "bad" : short && evening ? "warn" : short ? "neu" : "ok";
+  let tone = t.up >= freq ? "ok" : approved ? "warn" : "bad";
+  tone = worse(tone, issueTone);
+  const text = "Today " + t.up + "/" + freq + " up" + (t.up ? " (" + t.scheduled + " scheduled, " + t.live + " live)" : "") + (t.next_slot ? ", next slot " + t.next_slot : "") + ". Tomorrow " + m.up + "/" + freq + ".";
+  return { ...base, tone, text, today: t, tomorrow: m, approved, need, short, shortTone,
+    shortText: "Approved: " + approved + ", needed through tomorrow: " + need + (short ? ", short by " + short : "") };
+}
+async function readPageChecks(store) { const d = await store.get(PAGECHECKS_KEY, { type: "json" }).catch(() => null); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; }
+async function notePageChecks(store, pl, ids, now) {
+  if (!ids.length) return;
+  await mutate(store, PAGECHECKS_KEY, {}, (doc) => {
+    const d = doc && typeof doc === "object" && !Array.isArray(doc) ? doc : {};
+    d[pl] = { ...(d[pl] && typeof d[pl] === "object" ? d[pl] : {}) };
+    for (const id of ids) d[pl][id] = now;
+    return { replace: d };
+  }).catch(() => {});
+}
+/* GET setup's uploads: {pages: {<id>: {<platform>: status}}, checked: {<id>: {<platform>: ms}}, issues (open)} */
+export async function accountsNow(store, now, pagesGiven = null) {
+  const pages = (pagesGiven || (await B.readPages(store))).filter((p) => !p.retired);
+  const [presets, recs, uploads, reserved, issues, checked] = await Promise.all([B.readPresets(store), held(store), readUploads(store, monthsAround(now)), readReserved(store), readIssues(store), readPageChecks(store)]);
+  const holding = recs.filter((r) => HELD.includes(r.state) && r.taken);
+  const from = Math.min(now - 3 * 86400000, ...holding.map((r) => Number(r.taken.at)));
+  const seen = await B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000));
+  const out = {}, chk = {};
+  for (const p of pages) {
+    out[p.id] = {};
+    for (const pl of B.PLATFORMS) if (p[pl]) out[p.id][pl] = accountStatus({ page: p, pl, uploads, seen, reserved, recs, presets, issues, now });
+    for (const pl of B.PLATFORMS) if (checked[pl] && checked[pl][p.id]) (chk[p.id] = chk[p.id] || {})[pl] = Number(checked[pl][p.id]);
+  }
+  return { pages: out, checked: chk, issues: openIssues(issues).map(issueView), slots: { from: SLOT_FROM, to: SLOT_TO } };
+}
+/* Social Farm's Home lines (Luke and Lilian, never the bots): accounts short of approved edits, and red issues */
+export async function farmLines(store, now) {
+  const pages = await B.readPages(store);
+  const a = await accountsNow(store, now, pages);
+  const out = [];
+  for (const p of pages.filter((x) => !x.retired)) for (const pl of ON) {
+    const s = a.pages[p.id] && a.pages[p.id][pl];
+    if (s && s.short && (s.shortTone === "bad" || s.shortTone === "warn")) out.push({ id: "short:" + p.id + ":" + pl, tone: s.shortTone,
+      text: "Approve more " + B.stylesOf(p).map(groupLabel).join(" / ") + " in Review: " + p.name + " on " + L(pl) + " has " + s.approved + " approved, " + s.need + " needed through tomorrow (short by " + s.short + ")." });
+  }
+  for (const i of a.issues) out.push({ id: "issue:" + i.id, tone: i.tone, text: (i.pageName || "An account") + " on " + L(i.platform) + ": " + i.label + " (" + i.by + "): " + i.note });
+  return out;
+}

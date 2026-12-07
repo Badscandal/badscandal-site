@@ -108,6 +108,9 @@ const INSTRUCTION_LINES = [
   /* 7 Dec 2026 (bot uploads, netlify/lib/uploads.mjs): Laura uploads the approved fan-page edits to YouTube as Shorts */
   ["Laura Nova", "Laura: the fan-page YouTube Shorts are yours (Social Farm, not the badscandal channel). First the channels: Review stays locked for a genre until you confirm a YouTube channel for an account group that handles it. upload_queue lists those groups under needs_channel: sign in to the channel on your own computer, then channel_access with the group, the channel's @handle and access ok (its light in Accounts turns green). Can't get in any more: channel_access access lost with what happened. Then 4 times a day (about 09:00, 13:00, 17:00 and 21:00 São Paulo) call upload_queue. For each account group it lists: every edit in waiting_for_you first, oldest first: open its download link in your browser (the video saves), upload it in YouTube Studio to that group's channel as a Short, write the title and description yourself from the video (the song, the film or scene, the on-screen text, in the edit's language), set it to go public at the group's next open slot (today, else tomorrow, spread over the day), then upload_done with result uploaded, the Short's link (youtube.com/shorts/...) and goes_live. Then, while that group has open slots and approved edits in its bank, upload_take and do the same. Couldn't upload: upload_done result failed with what happened, and try again on your next check. HQ keeps every video until you confirm it; then it moves on by itself. Never upload anything HQ did not give you, never post on TikTok or Instagram (people do those for now), never sign in anywhere but the group's own channel. Nova: only Laura uploads for now; Kevin and Steve keep checking with posting_check and post_seen."],
   ["Kevin Steve Nova", "Kevin (TikTok) and Steve (Instagram), once a day after your numbers: call posting_check, open each page it lists on your platform (its public profile; never log in as the page), and for each edit it lists say what you saw with post_seen: match exact (with edit and the post's url) when you are sure it is that video; match day when the page posted on that day but you can't tell which video; match none when it posted nothing on that day. day is the day the post went up, not the day you looked: report every day in days_to_check (yesterday too); today is not over, so it comes back on your next check: report it again then. One call per edit you matched, else one per page per day. A page listed under warming is still warming up on your platform: skip it, nothing to check there yet. Exact matters: an edit only leaves HQ once every platform has an exact match, so give match exact whenever you are sure. Never post, like, follow, comment or message. Nova may check either platform."],
+  /* 8 Dec 2026 (the bots' round 2, uploads.mjs): slots, released, the link check, report_issue */
+  ["Kevin Steve", "Kevin (TikTok) and Steve (Instagram): a problem with one of the fan-page accounts you check (a warning, a restriction, a verify or code prompt, a captcha, you lost access): report_issue with page, type (lost_access, verify, captcha, rate_limited, rejected, account_warning or other), a one-line note and an optional screenshot_base64. Never a password or a code. Lost access, verify prompts and account warnings go on Luke's needs-you list by themselves: don't message him about them too."],
+  ["Laura Nova", "Uploads, round 2: upload_queue gives each account group's slots in São Paulo time (slots_sao_paulo: open, reserved, scheduled, live), its channel id, your role and device, when you last checked it and the next approved edits in its bank. upload_take reserves one slot (give slot \"17:00\" or \"tomorrow 17:00\", else the next open one); a take you don't confirm within 2 hours goes back in its bank by itself, and upload_done result released hands one back. upload_done takes the post's link (HQ reads the video id and checks the link opens once it is public) and goes_live for a scheduled one; on TikTok also sound (the sound name the live post shows) and original_sound true if it says original sound. channel_access takes channel_id, role (owner or manager) and device (the browser or device you post from; TikTok and Instagram need it before any upload). Any problem with an account: report_issue (page, type: lost_access, verify, captcha, rate_limited, upload_failed, sound_dropped, missing_file, rejected, account_warning or other; edit if one is involved; a one-line note; optional screenshot_base64). Never a password or a code. A red one (lost access, verify, captcha, rejected, account warning) pauses that account's uploads until Luke marks it fixed (lost access and verify also clear when you confirm access again); an amber one clears after your next good upload there. Lost access, verify prompts and account warnings go on Luke's needs-you list: don't message him about them too."],
   ["Drop", "Drop: before you distribute, resubmit, or reply to a moderation note, call my_day with luke_tap (the card id or dedupe_key, the version, and the action). Go ahead only when it says yes and gives the time he tapped. A tap while \"taps count as Luke's yes\" is off does not let you proceed. Payments and signatures are never yours to send."],
 ];
 export const INSTRUCTIONS = INSTRUCTION_LINES.map((l) => l[1]).join("\n");
@@ -561,20 +564,33 @@ export const TOOLS = [
   { name: "upload_queue", title: "Fan-page edits to upload now", idempotent: true,
     description: "LAURA (YouTube); Nova may look. 4 times a day. Per account group with a channel on your platform: posts_a_day, what is already uploaded or scheduled today and tomorrow, open_slots, the edits waiting_for_you (each with a download link that saves the video in your browser, and what it is: song, film, on-screen text, language, length) and how many approved edits wait in its bank. not_enough says when too few are approved for tomorrow (Luke sees it on HQ too). It changes nothing except noting that you checked. platform: leave it out (Laura is YouTube). TikTok and Instagram are not switched on yet.",
     inputSchema: obj({ bot: BOT, platform: { type: "string", enum: ["youtube", "tiktok", "instagram"], description: "Leave it out. Nova only: which platform." } }, ["bot"]) },
+  { name: "report_issue", title: "Report a problem with an account (lost access, verify prompt, captcha, rate limit, …)",
+    description: "LAURA (YouTube), KEVIN (TikTok), STEVE (Instagram); Nova may (give platform). One problem on one account group: type, a one-line note, the edit if one is involved, an optional screenshot (JPG or PNG, base64, up to 3 MB). Never a password or a code. The same problem again counts up. Red (lost_access, verify, captcha, rejected, account_warning) turns the account red in Accounts and pauses its uploads until Luke marks it fixed (lost_access and verify also clear when you confirm access with channel_access); amber (rate_limited, upload_failed, sound_dropped, missing_file, other) turns it amber and clears after the next good upload there. lost_access, verify and account_warning go on Luke's needs-you list by themselves.",
+    inputSchema: obj({ bot: BOT, page: str("The account group's id or name (or its handle on your platform)."),
+      type: { type: "string", enum: ["lost_access", "verify", "captcha", "rate_limited", "upload_failed", "sound_dropped", "missing_file", "rejected", "account_warning", "other"], description: "What kind of problem." },
+      note: str("One line: what happened. Never a password or a code."), edit: str("Optional: the edit id involved."),
+      screenshot_base64: str("Optional: a JPG or PNG screenshot, base64, up to 3 MB."),
+      platform: { type: "string", enum: ["youtube", "tiktok", "instagram"], description: "Leave it out (your own platform). Nova: which one." } }, ["bot", "page", "type", "note"]) },
   { name: "upload_take", title: "Take one more approved edit to upload", 
     description: "LAURA (YouTube); Nova may. When an account group still has open slots today or tomorrow and nothing left in waiting_for_you: takes the oldest approved edit of that group's styles from Ready to post, for that group (people see it taken by you). Answers its download link and what it is. Refused when the group already has enough waiting, has no Posts a day set, or nothing is approved.",
-    inputSchema: obj({ bot: BOT, page: str("The account group's id from upload_queue (its name or channel handle also works)."), platform: { type: "string", enum: ["youtube", "tiktok", "instagram"], description: "Leave it out. Nova only." } }, ["bot", "page"]) },
+    inputSchema: obj({ bot: BOT, page: str("The account group's id from upload_queue (its name or channel handle also works)."),
+      slot: str("Optional: the open slot it is for, from slots_sao_paulo: \"17:00\" (today) or \"tomorrow 17:00\". Left out: the next open one."),
+      platform: { type: "string", enum: ["youtube", "tiktok", "instagram"], description: "Leave it out. Nova only." } }, ["bot", "page"]) },
   { name: "channel_access", title: "Put a YouTube channel on an account group and confirm you can get in",
     description: "LAURA (YouTube); Nova may. A genre stays locked in Review until you confirm a channel for an account group that handles it. Sign in to the channel on your own computer first, then: page (the account group from upload_queue's needs_channel), channel (its @handle; HQ writes it on the group) and access ok. The group's light in Accounts turns green. If you can't get in any more: access lost with note (its light turns red and uploads to it stop). Never a password or a code.",
     inputSchema: obj({ bot: BOT, page: str("The account group's id or name (upload_queue lists them under needs_channel)."), channel: str("The channel's @handle (the @ is optional). Leave out to confirm the one already on the group."),
       access: { type: "string", enum: ["ok", "lost"], description: "ok (default): signed in and able to upload. lost: you can't get in any more." }, note: str("Optional, one line. lost: what happened."),
+      channel_id: str("Optional: the channel's id (YouTube: UC + 22 characters, Studio › Settings › Channel › Advanced; TikTok/Instagram: the account's number id)."),
+      role: { type: "string", enum: ["owner", "manager"], description: "Optional: your role on the channel." },
+      device: str("The browser or device you post from (e.g. \"Chrome on Laura's laptop\"). TikTok and Instagram: required with access ok."),
       platform: { type: "string", enum: ["youtube", "tiktok", "instagram"], description: "Leave it out. Nova only." } }, ["bot", "page"]) },
   { name: "upload_done", title: "Confirm an upload (or say it failed)",
     description: "LAURA (YouTube); Nova may. After you uploaded one edit in YouTube Studio: result uploaded with url (the Short's https link, youtube.com/shorts/...) and goes_live (when it goes public, ISO with offset, e.g. 2026-12-08T13:00:00-03:00; leave it out if it is public now), and the caption you wrote. This is what lets HQ move the video on: without it the video stays waiting. Couldn't upload: result failed with note (what happened). Never a password or a code.",
     inputSchema: obj({ bot: BOT, edit: str("The edit id upload_queue or upload_take gave you."), page: str("Optional: the account group's id (a check)."),
-      result: { type: "string", enum: ["uploaded", "failed"], description: "uploaded (default) or failed." },
-      url: str("uploaded: the Short's https link on youtube.com."), goes_live: str("Optional: when it goes public, ISO date and time with offset. Leave out when public now."),
-      caption: str("Optional: the title and description you wrote, one line."), note: str("failed: what happened. Optional otherwise."),
+      result: { type: "string", enum: ["uploaded", "failed", "released"], description: "uploaded (default), failed (stays waiting for you) or released (hand it back: it goes back in its bank and its slot opens)." },
+      url: str("uploaded: the post's https link (youtube.com/shorts/…, tiktok.com/@…/video/…, instagram.com/reel/…)."), goes_live: str("Optional: when it goes public, ISO date and time with offset. Leave out when public now."),
+      sound: str("TikTok (required there): the sound name the live post shows."), original_sound: { type: "boolean", description: "TikTok: true if the post shows original sound instead of the song." },
+      caption: str("Optional: the title and description you wrote, one line."), note: str("failed and released: what happened. Optional otherwise."),
       platform: { type: "string", enum: ["youtube", "tiktok", "instagram"], description: "Leave it out. Nova only." } }, ["bot", "edit"]) },
 ];
 
@@ -601,7 +617,7 @@ export const TOOL_USERS = {
   profile_jobs: ["Atlas", "Laura", "Steve", "Kevin"], profile_master: ["Atlas", "Laura", "Steve", "Kevin"],
   profile_rework: ["Atlas", "Laura", "Steve", "Kevin"], profile_uploaded: ["Atlas", "Laura", "Steve", "Kevin"],
   posting_check: ["Kevin", "Steve"], post_seen: ["Kevin", "Steve"],
-  upload_queue: ["Laura"], upload_take: ["Laura"], upload_done: ["Laura"], channel_access: ["Laura"],
+  upload_queue: ["Laura"], upload_take: ["Laura"], upload_done: ["Laura"], channel_access: ["Laura"], report_issue: ["Laura", "Kevin", "Steve"],
 };
 const onTeam = (bot, roster) => { const k = String(bot || "").trim().toLowerCase(); return k ? (roster.find((b) => b.name.toLowerCase() === k) || {}).name || "" : ""; };
 const LICENCE_TOOLS = ["my_day", "post_update", "send_message", "set_my_card", "releases", "release_step", "licence_queue"];
@@ -1645,14 +1661,25 @@ async function runTool(tool, args, ctx, read) {
     /* 7 Dec 2026 (bot uploads): who may upload where is checked in uploads.mjs (Laura YouTube; Nova any switched-on one) */
     case "channel_access": {
       if (typeof ctx.edits !== "function") throw new S.StaffError("The fan-page uploads aren't connected on this desk. Nothing was saved.");
-      return U.setChannelAccess(ctx.edits(), now, { bot: me, platform: args.platform, page: args.page, channel: args.channel, access: args.access, note: args.note });
+      return U.setChannelAccess(ctx.edits(), now, { bot: me, platform: args.platform, page: args.page, channel: args.channel, access: args.access, note: args.note, channel_id: args.channel_id, role: args.role, device: args.device });
+    }
+    /* 8 Dec 2026: a problem with an account; lost access, a verify prompt or an account warning also goes to Luke */
+    case "report_issue": {
+      if (typeof ctx.edits !== "function") throw new S.StaffError("The fan-page accounts aren't connected on this desk. Nothing was saved.");
+      const r = await U.reportIssue(ctx.edits(), now, { bot: me, platform: args.platform, page: args.page, type: args.type, note: args.note, edit: args.edit, screenshot_base64: args.screenshot_base64 });
+      if (r.luke && !r.again) {
+        const t = U.ISSUE_TYPES[r.type];
+        await S.sendMessage(store, now, roster, { from: me, to: "Luke", needs: "action", text: `${r.name} on ${({ youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" })[r.platform]}: ${t.label}. ${String(args.note || "").slice(0, 200)} Its uploads are paused; mark it fixed in Social Farm › Accounts once it's sorted.` }).catch(() => {});
+      }
+      return r;
     }
     case "upload_queue": case "upload_take": case "upload_done": {
       if (typeof ctx.edits !== "function") throw new S.StaffError("The fan-page uploads aren't connected on this desk. Nothing was read or saved.");
       const base = { bot: me, platform: args.platform };
       if (tool.name === "upload_queue") return U.uploadQueue(ctx.edits(), now, { ...base, secret: ctx.linkSecret || "", titles: SONG_TITLES });
-      if (tool.name === "upload_take") return U.uploadTake(ctx.edits(), now, { ...base, page: args.page, secret: ctx.linkSecret || "", titles: SONG_TITLES });
-      return U.uploadDone(ctx.edits(), now, { ...base, edit: args.edit, page: args.page, result: args.result, url: args.url, goes_live: args.goes_live, caption: args.caption, note: args.note });
+      if (tool.name === "upload_take") return U.uploadTake(ctx.edits(), now, { ...base, page: args.page, slot: args.slot, secret: ctx.linkSecret || "", titles: SONG_TITLES });
+      return U.uploadDone(ctx.edits(), now, { ...base, edit: args.edit, page: args.page, result: args.result, url: args.url, goes_live: args.goes_live, caption: args.caption, note: args.note,
+        sound: args.sound, original_sound: args.original_sound, fetchFn: ctx.fetchLink });
     }
     case "profile_jobs": return P.listProfileJobs(store, now, roster, { by: me });
     case "profile_master": return P.profileMasterFile(store, roster, { by: me, kind: args.kind, slot: args.slot });

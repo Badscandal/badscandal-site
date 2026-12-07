@@ -206,3 +206,160 @@ test("channel_access: Laura puts the channel on the group and confirms; lost tur
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   assert.match(js, /function ytChip\(p\)/); assert.match(js, /" has access" : a\.state === "lost"/); assert.match(js, /if \(!p\.youtube\) h \+= ytChip\(p\)/);
 });
+
+/* ---------- 8 Dec 2026: the bots' round 2 (Laura, Kevin and Steve's list for Accounts) ---------- */
+const SP_TODAY = "2026-12-08", SP_TOMORROW = "2026-12-09";
+
+test("round 2: slots are set times in São Paulo, spread through the day; an upload fills the nearest; Accounts' line says it", async () => {
+  assert.deepEqual(U.slotTimes(4), ["10:45", "14:00", "17:15", "20:30"]);
+  assert.deepEqual(U.slotTimes(2), ["12:15", "18:45"]);
+  assert.deepEqual(U.slotTimes(0), []);
+  const s = await seed();
+  const t = await U.uploadTake(s, NOW, { bot: "Laura", page: YT.id, secret: SECRET, titles: { touchme: "Touch Me" } });
+  assert.equal(t.slot, "12:15", "the next open slot after 12:00");
+  assert.equal(t.slot_day, "today");
+  assert.equal(t.goes_live, SP_TODAY + "T12:15:00-03:00");
+  assert.match(t.goes_back, /by 14:00 São Paulo, it goes back in its bank/);
+  assert.match(t.sound, /^Touch Me by BADSCANDAL: post with this song as the sound, never as original sound$/);
+  const q = await U.uploadQueue(s, NOW, { bot: "Laura", secret: SECRET });
+  const g = q.groups[0];
+  assert.deepEqual(g.slots_sao_paulo.today.slots.map((x) => x.time + " " + x.state), ["12:15 reserved", "18:45 open"]);
+  assert.equal(g.slots_sao_paulo.today.next_slot, "18:45");
+  assert.equal(g.waiting_for_you.find((w) => w.edit === t.edit).slot, "12:15");
+  assert.equal(g.next_in_bank.length, 1);
+  /* Laura confirms it, scheduled for 12:15 */
+  const done = await U.uploadDone(s, NOW + 60000, { bot: "Laura", edit: t.edit, url: "https://www.youtube.com/shorts/abcDEF12345", goes_live: SP_TODAY + "T12:15:00-03:00" });
+  assert.equal(done.video_id, "abcDEF12345"); assert.equal(done.state, "scheduled"); assert.equal(done.link_check, "not checked");
+  const a = await U.accountsNow(s, NOW + 60000);
+  const st = a.pages[YT.id].youtube;
+  assert.equal(st.text, "Today 1/2 up (1 scheduled, 0 live), next slot 18:45. Tomorrow 0/2.");
+  assert.equal(st.tone, "warn", "slots open and edits waiting");
+  assert.deepEqual(st.today.slots.map((x) => x.time + " " + x.state), ["12:15 scheduled", "18:45 open"]);
+  assert.equal(st.shortText, "Approved: 2, needed through tomorrow: 3, short by 1");
+  assert.equal(st.shortTone, "neu", "short for tomorrow, but not yet evening");
+  const evening = await U.accountsNow(s, Date.parse(SP_TODAY + "T19:00:00-03:00"));
+  assert.equal(evening.pages[YT.id].youtube.shortTone, "warn", "amber the evening before");
+  assert.equal(a.pages[YT.id].tiktok.text, "Posted by hand for now: 0 seen live today");
+  assert.deepEqual(a.checked[YT.id], { youtube: NOW }, "the last time Laura's check listed it");
+});
+
+test("round 2: a take can name its slot; a taken or wrong slot is refused; released hands it back and frees the slot", async () => {
+  const s = await seed();
+  await assert.rejects(U.uploadTake(s, NOW, { bot: "Laura", page: YT.id, slot: "13:00", secret: SECRET }), /13:00 today isn't an open slot for Sample Movie Page.*Open: 12:15, 18:45, tomorrow 12:15, tomorrow 18:45/);
+  const t = await U.uploadTake(s, NOW, { bot: "Laura", page: YT.id, slot: "tomorrow 12:15", secret: SECRET });
+  assert.equal(t.slot_day, "tomorrow"); assert.equal(t.goes_live, SP_TOMORROW + "T12:15:00-03:00");
+  await assert.rejects(U.uploadDone(s, NOW, { bot: "Laura", edit: t.edit, result: "released" }), /released needs note/);
+  await assert.rejects(U.uploadDone(s, NOW, { bot: "Laura", edit: ed(1), result: "released", note: "made up" }), /taken by Lilian, not by a bot/);
+  const r = await U.uploadDone(s, NOW, { bot: "Laura", edit: t.edit, result: "released", note: "the file wouldn't open" });
+  assert.match(r.status, /in its bank again/);
+  assert.equal((await s.get("post/" + t.edit + ".json", { type: "json" })).state, "ready");
+  assert.deepEqual(await s.get(U.RESERVED_KEY, { type: "json" }), {});
+});
+
+test("round 2: a bot's take not confirmed within 2 hours goes back by itself; a person's never does", async () => {
+  const s = await seed();
+  const t = await U.uploadTake(s, NOW, { bot: "Laura", page: YT.id, secret: SECRET });
+  const later = NOW + 2 * H + 60000;
+  const q = await U.uploadQueue(s, later, { bot: "Laura", secret: SECRET });
+  assert.match(q.went_back, /1 edit taken more than 2 hours ago without upload_done went back in their bank/);
+  assert.equal((await s.get("post/" + t.edit + ".json", { type: "json" })).state, "ready");
+  assert.equal((await s.get("post/" + ed(1) + ".json", { type: "json" })).state, "taken", "Lilian's take stays");
+  assert.equal((await s.get(U.RESERVED_KEY, { type: "json" }))[t.edit], undefined);
+});
+
+test("round 2: the link check reads oEmbed for public posts; scheduled ones are private until they go public; TikTok wants the sound", async () => {
+  const asked = [];
+  const fetchFn = (u) => { asked.push(u); return Promise.resolve({ status: /good/.test(decodeURIComponent(u)) ? 200 : 404 }); };
+  assert.equal(await U.checkLink("https://www.youtube.com/shorts/good123", "youtube", false, fetchFn), "ok");
+  assert.equal(await U.checkLink("https://www.youtube.com/shorts/bad1234", "youtube", false, fetchFn), "not_found");
+  assert.equal(await U.checkLink("https://www.youtube.com/shorts/bad1234", "youtube", true, fetchFn), "private");
+  assert.equal(await U.checkLink("https://www.instagram.com/reel/abcde/", "instagram", false, fetchFn), "unchecked");
+  assert.equal(await U.checkLink("https://www.youtube.com/shorts/x", "youtube", false, undefined), "unchecked");
+  assert.match(asked[0], /^https:\/\/www\.youtube\.com\/oembed\?format=json&url=https%3A%2F%2Fwww\.youtube\.com%2Fshorts%2Fgood123$/);
+  assert.equal(U.videoIdOf("https://www.tiktok.com/@example_page/video/7300000000000000001", "tiktok"), "7300000000000000001");
+  assert.equal(U.videoIdOf("https://www.instagram.com/reel/AbC_12/", "instagram"), "AbC_12");
+  assert.equal(U.videoIdOf("https://youtu.be/abcDEF12345", "youtube"), "abcDEF12345");
+  const s = await seed();
+  const live = await U.uploadDone(s, NOW, { bot: "Laura", edit: ed(1), url: "https://www.youtube.com/shorts/bad1234", fetchFn });
+  assert.equal(live.state, "live"); assert.equal(live.link_check, "the link didn't open"); assert.match(live.warning, /couldn't open that link/);
+});
+
+test("round 2: channel_access keeps the channel id, the role and the device; a wrong id or role is a sentence", async () => {
+  const s = await seed();
+  await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Laura", page: YT.id, channel_id: "UCshort" }), /channel_id: the channel id, UC followed by 22/);
+  await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Laura", page: YT.id, role: "admin" }), /role: owner or manager/);
+  const r = await U.setChannelAccess(s, NOW, { bot: "Laura", page: YT.id, channel_id: "UC" + "a".repeat(22), role: "manager", device: "Chrome on a made-up laptop" });
+  assert.deepEqual([r.channel_id, r.role, r.device], ["UC" + "a".repeat(22), "manager", "Chrome on a made-up laptop"]);
+  const again = await U.setChannelAccess(s, NOW + H, { bot: "Laura", page: YT.id });
+  assert.equal(again.role, "manager", "a later confirmation keeps what was said");
+  const g = (await U.uploadQueue(s, NOW + H, { bot: "Laura", secret: SECRET })).groups[0];
+  assert.equal(g.channel.channel_id, "UC" + "a".repeat(22)); assert.equal(g.channel.your_role, "manager"); assert.equal(g.channel.posts_from, "Chrome on a made-up laptop");
+});
+
+test("round 2: report_issue: red pauses uploads until fixed (or access confirmed again); amber clears after the next good upload; the same one counts up", async () => {
+  const s = await seed();
+  await assert.rejects(U.reportIssue(s, NOW, { bot: "Atlas", page: YT.id, type: "captcha", note: "x" }), /Only Laura, Kevin, Steve and Nova/);
+  await assert.rejects(U.reportIssue(s, NOW, { bot: "Laura", page: YT.id, type: "broken", note: "x" }), /type: lost_access, verify/);
+  await assert.rejects(U.reportIssue(s, NOW, { bot: "Laura", page: YT.id, type: "verify", note: "my password is hunter2" }), /Never write passwords/);
+  await assert.rejects(U.reportIssue(s, NOW, { bot: "Kevin", page: YT.id, type: "other", note: "x", platform: "youtube" }), /Kevin reports TikTok issues only/);
+  const r = await U.reportIssue(s, NOW, { bot: "Laura", page: YT.id, type: "verify", note: "Studio asked for a code" });
+  assert.equal(r.luke, true); assert.match(r.status, /red in Accounts and its uploads are paused/);
+  const r2 = await U.reportIssue(s, NOW + 1000, { bot: "Laura", page: "Sample Movie Page", type: "verify", note: "asked again" });
+  assert.equal(r2.again, true); assert.equal(r2.issue, r.issue);
+  await assert.rejects(U.uploadTake(s, NOW, { bot: "Laura", page: YT.id, secret: SECRET }), /uploads are paused: Verify or code prompt \(asked again\)/);
+  const q = await U.uploadQueue(s, NOW, { bot: "Laura", secret: SECRET });
+  assert.match(q.groups[0].paused, /Upload nothing here until Luke marks it fixed in Accounts or you confirm access again/);
+  let a = await U.accountsNow(s, NOW);
+  assert.equal(a.pages[YT.id].youtube.tone, "bad"); assert.equal(a.pages[YT.id].youtube.issues[0].times, 2);
+  assert.ok((await U.farmLines(s, NOW)).some((l) => l.id === "issue:" + r.issue && /Verify or code prompt \(Laura\): asked again/.test(l.text)));
+  await U.setChannelAccess(s, NOW + H, { bot: "Laura", page: YT.id });
+  a = await U.accountsNow(s, NOW + H);
+  assert.deepEqual(a.issues, [], "confirming access again clears a verify prompt");
+  /* amber: rate limited doesn't pause, clears after a good upload */
+  const r3 = await U.reportIssue(s, NOW + H, { bot: "Laura", page: YT.id, type: "rate_limited", note: "too many uploads" });
+  const t = await U.uploadTake(s, NOW + H, { bot: "Laura", page: YT.id, secret: SECRET });
+  await U.uploadDone(s, NOW + H, { bot: "Laura", edit: t.edit, url: "https://www.youtube.com/shorts/abcDEF12345" });
+  assert.deepEqual((await U.accountsNow(s, NOW + H)).issues, []);
+  /* a person marks one fixed */
+  const r4 = await U.reportIssue(s, NOW + 2 * H, { bot: "Laura", page: YT.id, type: "account_warning", note: "a made-up warning" });
+  const f = await U.fixIssue(s, NOW + 2 * H, { id: r4.issue, by: "Lilian", how: "marked fixed in Accounts" });
+  assert.equal(f.fixedBy, "Lilian");
+  await assert.rejects(U.fixIssue(s, NOW, { id: "inope", by: "Luke" }), /isn't on HQ any more/);
+  assert.ok(r3.issue);
+});
+
+test("round 2: a screenshot is a JPG or PNG up to 3 MB, kept behind the login; Mark fixed is a route; the connector sends Luke the red ones", async () => {
+  const s = await seed();
+  await assert.rejects(U.reportIssue(s, NOW, { bot: "Laura", page: YT.id, type: "captcha", note: "a captcha", screenshot_base64: Buffer.from("not a picture").toString("base64") }), /a JPG or PNG/);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(20)]);
+  const r = await U.reportIssue(s, NOW, { bot: "Laura", page: YT.id, type: "captcha", note: "a captcha", screenshot_base64: png.toString("base64") });
+  assert.equal(r.luke, false, "a captcha pauses but isn't on Luke's list");
+  assert.ok(await s.get(U.issueShotKey(r.issue), { type: "arrayBuffer" }));
+  const desk = memoryDesk();
+  const out = await callTool(TOOLS.find((x) => x.name === "report_issue"), { bot: "Laura", page: YT.id, type: "lost_access", note: "signed out of Studio" }, { store: desk, now: NOW, role: "bot", hq: async () => null, edits: () => s }).catch((e) => e);
+  assert.ok(!(out instanceof Error), String(out && out.message));
+  assert.equal(out.luke, true);
+  const board = await desk.list({ prefix: "msg/" });
+  const msgs = (await Promise.all((board.blobs || []).map((b) => desk.get(b.key, { type: "json" })))).flat();
+  assert.ok(msgs.some((m) => m && m.to === "Luke" && m.from === "Laura" && /Sample Movie Page on YouTube: Lost access\. signed out of Studio/.test(m.text)), JSON.stringify(msgs).slice(0, 300));
+  const src = readFileSync(new URL("../netlify/functions/edits.mjs", import.meta.url), "utf8");
+  assert.match(src, /sub === "issues\/fix" && req\.method === "POST"/);
+  assert.match(src, /issues\\\/\(i\[a-z0-9\]\{4,20\}\)\\\/shot/);
+  const names = (bot) => toolsFor(bot, DEFAULT_ROSTER).map((t) => t.name);
+  for (const b of ["Laura", "Kevin", "Steve", "Nova"]) assert.ok(names(b).includes("report_issue"), b);
+  assert.ok(!names("Atlas").includes("report_issue"));
+  assert.match(instructionsFor("Kevin", DEFAULT_ROSTER), /report_issue/);
+});
+
+test("round 2: posts a day not set says so in Accounts; the page draws each account's line, the issues and Mark fixed", async () => {
+  const s = memoryDesk();
+  await s.setJSON(B.PAGES_KEY, [{ ...YT, freq: {} }]);
+  await s.setJSON(B.PRESETS_KEY, []);
+  const a = await U.accountsNow(s, NOW);
+  assert.equal(a.pages[YT.id].youtube.text, "Posts a day not set: Laura takes nothing new for it");
+  assert.equal(a.pages[YT.id].youtube.notSet, true);
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(js, /function upLines\(p\)/);
+  assert.match(js, /data-issuefix="/);
+  assert.match(js, /post\("issues\/fix", \{ id: id \}\)/);
+});

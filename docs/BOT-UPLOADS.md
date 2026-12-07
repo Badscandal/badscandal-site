@@ -58,3 +58,38 @@ The light on the group in Social Farm › Accounts:
 
 ## Switching TikTok or Instagram on later
 `ON` in `netlify/lib/uploads.mjs` is `["youtube"]`. Kevin (TikTok) and Steve (Instagram) are already set up in `UPLOAD_BOT`. Until a platform is in `ON`, their calls are refused in a plain sentence.
+
+## Round 2 (8 Dec 2026, from Laura, Kevin and Steve's list)
+
+- **Slots.** Each account's posts a day become set times in São Paulo, spread from 09:00 to 22:00 (2 a day: 12:15 and
+  18:45; 4 a day: 10:45, 14:00, 17:15, 20:30). `upload_queue` shows each slot as open, reserved, scheduled or live
+  (`slots_sao_paulo`), plus the channel id, the bot's role and device, when the bot last checked the account, and the
+  next 3 approved edits in its bank (song, the sound to use, on-screen text, who approved it). The download link comes
+  with the take.
+- **Takes.** `upload_take` reserves one slot (`slot: "17:00"` or `"tomorrow 17:00"`, else the next open one), so
+  nothing is aimed at the same slot twice. A bot's take with no `upload_done` after **2 hours** goes back in its bank
+  by itself (a person's take never does). `upload_done` `result: released` (with a note) hands one back at once.
+- **Confirming.** `upload_done` keeps the video id, says scheduled (goes public later) or live, and checks the link
+  opens (YouTube and TikTok oEmbed; a scheduled Short is private until it goes public, Instagram can't be checked
+  without a key). On TikTok the bot also gives `sound` (the sound name the live post shows) and `original_sound`;
+  original sound opens a "sound dropped" issue. The files still move to 3 Used once every app is posted.
+- **Channels.** `channel_access` also takes `channel_id`, `role` (owner or manager) and `device` (the browser or
+  device the bot posts from). TikTok and Instagram need the device before any upload, once they are switched on.
+- **Issues.** `report_issue` (Laura, Kevin, Steve; Nova with a platform): page, type, edit, a one-line note, an
+  optional screenshot (JPG or PNG, 3 MB). Never a password or a code. Red (lost access, verify or code prompt,
+  captcha, rejected or restricted, account warning) turns the account red in Accounts and pauses its uploads until
+  someone presses **Mark fixed** (lost access and verify also clear when the bot confirms access again with
+  `channel_access`). Amber (rate limited, upload failed, sound dropped, missing or broken file, other) doesn't pause
+  and clears after the next good upload there. Lost access, verify prompts and account warnings also go to Luke as a
+  message that needs action.
+- **Accounts.** Under each account group, per app: "Today 3/4 up (2 scheduled, 1 live), next slot 17:00. Tomorrow
+  0/4." (tap it for the slots and links): green when the day is full, amber while slots are open and edits wait, red
+  when nothing is approved or a red issue is open. Then "Approved: 1, needed through tomorrow: 4, short by 3" (amber
+  from 18:00 the evening before, red when today can't be filled), "posted vs seen live" for TikTok and Instagram, the
+  open issues with Mark fixed, and when the bots last checked. "Posts a day not set" says so.
+- **Social Farm Home** lists each account that is short (amber or red) and each open issue, for Luke and Lilian. The
+  bots don't message about shortages.
+- Stored in the `edits` store: `banks/reserved.json`, `banks/issues.json` (+ `issues/shot/<id>`),
+  `banks/pagechecks.json`. Connector 1.28.0, 51 tools.
+- Not done: the managing Google account is not stored (it is a sign-in identity; the channel id identifies the
+  channel). Kevin and Steve still don't upload: TikTok and Instagram stay switched off until the farm.
