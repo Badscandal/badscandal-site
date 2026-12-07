@@ -23,7 +23,7 @@ const RECIPES = [
      vibe-* edits from before genres are "Other". The lines are made up. */
   { style: "stock-badgirl", genre: "femalepower", seconds: 10, hook: { id: "badgirl", text: "made-up bad girl line" } },
   { style: "stock-badgirl", seconds: 10, hook: { id: "badgirl", text: "another made-up line" } },
-  { style: "gp-line", seconds: 6, lang: "pt", post: "made-up caption" },
+  { style: "gp-line", seconds: 6, lang: "pt", post: "made-up caption", photo: "photo-2", photo_label: "Photo 2" }, /* 7 Dec 2026: + its photo */
 ];
 
 export function sampleReview(now = Date.now()) {
@@ -41,7 +41,12 @@ export function sampleReview(now = Date.now()) {
 
 /* 2 Dec 2026: the Mac mini makes the edits (made-up heartbeat: online, on a job, Claude's login fine). */
 const sampleBeat = (now) => ({ name: "mac-mini", at: now - 12000, job: "jsample3", done: 3, total: 10, note: "", ae: true, stream: true, lanes: 2, claudeLoginDays: 29, claudeLoginExpires: "2026-12-31",
-  styles: ["dialogue", "lyric", "retro", "badgirl", "girlpower"], library: { romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } } });
+  styles: ["dialogue", "lyric", "retro", "badgirl", "girlpower"], library: { romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } },
+  gpPhotos: SAMPLE_GP_PHOTOS });
+/* 7 Dec 2026: Girl Power's photos in the sample: plain grey placeholder tiles drawn here (never the real photos) */
+const greyTile = (shade) => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="213"><rect width="120" height="213" fill="' + shade + '"/></svg>');
+const SAMPLE_GP_PHOTOS = [["base", "Original", "#8a8a8a"], ["photo-1", "Photo 1", "#9a9a9a"], ["photo-2", "Photo 2", "#7a7a7a"], ["photo-3", "Photo 3", "#aaaaaa"], ["photo-4", "Photo 4", "#6a6a6a"]]
+  .map(([id, label, shade]) => ({ id, label, thumb: greyTile(shade) }));
 
 export function sampleJobs(now = Date.now()) {
   const j = (id, mins, o) => ({ id, for: "mac", model: "opus5", song: "touchme", styles: ["movie-dialogue"], lang: "en", seconds: 31, tone: "", footage: "romance", couple: true, edits: [], error: "", createdAt: new Date(now - mins * 60000).toISOString(), ...o });
