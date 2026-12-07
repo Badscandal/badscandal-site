@@ -381,9 +381,9 @@ test("page: Make asks what you're making first (three cards), then Vibe, Look, S
 test("page: a look that can't be made is grey with its reason (the Mac's word, or not made for the vibe); Mix needs two that fit", () => {
   const { E: P } = page();
   const why = (ov, vibe) => Object.fromEntries(P.makeModel(ov, { group: "movie", vibe }).looks.map((l) => [l.key, l.why]));
-  assert.deepEqual(why(OV(), "heartbreak"), { dialogue: "", glow: "", retro: "The Mac mini can't make it yet", lyric: "The Mac mini can't make it yet", flow: "The Mac mini can't make it yet", mix: "" });
+  assert.deepEqual(why(OV(), "heartbreak"), { dialogue: "", glow: "", retro: "The Mac mini can't make it yet", lyric: "The Mac mini can't make it yet", flow: "The Mac mini can't make it yet", flowtall: "The Mac mini can't make it yet", mix: "" });   /* 8 Dec 2026: + Flow edit 9:16 */
   const ov = OV(); ov.worker.styles = ["dialogue", "lyric", "flow", "retro"];
-  assert.deepEqual(why(ov, "badass"), { dialogue: "", glow: "", retro: "", lyric: "Not made for Bad ass", flow: "", mix: "" });
+  assert.deepEqual(why(ov, "badass"), { dialogue: "", glow: "", retro: "", lyric: "Not made for Bad ass", flow: "", flowtall: "The Mac mini can't make it yet", mix: "" });
   const html = P.makeHtml(ov, { group: "movie", vibe: "badass" });
   assert.match(html, /data-mkwhy="look:lyric"><b>Song only<\/b><small class="edwhy">Not made for Bad ass<\/small>/);
   /* before a vibe is picked the looks aren't greyed (the reason depends on the vibe) and can't be picked yet */

@@ -692,7 +692,7 @@ test("Make: Look offers the overview's looks plus Mix; a look that can't be pick
   assert.match(js, /m\.looks\.push\(\{ key: MIX_KEY, label: "Mix"/);
   assert.match(js, /function choiceCard\(cls, name, key, label, hint, on, why, extra, said\) \{\n    if \(why\) return '<button type="button" class="' \+ cls \+ " off"/);
   assert.match(js, /function onlyScenes\(j\) \{ return !!\(j\.styles && j\.styles\.length && j\.styles\.every\(/);
-  assert.deepEqual(E.LOOKS.map((l) => l.label), ["Subtitle card", "Full screen", "Retro film", "Song only", "Flow edit 16:9"]);
+  assert.deepEqual(E.LOOKS.map((l) => l.label), ["Subtitle card", "Full screen", "Retro film", "Song only", "Flow edit 16:9", "Flow edit 9:16"]);   /* 8 Dec 2026: + 9:16 */
 });
 
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change. The Farm | Edits switch is gone; the old Farm side opens Today
@@ -753,4 +753,26 @@ test("Make: Couple only (ticked) where it applies, in Luke's order: group, Vibe,
   assert.deepEqual(order.slice().sort((a, b) => a - b), order, "in Luke's order");
   assert.match(js, /mk\.couple !== false/);
   assert.match(make, /Coming soon|s\.why/);
+});
+
+
+/* 8 Dec 2026 (Luke: "we also need to create a 9:16 version for fullscreen like the flow edits") */
+test("Flow edit 9:16: frame tall only for a flow job the Mac can make; kept on the job, the recipe and its lines; never in Mix", () => {
+  const SONGS = ["touchme", "loveyou"];
+  const base = { vibe: "heartbreak", song: "touchme", n: 2, model: "opus5", editStyle: "flow", styles: ["movie-flow"], frame: "tall" };
+  assert.throws(() => E.validateJobs(base, SONGS, { workerStyles: ["flow"] }), /Flow edit 9:16: the Mac mini can't make it yet/);
+  const j = E.validateJobs(base, SONGS, { workerStyles: ["flow", "flowtall"] }).jobs[0];
+  assert.equal(j.frame, "tall");
+  assert.match(E.jobLine(j), /Flow edit 9:16/);
+  assert.throws(() => E.validateJobs({ ...base, frame: "square" }, SONGS, { workerStyles: ["flow", "flowtall"] }), /Only a Flow edit can be 9:16/);
+  assert.throws(() => E.validateJobs({ ...base, editStyle: "dialogue", styles: ["movie-dialogue"] }, SONGS, { workerStyles: ["dialogue", "flowtall"] }), /Only a Flow edit can be 9:16/);
+  const wide = E.validateJobs({ ...base, frame: undefined }, SONGS, { workerStyles: ["flow", "flowtall"] }).jobs[0];
+  assert.equal(wide.frame, undefined);
+  assert.equal(E.cleanRecipe({ style: "movie-flow", frame: "tall" }).frame, "tall");
+  assert.match(E.recipeLine({ style: "movie-flow", film: "a-made-up-film-2004", tone: "heartbreak", look: "centre", frame: "tall" }), /Flow edit 9:16 \(centred words\)/);
+  assert.ok(!E.mixLooks("touchme", "heartbreak", ["dialogue", "lyric", "flow", "retro", "flowtall"]).some((l) => l.key === "flowtall"));
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(js, /if \(l && l\.frame\) b\.frame = l\.frame;/);
+  assert.match(js, /if \(j\.frame\) b\.frame = j\.frame;/);
+  assert.match(js, /return !l\.noMix && !lookWhy/);
 });

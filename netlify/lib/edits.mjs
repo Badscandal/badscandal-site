@@ -171,7 +171,12 @@ export const LOOKS = [
   { key: "retro", label: "Retro film", hint: "a rounded vintage-TV window, grain, words one by one", editStyle: "dialogue", style: "movie-retro", needsWorker: "retro" },
   { key: "lyric", label: "Song only", hint: "no talking: sad looks and the couple, the song's words on screen", editStyle: "lyric", style: "movie-lyric" },
   { key: "flow", label: "Flow edit 16:9", hint: "moving moments in slow motion, cut to the beat, wide", editStyle: "flow", style: "movie-flow" },
+  /* 8 Dec 2026 (Luke: "we also need to create a 9:16 version for fullscreen like the flow edits"): the same flow edit cut
+     as a 9:16 window that follows the people; offered once the Mac lists "flowtall". Not part of Mix (yet). */
+  { key: "flowtall", label: "Flow edit 9:16", hint: "the same flow edit, full screen on the phone", editStyle: "flow", style: "movie-flow", frame: "tall", needsWorker: "flowtall", noMix: true },
 ];
+/* the look a job's renderer style is ("Flow edit 9:16" for a tall flow job) */
+export const lookOfStyle = (st, frame) => LOOKS.find((l) => l.style === st && (l.frame || "") === (st === FLOW && frame === "tall" ? "tall" : "")) || null;
 export const MIX = "mix";
 const vibeOf = (k) => VIBES.find((v) => v.key === k) || null;
 /* why a look can't be made for a vibe ("" = it can): the Mac's word first, then the edit style's moods */
@@ -204,7 +209,7 @@ export function songRefusal(slug, lookKey, vibeKey) {
 }
 /* "mix": the looks that fit this vibe, song and Mac, in LOOKS order */
 export function mixLooks(slug, vibeKey, workerStyles) {
-  return LOOKS.filter((l) => !lookRefusal(l.key, vibeKey, workerStyles) && !songRefusal(slug, l.key, vibeKey));
+  return LOOKS.filter((l) => !l.noMix && !lookRefusal(l.key, vibeKey, workerStyles) && !songRefusal(slug, l.key, vibeKey));
 }
 /* Captions for Bad girl and Girl Power (BR) (7 Dec 2026, contract section 3): Luke's kept, picked or typed lines, slot i
    = edit i. One line each (no newlines), at most 160 characters, empties dropped, at most n. undefined = none sent. */
@@ -518,6 +523,12 @@ function newJob(b, song, allowed, opts) {
   const job = { song, styles, n, lang, seconds: es.seconds || SCENE_SECONDS, tone: mood, footage };
   if (es.options.includes("couple")) job.couple = coupleOf(b);
   Object.assign(job, { model, mood, genre, editStyle: es.key });
+  /* 8 Dec 2026: frame "tall" = the 9:16 full-screen flow edit (the Mac has to list "flowtall") */
+  if (has(b.frame)) {
+    if (b.frame !== "tall" || es.key !== "flow") fail("Only a Flow edit can be 9:16.");
+    if (!can.includes("flowtall")) fail("Flow edit 9:16: the Mac mini can't make it yet.");
+    job.frame = "tall";
+  }
   if (vibe) job.vibe = vibe.key;
   /* 7 Dec 2026: Bad girl's captions (Luke's lines, slot i = edit i); any other style refuses them */
   const caps = cleanCaptions(b.captions, n);
@@ -632,7 +643,7 @@ export function jobLine(j) {
     /* 6 Dec 2026: a style with no song (Girl Power (BR)): "Girl Power (BR) · Português · Opus 5" */
     /* 7 Dec 2026 (Make rework): a job from a vibe says the vibe and its looks ("Drama · Subtitle card, Full screen") */
     const vb = vibeOf(j.vibe);
-    const looks = (j.styles || []).map((st) => (LOOKS.find((l) => l.style === st) || { label: styleLabel(st) }).label).join(", ");
+    const looks = (j.styles || []).map((st) => (lookOfStyle(st, j.frame) || { label: styleLabel(st) }).label).join(", ");
     const bits = es.noSong ? [es.short, labelOf(LANGS, j.lang)] : vb ? [vb.label, looks] : [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
     /* 7 Dec 2026: Girl Power's photo ("Photo 2", "Original photo", "Mix of photos"); an old job says nothing */
     if (j.photo) bits.push(gpPhotoWords(j.photo, j.photoLabel));
@@ -723,7 +734,7 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans", "caption_by", "photo", "photo_label"];  // 7 Dec 2026: + photo, photo_label (which Girl Power base video: "base" / "photo-2", "Original" / "Photo 2")  // 7 Dec 2026: + caption_by (Female power (English) / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans", "caption_by", "photo", "photo_label", "frame"];  // 7 Dec 2026: + photo, photo_label (which Girl Power base video: "base" / "photo-2", "Original" / "Photo 2")  // 7 Dec 2026: + caption_by (Female power (English) / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -1197,7 +1208,7 @@ export function recipeLine(r) {
   if (r.style === GP) return ["Female power (Brazil) · Portuguese line", typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? (r.photo === "base" ? "Original photo" : gpPhotoWords(r.photo, r.photo_label)) : ""].filter(Boolean).join(" · ");
   if (r.style === FLOW) {   /* 6 Dec 2026: film · mood · Flow edit (and its look) */
     const look = { centre: "centred words", kinetic: "kinetic words", trailer: "title card" }[r.look] || "";
-    return [filmWords(r.film), toneLabel(r.tone), "Flow edit" + (look ? " (" + look + ")" : "")].filter(Boolean).join(" · ");
+    return [filmWords(r.film), toneLabel(r.tone), (r.frame === "tall" ? "Flow edit 9:16" : "Flow edit") + (look ? " (" + look + ")" : "")].filter(Boolean).join(" · ");
   }
   if (isScene(r.style)) {   /* 28 Nov 2026 (Luke: simpler): just the film and the tone (and which look, if not the usual) */
     return [filmWords(r.film), toneLabel(r.tone), r.style === GLOW || r.style === LYRIC || r.style === RETRO ? styleLabel(r.style) : ""].filter(Boolean).join(" · ") || r.song || "";
