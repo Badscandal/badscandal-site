@@ -39,7 +39,7 @@ test("the switch, the farm note and Add genre are on the page", () => {
   assert.match(read("js/hq-workspaces.js"), /data-wschoice/);
   /* 24 Nov 2026, Luke: money removed from HQ: the eleven income tools went, 55 -> 44 */ 
   /* 29 Nov 2026 (Songs): + mark_released, 43 -> 44 */
-  assert.equal(TOOLS.length, 49, "5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46. 24 Nov 2026: read_claims and the money tools gone; content_ideas (Spark) + licence_queue, plus account_health, needs_you, song_pl (18 Nov 2026 night test) + profile_jobs, profile_master, profile_rework, profile_uploaded (PR #87)");
+  assert.equal(TOOLS.length, 50, "5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46. 24 Nov 2026: read_claims and the money tools gone; content_ideas (Spark) + licence_queue, plus account_health, needs_you, song_pl (18 Nov 2026 night test) + profile_jobs, profile_master, profile_rework, profile_uploaded (PR #87)");
   const step = tool("release_step");
   assert.ok(step.inputSchema.properties.step.enum.includes("licence"));
   assert.ok(step.inputSchema.properties.step.enum.includes("upload"));

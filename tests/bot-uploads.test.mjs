@@ -17,8 +17,8 @@ import { handleEdits } from "../netlify/functions/edits.mjs";
 const NOW = Date.parse("2026-12-08T15:00:00Z");   /* 12:00 in São Paulo */
 const H = 3600000;
 const SECRET = "made-up-admin-key-for-tests";
-const YT = { id: "pgyt000001", family: "movie", styles: ["movie"], name: "Sample Movie Page", tiktok: "example_page", instagram: "", youtube: "example-page", warming: [], runBy: "Luke", freq: { youtube: 2 }, retired: false };
-const WARM = { id: "pgwarm0001", family: "stock", styles: ["stock"], name: "Sample Warm Page", tiktok: "", instagram: "", youtube: "example-warm", warming: ["youtube"], runBy: "", freq: { youtube: 3 }, retired: false };
+const YT = { id: "pgyt000001", family: "movie", styles: ["movie"], name: "Sample Movie Page", tiktok: "example_page", instagram: "", youtube: "example-page", warming: [], runBy: "Luke", freq: { youtube: 2 }, retired: false, access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "example-page" } } };
+const WARM = { id: "pgwarm0001", family: "stock", styles: ["stock"], name: "Sample Warm Page", tiktok: "", instagram: "", youtube: "example-warm", warming: ["youtube"], runBy: "", freq: { youtube: 3 }, retired: false, access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "example-warm" } } };
 const ed = (n) => "touchme__movie-dialogue__u" + n;
 const rec = (name, state, o = {}) => ({ name, state, size: 6, chunks: 1, sha256: "a".repeat(64), song: "touchme", style: "movie-dialogue", film: "a-made-up-film-2004", line: "A Made Up Film (2004) · Heartbreak", presetId: null, readyAt: NOW - 10 * H, fileName: "VID_20261207_100000.mp4", ...o });
 
@@ -45,7 +45,7 @@ test("who uploads: Laura YouTube; TikTok and Instagram are built but refused unt
   assert.throws(() => U.uploadPlatform("Laura", "tiktok", "x"), /Laura uploads to YouTube only/);
   assert.throws(() => U.uploadPlatform("Atlas", "", "x"), /can't use this/);
   const names = (bot) => toolsFor(bot, DEFAULT_ROSTER).map((t) => t.name);
-  for (const t of ["upload_queue", "upload_take", "upload_done"]) {
+  for (const t of ["upload_queue", "upload_take", "upload_done", "channel_access"]) {
     assert.ok(names("Laura").includes(t) && names("Nova").includes(t), t);
     assert.ok(!names("Kevin").includes(t) && !names("Atlas").includes(t), t);
   }
@@ -157,8 +157,12 @@ test("the connector: Laura's three tools answer through callTool; my_day tells h
   await assert.rejects(call("upload_queue", { bot: "Kevin" }), /TikTok uploads aren't switched on yet/);
 });
 
-test("Review: a group with no YouTube channel can't be reviewed; a warming channel counts as set up", () => {
+test("Review: a genre opens only once Laura confirmed a channel for it (a handle alone isn't enough); a warming channel counts", () => {
   assert.deepEqual(U.needsChannel([YT, WARM]).map((x) => x.group), ["lines"]);
+  const noAccess = { ...YT, access: undefined };
+  assert.deepEqual(U.needsChannel([noAccess]).map((x) => x.group), ["movie", "stock", "lines"], "a name typed in Accounts is not access");
+  assert.deepEqual(U.needsChannel([{ ...YT, youtube: "example-other" }]).map((x) => x.group), ["movie", "stock", "lines"], "a changed handle needs confirming again");
+  assert.deepEqual(U.needsChannel([{ ...YT, access: { youtube: { ...YT.access.youtube, state: "lost" } } }]).map((x) => x.group), ["movie", "stock", "lines"]);
   assert.deepEqual(U.needsChannel([]).map((x) => x.group), ["movie", "stock", "lines"]);
   assert.deepEqual(U.needsChannel([{ ...YT, retired: true }]).map((x) => x.group), ["movie", "stock", "lines"]);
 });
@@ -172,4 +176,33 @@ test("the page: Posts a day per app in Accounts; the short line above the group;
   assert.match(js, /if \(nc\) return '<p class="ednote edwarn">Set up a YouTube channel for/);
   assert.match(js, /!state\.decided\[it\.id\] && !channelMissing\(it\.group\)/, "Approve all skips them");
   assert.match(js, /botUpHtml\(it\.botUpload\)/);
+});
+
+test("channel_access: Laura puts the channel on the group and confirms; lost turns it red and stops uploads; the light", async () => {
+  const s = memoryDesk();
+  const BARE = { id: "pgbare0001", family: "lines", styles: ["lines"], name: "Sample GP Page", tiktok: "", instagram: "", youtube: "", warming: [], runBy: "", retired: false };
+  await s.setJSON(B.PAGES_KEY, [YT, BARE]);
+  let q = await U.uploadQueue(s, NOW, { bot: "Laura", secret: SECRET });
+  assert.deepEqual(q.needs_channel.map((x) => [x.name, x.light]), [["Sample GP Page", "grey"]]);
+  await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Laura", page: BARE.id }), /no YouTube channel on HQ yet: give channel/);
+  await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Laura", page: BARE.id, channel: "example-page" }), /already Sample Movie Page/);
+  await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Kevin", page: BARE.id, channel: "x1" }), /aren't switched on yet/);
+  const r = await U.setChannelAccess(s, NOW, { bot: "Laura", page: "Sample GP Page", channel: "@example-gp" });
+  assert.equal(r.access, "ok"); assert.match(r.status, /light in Accounts is green/);
+  let pg = (await B.readPages(s)).find((p) => p.id === BARE.id);
+  assert.equal(pg.youtube, "example-gp"); assert.deepEqual(B.accessOf(pg).state, "ok");
+  assert.deepEqual(U.needsChannel(await B.readPages(s)).map((x) => x.group), ["stock"]);
+  /* Luke changes the handle in Accounts: not confirmed any more (amber) */
+  await B.savePage(s, NOW, { id: BARE.id, youtube: "example-gp2" });
+  pg = (await B.readPages(s)).find((p) => p.id === BARE.id);
+  assert.equal(B.pageOut(pg).access.youtube.state, "waiting");
+  await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Laura", page: YT.id, channel: "example-new" }), /already has @example-page on YouTube, confirmed/);
+  const l = await U.setChannelAccess(s, NOW, { bot: "Laura", page: YT.id, access: "lost", note: "signed out, needs Luke's phone" });
+  assert.match(l.status, /light is red, uploads to it stop/);
+  await assert.rejects(U.uploadTake(s, NOW, { bot: "Laura", page: YT.id, secret: SECRET }), /haven't confirmed its YouTube channel/);
+  q = await U.uploadQueue(s, NOW, { bot: "Laura", secret: SECRET });
+  assert.equal(q.groups.length, 0); assert.ok(q.needs_channel.some((x) => x.name === YT.name && x.light === "red"));
+  await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Laura", page: YT.id, access: "lost", note: "my password is hunter2" }), /password/);
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(js, /function ytChip\(p\)/); assert.match(js, /" has access" : a\.state === "lost"/); assert.match(js, /if \(!p\.youtube\) h \+= ytChip\(p\)/);
 });

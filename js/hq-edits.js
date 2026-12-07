@@ -2147,7 +2147,7 @@
     h += '<label>TikTok handle<input name="pftiktok" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.tiktok || "") + '" placeholder="e.g. example_page"></label>' + wbox("tiktok") + fbox("tiktok");
     h += '<label>Instagram handle<input name="pfinstagram" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.instagram || "") + '" placeholder="e.g. example_page"></label>' + wbox("instagram") + fbox("instagram");
     h += '<label>YouTube handle<input name="pfyoutube" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(pf.youtube || "") + '" placeholder="e.g. example-page"></label>' + wbox("youtube") + fbox("youtube");
-    h += '<p class="ednote edsmall">The @ is optional. Leave a box empty if the group isn\'t on that app. An edit taken for the group is for all its accounts: the same video, each with its own description. Posts a day: how many it posts on that app each day. Laura uploads the YouTube ones herself (she takes approved edits from Post › Ready and confirms each upload); TikTok and Instagram are still posted by hand. An account not ready for posts yet gets no edits and isn\'t checked until you untick it.</p>';
+    h += '<p class="ednote edsmall">The @ is optional. Leave a box empty if the group isn\'t on that app. An edit taken for the group is for all its accounts: the same video, each with its own description. Posts a day: how many it posts on that app each day. Laura uploads the YouTube ones herself (she takes approved edits from Post › Ready and confirms each upload). She also adds and confirms the YouTube channel: its light turns green, and until then that genre stays locked in Review; TikTok and Instagram are still posted by hand. An account not ready for posts yet gets no edits and isn\'t checked until you untick it.</p>';
     /* 6 Dec 2026 (Pages round): Run by is a picker of the people who run pages (a name saved before stays offered) */
     h += runByHtml("pfrunby", pf.runBy || "", teamNames(pf.runBy || ""));
     return h + formErr() + saveRow("Save group", pageMissing(pf)) + (pf.id ? retireRow("p", pf.id, was) : "") + "</form>";
@@ -2244,10 +2244,20 @@
     else if (check || (acc && acc.status === "active")) tone = "ok";
     return '<span class="fmchip' + (word ? " fmchip2" : "") + '"><i class="fmhd s-' + tone + '" aria-hidden="true"></i>' + esc(PLAT_WORD[pl] || pl) + " @" + esc(handle) + (word ? ' <em class="s-' + tone + '">' + esc(word) + "</em>" : "") + "</span>";
   }
+  /* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just
+     the name. and a light should show up on that account"): the YouTube light. Green = Laura confirmed she can get in
+     (channel_access); amber = a handle, not confirmed; red = she lost access; grey = no channel yet (she adds it) */
+  function ytChip(p) {
+    var a = p.access && p.access.youtube ? p.access.youtube : { state: p.youtube ? "waiting" : "none" };
+    var tone = a.state === "ok" ? "ok" : a.state === "lost" ? "bad" : a.state === "waiting" ? "warn" : "neu";
+    var word = a.state === "ok" ? (a.by || "Laura") + " has access" : a.state === "lost" ? (a.by || "Laura") + " lost access" + (a.note ? ": " + a.note : "") : a.state === "waiting" ? "waiting for Laura to confirm" : "no channel yet: Laura adds it";
+    return '<span class="fmchip fmchip2 fmyt"><i class="fmhd s-' + tone + '" aria-hidden="true"></i>YouTube' + (p.youtube ? " @" + esc(p.youtube) : "") + ' <em class="s-' + tone + '">' + esc(word) + "</em></span>";
+  }
   function rowChips(r) {
     if (r.kind === "recorded") { var a = r.account, pl = String(a.platform || "").toLowerCase(); return chipHtml(pl, a.handle, a, false, null); }
     var p = r.page, warm = Array.isArray(p.warming) ? p.warming : [];
-    var h = PLATS.filter(function (x) { return p[x[0]]; }).map(function (x) { return chipHtml(x[0], p[x[0]], r.accounts[x[0]], warm.indexOf(x[0]) >= 0, r.track && r.track.checks && r.track.checks[x[0]]); }).join("");
+    var h = PLATS.filter(function (x) { return p[x[0]]; }).map(function (x) { return x[0] === "youtube" ? ytChip(p) : chipHtml(x[0], p[x[0]], r.accounts[x[0]], warm.indexOf(x[0]) >= 0, r.track && r.track.checks && r.track.checks[x[0]]); }).join("");
+    if (!p.youtube) h += ytChip(p);
     /* 7 Dec 2026 (bot uploads): Posts a day per app */
     var fq = p.freq && typeof p.freq === "object" ? p.freq : {};
     var fl = PLATS.filter(function (x) { return p[x[0]] && fq[x[0]]; }).map(function (x) { return x[1] + " " + fq[x[0]] + "/day"; });

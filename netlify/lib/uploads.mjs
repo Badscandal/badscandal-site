@@ -62,7 +62,8 @@ export const freqOf = (page, pl) => {
   return Number.isInteger(n) && n > 0 ? Math.min(n, MAX_FREQ) : 0;
 };
 /* a page the bot uploads to on pl: live, a handle there, not warming up */
-export const postsOn = (page, pl) => !!page && !page.retired && !!page[pl] && !B.warmingOf(page).includes(pl);
+/* 7 Dec 2026: and, on YouTube, only once the bot confirmed it can get into that channel (B.accessOf) */
+export const postsOn = (page, pl) => !!page && !page.retired && !!page[pl] && !B.warmingOf(page).includes(pl) && (pl !== "youtube" || B.accessOf(page, pl).state === "ok");
 
 /* ---------- who uploads where ---------- */
 export function uploadPlatform(bot, platform, ending) {
@@ -211,7 +212,14 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
   const seen = holding.length ? await B.readSeen(store, B.monthsBetween(Math.min(...holding.map((r) => Number(r.taken.at))) - 86400000, now + 86400000)) : [];
   const today = spDay(now), tomorrow = addDays(today, 1);
   const groups = [], skipped = [];
+  const needs = [];
+  for (const page of pages.filter((p) => !p.retired)) {
+    const acc = B.accessOf(page, pl).state;
+    if (acc !== "ok") needs.push({ page: page.id, name: page.name, styles: B.stylesOf(page).map(groupLabel), channel: page[pl] ? "@" + page[pl] : "", light: acc === "lost" ? "red" : "grey",
+      what: acc === "lost" ? "You said you lost access: sign in again, then channel_access ok." : page[pl] ? "Sign in to @" + page[pl] + ", then channel_access ok." : "Not set up: once the channel exists and you are signed in, channel_access with its @handle." });
+  }
   for (const page of pages.filter((p) => !p.retired && p[pl])) {
+    if (B.accessOf(page, pl).state !== "ok") continue;
     if (!postsOn(page, pl)) { skipped.push(page.name + ": " + L(pl) + " still warming up"); continue; }
     const freq = freqOf(page, pl);
     const waiting = recs.filter((r) => waitsFor(r, page, seen, pl)).sort((a, b) => Number(a.taken.at) - Number(b.taken.at)).slice(0, MAX_WAITING);
@@ -227,9 +235,9 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
       ...(freq ? {} : { note: "Posts a day is not set for " + L(pl) + " in Accounts: upload what is waiting, take nothing new." }) });
   }
   const short = shortages({ pages, recs, uploads, seen, presets, now }).filter((s) => s.platform === pl);
-  const answer = { today, platform: pl, check_times_sao_paulo: CHECK_TIMES, groups, warming: skipped, not_enough: short.map((s) => s.text),
-    how: "Check this " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " São Paulo). For each account group: first every edit in waiting_for_you (oldest first): open its download link in your browser (it saves the video), upload it in " + L(pl) + " Studio to that group's channel as a Short, write a caption from the video (song, film, on-screen text, in its language; never copy the on-screen text word for word as the only line), set it public at the next open slot (today, else tomorrow; spread across the day), then call upload_done with result uploaded, the Short's link and goes_live. Then, while open_slots today or tomorrow is above 0 and approved_in_bank is above 0, call upload_take for that group and do the same. Couldn't upload: upload_done result failed with what happened. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the group's own channel." };
-  if (!groups.length && !skipped.length) answer.note = "No account group has a " + L(pl) + " handle in Accounts yet.";
+  const answer = { today, platform: pl, check_times_sao_paulo: CHECK_TIMES, groups, warming: skipped, not_enough: short.map((s) => s.text), needs_channel: needs,
+    how: "Check this " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " São Paulo). For each account group: first every edit in waiting_for_you (oldest first): open its download link in your browser (it saves the video), upload it in " + L(pl) + " Studio to that group's channel as a Short, write a caption from the video (song, film, on-screen text, in its language; never copy the on-screen text word for word as the only line), set it public at the next open slot (today, else tomorrow; spread across the day), then call upload_done with result uploaded, the Short's link and goes_live. Then, while open_slots today or tomorrow is above 0 and approved_in_bank is above 0, call upload_take for that group and do the same. Couldn't upload: upload_done result failed with what happened. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the group's own channel. needs_channel: account groups whose channel you haven't confirmed: their genres stay locked in Review until you call channel_access." };
+  if (!groups.length && !skipped.length) answer.note = "No account group has a confirmed " + L(pl) + " channel yet: see needs_channel.";
   return answer;
 }
 
@@ -241,6 +249,7 @@ export async function uploadTake(store, now, { bot, platform, page: given, secre
   const live = pages.filter((p) => !p.retired);
   const page = live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || live.find((p) => p[pl] && low(p[pl]) === h) || null;
   if (!page) refuse(`No account group called "${cleanLine(g, 40)}" on HQ. Call upload_queue for the groups and their ids. Nothing was taken.`, "not_found");
+  if (B.accessOf(page, pl).state !== "ok") refuse(page.name + ": you haven't confirmed its " + L(pl) + " channel yet (channel_access). Nothing was taken.");
   if (!postsOn(page, pl)) refuse(page.name + (page[pl] ? " is still warming up on " + L(pl) : " has no " + L(pl) + " handle in Accounts") + ". Nothing was taken.");
   const freq = freqOf(page, pl);
   if (!freq) refuse("Posts a day is not set for " + page.name + " on " + L(pl) + " in Accounts, so HQ doesn't know how many to give. Nothing was taken.", "no_frequency");
@@ -321,9 +330,43 @@ export async function uploadRowsFor(store, now) {
 /* ---------- Review needs a YouTube channel (Luke: "we cannot review anything in a genre that doesn't have a youtube
    account because it needs to be setup") ---------- */
 /* the groups no live account group with a YouTube handle handles (a channel still warming up counts: it is set up) */
+/* 7 Dec 2026: "locked until the bot confirms it has access to the youtube on the HQ not just the name": a genre opens
+   once an account group handling it has a YouTube channel Laura confirmed with channel_access (warming up still counts) */
 export function needsChannel(pages) {
-  const live = pages.filter((p) => !p.retired && p.youtube);
+  const live = pages.filter((p) => !p.retired && p.youtube && B.accessOf(p, "youtube").state === "ok");
   return GROUPS.filter((g) => !live.some((p) => B.handlesStyle(p, g.key))).map((g) => ({ group: g.key, label: g.label,
-    text: g.label + " has no YouTube channel yet: add one to an account group that handles " + g.label + " in Accounts, then review these." }));
+    text: g.label + " is locked: " + UPLOAD_BOT.youtube + " hasn't confirmed she can get into a YouTube channel for it yet. Once she adds it in HQ (Accounts shows a green light), you can review these." }));
+}
+
+/* channel_access: the bot puts the channel on an account group and says it can (or no longer can) get into it */
+export async function setChannelAccess(store, now, a) {
+  const pl = uploadPlatform(a.bot, a.platform, NOTHING_SAVED);
+  const access = low(a.access || "ok");
+  if (!["ok", "lost"].includes(access)) refuse("access: ok (you are signed in to that channel and can upload) or lost (you can't get in any more). " + NOTHING_SAVED);
+  const note = cleanLine(a.note, 200);
+  if (secretIn(note)) refuse(`That looks like ${secretIn(note)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
+  let channel = "";
+  try { channel = a.channel == null ? "" : B.cleanHandle(a.channel, pl); } catch (e) { refuse(String(e.message || "channel: the handle.") + " " + NOTHING_SAVED); }
+  const g = String(a.page == null ? "" : a.page).trim();
+  let out = null;
+  await mutate(store, B.PAGES_KEY, [], (doc) => {
+    const list = listOf(doc);
+    const live = list.filter((p) => !p.retired);
+    const page = live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || null;
+    if (!page) refuse(`No account group called "${cleanLine(g, 40)}" on HQ. upload_queue lists them under needs_channel. ${NOTHING_SAVED}`, "not_found");
+    const handle = channel || page[pl] || "";
+    if (!handle) refuse(`${page.name} has no ${L(pl)} channel on HQ yet: give channel (its @handle). ${NOTHING_SAVED}`);
+    if (page[pl] && channel && low(page[pl]) !== low(channel) && B.accessOf(page, pl).state === "ok") refuse(`${page.name} already has @${page[pl]} on ${L(pl)}, confirmed. Ask Luke to change it in Accounts first. ${NOTHING_SAVED}`);
+    const next = { ...page, [pl]: handle };
+    try { B.handleClash(list, next); } catch (e) { refuse(String(e.message) + " " + NOTHING_SAVED); }
+    next.access = { ...(page.access && typeof page.access === "object" ? page.access : {}), [pl]: { state: access, by: a.bot, at: now, note, handle } };
+    next.updatedAt = new Date(now).toISOString();
+    list[list.indexOf(page)] = next;
+    out = next;
+    return { replace: list };
+  });
+  return { saved: true, page: out.id, name: out.name, platform: pl, channel: "@" + out[pl], access,
+    status: access === "ok" ? `${out.name}: @${out[pl]} confirmed. Its light in Accounts is green and its genres can be reviewed now.` : `${out.name}: @${out[pl]} marked lost. Its light is red, uploads to it stop, and Luke sees it.`,
+    shown_on: "badscandal.com/hq, Social Farm › Accounts" };
 }
 export const NEEDS_CHANNEL_CODE = "needs-youtube";

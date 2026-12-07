@@ -424,7 +424,7 @@ test("Pages: one card per page (pill, a chip per handle, run by); not ready for 
   /* 7 Dec 2026 (Accounts): intended, + Add accounts; a chip per account (YouTube too); the styles it handles on the meta line */
   assert.match(html, /data-pgadd="1">\+ Add accounts</);
   /* 6 Dec 2026 (Pages fix round): intended, the type is on the meta line (the pill stays beside the name) */
-  assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>YouTube @example_page<\/span><\/p><p class="dmeta">Movie edits, Bad girl · Run by Luke<\/p>/);
+  assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page<\/span><span class="fmchip fmchip2 fmyt"><i class="fmhd s-warn" aria-hidden="true"><\/i>YouTube @example_page <em class="s-warn">waiting for Laura to confirm<\/em><\/span><\/p><p class="dmeta">Movie edits, Bad girl · Run by Luke<\/p>/);
   assert.match(html, /TikTok @example_page_two<\/span><span class="fmchip fmchip2"><i class="fmhd s-warn" aria-hidden="true"><\/i>Instagram @example_page_two <em class="s-warn">not ready for posts yet<\/em>/);
   assert.match(html, /Retired · 1<\/summary>[\s\S]*Old Sample Page[\s\S]*data-suback="p:pgsample03"/);
 });
