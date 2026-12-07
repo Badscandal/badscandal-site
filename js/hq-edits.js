@@ -316,7 +316,10 @@
      refresh and every decision; when its genre has nothing left waiting, Review goes back to All. The genre is the
      server's (netlify/lib/edits.mjs reviewGenre); a card from an older answer is filed here by the same rule. */
   var GENRE_KEY = "bs_hq_review_genre";
-  var GENRE_LIST = [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Female power"], ["girlpowerbr", "Girl Power (BR)"]];
+  var GENRE_LIST = [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Bad girl"], ["girlpowerbr", "Girl Power (BR)"]];
+  /* 7 Dec 2026 (Farm UI round 2): the chip says the GROUP's name where a genre is one group (Make, Post and the cards call
+     it "Bad girl"; the server's genre label "Female power" read as a fourth kind of edit) */
+  var CHIP_WORDS = { femalepower: "Bad girl" };
   function genreOf(it) {
     var g = it && it.genre, r = (it && it.recipe) || {};
     var known = function (k) { return GENRE_LIST.some(function (x) { return x[0] === k; }); };
@@ -333,7 +336,7 @@
     var n = {};
     items.forEach(function (it) { if (!decided[it.id]) { var g = genreOf(it); n[g] = (n[g] || 0) + 1; } });
     var chips = GENRE_LIST.concat([["other", "Other"]]).filter(function (x) { return n[x[0]]; }).map(function (x) {
-      return { key: x[0], label: (x[0] !== "other" && labelIn(labels, x[0])) || x[1], n: n[x[0]] };
+      return { key: x[0], label: CHIP_WORDS[x[0]] || (x[0] !== "other" && labelIn(labels, x[0])) || x[1], n: n[x[0]] };
     });
     if (chips.length < 2) chips = [];
     var on = sel && sel !== "all" && chips.some(function (c) { return c.key === sel; }) ? sel : "all";
@@ -1140,7 +1143,8 @@
     var p = state.posts;
     if (!p) return '<p class="ednote">Loading…</p>';
     if (p.error) return '<p class="ednote edwarn">' + esc(p.error) + "</p>";
-    var h = '<p class="edhead">Approved edits, clean of any tags, filed by what they are. Take one for a page, save it to your phone, post it by hand.</p>';
+    /* 7 Dec 2026 (Farm UI round 2): one short line (it was two lines about tags and filing, every visit) */
+    var h = '<p class="edhead">Pick an edit, take it for a page, save it to your phone, post it by hand.</p>';
     (p.saving || []).forEach(function (x) { if (x.tidyError) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
     /* 5 Dec 2026 (hold until posted): every taken edit, saved or not, until it is posted everywhere; on top, so a
        download in progress is never under the bank. It was "Taken, not saved yet". */
@@ -1154,10 +1158,13 @@
       }).join("") + "</div>";
       if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
       var items = bankItems(p, b.id);
-      /* 7 Dec 2026 (Make rework): the group's low-stock line is set right here (it was on each style in Styles) */
-      h += bankStockHtml(b);
-      if (!items.length) h += '<div class="wscard"><p>Nothing in ' + esc(b.name) + " right now.</p>" + (b.id !== "unsorted" ? '<button type="button" class="copybtn" data-elowmake="' + esc(b.id) + '">Make more</button>' : "") + "</div>";
+      /* 7 Dec 2026 (Make rework): the group's low-stock line is set right here (it was on each style in Styles).
+         7 Dec 2026 (Farm UI round 2): the edits come first; a low group says so in one amber line with Make more on top,
+         and the setting itself (warn me below N) sits under the cards: it is changed once in a while, not every visit. */
+      if (b.low && items.length) h += '<div class="fmlowtop" role="status"><span>Running low: ' + esc(b.ready) + " ready.</span>" + '<button type="button" class="copybtn" data-elowmake="' + esc(b.id) + '">Make more</button></div>';
+      if (!items.length) h += '<div class="wscard"><p>Nothing in ' + esc(b.name) + " right now.</p>" + (b.id !== "unsorted" ? '<button type="button" class="edok" data-elowmake="' + esc(b.id) + '">Make more</button>' : "") + "</div>";
       else h += '<p class="edhead">' + esc(b.name) + " · " + items.length + " ready · newest first</p>" + '<div class="edgrid' + (state.swap ? " edswap" : "") + '">' + items.map(postCard).join("") + "</div>";
+      h += bankStockHtml(b);
       state.swap = false; /* the cards rise in once, after a bank was tapped; a refresh never replays it */
     }
     if (p.coming) h += '<p class="ednote">' + esc(p.coming) + (p.coming === 1 ? " more is" : " more are") + " on the way from the Mac mini.</p>";
@@ -1167,9 +1174,8 @@
   function bankStockHtml(b) {
     if (!b || b.id === "unsorted") return "";
     var thr = Number(b.threshold) || 0, busy = state.thrBusy === b.id;
-    return '<div class="fmstock mkstock' + (b.low ? " is-low" : "") + '"><span><b>' + esc(b.ready) + " ready</b> · " + (thr ? "warns under" : "never warns") + "</span>" +
-      '<span class="fmthr"><button type="button" class="edround" data-pgthr="' + esc(b.id) + '|-1" aria-label="Warn at one fewer"' + (busy || thr <= 0 ? " disabled" : "") + '>−</button><output aria-live="polite">' + esc(thr) + '</output><button type="button" class="edround" data-pgthr="' + esc(b.id) + '|1" aria-label="Warn at one more"' + (busy ? " disabled" : "") + ">+</button></span>" +
-      (b.low ? '<button type="button" class="edok" data-elowmake="' + esc(b.id) + '">Make more</button>' : "") + "</div>";
+    return '<div class="fmstock mkstock' + (b.low ? " is-low" : "") + '"><span><b>' + esc(b.name) + "</b> · " + (thr ? "warn me when fewer than this are ready" : "no low-stock warning") + "</span>" +
+      '<span class="fmthr"><button type="button" class="edround" data-pgthr="' + esc(b.id) + '|-1" aria-label="Warn at one fewer"' + (busy || thr <= 0 ? " disabled" : "") + '>−</button><output aria-live="polite">' + esc(thr) + '</output><button type="button" class="edround" data-pgthr="' + esc(b.id) + '|1" aria-label="Warn at one more"' + (busy ? " disabled" : "") + ">+</button></span></div>";
   }
   /* Post › Waiting (6 Dec 2026, UI overhaul): every taken edit, saved or not, until it is posted everywhere (it was the
      "Taken, waiting to be posted" list above the bank, and the same edits again on Posted). Red ones first. */
@@ -1213,6 +1219,11 @@
     if (!pages.length) return '<p class="edq">No ' + esc(familyWord(it.family)) + ' page yet.</p><button type="button" class="copybtn edwide" data-esub="pages">Add a page for ' + esc(familyWord(it.family)) + " first</button>";
     var pg = pageFor(state.posts, it), busy = state.taking[it.id];
     if (pages.length === 1) h += '<p class="edfor1">For <b>' + esc(pages[0].name) + "</b></p>";
+    /* 7 Dec 2026 (Farm UI round 2; persona: "truncated selects"): up to four pages are buttons with their whole name (one
+       tap, never cut off in the narrow column beside the video); more than four stay a list to pick from */
+    else if (pages.length <= 4) h += '<p class="edfor">For</p><div class="fmpgpick" role="radiogroup" aria-label="Which page">' + pages.map(function (x) {
+      return '<button type="button" role="radio" aria-checked="' + (x.id === pg) + '" class="fmpgp' + (x.id === pg ? " on" : "") + '" data-ppick="' + id + "|" + esc(x.id) + '">' + esc(x.name) + "</button>";
+    }).join("") + "</div>";
     else h += '<label class="edfor">For<select data-ppage="' + id + '"><option value="">Pick the page</option>' + pages.map(function (x) {
       return '<option value="' + esc(x.id) + '"' + (x.id === pg ? " selected" : "") + ">" + esc(x.name) + "</option>";
     }).join("") + "</select></label>";
@@ -1556,8 +1567,14 @@
       '<p id="fmDlMsg" role="status">' + (state.dlMsg ? '<span class="' + (state.dlMsg.ok ? "fok" : "ednote edwarn") + '">' + esc(state.dlMsg.text) + "</span>" : "") + "</p></form>" +
       '<div id="fmDlApp">' + dlAppHtml() + '</div><div id="fmDlList">' + dlListHtml() + "</div>";
   }
+  /* the fold's count: "2 going" (downloading, seeding, waiting...), or nothing */
+  function dlCountWords() {
+    var d = state.dl2, n = d && Array.isArray(d.items) ? d.items.filter(function (x) { return DL_OPEN.indexOf(x.state) >= 0; }).length : 0;
+    return n ? " · " + n + " going" : "";
+  }
   function dlPatch() {
-    var a = $("fmDlApp"), l = $("fmDlList"), m = $("fmDlMsg");
+    var a = $("fmDlApp"), l = $("fmDlList"), m = $("fmDlMsg"), c = $("fmDlCount");
+    if (c) c.textContent = dlCountWords();
     if (a) a.innerHTML = dlAppHtml();
     if (l) { var f = $("fmDlFin"); if (f) state.dlFinOpen = f.open; l.innerHTML = dlListHtml(); }
     if (m) m.innerHTML = state.dlMsg ? '<span class="' + (state.dlMsg.ok ? "fok" : "ednote edwarn") + '">' + esc(state.dlMsg.text) + "</span>" : "";
@@ -1628,7 +1645,10 @@
     var ov = state.overview, s = state.sub;
     if (s === "review") return reviewHtml();
     if (s === "post") return state.post === "done" ? trackingHtml(state.track, true) : state.post === "waiting" ? waitingHtml() : readyHtml();
-    if (s === "make") return '<div class="fmmake"><div id="fmMakeForm">' + makeHtml(ov) + '</div><div class="fmside"><section class="fmdl" id="fmDl" aria-label="Downloads"><h2 class="t-lbl">Downloads</h2><div id="fmDlBody">' + dlHtml() + '</div></section><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section></div></div>";
+    /* 7 Dec 2026 (Farm UI round 2): the jobs right under Make (what was just asked for), then the film downloads in a fold
+       (used now and then; its count of downloads going says when to look) */
+    if (s === "make") return '<div class="fmmake"><div id="fmMakeForm">' + makeHtml(ov) + '</div><div class="fmside"><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section>" +
+      '<section class="fmdl" id="fmDl" aria-label="Film downloads"><details class="fold fmdlfold"' + (state.dlOpen ? " open" : "") + '><summary>Film downloads<span class="fmdlcount" id="fmDlCount">' + esc(dlCountWords()) + '</span></summary><div id="fmDlBody">' + dlHtml() + "</div></details></section></div></div>";
     return pagesHtml(state.setup, ov);
   }
   function drawMain() {
@@ -1994,6 +2014,7 @@
     /* 7 Dec 2026 (Make rework): How it's learning, here since the Styles area is gone */
     h += '<section class="fmsec" id="fmLearnSec"><div id="edLearn">' + learnHtml() + "</div></section>";
     h += accountHtml();
+    h += '<div id="fmStartOver">' + startOverHtml() + "</div>";
     h += '<p class="fmfoot">Social Farm pages are kept separate from the official BADSCANDAL accounts and ad accounts.</p>';
     return h;
   }
@@ -2058,11 +2079,51 @@
     return '<section class="fmaccount" id="fmAccount" aria-label="Your login"><p class="fmwho">' + (who ? "Logged in as <b>" + esc(who) + "</b>" : "Logged in") + "</p>" +
       '<div class="fmacts">' + (m && m.role === "admin" ? '<button type="button" class="copybtn" data-fmpeople="1">Who can log in to HQ</button>' : "") + '<button type="button" class="copybtn" data-fmlogout="1">Log out</button></div></section>';
   }
+  /* 7 Dec 2026 (Start over; Luke: "i wanna start over once the new dashboard is built with the new edit ui"): Luke's own
+     login only (me.owner; the server checks again). A closed fold at the very end of Pages, plain words, and the delete
+     button stays off until START OVER is typed. It deletes what is WAITING in HQ (Ready, Waiting, the Review list), never
+     what was posted, the pages, the decisions or Drive (netlify/lib/posts.mjs startOver). */
+  var SO_WORDS = "START OVER";
+  function soTyped(v) { return String(v || "").replace(/\s+/g, " ").trim().toUpperCase() === SO_WORDS; }
+  function startOverHtml() {
+    var m = me();
+    if (!m || !m.owner) return "";
+    var so = state.so || {}, ok = soTyped(so.typed);
+    return '<details class="fold fmso"' + (so.open ? " open" : "") + '><summary>Start over</summary><div class="fmsobody">' +
+      "<p>Deletes every edit still waiting in HQ: everything in <b>Post › Ready</b> and <b>Post › Waiting</b>, and the Review list. " +
+      "What was already posted, your pages, the history of what you approved, and Google Drive stay as they are.</p>" +
+      '<p class="fm-dangertext">This can\'t be undone.</p>' +
+      '<label class="fmsolbl" for="fmSoIn">Type ' + SO_WORDS + " to confirm</label>" +
+      '<input id="fmSoIn" class="fmsoin" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="' + SO_WORDS + '" value="' + esc(so.typed || "") + '"' + (so.busy ? " disabled" : "") + ">" +
+      '<button type="button" class="fm-danger" data-soyes="1"' + (ok && !so.busy ? "" : " disabled") + ">" + (so.busy ? "Deleting…" : "Delete everything waiting") + "</button>" +
+      (so.msg ? '<p class="fmsomsg" role="status">' + esc(so.msg) + "</p>" : "") +
+      (so.err ? '<p class="fmsomsg fm-dangertext" role="alert">' + esc(so.err) + "</p>" : "") +
+      "</div></details>";
+  }
+  function startOverRedraw() { var el = $("fmStartOver"); if (el) el.innerHTML = startOverHtml(); }
+  function startOver() {
+    var so = state.so || (state.so = {});
+    if (so.busy || !soTyped(so.typed)) return;
+    so.busy = true; so.err = ""; so.msg = ""; startOverRedraw();
+    post("posts/startover", { confirm: SO_WORDS }).then(function (res) {
+      var j = (res && res.j) || {};
+      so.busy = false;
+      if (res && res.s === 200 && j.ok) {
+        var n = Number(j.removed) || 0;
+        so.typed = ""; so.msg = n ? "Done: " + n + (n === 1 ? " edit" : " edits") + " deleted. HQ is clean." : "Nothing was waiting: HQ is already clean.";
+        state.posts = null; state.review = null; state.decided = {};
+        asking["posts"] = null; asking["review"] = null;
+        loadPosts(); loadTracking(); loadCount();
+        once("overview").then(function (r2) { if (r2 && r2.s === 200 && r2.j && !r2.j.error) state.overview = r2.j; }, function () {});
+      } else so.err = j.error || "That didn't work. Nothing was deleted.";
+      startOverRedraw();
+    }, function () { so.busy = false; so.err = "No connection. Nothing was deleted."; startOverRedraw(); });
+  }
   function askMe() {
     if (me() || state.meAsked || !(window.HQ && window.HQ.getJSON)) return;
     state.meAsked = true;
     window.HQ.getJSON("/api/admin/session").then(function (r) {
-      if (r && r.s === 200 && r.j && r.j.me && window.HQ) { window.HQ.me = r.j.me; var a = $("fmAccount"); if (a) a.outerHTML = accountHtml(); }
+      if (r && r.s === 200 && r.j && r.j.me && window.HQ) { window.HQ.me = r.j.me; var a = $("fmAccount"); if (a) a.outerHTML = accountHtml(); startOverRedraw(); }
     }, function () {});
   }
   /* after a style or page changed: Set up, Make's styles (the overview) and the banks read again */
@@ -2211,7 +2272,7 @@
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
-      "[data-pgopen],[data-pgedit],[data-pgadd],[data-pgaddmode],[data-pgpost],[data-pgpostno],[data-pggive],[data-accretire],[data-accretireyes],[data-accretireno],[data-accback]");
+      "[data-soyes],[data-ppick],[data-pgopen],[data-pgedit],[data-pgadd],[data-pgaddmode],[data-pgpost],[data-pgpostno],[data-pggive],[data-accretire],[data-accretireyes],[data-accretireno],[data-accback]");
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area, a Post part */
     if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || "", t.getAttribute("data-fto") || ""); return; }
@@ -2223,6 +2284,8 @@
     if (t.hasAttribute("data-etap")) { toggleSound(t.getAttribute("data-etap")); return; }
     if (t.hasAttribute("data-fmlogout")) { var lo = $("logout"); if (lo) lo.click(); return; }
     if (t.hasAttribute("data-fmpeople")) { var pb = $("peopleBtn"); if (pb) pb.click(); return; }
+    if (t.hasAttribute("data-soyes")) { startOver(); return; }
+    if (t.hasAttribute("data-ppick")) { var pp = t.getAttribute("data-ppick").split("|"); state.pick[pp[0]] = pp[1]; tap(); patchPost(pp[0]); postErr(pp[0], ""); return; }
     /* 5 Dec 2026 (style banks) */
     if (t.hasAttribute("data-elowmake")) { makeMore(t.getAttribute("data-elowmake")); return; }
     if (t.hasAttribute("data-pbank")) { var nb = t.getAttribute("data-pbank"); state.swap = nb !== state.bank; state.bank = nb; state.readyMsg = ""; tap(); drawReady(); return; }
@@ -2423,7 +2486,7 @@
     }, function () { state.thrBusy = ""; state.readyMsg = "No connection. Nothing changed."; drawReady(); return false; });
   }
   /* 6 Dec 2026 (UI overhaul): the folded "Waiting to be posted" list stays as Luke left it when the page is drawn again */
-  document.addEventListener("toggle", function (ev) { var d = ev.target; if (d && d.classList && d.classList.contains("edtakenlist")) state.heldOpen = !!d.open; if (d && d.classList && d.classList.contains("fmfin")) state.finOpen = !!d.open; if (d && d.id === "fmLearn") state.learnOpen = !!d.open; }, true);
+  document.addEventListener("toggle", function (ev) { var d = ev.target; if (d && d.classList && d.classList.contains("edtakenlist")) state.heldOpen = !!d.open; if (d && d.classList && d.classList.contains("fmfin")) state.finOpen = !!d.open; if (d && d.id === "fmLearn") state.learnOpen = !!d.open; if (d && d.classList && d.classList.contains("fmdlfold")) state.dlOpen = !!d.open; if (d && d.classList && d.classList.contains("fmso")) (state.so || (state.so = {})).open = !!d.open; }, true);
   /* Set up's forms: draw again after a pick, the focus back on the same control */
   function redrawForm(sel) {
     var a = document.activeElement, keep = sel || (a && a.name ? '[name="' + a.name + '"]' + (a.type === "radio" ? '[value="' + a.value + '"]' : "") : "");
@@ -2436,6 +2499,8 @@
     var t = ev.target;
     /* 7 Dec 2026 (Make rework): a caption being typed is kept as it goes (never drawn again under the thumb) */
     if (t && t.hasAttribute && t.hasAttribute("data-capin")) { state.capDraft = t.value; return; }
+    /* 7 Dec 2026 (Start over): the delete button turns on only once START OVER is typed (not drawn again under the thumb) */
+    if (t && t.id === "fmSoIn") { (state.so || (state.so = {})).typed = t.value; var sb = document.querySelector("[data-soyes]"); if (sb) sb.disabled = !soTyped(t.value); return; }
     if (!t || !t.name || !(t.closest && t.closest("#edPageForm, #fmAccForm"))) return;
     if (t.closest("#fmAccForm")) {
       var amap = { afhandle: "handle", afniche: "niche", afsongs: "songs", afowner: "owner" };
@@ -2582,7 +2647,7 @@
   /* Review: once a minute while it is on screen, look for new edits (offered, never drawn in by themselves) */
   setInterval(checkNew, 60000);
   document.addEventListener("hq:ws", applyTab);
-  document.addEventListener("hq:me", function () { var a = $("fmAccount"); if (a) a.outerHTML = accountHtml(); });
+  document.addEventListener("hq:me", function () { var a = $("fmAccount"); if (a) a.outerHTML = accountHtml(); startOverRedraw(); });
   document.addEventListener("hq:refreshed", function () { if (inFarm() && state.sub !== "review") loadSub(); });
   /* behind another tab or app: the videos stop. Back in front on Review: what is on screen plays again
      (30 Nov 2026: they used to stay stopped until the list was drawn again) */

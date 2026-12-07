@@ -187,6 +187,48 @@ export async function withdraw(store, name) {
   return gone;
 }
 
+/* 7 Dec 2026 (Start over; Luke: "i wanna start over once the new dashboard is built with the new edit ui"). POST
+   posts/startover {confirm: "START OVER"} (Luke's own login only, the route checks): a clean slate for the new system.
+   Deletes every edit still WAITING in HQ (post/<name>.json in uploading | ready | taken | confirming, with its
+   postpart/<name>/* pieces), pieces left with no record, and the Review list cache (review.json). Never touches an
+   edit already leaving (finishing) or gone (postused/), the decisions, the sightings (banks/seen), pages, groups or
+   Drive (Luke cleared Drive by hand). A deleted TAKEN edit's take row is marked back (as Put it back does), so Done and
+   the overdue counts don't keep asking about an edit that no longer exists; a take already seen posted somewhere keeps
+   its row, so that post still shows. Answer: how many edits went. */
+export const START_OVER_WORDS = "START OVER";
+const WAITING = ["uploading", "ready", "taken", "confirming"];
+export async function startOver(store, body, now) {
+  const typed = String((body && body.confirm) || "").replace(/\s+/g, " ").trim().toUpperCase();
+  if (typed !== START_OVER_WORDS) fail("Type START OVER to confirm. Nothing was deleted.", 400, "confirm");
+  const recs = await records(store);
+  let removed = 0, seen = null;
+  for (const r of recs) {
+    if (!WAITING.includes(r.state)) continue;
+    let was = null;
+    /* marked first, like withdraw: a take or a piece arriving now finds it gone */
+    await mutate(store, recKey(r.name), null, (cur) => {
+      if (!cur || !WAITING.includes(cur.state)) return { skip: true };
+      was = { ...cur };
+      cur.state = "withdrawn";
+      return { value: cur };
+    });
+    if (!was) continue;
+    await dropParts(store, r.name).catch(() => {});
+    await store.delete(recKey(r.name)).catch(() => {});
+    removed++;
+    if (was.taken && was.taken.at != null) {
+      if (!seen) seen = await B.readSeen(store, B.monthsBetween(now - 62 * 86400000, now + 86400000)).catch(() => []);
+      if (!B.exactFor({ edit: r.name, page: was.taken.page, at: was.taken.at }, seen)) await B.markRowBack(store, r.name, was.taken.at, now).catch(() => {});
+    }
+  }
+  /* pieces whose record is already gone (an upload that never finished) */
+  const live = new Set(((await store.list({ prefix: "post/" })).blobs || []).map((x) => x.key));
+  const orphans = ((await store.list({ prefix: "postpart/" })).blobs || []).map((x) => x.key).filter((k) => !live.has(recKey(k.split("/")[1])));
+  await Promise.all(orphans.map((k) => store.delete(k).catch(() => {})));
+  await store.delete("review.json").catch(() => {});
+  return { ok: true, removed };
+}
+
 async function dropParts(store, name) {
   const keys = ((await store.list({ prefix: "postpart/" + name + "/" })).blobs || []).map((x) => x.key);
   await Promise.all(keys.map((k) => store.delete(k)));

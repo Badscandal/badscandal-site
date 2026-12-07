@@ -76,7 +76,7 @@ test("reviewByGenre: chips for the genres waiting, in Make's order with Other la
   const items = [item("a", { style: "movie-dialogue", genre: "drama" }, "drama"), item("b", { style: "stock-badgirl" }), item("c", { style: "movie-dialogue" }, "other"),
     item("d", { style: "movie-glow" }, "romance"), item("e", { style: "gp-line" }, "girlpowerbr"), item("f", { style: "stock-badgirl", genre: "femalepower" })];
   const v = P.reviewByGenre(items, {}, "all", LABELS);
-  assert.deepEqual(clone(v.chips), [{ key: "romance", label: "Romance", n: 1 }, { key: "drama", label: "Drama", n: 1 }, { key: "femalepower", label: "Female power", n: 2 },
+  assert.deepEqual(clone(v.chips), [{ key: "romance", label: "Romance", n: 1 }, { key: "drama", label: "Drama", n: 1 }, { key: "femalepower", label: "Bad girl", n: 2 }, /* 7 Dec 2026 (Farm UI round 2): intended, the group's name */
     { key: "girlpowerbr", label: "Girl Power (BR)", n: 1 }, { key: "other", label: "Other", n: 1 }]);
   assert.equal(v.sel, "all"); assert.equal(v.total, 6); assert.equal(v.items.length, 6);
   /* a genre picked: its cards only */
@@ -117,7 +117,7 @@ test("Review: the chip row (All first, counts, the pick pressed), the cards of t
   assert.match(all, /<div class="edbanks edgenres" role="group" aria-label="Review by genre">/);
   const n = items.length, fp = items.filter((x) => x.genre === "femalepower").length;
   assert.match(all, new RegExp('class="edbank on" data-egenre="all" aria-pressed="true"><span>All</span><b class="edbn">' + n + "</b>"));
-  assert.match(all, new RegExp('data-egenre="femalepower" aria-pressed="false"><span>Female power</span><b class="edbn">' + fp + "</b>"));
+  assert.match(all, new RegExp('data-egenre="femalepower" aria-pressed="false"><span>Bad girl</span><b class="edbn">' + fp + "</b>"));
   assert.deepEqual([...all.matchAll(/data-egenre="([a-z]+)"/g)].map((m) => m[1]), ["all", "romance", "drama", "femalepower", "girlpowerbr", "other"]);
   assert.equal((all.match(/<article class="edcard/g) || []).length, Math.min(12, n));
   assert.match(P.allHtml(), new RegExp("Approve all " + Math.min(12, n) + " on screen"));
