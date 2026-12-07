@@ -624,6 +624,8 @@
       if (g.key === "movie" && !songs.length) why = "No song is ready yet";
       if (g.key === "stock") why = !bg ? "Not offered" : !canMake(ov, bg.needsWorker) ? "The Mac mini can't make it yet" : !bgSongs.length ? "No song with a Sexy mood is ready" : "";
       if (g.key === "lines") why = !gp ? "Not offered" : !canMake(ov, gp.needsWorker) ? "The Mac mini can't make it yet" : "";
+      /* 7 Dec 2026 (Make chooser): a group the worker offers that Make has no screen for yet is shown, grey, with why */
+      if (!/^(movie|stock|lines)$/.test(g.key)) why = "Make can't ask for this one yet";
       return { key: g.key, label: g.label, hint: g.hint || "", ready: Number(g.ready) || 0, low: !!g.low, ok: !why, why: why };
     });
     var grp = groups.filter(function (g) { return g.key === mk.group && g.ok; })[0] || null, group = grp ? grp.key : "";
@@ -716,7 +718,7 @@
   /* one open step: its number, its title, what's in it, and (only here) a line about a choice that was just cleared */
   function step(key, num, title, body, mk) {
     var note = mk && mk.note && mk.note.sec === key ? '<p class="ednote edsmall mknote" role="status">' + esc(mk.note.text) + "</p>" : "";
-    return '<section class="edsec open" data-mksec="' + key + '"><fieldset><legend class="edsechead"><span class="edsn">' + num + '</span><span class="edst">' + esc(title) + "</span></legend>" + note + body + "</fieldset></section>";
+    return '<section class="edsec open" data-mksec="' + key + '"><fieldset><legend class="edsechead">' + (num ? '<span class="edsn">' + num + "</span>" : "") + '<span class="edst">' + esc(title) + "</span></legend>" + note + body + "</fieldset></section>";
   }
   /* a card to pick: a radio inside a label, or (can't be picked) a grey button that says why when tapped */
   function choiceCard(cls, name, key, label, hint, on, why, extra, said) {
@@ -729,15 +731,35 @@
     var mk = state.mk || (state.mk = {}), m = makeModel(ov, mk);
     if (m.group === "movie") { mk.song = m.song; mk.look = m.look; } /* the one fitting song picked for you sticks */
     if (m.group === "stock") mk.song = m.song;
-    var h = '<form class="wscard edmake" id="edMake" novalidate><h2 class="vh">Make edits</h2>';
-    var last = readLast();
-    if (last && last.summary) h += '<button type="button" class="edlast" data-mklast="1"><span aria-hidden="true">↺</span> Same as last: ' + esc(last.summary) + "</button>";
-    /* 1 What are you making? */
-    h += step("group", 1, "What are you making?", '<div class="mkgroups">' + m.groups.map(function (g) {
-      var stock = '<span class="edready">' + esc(g.ready) + " ready" + (g.low ? ' <i class="edlowpill">low</i>' : "") + "</span>";
-      return choiceCard("edstyle mkgroup", "group", g.key, g.label, g.hint, g.key === m.group, g.why, stock, mk.why === "group:" + g.key);
-    }).join("") + "</div>", mk);
-    var num = 2;
+    /* 7 Dec 2026 (Make chooser). Luke: "the make section should give the options of what to select and when we pick one
+       it opens a screen for that and we can go back or continue to make it shouldnt keep showing all the genre options".
+       Three screens: the chooser (one card per group, nothing else to pick), a group's own screen (‹ Back, only that
+       group's options, Make N at the bottom), and after Make a short confirmation (Jobs, make more, back to start). */
+    var scr = mkScreen(), grp = m.groups.filter(function (g) { return g.key === m.group; })[0];
+    var h = '<form class="wscard edmake mk-' + scr + '" id="edMake" novalidate>';
+    if (scr === "chooser") {
+      h += '<h2 class="vh">Make edits</h2>';
+      var last = readLast();
+      if (last && last.summary) h += '<button type="button" class="edlast" data-mklast="1"><span aria-hidden="true">↺</span> Same as last: ' + esc(last.summary) + "</button>";
+      /* each card opens its group's screen (a button: it goes somewhere, it isn't a setting); a grey one says why */
+      h += step("group", 0, "What are you making?", '<div class="mkgroups">' + m.groups.map(function (g) {
+        var stock = '<span class="edready">' + esc(g.ready) + " ready" + (g.low ? ' <i class="edlowpill">low</i>' : "") + "</span>";
+        if (g.why) return choiceCard("edstyle mkgroup", "group", g.key, g.label, g.hint, false, g.why, stock, mk.why === "group:" + g.key);
+        return '<button type="button" class="edstyle mkgroup" data-mkgo="' + esc(g.key) + '"><b>' + esc(g.label) + "</b>" + (g.hint ? "<small>" + esc(g.hint) + "</small>" : "") + stock + '<span class="mkgo" aria-hidden="true">›</span></button>';
+      }).join("") + "</div>", mk);
+      return h + makeStops(ov) + "</form>";
+    }
+    var head = '<div class="mktop"><button type="button" class="mkback" data-mkback="1"><span aria-hidden="true">‹</span> Back</button></div>' +
+      '<h2 class="mkh" tabindex="-1">' + esc(grp ? grp.label : "Make") + "</h2>";
+    if (scr === "done") {
+      var said = state.mkMsg || {};
+      return h + head + '<p class="fok mkdoneok" id="edMakeOk" role="status">✓ ' + esc(said.ok || "Sent.") + "</p>" +
+        '<div class="mkdoneacts"><button type="button" class="sendbtn" data-mkjobs="1">See it in Jobs</button>' +
+        '<button type="button" class="copybtn" data-mkmore="1">Make more ' + esc(grp ? grp.label : "") + "</button>" +
+        '<button type="button" class="copybtn" data-mkback="1">Back to start</button></div></form>';
+    }
+    h += head + (grp && grp.hint ? '<p class="ednote edsmall mkhint">' + esc(grp.hint) + " · " + esc(grp.ready) + " ready" + (grp.low ? ' <i class="edlowpill">low</i>' : "") + "</p>" : "");
+    var num = 1;
     if (m.group === "movie") {
       h += step("vibe", num++, "Vibe", '<div class="edtiles mkvibes">' + m.vibes.map(function (v) {
         return '<label class="edtile' + (v.key === m.vibe ? " on" : "") + '">' + radio("vibe", v.key, v.key === m.vibe) + "<b>" + esc(v.label) + "</b>" + (v.hint ? "<small>" + esc(v.hint) + "</small>" : "") + "</label>";
@@ -771,13 +793,7 @@
         '<p class="ednote edsmall">Which AI on the Mac mini plans the edits. Half and half takes turns, so you can compare them in Review.</p>', mk);
       if (m.group === "movie") h += step("lang", num++, "Language", '<label class="edlang"><span class="vh">Language</span><select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '"' + (l.key === m.lang ? " selected" : "") + ">" + esc(l.label) + "</option>"; }).join("") + "</select></label>", mk);
     }
-    /* only what blocks making, here inside the card (never at the top): Drive not connected, Claude logged out, no cloud */
-    var w = ov.worker, stop = "";
-    if (ov.drive && !ov.drive.ok) stop = ov.drive.why;
-    else if (ov.mode === "mac" && w && w.loginWarn && Number(w.claudeLoginDays) <= 0) stop = "Claude's login on the Mac mini has run out. Log Claude in again on the Mac mini; jobs wait until then.";
-    if (stop) h += '<p class="ednote edwarn" role="status">' + esc(stop) + "</p>";
-    if (!ov.cloud && ov.mode !== "mac") h += '<p class="ednote">The cloud worker isn\'t switched on yet: a job waits for it.</p>';
-    if (ov.mode === "mac") h += macLight(ov);
+    h += makeStops(ov);
     var msg = state.mkMsg || {};
     h += '<p class="ferr" id="edMakeErr"' + (msg.err ? ">" + esc(msg.err) : " hidden>") + '</p><p class="fok" id="edMakeOk" role="status">' + esc(msg.ok || "") + "</p>";
     /* the Make bar: what will be asked for, and the button names what is still missing */
@@ -785,6 +801,55 @@
       '<button class="sendbtn" type="submit"' + ((ov.drive && !ov.drive.ok) || state.mkBusy ? " disabled" : "") + ">" + esc(state.mkBusy ? "Sending…" : m.missing || "Make " + m.n) + "</button></div>";
     return h + "</form>";
   }
+
+  /* only what blocks making, here inside the card (never at the top): Drive not connected, Claude logged out, no cloud;
+     then the Mac mini light. 7 Dec 2026 (Make chooser): on the chooser and on a group's screen alike */
+  function makeStops(ov) {
+    var w = ov.worker, stop = "", h = "";
+    if (ov.drive && !ov.drive.ok) stop = ov.drive.why;
+    else if (ov.mode === "mac" && w && w.loginWarn && Number(w.claudeLoginDays) <= 0) stop = "Claude's login on the Mac mini has run out. Log Claude in again on the Mac mini; jobs wait until then.";
+    if (stop) h += '<p class="ednote edwarn" role="status">' + esc(stop) + "</p>";
+    if (!ov.cloud && ov.mode !== "mac") h += '<p class="ednote">The cloud worker isn\'t switched on yet: a job waits for it.</p>';
+    if (ov.mode === "mac") h += macLight(ov);
+    return h;
+  }
+  /* 7 Dec 2026 (Make chooser): which Make screen is up. The group open lives in state.mk only (this visit), so the next
+     visit starts on the chooser; a group that can't be made any more falls back to the chooser. */
+  function mkScreen() {
+    var mk = state.mk || {}, ov = state.overview;
+    if (!mk.group || !ov || ov.error || !makeModel(ov, mk).group) return "chooser";
+    return state.mkDone ? "done" : "group";
+  }
+  /* the phone's back gesture closes a group's screen: opening one adds a history entry (same address) */
+  function mkPush() {
+    try { if (typeof history !== "undefined" && history.pushState && !(history.state && history.state.hqMake)) history.pushState({ hqMake: 1 }, "", location.href); } catch (e) {}
+  }
+  function mkOpen(key) {
+    var ov = state.overview, mk = state.mk || (state.mk = {});
+    if (!ov) return;
+    choose(ov, mk, "group", key);
+    if (!makeModel(ov, mk).group) { mk.group = ""; return; }
+    state.mkDone = null; state.mkMsg = null; state.capEdit = null;
+    mkPush(); redrawMake(); mkTop(".mkh");
+  }
+  /* back to the chooser (the picks inside the group are kept for this visit) */
+  function mkClose() {
+    var mk = state.mk || (state.mk = {}), was = mk.group;
+    mk.group = ""; mk.why = ""; state.mkDone = null; state.mkMsg = null; state.capEdit = null;
+    redrawMake(); mkTop(was ? '[data-mkgo="' + was + '"]' : "");
+  }
+  function mkTop(sel) {
+    try { window.scrollTo(0, 0); } catch (e) {}
+    var f = sel && document.querySelector("#edMake " + sel);
+    if (f && f.focus) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
+  }
+  function mkBack() {
+    if (typeof history !== "undefined" && history.state && history.state.hqMake) { try { history.back(); return; } catch (e) {} }
+    mkClose();
+  }
+  if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("popstate", function (ev) {
+    if (state.sub === "make" && mkScreen() !== "chooser" && !(ev.state && ev.state.hqMake)) mkClose();
+  });
 
   /* ---------- Captions (7 Dec 2026; Bad girl and Girl Power (BR); netlify/lib/ideas.mjs) ----------
      Luke: "Girl Power BR has suggested captions but we can also add a custom caption, or rotate through captions we don't
@@ -888,7 +953,7 @@
   function focusKey(a) {
     if (!a || !a.getAttribute) return "";
     if (a.name) return '[name="' + a.name + '"]' + (a.type === "radio" ? '[value="' + a.value + '"]' : "");
-    var keys = ["data-mkopen", "data-mkn", "data-mkset", "data-mkwhy"];
+    var keys = ["data-mkopen", "data-mkn", "data-mkset", "data-mkwhy", "data-mkgo"];
     for (var i = 0; i < keys.length; i++) { var v = a.getAttribute(keys[i]); if (v != null) return "[" + keys[i] + '="' + v + '"]'; }
     return a.getAttribute("data-mklast") != null ? "[data-mklast]" : "";
   }
@@ -898,6 +963,10 @@
     if (!main || state.sub !== "make") return;
     var a = document.activeElement, keep = a && a.closest && a.closest("#edMake") ? focusKey(a) : "";
     main.innerHTML = makeHtml(state.overview);
+    /* 7 Dec 2026 (Make chooser): on a phone the Jobs list shows on the chooser and after Make, not on a group's screen */
+    var scr = mkScreen();
+    if (main.parentNode && main.parentNode.classList) main.parentNode.classList.toggle("mkin", scr === "group");
+    if (scr !== "chooser") mkPush();
     estimate();
     var f = keep && main.querySelector(keep);
     if (!f && keep) f = main.querySelector(".edsec.open input:not([type=hidden]), .edsec.open [data-mkwhy], #edMake .sendbtn");
@@ -1647,7 +1716,7 @@
     if (s === "post") return state.post === "done" ? trackingHtml(state.track, true) : state.post === "waiting" ? waitingHtml() : readyHtml();
     /* 7 Dec 2026 (Farm UI round 2): the jobs right under Make (what was just asked for), then the film downloads in a fold
        (used now and then; its count of downloads going says when to look) */
-    if (s === "make") return '<div class="fmmake"><div id="fmMakeForm">' + makeHtml(ov) + '</div><div class="fmside"><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section>" +
+    if (s === "make") return '<div class="fmmake' + (mkScreen() === "group" ? " mkin" : "") + '"><div id="fmMakeForm">' + makeHtml(ov) + '</div><div class="fmside"><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section>" +
       '<section class="fmdl" id="fmDl" aria-label="Film downloads"><details class="fold fmdlfold"' + (state.dlOpen ? " open" : "") + '><summary>Film downloads<span class="fmdlcount" id="fmDlCount">' + esc(dlCountWords()) + '</span></summary><div id="fmDlBody">' + dlHtml() + "</div></details></section></div></div>";
     return pagesHtml(state.setup, ov);
   }
@@ -1655,6 +1724,7 @@
     var m = $("edMain");
     if (!m) return;
     m.innerHTML = mainHtml();
+    if (state.sub === "make" && mkScreen() !== "chooser") mkPush(); /* 7 Dec 2026 (Make chooser): back here this visit, on a group */
     if (state.sub === "review" || state.sub === "pages") { var W = window.HQWorkspace; if (W && W.redraw) W.redraw(); }
   }
   function drawJobs() { var j = $("edJobsBody"); if (j && state.sub === "make") j.innerHTML = jobsHtml(state.overview); }
@@ -2270,7 +2340,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
       "[data-soyes],[data-ppick],[data-pgopen],[data-pgedit],[data-pgadd],[data-pgaddmode],[data-pgpost],[data-pgpostno],[data-pggive],[data-accretire],[data-accretireyes],[data-accretireno],[data-accback]");
     if (!t) return;
@@ -2361,6 +2431,11 @@
     if (t.hasAttribute("data-sucancel")) { state.pf = null; state.af = null; state.adding = ""; state.suErr = ""; state.suArm = ""; drawMain(); return; }
     /* 7 Dec 2026 (Make rework): the caption lines (Bad girl, Girl Power (BR)) */
     if (/^data-cap/.test(capAttr(t))) { capTap(t); return; }
+    /* 7 Dec 2026 (Make chooser): open a group's screen, back to the chooser, after Make: Jobs or more of the same */
+    if (t.hasAttribute("data-mkgo")) { tap(); mkOpen(t.getAttribute("data-mkgo")); return; }
+    if (t.hasAttribute("data-mkback")) { tap(); mkBack(); return; }
+    if (t.hasAttribute("data-mkjobs")) { bringIn("edJobs", 0); return; }
+    if (t.hasAttribute("data-mkmore")) { tap(); state.mkDone = null; state.mkMsg = null; redrawMake(); mkTop(".mkh"); return; }
     /* Make (3 Dec 2026): reopen an answered section, say why a grey choice can't be picked, How many, Same as last */
     if (t.hasAttribute("data-mkopen") || t.hasAttribute("data-mkwhy") || t.hasAttribute("data-mkn") || t.hasAttribute("data-mkset") || t.hasAttribute("data-mklast")) {
       var ov = state.overview, mk = state.mk || (state.mk = {});
@@ -2369,7 +2444,7 @@
       else if (t.hasAttribute("data-mkwhy")) mk.why = t.getAttribute("data-mkwhy");
       else if (t.hasAttribute("data-mkn")) pick(ov, mk, "n", makeModel(ov, mk).n + parseInt(t.getAttribute("data-mkn"), 10));
       else if (t.hasAttribute("data-mkset")) pick(ov, mk, "n", t.getAttribute("data-mkset"));
-      else { var last = readLast(); if (last) state.mk = fromLast(ov, last); }
+      else { var last = readLast(); if (last) { state.mk = fromLast(ov, last); state.mkDone = null; if (state.mk.group) { tap(); state.mkMsg = null; mkPush(); redrawMake(); mkTop(".mkh"); return; } } }
       var said = t.hasAttribute("data-mkn") || t.hasAttribute("data-mkset") ? makeModel(ov, mk).n + (makeModel(ov, mk).n === 1 ? " edit" : " edits") : "";
       tap(); state.mkMsg = null; redrawMake(said); return;
     }
@@ -2438,7 +2513,7 @@
   function makeMore(id) {
     var mk = state.mk || (state.mk = {});
     if (/^(movie|stock|lines)$/.test(id || "")) { if (state.overview) pick(state.overview, mk, "group", id); else mk.group = id; }
-    state.mkMsg = null;
+    state.mkMsg = null; state.mkDone = null;
     setArea("make");
   }
   /* 7 Dec 2026 (Make rework): the caption buttons. i = the line's slot (0 = the first edit) */
@@ -2595,13 +2670,13 @@
         /* 7 Dec 2026 (Make rework): Mix can make one job per edit style (res.j.jobs) */
         var made = Array.isArray(res.j.jobs) && res.j.jobs.length ? res.j.jobs : [res.j.job];
         state.mkMsg = { ok: "Asked for " + body.n + (body.n === 1 ? " edit" : " edits") + (made.length > 1 ? " in " + made.length + " jobs" : "") + ". " + res.j.job.words + ". " + (made.length > 1 ? "They're" : "It's") + " at the top of Jobs below." };
+        state.mkDone = { group: m.group }; /* 7 Dec 2026 (Make chooser): the confirmation screen */
         try { localStorage.setItem(LAST_KEY, JSON.stringify({ group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, summary: m.summary })); } catch (e) {}
         /* the captions were used: the next Make starts from fresh ideas */
         if (IDEA_FAM[m.group]) { state.caps[IDEA_FAM[m.group]] = capsOf(m.group).slice(m.n); }
         if (state.overview && state.overview.jobs) made.slice().reverse().forEach(function (j) { state.overview.jobs.unshift(j); });
         state.newJob = res.j.job.id;
-        redrawMake(); drawJobs();
-        var nj = $("job-" + res.j.job.id); if (nj && nj.scrollIntoView) nj.scrollIntoView({ block: "center", behavior: "smooth" });
+        redrawMake(); drawJobs(); mkTop(".mkh");
         followJobs(res.j.job.id);
         return;
       }
@@ -2639,7 +2714,7 @@
         state.overview.jobs = res.j.jobs;
         var j = (res.j.jobs || []).filter(function (x) { return x.id === id; })[0], ok = $("edMakeOk");
         if (j && state.mkMsg && state.mkMsg.ok) state.mkMsg.ok = "Asked for " + j.n + (j.n === 1 ? " edit" : " edits") + ". " + j.words + ".";
-        if (j && ok && state.sub === "make") ok.textContent = state.mkMsg && state.mkMsg.ok || ok.textContent;
+        if (j && ok && state.sub === "make") ok.textContent = state.mkMsg && state.mkMsg.ok ? "✓ " + state.mkMsg.ok : ok.textContent;
         drawJobs();
       }, function () {});
     }, 2000);

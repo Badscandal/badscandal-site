@@ -114,9 +114,10 @@ test("Make: 'What are you making?' first (three group cards with N ready and low
   const ov = { ...OV(), groups: Sample.sampleBanks().groups, worker: { online: true, styles: ["dialogue", "badgirl", "girlpower"], library: {} } };
   const html = P.makeHtml(ov, {});
   assert.match(html, /<span class="edst">What are you making\?<\/span>/);
-  assert.deepEqual([...html.matchAll(/name="group" value="([a-z]+)"/g)].map((m) => m[1]), ["movie", "stock", "lines"]);
+  /* 7 Dec 2026 (Make chooser): intended change, each card is a button that opens its group's screen (no Make bar here) */
+  assert.deepEqual([...html.matchAll(/data-mkgo="([a-z]+)"/g)].map((m) => m[1]), ["movie", "stock", "lines"]);
   assert.doesNotMatch(html, /name="preset"|Movie edits 1|Make a style first/);
-  assert.match(html, />Pick what to make</);
+  assert.doesNotMatch(html, /class="sendbtn"/);
   assert.equal(P.makeModel(ov, { preset: "psample01" }).missing, "Pick what to make", "an old style id is ignored");
   /* Bad girl: Love You (the one Sexy song) is picked for you; English, black and white; the body passes the server */
   const bg = P.makeModel(ov, { group: "stock" });
