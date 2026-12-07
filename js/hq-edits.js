@@ -43,10 +43,10 @@
    "TikTok warming up"; the take says "Post on Instagram only: TikTok is warming up."
    7 Dec 2026 (Make rework; Luke: "I want to do away with the need for us to categorise things, things auto-categorised"
    and "remove all the yellow warnings at the top"): no Styles area, no saved styles. Every edit is filed under its GROUP
-   (Movie edits · Bad girl · Girl Power (BR)) by its style alone: Review cards carry the group as their tag (the chips stay
+   (Movie edits · Female power (English) · Female power (Brazil)) by its style alone: Review cards carry the group as their tag (the chips stay
    by genre), Post › Ready has one bank per group with its low-stock line set right there (− / +), Post › Done is grouped.
    Make is one screen: pick the group (three cards), then its own choices (Movie edits: Vibe, Look, Couple only, Song;
-   Bad girl and Girl Power (BR): their captions), How many, Made by, Language. What can't be picked is grey with its reason
+   Female power (English) and Female power (Brazil): their captions), How many, Made by, Language. What can't be picked is grey with its reason
    on its card; nothing is said in a banner at the top. Captions: one line per edit from the Mac mini's ideas, Next / Edit /
    Remove per line, + Add my own, More ideas.
    7 Dec 2026 (Accounts; Luke: "the pages section change that to accounts. add a youtube account to every option. we
@@ -324,16 +324,16 @@
   function reviewHtml() { return '<div id="fmBotsSlot">' + botsHtml() + "</div>" + reviewList(); }
   function botsHtml() { var W = window.HQWorkspace; return W && W.botsHtml ? W.botsHtml() : ""; }
   /* ---------- Review by genre (7 Dec 2026, Luke: "in the review category lets set it up that we can review by genre") ----------
-     A row of chips over the cards: All · Romance · Drama · Female power · Girl Power (BR) (· Other), only the genres
+     A row of chips over the cards: All · Romance · Drama · Female power · Female power (Brazil) (· Other), only the genres
      with edits waiting, each with its count; no row when only one genre is waiting. A chip shows that genre's edits
      only, and "Approve all N on screen" acts on what is shown. The choice is kept on the phone (GENRE_KEY) through a
      refresh and every decision; when its genre has nothing left waiting, Review goes back to All. The genre is the
      server's (netlify/lib/edits.mjs reviewGenre); a card from an older answer is filed here by the same rule. */
   var GENRE_KEY = "bs_hq_review_genre";
-  var GENRE_LIST = [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Bad girl"], ["girlpowerbr", "Girl Power (BR)"]];
+  var GENRE_LIST = [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Female power (English)"], ["girlpowerbr", "Female power (Brazil)"]];
   /* 7 Dec 2026 (Farm UI round 2): the chip says the GROUP's name where a genre is one group (Make, Post and the cards call
      it "Bad girl"; the server's genre label "Female power" read as a fourth kind of edit) */
-  var CHIP_WORDS = { femalepower: "Bad girl" };
+  var CHIP_WORDS = { femalepower: "Female power (English)" };
   function genreOf(it) {
     var g = it && it.genre, r = (it && it.recipe) || {};
     var known = function (k) { return GENRE_LIST.some(function (x) { return x[0] === k; }); };
@@ -538,7 +538,7 @@
   }
   /* 7 Dec 2026 (Make rework): the tag is the edit's group (Movie edits, Bad girl, Girl Power (BR)), from its style */
   function lineHtml(it) { return styleTag(groupWord(it)) + esc(cardLine(it).head); }
-  var GROUP_WORD = { movie: "Movie edits", stock: "Bad girl", lines: "Girl Power (BR)" };
+  var GROUP_WORD = { movie: "Movie edits", stock: "Female power (English)", lines: "Female power (Brazil)" };
   function groupKeyOfStyle(st) { st = String(st || ""); return st === "stock-badgirl" ? "stock" : st === "gp-line" ? "lines" : /^movie-/.test(st) ? "movie" : ""; }
   function groupWord(it) {
     if (!it) return "";
@@ -573,17 +573,17 @@
   /* ---------- Make (7 Dec 2026 rework; the Make rework contract) ----------
      Luke: "remove all the yellow warnings at the top (they already show on the card); movie edits grouped into one; I
      want to do away with the need for us to categorise things". One screen, no saved styles: 1 What are you making?
-     (three big cards: Movie edits · Bad girl · Girl Power (BR)), then that group's own choices, each always open:
+     (three big cards: Movie edits · Female power (English) · Female power (Brazil)), then that group's own choices, each always open:
        Movie edits: Vibe (Romance · Heartbreak · Drama · Bad ass) -> Look (Subtitle card · Full screen · Retro film · Song
          only · Flow edit 16:9 · Mix) -> Couple only (where it applies) -> Song -> How many -> Made by -> Language
-       Bad girl: (Love You, black and white) Captions -> How many -> Made by
-       Girl Power (BR): Captions -> How many -> Made by
+       Female power (English): (Love You, black and white) Captions -> How many -> Made by
+       Female power (Brazil): Captions -> How many -> Made by
      Anything that can't be picked stays on screen, grey, with its reason ON its card (a look the Mac mini can't make
      yet, a look not made for the vibe, a song that doesn't fit). Nothing is said in a banner at the top. Every list comes
      from the overview (groups, vibes, looks, editStyles, songMoods, worker.styles); the server checks it all again. */
   var LAST_KEY = "hq.make.last2"; /* 7 Dec 2026: the new shape (hq.make.last, the old one, is left alone) */
-  var GROUPS_DEF = [{ key: "movie", label: "Movie edits", hint: "film scenes cut to the song" }, { key: "stock", label: "Bad girl", hint: "one toxic line over black-and-white stock, English" },
-    { key: "lines", label: "Girl Power (BR)", hint: "one Portuguese line over her clip, silent" }];
+  var GROUPS_DEF = [{ key: "movie", label: "Movie edits", hint: "film scenes cut to the song" }, { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
+    { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" }];
   /* the caption ideas' family per group (netlify/lib/ideas.mjs) and the edit style each group makes when it has one */
   var IDEA_FAM = { stock: "badgirl", lines: "girlpower" }, GROUP_ES = { stock: "badgirl", lines: "girlpower" };
   var MIX_KEY = "mix";
@@ -763,7 +763,7 @@
     return { group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo };
   }
   /* The body sent (POST jobs). Movie edits: the vibe and the look (the server maps them to the fields the Mac reads);
-     Mix sends look "mix" (the server makes one job per edit style). Bad girl and Girl Power (BR): the edit style and the
+     Mix sends look "mix" (the server makes one job per edit style). Female power (English) and Female power (Brazil): the edit style and the
      captions (slot i = edit i; empty ones are left out: the Mac writes those). */
   function makeBody(ov, mk) {
     var m = makeModel(ov, mk);

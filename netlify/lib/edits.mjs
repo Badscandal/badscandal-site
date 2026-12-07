@@ -49,13 +49,13 @@ export const STYLES = [
      one film muted, sad or longing looks, the song from a chorus line, its words on screen. Made on the Mac mini only. */
   { key: "movie-lyric", label: "Song only", hint: "no dialogue: sad looks and the couple, the song's words on screen" },
   /* 5 Dec 2026 (Luke: "add this to the HQ in the make section as female power" + "toxic badgirl hashtag baddy vibes"):
-     the darkfemchick style (Edit Machine/References/darkfemchick/VARIATIONS.md): one toxic bad girl line on screen the
+     the darkfemchick style (Edit Machine/References/darkfemchick/VARIATIONS.md): one toxic line on screen the
      whole time, Storyblocks stock graded black and white, slow motion, blur and whips. Made on the Mac mini only. */
-  { key: "stock-badgirl", label: "Bad girl", hint: "one toxic bad girl line over black-and-white stock" },
+  { key: "stock-badgirl", label: "Female power (English)", hint: "one toxic line over black-and-white stock" },
   /* 6 Dec 2026 (Luke's 4 Dec flow tests, "super solid"): the klyx473 style (Edit Machine/References/klyx473): one film's
      moving moments re-timed to the song, slow motion, zoom-throughs, whips and flashes, 16:9. Made on the Mac mini only. */
   { key: "movie-flow", label: "Flow edit", hint: "one film's moving moments in slow motion, cut to the beat, 16:9" },
-  { key: "gp-line", label: "Girl Power (BR) line", hint: "one Portuguese line over the locked clip" },
+  { key: "gp-line", label: "Female power (Brazil) line", hint: "one Portuguese line over the locked clip" },
 ];
 export const STYLE_KEYS = STYLES.map((s) => s.key);
 /* 3 Dec 2026 (Luke: "prepare the "make" section for other things, like different styles this is the romantic style, so
@@ -101,8 +101,8 @@ export const GP = "gp-line";
 export const GENRES = [
   { key: "romance", label: "Romance", note: "Films and TV shows of that genre." },
   { key: "drama", label: "Drama", note: "Films and TV shows of that genre." },
-  { key: "femalepower", label: "Female power", note: "Storyblocks stock clips, black and white." },
-  { key: "girlpowerbr", label: "Girl Power (BR)", note: "One locked clip of her; a new Portuguese line on every post." },
+  { key: "femalepower", label: "Female power (English)", note: "Storyblocks stock clips, black and white." },
+  { key: "girlpowerbr", label: "Female power (Brazil)", note: "One locked clip of her; a new Portuguese line on every post." },
 ];
 export const EDIT_STYLES = [
   { key: "dialogue", label: "Dialogue scene", short: "Dialogue scene", genres: ["romance", "drama"], moods: ["sensual", "sexy", "heartbreak"],
@@ -117,8 +117,8 @@ export const EDIT_STYLES = [
      the Mac writes the line. `seconds` is the job's length when a style sets its own.
      6 Dec 2026 (Luke: "we can just never use touch me with these clips, it's not sexy or badass"): Sexy only, so only a
      song with Sexy in its moods (today Love You) can be picked; Touch Me never can. */
-  { key: "badgirl", label: "Bad girl · one caption", short: "Bad girl", genres: ["femalepower"], moods: ["sexy"],
-    styles: ["stock-badgirl"], options: [], seconds: 10, needsWorker: "badgirl", hint: "one toxic bad girl line, black-and-white stock, slow motion and whips" },
+  { key: "badgirl", label: "Female power (English) · one caption", short: "Female power (English)", genres: ["femalepower"], moods: ["sexy"],
+    styles: ["stock-badgirl"], options: [], seconds: 10, needsWorker: "badgirl", hint: "one toxic line, black-and-white stock, slow motion and whips" },
   /* 6 Dec 2026: Flow edit. 16:9, about 37 s (the song's fixed beat window), no options: the Mac takes turns between its
      looks (centred lyrics, kinetic lyrics, a trailer title card). Only songs the Mac has a beat grid for (it refuses
      the rest with a plain line). */
@@ -128,7 +128,7 @@ export const EDIT_STYLES = [
      burned in above her (Luke's approved type test C). No song (silent: the sound is picked at posting), no mood, no
      film: `noSong` skips Make's mood and song, `lang` fixes the language. Nothing posts on its own: every post comes to
      Review. */
-  { key: "girlpower", label: "Girl Power (BR) · one line", short: "Girl Power (BR)", genres: ["girlpowerbr"], moods: [],
+  { key: "girlpower", label: "Female power (Brazil) · one line", short: "Female power (Brazil)", genres: ["girlpowerbr"], moods: [],
     styles: ["gp-line"], options: [], seconds: 6, noSong: true, lang: "pt", needsWorker: "girlpower", hint: "one fresh Portuguese line over the locked clip of her, silent, 9:16" },
 ];
 /* ---------- Make rework (7 Dec 2026, Luke: "I want to do away with the need for us to categorise things, things
@@ -140,8 +140,8 @@ export const EDIT_STYLES = [
    of one edit style. "mix" (Make only) = one job per edit style, the edits shared out between the looks that fit. */
 export const GROUPS = [
   { key: "movie", label: "Movie edits", hint: "film scenes cut to the song" },
-  { key: "stock", label: "Bad girl", hint: "one toxic line over black-and-white stock, English" },
-  { key: "lines", label: "Girl Power (BR)", hint: "one Portuguese line over her clip, silent" },
+  { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
+  { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" },
 ];
 export const groupLabel = (k) => (GROUPS.find((g) => g.key === k) || { label: "" }).label;
 /* the group of a renderer style ("" when it can't be told: an old vibe-* edit) */
@@ -375,7 +375,7 @@ export function validateJob(body, songs, opts = {}) {
   /* 6 Dec 2026: Girl Power (BR) has no song and no mood: its own short path */
   const ns = noSongStyle(b.editStyle);
   if (ns) return { job: noSongJob(b, ns, opts) };
-  if (has(b.photo)) fail("A photo is for Girl Power (BR) only."); /* 7 Dec 2026 */
+  if (has(b.photo)) fail("A photo is for Female power (Brazil) only."); /* 7 Dec 2026 */
   const song = String(b.song || "").trim();
   if (!song) fail("Pick a song.");
   if (!songs.includes(song)) fail("That song has no timings yet, so it can't be made (it needs 0 Songs/" + song.slice(0, 40) + "/timings.json).");
@@ -398,7 +398,7 @@ export function validateJob(body, songs, opts = {}) {
   if (bad.length) fail("Unknown style: " + bad.join(", ").slice(0, 80) + ".");
   /* Song only is asked for through the new page only (it needs a mood, a genre and the Mac's word) */
   if (styles.includes(LYRIC)) fail("Song only needs the new Make page: reload HQ.");
-  if (styles.includes(BADGIRL)) fail("Bad girl needs the new Make page: reload HQ.");
+  if (styles.includes(BADGIRL)) fail("Female power (English) needs the new Make page: reload HQ.");
   if (styles.includes(FLOW)) fail("Flow edit needs the new Make page: reload HQ.");
   if (styles.includes(RETRO)) fail("Retro film needs the new Make page: reload HQ."); // 7 Dec 2026: it needs the Mac's word
   if (type && styles.some((s) => !type.styles.includes(s))) fail(styleLabel(styles.find((s) => !type.styles.includes(s))) + " isn't part of " + type.label + ".");
@@ -521,7 +521,7 @@ function newJob(b, song, allowed, opts) {
   if (vibe) job.vibe = vibe.key;
   /* 7 Dec 2026: Bad girl's captions (Luke's lines, slot i = edit i); any other style refuses them */
   const caps = cleanCaptions(b.captions, n);
-  if (caps && es.key !== "badgirl") fail("Captions are for Bad girl and Girl Power (BR) only.");
+  if (caps && es.key !== "badgirl") fail("Captions are for Female power (English) and Female power (Brazil) only.");
   if (caps) job.captions = caps;
   if (es.options.includes("caption")) {
     const caption = b.caption == null || b.caption === "" ? CAPTIONS[0].key : b.caption;
@@ -544,7 +544,7 @@ function noSongJob(b, es, opts) {
   const caps = cleanCaptions(b.captions, n); /* 7 Dec 2026: Luke's lines, slot i = edit i */
   if (caps) job.captions = caps;
   if (es.key === "girlpower") Object.assign(job, gpPhotoOf(b, opts)); /* 7 Dec 2026: which base video (photo) */
-  else if (has(b.photo)) fail("A photo is for Girl Power (BR) only.");
+  else if (has(b.photo)) fail("A photo is for Female power (Brazil) only.");
   return job;
 }
 
@@ -611,7 +611,7 @@ export function jobWords(j, o) {
   if (j.state === "queued") return "Queued";
   if (j.state === "rendering") return "Rendering " + (j.done || 0) + " of " + (j.total || j.n);
   if (j.state === "done") return "Done: " + (j.done || 0) + (j.done === 1 ? " edit" : " edits");
-  if (j.state === "failed") return "Failed: " + (j.error || "no reason given");
+  if (j.state === "failed") return "Failed: " + ((filmWarn(j.error) ? "" : j.error) || "no reason given");
   return String(j.state || "");
 }
 
@@ -641,7 +641,7 @@ export function jobLine(j) {
     if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, j.caption));
     if (es.options.includes("couple")) bits.push(j.couple === false ? "Any scene" : "Couple only");
     if (j.for === "mac" && modelLabel(j.model)) bits.push(modelLabel(j.model));
-    return bits.filter(Boolean).join(" · ");
+    return bits.filter((b, i) => b && bits.indexOf(b) === i).join(" · "); /* 7 Dec 2026: the genre and the style are both "Female power (English)": said once */
   }
   const bits = [typeLabel(j.type), (j.styles || []).map(styleLabel).join(", ")];
   const tone = TONES.find((t) => t.key && t.key === j.tone);
@@ -678,10 +678,15 @@ function normNotes(list) {
    worker); and a failed job already says its error in its words ("Failed: Refused: …"), so a red note with the same
    words (a full stop either way) isn't said twice. */
 const sameWords = (a, b) => String(a || "").trim().replace(/\.+$/, "") === String(b || "").trim().replace(/\.+$/, "");
+/* 7 Dec 2026 (Luke: "in the jobs section it says no more romantic films tonight let's remove that error right now"):
+   films repeat across a night (other scenes), so the Mac's old "no unused <genre> film left tonight" / "Add films: … is
+   running out" notes are never shown, on old jobs too */
+const FILM_WARN = /film left tonight|^Add films: .* is running out\.?$/i;
+export const filmWarn = (t) => FILM_WARN.test(String(t || ""));
 function notesView(j) {
   if (!j) return [];
-  let out = normNotes(j.notes);
-  const err = typeof j.error === "string" ? j.error : "";
+  let out = normNotes(j.notes).filter((n) => !filmWarn(n.text));
+  const err = typeof j.error === "string" && !filmWarn(j.error) ? j.error : "";
   if (j.state === "done" && /^Made /.test(err) && !out.some((n) => n.level === "red")) {
     out.push({ level: "red", text: cleanLine(err, 140), at: Date.parse(j.updatedAt || "") || 0 });
   }
@@ -718,7 +723,7 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans", "caption_by", "photo", "photo_label"];  // 7 Dec 2026: + photo, photo_label (which Girl Power base video: "base" / "photo-2", "Original" / "Photo 2")  // 7 Dec 2026: + caption_by (Bad girl / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans", "caption_by", "photo", "photo_label"];  // 7 Dec 2026: + photo, photo_label (which Girl Power base video: "base" / "photo-2", "Original" / "Photo 2")  // 7 Dec 2026: + caption_by (Female power (English) / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -1189,7 +1194,7 @@ const toneLabel = (key) => (TONES.find((t) => t.key && t.key === key) || MOODS.f
 export function recipeLine(r) {
   if (!r || !r.style) return "Recipe not read yet";
   /* 6 Dec 2026: the line itself shows under it. 7 Dec 2026: + which photo it was made on (Original, Photo 2...) */
-  if (r.style === GP) return ["Girl Power (BR) · Portuguese line", typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? (r.photo === "base" ? "Original photo" : gpPhotoWords(r.photo, r.photo_label)) : ""].filter(Boolean).join(" · ");
+  if (r.style === GP) return ["Female power (Brazil) · Portuguese line", typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? (r.photo === "base" ? "Original photo" : gpPhotoWords(r.photo, r.photo_label)) : ""].filter(Boolean).join(" · ");
   if (r.style === FLOW) {   /* 6 Dec 2026: film · mood · Flow edit (and its look) */
     const look = { centre: "centred words", kinetic: "kinetic words", trailer: "title card" }[r.look] || "";
     return [filmWords(r.film), toneLabel(r.tone), "Flow edit" + (look ? " (" + look + ")" : "")].filter(Boolean).join(" · ");
@@ -1222,7 +1227,7 @@ export function groupReview(files) {
 
 /* 7 Dec 2026 (Luke: "in the review category lets set it up that we can review by genre"): the genre a review card is
    filed under. The recipe's genre (the Mac mini stamps the job's genre on it), else what its renderer style can only be
-   (Bad girl is Female power, Girl Power (BR)'s line is Girl Power (BR)), else "other" (an edit from before genres, or a
+   (Female power (English) is Female power, Female power (Brazil)'s line is Female power (Brazil)), else "other" (an edit from before genres, or a
    film edit whose recipe doesn't say). Review's chips use it (js/hq-edits.js reviewByGenre). */
 export function reviewGenre(recipe) {
   const r = recipe || {};

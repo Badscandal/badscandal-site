@@ -19,7 +19,7 @@ const RECIPES = [
   { style: "movie-card", genre: "drama", variant: "caps", grade: "golden", hook: { id: "before-after", text: "Me before / Me after" }, clips: ["m101", "m055", "m009"] },
   { style: "vibe-mixed", variant: "plain", grade: "red", hook: { id: "send-this", text: "send this to them" }, clips: ["s040", "s013"] },
   /* 7 Dec 2026 (Review by genre): Review shows its genre chips in the sample too. Two Female power (one stamped by the
-     worker, one told by its style alone), one Girl Power (BR) with no genre on its recipe (filed by its style); the
+     worker, one told by its style alone), one Female power (Brazil) with no genre on its recipe (filed by its style); the
      vibe-* edits from before genres are "Other". The lines are made up. */
   { style: "stock-badgirl", genre: "femalepower", seconds: 10, hook: { id: "badgirl", text: "made-up bad girl line" } },
   { style: "stock-badgirl", seconds: 10, hook: { id: "badgirl", text: "another made-up line" } },
@@ -65,7 +65,7 @@ export function sampleJobs(now = Date.now()) {
     j("jsample4", 1, { n: 4, total: 4, done: 0, state: "waiting", tone: "heartbreak", model: "fable5", presetId: SAMPLE_PRESETS[0].id }),
     /* 3 Dec 2026 (Make overhaul): a Song only job that ran short, with the Mac's notes (one red, one yellow) */
     j("jsample6", 90, { n: 5, total: 5, done: 3, state: "done", styles: ["movie-lyric"], mood: "heartbreak", tone: "heartbreak", genre: "drama", footage: "all", editStyle: "lyric", caption: "lyrics", songMoods: ["heartbreak", "sensual"],
-      error: "Made 3 of 5: no unused drama film left tonight.", notes: [{ level: "red", text: "Made 3 of 5: no unused drama film left tonight.", at: now - 80 * 60000 }, { level: "yellow", text: "Add films: drama is running out.", at: now - 80 * 60000 }] }),
+      error: "Made 3 of 5: 2 edits failed their checks.", notes: [{ level: "red", text: "Made 3 of 5: 2 edits failed their checks.", at: now - 80 * 60000 }, { level: "yellow", text: "Try another look: drama feels samey.", at: now - 80 * 60000 }] }),
     j("jsample3", 3, { n: 10, total: 10, done: 3, state: "rendering", model: "half", note: "rendering edit 4", presetId: SAMPLE_PRESETS[1].id }),
     j("jsample2", 40, { n: 2, total: 2, done: 0, state: "claimed", song: "medaseubody" }),
     j("jsample5", 120, { n: 3, total: 3, done: 1, state: "cancelled", worker: "mac-mini", stopping: false, edits: ["touchme__movie-dialogue__s900"] }), /* 2 Dec 2026: cancel */
@@ -138,7 +138,7 @@ export const samplePresets = () => SAMPLE_PRESETS.map(stamp);
 export const samplePages = () => SAMPLE_PAGES.map(stamp);
 const FILMS = [["the-notebook-2004-1", "heartbreak", "Touch Me", "touchme"], ["one-tree-hill-s08e04-we-all-fall-down", "sensual", "Me Dá Seu Body", "medaseubody"]];
 /* the post records the sample's banks are counted from. 7 Dec 2026 (Make rework): filed by their style alone: 10 Movie
-   edits (one from before styles, no preset, filed all the same), 2 Bad girl (low: under 5), 1 Girl Power (BR) */
+   edits (one from before styles, no preset, filed all the same), 2 Female power (English) (low: under 5), 1 Female power (Brazil) */
 function sampleRecords(now) {
   const out = [];
   const add = (id, mins, f, presetId, style = "movie-dialogue") => out.push({ name: id, state: "ready", fileName: neutralName(now - mins * 60000), size: 26000000 + mins * 1000, chunks: 9, sha256: "0".repeat(64),
@@ -170,7 +170,7 @@ export function samplePosts(now = Date.now()) {
   const titles = { touchme: "Touch Me", medaseubody: "Me Dá Seu Body" };
   const view = (r) => {
     const p = B.presetFor(r, presets), g = B.groupOf(r, presets);
-    return { id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: titles[r.song] || (r.style === "gp-line" ? "Girl Power (BR) line" : r.song), line: r.line, film: r.film, tone: r.tone,
+    return { id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: titles[r.song] || (r.style === "gp-line" ? "Female power (Brazil) line" : r.song), line: r.line, film: r.film, tone: r.tone,
       readyAt: r.readyAt, preview: false, presetId: p ? p.id : null, presetName: groupLabel(g) || "Not sorted", family: g, group: g, groupLabel: groupLabel(g) };
   };
   const counts = B.readyCounts(recs, presets), groups = B.groupsFrom(null, presets);

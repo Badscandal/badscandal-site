@@ -91,7 +91,7 @@ test("setup + presets + pages: made, edited, retired; the answers the page draws
   const empty = await call("/api/edits/setup", { store, env: NO_DRIVE });
   assert.equal(empty.s, 200, empty.text);
   /* 7 Dec 2026 (Make rework): intended change, setup also says the three groups (each with its low-stock line) */
-  assert.deepEqual(empty.j.groups.map((g) => [g.key, g.label, g.threshold, g.ready]), [["movie", "Movie edits", 5, 0], ["stock", "Bad girl", 5, 0], ["lines", "Girl Power (BR)", 5, 0]]);
+  assert.deepEqual(empty.j.groups.map((g) => [g.key, g.label, g.threshold, g.ready]), [["movie", "Movie edits", 5, 0], ["stock", "Female power (English)", 5, 0], ["lines", "Female power (Brazil)", 5, 0]]);
   delete empty.j.groups;
   assert.deepEqual(empty.j, { families: B.FAMILIES, presets: [], pages: [], posters: ["Luke", "Lilian"], defaultThreshold: 5 });
   const made = await post(store, "presets", { family: "movie", name: "Movie edits 1", fields: HB }, { env: NO_DRIVE });
@@ -348,7 +348,7 @@ test("sort files a ready edit into a group (Not sorted, mostly) or, from an old 
   let g = await post(store, "posts/sort", { name: "touchme__movie-dialogue__g1", group: "stock" });
   assert.equal(g.s, 200, g.text); assert.deepEqual(g.j, { ok: true, id: "touchme__movie-dialogue__g1", group: "stock" });
   assert.equal((await rec(store, "touchme__movie-dialogue__g1")).group, "stock");
-  assert.equal((await call("/api/edits/posts", { store })).j.items.find((i) => i.id === "touchme__movie-dialogue__g1").presetName, "Bad girl");
+  assert.equal((await call("/api/edits/posts", { store })).j.items.find((i) => i.id === "touchme__movie-dialogue__g1").presetName, "Female power (English)");
   g = await post(store, "posts/sort", { name: "touchme__movie-dialogue__g1", group: "flow" });
   assert.equal(g.s, 400);
   await ready(store, NAME, { presetId: null });

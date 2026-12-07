@@ -1,7 +1,7 @@
 /* The Make rework (7 Dec 2026; the Make rework contract, sections 1 to 3). Luke: "I want to do away with the need for us
    to categorise things, things auto-categorised", "remove all the yellow warnings at the top", "Girl Power BR has
    suggested captions but we can also add a custom caption, or rotate through captions we don't like". What it pins:
-   - groups: every edit is filed by its style (Movie edits · Bad girl · Girl Power (BR)); POST groups sets a group's
+   - groups: every edit is filed by its style (Movie edits · Female power (English) · Female power (Brazil)); POST groups sets a group's
      low-stock line (admin);
    - Make's body: a vibe maps to mood + genre; Mix makes one job per edit style; captions are one line per edit slot
      (an empty slot is "" = the Mac writes it), each at most 160 characters, never more slots than edits;
@@ -57,13 +57,13 @@ const worker = (store, sub, body, o = {}) => call("/api/edits/" + sub, { method:
 
 /* ---------- groups ---------- */
 test("groups: a job, a decision or a post is filed by its style; POST groups sets a group's line (0-100), Luke's login only", async () => {
-  assert.deepEqual(E.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["stock", "Bad girl"], ["lines", "Girl Power (BR)"]]);
+  assert.deepEqual(E.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["stock", "Female power (English)"], ["lines", "Female power (Brazil)"]]);
   for (const [style, g] of [["movie-dialogue", "movie"], ["movie-glow", "movie"], ["movie-retro", "movie"], ["movie-lyric", "movie"], ["movie-flow", "movie"], ["stock-badgirl", "stock"], ["gp-line", "lines"], ["vibe-wall", ""], ["", ""]]) assert.equal(E.groupOfStyle(style), g, style);
   assert.equal(E.groupOfJob({ editStyle: "girlpower" }), "lines");
   assert.equal(E.groupOfJob({ styles: ["stock-badgirl"] }), "stock");
   const store = memoryDesk();
   const r = await post(store, "groups", { group: "stock", threshold: 8 });
-  assert.equal(r.s, 200, r.text); assert.deepEqual(r.j, { ok: true, group: { key: "stock", label: "Bad girl", threshold: 8 } });
+  assert.equal(r.s, 200, r.text); assert.deepEqual(r.j, { ok: true, group: { key: "stock", label: "Female power (English)", threshold: 8 } });
   assert.equal((await post(store, "groups", { group: "stock", threshold: 101 })).s, 400);
   assert.equal((await call("/api/edits/posts", { store })).j.groups.find((g) => g.key === "stock").threshold, 8);
   assert.equal((await call("/api/edits/groups", { method: "POST", cookie: false, body: { group: "stock", threshold: 1 }, store })).s, 401);
@@ -109,7 +109,7 @@ test("POST jobs with Mix answers every job made (jobs), each stamped with its gr
   assert.equal((await store.list({ prefix: "jobs/" })).blobs.length, 2);
 });
 
-test("captions: one line per edit slot; an empty slot is \"\" (the Mac writes it), trailing empties dropped; at most 160 characters; never more slots than edits; Bad girl and Girl Power (BR) only", () => {
+test("captions: one line per edit slot; an empty slot is \"\" (the Mac writes it), trailing empties dropped; at most 160 characters; never more slots than edits; Female power (English) and Female power (Brazil) only", () => {
   assert.equal(E.CAPTION_MAX, 160);
   assert.deepEqual(E.cleanCaptions(["  first  line ", "", "third\nline", "", ""], 5), ["first line", "", "third line"]);
   assert.equal(E.cleanCaptions(["", " "], 3), undefined, "only empties: none sent");
@@ -124,7 +124,7 @@ test("captions: one line per edit slot; an empty slot is \"\" (the Mac writes it
   assert.equal(E.jobLine({ ...bg, state: "waiting" }).includes("2 lines of yours"), true);
   const gp = E.validateJob({ editStyle: "girlpower", n: 2, captions: ["uma linha inventada"] }, SONGS, OK).job;
   assert.deepEqual(gp.captions, ["uma linha inventada"]);
-  assert.throws(() => E.validateJob({ editStyle: "dialogue", styles: ["movie-dialogue"], vibe: "heartbreak", song: "touchme", n: 2, captions: ["x"] }, SONGS, OK), /Captions are for Bad girl and Girl Power \(BR\) only\./);
+  assert.throws(() => E.validateJob({ editStyle: "dialogue", styles: ["movie-dialogue"], vibe: "heartbreak", song: "touchme", n: 2, captions: ["x"] }, SONGS, OK), /Captions are for Female power \(English\) and Female power \(Brazil\) only\./);
 });
 
 /* ---------- caption ideas ---------- */
@@ -292,4 +292,16 @@ test("page: no Styles area, no banner at the top of Make; an old saved 'styles' 
   assert.match(P.makeHtml(P.state().overview, { group: "movie" }), /<p class="ednote edwarn" role="status">Drive isn&#39;t connected\.<\/p>/, "said inside the card, where it blocks");
   P.setArea("styles");
   assert.deepEqual([P.state().sub, P.state().post], ["post", "ready"]);
+});
+
+/* 7 Dec 2026 (Luke: "in the jobs section it says no more romantic films tonight let's remove that error right now") */
+test("Jobs never say a genre ran out of films tonight (old jobs too); other notes stay", () => {
+  const base = { id: "jx", editStyle: "dialogue", song: "touchme", mood: "sensual", genre: "romance", n: 3, updatedAt: "2026-12-07T10:00:00.000Z" };
+  const done = E.jobView({ ...base, state: "done", error: "Made 1 of 3: no unused romance film left tonight",
+    notes: [{ level: "red", text: "Made 1 of 3: no unused romance film left tonight.", at: 1 }, { level: "yellow", text: "Add films: romance is running out.", at: 1 }, { level: "red", text: "1 edit failed its checks.", at: 1 }] });
+  assert.deepEqual(done.notes.map((n) => n.text), ["1 edit failed its checks."]);
+  const zero = E.jobView({ ...base, state: "done", error: "Made 0 of 3: no unused romance film left tonight", notes: [] });
+  assert.deepEqual(zero.notes, []);
+  const failed = E.jobView({ ...base, state: "failed", error: "No romance film left tonight: made 0.", notes: [] });
+  assert.doesNotMatch(failed.words, /tonight/);
 });
