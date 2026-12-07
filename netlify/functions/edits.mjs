@@ -338,7 +338,8 @@ async function route(req, ctx) {
     const songs = (await E.songsWithTimings(drv, root, TITLES)).map((s) => s.slug);
     /* 3 Dec 2026 (Make overhaul): Song only waits until the Mac's poll says it can make it (worker/beat.json styles) */
     const beat = await store().get(E.BEAT, { type: "json" }).catch(() => null);
-    const { jobs } = E.validateJobs(body, songs, { workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [] });
+    /* 7 Dec 2026: + the Girl Power photos the Mac listed (a job's photo must be one of them, "base" or "mix") */
+    const { jobs } = E.validateJobs(body, songs, { workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [], gpPhotos: beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos : [] });
     const made = [];
     for (const job of jobs) {
       if (preset) job.presetId = preset.id;

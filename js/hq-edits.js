@@ -609,6 +609,13 @@
   function mixOf(ov, vibe, slug) {
     return ((ov && ov.looks) || []).filter(function (l) { return !lookWhy(ov, l.key, vibe) && (!slug || !songWhy(ov, slug, l.key, vibe)); });
   }
+  /* Girl Power's photos as the overview has them: [{id, label, thumb}] (a thumb only if it's a picture data URL) */
+  function gpPhotosOf(ov) {
+    var list = (ov && ov.worker && Array.isArray(ov.worker.gpPhotos)) ? ov.worker.gpPhotos : [];
+    return list.filter(function (p) { return p && typeof p.id === "string" && /^(base|photo-[a-z0-9][a-z0-9-]{0,29})$/.test(p.id); }).map(function (p) {
+      return { id: p.id, label: String(p.label || (p.id === "base" ? "Original" : p.id)), thumb: typeof p.thumb === "string" && /^data:image\/(jpeg|svg\+xml)[;,]/.test(p.thumb) ? p.thumb : "" };
+    });
+  }
   function clampN(v, ov) { var n = parseInt(v, 10), max = (ov && ov.maxEdits) || 50; return isNaN(n) ? 10 : Math.max(1, Math.min(max, n)); }
   /* the captions picked for a group (Bad girl, Girl Power (BR)): [{text, own}] */
   function capsOf(group) { var f = IDEA_FAM[group]; if (!f) return []; state.caps = state.caps || {}; return state.caps[f] || (state.caps[f] = []); }
@@ -629,7 +636,7 @@
       return { key: g.key, label: g.label, hint: g.hint || "", ready: Number(g.ready) || 0, low: !!g.low, ok: !why, why: why };
     });
     var grp = groups.filter(function (g) { return g.key === mk.group && g.ok; })[0] || null, group = grp ? grp.key : "";
-    var m = { groups: groups, group: group, n: n, model: model, lang: "en", missing: "", summary: "", vibes: [], vibe: "", looks: [], look: "", songs: [], song: "", couple: mk.couple !== false, coupleShown: false, mix: [], title: "", captions: [] };
+    var m = { groups: groups, group: group, n: n, model: model, lang: "en", missing: "", summary: "", vibes: [], vibe: "", looks: [], look: "", songs: [], song: "", couple: mk.couple !== false, coupleShown: false, mix: [], title: "", captions: [], photos: [], photo: "" };
     if (!group) { m.missing = "Pick what to make"; return m; }
     if (group === "movie") {
       m.vibes = (ov.vibes || []).slice();
@@ -660,12 +667,19 @@
       m.song = m.songs.some(function (r) { return r.slug === mk.song; }) ? mk.song : m.songs.length === 1 ? m.songs[0].slug : "";
       m.title = (m.songs.filter(function (r) { return r.slug === m.song; })[0] || {}).title || "";
       m.missing = !m.song ? "Pick a song" : "";
-    } else m.lang = (gp && gp.lang) || "pt";
+    } else {
+      m.lang = (gp && gp.lang) || "pt";
+      /* 7 Dec 2026 (Luke: "these are the photos for the br edits we should be able to select between them"): the photos
+         the Mac mini listed (none listed: no picker, the original is used). Mix only when there are two or more. */
+      m.photos = gpPhotosOf(ov);
+      m.photo = m.photos.length ? (mk.photo === MIX_KEY && m.photos.length > 1 ? MIX_KEY : m.photos.some(function (p) { return p.id === mk.photo; }) ? mk.photo : m.photos.some(function (p) { return p.id === "base"; }) ? "base" : m.photos[0].id) : "";
+    }
     /* slot i = edit i; an empty slot is "" (the Mac writes that one); trailing empties are left off (7 Dec 2026) */
     m.captions = capsOf(group).slice(0, n).map(function (c) { return (c && c.text) || ""; });
     while (m.captions.length && !m.captions[m.captions.length - 1]) m.captions.pop();
     var mine = m.captions.filter(Boolean).length;
-    m.summary = [String(n), grp.label, m.title, mine ? mine + (mine === 1 ? " caption" : " captions") : ""].filter(Boolean).join(" · ");
+    var photoWord = m.photo === MIX_KEY ? "Mix of photos" : m.photo && m.photos.length > 1 ? (m.photos.filter(function (p) { return p.id === m.photo; })[0] || {}).label : "";
+    m.summary = [String(n), grp.label, m.title, photoWord, mine ? mine + (mine === 1 ? " caption" : " captions") : ""].filter(Boolean).join(" · ");
     return m;
   }
   /* A pick. A choice that no longer fits is cleared, and the section it was in says so (never a banner at the top). */
@@ -691,9 +705,9 @@
   /* "Same as last time": what was asked last, checked against today's lists (anything that no longer fits is left out) */
   function fromLast(ov, last) {
     last = last || {};
-    var mk = { group: last.group, vibe: last.vibe, look: last.look, song: last.song, couple: last.couple !== false, n: last.n, model: last.model, lang: last.lang };
+    var mk = { group: last.group, vibe: last.vibe, look: last.look, song: last.song, couple: last.couple !== false, n: last.n, model: last.model, lang: last.lang, photo: last.photo };
     var m = makeModel(ov, mk);
-    return { group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang };
+    return { group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo };
   }
   /* The body sent (POST jobs). Movie edits: the vibe and the look (the server maps them to the fields the Mac reads);
      Mix sends look "mix" (the server makes one job per edit style). Bad girl and Girl Power (BR): the edit style and the
@@ -707,7 +721,11 @@
       return b;
     }
     if (m.group === "stock") return { editStyle: "badgirl", song: m.song, mood: "sexy", genre: "femalepower", n: m.n, lang: "en", model: m.model, captions: m.captions };
-    if (m.group === "lines") return { editStyle: "girlpower", genre: "girlpowerbr", n: m.n, model: m.model, captions: m.captions };
+    if (m.group === "lines") {
+      var gb = { editStyle: "girlpower", genre: "girlpowerbr", n: m.n, model: m.model, captions: m.captions };
+      if (m.photo) gb.photo = m.photo; /* 7 Dec 2026: no photos listed = nothing sent (the Mac uses the original) */
+      return gb;
+    }
     return {};
   }
   function readLast() { try { var x = JSON.parse(localStorage.getItem(LAST_KEY) || "null"); return x && typeof x === "object" ? x : null; } catch (e) { return null; } }
@@ -781,7 +799,10 @@
       }).join("") + "</div>", mk);
       else h += '<p class="ednote edsmall mkfixed">' + esc(m.title || "Love You") + " · black and white stock · English. Nothing else to choose.</p>";
     }
-    if (m.group === "lines") h += '<p class="ednote edsmall mkfixed">Her locked clip · a new Portuguese line on each · silent (the sound is picked when it\'s posted).</p>';
+    if (m.group === "lines") {
+      h += '<p class="ednote edsmall mkfixed">' + (m.photos.length ? "A new Portuguese line on each · silent" : "Her locked clip · a new Portuguese line on each · silent") + " (the sound is picked when it's posted).</p>";
+      if (m.photos.length) h += step("photo", num++, "Photo", photoPickHtml(m), mk);
+    }
     if (m.group) {
       /* How many (a stepper, no keyboard), Made by, Language */
       h += step("n", num++, "How many", '<div class="edstep"><button type="button" class="edround" data-mkn="-1" aria-label="One fewer">−</button><output class="ednum" aria-live="off">' + m.n + '</output><button type="button" class="edround" data-mkn="1" aria-label="One more">+</button>' +
@@ -804,6 +825,20 @@
 
   /* only what blocks making, here inside the card (never at the top): Drive not connected, Claude logged out, no cloud;
      then the Mac mini light. 7 Dec 2026 (Make chooser): on the chooser and on a group's screen alike */
+  /* 7 Dec 2026: Girl Power's photo picker: one big tile per photo (its first frame), then Mix (takes turns) */
+  function photoPickHtml(m) {
+    var tiles = m.photos.map(function (p) {
+      var on = p.id === m.photo;
+      return '<label class="mkphoto' + (on ? " on" : "") + '">' + radio("photo", p.id, on) +
+        '<span class="mkpimg">' + (p.thumb ? '<img src="' + esc(p.thumb) + '" alt="" width="120" height="213" loading="lazy" decoding="async">' : '<span class="mkpnone" aria-hidden="true">?</span>') + "</span>" +
+        "<b>" + esc(p.label) + "</b></label>";
+    });
+    if (m.photos.length > 1) tiles.push('<label class="mkphoto mkpmix' + (m.photo === MIX_KEY ? " on" : "") + '">' + radio("photo", MIX_KEY, m.photo === MIX_KEY) +
+      '<span class="mkpimg"><span class="mkpmixart" aria-hidden="true">' + m.photos.slice(0, 4).map(function (p) { return p.thumb ? '<img src="' + esc(p.thumb) + '" alt="">' : "<i></i>"; }).join("") + "</span></span><b>Mix</b></label>");
+    return '<div class="mkphotos">' + tiles.join("") + "</div>" +
+      '<p class="ednote edsmall">' + (m.photo === MIX_KEY ? "Mix: the Mac mini takes turns through all the photos, never the same one twice in a row." : "Every edit in this batch uses this photo.") +
+      " To add a photo, put its video in the Girl Power BR folder on the Drive (8 Machine files) named like “Girl Power BR - Photo 5.mp4”. It shows up here within a few minutes.</p>";
+  }
   function makeStops(ov) {
     var w = ov.worker, stop = "", h = "";
     if (ov.drive && !ov.drive.ok) stop = ov.drive.why;
@@ -2629,7 +2664,7 @@
     var mk = state.mk || (state.mk = {});
     if (t.name === "couple") pick(state.overview, mk, "couple", t.checked);
     else if (t.name === "lang") mk.lang = t.value;
-    else if (/^(group|vibe|look|song|model)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
+    else if (/^(group|vibe|look|song|model|photo)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
     else return;
     state.mkMsg = null;
     redrawMake();
@@ -2671,7 +2706,7 @@
         var made = Array.isArray(res.j.jobs) && res.j.jobs.length ? res.j.jobs : [res.j.job];
         state.mkMsg = { ok: "Asked for " + body.n + (body.n === 1 ? " edit" : " edits") + (made.length > 1 ? " in " + made.length + " jobs" : "") + ". " + res.j.job.words + ". " + (made.length > 1 ? "They're" : "It's") + " at the top of Jobs below." };
         state.mkDone = { group: m.group }; /* 7 Dec 2026 (Make chooser): the confirmation screen */
-        try { localStorage.setItem(LAST_KEY, JSON.stringify({ group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, summary: m.summary })); } catch (e) {}
+        try { localStorage.setItem(LAST_KEY, JSON.stringify({ group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo, summary: m.summary })); } catch (e) {}
         /* the captions were used: the next Make starts from fresh ideas */
         if (IDEA_FAM[m.group]) { state.caps[IDEA_FAM[m.group]] = capsOf(m.group).slice(m.n); }
         if (state.overview && state.overview.jobs) made.slice().reverse().forEach(function (j) { state.overview.jobs.unshift(j); });
