@@ -29,6 +29,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 | When | PR | What |
 |------|----|------|
+| 7 Dec | #169 deploy | Bad girl cards say **AI footage**, not "Storyblocks" (old edits recorded film `storyblocks`; `filmWords` / HQ `filmWord` map it). Mac mini same day: Girl Power text in **Advercase** matched to Luke's 3 reference videos (worker c54aea3, Instrument Serif fallback). |
 | 7 Dec | #165 deploy | Downloads never seed: MagnetDown removes a finished torrent (files stay) and reports it once as done; HQ shows **Completed** (100%, no speeds or peers). Sample has no seeding card. |
 | 6 Dec (late) | #162 deploy (Luke: "deploy anyrhing needed") | Tests only: the Waiting card's "ago" in `edits-banks-page` may be hours or days (the sample is pinned, the clock is real), so main's Tests run is green again. Site unchanged. |
 | 6 Dec (late) | #161 deploy (Luke: "deploy") | HQ **Make › Downloads**: paste a magnet link (or an http(s) .torrent link) → `downloads/list.json` + doorbell ring; MagnetDown (torrent app on the Mac mini, worker key, `POST /api/edits/downloads/pull`) starts it within seconds and reports name, %, speeds, peers, seeds, ETA, state; Stop (asks first, files stay) and Clear; "MagnetDown open" light (called in the last 90 s). No Drive. `netlify/lib/downloads.mjs`, `tests/edits-downloads.test.mjs`. |

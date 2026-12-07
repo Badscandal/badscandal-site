@@ -1078,6 +1078,9 @@ export function styleLabel(key) { return (STYLES.find((s) => s.key === key) || {
    "Gossip Girl S01E01". The year or the episode ends the name; what follows it is dropped. */
 const SMALL_WORDS = new Set(["a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to"]);
 export function filmWords(slug) {
+  /* 7 Dec 2026 (Luke: "why does this still say storyblocks"): Bad girl edits record their footage as "storyblocks"
+     from before the switch to AI (MAGI) footage; that footage is gone, so the card says what it is now */
+  if (String(slug || "").toLowerCase() === "storyblocks") return "AI footage";
   const parts = String(slug || "").toLowerCase().split("-").filter(Boolean);
   if (!parts.length) return "";
   let tail = "";

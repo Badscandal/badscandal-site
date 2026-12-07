@@ -1162,6 +1162,8 @@
   }
   /* "the-notebook-2004-1" -> "The Notebook (2004)" (the server's filmWords, short) */
   function filmWord(slug) {
+    /* 7 Dec 2026 (Luke): old Bad girl edits say "storyblocks"; the footage is AI (MAGI) now */
+    if (String(slug || "").toLowerCase() === "storyblocks") return "AI footage";
     var parts = String(slug || "").toLowerCase().split("-").filter(Boolean), tail = "";
     for (var i = 1; i < parts.length; i++) {
       if (/^(19|20)\d\d$/.test(parts[i])) { tail = " (" + parts[i] + ")"; parts.length = i; break; }
