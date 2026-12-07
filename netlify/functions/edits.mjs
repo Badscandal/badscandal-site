@@ -56,6 +56,9 @@
    saved) with its posted status per platform; it leaves HQ only once posted on every platform its take waits for.
      POST posts/posted {name, platform, url?} (admin) "Mark posted by hand": an exact sighting by the logged-in person
      POST pages takes warming: [platforms not posting yet]
+   7 Dec 2026 (Accounts: a page is an account group): POST pages also takes youtube and styles [group keys it handles];
+     GET setup / posts give each page styles (an old page = [family]) and youtube; posts/take checks the group handles the
+     edit's style; POST posts/posted takes youtube, and {name, platforms: [..]} marks several accounts at once.
    Downloads (6 Dec 2026, netlify/lib/downloads.mjs; Luke: "an option to add a download link ... it instantly goes to
    the mac mini and begins downloading in the open torrent app on the desktop"). No Drive needed:
      Luke:        GET downloads -> {items, app:{online, at}} · POST downloads {link} (a magnet, or an http(s) .torrent
@@ -302,7 +305,8 @@ async function route(req, ctx) {
   }
   if (sub === "setup" && req.method === "GET") {
     const [side, pages] = await Promise.all([banksSide(store()), B.readPages(store())]);
-    return json(200, { families: side.families, groups: side.groups, presets: side.presets, pages, posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD });
+    /* 7 Dec 2026 (Accounts): each page read as an account group (styles, youtube; an old record = its family) */
+    return json(200, { families: side.families, groups: side.groups, presets: side.presets, pages: pages.map(B.pageRead), posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD });
   }
   /* 7 Dec 2026 (Make rework): a group's low-stock line, set in Post */
   if (sub === "groups" && req.method === "POST") { admin(); return json(200, { ok: true, group: await B.saveGroupThreshold(store(), now, await readBody(req)) }); }

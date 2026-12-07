@@ -32,7 +32,7 @@ test("the switch, the farm note and Add genre are on the page", () => {
   assert.match(html, /data-ws="label"/);
   /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the note moved from the top of the Farm to the foot of Pages */
   /* 6 Dec 2026 (Pages round): intended, "Social Farm pages" (one list of pages now) */
-  assert.match(read("js/hq-edits.js"), /Social Farm pages are kept separate from the official BADSCANDAL accounts and ad accounts\./);
+  assert.match(read("js/hq-edits.js"), /Social Farm accounts are kept separate from the official BADSCANDAL accounts and ad accounts\./);
   assert.match(read("js/hq-workspaces.js"), /Add genre/);
   assert.match(read("js/hq-workspaces.js"), /not set up/);
   assert.match(read("js/hq-workspaces.js"), /class="dhead"/);
@@ -255,7 +255,7 @@ test("add_post create: a refused post leaves no account behind; a retired accoun
   /* retired */
   const { account } = await act({ action: "add_account", platform: "TikTok", handle: "page.two", owner: "Nova" });
   await act({ action: "retire_account", id: account.id, retired: true });
-  await rejects(act({ action: "add_post", platform: "TikTok", handle: "page.two", date: "2026-11-17", song: "Northwind", views: "10" }), /under Retired in HQ › Pages\. Bring it back there first\. Nothing was saved\./);
+  await rejects(act({ action: "add_post", platform: "TikTok", handle: "page.two", date: "2026-11-17", song: "Northwind", views: "10" }), /under Retired in HQ › Accounts\. Bring it back there first\. Nothing was saved\./);
   assert.equal((await W.view(d, NOW, "farm")).numbers.views, 0);
   await rejects(call(d, "log_growth", { bot: "Steve", date: "2026-11-17", workspace: "farm", farm: "account", platform: "TikTok", handle: "page.two", page_status: "active" }), /under Retired/);
   await rejects(call(d, "log_growth", { bot: "Kevin", date: "2026-11-17", workspace: "farm", farm: "post", platform: "TikTok", handle: "page.two", song: "Northwind" }), /under Retired/);

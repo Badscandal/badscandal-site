@@ -277,7 +277,7 @@ test("take refusals: who posts, the page, a retired page, Unsorted (also a style
   try {
     r = await t({ page: "pgflow00001" });
     /* 7 Dec 2026 (Make rework): intended change, the group's name, not the style's */
-    assert.equal(r.s, 400); assert.equal(r.j.error, "Flow Page is a Flow edits page: it can't post Movie edits. Pick a Movie edits page.");
+    assert.equal(r.s, 400); assert.equal(r.j.error, "Flow Page doesn't handle Movie edits. Pick an account group that does."); /* 7 Dec 2026 (Accounts): intended new words */
   } finally { B.FAMILIES.pop(); }
   assert.equal((await rec(store, NAME)).state, "ready");
   await ready(store, "touchme__movie-dialogue__uns1", { presetId: null });

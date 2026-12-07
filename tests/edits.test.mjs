@@ -631,7 +631,8 @@ test("Review: a rejected card gets a red border (approved stays green)", () => {
 test("the Farm has four areas on its own bar: Review, Post (Ready · Waiting · Done), Make (with Jobs), Pages", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Post"\], \["make", "Make"\], \["pages", "Pages"\]\];/);
+  /* 7 Dec 2026 (Accounts): intended, Luke: "the pages section change that to accounts" (the key stays "pages") */
+  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Post"\], \["make", "Make"\], \["pages", "Accounts"\]\];/);
   assert.doesNotMatch(js, /function stylesHtml|function styleFormHtml|fmStylesDot/, "the Styles area and its form are gone");
   assert.match(js, /var POSTS3 = \[\["ready", "Ready"\], \["waiting", "Waiting"\], \["done", "Done"\]\];/);
   assert.match(js, /How it's learning/);
