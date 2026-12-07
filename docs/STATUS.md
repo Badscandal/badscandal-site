@@ -1,5 +1,7 @@
 # HQ status (update on every deploy)
 
+**7 Dec 2026 (branch `gp-photos` on `make-chooser`, not deployed): Girl Power photos.** Make › Girl Power (BR) has a Photo step: big picture tiles for Original and each Photo the Mac mini has, plus Mix (takes turns, never the same photo twice in a row). Review says which photo each edit used. A new photo shows up after it's dropped in the Drive folder as "Girl Power BR - Photo N.mp4". Needs the Mac mini's matching update for the tiles to appear. 1389 tests on Node 24 and 22.
+
 **7 Dec 2026 (branch `make-chooser`, not deployed): Make chooser.** Make opens on a short list of cards (Movie edits · Bad girl · Girl Power (BR)); a card opens a screen with only that group's options, ‹ Back at the top (the phone's back gesture works too) and Make N at the bottom; after Make a confirmation offers Jobs, make more, or back to start. Jobs show on the list screen and after Make. Nothing sent changed. 1383 tests on Node 24 and 22.
 
 **7 Dec 2026 (branch `farm-ui-2` on `make-rework`, not deployed): Social Farm UI round 2 + Start over.** Pages ends with Luke-only "Start over" (type START OVER): deletes every edit waiting in HQ (Ready, Waiting, uploads) and the Review list cache; posted history, decisions, pages and Drive stay; it says how many went. Post › Ready cards are shorter on the phone (page buttons beside the video, whole names), the low-stock setting sits under the cards with one amber "Running low" line on top; Review's chip says "Bad girl"; Make shows Jobs first and folds Film downloads. 1381 tests on Node 24 and 22.
