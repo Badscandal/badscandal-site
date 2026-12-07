@@ -836,7 +836,7 @@
     if (m.photos.length > 1) tiles.push('<label class="mkphoto mkpmix' + (m.photo === MIX_KEY ? " on" : "") + '">' + radio("photo", MIX_KEY, m.photo === MIX_KEY) +
       '<span class="mkpimg"><span class="mkpmixart" aria-hidden="true">' + m.photos.slice(0, 4).map(function (p) { return p.thumb ? '<img src="' + esc(p.thumb) + '" alt="">' : "<i></i>"; }).join("") + "</span></span><b>Mix</b></label>");
     return '<div class="mkphotos">' + tiles.join("") + "</div>" +
-      '<p class="ednote edsmall">' + (m.photo === MIX_KEY ? "Mix: each edit uses a different photo, never the same one twice in a row." : "Every edit in this batch uses this photo.") +
+      '<p class="ednote edsmall">' + (m.photo === MIX_KEY ? "Mix: the Mac mini takes turns through all the photos, never the same one twice in a row." : "Every edit in this batch uses this photo.") +
       " To add a photo, put its video in the Girl Power BR folder on the Drive (8 Machine files) named like “Girl Power BR - Photo 5.mp4”. It shows up here within a few minutes.</p>";
   }
   function makeStops(ov) {
