@@ -186,10 +186,30 @@ test("the page: Make has the Downloads box; a card shows name, bar, %, speeds, p
   assert.match(html, /Searching for peers…/, "no peers says so");
   assert.match(html, /Getting the name…/);
   assert.match(html, /Finished · 1/);
+  assert.match(html, /Completed/, "a finished download says Completed (7 Dec 2026: no seeding)");
   assert.match(html, /data-dlclear="d3"/);
   assert.match(html, /data-dlstop="d1"/);
   assert.match(H.dlHtml({ app: { online: false, at: 0 }, items: [] }), /MagnetDown closed[\s\S]*Links wait here/);
   assert.equal(H.dlEta(null), "∞");
   assert.equal(H.dlEta(7500), "2 h 5 min");
   assert.ok(listeners.includes("submit"));
+});
+
+test("no seeding (7 Dec 2026): MagnetDown reports done once; HQ shows it completed at 100% with no speeds, and never hands it out again", async () => {
+  const store = memoryDesk();
+  const id = (await add(store)).j.item.id;
+  await pull(store);
+  await pull(store, { have: [id], status: [{ id, state: "downloading", progress: 0.9, down: 5e6, up: 2e5, peers: 30, seeds: 20, eta: 30, size: 1e9 }] });
+  await pull(store, { have: [id], status: [{ id, state: "done", progress: 1, down: 0, up: 0, peers: 9, seeds: 0, size: 1e9, name: "Made Up Film" }] });
+  const it = (await call("/api/edits/downloads", { store })).j.items[0];
+  assert.equal(it.state, "done");
+  assert.equal(it.progress, 1);
+  assert.equal(it.up, 0);
+  assert.equal(it.peers, 0);
+  /* MagnetDown stops reporting it (and may stop listing it): nothing is handed out, the line stays completed */
+  const p = await pull(store, { have: [], status: [] });
+  assert.deepEqual(p.j.add, []);
+  assert.deepEqual(p.j.stop, []);
+  assert.equal((await call("/api/edits/downloads", { store })).j.items[0].state, "done");
+  assert.equal((await call("/api/edits/downloads/clear", { method: "POST", store, body: { id } })).j.gone, true);
 });

@@ -9,7 +9,9 @@
      downloads/list.json   { items: [item, ...newest first] }   (at most MAX_ITEMS; finished ones go first)
      downloads/beat.json   { at, app, v }                         MagnetDown's last call (the "open on the Mac" light)
    An item: { id, link, name, hash, by, addedAt, state, progress, down, up, peers, seeds, eta, size, note, seenAt }
-   States: waiting (in HQ) -> sent (MagnetDown has it) -> downloading | seeding | paused | done | error;
+   States: waiting (in HQ) -> sent (MagnetDown has it) -> downloading | paused | done ("Completed") | error;
+           (7 Dec 2026: MagnetDown never seeds: a finished download is removed there and reported done once. "seeding"
+           stays accepted for an old copy of MagnetDown.)
            Luke's Stop: stopping -> stopped (MagnetDown removes the torrent; files already downloaded stay).
    No key, path or file list is ever stored: only the link, the torrent's name and its numbers. */
 import { EditsError } from "./edits.mjs";
@@ -155,6 +157,7 @@ export async function pull(store, body, now) {
         it.size = Math.round(num(r.size, 0, 1e15));
         if (r.name) it.name = str(r.name, 200);
         if (it.state !== "stopping") it.note = st === "searching" ? "Searching for peers…" : str(r.note, 120);
+        if (it.state === "done") { it.progress = 1; it.down = 0; it.up = 0; it.peers = 0; it.seeds = 0; it.eta = null; it.note = ""; }
         it.seenAt = now;
         changed = true;
       }
@@ -191,6 +194,6 @@ export function sampleList(now) {
   return { sample: true, app: { online: true, at: now - 2000 }, items: [
     it({ id: "dsample01", name: "Made-up film 1999 1080p", state: "downloading", progress: 0.42, down: 8400000, up: 310000, peers: 63, seeds: 41, eta: 540, size: 4200000000 }),
     it({ id: "dsample02", name: "Another made-up film", state: "sent", note: "Searching for peers…" }),
-    it({ id: "dsample03", name: "A finished made-up film", state: "seeding", progress: 1, up: 120000, peers: 4, seeds: 0, size: 1900000000 }),
+    it({ id: "dsample03", name: "A finished made-up film", state: "done", progress: 1, size: 1900000000 }),
   ] };
 }
