@@ -356,7 +356,18 @@ async function route(req, ctx) {
   if (sub === "setup" && req.method === "GET") {
     const [side, pages] = await Promise.all([banksSide(store()), B.readPages(store())]);
     /* 7 Dec 2026 (Accounts): each page read as an account group (styles, youtube; an old record = its family) */
-    return json(200, { families: side.families, groups: side.groups, presets: side.presets, pages: pages.map(B.pageRead), posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD });
+    /* 8 Dec 2026 (the bots' round 2): each account's day (slots, scheduled / live, approved vs needed, issues, last check) */
+    const uploads = await U.accountsNow(store(), now, pages).catch(() => null);
+    return json(200, { families: side.families, groups: side.groups, presets: side.presets, pages: pages.map(B.pageRead), posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD, uploads });
+  }
+  /* 8 Dec 2026: Accounts' "Mark fixed" on a bot's issue (anyone logged in), and the bot's screenshot of it */
+  if (sub === "issues/fix" && req.method === "POST") { const b = await readBody(req); try { return json(200, { ok: true, issue: await U.fixIssue(store(), now, { id: b && b.id, by: me.name, how: "marked fixed in Accounts" }) }); } catch (e) { if (e && e.name === "StaffError") throw new E.EditsError(e.message, 404, "not_found"); throw e; } }
+  const shotM = /^issues\/(i[a-z0-9]{4,20})\/shot$/.exec(sub);
+  if (shotM && req.method === "GET") {
+    const buf = await store().get(U.issueShotKey(shotM[1]), { type: "arrayBuffer" }).catch(() => null);
+    if (!buf) return json(404, { error: "No screenshot." });
+    const b = new Uint8Array(buf);
+    return new Response(b, { status: 200, headers: { "Content-Type": b[0] === 0x89 ? "image/png" : "image/jpeg", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
   }
   /* 7 Dec 2026 (Make rework): a group's low-stock line, set in Post */
   if (sub === "groups" && req.method === "POST") { admin(); return json(200, { ok: true, group: await B.saveGroupThreshold(store(), now, await readBody(req)) }); }

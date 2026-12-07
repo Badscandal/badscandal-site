@@ -238,7 +238,7 @@ test("Atlas is told about the optional steps; the tool list says them; the conne
   assert.match(tools, /\["Atlas", "Atlas: two release steps are off unless Luke switched them on for that song in the release form: video_pitch/);
   assert.match(tools, /never a visualiser/);
   /* 29 Nov 2026 (Home): it was 1.23.0 here; fans left the connector and Needs you items carry their group (1.24.0) */
-  assert.equal(SERVER.version, "1.27.0"); /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */ /* 29 Nov 2026 (Songs): mark_released and the released state moved it from 1.24.0 */
+  assert.equal(SERVER.version, "1.28.0"); /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */ /* 29 Nov 2026 (Songs): mark_released and the released state moved it from 1.24.0 */
   /* the planning sentence keeps to the steps every song has */
   assert.ok(!/video|this is/i.test(L.stepsSummary(S.releaseStepsOut()).replace("song page and video", "")), L.stepsSummary(S.releaseStepsOut()));
 });

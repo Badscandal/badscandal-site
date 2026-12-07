@@ -2280,6 +2280,45 @@
     return h;
   }
   function famLabelOf(k) { var f = ((state.setup && state.setup.families) || []).filter(function (x) { return x.key === k; })[0]; return f ? f.label : ""; }
+  /* 8 Dec 2026 (the bots' round 2): per account its day (GET setup's uploads, uploads.mjs accountStatus): one line
+     ("Today 3/4 up (2 scheduled, 1 live), next slot 17:00. Tomorrow 0/4.", tapping it lists the slots and links), the
+     approved count against what is needed through tomorrow, posted vs seen live, the bot's issues with Mark fixed, and
+     when the bot last checked it. Green 4/4, amber while slots are open and edits wait, red when nothing is approved. */
+  var SLOT_WORD = { open: "open", reserved: "reserved", scheduled: "scheduled", live: "live" };
+  function upLines(p) {
+    var U = state.setup && state.setup.uploads, all = U && U.pages && U.pages[p.id];
+    if (!all) return "";
+    var h = "";
+    PLATS.forEach(function (x) {
+      var st = all[x[0]];
+      if (!st) return;
+      var tone = { ok: "s-ok", warn: "s-warn", bad: "s-bad", neu: "s-neu" }[st.tone] || "s-neu", line = esc(x[1]) + ": " + esc(st.text);
+      var slots = [].concat(st.today ? st.today.slots.map(function (o) { return ["Today", o]; }) : [], st.tomorrow ? st.tomorrow.slots.map(function (o) { return ["Tomorrow", o]; }) : []);
+      h += slots.length ? '<details class="fold fmup"><summary><i class="fmhd ' + tone + '" aria-hidden="true"></i>' + line + "</summary><ul class=\"edrows\">" + slots.map(function (q) {
+        var o = q[1];
+        return "<li><span>" + q[0] + " " + esc(o.time) + "</span><b>" + (o.url && /^https:\/\//.test(o.url) ? '<a href="' + esc(o.url) + '" target="_blank" rel="noopener">' + esc(SLOT_WORD[o.state] || o.state) + "</a>" : esc(SLOT_WORD[o.state] || o.state)) +
+          (o.link === "not_found" ? " · link didn't open" : "") + (o.originalSound ? " · original sound" : "") + "</b></li>";
+      }).join("") + "</ul></details>" : '<p class="dmeta fmup"><i class="fmhd ' + tone + '" aria-hidden="true"></i>' + line + "</p>";
+      if (st.shortText && st.need) h += '<p class="dmeta fmshortln ' + ({ bad: "s-bad", warn: "s-warn" }[st.shortTone] || "") + '">' + esc(st.shortText) + "</p>";
+      if (st.unseen) h += '<p class="dmeta s-warn">' + esc(x[1]) + ": " + esc(plural(st.posted, "post", "posts")) + " logged today, " + esc(st.seen_live) + " seen live</p>";
+      (st.issues || []).forEach(function (i) {
+        h += '<div class="fmissue t-' + esc(i.tone) + '"><p><b>' + esc(x[1]) + ": " + esc(i.label) + "</b> · " + esc(i.by) + (i.times > 1 ? " · " + esc(i.times) + " times" : "") + "</p><p class=\"edsmall\">" + esc(i.note) +
+          (i.tone === "bad" ? " Uploads here are paused." : " Clears after the next good upload.") + "</p><div class=\"edacts\">" +
+          (i.shot ? '<a class="copybtn" href="/api/edits/issues/' + esc(i.id) + '/shot" target="_blank" rel="noopener">Screenshot</a>' : "") +
+          '<button type="button" class="copybtn" data-issuefix="' + esc(i.id) + '">Mark fixed</button></div>' + (state.issueErr && state.issueErr.id === i.id ? '<p class="ferr">' + esc(state.issueErr.text) + "</p>" : "") + "</div>";
+      });
+    });
+    var ck = U.checked && U.checked[p.id];
+    if (ck) h += '<p class="edsmall">Last checked by the bots: ' + PLATS.filter(function (x) { return ck[x[0]]; }).map(function (x) { return esc(x[1]) + " " + esc(when(new Date(ck[x[0]]).toISOString())); }).join(" · ") + "</p>";
+    return h;
+  }
+  function fixIssue(id) {
+    state.issueErr = null;
+    post("issues/fix", { id: id }).then(function (res) {
+      if (res && res.s === 200) { state.setup = null; loadSetup(); return; }
+      state.issueErr = { id: id, text: (res && res.j && res.j.error) || "Couldn't mark it fixed. Try again." }; drawMain();
+    }, function () { state.issueErr = { id: id, text: "No connection. Try again." }; drawMain(); });
+  }
   function pageRowHtml(r) {
     if (r.kind === "page" && state.pf && state.pf.id === r.page.id) return pageFormHtml(state.setup);
     if (r.kind === "recorded" && state.af && state.af.id === r.account.id) return accFormHtml();
@@ -2287,7 +2326,7 @@
     var pill = { ok: "s-ok", bad: "s-bad", warn: "s-warn", warm: "s-neu", neu: "s-neu" }[r.tone];
     /* 6 Dec 2026 (Pages fix round): the type moved to the meta line, so the pill stays beside the name on a phone */
     return '<article class="fmpage t-' + r.tone + flash + '" id="pg-' + key.replace(/[^a-zA-Z0-9_-]/g, "_") + '"><p class="fmpgh"><b>' + esc(r.title) + "</b>" + '<span class="fmpill ' + pill + '">' + esc(r.pill) + "</span></p>" +
-      '<p class="fmchips">' + rowChips(r) + "</p>" + rowMeta(r) +
+      '<p class="fmchips">' + rowChips(r) + "</p>" + rowMeta(r) + (r.kind === "page" ? upLines(r.page) : "") +
       '<div class="edacts"><button type="button" class="copybtn" data-pgopen="' + key + '" aria-expanded="' + open + '">' + (open ? "Hide details" : "Details") + '</button><button type="button" class="copybtn" data-pgedit="' + key + '">Edit</button></div>' +
       (open ? detailsHtml(r) : "") + "</article>";
   }
@@ -3035,7 +3074,7 @@
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-suedit],[data-suretire],[data-suretireyes],[data-suretireno],[data-suback],[data-sucancel],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
-      "[data-soyes],[data-ppick],[data-pgopen],[data-pgedit],[data-pgadd],[data-pgaddmode],[data-pgpost],[data-pgpostno],[data-pggive],[data-accretire],[data-accretireyes],[data-accretireno],[data-accback]");
+      "[data-soyes],[data-ppick],[data-pgopen],[data-pgedit],[data-pgadd],[data-pgaddmode],[data-pgpost],[data-pgpostno],[data-pggive],[data-issuefix],[data-accretire],[data-accretireyes],[data-accretireno],[data-accback]");
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area, a Post part */
     if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || "", t.getAttribute("data-fto") || ""); return; }
@@ -3064,6 +3103,7 @@
     if (t.hasAttribute("data-pmarkyes")) { markPosted(t.getAttribute("data-pmarkyes")); return; }
     /* 6 Dec 2026 (Pages round): the Pages list and the Styles cards */
     if (t.hasAttribute("data-pgopen")) { var ok = t.getAttribute("data-pgopen"); state.pgOpen[ok] = !state.pgOpen[ok]; if (!state.pgOpen[ok] && state.rp && state.rp.key === ok) state.rp = null; drawMain(); return; }
+    if (t.hasAttribute("data-issuefix")) { fixIssue(t.getAttribute("data-issuefix")); return; }
     if (t.hasAttribute("data-pgedit")) {
       var gk = t.getAttribute("data-pgedit"), gid = gk.slice(2), su2 = state.setup || {}, dd = wsData();
       state.suMsg = null; state.suErr = ""; state.suArm = ""; state.adding = ""; state.sf = null; state.pf = null; state.af = null;

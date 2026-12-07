@@ -60,6 +60,7 @@ import { pingNames } from "../lib/desk-push.mjs";
 import * as S from "../lib/staff.mjs";
 import * as P from "../lib/profile-images.mjs";
 import * as W from "../lib/workspaces.mjs";
+import * as U from "../lib/uploads.mjs";
 import * as B from "../lib/banks.mjs";
 import { sampleLow, sampleRed } from "../lib/edits-sample.mjs";
 import { sampleBoard, sampleReleases, sampleSightings } from "../lib/staff-sample.mjs";
@@ -169,7 +170,7 @@ async function mcp(req, context) {
   if (b.bad) { await note(context, req, 400, who, "", "the body was not JSON"); return json(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error: the body is not JSON" } }); }
   const st = stores(context), now = Date.now();
   const headers = Object.fromEntries([...req.headers].map(([k, v]) => [k.toLowerCase(), v]));
-  const ctx = { store: st.desk, now, role, hq: hqLoader(st), ig: () => igStore(context), edits: st.edits, linkSecret: artSecret() };
+  const ctx = { store: st.desk, now, role, hq: hqLoader(st), ig: () => igStore(context), edits: st.edits, linkSecret: artSecret(), fetchLink: (u, o) => fetch(u, o) };
   /* batch 5: /mcp/<bot> (or /mcp?bot=<bot>) = that bot's own tools and instruction lines; a call there
      without `bot` is that bot's, and another bot's name is refused. /mcp, a name not on the team, and
      Claude's key keep the whole list. */
@@ -323,8 +324,9 @@ async function api(req, context, path) {
       const st = stores(context);
       const v = await W.view(st.desk, now, ws);
       if (ws === "farm") {
-        const [lowL, redL] = await Promise.all([B.lowStock(st.edits()).catch(() => []), B.redLines(st.edits(), now).catch(() => [])]);
-        v.needs = [...(v.needs || []), ...lowL, ...redL];
+        /* 8 Dec 2026 (the bots' round 2): accounts short of approved edits through tomorrow, and the accounts' open issues */
+        const [lowL, redL, upL] = await Promise.all([B.lowStock(st.edits()).catch(() => []), B.redLines(st.edits(), now).catch(() => []), U.farmLines(st.edits(), now).catch(() => [])]);
+        v.needs = [...(v.needs || []), ...lowL, ...redL, ...upL];
         v.auto = W.farmNeeds(v.auto, v.needs);
       }
       return json(200, v);
