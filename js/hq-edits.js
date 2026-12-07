@@ -302,7 +302,7 @@
     stopVideos();
     body.innerHTML = '<div id="edTop">' + topHtml() + '</div><div id="edMain" class="fm-' + esc(state.sub) + '">' + mainHtml() + "</div>" +
       '<p class="edlive" id="edLive" aria-live="polite"></p>';
-    if (state.sub === "review") watchVideos(body);
+    if (state.sub === "review") { adopt(body); watchVideos(body); }
     if (state.sub === "make") estimate();
     if (state.sub === "review" || state.sub === "pages") { var W = window.HQWorkspace; if (W && W.redraw) W.redraw(); }
     navMark();
@@ -491,7 +491,8 @@
   }
   function card(it) {
     var vid = it.preview && it.preview.id
-      ? '<video muted loop playsinline preload="none" data-src="' + esc("/api/edits/preview/" + it.preview.id) + '" data-eid="' + esc(it.id) + '"></video><span class="edsound" aria-hidden="true">' + (state.sound === it.id ? "Sound on" : "Muted") + "</span>"
+      /* 8 Dec 2026 (preview speed): + the Mac's first frame as the poster (shown the moment the list lands), + Full screen */
+      ? '<video muted loop playsinline preload="none" data-src="' + esc("/api/edits/preview/" + it.preview.id) + '" data-eid="' + esc(it.id) + '"' + (posterOf(it) ? ' poster="' + esc(posterOf(it)) + '"' : "") + '></video><span class="edsound" aria-hidden="true">' + (state.sound === it.id ? "Sound on" : "Muted") + "</span>" + fullBtn(it.id, "review")
       : '<div class="edblank">' + (sample() ? "Sample: no video" : "Preview not made") + "</div>";
     return '<article class="' + cardClass(it) + '" id="ed-' + esc(it.id) + '"><div class="edvid" data-etap="' + esc(it.id) + '">' + vid + "</div>" +
       /* 6 Dec 2026 (UI overhaul, review R2): the style pill and the song stay in view; how it was made (font, grade,
@@ -1458,7 +1459,8 @@
   }
   function postCard(it) {
     var id = esc(it.id);
-    var vid = it.preview && !sample() ? '<video controls playsinline preload="none" src="' + esc(api("posts/" + encodeURIComponent(it.id) + "/preview")) + '"></video>' : '<div class="edblank">' + (sample() ? "Sample: no video" : "No preview") + "</div>";
+    /* 8 Dec 2026: + Full screen (with the app's buttons over it) */
+    var vid = it.preview && !sample() ? '<video controls playsinline preload="none" src="' + esc(api("posts/" + encodeURIComponent(it.id) + "/preview")) + '"></video>' + fullBtn(it.id, "post") : '<div class="edblank">' + (sample() ? "Sample: no video" : "No preview") + "</div>";
     return '<article class="edcard edpost" id="post-' + id + '"><div class="edvid">' + vid + "</div>" +
       /* 6 Dec 2026 (Social Farm UI overhaul, review P1): the song and when it was ready stay in view; the file name,
          size and how it was made are behind Details */
@@ -2509,27 +2511,115 @@
     });
   }
 
-  /* ---------- videos: play what's on screen, muted; tap for sound ---------- */
+  /* ---------- videos: play what's on screen, muted; tap for sound ----------
+     8 Dec 2026 (Luke: "let's try to get all the previews to load quicker"). Measured on a throttled phone bench (4G:
+     9 Mbps, 150 ms; docs/HANDOFF.md has the numbers): every card on screen started its whole preview at the same time
+     (1.5 to 3.4 MB each), so the first card's first frame waited behind the others; a card was black until its video
+     came in; and on Safari every redraw (Make and back, a genre chip) built new <video>s that fetched everything again.
+     Now:
+       · a card shows its poster (the Mac's first frame, it.poster) the moment the list lands;
+       · the previews start ONE AT A TIME: the cards on screen first, top to bottom, the next one when the one before
+         has its first frame (or after VQ_WAIT_MS); then, once every card on screen can play on, the first card below
+         the screen is started (preload metadata), so a scroll starts at once; nothing further down is asked for;
+       · a <video> that has started is kept (up to POOL_MAX, by its address) and put back into its card when the list
+         is drawn again: what it has loaded is never fetched twice. */
+  var POOL_MAX = 12, VQ_WAIT_MS = 2500;
+  var pool = {}, poolOrder = [], vqBusy = null, vqTimer = 0;
+  function posterOf(it) { var p = it && it.poster; return typeof p === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p) ? p : ""; }
+  function inPage(el) { var de = document.documentElement; return !!(el && de && de.contains && de.contains(el)); }
+  function vUrl(v) { return (v && v.getAttribute && v.getAttribute("data-src")) || ""; }
+  function keep(v) {
+    var u = vUrl(v);
+    if (!u) return;
+    pool[u] = v;
+    poolOrder = poolOrder.filter(function (x) { return x !== u; });
+    poolOrder.push(u);
+    while (poolOrder.length > POOL_MAX) {
+      var old = poolOrder.shift(), ov = pool[old];
+      delete pool[old];
+      /* one no longer on the page lets its bytes go */
+      if (ov && !inPage(ov)) { try { ov.removeAttribute("src"); ov.load(); } catch (e) {} }
+    }
+  }
+  /* the list was drawn again: each card gets back the <video> it had (same address), with what it has loaded */
+  function adopt(root) {
+    if (!root || !root.querySelectorAll) return;
+    [].forEach.call(root.querySelectorAll("video[data-src]"), function (v) {
+      var kept = pool[vUrl(v)];
+      if (!kept || kept === v || !v.parentNode || (reel && reel.v === kept)) return;
+      kept.muted = state.sound !== kept.getAttribute("data-eid");
+      if (v.getAttribute("poster") && !kept.getAttribute("poster")) kept.setAttribute("poster", v.getAttribute("poster"));
+      v.parentNode.replaceChild(kept, v);
+    });
+  }
+  function reduceMotion() { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+  function playCard(v) {
+    if (reel || (reduceMotion() && state.sound !== v.getAttribute("data-eid"))) return;
+    var p = v.play(); if (p && p.catch) p.catch(function () {});
+  }
+  function startVideo(v, how) {
+    if (!v.getAttribute("src")) { v.preload = how; v.src = vUrl(v); }
+    else if (how === "auto" && v.preload !== "auto") v.preload = "auto";
+    keep(v);
+  }
+  /* the next preview to start: the first card on screen without one, else the first card below the last one on screen
+     (its first bytes only). One at a time. */
+  /* which one next: {v, how} / "wait" (the next card waits for the ones on screen) / null (nothing to start) */
+  function vqPick(vids) {
+    var next = null, last = -1;
+    for (var i = 0; i < vids.length; i++) {
+      if (!vids[i].__vis) continue;
+      last = i;
+      if (!next && (!vids[i].getAttribute("src") || vids[i].preload !== "auto")) next = vids[i];
+    }
+    if (next) return { v: next, how: "auto" };
+    if (last < 0 || !vids[last + 1] || vids[last + 1].getAttribute("src")) return null;
+    /* the next card waits until every card on screen can play on (it never takes their bandwidth) */
+    if (vids.some(function (x) { return x.__vis && (x.readyState || 0) < 3 && !x.error; })) return "wait";
+    return { v: vids[last + 1], how: "metadata" };
+  }
+  function vqPump() {
+    if (vqBusy && inPage(vqBusy) && (vqBusy.readyState || 0) < 2 && !vqBusy.error) return;
+    vqBusy = null; clearTimeout(vqTimer);
+    var body = $("editsBody");
+    if (!shown() || reel || !body) return;
+    var pick = vqPick([].slice.call(body.querySelectorAll("video[data-src]")));
+    if (pick === "wait") { vqTimer = setTimeout(vqPump, 800); return; }
+    if (!pick) return;
+    var next = pick.v, how = pick.how;
+    var v = next, wasLoaded = (v.readyState || 0) >= 2;
+    startVideo(v, how);
+    if (how === "auto") playCard(v);
+    if (wasLoaded) { vqPump(); return; }
+    vqBusy = v;
+    var done = function () {
+      v.removeEventListener("loadeddata", done); v.removeEventListener("loadedmetadata", done); v.removeEventListener("error", done);
+      if (vqBusy === v) { vqBusy = null; clearTimeout(vqTimer); vqPump(); }
+    };
+    v.addEventListener(how === "auto" ? "loadeddata" : "loadedmetadata", done);
+    v.addEventListener("error", done);
+    vqTimer = setTimeout(done, VQ_WAIT_MS);
+  }
   function stopVideos() {
     if (observer) { observer.disconnect(); observer = null; }
-    [].forEach.call(document.querySelectorAll("#editsBody video"), function (v) { try { v.pause(); } catch (e) {} });
+    vqBusy = null; clearTimeout(vqTimer);
+    [].forEach.call(document.querySelectorAll("#editsBody video"), function (v) { v.__vis = false; try { v.pause(); } catch (e) {} });
   }
   function watchVideos(root) {
     var vids = root.querySelectorAll("video[data-src]");
     if (!vids.length) return;
-    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     /* 30 Nov 2026 (speed): a preview is fetched ONLY when its card is on screen and the Edits side is the one
        shown (the videos carry preload="none" and their address in data-src until then). A browser that cannot
-       say what is on screen used to fetch every preview at once: now it fetches none until one is tapped. */
+       say what is on screen fetches none until one is tapped. */
     if (!("IntersectionObserver" in window)) return;
     observer = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
         var v = en.target;
-        if (en.isIntersecting && en.intersectionRatio >= 0.5 && shown()) {
-          if (!v.getAttribute("src")) v.src = v.getAttribute("data-src");
-          if (!reduce || state.sound === v.getAttribute("data-eid")) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
-        } else { try { v.pause(); } catch (e) {} }
+        v.__vis = en.isIntersecting && en.intersectionRatio >= 0.5 && shown();
+        if (v.__vis) { if (v.getAttribute("src") && v.preload === "auto") playCard(v); }
+        else { try { v.pause(); } catch (e) {} }
       });
+      vqPump();
     }, { threshold: [0, 0.5] });
     [].forEach.call(vids, function (v) { observer.observe(v); });
   }
@@ -2540,9 +2630,297 @@
       v.muted = !on;
       var tag = v.parentNode.querySelector(".edsound");
       if (tag) tag.textContent = on ? "Sound on" : "Muted";
-      if (on) { if (!v.getAttribute("src")) v.src = v.getAttribute("data-src"); v.currentTime = 0; var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+      if (on) { startVideo(v, "auto"); v.currentTime = 0; var p = v.play(); if (p && p.catch) p.catch(function () {}); }
     });
   }
+
+  /* ---------- Full screen, with the app's buttons over it (8 Dec 2026) ----------
+     Luke: "an option to view the preview in review at full screen with a tiktok and instagram layover". The Full screen
+     button on a Review card (and on a Post › Ready card) opens the edit filling the phone (9:16; on a computer a phone-
+     sized frame on a dark backdrop), playing with sound. A switch at the top: TikTok | Instagram | None (kept on this
+     device, REEL_KEY). TikTok and Instagram draw that app's buttons over the video where the app puts them (measured from
+     Luke's screenshots: the top tabs, the column of buttons on the right with counts, the name and caption bottom left,
+     Follow / the red +, Instagram's progress line, the bar at the bottom) so the words burnt into the edit can be checked
+     against what the app covers. The icons are drawn here (no app logos or files). The name is the account group's
+     handle for that app when a group handles the edit's style (Accounts), else "yourpage"; the caption is the edit's
+     post caption, else its on-screen line, else its song. None of the drawing takes a tap (pointer-events: none).
+     Tap: pause / play (paused shows the controls: ✕, the switch, sound, and on Review the edit's place, Approve, Reject).
+     Swipe up: the next edit on screen in Review. Swipe down: the one before (on the first, or in Ready: closes). Esc or
+     ✕ closes; ↑ ↓ space and M on a keyboard. Approve takes two taps (it says "Tap again to approve"); Reject closes and
+     opens the card's "Why?" box, the same as the card's own buttons (they are what the controls press). */
+  var REEL_KEY = "bs_hq_reel_app", REEL_APPS = [["tiktok", "TikTok"], ["instagram", "Instagram"], ["none", "None"]];
+  var reel = null;
+  function reelApp() { var a = ""; try { a = localStorage.getItem(REEL_KEY) || ""; } catch (e) {} return /^(tiktok|instagram|none)$/.test(a) ? a : "tiktok"; }
+  function fullBtn(id, where) {
+    return '<button type="button" class="edfull" data-efull="' + esc(id) + '" data-efullin="' + esc(where) + '" aria-label="Full screen">' +
+      '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+  }
+  /* the group's handle on that app for an edit of this group (Accounts), else a made-up one */
+  function reelHandle(group, app) {
+    var pages = (state.setup && state.setup.pages) || (state.posts && state.posts.pages) || [];
+    var pg = group ? pages.filter(function (p) { return p && !p.retired && stylesOfPg(p).indexOf(group) >= 0 && p[app]; })[0] : null;
+    return pg ? String(pg[app]).replace(/^@+/, "") : "yourpage";
+  }
+  function reelItemOf(it, where) {
+    var r = (it && it.recipe) || {}, hook = r.hook && r.hook.text ? String(r.hook.text).replace(/^[“"]+|[”"]+$/g, "") : "";
+    var group = it.group || groupKeyOfStyle(r.style) || groupKeyOfStyle(it.style) || "";
+    var url = where === "post" ? api("posts/" + encodeURIComponent(it.id) + "/preview") : it.preview && it.preview.id ? "/api/edits/preview/" + it.preview.id : "";
+    return { id: it.id, where: where, url: url, poster: posterOf(it), group: group, wide: (r.style || it.style) === "movie-flow",
+      caption: String(r.post || it.post || hook || it.line || (r.song ? songTitle(r.song) : "") || "").replace(/\s+/g, " ").trim(),
+      line: where === "post" ? String(it.title || songTitle(it.song) || "") : cardLine(it).head };
+  }
+  function reelList(where, id) {
+    if (where === "post") {
+      var all = ((state.posts && state.posts.items) || []).concat((state.posts && state.posts.taken) || []);
+      var one = all.filter(function (x) { return x.id === id; })[0];
+      return one ? [reelItemOf(one, "post")] : [];
+    }
+    var list = onScreen();
+    if (!list.some(function (x) { return x.id === id; })) list = (Array.isArray(state.review) ? state.review : []).filter(function (x) { return x.id === id; });
+    return list.filter(function (x) { return x.preview && x.preview.id; }).map(function (x) { return reelItemOf(x, "review"); });
+  }
+  /* made-up counts, the same every time for the same edit */
+  function reelCounts(id) {
+    var h = 2166136261;
+    for (var i = 0; i < String(id).length; i++) { h ^= String(id).charCodeAt(i); h = Math.imul ? Math.imul(h, 16777619) >>> 0 : (h * 16777619) >>> 0; }
+    var r = function (lo, hi) { h = (h * 1103515245 + 12345) >>> 0; return lo + (h % (hi - lo)); };
+    var likes = r(800, 98000);
+    return { likes: likes, comments: r(40, Math.max(60, Math.round(likes / 60))), saves: r(30, Math.max(50, Math.round(likes / 12))), shares: r(20, Math.max(40, Math.round(likes / 9))), reposts: r(60, Math.max(80, Math.round(likes / 14))) };
+  }
+  function kfmt(n, comma) {
+    if (n >= 1e6) return (Math.round(n / 1e5) / 10) + "M";
+    if (n >= 1e4) return (Math.round(n / 100) / 10) + "K";
+    return comma && n >= 1000 ? Math.floor(n / 1000) + "," + String(n % 1000 + 1000).slice(1) : String(n);
+  }
+  /* the icons, drawn here in each app's manner (outline for Instagram, filled for TikTok) */
+  var RI = {
+    ttHeart: '<path d="M16 28.5S3 20.6 3 11.6C3 7.4 6.2 4.5 10 4.5c2.6 0 4.7 1.4 6 3.4 1.3-2 3.4-3.4 6-3.4 3.8 0 7 2.9 7 7.1 0 9-13 16.9-13 16.9z" fill="#fff"/>',
+    ttComment: '<path d="M16 4C8.8 4 3 9 3 15.2c0 3.2 1.6 6.1 4.2 8.1L6.4 28.3l5.6-2.6c1.3.3 2.6.5 4 .5 7.2 0 13-5 13-11.1S23.2 4 16 4z" fill="#fff"/><circle cx="10.5" cy="15.3" r="1.9" fill="#8a8a8a"/><circle cx="16" cy="15.3" r="1.9" fill="#8a8a8a"/><circle cx="21.5" cy="15.3" r="1.9" fill="#8a8a8a"/>',
+    ttSave: '<path d="M8 3.5h16c1.1 0 2 .9 2 2v23l-10-6.6L6 28.5v-23c0-1.1.9-2 2-2z" fill="#fff"/>',
+    ttShare: '<path d="M18.5 4.5L30 15.3 18.5 26v-6.2C10.6 19.8 6.3 22.6 3 28c.8-8.4 5.5-15.3 15.5-16.4V4.5z" fill="#fff"/>',
+    ttSearch: '<circle cx="14" cy="14" r="9" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M21 21l6.5 6.5" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>',
+    ttLive: '<rect x="3" y="8" width="26" height="19" rx="4" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M11 3.5l5 4.5 5-4.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><text x="16" y="21.6" text-anchor="middle" font-size="8.6" font-weight="800" fill="#fff" font-family="-apple-system,Helvetica,Arial,sans-serif">LIVE</text>',
+    ttHome: '<path d="M5 13.5L16 5l11 8.5V27a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 27z" fill="#fff"/><rect x="14.4" y="18" width="3.2" height="6" rx="1.2" fill="#000"/>',
+    ttInbox: '<path d="M6 6h20a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-8l-5 4v-4H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M10 13.5h12M10 18h7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>',
+    ttProfile: '<circle cx="16" cy="11" r="5.5" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M5.5 28c.8-5.6 5.3-8.5 10.5-8.5s9.7 2.9 10.5 8.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>',
+    igHeart: '<path d="M16 27.5S3.5 20 3.5 11.8C3.5 7.7 6.6 5 10.2 5c2.5 0 4.6 1.3 5.8 3.3C17.2 6.3 19.3 5 21.8 5c3.6 0 6.7 2.7 6.7 6.8C28.5 20 16 27.5 16 27.5z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>',
+    igComment: '<path d="M27.3 22.4A12 12 0 1 0 23 26.6l5.5 1.4z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>',
+    igRepost: '<path d="M7 14.5v-2A4.5 4.5 0 0 1 11.5 8H25M21 4l4 4-4 4M25 17.5v2a4.5 4.5 0 0 1-4.5 4.5H7M11 28l-4-4 4-4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    igSend: '<path d="M28.5 4.5L3.8 11.6l9.7 5.1 5 9.8z M13.5 16.7l15-12.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>',
+    igMore: '<path d="M6 12.5h20M10 19.5h12" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>',
+    igPlus: '<path d="M16 5v22M5 16h22" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>',
+    igFilter: '<path d="M4 10h8M20 10h8M4 22h12M24 22h4" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M16 15s-4.5-2.8-4.5-5.7c0-1.6 1.2-2.8 2.6-2.8.8 0 1.5.4 1.9 1 .4-.6 1.1-1 1.9-1 1.4 0 2.6 1.2 2.6 2.8 0 2.9-4.5 5.7-4.5 5.7zM20 27s-4.5-2.8-4.5-5.7c0-1.6 1.2-2.8 2.6-2.8.8 0 1.5.4 1.9 1 .4-.6 1.1-1 1.9-1 1.4 0 2.6 1.2 2.6 2.8C24.5 24.2 20 27 20 27z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>',
+    igHome: '<path d="M5 14L16 5l11 9v12.5a1.5 1.5 0 0 1-1.5 1.5H20v-8h-8v8H6.5A1.5 1.5 0 0 1 5 26.5z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>',
+    igReels: '<rect x="4" y="4" width="24" height="24" rx="6" fill="#fff"/><path d="M13 11.2v9.6l8-4.8z" fill="#000"/>',
+    igSearch: '<circle cx="14" cy="14" r="9.5" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M21.2 21.2l6.3 6.3" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>',
+    chev: '<path d="M9 13l7 7 7-7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
+  };
+  function ico(name, cls) { return '<svg class="' + (cls || "") + '" viewBox="0 0 32 32" aria-hidden="true">' + RI[name] + "</svg>"; }
+  function avatarHtml(cls, handle) { return '<span class="' + cls + '"><span>' + esc(String(handle || "y").charAt(0).toUpperCase()) + "</span></span>"; }
+  /* TikTok's "For You" screen and Instagram's Reels screen, over the video. Words only, no taps. */
+  function reelChrome(app, it) {
+    if (app === "none") return "";
+    var c = reelCounts(it.id), handle = reelHandle(it.group, app), cap = it.caption;
+    if (app === "tiktok") {
+      return '<div class="rc rc-tt" aria-hidden="true">' +
+        '<div class="tt-top">' + ico("ttLive", "tt-live") + '<span class="tt-tab">Community</span><span class="tt-tab">Following</span><span class="tt-tab on">For You</span>' + ico("ttSearch", "tt-search") + "</div>" +
+        '<div class="tt-rail"><div class="tt-av">' + avatarHtml("tt-avc", handle) + '<span class="tt-plus">+</span></div>' +
+          '<div class="tt-act">' + ico("ttHeart") + "<b>" + kfmt(c.likes, true) + '</b></div><div class="tt-act">' + ico("ttComment") + "<b>" + kfmt(c.comments, true) + "</b></div>" +
+          '<div class="tt-act">' + ico("ttSave") + "<b>" + kfmt(c.saves, true) + '</b></div><div class="tt-act">' + ico("ttShare") + "<b>" + kfmt(c.shares, true) + "</b></div>" +
+          '<div class="tt-disc"><span></span></div></div>' +
+        '<div class="tt-meta"><p class="tt-name">' + esc(handle) + "</p>" + (cap ? '<p class="tt-cap"><span>' + esc(cap) + "</span></p>" : "") + "</div>" +
+        '<div class="tt-nav"><span class="tt-ni on">' + ico("ttHome") + "<i>Home</i></span><span class=\"tt-ni\">" + avatarHtml("tt-fr", "f") + "<i>Friends</i></span>" +
+          '<span class="tt-ni"><span class="tt-new"><b></b></span></span><span class="tt-ni">' + ico("ttInbox") + "<i>Inbox</i></span><span class=\"tt-ni\">" + ico("ttProfile") + "<i>Profile</i></span></div>" +
+        "</div>";
+    }
+    return '<div class="rc rc-ig" aria-hidden="true">' +
+      '<div class="ig-top">' + ico("igPlus", "ig-plus") + '<span class="ig-tabs"><b>Reels' + ico("chev", "ig-chev") + "</b><span>Friends</span></span>" + ico("igFilter", "ig-filter") + "</div>" +
+      '<div class="ig-rail"><div class="ig-act">' + ico("igHeart") + "<b>" + kfmt(c.likes) + '</b></div><div class="ig-act">' + ico("igComment") + "<b>" + kfmt(c.comments, true) + "</b></div>" +
+        '<div class="ig-act">' + ico("igRepost") + "<b>" + kfmt(c.reposts, true) + '</b></div><div class="ig-act">' + ico("igSend") + "<b>" + kfmt(c.shares, true) + "</b></div>" +
+        '<div class="ig-act ig-more">' + ico("igMore") + '</div><span class="ig-audio">' + avatarHtml("ig-audioin", handle) + "</span></div>" +
+      '<div class="ig-meta"><div class="ig-who">' + avatarHtml("ig-av", handle) + '<b class="ig-name">' + esc(handle) + '</b><span class="ig-follow">Follow</span></div>' +
+        (cap ? '<p class="ig-cap">' + esc(cap) + "</p>" : "") + '<div class="ig-prog"><i data-reelprog></i></div></div>' +
+      '<div class="ig-bar"><span class="ig-ni">' + ico("igHome") + '</span><span class="ig-ni on">' + ico("igReels") + '</span><span class="ig-ni">' + ico("igSend") + '</span><span class="ig-ni">' + ico("igSearch") + "</span><span class=\"ig-ni\">" + avatarHtml("ig-me", "m") + "</span></div>" +
+      "</div>";
+  }
+  function reelUiHtml() {
+    var R = reel, it = R.items[R.i], d = it.where === "review" ? state.decided[it.id] : null;
+    var h = '<div class="rui-top"><button type="button" class="rui-btn" data-reelclose aria-label="Close full screen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>' +
+      '<div class="rui-seg" role="radiogroup" aria-label="Show the app\'s buttons">' + REEL_APPS.map(function (a) {
+        return '<button type="button" role="radio" data-reelapp="' + a[0] + '" aria-checked="' + (R.app === a[0]) + '">' + a[1] + "</button>";
+      }).join("") + "</div>" +
+      '<button type="button" class="rui-btn" data-reelsound aria-label="' + (R.muted ? "Sound off: turn it on" : "Sound on: turn it off") + '">' + (R.muted
+        ? '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>') + "</button></div>";
+    h += '<div class="rui-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M8 5.5v13l10.5-6.5z" fill="#fff"/></svg></div>';
+    h += '<div class="rui-bottom"><div class="rui-row"><p class="rui-line">' + esc(it.line || "") + "</p>";
+    if (R.items.length > 1) h += '<div class="rui-nav"><button type="button" class="rui-btn" data-reelstep="-1" aria-label="The edit before"' + (R.i ? "" : " disabled") + '><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span>' + (R.i + 1) + " of " + R.items.length + '</span><button type="button" class="rui-btn" data-reelstep="1" aria-label="The next edit"' + (R.i < R.items.length - 1 ? "" : " disabled") + '><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
+    h += "</div>";
+    if (it.where === "review") {
+      if (d) h += '<p class="rui-done ' + (d.choice === "approve" ? "ok" : "no") + '" role="status">' + (d.choice === "approve" ? "✓ Approved" : "✗ Rejected") + "</p>";
+      else h += '<div class="rui-acts"><button type="button" class="rui-ok' + (R.arm === it.id ? " armed" : "") + '" data-reelok>' + (R.arm === it.id ? "Tap again to approve" : "Approve") + '</button><button type="button" class="rui-no" data-reelno>Reject</button></div>';
+    }
+    return h + "</div>";
+  }
+  function reelDraw() {
+    var R = reel; if (!R) return;
+    var it = R.items[R.i];
+    R.root.querySelector(".reel-chrome").innerHTML = reelChrome(R.app, it);
+    R.root.querySelector(".reel-ui").innerHTML = reelUiHtml();
+    R.phone.setAttribute("data-app", R.app);
+    R.phone.classList.toggle("wide", !!it.wide);
+    R.prog = R.root.querySelector("[data-reelprog]");
+  }
+  function reelUi(show) {
+    var R = reel; if (!R) return;
+    clearTimeout(R.hideT);
+    R.phone.classList.toggle("ui-on", !!show);
+    if (show && !R.v.paused) R.hideT = setTimeout(function () { if (reel === R && !R.v.paused) R.phone.classList.remove("ui-on"); }, 2600);
+  }
+  /* the edit's <video>: its card's own (with what it has loaded), else a new one */
+  function reelVideo(it) {
+    var v = it.url ? pool[it.url] : null;
+    if (!v && it.where === "review") { var card0 = $("ed-" + it.id); v = card0 ? card0.querySelector("video[data-src]") : null; }
+    if (v) {
+      if (v.parentNode) { v.__home = v.parentNode; v.__homeNext = v.nextSibling; }
+      if (!v.getAttribute("src")) { v.preload = "auto"; v.src = vUrl(v); }
+    } else {
+      v = document.createElement("video");
+      v.setAttribute("playsinline", ""); v.loop = true; v.preload = "auto";
+      if (it.poster) v.setAttribute("poster", it.poster);
+      if (it.where === "review") { v.setAttribute("data-src", it.url); v.setAttribute("data-eid", it.id); }
+      v.src = it.url;
+    }
+    if (it.where === "review") keep(v);
+    return v;
+  }
+  function reelRelease(v) {
+    if (!v) return;
+    try { v.pause(); } catch (e) {}
+    v.removeEventListener("play", reelState); v.removeEventListener("pause", reelState);
+    v.muted = state.sound !== v.getAttribute("data-eid");
+    var home = v.__home;
+    v.__home = null;
+    if (home && inPage(home) && !home.querySelector("video")) home.insertBefore(v, v.__homeNext && v.__homeNext.parentNode === home ? v.__homeNext : home.firstChild);
+    else if (v.parentNode) v.parentNode.removeChild(v);
+    if (!v.getAttribute("data-src")) { try { v.removeAttribute("src"); v.load(); } catch (e) {} }
+  }
+  function reelState() { var R = reel; if (!R) return; R.phone.classList.toggle("paused", R.v.paused); reelUi(R.v.paused); }
+  function reelShow(i, dir) {
+    var R = reel; if (!R) return;
+    if (R.v) reelRelease(R.v);
+    R.i = Math.max(0, Math.min(R.items.length - 1, i)); R.arm = "";
+    var it = R.items[R.i], v = reelVideo(it);
+    R.v = v;
+    v.muted = R.muted; v.loop = true;
+    R.stage.innerHTML = "";
+    R.stage.appendChild(v);
+    if (dir) { R.stage.classList.remove("in-up", "in-down"); void R.stage.offsetWidth; R.stage.classList.add(dir > 0 ? "in-up" : "in-down"); }
+    v.addEventListener("play", reelState); v.addEventListener("pause", reelState);
+    reelDraw();
+    try { v.currentTime = 0; } catch (e) {}
+    var p = v.play();
+    if (p && p.catch) p.catch(function () { if (reel === R && !R.muted) { R.muted = true; v.muted = true; reelDraw(); var q = v.play(); if (q && q.catch) q.catch(function () {}); } reelState(); });
+    reelState(); reelUi(true);
+  }
+  function reelTick() {
+    var R = reel; if (!R) return;
+    if (R.prog && R.v && R.v.duration) R.prog.style.transform = "scaleX(" + Math.min(1, R.v.currentTime / R.v.duration) + ")";
+    R.raf = requestAnimationFrame(reelTick);
+  }
+  function reelOpen(id, where, from) {
+    if (reel) reelClose();
+    var items = reelList(where, id), at = 0;
+    items.forEach(function (x, k) { if (x.id === id) at = k; });
+    if (!items.length || !items[at].url || !document.body) return;
+    stopVideos();
+    var root = document.createElement("div");
+    root.className = "reel";
+    root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Full screen preview");
+    root.innerHTML = '<div class="reel-phone"><div class="reel-status" aria-hidden="true"><b>9:41</b><svg viewBox="0 0 76 14" width="76" height="14"><rect x="0" y="9" width="3.4" height="4.5" rx="1" fill="#fff"/><rect x="5" y="6.5" width="3.4" height="7" rx="1" fill="#fff"/><rect x="10" y="4" width="3.4" height="9.5" rx="1" fill="#fff"/><rect x="15" y="1.5" width="3.4" height="12" rx="1" fill="#fff"/><path d="M24 5.2a10 10 0 0 1 14 0M26.6 8a6.2 6.2 0 0 1 8.8 0" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/><circle cx="31" cy="11.2" r="1.6" fill="#fff"/><rect x="45" y="1.5" width="25" height="11.5" rx="3.6" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/><rect x="47" y="3.5" width="17" height="7.5" rx="2" fill="#fff"/><path d="M71.8 5.5v3.6" stroke="rgba(255,255,255,.55)" stroke-width="1.6" stroke-linecap="round"/></svg></div><div class="reel-stage"></div><div class="reel-chrome"></div><div class="reel-ui"></div><div class="reel-home" aria-hidden="true"></div></div>';
+    document.body.appendChild(root);
+    reel = { root: root, phone: root.querySelector(".reel-phone"), stage: root.querySelector(".reel-stage"), items: items, i: at, app: reelApp(), muted: false, from: from || null, arm: "", v: null };
+    document.documentElement.classList.add("reel-open");
+    reelFit();
+    reelShow(at, 0);
+    reel.raf = requestAnimationFrame(reelTick);
+    var x = root.querySelector("[data-reelclose]"); if (x && x.focus) x.focus();
+  }
+  function reelClose() {
+    var R = reel; if (!R) return;
+    reel = null;
+    cancelAnimationFrame(R.raf); clearTimeout(R.hideT); clearTimeout(R.armT);
+    reelRelease(R.v);
+    if (R.root.parentNode) R.root.parentNode.removeChild(R.root);
+    document.documentElement.classList.remove("reel-open");
+    var body = $("editsBody");
+    if (body && state.sub === "review") { adopt(body); watchVideos(body); }
+    if (R.from && inPage(R.from) && R.from.focus) R.from.focus();
+    return R;
+  }
+  /* a computer: the 390 x 844 frame, scaled down to fit the window */
+  function reelFit() { var R = reel; if (R) R.root.style.setProperty("--reel-k", String(Math.min(1, (window.innerHeight - 40) / 864, (window.innerWidth - 40) / 410))); }
+  window.addEventListener("resize", reelFit);
+  function reelStep(dir) {
+    var R = reel; if (!R) return;
+    if (R.i + dir < 0) { if (dir < 0) reelClose(); return; }
+    if (R.i + dir > R.items.length - 1) { reelUi(true); return; }
+    tap(); reelShow(R.i + dir, dir);
+  }
+  function reelSetApp(app) {
+    var R = reel; if (!R || !/^(tiktok|instagram|none)$/.test(app)) return;
+    R.app = app; try { localStorage.setItem(REEL_KEY, app); } catch (e) {}
+    reelDraw(); reelUi(true);
+  }
+  function reelToggle() { var R = reel; if (!R) return; if (R.v.paused) { var p = R.v.play(); if (p && p.catch) p.catch(function () {}); } else R.v.pause(); }
+  /* Approve: the card's own Approve, on the second tap. Reject: closes and opens the card's "Why?" box. */
+  function reelDecide(choice) {
+    var R = reel; if (!R) return;
+    var it = R.items[R.i];
+    if (choice === "approve") {
+      if (R.arm !== it.id) { R.arm = it.id; clearTimeout(R.armT); R.armT = setTimeout(function () { if (reel === R && R.arm === it.id) { R.arm = ""; reelDraw(); } }, 3500); reelDraw(); reelUi(true); return; }
+      R.arm = ""; clearTimeout(R.armT);
+      var ok = document.querySelector('#editsBody [data-eok="' + it.id + '"]');
+      if (ok) ok.click();
+      reelDraw(); reelUi(true);
+      return;
+    }
+    reelClose();
+    var no = document.querySelector('#editsBody [data-eno="' + it.id + '"]');
+    if (no) { no.click(); var cardEl = $("ed-" + it.id); if (cardEl && cardEl.scrollIntoView) cardEl.scrollIntoView({ block: "center" }); }
+  }
+  /* taps and swipes on the full-screen view (the drawing takes none: pointer-events none in the CSS) */
+  document.addEventListener("click", function (ev) {
+    var fb = ev.target.closest && ev.target.closest("[data-efull]");
+    if (fb && fb.closest("#editsBody")) { ev.preventDefault(); ev.stopPropagation(); reelOpen(fb.getAttribute("data-efull"), fb.getAttribute("data-efullin") || "review", fb); return; }
+    var R = reel;
+    if (!R || !R.root.contains(ev.target)) return;
+    if (R.swiped) { R.swiped = false; return; }
+    var t = ev.target.closest("[data-reelclose],[data-reelapp],[data-reelsound],[data-reelstep],[data-reelok],[data-reelno]");
+    if (!t) { if (ev.target.closest(".reel-ui .rui-bottom,.reel-ui .rui-top")) return; reelToggle(); return; }
+    if (t.hasAttribute("data-reelclose")) { reelClose(); return; }
+    if (t.hasAttribute("data-reelapp")) { reelSetApp(t.getAttribute("data-reelapp")); return; }
+    if (t.hasAttribute("data-reelsound")) { R.muted = !R.muted; R.v.muted = R.muted; if (!R.muted && R.v.paused) reelToggle(); reelDraw(); reelUi(true); return; }
+    if (t.hasAttribute("data-reelstep")) { reelStep(Number(t.getAttribute("data-reelstep")) || 0); return; }
+    if (t.hasAttribute("data-reelok")) { reelDecide("approve"); return; }
+    if (t.hasAttribute("data-reelno")) { reelDecide("reject"); return; }
+  }, true);
+  document.addEventListener("pointerdown", function (ev) { var R = reel; if (!R || !R.root.contains(ev.target)) return; R.px = ev.clientX; R.py = ev.clientY; R.pt = Date.now(); R.swiped = false; }, true);
+  document.addEventListener("pointerup", function (ev) {
+    var R = reel; if (!R || R.py == null) return;
+    var dx = ev.clientX - R.px, dy = ev.clientY - R.py; R.py = null;
+    if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.3 && Date.now() - R.pt < 900) { R.swiped = true; setTimeout(function () { if (reel === R) R.swiped = false; }, 400); reelStep(dy < 0 ? 1 : -1); }
+  }, true);
+  document.addEventListener("keydown", function (ev) {
+    var R = reel; if (!R) return;
+    var k = ev.key || "";
+    if (k === "Escape") { ev.preventDefault(); reelClose(); return; }
+    if (ev.target && ev.target.closest && ev.target.closest(".reel button") && (k === " " || k === "Enter")) return;
+    if (k === "ArrowDown" || k === "PageDown") { ev.preventDefault(); reelStep(1); }
+    else if (k === "ArrowUp" || k === "PageUp") { ev.preventDefault(); reelStep(-1); }
+    else if (k === " " || k === "k") { ev.preventDefault(); reelToggle(); }
+    else if (k === "m" || k === "M") { R.muted = !R.muted; R.v.muted = R.muted; reelDraw(); reelUi(true); }
+  }, true);
 
   /* ---------- decisions ---------- */
   function showErr(id, text) {
@@ -3010,7 +3388,7 @@
   /* behind another tab or app: the videos stop. Back in front on Review: what is on screen plays again
      (30 Nov 2026: they used to stay stopped until the list was drawn again) */
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden) { stopVideos(); return; }
+    if (document.hidden) { stopVideos(); if (reel && reel.v) reel.v.pause(); return; }
     var body = $("editsBody");
     if (body && shown() && state.sub === "review" && !observer) watchVideos(body);
   });
@@ -3054,6 +3432,8 @@
     /* 5 Dec 2026 (hold until posted, warming up) */
     markPosted: markPosted, undoSaved: undoSaved, warmNote: warmNote, pageFromPage: pageFromPage,
     /* 6 Dec 2026 (Downloads), for tests/edits-downloads.test.mjs */
-    dlHtml: function (d) { if (d !== undefined) state.dl2 = d; return dlHtml(); }, dlCard: dlCard, sendDl: sendDl, dlEta: dlEta, dlBytes: dlBytes };
+    dlHtml: function (d) { if (d !== undefined) state.dl2 = d; return dlHtml(); }, dlCard: dlCard, sendDl: sendDl, dlEta: dlEta, dlBytes: dlBytes,
+    /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */
+    vqPick: vqPick, posterOf: posterOf, reelChrome: reelChrome, reelHandle: reelHandle, reelItemOf: reelItemOf, reelCounts: reelCounts, kfmt: kfmt, reelApp: reelApp, fullBtn: fullBtn };
   applyTab();
 })();

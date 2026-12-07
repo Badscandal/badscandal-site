@@ -11,7 +11,8 @@
                                        only before the Mac's poll lists "lyric" are 400s in a plain sentence
      GET  /api/edits/jobs              the newest 20 jobs
      GET  /api/edits/review            the edits in 1 Review, newest first, with their recipes
-     GET  /api/edits/preview/<fileId>  the 540 px preview, streamed with Range (only ids in the review list)
+     GET  /api/edits/preview/<fileId>  the 540 px preview, streamed with Range (only ids in the review list; Safari's
+                                       2-byte probe is answered without Drive, 8 Dec 2026)
      POST /api/edits/decide            { id, choice: approve|reject, note } (one decision per edit; a reject needs a typed note, 2 Dec 2026)
      POST /api/edits/undo              { id } (within 10 minutes)
      POST /api/edits/cancel            { job } (2 Dec 2026): waiting|queued|claimed|rendering -> cancelled; done/failed
@@ -112,6 +113,19 @@ import { reply } from "../lib/respond.mjs";
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...NO_STORE } });
 const TITLES = Object.fromEntries(SONGS.map((s) => [s.slug, s.title]));
+
+/* A preview's bytes start..end from Drive, or (8 Dec 2026, preview speed) Safari's opening probe answered here.
+   Safari (iPhone) opens every video with a 2-byte probe (Range: bytes=0-1) and only then asks for the rest, so each
+   preview cost two Drive round trips before its first frame. An MP4 starts with its ftyp box, whose 4-byte size is far
+   under 64 KB, so those two bytes are always 0x00 0x00: they are sent without asking Drive. */
+const PREVIEW_HEADERS = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=300", "X-Robots-Tag": "noindex, nofollow" };
+async function previewAnswer(drv, fileId, r, size) {
+  const headers = { ...PREVIEW_HEADERS, "Content-Length": String(r.end - r.start + 1) };
+  if (r.partial) headers["Content-Range"] = "bytes " + r.start + "-" + r.end + "/" + size;
+  if (r.partial && r.start === 0 && r.end === 1 && size > 2) return new Response(new Uint8Array(2), { status: 206, headers });
+  const up = await drv.stream(fileId, r.start, r.end);
+  return new Response(up.body, { status: r.partial ? 206 : 200, headers });
+}
 
 /* one piece of a Ready-to-post upload: raw bytes, at most one piece long */
 async function readBytes(req) {
@@ -337,10 +351,7 @@ async function route(req, ctx) {
     if (!pv) return json(404, { error: "Not found" });
     const r = parseRange(req.headers.get("range"), pv.size);
     if (!r) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + pv.size, ...NO_STORE } });
-    const up = await drv.stream(pv.id, r.start, r.end);
-    const headers = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Content-Length": String(r.end - r.start + 1), "Cache-Control": "private, max-age=300", "X-Robots-Tag": "noindex, nofollow" };
-    if (r.partial) headers["Content-Range"] = "bytes " + r.start + "-" + r.end + "/" + pv.size;
-    return new Response(up.body, { status: r.partial ? 206 : 200, headers });
+    return previewAnswer(drv, pv.id, r, pv.size);
   }
 
   if (sub === "jobs" && req.method === "POST") {
@@ -380,13 +391,7 @@ async function route(req, ctx) {
     if (!size) return json(404, { error: "Not found" });
     const r = parseRange(req.headers.get("range"), size);
     if (!r) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size, ...NO_STORE } });
-    const up = await drv.stream(fileId, r.start, r.end);
-    const headers = {
-      "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Content-Length": String(r.end - r.start + 1),
-      "Cache-Control": "private, max-age=300", "X-Robots-Tag": "noindex, nofollow",
-    };
-    if (r.partial) headers["Content-Range"] = "bytes " + r.start + "-" + r.end + "/" + size;
-    return new Response(up.body, { status: r.partial ? 206 : 200, headers });
+    return previewAnswer(drv, fileId, r, size);
   }
   if (sub === "decide" && req.method === "POST") { const r = await E.decide(store(), drv, root, await readBody(req), now, { by: me.name }); ringLater("decide"); return json(200, r); }
   if (sub === "undo" && req.method === "POST") {
