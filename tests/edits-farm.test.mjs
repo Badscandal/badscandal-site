@@ -343,6 +343,35 @@ test("Laura: an autoposted edit is in her YouTube queue for the same group", asy
   assert.match(g.waiting_for_you[0].download, /hq-get\.html#edit-a\./);
 });
 
+/* 8 Dec 2026 (Luke: "she sees what was uploaded ... the way the tiktok and instagram did it, her job is youtube"):
+   Laura's item shows what the farm did per app (state, time, caption, link); YouTube waits until both are up */
+test("Laura: a farm-posted edit carries the farm's caption and links, and YouTube waits for TikTok and Instagram", async () => {
+  const page = { ...PAGE, youtube: "example-yt", freq: { youtube: 1 }, warming: [], access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "example-yt" } } };
+  const store = await farmStore({ pages: [page] });
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  const doc = await store.get(F.POSTS, { type: "json" });
+  for (const it of doc.items) {
+    it.caption = "Some goodbyes end you. #movieedits #badscandal";
+    if (it.platform === "tiktok") Object.assign(it, { status: "posted", ranAt: NOW + 5 * MIN, postUrl: "https://www.tiktok.com/@example/video/1" });
+  }
+  await store.setJSON(F.POSTS, doc);
+  const item = async () => (await U.uploadQueue(store, NOW + H, { bot: "Laura", secret: "made-up-admin-key-for-tests" })).groups.find((x) => x.page === PAGE.id).waiting_for_you[0];
+  let w = await item();
+  assert.equal(w.farm.tiktok.state, "posted");
+  assert.equal(w.farm.tiktok.link, "https://www.tiktok.com/@example/video/1");
+  assert.equal(w.farm.instagram.state, "waiting");
+  assert.equal(w.caption_used, "Some goodbyes end you. #movieedits #badscandal");
+  assert.match(w.youtube_after, /^wait: Instagram still has it waiting/);
+  for (const it of doc.items) if (it.platform === "instagram") Object.assign(it, { status: "posted", ranAt: NOW + 15 * MIN });
+  await store.setJSON(F.POSTS, doc);
+  w = await item();
+  assert.equal(w.farm.instagram.state, "posted");
+  assert.match(w.youtube_after, /upload it now/);
+  assert.match(w.download, /hq-get\.html#edit-a\./, "the video is still there for her");
+});
+
 /* 8 Dec 2026 (Luke: "make it post now on Instagram and TikTok") */
 test("Post now: TikTok in 2 minutes, Instagram after it, outside the windows; a warming account counts as warmed", async () => {
   const store = await farmStore();
