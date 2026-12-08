@@ -235,3 +235,35 @@ export async function sendTest(store, now, { env, send = sendApns } = {}) {
   const res = await sendAll(store, items, sig.jwt, send, "test");
   return withReasons({ sent: res.ok.length }, res.reasons);
 }
+
+/* The farm's daily summary (8 Dec 2026, Pamba round 2; Luke: "build all that now"): from 09:00 Irish time (the farm's
+   own clock) each device gets ONE "Farm yesterday: 9 sessions · 1 post · +9.1K views · no problems", the first hourly
+   run its own clock is out of quiet hours (a device in Brazil gets it at its 08:05). Once per device per day: the
+   tokens sent are kept in push/alerted.json farmDaily {day, sent}; a device nobody reached is tried again next hour.
+   Nothing happened on the farm yesterday: nothing is sent. summary: () => netlify/lib/farm.mjs dailySummary(). */
+export const FARM_DAILY_HOUR = 9;
+export async function farmDaily(store, now, { env, send = sendApns, summary, tz = "Europe/Dublin" } = {}) {
+  if (localHour(tz, now) < FARM_DAILY_HOUR) return { sent: 0, skipped: "before 09:00" };
+  const devices = (await listDevices(store)).filter((d) => !isQuiet(d.tz, now));
+  if (!devices.length) return { sent: 0, skipped: "no devices" };
+  const sig = await signer(await pushKey(env, store), now);
+  if (!sig.jwt) return { sent: 0, skipped: sig.skipped };
+  const s = typeof summary === "function" ? await summary() : summary;
+  if (!s || !s.text || s.empty) return { sent: 0, skipped: "nothing happened" };
+  const due = await mutate(store, ALERTED, {}, (st) => {
+    const fd = obj(st.farmDaily), sent = fd.day === s.day ? list(fd.sent) : [];
+    const todo = devices.filter((d) => !sent.includes(d.token));
+    if (!todo.length) return { skip: true, value: [] };
+    st.farmDaily = { day: s.day, sent: sent.concat(todo.map((d) => d.token)).slice(-20) };
+    return { value: todo };
+  });
+  if (!due.length) return { sent: 0 };
+  const items = due.map((dev) => ({ dev, silent: false, payload: payloadOf({ body: s.text, href: "#today" }) }));
+  const res = await sendAll(store, items, sig.jwt, send, "farm daily");
+  const okTokens = new Set(res.ok.map((x) => x.dev.token));
+  const retry = due.filter((d) => !okTokens.has(d.token)).map((d) => d.token);
+  if (retry.length) {
+    try { await mutate(store, ALERTED, {}, (st) => { const fd = obj(st.farmDaily); if (fd.day !== s.day) return { skip: true }; st.farmDaily = { day: s.day, sent: list(fd.sent).filter((t) => !retry.includes(t)) }; return { value: true }; }); } catch {}
+  }
+  return withReasons({ sent: res.ok.length }, res.reasons);
+}

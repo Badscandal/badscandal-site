@@ -13,9 +13,17 @@
      farm/posts.json      { items: [post item] }                  HQ's post queue (autopost), with the farm's results
      farm/commands.json   { items: [command] }                    a person's actions, until the farm acks them
      farm/shots.json      { items: [{id, account, at}] }          + farm/shotbin/<id> (the JPEG bytes), 60 days
+   Pamba round 2 (8 Dec 2026; contract "§ Pamba round 2"; Luke: "ok build all that now just no the ai avatar or comments"):
+     farm/profiles.json   { accounts: {id: {current, last: {field: applied ms}, requests: [..newest 20]}} }  Edit profile
+     farm/photos.json     { items: [{id, account, sha256, size, type, at}] } + farm/photo/<id> (JPEG/PNG bytes), 30 days
+     farm/stories.json    { items: [story item] }                   stories (one picture or video <= 60 s, now or later)
+     farm/storyfile/<id>.json {id, account, size, sha256, type, seconds, chunks, at} + farm/storypart/<id>/<i>
+     farm/follows.json    { accounts: {id: {items: [{handle, status waiting|done|failed, at?, why?}], savedAt}} }
+     farm/daily.json      { totals: {day: views on every farm post, read the first time that day} }  the daily summary
    Rules both sides keep: a phone does one thing at a time; never the same edit on two accounts of one platform; a post
    is never retried by itself (Retry is a person's button); pace = warm-up first, then 1 a day for 10 days, then 2.
    Never: @badscandal (the main account), @badscandalfanedits (Pamba runs it), YouTube (Laura). */
+import { createHash } from "node:crypto";
 import { mutate } from "./staff.mjs";
 import { EditsError } from "./edits.mjs";
 import * as B from "./banks.mjs";
@@ -53,11 +61,37 @@ export const FREEZE_MS = 10 * 60 * 1000;
 export const LAST_HM = "23:40";
 export const CAPTION_RETRY_MS = 10 * 60 * 1000;
 const NOT_COUNTED = ["cancelled", "failed", "skipped", "not_visible"];
-const ACC_STATUS = ["warming", "posting", "paused", "restricted", "signed_out", "wrong_account", "needs_setup"]; /* 8 Dec 2026: + wrong_account (farm-link) */
-const ACT_KINDS = ["warming", "post", "health", "verify", "stats", "note"];
+const ACC_STATUS = ["warming", "posting", "paused", "restricted", "signed_out", "wrong_account", "needs_setup", "banned", "track_only"]; /* 8 Dec 2026: + wrong_account (farm-link); + banned, track_only (Pamba round 2) */
+const ACT_KINDS = ["warming", "post", "health", "verify", "stats", "note", "profile", "story", "follow", "archive", "delete"];
 const ACT_STATUS = ["completed", "failed", "partial"];
-const CMD_TYPES = ["cancel", "move", "retry", "pause", "resume", "run_health", "run_stats"];
+const CMD_TYPES = ["cancel", "move", "retry", "pause", "resume", "run_health", "run_stats", "profile", "archive", "delete", "follow_list"];
+const SCHED_KINDS = ["warm", "post", "health", "stats", "verify", "story", "profile", "follow", "archive", "delete"];
+/* Pamba round 2: an account the phone finds signed out, banned, restricted or on another account stops posting by
+   itself (settingsOut says paused, its posts and stories aren't handed out, autopost skips it) until the farm says
+   otherwise; a Needs you line says what to do */
+export const BAD_STATES = ["signed_out", "banned", "restricted", "wrong_account"];
+export const PROFILES = "farm/profiles.json";
+export const PHOTOS = "farm/photos.json";
+export const STORIES = "farm/stories.json";
+export const FOLLOWS = "farm/follows.json";
+export const DAILY = "farm/daily.json";
+export const photoBin = (id) => "farm/photo/" + id;
+export const storyFile = (id) => "farm/storyfile/" + id + ".json";
+export const storyPart = (id, i) => "farm/storypart/" + id + "/" + i;
+export const NAME_DAYS = 7, USERNAME_DAYS = 30, LINK_DAYS = 7, LINK_FOLLOWERS = 1000;
+export const BIO_MAX = { tiktok: 160, instagram: 150 };
+export const NAME_MAX = { tiktok: 30, instagram: 64 };
+export const COMMENT_MAX = { tiktok: 150, instagram: 2200 };
+export const PHOTO_MAX = 3 * 1024 * 1024;
+export const STORY_MAX = 100 * 1024 * 1024;
+export const STORY_SECONDS = 60;
+export const STORY_CHUNK = 3 * 1024 * 1024;
+export const FOLLOW_MAX = 50;
+const STORY_TYPES = ["image/jpeg", "image/png", "video/mp4", "video/quicktime"];
 const ID_RE = /^(tiktok|instagram):[a-z0-9._]{2,30}$/;
+const HANDLE_RE = /^[a-z0-9._]{1,30}$/;
+export const PROFILE_FIELDS = ["name", "username", "bio", "link", "photo"];
+const FILE_RE = /^f[a-z0-9]{8,20}$/;
 const ITEM_RE = /^[A-Za-z0-9_-]{4,40}$/;
 const SHOT_RE = /^[A-Za-z0-9_-]{6,40}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -100,7 +134,26 @@ export const hmOf = (t, tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tzOk
 
 /* ---------- settings ---------- */
 export function defaultWarming() {
-  return { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, likesFromDay: 3, daysNeeded: 7, searchOn: true, searchTerms: SEARCH_DEFAULT.slice(), followOn: false };
+  return { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, likesFromDay: 3, daysNeeded: 7, searchOn: true, searchTerms: SEARCH_DEFAULT.slice(), followOn: false,
+    aroundPosts: { on: false, minutes: 5 } };
+}
+/* Pamba round 2: "extra scrolling around posts" (N minutes before and after each post), the follow list's pace (1 a day
+   from warm-up day 8), track only (stats and health only), and the profile switches */
+export const defaultFollow = () => ({ on: false, perDay: 1, fromDay: 8 });
+export const defaultSwitches = () => ({ blockAiComments: false, autoAppeal: false });
+function cleanAround(x, b) {
+  const base = b && typeof b === "object" ? b : { on: false, minutes: 5 }, v = x && typeof x === "object" ? x : {};
+  return { on: bool(v.on, !!base.on), minutes: num(v.minutes, 1, 15, num(base.minutes, 1, 15, 5)) };
+}
+/* an account as saved before round 2 gets the new parts with their defaults */
+function fill(a) {
+  const w = a.warming && typeof a.warming === "object" ? a.warming : defaultWarming();
+  a.warming = { ...defaultWarming(), ...w, aroundPosts: cleanAround(w.aroundPosts) };
+  a.follow = { ...defaultFollow(), on: !!(a.follow && a.follow.on) };
+  a.switches = { blockAiComments: !!(a.switches && a.switches.blockAiComments) && a.platform === "tiktok", autoAppeal: !!(a.switches && a.switches.autoAppeal) };
+  a.trackOnly = !!a.trackOnly;
+  if (!a.handle) a.handle = String(a.id).split(":")[1];
+  return a;
 }
 /* 8 Dec 2026 (Luke): a new account only warms for its first week (no likes or saves on days 1-2), then posts once a week;
    "eventually we can see later": everyDays (1 = the per-day pace alone) is the gap between posting days */
@@ -113,6 +166,7 @@ export function cleanWarming(w, base) {
     on: bool(x.on, b.on), sessionsPerDay: num(x.sessionsPerDay, 1, 6, b.sessionsPerDay), minMinutes: minM,
     maxMinutes: Math.max(minM, num(x.maxMinutes, 3, 60, Math.max(minM, b.maxMinutes))), likesFromDay: num(x.likesFromDay, 1, 14, b.likesFromDay),
     daysNeeded: num(x.daysNeeded, 0, 30, b.daysNeeded), searchOn: bool(x.searchOn, b.searchOn), searchTerms: terms, followOn: bool(x.followOn, b.followOn),
+    aroundPosts: cleanAround(x.aroundPosts, b.aroundPosts),
   };
 }
 export function cleanPosting(p, base) {
@@ -121,7 +175,8 @@ export function cleanPosting(p, base) {
   return { on: bool(x.on, b.on), everyDays: num(x.everyDays, 1, 30, b.everyDays === undefined ? 7 : b.everyDays), perDayFirst10: Math.min(max, num(x.perDayFirst10, 0, 3, b.perDayFirst10)), perDayAfter: Math.min(max, num(x.perDayAfter, 0, 4, b.perDayAfter)), maxPerDay: max };
 }
 function newAccount(platform, handle, page) {
-  return { id: idOf(platform, handle), platform, handle: handleOf(handle), page: page || null, phone: "", enabled: true, paused: false, warming: defaultWarming(), posting: defaultPosting() };
+  return { id: idOf(platform, handle), platform, handle: handleOf(handle), page: page || null, phone: "", enabled: true, paused: false, warming: defaultWarming(), posting: defaultPosting(),
+    follow: defaultFollow(), switches: defaultSwitches(), trackOnly: false };
 }
 /* the first two accounts (Luke, 8 Dec 2026: "the first accounts to get working is good_scandal (tiktok) and
    badscandalfans (instagram)"), in the account group that holds them (matched by handle), else unassigned */
@@ -135,7 +190,7 @@ export function seed(pages) {
 }
 export async function readSettings(store) {
   const doc = await store.get(SETTINGS, { type: "json" }).catch(() => null);
-  if (doc && Array.isArray(doc.accounts)) return { ...moveToIreland(doc), accounts: doc.accounts.filter((a) => a && ID_RE.test(a.id) && !blocked(a.id)) };
+  if (doc && Array.isArray(doc.accounts)) return { ...moveToIreland(doc), accounts: doc.accounts.filter((a) => a && ID_RE.test(a.id) && !blocked(a.id)).map(fill) };
   return seed(await B.readPages(store));
 }
 /* settings saved before 8 Dec 2026 were on São Paulo time: moved to Ireland once (tzMoved), after that the person's choice */
@@ -147,7 +202,7 @@ async function changeSettings(store, fn) {
   const pages = await B.readPages(store);
   return mutate(store, SETTINGS, null, (cur) => {
     const doc = moveToIreland(cur && Array.isArray(cur.accounts) ? cur : seed(pages));
-    doc.accounts = doc.accounts.filter((a) => a && ID_RE.test(a.id) && !blocked(a.id));
+    doc.accounts = doc.accounts.filter((a) => a && ID_RE.test(a.id) && !blocked(a.id)).map(fill);
     const value = fn(doc, pages);
     return { replace: doc, value };
   });
@@ -160,10 +215,10 @@ function cleanWindows(w) {
 
 /* ---------- reading the rest ---------- */
 async function readAll(store) {
-  const [settings, state, posts, commands] = await Promise.all([
+  const [settings, state, posts, commands, stories] = await Promise.all([
     readSettings(store), store.get(STATE, { type: "json" }).catch(() => null),
-    store.get(POSTS, { type: "json" }).catch(() => null), store.get(COMMANDS, { type: "json" }).catch(() => null)]);
-  return { settings, state: state || { at: 0, phones: [], accounts: {}, schedule: {}, log: [] }, posts: list(posts), commands: list(commands) };
+    store.get(POSTS, { type: "json" }).catch(() => null), store.get(COMMANDS, { type: "json" }).catch(() => null), store.get(STORIES, { type: "json" }).catch(() => null)]);
+  return { settings, state: state || { at: 0, phones: [], accounts: {}, schedule: {}, log: [] }, posts: list(posts), commands: list(commands), stories: list(stories) };
 }
 const accStatus = (state, id) => (state.accounts && state.accounts[id]) || null;
 
@@ -244,11 +299,13 @@ function cleanPhone(p, now) {
 function cleanAccState(a, now) {
   if (!a || typeof a !== "object" || !ID_RE.test(String(a.id || "")) || blocked(a.id)) return null;
   return { id: a.id, page: str(a.page, 40) || null, phone: str(a.phone, 60), status: ACC_STATUS.includes(a.status) ? a.status : "needs_setup",
-    warmDay: num(a.warmDay, 0, 365, 0), warmDaysNeeded: num(a.warmDaysNeeded, 0, 60, 7), postDay: num(a.postDay, 0, 3650, 0), nextSession: ms(a.nextSession, now) || null };
+    warmDay: num(a.warmDay, 0, 365, 0), warmDaysNeeded: num(a.warmDaysNeeded, 0, 60, 7), postDay: num(a.postDay, 0, 3650, 0), nextSession: ms(a.nextSession, now) || null,
+    /* Pamba round 2 (HQ's addition): the followers the phone last read (the link rule needs them on TikTok) */
+    ...(a.followers != null && Number.isFinite(Number(a.followers)) ? { followers: num(a.followers, 0, 1e10, 0) } : {}) };
 }
 function cleanSched(s, now) {
   if (!s || typeof s !== "object" || !ITEM_RE.test(String(s.id || "")) || !ID_RE.test(String(s.account || "")) || blocked(s.account)) return null;
-  if (!["warm", "post", "health", "stats", "verify"].includes(s.kind) || !SCHED_STATUS.includes(s.status)) return null;
+  if (!SCHED_KINDS.includes(s.kind) || !SCHED_STATUS.includes(s.status)) return null;
   const at = ms(s.at, now);
   if (!at) return null;
   const it = { id: s.id, account: s.account, kind: s.kind, at, status: s.status };
@@ -268,6 +325,24 @@ function cleanAct(a, now) {
       searches: Array.isArray(s.searches) ? s.searches.map((t) => str(t, 40)).filter(Boolean).slice(0, 10) : [] };
   }
   it.shots = Array.isArray(a.shots) ? a.shots.map((x) => String(x)).filter((x) => SHOT_RE.test(x)).slice(0, 30) : [];
+  /* Pamba round 2: what each new kind carries */
+  if (a.kind === "profile") {
+    if (ITEM_RE.test(String(a.command || ""))) it.command = String(a.command);
+    const f = a.fields && typeof a.fields === "object" ? a.fields : {};
+    it.fields = {};
+    for (const k of PROFILE_FIELDS) {
+      const v = f[k];
+      if (!v || typeof v !== "object" || !["applied", "failed"].includes(v.status)) continue;
+      const o = { status: v.status };
+      if (v.before != null) o.before = str(v.before, 300);
+      if (v.after != null) o.after = str(v.after, 300);
+      if (v.why != null && str(v.why, 200)) o.why = str(v.why, 200);
+      it.fields[k] = o;
+    }
+  }
+  if (a.kind === "follow") { const h = handleOf(a.handle); if (HANDLE_RE.test(h)) it.handle = h; }
+  if (["story", "archive", "delete", "post"].includes(a.kind) && ITEM_RE.test(String(a.item || ""))) it.item = String(a.item);
+  if ((a.kind === "health" || a.kind === "stats") && a.followers != null && Number.isFinite(Number(a.followers))) it.followers = num(a.followers, 0, 1e10, 0);
   return it;
 }
 function cleanStats(s, now) {
@@ -289,12 +364,25 @@ export async function sync(store, body, now) {
   const acks = (Array.isArray(b.acks) ? b.acks : []).map(String).filter((x) => ITEM_RE.test(x)).slice(0, 200);
   const log = (Array.isArray(b.log) ? b.log : []).slice(0, 50).map((l) => (l && typeof l === "object" ? { at: ms(l.at, now) || now, level: ["ok", "yellow", "red"].includes(l.level) ? l.level : "ok", text: str(l.text, 300) } : null)).filter((l) => l && l.text);
 
-  /* 1. the last word: phones, account statuses, the schedule (full replace per account it names) */
+  /* 1. the last word: phones, account statuses, the schedule (full replace per account it names). Pamba round 2: when HQ
+     first heard of each account (its days on the farm, for the profile link rule) and its followers (kept when a sync
+     doesn't say; a health or stats activity row's followers count too) */
+  const readFollowers = acts.filter((a) => a.followers != null).sort((x, y) => x.at - y.at);
   await mutate(store, STATE, null, (cur) => {
     const st = cur && typeof cur === "object" ? cur : { accounts: {}, schedule: {}, log: [] };
     st.at = now; st.phones = phones;
     st.accounts = st.accounts && typeof st.accounts === "object" ? st.accounts : {};
-    for (const a of accs) st.accounts[a.id] = { ...a, at: now };
+    for (const a of accs) {
+      const prev = st.accounts[a.id] || {};
+      const next = { ...a, at: now, firstSeen: prev.firstSeen || now };
+      if (a.followers != null) next.followersAt = now;
+      else if (prev.followers != null) { next.followers = prev.followers; next.followersAt = prev.followersAt || 0; }
+      st.accounts[a.id] = next;
+    }
+    for (const r of readFollowers) {
+      const x = st.accounts[r.account];
+      if (x && !(x.followersAt > r.at)) { x.followers = r.followers; x.followersAt = r.at; }
+    }
     st.schedule = st.schedule && typeof st.schedule === "object" ? st.schedule : {};
     const named = new Set(accs.map((a) => a.id).concat(sched.map((s) => s.account)));
     for (const id of named) st.schedule[id] = sched.filter((s) => s.account === id).sort((x, y) => x.at - y.at).slice(0, 300);
@@ -302,14 +390,15 @@ export async function sync(store, body, now) {
     return { replace: st };
   });
 
-  /* 2. the activity, per account, once per id */
-  const byAcc = {};
+  /* 2. the activity, per account, once per id (the new ones are kept apart: some of them change HQ's own records) */
+  const byAcc = {}, added = [];
   for (const a of acts) (byAcc[a.account] = byAcc[a.account] || []).push(a);
   for (const [id, fresh] of Object.entries(byAcc)) {
     await mutate(store, actKey(id), { items: [] }, (doc) => {
       const cur = list(doc), have = new Set(cur.map((x) => x.id));
-      const all = fresh.filter((x, i, arr) => !have.has(x.id) && arr.findIndex((y) => y.id === x.id) === i).concat(cur)
-        .filter((x) => x.at > now - KEEP_MS).sort((x, y) => y.at - x.at).slice(0, MAX_ACT);
+      const neu = fresh.filter((x, i, arr) => !have.has(x.id) && arr.findIndex((y) => y.id === x.id) === i);
+      added.push(...neu);
+      const all = neu.concat(cur).filter((x) => x.at > now - KEEP_MS).sort((x, y) => y.at - x.at).slice(0, MAX_ACT);
       return { replace: { items: all } };
     });
   }
@@ -350,28 +439,60 @@ export async function sync(store, body, now) {
       return { replace: { items } };
     });
   }
+  /* Pamba round 2: stories follow the same statuses (a person's cancel wins) */
+  const storySched = sched.filter((s) => s.kind === "story");
+  if (storySched.length) {
+    await mutate(store, STORIES, { items: [] }, (doc) => {
+      const items = list(doc);
+      for (const s of storySched) {
+        const it = items.find((x) => x.id === s.id);
+        if (!it || it.status === "cancelled") continue;
+        if (it.status !== s.status) { it.status = s.status; it.updatedAt = now; }
+        if (s.status !== "scheduled" && s.at !== it.at) it.ranAt = s.at;
+        if (s.note) it.note = s.note;
+        if (s.postUrl) it.postUrl = s.postUrl;
+      }
+      return { replace: { items } };
+    });
+  }
   /* an autoposted edit is held in Ready to post until it is posted on every app its take waits for: say so for this one */
   for (const it of toMark) await P.markPosted(store, { name: it.edit, platform: it.platform, ...(it.postUrl ? { url: it.postUrl } : {}) }, now, BY).catch(() => {});
+
+  /* 3b. Pamba round 2: what the new activity means for HQ's records (profile results, follows, archive / delete, stories) */
+  if (added.length) await applyActivity(store, added, now);
 
   /* 4. the acks: those commands are done */
   if (acks.length) await mutate(store, COMMANDS, { items: [] }, (doc) => ({ replace: { items: list(doc).filter((c) => !acks.includes(c.id)) } }));
 
   /* the answer: settings, commands still waiting, post items not finished (with their file) */
   const all = await readAll(store);
+  await keepDailyTotal(store, all, now).catch(() => {});
   const posts = [];
-  for (const it of all.posts.filter((x) => HANDED.includes(x.status) && x.caption && x.at)) {
+  /* an account that can't post right now (signed out, banned, restricted, on another account, track only) gets nothing */
+  const held = new Set(all.settings.accounts.filter((a) => a.trackOnly || BAD_STATES.includes((accStatus(all.state, a.id) || {}).status)).map((a) => a.id));
+  for (const it of all.posts.filter((x) => HANDED.includes(x.status) && x.caption && x.at && !held.has(x.account))) {
     const rec = await store.get("post/" + it.edit + ".json", { type: "json" }).catch(() => null);
     if (!rec) continue;
-    posts.push({ item: it.id, account: it.account, edit: it.edit, at: it.at, caption: it.caption,
-      file: { name: rec.name, size: rec.size, sha256: rec.sha256, parts: rec.chunks } });
+    const p = { item: it.id, account: it.account, edit: it.edit, at: it.at, caption: it.caption,
+      file: { name: rec.name, size: rec.size, sha256: rec.sha256, parts: rec.chunks } };
+    if (it.coverSec != null) p.coverSec = it.coverSec;
+    if (it.firstComment) p.firstComment = it.firstComment;
+    posts.push(p);
   }
-  return { ok: true, now, pollMs: 60000, settings: settingsOut(all.settings), commands: all.commands, posts };
+  const stories = list(await store.get(STORIES, { type: "json" }).catch(() => null));
+  for (const it of stories.filter((x) => HANDED.includes(x.status) && x.at && !held.has(x.account))) {
+    posts.push({ item: it.id, kind: "story", account: it.account, edit: it.name, at: it.at, caption: it.caption || "",
+      file: { name: it.name, size: it.size, sha256: it.sha256, parts: it.chunks, type: it.type } });
+  }
+  return { ok: true, now, pollMs: 60000, settings: settingsOut(all.settings, all.state), commands: all.commands, posts };
 }
-function settingsOut(s) {
-  return { timezone: s.timezone, windows: s.windows, accounts: s.accounts.filter((a) => a.enabled && !blocked(a.id)).map((a) => ({
-    id: a.id, page: a.page, platform: a.platform, handle: a.handle, phone: a.phone || undefined, enabled: a.enabled, paused: !!a.paused, warming: a.warming, posting: a.posting })) };
+function settingsOut(s, state) {
+  return { timezone: s.timezone, windows: s.windows, accounts: s.accounts.filter((a) => a.enabled && !blocked(a.id)).map((a) => {
+    const bad = BAD_STATES.includes(((state && accStatus(state, a.id)) || {}).status) ? accStatus(state, a.id).status : "";
+    return { id: a.id, page: a.page, platform: a.platform, handle: a.handle, phone: a.phone || undefined, enabled: a.enabled, paused: !!a.paused || !!bad,
+      ...(bad ? { pausedWhy: bad } : {}), warming: a.warming, posting: a.posting, follow: a.follow, trackOnly: !!a.trackOnly, switches: a.switches };
+  }) };
 }
-
 /* POST farm/shot (worker key) {id, account, at, jpeg: base64} -> {ok} */
 export async function putShot(store, body, now) {
   const b = body && typeof body === "object" ? body : {};
@@ -402,6 +523,16 @@ export async function shot(store, id) {
 
 /* GET farm/file/<edit>/part/<i> (worker key): a post item's video, only while an unfinished item names that edit */
 export async function filePart(store, edit, i) {
+  /* Pamba round 2: a story's own file (name story-<file id>), only while its story waits */
+  const sm = /^story-(f[a-z0-9]{8,20})$/.exec(String(edit || ""));
+  if (sm) {
+    const stories = list(await store.get(STORIES, { type: "json" }).catch(() => null));
+    const it = stories.find((x) => x.file === sm[1] && HANDED.includes(x.status));
+    const n = Number(i);
+    if (!it || !Number.isInteger(n) || n < 0 || n >= it.chunks) return null;
+    const ab = await store.get(storyPart(sm[1], n), { type: "arrayBuffer" }).catch(() => null);
+    return ab ? new Uint8Array(ab) : null;
+  }
   const items = list(await store.get(POSTS, { type: "json" }).catch(() => null));
   if (!items.some((it) => it.edit === edit && HANDED.includes(it.status))) return null;
   return P.part(store, edit, i);
@@ -411,11 +542,16 @@ export async function filePart(store, edit, i) {
 function schedRows(all, now) {
   const tz = all.settings.timezone;
   const rows = [];
-  const hq = new Set(all.posts.map((p) => p.id));
-  for (const [acc, items] of Object.entries(all.state.schedule || {})) for (const s of items || []) if (!(s.kind === "post" && hq.has(s.id))) rows.push({ ...s, account: acc });
-  for (const p of all.posts) rows.push({ id: p.id, account: p.account, kind: "post", at: p.at || 0, day: p.day || (p.at ? dayOf(p.at, tz) : ""), status: p.status, edit: p.edit, caption: p.caption || "",
+  const hq = new Set(all.posts.map((p) => p.id).concat((all.stories || []).map((x) => x.id)));
+  for (const [acc, items] of Object.entries(all.state.schedule || {})) for (const s of items || []) if (!((s.kind === "post" || s.kind === "story") && hq.has(s.id))) rows.push({ ...s, account: acc });
+  for (const p of all.posts) rows.push({ id: p.id, account: p.account, platform: p.platform || String(p.account).split(":")[0], kind: "post", at: p.at || 0, day: p.day || (p.at ? dayOf(p.at, tz) : ""), status: p.status, edit: p.edit, caption: p.caption || "",
     captionBy: p.captionBy || "", captionError: p.captionError || "", frozen: !captionEditable(p, now), ranAt: p.ranAt || 0,
-    postUrl: p.postUrl || "", note: p.note || "", stats: p.stats || null, verified: p.verified || "", hq: true });
+    postUrl: p.postUrl || "", note: p.note || "", stats: p.stats || null, verified: p.verified || "", hq: true,
+    /* Pamba round 2: the post's options, when it went out, an archive / delete from the phone */
+    postedAt: p.postedAt || 0, coverSec: p.coverSec == null ? null : p.coverSec, firstComment: p.firstComment || "", dayOnly: !!p.dayOnly,
+    removal: p.removal || null, removed: p.removed || "" });
+  for (const x of all.stories || []) rows.push({ id: x.id, account: x.account, platform: String(x.account).split(":")[0], kind: "story", at: x.at || 0, day: x.at ? dayOf(x.at, tz) : "", status: x.status,
+    fileType: x.type, seconds: x.seconds || 0, ranAt: x.ranAt || 0, note: x.note || "", postUrl: x.postUrl || "", frozen: !!(x.at && x.at - now < FREEZE_MS), hq: true });
   for (const r of rows) if (!r.day) r.day = r.at ? dayOf(r.at, tz) : "";
   return rows.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : (a.at || 0) - (b.at || 0)));
 }
@@ -427,27 +563,47 @@ const totals = (posts) => posts.reduce((t, p) => {
 }, { posts: 0, views: 0, likes: 0, comments: 0, shares: 0, saves: 0 });
 async function pageNames(store) { const pages = await B.readPages(store); const o = {}; for (const p of pages) o[p.id] = p.name; return o; }
 
+/* Pamba round 2: days on the farm = since HQ first heard of it from the farm, or the phone's own warm-up + posting
+   days when that says more; 0 = not known yet */
+export function daysOnFarm(st, now) {
+  if (!st) return 0;
+  const seen = st.firstSeen ? Math.floor((now - st.firstSeen) / 86400000) : 0;
+  return Math.max(seen, (Number(st.warmDay) || 0) + (Number(st.postDay) || 0));
+}
+const NEEDS = {
+  restricted: (a) => "Restricted on " + (B.PLATFORM_LABEL[a.platform] || a.platform) + ": posting is paused until it clears." + (a.switches && a.switches.autoAppeal ? " The phone appeals it by itself." : " Appeal it in the app, or turn on Auto-appeal."),
+  banned: (a) => "Banned on " + (B.PLATFORM_LABEL[a.platform] || a.platform) + ": posting is paused. Check the app on the phone; appeal or replace the account.",
+  signed_out: () => "Signed out on the phone: sign it in again. Posting is paused until then.",
+  wrong_account: (a) => "The phone is signed in to a different account: switch it back to @" + a.handle + ". Posting is paused until then.",
+};
 function accountRow(a, all, names, acts) {
   const st = accStatus(all.state, a.id);
   const posts = all.posts.filter((p) => p.account === a.id);
   const h = health(acts || []);
-  const status = a.paused ? "paused" : st ? st.status : "needs_setup";
-  return { ...a, label: accLabel(a.id), pageName: a.page ? names[a.page] || "" : "", status, warmDay: st ? st.warmDay : 0, warmDaysNeeded: a.warming.daysNeeded,
-    postDay: st ? st.postDay : 0, nextSession: st ? st.nextSession : null, heard: st ? st.at : 0,
+  const farmSt = st ? st.status : "needs_setup";
+  const bad = BAD_STATES.includes(farmSt) ? farmSt : "";
+  /* a problem the phone saw wins over a person's pause or track only: it is what needs doing */
+  const status = bad || (a.paused ? "paused" : a.trackOnly ? "track_only" : farmSt);
+  const now = all.now || Date.now();
+  return { ...a, label: "@" + a.handle + " (" + (B.PLATFORM_LABEL[a.platform] || a.platform) + ")", pageName: a.page ? names[a.page] || "" : "", status, warmDay: st ? st.warmDay : 0, warmDaysNeeded: a.warming.daysNeeded,
+    postDay: st ? st.postDay : 0, nextSession: st ? st.nextSession : null, heard: st ? st.at : 0, autoPaused: !!bad,
+    followers: st && st.followers != null ? st.followers : null, followersAt: st && st.followersAt ? st.followersAt : 0, daysOnFarm: daysOnFarm(st, now),
     scheduled: posts.filter((p) => OPEN.includes(p.status)).length, posted: posts.filter((p) => p.status === "posted" || p.status === "verified").length,
+    lastPost: posts.reduce((m, p) => Math.max(m, p.postedAt || 0), 0),
     totals: totals(posts), health: h ? { at: h.at, status: h.status, text: h.text } : null,
-    needs: status === "restricted" ? "Restricted on " + (B.PLATFORM_LABEL[a.platform] || a.platform) + ": posting is paused." : status === "signed_out" ? "Signed out on the phone: sign it in again." :
-      status === "wrong_account" ? "The phone is signed in to a different account: switch it back to @" + a.handle + "." : "" };
+    needs: bad ? NEEDS[bad](a) : "" };
 }
 /* GET farm/overview -> phones, accounts, schedule, counts, online */
 export async function overview(store, now) {
   const all = await readAll(store);
+  all.now = now;
   const names = await pageNames(store);
   const acts = await Promise.all(all.settings.accounts.map((a) => store.get(actKey(a.id), { type: "json" }).catch(() => null).then((d) => list(d).slice(0, 20))));
   const accounts = all.settings.accounts.map((a, i) => accountRow(a, all, names, acts[i]));
   const schedule = schedRows(all, now);
   const by = (s) => schedule.filter((r) => s.includes(r.status)).length;
-  return { now, timezone: all.settings.timezone, windows: all.settings.windows, online: !!all.state.at && now - all.state.at < ONLINE_MS, lastSync: all.state.at || 0,
+  const daily = await dailySummary(store, now, all).catch(() => null);
+  return { now, timezone: all.settings.timezone, windows: all.settings.windows, online: !!all.state.at && now - all.state.at < ONLINE_MS, lastSync: all.state.at || 0, daily,
     phones: (all.state.phones || []).map((p) => ({ ...p, accounts: all.settings.accounts.filter((a) => a.phone === p.udid).map((a) => a.id),
       next: schedule.find((r) => accounts.some((a) => a.phone === p.udid && a.id === r.account) && (r.status === "scheduled" || r.status === "needs_caption") && (r.at || 0) >= now) || null })),
     accounts, schedule, counts: { scheduled: by(["needs_caption", "scheduled", "being_fixed"]), running: by(["in_progress"]), posted: by(["posted", "verified"]), failed: by(["failed", "not_visible"]), cancelled: by(["cancelled", "skipped"]) },
@@ -457,13 +613,21 @@ export async function overview(store, now) {
 export async function account(store, id, now) {
   if (!ID_RE.test(String(id || ""))) fail("Which account?", 404);
   const all = await readAll(store);
+  all.now = now;
   const a = all.settings.accounts.find((x) => x.id === id);
   if (!a) fail("That account isn't on the farm.", 404);
   const names = await pageNames(store);
   const acts = list(await store.get(actKey(id), { type: "json" }).catch(() => null)).filter((x) => x.at > now - KEEP_MS).slice(0, 200);
   const shotUrl = (s) => "/api/edits/farm/shot/" + s;
-  return { now, timezone: all.settings.timezone, account: accountRow(a, all, names, acts), schedule: schedRows(all, now).filter((r) => r.account === id),
-    activity: acts.map((x) => ({ ...x, shots: (x.shots || []).map((s) => ({ id: s, url: shotUrl(s) })) })),
+  const row = accountRow(a, all, names, acts);
+  const [prof, follows] = await Promise.all([store.get(PROFILES, { type: "json" }).catch(() => null), store.get(FOLLOWS, { type: "json" }).catch(() => null)]);
+  const pe = profEntry(prof, id);
+  /* Pamba round 2: HQ's own profile requests sit in the activity beside the phone's results (newest first) */
+  const reqActs = pe.requests.map((r) => ({ id: "req-" + r.id, account: id, at: r.at, kind: "profile", source: "hq", status: "requested", text: "Profile change asked for" + (r.by ? " by " + r.by : "") + ".",
+    fields: r.fields, switches: r.switches || null, shots: [] }));
+  const activity = acts.map((x) => ({ ...x, shots: (x.shots || []).map((s) => ({ id: s, url: shotUrl(s) })) })).concat(reqActs).sort((x, y) => y.at - x.at);
+  return { now, timezone: all.settings.timezone, account: row, schedule: schedRows(all, now).filter((r) => r.account === id),
+    activity, profile: profileView(row, pe, now, all.settings.timezone), follow: followView(row, followEntry(follows, id), all.settings.timezone, now),
     posts: all.posts.filter((p) => p.account === id).sort((x, y) => (y.postedAt || y.createdAt || 0) - (x.postedAt || x.createdAt || 0)) };
 }
 
@@ -479,6 +643,8 @@ export async function saveSettings(store, body, now) {
     if (b.warming) a.warming = cleanWarming(b.warming, a.warming);
     if (b.posting) a.posting = cleanPosting(b.posting, a.posting);
     if (typeof b.enabled === "boolean") a.enabled = b.enabled;
+    /* Pamba round 2: track only = the phone reads stats and checks health, nothing else (no warming, no posting) */
+    if (typeof b.trackOnly === "boolean") a.trackOnly = b.trackOnly;
     if (b.page !== undefined) { const pg = pages.find((p) => p.id === b.page && !p.retired); if (b.page && !pg) fail("That account group isn't on HQ."); a.page = pg ? pg.id : null; }
     if (b.phone !== undefined) { const ph = str(b.phone, 60); if (ph && !/^[A-Za-z0-9-]{8,60}$/.test(ph)) fail("That isn't a phone id."); a.phone = ph; }
     return { ...a };
@@ -513,7 +679,17 @@ export async function cancel(store, body, now, by) {
   const id = okItem(body && body.item);
   const all = await readAll(store);
   const hq = all.posts.find((p) => p.id === id);
-  if (hq) {
+  const story = !hq && all.stories.find((x) => x.id === id);
+  if (story) {
+    if (story.status === "in_progress") fail("The phone is posting it right now: it can't be stopped half way.", 409, "running");
+    if (!WAITING.includes(story.status)) fail("It isn't waiting any more (" + story.status.replace("_", " ") + ").", 409, "final");
+    await mutate(store, STORIES, { items: [] }, (doc) => {
+      const items = list(doc), it = items.find((x) => x.id === id);
+      if (!it || it.status === "in_progress") fail("The phone just started it: it can't be stopped half way.", 409, "running");
+      it.status = "cancelled"; it.cancelledBy = by || ""; it.updatedAt = now;
+      return { replace: { items } };
+    });
+  } else if (hq) {
     if (hq.status === "in_progress") fail("The phone is posting it right now: it can't be stopped half way.", 409, "running");
     if (!WAITING.includes(hq.status)) fail("It isn't waiting any more (" + hq.status.replace("_", " ") + ").", 409, "final");
     await mutate(store, POSTS, { items: [] }, (doc) => {
@@ -550,7 +726,24 @@ export async function move(store, body, now, rand) {
   if (b.at != null) { at = ms(b.at, now); if (!at || at <= now + 60000) fail("Pick a time in the future."); day = dayOf(at, tz); }
   else { day = String(b.day || ""); if (!DAY_RE.test(day)) fail("Which day?"); if (day < dayOf(now, tz)) fail("That day is over."); }
   const hq = all.posts.find((p) => p.id === id);
-  if (hq) {
+  const story = !hq && all.stories.find((x) => x.id === id);
+  if (story) {
+    /* a story goes at the time asked (or a minute HQ picks that day), not after 23:40 */
+    if (!WAITING.includes(story.status)) fail("Only a waiting story can be moved.", 409, "final");
+    if (story.at && story.at - now < FREEZE_MS) fail("It posts in under 10 minutes: too late to move it.", 409, "frozen");
+    if (!at) {
+      const acc = all.settings.accounts.find((a) => a.id === story.account);
+      at = acc ? pickAt(day, acc, all.settings.accounts, all.posts, all.settings.windows, tz, now, id, rand) : 0;
+      if (!at) fail("No free minute left on " + day + " for that phone.", 409, "slot");
+    }
+    if (hmOf(at, tz) > LAST_HM) fail("Nothing posts after 23:40.", 409, "late");
+    await mutate(store, STORIES, { items: [] }, (doc) => {
+      const items = list(doc), it = items.find((x) => x.id === id);
+      if (!it || !WAITING.includes(it.status)) fail("Only a waiting story can be moved.", 409, "final");
+      it.at = at; it.updatedAt = now;
+      return { replace: { items } };
+    });
+  } else if (hq) {
     if (!WAITING.includes(hq.status)) fail("Only a waiting post can be moved.", 409, "final");
     if (hq.at && hq.at - now < FREEZE_MS && hq.status !== "needs_caption") fail("It posts in under 10 minutes: too late to move it.", 409, "frozen");
     const acc = all.settings.accounts.find((a) => a.id === hq.account);
@@ -582,6 +775,8 @@ export async function move(store, body, now, rand) {
       const items = list(doc), it = items.find((x) => x.id === id);
       if (!it || !WAITING.includes(it.status)) fail("Only a waiting post can be moved.", 409, "final");
       it.day = day; it.at = at; it.updatedAt = now;
+      /* Pamba round 2: "any time that day" = the person picked only the day, HQ the minute (contract §0) */
+      it.dayOnly = b.time == null && b.at == null;
       return { replace: { items } };
     });
   } else {
@@ -634,8 +829,15 @@ export async function autopost(store, body, now, titles, rand) {
   const name = String(b.name || ""), page = String(b.page || "");
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/.test(name)) fail("Which edit?");
   const all = await readAll(store);
-  const on = all.settings.accounts.filter((a) => a.page === page && a.enabled && !a.paused && FARM_PLATFORMS.includes(a.platform) && !blocked(a.id));
-  if (!on.length) fail("No farm account in that group is on. Add the group's TikTok or Instagram on the farm first (Accounts › Farm).", 409, "noaccounts");
+  const on0 = all.settings.accounts.filter((a) => a.page === page && a.enabled && !a.paused && FARM_PLATFORMS.includes(a.platform) && !blocked(a.id));
+  if (!on0.length) fail("No farm account in that group is on. Add the group's TikTok or Instagram on the farm first (Accounts › Farm).", 409, "noaccounts");
+  /* Pamba round 2: never onto a track-only account, or one the phone found signed out, banned, restricted or switched */
+  const on = on0.filter((a) => !a.trackOnly && !BAD_STATES.includes((accStatus(all.state, a.id) || {}).status));
+  if (!on.length) fail("The group's farm accounts can't post right now (track only, or a problem on the phone: see Accounts › Farm).", 409, "noaccounts");
+  /* Pamba round 2: the options (contract §0: HQ still picks the exact minute; the person may pick the day) */
+  const opts = cleanOptions(b);
+  const wantDay = b.day == null || b.day === "" ? "" : String(b.day);
+  if (wantDay && (!DAY_RE.test(wantDay) || wantDay < dayOf(now, all.settings.timezone))) fail("Pick a day from today on.");
   /* one account per app (rule 2: never the same edit on two accounts of one platform): the group's least busy one */
   const busy = (id) => all.posts.filter((p) => p.account === id && OPEN.includes(p.status)).length;
   const accs = FARM_PLATFORMS.map((pl) => on.filter((a) => a.platform === pl).sort((x, y) => busy(x.id) - busy(y.id))[0]).filter(Boolean);
@@ -650,9 +852,23 @@ export async function autopost(store, body, now, titles, rand) {
      Instagram), and every later platform's time is picked after the earlier ones' (pickAt keeps 30 min on one phone) */
   let after = now;
   for (const a of accs) {
-    const slot = nextSlot(a, accStatus(all.state, a.id), items, all.settings, after, null, rand);
+    let slot = null;
+    if (wantDay && !made.length) {
+      /* the first app (TikTok) on the day asked for, or a plain refusal; the later apps follow it as usual */
+      const tz = all.settings.timezone, st = accStatus(all.state, a.id);
+      const cap = allowedOn(a, st, wantDay, dayOf(now, tz));
+      const n = items.filter((it) => it.account === a.id && counted(it) && dayOfItem(it, tz) === wantDay).length;
+      if (!cap) fail(accLabel(a.id) + " can't post on " + wantDay + " yet: it is still warming up, or posting is off.", 409, "pace");
+      if (!gapOk(a, items, tz, wantDay, null)) fail(accLabel(a.id) + " posts once every " + a.posting.everyDays + " days: " + wantDay + " is too close to its other post.", 409, "pace");
+      if (n >= cap) fail(wantDay + " is full for " + accLabel(a.id) + ".", 409, "pace");
+      const at = pickAt(wantDay, a, all.settings.accounts, items, all.settings.windows, tz, after, null, rand);
+      if (!at) fail("No free minute left on " + wantDay + " for that phone.", 409, "slot");
+      slot = { day: wantDay, at };
+    } else slot = nextSlot(a, accStatus(all.state, a.id), items, all.settings, after, null, rand);
     if (!slot) continue;
-    const it = { id: newId("s", now, rand), account: a.id, platform: a.platform, page, edit: name, day: slot.day, at: slot.at, caption: "", status: "needs_caption", createdAt: now, by: BY };
+    const it = { id: newId("s", now, rand), account: a.id, platform: a.platform, page, edit: name, day: slot.day, at: slot.at, caption: "", status: "needs_caption", createdAt: now, by: BY, ...(wantDay && !made.length ? { dayOnly: true } : {}) };
+    if (opts.coverSec != null) it.coverSec = opts.coverSec;
+    if (opts.firstComment) it.firstComment = opts.firstComment.slice(0, COMMENT_MAX[a.platform] || 150);
     items.push(it); made.push(it);
     after = Math.max(after, slot.at + 60000);
   }
@@ -725,37 +941,514 @@ export async function newCaption(store, body, now) {
   });
 }
 
+/* ---------- Pamba round 2 (8 Dec 2026; contract "§ Pamba round 2"). Luke: "ok build all that now just no the ai
+   avatar or comments we don't need that go". Edit profile, stories, the follow list, archive / delete from the phone,
+   post options, the daily summary. Every change is done on the phone, in the real app, by farm-link; HQ keeps the
+   intent and the rules, and shows what the phone reports. ---------- */
+const DAY_MS = 86400000;
+const PHOTO_RE = /^p[a-z0-9]{8,20}$/;
+const USER_RE = { tiktok: /^[a-z0-9._]{2,24}$/, instagram: /^[a-z0-9._]{1,30}$/ };
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+const chars = (s) => [...String(s || "")].length;
+/* text that keeps its line breaks (a bio, a first comment) */
+const text = (v, n) => [...String(v == null ? "" : v).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim()].slice(0, n).join("");
+const platLabel = (p) => B.PLATFORM_LABEL[p] || p;
+const accountOf = (all, id) => {
+  if (!ID_RE.test(String(id || ""))) fail("Which account?");
+  if (blocked(id)) fail(accLabel(id) + " is never run by the farm.", 403, "blocked");
+  const a = all.settings.accounts.find((x) => x.id === id);
+  if (!a) fail("That account isn't on the farm.", 404);
+  return a;
+};
+
+/* the post options: a cover frame (seconds into the video) and a first comment the phone posts right after */
+function cleanOptions(b) {
+  const out = {};
+  if (b.coverSec === null || b.coverSec === "") out.coverSec = null;
+  else if (b.coverSec !== undefined) {
+    const x = Number(b.coverSec);
+    if (!Number.isFinite(x) || x < 0 || x > 600) fail("The cover frame is a number of seconds into the video, like 2.5.");
+    out.coverSec = Math.round(x * 10) / 10;
+  }
+  if (b.firstComment !== undefined) out.firstComment = text(b.firstComment, 2200);
+  return out;
+}
+/* POST farm/options {item, coverSec?, firstComment?} (until 10 minutes before, like the caption) */
+export async function setOptions(store, body, now) {
+  const b = body && typeof body === "object" ? body : {};
+  const id = okItem(b.item), o = cleanOptions(b);
+  return mutate(store, POSTS, { items: [] }, (doc) => {
+    const items = list(doc), it = items.find((x) => x.id === id);
+    if (!it) fail("That post isn't on the schedule.", 404);
+    if (!captionEditable(it, now)) fail("Its options are fixed now: it posts in under 10 minutes, or it already went.", 409, "frozen");
+    const max = COMMENT_MAX[it.platform] || 150;
+    if (o.firstComment && chars(o.firstComment) > max) fail("A first comment on " + platLabel(it.platform) + " is at most " + max + " characters.");
+    if ("coverSec" in o) { if (o.coverSec == null) delete it.coverSec; else it.coverSec = o.coverSec; }
+    if (o.firstComment !== undefined) { if (o.firstComment) it.firstComment = o.firstComment; else delete it.firstComment; }
+    it.updatedAt = now;
+    return { replace: { items }, value: { ok: true, item: id, coverSec: it.coverSec == null ? null : it.coverSec, firstComment: it.firstComment || "" } };
+  });
+}
+
+/* ---- Edit profile ---- */
+function entryIn(d, id) {
+  d.accounts = d.accounts && typeof d.accounts === "object" ? d.accounts : {};
+  const e = d.accounts[id] && typeof d.accounts[id] === "object" ? d.accounts[id] : {};
+  e.current = e.current && typeof e.current === "object" ? e.current : {};
+  e.last = e.last && typeof e.last === "object" ? e.last : {};
+  e.requests = Array.isArray(e.requests) ? e.requests : [];
+  d.accounts[id] = e;
+  return e;
+}
+function profEntry(doc, id) { return entryIn(JSON.parse(JSON.stringify(doc && typeof doc === "object" ? doc : {})), id); }
+const pendingField = (pe, k) => pe.requests.some((r) => r.fields && r.fields[k] && r.fields[k].status === "requested");
+const BLOCKS_PROFILE = ["signed_out", "banned", "wrong_account"];
+/* what may change now, and when a locked field opens (name 7 days, username 30 days, from the last APPLIED change;
+   a link once the account is 7 days on the farm and, on TikTok, has 1,000 followers) */
+export function profileRules(row, pe, now, tz) {
+  const r = {};
+  const when = (t) => dayOf(t, tz);
+  if (BLOCKS_PROFILE.includes(row.status)) {
+    const why = (NEEDS[row.status] ? NEEDS[row.status](row).split(":")[0] : "A problem on the phone") + ": profile changes wait until it's fixed.";
+    for (const k of PROFILE_FIELDS) r[k] = { open: false, why };
+    return r;
+  }
+  const cool = (k, days, word) => {
+    const t = pe.last[k];
+    if (t && t + days * DAY_MS > now) { const at = t + days * DAY_MS; return { open: false, opensAt: at, why: platLabel(row.platform) + " lets the " + word + " change once every " + days + " days: next on " + when(at) + "." }; }
+    return { open: true };
+  };
+  r.name = cool("name", NAME_DAYS, "name");
+  r.username = cool("username", USERNAME_DAYS, "username");
+  r.bio = { open: true, max: BIO_MAX[row.platform] || 150 };
+  r.photo = { open: true };
+  const days = row.daysOnFarm || 0;
+  if (days < LINK_DAYS) r.link = { open: false, opensAt: now + (LINK_DAYS - days) * DAY_MS, why: "A link can be added once the account has been on the farm 7 days (" + days + " so far): from " + when(now + (LINK_DAYS - days) * DAY_MS) + "." };
+  else if (row.platform === "tiktok" && row.followers == null) r.link = { open: false, why: "TikTok needs 1,000 followers for a link, and the phone hasn't read the followers yet." };
+  else if (row.platform === "tiktok" && row.followers < LINK_FOLLOWERS) r.link = { open: false, why: "TikTok needs 1,000 followers for a link: it has " + row.followers + "." };
+  else r.link = { open: true };
+  for (const k of PROFILE_FIELDS) if (pendingField(pe, k)) r[k].pending = true;
+  return r;
+}
+export function profileView(row, pe, now, tz) {
+  return { current: { ...pe.current, username: row.handle }, switches: row.switches, rules: profileRules(row, pe, now, tz),
+    limits: { name: NAME_MAX[row.platform] || 30, bio: BIO_MAX[row.platform] || 150, link: 200 }, last: pe.last, requests: pe.requests.slice(0, 10) };
+}
+/* POST farm/profile/photo {account, image_base64} -> {ok, photo: {id, sha256, size, type}} (JPEG or PNG, <= 3 MB) */
+export async function putPhoto(store, body, now) {
+  const b = body && typeof body === "object" ? body : {};
+  const all = await readAll(store);
+  const a = accountOf(all, String(b.account || ""));
+  const raw = String(b.image_base64 || "").replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
+  if (!raw) fail("Pick a picture.");
+  if (raw.length > Math.ceil(PHOTO_MAX / 3) * 4 + 8) fail("The picture is over 3 MB.", 413);
+  const bytes = Buffer.from(raw, "base64");
+  if (bytes.length < 100 || bytes.length > PHOTO_MAX) fail("The picture is over 3 MB, or empty.", 413);
+  const type = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? "image/jpeg" : bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 ? "image/png" : "";
+  if (!type) fail("A JPEG or PNG, please.");
+  const id = newId("p", now), photo = { id, sha256: sha(bytes), size: bytes.length, type };
+  await store.set(photoBin(id), bytes);
+  const gone = [];
+  await mutate(store, PHOTOS, { items: [] }, (doc) => {
+    const cur = [{ ...photo, account: a.id, at: now }].concat(list(doc).filter((x) => x.id !== id));
+    const keep = cur.filter((x) => x.at > now - 30 * DAY_MS).slice(0, 200);
+    for (const x of cur) if (keep.indexOf(x) < 0) gone.push(x.id);
+    return { replace: { items: keep } };
+  });
+  for (const g of gone.slice(0, 50)) await store.delete(photoBin(g)).catch(() => {});
+  return { ok: true, photo };
+}
+/* GET farm/profile-photo/<id> (worker key) and farm/photo/<id> (Luke): the bytes and their type */
+export async function photo(store, id) {
+  if (!PHOTO_RE.test(String(id || ""))) return null;
+  const meta = list(await store.get(PHOTOS, { type: "json" }).catch(() => null)).find((x) => x.id === id);
+  if (!meta) return null;
+  const ab = await store.get(photoBin(id), { type: "arrayBuffer" }).catch(() => null);
+  return ab ? { bytes: new Uint8Array(ab), type: meta.type } : null;
+}
+/* POST farm/profile {account, fields: {name?, username?, bio?, link?, photo? (id)}, switches?: {blockAiComments?, autoAppeal?}}
+   -> ONE profile command for the phone (an earlier one it hasn't picked up yet is replaced) */
+export async function saveProfile(store, body, now, by) {
+  const b = body && typeof body === "object" ? body : {};
+  const all = await readAll(store);
+  all.now = now;
+  const a = accountOf(all, String(b.account || ""));
+  const row = accountRow(a, all, {}, []);
+  const tz = all.settings.timezone;
+  const pe = profEntry(await store.get(PROFILES, { type: "json" }).catch(() => null), a.id);
+  const rules = profileRules(row, pe, now, tz);
+  const f = b.fields && typeof b.fields === "object" ? b.fields : {};
+  const fields = {}, want = (k) => { if (!rules[k].open) fail(rules[k].why, 409, "locked"); };
+  if (f.name !== undefined) {
+    const v = str(f.name, 200);
+    if (!v) fail("Write a name.");
+    if (chars(v) > NAME_MAX[a.platform]) fail("A " + platLabel(a.platform) + " name is at most " + NAME_MAX[a.platform] + " characters.");
+    if (v !== pe.current.name) { want("name"); fields.name = v; }
+  }
+  if (f.username !== undefined) {
+    const v = handleOf(f.username);
+    if (!USER_RE[a.platform].test(v) || /^\.|\.$|\.\./.test(v)) fail("A " + platLabel(a.platform) + " username is letters, numbers, dots and underscores" + (a.platform === "tiktok" ? ", 2 to 24 of them." : ", up to 30."));
+    if (BLOCKED.includes(v)) fail("@" + v + " is never run by the farm.", 403, "blocked");
+    if (all.settings.accounts.some((x) => x.id !== a.id && x.platform === a.platform && x.handle === v)) fail("Another farm account is @" + v + ".");
+    if (v !== a.handle) { want("username"); fields.username = v; }
+  }
+  if (f.bio !== undefined) {
+    const v = text(f.bio, 1000);
+    if (chars(v) > BIO_MAX[a.platform]) fail("A " + platLabel(a.platform) + " bio is at most " + BIO_MAX[a.platform] + " characters.");
+    if (v !== (pe.current.bio || "")) fields.bio = v;
+  }
+  if (f.link !== undefined) {
+    let v = str(f.link, 300);
+    if (v && !/^https?:\/\//i.test(v)) v = "https://" + v;
+    if (v && (v.length > 200 || !/^https?:\/\/[^\s/]+\.[^\s/]{2,}(\/\S*)?$/i.test(v))) fail("That isn't a web link, like https://badscandal.com.");
+    if (v !== (pe.current.link || "")) { if (v) want("link"); fields.link = v; }
+  }
+  if (f.photo !== undefined && f.photo !== null && f.photo !== "") {
+    const id = String(f.photo);
+    const p = PHOTO_RE.test(id) && list(await store.get(PHOTOS, { type: "json" }).catch(() => null)).find((x) => x.id === id && x.account === a.id);
+    if (!p) fail("Upload the picture again.");
+    fields.photo = { id: p.id, sha256: p.sha256, size: p.size };
+  }
+  const sw = b.switches && typeof b.switches === "object" ? b.switches : {}, switches = {};
+  if (typeof sw.blockAiComments === "boolean" && sw.blockAiComments !== a.switches.blockAiComments) {
+    if (a.platform !== "tiktok") fail("Block AI comments is a TikTok setting.");
+    switches.blockAiComments = sw.blockAiComments;
+  }
+  if (typeof sw.autoAppeal === "boolean" && sw.autoAppeal !== a.switches.autoAppeal) switches.autoAppeal = sw.autoAppeal;
+  if (Object.keys(fields).length && BLOCKS_PROFILE.includes(row.status)) fail(rules.name.why, 409, "state");
+  if (!Object.keys(fields).length && !Object.keys(switches).length) fail("Nothing changed.");
+  const cmd = { id: newId("c", now), created: now, type: "profile", account: a.id, fields, ...(Object.keys(switches).length ? { switches } : {}) };
+  const replaced = [];
+  await mutate(store, COMMANDS, { items: [] }, (doc) => {
+    const items = list(doc);
+    replaced.length = 0;
+    for (const c of items) if (c.type === "profile" && c.account === a.id) replaced.push(c.id);
+    return { replace: { items: items.filter((c) => !(c.type === "profile" && c.account === a.id)).concat([cmd]).slice(-500) } };
+  });
+  if (Object.keys(switches).length) await changeSettings(store, (doc) => { const x = doc.accounts.find((y) => y.id === a.id); if (x) x.switches = { ...x.switches, ...switches }; });
+  await mutate(store, PROFILES, { accounts: {} }, (doc) => {
+    const d = doc && typeof doc === "object" ? doc : { accounts: {} }, e = entryIn(d, a.id);
+    for (const r of e.requests) if (replaced.includes(r.id)) for (const v of Object.values(r.fields || {})) if (v.status === "requested") v.status = "replaced";
+    const rf = {};
+    for (const [k, v] of Object.entries(fields)) rf[k] = { after: k === "photo" ? v.id : v, before: k === "username" ? a.handle : k === "photo" ? e.current.photo || "" : e.current[k] == null ? null : e.current[k], status: "requested" };
+    e.requests.unshift({ id: cmd.id, at: now, by: by || "", fields: rf, ...(Object.keys(switches).length ? { switches } : {}) });
+    e.requests = e.requests.slice(0, 20);
+    return { replace: d };
+  });
+  return { ok: true, command: cmd.id, fields: Object.keys(fields), switches, replaced: replaced.length };
+}
+
+/* ---- the follow list: the phone follows at most 1 a day, only from warm-up day 8 ---- */
+export function parseHandles(v) {
+  const parts = (Array.isArray(v) ? v.join("\n") : String(v == null ? "" : v)).split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 200);
+  const ok = [], bad = [];
+  for (const p of parts) {
+    const m = /(?:tiktok\.com\/@|instagram\.com\/)([A-Za-z0-9._]+)/i.exec(p);
+    const h = handleOf(m ? m[1] : p);
+    if (HANDLE_RE.test(h) && !/^\./.test(h)) { if (!ok.includes(h)) ok.push(h); } else bad.push(str(p, 60));
+  }
+  return { ok, bad };
+}
+function followEntry(doc, id) {
+  const e = doc && doc.accounts && doc.accounts[id];
+  return { items: e && Array.isArray(e.items) ? e.items : [], savedAt: (e && e.savedAt) || 0 };
+}
+export function followView(row, e, tz, now) {
+  const today = dayOf(now, tz);
+  const warm = row.status === "warming" || row.status === "needs_setup";
+  const left = warm ? Math.max(0, 8 - (row.warmDay || 0)) : 0;
+  return { items: e.items, waiting: e.items.filter((x) => x.status === "waiting").length, done: e.items.filter((x) => x.status === "done").length,
+    failed: e.items.filter((x) => x.status === "failed").length, startsDay: addDays(today, left), started: !left && !row.trackOnly, perDay: 1, fromDay: 8, savedAt: e.savedAt };
+}
+/* POST farm/follow {account, handles: "one per line" | [..]} -> the waiting list is replaced (follow_list command) */
+export async function saveFollows(store, body, now) {
+  const b = body && typeof body === "object" ? body : {};
+  const all = await readAll(store);
+  const a = accountOf(all, String(b.account || ""));
+  if (a.trackOnly) fail("Track only: the phone doesn't follow anyone from this account.", 409, "track_only");
+  const { ok, bad } = parseHandles(b.handles);
+  const list0 = ok.filter((h) => h !== a.handle);
+  if (!list0.length && bad.length) fail("Those don't look like accounts: " + bad.slice(0, 3).join(", ") + ". One @username or profile link per line.");
+  if (list0.length > FOLLOW_MAX) fail("At most " + FOLLOW_MAX + " accounts wait at a time (" + list0.length + " given).");
+  const out = await mutate(store, FOLLOWS, { accounts: {} }, (doc) => {
+    const d = doc && typeof doc === "object" ? doc : { accounts: {} };
+    d.accounts = d.accounts && typeof d.accounts === "object" ? d.accounts : {};
+    const old = followEntry(d, a.id).items;
+    const done = new Set(old.filter((x) => x.status === "done").map((x) => x.handle));
+    const waiting = list0.filter((h) => !done.has(h));
+    d.accounts[a.id] = { items: waiting.map((h) => ({ handle: h, status: "waiting", addedAt: now })).concat(old.filter((x) => x.status !== "waiting")).slice(0, 150), savedAt: now };
+    return { replace: d, value: { waiting, already: list0.length - waiting.length } };
+  });
+  await changeSettings(store, (doc) => { const x = doc.accounts.find((y) => y.id === a.id); if (x) x.follow = { ...defaultFollow(), on: out.waiting.length > 0 }; });
+  const cmd = { id: newId("c", now), created: now, type: "follow_list", account: a.id, handles: out.waiting };
+  await mutate(store, COMMANDS, { items: [] }, (doc) => ({ replace: { items: list(doc).filter((c) => !(c.type === "follow_list" && c.account === a.id)).concat([cmd]).slice(-500) } }));
+  return { ok: true, waiting: out.waiting.length, already: out.already, skipped: bad };
+}
+
+/* ---- archive / delete a post from the phone ---- */
+/* POST farm/remove {item, type: archive|delete} (after the person's "Yes") -> an archive / delete command */
+export async function removePost(store, body, now, by) {
+  const b = body && typeof body === "object" ? body : {};
+  const id = okItem(b.item), type = b.type === "archive" || b.type === "delete" ? b.type : fail("Archive or delete?");
+  const it = await mutate(store, POSTS, { items: [] }, (doc) => {
+    const items = list(doc), x = items.find((y) => y.id === id);
+    if (!x) fail("That post isn't on the schedule.", 404);
+    if (!["posted", "verified"].includes(x.status)) fail("Only a posted video can be archived or deleted.", 409, "state");
+    if (x.removed) fail("It is already " + (x.removed === "archive" ? "archived" : "deleted") + ".", 409, "done");
+    if (x.removal && x.removal.status === "requested") fail("The phone is already on it.", 409, "pending");
+    x.removal = { type, status: "requested", at: now, by: by || "" }; x.updatedAt = now;
+    return { replace: { items }, value: { ...x } };
+  });
+  const cmd = await command(store, { type, account: it.account, item: id, postUrl: it.postUrl || "", caption: it.caption || "", postedAt: it.postedAt || 0 }, now);
+  return { ok: true, item: id, type, command: cmd.id };
+}
+
+/* ---- stories: one picture or video (<= 60 s), now or at a time ---- */
+/* POST farm/story/begin {account, size, sha256, type, seconds?} -> {ok, file, chunk, chunks} */
+export async function storyBegin(store, body, now) {
+  const b = body && typeof body === "object" ? body : {};
+  const all = await readAll(store);
+  const a = accountOf(all, String(b.account || ""));
+  if (a.trackOnly) fail("Track only: nothing is posted on this account.", 409, "track_only");
+  const size = Number(b.size), type = String(b.type || ""), hash = String(b.sha256 || "").toLowerCase();
+  if (!STORY_TYPES.includes(type)) fail("A story is one JPEG or PNG picture, or one MP4 or MOV video.");
+  if (!Number.isInteger(size) || size < 100) fail("That file is empty.");
+  if (size > STORY_MAX) fail("A story file is at most 100 MB.", 413);
+  if (!/^[0-9a-f]{64}$/.test(hash)) fail("The file's check (sha256) is missing.");
+  const video = type.startsWith("video/");
+  const seconds = video ? Number(b.seconds) : 0;
+  if (video && !(seconds > 0)) fail("How long is the video?");
+  if (video && seconds > STORY_SECONDS + 0.5) fail("A story video is at most 60 seconds (this one is " + Math.round(seconds) + ").");
+  const id = newId("f", now), chunks = Math.ceil(size / STORY_CHUNK);
+  await store.setJSON(storyFile(id), { id, account: a.id, size, sha256: hash, type, seconds: Math.round(seconds * 10) / 10, chunks, at: now });
+  return { ok: true, file: id, chunk: STORY_CHUNK, chunks };
+}
+/* POST farm/story/chunk?file=&i= (raw bytes, x-chunk-sha256) */
+export async function storyChunk(store, file, i, bytes, given) {
+  if (!FILE_RE.test(String(file || ""))) fail("Which file?");
+  const rec = await store.get(storyFile(file), { type: "json" }).catch(() => null);
+  if (!rec) fail("Start the upload again.", 404);
+  const n = Number(i);
+  if (!Number.isInteger(n) || n < 0 || n >= rec.chunks) fail("Which piece?");
+  const len = n < rec.chunks - 1 ? STORY_CHUNK : rec.size - STORY_CHUNK * (rec.chunks - 1);
+  if (bytes.length !== len) fail("That piece is the wrong size.");
+  if (!/^[0-9a-f]{64}$/.test(String(given || "")) || sha(bytes) !== given) fail("That piece didn't arrive whole: send it again.");
+  await store.set(storyPart(file, n), bytes);
+  return { ok: true, i: n };
+}
+/* POST farm/story {account, file, now: true | day + time | at} -> the story item (status scheduled, handed to the farm) */
+export async function storyCreate(store, body, now, by, rand) {
+  const b = body && typeof body === "object" ? body : {};
+  const all = await readAll(store);
+  const a = accountOf(all, String(b.account || ""));
+  if (a.trackOnly) fail("Track only: nothing is posted on this account.", 409, "track_only");
+  const file = String(b.file || "");
+  const rec = FILE_RE.test(file) ? await store.get(storyFile(file), { type: "json" }).catch(() => null) : null;
+  if (!rec || rec.account !== a.id) fail("Upload the file again.", 404);
+  const tz = all.settings.timezone;
+  let at = 0;
+  if (b.now === true) at = now + 2 * 60000;
+  else {
+    if (b.time != null) { if (!DAY_RE.test(String(b.day || "")) || !HM_RE.test(String(b.time))) fail("Pick a day and a time."); at = zonedMs(String(b.day), String(b.time), tz); }
+    else at = ms(b.at, now);
+    if (!at || at < now + 60000) fail("Pick a time in the future.");
+    if (at > now + 30 * DAY_MS) fail("Up to 30 days ahead.");
+    if (hmOf(at, tz) > LAST_HM) fail("Nothing posts after 23:40.", 409, "late");
+  }
+  /* the whole file, checked once */
+  const h = createHash("sha256");
+  for (let i = 0; i < rec.chunks; i++) {
+    const ab = await store.get(storyPart(file, i), { type: "arrayBuffer" }).catch(() => null);
+    if (!ab) fail("The file didn't arrive whole: send it again.", 409, "incomplete");
+    h.update(new Uint8Array(ab));
+  }
+  if (h.digest("hex") !== rec.sha256) fail("The file didn't arrive whole: send it again.", 409, "incomplete");
+  const item = { id: newId("s", now, rand), kind: "story", account: a.id, platform: a.platform, file, name: "story-" + file, type: rec.type, size: rec.size, sha256: rec.sha256,
+    chunks: rec.chunks, seconds: rec.seconds || 0, at, status: "scheduled", createdAt: now, by: by || "" };
+  await mutate(store, STORIES, { items: [] }, (doc) => ({ replace: { items: list(doc).concat([item]).slice(-300) } }));
+  return { ok: true, item };
+}
+
+/* ---- what the phone's new activity means for HQ's records ---- */
+async function applyActivity(store, added, now) {
+  const prof = added.filter((x) => x.kind === "profile").sort((x, y) => x.at - y.at);
+  const fol = added.filter((x) => x.kind === "follow" && x.handle);
+  const rem = added.filter((x) => (x.kind === "archive" || x.kind === "delete") && x.item);
+  const sto = added.filter((x) => x.kind === "story" && x.item);
+  if (prof.length) {
+    const renames = [];
+    await mutate(store, PROFILES, { accounts: {} }, (doc) => {
+      const d = doc && typeof doc === "object" ? doc : { accounts: {} };
+      renames.length = 0;
+      for (const x of prof) {
+        const e = entryIn(d, x.account);
+        const req = (x.command && e.requests.find((r) => r.id === x.command)) || null;
+        for (const [k, v] of Object.entries(x.fields || {})) {
+          const rf = req && req.fields && req.fields[k];
+          if (rf) {
+            rf.status = v.status; rf.at = x.at;
+            if (k !== "photo") { if (v.before != null) rf.before = v.before; if (v.after != null) rf.after = v.after; }
+            if (v.why) rf.why = v.why; else delete rf.why;
+          }
+          if (v.status !== "applied") continue;
+          e.last[k] = x.at;
+          const after = k === "photo" ? (rf ? rf.after : undefined) : v.after != null ? v.after : rf ? rf.after : undefined;
+          if (after !== undefined) e.current[k] = after;
+          if (k === "username" && after) renames.push({ id: x.account, handle: handleOf(after) });
+        }
+        if (req) { req.shots = (req.shots || []).concat(x.shots || []).slice(0, 30); req.doneAt = x.at; }
+      }
+      return { replace: d };
+    });
+    /* the id stays (it is the key everywhere); the account's handle is the new username from now on */
+    for (const r of renames) {
+      if (!HANDLE_RE.test(r.handle) || BLOCKED.includes(r.handle)) continue;
+      await changeSettings(store, (doc) => { const a = doc.accounts.find((y) => y.id === r.id); if (a) a.handle = r.handle; }).catch(() => {});
+    }
+  }
+  if (fol.length) {
+    await mutate(store, FOLLOWS, { accounts: {} }, (doc) => {
+      const d = doc && typeof doc === "object" ? doc : { accounts: {} };
+      d.accounts = d.accounts && typeof d.accounts === "object" ? d.accounts : {};
+      for (const x of fol) {
+        const e = d.accounts[x.account] = followEntry(d, x.account);
+        let it = e.items.find((y) => y.handle === x.handle && y.status === "waiting") || e.items.find((y) => y.handle === x.handle);
+        if (!it) { it = { handle: x.handle }; e.items.unshift(it); }
+        it.status = x.status === "completed" ? "done" : "failed"; it.at = x.at;
+        if (it.status === "failed" && x.text) it.why = x.text; else delete it.why;
+        e.items = e.items.slice(0, 150);
+      }
+      return { replace: d };
+    });
+  }
+  if (rem.length) {
+    await mutate(store, POSTS, { items: [] }, (doc) => {
+      const items = list(doc);
+      for (const x of rem) {
+        const it = items.find((y) => y.id === x.item);
+        if (!it) continue;
+        it.removal = { ...(it.removal || { type: x.kind }), type: x.kind, status: x.status === "completed" ? "done" : "failed", doneAt: x.at, ...(x.status !== "completed" && x.text ? { why: x.text } : {}) };
+        if (x.status === "completed") it.removed = x.kind;
+        it.updatedAt = now;
+      }
+      return { replace: { items } };
+    });
+  }
+  if (sto.length) {
+    await mutate(store, STORIES, { items: [] }, (doc) => {
+      const items = list(doc);
+      for (const x of sto) {
+        const it = items.find((y) => y.id === x.item);
+        if (!it || it.status === "cancelled" || FINAL.includes(it.status)) continue;
+        it.status = x.status === "completed" ? "posted" : "failed"; it.ranAt = x.at; it.updatedAt = now;
+        if (x.text && x.status !== "completed") it.note = x.text;
+      }
+      return { replace: { items } };
+    });
+  }
+}
+
+/* ---- the daily summary (an HQ card, and one push at ~09:00 Irish time from the hourly push job) ---- */
+const viewsNow = (posts) => posts.reduce((t, p) => t + ((p.stats && Number(p.stats.views)) || 0), 0);
+/* the views on every farm post, the first time each day it is read (yesterday's views = today's first - yesterday's first) */
+async function keepDailyTotal(store, all, now) {
+  const day = dayOf(now, all.settings.timezone);
+  const doc = await store.get(DAILY, { type: "json" }).catch(() => null);
+  if (doc && doc.totals && doc.totals[day] != null) return;
+  const total = viewsNow(all.posts);
+  await mutate(store, DAILY, { totals: {} }, (d) => {
+    const x = d && typeof d === "object" && d.totals && typeof d.totals === "object" ? d : { totals: {} };
+    if (x.totals[day] != null) return { skip: true };
+    x.totals[day] = total;
+    for (const k of Object.keys(x.totals).sort().slice(0, -60)) delete x.totals[k];
+    return { replace: x };
+  });
+}
+export async function dailySummary(store, now, all0) {
+  const all = all0 || (await readAll(store));
+  const tz = all.settings.timezone, today = dayOf(now, tz), day = addDays(today, -1);
+  const accs = all.settings.accounts;
+  const acts = (await Promise.all(accs.map((a) => store.get(actKey(a.id), { type: "json" }).catch(() => null).then((d) => list(d))))).flat().filter((x) => dayOf(x.at, tz) === day);
+  const sessions = acts.filter((x) => x.kind === "warming");
+  const posts = all.posts.filter((p) => p.postedAt && dayOf(p.postedAt, tz) === day);
+  const stories = (all.stories || []).filter((x) => (x.status === "posted" || x.status === "verified") && dayOf(x.ranAt || x.at, tz) === day);
+  const totals = ((await store.get(DAILY, { type: "json" }).catch(() => null)) || {}).totals || {};
+  const views = totals[today] != null && totals[day] != null ? Math.max(0, totals[today] - totals[day]) : null;
+  const label = (id) => { const a = accs.find((x) => x.id === id); return a ? "@" + a.handle : accLabel(id); };
+  const problems = [];
+  for (const x of acts.filter((y) => y.status === "failed")) problems.push(label(x.account) + ": " + ({ warming: "a warming session", post: "a post", health: "the health check", profile: "a profile change", story: "a story", follow: "a follow", archive: "an archive", delete: "a delete", verify: "a check", stats: "reading the numbers" }[x.kind] || x.kind) + " failed" + (x.text ? " (" + x.text.slice(0, 80) + ")" : "") + ".");
+  for (const p of all.posts.filter((y) => (y.status === "failed" || y.status === "not_visible") && y.at && dayOf(y.at, tz) === day)) problems.push(label(p.account) + ": a post " + (p.status === "failed" ? "failed" : "isn't visible") + ".");
+  for (const a of accs) { const st = accStatus(all.state, a.id); if (st && BAD_STATES.includes(st.status)) problems.push(label(a.id) + ": " + NEEDS[st.status](a).split(":")[0].toLowerCase() + "."); }
+  const k = (n) => (n >= 1e6 ? Math.round(n / 1e5) / 10 + "M" : n >= 1e3 ? Math.round(n / 100) / 10 + "K" : String(n));
+  const pl = (n, one, many) => n + " " + (n === 1 ? one : many);
+  const bits = [pl(sessions.length, "session", "sessions"), pl(posts.length, "post", "posts")];
+  if (stories.length) bits.push(pl(stories.length, "story", "stories"));
+  if (views != null) bits.push("+" + k(views) + " views");
+  bits.push(problems.length ? pl(problems.length, "problem", "problems") : "no problems");
+  return { day, sessions: sessions.length, sessionsOk: sessions.filter((x) => x.status === "completed").length, minutes: Math.round(sessions.reduce((t, x) => t + (x.durationSec || 0), 0) / 60),
+    posts: posts.length, stories: stories.length, views, viewsTotal: viewsNow(all.posts), problems: problems.slice(0, 8), more: Math.max(0, problems.length - 8),
+    empty: !sessions.length && !posts.length && !stories.length && !problems.length, text: "Farm yesterday: " + bits.join(" · ") };
+}
+
 /* ---------- made-up data (?sample=1) ---------- */
 export function sample(now) {
   const H = 3600000, D = 86400000, tz = TZ_DEFAULT, today = dayOf(now, tz);
-  const tt = "tiktok:good_scandal", ig = "instagram:badscandalfans";
+  const tt = "tiktok:good_scandal", ig = "instagram:badscandalfans", t2 = "tiktok:sample_second";
   const base = (id, pl, h) => ({ ...newAccount(pl, h, "pgsample01"), id, pageName: "Movie edits", label: accLabel(id) });
+  const zero = { posts: 0, views: 0, likes: 0, comments: 0, shares: 0, saves: 0 };
   const accounts = [
     { ...base(tt, "tiktok", "good_scandal"), status: "warming", warmDay: 3, warmDaysNeeded: 7, postDay: 0, nextSession: now + 2 * H, heard: now - 40000, scheduled: 0, posted: 0,
-      totals: { posts: 0, views: 0, likes: 0, comments: 0, shares: 0, saves: 0 }, health: { at: now - 5 * H, status: "completed", text: "No restrictions." }, needs: "" },
-    { ...base(ig, "instagram", "badscandalfans"), status: "posting", warmDay: 7, warmDaysNeeded: 7, postDay: 4, nextSession: now + 3 * H, heard: now - 40000, scheduled: 2, posted: 3,
-      totals: { posts: 3, views: 18400, likes: 1210, comments: 48, shares: 95, saves: 130 }, health: { at: now - 6 * H, status: "completed", text: "No restrictions." }, needs: "" },
+      followers: 212, followersAt: now - 5 * H, daysOnFarm: 3, autoPaused: false, lastPost: 0,
+      totals: zero, health: { at: now - 5 * H, status: "completed", text: "No restrictions." }, needs: "" },
+    { ...base(ig, "instagram", "badscandalfans"), status: "posting", warmDay: 7, warmDaysNeeded: 7, postDay: 4, nextSession: now + 3 * H, heard: now - 40000, scheduled: 2, posted: 5,
+      followers: 1840, followersAt: now - 6 * H, daysOnFarm: 12, autoPaused: false, lastPost: now - 20 * H,
+      warming: { ...defaultWarming(), aroundPosts: { on: true, minutes: 5 } }, switches: { blockAiComments: false, autoAppeal: true },
+      totals: { posts: 5, views: 73400, likes: 5210, comments: 148, shares: 395, saves: 530 }, health: { at: now - 6 * H, status: "completed", text: "No restrictions." }, needs: "" },
+    /* Pamba round 2: an account the phone found signed out (paused by itself), and one on track only */
+    { ...base(t2, "tiktok", "sample_second"), status: "signed_out", warmDay: 9, warmDaysNeeded: 7, postDay: 2, nextSession: null, heard: now - 40000, scheduled: 0, posted: 1,
+      followers: null, followersAt: 0, daysOnFarm: 11, autoPaused: true, lastPost: now - 3 * D, trackOnly: false,
+      totals: zero, health: { at: now - 4 * H, status: "failed", text: "Signed out." }, needs: NEEDS.signed_out() },
   ];
+  const post = (id, acc, h, o) => ({ id, account: acc, platform: acc.split(":")[0], kind: "post", at: now + h * H, day: dayOf(now + h * H, tz), hq: true, caption: "", captionBy: "", frozen: false, ranAt: 0, postUrl: "", note: "", stats: null, verified: "",
+    postedAt: 0, coverSec: null, firstComment: "", dayOnly: false, removal: null, removed: "", ...o });
+  const st = (v, l, c, sh, sv) => ({ views: v, likes: l, comments: c, shares: sh, saves: sv, retention5s: 70, retentionEnd: 22, readAt: now - 2 * H });
   const schedule = [
     { id: "swarm1", account: tt, kind: "warm", at: now + 2 * H, day: today, status: "scheduled" },
-    { id: "spost1", account: ig, kind: "post", at: now + 5 * H, day: today, status: "scheduled", edit: "sample-edit-1", caption: "Some loves are worth the wait. #movieedits #romance", captionBy: "Claude", hq: true },
-    { id: "spost2", account: ig, kind: "post", at: now + 26 * H, day: addDays(today, 1), status: "needs_caption", edit: "sample-edit-2", caption: "", hq: true },
-    { id: "spost0", account: ig, kind: "post", at: now - 20 * H, day: addDays(today, -1), status: "verified", edit: "sample-edit-0", caption: "", hq: true, postUrl: "https://www.instagram.com/reel/sample/",
-      stats: { views: 9100, likes: 640, comments: 21, shares: 44, saves: 70, retention5s: 71, retentionEnd: 23, readAt: now - 2 * H }, verified: "verified" },
-    { id: "spostf", account: ig, kind: "post", at: now - 44 * H, day: addDays(today, -2), status: "failed", edit: "sample-edit-f", note: "Instagram showed a pop-up the phone couldn't close.", hq: true },
+    post("spost1", ig, 5, { status: "scheduled", edit: "sample-edit-1", caption: "Some loves are worth the wait. #movieedits #romance", captionBy: "Claude", coverSec: 2.5, firstComment: "Which film is this? 👀", dayOnly: true }),
+    post("spost2", ig, 26, { status: "needs_caption", edit: "sample-edit-2" }),
+    { id: "sstory1", account: ig, platform: "instagram", kind: "story", at: now + 7 * H, day: dayOf(now + 7 * H, tz), status: "scheduled", fileType: "video/mp4", seconds: 14, hq: true, frozen: false, ranAt: 0, note: "", postUrl: "" },
+    post("spost0", ig, -20, { status: "verified", edit: "sample-edit-0", postUrl: "https://www.instagram.com/reel/sample/", postedAt: now - 20 * H, verified: "verified", stats: st(9100, 640, 21, 44, 70) }),
+    post("spost9", ig, -50, { status: "verified", edit: "sample-edit-9", postedAt: now - 50 * H, verified: "verified", stats: st(41200, 3100, 77, 260, 340) }),
+    post("spost8", ig, -98, { status: "posted", edit: "sample-edit-8", postedAt: now - 98 * H, stats: st(8800, 610, 19, 40, 55), removal: { type: "archive", status: "done", at: now - 30 * H, doneAt: now - 29 * H }, removed: "archive" }),
+    post("spost7", ig, -170, { status: "verified", edit: "sample-edit-7", postedAt: now - 170 * H, verified: "verified", stats: st(7600, 480, 17, 29, 38) }),
+    post("spost6", t2, -72, { status: "verified", edit: "sample-edit-6", postedAt: now - 72 * H, verified: "verified", stats: st(6700, 380, 14, 22, 27) }),
+    post("spostf", ig, -44, { status: "failed", edit: "sample-edit-f", note: "Instagram showed a pop-up the phone couldn't close." }),
   ];
   const activity = [
     { id: "sa1", account: tt, at: now - 3 * H, kind: "warming", status: "completed", durationSec: 420, summary: { videos: 31, likes: 0, saves: 0, follows: 0, searches: ["movie edits"] }, text: "Searched movie edits and watched 31 videos.", shots: [] },
     { id: "sa2", account: tt, at: now - 5 * H, kind: "health", status: "completed", text: "No restrictions.", shots: [] },
     { id: "sa3", account: tt, at: now - 9 * H, kind: "warming", status: "completed", durationSec: 380, summary: { videos: 24, likes: 0, saves: 0, follows: 0, searches: ["romantic movie edits"] }, text: "Searched romantic movie edits and watched 24 videos.", shots: [] },
+    { id: "sa4", account: tt, at: now - 26 * H, kind: "profile", status: "partial", command: "csample01", text: "Bio and picture changed; the name has to wait.",
+      fields: { bio: { status: "applied", before: "", after: "Movie edits every week 🎬" }, photo: { status: "applied" }, name: { status: "failed", why: "TikTok said the name was changed recently." } }, shots: [] },
+    { id: "req-csample02", account: tt, at: now - 2 * H, kind: "profile", source: "hq", status: "requested", text: "Profile change asked for by Luke.", fields: { link: { after: "https://badscandal.com", status: "requested" } }, shots: [] },
+    { id: "sa5", account: ig, at: now - 28 * H, kind: "follow", status: "completed", handle: "sample_creator", text: "Followed @sample_creator.", shots: [] },
+    { id: "sa6", account: ig, at: now - 29 * H, kind: "archive", status: "completed", item: "spost8", text: "Archived the post.", shots: [] },
   ];
-  const phones = [{ udid: "00000000-SAMPLE0000000", name: "Farm 1", model: "iPhone 12", ios: "26.5", online: true, battery: 100, charging: true, wifi: false, busy: { kind: "warm", item: "swarm0", since: now - 4 * 60000 }, accounts: [tt, ig], next: schedule[0] }];
-  return { sample: true, now, timezone: tz, windows: WINDOWS_DEFAULT, online: true, lastSync: now - 40000, phones, accounts, schedule,
-    counts: { scheduled: 2, running: 0, posted: 1, failed: 1, cancelled: 0 }, needs: [], log: [], activity, sampleNote: "Made-up farm: nothing here is real." };
+  const phones = [{ udid: "00000000-SAMPLE0000000", name: "Farm 1", model: "iPhone 12", ios: "26.5", online: true, battery: 100, charging: true, wifi: false, busy: { kind: "warm", item: "swarm0", since: now - 4 * 60000 }, accounts: [tt, ig, t2], next: schedule[0] }];
+  const daily = { day: addDays(today, -1), sessions: 9, sessionsOk: 8, minutes: 62, posts: 1, stories: 0, views: 9100, viewsTotal: 73400, problems: ["@sample_second: signed out on the phone."], more: 0, empty: false,
+    text: "Farm yesterday: 9 sessions · 1 post · +9.1K views · 1 problem" };
+  return { sample: true, now, timezone: tz, windows: WINDOWS_DEFAULT, online: true, lastSync: now - 40000, phones, accounts, schedule, daily,
+    counts: { scheduled: 3, running: 0, posted: 5, failed: 1, cancelled: 0 }, needs: [{ account: t2, text: accLabel(t2) + ": " + NEEDS.signed_out() }], log: [], activity, sampleNote: "Made-up farm: nothing here is real." };
 }
 export function sampleAccount(now, id) {
   const s = sample(now);
   const a = s.accounts.find((x) => x.id === id) || s.accounts[0];
+  const pe = { current: a.platform === "tiktok" ? { name: "Good Scandal", bio: "Movie edits every week 🎬" } : { name: "Bad Scandal Fans", bio: "Fan edits", link: "https://badscandal.com" },
+    last: a.platform === "tiktok" ? { bio: now - 26 * 3600000, photo: now - 26 * 3600000, name: now - 3 * 86400000 } : {}, requests: [] };
+  const follow = a.id === "instagram:badscandalfans"
+    ? { items: [{ handle: "sample_creator", status: "done", at: now - 28 * 3600000 }, { handle: "another_editor", status: "waiting" }, { handle: "third_page", status: "waiting" }, { handle: "gone_page", status: "failed", why: "That account doesn't exist.", at: now - 52 * 3600000 }], savedAt: now - 3 * 86400000 }
+    : { items: [], savedAt: 0 };
   return { sample: true, now, timezone: s.timezone, account: a, schedule: s.schedule.filter((r) => r.account === a.id), activity: s.activity.filter((x) => x.account === a.id),
-    posts: s.schedule.filter((r) => r.account === a.id && r.kind === "post").map((r) => ({ id: r.id, account: r.account, edit: r.edit, status: r.status, day: r.day, at: r.at, stats: r.stats || null, postUrl: r.postUrl || "", verified: r.verified || "" })) };
+    profile: profileView(a, pe, now, s.timezone), follow: followView(a, follow, s.timezone, now),
+    posts: s.schedule.filter((r) => r.account === a.id && r.kind === "post").map((r) => ({ id: r.id, account: r.account, edit: r.edit, status: r.status, day: r.day, at: r.at, postedAt: r.postedAt || 0, stats: r.stats || null, postUrl: r.postUrl || "", verified: r.verified || "", removed: r.removed || "" })) };
 }

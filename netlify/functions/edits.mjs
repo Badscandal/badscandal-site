@@ -79,7 +79,14 @@
      Luke:        GET farm/overview · GET farm/account?id= · GET farm/shot/<id> · POST farm/settings {account, warming?,
                   posting?, enabled?, page?, phone?} · farm/settings/global {timezone?, windows?} · farm/cancel {item} ·
                   farm/move {item, day[, time] | at} · farm/retry {item} · farm/pause|resume {account} · farm/caption {item,
-                  caption} · farm/caption/new {item} · farm/autopost {name, page} (Content › Ready: rings the doorbell)
+                  caption} · farm/caption/new {item} · farm/autopost {name, page, day?, coverSec?, firstComment?} (Content ›
+                  Ready: rings the doorbell)
+   Pamba round 2 (8 Dec 2026; contract "§ Pamba round 2"; Luke: "ok build all that now just no the ai avatar or comments"):
+     Worker key:  GET farm/profile-photo/<id> (a profile command's picture) · farm/file/story-<file>/part/<i> (a story's file)
+     Luke:        POST farm/profile/photo {account, image_base64} · farm/profile {account, fields, switches} (ONE profile
+                  command) · farm/follow {account, handles} · farm/remove {item, type archive|delete} · farm/options {item,
+                  coverSec?, firstComment?} · farm/story/begin {account, size, sha256, type, seconds} · farm/story/chunk?file=&i=
+                  (raw bytes, x-chunk-sha256) · farm/story {account, file, now | day+time} · GET farm/photo/<id>
    Mac mini log (8 Dec 2026, netlify/lib/machine.mjs; Luke: "if it powercuts ... it turns back on itself ... and it
    stores a log to the HQ app"). No Drive needed:
      Worker key:  POST machine/log {events: [{id, at, kind boot|check|watchdog|note, level ok|yellow|red, text, cause?,
@@ -214,7 +221,7 @@ async function route(req, ctx) {
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
   if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
-      sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub === "captions/answer") {
+      sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
@@ -250,6 +257,13 @@ async function route(req, ctx) {
     if (sub === "captions/answer") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       return json(200, await F.captionAnswer(store(), await readBody(req), now));
+    }
+    /* Pamba round 2 (8 Dec 2026): a profile command's picture (JPEG/PNG) */
+    if (sub.startsWith("farm/profile-photo/")) {
+      if (req.method !== "GET") return json(405, { error: "Use GET" });
+      const ph = await F.photo(store(), sub.slice("farm/profile-photo/".length));
+      if (!ph) return json(404, { error: "Not found" });
+      return new Response(ph.bytes, { status: 200, headers: { "Content-Type": ph.type, "Content-Length": String(ph.bytes.length), ...NO_STORE } });
     }
     const ff = /^farm\/file\/([A-Za-z0-9][A-Za-z0-9_.-]{0,119})\/part\/(\d{1,3})$/.exec(sub);
     if (sub.startsWith("farm/file/")) {
@@ -368,8 +382,30 @@ async function route(req, ctx) {
     }
     if (sub === "farm/overview" && req.method === "GET") return json(200, await F.overview(store(), now));
     if (sub === "farm/account" && req.method === "GET") return json(200, await F.account(store(), url.searchParams.get("id"), now));
+    /* Pamba round 2 (8 Dec 2026): a profile picture as it was uploaded; a story file's pieces and the photo come in big */
+    const fp = /^farm\/photo\/(p[a-z0-9]{8,20})$/.exec(sub);
+    if (fp && req.method === "GET") {
+      const ph = await F.photo(store(), fp[1]);
+      if (!ph) return json(404, { error: "Not found" });
+      return new Response(ph.bytes, { status: 200, headers: { "Content-Type": ph.type, "Content-Length": String(ph.bytes.length), "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex, nofollow" } });
+    }
+    if (sub === "farm/story/chunk" && req.method === "POST") {
+      const len = Number(req.headers.get("content-length"));
+      if (Number.isFinite(len) && len > F.STORY_CHUNK) throw new E.EditsError("Too large: pieces are at most " + F.STORY_CHUNK + " bytes.", 413);
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      if (bytes.length > F.STORY_CHUNK) throw new E.EditsError("Too large.", 413);
+      return json(200, await F.storyChunk(store(), url.searchParams.get("file"), url.searchParams.get("i"), bytes, req.headers.get("x-chunk-sha256")));
+    }
+    if (sub === "farm/profile/photo" && req.method === "POST") return json(200, await F.putPhoto(store(), await readBody(req, 4500 * 1024), now));
     if (req.method === "POST") {
       const b = await readBody(req);
+      /* Pamba round 2: Edit profile, the follow list, archive / delete, a post's options, stories */
+      if (sub === "farm/profile") return json(200, await F.saveProfile(store(), b, now, me.name));
+      if (sub === "farm/follow") return json(200, await F.saveFollows(store(), b, now));
+      if (sub === "farm/remove") return json(200, await F.removePost(store(), b, now, me.name));
+      if (sub === "farm/options") return json(200, await F.setOptions(store(), b, now));
+      if (sub === "farm/story/begin") return json(200, await F.storyBegin(store(), b, now));
+      if (sub === "farm/story") return json(200, await F.storyCreate(store(), b, now, me.name));
       if (sub === "farm/settings") return json(200, await F.saveSettings(store(), b, now));
       if (sub === "farm/settings/global") return json(200, await F.saveGlobal(store(), b));
       if (sub === "farm/cancel") return json(200, await F.cancel(store(), b, now, me.name));
