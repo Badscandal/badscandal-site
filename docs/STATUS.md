@@ -29,6 +29,7 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 
 | When | PR | What |
 |------|----|------|
+| 8 Dec | #181 deploy | HQ header without the BADSCANDAL HQ wordmark (Luke: "it just clutters the space"); the login keeps it. Phone: workspace switch row 1, range + buttons row 2. |
 | 8 Dec | #180 deploy | **HQ v3 Liquid Glass** (designed with Fable): dot-grid canvas + aurora, three glass levels, floating pill header/bar/rail, white pill buttons, Geist type, light + dark; one CSS layer at the end of hq.html. Fixes the reel viewer's `.rc` rules laying Songs' Coming-up cards over the page. 1444 tests on Node 24 and 22. |
 | 8 Dec | #179 deploy | **Social Farm round 3 + `social_farm`** (bots' suggestions): posts a day not set is amber (pill, header, Home line); Post › Waiting says "Taken by X · group · <SP time>", overdue from, Put back for a saved edit posted nowhere, platform filter; old Bad girl lines renamed; account health skips today's posts; connector `social_farm` (read only, every bot, netlify/lib/farmview.mjs), 52 tools. 1437 tests on Node 24 and 22. |
 | 8 Dec | #178 deploy | **Flow edit 9:16 (full screen)** on Make (look `flowtall`, offered once the Mac lists it; not in Mix): job `frame: "tall"`, recipe `frame`, "Flow edit 9:16" in the job and recipe lines. Worker side live on the Mac mini (flow_build 9:16 window per shot on plan x, 1080x1920 + no-bars checks). 1436 tests on Node 24 and 22. |
