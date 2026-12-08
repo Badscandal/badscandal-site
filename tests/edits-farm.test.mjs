@@ -189,7 +189,7 @@ test("move, retry, pause; cancel refuses a post in progress", async () => {
   await onPhone(store);
   await F.sync(store, posting(), NOW);
   const { items } = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
-  const [a, b] = items;
+  const [b, a] = items; /* a = the Instagram post: it may move later, never before its TikTok post (8 Dec 2026) */
   const day2 = F.addDays(a.day, 1);
   const tooClose = b.at + 10 * MIN;
   await assert.rejects(F.move(store, { item: a.id, at: tooClose }, NOW), /30 minutes|windows/);
@@ -268,4 +268,30 @@ test("routes: the worker key and the login keep apart; 404 without a token; samp
   const sm = await call("/api/edits/farm/overview?sample=1", { store });
   assert.equal(sm.j.sample, true); assert.ok(sm.j.accounts.length >= 2);
   assert.equal((await call("/api/edits/farm/account?sample=1&id=" + encodeURIComponent(IG), { store })).j.account.id, IG);
+});
+
+/* 8 Dec 2026 (Luke: "the post should always go to TikTok first") */
+test("TikTok first: autopost always puts Instagram after TikTok, on one phone or two, and Move keeps the order", async () => {
+  for (const seed of [1, 7, 42, 99, 123, 500, 777, 2026]) {
+    seq = seed;
+    for (const twoPhones of [false, true]) {
+      const store = await farmStore();
+      await onPhone(store);
+      if (twoPhones) await F.saveSettings(store, { account: IG, phone: "00008101-0000000000000BBB" }, NOW);
+      const sync = posting();
+      if (twoPhones) { sync.phones.push({ udid: "00008101-0000000000000BBB", model: "iPhone 12", online: true }); sync.accounts[1].phone = "00008101-0000000000000BBB"; }
+      await F.sync(store, sync, NOW);
+      const r = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+      const tt = r.items.find((x) => x.platform === "tiktok"), ig = r.items.find((x) => x.platform === "instagram");
+      assert.ok(tt && ig && ig.at > tt.at, "seed " + seed + (twoPhones ? " two phones" : "") + ": Instagram after TikTok");
+    }
+  }
+  seq = 42;
+  const store = await farmStore();
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  const r = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  const tt = r.items.find((x) => x.platform === "tiktok"), ig = r.items.find((x) => x.platform === "instagram");
+  await assert.rejects(F.move(store, { item: ig.id, at: tt.at - 40 * MIN }, NOW, rand), /TikTok always posts first/);
+  await assert.rejects(F.move(store, { item: tt.id, at: ig.at + 40 * MIN }, NOW, rand), /TikTok always posts first/);
 });
