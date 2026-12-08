@@ -271,7 +271,9 @@ function viewContext(last3, older, today) {
 }
 function reachSignal(points, today, source, u = POSTS, opt = {}) {
   const rate = !!(opt && opt.rate);
-  const usable = (points || []).filter((p) => p && isDay(p.day) && num(p.value) != null && daysBetween(p.day, today) >= 0 && daysBetween(p.day, today) <= 30);
+  /* 8 Dec 2026 (Steve: a 114-view Reel a few hours old turned Instagram to "watch"): a post from today isn't judged yet;
+     its numbers are still climbing. Only posts from yesterday back count. */
+  const usable = (points || []).filter((p) => p && isDay(p.day) && num(p.value) != null && daysBetween(p.day, today) >= 1 && daysBetween(p.day, today) <= 30);
   const series = bestUniform(usable);
   /* Instagram is judged on engagement per view, which stays fair when a Reel was boosted.
      Views are context only. With no likes, comments, saves and shares, the view total is not judged. */

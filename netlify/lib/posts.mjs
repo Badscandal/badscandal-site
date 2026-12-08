@@ -264,9 +264,11 @@ async function records(store) {
   const keys = ((await store.list({ prefix: "post/" })).blobs || []).map((x) => x.key).filter((k) => /^post\/[^/]+\.json$/.test(k));
   return (await Promise.all(keys.map((k) => store.get(k, { type: "json" }).catch(() => null)))).filter((r) => r && NAME_RE.test(String(r.name || "")));
 }
+/* 8 Dec 2026: lines stored before the rename still said "Bad girl" / "Girl Power (BR)" */
+export const lineNow = (s) => String(s || "").replace(/\bBad girl\b/g, "Female power (English)").replace(/\bGirl Power \(BR\)/g, "Female power (Brazil)");
 export const postView = (r, titles = {}) => ({
   id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: titles[r.song] || r.song,
-  line: r.line || "", film: r.film || "", tone: r.tone || "", readyAt: r.readyAt || 0,
+  line: lineNow(r.line), film: r.film || "", tone: r.tone || "", readyAt: r.readyAt || 0,
   /* 6 Dec 2026: an edit that came without its preview id still offers one (findPreview looks it up in Drive), until a
      lookup found nothing there */
   preview: !!r.preview || !r.previewMissing,
@@ -309,7 +311,7 @@ export async function listPosts(store, now, titles = {}) {
   const seen = await seenFor(store, heldRecs, now);
   const taken = heldRecs.map((r) => takenView(r, presets, titles, pages.find((p) => p.id === r.taken.page) || null, seen, now));
   const saving = all.filter((r) => r.state === "finishing" || (r.state === "confirming" && !r.taken))
-    .map((r) => ({ id: r.name, fileName: r.fileName, line: r.line || "", undoUntil: r.confirmUntil || 0, canUndo: r.state === "confirming" && now < (r.confirmUntil || 0), tidyError: r.tidyError || "" }));
+    .map((r) => ({ id: r.name, fileName: r.fileName, line: lineNow(r.line), undoUntil: r.confirmUntil || 0, canUndo: r.state === "confirming" && now < (r.confirmUntil || 0), tidyError: r.tidyError || "" }));
   /* 7 Dec 2026 (Make rework): one bank per group, each with its own low-stock line (set in Post) */
   const counts = B.readyCounts(all, presets), groups = B.groupsFrom(gdoc, presets);
   return {
@@ -356,7 +358,7 @@ export async function take(store, body, now, titles = {}) {
     return { value: cur };
   });
   const row = { edit: name, presetId: gotPreset.id, presetName: gotPreset.name, family: gotPreset.family, page: page.id, pageName: page.name, by, at, platforms: rec.taken.platforms,
-    song: rec.song || "", title: titles[rec.song] || rec.song || "", film: rec.film || "", scene: String((d && d.scene) || ""), line: rec.line || "",
+    song: rec.song || "", title: titles[rec.song] || rec.song || "", film: rec.film || "", scene: String((d && d.scene) || ""), line: lineNow(rec.line),
     caption: String((d && d.caption) || ""), seconds: d && Number.isFinite(d.duration) ? d.duration : null, back: null };
   try {
     await B.writeTakeRow(store, row);

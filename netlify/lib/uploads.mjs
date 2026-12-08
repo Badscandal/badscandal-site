@@ -673,7 +673,9 @@ export function accountStatus({ page, pl, uploads, seen, reserved, recs, presets
     posted: t.posted, seen_live: t.seen_live, unseen: pl !== "youtube" && t.posted > t.seen_live };
   const issueTone = iss.reduce((a, i) => worse(a, i.tone), "ok");
   if (!ON.includes(pl)) return { ...base, tone: issueTone === "ok" ? "neu" : issueTone, text: "Posted by hand for now: " + t.seen_live + (freq ? " of " + freq : "") + " seen live today" };
-  if (!freq) return { ...base, tone: issueTone === "ok" ? "neu" : issueTone, notSet: true, text: "Posts a day not set: " + UPLOAD_BOT[pl] + " takes nothing new for it" };
+  /* 8 Dec 2026 (the bots' round 3, Laura: approved YouTube edits sat for a day with posts a day at 0): amber, and says
+     what to do, so "all fine" never shows over an account the bot can't upload to */
+  if (!freq) return { ...base, tone: worse("warn", issueTone), notSet: true, text: "Posts a day not set: " + UPLOAD_BOT[pl] + " uploads nothing here until it is set (Edit)" };
   const m = dayPlan({ uploads, seen, reserved, page, pl, day: tomorrow, now });
   const waiting = recs.filter((r) => waitsFor(r, page, seen, pl)).length;
   const styles = B.stylesOf(page);
@@ -721,6 +723,11 @@ export async function farmLines(store, now) {
     const s = a.pages[p.id] && a.pages[p.id][pl];
     if (s && s.short && (s.shortTone === "bad" || s.shortTone === "warn")) out.push({ id: "short:" + p.id + ":" + pl, tone: s.shortTone,
       text: "Approve more " + B.stylesOf(p).map(groupLabel).join(" / ") + " in Review: " + p.name + " on " + L(pl) + " has " + s.approved + " approved, " + s.need + " needed through tomorrow (short by " + s.short + ")." });
+  }
+  /* 8 Dec 2026 (round 3): an account the bot can't upload to because its posts a day isn't set */
+  for (const p of pages.filter((x) => !x.retired)) for (const pl of ON) {
+    const s = a.pages[p.id] && a.pages[p.id][pl];
+    if (s && s.notSet) out.push({ id: "notset:" + p.id + ":" + pl, tone: "warn", text: "Set posts a day for " + p.name + " on " + L(pl) + " (Accounts › Edit): " + UPLOAD_BOT[pl] + " uploads nothing there until it is set." });
   }
   for (const i of a.issues) out.push({ id: "issue:" + i.id, tone: i.tone, text: (i.pageName || "An account") + " on " + L(i.platform) + ": " + i.label + " (" + i.by + "): " + i.note });
   return out;
