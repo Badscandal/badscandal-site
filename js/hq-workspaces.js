@@ -13,12 +13,17 @@
   /* 6 Dec 2026 (Pages re-review #6): what is typed in a bot card's Edit box survives a redraw (Review redraws often) */
   var drafts = {};
   document.addEventListener("input", function (ev) { var t = ev.target; if (t && t.getAttribute && t.hasAttribute("data-wsedit")) drafts[t.getAttribute("data-wsedit")] = t.value; });
-  window.HQWorkspace = { current: function () { return current; }, need: function () { need(); }, redraw: function () { redraw(); }, data: function () { return last; },
+  /* 8 Dec 2026 (Luke: "the social farm should be content and the 'label' should be changed to accounts"): the switch is
+     BADSCANDAL · Content · Accounts · Label. Content and Accounts are two halves of the one Farm workspace (current() stays
+     "farm", the same /api/staff/workspace?ws=farm answer): Content makes and handles the edits (Review, Post, Make),
+     Accounts runs the accounts (the account groups, Phones, the Mac mini). mode() says which half; select() picks a tab. */
+  window.HQWorkspace = { current: function () { return current; }, mode: function () { return sel === "accounts" ? "accounts" : "content"; },
+    select: function (name) { if (name !== sel) apply(name); }, need: function () { need(); }, redraw: function () { redraw(); }, data: function () { return last; },
     botsHtml: function () { return current === "farm" && last && last.workspace === "farm" ? farmBotsHtml(last) : ""; },
     botCount: function () { return current === "farm" && last && last.workspace === "farm" && last.auto ? (last.auto.needsYou || []).length : 0; },
     reload: function () { behind = true; load(true); } };
   var $ = function (id) { return document.getElementById(id); };
-  var current = "badscandal";
+  var current = "badscandal", sel = "badscandal";
   var openCard = "", editing = "";
   /* 30 Nov 2026 (Luke: "make the whole hq app faster"): /api/staff/workspace was asked for twice when HQ opened
      in Social Farm (once here, once more when HQ's first refresh ended), and also while the Edits side covered
@@ -52,16 +57,18 @@
   function go(label) { return '<button class="wsgo" type="submit">' + esc(label) + '</button>'; }
 
   function apply(name) {
-    current = name === "farm" || name === "label" ? name : "badscandal";
+    sel = name === "farm" || name === "accounts" || name === "label" ? name : "badscandal";
+    current = sel === "accounts" ? "farm" : sel;
     document.body.classList.toggle("ws-on", current !== "badscandal");
+    document.body.classList.toggle("ws-accounts", sel === "accounts");
     /* 6 Dec 2026 (Social Farm UI overhaul): the Farm's own look and chrome hang off body.ws-farm, so Label stays as it is */
     document.body.classList.toggle("ws-farm", current === "farm");
     [].forEach.call(document.querySelectorAll("#wsSwitch [data-ws]"), function (b) {
-      b.setAttribute("aria-selected", b.getAttribute("data-ws") === current ? "true" : "false");
+      b.setAttribute("aria-selected", b.getAttribute("data-ws") === sel ? "true" : "false");
     });
-    try { localStorage.setItem(KEY, current); } catch (e) {}
+    try { localStorage.setItem(KEY, sel); } catch (e) {}
     /* Social Farm › Edits (js/hq-edits.js, 25 Nov 2026) follows the switch */
-    try { document.dispatchEvent(new CustomEvent("hq:ws", { detail: current })); } catch (e) {}
+    try { document.dispatchEvent(new CustomEvent("hq:ws", { detail: current, mode: sel })); } catch (e) {}
     if (window.HQShell) window.HQShell.show((location.hash || "#today").replace(/^#/, "").split("/")[0] || "today");
     if (current === "badscandal") { if ($("wsBody")) $("wsBody").innerHTML = ""; drawnFor = ""; last = null; return; }
     need();
@@ -256,7 +263,8 @@
   });
   var saved = "badscandal";
   try { saved = localStorage.getItem(KEY) || "badscandal"; } catch (e) {}
-  if (saved === "farm" || saved === "label") apply(saved);
+  /* 8 Dec 2026: "farm" (saved before the rename) opens Content, which kept its key */
+  if (saved === "farm" || saved === "accounts" || saved === "label") apply(saved);
   /* every script has run (this one runs before js/hq-edits.js): now the workspace on screen, if any, is read */
   var boot = function () { booted = true; need(); };
   if (document.readyState === "complete") boot(); else document.addEventListener("DOMContentLoaded", boot);

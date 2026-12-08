@@ -424,11 +424,12 @@ test("Pages holds How it's learning (the Styles area is gone); Retire inside Edi
 test("Pages: one card per page (pill, a chip per handle, run by); not ready for posts yet on the right handle; retired folded; + Add a page", () => {
   const { P } = page();
   const html = P.pagesListHtml(clone(Sample.sampleSetup())); /* 7 Dec 2026: the pages list alone (no styles before it) */
-  /* 7 Dec 2026 (Accounts): intended, + Add accounts; a chip per account (YouTube too); the styles it handles on the meta line */
+  /* 7 Dec 2026 (Accounts): intended, + Add accounts; a chip per account (YouTube too); the styles it handles on the meta line.
+     8 Dec 2026: intended, each chip says who runs that app (TikTok, Instagram: iPhone farm; YouTube: Laura) */
   assert.match(html, /data-pgadd="1">\+ Add accounts</);
   /* 6 Dec 2026 (Pages fix round): intended, the type is on the meta line (the pill stays beside the name) */
-  assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page<\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page<\/span><span class="fmchip fmchip2 fmyt"><i class="fmhd s-warn" aria-hidden="true"><\/i>YouTube @example_page <em class="s-warn">waiting for Laura to confirm<\/em><\/span><\/p><p class="dmeta">Movie edits, Female power \(English\) · Run by Luke<\/p>/);
-  assert.match(html, /TikTok @example_page_two<\/span><span class="fmchip fmchip2"><i class="fmhd s-warn" aria-hidden="true"><\/i>Instagram @example_page_two <em class="s-warn">not ready for posts yet<\/em>/);
+  assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page <small class="fmrun">· iPhone farm<\/small><\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page <small class="fmrun">· iPhone farm<\/small><\/span><span class="fmchip fmchip2 fmyt"><i class="fmhd s-warn" aria-hidden="true"><\/i>YouTube @example_page <small class="fmrun">· Laura<\/small> <em class="s-warn">waiting for Laura to confirm<\/em><\/span><\/p><p class="dmeta">Movie edits, Female power \(English\) · Run by Luke<\/p>/);
+  assert.match(html, /TikTok @example_page_two <small class="fmrun">· iPhone farm<\/small><\/span><span class="fmchip fmchip2"><i class="fmhd s-warn" aria-hidden="true"><\/i>Instagram @example_page_two <small class="fmrun">· iPhone farm<\/small> <em class="s-warn">not ready for posts yet<\/em>/);
   assert.match(html, /Retired · 1<\/summary>[\s\S]*Old Sample Page[\s\S]*data-suback="p:pgsample03"/);
 });
 

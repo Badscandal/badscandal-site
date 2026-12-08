@@ -60,7 +60,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab";
-  var state = { pgOpen: {}, adding: "", af: null, rp: null, accArm: "", thrBusy: "", pgFlash: "", sub: "review", post: "ready", overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {},
+  var state = { pgOpen: {}, adding: "", af: null, rp: null, accArm: "", thrBusy: "", pgFlash: "", sub: "review", post: "ready", mcOpen: true, overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {},
     /* 5 Dec 2026 (style banks): the bank shown, who is posting, the page picked per edit, a take on its way, the line
        above the bank, the put-back asking, Posted's answer, Set up's answer and its two forms */
     bank: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false,
@@ -132,7 +132,24 @@
      each group's stock and low-stock line now are); How it's learning moved to Pages. */
   /* 7 Dec 2026 (Accounts, Luke: "the pages section change that to accounts"): the area is called Accounts; its key stays
      "pages" (remembered places, links and tests use it) */
-  var AREAS = [["review", "Review"], ["post", "Post"], ["make", "Make"], ["pages", "Accounts"]];
+  var AREAS = [["review", "Review"], ["post", "Post"], ["make", "Make"], ["pages", "Groups"], ["phones", "Phones"]];
+  /* 8 Dec 2026 (Luke: "the social farm should be content and the 'label' should be changed to accounts ... the accounts
+     section will have everything related to this setup"): the top switch has Content and Accounts. Content's areas are
+     Review, Post and Make; Accounts' are the account groups ("pages") and Phones (the iPhone farm and the Mac mini, which
+     moved here from under Make's Film downloads). Each half remembers its own area (SUB_KEY, ACC_KEY); going to an area
+     of the other half (a Needs you line, a link) switches the tab. */
+  var ACC_AREAS = ["pages", "phones"], ACC_KEY = "bs_hq_accarea";
+  function isAccArea(a) { return ACC_AREAS.indexOf(a) >= 0; }
+  function wsMode() { var W = window.HQWorkspace; return W && W.mode ? W.mode() : "content"; }
+  /* the area fits the half on screen: Accounts opens its remembered area (groups first), Content its own (Review first) */
+  function fitMode() {
+    var acc = wsMode() === "accounts";
+    if (acc === isAccArea(state.sub)) return;
+    var k = null; try { k = localStorage.getItem(acc ? ACC_KEY : SUB_KEY); } catch (e) {}
+    var pl = placeOf(k);
+    state.sub = pl && isAccArea(pl[0]) === acc ? pl[0] : acc ? "pages" : "review";
+    if (pl && pl[1] && !acc) state.post = pl[1];
+  }
   var POSTS3 = [["ready", "Ready"], ["waiting", "Waiting"], ["done", "Done"]];
   var POST_KEY = "bs_hq_posttab";
   var LEGACY = { ready: ["post", "ready"], posted: ["post", "done"], jobs: ["make", ""], setup: ["pages", ""], today: ["review", ""], farm: ["review", ""], styles: ["post", "ready"] };
@@ -144,7 +161,7 @@
     return LEGACY[v] || null;
   }
   function saveArea() {
-    try { localStorage.setItem(SUB_KEY, state.sub); localStorage.setItem(TAB_KEY, "edits"); localStorage.setItem(POST_KEY, state.post); } catch (e) {}
+    try { localStorage.setItem(isAccArea(state.sub) ? ACC_KEY : SUB_KEY, state.sub); localStorage.setItem(TAB_KEY, "edits"); localStorage.setItem(POST_KEY, state.post); } catch (e) {}
   }
   /* go to an area (and a Post part); to = an element id to bring into view once it is drawn */
   function setArea(v, part, to) {
@@ -153,6 +170,9 @@
     if (pl[0] !== was) state.suMsg = null; /* 6 Dec 2026 (Pages fix round): a status line stays in the area it was said in */
     state.sub = pl[0];
     if (part || pl[1]) state.post = part || pl[1];
+    /* 8 Dec 2026: an area of the other half switches the top tab (state.sub is set first, so fitMode keeps it) */
+    var W = window.HQWorkspace;
+    if (W && W.select && W.current && W.current() === "farm" && isAccArea(state.sub) !== (wsMode() === "accounts")) W.select(isAccArea(state.sub) ? "accounts" : "farm");
     if (v === "jobs") to = to || "edJobs";
     if (to === "fmLearn") state.learnOpen = true; /* 6 Dec 2026 (fix round): it stays open when the scores land */
     /* 6 Dec 2026 (fix round): an edit to show (Today's "See it") is marked for a few seconds */
@@ -213,6 +233,7 @@
     body.hidden = !on;
     if (ws) ws.hidden = on;
     var nav = $("farmNav"); if (nav) nav.hidden = !on;
+    if (on) fitMode();
     if (on) load(); else stopVideos();
     navMark();
   }
@@ -263,6 +284,7 @@
     if (sub === "pages") loadSetup();
     if (sub === "pages") askMe();
     if (sub === "make") loadDl();
+    if (sub === "phones" && state.mcOpen) loadMc(); /* 8 Dec 2026: the Mac mini box opens with Phones */
     if (sub === "make") once("jobs").then(function (res) { if (res && res.s === 200 && state.overview && !state.overview.error) { state.overview.jobs = res.j.jobs; } drawJobs(); }, function () {});
     /* Review and Pages draw the workspace's own parts (the bots' cards; the accounts, numbers, team) */
     if (sub === "review" || sub === "pages") wsDraw();
@@ -2100,10 +2122,17 @@
     if (t.open) loadMc();
   }, true);
   setInterval(function () {
-    if (!inFarm() || state.sub !== "make" || document.hidden || !state.mcOpen || !$("fmMcBody")) return;
+    if (!inFarm() || state.sub !== "phones" || document.hidden || !state.mcOpen || !$("fmMcBody")) return;
     loadMc();
   }, 30000);
 
+  /* 8 Dec 2026 (Accounts › Phones): the iPhone farm (to be wired: for now what is being set up) and the Mac mini box, open */
+  function phonesHtml() {
+    return '<div class="fmphones"><section class="wscard fmph" aria-label="iPhone farm"><h2 class="t-lbl">iPhone farm</h2>' +
+      '<p>Coming soon. The first phone, an iPhone 12, is being set up on the Mac mini.</p>' +
+      '<p class="dmeta">TikTok and Instagram will be run by the iPhones; YouTube stays with Laura. First accounts: TikTok @good_scandal and Instagram @badscandalfans.</p></section>' +
+      '<section class="fmdl fmmc" id="fmMc" aria-label="Mac mini"><details class="fold fmmcfold"' + (state.mcOpen ? " open" : "") + '><summary>Mac mini<span class="fmdlcount" id="fmMcCount">' + esc(mcCountWords()) + '</span></summary><div id="fmMcBody">' + mcHtml(state.mc) + "</div></details></section></div>";
+  }
   function mainHtml() {
     var ov = state.overview, s = state.sub;
     if (s === "review") return reviewHtml();
@@ -2111,8 +2140,8 @@
     /* 7 Dec 2026 (Farm UI round 2): the jobs right under Make (what was just asked for), then the film downloads in a fold
        (used now and then; its count of downloads going says when to look) */
     if (s === "make") return '<div class="fmmake' + (mkScreen() === "group" ? " mkin" : "") + '"><div id="fmMakeForm">' + makeHtml(ov) + '</div><div class="fmside"><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section>" +
-      '<section class="fmdl" id="fmDl" aria-label="Film downloads"><details class="fold fmdlfold"' + (state.dlOpen ? " open" : "") + '><summary>Film downloads<span class="fmdlcount" id="fmDlCount">' + esc(dlCountWords()) + '</span></summary><div id="fmDlBody">' + dlHtml() + "</div></details></section>" +
-      '<section class="fmdl fmmc" id="fmMc" aria-label="Mac mini"><details class="fold fmmcfold"' + (state.mcOpen ? " open" : "") + '><summary>Mac mini<span class="fmdlcount" id="fmMcCount">' + esc(mcCountWords()) + '</span></summary><div id="fmMcBody">' + mcHtml(state.mc) + "</div></details></section></div></div>";
+      '<section class="fmdl" id="fmDl" aria-label="Film downloads"><details class="fold fmdlfold"' + (state.dlOpen ? " open" : "") + '><summary>Film downloads<span class="fmdlcount" id="fmDlCount">' + esc(dlCountWords()) + '</span></summary><div id="fmDlBody">' + dlHtml() + "</div></details></section></div></div>";
+    if (s === "phones") return phonesHtml();
     return pagesHtml(state.setup, ov);
   }
   function drawMain() {
@@ -2366,14 +2395,18 @@
   }
   var PLAT_WORD = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" };
   /* one chip per platform, with a health dot */
-  function chipHtml(pl, handle, acc, warm, check) {
+  /* 8 Dec 2026 (Luke: "the youtube will be fully run by laura but the tiktok and instagram will be run by the iphone"):
+     who runs each app, said in each group's chips (a label only: nothing about Laura's YouTube posting changes) */
+  var RUNNER = { tiktok: "iPhone farm", instagram: "iPhone farm", youtube: "Laura" };
+  function runWord(pl) { return RUNNER[pl] ? ' <small class="fmrun">· ' + esc(RUNNER[pl]) + "</small>" : ""; }
+  function chipHtml(pl, handle, acc, warm, check, runner) {
     var tone = "neu", word = "";
     if (acc && (acc.status === "banned" || acc.status === "restricted")) { tone = "bad"; word = acc.status; }
     else if (warm) { tone = "warn"; word = "not ready for posts yet"; }
     /* 6 Dec 2026 (Pages fix round): the state word sits on its own line in the chip (it wrapped mid-handle) */
     else if (acc && acc.status === "paused") { tone = "warn"; word = "paused"; }
     else if (check || (acc && acc.status === "active")) tone = "ok";
-    return '<span class="fmchip' + (word ? " fmchip2" : "") + '"><i class="fmhd s-' + tone + '" aria-hidden="true"></i>' + esc(PLAT_WORD[pl] || pl) + " @" + esc(handle) + (word ? ' <em class="s-' + tone + '">' + esc(word) + "</em>" : "") + "</span>";
+    return '<span class="fmchip' + (word ? " fmchip2" : "") + '"><i class="fmhd s-' + tone + '" aria-hidden="true"></i>' + esc(PLAT_WORD[pl] || pl) + " @" + esc(handle) + (runner ? runWord(pl) : "") + (word ? ' <em class="s-' + tone + '">' + esc(word) + "</em>" : "") + "</span>";
   }
   /* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just
      the name. and a light should show up on that account"): the YouTube light. Green = Laura confirmed she can get in
@@ -2382,12 +2415,12 @@
     var a = p.access && p.access.youtube ? p.access.youtube : { state: p.youtube ? "waiting" : "none" };
     var tone = a.state === "ok" ? "ok" : a.state === "lost" ? "bad" : a.state === "waiting" ? "warn" : "neu";
     var word = a.state === "ok" ? (a.by || "Laura") + " has access" : a.state === "lost" ? (a.by || "Laura") + " lost access" + (a.note ? ": " + a.note : "") : a.state === "waiting" ? "waiting for Laura to confirm" : "no channel yet: Laura adds it";
-    return '<span class="fmchip fmchip2 fmyt"><i class="fmhd s-' + tone + '" aria-hidden="true"></i>YouTube' + (p.youtube ? " @" + esc(p.youtube) : "") + ' <em class="s-' + tone + '">' + esc(word) + "</em></span>";
+    return '<span class="fmchip fmchip2 fmyt"><i class="fmhd s-' + tone + '" aria-hidden="true"></i>YouTube' + (p.youtube ? " @" + esc(p.youtube) : "") + runWord("youtube") + ' <em class="s-' + tone + '">' + esc(word) + "</em></span>";
   }
   function rowChips(r) {
     if (r.kind === "recorded") { var a = r.account, pl = String(a.platform || "").toLowerCase(); return chipHtml(pl, a.handle, a, false, null); }
     var p = r.page, warm = Array.isArray(p.warming) ? p.warming : [];
-    var h = PLATS.filter(function (x) { return p[x[0]]; }).map(function (x) { return x[0] === "youtube" ? ytChip(p) : chipHtml(x[0], p[x[0]], r.accounts[x[0]], warm.indexOf(x[0]) >= 0, r.track && r.track.checks && r.track.checks[x[0]]); }).join("");
+    var h = PLATS.filter(function (x) { return p[x[0]]; }).map(function (x) { return x[0] === "youtube" ? ytChip(p) : chipHtml(x[0], p[x[0]], r.accounts[x[0]], warm.indexOf(x[0]) >= 0, r.track && r.track.checks && r.track.checks[x[0]], true); }).join("");
     if (!p.youtube) h += ytChip(p);
     /* 7 Dec 2026 (bot uploads): Posts a day per app */
     var fq = p.freq && typeof p.freq === "object" ? p.freq : {};
@@ -2572,7 +2605,7 @@
     h += '<section class="fmsec" id="fmLearnSec"><div id="edLearn">' + learnHtml() + "</div></section>";
     h += accountHtml();
     h += '<div id="fmStartOver">' + startOverHtml() + "</div>";
-    h += '<p class="fmfoot">Social Farm accounts are kept separate from the official BADSCANDAL accounts and ad accounts.</p>';
+    h += '<p class="fmfoot">These accounts are kept separate from the official BADSCANDAL accounts and ad accounts.</p>';
     return h;
   }
   function numbersHtml() {
@@ -3679,6 +3712,8 @@
     dlHtml: function (d) { if (d !== undefined) state.dl2 = d; return dlHtml(); }, dlCard: dlCard, sendDl: sendDl, dlEta: dlEta, dlBytes: dlBytes,
     /* 8 Dec 2026 (Mac mini log), for tests/edits-machine.test.mjs */
     mcHtml: mcHtml, mcAgo: mcAgo,
+    /* 8 Dec 2026 (Content · Accounts), for tests/edits-content-accounts.test.mjs */
+    phonesHtml: phonesHtml, chipHtml: chipHtml, ytChip: ytChip, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,
     /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */
     vqPick: vqPick, posterOf: posterOf, reelChrome: reelChrome, reelHandle: reelHandle, reelItemOf: reelItemOf, reelCounts: reelCounts, kfmt: kfmt, reelApp: reelApp, fullBtn: fullBtn };
   applyTab();
