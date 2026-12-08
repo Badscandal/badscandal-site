@@ -2,6 +2,8 @@
 
 **Full picture:** [docs/HQ-FULL-HANDOFF.md](HQ-FULL-HANDOFF.md) (18 Nov 2026). It was checked against the code at `9e447e2` (PR #88). If this file disagrees with it, the full file wins. Main is through PR #89: 47 connector tools, service worker `bs-hq-v8`, 745 tests. The paragraphs below still describe the state at PR #84 in places. They are kept as the running log.
 
+**8 Dec 2026: Social Farm round 3 (PR #179, deployed).** uploads.mjs accountStatus notSet = amber + farmLines "Set posts a day…"; js/hq-edits.js spWhen (SP times), notSetOn, data-waitpl filter, Put back when saved but posted nowhere; posts.mjs lineNow; account-health skips today's posts; staff-tools `social_farm` -> netlify/lib/farmview.mjs farmView (read only, all bots). Live: all 3 groups had YouTube posts a day 0.
+
 **8 Dec 2026: Flow edit 9:16 (PR #178, deployed).** netlify/lib/edits.mjs LOOKS `flowtall` (editStyle flow, style movie-flow, frame tall, needsWorker flowtall, noMix), `lookOfStyle`, validateJob `frame`. Mac mini: flow_build FRAMES / tall_window / window_x, checks FLOW_TALL_SIZE + fill_check, STYLES_MADE + flowtall. First two 9:16 edits are Luke's to judge in Review.
 
 **8 Dec 2026: Save to Photos bridge (PR #177, deployed, page side).** js/hq-edits.js `appSaves()` / `appSave()`: the app advertises `window.HQApp.saveVideo = true`; the page posts `{type:"saveVideo", job, i, n, name, size, data}` (2 MB base64 pieces, in order) to `webkit.messageHandlers.hqApp`; the app answers `window.dispatchEvent(new CustomEvent("hqapp", {detail: {type:"videoSaved", job, ok, error}}))`; ok -> `confirmSaved`. 90 s timeout. HQ-App needs NSPhotoLibraryAddUsageDescription + the handler (Luke builds it on his MacBook).
