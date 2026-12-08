@@ -658,6 +658,8 @@ function rowStanding(row, rec, used) {
   if (rec) {
     if (rec.state === "ready" || rec.state === "uploading") return null;
     if (rec.taken && Number(rec.taken.at) !== Number(row.at)) return null;
+    /* 8 Dec 2026 (Accounts v3): completed by Laura = on its way out (it shows in Posted, not in Going out) */
+    if (rec.checked && Number(rec.checked.at) > 0 && (rec.state === "taken" || rec.state === "confirming")) return "finishing";
     return rec.state;
   }
   if (used) return used.taken && Number(used.taken.at) !== Number(row.at) ? null : "used";

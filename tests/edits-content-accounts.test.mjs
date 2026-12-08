@@ -110,10 +110,13 @@ test("each half opens its own area and remembers it; an area of the other half s
   assert.equal(b.H.state().sub, "phones", "Accounts' own remembered area");
   /* from Content, a link to the groups switches to Accounts */
   const d = edits("content");
+  /* 8 Dec 2026 (Accounts v3): the old Groups area ("pages") is gone; a link or a remembered place that still names it
+     opens Home, on the Accounts half */
   d.H.setArea("pages");
   assert.deepEqual([...d.ws.selected], ["accounts"]);
-  assert.equal(d.H.state().sub, "pages");
-  assert.equal(d.ls.getItem("bs_hq_accarea"), "pages");
+  assert.equal(d.H.state().sub, "home");
+  assert.equal(d.ls.getItem("bs_hq_accarea"), "home");
+  assert.equal(d.H.isAccArea("pages"), false);
   d.H.setArea("review");
   assert.deepEqual([...d.ws.selected], ["accounts", "farm"]);
   assert.equal(d.ls.getItem("bs_hq_editstab"), "review");
@@ -144,10 +147,16 @@ test("Phones: the iPhone farm card and the Mac mini box (moved out of Make)", ()
 
 test("who runs each app: TikTok and Instagram the iPhone farm, YouTube Laura", () => {
   const { H } = edits("accounts");
-  assert.match(H.chipHtml("tiktok", "made_up_page", null, false, null, true), /TikTok @made_up_page <small class="fmrun">· iPhone farm<\/small>/);
-  assert.match(H.chipHtml("instagram", "made_up_page", null, false, null, true), /Instagram @made_up_page <small class="fmrun">· iPhone farm<\/small>/);
-  assert.doesNotMatch(H.chipHtml("tiktok", "made_up_page", null, false, null), /fmrun/, "a recorded account has no runner");
-  assert.match(H.ytChip({ youtube: "made_up_channel" }), /YouTube @made_up_channel <small class="fmrun">· Laura<\/small>/);
+  /* 8 Dec 2026 (Accounts v3): the group card's chips (chipHtml, ytChip) went with the Groups view; who runs an account
+     is its row's "Run by" column */
+  const rows = H.accountRows([{ id: "pg1", name: "x", styles: ["movie"], tiktok: "made_up_page", instagram: "made_up_page", youtube: "made_up_channel", retired: false }],
+    { now: Date.now(), phones: [{ udid: "p1", name: "Farm 1" }], schedule: [], accounts: [{ id: "tiktok:made_up_page", platform: "tiktok", handle: "made_up_page", phone: "p1", enabled: true, status: "posting" }, { id: "instagram:made_up_page", platform: "instagram", handle: "made_up_page", phone: "p1", enabled: true, status: "posting" }] }, null,
+    [{ id: "d1", platform: "TikTok", handle: "made_up_tracked", owner: "", status: "active" }]);
+  const by = (id) => rows.find((r) => r.id === id).runner;
+  assert.equal(by("tiktok:made_up_page"), "iPhone farm · Farm 1");
+  assert.equal(by("instagram:made_up_page"), "iPhone farm · Farm 1");
+  assert.equal(by("youtube:made_up_channel"), "Laura");
+  assert.equal(by("tiktok:made_up_tracked"), "By hand", "a recorded account has no runner");
 });
 
 /* 8 Dec 2026 (the iPhone farm, Pamba build): Farm and Schedule in Accounts; a schedule row's caption and buttons; the
@@ -189,10 +198,13 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
   assert.match(set, /data-fmset="perDayFirst10"/);
   st.acTab = "activity";
   const act = H.accountPageHtml(acc);
-  assert.match(act, /Warming session<\/b> · 7 min · 31 videos · searched movie edits/);
+  /* 8 Dec 2026 (Accounts v3): the Activity feed is laid out like Pamba's: what, how long, a pill, then a line of what happened */
+  assert.match(act, /<b>Warming session<\/b><span class="dmeta"> · 7 min<\/span> <span class="fmpill s-ok">Completed<\/span>/);
+  assert.match(act, /31 videos · 0 likes · searched “movie edits” · 1 screenshot/);
   assert.match(act, /src="\/api\/edits\/farm\/shot\/shot1"/);
   st.acTab = "";
-  assert.match(H.autoBtn({ id: "edit-a" }, "pg1"), /data-fmauto="edit-a\|pg1"/);
-  assert.equal(H.autoBtn({ id: "edit-a" }, "pg2"), "", "no farm account in that group");
+  /* 8 Dec 2026 (Accounts v3): Schedule is for the accounts ticked (tests/hq-accounts-v3-page.test.mjs has the card) */
+  assert.match(H.autoBtn({ id: "edit-a" }, ["instagram:badscandalfans"]), /data-fmauto="edit-a" data-label="Schedule">Schedule</);
+  assert.match(H.autoBtn({ id: "edit-a" }, []), /disabled>Tick an account</, "nothing ticked: nothing to send");
   st.farm = null;
 });

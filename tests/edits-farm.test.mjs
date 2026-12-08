@@ -268,7 +268,8 @@ test("routes: the worker key and the login keep apart; 404 without a token; samp
   assert.equal((await call("/api/edits/farm/account?id=tiktok%3Anobody", { store })).s, 404);
   const sm = await call("/api/edits/farm/overview?sample=1", { store });
   assert.equal(sm.j.sample, true); assert.ok(sm.j.accounts.length >= 2);
-  assert.equal((await call("/api/edits/farm/account?sample=1&id=" + encodeURIComponent(IG), { store })).j.account.id, IG);
+  /* 8 Dec 2026 (Accounts v3): the sample farm runs the sample records' accounts (@example_page), not real handles */
+  assert.equal((await call("/api/edits/farm/account?sample=1&id=" + encodeURIComponent("instagram:example_page"), { store })).j.account.id, "instagram:example_page");
 });
 
 /* 8 Dec 2026 (Luke: "the post should always go to TikTok first") */

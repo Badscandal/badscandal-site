@@ -81,6 +81,10 @@ async function uploadAll(store) {
 }
 
 /* ---------- the limits the design rests on ---------- */
+/* 8 Dec 2026 (Accounts v3; Luke: "Laura ... marks it as complete"): posted everywhere is no longer enough to leave HQ.
+   Laura's post_complete (rec.checked) closes it; these older tests stand in for her with this. */
+const complete = async (store, name, at = NOW) => { const r = await store.get("post/" + name + ".json", { type: "json" }); r.checked = { by: "Laura", at }; await store.setJSON("post/" + name + ".json", r); };
+
 test("a piece stays well under Netlify's 6 MB buffered body, even base64-encoded", () => {
   assert.equal(P.CHUNK_BYTES, 3 * 1024 * 1024);
   assert.ok(Math.ceil(P.CHUNK_BYTES / 3) * 4 < 6 * 1000 * 1000);
@@ -258,6 +262,9 @@ test("Yes, saved: held in HQ with its 2-minute undo; once posted everywhere the 
   assert.deepEqual(await P.finishDue(store, drv, "ROOTFOLDER0001", NOW + P.CONFIRM_MS + 1), { finished: [], failed: [] });
   assert.equal((await call("/api/edits/posts/" + NAME + "/part/0", { store, now: NOW + P.CONFIRM_MS + 1 })).s, 200);
   assert.equal((await markPosted(store, { now: NOW + P.CONFIRM_MS })).j.everywhere, true);
+  /* 8 Dec 2026 (Accounts v3): posted everywhere but not completed by Laura: it stays */
+  assert.deepEqual(await P.finishDue(store, drv, "ROOTFOLDER0001", NOW + P.CONFIRM_MS + 1), { finished: [], failed: [] });
+  await complete(store, NAME);
   /* the finish: Drive first, then the pieces, then the records */
   const done = await P.finishDue(store, drv, "ROOTFOLDER0001", NOW + P.CONFIRM_MS + 1);
   assert.deepEqual(done, { finished: [NAME], failed: [] });
@@ -289,6 +296,7 @@ test("a Drive failure keeps the file in HQ (confirmed, hidden) and is tried agai
   await takeIt(store); /* 5 Dec 2026 (style banks): taken first */
   await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
   await markPosted(store); /* 5 Dec 2026 (hold until posted everywhere): posted first */
+  await complete(store, NAME);
   const broken = { ...fakeDrive(), async move() { throw new E.DriveError("Google Drive didn't answer in time"); } };
   const later = NOW + P.CONFIRM_MS + 1;
   assert.deepEqual(await P.finishDue(store, broken, "ROOTFOLDER0001", later), { finished: [], failed: [NAME] });
@@ -297,8 +305,9 @@ test("a Drive failure keeps the file in HQ (confirmed, hidden) and is tried agai
   assert.equal(rec.state, "confirming"); assert.match(rec.tidyError, /didn't answer/);
   const l = await call("/api/edits/posts", { store, drv: broken, now: later });
   assert.equal(l.j.items.length, 0);
-  /* 5 Dec 2026: the held card says so (it was saving[0]) */
-  assert.match(l.j.taken[0].tidyError, /didn't answer/);
+  /* 5 Dec 2026: the held card says so (it was saving[0]). 8 Dec 2026 (Accounts v3): an edit Laura completed has left
+     Going out, so its tidy-up line is under saving again */
+  assert.match(l.j.saving[0].tidyError, /didn't answer/);
   /* one file is gone from Drive (404): the others move and it finishes */
   const drv = fakeDrive();
   drv.move = async (f, to, from) => { if (f === F.json) throw new E.DriveError("The file wasn't found", 404); drv.calls.moves.push([f, to, from]); };
@@ -346,6 +355,7 @@ test("the Mac's poll finishes due confirmations after its answer (ctx.after), ne
   await takeIt(store); /* 5 Dec 2026 (style banks): taken first */
   await call("/api/edits/posts/confirm", { method: "POST", store, body: { name: NAME } });
   await markPosted(store); /* 5 Dec 2026 (hold until posted everywhere): posted first */
+  await complete(store, NAME);
   const later = [];
   const drv = fakeDrive();
   const r = await call("/api/edits/poll", { method: "POST", cookie: false, headers: AUTH, store, drv, body: { worker: "mac-mini", free: true }, now: NOW + P.CONFIRM_MS + 5, after: (p) => later.push(p) });

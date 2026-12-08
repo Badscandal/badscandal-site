@@ -443,6 +443,10 @@ async function route(req, ctx) {
       const u = ups[t.id + ":youtube"];
       if (u && u.page === t.page) t.botUpload = { platform: u.platform, bot: u.bot, result: u.result, url: u.url || "", goesLive: u.goesLive || "", note: u.note || "", at: u.at };
     }
+    /* 8 Dec 2026 (Accounts v3): Going out is information only: each held edit's lights (TikTok · Instagram · YouTube)
+       and the issues Laura reported for it; byHand = a person took it to post themselves (its download lives in Ready) */
+    await U.goingOut(store(), now, r.taken || [], r.pages || []).catch(() => {});
+    for (const t of r.taken || []) t.byHand = t.by !== F.BY && !Object.values(U.UPLOAD_BOT).concat(["Nova"]).includes(t.by);
     tidyLater();
     /* 5 Dec 2026: who is posting = the login ("Posting as <name>") */
     return json(200, { ...r, me: me.name });
@@ -457,10 +461,31 @@ async function route(req, ctx) {
   const pp = /^posts\/([^/]+)\/poster$/.exec(sub), NAME_OK = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/;
   if (pp && req.method === "GET") {
     const rec = NAME_OK.test(pp[1]) ? await store().get("edit/" + pp[1] + ".json", { type: "json" }).catch(() => null) : null;
-    const m = rec && typeof rec.poster === "string" ? /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(rec.poster) : null;
+    /* 8 Dec 2026 (Accounts v3): a video uploaded straight into the Library carries its own poster */
+    const own = rec ? "" : await P.ownPoster(store(), pp[1]);
+    const m = own ? /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(own) : rec && typeof rec.poster === "string" ? /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(rec.poster) : null;
     if (!m) return new Response(null, { status: 404, headers: NO_STORE });
     const jpg = Buffer.from(m[1], "base64");
     return new Response(jpg, { status: 200, headers: { "Content-Type": "image/jpeg", "Content-Length": String(jpg.length), "Cache-Control": "private, max-age=86400" } });
+  }
+  /* 8 Dec 2026 (Accounts v3): a person's own video, straight into the Library (posts.mjs beginOwn): the same pieces
+     and checks as the Mac's upload, behind the login; it lands as Ready. Its preview is the file itself, by Range. */
+  if (sub === "posts/upload/begin" && req.method === "POST") return json(200, await P.beginOwn(store(), await readBody(req, 160 * 1024), now, me.name, TITLES));
+  if (sub === "posts/upload/chunk" && req.method === "POST") return json(200, await P.chunkOwn(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now));
+  if (sub === "posts/upload/commit" && req.method === "POST") return json(200, await P.commitOwn(store(), await readBody(req), now));
+  if (pm && req.method === "GET" && pm[3] == null) {
+    const info = await P.ownPreview(store(), pm[1]);
+    if (info) {
+      const r = parseRange(req.headers.get("range"), info.size);
+      if (!r) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + info.size, ...NO_STORE } });
+      const got = await P.ownPreview(store(), pm[1], r.start, r.end);
+      if (!got) return json(404, { error: "Not found" });
+      const whole = got.start === 0 && got.end === info.size - 1;
+      if (!r.partial && !whole) return json(416, { error: "Ask for a range." });
+      const headers = { "Content-Type": got.type, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=300", "X-Robots-Tag": "noindex, nofollow", "Content-Length": String(got.bytes.length) };
+      if (r.partial) headers["Content-Range"] = "bytes " + got.start + "-" + got.end + "/" + info.size;
+      return new Response(got.bytes, { status: r.partial ? 206 : 200, headers });
+    }
   }
   if (sub === "posts/confirm" && req.method === "POST") return json(200, await P.confirm(store(), await readBody(req), now));
   if (sub === "posts/unconfirm" && req.method === "POST") return json(200, await P.unconfirm(store(), await readBody(req), now));

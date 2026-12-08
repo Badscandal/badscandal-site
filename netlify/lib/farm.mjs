@@ -394,13 +394,19 @@ export async function sync(store, body, now) {
   const byAcc = {}, added = [];
   for (const a of acts) (byAcc[a.account] = byAcc[a.account] || []).push(a);
   for (const [id, fresh] of Object.entries(byAcc)) {
+    let aged = [];
     await mutate(store, actKey(id), { items: [] }, (doc) => {
       const cur = list(doc), have = new Set(cur.map((x) => x.id));
       const neu = fresh.filter((x, i, arr) => !have.has(x.id) && arr.findIndex((y) => y.id === x.id) === i);
       added.push(...neu);
-      const all = neu.concat(cur).filter((x) => x.at > now - KEEP_MS).sort((x, y) => y.at - x.at).slice(0, MAX_ACT);
+      const sorted = neu.concat(cur).sort((x, y) => y.at - x.at);
+      const all = sorted.filter((x) => x.at > now - KEEP_MS).slice(0, MAX_ACT);
+      aged = sorted.filter((x) => !all.includes(x));
       return { replace: { items: all } };
     });
+    /* 8 Dec 2026 (Accounts v3; Luke: the history is permanent): what leaves the live file (60 days, 500 rows) is kept
+       by month, never dropped. The posts themselves (farm/posts.json) are never trimmed at all. */
+    if (aged.length) await keepHistory(store, id, aged).catch(() => {});
   }
 
   /* 3. HQ's post items: the farm's status, time and link (a person's cancel wins), then posted / verified / stats */
@@ -533,8 +539,11 @@ export async function filePart(store, edit, i) {
     const ab = await store.get(storyPart(sm[1], n), { type: "arrayBuffer" }).catch(() => null);
     return ab ? new Uint8Array(ab) : null;
   }
+  /* 8 Dec 2026 (Accounts v3; Luke: the video stays in HQ until Laura confirms): served for as long as the edit is in
+     Going out (P.part: taken or said saved) and a farm post names it, so a Retry days later still finds its file. It
+     was: only while an item was scheduled or running. */
   const items = list(await store.get(POSTS, { type: "json" }).catch(() => null));
-  if (!items.some((it) => it.edit === edit && HANDED.includes(it.status))) return null;
+  if (!items.some((it) => it.edit === edit && it.status !== "cancelled" && it.status !== "needs_caption")) return null;
   return P.part(store, edit, i);
 }
 
@@ -594,11 +603,25 @@ function accountRow(a, all, names, acts) {
     needs: bad ? NEEDS[bad](a) : "" };
 }
 /* GET farm/overview -> phones, accounts, schedule, counts, online */
+export const histKey = (id, month) => "farm/acthist/" + id.replace(":", "_") + "/" + month + ".json";
+async function keepHistory(store, id, rows) {
+  const by = {};
+  for (const x of rows) (by[new Date(x.at).toISOString().slice(0, 7)] = by[new Date(x.at).toISOString().slice(0, 7)] || []).push(x);
+  for (const [month, part] of Object.entries(by)) {
+    await mutate(store, histKey(id, month), { items: [] }, (doc) => {
+      const cur = list(doc), have = new Set(cur.map((x) => x.id));
+      return { replace: { items: cur.concat(part.filter((x) => !have.has(x.id))).sort((x, y) => y.at - x.at) } };
+    });
+  }
+}
+export const ACT_ALL = 40, ACT_ALL_MAX = 200;
 export async function overview(store, now) {
   const all = await readAll(store);
   all.now = now;
   const names = await pageNames(store);
-  const acts = await Promise.all(all.settings.accounts.map((a) => store.get(actKey(a.id), { type: "json" }).catch(() => null).then((d) => list(d).slice(0, 20))));
+  const acts = await Promise.all(all.settings.accounts.map((a) => store.get(actKey(a.id), { type: "json" }).catch(() => null).then((d) => list(d).slice(0, ACT_ALL))));
+  /* 8 Dec 2026 (Accounts v3, the Activity view across every account, like Pamba's): the newest rows of each account */
+  const activity = acts.flat().sort((x, y) => y.at - x.at).slice(0, ACT_ALL_MAX).map((x) => ({ ...x, shots: (x.shots || []).map((s) => ({ id: s, url: "/api/edits/farm/shot/" + s })) }));
   const accounts = all.settings.accounts.map((a, i) => accountRow(a, all, names, acts[i]));
   const schedule = schedRows(all, now);
   const by = (s) => schedule.filter((r) => s.includes(r.status)).length;
@@ -607,7 +630,7 @@ export async function overview(store, now) {
     phones: (all.state.phones || []).map((p) => ({ ...p, accounts: all.settings.accounts.filter((a) => a.phone === p.udid).map((a) => a.id),
       next: schedule.find((r) => accounts.some((a) => a.phone === p.udid && a.id === r.account) && (r.status === "scheduled" || r.status === "needs_caption") && (r.at || 0) >= now) || null })),
     accounts, schedule, counts: { scheduled: by(["needs_caption", "scheduled", "being_fixed"]), running: by(["in_progress"]), posted: by(["posted", "verified"]), failed: by(["failed", "not_visible"]), cancelled: by(["cancelled", "skipped"]) },
-    needs: accounts.filter((a) => a.needs).map((a) => ({ account: a.id, text: a.label + ": " + a.needs })), log: (all.state.log || []).slice(0, 30) };
+    needs: accounts.filter((a) => a.needs).map((a) => ({ account: a.id, text: a.label + ": " + a.needs })), log: (all.state.log || []).slice(0, 30), activity };
 }
 /* GET farm/account?id= -> one account with its schedule, activity (shot urls) and posts */
 export async function account(store, id, now) {
@@ -645,7 +668,7 @@ export async function saveSettings(store, body, now) {
     if (typeof b.enabled === "boolean") a.enabled = b.enabled;
     /* Pamba round 2: track only = the phone reads stats and checks health, nothing else (no warming, no posting) */
     if (typeof b.trackOnly === "boolean") a.trackOnly = b.trackOnly;
-    if (b.page !== undefined) { const pg = pages.find((p) => p.id === b.page && !p.retired); if (b.page && !pg) fail("That account group isn't on HQ."); a.page = pg ? pg.id : null; }
+    if (b.page !== undefined) { const pg = pages.find((p) => p.id === b.page && !p.retired); if (b.page && !pg) fail("Those accounts aren't in HQ any more."); a.page = pg ? pg.id : null; }
     if (b.phone !== undefined) { const ph = str(b.phone, 60); if (ph && !/^[A-Za-z0-9-]{8,60}$/.test(ph)) fail("That isn't a phone id."); a.phone = ph; }
     return { ...a };
   });
@@ -858,12 +881,21 @@ export async function pause(store, body, now, on) {
 /* POST farm/autopost {name, page} (Content › Ready to post): the edit is taken for the page by the iPhone farm and one
    post item is made per farm account in that group (TikTok + Instagram), each at an exact time HQ picks (contract §0),
    waiting for its caption (needs_caption). Refused: the same edit already on another account of the same platform; a
-   group with no farm accounts on. */
+   group with no farm accounts on.
+   8 Dec 2026 (Accounts v3; Luke: "literally make it like Pamba", where a video is scheduled to the accounts ticked):
+   {name, accounts: [<account id>, …]} schedules it to exactly the accounts ticked, in one press. The rules stand:
+   ONE account per app (rule 2: an app spots the same video on two of its accounts; a second one is refused in plain
+   words), TikTok first and Instagram after it (the order below), never @badscandal / @badscandalfanedits, never YouTube
+   (Laura posts it from the take, as before). The take is for the record of the first account (TikTok's when there is
+   one) and waits only for the apps ticked on it; an account ticked from another record gets its item under its own
+   record. {…, now: true} then sends them out at once through postNow (TikTok in 2 minutes, Instagram 8 after). */
 export async function autopost(store, body, now, titles, rand) {
   const b = body && typeof body === "object" ? body : {};
   const name = String(b.name || ""), page = String(b.page || "");
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/.test(name)) fail("Which edit?");
   const all = await readAll(store);
+  const picked = Array.isArray(b.accounts) ? [...new Set(b.accounts.map((x) => String(x || "").toLowerCase()))] : null;
+  if (picked) return autopostTo(store, b, name, picked, all, now, titles, rand);
   const on0 = all.settings.accounts.filter((a) => a.page === page && a.enabled && !a.paused && FARM_PLATFORMS.includes(a.platform) && !blocked(a.id));
   if (!on0.length) fail("No phone runs these accounts yet. Put the TikTok or the Instagram account on the iPhone farm first (Accounts).", 409, "noaccounts");
   /* Pamba round 2: never onto a track-only account, or one the phone found signed out, banned, restricted or switched */
@@ -876,6 +908,54 @@ export async function autopost(store, body, now, titles, rand) {
   /* one account per app (rule 2: never the same edit on two accounts of one platform): the group's least busy one */
   const busy = (id) => all.posts.filter((p) => p.account === id && OPEN.includes(p.status)).length;
   const accs = FARM_PLATFORMS.map((pl) => on.filter((a) => a.platform === pl).sort((x, y) => busy(x.id) - busy(y.id))[0]).filter(Boolean);
+  return autopostMake(store, b, name, accs, page, null, all, now, titles, rand, opts, wantDay);
+}
+/* the accounts ticked on the Library card: each one checked by name, one per app, in TikTok-then-Instagram order */
+async function autopostTo(store, b, name, picked, all, now, titles, rand) {
+  if (!picked.length) fail("Tick the accounts it goes to.");
+  if (picked.length > 6) fail("Tick one account per app.");
+  const chosen = picked.map((id) => {
+    if (!ID_RE.test(id)) fail(/^youtube:/.test(id) ? "The iPhone farm never posts on YouTube: Laura posts it there." : "Which account?");
+    if (blocked(id)) fail(accLabel(id) + " is never run by the farm.", 403, "blocked");
+    const a = all.settings.accounts.find((x) => x.id === id);
+    if (!a || !a.enabled) fail(accLabel(id) + " isn't on the iPhone farm. Put it on the farm first (Accounts), or download the video and post it by hand.", 409, "noaccounts");
+    if (a.paused) fail(accLabel(id) + " is paused. Resume it first (Accounts).", 409, "noaccounts");
+    if (a.trackOnly) fail(accLabel(id) + " is on track only: nothing is posted on it.", 409, "noaccounts");
+    const bad = (accStatus(all.state, a.id) || {}).status;
+    if (BAD_STATES.includes(bad)) fail(accLabel(id) + " can't post right now: there is a problem on the phone (see Accounts).", 409, "noaccounts");
+    if (!a.page) fail("Say what " + accLabel(id) + " posts first (Accounts, Manage, Settings).", 409, "nopage");
+    return a;
+  });
+  for (const pl of FARM_PLATFORMS) {
+    const same = chosen.filter((a) => a.platform === pl);
+    if (same.length > 1) fail("Two " + B.PLATFORM_LABEL[pl] + " accounts never post the same video: " + B.PLATFORM_LABEL[pl] + " spots a repeat. Tick one of " + same.map((a) => "@" + a.handle).join(" and ") + ".", 409, "same-app");
+  }
+  const accs = FARM_PLATFORMS.map((pl) => chosen.find((a) => a.platform === pl)).filter(Boolean);
+  const page = accs[0].page;
+  /* an account from another record must post this kind of video too (the take checks its own record) */
+  const others = accs.filter((a) => a.page !== page);
+  if (others.length) {
+    const [pages, presets, rec0] = await Promise.all([B.readPages(store), B.readPresets(store), store.get("post/" + name + ".json", { type: "json" }).catch(() => null)]);
+    const kind = rec0 ? B.groupOf(rec0, presets) : "";
+    for (const a of others) {
+      const pg = pages.find((p) => p.id === a.page && !p.retired);
+      if (!pg) fail("Say what " + accLabel(a.id) + " posts first (Accounts, Manage, Settings).", 409, "nopage");
+      if (kind && !B.handlesStyle(pg, kind)) fail(accLabel(a.id) + " doesn't post that kind of video. Untick it, or change what it posts (Accounts, Manage, Settings).", 409, "kind");
+    }
+  }
+  const opts = cleanOptions(b);
+  const wantDay = b.now === true || b.day == null || b.day === "" ? "" : String(b.day);
+  if (wantDay && (!DAY_RE.test(wantDay) || wantDay < dayOf(now, all.settings.timezone))) fail("Pick a day from today on.");
+  const out = await autopostMake(store, b, name, accs, page, accs.filter((a) => a.page === page).map((a) => a.platform), all, now, titles, rand, opts, wantDay);
+  if (b.now === true && out.items.length) {
+    const sent = await postNow(store, { item: out.items[0].id }, now, str(b.by, 40));
+    const at = Object.fromEntries(sent.items.map((x) => [x.item, x.at]));
+    out.items = out.items.map((it) => (at[it.id] ? { ...it, at: at[it.id], day: dayOf(at[it.id], all.settings.timezone), dayOnly: false } : it));
+    out.now = true; out.warmedUp = sent.warmedUp;
+  }
+  return out;
+}
+async function autopostMake(store, b, name, accs, page, takeFor, all, now, titles, rand, opts, wantDay) {
   for (const a of accs) {
     const clash = all.posts.find((p) => p.edit === name && p.platform === a.platform && counted(p));
     if (clash) fail(clash.account === a.id ? "It is already queued for " + accLabel(a.id) + "." : "It is already going to " + accLabel(clash.account) + ": the same edit never goes on two " + B.PLATFORM_LABEL[a.platform] + " accounts.", 409, "same-edit");
@@ -901,15 +981,15 @@ export async function autopost(store, body, now, titles, rand) {
       slot = { day: wantDay, at };
     } else slot = nextSlot(a, accStatus(all.state, a.id), items, all.settings, after, null, rand);
     if (!slot) continue;
-    const it = { id: newId("s", now, rand), account: a.id, platform: a.platform, page, edit: name, day: slot.day, at: slot.at, caption: "", status: "needs_caption", createdAt: now, by: BY, ...(wantDay && !made.length ? { dayOnly: true } : {}) };
+    const it = { id: newId("s", now, rand), account: a.id, platform: a.platform, page: takeFor ? a.page : page, edit: name, day: slot.day, at: slot.at, caption: "", status: "needs_caption", createdAt: now, by: BY, ...(wantDay && !made.length ? { dayOnly: true } : {}) };
     if (opts.coverSec != null) it.coverSec = opts.coverSec;
     if (opts.firstComment) it.firstComment = opts.firstComment.slice(0, COMMENT_MAX[a.platform] || 150);
     items.push(it); made.push(it);
     after = Math.max(after, slot.at + 60000);
   }
-  if (!made.length) fail("No day fits in the next 90 days: posting may be off for this group.", 409, "pace");
+  if (!made.length) fail("No day fits in the next 90 days: posting may be off for these accounts.", 409, "pace");
   if (!(rec.state === "taken" || rec.state === "confirming") || !rec.taken || rec.taken.page !== page) {
-    await P.take(store, { name, page, by: BY }, now, titles || {});
+    await P.take(store, { name, page, by: BY }, now, titles || {}, takeFor ? { platforms: takeFor } : {});
   }
   await mutate(store, POSTS, { items: [] }, (doc) => ({ replace: { items: list(doc).concat(made) } }));
   return { ok: true, edit: name, items: made };
@@ -1428,19 +1508,22 @@ export async function dailySummary(store, now, all0) {
 /* ---------- made-up data (?sample=1) ---------- */
 export function sample(now) {
   const H = 3600000, D = 86400000, tz = TZ_DEFAULT, today = dayOf(now, tz);
-  const tt = "tiktok:good_scandal", ig = "instagram:badscandalfans", t2 = "tiktok:sample_second";
-  const base = (id, pl, h) => ({ ...newAccount(pl, h, "pgsample01"), id, pageName: "Movie edits", label: accLabel(id) });
+  /* 8 Dec 2026 (Accounts v3): the made-up farm runs the made-up records' own accounts (edits-sample.mjs SAMPLE_PAGES:
+     pgsample01 = @example_page on TikTok, Instagram and YouTube; pgsample02 = @example_page_two), so the sample's
+     Library offers Schedule and its Accounts list is one story. It was three handles no sample record had. */
+  const tt = "tiktok:example_page", ig = "instagram:example_page", t2 = "tiktok:example_page_two";
+  const base = (id, pl, h, pg) => ({ ...newAccount(pl, h, pg || "pgsample01"), id, phone: "00000000-SAMPLE0000000", pageName: "Movie edits", label: accLabel(id) });
   const zero = { posts: 0, views: 0, likes: 0, comments: 0, shares: 0, saves: 0 };
   const accounts = [
-    { ...base(tt, "tiktok", "good_scandal"), status: "warming", warmDay: 3, warmDaysNeeded: 7, postDay: 0, nextSession: now + 2 * H, heard: now - 40000, scheduled: 0, posted: 0,
+    { ...base(tt, "tiktok", "example_page"), status: "warming", warmDay: 3, warmDaysNeeded: 7, postDay: 0, nextSession: now + 2 * H, heard: now - 40000, scheduled: 0, posted: 0,
       followers: 212, followersAt: now - 5 * H, daysOnFarm: 3, autoPaused: false, lastPost: 0,
       totals: zero, health: { at: now - 5 * H, status: "completed", text: "No restrictions." }, needs: "" },
-    { ...base(ig, "instagram", "badscandalfans"), status: "posting", warmDay: 7, warmDaysNeeded: 7, postDay: 4, nextSession: now + 3 * H, heard: now - 40000, scheduled: 2, posted: 5,
+    { ...base(ig, "instagram", "example_page"), status: "posting", warmDay: 7, warmDaysNeeded: 7, postDay: 4, nextSession: now + 3 * H, heard: now - 40000, scheduled: 2, posted: 5,
       followers: 1840, followersAt: now - 6 * H, daysOnFarm: 12, autoPaused: false, lastPost: now - 20 * H,
       warming: { ...defaultWarming(), aroundPosts: { on: true, minutes: 5 } }, switches: { blockAiComments: false, autoAppeal: true },
       totals: { posts: 5, views: 73400, likes: 5210, comments: 148, shares: 395, saves: 530 }, health: { at: now - 6 * H, status: "completed", text: "No restrictions." }, needs: "" },
     /* Pamba round 2: an account the phone found signed out (paused by itself), and one on track only */
-    { ...base(t2, "tiktok", "sample_second"), status: "signed_out", warmDay: 9, warmDaysNeeded: 7, postDay: 2, nextSession: null, heard: now - 40000, scheduled: 0, posted: 1,
+    { ...base(t2, "tiktok", "example_page_two", "pgsample02"), status: "signed_out", warmDay: 9, warmDaysNeeded: 7, postDay: 2, nextSession: null, heard: now - 40000, scheduled: 0, posted: 1,
       followers: null, followersAt: 0, daysOnFarm: 11, autoPaused: true, lastPost: now - 3 * D, trackOnly: false,
       totals: zero, health: { at: now - 4 * H, status: "failed", text: "Signed out." }, needs: NEEDS.signed_out() },
   ];
@@ -1448,7 +1531,10 @@ export function sample(now) {
     postedAt: 0, coverSec: null, firstComment: "", dayOnly: false, removal: null, removed: "", ...o });
   const st = (v, l, c, sh, sv) => ({ views: v, likes: l, comments: c, shares: sh, saves: sv, retention5s: 70, retentionEnd: 22, readAt: now - 2 * H });
   const schedule = [
-    { id: "swarm1", account: tt, kind: "warm", at: now + 2 * H, day: today, status: "scheduled" },
+    { id: "swarm0", account: tt, kind: "warm", at: now - 4 * 60000, day: today, status: "in_progress" },
+    { id: "swarm1", account: tt, kind: "warm", at: now + 2 * H + 15 * 60000, day: dayOf(now + 2 * H + 15 * 60000, tz), status: "scheduled" },
+    { id: "swarm2", account: ig, kind: "warm", at: now + 3 * H, day: dayOf(now + 3 * H, tz), status: "scheduled" },
+    { id: "swarmf", account: ig, kind: "warm", at: now - 7 * H, day: dayOf(now - 7 * H, tz), status: "failed", note: "The phone lost the app half way." },
     post("spost1", ig, 5, { status: "scheduled", edit: "sample-edit-1", caption: "Some loves are worth the wait. #movieedits #romance", captionBy: "Claude", coverSec: 2.5, firstComment: "Which film is this? 👀", dayOnly: true }),
     post("spost2", ig, 26, { status: "needs_caption", edit: "sample-edit-2" }),
     { id: "sstory1", account: ig, platform: "instagram", kind: "story", at: now + 7 * H, day: dayOf(now + 7 * H, tz), status: "scheduled", fileType: "video/mp4", seconds: 14, hq: true, frozen: false, ranAt: 0, note: "", postUrl: "" },
@@ -1469,8 +1555,8 @@ export function sample(now) {
     { id: "sa5", account: ig, at: now - 28 * H, kind: "follow", status: "completed", handle: "sample_creator", text: "Followed @sample_creator.", shots: [] },
     { id: "sa6", account: ig, at: now - 29 * H, kind: "archive", status: "completed", item: "spost8", text: "Archived the post.", shots: [] },
   ];
-  const phones = [{ udid: "00000000-SAMPLE0000000", name: "Farm 1", model: "iPhone 12", ios: "26.5", online: true, battery: 100, charging: true, wifi: false, busy: { kind: "warm", item: "swarm0", since: now - 4 * 60000 }, accounts: [tt, ig, t2], next: schedule[0] }];
-  const daily = { day: addDays(today, -1), sessions: 9, sessionsOk: 8, minutes: 62, posts: 1, stories: 0, views: 9100, viewsTotal: 73400, problems: ["@sample_second: signed out on the phone."], more: 0, empty: false,
+  const phones = [{ udid: "00000000-SAMPLE0000000", name: "Farm 1", model: "iPhone 12", ios: "26.5", online: true, battery: 100, charging: true, wifi: false, busy: { kind: "warm", item: "swarm0", since: now - 4 * 60000 }, accounts: [tt, ig, t2], next: schedule[1] }];
+  const daily = { day: addDays(today, -1), sessions: 9, sessionsOk: 8, minutes: 62, posts: 1, stories: 0, views: 9100, viewsTotal: 73400, problems: ["@example_page_two: signed out on the phone."], more: 0, empty: false,
     text: "Farm yesterday: 9 sessions · 1 post · +9.1K views · 1 problem" };
   return { sample: true, now, timezone: tz, windows: WINDOWS_DEFAULT, online: true, lastSync: now - 40000, phones, accounts, schedule, daily,
     counts: { scheduled: 3, running: 0, posted: 5, failed: 1, cancelled: 0 }, needs: [{ account: t2, text: accLabel(t2) + ": " + NEEDS.signed_out() }], log: [], activity, sampleNote: "Made-up farm: nothing here is real." };
@@ -1478,9 +1564,9 @@ export function sample(now) {
 export function sampleAccount(now, id) {
   const s = sample(now);
   const a = s.accounts.find((x) => x.id === id) || s.accounts[0];
-  const pe = { current: a.platform === "tiktok" ? { name: "Good Scandal", bio: "Movie edits every week 🎬" } : { name: "Bad Scandal Fans", bio: "Fan edits", link: "https://badscandal.com" },
+  const pe = { current: a.platform === "tiktok" ? { name: "Example Page", bio: "Movie edits every week 🎬" } : { name: "Example Page", bio: "Fan edits", link: "https://example.com" },
     last: a.platform === "tiktok" ? { bio: now - 26 * 3600000, photo: now - 26 * 3600000, name: now - 3 * 86400000 } : {}, requests: [] };
-  const follow = a.id === "instagram:badscandalfans"
+  const follow = a.id === "instagram:example_page"
     ? { items: [{ handle: "sample_creator", status: "done", at: now - 28 * 3600000 }, { handle: "another_editor", status: "waiting" }, { handle: "third_page", status: "waiting" }, { handle: "gone_page", status: "failed", why: "That account doesn't exist.", at: now - 52 * 3600000 }], savedAt: now - 3 * 86400000 }
     : { items: [], savedAt: 0 };
   return { sample: true, now, timezone: s.timezone, account: a, schedule: s.schedule.filter((r) => r.account === a.id), activity: s.activity.filter((x) => x.account === a.id),
