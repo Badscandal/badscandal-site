@@ -1633,7 +1633,8 @@
   /* Download -> (pieces) -> Save to phone -> Saved to your phone? Yes / Not yet */
   function dlActs(it, d) {
     var id = esc(it.id);
-    if (d.phase === "loading") return '<p class="edq">Downloading… ' + esc(d.got || 0) + " of " + esc(it.chunks) + "</p>";
+    /* 8 Dec 2026 (Luke: "percentage instead of download 1 of 8"): bytes in / the file's size */
+    if (d.phase === "loading") { var pc = dlPercent(d, it); return '<p class="edq">Downloading… ' + pc + '%</p><div class="dlbar" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pc + '"><i style="width:' + pc + '%"></i></div>'; }
     /* 8 Dec 2026: inside the HQ app that saves by itself: "Save to Photos", one tap, no share sheet */
     if (d.phase === "file" && phoneKind() === "ios" && appSaves()) return '<div class="edacts one"><button type="button" class="edok" data-psave="' + id + '"' + (d.saving ? " disabled" : "") + ">" + (d.saving ? "Saving to Photos…" : "Save to Photos") + "</button></div>" + (d.note && !d.saving ? '<p class="dmeta">' + esc(d.note) + "</p>" : "");
     if (d.phase === "file") return '<div class="edacts one"><button type="button" class="edok" data-psave="' + id + '">' + (phoneKind() === "ios" ? "Save to camera roll" : "Save to phone") + '</button></div>' + (phoneKind() === "ios" ? '<p class="dmeta">Then tap Save Video.</p>' : "") + '<button type="button" class="edlikebtn" data-pfile="' + id + '">Download as a file instead</button>' + (d.note ? '<p class="dmeta">' + esc(d.note) + "</p>" : "");
@@ -1720,26 +1721,44 @@
   function redrawHere() { if (state.sub === "post") drawReady(); }
   function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
   /* one 401 is retried once after 600 ms, like HQ.getJSON: a phone sometimes drops the cookie on a single call */
-  function fetchPiece(id, i, tries, re401) {
+  function dlPercent(d, it) {
+    var total = Number(it.size) || 0, got = (Number(d.bytes) || 0) + (Number(d.part) || 0);
+    var pc = total ? Math.floor(got * 100 / total) : Math.floor((Number(d.got) || 0) * 100 / (Number(it.chunks) || 1));
+    return Math.max(0, Math.min(100, pc));
+  }
+  /* a piece read as it arrives, so the percentage moves inside a piece too (onBytes(bytes so far of this piece)) */
+  function readBody(r, onBytes) {
+    if (!onBytes || !r.body || !r.body.getReader) return r.arrayBuffer();
+    var rd = r.body.getReader(), chunks = [], n = 0;
+    return (function pump() {
+      return rd.read().then(function (x) {
+        if (x.done) { var out = new Uint8Array(n), o = 0; chunks.forEach(function (c) { out.set(c, o); o += c.length; }); return out.buffer; }
+        chunks.push(x.value); n += x.value.length; onBytes(n); return pump();
+      });
+    })();
+  }
+  function fetchPiece(id, i, tries, re401, onBytes) {
+    if (onBytes) onBytes(0);
     return fetch(api("posts/" + encodeURIComponent(id) + "/part/" + i), { credentials: "same-origin", cache: "no-store" }).then(function (r) {
       if (r.status === 404) throw new Error("gone");
-      if (r.status === 401 && !re401) return new Promise(function (ok) { setTimeout(ok, 600); }).then(function () { return fetchPiece(id, i, tries, 1); });
+      if (r.status === 401 && !re401) return new Promise(function (ok) { setTimeout(ok, 600); }).then(function () { return fetchPiece(id, i, tries, 1, onBytes); });
       if (r.status === 401) throw new Error("login");
       if (!r.ok) throw new Error("http");
-      return r.arrayBuffer();
-    }).catch(function (e) { if (tries > 1 && e.message !== "gone" && e.message !== "login") return fetchPiece(id, i, tries - 1); throw e; });
+      return readBody(r, onBytes);
+    }).catch(function (e) { if (tries > 1 && e.message !== "gone" && e.message !== "login") return fetchPiece(id, i, tries - 1, 0, onBytes); throw e; });
   }
   /* the pieces one after another (one function answer each), put together and checked against size and sha256 */
   function download(id) {
     var it = postItem(id);
     if (!it) return;
     if (sample()) { postErr(id, "Sample: there is no video to download."); return; }
-    var d = state.dl[id] = { phase: "loading", got: 0 }, parts = [];
+    var d = state.dl[id] = { phase: "loading", got: 0, bytes: 0, part: 0 }, parts = [], shown = -1;
+    var moved = function (n) { d.part = n; var pc = dlPercent(d, it); if (pc !== shown) { shown = pc; patchPost(id); } };
     postErr(id, ""); patchPost(id);
     var i = 0;
     (function next() {
       if (i >= it.chunks) return Promise.resolve();
-      return fetchPiece(id, i, 3).then(function (ab) { parts.push(ab); d.got = ++i; patchPost(id); return next(); });
+      return fetchPiece(id, i, 3, 0, moved).then(function (ab) { parts.push(ab); d.bytes += ab.byteLength; d.part = 0; d.got = ++i; moved(0); return next(); });
     })().then(function () {
       var blob = new Blob(parts, { type: "video/mp4" });
       parts = null;

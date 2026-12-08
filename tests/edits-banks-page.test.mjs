@@ -259,7 +259,8 @@ test("Take: posts {name, page}; the edit leaves the bank and the download starts
      it was "Taken, not saved yet · 2" */
   /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the held list is folded under the bank as "Waiting to be posted" */
   assert.match(P.waitingHtml(), /Waiting to be posted · 8/);
-  assert.match(P.waitingHtml(), /Downloading… 0 of 9/);
+  /* 8 Dec 2026 (Luke): a percentage and a bar, not "0 of 9" */
+  assert.match(P.waitingHtml(), /Downloading… 0%<\/p><div class="dlbar" role="progressbar"[^>]*aria-valuenow="0"><i style="width:0%"><\/i><\/div>/);
   assert.equal(P.state().post, "waiting", "the page follows the edit to Post › Waiting");
 });
 
