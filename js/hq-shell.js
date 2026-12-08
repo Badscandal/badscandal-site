@@ -98,11 +98,31 @@
     ticking = false;
     var y = window.scrollY || window.pageYOffset || 0, b = document.body, dy = y - lastY;
     var typing = document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+    /* 8 Dec 2026 (Liquid Glass): the header is clear at the very top and lifts off as glass once the page moves */
+    b.classList.toggle("hq-scrolled", y > 6);
     if (y <= HIDE_AFTER || dy < 0) b.classList.remove("hdr-hide");
     else if (dy > 4 && !typing && window.matchMedia && window.matchMedia("(max-width: 899px)").matches) b.classList.add("hdr-hide");
     if (Math.abs(dy) > 4 || y <= HIDE_AFTER) lastY = y;
   }
   window.addEventListener("scroll", function () { if (!ticking) { ticking = true; (window.requestAnimationFrame || setTimeout)(onScroll); } }, { passive: true });
+  /* 8 Dec 2026 (Liquid Glass): with a mouse, the light on a glass panel follows the pointer. The panel under the
+     pointer gets its place in --mx / --my and the class "lit" (hq.html draws the highlight); the one left loses it.
+     Never on a touch screen, and one measure a frame at most. */
+  var GLASS = ".t-card,.tile,.htile,.dcard,.edcard,.fmpage,.mpick,.wscard,.brief", lit = null, litEv = null;
+  function light() {
+    var e = litEv; litEv = null;
+    var el = e && e.target && e.target.closest ? e.target.closest(GLASS) : null;
+    if (lit && lit !== el && lit.classList) lit.classList.remove("lit");
+    lit = el;
+    if (!el || !el.getBoundingClientRect || !el.style) return;
+    var r = el.getBoundingClientRect();
+    el.style.setProperty("--mx", Math.round(e.clientX - r.left) + "px");
+    el.style.setProperty("--my", Math.round(e.clientY - r.top) + "px");
+    el.classList.add("lit");
+  }
+  if (window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches && document.addEventListener) {
+    document.addEventListener("pointermove", function (e) { var first = !litEv; litEv = e; if (first) (window.requestAnimationFrame || setTimeout)(light); }, { passive: true });
+  }
   /* a deep link opened from scratch (#songs/touchme, #team/nova…) jumps before the numbers
      above it have loaded, and they then push it out of view: once HQ's first load is in, jump again */
   var firstLoad = true;

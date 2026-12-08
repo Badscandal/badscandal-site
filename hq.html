@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0B0D12">
+<meta name="theme-color" content="#060708" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F1EFEA" media="(prefers-color-scheme: light)">
 <title>BADSCANDAL HQ</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="manifest" href="/hq.webmanifest">
@@ -16,26 +17,26 @@
 <meta name="apple-mobile-web-app-title" content="BADSCANDAL HQ">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Figtree:wght@300..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..900&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
 <!-- 30 Nov 2026 (speed): the scripts are the LAST lines of this page, after 200 KB of it, so the browser only
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-motion.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-numbers.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-chart.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-growth.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-look.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-staff.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-phone.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-shell.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-edits.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-app.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=541c51f55b70">
-<link rel="preload" as="script" href="js/hq-pages.js?v=541c51f55b70">
+<link rel="preload" as="script" href="js/hq-lib.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-motion.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-numbers.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-chart.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-growth.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-look.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-staff.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-phone.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-shell.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-edits.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-app.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=344fd3fabc6c">
+<link rel="preload" as="script" href="js/hq-pages.js?v=344fd3fabc6c">
 <!-- BADSCANDAL HQ: THE one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here). Stand-alone
      (no site.css, no main.js). Login here: the same password, cookie and lockout as before
      (/api/admin/login). Sheet side: js/hq.js + /api/hq/data. Page-visit side: js/hq.js (Today, Songs,
@@ -1557,10 +1558,12 @@ html.reel-open,html.reel-open body{overflow:hidden}
 @keyframes reelIn{from{transform:translateY(var(--reel-from));opacity:.35}to{transform:none;opacity:1}}
 .reel-chrome,.reel-chrome *{pointer-events:none}
 .reel-chrome{position:absolute;inset:0;z-index:1}
-.rc{position:absolute;inset:0;text-shadow:0 1px 2px rgba(0,0,0,.35)}
-.rc svg{display:block;overflow:visible}
-.rc p{margin:0}
-.rc b{font-weight:600}
+/* 8 Dec 2026 (Liquid Glass pass): these four were plain ".rc", which is also a Songs card (article.relcard.rc): every
+   "Coming up" card was lifted out of the page and laid over its top. They belong to the full-screen drawing only. */
+.reel-chrome .rc{position:absolute;inset:0;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.reel-chrome .rc svg{display:block;overflow:visible}
+.reel-chrome .rc p{margin:0}
+.reel-chrome .rc b{font-weight:600}
 /* TikTok, For You */
 .tt-top{position:absolute;left:0;right:0;top:calc(var(--sat) + 7px);height:30px;display:flex;align-items:center;justify-content:center;gap:20px}
 .tt-tab{font-size:17px;font-weight:600;color:rgba(255,255,255,.72);letter-spacing:-.1px;position:relative;line-height:30px}
@@ -3015,6 +3018,377 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
 @keyframes mb-stage{from{transform:translateX(0)}}
 .view.m-enter .csteps::after{animation:mb-stage .6s cubic-bezier(.22,1,.36,1) .15s backwards}
 /* ==== end MOTION B ==== */
+/* ==== HQ v3: Liquid Glass (8 Dec 2026) ==== */
+/* Luke, 8 Dec 2026: "improve the UI innovate on it make it nice … with our modern look, and a liquid glass design".
+   ONE layer again, the last look on the page (the layers above are history; the phone's 16px field rule stays the
+   last rule of all). It only restyles: every id, class, address and behaviour is as it was.
+
+   THE SYSTEM
+   Canvas    near-black (warm paper in the light scheme) with a fine dot grid that scrolls with the page, and a fixed,
+             grainy aurora at the top of the screen (ember -> cream -> teal) for the glass to sit on.
+   Colour    monochrome. The accent IS the text colour (white on dark, ink on light): the main button is a crisp
+             white pill, "where you are" is a brighter piece of glass. Colour is kept for meaning and nothing else:
+             --red needs you / a problem, --amber (--warn) waiting / low, --ok done, --spot Spotify taps.
+             The aurora is the only decoration and never carries a number (one exception: Home's headline panel,
+             ink on the bright gradient, the same in both schemes).
+   Glass     three levels. --glass (a panel: blurred, a hairline, a bright top edge, a soft sheen from the top),
+             --glass-2 (a tile inside a panel: a lighter fill, NO second blur), --chrome (what floats over the page:
+             the header pill, the bar / rail, sheets, Search; stronger blur, deeper shadow).
+             --fill-1 / --fill-2 are the fills of controls (a button, a field, a chip) at rest and pressed.
+   Radii     --r-tile 28 (panels) · --r 20 · --r-in 18 (inside a panel) · --r-ctl 14 (fields) · pills 999.
+   Space     4 · 8 · 12 · 16 · 24 · 32 · 48 (--s1 … --s7).
+   Type      Geist, one family: display 800 / -.045em (a tab's title 44px on the phone, 64px on a wide screen),
+             section 22px/750, body 15px, never under 13px. Labels and figures in tables: Geist Mono 13px caps.
+   Shadows   --glass-shadow (a panel), --float (chrome). No glow except on a status dot. */
+:root{
+  --ink:#060708;--ink-2:#101115;--ink-5:#17181D;--ink-3:#23252B;--ink-4:#33363E;
+  --paper:#F6F5F1;--uv:#BEBFC6;--muted:#8E9099;--silver:#70737C;--grey-mark:#4B4E57;
+  --accent:#F6F5F1;--accent-ink:#0A0A0C;--accent-soft:rgba(255,255,255,.11);--accent-line:rgba(255,255,255,.30);
+  --red:#FF6B6B;--red-deep:#C3262E;--red-soft:rgba(255,107,107,.13);--red-line:rgba(255,107,107,.45);--amber:#FFC24B;--spot:#1ED760;
+  --ok:#4ADE80;--ok-soft:rgba(74,222,128,.12);--ok-line:rgba(74,222,128,.42);--warn:#FFC24B;--warn-soft:rgba(255,194,75,.10);--warn-line:rgba(255,194,75,.42);
+  --bad:var(--red);--bad-soft:var(--red-soft);--bad-line:var(--red-line);
+  --glass:rgba(20,21,26,.66);--glass-2:rgba(255,255,255,.05);--chrome:rgba(17,18,22,.68);
+  --glass-line:rgba(255,255,255,.095);--glass-edge:rgba(255,255,255,.17);
+  --glass-shadow:0 26px 48px -26px rgba(0,0,0,.8),0 2px 6px -2px rgba(0,0,0,.35);
+  --float:0 22px 50px -14px rgba(0,0,0,.72),0 3px 10px -3px rgba(0,0,0,.45);
+  --glass-blur:blur(20px) saturate(165%);--chrome-blur:blur(28px) saturate(185%);
+  --sheen:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.018) 36%,rgba(255,255,255,0) 64%);
+  --fill-1:rgba(255,255,255,.065);--fill-2:rgba(255,255,255,.115);--fld-bg:rgba(255,255,255,.05);
+  --dot:rgba(255,255,255,.075);--lens:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.07));
+  --aurora:linear-gradient(100deg,#FF8A4C,#FFDDB0 46%,#6FE0CC);--spec:rgba(255,255,255,.085);
+  --au-1:rgba(255,122,61,.36);--au-2:rgba(255,214,170,.15);--au-3:rgba(84,214,194,.24);--au-4:rgba(84,214,194,.10);
+  --r:20px;--r-tile:28px;--r-in:18px;--r-ctl:14px;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+  --sans:"Geist",system-ui,-apple-system,"Helvetica Neue",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,monospace;
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .6 0 0 0 0 .6 0 0 0 0 .6 0 0 0 .3 -.09'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain-ink:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .06 0 0 0 0 .04 0 0 0 .7 -.2'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E")}
+@media (prefers-color-scheme: light){
+  :root{--ink:#F1EFEA;--ink-2:#FFFFFF;--ink-5:#F8F7F3;--ink-3:#E3E0D9;--ink-4:#CECAC1;
+    --paper:#101113;--uv:#3B3E45;--muted:#5C6069;--silver:#868992;--grey-mark:#B4B6BC;
+    --accent:#101113;--accent-ink:#FFFFFF;--accent-soft:rgba(16,17,19,.075);--accent-line:rgba(16,17,19,.30);
+    --red:#B4162B;--red-deep:#B4162B;--red-soft:rgba(180,22,43,.075);--red-line:rgba(180,22,43,.40);--amber:#92400E;--spot:#047857;
+    --ok:#047857;--ok-soft:rgba(4,120,87,.10);--ok-line:rgba(4,120,87,.40);--warn:#92400E;--warn-soft:rgba(146,64,14,.08);--warn-line:rgba(146,64,14,.40);
+    --glass:rgba(255,255,255,.74);--glass-2:rgba(16,17,19,.04);--chrome:rgba(255,255,255,.72);
+    --glass-line:rgba(16,17,19,.10);--glass-edge:rgba(255,255,255,.95);
+    --glass-shadow:0 24px 44px -28px rgba(60,44,20,.38),0 2px 5px -2px rgba(60,44,20,.10);
+    --float:0 20px 44px -16px rgba(60,44,20,.34),0 2px 8px -3px rgba(60,44,20,.14);
+    --sheen:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,.2) 40%,rgba(255,255,255,0) 70%);
+    --fill-1:rgba(16,17,19,.05);--fill-2:rgba(16,17,19,.10);--fld-bg:rgba(255,255,255,.85);
+    --dot:rgba(16,17,19,.10);--lens:linear-gradient(180deg,#FFFFFF,rgba(255,255,255,.72));--spec:rgba(255,255,255,.9);
+    --au-1:rgba(255,128,64,.42);--au-2:rgba(255,220,170,.50);--au-3:rgba(70,205,185,.36);--au-4:rgba(70,205,185,.16)}
+  body.ws-farm{--accent-soft:rgba(16,17,19,.075);--accent-line:rgba(16,17,19,.30);--glass-2:rgba(16,17,19,.04);--fld-bg:rgba(255,255,255,.85)}
+}
+
+/* ---------- the canvas: dots that scroll with the page, an aurora that stays ---------- */
+html{background-color:var(--ink);background-image:radial-gradient(circle,var(--dot) 1px,transparent 1.5px);background-size:22px 22px}
+body{background:transparent;font-size:15px;line-height:1.5;font-feature-settings:"ss01","cv11";text-rendering:optimizeLegibility}
+body::before{background:var(--grain),
+  radial-gradient(62% 34% at 4% -6%,var(--au-1),transparent 72%),
+  radial-gradient(54% 28% at 52% -10%,var(--au-2),transparent 72%),
+  radial-gradient(58% 34% at 100% -4%,var(--au-3),transparent 72%),
+  radial-gradient(60% 30% at 0% 104%,var(--au-4),transparent 72%)}
+::selection{background:var(--fill-2)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- type ---------- */
+.vhead h1,.view > h2,.view > .row h2,#songs .songs-head h2,body.ws-farm #workspace .vhead h1{font-size:44px;line-height:.98;font-weight:800;letter-spacing:-.045em;margin:0;text-wrap:balance}
+.vhead{align-items:flex-end;margin:10px 0 18px}
+.view > h2{margin:10px 0 10px}
+.vsub{font-size:14px;color:var(--muted);padding-bottom:5px;text-align:right}
+.view > .sub,.view .sub,.secsub{font-size:15px;line-height:1.5;color:var(--muted)}
+.view > p.sub{max-width:62ch;margin:0 0 20px}
+.sech,#songs .sech.relh{font-size:24px;line-height:1.1;font-weight:750;letter-spacing:-.03em;margin:36px 0 4px}
+.sech.first,#songs .sech.relh.first{margin-top:12px}
+.t-lbl,.lbl,.lblh,#shell th,#workspace p.edsechead,#workspace legend.edsechead,#workspace .edsubh,#workspace .edfam,.dfrom{font-family:var(--mono);font-weight:500;letter-spacing:.04em;color:var(--muted)}
+.num,.t-big,.big{font-feature-settings:"tnum","ss01"}
+@media(min-width:900px){
+  .vhead h1,.view > h2,.view > .row h2,#songs .songs-head h2,body.ws-farm #workspace .vhead h1{font-size:64px}
+  .vhead{margin:18px 0 26px}.view > h2{margin:18px 0 12px}
+  .sech,#songs .sech.relh{font-size:28px}
+}
+
+/* ---------- glass: panels ---------- */
+.t-card,.htile,#shell .tile,#shell .pg .tile,.brief,.notes,.bestnow .mpick,.dcard,.rhero,#workspace .edcard,#workspace .wscard,.fmpage,.login form{
+  background:var(--sheen),var(--glass);border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-edge),var(--glass-shadow)}
+.dcard,.rhero,#workspace .edcard,.fmpage,.notes,.bestnow .mpick{-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.t-card,.htile,#shell .tile,#shell .pg .tile,.brief{border-radius:var(--r-tile)}
+.notes,.bestnow .mpick,.dcard,.needcard,#shell .hstats .tile{border-radius:24px}
+/* a panel inside a panel: a lighter fill, a hairline, no blur and no drop shadow */
+#shell .pg .tile .tile,#shell .tile .tile,#shell .pg .mini,#shell .pg .ctrbox>div,.t-card .t-card,.t-card .dcard,#shell .tile .dcard{
+  background:var(--glass-2);-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-line);border-radius:var(--r-in)}
+a.t-card:hover,button.t-card:hover,#shell a.tile:hover{border-color:var(--accent-line)}
+.sample,.banner{border:1px dashed var(--accent-line);border-radius:var(--r);background:var(--glass-2);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--uv);font-size:14px}
+.sample{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding:10px 16px;font:600 13px var(--mono);letter-spacing:.07em;color:var(--paper)}
+.sample small{font:400 13px/1.4 var(--sans);letter-spacing:0;color:var(--muted)}
+.netbar{border-radius:var(--r);background:var(--sheen),var(--glass)}
+.livebar{margin:8px 2px 0}
+.livebar .lbl{font-size:13px;letter-spacing:.06em}
+
+/* ---------- controls ---------- */
+/* the main button: one crisp pill in the text colour */
+.sendbtn,.netbar button,.btn,#workspace .edok,body.ws-farm #workspace button.wsgo,.login button[type=submit],.pf-acts a.go,#peopleSheet .pp-btn.main{
+  background:var(--accent);color:var(--accent-ink);border:0;font-weight:650;letter-spacing:-.01em;
+  box-shadow:inset 0 -1px 0 rgba(0,0,0,.14),0 10px 22px -12px rgba(0,0,0,.55)}
+.sendbtn:hover,.netbar button:hover,.btn:hover,#workspace .edok:hover{background:var(--accent);filter:brightness(1.08)}
+@media (prefers-color-scheme: light){.sendbtn:hover,.netbar button:hover,.btn:hover,#workspace .edok:hover{filter:brightness(1.6)}}
+/* the second button: glass */
+.copybtn,.hp-refresh,#workspace .edno,.more-btn,body.ws-farm .fmbots .dacts .copybtn,label.profup,.note-btn::before,.dcase-more > summary,#peopleSheet .pp-btn:not(.main){
+  background:var(--fill-1);border:1px solid var(--glass-line);color:var(--paper);box-shadow:inset 0 1px 0 var(--glass-line)}
+.copybtn:hover,.hp-refresh:hover,#workspace .edno:hover,.more-btn:hover,.dcase-more > summary:hover{background:var(--fill-2)}
+.copybtn,#workspace .edno{font-weight:600;letter-spacing:-.005em}
+.linkbtn{color:var(--paper);text-decoration-color:var(--accent-line);text-decoration-thickness:1px}
+.linkbtn:hover{text-decoration-color:var(--paper)}
+.dacts small{font-size:13px}
+/* fields */
+.fld,.rangecustom input,.login input,.needcard textarea,.nreply textarea,.dcase textarea,#peopleSheet .pp-box input,.cmd-in input{font-family:var(--sans)}
+.fld,.rangecustom input,.login input,.nreply textarea,.dcase textarea,#peopleSheet .pp-box input{background:var(--fld-bg);border:1px solid var(--glass-line);border-radius:var(--r-ctl);color:var(--paper);box-shadow:inset 0 1px 2px rgba(0,0,0,.12)}
+.fld:focus-visible,.login input:focus-visible,.nreply textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+/* pills and chips */
+.pill{border:1px solid var(--glass-line);background:var(--fill-1);color:var(--uv);font-family:var(--mono)}
+.pill.hot,.rc-pill.you{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.rectag{background:var(--fill-2);color:var(--paper)}
+.mrec{background:var(--fill-1);border:1px solid var(--glass-line)}
+.cday.rel{background:linear-gradient(160deg,var(--fill-2),var(--fill-1))}
+.ldiff .add{background:var(--fill-2)}
+.sp-back,.rc-chev{color:var(--paper);border-color:var(--paper)}
+/* segmented controls: a track with one bright piece of glass on it */
+.pg .toggle,.pg .seg,.fmseg,.wsswitch{background:var(--fill-1);border:1px solid var(--glass-line);border-radius:999px;padding:3px;gap:2px;box-shadow:inset 0 1px 2px rgba(0,0,0,.18)}
+.wsswitch button,.fmseg button{border:0;background:transparent;color:var(--uv);border-radius:999px}
+.wsswitch button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);box-shadow:inset 0 -1px 0 rgba(0,0,0,.14),0 6px 14px -8px rgba(0,0,0,.6)}
+.fmseg button[aria-selected="true"],.pg .toggle button.on,.pg .seg button.on,#workspace .edseg label.on,.edseg button.on{background:var(--lens);color:var(--paper);box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 1px var(--glass-line),0 4px 12px -6px rgba(0,0,0,.5)}
+/* progress */
+.capbar{background:var(--fill-1)}
+.capbar i{background:var(--aurora)}
+#topProgress{height:2px;background:var(--aurora);box-shadow:0 0 12px rgba(255,170,110,.5)}
+.hdr .wm::after{background:var(--aurora);-webkit-background-clip:text;background-clip:text}
+.ph{border-radius:10px}
+
+/* ---------- the header: a glass pill that floats ---------- */
+.hdr{top:0;margin:calc(8px + env(safe-area-inset-top)) 8px 0;padding:6px 6px 6px 16px;min-height:0;gap:6px;flex-wrap:wrap;border-radius:30px;border:1px solid transparent;border-bottom:1px solid transparent;
+  background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;
+  transition:background-color .3s ease,border-color .3s ease,box-shadow .3s ease,transform .26s cubic-bezier(.3,.7,.2,1)}
+.hdr{top:calc(6px + env(safe-area-inset-top))}
+/* it lifts off the page once you scroll (body.hq-scrolled, js/hq-shell.js) */
+body.hq-scrolled .hdr{background:var(--chrome);border-color:var(--glass-line);-webkit-backdrop-filter:var(--chrome-blur);backdrop-filter:var(--chrome-blur);box-shadow:inset 0 1px 0 var(--glass-edge),var(--float)}
+.hdr .wm{letter-spacing:-.035em}
+.hq-tag{font:600 13px var(--mono);letter-spacing:.1em;color:var(--muted);padding:2px 7px;border-radius:999px;border:1px solid var(--glass-line);background:var(--fill-1)}
+.iconbtn,.rangebox select{background:var(--fill-1);border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-line);color:var(--paper)}
+.iconbtn:hover,.rangebox select:hover{background:var(--fill-2)}
+.rangebox select{font:600 14px var(--sans);letter-spacing:-.005em}
+.cmdbtn kbd,.cmd-in kbd{font-family:var(--mono);border:1px solid var(--glass-line)}
+.hbtn .hdot.ok{box-shadow:0 0 0 4px var(--ok-soft)}
+.hbtn .hdot.bad{box-shadow:0 0 0 4px var(--red-soft)}
+.wsswitch button{min-height:44px;font:600 14px/1.1 var(--sans);letter-spacing:-.01em;white-space:nowrap}
+@media(max-width:899px){
+  /* two rows: the wordmark with search, sources and refresh; then the workspaces with the date range beside them */
+  .hdr-tools{display:contents}
+  .hdr .mark{order:1;flex:1 1 auto;min-height:44px}
+  .hdr .cmdbtn{order:2}.hdr .hbtn{order:3}.hdr #refresh{order:4}
+  .hdr .wsswitch{order:5;flex:1 1 210px;min-width:0;margin-left:-10px;padding:3px}
+  .hdr .rangebox{order:6;flex:none}
+  .hdr .wsswitch button{flex:1 1 auto;min-width:0;padding:0 4px;font-size:13px;letter-spacing:-.02em}
+  .hdr .rangebox select{height:52px;padding:0 24px 0 12px}
+  .hdr .rangebox::after{right:11px}
+  .hbtn:has(.hdot.ok) .hword{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .iconbtn.hbtn:has(.hdot.ok){width:44px;padding:0;justify-content:center}
+  body.hdr-hide .hdr{transform:translateY(calc(-100% - 24px - env(safe-area-inset-top)))}
+  main{padding-top:14px}
+}
+@media(min-width:900px){
+  .hdr{margin:12px 16px 0;padding:8px 8px 8px 22px;gap:10px;flex-wrap:nowrap;top:12px}
+  .hdr .wsswitch{order:2;flex:0 0 auto;margin-left:14px}
+  .hdr .wsswitch button{padding:0 18px;min-height:40px}
+  .hdr-tools{order:3;margin-left:auto}
+  :root{--hdr:84px}
+}
+
+/* ---------- navigation: the phone's bar and the desktop rail are the same floating glass ---------- */
+.nav{background:var(--chrome);-webkit-backdrop-filter:var(--chrome-blur);backdrop-filter:var(--chrome-blur);border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-edge),var(--float)}
+.nav a,.nav button{color:var(--muted);font-weight:550;letter-spacing:-.005em}
+.nav [aria-current="page"],.nav .on{color:var(--paper)}
+.nav-ind{background:var(--lens);box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 1px var(--glass-line),0 6px 16px -8px rgba(0,0,0,.55)}
+.nav:not(.has-ind) [aria-current="page"],.nav:not(.has-ind) .on{background:var(--lens);box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 1px var(--glass-line)}
+.nav .nbadge{background:#E5343D;box-shadow:0 0 0 2px var(--ink-2)}
+@media(max-width:899px){
+  .nav{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));padding:5px;border-radius:34px}
+  .nav a,.nav button{min-height:56px;border-radius:28px;font-size:13px;gap:3px}
+  .nav-ind{border-radius:28px}
+  .nav svg{width:23px;height:23px;stroke-width:1.7}
+}
+@media(min-width:900px){
+  .nav a,.nav button{border-radius:16px;color:var(--uv)}
+  .nav a:hover,.nav button:hover{background:var(--fill-1);color:var(--paper)}
+  .nav [aria-current="page"]{color:var(--paper)}
+  .nav-ind{border-radius:16px}
+}
+@media(min-width:1180px){
+  .nav{top:12px;left:12px;bottom:12px;width:212px;border-radius:30px;padding:14px 10px}
+  .nav a,.nav button{min-height:48px;font-size:15px}
+  .hdr{margin-left:240px}
+  main,.rangecustom{margin-left:240px;padding-left:28px;padding-right:28px}
+}
+
+/* ---------- sheets and Search: chrome ---------- */
+.scrim,.cmd-scrim{background:rgba(4,5,7,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.moresheet,.cmd{background:var(--sheen),var(--chrome);-webkit-backdrop-filter:var(--chrome-blur);backdrop-filter:var(--chrome-blur);border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-edge),var(--float)}
+.moresheet{border-radius:32px 32px 0 0}
+.moresheet .grab{width:44px;height:5px;border-radius:3px;background:var(--fill-2)}
+.moresheet a,.moresheet button{border-bottom-color:var(--glass-line)}
+.cmd{border-radius:28px}
+.cmd-in{border-bottom:1px solid var(--glass-line)}
+.cmd-o[aria-selected="true"]{background:var(--lens);box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 1px var(--glass-line)}
+.cmd-k{background:var(--fill-1);color:var(--uv)}
+.cmd-o.k-action .cmd-k,.cmd-o[aria-selected="true"] .cmd-k{color:var(--paper)}
+.cmd-foot{border-top:1px solid var(--glass-line)}
+@media(min-width:900px){.hpanel,.detail{border-radius:28px}}
+@media (prefers-color-scheme: light){.scrim,.cmd-scrim{background:rgba(40,34,24,.28)}}
+
+/* ---------- the login: the glass card on its own grainy aurora stage ---------- */
+.login{position:relative;isolation:isolate;padding:26px}
+.login::before{content:"";position:absolute;z-index:-1;inset:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));border-radius:36px;
+  background:var(--grain-ink),radial-gradient(85% 62% at 0% 0%,#FF8A4C,transparent 64%),radial-gradient(75% 60% at 100% 100%,#6FE0CC,transparent 66%),radial-gradient(60% 46% at 92% 6%,#FFC18C,transparent 70%),#FFE2BC;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 40px 80px -40px rgba(255,138,76,.45)}
+@media(min-width:700px){.login::before{inset:auto;left:50%;top:50%;width:580px;height:min(calc(100% - 24px),760px);transform:translate(-50%,-50%)}}
+.login form{max-width:330px;padding:30px 24px 26px;border-radius:30px;background:var(--sheen),var(--login-glass,rgba(12,13,16,.88));
+  -webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);border:1px solid rgba(255,255,255,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 30px 60px -24px rgba(20,10,0,.55)}
+.login h1{font:800 31px/1 var(--sans);letter-spacing:-.05em;margin:0 0 26px}
+.login h1 span{font:600 13px var(--mono);letter-spacing:.1em;color:var(--muted);padding:2px 7px;border-radius:999px;border:1px solid var(--glass-line);background:var(--fill-1);vertical-align:7px;margin-left:10px}
+.login input{min-height:52px}
+.login button[type=submit]{min-height:52px;border-radius:999px;font-size:16px;margin-top:16px}
+.login .np-show,.login .np-back{border:1px solid var(--glass-line);background:var(--fill-1)}
+@media (prefers-color-scheme: light){.login form{--login-glass:rgba(255,255,255,.80);border-color:rgba(255,255,255,.7);box-shadow:inset 0 1px 0 #fff,0 30px 60px -28px rgba(90,50,10,.45)}}
+
+/* ---------- Home ---------- */
+/* the headline: ink on the aurora itself, the one bright panel on the page */
+header.pulse{position:relative;overflow:hidden;margin:0 0 26px;padding:24px 22px 22px;border-radius:var(--r-tile);color:#0B0B0D;
+  background:var(--grain-ink),radial-gradient(90% 130% at 0% 0%,#FF8A4C,transparent 62%),radial-gradient(85% 130% at 100% 100%,#6FE0CC,transparent 64%),#FFE2BC;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 0 0 1px rgba(255,255,255,.18),0 30px 54px -30px rgba(255,138,76,.5)}
+header.pulse .pulse-n{margin:0;font:800 34px/1 var(--sans);letter-spacing:-.045em;color:#0B0B0D;text-wrap:balance}
+header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
+@media(min-width:900px){header.pulse{padding:34px 32px 32px}header.pulse .pulse-n{font-size:52px}}
+.hsec{margin:0 0 28px}
+.hsec > .t-lbl,.bestnow > .t-lbl{margin:0 4px 12px}
+.needcard{padding:18px}
+.needcard .dq{font-size:19px;line-height:1.25;font-weight:650;letter-spacing:-.02em}
+.note-dot{background:var(--amber);box-shadow:0 0 0 4px var(--warn-soft)}
+.notes .note + .note{border-top:1px solid var(--glass-line)}
+.hstats .ghead .big,.t-big,.pg .kpi .v,.pg .big{font-weight:750;letter-spacing:-.04em}
+.rhero{color:var(--paper)}
+.rhero-art{border-radius:16px}
+
+/* ---------- charts ---------- */
+.hqchart-grid i{background:var(--glass-line)}
+.hqchart-grid i.base{background:var(--accent-line)}
+
+/* the light on a panel follows the pointer (a mouse only: js/hq-shell.js gives the panel --mx / --my and .lit) */
+.lit{background-image:radial-gradient(340px circle at var(--mx,50%) var(--my,0%),var(--spec),transparent 68%),var(--sheen) !important}
+@media (hover:hover) and (pointer:fine){
+  a.t-card,button.t-card,#shell a.tile,a.rhero,.relcard,#workspace .mk-chooser .edpreset{transition:border-color .2s,transform .35s var(--m-out),box-shadow .35s var(--m-out)}
+  a.t-card:hover,button.t-card:hover,#shell a.tile:hover,a.rhero:hover{transform:translateY(-2px)}
+}
+/* the phone: what scrolls under the bar fades into the canvas instead of being cut off by it */
+@media(max-width:899px){
+  #shell::after{content:"";position:fixed;left:0;right:0;bottom:0;height:calc(108px + env(safe-area-inset-bottom));z-index:25;pointer-events:none;
+    background:linear-gradient(180deg,transparent,var(--ink) 78%);opacity:.92}
+}
+
+/* ---------- the briefing, the release sheet ---------- */
+.brief p:first-child:not(.ph){background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--paper);font-weight:650;letter-spacing:-.02em}
+.d-steps li{grid-template-columns:16px minmax(42%,1fr) fit-content(50%);border-top:1px solid var(--glass-line)}
+.d-steps .n{background:var(--fill-1);border-radius:12px}
+.d-title{font-weight:800;letter-spacing:-.035em}
+.dclose{background:var(--fill-1);border:1px solid var(--glass-line)}
+
+/* ---------- Profiles ---------- */
+.pf-chip{font-size:13px}
+.pf-av{background:var(--fill-2);box-shadow:0 0 0 2px var(--ink),0 0 0 4px var(--ptone,var(--grey-mark))}
+.pf-t-ok{--ptone:var(--ok)}.pf-t-none{--ptone:var(--grey-mark)}
+.profstat{background:var(--fill-1);border-color:var(--glass-line);color:var(--paper)}
+.profstat.ready{color:var(--ok);border-color:var(--ok-line)}
+.profstat.rework{color:var(--red);border-color:var(--red-line)}
+.profstat.wait{color:var(--uv)}
+
+/* ---------- floors: 13px type and 44px to tap, where older layers fell short ---------- */
+.dotbtn span,.pf-thumb span{font-size:13px}
+@media(max-width:899px){
+  .pg .toggle button,.pg .seg button,.pg .tools .chip,.pg .tools select,.pg .tools .btn,.pg .picker select,.feed li > .feedmore > summary,.pf-rule > summary{min-height:44px}
+  .pg .tools .btn{display:inline-flex;align-items:center}
+  .sc-rel a.rl{display:inline-flex;align-items:center;min-height:44px}
+}
+
+/* ---------- glass columns: figures that belong together share ONE panel, a hairline between them ----------
+   (Home's follower cards, Pages' five headline figures, Team's three counts). The panel is the glass; the tiles in
+   it are clear, so there is one blur for the group. No overflow:hidden on the two with charts: a chart's reader
+   pill rises above its tile. */
+.hstats,.pg .kpis,.teamsum{gap:0;border-radius:var(--r-tile);background:var(--sheen),var(--glass);border:1px solid var(--glass-line);
+  box-shadow:inset 0 1px 0 var(--glass-edge),var(--glass-shadow);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+#shell .hstats .tile,#shell .pg .kpis .tile,.teamsum .ts{background:none;border:0;border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+#shell .hstats .tile.lit,#shell .pg .kpis .tile.lit{background-image:none !important}
+#shell .hstats .tile{padding:18px 16px 14px;border-bottom:1px solid var(--glass-line)}
+#shell .hstats .tile:nth-child(odd):not(.hlisten){border-right:1px solid var(--glass-line)}
+#shell .hstats .tile:last-child{border-bottom:0}
+#shell .pg .kpis .tile{padding:18px 18px 14px;border-bottom:1px solid var(--glass-line)}
+#shell .pg .kpis .tile:last-child{border-bottom:0}
+.teamsum{overflow:hidden;margin:0 0 14px}
+.teamsum .ts{padding:16px 16px 14px}
+.teamsum .ts + .ts{border-left:1px solid var(--glass-line)}
+.teamsum .ts.bad{background:linear-gradient(165deg,var(--red-soft),transparent 75%)}
+.teamsum .ts b{font-size:36px;font-weight:800;letter-spacing:-.045em}
+@media(min-width:700px){
+  #shell .hstats .tile:not(.hlisten){border-right:1px solid var(--glass-line)}
+  #shell .hstats .tile:nth-child(4n):not(.hlisten){border-right:0}
+  #shell .hstats .tile{padding:22px 20px 16px}
+}
+@media(min-width:700px) and (max-width:899px){
+  #shell .pg .kpis .tile:nth-child(even){border-right:1px solid var(--glass-line)}
+  #shell .pg .kpis .tile:nth-last-child(2){border-bottom:0}
+}
+@media(min-width:900px){
+  #shell .pg .kpis .tile{border-bottom:0;border-right:1px solid var(--glass-line);padding:22px 20px 16px}
+  #shell .pg .kpis .tile:last-child{border-right:0}
+}
+
+/* ---------- between the phone and the rail (900 to 1179px): the bar floats here too, Search is its icon ---------- */
+@media(min-width:900px) and (max-width:1179px){
+  .nav{left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));padding:5px;border-radius:34px}
+  .nav a,.nav button{min-height:56px;border-radius:28px;color:var(--muted)}
+  .nav-ind{border-radius:28px}
+  .nav .nbadge{top:3px;left:calc(50% + 13px)}
+  .hdr{gap:8px}
+  .hdr .wsswitch{margin-left:6px}
+  .hdr .wsswitch button{padding:0 14px}
+  .cmdbtn{width:44px;padding:0;justify-content:center}
+  .cmdbtn .cmdhint{display:none}
+  main{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+  #shell::after{content:"";position:fixed;left:0;right:0;bottom:0;height:calc(112px + env(safe-area-inset-bottom));z-index:25;pointer-events:none;background:linear-gradient(180deg,transparent,var(--ink) 80%);opacity:.92}
+}
+/* a narrow desktop (the rail is there, the header is short of room): Search is its icon */
+@media(min-width:1180px) and (max-width:1399px){
+  .cmdbtn{width:44px;padding:0;justify-content:center}
+  .cmdbtn .cmdhint{display:none}
+  .hdr .wsswitch button{padding:0 14px}
+}
+/* a very small phone (320px): a long pill wraps and Pages' who-to-count switch fits the screen */
+@media(max-width:359px){
+  .pill{white-space:normal}
+  .pg .toggle{max-width:100%;border-radius:24px}
+  .pg .toggle button{min-width:0;white-space:normal;border-radius:20px}
+}
+
+/* ---------- no blur, or less transparency asked for: the same panels, near-solid ---------- */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root{--glass:rgba(20,21,26,.97);--chrome:rgba(17,18,22,.97)}
+  @media (prefers-color-scheme: light){:root{--glass:rgba(255,255,255,.97);--chrome:rgba(255,255,255,.97)}}
+  body.hq-scrolled .hdr,.nav,.moresheet,.cmd{background:var(--chrome)}
+}
+@media (prefers-reduced-transparency:reduce){
+  :root{--glass:var(--ink-2);--chrome:var(--ink-2);--glass-blur:none;--chrome-blur:none}
+  body::before{display:block;background:none}
+  body.hq-scrolled .hdr,.nav,.moresheet,.cmd{background:var(--ink-2)}
+  .login form{background:var(--ink-2);-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+/* ==== end HQ v3 ==== */
 /* No zoom on the phone (26 Nov 2026, Luke: HQ should feel like an app). iOS zooms into any field under 16px when
    it is tapped, so on the phone every input, select and textarea is 16px, whatever rule above set it smaller
    (#rangeSel 14px, #fAd/#fCc 13px, .pg .tools select 11px). Keep this the LAST rule: new fields stay safe. */
@@ -3444,20 +3818,20 @@ body.hq-busy.hq-busy-end #topProgress{opacity:0;transform:scaleX(1);transition:t
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=541c51f55b70" defer></script>
-<script src="js/hq-motion.js?v=541c51f55b70" defer></script>
-<script src="js/hq-numbers.js?v=541c51f55b70" defer></script>
-<script src="js/hq-chart.js?v=541c51f55b70" defer></script>
-<script src="js/hq-growth.js?v=541c51f55b70" defer></script>
-<script src="js/hq-look.js?v=541c51f55b70" defer></script>
-<script src="js/hq.js?v=541c51f55b70" defer></script>
-<script src="js/hq-staff.js?v=541c51f55b70" defer></script>
-<script src="js/hq-phone.js?v=541c51f55b70" defer></script>
-<script src="js/hq-shell.js?v=541c51f55b70" defer></script>
-<script src="js/hq-workspaces.js?v=541c51f55b70" defer></script>
-<script src="js/hq-edits.js?v=541c51f55b70" defer></script>
-<script src="js/hq-app.js?v=541c51f55b70" defer></script>
-<script src="js/hq-cmd.js?v=541c51f55b70" defer></script>
-<script src="js/hq-pages.js?v=541c51f55b70" defer></script>
+<script src="js/hq-lib.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-motion.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-numbers.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-chart.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-growth.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-look.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-staff.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-phone.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-shell.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-workspaces.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-edits.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-app.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-cmd.js?v=344fd3fabc6c" defer></script>
+<script src="js/hq-pages.js?v=344fd3fabc6c" defer></script>
 </body>
 </html>
