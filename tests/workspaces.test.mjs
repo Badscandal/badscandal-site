@@ -29,9 +29,12 @@ test("the switch, the farm note and Add genre are on the page", () => {
   const html = read("hq.html");
   assert.match(html, /data-ws="badscandal"/);
   assert.match(html, /data-ws="farm"/);
-  assert.match(html, /data-ws="label"/);
+  /* 8 Dec 2026: intended, Luke: "remove label from the top of the app fully, store it for now". The switch reads
+     BADSCANDAL · Content · Accounts; Label's code stays, behind LABEL_ON in js/hq-workspaces.js */
+  assert.doesNotMatch(html, /data-ws="label"/);
+  assert.match(read("js/hq-workspaces.js"), /var LABEL_ON = false;/);
   /* 8 Dec 2026 (Content · Accounts): intended, Luke: "the social farm should be content ... accounts". The switch reads
-     BADSCANDAL · Content · Accounts · Label; Content keeps the key "farm" (a saved choice still opens it) */
+     BADSCANDAL · Content · Accounts (Label hidden 8 Dec); Content keeps the key "farm" (a saved choice still opens it) */
   assert.match(html, /data-ws="farm">Content</);
   assert.match(html, /data-ws="accounts">Accounts</);
   assert.doesNotMatch(html, />Social Farm</);

@@ -1,0 +1,271 @@
+/* HQ › Accounts › the iPhone farm (8 Dec 2026, netlify/lib/farm.mjs; contract farm-link/FARM-HQ-CONTRACT.md).
+   What it pins:
+   - settings seed the two first accounts in the group that holds them; @badscandal and @badscandalfanedits never;
+   - pace: nothing while warming, 1 a day for the first 10 posting days, then 2, never above the max;
+   - HQ picks the exact time: inside a window, never after 23:40, 30 min from the phone's other posts;
+   - autopost takes the edit for the group, makes one item per farm account (needs_caption), refuses the same edit on
+     two accounts of one platform;
+   - captions: the poll lists items waiting, captions/answer fills them (409 "gone" when not waiting), Luke edits or asks
+     again, frozen 10 min before the time; only captioned items are handed to the farm;
+   - sync: phones, statuses, schedule, activity once per id, a person's cancel wins, posted -> marked posted, acks;
+   - cancel / move / retry / pause; screenshots; file pieces only while an item waits;
+   - routes: worker key vs login, 404 without the token, sample.
+   Every name and key is made up. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as F from "../netlify/lib/farm.mjs";
+import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
+import { makeSession } from "../netlify/lib/session.mjs";
+import { handleEdits } from "../netlify/functions/edits.mjs";
+
+const NOW = Date.parse("2026-12-08T21:00:00Z"); /* 18:00 in São Paulo */
+const H = 3600000, MIN = 60000;
+const ADMIN = "made-up-admin-password";
+const WORKER = "made-up-worker-token-0123456789";
+const ORIGIN = "https://badscandal.com";
+const AUTH = { authorization: "Bearer " + WORKER };
+const envOf = (o = {}) => (k) => ({ ADMIN_KEY: ADMIN, EDITS_WORKER_TOKEN: WORKER, EDITS_WORKER_MODE: "mac", ...o })[k];
+const LOGINS = memoryDesk();
+const TT = "tiktok:good_scandal", IG = "instagram:badscandalfans";
+const PAGE = { id: "pgmovieedit1", name: "Movie edits", family: "movie", styles: ["movie"], tiktok: "good_scandal", instagram: "badscandalfans", youtube: "", runBy: "" };
+let seq = 0;
+const rand = () => ((seq = (seq * 9301 + 49297) % 233280) / 233280);
+
+async function call(path, { method = "GET", body, cookie = true, headers = {}, env, store, now = NOW } = {}) {
+  const h = { ...headers };
+  if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
+  if (cookie && method === "POST" && !h.origin) h.origin = ORIGIN;
+  const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
+  const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, auth: () => LOGINS, now: () => now, fetch: () => Promise.resolve(new Response("")), stats: () => memoryDesk() });
+  const ct = res.headers.get("content-type") || "";
+  const buf = new Uint8Array(await res.arrayBuffer());
+  let j = null; if (/json/.test(ct)) { try { j = JSON.parse(Buffer.from(buf).toString()); } catch {} }
+  return { s: res.status, j, buf, ct };
+}
+async function farmStore({ pages = [PAGE], ready = ["edit-a", "edit-b", "edit-c"] } = {}) {
+  const store = memoryDesk();
+  await store.setJSON("banks/pages.json", pages);
+  for (const n of ready) {
+    await store.setJSON("post/" + n + ".json", { name: n, state: "ready", size: 10, chunks: 1, sha256: "a".repeat(64), song: "touchme", film: "Made Up Film", tone: "heartbreak", group: "movie", readyAt: NOW - H, presetId: null });
+    await store.set("postpart/" + n + "/0", new Uint8Array(10).fill(7));
+  }
+  return store;
+}
+/* the farm says both accounts are posting, on one phone */
+const posting = (extra = {}) => ({ phones: [{ udid: "00008101-0000000000000AAA", model: "iPhone 12", online: true, battery: 90, wifi: false }],
+  accounts: [{ id: TT, phone: "00008101-0000000000000AAA", status: "posting", warmDay: 7, postDay: 0 }, { id: IG, phone: "00008101-0000000000000AAA", status: "posting", warmDay: 7, postDay: 0 }], ...extra });
+async function onPhone(store) {
+  await F.saveSettings(store, { account: TT, phone: "00008101-0000000000000AAA" }, NOW);
+  await F.saveSettings(store, { account: IG, phone: "00008101-0000000000000AAA" }, NOW);
+}
+
+test("settings: the two first accounts are seeded in their group, blocked handles never", async () => {
+  const store = await farmStore();
+  const s = await F.readSettings(store);
+  assert.deepEqual(s.accounts.map((a) => [a.id, a.page]), [[TT, PAGE.id], [IG, PAGE.id]]);
+  assert.equal(s.timezone, "America/Sao_Paulo");
+  assert.deepEqual(s.accounts[0].warming.searchTerms, F.SEARCH_DEFAULT);
+  assert.equal(s.accounts[0].warming.minMinutes, 6);
+  assert.equal(s.accounts[0].posting.perDayFirst10, 1);
+  const none = await F.readSettings(await farmStore({ pages: [] }));
+  assert.ok(none.accounts.every((a) => a.page === null), "unassigned when no group holds them");
+  await assert.rejects(F.saveSettings(store, { account: "tiktok:badscandal" }, NOW), /never run by the farm/);
+  await assert.rejects(F.saveSettings(store, { account: "tiktok:badscandalfanedits" }, NOW), /never run by the farm/);
+  const r = await F.saveSettings(store, { account: TT, warming: { minMinutes: 2, maxMinutes: 99, searchTerms: [" Movie Edits ", "movie edits", "x".repeat(60)] }, posting: { maxPerDay: 9, perDayAfter: 4 } }, NOW);
+  assert.equal(r.account.warming.minMinutes, 3);
+  assert.equal(r.account.warming.maxMinutes, 60);
+  assert.deepEqual(r.account.warming.searchTerms, ["movie edits", "x".repeat(40)]);
+  assert.equal(r.account.posting.maxPerDay, 4);
+  await assert.rejects(F.saveGlobal(store, { timezone: "Mars/Base" }), /time zone/);
+  assert.deepEqual((await F.saveGlobal(store, { timezone: "Europe/Dublin", windows: [["18:00", "21:00"], ["08:00", "11:00"]] })).windows, [["08:00", "11:00"], ["18:00", "21:00"]]);
+});
+
+test("pace: none while warming, 1 a day for 10 days, then 2, capped", () => {
+  const acc = { posting: F.defaultPosting(), warming: F.defaultWarming() };
+  const today = "2026-12-08";
+  assert.equal(F.allowedOn(acc, { status: "warming", warmDay: 3 }, today, today), 0);
+  assert.equal(F.allowedOn(acc, { status: "warming", warmDay: 3 }, "2026-12-12", today), 1, "warm-up done after 4 more days");
+  assert.equal(F.allowedOn(acc, { status: "posting", postDay: 9 }, today, today), 1);
+  assert.equal(F.allowedOn(acc, { status: "posting", postDay: 9 }, "2026-12-09", today), 2);
+  assert.equal(F.allowedOn({ ...acc, posting: { ...acc.posting, perDayAfter: 4, maxPerDay: 3 } }, { status: "posting", postDay: 20 }, today, today), 3);
+  assert.equal(F.allowedOn({ ...acc, posting: { ...acc.posting, on: false } }, { status: "posting", postDay: 20 }, today, today), 0);
+});
+
+test("autopost: taken for the group, one item per account at an exact time, needs a caption; the same edit never twice on a platform", async () => {
+  const store = await farmStore();
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  const r = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  assert.equal(r.items.length, 2);
+  for (const it of r.items) {
+    assert.equal(it.status, "needs_caption");
+    assert.ok(it.at > NOW + 15 * MIN);
+    const hm = F.hmOf(it.at, "America/Sao_Paulo");
+    assert.ok(F.WINDOWS_DEFAULT.some((w) => hm >= w[0] && hm <= w[1]) && hm <= "23:40", hm);
+  }
+  assert.ok(Math.abs(r.items[0].at - r.items[1].at) >= F.SPACING_MS, "30 min apart on one phone");
+  assert.equal((await store.get("post/edit-a.json", { type: "json" })).state, "taken");
+  await assert.rejects(F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand), /already queued/);
+  /* a second edit the same day: 1 a day for the first 10 days, so it goes to tomorrow */
+  const r2 = await F.autopost(store, { name: "edit-b", page: PAGE.id }, NOW, {}, rand);
+  assert.ok(r2.items.every((it) => it.day > r.items[0].day));
+  /* a group without farm accounts */
+  await store.setJSON("banks/pages.json", [PAGE, { ...PAGE, id: "pgother00001", name: "Other", tiktok: "someoneelse", instagram: "" }]);
+  await assert.rejects(F.autopost(store, { name: "edit-c", page: "pgother00001" }, NOW, {}, rand), /No farm account/);
+});
+
+test("a group with two TikToks: one account per app; never the same edit on both", async () => {
+  const store = await farmStore();
+  await onPhone(store);
+  await F.saveSettings(store, { account: "tiktok:second_page", page: PAGE.id }, NOW);
+  await F.sync(store, posting(), NOW);
+  const r = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  assert.deepEqual(r.items.map((x) => x.platform).sort(), ["instagram", "tiktok"], "one account per app");
+  /* the same edit can't then go to the group's other TikTok */
+  await F.cancel(store, { item: r.items.find((x) => x.platform === "instagram").id }, NOW);
+  await assert.rejects(F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand), /two TikTok accounts|already/);
+});
+
+test("captions: listed for the Mac, answered once, edited, asked again, frozen 10 minutes before; only captioned items go to the farm", async () => {
+  const store = await farmStore();
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  const { items } = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  let w = await F.waitingCaptions(store, NOW);
+  assert.equal(w.length, 2);
+  assert.equal(w[0].recipe.song, "touchme");
+  assert.equal(w[0].niche, "Movie edits");
+  assert.equal((await F.sync(store, posting(), NOW)).posts.length, 0, "nothing handed out without a caption");
+  const [a, b] = items;
+  assert.equal((await F.captionAnswer(store, { item: a.id, caption: "Some loves wait. #movieedits" }, NOW)).status, "scheduled");
+  await assert.rejects(F.captionAnswer(store, { item: a.id, caption: "again" }, NOW), /doesn't need a caption/);
+  await F.captionAnswer(store, { item: b.id, error: "Claude was busy" }, NOW);
+  assert.equal((await F.waitingCaptions(store, NOW + MIN)).length, 0, "a failed try waits 10 minutes");
+  assert.equal((await F.waitingCaptions(store, NOW + 11 * MIN)).length, 1);
+  const out = await F.sync(store, posting(), NOW);
+  assert.equal(out.posts.length, 1);
+  assert.equal(out.posts[0].caption, "Some loves wait. #movieedits");
+  assert.equal(out.posts[0].at, a.at);
+  assert.equal(out.posts[0].file.sha256, "a".repeat(64));
+  assert.equal((await F.editCaption(store, { item: a.id, caption: "Mine now" }, NOW, "Luke")).caption, "Mine now");
+  assert.equal((await F.newCaption(store, { item: a.id }, NOW)).status, "needs_caption");
+  await assert.rejects(F.editCaption(store, { item: b.id, caption: "late" }, b.at - 5 * MIN, "Luke"), /fixed now/);
+});
+
+test("sync: phones, statuses and schedule; activity once per id; posted marks the take; acks clear commands", async () => {
+  const store = await farmStore();
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  const { items } = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  const it = items.find((x) => x.account === IG);
+  await F.captionAnswer(store, { item: it.id, caption: "cap" }, NOW);
+  const act = { id: "act0001", account: TT, at: NOW - MIN, kind: "warming", status: "completed", durationSec: 400, summary: { videos: 30, likes: 0, searches: ["movie edits"] }, text: "Watched 30.", shots: ["shot0001", "bad id!"] };
+  await F.sync(store, posting({ activity: [act, act, { ...act, account: "tiktok:badscandal" }] }), NOW);
+  await F.sync(store, posting({ activity: [act] }), NOW);
+  const acc = await F.account(store, TT, NOW);
+  assert.equal(acc.activity.length, 1);
+  assert.deepEqual(acc.activity[0].shots.map((s) => s.id), ["shot0001"]);
+  /* the phone posted it: the schedule says verified, the post carries a link and stats */
+  await F.sync(store, posting({ schedule: [{ id: it.id, account: IG, kind: "post", at: it.at + 5 * MIN, status: "verified" }],
+    posts: [{ item: it.id, account: IG, edit: "edit-a", postedAt: it.at + 5 * MIN, url: "https://www.instagram.com/reel/abc/", verified: "verified", stats: { views: 1200, likes: 80 } }] }), NOW + 2 * H);
+  const ov = await F.overview(store, NOW + 2 * H);
+  const row = ov.schedule.find((r) => r.id === it.id);
+  assert.equal(row.status, "verified");
+  assert.equal(row.stats.views, 1200);
+  assert.equal(ov.accounts.find((a) => a.id === IG).totals.views, 1200);
+  const seen = await store.get("banks/seen/2026-12.json", { type: "json" });
+  assert.ok((seen || []).some((x) => x.edit === "edit-a" && x.platform === "instagram" && x.bot === "iPhone farm"), "marked posted on Instagram");
+  /* cancel -> a command until acked */
+  const tt = items.find((x) => x.account === TT);
+  await F.cancel(store, { item: tt.id }, NOW, "Luke");
+  const ans = await F.sync(store, posting({ schedule: [{ id: tt.id, account: TT, kind: "post", at: tt.at, status: "scheduled" }] }), NOW);
+  assert.equal(ans.commands.length, 1);
+  assert.equal((await F.overview(store, NOW)).schedule.find((r) => r.id === tt.id).status, "cancelled", "a person's cancel wins");
+  assert.equal((await F.sync(store, posting({ acks: [ans.commands[0].id] }), NOW)).commands.length, 0);
+});
+
+test("move, retry, pause; cancel refuses a post in progress", async () => {
+  const store = await farmStore();
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  const { items } = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  const [a, b] = items;
+  const day2 = F.addDays(a.day, 1);
+  const tooClose = b.at + 10 * MIN;
+  await assert.rejects(F.move(store, { item: a.id, at: tooClose }, NOW), /30 minutes|windows/);
+  await assert.rejects(F.move(store, { item: a.id, at: F.zonedMs(day2, "23:50", "America/Sao_Paulo") }, NOW), /23:40/);
+  const mv0 = await F.move(store, { item: a.id, day: day2, time: "09:15" }, NOW);
+  assert.equal(F.hmOf(mv0.at, "America/Sao_Paulo"), "09:15", "a farm wall-clock time");
+  const mv = await F.move(store, { item: a.id, day: day2 }, NOW, rand);
+  assert.equal(mv.day, day2);
+  await assert.rejects(F.move(store, { item: b.id, day: "2020-01-01" }, NOW), /over/);
+  /* in progress: no cancel */
+  await F.captionAnswer(store, { item: b.id, caption: "c" }, NOW);
+  await F.sync(store, posting({ schedule: [{ id: b.id, account: b.account, kind: "post", at: b.at, status: "in_progress" }] }), NOW);
+  await assert.rejects(F.cancel(store, { item: b.id }, NOW), /right now/);
+  await F.sync(store, posting({ schedule: [{ id: b.id, account: b.account, kind: "post", at: b.at, status: "failed", note: "pop-up" }] }), NOW);
+  const rt = await F.retry(store, { item: b.id }, NOW, rand);
+  assert.ok(rt.at > NOW);
+  assert.equal((await F.overview(store, NOW)).schedule.find((r) => r.id === b.id).status, "scheduled", "kept its caption");
+  /* farm-link (8 Dec 2026): a phone signed in to another account is a Needs you line, like signed out */
+  await F.sync(store, { ...posting(), accounts: [{ id: IG, phone: "00008101-0000000000000AAA", status: "wrong_account", warmDay: 7 }], schedule: [{ id: "v0001", account: IG, kind: "verify", at: NOW + H, status: "scheduled" }] }, NOW);
+  const ov2 = await F.overview(store, NOW);
+  assert.match(ov2.needs.map((x) => x.text).join(" "), /different account: switch it back to @badscandalfans/);
+  assert.ok(ov2.schedule.some((r) => r.kind === "verify"));
+  await F.pause(store, { account: TT }, NOW, true);
+  assert.equal((await F.overview(store, NOW)).accounts.find((x) => x.id === TT).status, "paused");
+});
+
+test("screenshots and file pieces", async () => {
+  const store = await farmStore();
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300, 1)]);
+  await assert.rejects(F.putShot(store, { id: "s1", account: TT, jpeg: jpeg.toString("base64") }, NOW), /Which screenshot/);
+  await assert.rejects(F.putShot(store, { id: "shot0001", account: TT, jpeg: Buffer.alloc(300).toString("base64") }, NOW), /JPEG/);
+  await assert.rejects(F.putShot(store, { id: "shot0001", account: TT, jpeg: Buffer.concat([jpeg, Buffer.alloc(F.SHOT_MAX)]).toString("base64") }, NOW), /Too big/);
+  assert.deepEqual(await F.putShot(store, { id: "shot0001", account: TT, at: NOW, jpeg: jpeg.toString("base64") }, NOW), { ok: true });
+  assert.equal((await F.shot(store, "shot0001")).length, jpeg.length);
+  assert.equal(await F.filePart(store, "edit-a", 0), null, "no item waits for it");
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  const { items } = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  assert.equal(await F.filePart(store, "edit-a", 0), null, "not before it has a caption");
+  await F.captionAnswer(store, { item: items[0].id, caption: "c" }, NOW);
+  assert.equal((await F.filePart(store, "edit-a", 0)).length, 10);
+});
+
+test("routes: the worker key and the login keep apart; 404 without a token; sample", async () => {
+  const store = await farmStore();
+  assert.equal((await call("/api/edits/farm/sync", { method: "POST", cookie: false, headers: AUTH, store, body: posting(), env: envOf({ EDITS_WORKER_TOKEN: undefined }) })).s, 404);
+  assert.equal((await call("/api/edits/farm/sync", { method: "POST", cookie: false, headers: { authorization: "Bearer nope" }, store, body: posting() })).s, 401);
+  const ok = await call("/api/edits/farm/sync", { method: "POST", cookie: false, headers: AUTH, store, body: posting() });
+  assert.equal(ok.s, 200);
+  assert.equal(ok.j.settings.accounts.length, 2);
+  assert.equal((await call("/api/edits/farm/sync", { method: "POST", store, body: posting() })).s, 401, "the login can't sync");
+  assert.equal((await call("/api/edits/farm/overview", { cookie: false, headers: AUTH, store })).s, 401, "the worker key can't read Luke's");
+  const ov = await call("/api/edits/farm/overview", { store });
+  assert.equal(ov.s, 200);
+  assert.equal(ov.j.online, true);
+  assert.equal(ov.j.phones[0].model, "iPhone 12");
+  const ap = await call("/api/edits/farm/autopost", { method: "POST", store, body: { name: "edit-a", page: PAGE.id } });
+  assert.equal(ap.s, 200);
+  const poll = await call("/api/edits/poll", { method: "POST", cookie: false, headers: AUTH, store, body: { worker: "mac-mini", free: false } });
+  assert.equal(poll.j.captions.length, 2);
+  const ans = await call("/api/edits/captions/answer", { method: "POST", cookie: false, headers: AUTH, store, body: { item: poll.j.captions[0].item, caption: "x" } });
+  assert.equal(ans.s, 200);
+  const again = await call("/api/edits/captions/answer", { method: "POST", cookie: false, headers: AUTH, store, body: { item: poll.j.captions[0].item, caption: "x" } });
+  assert.equal(again.s, 409); assert.equal(again.j.code, "gone");
+  const part = await call("/api/edits/farm/file/edit-a/part/0", { cookie: false, headers: AUTH, store });
+  assert.equal(part.s, 200); assert.equal(part.buf.length, 10);
+  assert.equal((await call("/api/edits/farm/file/edit-b/part/0", { cookie: false, headers: AUTH, store })).s, 404);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300, 1)]);
+  assert.equal((await call("/api/edits/farm/shot", { method: "POST", cookie: false, headers: AUTH, store, body: { id: "shot0002", account: TT, jpeg: jpeg.toString("base64") } })).s, 200);
+  const img = await call("/api/edits/farm/shot/shot0002", { store });
+  assert.equal(img.s, 200); assert.match(img.ct, /image\/jpeg/);
+  assert.equal((await call("/api/edits/farm/shot/shot0002", { cookie: false, headers: AUTH, store })).s, 401);
+  const acc = await call("/api/edits/farm/account?id=" + encodeURIComponent(TT), { store });
+  assert.equal(acc.s, 200); assert.equal(acc.j.account.id, TT);
+  assert.equal((await call("/api/edits/farm/account?id=tiktok%3Anobody", { store })).s, 404);
+  const sm = await call("/api/edits/farm/overview?sample=1", { store });
+  assert.equal(sm.j.sample, true); assert.ok(sm.j.accounts.length >= 2);
+  assert.equal((await call("/api/edits/farm/account?sample=1&id=" + encodeURIComponent(IG), { store })).j.account.id, IG);
+});
