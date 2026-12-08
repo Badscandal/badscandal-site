@@ -112,7 +112,7 @@ test("autopost: taken for the group, one item per account at an exact time, need
   assert.ok(r2.items.every((it) => it.day > r.items[0].day));
   /* a group without farm accounts */
   await store.setJSON("banks/pages.json", [PAGE, { ...PAGE, id: "pgother00001", name: "Other", tiktok: "someoneelse", instagram: "" }]);
-  await assert.rejects(F.autopost(store, { name: "edit-c", page: "pgother00001" }, NOW, {}, rand), /No farm account/);
+  await assert.rejects(F.autopost(store, { name: "edit-c", page: "pgother00001" }, NOW, {}, rand), /No phone runs these accounts yet/);
 });
 
 test("a group with two TikToks: one account per app; never the same edit on both", async () => {

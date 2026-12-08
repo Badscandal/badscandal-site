@@ -636,12 +636,14 @@ test("the Farm has four areas on its own bar: Review, Post (Ready · Waiting · 
   /* 8 Dec 2026 (Content · Accounts): intended. Accounts is its own tab; its areas are the groups ("pages", now called
      Groups) and Phones; the bar shows Review · Post · Make under Content (hq.html's CSS hides the other half) */
   /* 8 Dec 2026 (the Pamba build): intended. Accounts gains Farm (the accounts the iPhones run) and Schedule */
-  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Post"\], \["make", "Make"\], \["pages", "Groups"\], \["farm", "Farm"\], \["sched", "Schedule"\], \["phones", "Phones"\]\];/);
+  /* 8 Dec 2026 (Accounts v2): intended, Luke: "let's get rid of the groups thing that's confusing ... make it like
+     Pamba". Post reads Library; Accounts is Home · Accounts · Schedule · Phones; "pages" is off the bar (Records) */
+  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Library"\], \["make", "Make"\], \["home", "Home"\], \["farm", "Accounts"\], \["sched", "Schedule"\], \["phones", "Phones"\], \["pages", "Records"\]\];/);
   assert.doesNotMatch(js, /function stylesHtml|function styleFormHtml|fmStylesDot/, "the Styles area and its form are gone");
-  assert.match(js, /var POSTS3 = \[\["ready", "Ready"\], \["waiting", "Waiting"\], \["done", "Done"\]\];/);
+  assert.match(js, /var POSTS3 = \[\["ready", "Ready"\], \["waiting", "Going out"\], \["done", "Posted"\]\];/);
   assert.match(js, /How it's learning/);
   assert.doesNotMatch(js, /function stockHtml/);
-  assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["review", "post", "make", "pages", "farm", "sched", "phones"]);
+  assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["review", "post", "make", "home", "farm", "sched", "phones"]);
   assert.doesNotMatch(html, /fmStylesDot/);
   assert.match(html, /<nav class="nav fmnav" id="farmNav"/);
   assert.match(html, /body\.ws-farm #farmNav\{display:flex\}/);

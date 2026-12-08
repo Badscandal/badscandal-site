@@ -132,14 +132,18 @@
      each group's stock and low-stock line now are); How it's learning moved to Pages. */
   /* 7 Dec 2026 (Accounts, Luke: "the pages section change that to accounts"): the area is called Accounts; its key stays
      "pages" (remembered places, links and tests use it) */
-  var AREAS = [["review", "Review"], ["post", "Post"], ["make", "Make"], ["pages", "Groups"], ["farm", "Farm"], ["sched", "Schedule"], ["phones", "Phones"]];
+  /* 8 Dec 2026 (Accounts v2; Luke: "let's get rid of the groups thing that's confusing ... literally make it like Pamba"):
+     Content is Review · Library (it was Post; its key stays "post") · Make. Accounts is Home · Accounts (key "farm": one
+     row per social account) · Schedule · Phones. "pages" (the old Groups area) is off the bar: it is "Records", the
+     numbers kept by hand, reached from the bottom of Accounts. */
+  var AREAS = [["review", "Review"], ["post", "Library"], ["make", "Make"], ["home", "Home"], ["farm", "Accounts"], ["sched", "Schedule"], ["phones", "Phones"], ["pages", "Records"]];
   /* 8 Dec 2026 (Luke: "the social farm should be content and the 'label' should be changed to accounts ... the accounts
      section will have everything related to this setup"): the top switch has Content and Accounts. Content's areas are
      Review, Post and Make; Accounts' are the account groups ("pages") and Phones (the iPhone farm and the Mac mini, which
      moved here from under Make's Film downloads). Each half remembers its own area (SUB_KEY, ACC_KEY); going to an area
      of the other half (a Needs you line, a link) switches the tab. */
   /* 8 Dec 2026 (the Pamba build): + Farm (the accounts the iPhones run, each with its own page) and Schedule */
-  var ACC_AREAS = ["pages", "farm", "sched", "phones"], ACC_KEY = "bs_hq_accarea";
+  var ACC_AREAS = ["home", "farm", "sched", "phones", "pages"], ACC_KEY = "bs_hq_accarea";
   function isAccArea(a) { return ACC_AREAS.indexOf(a) >= 0; }
   function wsMode() { var W = window.HQWorkspace; return W && W.mode ? W.mode() : "content"; }
   /* the area fits the half on screen: Accounts opens its remembered area (groups first), Content its own (Review first) */
@@ -148,10 +152,11 @@
     if (acc === isAccArea(state.sub)) return;
     var k = null; try { k = localStorage.getItem(acc ? ACC_KEY : SUB_KEY); } catch (e) {}
     var pl = placeOf(k);
-    state.sub = pl && isAccArea(pl[0]) === acc ? pl[0] : acc ? "pages" : "review";
+    /* Accounts v2: Accounts opens on Home; a remembered "pages" (the old Groups area) opens Home too */
+    state.sub = pl && isAccArea(pl[0]) === acc && !(acc && pl[0] === "pages") ? pl[0] : acc ? "home" : "review";
     if (pl && pl[1] && !acc) state.post = pl[1];
   }
-  var POSTS3 = [["ready", "Ready"], ["waiting", "Waiting"], ["done", "Done"]];
+  var POSTS3 = [["ready", "Ready"], ["waiting", "Going out"], ["done", "Posted"]]; /* Accounts v2: the Library's three shelves (keys unchanged) */
   var POST_KEY = "bs_hq_posttab";
   var LEGACY = { ready: ["post", "ready"], posted: ["post", "done"], jobs: ["make", ""], setup: ["pages", ""], today: ["review", ""], farm: ["review", ""], styles: ["post", "ready"] };
   function areaWord(a) { var x = AREAS.filter(function (y) { return y[0] === a; })[0]; return x ? x[1] : ""; }
@@ -168,7 +173,7 @@
   function setArea(v, part, to) {
     var pl = placeOf(v) || ["review", ""];
     var was = state.sub;
-    if (pl[0] !== was) state.suMsg = null; /* 6 Dec 2026 (Pages fix round): a status line stays in the area it was said in */
+    if (pl[0] !== was) { state.suMsg = null; state.readyOk = ""; } /* 6 Dec 2026 (Pages fix round): a status line stays in the area it was said in */
     state.sub = pl[0];
     if (part || pl[1]) state.post = part || pl[1];
     /* 8 Dec 2026: an area of the other half switches the top tab (state.sub is set first, so fitMode keeps it) */
@@ -223,6 +228,10 @@
     /* 7 Dec 2026 (Make rework): no Styles area; a low group is said on Post › Ready's bank and on its Make card */
     /* 6 Dec 2026 (fix round, review re-check #2): one Waiting number everywhere (bar, Post's part, Today's tile): how
        many edits wait to be posted, in a quiet badge; overdue is a red dot on it and said as its own count */
+    /* Accounts v2: Home's number is what needs you (red when something is broken); Home redraws as answers land */
+    var hn = homeNeeds();
+    badge("fmHomeDot", hn.length, hn.some(function (x) { return x.tone === "bad"; }) ? "red" : "warn", hn.length + (hn.length === 1 ? " thing needs you" : " things need you"));
+    if (state.sub === "home") { var hm = $("fmHomeBody"); if (hm && hm.parentNode) hm.parentNode.innerHTML = homeHtml(); }
     var held = heldCount(), el = $("fmPostCount");
     badge("fmPostCount", held, "neu", held + " waiting to be posted" + (red ? ", " + red + " overdue" : ""));
     if (el && el.classList) el.classList.toggle("fm-late", !!(held && red));
@@ -253,7 +262,7 @@
   }
   /* does the Farm's own Needs you / numbers (js/hq-workspaces.js) have a place on screen: Today or Pages */
   /* 6 Dec 2026 (Pages round): Review (the bots' cards) and Pages (the recorded accounts, numbers, team) */
-  function wantsWs() { return inFarm() && (state.sub === "review" || state.sub === "pages") && !!$("editsBody") && !$("editsBody").hidden; }
+  function wantsWs() { return inFarm() && (state.sub === "review" || state.sub === "pages" || state.sub === "home" || state.sub === "farm") && !!$("editsBody") && !$("editsBody").hidden; }
 
   /* ---------- loading ---------- */
   function load() {
@@ -282,16 +291,16 @@
     }
     if (sub === "review" || sub === "pages") once("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : null; learnPatch(); if (state.sub === "pages") { var nm = $("fmFarmNums"); if (nm) nm.innerHTML = numbersHtml(); } }, function () {});
     if (sub === "post" || sub === "pages") { loadPosts(); loadTracking(); }
-    if (sub === "pages") loadSetup();
+    if (sub === "pages" || sub === "farm" || sub === "home") loadSetup(); /* Accounts v2: the list is drawn from the records and the farm */
     if (sub === "pages") askMe();
     if (sub === "make") loadDl();
     if (sub === "phones" && state.mcOpen) loadMc(); /* 8 Dec 2026: the Mac mini box opens with Phones */
     /* 8 Dec 2026 (the iPhone farm): Farm, Schedule and Phones read the farm; Post reads it for its Autopost button */
-    if (sub === "farm" || sub === "sched" || sub === "phones" || sub === "post") loadFarm();
+    if (sub === "farm" || sub === "sched" || sub === "phones" || sub === "post" || sub === "home") loadFarm();
     if (sub === "farm" && state.facc) loadFacc(state.facc);
     if (sub === "make") once("jobs").then(function (res) { if (res && res.s === 200 && state.overview && !state.overview.error) { state.overview.jobs = res.j.jobs; } drawJobs(); }, function () {});
     /* Review and Pages draw the workspace's own parts (the bots' cards; the accounts, numbers, team) */
-    if (sub === "review" || sub === "pages") wsDraw();
+    if (sub === "review" || sub === "pages" || sub === "home" || sub === "farm") wsDraw();
   }
   function wsDraw() { var W = window.HQWorkspace; if (W && W.need) W.need(); if (W && W.redraw) W.redraw(); }
 
@@ -314,7 +323,8 @@
     /* 6 Dec 2026 (Pages round): "Posting as" is said on Post (Today is gone); Pages and Styles say how they are doing */
     var subline = sub === "review" ? '<p class="vsub" id="edHeadN">' + esc(headText()) + "</p>"
       : sub === "post" && who ? '<p class="vsub">Posting as <b>' + esc(who) + "</b></p>"
-      : sub === "pages" ? '<p class="vsub" id="fmPagesHead">' + esc(pagesHead()) + "</p>" : "";
+      : sub === "pages" ? '<p class="vsub" id="fmPagesHead">' + esc(pagesHead()) + "</p>"
+      : sub === "farm" ? '<p class="vsub" id="fmAccHead">' + esc(accHead()) + "</p>" : "";
     var h = '<div class="vhead fmhead"><h1>' + esc(areaWord(sub)) + "</h1>" + subline + "</div>";
     if (sub === "post") h += postSegHtml();
     if (sample()) h += '<p class="ednote">Sample: made-up edits, no video, nothing is saved.</p>';
@@ -429,7 +439,7 @@
        above that genre if we havent approved enough") */
     var gsel = gv.sel && gv.sel !== "all" ? gv.sel : null;
     (state.needsChannel || []).forEach(function (x) {
-      if ((!gsel || x.group === gsel) && open.some(function (it) { return it.group === x.group; })) h += '<div class="fmshort fmnochan" role="status"><span>' + esc(x.text) + '</span><button type="button" class="copybtn" data-farea="pages">Accounts</button></div>';
+      if ((!gsel || x.group === gsel) && open.some(function (it) { return it.group === x.group; })) h += '<div class="fmshort fmnochan" role="status"><span>' + esc(x.text) + '</span><button type="button" class="copybtn" data-farea="farm">Accounts</button></div>';
     });
     h += shortHtml(state.reviewShort, gsel);
     h += '<div class="edgrid">' + list.map(card).join("") + "</div>";
@@ -1435,7 +1445,7 @@
   function pageFor(p, it) {
     var list = pagesFor(p, it.family);
     if (list.length === 1) return list[0].id;
-    var k = state.pick[it.id];
+    var k = state.pick[it.id] || state.postFor; /* Accounts v2: the account whose Post button brought you here */
     return list.some(function (x) { return x.id === k; }) ? k : "";
   }
   function familyWord(fam) {
@@ -1479,7 +1489,10 @@
     if (!p) return '<p class="ednote">Loading…</p>';
     if (p.error) return '<p class="ednote edwarn">' + esc(p.error) + "</p>";
     /* 7 Dec 2026 (Farm UI round 2): one short line (it was two lines about tags and filing, every visit) */
-    var h = '<p class="edhead">Pick an edit, take it for an account group, save it to your phone, post it by hand.</p>';
+    var h = '<p class="edhead">Pick a video, check the accounts, tap Schedule. The phone posts it and Claude writes the caption.</p>';
+    /* Accounts v2: came here from an account's Post button: its accounts are picked on every card */
+    var forPg = state.postFor ? ((p.pages || []).filter(function (x) { return x.id === state.postFor; })[0] || null) : null;
+    if (forPg) h += '<p class="ednote acfor" role="status">Picking a video for <b>' + esc(setLine(forPg)) + '</b> <button type="button" class="fm-text" data-acforx="1">Clear</button></p>';
     (p.saving || []).forEach(function (x) { if (x.tidyError) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
     /* 5 Dec 2026 (hold until posted): every taken edit, saved or not, until it is posted everywhere; on top, so a
        download in progress is never under the bank. It was "Taken, not saved yet". */
@@ -1492,6 +1505,7 @@
           (x.low ? '<i class="edlowpill" aria-label="running low">low</i>' : "") + "</button>";
       }).join("") + "</div>";
       if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
+      if (state.readyOk) h += '<p class="ednote edok2 acfor" role="status">' + esc(state.readyOk) + ' <button type="button" class="fm-text" data-farea="sched">Open the schedule ›</button></p>';
       h += shortHtml(p.shortages, b.id) + checksHtml(p.uploadChecks);
       var items = bankItems(p, b.id);
       /* 7 Dec 2026 (Make rework): the group's low-stock line is set right here (it was on each style in Styles).
@@ -1522,7 +1536,7 @@
     var taken = heldSorted(p.taken || []), h = "";
     (p.saving || []).forEach(function (x) { if (x.tidyError) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
     if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
-    if (!taken.length) return h + '<div class="wscard"><p>Nothing waiting to be posted. Take an edit in Ready, and it waits here until it is posted on every platform.</p><button type="button" class="copybtn" data-fpost="ready">Go to Ready</button></div>';
+    if (!taken.length) return h + '<div class="wscard"><p>Nothing is going out. Schedule a video in Ready, and it waits here until it is posted on every app.</p><button type="button" class="copybtn" data-fpost="ready">Go to Ready</button></div>';
     /* 8 Dec 2026 (the bots' round 3, Laura): filter by the platform it still waits for */
     var pf = state.waitPl || "", has = function (it, pl) { return (it.platforms || []).some(function (x) { return x.platform === pl && x.state !== "posted"; }); };
     var chips = '<div class="fmfilt" role="group" aria-label="Still to post on">' + [["", "All"]].concat(PLATS).map(function (x) {
@@ -1562,23 +1576,30 @@
         return '<option value="' + esc(x.id) + '"' + (state.sortPick[it.id] === x.id ? " selected" : "") + ">" + esc(x.name) + "</option>";
       }).join("") + '</select></label><div class="edacts one"><button type="button" class="edok" data-psort="' + id + '"' + (state.taking[it.id] ? " disabled" : "") + ">" + (state.taking[it.id] ? "Filing…" : "File it") + "</button></div>";
     }
+    /* Accounts v2: the choice is the accounts themselves ("@a (TikTok) · @b (Instagram) · @c (YouTube)": the ones that
+       post the same videos), never a group's name. With a phone behind them the one button is Schedule; downloading it
+       to post by hand stays as a quiet second way. With no phone, Take it and download is the button, as before. */
     var pages = pagesFor(state.posts, it.family || bankKey(it)), h = "";
-    if (!pages.length) return '<p class="edq">No account group handles ' + esc(familyWord(it.family)) + ' yet.</p><button type="button" class="copybtn edwide" data-esub="pages">Add an account group for ' + esc(familyWord(it.family)) + " first</button>";
+    if (!pages.length) return '<p class="edq">No account posts ' + esc(familyWord(it.family)) + ' yet.</p><button type="button" class="copybtn edwide" data-farea="farm" data-acaddnew="1">Add an account for ' + esc(familyWord(it.family)) + " first</button>";
     var pg = pageFor(state.posts, it), busy = state.taking[it.id];
-    var small = function (x) { var hl = handlesLine(x); return hl ? '<small class="fmpgh2">' + esc(hl) + "</small>" : ""; };
-    if (pages.length === 1) h += '<p class="edfor1">For <b>' + esc(pages[0].name) + "</b>" + small(pages[0]) + "</p>";
-    /* 7 Dec 2026 (Farm UI round 2; persona: "truncated selects"): up to four pages are buttons with their whole name (one
-       tap, never cut off in the narrow column beside the video); more than four stay a list to pick from */
-    else if (pages.length <= 4) h += '<p class="edfor">For</p><div class="fmpgpick" role="radiogroup" aria-label="Which account group">' + pages.map(function (x) {
-      return '<button type="button" role="radio" aria-checked="' + (x.id === pg) + '" class="fmpgp' + (x.id === pg ? " on" : "") + '" data-ppick="' + id + "|" + esc(x.id) + '"><span>' + esc(x.name) + "</span>" + small(x) + "</button>";
+    if (pages.length === 1) h += '<p class="edfor1">Post to <b>' + esc(setLine(pages[0]) || pages[0].name) + "</b></p>";
+    /* 7 Dec 2026 (Farm UI round 2; persona: "truncated selects"): up to four choices are buttons with their whole
+       name (one tap, never cut off in the narrow column beside the video); more than four stay a list to pick from */
+    else if (pages.length <= 4) h += '<p class="edfor">Post to</p><div class="fmpgpick" role="radiogroup" aria-label="Which accounts">' + pages.map(function (x) {
+      return '<button type="button" role="radio" aria-checked="' + (x.id === pg) + '" class="fmpgp' + (x.id === pg ? " on" : "") + '" data-ppick="' + id + "|" + esc(x.id) + '"><span>' + esc(setLine(x) || x.name) + "</span></button>";
     }).join("") + "</div>";
-    else h += '<label class="edfor">For<select data-ppage="' + id + '"><option value="">Pick the account group</option>' + pages.map(function (x) {
-      return '<option value="' + esc(x.id) + '"' + (x.id === pg ? " selected" : "") + ">" + esc(x.name) + "</option>";
+    else h += '<label class="edfor">Post to<select data-ppage="' + id + '"><option value="">Pick the accounts</option>' + pages.map(function (x) {
+      return '<option value="' + esc(x.id) + '"' + (x.id === pg ? " selected" : "") + ">" + esc(setLine(x) || x.name) + "</option>";
     }).join("") + "</select></label>";
     var wn = warmNote(pages.filter(function (x) { return x.id === pg; })[0]);
     if (wn) h += '<p class="ednote edsmall edwarmnote">' + esc(wn) + "</p>";
-    return h + '<div class="edacts one"><button type="button" class="edok" data-ptake="' + id + '"' + (busy ? " disabled" : "") + ">" + (busy ? "Taking…" : "Take it and download") + "</button></div>" + autoBtn(it, pg);
+    var auto = autoBtn(it, pg);
+    if (auto) return h + auto + '<button type="button" class="fm-text edbyhand" data-ptake="' + id + '"' + (busy ? " disabled" : "") + ">" + (busy ? "Taking…" : "Or download it and post by hand") + "</button>";
+    return h + '<div class="edacts one"><button type="button" class="edok" data-ptake="' + id + '"' + (busy ? " disabled" : "") + ">" + (busy ? "Taking…" : "Take it and download") + "</button></div>" +
+      (pg ? '<p class="dmeta edsmall edbyhandwhy">No phone runs these accounts yet: download it and post it yourself.</p>' : "");
   }
+  /* "@a (TikTok) · @b (Instagram) · @c (YouTube)": the accounts that post the same videos */
+  function setLine(pg) { return PLATS.filter(function (x) { return pg && pg[x[0]]; }).map(function (x) { return "@" + pg[x[0]] + " (" + x[1] + ")"; }).join(" · "); }
   /* "Post on Instagram only: TikTok is warming up." under the page choice (5 Dec 2026, warming up) */
   function warmNote(pg) {
     var w = pg && Array.isArray(pg.warming) ? pg.warming : [];
@@ -1593,6 +1614,11 @@
     var link = pl.state === "posted" && /^https:\/\//.test(pl.url || "") ? ' <a href="' + esc(pl.url) + '" target="_blank" rel="noopener noreferrer">Open ↗</a>' : "";
     return '<li class="edplat p-' + esc(pl.state) + '"><span class="edpi" aria-hidden="true">' + (PICON[pl.state] || "·") + "</span><span>" + esc(pl.words) + link + "</span></li>";
   }
+  /* Accounts v2: who a taken video is for, said as its accounts (the record's own name only when it can't be found) */
+  function takenFor(it) {
+    var pg = ((state.posts && state.posts.pages) || []).filter(function (x) { return x.id === it.page; })[0];
+    return (pg && setLine(pg)) || it.pageName || "";
+  }
   /* a HELD edit (5 Dec 2026: taken, saved or not, until it is posted everywhere): who took it for which page, where it
      was seen, then the download's steps or Download again / Saved? Yes or Undo / Put it back / Mark posted on <platform> */
   function takenCard(it) {
@@ -1601,7 +1627,7 @@
     var plats = Array.isArray(it.platforms) ? it.platforms : [];
     var worst = plats.some(function (x) { return x.state === "missing"; }) ? "missing" : plats.length && plats.every(function (x) { return x.state === "posted"; }) ? "posted" : "waiting";
     return '<article class="wscard edtakenc' + (it.saved ? " edsavedc" : "") + (worst === "missing" ? " edredc" : "") + (fresh ? " edarrive" : "") + (state.flash === it.id ? " fmflash" : "") + '" id="post-' + id + '"><p class="edline"><b>' + esc(it.title || songTitle(it.song) || "") + "</b>" + (it.line ? " · " + esc(it.line) : "") + "</p>" +
-      '<p class="dmeta">' + styleTag(it.presetName) + esc([it.by ? "Taken by " + it.by : "", it.pageName, it.takenAt ? spWhen(it.takenAt) + " (" + ago(it.takenAt) + ")" : ""].filter(Boolean).join(" · ")) + "</p>" +
+      '<p class="dmeta">' + styleTag(it.presetName) + esc([it.by ? "Taken by " + it.by : "", takenFor(it), it.takenAt ? spWhen(it.takenAt) + " (" + ago(it.takenAt) + ")" : ""].filter(Boolean).join(" · ")) + "</p>" +
       (it.held ? '<p class="edheld s-' + worst + '">' + esc(it.held) + (worst === "waiting" && it.takenAt ? " · overdue from " + esc(spWhen(Number(it.takenAt) + RED_HOURS * 3600000)) : "") + "</p>" : "") +
       (plats.length ? '<ul class="edplats">' + plats.map(platLi).join("") + "</ul>" : "") +
       botUpHtml(it.botUpload) +
@@ -1687,7 +1713,7 @@
     var it = postItem(id);
     if (!it || state.taking[id]) return Promise.resolve(false);
     var by = poster(), page = pageFor(state.posts, it);
-    if (!page) { postErr(id, "Pick the account group it's for."); return Promise.resolve(false); }
+    if (!page) { postErr(id, "Pick the accounts it's for."); return Promise.resolve(false); }
     state.taking[id] = 1; state.readyMsg = ""; postErr(id, ""); patchPost(id);
     /* no `by`: the server takes it under the login */
     return post("posts/take", { name: id, page: page }).then(function (res) {
@@ -2180,6 +2206,9 @@
     }, function () { if (!state.farm) { state.farm = { error: "No connection. Try again in a moment." }; farmPatch(); } });
   }
   function loadFacc(id) {
+    /* Accounts v2: only an account the iPhone farm runs has a farm page to read (YouTube and by-hand accounts don't) */
+    var r0 = accRow(id);
+    if (/^youtube:/.test(id) || (r0 && !r0.farm && state.farm && !state.farm.error)) { state.faccData = null; farmPatch(); return Promise.resolve(); }
     return once("farm/account?id=" + encodeURIComponent(id)).then(function (res) {
       state.faccData = res && res.s === 200 && res.j ? res.j : { error: (res && res.j && res.j.error) || "Couldn't read that account." };
       farmPatch();
@@ -2188,8 +2217,9 @@
   function farmPatch() {
     var m = $("fmFarmBody");
     if (m && (state.sub === "farm" || state.sub === "sched" || state.sub === "phones")) m.innerHTML = farmBodyHtml();
-    var d = $("fmPhonesDot"), n = state.farm && !state.farm.error ? (state.farm.needs || []).length : 0;
-    if (d) { d.textContent = n ? String(n) : ""; d.hidden = !n; }
+    /* Accounts v2: what needs you is counted on Home (it was a number on Phones) */
+    var hd = $("fmAccHead"); if (hd && state.sub === "farm") hd.textContent = accHead();
+    navBadges();
   }
   function farmMsgHtml() { var m = state.fMsg; return m ? '<p class="ednote ' + (m.ok ? "" : "edwarn") + '" role="status">' + esc(m.text) + "</p>" : ""; }
   function needsHtml(f) {
@@ -2254,9 +2284,7 @@
   }
   function farmAccountsHtml(f) {
     if (state.facc) return accountPageHtml(state.faccData);
-    var acc = f.accounts || [];
-    return farmLight(f) + needsHtml(f) + farmMsgHtml() + dailyHtml(f.daily) + (acc.length ? '<div class="fmacards">' + acc.map(accCard).join("") + "</div>" : '<div class="wscard"><p>No account is on the farm yet.</p></div>') +
-      videosHtml(f) + '<p class="ednote edsmall">YouTube stays with Laura. The farm never runs @badscandal or @badscandalfanedits.</p>';
+    return accountsListHtml(f);
   }
   function chip(t, on) { return '<span class="fmchip">' + esc(t) + (on ? ' <button type="button" class="fmchipx" aria-label="Remove ' + esc(t) + '" data-fmterm="' + esc(t) + '">×</button>' : "") + "</span>"; }
   function wsel(name, v, lo, hi) { return sel(name, v, lo, hi).replace('data-fmset="', 'data-fmwset="'); }
@@ -2317,21 +2345,9 @@
     }).join("") + "</ol>";
     return h + "</section>";
   }
-  function accountPageHtml(d) {
-    var back = '<button type="button" class="fm-text" data-fmaccback="1">‹ All farm accounts</button>';
-    if (!d) return back + '<p class="dmeta">Opening the account…</p>';
-    if (d.error) return back + '<p class="ednote edwarn">' + esc(d.error) + "</p>";
-    var a = d.account, w = a.warming || {}, p = a.posting || {}, warm = a.status === "warming" || a.status === "needs_setup", ap = w.aroundPosts || { on: false, minutes: 5 }, panel = state.fPanel || "";
-    var h = back + '<section class="wscard fmaccpage"><div class="fmacth"><h2>' + esc(a.label) + '</h2><span class="fmpill ' + (FA_TONE[a.status] || "") + '">' + esc(FA_WORD[a.status] || a.status) + "</span></div><p class=\"dmeta\">" + esc(a.pageName || "No group") + " · TikTok and Instagram run by the iPhone farm · YouTube stays with Laura</p>" + farmMsgHtml();
-    if (a.needs) h += '<p class="ednote edwarn" role="alert">' + esc(a.needs) + "</p>";
-    h += '<p class="dmeta">' + (a.followers != null ? esc(fNum(a.followers)) + " followers" + (a.followersAt ? " (read " + esc(mcAgo(a.followersAt, Date.now())) + ")" : "") : "Followers not read yet") + " · " + esc(a.daysOnFarm || 0) + (a.daysOnFarm === 1 ? " day" : " days") + " on the farm</p>";
-    /* the three things done on the phone (Pamba's account page buttons) */
-    h += '<div class="edacts fmaccbtns">' + [["profile", "Edit profile"], ["story", "Post a story"], ["follow", "Follow list"]].map(function (x) {
-      return '<button type="button" class="copybtn" data-fmpanel="' + (panel === x[0] ? "" : x[0]) + '" aria-expanded="' + (panel === x[0]) + '">' + esc(x[1]) + "</button>";
-    }).join("") + "</div></section>";
-    if (panel === "profile") h += profileHtml(d);
-    if (panel === "story") h += storyHtml(d);
-    if (panel === "follow") h += followHtml(d);
+  /* Settings › Warming and posting (the iPhone farm's own settings for this account) */
+  function accFarmSetHtml(a) {
+    var w = a.warming || {}, p = a.posting || {}, warm = a.status === "warming" || a.status === "needs_setup", ap = w.aroundPosts || { on: false, minutes: 5 }, h = "";
     h += '<section class="wscard"><h2 class="t-lbl">Warming and posting</h2>';
     h += '<div class="fmrow"><span><b>Track only</b> <span class="fmpill ' + (a.trackOnly ? "s-warn" : "") + '">' + (a.trackOnly ? "On" : "Off") + '</span><small class="dmeta"> Numbers and health checks only: no warming, no posting.</small></span>' +
       '<button type="button" class="copybtn" data-fmtrack="' + (a.trackOnly ? "off" : "on") + '">' + (a.trackOnly ? "Turn track only off" : "Turn track only on") + "</button></div>";
@@ -2356,15 +2372,315 @@
       '<button type="button" class="copybtn" data-fmpause="' + (a.paused ? "resume" : "pause") + '">' + (a.paused ? "Resume this account" : "Pause this account") + "</button></div>";
     if (a.health) h += '<p class="dmeta">Health check ' + esc(fTime(a.health.at)) + ": " + esc(a.health.text || a.health.status) + "</p>";
     h += "</section>";
-    /* its posts' numbers */
-    var posts = (d.posts || []).filter(function (x) { return x.stats; });
-    if (posts.length) h += '<section class="wscard"><h2 class="t-lbl">Post numbers</h2><div class="fmtwrap"><table class="fmstats"><thead><tr><th>Post</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Saves</th><th>Still watching at the end</th></tr></thead><tbody>' + posts.map(function (x) {
-      var s = x.stats;
-      return "<tr><td>" + (x.postUrl ? '<a href="' + esc(x.postUrl) + '" target="_blank" rel="noopener">' + esc(x.day || "") + "</a>" : esc(x.day || "")) + (x.verified === "verified" ? ' <span class="fmpill s-ok">Verified</span>' : "") + "</td><td>" + esc(fNum(s.views)) + "</td><td>" + esc(fNum(s.likes)) + "</td><td>" + esc(fNum(s.comments)) + "</td><td>" + esc(fNum(s.shares)) + "</td><td>" + esc(fNum(s.saves)) + "</td><td>" + (s.retentionEnd != null ? esc(s.retentionEnd) + "%" : "—") + "</td></tr>";
-    }).join("") + "</tbody></table></div></section>";
-    h += '<section class="wscard"><h2 class="t-lbl">Schedule</h2>' + scheduleListHtml(d.schedule || [], true) + "</section>";
-    h += '<section class="wscard"><h2 class="t-lbl">Activity</h2>' + activityHtml(d.activity || []) + "</section>";
     return h;
+  }
+  /* ---------- Accounts v2 (8 Dec 2026) ----------
+     Luke: "the content and accounts section is super fucked up, please review Pamba, let's get rid of the groups thing
+     that's confusing ... literally make it like Pamba and somehow integrate our content system".
+     Accounts is account-centric, like Pamba: Home (what needs you, what is coming up) · Accounts (ONE row per social
+     account: its app, status, who or which phone runs it, what happens next; Post and Manage on the row) · Schedule ·
+     Phones. An account's page has Overview · Schedule · Activity · Settings. The word "group" is gone: the stored page
+     record (banks/pages.json) is still what Laura's uploads, the banks and the takes read, but a person only sees two
+     account settings made from it, "What it posts" and "Same videos as" (netlify/lib/accounts.mjs keeps the record).
+     Content › Library (it was Post) is the video library: pick a video, pick the accounts, Schedule. */
+  var AV_PL = [["tiktok", "TikTok"], ["instagram", "Instagram"], ["youtube", "YouTube"]];
+  var AV_WORD = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" };
+  var NEVER_FARM = ["badscandal", "badscandalfanedits"];
+  var AC_TABS = [["overview", "Overview"], ["schedule", "Schedule"], ["activity", "Activity"], ["settings", "Settings"]];
+  function aid(pl, h) { return pl + ":" + normH(h); }
+  function famWord(k) { var f = ((state.setup && state.setup.families) || []).concat(GROUPS_DEF).filter(function (x) { return x.key === k; })[0]; return f ? f.label : ""; }
+  function profileUrl(pl, h) { return pl === "tiktok" ? "https://www.tiktok.com/@" + h : pl === "youtube" ? "https://www.youtube.com/@" + h : "https://www.instagram.com/" + h + "/"; }
+  /* "today 19:12", "tomorrow 08:20", "Thu 10 Dec 19:12" (the farm's own time) */
+  function whenWord(at) {
+    var d = fDay(at), t = fDay(Date.now());
+    return (d === t ? "today" : d === dayShift(t, 1) ? "tomorrow" : dayWord(d)) + " " + fTime(at);
+  }
+  function mateWords(list) { return list.map(function (m) { return "@" + m.handle + " (" + (AV_WORD[m.platform] || m.platform) + ")"; }).join(" and "); }
+  /* pure: ONE row per social account (exported for the tests). pages = the stored records, farm = GET farm/overview,
+     uploads = GET setup's uploads (Laura's day per record and app), desk = the accounts recorded by hand. */
+  function accountRows(pages, farm, uploads, desk) {
+    var rows = [], seen = {}, f = farm && !farm.error ? farm : null, now = (f && f.now) || Date.now();
+    var facc = {}, phones = {}, sched = (f && f.schedule) || [];
+    ((f && f.accounts) || []).forEach(function (a) { if (a && a.id) facc[a.id] = a; });
+    ((f && f.phones) || []).forEach(function (p) { phones[p.udid] = p; });
+    var nextPost = function (id) { return sched.filter(function (r) { return r.account === id && r.kind === "post" && (r.status === "scheduled" || r.status === "needs_caption") && r.at; }).sort(function (a, b) { return a.at - b.at; })[0] || null; };
+    (pages || []).filter(function (p) { return p && !p.retired; }).forEach(function (p) {
+      var mates = AV_PL.filter(function (x) { return p[x[0]]; }).map(function (x) { return { id: aid(x[0], p[x[0]]), platform: x[0], handle: p[x[0]] }; });
+      mates.forEach(function (m) {
+        if (seen[m.id]) return;
+        var a = facc[m.id], U = uploads && uploads.pages && uploads.pages[p.id];
+        rows.push({ id: m.id, platform: m.platform, handle: m.handle, set: p.id, page: p, styles: stylesOfPg(p), sameAs: mates.filter(function (o) { return o.id !== m.id; }), runBy: p.runBy || "",
+          perDay: (p.freq && Number(p.freq[m.platform])) || 0, notReady: (Array.isArray(p.warming) ? p.warming : []).indexOf(m.platform) >= 0, farm: a && a.enabled !== false ? a : null, up: U && U[m.platform] ? U[m.platform] : null });
+        seen[m.id] = 1;
+      });
+    });
+    /* on the farm with no record yet (set up before Accounts v2, or the sample) */
+    Object.keys(facc).forEach(function (id) {
+      var a = facc[id];
+      if (seen[id] || a.enabled === false) return;
+      rows.push({ id: id, platform: a.platform || id.split(":")[0], handle: a.handle || id.split(":")[1], set: "", page: null, styles: [], sameAs: [], runBy: "", perDay: 0, notReady: false, farm: a, up: null });
+      seen[id] = 1;
+    });
+    /* only recorded by hand (the desk): numbers, no videos from HQ */
+    (desk || []).filter(function (d) { return d && !d.retired && d.handle; }).forEach(function (d) {
+      var pl = String(d.platform || "").toLowerCase(), id = aid(pl, d.handle);
+      if (seen[id]) { rows.forEach(function (r) { if (r.id === id) r.desk = d; }); return; }
+      rows.push({ id: id, platform: pl, handle: normH(d.handle), set: "", page: null, styles: [], sameAs: [], runBy: d.owner || "", perDay: 0, notReady: false, farm: null, up: null, desk: d, tracked: true });
+      seen[id] = 1;
+    });
+    rows.forEach(function (r, i) { r.i = i; accFacts(r, phones, nextPost(r.id), now); });
+    var rank = { bad: 0, warn: 1, ok: 2, neu: 3 };
+    return rows.sort(function (a, b) { return rank[a.tone] - rank[b.tone] || a.i - b.i; });
+  }
+  /* a row's pill, who runs it, its one line and what happens next */
+  function accFacts(r, phones, np, now) {
+    var a = r.farm, pl = r.platform;
+    r.app = AV_WORD[pl] || pl; r.neverFarm = NEVER_FARM.indexOf(normH(r.handle)) >= 0; r.next = null; r.needs = ""; r.line = "";
+    if (a) {
+      var warm = a.status === "warming" || a.status === "needs_setup", ph = a.phone ? phones[a.phone] : null;
+      r.tone = { "s-ok": "ok", "s-warn": "warn", "s-bad": "bad" }[FA_TONE[a.status] || ""] || "neu";
+      r.pill = a.status === "warming" ? "Warming up · day " + (a.warmDay || 0) + " of " + (a.warmDaysNeeded || 7) : FA_WORD[a.status] || a.status;
+      r.runner = "iPhone farm" + (ph ? " · " + (ph.name || ph.model || "iPhone") : " · no phone yet");
+      r.needs = a.needs || "";
+      r.line = a.trackOnly ? "Numbers and health checks only: nothing is posted" : a.status === "needs_setup" ? "Waiting for the phone to sign it in" : warm ? "Posting starts when the warm-up is done"
+        : (a.scheduled || 0) + " scheduled · " + (a.posted || 0) + " posted" + (a.followers != null ? " · " + fNum(a.followers) + " followers" : "");
+      var ws = a.nextSession && a.nextSession > now ? a.nextSession : 0;
+      if (np && (!ws || np.at <= ws)) r.next = { at: np.at, word: "Post" };
+      else if (ws) r.next = { at: ws, word: warm ? "Warm-up" : "Scroll session" };
+      r.canSchedule = a.enabled !== false && !a.paused && !a.trackOnly && !a.autoPaused;
+    } else if (pl === "youtube") {
+      var ac = (r.page && r.page.access && r.page.access.youtube) || { state: "waiting" }, by = ac.by || "Laura";
+      r.runner = "Laura";
+      if (ac.state === "ok") { r.tone = r.perDay ? "ok" : "warn"; r.pill = r.perDay ? "Laura posts here" : "Posts a day not set"; }
+      else if (ac.state === "lost") { r.tone = "bad"; r.pill = by + " lost access"; r.needs = by + " can't get into this channel" + (ac.note ? ": " + ac.note : "") + ". Give her access again."; }
+      else { r.tone = "warn"; r.pill = "Waiting for Laura"; }
+      r.line = r.up && r.up.text ? r.up.text : ac.state === "ok" ? (r.perDay ? r.perDay + " a day" : "Set how many a day she posts (Manage › Settings)") : ac.state === "lost" ? "" : "She confirms she can get into the channel, then she posts";
+    } else if (r.tracked) {
+      var st = r.desk ? String(r.desk.status || "") : "";
+      r.tone = st === "banned" || st === "restricted" ? "bad" : st === "paused" ? "warn" : "neu";
+      r.pill = r.tone === "neu" ? "Tracked by hand" : st.charAt(0).toUpperCase() + st.slice(1);
+      r.runner = r.runBy || "By hand"; r.line = "Numbers only: it gets no videos from HQ";
+    } else {
+      r.tone = "neu"; r.pill = r.notReady ? "Not ready for posts yet" : "Posted by hand"; r.runner = r.runBy || "By hand";
+      r.line = r.neverFarm ? "A main account: never on the iPhone farm" : "Not on a phone: download from the Library and post it yourself";
+    }
+    var iss = (r.up && r.up.issues) || [];
+    if (iss.length) { var worst = iss.filter(function (i) { return i.tone === "bad"; })[0] || iss[0]; r.tone = worst.tone === "bad" ? "bad" : r.tone === "bad" ? "bad" : "warn"; if (!r.needs) r.needs = (worst.by || "The bot") + ": " + worst.label + "."; }
+    return r;
+  }
+  function allRows() {
+    var su = state.setup && !state.setup.error ? state.setup : null, d = wsData();
+    return accountRows(su ? su.pages : [], state.farm, su ? su.uploads : null, d ? d.accounts : []);
+  }
+  function accRow(id) { return allRows().filter(function (r) { return r.id === id; })[0] || null; }
+  function appTag(r) { return '<i class="acapp pl-' + esc(r.platform) + '">' + esc(r.app) + "</i>"; }
+  function accRowHtml(r) {
+    var id = esc(r.id), posts = r.styles.map(famWord).filter(Boolean).join(", ");
+    var meta = (posts ? "Posts " + posts : r.tracked ? "" : "What it posts isn't set yet") + (r.sameAs.length ? (posts || !r.tracked ? " · " : "") + "same videos as " + mateWords(r.sameAs) : "");
+    return '<article class="acrow t-' + r.tone + '"><button type="button" class="acmain" data-fmacc="' + id + '" aria-label="Manage @' + esc(r.handle) + " on " + esc(r.app) + '">' +
+      '<span class="acname">' + appTag(r) + "<b>@" + esc(r.handle) + "</b></span>" +
+      '<span class="acstat"><span class="fmpill s-' + r.tone + '">' + esc(r.pill) + "</span></span>" +
+      '<span class="acwho dmeta">' + esc(r.runner) + "</span>" +
+      '<span class="acnext dmeta">' + (r.next ? "Next: " + esc(r.next.word.toLowerCase()) + " " + esc(whenWord(r.next.at)) : esc(r.line)) + "</span>" +
+      (meta ? '<span class="acposts dmeta">' + esc(meta) + "</span>" : "") +
+      (r.needs ? '<span class="acneed">' + esc(r.needs) + "</span>" : "") + "</button>" +
+      '<div class="acacts">' + (r.tracked ? "" : '<button type="button" class="copybtn" data-acpost="' + id + '">Post</button>') + '<button type="button" class="copybtn" data-fmacc="' + id + '">Manage</button></div></article>';
+  }
+  /* the sets a new or moved account may join: every other record with no account on that app yet */
+  function sameChoices(pl, ownSet) {
+    var su = state.setup && !state.setup.error ? state.setup : null;
+    return ((su && su.pages) || []).filter(function (p) { return p && !p.retired && p.id !== ownSet && !p[pl] && AV_PL.some(function (x) { return p[x[0]]; }); }).map(function (p) {
+      var has = AV_PL.filter(function (x) { return p[x[0]]; });
+      return { value: aid(has[0][0], p[has[0][0]]), label: has.map(function (x) { return "@" + p[x[0]] + " (" + x[1] + ")"; }).join(" + "), styles: stylesOfPg(p) };
+    });
+  }
+  function famChecks(name, on, dis) {
+    var fams = (state.setup && state.setup.families && state.setup.families.length ? state.setup.families : GROUPS_DEF);
+    return '<div class="acchecks" role="group" aria-label="What it posts">' + fams.map(function (f) {
+      return '<label class="fmswitch"><input type="checkbox" ' + name + '="' + esc(f.key) + '"' + (on.indexOf(f.key) >= 0 ? " checked" : "") + (dis ? " disabled" : "") + "> <span><b>" + esc(f.label) + "</b></span></label>";
+    }).join("") + "</div>";
+  }
+  function perDaySel(attr, v) { var h = "<select " + attr + ">"; for (var i = 0; i <= 10; i++) h += '<option value="' + i + '"' + (i === (Number(v) || 0) ? " selected" : "") + ">" + (i ? i : "Not set") + "</option>"; return h + "</select>"; }
+  /* + Add account: the app, its @handle, what it posts, and (optional) the account whose videos it also posts */
+  function addAccHtml() {
+    var f = state.addAcc, pl = f.platform, ch = sameChoices(pl, ""), pick = ch.filter(function (c) { return c.value === f.sameAs; })[0];
+    var never = NEVER_FARM.indexOf(normH(f.handle)) >= 0;
+    var h = '<form class="wscard acadd" data-acaddform="1" novalidate aria-label="Add an account"><h2 class="t-lbl">Add an account</h2>';
+    h += '<div class="fmseg" role="radiogroup" aria-label="App">' + AV_PL.map(function (x) { return '<button type="button" role="radio" aria-checked="' + (x[0] === pl) + '" aria-selected="' + (x[0] === pl) + '" data-acaddpl="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>";
+    h += '<label class="fmfld">Its @handle<span class="fmat">@<input type="text" id="acAddHandle" data-acadd="handle" maxlength="31" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" value="' + esc(f.handle || "") + '" placeholder="the_account"></span></label>';
+    h += '<label class="fmfld">Posts the same videos as<select data-acadd="sameAs"><option value="">Nobody: it gets its own videos</option>' + ch.map(function (c) { return '<option value="' + esc(c.value) + '"' + (c.value === f.sameAs ? " selected" : "") + ">" + esc(c.label) + "</option>"; }).join("") + "</select></label>" +
+      '<p class="dmeta edsmall">One TikTok, one Instagram and one YouTube can post the same videos. Two accounts on the same app never do.</p>';
+    if (pick) h += '<p class="dmeta">It posts what ' + esc(pick.label.split(" + ")[0]) + " posts: " + esc(pick.styles.map(famWord).filter(Boolean).join(", ")) + ".</p>";
+    else h += '<p class="fmfldl">What it posts</p>' + famChecks("data-acaddpost", f.posts || [], false);
+    if (pl === "youtube") h += '<label class="fmfld">Videos a day ' + perDaySel('data-acadd="perDay"', f.perDay) + '</label><p class="dmeta edsmall">Laura posts on YouTube. She starts once she has confirmed she can get into the channel.</p>';
+    else if (never) h += '<p class="ednote">@' + esc(normH(f.handle)) + " is a main account: it is never put on the iPhone farm. It is listed as posted by hand.</p>";
+    else h += '<label class="fmswitch"><input type="checkbox" data-acadd="farm"' + (f.farm !== false ? " checked" : "") + "> <span><b>Run it on the iPhone farm</b><small class=\"dmeta\">It warms up for 7 days, then posts once a week. Untick to post it by hand.</small></span></label>";
+    if (f.err) h += '<p class="ednote edwarn" role="alert">' + esc(f.err) + "</p>";
+    return h + '<div class="edacts"><button type="submit" class="edok"' + (f.busy ? " disabled" : "") + ">" + (f.busy ? "Adding…" : "Add account") + '</button><button type="button" class="copybtn" data-acaddx="1">Cancel</button></div></form>';
+  }
+  function accountsListHtml(f) {
+    var rows = allRows(), tab = state.alTab || "all", su = state.setup;
+    var shown = tab === "all" ? rows : rows.filter(function (r) { return r.platform === tab; });
+    var chips = '<div class="fmfilt acfilt" role="group" aria-label="App">' + [["all", "All"]].concat(AV_PL).map(function (x) {
+      var n = x[0] === "all" ? rows.length : rows.filter(function (r) { return r.platform === x[0]; }).length;
+      return x[0] !== "all" && !n ? "" : '<button type="button" class="copybtn' + (tab === x[0] ? " on" : "") + '" data-alpl="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + esc(x[1]) + " · " + n + "</button>";
+    }).join("") + "</div>";
+    var h = farmLight(f) + farmMsgHtml();
+    h += state.addAcc ? addAccHtml() : '<div class="achead">' + chips + '<button type="button" class="sendbtn acaddbtn" data-acaddopen="1">+ Add account</button></div>';
+    if (su && su.error) h += '<p class="ednote edwarn">' + esc(su.error) + "</p>";
+    if (!rows.length) h += '<div class="wscard"><p>' + (su ? "No account yet. Add your first TikTok, Instagram or YouTube account." : "Loading the accounts…") + "</p></div>";
+    else h += '<div class="aclist">' + (state.addAcc ? "" : '<p class="achdr" aria-hidden="true"><span>Account</span><span>Status</span><span>Run by</span><span>Next</span></p>') + shown.map(accRowHtml).join("") + "</div>";
+    return h + videosHtml(f) + '<p class="ednote edsmall">YouTube stays with Laura. The farm never runs @badscandal or @badscandalfanedits.</p>' +
+      '<p><button type="button" class="fm-text" data-farea="pages">Records kept by hand, numbers and team ›</button></p>';
+  }
+  /* ---- one account's page: header and the things done on the phone, then Overview · Schedule · Activity · Settings ---- */
+  function accTabsHtml(tabs, cur) {
+    return '<div class="fmseg actabs" role="tablist" aria-label="Account">' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === cur) + '" data-actab="' + t[0] + '">' + t[1] + "</button>"; }).join("") + "</div>";
+  }
+  function accVideosHtml(r) {
+    var posts = r.styles.map(famWord).filter(Boolean).join(", ");
+    return '<section class="wscard"><h2 class="t-lbl">Videos</h2><p>' + (posts ? "Posts <b>" + esc(posts) + "</b>" : "What it posts isn't set yet") + (r.sameAs.length ? " · the same videos as " + esc(mateWords(r.sameAs)) : " · its own videos") + ".</p>" +
+      '<div class="edacts"><button type="button" class="copybtn" data-actab="settings">Change</button></div></section>';
+  }
+  function accOverviewHtml(r, d) {
+    var a = d && d.account ? d.account : r.farm, h = "";
+    if (a) {
+      var w = a.warming || {}, warm = a.status === "warming" || a.status === "needs_setup", need = Number(w.daysNeeded != null ? w.daysNeeded : a.warmDaysNeeded) || 0, day = Math.min(Number(a.warmDay) || 0, need);
+      h += '<section class="wscard acnextc"><h2 class="t-lbl">What happens next</h2>';
+      h += "<p><b>" + (r.next ? esc(r.next.word) + " " + esc(whenWord(r.next.at)) : a.trackOnly ? "Nothing: track only" : a.paused || a.autoPaused ? "Nothing: posting is paused" : "Nothing planned yet") + "</b></p>";
+      if (warm && need) h += '<p class="dmeta">Warm-up day ' + esc(day) + " of " + esc(need) + ' · posting starts after it</p><div class="acbar" role="img" aria-label="Warm-up day ' + esc(day) + " of " + esc(need) + '"><i style="width:' + Math.round(day / need * 100) + '%"></i></div>';
+      else if (!a.trackOnly) h += '<p class="dmeta">' + esc(a.scheduled || 0) + " scheduled · " + esc(a.posted || 0) + " posted" + (a.lastPost ? " · last post " + esc(dayWord(fDay(a.lastPost))) : "") + "</p>";
+      if (a.health) h += '<p class="dmeta">Health check ' + esc(dayWord(fDay(a.health.at))) + " " + esc(fTime(a.health.at)) + ": " + esc(a.health.text || a.health.status) + "</p>";
+      h += '<div class="edacts"><button type="button" class="copybtn" data-actab="schedule">Its schedule</button><button type="button" class="copybtn" data-actab="activity">What the phone did</button></div></section>';
+    } else if (r.platform === "youtube") {
+      h += '<section class="wscard"><h2 class="t-lbl">Laura on YouTube</h2>' + ((r.page && upLines(r.page, "youtube")) || "<p>" + esc(r.pill) + (r.line ? " · " + esc(r.line) : "") + "</p>") +
+        '<p class="dmeta edsmall">Laura uploads the same videos as Shorts. The iPhone farm never touches YouTube.</p></section>';
+    } else if (!r.tracked) {
+      h += '<section class="wscard"><h2 class="t-lbl">Posted by hand</h2><p>' + esc(r.line) + ".</p>" + (r.page ? upLines(r.page, r.platform) : "") +
+        (r.neverFarm ? "" : '<div class="edacts"><button type="button" class="copybtn" data-acfarm="on"' + (state.fBusy === "acfarm" ? " disabled" : "") + ">Put it on the iPhone farm</button></div><p class=\"dmeta edsmall\">The phone warms it up for 7 days, then posts for you.</p>") + "</section>";
+    } else {
+      h += '<section class="wscard"><h2 class="t-lbl">Tracked by hand</h2><p>Its numbers are recorded by hand or by the bots. It gets no videos from HQ.</p><div class="edacts"><button type="button" class="copybtn" data-farea="pages">Open its records</button></div></section>';
+    }
+    if (!r.tracked) h += accVideosHtml(r);
+    if (a) {
+      var t = a.totals || {};
+      h += '<section class="wscard"><h2 class="t-lbl">Numbers</h2><div class="fmdtiles">' + [[a.followers != null ? fNum(a.followers) : "—", "followers"], [fNum(t.views || 0), "views"], [fNum(t.likes || 0), "likes"], [t.posts || 0, "posts"]].map(function (b) { return "<p><b>" + esc(b[0]) + "</b><span>" + esc(b[1]) + "</span></p>"; }).join("") + "</div>";
+      var posts = ((d && d.posts) || []).filter(function (x) { return x.stats; });
+      if (posts.length) h += '<div class="fmtwrap"><table class="fmstats"><thead><tr><th>Post</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Saves</th><th>Still watching at the end</th></tr></thead><tbody>' + posts.map(function (x) {
+        var s = x.stats;
+        return "<tr><td>" + (x.postUrl ? '<a href="' + esc(x.postUrl) + '" target="_blank" rel="noopener">' + esc(x.day || "") + "</a>" : esc(x.day || "")) + (x.verified === "verified" ? ' <span class="fmpill s-ok">Verified</span>' : "") + "</td><td>" + esc(fNum(s.views)) + "</td><td>" + esc(fNum(s.likes)) + "</td><td>" + esc(fNum(s.comments)) + "</td><td>" + esc(fNum(s.shares)) + "</td><td>" + esc(fNum(s.saves)) + "</td><td>" + (s.retentionEnd != null ? esc(s.retentionEnd) + "%" : "—") + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+      h += "</section>";
+    }
+    return h;
+  }
+  /* Settings › Videos: what it posts, which accounts post the same videos, posts a day (YouTube and by hand) */
+  function accVideoSetHtml(r) {
+    if (r.tracked) return "";
+    var ch = sameChoices(r.platform, r.set), cur = r.sameAs.length ? r.sameAs[0].id : "", dr = state.acSet && state.acSet.id === r.id ? state.acSet : {};
+    var same = dr.sameAs != null ? dr.sameAs : cur, posts = dr.posts || r.styles;
+    var h = '<form class="wscard acset" data-acsetform="' + esc(r.id) + '" novalidate aria-label="Videos"><h2 class="t-lbl">Videos</h2><p class="fmfldl">What it posts</p>' + famChecks("data-acsetpost", posts, false);
+    if (r.sameAs.length) h += '<p class="dmeta edsmall">' + esc(mateWords(r.sameAs)) + (r.sameAs.length === 1 ? " posts" : " post") + " the same videos, so this changes there too.</p>";
+    h += '<label class="fmfld">Posts the same videos as<select data-acset="sameAs"><option value=""' + (same === "" ? " selected" : "") + ">Nobody: it gets its own videos</option>" +
+      (r.sameAs.length ? '<option value="' + esc(cur) + '"' + (same === cur ? " selected" : "") + ">" + esc(mateWords(r.sameAs)) + "</option>" : "") +
+      ch.map(function (c) { return '<option value="' + esc(c.value) + '"' + (same === c.value ? " selected" : "") + ">" + esc(c.label) + "</option>"; }).join("") + "</select></label>";
+    if (r.platform === "youtube" && same !== cur) h += '<p class="dmeta edsmall">Laura confirms the channel again after a move.</p>';
+    if (!r.farm) {
+      h += '<label class="fmfld">Videos a day ' + perDaySel('data-acset="perDay"', dr.perDay != null ? dr.perDay : r.perDay) + "</label>";
+      h += '<label class="fmswitch"><input type="checkbox" data-acset="notReady"' + ((dr.notReady != null ? dr.notReady : r.notReady) ? " checked" : "") + "> <span><b>Not ready for posts yet</b><small class=\"dmeta\">Nothing is handed to it until you untick this.</small></span></label>";
+    }
+    if (state.fErr && state.fErr.id === "acset") h += '<p class="ednote edwarn" role="alert">' + esc(state.fErr.text) + "</p>";
+    return h + '<div class="edacts"><button type="submit" class="edok"' + (state.fBusy === "acset" ? " disabled" : "") + ">Save</button></div></form>";
+  }
+  function accRemoveHtml(r) {
+    if (r.tracked) return "";
+    var arm = state.acRm === r.id, h = '<section class="wscard acdanger"><h2 class="t-lbl">Take it out of HQ</h2>';
+    if (r.farm && !arm) h += '<div class="fmrow"><span><b>iPhone farm</b><small class="dmeta"> Stop the phone running it and post it by hand instead.</small></span><button type="button" class="copybtn" data-acfarm="off"' + (state.fBusy === "acfarm" ? " disabled" : "") + ">Take it off the farm</button></div>";
+    h += arm ? '<p class="edq">Remove @' + esc(r.handle) + " from HQ? Its old posts and numbers stay. Nothing is deleted on " + esc(r.app) + '.</p><div class="edacts"><button type="button" class="edno" data-acrmyes="' + esc(r.id) + '"' + (state.fBusy === "acrm" ? " disabled" : "") + '>Yes, remove it</button><button type="button" class="copybtn" data-acrmno="1">Keep it</button></div>'
+      : '<button type="button" class="fm-text fm-dangertext" data-acrm="' + esc(r.id) + '">Remove this account</button>';
+    if (state.fErr && state.fErr.id === "acrm") h += '<p class="ednote edwarn" role="alert">' + esc(state.fErr.text) + "</p>";
+    return h + "</section>";
+  }
+  function accountPageHtml(d) {
+    var back = '<button type="button" class="fm-text" data-fmaccback="1">‹ All accounts</button>';
+    var r = accRow(state.facc || (d && d.account && d.account.id) || "");
+    if (!r && d && d.account) r = accountRows([], { accounts: [d.account], phones: [], schedule: d.schedule || [], now: d.now }, null, [])[0];
+    if (!r) return back + (d && d.error ? '<p class="ednote edwarn">' + esc(d.error) + "</p>" : '<p class="dmeta">Opening the account…</p>');
+    if (r.farm && d && d.error) return back + '<p class="ednote edwarn">' + esc(d.error) + "</p>";
+    var a = d && d.account ? d.account : r.farm, panel = a ? state.fPanel || "" : "", needs = (a && a.needs) || r.needs;
+    var tabs = a ? AC_TABS : AC_TABS.filter(function (t) { return t[0] === "overview" || t[0] === "settings"; });
+    var tab = tabs.some(function (t) { return t[0] === state.acTab; }) ? state.acTab : "overview";
+    var h = back + '<section class="wscard fmaccpage"><div class="fmacth"><h2>' + appTag(r) + " @" + esc(r.handle) + '</h2><span class="fmpill s-' + r.tone + '">' + esc(r.pill) + "</span></div>";
+    h += '<p class="dmeta">' + esc(r.runner) + (a ? " · " + (a.followers != null ? esc(fNum(a.followers)) + " followers" + (a.followersAt ? " (read " + esc(mcAgo(a.followersAt, Date.now())) + ")" : "") : "followers not read yet") + " · " + esc(a.daysOnFarm || 0) + (a.daysOnFarm === 1 ? " day" : " days") + " on the farm" : "") +
+      ' · <a class="fm-text" href="' + esc(profileUrl(r.platform, r.handle)) + '" target="_blank" rel="noopener">Open on ' + esc(r.app) + " ↗</a></p>" + farmMsgHtml();
+    if (needs) h += '<p class="ednote edwarn" role="alert">' + esc(needs) + "</p>";
+    /* the three things done on the phone (Pamba's account page buttons) */
+    h += '<div class="edacts fmaccbtns">' + (r.tracked ? "" : '<button type="button" class="edok" data-acpost="' + esc(r.id) + '">Post a video</button>') + (a ? [["profile", "Edit profile"], ["story", "Post a story"], ["follow", "Follow list"]].map(function (x) {
+      return '<button type="button" class="copybtn" data-fmpanel="' + (panel === x[0] ? "" : x[0]) + '" aria-expanded="' + (panel === x[0]) + '">' + esc(x[1]) + "</button>";
+    }).join("") : "") + "</div>";
+    h += "</section>";
+    if (a && !d) return h + '<p class="dmeta">Opening the account…</p>';
+    if (panel === "profile") h += profileHtml(d);
+    if (panel === "story") h += storyHtml(d);
+    if (panel === "follow") h += followHtml(d);
+    h += accTabsHtml(tabs, tab);
+    if (tab === "schedule") h += '<section class="wscard"><h2 class="t-lbl">Schedule</h2>' + scheduleListHtml(d.schedule || [], true) + "</section>";
+    else if (tab === "activity") h += '<section class="wscard"><h2 class="t-lbl">Activity</h2>' + activityHtml(d.activity || []) + "</section>";
+    else if (tab === "settings") h += accVideoSetHtml(r) + (a ? accFarmSetHtml(a) : "") + accRemoveHtml(r);
+    else h += accOverviewHtml(r, d);
+    return h;
+  }
+  /* ---- Home: what needs you, what is coming up, what the phones did (Pamba's Home) ---- */
+  function homeNeeds() {
+    var out = [], f = state.farm && !state.farm.error ? state.farm : null, now = (f && f.now) || Date.now(), rows = allRows();
+    var add = function (tone, text, go) { out.push({ tone: tone, text: text, go: go }); };
+    rows.forEach(function (r) { if (r.needs) add(r.tone === "bad" ? "bad" : "warn", "@" + r.handle + " (" + r.app + "): " + r.needs, 'data-fmacc="' + esc(r.id) + '"'); });
+    if (f) {
+      if (!f.online && (f.accounts || []).length) add("bad", f.lastSync ? "The iPhone farm hasn't checked in since " + mcAgo(f.lastSync, now) + "." : "The iPhone farm hasn't checked in yet.", 'data-farea="phones"');
+      var failed = (f.schedule || []).filter(function (x) { return x.kind === "post" && (x.status === "failed" || x.status === "not_visible") && (x.at || 0) > now - 3 * 86400000; });
+      failed.forEach(function (x) { add("bad", "A post on " + fAcc(x.account) + " " + (x.status === "failed" ? "failed" : "isn't visible") + (x.day ? " (" + dayWord(x.day) + ")" : "") + ": retry it.", 'data-farea="sched" data-hmtab="failed"'); });
+    }
+    var rv = reviewCount(), W = window.HQWorkspace, bots = W && W.botCount ? W.botCount() : 0;
+    if (rv) add("acc", rv + (rv === 1 ? " video" : " videos") + " to review.", 'data-farea="review"');
+    if (bots) add("acc", bots + (bots === 1 ? " card" : " cards") + " from the bots waiting for a Yes or No.", 'data-farea="review"');
+    var red = missingCount();
+    if (red) add("bad", red + (red === 1 ? " video was" : " videos were") + " taken but not seen posted after 48 hours.", 'data-farea="post" data-fpost="waiting"');
+    var p = state.posts && !state.posts.error ? state.posts : null;
+    if (p) {
+      /* a kind of video is "low" only when an account posts it (nobody is waiting for the others) */
+      var wanted = {}; rows.forEach(function (r) { r.styles.forEach(function (k) { wanted[k] = 1; }); });
+      bankList(p).filter(function (b) { return b.low && wanted[b.id]; }).forEach(function (b) { add("warn", b.name + " is running low: " + b.ready + " ready.", 'data-elowmake="' + esc(b.id) + '"'); });
+      (p.shortages || []).forEach(function (x) { add("warn", (x.bot || "Laura") + ": not enough " + x.label + " approved through tomorrow. Approve " + x.short + " more.", 'data-farea="review"'); });
+    }
+    rows.forEach(function (r) {
+      if (r.needs) return;
+      if (r.platform === "youtube" && r.page && r.page.access && r.page.access.youtube && r.page.access.youtube.state === "ok" && !r.perDay) add("warn", "@" + r.handle + " (YouTube): set how many videos a day Laura posts.", 'data-fmacc="' + esc(r.id) + '" data-hmactab="settings"');
+      var a = r.farm;
+      if (a && r.canSchedule && a.status === "posting" && !(a.scheduled > 0) && readyCount()) add("warn", "@" + r.handle + " (" + r.app + ") has nothing scheduled.", 'data-acpost="' + esc(r.id) + '"');
+    });
+    var rank = { bad: 0, warn: 1, acc: 2 };
+    return out.sort(function (x, y) { return rank[x.tone] - rank[y.tone]; });
+  }
+  function homeHtml() {
+    var f = state.farm, ok = f && !f.error, now = (ok && f.now) || Date.now(), needs = homeNeeds(), rows = allRows();
+    var h = '<div class="fmfarm hmwrap" id="fmHomeBody">' + (ok ? farmLight(f) : f && f.error ? '<p class="ednote edwarn">' + esc(f.error) + "</p>" : '<p class="dmeta">Checking the iPhone farm…</p>') + farmMsgHtml();
+    /* views and the one job done most: post a video */
+    var week = ok ? videosOf(f.schedule || [], "7", now) : [], views = week.reduce(function (n, x) { return n + (x.stats ? Number(x.stats.views) || 0 : 0); }, 0);
+    var ready = readyCount(), going = ok ? (f.counts ? f.counts.scheduled : 0) : 0;
+    h += '<div class="hmtop"><section class="wscard hmviews"><h2 class="t-lbl">Views · last 7 days</h2><p class="hmbig">' + esc(fNum(views)) + '</p><p class="dmeta">' + esc(week.length) + (week.length === 1 ? " post" : " posts") + " by the phones · " + esc(going) + ' scheduled</p><button type="button" class="fm-text" data-farea="farm">All accounts and videos ›</button></section>' +
+      '<section class="wscard hmpost"><h2 class="t-lbl">Post a video</h2><p><b>' + esc(ready) + "</b> ready in the Library" + (reviewCount() ? " · " + esc(reviewCount()) + " to review" : "") + '.</p><div class="edacts"><button type="button" class="edok" data-farea="post" data-fpost="ready">Schedule a video</button><button type="button" class="copybtn" data-farea="make">Make more</button></div></section></div>';
+    h += '<section class="wscard hmneeds' + (needs.length ? " has" : "") + '"><h2 class="t-lbl">Needs you' + (needs.length ? " · " + needs.length : "") + "</h2>" +
+      (needs.length ? '<ul class="hmlist">' + needs.map(function (n) { return '<li><button type="button" class="hmneed n-' + n.tone + '" ' + n.go + "><i></i><span>" + esc(n.text) + "</span><b>›</b></button></li>"; }).join("") + "</ul>" : '<p class="dmeta">Nothing needs you. The phones are getting on with it.</p>') + "</section>";
+    /* coming up: the next things on the schedule */
+    var up = ok ? (f.schedule || []).filter(function (r) { return (r.status === "scheduled" || r.status === "needs_caption" || r.status === "in_progress") && (r.at || 0) > now - 30 * 60000; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); }).slice(0, 6) : [];
+    h += '<div class="hmgrid"><section class="wscard"><h2 class="t-lbl">Coming up</h2>' + (up.length ? '<ol class="hmup">' + up.map(function (r) {
+      return '<li class="g-' + esc(FS_GRP[r.status] || "scheduled") + '"><i></i><time>' + esc(r.at ? whenWord(r.at) : "—") + "</time><span><b>" + esc(FK_WORD[r.kind] || r.kind) + "</b> " + esc(fAcc(r.account)) + (r.status === "needs_caption" ? ' <small class="dmeta">Claude is writing the caption</small>' : r.status === "in_progress" ? ' <small class="dmeta">on the phone now</small>' : "") + "</span></li>";
+    }).join("") + "</ol>" : '<p class="dmeta">Nothing on the schedule.</p>') + '<button type="button" class="fm-text" data-farea="sched">Open the schedule ›</button></section>';
+    h += '<section class="wscard"><h2 class="t-lbl">Accounts · ' + rows.length + "</h2>" + (rows.length ? '<ul class="hmaccs">' + rows.slice(0, 8).map(function (r) {
+      return '<li><button type="button" class="hmacc" data-fmacc="' + esc(r.id) + '">' + appTag(r) + "<b>@" + esc(r.handle) + '</b><span class="fmpill s-' + r.tone + '">' + esc(r.pill) + "</span></button></li>";
+    }).join("") + "</ul>" : '<p class="dmeta">' + (state.setup ? "No account yet." : "Loading…") + "</p>") + '<button type="button" class="fm-text" data-farea="farm">' + (rows.length > 8 ? "All " + rows.length + " accounts ›" : rows.length ? "Manage accounts ›" : "Add an account ›") + "</button></section></div>";
+    if (ok) h += dailyHtml(f.daily);
+    return h + "</div>";
   }
   var FST_WORD = { requested: "asked for", applied: "applied on the phone", failed: "failed", replaced: "replaced by a newer change" };
   function profileLines(x) {
@@ -2527,10 +2843,12 @@
   }
   var SV = [["list", "List"], ["day", "Day"], ["week", "Week"], ["month", "Month"]];
   function schedHtml(f) {
-    var view = state.fsView || "list", rows = f.schedule || [], d = state.fsDay || fDay(Date.now());
+    var view = state.fsView || "list", accs = f.accounts || [], fa = accs.some(function (a) { return a.id === state.fsAcc; }) ? state.fsAcc : "";
+    var rows = (f.schedule || []).filter(function (r) { return !fa || r.account === fa; }), d = state.fsDay || fDay(Date.now());
+    var pickAcc = accs.length > 1 ? '<label class="fmsacc">Account <select data-fsacc="1"><option value="">All accounts</option>' + accs.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === fa ? " selected" : "") + ">" + esc(a.label) + "</option>"; }).join("") + "</select></label>" : "";
     var body = view === "day" ? dayViewHtml(rows, d) : view === "week" ? weekHtml(rows, d) : view === "month" ? monthHtml(rows, d) : scheduleListHtml(rows, false);
     return farmLight(f) + needsHtml(f) + farmMsgHtml() + '<div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
-      (view === "list" ? "" : filterHtml()) + body;
+      pickAcc + (view === "list" ? "" : filterHtml()) + body;
   }
   function phoneCard(p, f) {
     var busy = p.busy ? (FK_WORD[p.busy.kind] || p.busy.kind) + " since " + fTime(p.busy.since) : "Idle";
@@ -2552,6 +2870,12 @@
     if (state.sub === "phones") return phonesListHtml(f);
     return farmAccountsHtml(f);
   }
+  function accHead() {
+    var rows = allRows(), n = rows.filter(function (r) { return r.tone === "bad" || r.needs; }).length;
+    return rows.length ? rows.length + (rows.length === 1 ? " account" : " accounts") + " · " + (n ? n + (n === 1 ? " needs you" : " need you") : "all fine") : "";
+  }
+  /* a form of Accounts v2 is being filled: nothing redraws under the thumb */
+  function acTyping() { return !!state.addAcc || !!(state.facc && state.acTab === "settings") || !!state.acRm; }
   function farmAreaHtml() { return '<div class="fmfarm" id="fmFarmBody">' + farmBodyHtml() + "</div>"; }
   /* the person's actions */
   function fAct(path, body, id, okText) {
@@ -2683,8 +3007,8 @@
       "[data-fmpanel],[data-fmtrack],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
-    if (t.hasAttribute("data-fmacc")) { state.facc = g("data-fmacc"); state.faccData = null; state.fMsg = null; state.fPanel = ""; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
-    if (t.hasAttribute("data-fmaccback")) { state.facc = ""; state.faccData = null; state.fMsg = null; state.fPanel = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-fmacc")) { state.facc = g("data-fmacc"); state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acTab = "overview"; state.acRm = ""; state.acSet = null; state.addAcc = null; state.fErr = null; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
+    if (t.hasAttribute("data-fmaccback")) { state.facc = ""; state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acRm = ""; state.acSet = null; farmPatch(); return; }
     if (t.hasAttribute("data-fmstab")) { state.fsTab = g("data-fmstab"); farmPatch(); return; }
     if (t.hasAttribute("data-fmsview")) { state.fsView = g("data-fmsview"); farmPatch(); return; }
     /* the calendar: filter, earlier / today / later, a day opens its Day view */
@@ -2736,7 +3060,8 @@
         state.taking[v[0]] = false;
         if (res && res.s === 200 && res.j && res.j.ok) {
           var its = res.j.items || [];
-          state.autoMsg = { id: v[0], ok: true, text: "✓ Scheduled on the farm: " + its.map(function (x) { return fAcc(x.account) + " " + dayWord(x.day) + " " + fTime(x.at); }).join(" · ") + ". Claude writes a caption for each app; see Accounts › Schedule." };
+          state.autoMsg = { id: v[0], ok: true, text: "✓ Scheduled: " + its.map(function (x) { return fAcc(x.account) + " " + dayWord(x.day) + " " + fTime(x.at); }).join(" · ") + ". Claude writes a caption for each app; see Accounts › Schedule." };
+          state.readyOk = state.autoMsg.text; /* the card leaves the shelf: the line is said above it */
           loadPosts(); loadFarm();
         } else state.autoMsg = { id: v[0], ok: false, text: (res && res.j && res.j.error) || "Couldn't schedule it. Try again." };
         draw();
@@ -2800,8 +3125,8 @@
     }
   });
   setInterval(function () {
-    if (!inFarm() || document.hidden || !(state.sub === "farm" || state.sub === "sched" || state.sub === "phones")) return;
-    if (state.fMove || state.fEdit || state.fArm || state.fOpt || state.fRm || state.fPanel || state.fBusy) return; /* never redraw under a form being filled */
+    if (!inFarm() || document.hidden || !(state.sub === "farm" || state.sub === "sched" || state.sub === "phones" || state.sub === "home")) return;
+    if (state.fMove || state.fEdit || state.fArm || state.fOpt || state.fRm || state.fPanel || state.fBusy || acTyping()) return; /* never redraw under a form being filled */
     loadFarm(); if (state.sub === "farm" && state.facc) loadFacc(state.facc);
   }, 30000);
   /* Content › Ready to post: "Autopost on the iPhone farm" for a group with farm accounts. Pamba round 2: options under
@@ -2810,13 +3135,15 @@
     var f = state.farm, on = f && !f.error && (f.accounts || []).some(function (a) { return a.page === pg && a.enabled && !a.paused; });
     if (!pg || !on) return "";
     var m = state.autoMsg && state.autoMsg.id === it.id ? '<p class="ednote ' + (state.autoMsg.ok ? "" : "edwarn") + '">' + esc(state.autoMsg.text) + "</p>" : "";
-    var today = fDay(Date.now()), opts = '<option value="">Next free day</option>';
+    var today = fDay(Date.now()), opts = '<option value="">Next free time</option>';
     for (var i = 0; i < 14; i++) { var dd = dayShift(today, i); opts += '<option value="' + dd + '">' + esc(dayWord(dd)) + "</option>"; }
-    return '<div class="fmautowrap"><button type="button" class="copybtn edwide" data-fmauto="' + esc(it.id) + "|" + esc(pg) + '"' + (state.taking[it.id] ? " disabled" : "") + ">Autopost on the iPhone farm</button>" +
-      '<details class="fmautoopt"><summary>Options</summary><label class="fmfld">Day <small class="dmeta">HQ picks the minute that day</small><select class="fmao-day">' + opts + "</select></label>" +
+    /* Accounts v2: Schedule is the card's one button; when it goes is right above it, the rest is folded */
+    return '<div class="fmautowrap"><label class="fmfld fmwhen">When <small class="dmeta">HQ picks the minute</small><select class="fmao-day">' + opts + "</select></label>" +
+      '<button type="button" class="edok edwide" data-fmauto="' + esc(it.id) + "|" + esc(pg) + '"' + (state.taking[it.id] ? " disabled" : "") + ">" + (state.taking[it.id] ? "Scheduling…" : "Schedule") + "</button>" +
+      '<details class="fmautoopt"><summary>More options</summary>' +
       '<label class="fmfld">Cover frame <small class="dmeta">seconds into the video (optional)</small><input type="number" class="fmao-cover" min="0" max="600" step="0.1" inputmode="decimal"></label>' +
       '<label class="fmfld">First comment <small class="dmeta">posted right after the video (optional)</small><textarea class="fmao-comment" rows="2" maxlength="150"></textarea></label>' +
-      '<p class="dmeta edsmall">TikTok and Instagram each get their own caption, written by Claude; edit them in Accounts › Schedule.</p></details></div>' + m;
+      '<p class="dmeta edsmall">The phone posts it on TikTok first, then Instagram. TikTok and Instagram each get their own caption, written by Claude; edit them in Accounts › Schedule. Laura posts it on YouTube.</p></details></div>' + m;
   }
   /* 8 Dec 2026 (Accounts › Phones): each farm phone (it was "coming soon") and the Mac mini box, open */
   function phonesHtml() {
@@ -2831,6 +3158,7 @@
        (used now and then; its count of downloads going says when to look) */
     if (s === "make") return '<div class="fmmake' + (mkScreen() === "group" ? " mkin" : "") + '"><div id="fmMakeForm">' + makeHtml(ov) + '</div><div class="fmside"><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section>" +
       '<section class="fmdl" id="fmDl" aria-label="Film downloads"><details class="fold fmdlfold"' + (state.dlOpen ? " open" : "") + '><summary>Film downloads<span class="fmdlcount" id="fmDlCount">' + esc(dlCountWords()) + '</span></summary><div id="fmDlBody">' + dlHtml() + "</div></details></section></div></div>";
+    if (s === "home") return homeHtml(); /* Accounts v2 */
     if (s === "phones") return phonesHtml();
     if (s === "farm" || s === "sched") return farmAreaHtml(); /* 8 Dec 2026: the iPhone farm */
     return pagesHtml(state.setup, ov);
@@ -2889,12 +3217,12 @@
     var c = t.counts || {};
     /* 6 Dec 2026 (UI overhaul, review D1): Done says what it is in one line (no tally: its counts are the held ones,
        which are in Waiting); each page's bot check line is folded */
-    var h = done ? '<p class="edhead">What was posted in the last ' + esc(t.days || 30) + " days, by style and account group.</p>"
-      : '<p class="edhead">Every edit taken for an account group in the last ' + esc(t.days || 30) + " days, and whether it was seen posted. Red: nothing seen 48 h after it was taken.</p>";
+    var h = done ? '<p class="edhead">What was posted in the last ' + esc(t.days || 30) + " days, by what it is and the accounts it went to.</p>"
+      : '<p class="edhead">Every video taken for its accounts in the last ' + esc(t.days || 30) + " days, and whether it was seen posted. Red: nothing seen 48 h after it was taken.</p>";
     var tally = TALLY.filter(function (x) { return Number(c[x[0]]) > 0; });
     if (tally.length) h += '<div class="edtally">' + tally.map(function (x) { return '<span class="edtl s-' + x[0] + '"><b>' + esc(c[x[0]]) + "</b> " + x[1] + "</span>"; }).join("") + "</div>";
     var pages = t.pages || [];
-    if (!pages.length) return h + '<div class="wscard"><p>No account groups yet. Add your first one in Accounts.</p><button type="button" class="copybtn" data-esub="pages">Accounts</button></div>';
+    if (!pages.length) return h + '<div class="wscard"><p>No accounts yet. Add your first one in Accounts.</p><button type="button" class="copybtn" data-farea="farm">Accounts</button></div>';
     /* 7 Dec 2026 (Make rework): grouped (Movie edits, Bad girl, Girl Power (BR)): a page posts one group's edits.
        7 Dec 2026 (Accounts): an account group that handles several styles shows under each, with that style's edits
        (an edit whose style it can't tell stays under the group's first style) */
@@ -2918,12 +3246,13 @@
     }).join("");
     function trackPageHtml(pg) {
       var warm = Array.isArray(pg.warming) ? pg.warming : [];
-      var hand = PLATS.filter(function (x) { return pg[x[0]]; }).map(function (x) { return x[1] + " @" + esc(pg[x[0]]) + (warm.indexOf(x[0]) >= 0 ? " · " + x[1] + " not ready for posts yet" : ""); });
+/* Accounts v2: the card is headed by its accounts (it was the group's name with the handles under it) */
+      var hand = PLATS.filter(function (x) { return pg[x[0]] && warm.indexOf(x[0]) >= 0; }).map(function (x) { return x[1] + " not ready for posts yet"; });
       var cl = checkLine(pg, t);
-      return '<section class="wscard edtrkpage"><h3>' + esc(pg.name) + (pg.retired ? ' <span class="edret">retired</span>' : "") + "</h3>" +
-        '<p class="dmeta">' + (hand.length ? hand.join(" · ") : "No handle yet") + (pg.runBy ? " · run by " + esc(pg.runBy) : "") + "</p>" +
+      return '<section class="wscard edtrkpage"><h3>' + esc(setLine(pg) || pg.name) + (pg.retired ? ' <span class="edret">retired</span>' : "") + "</h3>" +
+        '<p class="dmeta">' + [hand.join(" · "), setLine(pg) ? "" : "No handle yet", pg.runBy ? "run by " + esc(pg.runBy) : ""].filter(Boolean).join(" · ") + "</p>" +
         (cl ? '<details class="fold edcheckfold"><summary>Last checked</summary><p class="edchecks">' + esc(cl) + "</p></details>" : "") +
-        ((pg.items || []).length ? '<div class="edtrks">' + pg.items.map(trackItem).join("") + "</div>" : '<p class="dnone">' + (done ? "Nothing posted for this group in the last " : "Nothing taken for this group in the last ") + esc(t.days || 30) + " days.</p>") +
+        ((pg.items || []).length ? '<div class="edtrks">' + pg.items.map(trackItem).join("") + "</div>" : '<p class="dnone">' + (done ? "Nothing posted here in the last " : "Nothing taken for these accounts in the last ") + esc(t.days || 30) + " days.</p>") +
         (done && pg.held ? '<button type="button" class="fm-text" data-fpost="waiting">' + esc(pg.held) + (pg.held === 1 ? " more is" : " more are") + " waiting to be posted ›</button>" : "") + "</section>";
     }
   }
@@ -2935,6 +3264,7 @@
       else if (!state.setup || state.setup.error) state.setup = { error: (res && res.j && res.j.error) || "Couldn't read the accounts." };
       /* a form being typed in is never drawn again under the thumb */
       if (state.sub === "pages" && !state.pf && !state.af && !state.rp) { drawMain(); drawTop(); }
+      else if (state.sub === "farm" && !acTyping()) farmPatch();
       else navBadges();
     }, function () { if (!state.setup) { state.setup = { error: "No connection. Try again in a moment." }; if (state.sub === "pages") drawMain(); } });
   }
@@ -3142,13 +3472,13 @@
      approved count against what is needed through tomorrow, posted vs seen live, the bot's issues with Mark fixed, and
      when the bot last checked it. Green 4/4, amber while slots are open and edits wait, red when nothing is approved. */
   var SLOT_WORD = { open: "open", reserved: "reserved", scheduled: "scheduled", live: "live" };
-  function upLines(p) {
+  function upLines(p, only) {
     var U = state.setup && state.setup.uploads, all = U && U.pages && U.pages[p.id];
     if (!all) return "";
     var h = "";
     PLATS.forEach(function (x) {
       var st = all[x[0]];
-      if (!st) return;
+      if (!st || (only && x[0] !== only)) return;
       var tone = { ok: "s-ok", warn: "s-warn", bad: "s-bad", neu: "s-neu" }[st.tone] || "s-neu", line = esc(x[1]) + ": " + esc(st.text);
       var slots = [].concat(st.today ? st.today.slots.map(function (o) { return ["Today", o]; }) : [], st.tomorrow ? st.tomorrow.slots.map(function (o) { return ["Tomorrow", o]; }) : []);
       h += slots.length ? '<details class="fold fmup"><summary><i class="fmhd ' + tone + '" aria-hidden="true"></i>' + line + "</summary><ul class=\"edrows\">" + slots.map(function (q) {
@@ -3166,7 +3496,7 @@
       });
     });
     var ck = U.checked && U.checked[p.id];
-    if (ck) h += '<p class="edsmall">Last checked by the bots: ' + PLATS.filter(function (x) { return ck[x[0]]; }).map(function (x) { return esc(x[1]) + " " + esc(when(new Date(ck[x[0]]).toISOString())); }).join(" · ") + "</p>";
+    if (ck) h += '<p class="edsmall">Last checked by the bots: ' + PLATS.filter(function (x) { return ck[x[0]] && (!only || x[0] === only); }).map(function (x) { return esc(x[1]) + " " + esc(when(new Date(ck[x[0]]).toISOString())); }).join(" · ") + "</p>";
     return h;
   }
   function fixIssue(id) {
@@ -3287,7 +3617,9 @@
     return h + "</div>";
   }
   function pagesHtml(su, ov) {
-    var h = suMsgHtml();
+    /* Accounts v2: this is the old Groups view, kept off the bar for what is still only here (posts and health recorded
+       by hand, numbers, team, how it's learning, start over). Accounts are added and changed in Accounts. */
+    var h = '<p class="ednote fmrecnote">The old view, kept for what is recorded by hand. Add and change accounts in <button type="button" class="fm-text" data-farea="farm">Accounts ›</button></p>' + suMsgHtml();
     var body = function (f) { return !su ? '<p class="ednote">Loading…</p>' : su.error ? '<p class="ednote edwarn">' + esc(su.error) + "</p>" : f(); };
     h += '<section class="fmsec" id="fmPagesList">' + body(function () { return pagesListHtml(su); }) + "</section>";
     h += '<section class="fmsec" id="fmNumbers"><h2 class="t-lbl">Numbers</h2><div id="fmFarmNums">' + numbersHtml() + "</div></section>";
@@ -3334,6 +3666,8 @@
   /* the workspace answer landed (js/hq-workspaces.js): the list, the numbers, the team and the badges follow */
   function pagesPatch() {
     navBadges();
+    /* Accounts v2: the accounts tracked by hand join the list when the workspace answer lands */
+    if (state.sub === "farm" && !state.facc && !acTyping()) { var fb = $("fmFarmBody"); if (fb) fb.innerHTML = farmBodyHtml(); }
     if (state.sub !== "pages") return;
     var hd = $("fmPagesHead"); if (hd) hd.textContent = pagesHead();
     if (state.pf || state.af || state.rp || state.adding) { var n = $("fmFarmNums"); if (n) n.innerHTML = numbersHtml(); return; }
@@ -3934,7 +4268,7 @@
       "[data-soyes],[data-ppick],[data-pgopen],[data-pgedit],[data-pgadd],[data-pgaddmode],[data-pgpost],[data-pgpostno],[data-pggive],[data-issuefix],[data-accretire],[data-accretireyes],[data-accretireno],[data-accback]");
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area, a Post part */
-    if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || "", t.getAttribute("data-fto") || ""); return; }
+    if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); if (t.getAttribute("data-farea") === "farm" && !t.hasAttribute("data-fmacc")) { state.facc = ""; state.faccData = null; state.fPanel = ""; } setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || "", t.getAttribute("data-fto") || ""); return; }
     if (t.hasAttribute("data-waitpl") && t.closest("#editsBody")) { state.waitPl = t.getAttribute("data-waitpl"); drawMain(); return; }
     if (t.hasAttribute("data-fpost") && t.closest("#editsBody")) { state.post = t.getAttribute("data-fpost"); state.readyMsg = ""; tap(); setArea("post", state.post); return; }
     if (t.hasAttribute("data-fmlogout") && t.closest("#farmNav")) { var lo0 = $("logout"); if (lo0) lo0.click(); return; }
@@ -4375,6 +4709,114 @@
     var pl = placeOf(sub) || ["review", ""];
     setArea(pl[0], pl[1], to);
   }
+  /* ---------- Accounts v2: the person's taps (add, change, remove an account; the list's filter; an account's tabs) ---------- */
+  function acSend(path, body, busyId, okText, then) {
+    if (sample()) { state.fMsg = { ok: false, text: "Sample: nothing is saved." }; farmPatch(); return; }
+    state.fBusy = busyId; state.fErr = null; state.fMsg = null; farmPatch();
+    var bad = function (text) { state.fBusy = ""; if (busyId === "acset" || busyId === "acrm") state.fErr = { id: busyId, text: text }; else state.fMsg = { ok: false, text: text }; farmPatch(); };
+    post(path, body).then(function (res) {
+      if (!(res && res.s === 200 && res.j && res.j.ok)) { bad((res && res.j && res.j.error) || "Couldn't save that. Try again."); return; }
+      state.fBusy = ""; state.acSet = null; state.acRm = ""; state.fMsg = { ok: true, text: okText };
+      if (then) then(res.j);
+      farmPatch(); loadSetup(); loadFarm(); if (state.facc) loadFacc(state.facc);
+    }, function () { bad("No connection. Try again."); });
+  }
+  function readSetForm(form) {
+    var q = function (sel) { return form.querySelector(sel); }, posts = [];
+    [].forEach.call(form.querySelectorAll("[data-acsetpost]"), function (c) { if (c.checked) posts.push(c.getAttribute("data-acsetpost")); });
+    var same = q('[data-acset="sameAs"]'), per = q('[data-acset="perDay"]'), nr = q('[data-acset="notReady"]');
+    return { id: form.getAttribute("data-acsetform"), posts: posts, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null };
+  }
+  document.addEventListener("click", function (ev) {
+    var t = ev.target.closest && ev.target.closest("[data-acaddopen],[data-acaddnew],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx]");
+    if (!t || !inFarm()) return;
+    var g = function (k) { return t.getAttribute(k); };
+    /* Home's lines land on the right tab (the area or the account was opened by the handlers above) */
+    if (t.hasAttribute("data-hmtab")) { state.fsTab = g("data-hmtab"); state.fsView = "list"; state.fsAcc = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-hmactab")) { state.acTab = g("data-hmactab"); farmPatch(); return; }
+    if (t.hasAttribute("data-acforx")) { state.postFor = ""; drawMain(); return; }
+    if (t.hasAttribute("data-acaddopen") || t.hasAttribute("data-acaddnew")) {
+      state.addAcc = { platform: "tiktok", handle: "", posts: [], sameAs: "", farm: true, perDay: 0, err: "", busy: false };
+      state.facc = ""; state.faccData = null; state.fMsg = null;
+      if (state.sub !== "farm") setArea("farm"); else farmPatch();
+      var hi = $("acAddHandle"); if (hi && hi.focus) hi.focus();
+      return;
+    }
+    if (t.hasAttribute("data-acaddx")) { state.addAcc = null; farmPatch(); return; }
+    if (t.hasAttribute("data-acaddpl")) { if (state.addAcc) { state.addAcc.platform = g("data-acaddpl"); state.addAcc.sameAs = ""; state.addAcc.err = ""; } farmPatch(); return; }
+    if (t.hasAttribute("data-alpl")) { state.alTab = g("data-alpl"); farmPatch(); return; }
+    if (t.hasAttribute("data-actab")) { state.acTab = g("data-actab"); state.fErr = null; state.acRm = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-acpost")) {
+      /* Post on an account's row: the Library, with that account (and the ones that post the same videos) picked */
+      var r = accRow(g("data-acpost"));
+      if (!r || !r.set || !r.styles.length) { state.facc = g("data-acpost"); state.faccData = null; state.acTab = "settings"; state.fMsg = { ok: false, text: "Say what it posts first, then pick a video." }; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
+      var banks = state.posts && !state.posts.error ? bankList(state.posts) : [];
+      state.postFor = r.set;
+      state.bank = r.styles.filter(function (k) { return banks.some(function (b) { return b.id === k && b.ready > 0; }); })[0] || r.styles[0];
+      setArea("post", "ready");
+      return;
+    }
+    var id = state.facc;
+    if (t.hasAttribute("data-acfarm") && id) { var on = g("data-acfarm") === "on"; acSend("accounts/save", { id: id, farm: on }, "acfarm", on ? "✓ On the iPhone farm: it warms up for 7 days, then the phone posts for you." : "✓ Off the farm: it is posted by hand now."); return; }
+    if (t.hasAttribute("data-acrm")) { state.acRm = g("data-acrm"); state.fErr = null; farmPatch(); return; }
+    if (t.hasAttribute("data-acrmno")) { state.acRm = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-acrmyes")) { acSend("accounts/remove", { id: g("data-acrmyes") }, "acrm", "✓ Removed from HQ.", function () { state.facc = ""; state.faccData = null; }); return; }
+  });
+  document.addEventListener("input", function (ev) {
+    var t = ev.target;
+    if (t && t.getAttribute && t.getAttribute("data-acadd") === "handle" && state.addAcc) state.addAcc.handle = t.value;
+  });
+  document.addEventListener("change", function (ev) {
+    var t = ev.target, f = state.addAcc;
+    if (!t || !t.hasAttribute || !inFarm()) return;
+    if (t.hasAttribute("data-fsacc")) { state.fsAcc = t.value; farmPatch(); return; }
+    if (f && t.hasAttribute("data-acadd")) {
+      var k = t.getAttribute("data-acadd");
+      f[k] = t.type === "checkbox" ? !!t.checked : k === "perDay" ? Number(t.value) : t.value;
+      f.err = ""; farmPatch(); return;
+    }
+    if (f && t.hasAttribute("data-acaddpost")) { var key = t.getAttribute("data-acaddpost"); f.posts = (f.posts || []).filter(function (x) { return x !== key; }); if (t.checked) f.posts.push(key); return; }
+    var form = t.closest && t.closest("[data-acsetform]");
+    if (form) { state.acSet = readSetForm(form); if (t.getAttribute("data-acset") === "sameAs") farmPatch(); }
+  });
+  document.addEventListener("submit", function (ev) {
+    var f = ev.target;
+    if (!f || !f.hasAttribute || !inFarm()) return;
+    if (f.hasAttribute("data-acaddform")) {
+      ev.preventDefault();
+      var a = state.addAcc; if (!a || a.busy) return;
+      var h = normH(a.handle), bad = function (text) { a.busy = false; a.err = text; farmPatch(); };
+      if (h.length < 2) { bad("Type its @handle."); return; }
+      if (!a.sameAs && !(a.posts || []).length) { bad("Tick what it posts."); return; }
+      if (sample()) { bad("Sample: nothing is saved."); return; }
+      var body = { platform: a.platform, handle: h, sameAs: a.sameAs || "" };
+      if (!a.sameAs) body.posts = a.posts;
+      if (a.platform === "youtube") { if (a.perDay) body.perDay = a.perDay; }
+      else if (NEVER_FARM.indexOf(h) < 0) body.farm = a.farm !== false;
+      a.busy = true; a.err = ""; farmPatch();
+      post("accounts/save", body).then(function (res) {
+        if (!(res && res.s === 200 && res.j && res.j.ok)) { bad((res && res.j && res.j.error) || "Couldn't add it. Try again."); return; }
+        var acc = res.j.account || {};
+        state.addAcc = null;
+        state.fMsg = { ok: true, text: "✓ @" + h + " added. " + (a.platform === "youtube" ? "Laura posts there once she has confirmed the channel." : acc.onFarm ? "The iPhone farm warms it up for 7 days, then posts once a week." : "It is posted by hand.") };
+        farmPatch(); loadSetup(); loadFarm();
+      }, function () { bad("No connection. Try again."); });
+      return;
+    }
+    if (f.hasAttribute("data-acsetform")) {
+      ev.preventDefault();
+      var v = readSetForm(f), r = accRow(v.id);
+      if (!r) return;
+      if (!v.posts.length) { state.fErr = { id: "acset", text: "Tick what it posts." }; state.acSet = v; farmPatch(); return; }
+      /* joining other accounts' videos: it posts what they post, so its own ticks aren't sent */
+      var cur = r.sameAs.length ? r.sameAs[0].id : "", b = { id: v.id };
+      if (v.sameAs !== cur) b.sameAs = v.sameAs;
+      if (!(v.sameAs !== cur && v.sameAs)) b.posts = v.posts;
+      if (v.perDay != null) b.perDay = v.perDay;
+      if (v.notReady != null) b.notReady = v.notReady;
+      acSend("accounts/save", b, "acset", "✓ Saved.");
+    }
+  });
   window.HQEdits = { apply: applyTab, state: function () { return state; }, go: go,
     /* Make's rules, for the tests (tests/edits-make.test.mjs) */
     makeModel: makeModel, makeBody: makeBody, pick: pick, choose: choose, fromLast: fromLast, focusKey: focusKey,
@@ -4405,6 +4847,8 @@
     mcHtml: mcHtml, mcAgo: mcAgo,
     /* 8 Dec 2026 (Content · Accounts), for tests/edits-content-accounts.test.mjs */
     phonesHtml: phonesHtml, farmBodyHtml: farmBodyHtml, schedRowHtml: schedRowHtml, accountPageHtml: accountPageHtml, autoBtn: autoBtn,
+    /* 8 Dec 2026 (Accounts v2), for tests/hq-accounts-v2-page.test.mjs */
+    accountRows: accountRows, accRowHtml: accRowHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
     /* 8 Dec 2026 (Pamba round 2), for tests/edits-farm-pamba2-page.test.mjs */
     schedHtml: schedHtml, profileHtml: profileHtml, storyHtml: storyHtml, followHtml: followHtml, videosHtml: videosHtml, videosOf: videosOf, outlierOf: outlierOf, dailyHtml: dailyHtml, activityHtml: activityHtml, accCard: accCard, chipHtml: chipHtml, ytChip: ytChip, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,
     /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */

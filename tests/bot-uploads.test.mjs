@@ -359,7 +359,7 @@ test("round 2: posts a day not set says so in Accounts; the page draws each acco
   assert.equal(a.pages[YT.id].youtube.text, "Posts a day not set: Laura uploads nothing here until it is set (Edit)");
   assert.equal(a.pages[YT.id].youtube.notSet, true);
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /function upLines\(p\)/);
+  assert.match(js, /function upLines\(p, only\)/); /* 8 Dec 2026 (Accounts v2): intended, an account's page shows its own app's line */
   assert.match(js, /data-issuefix="/);
   assert.match(js, /post\("issues\/fix", \{ id: id \}\)/);
 });

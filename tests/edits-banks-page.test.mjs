@@ -57,18 +57,19 @@ const POSTS = () => clone(Sample.samplePosts(NOW));
 /* 7 Dec 2026 (Make rework): intended change. Ready counts every group's edits (10 + 2 + 1); the low-stock line is no
    longer drawn at the top of any area (Luke: "remove all the yellow warnings at the top (they already show on the
    card)"): a low group says "low" on its bank in Post › Ready and on its card in Make. */
-test("Post: Ready · Waiting · Done with their counts (overdue is a red dot on Waiting's number); no low-stock line at the top of any area", () => {
+/* 8 Dec 2026 (Accounts v2): intended, Post is the Library and its shelves read Ready · Going out · Posted (the keys stay) */
+test("Library: Ready · Going out · Posted with their counts (overdue is a red dot on Going out's number); no low-stock line at the top of any area", () => {
   const { P } = page();
   P.readyHtml(POSTS());
   P.trackingHtml(clone(Sample.sampleTracking(NOW)));
   P.state().sub = "post"; P.state().post = "ready";
   const top = P.topHtml();
-  assert.match(top, /<h1>Post<\/h1>/);
+  assert.match(top, /<h1>Library<\/h1>/);
   assert.deepEqual([...top.matchAll(/data-fpost="([a-z]+)"/g)].map((m) => m[1]), ["ready", "waiting", "done"]);
   assert.match(top, /data-fpost="ready" aria-selected="true">Ready <span class="fmcount fmb-neu">13<\/span>/, "10 movie + 2 Female power (English) + 1 Female power (Brazil)");
   const red = Sample.sampleTracking(NOW).counts.missing;
   assert.ok(red >= 2);
-  assert.match(top, new RegExp('data-fpost="waiting" aria-selected="false">Waiting <span class="fmcount fmb-neu fm-late" aria-label="7 waiting, ' + red + ' overdue">7</span>'));
+  assert.match(top, new RegExp('data-fpost="waiting" aria-selected="false">Going out <span class="fmcount fmb-neu fm-late" aria-label="7 waiting, ' + red + ' overdue">7</span>'));
   for (const [sub, post] of [["post", "ready"], ["review", "ready"], ["post", "waiting"], ["post", "done"], ["pages", "ready"], ["make", "ready"]]) {
     P.state().sub = sub; P.state().post = post;
     assert.doesNotMatch(P.topHtml(), /edlowline|running low/, sub + " " + post);
@@ -219,19 +220,21 @@ test("the page an edit is for: only live pages of its style's family (never anot
   assert.equal(P.pageFor(p, it), "", "two movie pages: pick one");
   const html = P.readyHtml(p);
   /* 7 Dec 2026 (Farm UI round 2): intended, up to four pages are buttons with their whole name; more stay a list */
-  /* 7 Dec 2026 (Accounts): intended, an account group's handles show small under its name (it goes to all of them) */
-  assert.match(html, /<p class="edfor">For<\/p><div class="fmpgpick" role="radiogroup" aria-label="Which account group"><button type="button" role="radio" aria-checked="false" class="fmpgp" data-ppick="[^"|]+\|pgsample01"><span>Sample Fan Page<\/span><small class="fmpgh2">TikTok @example_page · Instagram @example_page · YouTube @example_page<\/small><\/button><button type="button" role="radio" aria-checked="false" class="fmpgp" data-ppick="[^"|]+\|pgsample02"><span>Second Sample Page<\/span><small class="fmpgh2">TikTok @example_page_two · Instagram @example_page_two<\/small><\/button><\/div>/);
+  /* 8 Dec 2026 (Accounts v2): intended, the choice is the accounts themselves (the ones that post the same videos),
+     never a group's name */
+  assert.match(html, /<p class="edfor">Post to<\/p><div class="fmpgpick" role="radiogroup" aria-label="Which accounts"><button type="button" role="radio" aria-checked="false" class="fmpgp" data-ppick="[^"|]+\|pgsample01"><span>@example_page \(TikTok\) · @example_page \(Instagram\) · @example_page \(YouTube\)<\/span><\/button><button type="button" role="radio" aria-checked="false" class="fmpgp" data-ppick="[^"|]+\|pgsample02"><span>@example_page_two \(TikTok\) · @example_page_two \(Instagram\)<\/span><\/button><\/div>/);
+  assert.doesNotMatch(html, /Sample Fan Page|account group/, "no group name on a card");
   P.state().pick[it.id] = "pgsample02";
-  assert.match(P.readyHtml(p), new RegExp('aria-checked="true" class="fmpgp on" data-ppick="' + it.id + '\\|pgsample02"><span>Second Sample Page<'));
+  assert.match(P.readyHtml(p), new RegExp('aria-checked="true" class="fmpgp on" data-ppick="' + it.id + '\\|pgsample02"><span>@example_page_two \\(TikTok\\)'));
   const many = POSTS();
   for (let i = 3; i <= 5; i++) many.pages.push({ id: "pgsample0" + i, family: "movie", name: "Sample Page " + i, tiktok: "", instagram: "", runBy: "" });
-  assert.match(P.readyHtml(many), /<label class="edfor">For<select data-ppage="[^"]+"><option value="">Pick the account group<\/option><option value="pgsample01">Sample Fan Page<\/option>/);
+  assert.match(P.readyHtml(many), /<label class="edfor">Post to<select data-ppage="[^"]+"><option value="">Pick the accounts<\/option><option value="pgsample01">@example_page \(TikTok\) · @example_page \(Instagram\) · @example_page \(YouTube\)<\/option>/);
   assert.doesNotMatch(html, /Flow Sample Page/);
   const one = POSTS(); one.pages = one.pages.slice(0, 1);
   assert.equal(P.pageFor(one, it), "pgsample01");
-  assert.match(P.readyHtml(one), /<p class="edfor1">For <b>Sample Fan Page<\/b><small class="fmpgh2">TikTok @example_page · Instagram @example_page · YouTube @example_page<\/small><\/p>/);
+  assert.match(P.readyHtml(one), /<p class="edfor1">Post to <b>@example_page \(TikTok\) · @example_page \(Instagram\) · @example_page \(YouTube\)<\/b><\/p>/);
   const none = POSTS(); none.pages = [];
-  assert.match(P.readyHtml(none), /data-esub="pages">Add an account group for Movie edits first</);
+  assert.match(P.readyHtml(none), /data-farea="farm" data-acaddnew="1">Add an account for Movie edits first</);
   /* 7 Dec 2026 (Accounts): a group that handles several styles is offered for each; a page from before (no styles) for its family */
   assert.deepEqual(P.pagesFor(p, "stock").map((x) => x.name), ["Sample Fan Page", "Sample Bad Girl Page"]);
   assert.deepEqual(P.pagesFor({ pages: [{ id: "pgold", family: "lines", name: "Old" }] }, "lines").map((x) => x.name), ["Old"]);
@@ -313,7 +316,7 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   /* 6 Dec 2026: the sample is pinned to NOW but "ago" is worked out from the real clock, so hours turn into days */
   /* 7 Dec 2026 (Make rework): intended change, the tag is the group */
   /* 8 Dec 2026 (the bots' round 3): who took it, and when in São Paulo time */
-  assert.match(card, /<b class="edtag">Movie edits<\/b> Taken by Lilian · Second Sample Page · (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [A-Z][a-z]{2} \d\d:\d\d SP \(\d+ (h|days?) ago\)/);
+  assert.match(card, /<b class="edtag">Movie edits<\/b> Taken by Lilian · @example_page_two \(TikTok\) · @example_page_two \(Instagram\) · (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [A-Z][a-z]{2} \d\d:\d\d SP \(\d+ (h|days?) ago\)/);
   /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended change, "is it saved?" is a quiet question at the end, and
      Mark posted is the filled button */
   assert.match(card, /<p class="edsavedq">Is it saved on your phone\? <button type="button" class="fm-text" data-pyes="touchme__movie-dialogue__s940">Yes, it's saved</);
@@ -368,11 +371,11 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
   const t = clone(Sample.sampleTracking(NOW));
   const html = P.trackingHtml(t);
   /* 7 Dec 2026 (Accounts): intended, its YouTube too, and a group that handles two styles shows under each */
-  assert.match(html, /<h3>Sample Fan Page<\/h3><p class="dmeta">TikTok @example_page · Instagram @example_page · YouTube @example_page · run by Luke<\/p>/);
-  assert.equal((html.match(/<h3>Sample Fan Page<\/h3>/g) || []).length, 2, "under Movie edits and under Female power (English)");
+  assert.match(html, /<h3>@example_page \(TikTok\) · @example_page \(Instagram\) · @example_page \(YouTube\)<\/h3><p class="dmeta">run by Luke<\/p>/);
+  assert.equal((html.match(/<h3>@example_page \(TikTok\) · @example_page \(Instagram\) · @example_page \(YouTube\)<\/h3>/g) || []).length, 2, "under Movie edits and under Female power (English)");
   assert.match(html, /No bot checks YouTube yet: mark it posted by hand/);
   /* 5 Dec 2026 (warming up): the sample's second page has an Instagram still warming up (it had no Instagram) */
-  assert.match(html, /<h3>Second Sample Page<\/h3><p class="dmeta">TikTok @example_page_two · Instagram @example_page_two · Instagram not ready for posts yet · run by Lilian<\/p>/); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
+  assert.match(html, /<h3>@example_page_two \(TikTok\) · @example_page_two \(Instagram\)<\/h3><p class="dmeta">Instagram not ready for posts yet · run by Lilian<\/p>/); /* 8 Dec 2026 (Accounts v2): intended, headed by its accounts */ /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.match(html, /Old Sample Page <span class="edret">retired<\/span>[\s\S]*?No handle yet/);
   /* 6 Dec 2026 (Pages fix round, persona): intended, it says they are the bots */
   assert.match(html, /The bot Kevin checked TikTok today \d\d:\d\d: matched a video · The bot Steve checked Instagram (today \d\d:\d\d|yesterday): nothing posted/);
@@ -398,11 +401,11 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
 test("Posted: no page yet -> Pages; a page with no takes says so", () => {
   const { P } = page();
   /* 7 Dec 2026 (Accounts): intended new words */
-  assert.match(P.trackingHtml({ now: NOW, today: "2026-12-05", days: 30, pages: [], counts: {} }), /Add your first one in Accounts[\s\S]*data-esub="pages">Accounts</);
+  assert.match(P.trackingHtml({ now: NOW, today: "2026-12-05", days: 30, pages: [], counts: {} }), /Add your first one in Accounts[\s\S]*data-farea="farm">Accounts</); /* 8 Dec 2026 (Accounts v2): the account list */
   const one = { now: NOW, today: "2026-12-05", days: 30, counts: {}, pages: [{ id: "pgsample01", family: "movie", name: "Sample Fan Page", tiktok: "example_page", instagram: "", runBy: "Luke", retired: false, checks: { tiktok: null, instagram: null }, items: [] }] };
   const html = P.trackingHtml(one);
   assert.match(html, /No bot has checked TikTok yet/);
-  assert.match(html, /Nothing taken for this group in the last 30 days\./);
+  assert.match(html, /Nothing taken for these accounts in the last 30 days\./);
 });
 
 /* ---------- Set up ---------- */

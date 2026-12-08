@@ -127,6 +127,7 @@ import * as B from "../lib/banks.mjs";
 import * as D from "../lib/downloads.mjs";
 import * as M from "../lib/machine.mjs";
 import * as F from "../lib/farm.mjs";
+import * as AC from "../lib/accounts.mjs"; /* 8 Dec 2026 (Accounts v2): an account, not a group, is what a person adds and changes */
 import * as I from "../lib/ideas.mjs";
 import * as U from "../lib/uploads.mjs";
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
@@ -502,6 +503,10 @@ async function route(req, ctx) {
   if (sub === "presets" && req.method === "POST") { admin(); return json(200, { ok: true, preset: await B.savePreset(store(), now, await readBody(req)) }); }
   if (sub === "presets/retire" && req.method === "POST") { admin(); return json(200, { ok: true, preset: await B.retirePreset(store(), now, await readBody(req)) }); }
   if (sub === "pages" && req.method === "POST") { admin(); return json(200, { ok: true, page: await B.savePage(store(), now, await readBody(req)) }); }
+  /* 8 Dec 2026 (Accounts v2): add an account, change what it posts / which accounts post the same videos / posts a day,
+     or take it out. The page record underneath is made, changed or retired for the person (netlify/lib/accounts.mjs). */
+  if (sub === "accounts/save" && req.method === "POST") { admin(); return json(200, await AC.saveAccount(store(), now, await readBody(req))); }
+  if (sub === "accounts/remove" && req.method === "POST") { admin(); return json(200, await AC.removeAccount(store(), now, await readBody(req))); }
   if (sub === "pages/retire" && req.method === "POST") { admin(); return json(200, { ok: true, page: await B.retirePage(store(), now, await readBody(req)) }); }
   if (sub === "tracking" && req.method === "GET") { admin(); return json(200, await B.trackingView(store(), now, url.searchParams.get("days"))); }
   if (!ready) return json(503, { error: notReady.drive.why, ...notReady });
