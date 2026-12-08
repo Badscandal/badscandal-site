@@ -3666,6 +3666,8 @@
   /* the workspace answer landed (js/hq-workspaces.js): the list, the numbers, the team and the badges follow */
   function pagesPatch() {
     navBadges();
+    /* Accounts v2: the accounts tracked by hand join the list when the workspace answer lands */
+    if (state.sub === "farm" && !state.facc && !acTyping()) { var fb = $("fmFarmBody"); if (fb) fb.innerHTML = farmBodyHtml(); }
     if (state.sub !== "pages") return;
     var hd = $("fmPagesHead"); if (hd) hd.textContent = pagesHead();
     if (state.pf || state.af || state.rp || state.adding) { var n = $("fmFarmNums"); if (n) n.innerHTML = numbersHtml(); return; }
