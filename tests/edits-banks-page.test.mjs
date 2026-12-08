@@ -450,7 +450,7 @@ test("Going out is information only: three lights per video, red first, no butto
   const ig = goCardOf(html, "touchme__movie-dialogue__s941");
   assert.match(ig, /<li class="golight l-waiting"><i aria-hidden="true"><\/i><span class="gol"><b>TikTok<\/b> <small class="dmeta">@example_page<\/small><\/span><span class="got">Waiting/);
   assert.match(ig, /<li class="golight l-posted">[\s\S]*?<b>Instagram<\/b>[\s\S]*?Posted[\s\S]*?href="https:\/\/www\.instagram\.com\/reel\/EXAMPLE0001\/"/);
-  assert.match(ig, /<li class="golight l-none">[\s\S]*?<b>YouTube<\/b>[\s\S]*?Not going there/, "taken before the account had YouTube");
+  assert.match(ig, /<li class="golight l-none">[\s\S]*?<b>YouTube<\/b>[\s\S]*?Sent before this YouTube channel was ready/, "taken before the account had YouTube (8 Dec 2026: nobody turns YouTube off for one video, so it says why)");
   /* the sample's red held edits are Posted's red items (s943 posted on TikTok, red on Instagram; s945 and s946 nothing seen) */
   const red = goCardOf(html, "medaseubody__movie-dialogue__s945");
   assert.match(red, /class="wscard edtakenc gocard edredc/);

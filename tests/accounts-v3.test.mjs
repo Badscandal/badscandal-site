@@ -312,7 +312,8 @@ test("an account with no YouTube: Laura completes it once TikTok and Instagram a
   const r = await F.autopost(store, { name: "edit-a", accounts: [TT2] }, NOW, {}, rand);
   await F.captionAnswer(store, { item: r.items[0].id, caption: "A made-up caption" }, NOW);
   let l = await lightsOf(store, "edit-a");
-  assert.deepEqual([l.tiktok, l.instagram, l.youtube, l.t.lights[2].text], ["waiting", "none", "none", "No YouTube account"]);
+  /* 8 Dec 2026 (three accounts per niche): the missing YouTube channel is amber, and it never stops post_complete */
+  assert.deepEqual([l.tiktok, l.instagram, l.youtube, l.t.lights[2].text], ["waiting", "none", "missing", "No YouTube channel yet: add it in Accounts"]);
   await assert.rejects(U.postComplete(store, NOW, { bot: "Laura", edit: "edit-a" }), /Not complete yet: TikTok \(Scheduled\)/);
   await farmPosted(store, r.items[0], NOW + H, "https://www.tiktok.com/@made_up_second/video/2");
   assert.equal((await U.postComplete(store, NOW + 2 * H, { bot: "Laura", edit: "edit-a" })).saved, true);

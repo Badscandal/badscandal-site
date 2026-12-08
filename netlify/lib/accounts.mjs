@@ -163,3 +163,43 @@ export async function removeAccount(store, now, body) {
   if (farmAcc) await F.saveSettings(store, { account: id, enabled: false, page: "" }, now);
   return { ok: true, removed: id };
 }
+
+/* ---------- A niche is three accounts (8 Dec 2026, Luke: "we should have three acounts per niche youtube instagram
+   tiktok laura oversees youtube") ----------
+   A niche is one stored record: its TikTok and its Instagram (posted by the iPhone farm) and its YouTube channel
+   (posted by Laura). + Add account asks for all three handles at once; one or two may be left out for now, and the
+   niche then shows "Missing: add the YouTube channel" (and the like) in Accounts and on Home until it is added.
+   POST accounts/niche {tiktok, instagram, youtube, posts, farm?, perDay?, runBy?}
+     every handle is checked (and must be new to HQ) before anything is written; the first one makes the record, the
+     others join it (sameAs). A failure half way takes the new ones out again. */
+export const NICHE_APPS = ["tiktok", "instagram", "youtube"];
+export const missingOf = (page) => NICHE_APPS.filter((pl) => !(page && page[pl]));
+export async function saveNiche(store, now, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const handles = {};
+  for (const pl of NICHE_APPS) handles[pl] = B.cleanHandle(b[pl], pl);
+  const given = NICHE_APPS.filter((pl) => handles[pl]);
+  if (!given.length) fail("Type at least one @handle: its TikTok, its Instagram or its YouTube channel.");
+  if (!Array.isArray(b.posts) || !b.posts.length) fail("Pick what it posts.");
+  let pages;
+  try { pages = await B.readPagesStrict(store); } catch { fail("HQ couldn't read the accounts just now. Try again.", 503, "busy"); }
+  for (const pl of given) {
+    const cur = holderOf(pages, pl, handles[pl]);
+    if (cur) fail("@" + cur[pl] + " on " + label(pl) + " is already in HQ.", 409, "exists");
+  }
+  const perDay = cleanPerDay(b.perDay, "youtube");
+  const added = [];
+  try {
+    for (const pl of given) {
+      const one = { platform: pl, handle: handles[pl] };
+      if (!added.length) { one.posts = b.posts; if (b.runBy !== undefined) one.runBy = b.runBy; } else one.sameAs = added[0].id;
+      if (pl === "youtube" && perDay != null) one.perDay = perDay;
+      if (F.FARM_PLATFORMS.includes(pl) && !F.blocked(accId(pl, handles[pl])) && typeof b.farm === "boolean") one.farm = b.farm;
+      added.push((await saveAccount(store, now, one)).account);
+    }
+  } catch (e) {
+    for (const a of added.reverse()) { try { await removeAccount(store, now, { id: a.id }); } catch { /* said by the error that follows */ } }
+    throw e;
+  }
+  return { ok: true, set: added[0].set, accounts: added, missing: NICHE_APPS.filter((pl) => !handles[pl]) };
+}

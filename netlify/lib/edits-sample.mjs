@@ -130,8 +130,10 @@ const SAMPLE_PAGES = [
   { id: "pgsample02", family: "movie", name: "Second Sample Page", tiktok: "example_page_two", instagram: "example_page_two", warming: ["instagram"], runBy: "Lilian", retired: false },
   { id: "pgsample03", family: "movie", name: "Old Sample Page", tiktok: "", instagram: "", runBy: "Luke", retired: true },
   /* 7 Dec 2026 (Make rework): one page per group, so every bank has somewhere to go (made-up handles) */
-  { id: "pgsample04", family: "stock", name: "Sample Bad Girl Page", tiktok: "example_page_three", instagram: "", runBy: "Lilian", retired: false },
-  { id: "pgsample05", family: "lines", name: "Sample BR Page", tiktok: "", instagram: "example_page_four", runBy: "Luke", retired: false },
+  /* 8 Dec 2026 (three accounts per niche): these two are complete niches, so the sample shows complete niches and one
+     missing its YouTube channel (pgsample02) */
+  { id: "pgsample04", family: "stock", name: "Sample Bad Girl Page", tiktok: "example_page_three", instagram: "example_page_three", youtube: "example_page_three", runBy: "Lilian", retired: false },
+  { id: "pgsample05", family: "lines", name: "Sample BR Page", tiktok: "example_page_four", instagram: "example_page_four", youtube: "example_page_four", runBy: "Luke", retired: false },
 ];
 const stamp = (o) => ({ ...o, createdAt: "2026-12-01T12:00:00.000Z", updatedAt: "2026-12-01T12:00:00.000Z" });
 export const samplePresets = () => SAMPLE_PRESETS.map(stamp);

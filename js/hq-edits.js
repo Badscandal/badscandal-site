@@ -1764,7 +1764,7 @@
      was seen, then the download's steps or Download again / Saved? Yes or Undo / Put it back / Mark posted on <platform> */
   /* one light: posted (green), waiting (amber), problem (red), none (grey: not on that app, or not going there) */
   function lightHtml(x) {
-    var st = /^(posted|waiting|problem|none)$/.test(x.state) ? x.state : "waiting";
+    var st = /^(posted|waiting|problem|none|missing)$/.test(x.state) ? x.state : "waiting";
     var when = x.at ? (x.ahead ? whenWord(x.at) : dayWord(fDay(x.at)) + " " + fTime(x.at)) : "";
     var link = st === "posted" && /^https:\/\//.test(x.url || "") ? ' <a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">Open ↗</a>' : "";
     return '<li class="golight l-' + st + '"><i aria-hidden="true"></i><span class="gol"><b>' + esc(x.label) + "</b>" + (x.handle ? ' <small class="dmeta">@' + esc(x.handle) + "</small>" : "") + '</span><span class="got">' + esc(x.text || "") + (when ? " · " + esc(when) : "") +
@@ -1777,13 +1777,15 @@
     var pg = ((state.posts && state.posts.pages) || []).filter(function (x) { return x.id === it.page; })[0] || {};
     return PLATS.map(function (x) {
       var p = by[x[0]];
-      if (!p) return { platform: x[0], label: x[1], handle: pg[x[0]] || "", state: "none", text: !pg[x[0]] ? "No " + x[1] + " account" : (pg.warming || []).indexOf(x[0]) >= 0 ? "Not ready for posts yet" : "Not going there" };
+      /* 8 Dec 2026: every niche has a YouTube channel, so a niche without one is amber (it never stops Laura completing it) */
+      if (!p && !pg[x[0]] && x[0] === "youtube" && pg.id) return { platform: x[0], label: x[1], handle: "", state: "missing", text: "No YouTube channel yet: add it in Accounts" };
+      if (!p) return { platform: x[0], label: x[1], handle: pg[x[0]] || "", state: "none", text: !pg[x[0]] ? "No " + x[1] + " account" : (pg.warming || []).indexOf(x[0]) >= 0 ? "Not ready for posts yet" : x[0] === "youtube" ? "Sent before this YouTube channel was ready" : "Not going there" };
       return { platform: x[0], label: x[1], handle: pg[x[0]] || "", state: p.state === "posted" ? "posted" : p.state === "missing" ? "problem" : "waiting", text: p.state === "posted" ? "Posted" : p.state === "missing" ? "Nothing seen 48 hours after it was taken" : x[0] === "youtube" ? "Waiting for Laura" : "Waiting", url: p.url || "" };
     });
   }
   function takenCard(it) {
     var id = esc(it.id), lights = lightsOf(it), issues = Array.isArray(it.issues) ? it.issues : [];
-    var on = lights.filter(function (x) { return x.state !== "none"; });
+    var on = lights.filter(function (x) { return x.state !== "none" && x.state !== "missing"; });
     var bad = issues.length || on.some(function (x) { return x.state === "problem"; }), green = on.length && on.every(function (x) { return x.state === "posted"; }) && !issues.length;
     return '<article class="wscard edtakenc gocard' + (bad ? " edredc" : green ? " gogreen" : "") + (state.flash === it.id ? " fmflash" : "") + '" id="go-' + id + '"><p class="edline"><b>' + esc(it.title || songTitle(it.song) || "") + "</b></p>" +
       '<p class="dmeta">' + styleTag(it.presetName) + esc([takenFor(it), it.takenAt ? "sent " + dayWord(fDay(it.takenAt)) + " " + fTime(it.takenAt) + " (" + ago(it.takenAt) + ")" : "", it.by ? "by " + it.by : ""].filter(Boolean).join(" · ")) + "</p>" +
@@ -2689,10 +2691,31 @@
   }
   function perDaySel(attr, v) { var h = "<select " + attr + ">"; for (var i = 0; i <= 10; i++) h += '<option value="' + i + '"' + (i === (Number(v) || 0) ? " selected" : "") + ">" + (i ? i : "Not set") + "</option>"; return h + "</select>"; }
   /* + Add account: the app, its @handle, what it posts, and (optional) the account whose videos it also posts */
+  /* + Add account opens a new niche: its three handles at once (one may be left out for now; the niche then shows
+     what is missing). "Add one account" is the single form below (an app, its handle, Numbers only). */
+  function addNicheHtml() {
+    var f = state.addAcc, hs = f.handles || {}, never = function (h) { return NEVER_FARM.indexOf(normH(h)) >= 0; };
+    var h = '<form class="wscard acadd" data-acaddform="1" novalidate aria-label="Add a niche"><h2 class="t-lbl">Add a niche</h2>' +
+      '<p class="dmeta edsmall">A niche is three accounts that post the same videos: TikTok and Instagram (the iPhone farm posts them) and YouTube (Laura posts it). Leave one empty if it doesn\'t exist yet: the niche shows it as missing until you add it.</p>';
+    h += AV_PL.map(function (x) {
+      return '<label class="fmfld">' + esc(x[1]) + (x[0] === "youtube" ? " channel" : "") + '<span class="fmat">@<input type="text" id="acAddH-' + x[0] + '" data-acaddh="' + x[0] + '" maxlength="31" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" value="' + esc(hs[x[0]] || "") + '" placeholder="' + (x[0] === "youtube" ? "the_channel" : "the_account") + '"></span></label>';
+    }).join("");
+    h += '<p class="fmfldl">What it posts</p>' + famChecks("data-acaddpost", f.posts || [], false);
+    var farmable = ["tiktok", "instagram"].filter(function (pl) { return hs[pl] && !never(hs[pl]); });
+    if (["tiktok", "instagram"].some(function (pl) { return hs[pl] && never(hs[pl]); })) h += '<p class="ednote">A main account is never put on the iPhone farm. It is listed as posted by hand.</p>';
+    if (farmable.length || !(hs.tiktok || hs.instagram)) h += '<label class="fmswitch"><input type="checkbox" data-acadd="farm"' + (f.farm !== false ? " checked" : "") + "> <span><b>Run TikTok and Instagram on the iPhone farm</b><small class=\"dmeta\">They warm up for 7 days, then post once a week. Untick to post them by hand.</small></span></label>";
+    h += '<label class="fmfld">YouTube videos a day ' + perDaySel('data-acadd="perDay"', f.perDay) + '</label><p class="dmeta edsmall">Laura posts on YouTube. She starts once she has confirmed she can get into the channel.</p>';
+    if (f.err) h += '<p class="ednote edwarn" role="alert">' + esc(f.err) + "</p>";
+    return h + '<div class="edacts"><button type="submit" class="edok"' + (f.busy ? " disabled" : "") + ">" + (f.busy ? "Adding…" : "Add the niche") + '</button><button type="button" class="copybtn" data-acaddx="1">Cancel</button></div>' +
+      '<p class="edsmall"><button type="button" class="fm-text" data-acaddone="1">Add one account on its own, or one HQ only keeps numbers for</button></p></form>';
+  }
   function addAccHtml() {
+    if (state.addAcc && state.addAcc.niche) return addNicheHtml();
     var f = state.addAcc, pl = f.platform, ch = sameChoices(pl, ""), pick = ch.filter(function (c) { return c.value === f.sameAs; })[0];
     var never = NEVER_FARM.indexOf(normH(f.handle)) >= 0;
     var h = '<form class="wscard acadd" data-acaddform="1" novalidate aria-label="Add an account"><h2 class="t-lbl">Add an account</h2>';
+    var forN = f.forSet ? nicheList((state.setup && state.setup.pages) || []).filter(function (n) { return n.id === f.forSet; })[0] : null;
+    if (forN) h += '<p class="acfornote">For the niche <b>' + esc(forN.name) + "</b>: " + esc(forN.missing.map(function (m) { return "Missing: " + (MISS_WORD[m] || m); }).join(" · ")) + ".</p>";
     h += '<div class="fmseg" role="radiogroup" aria-label="App">' + AV_PL.map(function (x) { return '<button type="button" role="radio" aria-checked="' + (x[0] === pl) + '" aria-selected="' + (x[0] === pl) + '" data-acaddpl="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>";
     h += '<label class="fmfld">Its @handle<span class="fmat">@<input type="text" id="acAddHandle" data-acadd="handle" maxlength="31" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" value="' + esc(f.handle || "") + '" placeholder="the_account"></span></label>';
     /* Accounts v3: an account HQ only keeps numbers for (it was Track only in the old view) */
@@ -2711,6 +2734,46 @@
     if (f.err) h += '<p class="ednote edwarn" role="alert">' + esc(f.err) + "</p>";
     return h + '<div class="edacts"><button type="submit" class="edok"' + (f.busy ? " disabled" : "") + ">" + (f.busy ? "Adding…" : "Add account") + '</button><button type="button" class="copybtn" data-acaddx="1">Cancel</button></div></form>';
   }
+  /* ---- a niche is three accounts (8 Dec 2026, Luke: "we should have three acounts per niche youtube instagram tiktok
+     laura oversees youtube"): its TikTok and Instagram, posted by the iPhone farm, and its YouTube channel, posted by
+     Laura. A niche is one stored record; it is named by what it posts (the record's own name is never shown), with its
+     first handle added when two niches post the same. A missing app is an amber line with a button into + Add account. */
+  var MISS_WORD = { tiktok: "add the TikTok account", instagram: "add the Instagram account", youtube: "add the YouTube channel" };
+  function postsWord(p) { return stylesOfPg(p).map(famWord).filter(Boolean).join(", ") || "What it posts isn't set"; }
+  function nicheName(p, pages) {
+    var w = postsWord(p), twin = (pages || []).some(function (o) { return o && !o.retired && o.id !== p.id && AV_PL.some(function (x) { return o[x[0]]; }) && postsWord(o) === w; });
+    var first = AV_PL.filter(function (x) { return p[x[0]]; })[0];
+    return twin && first ? w + " · @" + p[first[0]] : w;
+  }
+  /* pure (exported for the tests): every live niche with a handle, its name and the apps it is missing, in app order */
+  function nicheList(pages) {
+    return (pages || []).filter(function (p) { return p && !p.retired && AV_PL.some(function (x) { return p[x[0]]; }); }).map(function (p) {
+      return { id: p.id, page: p, name: nicheName(p, pages), missing: AV_PL.filter(function (x) { return !p[x[0]]; }).map(function (x) { return x[0]; }) };
+    });
+  }
+  function missHtml(n, pl) {
+    var app = (AV_PL.filter(function (x) { return x[0] === pl; })[0] || [pl, pl])[1];
+    return '<div class="acmiss t-warn" role="note"><span class="acname"><i class="acapp pl-' + esc(pl) + '">' + esc(app) + '</i></span><span class="acmisst">Missing: ' + esc(MISS_WORD[pl] || "add it") + "</span>" +
+      '<div class="acacts"><button type="button" class="copybtn" data-acaddfor="' + esc(n.id + "|" + pl) + '" aria-label="Add the ' + esc(app) + " account for " + esc(n.name) + '">Add it</button></div></div>';
+  }
+  function nicheHtml(n, rows) {
+    var mine = AV_PL.map(function (x) { return [x[0], rows.filter(function (r) { return r.set === n.id && r.platform === x[0]; })[0] || null]; });
+    var have = mine.filter(function (m) { return m[1]; }).length;
+    return '<section class="acniche' + (n.missing.length ? " acniche-miss" : "") + '" aria-label="' + esc("Niche: " + n.name) + '"><h3 class="acnichet"><b>' + esc(n.name) + '</b><small class="dmeta">' +
+      (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" +
+      mine.map(function (m) { return m[1] ? accRowHtml(m[1]) : missHtml(n, m[0]); }).join("") + "</section>";
+  }
+  function nichesHtml(rows, pages) {
+    var ns = nicheList(pages), ids = {}, rank = { bad: 0, warn: 1, ok: 2, neu: 3 };
+    ns.forEach(function (n) {
+      ids[n.id] = 1;
+      n.rank = rows.filter(function (r) { return r.set === n.id; }).reduce(function (k, r) { return Math.min(k, rank[r.tone] != null ? rank[r.tone] : 3); }, n.missing.length ? 1 : 3);
+    });
+    ns = ns.map(function (n, i) { n.i = i; return n; }).sort(function (a, b) { return a.rank - b.rank || a.i - b.i; });
+    var rest = rows.filter(function (r) { return !r.set || !ids[r.set]; });
+    return ns.map(function (n) { return nicheHtml(n, rows); }).join("") +
+      (rest.length ? '<section class="acniche acother" aria-label="Other accounts"><h3 class="acnichet"><b>Other accounts</b><small class="dmeta">not in a niche</small></h3>' + rest.map(accRowHtml).join("") + "</section>" : "");
+  }
   function accountsListHtml(f) {
     var rows = allRows(), tab = state.alTab || "all", su = state.setup;
     var shown = tab === "all" ? rows : rows.filter(function (r) { return r.platform === tab; });
@@ -2720,9 +2783,10 @@
     }).join("") + "</div>";
     var h = farmLight(f) + farmMsgHtml();
     h += state.addAcc ? addAccHtml() : '<div class="achead">' + chips + '<span class="acheadbtns"><button type="button" class="copybtn" data-acview="activity">Activity</button><button type="button" class="sendbtn acaddbtn" data-acaddopen="1">+ Add account</button></span></div>';
+    if (!state.addAcc && tab === "all" && rows.length) h += '<p class="dmeta acnichenote">Each niche is three accounts: TikTok and Instagram posted by the iPhone farm, YouTube posted by Laura.</p>';
     if (su && su.error) h += '<p class="ednote edwarn">' + esc(su.error) + "</p>";
     if (!rows.length) h += '<div class="wscard"><p>' + (su ? "No account yet. Add your first TikTok, Instagram or YouTube account." : "Loading the accounts…") + "</p></div>";
-    else h += '<div class="aclist">' + (state.addAcc ? "" : '<p class="achdr" aria-hidden="true"><span>Account</span><span>Status</span><span>Run by</span><span>Next</span></p>') + shown.map(accRowHtml).join("") + "</div>";
+    else h += '<div class="aclist">' + (state.addAcc ? "" : '<p class="achdr" aria-hidden="true"><span>Account</span><span>Status</span><span>Run by</span><span>Next</span></p>') + (tab === "all" ? nichesHtml(rows, su && !su.error ? su.pages : []) : shown.map(accRowHtml).join("")) + "</div>";
     return h + videosHtml(f) + '<p class="ednote edsmall">YouTube stays with Laura. The farm never runs @badscandal or @badscandalfanedits.</p>';
   }
   /* ---- one account's page: header and the things done on the phone, then Overview · Schedule · Activity · Settings ---- */
@@ -2828,6 +2892,13 @@
     var out = [], f = state.farm && !state.farm.error ? state.farm : null, now = (f && f.now) || Date.now(), rows = allRows();
     var add = function (tone, text, go) { out.push({ tone: tone, text: text, go: go }); };
     rows.forEach(function (r) { if (r.needs) add(r.tone === "bad" ? "bad" : "warn", "@" + r.handle + " (" + r.app + "): " + r.needs, 'data-fmacc="' + esc(r.id) + '"'); });
+    /* 8 Dec 2026: a niche is three accounts; each one it lacks is said, with the button into + Add account */
+    var su0 = state.setup && !state.setup.error ? state.setup : null;
+    nicheList(su0 ? su0.pages : []).forEach(function (n) {
+      n.missing.forEach(function (pl) {
+        add("warn", n.name + (pl === "youtube" ? ": no YouTube channel yet, Laura can't post it" : ": no " + (pl === "tiktok" ? "TikTok" : "Instagram") + " account yet, the phones can't post it"), 'data-acaddfor="' + esc(n.id + "|" + pl) + '"');
+      });
+    });
     if (f) {
       if (!f.online && (f.accounts || []).length) add("bad", f.lastSync ? "The iPhone farm hasn't checked in since " + mcAgo(f.lastSync, now) + "." : "The iPhone farm hasn't checked in yet.", 'data-farea="phones"');
       var failed = (f.schedule || []).filter(function (x) { return x.kind === "post" && (x.status === "failed" || x.status === "not_visible") && (x.at || 0) > now - 3 * 86400000; });
@@ -4589,7 +4660,7 @@
     return { id: form.getAttribute("data-acsetform"), posts: posts, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null, runBy: rb ? String(rb.value || "").replace(/\s+/g, " ").trim() : undefined };   /* no box (8 Dec 2026): left out, the saved name stays */
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-acaddopen],[data-acaddnew],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
+    var t = ev.target.closest && ev.target.closest("[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
     /* Home's lines land on the right tab (the area or the account was opened by the handlers above) */
@@ -4616,15 +4687,33 @@
       });
       return;
     }
+    /* 8 Dec 2026 (three accounts per niche): + Add account opens a new niche (its three handles); a niche's "Missing"
+       button (in Accounts or on Home) opens the single form for that niche and app, joined to the niche's accounts */
     if (t.hasAttribute("data-acaddopen") || t.hasAttribute("data-acaddnew")) {
-      state.addAcc = { platform: "tiktok", handle: "", posts: [], sameAs: "", farm: true, perDay: 0, err: "", busy: false };
-      state.facc = ""; state.faccData = null; state.fMsg = null;
+      state.addAcc = { niche: true, handles: {}, platform: "tiktok", handle: "", posts: [], sameAs: "", farm: true, perDay: 0, err: "", busy: false };
+      state.facc = ""; state.faccData = null; state.fMsg = null; state.fview = "";
       if (state.sub !== "farm") setArea("farm"); else farmPatch();
-      var hi = $("acAddHandle"); if (hi && hi.focus) hi.focus();
+      var hi = $("acAddH-tiktok"); if (hi && hi.focus) hi.focus();
+      return;
+    }
+    if (t.hasAttribute("data-acaddfor")) {
+      var fp = String(g("data-acaddfor") || "").split("|"), su1 = state.setup && !state.setup.error ? state.setup : null;
+      var npg = ((su1 && su1.pages) || []).filter(function (x) { return x && x.id === fp[0] && !x.retired; })[0];
+      var mate = npg ? AV_PL.filter(function (x) { return npg[x[0]] && x[0] !== fp[1]; })[0] : null;
+      state.addAcc = { platform: AV_PL.some(function (x) { return x[0] === fp[1]; }) ? fp[1] : "youtube", handle: "", posts: [], sameAs: mate ? aid(mate[0], npg[mate[0]]) : "", forSet: npg ? npg.id : "", farm: true, perDay: 0, err: "", busy: false };
+      state.facc = ""; state.faccData = null; state.fMsg = null; state.fview = "";
+      if (state.sub !== "farm") setArea("farm"); else farmPatch();
+      try { window.scrollTo(0, 0); } catch (e) {}
+      var hf = $("acAddHandle"); if (hf && hf.focus) hf.focus();
+      return;
+    }
+    if (t.hasAttribute("data-acaddone")) {
+      state.addAcc = { platform: "tiktok", handle: "", posts: (state.addAcc && state.addAcc.posts) || [], sameAs: "", farm: true, perDay: 0, err: "", busy: false };
+      farmPatch(); var h1 = $("acAddHandle"); if (h1 && h1.focus) h1.focus();
       return;
     }
     if (t.hasAttribute("data-acaddx")) { state.addAcc = null; farmPatch(); return; }
-    if (t.hasAttribute("data-acaddpl")) { if (state.addAcc) { state.addAcc.platform = g("data-acaddpl"); state.addAcc.sameAs = ""; state.addAcc.err = ""; } farmPatch(); return; }
+    if (t.hasAttribute("data-acaddpl")) { if (state.addAcc) { state.addAcc.platform = g("data-acaddpl"); state.addAcc.sameAs = ""; state.addAcc.forSet = ""; state.addAcc.err = ""; } farmPatch(); return; }
     if (t.hasAttribute("data-alpl")) { state.alTab = g("data-alpl"); farmPatch(); return; }
     if (t.hasAttribute("data-actab")) { state.acTab = g("data-actab"); state.fErr = null; state.acRm = ""; farmPatch(); return; }
     if (t.hasAttribute("data-acpost")) {
@@ -4646,6 +4735,7 @@
   document.addEventListener("input", function (ev) {
     var t = ev.target;
     if (t && t.getAttribute && t.getAttribute("data-acadd") === "handle" && state.addAcc) state.addAcc.handle = t.value;
+    if (t && t.getAttribute && t.getAttribute("data-acaddh") && state.addAcc && state.addAcc.niche) { state.addAcc.handles = state.addAcc.handles || {}; state.addAcc.handles[t.getAttribute("data-acaddh")] = t.value; }
     /* Accounts v3: a tracked account's details are kept as they are typed */
     if (t && t.hasAttribute && t.hasAttribute("data-actr")) {
       var tf = t.closest && t.closest("[data-actrackform]"), tid = tf ? tf.getAttribute("data-actrackform") : "";
@@ -4687,6 +4777,25 @@
       ev.preventDefault();
       var a = state.addAcc; if (!a || a.busy) return;
       var h = normH(a.handle), bad = function (text) { a.busy = false; a.err = text; farmPatch(); };
+      if (a.niche) {
+        var nb = { posts: a.posts || [] }, got = [];
+        AV_PL.forEach(function (x) { var v = normH((a.handles || {})[x[0]]); nb[x[0]] = v; if (v) got.push(x); });
+        if (!got.length) { bad("Type at least one @handle: its TikTok, its Instagram or its YouTube channel."); return; }
+        if (got.some(function (x) { return nb[x[0]].length < 2; })) { bad("A handle is 2 to 30 characters."); return; }
+        if (!nb.posts.length) { bad("Tick what it posts."); return; }
+        if (sample()) { bad("Sample: nothing is saved."); return; }
+        if (nb.youtube && a.perDay) nb.perDay = a.perDay;
+        nb.farm = a.farm !== false;
+        a.busy = true; a.err = ""; farmPatch();
+        post("accounts/niche", nb).then(function (res) {
+          if (!(res && res.s === 200 && res.j && res.j.ok)) { bad((res && res.j && res.j.error) || "Couldn't add it. Try again."); return; }
+          var miss = (res.j.missing || []).map(function (m) { return m === "youtube" ? "the YouTube channel" : m === "tiktok" ? "the TikTok account" : "the Instagram account"; });
+          state.addAcc = null;
+          state.fMsg = { ok: true, text: "✓ Niche added: " + got.map(function (x) { return "@" + nb[x[0]] + " (" + x[1] + ")"; }).join(", ") + "." + (miss.length ? " Still missing: " + miss.join(" and ") + "." : "") };
+          farmPatch(); loadSetup(); loadFarm();
+        }, function () { bad("No connection. Try again."); });
+        return;
+      }
       if (h.length < 2) { bad("Type its @handle."); return; }
       if (a.track) {
         if (sample()) { bad("Sample: nothing is saved."); return; }
@@ -4793,7 +4902,7 @@
     schedAccounts: schedAccounts, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
     inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
-    accountRows: accountRows, accRowHtml: accRowHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
+    accountRows: accountRows, accRowHtml: accRowHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
     /* 8 Dec 2026 (Pamba round 2), for tests/edits-farm-pamba2-page.test.mjs */
     schedHtml: schedHtml, profileHtml: profileHtml, storyHtml: storyHtml, followHtml: followHtml, videosHtml: videosHtml, videosOf: videosOf, outlierOf: outlierOf, dailyHtml: dailyHtml, activityHtml: activityHtml, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,
     /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */
