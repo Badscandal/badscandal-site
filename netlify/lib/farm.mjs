@@ -548,7 +548,7 @@ function schedRows(all, now) {
     captionBy: p.captionBy || "", captionError: p.captionError || "", frozen: !captionEditable(p, now), ranAt: p.ranAt || 0,
     postUrl: p.postUrl || "", note: p.note || "", stats: p.stats || null, verified: p.verified || "", hq: true,
     /* Pamba round 2: the post's options, when it went out, an archive / delete from the phone */
-    postedAt: p.postedAt || 0, coverSec: p.coverSec == null ? null : p.coverSec, firstComment: p.firstComment || "", dayOnly: !!p.dayOnly,
+    postedAt: p.postedAt || 0, coverSec: p.coverSec == null ? null : p.coverSec, firstComment: p.firstComment || "", dayOnly: !!p.dayOnly, postNow: p.postNow || null,
     removal: p.removal || null, removed: p.removed || "" });
   for (const x of all.stories || []) rows.push({ id: x.id, account: x.account, platform: String(x.account).split(":")[0], kind: "story", at: x.at || 0, day: x.at ? dayOf(x.at, tz) : "", status: x.status,
     fileType: x.type, seconds: x.seconds || 0, ranAt: x.ranAt || 0, note: x.note || "", postUrl: x.postUrl || "", frozen: !!(x.at && x.at - now < FREEZE_MS), hq: true });
@@ -715,6 +715,41 @@ export async function cancel(store, body, now, by) {
 /* POST farm/move {item, day | at}: HQ is the scheduler (contract §0). A post moves to an exact time (inside a window, not
    after 23:40, 30 min from the phone's other posts, the pace that day) or to a day (HQ picks a free minute on it).
    A farm item (a warm session) moves to a time. */
+/* POST farm/postnow {item} (8 Dec 2026, Luke: "make it post now on Instagram and TikTok"): the edit's waiting posts on
+   both apps go now, outside the windows and the 30-minute spacing: TikTok first (in 2 minutes), Instagram 8 minutes
+   after it on the same phone (the phone does one at a time, so it really goes once TikTok is done). Posting now means
+   the person says the account is ready: an account still warming gets its warm-up set to 0 days. The phone still posts
+   in the app like a person (contract §0); a caption still being written goes as soon as it is there. */
+export async function postNow(store, body, now, by) {
+  const b = body && typeof body === "object" ? body : {};
+  const id = okItem(b.item);
+  const all = await readAll(store);
+  const tz = all.settings.timezone;
+  const hq = all.posts.find((p) => p.id === id);
+  if (!hq || hq.kind === "story") fail("Only a post can go now.", 404);
+  if (!WAITING.includes(hq.status)) fail("Only a waiting post can go now.", 409, "final");
+  const group = all.posts.filter((p) => p.edit === hq.edit && p.kind !== "story" && WAITING.includes(p.status))
+    .sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform));
+  const times = {};
+  let t = now + 2 * 60000;
+  for (const p of group) { times[p.id] = t; t += 8 * 60000; }
+  const warmIds = group.map((p) => p.account).filter((acc) => { const st = accStatus(all.state, acc); return !(st && st.status === "posting"); });
+  if (warmIds.length) {
+    await changeSettings(store, (doc) => {
+      for (const a of doc.accounts) if (warmIds.includes(a.id)) a.warming = cleanWarming({ ...a.warming, daysNeeded: 0 }, a.warming);
+    });
+  }
+  await mutate(store, POSTS, { items: [] }, (doc) => {
+    const items = list(doc);
+    for (const it of items) {
+      if (!times[it.id] || !WAITING.includes(it.status)) continue;
+      it.at = times[it.id]; it.day = dayOf(it.at, tz); it.dayOnly = false; it.postNow = { by: by || "", at: now }; it.updatedAt = now;
+    }
+    return { replace: { items } };
+  });
+  for (const p of group) await command(store, { type: "move", item: p.id, at: times[p.id] }, now);
+  return { ok: true, items: group.map((p) => ({ item: p.id, platform: p.platform, at: times[p.id] })), warmedUp: warmIds };
+}
 export async function move(store, body, now, rand) {
   const b = body && typeof body === "object" ? body : {};
   const id = okItem(b.item);

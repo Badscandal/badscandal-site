@@ -78,7 +78,7 @@
                   caption} | {item, error} (409 "gone" once it isn't waiting) · the poll's answer gains captions: [...]
      Luke:        GET farm/overview · GET farm/account?id= · GET farm/shot/<id> · POST farm/settings {account, warming?,
                   posting?, enabled?, page?, phone?} · farm/settings/global {timezone?, windows?} · farm/cancel {item} ·
-                  farm/move {item, day[, time] | at} · farm/retry {item} · farm/pause|resume {account} · farm/caption {item,
+                  farm/move {item, day[, time] | at} · farm/postnow {item} · farm/retry {item} · farm/pause|resume {account} · farm/caption {item,
                   caption} · farm/caption/new {item} · farm/autopost {name, page, day?, coverSec?, firstComment?} (Content ›
                   Ready: rings the doorbell)
    Pamba round 2 (8 Dec 2026; contract "§ Pamba round 2"; Luke: "ok build all that now just no the ai avatar or comments"):
@@ -410,6 +410,7 @@ async function route(req, ctx) {
       if (sub === "farm/settings/global") return json(200, await F.saveGlobal(store(), b));
       if (sub === "farm/cancel") return json(200, await F.cancel(store(), b, now, me.name));
       if (sub === "farm/move") return json(200, await F.move(store(), b, now));
+      if (sub === "farm/postnow") return json(200, await F.postNow(store(), b, now, me.name));
       if (sub === "farm/retry") return json(200, await F.retry(store(), b, now));
       if (sub === "farm/pause") return json(200, await F.pause(store(), b, now, true));
       if (sub === "farm/resume") return json(200, await F.pause(store(), b, now, false));
