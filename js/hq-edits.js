@@ -2211,6 +2211,7 @@
       '<p class="ednote edsmall">YouTube stays with Laura. The farm never runs @badscandal or @badscandalfanedits.</p>';
   }
   function chip(t, on) { return '<span class="fmchip">' + esc(t) + (on ? ' <button type="button" class="fmchipx" aria-label="Remove ' + esc(t) + '" data-fmterm="' + esc(t) + '">×</button>' : "") + "</span>"; }
+  function wsel(name, v, lo, hi) { return sel(name, v, lo, hi).replace('data-fmset="', 'data-fmwset="'); }
   function sel(name, v, lo, hi) { var h = '<select data-fmset="' + name + '">'; for (var i = lo; i <= hi; i++) h += '<option value="' + i + '"' + (i === v ? " selected" : "") + ">" + i + "</option>"; return h + "</select>"; }
   function accountPageHtml(d) {
     var back = '<button type="button" class="fm-text" data-fmaccback="1">‹ All farm accounts</button>';
@@ -2221,6 +2222,9 @@
     h += '<div class="fmrow"><span><b>Warming</b> <span class="fmpill ' + (w.on ? "s-ok" : "") + '">' + (w.on ? "On" : "Off") + "</span>" +
       (warm ? " · day " + esc(a.warmDay || 0) + " of " + esc(w.daysNeeded) : " · done") + (a.nextSession ? " · next session " + esc(fTime(a.nextSession)) : "") + "</span>" +
       '<button type="button" class="copybtn" data-fmwarm="' + (w.on ? "off" : "on") + '">' + (w.on ? "Turn warming off" : "Turn warming on") + "</button></div>";
+    /* 8 Dec 2026 (Luke: "this account is already warmed"): skip the warm-up, or set how many days it needs */
+    h += '<div class="fmrow fmpace"><b>Warm-up</b><label>Days before posting ' + wsel("daysNeeded", w.daysNeeded, 0, 14) + "</label>" +
+      (warm ? '<button type="button" class="copybtn" data-fmwarmed="1">Already warmed: start posting</button>' : "") + "</div>";
     h += '<p class="dmeta">' + esc(w.sessionsPerDay) + " sessions a day, " + esc(w.minMinutes) + "–" + esc(w.maxMinutes) + " minutes each. Likes from day " + esc(w.likesFromDay) + ". Follows " + (w.followOn ? "on" : "off") + ".</p>";
     h += '<div class="fmrow"><span><b>Search while warming</b></span><button type="button" class="copybtn" data-fmsearch="' + (w.searchOn ? "off" : "on") + '">' + (w.searchOn ? "On · turn off" : "Off · turn on") + "</button></div>";
     h += '<p class="fmchips">' + (w.searchTerms || []).map(function (t) { return chip(t, true); }).join("") + '</p><form class="fmaddterm" data-fmaddterm="1"><input type="text" maxlength="40" placeholder="Add a search term" aria-label="Add a search term" id="fmTermIn"><button type="submit" class="copybtn">Add</button></form>';
@@ -2361,7 +2365,7 @@
     fAct("farm/settings", body, "", "✓ Saved. The farm picks it up within a minute.");
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmauto]");
+    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmauto]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
     if (t.hasAttribute("data-fmacc")) { state.facc = g("data-fmacc"); state.faccData = null; state.fMsg = null; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
@@ -2379,6 +2383,7 @@
     if (t.hasAttribute("data-fmcapnew")) { fAct("farm/caption/new", { item: g("data-fmcapnew") }, g("data-fmcapnew"), "✓ Claude is writing a new caption."); return; }
     var a = state.faccData && state.faccData.account;
     if (t.hasAttribute("data-fmwarm") && a) { fSettings({ warming: { on: g("data-fmwarm") === "on" } }); return; }
+    if (t.hasAttribute("data-fmwarmed") && a) { fSettings({ warming: { daysNeeded: 0 } }); return; }
     if (t.hasAttribute("data-fmsearch") && a) { fSettings({ warming: { searchOn: g("data-fmsearch") === "on" } }); return; }
     if (t.hasAttribute("data-fmterm") && a) { var rest = (a.warming.searchTerms || []).filter(function (x) { return x !== g("data-fmterm"); }); fSettings({ warming: { searchTerms: rest } }); return; }
     if (t.hasAttribute("data-fmpause") && a) { fAct("farm/" + g("data-fmpause"), { account: a.id }, "", g("data-fmpause") === "pause" ? "✓ Paused: nothing new is posted on it." : "✓ Resumed."); return; }
@@ -2399,7 +2404,9 @@
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
-    if (!t || !t.hasAttribute || !t.hasAttribute("data-fmset") || !inFarm()) return;
+    if (!t || !t.hasAttribute || !inFarm()) return;
+    if (t.hasAttribute("data-fmwset")) { var w = {}; w[t.getAttribute("data-fmwset")] = Number(t.value); fSettings({ warming: w }); return; }
+    if (!t.hasAttribute("data-fmset")) return;
     var o = {}; o[t.getAttribute("data-fmset")] = Number(t.value);
     fSettings({ posting: o });
   });

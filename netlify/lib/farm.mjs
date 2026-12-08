@@ -545,12 +545,22 @@ export async function move(store, body, now, rand) {
     const n = all.posts.filter((p) => p.account === hq.account && p.id !== id && counted(p) && dayOfItem(p, tz) === day).length;
     if (!cap) fail(accLabel(hq.account) + " can't post on " + day + " yet: it is still warming up, or posting is off.", 409, "pace");
     if (n >= cap) fail(day + " already has " + n + (n === 1 ? " post" : " posts") + " for " + accLabel(hq.account) + ": the limit that day is " + cap + ".", 409, "pace");
+    /* 8 Dec 2026: TikTok always goes first: an edit's Instagram post never before its TikTok post */
+    const rank = (pl) => FARM_PLATFORMS.indexOf(pl);
+    const pair = all.posts.find((p) => p.id !== id && p.edit === hq.edit && counted(p) && p.at && rank(p.platform) !== rank(hq.platform));
+    const orderOk = (t) => {
+      if (pair && (rank(hq.platform) > rank(pair.platform) ? t <= pair.at : t >= pair.at)) {
+        fail("TikTok always posts first: " + (rank(hq.platform) > rank(pair.platform) ? "move the Instagram post to after the TikTok one (" : "move the TikTok post to before the Instagram one (") + hmOf(pair.at, tz) + " on " + dayOf(pair.at, tz) + ").", 409, "order");
+      }
+    };
     if (at) {
+      orderOk(at);
       if (hmOf(at, tz) > LAST_HM) fail("Nothing posts after 23:40.", 409, "late");
       if (!slotOk(at, acc, all.settings.accounts, all.posts, all.settings.windows, tz, now, id)) fail("That time is outside the posting windows, or within 30 minutes of another post on the same phone.", 409, "slot");
     } else {
       at = pickAt(day, acc, all.settings.accounts, all.posts, all.settings.windows, tz, now, id, rand);
       if (!at) fail("No free minute left on " + day + " for that phone.", 409, "slot");
+      orderOk(at);
     }
     await mutate(store, POSTS, { items: [] }, (doc) => {
       const items = list(doc), it = items.find((x) => x.id === id);
@@ -620,11 +630,15 @@ export async function autopost(store, body, now, titles, rand) {
   const rec = await store.get("post/" + name + ".json", { type: "json" }).catch(() => null);
   if (!rec) fail("That edit isn't in Ready to post any more.", 409, "gone");
   const items = all.posts.slice(), made = [];
+  /* 8 Dec 2026 (Luke: "the post should always go to TikTok first"): accs is in FARM_PLATFORMS order (TikTok, then
+     Instagram), and every later platform's time is picked after the earlier ones' (pickAt keeps 30 min on one phone) */
+  let after = now;
   for (const a of accs) {
-    const slot = nextSlot(a, accStatus(all.state, a.id), items, all.settings, now, null, rand);
+    const slot = nextSlot(a, accStatus(all.state, a.id), items, all.settings, after, null, rand);
     if (!slot) continue;
     const it = { id: newId("s", now, rand), account: a.id, platform: a.platform, page, edit: name, day: slot.day, at: slot.at, caption: "", status: "needs_caption", createdAt: now, by: BY };
     items.push(it); made.push(it);
+    after = Math.max(after, slot.at + 60000);
   }
   if (!made.length) fail("No day fits in the next 90 days: posting may be off for this group.", 409, "pace");
   if (!(rec.state === "taken" || rec.state === "confirming") || !rec.taken || rec.taken.page !== page) {
