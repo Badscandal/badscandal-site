@@ -14,6 +14,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as F from "../netlify/lib/farm.mjs";
+import * as U from "../netlify/lib/uploads.mjs";
 import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
 import { makeSession } from "../netlify/lib/session.mjs";
 import { handleEdits } from "../netlify/functions/edits.mjs";
@@ -63,7 +64,7 @@ test("settings: the two first accounts are seeded in their group, blocked handle
   const store = await farmStore();
   const s = await F.readSettings(store);
   assert.deepEqual(s.accounts.map((a) => [a.id, a.page]), [[TT, PAGE.id], [IG, PAGE.id]]);
-  assert.equal(s.timezone, "America/Sao_Paulo");
+  assert.equal(s.timezone, "Europe/Dublin");
   assert.deepEqual(s.accounts[0].warming.searchTerms, F.SEARCH_DEFAULT);
   assert.equal(s.accounts[0].warming.minMinutes, 6);
   assert.equal(s.accounts[0].posting.perDayFirst10, 1);
@@ -100,7 +101,7 @@ test("autopost: taken for the group, one item per account at an exact time, need
   for (const it of r.items) {
     assert.equal(it.status, "needs_caption");
     assert.ok(it.at > NOW + 15 * MIN);
-    const hm = F.hmOf(it.at, "America/Sao_Paulo");
+    const hm = F.hmOf(it.at, "Europe/Dublin");
     assert.ok(F.WINDOWS_DEFAULT.some((w) => hm >= w[0] && hm <= w[1]) && hm <= "23:40", hm);
   }
   assert.ok(Math.abs(r.items[0].at - r.items[1].at) >= F.SPACING_MS, "30 min apart on one phone");
@@ -193,9 +194,9 @@ test("move, retry, pause; cancel refuses a post in progress", async () => {
   const day2 = F.addDays(a.day, 1);
   const tooClose = b.at + 10 * MIN;
   await assert.rejects(F.move(store, { item: a.id, at: tooClose }, NOW), /30 minutes|windows/);
-  await assert.rejects(F.move(store, { item: a.id, at: F.zonedMs(day2, "23:50", "America/Sao_Paulo") }, NOW), /23:40/);
+  await assert.rejects(F.move(store, { item: a.id, at: F.zonedMs(day2, "23:50", "Europe/Dublin") }, NOW), /23:40/);
   const mv0 = await F.move(store, { item: a.id, day: day2, time: "09:15" }, NOW);
-  assert.equal(F.hmOf(mv0.at, "America/Sao_Paulo"), "09:15", "a farm wall-clock time");
+  assert.equal(F.hmOf(mv0.at, "Europe/Dublin"), "09:15", "a farm wall-clock time");
   const mv = await F.move(store, { item: a.id, day: day2 }, NOW, rand);
   assert.equal(mv.day, day2);
   await assert.rejects(F.move(store, { item: b.id, day: "2020-01-01" }, NOW), /over/);
@@ -294,4 +295,50 @@ test("TikTok first: autopost always puts Instagram after TikTok, on one phone or
   const tt = r.items.find((x) => x.platform === "tiktok"), ig = r.items.find((x) => x.platform === "instagram");
   await assert.rejects(F.move(store, { item: ig.id, at: tt.at - 40 * MIN }, NOW, rand), /TikTok always posts first/);
   await assert.rejects(F.move(store, { item: tt.id, at: ig.at + 40 * MIN }, NOW, rand), /TikTok always posts first/);
+});
+
+/* 8 Dec 2026 (Luke): Irish time; new accounts post once a week after the warm-up week */
+test("Ireland: old São Paulo settings move to Europe/Dublin once; the person's later choice stays", async () => {
+  const store = await farmStore();
+  await store.setJSON(F.SETTINGS, { ...F.seed([PAGE]), timezone: "America/Sao_Paulo", tzMoved: undefined });
+  assert.equal((await F.readSettings(store)).timezone, "Europe/Dublin");
+  await F.saveGlobal(store, { timezone: "America/Sao_Paulo" });
+  assert.equal((await F.readSettings(store)).timezone, "America/Sao_Paulo", "chosen after the move: kept");
+  assert.equal(F.defaultPosting().everyDays, 7);
+  assert.equal(F.defaultWarming().daysNeeded, 7);
+  assert.equal(F.defaultWarming().likesFromDay, 3, "no likes or saves on days 1-2");
+});
+
+test("once a week: the next edit goes at least 7 days after the last post; everyDays 1 is the per-day pace", async () => {
+  seq = 42;
+  const store = await farmStore();
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  const r1 = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  const r2 = await F.autopost(store, { name: "edit-b", page: PAGE.id }, NOW, {}, rand);
+  for (const pl of ["tiktok", "instagram"]) {
+    const a = r1.items.find((x) => x.platform === pl), b = r2.items.find((x) => x.platform === pl);
+    assert.ok(F.daysBetween(a.day, b.day) >= 7, pl + ": " + a.day + " then " + b.day);
+  }
+  const tt2 = r2.items.find((x) => x.platform === "tiktok");
+  await assert.rejects(F.move(store, { item: tt2.id, day: F.addDays(r1.items[0].day, 2) }, NOW, rand), /once every 7 days/);
+  await F.saveSettings(store, { account: TT, posting: { everyDays: 1 } }, NOW);
+  const r3 = await F.autopost(store, { name: "edit-c", page: PAGE.id }, NOW, {}, rand);
+  const tt3 = r3.items.find((x) => x.platform === "tiktok");
+  assert.ok(F.daysBetween(r1.items[0].day, tt3.day) < 7, "daily pace again: " + tt3.day);
+});
+
+/* 8 Dec 2026 (Luke): "Laura posts the same videos to YouTube": an edit autoposted for the phones waits in Laura's
+   upload_queue for the group's YouTube channel, and stays held until YouTube has it too */
+test("Laura: an autoposted edit is in her YouTube queue for the same group", async () => {
+  const page = { ...PAGE, youtube: "example-yt", freq: { youtube: 1 }, warming: [], access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "example-yt" } } };
+  const store = await farmStore({ pages: [page] });
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  const q = await U.uploadQueue(store, NOW, { bot: "Laura", secret: "made-up-admin-key-for-tests" });
+  const g = q.groups.find((x) => x.page === PAGE.id);
+  assert.ok(g, "the group is in Laura's queue");
+  assert.deepEqual(g.waiting_for_you.map((x) => x.edit), ["edit-a"]);
+  assert.match(g.waiting_for_you[0].download, /hq-get\.html#edit-a\./);
 });
