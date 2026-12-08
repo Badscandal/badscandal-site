@@ -206,12 +206,44 @@ async function editFacts(store, rec, presets, titles) {
   };
 }
 
+/* 8 Dec 2026 (Luke: "she sees what was uploaded ... she will also handle the movie edit the way the tiktok and instagram
+   did it, her job is youtube"): what the iPhone farm did with this edit for this account group: per app its state, when,
+   the caption it used and the post's link. YouTube comes last: while TikTok or Instagram still has it waiting, she waits. */
+const FARM_POSTS = "farm/posts.json";
+const FARM_OPEN = ["needs_caption", "scheduled", "in_progress", "being_fixed"];
+const FARM_DONE = ["posted", "verified"];
+async function readFarmPosts(store) {
+  const d = await store.get(FARM_POSTS, { type: "json" }).catch(() => null);
+  return Array.isArray(d && d.items) ? d.items : [];
+}
+export function farmFacts(posts, edit, pageId) {
+  const mine = posts.filter((p) => p && p.edit === edit && (!p.page || p.page === pageId) && p.status !== "cancelled");
+  if (!mine.length) return null;
+  const apps = {};
+  for (const pl of ["tiktok", "instagram"]) {
+    const p = mine.filter((x) => (x.platform || String(x.account || "").split(":")[0]) === pl).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+    if (!p) continue;
+    const when = Number(p.ranAt || p.at || 0);
+    apps[pl] = { account: "@" + String(p.account || "").split(":").slice(1).join(":"), state: FARM_DONE.includes(p.status) ? "posted" : FARM_OPEN.includes(p.status) ? "waiting" : p.status,
+      ...(when ? { at: dayWords(spDay(when)) + " " + hm(when) } : {}), ...(p.caption ? { caption: String(p.caption) } : {}), ...(p.postUrl ? { link: p.postUrl } : {}) };
+  }
+  if (!Object.keys(apps).length) return null;
+  const waiting = Object.entries(apps).filter(([, a]) => a.state === "waiting").map(([pl]) => L(pl));
+  const caption = (apps.tiktok && apps.tiktok.caption) || (apps.instagram && apps.instagram.caption) || "";
+  return {
+    farm: apps,
+    ...(caption ? { caption_used: caption } : {}),
+    youtube_after: waiting.length ? "wait: " + waiting.join(" and ") + " still " + (waiting.length > 1 ? "have" : "has") + " it waiting. YouTube goes last: upload it on a later check, after they are up."
+      : "TikTok and Instagram are up: upload it now.",
+  };
+}
+
 /* upload_queue: what to upload now */
 export async function uploadQueue(store, now, { bot, platform, secret, titles = {} }) {
   const pl = uploadPlatform(bot, platform, NOTHING_READ);
   await noteCheck(store, pl, now).catch(() => {});
-  const [pages, presets, recs, uploads, reserved, issues, checked] = await Promise.all([B.readPages(store), B.readPresets(store), held(store), readUploads(store, monthsAround(now)),
-    readReserved(store), readIssues(store), readPageChecks(store)]);
+  const [pages, presets, recs, uploads, reserved, issues, checked, farmPosts] = await Promise.all([B.readPages(store), B.readPresets(store), held(store), readUploads(store, monthsAround(now)),
+    readReserved(store), readIssues(store), readPageChecks(store), readFarmPosts(store)]);
   const expired = await expireTakes(store, now, recs, uploads);
   for (const n of expired) delete reserved[n];
   const holding = recs.filter((r) => HELD.includes(r.state) && r.taken);
@@ -233,7 +265,8 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     for (const r of waiting) {
       const res = reserved[r.name];
       const mine = BOT_NAMES.includes(r.taken.by);
-      items.push({ ...(await editFacts(store, r, presets, titles)), taken: dayWords(spDay(Number(r.taken.at))) + " " + hm(Number(r.taken.at)), taken_by: r.taken.by,
+      const ff = farmFacts(farmPosts, r.name, page.id);
+      items.push({ ...(await editFacts(store, r, presets, titles)), ...(ff || {}), taken: dayWords(spDay(Number(r.taken.at))) + " " + hm(Number(r.taken.at)), taken_by: r.taken.by,
         ...(res && res.page === page.id ? { slot: res.slot, slot_day: dayWords(res.day) } : {}),
         ...(mine ? { goes_back: "goes back in its bank at " + hm(Number(r.taken.at) + TAKE_HOURS * 3600000) + " unless you confirm it (upload_done)" } : {}),
         download: fileLink(secret, r.name, now), file_name: r.fileName || "" });
@@ -260,7 +293,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
   const short = shortages({ pages, recs, uploads, seen, presets, now }).filter((s) => s.platform === pl);
   const answer = { today, now_sao_paulo: spStamp(now), platform: pl, check_times_sao_paulo: CHECK_TIMES, groups, warming: skipped, not_enough: short.map((s) => s.text), needs_channel: needs,
     ...(expired.length ? { went_back: expired.length + " edit" + (expired.length === 1 ? "" : "s") + " taken more than " + TAKE_HOURS + " hours ago without upload_done went back in their bank: " + expired.join(", ") } : {}),
-    how: "Check this " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " São Paulo). For each account group: first every edit in waiting_for_you (oldest first): open its download link in your browser (it saves the video), upload it in " + L(pl) + " Studio to that group's channel as a Short, write a caption from the video (song, film, on-screen text, in its language; never copy the on-screen text word for word as the only line), set it public at its slot (slot, else the next open time in slots_sao_paulo; today, else tomorrow), then call upload_done with result uploaded, the Short's link and goes_live. Then, while open_slots today or tomorrow is above 0 and approved_in_bank is above 0, call upload_take for that group (it reserves the next open slot; next_in_bank shows what comes) and do the same; the download link comes with the take. A take you don't confirm within " + TAKE_HOURS + " hours goes back in its bank by itself; can't post it: upload_done result released. Couldn't upload: upload_done result failed with what happened. A problem with the account (lost access, a verify or code prompt, a captcha, rate limited, a warning): report_issue. A group with paused: upload nothing there. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the group's own channel. needs_channel: account groups whose channel you haven't confirmed: their genres stay locked in Review until you call channel_access." };
+    how: "Check this " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " São Paulo). For each account group: first every edit in waiting_for_you (oldest first): open its download link in your browser (it saves the video), upload it in " + L(pl) + " Studio to that group's channel as a Short, write a caption from the video (song, film, on-screen text, in its language; never copy the on-screen text word for word as the only line; an edit the iPhone farm posted shows farm (TikTok and Instagram: state, time, caption, link) and caption_used: start from caption_used so the three apps tell the same story, with a YouTube title from its first line, under 100 characters, and #shorts in the description; youtube_after says wait while TikTok or Instagram still has it waiting, since YouTube always goes last), set it public at its slot (slot, else the next open time in slots_sao_paulo; today, else tomorrow), then call upload_done with result uploaded, the Short's link and goes_live. Then, while open_slots today or tomorrow is above 0 and approved_in_bank is above 0, call upload_take for that group (it reserves the next open slot; next_in_bank shows what comes) and do the same; the download link comes with the take. A take you don't confirm within " + TAKE_HOURS + " hours goes back in its bank by itself; can't post it: upload_done result released. Couldn't upload: upload_done result failed with what happened. A problem with the account (lost access, a verify or code prompt, a captcha, rate limited, a warning): report_issue. A group with paused: upload nothing there. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the group's own channel. needs_channel: account groups whose channel you haven't confirmed: their genres stay locked in Review until you call channel_access." };
   if (!groups.length && !skipped.length) answer.note = "No account group has a confirmed " + L(pl) + " channel yet: see needs_channel.";
   return answer;
 }
