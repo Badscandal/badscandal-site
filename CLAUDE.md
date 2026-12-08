@@ -2951,3 +2951,48 @@ own version from the `hq-lib.js?v=` url and, when HQ comes back on screen and af
 page reloads the next time it comes back on screen (at once if it has just come back and nothing is being typed).
 Never in the sample. Tests: `tests/hq-auto-update.test.mjs`.
 
+## HQ v3: Liquid Glass (8 Dec 2026, branch `hq-glass`, NOT merged: Luke reviews the PR first)
+
+Luke: "use fable to improve the UI innovate on it make it nice … with our modern look, and a liquid glass design we
+can make the app very nice to look at, its very basic". Reference: copyhaste.app (near-black with a dot grid, a
+floating glass pill header, huge tight headings, big rounded panels on grainy orange/cream/teal gradients, a white
+pill button) plus Apple's Liquid Glass. **Only /hq changes.** Every id, class, address and behaviour is as it was.
+
+* **The look is ONE layer again**, in hq.html between `/* ==== HQ v3: Liquid Glass (8 Dec 2026) ==== */` and
+  `/* ==== end HQ v3 ==== */`: after MOTION B, before the phone's 16px field rule (still the LAST rule). The
+  "HQ v2" layer and everything above it is history; restyle in v3. Its opening comment is the design system.
+* **Tokens (dark / light, both set in the layer; `tests/hq-glass.test.mjs` checks each has both):**
+  canvas `--ink #060708` / `#F1EFEA` with a 22px dot grid on `html` (it scrolls) and a fixed grainy aurora in
+  `body::before` (ember, cream, teal: `--au-1..4`, `--grain`). **The accent is the text colour** (`--accent #F6F5F1`
+  on dark, `#101113` on light; `--accent-ink` the reverse), so the main button is a crisp white pill (ink in light)
+  and "where you are" is a brighter piece of glass (`--lens`), not a colour. Colour means something or is not there:
+  `--red` needs you, `--amber`/`--warn` waiting, `--ok` done, `--spot` Spotify taps. The periwinkle is gone.
+  Glass: `--glass` (panel: blur + hairline `--glass-line` + bright top edge `--glass-edge` + `--sheen`),
+  `--glass-2` (a tile inside a panel, never a second blur), `--chrome` (floats: header, bar / rail, sheets, Search),
+  `--fill-1/2` (controls), `--fld-bg` (fields). Radii 28 / 20 / 18 / 14, pills 999. Space 4 8 12 16 24 32 48.
+  Type: **Geist + Geist Mono** (the Google Fonts link in the head; Figtree and DM Mono are gone), a tab's title
+  44px (64px from 900px) weight 800 at -.045em, labels mono caps 13px, nothing under 13px.
+* **Shell:** the header is a floating pill, clear at the very top and glass once the page moves
+  (`body.hq-scrolled`, set by js/hq-shell.js `onScroll`; it still slides away on the phone, `body.hdr-hide`).
+  Phone: two rows (wordmark + Search, Sources, Refresh; then the workspaces as one segmented control with the date
+  range beside it; `.hdr-tools{display:contents}` + `order`), "Sources OK" is its green dot only (the words are
+  kept for screen readers; a problem still shows its words). The bar (phone and 900 to 1179px) and the rail
+  (1180px+) are the same floating glass; what scrolls under the bar fades into the canvas (`#shell::after`).
+* **Glass columns:** Home's follower cards (`.hstats`), Pages' five figures (`.pg .kpis`) and Team's three counts
+  (`.teamsum`) are each ONE panel with hairlines between the figures (the group is the glass, its tiles are clear).
+  No `overflow:hidden` on the two with charts: a chart's reader pill rises above its tile.
+* **Home's headline** (`header.pulse`) is the one bright panel: ink on the aurora, the same in both schemes. The
+  **login** card sits on the same grainy aurora "stage" (`.login::before`).
+* **The pointer's light (a mouse only):** js/hq-shell.js gives the panel under the pointer `--mx` / `--my` and the
+  class `lit` (one measure a frame); the layer draws a soft highlight there. Cards that are links lift 2px on hover.
+* **Fixed on the way (was live on main):** the full-screen viewer's four `.rc{position:absolute;inset:0…}` rules
+  (8 Dec) also matched the Songs cards (`article.relcard.rc`), so every "Coming up" card was lifted out of the page
+  and laid over its top. They are `.reel-chrome .rc` now. The release sheet's step names no longer wrap one word a
+  line when the state is long (`.d-steps li` columns). 13px / 44px floors where older layers fell short (Team's dot
+  names, Profiles' thumbs, Pages' switches and filters), and no sideways scroll at 320px.
+* Fallbacks: no `backdrop-filter`, or reduced transparency = the same panels near-solid.
+  `<meta name="theme-color">` is `#060708` (dark) / `#F1EFEA` (light).
+* **Not changed:** the native apps' own launch background and offline page (HQ-App), the full-screen Reels / TikTok
+  viewer (it draws those apps, in their own type), badscandal.com (its brand rules stand).
+* Seeing it: `tests/hq-glass.test.mjs` (7 tests). Reviewed on a local copy with sample data, phone 390px light and
+  dark, 1024px, 1440px.
