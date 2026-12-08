@@ -633,12 +633,15 @@ test("the Farm has four areas on its own bar: Review, Post (Ready · Waiting · 
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   /* 7 Dec 2026 (Accounts): intended, Luke: "the pages section change that to accounts" (the key stays "pages") */
-  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Post"\], \["make", "Make"\], \["pages", "Accounts"\]\];/);
+  /* 8 Dec 2026 (Content · Accounts): intended. Accounts is its own tab; its areas are the groups ("pages", now called
+     Groups) and Phones; the bar shows Review · Post · Make under Content (hq.html's CSS hides the other half) */
+  /* 8 Dec 2026 (the Pamba build): intended. Accounts gains Farm (the accounts the iPhones run) and Schedule */
+  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Post"\], \["make", "Make"\], \["pages", "Groups"\], \["farm", "Farm"\], \["sched", "Schedule"\], \["phones", "Phones"\]\];/);
   assert.doesNotMatch(js, /function stylesHtml|function styleFormHtml|fmStylesDot/, "the Styles area and its form are gone");
   assert.match(js, /var POSTS3 = \[\["ready", "Ready"\], \["waiting", "Waiting"\], \["done", "Done"\]\];/);
   assert.match(js, /How it's learning/);
   assert.doesNotMatch(js, /function stockHtml/);
-  assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["review", "post", "make", "pages"]);
+  assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["review", "post", "make", "pages", "farm", "sched", "phones"]);
   assert.doesNotMatch(html, /fmStylesDot/);
   assert.match(html, /<nav class="nav fmnav" id="farmNav"/);
   assert.match(html, /body\.ws-farm #farmNav\{display:flex\}/);

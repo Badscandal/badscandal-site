@@ -69,6 +69,24 @@
                   link; rings the doorbell) · POST downloads/stop {id} · POST downloads/clear {id}
      Worker key:  POST downloads/pull {app, v, have:[ids], status:[{id, state, progress, down, up, peers, seeds, eta,
                   size, name, note}]} -> {ok, add:[{id, link, name}], stop:[ids], pollMs, now} (MagnetDown on the Mac)
+   The iPhone farm (8 Dec 2026, netlify/lib/farm.mjs; contract farm-link/FARM-HQ-CONTRACT.md on the Mac mini; Luke: "the
+   account section should have a similar build to pamba like warmings scheduled, posts scheduled, ability to cancel etc,
+   data on the posts"). HQ is the scheduler (it picks every post's exact time) and Claude writes each caption in HQ:
+     Worker key:  POST farm/sync {phones, accounts, schedule, activity, posts, acks, log} -> {ok, settings, commands, posts
+                  (only captioned ones, with their current at + caption + file)} · POST farm/shot {id, account, at, jpeg}
+                  · GET farm/file/<edit>/part/<i> (only while a post item waits for it) · POST captions/answer {item,
+                  caption} | {item, error} (409 "gone" once it isn't waiting) · the poll's answer gains captions: [...]
+     Luke:        GET farm/overview · GET farm/account?id= · GET farm/shot/<id> · POST farm/settings {account, warming?,
+                  posting?, enabled?, page?, phone?} · farm/settings/global {timezone?, windows?} · farm/cancel {item} ·
+                  farm/move {item, day[, time] | at} · farm/retry {item} · farm/pause|resume {account} · farm/caption {item,
+                  caption} · farm/caption/new {item} · farm/autopost {name, page} (Content › Ready: rings the doorbell)
+   Mac mini log (8 Dec 2026, netlify/lib/machine.mjs; Luke: "if it powercuts ... it turns back on itself ... and it
+   stores a log to the HQ app"). No Drive needed:
+     Worker key:  POST machine/log {events: [{id, at, kind boot|check|watchdog|note, level ok|yellow|red, text, cause?,
+                  services? {name: ok|down}, disk?}]} (<= 50 a call; bad ones dropped, ids seen before skipped; events: []
+                  is a heartbeat) -> {ok, saved}. Keeps the newest 300, none older than 60 days, + machine/last.json
+     Luke:        GET machine -> {events (newest first, <= 100), last {at, services, disk, lastBoot}, online (heard
+                  from in the last 20 minutes)}
    Make rework (7 Dec 2026; the Make rework contract). Groups instead of saved styles: every edit is filed under Movie
    edits, Female power (English) or Female power (Brazil) by its renderer style (netlify/lib/edits.mjs GROUPS; banks.mjs groupOf):
      POST jobs no longer needs a preset: the new Make sends {vibe, look|editStyle+styles, song, couple, n, lang, model}
@@ -100,6 +118,8 @@ import * as Sample from "../lib/edits-sample.mjs";
 import * as P from "../lib/posts.mjs";
 import * as B from "../lib/banks.mjs";
 import * as D from "../lib/downloads.mjs";
+import * as M from "../lib/machine.mjs";
+import * as F from "../lib/farm.mjs";
 import * as I from "../lib/ideas.mjs";
 import * as U from "../lib/uploads.mjs";
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
@@ -137,9 +157,9 @@ async function readBytes(req) {
   return b;
 }
 
-async function readBody(req) {
+async function readBody(req, max = 64 * 1024) {
   const t = await req.text();
-  if (t.length > 64 * 1024) throw new E.EditsError("Too large.", 413);
+  if (t.length > max) throw new E.EditsError("Too large.", 413);
   try { return JSON.parse(t || "{}"); } catch { throw new E.EditsError("That wasn't JSON."); }
 }
 
@@ -193,7 +213,8 @@ async function route(req, ctx) {
   };
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
-  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "ideas/answer" || sub === "gp-preview") {
+  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
+      sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub === "captions/answer") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
@@ -202,6 +223,8 @@ async function route(req, ctx) {
       const r = await E.poll(store(), await readBody(req), now, { mode });
       /* 7 Dec 2026 (Make rework): caption ideas waiting for the Mac (an ideas read that fails never fails the poll) */
       r.ideas = await I.waitingIdeas(store(), now).catch(() => []);
+      /* 8 Dec 2026 (farm contract §0): autopost captions Claude writes on the Mac (a read that fails never fails the poll) */
+      r.captions = await F.waitingCaptions(store(), now).catch(() => []);
       tidyLater();
       return json(200, r);
     }
@@ -214,7 +237,33 @@ async function route(req, ctx) {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       return json(200, await I.answerIdeas(store(), await readBody(req), now));
     }
+    /* 8 Dec 2026 (the iPhone farm, netlify/lib/farm.mjs; farm-link/FARM-HQ-CONTRACT.md): farm-link reports and is told
+       what to do; a screenshot; an autopost video's pieces (only while a post item waits for it); Claude's captions */
+    if (sub === "farm/sync") {
+      if (req.method !== "POST") return json(405, { error: "Use POST" });
+      return json(200, await F.sync(store(), await readBody(req, 2 * 1024 * 1024), now));
+    }
+    if (sub === "farm/shot") {
+      if (req.method !== "POST") return json(405, { error: "Use POST" });
+      return json(200, await F.putShot(store(), await readBody(req, 400 * 1024), now));
+    }
+    if (sub === "captions/answer") {
+      if (req.method !== "POST") return json(405, { error: "Use POST" });
+      return json(200, await F.captionAnswer(store(), await readBody(req), now));
+    }
+    const ff = /^farm\/file\/([A-Za-z0-9][A-Za-z0-9_.-]{0,119})\/part\/(\d{1,3})$/.exec(sub);
+    if (sub.startsWith("farm/file/")) {
+      if (req.method !== "GET") return json(405, { error: "Use GET" });
+      const bytes = ff ? await F.filePart(store(), ff[1], ff[2]) : null;
+      if (!bytes) return json(404, { error: "Not found" });
+      return new Response(bytes, { status: 200, headers: { "Content-Type": "application/octet-stream", "Content-Length": String(bytes.length), ...NO_STORE } });
+    }
     /* Downloads: MagnetDown asks for new links and reports its progress (it can't add, stop or clear one) */
+    /* 8 Dec 2026: the Mac mini's own log (start-ups and why, the service check, the watchdog's restarts) */
+    if (sub === "machine/log") {
+      if (req.method !== "POST") return json(405, { error: "Use POST" });
+      return json(200, await M.log(store(), await readBody(req), now));
+    }
     if (sub === "downloads/pull") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       return json(200, await D.pull(store(), await readBody(req), now));
@@ -283,6 +332,9 @@ async function route(req, ctx) {
     if (sub === "scores") return json(200, { sample: true, ...Sample.sampleScores() });
     if (sub === "posts") return json(200, { sample: true, ...Sample.samplePosts(now), me: me.name });
     if (sub === "downloads") return json(200, D.sampleList(now));
+    if (sub === "machine") return json(200, M.sample(now)); /* 8 Dec 2026: a made-up start after a power cut */
+    if (sub === "farm/overview") return json(200, F.sample(now)); /* 8 Dec 2026: a made-up farm */
+    if (sub === "farm/account") return json(200, F.sampleAccount(now, url.searchParams.get("id")));
     if (sub === "ideas") return json(200, I.sampleIdeas(url.searchParams.get("family"), now)); /* 7 Dec 2026: made-up lines */
     if (sub === "gp-previews") return json(200, { previews: {} }); /* 8 Dec 2026: the sample's drawn tiles are sharp already */
     return json(404, { error: "Not found" });
@@ -305,6 +357,32 @@ async function route(req, ctx) {
     return send({ drive: { ok: true }, cloud, songs, jobs, ...(await extra()), ...options() });
   }
   if (sub === "downloads" && req.method === "GET") return json(200, await D.list(store(), now));
+  if (sub === "machine" && req.method === "GET") return json(200, await M.view(store(), now)); /* 8 Dec 2026 */
+  /* 8 Dec 2026 (Accounts › the iPhone farm, netlify/lib/farm.mjs): what the phones do, the schedule, a person's actions */
+  if (sub.startsWith("farm/")) {
+    const fs = /^farm\/shot\/([A-Za-z0-9_-]{6,40})$/.exec(sub);
+    if (fs && req.method === "GET") {
+      const bytes = await F.shot(store(), fs[1]);
+      if (!bytes) return json(404, { error: "Not found" });
+      return new Response(bytes, { status: 200, headers: { "Content-Type": "image/jpeg", "Content-Length": String(bytes.length), "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex, nofollow" } });
+    }
+    if (sub === "farm/overview" && req.method === "GET") return json(200, await F.overview(store(), now));
+    if (sub === "farm/account" && req.method === "GET") return json(200, await F.account(store(), url.searchParams.get("id"), now));
+    if (req.method === "POST") {
+      const b = await readBody(req);
+      if (sub === "farm/settings") return json(200, await F.saveSettings(store(), b, now));
+      if (sub === "farm/settings/global") return json(200, await F.saveGlobal(store(), b));
+      if (sub === "farm/cancel") return json(200, await F.cancel(store(), b, now, me.name));
+      if (sub === "farm/move") return json(200, await F.move(store(), b, now));
+      if (sub === "farm/retry") return json(200, await F.retry(store(), b, now));
+      if (sub === "farm/pause") return json(200, await F.pause(store(), b, now, true));
+      if (sub === "farm/resume") return json(200, await F.pause(store(), b, now, false));
+      if (sub === "farm/caption") return json(200, await F.editCaption(store(), b, now, me.name));
+      if (sub === "farm/caption/new") { const r = await F.newCaption(store(), b, now); ringLater("caption"); return json(200, r); }
+      if (sub === "farm/autopost") { const r = await F.autopost(store(), b, now, TITLES); ringLater("caption"); return json(200, r); }
+    }
+    return json(404, { error: "Not found" });
+  }
   if (sub === "downloads" && req.method === "POST") { const r = await D.add(store(), await readBody(req), now, me.name); ringLater("download"); return json(200, r); }
   if (sub === "downloads/stop" && req.method === "POST") { const r = await D.stop(store(), await readBody(req), now); ringLater("download"); return json(200, r); }
   if (sub === "downloads/clear" && req.method === "POST") return json(200, await D.clear(store(), await readBody(req), now));
