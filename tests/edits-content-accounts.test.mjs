@@ -40,10 +40,10 @@ function workspaces(saved) {
   return { W: win.HQWorkspace, body, btns, ls, events };
 }
 
-test("the switch reads BADSCANDAL · Content · Accounts · Label; the bar has each half's areas", () => {
+test("the switch reads BADSCANDAL · Content · Accounts (Label hidden 8 Dec); the bar has each half's areas", () => {
   const html = read("hq.html");
   const order = [...html.matchAll(/<button type="button" role="tab" data-ws="([a-z]+)"[^>]*>([^<]+)</g)].map((m) => m[1] + ":" + m[2]);
-  assert.deepEqual(order, ["badscandal:BADSCANDAL", "farm:Content", "accounts:Accounts", "label:Label"]);
+  assert.deepEqual(order, ["badscandal:BADSCANDAL", "farm:Content", "accounts:Accounts"]);
   assert.match(html, /data-farea="pages">[\s\S]*?<span>Groups<\/span>/);
   assert.match(html, /data-farea="phones">[\s\S]*?<span>Phones<\/span>/);
   /* the CSS shows Content's three under Content and Accounts' two under Accounts */
@@ -66,9 +66,13 @@ test("Content and Accounts are the one Farm workspace; the choice is remembered;
   const f = workspaces("farm");
   assert.equal(f.W.mode(), "content");
   assert.equal(f.btns[1]._a["aria-selected"], "true");
+  /* 8 Dec 2026: Label hidden, kept for review: a saved "label" opens BADSCANDAL and the saved choice is put right */
   const l = workspaces("label");
-  assert.equal(l.W.current(), "label");
+  assert.equal(l.W.current(), "badscandal");
   assert.ok(!l.body.classList.contains("ws-accounts"));
+  assert.equal(l.ls.getItem("bs_hq_ws"), "badscandal");
+  l.W.select("label");
+  assert.equal(l.W.current(), "badscandal", "Label can't be picked while hidden");
 });
 
 /* js/hq-edits.js with a stub workspace whose half can be switched */

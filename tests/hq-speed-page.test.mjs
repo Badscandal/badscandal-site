@@ -323,14 +323,16 @@ test("while a workspace covers the tabs: the desk and the sheet at once, Instagr
   assert.equal(p.api("/api/admin/data").length, 0);
 });
 
-test("the Label workspace: once on opening", async () => {
+/* 8 Dec 2026: Label hidden, kept for review (LABEL_ON in js/hq-workspaces.js): a saved "label" opens BADSCANDAL, asks for
+   no workspace and is put right on this device */
+test("a saved Label choice opens BADSCANDAL while Label is hidden", async () => {
   const p = makePage({ view: "today", ls: { bs_hq_ws: "label" } });
   const before = Date.now();
   await p.ready();
-  assert.deepEqual(p.api("/api/staff/workspace"), ["/api/staff/workspace?ws=label"]);
+  assert.deepEqual(p.api("/api/staff/workspace"), []);
   p.fire("hq:refreshed", { loggedIn: true, startedAt: before }); await flush();
-  assert.equal(p.api("/api/staff/workspace").length, 1);
-  assert.equal(p.api("/api/edits/").length, 0, "the Edits belong to Social Farm");
+  assert.equal(p.api("/api/staff/workspace").length, 0);
+  assert.equal(p.store.get("bs_hq_ws"), "badscandal");
 });
 
 test("a workspace card is opened from the answer already on the page: no request", () => {

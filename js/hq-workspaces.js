@@ -1,9 +1,21 @@
-/* BADSCANDAL / Social Farm / Label (18 Nov 2026). The last choice is remembered on this device.
+/* BADSCANDAL / Social Farm / Label (18 Nov 2026; 8 Dec 2026: BADSCANDAL · Content · Accounts, Label hidden: LABEL_ON). The last choice is remembered on this device.
    BADSCANDAL is the dashboard as it is. Farm and Label draw their own Needs you, numbers and team.
    Sample mode can look, and it does not save. */
 (function () {
   "use strict";
   var KEY = "bs_hq_ws";
+  /* 8 Dec 2026: Label hidden, kept for review (Luke: "remove label from the top of the app fully, store it for now, we will
+     review it later"). Its code, data and /api/staff/workspace?ws=label stay as they are; only the switch button is not
+     drawn and "label" can't be picked. To bring Label back: set LABEL_ON = true (this script adds the button again). */
+  var LABEL_ON = false;
+  if (LABEL_ON) {
+    var sw = document.getElementById("wsSwitch");
+    if (sw && !sw.querySelector('[data-ws="label"]')) {
+      var lb = document.createElement("button");
+      lb.type = "button"; lb.setAttribute("role", "tab"); lb.setAttribute("data-ws", "label"); lb.setAttribute("aria-selected", "false"); lb.textContent = "Label";
+      sw.appendChild(lb);
+    }
+  }
   /* need(): js/hq-edits.js calls it when the Farm | Edits switch shows the Farm side (30 Nov 2026) */
   /* 6 Dec 2026 (Social Farm UI overhaul): redraw() and data() for the Farm's Today and Pages (js/hq-edits.js), which hold
      this script's parts: Needs you (#fmNeedsSlot), the numbers (#fmFarmNums), the accounts, posts and team (#fmFarmHand) */
@@ -57,7 +69,7 @@
   function go(label) { return '<button class="wsgo" type="submit">' + esc(label) + '</button>'; }
 
   function apply(name) {
-    sel = name === "farm" || name === "accounts" || name === "label" ? name : "badscandal";
+    sel = name === "farm" || name === "accounts" || (LABEL_ON && name === "label") ? name : "badscandal";
     current = sel === "accounts" ? "farm" : sel;
     document.body.classList.toggle("ws-on", current !== "badscandal");
     document.body.classList.toggle("ws-accounts", sel === "accounts");
@@ -264,7 +276,9 @@
   var saved = "badscandal";
   try { saved = localStorage.getItem(KEY) || "badscandal"; } catch (e) {}
   /* 8 Dec 2026: "farm" (saved before the rename) opens Content, which kept its key */
-  if (saved === "farm" || saved === "accounts" || saved === "label") apply(saved);
+  /* 8 Dec 2026: a saved "label" opens BADSCANDAL while Label is hidden (and the saved choice is put right) */
+  if (saved === "label" && !LABEL_ON) { try { localStorage.setItem(KEY, "badscandal"); } catch (e) {} }
+  else if (saved === "farm" || saved === "accounts" || saved === "label") apply(saved);
   /* every script has run (this one runs before js/hq-edits.js): now the workspace on screen, if any, is read */
   var boot = function () { booted = true; need(); };
   if (document.readyState === "complete") boot(); else document.addEventListener("DOMContentLoaded", boot);
