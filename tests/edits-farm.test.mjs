@@ -342,3 +342,22 @@ test("Laura: an autoposted edit is in her YouTube queue for the same group", asy
   assert.deepEqual(g.waiting_for_you.map((x) => x.edit), ["edit-a"]);
   assert.match(g.waiting_for_you[0].download, /hq-get\.html#edit-a\./);
 });
+
+/* 8 Dec 2026 (Luke: "make it post now on Instagram and TikTok") */
+test("Post now: TikTok in 2 minutes, Instagram after it, outside the windows; a warming account counts as warmed", async () => {
+  const store = await farmStore();
+  await onPhone(store);
+  await F.sync(store, posting({ accounts: [{ id: TT, phone: "00008101-0000000000000AAA", status: "posting", warmDay: 7, postDay: 0 }, { id: IG, phone: "00008101-0000000000000AAA", status: "posting", warmDay: 7, postDay: 0 }] }), NOW);
+  const r = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  await F.sync(store, posting({ accounts: [{ id: TT, phone: "00008101-0000000000000AAA", status: "warming", warmDay: 1 }, { id: IG, phone: "00008101-0000000000000AAA", status: "posting", warmDay: 7, postDay: 0 }] }), NOW);
+  const ig = r.items.find((x) => x.platform === "instagram");
+  const out = await F.postNow(store, { item: ig.id }, NOW, "Luke");
+  const tt = out.items.find((x) => x.platform === "tiktok"), ig2 = out.items.find((x) => x.platform === "instagram");
+  assert.equal(tt.at, NOW + 2 * MIN);
+  assert.equal(ig2.at, NOW + 10 * MIN);
+  assert.deepEqual(out.warmedUp, [TT]);
+  assert.equal((await F.readSettings(store)).accounts.find((a) => a.id === TT).warming.daysNeeded, 0);
+  const ov = await F.overview(store, NOW);
+  assert.ok(ov.schedule.filter((x) => x.kind === "post").every((x) => x.postNow && x.postNow.by === "Luke"));
+  await assert.rejects(F.postNow(store, { item: "snope000001" }, NOW, "Luke"), /Only a post/);
+});

@@ -2448,12 +2448,15 @@
     } else if (state.fRm && state.fRm.id === r.id) {
       var del = state.fRm.type === "delete";
       h += '<p class="edq">' + (del ? "Delete this post from " + esc(pl) + "? It can't be brought back." : "Archive this post on " + esc(pl) + "? It is hidden from the profile, not deleted.") + "</p><div class=\"edacts\"><button type=\"button\" class=\"edno\" data-fmrmyes=\"" + id + '"' + (busy ? " disabled" : "") + ">" + (del ? "Yes, delete it" : "Yes, archive it") + '</button><button type="button" class="copybtn" data-fmrmno="1">Keep it</button></div>';
+    } else if (state.fNow === r.id) {
+      h += '<p class="edq">Post this edit now on TikTok, then Instagram? It skips the posting windows, and an account still warming counts as warmed.</p><div class="edacts"><button type="button" class="edok" data-fmnowyes="' + id + '"' + (busy ? " disabled" : "") + '>Yes, post now</button><button type="button" class="copybtn" data-fmcancelno="1">Not now</button></div>';
     } else if (arm) {
       h += '<p class="edq">Cancel this ' + esc((FK_WORD[r.kind] || "").toLowerCase()) + "?</p><div class=\"edacts\"><button type=\"button\" class=\"edno\" data-fmcancelyes=\"" + id + '"' + (busy ? " disabled" : "") + '>Yes, cancel it</button><button type="button" class="copybtn" data-fmcancelno="1">Keep it</button></div>';
     } else {
       var b = [];
       if (r.kind === "post" && r.hq && waiting && !r.frozen) { b.push('<button type="button" class="copybtn" data-fmcapedit="' + id + '">Edit caption</button>'); b.push('<button type="button" class="copybtn" data-fmcapnew="' + id + '">New caption</button>'); b.push('<button type="button" class="copybtn" data-fmopt="' + id + '">Options</button>'); }
       if (waiting && !((r.kind === "post" || r.kind === "story") && r.frozen && r.status !== "needs_caption")) b.push('<button type="button" class="copybtn" data-fmmove="' + id + '">Move</button>');
+      if (r.kind === "post" && r.hq && waiting && !(r.postNow && r.at && r.at - Date.now() < 15 * 60000)) b.push('<button type="button" class="edok" data-fmnow="' + id + '">Post now</button>');
       if (waiting || r.status === "scheduled") b.push('<button type="button" class="copybtn" data-fmcancel="' + id + '">Cancel</button>');
       if (r.kind === "post" && r.hq && (r.status === "failed" || r.status === "not_visible")) b.push('<button type="button" class="edok" data-fmretry="' + id + '"' + (busy ? " disabled" : "") + ">Retry</button>");
       /* Pamba round 2: archive or delete a posted video, on the phone */
@@ -2676,7 +2679,7 @@
     }).then(null, function (e) { fail2((e && e.message) || "Couldn't upload it. Try again."); });
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmauto]," +
+    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmnow],[data-fmnowyes],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmauto]," +
       "[data-fmpanel],[data-fmtrack],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
@@ -2696,7 +2699,7 @@
     if (t.hasAttribute("data-fmsday")) { state.fsDay = g("data-fmsday"); state.fsView = "day"; farmPatch(); return; }
     if (t.hasAttribute("data-fmvr")) { state.fvRange = g("data-fmvr"); farmPatch(); return; }
     if (t.hasAttribute("data-fmcancel")) { state.fArm = g("data-fmcancel"); state.fMove = ""; state.fOpt = ""; state.fRm = null; farmPatch(); return; }
-    if (t.hasAttribute("data-fmcancelno")) { state.fArm = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-fmcancelno")) { state.fArm = ""; state.fNow = ""; farmPatch(); return; }
     if (t.hasAttribute("data-fmcancelyes")) { fAct("farm/cancel", { item: g("data-fmcancelyes") }, g("data-fmcancelyes"), "✓ Cancelled: the slot is free."); return; }
     if (t.hasAttribute("data-fmmove")) { state.fMove = g("data-fmmove"); state.fArm = ""; state.fOpt = ""; state.fRm = null; farmPatch(); return; }
     if (t.hasAttribute("data-fmmovex")) { state.fMove = ""; farmPatch(); return; }
@@ -2705,6 +2708,8 @@
     if (t.hasAttribute("data-fmrm")) { var rm = g("data-fmrm").split("|"); state.fRm = { type: rm[0], id: rm[1] }; state.fArm = ""; state.fMove = ""; state.fOpt = ""; farmPatch(); return; }
     if (t.hasAttribute("data-fmrmno")) { state.fRm = null; farmPatch(); return; }
     if (t.hasAttribute("data-fmrmyes")) { var rr = state.fRm || {}; fAct("farm/remove", { item: g("data-fmrmyes"), type: rr.type }, g("data-fmrmyes"), rr.type === "delete" ? "✓ The phone deletes it in the next few minutes." : "✓ The phone archives it in the next few minutes."); return; }
+    if (t.hasAttribute("data-fmnow")) { state.fNow = g("data-fmnow"); state.fArm = ""; state.fMove = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-fmnowyes")) { var ni = g("data-fmnowyes"); state.fNow = ""; fAct("farm/postnow", { item: ni }, ni, "✓ Going now: TikTok in about 2 minutes, then Instagram on the same phone."); return; }
     if (t.hasAttribute("data-fmretry")) { fAct("farm/retry", { item: g("data-fmretry") }, g("data-fmretry"), "✓ Back on the schedule."); return; }
     if (t.hasAttribute("data-fmcapedit")) { state.fEdit = g("data-fmcapedit"); farmPatch(); var c = $("fmCapIn"); if (c) c.focus(); return; }
     if (t.hasAttribute("data-fmcapx")) { state.fEdit = ""; farmPatch(); return; }
