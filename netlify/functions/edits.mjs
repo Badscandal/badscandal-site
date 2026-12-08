@@ -69,6 +69,13 @@
                   link; rings the doorbell) · POST downloads/stop {id} · POST downloads/clear {id}
      Worker key:  POST downloads/pull {app, v, have:[ids], status:[{id, state, progress, down, up, peers, seeds, eta,
                   size, name, note}]} -> {ok, add:[{id, link, name}], stop:[ids], pollMs, now} (MagnetDown on the Mac)
+   Mac mini log (8 Dec 2026, netlify/lib/machine.mjs; Luke: "if it powercuts ... it turns back on itself ... and it
+   stores a log to the HQ app"). No Drive needed:
+     Worker key:  POST machine/log {events: [{id, at, kind boot|check|watchdog|note, level ok|yellow|red, text, cause?,
+                  services? {name: ok|down}, disk?}]} (<= 50 a call; bad ones dropped, ids seen before skipped; events: []
+                  is a heartbeat) -> {ok, saved}. Keeps the newest 300, none older than 60 days, + machine/last.json
+     Luke:        GET machine -> {events (newest first, <= 100), last {at, services, disk, lastBoot}, online (heard
+                  from in the last 20 minutes)}
    Make rework (7 Dec 2026; the Make rework contract). Groups instead of saved styles: every edit is filed under Movie
    edits, Female power (English) or Female power (Brazil) by its renderer style (netlify/lib/edits.mjs GROUPS; banks.mjs groupOf):
      POST jobs no longer needs a preset: the new Make sends {vibe, look|editStyle+styles, song, couple, n, lang, model}
@@ -100,6 +107,7 @@ import * as Sample from "../lib/edits-sample.mjs";
 import * as P from "../lib/posts.mjs";
 import * as B from "../lib/banks.mjs";
 import * as D from "../lib/downloads.mjs";
+import * as M from "../lib/machine.mjs";
 import * as I from "../lib/ideas.mjs";
 import * as U from "../lib/uploads.mjs";
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
@@ -193,7 +201,7 @@ async function route(req, ctx) {
   };
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
-  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "ideas/answer" || sub === "gp-preview") {
+  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
@@ -215,6 +223,11 @@ async function route(req, ctx) {
       return json(200, await I.answerIdeas(store(), await readBody(req), now));
     }
     /* Downloads: MagnetDown asks for new links and reports its progress (it can't add, stop or clear one) */
+    /* 8 Dec 2026: the Mac mini's own log (start-ups and why, the service check, the watchdog's restarts) */
+    if (sub === "machine/log") {
+      if (req.method !== "POST") return json(405, { error: "Use POST" });
+      return json(200, await M.log(store(), await readBody(req), now));
+    }
     if (sub === "downloads/pull") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       return json(200, await D.pull(store(), await readBody(req), now));
@@ -283,6 +296,7 @@ async function route(req, ctx) {
     if (sub === "scores") return json(200, { sample: true, ...Sample.sampleScores() });
     if (sub === "posts") return json(200, { sample: true, ...Sample.samplePosts(now), me: me.name });
     if (sub === "downloads") return json(200, D.sampleList(now));
+    if (sub === "machine") return json(200, M.sample(now)); /* 8 Dec 2026: a made-up start after a power cut */
     if (sub === "ideas") return json(200, I.sampleIdeas(url.searchParams.get("family"), now)); /* 7 Dec 2026: made-up lines */
     if (sub === "gp-previews") return json(200, { previews: {} }); /* 8 Dec 2026: the sample's drawn tiles are sharp already */
     return json(404, { error: "Not found" });
@@ -305,6 +319,7 @@ async function route(req, ctx) {
     return send({ drive: { ok: true }, cloud, songs, jobs, ...(await extra()), ...options() });
   }
   if (sub === "downloads" && req.method === "GET") return json(200, await D.list(store(), now));
+  if (sub === "machine" && req.method === "GET") return json(200, await M.view(store(), now)); /* 8 Dec 2026 */
   if (sub === "downloads" && req.method === "POST") { const r = await D.add(store(), await readBody(req), now, me.name); ringLater("download"); return json(200, r); }
   if (sub === "downloads/stop" && req.method === "POST") { const r = await D.stop(store(), await readBody(req), now); ringLater("download"); return json(200, r); }
   if (sub === "downloads/clear" && req.method === "POST") return json(200, await D.clear(store(), await readBody(req), now));
