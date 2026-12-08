@@ -116,7 +116,17 @@ test("Phones: the iPhone farm card and the Mac mini box (moved out of Make)", ()
   const { H } = edits("accounts");
   const html = H.phonesHtml();
   assert.match(html, /iPhone farm/);
-  assert.match(html, /Coming soon\. The first phone, an iPhone 12, is being set up/);
+  /* 8 Dec 2026 (the Pamba build): the "coming soon" card became the real phones, read from farm/overview */
+  H.state().sub = "phones";
+  H.state().farm = { online: false, lastSync: 0, phones: [], accounts: [], schedule: [], needs: [] };
+  assert.match(H.farmBodyHtml(), /No phone has checked in yet\. The first, an iPhone 12, is being set up/);
+  H.state().farm = { online: true, lastSync: Date.now(), timezone: "America/Sao_Paulo", accounts: [{ id: "tiktok:good_scandal", label: "@good_scandal (TikTok)" }], schedule: [], needs: [],
+    phones: [{ udid: "x", name: "Farm 1", model: "iPhone 12", ios: "26.5", online: true, battery: 80, charging: true, wifi: true, busy: null, accounts: ["tiktok:good_scandal"], next: null }] };
+  const ph = H.farmBodyHtml();
+  assert.match(ph, /Farm 1 · iPhone 12/);
+  assert.match(ph, /On Wi-Fi: the farm wants mobile data only/);
+  assert.match(ph, /@good_scandal \(TikTok\)/);
+  H.state().farm = null;
   assert.match(html, /id="fmMc"[\s\S]*Mac mini/);
   assert.match(html, /details class="fold fmmcfold" open/, "open by default");
   H.state().sub = "make";
@@ -130,4 +140,40 @@ test("who runs each app: TikTok and Instagram the iPhone farm, YouTube Laura", (
   assert.match(H.chipHtml("instagram", "made_up_page", null, false, null, true), /Instagram @made_up_page <small class="fmrun">· iPhone farm<\/small>/);
   assert.doesNotMatch(H.chipHtml("tiktok", "made_up_page", null, false, null), /fmrun/, "a recorded account has no runner");
   assert.match(H.ytChip({ youtube: "made_up_channel" }), /YouTube @made_up_channel <small class="fmrun">· Laura<\/small>/);
+});
+
+/* 8 Dec 2026 (the iPhone farm, Pamba build): Farm and Schedule in Accounts; a schedule row's caption and buttons; the
+   account page's warming, search terms, pace and activity; Autopost on Ready only for a group with farm accounts */
+test("the farm screens: schedule rows, the account page, Autopost", () => {
+  const { H } = edits("accounts");
+  assert.ok(H.isAccArea("farm") && H.isAccArea("sched"));
+  const st = H.state();
+  st.farm = { online: true, lastSync: Date.now(), timezone: "America/Sao_Paulo", phones: [], needs: [],
+    accounts: [{ id: "instagram:badscandalfans", label: "@badscandalfans (Instagram)", page: "pg1", enabled: true, paused: false }], schedule: [] };
+  const now = Date.now();
+  const row = (o) => H.schedRowHtml({ id: "s1", account: "instagram:badscandalfans", kind: "post", at: now + 3600000, day: "2026-12-09", status: "scheduled", hq: true, caption: "Wait <for> it", captionBy: "Claude", frozen: false, ...o }, false);
+  const r1 = row();
+  assert.match(r1, /Wait &lt;for&gt; it/, "escaped");
+  assert.match(r1, /data-fmcapedit="s1"/); assert.match(r1, /data-fmcapnew="s1"/); assert.match(r1, /data-fmmove="s1"/); assert.match(r1, /data-fmcancel="s1"/);
+  assert.match(row({ status: "needs_caption", caption: "" }), /Claude is writing the caption/);
+  const fz = row({ frozen: true });
+  assert.doesNotMatch(fz, /data-fmcapedit/, "frozen 10 minutes before");
+  assert.match(row({ status: "failed", note: "pop-up" }), /data-fmretry="s1"/);
+  assert.doesNotMatch(row({ status: "verified" }), /data-fmcancel/);
+  assert.match(row({ status: "verified", stats: { views: 12345, likes: 10, comments: 1, shares: 2, saves: 3 } }), /12K views/);
+  st.fArm = "s1";
+  assert.match(row(), /Cancel this post\?[\s\S]*data-fmcancelyes="s1"/);
+  st.fArm = "";
+  const page = H.accountPageHtml({ account: { id: "tiktok:good_scandal", label: "@good_scandal (TikTok)", pageName: "Movie edits", status: "warming", warmDay: 3, paused: false,
+    warming: { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, likesFromDay: 3, daysNeeded: 7, searchOn: true, searchTerms: ["movie edits"], followOn: false },
+    posting: { on: true, perDayFirst10: 1, perDayAfter: 2, maxPerDay: 3 } }, schedule: [], posts: [],
+    activity: [{ id: "a1", at: now, kind: "warming", status: "completed", durationSec: 420, summary: { videos: 31, likes: 0, saves: 0, follows: 0, searches: ["movie edits"] }, text: "", shots: [{ id: "shot1", url: "/api/edits/farm/shot/shot1" }] }] });
+  assert.match(page, /day 3 of 7/);
+  assert.match(page, /data-fmterm="movie edits"/);
+  assert.match(page, /data-fmset="perDayFirst10"/);
+  assert.match(page, /Warming session<\/b> · 7 min · 31 videos · searched movie edits/);
+  assert.match(page, /src="\/api\/edits\/farm\/shot\/shot1"/);
+  assert.match(H.autoBtn({ id: "edit-a" }, "pg1"), /data-fmauto="edit-a\|pg1"/);
+  assert.equal(H.autoBtn({ id: "edit-a" }, "pg2"), "", "no farm account in that group");
+  st.farm = null;
 });
