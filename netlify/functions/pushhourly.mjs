@@ -23,9 +23,12 @@
       once a night the last 35 are read again). READ-ONLY towards Meta, like every read here. So switching
       the date range on /hq never waits for Meta. It runs last: nothing above waits for it.
    9. (5 Dec 2026, before the sweep) red fan-page edits: one message from HQ to Luke and Lilian (banks.mjs redAlerts).
+  10. (8 Dec 2026, Pamba round 2) the iPhone farm's daily summary: one push per device from 09:00 Irish time
+      (push.mjs farmDaily, the numbers from farm.mjs dailySummary; the same card is on HQ › Accounts › Farm).
    Logic: netlify/lib/push.mjs. No key or no device: it does nothing. */
 import { getStore } from "@netlify/blobs";
-import { morning, sweep } from "../lib/push.mjs";
+import { farmDaily, morning, sweep } from "../lib/push.mjs";
+import { dailySummary } from "../lib/farm.mjs";
 import * as S from "../lib/staff.mjs";
 import { readSongReport } from "../lib/github.mjs";
 import { profileAlerts } from "../lib/profile-images.mjs";
@@ -76,6 +79,13 @@ export default async () => {
     console.log(`push hourly sweep: ${s.skipped || `${s.newKeys.length} new, ${s.buzzed} buzzed, ${s.silent} silent`}`);
   } catch (e) {
     console.error("push hourly sweep failed", e?.name || "Error");
+  }
+  try {
+    const edits = getStore({ name: "edits", consistency: "strong" });
+    const f = await farmDaily(store, now, { env, summary: () => dailySummary(edits, now) });
+    if (f.sent) console.log(`farm daily summary: ${f.sent} sent`);
+  } catch (e) {
+    console.error("farm daily summary failed", e?.name || "Error");
   }
   try {
     const m = await morning(store, now, { desk, env });
