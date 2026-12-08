@@ -263,8 +263,12 @@ export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now) {
   const ff = farmFacts((farmPosts || []).map((p) => (p && p.edit === rec.name ? { ...p, page: page ? page.id : p.page } : p)), rec.name, page ? page.id : "");
   const lights = B.PLATFORMS.map((pl) => {
     const base = { platform: pl, label: L(pl), handle: (page && page[pl]) || "" };
+    /* 8 Dec 2026 (Luke: "three accounts per niche ... laura oversees youtube"): every niche has a YouTube channel, so a
+       niche without one is amber ("missing": it never blocks post_complete, since nothing can go there yet) */
+    if (page && !page[pl] && pl === "youtube") return { ...base, state: "missing", text: "No YouTube channel yet: add it in Accounts" };
     if (!page || !page[pl]) return { ...base, state: "none", text: "No " + L(pl) + " account" };
-    if (!req.includes(pl)) return { ...base, state: "none", text: B.warmingOf(page).includes(pl) ? "Not ready for posts yet" : "Not going there" };
+    /* nobody turns YouTube off for one video: a channel not in the take is one added (or ready) after it was sent */
+    if (!req.includes(pl)) return { ...base, state: "none", text: B.warmingOf(page).includes(pl) ? "Not ready for posts yet" : pl === "youtube" ? "Sent before this YouTube channel was ready" : "Not going there" };
     const t = tv.platforms[pl] || { state: "waiting" };
     /* what the phone did with it on this app: farmFacts (the same facts Laura reads in upload_queue), plus the row for its note and times */
     const fact = ff && ff.farm[pl] ? ff.farm[pl] : null;
@@ -283,7 +287,7 @@ export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now) {
     if (iss && out.state !== "posted") out = { state: "problem", text: (ISSUE_TYPES[iss.type] || { label: iss.type }).label + ": " + iss.note, at: Number(iss.at) || 0 };
     return { ...base, ...out };
   });
-  const on = lights.filter((x) => x.state !== "none");
+  const on = lights.filter((x) => x.state !== "none" && x.state !== "missing");
   return { lights, issues: mine.map((i) => ({ id: i.id, platform: i.platform, label: (ISSUE_TYPES[i.type] || { label: i.type }).label, note: i.note, by: i.by, at: i.at })),
     green: on.length > 0 && on.every((x) => x.state === "posted") && !mine.length };
 }
@@ -319,7 +323,7 @@ export async function postComplete(store, now, a) {
   const from = Math.min(now - B.CHECK_DAYS * 86400000, Number(rec.taken.at) || now);
   const [seen, farmPosts, upRows, issues] = await Promise.all([B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000)), readFarmPosts(store), uploadRowsFor(store, now).catch(() => ({})), readIssues(store)]);
   const v = lightsFor(rec, page, seen, farmPosts, upRows, issues, now);
-  const on = v.lights.filter((x) => x.state !== "none");
+  const on = v.lights.filter((x) => x.state !== "none" && x.state !== "missing");
   if (!on.length) refuse("Nothing checks those accounts, so there is nothing to complete. " + NOTHING_SAVED);
   const notUp = on.filter((x) => x.state !== "posted");
   if (notUp.length) refuse("Not complete yet: " + notUp.map((x) => x.label + " (" + (x.state === "problem" ? "problem: " : "") + x.text + ")").join(", ") + ". Every light has to be green first. If something went wrong, use report_issue with this edit and what happened instead. " + NOTHING_SAVED, "not_green");
@@ -348,7 +352,7 @@ async function goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, iss
     const on = v.lights.filter((x) => x.state !== "none");
     return { edit: r.name, group: page ? page.id : "", name: page ? page.name : "", lights: Object.fromEntries(on.map((x) => [x.platform, x.state === "posted" ? "posted" : x.state + ": " + x.text])),
       ...(v.issues.length ? { open_issues: v.issues.map((i) => i.label + ": " + i.note) } : {}),
-      next: v.green ? "All green: call post_complete with this edit." : on.some((x) => x.state === "problem") || v.issues.length ? "A problem: report_issue with this edit if it isn't reported yet. Don't complete it." : "Wait: not everything is up yet." };
+      next: v.green ? "All green: call post_complete with this edit." + (on.some((x) => x.state === "missing") ? " Its niche has no YouTube channel yet: report_issue type no_channel for that page (no edit) if you haven't on this check." : "") : on.some((x) => x.state === "problem") || v.issues.length ? "A problem: report_issue with this edit if it isn't reported yet. Don't complete it." : "Wait: not everything is up yet." };
   });
 }
 
@@ -368,7 +372,8 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
   for (const page of pages.filter((p) => !p.retired)) {
     const acc = B.accessOf(page, pl).state;
     if (acc !== "ok") needs.push({ page: page.id, name: page.name, styles: B.stylesOf(page).map(groupLabel), channel: page[pl] ? "@" + page[pl] : "", light: acc === "lost" ? "red" : "grey",
-      what: acc === "lost" ? "You said you lost access: sign in again, then channel_access ok." : page[pl] ? "Sign in to @" + page[pl] + ", then channel_access ok." : "Not set up: once the channel exists and you are signed in, channel_access with its @handle." });
+      what: acc === "lost" ? "You said you lost access: sign in again, then channel_access ok." : page[pl] ? "Sign in to @" + page[pl] + ", then channel_access ok." : "Not set up: once the channel exists and you are signed in, channel_access with its @handle.",
+      ...(!page[pl] && pl === "youtube" ? { missing_channel: "This niche has no YouTube channel, so its videos can't go to YouTube. Don't skip it silently: report_issue with this page, type no_channel and a one-line note (no edit). Reporting it again on a later check only counts up." } : {}) });
   }
   for (const page of pages.filter((p) => !p.retired && p[pl])) {
     if (B.accessOf(page, pl).state !== "ok") continue;
@@ -410,7 +415,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     /* 8 Dec 2026 (Accounts v3): every edit in Going out with its lights; she closes the green ones with post_complete */
     going_out: goingOutNow,
     ...(expired.length ? { went_back: expired.length + " edit" + (expired.length === 1 ? "" : "s") + " taken more than " + TAKE_HOURS + " hours ago without upload_done went back in their bank: " + expired.join(", ") } : {}),
-    how: "Check this " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " Irish time). For each account group: first every edit in waiting_for_you (oldest first): open its download link in your browser (it saves the video), upload it in " + L(pl) + " Studio to that group's channel as a Short, write a caption from the video (song, film, on-screen text, in its language; never copy the on-screen text word for word as the only line; an edit the iPhone farm posted shows farm (TikTok and Instagram: state, time, caption, link) and caption_used: start from caption_used so the three apps tell the same story, with a YouTube title from its first line, under 100 characters, and #shorts in the description; youtube_after says wait while TikTok or Instagram still has it waiting, since YouTube always goes last), set it public at its slot (slot, else the next open time in slots_ireland; today, else tomorrow), then call upload_done with result uploaded, the Short's link and goes_live. Then, while open_slots today or tomorrow is above 0 and approved_in_bank is above 0, call upload_take for that group (it reserves the next open slot; next_in_bank shows what comes) and do the same; the download link comes with the take. A take you don't confirm within " + TAKE_HOURS + " hours goes back in its bank by itself; can't post it: upload_done result released. Couldn't upload: upload_done result failed with what happened. A problem with the account (lost access, a verify or code prompt, a captcha, rate limited, a warning): report_issue. A group with paused: upload nothing there. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the group's own channel. needs_channel: account groups whose channel you haven't confirmed: their genres stay locked in Review until you call channel_access." };
+    how: (pl === "youtube" ? "You oversee YouTube for every niche: a niche is three accounts, its TikTok and Instagram posted by the iPhone farm and its YouTube channel posted by you. A niche in needs_channel with missing_channel has no YouTube channel at all: report it with report_issue (type no_channel, that page, no edit) on each check until it has one, never skip it silently. " : "") + "Check this " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " Irish time). For each account group: first every edit in waiting_for_you (oldest first): open its download link in your browser (it saves the video), upload it in " + L(pl) + " Studio to that group's channel as a Short, write a caption from the video (song, film, on-screen text, in its language; never copy the on-screen text word for word as the only line; an edit the iPhone farm posted shows farm (TikTok and Instagram: state, time, caption, link) and caption_used: start from caption_used so the three apps tell the same story, with a YouTube title from its first line, under 100 characters, and #shorts in the description; youtube_after says wait while TikTok or Instagram still has it waiting, since YouTube always goes last), set it public at its slot (slot, else the next open time in slots_ireland; today, else tomorrow), then call upload_done with result uploaded, the Short's link and goes_live. Then, while open_slots today or tomorrow is above 0 and approved_in_bank is above 0, call upload_take for that group (it reserves the next open slot; next_in_bank shows what comes) and do the same; the download link comes with the take. A take you don't confirm within " + TAKE_HOURS + " hours goes back in its bank by itself; can't post it: upload_done result released. Couldn't upload: upload_done result failed with what happened. A problem with the account (lost access, a verify or code prompt, a captcha, rate limited, a warning): report_issue. A group with paused: upload nothing there. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the group's own channel. needs_channel: account groups whose channel you haven't confirmed: their genres stay locked in Review until you call channel_access." };
   if (!groups.length && !skipped.length) answer.note = "No account group has a confirmed " + L(pl) + " channel yet: see needs_channel.";
   return answer;
 }
@@ -595,7 +600,7 @@ export async function setChannelAccess(store, now, a) {
     out = next;
     return { replace: list };
   });
-  if (access === "ok") await autoFix(store, now, out.id, pl, (i) => i.type === "lost_access" || i.type === "verify", a.bot, a.bot + " confirmed access again");
+  if (access === "ok") await autoFix(store, now, out.id, pl, (i) => i.type === "lost_access" || i.type === "verify" || i.type === "no_channel", a.bot, a.bot + " confirmed access again");
   const acc = B.accessOf(out, pl);
   return { saved: true, page: out.id, name: out.name, platform: pl, channel: "@" + out[pl], access, ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { role: acc.role } : {}), ...(acc.device ? { device: acc.device } : {}),
     status: access === "ok" ? `${out.name}: @${out[pl]} confirmed. Its light in Accounts is green and its genres can be reviewed now.` : `${out.name}: @${out[pl]} marked lost. Its light is red, uploads to it stop, and Luke sees it.`,
@@ -682,6 +687,8 @@ export const ISSUE_TYPES = {
   missing_file: { label: "Missing or broken file", tone: "warn" },
   rejected: { label: "Rejected or restricted", tone: "bad" },
   account_warning: { label: "Account warning", tone: "bad", luke: true },
+  /* 8 Dec 2026: a niche with no YouTube channel (Laura reports it instead of skipping it; channel_access ok clears it) */
+  no_channel: { label: "No YouTube channel", tone: "warn", luke: true },
   other: { label: "Other", tone: "warn" },
 };
 const ISSUE_BOTS = ["Laura", "Kevin", "Steve", "Nova"];

@@ -531,6 +531,7 @@ async function route(req, ctx) {
   /* 8 Dec 2026 (Accounts v2): add an account, change what it posts / which accounts post the same videos / posts a day,
      or take it out. The page record underneath is made, changed or retired for the person (netlify/lib/accounts.mjs). */
   if (sub === "accounts/save" && req.method === "POST") { admin(); return json(200, await AC.saveAccount(store(), now, await readBody(req))); }
+  if (sub === "accounts/niche" && req.method === "POST") { admin(); return json(200, await AC.saveNiche(store(), now, await readBody(req))); }
   if (sub === "accounts/remove" && req.method === "POST") { admin(); return json(200, await AC.removeAccount(store(), now, await readBody(req))); }
   if (sub === "pages/retire" && req.method === "POST") { admin(); return json(200, { ok: true, page: await B.retirePage(store(), now, await readBody(req)) }); }
   if (sub === "tracking" && req.method === "GET") { admin(); return json(200, await B.trackingView(store(), now, url.searchParams.get("days"))); }
