@@ -332,7 +332,7 @@ export async function take(store, body, now, titles = {}) {
   const [presets, pages, first, d] = await Promise.all([B.readPresets(store), B.readPages(store), store.get(recKey(name), { type: "json" }).catch(() => null),
     store.get("decision/" + name + ".json", { type: "json" }).catch(() => null)]);
   const page = pages.find((p) => p.id === String(b.page || ""));
-  if (!page) fail("Pick the account group it's for.", 400, "page");
+  if (!page) fail("Pick the accounts it's for.", 400, "page");
   if (page.retired) fail(page.name + " is retired: pick another page.", 409, "retired");
   const legacy = first && !hasPreset(first) ? await presetOfDecision(store, d) : null;
   const at = now;

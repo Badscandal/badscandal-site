@@ -316,7 +316,7 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   /* 6 Dec 2026: the sample is pinned to NOW but "ago" is worked out from the real clock, so hours turn into days */
   /* 7 Dec 2026 (Make rework): intended change, the tag is the group */
   /* 8 Dec 2026 (the bots' round 3): who took it, and when in São Paulo time */
-  assert.match(card, /<b class="edtag">Movie edits<\/b> Taken by Lilian · Second Sample Page · (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [A-Z][a-z]{2} \d\d:\d\d SP \(\d+ (h|days?) ago\)/);
+  assert.match(card, /<b class="edtag">Movie edits<\/b> Taken by Lilian · @example_page_two \(TikTok\) · @example_page_two \(Instagram\) · (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [A-Z][a-z]{2} \d\d:\d\d SP \(\d+ (h|days?) ago\)/);
   /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended change, "is it saved?" is a quiet question at the end, and
      Mark posted is the filled button */
   assert.match(card, /<p class="edsavedq">Is it saved on your phone\? <button type="button" class="fm-text" data-pyes="touchme__movie-dialogue__s940">Yes, it's saved</);
@@ -371,11 +371,11 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
   const t = clone(Sample.sampleTracking(NOW));
   const html = P.trackingHtml(t);
   /* 7 Dec 2026 (Accounts): intended, its YouTube too, and a group that handles two styles shows under each */
-  assert.match(html, /<h3>Sample Fan Page<\/h3><p class="dmeta">TikTok @example_page · Instagram @example_page · YouTube @example_page · run by Luke<\/p>/);
-  assert.equal((html.match(/<h3>Sample Fan Page<\/h3>/g) || []).length, 2, "under Movie edits and under Female power (English)");
+  assert.match(html, /<h3>@example_page \(TikTok\) · @example_page \(Instagram\) · @example_page \(YouTube\)<\/h3><p class="dmeta">run by Luke<\/p>/);
+  assert.equal((html.match(/<h3>@example_page \(TikTok\) · @example_page \(Instagram\) · @example_page \(YouTube\)<\/h3>/g) || []).length, 2, "under Movie edits and under Female power (English)");
   assert.match(html, /No bot checks YouTube yet: mark it posted by hand/);
   /* 5 Dec 2026 (warming up): the sample's second page has an Instagram still warming up (it had no Instagram) */
-  assert.match(html, /<h3>Second Sample Page<\/h3><p class="dmeta">TikTok @example_page_two · Instagram @example_page_two · Instagram not ready for posts yet · run by Lilian<\/p>/); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
+  assert.match(html, /<h3>@example_page_two \(TikTok\) · @example_page_two \(Instagram\)<\/h3><p class="dmeta">Instagram not ready for posts yet · run by Lilian<\/p>/); /* 8 Dec 2026 (Accounts v2): intended, headed by its accounts */ /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.match(html, /Old Sample Page <span class="edret">retired<\/span>[\s\S]*?No handle yet/);
   /* 6 Dec 2026 (Pages fix round, persona): intended, it says they are the bots */
   assert.match(html, /The bot Kevin checked TikTok today \d\d:\d\d: matched a video · The bot Steve checked Instagram (today \d\d:\d\d|yesterday): nothing posted/);
@@ -405,7 +405,7 @@ test("Posted: no page yet -> Pages; a page with no takes says so", () => {
   const one = { now: NOW, today: "2026-12-05", days: 30, counts: {}, pages: [{ id: "pgsample01", family: "movie", name: "Sample Fan Page", tiktok: "example_page", instagram: "", runBy: "Luke", retired: false, checks: { tiktok: null, instagram: null }, items: [] }] };
   const html = P.trackingHtml(one);
   assert.match(html, /No bot has checked TikTok yet/);
-  assert.match(html, /Nothing taken for this group in the last 30 days\./);
+  assert.match(html, /Nothing taken for these accounts in the last 30 days\./);
 });
 
 /* ---------- Set up ---------- */

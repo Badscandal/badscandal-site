@@ -1614,6 +1614,11 @@
     var link = pl.state === "posted" && /^https:\/\//.test(pl.url || "") ? ' <a href="' + esc(pl.url) + '" target="_blank" rel="noopener noreferrer">Open ↗</a>' : "";
     return '<li class="edplat p-' + esc(pl.state) + '"><span class="edpi" aria-hidden="true">' + (PICON[pl.state] || "·") + "</span><span>" + esc(pl.words) + link + "</span></li>";
   }
+  /* Accounts v2: who a taken video is for, said as its accounts (the record's own name only when it can't be found) */
+  function takenFor(it) {
+    var pg = ((state.posts && state.posts.pages) || []).filter(function (x) { return x.id === it.page; })[0];
+    return (pg && setLine(pg)) || it.pageName || "";
+  }
   /* a HELD edit (5 Dec 2026: taken, saved or not, until it is posted everywhere): who took it for which page, where it
      was seen, then the download's steps or Download again / Saved? Yes or Undo / Put it back / Mark posted on <platform> */
   function takenCard(it) {
@@ -1622,7 +1627,7 @@
     var plats = Array.isArray(it.platforms) ? it.platforms : [];
     var worst = plats.some(function (x) { return x.state === "missing"; }) ? "missing" : plats.length && plats.every(function (x) { return x.state === "posted"; }) ? "posted" : "waiting";
     return '<article class="wscard edtakenc' + (it.saved ? " edsavedc" : "") + (worst === "missing" ? " edredc" : "") + (fresh ? " edarrive" : "") + (state.flash === it.id ? " fmflash" : "") + '" id="post-' + id + '"><p class="edline"><b>' + esc(it.title || songTitle(it.song) || "") + "</b>" + (it.line ? " · " + esc(it.line) : "") + "</p>" +
-      '<p class="dmeta">' + styleTag(it.presetName) + esc([it.by ? "Taken by " + it.by : "", it.pageName, it.takenAt ? spWhen(it.takenAt) + " (" + ago(it.takenAt) + ")" : ""].filter(Boolean).join(" · ")) + "</p>" +
+      '<p class="dmeta">' + styleTag(it.presetName) + esc([it.by ? "Taken by " + it.by : "", takenFor(it), it.takenAt ? spWhen(it.takenAt) + " (" + ago(it.takenAt) + ")" : ""].filter(Boolean).join(" · ")) + "</p>" +
       (it.held ? '<p class="edheld s-' + worst + '">' + esc(it.held) + (worst === "waiting" && it.takenAt ? " · overdue from " + esc(spWhen(Number(it.takenAt) + RED_HOURS * 3600000)) : "") + "</p>" : "") +
       (plats.length ? '<ul class="edplats">' + plats.map(platLi).join("") + "</ul>" : "") +
       botUpHtml(it.botUpload) +
@@ -3239,12 +3244,13 @@
     }).join("");
     function trackPageHtml(pg) {
       var warm = Array.isArray(pg.warming) ? pg.warming : [];
-      var hand = PLATS.filter(function (x) { return pg[x[0]]; }).map(function (x) { return x[1] + " @" + esc(pg[x[0]]) + (warm.indexOf(x[0]) >= 0 ? " · " + x[1] + " not ready for posts yet" : ""); });
+/* Accounts v2: the card is headed by its accounts (it was the group's name with the handles under it) */
+      var hand = PLATS.filter(function (x) { return pg[x[0]] && warm.indexOf(x[0]) >= 0; }).map(function (x) { return x[1] + " not ready for posts yet"; });
       var cl = checkLine(pg, t);
-      return '<section class="wscard edtrkpage"><h3>' + esc(pg.name) + (pg.retired ? ' <span class="edret">retired</span>' : "") + "</h3>" +
-        '<p class="dmeta">' + (hand.length ? hand.join(" · ") : "No handle yet") + (pg.runBy ? " · run by " + esc(pg.runBy) : "") + "</p>" +
+      return '<section class="wscard edtrkpage"><h3>' + esc(setLine(pg) || pg.name) + (pg.retired ? ' <span class="edret">retired</span>' : "") + "</h3>" +
+        '<p class="dmeta">' + [hand.join(" · "), setLine(pg) ? "" : "No handle yet", pg.runBy ? "run by " + esc(pg.runBy) : ""].filter(Boolean).join(" · ") + "</p>" +
         (cl ? '<details class="fold edcheckfold"><summary>Last checked</summary><p class="edchecks">' + esc(cl) + "</p></details>" : "") +
-        ((pg.items || []).length ? '<div class="edtrks">' + pg.items.map(trackItem).join("") + "</div>" : '<p class="dnone">' + (done ? "Nothing posted for this group in the last " : "Nothing taken for this group in the last ") + esc(t.days || 30) + " days.</p>") +
+        ((pg.items || []).length ? '<div class="edtrks">' + pg.items.map(trackItem).join("") + "</div>" : '<p class="dnone">' + (done ? "Nothing posted here in the last " : "Nothing taken for these accounts in the last ") + esc(t.days || 30) + " days.</p>") +
         (done && pg.held ? '<button type="button" class="fm-text" data-fpost="waiting">' + esc(pg.held) + (pg.held === 1 ? " more is" : " more are") + " waiting to be posted ›</button>" : "") + "</section>";
     }
   }

@@ -865,10 +865,10 @@ export async function autopost(store, body, now, titles, rand) {
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/.test(name)) fail("Which edit?");
   const all = await readAll(store);
   const on0 = all.settings.accounts.filter((a) => a.page === page && a.enabled && !a.paused && FARM_PLATFORMS.includes(a.platform) && !blocked(a.id));
-  if (!on0.length) fail("No farm account in that group is on. Add the group's TikTok or Instagram on the farm first (Accounts › Farm).", 409, "noaccounts");
+  if (!on0.length) fail("No phone runs these accounts yet. Put the TikTok or the Instagram account on the iPhone farm first (Accounts).", 409, "noaccounts");
   /* Pamba round 2: never onto a track-only account, or one the phone found signed out, banned, restricted or switched */
   const on = on0.filter((a) => !a.trackOnly && !BAD_STATES.includes((accStatus(all.state, a.id) || {}).status));
-  if (!on.length) fail("The group's farm accounts can't post right now (track only, or a problem on the phone: see Accounts › Farm).", 409, "noaccounts");
+  if (!on.length) fail("These accounts can't post right now (track only, or a problem on the phone: see Accounts).", 409, "noaccounts");
   /* Pamba round 2: the options (contract §0: HQ still picks the exact minute; the person may pick the day) */
   const opts = cleanOptions(b);
   const wantDay = b.day == null || b.day === "" ? "" : String(b.day);
