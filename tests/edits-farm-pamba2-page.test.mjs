@@ -29,7 +29,8 @@ function edits() {
   return win.HQEdits;
 }
 const NOW = Date.now();
-const TT = "tiktok:good_scandal", IG = "instagram:badscandalfans";
+/* 8 Dec 2026 (Accounts v3): the sample farm runs the sample records' accounts (@example_page), not real handles */
+const TT = "tiktok:example_page", IG = "instagram:example_page";
 
 test("Edit profile: the fields, why a field is greyed and when it opens, the switches", () => {
   const H = edits(), st = H.state();
@@ -98,11 +99,13 @@ test("account page: track only, extra scrolling around posts, a state that pause
   assert.match(igs, /data-fmtrack="on"/);
   assert.match(igs, /Extra scrolling around posts<\/b> <span class="fmpill s-ok">On/);
   assert.match(igs, /<option value="5" selected>5<\/option>/);
-  const so = H.accountPageHtml(F.sampleAccount(NOW, "tiktok:sample_second"));
+  const so = H.accountPageHtml(F.sampleAccount(NOW, "tiktok:example_page_two"));
   assert.match(so, /Signed out on the phone: sign it in again\. Posting is paused until then\./);
   assert.match(so, /Paused by itself/);
   st.acTab = "";
-  assert.match(H.accCard(F.sample(NOW).accounts[2]), /Signed out[\s\S]*Posting paused by itself/);
+  /* 8 Dec 2026 (Accounts v3): the old farm card (accCard) is gone with the Groups view; the account's row says it */
+  const soRow = H.accountRows([], F.sample(NOW), null, []).find((r) => r.id === "tiktok:example_page_two");
+  assert.match(H.accRowHtml(soRow), /Signed out[\s\S]*Posting is paused until then/);
   st.farm = null;
 });
 
@@ -149,11 +152,15 @@ test("Autopost options, the daily summary, all videos with a range and the outli
   const H = edits(), st = H.state();
   const f = F.sample(NOW);
   st.farm = { ...f, accounts: f.accounts.map((a) => ({ ...a, page: "pg1" })) };
-  const ab = H.autoBtn({ id: "edit-a" }, "pg1");
+  /* 8 Dec 2026 (Accounts v3): autoBtn takes the accounts ticked on the card (it was the record's id); the button names how many */
+  const ab = H.autoBtn({ id: "edit-a" }, ["tiktok:example_page", "instagram:example_page"]);
+  assert.match(H.autoBtn({ id: "edit-a" }, ["tiktok:example_page"]), /data-fmauto="edit-a" data-label="Schedule">Schedule</);
+  assert.match(H.autoBtn({ id: "edit-a" }, []), /data-fmauto="edit-a" data-label="Tick an account" disabled>Tick an account</);
+  assert.match(ab, /<option value="now">Now: TikTok in 2 minutes, then Instagram<\/option>/);
   assert.match(ab, /class="fmao-day"[\s\S]*Next free time/); /* 8 Dec 2026 (Accounts v2): intended words; the button reads Schedule */
-  assert.match(ab, /class="edok edwide" data-fmauto="edit-a\|pg1">Schedule</);
+  assert.match(ab, /class="edok edwide" data-fmauto="edit-a" data-label="Schedule to 2 accounts">Schedule to 2 accounts</);
   assert.match(ab, /class="fmao-cover"/); assert.match(ab, /class="fmao-comment"/);
-  assert.match(ab, /each get their own caption/);
+  assert.match(ab, /Each app gets its own caption/);
   st.farm = f;
   const d = H.dailyHtml(f.daily);
   assert.match(d, /Yesterday · /); assert.match(d, /<b>9<\/b><span>sessions · 8 went fine/); assert.match(d, /\+9\.1K/); assert.match(d, /signed out on the phone/);

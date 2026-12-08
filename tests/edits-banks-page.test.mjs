@@ -88,7 +88,7 @@ test("the remembered place: old tabs open their new place (Posted -> Post › Do
   const at = (ls) => { const st = page({ ls }).P.state(); return st.sub + (st.sub === "post" ? "/" + st.post : ""); };
   assert.equal(at({ bs_hq_editstab: "posted" }), "post/done");
   assert.equal(at({ bs_hq_editstab: "ready" }), "post/ready");
-  assert.equal(at({ bs_hq_editstab: "setup" }), "pages");
+  assert.equal(at({ bs_hq_editstab: "setup" }), "home"); /* 8 Dec 2026 (Accounts v3): the Groups area is gone; its old names open Home */
   assert.equal(at({ bs_hq_editstab: "jobs" }), "make");
   assert.equal(at({ bs_hq_editstab: "review" }), "review");
   assert.equal(at({ bs_hq_editstab: "make" }), "make");
@@ -103,7 +103,7 @@ test("the remembered place: old tabs open their new place (Posted -> Post › Do
   p.P.setArea("post", "done");
   assert.deepEqual([p.mem.bs_hq_editstab, p.mem.bs_hq_posttab, p.mem.bs_hq_farmtab], ["post", "done", "edits"]);
   p.P.setArea("setup");
-  assert.equal(p.P.state().sub, "pages", "an old name still finds its place");
+  assert.equal(p.P.state().sub, "home", "an old name still finds its place");
 });
 
 /* ---------- P2: Make (7 Dec 2026, Make rework: intended change) ----------
@@ -261,10 +261,14 @@ test("Take: posts {name, page}; the edit leaves the bank and the download starts
      (the sample has seven held, so eight with this one; review 5 Dec 2026: the held cards are Posted's held items now);
      it was "Taken, not saved yet · 2" */
   /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the held list is folded under the bank as "Waiting to be posted" */
-  assert.match(P.waitingHtml(), /Waiting to be posted · 8/);
+  /* 8 Dec 2026 (Accounts v3; Luke: "no options for me to press anything in going out"): a video taken to post by hand
+     keeps its download at the top of Ready ("Taken to post by hand"); Going out lists it too, with no button */
+  assert.match(P.handHtml(), /<details class="fold edhand" open><summary>Taken to post by hand · 8<\/summary>/);
+  assert.match(P.waitingHtml(), /Going out · 8/);
   /* 8 Dec 2026 (Luke): a percentage and a bar, not "0 of 9" */
-  assert.match(P.waitingHtml(), /Downloading… 0%<\/p><div class="dlbar" role="progressbar"[^>]*aria-valuenow="0"><i style="width:0%"><\/i><\/div>/);
-  assert.equal(P.state().post, "waiting", "the page follows the edit to Post › Waiting");
+  assert.match(P.handHtml(), /Downloading… 0%<\/p><div class="dlbar" role="progressbar"[^>]*aria-valuenow="0"><i style="width:0%"><\/i><\/div>/);
+  assert.doesNotMatch(P.waitingHtml(), /Downloading|<button|data-p/, "Going out is information only");
+  assert.equal(P.state().post, "ready", "the page stays in Ready, with the download");
 });
 
 /* 5 Dec 2026 (stage A1): "nobody picked as poster" is gone (the login is the poster); no page is still refused */
@@ -310,13 +314,14 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the held edits are Post › Waiting (they were above the bank in Ready to post) */
   /* 7 Dec 2026: the held edits made from the real clock (the card's age is worked out from it: "2 h ago" from NOW read
      "1 day ago" once the day of NOW had passed) */
-  const html = P.waitingHtml(clone(Sample.samplePosts(Date.now())));
+  /* 8 Dec 2026 (Accounts v3): these buttons are on Ready's "Taken to post by hand" cards (Going out has none) */
+  const html = P.readyHtml(clone(Sample.samplePosts(Date.now())));
   const at = html.indexOf('id="post-touchme__movie-dialogue__s940"');
   const card = html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
   /* 6 Dec 2026: the sample is pinned to NOW but "ago" is worked out from the real clock, so hours turn into days */
   /* 7 Dec 2026 (Make rework): intended change, the tag is the group */
   /* 8 Dec 2026 (the bots' round 3): who took it, and when in São Paulo time */
-  assert.match(card, /<b class="edtag">Movie edits<\/b> Taken by Lilian · @example_page_two \(TikTok\) · @example_page_two \(Instagram\) · (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [A-Z][a-z]{2} \d\d:\d\d SP \(\d+ (h|days?) ago\)/);
+  assert.match(card, /@example_page_two \(TikTok\) · @example_page_two \(Instagram\) · taken \d+ (h|days?) ago/);
   /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended change, "is it saved?" is a quiet question at the end, and
      Mark posted is the filled button */
   assert.match(card, /<p class="edsavedq">Is it saved on your phone\? <button type="button" class="fm-text" data-pyes="touchme__movie-dialogue__s940">Yes, it's saved</);
@@ -327,7 +332,7 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   assert.deepEqual(posts[0], { url: "/api/edits/posts/confirm", body: { name: "touchme__movie-dialogue__s940" } });
   /* 5 Dec 2026: still on the page, marked saved, with its Undo (it was hidden behind a "Saved" note) */
   assert.equal(P.state().dl["touchme__movie-dialogue__s940"], undefined);
-  const after = P.waitingHtml(), at2 = after.indexOf('id="post-touchme__movie-dialogue__s940"');
+  const after = P.readyHtml(), at2 = after.indexOf('id="post-touchme__movie-dialogue__s940"');
   const card2 = after.slice(after.lastIndexOf("<article", at2), after.indexOf("</article>", at2));
   assert.match(card2, /✓ Saved to a phone/);
   assert.match(card2, /data-pundo="touchme__movie-dialogue__s940">Undo "Saved"</);
@@ -337,9 +342,9 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   assert.match(card2, /data-pdl="touchme__movie-dialogue__s940">Download again</, "still downloadable");
   /* put back asks first, in place */
   const b = page();
-  b.P.waitingHtml(POSTS());
+  b.P.readyHtml(POSTS());
   b.P.state().pbArm = "touchme__movie-dialogue__s940";
-  assert.match(b.P.waitingHtml(), /Put it back in Movie edits\? Anyone can take it again\.[\s\S]*data-pbackyes="touchme__movie-dialogue__s940"/);
+  assert.match(b.P.readyHtml(), /Put it back in Movie edits\? Anyone can take it again\.[\s\S]*data-pbackyes="touchme__movie-dialogue__s940"/);
   await b.P.putBack("touchme__movie-dialogue__s940");
   assert.deepEqual(b.posts[0], { url: "/api/edits/posts/putback", body: { name: "touchme__movie-dialogue__s940" } });
 });
@@ -356,7 +361,7 @@ test("Not sorted: 'What is it?' (posts/sort {name, group}), never a Take button"
   P.state().bank = "unsorted";
   P.state().overview = OV();
   const html = P.readyHtml(p);
-  assert.match(html, new RegExp('<label class="edfor">What is it\\?<select data-psortsel="' + id + '"><option value="">Pick its group</option><option value="movie">Movie edits</option><option value="stock">Female power \\(English\\)</option><option value="lines">Female power \\(Brazil\\)</option></select>'));
+  assert.match(html, new RegExp('<label class="edfor">What is it\\?<select data-psortsel="' + id + '"><option value="">Pick what it is</option><option value="movie">Movie edits</option><option value="stock">Female power \\(English\\)</option><option value="lines">Female power \\(Brazil\\)</option></select>'));
   assert.doesNotMatch(html.slice(html.indexOf("edgrid")), /data-ptake=/);
   await P.sortPost(id);
   assert.equal(posts.length, 0, "nothing picked: nothing sent");
@@ -412,113 +417,76 @@ test("Posted: no page yet -> Pages; a page with no takes says so", () => {
 /* 7 Dec 2026 (Make rework): intended change, the Styles area is gone (Luke: "REMOVE the Styles tab"): each group's stock
    and low-stock line are on its bank in Post › Ready (tested above); How it's learning moved to Pages; Retire, inside a
    page's Edit, asks first as before. */
-test("Pages holds How it's learning (the Styles area is gone); Retire inside Edit asks first", () => {
-  const { P } = page();
-  P.state().scores = { total: 4, rate: 50, approved: 2, rejected: 2, styles: [], tones: [], films: [], models: [], refs: [], reasons: [] };
-  const html = P.pagesHtml(clone(Sample.sampleSetup()), OV());
-  assert.match(html, /id="fmLearnSec"/);
-  assert.match(html, /How it&#39;s learning|How it's learning/);
-  assert.doesNotMatch(html, /data-sunew="s:|data-sthr=|Retired styles/);
-  P.state().suArm = "p:pgsample01";
-  /* 7 Dec 2026 (Accounts): intended, a group is "removed" (under Retired, can be brought back) */
-  assert.match(P.retireRow("p", "pgsample01", "Sample Fan Page"), /Remove Sample Fan Page\? It stops getting edits; what it already took stays in Post › Done, and you can bring it back from Retired\./);
-  P.state().suArm = "";
-});
+/* 8 Dec 2026 (Accounts v3; Luke: no groups anywhere): the old Groups view is deleted, so this test of it went with it.
+   What it held is tested where it lives now: tests/hq-accounts-v3-page.test.mjs (How it's learning is at the foot of Home). */
 
-test("Pages: one card per page (pill, a chip per handle, run by); not ready for posts yet on the right handle; retired folded; + Add a page", () => {
-  const { P } = page();
-  const html = P.pagesListHtml(clone(Sample.sampleSetup())); /* 7 Dec 2026: the pages list alone (no styles before it) */
-  /* 7 Dec 2026 (Accounts): intended, + Add accounts; a chip per account (YouTube too); the styles it handles on the meta line.
-     8 Dec 2026: intended, each chip says who runs that app (TikTok, Instagram: iPhone farm; YouTube: Laura) */
-  assert.match(html, /data-pgadd="1">\+ Add accounts</);
-  /* 6 Dec 2026 (Pages fix round): intended, the type is on the meta line (the pill stays beside the name) */
-  assert.match(html, /<b>Sample Fan Page<\/b><span class="fmpill s-ok">Posting<\/span><\/p><p class="fmchips"><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>TikTok @example_page <small class="fmrun">· iPhone farm<\/small><\/span><span class="fmchip"><i class="fmhd s-neu" aria-hidden="true"><\/i>Instagram @example_page <small class="fmrun">· iPhone farm<\/small><\/span><span class="fmchip fmchip2 fmyt"><i class="fmhd s-warn" aria-hidden="true"><\/i>YouTube @example_page <small class="fmrun">· Laura<\/small> <em class="s-warn">waiting for Laura to confirm<\/em><\/span><\/p><p class="dmeta">Movie edits, Female power \(English\) · Run by Luke<\/p>/);
-  assert.match(html, /TikTok @example_page_two <small class="fmrun">· iPhone farm<\/small><\/span><span class="fmchip fmchip2"><i class="fmhd s-warn" aria-hidden="true"><\/i>Instagram @example_page_two <small class="fmrun">· iPhone farm<\/small> <em class="s-warn">not ready for posts yet<\/em>/);
-  assert.match(html, /Retired · 1<\/summary>[\s\S]*Old Sample Page[\s\S]*data-suback="p:pgsample03"/);
-});
+/* 8 Dec 2026 (Accounts v3; Luke: no groups anywhere): the old Groups view is deleted, so this test of it went with it.
+   What it held is tested where it lives now: tests/hq-accounts-v3-page.test.mjs (one row per account; add an account). */
 
 /* 6 Dec 2026 (Pages round): the one list joins the fan pages and the recorded accounts on platform + handle (no @, any
    case), in the page only; nothing is moved between the two stores */
-test("Pages: farmList joins fan pages and recorded accounts by platform + handle; a retired page claims nothing; needs a look first", () => {
-  const { P } = page();
-  const pages = [
-    { id: "pg1", family: "movie", name: "Page One", tiktok: "Example_Page", instagram: "example_page", warming: [], runBy: "Luke" },
-    { id: "pg2", family: "movie", name: "Page Two", tiktok: "page_two", instagram: "", warming: ["tiktok"], runBy: "" },
-    { id: "pg3", family: "movie", name: "Old Page", tiktok: "old_page", instagram: "", retired: true },
-  ];
-  const accounts = [
-    { id: "a1", platform: "TikTok", handle: "@example_page", status: "active", owner: "Nova" },
-    { id: "a2", platform: "Instagram", handle: "EXAMPLE_PAGE", status: "restricted" },
-    { id: "a3", platform: "TikTok", handle: "old_page", status: "active", owner: "Nova" },
-    { id: "a4", platform: "YouTube", handle: "example_page", status: "active" },
-    { id: "a5", platform: "TikTok", handle: "gone_page", status: "banned", retired: true },
-  ];
-  const posts = [{ id: "x1", accountId: "a1", views: 1200 }, { id: "x2", accountId: "a2", views: 300 }, { id: "x3", accountId: "a4", views: 5 }];
-  const rows = clone(P.farmList(pages, accounts, posts, null));
-  assert.deepEqual(rows.map((r) => [r.key, r.pill]), [["p:pg1", "Restricted"], ["p:pg2", "Warming up"], ["a:a4", "Track only"], ["a:a3", "Track only"]]);
-  assert.deepEqual(Object.keys(rows[0].accounts).sort(), ["instagram", "tiktok"]);
-  assert.equal(rows[0].views, 1500);
-  assert.equal(rows[0].runBy, "Luke");
-  assert.equal(rows[3].title, "@old_page", "a retired page claims nothing: its account shows on its own");
-  assert.ok(!rows.some((r) => r.key === "a:a5"), "a retired account is not listed");
-  /* overdue from the tracking: red */
-  const track = { days: 30, pages: [{ id: "pg2", checks: {}, items: [{ state: "missing" }, { state: "posted" }, { state: "downloaded", postState: "taken" }] }] };
-  const r2 = clone(P.farmList(pages, accounts, posts, track)).find((r) => r.key === "p:pg2");
-  assert.deepEqual([r2.tone, r2.pill, r2.posted, r2.waiting, r2.overdue], ["bad", "Overdue 1", 1, 1, 1]);
-});
+/* 8 Dec 2026 (Accounts v3; Luke: no groups anywhere): the old Groups view is deleted, so this test of it went with it.
+   What it held is tested where it lives now: tests/hq-accounts-v3-page.test.mjs (accountRows joins the records, the farm and the accounts kept by hand). */
 
 /* 7 Dec 2026 (Make rework): intended change, only pages are saved here now (the style form went with the Styles area) */
-test("Set up: saving posts pages; retire and bring back post pages/retire; the sample saves nothing", async () => {
-  const { P, posts } = page();
-  const su = clone(Sample.sampleSetup());
-  P.pagesListHtml(su);
-  P.state().pf = { family: "movie", name: " Sample Fan Page 2 ", tiktok: "@example_page_three", instagram: "", runBy: "Lilian" };
-  await P.saveForm("page");
-  /* 5 Dec 2026 (warming up): the body carries warming (none ticked). 7 Dec 2026 (Accounts): intended, + styles and youtube */
-  assert.deepEqual(posts[0], { url: "/api/edits/pages", body: { family: "movie", styles: ["movie"], name: "Sample Fan Page 2", tiktok: "@example_page_three", instagram: "", youtube: "", runBy: "Lilian", warming: [], freq: {} } });
-  await P.retire("p:pgsample03", false);
-  assert.deepEqual(posts.slice(1), [{ url: "/api/edits/pages/retire", body: { id: "pgsample03", retired: false } }]);
-  assert.deepEqual(clone(P.pageBody({ id: "pgsample01", family: "movie", name: "x y", tiktok: " example_page ", instagram: "example _page", runBy: "" })), { family: "movie", styles: ["movie"], name: "x y", tiktok: "example_page", instagram: "example_page", youtube: "", runBy: "", warming: [], freq: {}, id: "pgsample01" });
-  assert.deepEqual(clone(P.pageBody({ family: "movie", styles: ["stock", "lines"], name: "Group", youtube: " example-yt " })).family, "stock", "family = the first style");
-  const s = page({ sample: true });
-  s.P.pagesListHtml(su);
-  s.P.state().pf = { family: "movie", name: "Sample Fan Page 2" };
-  assert.equal(await s.P.saveForm("page"), false);
-  assert.equal(await s.P.retire("p:pgsample01", true), false);
-  assert.equal(s.posts.length, 0);
-});
+/* 8 Dec 2026 (Accounts v3; Luke: no groups anywhere): the old Groups view is deleted, so this test of it went with it.
+   What it held is tested where it lives now: tests/hq-accounts-v3-page.test.mjs (an account is saved with accounts/save: tests/accounts-v2.test.mjs). */
 
 /* ---------- 5 Dec 2026: hold until posted everywhere, Mark posted, warming up (spec §13) ---------- */
 const cardOf = (html, id) => { const at = html.indexOf('id="post-' + id + '"'); return html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at)); };
-test("held cards: each says where it was seen; posted on Instagram waiting for TikTok keeps Download again and offers Mark posted on TikTok but no Put back; saved shows ✓ and no Yes; red is red", () => {
+/* 8 Dec 2026 (Accounts v3; Luke: "in the going out section we don't need to mark anything as posted ... there should be no
+   options for me to press anything in going out, that is pure information"): intended change. Going out's cards carry
+   three lights and no button; Download again, Mark posted, Saved and Put it back are on Ready's "Taken to post by hand"
+   cards for a video a person took (the routes are unchanged). */
+const goCardOf = (html, id) => { const at = html.indexOf('id="go-' + id + '"'); return html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at)); };
+test("Going out is information only: three lights per video, red first, no button; the by-hand buttons are on Ready's cards", () => {
   const { P } = page();
-/* 6 Dec 2026 (Social Farm UI overhaul): intended change, the held edits are Post › Waiting (they were above the bank in Ready to post) */
   const html = P.waitingHtml(POSTS());
   /* review, 5 Dec 2026: the held cards are the same made-up edits as Posted's held items (seven; it was four) */
-  assert.match(html, /Waiting to be posted · 7/);
-  assert.doesNotMatch(P.readyHtml(), /edtakenc/, "Ready shows the bank only");
+  assert.match(html, /Going out · 7/);
+  assert.match(html, /Nothing to press here\./);
+  assert.doesNotMatch(html, /<button|<select|<input|data-pmark|data-pdl|data-pback|data-pyes|data-pundo|data-waitpl/, "nothing to press");
   assert.ok(html.indexOf("medaseubody__movie-dialogue__s945") < html.indexOf("touchme__movie-dialogue__s941"), "red ones first");
-  assert.match(html, /stays here to download again until it is posted on every platform/);
-  const ig = cardOf(html, "touchme__movie-dialogue__s941");
-  assert.match(ig, /class="edheld s-waiting">Posted on Instagram · waiting for TikTok · overdue from (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [A-Z][a-z]{2} \d\d:\d\d SP</);
-  assert.match(ig, /class="edplat p-posted">[\s\S]*?Posted on Instagram/);
-  assert.match(ig, /data-pdl="touchme__movie-dialogue__s941">Download again</);
+  const ig = goCardOf(html, "touchme__movie-dialogue__s941");
+  assert.match(ig, /<li class="golight l-waiting"><i aria-hidden="true"><\/i><span class="gol"><b>TikTok<\/b> <small class="dmeta">@example_page<\/small><\/span><span class="got">Waiting/);
+  assert.match(ig, /<li class="golight l-posted">[\s\S]*?<b>Instagram<\/b>[\s\S]*?Posted[\s\S]*?href="https:\/\/www\.instagram\.com\/reel\/EXAMPLE0001\/"/);
+  assert.match(ig, /<li class="golight l-none">[\s\S]*?<b>YouTube<\/b>[\s\S]*?Not going there/, "taken before the account had YouTube");
+  /* the sample's red held edits are Posted's red items (s943 posted on TikTok, red on Instagram; s945 and s946 nothing seen) */
+  const red = goCardOf(html, "medaseubody__movie-dialogue__s945");
+  assert.match(red, /class="wscard edtakenc gocard edredc/);
+  assert.match(red, /<li class="golight l-problem">[\s\S]*?<b>TikTok<\/b>[\s\S]*?Nothing seen 48 hours after it was taken/);
+  assert.match(red, /<li class="golight l-none">[\s\S]*?<b>Instagram<\/b>[\s\S]*?Not ready for posts yet/);
+  const half = goCardOf(html, "touchme__movie-dialogue__s943");
+  assert.match(half, /l-posted">[\s\S]*?<b>TikTok<\/b>[\s\S]*?l-problem">[\s\S]*?<b>Instagram<\/b>/);
+  /* the server's lights win when it sends them: a problem with its words, an issue Laura reported, all green */
+  const p2 = POSTS();
+  Object.assign(p2.taken.find((x) => x.id === "touchme__movie-dialogue__s941"), { lights: [
+    { platform: "tiktok", label: "TikTok", handle: "example_page", state: "problem", text: "The phone couldn't post it: a pop-up", at: NOW },
+    { platform: "instagram", label: "Instagram", handle: "example_page", state: "posted", text: "Posted", at: NOW, url: "https://www.instagram.com/reel/EXAMPLE0001/" },
+    { platform: "youtube", label: "YouTube", handle: "example_page", state: "waiting", text: "Waiting for Laura" }],
+    issues: [{ id: "i1", platform: "youtube", label: "Sound dropped", note: "It shows original sound <b>", by: "Laura", at: NOW }] });
+  const withIssue = goCardOf(P.waitingHtml(p2), "touchme__movie-dialogue__s941");
+  assert.match(withIssue, /l-problem">[\s\S]*?The phone couldn&#39;t post it: a pop-up/);
+  assert.match(withIssue, /<p class="goissue" role="alert"><b>Laura: Sound dropped<\/b> It shows original sound &lt;b&gt;/);
+  assert.match(withIssue, /edredc/);
+  const g = p2.taken.find((x) => x.id === "touchme__movie-dialogue__s942");
+  g.lights = ["tiktok", "instagram", "youtube"].map((pl) => ({ platform: pl, label: pl, handle: "example_page", state: "posted", text: "Posted", at: NOW })); g.issues = [];
+  assert.match(goCardOf(P.waitingHtml(p2), "touchme__movie-dialogue__s942"), /gogreen[\s\S]*All up\. Laura completes it on her next check, then it moves to Posted\./);
+  /* Ready: the same videos, taken by a person, with their buttons */
+  const ready = P.readyHtml(POSTS());
+  assert.match(ready, /<details class="fold edhand"><summary>Taken to post by hand · 7<\/summary>/);
+  const hand = cardOf(ready, "touchme__movie-dialogue__s941");
+  assert.match(hand, /data-pdl="touchme__movie-dialogue__s941">Download again</);
   /* 7 Dec 2026 (Accounts): intended, one Mark posted button per edit; with one account left it names it */
-  assert.match(ig, /data-pmark="touchme__movie-dialogue__s941">Mark posted on TikTok</);
-  assert.doesNotMatch(ig, /data-pback=/, "seen posted: never put back");
-  /* review, 5 Dec 2026: posted somewhere means saved: no "Saved to your phone? Yes" on it */
-  assert.doesNotMatch(ig, /data-pyes=/);
-  const saved = cardOf(html, "touchme__movie-dialogue__s942");
+  assert.match(hand, /data-pmark="touchme__movie-dialogue__s941">Mark posted on TikTok</);
+  assert.doesNotMatch(hand, /data-pback=/, "seen posted: never put back");
+  assert.doesNotMatch(hand, /data-pyes=/, "posted somewhere means saved");
+  const saved = cardOf(ready, "touchme__movie-dialogue__s942");
   assert.match(saved, /✓ Saved to a phone/);
   assert.doesNotMatch(saved, /data-pyes=/);
-  /* review, 5 Dec 2026: the sample's red held edits are Posted's red items (s943 posted on TikTok, red on Instagram;
-     s945 and s946 nothing seen) */
-  const red = cardOf(html, "medaseubody__movie-dialogue__s945");
-  assert.match(red, /class="wscard edtakenc[^"]*edredc/);
-  assert.match(red, /class="edheld s-missing">Not posted yet · nothing seen 48 h after it was taken</);
-  const half = cardOf(html, "touchme__movie-dialogue__s943");
-  assert.match(half, /class="wscard edtakenc[^"]*edredc/);
-  assert.match(half, /class="edheld s-missing">Posted on TikTok · nothing seen on Instagram 48 h after it was taken</);
+  /* a video the iPhone farm or Laura took is not there: nobody posts it by hand */
+  const p3 = POSTS(); p3.taken.forEach((x) => { x.byHand = false; });
+  assert.doesNotMatch(P.readyHtml(p3), /edhand/);
   /* each red held card is a red item on Posted and a red line on Farm Home */
   const tr = Sample.sampleTracking(NOW), redPosted = tr.pages.flatMap((pg) => pg.items).filter((i) => i.state === "missing").map((i) => i.edit).sort();
   const redHeld = POSTS().taken.filter((x) => x.platforms.some((pl) => pl.state === "missing")).map((x) => x.id).sort();
@@ -526,12 +494,13 @@ test("held cards: each says where it was seen; posted on Instagram waiting for T
   assert.deepEqual(Sample.sampleRed(NOW).map((x) => x.id.slice(4)).sort(), redPosted);
 });
 
+/* 8 Dec 2026 (Accounts v3): Mark posted is on Ready's "Taken to post by hand" cards (Going out has no button) */
 test("Mark posted asks first in place (Not yet cancels), then posts posts/posted {name, platform} and reloads; a refusal says the server's sentence; the sample saves nothing", async () => {
   const { P, posts } = page({ answer: (url) => (url === "/api/edits/posts/posted" ? { s: 200, j: { ok: true, id: "touchme__movie-dialogue__s941", platform: "tiktok", everywhere: true } } : { s: 200, j: { ok: true } }) });
-  P.waitingHtml(POSTS());
+  P.readyHtml(POSTS());
   /* 7 Dec 2026 (Accounts): intended, the ask is per edit; one account left is ticked for you and named with its handle */
   P.state().markArm = "touchme__movie-dialogue__s941";
-  const ask = cardOf(P.waitingHtml(), "touchme__movie-dialogue__s941");
+  const ask = cardOf(P.readyHtml(), "touchme__movie-dialogue__s941");
   assert.match(ask, /Mark as posted on TikTok @example_page\? It leaves HQ once every account has it\./ /* 6 Dec 2026 (UI overhaul): intended, no Drive folder names */);
   assert.match(ask, /data-pmarkyes="touchme__movie-dialogue__s941">Mark posted</);
   assert.match(ask, /data-pmarkno="1">Not yet</);
@@ -539,10 +508,10 @@ test("Mark posted asks first in place (Not yet cancels), then posts posts/posted
   assert.deepEqual(posts[0], { url: "/api/edits/posts/posted", body: { name: "touchme__movie-dialogue__s941", platform: "tiktok" } });
   assert.equal(P.state().markArm, "");
   const no = page({ answer: () => ({ s: 400, j: { error: "This edit doesn't wait for TikTok: only Instagram.", code: "platform" } }) });
-  no.P.waitingHtml(POSTS());
+  no.P.readyHtml(POSTS());
   assert.equal(await no.P.markPosted("touchme__movie-dialogue__s941|tiktok"), false);
   const s = page({ sample: true });
-  s.P.waitingHtml(POSTS());
+  s.P.readyHtml(POSTS());
   assert.equal(await s.P.markPosted("touchme__movie-dialogue__s941|tiktok"), false);
   assert.equal(s.posts.length, 0);
 });
@@ -561,13 +530,8 @@ test("Posted: a held item offers Mark posted on each platform not posted yet and
 
 test("warming up: Set up's page form has the checkbox under each handle; ticking it sends warming (only with a handle typed); the take says where to post", () => {
   const { P } = page();
-  const su = clone(Sample.sampleSetup());
-  P.pagesListHtml(su); /* 7 Dec 2026: the pages list alone (no styles before it) */
-  P.state().pf = P.pageFromPage(su.pages.find((x) => x.name === "Second Sample Page"));
-  const form = P.pagesListHtml(su);
-  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_tiktok"><span>Not ready for posts yet \(no edits, no checks\)<\/span><\/label>/);
-  assert.match(form, /<label class="edcheck edwarm"><input type="checkbox" name="pfwarm_instagram" checked><span>Not ready for posts yet \(no edits, no checks\)<\/span><\/label>/);
-  assert.deepEqual(clone(P.pageBody({ family: "movie", name: "x", tiktok: "example_warm", instagram: "", warming: ["tiktok", "instagram"] })).warming, ["tiktok"]);
+  /* 8 Dec 2026 (Accounts v3): the group form with its boxes is gone; "Not ready for posts yet" is an account setting
+     (Manage › Settings), sent with accounts/save: tests/hq-accounts-v2-page.test.mjs */
   assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "example_warm", warming: ["tiktok"] }), "Post on Instagram only: TikTok isn't ready for posts yet."); /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.equal(P.warmNote({ tiktok: "example_warm", instagram: "", warming: ["tiktok"] }), "TikTok isn't ready for posts yet: nothing to post there.");
   assert.equal(P.warmNote({ tiktok: "example_page", instagram: "", warming: [] }), "");
@@ -682,70 +646,31 @@ test("How it's learning: readable names (made by Opus 5, Warm film, Let go); ref
 /* 6 Dec 2026 (Pages fix round): the Pages and Styles counts on the bar show from any area (re-review #4); Review's header
    counts the bots' cards like its badge; one Team list (posters, every Run by, every owner) feeds Run by; a bare handle has
    its Health select; Track only is the one name; switching Add keeps only the handle, in its own app's box */
-test("Pages fix round: bar counts from Review, Review header = badge, one Team list, Health for a bare handle, Track only, Add switching", () => {
-  const el = () => ({ hidden: true, textContent: "", className: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, classList: { toggle() {} } });
-  const els = { fmPagesDot: el(), editsCount: el(), fmPostCount: el() }; /* 7 Dec 2026 (Make rework): no Styles dot */
-  const { P, win } = page({ els });
-  const farm = { workspace: "farm", accounts: [{ id: "fa1", platform: "TikTok", handle: "made.up.track", status: "active", owner: "Nova" }], posts: [], rollups: { perAccount: { fa1: { posts: 45, views: 4500 } } }, team: [] };
-  win.HQWorkspace = { data: () => farm, botCount: () => 1 };
-  const st = P.state();
-  st.sub = "review"; st.review = [{ id: "e1" }, { id: "e2" }];
-  st.setup = clone(Sample.sampleSetup()); st.track = clone(Sample.sampleTracking(NOW)); st.overview = OV();
-  P.navBadges();
-  assert.equal(els.fmPagesDot.hidden, false);
-  assert.match(els.fmPagesDot.className, /fmb-red/);
-  assert.equal(els.fmPagesDot.textContent, "2", "two sample pages are overdue");
-  assert.equal(els.editsCount.textContent, "3");
-  assert.match(P.topHtml(), /2 to review · 1 from the bots/);
-  /* Team and Run by: everyone a page is run by and every owner */
-  st.sub = "pages";
-  const html = P.pagesListHtml(st.setup);
-  assert.match(html, /<span class="fmpill s-neu">Track only<\/span>/);
-  assert.match(html, /Recorded by hand: 45 posts · 4,500 views/, "every post, from the server's totals");
-  st.pf = P.pageFromPage(st.setup.pages[0]);
-  const form = P.pagesListHtml(st.setup);
-  for (const n of ["Luke", "Lilian", "Nova"]) assert.match(form, new RegExp("<option[^>]*>" + n + "</option>"), n);
-  st.pf = null;
-  /* a fan page's handle with no account row: the same Health select, saved as add_account */
-  st.pgOpen["p:pgsample01"] = true;
-  assert.match(P.pagesListHtml(st.setup), /data-pghealthnew="TikTok\|example_page\|Luke"/);
-});
+/* 8 Dec 2026 (Accounts v3; Luke: no groups anywhere): the old Groups view is deleted, so this test of it went with it.
+   What it held is tested where it lives now: tests/hq-accounts-v3-page.test.mjs (the team, an account's health, Numbers only, Record a post). */
 
 /* ---------- 7 Dec 2026 (Accounts): account groups, YouTube, Mark posted on several accounts ----------
    Luke: "the pages section change that to accounts. add a youtube account to every option. we also need an option to
    add a style that these accounts handle and we can group 3 accounts together for different edits etc." */
+/* 8 Dec 2026 (Accounts v3): Mark posted is on Ready's "Taken to post by hand" cards (Going out has no button) */
 test("Accounts: Mark posted asks which of the group's accounts it went up on (each with its handle), nothing ticked until you tick; the ticked ones go together", async () => {
   const id = "touchme__movie-dialogue__s942";
   const { P, posts } = page({ answer: (url) => (url === "/api/edits/posts/posted" ? { s: 200, j: { ok: true, id, platform: "tiktok", platforms: ["tiktok", "youtube"], everywhere: false } } : { s: 200, j: { ok: true } }) });
-  const html = P.waitingHtml(POSTS());
+  const html = P.readyHtml(POSTS());
   const card = cardOf(html, id);
-  assert.match(card, /YouTube: not seen yet/, "the saved sample edit waits for its group's YouTube too");
+  assert.ok(POSTS().taken.find((x) => x.id === id).platforms.some((x) => x.platform === "youtube" && x.state !== "posted"), "the saved sample edit waits for its accounts' YouTube too");
   assert.match(card, new RegExp('data-pmark="' + id + '">Mark posted…<'));
   P.state().markArm = id;
-  const ask = cardOf(P.waitingHtml(), id);
+  const ask = cardOf(P.readyHtml(), id);
   assert.match(ask, /Where did it go up\? Tick each account\./);
   for (const [pl, label] of [["tiktok", "TikTok"], ["instagram", "Instagram"], ["youtube", "YouTube"]]) assert.match(ask, new RegExp('<input type="checkbox" data-pmarkpl="' + id + "\\|" + pl + '"><span><b>' + label + "</b> @example_page</span>"));
   assert.match(ask, new RegExp('data-pmarkyes="' + id + '" disabled>Mark posted<'), "nothing ticked yet: off");
   P.state().markSel[id] = ["tiktok", "youtube"];
-  assert.match(cardOf(P.waitingHtml(), id), new RegExp('data-pmarkyes="' + id + '">Mark posted on 2 accounts<'));
+  assert.match(cardOf(P.readyHtml(), id), new RegExp('data-pmarkyes="' + id + '">Mark posted on 2 accounts<'));
   assert.equal(await P.markPosted(id), true);
   assert.deepEqual(posts[0], { url: "/api/edits/posts/posted", body: { name: id, platforms: ["tiktok", "youtube"] } });
   assert.equal(P.state().markArm, "");
 });
 
-test("Accounts: the group form names the group, ticks the styles it handles, has a YouTube box with its own Not ready yet; it won't save without a style", () => {
-  const { P } = page();
-  const su = clone(Sample.sampleSetup());
-  assert.deepEqual(su.pages.find((x) => x.id === "pgsample02").styles, ["movie"], "a page from before reads as its own style");
-  P.pagesListHtml(su);
-  P.state().pf = P.pageFromPage(su.pages.find((x) => x.id === "pgsample01"));
-  const form = P.pagesListHtml(su);
-  assert.match(form, /<h4>Edit Sample Fan Page<\/h4><label>Group name<input name="pfname"/);
-  assert.match(form, /<label class="edcheck fmstylebox on"><input type="checkbox" name="pfstyle_movie" checked><span>Movie edits<\/span><\/label><label class="edcheck fmstylebox on"><input type="checkbox" name="pfstyle_stock" checked><span>Female power \(English\)<\/span><\/label><label class="edcheck fmstylebox"><input type="checkbox" name="pfstyle_lines"><span>Female power \(Brazil\)<\/span><\/label>/);
-  assert.match(form, /<label>YouTube handle<input name="pfyoutube"[^>]*value="example_page"[^>]*><\/label><label class="edcheck edwarm"><input type="checkbox" name="pfwarm_youtube">/);
-  assert.match(form, />Save group<\/button>/);
-  assert.match(form, /data-suretire="p:pgsample01">Remove this group</);
-  P.state().pf.styles = [];
-  P.state().pf.family = "";
-  assert.match(P.pagesListHtml(su), /Pick a style it handles to save\.[\s\S]*type="submit" class="edok" disabled>Save group</);
-});
+/* 8 Dec 2026 (Accounts v3; Luke: no groups anywhere): the old Groups view is deleted, so this test of it went with it.
+   What it held is tested where it lives now: tests/hq-accounts-v3-page.test.mjs (what it posts and Run by are account settings). */

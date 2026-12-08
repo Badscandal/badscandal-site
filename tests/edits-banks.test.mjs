@@ -253,7 +253,8 @@ test("two people take the same edit at once: one wins, the other hears who took 
   assert.equal(win.s, 200, win.text); assert.equal(lose.s, 409, lose.text);
   assert.equal(lose.j.code, "taken");
   const who = win === a ? ["Luke", pg] : ["Lilian", two];
-  assert.equal(lose.j.error, who[0] + " just took this one for " + who[1].name + ".");
+  /* 8 Dec 2026 (Accounts v3): said as the accounts it was taken for, never the record's name */
+  assert.equal(lose.j.error, who[0] + " just took this one for " + B.PLATFORMS.filter((pl) => who[1][pl]).map((pl) => "@" + who[1][pl] + " (" + B.PLATFORM_LABEL[pl] + ")").join(" · ") + ".");
   assert.deepEqual([lose.j.by, lose.j.page, lose.j.pageName], [who[0], who[1].id, who[1].name]);
   /* 7 Dec 2026 (Make rework): intended change, the post is named by its group */
   assert.deepEqual([win.j.ok, win.j.id, win.j.post.state, win.j.post.presetName, win.j.post.pageName, win.j.post.by], [true, NAME, "taken", "Movie edits", who[1].name, who[0]]);
@@ -278,7 +279,7 @@ test("take refusals: who posts, the page, a retired page, Unsorted (also a style
   try {
     r = await t({ page: "pgflow00001" });
     /* 7 Dec 2026 (Make rework): intended change, the group's name, not the style's */
-    assert.equal(r.s, 400); assert.equal(r.j.error, "Flow Page doesn't handle Movie edits. Pick an account group that does."); /* 7 Dec 2026 (Accounts): intended new words */
+    assert.equal(r.s, 400); assert.equal(r.j.error, "@example_flow (TikTok) doesn't post Movie edits. Pick accounts that do."); /* 8 Dec 2026 (Accounts v3): no "group" */ /* 7 Dec 2026 (Accounts): intended new words */
   } finally { B.FAMILIES.pop(); }
   assert.equal((await rec(store, NAME)).state, "ready");
   await ready(store, "touchme__movie-dialogue__uns1", { presetId: null });
@@ -286,7 +287,7 @@ test("take refusals: who posts, the page, a retired page, Unsorted (also a style
   for (const n of ["touchme__movie-dialogue__uns1", "touchme__movie-dialogue__uns2"]) {
     r = await post(store, "posts/take", { name: n, page: pg.id, by: "Luke" });
     /* 7 Dec 2026 (Make rework): intended change, an edit whose group can't be told is given its group first */
-    assert.equal(r.s, 409, n); assert.equal(r.j.code, "unsorted"); assert.equal(r.j.error, "HQ can't tell which group this edit is: pick its group first.");
+    assert.equal(r.s, 409, n); assert.equal(r.j.code, "unsorted"); assert.equal(r.j.error, "HQ can't tell what kind of video this is: say what it is first.");
   }
   r = await post(store, "posts/take", { name: "touchme__movie-dialogue__nothere", page: pg.id, by: "Luke" });
   assert.equal(r.s, 409); assert.equal(r.j.code, "gone");

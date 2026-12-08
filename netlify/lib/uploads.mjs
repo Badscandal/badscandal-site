@@ -238,6 +238,112 @@ export function farmFacts(posts, edit, pageId) {
   };
 }
 
+/* ---------- Going out's lights and Laura's post_complete (8 Dec 2026, Accounts v3) ----------
+   Luke: "in the going out section we don't need to mark anything as posted. Laura, once she handles YouTube and sees
+   all the lights are green (posted on TikTok, Instagram and YouTube), marks it as complete; any errors she can put
+   there. There should be no options for me to press anything in Going out: that is pure information."
+   One light per app (TikTok · Instagram · YouTube): posted (green, with when and the post's link), waiting (amber: on
+   the schedule, or not up yet), problem (red: the phone couldn't post it, nothing seen 48 h after the take, Laura's
+   upload failed, or an open issue reported for this very edit), none (the account isn't on that app, or the video
+   doesn't go there). Laura closes an edit with post_complete once every light it has is green and no issue is open
+   for it; until then its video stays in HQ (posts.mjs finishDue), so the phone can retry and she can download it. */
+export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now) {
+  const row = B.rowOfRecord(rec), req = page ? B.required(row, page) : [];
+  const tv = page ? B.trackView(row, page, seen, now, rec.state) : { platforms: {} };
+  const mine = (issues || []).filter((i) => !i.fixedAt && i.edit === rec.name && (!page || i.page === page.id));
+  /* an account ticked from another record has its item under that record: every farm post of this edit counts */
+  const ff = farmFacts((farmPosts || []).map((p) => (p && p.edit === rec.name ? { ...p, page: page ? page.id : p.page } : p)), rec.name, page ? page.id : "");
+  const lights = B.PLATFORMS.map((pl) => {
+    const base = { platform: pl, label: L(pl), handle: (page && page[pl]) || "" };
+    if (!page || !page[pl]) return { ...base, state: "none", text: "No " + L(pl) + " account" };
+    if (!req.includes(pl)) return { ...base, state: "none", text: B.warmingOf(page).includes(pl) ? "Not ready for posts yet" : "Not going there" };
+    const t = tv.platforms[pl] || { state: "waiting" };
+    /* what the phone did with it on this app: farmFacts (the same facts Laura reads in upload_queue), plus the row for its note and times */
+    const fact = ff && ff.farm[pl] ? ff.farm[pl] : null;
+    const fp = !fact ? null : (farmPosts || []).filter((p) => p && p.edit === rec.name && p.status !== "cancelled" && (p.platform || String(p.account || "").split(":")[0]) === pl).sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null;
+    const up = upRows ? upRows[rec.name + ":" + pl] : null;
+    const iss = mine.find((i) => i.platform === pl);
+    let out;
+    if (t.state === "posted") out = { state: "posted", text: "Posted", at: Number(t.at) || 0, url: t.url || (fp && fp.postUrl) || "" };
+    else if (fp && fact.state === "posted") out = { state: "posted", text: "Posted", at: Number(fp.postedAt || fp.ranAt || fp.at) || 0, url: fact.link || "" };
+    else if (fp && (fp.status === "failed" || fp.status === "not_visible")) out = { state: "problem", text: (fp.status === "failed" ? "The phone couldn't post it" : "Posted, but it isn't visible") + (fp.note ? ": " + fp.note : ""), at: Number(fp.ranAt || fp.at) || 0 };
+    else if (fp) out = { state: "waiting", text: fp.status === "needs_caption" ? "Claude is writing the caption" : fp.status === "in_progress" ? "The phone is posting it now" : fp.status === "being_fixed" ? "The phone is checking it went up" : "Scheduled", at: Number(fp.at) || 0, ahead: true };
+    else if (up && up.page === (page && page.id) && up.result === "failed") out = { state: "problem", text: (up.bot || "Laura") + " couldn't upload it" + (up.note ? ": " + up.note : ""), at: Number(up.at) || 0 };
+    else if (t.state === "missing") out = { state: "problem", text: "Nothing seen 48 hours after it was taken" };
+    else if (t.state === "day") out = { state: "waiting", text: "The account posted that day, video not matched yet" };
+    else out = { state: "waiting", text: pl === "youtube" ? "Waiting for Laura" : "Waiting" };
+    if (iss && out.state !== "posted") out = { state: "problem", text: (ISSUE_TYPES[iss.type] || { label: iss.type }).label + ": " + iss.note, at: Number(iss.at) || 0 };
+    return { ...base, ...out };
+  });
+  const on = lights.filter((x) => x.state !== "none");
+  return { lights, issues: mine.map((i) => ({ id: i.id, platform: i.platform, label: (ISSUE_TYPES[i.type] || { label: i.type }).label, note: i.note, by: i.by, at: i.at })),
+    green: on.length > 0 && on.every((x) => x.state === "posted") && !mine.length };
+}
+/* GET posts (Going out): each held edit's lights and the issues reported for it */
+export async function goingOut(store, now, taken, pages) {
+  if (!taken.length) return;
+  const recs = (await held(store)).filter((r) => HELD.includes(r.state) && r.taken);
+  const from = Math.min(now - B.CHECK_DAYS * 86400000, ...recs.map((r) => Number(r.taken.at) || now));
+  const [seen, farmPosts, upRows, issues] = await Promise.all([B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000)), readFarmPosts(store), uploadRowsFor(store, now).catch(() => ({})), readIssues(store)]);
+  for (const t of taken) {
+    const rec = recs.find((r) => r.name === t.id);
+    if (!rec) continue;
+    const v = lightsFor(rec, pages.find((p) => p.id === rec.taken.page) || null, seen, farmPosts, upRows, issues, now);
+    t.lights = v.lights; t.issues = v.issues; t.green = v.green;
+  }
+}
+/* post_complete {edit, page?, note?} (Laura; Nova may): every light green and nothing open for it -> "checked by Laura";
+   the edit leaves Going out for Posted and HQ's tidy-up may take its video. Anything else: a plain refusal that says
+   which light, and to use report_issue for a problem. */
+export async function postComplete(store, now, a) {
+  if (!["Laura", "Nova"].includes(a.bot)) refuse("Only Laura completes an edit (Nova may). " + NOTHING_SAVED);
+  const edit = String(a.edit == null ? "" : a.edit).trim();
+  if (!NAME_RE.test(edit)) refuse("edit: the edit id upload_queue gave you. " + NOTHING_SAVED);
+  const rec = await store.get("post/" + edit + ".json", { type: "json" }).catch(() => null);
+  if (!rec || !HELD.includes(rec.state) || !rec.taken) refuse("That edit isn't in Going out (it may have left HQ already). Call upload_queue. " + NOTHING_SAVED, "not_found");
+  if (P.isChecked(rec)) return { saved: true, already: true, edit, status: "Already complete: checked by " + rec.checked.by + " " + dayWords(spDay(Number(rec.checked.at))) + " " + hm(Number(rec.checked.at)) + " São Paulo." };
+  const pages = await B.readPages(store);
+  const page = pages.find((p) => p.id === rec.taken.page);
+  if (!page) refuse("Its accounts aren't on HQ any more. Tell Nova. " + NOTHING_SAVED, "not_found");
+  if (a.page != null && a.page !== "" && String(a.page) !== page.id && low(a.page) !== low(page.name)) refuse("That edit went out for " + page.name + ", not " + cleanLine(a.page, 40) + ". " + NOTHING_SAVED);
+  const note = cleanLine(a.note, 300);
+  if (secretIn(note)) refuse(`That looks like ${secretIn(note)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
+  const from = Math.min(now - B.CHECK_DAYS * 86400000, Number(rec.taken.at) || now);
+  const [seen, farmPosts, upRows, issues] = await Promise.all([B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000)), readFarmPosts(store), uploadRowsFor(store, now).catch(() => ({})), readIssues(store)]);
+  const v = lightsFor(rec, page, seen, farmPosts, upRows, issues, now);
+  const on = v.lights.filter((x) => x.state !== "none");
+  if (!on.length) refuse("Nothing checks those accounts, so there is nothing to complete. " + NOTHING_SAVED);
+  const notUp = on.filter((x) => x.state !== "posted");
+  if (notUp.length) refuse("Not complete yet: " + notUp.map((x) => x.label + " (" + (x.state === "problem" ? "problem: " : "") + x.text + ")").join(", ") + ". Every light has to be green first. If something went wrong, use report_issue with this edit and what happened instead. " + NOTHING_SAVED, "not_green");
+  if (v.issues.length) refuse("There is an open issue on this edit (" + v.issues.map((i) => i.label + ": " + i.note).join("; ") + "). It is completed once that is marked fixed in HQ. " + NOTHING_SAVED, "open_issue");
+  /* a post the phone reported that has no sighting of its own yet gets one, so the tidy-up's rule (an exact sighting on
+     every app) agrees with the lights */
+  const row = B.rowOfRecord(rec);
+  for (const x of on) {
+    if (B.exactFor(row, seen, x.platform)) continue;
+    await B.writeSeen(store, { page: page.id, platform: x.platform, match: "exact", edit, url: x.url || "", day: spDay(now), bot: a.bot, at: now, note: "Seen posted when " + a.bot + " completed it" });
+  }
+  const done = await mutate(store, "post/" + edit + ".json", null, (cur) => {
+    if (!cur || !HELD.includes(cur.state) || !cur.taken || Number(cur.taken.at) !== Number(rec.taken.at)) return { skip: true, value: null };
+    cur.checked = { by: a.bot, at: now, ...(note ? { note } : {}) };
+    return { value: cur };
+  });
+  if (!done) refuse("That edit changed just now. Call upload_queue and try again. " + NOTHING_SAVED, "retry");
+  return { saved: true, edit, page: page.id, name: page.name, checked_by: a.bot, checked: dayWords(spDay(now)) + " " + hm(now) + " São Paulo",
+    status: "Complete: checked by " + a.bot + ". It left Going out and shows in Posted; HQ now clears its video.", shown_on: "badscandal.com/hq, Content › Library › Posted" };
+}
+/* upload_queue's list of what is in Going out: each edit's lights, and whether it can be completed now */
+async function goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, issues) {
+  return recs.filter((r) => HELD.includes(r.state) && r.taken && !P.isChecked(r)).sort((a, b) => Number(a.taken.at) - Number(b.taken.at)).slice(0, 40).map((r) => {
+    const page = pages.find((p) => p.id === r.taken.page) || null;
+    const v = lightsFor(r, page, seen, farmPosts, upRows, issues, now);
+    const on = v.lights.filter((x) => x.state !== "none");
+    return { edit: r.name, group: page ? page.id : "", name: page ? page.name : "", lights: Object.fromEntries(on.map((x) => [x.platform, x.state === "posted" ? "posted" : x.state + ": " + x.text])),
+      ...(v.issues.length ? { open_issues: v.issues.map((i) => i.label + ": " + i.note) } : {}),
+      next: v.green ? "All green: call post_complete with this edit." : on.some((x) => x.state === "problem") || v.issues.length ? "A problem: report_issue with this edit if it isn't reported yet. Don't complete it." : "Wait: not everything is up yet." };
+  });
+}
+
 /* upload_queue: what to upload now */
 export async function uploadQueue(store, now, { bot, platform, secret, titles = {} }) {
   const pl = uploadPlatform(bot, platform, NOTHING_READ);
@@ -291,7 +397,10 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
   }
   await notePageChecks(store, pl, groups.map((g) => g.page), now);
   const short = shortages({ pages, recs, uploads, seen, presets, now }).filter((s) => s.platform === pl);
+  const goingOutNow = await goingOutFor(store, now, recs, pages, seen, farmPosts, await uploadRowsFor(store, now).catch(() => ({})), issues).catch(() => []);
   const answer = { today, now_sao_paulo: spStamp(now), platform: pl, check_times_sao_paulo: CHECK_TIMES, groups, warming: skipped, not_enough: short.map((s) => s.text), needs_channel: needs,
+    /* 8 Dec 2026 (Accounts v3): every edit in Going out with its lights; she closes the green ones with post_complete */
+    going_out: goingOutNow,
     ...(expired.length ? { went_back: expired.length + " edit" + (expired.length === 1 ? "" : "s") + " taken more than " + TAKE_HOURS + " hours ago without upload_done went back in their bank: " + expired.join(", ") } : {}),
     how: "Check this " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " São Paulo). For each account group: first every edit in waiting_for_you (oldest first): open its download link in your browser (it saves the video), upload it in " + L(pl) + " Studio to that group's channel as a Short, write a caption from the video (song, film, on-screen text, in its language; never copy the on-screen text word for word as the only line; an edit the iPhone farm posted shows farm (TikTok and Instagram: state, time, caption, link) and caption_used: start from caption_used so the three apps tell the same story, with a YouTube title from its first line, under 100 characters, and #shorts in the description; youtube_after says wait while TikTok or Instagram still has it waiting, since YouTube always goes last), set it public at its slot (slot, else the next open time in slots_sao_paulo; today, else tomorrow), then call upload_done with result uploaded, the Short's link and goes_live. Then, while open_slots today or tomorrow is above 0 and approved_in_bank is above 0, call upload_take for that group (it reserves the next open slot; next_in_bank shows what comes) and do the same; the download link comes with the take. A take you don't confirm within " + TAKE_HOURS + " hours goes back in its bank by itself; can't post it: upload_done result released. Couldn't upload: upload_done result failed with what happened. A problem with the account (lost access, a verify or code prompt, a captcha, rate limited, a warning): report_issue. A group with paused: upload nothing there. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the group's own channel. needs_channel: account groups whose channel you haven't confirmed: their genres stay locked in Review until you call channel_access." };
   if (!groups.length && !skipped.length) answer.note = "No account group has a confirmed " + L(pl) + " channel yet: see needs_channel.";

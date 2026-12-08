@@ -169,13 +169,16 @@ test("Review: a genre opens only once Laura confirmed a channel for it (a handle
 
 test("the page: Posts a day per app in Accounts; the short line above the group; Laura's checks; no Approve without a channel", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /name="pffreq_' \+ pl \+ '" type="number"/);
-  assert.match(js, /b\.freq\[x\[0\]\] = Math\.min\(10, n\)/);
+  /* 8 Dec 2026 (Accounts v3): the group form (pffreq_ boxes) is gone; videos a day is an account setting, sent as perDay */
+  assert.match(js, /Videos a day ' \+ perDaySel\('data-acset="perDay"'/);
+  assert.match(js, /if \(v\.perDay != null\) b\.perDay = v\.perDay;/);
   assert.match(js, /h \+= shortHtml\(p\.shortages, b\.id\) \+ checksHtml\(p\.uploadChecks\)/);
   assert.match(js, /h \+= shortHtml\(state\.reviewShort, gsel\)/);
   assert.match(js, /if \(nc\) return '<p class="ednote edwarn">Set up a YouTube channel for/);
   assert.match(js, /!state\.decided\[it\.id\] && !channelMissing\(it\.group\)/, "Approve all skips them");
-  assert.match(js, /botUpHtml\(it\.botUpload\)/);
+  /* 8 Dec 2026 (Accounts v3): Laura's upload shows as Going out's YouTube light (posted with its link, or her failure in red) */
+  assert.match(js, /lights\.map\(lightHtml\)/);
+  assert.match(readFileSync(new URL("../netlify/lib/uploads.mjs", import.meta.url), "utf8"), /" couldn't upload it" \+ \(up\.note/);
 });
 
 test("channel_access: Laura puts the channel on the group and confirms; lost turns it red and stops uploads; the light", async () => {
@@ -204,7 +207,8 @@ test("channel_access: Laura puts the channel on the group and confirms; lost tur
   assert.equal(q.groups.length, 0); assert.ok(q.needs_channel.some((x) => x.name === YT.name && x.light === "red"));
   await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Laura", page: YT.id, access: "lost", note: "my password is hunter2" }), /password/);
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /function ytChip\(p\)/); assert.match(js, /" has access" : a\.state === "lost"/); assert.match(js, /if \(!p\.youtube\) h \+= ytChip\(p\)/);
+  /* 8 Dec 2026 (Accounts v3): the group card's YouTube chip is gone; the light is the YouTube account's own pill */
+  assert.match(js, /r\.pill = by \+ " lost access"/); assert.match(js, /r\.pill = "Waiting for Laura"/); assert.match(js, /r\.pill = r\.perDay \? "Laura posts here" : "Posts a day not set"/);
 });
 
 /* ---------- 8 Dec 2026: the bots' round 2 (Laura, Kevin and Steve's list for Accounts) ---------- */
@@ -382,6 +386,7 @@ test("social_farm: any bot reads Social Farm as text, read only; posts a day not
   assert.match(up, /tone: worse\("warn", issueTone\), notSet: true/);
   assert.match(up, /"Set posts a day for " \+ p\.name/);
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /r\.pill = "Posts a day not set"/);
-  assert.match(js, /data-waitpl=/);
+  /* 8 Dec 2026 (Accounts v3): said on the YouTube account's row; Going out lost its filter (it is information only) */
+  assert.match(js, /"Laura posts here" : "Posts a day not set"/);
+  assert.match(js, /Nothing to press here\./);
 });

@@ -73,6 +73,10 @@ async function ready(store, name, o = {}) {
 }
 const take = (store, name, page, now = NOW, as = null) => P.take(store, { name, page, by: as ? as.name : "Luke" }, now, { touchme: "Touch Me" });
 const rec = (store, name) => store.get("post/" + name + ".json", { type: "json" });
+/* 8 Dec 2026 (Accounts v3; Luke: "Laura ... marks it as complete"): posted everywhere is no longer enough to leave HQ.
+   Laura's post_complete (rec.checked) closes it; these older tests stand in for her with this. */
+const complete = async (store, name, at = NOW) => { const r = await store.get("post/" + name + ".json", { type: "json" }); r.checked = { by: "Laura", at }; await store.setJSON("post/" + name + ".json", r); };
+
 const exact = (page, platform, edit, at, o = {}) => ({ page, platform, match: "exact", edit, url: "", day: B.spDayOf(at), bot: platform === "tiktok" ? "Kevin" : "Steve", at, note: "", ...o });
 async function seen(store, rows) {
   const by = {};
@@ -160,6 +164,10 @@ test("hold: posted on Instagram only, the edit stays (still downloadable); once 
   assert.equal((await rec(store, name)).state, "confirming");
   /* TikTok exact: it leaves */
   await seen(store, [exact(FAN.id, "tiktok", name, NOW + 61 * H)]);
+  /* 8 Dec 2026 (Accounts v3): posted everywhere, not completed by Laura yet: it stays, still downloadable */
+  assert.deepEqual(await P.finishDue(store, drv, ROOT, NOW + 61 * H), { finished: [], failed: [] });
+  assert.ok(await P.part(store, name, 0), "the video stays in HQ until Laura completes it");
+  await complete(store, name, NOW + 61 * H);
   assert.deepEqual(await P.finishDue(store, drv, ROOT, NOW + 61 * H), { finished: [name], failed: [] });
   assert.equal(await rec(store, name), null);
   assert.equal((await store.get("postused/" + name + ".json", { type: "json" })).state, "used");
@@ -179,6 +187,7 @@ test("hold: a taken edit posted everywhere leaves without Saved? Yes; a confirme
   await seen(store, [exact(FAN.id, "tiktok", "touchme__movie-dialogue__h2", NOW + 3000)]);
   await P.confirm(store, { name: "touchme__movie-dialogue__h3" }, NOW + 3000);
   await seen(store, [exact(FAN.id, "tiktok", "touchme__movie-dialogue__h3", NOW + 3000), exact(FAN.id, "instagram", "touchme__movie-dialogue__h3", NOW + 3000)]);
+  await complete(store, "touchme__movie-dialogue__h2"); await complete(store, "touchme__movie-dialogue__h3");
   const r = await P.finishDue(store, drv, ROOT, NOW + 4000);
   assert.deepEqual(r, { finished: ["touchme__movie-dialogue__h2"], failed: [] }, "h2 never said saved; h3 is in its undo");
   assert.deepEqual(await P.finishDue(store, drv, ROOT, NOW + 3000 + P.CONFIRM_MS), { finished: ["touchme__movie-dialogue__h3"], failed: [] });
@@ -207,6 +216,7 @@ test("hold: a failed tidy of a taken (never saved) edit goes back to taken, not 
   await take(store, name, FAN.id);
   await seen(store, [exact(FAN.id, "tiktok", name, NOW + 1), exact(FAN.id, "instagram", name, NOW + 1)]);
   const broken = { ...fakeDrive(), async move() { const e = new Error("Drive is down"); throw e; } };
+  await complete(store, name);
   assert.deepEqual(await P.finishDue(store, broken, ROOT, NOW + 2), { finished: [], failed: [name] });
   const back = await rec(store, name);
   assert.deepEqual([back.state, back.tries, back.finishFrom], ["taken", 1, undefined]);
@@ -274,6 +284,7 @@ test("POST posts/posted: an exact sighting under the logged-in person's name (ma
   assert.deepEqual([back.s, back.j.code], [409, "posted"]);
   /* the second platform, no link: everywhere; the tidy-up runs after the answer */
   const later = [];
+  await complete(store, name);
   r = await post(store, "posts/posted", { name, platform: "tiktok" }, { now: NOW + 2 * H, after: (p) => later.push(p) });
   assert.deepEqual([r.s, r.j.everywhere], [200, true]);
   assert.equal(later.length, 1);
@@ -498,6 +509,8 @@ test("review: one rule for warming switched on after a take: the edit stops wait
   await B.recordSeen(store, NOW, { bot: "Steve", platform: "instagram", match: "exact", page: FAN.id, edit: name, day: B.spDayOf(NOW) });
   const held = (await P.listPosts(store, NOW, { touchme: "Touch Me" })).taken.find((x) => x.id === name);
   assert.equal(held.held, "Posted on Instagram · leaving HQ");
+  await complete(store, name);
+  assert.equal((await P.listPosts(store, NOW, { touchme: "Touch Me" })).taken.find((x) => x.id === name), undefined, "completed by Laura: it has left Going out");
   assert.deepEqual(await P.finishDue(store, fakeDrive(), ROOT, NOW + 1000), { finished: [name], failed: [] });
 });
 

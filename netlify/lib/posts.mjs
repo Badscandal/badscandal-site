@@ -162,6 +162,91 @@ export async function commit(store, body, now) {
   return { ok: true, state: done ? done.state : "ready", fileName: done ? done.fileName : rec.fileName };
 }
 
+/* ---------- a person's own video, straight into the Library (8 Dec 2026, Accounts v3) ----------
+   Luke: "literally make it like Pamba" (its Home says "Upload a video"). Until now a video only reached the Library
+   from Make, through Review. A person logged in to HQ can now upload one from a phone or a computer: the same 3 MiB
+   pieces, the same checks (each piece's sha256, then the whole file read back), the same record (post/<name>.json), so
+   it lands as "ready" and everything after it (Schedule, take, download, hold until posted, Laura's queue) is the code
+   that was already there. What differs: no decision behind it (nobody reviews their own upload), a name HQ makes
+   ("up" + time + random), its kind said by the person (group: Movie edits, Female power …), and its preview is the
+   file itself (ownPreview: one piece per Range request), because no 540 px preview exists in Drive.
+     POST posts/upload/begin  {size, sha256, kind, title?, song?, type?, poster?} -> {name, chunk, chunks, have}
+     POST posts/upload/chunk?name=&i=  (raw bytes, x-chunk-sha256)
+     POST posts/upload/commit {name}
+   A begin with the same file by the same person resumes it; one left unfinished for 6 hours is dropped at the next
+   begin; the same file already in the Library is refused. */
+export const OWN_STALE_MS = 6 * 3600000;
+export const OWN_TYPES = ["video/mp4", "video/quicktime"];
+const POSTER_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,90000}$/;
+const ownName = (now, rand) => "up" + now.toString(36) + Math.floor(rand() * 36 ** 5).toString(36).padStart(5, "0");
+export async function beginOwn(store, body, now, by, titles = {}, rand = Math.random) {
+  const b = body && typeof body === "object" ? body : {};
+  const size = Number(b.size);
+  if (!Number.isInteger(size) || size < 1 || size > MAX_BYTES) fail("That video is too big: up to " + MAX_BYTES / 1048576 + " MB.");
+  const hash = String(b.sha256 || "").toLowerCase();
+  if (!SHA_RE.test(hash)) fail("sha256: 64 hex characters.");
+  const kind = GROUPS.some((g) => g.key === b.kind) ? b.kind : "";
+  if (!kind) fail("Say what it is: " + GROUPS.map((g) => g.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
+  const type = b.type == null || b.type === "" ? "video/mp4" : String(b.type).toLowerCase();
+  if (!OWN_TYPES.includes(type)) fail("A video file: MP4 or MOV.");
+  const who = String(by == null ? "" : by).replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!who) fail("Who is uploading? Log in again.");
+  const title = String(b.title == null ? "" : b.title).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  const song = typeof b.song === "string" && Object.prototype.hasOwnProperty.call(titles, b.song) ? b.song : "";
+  const poster = typeof b.poster === "string" && POSTER_RE.test(b.poster) ? b.poster : "";
+  const all = await records(store);
+  for (const r of all) {
+    if (r.own && r.state === "uploading" && now - (Date.parse(r.beganAt) || 0) > OWN_STALE_MS) { await dropParts(store, r.name); await store.delete(recKey(r.name)).catch(() => {}); }
+  }
+  const same = all.filter((r) => r.sha256 === hash && r.size === size);
+  if (same.some((r) => r.state !== "uploading")) fail("That video is already in the Library.", 409, "exists");
+  const mine = same.find((r) => r.own && r.by === who && now - (Date.parse(r.beganAt) || 0) <= OWN_STALE_MS);
+  if (mine) return { ok: true, name: mine.name, state: "uploading", chunk: CHUNK_BYTES, chunks: mine.chunks, have: have(mine), resumed: true };
+  const name = ownName(now, rand);
+  const rec = { name, state: "uploading", size, sha256: hash, chunks: chunksFor(size), got: {}, song, style: "", film: "", tone: "", line: "Uploaded by " + who, preview: "", previewSize: 0,
+    decidedAt: now, beganAt: new Date(now).toISOString(), presetId: null, group: kind, own: true, by: who, title: title || (song ? "" : "Uploaded video"), type, ...(poster ? { poster } : {}) };
+  await store.setJSON(recKey(name), rec);
+  return { ok: true, name, state: "uploading", chunk: CHUNK_BYTES, chunks: rec.chunks, have: [] };
+}
+async function ownRec(store, name) {
+  name = okName(name);
+  const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
+  if (!rec || !rec.own) fail("Start the upload again.", 404, "not-begun");
+  return rec;
+}
+export async function chunkOwn(store, name, i, bytes, given, now) { await ownRec(store, name); return chunk(store, name, i, bytes, given, now); }
+export async function commitOwn(store, body, now) {
+  const rec = await ownRec(store, body && body.name);
+  const out = await commit(store, { name: rec.name }, now);
+  /* a camera-roll MOV keeps its own ending (commit names every file .mp4) */
+  if (rec.type === "video/quicktime" && !out.already) {
+    const done = await mutate(store, recKey(rec.name), null, (cur) => { if (!cur || cur.state !== "ready" || !/\.mp4$/.test(cur.fileName || "")) return { skip: true, value: cur }; cur.fileName = cur.fileName.replace(/\.mp4$/, ".mov"); return { value: cur }; }).catch(() => null);
+    if (done && done.fileName) out.fileName = done.fileName;
+  }
+  await signal(store, now).catch(() => {});
+  return { ...out, name: rec.name, group: rec.group };
+}
+/* GET posts/<name>/preview for an own upload: bytes start..end of the file itself, at most to the end of the piece
+   `start` is in (the player asks for the next range by itself). -> {bytes, start, end, size, type} or null */
+export async function ownPreview(store, name, start, end) {
+  if (!NAME_RE.test(String(name || ""))) return null;
+  const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
+  if (!rec || !rec.own || (rec.state !== "ready" && rec.state !== "taken" && rec.state !== "confirming")) return null;
+  if (start == null) return { size: rec.size, type: rec.type || "video/mp4" };
+  if (!Number.isInteger(start) || start < 0 || start >= rec.size) return null;
+  const i = Math.floor(start / CHUNK_BYTES), from = i * CHUNK_BYTES;
+  const last = Math.min(Number.isInteger(end) ? end : rec.size - 1, rec.size - 1, from + CHUNK_BYTES - 1);
+  const ab = await store.get(partKey(name, i), { type: "arrayBuffer" }).catch(() => null);
+  if (!ab) return null;
+  return { bytes: new Uint8Array(ab).subarray(start - from, last - from + 1), start, end: last, size: rec.size, type: rec.type || "video/mp4" };
+}
+/* its poster (a small JPEG the page made from the first frame), or "" */
+export async function ownPoster(store, name) {
+  if (!NAME_RE.test(String(name || ""))) return "";
+  const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
+  return rec && rec.own && typeof rec.poster === "string" && POSTER_RE.test(rec.poster) ? rec.poster : "";
+}
+
 /* 6 Dec 2026 (approve goes up at once): an undo of an approve may take its edit back out of Ready to post, but only
    while nobody holds it. canWithdraw runs BEFORE the undo moves anything; withdraw after it (the decision is gone by
    then, so the Mac can't begin it again; a piece or commit still on its way finds no record and stops). */
@@ -267,7 +352,9 @@ async function records(store) {
 /* 8 Dec 2026: lines stored before the rename still said "Bad girl" / "Girl Power (BR)" */
 export const lineNow = (s) => String(s || "").replace(/\bBad girl\b/g, "Female power (English)").replace(/\bGirl Power \(BR\)/g, "Female power (Brazil)");
 export const postView = (r, titles = {}) => ({
-  id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: titles[r.song] || r.song,
+  id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: r.title || titles[r.song] || r.song,
+  /* 8 Dec 2026 (Accounts v3): a video a person uploaded straight into the Library says so on its card */
+  ...(r.own ? { own: true, by: r.by || "" } : {}),
   line: lineNow(r.line), film: r.film || "", tone: r.tone || "", readyAt: r.readyAt || 0,
   /* 6 Dec 2026: an edit that came without its preview id still offers one (findPreview looks it up in Drive), until a
      lookup found nothing there */
@@ -283,6 +370,10 @@ const withPreset = (r, presets, titles) => {
 /* 5 Dec 2026: a HELD edit (taken, or said saved: confirming) with its saved marker, its undo and its posted status per
    platform (the same rule as Posted: banks.mjs heldStatus) */
 const isHeld = (r) => (r.state === "taken" || r.state === "confirming") && !!r.taken;
+/* 8 Dec 2026 (Accounts v3; Luke: "Laura, once she handles YouTube and sees all the lights are green, marks it as
+   complete"): a held edit Laura completed (post_complete: rec.checked) has left Going out; the tidy-up takes its
+   bytes next. Until she does, nothing takes a posted edit's video out of HQ. */
+export const isChecked = (r) => !!(r && r.checked && Number(r.checked.at) > 0);
 const takenView = (r, presets, titles, page = null, seen = [], now = Date.now()) => {
   const st = B.heldStatus(r, page, seen, now);
   const saved = r.state === "confirming";
@@ -307,15 +398,15 @@ export async function listPosts(store, now, titles = {}) {
   const [raw, presets, pages, gdoc] = await Promise.all([records(store), B.readPresets(store), B.readPages(store), store.get(B.GROUPS_KEY, { type: "json" }).catch(() => null)]);
   const all = await Promise.all(raw.map((r) => (r.state === "uploading" ? r : resolveLegacy(store, r))));
   const items = all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map((r) => withPreset(r, presets, titles));
-  const heldRecs = all.filter(isHeld).sort((a, b) => (b.taken.at || 0) - (a.taken.at || 0));
+  const heldRecs = all.filter((r) => isHeld(r) && !isChecked(r)).sort((a, b) => (b.taken.at || 0) - (a.taken.at || 0));
   const seen = await seenFor(store, heldRecs, now);
   const taken = heldRecs.map((r) => takenView(r, presets, titles, pages.find((p) => p.id === r.taken.page) || null, seen, now));
-  const saving = all.filter((r) => r.state === "finishing" || (r.state === "confirming" && !r.taken))
+  const saving = all.filter((r) => r.state === "finishing" || (r.state === "confirming" && !r.taken) || (isHeld(r) && isChecked(r)))
     .map((r) => ({ id: r.name, fileName: r.fileName, line: lineNow(r.line), undoUntil: r.confirmUntil || 0, canUndo: r.state === "confirming" && now < (r.confirmUntil || 0), tidyError: r.tidyError || "" }));
   /* 7 Dec 2026 (Make rework): one bank per group, each with its own low-stock line (set in Post) */
   const counts = B.readyCounts(all, presets), groups = B.groupsFrom(gdoc, presets);
   return {
-    items, banks: B.banksFrom(groups, counts), taken, saving, coming: all.filter((r) => r.state === "uploading").length, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
+    items, banks: B.banksFrom(groups, counts), taken, saving, coming: all.filter((r) => r.state === "uploading" && !r.own).length, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
     low: B.lowFrom(groups, counts), pages: pages.filter((p) => !p.retired).map(B.pageOut), posters: B.POSTERS.slice(), groups,
   };
 }
@@ -323,7 +414,10 @@ export async function listPosts(store, now, titles = {}) {
 /* POST posts/take {name, page, by}: ready -> taken, for everyone at once. One winner: the loser hears who took it and
    for which page (409 "taken"). Then the take row the bots check is written; if it can't be, the take is undone
    (only if nothing else moved the record meanwhile) and the answer is 503: a taken edit always has a row. */
-export async function take(store, body, now, titles = {}) {
+/* 8 Dec 2026 (Accounts v3): opts.platforms (autopost only, never the page's own body) = the farm apps this take is for;
+   an app of the record that was not ticked is not waited for (YouTube, Laura's, always is while the record has it). */
+const accountsLine = (page) => B.PLATFORMS.filter((pl) => page && page[pl]).map((pl) => "@" + page[pl] + " (" + B.PLATFORM_LABEL[pl] + ")").join(" · ");
+export async function take(store, body, now, titles = {}, opts = {}) {
   const b = body && typeof body === "object" ? body : {};
   const name = okName(b.name);
   /* 5 Dec 2026 (stage A1): the route puts the logged-in person's name here; it was "Luke or Lilian" from the page */
@@ -333,13 +427,15 @@ export async function take(store, body, now, titles = {}) {
     store.get("decision/" + name + ".json", { type: "json" }).catch(() => null)]);
   const page = pages.find((p) => p.id === String(b.page || ""));
   if (!page) fail("Pick the accounts it's for.", 400, "page");
-  if (page.retired) fail(page.name + " is retired: pick another page.", 409, "retired");
+  if (page.retired) fail("Those accounts were removed from HQ: pick others.", 409, "retired");
+  const only = opts && Array.isArray(opts.platforms) ? opts.platforms : null;
   const legacy = first && !hasPreset(first) ? await presetOfDecision(store, d) : null;
   const at = now;
   let gotPreset = null;
   const rec = await mutate(store, recKey(name), null, (cur) => {
     if (cur && (cur.state === "taken" || cur.state === "confirming" || cur.state === "finishing") && cur.taken) {
-      const e = new EditsError(cur.taken.by + " just took this one for " + cur.taken.pageName + ".", 409, "taken");
+      const tp = pages.find((p) => p.id === cur.taken.page);
+      const e = new EditsError(cur.taken.by + " just took this one for " + (accountsLine(tp) || "other accounts") + ".", 409, "taken");
       e.extra = { by: cur.taken.by, page: cur.taken.page, pageName: cur.taken.pageName };
       throw e;
     }
@@ -347,18 +443,18 @@ export async function take(store, body, now, titles = {}) {
     if (!hasPreset(cur)) cur.presetId = legacy;
     /* 7 Dec 2026 (Make rework): the edit's GROUP decides which pages may post it (no style needed) */
     const group = B.groupOf(cur, presets);
-    if (!group) fail("HQ can't tell which group this edit is: pick its group first.", 409, "unsorted");
+    if (!group) fail("HQ can't tell what kind of video this is: say what it is first.", 409, "unsorted");
     /* 7 Dec 2026 (Accounts): an account group may handle several styles (banks.mjs stylesOf: an old page = its family) */
-    if (!B.handlesStyle(page, group)) fail(page.name + " doesn't handle " + groupLabel(group) + ". Pick an account group that does.");
+    if (!B.handlesStyle(page, group)) fail((accountsLine(page) || "Those accounts") + (accountsLine(page).includes(" · ") ? " don't" : " doesn't") + " post " + groupLabel(group) + ". Pick accounts that do.");
     const preset = B.presetFor(cur, presets);
     gotPreset = { id: preset ? preset.id : "", name: groupLabel(group), family: group };
     cur.state = "taken";
     /* 5 Dec 2026: the platforms this take waits for, as they are now (a platform still warming up is not one of them) */
-    cur.taken = { page: page.id, pageName: page.name, family: group, by, at, platforms: B.livePlatforms(page) };
+    cur.taken = { page: page.id, pageName: page.name, family: group, by, at, platforms: B.livePlatforms(page).filter((pl) => !only || pl === "youtube" || only.includes(pl)) };
     return { value: cur };
   });
   const row = { edit: name, presetId: gotPreset.id, presetName: gotPreset.name, family: gotPreset.family, page: page.id, pageName: page.name, by, at, platforms: rec.taken.platforms,
-    song: rec.song || "", title: titles[rec.song] || rec.song || "", film: rec.film || "", scene: String((d && d.scene) || ""), line: lineNow(rec.line),
+    song: rec.song || "", title: rec.title || titles[rec.song] || rec.song || "", film: rec.film || "", scene: String((d && d.scene) || ""), line: lineNow(rec.line),
     caption: String((d && d.caption) || ""), seconds: d && Number.isFinite(d.duration) ? d.duration : null, back: null };
   try {
     await B.writeTakeRow(store, row);
@@ -419,7 +515,7 @@ export async function sort(store, body, now) {
     if (p.retired) fail(p.name + " is retired: pick another style.");
     group = p.family; presetId = p.id;
   }
-  if (!group) fail("Pick its group: " + GROUPS.map((g) => g.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
+  if (!group) fail("Say what it is: " + GROUPS.map((g) => g.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
   await mutate(store, recKey(name), null, (cur) => {
     if (!cur || cur.state !== "ready") fail("Only an edit waiting in Ready to post can be filed.", 409, "gone");
     cur.group = group; cur.sortedAt = now;
@@ -592,7 +688,8 @@ export async function finishDue(store, drv, rootId, now, { max = 3 } = {}) {
     if (r.state !== "taken" && !pastUndo(r)) return false;
     const page = pages.find((p) => p.id === r.taken.page) || null, row = B.rowOfRecord(r);
     if (!B.required(row, page).length) return pastUndo(r); /* nothing can confirm a post: Yes + 2 minutes */
-    return B.postedEverywhere(row, page, seen);
+    /* 8 Dec 2026 (Accounts v3): posted everywhere AND completed by Laura (post_complete): she is the one who closes it */
+    return isChecked(r) && B.postedEverywhere(row, page, seen);
   };
   /* fewest failed tries first, then the oldest: one that keeps failing goes to the back of the line */
   const due = recs.filter(isDue)

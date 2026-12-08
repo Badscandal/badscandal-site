@@ -100,7 +100,9 @@ test("the list page: a filter per app with its count, + Add account, the videos 
   assert.match(html, /data-acaddopen="1">\+ Add account</);
   assert.match(html, /data-fmacc="tiktok:made_up_loose"[\s\S]*?iPhone farm · no phone yet[\s\S]*?What it posts isn&#39;t set yet/);
   assert.match(html, /aria-label="All videos"/);
-  assert.match(html, /data-farea="pages">Records kept by hand, numbers and team ›/);
+  /* 8 Dec 2026 (Accounts v3): no link to the old Groups view (it is gone); Activity across every account instead */
+  assert.doesNotMatch(html, /data-farea="pages"|Records kept by hand/);
+  assert.match(html, /data-acview="activity">Activity</);
   assert.equal(H.accHead(), "6 accounts · 1 needs you");
   st.alTab = "youtube";
   assert.equal((H.farmBodyHtml().match(/<article class="acrow/g) || []).length, 2);
@@ -241,32 +243,33 @@ test("the Library card: Schedule when a phone runs the accounts, Take it and dow
   st.posts = { items: [{ id: "edit-a", fileName: "a.mp4", size: 10, group: "movie", family: "movie", readyAt: NOW - H1 }], banks: [{ id: "movie", name: "Movie edits", threshold: 0 }], pages, taken: [] };
   st.farm = FARM();
   const it = st.posts.items[0];
-  /* two sets post movie edits: pick one; nothing picked = no Schedule yet */
-  const none = H.postActs(it);
-  assert.match(none, /<p class="edfor">Post to<\/p>/);
-  assert.match(none, /data-ppick="edit-a\|pgmadeup0001"><span>@made_up_edits \(TikTok\) · @made_up_fans \(Instagram\) · @made_up_shorts \(YouTube\)<\/span>/);
-  assert.doesNotMatch(none, /data-fmauto=/);
-  assert.match(none, /data-ptake="edit-a">Take it and download/);
-  /* picked, and a phone runs them: Schedule is the button; by hand is a quiet second way */
-  st.pick["edit-a"] = "pgmadeup0001";
+  /* 8 Dec 2026 (Accounts v3): the card ticks the accounts themselves (it was: pick a set of accounts, then Schedule).
+     The two a phone runs are ticked; Laura's YouTube is said; the set no phone runs is a quiet "by hand" choice. */
   const on = H.postActs(it);
+  assert.match(on, /<p class="edfor">Post to<\/p><div class="actick" role="group" aria-label="Accounts">/);
+  assert.match(on, /data-ptick="edit-a\|tiktok:made_up_edits" checked>[\s\S]*data-ptick="edit-a\|instagram:made_up_fans" checked>/, "TikTok first, then Instagram");
   assert.match(on, /<label class="fmfld fmwhen">When[\s\S]*<select class="fmao-day"><option value="">Next free time<\/option>/);
-  assert.match(on, /class="edok edwide" data-fmauto="edit-a\|pgmadeup0001">Schedule<\/button>/);
-  assert.match(on, /TikTok first, then Instagram[\s\S]*Laura posts it on YouTube/);
+  assert.match(on, /class="edok edwide" data-fmauto="edit-a" data-label="Schedule to 2 accounts">Schedule to 2 accounts<\/button>/);
+  assert.match(on, /Laura posts it on YouTube \(@made_up_shorts\) after them\./);
+  assert.match(on, /TikTok first, then Instagram/);
   assert.match(on, /class="fm-text edbyhand" data-ptake="edit-a">Or download it and post by hand/);
   assert.equal((on.match(/class="edok/g) || []).length, 1, "one main button");
-  /* the other set has no phone: download and post it yourself */
+  assert.doesNotMatch(on, /data-ppick=/, "no set of accounts to pick any more");
+  assert.match(on, /data-phand="edit-a\|pgmadeup0006"><span>By hand for @made_up_other \(TikTok\)<\/span>/, "the accounts no phone runs: the download can be for them");
+  /* no phone at all: download and post it yourself, as before */
+  st.farm = FARM({ accounts: [] });
   st.pick["edit-a"] = "pgmadeup0006";
   const hand = H.postActs(it);
   assert.doesNotMatch(hand, /data-fmauto=/);
   assert.match(hand, /class="edok" data-ptake="edit-a">Take it and download[\s\S]*No phone runs these accounts yet/);
-  /* from an account's Post button: its accounts are picked on every card, and said at the top */
+  st.farm = FARM();
+  /* from an account's Post button: its accounts are ticked on every card, and said at the top */
   st.pick = {}; st.postFor = "pgmadeup0001";
   assert.equal(H.pageFor(st.posts, it), "pgmadeup0001");
   const lib = H.readyHtml();
   assert.match(lib, /Picking a video for <b>@made_up_edits \(TikTok\) · @made_up_fans \(Instagram\) · @made_up_shorts \(YouTube\)<\/b> <button type="button" class="fm-text" data-acforx="1">Clear/);
-  assert.match(lib, /Pick a video, check the accounts, tap Schedule\./);
-  assert.match(lib, /data-fmauto="edit-a\|pgmadeup0001">Schedule/);
+  assert.match(lib, /Pick a video, tick the accounts, tap Schedule\./);
+  assert.match(lib, /data-fmauto="edit-a" data-label="Schedule to 2 accounts"/);
   assert.doesNotMatch(lib, /account group|An old group name/);
   /* nobody posts this kind yet: add an account */
   st.posts.pages = []; st.postFor = "";

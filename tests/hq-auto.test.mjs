@@ -17,7 +17,7 @@ const roster = S.DEFAULT_ROSTER;
 
 test("the connector stays at 49 tools", () => {
   /* 24 Nov 2026, Luke: money removed from HQ: the eleven income tools went, 55 -> 44; the month-close job went too */
-  assert.equal(TOOLS.length, 52); /* 5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46 */ /* 29 Nov 2026 (Songs): + mark_released, 43 -> 44 */ /* 24 Nov 2026: read_claims gone with Rights, money tools gone, 55 -> 43; content_ideas (Spark) + account_health, needs_you, song_pl (18 Nov 2026 night test) + profile_jobs, profile_master, profile_rework, profile_uploaded (PR #87) */
+  assert.equal(TOOLS.length, 53 /* 8 Dec 2026 (Accounts v3): + post_complete, 52 -> 53 */); /* 5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46 */ /* 29 Nov 2026 (Songs): + mark_released, 43 -> 44 */ /* 24 Nov 2026: read_claims gone with Rights, money tools gone, 55 -> 43; content_ideas (Spark) + account_health, needs_you, song_pl (18 Nov 2026 night test) + profile_jobs, profile_master, profile_rework, profile_uploaded (PR #87) */
   assert.ok(tool("my_day").inputSchema.properties.luke_tap);
   assert.ok(tool("send_message").inputSchema.properties.card);
   assert.ok(tool("post_update").inputSchema.properties.card);

@@ -638,7 +638,8 @@ test("the Farm has four areas on its own bar: Review, Post (Ready · Waiting · 
   /* 8 Dec 2026 (the Pamba build): intended. Accounts gains Farm (the accounts the iPhones run) and Schedule */
   /* 8 Dec 2026 (Accounts v2): intended, Luke: "let's get rid of the groups thing that's confusing ... make it like
      Pamba". Post reads Library; Accounts is Home · Accounts · Schedule · Phones; "pages" is off the bar (Records) */
-  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Library"\], \["make", "Make"\], \["home", "Home"\], \["farm", "Accounts"\], \["sched", "Schedule"\], \["phones", "Phones"\], \["pages", "Records"\]\];/);
+  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Library"\], \["make", "Make"\], \["home", "Home"\], \["farm", "Accounts"\], \["sched", "Schedule"\], \["phones", "Phones"\]\];/); /* 8 Dec 2026 (Accounts v3): the old Groups view ("pages", Records) is deleted */
+  assert.doesNotMatch(js, /function pagesHtml|function pageFormHtml|function farmList|data-pgadd|\["pages", "Records"\]/, "the Groups view and its forms are gone");
   assert.doesNotMatch(js, /function stylesHtml|function styleFormHtml|fmStylesDot/, "the Styles area and its form are gone");
   assert.match(js, /var POSTS3 = \[\["ready", "Ready"\], \["waiting", "Going out"\], \["done", "Posted"\]\];/);
   assert.match(js, /How it's learning/);
@@ -711,11 +712,14 @@ test("Social Farm opens on Review when the Farm side was the last one picked", (
 /* 6 Dec 2026 (Social Farm UI overhaul): intended new words, they are in Pages › Recorded by hand */
 /* 6 Dec 2026 (Pages round): intended, the account form is "+ Add a page › Track only" and Record a post is on each
    page's card (Details); both live in js/hq-edits.js now */
-test("Farm: Track only and + Record a post are on Pages, one form each", () => {
+/* 8 Dec 2026 (Accounts v3): intended, the Groups view is gone: an account HQ only keeps numbers for is "+ Add account ›
+   Numbers only", and Record a post is on the account's own page (Overview › Recorded by hand) */
+test("Accounts: Numbers only is in + Add account and + Record a post is on the account's page, one form each", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /\["track", "Track only"\]/);
+  assert.match(js, /data-acadd="track"/); assert.match(js, /<b>Numbers only<\/b>/);
   assert.match(js, /\+ Record a post</);
-  assert.match(js, /action: "add_post", platform: pick2\[0\], handle: pick2\[1\], create: true/);
+  assert.match(js, /action: "add_post", platform: rr\.app, handle: rr\.handle, create: true/);
+  assert.match(js, /action: "add_account", platform: AV_WORD\[a\.platform\], handle: h/);
 });
 
 /* 30 Nov 2026 (Luke): "when jobs are completed i want the Jobs [card] to be green ... around it". */

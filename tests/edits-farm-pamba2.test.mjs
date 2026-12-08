@@ -359,11 +359,12 @@ test("routes keep worker and login apart; the sample shows every new part", asyn
   assert.ok(ov.accounts.some((a) => a.status === "signed_out" && a.autoPaused));
   assert.ok(ov.needs.length);
   assert.ok(ov.schedule.filter((r) => r.stats).length >= 5, "enough posts for the all-videos table");
-  const tt = (await call("/api/edits/farm/account?sample=1&id=" + encodeURIComponent(TT), { store })).j;
+  /* 8 Dec 2026 (Accounts v3): the sample farm runs the sample records' accounts (@example_page), not real handles */
+  const tt = (await call("/api/edits/farm/account?sample=1&id=" + encodeURIComponent("tiktok:example_page"), { store })).j;
   assert.equal(tt.profile.rules.link.open, false);
   assert.equal(tt.profile.rules.name.open, false);
   assert.ok(tt.activity.some((x) => x.kind === "profile" && x.fields));
-  const ig = (await call("/api/edits/farm/account?sample=1&id=" + encodeURIComponent(IG), { store })).j;
+  const ig = (await call("/api/edits/farm/account?sample=1&id=" + encodeURIComponent("instagram:example_page"), { store })).j;
   assert.ok(ig.follow.items.some((x) => x.status === "failed"));
   assert.equal(ig.account.warming.aroundPosts.on, true);
 });

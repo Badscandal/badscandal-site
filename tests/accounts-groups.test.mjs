@@ -67,6 +67,10 @@ async function ready(store, name, o = {}) {
 }
 const take = (store, name, page, now = NOW, as = null) => P.take(store, { name, page, by: as ? as.name : "Luke" }, now, { touchme: "Touch Me" });
 const rec = (store, name) => store.get("post/" + name + ".json", { type: "json" });
+/* 8 Dec 2026 (Accounts v3; Luke: "Laura ... marks it as complete"): posted everywhere is no longer enough to leave HQ.
+   Laura's post_complete (rec.checked) closes it; these older tests stand in for her with this. */
+const complete = async (store, name, at = NOW) => { const r = await store.get("post/" + name + ".json", { type: "json" }); r.checked = { by: "Laura", at }; await store.setJSON("post/" + name + ".json", r); };
+
 const exact = (page, platform, edit, at, o = {}) => ({ page, platform, match: "exact", edit, url: "", day: B.spDayOf(at), bot: platform === "tiktok" ? "Kevin" : "Steve", at, note: "", ...o });
 async function seen(store, rows) {
   const by = {};
@@ -116,7 +120,7 @@ test("take: an account group takes any style it handles (its own family no longe
   assert.deepEqual([t1.taken.family, t1.taken.platforms], ["stock", ["tiktok", "instagram", "youtube"]]);
   assert.deepEqual(t1.post.markable.map((x) => [x.platform, x.handle]), [["tiktok", "example_group"], ["instagram", "example_group"], ["youtube", "example-group"]]);
   await ready(store, "touchme__badgirl__g3", { group: "stock", presetId: "" });
-  await assert.rejects(take(store, "touchme__badgirl__g3", FAN.id), (e) => e instanceof EditsError && e.message === "Sample Fan Page doesn't handle Female power (English). Pick an account group that does.");
+  await assert.rejects(take(store, "touchme__badgirl__g3", FAN.id), (e) => e instanceof EditsError && e.message === "@example_page (TikTok) · @example_page (Instagram) don't post Female power (English). Pick accounts that do."); /* 8 Dec 2026 (Accounts v3): said as its accounts, never a group */
   const t2 = await take(store, "touchme__movie-dialogue__g1", FAN.id);
   assert.deepEqual(t2.taken.platforms, ["tiktok", "instagram"], "an old page with no YouTube: as before");
 });
@@ -138,6 +142,7 @@ test("POST posts/posted: YouTube by hand, and several of the group's accounts at
   assert.equal(tr0.pages[0].items[0].platforms.youtube.words, "Posted on YouTube (marked by Luke)");
   assert.equal(tr0.pages[0].items[0].group, "movie");
   const later = [];
+  await complete(store, name);
   r = await post(store, "posts/posted", { name, platforms: ["tiktok", "instagram"] }, { now: NOW + 2 * H, after: (p) => later.push(p) });
   assert.equal(r.s, 200, r.text);
   assert.deepEqual([r.j.platforms, r.j.everywhere], [["tiktok", "instagram"], true]);

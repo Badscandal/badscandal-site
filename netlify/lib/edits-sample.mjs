@@ -182,7 +182,8 @@ export function samplePosts(now = Date.now()) {
   return {
     items: recs.sort((a, b) => b.readyAt - a.readyAt).map(view),
     banks: B.banksFrom(groups, counts), groups,
-    taken: heldRecs.sort((a, b) => b.taken.at - a.taken.at).map((r) => heldView(r, presets, titles, pageOf(r.taken.page), seen, now)),
+    /* 8 Dec 2026 (Accounts v3): every made-up held edit was taken by a person to post by hand (byHand, as GET posts says) */
+    taken: heldRecs.sort((a, b) => b.taken.at - a.taken.at).map((r) => ({ ...heldView(r, presets, titles, pageOf(r.taken.page), seen, now), byHand: true })),
     saving: [], coming: 1, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
     low: B.lowFrom(groups, counts), pages: samplePages().filter((p) => !p.retired).map(B.pageOut), posters: B.POSTERS.slice(),
   };
