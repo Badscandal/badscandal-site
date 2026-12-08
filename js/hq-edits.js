@@ -439,7 +439,7 @@
        above that genre if we havent approved enough") */
     var gsel = gv.sel && gv.sel !== "all" ? gv.sel : null;
     (state.needsChannel || []).forEach(function (x) {
-      if ((!gsel || x.group === gsel) && open.some(function (it) { return it.group === x.group; })) h += '<div class="fmshort fmnochan" role="status"><span>' + esc(x.text) + '</span><button type="button" class="copybtn" data-farea="pages">Accounts</button></div>';
+      if ((!gsel || x.group === gsel) && open.some(function (it) { return it.group === x.group; })) h += '<div class="fmshort fmnochan" role="status"><span>' + esc(x.text) + '</span><button type="button" class="copybtn" data-farea="farm">Accounts</button></div>';
     });
     h += shortHtml(state.reviewShort, gsel);
     h += '<div class="edgrid">' + list.map(card).join("") + "</div>";
@@ -2553,7 +2553,7 @@
       if (a.health) h += '<p class="dmeta">Health check ' + esc(dayWord(fDay(a.health.at))) + " " + esc(fTime(a.health.at)) + ": " + esc(a.health.text || a.health.status) + "</p>";
       h += '<div class="edacts"><button type="button" class="copybtn" data-actab="schedule">Its schedule</button><button type="button" class="copybtn" data-actab="activity">What the phone did</button></div></section>';
     } else if (r.platform === "youtube") {
-      h += '<section class="wscard"><h2 class="t-lbl">Laura on YouTube</h2><p>' + esc(r.pill) + (r.line ? " · " + esc(r.line) : "") + "</p>" + (r.page ? upLines(r.page, "youtube") : "") +
+      h += '<section class="wscard"><h2 class="t-lbl">Laura on YouTube</h2>' + ((r.page && upLines(r.page, "youtube")) || "<p>" + esc(r.pill) + (r.line ? " · " + esc(r.line) : "") + "</p>") +
         '<p class="dmeta edsmall">Laura uploads the same videos as Shorts. The iPhone farm never touches YouTube.</p></section>';
     } else if (!r.tracked) {
       h += '<section class="wscard"><h2 class="t-lbl">Posted by hand</h2><p>' + esc(r.line) + ".</p>" + (r.page ? upLines(r.page, r.platform) : "") +
@@ -2647,7 +2647,9 @@
     if (red) add("bad", red + (red === 1 ? " video was" : " videos were") + " taken but not seen posted after 48 hours.", 'data-farea="post" data-fpost="waiting"');
     var p = state.posts && !state.posts.error ? state.posts : null;
     if (p) {
-      bankList(p).filter(function (b) { return b.low; }).forEach(function (b) { add("warn", b.name + " is running low: " + b.ready + " ready.", 'data-elowmake="' + esc(b.id) + '"'); });
+      /* a kind of video is "low" only when an account posts it (nobody is waiting for the others) */
+      var wanted = {}; rows.forEach(function (r) { r.styles.forEach(function (k) { wanted[k] = 1; }); });
+      bankList(p).filter(function (b) { return b.low && wanted[b.id]; }).forEach(function (b) { add("warn", b.name + " is running low: " + b.ready + " ready.", 'data-elowmake="' + esc(b.id) + '"'); });
       (p.shortages || []).forEach(function (x) { add("warn", (x.bot || "Laura") + ": not enough " + x.label + " approved through tomorrow. Approve " + x.short + " more.", 'data-farea="review"'); });
     }
     rows.forEach(function (r) {
@@ -3615,7 +3617,9 @@
     return h + "</div>";
   }
   function pagesHtml(su, ov) {
-    var h = suMsgHtml();
+    /* Accounts v2: this is the old Groups view, kept off the bar for what is still only here (posts and health recorded
+       by hand, numbers, team, how it's learning, start over). Accounts are added and changed in Accounts. */
+    var h = '<p class="ednote fmrecnote">The old view, kept for what is recorded by hand. Add and change accounts in <button type="button" class="fm-text" data-farea="farm">Accounts ›</button></p>' + suMsgHtml();
     var body = function (f) { return !su ? '<p class="ednote">Loading…</p>' : su.error ? '<p class="ednote edwarn">' + esc(su.error) + "</p>" : f(); };
     h += '<section class="fmsec" id="fmPagesList">' + body(function () { return pagesListHtml(su); }) + "</section>";
     h += '<section class="fmsec" id="fmNumbers"><h2 class="t-lbl">Numbers</h2><div id="fmFarmNums">' + numbersHtml() + "</div></section>";
