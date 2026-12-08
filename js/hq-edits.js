@@ -2054,7 +2054,7 @@
     return h < 48 ? h + " h ago" : Math.round(h / 24) + " days ago";
   }
   function mcWhen(at, now) {
-    var d = new Date(at), t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    var d = new Date(at), t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
     return new Date(now).toDateString() === d.toDateString() ? t : d.getDate() + " " + MONTHS[d.getMonth()] + " " + t;
   }
   function mcHtml(d, now) {

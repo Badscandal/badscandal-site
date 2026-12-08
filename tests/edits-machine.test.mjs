@@ -133,7 +133,7 @@ test("the route: worker key only for posting; 404 without the token, 401 wrong k
   assert.equal(v.j.online, true);
   const s = await call("/api/edits/machine?sample=1", { store });
   assert.equal(s.j.sample, true);
-  assert.equal(s.j.last.lastBoot.cause, "power cut");
+  assert.equal(s.j.last.lastBoot.cause, "a power cut");
 });
 
 test("the page: the dot, the start line with its cause, service lights and the events, escaped", () => {
@@ -149,7 +149,7 @@ test("the page: the dot, the start line with its cause, service lights and the e
   const html = H.mcHtml(M.sample(now), now);
   assert.match(html, /s-ok">On</);
   assert.match(html, /Last heard 4 min ago/);
-  assert.match(html, /Started \d\d:\d\d after power cut/);
+  assert.match(html, /Started \d\d:\d\d after a power cut/);
   assert.match(html, /fmmcs ok"><i><\/i>MagnetDown/);
   assert.match(html, /lv-yellow/);
   assert.match(html, /farm dashboard stopped answering/);

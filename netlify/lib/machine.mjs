@@ -101,7 +101,7 @@ export async function view(store, now) {
 export function sample(now) {
   const m = 60 * 1000;
   const services = { magnetdown: "ok", "mac-worker": "ok", "farm.web": "ok", "farm.appium": "ok", "farm.worker": "ok", "farm.wda-service": "ok", farmlink: "ok", postgres: "ok" };
-  const boot = { id: "sboot1", at: now - 95 * m, kind: "boot", level: "yellow", text: "Started again after a power cut.", cause: "power cut", got: now - 95 * m };
+  const boot = { id: "sboot1", at: now - 95 * m, kind: "boot", level: "yellow", text: "Started again after a power cut.", cause: "a power cut", got: now - 95 * m };
   const events = [
     { id: "scheck2", at: now - 4 * m, kind: "check", level: "ok", text: "All 8 services answering.", services, disk: 124.6, got: now - 4 * m },
     { id: "swd1", at: now - 40 * m, kind: "watchdog", level: "yellow", text: "The farm dashboard stopped answering. Restarted it.", got: now - 40 * m },
