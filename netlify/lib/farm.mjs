@@ -218,7 +218,15 @@ async function readAll(store) {
   const [settings, state, posts, commands, stories] = await Promise.all([
     readSettings(store), store.get(STATE, { type: "json" }).catch(() => null),
     store.get(POSTS, { type: "json" }).catch(() => null), store.get(COMMANDS, { type: "json" }).catch(() => null), store.get(STORIES, { type: "json" }).catch(() => null)]);
-  return { settings, state: state || { at: 0, phones: [], accounts: {}, schedule: {}, log: [] }, posts: list(posts), commands: list(commands), stories: list(stories) };
+  const st = state || { at: 0, phones: [], accounts: {}, schedule: {}, log: [] };
+  /* 8 Dec 2026 (Luke: "in the phones section it doesn't say what accounts are on the iphone 12"): an account set up
+     on the Mac has no phone in HQ's settings, but the farm reports the phone it is on. Use that, so Phones lists its
+     accounts and the 30-minute gap between posts on one phone counts both apps. */
+  for (const a of settings.accounts || []) {
+    const rep = st.accounts && st.accounts[a.id];
+    if (!a.phone && rep && typeof rep.phone === "string" && rep.phone) a.phone = rep.phone;
+  }
+  return { settings, state: st, posts: list(posts), commands: list(commands), stories: list(stories) };
 }
 const accStatus = (state, id) => (state.accounts && state.accounts[id]) || null;
 
@@ -267,22 +275,22 @@ export function slotOk(t, acc, accounts, items, windows, tz, now, exceptId) {
   return !items.some((it) => it.id !== exceptId && mates.includes(it.account) && counted(it) && it.at && Math.abs(it.at - t) < SPACING_MS);
 }
 /* a random free minute on a day (null when that day has none) */
-export function pickAt(day, acc, accounts, items, windows, tz, now, exceptId, rand = Math.random) {
+export function pickAt(day, acc, accounts, items, windows, tz, now, exceptId, rand = Math.random, minAt = 0) {
   const free = [];
   for (const w of windows && windows.length ? windows : WINDOWS_DEFAULT) {
     const a = zonedMs(day, w[0], tz), b = zonedMs(day, w[1] < LAST_HM ? w[1] : LAST_HM, tz);
-    for (let t = a; t <= b; t += 60000) if (slotOk(t, acc, accounts, items, windows, tz, now, exceptId)) free.push(t);
+    for (let t = a; t <= b; t += 60000) if (t > minAt && slotOk(t, acc, accounts, items, windows, tz, now, exceptId)) free.push(t);
   }
   return free.length ? free[Math.floor(rand() * free.length)] : null;
 }
 /* the first day the pace allows that also has a free minute -> {day, at} or null */
-export function nextSlot(acc, st, items, settings, now, exceptId, rand) {
+export function nextSlot(acc, st, items, settings, now, exceptId, rand, minAt = 0) {
   const tz = settings.timezone;
-  let from = "";
+  let from = minAt ? dayOf(minAt, tz) : "";
   for (let i = 0; i < 90; i++) {
     const day = nextDay(acc, st, items, tz, now, exceptId, from);
     if (!day) return null;
-    const at = pickAt(day, acc, settings.accounts, items, settings.windows, tz, now, exceptId, rand);
+    const at = pickAt(day, acc, settings.accounts, items, settings.windows, tz, now, exceptId, rand, minAt);
     if (at) return { day, at };
     from = addDays(day, 1);
   }
@@ -657,7 +665,7 @@ export async function account(store, id, now) {
 }
 
 /* POST farm/settings {account, warming?, posting?, enabled?, page?, phone?} (an unknown account is added: platform+handle) */
-export async function saveSettings(store, body, now) {
+export async function saveSettings(store, body, now, rand = Math.random) {
   const b = body && typeof body === "object" ? body : {};
   const id = String(b.account || "").toLowerCase().replace("@", "");
   if (!ID_RE.test(id)) fail("Which account? Like tiktok:good_scandal.");
@@ -674,7 +682,48 @@ export async function saveSettings(store, body, now) {
     if (b.phone !== undefined) { const ph = str(b.phone, 60); if (ph && !/^[A-Za-z0-9-]{8,60}$/.test(ph)) fail("That isn't a phone id."); a.phone = ph; }
     return { ...a };
   });
-  return { ok: true, account: out, at: now };
+  /* 8 Dec 2026 (Luke: "when i change posting frequency do they auto sort?"): yes: the account's waiting posts are
+     planned again at the new pace, oldest first, TikTok still before Instagram */
+  const replanned = b.posting ? await replan(store, id, now, rand) : [];
+  return { ok: true, account: out, at: now, ...(b.posting ? { replanned } : {}) };
+}
+const MIN_GAP_PAIR = 30 * 60000;
+/* the waiting posts of one account (and the Instagram posts that must stay after its TikTok ones) at the earliest
+   slots the pace allows; a post under 10 minutes away, or one Luke said to post now, stays */
+export async function replan(store, id, now, rand = Math.random) {
+  const all = await readAll(store);
+  const S = all.settings, tz = S.timezone;
+  const rank = (pl) => FARM_PLATFORMS.indexOf(pl);
+  const movable = (p) => WAITING.includes(p.status) && p.at && p.at - now >= FREEZE_MS && !p.postNow;
+  const pool = all.posts.map((p) => ({ ...p }));
+  const changed = new Map();
+  const place = (p) => {
+    const acc = S.accounts.find((a) => a.id === p.account);
+    if (!acc) return;
+    const pair = pool.find((q) => q.id !== p.id && q.edit === p.edit && counted(q) && q.at && rank(q.platform) < rank(p.platform));
+    const slot = nextSlot(acc, accStatus(all.state, p.account), pool, S, now, p.id, rand, pair ? pair.at + MIN_GAP_PAIR : 0);
+    if (slot && slot.at !== p.at) { p.at = slot.at; p.day = slot.day; p.dayOnly = true; changed.set(p.id, p); }
+  };
+  const mine = pool.filter((p) => p.account === id && movable(p)).sort((x, y) => x.at - y.at);
+  /* clear them first so each one can take an earlier day the old plan held */
+  for (const p of mine) p.status = "cancelled";
+  for (const p of mine) { p.status = all.posts.find((q) => q.id === p.id).status; place(p); }
+  /* an Instagram post now before (or within 30 min of) its TikTok post moves after it */
+  for (const p of pool.filter((x) => movable(x) && x.platform !== "tiktok").sort((x, y) => x.at - y.at)) {
+    const tt = pool.find((q) => q.id !== p.id && q.edit === p.edit && counted(q) && q.at && rank(q.platform) < rank(p.platform));
+    if (tt && p.at < tt.at + MIN_GAP_PAIR) place(p);
+  }
+  if (!changed.size) return [];
+  await mutate(store, POSTS, { items: [] }, (doc) => {
+    const items = list(doc);
+    for (const it of items) {
+      const c = changed.get(it.id);
+      if (c && WAITING.includes(it.status)) { it.at = c.at; it.day = c.day; it.dayOnly = true; it.updatedAt = now; }
+    }
+    return { replace: { items } };
+  });
+  for (const c of changed.values()) await command(store, { type: "move", item: c.id, at: c.at }, now);
+  return [...changed.values()].map((c) => ({ item: c.id, account: c.account, day: c.day, at: c.at }));
 }
 /* POST farm/settings/global {timezone?, windows?} */
 export async function saveGlobal(store, body) {
