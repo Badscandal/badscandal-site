@@ -401,3 +401,12 @@ test("once a week means one post that week, even on a day the cap would allow tw
   assert.equal(F.gapOk(acc, items, "Europe/Dublin", "2026-12-22", "a"), true, "moving the post itself is fine");
   assert.equal(F.gapOk({ ...acc, posting: { ...acc.posting, everyDays: 1 } }, items, "Europe/Dublin", "2026-12-22"), true, "daily pace: the cap decides");
 });
+
+/* 8 Dec 2026 (Luke): "in the phones section it doesn't say what accounts are on the iphone 12" */
+test("Phones: the accounts the farm reports on a phone are listed, without a phone set in HQ", async () => {
+  const store = await farmStore();
+  await F.sync(store, posting(), NOW);
+  const o = await F.overview(store, NOW);
+  assert.deepEqual(o.phones[0].accounts.sort(), [IG, TT].sort());
+  assert.ok(o.phones[0].next === null || [IG, TT].includes(o.phones[0].next.account));
+});

@@ -218,7 +218,15 @@ async function readAll(store) {
   const [settings, state, posts, commands, stories] = await Promise.all([
     readSettings(store), store.get(STATE, { type: "json" }).catch(() => null),
     store.get(POSTS, { type: "json" }).catch(() => null), store.get(COMMANDS, { type: "json" }).catch(() => null), store.get(STORIES, { type: "json" }).catch(() => null)]);
-  return { settings, state: state || { at: 0, phones: [], accounts: {}, schedule: {}, log: [] }, posts: list(posts), commands: list(commands), stories: list(stories) };
+  const st = state || { at: 0, phones: [], accounts: {}, schedule: {}, log: [] };
+  /* 8 Dec 2026 (Luke: "in the phones section it doesn't say what accounts are on the iphone 12"): an account set up
+     on the Mac has no phone in HQ's settings, but the farm reports the phone it is on. Use that, so Phones lists its
+     accounts and the 30-minute gap between posts on one phone counts both apps. */
+  for (const a of settings.accounts || []) {
+    const rep = st.accounts && st.accounts[a.id];
+    if (!a.phone && rep && typeof rep.phone === "string" && rep.phone) a.phone = rep.phone;
+  }
+  return { settings, state: st, posts: list(posts), commands: list(commands), stories: list(stories) };
 }
 const accStatus = (state, id) => (state.accounts && state.accounts[id]) || null;
 
