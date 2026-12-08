@@ -1,0 +1,165 @@
+/* HQ › Accounts v2 (8 Dec 2026). Luke: "the content and accounts section is super fucked up ... let's get rid of the
+   groups thing that's confusing ... literally make it like Pamba and somehow integrate our content system".
+
+   In HQ an ACCOUNT is the thing a person adds, opens and schedules to: one TikTok, Instagram or YouTube handle. The
+   stored "page" record (banks/pages.json: a name, one handle per app, the styles it handles, posts a day, who runs
+   it) stays exactly as it is underneath, because Laura's upload queue, the content banks, the takes and the bots'
+   checks all read it. It is simply never shown as a "group" any more. Its three facts become account settings:
+
+     what it posts        = the record's styles (Movie edits, Female power (English), Female power (Brazil))
+     same videos as       = the other accounts on the same record (one per app: its TikTok, its Instagram, its YouTube)
+     posts a day          = the record's freq for that app (YouTube: Laura's uploads; TikTok / Instagram by hand)
+
+   saveAccount adds an account or changes those settings; removeAccount takes one out. A record with no handle left is
+   retired (never deleted: old takes and sightings still point at it). A TikTok or Instagram account also gets its
+   entry on the iPhone farm (netlify/lib/farm.mjs), tied to the same record, unless the person says it is posted by
+   hand. @badscandal and @badscandalfanedits may be listed (posted by hand) and are never put on the farm. YouTube is
+   never touched by the farm: Laura posts there once she has confirmed access (uploads.mjs setChannelAccess). */
+import * as B from "./banks.mjs";
+import * as F from "./farm.mjs";
+import { EditsError } from "./edits.mjs";
+
+const fail = (m, s = 400, code) => { throw new EditsError(m, s, code); };
+const low = (s) => String(s == null ? "" : s).toLowerCase();
+const label = (pl) => B.PLATFORM_LABEL[pl] || pl;
+const OPEN = ["needs_caption", "scheduled", "in_progress", "being_fixed"];
+
+export const accId = (pl, handle) => pl + ":" + low(handle).replace(/^@+/, "");
+/* "tiktok:@Good_Scandal" -> {platform, handle}; null when it isn't an account id */
+export function parseId(v) {
+  const m = /^(tiktok|instagram|youtube):@?([A-Za-z0-9._-]{2,30})$/i.exec(String(v == null ? "" : v).trim());
+  return m ? { platform: m[1].toLowerCase(), handle: m[2] } : null;
+}
+/* the live record that holds this handle on this app */
+export const holderOf = (pages, pl, handle) => (pages || []).find((p) => p && !p.retired && !!p[pl] && low(p[pl]) === low(handle)) || null;
+/* the other accounts on the same record: the ones that post the same videos */
+export const matesOf = (page, pl) => B.PLATFORMS.filter((x) => x !== pl && page && page[x]).map((x) => ({ id: accId(x, page[x]), platform: x, handle: page[x] }));
+export const accountOut = (page, pl) => ({ id: accId(pl, page[pl]), platform: pl, handle: page[pl], set: page.id, posts: B.stylesOf(page), sameAs: matesOf(page, pl),
+  perDay: B.freqClean(page)[pl] || 0, runBy: page.runBy || "", notReady: B.warmingOf(page).includes(pl) });
+
+/* a record's name is never shown; it only has to be unique among the live ones */
+function setName(pages, pl, handle) {
+  const taken = (n) => pages.some((p) => !p.retired && low(p.name) === low(n));
+  let n = ("@" + handle).slice(0, 40);
+  if (!taken(n)) return n;
+  n = ("@" + handle).slice(0, 26) + " (" + label(pl) + ")";
+  for (let i = 2; taken(n) && i < 50; i++) n = ("@" + handle).slice(0, 23) + " (" + label(pl) + ") " + i;
+  return n;
+}
+/* a record without this app: its handle and its posts a day both go */
+const without = (page, pl) => { const freq = { ...B.freqClean(page) }; delete freq[pl]; return { id: page.id, [pl]: "", freq }; };
+function cleanPerDay(v, pl) {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > B.MAX_FREQ) fail("Posts a day on " + label(pl) + ": a whole number from 0 to " + B.MAX_FREQ + ".");
+  return n;
+}
+
+/* POST accounts/save
+     {platform, handle, posts, sameAs?, perDay?, runBy?, farm?}   add an account
+     {id, posts?, sameAs?, perDay?, runBy?, notReady?, farm?}      change one that is already here
+   posts   the styles it posts (keys); needed for a new account that posts its own videos
+   sameAs  "" = its own videos; an account id = it posts the same videos as that account (one account per app does)
+   farm    TikTok / Instagram only: true = run it on the iPhone farm, false = posted by hand. A new one goes on the farm
+           unless this is false; one already on the farm follows its record. */
+export async function saveAccount(store, now, body) {
+  const b = body && typeof body === "object" ? body : {};
+  let pages;
+  try { pages = await B.readPagesStrict(store); } catch { fail("HQ couldn't read the accounts just now. Try again.", 503, "busy"); }
+  const given = b.id != null && b.id !== "" ? parseId(b.id) : null;
+  if (b.id != null && b.id !== "" && !given) fail("Which account?");
+  const pl = given ? given.platform : low(b.platform);
+  if (!B.PLATFORMS.includes(pl)) fail("Which app? TikTok, Instagram or YouTube.");
+  const handle = B.cleanHandle(given ? given.handle : b.handle, pl);
+  if (!handle) fail("Type its @handle.");
+  const id = accId(pl, handle);
+  const farmPl = F.FARM_PLATFORMS.includes(pl), never = farmPl && F.blocked(id);
+  if (b.farm === true && !farmPl) fail("The iPhone farm runs TikTok and Instagram only. YouTube is Laura's.");
+  if (b.farm === true && never) fail(F.accLabel(id) + " is never run by the farm.", 403, "blocked");
+
+  const cur = holderOf(pages, pl, handle);
+  if (!given && cur) fail("@" + cur[pl] + " on " + label(pl) + " is already in HQ.", 409, "exists");
+  const perDay = cleanPerDay(b.perDay, pl);
+
+  /* where it ends up: the record it is on now, another account's record, or a new record of its own */
+  let target = cur;
+  if (b.sameAs !== undefined) {
+    if (b.sameAs === "" || b.sameAs == null) target = cur && !matesOf(cur, pl).length ? cur : null;
+    else {
+      const o = parseId(b.sameAs);
+      const tp = o ? holderOf(pages, o.platform, o.handle) : null;
+      if (!o || !tp) fail("That account isn't in HQ any more.", 404, "unknown");
+      if (o.platform === pl) fail("Two " + label(pl) + " accounts never post the same videos: " + label(pl) + " spots a repeat.", 409, "same-app");
+      if (tp !== cur && tp[pl]) fail("@" + tp[o.platform] + " already shares its videos with @" + tp[pl] + " on " + label(pl) + ". One account per app posts the same videos.", 409, "full");
+      target = tp;
+    }
+  }
+  const moving = !!cur && target !== cur;
+  const posts = b.posts != null ? b.posts : !target && cur ? B.stylesOf(cur) : null;
+  if (!target && (!Array.isArray(posts) || !posts.length)) fail("Pick what it posts.");
+
+  /* out of the record it was on (retired when that was its last handle) */
+  const kept = cur ? { perDay: B.freqClean(cur)[pl] || 0, notReady: B.warmingOf(cur).includes(pl), runBy: cur.runBy || "" } : { perDay: 0, notReady: false, runBy: "" };
+  const lastOne = !!cur && !matesOf(cur, pl).length;
+  const undo = async () => { try { if (lastOne) await B.retirePage(store, now, { id: cur.id, retired: false }); else await B.savePage(store, now, { id: cur.id, [pl]: cur[pl], freq: B.freqClean(cur), warming: B.warmingOf(cur) }); } catch { /* said by the error that follows */ } };
+  if (moving) {
+    if (lastOne) await B.retirePage(store, now, { id: cur.id, retired: true });
+    else await B.savePage(store, now, without(cur, pl));
+  }
+  const notReady = typeof b.notReady === "boolean" ? b.notReady : kept.notReady;
+  let saved;
+  try {
+    if (target) {
+      const warm = B.warmingOf(target).filter((x) => x !== pl).concat(notReady ? [pl] : []);
+      const freq = { ...B.freqClean(target) };
+      const n = perDay != null ? perDay : moving ? kept.perDay : freq[pl] || 0;
+      if (n) freq[pl] = n; else delete freq[pl];
+      saved = await B.savePage(store, now, { id: target.id, [pl]: handle, warming: warm, freq, ...(b.posts != null ? { styles: b.posts } : {}), ...(b.runBy !== undefined ? { runBy: b.runBy } : {}) });
+    } else {
+      const fresh = moving ? await B.readPagesStrict(store) : pages;
+      const n = perDay != null ? perDay : kept.perDay;
+      saved = await B.savePage(store, now, { name: setName(fresh, pl, handle), styles: posts, [pl]: handle, warming: notReady ? [pl] : [], freq: n ? { [pl]: n } : {},
+        runBy: b.runBy !== undefined ? b.runBy : kept.runBy });
+    }
+  } catch (e) { if (moving) await undo(); throw e; }
+
+  /* the iPhone farm follows: a new TikTok / Instagram account goes on it (unless posted by hand); one already there
+     points at its record */
+  let onFarm = false;
+  if (farmPl && !never) {
+    const fid = accId(pl, handle);
+    const has = (await F.readSettings(store)).accounts.some((a) => a.id === fid);
+    if (has || b.farm === true || (b.farm === undefined && !cur)) {
+      const out = await F.saveSettings(store, { account: fid, page: saved.id, ...(typeof b.farm === "boolean" ? { enabled: b.farm } : {}) }, now);
+      onFarm = !!(out.account && out.account.enabled);
+    }
+  }
+  return { ok: true, account: { ...accountOut(saved, pl), onFarm, neverFarm: never } };
+}
+
+/* POST accounts/remove {id}: the account leaves HQ. Refused while it still has posts on the schedule (cancel them
+   first, so nothing goes out by surprise). Its record loses the handle (and is retired when that was its last one);
+   on the farm it is switched off and tied to nothing. Old takes, sightings and numbers stay. */
+export async function removeAccount(store, now, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const a = parseId(b.id);
+  if (!a) fail("Which account?");
+  const id = accId(a.platform, a.handle);
+  let pages;
+  try { pages = await B.readPagesStrict(store); } catch { fail("HQ couldn't read the accounts just now. Try again.", 503, "busy"); }
+  const cur = holderOf(pages, a.platform, a.handle);
+  const farmPl = F.FARM_PLATFORMS.includes(a.platform) && !F.blocked(id);
+  const farmAcc = farmPl ? (await F.readSettings(store)).accounts.find((x) => x.id === id) : null;
+  if (!cur && !farmAcc) fail("That account isn't in HQ any more.", 404, "unknown");
+  if (farmAcc) {
+    const doc = await store.get(F.POSTS, { type: "json" }).catch(() => null);
+    const open = (doc && Array.isArray(doc.items) ? doc.items : []).filter((p) => p && p.account === id && OPEN.includes(p.status)).length;
+    if (open) fail(F.accLabel(id) + " still has " + open + (open === 1 ? " post" : " posts") + " on the schedule. Cancel " + (open === 1 ? "it" : "them") + " first.", 409, "scheduled");
+  }
+  if (cur) {
+    if (matesOf(cur, a.platform).length) await B.savePage(store, now, without(cur, a.platform));
+    else await B.retirePage(store, now, { id: cur.id, retired: true });
+  }
+  if (farmAcc) await F.saveSettings(store, { account: id, enabled: false, page: "" }, now);
+  return { ok: true, removed: id };
+}
