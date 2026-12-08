@@ -14,7 +14,7 @@ import * as B from "../netlify/lib/banks.mjs";
 import * as U from "../netlify/lib/uploads.mjs";
 import { handleEdits } from "../netlify/functions/edits.mjs";
 
-const NOW = Date.parse("2026-12-08T15:00:00Z");   /* 12:00 in São Paulo */
+const NOW = Date.parse("2026-12-08T12:00:00Z");   /* 12:00 in Ireland (8 Dec 2026: Laura runs on Irish time) */
 const H = 3600000;
 const SECRET = "made-up-admin-key-for-tests";
 const YT = { id: "pgyt000001", family: "movie", styles: ["movie"], name: "Sample Movie Page", tiktok: "example_page", instagram: "", youtube: "example-page", warming: [], runBy: "Luke", freq: { youtube: 2 }, retired: false, access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "example-page" } } };
@@ -214,7 +214,7 @@ test("channel_access: Laura puts the channel on the group and confirms; lost tur
 /* ---------- 8 Dec 2026: the bots' round 2 (Laura, Kevin and Steve's list for Accounts) ---------- */
 const SP_TODAY = "2026-12-08", SP_TOMORROW = "2026-12-09";
 
-test("round 2: slots are set times in São Paulo, spread through the day; an upload fills the nearest; Accounts' line says it", async () => {
+test("round 2: slots are set times in Irish time, spread through the day; an upload fills the nearest; Accounts' line says it", async () => {
   assert.deepEqual(U.slotTimes(4), ["10:45", "14:00", "17:15", "20:30"]);
   assert.deepEqual(U.slotTimes(2), ["12:15", "18:45"]);
   assert.deepEqual(U.slotTimes(0), []);
@@ -222,17 +222,17 @@ test("round 2: slots are set times in São Paulo, spread through the day; an upl
   const t = await U.uploadTake(s, NOW, { bot: "Laura", page: YT.id, secret: SECRET, titles: { touchme: "Touch Me" } });
   assert.equal(t.slot, "12:15", "the next open slot after 12:00");
   assert.equal(t.slot_day, "today");
-  assert.equal(t.goes_live, SP_TODAY + "T12:15:00-03:00");
-  assert.match(t.goes_back, /by 14:00 São Paulo, it goes back in its bank/);
+  assert.equal(t.goes_live, SP_TODAY + "T12:15:00.000Z");
+  assert.match(t.goes_back, /by 14:00 Irish time, it goes back in its bank/);
   assert.match(t.sound, /^Touch Me by BADSCANDAL: post with this song as the sound, never as original sound$/);
   const q = await U.uploadQueue(s, NOW, { bot: "Laura", secret: SECRET });
   const g = q.groups[0];
-  assert.deepEqual(g.slots_sao_paulo.today.slots.map((x) => x.time + " " + x.state), ["12:15 reserved", "18:45 open"]);
-  assert.equal(g.slots_sao_paulo.today.next_slot, "18:45");
+  assert.deepEqual(g.slots_ireland.today.slots.map((x) => x.time + " " + x.state), ["12:15 reserved", "18:45 open"]);
+  assert.equal(g.slots_ireland.today.next_slot, "18:45");
   assert.equal(g.waiting_for_you.find((w) => w.edit === t.edit).slot, "12:15");
   assert.equal(g.next_in_bank.length, 1);
   /* Laura confirms it, scheduled for 12:15 */
-  const done = await U.uploadDone(s, NOW + 60000, { bot: "Laura", edit: t.edit, url: "https://www.youtube.com/shorts/abcDEF12345", goes_live: SP_TODAY + "T12:15:00-03:00" });
+  const done = await U.uploadDone(s, NOW + 60000, { bot: "Laura", edit: t.edit, url: "https://www.youtube.com/shorts/abcDEF12345", goes_live: SP_TODAY + "T12:15:00Z" });
   assert.equal(done.video_id, "abcDEF12345"); assert.equal(done.state, "scheduled"); assert.equal(done.link_check, "not checked");
   const a = await U.accountsNow(s, NOW + 60000);
   const st = a.pages[YT.id].youtube;
@@ -241,7 +241,7 @@ test("round 2: slots are set times in São Paulo, spread through the day; an upl
   assert.deepEqual(st.today.slots.map((x) => x.time + " " + x.state), ["12:15 scheduled", "18:45 open"]);
   assert.equal(st.shortText, "Approved: 2, needed through tomorrow: 3, short by 1");
   assert.equal(st.shortTone, "neu", "short for tomorrow, but not yet evening");
-  const evening = await U.accountsNow(s, Date.parse(SP_TODAY + "T19:00:00-03:00"));
+  const evening = await U.accountsNow(s, Date.parse(SP_TODAY + "T19:00:00Z"));
   assert.equal(evening.pages[YT.id].youtube.shortTone, "warn", "amber the evening before");
   assert.equal(a.pages[YT.id].tiktok.text, "Posted by hand for now: 0 seen live today");
   assert.deepEqual(a.checked[YT.id], { youtube: NOW }, "the last time Laura's check listed it");
@@ -251,7 +251,7 @@ test("round 2: a take can name its slot; a taken or wrong slot is refused; relea
   const s = await seed();
   await assert.rejects(U.uploadTake(s, NOW, { bot: "Laura", page: YT.id, slot: "13:00", secret: SECRET }), /13:00 today isn't an open slot for Sample Movie Page.*Open: 12:15, 18:45, tomorrow 12:15, tomorrow 18:45/);
   const t = await U.uploadTake(s, NOW, { bot: "Laura", page: YT.id, slot: "tomorrow 12:15", secret: SECRET });
-  assert.equal(t.slot_day, "tomorrow"); assert.equal(t.goes_live, SP_TOMORROW + "T12:15:00-03:00");
+  assert.equal(t.slot_day, "tomorrow"); assert.equal(t.goes_live, SP_TOMORROW + "T12:15:00.000Z");
   await assert.rejects(U.uploadDone(s, NOW, { bot: "Laura", edit: t.edit, result: "released" }), /released needs note/);
   await assert.rejects(U.uploadDone(s, NOW, { bot: "Laura", edit: ed(1), result: "released", note: "made up" }), /taken by Lilian, not by a bot/);
   const r = await U.uploadDone(s, NOW, { bot: "Laura", edit: t.edit, result: "released", note: "the file wouldn't open" });
@@ -389,4 +389,11 @@ test("social_farm: any bot reads Social Farm as text, read only; posts a day not
   /* 8 Dec 2026 (Accounts v3): said on the YouTube account's row; Going out lost its filter (it is information only) */
   assert.match(js, /"Laura posts here" : "Posts a day not set"/);
   assert.match(js, /Nothing to press here\./);
+});
+
+/* 8 Dec 2026 (Luke: "change lauras slot to irish times since the phones are in ireland"): summer time moves the clock */
+test("Laura's slots are Irish wall-clock times, winter and summer", () => {
+  assert.equal(new Date(U.slotAt("2026-12-08", "12:15")).toISOString(), "2026-12-08T12:15:00.000Z");   // winter: +00:00
+  assert.equal(new Date(U.slotAt("2026-07-08", "12:15")).toISOString(), "2026-07-08T11:15:00.000Z");   // summer: +01:00
+  assert.equal(U.ieDay(Date.parse("2026-07-08T23:30:00Z")), "2026-07-09", "after midnight in Ireland it is the next day");
 });

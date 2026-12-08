@@ -33,11 +33,19 @@ import { cleanLine, filmWords, groupLabel, GROUPS } from "./edits.mjs";
 import * as B from "./banks.mjs";
 import * as P from "./posts.mjs";
 
+const IE_TZ = "Europe/Dublin";
+const ieFmt = new Intl.DateTimeFormat("en-GB", { timeZone: IE_TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const ieParts = (ms) => Object.fromEntries(ieFmt.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+export const ieDay = (ms) => { const p = ieParts(ms); return p.year + "-" + p.month + "-" + p.day; };
+export const ieStamp = (ms) => { const p = ieParts(ms); return p.year + "-" + p.month + "-" + p.day + " " + p.hour + ":" + p.minute; };
+const ieOffset = (ms) => { const p = ieParts(ms); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000; };
+
+
 export const UPLOAD_BOT = { youtube: "Laura", tiktok: "Kevin", instagram: "Steve" };
 /* the platforms the bots upload to now; the others are built and refused (Luke: "for now only youtube bot will do its job") */
 export const ON = ["youtube"];
 export const CHECKS_PER_DAY = 4;
-export const CHECK_TIMES = ["09:00", "13:00", "17:00", "21:00"];   /* São Paulo, a guide for the bot, nothing enforces it */
+export const CHECK_TIMES = ["09:00", "13:00", "17:00", "21:00"];   /* Irish time, a guide for the bot, nothing enforces it */
 export const MAX_FREQ = B.MAX_FREQ;
 export const LINK_HOURS = 24;
 export const AHEAD_DAYS = 1;          /* today and tomorrow */
@@ -107,8 +115,8 @@ async function readUploads(store, months) {
   return all.flatMap(listOf);
 }
 const monthsAround = (now) => B.monthsBetween(now - 40 * 86400000, now + 3 * 86400000);
-/* the day an upload counts for: the day it goes public (scheduled), else the day it was uploaded (São Paulo) */
-const countDay = (u) => (u.goesLive ? spDay(Date.parse(u.goesLive)) : spDay(Number(u.at)));
+/* the day an upload counts for: the day it goes public (scheduled), else the day it was uploaded (Irish time) */
+const countDay = (u) => (u.goesLive ? ieDay(Date.parse(u.goesLive)) : ieDay(Number(u.at)));
 export function countFor(uploads, pageId, pl, day) {
   return uploads.filter((u) => u.result === "uploaded" && u.page === pageId && u.platform === pl && countDay(u) === day).length;
 }
@@ -129,7 +137,7 @@ function waitsFor(rec, page, seen, pl) {
    minus what is already scheduled for tomorrow) against what is waiting (edits taken for those groups not yet up
    there, and the approved edits in the group's bank). An account group with several styles counts in each. */
 export function shortages({ pages, recs, uploads, seen, presets, now }) {
-  const tomorrow = addDays(spDay(now), 1), today = spDay(now);
+  const tomorrow = addDays(ieDay(now), 1), today = ieDay(now);
   const ready = recs.filter((r) => r.state === "ready");
   const out = [];
   for (const g of GROUPS) {
@@ -169,12 +177,12 @@ export async function shortagesNow(store, now, recs = null, pagesGiven = null) {
 /* the bot's check-ins today, for Post ("Laura checked 2 of 4 times today, last 13:05") */
 export async function checksToday(store, now) {
   const doc = await store.get(CHECKS_KEY, { type: "json" }).catch(() => null);
-  const today = spDay(now), out = [];
+  const today = ieDay(now), out = [];
   for (const pl of ON) {
-    const l = (doc && Array.isArray(doc[pl]) ? doc[pl] : []).map(Number).filter((t) => Number.isFinite(t) && spDay(t) === today);
+    const l = (doc && Array.isArray(doc[pl]) ? doc[pl] : []).map(Number).filter((t) => Number.isFinite(t) && ieDay(t) === today);
     const last = l.length ? Math.max(...l) : 0;
-    out.push({ platform: pl, bot: UPLOAD_BOT[pl], times: l.length, of: CHECKS_PER_DAY, last: last ? spStamp(last).slice(11, 16) : "",
-      text: UPLOAD_BOT[pl] + " checked " + l.length + " of " + CHECKS_PER_DAY + " times today" + (last ? ", last " + spStamp(last).slice(11, 16) : "") });
+    out.push({ platform: pl, bot: UPLOAD_BOT[pl], times: l.length, of: CHECKS_PER_DAY, last: last ? ieStamp(last).slice(11, 16) : "",
+      text: UPLOAD_BOT[pl] + " checked " + l.length + " of " + CHECKS_PER_DAY + " times today" + (last ? ", last " + ieStamp(last).slice(11, 16) : "") });
   }
   return out;
 }
@@ -202,7 +210,7 @@ async function editFacts(store, rec, presets, titles) {
     language: lang === "pt" ? "Portuguese (Brazil)" : lang === "en" ? "English" : lang || "",
     /* 8 Dec 2026 (the bots' round 2): the sound to post it with, and who approved it */
     sound: rec.song ? (titles[rec.song] || rec.song) + " by BADSCANDAL: post with this song as the sound, never as original sound" : "silent: no song",
-    approved_by: (d && typeof d.by === "string" && d.by) || "", approved: d && Number(d.at) ? dayWords(spDay(Number(d.at))) : "",
+    approved_by: (d && typeof d.by === "string" && d.by) || "", approved: d && Number(d.at) ? dayWords(ieDay(Number(d.at))) : "",
   };
 }
 
@@ -225,7 +233,7 @@ export function farmFacts(posts, edit, pageId) {
     if (!p) continue;
     const when = Number(p.ranAt || p.at || 0);
     apps[pl] = { account: "@" + String(p.account || "").split(":").slice(1).join(":"), state: FARM_DONE.includes(p.status) ? "posted" : FARM_OPEN.includes(p.status) ? "waiting" : p.status,
-      ...(when ? { at: dayWords(spDay(when)) + " " + hm(when) } : {}), ...(p.caption ? { caption: String(p.caption) } : {}), ...(p.postUrl ? { link: p.postUrl } : {}) };
+      ...(when ? { at: dayWords(ieDay(when)) + " " + hm(when) } : {}), ...(p.caption ? { caption: String(p.caption) } : {}), ...(p.postUrl ? { link: p.postUrl } : {}) };
   }
   if (!Object.keys(apps).length) return null;
   const waiting = Object.entries(apps).filter(([, a]) => a.state === "waiting").map(([pl]) => L(pl));
@@ -301,7 +309,7 @@ export async function postComplete(store, now, a) {
   if (!NAME_RE.test(edit)) refuse("edit: the edit id upload_queue gave you. " + NOTHING_SAVED);
   const rec = await store.get("post/" + edit + ".json", { type: "json" }).catch(() => null);
   if (!rec || !HELD.includes(rec.state) || !rec.taken) refuse("That edit isn't in Going out (it may have left HQ already). Call upload_queue. " + NOTHING_SAVED, "not_found");
-  if (P.isChecked(rec)) return { saved: true, already: true, edit, status: "Already complete: checked by " + rec.checked.by + " " + dayWords(spDay(Number(rec.checked.at))) + " " + hm(Number(rec.checked.at)) + " São Paulo." };
+  if (P.isChecked(rec)) return { saved: true, already: true, edit, status: "Already complete: checked by " + rec.checked.by + " " + dayWords(ieDay(Number(rec.checked.at))) + " " + hm(Number(rec.checked.at)) + " Irish time." };
   const pages = await B.readPages(store);
   const page = pages.find((p) => p.id === rec.taken.page);
   if (!page) refuse("Its accounts aren't on HQ any more. Tell Nova. " + NOTHING_SAVED, "not_found");
@@ -329,7 +337,7 @@ export async function postComplete(store, now, a) {
     return { value: cur };
   });
   if (!done) refuse("That edit changed just now. Call upload_queue and try again. " + NOTHING_SAVED, "retry");
-  return { saved: true, edit, page: page.id, name: page.name, checked_by: a.bot, checked: dayWords(spDay(now)) + " " + hm(now) + " São Paulo",
+  return { saved: true, edit, page: page.id, name: page.name, checked_by: a.bot, checked: dayWords(ieDay(now)) + " " + hm(now) + " Irish time",
     status: "Complete: checked by " + a.bot + ". It left Going out and shows in Posted; HQ now clears its video.", shown_on: "badscandal.com/hq, Content › Library › Posted" };
 }
 /* upload_queue's list of what is in Going out: each edit's lights, and whether it can be completed now */
@@ -354,7 +362,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
   for (const n of expired) delete reserved[n];
   const holding = recs.filter((r) => HELD.includes(r.state) && r.taken);
   const seen = holding.length ? await B.readSeen(store, B.monthsBetween(Math.min(...holding.map((r) => Number(r.taken.at))) - 86400000, now + 86400000)) : [];
-  const today = spDay(now), tomorrow = addDays(today, 1);
+  const today = ieDay(now), tomorrow = addDays(today, 1);
   const groups = [], skipped = [];
   const needs = [];
   for (const page of pages.filter((p) => !p.retired)) {
@@ -372,7 +380,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
       const res = reserved[r.name];
       const mine = BOT_NAMES.includes(r.taken.by);
       const ff = farmFacts(farmPosts, r.name, page.id);
-      items.push({ ...(await editFacts(store, r, presets, titles)), ...(ff || {}), taken: dayWords(spDay(Number(r.taken.at))) + " " + hm(Number(r.taken.at)), taken_by: r.taken.by,
+      items.push({ ...(await editFacts(store, r, presets, titles)), ...(ff || {}), taken: dayWords(ieDay(Number(r.taken.at))) + " " + hm(Number(r.taken.at)), taken_by: r.taken.by,
         ...(res && res.page === page.id ? { slot: res.slot, slot_day: dayWords(res.day) } : {}),
         ...(mine ? { goes_back: "goes back in its bank at " + hm(Number(r.taken.at) + TAKE_HOURS * 3600000) + " unless you confirm it (upload_done)" } : {}),
         download: fileLink(secret, r.name, now), file_name: r.fileName || "" });
@@ -387,22 +395,22 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     const acc = B.accessOf(page, pl);
     const stop = pausing(issues, page.id, pl).map(issueView);
     groups.push({ page: page.id, name: page.name, handle: "@" + page[pl], profile: B.profileOf(pl, page[pl]), styles: styles.map(groupLabel), posts_a_day: freq,
-      channel: { handle: "@" + page[pl], ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { your_role: acc.role } : {}), ...(acc.device ? { posts_from: acc.device } : {}), last_confirmed: acc.at ? spStamp(acc.at) : "" },
-      last_checked: checked[pl] && checked[pl][page.id] ? spStamp(Number(checked[pl][page.id])) : "never",
-      slots_sao_paulo: { today: plan(today), tomorrow: plan(tomorrow) },
+      channel: { handle: "@" + page[pl], ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { your_role: acc.role } : {}), ...(acc.device ? { posts_from: acc.device } : {}), last_confirmed: acc.at ? ieStamp(acc.at) : "" },
+      last_checked: checked[pl] && checked[pl][page.id] ? ieStamp(Number(checked[pl][page.id])) : "never",
+      slots_ireland: { today: plan(today), tomorrow: plan(tomorrow) },
       uploaded: { today: doneToday, tomorrow: doneTomorrow }, open_slots: open, waiting_for_you: items, approved_in_bank: ready.length, next_in_bank: nextUp,
       ...(stop.length ? { paused: "Uploads to this account are paused: " + stop.map((i) => i.label + " (" + i.note + ")").join("; ") + ". Upload nothing here until Luke marks it fixed in Accounts" + (stop.some((i) => i.type === "lost_access" || i.type === "verify") ? " or you confirm access again with channel_access" : "") + "." } : {}),
-      ...(openIssues(issues, page.id, pl).length ? { issues: openIssues(issues, page.id, pl).map((i) => ({ issue: i.id, type: i.type, note: i.note, since: spStamp(Number(i.at)) })) } : {}),
+      ...(openIssues(issues, page.id, pl).length ? { issues: openIssues(issues, page.id, pl).map((i) => ({ issue: i.id, type: i.type, note: i.note, since: ieStamp(Number(i.at)) })) } : {}),
       ...(freq ? {} : { note: "Posts a day is not set for " + L(pl) + " in Accounts: upload what is waiting, take nothing new." }) });
   }
   await notePageChecks(store, pl, groups.map((g) => g.page), now);
   const short = shortages({ pages, recs, uploads, seen, presets, now }).filter((s) => s.platform === pl);
   const goingOutNow = await goingOutFor(store, now, recs, pages, seen, farmPosts, await uploadRowsFor(store, now).catch(() => ({})), issues).catch(() => []);
-  const answer = { today, now_sao_paulo: spStamp(now), platform: pl, check_times_sao_paulo: CHECK_TIMES, groups, warming: skipped, not_enough: short.map((s) => s.text), needs_channel: needs,
+  const answer = { today, now_ireland: ieStamp(now), platform: pl, check_times_ireland: CHECK_TIMES, groups, warming: skipped, not_enough: short.map((s) => s.text), needs_channel: needs,
     /* 8 Dec 2026 (Accounts v3): every edit in Going out with its lights; she closes the green ones with post_complete */
     going_out: goingOutNow,
     ...(expired.length ? { went_back: expired.length + " edit" + (expired.length === 1 ? "" : "s") + " taken more than " + TAKE_HOURS + " hours ago without upload_done went back in their bank: " + expired.join(", ") } : {}),
-    how: "Check this " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " São Paulo). For each account group: first every edit in waiting_for_you (oldest first): open its download link in your browser (it saves the video), upload it in " + L(pl) + " Studio to that group's channel as a Short, write a caption from the video (song, film, on-screen text, in its language; never copy the on-screen text word for word as the only line; an edit the iPhone farm posted shows farm (TikTok and Instagram: state, time, caption, link) and caption_used: start from caption_used so the three apps tell the same story, with a YouTube title from its first line, under 100 characters, and #shorts in the description; youtube_after says wait while TikTok or Instagram still has it waiting, since YouTube always goes last), set it public at its slot (slot, else the next open time in slots_sao_paulo; today, else tomorrow), then call upload_done with result uploaded, the Short's link and goes_live. Then, while open_slots today or tomorrow is above 0 and approved_in_bank is above 0, call upload_take for that group (it reserves the next open slot; next_in_bank shows what comes) and do the same; the download link comes with the take. A take you don't confirm within " + TAKE_HOURS + " hours goes back in its bank by itself; can't post it: upload_done result released. Couldn't upload: upload_done result failed with what happened. A problem with the account (lost access, a verify or code prompt, a captcha, rate limited, a warning): report_issue. A group with paused: upload nothing there. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the group's own channel. needs_channel: account groups whose channel you haven't confirmed: their genres stay locked in Review until you call channel_access." };
+    how: "Check this " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " Irish time). For each account group: first every edit in waiting_for_you (oldest first): open its download link in your browser (it saves the video), upload it in " + L(pl) + " Studio to that group's channel as a Short, write a caption from the video (song, film, on-screen text, in its language; never copy the on-screen text word for word as the only line; an edit the iPhone farm posted shows farm (TikTok and Instagram: state, time, caption, link) and caption_used: start from caption_used so the three apps tell the same story, with a YouTube title from its first line, under 100 characters, and #shorts in the description; youtube_after says wait while TikTok or Instagram still has it waiting, since YouTube always goes last), set it public at its slot (slot, else the next open time in slots_ireland; today, else tomorrow), then call upload_done with result uploaded, the Short's link and goes_live. Then, while open_slots today or tomorrow is above 0 and approved_in_bank is above 0, call upload_take for that group (it reserves the next open slot; next_in_bank shows what comes) and do the same; the download link comes with the take. A take you don't confirm within " + TAKE_HOURS + " hours goes back in its bank by itself; can't post it: upload_done result released. Couldn't upload: upload_done result failed with what happened. A problem with the account (lost access, a verify or code prompt, a captcha, rate limited, a warning): report_issue. A group with paused: upload nothing there. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the group's own channel. needs_channel: account groups whose channel you haven't confirmed: their genres stay locked in Review until you call channel_access." };
   if (!groups.length && !skipped.length) answer.note = "No account group has a confirmed " + L(pl) + " channel yet: see needs_channel.";
   return answer;
 }
@@ -424,7 +432,7 @@ export async function uploadTake(store, now, { bot, platform, page: given, slot:
   if (!freq) refuse("Posts a day is not set for " + page.name + " on " + L(pl) + " in Accounts, so HQ doesn't know how many to give. Nothing was taken.", "no_frequency");
   const holding = recs.filter((r) => HELD.includes(r.state) && r.taken);
   const seen = holding.length ? await B.readSeen(store, B.monthsBetween(Math.min(...holding.map((r) => Number(r.taken.at))) - 86400000, now + 86400000)) : [];
-  const today = spDay(now);
+  const today = ieDay(now);
   const open = [0, 1].reduce((n, k) => n + Math.max(0, freq - countFor(uploads, page.id, pl, addDays(today, k))), 0);
   const waiting = recs.filter((r) => waitsFor(r, page, seen, pl)).length;
   if (waiting >= open) refuse(`${page.name} already has ${waiting} edit${waiting === 1 ? "" : "s"} waiting for ${L(pl)}, enough for its open slots today and tomorrow. Upload those first (upload_queue lists them). Nothing was taken.`, "enough");
@@ -434,7 +442,7 @@ export async function uploadTake(store, now, { bot, platform, page: given, slot:
   if (wantSlot != null && wantSlot !== "") {
     const w = String(wantSlot).trim();
     const m = /^(?:(today|tomorrow|\d{4}-\d{2}-\d{2})\s+)?(\d{2}:\d{2})$/i.exec(w);
-    if (!m || !HM_RE.test(m[2])) refuse("slot: a time from slots_sao_paulo, HH:MM (\"tomorrow 17:00\" for tomorrow's). Nothing was taken.");
+    if (!m || !HM_RE.test(m[2])) refuse("slot: a time from slots_ireland, HH:MM (\"tomorrow 17:00\" for tomorrow's). Nothing was taken.");
     const day = !m[1] || low(m[1]) === "today" ? today : low(m[1]) === "tomorrow" ? addDays(today, 1) : m[1];
     pick = opens.find((o) => o.day === day && o.time === m[2]) || null;
     if (!pick) refuse(`${m[2]} ${day === today ? "today" : dayWords(day)} isn't an open slot for ${page.name} (it is taken, reserved or not one of its times). Open: ${opens.map((o) => (o.day === today ? "" : "tomorrow ") + o.time).join(", ") || "none"}. Nothing was taken.`, "slot");
@@ -453,9 +461,9 @@ export async function uploadTake(store, now, { bot, platform, page: given, slot:
       }).catch(() => {});
       const rec = await store.get("post/" + r.name + ".json", { type: "json" });
       return { taken: true, page: page.id, name: page.name, platform: pl, ...(await editFacts(store, rec, presets, titles)), download: fileLink(secret, r.name, now), file_name: rec.fileName || "",
-        ...(pick ? { slot: pick.time, slot_day: pick.day === today ? "today" : "tomorrow", goes_live: pick.day + "T" + pick.time + ":00" + SP_OFFSET } : {}),
-        goes_back: "If you haven't confirmed it with upload_done by " + hm(now + TAKE_HOURS * 3600000) + " São Paulo, it goes back in its bank. Can't post it: upload_done result released.",
-        next: "Open download in your browser, upload it to @" + page[pl] + " in " + L(pl) + " Studio as a Short with your caption" + (pick ? ", scheduled for " + (pick.day === today ? "today" : "tomorrow") + " " + pick.time + " São Paulo" : "") + ", then upload_done." };
+        ...(pick ? { slot: pick.time, slot_day: pick.day === today ? "today" : "tomorrow", goes_live: new Date(slotAt(pick.day, pick.time)).toISOString() } : {}),
+        goes_back: "If you haven't confirmed it with upload_done by " + hm(now + TAKE_HOURS * 3600000) + " Irish time, it goes back in its bank. Can't post it: upload_done result released.",
+        next: "Open download in your browser, upload it to @" + page[pl] + " in " + L(pl) + " Studio as a Short with your caption" + (pick ? ", scheduled for " + (pick.day === today ? "today" : "tomorrow") + " " + pick.time + " Irish time" : "") + ", then upload_done." };
     } catch (e) { lastErr = e; if (!(e && (e.code === "taken" || e.code === "gone"))) break; }
   }
   refuse("Couldn't take an edit just now (" + (lastErr && lastErr.message ? cleanLine(lastErr.message, 120) : "try again") + "). Nothing was taken.", "retry");
@@ -496,7 +504,7 @@ export async function uploadDone(store, now, a) {
   let goesLive = "";
   if (a.goes_live != null && a.goes_live !== "") {
     const t = Date.parse(String(a.goes_live));
-    if (!Number.isFinite(t) || t < now - 86400000 || t > now + 14 * 86400000) refuse("goes_live: when it goes public, an ISO date and time with its offset (2026-12-08T13:00:00-03:00), within the next 14 days. Leave it out if it is public now. " + NOTHING_SAVED);
+    if (!Number.isFinite(t) || t < now - 86400000 || t > now + 14 * 86400000) refuse("goes_live: when it goes public, an ISO date and time with its offset (2026-12-08T13:00:00+00:00, Irish time), within the next 14 days. Leave it out if it is public now. " + NOTHING_SAVED);
     goesLive = new Date(t).toISOString();
   }
   /* 8 Dec 2026: the video id, scheduled vs live, the link check, and on TikTok the sound the post shows */
@@ -519,7 +527,7 @@ export async function uploadDone(store, now, a) {
   return { saved: true, edit, page: page.id, name: page.name, platform: pl, result, url, video_id: videoId, state: scheduled ? "scheduled" : "live", link_check: LINK_WORDS[linkCheck], ...(goesLive ? { goes_live: goesLive } : {}),
     ...(linkCheck === "not_found" ? { warning: "HQ couldn't open that link as a public post. Check it is the right link and the post is up; if not, upload_done again with the right one." } : {}),
     ...(originalSound ? { warning_sound: "It shows original sound, not the song: HQ opened a sound dropped issue on this account." } : {}),
-    status: "Uploaded to " + L(pl) + (goesLive ? ", public " + dayWords(spDay(Date.parse(goesLive))) + " " + spStamp(Date.parse(goesLive)).slice(11, 16) : "") + ". " +
+    status: "Uploaded to " + L(pl) + (goesLive ? ", public " + dayWords(ieDay(Date.parse(goesLive))) + " " + ieStamp(Date.parse(goesLive)).slice(11, 16) : "") + ". " +
       (still.length ? "HQ keeps the file until it is also posted on " + still.map(L).join(" and ") + " (people do those for now)." : "Posted everywhere it needs: HQ moves its files to 3 Used."),
     shown_on: "badscandal.com/hq, Social Farm › Post" };
 }
@@ -597,7 +605,7 @@ export const NEEDS_CHANNEL_CODE = "needs-youtube";
 
 /* ---------- 8 Dec 2026: the bots' round 2 (Laura, Kevin and Steve sent one list for Accounts; Luke: "here's some
    things from the bots to add") ----------
-   - slots: each account group's posts a day become set times in São Paulo (SLOT_FROM..SLOT_TO, evenly spread); an
+   - slots: each account group's posts a day become set times in Irish time (SLOT_FROM..SLOT_TO, evenly spread); an
      upload fills the slot nearest the time it goes public; upload_take reserves one (banks/reserved.json), so two takes
      never aim at the same slot. A bot's take not confirmed within TAKE_HOURS goes back in its bank by itself.
    - upload_done: + released (hand an edit back), the video id, scheduled vs live, a link check (oEmbed, where the app
@@ -616,10 +624,17 @@ export const SLOT_TO = 22;
 export const RESERVED_KEY = "banks/reserved.json";
 export const ISSUES_KEY = "banks/issues.json";
 export const PAGECHECKS_KEY = "banks/pagechecks.json";
-const SP_OFFSET = "-03:00";   /* São Paulo has had no summer time since 2019 */
 const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const hm = (ms) => spStamp(ms).slice(11, 16);
-export const slotAt = (day, t) => Date.parse(day + "T" + t + ":00" + SP_OFFSET);
+const hm = (ms) => ieStamp(ms).slice(11, 16);
+/* 8 Dec 2026 (Luke: "change lauras slot to irish times since the phones are in ireland"): Laura's slots, check times,
+   days and every time she is shown are Europe/Dublin (summer time included). The team's shared seen records keep
+   their own day. */
+export const slotAt = (day, t) => {
+  const guess = Date.parse(day + "T" + t + ":00Z");
+  let at = guess - ieOffset(guess);
+  at = guess - ieOffset(at);   // across a clock change the second pass settles it
+  return at;
+};
 export function slotTimes(freq) {
   const out = [];
   for (let i = 0; i < freq; i++) {
@@ -807,7 +822,7 @@ export const LINK_WORDS = { ok: "the link opens", private: "private until it goe
 const TONE_RANK = { ok: 0, neu: 0, warn: 1, bad: 2 };
 const worse = (a, b) => (TONE_RANK[b] > TONE_RANK[a] ? b : a);
 export function accountStatus({ page, pl, uploads, seen, reserved, recs, presets, issues, now }) {
-  const today = spDay(now), tomorrow = addDays(today, 1);
+  const today = ieDay(now), tomorrow = addDays(today, 1);
   const freq = freqOf(page, pl);
   const iss = openIssues(issues, page.id, pl).map(issueView);
   const t = dayPlan({ uploads, seen, reserved, page, pl, day: today, now });
