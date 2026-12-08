@@ -2663,9 +2663,10 @@
   }
   function accRow(id) { return allRows().filter(function (r) { return r.id === id; })[0] || null; }
   function appTag(r) { return '<i class="acapp pl-' + esc(r.platform) + '">' + esc(r.app) + "</i>"; }
-  function accRowHtml(r) {
+  function accRowHtml(r, inNiche) {
     var id = esc(r.id), posts = r.styles.map(famWord).filter(Boolean).join(", ");
-    var meta = (posts ? "Posts " + posts : r.tracked ? "" : "What it posts isn't set yet") + (r.sameAs.length ? (posts || !r.tracked ? " · " : "") + "same videos as " + mateWords(r.sameAs) : "");
+    /* inside a niche the heading already says what it posts and which accounts share its videos */
+    var meta = inNiche === true ? "" : (posts ? "Posts " + posts : r.tracked ? "" : "What it posts isn't set yet") + (r.sameAs.length ? (posts || !r.tracked ? " · " : "") + "same videos as " + mateWords(r.sameAs) : "");
     return '<article class="acrow t-' + r.tone + '"><button type="button" class="acmain" data-fmacc="' + id + '" aria-label="Manage @' + esc(r.handle) + " on " + esc(r.app) + '">' +
       '<span class="acname">' + appTag(r) + "<b>@" + esc(r.handle) + "</b></span>" +
       '<span class="acstat"><span class="fmpill s-' + r.tone + '">' + esc(r.pill) + "</span></span>" +
@@ -2761,7 +2762,7 @@
     var have = mine.filter(function (m) { return m[1]; }).length;
     return '<section class="acniche' + (n.missing.length ? " acniche-miss" : "") + '" aria-label="' + esc("Niche: " + n.name) + '"><h3 class="acnichet"><b>' + esc(n.name) + '</b><small class="dmeta">' +
       (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" +
-      mine.map(function (m) { return m[1] ? accRowHtml(m[1]) : missHtml(n, m[0]); }).join("") + "</section>";
+      mine.map(function (m) { return m[1] ? accRowHtml(m[1], true) : missHtml(n, m[0]); }).join("") + "</section>";
   }
   function nichesHtml(rows, pages) {
     var ns = nicheList(pages), ids = {}, rank = { bad: 0, warn: 1, ok: 2, neu: 3 };
