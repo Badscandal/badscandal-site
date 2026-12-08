@@ -237,11 +237,13 @@ export function allowedOn(acc, st, day, today) {
 }
 const dayOfItem = (it, tz) => it.day || (it.at ? dayOf(it.at, tz) : "");
 const counted = (it) => !NOT_COUNTED.includes(it.status);
-/* everyDays: no other post of the account (scheduled or done) within everyDays - 1 days of day d */
+/* everyDays: no other post of the account (scheduled or done) within everyDays - 1 days of day d, the same day
+   included. 8 Dec 2026: the same day used to be left to the daily cap, so once an account reached its 2-a-day
+   stage a "once a week" account got two posts on one day (TikTok, Tue 22 Dec). */
 export function gapOk(acc, items, tz, d, exceptId) {
   const gap = ((acc.posting || {}).everyDays || 1) - 1;
   if (gap < 1) return true;
-  return !items.some((it) => it.account === acc.id && it.id !== exceptId && counted(it) && Math.abs(daysBetween(dayOfItem(it, tz), d)) <= gap && dayOfItem(it, tz) !== d);
+  return !items.some((it) => it.account === acc.id && it.id !== exceptId && counted(it) && Math.abs(daysBetween(dayOfItem(it, tz), d)) <= gap);
 }
 export function nextDay(acc, st, items, tz, now, exceptId, from) {
   const today = dayOf(now, tz);
