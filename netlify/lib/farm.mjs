@@ -37,7 +37,9 @@ export const FARM_PLATFORMS = ["tiktok", "instagram"];
 export const FIRST = [{ platform: "tiktok", handle: "good_scandal" }, { platform: "instagram", handle: "badscandalfans" }];
 export const SEARCH_DEFAULT = ["movie edits", "romantic movie edits", "movie flow edits", "romance movies"];
 export const WINDOWS_DEFAULT = [["08:00", "11:00"], ["12:00", "15:00"], ["18:00", "21:00"], ["21:30", "23:30"]];
-export const TZ_DEFAULT = "America/Sao_Paulo";
+/* 8 Dec 2026 (Luke): "the timezone for these phones will be Ireland": warm-ups and posts at Irish times */
+export const TZ_DEFAULT = "Europe/Dublin";
+const TZ_OLD = "America/Sao_Paulo";
 export const BY = "iPhone farm";
 const SCHED_STATUS = ["scheduled", "in_progress", "posted", "verified", "not_visible", "failed", "being_fixed", "cancelled", "skipped"];
 const FINAL = ["posted", "verified", "not_visible", "failed", "cancelled", "skipped"];
@@ -100,7 +102,9 @@ export const hmOf = (t, tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tzOk
 export function defaultWarming() {
   return { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, likesFromDay: 3, daysNeeded: 7, searchOn: true, searchTerms: SEARCH_DEFAULT.slice(), followOn: false };
 }
-export function defaultPosting() { return { on: true, perDayFirst10: 1, perDayAfter: 2, maxPerDay: 3 }; }
+/* 8 Dec 2026 (Luke): a new account only warms for its first week (no likes or saves on days 1-2), then posts once a week;
+   "eventually we can see later": everyDays (1 = the per-day pace alone) is the gap between posting days */
+export function defaultPosting() { return { on: true, everyDays: 7, perDayFirst10: 1, perDayAfter: 2, maxPerDay: 3 }; }
 export function cleanWarming(w, base) {
   const b = base || defaultWarming(), x = w && typeof w === "object" ? w : {};
   const minM = num(x.minMinutes, 3, 60, b.minMinutes);
@@ -114,7 +118,7 @@ export function cleanWarming(w, base) {
 export function cleanPosting(p, base) {
   const b = base || defaultPosting(), x = p && typeof p === "object" ? p : {};
   const max = num(x.maxPerDay, 1, 4, b.maxPerDay);
-  return { on: bool(x.on, b.on), perDayFirst10: Math.min(max, num(x.perDayFirst10, 0, 3, b.perDayFirst10)), perDayAfter: Math.min(max, num(x.perDayAfter, 0, 4, b.perDayAfter)), maxPerDay: max };
+  return { on: bool(x.on, b.on), everyDays: num(x.everyDays, 1, 30, b.everyDays === undefined ? 7 : b.everyDays), perDayFirst10: Math.min(max, num(x.perDayFirst10, 0, 3, b.perDayFirst10)), perDayAfter: Math.min(max, num(x.perDayAfter, 0, 4, b.perDayAfter)), maxPerDay: max };
 }
 function newAccount(platform, handle, page) {
   return { id: idOf(platform, handle), platform, handle: handleOf(handle), page: page || null, phone: "", enabled: true, paused: false, warming: defaultWarming(), posting: defaultPosting() };
@@ -127,17 +131,22 @@ export function seed(pages) {
     const pg = live.find((p) => handleOf(p[f.platform]) === f.handle);
     return newAccount(f.platform, f.handle, pg ? pg.id : null);
   });
-  return { timezone: TZ_DEFAULT, windows: WINDOWS_DEFAULT.map((w) => w.slice()), accounts, seeded: true };
+  return { timezone: TZ_DEFAULT, tzMoved: true, windows: WINDOWS_DEFAULT.map((w) => w.slice()), accounts, seeded: true };
 }
 export async function readSettings(store) {
   const doc = await store.get(SETTINGS, { type: "json" }).catch(() => null);
-  if (doc && Array.isArray(doc.accounts)) return { ...doc, accounts: doc.accounts.filter((a) => a && ID_RE.test(a.id) && !blocked(a.id)) };
+  if (doc && Array.isArray(doc.accounts)) return { ...moveToIreland(doc), accounts: doc.accounts.filter((a) => a && ID_RE.test(a.id) && !blocked(a.id)) };
   return seed(await B.readPages(store));
+}
+/* settings saved before 8 Dec 2026 were on São Paulo time: moved to Ireland once (tzMoved), after that the person's choice */
+function moveToIreland(doc) {
+  if (doc && !doc.tzMoved) { if (!doc.timezone || doc.timezone === TZ_OLD) doc.timezone = TZ_DEFAULT; doc.tzMoved = true; }
+  return doc;
 }
 async function changeSettings(store, fn) {
   const pages = await B.readPages(store);
   return mutate(store, SETTINGS, null, (cur) => {
-    const doc = cur && Array.isArray(cur.accounts) ? cur : seed(pages);
+    const doc = moveToIreland(cur && Array.isArray(cur.accounts) ? cur : seed(pages));
     doc.accounts = doc.accounts.filter((a) => a && ID_RE.test(a.id) && !blocked(a.id));
     const value = fn(doc, pages);
     return { replace: doc, value };
@@ -173,11 +182,17 @@ export function allowedOn(acc, st, day, today) {
 }
 const dayOfItem = (it, tz) => it.day || (it.at ? dayOf(it.at, tz) : "");
 const counted = (it) => !NOT_COUNTED.includes(it.status);
+/* everyDays: no other post of the account (scheduled or done) within everyDays - 1 days of day d */
+export function gapOk(acc, items, tz, d, exceptId) {
+  const gap = ((acc.posting || {}).everyDays || 1) - 1;
+  if (gap < 1) return true;
+  return !items.some((it) => it.account === acc.id && it.id !== exceptId && counted(it) && Math.abs(daysBetween(dayOfItem(it, tz), d)) <= gap && dayOfItem(it, tz) !== d);
+}
 export function nextDay(acc, st, items, tz, now, exceptId, from) {
   const today = dayOf(now, tz);
   for (let i = 0; i < 90; i++) {
     const d = addDays(today, i), cap = allowedOn(acc, st, d, today);
-    if (!cap || (from && d < from)) continue;
+    if (!cap || (from && d < from) || !gapOk(acc, items, tz, d, exceptId)) continue;
     const n = items.filter((it) => it.account === acc.id && it.id !== exceptId && counted(it) && dayOfItem(it, tz) === d).length;
     if (n < cap) return d;
   }
@@ -544,6 +559,7 @@ export async function move(store, body, now, rand) {
     const cap = allowedOn(acc, st, day, dayOf(now, tz));
     const n = all.posts.filter((p) => p.account === hq.account && p.id !== id && counted(p) && dayOfItem(p, tz) === day).length;
     if (!cap) fail(accLabel(hq.account) + " can't post on " + day + " yet: it is still warming up, or posting is off.", 409, "pace");
+    if (!gapOk(acc, all.posts, tz, day, id)) fail(accLabel(hq.account) + " posts once every " + acc.posting.everyDays + " days: " + day + " is too close to its other post.", 409, "pace");
     if (n >= cap) fail(day + " already has " + n + (n === 1 ? " post" : " posts") + " for " + accLabel(hq.account) + ": the limit that day is " + cap + ".", 409, "pace");
     /* 8 Dec 2026: TikTok always goes first: an edit's Instagram post never before its TikTok post */
     const rank = (pl) => FARM_PLATFORMS.indexOf(pl);
