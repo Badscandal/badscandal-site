@@ -16,6 +16,7 @@ import * as W from "./workspaces.mjs";
 import * as IG from "./instagram.mjs";
 import * as B from "./banks.mjs";
 import * as U from "./uploads.mjs";
+import * as F from "./farmview.mjs";
 const SONG_TITLES = Object.fromEntries(SONGS.map((s) => [s.slug, s.title]));
 import { rankLine, rankPosts } from "./postrank.mjs";
 import "../../js/hq-lib.js";
@@ -110,6 +111,7 @@ const INSTRUCTION_LINES = [
   ["Kevin Steve Nova", "Kevin (TikTok) and Steve (Instagram), once a day after your numbers: call posting_check, open each page it lists on your platform (its public profile; never log in as the page), and for each edit it lists say what you saw with post_seen: match exact (with edit and the post's url) when you are sure it is that video; match day when the page posted on that day but you can't tell which video; match none when it posted nothing on that day. day is the day the post went up, not the day you looked: report every day in days_to_check (yesterday too); today is not over, so it comes back on your next check: report it again then. One call per edit you matched, else one per page per day. A page listed under warming is still warming up on your platform: skip it, nothing to check there yet. Exact matters: an edit only leaves HQ once every platform has an exact match, so give match exact whenever you are sure. Never post, like, follow, comment or message. Nova may check either platform."],
   /* 8 Dec 2026 (the bots' round 2, uploads.mjs): slots, released, the link check, report_issue */
   ["Kevin Steve", "Kevin (TikTok) and Steve (Instagram): a problem with one of the fan-page accounts you check (a warning, a restriction, a verify or code prompt, a captcha, you lost access): report_issue with page, type (lost_access, verify, captcha, rate_limited, rejected, account_warning or other), a one-line note and an optional screenshot_base64. Never a password or a code. Lost access, verify prompts and account warnings go on Luke's needs-you list by themselves: don't message him about them too."],
+  ["", "Social Farm, read only (8 Dec 2026): social_farm shows any bot everything Luke and Lilian see in HQ › Social Farm: the account groups (handles, genre, who runs them, posts a day, access, issues, last checked), the approved edits per bank and every taken edit with who took it, when (São Paulo time) and each platform's state. Use it instead of asking for an HQ login; never ask anyone for an email or password."],
   ["Laura Nova", "Uploads, round 2: upload_queue gives each account group's slots in São Paulo time (slots_sao_paulo: open, reserved, scheduled, live), its channel id, your role and device, when you last checked it and the next approved edits in its bank. upload_take reserves one slot (give slot \"17:00\" or \"tomorrow 17:00\", else the next open one); a take you don't confirm within 2 hours goes back in its bank by itself, and upload_done result released hands one back. upload_done takes the post's link (HQ reads the video id and checks the link opens once it is public) and goes_live for a scheduled one; on TikTok also sound (the sound name the live post shows) and original_sound true if it says original sound. channel_access takes channel_id, role (owner or manager) and device (the browser or device you post from; TikTok and Instagram need it before any upload). Any problem with an account: report_issue (page, type: lost_access, verify, captcha, rate_limited, upload_failed, sound_dropped, missing_file, rejected, account_warning or other; edit if one is involved; a one-line note; optional screenshot_base64). Never a password or a code. A red one (lost access, verify, captcha, rejected, account warning) pauses that account's uploads until Luke marks it fixed (lost access and verify also clear when you confirm access again); an amber one clears after your next good upload there. Lost access, verify prompts and account warnings go on Luke's needs-you list: don't message him about them too."],
   ["Drop", "Drop: before you distribute, resubmit, or reply to a moderation note, call my_day with luke_tap (the card id or dedupe_key, the version, and the action). Go ahead only when it says yes and gives the time he tapped. A tap while \"taps count as Luke's yes\" is off does not let you proceed. Payments and signatures are never yours to send."],
 ];
@@ -561,6 +563,12 @@ export const TOOLS = [
       day: str("Optional: YYYY-MM-DD, the day the post went up (none: the day with no post), within the last 7 days. Default today."),
       note: str("Optional, one line. Never a password or a code.") }, ["bot", "page", "platform", "match"]) },
   /* 7 Dec 2026 (bot uploads): Laura uploads the approved fan-page edits to YouTube; TikTok and Instagram are built, not switched on */
+  /* 8 Dec 2026 (the bots' round 3; Luke: "make sure their MCP has full access to see everything"): read-only Social Farm */
+  { name: "social_farm", title: "See everything in Social Farm (read only)", idempotent: true, readOnly: true,
+    description: "ANY BOT. Read-only: what Luke and Lilian see in HQ › Social Farm, as text. account_groups: each group's label (name · genre · who runs it), every handle, warming up, who uploads there, posts_a_day (posts_a_day_not_set = nothing is uploaded there until Luke or Lilian sets it), today's status, approved vs needed, YouTube access, open issues, when the bots last checked. ready_to_post: each bank's count and the newest approved edits. waiting_to_be_posted: every taken edit, who took it, for which group, when, saved or not, each platform's state, and when it turns overdue (48 h after the take). Times are São Paulo (SP). Use it to review the screens; it changes nothing. To act, use your own tools (upload_queue, posting_check, report_issue) or send_message to Luke.",
+    inputSchema: obj({ bot: BOT,
+      status: { type: "string", enum: ["all", "ready", "waiting", "accounts"], description: "Optional: only one part. Default all." },
+      platform: { type: "string", enum: ["tiktok", "instagram", "youtube"], description: "Optional: only groups on that platform and edits still to post there." } }, ["bot"]) },
   { name: "upload_queue", title: "Fan-page edits to upload now", idempotent: true,
     description: "LAURA (YouTube); Nova may look. 4 times a day. Per account group with a channel on your platform: posts_a_day, what is already uploaded or scheduled today and tomorrow, open_slots, the edits waiting_for_you (each with a download link that saves the video in your browser, and what it is: song, film, on-screen text, language, length) and how many approved edits wait in its bank. not_enough says when too few are approved for tomorrow (Luke sees it on HQ too). It changes nothing except noting that you checked. platform: leave it out (Laura is YouTube). TikTok and Instagram are not switched on yet.",
     inputSchema: obj({ bot: BOT, platform: { type: "string", enum: ["youtube", "tiktok", "instagram"], description: "Leave it out. Nova only: which platform." } }, ["bot"]) },
@@ -1672,6 +1680,10 @@ async function runTool(tool, args, ctx, read) {
         await S.sendMessage(store, now, roster, { from: me, to: "Luke", needs: "action", text: `${r.name} on ${({ youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" })[r.platform]}: ${t.label}. ${String(args.note || "").slice(0, 200)} Its uploads are paused; mark it fixed in Social Farm › Accounts once it's sorted.` }).catch(() => {});
       }
       return r;
+    }
+    case "social_farm": {
+      if (typeof ctx.edits !== "function") throw new S.StaffError("Social Farm isn't connected on this desk. Nothing was read.");
+      return F.farmView(ctx.edits(), now, { titles: SONG_TITLES, status: args.status, platform: args.platform });
     }
     case "upload_queue": case "upload_take": case "upload_done": {
       if (typeof ctx.edits !== "function") throw new S.StaffError("The fan-page uploads aren't connected on this desk. Nothing was read or saved.");

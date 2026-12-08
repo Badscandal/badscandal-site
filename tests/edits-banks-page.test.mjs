@@ -311,7 +311,8 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   const card = html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
   /* 6 Dec 2026: the sample is pinned to NOW but "ago" is worked out from the real clock, so hours turn into days */
   /* 7 Dec 2026 (Make rework): intended change, the tag is the group */
-  assert.match(card, /<b class="edtag">Movie edits<\/b> Lilian · Second Sample Page · \d+ (h|days?) ago/);
+  /* 8 Dec 2026 (the bots' round 3): who took it, and when in São Paulo time */
+  assert.match(card, /<b class="edtag">Movie edits<\/b> Taken by Lilian · Second Sample Page · (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [A-Z][a-z]{2} \d\d:\d\d SP \(\d+ (h|days?) ago\)/);
   /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended change, "is it saved?" is a quiet question at the end, and
      Mark posted is the filled button */
   assert.match(card, /<p class="edsavedq">Is it saved on your phone\? <button type="button" class="fm-text" data-pyes="touchme__movie-dialogue__s940">Yes, it's saved</);
@@ -326,7 +327,9 @@ test("Taken, waiting to be posted: Saved to your phone? Yes (posts/confirm, no d
   const card2 = after.slice(after.lastIndexOf("<article", at2), after.indexOf("</article>", at2));
   assert.match(card2, /✓ Saved to a phone/);
   assert.match(card2, /data-pundo="touchme__movie-dialogue__s940">Undo "Saved"</);
-  assert.doesNotMatch(card2, /data-pyes=|data-pback=/, "no second Yes, and a saved edit isn't put back");
+  assert.doesNotMatch(card2, /data-pyes=/, "no second Yes");
+  /* 8 Dec 2026 (the bots' round 3, Laura: "taken by Lilian" edits sat for good): saved but posted nowhere can go back */
+  assert.match(card2, /data-pback=/, "a saved edit posted nowhere can be put back");
   assert.match(card2, /data-pdl="touchme__movie-dialogue__s940">Download again</, "still downloadable");
   /* put back asks first, in place */
   const b = page();
@@ -492,7 +495,7 @@ test("held cards: each says where it was seen; posted on Instagram waiting for T
   assert.ok(html.indexOf("medaseubody__movie-dialogue__s945") < html.indexOf("touchme__movie-dialogue__s941"), "red ones first");
   assert.match(html, /stays here to download again until it is posted on every platform/);
   const ig = cardOf(html, "touchme__movie-dialogue__s941");
-  assert.match(ig, /class="edheld s-waiting">Posted on Instagram · waiting for TikTok</);
+  assert.match(ig, /class="edheld s-waiting">Posted on Instagram · waiting for TikTok · overdue from (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [A-Z][a-z]{2} \d\d:\d\d SP</);
   assert.match(ig, /class="edplat p-posted">[\s\S]*?Posted on Instagram/);
   assert.match(ig, /data-pdl="touchme__movie-dialogue__s941">Download again</);
   /* 7 Dec 2026 (Accounts): intended, one Mark posted button per edit; with one account left it names it */

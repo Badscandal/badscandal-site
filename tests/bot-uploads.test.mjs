@@ -356,10 +356,32 @@ test("round 2: posts a day not set says so in Accounts; the page draws each acco
   await s.setJSON(B.PAGES_KEY, [{ ...YT, freq: {} }]);
   await s.setJSON(B.PRESETS_KEY, []);
   const a = await U.accountsNow(s, NOW);
-  assert.equal(a.pages[YT.id].youtube.text, "Posts a day not set: Laura takes nothing new for it");
+  assert.equal(a.pages[YT.id].youtube.text, "Posts a day not set: Laura uploads nothing here until it is set (Edit)");
   assert.equal(a.pages[YT.id].youtube.notSet, true);
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   assert.match(js, /function upLines\(p\)/);
   assert.match(js, /data-issuefix="/);
   assert.match(js, /post\("issues\/fix", \{ id: id \}\)/);
+});
+
+/* 8 Dec 2026 (the bots' round 3; Luke: "make sure their MCP has full access to see everything") */
+test("social_farm: any bot reads Social Farm as text, read only; posts a day not set is amber and on Home; old lines say Female power", async () => {
+  const { readFileSync } = await import("node:fs");
+  const T = await import("../netlify/lib/staff-tools.mjs");
+  const tool = T.TOOLS.find((t) => t.name === "social_farm");
+  assert.ok(tool && tool.readOnly, "a read-only tool");
+  assert.ok(!T.TOOL_USERS.social_farm, "every bot gets it");
+  const F = await import("../netlify/lib/farmview.mjs");
+  assert.match(F.spWords(Date.parse("2026-12-07T20:01:00Z")), /^Mon 7 Dec 17:01 SP$/);
+  await assert.rejects(() => F.farmView({}, Date.now(), { status: "everything" }), /status: all, ready, waiting or accounts/);
+  await assert.rejects(() => F.farmView({}, Date.now(), { platform: "facebook" }), /platform: tiktok, instagram or youtube/);
+  const P = await import("../netlify/lib/posts.mjs");
+  assert.equal(P.lineNow("Love you · loveyou · Bad girl"), "Love you · loveyou · Female power (English)");
+  assert.equal(P.lineNow("Girl Power (BR) · Portuguese line"), "Female power (Brazil) · Portuguese line");
+  const up = readFileSync(new URL("../netlify/lib/uploads.mjs", import.meta.url), "utf8");
+  assert.match(up, /tone: worse\("warn", issueTone\), notSet: true/);
+  assert.match(up, /"Set posts a day for " \+ p\.name/);
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(js, /r\.pill = "Posts a day not set"/);
+  assert.match(js, /data-waitpl=/);
 });

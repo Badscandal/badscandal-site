@@ -1372,6 +1372,16 @@
   function ago(ms) { var t = Number(ms); return t ? when(new Date(t).toISOString()) : ""; }
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   /* "Fri 4 Dec 14:20" (this device's clock) */
+  /* 8 Dec 2026 (the bots' round 3, Kevin: every time with its zone): "Mon 7 Dec 17:01 SP", São Paulo's clock */
+  function spWhen(ms) {
+    var d = new Date(Number(ms));
+    if (isNaN(d.getTime())) return "";
+    try {
+      var f = {}; new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).forEach(function (x) { f[x.type] = x.value; });
+      return f.weekday + " " + f.day + " " + f.month + " " + f.hour + ":" + f.minute + " SP";
+    } catch (e) { return takenWhen(ms); }
+  }
+  var RED_HOURS = 48;   /* banks.mjs RED_MS: nothing seen 48 h after the take = overdue */
   function takenWhen(ms) { var d = new Date(Number(ms)); return isNaN(d.getTime()) ? "" : DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()] + " " + hm(d.getTime()); }
   /* 7 Dec 2026 (Make rework): one bank per GROUP (the server files each edit by its style) */
   function bankKey(it) { return it && it.group ? it.group : it && groupKeyOfStyle(it.style) ? groupKeyOfStyle(it.style) : "unsorted"; }
@@ -1487,7 +1497,14 @@
     (p.saving || []).forEach(function (x) { if (x.tidyError) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
     if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
     if (!taken.length) return h + '<div class="wscard"><p>Nothing waiting to be posted. Take an edit in Ready, and it waits here until it is posted on every platform.</p><button type="button" class="copybtn" data-fpost="ready">Go to Ready</button></div>';
-    return h + '<p class="edhead">Waiting to be posted · ' + taken.length + '</p><p class="ednote edsmall">Each one stays here to download again until it is posted on every platform.</p><div class="edtakenlist">' + taken.map(takenCard).join("") + "</div>";
+    /* 8 Dec 2026 (the bots' round 3, Laura): filter by the platform it still waits for */
+    var pf = state.waitPl || "", has = function (it, pl) { return (it.platforms || []).some(function (x) { return x.platform === pl && x.state !== "posted"; }); };
+    var chips = '<div class="fmfilt" role="group" aria-label="Still to post on">' + [["", "All"]].concat(PLATS).map(function (x) {
+      var n = x[0] ? taken.filter(function (it) { return has(it, x[0]); }).length : taken.length;
+      return x[0] && !n ? "" : '<button type="button" class="copybtn' + (pf === x[0] ? " on" : "") + '" data-waitpl="' + esc(x[0]) + '" aria-pressed="' + (pf === x[0]) + '">' + esc(x[0] ? "Not on " + x[1] : x[1]) + " · " + n + "</button>";
+    }).join("") + "</div>";
+    var shown = pf ? taken.filter(function (it) { return has(it, pf); }) : taken;
+    return h + '<p class="edhead">Waiting to be posted · ' + taken.length + '</p><p class="ednote edsmall">Each one stays here to download again until it is posted on every platform. Times are São Paulo (SP).</p>' + chips + '<div class="edtakenlist">' + shown.map(takenCard).join("") + "</div>";
   }
   /* red first (nothing seen 48 h after the take), then the newest take */
   function worstOf(it) { var pl = Array.isArray(it.platforms) ? it.platforms : []; return pl.some(function (x) { return x.state === "missing"; }) ? "missing" : pl.length && pl.every(function (x) { return x.state === "posted"; }) ? "posted" : "waiting"; }
@@ -1558,8 +1575,8 @@
     var plats = Array.isArray(it.platforms) ? it.platforms : [];
     var worst = plats.some(function (x) { return x.state === "missing"; }) ? "missing" : plats.length && plats.every(function (x) { return x.state === "posted"; }) ? "posted" : "waiting";
     return '<article class="wscard edtakenc' + (it.saved ? " edsavedc" : "") + (worst === "missing" ? " edredc" : "") + (fresh ? " edarrive" : "") + (state.flash === it.id ? " fmflash" : "") + '" id="post-' + id + '"><p class="edline"><b>' + esc(it.title || songTitle(it.song) || "") + "</b>" + (it.line ? " · " + esc(it.line) : "") + "</p>" +
-      '<p class="dmeta">' + styleTag(it.presetName) + esc([it.by, it.pageName, ago(it.takenAt)].filter(Boolean).join(" · ")) + "</p>" +
-      (it.held ? '<p class="edheld s-' + worst + '">' + esc(it.held) + "</p>" : "") +
+      '<p class="dmeta">' + styleTag(it.presetName) + esc([it.by ? "Taken by " + it.by : "", it.pageName, it.takenAt ? spWhen(it.takenAt) + " (" + ago(it.takenAt) + ")" : ""].filter(Boolean).join(" · ")) + "</p>" +
+      (it.held ? '<p class="edheld s-' + worst + '">' + esc(it.held) + (worst === "waiting" && it.takenAt ? " · overdue from " + esc(spWhen(Number(it.takenAt) + RED_HOURS * 3600000)) : "") + "</p>" : "") +
       (plats.length ? '<ul class="edplats">' + plats.map(platLi).join("") + "</ul>" : "") +
       botUpHtml(it.botUpload) +
       (it.saved ? '<p class="edstate edsavedl">✓ Saved to a phone</p>' : "") +
@@ -1577,7 +1594,7 @@
        6 Dec 2026 (fix round, persona): the one filled button is the real next step, Mark posted on <platform>; Download
        again and Put it back are quieter; "is it saved?" is a quiet question at the end (it only keeps the file safe) */
     var h = markButtons(it.id, it.markable, true);
-    h += '<div class="edacts"><button type="button" class="copybtn" data-pdl="' + id + '">Download again</button>' + (!it.saved && !posted ? '<button type="button" class="fm-text" data-pback="' + id + '">Put it back</button>' : "") + "</div>";
+    h += '<div class="edacts"><button type="button" class="copybtn" data-pdl="' + id + '">Download again</button>' + (!posted ? '<button type="button" class="fm-text" data-pback="' + id + '">Put it back</button>' : "") + "</div>";   /* 8 Dec 2026: a saved one too, while it is posted nowhere (it sat as "taken by" forever) */
     if (!it.saved && !posted) h += '<p class="edsavedq">Is it saved on your phone? <button type="button" class="fm-text" data-pyes="' + id + '">Yes, it\'s saved</button></p>';
     else if (undo) h += '<div class="edacts one"><button type="button" class="fm-text" data-pundo="' + id + '">Undo "Saved"</button></div>';
     return h;
@@ -2255,6 +2272,7 @@
       else if (paused) { r.tone = "warn"; r.pill = "Paused"; }
       else if (live.length && live.every(function (x) { return warm.indexOf(x[0]) >= 0; })) { r.tone = "warm"; r.pill = "Warming up"; }
       else if (!live.length) { r.tone = "neu"; r.pill = "No handle yet"; }
+      else if (notSetOn(p).length) { r.tone = "warn"; r.pill = "Posts a day not set"; }   /* 8 Dec 2026 (round 3, Laura) */
       else { r.tone = "ok"; r.pill = "Posting"; }
     } else {
       var a = r.account;
@@ -2328,6 +2346,8 @@
     if (r.recorded) h += '<p class="dmeta">Recorded by hand: ' + esc(plural(r.recorded, "post", "posts")) + " · " + esc(plural(r.views, "view", "views")) + "</p>";
     return h;
   }
+  /* the platforms a bot uploads to where this group's posts a day isn't set (GET setup's uploads) */
+  function notSetOn(p) { var U = state.setup && state.setup.uploads, all = U && U.pages && U.pages[p.id]; return all ? PLATS.filter(function (x) { return all[x[0]] && all[x[0]].notSet; }).map(function (x) { return x[1]; }) : []; }
   function famLabelOf(k) { var f = ((state.setup && state.setup.families) || []).filter(function (x) { return x.key === k; })[0]; return f ? f.label : ""; }
   /* 8 Dec 2026 (the bots' round 2): per account its day (GET setup's uploads, uploads.mjs accountStatus): one line
      ("Today 3/4 up (2 scheduled, 1 live), next slot 17:00. Tomorrow 0/4.", tapping it lists the slots and links), the
@@ -3127,6 +3147,7 @@
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area, a Post part */
     if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || "", t.getAttribute("data-fto") || ""); return; }
+    if (t.hasAttribute("data-waitpl") && t.closest("#editsBody")) { state.waitPl = t.getAttribute("data-waitpl"); drawMain(); return; }
     if (t.hasAttribute("data-fpost") && t.closest("#editsBody")) { state.post = t.getAttribute("data-fpost"); state.readyMsg = ""; tap(); setArea("post", state.post); return; }
     if (t.hasAttribute("data-fmlogout") && t.closest("#farmNav")) { var lo0 = $("logout"); if (lo0) lo0.click(); return; }
     if (!t.closest("#editsBody")) return;
