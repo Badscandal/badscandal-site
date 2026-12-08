@@ -44,10 +44,15 @@ test("the switch reads BADSCANDAL · Content · Accounts (Label hidden 8 Dec); t
   const html = read("hq.html");
   const order = [...html.matchAll(/<button type="button" role="tab" data-ws="([a-z]+)"[^>]*>([^<]+)</g)].map((m) => m[1] + ":" + m[2]);
   assert.deepEqual(order, ["badscandal:BADSCANDAL", "farm:Content", "accounts:Accounts"]);
-  assert.match(html, /data-farea="pages">[\s\S]*?<span>Groups<\/span>/);
+  /* 8 Dec 2026 (Accounts v2): intended. Accounts is Home · Accounts · Schedule · Phones; there is no Groups button
+     any more, and Content's Post reads Library */
+  assert.match(html, /data-farea="home">[\s\S]*?<span>Home<\/span>/);
+  assert.match(html, /data-farea="farm">[\s\S]*?<span>Accounts<\/span>/);
+  assert.match(html, /data-farea="post">[\s\S]*?<span>Library<\/span>/);
+  assert.doesNotMatch(html, /<span>Groups<\/span>|<span>Farm<\/span>|data-farea="pages"><svg/);
   assert.match(html, /data-farea="phones">[\s\S]*?<span>Phones<\/span>/);
-  /* the CSS shows Content's three under Content and Accounts' two under Accounts */
-  assert.match(html, /body\.ws-farm:not\(\.ws-accounts\) #farmNav \[data-farea="pages"\]/);
+  /* the CSS shows Content's three under Content and Accounts' four under Accounts */
+  assert.match(html, /body\.ws-farm:not\(\.ws-accounts\) #farmNav \[data-farea="home"\]/);
   assert.match(html, /body\.ws-accounts #farmNav \[data-farea="review"\]/);
 });
 
@@ -96,7 +101,10 @@ test("each half opens its own area and remembers it; an area of the other half s
   assert.equal(c.H.state().sub, "make", "Content keeps its own area");
   const a = edits("accounts", { bs_hq_editstab: "make" });
   a.H.fitMode();
-  assert.equal(a.H.state().sub, "pages", "Accounts opens the groups first");
+  assert.equal(a.H.state().sub, "home", "Accounts opens on Home (8 Dec 2026, Accounts v2: it was the groups)");
+  const old = edits("accounts", { bs_hq_accarea: "pages" });
+  old.H.fitMode();
+  assert.equal(old.H.state().sub, "home", "a remembered Groups area opens Home");
   const b = edits("accounts", { bs_hq_editstab: "review", bs_hq_accarea: "phones" });
   b.H.fitMode();
   assert.equal(b.H.state().sub, "phones", "Accounts' own remembered area");
@@ -168,11 +176,22 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
     warming: { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, likesFromDay: 3, daysNeeded: 7, searchOn: true, searchTerms: ["movie edits"], followOn: false },
     posting: { on: true, perDayFirst10: 1, perDayAfter: 2, maxPerDay: 3 } }, schedule: [], posts: [],
     activity: [{ id: "a1", at: now, kind: "warming", status: "completed", durationSec: 420, summary: { videos: 31, likes: 0, saves: 0, follows: 0, searches: ["movie edits"] }, text: "", shots: [{ id: "shot1", url: "/api/edits/farm/shot/shot1" }] }] });
+  /* 8 Dec 2026 (Accounts v2): intended, the account's page has tabs: Overview · Schedule · Activity · Settings */
   assert.match(page, /day 3 of 7/);
-  assert.match(page, /data-fmterm="movie edits"/);
-  assert.match(page, /data-fmset="perDayFirst10"/);
-  assert.match(page, /Warming session<\/b> · 7 min · 31 videos · searched movie edits/);
-  assert.match(page, /src="\/api\/edits\/farm\/shot\/shot1"/);
+  assert.deepEqual([...page.matchAll(/data-actab="([a-z]+)"/g)].map((m) => m[1]).slice(0, 4), ["overview", "schedule", "activity", "settings"]);
+  const acc = page.match(/data-fmaccback/) && { account: { id: "tiktok:good_scandal", label: "@good_scandal (TikTok)", status: "warming", warmDay: 3, paused: false,
+    warming: { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, likesFromDay: 3, daysNeeded: 7, searchOn: true, searchTerms: ["movie edits"], followOn: false },
+    posting: { on: true, perDayFirst10: 1, perDayAfter: 2, maxPerDay: 3 } }, schedule: [], posts: [],
+    activity: [{ id: "a1", at: now, kind: "warming", status: "completed", durationSec: 420, summary: { videos: 31, likes: 0, saves: 0, follows: 0, searches: ["movie edits"] }, text: "", shots: [{ id: "shot1", url: "/api/edits/farm/shot/shot1" }] }] };
+  st.acTab = "settings";
+  const set = H.accountPageHtml(acc);
+  assert.match(set, /data-fmterm="movie edits"/);
+  assert.match(set, /data-fmset="perDayFirst10"/);
+  st.acTab = "activity";
+  const act = H.accountPageHtml(acc);
+  assert.match(act, /Warming session<\/b> · 7 min · 31 videos · searched movie edits/);
+  assert.match(act, /src="\/api\/edits\/farm\/shot\/shot1"/);
+  st.acTab = "";
   assert.match(H.autoBtn({ id: "edit-a" }, "pg1"), /data-fmauto="edit-a\|pg1"/);
   assert.equal(H.autoBtn({ id: "edit-a" }, "pg2"), "", "no farm account in that group");
   st.farm = null;

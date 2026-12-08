@@ -88,15 +88,20 @@ test("Post a story and the follow list", () => {
 test("account page: track only, extra scrolling around posts, a state that paused posting by itself", () => {
   const H = edits(), st = H.state();
   st.farm = F.sample(NOW);
+  /* 8 Dec 2026 (Accounts v2): intended, the page has tabs. Overview holds the numbers; Settings the switches */
   const ig = H.accountPageHtml(F.sampleAccount(NOW, IG));
-  assert.match(ig, /data-fmtrack="on"/);
-  assert.match(ig, /Extra scrolling around posts<\/b> <span class="fmpill s-ok">On/);
-  assert.match(ig, /<option value="5" selected>5<\/option>/);
   assert.match(ig, /1\.8K followers/);
   assert.match(ig, /<div class="fmtwrap"><table class="fmstats">/, "the numbers table scrolls inside its card");
+  assert.doesNotMatch(ig, /data-fmtrack=/, "settings are on their own tab");
+  st.acTab = "settings";
+  const igs = H.accountPageHtml(F.sampleAccount(NOW, IG));
+  assert.match(igs, /data-fmtrack="on"/);
+  assert.match(igs, /Extra scrolling around posts<\/b> <span class="fmpill s-ok">On/);
+  assert.match(igs, /<option value="5" selected>5<\/option>/);
   const so = H.accountPageHtml(F.sampleAccount(NOW, "tiktok:sample_second"));
   assert.match(so, /Signed out on the phone: sign it in again\. Posting is paused until then\./);
   assert.match(so, /Paused by itself/);
+  st.acTab = "";
   assert.match(H.accCard(F.sample(NOW).accounts[2]), /Signed out[\s\S]*Posting paused by itself/);
   st.farm = null;
 });
@@ -145,7 +150,8 @@ test("Autopost options, the daily summary, all videos with a range and the outli
   const f = F.sample(NOW);
   st.farm = { ...f, accounts: f.accounts.map((a) => ({ ...a, page: "pg1" })) };
   const ab = H.autoBtn({ id: "edit-a" }, "pg1");
-  assert.match(ab, /class="fmao-day"[\s\S]*Next free day/);
+  assert.match(ab, /class="fmao-day"[\s\S]*Next free time/); /* 8 Dec 2026 (Accounts v2): intended words; the button reads Schedule */
+  assert.match(ab, /class="edok edwide" data-fmauto="edit-a\|pg1">Schedule</);
   assert.match(ab, /class="fmao-cover"/); assert.match(ab, /class="fmao-comment"/);
   assert.match(ab, /each get their own caption/);
   st.farm = f;
