@@ -259,7 +259,7 @@ test("the screenshot is served behind the login at /api/staff/profile-file/shot-
 });
 
 test("the rules are on the site for the bots; still 43 tools; the sample shows green, yellow and red", async () => {
-  assert.equal(TOOLS.length, 53 /* 8 Dec 2026 (Accounts v3): + post_complete, 52 -> 53 */); /* 5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46 */ /* 29 Nov 2026 (Songs): + mark_released, 43 -> 44 */
+  assert.equal(TOOLS.length, 54 /* 8 Dec 2026 (YouTube follows the farm): + youtube_health, schedule_note, - upload_take, 53 -> 54 */ /* 8 Dec 2026 (Accounts v3): + post_complete, 52 -> 53 */); /* 5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46 */ /* 29 Nov 2026 (Songs): + mark_released, 43 -> 44 */
   const up = TOOLS.find((t) => t.name === "profile_uploaded");
   assert.deepEqual(up.inputSchema.properties.result.enum, ["live", "not_mine", "login", "failed"]);
   assert.ok(up.inputSchema.properties.screenshot_base64 && up.inputSchema.properties.page);

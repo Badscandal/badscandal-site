@@ -250,7 +250,7 @@
     navMark();
   }
   /* 7 Dec 2026 (bot uploads): which groups can't be reviewed yet (no YouTube channel) and which are short for tomorrow */
-  function reviewMeta(j) { state.needsChannel = Array.isArray(j.needsChannel) ? j.needsChannel : []; state.reviewShort = Array.isArray(j.shortages) ? j.shortages : []; }
+  function reviewMeta(j) { state.needsChannel = Array.isArray(j.needsChannel) ? j.needsChannel : []; }
   function channelMissing(group) { return group ? (state.needsChannel || []).filter(function (x) { return x.group === group; })[0] || null : null; }
   function reviewCount() { return Array.isArray(state.review) ? state.review.filter(function (it) { return !state.decided[it.id]; }).length : 0; }
   function loadCount() {
@@ -442,7 +442,6 @@
     (state.needsChannel || []).forEach(function (x) {
       if ((!gsel || x.group === gsel) && open.some(function (it) { return it.group === x.group; })) h += '<div class="fmshort fmnochan" role="status"><span>' + esc(x.text) + '</span><button type="button" class="copybtn" data-farea="farm">Accounts</button></div>';
     });
-    h += shortHtml(state.reviewShort, gsel);
     h += '<div class="edgrid">' + list.map(card).join("") + "</div>";
     if (open.length > list.length) h += '<button type="button" class="copybtn edmore" data-emore="1">Show ' + Math.min(12, open.length - list.length) + " more</button>";
     h += '<div id="edAll">' + allHtml(pending.length) + "</div>";
@@ -1466,14 +1465,8 @@
     var p = state.posts, list = p && Array.isArray(p.groups) && p.groups.length ? p.groups : GROUPS_DEF;
     return list.map(function (g) { return { id: g.key, name: g.label }; });
   }
-  /* 7 Dec 2026 (bot uploads; Luke: "a message will appear above that genre if we havent approved enough with the bot
-     saying not enough to meet frequency for tomorrow"): the server's shortages, one amber line per group, signed by the bot */
-  function shortHtml(list, group) {
-    return (Array.isArray(list) ? list : []).filter(function (x) { return !group || x.group === group; }).map(function (x) {
-      return '<p class="fmshort" role="status"><b>' + esc(x.bot || "Laura") + ":</b> not enough " + esc(x.label) + " approved for " + esc(x.platform === "youtube" ? "YouTube" : x.platform) + " through tomorrow. " + esc(x.need) + " needed, " + esc(x.have) + " waiting: approve " + esc(x.short) + " more.</p>";
-    }).join("");
-  }
-  /* Laura's check-ins today (she checks 4 times a day) */
+  /* 8 Dec 2026 (YouTube follows the farm): the "not enough approved for tomorrow" lines are gone (no posts a day) */
+  /* Laura's check-ins today (8 Dec 2026: she checks 12 times a day) */
   function checksHtml(list) {
     return (Array.isArray(list) ? list : []).map(function (c) { return '<p class="ednote edsmall fmchecks' + (c.times ? "" : " edwarn") + '">' + esc(c.text) + "</p>"; }).join("");
   }
@@ -1508,7 +1501,7 @@
       if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
       if (state.readyOk) h += '<p class="ednote edok2 acfor" role="status">' + esc(state.readyOk) + ' <button type="button" class="fm-text" data-farea="sched">Open the schedule ›</button></p>';
       if (state.upOk) h += '<p class="ednote edok2" role="status">' + esc(state.upOk) + "</p>";
-      h += shortHtml(p.shortages, b.id) + checksHtml(p.uploadChecks);
+      h += checksHtml(p.uploadChecks);
       var items = bankItems(p, b.id);
       /* 7 Dec 2026 (Make rework): the group's low-stock line is set right here (it was on each style in Styles).
          7 Dec 2026 (Farm UI round 2): the edits come first; a low group says so in one amber line with Make more on top,
@@ -2345,7 +2338,7 @@
   var FS_TABS = [["scheduled", "Scheduled"], ["posted", "Done"], ["failed", "Failed"], ["cancelled", "Cancelled"]]; /* Accounts v3: "Done" (a finished warm-up session is here too, not only posts) */
   var FS_OF = { needs_caption: "scheduled", scheduled: "scheduled", in_progress: "scheduled", being_fixed: "scheduled", posted: "posted", verified: "posted", not_visible: "failed", failed: "failed", cancelled: "cancelled", skipped: "cancelled" };
   var FS_WORD = { needs_caption: "Writing caption", scheduled: "Scheduled", in_progress: "Posting now", being_fixed: "Checking", posted: "Posted", verified: "Verified", not_visible: "Not visible", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped" };
-  var FK_WORD = { warm: "Warming", post: "Post", health: "Health check", stats: "Reading numbers", verify: "Checking it's live", story: "Story", profile: "Profile change", follow: "Follow", archive: "Archive", "delete": "Delete" };
+  var FK_WORD = { youtube: "YouTube", warm: "Warming", post: "Post", health: "Health check", stats: "Reading numbers", verify: "Checking it's live", story: "Story", profile: "Profile change", follow: "Follow", archive: "Archive", "delete": "Delete" };
   var FA_WORD = { warming: "Warming up", posting: "Posting", paused: "Paused", restricted: "Restricted", signed_out: "Signed out", wrong_account: "Wrong account", needs_setup: "Being set up", banned: "Banned", track_only: "Track only" };
   var FA_TONE = { warming: "s-warn", posting: "s-ok", paused: "s-warn", restricted: "s-bad", signed_out: "s-bad", wrong_account: "s-bad", needs_setup: "", banned: "s-bad", track_only: "" };
   /* Pamba round 2 (8 Dec 2026): the calendar's status filter, one colour per status group */
@@ -2356,7 +2349,68 @@
   function fTime(ms) { try { return new Intl.DateTimeFormat("en-GB", { timeZone: fz(), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms)); } catch (e) { return hm(ms); } }
   function fDay(ms) { try { return new Intl.DateTimeFormat("en-CA", { timeZone: fz(), year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms)); } catch (e) { return new Date(ms).toISOString().slice(0, 10); } }
   function fNum(n) { n = Number(n) || 0; return n >= 1e6 ? (Math.round(n / 1e5) / 10) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : n >= 1e3 ? (Math.round(n / 100) / 10) + "K" : String(n); }
-  function fAcc(id) { var a = state.farm && (state.farm.accounts || []).filter(function (x) { return x.id === id; })[0]; return a ? a.label : id; }
+  function fAcc(id) {
+    var a = state.farm && (state.farm.accounts || []).filter(function (x) { return x.id === id; })[0];
+    if (a) return a.label;
+    return /^youtube:/.test(String(id || "")) ? "@" + String(id).slice(8) + " (YouTube)" : id;
+  }
+  /* ---- 8 Dec 2026 (YouTube follows the farm; Luke: "make sure laura is on it"): Laura's side of Accounts, from
+     farm/overview's youtube: each channel's light (green: checked within 2 hours and access fine; amber: she hasn't
+     checked since; red: access lost), her daily health check, her activity, the YouTube rows on the schedule (the
+     same day as the farm's posts, after them) and her notes for the day. Nothing here is pressed by hand. */
+  var YT_HEALTH = { ok: ["s-ok", "Healthy"], warning: ["s-warn", "Something to watch"], problem: ["s-bad", "A problem"] };
+  function ytData() { var f = state.farm; return f && !f.error && f.youtube ? f.youtube : null; }
+  function ytChan(id) { var y = ytData(); return y ? (y.channels || []).filter(function (c) { return c.id === id; })[0] || null : null; }
+  function ytRows() { var y = ytData(); return y && Array.isArray(y.rows) ? y.rows : []; }
+  function ytActs() { var y = ytData(); return y && Array.isArray(y.activity) ? y.activity : []; }
+  function ytNotes() { var y = ytData(); return y && Array.isArray(y.notes) ? y.notes : []; }
+  function ytAccs() { var y = ytData(); return y ? (y.channels || []).map(function (c) { return { id: c.id, label: "@" + c.handle + " (YouTube)" }; }) : []; }
+  function ytLabel(r) { return r.label || String(r.edit || "").replace(/-/g, " "); }
+  function ytHealthHtml(c) {
+    var hs = c && c.healthLog && c.healthLog.length ? c.healthLog : c && c.health ? [c.health] : [];
+    if (!hs.length) return '<p class="dmeta">No health check yet. Laura checks the channel once a day (subscribers, views in the last 48 hours, anything YouTube flagged).</p>';
+    var one = function (x, first) {
+      var w = YT_HEALTH[x.state] || ["", x.state], bits = [];
+      if (x.subscribers != null) bits.push(fNum(x.subscribers) + " subscribers");
+      if (x.views48h != null) bits.push(fNum(x.views48h) + " views in 48 h");
+      return '<li class="ythl' + (first ? " ythl1" : "") + '"><span class="fmpill ' + w[0] + '">' + esc(w[1]) + "</span> <small class=\"dmeta\">" + esc(dayWord(fDay(x.at)) + " " + fTime(x.at)) + (x.by ? " · " + esc(x.by) : "") + "</small>" +
+        (bits.length ? '<p class="dmeta">' + esc(bits.join(" · ")) + "</p>" : "") + (x.note ? "<p>" + esc(x.note) + "</p>" : "") + "</li>";
+    };
+    return '<ul class="ythealth">' + hs.slice(0, 5).map(function (x, i) { return one(x, !i); }).join("") + "</ul>";
+  }
+  function ytCardHtml(r) {
+    var y = ytData(), c = ytChan(r.id), L = c && c.light, tone = L ? L.tone : r.tone;
+    var h = '<section class="wscard ytcard t-' + esc(tone || "neu") + '"><h2 class="t-lbl">Laura on YouTube</h2>';
+    h += '<p class="ytlight"><i class="fmhd s-' + esc(tone || "neu") + '" aria-hidden="true"></i><b>' + esc(L ? L.text : r.pill) + "</b></p>";
+    if (y) h += '<p class="dmeta">She checks ' + esc(y.checksADay || 12) + " times a day, 08:00 to 23:00 Irish time" + (y.checksToday != null ? " · " + esc(y.checksToday) + " of " + esc(y.checksADay || 12) + " today" : "") + (y.lastCheck ? " · last " + esc(fTime(y.lastCheck)) : "") + ".</p>";
+    if (c) h += "<p>Today <b>" + esc(c.today || 0) + " of " + esc(c.max || 3) + "</b> posted on YouTube.</p>";
+    h += (r.page ? upLines(r.page, "youtube") : "");
+    h += '<p class="dmeta edsmall">YouTube follows the farm: Laura posts the same videos as ' + esc(r.sameAs.length ? mateWords(r.sameAs) : "its TikTok and Instagram") + ", the same day, after they are up there, never more than 3 a day. The iPhone farm never touches YouTube.</p></section>";
+    h += '<section class="wscard"><h2 class="t-lbl">Channel health</h2>' + ytHealthHtml(c) + "</section>";
+    return h;
+  }
+  /* one YouTube row on the schedule: no buttons (Laura does it), its words, and her upload with its link */
+  function ytRowHtml(r, oneAcc) {
+    var y = r.yt || {}, tone = r.status === "posted" ? "s-ok" : r.status === "failed" ? "s-bad" : y.over ? "s-warn" : "";
+    var word = r.status === "posted" ? (r.at > Date.now() ? "Scheduled by Laura" : "Uploaded") : r.status === "failed" ? "Failed" : y.over ? "Next day" : "After TikTok and Instagram";
+    var h = '<li class="fmsrow fmyt s-' + esc(r.status) + " g-" + esc(FS_GRP[r.status] || "") + '"><div class="fmsrh"><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> <b>YouTube</b>" + (oneAcc ? "" : " · " + esc(fAcc(r.account))) +
+      ' <span class="fmpill ' + tone + '">' + esc(word) + "</span>" + (y.url ? ' <a class="fm-text" href="' + esc(y.url) + '" target="_blank" rel="noopener">Open ›</a>' : "") + "</div>";
+    h += '<p class="dmeta">' + esc(ytLabel(r)) + " · " + esc(r.status === "posted" && y.uploadedAt ? "Uploaded " + fTime(y.uploadedAt) + " by " + (y.by || "Laura") : y.text || "") + "</p>";
+    var after = (r.after || []).map(function (a) { return (PL_WORD[a.platform] || a.platform) + " " + (a.status === "posted" || a.status === "verified" ? "up " + fTime(a.at) : (FS_WORD[a.status] || a.status).toLowerCase() + (a.at ? " " + fTime(a.at) : "")); });
+    if (after.length) h += '<p class="dmeta edsmall">' + esc(after.join(" · ")) + "</p>";
+    return h + "</li>";
+  }
+  /* the Day view's "Done this day": Laura's uploads, completions and notes for that day */
+  function ytDoneHtml(d, acc) {
+    var mine = function (x) { return !acc || x.account === acc; };
+    var notes = ytNotes().filter(function (n) { return n.day === d && mine(n); });
+    var acts = ytActs().filter(function (x) { return fDay(x.at) === d && mine(x) && /^yt_(upload|complete|failed|issue)$/.test(x.kind); });
+    if (!notes.length && !acts.length) return "";
+    var items = acts.map(function (x) { return { at: x.at, html: "<b>" + esc(ACT_KIND[x.kind] || x.kind) + "</b> · " + esc(fAcc(x.account)) + " · " + esc(x.text) + (x.url ? ' <a class="fm-text" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open ›</a>' : "") }; })
+      .concat(notes.map(function (n) { return { at: n.at, html: "<b>Note from " + esc(n.by || "Laura") + "</b>" + (n.account ? " · " + esc(fAcc(n.account)) : "") + " · " + esc(n.note) }; }))
+      .sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+    return '<section class="fmdone"><h3 class="fmday">Done this day</h3><ul class="fmdonel">' + items.map(function (x) { return "<li><time>" + esc(fTime(x.at)) + "</time> <span>" + x.html + "</span></li>"; }).join("") + "</ul></section>";
+  }
   function platOf(r) { return r.platform || String(r.account || "").split(":")[0]; }
   function loadFarm() {
     return once("farm/overview").then(function (res) {
@@ -2516,8 +2570,8 @@
     h += '<div class="fmrow"><span><b>Search while warming</b></span><button type="button" class="copybtn" data-fmsearch="' + (w.searchOn ? "off" : "on") + '">' + (w.searchOn ? "On · turn off" : "Off · turn on") + "</button></div>";
     h += '<p class="fmchips">' + (w.searchTerms || []).map(function (t) { return chip(t, true); }).join("") + '</p><form class="fmaddterm" data-fmaddterm="1"><input type="text" maxlength="40" placeholder="Add a search term" aria-label="Add a search term" id="fmTermIn"><button type="submit" class="copybtn">Add</button></form>';
     h += '<div class="fmrow fmpace"><b>How often</b><label>One post every ' + sel("everyDays", p.everyDays || 1, 1, 14) + " days</label></div>";
-    h += '<div class="fmrow fmpace"><b>Posts a day</b><label>First 10 days ' + sel("perDayFirst10", p.perDayFirst10, 0, 3) + "</label><label>After " + sel("perDayAfter", p.perDayAfter, 0, 4) + "</label><label>Never more than " + sel("maxPerDay", p.maxPerDay, 1, 4) + "</label></div>";
-    h += '<p class="ednote edsmall">A new account warms for its first week (no likes or saves on days 1 and 2), then posts once a week. Set 1 day for the per-day pace. Each post goes out at a random minute inside the posting windows, 30 minutes apart on one phone, never after 23:40, Irish time.</p>';
+    h += '<div class="fmrow fmpace"><b>Posts a day</b><label>First 10 days ' + sel("perDayFirst10", p.perDayFirst10, 0, 3) + "</label><label>After " + sel("perDayAfter", Math.min(3, p.perDayAfter), 0, 3) + "</label><label>Never more than " + sel("maxPerDay", Math.min(3, p.maxPerDay), 1, 3) + "</label></div>";
+    h += '<p class="ednote edsmall">A new account warms for its first week (no likes or saves on days 1 and 2), then posts once a week. Set 1 day for the per-day pace. Each post goes out at a random minute inside the posting windows, 30 minutes apart on one phone, never after 23:40, Irish time. No account ever posts more than 3 a day.</p>';
     h += '<div class="fmrow"><span><b>Posting</b> ' + (a.paused ? '<span class="fmpill s-warn">Paused</span>' : a.autoPaused ? '<span class="fmpill s-bad">Paused by itself</span>' : '<span class="fmpill s-ok">On</span>') + "</span>" +
       '<button type="button" class="copybtn" data-fmpause="' + (a.paused ? "resume" : "pause") + '">' + (a.paused ? "Resume this account" : "Pause this account") + "</button></div>";
     if (a.health) h += '<p class="dmeta">Health check ' + esc(fTime(a.health.at)) + ": " + esc(a.health.text || a.health.status) + "</p>";
@@ -2634,12 +2688,14 @@
       else if (ws) r.next = { at: ws, word: warm ? "Warm-up" : "Scroll session" };
       r.canSchedule = a.enabled !== false && !a.paused && !a.trackOnly && !a.autoPaused;
     } else if (pl === "youtube") {
-      var ac = (r.page && r.page.access && r.page.access.youtube) || { state: "waiting" }, by = ac.by || "Laura";
+      /* 8 Dec 2026 (YouTube follows the farm): no posts a day; the pill is Laura's light */
+      var ac = (r.page && r.page.access && r.page.access.youtube) || { state: "waiting" }, by = ac.by || "Laura", lt = ytChan(r.id) && ytChan(r.id).light;
       r.runner = "Laura";
-      if (ac.state === "ok") { r.tone = r.perDay ? "ok" : "warn"; r.pill = r.perDay ? "Laura posts here" : "Posts a day not set"; }
-      else if (ac.state === "lost") { r.tone = "bad"; r.pill = by + " lost access"; r.needs = by + " can't get into this channel" + (ac.note ? ": " + ac.note : "") + ". Give her access again."; }
+      if (ac.state === "lost" || (lt && lt.tone === "bad")) { r.tone = "bad"; r.pill = by + " lost access"; r.needs = by + " can't get into this channel" + (ac.note ? ": " + ac.note : "") + ". Give her access again."; }
+      else if (lt && (lt.state === "on" || lt.state === "late")) { r.tone = lt.tone; r.pill = lt.text; }
+      else if (ac.state === "ok") { r.tone = lt ? lt.tone : "ok"; r.pill = lt ? lt.text : "Laura is on it"; }
       else { r.tone = "warn"; r.pill = "Waiting for Laura"; }
-      r.line = r.up && r.up.text ? r.up.text : ac.state === "ok" ? (r.perDay ? r.perDay + " a day" : "Set how many a day she posts (Manage › Settings)") : ac.state === "lost" ? "" : "She confirms she can get into the channel, then she posts";
+      r.line = r.up && r.up.text ? r.up.text : ac.state === "ok" || (lt && (lt.state === "on" || lt.state === "late")) ? "The same videos as its TikTok and Instagram, after them" : ac.state === "lost" ? "" : "She confirms she can get into the channel, then she posts";
     } else if (r.tracked) {
       var st = r.desk ? String(r.desk.status || "") : "";
       r.tone = st === "banned" || st === "restricted" ? "bad" : st === "paused" ? "warn" : "neu";
@@ -2705,7 +2761,7 @@
     var farmable = ["tiktok", "instagram"].filter(function (pl) { return hs[pl] && !never(hs[pl]); });
     if (["tiktok", "instagram"].some(function (pl) { return hs[pl] && never(hs[pl]); })) h += '<p class="ednote">A main account is never put on the iPhone farm. It is listed as posted by hand.</p>';
     if (farmable.length || !(hs.tiktok || hs.instagram)) h += '<label class="fmswitch"><input type="checkbox" data-acadd="farm"' + (f.farm !== false ? " checked" : "") + "> <span><b>Run TikTok and Instagram on the iPhone farm</b><small class=\"dmeta\">They warm up for 7 days, then post once a week. Untick to post them by hand.</small></span></label>";
-    h += '<label class="fmfld">YouTube videos a day ' + perDaySel('data-acadd="perDay"', f.perDay) + '</label><p class="dmeta edsmall">Laura posts on YouTube. She starts once she has confirmed she can get into the channel.</p>';
+    h += '<p class="dmeta edsmall">Laura posts on YouTube: the same videos as its TikTok and Instagram, the same day, after them (never more than 3 a day). She starts once she has confirmed she can get into the channel.</p>';
     if (f.err) h += '<p class="ednote edwarn" role="alert">' + esc(f.err) + "</p>";
     return h + '<div class="edacts"><button type="submit" class="edok"' + (f.busy ? " disabled" : "") + ">" + (f.busy ? "Adding…" : "Add the niche") + '</button><button type="button" class="copybtn" data-acaddx="1">Cancel</button></div>' +
       '<p class="edsmall"><button type="button" class="fm-text" data-acaddone="1">Add one account on its own, or one HQ only keeps numbers for</button></p></form>';
@@ -2729,7 +2785,7 @@
       '<p class="dmeta edsmall">One TikTok, one Instagram and one YouTube can post the same videos. Two accounts on the same app never do.</p>';
     if (pick) h += '<p class="dmeta">It posts what ' + esc(pick.label.split(" + ")[0]) + " posts: " + esc(pick.styles.map(famWord).filter(Boolean).join(", ")) + ".</p>";
     else h += '<p class="fmfldl">What it posts</p>' + famChecks("data-acaddpost", f.posts || [], false);
-    if (pl === "youtube") h += '<label class="fmfld">Videos a day ' + perDaySel('data-acadd="perDay"', f.perDay) + '</label><p class="dmeta edsmall">Laura posts on YouTube. She starts once she has confirmed she can get into the channel.</p>';
+    if (pl === "youtube") h += '<p class="dmeta edsmall">Laura posts on YouTube: the same videos as its TikTok and Instagram, the same day, after them (never more than 3 a day). She starts once she has confirmed she can get into the channel.</p>';
     else if (never) h += '<p class="ednote">@' + esc(normH(f.handle)) + " is a main account: it is never put on the iPhone farm. It is listed as posted by hand.</p>";
     else h += '<label class="fmswitch"><input type="checkbox" data-acadd="farm"' + (f.farm !== false ? " checked" : "") + "> <span><b>Run it on the iPhone farm</b><small class=\"dmeta\">It warms up for 7 days, then posts once a week. Untick to post it by hand.</small></span></label>";
     if (f.err) h += '<p class="ednote edwarn" role="alert">' + esc(f.err) + "</p>";
@@ -2810,8 +2866,7 @@
       if (a.health) h += '<p class="dmeta">Health check ' + esc(dayWord(fDay(a.health.at))) + " " + esc(fTime(a.health.at)) + ": " + esc(a.health.text || a.health.status) + "</p>";
       h += '<div class="edacts"><button type="button" class="copybtn" data-actab="schedule">Its schedule</button><button type="button" class="copybtn" data-actab="activity">What the phone did</button></div></section>';
     } else if (r.platform === "youtube") {
-      h += '<section class="wscard"><h2 class="t-lbl">Laura on YouTube</h2>' + ((r.page && upLines(r.page, "youtube")) || "<p>" + esc(r.pill) + (r.line ? " · " + esc(r.line) : "") + "</p>") +
-        '<p class="dmeta edsmall">Laura uploads the same videos as Shorts. The iPhone farm never touches YouTube.</p></section>';
+      h += ytCardHtml(r);
     } else if (!r.tracked) {
       h += '<section class="wscard"><h2 class="t-lbl">Posted by hand</h2><p>' + esc(r.line) + ".</p>" + (r.page ? upLines(r.page, r.platform) : "") +
         (r.neverFarm ? "" : '<div class="edacts"><button type="button" class="copybtn" data-acfarm="on"' + (state.fBusy === "acfarm" ? " disabled" : "") + ">Put it on the iPhone farm</button></div><p class=\"dmeta edsmall\">The phone warms it up for 7 days, then posts for you.</p>") + "</section>";
@@ -2829,7 +2884,8 @@
       }).join("") + "</tbody></table></div>";
       h += "</section>";
     }
-    return h + accRecordsHtml(r);
+    /* 8 Dec 2026: Laura keeps YouTube's record (her uploads and health checks): nothing to record by hand there */
+    return h + (r.platform === "youtube" && !a ? "" : accRecordsHtml(r));
   }
   /* Settings › Videos: what it posts, which accounts post the same videos, posts a day (YouTube and by hand) */
   function accVideoSetHtml(r) {
@@ -2842,8 +2898,9 @@
       (r.sameAs.length ? '<option value="' + esc(cur) + '"' + (same === cur ? " selected" : "") + ">" + esc(mateWords(r.sameAs)) + "</option>" : "") +
       ch.map(function (c) { return '<option value="' + esc(c.value) + '"' + (same === c.value ? " selected" : "") + ">" + esc(c.label) + "</option>"; }).join("") + "</select></label>";
     if (r.platform === "youtube" && same !== cur) h += '<p class="dmeta edsmall">Laura confirms the channel again after a move.</p>';
+    /* 8 Dec 2026 (Luke: "we need to remove posts a day not set"): no Videos a day box; YouTube follows the farm */
+    if (r.platform === "youtube") h += '<p class="dmeta edsmall">Laura posts the same videos as ' + esc(r.sameAs.length ? mateWords(r.sameAs) : "its TikTok and Instagram") + ", the same day, after them, never more than 3 a day.</p>";
     if (!r.farm) {
-      h += '<label class="fmfld">Videos a day ' + perDaySel('data-acset="perDay"', dr.perDay != null ? dr.perDay : r.perDay) + "</label>";
       h += '<label class="fmswitch"><input type="checkbox" data-acset="notReady"' + ((dr.notReady != null ? dr.notReady : r.notReady) ? " checked" : "") + "> <span><b>Not ready for posts yet</b><small class=\"dmeta\">Nothing is handed to it until you untick this.</small></span></label>";
     }
     /* 8 Dec 2026 (Luke): "we can remove the run by part in there": Settings shows the phone (above), no Run by box */
@@ -2866,10 +2923,11 @@
     if (!r) return back + (d && d.error ? '<p class="ednote edwarn">' + esc(d.error) + "</p>" : '<p class="dmeta">Opening the account…</p>');
     if (r.farm && d && d.error) return back + '<p class="ednote edwarn">' + esc(d.error) + "</p>";
     var a = d && d.account ? d.account : r.farm, panel = a ? state.fPanel || "" : "", needs = (a && a.needs) || r.needs;
-    var tabs = a ? AC_TABS : AC_TABS.filter(function (t) { return t[0] === "overview" || t[0] === "settings"; });
+    var yt = !a && r.platform === "youtube";
+    var tabs = a || yt ? AC_TABS : AC_TABS.filter(function (t) { return t[0] === "overview" || t[0] === "settings"; });
     var tab = tabs.some(function (t) { return t[0] === state.acTab; }) ? state.acTab : "overview";
     var h = back + '<section class="wscard fmaccpage"><div class="fmacth"><h2>' + appTag(r) + " @" + esc(r.handle) + '</h2><span class="fmpill s-' + r.tone + '">' + esc(r.pill) + "</span></div>";
-    h += '<p class="dmeta">' + esc(r.runner) + (r.runBy && r.runner.indexOf(r.runBy) < 0 ? " · run by " + esc(r.runBy) : "") + (a ? " · " + (a.followers != null ? esc(fNum(a.followers)) + " followers" + (a.followersAt ? " (read " + esc(mcAgo(a.followersAt, Date.now())) + ")" : "") : "followers not read yet") + " · " + esc(a.daysOnFarm || 0) + (a.daysOnFarm === 1 ? " day" : " days") + " on the farm" : "") +
+    h += '<p class="dmeta">' + esc(r.runner) + (r.runBy && !yt && r.runner.indexOf(r.runBy) < 0 ? " · run by " + esc(r.runBy) : "") + (a ? " · " + (a.followers != null ? esc(fNum(a.followers)) + " followers" + (a.followersAt ? " (read " + esc(mcAgo(a.followersAt, Date.now())) + ")" : "") : "followers not read yet") + " · " + esc(a.daysOnFarm || 0) + (a.daysOnFarm === 1 ? " day" : " days") + " on the farm" : "") +
       ' · <a class="fm-text" href="' + esc(profileUrl(r.platform, r.handle)) + '" target="_blank" rel="noopener">Open on ' + esc(r.app) + " ↗</a></p>" + farmMsgHtml();
     if (needs) h += '<p class="ednote edwarn" role="alert">' + esc(needs) + "</p>";
     /* the three things done on the phone (Pamba's account page buttons) */
@@ -2882,7 +2940,9 @@
     if (panel === "story") h += storyHtml(d);
     if (panel === "follow") h += followHtml(d);
     h += accTabsHtml(tabs, tab);
-    if (tab === "schedule") h += '<section class="wscard"><h2 class="t-lbl">Schedule</h2>' + scheduleListHtml(d.schedule || [], true) + "</section>";
+    if (yt && tab === "schedule") h += '<section class="wscard"><h2 class="t-lbl">Schedule</h2>' + scheduleListHtml(ytRows().filter(function (x) { return x.account === r.id; }), true) + "</section>";
+    else if (yt && tab === "activity") h += '<section class="wscard"><h2 class="t-lbl">Activity</h2><p class="dmeta">What Laura did on this channel.</p>' + activityHtml(ytActs().filter(function (x) { return x.account === r.id; }), { rows: [] }) + "</section>";
+    else if (tab === "schedule") h += '<section class="wscard"><h2 class="t-lbl">Schedule</h2>' + scheduleListHtml(d.schedule || [], true) + "</section>";
     else if (tab === "activity") h += '<section class="wscard"><h2 class="t-lbl">Activity</h2>' + activityHtml(d.activity || [], { rows: d.schedule || [] }) + "</section>";
     else if (tab === "settings") h += accVideoSetHtml(r) + (a ? accFarmSetHtml(a) : "") + accRemoveHtml(r);
     else h += accOverviewHtml(r, d);
@@ -2915,11 +2975,9 @@
       /* a kind of video is "low" only when an account posts it (nobody is waiting for the others) */
       var wanted = {}; rows.forEach(function (r) { r.styles.forEach(function (k) { wanted[k] = 1; }); });
       bankList(p).filter(function (b) { return b.low && wanted[b.id]; }).forEach(function (b) { add("warn", b.name + " is running low: " + b.ready + " ready.", 'data-elowmake="' + esc(b.id) + '"'); });
-      (p.shortages || []).forEach(function (x) { add("warn", (x.bot || "Laura") + ": not enough " + x.label + " approved through tomorrow. Approve " + x.short + " more.", 'data-farea="review"'); });
     }
     rows.forEach(function (r) {
       if (r.needs) return;
-      if (r.platform === "youtube" && r.page && r.page.access && r.page.access.youtube && r.page.access.youtube.state === "ok" && !r.perDay) add("warn", "@" + r.handle + " (YouTube): set how many videos a day Laura posts.", 'data-fmacc="' + esc(r.id) + '" data-hmactab="settings"');
       var a = r.farm;
       if (a && r.canSchedule && a.status === "posting" && !(a.scheduled > 0) && readyCount()) add("warn", "@" + r.handle + " (" + r.app + ") has nothing scheduled.", 'data-acpost="' + esc(r.id) + '"');
     });
@@ -2966,8 +3024,8 @@
      what comes next with a countdown. Posts are in it for good: a post row is drawn from HQ's own post record (never
      trimmed), with its caption, link, result and numbers; the phone's sessions are kept 60 days here (then by month on
      the server). Filter: All · Sessions · Posts · Checks · Profile and follows. */
-  var ACT_KIND = { warming: "Warming session", post: "Post", health: "Health check", verify: "Checked it's live", stats: "Read the numbers", note: "Note", profile: "Profile updated", story: "Story", follow: "Followed", archive: "Archived a post", "delete": "Deleted a post" };
-  var ACT_TYPE = { warming: "sessions", post: "posts", story: "posts", archive: "posts", "delete": "posts", health: "checks", verify: "checks", stats: "checks", note: "checks", profile: "changes", follow: "changes" };
+  var ACT_KIND = { yt_pickup: "Picked up from HQ", yt_upload: "Uploaded to YouTube", yt_complete: "Completed", yt_failed: "Upload failed", yt_issue: "Issue", yt_health: "Channel health", yt_note: "Note", yt_handback: "Handed back", warming: "Warming session", post: "Post", health: "Health check", verify: "Checked it's live", stats: "Read the numbers", note: "Note", profile: "Profile updated", story: "Story", follow: "Followed", archive: "Archived a post", "delete": "Deleted a post" };
+  var ACT_TYPE = { yt_pickup: "posts", yt_upload: "posts", yt_complete: "posts", yt_failed: "posts", yt_handback: "posts", yt_issue: "checks", yt_health: "checks", yt_note: "checks", warming: "sessions", post: "posts", story: "posts", archive: "posts", "delete": "posts", health: "checks", verify: "checks", stats: "checks", note: "checks", profile: "changes", follow: "changes" };
   var ACT_FILT = [["all", "All"], ["sessions", "Sessions"], ["posts", "Posts"], ["checks", "Checks"], ["changes", "Profile and follows"]];
   var ACT_PILL = { completed: ["s-ok", "Completed"], failed: ["s-bad", "Failed"], partial: ["s-warn", "Partly done"], requested: ["s-warn", "Asked for"] };
   /* the past of the feed: the phone's activity rows, plus every post HQ has a record of (joined by its item id) */
@@ -2991,7 +3049,7 @@
   }
   function actRowHtml(x, all) {
     var s = x.summary, bits = [], r = x.row;
-    if (all) { bits.push(fAcc(x.account)); var ph = phoneOf(x.account); if (ph) bits.push(ph); }
+    if (all) { bits.push(fAcc(x.account)); var ph = phoneOf(x.account); if (ph) bits.push(ph); else if (/^yt_/.test(x.kind)) bits.push(x.by || "Laura"); }
     if (s) { bits.push(s.videos + (s.videos === 1 ? " video" : " videos")); bits.push((s.likes || 0) + (s.likes === 1 ? " like" : " likes")); if (s.saves) bits.push(s.saves + (s.saves === 1 ? " save" : " saves")); if (s.follows) bits.push(s.follows + (s.follows === 1 ? " follow" : " follows")); if (s.searches && s.searches.length) bits.push("searched “" + s.searches.join("”, “") + "”"); }
     if (x.kind === "follow" && x.handle) bits.push("@" + x.handle);
     if (x.followers != null) bits.push(fNum(x.followers) + " followers");
@@ -3004,7 +3062,8 @@
     var lv = pill[0] === "s-bad" ? "red" : pill[0] === "s-warn" ? "yellow" : "ok";
     var h = '<li class="pact lv-' + lv + '"><time>' + esc(fTime(x.at)) + '</time><i aria-hidden="true"></i><div class="pacb"><p class="pach"><b>' + esc(kind) + "</b>" + (x.durationSec ? '<span class="dmeta"> · ' + Math.max(1, Math.round(x.durationSec / 60)) + " min</span>" : "") +
       (word ? ' <span class="fmpill ' + pill[0] + '">' + esc(word) + "</span>" : "") + (r && r.removed ? ' <span class="fmpill">' + (r.removed === "archive" ? "Archived" : "Deleted") + "</span>" : "") +
-      (r && r.postUrl ? ' <a class="fm-text" href="' + esc(r.postUrl) + '" target="_blank" rel="noopener">Open ›</a>' : "") + "</p>";
+      (r && r.postUrl ? ' <a class="fm-text" href="' + esc(r.postUrl) + '" target="_blank" rel="noopener">Open ›</a>' : "") +
+      (!r && x.url && /^https:\/\//.test(x.url) ? ' <a class="fm-text" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open ›</a>' : "") + "</p>";
     if (bits.length) h += '<p class="dmeta">' + esc(bits.join(" · ")) + "</p>";
     if (x.text && x.source !== "hq" && !(x.kind === "health" && word !== pill[1] && pill[1] === "Completed")) h += '<p class="dmeta">' + esc(x.text) + "</p>";
     if (r && r.caption) h += '<p class="fmcap"><small class="fmcapl">' + esc(PL_WORD[platOf(r)] || "") + " caption</small> " + esc(r.caption) + (r.captionBy ? ' <small class="dmeta">by ' + esc(r.captionBy) + "</small>" : "") + "</p>";
@@ -3046,10 +3105,10 @@
   }
   /* the Activity view across every account (from Home and from Accounts), with an account filter */
   function activityAllHtml(f) {
-    var accs = f.accounts || [], fa = accs.some(function (a) { return a.id === state.actAcc; }) ? state.actAcc : "";
-    var items = (f.activity || []).filter(function (x) { return !fa || x.account === fa; }), rows = (f.schedule || []).filter(function (r) { return !fa || r.account === fa; });
+    var accs = (f.accounts || []).concat(ytAccs()), fa = accs.some(function (a) { return a.id === state.actAcc; }) ? state.actAcc : "";
+    var items = (f.activity || []).concat(ytActs()).filter(function (x) { return !fa || x.account === fa; }), rows = (f.schedule || []).filter(function (r) { return !fa || r.account === fa; });
     var pick = accs.length > 1 ? '<label class="fmsacc">Account <select data-actacc="1"><option value="">All accounts</option>' + accs.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === fa ? " selected" : "") + ">" + esc(a.label) + "</option>"; }).join("") + "</select></label>" : "";
-    return '<button type="button" class="fm-text" data-acview="">‹ All accounts</button>' + farmLight(f) + '<section class="wscard"><h2 class="t-lbl">Activity</h2><p class="dmeta">What every phone did, is doing and will do next. Posts stay here for good.</p>' + pick + activityHtml(items, { rows: rows, all: true }) + "</section>";
+    return '<button type="button" class="fm-text" data-acview="">‹ All accounts</button>' + farmLight(f) + '<section class="wscard"><h2 class="t-lbl">Activity</h2><p class="dmeta">What every phone and Laura (YouTube) did, is doing and will do next. Posts stay here for good.</p>' + pick + activityHtml(items, { rows: rows, all: true }) + "</section>";
   }
   /* a post's options: cover frame, first comment, "any time that day" (Pamba round 2) */
   function optLine(r) {
@@ -3069,6 +3128,7 @@
   }
   /* one schedule row: the time, what, the account, its status; a post's caption and the person's buttons */
   function schedRowHtml(r, oneAcc) {
+    if (r.kind === "youtube") return ytRowHtml(r, oneAcc);
     var id = esc(r.id), arm = state.fArm === r.id, busy = state.fBusy === r.id, h = "", pl = PL_WORD[platOf(r)] || "";
     var waiting = r.status === "needs_caption" || r.status === "scheduled" || r.status === "being_fixed";
     h += '<li class="fmsrow s-' + esc(r.status) + " g-" + esc(FS_GRP[r.status] || "") + '"><div class="fmsrh"><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> <b>" + esc(FK_WORD[r.kind] || r.kind) + "</b>" + (oneAcc ? "" : " · " + esc(fAcc(r.account))) +
@@ -3155,14 +3215,17 @@
   }
   function dayViewHtml(rows, d) {
     var its = shownRows(rows).filter(function (r) { return rowDay(r) === d; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
-    return calNav(dayWord(d)) + (its.length ? '<ol class="fmsched">' + its.map(function (r) { return schedRowHtml(r, false); }).join("") + "</ol>" : '<p class="dmeta">Nothing on this day.</p>');
+    var done = ytDoneHtml(d, state.fsAcc && /^youtube:/.test(state.fsAcc) ? state.fsAcc : "");
+    return calNav(dayWord(d)) + (its.length ? '<ol class="fmsched">' + its.map(function (r) { return schedRowHtml(r, false); }).join("") + "</ol>" : done ? "" : '<p class="dmeta">Nothing on this day.</p>') + done;
   }
+  function dayNoted(d) { return ytNotes().some(function (n) { return n.day === d; }); }
   function weekHtml(rows, d) {
     var s = weekStart(d || fDay(Date.now())), today = fDay(Date.now()), h = calNav(dayWord(s) + " – " + dayWord(dayShift(s, 6))) + '<div class="fmweek">';
     var vis = shownRows(rows);
     for (var i = 0; i < 7; i++) {
       var dd = dayShift(s, i), its = vis.filter(function (r) { return rowDay(r) === dd; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
-      h += '<div class="fmwday' + (dd === today ? " fmtoday" : "") + '"><h3><button type="button" class="fm-text" data-fmsday="' + dd + '">' + esc(dayWord(dd)) + "</button></h3>" + (its.length ? its.map(calItem).join("") : '<p class="dmeta">—</p>') + "</div>";
+      h += '<div class="fmwday' + (dd === today ? " fmtoday" : "") + '"><h3><button type="button" class="fm-text" data-fmsday="' + dd + '">' + esc(dayWord(dd)) + "</button></h3>" + (its.length ? its.map(calItem).join("") : '<p class="dmeta">—</p>') +
+        (dayNoted(dd) ? '<button type="button" class="fm-text fmnoted" data-fmsday="' + dd + '">Laura\'s notes ›</button>' : "") + "</div>";
     }
     return h + "</div>";
   }
@@ -3175,15 +3238,15 @@
       if (i % 7 === 0 && i && dd.slice(0, 7) !== month) break;
       var its = vis.filter(function (r) { return rowDay(r) === dd; });
       var grp = {}; its.forEach(function (r) { var g = FS_GRP[r.status] || "scheduled"; grp[g] = (grp[g] || 0) + 1; });
-      h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + '" data-fmsday="' + dd + '" aria-label="' + esc(dayWord(dd) + ": " + its.length + (its.length === 1 ? " item" : " items")) + '"><b>' + Number(dd.slice(8)) + "</b>" +
+      h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + '" data-fmsday="' + dd + '" aria-label="' + esc(dayWord(dd) + ": " + its.length + (its.length === 1 ? " item" : " items")) + '"><b>' + Number(dd.slice(8)) + "</b>" + (dayNoted(dd) ? '<small class="fmmnote" aria-hidden="true">✎</small>' : "") +
         '<span class="fmmdots">' + FS_GROUPS.filter(function (g) { return grp[g[0]]; }).map(function (g) { return '<i class="g-' + g[0] + '">' + (grp[g[0]] > 1 ? grp[g[0]] : "") + "</i>"; }).join("") + "</span></button>";
     }
     return h + "</div>";
   }
   var SV = [["list", "List"], ["day", "Day"], ["week", "Week"], ["month", "Month"]];
   function schedHtml(f) {
-    var view = state.fsView || "list", accs = f.accounts || [], fa = accs.some(function (a) { return a.id === state.fsAcc; }) ? state.fsAcc : "";
-    var rows = (f.schedule || []).filter(function (r) { return !fa || r.account === fa; }), d = state.fsDay || fDay(Date.now());
+    var view = state.fsView || "list", accs = (f.accounts || []).concat(ytAccs()), fa = accs.some(function (a) { return a.id === state.fsAcc; }) ? state.fsAcc : "";
+    var rows = (f.schedule || []).concat(ytRows()).filter(function (r) { return !fa || r.account === fa; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); }), d = state.fsDay || fDay(Date.now());
     var pickAcc = accs.length > 1 ? '<label class="fmsacc">Account <select data-fsacc="1"><option value="">All accounts</option>' + accs.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === fa ? " selected" : "") + ">" + esc(a.label) + "</option>"; }).join("") + "</select></label>" : "";
     var body = view === "day" ? dayViewHtml(rows, d) : view === "week" ? weekHtml(rows, d) : view === "month" ? monthHtml(rows, d) : scheduleListHtml(rows, false);
     return farmLight(f) + needsHtml(f) + farmMsgHtml() + '<div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
@@ -3640,13 +3703,12 @@
       var st = all[x[0]];
       if (!st || (only && x[0] !== only)) return;
       var tone = { ok: "s-ok", warn: "s-warn", bad: "s-bad", neu: "s-neu" }[st.tone] || "s-neu", line = esc(x[1]) + ": " + esc(st.text);
-      var slots = [].concat(st.today ? st.today.slots.map(function (o) { return ["Today", o]; }) : [], st.tomorrow ? st.tomorrow.slots.map(function (o) { return ["Tomorrow", o]; }) : []);
+      var slots = [].concat(st.today && st.today.slots ? st.today.slots.map(function (o) { return ["Today", o]; }) : [], st.tomorrow && st.tomorrow.slots ? st.tomorrow.slots.map(function (o) { return ["Tomorrow", o]; }) : []);
       h += slots.length ? '<details class="fold fmup"><summary><i class="fmhd ' + tone + '" aria-hidden="true"></i>' + line + "</summary><ul class=\"edrows\">" + slots.map(function (q) {
         var o = q[1];
         return "<li><span>" + q[0] + " " + esc(o.time) + "</span><b>" + (o.url && /^https:\/\//.test(o.url) ? '<a href="' + esc(o.url) + '" target="_blank" rel="noopener">' + esc(SLOT_WORD[o.state] || o.state) + "</a>" : esc(SLOT_WORD[o.state] || o.state)) +
           (o.link === "not_found" ? " · link didn't open" : "") + (o.originalSound ? " · original sound" : "") + "</b></li>";
       }).join("") + "</ul></details>" : '<p class="dmeta fmup"><i class="fmhd ' + tone + '" aria-hidden="true"></i>' + line + "</p>";
-      if (st.shortText && st.need) h += '<p class="dmeta fmshortln ' + ({ bad: "s-bad", warn: "s-warn" }[st.shortTone] || "") + '">' + esc(st.shortText) + "</p>";
       if (st.unseen) h += '<p class="dmeta s-warn">' + esc(x[1]) + ": " + esc(plural(st.posted, "post", "posts")) + " logged today, " + esc(st.seen_live) + " seen live</p>";
       (st.issues || []).forEach(function (i) {
         h += '<div class="fmissue t-' + esc(i.tone) + '"><p><b>' + esc(x[1]) + ": " + esc(i.label) + "</b> · " + esc(i.by) + (i.times > 1 ? " · " + esc(i.times) + " times" : "") + "</p><p class=\"edsmall\">" + esc(i.note) +
@@ -4656,7 +4718,7 @@
   function readSetForm(form) {
     var q = function (sel) { return form.querySelector(sel); }, posts = [];
     [].forEach.call(form.querySelectorAll("[data-acsetpost]"), function (c) { if (c.checked) posts.push(c.getAttribute("data-acsetpost")); });
-    var same = q('[data-acset="sameAs"]'), per = q('[data-acset="perDay"]'), nr = q('[data-acset="notReady"]');
+    var same = q('[data-acset="sameAs"]'), per = null, nr = q('[data-acset="notReady"]'); /* 8 Dec 2026: no Videos a day box */
     var rb = q('[data-acset="runBy"]');
     return { id: form.getAttribute("data-acsetform"), posts: posts, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null, runBy: rb ? String(rb.value || "").replace(/\s+/g, " ").trim() : undefined };   /* no box (8 Dec 2026): left out, the saved name stays */
   }

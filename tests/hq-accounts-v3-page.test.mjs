@@ -142,9 +142,11 @@ test("an account's page holds its records kept by hand: health, recorded posts, 
   assert.match(form, /role="alert">Which of our songs did it use\?/);
   for (const k of ["date", "contentType", "likes", "shares", "saves", "follows", "link"]) assert.match(form, new RegExp('name="' + k + '"'));
   st.rp = null;
-  /* it is on the Overview of every account's page */
-  st.facc = "youtube:made_up_shorts"; st.acTab = "overview";
+  /* it is on the Overview of every account's page, except YouTube's (8 Dec 2026: Laura keeps that record) */
+  st.facc = "instagram:made_up_hand"; st.acTab = "overview";
   assert.match(H.accountPageHtml(null), /id="acRec"/);
+  st.facc = "youtube:made_up_shorts";
+  assert.doesNotMatch(H.accountPageHtml(null), /id="acRec"|data-achealth|data-acrecpost/);
   /* an account HQ only keeps numbers for: its details, Give it videos, Stop tracking (asks first) */
   const tr = rows.find((r) => r.id === "tiktok:made_up_tracked");
   const card = H.accTrackedHtml(tr);
@@ -368,7 +370,7 @@ test("Activity like Pamba's: one feed by day (what, how long, a pill, what happe
   st.setup = { pages: PAGES(), families: [], uploads: null };
   assert.match(H.accountsListHtml(st.farm), /data-acview="activity">Activity<\/button>/);
   st.fview = "activity"; st.sub = "farm";
-  assert.match(H.farmBodyHtml(), /What every phone did, is doing and will do next\. Posts stay here for good\./);
+  assert.match(H.farmBodyHtml(), /What every phone and Laura \(YouTube\) did, is doing and will do next\. Posts stay here for good\./);
   st.fview = "";
   assert.match(read("js/hq-edits.js"), /activityHtml\(d\.activity \|\| \[\], \{ rows: d\.schedule \|\| \[\] \}\)/);
 });

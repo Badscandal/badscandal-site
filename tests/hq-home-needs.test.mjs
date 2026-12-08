@@ -417,7 +417,7 @@ test("the readers say it the same way: push, /api/hq/push/waiting, needs_you, my
 });
 
 test("connector 1.24.0: no fans in the instagram tool, log_growth, read_growth, the guide or any description", async () => {
-  assert.equal(SERVER.version, "1.28.0"); /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */ /* 29 Nov 2026 (Songs): mark_released and the released state moved it from 1.24.0 */
+  assert.equal(SERVER.version, "1.29.0"); /* 8 Dec 2026: youtube_health, schedule_note, upload_take gone */ /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */ /* 29 Nov 2026 (Songs): mark_released and the released state moved it from 1.24.0 */
   const d = memoryDesk();
   const ig = memStore();
   ig.m.set("key.json", JSON.stringify({ token: "IGAAnotarealkey" + "x".repeat(40), username: "ouraccount", route: "fb" }));

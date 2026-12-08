@@ -1,7 +1,7 @@
 /* 8 Dec 2026 (the bots' round 3). Luke: "can we make sure their MCP has full access to see everything too". The bots
    asked to review the Social Farm screens themselves, and HQ's login is Luke's and Lilian's only. So the connector gets
    ONE read-only tool, social_farm, that hands any bot what Social Farm shows as text: the account groups (handles,
-   genre, who runs them, posts a day, warming up, the bot's access, today's slots, open issues, when the bots last
+   genre, who runs them, warming up, the bot's access, today's uploads, open issues, when the bots last
    checked), the approved edits in each bank, the held edits (who took them, for which group, when, saved or not, each
    platform's state, when it turns overdue) and the account numbers HQ has.
    Nothing here writes. Times are São Paulo, said as "Mon 7 Dec 17:01 SP". */
@@ -45,11 +45,10 @@ function groupOut(p, up, checked) {
       handle: "@" + p[pl],
       warming_up: warm.includes(pl),
       uploads_by: U.ON.includes(pl) ? U.UPLOAD_BOT[pl] : "a person, by hand (the bots don't upload here yet)",
-      posts_a_day: U.freqOf(p, pl) || 0,
-      ...(s.notSet ? { posts_a_day_not_set: true } : {}),
+      /* 8 Dec 2026: no posts a day: YouTube follows the farm (the same edits, the same day, at most 3 a day) */
+      ...(pl === "youtube" ? { follows: "the farm: the same edits as TikTok and Instagram, the same day, after them, at most " + U.DAY_MAX + " a day" } : {}),
       status: s.text || "",
       tone: s.tone || "neu",
-      ...(s.shortText && s.need ? { approved_vs_needed: s.shortText } : {}),
       ...(pl === "youtube" ? { access: acc.state || "none", ...(acc.role ? { role: acc.role } : {}), ...(acc.device ? { device: acc.device } : {}) } : {}),
       issues: (s.issues || []).map((i) => ({ type: i.label, tone: i.tone, by: i.by, note: i.note, pauses_uploads: i.tone === "bad" })),
       last_checked: ck[pl] ? spWords(ck[pl]) : "never",
@@ -89,9 +88,6 @@ export async function farmView(store, now, opts = {}) {
     let groups = pages.map((p) => groupOut(p, up && up.pages, up && up.checked));
     if (platform) groups = groups.filter((g) => g.platforms[platform]);
     out.account_groups = groups;
-    const notSet = [];
-    for (const g of groups) for (const [pl, x] of Object.entries(g.platforms)) if (x.posts_a_day_not_set) notSet.push(g.name + " on " + PL[pl]);
-    if (notSet.length) out.posts_a_day_not_set = notSet.join("; ") + ": nothing is uploaded there until Luke or Lilian sets it in Accounts › Edit.";
   }
   if (status === "all" || status === "ready") {
     out.ready_to_post = {
