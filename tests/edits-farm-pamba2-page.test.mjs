@@ -1,0 +1,179 @@
+/* HQ › Accounts, Pamba round 2 on the page (8 Dec 2026, js/hq-edits.js). Drawn from the server's own sample
+   (netlify/lib/farm.mjs sample / sampleAccount), so the sample shows each new part. What it pins:
+   - Edit profile: every field, the greyed ones say why and when they open, the bio counter, the TikTok-only switch;
+   - Post a story (now / later), the follow list as a queue (waiting / followed / failed) with its start day;
+   - the account page: track only, extra scrolling around posts, a state that paused posting by itself;
+   - the schedule: Day / Week / Month and a status filter with a colour per status; a story row; a post's own caption
+     per app, its options (cover, first comment, any time that day), Archive / Delete with a confirm step;
+   - Autopost's options; the daily summary card; all videos with a date range and the outlier;
+   - phone layout: tables scroll inside a wrapper; the CSS keeps 44 px targets and a 600 px phone rule.
+   Every name is made up. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import * as F from "../netlify/lib/farm.mjs";
+
+const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+function edits() {
+  const m = {};
+  const ls = { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } };
+  const doc = { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], hidden: false };
+  const win = { HQ: null, localStorage: ls, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), scrollTo() {},
+    HQWorkspace: { current: () => "farm", mode: () => "accounts", select() {} } };
+  const ctx = { window: win, document: doc, localStorage: ls, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, console, navigator: {}, location: { search: "" },
+    IntersectionObserver: undefined, fetch: () => new Promise(() => {}), Intl, Date };
+  win.window = win;
+  vm.createContext(ctx);
+  vm.runInContext(read("js/hq-edits.js"), ctx);
+  return win.HQEdits;
+}
+const NOW = Date.now();
+const TT = "tiktok:good_scandal", IG = "instagram:badscandalfans";
+
+test("Edit profile: the fields, why a field is greyed and when it opens, the switches", () => {
+  const H = edits(), st = H.state();
+  st.farm = F.sample(NOW);
+  const d = F.sampleAccount(NOW, TT);
+  st.faccData = d; st.fPanel = "profile";
+  const page = H.accountPageHtml(d);
+  assert.match(page, /data-fmpanel=""[^>]*aria-expanded="true">Edit profile/);
+  const p = H.profileHtml(d);
+  assert.match(p, /data-fmphoto="1"/);
+  assert.match(p, /accept="image\/jpeg,image\/png"/);
+  assert.match(p, /id="fmPfName"[^>]* disabled/, "the name changed 3 days ago");
+  assert.match(p, /TikTok lets the name change once every 7 days: next on \d{4}-\d{2}-\d{2}\./);
+  assert.match(p, /id="fmPfLink"[^>]* disabled/);
+  assert.match(p, /on the farm 7 days \(3 so far\)/);
+  assert.doesNotMatch(p, /id="fmPfUser"[^>]* disabled/);
+  assert.match(p, /\d+\/160/);
+  assert.match(p, /Block AI comments/);
+  assert.match(p, /Auto-appeal restrictions/);
+  const ig = F.sampleAccount(NOW, IG);
+  const pi = H.profileHtml(ig);
+  assert.match(pi, /\d+\/150/);
+  assert.doesNotMatch(pi, /Block AI comments/, "TikTok only");
+  assert.match(pi, /data-fmsw="autoAppeal" checked/);
+  /* the history: applied and failed per field, before → after */
+  const act = H.activityHtml(d.activity);
+  assert.match(act, /Profile updated/);
+  assert.match(act, /Bio: “Movie edits every week 🎬” · applied on the phone/);
+  assert.match(act, /Name · failed \(TikTok said the name was changed recently\.\)/);
+  assert.match(act, /Profile change asked for[\s\S]*Link: “https:\/\/badscandal\.com” · asked for/);
+  st.farm = null; st.faccData = null; st.fPanel = "";
+});
+
+test("Post a story and the follow list", () => {
+  const H = edits(), st = H.state();
+  st.farm = F.sample(NOW);
+  const d = F.sampleAccount(NOW, IG);
+  const s = H.storyHtml(d);
+  assert.match(s, /accept="image\/jpeg,image\/png,video\/mp4,video\/quicktime"/);
+  assert.match(s, /up to 60 seconds/);
+  assert.match(s, /data-fmstorywhen="now"/);
+  assert.match(s, /<button type="submit" class="edok" disabled>Post story/, "no file yet");
+  st.fStoryWhen = "later";
+  assert.match(H.storyHtml(d), /id="fmStTime"[\s\S]*Schedule story/);
+  st.fStoryWhen = "";
+  const f = H.followHtml(d);
+  assert.match(f, /at most one account a day/);
+  assert.match(f, /@another_editor\n@third_page/, "the waiting ones, ready to edit");
+  assert.match(f, /@sample_creator<\/b> <span class="fmpill s-ok">Followed/);
+  assert.match(f, /@gone_page<\/b> <span class="fmpill s-bad">Failed[\s\S]*That account doesn&#39;t exist\./);
+  const t = F.sampleAccount(NOW, TT);
+  assert.match(H.followHtml(t), /from warm-up day 8 \(from \w{3} \d+ \w{3}\)/);
+  st.farm = null;
+});
+
+test("account page: track only, extra scrolling around posts, a state that paused posting by itself", () => {
+  const H = edits(), st = H.state();
+  st.farm = F.sample(NOW);
+  const ig = H.accountPageHtml(F.sampleAccount(NOW, IG));
+  assert.match(ig, /data-fmtrack="on"/);
+  assert.match(ig, /Extra scrolling around posts<\/b> <span class="fmpill s-ok">On/);
+  assert.match(ig, /<option value="5" selected>5<\/option>/);
+  assert.match(ig, /1\.8K followers/);
+  assert.match(ig, /<div class="fmtwrap"><table class="fmstats">/, "the numbers table scrolls inside its card");
+  const so = H.accountPageHtml(F.sampleAccount(NOW, "tiktok:sample_second"));
+  assert.match(so, /Signed out on the phone: sign it in again\. Posting is paused until then\./);
+  assert.match(so, /Paused by itself/);
+  assert.match(H.accCard(F.sample(NOW).accounts[2]), /Signed out[\s\S]*Posting paused by itself/);
+  st.farm = null;
+});
+
+test("schedule: Day / Week / Month with a status filter; a story; captions per app, options, archive / delete with a confirm", () => {
+  const H = edits(), st = H.state();
+  const f = F.sample(NOW);
+  st.farm = f;
+  st.fsView = "week";
+  const wk = H.schedHtml(f);
+  assert.match(wk, /data-fmsview="day"/); assert.match(wk, /data-fmsview="month"/);
+  assert.match(wk, /data-fmsfilter="posted"[^>]*><i><\/i>Posted/);
+  assert.match(wk, /class="fmcit g-scheduled"/);
+  st.fsView = "month";
+  const mo = H.schedHtml(f);
+  assert.match(mo, /class="fmmonth"/);
+  assert.match(mo, /<i class="g-posted">/);
+  st.fsHide = { posted: true };
+  assert.doesNotMatch(H.schedHtml(f), /<i class="g-posted">/, "the filter hides posted");
+  assert.match(H.schedHtml(f), /aria-pressed="false" data-fmsfilter="posted"/);
+  st.fsHide = {};
+  st.fsView = "day"; st.fsDay = f.schedule.find((r) => r.kind === "story").day;
+  const dy = H.schedHtml(f);
+  assert.match(dy, /<b>Story<\/b>[\s\S]*Video · 14 s · everyone, 24 hours/);
+  const post = f.schedule.find((r) => r.id === "spost1");
+  const row = H.schedRowHtml(post, false);
+  assert.match(row, /<small class="fmcapl">Instagram caption<\/small>/);
+  assert.match(row, /cover at 2\.5 s · first comment: “Which film is this\? 👀” · any time that day/);
+  assert.match(row, /data-fmopt="spost1"/);
+  st.fOpt = "spost1";
+  assert.match(H.schedRowHtml(post, false), /id="fmOptCover"[^>]*value="2\.5"[\s\S]*maxlength="2200"/);
+  st.fOpt = "";
+  const live = f.schedule.find((r) => r.id === "spost9");
+  assert.match(H.schedRowHtml(live, false), /data-fmrm="archive\|spost9">Archive on Instagram[\s\S]*data-fmrm="delete\|spost9">Delete from Instagram/);
+  st.fRm = { id: "spost9", type: "delete" };
+  assert.match(H.schedRowHtml(live, false), /Delete this post from Instagram\? It can't be brought back\.[\s\S]*data-fmrmyes="spost9"/);
+  st.fRm = null;
+  const arch = H.schedRowHtml(f.schedule.find((r) => r.id === "spost8"), false);
+  assert.match(arch, /Archived<\/span>/);
+  assert.doesNotMatch(arch, /data-fmrm=/);
+  st.farm = null; st.fsView = "";
+});
+
+test("Autopost options, the daily summary, all videos with a range and the outlier", () => {
+  const H = edits(), st = H.state();
+  const f = F.sample(NOW);
+  st.farm = { ...f, accounts: f.accounts.map((a) => ({ ...a, page: "pg1" })) };
+  const ab = H.autoBtn({ id: "edit-a" }, "pg1");
+  assert.match(ab, /class="fmao-day"[\s\S]*Next free day/);
+  assert.match(ab, /class="fmao-cover"/); assert.match(ab, /class="fmao-comment"/);
+  assert.match(ab, /each get their own caption/);
+  st.farm = f;
+  const d = H.dailyHtml(f.daily);
+  assert.match(d, /Yesterday · /); assert.match(d, /<b>9<\/b><span>sessions · 8 went fine/); assert.match(d, /\+9\.1K/); assert.match(d, /signed out on the phone/);
+  assert.match(d, /09:00 Irish time/);
+  st.fvRange = "all";
+  const v = H.videosHtml(f);
+  assert.match(v, /<tr class="fmout">[\s\S]*Outlier/);
+  assert.equal((v.match(/<tr class="fmout">/g) || []).length, 1);
+  assert.match(v, /<div class="fmtwrap"><table class="fmstats fmvtab">/);
+  assert.equal(H.outlierOf(H.videosOf(f.schedule, "all", NOW)).id, "spost9");
+  st.fvRange = "7";
+  assert.ok(H.videosOf(f.schedule, "7", NOW).every((r) => r.postedAt >= NOW - 7 * 86400000));
+  assert.match(H.farmBodyHtml(), /All videos/);
+  st.farm = null; st.fvRange = "";
+});
+
+test("phone layout: 44 px targets and a phone rule for HQ › Accounts", () => {
+  const html = read("hq.html");
+  const start = html.indexOf("/* Pamba round 2 (8 Dec 2026, js/hq-edits.js)");
+  assert.ok(start > 0);
+  const block = html.slice(start, html.indexOf("/* Mac mini log", start));
+  assert.match(block, /\.fmfchip\{[^}]*min-height:44px/);
+  assert.match(block, /\.fmcit\{[^}]*min-height:44px/);
+  assert.match(block, /\.fmfld input,[^{]*\{[^}]*min-height:44px/);
+  assert.match(block, /\.fmtwrap\{overflow-x:auto/);
+  assert.match(block, /@media\(max-width:600px\)\{[\s\S]*\.fmacards\{grid-template-columns:minmax\(0,1fr\)\}/);
+  assert.match(block, /\.fmchipx\{min-width:44px;min-height:44px\}/);
+  for (const m of block.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)) assert.ok(Number(m[1]) >= 13, "nothing under 13 px: " + m[0]);
+});

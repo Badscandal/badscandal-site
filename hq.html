@@ -22,21 +22,21 @@
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-motion.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-numbers.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-chart.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-growth.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-look.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-staff.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-phone.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-shell.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-edits.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-app.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=66f4793f00b8">
-<link rel="preload" as="script" href="js/hq-pages.js?v=66f4793f00b8">
+<link rel="preload" as="script" href="js/hq-lib.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-motion.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-numbers.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-chart.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-growth.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-look.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-staff.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-phone.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-shell.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-edits.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-app.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=7d9f49af0e13">
+<link rel="preload" as="script" href="js/hq-pages.js?v=7d9f49af0e13">
 <!-- BADSCANDAL HQ: THE one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here). Stand-alone
      (no site.css, no main.js). Login here: the same password, cookie and lockout as before
      (/api/admin/login). Sheet side: js/hq.js + /api/hq/data. Page-visit side: js/hq.js (Today, Songs,
@@ -2141,6 +2141,73 @@ body.ws-farm #workspace .vhead h1{font-size:34px;letter-spacing:-.025em}
 .fmwit.k-post{font-weight:600}
 .fmneeds{border-left:3px solid #d6453d}
 .fmview{margin-bottom:4px}
+/* Pamba round 2 (8 Dec 2026, js/hq-edits.js): Edit profile, stories, the follow list, the calendar, all videos, the daily
+   summary; and HQ › Accounts on a phone screen: cards, 44 px targets, tables scroll inside their card, nothing wider
+   than the screen (390 px) */
+.fmfarm{--g-scheduled:var(--accent,#A5B4FC);--g-running:var(--warn,#FBBF24);--g-posted:var(--ok,#4ade80);--g-failed:var(--bad,#FF7A7A);--g-cancelled:var(--muted,#8A8A8A);min-width:0;max-width:100%;overflow-wrap:anywhere}
+.fmfarm .wscard{min-width:0;max-width:100%;box-sizing:border-box}
+.fmwarnline{color:var(--warn)}
+.fmdtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin:4px 0 8px}
+.fmdtiles p{margin:0;padding:8px 10px;border-radius:12px;background:var(--glass-2,rgba(127,127,127,.08))}
+.fmdtiles b{display:block;font:700 22px/1.2 var(--sans,sans-serif);font-variant-numeric:tabular-nums}.fmdtiles span{font-size:13px;color:var(--muted)}
+.fmdprob{margin:4px 0;padding-left:18px;color:var(--warn)}
+.fmtwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;margin:0 -4px;padding:0 4px}
+.fmtwrap table{min-width:520px}
+.fmvtab td:nth-child(n+3),.fmvtab th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+.fmvtab tr.fmout td{background:var(--accent-soft,rgba(165,180,252,.15))}
+.fmvr{max-width:420px}
+.fmaccbtns{flex-wrap:wrap;margin-top:10px}
+.fmprof,.fmstory,.fmfollow{display:grid;gap:6px}
+.fmfld{display:grid;gap:4px;font-weight:600;margin-top:6px}
+.fmfld input,.fmfld textarea,.fmfld select{width:100%;box-sizing:border-box;min-height:44px;font:inherit;font-weight:400}
+.fmfld input:disabled,.fmfld textarea:disabled{opacity:.45;cursor:not-allowed}
+.fmat{display:flex;align-items:center;gap:4px}.fmat input{flex:1;min-width:0}
+.fmlock{margin:0;font-size:13px;color:var(--warn)}
+.fmpfph{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.fmpfimg{width:72px;height:72px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--glass-2,rgba(127,127,127,.12));font-size:13px;color:var(--muted);flex:none}
+.fmpfimg img{width:100%;height:100%;object-fit:cover}
+.fmfile{display:inline-flex;align-items:center;position:relative;overflow:hidden}
+.fmfile input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.fmswitch{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:8px 0}
+.fmswitch input{width:22px;height:22px;flex:none;margin-top:2px}
+.fmswitch span{display:grid;gap:2px}
+.fmfq{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.fmfq li{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-radius:10px;background:var(--glass-2,rgba(127,127,127,.08))}
+.fmpfls{display:grid;gap:2px;margin-top:4px}.fmpfl{font-size:13px}.fmpfl.pf-failed{color:var(--bad)}.fmpfl.pf-applied{color:var(--ok)}.fmpfl.pf-replaced{opacity:.6}
+.fmcapl{display:inline-block;font-weight:600;color:var(--muted);margin-right:4px}
+.fmopts{margin:4px 0 0}
+.fmoptform{display:grid;gap:6px;margin-top:6px}
+.fmsrow{border-left:3px solid transparent}
+.fmsrow.g-scheduled{border-left-color:var(--g-scheduled)}.fmsrow.g-running{border-left-color:var(--g-running)}.fmsrow.g-posted{border-left-color:var(--g-posted)}.fmsrow.g-failed{border-left-color:var(--g-failed)}.fmsrow.g-cancelled{border-left-color:var(--g-cancelled)}
+.fmfilter{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.fmfchip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:999px;border:.5px solid var(--glass-line,rgba(127,127,127,.3));background:transparent;color:inherit;font:600 14px var(--sans,sans-serif);cursor:pointer}
+.fmfchip i,.fmcit i,.fmmdots i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--g-scheduled);flex:none}
+.fmfchip[aria-pressed="false"]{opacity:.45;text-decoration:line-through}
+.g-scheduled i,i.g-scheduled{background:var(--g-scheduled)}.g-running i,i.g-running{background:var(--g-running)}.g-posted i,i.g-posted{background:var(--g-posted)}.g-failed i,i.g-failed{background:var(--g-failed)}.g-cancelled i,i.g-cancelled{background:var(--g-cancelled)}
+.fmcalnav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}.fmcalnav .copybtn{min-width:44px;padding:0 12px}.fmcalnav b{margin-left:4px}
+.fmcit{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;width:100%;min-height:44px;margin:0 0 4px;padding:4px 6px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:.85em;text-align:left;cursor:pointer}
+.fmcit small{flex-basis:100%;opacity:.7}
+.fmtoday{box-shadow:inset 0 0 0 1.5px var(--accent,#A5B4FC)}
+.fmmonth{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.fmmhead{display:contents}.fmmhead span{font-size:13px;text-align:center;color:var(--muted)}
+.fmmday{display:grid;align-content:start;gap:4px;min-height:64px;min-width:0;padding:6px 4px;border:0;border-radius:10px;background:var(--s1,rgba(127,127,127,.08));color:inherit;font:inherit;cursor:pointer;text-align:left}
+.fmmday b{font-size:13px}.fmmday.fmout2{opacity:.4}
+.fmmdots{display:flex;flex-wrap:wrap;gap:3px}.fmmdots i{width:auto;min-width:9px;height:auto;min-height:9px;padding:0 3px;border-radius:999px;font:700 13px/14px var(--sans,sans-serif);font-style:normal;color:#0b0d12;box-sizing:border-box}
+.fmautowrap{display:grid;gap:6px}
+.fmautoopt summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted)}
+@media(max-width:600px){
+  .fmacards{grid-template-columns:minmax(0,1fr)}
+  .fmweek{grid-template-columns:minmax(0,1fr)}
+  .fmseg{overflow-x:auto;max-width:100%}.fmseg button{flex:1 0 auto;white-space:nowrap}
+  .fmrow{padding-left:10px}.fmrow > label{flex:1 1 100%}
+  .fmpace label{flex-wrap:wrap}
+  .fmfarm select,.fmfarm input[type="time"],.fmfarm input[type="text"],.fmfarm input[type="url"],.fmfarm input[type="number"]{min-height:44px;max-width:100%}
+  .fmchipx{min-width:44px;min-height:44px}
+  .fmsacts,.fmaccbtns{display:flex;flex-wrap:wrap;gap:6px}.fmsacts .copybtn,.fmsacts .edok,.fmaccbtns .copybtn{flex:1 1 auto}
+  .fmmday{min-height:52px;padding:4px 2px}.fmmdots i{font-size:0;min-width:8px;min-height:8px;padding:0}
+  .fmshots img{height:80px}
+  .fmmove{flex-direction:column;align-items:stretch}.fmmove label{display:grid;gap:4px}
+}
 /* Mac mini log (8 Dec 2026, js/hq-edits.js): a fold under Film downloads */
 #workspace .fmmc{margin-top:12px}
 #workspace .fmmcfold > summary{min-height:52px}
@@ -3891,20 +3958,20 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-motion.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-numbers.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-chart.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-growth.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-look.js?v=66f4793f00b8" defer></script>
-<script src="js/hq.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-staff.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-phone.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-shell.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-workspaces.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-edits.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-app.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-cmd.js?v=66f4793f00b8" defer></script>
-<script src="js/hq-pages.js?v=66f4793f00b8" defer></script>
+<script src="js/hq-lib.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-motion.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-numbers.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-chart.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-growth.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-look.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-staff.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-phone.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-shell.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-workspaces.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-edits.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-app.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-cmd.js?v=7d9f49af0e13" defer></script>
+<script src="js/hq-pages.js?v=7d9f49af0e13" defer></script>
 </body>
 </html>

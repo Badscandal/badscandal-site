@@ -2159,14 +2159,19 @@
   var FS_TABS = [["scheduled", "Scheduled"], ["posted", "Posted"], ["failed", "Failed"], ["cancelled", "Cancelled"]];
   var FS_OF = { needs_caption: "scheduled", scheduled: "scheduled", in_progress: "scheduled", being_fixed: "scheduled", posted: "posted", verified: "posted", not_visible: "failed", failed: "failed", cancelled: "cancelled", skipped: "cancelled" };
   var FS_WORD = { needs_caption: "Writing caption", scheduled: "Scheduled", in_progress: "Posting now", being_fixed: "Checking", posted: "Posted", verified: "Verified", not_visible: "Not visible", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped" };
-  var FK_WORD = { warm: "Warming", post: "Post", health: "Health check", stats: "Reading numbers", verify: "Checking it's live" };
-  var FA_WORD = { warming: "Warming up", posting: "Posting", paused: "Paused", restricted: "Restricted", signed_out: "Signed out", wrong_account: "Wrong account", needs_setup: "Being set up" };
-  var FA_TONE = { warming: "s-warn", posting: "s-ok", paused: "s-warn", restricted: "s-bad", signed_out: "s-bad", wrong_account: "s-bad", needs_setup: "" };
+  var FK_WORD = { warm: "Warming", post: "Post", health: "Health check", stats: "Reading numbers", verify: "Checking it's live", story: "Story", profile: "Profile change", follow: "Follow", archive: "Archive", "delete": "Delete" };
+  var FA_WORD = { warming: "Warming up", posting: "Posting", paused: "Paused", restricted: "Restricted", signed_out: "Signed out", wrong_account: "Wrong account", needs_setup: "Being set up", banned: "Banned", track_only: "Track only" };
+  var FA_TONE = { warming: "s-warn", posting: "s-ok", paused: "s-warn", restricted: "s-bad", signed_out: "s-bad", wrong_account: "s-bad", needs_setup: "", banned: "s-bad", track_only: "" };
+  /* Pamba round 2 (8 Dec 2026): the calendar's status filter, one colour per status group */
+  var FS_GROUPS = [["scheduled", "Scheduled"], ["running", "In progress"], ["posted", "Posted"], ["failed", "Failed"], ["cancelled", "Cancelled"]];
+  var FS_GRP = { needs_caption: "scheduled", scheduled: "scheduled", in_progress: "running", being_fixed: "running", posted: "posted", verified: "posted", not_visible: "failed", failed: "failed", cancelled: "cancelled", skipped: "cancelled" };
+  var PL_WORD = { tiktok: "TikTok", instagram: "Instagram" };
   function fz() { return (state.farm && state.farm.timezone) || "America/Sao_Paulo"; }
   function fTime(ms) { try { return new Intl.DateTimeFormat("en-GB", { timeZone: fz(), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms)); } catch (e) { return hm(ms); } }
   function fDay(ms) { try { return new Intl.DateTimeFormat("en-CA", { timeZone: fz(), year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms)); } catch (e) { return new Date(ms).toISOString().slice(0, 10); } }
   function fNum(n) { n = Number(n) || 0; return n >= 1e6 ? (Math.round(n / 1e5) / 10) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : n >= 1e3 ? (Math.round(n / 100) / 10) + "K" : String(n); }
   function fAcc(id) { var a = state.farm && (state.farm.accounts || []).filter(function (x) { return x.id === id; })[0]; return a ? a.label : id; }
+  function platOf(r) { return r.platform || String(r.account || "").split(":")[0]; }
   function loadFarm() {
     return once("farm/overview").then(function (res) {
       if (res && res.s === 200 && res.j) state.farm = res.j;
@@ -2199,26 +2204,137 @@
     var warm = a.status === "warming" || a.status === "needs_setup";
     return '<button type="button" class="wscard fmacard" data-fmacc="' + esc(a.id) + '"><span class="fmacth"><b>' + esc(a.label) + '</b><span class="fmpill ' + (FA_TONE[a.status] || "") + '">' + esc(FA_WORD[a.status] || a.status) + "</span></span>" +
       '<span class="dmeta">' + esc(a.pageName || "No group") + " · run by the iPhone farm" + (a.phone ? "" : " · no phone yet") + "</span>" +
-      '<span class="dmeta">' + (warm ? "Warm-up day " + esc(a.warmDay || 0) + " of " + esc(a.warmDaysNeeded || 7) : "Posting day " + esc((a.postDay || 0) + 1)) +
+      (a.autoPaused ? '<span class="dmeta fmwarnline">Posting paused by itself until this is fixed.</span>' : "") +
+      '<span class="dmeta">' + (a.trackOnly ? "Track only: numbers and health checks, nothing posted" : warm ? "Warm-up day " + esc(a.warmDay || 0) + " of " + esc(a.warmDaysNeeded || 7) : "Posting day " + esc((a.postDay || 0) + 1)) +
       (a.nextSession ? " · next session " + esc(fTime(a.nextSession)) : "") + " · " + esc(a.scheduled) + " scheduled · " + esc(a.posted) + " posted</span>" +
+      '<span class="dmeta">' + (a.followers != null ? esc(fNum(a.followers)) + " followers" : "Followers not read yet") + (a.lastPost ? " · last post " + esc(dayWord(fDay(a.lastPost))) : "") + "</span>" +
       (a.totals && a.totals.posts ? '<span class="dmeta">' + esc(fNum(a.totals.views)) + " views · " + esc(fNum(a.totals.likes)) + " likes on " + esc(a.totals.posts) + " posts</span>" : "") +
       (a.health ? '<span class="dmeta">Health ' + esc(fTime(a.health.at)) + ": " + esc(a.health.text || a.health.status) + "</span>" : "") + "</button>";
+  }
+  /* Pamba round 2: yesterday on the farm (the same words as the 09:00 push) */
+  function dailyHtml(d) {
+    if (!d) return "";
+    var bits = [[d.sessions, "sessions", d.sessionsOk !== d.sessions ? d.sessionsOk + " went fine" : ""], [d.posts, "posts", ""], [d.views == null ? "—" : "+" + fNum(d.views), "views", d.views == null ? "not known yet" : ""]];
+    if (d.stories) bits.push([d.stories, "stories", ""]);
+    return '<section class="wscard fmdaily" aria-label="Yesterday"><h2 class="t-lbl">Yesterday · ' + esc(dayWord(d.day)) + '</h2><div class="fmdtiles">' + bits.map(function (b) {
+      return '<p><b>' + esc(b[0]) + "</b><span>" + esc(b[1]) + (b[2] ? " · " + esc(b[2]) : "") + "</span></p>";
+    }).join("") + "</div>" + (d.problems && d.problems.length ? '<ul class="fmdprob">' + d.problems.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + (d.more ? "<li>…and " + esc(d.more) + " more</li>" : "") + "</ul>" : '<p class="dmeta">No problems.</p>') +
+      '<p class="dmeta edsmall">This goes to your phone once a day at 09:00 Irish time.</p></section>';
+  }
+  /* Pamba round 2: every farm post with its numbers, a date range, the outlier marked */
+  var VR = [["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["all", "All"]];
+  function videosOf(rows, range, now) {
+    var from = range === "all" ? 0 : now - Number(range) * 86400000;
+    return rows.filter(function (r) { return r.kind === "post" && r.hq && (r.status === "posted" || r.status === "verified" || r.removed) && (r.postedAt || r.at) >= from; })
+      .sort(function (a, b) { return (b.postedAt || b.at) - (a.postedAt || a.at); });
+  }
+  function outlierOf(vids) {
+    var v = vids.filter(function (r) { return r.stats && r.stats.views != null; }).map(function (r) { return Number(r.stats.views) || 0; }).sort(function (a, b) { return a - b; });
+    if (v.length < 3) return null;
+    var med = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2, top = v[v.length - 1];
+    if (!(top >= 2 * med && top > 0)) return null;
+    var hit = vids.filter(function (r) { return r.stats && Number(r.stats.views) === top; })[0];
+    return hit ? { id: hit.id, x: med ? Math.round(top / med * 10) / 10 : 0 } : null;
+  }
+  function videosHtml(f) {
+    var range = state.fvRange || "30", vids = videosOf(f.schedule || [], range, f.now || Date.now()), out = outlierOf(vids);
+    var seg = '<div class="fmseg fmvr" role="tablist" aria-label="Date range">' + VR.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (x[0] === range) + '" data-fmvr="' + x[0] + '">' + esc(x[1]) + "</button>"; }).join("") + "</div>";
+    var h = '<section class="wscard fmvideos" aria-label="All videos"><h2 class="t-lbl">All videos</h2>' + seg;
+    if (!vids.length) return h + '<p class="dmeta">No farm post in this range yet.</p></section>';
+    var tot = { views: 0, likes: 0, comments: 0, shares: 0, saves: 0 };
+    vids.forEach(function (r) { var s = r.stats || {}; for (var k in tot) tot[k] += Number(s[k]) || 0; });
+    h += '<p class="dmeta">' + esc(vids.length) + (vids.length === 1 ? " video" : " videos") + " · " + esc(fNum(tot.views)) + " views · " + esc(fNum(tot.likes)) + " likes" + (out ? " · the outlier has " + esc(out.x) + "× the usual views" : "") + "</p>";
+    h += '<div class="fmtwrap"><table class="fmstats fmvtab"><thead><tr><th>Posted</th><th>Account</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Saves</th></tr></thead><tbody>' + vids.map(function (r) {
+      var s = r.stats || {}, isOut = out && out.id === r.id, when = r.postedAt || r.at;
+      var c = function (k) { return "<td>" + (s[k] == null ? "—" : esc(fNum(s[k]))) + "</td>"; };
+      return '<tr class="' + (isOut ? "fmout" : "") + '"><td>' + (r.postUrl ? '<a href="' + esc(r.postUrl) + '" target="_blank" rel="noopener">' + esc(dayWord(fDay(when))) + "</a>" : esc(dayWord(fDay(when)))) +
+        (isOut ? ' <span class="fmpill s-acc">Outlier</span>' : "") + (r.removed ? ' <span class="fmpill">' + (r.removed === "archive" ? "Archived" : "Deleted") + "</span>" : "") + "</td><td>" + esc(fAcc(r.account)) + "</td>" + c("views") + c("likes") + c("comments") + c("shares") + c("saves") + "</tr>";
+    }).join("") + "</tbody></table></div></section>";
+    return h;
   }
   function farmAccountsHtml(f) {
     if (state.facc) return accountPageHtml(state.faccData);
     var acc = f.accounts || [];
-    return farmLight(f) + needsHtml(f) + farmMsgHtml() + (acc.length ? '<div class="fmacards">' + acc.map(accCard).join("") + "</div>" : '<div class="wscard"><p>No account is on the farm yet.</p></div>') +
-      '<p class="ednote edsmall">YouTube stays with Laura. The farm never runs @badscandal or @badscandalfanedits.</p>';
+    return farmLight(f) + needsHtml(f) + farmMsgHtml() + dailyHtml(f.daily) + (acc.length ? '<div class="fmacards">' + acc.map(accCard).join("") + "</div>" : '<div class="wscard"><p>No account is on the farm yet.</p></div>') +
+      videosHtml(f) + '<p class="ednote edsmall">YouTube stays with Laura. The farm never runs @badscandal or @badscandalfanedits.</p>';
   }
   function chip(t, on) { return '<span class="fmchip">' + esc(t) + (on ? ' <button type="button" class="fmchipx" aria-label="Remove ' + esc(t) + '" data-fmterm="' + esc(t) + '">×</button>' : "") + "</span>"; }
   function wsel(name, v, lo, hi) { return sel(name, v, lo, hi).replace('data-fmset="', 'data-fmwset="'); }
   function sel(name, v, lo, hi) { var h = '<select data-fmset="' + name + '">'; for (var i = lo; i <= hi; i++) h += '<option value="' + i + '"' + (i === v ? " selected" : "") + ">" + i + "</option>"; return h + "</select>"; }
+  /* ---- Pamba round 2: Edit profile (done on the phone, in the real app) ---- */
+  var PF_WORD = { name: "Name", username: "Username", bio: "Bio", link: "Link", photo: "Picture" };
+  function lockNote(r) { return r && !r.open ? '<p class="fmlock">' + esc(r.why || "Locked for now.") + "</p>" : r && r.pending ? '<p class="fmlock">A change is waiting for the phone.</p>' : ""; }
+  function profileHtml(d) {
+    var a = d.account, p = d.profile || { current: {}, rules: {}, limits: {} }, c = p.current || {}, ru = p.rules || {}, li = p.limits || {}, dr = state.fDraft || {}, tt = a.platform === "tiktok";
+    var v = function (k) { return dr[k] != null ? dr[k] : c[k] != null ? c[k] : ""; };
+    var dis = function (k) { return ru[k] && !ru[k].open ? " disabled" : ""; };
+    var ph = state.fPhoto && state.fPhoto.account === a.id ? state.fPhoto : null;
+    var busy = state.fBusy === "profile";
+    var h = '<form class="wscard fmprof" data-fmprofform="1" aria-label="Edit profile"><h2 class="t-lbl">Edit profile</h2><p class="dmeta">Done on the phone, in the real ' + esc(PL_WORD[a.platform] || "") + " app, about 2 minutes after it picks it up. Only what you change is sent.</p>";
+    h += '<div class="fmpfph"><span class="fmpfimg">' + (ph ? '<img alt="New picture" src="' + esc(ph.preview) + '">' : c.photo ? '<img alt="Current picture" src="' + esc(api("farm/photo/" + c.photo)) + '">' : "<i>No picture yet</i>") + "</span>" +
+      '<label class="copybtn fmfile">' + (ph ? "Pick another picture" : "Upload a picture") + '<input type="file" accept="image/jpeg,image/png" data-fmphoto="1"' + dis("photo") + "></label>" + (state.fUp && state.fUp.kind === "photo" ? '<span class="dmeta">' + esc(state.fUp.text) + "</span>" : "") + "</div>" + lockNote(ru.photo);
+    h += '<label class="fmfld">Name<input type="text" id="fmPfName" data-fmpf="name" maxlength="' + esc(li.name || 30) + '" value="' + esc(v("name")) + '"' + dis("name") + "></label>" + lockNote(ru.name) + '<p class="dmeta edsmall">Changes once every 7 days.</p>';
+    h += '<label class="fmfld">Username<span class="fmat">@<input type="text" id="fmPfUser" data-fmpf="username" maxlength="' + (tt ? 24 : 30) + '" autocapitalize="off" autocorrect="off" spellcheck="false" value="' + esc(v("username")) + '"' + dis("username") + "></span></label>" + lockNote(ru.username) + '<p class="dmeta edsmall">Changes once every 30 days. The account stays the same account in HQ.</p>';
+    var bio = String(v("bio") || ""), max = li.bio || (tt ? 160 : 150);
+    h += '<label class="fmfld">Bio <small class="dmeta" id="fmPfBioN">' + esc(Array.from(bio).length) + "/" + esc(max) + '</small><textarea id="fmPfBio" data-fmpf="bio" rows="3" maxlength="' + esc(max) + '"' + dis("bio") + ">" + esc(bio) + "</textarea></label>" + lockNote(ru.bio);
+    h += '<label class="fmfld">Link<input type="url" id="fmPfLink" data-fmpf="link" maxlength="200" placeholder="https://badscandal.com" value="' + esc(v("link")) + '"' + dis("link") + "></label>" + lockNote(ru.link) +
+      '<p class="dmeta edsmall">' + (tt ? "TikTok shows a link from 1,000 followers, and only once the account is 7 days on the farm." : "Instagram allows a link once the account is 7 days on the farm.") + "</p>";
+    var sw = a.switches || {}, swv = function (k) { return state.fSw && state.fSw[k] != null ? state.fSw[k] : !!sw[k]; };
+    if (tt) h += '<label class="fmswitch"><input type="checkbox" data-fmsw="blockAiComments"' + (swv("blockAiComments") ? " checked" : "") + "> <span><b>Block AI comments</b><small class=\"dmeta\">TikTok's own filter, set on the phone (up to 20 minutes).</small></span></label>";
+    h += '<label class="fmswitch"><input type="checkbox" data-fmsw="autoAppeal"' + (swv("autoAppeal") ? " checked" : "") + "> <span><b>Auto-appeal restrictions</b><small class=\"dmeta\">The daily health check appeals each restriction it finds, once.</small></span></label>";
+    h += '<div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + ">Save</button><button type=\"button\" class=\"copybtn\" data-fmpanel=\"\">Close</button></div>";
+    if (state.fErr && state.fErr.id === "profile") h += '<p class="ednote edwarn">' + esc(state.fErr.text) + "</p>";
+    return h + "</form>";
+  }
+  /* ---- Pamba round 2: Post a story (one picture or video up to 60 s, now or later) ---- */
+  function storyHtml(d) {
+    var a = d.account, up = state.fUp && state.fUp.kind === "story" ? state.fUp : null, f = state.fStory && state.fStory.account === a.id ? state.fStory : null;
+    var when = state.fStoryWhen || "now", today = fDay(Date.now()), opts = "";
+    for (var i = 0; i < 14; i++) { var dd = dayShift(today, i); opts += '<option value="' + dd + '">' + esc(dayWord(dd)) + "</option>"; }
+    var h = '<form class="wscard fmstory" data-fmstoryform="1" aria-label="Post a story"><h2 class="t-lbl">Post a story</h2><p class="dmeta">One picture or one video up to 60 seconds. Everyone can see it for 24 hours. ' + (a.platform === "tiktok" ? "TikTok stories take no link, song or highlight." : "") + "</p>";
+    h += '<label class="copybtn fmfile">' + (f ? "Pick another file" : "Pick a picture or video") + '<input type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" data-fmstoryfile="1"></label>';
+    if (f) h += '<p class="dmeta">' + esc(f.name) + " · " + esc(dlBytes(f.size)) + (f.seconds ? " · " + esc(Math.round(f.seconds)) + " s" : "") + "</p>";
+    if (up) h += '<p class="dmeta" role="status">' + esc(up.text) + "</p>";
+    h += '<div class="fmseg" role="radiogroup" aria-label="When"><button type="button" role="radio" aria-checked="' + (when === "now") + '" aria-selected="' + (when === "now") + '" data-fmstorywhen="now">Now</button><button type="button" role="radio" aria-checked="' + (when === "later") + '" aria-selected="' + (when === "later") + '" data-fmstorywhen="later">Later</button></div>';
+    if (when === "later") h += '<div class="fmmove"><label>Day <select id="fmStDay">' + opts + '</select></label><label>Time <input type="time" id="fmStTime" value="19:00"></label></div><p class="dmeta edsmall">Irish time. Nothing goes out after 23:40.</p>';
+    h += '<div class="edacts"><button type="submit" class="edok"' + (!f || state.fBusy === "story" ? " disabled" : "") + ">" + (when === "now" ? "Post story" : "Schedule story") + '</button><button type="button" class="copybtn" data-fmpanel="">Close</button></div>';
+    if (state.fErr && state.fErr.id === "story") h += '<p class="ednote edwarn">' + esc(state.fErr.text) + "</p>";
+    return h + "</form>";
+  }
+  /* ---- Pamba round 2: the follow list (1 a day, from warm-up day 8) ---- */
+  var FW_WORD = { waiting: "Waiting", done: "Followed", failed: "Failed" };
+  function followHtml(d) {
+    var a = d.account, fo = d.follow || { items: [] }, its = fo.items || [];
+    var h = '<section class="wscard fmfollow" aria-label="Follow list"><h2 class="t-lbl">Follow list</h2><p class="dmeta">The phone follows at most one account a day, at a different time each day, and only from warm-up day 8' +
+      (fo.started ? "." : " (from " + esc(dayWord(fo.startsDay)) + ").") + " It never taps an account it already follows.</p>";
+    if (a.trackOnly) return h + '<p class="ednote">Track only: this account follows nobody.</p></section>';
+    h += '<form data-fmfollowform="1"><label class="fmfld">One @username or profile link per line (up to 50)<textarea id="fmFollowIn" rows="4" autocapitalize="off" spellcheck="false" placeholder="@movie_edits_page">' +
+      esc(its.filter(function (x) { return x.status === "waiting"; }).map(function (x) { return "@" + x.handle; }).join("\n")) + '</textarea></label><div class="edacts"><button type="submit" class="edok"' + (state.fBusy === "follow" ? " disabled" : "") + '>Save the list</button><button type="button" class="copybtn" data-fmpanel="">Close</button></div></form>';
+    if (state.fErr && state.fErr.id === "follow") h += '<p class="ednote edwarn">' + esc(state.fErr.text) + "</p>";
+    if (its.length) h += '<p class="dmeta">' + esc(fo.waiting || 0) + " waiting · " + esc(fo.done || 0) + " followed · " + esc(fo.failed || 0) + ' failed</p><ol class="fmfq">' + its.map(function (x) {
+      return '<li class="fq-' + esc(x.status) + '"><b>@' + esc(x.handle) + '</b> <span class="fmpill ' + (x.status === "done" ? "s-ok" : x.status === "failed" ? "s-bad" : "") + '">' + esc(FW_WORD[x.status] || x.status) + "</span>" +
+        (x.at ? ' <small class="dmeta">' + esc(dayWord(fDay(x.at))) + "</small>" : "") + (x.why ? '<small class="dmeta"> ' + esc(x.why) + "</small>" : "") + "</li>";
+    }).join("") + "</ol>";
+    return h + "</section>";
+  }
   function accountPageHtml(d) {
     var back = '<button type="button" class="fm-text" data-fmaccback="1">‹ All farm accounts</button>';
     if (!d) return back + '<p class="dmeta">Opening the account…</p>';
     if (d.error) return back + '<p class="ednote edwarn">' + esc(d.error) + "</p>";
-    var a = d.account, w = a.warming || {}, p = a.posting || {}, warm = a.status === "warming" || a.status === "needs_setup";
-    var h = back + '<section class="wscard fmaccpage"><h2>' + esc(a.label) + "</h2><p class=\"dmeta\">" + esc(a.pageName || "No group") + " · TikTok and Instagram run by the iPhone farm · YouTube stays with Laura</p>" + farmMsgHtml();
+    var a = d.account, w = a.warming || {}, p = a.posting || {}, warm = a.status === "warming" || a.status === "needs_setup", ap = w.aroundPosts || { on: false, minutes: 5 }, panel = state.fPanel || "";
+    var h = back + '<section class="wscard fmaccpage"><div class="fmacth"><h2>' + esc(a.label) + '</h2><span class="fmpill ' + (FA_TONE[a.status] || "") + '">' + esc(FA_WORD[a.status] || a.status) + "</span></div><p class=\"dmeta\">" + esc(a.pageName || "No group") + " · TikTok and Instagram run by the iPhone farm · YouTube stays with Laura</p>" + farmMsgHtml();
+    if (a.needs) h += '<p class="ednote edwarn" role="alert">' + esc(a.needs) + "</p>";
+    h += '<p class="dmeta">' + (a.followers != null ? esc(fNum(a.followers)) + " followers" + (a.followersAt ? " (read " + esc(mcAgo(a.followersAt, Date.now())) + ")" : "") : "Followers not read yet") + " · " + esc(a.daysOnFarm || 0) + (a.daysOnFarm === 1 ? " day" : " days") + " on the farm</p>";
+    /* the three things done on the phone (Pamba's account page buttons) */
+    h += '<div class="edacts fmaccbtns">' + [["profile", "Edit profile"], ["story", "Post a story"], ["follow", "Follow list"]].map(function (x) {
+      return '<button type="button" class="copybtn" data-fmpanel="' + (panel === x[0] ? "" : x[0]) + '" aria-expanded="' + (panel === x[0]) + '">' + esc(x[1]) + "</button>";
+    }).join("") + "</div></section>";
+    if (panel === "profile") h += profileHtml(d);
+    if (panel === "story") h += storyHtml(d);
+    if (panel === "follow") h += followHtml(d);
+    h += '<section class="wscard"><h2 class="t-lbl">Warming and posting</h2>';
+    h += '<div class="fmrow"><span><b>Track only</b> <span class="fmpill ' + (a.trackOnly ? "s-warn" : "") + '">' + (a.trackOnly ? "On" : "Off") + '</span><small class="dmeta"> Numbers and health checks only: no warming, no posting.</small></span>' +
+      '<button type="button" class="copybtn" data-fmtrack="' + (a.trackOnly ? "off" : "on") + '">' + (a.trackOnly ? "Turn track only off" : "Turn track only on") + "</button></div>";
     h += '<div class="fmrow"><span><b>Warming</b> <span class="fmpill ' + (w.on ? "s-ok" : "") + '">' + (w.on ? "On" : "Off") + "</span>" +
       (warm ? " · day " + esc(a.warmDay || 0) + " of " + esc(w.daysNeeded) : " · done") + (a.nextSession ? " · next session " + esc(fTime(a.nextSession)) : "") + "</span>" +
       '<button type="button" class="copybtn" data-fmwarm="' + (w.on ? "off" : "on") + '">' + (w.on ? "Turn warming off" : "Turn warming on") + "</button></div>";
@@ -2226,24 +2342,39 @@
     h += '<div class="fmrow fmpace"><b>Warm-up</b><label>Days before posting ' + wsel("daysNeeded", w.daysNeeded, 0, 14) + "</label>" +
       (warm ? '<button type="button" class="copybtn" data-fmwarmed="1">Already warmed: start posting</button>' : "") + "</div>";
     h += '<p class="dmeta">' + esc(w.sessionsPerDay) + " sessions a day, " + esc(w.minMinutes) + "–" + esc(w.maxMinutes) + " minutes each. Likes from day " + esc(w.likesFromDay) + ". Follows " + (w.followOn ? "on" : "off") + ".</p>";
+    /* Pamba round 2: "extra scrolling around posts" */
+    var mins = ""; for (var mi = 1; mi <= 15; mi++) mins += '<option value="' + mi + '"' + (mi === ap.minutes ? " selected" : "") + ">" + mi + "</option>";
+    h += '<div class="fmrow"><span><b>Extra scrolling around posts</b> <span class="fmpill ' + (ap.on ? "s-ok" : "") + '">' + (ap.on ? "On" : "Off") + '</span><small class="dmeta"> Scrolls the feed before and after each post, like a person.</small></span>' +
+      '<label>Minutes <select data-fmaround="1">' + mins + "</select></label>" +
+      '<button type="button" class="copybtn" data-fmaroundon="' + (ap.on ? "off" : "on") + '">' + (ap.on ? "Turn off" : "Turn on") + "</button></div>";
     h += '<div class="fmrow"><span><b>Search while warming</b></span><button type="button" class="copybtn" data-fmsearch="' + (w.searchOn ? "off" : "on") + '">' + (w.searchOn ? "On · turn off" : "Off · turn on") + "</button></div>";
     h += '<p class="fmchips">' + (w.searchTerms || []).map(function (t) { return chip(t, true); }).join("") + '</p><form class="fmaddterm" data-fmaddterm="1"><input type="text" maxlength="40" placeholder="Add a search term" aria-label="Add a search term" id="fmTermIn"><button type="submit" class="copybtn">Add</button></form>';
     h += '<div class="fmrow fmpace"><b>How often</b><label>One post every ' + sel("everyDays", p.everyDays || 1, 1, 14) + " days</label></div>";
     h += '<div class="fmrow fmpace"><b>Posts a day</b><label>First 10 days ' + sel("perDayFirst10", p.perDayFirst10, 0, 3) + "</label><label>After " + sel("perDayAfter", p.perDayAfter, 0, 4) + "</label><label>Never more than " + sel("maxPerDay", p.maxPerDay, 1, 4) + "</label></div>";
     h += '<p class="ednote edsmall">A new account warms for its first week (no likes or saves on days 1 and 2), then posts once a week. Set 1 day for the per-day pace. Each post goes out at a random minute inside the posting windows, 30 minutes apart on one phone, never after 23:40, Irish time.</p>';
-    h += '<div class="fmrow"><span><b>Posting</b> ' + (a.paused ? '<span class="fmpill s-warn">Paused</span>' : '<span class="fmpill s-ok">On</span>') + "</span>" +
+    h += '<div class="fmrow"><span><b>Posting</b> ' + (a.paused ? '<span class="fmpill s-warn">Paused</span>' : a.autoPaused ? '<span class="fmpill s-bad">Paused by itself</span>' : '<span class="fmpill s-ok">On</span>') + "</span>" +
       '<button type="button" class="copybtn" data-fmpause="' + (a.paused ? "resume" : "pause") + '">' + (a.paused ? "Resume this account" : "Pause this account") + "</button></div>";
     if (a.health) h += '<p class="dmeta">Health check ' + esc(fTime(a.health.at)) + ": " + esc(a.health.text || a.health.status) + "</p>";
     h += "</section>";
     /* its posts' numbers */
     var posts = (d.posts || []).filter(function (x) { return x.stats; });
-    if (posts.length) h += '<section class="wscard"><h2 class="t-lbl">Post numbers</h2><table class="fmstats"><thead><tr><th>Post</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Saves</th><th>Still watching at the end</th></tr></thead><tbody>' + posts.map(function (x) {
+    if (posts.length) h += '<section class="wscard"><h2 class="t-lbl">Post numbers</h2><div class="fmtwrap"><table class="fmstats"><thead><tr><th>Post</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Saves</th><th>Still watching at the end</th></tr></thead><tbody>' + posts.map(function (x) {
       var s = x.stats;
       return "<tr><td>" + (x.postUrl ? '<a href="' + esc(x.postUrl) + '" target="_blank" rel="noopener">' + esc(x.day || "") + "</a>" : esc(x.day || "")) + (x.verified === "verified" ? ' <span class="fmpill s-ok">Verified</span>' : "") + "</td><td>" + esc(fNum(s.views)) + "</td><td>" + esc(fNum(s.likes)) + "</td><td>" + esc(fNum(s.comments)) + "</td><td>" + esc(fNum(s.shares)) + "</td><td>" + esc(fNum(s.saves)) + "</td><td>" + (s.retentionEnd != null ? esc(s.retentionEnd) + "%" : "—") + "</td></tr>";
-    }).join("") + "</tbody></table></section>";
+    }).join("") + "</tbody></table></div></section>";
     h += '<section class="wscard"><h2 class="t-lbl">Schedule</h2>' + scheduleListHtml(d.schedule || [], true) + "</section>";
     h += '<section class="wscard"><h2 class="t-lbl">Activity</h2>' + activityHtml(d.activity || []) + "</section>";
     return h;
+  }
+  var FST_WORD = { requested: "asked for", applied: "applied on the phone", failed: "failed", replaced: "replaced by a newer change" };
+  function profileLines(x) {
+    var f = x.fields || {}, out = [];
+    Object.keys(f).forEach(function (k) {
+      var v = f[k] || {}, ba = k === "photo" ? "new picture" : (v.before != null && v.before !== "" ? "“" + v.before + "” → " : "") + (v.after != null ? "“" + (v.after === "" ? "(empty)" : v.after) + "”" : "");
+      out.push('<span class="fmpfl pf-' + esc(v.status || "") + '">' + esc(PF_WORD[k] || k) + (ba ? ": " + esc(ba) : "") + " · " + esc(FST_WORD[v.status] || v.status || "") + (v.why ? " (" + esc(v.why) + ")" : "") + "</span>");
+    });
+    if (x.switches) Object.keys(x.switches).forEach(function (k) { out.push('<span class="fmpfl">' + esc(k === "blockAiComments" ? "Block AI comments" : "Auto-appeal restrictions") + ": " + (x.switches[k] ? "on" : "off") + "</span>"); });
+    return out.join("");
   }
   function activityHtml(items) {
     if (!items.length) return '<p class="dmeta">Nothing yet. The phone\'s sessions, posts and health checks show here.</p>';
@@ -2254,40 +2385,82 @@
         var s = x.summary, bits = [];
         if (x.durationSec) bits.push(Math.round(x.durationSec / 60) + " min");
         if (s) { bits.push(s.videos + " videos"); if (s.likes) bits.push(s.likes + " likes"); if (s.saves) bits.push(s.saves + " saves"); if (s.follows) bits.push(s.follows + " follows"); if (s.searches && s.searches.length) bits.push("searched " + s.searches.join(", ")); }
-        var kind = { warming: "Warming session", post: "Post", health: "Health check", verify: "Checked it's live", stats: "Read the numbers", note: "Note" }[x.kind] || x.kind;
-        return '<li class="lv-' + (x.status === "failed" ? "red" : x.status === "partial" ? "yellow" : "ok") + '"><i></i><time>' + esc(fTime(x.at)) + "</time> <b>" + esc(kind) + "</b>" + (bits.length ? " · " + esc(bits.join(" · ")) : "") +
-          (x.text ? '<span class="dmeta"> ' + esc(x.text) + "</span>" : "") +
+        if (x.kind === "follow" && x.handle) bits.push("@" + x.handle);
+        if (x.followers != null) bits.push(fNum(x.followers) + " followers");
+        var kind = x.source === "hq" ? "Profile change asked for" : { warming: "Warming session", post: "Post", health: "Health check", verify: "Checked it's live", stats: "Read the numbers", note: "Note", profile: "Profile updated", story: "Story", follow: x.status === "failed" ? "Follow failed" : "Followed", archive: "Archived a post", "delete": "Deleted a post" }[x.kind] || x.kind;
+        var lv = x.status === "failed" ? "red" : x.status === "partial" || x.status === "requested" ? "yellow" : "ok";
+        return '<li class="lv-' + lv + '"><i></i><time>' + esc(fTime(x.at)) + "</time> <b>" + esc(kind) + "</b>" + (bits.length ? " · " + esc(bits.join(" · ")) : "") +
+          (x.text && x.source !== "hq" ? '<span class="dmeta"> ' + esc(x.text) + "</span>" : "") +
+          (x.kind === "profile" ? '<span class="fmpfls">' + profileLines(x) + "</span>" : "") +
           ((x.shots || []).length ? '<span class="fmshots">' + x.shots.slice(0, 8).map(function (sh) { return '<a href="' + esc(sh.url) + '" target="_blank" rel="noopener"><img loading="lazy" alt="Screenshot" src="' + esc(sh.url) + '"></a>'; }).join("") + "</span>" : "") + "</li>";
       }).join("") + "</ol>";
     }).join("");
   }
+  /* a post's options: cover frame, first comment, "any time that day" (Pamba round 2) */
+  function optLine(r) {
+    var b = [];
+    if (r.coverSec != null) b.push("cover at " + r.coverSec + " s");
+    if (r.firstComment) b.push("first comment: “" + r.firstComment + "”");
+    if (r.dayOnly) b.push("any time that day (HQ picked the minute)");
+    return b.length ? '<p class="dmeta fmopts">' + esc(b.join(" · ")) + "</p>" : "";
+  }
+  function removalLine(r) {
+    var m = r.removal;
+    if (!m) return "";
+    var w = m.type === "archive" ? "Archive" : "Delete";
+    if (m.status === "requested") return '<p class="dmeta">' + w + " asked for: waiting for the phone.</p>";
+    if (m.status === "done") return '<p class="dmeta">' + (m.type === "archive" ? "Archived" : "Deleted") + " on the phone" + (m.doneAt ? " " + esc(dayWord(fDay(m.doneAt))) + " " + esc(fTime(m.doneAt)) : "") + ".</p>";
+    return '<p class="ednote edwarn">' + w + " failed" + (m.why ? ": " + esc(m.why) : "") + ".</p>";
+  }
   /* one schedule row: the time, what, the account, its status; a post's caption and the person's buttons */
   function schedRowHtml(r, oneAcc) {
-    var id = esc(r.id), arm = state.fArm === r.id, busy = state.fBusy === r.id, h = "";
+    var id = esc(r.id), arm = state.fArm === r.id, busy = state.fBusy === r.id, h = "", pl = PL_WORD[platOf(r)] || "";
     var waiting = r.status === "needs_caption" || r.status === "scheduled" || r.status === "being_fixed";
-    h += '<li class="fmsrow s-' + esc(r.status) + '"><div class="fmsrh"><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> <b>" + esc(FK_WORD[r.kind] || r.kind) + "</b>" + (oneAcc ? "" : " · " + esc(fAcc(r.account))) +
+    h += '<li class="fmsrow s-' + esc(r.status) + " g-" + esc(FS_GRP[r.status] || "") + '"><div class="fmsrh"><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> <b>" + esc(FK_WORD[r.kind] || r.kind) + "</b>" + (oneAcc ? "" : " · " + esc(fAcc(r.account))) +
       ' <span class="fmpill ' + (r.status === "failed" || r.status === "not_visible" ? "s-bad" : r.status === "posted" || r.status === "verified" ? "s-ok" : "") + '">' + esc(FS_WORD[r.status] || r.status) + "</span>" +
+      (r.removed ? ' <span class="fmpill">' + (r.removed === "archive" ? "Archived" : "Deleted") + "</span>" : "") +
       (r.postUrl ? ' <a class="fm-text" href="' + esc(r.postUrl) + '" target="_blank" rel="noopener">Open ›</a>' : "") + "</div>";
     if (r.kind === "post") {
-      if (state.fEdit === r.id) h += '<form class="fmcapedit" data-fmcapform="' + id + '"><textarea id="fmCapIn" maxlength="2200" rows="3" aria-label="Caption">' + esc(r.caption || "") + '</textarea><div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Save caption</button><button type="button" class="copybtn" data-fmcapx="1">Cancel</button></div></form>';
-      else h += '<p class="fmcap">' + (r.caption ? esc(r.caption) + ' <small class="dmeta">' + (r.captionBy ? "by " + esc(r.captionBy) : "") + "</small>" : r.status === "needs_caption" ? '<span class="dmeta">Claude is writing the caption…' + (r.captionError ? " (last try: " + esc(r.captionError) + ")" : "") + "</span>" : "") + "</p>";
+      /* each app has its own post item and its own caption (Pamba round 2: said plainly) */
+      if (state.fEdit === r.id) h += '<form class="fmcapedit" data-fmcapform="' + id + '"><label class="fmfld">' + esc(pl) + ' caption<textarea id="fmCapIn" maxlength="2200" rows="3">' + esc(r.caption || "") + '</textarea></label><div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Save caption</button><button type="button" class="copybtn" data-fmcapx="1">Cancel</button></div></form>';
+      else h += '<p class="fmcap">' + (r.caption ? '<small class="fmcapl">' + esc(pl) + " caption</small> " + esc(r.caption) + ' <small class="dmeta">' + (r.captionBy ? "by " + esc(r.captionBy) : "") + "</small>" : r.status === "needs_caption" ? '<span class="dmeta">Claude is writing the caption for ' + esc(pl) + "…" + (r.captionError ? " (last try: " + esc(r.captionError) + ")" : "") + "</span>" : "") + "</p>";
+      h += optLine(r);
       if (r.ranAt && r.ranAt !== r.at) h += '<p class="dmeta">The phone was busy: it went at ' + esc(fTime(r.ranAt)) + ".</p>";
       if (r.note) h += '<p class="dmeta">' + esc(r.note) + "</p>";
       if (r.stats) h += '<p class="dmeta">' + esc(fNum(r.stats.views)) + " views · " + esc(fNum(r.stats.likes)) + " likes · " + esc(fNum(r.stats.comments)) + " comments · " + esc(fNum(r.stats.shares)) + " shares · " + esc(fNum(r.stats.saves)) + " saves</p>";
+      h += removalLine(r);
+    }
+    if (r.kind === "story") {
+      h += '<p class="dmeta">' + (String(r.fileType || "").indexOf("video") === 0 ? "Video" + (r.seconds ? " · " + esc(Math.round(r.seconds)) + " s" : "") : "Picture") + " · everyone, 24 hours</p>";
+      if (r.ranAt && r.ranAt !== r.at) h += '<p class="dmeta">It went at ' + esc(fTime(r.ranAt)) + ".</p>";
+      if (r.note) h += '<p class="dmeta">' + esc(r.note) + "</p>";
     }
     if (state.fMove === r.id) {
       var day0 = r.day || fDay(Date.now()), opts = "";
       for (var i = 0; i < 14; i++) { var dd = dayShift(fDay(Date.now()), i); opts += '<option value="' + dd + '"' + (dd === day0 ? " selected" : "") + ">" + esc(dayWord(dd)) + "</option>"; }
-      h += '<form class="fmmove" data-fmmoveform="' + id + '"><label>Day <select id="fmMoveDay">' + opts + '</select></label><label>Time <input type="time" id="fmMoveTime" value="' + (r.at ? esc(fTime(r.at)) : "") + '"></label>' +
-        '<div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Move</button><button type="button" class="copybtn" data-fmmovex="1">Keep it</button></div><p class="dmeta">Leave the time empty and HQ picks a free minute that day.</p></form>';
+      h += '<form class="fmmove" data-fmmoveform="' + id + '"><label>Day <select id="fmMoveDay">' + opts + '</select></label><label>Time <input type="time" id="fmMoveTime" value="' + (r.at && !r.dayOnly ? esc(fTime(r.at)) : "") + '"></label>' +
+        '<div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Move</button><button type="button" class="copybtn" data-fmmovex="1">Keep it</button></div><p class="dmeta">Leave the time empty for any time that day: HQ picks a free minute.</p></form>';
+    } else if (state.fOpt === r.id) {
+      var cmax = platOf(r) === "instagram" ? 2200 : 150;
+      h += '<form class="fmoptform" data-fmoptform="' + id + '"><label class="fmfld">Cover frame <small class="dmeta">seconds into the video, empty = the app\'s choice</small><input type="number" id="fmOptCover" min="0" max="600" step="0.1" inputmode="decimal" value="' + (r.coverSec != null ? esc(r.coverSec) : "") + '"></label>' +
+        '<label class="fmfld">First comment <small class="dmeta">the phone posts it right after the video (' + cmax + ' characters)</small><textarea id="fmOptComment" rows="2" maxlength="' + cmax + '">' + esc(r.firstComment || "") + "</textarea></label>" +
+        '<div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Save options</button><button type="button" class="copybtn" data-fmoptx="1">Cancel</button></div></form>';
+    } else if (state.fRm && state.fRm.id === r.id) {
+      var del = state.fRm.type === "delete";
+      h += '<p class="edq">' + (del ? "Delete this post from " + esc(pl) + "? It can't be brought back." : "Archive this post on " + esc(pl) + "? It is hidden from the profile, not deleted.") + "</p><div class=\"edacts\"><button type=\"button\" class=\"edno\" data-fmrmyes=\"" + id + '"' + (busy ? " disabled" : "") + ">" + (del ? "Yes, delete it" : "Yes, archive it") + '</button><button type="button" class="copybtn" data-fmrmno="1">Keep it</button></div>';
     } else if (arm) {
       h += '<p class="edq">Cancel this ' + esc((FK_WORD[r.kind] || "").toLowerCase()) + "?</p><div class=\"edacts\"><button type=\"button\" class=\"edno\" data-fmcancelyes=\"" + id + '"' + (busy ? " disabled" : "") + '>Yes, cancel it</button><button type="button" class="copybtn" data-fmcancelno="1">Keep it</button></div>';
     } else {
       var b = [];
-      if (r.kind === "post" && r.hq && waiting && !r.frozen) { b.push('<button type="button" class="copybtn" data-fmcapedit="' + id + '">Edit caption</button>'); b.push('<button type="button" class="copybtn" data-fmcapnew="' + id + '">New caption</button>'); }
-      if (waiting && !(r.kind === "post" && r.frozen && r.status !== "needs_caption")) b.push('<button type="button" class="copybtn" data-fmmove="' + id + '">Move</button>');
+      if (r.kind === "post" && r.hq && waiting && !r.frozen) { b.push('<button type="button" class="copybtn" data-fmcapedit="' + id + '">Edit caption</button>'); b.push('<button type="button" class="copybtn" data-fmcapnew="' + id + '">New caption</button>'); b.push('<button type="button" class="copybtn" data-fmopt="' + id + '">Options</button>'); }
+      if (waiting && !((r.kind === "post" || r.kind === "story") && r.frozen && r.status !== "needs_caption")) b.push('<button type="button" class="copybtn" data-fmmove="' + id + '">Move</button>');
       if (waiting || r.status === "scheduled") b.push('<button type="button" class="copybtn" data-fmcancel="' + id + '">Cancel</button>');
-      if (r.hq && (r.status === "failed" || r.status === "not_visible")) b.push('<button type="button" class="edok" data-fmretry="' + id + '"' + (busy ? " disabled" : "") + ">Retry</button>");
+      if (r.kind === "post" && r.hq && (r.status === "failed" || r.status === "not_visible")) b.push('<button type="button" class="edok" data-fmretry="' + id + '"' + (busy ? " disabled" : "") + ">Retry</button>");
+      /* Pamba round 2: archive or delete a posted video, on the phone */
+      if (r.kind === "post" && r.hq && (r.status === "posted" || r.status === "verified") && !r.removed && !(r.removal && r.removal.status === "requested")) {
+        b.push('<button type="button" class="copybtn" data-fmrm="archive|' + id + '">Archive on ' + esc(pl) + "</button>");
+        b.push('<button type="button" class="copybtn" data-fmrm="delete|' + id + '">Delete from ' + esc(pl) + "</button>");
+      }
       if (b.length) h += '<div class="edacts fmsacts">' + b.join("") + "</div>";
     }
     if (state.fErr && state.fErr.id === r.id) h += '<p class="ednote edwarn">' + esc(state.fErr.text) + "</p>";
@@ -2306,20 +2479,55 @@
     shown.forEach(function (r) { var k = r.day || (r.at ? fDay(r.at) : ""); if (!by[k]) { by[k] = []; days.push(k); } by[k].push(r); });
     return seg + days.map(function (k) { return '<h3 class="fmday">' + esc(k ? dayWord(k) : "No day yet") + '</h3><ol class="fmsched">' + by[k].map(function (r) { return schedRowHtml(r, oneAcc); }).join("") + "</ol>"; }).join("");
   }
-  function weekHtml(rows) {
-    var today = fDay(Date.now()), h = '<div class="fmweek">';
+  /* ---- Pamba round 2: the calendar (Day / Week / Month) with a status filter, one colour per status ---- */
+  function shownRows(rows) { var hide = state.fsHide || {}; return rows.filter(function (r) { return !hide[FS_GRP[r.status] || "scheduled"]; }); }
+  function rowDay(r) { return r.day || (r.at ? fDay(r.at) : ""); }
+  function weekStart(d) { var w = new Date(d + "T12:00:00Z").getUTCDay(); return dayShift(d, -((w + 6) % 7)); }
+  function filterHtml() {
+    var hide = state.fsHide || {};
+    return '<div class="fmfilter" role="group" aria-label="Show">' + FS_GROUPS.map(function (g) {
+      return '<button type="button" class="fmfchip g-' + g[0] + '" aria-pressed="' + !hide[g[0]] + '" data-fmsfilter="' + g[0] + '"><i></i>' + esc(g[1]) + "</button>";
+    }).join("") + "</div>";
+  }
+  function calNav(label) {
+    return '<div class="fmcalnav"><button type="button" class="copybtn" data-fmsnav="-1" aria-label="Earlier">‹</button><button type="button" class="copybtn" data-fmsnav="0">Today</button><button type="button" class="copybtn" data-fmsnav="1" aria-label="Later">›</button><b>' + esc(label) + "</b></div>";
+  }
+  function calItem(r) {
+    return '<button type="button" class="fmcit g-' + esc(FS_GRP[r.status] || "scheduled") + '" data-fmsday="' + esc(rowDay(r)) + '"><i></i><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> " + esc(FK_WORD[r.kind] || r.kind) + "<small>" + esc(fAcc(r.account)) + "</small></button>";
+  }
+  function dayViewHtml(rows, d) {
+    var its = shownRows(rows).filter(function (r) { return rowDay(r) === d; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+    return calNav(dayWord(d)) + (its.length ? '<ol class="fmsched">' + its.map(function (r) { return schedRowHtml(r, false); }).join("") + "</ol>" : '<p class="dmeta">Nothing on this day.</p>');
+  }
+  function weekHtml(rows, d) {
+    var s = weekStart(d || fDay(Date.now())), today = fDay(Date.now()), h = calNav(dayWord(s) + " – " + dayWord(dayShift(s, 6))) + '<div class="fmweek">';
+    var vis = shownRows(rows);
     for (var i = 0; i < 7; i++) {
-      var d = dayShift(today, i), its = rows.filter(function (r) { return (r.day || fDay(r.at)) === d && FS_OF[r.status] !== "cancelled"; });
-      h += '<div class="fmwday"><h3>' + esc(dayWord(d)) + "</h3>" + (its.length ? its.map(function (r) {
-        return '<p class="fmwit k-' + esc(r.kind) + '"><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> " + esc(FK_WORD[r.kind] || r.kind) + '<small>' + esc(fAcc(r.account)) + "</small></p>";
-      }).join("") : '<p class="dmeta">—</p>') + "</div>";
+      var dd = dayShift(s, i), its = vis.filter(function (r) { return rowDay(r) === dd; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+      h += '<div class="fmwday' + (dd === today ? " fmtoday" : "") + '"><h3><button type="button" class="fm-text" data-fmsday="' + dd + '">' + esc(dayWord(dd)) + "</button></h3>" + (its.length ? its.map(calItem).join("") : '<p class="dmeta">—</p>') + "</div>";
     }
     return h + "</div>";
   }
+  function monthHtml(rows, d) {
+    var first = (d || fDay(Date.now())).slice(0, 8) + "01", s = weekStart(first), today = fDay(Date.now()), month = first.slice(0, 7), vis = shownRows(rows);
+    var md = new Date(first + "T12:00:00Z"), h = calNav(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][md.getUTCMonth()] + " " + md.getUTCFullYear());
+    h += '<div class="fmmonth" role="grid"><div class="fmmhead">' + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(function (x) { return "<span>" + x + "</span>"; }).join("") + "</div>";
+    for (var i = 0; i < 42; i++) {
+      var dd = dayShift(s, i);
+      if (i % 7 === 0 && i && dd.slice(0, 7) !== month) break;
+      var its = vis.filter(function (r) { return rowDay(r) === dd; });
+      var grp = {}; its.forEach(function (r) { var g = FS_GRP[r.status] || "scheduled"; grp[g] = (grp[g] || 0) + 1; });
+      h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + '" data-fmsday="' + dd + '" aria-label="' + esc(dayWord(dd) + ": " + its.length + (its.length === 1 ? " item" : " items")) + '"><b>' + Number(dd.slice(8)) + "</b>" +
+        '<span class="fmmdots">' + FS_GROUPS.filter(function (g) { return grp[g[0]]; }).map(function (g) { return '<i class="g-' + g[0] + '">' + (grp[g[0]] > 1 ? grp[g[0]] : "") + "</i>"; }).join("") + "</span></button>";
+    }
+    return h + "</div>";
+  }
+  var SV = [["list", "List"], ["day", "Day"], ["week", "Week"], ["month", "Month"]];
   function schedHtml(f) {
-    var view = state.fsView || "list", rows = f.schedule || [];
-    return farmLight(f) + needsHtml(f) + farmMsgHtml() + '<div class="fmseg fmview" role="tablist" aria-label="View"><button type="button" role="tab" aria-selected="' + (view === "list") + '" data-fmsview="list">List</button><button type="button" role="tab" aria-selected="' + (view === "week") + '" data-fmsview="week">Week</button></div>' +
-      (view === "week" ? weekHtml(rows) : scheduleListHtml(rows, false));
+    var view = state.fsView || "list", rows = f.schedule || [], d = state.fsDay || fDay(Date.now());
+    var body = view === "day" ? dayViewHtml(rows, d) : view === "week" ? weekHtml(rows, d) : view === "month" ? monthHtml(rows, d) : scheduleListHtml(rows, false);
+    return farmLight(f) + needsHtml(f) + farmMsgHtml() + '<div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+      (view === "list" ? "" : filterHtml()) + body;
   }
   function phoneCard(p, f) {
     var busy = p.busy ? (FK_WORD[p.busy.kind] || p.busy.kind) + " since " + fTime(p.busy.since) : "Idle";
@@ -2349,7 +2557,7 @@
     return post(path, body).then(function (res) {
       state.fBusy = "";
       if (res && res.s === 200 && res.j && res.j.ok) {
-        state.fArm = ""; state.fMove = ""; state.fEdit = "";
+        state.fArm = ""; state.fMove = ""; state.fEdit = ""; state.fOpt = ""; state.fRm = null;
         state.fMsg = okText ? { ok: true, text: okText } : null;
         loadFarm(); if (state.facc) loadFacc(state.facc);
         return true;
@@ -2365,24 +2573,147 @@
     var body = { account: a.id }; for (var k in part) body[k] = part[k];
     fAct("farm/settings", body, "", "✓ Saved. The farm picks it up within a minute.");
   }
+  /* ---- Pamba round 2: files from the person's phone or computer ---- */
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  function sha256(buf) { return crypto.subtle.digest("SHA-256", buf).then(hex); }
+  function readBuf(file) { return file.arrayBuffer ? file.arrayBuffer() : new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = no; r.readAsArrayBuffer(file); }); }
+  function upText(kind, text) { state.fUp = text ? { kind: kind, text: text } : null; farmPatch(); }
+  /* a profile picture: a big one is made smaller first (1080 px, JPEG), then sent as base64 */
+  function shrinkPicture(file) {
+    return new Promise(function (ok, no) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, 1080 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1)), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        ok(c.toDataURL("image/jpeg", 0.9));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); no(new Error("That picture can't be read.")); };
+      img.src = url;
+    });
+  }
+  function sendPhoto(file) {
+    var a = state.faccData && state.faccData.account;
+    if (!a || !file) return;
+    if (sample()) { state.fMsg = { ok: false, text: "Sample: nothing is saved." }; farmPatch(); return; }
+    if (!/^image\/(jpeg|png)$/.test(file.type)) { state.fErr = { id: "profile", text: "A JPEG or PNG, please." }; farmPatch(); return; }
+    upText("photo", "Getting the picture ready…");
+    var small = file.size <= 1.5 * 1024 * 1024 ? new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = no; r.readAsDataURL(file); }) : shrinkPicture(file);
+    small.then(function (dataUrl) {
+      upText("photo", "Uploading…");
+      return post("farm/profile/photo", { account: a.id, image_base64: dataUrl }).then(function (res) {
+        if (res && res.s === 200 && res.j && res.j.ok) { state.fPhoto = { account: a.id, id: res.j.photo.id, preview: dataUrl }; upText("photo", "Ready: press Save to send it to the phone."); }
+        else { state.fErr = { id: "profile", text: (res && res.j && res.j.error) || "Couldn't upload it." }; upText("photo", ""); }
+      });
+    }).then(null, function (e) { state.fErr = { id: "profile", text: (e && e.message) || "Couldn't upload it." }; upText("photo", ""); });
+  }
+  function saveProfile() {
+    var d = state.faccData, a = d && d.account;
+    if (!a) return;
+    var c = (d.profile && d.profile.current) || {}, ru = (d.profile && d.profile.rules) || {}, fields = {}, sw = {};
+    [["name", "fmPfName"], ["username", "fmPfUser"], ["bio", "fmPfBio"], ["link", "fmPfLink"]].forEach(function (x) {
+      var el = $(x[1]); if (!el || el.disabled) return;
+      var v = String(el.value || "").trim(), cur = String(c[x[0]] == null ? "" : c[x[0]]);
+      if (x[0] === "username") v = v.replace(/^@/, "").toLowerCase();
+      if (v !== cur && (ru[x[0]] || {}).open !== false) fields[x[0]] = v;
+    });
+    if (state.fPhoto && state.fPhoto.account === a.id) fields.photo = state.fPhoto.id;
+    var cur = a.switches || {};
+    if (state.fSw) Object.keys(state.fSw).forEach(function (k) { if (!!state.fSw[k] !== !!cur[k]) sw[k] = !!state.fSw[k]; });
+    if (!Object.keys(fields).length && !Object.keys(sw).length) { state.fErr = { id: "profile", text: "Nothing changed." }; farmPatch(); return; }
+    var body = { account: a.id, fields: fields }; if (Object.keys(sw).length) body.switches = sw;
+    fAct("farm/profile", body, "profile", "✓ Sent to the phone. The result shows in Activity.").then(function (ok) { if (ok) { state.fPanel = ""; state.fDraft = null; state.fPhoto = null; state.fSw = null; state.fUp = null; farmPatch(); } });
+  }
+  /* a story: hashed, sent in 3 MB pieces, checked whole by HQ, then scheduled */
+  function pickStory(file) {
+    var a = state.faccData && state.faccData.account;
+    if (!a || !file) return;
+    if (!/^(image\/(jpeg|png)|video\/(mp4|quicktime))$/.test(file.type)) { state.fErr = { id: "story", text: "One JPEG or PNG picture, or one MP4 or MOV video." }; farmPatch(); return; }
+    if (file.size > 100 * 1024 * 1024) { state.fErr = { id: "story", text: "A story file is at most 100 MB." }; farmPatch(); return; }
+    state.fErr = null;
+    var done = function (sec) { state.fStory = { account: a.id, file: file, name: file.name, size: file.size, type: file.type, seconds: sec || 0 }; farmPatch(); };
+    if (file.type.indexOf("video/") !== 0) { done(0); return; }
+    var v = document.createElement("video"), url = URL.createObjectURL(file);
+    v.preload = "metadata";
+    v.onloadedmetadata = function () { URL.revokeObjectURL(url); if (v.duration > 60.5) { state.fStory = null; state.fErr = { id: "story", text: "A story video is at most 60 seconds (this one is " + Math.round(v.duration) + ")." }; farmPatch(); return; } done(v.duration); };
+    v.onerror = function () { URL.revokeObjectURL(url); state.fErr = { id: "story", text: "That video can't be read here." }; farmPatch(); };
+    v.src = url;
+  }
+  function sendStory() {
+    var a = state.faccData && state.faccData.account, f = state.fStory;
+    if (!a || !f || f.account !== a.id) return;
+    if (sample()) { state.fMsg = { ok: false, text: "Sample: nothing is saved." }; farmPatch(); return; }
+    var when = state.fStoryWhen || "now", dEl = $("fmStDay"), tEl = $("fmStTime");
+    var at = when === "now" ? { now: true } : { day: dEl ? dEl.value : "", time: tEl ? tEl.value : "" };
+    if (when !== "now" && !at.time) { state.fErr = { id: "story", text: "Pick a time." }; farmPatch(); return; }
+    state.fBusy = "story"; state.fErr = null; upText("story", "Reading the file…");
+    var fail2 = function (t) { state.fBusy = ""; state.fErr = { id: "story", text: t }; upText("story", ""); };
+    readBuf(f.file).then(function (buf) {
+      return sha256(buf).then(function (whole) {
+        return post("farm/story/begin", { account: a.id, size: buf.byteLength, sha256: whole, type: f.type, seconds: f.seconds || 0 }).then(function (res) {
+          if (!(res && res.s === 200 && res.j && res.j.ok)) throw new Error((res && res.j && res.j.error) || "Couldn't start the upload.");
+          var file = res.j.file, size = res.j.chunk, n = res.j.chunks, i = 0;
+          var next = function () {
+            if (i >= n) return Promise.resolve();
+            var piece = buf.slice(i * size, Math.min(buf.byteLength, (i + 1) * size));
+            upText("story", "Uploading " + (i + 1) + " of " + n + "…");
+            return sha256(piece).then(function (h) {
+              return fetch(api("farm/story/chunk?file=" + encodeURIComponent(file) + "&i=" + i), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "x-chunk-sha256": h }, body: piece });
+            }).then(function (r) { if (!r.ok) return r.json().then(function (j) { throw new Error((j && j.error) || "A piece didn't arrive."); }); i++; return next(); });
+          };
+          return next().then(function () {
+            upText("story", "Checking it…");
+            var body = { account: a.id, file: file }; for (var k in at) body[k] = at[k];
+            return post("farm/story", body).then(function (r2) {
+              if (!(r2 && r2.s === 200 && r2.j && r2.j.ok)) throw new Error((r2 && r2.j && r2.j.error) || "Couldn't schedule it.");
+              state.fBusy = ""; state.fStory = null; state.fPanel = ""; state.fUp = null;
+              state.fMsg = { ok: true, text: when === "now" ? "✓ The phone posts the story in a few minutes." : "✓ Story scheduled for " + dayWord(at.day) + " " + at.time + "." };
+              loadFarm(); loadFacc(a.id);
+            });
+          });
+        });
+      });
+    }).then(null, function (e) { fail2((e && e.message) || "Couldn't upload it. Try again."); });
+  }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmauto]");
+    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmauto]," +
+      "[data-fmpanel],[data-fmtrack],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
-    if (t.hasAttribute("data-fmacc")) { state.facc = g("data-fmacc"); state.faccData = null; state.fMsg = null; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
-    if (t.hasAttribute("data-fmaccback")) { state.facc = ""; state.faccData = null; state.fMsg = null; farmPatch(); return; }
+    if (t.hasAttribute("data-fmacc")) { state.facc = g("data-fmacc"); state.faccData = null; state.fMsg = null; state.fPanel = ""; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
+    if (t.hasAttribute("data-fmaccback")) { state.facc = ""; state.faccData = null; state.fMsg = null; state.fPanel = ""; farmPatch(); return; }
     if (t.hasAttribute("data-fmstab")) { state.fsTab = g("data-fmstab"); farmPatch(); return; }
     if (t.hasAttribute("data-fmsview")) { state.fsView = g("data-fmsview"); farmPatch(); return; }
-    if (t.hasAttribute("data-fmcancel")) { state.fArm = g("data-fmcancel"); state.fMove = ""; farmPatch(); return; }
+    /* the calendar: filter, earlier / today / later, a day opens its Day view */
+    if (t.hasAttribute("data-fmsfilter")) { var hide = state.fsHide || (state.fsHide = {}); hide[g("data-fmsfilter")] = !hide[g("data-fmsfilter")]; farmPatch(); return; }
+    if (t.hasAttribute("data-fmsnav")) {
+      var st0 = Number(g("data-fmsnav")), v0 = state.fsView || "day", d0 = state.fsDay || fDay(Date.now());
+      if (!st0) state.fsDay = fDay(Date.now());
+      else if (v0 === "month") { var md = new Date(d0.slice(0, 8) + "01T12:00:00Z"); md.setUTCMonth(md.getUTCMonth() + st0); state.fsDay = md.toISOString().slice(0, 10); }
+      else state.fsDay = dayShift(d0, st0 * (v0 === "week" ? 7 : 1));
+      farmPatch(); return;
+    }
+    if (t.hasAttribute("data-fmsday")) { state.fsDay = g("data-fmsday"); state.fsView = "day"; farmPatch(); return; }
+    if (t.hasAttribute("data-fmvr")) { state.fvRange = g("data-fmvr"); farmPatch(); return; }
+    if (t.hasAttribute("data-fmcancel")) { state.fArm = g("data-fmcancel"); state.fMove = ""; state.fOpt = ""; state.fRm = null; farmPatch(); return; }
     if (t.hasAttribute("data-fmcancelno")) { state.fArm = ""; farmPatch(); return; }
     if (t.hasAttribute("data-fmcancelyes")) { fAct("farm/cancel", { item: g("data-fmcancelyes") }, g("data-fmcancelyes"), "✓ Cancelled: the slot is free."); return; }
-    if (t.hasAttribute("data-fmmove")) { state.fMove = g("data-fmmove"); state.fArm = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-fmmove")) { state.fMove = g("data-fmmove"); state.fArm = ""; state.fOpt = ""; state.fRm = null; farmPatch(); return; }
     if (t.hasAttribute("data-fmmovex")) { state.fMove = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-fmopt")) { state.fOpt = g("data-fmopt"); state.fMove = ""; state.fArm = ""; state.fRm = null; farmPatch(); return; }
+    if (t.hasAttribute("data-fmoptx")) { state.fOpt = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-fmrm")) { var rm = g("data-fmrm").split("|"); state.fRm = { type: rm[0], id: rm[1] }; state.fArm = ""; state.fMove = ""; state.fOpt = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-fmrmno")) { state.fRm = null; farmPatch(); return; }
+    if (t.hasAttribute("data-fmrmyes")) { var rr = state.fRm || {}; fAct("farm/remove", { item: g("data-fmrmyes"), type: rr.type }, g("data-fmrmyes"), rr.type === "delete" ? "✓ The phone deletes it in the next few minutes." : "✓ The phone archives it in the next few minutes."); return; }
     if (t.hasAttribute("data-fmretry")) { fAct("farm/retry", { item: g("data-fmretry") }, g("data-fmretry"), "✓ Back on the schedule."); return; }
     if (t.hasAttribute("data-fmcapedit")) { state.fEdit = g("data-fmcapedit"); farmPatch(); var c = $("fmCapIn"); if (c) c.focus(); return; }
     if (t.hasAttribute("data-fmcapx")) { state.fEdit = ""; farmPatch(); return; }
     if (t.hasAttribute("data-fmcapnew")) { fAct("farm/caption/new", { item: g("data-fmcapnew") }, g("data-fmcapnew"), "✓ Claude is writing a new caption."); return; }
+    if (t.hasAttribute("data-fmpanel")) { state.fPanel = g("data-fmpanel"); state.fErr = null; state.fDraft = null; state.fSw = null; state.fUp = null; farmPatch(); return; }
+    if (t.hasAttribute("data-fmstorywhen")) { state.fStoryWhen = g("data-fmstorywhen"); farmPatch(); return; }
     var a = state.faccData && state.faccData.account;
+    if (t.hasAttribute("data-fmtrack") && a) { fSettings({ trackOnly: g("data-fmtrack") === "on" }); return; }
+    if (t.hasAttribute("data-fmaroundon") && a) { fSettings({ warming: { aroundPosts: { on: g("data-fmaroundon") === "on" } } }); return; }
     if (t.hasAttribute("data-fmwarm") && a) { fSettings({ warming: { on: g("data-fmwarm") === "on" } }); return; }
     if (t.hasAttribute("data-fmwarmed") && a) { fSettings({ warming: { daysNeeded: 0 } }); return; }
     if (t.hasAttribute("data-fmsearch") && a) { fSettings({ warming: { searchOn: g("data-fmsearch") === "on" } }); return; }
@@ -2391,12 +2722,16 @@
     if (t.hasAttribute("data-fmauto")) {
       var v = g("data-fmauto").split("|");
       if (sample()) { state.autoMsg = { id: v[0], ok: false, text: "Sample: nothing is saved." }; draw(); return; }
+      /* Pamba round 2: the options under the button (a day, the cover frame, a first comment) */
+      var box = t.closest(".fmautowrap"), q = function (s) { var el = box && box.querySelector(s); return el ? String(el.value || "").trim() : ""; };
+      var ab = { name: v[0], page: v[1] }, ad = q(".fmao-day"), ac = q(".fmao-cover"), am = q(".fmao-comment");
+      if (ad) ab.day = ad; if (ac) ab.coverSec = Number(ac); if (am) ab.firstComment = am;
       state.taking[v[0]] = true; state.autoMsg = null; draw();
-      post("farm/autopost", { name: v[0], page: v[1] }).then(function (res) {
+      post("farm/autopost", ab).then(function (res) {
         state.taking[v[0]] = false;
         if (res && res.s === 200 && res.j && res.j.ok) {
           var its = res.j.items || [];
-          state.autoMsg = { id: v[0], ok: true, text: "✓ Scheduled on the farm: " + its.map(function (x) { return fAcc(x.account) + " " + dayWord(x.day) + " " + fTime(x.at); }).join(" · ") + ". Claude writes the captions; see Accounts › Schedule." };
+          state.autoMsg = { id: v[0], ok: true, text: "✓ Scheduled on the farm: " + its.map(function (x) { return fAcc(x.account) + " " + dayWord(x.day) + " " + fTime(x.at); }).join(" · ") + ". Claude writes a caption for each app; see Accounts › Schedule." };
           loadPosts(); loadFarm();
         } else state.autoMsg = { id: v[0], ok: false, text: (res && res.j && res.j.error) || "Couldn't schedule it. Try again." };
         draw();
@@ -2406,14 +2741,39 @@
   document.addEventListener("change", function (ev) {
     var t = ev.target;
     if (!t || !t.hasAttribute || !inFarm()) return;
+    if (t.hasAttribute("data-fmphoto")) { sendPhoto(t.files && t.files[0]); return; }
+    if (t.hasAttribute("data-fmstoryfile")) { pickStory(t.files && t.files[0]); return; }
+    if (t.hasAttribute("data-fmsw")) { (state.fSw = state.fSw || {})[t.getAttribute("data-fmsw")] = !!t.checked; return; }
+    if (t.hasAttribute("data-fmaround")) { fSettings({ warming: { aroundPosts: { minutes: Number(t.value) } } }); return; }
     if (t.hasAttribute("data-fmwset")) { var w = {}; w[t.getAttribute("data-fmwset")] = Number(t.value); fSettings({ warming: w }); return; }
     if (!t.hasAttribute("data-fmset")) return;
     var o = {}; o[t.getAttribute("data-fmset")] = Number(t.value);
     fSettings({ posting: o });
   });
+  /* the profile form keeps what was typed through a redraw (a picture upload redraws it) */
+  document.addEventListener("input", function (ev) {
+    var t = ev.target;
+    if (!t || !t.hasAttribute || !t.hasAttribute("data-fmpf")) return;
+    (state.fDraft = state.fDraft || {})[t.getAttribute("data-fmpf")] = t.value;
+    if (t.id === "fmPfBio") { var n = $("fmPfBioN"), mx = t.getAttribute("maxlength"); if (n) n.textContent = Array.from(t.value).length + "/" + mx; }
+  });
   document.addEventListener("submit", function (ev) {
     var f = ev.target;
     if (!f || !f.hasAttribute || !inFarm()) return;
+    if (f.hasAttribute("data-fmprofform")) { ev.preventDefault(); saveProfile(); return; }
+    if (f.hasAttribute("data-fmstoryform")) { ev.preventDefault(); sendStory(); return; }
+    if (f.hasAttribute("data-fmfollowform")) {
+      ev.preventDefault();
+      var fa = state.faccData && state.faccData.account, fi = $("fmFollowIn");
+      if (fa) fAct("farm/follow", { account: fa.id, handles: fi ? fi.value : "" }, "follow", "✓ Saved: the phone follows one a day.");
+      return;
+    }
+    if (f.hasAttribute("data-fmoptform")) {
+      ev.preventDefault();
+      var oid = f.getAttribute("data-fmoptform"), cv = $("fmOptCover"), cm = $("fmOptComment");
+      fAct("farm/options", { item: oid, coverSec: cv && cv.value !== "" ? Number(cv.value) : null, firstComment: cm ? cm.value : "" }, oid, "✓ Options saved.");
+      return;
+    }
     if (f.hasAttribute("data-fmaddterm")) {
       ev.preventDefault();
       var a = state.faccData && state.faccData.account, i = $("fmTermIn"), v = i ? String(i.value || "").trim().toLowerCase() : "";
@@ -2436,17 +2796,23 @@
   });
   setInterval(function () {
     if (!inFarm() || document.hidden || !(state.sub === "farm" || state.sub === "sched" || state.sub === "phones")) return;
-    if (state.fMove || state.fEdit || state.fArm) return; /* never redraw under a form being filled */
+    if (state.fMove || state.fEdit || state.fArm || state.fOpt || state.fRm || state.fPanel || state.fBusy) return; /* never redraw under a form being filled */
     loadFarm(); if (state.sub === "farm" && state.facc) loadFacc(state.facc);
   }, 30000);
-  /* Content › Ready to post: "Autopost on the iPhone farm" for a group with farm accounts */
+  /* Content › Ready to post: "Autopost on the iPhone farm" for a group with farm accounts. Pamba round 2: options under
+     it (a day: HQ still picks the minute; the cover frame; a first comment). Each app gets its own caption from Claude. */
   function autoBtn(it, pg) {
     var f = state.farm, on = f && !f.error && (f.accounts || []).some(function (a) { return a.page === pg && a.enabled && !a.paused; });
     if (!pg || !on) return "";
     var m = state.autoMsg && state.autoMsg.id === it.id ? '<p class="ednote ' + (state.autoMsg.ok ? "" : "edwarn") + '">' + esc(state.autoMsg.text) + "</p>" : "";
-    return '<button type="button" class="copybtn edwide" data-fmauto="' + esc(it.id) + "|" + esc(pg) + '"' + (state.taking[it.id] ? " disabled" : "") + ">Autopost on the iPhone farm</button>" + m;
+    var today = fDay(Date.now()), opts = '<option value="">Next free day</option>';
+    for (var i = 0; i < 14; i++) { var dd = dayShift(today, i); opts += '<option value="' + dd + '">' + esc(dayWord(dd)) + "</option>"; }
+    return '<div class="fmautowrap"><button type="button" class="copybtn edwide" data-fmauto="' + esc(it.id) + "|" + esc(pg) + '"' + (state.taking[it.id] ? " disabled" : "") + ">Autopost on the iPhone farm</button>" +
+      '<details class="fmautoopt"><summary>Options</summary><label class="fmfld">Day <small class="dmeta">HQ picks the minute that day</small><select class="fmao-day">' + opts + "</select></label>" +
+      '<label class="fmfld">Cover frame <small class="dmeta">seconds into the video (optional)</small><input type="number" class="fmao-cover" min="0" max="600" step="0.1" inputmode="decimal"></label>' +
+      '<label class="fmfld">First comment <small class="dmeta">posted right after the video (optional)</small><textarea class="fmao-comment" rows="2" maxlength="150"></textarea></label>' +
+      '<p class="dmeta edsmall">TikTok and Instagram each get their own caption, written by Claude; edit them in Accounts › Schedule.</p></details></div>' + m;
   }
-
   /* 8 Dec 2026 (Accounts › Phones): each farm phone (it was "coming soon") and the Mac mini box, open */
   function phonesHtml() {
     return '<div class="fmphones">' + farmAreaHtml() +
@@ -4033,7 +4399,9 @@
     /* 8 Dec 2026 (Mac mini log), for tests/edits-machine.test.mjs */
     mcHtml: mcHtml, mcAgo: mcAgo,
     /* 8 Dec 2026 (Content · Accounts), for tests/edits-content-accounts.test.mjs */
-    phonesHtml: phonesHtml, farmBodyHtml: farmBodyHtml, schedRowHtml: schedRowHtml, accountPageHtml: accountPageHtml, autoBtn: autoBtn, chipHtml: chipHtml, ytChip: ytChip, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,
+    phonesHtml: phonesHtml, farmBodyHtml: farmBodyHtml, schedRowHtml: schedRowHtml, accountPageHtml: accountPageHtml, autoBtn: autoBtn,
+    /* 8 Dec 2026 (Pamba round 2), for tests/edits-farm-pamba2-page.test.mjs */
+    schedHtml: schedHtml, profileHtml: profileHtml, storyHtml: storyHtml, followHtml: followHtml, videosHtml: videosHtml, videosOf: videosOf, outlierOf: outlierOf, dailyHtml: dailyHtml, activityHtml: activityHtml, accCard: accCard, chipHtml: chipHtml, ytChip: ytChip, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,
     /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */
     vqPick: vqPick, posterOf: posterOf, reelChrome: reelChrome, reelHandle: reelHandle, reelItemOf: reelItemOf, reelCounts: reelCounts, kfmt: kfmt, reelApp: reelApp, fullBtn: fullBtn };
   applyTab();
