@@ -164,18 +164,15 @@ test("an account's page holds its records kept by hand: health, recorded posts, 
   assert.match(js, /action: "retire_account", id: tr0\.desk\.id, retired: true/); assert.match(js, /action: "update_account", id: tk\.desk\.id, niche: qv\("niche"\)/);
 });
 
-test("Settings has Run by (a name, offered from the people already running accounts); + Add account has Numbers only", () => {
+test("Settings has no Run by box (8 Dec 2026); + Add account has Numbers only", () => {
   const { H, st } = edits({ desk: DESK() });
   st.setup = { pages: PAGES(), families: [{ key: "movie", label: "Movie edits" }], uploads: null, posters: ["Luke", "Lilian"] };
   st.farm = FARM();
   const rows = H.accountRows(PAGES(), st.farm, null, DESK().accounts);
   const tt = rows.find((r) => r.id === "tiktok:made_up_edits"), solo = rows.find((r) => r.id === "tiktok:made_up_second");
-  const set = H.accVideoSetHtml(tt);
-  assert.match(set, /<label class="fmfld">Run by <small class="dmeta">the person who looks after it \(optional\)<\/small><input type="text" data-acset="runBy" list="acRunByList" maxlength="40" autocomplete="off" value="Lilian"/);
-  assert.match(set, /<datalist id="acRunByList"><option value="Luke"><option value="Lilian"><option value="Nova"><\/datalist>/);
-  assert.match(H.accVideoSetHtml(solo), /data-acset="runBy"[^>]*value=""/);
-  st.acSet = { id: tt.id, runBy: "Someone <new>" };
-  assert.match(H.accVideoSetHtml(tt), /data-acset="runBy"[^>]*value="Someone &lt;new&gt;"/, "what was typed survives a redraw");
+  /* 8 Dec 2026 (Luke): "we can remove the run by part in there": Settings has no Run by box */
+  assert.doesNotMatch(H.accVideoSetHtml(tt), /data-acset="runBy"|Run by/);
+  assert.doesNotMatch(H.accVideoSetHtml(solo), /data-acset="runBy"/);
   st.acSet = null;
   const js = read("js/hq-edits.js");
   assert.match(js, /if \(v\.runBy != null && v\.runBy !== \(r\.runBy \|\| ""\)\) b\.runBy = v\.runBy;/, "sent only when it changed");

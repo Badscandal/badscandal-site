@@ -2622,7 +2622,8 @@
       var warm = a.status === "warming" || a.status === "needs_setup", ph = a.phone ? phones[a.phone] : null;
       r.tone = { "s-ok": "ok", "s-warn": "warn", "s-bad": "bad" }[FA_TONE[a.status] || ""] || "neu";
       r.pill = a.status === "warming" ? "Warming up · day " + (a.warmDay || 0) + " of " + (a.warmDaysNeeded || 7) : FA_WORD[a.status] || a.status;
-      r.runner = "iPhone farm" + (ph ? " · " + (ph.name || ph.model || "iPhone") : " · no phone yet");
+      /* 8 Dec 2026 (Luke): always say which phone runs it; a phone the farm named but isn't reporting right now still shows */
+      r.runner = "iPhone farm" + (ph ? " · " + (ph.name || ph.model || "iPhone") : a.phone ? " · iPhone (not reporting right now)" : " · no phone yet");
       r.needs = a.needs || "";
       r.line = a.trackOnly ? "Numbers and health checks only: nothing is posted" : a.status === "needs_setup" ? "Waiting for the phone to sign it in" : warm ? "Posting starts when the warm-up is done"
         : (a.scheduled || 0) + " scheduled · " + (a.posted || 0) + " posted" + (a.followers != null ? " · " + fNum(a.followers) + " followers" : "");
@@ -2780,10 +2781,7 @@
       h += '<label class="fmfld">Videos a day ' + perDaySel('data-acset="perDay"', dr.perDay != null ? dr.perDay : r.perDay) + "</label>";
       h += '<label class="fmswitch"><input type="checkbox" data-acset="notReady"' + ((dr.notReady != null ? dr.notReady : r.notReady) ? " checked" : "") + "> <span><b>Not ready for posts yet</b><small class=\"dmeta\">Nothing is handed to it until you untick this.</small></span></label>";
     }
-    /* Accounts v3: who looks after it (a name; the server always took it, the form had no box) */
-    var rb = dr.runBy != null ? dr.runBy : r.runBy || "";
-    h += '<label class="fmfld">Run by <small class="dmeta">the person who looks after it (optional)</small><input type="text" data-acset="runBy" list="acRunByList" maxlength="40" autocomplete="off" value="' + esc(rb) + '" placeholder="A name"></label>' +
-      '<datalist id="acRunByList">' + teamNames("").map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist>";
+    /* 8 Dec 2026 (Luke): "we can remove the run by part in there": Settings shows the phone (above), no Run by box */
     if (state.fErr && state.fErr.id === "acset") h += '<p class="ednote edwarn" role="alert">' + esc(state.fErr.text) + "</p>";
     return h + '<div class="edacts"><button type="submit" class="edok"' + (state.fBusy === "acset" ? " disabled" : "") + ">Save</button></div></form>";
   }
@@ -4588,7 +4586,7 @@
     [].forEach.call(form.querySelectorAll("[data-acsetpost]"), function (c) { if (c.checked) posts.push(c.getAttribute("data-acsetpost")); });
     var same = q('[data-acset="sameAs"]'), per = q('[data-acset="perDay"]'), nr = q('[data-acset="notReady"]');
     var rb = q('[data-acset="runBy"]');
-    return { id: form.getAttribute("data-acsetform"), posts: posts, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null, runBy: rb ? String(rb.value || "").replace(/\s+/g, " ").trim() : null };
+    return { id: form.getAttribute("data-acsetform"), posts: posts, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null, runBy: rb ? String(rb.value || "").replace(/\s+/g, " ").trim() : undefined };   /* no box (8 Dec 2026): left out, the saved name stays */
   }
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-acaddopen],[data-acaddnew],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");

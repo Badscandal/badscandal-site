@@ -410,3 +410,29 @@ test("Phones: the accounts the farm reports on a phone are listed, without a pho
   assert.deepEqual(o.phones[0].accounts.sort(), [IG, TT].sort());
   assert.ok(o.phones[0].next === null || [IG, TT].includes(o.phones[0].next.account));
 });
+
+/* 8 Dec 2026 (Luke): "when i change posting frequency do they auto sort?" */
+test("a new posting pace re-plans the waiting posts: closer together, TikTok still first", async () => {
+  seq = 77;
+  const store = await farmStore();
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  await F.autopost(store, { name: "edit-b", page: PAGE.id }, NOW, {}, rand);
+  const posts = async () => (await F.overview(store, NOW)).schedule.filter((x) => x.kind === "post");
+  const gap = (ps, acc) => { const d = ps.filter((x) => x.account === acc).map((x) => x.day).sort(); return F.daysBetween(d[0], d[1]); };
+  assert.ok(gap(await posts(), TT) >= 7, "weekly first");
+  const r = await F.saveSettings(store, { account: TT, posting: { everyDays: 1, perDayFirst10: 1, perDayAfter: 1, maxPerDay: 1 } }, NOW, rand);
+  await F.saveSettings(store, { account: IG, posting: { everyDays: 1, perDayFirst10: 1, perDayAfter: 1, maxPerDay: 1 } }, NOW, rand);
+  assert.ok(Array.isArray(r.replanned) && r.replanned.length >= 1);
+  const ps = await posts();
+  assert.ok(gap(ps, TT) < 7 && gap(ps, IG) < 7, "daily now: " + JSON.stringify(ps.map((x) => [x.account, x.day])));
+  for (const ig of ps.filter((x) => x.account === IG)) {
+    const tt = ps.find((x) => x.account === TT && x.edit === ig.edit);
+    assert.ok(ig.at > tt.at, "TikTok first for " + ig.edit);
+  }
+  const days = ps.filter((x) => x.account === TT).map((x) => x.day);
+  assert.equal(new Set(days).size, days.length, "one a day");
+  const again = await F.saveSettings(store, { account: TT, warming: { minMinutes: 6 } }, NOW, rand);
+  assert.equal(again.replanned, undefined, "only a posting change re-plans");
+});
