@@ -2041,6 +2041,69 @@
     if (t.hasAttribute("data-dlclear")) { dlAct("downloads/clear", t.getAttribute("data-dlclear")); }
   });
 
+  /* ---------- Mac mini (8 Dec 2026; netlify/lib/machine.mjs) ----------
+     Luke: "if it powercuts ... it turns back on itself and unlocks and all the things turn back on and it stores a log to
+     the HQ app". A fold under Film downloads: a dot (heard from in the last 20 minutes or not), its last start and why,
+     a light per service and the newest 20 events. Read when the fold opens and every 30 s while it is open. */
+  var MC_NAMES = { magnetdown: "MagnetDown", "mac-worker": "Edit worker", "farm.web": "Farm dashboard", "farm.appium": "Appium", "farm.worker": "Farm worker", "farm.wda-service": "WDA", farmlink: "farm-link", postgres: "Database" };
+  function mcAgo(at, now) {
+    var m = Math.max(0, Math.round((now - at) / 60000));
+    if (m < 1) return "just now";
+    if (m < 60) return m + " min ago";
+    var h = Math.floor(m / 60);
+    return h < 48 ? h + " h ago" : Math.round(h / 24) + " days ago";
+  }
+  function mcWhen(at, now) {
+    var d = new Date(at), t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return new Date(now).toDateString() === d.toDateString() ? t : d.getDate() + " " + MONTHS[d.getMonth()] + " " + t;
+  }
+  function mcHtml(d, now) {
+    now = now || Date.now();
+    if (!d) return '<p class="dmeta">Checking the Mac mini…</p>';
+    if (d.error) return '<p class="ednote edwarn">' + esc(d.error) + "</p>";
+    var last = d.last || {}, h = "";
+    h += '<p class="dmeta fmdlapp"><span class="fmpill ' + (d.online ? "s-ok" : "s-bad") + '">' + (d.online ? "On" : "Not heard from") + "</span> " +
+      (last.at ? "Last heard " + esc(mcAgo(last.at, now)) + "." : "The Mac mini hasn't sent anything yet.") + "</p>";
+    var b = last.lastBoot;
+    if (b) h += '<p class="fmmcboot">Started ' + esc(mcWhen(b.at, now)) + (b.cause ? " after " + esc(b.cause) : "") + "</p>";
+    var sv = last.services || {}, keys = Object.keys(sv);
+    if (keys.length) h += '<p class="fmmcsvc">' + keys.map(function (k) { return '<span class="fmmcs ' + (sv[k] === "ok" ? "ok" : "down") + '"><i></i>' + esc(MC_NAMES[k] || k) + "</span>"; }).join("") + "</p>";
+    if (last.disk != null) h += '<p class="dmeta">' + esc(String(last.disk)) + " GB free</p>";
+    var ev = (d.events || []).slice(0, 20);
+    h += ev.length ? '<ol class="fmmclog">' + ev.map(function (e) {
+      return '<li class="lv-' + esc(e.level) + '"><i></i><time>' + esc(mcWhen(e.at, now)) + "</time> " + esc(e.text) + "</li>";
+    }).join("") + "</ol>" : '<p class="dmeta">Nothing logged yet.</p>';
+    return h;
+  }
+  function mcCountWords() {
+    var d = state.mc;
+    if (!d || d.error) return "";
+    var red = (d.events || []).slice(0, 20).some(function (e) { return e.level === "red"; });
+    return d.online ? (red ? " · needs a look" : " · on") : " · not heard from";
+  }
+  function mcPatch() {
+    var b = $("fmMcBody"), c = $("fmMcCount");
+    if (b) b.innerHTML = mcHtml(state.mc);
+    if (c) c.textContent = mcCountWords();
+  }
+  function loadMc() {
+    return once("machine").then(function (res) {
+      if (res && res.s === 200 && res.j) state.mc = res.j;
+      else if (!state.mc) state.mc = { error: (res && res.j && res.j.error) || "Couldn't read the Mac mini's log." };
+      mcPatch();
+    }, function () { if (!state.mc) { state.mc = { error: "No connection. Try again in a moment." }; mcPatch(); } });
+  }
+  document.addEventListener("toggle", function (ev) {
+    var t = ev.target;
+    if (!t || !t.classList || !t.classList.contains("fmmcfold")) return;
+    state.mcOpen = t.open;
+    if (t.open) loadMc();
+  }, true);
+  setInterval(function () {
+    if (!inFarm() || state.sub !== "make" || document.hidden || !state.mcOpen || !$("fmMcBody")) return;
+    loadMc();
+  }, 30000);
+
   function mainHtml() {
     var ov = state.overview, s = state.sub;
     if (s === "review") return reviewHtml();
@@ -2048,7 +2111,8 @@
     /* 7 Dec 2026 (Farm UI round 2): the jobs right under Make (what was just asked for), then the film downloads in a fold
        (used now and then; its count of downloads going says when to look) */
     if (s === "make") return '<div class="fmmake' + (mkScreen() === "group" ? " mkin" : "") + '"><div id="fmMakeForm">' + makeHtml(ov) + '</div><div class="fmside"><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section>" +
-      '<section class="fmdl" id="fmDl" aria-label="Film downloads"><details class="fold fmdlfold"' + (state.dlOpen ? " open" : "") + '><summary>Film downloads<span class="fmdlcount" id="fmDlCount">' + esc(dlCountWords()) + '</span></summary><div id="fmDlBody">' + dlHtml() + "</div></details></section></div></div>";
+      '<section class="fmdl" id="fmDl" aria-label="Film downloads"><details class="fold fmdlfold"' + (state.dlOpen ? " open" : "") + '><summary>Film downloads<span class="fmdlcount" id="fmDlCount">' + esc(dlCountWords()) + '</span></summary><div id="fmDlBody">' + dlHtml() + "</div></details></section>" +
+      '<section class="fmdl fmmc" id="fmMc" aria-label="Mac mini"><details class="fold fmmcfold"' + (state.mcOpen ? " open" : "") + '><summary>Mac mini<span class="fmdlcount" id="fmMcCount">' + esc(mcCountWords()) + '</span></summary><div id="fmMcBody">' + mcHtml(state.mc) + "</div></details></section></div></div>";
     return pagesHtml(state.setup, ov);
   }
   function drawMain() {
@@ -3613,6 +3677,8 @@
     markPosted: markPosted, undoSaved: undoSaved, warmNote: warmNote, pageFromPage: pageFromPage,
     /* 6 Dec 2026 (Downloads), for tests/edits-downloads.test.mjs */
     dlHtml: function (d) { if (d !== undefined) state.dl2 = d; return dlHtml(); }, dlCard: dlCard, sendDl: sendDl, dlEta: dlEta, dlBytes: dlBytes,
+    /* 8 Dec 2026 (Mac mini log), for tests/edits-machine.test.mjs */
+    mcHtml: mcHtml, mcAgo: mcAgo,
     /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */
     vqPick: vqPick, posterOf: posterOf, reelChrome: reelChrome, reelHandle: reelHandle, reelItemOf: reelItemOf, reelCounts: reelCounts, kfmt: kfmt, reelApp: reelApp, fullBtn: fullBtn };
   applyTab();
