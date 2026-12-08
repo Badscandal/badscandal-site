@@ -391,3 +391,13 @@ test("Post now: TikTok in 2 minutes, Instagram after it, outside the windows; a 
   assert.ok(ov.schedule.filter((x) => x.kind === "post").every((x) => x.postNow && x.postNow.by === "Luke"));
   await assert.rejects(F.postNow(store, { item: "snope000001" }, NOW, "Luke"), /Only a post/);
 });
+
+/* 8 Dec 2026: two TikTok posts landed on Tue 22 Dec for a once-a-week account in its 2-a-day stage */
+test("once a week means one post that week, even on a day the cap would allow two", () => {
+  const acc = { id: TT, posting: { on: true, everyDays: 7, maxPerDay: 3, perDayFirst10: 1, perDayAfter: 2 } };
+  const items = [{ id: "a", account: TT, status: "scheduled", day: "2026-12-22" }];
+  assert.equal(F.gapOk(acc, items, "Europe/Dublin", "2026-12-22"), false, "same day refused");
+  assert.equal(F.gapOk(acc, items, "Europe/Dublin", "2026-12-29"), true, "seven days on is fine");
+  assert.equal(F.gapOk(acc, items, "Europe/Dublin", "2026-12-22", "a"), true, "moving the post itself is fine");
+  assert.equal(F.gapOk({ ...acc, posting: { ...acc.posting, everyDays: 1 } }, items, "Europe/Dublin", "2026-12-22"), true, "daily pace: the cap decides");
+});
