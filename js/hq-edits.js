@@ -2307,7 +2307,11 @@
   function mcCountWords() {
     var d = state.mc;
     if (!d || d.error) return "";
-    var red = (d.events || []).slice(0, 20).some(function (e) { return e.level === "red"; });
+    /* 9 Dec 2026 (Luke saw "needs a look" with everything running): a red line from last night, already followed by
+       "Back up", no longer counts. Needs a look = a service down now, or a red event in the last hour */
+    var sv = (d.last && d.last.services) || {}, now = Date.now();
+    var red = Object.keys(sv).some(function (k) { return sv[k] !== "ok"; }) ||
+      (d.events || []).slice(0, 20).some(function (e) { return e.level === "red" && now - (Number(e.at) || 0) < 3600000; });
     return d.online ? (red ? " · needs a look" : " · on") : " · not heard from";
   }
   function mcPatch() {
@@ -4974,7 +4978,7 @@
     /* 6 Dec 2026 (Downloads), for tests/edits-downloads.test.mjs */
     dlHtml: function (d) { if (d !== undefined) state.dl2 = d; return dlHtml(); }, dlCard: dlCard, sendDl: sendDl, dlEta: dlEta, dlBytes: dlBytes,
     /* 8 Dec 2026 (Mac mini log), for tests/edits-machine.test.mjs */
-    mcHtml: mcHtml, mcAgo: mcAgo,
+    mcHtml: mcHtml, mcAgo: mcAgo, mcCountWords: mcCountWords,
     /* 8 Dec 2026 (Content · Accounts), for tests/edits-content-accounts.test.mjs */
     phonesHtml: phonesHtml, farmBodyHtml: farmBodyHtml, schedRowHtml: schedRowHtml, accountPageHtml: accountPageHtml, autoBtn: autoBtn,
     /* 8 Dec 2026 (Accounts v2), for tests/hq-accounts-v2-page.test.mjs */
