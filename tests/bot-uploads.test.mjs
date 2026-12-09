@@ -166,7 +166,7 @@ test("the page (8 Dec 2026): no Videos a day and no 'not enough approved' line; 
   assert.match(js, /h \+= checksHtml\(p\.uploadChecks\)/);
   assert.match(js, /if \(nc\) return '<p class="ednote edwarn">Set up a YouTube channel for/);
   assert.match(js, /!state\.decided\[it\.id\] && !channelMissing\(it\.group\)/, "Approve all skips them");
-  assert.match(js, /lights\.map\(lightHtml\)/);
+  assert.match(js, /\.map\(lightHtml\)/);
   assert.match(readFileSync(new URL("../netlify/lib/uploads.mjs", import.meta.url), "utf8"), /" couldn't upload it" \+ \(up\.note/);
 });
 test("channel_access: Laura puts the channel on the group and confirms; lost turns it red and stops uploads; the light", async () => {
@@ -335,7 +335,7 @@ test("social_farm: any bot reads Social Farm as text, read only; posts a day not
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   /* 8 Dec 2026 (Accounts v3): said on the YouTube account's row; Going out lost its filter (it is information only) */
   assert.doesNotMatch(js, /Posts a day not set/);
-  assert.match(js, /Nothing to press here\./);
+  assert.match(js, /Only what is still to go out or going out now\./);
 });
 
 /* 8 Dec 2026 (Luke: "change lauras slot to irish times since the phones are in ireland"): summer time moves the clock */
