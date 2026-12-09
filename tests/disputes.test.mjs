@@ -16,7 +16,7 @@ const fails = (p, re) => assert.rejects(p, (e) => e.name === "StaffError" && re.
 
 test("the connector lists open_case, update_case and read_cases, and Licence and Spark do not get them", () => {
   /* 24 Nov 2026, Luke: money removed from HQ: the eleven income tools went, 55 -> 44 */ 
-  assert.equal(TOOLS.length, 54 /* 8 Dec 2026 (YouTube follows the farm): + youtube_health, schedule_note, - upload_take, 53 -> 54 */ /* 8 Dec 2026 (Accounts v3): + post_complete, 52 -> 53 */); /* 5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46 */ /* 29 Nov 2026 (Songs): + mark_released, 43 -> 44 */ /* 24 Nov 2026: read_claims gone with Rights, money tools gone, 55 -> 43; + open_case, update_case, read_cases, delete_case (19 Nov 2026) */
+  assert.equal(TOOLS.length, 55 /* 9 Dec 2026: + log_youtube_stats, 54 -> 55 */ /* 8 Dec 2026 (YouTube follows the farm): + youtube_health, schedule_note, - upload_take, 53 -> 54 */ /* 8 Dec 2026 (Accounts v3): + post_complete, 52 -> 53 */); /* 5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46 */ /* 29 Nov 2026 (Songs): + mark_released, 43 -> 44 */ /* 24 Nov 2026: read_claims gone with Rights, money tools gone, 55 -> 43; + open_case, update_case, read_cases, delete_case (19 Nov 2026) */
   for (const n of ["open_case", "update_case", "read_cases", "delete_case"]) assert.ok(TOOLS.some((t) => t.name === n), n);
   assert.equal(TOOLS.find((t) => t.name === "read_cases").readOnly, true);
   const laura = toolsFor("Laura", R).map((t) => t.name);

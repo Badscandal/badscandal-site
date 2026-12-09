@@ -9,7 +9,8 @@
      banks/lauralog.json   { items: [{id, at, page, kind, edit?, url?, text, ok}] }  her activity, newest last (LOG_MAX)
                            kind: pickup (HQ handed her the edit) | upload (upload_done uploaded) | failed (upload_done
                            failed) | complete (post_complete) | issue (report_issue on YouTube) | health (youtube_health)
-                           | note (schedule_note)
+                           | note (schedule_note) | stats (log_youtube_stats: the channel's totals; the numbers themselves
+                           are kept in farm/totals.json, totals.mjs)
      banks/ythealth.json   { items: [{id, at, page, state ok|warning|problem, subscribers?, views48h?, note, by}] }
      banks/schednotes.json { items: [{id, day, page?, edit?, note, by, at}] }   her notes on a day of the Schedule
    And on the staff desk store (the notifications list and the push):
@@ -19,6 +20,7 @@
 import { mutate, secretIn, StaffError } from "./staff.mjs";
 import { cleanLine } from "./edits.mjs";
 import * as B from "./banks.mjs";
+import * as T from "./totals.mjs";
 
 export const LOG_KEY = "banks/lauralog.json";
 export const HEALTH_KEY = "banks/ythealth.json";
@@ -95,6 +97,30 @@ export async function youtubeHealth(store, now, a) {
     shown_on: "badscandal.com/hq, Accounts › @" + page.youtube + " (YouTube)" };
 }
 export const HEALTH_WORD = { ok: "Healthy", warning: "Something to watch", problem: "A problem" };
+
+/* log_youtube_stats {page, views, subscribers, videos?} (9 Dec 2026; Luke: "laura we must have her log all the youtube
+   numbers so that views counter moves up daily"): the channel's totals as YouTube Studio shows them, once a day. Kept in
+   farm/totals.json under youtube:<channel handle> (the same history as the phone's TikTok and Instagram reads; the
+   newest of the Irish day wins) and logged in that channel's activity. */
+export async function youtubeStats(store, now, a) {
+  whoOk(a.bot);
+  const page = findPage(await B.readPages(store), String(a.page == null ? "" : a.page).trim());
+  if (!page) refuse(`No niche called "${cleanLine(a.page, 40)}" on HQ. upload_queue lists them with their ids. ${NOTHING_SAVED}`, "not_found");
+  if (!page.youtube) refuse(page.name + " has no YouTube channel on HQ yet, so there are no numbers to log. Report it with report_issue type no_channel instead. " + NOTHING_SAVED);
+  const views = count(a.views, "views"), subscribers = count(a.subscribers, "subscribers"), videos = count(a.videos, "videos");
+  if (views == null) refuse("views: the channel's total views, a whole number as YouTube Studio shows it (Analytics › Overview, lifetime). Never an estimate. " + NOTHING_SAVED);
+  if (subscribers == null) refuse("subscribers: the channel's subscribers, a whole number as YouTube Studio shows it. Never an estimate. " + NOTHING_SAVED);
+  const account = "youtube:" + low(page.youtube);
+  const totals = { followers: subscribers, views, ...(videos != null ? { posts: videos } : {}), at: now };
+  await T.record(store, [{ account, totals, by: a.bot }], now);
+  const fmt = (n) => n.toLocaleString("en-GB");
+  const text = "Channel numbers: " + fmt(views) + " views · " + fmt(subscribers) + " subscribers" + (videos != null ? " · " + fmt(videos) + " videos" : "");
+  await logLaura(store, now, { page: page.id, kind: "stats", by: a.bot, text });
+  return { saved: true, page: page.id, name: page.name, channel: "@" + page.youtube, account, views, subscribers, ...(videos != null ? { videos } : {}),
+    day: ieDay(now), recorded: ieDay(now) + " " + ieHm(now) + " Irish time",
+    status: "Logged for " + ieDay(now) + " on @" + page.youtube + ". Logging again today replaces today's numbers. They count in HQ's Home views and show on the channel's page.",
+    shown_on: "badscandal.com/hq, Accounts › Home (Views) and Accounts › @" + page.youtube + " (YouTube)" };
+}
 
 /* schedule_note {day, page?, edit?, note}: a line on a day of the Schedule (what she did that day: an upload, a delay) */
 export async function scheduleNote(store, now, a) {
