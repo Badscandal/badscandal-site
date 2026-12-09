@@ -245,7 +245,7 @@ test("8. Laura's lines and upload_queue's how: 12 checks, follow the farm, max 3
   for (const re of [/12 times a day/, /YouTube follows the farm/, /Never more than 3 uploads a day/, /youtube_health/, /schedule_note for today/, /post_complete/, /no_channel/]) assert.match(q.how, re);
   assert.match(TOOLS.find((t) => t.name === "upload_done").description, /schedule_note/);
   assert.ok(!TOOLS.some((t) => t.name === "upload_take"));
-  assert.equal(TOOLS.length, 54);
+  assert.equal(TOOLS.length, 55); /* 9 Dec 2026: + log_youtube_stats */
 });
 
 /* ---------- the page ---------- */

@@ -2948,7 +2948,7 @@
     var tab = tabs.some(function (t) { return t[0] === state.acTab; }) ? state.acTab : "overview";
     var h = back + '<section class="wscard fmaccpage"><div class="fmacth"><h2>' + appTag(r) + " @" + esc(r.handle) + '</h2><span class="fmpill s-' + r.tone + '">' + esc(r.pill) + "</span></div>";
     h += '<p class="dmeta">' + esc(r.runner) + (r.runBy && !yt && r.runner.indexOf(r.runBy) < 0 ? " · run by " + esc(r.runBy) : "") + (a ? " · " + (a.followers != null ? esc(fNum(a.followers)) + " followers" + (a.followersAt ? " (read " + esc(mcAgo(a.followersAt, Date.now())) + ")" : "") : "followers not read yet") + " · " + esc(a.daysOnFarm || 0) + (a.daysOnFarm === 1 ? " day" : " days") + " on the farm" : "") +
-      ' · <a class="fm-text" href="' + esc(profileUrl(r.platform, r.handle)) + '" target="_blank" rel="noopener">Open on ' + esc(r.app) + " ↗</a></p>" + farmMsgHtml();
+      ' · <a class="fm-text" href="' + esc(profileUrl(r.platform, r.handle)) + '" target="_blank" rel="noopener">Open on ' + esc(r.app) + " ↗</a></p>" + accTotalsLine(r.id) + farmMsgHtml();
     if (needs) h += '<p class="ednote edwarn" role="alert">' + esc(needs) + "</p>";
     /* the three things done on the phone (Pamba's account page buttons) */
     h += '<div class="edacts fmaccbtns">' + (r.tracked ? "" : '<button type="button" class="edok" data-acpost="' + esc(r.id) + '">Post a video</button>') + (a ? [["profile", "Edit profile"], ["story", "Post a story"], ["follow", "Follow list"]].map(function (x) {
@@ -3011,7 +3011,7 @@
     /* views and the one job done most: post a video */
     var week = ok ? videosOf(f.schedule || [], "7", now) : [], views = week.reduce(function (n, x) { return n + (x.stats ? Number(x.stats.views) || 0 : 0); }, 0);
     var ready = readyCount(), going = ok ? (f.counts ? f.counts.scheduled : 0) : 0;
-    h += '<div class="hmtop"><section class="wscard hmviews"><h2 class="t-lbl">Views · last 7 days</h2><p class="hmbig">' + esc(fNum(views)) + '</p><p class="dmeta">' + esc(week.length) + (week.length === 1 ? " post" : " posts") + " by the phones · " + esc(going) + ' scheduled</p><button type="button" class="fm-text" data-farea="farm">All accounts and videos ›</button></section>' +
+    h += '<div class="hmtop">' + homeViewsHtml(ok ? f.totals : null, views, week.length, going) +
       '<section class="wscard hmpost"><h2 class="t-lbl">Post a video</h2><p><b>' + esc(ready) + "</b> ready in the Library" + (reviewCount() ? " · " + esc(reviewCount()) + " to review" : "") + '.</p><div class="edacts"><button type="button" class="edok" data-farea="post" data-fpost="ready">Schedule a video</button><button type="button" class="copybtn" data-farea="post" data-fpost="ready" data-upopen="1">Upload a video</button><button type="button" class="copybtn" data-farea="make">Make more</button></div></section></div>';
     h += '<section class="wscard hmneeds' + (needs.length ? " has" : "") + '"><h2 class="t-lbl">Needs you' + (needs.length ? " · " + needs.length : "") + "</h2>" +
       (needs.length ? '<ul class="hmlist">' + needs.map(function (n) { return '<li><button type="button" class="hmneed n-' + n.tone + '" ' + n.go + "><i></i><span>" + esc(n.text) + "</span><b>›</b></button></li>"; }).join("") + "</ul>" : '<p class="dmeta">Nothing needs you. The phones are getting on with it.</p>') + "</section>";
@@ -3025,6 +3025,28 @@
     }).join("") + "</ul>" : '<p class="dmeta">' + (state.setup ? "No account yet." : "Loading…") + "</p>") + '<button type="button" class="fm-text" data-farea="farm">' + (rows.length > 8 ? "All " + rows.length + " accounts ›" : rows.length ? "Manage accounts ›" : "Add an account ›") + "</button></section></div>";
     if (ok) h += dailyHtml(f.daily);
     return h;
+  }
+  /* 9 Dec 2026 (Luke: "the farm ... checks the numbers once a day, the total" and "laura we must have her log all the
+     youtube numbers so that views counter moves up daily"): the Views card is every account's own total views (TikTok
+     and Instagram read by the phone, YouTube logged by Laura; farm/overview's totals.sum), with how much it grew today.
+     Before any account has totals it is the views on the phones' posts of the last 7 days, as it was. */
+  function homeViewsHtml(totals, views7, posts7, going) {
+    var T = totals && totals.sum && totals.sum.accounts ? totals.sum : null;
+    var postLine = '<p class="dmeta">' + esc(posts7) + (posts7 === 1 ? " post" : " posts") + " by the phones" + (T ? " in the last 7 days" : "") + " · " + esc(going) + " scheduled</p>";
+    var foot = '<button type="button" class="fm-text" data-farea="farm">All accounts and videos ›</button></section>';
+    if (!T) return '<section class="wscard hmviews"><h2 class="t-lbl">Views · last 7 days</h2><p class="hmbig">' + esc(fNum(views7)) + "</p>" + postLine + foot;
+    return '<section class="wscard hmviews"><h2 class="t-lbl">Views · all accounts</h2><p class="hmbig">' + esc(fNum(T.views)) + '</p><p class="hmtoday' + (T.today ? " up" : "") + '">+' + esc(fNum(T.today)) + " today</p>" + postLine + foot;
+  }
+  /* an account's own totals on its page: "1.2K followers · 73.4K views · read today 21:14 by the phone" */
+  function accTotalsLine(id) {
+    var all = state.farm && !state.farm.error && state.farm.totals ? state.farm.totals.accounts : null, t = all && all[id], l = t && t.latest;
+    if (!l) return "";
+    var yt = /^youtube:/.test(id), bits = [];
+    if (l.followers != null) bits.push(fNum(l.followers) + (yt ? " subscribers" : " followers"));
+    if (l.views != null) bits.push(fNum(l.views) + " views");
+    if (l.posts != null) bits.push(fNum(l.posts) + (yt ? " videos" : " posts"));
+    var by = !l.by || l.by === "phone" ? "read " + whenWord(l.at) + " by the phone" : "logged " + whenWord(l.at) + " by " + l.by;
+    return '<p class="dmeta actotals">' + esc(bits.concat(by).join(" · ")) + "</p>";
   }
   var FST_WORD = { requested: "asked for", applied: "applied on the phone", failed: "failed", replaced: "replaced by a newer change" };
   function profileLines(x) {
@@ -3044,8 +3066,8 @@
      what comes next with a countdown. Posts are in it for good: a post row is drawn from HQ's own post record (never
      trimmed), with its caption, link, result and numbers; the phone's sessions are kept 60 days here (then by month on
      the server). Filter: All · Sessions · Posts · Checks · Profile and follows. */
-  var ACT_KIND = { yt_pickup: "Picked up from HQ", yt_upload: "Uploaded to YouTube", yt_complete: "Completed", yt_failed: "Upload failed", yt_issue: "Issue", yt_health: "Channel health", yt_note: "Note", yt_handback: "Handed back", warming: "Warming session", post: "Post", health: "Health check", verify: "Checked it's live", stats: "Read the numbers", note: "Note", profile: "Profile updated", story: "Story", follow: "Followed", archive: "Archived a post", "delete": "Deleted a post" };
-  var ACT_TYPE = { yt_pickup: "posts", yt_upload: "posts", yt_complete: "posts", yt_failed: "posts", yt_handback: "posts", yt_issue: "checks", yt_health: "checks", yt_note: "checks", warming: "sessions", post: "posts", story: "posts", archive: "posts", "delete": "posts", health: "checks", verify: "checks", stats: "checks", note: "checks", profile: "changes", follow: "changes" };
+  var ACT_KIND = { yt_pickup: "Picked up from HQ", yt_upload: "Uploaded to YouTube", yt_complete: "Completed", yt_failed: "Upload failed", yt_issue: "Issue", yt_health: "Channel health", yt_stats: "Channel numbers", yt_note: "Note", yt_handback: "Handed back", warming: "Warming session", post: "Post", health: "Health check", verify: "Checked it's live", stats: "Read the numbers", note: "Note", profile: "Profile updated", story: "Story", follow: "Followed", archive: "Archived a post", "delete": "Deleted a post" };
+  var ACT_TYPE = { yt_pickup: "posts", yt_upload: "posts", yt_complete: "posts", yt_failed: "posts", yt_handback: "posts", yt_issue: "checks", yt_health: "checks", yt_stats: "checks", yt_note: "checks", warming: "sessions", post: "posts", story: "posts", archive: "posts", "delete": "posts", health: "checks", verify: "checks", stats: "checks", note: "checks", profile: "changes", follow: "changes" };
   var ACT_FILT = [["all", "All"], ["sessions", "Sessions"], ["posts", "Posts"], ["checks", "Checks"], ["changes", "Profile and follows"]];
   var ACT_PILL = { completed: ["s-ok", "Completed"], failed: ["s-bad", "Failed"], partial: ["s-warn", "Partly done"], requested: ["s-warn", "Asked for"] };
   /* the past of the feed: the phone's activity rows, plus every post HQ has a record of (joined by its item id) */
@@ -3063,10 +3085,52 @@
   function shotsHtml(shots) {
     shots = shots || [];
     if (!shots.length) return "";
-    var img = function (sh) { return '<a href="' + esc(sh.url) + '" target="_blank" rel="noopener"><img loading="lazy" alt="Screenshot" src="' + esc(sh.url) + '"></a>'; };
+    /* 9 Dec 2026 (Luke: "if i click them i want them to open so i can see it"): each one opens full size in HQ */
+    var img = function (sh) { return '<button type="button" class="fmshot" data-shot="' + esc(sh.url) + '" aria-label="Open the screenshot"><img loading="lazy" alt="Screenshot" src="' + esc(sh.url) + '"></button>'; };
     return '<span class="fmshots">' + shots.slice(0, 3).map(img).join("") + "</span>" +
       (shots.length > 3 ? '<details class="fold actmore"><summary>3 of ' + shots.length + " screenshots · View all</summary><span class=\"fmshots\">" + shots.slice(3, 30).map(img).join("") + "</span></details>" : "");
   }
+  /* the screenshot viewer: the picture fitted to the screen; × , Esc or a tap beside the picture closes it. The phone
+     sends one size (a JPEG up to 250 KB, GET farm/shot/<id>): the thumbnail is that same picture, so it opens as is. */
+  var shotView = null;
+  function shotViewHtml(url) {
+    return '<button type="button" class="shotx" data-shotclose="1" aria-label="Close the screenshot">×</button><img class="shotimg" alt="Screenshot from the phone" src="' + esc(url) + '">';
+  }
+  function shotOpen(url, from) {
+    if (shotView) shotClose();
+    if (!url || !document.body || !document.createElement) return null;
+    var root = document.createElement("div");
+    root.className = "shotview";
+    root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Screenshot");
+    root.innerHTML = shotViewHtml(url);
+    document.body.appendChild(root);
+    shotView = { root: root, from: from || null };
+    document.documentElement.classList.add("shot-open");
+    var x = root.querySelector("[data-shotclose]"); if (x && x.focus) x.focus();
+    return shotView;
+  }
+  function shotClose() {
+    var V = shotView; if (!V) return null;
+    shotView = null;
+    if (V.root.parentNode) V.root.parentNode.removeChild(V.root);
+    document.documentElement.classList.remove("shot-open");
+    if (V.from && V.from.focus) V.from.focus();
+    return V;
+  }
+  document.addEventListener("click", function (ev) {
+    var b = ev.target && ev.target.closest && ev.target.closest("[data-shot]");
+    if (b && !(shotView && shotView.root.contains(b))) { ev.preventDefault(); ev.stopPropagation(); shotOpen(b.getAttribute("data-shot"), b); return; }
+    var V = shotView;
+    if (!V || !V.root.contains(ev.target)) return;
+    /* the picture itself stays open; the × and anything around the picture close it */
+    if (!(ev.target.classList && ev.target.classList.contains("shotimg"))) { ev.preventDefault(); ev.stopPropagation(); shotClose(); }
+  }, true);
+  document.addEventListener("keydown", function (ev) {
+    var V = shotView; if (!V) return;
+    if (ev.key === "Escape") { ev.preventDefault(); shotClose(); return; }
+    /* the × is the one thing to press: Tab stays on it */
+    if (ev.key === "Tab") { ev.preventDefault(); var x = V.root.querySelector("[data-shotclose]"); if (x && x.focus) x.focus(); }
+  }, true);
   function actRowHtml(x, all) {
     var s = x.summary, bits = [], r = x.row;
     if (all) { bits.push(fAcc(x.account)); var ph = phoneOf(x.account); if (ph) bits.push(ph); else if (/^yt_/.test(x.kind)) bits.push(x.by || "Laura"); }
@@ -4990,6 +5054,8 @@
     /* 8 Dec 2026 (Pamba round 2), for tests/edits-farm-pamba2-page.test.mjs */
     schedHtml: schedHtml, profileHtml: profileHtml, storyHtml: storyHtml, followHtml: followHtml, videosHtml: videosHtml, videosOf: videosOf, outlierOf: outlierOf, dailyHtml: dailyHtml, activityHtml: activityHtml, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,
     /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */
+    /* 9 Dec 2026 (account totals, the screenshot viewer), for tests/hq-account-totals.test.mjs */
+    homeViewsHtml: homeViewsHtml, accTotalsLine: accTotalsLine, shotsHtml: shotsHtml, shotViewHtml: shotViewHtml, shotOpen: shotOpen, shotClose: shotClose, shotState: function () { return shotView; },
     vqPick: vqPick, posterOf: posterOf, reelChrome: reelChrome, reelHandle: reelHandle, reelItemOf: reelItemOf, reelCounts: reelCounts, kfmt: kfmt, reelApp: reelApp, fullBtn: fullBtn };
   applyTab();
 })();

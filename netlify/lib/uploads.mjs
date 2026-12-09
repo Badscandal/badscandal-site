@@ -361,6 +361,7 @@ const FOLLOW_HOW = "You oversee YouTube for every niche: a niche is three accoun
   "Couldn't upload: upload_done result failed with what happened (it stays in your list). " +
   "Then going_out: when every light of an edit is green, post_complete with that edit (a YouTube light that says missing never blocks it). " +
   "Once a day, for every channel, youtube_health with what YouTube Studio shows (subscribers, views in the last 48 hours, state ok, warning or problem, a note for a warning or a problem). " +
+  "Once a day, on your first check after 18:00 Irish time, for every channel, log_youtube_stats with the channel's total views, subscribers and videos exactly as YouTube Studio shows them (never an estimate): they move the Views counter on Luke's Home. " +
   "A niche in needs_channel with missing_channel has no YouTube channel at all: report it with report_issue (type no_channel, that page, no edit) on each check until it has one, never skip it silently. " +
   "A problem with an account (lost access, a verify or code prompt, a captcha, rate limited, a warning): report_issue. A niche with paused: upload nothing there. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the niche's own channel. needs_channel: channels you haven't confirmed: their genres stay locked in Review until you call channel_access.";
 export const FOLLOW_HOW_TEXT = FOLLOW_HOW;

@@ -20,6 +20,8 @@
      farm/storyfile/<id>.json {id, account, size, sha256, type, seconds, chunks, at} + farm/storypart/<id>/<i>
      farm/follows.json    { accounts: {id: {items: [{handle, status waiting|done|failed, at?, why?}], savedAt}} }
      farm/daily.json      { totals: {day: views on every farm post, read the first time that day} }  the daily summary
+     farm/totals.json     { [accountId]: {day: {followers, views, likes, posts, at, by}} }  each account's own totals, one
+                          row per Irish day (9 Dec 2026; the phone's sync accounts[].totals and Laura's log_youtube_stats)
    Rules both sides keep: a phone does one thing at a time; never the same edit on two accounts of one platform; a post
    is never retried by itself (Retry is a person's button); pace = warm-up first, then 1 a day for 10 days, then 2.
    Never: @badscandal (the main account), @badscandalfanedits (Pamba runs it), YouTube (Laura). */
@@ -28,6 +30,7 @@ import { mutate } from "./staff.mjs";
 import { EditsError } from "./edits.mjs";
 import * as B from "./banks.mjs";
 import * as P from "./posts.mjs";
+import * as T from "./totals.mjs";
 
 export const SETTINGS = "farm/settings.json";
 export const STATE = "farm/state.json";
@@ -314,7 +317,9 @@ function cleanAccState(a, now) {
   return { id: a.id, page: str(a.page, 40) || null, phone: str(a.phone, 60), status: ACC_STATUS.includes(a.status) ? a.status : "needs_setup",
     warmDay: num(a.warmDay, 0, 365, 0), warmDaysNeeded: num(a.warmDaysNeeded, 0, 60, 7), postDay: num(a.postDay, 0, 3650, 0), nextSession: ms(a.nextSession, now) || null,
     /* Pamba round 2 (HQ's addition): the followers the phone last read (the link rule needs them on TikTok) */
-    ...(a.followers != null && Number.isFinite(Number(a.followers)) ? { followers: num(a.followers, 0, 1e10, 0) } : {}) };
+    ...(a.followers != null && Number.isFinite(Number(a.followers)) ? { followers: num(a.followers, 0, 1e10, 0) } : {}),
+    /* 9 Dec 2026 (Luke: "checks the numbers once a day, the total"): the newest read of the account's own totals */
+    ...(T.cleanTotals(a.totals, now) ? { totals: T.cleanTotals(a.totals, now) } : {}) };
 }
 function cleanSched(s, now) {
   if (!s || typeof s !== "object" || !ITEM_RE.test(String(s.id || "")) || !ID_RE.test(String(s.account || "")) || blocked(s.account)) return null;
@@ -388,7 +393,11 @@ export async function sync(store, body, now) {
     for (const a of accs) {
       const prev = st.accounts[a.id] || {};
       const next = { ...a, at: now, firstSeen: prev.firstSeen || now };
+      /* the account's totals: a sync that doesn't send them keeps the last ones (an older read never replaces a newer) */
+      const freshTotals = a.totals && !(prev.totals && prev.totals.at > a.totals.at);
+      if (!freshTotals) { if (prev.totals) next.totals = prev.totals; else delete next.totals; }
       if (a.followers != null) next.followersAt = now;
+      else if (freshTotals && a.totals.followers != null && !(prev.followersAt > a.totals.at)) { next.followers = a.totals.followers; next.followersAt = a.totals.at; }
       else if (prev.followers != null) { next.followers = prev.followers; next.followersAt = prev.followersAt || 0; }
       st.accounts[a.id] = next;
     }
@@ -402,6 +411,10 @@ export async function sync(store, body, now) {
     st.log = log.concat(Array.isArray(st.log) ? st.log : []).filter((l) => l.at > now - 7 * 86400000).slice(0, 100);
     return { replace: st };
   });
+
+  /* 1b. 9 Dec 2026: each account's totals, one row per Irish day (farm/totals.json, totals.mjs) */
+  const reads = accs.filter((a) => a.totals).map((a) => ({ account: a.id, totals: a.totals, by: "phone" }));
+  if (reads.length) await T.record(store, reads, now).catch(() => {});
 
   /* 2. the activity, per account, once per id (the new ones are kept apart: some of them change HQ's own records) */
   const byAcc = {}, added = [];
@@ -642,7 +655,9 @@ export async function overview(store, now) {
   const schedule = schedRows(all, now);
   const by = (s) => schedule.filter((r) => s.includes(r.status)).length;
   const daily = await dailySummary(store, now, all).catch(() => null);
-  return { now, timezone: all.settings.timezone, windows: all.settings.windows, online: !!all.state.at && now - all.state.at < ONLINE_MS, lastSync: all.state.at || 0, daily,
+  /* 9 Dec 2026: every account's totals (TikTok and Instagram from the phone, YouTube from Laura) and their sum */
+  const totals = T.view(await T.read(store), now);
+  return { now, timezone: all.settings.timezone, windows: all.settings.windows, online: !!all.state.at && now - all.state.at < ONLINE_MS, lastSync: all.state.at || 0, daily, totals,
     phones: (all.state.phones || []).map((p) => ({ ...p, accounts: all.settings.accounts.filter((a) => a.phone === p.udid).map((a) => a.id),
       next: schedule.find((r) => accounts.some((a) => a.phone === p.udid && a.id === r.account) && (r.status === "scheduled" || r.status === "needs_caption") && (r.at || 0) >= now) || null })),
     accounts, schedule, counts: { scheduled: by(["needs_caption", "scheduled", "being_fixed"]), running: by(["in_progress"]), posted: by(["posted", "verified"]), failed: by(["failed", "not_visible"]), cancelled: by(["cancelled", "skipped"]) },
@@ -1650,7 +1665,14 @@ export function sample(now) {
   const phones = [{ udid: "00000000-SAMPLE0000000", name: "Farm 1", model: "iPhone 12", ios: "26.5", online: true, battery: 100, charging: true, wifi: false, busy: { kind: "warm", item: "swarm0", since: now - 4 * 60000 }, accounts: [tt, ig, t2], next: schedule[1] }];
   const daily = { day: addDays(today, -1), sessions: 9, sessionsOk: 8, minutes: 62, posts: 1, stories: 0, views: 9100, viewsTotal: 73400, problems: ["@example_page_two: signed out on the phone."], more: 0, empty: false,
     text: "Farm yesterday: 9 sessions · 1 post · +9.1K views · 1 problem" };
-  return { sample: true, now, timezone: tz, windows: WINDOWS_DEFAULT, online: true, lastSync: now - 40000, phones, accounts, schedule, daily,
+  /* 9 Dec 2026: made-up totals, 14 days of them (the phone's reads; YouTube's from Laura) */
+  const tdoc = {};
+  const grow = (id, f0, v0, df, dv, by, at) => { tdoc[id] = {}; for (let i = 13; i >= 0; i--) { const t = at - i * D; tdoc[id][T.ieDay(t)] = { followers: f0 - df * i, views: v0 - dv * i, ...(by === "Laura" ? {} : { likes: Math.round((v0 - dv * i) / 14) }), posts: 5, at: t, by }; } };
+  grow(tt, 212, 1900, 6, 120, "phone", now - 5 * H);
+  grow(ig, 1840, 73400, 31, 2100, "phone", now - 6 * H);
+  grow("youtube:example_page", 1240, 18600, 12, 640, "Laura", now - 3 * H);
+  const totals = T.view(tdoc, now);
+  return { sample: true, now, timezone: tz, windows: WINDOWS_DEFAULT, online: true, lastSync: now - 40000, phones, accounts, schedule, daily, totals,
     counts: { scheduled: 3, running: 0, posted: 5, failed: 1, cancelled: 0 }, needs: [{ account: t2, text: accLabel(t2) + ": " + NEEDS.signed_out() }], log: [], activity, sampleNote: "Made-up farm: nothing here is real." };
 }
 export function sampleAccount(now, id) {
