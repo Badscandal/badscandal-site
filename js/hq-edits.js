@@ -1813,7 +1813,11 @@
       return "<li><b>" + esc(fAcc(r.account)) + "</b> " + esc(out ? "out " + whenWord(r.at) : r.status === "in_progress" ? "posting now" : r.at ? whenWord(r.at) : "time being picked") + "</li>";
     }).join("");
   }
-  function goPosted(it) { return ((state.farm && state.farm.schedule) || []).some(function (r) { return r.kind === "post" && r.edit === it.id && (r.status === "posted" || r.status === "verified"); }); }
+  /* out somewhere already: a phone posted it, or a bot saw it posted (a video posted by hand) */
+  function goPosted(it) {
+    return lightsOf(it).some(function (x) { return x.state === "posted"; }) ||
+      ((state.farm && state.farm.schedule) || []).some(function (r) { return r.kind === "post" && r.edit === it.id && (r.status === "posted" || r.status === "verified"); });
+  }
   function goCancelHtml(it) {
     var id = esc(it.id), busy = state.goBusy === it.id;
     if (state.goArm !== it.id) return '<div class="edacts one"><button type="button" class="fm-text" data-gocancel="' + id + '">Cancel this post</button></div>';

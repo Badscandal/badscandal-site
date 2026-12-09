@@ -697,12 +697,24 @@ test("Going out: when each app posts it, who approved it, Cancel asks Ready or D
   const { P } = page();
   const p = POSTS();
   const it = p.taken.find((x) => x.id === "touchme__movie-dialogue__s941");
-  Object.assign(it, { approvedBy: "Luke", approvedAt: Date.UTC(2026, 11, 7, 12) });
+  Object.assign(it, { approvedBy: "Luke", approvedAt: Date.UTC(2026, 11, 7, 12), lights: [
+    { platform: "tiktok", label: "TikTok", handle: "example_page", state: "waiting", text: "Waiting" },
+    { platform: "instagram", label: "Instagram", handle: "example_page", state: "waiting", text: "Waiting" }] });
   P.state().farm = { schedule: [{ id: "x1", kind: "post", edit: it.id, account: "tiktok:example_page", at: Date.UTC(2026, 11, 10, 10, 23), status: "scheduled" }], accounts: [{ id: "tiktok:example_page", label: "@example_page (TikTok)" }] };
   let html = P.waitingHtml(p);
   const card = goCardOf(html, it.id);
   assert.match(card, /<ul class="gotimes" aria-label="When it goes out"><li><b>@example_page \(TikTok\)<\/b> [^<]*10:23<\/li><\/ul>/);
   assert.match(card, /Approved by Luke Mon 7 Dec/);
+  /* out somewhere already (a bot saw it, or a phone posted it): only Stop the rest (9 Dec 2026, the Female power one) */
+  const half = p.taken.find((x) => x.id === "touchme__movie-dialogue__s942");
+  half.lights = [{ platform: "tiktok", label: "TikTok", handle: "example_page", state: "posted", text: "Posted" },
+    { platform: "instagram", label: "Instagram", handle: "example_page", state: "waiting", text: "Waiting" }];
+  half.issues = [];
+  P.state().goArm = half.id;
+  const h2 = goCardOf(P.waitingHtml(p), half.id);
+  assert.match(h2, /data-gothen="touchme__movie-dialogue__s942\|stop">Stop the rest<\/button>/);
+  assert.doesNotMatch(h2, /\|ready"/, "out somewhere already: never back to Ready");
+  P.state().goArm = "";
   P.state().goArm = it.id;
   const ask = goCardOf(P.waitingHtml(p), it.id);
   assert.match(ask, /Cancel this video&#39;s posts\? The later posts move up into the gap\.|Cancel this video's posts\? The later posts move up into the gap\./);

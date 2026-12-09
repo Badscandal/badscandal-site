@@ -289,6 +289,19 @@ export async function remove(store, body, now, by) {
   return { ok: true, name };
 }
 
+/* 9 Dec 2026 (Going out › Cancel › Stop the rest): a video already out somewhere and nothing more to go: it leaves
+   Going out (as Laura's post_complete does), marked stopped */
+export async function stopHeld(store, name, now, by) {
+  let done = false;
+  await mutate(store, recKey(name), null, (cur) => {
+    if (!cur || !isHeld(cur) || isChecked(cur)) return { skip: true };
+    cur.checked = { by: String(by || ""), at: now, stopped: true };
+    done = true;
+    return { value: cur };
+  });
+  return done;
+}
+
 /* 7 Dec 2026 (Start over; Luke: "i wanna start over once the new dashboard is built with the new edit ui"). POST
    posts/startover {confirm: "START OVER"} (Luke's own login only, the route checks): a clean slate for the new system.
    Deletes every edit still WAITING in HQ (post/<name>.json in uploading | ready | taken | confirming, with its
@@ -495,14 +508,17 @@ export async function take(store, body, now, titles = {}, opts = {}) {
 
 /* POST posts/putback {name} (admin): a taken edit goes back in its bank (a download that failed or was abandoned).
    Refused once a bot saw it posted for that page since it was taken, and once it was said saved. */
-export async function putBack(store, body, now) {
+export async function putBack(store, body, now, opts = {}) {
+  /* opts.force (9 Dec 2026, Going out › Cancel): a video said "Saved to a phone" goes back too; cancelling is the person's
+     choice, so "Undo Saved first" isn't asked of them */
+  const force = !!(opts && opts.force);
   const name = okName(body && body.name);
   const first = await store.get(recKey(name), { type: "json" }).catch(() => null);
   if (!first) {
     if (await store.get(usedKey(name), { type: "json" }).catch(() => null)) fail("It has already left HQ.", 409, "gone");
     fail("That edit isn't in Ready to post any more.", 409, "gone");
   }
-  if (first.state === "taken" && first.taken) {
+  if ((first.state === "taken" || (force && first.state === "confirming")) && first.taken) {
     const seen = await B.readSeen(store, B.monthsBetween(Number(first.taken.at) - 86400000, now + 86400000));
     const ex = B.exactFor({ edit: name, page: first.taken.page, at: first.taken.at }, seen);
     if (ex) fail((ex.bot || "A bot") + " saw it posted on " + B.PLATFORM_LABEL[ex.platform] + ": it can't go back in the bank.", 409, "posted");
@@ -510,14 +526,14 @@ export async function putBack(store, body, now) {
   let was = null;
   await mutate(store, recKey(name), null, (cur) => {
     if (!cur) fail("That edit isn't in Ready to post any more.", 409, "gone");
-    if (cur.state === "confirming") fail("Undo \"Saved\" first.", 409, "confirming");
+    if (cur.state === "confirming" && !force) fail("Undo \"Saved\" first.", 409, "confirming");
     if (cur.state === "finishing") fail("It has already left HQ.", 409, "gone");
     if (cur.state === "ready") fail("It's already in its bank.", 409, "ready");
-    if (cur.state !== "taken" || !cur.taken) fail("That edit isn't in Ready to post any more.", 409, "gone");
+    if ((cur.state !== "taken" && !(force && cur.state === "confirming")) || !cur.taken) fail("That edit isn't in Ready to post any more.", 409, "gone");
     if (first.taken && cur.taken.at !== first.taken.at) fail("It was just taken again: reload.", 409, "taken");
     was = cur.taken;
     cur.putBacks = [{ page: cur.taken.page, by: cur.taken.by, at: cur.taken.at, back: now }, ...(Array.isArray(cur.putBacks) ? cur.putBacks : [])].slice(0, 5);
-    cur.state = "ready"; delete cur.taken;
+    cur.state = "ready"; delete cur.taken; delete cur.confirmUntil;
     return { value: cur };
   });
   /* the row is ignored anyway once the record is ready again (banks.mjs rowStanding); this only says so in the log */

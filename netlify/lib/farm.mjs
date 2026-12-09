@@ -853,8 +853,9 @@ export async function stopGoing(store, body, now, by) {
   const waiting = posts.filter((p) => WAITING.includes(p.status)).sort((x, y) => FARM_PLATFORMS.indexOf(y.platform) - FARM_PLATFORMS.indexOf(x.platform));
   let cancelled = 0;
   for (const p of waiting) { await cancel(store, { item: p.id }, now, by); cancelled++; }
-  if (then === "ready") await P.putBack(store, { name }, now);
-  else if (then === "delete") { await P.putBack(store, { name }, now).catch(() => null); await P.remove(store, { name }, now, by); }
+  if (then === "ready") await P.putBack(store, { name }, now, { force: true });
+  else if (then === "delete") { await P.putBack(store, { name }, now, { force: true }).catch(() => null); await P.remove(store, { name }, now, by); }
+  else if (!(await store.get(POSTS, { type: "json" }).catch(() => null) || { items: [] }).items.some((p) => p.edit === name && WAITING.includes(p.status))) await P.stopHeld(store, name, now, by);
   return { ok: true, name, then, cancelled };
 }
 /* POST farm/move {item, day | at}: HQ is the scheduler (contract §0). A post moves to an exact time (inside a window, not
