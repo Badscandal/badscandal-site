@@ -161,3 +161,21 @@ test("the page: the dot, the start line with its cause, service lights and the e
   assert.match(H.mcHtml({ events: [], last: null, online: false }, now), /hasn't sent anything yet/);
   assert.match(H.mcHtml({ error: "Nope" }, now), /Nope/);
 });
+
+/* 9 Dec 2026 (Luke saw "needs a look" with every service running): an old red line, already followed by "Back up",
+   no longer counts; a service down now, or a red event in the last hour, does */
+test("Mac mini: needs a look only for a service down now or a red event in the last hour", () => {
+  const src = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const doc = { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], hidden: false };
+  const win = { HQ: null, HQWorkspace: { current: () => "farm" }, localStorage: { getItem: () => null, setItem() {} }, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
+  const ctx = { window: win, document: doc, localStorage: win.localStorage, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, console, navigator: {}, location: { search: "" }, IntersectionObserver: undefined };
+  win.window = win; vm.createContext(ctx); vm.runInContext(src, ctx);
+  const H = win.HQEdits, now = Date.now(), ok = { farmlink: "ok", "farm.web": "ok" };
+  const st = H.state();
+  st.mc = { online: true, last: { at: now, services: ok }, events: [{ id: "a", at: now - 5 * 3600000, level: "red", text: "Not running: farm-link." }, { id: "b", at: now - 4.9 * 3600000, level: "green", text: "Back up: farm-link." }] };
+  assert.equal(H.mcCountWords(), " · on");
+  st.mc.events.unshift({ id: "c", at: now - 10 * 60000, level: "red", text: "Not running: farm-link." });
+  assert.equal(H.mcCountWords(), " · needs a look");
+  st.mc = { online: true, last: { at: now, services: { ...ok, farmlink: "down" } }, events: [] };
+  assert.equal(H.mcCountWords(), " · needs a look");
+});

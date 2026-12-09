@@ -192,10 +192,13 @@ test("3. Going out: a niche with no YouTube channel shows an amber 'No YouTube c
   /* the page: amber, never "No YouTube account"; the card is green once the rest is up */
   const { H, st } = edits();
   st.posts = { items: [], banks: [], groups: FAMS, pages: [page], taken: [{ id: rec.name, title: "A made-up video", page: page.id, takenAt: NOW - 2 * H1, by: "Luke", platforms: [{ platform: "tiktok", state: "posted", url: "https://www.tiktok.com/@made_up_second/video/1" }] }] };
+  /* 9 Dec 2026: a video out everywhere it can go leaves Going out; the amber light shows while it is still going */
+  assert.doesNotMatch(H.waitingHtml(), /gocard/);
+  st.posts.taken[0].platforms[0].state = "waiting";
   const html = H.waitingHtml();
   assert.match(html, /<li class="golight l-missing"><i aria-hidden="true"><\/i><span class="gol"><b>YouTube<\/b><\/span><span class="got">No YouTube channel yet: add it in Accounts<\/span><\/li>/);
   assert.doesNotMatch(html, /No YouTube account/);
-  assert.match(html, /gocard gogreen/);
+  assert.doesNotMatch(html, /gocard gogreen/, "still going out on TikTok");
   assert.match(read("hq.html"), /\.golight\.l-missing > i\{background:var\(--warn,#FBBF24\)\}/);
 });
 

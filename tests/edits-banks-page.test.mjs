@@ -69,7 +69,7 @@ test("Library: Ready · Going out · Posted with their counts (overdue is a red 
   assert.match(top, /data-fpost="ready" aria-selected="true">Ready <span class="fmcount fmb-neu">13<\/span>/, "10 movie + 2 Female power (English) + 1 Female power (Brazil)");
   const red = Sample.sampleTracking(NOW).counts.missing;
   assert.ok(red >= 2);
-  assert.match(top, new RegExp('data-fpost="waiting" aria-selected="false">Going out <span class="fmcount fmb-neu fm-late" aria-label="7 waiting, ' + red + ' overdue">7</span>'));
+  assert.match(top, new RegExp('data-fpost="waiting" aria-selected="false">Going out <span class="fmcount fmb-neu fm-late" aria-label="4 waiting, ' + red + ' overdue">4</span>'), "9 Dec 2026: only videos with an app still to go");
   for (const [sub, post] of [["post", "ready"], ["review", "ready"], ["post", "waiting"], ["post", "done"], ["pages", "ready"], ["make", "ready"]]) {
     P.state().sub = sub; P.state().post = post;
     assert.doesNotMatch(P.topHtml(), /edlowline|running low/, sub + " " + post);
@@ -264,7 +264,7 @@ test("Take: posts {name, page}; the edit leaves the bank and the download starts
   /* 8 Dec 2026 (Accounts v3; Luke: "no options for me to press anything in going out"): a video taken to post by hand
      keeps its download at the top of Ready ("Taken to post by hand"); Going out lists it too, with no button */
   assert.match(P.handHtml(), /<details class="fold edhand" open><summary>Taken to post by hand · 8<\/summary>/);
-  assert.match(P.waitingHtml(), /Going out · 8/);
+  assert.match(P.waitingHtml(), /Going out · \d+/);
   /* 8 Dec 2026 (Luke): a percentage and a bar, not "0 of 9" */
   assert.match(P.handHtml(), /Downloading… 0%<\/p><div class="dlbar" role="progressbar"[^>]*aria-valuenow="0"><i style="width:0%"><\/i><\/div>/);
   assert.doesNotMatch(P.waitingHtml(), /Downloading|<button|data-p/, "Going out is information only");
@@ -439,26 +439,24 @@ const cardOf = (html, id) => { const at = html.indexOf('id="post-' + id + '"'); 
    three lights and no button; Download again, Mark posted, Saved and Put it back are on Ready's "Taken to post by hand"
    cards for a video a person took (the routes are unchanged). */
 const goCardOf = (html, id) => { const at = html.indexOf('id="go-' + id + '"'); return html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at)); };
-test("Going out is information only: three lights per video, red first, no button; the by-hand buttons are on Ready's cards", () => {
+test("Going out is information only, and only what is still to go out: no button; the by-hand buttons are on Ready's cards", () => {
   const { P } = page();
   const html = P.waitingHtml(POSTS());
   /* review, 5 Dec 2026: the held cards are the same made-up edits as Posted's held items (seven; it was four) */
-  assert.match(html, /Going out · 7/);
-  assert.match(html, /Nothing to press here\./);
+  /* 9 Dec 2026 (Luke: "going out should just contain upcoming or in process"): 4 of the 7 have an app still to go */
+  assert.match(html, /Going out · 4/);
+  assert.match(html, /Only what is still to go out or going out now\./);
   assert.doesNotMatch(html, /<button|<select|<input|data-pmark|data-pdl|data-pback|data-pyes|data-pundo|data-waitpl/, "nothing to press");
-  assert.ok(html.indexOf("medaseubody__movie-dialogue__s945") < html.indexOf("touchme__movie-dialogue__s941"), "red ones first");
+  /* 9 Dec 2026 (Luke: "when something has gone out, we should remove it ... the calender section can show us the history
+     and any errors"): a card shows only the apps still to go; what is out is one quiet line; a video with nothing left
+     to go (all out, or failed) is not in Going out */
   const ig = goCardOf(html, "touchme__movie-dialogue__s941");
   assert.match(ig, /<li class="golight l-waiting"><i aria-hidden="true"><\/i><span class="gol"><b>TikTok<\/b> <small class="dmeta">@example_page<\/small><\/span><span class="got">Waiting/);
-  assert.match(ig, /<li class="golight l-posted">[\s\S]*?<b>Instagram<\/b>[\s\S]*?Posted[\s\S]*?href="https:\/\/www\.instagram\.com\/reel\/EXAMPLE0001\/"/);
-  assert.match(ig, /<li class="golight l-none">[\s\S]*?<b>YouTube<\/b>[\s\S]*?Sent before this YouTube channel was ready/, "taken before the account had YouTube (8 Dec 2026: nobody turns YouTube off for one video, so it says why)");
-  /* the sample's red held edits are Posted's red items (s943 posted on TikTok, red on Instagram; s945 and s946 nothing seen) */
-  const red = goCardOf(html, "medaseubody__movie-dialogue__s945");
-  assert.match(red, /class="wscard edtakenc gocard edredc/);
-  assert.match(red, /<li class="golight l-problem">[\s\S]*?<b>TikTok<\/b>[\s\S]*?Nothing seen 48 hours after it was taken/);
-  assert.match(red, /<li class="golight l-none">[\s\S]*?<b>Instagram<\/b>[\s\S]*?Not ready for posts yet/);
-  const half = goCardOf(html, "touchme__movie-dialogue__s943");
-  assert.match(half, /l-posted">[\s\S]*?<b>TikTok<\/b>[\s\S]*?l-problem">[\s\S]*?<b>Instagram<\/b>/);
-  /* the server's lights win when it sends them: a problem with its words, an issue Laura reported, all green */
+  assert.doesNotMatch(ig, /l-posted|l-none|l-problem/, "only what is still to go (and an amber missing channel)");
+  assert.match(ig, /Already out on Instagram\./);
+  assert.doesNotMatch(html, /medaseubody__movie-dialogue__s945/, "nothing left to go (failed): the calendar has it");
+  assert.doesNotMatch(html, /touchme__movie-dialogue__s943/, "out on TikTok, failed on Instagram: not going out any more");
+  /* the server's lights win when it sends them; an issue Laura reported shows on a video still going out */
   const p2 = POSTS();
   Object.assign(p2.taken.find((x) => x.id === "touchme__movie-dialogue__s941"), { lights: [
     { platform: "tiktok", label: "TikTok", handle: "example_page", state: "problem", text: "The phone couldn't post it: a pop-up", at: NOW },
@@ -466,12 +464,12 @@ test("Going out is information only: three lights per video, red first, no butto
     { platform: "youtube", label: "YouTube", handle: "example_page", state: "waiting", text: "Waiting for Laura" }],
     issues: [{ id: "i1", platform: "youtube", label: "Sound dropped", note: "It shows original sound <b>", by: "Laura", at: NOW }] });
   const withIssue = goCardOf(P.waitingHtml(p2), "touchme__movie-dialogue__s941");
-  assert.match(withIssue, /l-problem">[\s\S]*?The phone couldn&#39;t post it: a pop-up/);
+  assert.match(withIssue, /l-waiting">[\s\S]*?<b>YouTube<\/b>/);
   assert.match(withIssue, /<p class="goissue" role="alert"><b>Laura: Sound dropped<\/b> It shows original sound &lt;b&gt;/);
   assert.match(withIssue, /edredc/);
   const g = p2.taken.find((x) => x.id === "touchme__movie-dialogue__s942");
   g.lights = ["tiktok", "instagram", "youtube"].map((pl) => ({ platform: pl, label: pl, handle: "example_page", state: "posted", text: "Posted", at: NOW })); g.issues = [];
-  assert.match(goCardOf(P.waitingHtml(p2), "touchme__movie-dialogue__s942"), /gogreen[\s\S]*All up\. Laura completes it on her next check, then it moves to Posted\./);
+  assert.doesNotMatch(P.waitingHtml(p2), /touchme__movie-dialogue__s942/, "out everywhere: it leaves Going out");
   /* Ready: the same videos, taken by a person, with their buttons */
   const ready = P.readyHtml(POSTS());
   assert.match(ready, /<details class="fold edhand"><summary>Taken to post by hand · 7<\/summary>/);

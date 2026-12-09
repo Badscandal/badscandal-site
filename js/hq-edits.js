@@ -318,7 +318,11 @@
         (n ? ' <span class="fmcount fmb-neu' + (late ? " fm-late" : "") + '"' + (late ? ' aria-label="' + n + " waiting, " + red + ' overdue"' : "") + ">" + n + "</span>" : "") + "</button>";
     }).join("") + "</div>";
   }
-  function heldCount() { var p = state.posts; return p && Array.isArray(p.taken) ? p.taken.length : 0; }
+  function heldCount() { var p = state.posts; return p && Array.isArray(p.taken) ? p.taken.filter(stillGoing).length : 0; }
+  /* 9 Dec 2026 (Luke: "when something has gone out, we should remove it ... going out should just contain upcoming or
+     in process"): a video is in Going out only while one of its apps is still waiting or posting; once it is out (or
+     failed), the calendar keeps it */
+  function stillGoing(it) { return lightsOf(it).some(function (x) { return x.state === "waiting"; }); }
   /* the area's title and the notes above it */
   function topHtml() {
     var ov = state.overview, sub = state.sub, who = poster();
@@ -1528,15 +1532,15 @@
     var p = state.posts;
     if (!p) return '<p class="ednote">Loading…</p>';
     if (p.error) return '<p class="ednote edwarn">' + esc(p.error) + "</p>";
-    var taken = heldSorted(p.taken || []), h = "";
+    var taken = heldSorted((p.taken || []).filter(stillGoing)), h = "";
     (p.saving || []).forEach(function (x) { if (x.tidyError) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
     if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
-    if (!taken.length) return h + '<div class="wscard"><p>Nothing is going out. Schedule a video in Ready, and it shows here until it is posted on every app and Laura has completed it.</p></div>';
+    if (!taken.length) return h + '<div class="wscard"><p>Nothing is going out. Schedule a video in Ready, and it shows here until it has gone out on every app. What already went out, and anything that failed, is in the calendar.</p></div>';
     /* Accounts v3 (Luke: "in the going out section we don't need to mark anything as posted ... there should be no
        options for me to press anything in going out, that is pure information"): no button, no filter, no download
        here. Each video shows three lights (TikTok · Instagram · YouTube) and anything Laura reported about it; she
        completes it (post_complete) once all three are up, and it moves to Posted. */
-    return h + '<p class="edhead">Going out · ' + taken.length + '</p><p class="ednote edsmall">Nothing to press here. The phones post TikTok and Instagram, Laura posts YouTube, and she completes each video once every light is green. Times are Irish.</p><div class="edtakenlist">' + taken.map(takenCard).join("") + "</div>";
+    return h + '<p class="edhead">Going out · ' + taken.length + '</p><p class="ednote edsmall">Only what is still to go out or going out now. Once a video is out on every app it leaves here: the calendar has what went out and anything that failed. Times are Irish.</p><div class="edtakenlist">' + taken.map(takenCard).join("") + "</div>";
   }
   /* red first (nothing seen 48 h after the take), then the newest take */
   function worstOf(it) { var pl = Array.isArray(it.platforms) ? it.platforms : []; return pl.some(function (x) { return x.state === "missing"; }) ? "missing" : pl.length && pl.every(function (x) { return x.state === "posted"; }) ? "posted" : "waiting"; }
@@ -1782,7 +1786,8 @@
     var bad = issues.length || on.some(function (x) { return x.state === "problem"; }), green = on.length && on.every(function (x) { return x.state === "posted"; }) && !issues.length;
     return '<article class="wscard edtakenc gocard' + (bad ? " edredc" : green ? " gogreen" : "") + (state.flash === it.id ? " fmflash" : "") + '" id="go-' + id + '"><p class="edline"><b>' + esc(it.title || songTitle(it.song) || "") + "</b></p>" +
       '<p class="dmeta">' + styleTag(it.presetName) + esc([takenFor(it), it.takenAt ? "sent " + dayWord(fDay(it.takenAt)) + " " + fTime(it.takenAt) + " (" + ago(it.takenAt) + ")" : "", it.by ? "by " + it.by : ""].filter(Boolean).join(" · ")) + "</p>" +
-      '<ul class="golights" aria-label="Where it is">' + lights.map(lightHtml).join("") + "</ul>" +
+      '<ul class="golights" aria-label="Still to go out">' + lights.filter(function (x) { return x.state === "waiting" || x.state === "missing"; }).map(lightHtml).join("") + "</ul>" +
+      (lights.some(function (x) { return x.state === "posted"; }) ? '<p class="dmeta edsmall">Already out on ' + esc(lights.filter(function (x) { return x.state === "posted"; }).map(function (x) { return x.label; }).join(" and ")) + ".</p>" : "") +
       issues.map(function (i) { return '<p class="goissue" role="alert"><b>' + esc(i.by || "Laura") + ": " + esc(i.label) + "</b> " + esc(i.note || "") + (i.at ? ' <small class="dmeta">' + esc(dayWord(fDay(i.at)) + " " + fTime(i.at)) + "</small>" : "") + "</p>"; }).join("") +
       (green ? '<p class="gonext">All up. Laura completes it on her next check, then it moves to Posted.</p>' : "") +
       (it.tidyError ? '<p class="ednote edwarn">Tidying Drive failed (' + esc(it.tidyError) + "). HQ tries again by itself.</p>" : "") + "</article>";
@@ -2302,7 +2307,11 @@
   function mcCountWords() {
     var d = state.mc;
     if (!d || d.error) return "";
-    var red = (d.events || []).slice(0, 20).some(function (e) { return e.level === "red"; });
+    /* 9 Dec 2026 (Luke saw "needs a look" with everything running): a red line from last night, already followed by
+       "Back up", no longer counts. Needs a look = a service down now, or a red event in the last hour */
+    var sv = (d.last && d.last.services) || {}, now = Date.now();
+    var red = Object.keys(sv).some(function (k) { return sv[k] !== "ok"; }) ||
+      (d.events || []).slice(0, 20).some(function (e) { return e.level === "red" && now - (Number(e.at) || 0) < 3600000; });
     return d.online ? (red ? " · needs a look" : " · on") : " · not heard from";
   }
   function mcPatch() {
@@ -4969,7 +4978,7 @@
     /* 6 Dec 2026 (Downloads), for tests/edits-downloads.test.mjs */
     dlHtml: function (d) { if (d !== undefined) state.dl2 = d; return dlHtml(); }, dlCard: dlCard, sendDl: sendDl, dlEta: dlEta, dlBytes: dlBytes,
     /* 8 Dec 2026 (Mac mini log), for tests/edits-machine.test.mjs */
-    mcHtml: mcHtml, mcAgo: mcAgo,
+    mcHtml: mcHtml, mcAgo: mcAgo, mcCountWords: mcCountWords,
     /* 8 Dec 2026 (Content · Accounts), for tests/edits-content-accounts.test.mjs */
     phonesHtml: phonesHtml, farmBodyHtml: farmBodyHtml, schedRowHtml: schedRowHtml, accountPageHtml: accountPageHtml, autoBtn: autoBtn,
     /* 8 Dec 2026 (Accounts v2), for tests/hq-accounts-v2-page.test.mjs */
