@@ -2383,7 +2383,9 @@
     var h = '<section class="wscard ytcard t-' + esc(tone || "neu") + '"><h2 class="t-lbl">Laura on YouTube</h2>';
     h += '<p class="ytlight"><i class="fmhd s-' + esc(tone || "neu") + '" aria-hidden="true"></i><b>' + esc(L ? L.text : r.pill) + "</b></p>";
     if (y) h += '<p class="dmeta">She checks ' + esc(y.checksADay || 12) + " times a day, 08:00 to 23:00 Irish time" + (y.checksToday != null ? " · " + esc(y.checksToday) + " of " + esc(y.checksADay || 12) + " today" : "") + (y.lastCheck ? " · last " + esc(fTime(y.lastCheck)) : "") + ".</p>";
-    if (c) h += "<p>Today <b>" + esc(c.today || 0) + " of " + esc(c.max || 3) + "</b> posted on YouTube.</p>";
+    /* 9 Dec 2026 (Luke): YouTube posts what the farm posts: "2 of 2", never "of 3" */
+    if (c) h += c.expected ? "<p>Today <b>" + esc(c.today || 0) + " of " + esc(c.expected) + "</b> posted on YouTube, the same videos as TikTok and Instagram.</p>"
+      : "<p>Nothing for YouTube today: TikTok and Instagram post nothing today" + (c.today ? " (" + esc(c.today) + " uploaded anyway)" : "") + ".</p>";
     h += (r.page ? upLines(r.page, "youtube") : "");
     h += '<p class="dmeta edsmall">YouTube follows the farm: Laura posts the same videos as ' + esc(r.sameAs.length ? mateWords(r.sameAs) : "its TikTok and Instagram") + ", the same day, after they are up there, never more than 3 a day. The iPhone farm never touches YouTube.</p></section>";
     h += '<section class="wscard"><h2 class="t-lbl">Channel health</h2>' + ytHealthHtml(c) + "</section>";

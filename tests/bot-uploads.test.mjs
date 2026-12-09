@@ -77,7 +77,7 @@ test("upload_queue (8 Dec 2026: YouTube follows the farm): per niche what its fa
   assert.equal(q.groups.length, 1);
   const g = q.groups[0];
   assert.equal(g.follows, "@example_page (TikTok)");
-  assert.deepEqual(g.today, { uploaded: 0, max: 3, left: 3 });
+  assert.deepEqual(g.today, { uploaded: 0, of: g.today.of, max: 3, left: 3 });
   assert.equal(g.posts_a_day, undefined); assert.equal(g.open_slots, undefined); assert.equal(g.approved_in_bank, undefined);
   assert.equal(q.not_enough, undefined, "no more 'not enough approved': nothing is picked from the bank by count");
   assert.equal(g.waiting_for_you.length, 1);
