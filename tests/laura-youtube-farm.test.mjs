@@ -75,7 +75,7 @@ test("1. never more than 3 a day on YouTube: the fourth ready edit says tomorrow
   for (const i of [1, 2, 3]) await U.uploadDone(s, NOW + i * MIN, { bot: "Laura", edit: ed(i), url: "https://www.youtube.com/shorts/madeUp0000" + i });
   await assert.rejects(U.uploadDone(s, NOW + 5 * MIN, { bot: "Laura", edit: ed(4), url: "https://www.youtube.com/shorts/madeUp00004" }), (e) => e.code === "day_full");
   const g = (await queue(s, NOW + 6 * MIN)).groups[0];
-  assert.deepEqual(g.today, { uploaded: 3, max: 3, left: 0 });
+  assert.deepEqual(g.today, { uploaded: 3, of: g.today.of, max: 3, left: 0 });
   assert.deepEqual(g.waiting_for_you.map((w) => w.upload), ["tomorrow"]);
   assert.ok(U.followOrder([], 0).length === 0 && U.DAY_MAX === 3);
 });
@@ -344,4 +344,22 @@ test("9. ?sample=1: farm/overview carries Laura's side (green, amber and red cha
   assert.ok(y.notes.length >= 1);
   for (const k of ["yt_pickup", "yt_upload", "yt_complete", "yt_issue", "yt_health"]) assert.ok(y.activity.some((x) => x.kind === k), k);
   assert.doesNotMatch(JSON.stringify(y), /@gmail|password|\d{4}-\d{4}-\d{4}/);
+});
+
+/* 9 Dec 2026 (Luke): "if its 2 uploads it should be 2 of 2 or 0 of 2 shes following the edits" */
+test("YouTube's day count follows the farm: the niche's edits on TikTok and Instagram that day", async () => {
+  const U = await import("../netlify/lib/uploads.mjs");
+  const page = { id: "pg1", tiktok: "made_up_tt", instagram: "made_up_ig" };
+  const at = Date.parse("2026-12-09T12:00:00Z");
+  const posts = [
+    { account: "tiktok:made_up_tt", edit: "a", status: "posted", at }, { account: "instagram:made_up_ig", edit: "a", status: "scheduled", at: at + 3600000 },
+    { account: "tiktok:made_up_tt", edit: "b", status: "scheduled", at: at + 7200000 },
+    { account: "tiktok:made_up_tt", edit: "c", status: "cancelled", at }, { account: "tiktok:other", edit: "d", status: "posted", at },
+    { account: "tiktok:made_up_tt", edit: "e", status: "scheduled", at: at + 86400000 },
+  ];
+  assert.equal(U.farmToday(posts, page, "2026-12-09"), 2, "a and b; never the cancelled one, another niche's or tomorrow's");
+  assert.equal(U.farmToday([], page, "2026-12-09"), 0);
+  const js = (await import("node:fs")).readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(js, /" of " \+ esc\(c\.expected\) \+ "<\/b> posted on YouTube/);
+  assert.doesNotMatch(js, /" of " \+ esc\(c\.max \|\| 3\)/);
 });

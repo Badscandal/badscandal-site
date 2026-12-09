@@ -406,7 +406,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
       follows: ["tiktok", "instagram"].filter((x) => page[x]).map((x) => "@" + page[x] + " (" + L(x) + ")").join(" and ") || "nothing yet: this niche has no TikTok or Instagram account",
       channel: { handle: "@" + page[pl], ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { your_role: acc.role } : {}), ...(acc.device ? { posts_from: acc.device } : {}), last_confirmed: acc.at ? ieStamp(acc.at) : "" },
       last_checked: checked[pl] && checked[pl][page.id] ? ieStamp(Number(checked[pl][page.id])) : "never",
-      today: { uploaded: upToday, max: DAY_MAX, left: Math.max(0, DAY_MAX - upToday) }, waiting_for_you: items,
+      today: { uploaded: upToday, of: farmToday(farmPosts, page, today), max: DAY_MAX, left: Math.max(0, DAY_MAX - upToday) }, waiting_for_you: items,
       ...(stop.length ? { paused: "Uploads to this account are paused: " + stop.map((i) => i.label + " (" + i.note + ")").join("; ") + ". Upload nothing here until Luke marks it fixed in Accounts" + (stop.some((i) => i.type === "lost_access" || i.type === "verify") ? " or you confirm access again with channel_access" : "") + "." } : {}),
       ...(openIssues(issues, page.id, pl).length ? { issues: openIssues(issues, page.id, pl).map((i) => ({ issue: i.id, type: i.type, note: i.note, since: ieStamp(Number(i.at)) })) } : {}) });
   }
@@ -873,6 +873,19 @@ export function lauraActivity(log, pages, now) {
       text: x.text || "", ...(x.url ? { url: x.url } : {}), ...(x.edit ? { edit: x.edit } : {}), by: x.by || "Laura", shots: [] };
   });
 }
+/* 9 Dec 2026 (Luke: "she should only upload what the account does so if its 2 uploads it should be 2 of 2"): the edits
+   the niche's TikTok and Instagram post on that Irish day (scheduled or posted), never above DAY_MAX */
+export function farmToday(farmPosts, page, day) {
+  const mine = new Set([page.tiktok ? "tiktok:" + String(page.tiktok).toLowerCase() : "", page.instagram ? "instagram:" + String(page.instagram).toLowerCase() : ""].filter(Boolean));
+  const edits = new Set();
+  for (const x of farmPosts || []) {
+    if (!x || !x.edit || ["cancelled", "failed", "skipped", "not_visible"].includes(x.status)) continue;
+    const onPage = x.page ? x.page === page.id : mine.has(String(x.account || "").toLowerCase());
+    const when = Number(x.ranAt || x.postedAt || x.at || 0);
+    if (onPage && when && ieDay(when) === day) edits.add(x.edit);
+  }
+  return Math.min(DAY_MAX, edits.size);
+}
 export async function youtubeView(store, now) {
   const [pages, farmPosts, uploads, log, health, notes, checksDoc, pageChecks, recs] = await Promise.all([B.readPages(store), readFarmPosts(store), readUploads(store, monthsAround(now)),
     LA.readLog(store), LA.readHealth(store), LA.readNotes(store), store.get(CHECKS_KEY, { type: "json" }).catch(() => null), readPageChecks(store), held(store).catch(() => [])]);
@@ -884,7 +897,7 @@ export async function youtubeView(store, now) {
   const channels = live.filter((p) => p.youtube).map((p) => {
     const hs = health.filter((h) => h.page === p.id).sort((a, b) => b.at - a.at);
     const seen = Math.max(lastCheck && B.accessOf(p, "youtube").state === "ok" ? Number(pc[p.id]) || lastCheck : 0, 0);
-    return { id: ytAcc(p), page: p.id, handle: p.youtube, light: LA.lauraLight(p, seen, now), health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), max: DAY_MAX };
+    return { id: ytAcc(p), page: p.id, handle: p.youtube, light: LA.lauraLight(p, seen, now), health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
   });
   const from = addDays(today, -YT_DAYS);
   return { now, lastCheck, checksToday: times.filter((t) => ieDay(t) === today).length, checksADay: CHECKS_PER_DAY, checkTimes: CHECK_TIMES, max: DAY_MAX, onItMinutes: LA.ON_IT_MS / 60000,
@@ -896,7 +909,7 @@ export async function youtubeView(store, now) {
    (farm.mjs sample: Instagram @example_page's sample-edit-0 / -9 / -1 / -2) */
 export function sampleYoutube(now) {
   const H = 3600000, today = ieDay(now), yday = addDays(today, -1);
-  const ch = (id, page, handle, light, health, n) => ({ id: "youtube:" + handle, page, handle, light, health, healthLog: health ? [health] : [], today: n, max: DAY_MAX });
+  const ch = (id, page, handle, light, health, n) => ({ id: "youtube:" + handle, page, handle, light, health, healthLog: health ? [health] : [], today: n, expected: Math.max(n, 2), max: DAY_MAX });
   const h1 = { id: "hs1", at: now - 3 * H, page: "pgsample01", state: "ok", subscribers: 1240, views48h: 5300, note: "", by: "Laura" };
   const h4 = { id: "hs4", at: now - 26 * H, page: "pgsample04", state: "warning", subscribers: 310, views48h: 420, note: "One Short is limited for a reused clip; the rest are fine.", by: "Laura" };
   const ig = (h) => ({ platform: "instagram", at: now + h * H, status: h < 0 ? "verified" : "scheduled" });
