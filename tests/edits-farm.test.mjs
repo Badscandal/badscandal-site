@@ -439,3 +439,26 @@ test("a new posting pace re-plans the waiting posts: closer together, TikTok sti
   const again = await F.saveSettings(store, { account: TT, warming: { minMinutes: 6 } }, NOW, rand);
   assert.equal(again.replanned, undefined, "only a posting change re-plans");
 });
+
+/* 9 Dec 2026 (Luke: "i changed the posting frequency on the accounts and posting frequency is the same") */
+test("a pace changed before re-planning existed is caught up on the next farm sync, once", async () => {
+  seq = 91;
+  const store = await farmStore();
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  await F.autopost(store, { name: "edit-b", page: PAGE.id }, NOW, {}, rand);
+  const tt = async () => (await F.overview(store, NOW)).schedule.filter((x) => x.kind === "post" && x.account === TT).map((x) => x.day).sort();
+  const gap = (d) => F.daysBetween(d[0], d[1]);
+  assert.ok(gap(await tt()) >= 7);
+  /* the old way: the pace changed in the settings with no re-plan */
+  const s = await store.get(F.SETTINGS, { type: "json" });
+  for (const a of s.accounts) a.posting = { ...a.posting, everyDays: 2 };
+  await store.setJSON(F.SETTINGS, s);
+  await F.sync(store, posting(), NOW + 60000);
+  const after = await tt();
+  assert.ok(gap(after) >= 2 && gap(after) < 7, "every 2 days now: " + after);
+  const before2 = JSON.stringify(after);
+  await F.sync(store, posting(), NOW + 120000);
+  assert.equal(JSON.stringify(await tt()), before2, "nothing moves again while the pace stays");
+});

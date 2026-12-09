@@ -484,6 +484,9 @@ export async function sync(store, body, now) {
   if (acks.length) await mutate(store, COMMANDS, { items: [] }, (doc) => ({ replace: { items: list(doc).filter((c) => !acks.includes(c.id)) } }));
 
   /* the answer: settings, commands still waiting, post items not finished (with their file) */
+  /* 9 Dec 2026 (Luke: "i changed the posting frequency ... and posting frequency is the same"): an account whose pace
+     changed since its posts were planned (a change made before re-planning existed, or anywhere else) is re-planned */
+  await replanStale(store, now).catch(() => null);
   const all = await readAll(store);
   await keepDailyTotal(store, all, now).catch(() => {});
   const posts = [];
@@ -688,9 +691,29 @@ export async function saveSettings(store, body, now, rand = Math.random) {
   /* 8 Dec 2026 (Luke: "when i change posting frequency do they auto sort?"): yes: the account's waiting posts are
      planned again at the new pace, oldest first, TikTok still before Instagram */
   const replanned = b.posting ? await replan(store, id, now, rand) : [];
+  if (b.posting) await mutate(store, PACE_PLANNED, {}, (doc) => ({ replace: { ...obj(doc), [id]: paceSig(out) } }));
   return { ok: true, account: out, at: now, ...(b.posting ? { replanned } : {}) };
 }
 const MIN_GAP_PAIR = 30 * 60000;
+export const PACE_PLANNED = "farm/paceplanned.json";
+const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const paceSig = (a) => JSON.stringify(cleanPosting(a.posting || {}, a.posting || {}));
+/* each account's waiting posts follow its current pace: re-planned once whenever the pace differs from the one they
+   were planned at ({id: signature} in farm/paceplanned.json) */
+export async function replanStale(store, now, rand = Math.random) {
+  const s = await readSettings(store);
+  const done = obj(await store.get(PACE_PLANNED, { type: "json" }).catch(() => null));
+  const stale = s.accounts.filter((a) => a.enabled !== false && !blocked(a.id) && done[a.id] !== paceSig(a));
+  if (!stale.length) return [];
+  const moved = [];
+  for (const a of stale.sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform))) moved.push(...(await replan(store, a.id, now, rand)));
+  await mutate(store, PACE_PLANNED, {}, (doc) => {
+    const d = obj(doc);
+    for (const a of stale) d[a.id] = paceSig(a);
+    return { replace: d };
+  });
+  return moved;
+}
 /* the waiting posts of one account (and the Instagram posts that must stay after its TikTok ones) at the earliest
    slots the pace allows; a post under 10 minutes away, or one Luke said to post now, stays */
 export async function replan(store, id, now, rand = Math.random) {
