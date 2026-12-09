@@ -63,7 +63,7 @@
   var state = { pgOpen: {}, adding: "", af: null, rp: null, accArm: "", thrBusy: "", pgFlash: "", sub: "review", post: "ready", mcOpen: true, overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {},
     /* 5 Dec 2026 (style banks): the bank shown, who is posting, the page picked per edit, a take on its way, the line
        above the bank, the put-back asking, Posted's answer, Set up's answer and its two forms */
-    bank: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", delArm: "", delBusy: "", goF: { niche: "", genre: "", account: "" }, goArm: "", goBusy: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false,
+    bank: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", delArm: "", delBusy: "", goF: { niche: "", account: "" }, goArm: "", goBusy: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false,
     /* 5 Dec 2026 (hold until posted): the "Mark posted on <platform>" asking ("<edit>|<platform>") and one on its way */
     markArm: "", marking: "",
     /* 7 Dec 2026 (Accounts): Mark posted asks which of the group's accounts it went up on: {<edit>: [platforms ticked]} */
@@ -1782,27 +1782,26 @@
       return { platform: x[0], label: x[1], handle: pg[x[0]] || "", state: p.state === "posted" ? "posted" : p.state === "missing" ? "problem" : "waiting", text: p.state === "posted" ? "Posted" : p.state === "missing" ? "Nothing seen 48 hours after it was taken" : x[0] === "youtube" ? "Waiting for Laura" : "Waiting", url: p.url || "" };
     });
   }
-  /* 9 Dec 2026 (Luke: "in that going out section we should also be able to view by genre or niche or account") */
+  /* 9 Dec 2026 (Luke: "in that going out section we should also be able to view by genre or niche or account"; then
+     "niche and genre are the same thing remove genre"): Niche and Account */
   function goAccounts(it) { return lightsOf(it).filter(function (x) { return x.handle; }).map(function (x) { return { key: x.platform + ":" + x.handle, label: "@" + x.handle + " (" + x.label + ")" }; }); }
   function goMatch(it) {
     var f = state.goF || {};
     if (f.niche && it.page !== f.niche) return false;
-    if (f.genre && (it.group || it.family || "") !== f.genre) return false;
     if (f.account && !goAccounts(it).some(function (a) { return a.key === f.account; })) return false;
     return true;
   }
   function goFilters(all) {
-    var f = state.goF || {}, niches = {}, genres = {}, accs = {};
+    var f = state.goF || {}, niches = {}, accs = {};
     all.forEach(function (it) {
       if (it.page) niches[it.page] = it.pageName || it.page;
-      if (it.group || it.family) genres[it.group || it.family] = it.groupLabel || it.presetName || it.group;
       goAccounts(it).forEach(function (a) { accs[a.key] = a.label; });
     });
     function sel(key, word, map) {
       var ks = Object.keys(map).sort(function (a, b) { return String(map[a]).localeCompare(String(map[b])); });
       return '<label class="gofil"><span>' + word + '</span><select data-gof="' + key + '"><option value="">All</option>' + ks.map(function (k) { return '<option value="' + esc(k) + '"' + (f[key] === k ? " selected" : "") + ">" + esc(map[k]) + "</option>"; }).join("") + "</select></label>";
     }
-    return '<div class="gofils" role="group" aria-label="Show">' + sel("niche", "Niche", niches) + sel("genre", "Genre", genres) + sel("account", "Account", accs) + "</div>";
+    return '<div class="gofils" role="group" aria-label="Show">' + sel("niche", "Niche", niches) + sel("account", "Account", accs) + "</div>";
   }
   /* 9 Dec 2026 (Luke: "show the exact content going out and the date, who approved it"): each app's post time from
      the farm's schedule; YouTube goes after them, by Laura */
@@ -1814,7 +1813,11 @@
       return "<li><b>" + esc(fAcc(r.account)) + "</b> " + esc(out ? "out " + whenWord(r.at) : r.status === "in_progress" ? "posting now" : r.at ? whenWord(r.at) : "time being picked") + "</li>";
     }).join("");
   }
-  function goPosted(it) { return ((state.farm && state.farm.schedule) || []).some(function (r) { return r.kind === "post" && r.edit === it.id && (r.status === "posted" || r.status === "verified"); }); }
+  /* out somewhere already: a phone posted it, or a bot saw it posted (a video posted by hand) */
+  function goPosted(it) {
+    return lightsOf(it).some(function (x) { return x.state === "posted"; }) ||
+      ((state.farm && state.farm.schedule) || []).some(function (r) { return r.kind === "post" && r.edit === it.id && (r.status === "posted" || r.status === "verified"); });
+  }
   function goCancelHtml(it) {
     var id = esc(it.id), busy = state.goBusy === it.id;
     if (state.goArm !== it.id) return '<div class="edacts one"><button type="button" class="fm-text" data-gocancel="' + id + '">Cancel this post</button></div>';

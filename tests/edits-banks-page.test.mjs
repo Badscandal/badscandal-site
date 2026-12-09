@@ -450,7 +450,8 @@ test("Going out is information only, and only what is still to go out: no button
   assert.doesNotMatch(html, /<input|data-pmark|data-pdl|data-pback|data-pyes|data-pundo|data-waitpl/, "no download or mark");
   /* 9 Dec 2026: the one thing to press on a card is Cancel this post (asked before anything happens); filters at the top */
   assert.match(html, /data-gocancel="touchme__movie-dialogue__s941">Cancel this post<\/button>/);
-  assert.match(html, /<select data-gof="niche">[\s\S]*<select data-gof="genre">[\s\S]*<select data-gof="account">/);
+  assert.match(html, /<select data-gof="niche">[\s\S]*<select data-gof="account">/);
+  assert.doesNotMatch(html, /data-gof="genre"/, "niche and genre are the same thing (Luke)");
   /* 9 Dec 2026 (Luke: "when something has gone out, we should remove it ... the calender section can show us the history
      and any errors"): a card shows only the apps still to go; what is out is one quiet line; a video with nothing left
      to go (all out, or failed) is not in Going out */
@@ -696,12 +697,24 @@ test("Going out: when each app posts it, who approved it, Cancel asks Ready or D
   const { P } = page();
   const p = POSTS();
   const it = p.taken.find((x) => x.id === "touchme__movie-dialogue__s941");
-  Object.assign(it, { approvedBy: "Luke", approvedAt: Date.UTC(2026, 11, 7, 12) });
+  Object.assign(it, { approvedBy: "Luke", approvedAt: Date.UTC(2026, 11, 7, 12), lights: [
+    { platform: "tiktok", label: "TikTok", handle: "example_page", state: "waiting", text: "Waiting" },
+    { platform: "instagram", label: "Instagram", handle: "example_page", state: "waiting", text: "Waiting" }] });
   P.state().farm = { schedule: [{ id: "x1", kind: "post", edit: it.id, account: "tiktok:example_page", at: Date.UTC(2026, 11, 10, 10, 23), status: "scheduled" }], accounts: [{ id: "tiktok:example_page", label: "@example_page (TikTok)" }] };
   let html = P.waitingHtml(p);
   const card = goCardOf(html, it.id);
   assert.match(card, /<ul class="gotimes" aria-label="When it goes out"><li><b>@example_page \(TikTok\)<\/b> [^<]*10:23<\/li><\/ul>/);
   assert.match(card, /Approved by Luke Mon 7 Dec/);
+  /* out somewhere already (a bot saw it, or a phone posted it): only Stop the rest (9 Dec 2026, the Female power one) */
+  const half = p.taken.find((x) => x.id === "touchme__movie-dialogue__s942");
+  half.lights = [{ platform: "tiktok", label: "TikTok", handle: "example_page", state: "posted", text: "Posted" },
+    { platform: "instagram", label: "Instagram", handle: "example_page", state: "waiting", text: "Waiting" }];
+  half.issues = [];
+  P.state().goArm = half.id;
+  const h2 = goCardOf(P.waitingHtml(p), half.id);
+  assert.match(h2, /data-gothen="touchme__movie-dialogue__s942\|stop">Stop the rest<\/button>/);
+  assert.doesNotMatch(h2, /\|ready"/, "out somewhere already: never back to Ready");
+  P.state().goArm = "";
   P.state().goArm = it.id;
   const ask = goCardOf(P.waitingHtml(p), it.id);
   assert.match(ask, /Cancel this video&#39;s posts\? The later posts move up into the gap\.|Cancel this video's posts\? The later posts move up into the gap\./);
@@ -709,12 +722,12 @@ test("Going out: when each app posts it, who approved it, Cancel asks Ready or D
   P.state().goArm = "";
   /* the filters narrow the list */
   const total = Number(/Going out · (\d+)/.exec(html)[1]);
-  P.state().goF = { niche: it.page, genre: "", account: "" };
+  P.state().goF = { niche: it.page, account: "" };
   html = P.waitingHtml(p);
   const shown = (html.match(/class="wscard edtakenc gocard/g) || []).length;
   assert.ok(shown >= 1 && shown <= total);
   assert.ok(/Going out · \d+( of \d+)?/.test(html));
-  P.state().goF = { niche: "pg-nothing", genre: "", account: "" };
+  P.state().goF = { niche: "pg-nothing", account: "" };
   assert.match(P.waitingHtml(p), /Nothing going out for that choice\./);
-  P.state().goF = { niche: "", genre: "", account: "" };
+  P.state().goF = { niche: "", account: "" };
 });

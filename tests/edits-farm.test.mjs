@@ -518,3 +518,22 @@ test("Going out › Cancel: back to Ready or deleted, and the later posts move u
   assert.equal(r3.cancelled, 1);
   assert.equal((await store.get("post/edit-d.json", { type: "json" })).state, "taken", "it stays for what is already out");
 });
+
+/* 9 Dec 2026 (Luke: "the female power wouldn't let me send it back to ready to post if i cancel this post") */
+test("Going out › Cancel: a video taken by hand and said Saved goes back to Ready; Stop the rest takes a by-hand one out of Going out", async () => {
+  const store = await farmStore({ ready: ["fp-a", "fp-b"] });
+  for (const n of ["fp-a", "fp-b"]) {
+    const r = await store.get("post/" + n + ".json", { type: "json" });
+    Object.assign(r, { state: "confirming", confirmUntil: NOW + 60000, taken: { page: PAGE.id, pageName: "x", by: "Luke", at: NOW - 3600000, platforms: ["tiktok"] } });
+    await store.setJSON("post/" + n + ".json", r);
+  }
+  const back = await F.stopGoing(store, { name: "fp-a", then: "ready" }, NOW, "Luke");
+  assert.equal(back.cancelled, 0);
+  const a = await store.get("post/fp-a.json", { type: "json" });
+  assert.equal(a.state, "ready");
+  assert.equal(a.taken, undefined);
+  await F.stopGoing(store, { name: "fp-b", then: "stop" }, NOW, "Luke");
+  const b = await store.get("post/fp-b.json", { type: "json" });
+  assert.equal(b.checked.stopped, true, "it leaves Going out");
+  assert.ok(P.isChecked(b));
+});
