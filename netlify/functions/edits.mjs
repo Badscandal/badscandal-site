@@ -496,6 +496,7 @@ async function route(req, ctx) {
   if (sub === "posts/take" && req.method === "POST") return json(200, await P.take(store(), { ...(await readBody(req)), by: me.name }, now, TITLES));
   const admin = () => { if (!B.isAdmin(me)) throw new E.EditsError("Only an admin can do that.", 403); };
   if (sub === "posts/putback" && req.method === "POST") { admin(); return json(200, await P.putBack(store(), await readBody(req), now)); }
+  if (sub === "posts/delete" && req.method === "POST") { admin(); return json(200, await P.remove(store(), await readBody(req), now, me.name)); }
   if (sub === "posts/sort" && req.method === "POST") { admin(); return json(200, await P.sort(store(), await readBody(req), now)); }
   /* 5 Dec 2026 (hold until posted): "Mark posted on <platform>" by hand, under the login's name; the tidy-up runs after */
   if (sub === "posts/posted" && req.method === "POST") { admin(); const r = await P.markPosted(store(), await readBody(req), now, me.name); tidyLater(); return json(200, r); }

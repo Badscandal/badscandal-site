@@ -672,3 +672,16 @@ test("Accounts: Mark posted asks which of the group's accounts it went up on (ea
 
 /* 8 Dec 2026 (Accounts v3; Luke: no groups anywhere): the old Groups view is deleted, so this test of it went with it.
    What it held is tested where it lives now: tests/hq-accounts-v3-page.test.mjs (what it posts and Run by are account settings). */
+
+/* 9 Dec 2026 (Luke: "add the option to delete things from the ready section") */
+test("Ready: each card has a quiet Delete, asked once before anything goes", () => {
+  const { P } = page();
+  const ready = P.readyHtml(POSTS());
+  const m = /data-pdel="([^"]+)">Delete<\/button>/.exec(ready);
+  assert.ok(m, "a Delete on the Ready cards");
+  assert.doesNotMatch(ready, /data-pdelyes/, "nothing deletes without the question");
+  P.state().delArm = m[1];
+  const ask = P.readyHtml(POSTS());
+  assert.match(ask, /Delete this video from Ready\? It leaves HQ and won't come back\. The original stays in Drive\./);
+  assert.match(ask, new RegExp('data-pdelyes="' + m[1] + '">Delete</button><button type="button" class="copybtn" data-pdelno="' + m[1] + '">Keep it</button>'));
+});

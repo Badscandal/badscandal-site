@@ -79,6 +79,7 @@ export async function begin(store, body, now) {
   const hash = String(b.sha256 || "").toLowerCase();
   if (!SHA_RE.test(hash)) fail("sha256: 64 hex characters.");
   if (await store.get(usedKey(name), { type: "json" }).catch(() => null)) return { ok: true, state: "used" };
+  if (await store.get(goneKey(name), { type: "json" }).catch(() => null)) return { ok: true, state: "used" };   /* deleted from Ready: never back */
   const d = await store.get("decision/" + name + ".json", { type: "json" }).catch(() => null);
   if (!d || d.choice !== "approve") fail("That edit isn't approved.", 404, "not-approved");
   /* the preview Luke watches is the Drive preview of this very decision (one of its files, never the video) */
@@ -270,6 +271,22 @@ export async function withdraw(store, name) {
     await store.delete(recKey(name)).catch(() => {});
   }
   return gone;
+}
+
+/* 9 Dec 2026 (Luke: "add the option to delete things from the ready section in the content library in case we change
+   mind or make some updates later"). POST posts/delete {name}: a video waiting in Ready (not taken, not going out)
+   leaves HQ: its record and pieces are deleted (as Undo does) and postgone/<name>.json keeps the Mac mini from sending
+   it again. The original in Drive is not touched. */
+const goneKey = (name) => "postgone/" + name + ".json";
+export async function remove(store, body, now, by) {
+  const name = okName(body && body.name);
+  const r = await store.get(recKey(name), { type: "json" }).catch(() => null);
+  if (!r) fail("It isn't in Ready any more.", 404, "gone");
+  if (r.state !== "ready" && r.state !== "uploading") fail("It's already been taken for posting: it can't be deleted from Ready. Cancel its posts first.", 409, "held");
+  await store.setJSON(goneKey(name), { name, at: now, by: String(by || "") });
+  const gone = await withdraw(store, name);
+  if (!gone) fail("It was just taken for posting: nothing was deleted.", 409, "held");
+  return { ok: true, name };
 }
 
 /* 7 Dec 2026 (Start over; Luke: "i wanna start over once the new dashboard is built with the new edit ui"). POST

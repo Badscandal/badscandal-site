@@ -63,7 +63,7 @@
   var state = { pgOpen: {}, adding: "", af: null, rp: null, accArm: "", thrBusy: "", pgFlash: "", sub: "review", post: "ready", mcOpen: true, overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {},
     /* 5 Dec 2026 (style banks): the bank shown, who is posting, the page picked per edit, a take on its way, the line
        above the bank, the put-back asking, Posted's answer, Set up's answer and its two forms */
-    bank: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false,
+    bank: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", delArm: "", delBusy: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false,
     /* 5 Dec 2026 (hold until posted): the "Mark posted on <platform>" asking ("<edit>|<platform>") and one on its way */
     markArm: "", marking: "",
     /* 7 Dec 2026 (Accounts): Mark posted asks which of the group's accounts it went up on: {<edit>: [platforms ticked]} */
@@ -1558,7 +1558,7 @@
          size and how it was made are behind Details */
       '<p class="edline">' + esc(it.title || songTitle(it.song) || "") + '</p><p class="dmeta">Ready ' + esc(ago(it.readyAt)) + "</p>" +
       '<details class="fold eddet"><summary>Details</summary><p class="edsmall">' + (it.line ? esc(it.line) + " · " : "") + esc(it.fileName) + " · " + esc(mb(it.size)) + "</p></details>" +
-      '<div class="edfoot" data-pfoot="' + id + '">' + postActs(it) + '</div><p class="ferr" data-perr="' + id + '" hidden></p></article>';
+      '<div class="edfoot" data-pfoot="' + id + '">' + postActs(it) + '</div>' + delHtml(it) + '<p class="ferr" data-perr="' + id + '" hidden></p></article>';
   }
   /* A ready edit: the account group it is for (only groups that handle its style; picked for you when there is one), then
      Take it and download. An Unsorted edit (from before styles) is moved into a style first. No group for it: Accounts.
@@ -1901,6 +1901,24 @@
       if (res && res.s === 409 && j.code === "unsorted") { state.readyMsg = j.error || "Say what it is first."; state.posts = null; loadPosts(); drawReady(); return false; }
       patchPost(id); postErr(id, j.error || "Couldn't take it. Nothing changed."); return false;
     }, function () { delete state.taking[id]; patchPost(id); postErr(id, "No connection. Nothing changed."); return false; });
+  }
+  /* 9 Dec 2026 (Luke: "delete things from the ready section ... in case we change mind or make some updates later"):
+     a quiet Delete under each Ready card, asked once; the video leaves HQ (its Drive original stays) */
+  function delHtml(it) {
+    var id = esc(it.id);
+    if (state.delArm === it.id) return '<div class="eddelask"><p class="edq">Delete this video from Ready? It leaves HQ and won\'t come back. The original stays in Drive.</p>' +
+      '<div class="edacts"><button type="button" class="fm-danger" data-pdelyes="' + id + '"' + (state.delBusy === it.id ? " disabled" : "") + ">" + (state.delBusy === it.id ? "Deleting…" : "Delete") + '</button><button type="button" class="copybtn" data-pdelno="' + id + '">Keep it</button></div></div>';
+    return '<div class="edacts one eddel"><button type="button" class="fm-text" data-pdel="' + id + '">Delete</button></div>';
+  }
+  function delPost(id) {
+    if (sample()) { state.delArm = ""; redrawHere(); postErr(id, "Sample: nothing is saved."); return Promise.resolve(false); }
+    state.delBusy = id; redrawHere();
+    return post("posts/delete", { name: id }).then(function (res) {
+      var j = (res && res.j) || {};
+      state.delBusy = ""; state.delArm = "";
+      if (res && res.s === 200 && j.ok) { state.posts = null; loadPosts(); redrawHere(); return true; }
+      redrawHere(); postErr(id, j.error || "Couldn't delete it. Nothing changed."); return false;
+    }, function () { state.delBusy = ""; redrawHere(); postErr(id, "No connection. Nothing changed."); return false; });
   }
   /* Put it back (an admin): a taken edit goes back in its bank, for a download that failed or was abandoned */
   function putBack(id) {
@@ -4439,7 +4457,7 @@
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
-      "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
+      "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-pdel],[data-pdelyes],[data-pdelno],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
       "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx]");
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area, a Post part */
@@ -4462,6 +4480,9 @@
     if (t.hasAttribute("data-elowmake")) { makeMore(t.getAttribute("data-elowmake")); return; }
     if (t.hasAttribute("data-pbank")) { var nb = t.getAttribute("data-pbank"); state.swap = nb !== state.bank; state.bank = nb; state.readyMsg = ""; tap(); drawReady(); return; }
     if (t.hasAttribute("data-ptake")) { take(t.getAttribute("data-ptake")); return; }
+    if (t.hasAttribute("data-pdel")) { state.delArm = t.getAttribute("data-pdel"); redrawHere(); return; }
+    if (t.hasAttribute("data-pdelno")) { state.delArm = ""; redrawHere(); return; }
+    if (t.hasAttribute("data-pdelyes")) { delPost(t.getAttribute("data-pdelyes")); return; }
     if (t.hasAttribute("data-pback")) { state.pbArm = t.getAttribute("data-pback"); redrawHere(); return; }
     if (t.hasAttribute("data-pbackno")) { state.pbArm = ""; redrawHere(); return; }
     if (t.hasAttribute("data-pbackyes")) { putBack(t.getAttribute("data-pbackyes")); return; }

@@ -567,3 +567,27 @@ test("review: Mark posted never replaces an exact already recorded since the tak
   const ig = ((await store.get(B.seenKey("2026-12"), { type: "json" })) || []).filter((s) => s.edit === name && s.platform === "instagram");
   assert.deepEqual(ig.map((s) => [s.bot, s.manual]), [["Lilian", true]]);
 });
+
+/* 9 Dec 2026 (Luke: "add the option to delete things from the ready section ... in case we change mind or make some
+   updates later") */
+test("Ready: Delete takes a waiting video out of HQ for good; a taken one can't be deleted", async () => {
+  const store = await setup();
+  const name = "touchme__movie-dialogue__d001";
+  await ready(store, name);
+  const r = await post(store, "posts/delete", { name });
+  assert.equal(r.s, 200, r.text);
+  assert.equal(await rec(store, name), null);
+  assert.equal(await store.get("postpart/" + name + "/0"), null, "its pieces go too");
+  /* the Mac mini sending it again is turned away */
+  const again = await P.begin(store, { name, size: 3, sha256: "0".repeat(64) }, NOW + H);
+  assert.equal(again.state, "used");
+  assert.equal(await rec(store, name), null);
+  /* taken for posting: refused, nothing changes */
+  const held = "touchme__movie-dialogue__d002";
+  await ready(store, held, { state: "taken" });
+  const no = await post(store, "posts/delete", { name: held });
+  assert.equal(no.s, 409);
+  assert.match(no.j.error, /already been taken for posting/);
+  assert.equal((await rec(store, held)).state, "taken");
+  assert.equal((await post(store, "posts/delete", { name: "touchme__movie-dialogue__d999" })).s, 404);
+});
