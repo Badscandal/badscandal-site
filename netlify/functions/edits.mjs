@@ -411,6 +411,7 @@ async function route(req, ctx) {
       if (sub === "farm/settings") return json(200, await F.saveSettings(store(), b, now));
       if (sub === "farm/settings/global") return json(200, await F.saveGlobal(store(), b));
       if (sub === "farm/cancel") return json(200, await F.cancel(store(), b, now, me.name));
+      if (sub === "farm/stopgoing") return json(200, await F.stopGoing(store(), b, now, me.name));
       if (sub === "farm/move") return json(200, await F.move(store(), b, now));
       if (sub === "farm/postnow") return json(200, await F.postNow(store(), b, now, me.name));
       if (sub === "farm/retry") return json(200, await F.retry(store(), b, now));

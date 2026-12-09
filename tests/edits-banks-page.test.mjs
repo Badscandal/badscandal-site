@@ -267,7 +267,8 @@ test("Take: posts {name, page}; the edit leaves the bank and the download starts
   assert.match(P.waitingHtml(), /Going out · \d+/);
   /* 8 Dec 2026 (Luke): a percentage and a bar, not "0 of 9" */
   assert.match(P.handHtml(), /Downloading… 0%<\/p><div class="dlbar" role="progressbar"[^>]*aria-valuenow="0"><i style="width:0%"><\/i><\/div>/);
-  assert.doesNotMatch(P.waitingHtml(), /Downloading|<button|data-p/, "Going out is information only");
+  /* 9 Dec 2026 (Luke: "an option to cancel the scheduled post"): Cancel is the one button; no download, no mark */
+  assert.doesNotMatch(P.waitingHtml(), /Downloading|data-pdl|data-pmark|data-pback|data-pyes/, "no download or mark in Going out");
   assert.equal(P.state().post, "ready", "the page stays in Ready, with the download");
 });
 
@@ -446,7 +447,10 @@ test("Going out is information only, and only what is still to go out: no button
   /* 9 Dec 2026 (Luke: "going out should just contain upcoming or in process"): 4 of the 7 have an app still to go */
   assert.match(html, /Going out · 4/);
   assert.match(html, /Only what is still to go out or going out now\./);
-  assert.doesNotMatch(html, /<button|<select|<input|data-pmark|data-pdl|data-pback|data-pyes|data-pundo|data-waitpl/, "nothing to press");
+  assert.doesNotMatch(html, /<input|data-pmark|data-pdl|data-pback|data-pyes|data-pundo|data-waitpl/, "no download or mark");
+  /* 9 Dec 2026: the one thing to press on a card is Cancel this post (asked before anything happens); filters at the top */
+  assert.match(html, /data-gocancel="touchme__movie-dialogue__s941">Cancel this post<\/button>/);
+  assert.match(html, /<select data-gof="niche">[\s\S]*<select data-gof="genre">[\s\S]*<select data-gof="account">/);
   /* 9 Dec 2026 (Luke: "when something has gone out, we should remove it ... the calender section can show us the history
      and any errors"): a card shows only the apps still to go; what is out is one quiet line; a video with nothing left
      to go (all out, or failed) is not in Going out */
@@ -684,4 +688,33 @@ test("Ready: each card has a quiet Delete, asked once before anything goes", () 
   const ask = P.readyHtml(POSTS());
   assert.match(ask, /Delete this video from Ready\? It leaves HQ and won't come back\. The original stays in Drive\./);
   assert.match(ask, new RegExp('data-pdelyes="' + m[1] + '">Delete</button><button type="button" class="copybtn" data-pdelno="' + m[1] + '">Keep it</button>'));
+});
+
+/* 9 Dec 2026 (Luke: "going out section should show the exact content going out and the date, who approved it and an
+   option to cancel ... view by genre or niche or account") */
+test("Going out: when each app posts it, who approved it, Cancel asks Ready or Delete, filters by niche / genre / account", () => {
+  const { P } = page();
+  const p = POSTS();
+  const it = p.taken.find((x) => x.id === "touchme__movie-dialogue__s941");
+  Object.assign(it, { approvedBy: "Luke", approvedAt: Date.UTC(2026, 11, 7, 12) });
+  P.state().farm = { schedule: [{ id: "x1", kind: "post", edit: it.id, account: "tiktok:example_page", at: Date.UTC(2026, 11, 10, 10, 23), status: "scheduled" }], accounts: [{ id: "tiktok:example_page", label: "@example_page (TikTok)" }] };
+  let html = P.waitingHtml(p);
+  const card = goCardOf(html, it.id);
+  assert.match(card, /<ul class="gotimes" aria-label="When it goes out"><li><b>@example_page \(TikTok\)<\/b> [^<]*10:23<\/li><\/ul>/);
+  assert.match(card, /Approved by Luke Mon 7 Dec/);
+  P.state().goArm = it.id;
+  const ask = goCardOf(P.waitingHtml(p), it.id);
+  assert.match(ask, /Cancel this video&#39;s posts\? The later posts move up into the gap\.|Cancel this video's posts\? The later posts move up into the gap\./);
+  assert.match(ask, /data-gothen="touchme__movie-dialogue__s941\|ready">Send it back to Ready<\/button><button type="button" class="fm-danger" data-gothen="touchme__movie-dialogue__s941\|delete">Delete it<\/button>/);
+  P.state().goArm = "";
+  /* the filters narrow the list */
+  const total = Number(/Going out · (\d+)/.exec(html)[1]);
+  P.state().goF = { niche: it.page, genre: "", account: "" };
+  html = P.waitingHtml(p);
+  const shown = (html.match(/class="wscard edtakenc gocard/g) || []).length;
+  assert.ok(shown >= 1 && shown <= total);
+  assert.ok(/Going out · \d+( of \d+)?/.test(html));
+  P.state().goF = { niche: "pg-nothing", genre: "", account: "" };
+  assert.match(P.waitingHtml(p), /Nothing going out for that choice\./);
+  P.state().goF = { niche: "", genre: "", account: "" };
 });

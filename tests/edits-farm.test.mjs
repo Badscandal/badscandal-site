@@ -14,6 +14,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as F from "../netlify/lib/farm.mjs";
+import * as P from "../netlify/lib/posts.mjs";
 import * as U from "../netlify/lib/uploads.mjs";
 import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
 import { makeSession } from "../netlify/lib/session.mjs";
@@ -483,4 +484,37 @@ test("cancelling a post moves the niche's later posts up into the gap, TikTok st
   assert.ok(igB2.at > ttB2.at, "Instagram still after its TikTok");
   assert.ok(igB2.day <= igB.day);
   assert.equal(after.filter((x) => x.account === TT).length, 2);
+});
+
+/* 9 Dec 2026 (Luke: "an option to cancel the scheduled post - it should then ask if we want to delete the post or send
+   it back to ready, if we delete the posts should reorganise and move backwards") */
+test("Going out › Cancel: back to Ready or deleted, and the later posts move up; one already out only stops the rest", async () => {
+  seq = 151;
+  const store = await farmStore({ ready: ["edit-a", "edit-b", "edit-c", "edit-d"] });
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  for (const n of ["edit-a", "edit-b", "edit-c", "edit-d"]) await F.autopost(store, { name: n, page: PAGE.id }, NOW, {}, rand);
+  const waiting = async () => (await F.overview(store, NOW)).schedule.filter((x) => x.kind === "post" && (x.status === "scheduled" || x.status === "needs_caption"));
+  const ttDay = async (edit) => (await waiting()).find((x) => x.account === TT && x.edit === edit).day;
+  const bBefore = await ttDay("edit-b");
+  /* back to Ready: its posts cancelled, the video ready again, the next one moves up */
+  const r1 = await F.stopGoing(store, { name: "edit-a", then: "ready" }, NOW, "Luke");
+  assert.equal(r1.cancelled, 2);
+  assert.equal((await store.get("post/edit-a.json", { type: "json" })).state, "ready");
+  assert.ok((await waiting()).every((x) => x.edit !== "edit-a"));
+  assert.ok((await ttDay("edit-b")) < bBefore, "edit-b moved up into the gap");
+  /* delete: gone from HQ for good */
+  const cBefore = await ttDay("edit-c");
+  await F.stopGoing(store, { name: "edit-b", then: "delete" }, NOW, "Luke");
+  assert.equal(await store.get("post/edit-b.json", { type: "json" }), null);
+  assert.ok((await ttDay("edit-c")) < cBefore, "edit-c moved up");
+  assert.equal((await P.begin(store, { name: "edit-b", size: 10, sha256: "a".repeat(64) }, NOW)).state, "used", "never sent back by the Mac");
+  /* out on TikTok already: back to Ready is refused, Stop the rest cancels Instagram only */
+  const posts = await store.get(F.POSTS, { type: "json" });
+  posts.items.find((x) => x.edit === "edit-d" && x.account === TT).status = "posted";
+  await store.setJSON(F.POSTS, posts);
+  await assert.rejects(F.stopGoing(store, { name: "edit-d", then: "ready" }, NOW, "Luke"), /already out on TikTok/);
+  const r3 = await F.stopGoing(store, { name: "edit-d", then: "stop" }, NOW, "Luke");
+  assert.equal(r3.cancelled, 1);
+  assert.equal((await store.get("post/edit-d.json", { type: "json" })).state, "taken", "it stays for what is already out");
 });

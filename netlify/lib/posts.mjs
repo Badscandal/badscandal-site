@@ -418,6 +418,13 @@ export async function listPosts(store, now, titles = {}) {
   const heldRecs = all.filter((r) => isHeld(r) && !isChecked(r)).sort((a, b) => (b.taken.at || 0) - (a.taken.at || 0));
   const seen = await seenFor(store, heldRecs, now);
   const taken = heldRecs.map((r) => takenView(r, presets, titles, pages.find((p) => p.id === r.taken.page) || null, seen, now));
+  /* 9 Dec 2026 (Luke: "going out section should show ... who approved it"): the approval's who and when */
+  const decs = await Promise.all(heldRecs.map((r) => (r.own ? null : store.get("decision/" + r.name + ".json", { type: "json" }).catch(() => null))));
+  taken.forEach((t, i) => {
+    const r = heldRecs[i], d = decs[i];
+    if (r.own) { t.approvedBy = r.by || ""; t.approvedAt = r.decidedAt || 0; t.uploaded = true; }
+    else if (d) { t.approvedBy = String(d.by || ""); t.approvedAt = Number(d.at) || 0; }
+  });
   const saving = all.filter((r) => r.state === "finishing" || (r.state === "confirming" && !r.taken) || (isHeld(r) && isChecked(r)))
     .map((r) => ({ id: r.name, fileName: r.fileName, line: lineNow(r.line), undoUntil: r.confirmUntil || 0, canUndo: r.state === "confirming" && now < (r.confirmUntil || 0), tidyError: r.tidyError || "" }));
   /* 7 Dec 2026 (Make rework): one bank per group, each with its own low-stock line (set in Post) */

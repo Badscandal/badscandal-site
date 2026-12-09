@@ -836,6 +836,27 @@ export async function cancel(store, body, now, by) {
   }
   return { ok: true, item: id, status: "cancelled", ...(hq ? { replanned } : {}) };
 }
+/* POST farm/stopgoing {name, then: "ready" | "delete"} (9 Dec 2026, Luke: "an option to cancel the scheduled post - it
+   should then ask if we want to delete the post or send it back to ready, if we delete the posts should reorganise and
+   move backwards"). Every waiting post of that video (TikTok, Instagram) is cancelled (each cancel moves the niche's
+   later posts up: cancel's own re-plan); then the video goes back to Ready (putBack) or leaves HQ (remove). One that is
+   already out somewhere can't go back: then.stop = only its waiting posts are cancelled. */
+export async function stopGoing(store, body, now, by) {
+  const b = body && typeof body === "object" ? body : {};
+  const name = String(b.name || ""), then = String(b.then || "");
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/.test(name)) fail("Which video?");
+  if (!["ready", "delete", "stop"].includes(then)) fail("Say what happens to it: back to Ready or delete.");
+  const posts = list(await store.get(POSTS, { type: "json" }).catch(() => null)).filter((p) => p.edit === name);
+  if (posts.some((p) => p.status === "in_progress")) fail("The phone is posting it right now: it can't be stopped half way.", 409, "running");
+  const out = posts.filter((p) => ["posted", "verified"].includes(p.status));
+  if (out.length && then !== "stop") fail("It's already out on " + out.map((p) => (p.platform === "instagram" ? "Instagram" : "TikTok")).join(" and ") + ": only the rest can be stopped.", 409, "posted");
+  const waiting = posts.filter((p) => WAITING.includes(p.status)).sort((x, y) => FARM_PLATFORMS.indexOf(y.platform) - FARM_PLATFORMS.indexOf(x.platform));
+  let cancelled = 0;
+  for (const p of waiting) { await cancel(store, { item: p.id }, now, by); cancelled++; }
+  if (then === "ready") await P.putBack(store, { name }, now);
+  else if (then === "delete") { await P.putBack(store, { name }, now).catch(() => null); await P.remove(store, { name }, now, by); }
+  return { ok: true, name, then, cancelled };
+}
 /* POST farm/move {item, day | at}: HQ is the scheduler (contract §0). A post moves to an exact time (inside a window, not
    after 23:40, 30 min from the phone's other posts, the pace that day) or to a day (HQ picks a free minute on it).
    A farm item (a warm session) moves to a time. */
