@@ -231,7 +231,7 @@ test("Going out: three lights per video (posted, waiting, problem) and the issue
   const [tt, ig] = await goingOut(store);
   let l = await lightsOf(store, "edit-a");
   assert.deepEqual([l.tiktok, l.instagram, l.youtube, l.t.green, l.t.byHand], ["waiting", "waiting", "waiting", false, false]);
-  assert.deepEqual([l.t.lights[0].text, l.t.lights[0].ahead, l.t.lights[0].handle, l.t.lights[2].text], ["Scheduled", true, "made_up_edits", "Waiting for Laura"]);
+  assert.deepEqual([l.t.lights[0].text, l.t.lights[0].ahead, l.t.lights[0].handle, l.t.lights[2].text], ["Scheduled", true, "made_up_edits", "Laura posts it after TikTok and Instagram"]); /* 8 Dec 2026: YouTube follows the farm */
   /* TikTok posted by the phone; Instagram failed */
   await farmPosted(store, tt, NOW + H, "https://www.tiktok.com/@made_up_edits/video/1");
   await F.sync(store, { schedule: [{ id: ig.id, account: IG, kind: "post", at: NOW + 2 * H, status: "failed", note: "A pop-up the phone couldn't close." }] }, NOW + 2 * H);

@@ -1,5 +1,15 @@
 # Bot uploads: how the fan-page videos get to YouTube (7 Dec 2026)
 
+> **Changed 8 Dec 2026 (YouTube follows the farm).** This replaces everything below about Posts a day, slots, `upload_take`,
+> shortages and checking 4 times. Each niche's YouTube channel posts exactly the edits its TikTok and Instagram post, the
+> same Irish day, after them. Laura checks HQ 12 times a day (08:00 to 22:40 Irish time). `upload_queue` lists every
+> held edit waiting for YouTube with `upload`: now (TikTok and Instagram are up), tomorrow (the channel already has 3
+> today) or wait. Never more than 3 posts a day on any account: `upload_done` refuses a fourth (`day_full`), the farm's
+> settings and Post now stop at 3. After each upload she calls `schedule_note`; once a day per channel `youtube_health`;
+> `post_complete` when every light is green. Luke gets a notification (and a push) for each upload and each completed
+> edit. `upload_take` is gone (54 tools, connector 1.29.0). Code: `netlify/lib/uploads.mjs`, `netlify/lib/laura.mjs`.
+
+
 Luke's rules:
 - One Grok bot runs YouTube (Laura).
 - **Laura adds each account group's YouTube channel in HQ herself and confirms she can get into it.** Each account in Accounts has a light. A genre stays **locked in Review** until a group that handles it has a confirmed channel. A name typed in Accounts is not enough.

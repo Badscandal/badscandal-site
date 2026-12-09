@@ -76,7 +76,8 @@ test("settings: the two first accounts are seeded in their group, blocked handle
   assert.equal(r.account.warming.minMinutes, 3);
   assert.equal(r.account.warming.maxMinutes, 60);
   assert.deepEqual(r.account.warming.searchTerms, ["movie edits", "x".repeat(40)]);
-  assert.equal(r.account.posting.maxPerDay, 4);
+  assert.equal(r.account.posting.maxPerDay, 3, "8 Dec 2026 (Luke): never more than 3 posts a day per account (it was 4)");
+  assert.equal(r.account.posting.perDayAfter, 3);
   await assert.rejects(F.saveGlobal(store, { timezone: "Mars/Base" }), /time zone/);
   assert.deepEqual((await F.saveGlobal(store, { timezone: "Europe/Dublin", windows: [["18:00", "21:00"], ["08:00", "11:00"]] })).windows, [["08:00", "11:00"], ["18:00", "21:00"]]);
 });
@@ -364,12 +365,14 @@ test("Laura: a farm-posted edit carries the farm's caption and links, and YouTub
   assert.equal(w.farm.tiktok.link, "https://www.tiktok.com/@example/video/1");
   assert.equal(w.farm.instagram.state, "waiting");
   assert.equal(w.caption_used, "Some goodbyes end you. #movieedits #badscandal");
-  assert.match(w.youtube_after, /^wait: Instagram still has it waiting/);
+  assert.match(w.youtube_after, /^Wait: Instagram doesn't have it up yet/); /* 8 Dec 2026: YouTube follows the farm */
+  assert.equal(w.upload, "wait");
   for (const it of doc.items) if (it.platform === "instagram") Object.assign(it, { status: "posted", ranAt: NOW + 15 * MIN });
   await store.setJSON(F.POSTS, doc);
   w = await item();
   assert.equal(w.farm.instagram.state, "posted");
   assert.match(w.youtube_after, /upload it now/);
+  assert.equal(w.upload, "now");
   assert.match(w.download, /hq-get\.html#edit-a\./, "the video is still there for her");
 });
 

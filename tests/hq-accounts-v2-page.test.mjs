@@ -66,7 +66,7 @@ test("the list: one row per social account, who runs it, its status and what hap
   assert.deepEqual([ig.next.word, ig.next.at], ["Post", NOW + H1], "its next post is sooner than its next scroll session");
   assert.equal(ig.canSchedule, true);
   const yt = byId(rows, "youtube:made_up_shorts");
-  assert.deepEqual([yt.runner, yt.pill, yt.tone, yt.perDay], ["Laura", "Laura posts here", "ok", 2]);
+  assert.deepEqual([yt.runner, yt.pill, yt.tone], ["Laura", "Laura is on it", "ok"]); /* 8 Dec 2026 (YouTube follows the farm): no posts a day; Laura's light */
   assert.equal(yt.farm, null, "YouTube is never on the farm");
   const lost = byId(rows, "youtube:made_up_power");
   assert.deepEqual([lost.tone, lost.pill], ["bad", "Laura lost access"]);
@@ -116,7 +116,7 @@ test("an account's page: tabs fit who runs it; Settings has what it posts, same 
   /* YouTube: Laura's, no farm tabs, no phone buttons */
   st.facc = "youtube:made_up_shorts";
   const yt = H.accountPageHtml(null);
-  assert.deepEqual([...yt.matchAll(/role="tab" aria-selected="(?:true|false)" data-actab="([a-z]+)"/g)].map((m) => m[1]), ["overview", "settings"]);
+  assert.deepEqual([...yt.matchAll(/role="tab" aria-selected="(?:true|false)" data-actab="([a-z]+)"/g)].map((m) => m[1]), ["overview", "schedule", "activity", "settings"], "8 Dec 2026: Laura's schedule and activity on her channel");
   assert.match(yt, /Laura on YouTube/);
   assert.match(yt, /The iPhone farm never touches YouTube/);
   assert.match(yt, /href="https:\/\/www\.youtube\.com\/@made_up_shorts"/);
@@ -130,7 +130,8 @@ test("an account's page: tabs fit who runs it; Settings has what it posts, same 
   assert.match(ys, /@made_up_edits \(TikTok\) and @made_up_fans \(Instagram\) post the same videos, so this changes there too/);
   assert.match(ys, /<option value="">Nobody: it gets its own videos<\/option><option value="tiktok:made_up_edits" selected>@made_up_edits \(TikTok\) and @made_up_fans \(Instagram\)<\/option><option value="instagram:made_up_solo">@made_up_solo \(Instagram\)<\/option>/,
     "the accounts it shares with now, then only sets with no YouTube yet (the other YouTube's set is not offered)");
-  assert.match(ys, /data-acset="perDay"><option value="0">Not set<\/option><option value="1">1<\/option><option value="2" selected>2/);
+  assert.doesNotMatch(ys, /data-acset="perDay"/, "8 Dec 2026: no Videos a day for YouTube any more");
+  assert.match(ys, /Laura posts the same videos as @made_up_edits \(TikTok\) and @made_up_fans \(Instagram\), the same day, after them, never more than 3 a day\./);
   assert.match(ys, /data-acrm="youtube:made_up_shorts">Remove this account/);
   st.acRm = "youtube:made_up_shorts";
   assert.match(H.accountPageHtml(null), /Remove @made_up_shorts from HQ\? Its old posts and numbers stay\. Nothing is deleted on YouTube\.[\s\S]*data-acrmyes="youtube:made_up_shorts"[\s\S]*data-acrmno="1">Keep it/);
@@ -178,7 +179,8 @@ test("Add an account: app, handle, same videos as, what it posts; the note fits 
   st.addAcc = { platform: "youtube", handle: "", posts: [], sameAs: "", perDay: 0 };
   const yt = H.addAccHtml();
   assert.match(yt, /Laura posts on YouTube/);
-  assert.match(yt, /data-acadd="perDay"/);
+  assert.doesNotMatch(yt, /data-acadd="perDay"/, "8 Dec 2026: no Videos a day, YouTube follows the farm");
+  assert.match(yt, /the same videos as its TikTok and Instagram, the same day, after them \(never more than 3 a day\)/);
   assert.doesNotMatch(yt, /data-acadd="farm"/);
   st.addAcc = { platform: "tiktok", handle: "@BadScandalFanEdits", posts: [], sameAs: "" };
   const never = H.addAccHtml();

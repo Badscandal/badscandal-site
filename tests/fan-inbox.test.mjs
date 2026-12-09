@@ -108,7 +108,7 @@ test("adding either account is refused without repeating the name; the instagram
   assert.equal("fan_inbox" in again, false);
   /* 24 Nov 2026, Luke: money removed from HQ: the eleven income tools went, 55 -> 44. 29 Nov 2026: no tool was added or removed with the fans. */
   /* 29 Nov 2026 (Songs): + mark_released, 43 -> 44 */
-  assert.equal(TOOLS.length, 53 /* 8 Dec 2026 (Accounts v3): + post_complete, 52 -> 53 */, "5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46. 24 Nov 2026: read_claims and the money tools gone; account_health, needs_you, song_pl (18 Nov 2026 night test) + profile_jobs, profile_master, profile_rework, profile_uploaded (PR #87)");
+  assert.equal(TOOLS.length, 54 /* 8 Dec 2026 (YouTube follows the farm): + youtube_health, schedule_note, - upload_take, 53 -> 54 */ /* 8 Dec 2026 (Accounts v3): + post_complete, 52 -> 53 */, "5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46. 24 Nov 2026: read_claims and the money tools gone; account_health, needs_you, song_pl (18 Nov 2026 night test) + profile_jobs, profile_master, profile_rework, profile_uploaded (PR #87)");
   const ig = TOOLS.find((t) => t.name === "instagram");
   assert.doesNotMatch(ig.description, /fan inbox|needs_reply|repeat fans/i);
   assert.doesNotMatch(JSON.stringify(ig.inputSchema), /fans' list|needs_reply/i);

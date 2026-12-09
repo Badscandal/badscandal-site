@@ -4902,12 +4902,17 @@ const markerKey = (kind, name) => `${kind}/${low(name).replace(/[^a-z0-9]/g, "")
 export async function loadDesk(store, now) {
   const rosterP = getRoster(store);
   if (store && store.readsOnce) for (const n of botNames(DEFAULT_ROSTER).concat("Claude")) for (const kind of ["seen", "read"]) readDoc(store, markerKey(kind, n), null).catch(() => {});
-  const [roster, updates, messages, cardsDoc, config, releases, sightings, seen, read, profiles, ideasDoc, disputesDoc, doneDoc] = await Promise.all([rosterP, listUpdates(store, now, 3), listMessages(store, now, 2), readDoc(store, "cards.json", {}), getConfig(store), listReleases(store), getSightings(store),
-    rosterP.then((r) => getSeen(store, r)), rosterP.then((r) => getRead(store, r)), getProfiles(store), readDoc(store, IDEAS_KEY, {}), readDoc(store, CASES_KEY, { items: [] }), readDoc(store, NEED_DONE_KEY, { marks: {} })]);
+  const [roster, updates, messages, cardsDoc, config, releases, sightings, seen, read, profiles, ideasDoc, disputesDoc, doneDoc, newsDoc] = await Promise.all([rosterP, listUpdates(store, now, 3), listMessages(store, now, 2), readDoc(store, "cards.json", {}), getConfig(store), listReleases(store), getSightings(store),
+    rosterP.then((r) => getSeen(store, r)), rosterP.then((r) => getRead(store, r)), getProfiles(store), readDoc(store, IDEAS_KEY, {}), readDoc(store, CASES_KEY, { items: [] }), readDoc(store, NEED_DONE_KEY, { marks: {} }),
+    readDoc(store, LAURA_NEWS_KEY, { items: [] }).catch(() => ({ data: { items: [] } }))]);
   const disputes = disputesDoc.data && Array.isArray(disputesDoc.data.items) ? disputesDoc.data.items : [];
   const needsDone = doneDoc.data && doneDoc.data.marks && typeof doneDoc.data.marks === "object" ? { marks: doneDoc.data.marks } : { marks: {} };
-  return { roster, updates, messages, cards: cardsDoc.data || {}, seen, read, config, releases, sightings, profiles, disputes, contentIdeas: ideasDoc.data || {}, needsDone };
+  /* 8 Dec 2026: Laura's uploads and completions (netlify/lib/laura.mjs addNews), notifications for 48 hours */
+  const lauraNews = newsDoc && newsDoc.data && Array.isArray(newsDoc.data.items) ? newsDoc.data.items : [];
+  return { roster, updates, messages, cards: cardsDoc.data || {}, seen, read, config, releases, sightings, profiles, disputes, contentIdeas: ideasDoc.data || {}, needsDone, lauraNews };
 }
+/* netlify/lib/laura.mjs NEWS_KEY / NEWS_HOURS (kept here too: laura.mjs imports this file) */
+export const LAURA_NEWS_KEY = "laura-news.json", LAURA_NEWS_HOURS = 48;
 
 /* Has the person a message was sent to READ it? (V6, 11 Nov 2026: from the read markers, read/<name>,
    which only the tools that hand over messages write.) null for "all", Luke and HQ: one person's
@@ -5219,7 +5224,7 @@ function taskPrint(text) {
    29 Nov 2026 (Home): choice "clear" is the ✕ on a notification: the mark is recorded and NOTHING is sent to
    a bot (no `to`, no text needed). A red account ("a:" key) can only be cleared, there is nobody to answer.
    "fan:" keys are gone with the fan items. */
-export const NEED_MARK_KEYS = /^(sign|acc|yes|t|a|u|dn):/; /* 29 Nov 2026 (Songs): u: a song not confirmed out, dn: a dispute that matches no song */
+export const NEED_MARK_KEYS = /^(sign|acc|yes|t|a|u|dn|ly):/; /* 8 Dec 2026: ly: Laura's YouTube notifications */ /* 29 Nov 2026 (Songs): u: a song not confirmed out, dn: a dispute that matches no song */
 /* 30 Nov 2026 (Luke: "if i delete notifications on my mac or on my phone it should sync across all devices").
    The page's OWN alerts (HQLib.attention: the cap, a late step, a sheet error, a quiet bot, the Meta key, an ad
    with no taps...) are not on the desk, so their ✕ was kept on one device. Now the ✕ is a mark here too:
@@ -5386,6 +5391,13 @@ export function waitingOnLuke(desk, today, now = null) {
   }
   const nowMs = now == null ? Date.now() : Number(now);
   for (const x of lukeExtraNeeds(desk, nowMs)) out.push(x);
+  /* 8 Dec 2026 (Luke: "i also want to recevie notifications when videos are uploaded and confirmed"): Laura's YouTube
+     uploads and completed edits, a notification each for 48 hours; nothing to answer (a ✕ / Done clears it). The push
+     sweep sends each key once, under its 10-minute and quiet-hours rules. */
+  for (const x of Array.isArray(desk.lauraNews) ? desk.lauraNews : []) {
+    if (!x || !x.key || !x.text || !(nowMs - Date.parse(x.at) < LAURA_NEWS_HOURS * 3600000)) continue;
+    out.push({ key: "ly:" + clean(x.key, 160), kind: "laura", from: "Laura", text: clean(x.text, 160), href: "#today", at: x.at || null });
+  }
   /* a blocked T-task whose blocker is a real ask. The old task titles (runbook B, Read Google Ads
      spend, TikTok Campaign A, Site analytics) are not cards: the sign-in and the access line cover them. */
   /* v18 (21 Nov 2026, Luke): T-32 (the Meta system user) IS his to do, so "runbook B" no longer drops a task;

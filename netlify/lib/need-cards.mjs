@@ -135,6 +135,8 @@ export function needCard(x, desk = {}, today = "") {
     return { ...card, type: "note", title: title || card.title, via: "message", to: "", yes: null, no: null, email: null, draft: "", done: false, reply: false };
   }
   if (x.kind === "account") return { ...card, type: "note", via: "mark", to: "", done: false, reply: false };
+  /* 8 Dec 2026: Laura's "YouTube: … uploaded" / "All three posted: …" are information only (✕), never a question */
+  if (x.kind === "laura") return { ...card, title: clip(x.text, 140), type: "note", via: "mark", to: "", yes: null, no: null, email: null, draft: "", done: false, reply: false };
   /* 29 Nov 2026 (Songs): a song whose day has passed and nobody confirmed out. Done is not needed: it leaves by
      itself once it is marked released (mark_released, or Luke's button on the song's page). ✕ is allowed. */
   if (x.kind === "unconfirmed") {

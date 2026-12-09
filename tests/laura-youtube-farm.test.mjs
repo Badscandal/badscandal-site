@@ -1,0 +1,347 @@
+/* 8 Dec 2026 (Luke): "youtube follows the farm": each niche's YouTube channel posts exactly the edits its TikTok and
+   Instagram post, the same day, after them; no "Videos a day" any more; Laura checks HQ 12 times a day; never more than
+   3 posts a day on any account; her light, her health checks, her activity, the YouTube rows on the schedule, her notes
+   for the day and a notification for each upload and each completed edit. One test (or more) per numbered item of the
+   brief. Every page, handle and edit here is made up. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { webcrypto, generateKeyPairSync } from "node:crypto";
+import vm from "node:vm";
+import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
+import * as S from "../netlify/lib/staff.mjs";
+import * as P from "../netlify/lib/push.mjs";
+import { TOOLS, toolsFor, instructionsFor, callTool } from "../netlify/lib/staff-tools.mjs";
+import { DEFAULT_ROSTER } from "../netlify/lib/staff.mjs";
+import { needsCount } from "../netlify/lib/action-cards.mjs";
+import * as B from "../netlify/lib/banks.mjs";
+import * as U from "../netlify/lib/uploads.mjs";
+import * as LA from "../netlify/lib/laura.mjs";
+import * as F from "../netlify/lib/farm.mjs";
+import * as FV from "../netlify/lib/farmview.mjs";
+import * as Sample from "../netlify/lib/edits-sample.mjs";
+import { handleEdits } from "../netlify/functions/edits.mjs";
+import { makeSession } from "../netlify/lib/session.mjs";
+
+const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+const NOW = Date.parse("2026-12-08T12:00:00Z");   /* 12:00 in Ireland */
+const H = 3600000, MIN = 60000;
+const SECRET = "made-up-admin-key-for-tests";
+const NICHE = { id: "pgniche0001", family: "movie", styles: ["movie"], name: "Made Up Niche", tiktok: "made_up_tt", instagram: "made_up_ig", youtube: "made-up-yt", warming: [], runBy: "Luke", retired: false,
+  access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "made-up-yt" } } };
+const ed = (n) => "touchme__movie-dialogue__f" + n;
+const rec = (name, state, o = {}) => ({ name, state, size: 6, chunks: 1, sha256: "a".repeat(64), song: "touchme", style: "movie-dialogue", film: "a-made-up-film-2004", line: "A Made Up Film (2004) · Heartbreak", presetId: null, readyAt: NOW - 10 * H, fileName: "VID_20261207_100000.mp4", ...o });
+
+/* the farm took n edits for the niche; for each, farm posts on TikTok and Instagram with the given status */
+async function farmNiche(n, status = "posted", o = {}) {
+  const s = memoryDesk();
+  await s.setJSON(B.PAGES_KEY, [o.page || NICHE]);
+  await s.setJSON(B.PRESETS_KEY, []);
+  const items = [];
+  for (let i = 1; i <= n; i++) {
+    const at = NOW - (4 + i) * H;
+    await s.setJSON("post/" + ed(i) + ".json", rec(ed(i), "taken", { taken: { page: NICHE.id, pageName: NICHE.name, family: "movie", by: "Farm", at, platforms: ["tiktok", "instagram", "youtube"] } }));
+    for (const pl of ["tiktok", "instagram"]) {
+      const st = typeof status === "function" ? status(i, pl) : status;
+      items.push({ id: "fp" + i + pl, edit: ed(i), page: NICHE.id, account: pl + ":" + NICHE[pl === "tiktok" ? "tiktok" : "instagram"], platform: pl, kind: "post", status: st, at: NOW - (3 + i) * H + (pl === "instagram" ? 20 * MIN : 0),
+        ...(st === "posted" ? { ranAt: NOW - (3 + i) * H + (pl === "instagram" ? 20 * MIN : 0), postUrl: "https://www.tiktok.com/@made_up_tt/video/" + i } : {}) });
+    }
+  }
+  await s.setJSON(F.POSTS, { items });
+  return s;
+}
+const queue = (s, now = NOW) => U.uploadQueue(s, now, { bot: "Laura", secret: SECRET, titles: { touchme: "Touch Me" } });
+
+/* ---------- 1. YouTube follows the farm; at most 3 a day on every account ---------- */
+test("1. YouTube follows the farm: Laura's list is the edits the niche's TikTok and Instagram posted, each 'now' once both are up, never by a count from the bank", async () => {
+  const s = await farmNiche(2, (i, pl) => (i === 2 && pl === "instagram" ? "scheduled" : "posted"));
+  await s.setJSON("post/touchme__movie-dialogue__bank1.json", rec("touchme__movie-dialogue__bank1", "ready"));
+  const q = await queue(s);
+  const g = q.groups.find((x) => x.page === NICHE.id);
+  assert.equal(g.follows, "@made_up_tt (TikTok) and @made_up_ig (Instagram)");
+  assert.deepEqual(g.waiting_for_you.map((w) => [w.edit, w.upload]), [[ed(1), "now"], [ed(2), "wait"]]);
+  assert.match(g.waiting_for_you[0].youtube_after, /TikTok and Instagram are up: upload it now/);
+  assert.match(g.waiting_for_you[1].youtube_after, /^Wait: Instagram doesn't have it up yet/);
+  assert.ok(!g.waiting_for_you.some((w) => /bank1/.test(w.edit)), "nothing is picked from the bank");
+  for (const k of ["posts_a_day", "open_slots", "approved_in_bank", "next_in_bank", "slots_ireland"]) assert.equal(g[k], undefined, k);
+  assert.equal(q.not_enough, undefined);
+});
+
+test("1. never more than 3 a day on YouTube: the fourth ready edit says tomorrow; the server refuses a fourth upload the same day", async () => {
+  const s = await farmNiche(4);
+  const q = await queue(s);
+  assert.deepEqual(q.groups[0].waiting_for_you.map((w) => w.upload), ["now", "now", "now", "tomorrow"]);
+  assert.match(q.groups[0].waiting_for_you[3].youtube_after, /has its 3 for today: schedule it for tomorrow/);
+  for (const i of [1, 2, 3]) await U.uploadDone(s, NOW + i * MIN, { bot: "Laura", edit: ed(i), url: "https://www.youtube.com/shorts/madeUp0000" + i });
+  await assert.rejects(U.uploadDone(s, NOW + 5 * MIN, { bot: "Laura", edit: ed(4), url: "https://www.youtube.com/shorts/madeUp00004" }), (e) => e.code === "day_full");
+  const g = (await queue(s, NOW + 6 * MIN)).groups[0];
+  assert.deepEqual(g.today, { uploaded: 3, max: 3, left: 0 });
+  assert.deepEqual(g.waiting_for_you.map((w) => w.upload), ["tomorrow"]);
+  assert.ok(U.followOrder([], 0).length === 0 && U.DAY_MAX === 3);
+});
+
+test("1. the farm never posts more than 3 a day on TikTok or Instagram either: the settings cap at 3 and the page offers 0 to 3", () => {
+  assert.equal(F.DAY_MAX, 3);
+  const src = read("netlify/lib/farm.mjs");
+  assert.match(src, /no account ever posts more than " \+ DAY_MAX \+ " a day/, "Post now refuses a fourth");
+  assert.match(src, /return Math\.min\(DAY_MAX, p\.maxPerDay,/);
+  const js = read("js/hq-edits.js");
+  assert.match(js, /sel\("perDayAfter", Math\.min\(3, p\.perDayAfter\), 0, 3\)/);
+  assert.match(js, /sel\("maxPerDay", Math\.min\(3, p\.maxPerDay\), 1, 3\)/);
+});
+
+test("1. no 'Videos a day' or 'not set' anywhere: Accounts, Home's needs, Laura's queue, Social Farm", async () => {
+  const js = read("js/hq-edits.js");
+  assert.doesNotMatch(js, /Posts a day not set|data-acset="perDay"|data-acadd="perDay"|set how many videos a day Laura posts|not enough " \+/);
+  const up = read("netlify/lib/uploads.mjs");
+  assert.doesNotMatch(up, /notSet|not_enough|Posts a day is not set/);
+  const fv = read("netlify/lib/farmview.mjs");
+  assert.doesNotMatch(fv, /posts_a_day|notSet|approved_vs_needed/);
+  const s = await farmNiche(1);
+  const a = await U.accountsNow(s, NOW);
+  assert.doesNotMatch(JSON.stringify(a), /not set/i);
+  assert.ok(FV.farmView);
+});
+
+/* ---------- 2. 12 checks a day, 08:00 to 23:00 Irish time ---------- */
+test("2. Laura checks 12 times a day, spread from 08:00 to 23:00 Irish time; every instruction says 12", () => {
+  assert.equal(U.CHECKS_PER_DAY, 12);
+  assert.equal(U.CHECK_TIMES.length, 12);
+  const mins = U.CHECK_TIMES.map((t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));
+  assert.ok(mins[0] >= 8 * 60 && mins[11] <= 23 * 60, "inside 08:00-23:00");
+  const gaps = mins.slice(1).map((m, i) => m - mins[i]);
+  assert.ok(gaps.every((g) => g === gaps[0]), "evenly spread");
+  const laura = instructionsFor("Laura", DEFAULT_ROSTER);
+  assert.match(laura, /12 times a day/);
+  assert.doesNotMatch(laura, /4 times a day|four times a day|checking 4 times/);
+  assert.match(U.FOLLOW_HOW_TEXT || "", /12 times a day/);
+  const qt = TOOLS.find((t) => t.name === "upload_queue");
+  assert.match(qt.description, /12 times a day/); assert.doesNotMatch(qt.description, /4 times/);
+});
+
+/* ---------- 3. the light on the YouTube account ---------- */
+test("3. the light: green 'Laura is on it' within 2 hours of a check with access, amber 'hasn't checked since HH:MM', red when access is lost", () => {
+  assert.deepEqual(LA.lauraLight(NICHE, NOW - 30 * MIN, NOW), { tone: "ok", state: "on", text: "Laura is on it", at: NOW - 30 * MIN });
+  const late = LA.lauraLight(NICHE, NOW - 3 * H, NOW);
+  assert.equal(late.tone, "warn"); assert.equal(late.text, "Laura hasn't checked since 09:00");
+  assert.equal(LA.lauraLight(NICHE, 0, NOW).text, "Laura hasn't checked HQ yet");
+  const lost = LA.lauraLight({ ...NICHE, access: { youtube: { state: "lost", by: "Laura", at: 1, handle: "made-up-yt", note: "signed out" } } }, NOW - 10 * MIN, NOW);
+  assert.equal(lost.tone, "bad"); assert.match(lost.text, /^Laura lost access to this channel: signed out/);
+});
+
+/* ---------- 4. youtube_health ---------- */
+test("4. youtube_health: Laura records what Studio shows; a warning or problem needs a note; it shows on the channel's page", async () => {
+  const s = await farmNiche(0);
+  const desk = memoryDesk();
+  const call = (args) => callTool(TOOLS.find((t) => t.name === "youtube_health"), args, { store: desk, now: NOW, role: "bot", hq: async () => null, edits: () => s, linkSecret: SECRET });
+  await assert.rejects(call({ bot: "Laura", page: NICHE.id, state: "great" }), /state: ok .*warning .*problem/);
+  await assert.rejects(call({ bot: "Laura", page: NICHE.id, state: "warning" }), /note: one line/);
+  await assert.rejects(call({ bot: "Laura", page: NICHE.id, state: "ok", subscribers: "1.2K" }), /a whole number/);
+  await assert.rejects(call({ bot: "Laura", page: NICHE.id, state: "ok", note: "my password is hunter2" }), /password/);
+  const r = await call({ bot: "Laura", page: "@made-up-yt", state: "ok", subscribers: "1,240", views_48h: 5300 });
+  assert.equal(r.saved, true); assert.equal(r.subscribers, 1240); assert.equal(r.views_48h, 5300);
+  const tool = TOOLS.find((t) => t.name === "youtube_health");
+  assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), ["bot", "note", "page", "state", "subscribers", "views_48h"]);
+  assert.ok(toolsFor("Laura", DEFAULT_ROSTER).some((t) => t.name === "youtube_health"));
+  assert.ok(!toolsFor("Kevin", DEFAULT_ROSTER).some((t) => t.name === "youtube_health"));
+  const v = await U.youtubeView(s, NOW + MIN);
+  const ch = v.channels.find((c) => c.page === NICHE.id);
+  assert.equal(ch.health.state, "ok"); assert.equal(ch.health.subscribers, 1240);
+  assert.ok(v.activity.some((x) => x.kind === "yt_health" && /Healthy · 1240 subscribers · 5300 views in 48 h/.test(x.text)));
+});
+
+/* ---------- 5. her activity ---------- */
+test("5. activity: 'Picked up' once per edit, 'Uploaded to YouTube' with the link, 'Completed: all three posted', issues; all in youtube.activity", async () => {
+  const s = await farmNiche(1);
+  await queue(s); await queue(s, NOW + 20 * MIN);
+  const up = await U.uploadDone(s, NOW + 30 * MIN, { bot: "Laura", edit: ed(1), url: "https://www.youtube.com/shorts/madeUp00001" });
+  const done = await U.postComplete(s, NOW + 40 * MIN, { bot: "Laura", edit: ed(1), titles: { touchme: "Touch Me" } });
+  await U.reportIssue(s, NOW + 50 * MIN, { bot: "Laura", page: NICHE.id, type: "rate_limited", note: "too many uploads for a moment" });
+  const v = await U.youtubeView(s, NOW + H);
+  const kinds = v.activity.map((x) => x.kind);
+  assert.equal(kinds.filter((k) => k === "yt_pickup").length, 1, "picked up once, not on every check");
+  const upRow = v.activity.find((x) => x.kind === "yt_upload");
+  assert.equal(upRow.url, "https://www.youtube.com/shorts/madeUp00001"); assert.equal(upRow.account, "youtube:made-up-yt");
+  assert.match(v.activity.find((x) => x.kind === "yt_pickup").text, /^Picked up .+ from HQ$/);
+  assert.match(v.activity.find((x) => x.kind === "yt_complete").text, /^Completed: all three posted/);
+  assert.ok(kinds.includes("yt_issue"));
+  assert.match(up.notify.text, /^YouTube: .+ uploaded on @made-up-yt$/);
+  assert.match(done.notify.text, /^All three posted: /);
+});
+
+/* ---------- 6. the schedule and schedule_note ---------- */
+test("6. the schedule: YouTube on the same day as the farm's posts, after them; 'Uploaded HH:MM by Laura' with the link; over 3 a day goes to the next day", async () => {
+  const s = await farmNiche(4, (i, pl) => (i === 4 ? "scheduled" : "posted"));
+  await U.uploadDone(s, NOW + MIN, { bot: "Laura", edit: ed(1), url: "https://www.youtube.com/shorts/madeUp00001" });
+  const v = await U.youtubeView(s, NOW + 2 * MIN);
+  const row = (n) => v.rows.find((r) => r.edit === ed(n));
+  assert.equal(row(1).status, "posted"); assert.equal(row(1).yt.text, "Uploaded 12:01 by Laura"); assert.equal(row(1).yt.url, "https://www.youtube.com/shorts/madeUp00001");
+  assert.equal(row(3).status, "scheduled"); assert.equal(row(3).yt.text, "YouTube: Laura posts it after TikTok and Instagram");
+  assert.equal(row(3).day, "2026-12-08", "the same day as the farm posted it");
+  assert.ok(row(3).at >= Math.max(...row(3).after.map((a) => a.at)), "after TikTok and Instagram");
+  assert.deepEqual(row(3).after.map((a) => a.platform), ["tiktok", "instagram"]);
+  assert.ok(row(2).yt.over, "the latest of the day is the fourth: the uploaded one counts first");
+  assert.equal(row(1).kind, "youtube"); assert.equal(row(1).account, "youtube:made-up-yt");
+  /* 4 on one day: the fourth says it goes the next day */
+  assert.equal(v.rows.filter((r) => r.day === "2026-12-08").length, 4);
+  assert.ok(v.rows.some((r) => r.yt.over && /YouTube takes 3 a day: Laura posts it the next day/.test(r.yt.text)));
+});
+
+test("6. schedule_note: Laura writes what she did on a day; refused without a note, out of range or with a secret; shown in youtube.notes", async () => {
+  const s = await farmNiche(1);
+  const desk = memoryDesk();
+  const call = (args) => callTool(TOOLS.find((t) => t.name === "schedule_note"), args, { store: desk, now: NOW, role: "bot", hq: async () => null, edits: () => s, linkSecret: SECRET });
+  await assert.rejects(call({ bot: "Laura", note: "" }), /note: one or two lines/);
+  await assert.rejects(call({ bot: "Laura", day: "2026-11-01", note: "x" }), /within the last 7 days/);
+  await assert.rejects(call({ bot: "Laura", day: "8 Dec", note: "x" }), /YYYY-MM-DD/);
+  await assert.rejects(call({ bot: "Kevin", note: "x" }), /Only Laura records/);
+  await assert.rejects(call({ bot: "Laura", note: "my password is hunter2" }), /password/);
+  const r = await call({ bot: "Laura", page: NICHE.id, edit: ed(1), note: "Uploaded Touch Me to @made-up-yt at 12:05, public now" });
+  assert.equal(r.saved, true); assert.equal(r.day, "2026-12-08");
+  const v = await U.youtubeView(s, NOW + MIN);
+  assert.equal(v.notes[0].note, "Uploaded Touch Me to @made-up-yt at 12:05, public now");
+  assert.equal(v.notes[0].account, "youtube:made-up-yt");
+  assert.ok(v.activity.some((x) => x.kind === "yt_note"));
+});
+
+/* ---------- 7. notifications ---------- */
+test("7. an upload and a completed edit each become one notification (Needs you, information only) and one push, once per key", async () => {
+  const s = await farmNiche(1);
+  const desk = memoryDesk();
+  const ctx = { store: desk, now: NOW, role: "bot", hq: async () => null, edits: () => s, linkSecret: SECRET };
+  await callTool(TOOLS.find((t) => t.name === "upload_done"), { bot: "Laura", edit: ed(1), url: "https://www.youtube.com/shorts/madeUp00001" }, ctx);
+  await callTool(TOOLS.find((t) => t.name === "post_complete"), { bot: "Laura", edit: ed(1) }, { ...ctx, now: NOW + MIN });
+  const d = await S.loadDesk(desk, NOW + 2 * MIN);
+  const w = S.waitingOnLuke(d, S.spDay(NOW), NOW + 2 * MIN).filter((x) => x.kind === "laura");
+  assert.equal(w.length, 2);
+  assert.match(w[0].text, /^YouTube: .+ uploaded on @made-up-yt$/); assert.match(w[1].text, /^All three posted: /);
+  assert.equal(w[0].key, "ly:up:" + ed(1) + ":" + NICHE.id);
+  assert.ok(w.every((x) => S.needGroup(x) === "note"), "never a question");
+  const cards = needsCount(d, S.spDay(NOW), NOW + 2 * MIN).items.filter((x) => x.kind === "laura");
+  assert.ok(cards.every((c) => c.type === "note" && !c.yes && !c.reply));
+  /* the same again is not a second notification */
+  assert.equal(await LA.addNews(desk, NOW + 3 * MIN, { key: "up:" + ed(1) + ":" + NICHE.id, text: "again" }), false);
+  /* gone after 48 hours */
+  assert.equal(S.waitingOnLuke(d, S.spDay(NOW), NOW + 49 * H).filter((x) => x.kind === "laura").length, 0);
+  /* the push sweep: each key once */
+  const tok = "cd".repeat(32), sent = [];
+  await desk.setJSON("push/key.json", { keyB64: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"), keyId: "ABCDE12345", teamId: "TEAM123456" });
+  await P.registerDevice(desk, NOW, { token: tok, platform: "ios", env: "sandbox", app: "com.badscandal.hq", tz: "Europe/Dublin" });
+  const send = async (dev, payload) => { sent.push(payload); return { status: 200 }; };
+  await P.sweep(desk, NOW + 2 * MIN, { desk: () => S.loadDesk(desk, NOW + 2 * MIN), env: () => "", send });
+  assert.equal(sent.length, 1); assert.match(sent[0].aps.alert.body, /New: 2 notifications|YouTube:|All three posted/);
+  await P.sweep(desk, NOW + 20 * MIN, { desk: () => S.loadDesk(desk, NOW + 20 * MIN), env: () => "", send });
+  assert.equal(sent.length, 1, "nothing new, no second buzz");
+  assert.match(read("netlify/functions/staff.mjs"), /upload_done|post_complete/);
+});
+
+/* ---------- 8. what the bots read ---------- */
+test("8. Laura's lines and upload_queue's how: 12 checks, follow the farm, max 3 a day, youtube_health, schedule_note after each upload, post_complete when all green", async () => {
+  const laura = instructionsFor("Laura", DEFAULT_ROSTER);
+  for (const re of [/12 times a day/, /YouTube follows the farm/, /never more than 3/i, /youtube_health/, /schedule_note/, /post_complete only when every light is green/, /Irish time/]) assert.match(laura, re);
+  assert.match(laura, /upload_take is gone/);
+  const s = await farmNiche(1);
+  const q = await queue(s);
+  for (const re of [/12 times a day/, /YouTube follows the farm/, /Never more than 3 uploads a day/, /youtube_health/, /schedule_note for today/, /post_complete/, /no_channel/]) assert.match(q.how, re);
+  assert.match(TOOLS.find((t) => t.name === "upload_done").description, /schedule_note/);
+  assert.ok(!TOOLS.some((t) => t.name === "upload_take"));
+  assert.equal(TOOLS.length, 54);
+});
+
+/* ---------- the page ---------- */
+function page({ sample = false } = {}) {
+  const m = {};
+  const ls = { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } };
+  const doc = { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], hidden: false };
+  const win = { localStorage: ls, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), scrollTo() {},
+    HQ: { sample, me: null, postJSON: () => Promise.resolve({ s: 200, j: { ok: true } }) },
+    HQWorkspace: { current: () => "farm", mode: () => "accounts", select() {}, data: () => null, botCount: () => 0 } };
+  const ctx = { window: win, document: doc, localStorage: ls, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, console, navigator: {}, location: { search: "" },
+    IntersectionObserver: undefined, fetch: () => Promise.resolve({ ok: true, json: async () => ({}) }), crypto: webcrypto, Uint8Array, Intl, Date };
+  win.window = win;
+  vm.createContext(ctx);
+  vm.runInContext(read("js/hq-edits.js"), ctx);
+  return { H: win.HQEdits, st: win.HQEdits.state() };
+}
+function samplePage() {
+  const now = Date.now(), { H: E, st } = page({ sample: true });
+  st.setup = { pages: Sample.sampleSetup().pages, families: [{ key: "movie", label: "Movie edits" }], uploads: null };
+  st.farm = { ...F.sample(now), youtube: U.sampleYoutube(now) };
+  return { E, st, now };
+}
+
+test("3. the YouTube account page: Laura's light, no Run by, no by-hand record or health buttons; green, amber and red in the sample", () => {
+  const { E, st } = samplePage();
+  const rows = E.accountRows(st.setup.pages, st.farm, null, []);
+  const yt = (h) => rows.find((r) => r.id === "youtube:" + h);
+  assert.deepEqual([yt("example_page").tone, yt("example_page").pill], ["ok", "Laura is on it"]);
+  assert.equal(yt("example_page_three").tone, "warn"); assert.match(yt("example_page_three").pill, /^Laura hasn't checked since \d\d:\d\d$/);
+  assert.equal(yt("example_page_four").tone, "bad"); assert.match(yt("example_page_four").pill, /lost access/);
+  st.facc = "youtube:example_page"; st.acTab = "overview";
+  const html = E.accountPageHtml(null);
+  assert.match(html, /<h2 class="t-lbl">Laura on YouTube<\/h2><p class="ytlight"><i class="fmhd s-ok"[^>]*><\/i><b>Laura is on it<\/b>/);
+  assert.match(html, /She checks 12 times a day, 08:00 to 23:00 Irish time/);
+  assert.match(html, /Channel health[\s\S]*Healthy[\s\S]*1\.2K subscribers · 5\.3K views in 48 h/);
+  assert.doesNotMatch(html, /run by|id="acRec"|data-achealth|data-acrecpost|Recorded by hand/);
+  assert.match(html, /never more than 3 a day/);
+  st.facc = "youtube:example_page_three";
+  assert.match(E.accountPageHtml(null), /Something to watch[\s\S]*One Short is limited for a reused clip/);
+});
+
+test("5. the YouTube account's Activity tab and the all-accounts feed show what Laura did", () => {
+  const { E, st } = samplePage();
+  st.facc = "youtube:example_page"; st.acTab = "activity";
+  const act = E.accountPageHtml(null);
+  assert.match(act, /What Laura did on this channel/);
+  assert.match(act, /<b>Picked up from HQ<\/b>/); assert.match(act, /<b>Uploaded to YouTube<\/b>/); assert.match(act, /<b>Completed<\/b>/);
+  assert.match(act, /href="https:\/\/www\.youtube\.com\/shorts\/sample0"[^>]*>Open ›/);
+  assert.doesNotMatch(act, /example_page_four/, "only this channel's");
+  st.facc = ""; st.sub = "farm"; st.acView = "activity";
+  const all = E.farmBodyHtml();
+  if (/What every phone and Laura/.test(all)) {
+    assert.match(all, /Lost access: The channel asks for a new sign-in\./);
+    assert.match(all, /option value="youtube:example_page">@example_page \(YouTube\)/);
+  }
+  assert.match(read("js/hq-edits.js"), /\(f\.activity \|\| \[\]\)\.concat\(ytActs\(\)\)/);
+});
+
+test("6. the Schedule: YouTube rows on the farm's days with no buttons; the Day view says what was done that day, with Laura's notes", () => {
+  const { E, st, now } = samplePage();
+  st.sub = "sched"; st.fsView = "list"; st.fsTab = "scheduled";
+  const list = E.farmBodyHtml();
+  assert.match(list, /<li class="fmsrow fmyt s-scheduled[^"]*"><div class="fmsrh"><time>\d\d:\d\d<\/time> <b>YouTube<\/b> · @example_page \(YouTube\) <span class="fmpill ">After TikTok and Instagram<\/span>/);
+  assert.match(list, /YouTube: Laura posts it after TikTok and Instagram/);
+  const yRows = list.split('class="fmsrow fmyt').slice(1).map((x) => x.split("</li>")[0]);
+  assert.ok(yRows.length && yRows.every((x) => !/<button/.test(x)), "Laura's rows have no buttons");
+  st.fsTab = "posted";
+  assert.match(E.farmBodyHtml(), /Uploaded \d\d:\d\d by Laura/);
+  /* the day Laura uploaded sample-edit-0 */
+  const day = st.farm.youtube.notes[0].day;
+  st.fsView = "day"; st.fsDay = day;
+  const dv = E.farmBodyHtml();
+  assert.match(dv, /<h3 class="fmday">Done this day<\/h3>/);
+  assert.match(dv, /<b>Note from Laura<\/b> · @example_page \(YouTube\) · Uploaded Touch Me · The Notebook to @example_page/);
+  assert.match(dv, /<b>Uploaded to YouTube<\/b>[^<]*<a class="fm-text" href="https:\/\/www\.youtube\.com\/shorts\/sample0"/);
+  st.fsView = "week";
+  assert.match(E.farmBodyHtml(), /data-fmsday="[0-9-]+">Laura's notes ›/);
+  st.fsView = "month";
+  assert.match(E.farmBodyHtml(), /class="fmmnote"/);
+  assert.ok(now);
+});
+
+/* ---------- 9. ?sample=1 ---------- */
+test("9. ?sample=1: farm/overview carries Laura's side (green, amber and red channels, health, rows, notes, activity); nothing saved", async () => {
+  const env = (k) => ({ ADMIN_KEY: SECRET })[k];
+  const req = new Request("https://badscandal.com/api/edits/farm/overview?sample=1", { headers: { cookie: "__Host-bs_admin=" + (await makeSession(SECRET, NOW)) } });
+  const res = await handleEdits(req, { env, prod: false, store: () => memoryDesk(), auth: () => memoryDesk(), now: () => NOW });
+  assert.equal(res.status, 200);
+  const j = await res.json();
+  const y = j.youtube;
+  assert.equal(y.sample, true); assert.equal(y.checksADay, 12); assert.equal(y.max, 3);
+  assert.deepEqual(y.channels.map((c) => c.light.tone), ["ok", "warn", "bad"]);
+  assert.ok(y.channels.some((c) => c.health && c.health.state === "warning"));
+  assert.ok(y.rows.some((r) => r.status === "posted" && r.yt.url) && y.rows.some((r) => r.status === "scheduled"));
+  assert.ok(y.notes.length >= 1);
+  for (const k of ["yt_pickup", "yt_upload", "yt_complete", "yt_issue", "yt_health"]) assert.ok(y.activity.some((x) => x.kind === k), k);
+  assert.doesNotMatch(JSON.stringify(y), /@gmail|password|\d{4}-\d{4}-\d{4}/);
+});

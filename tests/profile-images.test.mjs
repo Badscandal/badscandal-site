@@ -163,7 +163,7 @@ test("a job open more than a day asks Luke once", async () => {
 
 test("the new tools are on the connector for the owners, and the page buttons set their own colours", () => {
   /* 24 Nov 2026, Luke: money removed from HQ: the eleven income tools went, 55 -> 44 */ 
-  assert.equal(TOOLS.length, 53 /* 8 Dec 2026 (Accounts v3): + post_complete, 52 -> 53 */); /* 5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46 */ /* 29 Nov 2026 (Songs): + mark_released, 43 -> 44 */ /* 24 Nov 2026: read_claims gone with Rights, money tools gone, 55 -> 43; content_ideas (Spark) + profile image tools plus account_health, needs_you, song_pl (18 Nov 2026 night test) */
+  assert.equal(TOOLS.length, 54 /* 8 Dec 2026 (YouTube follows the farm): + youtube_health, schedule_note, - upload_take, 53 -> 54 */ /* 8 Dec 2026 (Accounts v3): + post_complete, 52 -> 53 */); /* 5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46 */ /* 29 Nov 2026 (Songs): + mark_released, 43 -> 44 */ /* 24 Nov 2026: read_claims gone with Rights, money tools gone, 55 -> 43; content_ideas (Spark) + profile image tools plus account_health, needs_you, song_pl (18 Nov 2026 night test) */
   for (const name of ["profile_jobs", "profile_master", "profile_rework", "profile_uploaded"]) {
     assert.ok(TOOLS.some((t) => t.name === name), name);
     assert.ok(toolsFor("Atlas", R).some((t) => t.name === name), name);

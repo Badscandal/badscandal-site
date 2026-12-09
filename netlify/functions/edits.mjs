@@ -348,7 +348,7 @@ async function route(req, ctx) {
     if (sub === "posts") return json(200, { sample: true, ...Sample.samplePosts(now), me: me.name });
     if (sub === "downloads") return json(200, D.sampleList(now));
     if (sub === "machine") return json(200, M.sample(now)); /* 8 Dec 2026: a made-up start after a power cut */
-    if (sub === "farm/overview") return json(200, F.sample(now)); /* 8 Dec 2026: a made-up farm */
+    if (sub === "farm/overview") return json(200, { ...F.sample(now), youtube: U.sampleYoutube(now) }); /* 8 Dec 2026: a made-up farm, and Laura's YouTube side */
     if (sub === "farm/account") return json(200, F.sampleAccount(now, url.searchParams.get("id")));
     if (sub === "ideas") return json(200, I.sampleIdeas(url.searchParams.get("family"), now)); /* 7 Dec 2026: made-up lines */
     if (sub === "gp-previews") return json(200, { previews: {} }); /* 8 Dec 2026: the sample's drawn tiles are sharp already */
@@ -381,7 +381,8 @@ async function route(req, ctx) {
       if (!bytes) return json(404, { error: "Not found" });
       return new Response(bytes, { status: 200, headers: { "Content-Type": "image/jpeg", "Content-Length": String(bytes.length), "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex, nofollow" } });
     }
-    if (sub === "farm/overview" && req.method === "GET") return json(200, await F.overview(store(), now));
+    /* 8 Dec 2026 (YouTube follows the farm): + youtube = Laura's light, health, activity, rows and day notes */
+    if (sub === "farm/overview" && req.method === "GET") { const [o, yt] = await Promise.all([F.overview(store(), now), U.youtubeView(store(), now).catch(() => null)]); return json(200, { ...o, youtube: yt }); }
     if (sub === "farm/account" && req.method === "GET") return json(200, await F.account(store(), url.searchParams.get("id"), now));
     /* Pamba round 2 (8 Dec 2026): a profile picture as it was uploaded; a story file's pieces and the photo come in big */
     const fp = /^farm\/photo\/(p[a-z0-9]{8,20})$/.exec(sub);
@@ -437,8 +438,9 @@ async function route(req, ctx) {
   if (sub === "posts" && req.method === "GET") {
     const r = await P.listPosts(store(), now, TITLES);
     /* 7 Dec 2026 (bot uploads): not enough approved for tomorrow (per group), the bot's checks today, its upload notes */
-    const [short, checks, ups] = await Promise.all([U.shortagesNow(store(), now).catch(() => []), U.checksToday(store(), now).catch(() => []), U.uploadRowsFor(store(), now).catch(() => ({}))]);
-    r.shortages = short; r.uploadChecks = checks;
+    /* 8 Dec 2026 (YouTube follows the farm): the "not enough approved" lines are gone; Laura's checks stay */
+    const [checks, ups] = await Promise.all([U.checksToday(store(), now).catch(() => []), U.uploadRowsFor(store(), now).catch(() => ({}))]);
+    r.uploadChecks = checks;
     for (const t of r.taken || []) {
       const u = ups[t.id + ":youtube"];
       if (u && u.page === t.page) t.botUpload = { platform: u.platform, bot: u.bot, result: u.result, url: u.url || "", goesLive: u.goesLive || "", note: u.note || "", at: u.at };
@@ -574,10 +576,9 @@ async function route(req, ctx) {
     const { items } = await E.reviewList(store(), drv, root, now);
     /* 5 Dec 2026 (style banks): each card says its style ("Unsorted" for an edit from before styles) */
     await B.labelItems(store(), items);
-    /* 7 Dec 2026: a group with no YouTube channel can't be reviewed yet; not enough approved for tomorrow */
+    /* 7 Dec 2026: a group with no YouTube channel can't be reviewed yet (8 Dec 2026: no "not enough approved" lines) */
     const pages = await B.readPages(store());
-    const short = await U.shortagesNow(store(), now, null, pages).catch(() => []);
-    return send({ items, needsChannel: U.needsChannel(pages), shortages: short });
+    return send({ items, needsChannel: U.needsChannel(pages) });
   }
   if (sub.startsWith("preview/") && req.method === "GET") {
     const fileId = sub.slice("preview/".length);

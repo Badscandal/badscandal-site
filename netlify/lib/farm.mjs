@@ -158,6 +158,9 @@ function fill(a) {
 /* 8 Dec 2026 (Luke): a new account only warms for its first week (no likes or saves on days 1-2), then posts once a week;
    "eventually we can see later": everyDays (1 = the per-day pace alone) is the gap between posting days */
 export function defaultPosting() { return { on: true, everyDays: 7, perDayFirst10: 1, perDayAfter: 2, maxPerDay: 3 }; }
+/* 8 Dec 2026 (Luke: "we will never do more than 3 posts in a day per account every account"): the hard cap per account
+   and day, whatever its settings say (a stored maxPerDay of 4 reads as 3); YouTube keeps the same cap (uploads.mjs) */
+export const DAY_MAX = 3;
 export function cleanWarming(w, base) {
   const b = base || defaultWarming(), x = w && typeof w === "object" ? w : {};
   const minM = num(x.minMinutes, 3, 60, b.minMinutes);
@@ -171,8 +174,8 @@ export function cleanWarming(w, base) {
 }
 export function cleanPosting(p, base) {
   const b = base || defaultPosting(), x = p && typeof p === "object" ? p : {};
-  const max = num(x.maxPerDay, 1, 4, b.maxPerDay);
-  return { on: bool(x.on, b.on), everyDays: num(x.everyDays, 1, 30, b.everyDays === undefined ? 7 : b.everyDays), perDayFirst10: Math.min(max, num(x.perDayFirst10, 0, 3, b.perDayFirst10)), perDayAfter: Math.min(max, num(x.perDayAfter, 0, 4, b.perDayAfter)), maxPerDay: max };
+  const max = Math.min(DAY_MAX, num(x.maxPerDay, 1, DAY_MAX, Math.min(DAY_MAX, b.maxPerDay)));
+  return { on: bool(x.on, b.on), everyDays: num(x.everyDays, 1, 30, b.everyDays === undefined ? 7 : b.everyDays), perDayFirst10: Math.min(max, num(x.perDayFirst10, 0, DAY_MAX, Math.min(DAY_MAX, b.perDayFirst10))), perDayAfter: Math.min(max, num(x.perDayAfter, 0, DAY_MAX, Math.min(DAY_MAX, b.perDayAfter))), maxPerDay: max };
 }
 function newAccount(platform, handle, page) {
   return { id: idOf(platform, handle), platform, handle: handleOf(handle), page: page || null, phone: "", enabled: true, paused: false, warming: defaultWarming(), posting: defaultPosting(),
@@ -241,7 +244,7 @@ export function allowedOn(acc, st, day, today) {
   const start = addDays(today, warmLeft);
   if (day < start) return 0;
   const postDay = (status === "posting" && st && Number.isFinite(st.postDay) ? st.postDay : 0) + daysBetween(status === "posting" ? today : start, day);
-  return Math.min(p.maxPerDay, postDay < 10 ? p.perDayFirst10 : p.perDayAfter);
+  return Math.min(DAY_MAX, p.maxPerDay, postDay < 10 ? p.perDayFirst10 : p.perDayAfter);
 }
 const dayOfItem = (it, tz) => it.day || (it.at ? dayOf(it.at, tz) : "");
 const counted = (it) => !NOT_COUNTED.includes(it.status);
@@ -804,6 +807,12 @@ export async function postNow(store, body, now, by) {
   if (!WAITING.includes(hq.status)) fail("Only a waiting post can go now.", 409, "final");
   const group = all.posts.filter((p) => p.edit === hq.edit && p.kind !== "story" && WAITING.includes(p.status))
     .sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform));
+  /* 8 Dec 2026: never a fourth post on one account's day, Post now included */
+  const today = dayOf(now, tz);
+  for (const p of group) {
+    const n = all.posts.filter((x) => x.account === p.account && x.id !== p.id && counted(x) && x.kind !== "story" && dayOfItem(x, tz) === today).length;
+    if (n >= DAY_MAX) fail(accLabel(p.account) + " already has " + n + " posts today: no account ever posts more than " + DAY_MAX + " a day. Move it to another day instead.", 409, "pace");
+  }
   const times = {};
   let t = now + 2 * 60000;
   for (const p of group) { times[p.id] = t; t += 8 * 60000; }

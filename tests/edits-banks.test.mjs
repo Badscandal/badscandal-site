@@ -93,7 +93,7 @@ test("setup + presets + pages: made, edited, retired; the answers the page draws
   /* 7 Dec 2026 (Make rework): intended change, setup also says the three groups (each with its low-stock line) */
   assert.deepEqual(empty.j.groups.map((g) => [g.key, g.label, g.threshold, g.ready]), [["movie", "Movie edits", 5, 0], ["stock", "Female power (English)", 5, 0], ["lines", "Female power (Brazil)", 5, 0]]);
   delete empty.j.groups;
-  assert.deepEqual(empty.j.uploads, { pages: {}, checked: {}, issues: [], slots: { from: 9, to: 22 } }, "8 Dec 2026: each account's day (none yet)"); delete empty.j.uploads;
+  assert.deepEqual(empty.j.uploads, { pages: {}, checked: {}, issues: [], max: 3 }, "8 Dec 2026: each account's day (none yet); no posts-a-day slots, at most 3 a day"); delete empty.j.uploads;
   assert.deepEqual(empty.j, { families: B.FAMILIES, presets: [], pages: [], posters: ["Luke", "Lilian"], defaultThreshold: 5 });
   const made = await post(store, "presets", { family: "movie", name: "Movie edits 1", fields: HB }, { env: NO_DRIVE });
   assert.equal(made.s, 200, made.text); assert.equal(made.j.ok, true); assert.equal(made.j.preset.name, "Movie edits 1");
