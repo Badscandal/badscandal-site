@@ -2553,6 +2553,15 @@
   function accFarmSetHtml(a) {
     var w = a.warming || {}, p = a.posting || {}, warm = a.status === "warming" || a.status === "needs_setup", ap = w.aroundPosts || { on: false, minutes: 5 }, h = "";
     h += '<section class="wscard"><h2 class="t-lbl">Warming and posting</h2>';
+    /* 9 Dec 2026 (Luke: "this phone will have more than one account"): which phone runs it; the farm adds the account
+       to that phone and switches to it before every task */
+    var phs = (state.farm && state.farm.phones) || [], cur = a.phone || "";
+    h += '<div class="fmrow fmpace"><b>Phone</b><select aria-label="Phone that runs this account" data-fmphone="1">' +
+      (cur ? "" : '<option value="" selected>Choose a phone</option>') +
+      phs.map(function (p) { return '<option value="' + esc(p.udid) + '"' + (p.udid === cur ? " selected" : "") + ">" + esc((p.name || "iPhone") + (p.model ? " · " + p.model : "")) + "</option>"; }).join("") +
+      (cur && !phs.some(function (p) { return p.udid === cur; }) ? '<option value="' + esc(cur) + '" selected>A phone not reporting right now</option>' : "") +
+      "</select></div>" +
+      '<p class="dmeta edsmall">Sign the account in on that phone yourself (the app\'s Add account). Until it is, the account shows "Not signed in on the phone yet".</p>';
     h += '<div class="fmrow"><span><b>Track only</b> <span class="fmpill ' + (a.trackOnly ? "s-warn" : "") + '">' + (a.trackOnly ? "On" : "Off") + '</span><small class="dmeta"> Numbers and health checks only: no warming, no posting.</small></span>' +
       '<button type="button" class="copybtn" data-fmtrack="' + (a.trackOnly ? "off" : "on") + '">' + (a.trackOnly ? "Turn track only off" : "Turn track only on") + "</button></div>";
     h += '<div class="fmrow"><span><b>Warming</b> <span class="fmpill ' + (w.on ? "s-ok" : "") + '">' + (w.on ? "On" : "Off") + "</span>" +
@@ -3481,6 +3490,7 @@
     if (t.hasAttribute("data-fmphoto")) { sendPhoto(t.files && t.files[0]); return; }
     if (t.hasAttribute("data-fmstoryfile")) { pickStory(t.files && t.files[0]); return; }
     if (t.hasAttribute("data-fmsw")) { (state.fSw = state.fSw || {})[t.getAttribute("data-fmsw")] = !!t.checked; return; }
+    if (t.hasAttribute("data-fmphone")) { if (t.value) fSettings({ phone: t.value }); return; }
     if (t.hasAttribute("data-fmaround")) { fSettings({ warming: { aroundPosts: { minutes: Number(t.value) } } }); return; }
     if (t.hasAttribute("data-fmwset")) { var w = {}; w[t.getAttribute("data-fmwset")] = Number(t.value); fSettings({ warming: w }); return; }
     if (!t.hasAttribute("data-fmset")) return;
@@ -4964,7 +4974,7 @@
     /* 8 Dec 2026 (Accounts v3), for tests/hq-accounts-v3-page.test.mjs */
     schedAccounts: schedAccounts, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
     inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
-    numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
+    numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
     accountRows: accountRows, accRowHtml: accRowHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
     /* 8 Dec 2026 (Pamba round 2), for tests/edits-farm-pamba2-page.test.mjs */
     schedHtml: schedHtml, profileHtml: profileHtml, storyHtml: storyHtml, followHtml: followHtml, videosHtml: videosHtml, videosOf: videosOf, outlierOf: outlierOf, dailyHtml: dailyHtml, activityHtml: activityHtml, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,

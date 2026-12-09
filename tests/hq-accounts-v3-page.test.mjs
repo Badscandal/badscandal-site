@@ -356,7 +356,7 @@ test("Activity like Pamba's: one feed by day (what, how long, a pill, what happe
   assert.match(all, /An old one/, "posts stay in the feed for good");
   assert.match(all, /<li class="pact lv-red">[\s\S]*?<b>Post<\/b> <span class="fmpill s-bad">Failed<\/span>[\s\S]*?A pop-up the phone couldn&#39;t close\./);
   assert.match(all, /<li class="pact lv-red">[\s\S]*?<b>Warming session<\/b><span class="dmeta"> · 1 min<\/span> <span class="fmpill s-bad">Failed<\/span>[\s\S]*?Instagram froze\./);
-  assert.match(all, /<h3 class="fmday">Today<\/h3>/);
+  assert.match(all, /<h3 class="fmday">(Today|Yesterday)<\/h3>/);   /* 9 Dec 2026: just after midnight an hour ago is yesterday */
   st.actF = "posts";
   const postsOnly = H.activityAllHtml(st.farm);
   assert.doesNotMatch(postsOnly, /Warming session|Health check/); assert.match(postsOnly, /Writing caption/, "the post that comes next");
@@ -386,4 +386,17 @@ test("css: the new parts keep HQ's rules (nothing under 13 px, 44 px taps), and 
   assert.match(css, /\.actmore > summary\{[^}]*min-height:44px/);
   assert.match(css, /\.golight\.l-posted > i\{background:#22c55e/); assert.match(css, /\.golight\.l-problem > i\{background:var\(--red\)\}/);
   assert.match(css, /@media\(max-width:520px\)\{[\s\S]*\.golight\{grid-template-columns:12px minmax\(0,1fr\)\}/);
+});
+
+/* 9 Dec 2026 (Luke: "this phone will have more than one account"): a farm account's Settings picks its phone */
+test("farm account Settings: a Phone picker of the phones the farm reports; choosing one saves it", () => {
+  const { H, st } = edits({ desk: DESK() });
+  st.farm = FARM();
+  const a = { ...st.farm.accounts[0], phone: "", warming: { on: true, daysNeeded: 0, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, likesFromDay: 3, aroundPosts: { on: false, minutes: 5 } }, posting: { everyDays: 1, perDayFirst10: 1, perDayAfter: 1, maxPerDay: 3, on: true } };
+  const none = H.accFarmSetHtml(a);
+  assert.match(none, /<select aria-label="Phone that runs this account" data-fmphone="1"><option value="" selected>Choose a phone<\/option>/);
+  const p0 = st.farm.phones[0];
+  assert.match(H.accFarmSetHtml({ ...a, phone: p0.udid }), new RegExp('<option value="' + p0.udid + '" selected>'));
+  assert.match(H.accFarmSetHtml({ ...a, phone: "00008101-GONE" }), /A phone not reporting right now/);
+  assert.match(read("js/hq-edits.js"), /if \(t\.hasAttribute\("data-fmphone"\)\) \{ if \(t\.value\) fSettings\(\{ phone: t\.value \}\); return; \}/);
 });

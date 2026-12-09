@@ -149,7 +149,7 @@ test("the page: the dot, the start line with its cause, service lights and the e
   const html = H.mcHtml(M.sample(now), now);
   assert.match(html, /s-ok">On</);
   assert.match(html, /Last heard 4 min ago/);
-  assert.match(html, /Started \d\d:\d\d after a power cut/);
+  assert.match(html, /Started (\d{1,2} [A-Z][a-z]{2} )?\d\d:\d\d after a power cut/);
   assert.match(html, /fmmcs ok"><i><\/i>MagnetDown/);
   assert.match(html, /lv-yellow/);
   assert.match(html, /farm dashboard stopped answering/);
