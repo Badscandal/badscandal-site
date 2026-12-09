@@ -810,7 +810,16 @@ export async function cancel(store, body, now, by) {
     });
   }
   await command(store, { type: "cancel", item: id }, now);
-  return { ok: true, item: id, status: "cancelled" };
+  /* 9 Dec 2026 (Luke: "yes", to "make cancelling close the gap"): the later posts of that niche's farm accounts move up
+     to the earliest slots the pace allows, TikTok first so Instagram can follow it */
+  let replanned = [];
+  if (hq) {
+    const acc = all.settings.accounts.find((a) => a.id === hq.account);
+    const mates = all.settings.accounts.filter((a) => a.id === hq.account || (acc && acc.page && a.page === acc.page))
+      .sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform));
+    for (const a of mates) replanned = replanned.concat(await replan(store, a.id, now).catch(() => []));
+  }
+  return { ok: true, item: id, status: "cancelled", ...(hq ? { replanned } : {}) };
 }
 /* POST farm/move {item, day | at}: HQ is the scheduler (contract §0). A post moves to an exact time (inside a window, not
    after 23:40, 30 min from the phone's other posts, the pace that day) or to a day (HQ picks a free minute on it).

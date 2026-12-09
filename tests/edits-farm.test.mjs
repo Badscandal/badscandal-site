@@ -462,3 +462,25 @@ test("a pace changed before re-planning existed is caught up on the next farm sy
   await F.sync(store, posting(), NOW + 120000);
   assert.equal(JSON.stringify(await tt()), before2, "nothing moves again while the pace stays");
 });
+
+/* 9 Dec 2026 (Luke: "yes" to cancelling closing the gap) */
+test("cancelling a post moves the niche's later posts up into the gap, TikTok still first", async () => {
+  seq = 123;
+  const store = await farmStore();
+  await onPhone(store);
+  await F.sync(store, posting(), NOW);
+  for (const n of ["edit-a", "edit-b", "edit-c"]) await F.autopost(store, { name: n, page: PAGE.id }, NOW, {}, rand);
+  const posts = async () => (await F.overview(store, NOW)).schedule.filter((x) => x.kind === "post" && (x.status === "scheduled" || x.status === "needs_caption"));
+  const before = await posts();
+  const ttA = before.find((x) => x.account === TT && x.edit === "edit-a");
+  const ttB = before.find((x) => x.account === TT && x.edit === "edit-b");
+  const igB = before.find((x) => x.account === IG && x.edit === "edit-b");
+  const out = await F.cancel(store, { item: ttA.id }, NOW, "Luke");
+  assert.ok(Array.isArray(out.replanned) && out.replanned.length >= 1);
+  const after = await posts();
+  const ttB2 = after.find((x) => x.account === TT && x.edit === "edit-b"), igB2 = after.find((x) => x.account === IG && x.edit === "edit-b");
+  assert.ok(ttB2.day < ttB.day, "edit-b's TikTok moved up: " + ttB.day + " -> " + ttB2.day);
+  assert.ok(igB2.at > ttB2.at, "Instagram still after its TikTok");
+  assert.ok(igB2.day <= igB.day);
+  assert.equal(after.filter((x) => x.account === TT).length, 2);
+});
