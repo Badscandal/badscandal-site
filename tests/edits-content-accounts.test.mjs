@@ -134,9 +134,9 @@ test("Phones: the iPhone farm card and the Mac mini box (moved out of Make)", ()
   H.state().farm = { online: true, lastSync: Date.now(), timezone: "America/Sao_Paulo", accounts: [{ id: "tiktok:good_scandal", label: "@good_scandal (TikTok)" }], schedule: [], needs: [],
     phones: [{ udid: "x", name: "Farm 1", model: "iPhone 12", ios: "26.5", online: true, battery: 80, charging: true, wifi: true, busy: null, accounts: ["tiktok:good_scandal"], next: null }] };
   const ph = H.farmBodyHtml();
-  assert.match(ph, /Farm 1 · iPhone 12/);
+  assert.match(ph, /<h2>Farm 1<\/h2><p class="dmeta">iPhone 12 · iOS 26\.5/);
   assert.match(ph, /On Wi-Fi: the farm wants mobile data only/);
-  assert.match(ph, /@good_scandal \(TikTok\)/);
+  assert.match(ph, /TikTok<\/span><b>@good_scandal<\/b>/);
   H.state().farm = null;
   assert.match(html, /id="fmMc"[\s\S]*Mac mini/);
   assert.match(html, /details class="fold fmmcfold" open/, "open by default");

@@ -203,3 +203,43 @@ export async function saveNiche(store, now, body) {
   }
   return { ok: true, set: added[0].set, accounts: added, missing: NICHE_APPS.filter((pl) => !handles[pl]) };
 }
+
+/* ---------- Accounts set up on the Mac (10 Dec 2026, Luke: "add all the accounts") ----------
+   farm-link (on the Mac, private) sends the accounts Luke set up on a farm phone, once, in its sync:
+     newAccounts: [{key, tiktok?, instagram?, phone, posts, searchTerms?}]   (at most 6)
+   Each one goes in through saveNiche / saveAccount like + Add account: its TikTok and Instagram are one niche (YouTube
+   comes later), it is put on that phone, and a NEW farm account gets the niche searches for its warm-ups. A handle
+   HQ already has is never changed (Luke may have set it up differently, or taken it out on purpose: farm-link only
+   ever sends a page once). Handles live on the Mac, never in this public repo. -> [{key, status: added|exists|
+   failed, added: [ids], why?}] */
+export async function addFromFarm(store, now, list) {
+  const out = [];
+  for (const n of (Array.isArray(list) ? list : []).slice(0, 6)) {
+    if (!n || typeof n !== "object") continue;
+    const key = String(n.key || "").slice(0, 60);
+    try {
+      const phone = String(n.phone || "");
+      if (!/^[A-Za-z0-9-]{8,60}$/.test(phone)) fail("No phone for it.");
+      const handles = {};
+      for (const pl of F.FARM_PLATFORMS) { const h = B.cleanHandle(n[pl], pl); if (h) handles[pl] = h; }
+      const given = Object.keys(handles);
+      if (!given.length) fail("No @handle.");
+      const pages = await B.readPagesStrict(store);
+      const fresh = given.filter((pl) => !holderOf(pages, pl, handles[pl]));
+      if (!fresh.length) { out.push({ key, status: "exists", added: [] }); continue; }
+      const had = given.find((pl) => !fresh.includes(pl));
+      if (had) for (const pl of fresh) await saveAccount(store, now, { platform: pl, handle: handles[pl], sameAs: accId(had, handles[had]) });
+      else await saveNiche(store, now, { ...Object.fromEntries(fresh.map((pl) => [pl, handles[pl]])), posts: n.posts });
+      const terms = Array.isArray(n.searchTerms) ? n.searchTerms : null;
+      for (const pl of fresh) {
+        const id = accId(pl, handles[pl]);
+        if (F.blocked(id)) continue;
+        await F.saveSettings(store, { account: id, phone, ...(terms ? { warming: { searchTerms: terms } } : {}) }, now);
+      }
+      out.push({ key, status: "added", added: fresh.map((pl) => accId(pl, handles[pl])) });
+    } catch (e) {
+      out.push({ key, status: "failed", added: [], why: String((e && e.message) || e).slice(0, 200) });
+    }
+  }
+  return out;
+}
