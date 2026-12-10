@@ -364,7 +364,7 @@ async function goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, iss
 const labelOf = (f) => [f.song, f.film].filter(Boolean).join(" · ") || f.edit;
 export const editLabel = (rec, titles = {}) => labelOf({ edit: rec.name, song: titles[rec.song] || rec.song || "", film: filmWords(rec.film || "") });
 const FOLLOW_HOW = "You oversee YouTube for every niche: a niche is three accounts, its TikTok and Instagram posted by the iPhone farm and its YouTube channel posted by you. " +
-  "Don't check HQ on a timer and don't keep a browser open on HQ: HQ pushes you (Desk push, kind upload) when one video is due, about an hour after TikTok and Instagram have it up, between 08:00 and 23:30 Irish time, at least 35 minutes apart across every channel. When a push comes, call upload_queue once: waiting_for_you lists only what is due now. YouTube follows the farm: each niche's channel posts exactly the edits its TikTok and Instagram post, after them. There is no posts a day and nothing to take from a bank. " +
+  "Don't check HQ on a timer and don't keep a browser open on HQ: HQ pushes you (Desk push, kind upload) when one video is due, about 30 minutes after TikTok and Instagram have it up, between 08:00 and 23:30 Irish time, at least 30 minutes apart across every channel. When a push comes, call upload_queue once: waiting_for_you lists only what is due now. YouTube follows the farm: each niche's channel posts exactly the edits its TikTok and Instagram post, after them. There is no posts a day and nothing to take from a bank. " +
   "Never more than " + DAY_MAX + " uploads a day on one channel (today.left says how many are left; HQ refuses a fourth). " +
   "For each edit in waiting_for_you: upload says now (or tomorrow). now: open its download link in your browser (it saves the video), upload it in YouTube Studio to that niche's channel as a Short, public now, with a title and description from caption_used (title from its first line, under 100 characters, #shorts in the description; your own words for YouTube, in its language), then upload_done with result uploaded and the Short's link, and right after it schedule_note for today with the niche, the edit and one line (\"Uploaded <song> to @channel at 14:05, public now\"). tomorrow: the channel has its " + DAY_MAX + " for today: schedule it in Studio for tomorrow and give goes_live. " +
   "Do it within 30 minutes of the push: with no upload_done by then HQ pushes once more, and 30 minutes after that the edit turns red and Luke is told. Couldn't upload: upload_done result failed with what happened; HQ pushes it to you again later (a second failure turns it red). " +
@@ -438,7 +438,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     }).catch(() => {});
   }
   const pushId = String(push == null ? "" : push).trim().slice(0, 40), answered = pushId ? relItems.find((x) => x.id === pushId) : null;
-  const answer = { today, now_ireland: ieStamp(now), platform: pl, ...(pushId ? { push: answered ? (answered.doneAt ? "That push is settled already." : "Got it: push " + pushId + " answered.") : "HQ has no push called " + pushId + ": the list below is what is due now." } : {}), pushes: "HQ pushes you each video when it is due (08:00 to 23:30 Irish time, at least 35 minutes apart). Don't check HQ on a timer.", max_a_day: DAY_MAX, groups, warming: skipped, needs_channel: needs,
+  const answer = { today, now_ireland: ieStamp(now), platform: pl, ...(pushId ? { push: answered ? (answered.doneAt ? "That push is settled already." : "Got it: push " + pushId + " answered.") : "HQ has no push called " + pushId + ": the list below is what is due now." } : {}), pushes: "HQ pushes you each video when it is due (08:00 to 23:30 Irish time, at least 30 minutes apart). Don't check HQ on a timer.", max_a_day: DAY_MAX, groups, warming: skipped, needs_channel: needs,
     /* 8 Dec 2026 (Accounts v3): every edit in Going out with its lights; she closes the green ones with post_complete */
     going_out: goingOutNow,
     ...(expired.length ? { went_back: expired.length + " edit" + (expired.length === 1 ? "" : "s") + " taken more than " + TAKE_HOURS + " hours ago without upload_done went back in their bank: " + expired.join(", ") } : {}),
@@ -511,7 +511,7 @@ export async function releaseTick(store, desk, now, o = {}) {
       const item = { id: ("y" + now.toString(36) + (seq++).toString(36) + String(w.rec.name).replace(/[^a-z0-9]/gi, "").slice(-6)).slice(0, 32), edit: w.rec.name, page: w.page.id, readyAt: w.readyAt, plannedAt: now, pushes: [] };
       item.releaseAt = R.releaseAt({ readyAt: w.readyAt, rand, taken: othersTimes(l).concat(uploadedTimes(uploads)), channel: channelTimes(l, w.page.id, uploads) });
       l.push(item);
-      o2.planned.push(item.id); changed = true;
+      o2.planned.push(item.id); o2.when = (o2.when || []).concat(item.releaseAt); changed = true;
     }
     for (const x of l) {
       const w = byKey[R.releaseKey(x.edit, x.page)];
@@ -526,7 +526,7 @@ export async function releaseTick(store, desk, now, o = {}) {
     return changed || l.length !== n ? o2 : false;
   });
   out = out || { planned: [], acts: [], done: [], red: [] };
-  const result = { planned: out.planned.length, pushed: 0, repushed: 0, done: out.done.length, red: 0, told: false };
+  const result = { planned: out.planned.length, pushed: 0, repushed: 0, done: out.done.length, red: 0, told: false, off: 0, next: Array.isArray(out.when) ? out.when : [] };
   const presets = out.acts.length ? await B.readPresets(store).catch(() => []) : [];
   const sentBy = {};
   for (const a of out.acts) {
@@ -540,6 +540,7 @@ export async function releaseTick(store, desk, now, o = {}) {
       next: "Call upload_queue (bot Laura) for the download link, upload it to " + "@" + w.page.youtube + " in YouTube Studio as a Short, then upload_done with the Short's link within 30 minutes." };
     const r = await pingBot(desk, now, "Laura", { kind: "upload", id: a.id, extra }, o.fetchImpl).catch(() => ({ sent: false, error: "couldn't reach it" }));
     sentBy[a.id] = r;
+    if (r && r.off) result.off++;
     if (a.attempt > 1) result.repushed++; else result.pushed++;
     await LA.logLaura(store, now, { page: a.page, kind: "push", edit: a.edit, by: "HQ", ok: !!r.sent, text: (a.attempt > 1 ? "HQ pushed it to Laura again (no upload yet): " : "HQ pushed it to Laura: ") + labelOf(f) + pushWords(r) });
   }

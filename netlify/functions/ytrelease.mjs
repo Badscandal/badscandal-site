@@ -14,7 +14,7 @@ export default async () => {
   try {
     const roster = await S.getRoster(desk).catch(() => S.DEFAULT_ROSTER);
     const r = await releaseTick(edits, desk, now, { roster, fetchImpl: globalThis.fetch });
-    if (r.planned || r.pushed || r.repushed || r.red) console.log(`yt release: ${r.planned} planned, ${r.pushed} pushed, ${r.repushed} pushed again, ${r.red} red${r.red ? (r.told ? " (Luke told)" : " (telling Luke failed, next run)") : ""}`);
+    if (r.planned || r.pushed || r.repushed || r.red || r.off) console.log(`yt release: ${r.planned} planned, ${r.pushed} pushed, ${r.repushed} pushed again, ${r.red} red${r.red ? (r.told ? " (Luke told)" : " (telling Luke failed, next run)") : ""}${r.off ? ", " + r.off + " not delivered (no Desk push address saved)" : ""}${r.next && r.next.length ? ", next " + r.next.map((t) => new Date(t).toISOString()).join(" ") : ""}`);
   } catch (e) {
     console.error("yt release failed", e && e.name ? e.name : "Error");
   }

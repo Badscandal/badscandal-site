@@ -1,5 +1,5 @@
 /* 10 Dec 2026 (Luke approved): HQ pushes Laura each fan-page video when it is due, instead of her checking 12 times a day.
-   The release clock (about an hour after TikTok and Instagram, ±15 min, 35 min apart across every channel, 08:00–23:30
+   The release clock (about 30 minutes after TikTok and Instagram, ±10 min, 30 min apart across every channel, 08:00–23:30
    Irish time, 3 a day per channel), the one push and the one re-push, the red note to Luke, and the per-bot Desk push
    key (Bearer + HMAC, never shown back). Every page, handle, address and key here is made up. */
 import { test } from "node:test";
@@ -52,30 +52,30 @@ const hook = (d, key = KEY) => C.setAuto(d, NOW, { by: "Luke", webhook: { bot: "
 const items = (s) => R.readReleases(s);
 
 /* ---------- the clock (pure) ---------- */
-test("about an hour after it is ready, give or take 15 minutes, on the minute", () => {
+test("about 30 minutes after it is ready, give or take 10 minutes, on the minute", () => {
   const readyAt = R.ieAt("2026-12-08", "12:00");
   const at = (rand) => R.releaseAt({ readyAt, rand, taken: [], channel: [] });
-  assert.equal(at(() => 0.5) - readyAt, 60 * MIN);
-  assert.equal(at(() => 0) - readyAt, 45 * MIN);
-  assert.equal(at(() => 1) - readyAt, 75 * MIN);
+  assert.equal(at(() => 0.5) - readyAt, 30 * MIN);
+  assert.equal(at(() => 0) - readyAt, 20 * MIN);
+  assert.equal(at(() => 1) - readyAt, 40 * MIN);
   for (const x of [0, 0.2, 0.5, 0.8, 1]) {
     const d = at(() => x) - readyAt;
-    assert.ok(d >= 45 * MIN && d <= 75 * MIN, d);
+    assert.ok(d >= 20 * MIN && d <= 40 * MIN, d);
     assert.equal(at(() => x) % MIN, 0);
   }
 });
 
-test("35 minutes between any two releases, across channels; exactly 35 stays, 34 moves", () => {
+test("30 minutes between any two releases, across channels; exactly 30 stays, 29 moves", () => {
   const first = R.ieAt("2026-12-08", "12:00");
-  const t1 = R.releaseAt({ readyAt: first - 60 * MIN, rand: () => 0.5, taken: [], channel: [] });
+  const t1 = R.releaseAt({ readyAt: first - 30 * MIN, rand: () => 0.5, taken: [], channel: [] });
   assert.equal(t1, first);
-  const beside = R.releaseAt({ readyAt: first - 26 * MIN, rand: () => 0.5, taken: [t1], channel: [] });
-  assert.equal(beside, t1 + 35 * MIN, "34 minutes is too close, so it moves to 35 after the other one");
-  const exact = R.releaseAt({ readyAt: first - 60 * MIN, rand: () => 0.5, taken: [first - 35 * MIN], channel: [] });
-  assert.equal(exact, first, "exactly 35 minutes apart is allowed");
+  const beside = R.releaseAt({ readyAt: first - MIN, rand: () => 0.5, taken: [t1], channel: [] });
+  assert.equal(beside, t1 + 30 * MIN, "29 minutes is too close, so it moves to 30 after the other one");
+  const exact = R.releaseAt({ readyAt: first - 30 * MIN, rand: () => 0.5, taken: [first - 30 * MIN], channel: [] });
+  assert.equal(exact, first, "exactly 30 minutes apart is allowed");
   let taken = [];
-  for (let i = 0; i < 5; i++) taken.push(R.releaseAt({ readyAt: first - 60 * MIN, rand: () => 0.5, taken, channel: [] }));
-  for (let i = 1; i < taken.length; i++) assert.ok(taken[i] - taken[i - 1] >= 35 * MIN);
+  for (let i = 0; i < 5; i++) taken.push(R.releaseAt({ readyAt: first - 30 * MIN, rand: () => 0.5, taken, channel: [] }));
+  for (let i = 1; i < taken.length; i++) assert.ok(taken[i] - taken[i - 1] >= 30 * MIN);
 });
 
 test("only 08:00 to 23:30 Irish time: 23:30 stays, 23:31 and anything before 08:00 roll to a morning minute", () => {
@@ -83,23 +83,23 @@ test("only 08:00 to 23:30 Irish time: 23:30 stays, 23:31 and anything before 08:
   assert.equal(R.inWindow(R.ieAt("2026-12-08", "23:31")), false);
   assert.equal(R.inWindow(R.ieAt("2026-12-08", "07:59")), false);
   assert.equal(R.inWindow(R.ieAt("2026-12-08", "08:00")), true);
-  const stays = R.releaseAt({ readyAt: R.ieAt("2026-12-08", "22:30"), rand: () => 0.5, taken: [], channel: [] });
+  const stays = R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:00"), rand: () => 0.5, taken: [], channel: [] });
   assert.equal(stays, R.ieAt("2026-12-08", "23:30"));
-  const late = R.releaseAt({ readyAt: R.ieAt("2026-12-08", "22:31"), rand: () => 0.5, taken: [], channel: [] });
+  const late = R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:01"), rand: () => 0.5, taken: [], channel: [] });
   assert.equal(R.ieDay(late), "2026-12-09");
   assert.equal(R.ieHm(late), "08:30");
   const early = R.releaseAt({ readyAt: R.ieAt("2026-12-08", "06:10"), rand: () => 0.5, taken: [], channel: [] });
   assert.equal(R.ieDay(early), "2026-12-08", "before 08:00 rolls to the same morning");
   assert.equal(R.ieHm(early), "08:30");
-  /* rand 0 is 15 minutes early, so 22:31 would land at 23:16 and stay; 23:00 still misses the window */
-  assert.equal(R.ieHm(R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:00"), rand: () => 0, taken: [], channel: [] })), "08:00");
-  assert.equal(R.ieHm(R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:00"), rand: () => 0.999, taken: [], channel: [] })), "08:59");
+  /* rand 0 is 10 minutes early, so 23:00 would land at 23:20 and stay; 23:15 still misses the window */
+  assert.equal(R.ieHm(R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:15"), rand: () => 0, taken: [], channel: [] })), "08:00");
+  assert.equal(R.ieHm(R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:15"), rand: () => 0.999, taken: [], channel: [] })), "08:59");
 });
 
 test("summer time: an Irish evening that misses 23:30 lands at 08:30 Irish the next morning", () => {
   assert.equal(R.ieAt("2026-07-15", "12:00"), Date.parse("2026-07-15T11:00:00Z"), "Ireland is an hour ahead in July");
   assert.equal(R.ieAt("2026-12-08", "12:00"), Date.parse("2026-12-08T12:00:00Z"), "and on GMT in December");
-  const late = R.releaseAt({ readyAt: R.ieAt("2026-07-15", "22:50"), rand: () => 0.5, taken: [], channel: [] });
+  const late = R.releaseAt({ readyAt: R.ieAt("2026-07-15", "23:10"), rand: () => 0.5, taken: [], channel: [] });
   assert.equal(late, Date.parse("2026-07-16T07:30:00Z"));
   assert.equal(R.ieDay(late) + " " + R.ieHm(late), "2026-07-16 08:30");
 });
@@ -112,7 +112,7 @@ test("3 a day on one channel: the fourth goes to the next morning; another chann
   assert.equal(R.ieDay(mine[3]) + " " + R.ieHm(mine[3]), "2026-12-09 08:30");
   const other = R.releaseAt({ readyAt, rand: () => 0.5, taken: mine, channel: [] });
   assert.equal(R.ieDay(other), "2026-12-08", "the other channel still has its 3");
-  assert.ok(mine.every((t) => Math.abs(t - other) >= 35 * MIN));
+  assert.ok(mine.every((t) => Math.abs(t - other) >= 30 * MIN));
 });
 
 test("the next step: one push, one re-push 30 minutes later, then red", () => {
@@ -147,10 +147,10 @@ test("a ready edit is pushed once its release time passes: Bearer, the signature
   assert.equal(early.pushed, 0);
   assert.equal(sent.length, 0);
   const rel = (await items(s))[0];
-  assert.equal(R.ieHm(rel.releaseAt), "09:45"); /* planned at 09:00, ready counted from 08:45, plus an hour */
+  assert.equal(R.ieHm(rel.releaseAt), "09:15"); /* planned at 09:00, ready counted from 08:45, plus 30 minutes */
   const before = await U.uploadQueue(s, rel.releaseAt - MIN, { bot: "Laura", secret: "made-up-admin-key-for-tests" });
   assert.deepEqual(before.groups[0].waiting_for_you, []);
-  assert.match(before.groups[0].coming_up, /the next at 09:45/);
+  assert.match(before.groups[0].coming_up, /the next at 09:15/);
   const go = await U.releaseTick(s, d, rel.releaseAt, { rand: () => 0.5, fetchImpl: fetch });
   assert.equal(go.pushed, 1);
   assert.equal(sent.length, 1);
@@ -177,7 +177,7 @@ test("a ready edit is pushed once its release time passes: Bearer, the signature
   assert.equal(JSON.stringify(body).includes(KEY), false);
   const q = await U.uploadQueue(s, rel.releaseAt + MIN, { bot: "Laura", secret: "made-up-admin-key-for-tests", push: rel.id });
   assert.equal(q.groups[0].waiting_for_you[0].upload, "now");
-  assert.equal(q.groups[0].waiting_for_you[0].released, "09:45");
+  assert.equal(q.groups[0].waiting_for_you[0].released, "09:15");
   assert.match(q.push, /Got it: push .+ answered/);
   assert.ok((await items(s))[0].ackAt, "opening the queue answers the push");
   const info = R.pushInfo(await items(s), [], "pgmade0001", rel.releaseAt + 40 * MIN);
@@ -224,7 +224,7 @@ test("an unanswered push is amber; upload_done stops the re-push", async () => {
   await U.releaseTick(s, d, rel.releaseAt, { rand: () => 0.5, fetchImpl: fetch });
   const late = R.pushInfo(await items(s), [], "pgmade0001", rel.releaseAt + 40 * MIN);
   assert.equal(late.late, rel.releaseAt);
-  assert.match(LA.lauraLight(page("pgmade0001", "made-up-yt"), late, rel.releaseAt + 40 * MIN).text, /hasn't answered HQ's push from 09:45/);
+  assert.match(LA.lauraLight(page("pgmade0001", "made-up-yt"), late, rel.releaseAt + 40 * MIN).text, /hasn't answered HQ's push from 09:15/);
   await U.uploadDone(s, rel.releaseAt + 10 * MIN, { bot: "Laura", edit: ed(1), url: "https://www.youtube.com/shorts/madeUp00001" });
   const after = await U.releaseTick(s, d, rel.releaseAt + 40 * MIN, { rand: () => 0.5, fetchImpl: fetch });
   assert.equal(after.repushed, 0);
@@ -288,21 +288,21 @@ test("a paused channel is not planned, and one paused after planning is not push
   assert.equal(n, 0);
 });
 
-test("two channels land 35 minutes apart, a fourth on one channel waits for the morning, and an upload already out holds the gap", async () => {
+test("two channels land 30 minutes apart, a fourth on one channel waits for the morning, and an upload already out holds the gap", async () => {
   const s = await ready(2, [{ id: "pgmade0001", yt: "made-up-yt" }, { id: "pgmade0002", yt: "made-up-yt-2" }], NOW);
   const d = memoryDesk();
   await U.releaseTick(s, d, NOW - 3 * H, { rand: () => 0.5 });
   const got = await items(s);
   assert.equal(got.length, 2);
   assert.notEqual(got[0].id, got[1].id);
-  assert.equal(Math.abs(got[0].releaseAt - got[1].releaseAt), 35 * MIN);
+  assert.equal(Math.abs(got[0].releaseAt - got[1].releaseAt), 30 * MIN);
   const four = await ready(4, [{ id: "pgmade0001", yt: "made-up-yt" }], NOW);
   await four.setJSON(U.uploadsKey("2026-12"), [{ edit: "touchme__movie-dialogue__old1", page: "pgother9999", platform: "youtube", bot: "Laura", at: R.ieAt("2026-12-08", "09:30"), result: "uploaded", url: "https://www.youtube.com/shorts/madeUpOld1" }]);
   await U.releaseTick(four, d, NOW - 3 * H, { rand: () => 0.5 });
   const times = (await items(four)).map((x) => x.releaseAt).sort((a, b) => a - b);
   assert.equal(times.length, 4);
-  assert.equal(R.ieHm(times[0]), "10:05", "09:45 was 15 minutes after the 09:30 upload, so it moved to 10:05");
-  for (let i = 1; i < 3; i++) assert.ok(times[i] - times[i - 1] >= 35 * MIN);
+  assert.equal(R.ieHm(times[0]), "10:00", "09:15 was 15 minutes before the 09:30 upload, so it moved to 10:00");
+  for (let i = 1; i < 3; i++) assert.ok(times[i] - times[i - 1] >= 30 * MIN);
   assert.equal(R.ieDay(times[3]) + " " + R.ieHm(times[3]), "2026-12-09 08:30");
   assert.equal(new Set(times.map(R.ieDay).filter((x) => x === "2026-12-08")).size, 1);
   assert.equal(times.filter((t) => R.ieDay(t) === "2026-12-08").length, 3);

@@ -22,9 +22,9 @@ import { mutate } from "./staff.mjs";
 
 export const RELEASES_KEY = "banks/ytreleases.json";
 const MIN = 60000;
-export const RELEASE_DELAY_MS = 60 * MIN;
-export const JITTER_MS = 15 * MIN;
-export const GAP_MS = 35 * MIN;
+export const RELEASE_DELAY_MS = 30 * MIN; /* 10 Dec 2026 evening (Luke: "lets have hq wait 30 mins"): was 60 */
+export const JITTER_MS = 10 * MIN; /* was 15, so a release lands 20 to 40 minutes after it is ready */
+export const GAP_MS = 30 * MIN; /* was 35: the gap matches the wait, so two ready at once still don't stack */
 export const RETRY_MS = 30 * MIN;
 export const OPEN = "08:00", CLOSE = "23:30";
 export const DAY_MAX = 3;
