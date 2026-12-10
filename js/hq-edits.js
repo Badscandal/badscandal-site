@@ -3418,16 +3418,56 @@
     return farmLight(f) + needsHtml(f) + farmMsgHtml() + '<div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       pickAcc + (view === "list" ? "" : filterHtml()) + body;
   }
-  function phoneCard(p, f) {
-    var busy = p.busy ? (FK_WORD[p.busy.kind] || p.busy.kind) + " since " + fTime(p.busy.since) : "Idle";
-    return '<section class="wscard fmph"><h2 class="t-lbl"><span class="fmpill ' + (p.online ? "s-ok" : "s-bad") + '">' + (p.online ? "On" : "Off") + "</span> " + esc(p.name || "iPhone") + " · " + esc(p.model || "") + (p.ios ? " · iOS " + esc(p.ios) : "") + "</h2>" +
-      (p.wifi ? '<p class="ednote edwarn">On Wi-Fi: the farm wants mobile data only. Turn Wi-Fi off on this phone.</p>' : "") +
-      '<p class="dmeta">' + (p.battery != null ? "Battery " + esc(p.battery) + "%" + (p.charging ? ", charging" : "") + " · " : "") + esc(busy) + "</p>" +
-      '<p class="dmeta">' + ((p.accounts || []).length ? p.accounts.map(fAcc).map(esc).join(" · ") : "No account on it yet") + "</p>" +
-      (p.next ? '<p class="dmeta">Next: ' + esc(FK_WORD[p.next.kind] || p.next.kind) + " " + esc(fAcc(p.next.account)) + (p.next.at ? " at " + esc(fTime(p.next.at)) : "") + "</p>" : "") + "</section>";
+  /* 10 Dec 2026 (Luke: "in the phones section make each phone clearer"): one card per phone, read top to bottom:
+     which phone (its colour and a tidy name), what it is doing right now, each account on it (its app, where it is in
+     its timeline, a link to its page), today's runs (done / still to come / failed) and what comes next. */
+  var PH_COLOURS = [["blue", "Blue"], ["white", "White"], ["black", "Black"], ["red", "Red"], ["green", "Green"], ["pink", "Pink"], ["purple", "Purple"], ["gold", "Gold"], ["silver", "Silver"]];
+  function phoneColour(name) { var n = String(name || "").toLowerCase(); for (var i = 0; i < PH_COLOURS.length; i++) if (n.indexOf(PH_COLOURS[i][0]) >= 0) return PH_COLOURS[i][0]; return ""; }
+  /* "Blue Iphone13" -> "Blue iPhone 13", "Iphone 12 (black)" -> "Black iPhone 12" */
+  function phoneName(name) {
+    var n = String(name || "").replace(/\s+/g, " ").trim(), c = phoneColour(n), model = /iphone\s*(\d+(\s*(pro max|pro|plus|mini))?)/i.exec(n);
+    if (!model) return n || "iPhone";
+    var word = c ? PH_COLOURS.filter(function (x) { return x[0] === c; })[0][1] + " " : "";
+    return word + "iPhone " + model[1].replace(/\s+/g, " ").replace(/\b(pro|max|plus|mini)\b/gi, function (w) { return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); });
   }
+  var PH_DONE = ["posted", "verified"], PH_BAD = ["failed", "not_visible"], PH_OPEN = ["scheduled", "needs_caption", "in_progress", "being_fixed"];
+  function phoneToday(p, f) {
+    var accs = p.accounts || [], today = fDay(f.now || Date.now()), out = { done: 0, left: 0, bad: 0 };
+    (f.schedule || []).forEach(function (r) {
+      if (accs.indexOf(r.account) < 0 || (r.day || (r.at ? fDay(r.at) : "")) !== today) return;
+      if (PH_DONE.indexOf(r.status) >= 0) out.done++; else if (PH_BAD.indexOf(r.status) >= 0) out.bad++; else if (PH_OPEN.indexOf(r.status) >= 0) out.left++;
+    });
+    return out;
+  }
+  function phoneAccStage(a) {
+    if (!a) return { text: "Being set up", tone: "" };
+    if (a.status === "warming") return { text: "Warming up" + (a.warmDaysNeeded ? " · day " + Math.max(1, a.warmDay || 1) + " of " + a.warmDaysNeeded : ""), tone: "s-warn" };
+    if (a.status === "posting") return { text: "Posting" + (a.postDay ? " · day " + a.postDay : ""), tone: "s-ok" };
+    return { text: FA_WORD[a.status] || a.status || "Being set up", tone: FA_TONE[a.status] || "" };
+  }
+  function phoneCard(p, f) {
+    var c = phoneColour(p.name), accs = (p.accounts || []).map(function (id) { return (f.accounts || []).filter(function (a) { return a.id === id; })[0] || { id: id, label: fAcc(id) }; });
+    var state3 = !p.online ? ["Offline", "s-bad"] : p.busy ? ["Working", "s-ok"] : ["Online", "s-ok"];
+    var facts = [p.model, p.ios ? "iOS " + p.ios : "", p.battery != null ? "Battery " + p.battery + "%" + (p.charging ? ", charging" : "") : ""].filter(Boolean).join(" · ");
+    var now = !p.online ? "Not connected to the Mac mini right now." : p.busy ? (FK_WORD[p.busy.kind] || p.busy.kind) + (p.busy.item && busyAccount(p.busy.item, f) ? " · " + busyAccount(p.busy.item, f) : "") + " · since " + fTime(p.busy.since) : "Free: waiting for its next run.";
+    var t = phoneToday(p, f), todayBits = [t.done ? t.done + " done" : "", t.left ? t.left + " still to come" : "", t.bad ? t.bad + " failed" : ""].filter(Boolean);
+    var h = '<section class="wscard fmph fmph2' + (c ? " ph-" + c : "") + '">' +
+      '<header class="fmphh"><span class="fmphdot" aria-hidden="true"></span><div class="fmphid"><h2>' + esc(phoneName(p.name)) + "</h2>" + (facts ? '<p class="dmeta">' + esc(facts) + "</p>" : "") + "</div>" +
+      '<span class="fmpill ' + state3[1] + '">' + state3[0] + "</span></header>" +
+      (p.wifi ? '<p class="ednote edwarn">On Wi-Fi: the farm wants mobile data only. Turn Wi-Fi off on this phone.</p>' : "") +
+      '<p class="fmphnow"><span>Now</span>' + esc(now) + "</p>";
+    h += accs.length ? '<ul class="fmphaccs">' + accs.map(function (a) {
+      var st = phoneAccStage(a.status ? a : null), pl = String(a.id).split(":")[0];
+      return '<li><button type="button" class="fmphacc" data-fmacc="' + esc(a.id) + '"><span class="fmphpl pl-' + esc(pl) + '">' + esc(AV_WORD[pl] || pl) + "</span><b>@" + esc(a.handle || String(a.id).split(":")[1]) + "</b>" +
+        '<span class="fmpill ' + st.tone + '">' + esc(st.text) + "</span><i aria-hidden=\"true\">›</i></button></li>";
+    }).join("") + "</ul>" : '<p class="dmeta">No account on it yet.</p>';
+    h += '<p class="fmphline"><span>Today</span>' + esc(todayBits.length ? todayBits.join(" · ") : "Nothing planned yet") + "</p>";
+    if (p.next) h += '<p class="fmphline"><span>Next</span>' + esc((FK_WORD[p.next.kind] || p.next.kind) + " · " + fAcc(p.next.account) + (p.next.at ? " at " + fTime(p.next.at) : "")) + "</p>";
+    return h + "</section>";
+  }
+  function busyAccount(item, f) { var r = (f.schedule || []).filter(function (x) { return x.id === item; })[0]; return r ? fAcc(r.account) : ""; }
   function phonesListHtml(f) {
-    var ph = f.phones || [];
+    var ph = (f.phones || []).slice().sort(function (a, b) { return phoneName(a.name).localeCompare(phoneName(b.name)); });
     return farmLight(f) + (ph.length ? ph.map(function (p) { return phoneCard(p, f); }).join("") : '<section class="wscard fmph"><h2 class="t-lbl">iPhone farm</h2><p>No phone has checked in yet. The first, an iPhone 12, is being set up on the Mac mini.</p></section>');
   }
   function farmBodyHtml() {
@@ -5139,7 +5179,7 @@
     schedAccounts: schedAccounts, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
     inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
-    accountRows: accountRows, accRowHtml: accRowHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
+    accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
     /* 8 Dec 2026 (Pamba round 2), for tests/edits-farm-pamba2-page.test.mjs */
     schedHtml: schedHtml, profileHtml: profileHtml, storyHtml: storyHtml, followHtml: followHtml, videosHtml: videosHtml, videosOf: videosOf, outlierOf: outlierOf, dailyHtml: dailyHtml, activityHtml: activityHtml, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,
     /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */

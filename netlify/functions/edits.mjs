@@ -249,7 +249,11 @@ async function route(req, ctx) {
        what to do; a screenshot; an autopost video's pieces (only while a post item waits for it); Claude's captions */
     if (sub === "farm/sync") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
-      return json(200, await F.sync(store(), await readBody(req, 2 * 1024 * 1024), now));
+      const body = await readBody(req, 2 * 1024 * 1024);
+      /* 10 Dec 2026: accounts Luke set up on a farm phone, sent once by farm-link (accounts.mjs addFromFarm) */
+      const newAccounts = body && Array.isArray(body.newAccounts) && body.newAccounts.length ? await AC.addFromFarm(store(), now, body.newAccounts) : null;
+      const out = await F.sync(store(), body, now);
+      return json(200, newAccounts ? { ...out, newAccounts } : out);
     }
     if (sub === "farm/shot") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
