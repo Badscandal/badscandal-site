@@ -2473,7 +2473,8 @@
     var y = ytData(), c = ytChan(r.id), L = c && c.light, tone = L ? L.tone : r.tone;
     var h = '<section class="wscard ytcard t-' + esc(tone || "neu") + '"><h2 class="t-lbl">Laura on YouTube</h2>';
     h += '<p class="ytlight"><i class="fmhd s-' + esc(tone || "neu") + '" aria-hidden="true"></i><b>' + esc(L ? L.text : r.pill) + "</b></p>";
-    if (y) h += '<p class="dmeta">She checks ' + esc(y.checksADay || 12) + " times a day, 08:00 to 23:00 Irish time" + (y.checksToday != null ? " · " + esc(y.checksToday) + " of " + esc(y.checksADay || 12) + " today" : "") + (y.lastCheck ? " · last " + esc(fTime(y.lastCheck)) : "") + ".</p>";
+    /* 10 Dec 2026: she no longer checks on a timer; HQ pushes her each video when it is due */
+    if (y) h += '<p class="dmeta">HQ pushes her each video when it is due, ' + esc(y.pushWindow || "08:00 to 23:30") + " Irish time, at least " + esc(y.pushGapMinutes || 35) + " minutes apart. Her light follows her uploads and the pushes she answers." + (y.lastCheck ? " Last opened HQ " + esc(fTime(y.lastCheck)) + "." : "") + "</p>";
     /* 9 Dec 2026 (Luke): YouTube posts what the farm posts: "2 of 2", never "of 3" */
     if (c) h += c.expected ? "<p>Today <b>" + esc(c.today || 0) + " of " + esc(c.expected) + "</b> posted on YouTube, the same videos as TikTok and Instagram.</p>"
       : "<p>Nothing for YouTube today: TikTok and Instagram post nothing today" + (c.today ? " (" + esc(c.today) + " uploaded anyway)" : "") + ".</p>";
@@ -3148,8 +3149,8 @@
      what comes next with a countdown. Posts are in it for good: a post row is drawn from HQ's own post record (never
      trimmed), with its caption, link, result and numbers; the phone's sessions are kept 60 days here (then by month on
      the server). Filter: All · Sessions · Posts · Checks · Profile and follows. */
-  var ACT_KIND = { yt_pickup: "Picked up from HQ", yt_upload: "Uploaded to YouTube", yt_complete: "Completed", yt_failed: "Upload failed", yt_issue: "Issue", yt_health: "Channel health", yt_stats: "Channel numbers", yt_note: "Note", yt_handback: "Handed back", warming: "Warming session", post: "Post", health: "Health check", verify: "Checked it's live", stats: "Read the numbers", note: "Note", profile: "Profile updated", story: "Story", follow: "Followed", archive: "Archived a post", "delete": "Deleted a post" };
-  var ACT_TYPE = { yt_pickup: "posts", yt_upload: "posts", yt_complete: "posts", yt_failed: "posts", yt_handback: "posts", yt_issue: "checks", yt_health: "checks", yt_stats: "checks", yt_note: "checks", warming: "sessions", post: "posts", story: "posts", archive: "posts", "delete": "posts", health: "checks", verify: "checks", stats: "checks", note: "checks", profile: "changes", follow: "changes" };
+  var ACT_KIND = { yt_push: "HQ pushed it to Laura", yt_pickup: "Picked up from HQ", yt_upload: "Uploaded to YouTube", yt_complete: "Completed", yt_failed: "Upload failed", yt_issue: "Issue", yt_health: "Channel health", yt_stats: "Channel numbers", yt_note: "Note", yt_handback: "Handed back", warming: "Warming session", post: "Post", health: "Health check", verify: "Checked it's live", stats: "Read the numbers", note: "Note", profile: "Profile updated", story: "Story", follow: "Followed", archive: "Archived a post", "delete": "Deleted a post" };
+  var ACT_TYPE = { yt_push: "posts", yt_pickup: "posts", yt_upload: "posts", yt_complete: "posts", yt_failed: "posts", yt_handback: "posts", yt_issue: "checks", yt_health: "checks", yt_stats: "checks", yt_note: "checks", warming: "sessions", post: "posts", story: "posts", archive: "posts", "delete": "posts", health: "checks", verify: "checks", stats: "checks", note: "checks", profile: "changes", follow: "changes" };
   var ACT_FILT = [["all", "All"], ["sessions", "Sessions"], ["posts", "Posts"], ["checks", "Checks"], ["changes", "Profile and follows"]];
   var ACT_PILL = { completed: ["s-ok", "Completed"], failed: ["s-bad", "Failed"], partial: ["s-warn", "Partly done"], requested: ["s-warn", "Asked for"] };
   /* the past of the feed: the phone's activity rows, plus every post HQ has a record of (joined by its item id) */

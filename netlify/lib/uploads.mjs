@@ -28,11 +28,13 @@
    good for LINK_HOURS. The page (hq-get.html) fetches GET /api/edits/botfile/<edit>/<exp>/<sig>[/part/<i>] (no
    login; only while the edit is taken or said saved), puts the pieces together, checks the sha256 and saves the file. */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { mutate, spDay, spStamp, dayWords, secretIn, StaffError } from "./staff.mjs";
+import { mutate, spDay, spStamp, dayWords, secretIn, StaffError, sendMessage, DEFAULT_ROSTER } from "./staff.mjs";
 import { cleanLine, filmWords, groupLabel, GROUPS } from "./edits.mjs";
 import * as B from "./banks.mjs";
 import * as P from "./posts.mjs";
 import * as LA from "./laura.mjs";
+import * as R from "./yt-release.mjs";
+import { pingBot } from "./desk-push.mjs";
 import { SONGS } from "./songs.mjs";
 
 const IE_TZ = "Europe/Dublin";
@@ -46,10 +48,9 @@ const ieOffset = (ms) => { const p = ieParts(ms); return Date.UTC(+p.year, +p.mo
 export const UPLOAD_BOT = { youtube: "Laura", tiktok: "Kevin", instagram: "Steve" };
 /* the platforms the bots upload to now; the others are built and refused (Luke: "for now only youtube bot will do its job") */
 export const ON = ["youtube"];
-/* 8 Dec 2026 (Luke: "lets have laura check 12 times in a day the HQ for posts so she can do her youtube job"): every
-   80 minutes from 08:00 to 22:40 Irish time, a guide for the bot (nothing enforces it) */
-export const CHECKS_PER_DAY = 12;
-export const CHECK_TIMES = ["08:00", "09:20", "10:40", "12:00", "13:20", "14:40", "16:00", "17:20", "18:40", "20:00", "21:20", "22:40"];
+/* 10 Dec 2026 (Luke approved): no more check times. The 12 checks a day (8 Dec) with browser automation got the channels
+   flagged, so HQ pushes Laura each video when it is due (yt-release.mjs). Her upload_queue calls are still counted, only
+   as a record. */
 /* 8 Dec 2026 (Luke: "we will never do more than 3 posts in a day per account every account"): the hard cap, on YouTube
    here (upload_done refuses a fourth) and on the farm's TikTok and Instagram (farm.mjs DAY_MAX) */
 export const DAY_MAX = 3;
@@ -171,8 +172,8 @@ export async function checksToday(store, now) {
   for (const pl of ON) {
     const l = (doc && Array.isArray(doc[pl]) ? doc[pl] : []).map(Number).filter((t) => Number.isFinite(t) && ieDay(t) === today);
     const last = l.length ? Math.max(...l) : 0;
-    out.push({ platform: pl, bot: UPLOAD_BOT[pl], times: l.length, of: CHECKS_PER_DAY, last: last ? ieStamp(last).slice(11, 16) : "",
-      text: UPLOAD_BOT[pl] + " checked " + l.length + " of " + CHECKS_PER_DAY + " times today" + (last ? ", last " + ieStamp(last).slice(11, 16) : "") });
+    out.push({ platform: pl, bot: UPLOAD_BOT[pl], times: l.length, last: last ? ieStamp(last).slice(11, 16) : "",
+      text: UPLOAD_BOT[pl] + " opened upload_queue " + l.length + " time" + (l.length === 1 ? "" : "s") + " today" + (last ? ", last " + ieStamp(last).slice(11, 16) : "") + " (HQ pushes her each video when it is due)" });
   }
   return out;
 }
@@ -245,7 +246,7 @@ export function farmFacts(posts, edit, pageId) {
    upload failed, or an open issue reported for this very edit), none (the account isn't on that app, or the video
    doesn't go there). Laura closes an edit with post_complete once every light it has is green and no issue is open
    for it; until then its video stays in HQ (posts.mjs finishDue), so the phone can retry and she can download it. */
-export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now) {
+export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels = null) {
   const row = B.rowOfRecord(rec), req = page ? B.required(row, page) : [];
   const tv = page ? B.trackView(row, page, seen, now, rec.state) : { platforms: {} };
   const mine = (issues || []).filter((i) => !i.fixedAt && i.edit === rec.name && (!page || i.page === page.id));
@@ -274,6 +275,14 @@ export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now) {
     else if (t.state === "missing") out = { state: "problem", text: "Nothing seen 48 hours after it was taken" };
     else if (t.state === "day") out = { state: "waiting", text: "The account posted that day, video not matched yet" };
     else out = { state: "waiting", text: pl === "youtube" ? "Laura posts it after TikTok and Instagram" : "Waiting" };
+    /* 10 Dec 2026: where HQ's push to Laura stands */
+    const rel = pl === "youtube" && page && rels ? rels[R.releaseKey(rec.name, page.id)] : null;
+    if (rel && !rel.doneAt && out.state === "waiting") {
+      const sent = Array.isArray(rel.pushes) && rel.pushes.length ? Number(rel.pushes[0].at) : 0;
+      out = rel.redAt ? { state: "problem", text: "Laura hasn't uploaded it after two pushes from HQ (first " + hm(sent || Number(rel.releaseAt)) + ")", at: Number(rel.redAt) }
+        : sent ? { state: "waiting", text: "HQ sent it to Laura at " + hm(sent), at: sent }
+        : { state: "waiting", text: "HQ sends it to Laura at " + hm(Number(rel.releaseAt)) + (ieDay(Number(rel.releaseAt)) === ieDay(now) ? "" : " on " + dayWords(ieDay(Number(rel.releaseAt)))), at: Number(rel.releaseAt), ahead: true };
+    }
     if (iss && out.state !== "posted") out = { state: "problem", text: (ISSUE_TYPES[iss.type] || { label: iss.type }).label + ": " + iss.note, at: Number(iss.at) || 0 };
     return { ...base, ...out };
   });
@@ -286,11 +295,11 @@ export async function goingOut(store, now, taken, pages) {
   if (!taken.length) return;
   const recs = (await held(store)).filter((r) => HELD.includes(r.state) && r.taken);
   const from = Math.min(now - B.CHECK_DAYS * 86400000, ...recs.map((r) => Number(r.taken.at) || now));
-  const [seen, farmPosts, upRows, issues] = await Promise.all([B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000)), readFarmPosts(store), uploadRowsFor(store, now).catch(() => ({})), readIssues(store)]);
+  const [seen, farmPosts, upRows, issues, rels] = await Promise.all([B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000)), readFarmPosts(store), uploadRowsFor(store, now).catch(() => ({})), readIssues(store), R.readReleases(store).then(R.releaseMap)]);
   for (const t of taken) {
     const rec = recs.find((r) => r.name === t.id);
     if (!rec) continue;
-    const v = lightsFor(rec, pages.find((p) => p.id === rec.taken.page) || null, seen, farmPosts, upRows, issues, now);
+    const v = lightsFor(rec, pages.find((p) => p.id === rec.taken.page) || null, seen, farmPosts, upRows, issues, now, rels);
     t.lights = v.lights; t.issues = v.issues; t.green = v.green;
   }
 }
@@ -312,7 +321,7 @@ export async function postComplete(store, now, a) {
   if (secretIn(note)) refuse(`That looks like ${secretIn(note)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
   const from = Math.min(now - B.CHECK_DAYS * 86400000, Number(rec.taken.at) || now);
   const [seen, farmPosts, upRows, issues] = await Promise.all([B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000)), readFarmPosts(store), uploadRowsFor(store, now).catch(() => ({})), readIssues(store)]);
-  const v = lightsFor(rec, page, seen, farmPosts, upRows, issues, now);
+  const v = lightsFor(rec, page, seen, farmPosts, upRows, issues, now, await R.readReleases(store).then(R.releaseMap));
   const on = v.lights.filter((x) => x.state !== "none" && x.state !== "missing");
   if (!on.length) refuse("Nothing checks those accounts, so there is nothing to complete. " + NOTHING_SAVED);
   const notUp = on.filter((x) => x.state !== "posted");
@@ -340,10 +349,10 @@ export async function postComplete(store, now, a) {
     status: "Complete: checked by " + a.bot + ". It left Going out and shows in Posted; HQ now clears its video.", shown_on: "badscandal.com/hq, Content › Library › Posted" };
 }
 /* upload_queue's list of what is in Going out: each edit's lights, and whether it can be completed now */
-async function goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, issues) {
+async function goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, issues, rels) {
   return recs.filter((r) => HELD.includes(r.state) && r.taken && !P.isChecked(r)).sort((a, b) => Number(a.taken.at) - Number(b.taken.at)).slice(0, 40).map((r) => {
     const page = pages.find((p) => p.id === r.taken.page) || null;
-    const v = lightsFor(r, page, seen, farmPosts, upRows, issues, now);
+    const v = lightsFor(r, page, seen, farmPosts, upRows, issues, now, rels);
     const on = v.lights.filter((x) => x.state !== "none");
     return { edit: r.name, group: page ? page.id : "", name: page ? page.name : "", lights: Object.fromEntries(on.map((x) => [x.platform, x.state === "posted" ? "posted" : x.state + ": " + x.text])),
       ...(v.issues.length ? { open_issues: v.issues.map((i) => i.label + ": " + i.note) } : {}),
@@ -355,19 +364,18 @@ async function goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, iss
 const labelOf = (f) => [f.song, f.film].filter(Boolean).join(" · ") || f.edit;
 export const editLabel = (rec, titles = {}) => labelOf({ edit: rec.name, song: titles[rec.song] || rec.song || "", film: filmWords(rec.film || "") });
 const FOLLOW_HOW = "You oversee YouTube for every niche: a niche is three accounts, its TikTok and Instagram posted by the iPhone farm and its YouTube channel posted by you. " +
-  "Check HQ " + CHECKS_PER_DAY + " times a day (about " + CHECK_TIMES.join(", ") + " Irish time). YouTube follows the farm: each niche's channel posts exactly the edits its TikTok and Instagram post, on the same day, after them. There is no posts a day and nothing to take from a bank: waiting_for_you is your whole list. " +
+  "Don't check HQ on a timer and don't keep a browser open on HQ: HQ pushes you (Desk push, kind upload) when one video is due, about an hour after TikTok and Instagram have it up, between 08:00 and 23:30 Irish time, at least 35 minutes apart across every channel. When a push comes, call upload_queue once: waiting_for_you lists only what is due now. YouTube follows the farm: each niche's channel posts exactly the edits its TikTok and Instagram post, after them. There is no posts a day and nothing to take from a bank. " +
   "Never more than " + DAY_MAX + " uploads a day on one channel (today.left says how many are left; HQ refuses a fourth). " +
-  "For each niche, each edit in waiting_for_you in order: upload says now, tomorrow or wait. now: open its download link in your browser (it saves the video), upload it in YouTube Studio to that niche's channel as a Short, public now, with a title and description from caption_used (title from its first line, under 100 characters, #shorts in the description; your own words for YouTube, in its language), then upload_done with result uploaded and the Short's link, and right after it schedule_note for today with the niche, the edit and one line (\"Uploaded <song> to @channel at 14:05, public now\"). tomorrow: the channel has its " + DAY_MAX + " for today: schedule it in Studio for tomorrow and give goes_live. wait: TikTok or Instagram doesn't have it up yet; it comes back on a later check the same day. " +
-  "Couldn't upload: upload_done result failed with what happened (it stays in your list). " +
+  "For each edit in waiting_for_you: upload says now (or tomorrow). now: open its download link in your browser (it saves the video), upload it in YouTube Studio to that niche's channel as a Short, public now, with a title and description from caption_used (title from its first line, under 100 characters, #shorts in the description; your own words for YouTube, in its language), then upload_done with result uploaded and the Short's link, and right after it schedule_note for today with the niche, the edit and one line (\"Uploaded <song> to @channel at 14:05, public now\"). tomorrow: the channel has its " + DAY_MAX + " for today: schedule it in Studio for tomorrow and give goes_live. " +
+  "Do it within 30 minutes of the push: with no upload_done by then HQ pushes once more, and 30 minutes after that the edit turns red and Luke is told. Couldn't upload: upload_done result failed with what happened; HQ pushes it to you again later (a second failure turns it red). " +
   "Then going_out: when every light of an edit is green, post_complete with that edit (a YouTube light that says missing never blocks it). " +
-  "Once a day, for every channel, youtube_health with what YouTube Studio shows (subscribers, views in the last 48 hours, state ok, warning or problem, a note for a warning or a problem). " +
-  "Once a day, on your first check after 18:00 Irish time, for every channel, log_youtube_stats with the channel's total views, subscribers and videos exactly as YouTube Studio shows them (never an estimate): they move the Views counter on Luke's Home. " +
-  "A niche in needs_channel with missing_channel has no YouTube channel at all: report it with report_issue (type no_channel, that page, no edit) on each check until it has one, never skip it silently. " +
+  "Once a day, on one evening run after 18:00 Irish time (the only run without a push), call upload_queue once, then for every channel youtube_health with what YouTube Studio shows (subscribers, views in the last 48 hours, state ok, warning or problem, a note for a warning or a problem) and log_youtube_stats with the channel's total views, subscribers and videos exactly as YouTube Studio shows them (never an estimate): they move the Views counter on Luke's Home. " +
+  "A niche in needs_channel with missing_channel has no YouTube channel at all: report it with report_issue (type no_channel, that page, no edit) on that evening run until it has one, never skip it silently. " +
   "A problem with an account (lost access, a verify or code prompt, a captcha, rate limited, a warning): report_issue. A niche with paused: upload nothing there. Never upload anything HQ did not give you, never delete or edit someone else's post, never sign in to anything but the niche's own channel. needs_channel: channels you haven't confirmed: their genres stay locked in Review until you call channel_access.";
 export const FOLLOW_HOW_TEXT = FOLLOW_HOW;
 
 /* upload_queue: what to upload now */
-export async function uploadQueue(store, now, { bot, platform, secret, titles = {} }) {
+export async function uploadQueue(store, now, { bot, platform, secret, titles = {}, push = "" }) {
   const pl = uploadPlatform(bot, platform, NOTHING_READ);
   await noteCheck(store, pl, now).catch(() => {});
   const [pages, presets, recs, uploads, issues, checked, farmPosts] = await Promise.all([B.readPages(store), B.readPresets(store), held(store), readUploads(store, monthsAround(now)),
@@ -376,6 +384,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
   const holding = recs.filter((r) => HELD.includes(r.state) && r.taken);
   const seen = holding.length ? await B.readSeen(store, B.monthsBetween(Math.min(now - B.CHECK_DAYS * 86400000, ...holding.map((r) => Number(r.taken.at))) - 86400000, now + 86400000)) : [];
   const upRows = await uploadRowsFor(store, now).catch(() => ({}));
+  const relItems = await R.readReleases(store), rels = R.releaseMap(relItems);
   const today = ieDay(now);
   const groups = [], skipped = [];
   const needs = [];
@@ -389,13 +398,19 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     if (B.accessOf(page, pl).state !== "ok") continue;
     if (!postsOn(page, pl)) { skipped.push(page.name + ": " + L(pl) + " still warming up"); continue; }
     const upToday = countFor(uploads, page.id, pl, today);
-    const waiting = followOrder(recs.filter((r) => waitsFor(r, page, seen, pl)).map((rec) => ({ rec, turn: youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now).lights) })), upToday).slice(0, MAX_WAITING);
+    /* 10 Dec 2026: only what HQ has released (pushed, or due to be) shows; the rest waits for its push, unseen */
+    const all = recs.filter((r) => waitsFor(r, page, seen, pl)).map((rec) => ({ rec, turn: youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels).lights), rel: rels[R.releaseKey(rec.name, page.id)] || null }));
+    const due = all.filter((w) => w.turn.ready && R.isDue(w.rel, now));
+    const later = all.filter((w) => !due.includes(w));
+    const nextAt = later.filter((w) => w.rel && !w.rel.doneAt).reduce((m, w) => Math.min(m, Number(w.rel.releaseAt)), Infinity);
+    const waiting = followOrder(due, upToday).slice(0, MAX_WAITING);
     const items = [];
     for (const w of waiting) {
       const r = w.rec;
       const ff = farmFacts(farmPosts, r.name, page.id);
       const f = await editFacts(store, r, presets, titles);
       items.push({ ...f, ...(ff || {}), upload: w.upload, youtube_after: turnWords(w), ...(w.turn.after ? { post_after: hm(w.turn.after) } : {}),
+        ...(w.rel ? { released: hm(Number(w.rel.releaseAt)), pushed_times: (w.rel.pushes || []).length } : {}),
         taken: dayWords(ieDay(Number(r.taken.at))) + " " + hm(Number(r.taken.at)), taken_by: r.taken.by,
         download: fileLink(secret, r.name, now), file_name: r.fileName || "" });
       /* her activity: "Picked up <edit> from HQ", once, when HQ first hands it to her to upload now */
@@ -408,18 +423,155 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
       channel: { handle: "@" + page[pl], ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { your_role: acc.role } : {}), ...(acc.device ? { posts_from: acc.device } : {}), last_confirmed: acc.at ? ieStamp(acc.at) : "" },
       last_checked: checked[pl] && checked[pl][page.id] ? ieStamp(Number(checked[pl][page.id])) : "never",
       today: { uploaded: upToday, of: farmToday(farmPosts, page, today), max: DAY_MAX, left: Math.max(0, DAY_MAX - upToday) }, waiting_for_you: items,
+        ...(later.length ? { coming_up: later.length + " more for this channel: HQ pushes you each one when it is due" + (Number.isFinite(nextAt) ? " (the next at " + hm(nextAt) + (ieDay(nextAt) === today ? "" : " on " + dayWords(ieDay(nextAt))) + " Irish time)" : "") + ". Nothing to do until then." } : {}),
       ...(stop.length ? { paused: "Uploads to this account are paused: " + stop.map((i) => i.label + " (" + i.note + ")").join("; ") + ". Upload nothing here until Luke marks it fixed in Accounts" + (stop.some((i) => i.type === "lost_access" || i.type === "verify") ? " or you confirm access again with channel_access" : "") + "." } : {}),
       ...(openIssues(issues, page.id, pl).length ? { issues: openIssues(issues, page.id, pl).map((i) => ({ issue: i.id, type: i.type, note: i.note, since: ieStamp(Number(i.at)) })) } : {}) });
   }
   await notePageChecks(store, pl, groups.map((g) => g.page), now);
-  const goingOutNow = await goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, issues).catch(() => []);
-  const answer = { today, now_ireland: ieStamp(now), platform: pl, check_times_ireland: CHECK_TIMES, checks_a_day: CHECKS_PER_DAY, max_a_day: DAY_MAX, groups, warming: skipped, needs_channel: needs,
+  const goingOutNow = await goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, issues, rels).catch(() => []);
+  /* a call after a push answers it (her light; the push itself is only settled by upload_done) */
+  if (pl === "youtube" && relItems.some((x) => !x.doneAt && !x.ackAt && (x.pushes || []).length)) {
+    await R.updateReleases(store, (l) => {
+      let n = 0;
+      for (const x of l) if (!x.doneAt && !x.ackAt && (x.pushes || []).length) { x.ackAt = now; n++; }
+      return n ? n : false;
+    }).catch(() => {});
+  }
+  const pushId = String(push == null ? "" : push).trim().slice(0, 40), answered = pushId ? relItems.find((x) => x.id === pushId) : null;
+  const answer = { today, now_ireland: ieStamp(now), platform: pl, ...(pushId ? { push: answered ? (answered.doneAt ? "That push is settled already." : "Got it: push " + pushId + " answered.") : "HQ has no push called " + pushId + ": the list below is what is due now." } : {}), pushes: "HQ pushes you each video when it is due (08:00 to 23:30 Irish time, at least 35 minutes apart). Don't check HQ on a timer.", max_a_day: DAY_MAX, groups, warming: skipped, needs_channel: needs,
     /* 8 Dec 2026 (Accounts v3): every edit in Going out with its lights; she closes the green ones with post_complete */
     going_out: goingOutNow,
     ...(expired.length ? { went_back: expired.length + " edit" + (expired.length === 1 ? "" : "s") + " taken more than " + TAKE_HOURS + " hours ago without upload_done went back in their bank: " + expired.join(", ") } : {}),
     how: FOLLOW_HOW };
   if (!groups.length && !skipped.length) answer.note = "No niche has a confirmed " + L(pl) + " channel yet: see needs_channel.";
   return answer;
+}
+
+/* ---------- 10 Dec 2026: HQ pushes Laura each video when it is due (yt-release.mjs) ---------- */
+/* every held edit still waiting for YouTube on a channel Laura uploads to, with its turn (ready once every other app
+   it goes to shows it posted: the same youtubeTurn upload_queue uses) */
+export async function youtubeWaiting(store, now) {
+  const [pages, recs, issues, farmPosts] = await Promise.all([B.readPages(store), held(store), readIssues(store), readFarmPosts(store)]);
+  const holding = recs.filter((r) => HELD.includes(r.state) && r.taken);
+  if (!holding.length) return { list: [], farmPosts };
+  const seen = await B.readSeen(store, B.monthsBetween(Math.min(now - B.CHECK_DAYS * 86400000, ...holding.map((r) => Number(r.taken.at))) - 86400000, now + 86400000));
+  const upRows = await uploadRowsFor(store, now).catch(() => ({}));
+  const list = [];
+  for (const page of pages.filter((p) => !p.retired && postsOn(p, "youtube"))) {
+    const paused = pausing(issues, page.id, "youtube").length > 0;
+    for (const rec of holding.filter((r) => waitsFor(r, page, seen, "youtube"))) {
+      list.push({ rec, page, paused, turn: youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now).lights) });
+    }
+  }
+  return { list, farmPosts };
+}
+const othersTimes = (l, except) => l.filter((y) => y !== except && y.result !== "gone").map((y) => Number(y.releaseAt));
+/* already-uploaded Shorts count too: the 35-minute gap is across every channel, including one that went out before this job planned it */
+const uploadedTimes = (uploads) => (uploads || []).filter((u) => u && u.result === "uploaded" && u.platform === "youtube").map(upAt);
+const channelTimes = (l, pageId, uploads, except) => l.filter((y) => y !== except && y.page === pageId && !y.doneAt).map((y) => Number(y.releaseAt))
+  .concat(uploads.filter((u) => u.result === "uploaded" && u.page === pageId && u.platform === "youtube").map(upAt));
+const pushWords = (r) => (r.sent ? "" : " (not delivered: " + (r.off ? "no Desk push address saved for Laura" : r.error || "couldn't reach it") + ")");
+
+/* the job (netlify/functions/ytrelease.mjs, every 5 minutes): settle what Laura did, give each newly ready edit its release
+   time, push what is due, push once more what nobody uploaded, turn red what still isn't, and tell Luke once.
+   o: { rand, fetchImpl, roster, send (sendMessage), titles }. Never touches YouTube. */
+export async function releaseTick(store, desk, now, o = {}) {
+  const rand = o.rand || Math.random;
+  const titles = o.titles || Object.fromEntries(SONGS.map((x) => [x.slug, x.title]));
+  const [{ list, farmPosts }, uploads] = await Promise.all([youtubeWaiting(store, now), readUploads(store, monthsAround(now))]);
+  const lastUp = {};
+  for (const u of uploads.filter((x) => x.platform === "youtube" && (x.result === "uploaded" || x.result === "failed")).sort((a, b) => Number(a.at) - Number(b.at))) lastUp[R.releaseKey(u.edit, u.page)] = u;
+  const byKey = Object.fromEntries(list.map((w) => [R.releaseKey(w.rec.name, w.page.id), w]));
+  const ready = list.filter((w) => w.turn.ready && !w.paused)
+    .map((w) => ({ ...w, readyAt: Math.max(Number(w.turn.after) || Number(w.rec.taken.at) || now, now - R.READY_LOOKBACK_MS) }))
+    .sort((a, b) => a.readyAt - b.readyAt);
+  let out = null;
+  await R.updateReleases(store, (l) => {
+    const o2 = { planned: [], acts: [], done: [], red: [] };
+    let changed = false, seq = 0;
+    for (const x of l) {
+      if (x.doneAt) continue;
+      const k = R.releaseKey(x.edit, x.page), u = lastUp[k];
+      if (u && Number(u.at) >= Number(x.plannedAt)) {
+        if (u.result === "uploaded") { x.doneAt = Number(u.at); x.result = "uploaded"; o2.done.push(x.id); changed = true; continue; }
+        if (Number(u.at) > (Number(x.failedAt) || 0)) {
+          x.failedAt = Number(u.at); x.tries = (Number(x.tries) || 0) + 1; changed = true;
+          if (x.tries >= 2) { if (!x.redAt) { x.redAt = now; x.redWhy = "failed"; x.note = cleanLine(u.note, 160); o2.red.push(x.id); } }
+          else { x.pushes = []; delete x.ackAt; x.releaseAt = R.releaseAt({ readyAt: now, rand, taken: othersTimes(l, x).concat(uploadedTimes(uploads)), channel: channelTimes(l, x.page, uploads, x) }); }
+          continue;
+        }
+      }
+      if (!byKey[k]) { x.doneAt = now; x.result = "gone"; changed = true; }
+    }
+    for (const w of ready) {
+      const k = R.releaseKey(w.rec.name, w.page.id);
+      const had = l.find((y) => R.releaseKey(y.edit, y.page) === k);
+      if (had && had.result !== "gone") continue;
+      if (had) l.splice(l.indexOf(had), 1);
+      const item = { id: ("y" + now.toString(36) + (seq++).toString(36) + String(w.rec.name).replace(/[^a-z0-9]/gi, "").slice(-6)).slice(0, 32), edit: w.rec.name, page: w.page.id, readyAt: w.readyAt, plannedAt: now, pushes: [] };
+      item.releaseAt = R.releaseAt({ readyAt: w.readyAt, rand, taken: othersTimes(l).concat(uploadedTimes(uploads)), channel: channelTimes(l, w.page.id, uploads) });
+      l.push(item);
+      o2.planned.push(item.id); changed = true;
+    }
+    for (const x of l) {
+      const w = byKey[R.releaseKey(x.edit, x.page)];
+      if (w && w.paused) continue;   /* a red issue pauses that channel: no push until it is fixed */
+      const step = R.nextStep(x, now);
+      if (step === "push" || step === "repush") { x.pushes = (x.pushes || []).concat({ at: now }); o2.acts.push({ id: x.id, edit: x.edit, page: x.page, releaseAt: Number(x.releaseAt), attempt: x.pushes.length }); changed = true; }
+      else if (step === "red") { x.redAt = now; x.redWhy = "no_upload"; o2.red.push(x.id); changed = true; }
+    }
+    const n = l.length;
+    R.forget(l, now);
+    out = o2;
+    return changed || l.length !== n ? o2 : false;
+  });
+  out = out || { planned: [], acts: [], done: [], red: [] };
+  const result = { planned: out.planned.length, pushed: 0, repushed: 0, done: out.done.length, red: 0, told: false };
+  const presets = out.acts.length ? await B.readPresets(store).catch(() => []) : [];
+  const sentBy = {};
+  for (const a of out.acts) {
+    const w = byKey[R.releaseKey(a.edit, a.page)];
+    if (!w) continue;
+    const f = await editFacts(store, w.rec, presets, titles);
+    const ff = farmFacts(farmPosts, w.rec.name, w.page.id);
+    const extra = { platform: "youtube", edit: a.edit, page: a.page, page_name: w.page.name, channel: "@" + w.page.youtube, attempt: a.attempt,
+      release_at: new Date(a.releaseAt).toISOString(), release_ireland: ieStamp(a.releaseAt),
+      title_source: (ff && ff.caption_used) || f.on_screen_text || labelOf(f), song: f.song, film: f.film, on_screen_text: f.on_screen_text, language: f.language,
+      next: "Call upload_queue (bot Laura) for the download link, upload it to " + "@" + w.page.youtube + " in YouTube Studio as a Short, then upload_done with the Short's link within 30 minutes." };
+    const r = await pingBot(desk, now, "Laura", { kind: "upload", id: a.id, extra }, o.fetchImpl).catch(() => ({ sent: false, error: "couldn't reach it" }));
+    sentBy[a.id] = r;
+    if (a.attempt > 1) result.repushed++; else result.pushed++;
+    await LA.logLaura(store, now, { page: a.page, kind: "push", edit: a.edit, by: "HQ", ok: !!r.sent, text: (a.attempt > 1 ? "HQ pushed it to Laura again (no upload yet): " : "HQ pushed it to Laura: ") + labelOf(f) + pushWords(r) });
+  }
+  let toTell = [];
+  await R.updateReleases(store, (l) => {
+    let n = 0;
+    for (const x of l) {
+      const r = sentBy[x.id], p = r && (x.pushes || []).find((y) => Number(y.at) === now);
+      if (p) { p.sent = !!r.sent; if (!r.sent) p.error = r.off ? "off" : String(r.error || "error").slice(0, 40); n++; }
+    }
+    toTell = l.filter((x) => x.redAt && !x.toldAt && !x.doneAt);
+    return n ? n : false;
+  }).catch(() => {});
+  if (toTell.length) {
+    const recs = await held(store).catch(() => []);
+    const pages = await B.readPages(store).catch(() => []);
+    const offPush = toTell.some((x) => (x.pushes || []).some((p) => p.error === "off"));
+    const line = (x) => {
+      const rec = recs.find((r) => r.name === x.edit), page = pages.find((p) => p.id === x.page);
+      const what = (rec ? editLabel(rec, titles) : x.edit) + (page && page.youtube ? " for @" + page.youtube : "");
+      return x.redWhy === "failed" ? what + ": Laura couldn't upload it twice" + (x.note ? " (" + x.note + ")" : "") : what + ": no upload after two pushes from HQ (first " + hm(Number((x.pushes || [])[0] ? x.pushes[0].at : x.releaseAt)) + " Irish time)";
+    };
+    const text = "YouTube is red: " + toTell.map(line).join("; ") + "." + (offPush ? " Laura's Desk push address isn't saved in HQ › Team, so she wasn't told." : " Check with Laura (or Nova).");
+    try {
+      await (o.send || sendMessage)(desk, now, o.roster || DEFAULT_ROSTER, { from: "HQ", to: "Luke", needs: "action", text });
+      const ids = new Set(toTell.map((x) => x.id));
+      await R.updateReleases(store, (l) => { let n = 0; for (const x of l) if (ids.has(x.id) && !x.toldAt) { x.toldAt = now; n++; } return n ? n : false; }).catch(() => {});
+      result.told = true;
+    } catch { /* tried again on the next run */ }
+    result.red = toTell.length;
+  }
+  return result;
 }
 
 /* upload_take: gone (8 Dec 2026). YouTube follows the farm: nothing is taken from a bank by count any more. The tool is
@@ -888,21 +1040,27 @@ export function farmToday(farmPosts, page, day) {
   return Math.min(DAY_MAX, edits.size);
 }
 export async function youtubeView(store, now) {
-  const [pages, farmPosts, uploads, log, health, notes, checksDoc, pageChecks, recs] = await Promise.all([B.readPages(store), readFarmPosts(store), readUploads(store, monthsAround(now)),
-    LA.readLog(store), LA.readHealth(store), LA.readNotes(store), store.get(CHECKS_KEY, { type: "json" }).catch(() => null), readPageChecks(store), held(store).catch(() => [])]);
+  const [pages, farmPosts, uploads, log, health, notes, checksDoc, recs, relItems] = await Promise.all([B.readPages(store), readFarmPosts(store), readUploads(store, monthsAround(now)),
+    LA.readLog(store), LA.readHealth(store), LA.readNotes(store), store.get(CHECKS_KEY, { type: "json" }).catch(() => null), held(store).catch(() => []), R.readReleases(store)]);
   const titles = Object.fromEntries(SONGS.map((x) => [x.slug, x.title])), byName = Object.fromEntries(recs.map((r) => [r.name, r]));
   const live = pages.filter((p) => !p.retired);
   const times = (checksDoc && Array.isArray(checksDoc.youtube) ? checksDoc.youtube : []).map(Number).filter(Number.isFinite);
   const lastCheck = times.length ? Math.max(...times) : 0, today = ieDay(now);
-  const pc = (pageChecks && pageChecks.youtube) || {};
+  const rels = R.releaseMap(relItems);
+  /* 10 Dec 2026: her light follows HQ's pushes (yt-release.mjs pushInfo), not her checks */
   const channels = live.filter((p) => p.youtube).map((p) => {
     const hs = health.filter((h) => h.page === p.id).sort((a, b) => b.at - a.at);
-    const seen = Math.max(lastCheck && B.accessOf(p, "youtube").state === "ok" ? Number(pc[p.id]) || lastCheck : 0, 0);
-    return { id: ytAcc(p), page: p.id, handle: p.youtube, light: LA.lauraLight(p, seen, now), health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
+    return { id: ytAcc(p), page: p.id, handle: p.youtube, light: LA.lauraLight(p, R.pushInfo(relItems, uploads, p.id, now), now), health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
   });
   const from = addDays(today, -YT_DAYS);
-  return { now, lastCheck, checksToday: times.filter((t) => ieDay(t) === today).length, checksADay: CHECKS_PER_DAY, checkTimes: CHECK_TIMES, max: DAY_MAX, onItMinutes: LA.ON_IT_MS / 60000,
-    channels, rows: youtubeRows({ pages, farmPosts, uploads, now }).map((r) => (byName[r.edit] ? { ...r, label: editLabel(byName[r.edit], titles) } : r)),
+  const relText = (r) => {
+    const x = rels[R.releaseKey(r.edit, r.page)];
+    if (!x || x.doneAt || r.status !== "scheduled" || r.yt.over) return r;
+    const sent = (x.pushes || []).length ? Number(x.pushes[0].at) : 0, t = Number(x.releaseAt);
+    return { ...r, yt: { ...r.yt, release: t, text: x.redAt ? "Red: Laura hasn't uploaded it after two pushes from HQ" : sent ? "HQ sent it to Laura at " + hm(sent) : "HQ sends it to Laura at " + hm(t) + (ieDay(t) === r.day ? "" : " on " + dayWords(ieDay(t))) } };
+  };
+  return { now, lastCheck, checksToday: times.filter((t) => ieDay(t) === today).length, pushWindow: R.OPEN + " to " + R.CLOSE, pushGapMinutes: R.GAP_MS / 60000, max: DAY_MAX,
+    channels, rows: youtubeRows({ pages, farmPosts, uploads, now }).map(relText).map((r) => (byName[r.edit] ? { ...r, label: editLabel(byName[r.edit], titles) } : r)),
     notes: notes.filter((n) => n.day >= from).sort((a, b) => b.at - a.at).slice(0, 200).map((n) => { const p = live.find((x) => x.id === n.page); return { ...n, account: p && p.youtube ? ytAcc(p) : "", pageName: p ? p.name : "" }; }),
     activity: lauraActivity(log, pages, now) };
 }
@@ -935,10 +1093,10 @@ export function sampleYoutube(now) {
     { id: "ns1", day: ieDay(now - 19 * H), page: "pgsample01", edit: "sample-edit-0", note: "Uploaded Touch Me · The Notebook to @example_page at " + hm(now - 19 * H) + ", public now. Instagram had it up first.", by: "Laura", at: now - 19 * H + 120000, account: A, pageName: "Sample Fan Page" },
     { id: "ns2", day: ieDay(now - 49 * H), page: "pgsample01", edit: "sample-edit-9", note: "Uploaded the second Touch Me edit to @example_page at " + hm(now - 49 * H) + ".", by: "Laura", at: now - 49 * H + 120000, account: A, pageName: "Sample Fan Page" },
   ];
-  return { sample: true, now, lastCheck: now - 35 * 60000, checksToday: 7, checksADay: CHECKS_PER_DAY, checkTimes: CHECK_TIMES, max: DAY_MAX, onItMinutes: 120,
+  return { sample: true, now, lastCheck: now - 35 * 60000, checksToday: 2, pushWindow: R.OPEN + " to " + R.CLOSE, pushGapMinutes: R.GAP_MS / 60000, max: DAY_MAX,
     channels: [
       ch("y1", "pgsample01", "example_page", { tone: "ok", state: "on", text: "Laura is on it", at: now - 35 * 60000 }, h1, ieDay(now - 19 * H) === today ? 1 : 0),
-      ch("y4", "pgsample04", "example_page_three", { tone: "warn", state: "late", text: "Laura hasn't checked since " + hm(now - 3 * H), at: now - 3 * H }, h4, 0),
+      ch("y4", "pgsample04", "example_page_three", { tone: "warn", state: "late", text: "Laura hasn't answered HQ's push from " + hm(now - 45 * 60000), at: now - 45 * 60000 }, h4, 0),
       ch("y5", "pgsample05", "example_page_four", { tone: "bad", state: "lost", text: "Laura lost access to this channel: The channel asks for a new sign-in." }, null, 0),
     ], rows, notes, activity, yday };
 }

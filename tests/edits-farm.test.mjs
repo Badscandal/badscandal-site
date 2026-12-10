@@ -342,8 +342,10 @@ test("Laura: an autoposted edit is in her YouTube queue for the same group", asy
   const q = await U.uploadQueue(store, NOW, { bot: "Laura", secret: "made-up-admin-key-for-tests" });
   const g = q.groups.find((x) => x.page === PAGE.id);
   assert.ok(g, "the group is in Laura's queue");
-  assert.deepEqual(g.waiting_for_you.map((x) => x.edit), ["edit-a"]);
-  assert.match(g.waiting_for_you[0].download, /hq-get\.html#edit-a\./);
+  /* 10 Dec 2026 (HQ pushes Laura): only scheduled on the phones, so not released to her yet: it waits in coming_up
+     (it used to be listed straight away) */
+  assert.deepEqual(g.waiting_for_you, []);
+  assert.match(g.coming_up, /^1 more for this channel: HQ pushes you each one when it is due/);
 });
 
 /* 8 Dec 2026 (Luke: "she sees what was uploaded ... the way the tiktok and instagram did it, her job is youtube"):
@@ -360,17 +362,20 @@ test("Laura: a farm-posted edit carries the farm's caption and links, and YouTub
     if (it.platform === "tiktok") Object.assign(it, { status: "posted", ranAt: NOW + 5 * MIN, postUrl: "https://www.tiktok.com/@example/video/1" });
   }
   await store.setJSON(F.POSTS, doc);
-  const item = async () => (await U.uploadQueue(store, NOW + H, { bot: "Laura", secret: "made-up-admin-key-for-tests" })).groups.find((x) => x.page === PAGE.id).waiting_for_you[0];
-  let w = await item();
-  assert.equal(w.farm.tiktok.state, "posted");
-  assert.equal(w.farm.tiktok.link, "https://www.tiktok.com/@example/video/1");
-  assert.equal(w.farm.instagram.state, "waiting");
-  assert.equal(w.caption_used, "Some goodbyes end you. #movieedits #badscandal");
-  assert.match(w.youtube_after, /^Wait: Instagram doesn't have it up yet/); /* 8 Dec 2026: YouTube follows the farm */
-  assert.equal(w.upload, "wait");
+  /* 10 Dec 2026 (HQ pushes Laura): while Instagram doesn't have it up, HQ doesn't release it (it was listed as "wait");
+     once both are up HQ's job gives it a release time about an hour later, and from then it is in her list */
+  const group = async (at) => (await U.uploadQueue(store, at, { bot: "Laura", secret: "made-up-admin-key-for-tests" })).groups.find((x) => x.page === PAGE.id);
+  const tick = (at) => U.releaseTick(store, memoryDesk(), at, { rand: () => 0.5 });
+  assert.equal((await tick(NOW + H)).planned, 0, "Instagram isn't up: nothing planned");
+  assert.deepEqual((await group(NOW + H)).waiting_for_you, []);
   for (const it of doc.items) if (it.platform === "instagram") Object.assign(it, { status: "posted", ranAt: NOW + 15 * MIN });
   await store.setJSON(F.POSTS, doc);
-  w = await item();
+  assert.equal((await tick(NOW + H)).planned, 1);
+  assert.deepEqual((await group(NOW + H + 30 * MIN)).waiting_for_you, [], "not before its release time");
+  const w = (await group(NOW + 2 * H)).waiting_for_you[0];
+  assert.equal(w.farm.tiktok.state, "posted");
+  assert.equal(w.farm.tiktok.link, "https://www.tiktok.com/@example/video/1");
+  assert.equal(w.caption_used, "Some goodbyes end you. #movieedits #badscandal");
   assert.equal(w.farm.instagram.state, "posted");
   assert.match(w.youtube_after, /upload it now/);
   assert.equal(w.upload, "now");

@@ -10,7 +10,7 @@
      POST /api/staff/config    Luke switches the bots' key off / on         { botsOn }
      POST /api/staff/card      Luke answers an action card                  { id, choice: yes|no|edit, text? }
      POST /api/staff/case      Luke decides a dispute case                   { id, choice: confirm|ignore|respond, text? }
-     POST /api/staff/auto      Luke only: taps count as his yes, or one bot's webhook { tapsCountAsYes?, webhook?: { bot, url } }
+     POST /api/staff/auto      Luke only: taps count as his yes, or one bot's webhook { tapsCountAsYes?, webhook?: { bot, url, key? } } (the key is never sent back)
      PUT  /api/staff/seed      Claude loads the roster and the guide (income sources: ignored since 24 Nov 2026)
      POST /api/staff/release         a release pack: start a draft or change one { id?, title, date, pack }
      POST /api/staff/release/send    …send it to the team (steps get dates)       { id }

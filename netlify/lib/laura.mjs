@@ -7,7 +7,7 @@
 
    Kept here (no YouTube API: Laura says what she did, HQ keeps it and shows it):
      banks/lauralog.json   { items: [{id, at, page, kind, edit?, url?, text, ok}] }  her activity, newest last (LOG_MAX)
-                           kind: pickup (HQ handed her the edit) | upload (upload_done uploaded) | failed (upload_done
+                           kind: push (HQ pushed her a due edit, 10 Dec 2026) | pickup (HQ handed her the edit) | upload (upload_done uploaded) | failed (upload_done
                            failed) | complete (post_complete) | issue (report_issue on YouTube) | health (youtube_health)
                            | note (schedule_note) | stats (log_youtube_stats: the channel's totals; the numbers themselves
                            are kept in farm/totals.json, totals.mjs)
@@ -28,7 +28,8 @@ export const NOTES_KEY = "banks/schednotes.json";
 export const NEWS_KEY = "laura-news.json";
 export const LOG_MAX = 1500, HEALTH_MAX = 400, NOTES_MAX = 600, NEWS_MAX = 60;
 export const NEWS_HOURS = 48;
-/* the green light: Laura checked HQ within ON_IT_MS and her channel access is ok */
+/* 8 Dec 2026: the green light was "checked HQ within ON_IT_MS"; since 10 Dec it follows HQ's pushes (lauraLight). Kept
+   for the page's old field. */
 export const ON_IT_MS = 2 * 3600000;
 export const HEALTH_STATES = ["ok", "warning", "problem"];
 const NOTHING_SAVED = "Nothing was saved.";
@@ -146,16 +147,20 @@ export async function scheduleNote(store, now, a) {
     status: "Noted on " + day + " in the Schedule. Luke sees it when he opens that day.", shown_on: "badscandal.com/hq, Accounts › Schedule (Day view)" };
 }
 
-/* the light on a YouTube account: green "Laura is on it" (checked within ON_IT_MS, access ok), amber "Laura hasn't
-   checked since HH:MM" (or not confirmed yet), red when she lost access */
-export function lauraLight(page, lastCheck, now) {
+/* the light on a YouTube account. 10 Dec 2026 (HQ pushes her each video, yt-release.mjs pushInfo): it no longer depends
+   on how often she checks. info = { lastAt: her last upload or answered push there, late: the push (ms) she hasn't
+   uploaded within 30 minutes, red: the push of an edit that went red }. Green "Laura is on it" while nothing HQ pushed
+   is overdue, amber "Laura hasn't answered HQ's push from HH:MM", red after two pushes, or when she lost access. */
+export function lauraLight(page, info, now) {
+  const i = typeof info === "number" ? { lastAt: info } : info || {};
   const acc = page ? B.accessOf(page, "youtube") : { state: "none" };
   if (page && !page.youtube) return { tone: "warn", state: "missing", text: "No YouTube channel yet: add it in Accounts" };
   if (acc.state === "lost") return { tone: "bad", state: "lost", text: "Laura lost access to this channel" + (acc.note ? ": " + acc.note : "") };
   if (acc.state !== "ok") return { tone: "warn", state: "waiting", text: "Waiting for Laura to confirm she can get into the channel" };
-  if (lastCheck && now - lastCheck <= ON_IT_MS) return { tone: "ok", state: "on", text: "Laura is on it", at: lastCheck };
-  if (!lastCheck) return { tone: "warn", state: "late", text: "Laura hasn't checked HQ yet" };
-  return { tone: "warn", state: "late", text: "Laura hasn't checked since " + ieHm(lastCheck) + (ieDay(lastCheck) === ieDay(now) ? "" : " on " + ieDay(lastCheck)), at: lastCheck };
+  const when = (t) => ieHm(t) + (ieDay(t) === ieDay(now) ? "" : " on " + ieDay(t));
+  if (i.red) return { tone: "bad", state: "red", text: "Laura hasn't uploaded after two pushes from HQ (first " + when(i.red) + ")", at: i.red };
+  if (i.late) return { tone: "warn", state: "late", text: "Laura hasn't answered HQ's push from " + when(i.late), at: i.late };
+  return { tone: "ok", state: "on", text: "Laura is on it", ...(i.lastAt ? { at: i.lastAt } : {}) };
 }
 
 /* ---------- Luke's notifications (staff desk store) ---------- */

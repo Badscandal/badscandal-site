@@ -258,14 +258,16 @@
     el.hidden = false;
     var rows = (a.webhooks || []).map(function (w) {
       var draft = ui.hookDraft[w.bot];
-      return '<label class="flbl">' + esc(w.bot) + (w.on ? " · " + esc(w.host) : " · off") +
+      /* 10 Dec 2026: the key the bot's app checks (sent as Authorization: Bearer); never shown back, only "key saved" */
+      return '<label class="flbl">' + esc(w.bot) + (w.on ? " · " + esc(w.host) + (w.keyOn ? " · key saved" : " · no key") : " · off") +
         '<input class="fld" type="url" inputmode="url" autocomplete="off" data-hook="' + esc(w.bot) + '" placeholder="https://" value="' + esc(draft != null ? draft : "") + '"' + off() + '></label>' +
+        '<label class="flbl">Key' + '<input class="fld" type="password" autocomplete="new-password" spellcheck="false" data-hook-key="' + esc(w.bot) + '" placeholder="' + (w.keyOn ? "Saved: paste a new one to replace it" : "The key the bot's app gives you") + '"' + off() + '></label>' +
         '<button class="copybtn" type="button" data-hook-save="' + esc(w.bot) + '"' + off() + ">Save</button>";
     }).join("");
     var ask = ui.tapAsk ? '<div class="confirm" role="group"><p>A Yes on a card will count as your yes, except payments and signatures, which you still do yourself. HQ will not change ads.</p><button class="sendbtn" type="button" data-taps="yes"' + (ui.tapBusy ? " disabled" : "") + '>Yes, switch it on</button><button class="copybtn" type="button" data-taps="cancel">Cancel</button></div>' : "";
     el.innerHTML = '<h3 class="lblh">One-tap cards</h3><p>' + esc(a.tapsLine || "") + "</p>" +
       (taps ? '<button class="copybtn" type="button" data-taps="off"' + off() + ">Switch taps off</button>" : '<button class="copybtn" type="button" data-taps="on"' + off() + ">Taps count as my yes</button>") +
-      ask + '<h3 class="lblh">Wake a bot\'s app</h3><p>Paste the https address the bot\'s app gives you (Nova can send it). Empty means off.</p>' + /* v18: was "Desk push", five sentences */
+      ask + '<h3 class="lblh">Wake a bot\'s app</h3><p>Paste the https address and the key the bot\'s app gives you. With the address saved, a key alone replaces the key. Save with both empty to switch it off.</p>' + /* v18: was "Desk push", five sentences */
       rows + '<p class="ferr" role="alert">' + esc(ui.tapErr) + "</p>";
   }
   var autoEl = $("autoCard");
@@ -292,7 +294,10 @@
       if (who) {
         var input = autoEl.querySelector('[data-hook="' + who + '"]');
         var url = input ? input.value.trim() : "";
-        write("auto", { webhook: { bot: who, url: url } }).then(function (r) {
+        var kin = autoEl.querySelector('[data-hook-key="' + who + '"]');
+        var key = kin ? kin.value.trim() : "";
+        write("auto", { webhook: key ? { bot: who, url: url, key: key } : { bot: who, url: url } }).then(function (r) {
+          if (kin) kin.value = "";
           if (!r.ok) { ui.tapErr = r.error; drawAuto(); return; }
           delete ui.hookDraft[who]; ui.tapErr = ""; reload();
         });

@@ -51,7 +51,7 @@ test("who uploads: Laura YouTube; TikTok and Instagram are built but refused unt
     assert.ok(!names("Kevin").includes(t) && !names("Atlas").includes(t), t);
   }
   assert.ok(!names("Laura").includes("upload_take"), "8 Dec 2026: YouTube follows the farm, nothing is taken from a bank");
-  assert.match(instructionsFor("Laura", DEFAULT_ROSTER), /12 times a day/);
+  assert.match(instructionsFor("Laura", DEFAULT_ROSTER), /HQ pushes you/); /* 10 Dec 2026: was "12 times a day" (HQ pushes her now) */
   assert.match(instructionsFor("Nova", DEFAULT_ROSTER), /only Laura uploads for now/);
   assert.doesNotMatch(instructionsFor("Kevin", DEFAULT_ROSTER), /upload_queue/);
 });
@@ -72,23 +72,23 @@ test("upload_queue (8 Dec 2026: YouTube follows the farm): per niche what its fa
   const s = await seed();
   const q = await U.uploadQueue(s, NOW, { bot: "Laura", secret: SECRET, titles: { touchme: "Touch Me" } });
   assert.equal(q.platform, "youtube");
-  assert.equal(q.checks_a_day, 12); assert.equal(q.max_a_day, 3);
-  assert.equal(q.check_times_ireland.length, 12);
+  /* 10 Dec 2026 (HQ pushes Laura): no check times or checks a day any more; the edit TikTok doesn't have up yet isn't
+     released to her, so it is in coming_up, not waiting_for_you (it used to be listed as "wait") */
+  assert.equal(q.checks_a_day, undefined); assert.equal(q.check_times_ireland, undefined); assert.equal(q.max_a_day, 3);
+  assert.match(q.pushes, /HQ pushes you each video when it is due/);
   assert.equal(q.groups.length, 1);
   const g = q.groups[0];
   assert.equal(g.follows, "@example_page (TikTok)");
   assert.deepEqual(g.today, { uploaded: 0, of: g.today.of, max: 3, left: 3 });
   assert.equal(g.posts_a_day, undefined); assert.equal(g.open_slots, undefined); assert.equal(g.approved_in_bank, undefined);
   assert.equal(q.not_enough, undefined, "no more 'not enough approved': nothing is picked from the bank by count");
-  assert.equal(g.waiting_for_you.length, 1);
-  const w = g.waiting_for_you[0];
-  assert.equal(w.edit, ed(1)); assert.equal(w.song, "Touch Me"); assert.equal(w.taken_by, "Lilian");
-  assert.equal(w.upload, "wait"); assert.match(w.youtube_after, /^Wait: TikTok doesn't have it up yet\. YouTube goes last/);
-  assert.match(w.download, /^https:\/\/badscandal\.com\/hq-get\.html#touchme__movie-dialogue__u1\.\d{10}\.[0-9a-f]{32}$/);
+  assert.equal(g.waiting_for_you.length, 0);
+  assert.match(g.coming_up, /^1 more for this channel: HQ pushes you each one when it is due\. Nothing to do until then\.$/);
+  assert.match(U.fileLink(SECRET, ed(1), NOW), /^https:\/\/badscandal\.com\/hq-get\.html#touchme__movie-dialogue__u1\.\d{10}\.[0-9a-f]{32}$/);
   assert.deepEqual(q.warming, ["Sample Warm Page: YouTube still warming up"]);
-  assert.match(q.how, /12 times a day/); assert.match(q.how, /YouTube follows the farm/); assert.match(q.how, /Never more than 3 uploads a day on one channel/);
+  assert.match(q.how, /HQ pushes you/); assert.match(q.how, /YouTube follows the farm/); assert.match(q.how, /Never more than 3 uploads a day on one channel/);
   const c = await U.checksToday(s, NOW);
-  assert.equal(c[0].times, 1); assert.match(c[0].text, /^Laura checked 1 of 12 times today, last 12:00$/);
+  assert.equal(c[0].times, 1); assert.match(c[0].text, /^Laura opened upload_queue 1 time today, last 12:00 \(HQ pushes her each video when it is due\)$/); /* 10 Dec 2026: was "checked 1 of 12 times" */
 });
 test("upload_take is gone (8 Dec 2026): a call is refused with a sentence and nothing is taken", async () => {
   const s = await seed();
@@ -138,14 +138,16 @@ test("the download link: signed, 24 hours, only while the edit is held; no login
   assert.match(page, /credentials: "omit"/); assert.match(page, /"\/api\/edits\/botfile\/"/);
 });
 
+/* 10 Dec 2026: my_day tells her how HQ pushes her (it told her the checks); the edit isn't released yet, so it is coming_up */
 test("the connector: Laura's three tools answer through callTool; my_day tells her the four checks", async () => {
   const s = await seed();
   const desk = memoryDesk();
   const call = (name, args) => callTool(TOOLS.find((t) => t.name === name), args, { store: desk, now: NOW, role: "bot", hq: async () => null, edits: () => s, linkSecret: SECRET });
   const q = await call("upload_queue", { bot: "Laura" });
-  assert.equal(q.groups[0].waiting_for_you[0].edit, ed(1));
+  assert.equal(q.groups[0].waiting_for_you.length, 0); assert.match(q.groups[0].coming_up, /^1 more/);
   const md = await call("my_day", { bot: "Laura" });
-  assert.match(md.fan_uploads.checks_today[0], /Laura checked 1 of 12 times today/);
+  assert.match(md.fan_uploads.checks_today[0], /Laura opened upload_queue 1 time today/);
+  assert.match(md.fan_uploads.how, /when HQ pushes you/);
   await assert.rejects(call("upload_queue", { bot: "Kevin" }), /TikTok uploads aren't switched on yet/);
 });
 

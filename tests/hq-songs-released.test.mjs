@@ -340,7 +340,7 @@ test("mark_released is on the connector: who gets it, what it answers, and the r
   const t = tool("mark_released");
   assert.ok(t, "the tool exists");
   assert.equal(TOOLS.length, 55 /* 9 Dec 2026: + log_youtube_stats, 54 -> 55 */ /* 8 Dec 2026 (YouTube follows the farm): + youtube_health, schedule_note, - upload_take, 53 -> 54 */ /* 8 Dec 2026 (Accounts v3): + post_complete, 52 -> 53 */); /* 5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46 */
-  assert.equal(SERVER.version, "1.30.0"); /* 9 Dec 2026: log_youtube_stats */ /* 8 Dec 2026: youtube_health, schedule_note, upload_take gone */ /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */
+  assert.equal(SERVER.version, "1.31.0"); /* 10 Dec 2026: HQ pushes Laura each video (Desk push kind upload) */ /* 9 Dec 2026: log_youtube_stats */ /* 8 Dec 2026: youtube_health, schedule_note, upload_take gone */ /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */
   assert.deepEqual(t.inputSchema.required, ["bot", "song"]);
   assert.deepEqual(Object.keys(t.inputSchema.properties).sort(), ["bot", "on", "song", "spotify_link", "unmark"]);
   assert.match(t.description, /Released is a state somebody confirms, not a date passing/);

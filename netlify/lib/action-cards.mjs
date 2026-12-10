@@ -59,6 +59,17 @@ export function webhookUrl(raw) {
   if (/(?:\d[ -]?){13,19}/.test(s) || /-----BEGIN /.test(s)) fail("That address looks like a card or a key. Paste the webhook address only.");
   return s;
 }
+/* 10 Dec 2026: the key the bot's routine checks (Bearer, or the HMAC signature). Luke pastes it; it is stored on the
+   desk only, never logged, never shown back (autoPublic says only that one is saved). */
+export function webhookKey(raw) {
+  let s = String(raw == null ? "" : raw).trim();
+  if (/^bearer\s+/i.test(s)) s = s.replace(/^bearer\s+/i, "").trim();
+  if (!s) return "";
+  if (s.length < 8) fail("The key is too short (8 characters at least). Nothing was saved.");
+  if (s.length > 500) fail("The key is too long (500 characters at most). Nothing was saved.");
+  if (!/^[\x21-\x7e]+$/.test(s)) fail("The key can't have spaces or unusual characters. Paste the key only. Nothing was saved.");
+  return s;
+}
 export function autoPublic(auto, roster) {
   const names = (roster || []).map((b) => b.name);
   return {
@@ -69,7 +80,7 @@ export function autoPublic(auto, roster) {
     webhooks: names.map((bot) => {
       const row = auto.webhooks && auto.webhooks[bot];
       const url = row && row.url ? String(row.url) : "";
-      return { bot, on: !!url, host: url ? hostOf(url) : "", ...(row && row.error ? { error: String(row.error).slice(0, 80) } : {}) };
+      return { bot, on: !!url, host: url ? hostOf(url) : "", keyOn: !!(url && row && row.key), ...(row && row.error ? { error: String(row.error).slice(0, 80) } : {}) };
     }),
   };
 }
@@ -80,7 +91,7 @@ export async function setAuto(store, now, a) {
   let hook = null;
   if (a.webhook && typeof a.webhook === "object") {
     const bot = S.whoIs(a.webhook.bot, a.roster || S.DEFAULT_ROSTER);
-    hook = { bot, url: webhookUrl(a.webhook.url) };
+    hook = { bot, url: webhookUrl(a.webhook.url), key: webhookKey(a.webhook.key) };
   }
   if (taps == null && !hook) fail("Nothing to change: tapsCountAsYes, or a webhook address.");
   return S.mutate(store, AUTO_KEY, {}, (doc) => {
@@ -88,8 +99,14 @@ export async function setAuto(store, now, a) {
     if (!d.webhooks || typeof d.webhooks !== "object" || Array.isArray(d.webhooks)) d.webhooks = {};
     if (taps != null) d.tapsCountAsYes = taps;
     if (hook) {
-      if (!hook.url) delete d.webhooks[hook.bot];
-      else d.webhooks[hook.bot] = { url: hook.url, at: new Date(now).toISOString() };
+      const was = d.webhooks[hook.bot] && typeof d.webhooks[hook.bot] === "object" ? d.webhooks[hook.bot] : null;
+      /* an empty address with a key: a new key for the saved address; an empty address alone: off (address and key go).
+         A new address without a key keeps the key that was saved. */
+      const url = hook.url || (hook.key && was && was.url) || "";
+      if (!hook.url && hook.key && !url) fail("Paste the bot's https address first, then its key. Nothing was saved.");
+      const key = hook.key || (was && was.key) || "";
+      if (!url) delete d.webhooks[hook.bot];
+      else d.webhooks[hook.bot] = { url, ...(key ? { key } : {}), at: new Date(now).toISOString() };
     }
     d.changedAt = new Date(now).toISOString();
     d.changedBy = "Luke";
