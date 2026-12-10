@@ -86,23 +86,23 @@ test("a handle HQ has that was never on the farm goes on it, on its phone; one t
   /* 10 Dec 2026 (Luke: "the black iphone has a new tiktok account so that should show up on the schedule and phones section") */
   const store = await freshStore();
   const pages = await B.readPagesStrict(store);
-  pages.push({ id: "pgnewniche01", name: "Niche", family: "stock", styles: ["stock"], tiktok: "made_up_cozy", instagram: "", youtube: "", runBy: "" });
+  pages.push({ id: "pgnewniche01", name: "Niche", family: "stock", styles: ["stock"], tiktok: "made_up_newtt", instagram: "", youtube: "", runBy: "" });
   await store.setJSON("banks/pages.json", pages);
   const s0 = await F.readSettings(store);
   s0.accounts[0].enabled = false;
   await store.setJSON("farm/settings.json", s0);
   const before = JSON.stringify(await B.readPagesStrict(store));
   const out = await A.addFromFarm(store, NOW, [
-    { key: "pg-cozy", tiktok: "@made_up_cozy", phone: PHONE_B, posts: ["stock"], searchTerms: TERMS },
+    { key: "pg-new", tiktok: "@made_up_newtt", phone: PHONE_B, posts: ["stock"], searchTerms: TERMS },
     { key: "pg-b", tiktok: "made_up_tt", phone: PHONE_A, posts: ["stock"], searchTerms: TERMS },
   ]);
-  assert.deepEqual(out.map((o) => [o.status, o.added]), [["added", ["tiktok:made_up_cozy"]], ["exists", []]]);
+  assert.deepEqual(out.map((o) => [o.status, o.added]), [["added", ["tiktok:made_up_newtt"]], ["exists", []]]);
   const s = await F.readSettings(store);
-  const cozy = s.accounts.find((a) => a.id === "tiktok:made_up_cozy");
-  assert.equal(cozy.phone, PHONE_B);
-  assert.equal(cozy.page, "pgnewniche01");
-  assert.equal(cozy.enabled, true);
-  assert.deepEqual(cozy.warming.searchTerms, TERMS);
+  const nt = s.accounts.find((a) => a.id === "tiktok:made_up_newtt");
+  assert.equal(nt.phone, PHONE_B);
+  assert.equal(nt.page, "pgnewniche01");
+  assert.equal(nt.enabled, true);
+  assert.deepEqual(nt.warming.searchTerms, TERMS);
   const tt = s.accounts.find((a) => a.id === "tiktok:made_up_tt");
   assert.equal(tt.enabled, false, "switched off stays off");
   assert.equal(tt.phone, PHONE_B, "and on its own phone");
