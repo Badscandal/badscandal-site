@@ -3463,7 +3463,36 @@
     }).join("") + "</ul>" : '<p class="dmeta">No account on it yet.</p>';
     h += '<p class="fmphline"><span>Today</span>' + esc(todayBits.length ? todayBits.join(" · ") : "Nothing planned yet") + "</p>";
     if (p.next) h += '<p class="fmphline"><span>Next</span>' + esc((FK_WORD[p.next.kind] || p.next.kind) + " · " + fAcc(p.next.account) + (p.next.at ? " at " + fTime(p.next.at) : "")) + "</p>";
-    return h + "</section>";
+    return h + phoneLogHtml(p, f) + "</section>";
+  }
+  /* 10 Dec 2026 (Luke: "a log is added to the phone section, and it says what happened and how it was fixed"):
+     each problem on the phone, newest first: what happened, how it was fixed, how it ended, and the screen Claude saw */
+  var PL_TONE = { ok: ["Fixed", "s-ok"], wait: ["Fixing", "s-warn"], bad: ["Not fixed", "s-bad"] };
+  function phoneLogRow(r, f) {
+    var t = PL_TONE[r.tone] || PL_TONE.bad;
+    return '<li class="fmplrow"><p class="fmplhead"><span class="fmpill ' + t[1] + '">' + t[0] + "</span><b>" + esc(logWhen(r.at, f)) + "</b><span>" + esc(logAcc(r.account)) + "</span></p>" +
+      '<p class="fmplline"><span>What happened</span>' + esc(r.what) + "</p>" +
+      (r.fix ? '<p class="fmplline"><span>How it was fixed</span>' + esc(r.fix) + "</p>" : "") +
+      (r.outcome ? '<p class="fmplline"><span>Then</span>' + esc(r.outcome) + "</p>" : "") +
+      (r.shot ? '<p class="fmplline"><span></span><a href="/api/edits/farm/shot/' + encodeURIComponent(r.shot) + '" target="_blank" rel="noopener">See the screen</a></p>' : "") + "</li>";
+  }
+  function logAcc(id) { var pl = String(id).split(":")[0]; return "@" + String(id).split(":").slice(1).join(":") + " (" + (AV_WORD[pl] || pl) + ")"; }
+  function phoneLogHtml(p, f) {
+    var log = (p.log || []).slice().sort(function (a, b) { return b.at - a.at; });
+    var h = '<div class="fmplog"><h3 class="fmplh">Log</h3>';
+    if (!log.length) return h + '<p class="dmeta">Nothing has gone wrong on this phone lately.</p></div>';
+    h += '<ul class="fmpllist">' + log.slice(0, 3).map(function (r) { return phoneLogRow(r, f); }).join("") + "</ul>";
+    if (log.length > 3) h += '<details class="fmplmore"><summary>' + (log.length - 3) + " older</summary><ul class=\"fmpllist\">" + log.slice(3).map(function (r) { return phoneLogRow(r, f); }).join("") + "</ul></details>";
+    return h + "</div>";
+  }
+  function logWhen(at, f) {
+    try {
+      var o = { timeZone: fz() }, day = function (ms) { return new Intl.DateTimeFormat("en-GB", Object.assign({ year: "numeric", month: "2-digit", day: "2-digit" }, o)).format(new Date(ms)); };
+      var now = (f && f.now) || Date.now();
+      if (day(at) === day(now)) return "Today " + fTime(at);
+      if (day(at) === day(now - 86400000)) return "Yesterday " + fTime(at);
+      return new Intl.DateTimeFormat("en-GB", Object.assign({ weekday: "short", day: "numeric", month: "short" }, o)).format(new Date(at)) + " " + fTime(at);
+    } catch (e) { return fTime(at); }
   }
   function busyAccount(item, f) { var r = (f.schedule || []).filter(function (x) { return x.id === item; })[0]; return r ? fAcc(r.account) : ""; }
   function phonesListHtml(f) {
@@ -5179,7 +5208,7 @@
     schedAccounts: schedAccounts, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
     inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
-    accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
+    accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phoneLogHtml: phoneLogHtml, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
     /* 8 Dec 2026 (Pamba round 2), for tests/edits-farm-pamba2-page.test.mjs */
     schedHtml: schedHtml, profileHtml: profileHtml, storyHtml: storyHtml, followHtml: followHtml, videosHtml: videosHtml, videosOf: videosOf, outlierOf: outlierOf, dailyHtml: dailyHtml, activityHtml: activityHtml, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,
     /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */

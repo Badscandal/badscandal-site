@@ -310,7 +310,20 @@ function cleanPhone(p, now) {
   if (!/^[A-Za-z0-9-]{8,60}$/.test(udid)) return null;
   const busy = p.busy && typeof p.busy === "object" ? { kind: str(p.busy.kind, 20), item: str(p.busy.item, 40), since: ms(p.busy.since, now) } : null;
   return { udid, name: str(p.name, 40), model: str(p.model, 40), ios: str(p.ios, 20), online: !!p.online, battery: p.battery == null ? null : num(p.battery, 0, 100, null),
-    charging: !!p.charging, wifi: !!p.wifi, busy: busy && busy.kind ? busy : null };
+    charging: !!p.charging, wifi: !!p.wifi, busy: busy && busy.kind ? busy : null, log: cleanPhoneLog(p.log, now) };
+}
+/* 10 Dec 2026 (Luke: "a log is added to the phone section, and it says what happened and how it was fixed"): the
+   phone's own log, kept by farm-link and sent whole with the phone each sync. Newest first, at most 15 rows */
+function cleanPhoneLog(log, now) {
+  return (Array.isArray(log) ? log : []).slice(0, 15).map((r) => {
+    if (!r || typeof r !== "object" || !SHOT_RE.test(String(r.id || "")) || !ID_RE.test(String(r.account || "")) || blocked(r.account)) return null;
+    const at = ms(r.at, now);
+    const what = str(r.what, 200);
+    if (!at || at > now + 86400000 || !what) return null;
+    const row = { id: r.id, at, account: r.account, what, fix: str(r.fix, 200), outcome: str(r.outcome, 120), tone: ["ok", "bad", "wait"].includes(r.tone) ? r.tone : "bad" };
+    if (SHOT_RE.test(String(r.shot || ""))) row.shot = String(r.shot);
+    return row;
+  }).filter(Boolean);
 }
 function cleanAccState(a, now) {
   if (!a || typeof a !== "object" || !ID_RE.test(String(a.id || "")) || blocked(a.id)) return null;

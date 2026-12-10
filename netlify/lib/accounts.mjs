@@ -226,11 +226,23 @@ export async function addFromFarm(store, now, list) {
       if (!given.length) fail("No @handle.");
       const pages = await B.readPagesStrict(store);
       const fresh = given.filter((pl) => !holderOf(pages, pl, handles[pl]));
-      if (!fresh.length) { out.push({ key, status: "exists", added: [] }); continue; }
+      const terms = Array.isArray(n.searchTerms) ? n.searchTerms : null;
+      if (!fresh.length) {
+        /* 10 Dec 2026 (Luke: "the black iphone has a new tiktok account so that should show up on the schedule and phones
+           section"): HQ had the handle but it was never on the farm. It goes on the farm, on this phone, with its
+           searches; the handle and its record are not touched. One the farm already knows (even switched off) stays as is */
+        const known = (await F.readSettings(store)).accounts || [];
+        const off = given.map((pl) => ({ pl, id: accId(pl, handles[pl]) })).filter((x) => !F.blocked(x.id) && !known.some((a) => a.id === x.id));
+        for (const x of off) {
+          const pg = holderOf(pages, x.pl, handles[x.pl]);
+          await F.saveSettings(store, { account: x.id, phone, ...(pg ? { page: pg.id } : {}), ...(terms ? { warming: { searchTerms: terms } } : {}) }, now);
+        }
+        out.push(off.length ? { key, status: "added", added: off.map((x) => x.id), onFarm: true } : { key, status: "exists", added: [] });
+        continue;
+      }
       const had = given.find((pl) => !fresh.includes(pl));
       if (had) for (const pl of fresh) await saveAccount(store, now, { platform: pl, handle: handles[pl], sameAs: accId(had, handles[had]) });
       else await saveNiche(store, now, { ...Object.fromEntries(fresh.map((pl) => [pl, handles[pl]])), posts: n.posts });
-      const terms = Array.isArray(n.searchTerms) ? n.searchTerms : null;
       for (const pl of fresh) {
         const id = accId(pl, handles[pl]);
         if (F.blocked(id)) continue;
