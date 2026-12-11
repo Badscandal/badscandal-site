@@ -48,8 +48,11 @@ async function call(path, { method = "POST", body, store, as = null, cookie = tr
 }
 
 const pg = (id, styles, handle, o = {}) => ({ id, family: styles[0], styles, name: "Made-up " + handle, tiktok: handle, instagram: handle, youtube: "", warming: [], runBy: "", freq: {}, retired: false, ...o });
-const JOURNAL = pg("pgmadeuphj01", ["stock"], "made_up_journal");
-const POWER = pg("pgmadeupfp01", ["stock"], "made_up_power");
+/* 11 Dec 2026 (hers-default; intended change): a Female power (English) niche now gets her photos & videos BY DEFAULT
+   (herPhotos never set). These fixtures start explicitly turned off (herPhotos: false), the state the tests below check;
+   the default itself is pinned in tests/edits-hers-default.test.mjs */
+const JOURNAL = pg("pgmadeuphj01", ["stock"], "made_up_journal", { herPhotos: false });
+const POWER = pg("pgmadeupfp01", ["stock"], "made_up_power", { herPhotos: false });
 const MOVIES = pg("pgmadeupmv01", ["movie"], "made_up_movies");
 const rec = (name, o = {}) => ({ name, state: "ready", size: 10, chunks: 1, sha256: "a".repeat(64), song: "loveyou", fileName: "VID_1.mp4", readyAt: NOW - H, presetId: null, ...o });
 const HERS = rec("loveyou__hj-photo__0a1b2c3d", { style: "hj-photo", readyAt: NOW - 2 * H });
@@ -98,13 +101,15 @@ test("pages/herphotos: Luke's own login only; on a Female power (English) niche 
   assert.equal(on.j.page.herPhotos, true);
   const pages = await B.readPages(store);
   assert.equal(pages.find((p) => p.id === JOURNAL.id).herPhotos, true);
-  assert.equal(pages.find((p) => p.id === POWER.id).herPhotos, undefined, "the others stay off");
+  /* 11 Dec 2026 (hers-default; intended change): off is now stored as false (the fixture's) */
+  assert.equal(pages.find((p) => p.id === POWER.id).herPhotos, false, "the others stay off");
   /* a later save of the niche (Accounts) keeps it */
   await B.savePage(store, NOW, { id: JOURNAL.id, runBy: "Lilian" });
   assert.equal((await B.readPages(store)).find((p) => p.id === JOURNAL.id).herPhotos, true);
   const off = await call("/api/edits/pages/herphotos", { body: { id: JOURNAL.id, on: false }, store });
   assert.equal(off.j.page.herPhotos, false);
-  assert.equal((await B.readPages(store)).find((p) => p.id === JOURNAL.id).herPhotos, undefined);
+  /* 11 Dec 2026 (hers-default; intended change): off is stored as false: a Female power (English) niche would get them by default */
+  assert.equal((await B.readPages(store)).find((p) => p.id === JOURNAL.id).herPhotos, false);
   const src = readFileSync(new URL("../netlify/functions/edits.mjs", import.meta.url), "utf8");
   assert.match(src.slice(0, src.indexOf("import ")), /POST \/api\/edits\/pages\/herphotos/);
 });
@@ -146,7 +151,8 @@ test("GET posts: one plain line while no niche gets hers; gone once one does; th
   const store = await filled();
   const a = await call("/api/edits/posts", { method: "GET", store });
   assert.equal(a.s, 200, a.text);
-  assert.equal(a.j.hersLine, "Her photos & videos: no account gets these yet (Accounts › tick Gets her photos & videos).");
+  /* 11 Dec 2026 (hers-default; intended change): the line's new words */
+  assert.equal(a.j.hersLine, B.HERS_NONE);
   assert.ok(a.j.items.find((x) => x.id === HERS.name).hers);
   assert.equal(a.j.items.find((x) => x.id === STOCK.name).hers, undefined);
   assert.deepEqual(a.j.uploadKinds.map((k) => k.label), ["Movie edits", "Female power (English)", "Female power (English) · her photos & videos", "Female power (Brazil)"]);
@@ -196,11 +202,12 @@ test("upload: the category is required; her photos & videos files it under Femal
   assert.equal((await store.get("post/" + plain.j.name + ".json", { type: "json" })).hers, undefined);
 });
 
-test("sample: GET posts says the upload categories; the sample niches all have it off", () => {
+test("sample: GET posts says the upload categories; the sample niches get hers exactly when they post Female power (English)", () => {
   const p = Sample.samplePosts(NOW);
   assert.equal(p.uploadKinds.length, 4);
-  assert.ok(p.pages.every((x) => x.herPhotos === false));
-  assert.ok(Sample.sampleSetup().pages.every((x) => x.herPhotos === false));
+  /* 11 Dec 2026 (hers-default; intended change): by default, a Female power (English) niche gets them */
+  assert.ok(p.pages.every((x) => x.herPhotos === x.styles.includes("stock")));
+  assert.ok(Sample.sampleSetup().pages.every((x) => x.herPhotos === x.styles.includes("stock")));
 });
 
 /* ---------- the page ---------- */
@@ -228,7 +235,7 @@ test("page: her card offers only niches with herPhotos; with none it says so pla
   st.pickSkip = { stock: 1 };
   st.posts = POSTS([JOURNAL, POWER]);
   let h = H.postActs(ITEM());
-  assert.match(h, /Her photos &amp; videos: no account gets these yet \(Accounts › tick Gets her photos &amp; videos\)\./);
+  assert.match(h, /Her photos &amp; videos: no niche gets these yet\./);
   assert.doesNotMatch(h, /made_up_power|made_up_journal/);
   st.posts = POSTS([{ ...JOURNAL, herPhotos: true }, POWER]);
   h = H.postActs(ITEM());
@@ -243,7 +250,7 @@ test("page: her card offers only niches with herPhotos; with none it says so pla
 test("page: Ready shows the line and tags her cards", () => {
   const { H } = page();
   const h = H.readyHtml(POSTS([JOURNAL, POWER], { hersLine: B.HERS_NONE }));
-  assert.match(h, /class="ednote edwarn edhersline" role="status">Her photos &amp; videos: no account gets these yet/);
+  assert.match(h, /class="ednote edwarn edhersline" role="status">Her photos &amp; videos: no niche gets these yet/);
   assert.match(h, /<span class="fmpill edhers">Her photos &amp; videos<\/span>/);
 });
 

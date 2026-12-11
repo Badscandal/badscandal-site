@@ -44,7 +44,10 @@ async function call(path, { method = "POST", body, store, as = null, cookie = tr
   return { s: res.status, j, text };
 }
 const pg = (id, styles, handle, o = {}) => ({ id, family: styles[0], styles, name: "Made-up " + handle, tiktok: handle, instagram: handle, youtube: "", warming: [], runBy: "", freq: {}, retired: false, ...o });
-const POWER = pg("pgmadeupfp01", ["stock"], "made_up_power");
+/* 11 Dec 2026 (hers-default; intended change): a Female power (English) niche now gets her photos & videos BY DEFAULT
+   (herPhotos never set). These fixtures start explicitly turned off (herPhotos: false), the state the tests below check;
+   the default itself is pinned in tests/edits-hers-default.test.mjs */
+const POWER = pg("pgmadeupfp01", ["stock"], "made_up_power", { herPhotos: false });
 const JOURNAL = pg("pgmadeuphj01", ["stock"], "made_up_journal", { herPhotos: true });
 const MOVIES = pg("pgmadeupmv01", ["movie"], "made_up_movies");
 const HALF = pg("pgmadeuphf01", ["stock"], "made_up_half", { instagram: "" });
