@@ -2845,6 +2845,20 @@
   }
   function chip(t, on) { return '<span class="fmchip">' + esc(t) + (on ? ' <button type="button" class="fmchipx" aria-label="Remove ' + esc(t) + '" data-fmterm="' + esc(t) + '">×</button>' : "") + "</span>"; }
   function wsel(name, v, lo, hi) { return sel(name, v, lo, hi).replace('data-fmset="', 'data-fmwset="'); }
+  /* 11 Dec 2026: How often (posts every days): both selects send both numbers */
+  function paceSel(name, v, lo, hi) { var h = '<select data-fmpace="' + name + '" aria-label="' + (name === "posts" ? "Posts" : "Every how many days") + '">'; for (var i = lo; i <= hi; i++) h += '<option value="' + i + '"' + (i === v ? " selected" : "") + ">" + i + "</option>"; return h + "</select>"; }
+  function paceOf(p) {
+    var x = p || {}, every, max;
+    if (x.posts >= 1) return { posts: Math.min(3, x.posts), everyDays: Math.max(1, x.everyDays || 1), first10: null };
+    every = Math.max(1, Number(x.everyDays) || 1); max = Math.min(3, Number(x.maxPerDay) || 3);
+    if (every > 1) return { posts: 1, everyDays: every, first10: null };
+    var after = Math.min(max, Number(x.perDayAfter) || 0), first = Math.min(max, Number(x.perDayFirst10) || 0);
+    return { posts: after, everyDays: 1, first10: first !== after ? first : null };
+  }
+  function paceWords(p) {
+    var v = paceOf(p), b = v.posts + (v.posts === 1 ? " post" : " posts") + " every " + (v.everyDays === 1 ? "day" : v.everyDays + " days");
+    return v.first10 != null ? b + " (" + v.first10 + " a day for its first 10 posting days)" : b;
+  }
   function sel(name, v, lo, hi) { var h = '<select data-fmset="' + name + '">'; for (var i = lo; i <= hi; i++) h += '<option value="' + i + '"' + (i === v ? " selected" : "") + ">" + i + "</option>"; return h + "</select>"; }
   /* ---- Pamba round 2: Edit profile (done on the phone, in the real app) ---- */
   var PF_WORD = { name: "Name", username: "Username", bio: "Bio", link: "Link", photo: "Picture" };
@@ -2931,9 +2945,14 @@
       '<button type="button" class="copybtn" data-fmaroundon="' + (ap.on ? "off" : "on") + '">' + (ap.on ? "Turn off" : "Turn on") + "</button></div>";
     h += '<div class="fmrow"><span><b>Search while warming</b></span><button type="button" class="copybtn" data-fmsearch="' + (w.searchOn ? "off" : "on") + '">' + (w.searchOn ? "On · turn off" : "Off · turn on") + "</button></div>";
     h += '<p class="fmchips">' + (w.searchTerms || []).map(function (t) { return chip(t, true); }).join("") + '</p><form class="fmaddterm" data-fmaddterm="1"><input type="text" maxlength="40" placeholder="Add a search term" aria-label="Add a search term" id="fmTermIn"><button type="submit" class="copybtn">Add</button></form>';
-    h += '<div class="fmrow fmpace"><b>How often</b><label>One post every ' + sel("everyDays", p.everyDays || 1, 1, 14) + " days</label></div>";
-    h += '<div class="fmrow fmpace"><b>Posts a day</b><label>First 10 days ' + sel("perDayFirst10", p.perDayFirst10, 0, 3) + "</label><label>After " + sel("perDayAfter", Math.min(3, p.perDayAfter), 0, 3) + "</label><label>Never more than " + sel("maxPerDay", Math.min(3, p.maxPerDay), 1, 3) + "</label></div>";
-    h += '<p class="ednote edsmall">A new account warms for its first week (no likes or saves on days 1 and 2), then posts once a week. Set 1 day for the per-day pace. Each post goes out at a random minute inside the posting windows, 30 minutes apart on one phone, never after 23:40, Irish time. No account ever posts more than 3 a day.</p>';
+    /* 11 Dec 2026 (Luke: "do how often (one post every 1 days) it should give us the option to change posts amount too like
+       2 posts every x or 3 posts every x"): one control, "[N] posts every [X] days" (netlify/lib/farm.mjs paceOf) */
+    var pc = paceOf(p);
+    h += '<div class="fmrow fmpace fmevery"><b>How often</b><label><span class="vh">Posts </span>' + paceSel("posts", pc.posts, 1, 3) + "</label><span>" + (pc.posts === 1 ? "post" : "posts") + " every</span><label><span class=\"vh\">Days </span>" +
+      paceSel("everyDays", pc.everyDays, 1, 30) + "</label><span>" + (pc.everyDays === 1 ? "day" : "days") + "</span></div>";
+    h += '<p class="dmeta fmpacesay">' + esc(paceWords(p)) + ".</p>";
+    if (pc.first10 != null) h += '<p class="dmeta edsmall">An older setting: ' + esc(pc.first10) + " a day in its first 10 posting days. Changing How often drops that.</p>";
+    h += '<p class="ednote edsmall">A new account warms for its first week (no likes or saves on days 1 and 2), then posts once a week. Each post goes out at a random minute inside the posting windows, spread over the days, 30 minutes apart on one phone, never after 23:40, Irish time. No account ever posts more than 3 a day.</p>';
     h += '<div class="fmrow"><span><b>Posting</b> ' + (a.paused ? '<span class="fmpill s-warn">Paused</span>' : a.autoPaused ? '<span class="fmpill s-bad">Paused by itself</span>' : '<span class="fmpill s-ok">On</span>') + "</span>" +
       '<button type="button" class="copybtn" data-fmpause="' + (a.paused ? "resume" : "pause") + '">' + (a.paused ? "Resume this account" : "Pause this account") + "</button></div>";
     if (a.health) h += '<p class="dmeta">Health check ' + esc(fTime(a.health.at)) + ": " + esc(a.health.text || a.health.status) + "</p>";
@@ -3256,6 +3275,8 @@
       h += "<p><b>" + (r.next ? esc(r.next.word) + " " + esc(whenWord(r.next.at)) : a.trackOnly ? "Nothing: track only" : a.paused || a.autoPaused ? "Nothing: posting is paused" : "Nothing planned yet") + "</b></p>";
       if (warm && need) h += '<p class="dmeta">Warm-up day ' + esc(day) + " of " + esc(need) + ' · posting starts after it</p><div class="acbar" role="img" aria-label="Warm-up day ' + esc(day) + " of " + esc(need) + '"><i style="width:' + Math.round(day / need * 100) + '%"></i></div>';
       else if (!a.trackOnly) h += '<p class="dmeta">' + esc(a.scheduled || 0) + " scheduled · " + esc(a.posted || 0) + " posted" + (a.lastPost ? " · last post " + esc(dayWord(fDay(a.lastPost))) : "") + "</p>";
+      /* 11 Dec 2026: how often, in plain words ("2 posts every 3 days") */
+      if (!a.trackOnly && a.posting) h += '<p class="dmeta acpace">Posts ' + esc(paceWords(a.posting)) + (a.posting.on === false ? " (posting is off)" : "") + ' <button type="button" class="fm-text" data-actab="settings">Change</button></p>';
       if (a.health) h += '<p class="dmeta">Health check ' + esc(dayWord(fDay(a.health.at))) + " " + esc(fTime(a.health.at)) + ": " + esc(a.health.text || a.health.status) + "</p>";
       h += '<div class="edacts"><button type="button" class="copybtn" data-actab="schedule">Its schedule</button><button type="button" class="copybtn" data-actab="activity">What the phone did</button></div></section>';
     } else if (r.platform === "youtube") {
@@ -4010,6 +4031,13 @@
     if (t.hasAttribute("data-fmphone")) { if (t.value) fSettings({ phone: t.value }); return; }
     if (t.hasAttribute("data-fmaround")) { fSettings({ warming: { aroundPosts: { minutes: Number(t.value) } } }); return; }
     if (t.hasAttribute("data-fmwset")) { var w = {}; w[t.getAttribute("data-fmwset")] = Number(t.value); fSettings({ warming: w }); return; }
+    if (t.hasAttribute("data-fmpace")) {
+      var box = t.closest ? t.closest(".fmevery") : null, other = box ? box.querySelector('[data-fmpace="' + (t.getAttribute("data-fmpace") === "posts" ? "everyDays" : "posts") + '"]') : null, pv = {};
+      pv[t.getAttribute("data-fmpace")] = Number(t.value);
+      if (other) pv[other.getAttribute("data-fmpace")] = Number(other.value);
+      fSettings({ posting: pv });
+      return;
+    }
     if (!t.hasAttribute("data-fmset")) return;
     var o = {}; o[t.getAttribute("data-fmset")] = Number(t.value);
     fSettings({ posting: o });
@@ -5537,7 +5565,7 @@
     phonesHtml: phonesHtml, farmBodyHtml: farmBodyHtml, schedRowHtml: schedRowHtml, accountPageHtml: accountPageHtml, autoBtn: autoBtn,
     /* 8 Dec 2026 (Accounts v2), for tests/hq-accounts-v2-page.test.mjs */
     /* 8 Dec 2026 (Accounts v3), for tests/hq-accounts-v3-page.test.mjs */
-    schedAccounts: schedAccounts, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, herRowHtml: herRowHtml, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
+    schedAccounts: schedAccounts, paceOf: paceOf, paceWords: paceWords, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, herRowHtml: herRowHtml, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
     inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
     accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phoneLogHtml: phoneLogHtml, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,

@@ -175,10 +175,45 @@ export function cleanWarming(w, base) {
     aroundPosts: cleanAround(x.aroundPosts, b.aroundPosts),
   };
 }
+/* 11 Dec 2026 (Luke: "lets make the settings make more sense do how often (one post every 1 days) it should give us the
+   option to change posts amount too like 2 posts every x or 3 posts every x"): ONE control, "[N] posts every [X] days".
+   Stored as posting.posts (N, 1-3) with posting.everyDays (X, 1-30). The scheduler puts at most N posts in any X days in
+   a row and at most ceil(N / X) on one day (so 2 every 3 days goes out on two days, 3 every day is 3 that day), at the
+   same random minutes inside the windows; never more than 3 a day. No first-10-days ramp in the new control.
+   A setting saved before (no posts) keeps working exactly as it did (legacy, below): everyDays > 1 = one post on a day,
+   then none for everyDays - 1 days; everyDays 1 = perDayFirst10 a day for the first 10 posting days, then perDayAfter,
+   never above maxPerDay. It reads as the new words (paceOf) and turns into the new control the first time it is changed.
+   The old fields are still written (farm-link's plan.account_settings reads them; it schedules nothing itself). */
+export const POSTS_MAX = DAY_MAX;
+export const EVERY_MAX = 30;
+export const hasCount = (p) => !!p && Number.isInteger(p.posts) && p.posts >= 1;
+export const perDayCap = (n, x) => Math.min(DAY_MAX, Math.ceil(n / Math.max(1, x)));
 export function cleanPosting(p, base) {
   const b = base || defaultPosting(), x = p && typeof p === "object" ? p : {};
+  const every = num(x.everyDays, 1, EVERY_MAX, b.everyDays === undefined ? 7 : b.everyDays);
+  const want = x.posts != null && x.posts !== "" ? num(x.posts, 1, POSTS_MAX, 1) : hasCount(b) ? Math.min(POSTS_MAX, b.posts) : null;
+  if (want != null) {
+    const cap = perDayCap(want, every);
+    return { on: bool(x.on, b.on), posts: want, everyDays: every, perDayFirst10: cap, perDayAfter: cap, maxPerDay: cap };
+  }
   const max = Math.min(DAY_MAX, num(x.maxPerDay, 1, DAY_MAX, Math.min(DAY_MAX, b.maxPerDay)));
-  return { on: bool(x.on, b.on), everyDays: num(x.everyDays, 1, 30, b.everyDays === undefined ? 7 : b.everyDays), perDayFirst10: Math.min(max, num(x.perDayFirst10, 0, DAY_MAX, Math.min(DAY_MAX, b.perDayFirst10))), perDayAfter: Math.min(max, num(x.perDayAfter, 0, DAY_MAX, Math.min(DAY_MAX, b.perDayAfter))), maxPerDay: max };
+  return { on: bool(x.on, b.on), everyDays: every, perDayFirst10: Math.min(max, num(x.perDayFirst10, 0, DAY_MAX, Math.min(DAY_MAX, b.perDayFirst10))), perDayAfter: Math.min(max, num(x.perDayAfter, 0, DAY_MAX, Math.min(DAY_MAX, b.perDayAfter))), maxPerDay: max };
+}
+/* what a posting setting means, as the control shows it: {posts, everyDays, first10} (first10: an old setting's
+   per-day pace for its first 10 posting days, when it differs; null otherwise) */
+export function paceOf(p) {
+  const x = p && typeof p === "object" ? p : defaultPosting();
+  if (hasCount(x)) return { posts: Math.min(POSTS_MAX, x.posts), everyDays: Math.max(1, x.everyDays || 1), first10: null };
+  const every = Math.max(1, Number(x.everyDays) || 1), max = Math.min(DAY_MAX, Number(x.maxPerDay) || DAY_MAX);
+  if (every > 1) return { posts: 1, everyDays: every, first10: null };
+  const after = Math.min(max, Number(x.perDayAfter) || 0), first = Math.min(max, Number(x.perDayFirst10) || 0);
+  return { posts: after, everyDays: 1, first10: first !== after ? first : null };
+}
+/* "1 post every day", "2 posts every 3 days" */
+export function paceWords(p) {
+  const v = paceOf(p);
+  const base = v.posts + (v.posts === 1 ? " post" : " posts") + " every " + (v.everyDays === 1 ? "day" : v.everyDays + " days");
+  return v.first10 != null ? base + " (" + v.first10 + " a day for its first 10 posting days)" : base;
 }
 function newAccount(platform, handle, page) {
   return { id: idOf(platform, handle), platform, handle: handleOf(handle), page: page || null, phone: "", enabled: true, paused: false, warming: defaultWarming(), posting: defaultPosting(),
@@ -247,6 +282,7 @@ export function allowedOn(acc, st, day, today) {
   const start = addDays(today, warmLeft);
   if (day < start) return 0;
   const postDay = (status === "posting" && st && Number.isFinite(st.postDay) ? st.postDay : 0) + daysBetween(status === "posting" ? today : start, day);
+  if (hasCount(p)) return perDayCap(p.posts, p.everyDays || 1);
   return Math.min(DAY_MAX, p.maxPerDay, postDay < 10 ? p.perDayFirst10 : p.perDayAfter);
 }
 const dayOfItem = (it, tz) => it.day || (it.at ? dayOf(it.at, tz) : "");
@@ -255,7 +291,16 @@ const counted = (it) => !NOT_COUNTED.includes(it.status);
    included. 8 Dec 2026: the same day used to be left to the daily cap, so once an account reached its 2-a-day
    stage a "once a week" account got two posts on one day (TikTok, Tue 22 Dec). */
 export function gapOk(acc, items, tz, d, exceptId) {
-  const gap = ((acc.posting || {}).everyDays || 1) - 1;
+  const p = acc.posting || {};
+  /* 11 Dec 2026: "N posts every X days": every run of X days that holds d keeps under N with one more post on d */
+  if (hasCount(p)) {
+    const x = Math.max(1, p.everyDays || 1);
+    if (x === 1) return true;   /* the day's own cap (allowedOn) is N */
+    const off = items.filter((it) => it.account === acc.id && it.id !== exceptId && counted(it)).map((it) => daysBetween(d, dayOfItem(it, tz))).filter((k) => Number.isFinite(k) && Math.abs(k) < x);
+    for (let s = -(x - 1); s <= 0; s++) if (off.filter((k) => k >= s && k <= s + x - 1).length >= p.posts) return false;
+    return true;
+  }
+  const gap = (p.everyDays || 1) - 1;
   if (gap < 1) return true;
   return !items.some((it) => it.account === acc.id && it.id !== exceptId && counted(it) && Math.abs(daysBetween(dayOfItem(it, tz), d)) <= gap);
 }
@@ -952,7 +997,7 @@ export async function move(store, body, now, rand) {
     const cap = allowedOn(acc, st, day, dayOf(now, tz));
     const n = all.posts.filter((p) => p.account === hq.account && p.id !== id && counted(p) && dayOfItem(p, tz) === day).length;
     if (!cap) fail(accLabel(hq.account) + " can't post on " + day + " yet: it is still warming up, or posting is off.", 409, "pace");
-    if (!gapOk(acc, all.posts, tz, day, id)) fail(accLabel(hq.account) + " posts once every " + acc.posting.everyDays + " days: " + day + " is too close to its other post.", 409, "pace");
+    if (!gapOk(acc, all.posts, tz, day, id)) fail(accLabel(hq.account) + " posts " + paceWords(acc.posting) + ": " + day + " is too close to its other posts.", 409, "pace");
     if (n >= cap) fail(day + " already has " + n + (n === 1 ? " post" : " posts") + " for " + accLabel(hq.account) + ": the limit that day is " + cap + ".", 409, "pace");
     /* 8 Dec 2026: TikTok always goes first: an edit's Instagram post never before its TikTok post */
     const rank = (pl) => FARM_PLATFORMS.indexOf(pl);
@@ -1120,7 +1165,7 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
       const cap = allowedOn(a, st, wantDay, dayOf(now, tz));
       const n = items.filter((it) => it.account === a.id && counted(it) && dayOfItem(it, tz) === wantDay).length;
       if (!cap) fail(accLabel(a.id) + " can't post on " + wantDay + " yet: it is still warming up, or posting is off.", 409, "pace");
-      if (!gapOk(a, items, tz, wantDay, null)) fail(accLabel(a.id) + " posts once every " + a.posting.everyDays + " days: " + wantDay + " is too close to its other post.", 409, "pace");
+      if (!gapOk(a, items, tz, wantDay, null)) fail(accLabel(a.id) + " posts " + paceWords(a.posting) + ": " + wantDay + " is too close to its other posts.", 409, "pace");
       if (n >= cap) fail(wantDay + " is full for " + accLabel(a.id) + ".", 409, "pace");
       const at = pickAt(wantDay, a, all.settings.accounts, items, all.settings.windows, tz, after, null, rand);
       if (!at) fail("No free minute left on " + wantDay + " for that phone.", 409, "slot");
