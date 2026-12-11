@@ -286,6 +286,50 @@ export const isHers = (rec) => !!rec && typeof rec === "object" && (rec.style ==
 export const getsHers = (page) => !!page && page.herPhotos === true;
 export const mayPost = (page, rec) => !isHers(rec) || getsHers(page);
 export const HERS_NONE = "Her photos & videos: no account gets these yet (Accounts › tick Gets her photos & videos).";
+/* 11 Dec 2026 (Luke: "movie edits is locked to the correct accounts i wanna do the same with these, that once an
+   instagram account and tiktok account exist in one type of content it asks lock to these accounts and that niche is
+   locked in"): a niche (page) LOCKS a type (a group key) with page.locked = [types]. A type no live niche locked goes, as
+   before, to every niche that posts it; once one or more niches locked it, it goes ONLY to those (the take refuses the
+   rest: 409 code "locked"; the Library offers only them; Laura's lists follow the take). Her photos & videos keep their
+   own lock (herPhotos). Locking needs a TikTok and an Instagram on the niche; Luke's login only (the route checks). */
+export const lockedTypes = (page) => (page && Array.isArray(page.locked) ? GROUPS.map((g) => g.key).filter((k) => page.locked.includes(k)) : []);
+export const isLocked = (pages, group) => (pages || []).some((p) => p && !p.retired && lockedTypes(p).includes(group));
+/* may this niche be given an edit of this group (rec: the post record, for her photos & videos)? */
+export function mayTake(page, rec, group, pages) {
+  if (!page || page.retired || !handlesStyle(page, group)) return false;
+  if (isHers(rec)) return getsHers(page);
+  return !isLocked(pages, group) || lockedTypes(page).includes(group);
+}
+/* the groups a niche actually gets (what it posts, less the ones locked to other niches) */
+export const typesFor = (page, pages) => stylesOf(page).filter((g) => !isLocked(pages, g) || lockedTypes(page).includes(g));
+/* the groups HQ asks to lock on this niche: it posts them, has a TikTok AND an Instagram, and hasn't locked them yet */
+export const lockOffers = (page) => (page && !page.retired && page.tiktok && page.instagram ? stylesOf(page).filter((g) => !lockedTypes(page).includes(g)) : []);
+/* POST pages/lock {id, type, on} -> the page */
+export async function setLock(store, now, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const id = String(b.id || ""), type = String(b.type || "");
+  if (!GROUPS.some((g) => g.key === type)) fail("Lock which: " + orList(GROUPS.map((g) => g.label)) + "?");
+  if (typeof b.on !== "boolean") fail("Lock or unlock? (on: true or false)");
+  let saved = null;
+  await mutate(store, PAGES_KEY, [], (doc) => {
+    const list = listOf(doc);
+    const cur = list.find((p) => p.id === id);
+    if (!cur) fail("That page isn't on HQ any more.", 404, "unknown");
+    if (cur.retired) fail("Those accounts were removed from HQ.", 409, "retired");
+    const has = lockedTypes(cur);
+    if (b.on) {
+      if (!handlesStyle(cur, type)) fail("These accounts don't post " + groupLabel(type) + ": tick it in What it posts first.", 409, "not-posted");
+      if (!cur.tiktok || !cur.instagram) fail("Lock it once these accounts have a TikTok and an Instagram.", 409, "needs-both");
+    }
+    if (has.includes(type) === b.on) { saved = cur; return { skip: true }; }
+    const next = b.on ? has.concat(type) : has.filter((k) => k !== type);
+    if (next.length) cur.locked = next; else delete cur.locked;
+    cur.updatedAt = iso(now);
+    saved = cur;
+    return { replace: list };
+  });
+  return saved;
+}
 /* POST pages/herphotos {id, on} (the owner only: the route checks) -> the page */
 export async function setHerPhotos(store, now, body) {
   const b = body && typeof body === "object" ? body : {};
@@ -440,9 +484,9 @@ export async function retirePage(store, now, body) {
   });
   return saved;
 }
-export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), herPhotos: getsHers(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p) });
+export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), herPhotos: getsHers(p), locked: lockedTypes(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p) });
 /* GET setup's list: every stored field, read the new way (styles, youtube) */
-export const pageRead = (p) => ({ ...p, herPhotos: getsHers(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
+export const pageRead = (p) => ({ ...p, herPhotos: getsHers(p), locked: lockedTypes(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
 /* a stored freq read safely (a damaged one reads as not set) */
 export function freqClean(p) { try { return cleanFreq(p && p.freq); } catch { return {}; } }
 /* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just the
@@ -586,6 +630,16 @@ export async function writeTakeRow(store, row) {
     const l = listOf(doc).filter((x) => !(x.edit === row.edit && x.at === row.at));
     l.push(row);
     return { replace: l.slice(-MAX_ROWS) };
+  });
+}
+/* 11 Dec 2026: a take row now waits for one more platform too (a YouTube channel confirmed after the take) */
+export async function addRowPlatform(store, edit, at, pl) {
+  await mutate(store, takenKey(monthOf(at)), [], (doc) => {
+    const l = listOf(doc);
+    const row = l.find((x) => x.edit === edit && x.at === at);
+    if (!row || !Array.isArray(row.platforms) || row.platforms.includes(pl)) return { skip: true };
+    row.platforms = PLATFORMS.filter((x) => row.platforms.includes(x) || x === pl);
+    return { replace: l };
   });
 }
 export async function markRowBack(store, edit, at, back) {

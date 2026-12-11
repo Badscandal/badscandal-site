@@ -1085,6 +1085,8 @@ async function autopostTo(store, b, name, picked, all, now, titles, rand) {
       if (kind && !B.handlesStyle(pg, kind)) fail(accLabel(a.id) + " doesn't post that kind of video. Untick it, or change what it posts (Accounts, Manage, Settings).", 409, "kind");
       /* 11 Dec 2026: her photos & videos only go to accounts with Gets her photos & videos ticked (banks.mjs mayPost) */
       if (rec0 && !B.mayPost(pg, rec0)) fail(accLabel(a.id) + " never gets her photos & videos: untick it, or tick Gets her photos & videos on its niche (Accounts).", 409, "hers");
+      /* 11 Dec 2026 (the niche lock) */
+      if (rec0 && kind && !B.mayTake(pg, rec0, kind, pages)) fail(accLabel(a.id) + " doesn't get that kind of video: it is locked to other accounts (Accounts).", 409, "locked");
     }
   }
   const opts = cleanOptions(b);

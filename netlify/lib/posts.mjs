@@ -498,6 +498,11 @@ export async function take(store, body, now, titles = {}, opts = {}) {
     if (!B.handlesStyle(page, group)) fail((accountsLine(page) || "Those accounts") + (accountsLine(page).includes(" · ") ? " don't" : " doesn't") + " post " + groupLabel(group) + ". Pick accounts that do.");
     /* 11 Dec 2026 (Luke: "Herself Journal only"): her photos & videos only go to accounts marked for them */
     if (!B.mayPost(page, cur)) fail((accountsLine(page) || "Those accounts") + " never get her photos & videos: only accounts with Gets her photos & videos ticked (Accounts) do.", 409, "hers");
+    /* 11 Dec 2026 (the niche lock): a type locked to one or more niches only goes to them */
+    if (!B.mayTake(page, cur, group, pages)) {
+      const to = pages.filter((p) => !p.retired && B.lockedTypes(p).includes(group)).map((p) => accountsLine(p) || p.name);
+      fail(groupLabel(group) + " is locked to " + (to.join(" and ") || "other accounts") + ". Pick those, or unlock it in Accounts.", 409, "locked");
+    }
     const preset = B.presetFor(cur, presets);
     gotPreset = { id: preset ? preset.id : "", name: groupLabel(group), family: group };
     cur.state = "taken";

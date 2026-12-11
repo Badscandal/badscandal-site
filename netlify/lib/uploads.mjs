@@ -390,7 +390,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
   const needs = [];
   for (const page of pages.filter((p) => !p.retired)) {
     const acc = B.accessOf(page, pl).state;
-    if (acc !== "ok") needs.push({ page: page.id, name: page.name, styles: B.stylesOf(page).map(groupLabel), channel: page[pl] ? "@" + page[pl] : "", light: acc === "lost" ? "red" : "grey",
+    if (acc !== "ok") needs.push({ page: page.id, name: page.name, styles: B.typesFor(page, pages).map(groupLabel), channel: page[pl] ? "@" + page[pl] : "", light: acc === "lost" ? "red" : "grey",
       what: acc === "lost" ? "You said you lost access: sign in again, then channel_access ok." : page[pl] ? "Sign in to @" + page[pl] + ", then channel_access ok." : "Not set up: once the channel exists and you are signed in, channel_access with its @handle.",
       ...(!page[pl] && pl === "youtube" ? { missing_channel: "This niche has no YouTube channel, so its videos can't go to YouTube. Don't skip it silently: report_issue with this page, type no_channel and a one-line note (no edit). Reporting it again on a later check only counts up." } : {}) });
   }
@@ -418,7 +418,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     }
     const acc = B.accessOf(page, pl);
     const stop = pausing(issues, page.id, pl).map(issueView);
-    groups.push({ page: page.id, name: page.name, handle: "@" + page[pl], profile: B.profileOf(pl, page[pl]), styles: B.stylesOf(page).map(groupLabel),
+    groups.push({ page: page.id, name: page.name, handle: "@" + page[pl], profile: B.profileOf(pl, page[pl]), styles: B.typesFor(page, pages).map(groupLabel), ...(B.lockedTypes(page).length ? { locked_to_this_channel: B.lockedTypes(page).map(groupLabel) } : {}),
       follows: ["tiktok", "instagram"].filter((x) => page[x]).map((x) => "@" + page[x] + " (" + L(x) + ")").join(" and ") || "nothing yet: this niche has no TikTok or Instagram account",
       channel: { handle: "@" + page[pl], ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { your_role: acc.role } : {}), ...(acc.device ? { posts_from: acc.device } : {}), last_confirmed: acc.at ? ieStamp(acc.at) : "" },
       last_checked: checked[pl] && checked[pl][page.id] ? ieStamp(Number(checked[pl][page.id])) : "never",
@@ -678,7 +678,8 @@ export async function uploadRowsFor(store, now) {
    once an account group handling it has a YouTube channel Laura confirmed with channel_access (warming up still counts) */
 export function needsChannel(pages) {
   const live = pages.filter((p) => !p.retired && p.youtube && B.accessOf(p, "youtube").state === "ok");
-  return GROUPS.filter((g) => !live.some((p) => B.handlesStyle(p, g.key))).map((g) => ({ group: g.key, label: g.label,
+  /* 11 Dec 2026 (the niche lock): a type locked to niches needs one of THOSE with a confirmed channel */
+  return GROUPS.filter((g) => !live.some((p) => B.mayTake(p, null, g.key, pages))).map((g) => ({ group: g.key, label: g.label,
     text: g.label + " is locked: " + UPLOAD_BOT.youtube + " hasn't confirmed she can get into a YouTube channel for it yet. Once she adds it in HQ (Accounts shows a green light), you can review these." }));
 }
 
@@ -721,12 +722,32 @@ export async function setChannelAccess(store, now, a) {
     return { replace: list };
   });
   if (access === "ok") await autoFix(store, now, out.id, pl, (i) => i.type === "lost_access" || i.type === "verify" || i.type === "no_channel", a.bot, a.bot + " confirmed access again");
+  /* 11 Dec 2026 (Luke: "i just schedled for herself journal make sure that laura see's the correct youtube channel and logs
+     her post there"): edits taken for this niche in the last CHECK_DAYS, still in HQ, whose take didn't wait for this
+     platform (no channel on HQ when they were taken) now wait for it too, so they reach this channel */
+  const backfilled = access === "ok" && pl === "youtube" ? await backfillChannel(store, now, out, pl).catch(() => []) : [];
   const acc = B.accessOf(out, pl);
   return { saved: true, page: out.id, name: out.name, platform: pl, channel: "@" + out[pl], access, ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { role: acc.role } : {}), ...(acc.device ? { device: acc.device } : {}),
+    ...(backfilled.length ? { now_waiting_for_this_channel: backfilled.length + " edit" + (backfilled.length === 1 ? "" : "s") + " already taken for " + out.name + " (TikTok/Instagram) now go to @" + out[pl] + " too: they come in upload_queue / HQ's push when due" } : {}),
     status: access === "ok" ? `${out.name}: @${out[pl]} confirmed. Its light in Accounts is green and its genres can be reviewed now.` : `${out.name}: @${out[pl]} marked lost. Its light is red, uploads to it stop, and Luke sees it.`,
     shown_on: "badscandal.com/hq, Social Farm › Accounts" };
 }
 export const NEEDS_CHANNEL_CODE = "needs-youtube";
+async function backfillChannel(store, now, page, pl) {
+  if (B.warmingOf(page).includes(pl)) return [];
+  const recs = (await held(store)).filter((r) => HELD.includes(r.state) && r.taken && r.taken.page === page.id && Array.isArray(r.taken.platforms) && !r.taken.platforms.includes(pl) &&
+    Number(r.taken.at) >= now - B.CHECK_DAYS * 86400000);
+  const out = [];
+  for (const r of recs) {
+    const done = await mutate(store, "post/" + r.name + ".json", null, (cur) => {
+      if (!cur || !HELD.includes(cur.state) || !cur.taken || cur.taken.page !== page.id || !Array.isArray(cur.taken.platforms) || cur.taken.platforms.includes(pl)) return { skip: true, value: false };
+      cur.taken.platforms = B.PLATFORMS.filter((x) => cur.taken.platforms.includes(x) || x === pl);
+      return { value: true };
+    }).catch(() => false);
+    if (done) { await B.addRowPlatform(store, r.name, r.taken.at, pl).catch(() => {}); out.push(r.name); }
+  }
+  return out;
+}
 
 /* ---------- 8 Dec 2026: the bots' round 2 (Laura, Kevin and Steve sent one list for Accounts; Luke: "here's some
    things from the bots to add") ----------

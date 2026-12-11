@@ -1681,7 +1681,16 @@
   function stylesOfPg(pg) { return pg && Array.isArray(pg.styles) && pg.styles.length ? pg.styles : pg && pg.family ? [pg.family] : []; }
   /* 11 Dec 2026 (Luke: "Herself Journal only"): HER edits (it.hers) go only to groups with Gets her photos & videos */
   function mayGet(pg, it) { return !(it && it.hers) || !!(pg && pg.herPhotos); }
-  function pagesForItem(p, it) { return pagesFor(p, it.family || bankKey(it)).filter(function (pg) { return mayGet(pg, it); }); }
+  /* 11 Dec 2026 (the niche lock, netlify/lib/banks.mjs mayTake): a type locked to niches is offered only to them */
+  function lockedOf(pg) { return pg && Array.isArray(pg.locked) ? pg.locked : []; }
+  function lockedAnywhere(pages, fam) { return (pages || []).some(function (x) { return x && !x.retired && lockedOf(x).indexOf(fam) >= 0; }); }
+  function mayTakeIn(pages, pg, it) {
+    var fam = it.family || bankKey(it);
+    if (!mayGet(pg, it)) return false;
+    if (it && it.hers) return true;
+    return !lockedAnywhere(pages, fam) || lockedOf(pg).indexOf(fam) >= 0;
+  }
+  function pagesForItem(p, it) { var all = (p && p.pages) || []; return pagesFor(p, it.family || bankKey(it)).filter(function (pg) { return mayTakeIn(all, pg, it); }); }
   function pagesFor(p, family) { return ((p && p.pages) || []).filter(function (pg) { return !!family && !pg.retired && stylesOfPg(pg).indexOf(family) >= 0; }); }
   /* "TikTok @a · YouTube @b", small under a group's name */
   function handlesLine(pg) { return PLATS.filter(function (x) { return pg && pg[x[0]]; }).map(function (x) { return x[1] + " @" + pg[x[0]]; }).join(" · "); }
@@ -1746,6 +1755,8 @@
       if (state.readyOk) h += '<p class="ednote edok2 acfor" role="status">' + esc(state.readyOk) + ' <button type="button" class="fm-text" data-farea="sched">Open the schedule ›</button></p>';
       if (state.upOk) h += '<p class="ednote edok2" role="status">' + esc(state.upOk) + "</p>";
       h += checksHtml(p.uploadChecks);
+      /* 11 Dec 2026 (the niche lock): a type nobody locked yet asks, per niche that has a TikTok and an Instagram for it */
+      if (b.id !== "unsorted" && !lockedAnywhere(p.pages, b.id)) (p.pages || []).forEach(function (x) { if (!x.retired) h += lockAskHtml(x, b.id); });
       if (p.hersLine && b.id === "stock") h += '<p class="ednote edwarn edhersline" role="status">' + esc(p.hersLine) + "</p>";
       var items = bankItems(p, b.id);
       /* 7 Dec 2026 (Make rework): the group's low-stock line is set right here (it was on each style in Styles).
@@ -1848,7 +1859,7 @@
   function schedAccounts(it) {
     var p = state.posts, kind = it.family || bankKey(it);
     return accountRows((p && p.pages) || [], state.farm, null, []).filter(function (r) {
-      return !!r.set && r.styles.indexOf(kind) >= 0 && mayGet(((p && p.pages) || []).filter(function (x) { return x.id === r.set; })[0], it) && !!r.farm && r.canSchedule && !r.neverFarm && BAD_ACC.indexOf(r.farm.status) < 0 && FARM_PL.indexOf(r.platform) >= 0;
+      return !!r.set && r.styles.indexOf(kind) >= 0 && mayTakeIn((p && p.pages) || [], ((p && p.pages) || []).filter(function (x) { return x.id === r.set; })[0], it) && !!r.farm && r.canSchedule && !r.neverFarm && BAD_ACC.indexOf(r.farm.status) < 0 && FARM_PL.indexOf(r.platform) >= 0;
     }).sort(function (a, b) { return FARM_PL.indexOf(a.platform) - FARM_PL.indexOf(b.platform) || a.i - b.i; });
   }
   /* the accounts ticked on a card: what the person ticked, else one per app (the picked record's, or the only one there is) */
@@ -3168,11 +3179,33 @@
     var mine = AV_PL.map(function (x) { return [x[0], rows.filter(function (r) { return r.set === n.id && r.platform === x[0]; })[0] || null]; });
     var have = mine.filter(function (m) { return m[1]; }).length;
     return '<section class="acniche' + (n.missing.length ? " acniche-miss" : "") + '" aria-label="' + esc("Niche: " + n.name) + '"><h3 class="acnichet"><b>' + esc(n.name) + '</b><small class="dmeta">' +
-      (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" + herRowHtml(n.page) +
+      (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" + herRowHtml(n.page) + lockRowHtml(n.page) +
       mine.map(function (m) { return m[1] ? accRowHtml(m[1], true) : missHtml(n, m[0]); }).join("") + "</section>";
   }
   /* 11 Dec 2026 (Luke: her photos & videos go to "Herself Journal only"): the niche's switch, Luke's login only (the
      server checks again). Shown on a niche that posts Female power (English); off until he turns it on. */
+  /* 11 Dec 2026 (Luke: "once an instagram account and tiktok account exist in one type of content it asks lock to these
+     accounts and that niche is locked in"): per type the niche posts, "Lock <type> to these accounts?" (it has a TikTok
+     and an Instagram), or "<type> is locked to these accounts" with Unlock. Buttons for Luke's login only. */
+  function lockAskHtml(pg, type) {
+    var m = me(), k = pg.id + "|" + type;
+    if (!m || !m.owner || (state.lockNo || {})[k] || lockedOf(pg).indexOf(type) >= 0 || !pg.tiktok || !pg.instagram || stylesOfPg(pg).indexOf(type) < 0) return "";
+    return '<div class="ednote aclock" role="group" aria-label="' + esc("Lock " + famWord(type)) + '"><p class="edq">Lock ' + esc(famWord(type)) + " to these accounts? <b>" + esc(setLine(pg)) + "</b></p>" +
+      '<p class="dmeta edsmall">' + esc(famWord(type)) + " then only ever goes to them (and to any other niche you lock it to).</p>" +
+      '<div class="edacts"><button type="button" class="edok" data-aclock="' + esc(k) + '|on"' + (state.fBusy === "aclock" ? " disabled" : "") + ">Yes, lock it</button>" +
+      '<button type="button" class="copybtn" data-aclockno="' + esc(k) + '">Not now</button></div></div>';
+  }
+  function lockRowHtml(pg) {
+    if (!pg) return "";
+    var m = me(), h = "";
+    stylesOfPg(pg).forEach(function (type) {
+      if (lockedOf(pg).indexOf(type) >= 0) {
+        h += '<div class="fmrow aclocked"><span><b>' + esc(famWord(type)) + '</b> <span class="fmpill s-ok">Locked to these accounts</span></span>' +
+          (m && m.owner ? '<button type="button" class="copybtn" data-aclock="' + esc(pg.id + "|" + type) + '|off"' + (state.fBusy === "aclock" ? " disabled" : "") + ">Unlock</button>" : "") + "</div>";
+      } else h += lockAskHtml(pg, type);
+    });
+    return h;
+  }
   function herRowHtml(pg) {
     if (!pg || stylesOfPg(pg).indexOf("stock") < 0) return "";
     var on = !!pg.herPhotos, m = me(), id = esc(pg.id);
@@ -5254,7 +5287,7 @@
     return { id: form.getAttribute("data-acsetform"), posts: posts, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null, runBy: rb ? String(rb.value || "").replace(/\s+/g, " ").trim() : undefined };   /* no box (8 Dec 2026): left out, the saved name stays */
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-acher],[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
+    var t = ev.target.closest && ev.target.closest("[data-acher],[data-aclock],[data-aclockno],[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
     /* Home's lines land on the right tab (the area or the account was opened by the handlers above) */
@@ -5309,6 +5342,12 @@
     if (t.hasAttribute("data-acaddx")) { state.addAcc = null; farmPatch(); return; }
     if (t.hasAttribute("data-acaddpl")) { if (state.addAcc) { state.addAcc.platform = g("data-acaddpl"); state.addAcc.sameAs = ""; state.addAcc.forSet = ""; state.addAcc.err = ""; } farmPatch(); return; }
     if (t.hasAttribute("data-alpl")) { state.alTab = g("data-alpl"); farmPatch(); return; }
+    if (t.hasAttribute("data-aclockno")) { (state.lockNo = state.lockNo || {})[g("data-aclockno")] = 1; if (state.sub === "post") drawMain(); else farmPatch(); return; }
+    if (t.hasAttribute("data-aclock")) {
+      var lv = g("data-aclock").split("|"), lon = lv[2] === "on";
+      acSend("pages/lock", { id: lv[0], type: lv[1], on: lon }, "aclock", lon ? "✓ Locked: " + famWord(lv[1]) + " only goes to these accounts now." : "✓ Unlocked: " + famWord(lv[1]) + " can go to every niche that posts it again.", function () { asking["posts"] = null; loadPosts(); });
+      return;
+    }
     if (t.hasAttribute("data-acher")) { var hv = g("data-acher").split("|"), hon = hv[1] === "on"; acSend("pages/herphotos", { id: hv[0], on: hon }, "acher", hon ? "✓ These accounts get her photos & videos now, mixed with the Female power (English) edits." : "✓ These accounts don't get her photos & videos any more.", function () { asking["posts"] = null; loadPosts(); }); return; }
     if (t.hasAttribute("data-actab")) { state.acTab = g("data-actab"); state.fErr = null; state.acRm = ""; farmPatch(); return; }
     if (t.hasAttribute("data-acpost")) {
@@ -5498,7 +5537,7 @@
     phonesHtml: phonesHtml, farmBodyHtml: farmBodyHtml, schedRowHtml: schedRowHtml, accountPageHtml: accountPageHtml, autoBtn: autoBtn,
     /* 8 Dec 2026 (Accounts v2), for tests/hq-accounts-v2-page.test.mjs */
     /* 8 Dec 2026 (Accounts v3), for tests/hq-accounts-v3-page.test.mjs */
-    schedAccounts: schedAccounts, herRowHtml: herRowHtml, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
+    schedAccounts: schedAccounts, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, herRowHtml: herRowHtml, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
     inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
     accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phoneLogHtml: phoneLogHtml, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
