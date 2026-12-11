@@ -2111,7 +2111,10 @@
       '<p class="dmeta">' + styleTag(it.presetName) + esc([takenFor(it), it.takenAt ? "sent " + dayWord(fDay(it.takenAt)) + " " + fTime(it.takenAt) + " (" + ago(it.takenAt) + ")" : "", it.by ? "by " + it.by : ""].filter(Boolean).join(" · ")) + "</p>" +
       goVid(it) + (goTimes(it) ? '<ul class="gotimes" aria-label="When it goes out">' + goTimes(it) + "</ul>" : "") +
       '<p class="dmeta edsmall goappr">' + esc([it.approvedBy ? (it.uploaded ? "Uploaded by " : "Approved by ") + it.approvedBy + (it.approvedAt ? " " + dayWord(fDay(it.approvedAt)) : "") : it.approvedAt ? "Approved " + dayWord(fDay(it.approvedAt)) : "", it.groupLabel ? it.groupLabel : ""].filter(Boolean).join(" · ")) + "</p>" +
-      '<ul class="golights" aria-label="Still to go out">' + lights.filter(function (x) { return x.state === "waiting" || x.state === "missing"; }).map(lightHtml).join("") + "</ul>" +
+      /* 11 Dec 2026 (Luke: "why is the top one red we need to give reasons for things"): the app that turned the card red
+         is listed first with its reason; it used to be left out (only waiting / missing apps were listed) */
+      '<ul class="golights" aria-label="Still to go out">' + lights.filter(function (x) { return x.state === "problem"; }).concat(lights.filter(function (x) { return x.state === "waiting" || x.state === "missing"; })).map(lightHtml).join("") + "</ul>" +
+      (bad && !issues.length && !lights.some(function (x) { return x.state === "problem"; }) ? '<p class="goissue" role="alert"><b>Something went wrong with this post.</b> HQ didn\'t get a reason: look in Phones for the account\'s last run.</p>' : "") +
       (lights.some(function (x) { return x.state === "posted"; }) ? '<p class="dmeta edsmall">Already out on ' + esc(lights.filter(function (x) { return x.state === "posted"; }).map(function (x) { return x.label; }).join(" and ")) + ".</p>" : "") +
       issues.map(function (i) { return '<p class="goissue" role="alert"><b>' + esc(i.by || "Laura") + ": " + esc(i.label) + "</b> " + esc(i.note || "") + (i.at ? ' <small class="dmeta">' + esc(dayWord(fDay(i.at)) + " " + fTime(i.at)) + "</small>" : "") + "</p>"; }).join("") +
       (green ? '<p class="gonext">All up. Laura completes it on her next check, then it moves to Posted.</p>' : "") +
