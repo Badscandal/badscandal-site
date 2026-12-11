@@ -23,6 +23,8 @@
       once a night the last 35 are read again). READ-ONLY towards Meta, like every read here. So switching
       the date range on /hq never waits for Meta. It runs last: nothing above waits for it.
    9. (5 Dec 2026, before the sweep) red fan-page edits: one message from HQ to Luke and Lilian (banks.mjs redAlerts).
+  9b. (11 Dec 2026, before the sweep) Laura's YouTube lights: a channel turned red or orange -> one desk message to
+      Laura and an item on Luke's list (laura-lights.mjs syncLauraLights).
   10. (8 Dec 2026, Pamba round 2) the iPhone farm's daily summary: one push per device from 09:00 Irish time
       (push.mjs farmDaily, the numbers from farm.mjs dailySummary; the same card is on HQ › Accounts › Farm).
    Logic: netlify/lib/push.mjs. No key or no device: it does nothing. */
@@ -42,6 +44,7 @@ import { dayView } from "../lib/day-index.mjs";
 import { warmMetaDays } from "../lib/meta-days.mjs";
 import { warmVisitDays } from "../lib/visit-days.mjs";
 import { redAlerts } from "../lib/banks.mjs";
+import { syncLauraLights } from "../lib/laura-lights.mjs";
 
 export default async () => {
   const now = Date.now();
@@ -73,6 +76,16 @@ export default async () => {
     else if (r.failed) console.error(`red edits: the message failed (${r.fresh} new red), tried again next hour`);
   } catch (e) {
     console.error("red edits check failed", e?.name || "Error");
+  }
+  /* 11 Dec 2026 (Luke: "a section in accounts for laura all the youtube accounts on file ... red light ... green light ...
+     orange light and a notification to be sent"): a YouTube channel whose light just turned red or orange -> ONE desk
+     message from HQ to Laura saying what to fix, and an item on Luke's list (netlify/lib/laura-lights.mjs). BEFORE the
+     sweep, so this run pushes it; green again closes both. */
+  try {
+    const r = await syncLauraLights(getStore({ name: "edits", consistency: "strong" }), store, now, (await desk()).roster || S.DEFAULT_ROSTER);
+    if (r.fresh.length || r.cleared.length) { console.log(`laura lights: ${r.fresh.length} turned red or orange, ${r.cleared.length} green again`); loaded = null; }
+  } catch (e) {
+    console.error("laura lights check failed", e?.name || "Error");
   }
   try {
     const s = await sweep(store, now, { desk, env });

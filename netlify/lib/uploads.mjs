@@ -1065,9 +1065,60 @@ export function farmToday(farmPosts, page, day) {
   }
   return Math.min(DAY_MAX, edits.size);
 }
+/* ---------- Laura · YouTube in Accounts (11 Dec 2026) ----------
+   Luke: "also make a section in accounts for laura all the youtube accounts on file anything she doesn't have access to
+   red light and anything she confirms green light any errors orange light and a notification to be sent".
+   One row per YouTube account on file (every live niche with a YouTube handle), plus a red row for a niche that posts on
+   TikTok or Instagram with no YouTube channel at all ("Not set yet" niches are left out: they post nothing yet).
+     green   Laura confirmed access (channel_access ok) for that same handle, and nothing is wrong
+     red     she said she lost access, a lost-access or code prompt is reported, she never confirmed it, or no channel
+     orange  an open problem she reported, her last upload there failed, or an upload is overdue (HQ's pushes, yt-release.mjs)
+   `fix` is what Laura has to do, in words (her desk message and upload_queue / my_day). Pure: the readers are below. */
+const LIGHT_ORDER = { red: 0, orange: 1, green: 2 };
+export function lauraChannels({ pages, uploads, issues, relItems, names = null, now }) {
+  const rows = [];
+  for (const p of (pages || []).filter((x) => x && !x.retired)) {
+    const niche = B.shownName(p, names) || p.name || "";
+    if (!p.youtube) {
+      if (B.isNotSet(p) || !(p.tiktok || p.instagram)) continue;
+      rows.push({ id: "none:" + p.id, page: p.id, niche, handle: "", light: "red", why: "no_channel", reason: "No YouTube channel yet",
+        fix: "Make a YouTube channel for " + niche + " (or ask Luke for its @handle), sign in, then channel_access with the @handle.", confirmedAt: 0, lastUploadAt: 0, waiting: 0 });
+      continue;
+    }
+    const acc = B.accessOf(p, "youtube");
+    const mine = (uploads || []).filter((u) => u && u.page === p.id && u.platform === "youtube").sort((a, b) => Number(b.at) - Number(a.at));
+    const lastUp = mine.find((u) => u.result === "uploaded");
+    const open = openIssues(issues || [], p.id, "youtube");
+    const rel = (relItems || []).filter((x) => x.page === p.id && !x.doneAt);
+    const waiting = rel.filter((x) => Number(x.releaseAt) <= now).length;
+    const info = R.pushInfo(relItems || [], uploads || [], p.id, now);
+    const row = { id: "youtube:" + low(p.youtube), page: p.id, niche, handle: p.youtube, confirmedAt: acc.at || 0, lastUploadAt: lastUp ? Number(lastUp.at) || 0 : 0, waiting };
+    const lost = open.find((i) => i.type === "lost_access" || i.type === "verify");
+    const h = "@" + p.youtube;
+    if (acc.state === "lost") Object.assign(row, { light: "red", why: "lost", reason: "Laura says she lost access", fix: "Sign in to " + h + " again, then channel_access ok." });
+    else if (lost) Object.assign(row, { light: "red", why: "lost", reason: lost.type === "verify" ? "Laura can't get in: a verify or code prompt" : "Laura says she lost access", fix: "Get back into " + h + " (" + (ISSUE_TYPES[lost.type] || {}).label + "), then channel_access ok." });
+    else if (acc.state !== "ok") Object.assign(row, { light: "red", why: "unconfirmed", reason: "Laura hasn't confirmed she can post here", fix: "Sign in to " + h + ", then channel_access ok." });
+    else if (open.length) Object.assign(row, { light: "orange", why: "issue", reason: "Laura reported a problem: " + open.map((i) => (ISSUE_TYPES[i.type] || { label: i.type }).label).join(", "), fix: "Sort out what you reported on " + h + "; it clears once Luke marks it fixed or your next upload there works." });
+    else if (mine[0] && mine[0].result === "failed") Object.assign(row, { light: "orange", why: "failed", reason: "Her last upload here failed", fix: "Your last upload to " + h + " failed: upload it again (upload_queue), then upload_done." });
+    else if (info.red || info.late) Object.assign(row, { light: "orange", why: "late", reason: waiting > 1 ? waiting + " uploads are waiting past their time" : "An upload is waiting past its time", fix: "HQ pushed you uploads for " + h + " that aren't done: upload_queue, upload them, then upload_done." });
+    else Object.assign(row, { light: "green", why: "ok", reason: "Laura confirmed she can post here", fix: "" });
+    rows.push(row);
+  }
+  rows.sort((a, b) => LIGHT_ORDER[a.light] - LIGHT_ORDER[b.light] || (a.niche < b.niche ? -1 : a.niche > b.niche ? 1 : 0));
+  const n = (l) => rows.filter((r) => r.light === l).length;
+  const counts = { green: n("green"), orange: n("orange"), red: n("red") };
+  return { rows, counts, line: counts.green + " green · " + counts.orange + " orange · " + counts.red + " red" };
+}
+export async function lauraChannelsRead(store, now) {
+  const [pages, uploads, issues, relItems, names] = await Promise.all([B.readPages(store), readUploads(store, monthsAround(now)), readIssues(store), R.readReleases(store), B.readHandleNames(store)]);
+  return lauraChannels({ pages, uploads, issues, relItems, names, now });
+}
+/* for Laura's connector (upload_queue, my_day): her red and orange channels, the fix in words, worst first */
+export const channelsToFix = (v) => v.rows.filter((r) => r.light !== "green").map((r) => ({ light: r.light, channel: r.handle ? "@" + r.handle : "none yet", niche: r.niche, why: r.reason, fix: r.fix, ...(r.waiting ? { uploads_waiting: r.waiting } : {}) }));
+
 export async function youtubeView(store, now) {
-  const [pages, farmPosts, uploads, log, health, notes, checksDoc, recs, relItems] = await Promise.all([B.readPages(store), readFarmPosts(store), readUploads(store, monthsAround(now)),
-    LA.readLog(store), LA.readHealth(store), LA.readNotes(store), store.get(CHECKS_KEY, { type: "json" }).catch(() => null), held(store).catch(() => []), R.readReleases(store)]);
+  const [pages, farmPosts, uploads, log, health, notes, checksDoc, recs, relItems, issues, hnames] = await Promise.all([B.readPages(store), readFarmPosts(store), readUploads(store, monthsAround(now)),
+    LA.readLog(store), LA.readHealth(store), LA.readNotes(store), store.get(CHECKS_KEY, { type: "json" }).catch(() => null), held(store).catch(() => []), R.readReleases(store), readIssues(store).catch(() => []), B.readHandleNames(store).catch(() => null)]);
   const titles = Object.fromEntries(SONGS.map((x) => [x.slug, x.title])), byName = Object.fromEntries(recs.map((r) => [r.name, r]));
   const live = pages.filter((p) => !p.retired);
   const times = (checksDoc && Array.isArray(checksDoc.youtube) ? checksDoc.youtube : []).map(Number).filter(Number.isFinite);
@@ -1086,6 +1137,8 @@ export async function youtubeView(store, now) {
     return { ...r, yt: { ...r.yt, release: t, text: x.redAt ? "Red: Laura hasn't uploaded it after two pushes from HQ" : sent ? "HQ sent it to Laura at " + hm(sent) : "HQ sends it to Laura at " + hm(t) + (ieDay(t) === r.day ? "" : " on " + dayWords(ieDay(t))) } };
   };
   return { now, lastCheck, checksToday: times.filter((t) => ieDay(t) === today).length, pushWindow: R.OPEN + " to " + R.CLOSE, pushGapMinutes: R.GAP_MS / 60000, max: DAY_MAX,
+    /* 11 Dec 2026: Accounts' "Laura · YouTube" section */
+    laura: lauraChannels({ pages, uploads, issues, relItems, names: hnames, now }),
     channels, rows: youtubeRows({ pages, farmPosts, uploads, now }).map(relText).map((r) => (byName[r.edit] ? { ...r, label: editLabel(byName[r.edit], titles) } : r)),
     notes: notes.filter((n) => n.day >= from).sort((a, b) => b.at - a.at).slice(0, 200).map((n) => { const p = live.find((x) => x.id === n.page); return { ...n, account: p && p.youtube ? ytAcc(p) : "", pageName: p ? p.name : "" }; }),
     activity: lauraActivity(log, pages, now) };
@@ -1119,7 +1172,14 @@ export function sampleYoutube(now) {
     { id: "ns1", day: ieDay(now - 19 * H), page: "pgsample01", edit: "sample-edit-0", note: "Uploaded Touch Me · The Notebook to @example_page at " + hm(now - 19 * H) + ", public now. Instagram had it up first.", by: "Laura", at: now - 19 * H + 120000, account: A, pageName: "Sample Fan Page" },
     { id: "ns2", day: ieDay(now - 49 * H), page: "pgsample01", edit: "sample-edit-9", note: "Uploaded the second Touch Me edit to @example_page at " + hm(now - 49 * H) + ".", by: "Laura", at: now - 49 * H + 120000, account: A, pageName: "Sample Fan Page" },
   ];
-  return { sample: true, now, lastCheck: now - 35 * 60000, checksToday: 2, pushWindow: R.OPEN + " to " + R.CLOSE, pushGapMinutes: R.GAP_MS / 60000, max: DAY_MAX,
+  /* 11 Dec 2026: Laura · YouTube, made up (one of each light) */
+  const laura = lauraChannels({ now, uploads: [{ page: "pgsample01", platform: "youtube", result: "uploaded", at: now - 19 * H }, { page: "pgsample04", platform: "youtube", result: "failed", at: now - 5 * H }], issues: [], relItems: [],
+    pages: [{ id: "pgsample01", name: "Sample Fan Page", tiktok: "example_page", youtube: "example_page", access: { youtube: { state: "ok", handle: "example_page", by: "Laura", at: now - 30 * H } } },
+      { id: "pgsample04", name: "Sample Bad Girl Page", tiktok: "example_page_three", youtube: "example_page_three", access: { youtube: { state: "ok", handle: "example_page_three", by: "Laura", at: now - 50 * H } } },
+      { id: "pgsample05", name: "Sample BR Page", tiktok: "example_page_four", youtube: "example_page_four", access: { youtube: { state: "lost", handle: "example_page_four", by: "Laura", at: now - 30 * H } } },
+      { id: "pgsample06", name: "Sample New Page", tiktok: "example_page_five", youtube: "example_page_five" },
+      { id: "pgsample07", name: "Sample Quiet Page", instagram: "example_page_six" }] });
+  return { sample: true, now, lastCheck: now - 35 * 60000, checksToday: 2, laura, pushWindow: R.OPEN + " to " + R.CLOSE, pushGapMinutes: R.GAP_MS / 60000, max: DAY_MAX,
     channels: [
       ch("y1", "pgsample01", "example_page", { tone: "ok", state: "on", text: "Laura is on it", at: now - 35 * 60000 }, h1, ieDay(now - 19 * H) === today ? 1 : 0),
       ch("y4", "pgsample04", "example_page_three", { tone: "warn", state: "late", text: "Laura hasn't answered HQ's push from " + hm(now - 45 * 60000), at: now - 45 * 60000 }, h4, 0),

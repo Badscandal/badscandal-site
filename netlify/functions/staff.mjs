@@ -189,7 +189,9 @@ async function mcp(req, context) {
     if (own && String(args.bot || "").trim().toLowerCase().replace(/\s*\(.*$/, "") !== own.toLowerCase()) throw new S.StaffError(`This connector address is ${own}'s (badscandal.com/mcp/${own.toLowerCase()}): call with bot "${own}", or use your own address. Nothing was done.`, "not_allowed");
     const out = await callTool(tool, args, ctx);
     /* 8 Dec 2026: Laura's upload_done / post_complete put a notification on the desk (laura.mjs addNews): pushed now */
-    if ((tool.name === "send_message" && asksLuke(out)) || tool.name === "spotify_upcoming" || ((tool.name === "upload_done" || tool.name === "post_complete") && out && out.notify)) await pushAfter(context, st, now);
+    if ((tool.name === "send_message" && asksLuke(out)) || tool.name === "spotify_upcoming" || ((tool.name === "upload_done" || tool.name === "post_complete") && out && out.notify)
+      /* 11 Dec 2026: one of Laura's YouTube channels just turned red or orange, or green again (laura-lights.mjs) */
+      || (out && out._lights && (out._lights.fresh.length || out._lights.cleared.length))) await pushAfter(context, st, now);
     return out;
   };
   const out = await handle(msg, headers, { tools, instructions, call });

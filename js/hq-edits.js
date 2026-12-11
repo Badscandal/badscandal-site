@@ -3479,7 +3479,30 @@
     if (su && su.error) h += '<p class="ednote edwarn">' + esc(su.error) + "</p>";
     if (!rows.length) h += '<div class="wscard"><p>' + (su ? "No account yet. Add your first TikTok, Instagram or YouTube account." : "Loading the accounts…") + "</p></div>";
     else h += '<div class="aclist">' + (state.addAcc ? "" : '<p class="achdr" aria-hidden="true"><span>Account</span><span>Status</span><span>Run by</span><span>Next</span></p>') + (tab === "all" ? nichesHtml(rows, su && !su.error ? su.pages : []) : shown.map(accRowHtml).join("")) + "</div>";
+    if (!state.addAcc && (tab === "all" || tab === "youtube")) h += lauraHtml(f);
     return h + videosHtml(f) + '<p class="ednote edsmall">YouTube stays with Laura. The farm never runs @badscandal or @badscandalfanedits.</p>';
+  }
+  /* 11 Dec 2026 (Luke: "make a section in accounts for laura all the youtube accounts on file anything she doesn't have
+     access to red light and anything she confirms green light any errors orange light"): one row per YouTube account on
+     file, red first. The lights are worked out on the server (netlify/lib/uploads.mjs lauraChannels); a light that turns
+     red or orange notifies Luke and Laura once (netlify/lib/laura-lights.mjs). Read only: nothing here writes. */
+  var LIGHT_PILL = { red: ["s-bad", "Red"], orange: ["s-warn", "Orange"], green: ["s-ok", "Green"] };
+  function lauraHtml(f) {
+    var v = f && f.youtube && f.youtube.laura;
+    if (!v || !v.rows) return "";
+    var h = '<section class="wscard lauraYt" aria-label="Laura · YouTube"><h2 class="t-lbl">Laura · YouTube</h2>';
+    if (!v.rows.length) return h + '<p class="dmeta">No YouTube account on file yet.</p></section>';
+    h += '<p class="lyline"><b>' + esc(v.line) + "</b></p><ul class=\"lylist\">";
+    h += v.rows.map(function (r) {
+      var pill = LIGHT_PILL[r.light] || LIGHT_PILL.red, bits = [];
+      if (r.confirmedAt) bits.push("Confirmed " + dayWord(fDay(r.confirmedAt)));
+      else if (r.handle) bits.push("Never confirmed");
+      if (r.lastUploadAt) bits.push("Last upload " + dayWord(fDay(r.lastUploadAt)));
+      if (r.waiting) bits.push(r.waiting + (r.waiting === 1 ? " upload waiting" : " uploads waiting"));
+      return '<li class="lyrow ly-' + esc(r.light) + '"><span class="fmpill ' + pill[0] + '">' + pill[1] + '</span><div class="lytext"><p><b>' + (r.handle ? "@" + esc(r.handle) : "No channel") + "</b> · " + esc(r.niche) + '</p><p class="lywhy">' + esc(r.reason) + "</p>" +
+        (bits.length ? '<p class="dmeta">' + esc(bits.join(" · ")) + "</p>" : "") + "</div></li>";
+    }).join("");
+    return h + '</ul><p class="dmeta edsmall">Red or orange tells you and Laura once; it goes green when Laura confirms she can post there.</p></section>';
   }
   /* ---- one account's page: header and the things done on the phone, then Overview · Schedule · Activity · Settings ---- */
   function accTabsHtml(tabs, cur) {
@@ -5833,7 +5856,7 @@
     schedAccounts: schedAccounts, paceOf: paceOf, paceWords: paceWords, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, herRowHtml: herRowHtml, hsHtml: hsHtml, hsSend: hsSend, hsBoxHtml: hsBoxHtml, pickStep: pickStep, pickHtml: pickHtml, pickAskHtml: pickAskHtml, pickTick: pickTick, pickSend: pickSend, fpDone: fpDone, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
     inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
-    accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phoneLogHtml: phoneLogHtml, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
+    accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phoneLogHtml: phoneLogHtml, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, lauraHtml: lauraHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
     /* 8 Dec 2026 (Pamba round 2), for tests/edits-farm-pamba2-page.test.mjs */
     schedHtml: schedHtml, profileHtml: profileHtml, storyHtml: storyHtml, followHtml: followHtml, videosHtml: videosHtml, videosOf: videosOf, outlierOf: outlierOf, dailyHtml: dailyHtml, activityHtml: activityHtml, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,
     /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */
