@@ -105,7 +105,7 @@ test("connector: no key, no entry; the key rides in the header only; browsers an
   assert.equal(init.headers.get("content-type"), "application/json; charset=utf-8"); assert.equal(init.headers.get("mcp-session-id"), null);
   const hello = (await init.json()).result;
   assert.equal(hello.protocolVersion, "2025-06-18");
-  assert.equal(hello.serverInfo.version, "1.31.0"); /* 10 Dec 2026: HQ pushes Laura each video (Desk push kind upload) */ /* 9 Dec 2026: log_youtube_stats */ /* 8 Dec 2026: youtube_health, schedule_note, upload_take gone */ /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */ /* 29 Nov 2026 (Songs): mark_released; it was 1.24.0 */ /* 29 Nov 2026 (Home): fans out of the connector, Needs you items are questions or notifications */
+  assert.equal(hello.serverInfo.version, "1.32.0"); /* 11 Dec 2026: the YouTube push goes out as soon as both apps are up, 10 minutes apart */ /* 10 Dec 2026: HQ pushes Laura each video (Desk push kind upload) */ /* 9 Dec 2026: log_youtube_stats */ /* 8 Dec 2026: youtube_health, schedule_note, upload_take gone */ /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */ /* 29 Nov 2026 (Songs): mark_released; it was 1.24.0 */ /* 29 Nov 2026 (Home): fans out of the connector, Needs you items are questions or notifications */
 });
 
 test("connector: a bot's whole day, end to end (the sheet isn't connected in this test, and that is said, not hidden)", async () => {

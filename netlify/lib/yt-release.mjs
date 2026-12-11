@@ -3,7 +3,9 @@
    ready to upload.
 
    - An edit is ready for YouTube when every other app it goes to shows it posted (uploads.mjs youtubeTurn). HQ then gives
-     it a release time: about RELEASE_DELAY after it became ready, give or take JITTER (random).
+     it a release time: the minute it became ready (11 Dec 2026, Luke: ping her as soon as both are up, so she uploads
+     straight away). A time already past is brought forward to now, then the gap is applied, so a backlog doesn't all
+     go out together.
    - At least GAP between any two releases, across every channel (a Short already uploaded counts too). Only between OPEN and CLOSE Irish time (Europe/Dublin):
      anything outside rolls to the next morning at a random minute (OPEN .. OPEN + 59 min). At most DAY_MAX a day on one
      channel (uploads.mjs DAY_MAX): a fourth rolls to the next morning too.
@@ -22,9 +24,9 @@ import { mutate } from "./staff.mjs";
 
 export const RELEASES_KEY = "banks/ytreleases.json";
 const MIN = 60000;
-export const RELEASE_DELAY_MS = 30 * MIN; /* 10 Dec 2026 evening (Luke: "lets have hq wait 30 mins"): was 60 */
-export const JITTER_MS = 10 * MIN; /* was 15, so a release lands 20 to 40 minutes after it is ready */
-export const GAP_MS = 30 * MIN; /* was 35: the gap matches the wait, so two ready at once still don't stack */
+export const RELEASE_DELAY_MS = 0; /* 11 Dec 2026 (Luke: ping her straight away): was 30, and before that 60 */
+export const JITTER_MS = 0; /* 11 Dec 2026: was 10. The release is the minute both apps are confirmed */
+export const GAP_MS = 10 * MIN; /* 11 Dec 2026: was 30, so two that finish together don't pile up */
 export const RETRY_MS = 30 * MIN;
 export const OPEN = "08:00", CLOSE = "23:30";
 export const DAY_MAX = 3;
@@ -55,10 +57,15 @@ export function nextMorning(ms, rand = Math.random) {
 
 /* the release time for one edit that became ready at readyAt.
    taken: every other release time already planned (all channels). channel: the times already planned or uploaded on
-   this edit's channel (for its DAY_MAX). Pure: rand is passed in. */
-export function releaseAt({ readyAt, rand = Math.random, taken = [], channel = [], dayMax = DAY_MAX }) {
-  const jitter = Math.round((rand() * 2 - 1) * JITTER_MS);
-  let t = Math.round((readyAt + RELEASE_DELAY_MS + jitter) / MIN) * MIN;
+   this edit's channel (for its DAY_MAX). now: a ready time already past is brought up to this minute before the gap,
+   so several ready together are spaced from now and only the first is due on this run. Pure: rand is passed in. */
+export function releaseAt({ readyAt, now, rand = Math.random, taken = [], channel = [], dayMax = DAY_MAX }) {
+  const jitter = JITTER_MS ? Math.round((rand() * 2 - 1) * JITTER_MS) : 0;
+  let t = Math.floor((readyAt + RELEASE_DELAY_MS + jitter) / MIN) * MIN;
+  if (Number.isFinite(now)) {
+    const earliest = Math.floor(now / MIN) * MIN;
+    if (t < earliest) t = earliest;
+  }
   const others = taken.map(Number).filter(Number.isFinite);
   const mine = channel.map(Number).filter(Number.isFinite);
   for (let i = 0; i < 400; i++) {

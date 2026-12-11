@@ -417,7 +417,7 @@ test("the readers say it the same way: push, /api/hq/push/waiting, needs_you, my
 });
 
 test("connector 1.24.0: no fans in the instagram tool, log_growth, read_growth, the guide or any description", async () => {
-  assert.equal(SERVER.version, "1.31.0"); /* 10 Dec 2026: HQ pushes Laura each video (Desk push kind upload) */ /* 9 Dec 2026: log_youtube_stats */ /* 8 Dec 2026: youtube_health, schedule_note, upload_take gone */ /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */ /* 29 Nov 2026 (Songs): mark_released and the released state moved it from 1.24.0 */
+  assert.equal(SERVER.version, "1.32.0"); /* 11 Dec 2026: the YouTube push goes out as soon as both apps are up, 10 minutes apart */ /* 10 Dec 2026: HQ pushes Laura each video (Desk push kind upload) */ /* 9 Dec 2026: log_youtube_stats */ /* 8 Dec 2026: youtube_health, schedule_note, upload_take gone */ /* 5 Dec 2026 (style banks): posting_check and post_seen moved it from 1.25.0 */ /* 29 Nov 2026 (Songs): mark_released and the released state moved it from 1.24.0 */
   const d = memoryDesk();
   const ig = memStore();
   ig.m.set("key.json", JSON.stringify({ token: "IGAAnotarealkey" + "x".repeat(40), username: "ouraccount", route: "fb" }));

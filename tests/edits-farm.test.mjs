@@ -362,8 +362,7 @@ test("Laura: a farm-posted edit carries the farm's caption and links, and YouTub
     if (it.platform === "tiktok") Object.assign(it, { status: "posted", ranAt: NOW + 5 * MIN, postUrl: "https://www.tiktok.com/@example/video/1" });
   }
   await store.setJSON(F.POSTS, doc);
-  /* 10 Dec 2026 (HQ pushes Laura): while Instagram doesn't have it up, HQ doesn't release it (it was listed as "wait");
-     once both are up HQ's job gives it a release time about 30 minutes later, and from then it is in her list */
+  /* 11 Dec 2026: while Instagram doesn't have it up, HQ doesn't release it; once both are up the same run releases it */
   const group = async (at) => (await U.uploadQueue(store, at, { bot: "Laura", secret: "made-up-admin-key-for-tests" })).groups.find((x) => x.page === PAGE.id);
   const tick = (at) => U.releaseTick(store, memoryDesk(), at, { rand: () => 0.5 });
   assert.equal((await tick(NOW + H)).planned, 0, "Instagram isn't up: nothing planned");
@@ -371,8 +370,7 @@ test("Laura: a farm-posted edit carries the farm's caption and links, and YouTub
   for (const it of doc.items) if (it.platform === "instagram") Object.assign(it, { status: "posted", ranAt: NOW + 15 * MIN });
   await store.setJSON(F.POSTS, doc);
   assert.equal((await tick(NOW + H)).planned, 1);
-  assert.deepEqual((await group(NOW + H + 10 * MIN)).waiting_for_you, [], "not before its release time"); /* 10 Dec 2026 evening: the release is 30 minutes after it was noticed, so 10 minutes on is still early */
-  const w = (await group(NOW + 2 * H)).waiting_for_you[0];
+  const w = (await group(NOW + H)).waiting_for_you[0];
   assert.equal(w.farm.tiktok.state, "posted");
   assert.equal(w.farm.tiktok.link, "https://www.tiktok.com/@example/video/1");
   assert.equal(w.caption_used, "Some goodbyes end you. #movieedits #badscandal");

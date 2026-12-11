@@ -150,6 +150,7 @@ import * as B from "../lib/banks.mjs";
 import * as D from "../lib/downloads.mjs";
 import * as M from "../lib/machine.mjs";
 import * as F from "../lib/farm.mjs";
+import { runRelease } from "./ytrelease.mjs";
 import * as AC from "../lib/accounts.mjs"; /* 8 Dec 2026 (Accounts v2): an account, not a group, is what a person adds and changes */
 import * as I from "../lib/ideas.mjs";
 import * as U from "../lib/uploads.mjs";
@@ -294,6 +295,18 @@ async function route(req, ctx) {
       const out = await F.sync(store(), body, now);
       /* 11 Dec 2026: once, the farm's warming-only niches become "Not set yet" (accounts.mjs notSetOnce); never fails the sync */
       await AC.notSetOnce(store(), now).catch(() => console.log("notset fix: couldn't run, tries again at the next sync"));
+      /* 11 Dec 2026 (Luke: ping Laura as soon as both apps are up): this sync just confirmed TikTok or Instagram,
+         so her Desk push goes out in this same request, after the phone has its answer. Deploy previews stay quiet.
+         The every-minute job still covers the 10-minute gap, the 08:00 window, a re-push and a red note. */
+      const ping = out.youtubePing === true;
+      if (Object.prototype.hasOwnProperty.call(out, "youtubePing")) delete out.youtubePing;
+      if (ping && prod && ctx.after) {
+        const editsStore = store();
+        const p = runRelease(editsStore, getStore({ name: "staff", consistency: "strong" }), now, ctx.fetch || fetch).catch((e) => {
+          console.error("yt release failed", e && e.name ? e.name : "Error");
+        });
+        try { ctx.after(p); } catch {}
+      }
       return json(200, newAccounts ? { ...out, newAccounts } : out);
     }
     if (sub === "farm/shot") {

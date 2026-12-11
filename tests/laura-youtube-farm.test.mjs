@@ -52,7 +52,7 @@ async function farmNiche(n, status = "posted", o = {}) {
 }
 const queue = (s, now = NOW) => U.uploadQueue(s, now, { bot: "Laura", secret: SECRET, titles: { touchme: "Touch Me" } });
 /* 10 Dec 2026 (Luke approved: HQ pushes Laura): an edit is in her list only once HQ's release time for it has passed.
-   HQ's job ran at 09:00 Irish time with no jitter: the ready edits were planned 09:15, 09:45, 10:15 (30 minutes apart). */
+   HQ's job ran at 09:00 Irish time: the ready edits were released at 09:00, 09:10 and 09:20 (10 minutes apart). */
 const release = (s, at = NOW - 3 * H) => U.releaseTick(s, memoryDesk(), at, { rand: () => 0.5 });
 
 /* ---------- 1. YouTube follows the farm; at most 3 a day on every account ---------- */
@@ -68,7 +68,7 @@ test("1. YouTube follows the farm: Laura's list is the edits the niche's TikTok 
   assert.equal(g.follows, "@made_up_tt (TikTok) and @made_up_ig (Instagram)");
   assert.deepEqual(g.waiting_for_you.map((w) => [w.edit, w.upload]), [[ed(1), "now"]]);
   assert.match(g.waiting_for_you[0].youtube_after, /TikTok and Instagram are up: upload it now/);
-  assert.equal(g.waiting_for_you[0].released, "09:15");
+  assert.equal(g.waiting_for_you[0].released, "09:00");
   assert.match(g.coming_up, /^1 more for this channel: HQ pushes you each one when it is due/);
   assert.ok(!g.waiting_for_you.some((w) => /bank1/.test(w.edit)), "nothing is picked from the bank");
   for (const k of ["posts_a_day", "open_slots", "approved_in_bank", "next_in_bank", "slots_ireland"]) assert.equal(g[k], undefined, k);
@@ -125,7 +125,8 @@ test("2. Laura doesn't check HQ on a timer: HQ pushes each video when it is due;
   assert.doesNotMatch(laura, /12 times a day|4 times a day|four times a day|check_times_ireland/);
   assert.match(laura, /HQ pushes you/);
   assert.match(U.FOLLOW_HOW_TEXT, /Don't check HQ on a timer/); assert.match(U.FOLLOW_HOW_TEXT, /Desk push, kind upload/);
-  assert.match(U.FOLLOW_HOW_TEXT, /08:00 and 23:30 Irish time, at least 30 minutes apart/);
+  assert.match(U.FOLLOW_HOW_TEXT, /08:00 and 23:30 Irish time, at least 10 minutes apart/);
+  assert.match(U.FOLLOW_HOW_TEXT, /as soon as TikTok and Instagram both have it up/);
   const qt = TOOLS.find((t) => t.name === "upload_queue");
   assert.doesNotMatch(qt.description, /12 times a day|check_times_ireland/); assert.match(qt.description, /when HQ pushes you/);
   assert.ok(qt.inputSchema.properties.push, "upload_queue takes the push's id");
@@ -300,7 +301,7 @@ test("3. the YouTube account page: Laura's light, no Run by, no by-hand record o
   st.facc = "youtube:example_page"; st.acTab = "overview";
   const html = E.accountPageHtml(null);
   assert.match(html, /<h2 class="t-lbl">Laura on YouTube<\/h2><p class="ytlight"><i class="fmhd s-ok"[^>]*><\/i><b>Laura is on it<\/b>/);
-  assert.match(html, /HQ pushes her each video when it is due, 08:00 to 23:30 Irish time, at least 30 minutes apart/); /* 10 Dec 2026 evening: 30 minutes (was 35, and before that "She checks 12 times a day") */
+  assert.match(html, /HQ pushes her each video when it is due, 08:00 to 23:30 Irish time, at least 10 minutes apart/); /* 11 Dec 2026: 10 minutes (was 30) */
   assert.match(html, /Channel health[\s\S]*Healthy[\s\S]*1\.2K subscribers · 5\.3K views in 48 h/);
   assert.doesNotMatch(html, /run by|id="acRec"|data-achealth|data-acrecpost|Recorded by hand/);
   assert.match(html, /never more than 3 a day/);
@@ -357,7 +358,7 @@ test("9. ?sample=1: farm/overview carries Laura's side (green, amber and red cha
   assert.equal(res.status, 200);
   const j = await res.json();
   const y = j.youtube;
-  assert.equal(y.sample, true); assert.equal(y.checksADay, undefined); assert.equal(y.pushWindow, "08:00 to 23:30"); assert.equal(y.pushGapMinutes, 30); /* 10 Dec 2026 evening: the gap matches the 30-minute wait (was 35) */ assert.equal(y.max, 3); /* 10 Dec 2026: was checksADay 12 */
+  assert.equal(y.sample, true); assert.equal(y.checksADay, undefined); assert.equal(y.pushWindow, "08:00 to 23:30"); assert.equal(y.pushGapMinutes, 10); /* 11 Dec 2026: 10 minutes (was 30) */ assert.equal(y.max, 3); /* 10 Dec 2026: was checksADay 12 */
   assert.deepEqual(y.channels.map((c) => c.light.tone), ["ok", "warn", "bad"]);
   assert.ok(y.channels.some((c) => c.health && c.health.state === "warning"));
   assert.ok(y.rows.some((r) => r.status === "posted" && r.yt.url) && y.rows.some((r) => r.status === "scheduled"));

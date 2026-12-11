@@ -501,8 +501,18 @@ export async function sync(store, body, now) {
     if (aged.length) await keepHistory(store, id, aged).catch(() => {});
   }
 
-  /* 3. HQ's post items: the farm's status, time and link (a person's cancel wins), then posted / verified / stats */
+  /* 3. HQ's post items: the farm's status, time and link (a person's cancel wins), then posted / verified / stats.
+     youtubePing: this sync is the first time a TikTok or Instagram item shows posted or verified, so Laura's Desk
+     push can go out in the same request (11 Dec 2026). A later sync of the same post does not ping again. */
   const toMark = [];
+  let youtubePing = false;
+  const noteReady = (it, before) => {
+    const pl = it.platform || String(it.account || "").split(":")[0];
+    if (pl !== "tiktok" && pl !== "instagram") return;
+    const up = it.status === "posted" || it.status === "verified";
+    const was = before === "posted" || before === "verified";
+    if (up && !was) youtubePing = true;
+  };
   const postSched = sched.filter((s) => s.kind === "post");
   if (postSched.length || postUps.length) {
     await mutate(store, POSTS, { items: [] }, (doc) => {
@@ -511,15 +521,18 @@ export async function sync(store, body, now) {
         const it = items.find((x) => x.id === s.id);
         if (!it || it.status === "cancelled") continue;
         if (it.status === "needs_caption") continue; /* not handed out yet: an old report */
+        const before = it.status;
         if (it.status !== s.status) { it.status = s.status; it.updatedAt = now; }
         /* HQ picked the time; the farm may only be later (a busy phone): that real time is kept beside it */
         if (s.status !== "scheduled" && s.at !== it.at) it.ranAt = s.at;
         if (s.note) it.note = s.note;
         if (s.postUrl) it.postUrl = s.postUrl;
+        noteReady(it, before);
       }
       for (const u of postUps) {
         const it = items.find((x) => x.id === u.item);
         if (!it || it.status === "cancelled") continue;
+        const before = it.status;
         const postedAt = ms(u.postedAt, now);
         if (postedAt) it.postedAt = postedAt;
         const url = str(u.url, 300); if (/^https:\/\/(www\.)?(tiktok|instagram)\.com\//.test(url)) it.postUrl = url;
@@ -532,6 +545,7 @@ export async function sync(store, body, now) {
         const stats = cleanStats(u.stats, now);
         if (stats) it.stats = stats;
         it.updatedAt = now;
+        noteReady(it, before);
         if ((it.status === "posted" || it.status === "verified") && !it.marked) { it.marked = true; toMark.push(it); }
       }
       return { replace: { items } };
@@ -585,7 +599,7 @@ export async function sync(store, body, now) {
     posts.push({ item: it.id, kind: "story", account: it.account, edit: it.name, at: it.at, caption: it.caption || "",
       file: { name: it.name, size: it.size, sha256: it.sha256, parts: it.chunks, type: it.type } });
   }
-  return { ok: true, now, pollMs: 60000, settings: settingsOut(all.settings, all.state), commands: all.commands, posts };
+  return { ok: true, now, pollMs: 60000, settings: settingsOut(all.settings, all.state), commands: all.commands, posts, ...(youtubePing ? { youtubePing: true } : {}) };
 }
 function settingsOut(s, state) {
   return { timezone: s.timezone, windows: s.windows, accounts: s.accounts.filter((a) => a.enabled && !blocked(a.id)).map((a) => {

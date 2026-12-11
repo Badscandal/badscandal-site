@@ -365,7 +365,7 @@ async function goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, iss
 const labelOf = (f) => [f.song, f.film].filter(Boolean).join(" · ") || f.edit;
 export const editLabel = (rec, titles = {}) => labelOf({ edit: rec.name, song: titles[rec.song] || rec.song || "", film: filmWords(rec.film || "") });
 const FOLLOW_HOW = "You oversee YouTube for every niche: a niche is three accounts, its TikTok and Instagram posted by the iPhone farm and its YouTube channel posted by you. " +
-  "Don't check HQ on a timer and don't keep a browser open on HQ: HQ pushes you (Desk push, kind upload) when one video is due, about 30 minutes after TikTok and Instagram have it up, between 08:00 and 23:30 Irish time, at least 30 minutes apart across every channel. When a push comes, call upload_queue once: waiting_for_you lists only what is due now. YouTube follows the farm: each niche's channel posts exactly the edits its TikTok and Instagram post, after them. There is no posts a day and nothing to take from a bank. " +
+  "Don't check HQ on a timer and don't keep a browser open on HQ: HQ pushes you (Desk push, kind upload) when one video is due, as soon as TikTok and Instagram both have it up, between 08:00 and 23:30 Irish time, at least 10 minutes apart across every channel. When a push comes, call upload_queue once: waiting_for_you lists only what is due now. YouTube follows the farm: each niche's channel posts exactly the edits its TikTok and Instagram post, after them. There is no posts a day and nothing to take from a bank. " +
   "Never more than " + DAY_MAX + " uploads a day on one channel (today.left says how many are left; HQ refuses a fourth). " +
   "For each edit in waiting_for_you: upload says now (or tomorrow). now: open its download link in your browser (it saves the video), upload it in YouTube Studio to that niche's channel as a Short, public now, with a title and description from caption_used (title from its first line, under 100 characters, #shorts in the description; your own words for YouTube, in its language), then upload_done with result uploaded and the Short's link, and right after it schedule_note for today with the niche, the edit and one line (\"Uploaded <song> to @channel at 14:05, public now\"). tomorrow: the channel has its " + DAY_MAX + " for today: schedule it in Studio for tomorrow and give goes_live. " +
   "Do it within 30 minutes of the push: with no upload_done by then HQ pushes once more, and 30 minutes after that the edit turns red and Luke is told. Couldn't upload: upload_done result failed with what happened; HQ pushes it to you again later (a second failure turns it red). " +
@@ -439,7 +439,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     }).catch(() => {});
   }
   const pushId = String(push == null ? "" : push).trim().slice(0, 40), answered = pushId ? relItems.find((x) => x.id === pushId) : null;
-  const answer = { today, now_ireland: ieStamp(now), platform: pl, ...(pushId ? { push: answered ? (answered.doneAt ? "That push is settled already." : "Got it: push " + pushId + " answered.") : "HQ has no push called " + pushId + ": the list below is what is due now." } : {}), pushes: "HQ pushes you each video when it is due (08:00 to 23:30 Irish time, at least 30 minutes apart). Don't check HQ on a timer.", max_a_day: DAY_MAX, groups, warming: skipped, needs_channel: needs,
+  const answer = { today, now_ireland: ieStamp(now), platform: pl, ...(pushId ? { push: answered ? (answered.doneAt ? "That push is settled already." : "Got it: push " + pushId + " answered.") : "HQ has no push called " + pushId + ": the list below is what is due now." } : {}), pushes: "HQ pushes you each video when it is due (08:00 to 23:30 Irish time, at least 10 minutes apart). Don't check HQ on a timer.", max_a_day: DAY_MAX, groups, warming: skipped, needs_channel: needs,
     /* 8 Dec 2026 (Accounts v3): every edit in Going out with its lights; she closes the green ones with post_complete */
     going_out: goingOutNow,
     ...(expired.length ? { went_back: expired.length + " edit" + (expired.length === 1 ? "" : "s") + " taken more than " + TAKE_HOURS + " hours ago without upload_done went back in their bank: " + expired.join(", ") } : {}),
@@ -467,14 +467,15 @@ export async function youtubeWaiting(store, now) {
   return { list, farmPosts };
 }
 const othersTimes = (l, except) => l.filter((y) => y !== except && y.result !== "gone").map((y) => Number(y.releaseAt));
-/* already-uploaded Shorts count too: the 35-minute gap is across every channel, including one that went out before this job planned it */
+/* already-uploaded Shorts count too: the 10-minute gap is across every channel, including one that went out before this job planned it */
 const uploadedTimes = (uploads) => (uploads || []).filter((u) => u && u.result === "uploaded" && u.platform === "youtube").map(upAt);
 const channelTimes = (l, pageId, uploads, except) => l.filter((y) => y !== except && y.page === pageId && !y.doneAt).map((y) => Number(y.releaseAt))
   .concat(uploads.filter((u) => u.result === "uploaded" && u.page === pageId && u.platform === "youtube").map(upAt));
 const pushWords = (r) => (r.sent ? "" : " (not delivered: " + (r.off ? "no Desk push address saved for Laura" : r.error || "couldn't reach it") + ")");
 
-/* the job (netlify/functions/ytrelease.mjs, every 5 minutes): settle what Laura did, give each newly ready edit its release
-   time, push what is due, push once more what nobody uploaded, turn red what still isn't, and tell Luke once.
+/* the job (netlify/functions/ytrelease.mjs, every minute, and again from farm sync the moment TikTok or Instagram is
+   confirmed): settle what Laura did, give each newly ready edit its release time, pull a later unpushed time forward
+   to now, push what is due, push once more what nobody uploaded, turn red what still isn't, and tell Luke once.
    o: { rand, fetchImpl, roster, send (sendMessage), titles }. Never touches YouTube. */
 export async function releaseTick(store, desk, now, o = {}) {
   const rand = o.rand || Math.random;
@@ -489,6 +490,7 @@ export async function releaseTick(store, desk, now, o = {}) {
   let out = null;
   await R.updateReleases(store, (l) => {
     const o2 = { planned: [], acts: [], done: [], red: [] };
+    const justFailed = new Set();
     let changed = false, seq = 0;
     for (const x of l) {
       if (x.doneAt) continue;
@@ -498,7 +500,7 @@ export async function releaseTick(store, desk, now, o = {}) {
         if (Number(u.at) > (Number(x.failedAt) || 0)) {
           x.failedAt = Number(u.at); x.tries = (Number(x.tries) || 0) + 1; changed = true;
           if (x.tries >= 2) { if (!x.redAt) { x.redAt = now; x.redWhy = "failed"; x.note = cleanLine(u.note, 160); o2.red.push(x.id); } }
-          else { x.pushes = []; delete x.ackAt; x.releaseAt = R.releaseAt({ readyAt: now, rand, taken: othersTimes(l, x).concat(uploadedTimes(uploads)), channel: channelTimes(l, x.page, uploads, x) }); }
+          else { x.pushes = []; delete x.ackAt; justFailed.add(k); x.releaseAt = R.releaseAt({ readyAt: now + 60000, now: now + 60000, rand, taken: othersTimes(l, x).concat(uploadedTimes(uploads)), channel: channelTimes(l, x.page, uploads, x) }); }
           continue;
         }
       }
@@ -510,9 +512,18 @@ export async function releaseTick(store, desk, now, o = {}) {
       if (had && had.result !== "gone") continue;
       if (had) l.splice(l.indexOf(had), 1);
       const item = { id: ("y" + now.toString(36) + (seq++).toString(36) + String(w.rec.name).replace(/[^a-z0-9]/gi, "").slice(-6)).slice(0, 32), edit: w.rec.name, page: w.page.id, readyAt: w.readyAt, plannedAt: now, pushes: [] };
-      item.releaseAt = R.releaseAt({ readyAt: w.readyAt, rand, taken: othersTimes(l).concat(uploadedTimes(uploads)), channel: channelTimes(l, w.page.id, uploads) });
+      item.releaseAt = R.releaseAt({ readyAt: w.readyAt, now, rand, taken: othersTimes(l).concat(uploadedTimes(uploads)), channel: channelTimes(l, w.page.id, uploads) });
       l.push(item);
       o2.planned.push(item.id); o2.when = (o2.when || []).concat(item.releaseAt); changed = true;
+    }
+    /* 11 Dec 2026 (Luke: pull anything already waiting forward): an edit planned for later, with no push yet, takes
+       the earlier time the new clock gives it. The gap still holds, so two that finish together don't both go now.
+       One that already has a push, or is red, stays where it is. */
+    const movable = l.filter((x) => !x.doneAt && !x.redAt && x.result !== "gone" && !justFailed.has(R.releaseKey(x.edit, x.page)) && !(x.pushes || []).length && Number(x.releaseAt) > now && byKey[R.releaseKey(x.edit, x.page)] && !byKey[R.releaseKey(x.edit, x.page)].paused);
+    movable.sort((a, b) => (Number(a.readyAt) || 0) - (Number(b.readyAt) || 0) || Number(a.releaseAt) - Number(b.releaseAt));
+    for (const x of movable) {
+      const at = R.releaseAt({ readyAt: Math.min(Number(x.readyAt) || now, now), now, rand, taken: othersTimes(l, x).concat(uploadedTimes(uploads)), channel: channelTimes(l, x.page, uploads, x) });
+      if (at < Number(x.releaseAt)) { x.releaseAt = at; o2.when = (o2.when || []).concat(at); changed = true; }
     }
     for (const x of l) {
       const w = byKey[R.releaseKey(x.edit, x.page)];

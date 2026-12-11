@@ -1,7 +1,7 @@
 /* 10 Dec 2026 (Luke approved): HQ pushes Laura each fan-page video when it is due, instead of her checking 12 times a day.
-   The release clock (about 30 minutes after TikTok and Instagram, ±10 min, 30 min apart across every channel, 08:00–23:30
-   Irish time, 3 a day per channel), the one push and the one re-push, the red note to Luke, and the per-bot Desk push
-   key (Bearer + HMAC, never shown back). Every page, handle, address and key here is made up. */
+   11 Dec 2026 (Luke: ping her straight away): the release clock is the minute TikTok and Instagram are both up, 10 min
+   apart across every channel, 08:00–23:30 Irish time, 3 a day per channel. One push, one re-push, the red note to Luke,
+   and the per-bot Desk push key (Bearer + HMAC, never shown back). Every page, handle, address and key here is made up. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
@@ -14,7 +14,7 @@ import * as B from "../netlify/lib/banks.mjs";
 import * as U from "../netlify/lib/uploads.mjs";
 import * as R from "../netlify/lib/yt-release.mjs";
 import * as LA from "../netlify/lib/laura.mjs";
-import { POSTS } from "../netlify/lib/farm.mjs";
+import { POSTS, sync as farmSync } from "../netlify/lib/farm.mjs";
 
 const MIN = 60000, H = 3600000;
 const NOW = Date.parse("2026-12-08T12:00:00Z"); /* 12:00 in Ireland (winter, GMT) */
@@ -52,30 +52,27 @@ const hook = (d, key = KEY) => C.setAuto(d, NOW, { by: "Luke", webhook: { bot: "
 const items = (s) => R.readReleases(s);
 
 /* ---------- the clock (pure) ---------- */
-test("about 30 minutes after it is ready, give or take 10 minutes, on the minute", () => {
+test("the minute both are confirmed, on the minute, and a time already past comes forward to now", () => {
   const readyAt = R.ieAt("2026-12-08", "12:00");
-  const at = (rand) => R.releaseAt({ readyAt, rand, taken: [], channel: [] });
-  assert.equal(at(() => 0.5) - readyAt, 30 * MIN);
-  assert.equal(at(() => 0) - readyAt, 20 * MIN);
-  assert.equal(at(() => 1) - readyAt, 40 * MIN);
-  for (const x of [0, 0.2, 0.5, 0.8, 1]) {
-    const d = at(() => x) - readyAt;
-    assert.ok(d >= 20 * MIN && d <= 40 * MIN, d);
-    assert.equal(at(() => x) % MIN, 0);
-  }
+  assert.equal(R.RELEASE_DELAY_MS, 0);
+  assert.equal(R.JITTER_MS, 0);
+  assert.equal(R.GAP_MS, 10 * MIN);
+  assert.equal(R.releaseAt({ readyAt, rand: () => 0.5, taken: [], channel: [] }), readyAt);
+  assert.equal(R.releaseAt({ readyAt: readyAt + 40000, now: readyAt + 40000, rand: () => 0, taken: [], channel: [] }), readyAt);
+  assert.equal(R.releaseAt({ readyAt: readyAt - 20 * MIN, now: readyAt, rand: () => 0.5, taken: [], channel: [] }), readyAt);
 });
 
-test("30 minutes between any two releases, across channels; exactly 30 stays, 29 moves", () => {
+test("10 minutes between any two releases, across channels; exactly 10 stays, 9 moves", () => {
   const first = R.ieAt("2026-12-08", "12:00");
-  const t1 = R.releaseAt({ readyAt: first - 30 * MIN, rand: () => 0.5, taken: [], channel: [] });
+  const t1 = R.releaseAt({ readyAt: first, now: first, rand: () => 0.5, taken: [], channel: [] });
   assert.equal(t1, first);
-  const beside = R.releaseAt({ readyAt: first - MIN, rand: () => 0.5, taken: [t1], channel: [] });
-  assert.equal(beside, t1 + 30 * MIN, "29 minutes is too close, so it moves to 30 after the other one");
-  const exact = R.releaseAt({ readyAt: first - 30 * MIN, rand: () => 0.5, taken: [first - 30 * MIN], channel: [] });
-  assert.equal(exact, first, "exactly 30 minutes apart is allowed");
+  const beside = R.releaseAt({ readyAt: first - 9 * MIN, now: first - 9 * MIN, rand: () => 0.5, taken: [t1], channel: [] });
+  assert.equal(beside, t1 + 10 * MIN, "9 minutes is too close, so it moves to 10 after the other one");
+  const exact = R.releaseAt({ readyAt: first, now: first, rand: () => 0.5, taken: [first - 10 * MIN], channel: [] });
+  assert.equal(exact, first, "exactly 10 minutes apart is allowed");
   let taken = [];
-  for (let i = 0; i < 5; i++) taken.push(R.releaseAt({ readyAt: first - 30 * MIN, rand: () => 0.5, taken, channel: [] }));
-  for (let i = 1; i < taken.length; i++) assert.ok(taken[i] - taken[i - 1] >= 30 * MIN);
+  for (let i = 0; i < 5; i++) taken.push(R.releaseAt({ readyAt: first, now: first, rand: () => 0.5, taken, channel: [] }));
+  for (let i = 1; i < taken.length; i++) assert.ok(taken[i] - taken[i - 1] >= 10 * MIN);
 });
 
 test("only 08:00 to 23:30 Irish time: 23:30 stays, 23:31 and anything before 08:00 roll to a morning minute", () => {
@@ -83,23 +80,23 @@ test("only 08:00 to 23:30 Irish time: 23:30 stays, 23:31 and anything before 08:
   assert.equal(R.inWindow(R.ieAt("2026-12-08", "23:31")), false);
   assert.equal(R.inWindow(R.ieAt("2026-12-08", "07:59")), false);
   assert.equal(R.inWindow(R.ieAt("2026-12-08", "08:00")), true);
-  const stays = R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:00"), rand: () => 0.5, taken: [], channel: [] });
+  const stays = R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:30"), rand: () => 0.5, taken: [], channel: [] });
   assert.equal(stays, R.ieAt("2026-12-08", "23:30"));
-  const late = R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:01"), rand: () => 0.5, taken: [], channel: [] });
+  const late = R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:31"), rand: () => 0.5, taken: [], channel: [] });
   assert.equal(R.ieDay(late), "2026-12-09");
   assert.equal(R.ieHm(late), "08:30");
   const early = R.releaseAt({ readyAt: R.ieAt("2026-12-08", "06:10"), rand: () => 0.5, taken: [], channel: [] });
   assert.equal(R.ieDay(early), "2026-12-08", "before 08:00 rolls to the same morning");
   assert.equal(R.ieHm(early), "08:30");
-  /* rand 0 is 10 minutes early, so 23:00 would land at 23:20 and stay; 23:15 still misses the window */
-  assert.equal(R.ieHm(R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:15"), rand: () => 0, taken: [], channel: [] })), "08:00");
-  assert.equal(R.ieHm(R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:15"), rand: () => 0.999, taken: [], channel: [] })), "08:59");
+  assert.equal(R.ieHm(R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:31"), rand: () => 0, taken: [], channel: [] })), "08:00");
+  assert.equal(R.ieHm(R.releaseAt({ readyAt: R.ieAt("2026-12-08", "23:31"), rand: () => 0.999, taken: [], channel: [] })), "08:59");
 });
 
 test("summer time: an Irish evening that misses 23:30 lands at 08:30 Irish the next morning", () => {
   assert.equal(R.ieAt("2026-07-15", "12:00"), Date.parse("2026-07-15T11:00:00Z"), "Ireland is an hour ahead in July");
   assert.equal(R.ieAt("2026-12-08", "12:00"), Date.parse("2026-12-08T12:00:00Z"), "and on GMT in December");
-  const late = R.releaseAt({ readyAt: R.ieAt("2026-07-15", "23:10"), rand: () => 0.5, taken: [], channel: [] });
+  assert.equal(R.releaseAt({ readyAt: R.ieAt("2026-07-15", "23:10"), rand: () => 0.5, taken: [], channel: [] }), R.ieAt("2026-07-15", "23:10"));
+  const late = R.releaseAt({ readyAt: R.ieAt("2026-07-15", "23:31"), rand: () => 0.5, taken: [], channel: [] });
   assert.equal(late, Date.parse("2026-07-16T07:30:00Z"));
   assert.equal(R.ieDay(late) + " " + R.ieHm(late), "2026-07-16 08:30");
 });
@@ -107,12 +104,12 @@ test("summer time: an Irish evening that misses 23:30 lands at 08:30 Irish the n
 test("3 a day on one channel: the fourth goes to the next morning; another channel is not blocked by it", () => {
   const readyAt = R.ieAt("2026-12-08", "12:00");
   const mine = [];
-  for (let i = 0; i < 4; i++) mine.push(R.releaseAt({ readyAt, rand: () => 0.5, taken: mine, channel: mine }));
+  for (let i = 0; i < 4; i++) mine.push(R.releaseAt({ readyAt, now: readyAt, rand: () => 0.5, taken: mine, channel: mine }));
   assert.deepEqual(mine.slice(0, 3).map(R.ieDay), ["2026-12-08", "2026-12-08", "2026-12-08"]);
   assert.equal(R.ieDay(mine[3]) + " " + R.ieHm(mine[3]), "2026-12-09 08:30");
-  const other = R.releaseAt({ readyAt, rand: () => 0.5, taken: mine, channel: [] });
+  const other = R.releaseAt({ readyAt, now: readyAt, rand: () => 0.5, taken: mine, channel: [] });
   assert.equal(R.ieDay(other), "2026-12-08", "the other channel still has its 3");
-  assert.ok(mine.every((t) => Math.abs(t - other) >= 30 * MIN));
+  assert.ok(mine.every((t) => Math.abs(t - other) >= 10 * MIN));
 });
 
 test("the next step: one push, one re-push 30 minutes later, then red", () => {
@@ -142,18 +139,14 @@ test("a ready edit is pushed once its release time passes: Bearer, the signature
   await hook(d);
   const sent = [];
   const fetch = async (url, init) => { sent.push({ url, init }); return { status: 204 }; };
-  const early = await U.releaseTick(s, d, NOW - 3 * H, { rand: () => 0.5, fetchImpl: fetch });
-  assert.equal(early.planned, 1);
-  assert.equal(early.pushed, 0);
-  assert.equal(sent.length, 0);
-  const rel = (await items(s))[0];
-  assert.equal(R.ieHm(rel.releaseAt), "09:15"); /* planned at 09:00, ready counted from 08:45, plus 30 minutes */
-  const before = await U.uploadQueue(s, rel.releaseAt - MIN, { bot: "Laura", secret: "made-up-admin-key-for-tests" });
-  assert.deepEqual(before.groups[0].waiting_for_you, []);
-  assert.match(before.groups[0].coming_up, /the next at 09:15/);
-  const go = await U.releaseTick(s, d, rel.releaseAt, { rand: () => 0.5, fetchImpl: fetch });
-  assert.equal(go.pushed, 1);
+  const before = await U.uploadQueue(s, NOW - 3 * H, { bot: "Laura", secret: "made-up-admin-key-for-tests" });
+  assert.deepEqual(before.groups[0].waiting_for_you, [], "nothing is listed until HQ releases it");
+  const go = await U.releaseTick(s, d, NOW - 3 * H, { rand: () => 0.5, fetchImpl: fetch });
+  assert.equal(go.planned, 1);
+  assert.equal(go.pushed, 1, "the confirming run sends the push");
   assert.equal(sent.length, 1);
+  const rel = (await items(s))[0];
+  assert.equal(R.ieHm(rel.releaseAt), "09:00"); /* the job's own minute: both apps were already up */
   assert.equal(sent[0].url, HOOK);
   assert.equal(sent[0].init.method, "POST");
   assert.equal(sent[0].init.redirect, "manual");
@@ -177,7 +170,7 @@ test("a ready edit is pushed once its release time passes: Bearer, the signature
   assert.equal(JSON.stringify(body).includes(KEY), false);
   const q = await U.uploadQueue(s, rel.releaseAt + MIN, { bot: "Laura", secret: "made-up-admin-key-for-tests", push: rel.id });
   assert.equal(q.groups[0].waiting_for_you[0].upload, "now");
-  assert.equal(q.groups[0].waiting_for_you[0].released, "09:15");
+  assert.equal(q.groups[0].waiting_for_you[0].released, "09:00");
   assert.match(q.push, /Got it: push .+ answered/);
   assert.ok((await items(s))[0].ackAt, "opening the queue answers the push");
   const info = R.pushInfo(await items(s), [], "pgmade0001", rel.releaseAt + 40 * MIN);
@@ -224,7 +217,7 @@ test("an unanswered push is amber; upload_done stops the re-push", async () => {
   await U.releaseTick(s, d, rel.releaseAt, { rand: () => 0.5, fetchImpl: fetch });
   const late = R.pushInfo(await items(s), [], "pgmade0001", rel.releaseAt + 40 * MIN);
   assert.equal(late.late, rel.releaseAt);
-  assert.match(LA.lauraLight(page("pgmade0001", "made-up-yt"), late, rel.releaseAt + 40 * MIN).text, /hasn't answered HQ's push from 09:15/);
+  assert.match(LA.lauraLight(page("pgmade0001", "made-up-yt"), late, rel.releaseAt + 40 * MIN).text, /hasn't answered HQ's push from 09:00/);
   await U.uploadDone(s, rel.releaseAt + 10 * MIN, { bot: "Laura", edit: ed(1), url: "https://www.youtube.com/shorts/madeUp00001" });
   const after = await U.releaseTick(s, d, rel.releaseAt + 40 * MIN, { rand: () => 0.5, fetchImpl: fetch });
   assert.equal(after.repushed, 0);
@@ -246,7 +239,7 @@ test("a failed upload is pushed again later; a second failure is red", async () 
   const moved = await U.releaseTick(s, d, rel.releaseAt + 6 * MIN, { rand: () => 0.5, fetchImpl: fetch });
   assert.equal(moved.red, 0);
   const again = (await items(s))[0];
-  assert.ok(again.releaseAt > rel.releaseAt + 6 * MIN, "it gets a new time");
+  assert.equal(again.releaseAt, rel.releaseAt + 7 * MIN, "a failure is pushed again from the next minute");
   assert.deepEqual(again.pushes, []);
   await U.releaseTick(s, d, again.releaseAt, { rand: () => 0.5, fetchImpl: fetch });
   await U.uploadDone(s, again.releaseAt + MIN, { bot: "Laura", edit: ed(1), result: "failed", note: "Studio said no again" });
@@ -295,17 +288,56 @@ test("two channels land 30 minutes apart, a fourth on one channel waits for the 
   const got = await items(s);
   assert.equal(got.length, 2);
   assert.notEqual(got[0].id, got[1].id);
-  assert.equal(Math.abs(got[0].releaseAt - got[1].releaseAt), 30 * MIN);
+  assert.equal(Math.abs(got[0].releaseAt - got[1].releaseAt), 10 * MIN);
   const four = await ready(4, [{ id: "pgmade0001", yt: "made-up-yt" }], NOW);
-  await four.setJSON(U.uploadsKey("2026-12"), [{ edit: "touchme__movie-dialogue__old1", page: "pgother9999", platform: "youtube", bot: "Laura", at: R.ieAt("2026-12-08", "09:30"), result: "uploaded", url: "https://www.youtube.com/shorts/madeUpOld1" }]);
+  await four.setJSON(U.uploadsKey("2026-12"), [{ edit: "touchme__movie-dialogue__old1", page: "pgother9999", platform: "youtube", bot: "Laura", at: R.ieAt("2026-12-08", "09:05"), result: "uploaded", url: "https://www.youtube.com/shorts/madeUpOld1" }]);
   await U.releaseTick(four, d, NOW - 3 * H, { rand: () => 0.5 });
   const times = (await items(four)).map((x) => x.releaseAt).sort((a, b) => a - b);
   assert.equal(times.length, 4);
-  assert.equal(R.ieHm(times[0]), "10:00", "09:15 was 15 minutes before the 09:30 upload, so it moved to 10:00");
-  for (let i = 1; i < 3; i++) assert.ok(times[i] - times[i - 1] >= 30 * MIN);
+  assert.equal(R.ieHm(times[0]), "09:15", "09:00 was 5 minutes before the 09:05 upload, so it moved to 09:15");
+  for (let i = 1; i < 3; i++) assert.ok(times[i] - times[i - 1] >= 10 * MIN);
   assert.equal(R.ieDay(times[3]) + " " + R.ieHm(times[3]), "2026-12-09 08:30");
   assert.equal(new Set(times.map(R.ieDay).filter((x) => x === "2026-12-08")).size, 1);
   assert.equal(times.filter((t) => R.ieDay(t) === "2026-12-08").length, 3);
+});
+
+test("an edit already waiting for later is pulled forward to now, and the next one keeps 10 minutes", async () => {
+  const s = await ready(2, [{ id: "pgmade0001", yt: "made-up-yt" }], NOW);
+  const d = memoryDesk();
+  await hook(d);
+  const tick = NOW - 3 * H;
+  await s.setJSON(R.RELEASES_KEY, { items: [
+    { id: "yoldone0001", edit: ed(1), page: "pgmade0001", readyAt: tick - 40 * MIN, releaseAt: tick + 30 * MIN, plannedAt: tick - H, pushes: [] },
+    { id: "yoldone0002", edit: ed(2), page: "pgmade0001", readyAt: tick - 20 * MIN, releaseAt: tick + 60 * MIN, plannedAt: tick - H, pushes: [] },
+  ]});
+  let n = 0;
+  const r = await U.releaseTick(s, d, tick, { rand: () => 0.5, fetchImpl: async () => { n++; return { status: 204 }; } });
+  const got = (await items(s)).slice().sort((a, b) => a.releaseAt - b.releaseAt);
+  assert.equal(got.map((x) => x.releaseAt).join(","), [tick, tick + 10 * MIN].join(","));
+  assert.equal(r.pushed, 1);
+  assert.equal(n, 1);
+  const held = got.find((x) => x.id === "yoldone0002");
+  held.pushes = [{ at: tick }];
+  held.releaseAt = tick + 40 * MIN;
+  await s.setJSON(R.RELEASES_KEY, { items: got });
+  await U.releaseTick(s, d, tick + MIN, { rand: () => 0.5, fetchImpl: async () => ({ status: 204 }) });
+  assert.equal((await items(s)).find((x) => x.id === "yoldone0002").releaseAt, tick + 40 * MIN, "a push already sent is not moved");
+});
+
+test("confirming TikTok or Instagram asks for Laura's push, and saying it again does not", async () => {
+  const s = memoryDesk();
+  await s.setJSON(POSTS, { items: [
+    { id: "fp1tiktok", edit: ed(1), page: "pgmade0001", account: "tiktok:madeuptt", platform: "tiktok", status: "scheduled", at: NOW },
+    { id: "fp1insta01", edit: ed(1), page: "pgmade0001", account: "instagram:madeupig", platform: "instagram", status: "scheduled", at: NOW },
+  ]});
+  const one = await farmSync(s, { posts: [{ item: "fp1tiktok", postedAt: NOW, url: "https://www.tiktok.com/@madeuptt/video/1" }] }, NOW);
+  assert.equal(one.youtubePing, true);
+  const again = await farmSync(s, { posts: [{ item: "fp1tiktok", postedAt: NOW, url: "https://www.tiktok.com/@madeuptt/video/1" }] }, NOW);
+  assert.equal(again.youtubePing, undefined);
+  const ig = await farmSync(s, { posts: [{ item: "fp1insta01", postedAt: NOW }] }, NOW);
+  assert.equal(ig.youtubePing, true);
+  const quiet = await farmSync(s, { phones: [], accounts: [] }, NOW);
+  assert.equal(quiet.youtubePing, undefined);
 });
 
 /* ---------- the key ---------- */
@@ -343,10 +375,13 @@ test("the Desk push key is saved beside the address, sent as Bearer, and never g
   assert.equal(body.edit, ed(1));
 });
 
-test("the push runs every 5 minutes, and the Team page has a key field that is never filled back in", () => {
+test("the push runs every minute, and the Team page has a key field that is never filled back in", () => {
   const fn = readFileSync(new URL("../netlify/functions/ytrelease.mjs", import.meta.url), "utf8");
-  assert.match(fn, /schedule: "\*\/5 \* \* \* \*"/);
+  assert.match(fn, /schedule: "\* \* \* \* \*"/);
   assert.match(fn, /releaseTick/);
+  const edits = readFileSync(new URL("../netlify/functions/edits.mjs", import.meta.url), "utf8");
+  assert.match(edits, /youtubePing/);
+  assert.match(edits, /runRelease/);
   const js = readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8");
   assert.match(js, /data-hook-key/);
   assert.match(js, /type="password"/);

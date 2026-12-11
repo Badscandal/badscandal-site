@@ -2989,7 +2989,7 @@
     var h = '<section class="wscard ytcard t-' + esc(tone || "neu") + '"><h2 class="t-lbl">Laura on YouTube</h2>';
     h += '<p class="ytlight"><i class="fmhd s-' + esc(tone || "neu") + '" aria-hidden="true"></i><b>' + esc(L ? L.text : r.pill) + "</b></p>";
     /* 10 Dec 2026: she no longer checks on a timer; HQ pushes her each video when it is due */
-    if (y) h += '<p class="dmeta">HQ pushes her each video when it is due, ' + esc(y.pushWindow || "08:00 to 23:30") + " Irish time, at least " + esc(y.pushGapMinutes || 30) + " minutes apart. Her light follows her uploads and the pushes she answers." + (y.lastCheck ? " Last opened HQ " + esc(fTime(y.lastCheck)) + "." : "") + "</p>";
+    if (y) h += '<p class="dmeta">HQ pushes her each video when it is due, ' + esc(y.pushWindow || "08:00 to 23:30") + " Irish time, at least " + esc(y.pushGapMinutes || 10) + " minutes apart. Her light follows her uploads and the pushes she answers." + (y.lastCheck ? " Last opened HQ " + esc(fTime(y.lastCheck)) + "." : "") + "</p>";
     /* 9 Dec 2026 (Luke): YouTube posts what the farm posts: "2 of 2", never "of 3" */
     if (c) h += c.expected ? "<p>Today <b>" + esc(c.today || 0) + " of " + esc(c.expected) + "</b> posted on YouTube, the same videos as TikTok and Instagram.</p>"
       : "<p>Nothing for YouTube today: TikTok and Instagram post nothing today" + (c.today ? " (" + esc(c.today) + " uploaded anyway)" : "") + ".</p>";
