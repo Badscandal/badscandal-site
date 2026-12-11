@@ -165,7 +165,7 @@ test("Review: a card's line starts with its group (Movie edits, Female power (En
 test("Ready to post: one bank chip per group with its count and a low mark; its low-stock line set right there; Not sorted only when it holds edits", async () => {
   const { P, posts } = page();
   const p = POSTS();
-  assert.deepEqual(P.bankList(p).map((b) => [b.id, b.ready, b.low]), [["movie", 10, false], ["stock", 2, true], ["lines", 1, true]]);
+  assert.deepEqual(P.bankList(p).map((b) => [b.id, b.ready, b.low]), [["movie", 10, false], ["stock", 2, true], ["lines", 1, true], ["journal", 0, true]]); /* 11 Dec 2026: + Herself Journal (intended) */
   const html = P.readyHtml(p);
   assert.match(html, /data-pbank="movie" aria-pressed="true"><span>Movie edits<\/span><b class="edbn">10<\/b>/);
   assert.match(html, /class="edbank low" data-pbank="stock"[^>]*><span>Female power \(English\)<\/span><b class="edbn">2<\/b><i class="edlowpill" aria-label="running low">low<\/i>/);
@@ -362,7 +362,7 @@ test("Not sorted: 'What is it?' (posts/sort {name, group}), never a Take button"
   P.state().bank = "unsorted";
   P.state().overview = OV();
   const html = P.readyHtml(p);
-  assert.match(html, new RegExp('<label class="edfor">What is it\\?<select data-psortsel="' + id + '"><option value="">Pick what it is</option><option value="movie">Movie edits</option><option value="stock">Female power \\(English\\)</option><option value="lines">Female power \\(Brazil\\)</option></select>'));
+  assert.match(html, new RegExp('<label class="edfor">What is it\\?<select data-psortsel="' + id + '"><option value="">Pick what it is</option><option value="movie">Movie edits</option><option value="stock">Female power \\(English\\)</option><option value="lines">Female power \\(Brazil\\)</option><option value="journal">Herself Journal</option></select>')); /* 11 Dec 2026: + Herself Journal (intended) */
   assert.doesNotMatch(html.slice(html.indexOf("edgrid")), /data-ptake=/);
   await P.sortPost(id);
   assert.equal(posts.length, 0, "nothing picked: nothing sent");

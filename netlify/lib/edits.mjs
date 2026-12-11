@@ -56,6 +56,9 @@ export const STYLES = [
      moving moments re-timed to the song, slow motion, zoom-throughs, whips and flashes, 16:9. Made on the Mac mini only. */
   { key: "movie-flow", label: "Flow edit", hint: "one film's moving moments in slow motion, cut to the beat, 16:9" },
   { key: "gp-line", label: "Female power (Brazil) line", hint: "one Portuguese line over the locked clip" },
+  /* 11 Dec 2026 (Luke: "for the herself journal accounts they will use the female power english now"): one Female power
+     (English) caption over one of HER own photos or videos (the Mac lists them in its poll's hjMedia). Mac mini only. */
+  { key: "hj-photo", label: "Herself Journal", hint: "one caption over her own photo or video", needsWorker: "journal" },
 ];
 export const STYLE_KEYS = STYLES.map((s) => s.key);
 /* 3 Dec 2026 (Luke: "prepare the "make" section for other things, like different styles this is the romantic style, so
@@ -92,6 +95,7 @@ export const TONES = [{ key: "", label: "Mix" }, { key: "heartbreak", label: "He
 export const FOOTAGE = [{ key: "romance", label: "Romance films" }, { key: "tv", label: "TV shows" }, { key: "all", label: "Everything" }];
 const FOOTAGE_STYLES = ["movie-dialogue", "movie-glow", "movie-card", "movie-lyric", "movie-flow", "movie-retro"];
 export const GP = "gp-line";
+export const HJ = "hj-photo"; // 11 Dec 2026: Herself Journal, one caption over her own photo or video
 /* ---------- Make overhaul (3 Dec 2026, mac-worker/MAKE-OVERHAUL.md) ----------
    Make = Mood (netlify/lib/moods.mjs) -> Song -> Genre -> Edit style -> its options -> How many -> Made by.
    A genre holds films AND TV shows (no TV genre; Comedy is never added). An edit style names where it applies
@@ -130,6 +134,13 @@ export const EDIT_STYLES = [
      Review. */
   { key: "girlpower", label: "Female power (Brazil) · one line", short: "Female power (Brazil)", genres: ["girlpowerbr"], moods: [],
     styles: ["gp-line"], options: [], seconds: 6, noSong: true, lang: "pt", needsWorker: "girlpower", hint: "one fresh Portuguese line over the locked clip of her, silent, 9:16" },
+  /* 11 Dec 2026 (Luke: "for the herself journal accounts they will use the female power english now … the same options to
+     choose the photos or videos or have it random … lower or raise the captions on the photo … options to change fonts"):
+     Herself Journal. One Female power (English) caption over one of her own photos or videos. The song and mood rule are
+     Female power (English)'s (Sexy only, so Love You), English only. Its own job fields (media, captionY, font, color) are
+     checked in hjFieldsOf below; Make shows them on the Herself Journal screen. */
+  { key: "journal", label: "Herself Journal · her photos & videos", short: "Herself Journal", genres: ["femalepower"], moods: ["sexy"],
+    styles: ["hj-photo"], options: [], seconds: 8, lang: "en", needsWorker: "journal", hint: "one Female power (English) caption on her own photos or videos" },
 ];
 /* ---------- Make rework (7 Dec 2026, Luke: "I want to do away with the need for us to categorise things, things
    auto-categorised"; plan: the Make rework contract) ----------
@@ -142,6 +153,7 @@ export const GROUPS = [
   { key: "movie", label: "Movie edits", hint: "film scenes cut to the song" },
   { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
   { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" },
+  { key: "journal", label: "Herself Journal", hint: "one Female power (English) caption on her own photos or videos" }, /* 11 Dec 2026 */
 ];
 export const groupLabel = (k) => (GROUPS.find((g) => g.key === k) || { label: "" }).label;
 /* the group of a renderer style ("" when it can't be told: an old vibe-* edit) */
@@ -149,10 +161,11 @@ export function groupOfStyle(style) {
   const s = String(style || "");
   if (s === "stock-badgirl") return "stock";
   if (s === "gp-line") return "lines";
+  if (s === HJ) return "journal";
   if (/^movie-/.test(s)) return "movie";
   return "";
 }
-const ES_GROUP = { dialogue: "movie", lyric: "movie", flow: "movie", badgirl: "stock", girlpower: "lines" };
+const ES_GROUP = { dialogue: "movie", lyric: "movie", flow: "movie", badgirl: "stock", girlpower: "lines", journal: "journal" };
 /* the group of a job: its edit style, else its first renderer style */
 export function groupOfJob(j) {
   if (!j || typeof j !== "object") return "";
@@ -214,7 +227,8 @@ export function mixLooks(slug, vibeKey, workerStyles) {
 /* Captions for Bad girl and Girl Power (BR) (7 Dec 2026, contract section 3): Luke's kept, picked or typed lines, slot i
    = edit i. One line each (no newlines), at most 160 characters, empties dropped, at most n. undefined = none sent. */
 export const CAPTION_MAX = 160;
-export function cleanCaptions(v, n) {
+export const JOURNAL_MAX = 420; /* 11 Dec 2026: Herself Journal's lines are longer (5-80 words) */
+export function cleanCaptions(v, n, max = CAPTION_MAX) {
   if (v == null || v === "") return undefined;
   if (!Array.isArray(v)) fail("Captions: a list of lines.");
   const out = [];
@@ -223,7 +237,7 @@ export function cleanCaptions(v, n) {
     const line = String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
     /* 7 Dec 2026: slot i = edit i; an empty slot stays "" (the Mac writes that edit's line), so the lines keep their places */
     if (!line) { out.push(""); continue; }
-    if (line.length > CAPTION_MAX) fail("Each caption: at most " + CAPTION_MAX + " characters.");
+    if (line.length > max) fail("Each caption: at most " + max + " characters.");
     out.push(line);
   }
   while (out.length && !out[out.length - 1]) out.pop(); /* trailing empty slots say nothing */
@@ -304,6 +318,92 @@ function gpPhotoOf(b, opts) {
   if (!p) fail("That photo isn't on the Mac mini any more. Pick another photo (or Original).");
   return { photo: p.id, photoLabel: p.label };
 }
+/* ---------- Herself Journal (11 Dec 2026) ----------
+   Luke: "also added the same options to choose the photos or videos or have it random … i want the option to lower or
+   raise the captions on the photo, that its not auto … options to change fonts are there or we have the option to go
+   with a suggested style based on the image". The Mac mini lists her photos and videos in its poll (hjMedia: [{id,
+   label, kind: "photo"|"video", thumb, sig}], at most 60; the big ~360x640 previews come through POST gp-preview like
+   Girl Power's). A Herself Journal job carries:
+     media    {kind: photo|video|any, pick: random|one|rotate, ids}: one = exactly 1 id, rotate = 2-12 ids, random = none
+              (the Mac picks at random among that kind, never repeating recent ones). Each id must be in the Mac's last
+              list and, unless kind is "any", of that kind. Default {kind: "any", pick: "random", ids: []}.
+     captionY where the TOP of the caption block sits, % of the frame height from the top, a whole number 4-85. Default
+              12 (under TikTok's search bar). Set by hand only ("that its not auto").
+     font     suggest | fp | edits | classic | outline | boldserif | typewriter | band. Default suggest.
+     color    auto | yellow | orange | white | black | cream. Default auto (the font's own colour; Claude's with suggest).
+   (+ mediaLabel, the words for the job card; the Mac doesn't need it.) No other edit style takes these fields. */
+export const HJ_ID_RE = /^hj-[a-z0-9][a-z0-9-]{0,40}$/;
+export const HJ_MEDIA_MAX = 60, HJ_THUMB_MAX = 3000, HJ_ROTATE_MAX = 12;
+export const HJ_KINDS = [{ key: "photo", label: "Photos" }, { key: "video", label: "Videos" }, { key: "any", label: "Random" }];
+export const HJ_PICKS = [{ key: "random", label: "Random" }, { key: "one", label: "One" }, { key: "rotate", label: "Rotate between" }];
+export const HJ_FONTS = [
+  { key: "suggest", label: "Suggested", hint: "Claude picks from the photo and the Herself Journal posts" },
+  { key: "fp", label: "Female power", hint: "today's Female power (English) look: SF Pro, white, soft shadow" },
+  { key: "edits", label: "Instagram Edits serif", hint: "the condensed serif of Female power (Brazil)" },
+  { key: "classic", label: "TikTok Classic", hint: "TikTok's own caption font" },
+  { key: "outline", label: "Bold outline", hint: "bold white letters, dark outline" },
+  { key: "boldserif", label: "Heavy serif", hint: "a heavy serif, cream with a dark outline" },
+  { key: "typewriter", label: "Typewriter", hint: "typewriter letters, yellow" },
+  { key: "band", label: "Black band", hint: "white letters on a black band above the picture" },
+];
+export const HJ_COLORS = [{ key: "auto", label: "Auto" }, { key: "yellow", label: "Yellow" }, { key: "orange", label: "Orange" }, { key: "white", label: "White" }, { key: "black", label: "Black" }, { key: "cream", label: "Cream" }];
+export const HJ_Y_MIN = 4, HJ_Y_MAX = 85, HJ_Y_DEFAULT = 12;
+export const HJ_FIELDS = ["media", "captionY", "font", "color"];
+export function cleanHjMedia(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const p of list) {
+    if (!p || typeof p !== "object" || typeof p.id !== "string" || !HJ_ID_RE.test(p.id) || out.some((x) => x.id === p.id)) continue;
+    if (p.kind !== "photo" && p.kind !== "video") continue;
+    const thumb = typeof p.thumb === "string" && p.thumb.length <= HJ_THUMB_MAX && GP_JPEG_RE.test(p.thumb) ? p.thumb : "";
+    const x = { id: p.id, label: cleanLine(p.label, 40) || p.id.slice(3), kind: p.kind, thumb };
+    if (typeof p.sig === "string" && GP_SIG_RE.test(p.sig)) x.sig = p.sig;
+    out.push(x);
+    if (out.length >= HJ_MEDIA_MAX) break;
+  }
+  return out;
+}
+const hjKindWord = (kind, n) => (kind === "photo" ? (n === 1 ? "photo" : "photos") : kind === "video" ? (n === 1 ? "video" : "videos") : n === 1 ? "photo or video" : "photos and videos");
+/* the words for a job's media: "Random photos", "Photo: Beach", "Rotating 3 videos" */
+export function hjMediaWords(media, label) {
+  const m = media && typeof media === "object" ? media : {};
+  if (m.pick === "one") return String(label || "One " + hjKindWord(m.kind, 1)).slice(0, 60);
+  if (m.pick === "rotate") return "Rotating " + (Array.isArray(m.ids) ? m.ids.length : 0) + " " + hjKindWord(m.kind, 2);
+  return "Random " + hjKindWord(m.kind, 2);
+}
+export const hjFontLabel = (k) => labelOf(HJ_FONTS, k);
+/* the job's Herself Journal fields, checked (media against what the Mac listed) -> { media, mediaLabel, captionY, font, color } */
+function hjFieldsOf(b, opts) {
+  const listed = Array.isArray(opts.hjMedia) ? opts.hjMedia : [];
+  const raw = has(b.media) ? b.media : {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail("Photos or videos: say which.");
+  const kind = has(raw.kind) ? raw.kind : "any";
+  if (!HJ_KINDS.some((k) => k.key === kind)) fail("Photos or videos: Photos, Videos or Random.");
+  const pick = has(raw.pick) ? raw.pick : "random";
+  if (!HJ_PICKS.some((k) => k.key === pick)) fail("Which ones: Random, One or Rotate between.");
+  const ids = raw.ids == null ? [] : raw.ids;
+  if (!Array.isArray(ids)) fail("Which ones: a list of her photos or videos.");
+  const want = [...new Set(ids)];
+  if (want.some((id) => typeof id !== "string" || !HJ_ID_RE.test(id))) fail("One of those isn't on the Mac mini any more. Pick again.");
+  const items = want.map((id) => listed.find((x) => x.id === id));
+  if (items.some((x) => !x)) fail("One of those isn't on the Mac mini any more. Pick again.");
+  if (kind !== "any" && items.some((x) => x.kind !== kind)) fail("Pick only " + hjKindWord(kind, 2) + ", or choose Random for both.");
+  if (pick === "random" && want.length) fail("Random picks for you: send no photos with it.");
+  if (pick === "one" && want.length !== 1) fail("One: pick exactly one " + hjKindWord(kind, 1) + ".");
+  if (pick === "rotate" && (want.length < 2 || want.length > HJ_ROTATE_MAX)) fail("Rotate between: tick 2 to " + HJ_ROTATE_MAX + " " + hjKindWord(kind, 2) + ".");
+  const media = { kind, pick, ids: want };
+  const mediaLabel = pick === "one" ? items[0].label : hjMediaWords(media);
+  let captionY = HJ_Y_DEFAULT;
+  if (has(b.captionY)) {
+    captionY = typeof b.captionY === "string" && /^\d+$/.test(b.captionY.trim()) ? Number(b.captionY.trim()) : b.captionY;
+    if (!Number.isInteger(captionY) || captionY < HJ_Y_MIN || captionY > HJ_Y_MAX) fail("Caption position: a whole number from " + HJ_Y_MIN + " to " + HJ_Y_MAX + " (% from the top).");
+  }
+  const font = has(b.font) ? b.font : "suggest";
+  if (!HJ_FONTS.some((f) => f.key === font)) fail("Font: " + orList(HJ_FONTS.map((f) => f.label)) + ".");
+  const color = has(b.color) ? b.color : "auto";
+  if (!HJ_COLORS.some((c) => c.key === color)) fail("Colour: " + orList(HJ_COLORS.map((c) => c.label)) + ".");
+  return { media, mediaLabel, captionY, font, color };
+}
 const orList = (a) => a.join(", ").replace(/, ([^,]*)$/, " or $1");
 export const CAPTIONS = [{ key: "lyrics", label: "Lyrics" }, { key: "line", label: "One line" }, { key: "none", label: "None" }];
 const labelOf = (list, k) => (list.find((x) => x.key === k) || { label: "" }).label;
@@ -378,6 +478,8 @@ export function macMinutes(n) { return Math.max(30, Math.ceil(Math.max(0, Number
 export function validateJob(body, songs, opts = {}) {
   const b = body && typeof body === "object" ? body : {};
   /* 6 Dec 2026: Girl Power (BR) has no song and no mood: its own short path */
+  /* 11 Dec 2026: Herself Journal's own fields are refused anywhere else */
+  if (b.editStyle !== "journal") { const f = HJ_FIELDS.find((k) => has(b[k])); if (f) fail((f === "captionY" ? "Caption position" : f === "media" ? "Photos or videos" : f === "font" ? "Font" : "Colour") + " is for Herself Journal only."); }
   const ns = noSongStyle(b.editStyle);
   if (ns) return { job: noSongJob(b, ns, opts) };
   if (has(b.photo)) fail("A photo is for Female power (Brazil) only."); /* 7 Dec 2026 */
@@ -517,6 +619,8 @@ function newJob(b, song, allowed, opts) {
   const notYet = styles.map((s) => STYLES.find((x) => x.key === s)).find((x) => x && x.needsWorker && !can.includes(x.needsWorker));
   if (notYet) fail(notYet.label + " isn't ready on the Mac mini yet.");
   const { n, lang, model } = common(b);
+  /* 11 Dec 2026: a style with its own language (Herself Journal: English) */
+  if (es.lang && lang !== es.lang) fail(es.short + " is " + labelOf(LANGS, es.lang) + " only.");
   /* 5 Dec 2026: a style may set its own length (Bad girl 10 s) and Female power's footage is "stock"; couple only
      where the style has the option (a stock edit has no film couple) */
   const footage = genre === "romance" ? "romance" : genre === "femalepower" ? "stock" : "all";
@@ -531,9 +635,11 @@ function newJob(b, song, allowed, opts) {
   }
   if (vibe) job.vibe = vibe.key;
   /* 7 Dec 2026: Bad girl's captions (Luke's lines, slot i = edit i); any other style refuses them */
-  const caps = cleanCaptions(b.captions, n);
-  if (caps && es.key !== "badgirl") fail("Captions are for Female power (English) and Female power (Brazil) only.");
+  const caps = cleanCaptions(b.captions, n, es.key === "journal" ? JOURNAL_MAX : CAPTION_MAX);
+  if (caps && es.key !== "badgirl" && es.key !== "journal") fail("Captions are for Female power (English), Female power (Brazil) and Herself Journal only.");
   if (caps) job.captions = caps;
+  /* 11 Dec 2026: Herself Journal's photo or video, caption height, font and colour */
+  if (es.key === "journal") Object.assign(job, hjFieldsOf(b, opts));
   if (es.options.includes("caption")) {
     const caption = b.caption == null || b.caption === "" ? CAPTIONS[0].key : b.caption;
     if (typeof caption !== "string" || !CAPTIONS.some((c) => c.key === caption)) fail("Captions: " + CAPTIONS.map((c) => c.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
@@ -647,6 +753,9 @@ export function jobLine(j) {
     const bits = es.noSong ? [es.short, labelOf(LANGS, j.lang)] : vb ? [vb.label, looks] : [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
     /* 7 Dec 2026: Girl Power's photo ("Photo 2", "Original photo", "Mix of photos"); an old job says nothing */
     if (j.photo) bits.push(gpPhotoWords(j.photo, j.photoLabel));
+    /* 11 Dec 2026: Herself Journal's media and font ("Random photos", "Photo: …", "Rotating 3 videos" · "Typewriter") */
+    if (es.key === "journal" && j.media) bits.push(j.media.pick === "one" ? String(j.mediaLabel || hjMediaWords(j.media)).slice(0, 60) : hjMediaWords(j.media));
+    if (es.key === "journal" && j.font && j.font !== "suggest") bits.push(hjFontLabel(j.font));
     const yours = Array.isArray(j.captions) ? j.captions.filter(Boolean).length : 0; /* 7 Dec 2026: "" slots are the Mac's */
     if (yours) bits.push(yours + (yours === 1 ? " line of yours" : " lines of yours"));
     if (es.options.includes("caption")) bits.push(labelOf(CAPTIONS, j.caption));
@@ -734,28 +843,34 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans", "caption_by", "photo", "photo_label", "frame"];  // 7 Dec 2026: + photo, photo_label (which Girl Power base video: "base" / "photo-2", "Original" / "Photo 2")  // 7 Dec 2026: + caption_by (Female power (English) / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans", "caption_by", "photo", "photo_label", "frame", "font", "color", "captionY", "rows", "size"];  // 11 Dec 2026: + font, color, captionY (Herself Journal; media below)  // 7 Dec 2026: + photo, photo_label (which Girl Power base video: "base" / "photo-2", "Original" / "Photo 2")  // 7 Dec 2026: + caption_by (Female power (English) / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
   const r = recipe || {};
   return {
     film: String(r.film || "").slice(0, 80), scene: String(r.scene || (Array.isArray(r.clips) && r.clips[0]) || "").slice(0, 80),
-    tone: String(r.tone || "").slice(0, 20), caption: String((r.hook && r.hook.text) || "").slice(0, 160),
+    tone: String(r.tone || "").slice(0, 20), caption: String((r.hook && r.hook.text) || "").slice(0, r.style === HJ ? JOURNAL_MAX : 160),
     land: num(r.land), S: num(r.S), U: num(r.U), duration: num(r.duration),
     ...(r.trans ? { trans: String(r.trans).slice(0, 20) } : {}),  // 7 Dec 2026: flow edits with the Smooth Echo or not
     ...(r.caption_by === "luke" || r.caption_by === "mac" ? { caption_by: r.caption_by } : {}),
-    ...(typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? { photo: r.photo } : {}),  // 7 Dec 2026: which Girl Power photo it was made on  // 7 Dec 2026 (Make rework): whose line it was, so approvals can be learned per writer
+    ...(typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? { photo: r.photo } : {}),
+    ...(r.style === HJ ? { media: r.media && typeof r.media.id === "string" ? r.media.id.slice(0, 44) : "", font: String(r.font || "").slice(0, 20), color: String(r.color || "").slice(0, 20), captionY: num(r.captionY) } : {}),  // 11 Dec 2026: Herself Journal: which picture, font, colour and height  // 7 Dec 2026: which Girl Power photo it was made on  // 7 Dec 2026 (Make rework): whose line it was, so approvals can be learned per writer
   };
 }
 export function cleanRecipe(r) {
   if (!r || typeof r !== "object") return {};
   const out = {};
-  for (const k of RECIPE_KEYS) if (r[k] != null && (typeof r[k] === "string" || typeof r[k] === "number")) out[k] = typeof r[k] === "string" ? r[k].slice(0, k === "post" ? 300 : 120) : r[k];
-  if (r.hook && typeof r.hook === "object") out.hook = { id: String(r.hook.id || "").slice(0, 40), text: String(r.hook.text || "").slice(0, 160) };
+  for (const k of RECIPE_KEYS) if (r[k] != null && (typeof r[k] === "string" || typeof r[k] === "number")) out[k] = typeof r[k] === "string" ? r[k].slice(0, k === "post" ? (r.style === HJ ? 600 : 300) : 120) : r[k];
+  /* 11 Dec 2026: a Herself Journal line may be up to 420 characters */
+  if (r.hook && typeof r.hook === "object") out.hook = { id: String(r.hook.id || "").slice(0, 40), text: String(r.hook.text || "").slice(0, r.style === HJ ? JOURNAL_MAX : 160) };
   if (Array.isArray(r.clips)) out.clips = r.clips.slice(0, 30).map((c) => String(c).slice(0, 80));
   // 7 Dec 2026: the beats a flow edit's Smooth Echo transitions sit on, so approvals can be learned per transition
   if (Array.isArray(r.trans_at)) out.trans_at = r.trans_at.slice(0, 8).map(num).filter((x) => x != null);
+  /* 11 Dec 2026: Herself Journal's photo or video {id, kind, label} */
+  if (r.media && typeof r.media === "object" && typeof r.media.id === "string" && HJ_ID_RE.test(r.media.id)) {
+    out.media = { id: r.media.id, kind: r.media.kind === "video" ? "video" : "photo", label: cleanLine(r.media.label, 40) };
+  }
   return out;
 }
 
@@ -871,6 +986,7 @@ export function cloudStarter(env, rawKey, fetchImpl = fetch) {
 
 export const QUEUE = "worker/queue.json", BEAT = "worker/beat.json", SIGNAL = "worker/signal.json", WAKE = "worker/wake.json";
 export const POLL_MS = 30000;
+export const POLL_MAX = 320 * 1024; /* 11 Dec 2026: the largest poll body (Herself Journal's hjMedia: 60 small thumbs) */
 const JOB_ID_RE = /^j[a-z0-9]{6,20}$/;
 const WORKER_RE = /^[a-z0-9-]{1,40}$/;
 /* owners = { <held id>: <worker> }: who reserved it. The reservation is made in the queue's own write-if-unchanged,
@@ -904,6 +1020,7 @@ function cleanBeat(b, worker, now) {
     styles: Array.isArray(b.styles) ? [...new Set(b.styles.filter((x) => typeof x === "string" && /^[a-z]{1,20}$/.test(x)))].slice(0, 10) : [],
     library: cleanLibrary(b.library),
     gpPhotos: cleanGpPhotos(b.gpPhotos), /* 7 Dec 2026: Girl Power's photos, for Make's picker */
+    hjMedia: cleanHjMedia(b.hjMedia), /* 11 Dec 2026: Herself Journal's photos and videos, for Make's picker */
   };
 }
 function cleanLibrary(l) {
@@ -1001,8 +1118,11 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
 /* 8 Dec 2026: which photos HQ holds a preview for, as the Mac lists them now: each photo whose sig matches the index
    (worker/gp-previews.json {id: sig}) gets big = that sig (the page's cue to read GET gp-previews). One small read,
    only when the Mac sends sigs; a read that fails says "none" (the Mac sends them again). -> {id: sig} for the answer. */
+/* 11 Dec 2026: Herself Journal's media (hjMedia) share the same previews, index and endpoint */
+const previewList = (beat) => [...(beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos : []), ...(beat && Array.isArray(beat.hjMedia) ? beat.hjMedia : [])];
+const previewId = (id) => typeof id === "string" && (GP_PHOTO_RE.test(id) || HJ_ID_RE.test(id));
 async function keepGpPreviews(store, beat) {
-  const list = beat.gpPhotos;
+  const list = previewList(beat);
   if (!list.some((p) => p.sig)) return {};
   const idx = (await store.get(GP_PREVIEWS, { type: "json" }).catch(() => null)) || {};
   const out = {};
@@ -1015,11 +1135,11 @@ const gpPreviewKey = (id) => "worker/gp-preview/" + id + ".json";
    The photo must be in the Mac's last poll with that sig. Photos no longer listed lose theirs. -> {ok, gpPreviews} */
 export async function putGpPreview(store, body) {
   const b = body && typeof body === "object" ? body : {};
-  if (typeof b.id !== "string" || !GP_PHOTO_RE.test(b.id)) fail("Which photo?");
+  if (!previewId(b.id)) fail("Which photo?");
   if (typeof b.sig !== "string" || !GP_SIG_RE.test(b.sig)) fail("Which version of the photo (sig)?");
   if (typeof b.preview !== "string" || b.preview.length > GP_PREVIEW_MAX || !GP_JPEG_RE.test(b.preview)) fail("The preview must be a JPEG data URL of at most " + GP_PREVIEW_MAX + " characters.");
   const beat = await readOrFail(store, BEAT);
-  const list = beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos : [];
+  const list = previewList(beat);
   if (!list.some((p) => p.id === b.id && p.sig === b.sig)) fail("That photo isn't in the Mac mini's last poll (or has changed since).", 409, "gone");
   await store.setJSON(gpPreviewKey(b.id), { sig: b.sig, preview: b.preview });
   let gone = [];
@@ -1027,7 +1147,7 @@ export async function putGpPreview(store, body) {
     const x = d && typeof d === "object" && !Array.isArray(d) ? d : {};
     const next = {};
     for (const p of list) if (p.id === b.id) next[p.id] = b.sig; else if (typeof x[p.id] === "string") next[p.id] = x[p.id];
-    gone = Object.keys(x).filter((k) => !(k in next) && GP_PHOTO_RE.test(k));
+    gone = Object.keys(x).filter((k) => !(k in next) && previewId(k));
     return { replace: next, value: next };
   });
   for (const k of gone) await store.delete(gpPreviewKey(k)).catch(() => {});
@@ -1036,7 +1156,7 @@ export async function putGpPreview(store, body) {
 /* GET /api/edits/gp-previews (Luke's): {previews: {id: data URL}} for the photos the Mac lists now, at their sig */
 export async function gpPreviews(store) {
   const beat = await store.get(BEAT, { type: "json" }).catch(() => null);
-  const list = beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos.filter((p) => p && p.sig && GP_PHOTO_RE.test(String(p.id))) : [];
+  const list = previewList(beat).filter((p) => p && p.sig && previewId(p.id));
   if (!list.length) return { previews: {} };
   const idx = (await store.get(GP_PREVIEWS, { type: "json" }).catch(() => null)) || {};
   const want = list.filter((p) => idx[p.id] === p.sig);
@@ -1122,6 +1242,7 @@ export function workerView(beat, wake, now) {
     wake: wake && Number.isFinite(wake.at) ? { at: wake.at, ok: !!wake.ok, status: Number(wake.status) || 0 } : null,
     styles: Array.isArray(beat.styles) ? beat.styles : [], library: beat.library && typeof beat.library === "object" ? beat.library : {},
     gpPhotos: Array.isArray(beat.gpPhotos) ? beat.gpPhotos : [], /* 7 Dec 2026: Girl Power's photos (offline too: the last list) */
+    hjMedia: Array.isArray(beat.hjMedia) ? beat.hjMedia : [], /* 11 Dec 2026: Herself Journal's photos and videos (offline too) */
   };
 }
 
@@ -1206,6 +1327,8 @@ export function recipeLine(r) {
   if (!r || !r.style) return "Recipe not read yet";
   /* 6 Dec 2026: the line itself shows under it. 7 Dec 2026: + which photo it was made on (Original, Photo 2...) */
   if (r.style === GP) return ["Female power (Brazil) · Portuguese line", typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? (r.photo === "base" ? "Original photo" : gpPhotoWords(r.photo, r.photo_label)) : ""].filter(Boolean).join(" · ");
+  /* 11 Dec 2026: Herself Journal · the photo or video · the font */
+  if (r.style === HJ) return ["Herself Journal", r.media && r.media.label ? (r.media.kind === "video" ? "Video: " : "Photo: ") + r.media.label : "", hjFontLabel(r.font)].filter(Boolean).join(" · ");
   if (r.style === FLOW) {   /* 6 Dec 2026: film · mood · Flow edit (and its look) */
     const look = { centre: "centred words", kinetic: "kinetic words", trailer: "title card" }[r.look] || "";
     return [filmWords(r.film), toneLabel(r.tone), (r.frame === "tall" ? "Flow edit 9:16" : "Flow edit") + (look ? " (" + look + ")" : "")].filter(Boolean).join(" · ");
@@ -1243,7 +1366,7 @@ export function groupReview(files) {
 export function reviewGenre(recipe) {
   const r = recipe || {};
   if (typeof r.genre === "string" && GENRES.some((g) => g.key === r.genre)) return r.genre;
-  if (r.style === "stock-badgirl") return "femalepower";
+  if (r.style === "stock-badgirl" || r.style === HJ) return "femalepower"; /* 11 Dec 2026: Herself Journal is Female power (English) */
   if (r.style === GP) return "girlpowerbr";
   return "other";
 }

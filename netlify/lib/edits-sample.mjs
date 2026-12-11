@@ -24,11 +24,13 @@ const RECIPES = [
   { style: "stock-badgirl", genre: "femalepower", seconds: 10, hook: { id: "badgirl", text: "made-up bad girl line" } },
   { style: "stock-badgirl", seconds: 10, hook: { id: "badgirl", text: "another made-up line" } },
   { style: "gp-line", seconds: 6, lang: "pt", post: "made-up caption", photo: "photo-2", photo_label: "Photo 2" }, /* 7 Dec 2026: + its photo */
+  /* 11 Dec 2026: a Herself Journal edit (made-up line, a sample picture's label, the Typewriter font) */
+  { style: "hj-photo", song: "loveyou", genre: "femalepower", seconds: 8, hook: { text: "made-up journal line" }, media: { id: "hj-sample-2", kind: "photo", label: "Sunset walk" }, font: "typewriter", color: "auto", captionY: 12 },
 ];
 
 export function sampleReview(now = Date.now()) {
   return RECIPES.map((r, i) => {
-    const recipe = { seconds: 15, lang: "en", ...r, id: "s" + (900 + i), song: r.style === "gp-line" ? "" : i % 3 === 2 ? "medaseubody" : "touchme" };
+    const recipe = { seconds: 15, lang: "en", ...r, id: "s" + (900 + i), song: r.style === "gp-line" ? "" : r.song ? r.song : i % 3 === 2 ? "medaseubody" : "touchme" };
     const id = (recipe.song || "gp") + "__" + recipe.style + "__" + recipe.id;
     /* 5 Dec 2026 (style banks): each card names its style: Movie edits 1, Movie edits 2, Unsorted in turn */
     const p = [SAMPLE_PRESETS[0], SAMPLE_PRESETS[1], null][i % 3];
@@ -41,8 +43,8 @@ export function sampleReview(now = Date.now()) {
 
 /* 2 Dec 2026: the Mac mini makes the edits (made-up heartbeat: online, on a job, Claude's login fine). */
 const sampleBeat = (now) => ({ name: "mac-mini", at: now - 12000, job: "jsample3", done: 3, total: 10, note: "", ae: true, stream: true, lanes: 2, claudeLoginDays: 29, claudeLoginExpires: "2026-12-31",
-  styles: ["dialogue", "lyric", "retro", "badgirl", "girlpower"], library: { romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } },
-  gpPhotos: SAMPLE_GP_PHOTOS });
+  styles: ["dialogue", "lyric", "retro", "badgirl", "girlpower", "journal"], library: { romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } },
+  gpPhotos: SAMPLE_GP_PHOTOS, hjMedia: SAMPLE_HJ_MEDIA });
 /* 7 Dec 2026: Girl Power's photos in the sample: placeholder tiles drawn here (never the real photos). 8 Dec 2026: grey
    skies with a dark shape each (a hill, rooftops, a sea wall, palms, a low sun) so the big preview reads like a photo;
    drawn as SVG, so they stay sharp at any size. sig: made-up preview hashes (the Mac sends real ones). */
@@ -58,6 +60,11 @@ const SHAPES = {
 };
 const SAMPLE_GP_PHOTOS = [["base", "Original", ["#c9c9c9", "#8e8e8e"]], ["photo-1", "Photo 1", ["#b4b4b4", "#7c7c7c"]], ["photo-2", "Photo 2", ["#d6d6d6", "#a1a1a1"]], ["photo-3", "Photo 3", ["#a9a9a9", "#6f6f6f"]], ["photo-4", "Photo 4", ["#bdbdbd", "#858585"]]]
   .map(([id, label, sky], i) => ({ id, label, thumb: scene(sky, SHAPES[id]), sig: "5a3b1e0" + i }));
+/* 11 Dec 2026: Herself Journal's photos and videos in the sample: the same drawn placeholder tiles (never her real
+   photos), warmer skies, three photos and two videos; made-up labels. No sig: the sample has no big previews. */
+const SAMPLE_HJ_MEDIA = [["hj-sample-1", "Morning coffee", "photo", ["#e3d3c1", "#a88f78"], "photo-4"], ["hj-sample-2", "Sunset walk", "photo", ["#f0c9a0", "#b5785a"], "base"],
+  ["hj-sample-3", "City lights", "video", ["#8d8fa8", "#4d4f63"], "photo-1"], ["hj-sample-4", "Beach day", "video", ["#cfe0e6", "#8fb0ba"], "photo-2"], ["hj-sample-5", "Palm street", "photo", ["#d9cfc0", "#9c8f7c"], "photo-3"]]
+  .map(([id, label, kind, sky, shape]) => ({ id, label, kind, thumb: scene(sky, SHAPES[shape]) }));
 
 export function sampleJobs(now = Date.now()) {
   const j = (id, mins, o) => ({ id, for: "mac", model: "opus5", song: "touchme", styles: ["movie-dialogue"], lang: "en", seconds: 31, tone: "", footage: "romance", couple: true, edits: [], error: "", createdAt: new Date(now - mins * 60000).toISOString(), ...o });
@@ -75,6 +82,9 @@ export function sampleJobs(now = Date.now()) {
     /* 7 Dec 2026 (Make rework): a Bad girl job with two of Luke's own lines (made up) */
     j("jsample7", 200, { n: 3, total: 3, done: 3, state: "done", song: "loveyou", styles: ["stock-badgirl"], mood: "sexy", tone: "sexy", genre: "femalepower", footage: "stock", editStyle: "badgirl", seconds: 10,
       captions: ["made-up line one", "made-up line two"] }),
+    /* 11 Dec 2026: a Herself Journal job (rotating two of the sample pictures, the Typewriter font, a little lower) */
+    j("jsample8", 30, { n: 2, total: 2, done: 0, state: "waiting", song: "loveyou", styles: ["hj-photo"], mood: "sexy", tone: "sexy", genre: "femalepower", footage: "stock", editStyle: "journal", seconds: 8,
+      media: { kind: "photo", pick: "rotate", ids: ["hj-sample-1", "hj-sample-2"] }, mediaLabel: "Rotating 2 photos", captionY: 20, font: "typewriter", color: "auto" }),
   ].map((x) => jobView({ ...x, minutes: macMinutes(x.n) }, { beat: sampleBeat(now), now }));
 }
 

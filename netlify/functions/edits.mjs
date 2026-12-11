@@ -32,6 +32,8 @@
      POST /api/edits/poll              heartbeat + claim the oldest waiting job stamped for the Mac (one winner)
      POST /api/edits/gp-preview        (8 Dec 2026) {id, sig, preview}: a Girl Power photo's ~360x640 JPEG, sent when the
                                        poll's gpPreviews {id: sig} lacks it
+                                       (11 Dec 2026: also a Herself Journal photo or video, an hj- id from the poll's
+                                       hjMedia; the poll body may be up to 320 KB)
                                        -> { ok, mode, job, resume, cancel: [ids to stop], lastDecisionAt, pollMs, now }
      GET  /api/edits/decisions?months=1..3   Luke's decisions, newest first, with model, ref, job and final
    Ready to post (3 Dec 2026, netlify/lib/posts.mjs; mac-worker/READY-TO-POST.md): no bot ever posts; the Mac uploads
@@ -228,7 +230,8 @@ async function route(req, ctx) {
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
     if (sub === "poll") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
-      const r = await E.poll(store(), await readBody(req), now, { mode });
+      /* 11 Dec 2026: up to 320 KB (was 64 KB): Herself Journal lists up to 60 photos and videos with small thumbs */
+      const r = await E.poll(store(), await readBody(req, E.POLL_MAX), now, { mode });
       /* 7 Dec 2026 (Make rework): caption ideas waiting for the Mac (an ideas read that fails never fails the poll) */
       r.ideas = await I.waitingIdeas(store(), now).catch(() => []);
       /* 8 Dec 2026 (farm contract §0): autopost captions Claude writes on the Mac (a read that fails never fails the poll) */
@@ -236,7 +239,7 @@ async function route(req, ctx) {
       tidyLater();
       return json(200, r);
     }
-    /* 8 Dec 2026: one Girl Power photo's big preview (apart from the poll, which is at most 64 KB) */
+    /* 8 Dec 2026: one Girl Power photo's big preview (apart from the poll). 11 Dec 2026: or a Herself Journal one (an hj- id) */
     if (sub === "gp-preview") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       return json(200, await E.putGpPreview(store(), await readBody(req)));
@@ -564,7 +567,7 @@ async function route(req, ctx) {
     /* 3 Dec 2026 (Make overhaul): Song only waits until the Mac's poll says it can make it (worker/beat.json styles) */
     const beat = await store().get(E.BEAT, { type: "json" }).catch(() => null);
     /* 7 Dec 2026: + the Girl Power photos the Mac listed (a job's photo must be one of them, "base" or "mix") */
-    const { jobs } = E.validateJobs(body, songs, { workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [], gpPhotos: beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos : [] });
+    const { jobs } = E.validateJobs(body, songs, { workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [], gpPhotos: beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos : [], hjMedia: beat && Array.isArray(beat.hjMedia) ? beat.hjMedia : [] });
     const made = [];
     for (const job of jobs) {
       if (preset) job.presetId = preset.id;
@@ -667,7 +670,7 @@ function watched(drv, m) {
 function options() {
   /* 3 Dec 2026 (Make overhaul): the page reads every list from here and never hard-codes a song or a mood */
   /* 7 Dec 2026 (Make rework): + vibes and looks (Movie edits' Make), the Make page greys what doesn't fit with the same rules */
-  return { vibes: E.VIBES, looks: E.LOOKS, captionMax: E.CAPTION_MAX, moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
+  return { vibes: E.VIBES, looks: E.LOOKS, captionMax: E.CAPTION_MAX, journalMax: E.JOURNAL_MAX, hjFonts: E.HJ_FONTS, hjColors: E.HJ_COLORS, hjY: { min: E.HJ_Y_MIN, max: E.HJ_Y_MAX, def: E.HJ_Y_DEFAULT }, /* 11 Dec 2026: Herself Journal */ moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
 }
 
 export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production",

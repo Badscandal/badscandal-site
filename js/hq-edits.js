@@ -383,7 +383,7 @@
     var known = function (k) { return GENRE_LIST.some(function (x) { return x[0] === k; }); };
     if (known(g)) return g;
     if (known(r.genre)) return r.genre;
-    if (r.style === "stock-badgirl") return "femalepower";
+    if (r.style === "stock-badgirl" || r.style === "hj-photo") return "femalepower"; /* 11 Dec 2026: Herself Journal is Female power (English) */
     if (r.style === "gp-line") return "girlpowerbr";
     return "other";
   }
@@ -581,8 +581,8 @@
   }
   /* 7 Dec 2026 (Make rework): the tag is the edit's group (Movie edits, Bad girl, Girl Power (BR)), from its style */
   function lineHtml(it) { return styleTag(groupWord(it)) + esc(cardLine(it).head); }
-  var GROUP_WORD = { movie: "Movie edits", stock: "Female power (English)", lines: "Female power (Brazil)" };
-  function groupKeyOfStyle(st) { st = String(st || ""); return st === "stock-badgirl" ? "stock" : st === "gp-line" ? "lines" : /^movie-/.test(st) ? "movie" : ""; }
+  var GROUP_WORD = { movie: "Movie edits", stock: "Female power (English)", lines: "Female power (Brazil)", journal: "Herself Journal" };
+  function groupKeyOfStyle(st) { st = String(st || ""); return st === "stock-badgirl" ? "stock" : st === "gp-line" ? "lines" : st === "hj-photo" ? "journal" : /^movie-/.test(st) ? "movie" : ""; }
   function groupWord(it) {
     if (!it) return "";
     if (it.groupLabel) return it.groupLabel;
@@ -626,9 +626,12 @@
      from the overview (groups, vibes, looks, editStyles, songMoods, worker.styles); the server checks it all again. */
   var LAST_KEY = "hq.make.last2"; /* 7 Dec 2026: the new shape (hq.make.last, the old one, is left alone) */
   var GROUPS_DEF = [{ key: "movie", label: "Movie edits", hint: "film scenes cut to the song" }, { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
-    { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" }];
+    { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" },
+    { key: "journal", label: "Herself Journal", hint: "one Female power (English) caption on her own photos or videos" }];
   /* the caption ideas' family per group (netlify/lib/ideas.mjs) and the edit style each group makes when it has one */
-  var IDEA_FAM = { stock: "badgirl", lines: "girlpower" }, GROUP_ES = { stock: "badgirl", lines: "girlpower" };
+  var IDEA_FAM = { stock: "badgirl", lines: "girlpower", journal: "journal" }, GROUP_ES = { stock: "badgirl", lines: "girlpower", journal: "journal" };
+  /* 11 Dec 2026: the longest caption line per idea family (Herself Journal's are longer) */
+  function capMax(fam) { var ov = state.overview || {}; return fam === "journal" ? (ov.journalMax || 420) : (ov.captionMax || 160); }
   var MIX_KEY = "mix";
   /* 7 Dec 2026 (Luke's rule): the moods a song takes in one edit style (the overview's editStyles carry songMoods: Dialogue
      scene + Love You is Sexy only), and the style's own words when it narrows that song and the mood is out */
@@ -693,15 +696,18 @@
     ov = ov || {}; mk = mk || {};
     var songs = ov.songs || [], n = clampN(mk.n, ov), model = keyIn(ov.models, mk.model) ? mk.model : "opus5";
     /* the group cards: one the Mac can't make, or with no song to make it with, is grey with its reason */
-    var bg = esOf(ov, "badgirl"), gp = esOf(ov, "girlpower");
+    var bg = esOf(ov, "badgirl"), gp = esOf(ov, "girlpower"), hj = esOf(ov, "journal");
     var bgSongs = songs.filter(function (s) { return bg && (bg.moods || []).some(function (m) { return styleSongMoods(ov, s.slug, "badgirl").indexOf(m) >= 0; }); });
+    /* 11 Dec 2026: Herself Journal takes Female power (English)'s song rule (Sexy only: Love You) */
+    var hjSongs = songs.filter(function (s) { return hj && (hj.moods || []).some(function (m) { return styleSongMoods(ov, s.slug, "journal").indexOf(m) >= 0; }); });
     var groups = groupsOf(ov).map(function (g) {
       var why = "";
       if (g.key === "movie" && !songs.length) why = "No song is ready yet";
       if (g.key === "stock") why = !bg ? "Not offered" : !canMake(ov, bg.needsWorker) ? "The Mac mini can't make it yet" : !bgSongs.length ? "No song with a Sexy mood is ready" : "";
       if (g.key === "lines") why = !gp ? "Not offered" : !canMake(ov, gp.needsWorker) ? "The Mac mini can't make it yet" : "";
+      if (g.key === "journal") why = !hj ? "Not offered" : !canMake(ov, hj.needsWorker) ? "The Mac mini can't make it yet" : !hjSongs.length ? "No song with a Sexy mood is ready" : "";
       /* 7 Dec 2026 (Make chooser): a group the worker offers that Make has no screen for yet is shown, grey, with why */
-      if (!/^(movie|stock|lines)$/.test(g.key)) why = "Make can't ask for this one yet";
+      if (!/^(movie|stock|lines|journal)$/.test(g.key)) why = "Make can't ask for this one yet";
       return { key: g.key, label: g.label, hint: g.hint || "", ready: Number(g.ready) || 0, low: !!g.low, ok: !why, why: why };
     });
     var grp = groups.filter(function (g) { return g.key === mk.group && g.ok; })[0] || null, group = grp ? grp.key : "";
@@ -736,6 +742,13 @@
       m.song = m.songs.some(function (r) { return r.slug === mk.song; }) ? mk.song : m.songs.length === 1 ? m.songs[0].slug : "";
       m.title = (m.songs.filter(function (r) { return r.slug === m.song; })[0] || {}).title || "";
       m.missing = !m.song ? "Pick a song" : "";
+    } else if (group === "journal") {
+      /* 11 Dec 2026: Herself Journal: Love You, English, her own photos or videos, a caption height, a font, a colour */
+      m.songs = hjSongs.map(function (s) { return { slug: s.slug, title: s.title, moods: moodsOf(ov, s.slug), ok: true, why: "" }; });
+      m.song = m.songs.some(function (r) { return r.slug === mk.song; }) ? mk.song : m.songs.length === 1 ? m.songs[0].slug : "";
+      m.title = (m.songs.filter(function (r) { return r.slug === m.song; })[0] || {}).title || "";
+      m.hj = hjModel(ov, mk);
+      m.missing = !m.song ? "Pick a song" : m.hj.missing;
     } else {
       m.lang = (gp && gp.lang) || "pt";
       /* 7 Dec 2026 (Luke: "these are the photos for the br edits we should be able to select between them"): the photos
@@ -760,7 +773,7 @@
     while (m.captions.length && !m.captions[m.captions.length - 1]) m.captions.pop();
     var mine = m.captions.filter(Boolean).length;
     var photoWord = m.photos.length < 2 || !m.photo ? "" : m.photo === MIX_KEY ? "Mix of photos" : Array.isArray(m.photo) ? "Rotating " + m.photo.length + " photos" : (m.photos.filter(function (p) { return p.id === m.photo; })[0] || {}).label;
-    m.summary = [String(n), grp.label, m.title, photoWord, mine ? mine + (mine === 1 ? " caption" : " captions") : ""].filter(Boolean).join(" · ");
+    m.summary = [String(n), grp.label, m.title, photoWord, m.hj ? m.hj.word : "", mine ? mine + (mine === 1 ? " caption" : " captions") : ""].filter(Boolean).join(" · ");
     return m;
   }
   /* A pick. A choice that no longer fits is cleared, and the section it was in says so (never a banner at the top). */
@@ -783,6 +796,7 @@
       return mk;
     }
     if (name === "photoview") { mk.photoView = value; return mk; }
+    if (/^hj/.test(name)) return hjPick(ov, mk, name, value); /* 11 Dec 2026: Herself Journal */
     var before = makeModel(ov, mk);
     mk[name] = value;
     var m = makeModel(ov, mk);
@@ -802,8 +816,13 @@
   function fromLast(ov, last) {
     last = last || {};
     var mk = { group: last.group, vibe: last.vibe, look: last.look, song: last.song, couple: last.couple !== false, n: last.n, model: last.model, lang: last.lang, photo: Array.isArray(last.photo) ? last.photo.slice() : last.photo };
+    /* 11 Dec 2026: Herself Journal's picks come back too (what's gone from the Mac's list is left out) */
+    var lh = last.hj && typeof last.hj === "object" ? last.hj : null;
+    if (lh) { mk.hjKind = lh.kind; mk.hjPick = lh.pick; mk.hjOne = lh.one; mk.hjSet = Array.isArray(lh.set) ? lh.set.slice() : []; mk.hjY = lh.y; mk.hjFont = lh.font; mk.hjColor = lh.color; }
     var m = makeModel(ov, mk);
-    return { group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo };
+    var out = { group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo };
+    if (m.hj) { out.hjKind = m.hj.kind; out.hjPick = m.hj.pick; out.hjOne = m.hj.one; out.hjSet = m.hj.set.slice(); out.hjY = m.hj.y; out.hjFont = m.hj.font; out.hjColor = m.hj.color; }
+    return out;
   }
   /* The body sent (POST jobs). Movie edits: the vibe and the look (the server maps them to the fields the Mac reads);
      Mix sends look "mix" (the server makes one job per edit style). Female power (English) and Female power (Brazil): the edit style and the
@@ -817,6 +836,9 @@
       return b;
     }
     if (m.group === "stock") return { editStyle: "badgirl", song: m.song, mood: "sexy", genre: "femalepower", n: m.n, lang: "en", model: m.model, captions: m.captions };
+    /* 11 Dec 2026: Herself Journal (netlify/lib/edits.mjs hjFieldsOf checks every field again) */
+    if (m.group === "journal") return { editStyle: "journal", song: m.song, mood: "sexy", genre: "femalepower", n: m.n, lang: "en", model: m.model, captions: m.captions,
+      media: { kind: m.hj.media.kind, pick: m.hj.media.pick, ids: m.hj.media.ids.slice() }, captionY: m.hj.y, font: m.hj.font, color: m.hj.color };
     if (m.group === "lines") {
       var gb = { editStyle: "girlpower", genre: "girlpowerbr", n: m.n, model: m.model, captions: m.captions };
       if (m.photo) gb.photo = m.photo; /* 7 Dec 2026: no photos listed = nothing sent (the Mac uses the original) */
@@ -844,7 +866,7 @@
     if (ov.error) return "";
     var mk = state.mk || (state.mk = {}), m = makeModel(ov, mk);
     if (m.group === "movie") { mk.song = m.song; mk.look = m.look; } /* the one fitting song picked for you sticks */
-    if (m.group === "stock") mk.song = m.song;
+    if (m.group === "stock" || m.group === "journal") mk.song = m.song;
     /* 7 Dec 2026 (Make chooser). Luke: "the make section should give the options of what to select and when we pick one
        it opens a screen for that and we can go back or continue to make it shouldnt keep showing all the genre options".
        Three screens: the chooser (one card per group, nothing else to pick), a group's own screen (‹ Back, only that
@@ -895,6 +917,12 @@
       }).join("") + "</div>", mk);
       else h += '<p class="ednote edsmall mkfixed">' + esc(m.title || "Love You") + " · black and white stock · English. Nothing else to choose.</p>";
     }
+    if (m.group === "journal") {
+      if (m.songs.length > 1) h += step("song", num++, "Song", '<div class="edsongs">' + m.songs.map(function (s) {
+        return '<label class="edsong' + (s.slug === m.song ? " on" : "") + '">' + radio("song", s.slug, s.slug === m.song) + "<b>" + esc(s.title) + "</b></label>";
+      }).join("") + "</div>", mk);
+      else h += '<p class="ednote edsmall mkfixed">' + esc(m.title || "Love You") + " · her own photos and videos · English.</p>";
+    }
     if (m.group === "lines") {
       h += '<p class="ednote edsmall mkfixed">' + (m.photos.length ? "A new Portuguese line on each · silent" : "Her locked clip · a new Portuguese line on each · silent") + " (the sound is picked when it's posted).</p>";
     }
@@ -908,6 +936,14 @@
       /* 8 Dec 2026: Girl Power's photo comes after the captions (they were three screens down under the old photo grid),
          and its preview shows the first line */
       if (m.group === "lines" && m.photos.length) h += step("photo", num++, "Photo", photoPickHtml(m), mk);
+      /* 11 Dec 2026: Herself Journal: photos or videos, which ones, where the caption sits, the font, the colour */
+      if (m.group === "journal") {
+        h += step("hjkind", num++, "Photos or videos", seg("hjkind", HJ_KIND_DEF.map(function (k) { return [k[0], k[1]]; }), m.hj.kind), mk);
+        h += step("hjwhich", num++, "Which ones", hjWhichHtml(m), mk);
+        h += step("hjpos", num++, "Caption position", hjPosHtml(ov, m), mk);
+        h += step("hjfont", num++, "Font", hjFontHtml(ov, m), mk);
+        h += step("hjcolor", num++, "Colour", hjColorHtml(ov, m), mk);
+      }
       if (ov.mode === "mac") h += step("model", num++, "Made by", seg("model", (ov.models || []).map(function (x) { return [x.key, x.label]; }), m.model) +
         '<p class="ednote edsmall">Which AI on the Mac mini plans the edits. Half and half takes turns, so you can compare them in Review.</p>', mk);
       if (m.group === "movie") h += step("lang", num++, "Language", '<label class="edlang"><span class="vh">Language</span><select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '"' + (l.key === m.lang ? " selected" : "") + ">" + esc(l.label) + "</option>"; }).join("") + "</select></label>", mk);
@@ -964,6 +1000,9 @@
         var p = photos.filter(function (x) { return x.id === slides[i].getAttribute("data-id"); })[0], im = slides[i].querySelector("img"), u = p ? gpPrevOf(p) : "";
         if (u && im) im.src = u;
       }
+      /* 11 Dec 2026: Herself Journal's preview takes its sharper picture too */
+      var hi = document.querySelector ? document.querySelector("#edMake [data-hjimg]") : null, hp = hi && photos.filter(function (x) { return x.id === hi.getAttribute("data-hjimg"); })[0], hu = hp ? gpPrevOf(hp) : "";
+      if (hu) hi.src = hu;
     }, function () { state.gpPrevAsk = ""; });
   }
   /* Instrument Serif for the preview's line, asked for only when the picker is drawn (the site's own Google Fonts) */
@@ -1036,6 +1075,168 @@
     if (i < 0 || i >= t.children.length) return;
     if (t.scrollTo) t.scrollTo({ left: i * t.clientWidth, behavior: reduce ? "auto" : "smooth" }); else t.scrollLeft = i * t.clientWidth;
     if (reduce) gpPvSettle(t);
+  }
+  /* ---------- Herself Journal (11 Dec 2026) ----------
+     Luke: "for the herself journal accounts they will use the female power english now … also added the same options to
+     choose the photos or videos or have it random … i want the option to lower or raise the captions on the photo, that
+     its not auto but we use the same font as in the female power right now, or we use the font in some of the other
+     videos and photos right now, options to change fonts are there or we have the option to go with a suggested style
+     based on the image". The Mac mini lists her photos and videos (overview worker.hjMedia: [{id, label, kind, thumb,
+     sig, big}]). Make: Photos | Videos | Random; Random | One | Rotate between (a filmstrip of that kind); a slider for
+     the caption's height over a 9:16 preview (the TikTok top bar shown faintly); the font (each name in its own look);
+     the colour. The preview's fonts are only close: the Mac renders with the real ones. The server checks it all again
+     (netlify/lib/edits.mjs hjFieldsOf). */
+  var HJ_KIND_DEF = [["photo", "Photos"], ["video", "Videos"], ["any", "Random"]];
+  var HJ_PICK_DEF = [["random", "Random"], ["one", "One"], ["rotate", "Rotate between"]];
+  var HJ_FONT_DEF = [
+    { key: "suggest", label: "Suggested", hint: "Claude picks from the photo and the Herself Journal posts" },
+    { key: "fp", label: "Female power", hint: "today's Female power (English) look: SF Pro, white, soft shadow" },
+    { key: "edits", label: "Instagram Edits serif", hint: "the condensed serif of Female power (Brazil)" },
+    { key: "classic", label: "TikTok Classic", hint: "TikTok's own caption font" },
+    { key: "outline", label: "Bold outline", hint: "bold white letters, dark outline" },
+    { key: "boldserif", label: "Heavy serif", hint: "a heavy serif, cream with a dark outline" },
+    { key: "typewriter", label: "Typewriter", hint: "typewriter letters, yellow" },
+    { key: "band", label: "Black band", hint: "white letters on a black band above the picture" }];
+  var HJ_COLOR_DEF = [{ key: "auto", label: "Auto" }, { key: "yellow", label: "Yellow" }, { key: "orange", label: "Orange" }, { key: "white", label: "White" }, { key: "black", label: "Black" }, { key: "cream", label: "Cream" }];
+  var HJ_SAMPLE_LINE = "The right one won't make you guess where you stand.";
+  var HJ_ROTATE_MAX = 12;
+  function hjFonts(ov) { return ov && Array.isArray(ov.hjFonts) && ov.hjFonts.length ? ov.hjFonts : HJ_FONT_DEF; }
+  function hjColors(ov) { return ov && Array.isArray(ov.hjColors) && ov.hjColors.length ? ov.hjColors : HJ_COLOR_DEF; }
+  function hjYOf(ov) { var y = (ov && ov.hjY) || {}; return { min: Number(y.min) || 4, max: Number(y.max) || 85, def: Number(y.def) || 12 }; }
+  /* her photos and videos as the overview has them (a thumb only if it's a picture data URL) */
+  function hjMediaOf(ov) {
+    var list = (ov && ov.worker && Array.isArray(ov.worker.hjMedia)) ? ov.worker.hjMedia : [];
+    return list.filter(function (p) { return p && typeof p.id === "string" && /^hj-[a-z0-9][a-z0-9-]{0,40}$/.test(p.id) && (p.kind === "photo" || p.kind === "video"); }).map(function (p) {
+      return { id: p.id, label: String(p.label || p.id.slice(3)), kind: p.kind, thumb: typeof p.thumb === "string" && /^data:image\/(jpeg|svg\+xml)[;,]/.test(p.thumb) ? p.thumb : "",
+        sig: typeof p.sig === "string" && /^[a-f0-9]{8,40}$/.test(p.sig) ? p.sig : "", big: typeof p.big === "string" && /^[a-f0-9]{8,40}$/.test(p.big) ? p.big : "" };
+    });
+  }
+  function hjKindWord(kind, n) { return kind === "photo" ? (n === 1 ? "photo" : "photos") : kind === "video" ? (n === 1 ? "video" : "videos") : n === 1 ? "photo or video" : "photos and videos"; }
+  /* everything the Herself Journal steps show, from the overview and the picks */
+  function hjModel(ov, mk) {
+    var all = hjMediaOf(ov), yr = hjYOf(ov);
+    var kind = /^(photo|video|any)$/.test(mk.hjKind || "") ? mk.hjKind : "any";
+    var items = all.filter(function (p) { return kind === "any" || p.kind === kind; }), ids = items.map(function (p) { return p.id; });
+    var pick = /^(random|one|rotate)$/.test(mk.hjPick || "") ? mk.hjPick : "random";
+    if (!items.length) pick = "random";
+    else if (pick === "rotate" && items.length < 2) pick = "one";
+    var one = ids.indexOf(mk.hjOne) >= 0 ? mk.hjOne : ids[0] || "";
+    var set = (Array.isArray(mk.hjSet) ? mk.hjSet : []).filter(function (id, i, a) { return ids.indexOf(id) >= 0 && a.indexOf(id) === i; });
+    var view = pick === "one" ? one : ids.indexOf(mk.hjView) >= 0 ? mk.hjView : pick === "rotate" && set.length ? set[0] : ids[0] || "";
+    var y = parseInt(mk.hjY, 10); y = isNaN(y) ? yr.def : Math.max(yr.min, Math.min(yr.max, y));
+    var font = keyIn(hjFonts(ov), mk.hjFont) ? mk.hjFont : "suggest", color = keyIn(hjColors(ov), mk.hjColor) ? mk.hjColor : "auto";
+    var media = { kind: kind, pick: pick, ids: pick === "one" ? (one ? [one] : []) : pick === "rotate" ? set.slice() : [] };
+    var missing = pick === "one" && !one ? "Pick a " + hjKindWord(kind, 1) : pick === "rotate" && set.length < 2 ? "Tick 2 or more" : pick === "rotate" && set.length > HJ_ROTATE_MAX ? "Tick " + HJ_ROTATE_MAX + " at most" : "";
+    var cur = items.filter(function (p) { return p.id === view; })[0] || null;
+    var word = pick === "one" ? (cur ? cur.label : "") : pick === "rotate" ? "Rotating " + set.length + " " + hjKindWord(kind, 2) : "Random " + hjKindWord(kind, 2);
+    return { all: all, items: items, kind: kind, pick: pick, one: one, set: set, view: view, cur: cur, y: y, yr: yr, font: font, color: color, media: media, missing: missing, word: word };
+  }
+  /* a Herself Journal pick: hjkind, hjpick, hjone, hjset (tick or untick), hjview (‹ ›), hjy, hjfont, hjcolor */
+  function hjPick(ov, mk, name, value) {
+    var h = hjModel(ov, mk);
+    if (name === "hjkind") mk.hjKind = value;
+    else if (name === "hjpick") {
+      mk.hjPick = value;
+      /* Rotate starts with the picture on screen ticked; One takes the picture on screen */
+      if (value === "rotate" && !h.set.length && h.view) mk.hjSet = [h.view];
+      if (value === "one" && h.view) mk.hjOne = h.view;
+    }
+    else if (name === "hjone") { mk.hjOne = value; mk.hjView = value; }
+    else if (name === "hjset") {
+      var set = h.set.slice(), at = set.indexOf(value);
+      if (at >= 0) set.splice(at, 1); else set.push(value);
+      mk.hjSet = set; mk.hjView = value;
+    }
+    else if (name === "hjview") { mk.hjView = value; if (h.pick === "one") mk.hjOne = value; }
+    else if (name === "hjy") { var y = parseInt(value, 10); if (!isNaN(y)) mk.hjY = Math.max(h.yr.min, Math.min(h.yr.max, y)); }
+    else if (name === "hjfont") mk.hjFont = value;
+    else if (name === "hjcolor") mk.hjColor = value;
+    return mk;
+  }
+  /* ‹ › on the preview: the next picture of that kind (in One it becomes the one) */
+  function hjStep(dir) {
+    var ov = state.overview, mk = state.mk || (state.mk = {});
+    if (!ov) return;
+    var h = hjModel(ov, mk), ids = h.items.map(function (p) { return p.id; }), i = ids.indexOf(h.view) + dir;
+    if (i < 0 || i >= ids.length) return;
+    hjPick(ov, mk, "hjview", ids[i]); tap(); state.mkMsg = null;
+    redrawMake(h.items[i].label + ", " + (i + 1) + " of " + ids.length);
+  }
+  /* the web fonts the preview uses, asked for only when the Herself Journal screen is drawn (one link each, so one
+     that isn't there never stops the others); SF Pro and American Typewriter are on Apple devices already */
+  function hjFontsLoad() {
+    if (state.hjFontsAsked || typeof document.createElement !== "function" || !document.head) return;
+    state.hjFontsAsked = true;
+    gpSerif();
+    ["family=Playfair+Display:wght@900", "family=TikTok+Sans:wght@500..800"].forEach(function (q) {
+      var l = document.createElement("link");
+      l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?" + q + "&display=swap";
+      document.head.appendChild(l);
+    });
+  }
+  function hjImg(p) { return p ? gpPrevOf(p) || p.thumb : ""; }
+  function hjWhichHtml(m) {
+    var h = m.hj, kw = hjKindWord(h.kind, 2);
+    if (!h.all.length) return '<p class="ednote edsmall hjnone" role="status">The Mac mini hasn\'t listed her photos yet. Random still works: the Mac mini picks from what it has.</p>';
+    if (!h.items.length) return '<p class="ednote edsmall hjnone" role="status">The Mac mini hasn\'t listed any of her ' + esc(kw) + " yet. Random still works: the Mac mini picks from what it has.</p>";
+    var picks = HJ_PICK_DEF.filter(function (p) { return p[0] !== "rotate" || h.items.length > 1; });
+    var out = '<div class="mkpmode">' + seg("hjpick", picks, h.pick) + "</div>";
+    if (h.pick === "random") return out + '<p class="ednote edsmall mkpsay" role="status">The Mac mini picks one of her ' + esc(kw) + " (" + h.items.length + ") at random each time, never one it used lately.</p>";
+    var rot = h.pick === "rotate";
+    out += '<div class="mkstrip hjstrip' + (rot ? " mkrot" : "") + '">' + h.items.map(function (p) {
+      var on = rot ? h.set.indexOf(p.id) >= 0 : p.id === h.one, src = p.thumb || hjImg(p);
+      var input = rot ? '<input class="vh" type="checkbox" name="hjset" value="' + esc(p.id) + '"' + (on ? " checked" : "") + ">" : radio("hjone", p.id, on);
+      return '<label class="mkthumb' + (on ? " on" : "") + (p.id === h.view ? " view" : "") + '">' + input +
+        '<span class="mkpimg">' + (src ? '<img src="' + esc(src) + '" alt="" width="54" height="96" loading="lazy" decoding="async">' : '<span class="mkpnone" aria-hidden="true">?</span>') +
+        (p.kind === "video" ? '<span class="hjplay" aria-hidden="true">▶</span>' : "") + "</span>" +
+        "<b>" + esc(p.label) + (p.kind === "video" ? '<span class="vh"> (video)</span>' : "") + "</b></label>";
+    }).join("") + "</div>";
+    var picked = h.items.filter(function (p) { return h.set.indexOf(p.id) >= 0; });
+    var say = !rot ? "Every edit in this batch uses this " + hjKindWord(h.cur ? h.cur.kind : h.kind, 1) + "." :
+      picked.length < 2 ? "Tick two or more: the Mac mini takes turns through them." :
+      picked.length > HJ_ROTATE_MAX ? "Tick " + HJ_ROTATE_MAX + " at most." :
+      "The Mac mini takes turns through these " + picked.length + ", never the same one twice in a row.";
+    return out + '<p class="ednote edsmall mkpsay" role="status">' + esc(say) + "</p>";
+  }
+  /* the slider and the live 9:16 preview: the picture on screen with a sample caption at that height, in that font and colour */
+  function hjPosHtml(ov, m) {
+    var h = m.hj, line = (m.captions || []).filter(Boolean)[0] || HJ_SAMPLE_LINE, src = hjImg(h.cur), n = h.items.length, i = h.items.indexOf(h.cur);
+    hjFontsLoad(); gpPrevLoad(h.all);
+    var out = '<div class="hjy"><span aria-hidden="true">Higher</span><label class="vh" for="hjyin">Caption position</label>' +
+      '<input id="hjyin" type="range" name="hjy" min="' + h.yr.min + '" max="' + h.yr.max + '" step="1" value="' + h.y + '" aria-valuetext="' + h.y + '% from the top">' +
+      '<span aria-hidden="true">Lower</span></div>';
+    out += '<div class="hjpv hjf-' + esc(h.font) + " hjc-" + esc(h.color) + '" data-hjpv="1">' +
+      (src ? '<img data-hjimg="' + esc(h.cur.id) + '" src="' + esc(src) + '" alt="" decoding="async">' : '<span class="mkpvnone">' + (h.all.length ? "No picture yet" : "Her photo goes here") + "</span>") +
+      '<span class="hjbar" aria-hidden="true"></span>' +
+      '<p class="hjline" data-hjline="1" aria-hidden="true" style="top:' + h.y + '%"><span>' + esc(line) + "</span></p>" +
+      (h.cur && h.cur.kind === "video" ? '<span class="hjplay hjplaybig" aria-hidden="true">▶</span>' : "") +
+      '<span class="hjtag" aria-hidden="true">preview</span>';
+    if (n > 1) out += '<button type="button" class="mkpvarrow mkprev" data-hjv="-1" aria-label="Previous picture"' + (i <= 0 ? ' aria-disabled="true"' : "") + '><span aria-hidden="true">‹</span></button>' +
+      '<button type="button" class="mkpvarrow mknext" data-hjv="1" aria-label="Next picture"' + (i >= n - 1 ? ' aria-disabled="true"' : "") + '><span aria-hidden="true">›</span></button>';
+    out += "</div>";
+    if (h.cur) out += '<p class="mkpvcap"><b>' + esc(h.cur.label) + "</b>" + (n > 1 ? '<span class="mkpvpos">' + (i + 1) + " of " + n + "</span>" : "") + "</p>";
+    return out + '<p class="ednote edsmall" data-hjysay="1">Top of the caption: ' + h.y + "% down. TikTok's search bar covers the shaded strip at the top.</p>";
+  }
+  function hjFontHtml(ov, m) {
+    return '<div class="hjfonts">' + hjFonts(ov).map(function (f) {
+      var on = f.key === m.hj.font;
+      return '<label class="edchip hjfont hjf-' + esc(f.key) + (on ? " on" : "") + '">' + radio("hjfont", f.key, on) + '<b class="hjfname">' + esc(f.label) + "</b>" + (f.key === "suggest" && f.hint ? "<small>" + esc(f.hint) + "</small>" : "") + "</label>";
+    }).join("") + "</div>";
+  }
+  function hjColorHtml(ov, m) {
+    var said = m.hj.color === "auto" ? (m.hj.font === "suggest" ? "Auto: Claude picks the colour with the font." : "Auto: the font's own colour.") : "";
+    return '<div class="hjcolors">' + hjColors(ov).map(function (c) {
+      var on = c.key === m.hj.color;
+      return '<label class="edchip hjcolor' + (on ? " on" : "") + '">' + radio("hjcolor", c.key, on) + '<span class="hjsw hjsw-' + esc(c.key) + '" aria-hidden="true"></span><b>' + esc(c.label) + "</b></label>";
+    }).join("") + "</div>" + (said ? '<p class="ednote edsmall">' + esc(said) + "</p>" : "");
+  }
+  /* the slider moving: only the preview's caption and the words under it follow (Make is drawn again when it's let go) */
+  function hjSlide(v) {
+    var y = parseInt(v, 10);
+    if (isNaN(y)) return;
+    var ln = document.querySelector && document.querySelector("#edMake [data-hjline]"), say = document.querySelector && document.querySelector("#edMake [data-hjysay]");
+    if (ln && ln.style) ln.style.top = y + "%";
+    if (say) say.textContent = "Top of the caption: " + y + "% down. TikTok's search bar covers the shaded strip at the top.";
   }
   /* only what blocks making, here inside the card (never at the top): Drive not connected, Claude logged out, no cloud;
      then the Mac mini light. 7 Dec 2026 (Make chooser): on the chooser and on a group's screen alike */
@@ -1115,7 +1316,7 @@
     for (var i = 0; i < Math.min(n, Math.max(caps.length, ed + 1)); i++) {
       var c = caps[i];
       if (i === ed) {
-        h += '<li class="mkcap mkcapedit"><label class="vh" for="mkcapin">Line for edit ' + (i + 1) + '</label><textarea id="mkcapin" data-capin="' + i + '" maxlength="' + ((state.overview && state.overview.captionMax) || 160) + '" rows="2" placeholder="Type the line">' + esc(c ? c.text : "") + "</textarea>" +
+        h += '<li class="mkcap mkcapedit"><label class="vh" for="mkcapin">Line for edit ' + (i + 1) + '</label><textarea id="mkcapin" data-capin="' + i + '" maxlength="' + capMax(fam) + '" rows="2" placeholder="Type the line">' + esc(c ? c.text : "") + "</textarea>" +
           '<div class="edacts"><button type="button" class="edok" data-capok="' + i + '">Use this line</button><button type="button" class="fm-text" data-capcancel="1">Cancel</button></div></li>';
       } else if (c && c.text) {
         h += '<li class="mkcap"><p class="mkcapt"><span class="mkcapn">' + (i + 1) + "</span>" + esc(c.text) + (c.own ? ' <small class="mkown">yours</small>' : "") + "</p>" +
@@ -1195,8 +1396,8 @@
      picks, the grey choices and Same as last have no name, so the focus fell to <body> after every tap). */
   function focusKey(a) {
     if (!a || !a.getAttribute) return "";
-    if (a.name) return '[name="' + a.name + '"]' + (a.type === "radio" || a.name === "photoset" ? '[value="' + a.value + '"]' : "");
-    var keys = ["data-mkopen", "data-mkn", "data-mkset", "data-mkwhy", "data-mkgo", "data-mkpv", "data-mkpvbox", "data-mkpvtick"];
+    if (a.name) return '[name="' + a.name + '"]' + (a.type === "radio" || a.name === "photoset" || a.name === "hjset" ? '[value="' + a.value + '"]' : "");
+    var keys = ["data-mkopen", "data-mkn", "data-mkset", "data-mkwhy", "data-mkgo", "data-mkpv", "data-mkpvbox", "data-mkpvtick", "data-hjv"];
     for (var i = 0; i < keys.length; i++) { var v = a.getAttribute(keys[i]); if (v != null) return "[" + keys[i] + '="' + v + '"]'; }
     return a.getAttribute("data-mklast") != null ? "[data-mklast]" : "";
   }
@@ -1293,6 +1494,8 @@
     if (j.caption) b.caption = j.caption;
     if (j.frame) b.frame = j.frame; /* 8 Dec 2026: a 9:16 flow job is made again as 9:16 */
     if (Array.isArray(j.captions) && j.captions.length) b.captions = j.captions.slice();
+    /* 11 Dec 2026: a Herself Journal job is made again with its own picture, height, font and colour */
+    if (j.editStyle === "journal") { if (j.media) b.media = { kind: j.media.kind, pick: j.media.pick, ids: (j.media.ids || []).slice() }; if (j.captionY != null) b.captionY = j.captionY; if (j.font) b.font = j.font; if (j.color) b.color = j.color; }
     return b;
   }
   function againHtml(ov, j, k) {
@@ -4642,6 +4845,8 @@
     /* Make (3 Dec 2026): reopen an answered section, say why a grey choice can't be picked, How many, Same as last */
     /* 8 Dec 2026: Girl Power's photo preview: ‹ › and (Rotate between) "In the rotation" */
     if (t.hasAttribute("data-mkpv")) { if (t.getAttribute("aria-disabled") !== "true") gpPvStep(parseInt(t.getAttribute("data-mkpv"), 10)); return; }
+    /* 11 Dec 2026: Herself Journal's preview ‹ › */
+    if (t.hasAttribute("data-hjv")) { if (t.getAttribute("aria-disabled") !== "true") hjStep(parseInt(t.getAttribute("data-hjv"), 10)); return; }
     if (t.hasAttribute("data-mkpvtick")) {
       if (!state.overview) return;
       choose(state.overview, state.mk || (state.mk = {}), "photoset", t.getAttribute("data-mkpvtick")); tap(); state.mkMsg = null;
@@ -4741,7 +4946,7 @@
     else if (a === "data-capcancel") { state.capEdit = null; }
     else if (a === "data-capok") {
       var box = document.querySelector('[data-capin="' + i + '"]'), txt = String(box ? box.value : state.capDraft || "").replace(/\s+/g, " ").trim();
-      caps[i] = txt ? { text: txt.slice(0, (ov.captionMax || 160)), own: true } : { text: "", removed: true };
+      caps[i] = txt ? { text: txt.slice(0, capMax(fam)), own: true } : { text: "", removed: true };
       state.capEdit = null; say = txt ? "Line " + (i + 1) + " saved" : "";
     }
     else if (a === "data-capadd") {
@@ -4778,6 +4983,8 @@
     var t = ev.target;
     /* 7 Dec 2026 (Make rework): a caption being typed is kept as it goes (never drawn again under the thumb) */
     if (t && t.hasAttribute && t.hasAttribute("data-capin")) { state.capDraft = t.value; return; }
+    /* 11 Dec 2026: Herself Journal's caption height follows the slider live (kept, and Make drawn again, on change) */
+    if (t && t.name === "hjy" && t.closest && t.closest("#edMake")) { hjSlide(t.value); if (state.mk) state.mk.hjY = parseInt(t.value, 10); return; }
     /* 7 Dec 2026 (Start over): the delete button turns on only once START OVER is typed (not drawn again under the thumb) */
     if (t && t.hasAttribute && t.hasAttribute("data-up") && state.up) { state.up[t.getAttribute("data-up")] = t.value; return; }
     if (t && t.id === "fmSoIn") { (state.so || (state.so = {})).typed = t.value; var sb = document.querySelector("[data-soyes]"); if (sb) sb.disabled = !soTyped(t.value); return; }
@@ -4820,7 +5027,7 @@
     var mk = state.mk || (state.mk = {});
     if (t.name === "couple") pick(state.overview, mk, "couple", t.checked);
     else if (t.name === "lang") mk.lang = t.value;
-    else if (/^(group|vibe|look|song|model|photo|photomode|photoset)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
+    else if (/^(group|vibe|look|song|model|photo|photomode|photoset|hjkind|hjpick|hjone|hjset|hjy|hjfont|hjcolor)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
     else return;
     state.mkMsg = null;
     redrawMake();
@@ -4853,7 +5060,7 @@
     /* the button said what's missing: it opens that section instead of sending */
     if (m.missing) {
       /* 7 Dec 2026 (Make rework): the step still to answer */
-      var key = !m.group ? "group" : m.group === "movie" ? (!m.vibe ? "vibe" : !m.look ? "look" : "song") : m.group === "lines" ? "photo" : "song";
+      var key = !m.group ? "group" : m.group === "movie" ? (!m.vibe ? "vibe" : !m.look ? "look" : "song") : m.group === "lines" ? "photo" : m.group === "journal" && m.song ? "hjwhich" : "song";
       state.mkMsg = null; redrawMake();
       var el = document.querySelector('#edMake [data-mksec="' + key + '"]');
       if (el && el.scrollIntoView) el.scrollIntoView({ block: "center" });
@@ -4872,7 +5079,7 @@
         var made = Array.isArray(res.j.jobs) && res.j.jobs.length ? res.j.jobs : [res.j.job];
         state.mkMsg = { ok: "Asked for " + body.n + (body.n === 1 ? " edit" : " edits") + (made.length > 1 ? " in " + made.length + " jobs" : "") + ". " + res.j.job.words + ". " + (made.length > 1 ? "They're" : "It's") + " at the top of Jobs below." };
         state.mkDone = { group: m.group }; /* 7 Dec 2026 (Make chooser): the confirmation screen */
-        try { localStorage.setItem(LAST_KEY, JSON.stringify({ group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo, summary: m.summary })); } catch (e) {}
+        try { localStorage.setItem(LAST_KEY, JSON.stringify({ group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo, hj: m.hj ? { kind: m.hj.kind, pick: m.hj.pick, one: m.hj.one, set: m.hj.set, y: m.hj.y, font: m.hj.font, color: m.hj.color } : undefined, summary: m.summary })); } catch (e) {}
         /* the captions were used: the next Make starts from fresh ideas */
         if (IDEA_FAM[m.group]) { state.caps[IDEA_FAM[m.group]] = capsOf(m.group).slice(m.n); }
         if (state.overview && state.overview.jobs) made.slice().reverse().forEach(function (j) { state.overview.jobs.unshift(j); });
@@ -5180,7 +5387,7 @@
   });
   window.HQEdits = { apply: applyTab, state: function () { return state; }, go: go,
     /* Make's rules, for the tests (tests/edits-make.test.mjs) */
-    makeModel: makeModel, makeBody: makeBody, pick: pick, choose: choose, fromLast: fromLast, focusKey: focusKey,
+    makeModel: makeModel, makeBody: makeBody, pick: pick, hjModel: hjModel, hjSlide: hjSlide, hjStep: hjStep, /* 11 Dec 2026: tests/edits-herself-journal.test.mjs */ choose: choose, fromLast: fromLast, focusKey: focusKey,
     makeHtml: function (ov, mk) { if (mk) state.mk = mk; state.overview = ov; return makeHtml(ov); },
     jobsHtml: function (ov) { state.overview = ov; return jobsHtml(ov); },
     makeAgain: makeAgain,

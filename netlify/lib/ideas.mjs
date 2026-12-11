@@ -9,18 +9,23 @@
      ideas/<family>/request.json   {id, family, n, state: waiting|done|failed, at, lines, error, answeredAt}
                                    ONE request per family: a new one replaces a waiting one
      ideas/<family>/dislikes.json  [{line, at}] (deduped, case and spaces ignored; the newest DISLIKE_KEEP kept)
-   family = "badgirl" (Female power (English), edit style badgirl) | "girlpower" (Female power (Brazil), edit style girlpower).
+   family = "badgirl" (Female power (English), edit style badgirl) | "girlpower" (Female power (Brazil), edit style girlpower)
+            | "journal" (Herself Journal, edit style journal, 11 Dec 2026: sentence case, about men, loyalty and standards;
+              its lines may be up to 420 characters, JOURNAL_MAX).
 
    Routes (netlify/functions/edits.mjs): Luke's GET/POST ideas, POST ideas/skip; the worker's POST ideas/answer; the
    worker's poll answer gains `ideas` (waitingIdeas). Pure: the store and the clock are passed in
    (tests: tests/edits-ideas.test.mjs). */
 import { mutate } from "./staff.mjs";
-import { EditsError, CAPTION_MAX, decisionLog } from "./edits.mjs";
+import { EditsError, CAPTION_MAX, JOURNAL_MAX, decisionLog } from "./edits.mjs";
 
 export const FAMILIES = [
   { key: "badgirl", label: "Female power (English)", style: "stock-badgirl", editStyle: "badgirl" },
   { key: "girlpower", label: "Female power (Brazil)", style: "gp-line", editStyle: "girlpower" },
+  { key: "journal", label: "Herself Journal", style: "hj-photo", editStyle: "journal", max: JOURNAL_MAX }, /* 11 Dec 2026 */
 ];
+/* the longest line a family takes (Herself Journal's are longer) */
+export const lineMax = (family) => (familyOf(family) || {}).max || CAPTION_MAX;
 export const MAX_LINES = 20;
 export const DISLIKE_KEEP = 500;
 export const DISLIKES_SHOWN = 200;   /* GET ideas */
@@ -31,7 +36,7 @@ const fail = (m, s = 400, code) => { throw new EditsError(m, s, code); };
 const reqKey = (f) => "ideas/" + f + "/request.json";
 const disKey = (f) => "ideas/" + f + "/dislikes.json";
 export const familyOf = (k) => FAMILIES.find((f) => f.key === k) || null;
-const okFamily = (k) => { const f = familyOf(String(k == null ? "" : k)); if (!f) fail("Which captions: badgirl or girlpower?"); return f.key; };
+const okFamily = (k) => { const f = familyOf(String(k == null ? "" : k)); if (!f) fail("Which captions: badgirl, girlpower or journal?"); return f.key; };
 /* one line: no control characters or newlines, spaces squeezed, trimmed */
 export const cleanIdea = (v) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
 const same = (a) => cleanIdea(a).toLowerCase();
@@ -68,7 +73,7 @@ export async function skipIdea(store, body, now) {
   const family = okFamily(b.family);
   const line = cleanIdea(b.line);
   if (!line) fail("Which line?");
-  if (line.length > CAPTION_MAX) fail("A caption is at most " + CAPTION_MAX + " characters.");
+  if (line.length > lineMax(family)) fail("A caption is at most " + lineMax(family) + " characters.");
   let count = 0;
   await mutate(store, disKey(family), [], (d) => {
     const l = listOf(d).filter((x) => same(x.line) !== same(line));
@@ -124,7 +129,7 @@ export async function answerIdeas(store, body, now) {
     for (const x of b.lines) {
       if (typeof x !== "string") continue;
       const line = cleanIdea(x);
-      if (!line || line.length > CAPTION_MAX || dis.includes(same(line)) || lines.some((y) => same(y) === same(line))) continue;
+      if (!line || line.length > lineMax(fam.key) || dis.includes(same(line)) || lines.some((y) => same(y) === same(line))) continue;
       lines.push(line);
       if (lines.length >= MAX_LINES) break;
     }
@@ -148,8 +153,13 @@ const SAMPLE_LINES = {
   girlpower: ["eu não corro atrás, eu sigo em frente", "homem fraco não aguenta mulher decidida", "sumiu? ótimo, sobrou espaço", "meu brilho não depende de ninguém",
     "não preciso de príncipe, já sou a rainha", "quem não soma, sai da foto", "pode ir, a porta é logo ali", "eu me escolho todo dia",
     "não sou difícil, você que é pouco", "chorei uma vez, aprendi pra sempre", "minha paz vale mais que sua desculpa", "independente e de salto"],
+  /* 11 Dec 2026: made-up Herself Journal lines (sentence case, longer) */
+  journal: ["A man who wants you will make it obvious. Everything else is noise.", "Loyalty isn't a big gesture. It's the small things he does when nobody is watching.",
+    "I stopped explaining my standards to people who were never going to meet them.", "If he made you feel like an option once, believe him.",
+    "Peace looks good on me. So does walking away.", "The right one won't make you guess where you stand.",
+    "I don't chase. I attract what's meant for me and let go of what isn't.", "Consistency is the new romance."],
 };
 export function sampleIdeas(family, now = Date.now()) {
   const f = familyOf(family) ? family : "badgirl";
-  return { sample: true, request: { id: "isample" + (f === "badgirl" ? "01" : "02"), family: f, n: 12, state: "done", at: now - 3 * 60000, lines: SAMPLE_LINES[f].slice(), error: "", answeredAt: now - 60000 }, dislikes: [] };
+  return { sample: true, request: { id: "isample" + (f === "badgirl" ? "01" : f === "girlpower" ? "02" : "03"), family: f, n: 12, state: "done", at: now - 3 * 60000, lines: SAMPLE_LINES[f].slice(), error: "", answeredAt: now - 60000 }, dislikes: [] };
 }
