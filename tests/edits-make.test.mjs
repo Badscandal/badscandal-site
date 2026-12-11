@@ -75,7 +75,7 @@ const no = (b, re, o) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => 
 /* ---------- the lists ---------- */
 test("genres are Romance, Drama and Female power (no TV, no Comedy); edit styles Dialogue scene, Song only, Female power (English); captions Lyrics / One line / None", () => {
   assert.deepEqual(E.GENRES.map((g) => [g.key, g.label]), [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Female power (English)"], ["girlpowerbr", "Female power (Brazil)"]]);
-  assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"], ["badgirl", "Female power (English) · one caption", "Female power (English)"], ["flow", "Flow edit · slow motion", "Flow edit"], ["girlpower", "Female power (Brazil) · one line", "Female power (Brazil)"], ["journal", "Herself Journal · her photos & videos", "Herself Journal"]]); /* 11 Dec 2026: + Herself Journal (intended) */
+  assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"], ["badgirl", "Female power (English) · one caption", "Female power (English)"], ["flow", "Flow edit · slow motion", "Flow edit"], ["girlpower", "Female power (Brazil) · one line", "Female power (Brazil)"], ["journal", "Female power (English) · her photos & videos", "Her photos & videos"]]); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
   const [dia, lyr] = E.EDIT_STYLES;
   assert.deepEqual(dia.genres, ["romance", "drama"]); assert.deepEqual(lyr.genres, ["romance", "drama"]);
   assert.deepEqual(dia.styles, ["movie-dialogue", "movie-glow", "movie-retro"]); /* 7 Dec 2026: intended, + Retro film */ assert.deepEqual(lyr.styles, ["movie-lyric"]);
@@ -113,7 +113,7 @@ test("Love You + Heartbreak is refused with a plain sentence built from the tabl
   no({ ...NEW, mood: undefined }, /^Mood: Sensual, Sexy or Heartbreak\.$/, "the new page always says a mood");
   no({ ...NEW, genre: "comedy" }, /^Genre: Romance, Drama, Female power \(English\) or Female power \(Brazil\)\.$/);
   no({ ...NEW, genre: "tv" }, /^Genre: Romance, Drama, Female power \(English\) or Female power \(Brazil\)\.$/);
-  no({ ...NEW, editStyle: "club" }, /^Edit style: Dialogue scene, Song only, Female power \(English\), Flow edit, Female power \(Brazil\) or Herself Journal\.$/); /* 11 Dec 2026: + Herself Journal (intended) */
+  no({ ...NEW, editStyle: "club" }, /^Edit style: Dialogue scene, Song only, Female power \(English\), Flow edit, Female power \(Brazil\) or Her photos & videos\.$/); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
   no({ ...NEW, styles: ["vibe-wall"] }, /isn't part of Dialogue scene/);
   no({ ...NEW, styles: ["movie-lyric"] }, /isn't part of Dialogue scene/);
 });
@@ -237,7 +237,7 @@ test("overview: moods, songMoods, genres, editStyles, captions for the page (als
   assert.deepEqual(r.j.moods.map((m) => m.key), ["sensual", "sexy", "heartbreak"]);
   assert.deepEqual(r.j.songMoods, M.SONG_MOODS);
   assert.deepEqual(r.j.genres.map((g) => g.key), ["romance", "drama", "femalepower", "girlpowerbr"]);
-  assert.deepEqual(r.j.editStyles.map((s) => s.key), ["dialogue", "lyric", "badgirl", "flow", "girlpower", "journal"]); /* 11 Dec 2026: + Herself Journal (intended) */
+  assert.deepEqual(r.j.editStyles.map((s) => s.key), ["dialogue", "lyric", "badgirl", "flow", "girlpower", "journal"]); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
   assert.deepEqual(r.j.captions.map((c) => c.key), ["lyrics", "line", "none"]);
   assert.deepEqual(r.j.songs.map((s) => s.slug).sort(), ["loveyou", "medaseubody", "touchme"]);
   const s = await call("/api/edits/overview?sample=1", { store });

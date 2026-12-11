@@ -581,8 +581,8 @@
   }
   /* 7 Dec 2026 (Make rework): the tag is the edit's group (Movie edits, Bad girl, Girl Power (BR)), from its style */
   function lineHtml(it) { return styleTag(groupWord(it)) + esc(cardLine(it).head); }
-  var GROUP_WORD = { movie: "Movie edits", stock: "Female power (English)", lines: "Female power (Brazil)", journal: "Herself Journal" };
-  function groupKeyOfStyle(st) { st = String(st || ""); return st === "stock-badgirl" ? "stock" : st === "gp-line" ? "lines" : st === "hj-photo" ? "journal" : /^movie-/.test(st) ? "movie" : ""; }
+  var GROUP_WORD = { movie: "Movie edits", stock: "Female power (English)", lines: "Female power (Brazil)" };
+  function groupKeyOfStyle(st) { st = String(st || ""); return st === "stock-badgirl" ? "stock" : st === "gp-line" ? "lines" : st === "hj-photo" ? "stock" /* 11 Dec 2026: her photos & videos are Female power (English) */ : /^movie-/.test(st) ? "movie" : ""; }
   function groupWord(it) {
     if (!it) return "";
     if (it.groupLabel) return it.groupLabel;
@@ -626,10 +626,13 @@
      from the overview (groups, vibes, looks, editStyles, songMoods, worker.styles); the server checks it all again. */
   var LAST_KEY = "hq.make.last2"; /* 7 Dec 2026: the new shape (hq.make.last, the old one, is left alone) */
   var GROUPS_DEF = [{ key: "movie", label: "Movie edits", hint: "film scenes cut to the song" }, { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
-    { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" },
-    { key: "journal", label: "Herself Journal", hint: "one Female power (English) caption on her own photos or videos" }];
+    { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" }];
   /* the caption ideas' family per group (netlify/lib/ideas.mjs) and the edit style each group makes when it has one */
-  var IDEA_FAM = { stock: "badgirl", lines: "girlpower", journal: "journal" }, GROUP_ES = { stock: "badgirl", lines: "girlpower", journal: "journal" };
+  /* 11 Dec 2026 (Luke: "female power and herself journal are mixed same thing … just needs options in make"): "journal" is
+     no group any more, only the caption slot of Female power (English) on "Her photos & videos" (m.capGroup), so its
+     ideas (family journal, longer lines) follow the source picked */
+  var IDEA_FAM = { stock: "badgirl", lines: "girlpower", journal: "journal" }, GROUP_ES = { stock: "badgirl", lines: "girlpower" };
+  var FP_SRC = [{ key: "stock", label: "Stock footage", hint: "one toxic line over black-and-white stock, as today" }, { key: "her", label: "Her photos & videos", hint: "one caption on her own photos or videos: you pick them, the height, the font" }];
   /* 11 Dec 2026: the longest caption line per idea family (Herself Journal's are longer) */
   function capMax(fam) { var ov = state.overview || {}; return fam === "journal" ? (ov.journalMax || 420) : (ov.captionMax || 160); }
   var MIX_KEY = "mix";
@@ -700,14 +703,16 @@
     var bgSongs = songs.filter(function (s) { return bg && (bg.moods || []).some(function (m) { return styleSongMoods(ov, s.slug, "badgirl").indexOf(m) >= 0; }); });
     /* 11 Dec 2026: Herself Journal takes Female power (English)'s song rule (Sexy only: Love You) */
     var hjSongs = songs.filter(function (s) { return hj && (hj.moods || []).some(function (m) { return styleSongMoods(ov, s.slug, "journal").indexOf(m) >= 0; }); });
+    var bgWhy = !bg ? "Not offered" : !canMake(ov, bg.needsWorker) ? "The Mac mini can't make it yet" : !bgSongs.length ? "No song with a Sexy mood is ready" : "";
+    var hjWhy = !hj ? "Not offered" : !canMake(ov, hj.needsWorker) ? "The Mac mini can't make it yet" : !hjSongs.length ? "No song with a Sexy mood is ready" : "";
     var groups = groupsOf(ov).map(function (g) {
       var why = "";
       if (g.key === "movie" && !songs.length) why = "No song is ready yet";
-      if (g.key === "stock") why = !bg ? "Not offered" : !canMake(ov, bg.needsWorker) ? "The Mac mini can't make it yet" : !bgSongs.length ? "No song with a Sexy mood is ready" : "";
+      /* 11 Dec 2026: Female power (English) opens when either source can be made (stock or her photos & videos) */
+      if (g.key === "stock") why = bgWhy && hjWhy ? bgWhy : "";
       if (g.key === "lines") why = !gp ? "Not offered" : !canMake(ov, gp.needsWorker) ? "The Mac mini can't make it yet" : "";
-      if (g.key === "journal") why = !hj ? "Not offered" : !canMake(ov, hj.needsWorker) ? "The Mac mini can't make it yet" : !hjSongs.length ? "No song with a Sexy mood is ready" : "";
       /* 7 Dec 2026 (Make chooser): a group the worker offers that Make has no screen for yet is shown, grey, with why */
-      if (!/^(movie|stock|lines|journal)$/.test(g.key)) why = "Make can't ask for this one yet";
+      if (!/^(movie|stock|lines)$/.test(g.key)) why = "Make can't ask for this one yet";
       return { key: g.key, label: g.label, hint: g.hint || "", ready: Number(g.ready) || 0, low: !!g.low, ok: !why, why: why };
     });
     var grp = groups.filter(function (g) { return g.key === mk.group && g.ok; })[0] || null, group = grp ? grp.key : "";
@@ -738,17 +743,17 @@
     }
     /* Bad girl: Love You (the only song with Sexy today), English; Girl Power (BR): no song, Portuguese */
     if (group === "stock") {
-      m.songs = bgSongs.map(function (s) { return { slug: s.slug, title: s.title, moods: moodsOf(ov, s.slug), ok: true, why: "" }; });
+      /* 11 Dec 2026 (Luke: "female power and herself journal are mixed same thing … just needs options in make"): what the
+         caption goes on: Stock footage (edit style badgirl, as before) or Her photos & videos (edit style journal: Love You,
+         English, her own photos or videos, a caption height, a font, a colour). One that can't be made is grey with why. */
+      m.srcs = FP_SRC.map(function (x) { var why = x.key === "her" ? hjWhy : bgWhy; return { key: x.key, label: x.label, hint: x.hint, ok: !why, why: why }; });
+      m.src = mk.fpSrc === "her" && !hjWhy ? "her" : mk.fpSrc === "stock" && !bgWhy ? "stock" : !bgWhy ? "stock" : "her";
+      var srcSongs = m.src === "her" ? hjSongs : bgSongs;
+      m.songs = srcSongs.map(function (s) { return { slug: s.slug, title: s.title, moods: moodsOf(ov, s.slug), ok: true, why: "" }; });
       m.song = m.songs.some(function (r) { return r.slug === mk.song; }) ? mk.song : m.songs.length === 1 ? m.songs[0].slug : "";
       m.title = (m.songs.filter(function (r) { return r.slug === m.song; })[0] || {}).title || "";
-      m.missing = !m.song ? "Pick a song" : "";
-    } else if (group === "journal") {
-      /* 11 Dec 2026: Herself Journal: Love You, English, her own photos or videos, a caption height, a font, a colour */
-      m.songs = hjSongs.map(function (s) { return { slug: s.slug, title: s.title, moods: moodsOf(ov, s.slug), ok: true, why: "" }; });
-      m.song = m.songs.some(function (r) { return r.slug === mk.song; }) ? mk.song : m.songs.length === 1 ? m.songs[0].slug : "";
-      m.title = (m.songs.filter(function (r) { return r.slug === m.song; })[0] || {}).title || "";
-      m.hj = hjModel(ov, mk);
-      m.missing = !m.song ? "Pick a song" : m.hj.missing;
+      if (m.src === "her") { m.hj = hjModel(ov, mk); m.capGroup = "journal"; }
+      m.missing = !m.song ? "Pick a song" : m.hj ? m.hj.missing : "";
     } else {
       m.lang = (gp && gp.lang) || "pt";
       /* 7 Dec 2026 (Luke: "these are the photos for the br edits we should be able to select between them"): the photos
@@ -769,11 +774,12 @@
       else if (m.photoRotate && !m.photo) m.missing = "Tick every photo";
     }
     /* slot i = edit i; an empty slot is "" (the Mac writes that one); trailing empties are left off (7 Dec 2026) */
-    m.captions = capsOf(group).slice(0, n).map(function (c) { return (c && c.text) || ""; });
+    m.capGroup = m.capGroup || group;
+    m.captions = capsOf(m.capGroup).slice(0, n).map(function (c) { return (c && c.text) || ""; });
     while (m.captions.length && !m.captions[m.captions.length - 1]) m.captions.pop();
     var mine = m.captions.filter(Boolean).length;
     var photoWord = m.photos.length < 2 || !m.photo ? "" : m.photo === MIX_KEY ? "Mix of photos" : Array.isArray(m.photo) ? "Rotating " + m.photo.length + " photos" : (m.photos.filter(function (p) { return p.id === m.photo; })[0] || {}).label;
-    m.summary = [String(n), grp.label, m.title, photoWord, m.hj ? m.hj.word : "", mine ? mine + (mine === 1 ? " caption" : " captions") : ""].filter(Boolean).join(" · ");
+    m.summary = [String(n), grp.label, m.hj ? "Her photos & videos" : "", m.title, photoWord, m.hj ? m.hj.word : "", mine ? mine + (mine === 1 ? " caption" : " captions") : ""].filter(Boolean).join(" · ");
     return m;
   }
   /* A pick. A choice that no longer fits is cleared, and the section it was in says so (never a banner at the top). */
@@ -797,6 +803,7 @@
     }
     if (name === "photoview") { mk.photoView = value; return mk; }
     if (/^hj/.test(name)) return hjPick(ov, mk, name, value); /* 11 Dec 2026: Herself Journal */
+    if (name === "fpsrc") { mk.fpSrc = value === "her" ? "her" : "stock"; return mk; } /* 11 Dec 2026: Stock footage | Her photos & videos */
     var before = makeModel(ov, mk);
     mk[name] = value;
     var m = makeModel(ov, mk);
@@ -815,12 +822,12 @@
   /* "Same as last time": what was asked last, checked against today's lists (anything that no longer fits is left out) */
   function fromLast(ov, last) {
     last = last || {};
-    var mk = { group: last.group, vibe: last.vibe, look: last.look, song: last.song, couple: last.couple !== false, n: last.n, model: last.model, lang: last.lang, photo: Array.isArray(last.photo) ? last.photo.slice() : last.photo };
+    var mk = { group: last.group === "journal" ? "stock" : last.group, fpSrc: last.group === "journal" ? "her" : last.fpSrc, vibe: last.vibe, look: last.look, song: last.song, couple: last.couple !== false, n: last.n, model: last.model, lang: last.lang, photo: Array.isArray(last.photo) ? last.photo.slice() : last.photo };
     /* 11 Dec 2026: Herself Journal's picks come back too (what's gone from the Mac's list is left out) */
     var lh = last.hj && typeof last.hj === "object" ? last.hj : null;
     if (lh) { mk.hjKind = lh.kind; mk.hjPick = lh.pick; mk.hjOne = lh.one; mk.hjSet = Array.isArray(lh.set) ? lh.set.slice() : []; mk.hjY = lh.y; mk.hjFont = lh.font; mk.hjColor = lh.color; }
     var m = makeModel(ov, mk);
-    var out = { group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo };
+    var out = { group: m.group, fpSrc: m.src, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo };
     if (m.hj) { out.hjKind = m.hj.kind; out.hjPick = m.hj.pick; out.hjOne = m.hj.one; out.hjSet = m.hj.set.slice(); out.hjY = m.hj.y; out.hjFont = m.hj.font; out.hjColor = m.hj.color; }
     return out;
   }
@@ -835,9 +842,9 @@
       else { var l = lookIn(ov, m.look); b.editStyle = l ? l.editStyle : ""; b.styles = l ? [l.style] : []; if (l && l.frame) b.frame = l.frame; /* 8 Dec 2026: Flow edit 9:16 */ }
       return b;
     }
-    if (m.group === "stock") return { editStyle: "badgirl", song: m.song, mood: "sexy", genre: "femalepower", n: m.n, lang: "en", model: m.model, captions: m.captions };
+    if (m.group === "stock" && !m.hj) return { editStyle: "badgirl", song: m.song, mood: "sexy", genre: "femalepower", n: m.n, lang: "en", model: m.model, captions: m.captions };
     /* 11 Dec 2026: Herself Journal (netlify/lib/edits.mjs hjFieldsOf checks every field again) */
-    if (m.group === "journal") return { editStyle: "journal", song: m.song, mood: "sexy", genre: "femalepower", n: m.n, lang: "en", model: m.model, captions: m.captions,
+    if (m.group === "stock" && m.hj) return { editStyle: "journal", song: m.song, mood: "sexy", genre: "femalepower", n: m.n, lang: "en", model: m.model, captions: m.captions,
       media: { kind: m.hj.media.kind, pick: m.hj.media.pick, ids: m.hj.media.ids.slice() }, captionY: m.hj.y, font: m.hj.font, color: m.hj.color };
     if (m.group === "lines") {
       var gb = { editStyle: "girlpower", genre: "girlpowerbr", n: m.n, model: m.model, captions: m.captions };
@@ -866,7 +873,7 @@
     if (ov.error) return "";
     var mk = state.mk || (state.mk = {}), m = makeModel(ov, mk);
     if (m.group === "movie") { mk.song = m.song; mk.look = m.look; } /* the one fitting song picked for you sticks */
-    if (m.group === "stock" || m.group === "journal") mk.song = m.song;
+    if (m.group === "stock") mk.song = m.song;
     /* 7 Dec 2026 (Make chooser). Luke: "the make section should give the options of what to select and when we pick one
        it opens a screen for that and we can go back or continue to make it shouldnt keep showing all the genre options".
        Three screens: the chooser (one card per group, nothing else to pick), a group's own screen (‹ Back, only that
@@ -912,12 +919,18 @@
       }).join("") + "</div>", mk);
     }
     if (m.group === "stock") {
+      /* 11 Dec 2026: first, what the caption goes on */
+      h += step("fpsrc", num++, "Caption on", '<div class="edstyles mksrcs">' + m.srcs.map(function (x) {
+        return choiceCard("edstyle", "fpsrc", x.key, x.label, x.hint, x.key === m.src, x.why, "", mk.why === "fpsrc:" + x.key);
+      }).join("") + "</div>", mk);
+    }
+    if (m.group === "stock" && !m.hj) {
       if (m.songs.length > 1) h += step("song", num++, "Song", '<div class="edsongs">' + m.songs.map(function (s) {
         return '<label class="edsong' + (s.slug === m.song ? " on" : "") + '">' + radio("song", s.slug, s.slug === m.song) + "<b>" + esc(s.title) + "</b></label>";
       }).join("") + "</div>", mk);
       else h += '<p class="ednote edsmall mkfixed">' + esc(m.title || "Love You") + " · black and white stock · English. Nothing else to choose.</p>";
     }
-    if (m.group === "journal") {
+    if (m.group === "stock" && m.hj) {
       if (m.songs.length > 1) h += step("song", num++, "Song", '<div class="edsongs">' + m.songs.map(function (s) {
         return '<label class="edsong' + (s.slug === m.song ? " on" : "") + '">' + radio("song", s.slug, s.slug === m.song) + "<b>" + esc(s.title) + "</b></label>";
       }).join("") + "</div>", mk);
@@ -932,12 +945,12 @@
         '<span class="edquick">' + [3, 5, 10, 20].map(function (q) { return '<button type="button" data-mkset="' + q + '"' + (q === m.n ? ' class="on"' : "") + ">" + q + "</button>"; }).join("") + "</span></div>" +
         '<input type="hidden" name="n" value="' + m.n + '"><p class="edest" id="edEst"></p>', mk);
       /* 7 Dec 2026 (phone check): the captions come after How many, so the lines follow the number picked */
-      if (IDEA_FAM[m.group]) h += step("captions", num++, "Captions", capsHtml(m.group, m.n), mk);
+      if (IDEA_FAM[m.capGroup]) h += step("captions", num++, "Captions", capsHtml(m.capGroup, m.n), mk);
       /* 8 Dec 2026: Girl Power's photo comes after the captions (they were three screens down under the old photo grid),
          and its preview shows the first line */
       if (m.group === "lines" && m.photos.length) h += step("photo", num++, "Photo", photoPickHtml(m), mk);
       /* 11 Dec 2026: Herself Journal: photos or videos, which ones, where the caption sits, the font, the colour */
-      if (m.group === "journal") {
+      if (m.hj) {
         h += step("hjkind", num++, "Photos or videos", seg("hjkind", HJ_KIND_DEF.map(function (k) { return [k[0], k[1]]; }), m.hj.kind), mk);
         h += step("hjwhich", num++, "Which ones", hjWhichHtml(m), mk);
         h += step("hjpos", num++, "Caption position", hjPosHtml(ov, m), mk);
@@ -4937,10 +4950,10 @@
   function capTap(t) {
     var ov = state.overview, mk = state.mk || (state.mk = {});
     if (!ov) return;
-    var m = makeModel(ov, mk), fam = IDEA_FAM[m.group];
+    var m = makeModel(ov, mk), fam = IDEA_FAM[m.capGroup];
     if (!fam) return;
-    var a = capAttr(t), i = parseInt(t.getAttribute(a), 10), caps = capsOf(m.group), say = "";
-    if (a === "data-capnext") { capNext(m.group, i); say = caps[i] && caps[i].text ? "Line " + (i + 1) + ": " + caps[i].text : "Line " + (i + 1) + ": the Mac mini writes it"; }
+    var a = capAttr(t), i = parseInt(t.getAttribute(a), 10), caps = capsOf(m.capGroup), say = "";
+    if (a === "data-capnext") { capNext(m.capGroup, i); say = caps[i] && caps[i].text ? "Line " + (i + 1) + ": " + caps[i].text : "Line " + (i + 1) + ": the Mac mini writes it"; }
     else if (a === "data-capedit") { state.capEdit = { fam: fam, i: i }; state.capDraft = caps[i] ? caps[i].text : ""; }
     else if (a === "data-capdel") { caps[i] = { text: "", removed: true }; say = "Line " + (i + 1) + " removed: the Mac mini writes it"; }
     else if (a === "data-capcancel") { state.capEdit = null; }
@@ -5027,7 +5040,7 @@
     var mk = state.mk || (state.mk = {});
     if (t.name === "couple") pick(state.overview, mk, "couple", t.checked);
     else if (t.name === "lang") mk.lang = t.value;
-    else if (/^(group|vibe|look|song|model|photo|photomode|photoset|hjkind|hjpick|hjone|hjset|hjy|hjfont|hjcolor)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
+    else if (/^(group|vibe|look|song|model|photo|photomode|photoset|fpsrc|hjkind|hjpick|hjone|hjset|hjy|hjfont|hjcolor)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
     else return;
     state.mkMsg = null;
     redrawMake();
@@ -5060,7 +5073,7 @@
     /* the button said what's missing: it opens that section instead of sending */
     if (m.missing) {
       /* 7 Dec 2026 (Make rework): the step still to answer */
-      var key = !m.group ? "group" : m.group === "movie" ? (!m.vibe ? "vibe" : !m.look ? "look" : "song") : m.group === "lines" ? "photo" : m.group === "journal" && m.song ? "hjwhich" : "song";
+      var key = !m.group ? "group" : m.group === "movie" ? (!m.vibe ? "vibe" : !m.look ? "look" : "song") : m.group === "lines" ? "photo" : m.group === "stock" && m.hj && m.song ? "hjwhich" : "song";
       state.mkMsg = null; redrawMake();
       var el = document.querySelector('#edMake [data-mksec="' + key + '"]');
       if (el && el.scrollIntoView) el.scrollIntoView({ block: "center" });
@@ -5079,9 +5092,9 @@
         var made = Array.isArray(res.j.jobs) && res.j.jobs.length ? res.j.jobs : [res.j.job];
         state.mkMsg = { ok: "Asked for " + body.n + (body.n === 1 ? " edit" : " edits") + (made.length > 1 ? " in " + made.length + " jobs" : "") + ". " + res.j.job.words + ". " + (made.length > 1 ? "They're" : "It's") + " at the top of Jobs below." };
         state.mkDone = { group: m.group }; /* 7 Dec 2026 (Make chooser): the confirmation screen */
-        try { localStorage.setItem(LAST_KEY, JSON.stringify({ group: m.group, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo, hj: m.hj ? { kind: m.hj.kind, pick: m.hj.pick, one: m.hj.one, set: m.hj.set, y: m.hj.y, font: m.hj.font, color: m.hj.color } : undefined, summary: m.summary })); } catch (e) {}
+        try { localStorage.setItem(LAST_KEY, JSON.stringify({ group: m.group, fpSrc: m.src, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo, hj: m.hj ? { kind: m.hj.kind, pick: m.hj.pick, one: m.hj.one, set: m.hj.set, y: m.hj.y, font: m.hj.font, color: m.hj.color } : undefined, summary: m.summary })); } catch (e) {}
         /* the captions were used: the next Make starts from fresh ideas */
-        if (IDEA_FAM[m.group]) { state.caps[IDEA_FAM[m.group]] = capsOf(m.group).slice(m.n); }
+        if (IDEA_FAM[m.capGroup]) { state.caps[IDEA_FAM[m.capGroup]] = capsOf(m.capGroup).slice(m.n); }
         if (state.overview && state.overview.jobs) made.slice().reverse().forEach(function (j) { state.overview.jobs.unshift(j); });
         state.newJob = res.j.job.id;
         redrawMake(); drawJobs(); mkTop(".mkh");
