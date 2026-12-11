@@ -1203,7 +1203,7 @@
      yet (HQ.me only arrived after a fresh login, People, or the 2-minute session check), so the button waited for it.
      Now it shows at once unless the login is KNOWN to be someone else; the server still refuses anyone but Luke or
      Lilian (403, said on the file's row). The sample shows it too; it saves nothing there. */
-  function hsMay() { var m = me(); if (!m || sample()) return true; return m.owner === true || /^lilian$/i.test(String(m.name || "").trim()); }
+  function hsMay() { var m = me(); if (!m || sample()) return true; return m.owner === true || /^lilian\b/i.test(String(m.name || "").trim()); }
   function hsState() { return state.hs || (state.hs = { rows: [], busy: false, list: null, asked: false, rmArm: "", msg: "" }); }
   function hsLoad() {
     var hs = hsState();
@@ -1238,7 +1238,7 @@
       el = document.createElement("input");
       el.type = "file"; el.multiple = true; el.id = "hsFiles"; el.accept = HS_ACCEPT;
       if (el.setAttribute) { el.setAttribute("data-hsfiles", "1"); el.setAttribute("tabindex", "-1"); el.setAttribute("aria-hidden", "true"); }
-      if (el.style) el.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none";
+      if (el.style) el.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0.01;overflow:hidden;z-index:-1";
       document.body.appendChild(el);
     }
     if (el) { hs.input = el; el.disabled = !!hs.busy; }
@@ -1251,7 +1251,7 @@
     if (!hs.asked) { hs.asked = true; hsLoad(); askMe(); }
     hsInput();
     /* a real button that opens the picker on the first tap (a label pointing at an input outside Make) */
-    var out = '<div class="hsadd"><label class="copybtn edwide hsbtn' + (hs.busy ? " dis" : "") + '" for="hsFiles" role="button" tabindex="0" data-hspick="1"' + (hs.busy ? ' aria-disabled="true"' : "") + ">" + (hs.busy ? "Uploading…" : "Add photos &amp; videos") + "</label>" +
+    var out = '<div class="hsadd"><button type="button" class="copybtn edwide hsbtn' + (hs.busy ? " dis" : "") + '" data-hspick="1"' + (hs.busy ? ' aria-disabled="true"' : "") + ">" + (hs.busy ? "Uploading…" : "Add photos &amp; videos") + "</button>" +
       '<p class="dmeta edsmall hsnote">Photos (JPG, PNG, HEIC) and videos (MP4, MOV, up to 600 MB each), as many as you like at once. The Mac mini adds them to her store.</p>' +
       '<div id="hsBox" aria-live="polite">' + hsBoxHtml() + "</div>";
     if (cur && h.pick !== "random") {
@@ -1334,12 +1334,18 @@
     return out + '<p class="ednote edsmall mkpsay" role="status">' + esc(say) + "</p>";
   }
   /* Enter or Space on the button opens the picker (a tap opens it through the label) */
-  document.addEventListener("keydown", function (ev) {
-    var t = ev.target;
-    if (!t || !t.hasAttribute || !t.hasAttribute("data-hspick") || !/^(Enter| |Spacebar)$/.test(ev.key || "")) return;
-    ev.preventDefault();
-    var el = hsInput(); if (el && !el.disabled && el.click) el.click();
-  });
+  /* 11 Dec 2026 (Luke: "when lilians presses add photos and videos it doesnt work nothing happens"): the button opens
+     the picker itself, inside the tap, before any other handler (capture) can redraw Make under it. A label pointing at
+     an input elsewhere is not enough on iPhone Safari. */
+  function hsOpen(ev) {
+    var t = ev.target && ev.target.closest ? ev.target.closest("[data-hspick]") : null;
+    if (!t) return;
+    ev.preventDefault(); ev.stopPropagation();
+    var el = hsInput();
+    if (!el || el.disabled || hsState().busy) return;
+    el.click();
+  }
+  document.addEventListener("click", hsOpen, true);
   document.addEventListener("change", function (ev) {
     var t = ev.target;
     if (t && t.hasAttribute && t.hasAttribute("data-hsfiles")) { var fl = t.files; hsSend(fl); try { t.value = ""; } catch (e) {} }

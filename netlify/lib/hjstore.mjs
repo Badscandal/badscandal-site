@@ -37,7 +37,7 @@ const chunksFor = (size) => Math.max(1, Math.ceil(size / CHUNK_BYTES));
 const pieceSize = (rec, i) => (i < rec.chunks - 1 ? CHUNK_BYTES : rec.size - CHUNK_BYTES * (rec.chunks - 1));
 
 /* who may add or remove: Luke's own login, or Lilian's */
-export const mayAdd = (me) => !!me && (me.owner === true || /^lilian$/i.test(String(me.name || "").trim()));
+export const mayAdd = (me) => !!me && (me.owner === true || /^lilian\b/i.test(String(me.name || "").trim()));
 
 /* a plain, safe file name: letters, digits, spaces, dots, dashes and underscores; the ending kept (lower case) */
 export function cleanName(v) {
