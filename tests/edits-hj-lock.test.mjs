@@ -223,6 +223,9 @@ const POSTS = (pages, o = {}) => ({ items: [ITEM()], banks: [{ id: "stock", name
 
 test("page: her card offers only niches with herPhotos; with none it says so plainly; a stock card offers every Female power (English) niche", () => {
   const { H, st } = page();
+  /* 11 Dec 2026 (library-pick-lock): Luke's login now sees the account pick first on a Female power (English) card until
+     that type is set up; "Not now" (pickSkip) gives the plain card this test checks */
+  st.pickSkip = { stock: 1 };
   st.posts = POSTS([JOURNAL, POWER]);
   let h = H.postActs(ITEM());
   assert.match(h, /Her photos &amp; videos: no account gets these yet \(Accounts › tick Gets her photos &amp; videos\)\./);

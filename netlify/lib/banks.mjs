@@ -271,7 +271,12 @@ export function presetLine(p) {
    YouTube) and the styles it handles (`styles`: group keys, Movie edits / Female power (English) / Female power (Brazil)). `family` stays
    on the record as its first style, so old code and old rows read as before. A record from before has no `styles`:
    it reads as [family] (migrated on read, nothing rewritten). */
+/* 11 Dec 2026 (Luke: "the niche is not set for those new phones the new tiktok and instagrm are just warmning ... set it
+   that those are not set yet"): page.notSet === true = "What it posts: Not set yet". It posts NOTHING: no type, so it is
+   never offered or given content, never asked to lock, never counted for a type; warming is the farm's and goes on. */
+export const isNotSet = (page) => !!page && page.notSet === true;
 export const stylesOf = (page) => {
+  if (isNotSet(page)) return [];
   const own = page && Array.isArray(page.styles) ? page.styles.map(famKey).filter((k, i, a) => !!familyOf(k) && a.indexOf(k) === i) : [];
   return own.length ? own : page && familyOf(page.family) ? [famKey(page.family)] : [];
 };
@@ -304,6 +309,60 @@ export function mayTake(page, rec, group, pages) {
 export const typesFor = (page, pages) => stylesOf(page).filter((g) => !isLocked(pages, g) || lockedTypes(page).includes(g));
 /* the groups HQ asks to lock on this niche: it posts them, has a TikTok AND an Instagram, and hasn't locked them yet */
 export const lockOffers = (page) => (page && !page.retired && page.tiktok && page.instagram ? stylesOf(page).filter((g) => !lockedTypes(page).includes(g)) : []);
+/* 11 Dec 2026 (Luke: "there should be the options to select accounts there in the library and once we do it asks us to
+   lock and then everything is organised automatically once we choose the correct instagram and tiktok"): the Library
+   card of a type with nowhere to go ticks one TikTok and one Instagram (YouTube if it likes) and sends them here.
+   POST pages/pick {type, hers, accounts: [ids]} (Luke's login only: the route checks) -> {page, changed}.
+   The accounts must be one niche's (one niche posts the same videos on each app); that niche then posts the type
+   The lock is asked next, on the card (POST pages/lock). Ids only, never handles.
+   Female power (English) is ONE niche with two styles (Luke: "female powerenglish and her photos are all part of herself
+   journal just two differnt styles"): picking for either style makes the niche post Female power (English) AND get her
+   photos & videos, both together; locking stock then sends both styles only there. */
+export async function pickAccounts(store, now, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const type = String(b.type || ""), hers = b.hers === true;
+  if (!GROUPS.some((g) => g.key === type)) fail("For which: " + orList(GROUPS.map((g) => g.label)) + "?");
+  if (hers && type !== "stock") fail("Her photos & videos are Female power (English).");
+  const ids = Array.isArray(b.accounts) ? b.accounts.map((x) => String(x == null ? "" : x).trim()).filter(Boolean) : [];
+  if (!ids.length || ids.length > PLATFORMS.length) fail("Tick one TikTok and one Instagram (and a YouTube if you like).");
+  const want = {};
+  for (const id of ids) {
+    const i = id.indexOf(":"), pl = id.slice(0, i), h = id.slice(i + 1).replace(/^@+/, "");
+    if (i < 1 || !PLATFORMS.includes(pl) || !h) fail("That account isn't on HQ.", 404, "unknown");
+    if (want[pl]) fail("One account per app: the apps spot the same video on two of their accounts.", 409, "same-app");
+    want[pl] = h;
+  }
+  if (!want.tiktok || !want.instagram) fail("Tick one TikTok and one Instagram.", 400, "needs-both");
+  const names = await readHandleNames(store);
+  let saved = null, changed = false;
+  await mutate(store, PAGES_KEY, [], (doc) => {
+    const list = listOf(doc), live = list.filter((p) => !p.retired);
+    const holder = {};
+    for (const pl of Object.keys(want)) {
+      const p = live.find((x) => x[pl] && low(x[pl]) === low(want[pl]));
+      if (!p) fail("That account isn't on HQ any more.", 404, "unknown");
+      holder[pl] = p;
+    }
+    const set = [...new Set(Object.values(holder))];
+    if (set.length > 1) {
+      const said = Object.keys(want).map((pl) => "@" + shownHandle(holder[pl], pl, names) + " (" + PLATFORM_LABEL[pl] + ")");
+      const suggest = set.filter((p) => p.tiktok && p.instagram).map((p) => p.id);
+      const e = new EditsError(said.join(" and ") + " are on different niches. The same videos go out on ONE niche's TikTok and Instagram: tick both from one niche" +
+        (suggest.length ? ", or use a niche that already has both." : ", or put them on one niche in Accounts first."), 409, "span");
+      e.extra = { suggest };
+      throw e;
+    }
+    const cur = set[0];
+    const styles = stylesOf(cur);
+    if (!styles.includes(type)) { cur.styles = styles.concat(type); if (!cur.family || isNotSet(cur)) cur.family = cur.styles[0]; delete cur.notSet; changed = true; }
+    if ((hers || type === "stock") && cur.herPhotos !== true) { cur.herPhotos = true; changed = true; }
+    saved = cur;
+    if (!changed) return { skip: true };
+    cur.updatedAt = iso(now);
+    return { replace: list };
+  });
+  return { page: saved, changed };
+}
 /* POST pages/lock {id, type, on} -> the page */
 export async function setLock(store, now, body) {
   const b = body && typeof body === "object" ? body : {};
@@ -379,7 +438,7 @@ export async function setHerPhotos(store, now, body) {
   });
   return saved;
 }
-function cleanStyles(v) {
+function cleanStyles(v, allowNone = false) {
   if (!Array.isArray(v)) fail("Styles: a list of the styles it handles (" + orList(FAMILIES.map((f) => f.label)) + ").");
   const out = [];
   for (const x of v) {
@@ -387,7 +446,7 @@ function cleanStyles(v) {
     if (!familyOf(k)) fail("Styles: " + orList(FAMILIES.map((f) => f.label)) + ".");
     if (!out.includes(k)) out.push(k);
   }
-  if (!out.length) fail("Pick at least one style it handles.");
+  if (!out.length && !allowNone) fail("Pick at least one style it handles.");
   return out;
 }
 
@@ -465,7 +524,11 @@ export async function savePage(store, now, body) {
       if (!cur) fail("That page isn't on HQ any more.", 404, "unknown");
       if (b.styles == null && b.family != null && b.family !== "" && famKey(b.family) !== famKey(cur.family)) fail("A page stays in its family: retire it and add a new one.");
       page = { ...cur };
-      if (b.styles != null) { page.styles = cleanStyles(b.styles); page.family = page.styles[0]; }
+      if (b.styles != null) {
+        const st = cleanStyles(b.styles, true);
+        if (st.length) { page.styles = st; page.family = st[0]; delete page.notSet; if (Array.isArray(page.locked)) { page.locked = page.locked.filter((k) => st.includes(k)); if (!page.locked.length) delete page.locked; } if (!st.includes("stock")) delete page.herPhotos; }
+        else { page.notSet = true; delete page.locked; delete page.herPhotos; }
+      }
       if (b.name != null) page.name = cleanName(b.name, "The page's name");
       for (const pl of PLATFORMS) if (b[pl] !== undefined) page[pl] = cleanHandle(b[pl], pl);
       if (b.warming !== undefined) page.warming = cleanWarming(b.warming);
@@ -473,12 +536,13 @@ export async function savePage(store, now, body) {
       if (b.freq !== undefined) page.freq = cleanFreq(b.freq);
       page.updatedAt = at;
     } else {
-      const styles = b.styles != null ? cleanStyles(b.styles) : null;
-      const family = styles ? styles[0] : famKey(String(b.family || ""));
+      const st0 = b.styles != null ? cleanStyles(b.styles, true) : null;
+      const styles = st0 && st0.length ? st0 : null, notSet = !!st0 && !st0.length;
+      const family = styles ? styles[0] : notSet ? (familyOf(famKey(String(b.family || ""))) ? famKey(String(b.family)) : FAMILIES[0].key) : famKey(String(b.family || ""));
       if (!familyOf(family)) fail("Family: " + orList(FAMILIES.map((f) => f.label)) + ".");
       let pid = newId("pg", now);
       while (list.some((p) => p.id === pid)) pid = newId("pg", now);
-      page = { id: pid, family, ...(styles ? { styles } : {}), name: cleanName(b.name, "The page's name"), tiktok: cleanHandle(b.tiktok, "tiktok"), instagram: cleanHandle(b.instagram, "instagram"),
+      page = { id: pid, family, ...(styles ? { styles } : {}), ...(notSet ? { notSet: true } : {}), ...(b.fromFarm === true ? { fromFarm: true } : {}), name: cleanName(b.name, "The page's name"), tiktok: cleanHandle(b.tiktok, "tiktok"), instagram: cleanHandle(b.instagram, "instagram"),
         youtube: cleanHandle(b.youtube, "youtube"), warming: cleanWarming(b.warming), runBy: cleanLine(b.runBy, 40), freq: cleanFreq(b.freq), retired: false, createdAt: at, updatedAt: at };
     }
     page.warming = warmingOf(page);
@@ -513,9 +577,9 @@ export async function retirePage(store, now, body) {
   });
   return saved;
 }
-export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), herPhotos: getsHers(p), locked: lockedTypes(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p) });
+export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), notSet: isNotSet(p), herPhotos: getsHers(p), locked: lockedTypes(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p) });
 /* GET setup's list: every stored field, read the new way (styles, youtube) */
-export const pageRead = (p) => ({ ...p, herPhotos: getsHers(p), locked: lockedTypes(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
+export const pageRead = (p) => ({ ...p, notSet: isNotSet(p), herPhotos: getsHers(p), locked: lockedTypes(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
 /* a stored freq read safely (a damaged one reads as not set) */
 export function freqClean(p) { try { return cleanFreq(p && p.freq); } catch { return {}; } }
 /* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just the

@@ -53,7 +53,11 @@ test("a new pair is one niche, on its phone, with the niche searches; known hand
   const pages = await B.readPagesStrict(store);
   const pair = A.holderOf(pages, "tiktok", "made_up_pair_tt");
   assert.ok(pair && pair.instagram === "made_up_pair_ig", "the pair shares one record");
-  assert.deepEqual(B.stylesOf(pair), ["stock"]);
+  /* 11 Dec 2026 (library-pick-lock; intended change; Luke: "the niche is not set for those new phones"): a niche the farm
+     adds is "Not set yet" whatever farm-link sends as posts: it posts nothing until Luke sets it up */
+  assert.deepEqual(B.stylesOf(pair), []);
+  assert.equal(pair.notSet, true);
+  assert.equal(pair.fromFarm, true);
   assert.equal(A.holderOf(pages, "tiktok", "made_up_lone_tt").id, "pgsoloinsta1", "a lone new TikTok joins its Instagram's niche");
 
   const s = await F.readSettings(store);

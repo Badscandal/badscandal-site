@@ -96,7 +96,8 @@ export async function saveAccount(store, now, body) {
   }
   const moving = !!cur && target !== cur;
   const posts = b.posts != null ? b.posts : !target && cur ? B.stylesOf(cur) : null;
-  if (!target && (!Array.isArray(posts) || !posts.length)) fail("Pick what it posts.");
+  /* 11 Dec 2026: an empty list = "Not set yet" (it just warms up, posts nothing) */
+  if (!target && !Array.isArray(posts)) fail("Pick what it posts, or Not set yet.");
 
   /* out of the record it was on (retired when that was its last handle) */
   const kept = cur ? { perDay: B.freqClean(cur)[pl] || 0, notReady: B.warmingOf(cur).includes(pl), runBy: cur.runBy || "" } : { perDay: 0, notReady: false, runBy: "" };
@@ -119,7 +120,7 @@ export async function saveAccount(store, now, body) {
       const fresh = moving ? await B.readPagesStrict(store) : pages;
       const n = perDay != null ? perDay : kept.perDay;
       saved = await B.savePage(store, now, { name: setName(fresh, pl, handle), styles: posts, [pl]: handle, warming: notReady ? [pl] : [], freq: n ? { [pl]: n } : {},
-        runBy: b.runBy !== undefined ? b.runBy : kept.runBy });
+        runBy: b.runBy !== undefined ? b.runBy : kept.runBy, ...(b.fromFarm === true ? { fromFarm: true } : {}) });
     }
   } catch (e) { if (moving) await undo(); throw e; }
 
@@ -180,7 +181,7 @@ export async function saveNiche(store, now, body) {
   for (const pl of NICHE_APPS) handles[pl] = B.cleanHandle(b[pl], pl);
   const given = NICHE_APPS.filter((pl) => handles[pl]);
   if (!given.length) fail("Type at least one @handle: its TikTok, its Instagram or its YouTube channel.");
-  if (!Array.isArray(b.posts) || !b.posts.length) fail("Pick what it posts.");
+  if (!Array.isArray(b.posts)) fail("Pick what it posts, or Not set yet.");
   let pages;
   try { pages = await B.readPagesStrict(store); } catch { fail("HQ couldn't read the accounts just now. Try again.", 503, "busy"); }
   for (const pl of given) {
@@ -192,7 +193,7 @@ export async function saveNiche(store, now, body) {
   try {
     for (const pl of given) {
       const one = { platform: pl, handle: handles[pl] };
-      if (!added.length) { one.posts = b.posts; if (b.runBy !== undefined) one.runBy = b.runBy; } else one.sameAs = added[0].id;
+      if (!added.length) { one.posts = b.posts; if (b.runBy !== undefined) one.runBy = b.runBy; if (b.fromFarm === true) one.fromFarm = true; } else one.sameAs = added[0].id;
       if (pl === "youtube" && perDay != null) one.perDay = perDay;
       if (F.FARM_PLATFORMS.includes(pl) && !F.blocked(accId(pl, handles[pl])) && typeof b.farm === "boolean") one.farm = b.farm;
       added.push((await saveAccount(store, now, one)).account);
@@ -242,7 +243,9 @@ export async function addFromFarm(store, now, list) {
       }
       const had = given.find((pl) => !fresh.includes(pl));
       if (had) for (const pl of fresh) await saveAccount(store, now, { platform: pl, handle: handles[pl], sameAs: accId(had, handles[had]) });
-      else await saveNiche(store, now, { ...Object.fromEntries(fresh.map((pl) => [pl, handles[pl]])), posts: n.posts });
+      /* 11 Dec 2026 (Luke: "the niche is not set for those new phones ... set it that those are not set yet"): a niche
+         the farm adds is only warming up: "Not set yet" (no type), whatever farm-link sends; Luke sets it up in Accounts */
+      else await saveNiche(store, now, { ...Object.fromEntries(fresh.map((pl) => [pl, handles[pl]])), posts: [], fromFarm: true });
       for (const pl of fresh) {
         const id = accId(pl, handles[pl]);
         if (F.blocked(id)) continue;
@@ -254,4 +257,47 @@ export async function addFromFarm(store, now, list) {
     }
   }
   return out;
+}
+
+/* ---------- 11 Dec 2026: the farm's new niches are "Not set yet" (a one-off fix of what is already stored) ----------
+   Luke: "no we don't want them posting anything right now i want to be able to fully set those accounts up from the
+   settings the niche is not set for those new phones the new tiktok and instagrm are just warmning ... set it that those
+   are not set yet". Before this, addFromFarm gave a farm-added niche the type farm-link sent. Run once, on the next farm
+   sync (fix/notset-2026-12-11.json records it and what it changed): a live niche is set to "Not set yet" ONLY when ALL of
+     - it was made on or after 10 Dec 2026 (when farm-link started adding niches) and has no YouTube (the farm adds
+       TikTok and Instagram only; a niche Luke adds by hand gets its YouTube in the same form),
+     - it has at least one account on the farm, and every one of them is still warming up (or being set up),
+     - nothing was ever scheduled or posted on its accounts (no farm post item of any state) and no edit was ever
+       taken for it,
+     - it is not locked and doesn't get her photos & videos (the Herself Journal niche is being locked by Luke).
+   Anything else is left exactly as it is. */
+export const NOTSET_FIX = "fix/notset-2026-12-11.json";
+const WARM_STATES = ["warming", "needs_setup"];
+export function notSetMatches(pages, settings, state, farmPosts, takenPages) {
+  const accs = (settings && Array.isArray(settings.accounts) ? settings.accounts : []).filter((a) => a && a.enabled !== false);
+  const stAcc = (state && state.accounts) || {};
+  const since = Date.parse("2026-12-10T00:00:00Z");
+  return (pages || []).filter((p) => {
+    if (!p || p.retired || B.isNotSet(p) || p.youtube || p.herPhotos === true || B.lockedTypes(p).length) return false;
+    if (!(Date.parse(p.createdAt || "") >= since)) return false;
+    if (takenPages.has(p.id)) return false;
+    const ids = F.FARM_PLATFORMS.filter((pl) => p[pl]).map((pl) => accId(pl, p[pl]));
+    const mine = accs.filter((a) => ids.includes(a.id));
+    if (!mine.length) return false;
+    if (!mine.every((a) => WARM_STATES.includes(stAcc[a.id] && stAcc[a.id].status))) return false;
+    return !(farmPosts || []).some((x) => x && (ids.includes(x.account) || x.page === p.id));
+  });
+}
+export async function notSetOnce(store, now) {
+  if (await store.get(NOTSET_FIX, { type: "json" }).catch(() => null)) return null;
+  const [pages, settings, state, fp] = await Promise.all([B.readPagesStrict(store), F.readSettings(store), store.get(F.STATE, { type: "json" }).catch(() => null),
+    store.get(F.POSTS, { type: "json" }).catch(() => null)]);
+  const keys = ((await store.list({ prefix: "post/" })).blobs || []).map((x) => x.key).filter((k) => /^post\/[^/]+\.json$/.test(k));
+  const recs = await Promise.all(keys.map((k) => store.get(k, { type: "json" }).catch(() => null)));
+  const taken = new Set(recs.filter((r) => r && r.taken && r.taken.page).map((r) => r.taken.page));
+  const hit = notSetMatches(pages, settings, state, fp && Array.isArray(fp.items) ? fp.items : [], taken);
+  const changed = [];
+  for (const p of hit) { await B.savePage(store, now, { id: p.id, styles: [] }); changed.push({ id: p.id, was: B.stylesOf(p) }); }
+  await store.setJSON(NOTSET_FIX, { at: new Date(now).toISOString(), changed });
+  return changed;
 }

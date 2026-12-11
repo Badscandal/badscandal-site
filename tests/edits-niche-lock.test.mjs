@@ -191,6 +191,9 @@ const POSTS = (pages, o = {}) => ({ items: [ITEM()], banks: [{ id: "stock", name
 
 test("page: the Library offers a locked type only to its niches (no more 'post to anyone'); unlocked, every niche that posts it", () => {
   const { H, st } = page();
+  /* 11 Dec 2026 (library-pick-lock): Luke's login now sees the account pick first on a Female power (English) card until
+     that type is set up; "Not now" (pickSkip) gives the plain card this test checks */
+  st.pickSkip = { stock: 1 };
   st.posts = POSTS([POWER, JOURNAL]);
   let h = H.postActs(ITEM());
   assert.match(h, /made_up_power/);
