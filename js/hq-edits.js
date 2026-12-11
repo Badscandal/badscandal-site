@@ -953,6 +953,9 @@
       if (m.hj) {
         h += step("hjkind", num++, "Photos or videos", seg("hjkind", HJ_KIND_DEF.map(function (k) { return [k[0], k[1]]; }), m.hj.kind), mk);
         h += step("hjwhich", num++, "Which ones", hjWhichHtml(m), mk);
+        /* 11 Dec 2026 (Luke: "it's buggy and doesnt show up"): Add photos & videos is its own block under Which ones,
+           drawn in every mode (Random, One, Rotate, any kind, an empty store, any How many) */
+        h += hsSecHtml(m, mk);
         h += step("hjpos", num++, "Caption position", hjPosHtml(ov, m), mk);
         h += step("hjfont", num++, "Font", hjFontHtml(ov, m), mk);
         h += step("hjcolor", num++, "Colour", hjColorHtml(ov, m), mk);
@@ -1188,7 +1191,7 @@
     });
   }
   function hjImg(p) { return p ? gpPrevOf(p) || p.thumb : ""; }
-  function hjWhichHtml(m) { return hjWhichBody(m) + hsHtml(m); }
+  function hjWhichHtml(m) { return hjWhichBody(m); }
   /* ---- 11 Dec 2026 (Luke: "give me an option to add our own photos to her photos & videos section in the make section
      because lilian has 10 videos and 20 photos she wants to add"): "Add photos & videos", Luke's or Lilian's login.
      Many files at once, one after the other, in 3 MB pieces (netlify/lib/hjstore.mjs); each file says how far it is,
@@ -1196,7 +1199,11 @@
      (a HEIC photo as a JPG); then they show here. "Remove from the store" moves the one on screen to the Store's Removed
      folder on the Mac (never deleted). ---- */
   var HS_MAX = 600 * 1024 * 1024, HS_EXT = /\.(jpe?g|png|webp|heic|heif|mp4|mov|m4v)$/i;
-  function hsMay() { var m = me(); return !!m && (m.owner === true || /^lilian$/i.test(String(m.name || "").trim())); }
+  /* 11 Dec 2026 (hs-fixes; Luke: "it takes time for the option to drop in"): the page often doesn't know who is logged in
+     yet (HQ.me only arrived after a fresh login, People, or the 2-minute session check), so the button waited for it.
+     Now it shows at once unless the login is KNOWN to be someone else; the server still refuses anyone but Luke or
+     Lilian (403, said on the file's row). The sample shows it too; it saves nothing there. */
+  function hsMay() { var m = me(); if (!m || sample()) return true; return m.owner === true || /^lilian$/i.test(String(m.name || "").trim()); }
   function hsState() { return state.hs || (state.hs = { rows: [], busy: false, list: null, asked: false, rmArm: "", msg: "" }); }
   function hsLoad() {
     var hs = hsState();
@@ -1221,13 +1228,31 @@
     return out;
   }
   function hsPaint() { var box = typeof document.getElementById === "function" ? document.getElementById("hsBox") : null; if (box) box.innerHTML = hsBoxHtml(); else redrawMake(); }
+  /* the file input lives once on the page, outside Make: Make is drawn again on every tap and every refresh, and an
+     input drawn inside it was replaced while the picker was open (the files picked then went nowhere) */
+  var HS_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,.heic,.heif,.mov,.m4v";
+  function hsInput() {
+    var hs = hsState(), el = hs.input;
+    if (!el && typeof document.getElementById === "function") el = document.getElementById("hsFiles");
+    if (!el && typeof document.createElement === "function" && document.body && document.body.appendChild) {
+      el = document.createElement("input");
+      el.type = "file"; el.multiple = true; el.id = "hsFiles"; el.accept = HS_ACCEPT;
+      if (el.setAttribute) { el.setAttribute("data-hsfiles", "1"); el.setAttribute("tabindex", "-1"); el.setAttribute("aria-hidden", "true"); }
+      if (el.style) el.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none";
+      document.body.appendChild(el);
+    }
+    if (el) { hs.input = el; el.disabled = !!hs.busy; }
+    return el;
+  }
+  function hsSecHtml(m, mk) { return hsMay() ? step("hsadd", 0, "Add to her store", hsHtml(m), mk) : ""; }
   function hsHtml(m) {
     if (!hsMay()) return "";
     var hs = hsState(), h = m && m.hj, cur = h && h.cur, removing = hs.list && hs.list.removing ? hs.list.removing : [];
-    if (!hs.asked) { hs.asked = true; hsLoad(); }
-    var out = '<div class="hsadd"><label class="copybtn edwide hsbtn' + (hs.busy ? " dis" : "") + '" for="hsFiles">' + (hs.busy ? "Uploading…" : "Add photos &amp; videos") + "</label>" +
-      '<input id="hsFiles" class="vh" type="file" multiple data-hsfiles="1" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,.heic,.heif,.mov,.m4v"' + (hs.busy ? " disabled" : "") + ">" +
-      '<p class="dmeta edsmall">Photos (JPG, PNG, HEIC) and videos (MP4, MOV, up to 600 MB each), as many as you like at once. The Mac mini adds them to her store.</p>' +
+    if (!hs.asked) { hs.asked = true; hsLoad(); askMe(); }
+    hsInput();
+    /* a real button that opens the picker on the first tap (a label pointing at an input outside Make) */
+    var out = '<div class="hsadd"><label class="copybtn edwide hsbtn' + (hs.busy ? " dis" : "") + '" for="hsFiles" role="button" tabindex="0" data-hspick="1"' + (hs.busy ? ' aria-disabled="true"' : "") + ">" + (hs.busy ? "Uploading…" : "Add photos &amp; videos") + "</label>" +
+      '<p class="dmeta edsmall hsnote">Photos (JPG, PNG, HEIC) and videos (MP4, MOV, up to 600 MB each), as many as you like at once. The Mac mini adds them to her store.</p>' +
       '<div id="hsBox" aria-live="polite">' + hsBoxHtml() + "</div>";
     if (cur && h.pick !== "random") {
       if (removing.indexOf(cur.id) >= 0) out += '<p class="dmeta edsmall">' + esc(cur.label) + " is being moved out of the store.</p>";
@@ -1308,6 +1333,13 @@
       "The Mac mini takes turns through these " + picked.length + ", never the same one twice in a row.";
     return out + '<p class="ednote edsmall mkpsay" role="status">' + esc(say) + "</p>";
   }
+  /* Enter or Space on the button opens the picker (a tap opens it through the label) */
+  document.addEventListener("keydown", function (ev) {
+    var t = ev.target;
+    if (!t || !t.hasAttribute || !t.hasAttribute("data-hspick") || !/^(Enter| |Spacebar)$/.test(ev.key || "")) return;
+    ev.preventDefault();
+    var el = hsInput(); if (el && !el.disabled && el.click) el.click();
+  });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
     if (t && t.hasAttribute && t.hasAttribute("data-hsfiles")) { var fl = t.files; hsSend(fl); try { t.value = ""; } catch (e) {} }
@@ -5549,7 +5581,12 @@
   /* Review: once a minute while it is on screen, look for new edits (offered, never drawn in by themselves) */
   setInterval(checkNew, 60000);
   document.addEventListener("hq:ws", applyTab);
-  document.addEventListener("hq:me", function () { var a = $("fmAccount"); if (a) a.outerHTML = accountHtml(); startOverRedraw(); });
+  document.addEventListener("hq:me", function () {
+    var a = $("fmAccount"); if (a) a.outerHTML = accountHtml(); startOverRedraw();
+    /* 11 Dec 2026 (hs-fixes): the login is known now: Add photos & videos stays for Luke and Lilian, goes for anyone else */
+    var sec = document.querySelector && document.querySelector('#edMake [data-mksec="hsadd"]');
+    if (sec && !hsMay()) redrawMake();
+  });
   document.addEventListener("hq:refreshed", function () { if (inFarm() && state.sub !== "review") loadSub(); });
   /* behind another tab or app: the videos stop. Back in front on Review: what is on screen plays again
      (30 Nov 2026: they used to stay stopped until the list was drawn again) */
