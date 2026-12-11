@@ -215,7 +215,7 @@ async function readFarmPosts(store) {
   const d = await store.get(FARM_POSTS, { type: "json" }).catch(() => null);
   return Array.isArray(d && d.items) ? d.items : [];
 }
-export function farmFacts(posts, edit, pageId) {
+export function farmFacts(posts, edit, pageId, names = null) {
   const mine = posts.filter((p) => p && p.edit === edit && (!p.page || p.page === pageId) && p.status !== "cancelled");
   if (!mine.length) return null;
   const apps = {};
@@ -223,7 +223,7 @@ export function farmFacts(posts, edit, pageId) {
     const p = mine.filter((x) => (x.platform || String(x.account || "").split(":")[0]) === pl).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
     if (!p) continue;
     const when = Number(p.ranAt || p.at || 0);
-    apps[pl] = { account: "@" + String(p.account || "").split(":").slice(1).join(":"), state: FARM_DONE.includes(p.status) ? "posted" : FARM_OPEN.includes(p.status) ? "waiting" : p.status,
+    apps[pl] = { account: "@" + B.handleOfId(p.account, names),   /* 11 Dec 2026: its current handle */ state: FARM_DONE.includes(p.status) ? "posted" : FARM_OPEN.includes(p.status) ? "waiting" : p.status,
       ...(when ? { at: dayWords(ieDay(when)) + " " + hm(when) } : {}), ...(p.caption ? { caption: String(p.caption) } : {}), ...(p.postUrl ? { link: p.postUrl } : {}) };
   }
   if (!Object.keys(apps).length) return null;
@@ -246,14 +246,14 @@ export function farmFacts(posts, edit, pageId) {
    upload failed, or an open issue reported for this very edit), none (the account isn't on that app, or the video
    doesn't go there). Laura closes an edit with post_complete once every light it has is green and no issue is open
    for it; until then its video stays in HQ (posts.mjs finishDue), so the phone can retry and she can download it. */
-export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels = null) {
+export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels = null, names = null) {
   const row = B.rowOfRecord(rec), req = page ? B.required(row, page) : [];
   const tv = page ? B.trackView(row, page, seen, now, rec.state) : { platforms: {} };
   const mine = (issues || []).filter((i) => !i.fixedAt && i.edit === rec.name && (!page || i.page === page.id));
   /* an account ticked from another record has its item under that record: every farm post of this edit counts */
-  const ff = farmFacts((farmPosts || []).map((p) => (p && p.edit === rec.name ? { ...p, page: page ? page.id : p.page } : p)), rec.name, page ? page.id : "");
+  const ff = farmFacts((farmPosts || []).map((p) => (p && p.edit === rec.name ? { ...p, page: page ? page.id : p.page } : p)), rec.name, page ? page.id : "", names);
   const lights = B.PLATFORMS.map((pl) => {
-    const base = { platform: pl, label: L(pl), handle: (page && page[pl]) || "" };
+    const base = { platform: pl, label: L(pl), handle: B.shownHandle(page, pl, names) };   /* 11 Dec 2026: the current handle */
     /* 8 Dec 2026 (Luke: "three accounts per niche ... laura oversees youtube"): every niche has a YouTube channel, so a
        niche without one is amber ("missing": it never blocks post_complete, since nothing can go there yet) */
     if (page && !page[pl] && pl === "youtube") return { ...base, state: "missing", text: "No YouTube channel yet: add it in Accounts" };
@@ -296,10 +296,11 @@ export async function goingOut(store, now, taken, pages) {
   const recs = (await held(store)).filter((r) => HELD.includes(r.state) && r.taken);
   const from = Math.min(now - B.CHECK_DAYS * 86400000, ...recs.map((r) => Number(r.taken.at) || now));
   const [seen, farmPosts, upRows, issues, rels] = await Promise.all([B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000)), readFarmPosts(store), uploadRowsFor(store, now).catch(() => ({})), readIssues(store), R.readReleases(store).then(R.releaseMap)]);
+  const names = await B.readHandleNames(store);
   for (const t of taken) {
     const rec = recs.find((r) => r.name === t.id);
     if (!rec) continue;
-    const v = lightsFor(rec, pages.find((p) => p.id === rec.taken.page) || null, seen, farmPosts, upRows, issues, now, rels);
+    const v = lightsFor(rec, pages.find((p) => p.id === rec.taken.page) || null, seen, farmPosts, upRows, issues, now, rels, names);
     t.lights = v.lights; t.issues = v.issues; t.green = v.green;
   }
 }
@@ -316,12 +317,12 @@ export async function postComplete(store, now, a) {
   const pages = await B.readPages(store);
   const page = pages.find((p) => p.id === rec.taken.page);
   if (!page) refuse("Its accounts aren't on HQ any more. Tell Nova. " + NOTHING_SAVED, "not_found");
-  if (a.page != null && a.page !== "" && String(a.page) !== page.id && low(a.page) !== low(page.name)) refuse("That edit went out for " + page.name + ", not " + cleanLine(a.page, 40) + ". " + NOTHING_SAVED);
+  if (a.page != null && a.page !== "" && String(a.page) !== page.id && !B.nameMatches(page, a.page, await B.readHandleNames(store))) refuse("That edit went out for " + page.name + ", not " + cleanLine(a.page, 40) + ". " + NOTHING_SAVED);
   const note = cleanLine(a.note, 300);
   if (secretIn(note)) refuse(`That looks like ${secretIn(note)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
   const from = Math.min(now - B.CHECK_DAYS * 86400000, Number(rec.taken.at) || now);
   const [seen, farmPosts, upRows, issues] = await Promise.all([B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000)), readFarmPosts(store), uploadRowsFor(store, now).catch(() => ({})), readIssues(store)]);
-  const v = lightsFor(rec, page, seen, farmPosts, upRows, issues, now, await R.readReleases(store).then(R.releaseMap));
+  const v = lightsFor(rec, page, seen, farmPosts, upRows, issues, now, await R.readReleases(store).then(R.releaseMap), await B.readHandleNames(store));
   const on = v.lights.filter((x) => x.state !== "none" && x.state !== "missing");
   if (!on.length) refuse("Nothing checks those accounts, so there is nothing to complete. " + NOTHING_SAVED);
   const notUp = on.filter((x) => x.state !== "posted");
@@ -349,10 +350,10 @@ export async function postComplete(store, now, a) {
     status: "Complete: checked by " + a.bot + ". It left Going out and shows in Posted; HQ now clears its video.", shown_on: "badscandal.com/hq, Content › Library › Posted" };
 }
 /* upload_queue's list of what is in Going out: each edit's lights, and whether it can be completed now */
-async function goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, issues, rels) {
+async function goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, issues, rels, names = null) {
   return recs.filter((r) => HELD.includes(r.state) && r.taken && !P.isChecked(r)).sort((a, b) => Number(a.taken.at) - Number(b.taken.at)).slice(0, 40).map((r) => {
     const page = pages.find((p) => p.id === r.taken.page) || null;
-    const v = lightsFor(r, page, seen, farmPosts, upRows, issues, now, rels);
+    const v = lightsFor(r, page, seen, farmPosts, upRows, issues, now, rels, names);
     const on = v.lights.filter((x) => x.state !== "none");
     return { edit: r.name, group: page ? page.id : "", name: page ? page.name : "", lights: Object.fromEntries(on.map((x) => [x.platform, x.state === "posted" ? "posted" : x.state + ": " + x.text])),
       ...(v.issues.length ? { open_issues: v.issues.map((i) => i.label + ": " + i.note) } : {}),
@@ -378,8 +379,8 @@ export const FOLLOW_HOW_TEXT = FOLLOW_HOW;
 export async function uploadQueue(store, now, { bot, platform, secret, titles = {}, push = "" }) {
   const pl = uploadPlatform(bot, platform, NOTHING_READ);
   await noteCheck(store, pl, now).catch(() => {});
-  const [pages, presets, recs, uploads, issues, checked, farmPosts] = await Promise.all([B.readPages(store), B.readPresets(store), held(store), readUploads(store, monthsAround(now)),
-    readIssues(store), readPageChecks(store), readFarmPosts(store)]);
+  const [pages, presets, recs, uploads, issues, checked, farmPosts, names] = await Promise.all([B.readPages(store), B.readPresets(store), held(store), readUploads(store, monthsAround(now)),
+    readIssues(store), readPageChecks(store), readFarmPosts(store), B.readHandleNames(store)]);
   const expired = await expireTakes(store, now, recs, uploads);
   const holding = recs.filter((r) => HELD.includes(r.state) && r.taken);
   const seen = holding.length ? await B.readSeen(store, B.monthsBetween(Math.min(now - B.CHECK_DAYS * 86400000, ...holding.map((r) => Number(r.taken.at))) - 86400000, now + 86400000)) : [];
@@ -390,7 +391,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
   const needs = [];
   for (const page of pages.filter((p) => !p.retired)) {
     const acc = B.accessOf(page, pl).state;
-    if (acc !== "ok") needs.push({ page: page.id, name: page.name, styles: B.typesFor(page, pages).map(groupLabel), channel: page[pl] ? "@" + page[pl] : "", light: acc === "lost" ? "red" : "grey",
+    if (acc !== "ok") needs.push({ page: page.id, name: B.shownName(page, names), styles: B.typesFor(page, pages).map(groupLabel), channel: page[pl] ? "@" + page[pl] : "", light: acc === "lost" ? "red" : "grey",
       what: acc === "lost" ? "You said you lost access: sign in again, then channel_access ok." : page[pl] ? "Sign in to @" + page[pl] + ", then channel_access ok." : "Not set up: once the channel exists and you are signed in, channel_access with its @handle.",
       ...(!page[pl] && pl === "youtube" ? { missing_channel: "This niche has no YouTube channel, so its videos can't go to YouTube. Don't skip it silently: report_issue with this page, type no_channel and a one-line note (no edit). Reporting it again on a later check only counts up." } : {}) });
   }
@@ -399,7 +400,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     if (!postsOn(page, pl)) { skipped.push(page.name + ": " + L(pl) + " still warming up"); continue; }
     const upToday = countFor(uploads, page.id, pl, today);
     /* 10 Dec 2026: only what HQ has released (pushed, or due to be) shows; the rest waits for its push, unseen */
-    const all = recs.filter((r) => waitsFor(r, page, seen, pl)).map((rec) => ({ rec, turn: youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels).lights), rel: rels[R.releaseKey(rec.name, page.id)] || null }));
+    const all = recs.filter((r) => waitsFor(r, page, seen, pl)).map((rec) => ({ rec, turn: youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels, names).lights), rel: rels[R.releaseKey(rec.name, page.id)] || null }));
     const due = all.filter((w) => w.turn.ready && R.isDue(w.rel, now));
     const later = all.filter((w) => !due.includes(w));
     const nextAt = later.filter((w) => w.rel && !w.rel.doneAt).reduce((m, w) => Math.min(m, Number(w.rel.releaseAt)), Infinity);
@@ -407,7 +408,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     const items = [];
     for (const w of waiting) {
       const r = w.rec;
-      const ff = farmFacts(farmPosts, r.name, page.id);
+      const ff = farmFacts(farmPosts, r.name, page.id, names);
       const f = await editFacts(store, r, presets, titles);
       items.push({ ...f, ...(ff || {}), upload: w.upload, youtube_after: turnWords(w), ...(w.turn.after ? { post_after: hm(w.turn.after) } : {}),
         ...(w.rel ? { released: hm(Number(w.rel.releaseAt)), pushed_times: (w.rel.pushes || []).length } : {}),
@@ -418,8 +419,8 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     }
     const acc = B.accessOf(page, pl);
     const stop = pausing(issues, page.id, pl).map(issueView);
-    groups.push({ page: page.id, name: page.name, handle: "@" + page[pl], profile: B.profileOf(pl, page[pl]), styles: B.typesFor(page, pages).map(groupLabel), ...(B.lockedTypes(page).length ? { locked_to_this_channel: B.lockedTypes(page).map(groupLabel) } : {}),
-      follows: ["tiktok", "instagram"].filter((x) => page[x]).map((x) => "@" + page[x] + " (" + L(x) + ")").join(" and ") || "nothing yet: this niche has no TikTok or Instagram account",
+    groups.push({ page: page.id, name: B.shownName(page, names), handle: "@" + page[pl], profile: B.profileOf(pl, page[pl]), styles: B.typesFor(page, pages).map(groupLabel), ...(B.lockedTypes(page).length ? { locked_to_this_channel: B.lockedTypes(page).map(groupLabel) } : {}),
+      follows: ["tiktok", "instagram"].filter((x) => page[x]).map((x) => "@" + B.shownHandle(page, x, names) + " (" + L(x) + ")").join(" and ") || "nothing yet: this niche has no TikTok or Instagram account",
       channel: { handle: "@" + page[pl], ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { your_role: acc.role } : {}), ...(acc.device ? { posts_from: acc.device } : {}), last_confirmed: acc.at ? ieStamp(acc.at) : "" },
       last_checked: checked[pl] && checked[pl][page.id] ? ieStamp(Number(checked[pl][page.id])) : "never",
       today: { uploaded: upToday, of: farmToday(farmPosts, page, today), max: DAY_MAX, left: Math.max(0, DAY_MAX - upToday) }, waiting_for_you: items,
@@ -428,7 +429,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
       ...(openIssues(issues, page.id, pl).length ? { issues: openIssues(issues, page.id, pl).map((i) => ({ issue: i.id, type: i.type, note: i.note, since: ieStamp(Number(i.at)) })) } : {}) });
   }
   await notePageChecks(store, pl, groups.map((g) => g.page), now);
-  const goingOutNow = await goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, issues, rels).catch(() => []);
+  const goingOutNow = await goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, issues, rels, names).catch(() => []);
   /* a call after a push answers it (her light; the push itself is only settled by upload_done) */
   if (pl === "youtube" && relItems.some((x) => !x.doneAt && !x.ackAt && (x.pushes || []).length)) {
     await R.updateReleases(store, (l) => {
@@ -528,13 +529,14 @@ export async function releaseTick(store, desk, now, o = {}) {
   out = out || { planned: [], acts: [], done: [], red: [] };
   const result = { planned: out.planned.length, pushed: 0, repushed: 0, done: out.done.length, red: 0, told: false, off: 0, next: Array.isArray(out.when) ? out.when : [] };
   const presets = out.acts.length ? await B.readPresets(store).catch(() => []) : [];
+  const names = out.acts.length ? await B.readHandleNames(store).catch(() => ({})) : {};
   const sentBy = {};
   for (const a of out.acts) {
     const w = byKey[R.releaseKey(a.edit, a.page)];
     if (!w) continue;
     const f = await editFacts(store, w.rec, presets, titles);
-    const ff = farmFacts(farmPosts, w.rec.name, w.page.id);
-    const extra = { platform: "youtube", edit: a.edit, page: a.page, page_name: w.page.name, channel: "@" + w.page.youtube, attempt: a.attempt,
+    const ff = farmFacts(farmPosts, w.rec.name, w.page.id, names);
+    const extra = { platform: "youtube", edit: a.edit, page: a.page, page_name: B.shownName(w.page, names), channel: "@" + w.page.youtube, attempt: a.attempt,
       release_at: new Date(a.releaseAt).toISOString(), release_ireland: ieStamp(a.releaseAt),
       title_source: (ff && ff.caption_used) || f.on_screen_text || labelOf(f), song: f.song, film: f.film, on_screen_text: f.on_screen_text, language: f.language,
       next: "Call upload_queue (bot Laura) for the download link, upload it to " + "@" + w.page.youtube + " in YouTube Studio as a Short, then upload_done with the Short's link within 30 minutes." };
@@ -594,7 +596,7 @@ export async function uploadDone(store, now, a) {
   const pages = await B.readPages(store);
   const page = pages.find((p) => p.id === rec.taken.page);
   if (!page || !postsOn(page, pl)) refuse((page ? page.name : "That account group") + " doesn't post on " + L(pl) + " now. " + NOTHING_SAVED);
-  if (a.page != null && a.page !== "" && String(a.page) !== page.id && low(a.page) !== low(page.name)) refuse("That edit was taken for " + page.name + ", not " + cleanLine(a.page, 40) + ". " + NOTHING_SAVED);
+  if (a.page != null && a.page !== "" && String(a.page) !== page.id && !B.nameMatches(page, a.page, await B.readHandleNames(store))) refuse("That edit was taken for " + page.name + ", not " + cleanLine(a.page, 40) + ". " + NOTHING_SAVED);
   const note = cleanLine(a.note, 300), caption = cleanLine(a.caption, 300);
   for (const t of [note, caption]) if (secretIn(t)) refuse(`That looks like ${secretIn(t)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
   const row = { edit, page: page.id, platform: pl, bot: a.bot, at: now, result, url: "", goesLive: "", caption, note };
@@ -702,11 +704,12 @@ export async function setChannelAccess(store, now, a) {
   let channel = "";
   try { channel = a.channel == null ? "" : B.cleanHandle(a.channel, pl); } catch (e) { refuse(String(e.message || "channel: the handle.") + " " + NOTHING_SAVED); }
   const g = String(a.page == null ? "" : a.page).trim();
+  const names = await B.readHandleNames(store);
   let out = null;
   await mutate(store, B.PAGES_KEY, [], (doc) => {
     const list = listOf(doc);
     const live = list.filter((p) => !p.retired);
-    const page = live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || null;
+    const page = live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || live.find((p) => B.nameMatches(p, g, names)) || null;
     if (!page) refuse(`No account group called "${cleanLine(g, 40)}" on HQ. upload_queue lists them under needs_channel. ${NOTHING_SAVED}`, "not_found");
     const handle = channel || page[pl] || "";
     if (!handle) refuse(`${page.name} has no ${L(pl)} channel on HQ yet: give channel (its @handle). ${NOTHING_SAVED}`);
@@ -830,9 +833,10 @@ function issuePlatform(bot, platform) {
   if (p && p !== mine) refuse(bot + " reports " + L(mine) + " issues only. " + NOTHING_SAVED, "not_allowed");
   return mine;
 }
-const findPage = (pages, g, pl) => {
+const findPage = (pages, g, pl, names = null) => {
   const live = pages.filter((p) => !p.retired), h = low(String(g).replace(/^@+/, ""));
-  return live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || (pl ? live.find((p) => p[pl] && low(p[pl]) === h) : null) || null;
+  return live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || (names ? live.find((p) => B.nameMatches(p, g, names)) : null) ||
+    (pl ? live.find((p) => p[pl] && (low(p[pl]) === h || low(B.shownHandle(p, pl, names)) === h)) : null) || null;
 };
 /* report_issue: one problem on one account. The same open problem again counts up instead of making a second one. */
 export async function reportIssue(store, now, a) {
@@ -845,7 +849,7 @@ export async function reportIssue(store, now, a) {
   const edit = a.edit == null || a.edit === "" ? "" : String(a.edit).trim();
   if (edit && !NAME_RE.test(edit)) refuse("edit: the edit id HQ gave you, or leave it out. " + NOTHING_SAVED);
   const g = String(a.page == null ? "" : a.page).trim();
-  const page = findPage(await B.readPages(store), g, pl);
+  const page = findPage(await B.readPages(store), g, pl, await B.readHandleNames(store));
   if (!page) refuse(`No account group called "${cleanLine(g, 40)}" on HQ. ${NOTHING_SAVED}`, "not_found");
   const shot = a.screenshot_base64 != null && String(a.screenshot_base64).trim() !== "" ? shotOf(a.screenshot_base64) : null;
   let out = null, again = false;

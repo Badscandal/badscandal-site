@@ -330,6 +330,35 @@ export async function setLock(store, now, body) {
   });
   return saved;
 }
+/* 11 Dec 2026 (Luke: "tiktok in the review section on female power still shows the old handle"): an account's id never
+   changes (platform:handle-it-was-added-with), but the farm keeps its CURRENT handle (farm/settings.json accounts[].handle).
+   Every line a person or a bot reads says the current one; ids, matching and keys stay as they are.
+   names = {id: handle}; shownHandle(page, pl, names) = the current handle of the page's account on pl. */
+export const FARM_SETTINGS_KEY = "farm/settings.json";
+export function handleNames(accounts) {
+  const out = {};
+  for (const a of Array.isArray(accounts) ? accounts : []) if (a && typeof a.id === "string" && typeof a.handle === "string" && a.handle.trim()) out[low(a.id)] = a.handle.trim().replace(/^@+/, "");
+  return out;
+}
+export async function readHandleNames(store) {
+  const d = await store.get(FARM_SETTINGS_KEY, { type: "json" }).catch(() => null);
+  return handleNames(d && d.accounts);
+}
+export const shownHandle = (page, pl, names) => { const h = page && page[pl] ? String(page[pl]) : ""; return h ? (names && names[low(pl + ":" + h)]) || h : ""; };
+/* {tiktok, instagram, youtube}: what the page shows for each of its accounts */
+export const shownAll = (page, names) => Object.fromEntries(PLATFORMS.filter((pl) => page && page[pl]).map((pl) => [pl, shownHandle(page, pl, names)]));
+/* a niche's name as stored may hold the handle it was added with (an at-sign and the old handle): shown with the current one */
+export function shownName(page, names) {
+  let n = String((page && page.name) || "");
+  for (const pl of PLATFORMS) {
+    const h = page && page[pl] ? String(page[pl]) : "", now = shownHandle(page, pl, names);
+    if (h && now && low(now) !== low(h)) n = n.replace(new RegExp("@" + h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![A-Za-z0-9._])", "gi"), "@" + now);
+  }
+  return n;
+}
+/* a bot may name a niche by its id, its stored name or the name it is shown with */
+export const nameMatches = (page, g, names) => !!page && (low(page.name) === low(g) || low(shownName(page, names)) === low(g));
+export const handleOfId = (id, names) => (names && names[low(id)]) || String(id || "").split(":").slice(1).join(":");
 /* POST pages/herphotos {id, on} (the owner only: the route checks) -> the page */
 export async function setHerPhotos(store, now, body) {
   const b = body && typeof body === "object" ? body : {};

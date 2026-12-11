@@ -1693,7 +1693,7 @@
   function pagesForItem(p, it) { var all = (p && p.pages) || []; return pagesFor(p, it.family || bankKey(it)).filter(function (pg) { return mayTakeIn(all, pg, it); }); }
   function pagesFor(p, family) { return ((p && p.pages) || []).filter(function (pg) { return !!family && !pg.retired && stylesOfPg(pg).indexOf(family) >= 0; }); }
   /* "TikTok @a · YouTube @b", small under a group's name */
-  function handlesLine(pg) { return PLATS.filter(function (x) { return pg && pg[x[0]]; }).map(function (x) { return x[1] + " @" + pg[x[0]]; }).join(" · "); }
+  function handlesLine(pg) { return PLATS.filter(function (x) { return pg && pg[x[0]]; }).map(function (x) { return x[1] + " @" + hOf(pg, x[0]); }).join(" · "); }
   /* the page it is for: picked for you when the family has one page */
   function pageFor(p, it) {
     var list = pagesForItem(p, it);
@@ -1885,7 +1885,7 @@
     if (FARM_PL.some(function (pl) { return list.filter(function (r) { return r.platform === pl; }).length > 1; })) h += '<p class="dmeta edsmall">One TikTok and one Instagram per video: the apps spot a repeat.</p>';
     var pgId = cardPage(it, list, on), pg = pages.filter(function (x) { return x.id === pgId; })[0], also = [];
     if (pg && pg.youtube && (pg.warming || []).indexOf("youtube") < 0) also.push("Laura posts it on YouTube (@" + pg.youtube + ") after them.");
-    if (pg) FARM_PL.forEach(function (pl) { if (pg[pl] && !list.some(function (r) { return r.set === pg.id && r.platform === pl; })) also.push("@" + pg[pl] + " (" + AV_WORD[pl] + ") isn't on a phone: download it to post there."); });
+    if (pg) FARM_PL.forEach(function (pl) { if (pg[pl] && !list.some(function (r) { return r.set === pg.id && r.platform === pl; })) also.push("@" + hOf(pg, pl) + " (" + AV_WORD[pl] + ") isn't on a phone: download it to post there."); });
     if (also.length) h += '<p class="dmeta edsmall actalso">' + esc(also.join(" ")) + "</p>";
     h += autoBtn(it, on) + '<button type="button" class="fm-text edbyhand" data-ptake="' + id + '"' + (busy ? " disabled" : "") + ">" + (busy ? "Taking…" : "Or download it and post by hand") + "</button>";
     /* accounts no phone runs that post this kind too: the download can be for them instead */
@@ -1998,7 +1998,16 @@
     }).join("") + "</details>";
   }
   /* "@a (TikTok) · @b (Instagram) · @c (YouTube)": the accounts that post the same videos */
-  function setLine(pg) { return PLATS.filter(function (x) { return pg && pg[x[0]]; }).map(function (x) { return "@" + pg[x[0]] + " (" + x[1] + ")"; }).join(" · "); }
+  function setLine(pg) { return PLATS.filter(function (x) { return pg && pg[x[0]]; }).map(function (x) { return "@" + hOf(pg, x[0]) + " (" + x[1] + ")"; }).join(" · "); }
+  /* 11 Dec 2026 (Luke: "tiktok in the review section on female power still shows the old handle"): an account's CURRENT
+     handle (the server's pg.shown, else the farm's own record), never the one it was added with; ids stay as they are */
+  function hOf(pg, pl) {
+    var h = pg && pg[pl];
+    if (!h) return "";
+    if (pg.shown && pg.shown[pl]) return pg.shown[pl];
+    var f = state.farm && !state.farm.error ? state.farm.accounts || [] : [], id = aid(pl, h), a = f.filter(function (x) { return x && x.id === id; })[0];
+    return a && a.handle ? a.handle : h;
+  }
   /* "Post on Instagram only: TikTok is warming up." under the page choice (5 Dec 2026, warming up) */
   function warmNote(pg) {
     var w = pg && Array.isArray(pg.warming) ? pg.warming : [];
@@ -3024,11 +3033,11 @@
     ((f && f.phones) || []).forEach(function (p) { phones[p.udid] = p; });
     var nextPost = function (id) { return sched.filter(function (r) { return r.account === id && r.kind === "post" && (r.status === "scheduled" || r.status === "needs_caption") && r.at; }).sort(function (a, b) { return a.at - b.at; })[0] || null; };
     (pages || []).filter(function (p) { return p && !p.retired; }).forEach(function (p) {
-      var mates = AV_PL.filter(function (x) { return p[x[0]]; }).map(function (x) { return { id: aid(x[0], p[x[0]]), platform: x[0], handle: p[x[0]] }; });
+      var mates = AV_PL.filter(function (x) { return p[x[0]]; }).map(function (x) { return { id: aid(x[0], p[x[0]]), platform: x[0], handle: hOf(p, x[0]) }; });
       mates.forEach(function (m) {
         if (seen[m.id]) return;
         var a = facc[m.id], U = uploads && uploads.pages && uploads.pages[p.id];
-        rows.push({ id: m.id, platform: m.platform, handle: m.handle, set: p.id, page: p, styles: stylesOfPg(p), sameAs: mates.filter(function (o) { return o.id !== m.id; }), runBy: p.runBy || "",
+        rows.push({ id: m.id, platform: m.platform, handle: (a && a.handle) || hOf(p, m.platform) || m.handle, set: p.id, page: p, styles: stylesOfPg(p), sameAs: mates.filter(function (o) { return o.id !== m.id; }), runBy: p.runBy || "",
           perDay: (p.freq && Number(p.freq[m.platform])) || 0, notReady: (Array.isArray(p.warming) ? p.warming : []).indexOf(m.platform) >= 0, farm: a && a.enabled !== false ? a : null, up: U && U[m.platform] ? U[m.platform] : null });
         seen[m.id] = 1;
       });
@@ -3054,7 +3063,7 @@
   /* a row's pill, who runs it, its one line and what happens next */
   function accFacts(r, phones, np, now) {
     var a = r.farm, pl = r.platform;
-    r.app = AV_WORD[pl] || pl; r.neverFarm = NEVER_FARM.indexOf(normH(r.handle)) >= 0; r.next = null; r.needs = ""; r.line = "";
+    r.app = AV_WORD[pl] || pl; r.neverFarm = NEVER_FARM.indexOf(normH(r.handle)) >= 0 || NEVER_FARM.indexOf(normH(String(r.id || "").split(":")[1])) >= 0; r.next = null; r.needs = ""; r.line = "";
     if (a) {
       var warm = a.status === "warming" || a.status === "needs_setup", ph = a.phone ? phones[a.phone] : null;
       r.tone = { "s-ok": "ok", "s-warn": "warn", "s-bad": "bad" }[FA_TONE[a.status] || ""] || "neu";
@@ -3118,7 +3127,7 @@
     var su = state.setup && !state.setup.error ? state.setup : null;
     return ((su && su.pages) || []).filter(function (p) { return p && !p.retired && p.id !== ownSet && !p[pl] && AV_PL.some(function (x) { return p[x[0]]; }); }).map(function (p) {
       var has = AV_PL.filter(function (x) { return p[x[0]]; });
-      return { value: aid(has[0][0], p[has[0][0]]), label: has.map(function (x) { return "@" + p[x[0]] + " (" + x[1] + ")"; }).join(" + "), styles: stylesOfPg(p) };
+      return { value: aid(has[0][0], p[has[0][0]]), label: has.map(function (x) { return "@" + hOf(p, x[0]) + " (" + x[1] + ")"; }).join(" + "), styles: stylesOfPg(p) };
     });
   }
   function famChecks(name, on, dis) {
@@ -3181,7 +3190,7 @@
   function nicheName(p, pages) {
     var w = postsWord(p), twin = (pages || []).some(function (o) { return o && !o.retired && o.id !== p.id && AV_PL.some(function (x) { return o[x[0]]; }) && postsWord(o) === w; });
     var first = AV_PL.filter(function (x) { return p[x[0]]; })[0];
-    return twin && first ? w + " · @" + p[first[0]] : w;
+    return twin && first ? w + " · @" + hOf(p, first[0]) : w;   /* 11 Dec 2026: the current handle */
   }
   /* pure (exported for the tests): every live niche with a handle, its name and the apps it is missing, in app order */
   function nicheList(pages) {
@@ -3788,7 +3797,10 @@
       (r.outcome ? '<p class="fmplline"><span>Then</span>' + esc(r.outcome) + "</p>" : "") +
       (r.shot ? '<p class="fmplline"><span></span><a href="/api/edits/farm/shot/' + encodeURIComponent(r.shot) + '" target="_blank" rel="noopener">See the screen</a></p>' : "") + "</li>";
   }
-  function logAcc(id) { var pl = String(id).split(":")[0]; return "@" + String(id).split(":").slice(1).join(":") + " (" + (AV_WORD[pl] || pl) + ")"; }
+  function logAcc(id) {   /* 11 Dec 2026: the account's current handle, the id's only when none is known */
+    var pl = String(id).split(":")[0], f = state.farm && !state.farm.error ? state.farm.accounts || [] : [], a = f.filter(function (x) { return x && x.id === id; })[0];
+    return "@" + ((a && a.handle) || String(id).split(":").slice(1).join(":")) + " (" + (AV_WORD[pl] || pl) + ")";
+  }
   function phoneLogHtml(p, f) {
     var log = (p.log || []).slice().sort(function (a, b) { return b.at - a.at; });
     var h = '<div class="fmplog"><h3 class="fmplh">Log</h3>';

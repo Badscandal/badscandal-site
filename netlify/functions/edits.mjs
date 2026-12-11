@@ -534,7 +534,8 @@ async function route(req, ctx) {
     /* 7 Dec 2026 (Accounts): each page read as an account group (styles, youtube; an old record = its family) */
     /* 8 Dec 2026 (the bots' round 2): each account's day (slots, scheduled / live, approved vs needed, issues, last check) */
     const uploads = await U.accountsNow(store(), now, pages).catch(() => null);
-    return json(200, { families: side.families, groups: side.groups, presets: side.presets, pages: pages.map(B.pageRead), posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD, uploads });
+    const names = await B.readHandleNames(store());   /* 11 Dec 2026: each account's current handle (shown) */
+    return json(200, { families: side.families, groups: side.groups, presets: side.presets, pages: pages.map((p) => ({ ...B.pageRead(p), shown: B.shownAll(p, names) })), posters: B.POSTERS.slice(), defaultThreshold: B.DEFAULT_THRESHOLD, uploads });
   }
   /* 8 Dec 2026: Accounts' "Mark fixed" on a bot's issue (anyone logged in), and the bot's screenshot of it */
   if (sub === "issues/fix" && req.method === "POST") { const b = await readBody(req); try { return json(200, { ok: true, issue: await U.fixIssue(store(), now, { id: b && b.id, by: me.name, how: "marked fixed in Accounts" }) }); } catch (e) { if (e && e.name === "StaffError") throw new E.EditsError(e.message, 404, "not_found"); throw e; } }

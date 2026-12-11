@@ -435,7 +435,7 @@ async function seenFor(store, recs, now) {
    `saving` = being tidied (finishing; and an old confirmation from before takes); `coming` = uploads on their way;
    low, the live pages, who may post */
 export async function listPosts(store, now, titles = {}) {
-  const [raw, presets, pages, gdoc] = await Promise.all([records(store), B.readPresets(store), B.readPages(store), store.get(B.GROUPS_KEY, { type: "json" }).catch(() => null)]);
+  const [raw, presets, pages, gdoc, names] = await Promise.all([records(store), B.readPresets(store), B.readPages(store), store.get(B.GROUPS_KEY, { type: "json" }).catch(() => null), B.readHandleNames(store)]);
   const all = await Promise.all(raw.map((r) => (r.state === "uploading" ? r : resolveLegacy(store, r))));
   const items = all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map((r) => withPreset(r, presets, titles));
   const heldRecs = all.filter((r) => isHeld(r) && !isChecked(r)).sort((a, b) => (b.taken.at || 0) - (a.taken.at || 0));
@@ -454,7 +454,7 @@ export async function listPosts(store, now, titles = {}) {
   const counts = B.readyCounts(all, presets), groups = B.groupsFrom(gdoc, presets);
   return {
     items, banks: B.banksFrom(groups, counts), taken, saving, coming: all.filter((r) => r.state === "uploading" && !r.own).length, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
-    low: B.lowFrom(groups, counts), pages: pages.filter((p) => !p.retired).map(B.pageOut), posters: B.POSTERS.slice(), groups,
+    low: B.lowFrom(groups, counts), pages: pages.filter((p) => !p.retired).map((p) => ({ ...B.pageOut(p), shown: B.shownAll(p, names) })), posters: B.POSTERS.slice(), groups,
     /* 11 Dec 2026: her photos & videos wait in Ready while no live account group gets them */
     ...(items.some((it) => it.hers) && !pages.some((p) => !p.retired && B.getsHers(p)) ? { hersLine: B.HERS_NONE } : {}),
     uploadKinds: OWN_KINDS.map((k) => ({ key: k.key, label: k.label })),
@@ -466,15 +466,16 @@ export async function listPosts(store, now, titles = {}) {
    (only if nothing else moved the record meanwhile) and the answer is 503: a taken edit always has a row. */
 /* 8 Dec 2026 (Accounts v3): opts.platforms (autopost only, never the page's own body) = the farm apps this take is for;
    an app of the record that was not ticked is not waited for (YouTube, Laura's, always is while the record has it). */
-const accountsLine = (page) => B.PLATFORMS.filter((pl) => page && page[pl]).map((pl) => "@" + page[pl] + " (" + B.PLATFORM_LABEL[pl] + ")").join(" · ");
+/* 11 Dec 2026: each account by its CURRENT handle (the farm's), not the one it was added with */
+const accountsLine = (page, names) => B.PLATFORMS.filter((pl) => page && page[pl]).map((pl) => "@" + B.shownHandle(page, pl, names) + " (" + B.PLATFORM_LABEL[pl] + ")").join(" · ");
 export async function take(store, body, now, titles = {}, opts = {}) {
   const b = body && typeof body === "object" ? body : {};
   const name = okName(b.name);
   /* 5 Dec 2026 (stage A1): the route puts the logged-in person's name here; it was "Luke or Lilian" from the page */
   const by = String(b.by == null ? "" : b.by).replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
   if (!by) fail("Who is posting? Log in again.");
-  const [presets, pages, first, d] = await Promise.all([B.readPresets(store), B.readPages(store), store.get(recKey(name), { type: "json" }).catch(() => null),
-    store.get("decision/" + name + ".json", { type: "json" }).catch(() => null)]);
+  const [presets, pages, first, d, names] = await Promise.all([B.readPresets(store), B.readPages(store), store.get(recKey(name), { type: "json" }).catch(() => null),
+    store.get("decision/" + name + ".json", { type: "json" }).catch(() => null), B.readHandleNames(store)]);
   const page = pages.find((p) => p.id === String(b.page || ""));
   if (!page) fail("Pick the accounts it's for.", 400, "page");
   if (page.retired) fail("Those accounts were removed from HQ: pick others.", 409, "retired");
@@ -485,7 +486,7 @@ export async function take(store, body, now, titles = {}, opts = {}) {
   const rec = await mutate(store, recKey(name), null, (cur) => {
     if (cur && (cur.state === "taken" || cur.state === "confirming" || cur.state === "finishing") && cur.taken) {
       const tp = pages.find((p) => p.id === cur.taken.page);
-      const e = new EditsError(cur.taken.by + " just took this one for " + (accountsLine(tp) || "other accounts") + ".", 409, "taken");
+      const e = new EditsError(cur.taken.by + " just took this one for " + (accountsLine(tp, names) || "other accounts") + ".", 409, "taken");
       e.extra = { by: cur.taken.by, page: cur.taken.page, pageName: cur.taken.pageName };
       throw e;
     }
@@ -495,12 +496,12 @@ export async function take(store, body, now, titles = {}, opts = {}) {
     const group = B.groupOf(cur, presets);
     if (!group) fail("HQ can't tell what kind of video this is: say what it is first.", 409, "unsorted");
     /* 7 Dec 2026 (Accounts): an account group may handle several styles (banks.mjs stylesOf: an old page = its family) */
-    if (!B.handlesStyle(page, group)) fail((accountsLine(page) || "Those accounts") + (accountsLine(page).includes(" · ") ? " don't" : " doesn't") + " post " + groupLabel(group) + ". Pick accounts that do.");
+    if (!B.handlesStyle(page, group)) fail((accountsLine(page, names) || "Those accounts") + (accountsLine(page, names).includes(" · ") ? " don't" : " doesn't") + " post " + groupLabel(group) + ". Pick accounts that do.");
     /* 11 Dec 2026 (Luke: "Herself Journal only"): her photos & videos only go to accounts marked for them */
-    if (!B.mayPost(page, cur)) fail((accountsLine(page) || "Those accounts") + " never get her photos & videos: only accounts with Gets her photos & videos ticked (Accounts) do.", 409, "hers");
+    if (!B.mayPost(page, cur)) fail((accountsLine(page, names) || "Those accounts") + " never get her photos & videos: only accounts with Gets her photos & videos ticked (Accounts) do.", 409, "hers");
     /* 11 Dec 2026 (the niche lock): a type locked to one or more niches only goes to them */
     if (!B.mayTake(page, cur, group, pages)) {
-      const to = pages.filter((p) => !p.retired && B.lockedTypes(p).includes(group)).map((p) => accountsLine(p) || p.name);
+      const to = pages.filter((p) => !p.retired && B.lockedTypes(p).includes(group)).map((p) => accountsLine(p, names) || p.name);
       fail(groupLabel(group) + " is locked to " + (to.join(" and ") || "other accounts") + ". Pick those, or unlock it in Accounts.", 409, "locked");
     }
     const preset = B.presetFor(cur, presets);
