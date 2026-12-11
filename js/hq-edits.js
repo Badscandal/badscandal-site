@@ -1482,6 +1482,7 @@
     var open = rows.filter(function (r) { return order[r.k] < 3; }), fin = rows.filter(function (r) { return order[r.k] === 3; });
     var nj = state.newJob && rows.filter(function (r) { return r.j.id === state.newJob; })[0];
     var h = nj ? '<p class="fok fmsent" role="status">✓ Asked for ' + esc(nj.j.n) + (Number(nj.j.n) === 1 ? " edit" : " edits") + ". It's the first job below.</p>" : "";
+    h += clearAllHtml(jobs);
     h += '<div class="edjobs">' + open.map(function (r) { return jobCard(ov, r.j, r.k); }).join("") + "</div>";
     if (fin.length) h += '<details class="fold fmfin"' + (state.finOpen || !open.length ? " open" : "") + '><summary>Finished · ' + fin.length + '</summary><div class="edjobs">' + fin.map(function (r) { return jobCard(ov, r.j, r.k); }).join("") + "</div></details>";
     return h;
@@ -1548,6 +1549,10 @@
        (and a job that has just finished still says why it wasn't cancelled) */
     var said = state.jerr && state.jerr.id === j.id ? state.jerr.text : "";
     var id = esc(j.id), err = '<p class="ferr" data-jerr="' + id + '"' + (said ? ">" + esc(said) : " hidden>") + "</p>";
+    if (canClear(j)) {
+      if (state.jbusy === j.id) return '<p class="edq">Clearing…</p>' + err;
+      return '<div class="edacts one"><button type="button" class="fm-text" data-ejclear="' + id + '" aria-label="Clear this job from the list">Clear</button></div>' + err;
+    }
     if (!/^(waiting|queued|claimed|rendering)$/.test(j.state || "")) return said ? err : "";
     if (state.jbusy === j.id) return '<p class="edq">Cancelling…</p>' + err;
     if (state.jcancel === j.id) {
@@ -1555,6 +1560,22 @@
         '<button type="button" class="copybtn" data-ejkeep="' + id + '">Keep it</button></div>' + err;
     }
     return '<div class="edacts one"><button type="button" class="fm-text" data-ejcancel="' + id + '">Cancel this job</button></div>' + err;
+  }
+  /* 11 Dec 2026 (Luke: "add me the option to cancel the job failed things, because they clutter"): a failed or
+     cancelled job can be cleared from the list (the server keeps the record; the Mac mini is untouched). A done job
+     stays: it folds under Finished and leads to Review. A cancel the Mac mini is still stopping can't be cleared yet. */
+  function canClear(j) { return !!j && (j.state === "failed" || (j.state === "cancelled" && !j.stopping)); }
+  function clearAllHtml(jobs) {
+    var n = (jobs || []).filter(canClear).length;
+    if (n < 2) return "";
+    var said = state.jerr && state.jerr.id === "*clear" ? state.jerr.text : "";
+    var err = '<p class="ferr" data-jerr="*clear"' + (said ? ">" + esc(said) : " hidden>") + "</p>";
+    if (state.jbusy === "*clear") return '<div class="edclrall"><p class="edq">Clearing…</p></div>';
+    if (state.jclearAll) {
+      return '<div class="edclrall"><p class="edq">Clear ' + n + ' failed jobs? They leave this list. Edits already in Review stay.</p><div class="edacts"><button type="button" class="fm-danger" data-ejclrallyes="1">Yes, clear ' + n + '</button>' +
+        '<button type="button" class="copybtn" data-ejclrallno="1">Keep them</button></div>' + err + "</div>";
+    }
+    return '<div class="edclrall"><div class="edacts one"><button type="button" class="fm-text" data-ejclrall="1">Clear all failed (' + n + ")</button></div>" + err + "</div>";
   }
   function onlyScenes(j) { return !!(j.styles && j.styles.length && j.styles.every(function (x) { return x === "movie-dialogue" || x === "movie-glow" || x === "movie-lyric" || x === "movie-retro"; })); } /* 7 Dec 2026: + Retro film */
   function songTitle(slug) {
@@ -4806,7 +4827,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-gocancel],[data-gokeep],[data-gothen],[data-pdel],[data-pdelyes],[data-pdelno],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
       "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx]");
     if (!t) return;
@@ -4887,6 +4908,10 @@
     if (t.hasAttribute("data-ejcancel")) { state.jcancel = t.getAttribute("data-ejcancel"); state.jerr = null; drawJobs(); return; }
     if (t.hasAttribute("data-ejkeep")) { state.jcancel = ""; state.jerr = null; drawJobs(); return; }
     if (t.hasAttribute("data-ejyes")) { cancelJob(t.getAttribute("data-ejyes")); return; }
+    if (t.hasAttribute("data-ejclear")) { clearJobs({ job: t.getAttribute("data-ejclear") }); return; }
+    if (t.hasAttribute("data-ejclrall")) { state.jclearAll = true; state.jerr = null; drawJobs(); return; }
+    if (t.hasAttribute("data-ejclrallno")) { state.jclearAll = false; state.jerr = null; drawJobs(); return; }
+    if (t.hasAttribute("data-ejclrallyes")) { clearJobs({ all: "failed" }); return; }
     if (t.hasAttribute("data-emore")) { state.shown += 12; draw(); return; }
     if (t.hasAttribute("data-egenre")) { tap(); setGenre(t.getAttribute("data-egenre")); return; }
     if (t.hasAttribute("data-enew")) {
@@ -5122,6 +5147,28 @@
         return;
       }
       shownErr((res && res.j && res.j.error) || "Couldn't cancel that. Nothing changed.");
+    }, function () { shownErr("No connection. Nothing changed."); });
+  }
+  /* 11 Dec 2026: Clear (one job) and Clear all failed. The cleared jobs leave the list straight away. */
+  function clearJobs(body) {
+    var key = body && body.job ? body.job : "*clear";
+    function shownErr(text) {
+      state.jbusy = ""; state.jerr = { id: key, text: text };
+      drawJobs();
+    }
+    state.jclearAll = false;
+    if (sample()) { shownErr("Sample: nothing is saved."); return; }
+    state.jbusy = key; state.jerr = null; drawJobs();
+    post("jobs/clear", body).then(function (res) {
+      if (res && res.s === 200 && res.j && res.j.ok) {
+        state.jbusy = "";
+        var gone = res.j.cleared || [];
+        if (body.job && gone.indexOf(body.job) < 0) gone = gone.concat([body.job]);  /* cleared before: it goes too */
+        if (state.overview && state.overview.jobs) state.overview.jobs = state.overview.jobs.filter(function (j) { return gone.indexOf(j.id) < 0; });
+        drawJobs();
+        return;
+      }
+      shownErr((res && res.j && res.j.error) || "Couldn't clear that. Nothing changed.");
     }, function () { shownErr("No connection. Nothing changed."); });
   }
   /* After Make (2 Dec 2026): the jobs are read every 2 s for 30 s, so "Mac mini picked it up" shows within seconds. */
@@ -5403,6 +5450,10 @@
     makeModel: makeModel, makeBody: makeBody, pick: pick, hjModel: hjModel, hjSlide: hjSlide, hjStep: hjStep, /* 11 Dec 2026: tests/edits-herself-journal.test.mjs */ choose: choose, fromLast: fromLast, focusKey: focusKey,
     makeHtml: function (ov, mk) { if (mk) state.mk = mk; state.overview = ov; return makeHtml(ov); },
     jobsHtml: function (ov) { state.overview = ov; return jobsHtml(ov); },
+    canClear: canClear,
+    clearAllHtml: clearAllHtml,
+    clearJobs: clearJobs,
+    jobsState: function () { return state; },
     makeAgain: makeAgain,
     /* 5 Dec 2026 (style banks), for tests/edits-banks-page.test.mjs */
     /* 7 Dec 2026 (Review by genre), for tests/edits-review-genre.test.mjs */
