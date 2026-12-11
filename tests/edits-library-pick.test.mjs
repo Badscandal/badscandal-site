@@ -45,8 +45,11 @@ async function call(path, { method = "POST", body, store, as = null, cookie = tr
   return { s: res.status, j, text };
 }
 const pg = (id, styles, tt, ig, o = {}) => ({ id, family: styles[0], styles, name: "Made-up " + id, tiktok: tt, instagram: ig, youtube: "", warming: [], runBy: "", freq: {}, retired: false, ...o });
-const JOURNAL = pg("pgmadeuphj01", ["stock"], "made_up_jtok", "made_up_jgram", { youtube: "made-up-jtube" });
-const POWER = pg("pgmadeupfp01", ["stock"], "made_up_ptok", "made_up_pgram");
+/* 11 Dec 2026 (hers-default; intended change): a Female power (English) niche now gets her photos & videos BY DEFAULT
+   (herPhotos never set). These fixtures start explicitly turned off (herPhotos: false), the state the tests below check;
+   the default itself is pinned in tests/edits-hers-default.test.mjs */
+const JOURNAL = pg("pgmadeuphj01", ["stock"], "made_up_jtok", "made_up_jgram", { youtube: "made-up-jtube", herPhotos: false });
+const POWER = pg("pgmadeupfp01", ["stock"], "made_up_ptok", "made_up_pgram", { herPhotos: false });
 const MOVIES = pg("pgmadeupmv01", ["movie"], "made_up_mtok", "made_up_mgram");
 const rec = (name, o = {}) => ({ name, state: "ready", size: 10, chunks: 1, sha256: "a".repeat(64), song: "loveyou", fileName: "VID_1.mp4", readyAt: NOW - H, presetId: null, ...o });
 const HERS1 = rec("loveyou__hj-photo__0a1b2c51", { style: "hj-photo" });
@@ -146,15 +149,15 @@ test("page: her card with nowhere to go shows the account pick (current handles,
   assert.deepEqual([...st.pick[HERS1.name].ids], ["tiktok:made_up_jtok", "instagram:made_up_jgram"], "a second TikTok replaces the first");
   h = H.postActs(ITEM());
   assert.match(h, /data-pkgo="loveyou__hj-photo__0a1b2c51">Use these accounts/);
-  /* the stock card asks the same until Female power (English) is set up: one niche, two styles */
-  assert.match(text(H.postActs(ITEM({ id: STOCK.name, hers: undefined }))), /Which accounts get Female power \(English\) \(stock and her photos\)\?.*Not now/);
+  /* 11 Dec 2026 (hers-default; intended change): a stock card that has niches is the normal card, never the pick */
+  assert.doesNotMatch(H.postActs(ITEM({ id: STOCK.name, hers: undefined })), /data-pkpick/);
 });
 
 test("page: someone else's login sees the plain line, no pick", () => {
   const { H, st } = page({ me: { name: "Lilian", role: "admin", owner: false } });
   st.posts = POSTS([JOURNAL, POWER]); st.farm = FARM();
   const h = H.postActs(ITEM());
-  assert.match(h, /Her photos &amp; videos: no account gets these yet/);
+  assert.match(h, /Her photos &amp; videos: no niche gets these yet/);
   assert.doesNotMatch(h, /data-pkpick/);
 });
 

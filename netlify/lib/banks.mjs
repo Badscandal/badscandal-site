@@ -288,9 +288,15 @@ export const handlesStyle = (page, group) => !!group && stylesOf(page).includes(
    mark that posts Female power (English) gets both: the stock edits and hers, from the one Female power (English) bank. */
 export const HER_STYLE = "hj-photo";
 export const isHers = (rec) => !!rec && typeof rec === "object" && (rec.style === HER_STYLE || rec.hers === true);
-export const getsHers = (page) => !!page && page.herPhotos === true;
+/* 11 Dec 2026 (Luke: "the female power niche (english) it still doesnt include herself video's her aphotos & videos it just
+   shows us as nothing i don't want to change a setting just make it work"): a niche gets her photos & videos when it is
+   switched on (herPhotos === true), OR BY DEFAULT when nobody ever set it (herPhotos undefined) and it posts Female power
+   (English) and isn't "Not set yet". Only an explicit herPhotos === false (Turn off in Accounts) keeps them away. This is
+   THE rule: the Library, the take, the farm, Review, uploads and Laura all read it through getsHers / mayPost / mayTake. */
+export const hersByDefault = (page) => !!page && page.herPhotos === undefined && page.notSet !== true && stylesOf(page).includes("stock");
+export const getsHers = (page) => !!page && !page.retired && (page.herPhotos === true || hersByDefault(page));
 export const mayPost = (page, rec) => !isHers(rec) || getsHers(page);
-export const HERS_NONE = "Her photos & videos: no account gets these yet (Accounts › tick Gets her photos & videos).";
+export const HERS_NONE = "Her photos & videos: no niche gets these yet. A niche that posts Female power (English) gets them, unless it is turned off in Accounts.";
 /* 11 Dec 2026 (Luke: "movie edits is locked to the correct accounts i wanna do the same with these, that once an
    instagram account and tiktok account exist in one type of content it asks lock to these accounts and that niche is
    locked in"): a niche (page) LOCKS a type (a group key) with page.locked = [types]. A type no live niche locked goes, as
@@ -430,8 +436,9 @@ export async function setHerPhotos(store, now, body) {
     if (!cur) fail("That page isn't on HQ any more.", 404, "unknown");
     if (cur.retired) fail("Those accounts were removed from HQ.", 409, "retired");
     if (b.on && !stylesOf(cur).includes("stock")) fail("These accounts don't post Female power (English): tick that in What it posts first.", 409, "not-stock");
-    if ((cur.herPhotos === true) === b.on) { saved = cur; return { skip: true }; }
-    if (b.on) cur.herPhotos = true; else delete cur.herPhotos;
+    /* 11 Dec 2026: off is stored (false), since a Female power (English) niche gets them by default */
+    if (cur.herPhotos === b.on) { saved = cur; return { skip: true }; }
+    cur.herPhotos = b.on;
     cur.updatedAt = iso(now);
     saved = cur;
     return { replace: list };
@@ -577,9 +584,9 @@ export async function retirePage(store, now, body) {
   });
   return saved;
 }
-export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), notSet: isNotSet(p), herPhotos: getsHers(p), locked: lockedTypes(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p) });
+export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p) });
 /* GET setup's list: every stored field, read the new way (styles, youtube) */
-export const pageRead = (p) => ({ ...p, notSet: isNotSet(p), herPhotos: getsHers(p), locked: lockedTypes(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
+export const pageRead = (p) => ({ ...p, notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
 /* a stored freq read safely (a damaged one reads as not set) */
 export function freqClean(p) { try { return cleanFreq(p && p.freq); } catch { return {}; } }
 /* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just the

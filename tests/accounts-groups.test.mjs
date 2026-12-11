@@ -92,7 +92,7 @@ test("stylesOf: an old page reads as its family; styles win when stored; unknown
   /* 11 Dec 2026 (her photos & videos lock; intended change): pageOut also says herPhotos (false unless Luke ticked it) */
   /* 11 Dec 2026 (the niche lock; intended change): and locked, the types this niche is locked to ([] until Luke locks one) */
   /* 11 Dec 2026 (library-pick-lock, "Not set yet"; intended change): and notSet (false unless the niche posts nothing yet) */
-  assert.deepEqual(B.pageOut(FAN), { id: FAN.id, family: "movie", styles: ["movie"], notSet: false, herPhotos: false, locked: [], name: FAN.name, tiktok: "example_page", instagram: "example_page", youtube: "", warming: [], runBy: "Luke", freq: {}, access: { tiktok: { state: "waiting" }, instagram: { state: "waiting" }, youtube: { state: "none" } } });
+  assert.deepEqual(B.pageOut(FAN), { id: FAN.id, family: "movie", styles: ["movie"], notSet: false, herPhotos: false, herDefault: false, locked: [], name: FAN.name, tiktok: "example_page", instagram: "example_page", youtube: "", warming: [], runBy: "Luke", freq: {}, access: { tiktok: { state: "waiting" }, instagram: { state: "waiting" }, youtube: { state: "none" } } });
   const read = B.pageRead(FAN);
   assert.deepEqual([read.styles, read.youtube, read.retired], [["movie"], "", false], "every stored field, read the new way");
   assert.equal(FAN.styles, undefined, "nothing is written onto the stored record");

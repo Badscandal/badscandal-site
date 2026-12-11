@@ -1883,7 +1883,9 @@
     var askId = state.pickAsk[type], askPg = askId ? all.filter(function (x) { return x.id === askId && !x.retired; })[0] : null;
     if (askPg && lockedOf(askPg).indexOf(type) < 0) return { html: pickAskHtml(askPg, type, all), below: true };
     if (state.pickSkip[type]) return {};
-    if (pages.length && !(type === "stock" && !fpDone(all))) return {};
+    /* 11 Dec 2026 (Luke: "i don't want to change a setting just make it work"): the pick is only for a card with nowhere
+       to go; a card that has niches (her photos go to a Female power (English) niche by default) is the normal card */
+    if (pages.length) return {};
     return { html: pickHtml(it, type, all, pages), below: false };
   }
   function pickAskHtml(pg, type, all) {
@@ -1986,7 +1988,7 @@
   }
   /* ---- Accounts v3: upload a video straight into the Library (Pamba's "Upload a video"); it lands in Ready ---- */
   var UP_MAX = 200 * 1024 * 1024;
-  var HERS_NONE = "Her photos & videos: no account gets these yet (Accounts › tick Gets her photos & videos).";
+  var HERS_NONE = "Her photos & videos: no niche gets these yet. A niche that posts Female power (English) gets them, unless it is turned off in Accounts.";
   /* 11 Dec 2026 (Luke: "on a video upload it should ask us what category it is for"): a required choice, nothing picked
      first; "· her photos & videos" files it under Female power (English) as hers (posts.mjs OWN_KINDS) */
   var UP_KINDS_DEF = [{ key: "movie", label: "Movie edits" }, { key: "stock", label: "Female power (English)" }, { key: "stock-hers", label: "Female power (English) · her photos & videos" }, { key: "lines", label: "Female power (Brazil)" }];
@@ -3329,8 +3331,9 @@
   function herRowHtml(pg) {
     if (!pg || stylesOfPg(pg).indexOf("stock") < 0) return "";
     var on = !!pg.herPhotos, m = me(), id = esc(pg.id);
+    /* 11 Dec 2026: on by default for a niche that posts Female power (English); Turn off keeps them away */
     return '<div class="fmrow acher"><span><b>Gets her photos &amp; videos</b> <span class="fmpill ' + (on ? "s-ok" : "") + '">' + (on ? "On" : "Off") + "</span>" +
-      '<small class="dmeta"> ' + (on ? "Her photos &amp; videos, mixed with the Female power (English) edits." : "Only niches with this on ever get her photos &amp; videos.") + "</small></span>" +
+      '<small class="dmeta"> ' + (on && pg.herDefault ? "On because it posts Female power (English): her photos &amp; videos, mixed with its edits." : on ? "Her photos &amp; videos, mixed with the Female power (English) edits." : "Turned off: this niche never gets her photos &amp; videos.") + "</small></span>" +
       (m && m.owner ? '<button type="button" class="copybtn" data-acher="' + id + "|" + (on ? "off" : "on") + '"' + (state.fBusy === "acher" ? " disabled" : "") + ">" + (on ? "Turn off" : "Turn on") + "</button>" : "") + "</div>";
   }
   function nichesHtml(rows, pages) {
