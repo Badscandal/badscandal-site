@@ -1100,7 +1100,7 @@
      the colour. The preview's fonts are only close: the Mac renders with the real ones. The server checks it all again
      (netlify/lib/edits.mjs hjFieldsOf). */
   var HJ_KIND_DEF = [["photo", "Photos"], ["video", "Videos"], ["any", "Random"]];
-  var HJ_PICK_DEF = [["random", "Random"], ["one", "One"], ["rotate", "Rotate between"]];
+  var HJ_PICK_DEF = [["random", "Random"], ["one", "Choose one"], ["rotate", "Rotate between"]];  /* 11 Dec 2026: "One" -> "Choose one" (plainer) */
   var HJ_FONT_DEF = [
     { key: "suggest", label: "Suggested", hint: "Claude picks from the photo and the Herself Journal posts" },
     { key: "fp", label: "Female power", hint: "today's Female power (English) look: SF Pro, white, soft shadow" },
@@ -1205,7 +1205,7 @@
         "<b>" + esc(p.label) + (p.kind === "video" ? '<span class="vh"> (video)</span>' : "") + "</b></label>";
     }).join("") + "</div>";
     var picked = h.items.filter(function (p) { return h.set.indexOf(p.id) >= 0; });
-    var say = !rot ? "Every edit in this batch uses this " + hjKindWord(h.cur ? h.cur.kind : h.kind, 1) + "." :
+    var say = !rot ? "Tap one to choose it. Every edit in this batch uses this " + hjKindWord(h.cur ? h.cur.kind : h.kind, 1) + "." :
       picked.length < 2 ? "Tick two or more: the Mac mini takes turns through them." :
       picked.length > HJ_ROTATE_MAX ? "Tick " + HJ_ROTATE_MAX + " at most." :
       "The Mac mini takes turns through these " + picked.length + ", never the same one twice in a row.";
@@ -1679,12 +1679,15 @@
   /* the account groups an edit may go to: live groups that handle its style (7 Dec 2026, Accounts: a group may handle
      several; a page from before, with no styles, handles its own family) */
   function stylesOfPg(pg) { return pg && Array.isArray(pg.styles) && pg.styles.length ? pg.styles : pg && pg.family ? [pg.family] : []; }
+  /* 11 Dec 2026 (Luke: "Herself Journal only"): HER edits (it.hers) go only to groups with Gets her photos & videos */
+  function mayGet(pg, it) { return !(it && it.hers) || !!(pg && pg.herPhotos); }
+  function pagesForItem(p, it) { return pagesFor(p, it.family || bankKey(it)).filter(function (pg) { return mayGet(pg, it); }); }
   function pagesFor(p, family) { return ((p && p.pages) || []).filter(function (pg) { return !!family && !pg.retired && stylesOfPg(pg).indexOf(family) >= 0; }); }
   /* "TikTok @a · YouTube @b", small under a group's name */
   function handlesLine(pg) { return PLATS.filter(function (x) { return pg && pg[x[0]]; }).map(function (x) { return x[1] + " @" + pg[x[0]]; }).join(" · "); }
   /* the page it is for: picked for you when the family has one page */
   function pageFor(p, it) {
-    var list = pagesFor(p, it.family);
+    var list = pagesForItem(p, it);
     if (list.length === 1) return list[0].id;
     var k = state.pick[it.id] || state.postFor; /* Accounts v2: the account whose Post button brought you here */
     return list.some(function (x) { return x.id === k; }) ? k : "";
@@ -1743,6 +1746,7 @@
       if (state.readyOk) h += '<p class="ednote edok2 acfor" role="status">' + esc(state.readyOk) + ' <button type="button" class="fm-text" data-farea="sched">Open the schedule ›</button></p>';
       if (state.upOk) h += '<p class="ednote edok2" role="status">' + esc(state.upOk) + "</p>";
       h += checksHtml(p.uploadChecks);
+      if (p.hersLine && b.id === "stock") h += '<p class="ednote edwarn edhersline" role="status">' + esc(p.hersLine) + "</p>";
       var items = bankItems(p, b.id);
       /* 7 Dec 2026 (Make rework): the group's low-stock line is set right here (it was on each style in Styles).
          7 Dec 2026 (Farm UI round 2): the edits come first; a low group says so in one amber line with Make more on top,
@@ -1795,7 +1799,7 @@
     return '<article class="edcard edpost" id="post-' + id + '"><div class="edvid"' + (it.preview && !sample() ? ' data-etap="' + id + '"' : "") + ">" + vid + "</div>" +
       /* 6 Dec 2026 (Social Farm UI overhaul, review P1): the song and when it was ready stay in view; the file name,
          size and how it was made are behind Details */
-      '<p class="edline">' + esc(it.title || songTitle(it.song) || "") + '</p><p class="dmeta">Ready ' + esc(ago(it.readyAt)) + "</p>" +
+      '<p class="edline">' + esc(it.title || songTitle(it.song) || "") + '</p><p class="dmeta">' + (it.hers ? '<span class="fmpill edhers">Her photos &amp; videos</span> ' : "") + "Ready " + esc(ago(it.readyAt)) + "</p>" +
       '<details class="fold eddet"><summary>Details</summary><p class="edsmall">' + (it.line ? esc(it.line) + " · " : "") + esc(it.fileName) + " · " + esc(mb(it.size)) + "</p></details>" +
       '<div class="edfoot" data-pfoot="' + id + '">' + postActs(it) + '</div>' + delHtml(it) + '<p class="ferr" data-perr="' + id + '" hidden></p></article>';
   }
@@ -1814,7 +1818,8 @@
     /* Accounts v2: the choice is the accounts themselves ("@a (TikTok) · @b (Instagram) · @c (YouTube)": the ones that
        post the same videos), never a group's name. With a phone behind them the one button is Schedule; downloading it
        to post by hand stays as a quiet second way. With no phone, Take it and download is the button, as before. */
-    var pages = pagesFor(state.posts, it.family || bankKey(it)), h = "";
+    var pages = pagesForItem(state.posts, it), h = "";
+    if (!pages.length && it.hers) return '<p class="edq edhersnone">' + esc(HERS_NONE) + '</p><button type="button" class="copybtn edwide" data-farea="farm">Open Accounts</button>';
     if (!pages.length) return '<p class="edq">No account posts ' + esc(familyWord(it.family)) + ' yet.</p><button type="button" class="copybtn edwide" data-farea="farm" data-acaddnew="1">Add an account for ' + esc(familyWord(it.family)) + " first</button>";
     /* Accounts v3: with a phone behind them the choice is the accounts themselves, each with its own tick */
     var tickable = schedAccounts(it);
@@ -1843,7 +1848,7 @@
   function schedAccounts(it) {
     var p = state.posts, kind = it.family || bankKey(it);
     return accountRows((p && p.pages) || [], state.farm, null, []).filter(function (r) {
-      return !!r.set && r.styles.indexOf(kind) >= 0 && !!r.farm && r.canSchedule && !r.neverFarm && BAD_ACC.indexOf(r.farm.status) < 0 && FARM_PL.indexOf(r.platform) >= 0;
+      return !!r.set && r.styles.indexOf(kind) >= 0 && mayGet(((p && p.pages) || []).filter(function (x) { return x.id === r.set; })[0], it) && !!r.farm && r.canSchedule && !r.neverFarm && BAD_ACC.indexOf(r.farm.status) < 0 && FARM_PL.indexOf(r.platform) >= 0;
     }).sort(function (a, b) { return FARM_PL.indexOf(a.platform) - FARM_PL.indexOf(b.platform) || a.i - b.i; });
   }
   /* the accounts ticked on a card: what the person ticked, else one per app (the picked record's, or the only one there is) */
@@ -1881,14 +1886,20 @@
   }
   /* ---- Accounts v3: upload a video straight into the Library (Pamba's "Upload a video"); it lands in Ready ---- */
   var UP_MAX = 200 * 1024 * 1024;
+  var HERS_NONE = "Her photos & videos: no account gets these yet (Accounts › tick Gets her photos & videos).";
+  /* 11 Dec 2026 (Luke: "on a video upload it should ask us what category it is for"): a required choice, nothing picked
+     first; "· her photos & videos" files it under Female power (English) as hers (posts.mjs OWN_KINDS) */
+  var UP_KINDS_DEF = [{ key: "movie", label: "Movie edits" }, { key: "stock", label: "Female power (English)" }, { key: "stock-hers", label: "Female power (English) · her photos & videos" }, { key: "lines", label: "Female power (Brazil)" }];
+  function upKinds() { var p = state.posts; return p && Array.isArray(p.uploadKinds) && p.uploadKinds.length ? p.uploadKinds : UP_KINDS_DEF; }
+  var UP_GROUP = { "stock-hers": "stock" };
   function uploadHtml() {
     var u = state.up;
     if (!u) return '<div class="upbar"><button type="button" class="copybtn" data-upopen="1">+ Upload a video</button></div>';
-    var kinds = sortGroups(), songs = (state.overview && state.overview.songs) || [], f = state.upFile;
+    var kinds = upKinds(), songs = (state.overview && state.overview.songs) || [], f = state.upFile;
     var h = '<form class="wscard upform" data-upform="1" novalidate aria-label="Upload a video"><h2 class="t-lbl">Upload a video</h2>';
     h += '<label class="fmfld">The video <small class="dmeta">MP4 or MOV, up to 200 MB</small><input type="file" data-upfile="1" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v"' + (u.busy ? " disabled" : "") + "></label>";
     if (f) h += '<p class="dmeta upname">' + esc(f.name) + " · " + esc(mb(f.size)) + "</p>";
-    h += '<label class="fmfld">What is it?<select data-up="kind"' + (u.busy ? " disabled" : "") + ">" + kinds.map(function (x) { return '<option value="' + esc(x.id) + '"' + (u.kind === x.id ? " selected" : "") + ">" + esc(x.name) + "</option>"; }).join("") + "</select></label>";
+    h += '<label class="fmfld">What is it? <small class="dmeta">required</small><select data-up="kind" required aria-required="true"' + (u.busy ? " disabled" : "") + '><option value=""' + (u.kind ? "" : " selected") + ">Choose a category</option>" + kinds.map(function (x) { return '<option value="' + esc(x.key) + '"' + (u.kind === x.key ? " selected" : "") + ">" + esc(x.label) + "</option>"; }).join("") + "</select></label>";
     h += '<label class="fmfld">Name it <small class="dmeta">optional: what its card says</small><input type="text" data-up="title" maxlength="80" value="' + esc(u.title || "") + '"' + (u.busy ? " disabled" : "") + "></label>";
     if (songs.length) h += '<label class="fmfld">Song <small class="dmeta">optional: the sound to post it with</small><select data-up="song"' + (u.busy ? " disabled" : "") + '><option value="">No song</option>' + songs.map(function (x) { var k = x.slug || x.id || ""; return k ? '<option value="' + esc(k) + '"' + (u.song === k ? " selected" : "") + ">" + esc(x.title || k) + "</option>" : ""; }).join("") + "</select></label>";
     if (u.text) h += '<p class="dmeta" role="status" id="upText">' + esc(u.text) + "</p>" + (u.pc != null ? '<div class="dlbar" role="progressbar" aria-label="Upload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + u.pc + '"><i style="width:' + u.pc + '%"></i></div>' : "");
@@ -1925,7 +1936,7 @@
     if (!file) return Promise.resolve(fail("Choose the video first."));
     if (!/^video\/(mp4|quicktime)$/.test(file.type || "") && !/\.(mp4|mov|m4v)$/i.test(file.name || "")) return Promise.resolve(fail("That isn't a video HQ can take: MP4 or MOV."));
     if (file.size > UP_MAX) return Promise.resolve(fail("That video is too big: up to 200 MB."));
-    if (!u.kind) return Promise.resolve(fail("Say what it is."));
+    if (!u.kind || !upKinds().some(function (x) { return x.key === u.kind; })) return Promise.resolve(fail("Choose a category first: what is it?"));
     if (sample()) return Promise.resolve(fail("Sample: nothing is saved."));
     var type = file.type === "video/quicktime" || /\.mov$/i.test(file.name || "") ? "video/quicktime" : "video/mp4";
     u.busy = true; u.err = ""; upSay("Reading the file…");
@@ -1950,8 +1961,8 @@
             upSay("Checking it…", 100);
             return post("posts/upload/commit", { name: name }).then(function (r2) {
               if (!(r2 && r2.s === 200 && r2.j && r2.j.ok)) throw new Error((r2 && r2.j && r2.j.error) || "Couldn't finish the upload.");
-              var kindName = (sortGroups().filter(function (x) { return x.id === u.kind; })[0] || {}).name || "";
-              state.bank = u.kind; state.up = null; state.upFile = null; state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + ": tick its accounts and Schedule.";
+              var kindName = (upKinds().filter(function (x) { return x.key === u.kind; })[0] || {}).label || "";
+              state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; state.upFile = null; state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + ": tick its accounts and Schedule.";
               asking["posts"] = null; loadPosts(); upRedraw();
               return true;
             });
@@ -3157,8 +3168,17 @@
     var mine = AV_PL.map(function (x) { return [x[0], rows.filter(function (r) { return r.set === n.id && r.platform === x[0]; })[0] || null]; });
     var have = mine.filter(function (m) { return m[1]; }).length;
     return '<section class="acniche' + (n.missing.length ? " acniche-miss" : "") + '" aria-label="' + esc("Niche: " + n.name) + '"><h3 class="acnichet"><b>' + esc(n.name) + '</b><small class="dmeta">' +
-      (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" +
+      (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" + herRowHtml(n.page) +
       mine.map(function (m) { return m[1] ? accRowHtml(m[1], true) : missHtml(n, m[0]); }).join("") + "</section>";
+  }
+  /* 11 Dec 2026 (Luke: her photos & videos go to "Herself Journal only"): the niche's switch, Luke's login only (the
+     server checks again). Shown on a niche that posts Female power (English); off until he turns it on. */
+  function herRowHtml(pg) {
+    if (!pg || stylesOfPg(pg).indexOf("stock") < 0) return "";
+    var on = !!pg.herPhotos, m = me(), id = esc(pg.id);
+    return '<div class="fmrow acher"><span><b>Gets her photos &amp; videos</b> <span class="fmpill ' + (on ? "s-ok" : "") + '">' + (on ? "On" : "Off") + "</span>" +
+      '<small class="dmeta"> ' + (on ? "Her photos &amp; videos, mixed with the Female power (English) edits." : "Only niches with this on ever get her photos &amp; videos.") + "</small></span>" +
+      (m && m.owner ? '<button type="button" class="copybtn" data-acher="' + id + "|" + (on ? "off" : "on") + '"' + (state.fBusy === "acher" ? " disabled" : "") + ">" + (on ? "Turn off" : "Turn on") + "</button>" : "") + "</div>";
   }
   function nichesHtml(rows, pages) {
     var ns = nicheList(pages), ids = {}, rank = { bad: 0, warn: 1, ok: 2, neu: 3 };
@@ -4832,7 +4852,7 @@
       "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx]");
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area, a Post part */
-    if (t.hasAttribute("data-upopen") && inFarm()) { var g0 = sortGroups(); state.up = state.up || { kind: (currentBank(bankList(state.posts || {})) || {}).id && (currentBank(bankList(state.posts || {})) || {}).id !== "unsorted" ? currentBank(bankList(state.posts || {})).id : g0[0] ? g0[0].id : "", title: "", song: "" }; state.upOk = ""; if (!t.hasAttribute("data-farea")) { drawMain(); return; } }
+    if (t.hasAttribute("data-upopen") && inFarm()) { state.up = state.up || { kind: "", title: "", song: "" }; state.upOk = ""; if (!t.hasAttribute("data-farea")) { drawMain(); return; } }
     if (t.hasAttribute("data-upx") && t.closest("#editsBody")) { state.up = null; state.upFile = null; drawMain(); return; }
     if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); if (t.getAttribute("data-farea") === "farm" && !t.hasAttribute("data-fmacc")) { state.facc = ""; state.faccData = null; state.fPanel = ""; state.fview = t.getAttribute("data-acview") || ""; state.rp = null; state.af = null; } setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || "", t.getAttribute("data-fto") || ""); return; }
     if (t.hasAttribute("data-waitpl") && t.closest("#editsBody")) { state.waitPl = t.getAttribute("data-waitpl"); drawMain(); return; }
@@ -5234,7 +5254,7 @@
     return { id: form.getAttribute("data-acsetform"), posts: posts, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null, runBy: rb ? String(rb.value || "").replace(/\s+/g, " ").trim() : undefined };   /* no box (8 Dec 2026): left out, the saved name stays */
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
+    var t = ev.target.closest && ev.target.closest("[data-acher],[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
     /* Home's lines land on the right tab (the area or the account was opened by the handlers above) */
@@ -5289,6 +5309,7 @@
     if (t.hasAttribute("data-acaddx")) { state.addAcc = null; farmPatch(); return; }
     if (t.hasAttribute("data-acaddpl")) { if (state.addAcc) { state.addAcc.platform = g("data-acaddpl"); state.addAcc.sameAs = ""; state.addAcc.forSet = ""; state.addAcc.err = ""; } farmPatch(); return; }
     if (t.hasAttribute("data-alpl")) { state.alTab = g("data-alpl"); farmPatch(); return; }
+    if (t.hasAttribute("data-acher")) { var hv = g("data-acher").split("|"), hon = hv[1] === "on"; acSend("pages/herphotos", { id: hv[0], on: hon }, "acher", hon ? "✓ These accounts get her photos & videos now, mixed with the Female power (English) edits." : "✓ These accounts don't get her photos & videos any more.", function () { asking["posts"] = null; loadPosts(); }); return; }
     if (t.hasAttribute("data-actab")) { state.acTab = g("data-actab"); state.fErr = null; state.acRm = ""; farmPatch(); return; }
     if (t.hasAttribute("data-acpost")) {
       /* Post on an account's row: the Library, with that account (and the ones that post the same videos) picked */
@@ -5477,7 +5498,7 @@
     phonesHtml: phonesHtml, farmBodyHtml: farmBodyHtml, schedRowHtml: schedRowHtml, accountPageHtml: accountPageHtml, autoBtn: autoBtn,
     /* 8 Dec 2026 (Accounts v2), for tests/hq-accounts-v2-page.test.mjs */
     /* 8 Dec 2026 (Accounts v3), for tests/hq-accounts-v3-page.test.mjs */
-    schedAccounts: schedAccounts, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
+    schedAccounts: schedAccounts, herRowHtml: herRowHtml, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
     inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
     accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phoneLogHtml: phoneLogHtml, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,

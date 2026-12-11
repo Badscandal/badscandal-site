@@ -178,6 +178,15 @@ export async function commit(store, body, now) {
    begin; the same file already in the Library is refused. */
 export const OWN_STALE_MS = 6 * 3600000;
 export const OWN_TYPES = ["video/mp4", "video/quicktime"];
+/* 11 Dec 2026 (Luke: "on a video upload it should ask us what category it is for"): what an upload can be. Required,
+   nothing preselected. "Her photos & videos" files it under Female power (English) and marks it hers (rec.hers), so
+   only accounts with Gets her photos & videos may take it (banks.mjs mayPost). */
+export const OWN_KINDS = [
+  { key: "movie", label: "Movie edits", group: "movie" },
+  { key: "stock", label: "Female power (English)", group: "stock" },
+  { key: "stock-hers", label: "Female power (English) · her photos & videos", group: "stock", hers: true },
+  { key: "lines", label: "Female power (Brazil)", group: "lines" },
+];
 const POSTER_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,90000}$/;
 const ownName = (now, rand) => "up" + now.toString(36) + Math.floor(rand() * 36 ** 5).toString(36).padStart(5, "0");
 export async function beginOwn(store, body, now, by, titles = {}, rand = Math.random) {
@@ -186,8 +195,9 @@ export async function beginOwn(store, body, now, by, titles = {}, rand = Math.ra
   if (!Number.isInteger(size) || size < 1 || size > MAX_BYTES) fail("That video is too big: up to " + MAX_BYTES / 1048576 + " MB.");
   const hash = String(b.sha256 || "").toLowerCase();
   if (!SHA_RE.test(hash)) fail("sha256: 64 hex characters.");
-  const kind = GROUPS.some((g) => g.key === b.kind) ? b.kind : "";
-  if (!kind) fail("Say what it is: " + GROUPS.map((g) => g.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
+  const ok = OWN_KINDS.find((k) => k.key === b.kind && GROUPS.some((g) => g.key === k.group));
+  if (!ok) fail("Choose a category: " + OWN_KINDS.map((k) => k.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".", 400, "kind");
+  const kind = ok.group;
   const type = b.type == null || b.type === "" ? "video/mp4" : String(b.type).toLowerCase();
   if (!OWN_TYPES.includes(type)) fail("A video file: MP4 or MOV.");
   const who = String(by == null ? "" : by).replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
@@ -205,7 +215,7 @@ export async function beginOwn(store, body, now, by, titles = {}, rand = Math.ra
   if (mine) return { ok: true, name: mine.name, state: "uploading", chunk: CHUNK_BYTES, chunks: mine.chunks, have: have(mine), resumed: true };
   const name = ownName(now, rand);
   const rec = { name, state: "uploading", size, sha256: hash, chunks: chunksFor(size), got: {}, song, style: "", film: "", tone: "", line: "Uploaded by " + who, preview: "", previewSize: 0,
-    decidedAt: now, beganAt: new Date(now).toISOString(), presetId: null, group: kind, own: true, by: who, title: title || (song ? "" : "Uploaded video"), type, ...(poster ? { poster } : {}) };
+    decidedAt: now, beganAt: new Date(now).toISOString(), presetId: null, group: kind, ...(ok.hers ? { hers: true } : {}), own: true, by: who, title: title || (song ? "" : "Uploaded video"), type, ...(poster ? { poster } : {}) };
   await store.setJSON(recKey(name), rec);
   return { ok: true, name, state: "uploading", chunk: CHUNK_BYTES, chunks: rec.chunks, have: [] };
 }
@@ -395,7 +405,7 @@ export const postView = (r, titles = {}) => ({
    pages it may go to); presetName = the group's name (a page still cached tags the card with it) */
 const withPreset = (r, presets, titles) => {
   const p = B.presetFor(r, presets), g = B.groupOf(r, presets);
-  return { ...postView(r, titles), presetId: p ? p.id : null, presetName: g ? groupLabel(g) : "Not sorted", family: g, group: g, groupLabel: groupLabel(g) };
+  return { ...postView(r, titles), presetId: p ? p.id : null, presetName: g ? groupLabel(g) : "Not sorted", family: g, group: g, groupLabel: groupLabel(g), ...(B.isHers(r) ? { hers: true } : {}) };
 };
 /* 5 Dec 2026: a HELD edit (taken, or said saved: confirming) with its saved marker, its undo and its posted status per
    platform (the same rule as Posted: banks.mjs heldStatus) */
@@ -445,6 +455,9 @@ export async function listPosts(store, now, titles = {}) {
   return {
     items, banks: B.banksFrom(groups, counts), taken, saving, coming: all.filter((r) => r.state === "uploading" && !r.own).length, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
     low: B.lowFrom(groups, counts), pages: pages.filter((p) => !p.retired).map(B.pageOut), posters: B.POSTERS.slice(), groups,
+    /* 11 Dec 2026: her photos & videos wait in Ready while no live account group gets them */
+    ...(items.some((it) => it.hers) && !pages.some((p) => !p.retired && B.getsHers(p)) ? { hersLine: B.HERS_NONE } : {}),
+    uploadKinds: OWN_KINDS.map((k) => ({ key: k.key, label: k.label })),
   };
 }
 
@@ -483,6 +496,8 @@ export async function take(store, body, now, titles = {}, opts = {}) {
     if (!group) fail("HQ can't tell what kind of video this is: say what it is first.", 409, "unsorted");
     /* 7 Dec 2026 (Accounts): an account group may handle several styles (banks.mjs stylesOf: an old page = its family) */
     if (!B.handlesStyle(page, group)) fail((accountsLine(page) || "Those accounts") + (accountsLine(page).includes(" · ") ? " don't" : " doesn't") + " post " + groupLabel(group) + ". Pick accounts that do.");
+    /* 11 Dec 2026 (Luke: "Herself Journal only"): her photos & videos only go to accounts marked for them */
+    if (!B.mayPost(page, cur)) fail((accountsLine(page) || "Those accounts") + " never get her photos & videos: only accounts with Gets her photos & videos ticked (Accounts) do.", 409, "hers");
     const preset = B.presetFor(cur, presets);
     gotPreset = { id: preset ? preset.id : "", name: groupLabel(group), family: group };
     cur.state = "taken";

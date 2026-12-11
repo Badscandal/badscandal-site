@@ -18,6 +18,11 @@
      POST /api/edits/cancel            { job } (2 Dec 2026): waiting|queued|claimed|rendering -> cancelled; done/failed
                                        -> 409 code "finished"; again -> 200, nothing written. A job the Mac holds is
                                        "stopping" until the Mac's ack (mac-worker/CANCEL.md). Needs no Drive.
+     POST /api/edits/pages/herphotos   (11 Dec 2026) { id, on } Luke's own login (owner) only: page.herPhotos = "Gets her
+                                       photos & videos" (Accounts › the niche). Only such a niche may take, schedule or be
+                                       given HER edits (style hj-photo, or an upload filed as Female power (English) · her
+                                       photos & videos: rec.hers); everyone else gets 409 code "hers". Off by default.
+                                       posts/upload/begin's kind is required: movie | stock | stock-hers | lines.
      POST /api/edits/jobs/clear        (11 Dec 2026) { job } | { all: "failed" }: a failed or cancelled job is marked
                                        cleared (+ clearedAt) and left out of GET jobs and the overview; never deleted,
                                        its state untouched (the Mac mini reads it as before). An open or done job, or
@@ -545,6 +550,11 @@ async function route(req, ctx) {
   if (sub === "presets" && req.method === "POST") { admin(); return json(200, { ok: true, preset: await B.savePreset(store(), now, await readBody(req)) }); }
   if (sub === "presets/retire" && req.method === "POST") { admin(); return json(200, { ok: true, preset: await B.retirePreset(store(), now, await readBody(req)) }); }
   if (sub === "pages" && req.method === "POST") { admin(); return json(200, { ok: true, page: await B.savePage(store(), now, await readBody(req)) }); }
+  /* 11 Dec 2026 (Luke: her photos & videos go to "Herself Journal only"): a niche gets her edits only once Luke ticks it */
+  if (sub === "pages/herphotos" && req.method === "POST") {
+    if (!me.owner) throw new E.EditsError("Only Luke can change who gets her photos & videos.", 403, "owner_only");
+    return json(200, { ok: true, page: B.pageOut(await B.setHerPhotos(store(), now, await readBody(req))) });
+  }
   /* 8 Dec 2026 (Accounts v2): add an account, change what it posts / which accounts post the same videos / posts a day,
      or take it out. The page record underneath is made, changed or retired for the person (netlify/lib/accounts.mjs). */
   if (sub === "accounts/save" && req.method === "POST") { admin(); return json(200, await AC.saveAccount(store(), now, await readBody(req))); }

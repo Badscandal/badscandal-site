@@ -276,6 +276,36 @@ export const stylesOf = (page) => {
   return own.length ? own : page && familyOf(page.family) ? [famKey(page.family)] : [];
 };
 export const handlesStyle = (page, group) => !!group && stylesOf(page).includes(group);
+/* 11 Dec 2026 (Luke: who gets her photo and video edits? "Herself Journal only"; "lock it in like we did with movie
+   edits"): HER edits (renderer hj-photo, or an upload filed as "Female power (English) · her photos & videos") go only
+   to an account group marked page.herPhotos === true (Accounts › the niche › "Gets her photos & videos", Luke's login
+   only: setHerPhotos). Off everywhere until it is ticked; no handle or page id is ever in the code. A group with the
+   mark that posts Female power (English) gets both: the stock edits and hers, from the one Female power (English) bank. */
+export const HER_STYLE = "hj-photo";
+export const isHers = (rec) => !!rec && typeof rec === "object" && (rec.style === HER_STYLE || rec.hers === true);
+export const getsHers = (page) => !!page && page.herPhotos === true;
+export const mayPost = (page, rec) => !isHers(rec) || getsHers(page);
+export const HERS_NONE = "Her photos & videos: no account gets these yet (Accounts › tick Gets her photos & videos).";
+/* POST pages/herphotos {id, on} (the owner only: the route checks) -> the page */
+export async function setHerPhotos(store, now, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const id = String(b.id || "");
+  if (typeof b.on !== "boolean") fail("Gets her photos & videos: on or off? (on: true or false)");
+  let saved = null;
+  await mutate(store, PAGES_KEY, [], (doc) => {
+    const list = listOf(doc);
+    const cur = list.find((p) => p.id === id);
+    if (!cur) fail("That page isn't on HQ any more.", 404, "unknown");
+    if (cur.retired) fail("Those accounts were removed from HQ.", 409, "retired");
+    if (b.on && !stylesOf(cur).includes("stock")) fail("These accounts don't post Female power (English): tick that in What it posts first.", 409, "not-stock");
+    if ((cur.herPhotos === true) === b.on) { saved = cur; return { skip: true }; }
+    if (b.on) cur.herPhotos = true; else delete cur.herPhotos;
+    cur.updatedAt = iso(now);
+    saved = cur;
+    return { replace: list };
+  });
+  return saved;
+}
 function cleanStyles(v) {
   if (!Array.isArray(v)) fail("Styles: a list of the styles it handles (" + orList(FAMILIES.map((f) => f.label)) + ").");
   const out = [];
@@ -410,9 +440,9 @@ export async function retirePage(store, now, body) {
   });
   return saved;
 }
-export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p) });
+export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), herPhotos: getsHers(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p) });
 /* GET setup's list: every stored field, read the new way (styles, youtube) */
-export const pageRead = (p) => ({ ...p, styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
+export const pageRead = (p) => ({ ...p, herPhotos: getsHers(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
 /* a stored freq read safely (a damaged one reads as not set) */
 export function freqClean(p) { try { return cleanFreq(p && p.freq); } catch { return {}; } }
 /* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just the

@@ -240,7 +240,9 @@ test("Upload a video: the form in Ready, what it refuses, and the upload itself 
   const form = H.uploadHtml();
   assert.match(form, /<form class="wscard upform" data-upform="1"/);
   assert.match(form, /<input type="file" data-upfile="1" accept="video\/mp4,video\/quicktime,\.mp4,\.mov,\.m4v">/);
-  assert.match(form, /What is it\?<select data-up="kind"><option value="movie">Movie edits<\/option><option value="stock" selected>Female power \(English\)<\/option>/);
+  /* 11 Dec 2026 (upload category; intended change): "What is it?" is required with nothing picked first ("Choose a
+     category"), and Female power (English) · her photos & videos is a fourth choice */
+  assert.match(form, /What is it\? <small class="dmeta">required<\/small><select data-up="kind" required aria-required="true"><option value="">Choose a category<\/option><option value="movie">Movie edits<\/option><option value="stock" selected>Female power \(English\)<\/option><option value="stock-hers">Female power \(English\) · her photos &amp; videos<\/option><option value="lines">Female power \(Brazil\)<\/option>/);
   assert.match(form, /data-up="title" maxlength="80" value="A made-up &lt;clip&gt;"/);
   assert.match(form, /<option value="">No song<\/option><option value="touchme" selected>Touch Me<\/option>/);
   assert.match(form, /It goes straight to Ready: nobody reviews it\./);

@@ -1,7 +1,7 @@
 /* MADE-UP edits for /hq?sample=1 (25 Nov 2026): Social Farm › Edits without Drive. Nothing here is real,
    nothing is read from Google and nothing is saved. There is no video in the sample (footage never goes
    in this repo): the review cards show a blank frame with the recipe. */
-import { CHUNK_BYTES, CONFIRM_MS, heldView, neutralName } from "./posts.mjs";
+import { CHUNK_BYTES, CONFIRM_MS, OWN_KINDS, heldView, neutralName } from "./posts.mjs";
 import { GROUPS, REASONS, groupLabel, groupOfStyle, jobView, macMinutes, recipeLine, reviewGenre, scoresView, stockView, workerView } from "./edits.mjs";
 import * as B from "./banks.mjs";
 
@@ -183,7 +183,7 @@ export function samplePosts(now = Date.now()) {
   const view = (r) => {
     const p = B.presetFor(r, presets), g = B.groupOf(r, presets);
     return { id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: titles[r.song] || (r.style === "gp-line" ? "Female power (Brazil) line" : r.song), line: r.line, film: r.film, tone: r.tone,
-      readyAt: r.readyAt, preview: false, presetId: p ? p.id : null, presetName: groupLabel(g) || "Not sorted", family: g, group: g, groupLabel: groupLabel(g) };
+      readyAt: r.readyAt, preview: false, presetId: p ? p.id : null, presetName: groupLabel(g) || "Not sorted", family: g, group: g, groupLabel: groupLabel(g), ...(B.isHers(r) ? { hers: true } : {}) };
   };
   const counts = B.readyCounts(recs, presets), groups = B.groupsFrom(null, presets);
   titles.loveyou = "Love you";
@@ -198,6 +198,9 @@ export function samplePosts(now = Date.now()) {
     taken: heldRecs.sort((a, b) => b.taken.at - a.taken.at).map((r) => ({ ...heldView(r, presets, titles, pageOf(r.taken.page), seen, now), byHand: true })),
     saving: [], coming: 1, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
     low: B.lowFrom(groups, counts), pages: samplePages().filter((p) => !p.retired).map(B.pageOut), posters: B.POSTERS.slice(),
+    /* 11 Dec 2026: the same as GET posts: her edit waits (no sample niche gets hers), and the upload's categories */
+    ...(recs.some(B.isHers) && !samplePages().some((p) => !p.retired && B.getsHers(p)) ? { hersLine: B.HERS_NONE } : {}),
+    uploadKinds: OWN_KINDS.map((k) => ({ key: k.key, label: k.label })),
   };
 }
 
