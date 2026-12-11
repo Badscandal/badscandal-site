@@ -324,7 +324,7 @@ test("once a week: the next edit goes at least 7 days after the last post; every
     assert.ok(F.daysBetween(a.day, b.day) >= 7, pl + ": " + a.day + " then " + b.day);
   }
   const tt2 = r2.items.find((x) => x.platform === "tiktok");
-  await assert.rejects(F.move(store, { item: tt2.id, day: F.addDays(r1.items[0].day, 2) }, NOW, rand), /once every 7 days/);
+  await assert.rejects(F.move(store, { item: tt2.id, day: F.addDays(r1.items[0].day, 2) }, NOW, rand), /posts 1 post every 7 days: .* is too close to its other posts/);  /* 11 Dec 2026 (posts every days; intended change): it said "once every 7 days" */
   await F.saveSettings(store, { account: TT, posting: { everyDays: 1 } }, NOW);
   const r3 = await F.autopost(store, { name: "edit-c", page: PAGE.id }, NOW, {}, rand);
   const tt3 = r3.items.find((x) => x.platform === "tiktok");
