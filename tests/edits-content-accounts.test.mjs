@@ -195,7 +195,9 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
   st.acTab = "settings";
   const set = H.accountPageHtml(acc);
   assert.match(set, /data-fmterm="movie edits"/);
-  assert.match(set, /data-fmset="perDayFirst10"/);
+  /* 11 Dec 2026 (one "N posts every X days" control; intended change): it was the per-day selects (perDayFirst10 ...) */
+  assert.match(set, /data-fmpace="posts"/);
+  assert.match(set, /data-fmpace="everyDays"/);
   st.acTab = "activity";
   const act = H.accountPageHtml(acc);
   /* 8 Dec 2026 (Accounts v3): the Activity feed is laid out like Pamba's: what, how long, a pill, then a line of what happened */

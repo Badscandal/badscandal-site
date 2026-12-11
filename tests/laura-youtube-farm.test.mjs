@@ -100,8 +100,9 @@ test("1. the farm never posts more than 3 a day on TikTok or Instagram either: t
   assert.match(src, /no account ever posts more than " \+ DAY_MAX \+ " a day/, "Post now refuses a fourth");
   assert.match(src, /return Math\.min\(DAY_MAX, p\.maxPerDay,/);
   const js = read("js/hq-edits.js");
-  assert.match(js, /sel\("perDayAfter", Math\.min\(3, p\.perDayAfter\), 0, 3\)/);
-  assert.match(js, /sel\("maxPerDay", Math\.min\(3, p\.maxPerDay\), 1, 3\)/);
+  /* 11 Dec 2026 (one "N posts every X days" control; intended change): the page offers 1 to 3 posts (it was the per-day selects 0 to 3) */
+  assert.match(js, /paceSel\("posts", pc\.posts, 1, 3\)/);
+  assert.match(src, /export const POSTS_MAX = DAY_MAX;/);
 });
 
 test("1. no 'Videos a day' or 'not set' anywhere: Accounts, Home's needs, Laura's queue, Social Farm", async () => {
