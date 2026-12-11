@@ -148,3 +148,32 @@ test("page: the same words as the server; How often is two selects (1-3 posts, 1
   assert.match(js, /if \(t\.hasAttribute\("data-fmpace"\)\) \{[\s\S]{0,400}fSettings\(\{ posting: pv \}\)/, "a change sends both numbers");
   assert.match(js, /'<p class="dmeta acpace">Posts ' \+ esc\(paceWords\(a\.posting\)\)/, "the account's Overview says it in plain words");
 });
+
+/* 11 Dec 2026 (Luke: "nothing went out on herselfjournal ijstagram today its supposed to be running the same videos as
+   tiktok" / "shouod be matched to tiktok remember we decidedb"): a pace change on the TikTok plans the niche again, so
+   its Instagram posts follow the TikTok ones to their new, earlier days; and no caption ever names a stock library */
+test("a TikTok pace change brings its Instagram posts along; captions never name a stock library", async () => {
+  const store = memoryDesk();
+  const tt = "tiktok:made_up_t", ig = "instagram:made_up_i", D = 86400000;
+  const pace = F.cleanPosting({ posts: 2, everyDays: 1 }, LEGACY);
+  await store.setJSON(F.SETTINGS, { timezone: TZ, tzMoved: true, accounts: [
+    { id: tt, platform: "tiktok", handle: "made_up_t", page: "pgmadeup", enabled: true, posting: LEGACY, warming: { ...F.defaultWarming(), daysNeeded: 0 } },
+    { id: ig, platform: "instagram", handle: "made_up_i", page: "pgmadeup", enabled: true, posting: pace, warming: { ...F.defaultWarming(), daysNeeded: 0 } }] });
+  await store.setJSON(F.STATE, { accounts: { [tt]: POSTING, [ig]: POSTING } });
+  const items = [];
+  for (let i = 0; i < 4; i++) {
+    const at = NOW + (7 * i + 7) * D;
+    items.push({ id: "t" + i, account: tt, platform: "tiktok", kind: "post", edit: "e" + i, at, day: F.dayOf(at, TZ), status: "scheduled", caption: "x #storyblocks #made_up", hq: true });
+    items.push({ id: "i" + i, account: ig, platform: "instagram", kind: "post", edit: "e" + i, at: at + 3600000, day: F.dayOf(at + 3600000, TZ), status: "scheduled", caption: "x", hq: true });
+  }
+  await store.setJSON(F.POSTS, { items });
+  await F.saveSettings(store, { account: tt, posting: { posts: 2, everyDays: 1 } }, NOW);
+  const after = (await store.get(F.POSTS, { type: "json" })).items;
+  const t0 = after.find((x) => x.id === "t0"), i0 = after.find((x) => x.id === "i0"), i3 = after.find((x) => x.id === "i3");
+  assert.ok(t0.at < NOW + 2 * D, "the TikTok post moved up");
+  assert.ok(i0.at < NOW + 3 * D, "its Instagram twin followed it (was a week away)");
+  assert.ok(i0.at >= t0.at + 30 * 60000, "Instagram still after TikTok");
+  assert.ok(i3.at < NOW + 5 * D, "all of them, not only the first");
+  assert.equal(F.stripStock("she knows ✨ #storyblocks #romanticedits"), "she knows ✨ #romanticedits");
+  assert.equal(F.stripStock("a #Story Blocks b\n #pexels"), "a b");
+});

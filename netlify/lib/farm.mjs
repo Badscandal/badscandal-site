@@ -574,7 +574,7 @@ export async function sync(store, body, now) {
   for (const it of all.posts.filter((x) => HANDED.includes(x.status) && x.caption && x.at && !held.has(x.account))) {
     const rec = await store.get("post/" + it.edit + ".json", { type: "json" }).catch(() => null);
     if (!rec) continue;
-    const p = { item: it.id, account: it.account, edit: it.edit, at: it.at, caption: it.caption,
+    const p = { item: it.id, account: it.account, edit: it.edit, at: it.at, caption: stripStock(it.caption),
       file: { name: rec.name, size: rec.size, sha256: rec.sha256, parts: rec.chunks } };
     if (it.coverSec != null) p.coverSec = it.coverSec;
     if (it.firstComment) p.firstComment = it.firstComment;
@@ -772,7 +772,10 @@ export async function saveSettings(store, body, now, rand = Math.random) {
   });
   /* 8 Dec 2026 (Luke: "when i change posting frequency do they auto sort?"): yes: the account's waiting posts are
      planned again at the new pace, oldest first, TikTok still before Instagram */
-  const replanned = b.posting ? await replan(store, id, now, rand) : [];
+  /* 11 Dec 2026 (Luke: "nothing went out on herselfjournal ijstagram today its supposed to be running the same videos as
+     tiktok" / "shouod be matched to tiktok"): a pace change, or Already warmed, plans the whole niche again, TikTok
+     first, so its Instagram posts follow the TikTok ones to their new days instead of staying on the old ones */
+  const replanned = b.posting || b.warming ? await replanNiche(store, id, now, rand) : [];
   if (b.posting) await mutate(store, PACE_PLANNED, {}, (doc) => ({ replace: { ...obj(doc), [id]: paceSig(out) } }));
   return { ok: true, account: out, at: now, ...(b.posting ? { replanned } : {}) };
 }
@@ -788,13 +791,25 @@ export async function replanStale(store, now, rand = Math.random) {
   const stale = s.accounts.filter((a) => a.enabled !== false && !blocked(a.id) && done[a.id] !== paceSig(a));
   if (!stale.length) return [];
   const moved = [];
-  for (const a of stale.sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform))) moved.push(...(await replan(store, a.id, now, rand)));
+  const ids = new Set(stale.map((a) => a.id));
+  for (const a of s.accounts) if (a.enabled !== false && !blocked(a.id) && a.page && stale.some((x) => x.page === a.page)) ids.add(a.id);
+  for (const a of s.accounts.filter((x) => ids.has(x.id)).sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform))) moved.push(...(await replan(store, a.id, now, rand)));
   await mutate(store, PACE_PLANNED, {}, (doc) => {
     const d = obj(doc);
     for (const a of stale) d[a.id] = paceSig(a);
     return { replace: d };
   });
   return moved;
+}
+/* the account and the other farm accounts of its niche, TikTok first */
+export async function replanNiche(store, id, now, rand = Math.random) {
+  const s = await readSettings(store);
+  const acc = s.accounts.find((a) => a.id === id);
+  const mates = s.accounts.filter((a) => a.id === id || (acc && acc.page && a.page === acc.page && a.enabled !== false && !blocked(a.id)))
+    .sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform));
+  let out = [];
+  for (const a of mates) out = out.concat(await replan(store, a.id, now, rand));
+  return out;
 }
 /* the waiting posts of one account (and the Instagram posts that must stay after its TikTok ones) at the earliest
    slots the pace allows; a post under 10 minutes away, or one Luke said to post now, stays */
@@ -1217,11 +1232,17 @@ export async function waitingCaptions(store, now, max = 10) {
   }
   return out;
 }
+/* 11 Dec 2026 (Luke: "remvoe the story blocks hashtag from everything that should never be added" / "it still has all
+   the story boocks hashtags why"): no caption ever names a stock library, whoever wrote it (the worker, Luke, a phone) */
+const STOCK_RE = /#?\b(?:story\s*blocks|artgrid|pexels|envato|pond5|shutterstock)\b/gi;
+export function stripStock(cap) {
+  return String(cap || "").replace(STOCK_RE, "").replace(/[ \t]{2,}/g, " ").split("\n").map((l) => l.trim()).join("\n").trim();
+}
 /* POST captions/answer (worker key) {item, caption} | {item, error} */
 export async function captionAnswer(store, body, now) {
   const b = body && typeof body === "object" ? body : {};
   const id = okItem(b.item);
-  const caption = str(b.caption, 2200), error = str(b.error, 200);
+  const caption = stripStock(str(b.caption, 2200)), error = str(b.error, 200);
   if (!caption && !error) fail("A caption or an error, please.");
   return mutate(store, POSTS, { items: [] }, (doc) => {
     const items = list(doc), it = items.find((x) => x.id === id);
@@ -1235,7 +1256,7 @@ export async function captionAnswer(store, body, now) {
 /* POST farm/caption {item, caption} (Luke edits it) · POST farm/caption/new {item} (ask Claude again) */
 export async function editCaption(store, body, now, by) {
   const b = body && typeof body === "object" ? body : {};
-  const id = okItem(b.item), caption = str(b.caption, 2200);
+  const id = okItem(b.item), caption = stripStock(str(b.caption, 2200));
   if (!caption) fail("Write a caption, or press New caption.");
   return mutate(store, POSTS, { items: [] }, (doc) => {
     const items = list(doc), it = items.find((x) => x.id === id);
