@@ -90,7 +90,8 @@ test("stylesOf: an old page reads as its family; styles win when stored; unknown
   assert.equal(B.handlesStyle(FAN, "stock"), false);
   assert.equal(B.handlesStyle(GROUP3, "stock"), true);
   /* 11 Dec 2026 (her photos & videos lock; intended change): pageOut also says herPhotos (false unless Luke ticked it) */
-  assert.deepEqual(B.pageOut(FAN), { id: FAN.id, family: "movie", styles: ["movie"], herPhotos: false, name: FAN.name, tiktok: "example_page", instagram: "example_page", youtube: "", warming: [], runBy: "Luke", freq: {}, access: { tiktok: { state: "waiting" }, instagram: { state: "waiting" }, youtube: { state: "none" } } });
+  /* 11 Dec 2026 (the niche lock; intended change): and locked, the types this niche is locked to ([] until Luke locks one) */
+  assert.deepEqual(B.pageOut(FAN), { id: FAN.id, family: "movie", styles: ["movie"], herPhotos: false, locked: [], name: FAN.name, tiktok: "example_page", instagram: "example_page", youtube: "", warming: [], runBy: "Luke", freq: {}, access: { tiktok: { state: "waiting" }, instagram: { state: "waiting" }, youtube: { state: "none" } } });
   const read = B.pageRead(FAN);
   assert.deepEqual([read.styles, read.youtube, read.retired], [["movie"], "", false], "every stored field, read the new way");
   assert.equal(FAN.styles, undefined, "nothing is written onto the stored record");

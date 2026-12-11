@@ -31,7 +31,7 @@ const plOf = (v) => {
 };
 
 /* one account group, as Accounts shows it */
-function groupOut(p, up, checked) {
+function groupOut(p, up, checked, names = null) {
   const styles = B.stylesOf(p);
   const warm = B.warmingOf(p);
   const st = (up && up[p.id]) || {};
@@ -42,7 +42,7 @@ function groupOut(p, up, checked) {
     const s = st[pl] || {};
     const acc = B.accessOf(p, pl);
     platforms[pl] = {
-      handle: "@" + p[pl],
+      handle: "@" + B.shownHandle(p, pl, names),   /* 11 Dec 2026: the current handle */
       warming_up: warm.includes(pl),
       uploads_by: U.ON.includes(pl) ? U.UPLOAD_BOT[pl] : "a person, by hand (the bots don't upload here yet)",
       /* 8 Dec 2026: no posts a day: YouTube follows the farm (the same edits, the same day, at most 3 a day) */
@@ -55,8 +55,8 @@ function groupOut(p, up, checked) {
     };
   }
   return {
-    id: p.id, name: p.name,
-    label: [p.name, styles.map(groupLabel).filter(Boolean).join(" / "), p.runBy ? "run by " + p.runBy : ""].filter(Boolean).join(" · "),
+    id: p.id, name: B.shownName(p, names),
+    label: [B.shownName(p, names), styles.map(groupLabel).filter(Boolean).join(" / "), p.runBy ? "run by " + p.runBy : ""].filter(Boolean).join(" · "),
     genres: styles.map(groupLabel).filter(Boolean), run_by: p.runBy || "", platforms,
   };
 }
@@ -85,7 +85,8 @@ export async function farmView(store, now, opts = {}) {
   const out = { now_sao_paulo: spWords(now), read_only: true, shown_on: "badscandal.com/hq › Social Farm (Post and Accounts)" };
 
   if (status === "all" || status === "accounts") {
-    let groups = pages.map((p) => groupOut(p, up && up.pages, up && up.checked));
+    const names = await B.readHandleNames(store);
+    let groups = pages.map((p) => groupOut(p, up && up.pages, up && up.checked, names));
     if (platform) groups = groups.filter((g) => g.platforms[platform]);
     out.account_groups = groups;
   }

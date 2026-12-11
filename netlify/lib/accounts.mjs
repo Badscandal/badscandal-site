@@ -78,7 +78,7 @@ export async function saveAccount(store, now, body) {
   if (b.farm === true && never) fail(F.accLabel(id) + " is never run by the farm.", 403, "blocked");
 
   const cur = holderOf(pages, pl, handle);
-  if (!given && cur) fail("@" + cur[pl] + " on " + label(pl) + " is already in HQ.", 409, "exists");
+  if (!given && cur) fail("@" + B.shownHandle(cur, pl, await B.readHandleNames(store)) + " on " + label(pl) + " is already in HQ.", 409, "exists");
   const perDay = cleanPerDay(b.perDay, pl);
 
   /* where it ends up: the record it is on now, another account's record, or a new record of its own */
@@ -90,7 +90,7 @@ export async function saveAccount(store, now, body) {
       const tp = o ? holderOf(pages, o.platform, o.handle) : null;
       if (!o || !tp) fail("That account isn't in HQ any more.", 404, "unknown");
       if (o.platform === pl) fail("Two " + label(pl) + " accounts never post the same videos: " + label(pl) + " spots a repeat.", 409, "same-app");
-      if (tp !== cur && tp[pl]) fail("@" + tp[o.platform] + " already shares its videos with @" + tp[pl] + " on " + label(pl) + ". One account per app posts the same videos.", 409, "full");
+      if (tp !== cur && tp[pl]) { const nm = await B.readHandleNames(store); fail("@" + B.shownHandle(tp, o.platform, nm) + " already shares its videos with @" + B.shownHandle(tp, pl, nm) + " on " + label(pl) + ". One account per app posts the same videos.", 409, "full"); }
       target = tp;
     }
   }
@@ -154,7 +154,7 @@ export async function removeAccount(store, now, body) {
   if (farmAcc) {
     const doc = await store.get(F.POSTS, { type: "json" }).catch(() => null);
     const open = (doc && Array.isArray(doc.items) ? doc.items : []).filter((p) => p && p.account === id && OPEN.includes(p.status)).length;
-    if (open) fail(F.accLabel(id) + " still has " + open + (open === 1 ? " post" : " posts") + " on the schedule. Cancel " + (open === 1 ? "it" : "them") + " first.", 409, "scheduled");
+    if (open) fail(F.accLabel(id, farmAcc) + " still has " + open + (open === 1 ? " post" : " posts") + " on the schedule. Cancel " + (open === 1 ? "it" : "them") + " first.", 409, "scheduled");
   }
   if (cur) {
     if (matesOf(cur, a.platform).length) await B.savePage(store, now, without(cur, a.platform));
@@ -185,7 +185,7 @@ export async function saveNiche(store, now, body) {
   try { pages = await B.readPagesStrict(store); } catch { fail("HQ couldn't read the accounts just now. Try again.", 503, "busy"); }
   for (const pl of given) {
     const cur = holderOf(pages, pl, handles[pl]);
-    if (cur) fail("@" + cur[pl] + " on " + label(pl) + " is already in HQ.", 409, "exists");
+    if (cur) fail("@" + B.shownHandle(cur, pl, await B.readHandleNames(store)) + " on " + label(pl) + " is already in HQ.", 409, "exists");
   }
   const perDay = cleanPerDay(b.perDay, "youtube");
   const added = [];

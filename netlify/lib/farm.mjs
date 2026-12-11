@@ -110,7 +110,15 @@ const handleOf = (h) => String(h || "").trim().replace(/^@/, "").toLowerCase();
 export const idOf = (platform, handle) => platform + ":" + handleOf(handle);
 export const blocked = (id) => BLOCKED.includes(String(id || "").split(":")[1] || "");
 export const newId = (prefix, now, rand = Math.random) => prefix + now.toString(36) + Math.floor(rand() * 36 ** 5).toString(36).padStart(5, "0");
-export const accLabel = (id) => { const [p, h] = String(id).split(":"); return "@" + h + " (" + (B.PLATFORM_LABEL[p] || p) + ")"; };
+/* 11 Dec 2026: "@<its CURRENT handle> (TikTok)": accs = the farm's accounts (or one account); the id's handle only when
+   no current one is known (an id never changes when an account is renamed) */
+export const accLabel = (id, accs) => {
+  const [p] = String(id).split(":");
+  const list = Array.isArray(accs) ? accs : accs && typeof accs === "object" ? [accs] : [];
+  const a = list.find((x) => x && x.id === id);
+  const h = a && a.handle ? String(a.handle).replace(/^@+/, "") : B.handleOfId(id, null);
+  return "@" + h + " (" + (B.PLATFORM_LABEL[p] || p) + ")";
+};
 
 /* ---------- days in the farm's time zone ---------- */
 export function tzOk(tz) { try { new Intl.DateTimeFormat("en-CA", { timeZone: tz }); return true; } catch { return false; } }
@@ -657,7 +665,8 @@ const totals = (posts) => posts.reduce((t, p) => {
   for (const k of ["views", "likes", "comments", "shares", "saves"]) t[k] += Number(p.stats[k]) || 0;
   t.posts++; return t;
 }, { posts: 0, views: 0, likes: 0, comments: 0, shares: 0, saves: 0 });
-async function pageNames(store) { const pages = await B.readPages(store); const o = {}; for (const p of pages) o[p.id] = p.name; return o; }
+/* 11 Dec 2026: a niche's name with its accounts' current handles */
+async function pageNames(store) { const [pages, nm] = await Promise.all([B.readPages(store), B.readHandleNames(store)]); const o = {}; for (const p of pages) o[p.id] = B.shownName(p, nm); return o; }
 
 /* Pamba round 2: days on the farm = since HQ first heard of it from the farm, or the phone's own warm-up + posting
    days when that says more; 0 = not known yet */
@@ -938,7 +947,7 @@ export async function postNow(store, body, now, by) {
   const today = dayOf(now, tz);
   for (const p of group) {
     const n = all.posts.filter((x) => x.account === p.account && x.id !== p.id && counted(x) && x.kind !== "story" && dayOfItem(x, tz) === today).length;
-    if (n >= DAY_MAX) fail(accLabel(p.account) + " already has " + n + " posts today: no account ever posts more than " + DAY_MAX + " a day. Move it to another day instead.", 409, "pace");
+    if (n >= DAY_MAX) fail(accLabel(p.account, all.settings.accounts) + " already has " + n + " posts today: no account ever posts more than " + DAY_MAX + " a day. Move it to another day instead.", 409, "pace");
   }
   const times = {};
   let t = now + 2 * 60000;
@@ -996,9 +1005,9 @@ export async function move(store, body, now, rand) {
     const st = accStatus(all.state, hq.account);
     const cap = allowedOn(acc, st, day, dayOf(now, tz));
     const n = all.posts.filter((p) => p.account === hq.account && p.id !== id && counted(p) && dayOfItem(p, tz) === day).length;
-    if (!cap) fail(accLabel(hq.account) + " can't post on " + day + " yet: it is still warming up, or posting is off.", 409, "pace");
-    if (!gapOk(acc, all.posts, tz, day, id)) fail(accLabel(hq.account) + " posts " + paceWords(acc.posting) + ": " + day + " is too close to its other posts.", 409, "pace");
-    if (n >= cap) fail(day + " already has " + n + (n === 1 ? " post" : " posts") + " for " + accLabel(hq.account) + ": the limit that day is " + cap + ".", 409, "pace");
+    if (!cap) fail(accLabel(hq.account, all.settings.accounts) + " can't post on " + day + " yet: it is still warming up, or posting is off.", 409, "pace");
+    if (!gapOk(acc, all.posts, tz, day, id)) fail(accLabel(hq.account, all.settings.accounts) + " posts " + paceWords(acc.posting) + ": " + day + " is too close to its other posts.", 409, "pace");
+    if (n >= cap) fail(day + " already has " + n + (n === 1 ? " post" : " posts") + " for " + accLabel(hq.account, all.settings.accounts) + ": the limit that day is " + cap + ".", 409, "pace");
     /* 8 Dec 2026: TikTok always goes first: an edit's Instagram post never before its TikTok post */
     const rank = (pl) => FARM_PLATFORMS.indexOf(pl);
     const pair = all.posts.find((p) => p.id !== id && p.edit === hq.edit && counted(p) && p.at && rank(p.platform) !== rank(hq.platform));
@@ -1042,7 +1051,7 @@ export async function retry(store, body, now, rand) {
   if (!["failed", "not_visible"].includes(hq.status)) fail("Only a failed post can be retried.", 409, "state");
   const acc = all.settings.accounts.find((a) => a.id === hq.account);
   const slot = acc && nextSlot(acc, accStatus(all.state, hq.account), all.posts, all.settings, now, id, rand);
-  if (!slot) fail("No day fits in the next 90 days: is posting on for " + accLabel(hq.account) + "?", 409, "pace");
+  if (!slot) fail("No day fits in the next 90 days: is posting on for " + accLabel(hq.account, all.settings.accounts) + "?", 409, "pace");
   await mutate(store, POSTS, { items: [] }, (doc) => {
     const items = list(doc), it = items.find((x) => x.id === id);
     if (!it || !["failed", "not_visible"].includes(it.status)) fail("Only a failed post can be retried.", 409, "state");
@@ -1103,14 +1112,14 @@ async function autopostTo(store, b, name, picked, all, now, titles, rand) {
   if (picked.length > 6) fail("Tick one account per app.");
   const chosen = picked.map((id) => {
     if (!ID_RE.test(id)) fail(/^youtube:/.test(id) ? "The iPhone farm never posts on YouTube: Laura posts it there." : "Which account?");
-    if (blocked(id)) fail(accLabel(id) + " is never run by the farm.", 403, "blocked");
+    if (blocked(id)) fail(accLabel(id, all.settings.accounts) + " is never run by the farm.", 403, "blocked");
     const a = all.settings.accounts.find((x) => x.id === id);
-    if (!a || !a.enabled) fail(accLabel(id) + " isn't on the iPhone farm. Put it on the farm first (Accounts), or download the video and post it by hand.", 409, "noaccounts");
-    if (a.paused) fail(accLabel(id) + " is paused. Resume it first (Accounts).", 409, "noaccounts");
-    if (a.trackOnly) fail(accLabel(id) + " is on track only: nothing is posted on it.", 409, "noaccounts");
+    if (!a || !a.enabled) fail(accLabel(id, all.settings.accounts) + " isn't on the iPhone farm. Put it on the farm first (Accounts), or download the video and post it by hand.", 409, "noaccounts");
+    if (a.paused) fail(accLabel(id, all.settings.accounts) + " is paused. Resume it first (Accounts).", 409, "noaccounts");
+    if (a.trackOnly) fail(accLabel(id, all.settings.accounts) + " is on track only: nothing is posted on it.", 409, "noaccounts");
     const bad = (accStatus(all.state, a.id) || {}).status;
-    if (BAD_STATES.includes(bad)) fail(accLabel(id) + " can't post right now: there is a problem on the phone (see Accounts).", 409, "noaccounts");
-    if (!a.page) fail("Say what " + accLabel(id) + " posts first (Accounts, Manage, Settings).", 409, "nopage");
+    if (BAD_STATES.includes(bad)) fail(accLabel(id, all.settings.accounts) + " can't post right now: there is a problem on the phone (see Accounts).", 409, "noaccounts");
+    if (!a.page) fail("Say what " + accLabel(id, all.settings.accounts) + " posts first (Accounts, Manage, Settings).", 409, "nopage");
     return a;
   });
   for (const pl of FARM_PLATFORMS) {
@@ -1126,10 +1135,12 @@ async function autopostTo(store, b, name, picked, all, now, titles, rand) {
     const kind = rec0 ? B.groupOf(rec0, presets) : "";
     for (const a of others) {
       const pg = pages.find((p) => p.id === a.page && !p.retired);
-      if (!pg) fail("Say what " + accLabel(a.id) + " posts first (Accounts, Manage, Settings).", 409, "nopage");
-      if (kind && !B.handlesStyle(pg, kind)) fail(accLabel(a.id) + " doesn't post that kind of video. Untick it, or change what it posts (Accounts, Manage, Settings).", 409, "kind");
+      if (!pg) fail("Say what " + accLabel(a.id, all.settings.accounts) + " posts first (Accounts, Manage, Settings).", 409, "nopage");
+      if (kind && !B.handlesStyle(pg, kind)) fail(accLabel(a.id, all.settings.accounts) + " doesn't post that kind of video. Untick it, or change what it posts (Accounts, Manage, Settings).", 409, "kind");
       /* 11 Dec 2026: her photos & videos only go to accounts with Gets her photos & videos ticked (banks.mjs mayPost) */
-      if (rec0 && !B.mayPost(pg, rec0)) fail(accLabel(a.id) + " never gets her photos & videos: untick it, or tick Gets her photos & videos on its niche (Accounts).", 409, "hers");
+      if (rec0 && !B.mayPost(pg, rec0)) fail(accLabel(a.id, all.settings.accounts) + " never gets her photos & videos: untick it, or tick Gets her photos & videos on its niche (Accounts).", 409, "hers");
+      /* 11 Dec 2026 (the niche lock) */
+      if (rec0 && kind && !B.mayTake(pg, rec0, kind, pages)) fail(accLabel(a.id, all.settings.accounts) + " doesn't get that kind of video: it is locked to other accounts (Accounts).", 409, "locked");
     }
   }
   const opts = cleanOptions(b);
@@ -1147,7 +1158,7 @@ async function autopostTo(store, b, name, picked, all, now, titles, rand) {
 async function autopostMake(store, b, name, accs, page, takeFor, all, now, titles, rand, opts, wantDay) {
   for (const a of accs) {
     const clash = all.posts.find((p) => p.edit === name && p.platform === a.platform && counted(p));
-    if (clash) fail(clash.account === a.id ? "It is already queued for " + accLabel(a.id) + "." : "It is already going to " + accLabel(clash.account) + ": the same edit never goes on two " + B.PLATFORM_LABEL[a.platform] + " accounts.", 409, "same-edit");
+    if (clash) fail(clash.account === a.id ? "It is already queued for " + accLabel(a.id, all.settings.accounts) + "." : "It is already going to " + accLabel(clash.account, all.settings.accounts) + ": the same edit never goes on two " + B.PLATFORM_LABEL[a.platform] + " accounts.", 409, "same-edit");
   }
   const rec = await store.get("post/" + name + ".json", { type: "json" }).catch(() => null);
   if (!rec) fail("That edit isn't in Ready to post any more.", 409, "gone");
@@ -1162,9 +1173,9 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
       const tz = all.settings.timezone, st = accStatus(all.state, a.id);
       const cap = allowedOn(a, st, wantDay, dayOf(now, tz));
       const n = items.filter((it) => it.account === a.id && counted(it) && dayOfItem(it, tz) === wantDay).length;
-      if (!cap) fail(accLabel(a.id) + " can't post on " + wantDay + " yet: it is still warming up, or posting is off.", 409, "pace");
-      if (!gapOk(a, items, tz, wantDay, null)) fail(accLabel(a.id) + " posts " + paceWords(a.posting) + ": " + wantDay + " is too close to its other posts.", 409, "pace");
-      if (n >= cap) fail(wantDay + " is full for " + accLabel(a.id) + ".", 409, "pace");
+      if (!cap) fail(accLabel(a.id, all.settings.accounts) + " can't post on " + wantDay + " yet: it is still warming up, or posting is off.", 409, "pace");
+      if (!gapOk(a, items, tz, wantDay, null)) fail(accLabel(a.id, all.settings.accounts) + " posts " + paceWords(a.posting) + ": " + wantDay + " is too close to its other posts.", 409, "pace");
+      if (n >= cap) fail(wantDay + " is full for " + accLabel(a.id, all.settings.accounts) + ".", 409, "pace");
       const at = pickAt(wantDay, a, all.settings.accounts, items, all.settings.windows, tz, after, null, rand);
       if (!at) fail("No free minute left on " + wantDay + " for that phone.", 409, "slot");
       slot = { day: wantDay, at };
