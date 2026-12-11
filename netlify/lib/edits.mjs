@@ -334,7 +334,9 @@ function gpPhotoOf(b, opts) {
      color    auto | yellow | orange | white | black | cream. Default auto (the font's own colour; Claude's with suggest).
    (+ mediaLabel, the words for the job card; the Mac doesn't need it.) No other edit style takes these fields. */
 export const HJ_ID_RE = /^hj-[a-z0-9][a-z0-9-]{0,40}$/;
-export const HJ_MEDIA_MAX = 60, HJ_THUMB_MAX = 3000, HJ_ROTATE_MAX = 12;
+/* 11 Dec 2026 (Lilian's 30 more): up to 120 items; the Mac sends each thumb once (the poll stays under 320 KB) and HQ keeps
+   it from the last poll while that item's sig is the same (keepHjThumbs) */
+export const HJ_MEDIA_MAX = 120, HJ_THUMB_MAX = 3000, HJ_ROTATE_MAX = 12;
 export const HJ_KINDS = [{ key: "photo", label: "Photos" }, { key: "video", label: "Videos" }, { key: "any", label: "Random" }];
 export const HJ_PICKS = [{ key: "random", label: "Random" }, { key: "one", label: "One" }, { key: "rotate", label: "Rotate between" }];
 export const HJ_FONTS = [
@@ -1051,6 +1053,7 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
   if (!WORKER_RE.test(worker)) fail("Which worker?");
   const iso = new Date(now).toISOString();
   const beat = cleanBeat(b, worker, now);
+  await keepHjThumbs(store, beat).catch(() => {});
   const gpPreviews = await keepGpPreviews(store, beat).catch(() => ({})); /* 8 Dec 2026: Make's sharper photo previews */
   await store.setJSON(BEAT, beat);
   if (b.sweep === true) await sweepQueue(store);
@@ -1129,6 +1132,18 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
 /* 11 Dec 2026: Herself Journal's media (hjMedia) share the same previews, index and endpoint */
 const previewList = (beat) => [...(beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos : []), ...(beat && Array.isArray(beat.hjMedia) ? beat.hjMedia : [])];
 const previewId = (id) => typeof id === "string" && (GP_PHOTO_RE.test(id) || HJ_ID_RE.test(id));
+/* 11 Dec 2026: a Herself Journal row sent without its thumb keeps the one HQ had for it, while it is the same file (same
+   sig, or neither has one) */
+export async function keepHjThumbs(store, beat) {
+  if (!beat.hjMedia.some((p) => !p.thumb)) return;
+  const prev = await store.get(BEAT, { type: "json" }).catch(() => null);
+  const old = prev && Array.isArray(prev.hjMedia) ? prev.hjMedia : [];
+  for (const p of beat.hjMedia) {
+    if (p.thumb) continue;
+    const o = old.find((x) => x && x.id === p.id && (x.sig || "") === (p.sig || "") && typeof x.thumb === "string" && x.thumb);
+    if (o) p.thumb = o.thumb;
+  }
+}
 async function keepGpPreviews(store, beat) {
   const list = previewList(beat);
   if (!list.some((p) => p.sig)) return {};

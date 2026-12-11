@@ -140,7 +140,9 @@ test("poll: hjMedia is cleaned (hj- ids, photo|video, small JPEG thumbs, sig, at
   const p = await worker(store, "poll", { worker: "mac-mini", v: 3, free: false, styles: ["journal", "badgirl"], hjMedia: sent });
   assert.equal(p.s, 200, p.text);
   const kept = (await store.get(E.BEAT, { type: "json" })).hjMedia;
-  assert.equal(kept.length, 60);
+  /* 11 Dec 2026: HJ_MEDIA_MAX is 120 now (Lilian's added photos & videos), so all 75 good rows are kept (was 60) */
+  assert.equal(kept.length, 75);
+  assert.equal(E.HJ_MEDIA_MAX, 120);
   assert.deepEqual(kept.slice(0, 5).map((x) => [x.id, x.kind, x.thumb ? "thumb" : "", x.sig || ""]), [["hj-pic-one", "photo", "thumb", "0a1b2c3d4e5f"], ["hj-pic-two", "photo", "thumb", "0a1b2c3d4e60"],
     ["hj-clip-one", "video", "thumb", "0a1b2c3d4e61"], ["hj-clip-two", "video", "thumb", ""], ["hj-bigthumb", "photo", "", ""]]);
   const ov = await call("/api/edits/overview", { store });

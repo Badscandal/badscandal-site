@@ -53,6 +53,10 @@
                                        hjMedia; the poll body may be up to 320 KB)
                                        -> { ok, mode, job, resume, cancel: [ids to stop], lastDecisionAt, pollMs, now }
      GET  /api/edits/decisions?months=1..3   Luke's decisions, newest first, with model, ref, job and final
+   Her photos & videos added in Make (11 Dec 2026, netlify/lib/hjstore.mjs): Luke's or Lilian's login: GET hjstore ·
+     POST hjstore/begin {name, size} · POST hjstore/chunk?id=&i= (raw bytes, x-chunk-sha256) · POST hjstore/finish {id} ·
+     POST hjstore/remove {media}. The poll's answer carries hjStore {uploads, removes}; the worker key reads GET
+     hjstore/part?id=&i= and says POST hjstore/ack {id, ok, error?} | {remove, ok}: HQ then deletes its copy.
    Ready to post (3 Dec 2026, netlify/lib/posts.mjs; mac-worker/READY-TO-POST.md): no bot ever posts; the Mac uploads
    each approved, final edit (stripped of every tag) and Luke downloads it to his phone.
      Worker key:  POST upload/begin {name, size, sha256, preview, previewSize} · PUT upload/chunk?name=&i= (raw bytes
@@ -149,6 +153,7 @@ import * as F from "../lib/farm.mjs";
 import * as AC from "../lib/accounts.mjs"; /* 8 Dec 2026 (Accounts v2): an account, not a group, is what a person adds and changes */
 import * as I from "../lib/ideas.mjs";
 import * as U from "../lib/uploads.mjs";
+import * as HS from "../lib/hjstore.mjs"; /* 11 Dec 2026: her own photos & videos added from Make */
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
 import { isAdmin, who } from "../lib/people.mjs";
 import { SONGS } from "../lib/songs.mjs";
@@ -241,7 +246,8 @@ async function route(req, ctx) {
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
   if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
-      sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer") {
+      sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
+      sub === "hjstore/part" || sub === "hjstore/ack") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
@@ -253,8 +259,21 @@ async function route(req, ctx) {
       r.ideas = await I.waitingIdeas(store(), now).catch(() => []);
       /* 8 Dec 2026 (farm contract §0): autopost captions Claude writes on the Mac (a read that fails never fails the poll) */
       r.captions = await F.waitingCaptions(store(), now).catch(() => []);
+      /* 11 Dec 2026: her photos & videos added in Make, for the Mac mini to put in the Store folder (never fails the poll) */
+      r.hjStore = await HS.pending(store()).catch(() => ({ uploads: [], removes: [] }));
       tidyLater();
       return json(200, r);
+    }
+    /* 11 Dec 2026: the Mac mini reads an added photo or video piece by piece, then says it is in the Store folder */
+    if (sub === "hjstore/part") {
+      if (req.method !== "GET") return json(405, { error: "Use GET" });
+      const bytes = await HS.part(store(), url.searchParams.get("id"), url.searchParams.get("i"));
+      if (!bytes) return json(404, { error: "Not found" });
+      return new Response(bytes, { status: 200, headers: { "Content-Type": "application/octet-stream", "Content-Length": String(bytes.length), ...NO_STORE } });
+    }
+    if (sub === "hjstore/ack") {
+      if (req.method !== "POST") return json(405, { error: "Use POST" });
+      return json(200, await HS.ack(store(), await readBody(req), now));
     }
     /* 8 Dec 2026: one Girl Power photo's big preview (apart from the poll). 11 Dec 2026: or a Herself Journal one (an hj- id) */
     if (sub === "gp-preview") {
@@ -378,6 +397,7 @@ async function route(req, ctx) {
     if (sub === "farm/account") return json(200, F.sampleAccount(now, url.searchParams.get("id")));
     if (sub === "ideas") return json(200, I.sampleIdeas(url.searchParams.get("family"), now)); /* 7 Dec 2026: made-up lines */
     if (sub === "gp-previews") return json(200, { previews: {} }); /* 8 Dec 2026: the sample's drawn tiles are sharp already */
+    if (sub === "hjstore") return json(200, { sample: true, items: [], removing: [] });
     return json(404, { error: "Not found" });
   }
 
@@ -501,6 +521,17 @@ async function route(req, ctx) {
   }
   /* 8 Dec 2026 (Accounts v3): a person's own video, straight into the Library (posts.mjs beginOwn): the same pieces
      and checks as the Mac's upload, behind the login; it lands as Ready. Its preview is the file itself, by Range. */
+  /* 11 Dec 2026 (Luke: "give me an option to add our own photos to her photos & videos section in the make section because
+     lilian has 10 videos and 20 photos"): Make's "Add photos & videos", Luke's or Lilian's login (netlify/lib/hjstore.mjs) */
+  if (sub === "hjstore" || sub.startsWith("hjstore/")) {
+    if (!HS.mayAdd(me)) throw new E.EditsError("Only Luke or Lilian can add to her photos & videos.", 403, "not_allowed");
+    if (sub === "hjstore" && req.method === "GET") return json(200, await HS.list(store(), now));
+    if (sub === "hjstore/begin" && req.method === "POST") return json(200, await HS.begin(store(), await readBody(req), now, me.name));
+    if (sub === "hjstore/chunk" && req.method === "POST") return json(200, await HS.chunk(store(), url.searchParams.get("id"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256")));
+    if (sub === "hjstore/finish" && req.method === "POST") return json(200, await HS.finish(store(), await readBody(req), now));
+    if (sub === "hjstore/remove" && req.method === "POST") return json(200, await HS.remove(store(), await readBody(req), now, me.name));
+    return json(404, { error: "Not found" });
+  }
   if (sub === "posts/upload/begin" && req.method === "POST") return json(200, await P.beginOwn(store(), await readBody(req, 160 * 1024), now, me.name, TITLES));
   if (sub === "posts/upload/chunk" && req.method === "POST") return json(200, await P.chunkOwn(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now));
   if (sub === "posts/upload/commit" && req.method === "POST") return json(200, await P.commitOwn(store(), await readBody(req), now));
