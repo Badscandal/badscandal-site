@@ -22,21 +22,21 @@
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-motion.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-numbers.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-chart.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-growth.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-look.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-staff.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-phone.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-shell.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-edits.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-app.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=09a6c50b4143">
-<link rel="preload" as="script" href="js/hq-pages.js?v=09a6c50b4143">
+<link rel="preload" as="script" href="js/hq-lib.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-motion.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-numbers.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-chart.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-growth.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-look.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-staff.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-phone.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-shell.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-edits.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-app.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=afcdc6347e56">
+<link rel="preload" as="script" href="js/hq-pages.js?v=afcdc6347e56">
 <!-- BADSCANDAL HQ: THE one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here). Stand-alone
      (no site.css, no main.js). Login here: the same password, cookie and lockout as before
      (/api/admin/login). Sheet side: js/hq.js + /api/hq/data. Page-visit side: js/hq.js (Today, Songs,
@@ -1804,6 +1804,53 @@ html.reel-open,html.reel-open body{overflow:hidden}
 .mkdots i{display:block;width:6px;height:6px;border-radius:3px;background:var(--muted);opacity:.4;transition:width .2s ease,background-color .2s ease,opacity .2s ease}
 .mkdots i.in{opacity:.9;background:var(--accent)}
 .mkdots i.on{width:18px;opacity:1;background:var(--accent)}
+/* 11 Dec 2026: Herself Journal (js/hq-edits.js hjPosHtml / hjFontHtml / hjColorHtml): the caption-height slider, a 9:16
+   preview with TikTok's top bar shaded, font chips written in their own look, colour chips. The preview's fonts are
+   stand-ins close to what the Mac mini renders with. */
+#workspace .hjy{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+#workspace .hjy span{font:600 14px var(--sans, sans-serif);color:var(--muted);white-space:nowrap}
+#workspace .hjy input[type=range]{flex:1;min-height:44px;margin:0;accent-color:var(--accent);cursor:pointer}
+.hjpv{position:relative;width:min(100%,272px,max(200px,calc((100svh - 300px) * .5625)));margin:0 auto;aspect-ratio:9/16;border-radius:22px;overflow:hidden;background:#8b8b8b;container-type:inline-size;box-shadow:0 0 0 .5px var(--glass-edge, rgba(255,255,255,.11)),0 18px 40px rgba(0,0,0,.38)}
+.hjpv>img{display:block;width:100%;height:100%;object-fit:cover;-webkit-user-drag:none;user-select:none}
+.hjbar{position:absolute;left:0;right:0;top:0;height:8%;background:repeating-linear-gradient(135deg,rgba(0,0,0,.34) 0 6px,rgba(0,0,0,.22) 6px 12px);border-bottom:1px dashed rgba(255,255,255,.55);pointer-events:none}
+.hjline{position:absolute;left:7%;right:7%;margin:0;pointer-events:none;text-align:center;text-wrap:balance;overflow-wrap:break-word;transition:top .08s linear;
+  font:600 16px/1.2 -apple-system,system-ui,"SF Pro Display","Helvetica Neue",sans-serif;font-size:max(13px,6.2cqw);color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.hjf-edits .hjline{font:400 18px/.95 "Instrument Serif",Georgia,serif;font-size:max(13px,8.4cqw);color:#0a0a0a;text-shadow:none;letter-spacing:-.01em}
+.hjf-classic .hjline{font:700 16px/1.2 "TikTok Sans","Proxima Nova",system-ui,sans-serif;font-size:max(13px,6cqw);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.8)}
+.hjf-outline .hjline{font:800 16px/1.15 system-ui,-apple-system,"Arial Black",sans-serif;font-size:max(13px,6.6cqw);color:#fff;-webkit-text-stroke:.06em #111;paint-order:stroke fill;text-shadow:none}
+.hjf-boldserif .hjline{font:900 16px/1.1 "Playfair Display",Georgia,serif;font-size:max(13px,6.8cqw);color:#f3e9d2;-webkit-text-stroke:.05em #1b1410;paint-order:stroke fill;text-shadow:none}
+.hjf-typewriter .hjline{font:500 15px/1.25 "American Typewriter","Courier New",Courier,monospace;font-size:max(13px,5.8cqw);color:#ffd23f;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+.hjf-band .hjline{left:0;right:0;padding:3% 7%;background:#000;color:#fff;text-shadow:none}
+.hjc-yellow .hjline{color:#ffd23f}
+.hjc-orange .hjline{color:#ff8a1f}
+.hjc-white .hjline{color:#fff}
+.hjc-black .hjline{color:#0a0a0a;text-shadow:0 0 6px rgba(255,255,255,.5)}
+.hjc-cream .hjline{color:#f3e9d2}
+.hjf-band.hjc-black .hjline{background:#fff;text-shadow:none}
+.hjtag{position:absolute;bottom:10px;left:10px;padding:3px 9px 4px;border-radius:999px;background:rgba(10,12,18,.5);color:#fff;font:500 13px/1.2 var(--sans, sans-serif);pointer-events:none}
+.hjplay{position:absolute;right:4px;bottom:4px;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:rgba(10,12,18,.62);color:#fff;font:600 13px/1 var(--sans, sans-serif);pointer-events:none}
+.hjplay.hjplaybig{right:12px;bottom:12px;width:36px;height:36px;font-size:16px}
+#workspace .hjfonts,#workspace .hjcolors{display:flex;flex-wrap:wrap;gap:8px}
+#workspace .hjfont,#workspace .hjcolor{min-height:44px}
+#workspace .hjfont small{font:500 13px/1.3 var(--sans, sans-serif);color:var(--muted)}
+#workspace .hjfont.on small{color:inherit;opacity:.8}
+#workspace .hjf-suggest .hjfname{font:600 15px var(--sans, sans-serif)}
+#workspace .hjf-fp .hjfname{font:600 16px -apple-system,system-ui,"SF Pro Display",sans-serif}
+#workspace .hjf-edits .hjfname{font:400 20px/1 "Instrument Serif",Georgia,serif}
+#workspace .hjf-classic .hjfname{font:700 15px "TikTok Sans","Proxima Nova",system-ui,sans-serif}
+#workspace .hjf-outline .hjfname{font:800 16px system-ui,-apple-system,sans-serif;-webkit-text-stroke:.05em currentColor;letter-spacing:.01em}
+#workspace .hjf-boldserif .hjfname{font:900 17px "Playfair Display",Georgia,serif}
+#workspace .hjf-typewriter .hjfname{font:500 15px "American Typewriter","Courier New",monospace}
+#workspace .hjf-band .hjfname{padding:2px 8px;background:#000;color:#fff;font:600 14px system-ui,-apple-system,sans-serif}
+#workspace .hjcolor{flex-direction:row;align-items:center;gap:8px}
+.hjsw{display:inline-block;width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 1px rgba(127,127,127,.6)}
+.hjsw-auto{background:conic-gradient(#ffd23f,#ff8a1f,#fff,#0a0a0a,#f3e9d2,#ffd23f)}
+.hjsw-yellow{background:#ffd23f}
+.hjsw-orange{background:#ff8a1f}
+.hjsw-white{background:#fff}
+.hjsw-black{background:#0a0a0a}
+.hjsw-cream{background:#f3e9d2}
+@media (prefers-reduced-motion:reduce){.hjline{transition:none}}
 .mkstrip{display:flex;gap:9px;overflow-x:auto;margin:0 -6px 6px;padding:6px 6px 4px;scrollbar-width:none;justify-content:safe center}
 .mkstrip::-webkit-scrollbar{display:none}
 .mkthumb{position:relative;flex:0 0 54px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -4157,20 +4204,20 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-motion.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-numbers.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-chart.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-growth.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-look.js?v=09a6c50b4143" defer></script>
-<script src="js/hq.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-staff.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-phone.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-shell.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-workspaces.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-edits.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-app.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-cmd.js?v=09a6c50b4143" defer></script>
-<script src="js/hq-pages.js?v=09a6c50b4143" defer></script>
+<script src="js/hq-lib.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-motion.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-numbers.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-chart.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-growth.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-look.js?v=afcdc6347e56" defer></script>
+<script src="js/hq.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-staff.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-phone.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-shell.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-workspaces.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-edits.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-app.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-cmd.js?v=afcdc6347e56" defer></script>
+<script src="js/hq-pages.js?v=afcdc6347e56" defer></script>
 </body>
 </html>

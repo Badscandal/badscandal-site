@@ -57,7 +57,7 @@ const worker = (store, sub, body, o = {}) => call("/api/edits/" + sub, { method:
 
 /* ---------- groups ---------- */
 test("groups: a job, a decision or a post is filed by its style; POST groups sets a group's line (0-100), Luke's login only", async () => {
-  assert.deepEqual(E.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["stock", "Female power (English)"], ["lines", "Female power (Brazil)"]]);
+  assert.deepEqual(E.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["stock", "Female power (English)"], ["lines", "Female power (Brazil)"], ["journal", "Herself Journal"]]); /* 11 Dec 2026: + Herself Journal (intended) */
   for (const [style, g] of [["movie-dialogue", "movie"], ["movie-glow", "movie"], ["movie-retro", "movie"], ["movie-lyric", "movie"], ["movie-flow", "movie"], ["stock-badgirl", "stock"], ["gp-line", "lines"], ["vibe-wall", ""], ["", ""]]) assert.equal(E.groupOfStyle(style), g, style);
   assert.equal(E.groupOfJob({ editStyle: "girlpower" }), "lines");
   assert.equal(E.groupOfJob({ styles: ["stock-badgirl"] }), "stock");
@@ -124,7 +124,7 @@ test("captions: one line per edit slot; an empty slot is \"\" (the Mac writes it
   assert.equal(E.jobLine({ ...bg, state: "waiting" }).includes("2 lines of yours"), true);
   const gp = E.validateJob({ editStyle: "girlpower", n: 2, captions: ["uma linha inventada"] }, SONGS, OK).job;
   assert.deepEqual(gp.captions, ["uma linha inventada"]);
-  assert.throws(() => E.validateJob({ editStyle: "dialogue", styles: ["movie-dialogue"], vibe: "heartbreak", song: "touchme", n: 2, captions: ["x"] }, SONGS, OK), /Captions are for Female power \(English\) and Female power \(Brazil\) only\./);
+  assert.throws(() => E.validateJob({ editStyle: "dialogue", styles: ["movie-dialogue"], vibe: "heartbreak", song: "touchme", n: 2, captions: ["x"] }, SONGS, OK), /Captions are for Female power \(English\), Female power \(Brazil\) and Herself Journal only\./); /* 11 Dec 2026: + Herself Journal (intended) */
 });
 
 /* ---------- caption ideas ---------- */

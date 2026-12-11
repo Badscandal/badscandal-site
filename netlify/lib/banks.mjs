@@ -48,6 +48,8 @@ export const FAMILIES = [
   { key: "stock", label: "Female power (English)", editStyles: ["badgirl"] },
   /* 6 Dec 2026: Girl Power (BR): one locked clip, a Portuguese line (no mood, no song) */
   { key: "lines", label: "Female power (Brazil)", editStyles: ["girlpower"] },
+  /* 11 Dec 2026: Herself Journal: a Female power (English) caption on her own photos and videos */
+  { key: "journal", label: "Herself Journal", editStyles: ["journal"] },
 ];
 export { GROUPS };
 /* exactly Make's options a style may fix (a later renderer option is one entry here once the Mac mini knows it) */

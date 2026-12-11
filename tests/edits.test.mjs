@@ -410,7 +410,7 @@ test("without the Drive folder set, HQ says so instead of failing", async () => 
   assert.equal(rev.s, 503);
   const ov = await call("/api/edits/overview", { store: memoryDesk(), drv: fakeDrive() });
   assert.deepEqual(ov.j.songs, [{ slug: "touchme", title: "Touch Me" }]);
-  assert.equal(ov.j.styles.length, 12); /* 7 Dec 2026: + Retro film (movie-retro); 6 Dec: + Girl Power (gp-line); 26 Nov 2026: Dialogue scene added (it was 5); 30 Nov: Full screen; 3 Dec: Song only (movie-lyric); 5 Dec: Female power (English) (stock-badgirl); 6 Dec: Flow edit (movie-flow) */
+  assert.equal(ov.j.styles.length, 13); /* 11 Dec 2026: + Herself Journal (hj-photo);  7 Dec 2026: + Retro film (movie-retro); 6 Dec: + Girl Power (gp-line); 26 Nov 2026: Dialogue scene added (it was 5); 30 Nov: Full screen; 3 Dec: Song only (movie-lyric); 5 Dec: Female power (English) (stock-badgirl); 6 Dec: Flow edit (movie-flow) */
   assert.deepEqual(ov.j.tones.map((t) => t.label), ["Mix", "Heartbreak", "Sensual"]);
   assert.deepEqual(ov.j.footage.map((f) => f.label), ["Romance films", "TV shows", "Everything"]);
 });
