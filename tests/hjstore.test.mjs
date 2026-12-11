@@ -210,7 +210,7 @@ test("page: the Add photos & videos button shows for Luke and Lilian only", () =
   const m = { hj: { cur: null, pick: "random" } };
   assert.match(page("Luke").X.hsHtml(m), /Add photos &amp; videos/);
   /* 11 Dec 2026 (hs-fixes): the file input moved out of Make (it is made once on the page); the label points at it */
-  assert.match(page("Lilian").X.hsHtml(m), /for="hsFiles"/);
+  assert.match(page("Lilian").X.hsHtml(m), /<button type="button" class="copybtn edwide hsbtn" data-hspick="1">/); /* 11 Dec 2026: a real button opens the picker itself (Lilian: nothing happened) */
   assert.equal(page("Madeup Helper").X.hsHtml(m), "");
 });
 
@@ -219,7 +219,7 @@ test("page: the Add photos & videos button shows for Luke and Lilian only", () =
 test("page: the button shows before the login is known (the server refuses anyone else), and the file input is not drawn inside Make", () => {
   const html = page(null).X.hsHtml({ hj: { cur: null, pick: "random" } });
   assert.match(html, /Add photos &amp; videos/);
-  assert.match(html, /for="hsFiles"/);
+  assert.match(html, /data-hspick="1"/);
   assert.doesNotMatch(html, /type="file"/, "the input lives once on the page, outside Make (a redraw while the picker was open lost the files)");
   assert.doesNotMatch(html, / dis"|aria-disabled/, "no waiting state: the picker opens on the first tap");
 });
@@ -260,4 +260,16 @@ test("page: several files go one after the other in pieces; a wrong type and a r
   assert.match(box, /2 files didn&#39;t upload: notes\.txt, bad\.jpg/);
   assert.match(box, /made-up refusal/);
   assert.match(box, /✓ 2 files added/);
+});
+
+/* 11 Dec 2026 (Luke: "when lilians presses add photos and videos it doesnt work nothing happens"; "shes using the desktop
+   app"): the button opens the picker itself in a capture-phase click handler, the input can be touched, and a login
+   called "Lilian <surname>" may add */
+test("the button opens the file picker itself, before anything can redraw Make", () => {
+  const src = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.match(src, /document\.addEventListener\("click", hsOpen, true\);/);
+  assert.match(src, /function hsOpen\(ev\) \{[\s\S]*?el\.click\(\);/);
+  assert.doesNotMatch(src, /pointer-events:none"; *\n? *document\.body\.appendChild/);
+  assert.equal(HS.mayAdd({ name: "Lilian Power" }), true);
+  assert.equal(HS.mayAdd({ name: "Lily" }), false);
 });
