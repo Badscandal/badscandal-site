@@ -2879,10 +2879,14 @@
     /* Accounts v2: only an account the iPhone farm runs has a farm page to read (YouTube and by-hand accounts don't) */
     var r0 = accRow(id);
     if (/^youtube:/.test(id) || (r0 && !r0.farm && state.farm && !state.farm.error)) { state.faccData = null; farmPatch(); return Promise.resolve(); }
-    return once("farm/account?id=" + encodeURIComponent(id)).then(function (res) {
+    /* 11 Dec 2026 (Luke: "when settin the posts it bugs a bit make it instant its glitchy it kept resetting"): an answer
+       asked for before a setting was saved, or while one is still saving, is old: it would put the old value back */
+    var t0 = Date.now();
+    return get("farm/account?id=" + encodeURIComponent(id)).then(function (res) {
+      if (stale(t0, id)) return;
       state.faccData = res && res.s === 200 && res.j ? res.j : { error: (res && res.j && res.j.error) || "Couldn't read that account." };
       farmPatch();
-    }, function () { state.faccData = { error: "No connection. Try again in a moment." }; farmPatch(); });
+    }, function () { if (stale(t0, id)) return; state.faccData = { error: "No connection. Try again in a moment." }; farmPatch(); });
   }
   function farmPatch() {
     var m = $("fmFarmBody");
@@ -3952,11 +3956,38 @@
       farmPatch(); return false;
     }, function () { state.fBusy = ""; state.fMsg = { ok: false, text: "No connection. Try again." }; farmPatch(); return false; });
   }
+  /* a setting shows at once: it goes into what's on screen before it is sent, and nothing old may overwrite it */
+  function stale(t0, id) { return id !== state.facc || (state.fSaving || 0) > 0 || t0 < (state.fSaveAt || 0); }
+  function putLocal(o, part) {
+    for (var k in part) {
+      if (part[k] && typeof part[k] === "object" && !Array.isArray(part[k])) { if (!o[k] || typeof o[k] !== "object") o[k] = {}; putLocal(o[k], part[k]); }
+      else o[k] = part[k];
+    }
+  }
   function fSettings(part) {
     var a = state.faccData && state.faccData.account;
     if (!a) return;
     var body = { account: a.id }; for (var k in part) body[k] = part[k];
-    fAct("farm/settings", body, "", "✓ Saved. The farm picks it up within a minute.");
+    putLocal(a, part);
+    /* "[N] posts every [X] days" replaces the older per-day fields, so what's on screen reads the new pace at once */
+    if (part.posting && (part.posting.posts != null || part.posting.everyDays != null) && a.posting) { delete a.posting.perDayFirst10; delete a.posting.perDayAfter; delete a.posting.maxPerDay; }
+    if (sample()) { state.fMsg = { ok: false, text: "Sample: nothing is saved." }; farmPatch(); return; }
+    state.fSaving = (state.fSaving || 0) + 1; state.fSaveAt = Date.now();
+    state.fMsg = { ok: true, text: "Saving…" }; farmPatch();
+    post("farm/settings", body).then(function (res) {
+      state.fSaving = Math.max(0, state.fSaving - 1);
+      if (res && res.s === 200 && res.j && res.j.ok) {
+        state.fMsg = { ok: true, text: "✓ Saved. The farm picks it up within a minute." };
+        if (!state.fSaving) { farmPatch(); loadFarm(); if (state.facc) loadFacc(state.facc); }
+        return;
+      }
+      state.fMsg = { ok: false, text: ((res && res.j && res.j.error) || "Couldn't save that.") + " It's back to what was saved." };
+      state.fSaveAt = 0; if (!state.fSaving && state.facc) loadFacc(state.facc); else farmPatch();
+    }, function () {
+      state.fSaving = Math.max(0, state.fSaving - 1);
+      state.fMsg = { ok: false, text: "No connection, so that wasn't saved. It's back to what was saved." };
+      state.fSaveAt = 0; if (!state.fSaving && state.facc) loadFacc(state.facc); else farmPatch();
+    });
   }
   /* ---- Pamba round 2: files from the person's phone or computer ---- */
   function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
