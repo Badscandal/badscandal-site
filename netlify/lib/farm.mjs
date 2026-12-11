@@ -1083,6 +1083,8 @@ async function autopostTo(store, b, name, picked, all, now, titles, rand) {
       const pg = pages.find((p) => p.id === a.page && !p.retired);
       if (!pg) fail("Say what " + accLabel(a.id) + " posts first (Accounts, Manage, Settings).", 409, "nopage");
       if (kind && !B.handlesStyle(pg, kind)) fail(accLabel(a.id) + " doesn't post that kind of video. Untick it, or change what it posts (Accounts, Manage, Settings).", 409, "kind");
+      /* 11 Dec 2026: her photos & videos only go to accounts with Gets her photos & videos ticked (banks.mjs mayPost) */
+      if (rec0 && !B.mayPost(pg, rec0)) fail(accLabel(a.id) + " never gets her photos & videos: untick it, or tick Gets her photos & videos on its niche (Accounts).", 409, "hers");
     }
   }
   const opts = cleanOptions(b);

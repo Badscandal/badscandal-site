@@ -191,7 +191,8 @@ test("Upload: resumes, refuses a repeat and bad files, drops one left unfinished
   const rep = await call("/api/edits/posts/upload/begin", { method: "POST", store, body: { size: bytes.length, sha256: sha(bytes), kind: "movie" } });
   assert.deepEqual([rep.s, rep.j.error, rep.j.code], [409, "That video is already in the Library.", "exists"]);
   const bad = async (body, re) => { const r = await call("/api/edits/posts/upload/begin", { method: "POST", store, body: { size: 10, sha256: "b".repeat(64), kind: "movie", ...body } }); assert.equal(r.s, 400); assert.match(r.j.error, re); };
-  await bad({ kind: "nope" }, /Say what it is: Movie edits, Female power \(English\) or Female power \(Brazil\)\./);
+  /* 11 Dec 2026 (upload category; intended change): the sentence names the four categories, her photos & videos included */
+  await bad({ kind: "nope" }, /Choose a category: Movie edits, Female power \(English\), Female power \(English\) · her photos & videos or Female power \(Brazil\)\./);
   await bad({ size: P.MAX_BYTES + 1 }, /too big: up to 200 MB/);
   await bad({ type: "image/png" }, /A video file: MP4 or MOV\./);
   await bad({ sha256: "zz" }, /sha256/);
