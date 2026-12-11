@@ -1188,7 +1188,104 @@
     });
   }
   function hjImg(p) { return p ? gpPrevOf(p) || p.thumb : ""; }
-  function hjWhichHtml(m) {
+  function hjWhichHtml(m) { return hjWhichBody(m) + hsHtml(m); }
+  /* ---- 11 Dec 2026 (Luke: "give me an option to add our own photos to her photos & videos section in the make section
+     because lilian has 10 videos and 20 photos she wants to add"): "Add photos & videos", Luke's or Lilian's login.
+     Many files at once, one after the other, in 3 MB pieces (netlify/lib/hjstore.mjs); each file says how far it is,
+     one that fails never stops the rest. They wait in HQ until the Mac mini's next poll puts them in the Store folder
+     (a HEIC photo as a JPG); then they show here. "Remove from the store" moves the one on screen to the Store's Removed
+     folder on the Mac (never deleted). ---- */
+  var HS_MAX = 600 * 1024 * 1024, HS_EXT = /\.(jpe?g|png|webp|heic|heif|mp4|mov|m4v)$/i;
+  function hsMay() { var m = me(); return !!m && (m.owner === true || /^lilian$/i.test(String(m.name || "").trim())); }
+  function hsState() { return state.hs || (state.hs = { rows: [], busy: false, list: null, asked: false, rmArm: "", msg: "" }); }
+  function hsLoad() {
+    var hs = hsState();
+    if (sample()) { hs.list = { items: [], removing: [] }; return; }
+    get("hjstore").then(function (r) { if (r && r.s === 200 && r.j) { hs.list = r.j; hsPaint(); } }, function () {});
+  }
+  function hsBoxHtml() {
+    var hs = hsState(), out = "";
+    if (hs.rows.length) {
+      out += '<ul class="hsrows">' + hs.rows.map(function (r) {
+        var word = r.state === "done" ? "✓ Added: on its way to the Mac mini" : r.state === "failed" ? "Didn't upload: " + r.err : r.state === "sending" ? "Uploading… " + (r.pc || 0) + "%" : "Waiting";
+        return '<li class="hsrow hs-' + esc(r.state) + '"><b>' + esc(r.name) + '</b> <span class="dmeta">' + esc(mb(r.size)) + "</span>" +
+          (r.state === "sending" ? '<progress max="100" value="' + (r.pc || 0) + '"></progress>' : "") + '<span class="hsword">' + esc(word) + "</span></li>";
+      }).join("") + "</ul>";
+      var bad = hs.rows.filter(function (r) { return r.state === "failed"; });
+      if (!hs.busy && bad.length) out += '<p class="ednote edbad" role="alert">' + esc(bad.length + (bad.length === 1 ? " file" : " files") + " didn't upload: " + bad.map(function (r) { return r.name; }).join(", ") + ". Pick " + (bad.length === 1 ? "it" : "them") + " again to try once more.") + "</p>";
+    }
+    var l = hs.list, wait = l ? (l.items || []).filter(function (x) { return x.state === "ready"; }) : [], failed = l ? (l.items || []).filter(function (x) { return x.state === "failed"; }) : [];
+    if (wait.length) out += '<p class="ednote edsmall" role="status">' + esc(wait.length + (wait.length === 1 ? " file is" : " files are") + " waiting for the Mac mini: they show here a minute or two after it takes them.") + "</p>";
+    if (failed.length) out += '<p class="ednote edbad">' + esc("The Mac mini couldn't add " + failed.map(function (x) { return x.name + (x.error ? " (" + x.error + ")" : ""); }).join(", ") + ".") + "</p>";
+    if (hs.msg) out += '<p class="ednote edsmall" role="status">' + esc(hs.msg) + "</p>";
+    return out;
+  }
+  function hsPaint() { var box = typeof document.getElementById === "function" ? document.getElementById("hsBox") : null; if (box) box.innerHTML = hsBoxHtml(); else redrawMake(); }
+  function hsHtml(m) {
+    if (!hsMay()) return "";
+    var hs = hsState(), h = m && m.hj, cur = h && h.cur, removing = hs.list && hs.list.removing ? hs.list.removing : [];
+    if (!hs.asked) { hs.asked = true; hsLoad(); }
+    var out = '<div class="hsadd"><label class="copybtn edwide hsbtn' + (hs.busy ? " dis" : "") + '" for="hsFiles">' + (hs.busy ? "Uploading…" : "Add photos &amp; videos") + "</label>" +
+      '<input id="hsFiles" class="vh" type="file" multiple data-hsfiles="1" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,.heic,.heif,.mov,.m4v"' + (hs.busy ? " disabled" : "") + ">" +
+      '<p class="dmeta edsmall">Photos (JPG, PNG, HEIC) and videos (MP4, MOV, up to 600 MB each), as many as you like at once. The Mac mini adds them to her store.</p>' +
+      '<div id="hsBox" aria-live="polite">' + hsBoxHtml() + "</div>";
+    if (cur && h.pick !== "random") {
+      if (removing.indexOf(cur.id) >= 0) out += '<p class="dmeta edsmall">' + esc(cur.label) + " is being moved out of the store.</p>";
+      else if (hs.rmArm === cur.id) out += '<p class="edq">Remove ' + esc(cur.label) + ' from her store? The Mac mini moves it to the Removed folder; nothing is deleted.</p><div class="edacts"><button type="button" class="edok" data-hsrm="' + esc(cur.id) + '">Yes, remove it</button><button type="button" class="copybtn" data-hsrmno="1">Keep it</button></div>';
+      else out += '<button type="button" class="fm-text" data-hsrmarm="' + esc(cur.id) + '">Remove ' + esc(cur.label) + " from the store</button>";
+    }
+    return out + "</div>";
+  }
+  function hsSendOne(r, file) {
+    return post("hjstore/begin", { name: file.name, size: file.size }).then(function (res) {
+      if (!(res && res.s === 200 && res.j && res.j.ok)) throw new Error((res && res.j && res.j.error) || "couldn't start");
+      var id = res.j.id, size = res.j.chunk, n = res.j.chunks, i = 0;
+      var next = function () {
+        if (i >= n) return Promise.resolve();
+        var k = i, blob = file.slice(k * size, Math.min(file.size, (k + 1) * size));
+        return readBuf(blob).then(function (buf) {
+          return sha256(buf).then(function (h) {
+            return fetch(api("hjstore/chunk?id=" + encodeURIComponent(id) + "&i=" + k), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "x-chunk-sha256": h }, body: buf });
+          });
+        }).then(function (resp) {
+          if (!resp.ok) return resp.json().then(function (j) { throw new Error((j && j.error) || "a piece didn't arrive"); }, function () { throw new Error("a piece didn't arrive"); });
+          i = k + 1; r.pc = Math.round(i / n * 100); hsPaint();
+          return next();
+        });
+      };
+      return next().then(function () { return post("hjstore/finish", { id: id }); }).then(function (f) {
+        if (!(f && f.s === 200 && f.j && f.j.ok)) throw new Error((f && f.j && f.j.error) || "couldn't finish");
+      });
+    });
+  }
+  function hsSend(files) {
+    var hs = hsState();
+    if (hs.busy || !files || !files.length) return Promise.resolve(false);
+    hs.msg = "";
+    if (sample()) { hs.msg = "Sample: nothing is saved."; hsPaint(); return Promise.resolve(false); }
+    var list = Array.prototype.slice.call(files);
+    hs.rows = list.map(function (f) {
+      var bad = !HS_EXT.test(f.name || "") ? "not a photo or video the store takes (JPG, PNG, HEIC, WEBP, MP4 or MOV)" : f.size > HS_MAX ? "too big: up to 600 MB" : !f.size ? "the file is empty" : "";
+      return { name: f.name || "file", size: f.size || 0, state: bad ? "failed" : "waiting", err: bad, pc: 0 };
+    });
+    hs.busy = true; redrawMake();
+    var i = 0;
+    var step = function () {
+      while (i < list.length && hs.rows[i].state === "failed") i++;
+      if (i >= list.length) return Promise.resolve();
+      var r = hs.rows[i], f = list[i]; i++;
+      r.state = "sending"; hsPaint();
+      return hsSendOne(r, f).then(function () { r.state = "done"; }, function (e) { r.state = "failed"; r.err = (e && e.message) || "try again"; }).then(function () { hsPaint(); return step(); });
+    };
+    return step().then(function () {
+      hs.busy = false;
+      var ok = hs.rows.filter(function (r) { return r.state === "done"; }).length;
+      hs.msg = ok ? "✓ " + ok + (ok === 1 ? " file" : " files") + " added. The Mac mini puts them in her store at its next check (about a minute)." : "";
+      hsLoad(); redrawMake();
+      return true;
+    });
+  }
+  function hjWhichBody(m) {
     var h = m.hj, kw = hjKindWord(h.kind, 2);
     if (!h.all.length) return '<p class="ednote edsmall hjnone" role="status">The Mac mini hasn\'t listed her photos yet. Random still works: the Mac mini picks from what it has.</p>';
     if (!h.items.length) return '<p class="ednote edsmall hjnone" role="status">The Mac mini hasn\'t listed any of her ' + esc(kw) + " yet. Random still works: the Mac mini picks from what it has.</p>";
@@ -1211,6 +1308,24 @@
       "The Mac mini takes turns through these " + picked.length + ", never the same one twice in a row.";
     return out + '<p class="ednote edsmall mkpsay" role="status">' + esc(say) + "</p>";
   }
+  document.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (t && t.hasAttribute && t.hasAttribute("data-hsfiles")) { var fl = t.files; hsSend(fl); try { t.value = ""; } catch (e) {} }
+  });
+  document.addEventListener("click", function (ev) {
+    var t = ev.target && ev.target.closest && ev.target.closest("[data-hsrmarm],[data-hsrmno],[data-hsrm]");
+    if (!t) return;
+    var hs = hsState();
+    if (t.hasAttribute("data-hsrmarm")) { hs.rmArm = t.getAttribute("data-hsrmarm"); redrawMake(); return; }
+    if (t.hasAttribute("data-hsrmno")) { hs.rmArm = ""; redrawMake(); return; }
+    var id = t.getAttribute("data-hsrm");
+    if (sample()) { hs.rmArm = ""; hs.msg = "Sample: nothing is saved."; redrawMake(); return; }
+    post("hjstore/remove", { media: id }).then(function (r) {
+      hs.rmArm = "";
+      hs.msg = r && r.s === 200 && r.j && r.j.ok ? "✓ The Mac mini moves it out of her store at its next check." : (r && r.j && r.j.error) || "Couldn't remove it. Try again.";
+      hsLoad(); redrawMake();
+    });
+  });
   /* the slider and the live 9:16 preview: the picture on screen with a sample caption at that height, in that font and colour */
   function hjPosHtml(ov, m) {
     var h = m.hj, line = (m.captions || []).filter(Boolean)[0] || HJ_SAMPLE_LINE, src = hjImg(h.cur), n = h.items.length, i = h.items.indexOf(h.cur);
@@ -5715,7 +5830,7 @@
     phonesHtml: phonesHtml, farmBodyHtml: farmBodyHtml, schedRowHtml: schedRowHtml, accountPageHtml: accountPageHtml, autoBtn: autoBtn,
     /* 8 Dec 2026 (Accounts v2), for tests/hq-accounts-v2-page.test.mjs */
     /* 8 Dec 2026 (Accounts v3), for tests/hq-accounts-v3-page.test.mjs */
-    schedAccounts: schedAccounts, paceOf: paceOf, paceWords: paceWords, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, herRowHtml: herRowHtml, pickStep: pickStep, pickHtml: pickHtml, pickAskHtml: pickAskHtml, pickTick: pickTick, pickSend: pickSend, fpDone: fpDone, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
+    schedAccounts: schedAccounts, paceOf: paceOf, paceWords: paceWords, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, herRowHtml: herRowHtml, hsHtml: hsHtml, hsSend: hsSend, hsBoxHtml: hsBoxHtml, pickStep: pickStep, pickHtml: pickHtml, pickAskHtml: pickAskHtml, pickTick: pickTick, pickSend: pickSend, fpDone: fpDone, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
     inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
     accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phoneLogHtml: phoneLogHtml, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
