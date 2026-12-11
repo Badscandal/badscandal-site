@@ -4902,14 +4902,26 @@ const markerKey = (kind, name) => `${kind}/${low(name).replace(/[^a-z0-9]/g, "")
 export async function loadDesk(store, now) {
   const rosterP = getRoster(store);
   if (store && store.readsOnce) for (const n of botNames(DEFAULT_ROSTER).concat("Claude")) for (const kind of ["seen", "read"]) readDoc(store, markerKey(kind, n), null).catch(() => {});
-  const [roster, updates, messages, cardsDoc, config, releases, sightings, seen, read, profiles, ideasDoc, disputesDoc, doneDoc, newsDoc] = await Promise.all([rosterP, listUpdates(store, now, 3), listMessages(store, now, 2), readDoc(store, "cards.json", {}), getConfig(store), listReleases(store), getSightings(store),
+  const [roster, updates, messages, cardsDoc, config, releases, sightings, seen, read, profiles, ideasDoc, disputesDoc, doneDoc, newsDoc, lightsDoc] = await Promise.all([rosterP, listUpdates(store, now, 3), listMessages(store, now, 2), readDoc(store, "cards.json", {}), getConfig(store), listReleases(store), getSightings(store),
     rosterP.then((r) => getSeen(store, r)), rosterP.then((r) => getRead(store, r)), getProfiles(store), readDoc(store, IDEAS_KEY, {}), readDoc(store, CASES_KEY, { items: [] }), readDoc(store, NEED_DONE_KEY, { marks: {} }),
-    readDoc(store, LAURA_NEWS_KEY, { items: [] }).catch(() => ({ data: { items: [] } }))]);
+    readDoc(store, LAURA_NEWS_KEY, { items: [] }).catch(() => ({ data: { items: [] } })),
+    readDoc(store, LAURA_LIGHTS_KEY, { channels: {} }).catch(() => ({ data: { channels: {} } }))]);
   const disputes = disputesDoc.data && Array.isArray(disputesDoc.data.items) ? disputesDoc.data.items : [];
   const needsDone = doneDoc.data && doneDoc.data.marks && typeof doneDoc.data.marks === "object" ? { marks: doneDoc.data.marks } : { marks: {} };
   /* 8 Dec 2026: Laura's uploads and completions (netlify/lib/laura.mjs addNews), notifications for 48 hours */
   const lauraNews = newsDoc && newsDoc.data && Array.isArray(newsDoc.data.items) ? newsDoc.data.items : [];
-  return { roster, updates, messages, cards: cardsDoc.data || {}, seen, read, config, releases, sightings, profiles, disputes, contentIdeas: ideasDoc.data || {}, needsDone, lauraNews };
+  /* 11 Dec 2026: the Laura · YouTube lights that are red or orange (netlify/lib/laura-lights.mjs) */
+  const lauraLights = lightsDoc && lightsDoc.data && lightsDoc.data.channels && typeof lightsDoc.data.channels === "object" && !Array.isArray(lightsDoc.data.channels) ? lightsDoc.data.channels : {};
+  return { roster, updates, messages, cards: cardsDoc.data || {}, seen, read, config, releases, sightings, profiles, disputes, contentIdeas: ideasDoc.data || {}, needsDone, lauraNews, lauraLights };
+}
+/* netlify/lib/laura-lights.mjs keeps the last red/orange light of each of Laura's YouTube channels here */
+export const LAURA_LIGHTS_KEY = "laura-lights.json";
+/* waitingOnLuke's items for those lights: the handle (or the niche) and the reason, nothing private (11 Dec 2026) */
+export function lauraLightNeeds(channels) {
+  const c = channels && typeof channels === "object" && !Array.isArray(channels) ? channels : {};
+  return Object.entries(c).filter(([, x]) => x && (x.light === "red" || x.light === "orange")).map(([id, x]) => ({
+    key: "yl:" + clean(id, 120) + ":" + x.light, kind: "laura", from: "Laura",
+    text: clean("YouTube " + (x.handle ? "@" + x.handle : (x.niche || "a niche")) + " is " + x.light + ": " + (x.reason || ""), 160), href: "#today", at: x.since || null }));
 }
 /* netlify/lib/laura.mjs NEWS_KEY / NEWS_HOURS (kept here too: laura.mjs imports this file) */
 export const LAURA_NEWS_KEY = "laura-news.json", LAURA_NEWS_HOURS = 48;
@@ -5224,7 +5236,7 @@ function taskPrint(text) {
    29 Nov 2026 (Home): choice "clear" is the ✕ on a notification: the mark is recorded and NOTHING is sent to
    a bot (no `to`, no text needed). A red account ("a:" key) can only be cleared, there is nobody to answer.
    "fan:" keys are gone with the fan items. */
-export const NEED_MARK_KEYS = /^(sign|acc|yes|t|a|u|dn|ly):/; /* 8 Dec 2026: ly: Laura's YouTube notifications */ /* 29 Nov 2026 (Songs): u: a song not confirmed out, dn: a dispute that matches no song */
+export const NEED_MARK_KEYS = /^(sign|acc|yes|t|a|u|dn|ly|yl):/; /* 11 Dec 2026: yl: a Laura · YouTube light */ /* 8 Dec 2026: ly: Laura's YouTube notifications */ /* 29 Nov 2026 (Songs): u: a song not confirmed out, dn: a dispute that matches no song */
 /* 30 Nov 2026 (Luke: "if i delete notifications on my mac or on my phone it should sync across all devices").
    The page's OWN alerts (HQLib.attention: the cap, a late step, a sheet error, a quiet bot, the Meta key, an ad
    with no taps...) are not on the desk, so their ✕ was kept on one device. Now the ✕ is a mark here too:
@@ -5398,6 +5410,10 @@ export function waitingOnLuke(desk, today, now = null) {
     if (!x || !x.key || !x.text || !(nowMs - Date.parse(x.at) < LAURA_NEWS_HOURS * 3600000)) continue;
     out.push({ key: "ly:" + clean(x.key, 160), kind: "laura", from: "Laura", text: clean(x.text, 160), href: "#today", at: x.at || null });
   }
+  /* 11 Dec 2026 (Luke: "anything she doesn't have access to red light ... any errors orange light and a notification to be
+     sent"): a YouTube channel whose light turned red or orange, once per light (the key carries it); it leaves by itself
+     when the light is green again */
+  for (const x of lauraLightNeeds(desk.lauraLights)) out.push(x);
   /* a blocked T-task whose blocker is a real ask. The old task titles (runbook B, Read Google Ads
      spend, TikTok Campaign A, Site analytics) are not cards: the sign-in and the access line cover them. */
   /* v18 (21 Nov 2026, Luke): T-32 (the Meta system user) IS his to do, so "runbook B" no longer drops a task;

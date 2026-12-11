@@ -17,6 +17,7 @@ import * as IG from "./instagram.mjs";
 import * as B from "./banks.mjs";
 import * as U from "./uploads.mjs";
 import * as LA from "./laura.mjs";
+import { syncLauraLights } from "./laura-lights.mjs";
 import * as F from "./farmview.mjs";
 const SONG_TITLES = Object.fromEntries(SONGS.map((s) => [s.slug, s.title]));
 import { rankLine, rankPosts } from "./postrank.mjs";
@@ -878,6 +879,15 @@ function dedupeGrowthUpdates(lines) {
   }
   return out;
 }
+/* 11 Dec 2026 (Laura · YouTube lights): after Laura's own calls the lights are worked out again; a channel that just turned
+   red or orange sends its one notification now (netlify/lib/laura-lights.mjs). The answer itself is unchanged: the
+   outcome rides on a hidden field (never sent to the bot) so functions/staff.mjs can push. Never fails the call. */
+async function withLights(r, ctx, store, now, roster, view = null) {
+  if (!r || typeof r !== "object" || typeof ctx.edits !== "function") return r;
+  const l = await syncLauraLights(ctx.edits(), store, now, roster, view).catch(() => null);
+  if (l) Object.defineProperty(r, "_lights", { value: l, enumerable: false });
+  return r;
+}
 export async function callTool(tool, args, ctx) {
   const read = {};
   const answer = await runTool(tool, args, ctx, read);
@@ -1530,7 +1540,10 @@ async function runTool(tool, args, ctx, read) {
       const sparkDay = me === "Spark" ? await S.readContentIdeas(store) : null;
       /* 7 Dec 2026 (bot uploads): Laura's checks of the fan-page uploads (12 a day since 8 Dec 2026) (a read that fails never fails my_day) */
       const upChecks = me === "Laura" && typeof ctx.edits === "function" ? await U.checksToday(ctx.edits(), now).catch(() => null) : null;
-      return { ...(conn.reconnect_needed ? { reconnect: conn.status } : {}), connector: { tools: conn.tools, version: conn.version, reconnect_needed: conn.reconnect_needed }, you: me, role: w.role, why_you_are_needed: S.freshWhy(me, w.why), today, now_sao_paulo: b.now,
+      /* 11 Dec 2026 (Laura · YouTube lights): her red and orange channels first, each with the fix in words */
+      const ytFix = me === "Laura" && typeof ctx.edits === "function" ? await U.lauraChannelsRead(ctx.edits(), now).then(U.channelsToFix).catch(() => null) : null;
+      return { ...(ytFix && ytFix.length ? { youtube_channels_to_fix: ytFix, youtube_channels_how: "Fix these first, red before orange. Confirm a channel with channel_access (access ok) once you can post there; its light in HQ › Accounts turns green." } : {}),
+        ...(conn.reconnect_needed ? { reconnect: conn.status } : {}), connector: { tools: conn.tools, version: conn.version, reconnect_needed: conn.reconnect_needed }, you: me, role: w.role, why_you_are_needed: S.freshWhy(me, w.why), today, now_sao_paulo: b.now,
         ...(w.grok ? { grok_bot: w.grok } : {}),
         ...(licenceDay ? { reports_to: "Nova", licence_queue: licenceDay, idle_until: "Luke starts a cover. He writes the covers and keeps the songs." } : {}),
         ...(sparkDay ? { reports_to: "Nova", content_ideas: sparkDay, posts: "Read only. Never post, comment, send a DM, or touch an ad." } : {}),
@@ -1705,7 +1718,7 @@ async function runTool(tool, args, ctx, read) {
     /* 7 Dec 2026 (bot uploads): who may upload where is checked in uploads.mjs (Laura YouTube; Nova any switched-on one) */
     case "channel_access": {
       if (typeof ctx.edits !== "function") throw new S.StaffError("The fan-page uploads aren't connected on this desk. Nothing was saved.");
-      return U.setChannelAccess(ctx.edits(), now, { bot: me, platform: args.platform, page: args.page, channel: args.channel, access: args.access, note: args.note, channel_id: args.channel_id, role: args.role, device: args.device });
+      return withLights(await U.setChannelAccess(ctx.edits(), now, { bot: me, platform: args.platform, page: args.page, channel: args.channel, access: args.access, note: args.note, channel_id: args.channel_id, role: args.role, device: args.device }), ctx, store, now, roster);
     }
     /* 8 Dec 2026: a problem with an account; lost access, a verify prompt or an account warning also goes to Luke */
     case "report_issue": {
@@ -1715,7 +1728,7 @@ async function runTool(tool, args, ctx, read) {
         const t = U.ISSUE_TYPES[r.type];
         await S.sendMessage(store, now, roster, { from: me, to: "Luke", needs: "action", text: `${r.name} on ${({ youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" })[r.platform]}: ${t.label}. ${String(args.note || "").slice(0, 200)} Its uploads are paused; mark it fixed in Social Farm › Accounts once it's sorted.` }).catch(() => {});
       }
-      return r;
+      return r && r.platform === "youtube" ? withLights(r, ctx, store, now, roster) : r;
     }
     case "social_farm": {
       if (typeof ctx.edits !== "function") throw new S.StaffError("Social Farm isn't connected on this desk. Nothing was read.");
@@ -1744,12 +1757,20 @@ async function runTool(tool, args, ctx, read) {
     case "upload_queue": case "upload_done": {
       if (typeof ctx.edits !== "function") throw new S.StaffError("The fan-page uploads aren't connected on this desk. Nothing was read or saved.");
       const base = { bot: me, platform: args.platform };
-      if (tool.name === "upload_queue") return U.uploadQueue(ctx.edits(), now, { ...base, push: args.push, secret: ctx.linkSecret || "", titles: SONG_TITLES });
+      if (tool.name === "upload_queue") {
+        const q = await U.uploadQueue(ctx.edits(), now, { ...base, push: args.push, secret: ctx.linkSecret || "", titles: SONG_TITLES });
+        /* 11 Dec 2026 (Laura · YouTube lights): on YouTube, her red and orange channels come first, with the fix in words */
+        if (!q || typeof q !== "object" || Array.isArray(q) || !(me === "Laura" || /^youtube$/i.test(String(args.platform || "")))) return q;
+        const v = await U.lauraChannelsRead(ctx.edits(), now).catch(() => null);
+        if (!v) return q;
+        const fix = U.channelsToFix(v);
+        return withLights({ ...(fix.length ? { channels_to_fix: fix } : {}), ...q }, ctx, store, now, roster, v);
+      }
       const r = await U.uploadDone(ctx.edits(), now, { ...base, edit: args.edit, page: args.page, result: args.result, url: args.url, goes_live: args.goes_live, caption: args.caption, note: args.note,
         sound: args.sound, original_sound: args.original_sound, fetchFn: ctx.fetchLink, titles: SONG_TITLES });
       /* 8 Dec 2026: Luke's notification ("YouTube: ... uploaded on @x"), on the desk and pushed (functions/staff.mjs) */
       if (r && r.notify) await LA.addNews(store, now, r.notify);
-      return r;
+      return me === "Laura" || /^youtube$/i.test(String(args.platform || "")) ? withLights(r, ctx, store, now, roster) : r;
     }
     case "profile_jobs": return P.listProfileJobs(store, now, roster, { by: me });
     case "profile_master": return P.profileMasterFile(store, roster, { by: me, kind: args.kind, slot: args.slot });
