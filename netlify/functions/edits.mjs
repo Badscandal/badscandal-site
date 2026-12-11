@@ -18,6 +18,10 @@
      POST /api/edits/cancel            { job } (2 Dec 2026): waiting|queued|claimed|rendering -> cancelled; done/failed
                                        -> 409 code "finished"; again -> 200, nothing written. A job the Mac holds is
                                        "stopping" until the Mac's ack (mac-worker/CANCEL.md). Needs no Drive.
+     POST /api/edits/jobs/clear        (11 Dec 2026) { job } | { all: "failed" }: a failed or cancelled job is marked
+                                       cleared (+ clearedAt) and left out of GET jobs and the overview; never deleted,
+                                       its state untouched (the Mac mini reads it as before). An open or done job, or
+                                       a cancel still stopping -> 409 code "open". -> { ok, cleared: [ids] }
      GET  /api/edits/gp-previews       (8 Dec 2026) Girl Power's ~360x640 photo previews for Make: {previews: {id: data URL}}
      GET  /api/edits/stock             unused clips per song (the worker's count) + films waiting
      GET  /api/edits/scores            approve rate per style / hook / grade + taps per farm page
@@ -442,6 +446,8 @@ async function route(req, ctx) {
     if (r.ring) ringLater("cancel");
     return json(200, { ok: true, job: E.jobView(r.job, (await macSide(store(), now)).o) });
   }
+  /* 11 Dec 2026: Luke clears failed and cancelled jobs from the list (never deleted; the Mac mini is untouched) */
+  if (sub === "jobs/clear" && req.method === "POST") return json(200, await E.clearJobs(store(), await readBody(req), now));
   /* Ready to post (3 Dec 2026): Luke's list, pieces, Yes/undo need no Drive; the preview and the tidy-up do */
   if (sub === "posts" && req.method === "GET") {
     const r = await P.listPosts(store(), now, TITLES);

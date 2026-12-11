@@ -822,10 +822,17 @@ function cleanNotes(list) {
 }
 
 /* The newest jobs first (ids carry the time, so the keys sort by it). */
+/* 11 Dec 2026: a job Luke cleared is left out; the list still fills up to `limit` from older ones (read a page at a
+   time, at most CLEAR_SCAN records in all, so a long run of cleared jobs never makes the overview slow) */
+export const CLEAR_SCAN = 100;
 export async function listJobs(store, limit = 20, o) {
-  const keys = ((await store.list({ prefix: "jobs/" })).blobs || []).map((b) => b.key).sort().reverse().slice(0, limit);
-  const jobs = await Promise.all(keys.map((k) => store.get(k, { type: "json" }).catch(() => null)));
-  return jobs.filter(Boolean).map((j) => jobView(j, o));
+  const keys = ((await store.list({ prefix: "jobs/" })).blobs || []).map((b) => b.key).sort().reverse().slice(0, Math.max(limit, CLEAR_SCAN));
+  const out = [];
+  for (let at = 0; at < keys.length && out.length < limit; at += limit) {
+    const jobs = await Promise.all(keys.slice(at, at + limit).map((k) => store.get(k, { type: "json" }).catch(() => null)));
+    for (const j of jobs) if (j && j.cleared !== true && out.length < limit) out.push(jobView(j, o));
+  }
+  return out;
 }
 
 /* ---------- the worker (bearer EDITS_WORKER_TOKEN) ---------- */
@@ -1200,6 +1207,42 @@ export async function cancelJob(store, body, now) {
     }).catch(() => {});
   }
   return { job, ring: changed && job.stopping === true };
+}
+
+/* 11 Dec 2026 (Luke: "add me the option to cancel the job failed things, because they clutter"): POST jobs/clear
+   {job} | {all: "failed"} (Luke only). A failed or cancelled job is marked cleared (+ clearedAt) and left out of the
+   jobs list and the overview; the record is never deleted (used.json, the Mac mini and the decision log may name it)
+   and its state is untouched, so the Mac mini reads exactly what it did. An open job (or a done one) is 409; a cancel
+   the Mac mini is still stopping is 409 until it has stopped. A second clear writes nothing. -> {ok, cleared: [ids]} */
+const clearable = (j) => !!j && (j.state === "failed" || j.state === "cancelled") && !stopping(j);
+function clearWhy(j) {
+  if (j.state === "done") return "That job finished fine: it stays in the list (under Finished).";
+  if (stopping(j)) return "The Mac mini is still stopping that job. Clear it once it says Cancelled.";
+  return "That job is still open. Cancel it first, then clear it.";
+}
+export async function clearJobs(store, body, now) {
+  const b = body && typeof body === "object" ? body : {};
+  const iso = new Date(now).toISOString();
+  const mark = (id, strict) => mutate(store, "jobs/" + id + ".json", null, (j) => {
+    if (!j) { if (strict) fail("Unknown job.", 404); return { skip: true, value: false }; }
+    if (j.cleared === true) return { skip: true, value: false };
+    if (!clearable(j)) { if (strict) fail(clearWhy(j), 409, "open"); return { skip: true, value: false }; }
+    Object.assign(j, { cleared: true, clearedAt: iso });
+    return { value: true };
+  });
+  if (b.all != null) {
+    if (b.all !== "failed") fail("Clear which: {job} or {all: \"failed\"}.");
+    const keys = ((await store.list({ prefix: "jobs/" })).blobs || []).map((x) => x.key).sort().reverse().slice(0, CLEAR_SCAN);
+    const jobs = await Promise.all(keys.map((k) => store.get(k, { type: "json" }).catch(() => null)));
+    const ids = jobs.filter((j) => j && j.cleared !== true && clearable(j) && JOB_ID_RE.test(String(j.id))).map((j) => j.id);
+    const cleared = [];
+    for (const id of ids) if (await mark(id, false)) cleared.push(id);
+    return { ok: true, cleared };
+  }
+  const id = b.job;
+  if (typeof id !== "string" || !JOB_ID_RE.test(id)) fail("Unknown job.", 404);
+  const did = await mark(id, true);
+  return { ok: true, cleared: did ? [id] : [] };
 }
 
 /* The newest 20 jobs: a Mac job still waiting but missing from the queue goes back in. A held id whose job is
