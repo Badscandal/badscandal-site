@@ -152,13 +152,13 @@ test("the connector: Laura's three tools answer through callTool; my_day tells h
 });
 
 test("Review: a genre opens only once Laura confirmed a channel for it (a handle alone isn't enough); a warming channel counts", () => {
-  assert.deepEqual(U.needsChannel([YT, WARM]).map((x) => x.group), ["lines", "journal"]); /* 11 Dec 2026: + Herself Journal, no channel yet */
+  assert.deepEqual(U.needsChannel([YT, WARM]).map((x) => x.group), ["lines"]);
   const noAccess = { ...YT, access: undefined };
-  assert.deepEqual(U.needsChannel([noAccess]).map((x) => x.group), ["movie", "stock", "lines", "journal"], "a name typed in Accounts is not access");
-  assert.deepEqual(U.needsChannel([{ ...YT, youtube: "example-other" }]).map((x) => x.group), ["movie", "stock", "lines", "journal"], "a changed handle needs confirming again");
-  assert.deepEqual(U.needsChannel([{ ...YT, access: { youtube: { ...YT.access.youtube, state: "lost" } } }]).map((x) => x.group), ["movie", "stock", "lines", "journal"]);
-  assert.deepEqual(U.needsChannel([]).map((x) => x.group), ["movie", "stock", "lines", "journal"]);
-  assert.deepEqual(U.needsChannel([{ ...YT, retired: true }]).map((x) => x.group), ["movie", "stock", "lines", "journal"]);
+  assert.deepEqual(U.needsChannel([noAccess]).map((x) => x.group), ["movie", "stock", "lines"], "a name typed in Accounts is not access");
+  assert.deepEqual(U.needsChannel([{ ...YT, youtube: "example-other" }]).map((x) => x.group), ["movie", "stock", "lines"], "a changed handle needs confirming again");
+  assert.deepEqual(U.needsChannel([{ ...YT, access: { youtube: { ...YT.access.youtube, state: "lost" } } }]).map((x) => x.group), ["movie", "stock", "lines"]);
+  assert.deepEqual(U.needsChannel([]).map((x) => x.group), ["movie", "stock", "lines"]);
+  assert.deepEqual(U.needsChannel([{ ...YT, retired: true }]).map((x) => x.group), ["movie", "stock", "lines"]);
 });
 
 test("the page (8 Dec 2026): no Videos a day and no 'not enough approved' line; Laura's checks; no Approve without a channel", () => {
@@ -184,7 +184,7 @@ test("channel_access: Laura puts the channel on the group and confirms; lost tur
   assert.equal(r.access, "ok"); assert.match(r.status, /light in Accounts is green/);
   let pg = (await B.readPages(s)).find((p) => p.id === BARE.id);
   assert.equal(pg.youtube, "example-gp"); assert.deepEqual(B.accessOf(pg).state, "ok");
-  assert.deepEqual(U.needsChannel(await B.readPages(s)).map((x) => x.group), ["stock", "journal"]); /* 11 Dec 2026: + Herself Journal, no channel yet */
+  assert.deepEqual(U.needsChannel(await B.readPages(s)).map((x) => x.group), ["stock"]);
   /* Luke changes the handle in Accounts: not confirmed any more (amber) */
   await B.savePage(s, NOW, { id: BARE.id, youtube: "example-gp2" });
   pg = (await B.readPages(s)).find((p) => p.id === BARE.id);

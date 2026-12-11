@@ -45,12 +45,20 @@ import { CAPTIONS, EDIT_STYLES, EditsError, GENRES, GROUPS, STYLES, cleanLine, f
 export const FAMILIES = [
   { key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] },
   /* 6 Dec 2026: Female power (PR #154): Storyblocks stock, not films */
-  { key: "stock", label: "Female power (English)", editStyles: ["badgirl"] },
+  { key: "stock", label: "Female power (English)", editStyles: ["badgirl", "journal"] }, /* 11 Dec 2026: + Herself Journal (her photos & videos) */
   /* 6 Dec 2026: Girl Power (BR): one locked clip, a Portuguese line (no mood, no song) */
   { key: "lines", label: "Female power (Brazil)", editStyles: ["girlpower"] },
-  /* 11 Dec 2026: Herself Journal: a Female power (English) caption on her own photos and videos */
-  { key: "journal", label: "Herself Journal", editStyles: ["journal"] },
 ];
+/* 11 Dec 2026 (Luke: "female power and herself journal are mixed same thing … just needs options in make"): Herself
+   Journal (edit style journal, her own photos and videos) is part of Female power (English), not a family of its own.
+   PR #211 had a "journal" family live for a few hours: a page or preset saved with it reads as "stock", never refused. */
+export const FAMILY_ALIAS = { journal: "stock" };
+export const famKey = (k) => (typeof k === "string" && Object.prototype.hasOwnProperty.call(FAMILY_ALIAS, k) ? FAMILY_ALIAS[k] : k);
+const aliasRec = (x) => {
+  if (!x || typeof x !== "object") return x;
+  const fam = famKey(x.family), styles = Array.isArray(x.styles) ? [...new Set(x.styles.map(famKey))] : x.styles;
+  return fam === x.family && (!Array.isArray(x.styles) || styles.length === x.styles.length && styles.every((k, i) => k === x.styles[i])) ? x : { ...x, family: fam, styles };
+};
 export { GROUPS };
 /* exactly Make's options a style may fix (a later renderer option is one entry here once the Mac mini knows it) */
 export const PRESET_FIELDS = ["mood", "genre", "editStyle", "styles", "caption", "couple"];
@@ -95,7 +103,7 @@ const monthOf = (ms) => new Date(ms).toISOString().slice(0, 7);
 const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 const labelOf = (list, k) => (list.find((x) => x.key === k) || { label: "" }).label;
 const orList = (labels) => labels.join(", ").replace(/, ([^,]*)$/, " or $1");
-export const familyOf = (key) => FAMILIES.find((f) => f.key === key) || null;
+export const familyOf = (key) => FAMILIES.find((f) => f.key === famKey(key)) || null;
 export const familyLabel = (key) => (familyOf(key) || { label: "" }).label;
 const styleLabel = (k) => (STYLES.find((s) => s.key === k) || { label: k }).label;
 
@@ -115,11 +123,11 @@ export function monthsBetween(fromMs, toMs) {
 }
 
 /* ---------- reading ---------- */
-export async function readPresets(store) { return listOf(await store.get(PRESETS_KEY, { type: "json" }).catch(() => null)); }
-export async function readPages(store) { return listOf(await store.get(PAGES_KEY, { type: "json" }).catch(() => null)); }
+export async function readPresets(store) { return listOf(await store.get(PRESETS_KEY, { type: "json" }).catch(() => null)).map(aliasRec); }
+export async function readPages(store) { return listOf(await store.get(PAGES_KEY, { type: "json" }).catch(() => null)).map(aliasRec); }
 /* the same, but a read that fails THROWS (review, 5 Dec 2026): finishDue must never take "couldn't read the pages" for
    "this page has no handle" and move an edit nobody posted to 3 Used */
-export async function readPagesStrict(store) { return listOf(await store.get(PAGES_KEY, { type: "json" })); }
+export async function readPagesStrict(store) { return listOf(await store.get(PAGES_KEY, { type: "json" })).map(aliasRec); }
 async function readMonths(store, keyOf, months) {
   const docs = await Promise.all(months.map((m) => store.get(keyOf(m), { type: "json" }).catch(() => null)));
   return docs.flatMap(listOf);
@@ -198,7 +206,7 @@ export async function savePreset(store, now, body) {
     if (id) {
       const cur = list.find((p) => p.id === id);
       if (!cur) fail("That style isn't on HQ any more.", 404, "unknown");
-      if (b.family != null && b.family !== "" && b.family !== cur.family) fail("A style stays in its family: retire it and make a new one.");
+      if (b.family != null && b.family !== "" && famKey(b.family) !== famKey(cur.family)) fail("A style stays in its family: retire it and make a new one.");
       const name = b.name == null ? cur.name : cleanName(b.name, "The style's name");
       if (!cur.retired && liveClash(list, name, id)) fail("There is already a style called " + name + ".");
       const fields = b.fields == null ? cur.fields : cleanFields(cur.family, b.fields);
@@ -207,7 +215,7 @@ export async function savePreset(store, now, body) {
       saved = cur;
       return { replace: list };
     }
-    const family = String(b.family || "");
+    const family = famKey(String(b.family || ""));
     if (!familyOf(family)) fail("Family: " + orList(FAMILIES.map((f) => f.label)) + ".");
     const name = cleanName(b.name, "The style's name");
     if (liveClash(list, name, "")) fail("There is already a style called " + name + ".");
@@ -264,15 +272,15 @@ export function presetLine(p) {
    on the record as its first style, so old code and old rows read as before. A record from before has no `styles`:
    it reads as [family] (migrated on read, nothing rewritten). */
 export const stylesOf = (page) => {
-  const own = page && Array.isArray(page.styles) ? page.styles.filter((k, i, a) => !!familyOf(k) && a.indexOf(k) === i) : [];
-  return own.length ? own : page && familyOf(page.family) ? [page.family] : [];
+  const own = page && Array.isArray(page.styles) ? page.styles.map(famKey).filter((k, i, a) => !!familyOf(k) && a.indexOf(k) === i) : [];
+  return own.length ? own : page && familyOf(page.family) ? [famKey(page.family)] : [];
 };
 export const handlesStyle = (page, group) => !!group && stylesOf(page).includes(group);
 function cleanStyles(v) {
   if (!Array.isArray(v)) fail("Styles: a list of the styles it handles (" + orList(FAMILIES.map((f) => f.label)) + ").");
   const out = [];
   for (const x of v) {
-    const k = String(x == null ? "" : x).trim();
+    const k = famKey(String(x == null ? "" : x).trim());
     if (!familyOf(k)) fail("Styles: " + orList(FAMILIES.map((f) => f.label)) + ".");
     if (!out.includes(k)) out.push(k);
   }
@@ -352,7 +360,7 @@ export async function savePage(store, now, body) {
     if (id) {
       const cur = list.find((p) => p.id === id);
       if (!cur) fail("That page isn't on HQ any more.", 404, "unknown");
-      if (b.styles == null && b.family != null && b.family !== "" && b.family !== cur.family) fail("A page stays in its family: retire it and add a new one.");
+      if (b.styles == null && b.family != null && b.family !== "" && famKey(b.family) !== famKey(cur.family)) fail("A page stays in its family: retire it and add a new one.");
       page = { ...cur };
       if (b.styles != null) { page.styles = cleanStyles(b.styles); page.family = page.styles[0]; }
       if (b.name != null) page.name = cleanName(b.name, "The page's name");
@@ -363,7 +371,7 @@ export async function savePage(store, now, body) {
       page.updatedAt = at;
     } else {
       const styles = b.styles != null ? cleanStyles(b.styles) : null;
-      const family = styles ? styles[0] : String(b.family || "");
+      const family = styles ? styles[0] : famKey(String(b.family || ""));
       if (!familyOf(family)) fail("Family: " + orList(FAMILIES.map((f) => f.label)) + ".");
       let pid = newId("pg", now);
       while (list.some((p) => p.id === pid)) pid = newId("pg", now);
@@ -434,7 +442,7 @@ export function groupOf(rec, presets = []) {
   const g = groupOfStyle(rec.style) || groupOfJob(rec);
   if (g) return g;
   const p = presetFor(rec, presets);
-  return p && GROUP_KEYS.includes(p.family) ? p.family : "";
+  return p && GROUP_KEYS.includes(famKey(p.family)) ? famKey(p.family) : "";
 }
 /* the low-stock line per group: what Post saved (banks/groups.json), else (migrated on read, nothing written) the highest
    line of that family's live presets, else DEFAULT_THRESHOLD */

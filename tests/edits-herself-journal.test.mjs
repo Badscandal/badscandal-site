@@ -1,8 +1,10 @@
 /* Herself Journal (11 Dec 2026, Luke: "for the herself journal accounts they will use the female power english now …
    also added the same options to choose the photos or videos or have it random … i want the option to lower or raise
    the captions on the photo, that its not auto … options to change fonts are there or we have the option to go with a
-   suggested style based on the image"). Edit style "journal" (renderer style "hj-photo", group/family "journal"): one
-   Female power (English) caption on one of her own photos or videos. The Mac lists them in its poll (hjMedia); a job
+   suggested style based on the image"). Edit style "journal" (renderer style "hj-photo"): one Female power (English)
+   caption on one of her own photos or videos. Later the same day (Luke: "female power and herself journal are mixed same
+   thing … just needs options in make") it stopped being a group of its own: it files under Female power (English)
+   ("stock") and Make offers it there as "Her photos & videos". The Mac lists them in its poll (hjMedia); a job
    carries media {kind, pick, ids}, captionY, font and color; the big previews share Girl Power's gp-preview endpoint.
    Every id, label, line and thumb here is made up. */
 import { test } from "node:test";
@@ -63,15 +65,17 @@ const v = (b, o = OK) => E.validateJob(b, SONGS, o).job;
 const no = (b, re, o = OK) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => e instanceof E.EditsError && e.status === 400 && re.test(e.message), JSON.stringify(b));
 
 /* ---------- the server ---------- */
-test("contract: the edit style, the renderer style, the group and the family", () => {
+test("contract: the edit style and the renderer style; filed under Female power (English), no group or family of its own", () => {
   const es = E.EDIT_STYLES.find((x) => x.key === "journal");
   assert.deepEqual({ key: es.key, label: es.label, short: es.short, genres: es.genres, moods: es.moods, styles: es.styles, seconds: es.seconds, needsWorker: es.needsWorker, hint: es.hint, lang: es.lang },
-    { key: "journal", label: "Herself Journal · her photos & videos", short: "Herself Journal", genres: ["femalepower"], moods: ["sexy"], styles: ["hj-photo"], seconds: 8, needsWorker: "journal", hint: "one Female power (English) caption on her own photos or videos", lang: "en" });
-  assert.deepEqual(E.STYLES.find((x) => x.key === "hj-photo"), { key: "hj-photo", label: "Herself Journal", hint: "one caption over her own photo or video", needsWorker: "journal" });
-  assert.equal(E.groupOfStyle("hj-photo"), "journal");
-  assert.equal(E.groupOfJob({ editStyle: "journal" }), "journal");
-  assert.equal(E.groupLabel("journal"), "Herself Journal");
-  assert.deepEqual(B.FAMILIES.find((f) => f.key === "journal"), { key: "journal", label: "Herself Journal", editStyles: ["journal"] });
+    { key: "journal", label: "Female power (English) · her photos & videos", short: "Her photos & videos", genres: ["femalepower"], moods: ["sexy"], styles: ["hj-photo"], seconds: 8, needsWorker: "journal", hint: "one Female power (English) caption on her own photos or videos", lang: "en" });
+  assert.deepEqual(E.STYLES.find((x) => x.key === "hj-photo"), { key: "hj-photo", label: "Her photos & videos", hint: "one Female power (English) caption over her own photo or video", needsWorker: "journal" });
+  assert.equal(E.groupOfStyle("hj-photo"), "stock");
+  assert.equal(E.groupOfJob({ editStyle: "journal" }), "stock");
+  assert.deepEqual(E.GROUPS.map((g) => g.key), ["movie", "stock", "lines"]);
+  assert.deepEqual(B.FAMILIES.map((f) => f.key), ["movie", "stock", "lines"]);
+  assert.deepEqual(B.FAMILIES.find((f) => f.key === "stock").editStyles, ["badgirl", "journal"]);
+  assert.equal(B.familyOf("journal").key, "stock", "a page or preset saved with the old family reads as Female power (English)");
   assert.equal(E.reviewGenre({ style: "hj-photo" }), "femalepower", "filed under Female power (English) in Review");
   assert.deepEqual(I.FAMILIES.find((f) => f.key === "journal"), { key: "journal", label: "Herself Journal", style: "hj-photo", editStyle: "journal", max: 420 });
 });
@@ -81,10 +85,10 @@ test("job: the defaults (any, random, 12 % from the top, suggested font, auto co
   assert.deepEqual([j.editStyle, j.styles, j.seconds, j.lang, j.mood, j.genre], ["journal", ["hj-photo"], 8, "en", "sexy", "femalepower"]);
   assert.deepEqual(j.media, { kind: "any", pick: "random", ids: [] });
   assert.deepEqual([j.captionY, j.font, j.color], [12, "suggest", "auto"]);
-  assert.equal(E.jobLine({ ...j, for: "mac" }), "Sexy · Female power (English) · Herself Journal · Random photos and videos · Opus 5");
+  assert.equal(E.jobLine({ ...j, for: "mac" }), "Sexy · Female power (English) · Her photos & videos · Random photos and videos · Opus 5");
   no({ ...HJB, song: "touchme" }, /./);
-  no({ ...HJB, lang: "pt" }, /^Herself Journal is English only\.$/);
-  no(HJB, /^Herself Journal isn't ready on the Mac mini yet\.$/, { workerStyles: ["badgirl"], hjMedia: MEDIA });
+  no({ ...HJB, lang: "pt" }, /^Her photos & videos is English only\.$/);
+  no(HJB, /^Her photos & videos isn't ready on the Mac mini yet\.$/, { workerStyles: ["badgirl"], hjMedia: MEDIA });
   /* the worker's copy carries every field */
   const w = E.forWorker({ ...j, presetId: "x", by: "Luke" });
   for (const k of ["media", "captionY", "font", "color", "mediaLabel"]) assert.ok(k in w, k);
@@ -93,7 +97,7 @@ test("job: the defaults (any, random, 12 % from the top, suggested font, auto co
 test("job: media one / rotate / random checked against the Mac's list and the kind; captionY 4-85; font and colour lists", () => {
   let j = v({ ...HJB, media: { kind: "photo", pick: "one", ids: ["hj-pic-two"] }, captionY: 30, font: "typewriter", color: "yellow" });
   assert.deepEqual([j.media, j.mediaLabel, j.captionY, j.font, j.color], [{ kind: "photo", pick: "one", ids: ["hj-pic-two"] }, "Made-up cafe", 30, "typewriter", "yellow"]);
-  assert.equal(E.jobLine({ ...j, for: "mac" }), "Sexy · Female power (English) · Herself Journal · Made-up cafe · Typewriter · Opus 5");
+  assert.equal(E.jobLine({ ...j, for: "mac" }), "Sexy · Female power (English) · Her photos & videos · Made-up cafe · Typewriter · Opus 5");
   j = v({ ...HJB, media: { kind: "video", pick: "rotate", ids: ["hj-clip-one", "hj-clip-two", "hj-clip-one"] }, captionY: "85" });
   assert.deepEqual([j.media.ids, j.captionY, j.mediaLabel], [["hj-clip-one", "hj-clip-two"], 85, "Rotating 2 videos"]);
   assert.deepEqual(v({ ...HJB, media: { kind: "any", pick: "rotate", ids: ["hj-pic-one", "hj-clip-one"] } }).media.ids, ["hj-pic-one", "hj-clip-one"], "any mixes both");
@@ -117,10 +121,10 @@ test("job: media one / rotate / random checked against the Mac's list and the ki
 });
 
 test("job: the Herself Journal fields are refused on any other edit style; captions follow the badgirl rule, up to 420 characters", () => {
-  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, font: "fp" }, /^Font is for Herself Journal only\.$/, { workerStyles: ["badgirl"] });
-  no({ editStyle: "girlpower", genre: "girlpowerbr", n: 1, captionY: 20 }, /^Caption position is for Herself Journal only\.$/, { workerStyles: ["girlpower"] });
-  no({ song: "touchme", styles: ["movie-dialogue"], n: 1, media: { kind: "any" } }, /^Photos or videos is for Herself Journal only\.$/);
-  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, color: "auto" }, /^Colour is for Herself Journal only\.$/, { workerStyles: ["badgirl"] });
+  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, font: "fp" }, /^Font is for Female power \(English\) on her photos and videos only\.$/, { workerStyles: ["badgirl"] });
+  no({ editStyle: "girlpower", genre: "girlpowerbr", n: 1, captionY: 20 }, /^Caption position is for Female power \(English\) on her photos and videos only\.$/, { workerStyles: ["girlpower"] });
+  no({ song: "touchme", styles: ["movie-dialogue"], n: 1, media: { kind: "any" } }, /^Photos or videos is for Female power \(English\) on her photos and videos only\.$/);
+  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, color: "auto" }, /^Colour is for Female power \(English\) on her photos and videos only\.$/, { workerStyles: ["badgirl"] });
   const long = "A made-up journal line ".repeat(17).trim(); /* 390 characters */
   assert.equal(v({ ...HJB, captions: [long, "", "made-up two"] }).captions[0], long);
   no({ ...HJB, captions: ["x".repeat(421)] }, /^Each caption: at most 420 characters\.$/);
@@ -145,7 +149,8 @@ test("poll: hjMedia is cleaned (hj- ids, photo|video, small JPEG thumbs, sig, at
   assert.deepEqual(ov.j.hjFonts, E.HJ_FONTS); assert.deepEqual(ov.j.hjColors, E.HJ_COLORS); assert.deepEqual(ov.j.hjY, { min: 4, max: 85, def: 12 }); assert.equal(ov.j.journalMax, 420);
   const ok = await post(store, "jobs", { ...HJB, media: { kind: "video", pick: "one", ids: ["hj-clip-one"] }, captionY: 40, font: "band", color: "white" });
   assert.equal(ok.s, 200, ok.text);
-  assert.equal(ok.j.job.group, "journal");
+  assert.equal(ok.j.job.group, "stock");
+  assert.equal(ok.j.job.groupLabel, "Female power (English)");
   const bad = await post(store, "jobs", { ...HJB, media: { kind: "video", pick: "one", ids: ["hj-clip-77"] } });
   assert.equal(bad.s, 400); assert.match(bad.j.error, /isn't on the Mac mini any more/);
   const claim = await worker(store, "poll", { worker: "mac-mini", v: 3, free: true, styles: ["journal"], hjMedia: MEDIA });
@@ -202,10 +207,10 @@ test("recipe: the worker's hj-photo keys are kept (media, font, color, captionY,
   assert.deepEqual(r.media, { id: "hj-clip-one", kind: "video", label: "Made-up walk" });
   assert.deepEqual([r.font, r.color, r.captionY, r.rows, r.size, r.tone, r.caption_by, r.land], ["boldserif", "cream", 22, 3, 54, "sexy", "mac", 12.5]);
   assert.equal(r.hook.text, long, "longer than 160 characters");
-  assert.equal(E.recipeLine(r), "Herself Journal · Video: Made-up walk · Heavy serif");
-  assert.equal(E.recipeLine({ style: "hj-photo" }), "Herself Journal");
+  assert.equal(E.recipeLine(r), "Her photos & videos · Video: Made-up walk · Heavy serif");
+  assert.equal(E.recipeLine({ style: "hj-photo" }), "Her photos & videos");
   assert.equal(E.cleanRecipe({ style: "hj-photo", media: { id: "../x" } }).media, undefined);
-  assert.equal(E.groupOfStyle(r.style), "journal");
+  assert.equal(E.groupOfStyle(r.style), "stock");
 });
 
 test("ideas: the journal family takes requests, answers up to 420 characters and skips", async () => {
@@ -228,9 +233,10 @@ test("sample: made-up pictures (drawn, never real), a journal job and a journal 
   assert.ok(ov.worker.styles.includes("journal"));
   assert.ok(ov.worker.hjMedia.length >= 4 && ov.worker.hjMedia.every((p) => /^hj-/.test(p.id) && p.thumb.startsWith("data:image/svg+xml,")));
   assert.ok(ov.worker.hjMedia.some((p) => p.kind === "video") && ov.worker.hjMedia.some((p) => p.kind === "photo"));
-  assert.ok(ov.jobs.some((j) => j.editStyle === "journal" && j.group === "journal"));
+  assert.ok(ov.jobs.some((j) => j.editStyle === "journal" && j.group === "stock"));
+  assert.ok(!ov.groups.some((g) => g.key === "journal"), "no Herself Journal bank");
   const rev = Sample.sampleReview(NOW).find((x) => x.recipe.style === "hj-photo");
-  assert.deepEqual([rev.genre, rev.group, rev.line], ["femalepower", "journal", "Herself Journal · Photo: Sunset walk · Typewriter"]);
+  assert.deepEqual([rev.genre, rev.group, rev.line], ["femalepower", "stock", "Her photos & videos · Photo: Sunset walk · Typewriter"]);
 });
 
 /* ---------- the page ---------- */
@@ -253,16 +259,46 @@ const OV = (media = MEDIA, styles = ["dialogue", "badgirl", "girlpower", "journa
   worker: { online: true, styles, library: {}, gpPhotos: [], hjMedia: media } });
 const ok = (b, media = MEDIA) => E.validateJob(clone(b), SONGS, { workerStyles: ["journal"], hjMedia: media }).job;
 
-test("page: the chooser has a Herself Journal card; grey (with why) when the Mac can't make it", () => {
+test("page: no Herself Journal card; Female power (English) asks first what the caption goes on: Stock footage (as before) or Her photos & videos (grey with why when the Mac can't)", () => {
   const { P } = page();
-  const html = P.makeHtml(OV(), {});
-  assert.match(html, /data-mkgo="journal"><b>Herself Journal<\/b>/);
-  assert.match(P.makeHtml(OV(MEDIA, ["badgirl"]), {}), /data-mkwhy="group:journal"><b>Herself Journal<\/b><small class="edwhy">The Mac mini can&#39;t make it yet/);
+  const ov = OV();
+  const chooser = P.makeHtml(ov, {});
+  assert.doesNotMatch(chooser, /data-mkgo="journal"|Herself Journal/);
+  assert.match(chooser, /data-mkgo="stock"><b>Female power \(English\)<\/b>/);
+  const mk = { group: "stock", n: 2 };
+  let html = P.makeHtml(ov, mk);
+  assert.match(html, /data-mksec="fpsrc"><fieldset><legend class="edsechead"><span class="edsn">1<\/span><span class="edst">Caption on<\/span>/);
+  assert.match(html, /<label class="edstyle on"><input class="vh" type="radio" name="fpsrc" value="stock" checked><b>Stock footage<\/b>/);
+  assert.match(html, /name="fpsrc" value="her"><b>Her photos &amp; videos<\/b>/);
+  assert.doesNotMatch(html, /data-mksec="hjkind"/, "stock: today's screen");
+  assert.match(html, /black and white stock · English/);
+  assert.equal(P.makeBody(ov, mk).editStyle, "badgirl");
+  assert.equal("media" in P.makeBody(ov, mk), false);
+  P.choose(ov, mk, "fpsrc", "her");
+  html = P.makeHtml(ov, mk);
+  assert.match(html, /data-mksec="hjkind"/);
+  assert.equal(P.makeBody(ov, mk).editStyle, "journal");
+  P.choose(ov, mk, "fpsrc", "stock");
+  assert.equal(P.makeBody(ov, mk).editStyle, "badgirl");
+  /* the Mac can't make journal yet: grey, with why; stock still works */
+  const old = OV(MEDIA, ["badgirl"]);
+  html = P.makeHtml(old, { group: "stock", n: 1, fpSrc: "her" });
+  assert.match(html, /data-mkwhy="fpsrc:her"><b>Her photos &amp; videos<\/b><small class="edwhy">The Mac mini can&#39;t make it yet/);
+  assert.equal(P.makeBody(old, { group: "stock", n: 1, fpSrc: "her" }).editStyle, "badgirl");
+  /* only journal can be made: the group opens on Her photos & videos */
+  const only = OV(MEDIA, ["journal"]);
+  assert.match(P.makeHtml(only, {}), /data-mkgo="stock">/);
+  assert.equal(P.makeBody(only, { group: "stock", n: 1 }).editStyle, "journal");
+  /* Same as last remembers the source (and an old "journal" group from #211 opens here) */
+  assert.equal(P.fromLast(ov, { group: "stock", fpSrc: "her", n: 2 }).fpSrc, "her");
+  assert.equal(P.fromLast(ov, { group: "stock", n: 2 }).fpSrc, "stock");
+  const legacy = P.fromLast(ov, { group: "stock", fpSrc: "her", n: 2 });
+  assert.deepEqual([legacy.group, legacy.fpSrc], ["stock", "her"]);
 });
 
 test("page: the Herself Journal screen: Love You fixed, Photos or videos, Which ones, Caption position (slider + preview), Font, Colour; the default body passes the server", () => {
   const { P } = page();
-  const ov = OV(), mk = { group: "journal", n: 3 };
+  const ov = OV(), mk = { group: "stock", fpSrc: "her", n: 3 };
   const html = P.makeHtml(ov, mk);
   for (const sec of ["n", "captions", "hjkind", "hjwhich", "hjpos", "hjfont", "hjcolor", "model"]) assert.match(html, new RegExp('data-mksec="' + sec + '"'), sec);
   assert.ok(html.indexOf('data-mksec="hjkind"') < html.indexOf('data-mksec="hjwhich"') && html.indexOf('data-mksec="hjwhich"') < html.indexOf('data-mksec="hjpos"') && html.indexOf('data-mksec="hjpos"') < html.indexOf('data-mksec="hjfont"'));
@@ -286,12 +322,12 @@ test("page: the Herself Journal screen: Love You fixed, Photos or videos, Which 
   assert.deepEqual(clone(b), { editStyle: "journal", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, lang: "en", model: "opus5", captions: clone(b.captions),
     media: { kind: "any", pick: "random", ids: [] }, captionY: 12, font: "suggest", color: "auto" });
   assert.deepEqual(ok(b).media, { kind: "any", pick: "random", ids: [] });
-  assert.match(P.makeModel(ov, mk).summary, /Herself Journal · Love You · Random photos and videos/);
+  assert.match(P.makeModel(ov, mk).summary, /Female power \(English\) · Her photos & videos · Love You · Random photos and videos/);
 });
 
 test("page: One (a filmstrip of that kind, ▶ on videos), Rotate between (ticks), the slider, font and colour reach the body and pass the server", () => {
   const { P } = page();
-  const ov = OV(), mk = { group: "journal", n: 2 };
+  const ov = OV(), mk = { group: "stock", fpSrc: "her", n: 2 };
   P.choose(ov, mk, "hjkind", "video");
   P.choose(ov, mk, "hjpick", "one");
   let html = P.makeHtml(ov, mk);
@@ -327,7 +363,7 @@ test("page: One (a filmstrip of that kind, ▶ on videos), Rotate between (ticks
   P.choose(ov, mk, "hjkind", "photo");
   assert.equal(P.makeModel(ov, mk).missing, "Tick 2 or more", "the videos ticked don't count as photos");
   /* Same as last brings it all back */
-  const back = P.fromLast(ov, { group: "journal", n: 2, hj: { kind: "video", pick: "rotate", one: "", set: ["hj-clip-one", "hj-clip-two"], y: 33, font: "band", color: "white" } });
+  const back = P.fromLast(ov, { group: "stock", fpSrc: "her", n: 2, hj: { kind: "video", pick: "rotate", one: "", set: ["hj-clip-one", "hj-clip-two"], y: 33, font: "band", color: "white" } });
   const b2 = P.makeBody(ov, back);
   assert.deepEqual(clone([b2.media, b2.captionY, b2.font, b2.color]), [{ kind: "video", pick: "rotate", ids: ["hj-clip-one", "hj-clip-two"] }, 33, "band", "white"]);
 });
@@ -335,33 +371,38 @@ test("page: One (a filmstrip of that kind, ▶ on videos), Rotate between (ticks
 test("page: no media listed yet says so plainly and still makes (Random); an old Mac with only photos hides Rotate for one", () => {
   const { P } = page();
   let ov = OV([]);
-  const mk = { group: "journal", n: 1, hjPick: "one" };
+  const mk = { group: "stock", fpSrc: "her", n: 1, hjPick: "one" };
   let html = P.makeHtml(ov, mk);
   assert.match(html, /The Mac mini hasn't listed her photos yet/);
   assert.match(html, /Her photo goes here/);
   assert.equal(P.makeModel(ov, mk).missing, "");
   assert.deepEqual(clone(P.makeBody(ov, mk).media), { kind: "any", pick: "random", ids: [] });
   ov = OV([MEDIA[0], MEDIA[2]]);
-  const mk2 = { group: "journal", n: 1, hjKind: "photo" };
+  const mk2 = { group: "stock", fpSrc: "her", n: 1, hjKind: "photo" };
   html = P.makeHtml(ov, mk2);
   assert.doesNotMatch(html, /value="rotate"/, "one photo: no Rotate between");
   assert.doesNotMatch(html, /data-hjv=/, "one photo: no arrows");
   P.choose(ov, mk2, "hjkind", "video"); P.choose(ov, mk2, "hjpick", "one");
   assert.deepEqual(clone(P.makeBody(ov, mk2).media), { kind: "video", pick: "one", ids: ["hj-clip-one"] });
   /* a thumb that isn't a picture is never drawn */
-  html = P.makeHtml(OV([{ ...MEDIA[0], thumb: "javascript:alert(1)" }]), { group: "journal", n: 1, hjPick: "one" });
+  html = P.makeHtml(OV([{ ...MEDIA[0], thumb: "javascript:alert(1)" }]), { group: "stock", fpSrc: "her", n: 1, hjPick: "one" });
   assert.doesNotMatch(html, /javascript:/);
 });
 
-test("page: captions use the journal ideas family, 420 characters; Review files hj-photo under Female power (English) with the Herself Journal tag; Make again keeps the fields", () => {
+test("page: captions follow the source (journal ideas, 420 characters, on her photos; badgirl on stock); Review files hj-photo under Female power (English); Make again keeps the fields", () => {
   const { P } = page();
   const ov = OV();
-  P.makeHtml(ov, { group: "journal", n: 2 });
+  P.makeHtml(ov, { group: "stock", fpSrc: "her", n: 2 });
   assert.equal(P.ideasOf("journal").loaded !== undefined, true);
-  const html = P.makeHtml(ov, { group: "journal", n: 2 });
+  const html = P.makeHtml(ov, { group: "stock", fpSrc: "her", n: 2 });
   assert.doesNotMatch(html, /maxlength="160"/);
+  assert.equal(P.makeModel(ov, { group: "stock", fpSrc: "her", n: 2 }).capGroup, "journal");
+  assert.equal(P.makeModel(ov, { group: "stock", fpSrc: "stock", n: 2 }).capGroup, "stock");
+  P.capsOf("journal").push({ text: "made-up journal line", own: true });
+  assert.deepEqual(clone(P.makeBody(ov, { group: "stock", fpSrc: "her", n: 2 }).captions), ["made-up journal line"]);
+  assert.deepEqual(clone(P.makeBody(ov, { group: "stock", fpSrc: "stock", n: 2 }).captions || []).includes("made-up journal line"), false, "the stock lines are their own");
   assert.equal(P.genreOf({ recipe: { style: "hj-photo" } }), "femalepower");
-  assert.equal(P.groupWord({ recipe: { style: "hj-photo" } }), "Herself Journal");
+  assert.equal(P.groupWord({ recipe: { style: "hj-photo" } }), "Female power (English)");
   const j = { editStyle: "journal", styles: ["hj-photo"], n: 2, lang: "en", model: "opus5", song: "loveyou", mood: "sexy", genre: "femalepower", media: { kind: "photo", pick: "one", ids: ["hj-pic-one"] }, captionY: 30, font: "fp", color: "auto" };
   const again = P.againBody(j);
   assert.deepEqual(clone([again.media, again.captionY, again.font, again.color]), [{ kind: "photo", pick: "one", ids: ["hj-pic-one"] }, 30, "fp", "auto"]);
@@ -395,4 +436,15 @@ test("css: the preview, the TikTok bar, the font looks; 44 px targets; no text u
   const handle = new RegExp(["herself", "journal"].join(""), "i"); /* the account handle, built so it isn't written here either */
   assert.doesNotMatch(css, handle);
   assert.doesNotMatch(js + readFileSync(new URL("../netlify/lib/edits.mjs", import.meta.url), "utf8") + readFileSync(new URL("../netlify/lib/edits-sample.mjs", import.meta.url), "utf8"), handle, "never the account's handle");
+});
+
+test("banks: a page or preset saved with the old \"journal\" family (live a few hours in #211) reads as Female power (English), never refused", async () => {
+  const store = memoryDesk();
+  await store.setJSON(B.PAGES_KEY, [{ id: "pgold00001", family: "journal", styles: ["journal", "stock"], name: "Made-up Old Page", tiktok: "", instagram: "", youtube: "", retired: false }]);
+  const pages = await B.readPages(store);
+  assert.deepEqual([pages[0].family, pages[0].styles], ["stock", ["stock"]]);
+  assert.deepEqual(B.stylesOf({ family: "journal" }), ["stock"]);
+  assert.equal(B.handlesStyle({ styles: ["journal"] }, "stock"), true);
+  const made = await B.savePage(store, NOW, { styles: ["journal"], name: "Made-up New Page" });
+  assert.deepEqual([made.family, made.styles], ["stock", ["stock"]]);
 });

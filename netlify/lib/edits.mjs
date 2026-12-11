@@ -58,7 +58,7 @@ export const STYLES = [
   { key: "gp-line", label: "Female power (Brazil) line", hint: "one Portuguese line over the locked clip" },
   /* 11 Dec 2026 (Luke: "for the herself journal accounts they will use the female power english now"): one Female power
      (English) caption over one of HER own photos or videos (the Mac lists them in its poll's hjMedia). Mac mini only. */
-  { key: "hj-photo", label: "Herself Journal", hint: "one caption over her own photo or video", needsWorker: "journal" },
+  { key: "hj-photo", label: "Her photos & videos", hint: "one Female power (English) caption over her own photo or video", needsWorker: "journal" },
 ];
 export const STYLE_KEYS = STYLES.map((s) => s.key);
 /* 3 Dec 2026 (Luke: "prepare the "make" section for other things, like different styles this is the romantic style, so
@@ -139,7 +139,9 @@ export const EDIT_STYLES = [
      Herself Journal. One Female power (English) caption over one of her own photos or videos. The song and mood rule are
      Female power (English)'s (Sexy only, so Love You), English only. Its own job fields (media, captionY, font, color) are
      checked in hjFieldsOf below; Make shows them on the Herself Journal screen. */
-  { key: "journal", label: "Herself Journal · her photos & videos", short: "Herself Journal", genres: ["femalepower"], moods: ["sexy"],
+  /* 11 Dec 2026 (later, Luke: "female power and herself journal are mixed same thing … just needs options in make"): no
+     group of its own any more. Make offers it inside Female power (English) as "Her photos & videos" (ES_GROUP: stock). */
+  { key: "journal", label: "Female power (English) · her photos & videos", short: "Her photos & videos", genres: ["femalepower"], moods: ["sexy"],
     styles: ["hj-photo"], options: [], seconds: 8, lang: "en", needsWorker: "journal", hint: "one Female power (English) caption on her own photos or videos" },
 ];
 /* ---------- Make rework (7 Dec 2026, Luke: "I want to do away with the need for us to categorise things, things
@@ -153,7 +155,6 @@ export const GROUPS = [
   { key: "movie", label: "Movie edits", hint: "film scenes cut to the song" },
   { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
   { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" },
-  { key: "journal", label: "Herself Journal", hint: "one Female power (English) caption on her own photos or videos" }, /* 11 Dec 2026 */
 ];
 export const groupLabel = (k) => (GROUPS.find((g) => g.key === k) || { label: "" }).label;
 /* the group of a renderer style ("" when it can't be told: an old vibe-* edit) */
@@ -161,11 +162,11 @@ export function groupOfStyle(style) {
   const s = String(style || "");
   if (s === "stock-badgirl") return "stock";
   if (s === "gp-line") return "lines";
-  if (s === HJ) return "journal";
+  if (s === HJ) return "stock"; /* 11 Dec 2026 (Luke: "female power and herself journal are mixed same thing"): Female power (English) */
   if (/^movie-/.test(s)) return "movie";
   return "";
 }
-const ES_GROUP = { dialogue: "movie", lyric: "movie", flow: "movie", badgirl: "stock", girlpower: "lines", journal: "journal" };
+const ES_GROUP = { dialogue: "movie", lyric: "movie", flow: "movie", badgirl: "stock", girlpower: "lines", journal: "stock" }; /* 11 Dec 2026: Herself Journal files under Female power (English) */
 /* the group of a job: its edit style, else its first renderer style */
 export function groupOfJob(j) {
   if (!j || typeof j !== "object") return "";
@@ -479,7 +480,7 @@ export function validateJob(body, songs, opts = {}) {
   const b = body && typeof body === "object" ? body : {};
   /* 6 Dec 2026: Girl Power (BR) has no song and no mood: its own short path */
   /* 11 Dec 2026: Herself Journal's own fields are refused anywhere else */
-  if (b.editStyle !== "journal") { const f = HJ_FIELDS.find((k) => has(b[k])); if (f) fail((f === "captionY" ? "Caption position" : f === "media" ? "Photos or videos" : f === "font" ? "Font" : "Colour") + " is for Herself Journal only."); }
+  if (b.editStyle !== "journal") { const f = HJ_FIELDS.find((k) => has(b[k])); if (f) fail((f === "captionY" ? "Caption position" : f === "media" ? "Photos or videos" : f === "font" ? "Font" : "Colour") + " is for Female power (English) on her photos and videos only."); }
   const ns = noSongStyle(b.editStyle);
   if (ns) return { job: noSongJob(b, ns, opts) };
   if (has(b.photo)) fail("A photo is for Female power (Brazil) only."); /* 7 Dec 2026 */
@@ -636,7 +637,7 @@ function newJob(b, song, allowed, opts) {
   if (vibe) job.vibe = vibe.key;
   /* 7 Dec 2026: Bad girl's captions (Luke's lines, slot i = edit i); any other style refuses them */
   const caps = cleanCaptions(b.captions, n, es.key === "journal" ? JOURNAL_MAX : CAPTION_MAX);
-  if (caps && es.key !== "badgirl" && es.key !== "journal") fail("Captions are for Female power (English), Female power (Brazil) and Herself Journal only.");
+  if (caps && es.key !== "badgirl" && es.key !== "journal") fail("Captions are for Female power (English) and Female power (Brazil) only.");
   if (caps) job.captions = caps;
   /* 11 Dec 2026: Herself Journal's photo or video, caption height, font and colour */
   if (es.key === "journal") Object.assign(job, hjFieldsOf(b, opts));
@@ -1328,7 +1329,7 @@ export function recipeLine(r) {
   /* 6 Dec 2026: the line itself shows under it. 7 Dec 2026: + which photo it was made on (Original, Photo 2...) */
   if (r.style === GP) return ["Female power (Brazil) · Portuguese line", typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? (r.photo === "base" ? "Original photo" : gpPhotoWords(r.photo, r.photo_label)) : ""].filter(Boolean).join(" · ");
   /* 11 Dec 2026: Herself Journal · the photo or video · the font */
-  if (r.style === HJ) return ["Herself Journal", r.media && r.media.label ? (r.media.kind === "video" ? "Video: " : "Photo: ") + r.media.label : "", hjFontLabel(r.font)].filter(Boolean).join(" · ");
+  if (r.style === HJ) return ["Her photos & videos", r.media && r.media.label ? (r.media.kind === "video" ? "Video: " : "Photo: ") + r.media.label : "", hjFontLabel(r.font)].filter(Boolean).join(" · ");
   if (r.style === FLOW) {   /* 6 Dec 2026: film · mood · Flow edit (and its look) */
     const look = { centre: "centred words", kinetic: "kinetic words", trailer: "title card" }[r.look] || "";
     return [filmWords(r.film), toneLabel(r.tone), (r.frame === "tall" ? "Flow edit 9:16" : "Flow edit") + (look ? " (" + look + ")" : "")].filter(Boolean).join(" · ");
