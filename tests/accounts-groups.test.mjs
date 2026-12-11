@@ -91,7 +91,8 @@ test("stylesOf: an old page reads as its family; styles win when stored; unknown
   assert.equal(B.handlesStyle(GROUP3, "stock"), true);
   /* 11 Dec 2026 (her photos & videos lock; intended change): pageOut also says herPhotos (false unless Luke ticked it) */
   /* 11 Dec 2026 (the niche lock; intended change): and locked, the types this niche is locked to ([] until Luke locks one) */
-  assert.deepEqual(B.pageOut(FAN), { id: FAN.id, family: "movie", styles: ["movie"], herPhotos: false, locked: [], name: FAN.name, tiktok: "example_page", instagram: "example_page", youtube: "", warming: [], runBy: "Luke", freq: {}, access: { tiktok: { state: "waiting" }, instagram: { state: "waiting" }, youtube: { state: "none" } } });
+  /* 11 Dec 2026 (library-pick-lock, "Not set yet"; intended change): and notSet (false unless the niche posts nothing yet) */
+  assert.deepEqual(B.pageOut(FAN), { id: FAN.id, family: "movie", styles: ["movie"], notSet: false, herPhotos: false, locked: [], name: FAN.name, tiktok: "example_page", instagram: "example_page", youtube: "", warming: [], runBy: "Luke", freq: {}, access: { tiktok: { state: "waiting" }, instagram: { state: "waiting" }, youtube: { state: "none" } } });
   const read = B.pageRead(FAN);
   assert.deepEqual([read.styles, read.youtube, read.retired], [["movie"], "", false], "every stored field, read the new way");
   assert.equal(FAN.styles, undefined, "nothing is written onto the stored record");
@@ -104,7 +105,11 @@ test("savePage: a group with styles and a YouTube handle; family = its first sty
   const ed = await B.savePage(s, NOW + 1, { id: g.id, styles: ["lines"] });
   assert.deepEqual([ed.family, ed.styles], ["lines", ["lines"]]);
   await assert.rejects(B.savePage(s, NOW + 2, { id: g.id, family: "movie" }), /stays in its family/, "an old cached page sending only family still can't move it");
-  await assert.rejects(B.savePage(s, NOW + 2, { id: g.id, styles: [] }), /Pick at least one style it handles\.$/);
+  /* 11 Dec 2026 (library-pick-lock; intended change): no styles is no longer refused: it is "Not set yet" (posts nothing) */
+  const none = await B.savePage(s, NOW + 2, { id: g.id, styles: [] });
+  assert.deepEqual([none.notSet, B.stylesOf(none), none.family], [true, [], "lines"]);
+  const back = await B.savePage(s, NOW + 2, { id: g.id, styles: ["lines"] });
+  assert.deepEqual([back.notSet, B.stylesOf(back)], [undefined, ["lines"]]);
   await assert.rejects(B.savePage(s, NOW + 2, { name: "Other Group", styles: ["nope"] }), /Styles: /);
   await assert.rejects(B.savePage(s, NOW + 2, { name: "Other Group", family: "movie", tiktok: "bad-hyphen" }), /TikTok handle: letters, digits, dots and underscores/);
   await assert.rejects(B.savePage(s, NOW + 2, { name: "Other Group", family: "movie", youtube: "example-group" }), /@example-group on YouTube is already Sample Group\.$/);

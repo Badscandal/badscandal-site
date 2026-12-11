@@ -92,6 +92,9 @@ function page() {
 
 test("page: the Library's choice, the niche's name and the account rows say the current handle", () => {
   const { H, st } = page();
+  /* 11 Dec 2026 (library-pick-lock): Luke's login now sees the account pick first on a Female power (English) card until
+     that type is set up; "Not now" (pickSkip) gives the plain card this test checks */
+  st.pickSkip = { stock: 1 };
   const shown = { ...B.pageOut(PAGE), shown: { tiktok: "made_up_new", instagram: "made_up_gram", youtube: "made-up-tube" } };
   st.posts = { items: [], banks: [], groups: [], pages: [shown, B.pageOut(OTHER)], taken: [] };
   const h = H.postActs({ id: STOCK.name, group: "stock", family: "stock", fileName: "a.mp4", size: 10, readyAt: NOW });

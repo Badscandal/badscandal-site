@@ -22,6 +22,10 @@
                                        page.locked = the types this niche is locked to. A type locked to one or more
                                        niches only goes to them (take 409 code "locked"; the Library, Review's channel
                                        lock and Laura's lists follow). Locking needs a TikTok and an Instagram there.
+     POST /api/edits/pages/pick        (11 Dec 2026) { type, hers, accounts: [ids] } Luke's own login (owner) only: the
+                                       Library card's pick for a type with nowhere to go. One TikTok + one Instagram
+                                       (+ a YouTube) of ONE niche (else 409 code "span", with suggest: [niche ids]);
+                                       that niche then posts the type (hers: page.herPhotos too). The card asks to lock next.
      POST /api/edits/pages/herphotos   (11 Dec 2026) { id, on } Luke's own login (owner) only: page.herPhotos = "Gets her
                                        photos & videos" (Accounts › the niche). Only such a niche may take, schedule or be
                                        given HER edits (style hj-photo, or an upload filed as Female power (English) · her
@@ -269,6 +273,8 @@ async function route(req, ctx) {
       /* 10 Dec 2026: accounts Luke set up on a farm phone, sent once by farm-link (accounts.mjs addFromFarm) */
       const newAccounts = body && Array.isArray(body.newAccounts) && body.newAccounts.length ? await AC.addFromFarm(store(), now, body.newAccounts) : null;
       const out = await F.sync(store(), body, now);
+      /* 11 Dec 2026: once, the farm's warming-only niches become "Not set yet" (accounts.mjs notSetOnce); never fails the sync */
+      await AC.notSetOnce(store(), now).catch(() => console.log("notset fix: couldn't run, tries again at the next sync"));
       return json(200, newAccounts ? { ...out, newAccounts } : out);
     }
     if (sub === "farm/shot") {
@@ -561,6 +567,13 @@ async function route(req, ctx) {
   if (sub === "pages/lock" && req.method === "POST") {
     if (!me.owner) throw new E.EditsError("Only Luke can lock or unlock accounts.", 403, "owner_only");
     return json(200, { ok: true, page: B.pageOut(await B.setLock(store(), now, await readBody(req))) });
+  }
+  /* 11 Dec 2026 (Luke: "there should be the options to select accounts there in the library"): the Library card's
+     accounts for a type with nowhere to go; Luke's own login only */
+  if (sub === "pages/pick" && req.method === "POST") {
+    if (!me.owner) throw new E.EditsError("Only Luke can pick the accounts for a kind of video.", 403, "owner_only");
+    const r = await B.pickAccounts(store(), now, await readBody(req));
+    return json(200, { ok: true, changed: r.changed, page: B.pageOut(r.page) });
   }
   if (sub === "pages/herphotos" && req.method === "POST") {
     if (!me.owner) throw new E.EditsError("Only Luke can change who gets her photos & videos.", 403, "owner_only");

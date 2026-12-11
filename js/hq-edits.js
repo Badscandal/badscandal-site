@@ -1678,7 +1678,10 @@
   function bankItems(p, id) { return ((p && p.items) || []).filter(function (it) { return !gone(it.id) && bankKey(it) === id; }); }
   /* the account groups an edit may go to: live groups that handle its style (7 Dec 2026, Accounts: a group may handle
      several; a page from before, with no styles, handles its own family) */
-  function stylesOfPg(pg) { return pg && Array.isArray(pg.styles) && pg.styles.length ? pg.styles : pg && pg.family ? [pg.family] : []; }
+  /* 11 Dec 2026 (Luke: "the niche is not set for those new phones ... set it that those are not set yet"): a niche
+     "Not set yet" (pg.notSet) posts nothing: it is never offered content, never asked to lock; it just warms up */
+  var NOTSET_WORD = "Not set yet: just warming up";
+  function stylesOfPg(pg) { if (pg && pg.notSet) return []; return pg && Array.isArray(pg.styles) && pg.styles.length ? pg.styles : pg && pg.family ? [pg.family] : []; }
   /* 11 Dec 2026 (Luke: "Herself Journal only"): HER edits (it.hers) go only to groups with Gets her photos & videos */
   function mayGet(pg, it) { return !(it && it.hers) || !!(pg && pg.herPhotos); }
   /* 11 Dec 2026 (the niche lock, netlify/lib/banks.mjs mayTake): a type locked to niches is offered only to them */
@@ -1829,7 +1832,15 @@
     /* Accounts v2: the choice is the accounts themselves ("@a (TikTok) · @b (Instagram) · @c (YouTube)": the ones that
        post the same videos), never a group's name. With a phone behind them the one button is Schedule; downloading it
        to post by hand stays as a quiet second way. With no phone, Take it and download is the button, as before. */
-    var pages = pagesForItem(state.posts, it), h = "";
+    var pages = pagesForItem(state.posts, it);
+    /* 11 Dec 2026 (Luke: "there should be the options to select accounts there in the library and once we do it asks us
+       to lock"): Luke picks the accounts right here, then the card asks to lock */
+    var pk = pickStep(it, pages);
+    if (pk.html && !pk.below) return pk.html;
+    return (pk.html || "") + postActsPlain(it, pages);
+  }
+  function postActsPlain(it, pages) {
+    var id = esc(it.id), h = "";
     if (!pages.length && it.hers) return '<p class="edq edhersnone">' + esc(HERS_NONE) + '</p><button type="button" class="copybtn edwide" data-farea="farm">Open Accounts</button>';
     if (!pages.length) return '<p class="edq">No account posts ' + esc(familyWord(it.family)) + ' yet.</p><button type="button" class="copybtn edwide" data-farea="farm" data-acaddnew="1">Add an account for ' + esc(familyWord(it.family)) + " first</button>";
     /* Accounts v3: with a phone behind them the choice is the accounts themselves, each with its own tick */
@@ -1849,6 +1860,84 @@
     if (wn) h += '<p class="ednote edsmall edwarmnote">' + esc(wn) + "</p>";
     return h + '<div class="edacts one"><button type="button" class="edok" data-ptake="' + id + '"' + (busy ? " disabled" : "") + ">" + (busy ? "Taking…" : "Take it and download") + "</button></div>" +
       (pg ? '<p class="dmeta edsmall edbyhandwhy">No phone runs these accounts yet: download it and post it yourself.</p>' : "");
+  }
+  /* ---- 11 Dec 2026: the Library card's own account pick, then the lock (Luke: "theres two new videos in female power
+     english and i just see open accounts there should be the options to select accounts there in the library and once
+     we do it asks us to lock and then everything is organised automatically once we choose the correct instagram and
+     tiktok"; and "female powerenglish and her photos are all part of herself journal just two differnt styles").
+     Shown to Luke's login when the card's type has nowhere to go, and on a Female power (English) card (either style)
+     until one niche gets her photos & videos AND has Female power (English) locked to it. One TikTok and one
+     Instagram (a YouTube if he likes) of ONE niche: POST pages/pick, then "Lock ... to @x (Instagram) and @y (TikTok)?"
+     right on the card (POST pages/lock). The niches that would stop getting the type are named before he says yes. */
+  function typeOf(it) { return it.hers ? "stock" : it.family || bankKey(it); }
+  function fpDone(pages) { return (pages || []).some(function (x) { return x && !x.retired && x.herPhotos === true && lockedOf(x).indexOf("stock") >= 0; }); }
+  function pickRows() {
+    var p = state.posts, pages = (p && p.pages) || [];
+    return accountRows(pages, state.farm && !state.farm.error ? state.farm : null, null, []).filter(function (r) { return !!r.set && !r.tracked && AV_PL.some(function (x) { return x[0] === r.platform; }); });
+  }
+  function pickWord(type) { return type === "stock" ? famWord("stock") + ", stock and her photos," : famWord(type); }
+  function pickStep(it, pages) {
+    var m = me(), type = typeOf(it), all = (state.posts && state.posts.pages) || [];
+    if (!m || !m.owner || type === "unsorted") return {};
+    state.pick = state.pick || {}; state.pickAsk = state.pickAsk || {}; state.pickSkip = state.pickSkip || {};
+    var askId = state.pickAsk[type], askPg = askId ? all.filter(function (x) { return x.id === askId && !x.retired; })[0] : null;
+    if (askPg && lockedOf(askPg).indexOf(type) < 0) return { html: pickAskHtml(askPg, type, all), below: true };
+    if (state.pickSkip[type]) return {};
+    if (pages.length && !(type === "stock" && !fpDone(all))) return {};
+    return { html: pickHtml(it, type, all, pages), below: false };
+  }
+  function pickAskHtml(pg, type, all) {
+    var k = pg.id + "|" + type, busy = state.fBusy === "aclock";
+    var who = ["instagram", "tiktok", "youtube"].filter(function (pl) { return pg[pl]; }).map(function (pl) { return "@" + hOf(pg, pl) + " (" + AV_WORD[pl] + ")"; });
+    var lose = all.filter(function (x) { return x && !x.retired && x.id !== pg.id && stylesOfPg(x).indexOf(type) >= 0; });
+    return '<div class="ednote aclock edpick" role="group" aria-label="' + esc("Lock " + famWord(type)) + '"><p class="edq">Lock ' + esc(pickWord(type)) + " to " + esc(who.join(" and ")) + "?</p>" +
+      '<p class="dmeta edsmall">' + esc(type === "stock" ? "Both styles then only ever go to these accounts, and Laura posts them on this niche's YouTube." : famWord(type) + " then only ever goes to these accounts, and Laura posts it on this niche's YouTube.") + "</p>" +
+      (lose.length ? '<ul class="edsmall edpicklose">' + lose.map(function (x) { return "<li>" + esc(nicheName(x, all)) + " will stop getting " + esc(famWord(type)) + ".</li>"; }).join("") + "</ul>" : "") +
+      '<div class="edacts"><button type="button" class="edok" data-aclock="' + esc(k) + '|on"' + (busy ? " disabled" : "") + ">Yes, lock it</button>" +
+      '<button type="button" class="copybtn" data-pknot="' + esc(type) + '">Not now</button></div></div>';
+  }
+  function pickHtml(it, type, all, pages) {
+    var id = esc(it.id), cur = state.pick[it.id] || { ids: [] }, rows = pickRows(), busy = state.fBusy === "pkgo";
+    var h = '<div class="edpick" role="group" aria-label="Pick the accounts"><p class="edq">' + esc(type === "stock" ? "Which accounts get " + famWord("stock") + " (stock and her photos)?" : "Which accounts post " + famWord(type) + "?") + "</p>" +
+      '<p class="dmeta edsmall">Tick one Instagram and one TikTok from the same niche (a YouTube too if you like).</p>';
+    if (!rows.length) return h + '<p class="dmeta">No accounts on HQ yet.</p><button type="button" class="copybtn edwide" data-farea="farm" data-acaddnew="1">Add an account first</button></div>';
+    var sets = [];
+    rows.forEach(function (r) { if (sets.indexOf(r.set) < 0) sets.push(r.set); });
+    sets.forEach(function (sid) {
+      var pg = all.filter(function (x) { return x.id === sid; })[0];
+      h += '<div class="edpickset"><p class="dmeta edsmall"><b>' + esc(pg ? nicheName(pg, all) : "") + '</b></p><div class="actick">' + rows.filter(function (r) { return r.set === sid; }).map(function (r) {
+        var yes = cur.ids.indexOf(r.id) >= 0;
+        return '<label class="actk' + (yes ? " on" : "") + '"><input type="checkbox" data-pkpick="' + id + "|" + esc(r.id) + '"' + (yes ? " checked" : "") + (busy ? " disabled" : "") + "><span>" + appTag(r) + "<b>@" + esc(r.handle) + "</b></span></label>";
+      }).join("") + "</div></div>";
+    });
+    if (cur.err) h += '<p class="ednote edbad" role="alert">' + esc(cur.err) + "</p>";
+    (cur.suggest || []).forEach(function (sid) {
+      var pg = all.filter(function (x) { return x.id === sid; })[0];
+      if (pg) h += '<button type="button" class="copybtn edwide" data-pkuse="' + id + "|" + esc(sid) + '">Use ' + esc(setLine(pg)) + "</button>";
+    });
+    var plOf = function (x) { return String(x).split(":")[0]; }, ok = cur.ids.some(function (x) { return plOf(x) === "tiktok"; }) && cur.ids.some(function (x) { return plOf(x) === "instagram"; });
+    h += '<div class="edacts"><button type="button" class="edok" data-pkgo="' + id + '"' + (ok && !busy ? "" : " disabled") + ">" + (busy ? "Saving…" : "Use these accounts") + "</button>" +
+      (pages.length ? '<button type="button" class="copybtn" data-pknot="' + esc(type) + '">Not now</button>' : "") + "</div></div>";
+    return h;
+  }
+  function pickTick(itId, accId) {
+    state.pick = state.pick || {};
+    var cur = (state.pick[itId] = state.pick[itId] || { ids: [] }), pl = String(accId).split(":")[0];
+    cur.err = ""; cur.suggest = [];
+    if (cur.ids.indexOf(accId) >= 0) cur.ids = cur.ids.filter(function (x) { return x !== accId; });
+    else cur.ids = cur.ids.filter(function (x) { return String(x).split(":")[0] !== pl; }).concat(accId);
+  }
+  function pickSend(it) {
+    state.pick = state.pick || {}; state.pickAsk = state.pickAsk || {};
+    var cur = (state.pick[it.id] = state.pick[it.id] || { ids: [] }), type = typeOf(it);
+    if (sample()) { cur.err = "Sample: nothing is saved."; drawMain(); return; }
+    state.fBusy = "pkgo"; drawMain();
+    post("pages/pick", { type: type, hers: !!it.hers, accounts: cur.ids }).then(function (res) {
+      state.fBusy = "";
+      if (!(res && res.s === 200 && res.j && res.j.ok)) { cur.err = (res && res.j && res.j.error) || "Couldn't save that. Try again."; cur.suggest = (res && res.j && res.j.suggest) || []; drawMain(); return; }
+      delete state.pick[it.id]; state.pickAsk[type] = res.j.page.id;
+      asking["posts"] = null; loadPosts(); drawMain();
+    }, function () { state.fBusy = ""; cur.err = "No connection. Try again."; drawMain(); });
   }
   /* ---- Accounts v3 (8 Dec 2026): one press schedules a video to the accounts ticked (Pamba ticks accounts too) ----
      The accounts offered are the ones a phone can post to now and that post this kind of video. The rules of the farm
@@ -3115,7 +3204,7 @@
   function accRowHtml(r, inNiche) {
     var id = esc(r.id), posts = r.styles.map(famWord).filter(Boolean).join(", ");
     /* inside a niche the heading already says what it posts and which accounts share its videos */
-    var meta = inNiche === true ? "" : (posts ? "Posts " + posts : r.tracked ? "" : "What it posts isn't set yet") + (r.sameAs.length ? (posts || !r.tracked ? " · " : "") + "same videos as " + mateWords(r.sameAs) : "");
+    var meta = inNiche === true ? "" : (posts ? "Posts " + posts : r.page && r.page.notSet ? NOTSET_WORD : r.tracked ? "" : "What it posts isn't set yet") + (r.sameAs.length ? (posts || !r.tracked ? " · " : "") + "same videos as " + mateWords(r.sameAs) : "");
     return '<article class="acrow t-' + r.tone + '"><button type="button" class="acmain" data-fmacc="' + id + '" aria-label="Manage @' + esc(r.handle) + " on " + esc(r.app) + '">' +
       '<span class="acname">' + appTag(r) + "<b>@" + esc(r.handle) + "</b></span>" +
       '<span class="acstat"><span class="fmpill s-' + r.tone + '">' + esc(r.pill) + "</span></span>" +
@@ -3189,7 +3278,7 @@
      Laura. A niche is one stored record; it is named by what it posts (the record's own name is never shown), with its
      first handle added when two niches post the same. A missing app is an amber line with a button into + Add account. */
   var MISS_WORD = { tiktok: "add the TikTok account", instagram: "add the Instagram account", youtube: "add the YouTube channel" };
-  function postsWord(p) { return stylesOfPg(p).map(famWord).filter(Boolean).join(", ") || "What it posts isn't set"; }
+  function postsWord(p) { if (p && p.notSet) return NOTSET_WORD; return stylesOfPg(p).map(famWord).filter(Boolean).join(", ") || "What it posts isn't set"; }
   function nicheName(p, pages) {
     var w = postsWord(p), twin = (pages || []).some(function (o) { return o && !o.retired && o.id !== p.id && AV_PL.some(function (x) { return o[x[0]]; }) && postsWord(o) === w; });
     var first = AV_PL.filter(function (x) { return p[x[0]]; })[0];
@@ -3276,7 +3365,7 @@
   }
   function accVideosHtml(r) {
     var posts = r.styles.map(famWord).filter(Boolean).join(", ");
-    return '<section class="wscard"><h2 class="t-lbl">Videos</h2><p>' + (posts ? "Posts <b>" + esc(posts) + "</b>" : "What it posts isn't set yet") + (r.sameAs.length ? " · the same videos as " + esc(mateWords(r.sameAs)) : " · its own videos") + ".</p>" +
+    return '<section class="wscard"><h2 class="t-lbl">Videos</h2><p>' + (posts ? "Posts <b>" + esc(posts) + "</b>" : r.page && r.page.notSet ? esc(NOTSET_WORD) : "What it posts isn't set yet") + (r.sameAs.length ? " · the same videos as " + esc(mateWords(r.sameAs)) : " · its own videos") + ".</p>" +
       '<div class="edacts"><button type="button" class="copybtn" data-actab="settings">Change</button></div></section>';
   }
   function accOverviewHtml(r, d) {
@@ -3318,7 +3407,9 @@
     if (r.tracked) return "";
     var ch = sameChoices(r.platform, r.set), cur = r.sameAs.length ? r.sameAs[0].id : "", dr = state.acSet && state.acSet.id === r.id ? state.acSet : {};
     var same = dr.sameAs != null ? dr.sameAs : cur, posts = dr.posts || r.styles;
-    var h = '<form class="wscard acset" data-acsetform="' + esc(r.id) + '" novalidate aria-label="Videos"><h2 class="t-lbl">Videos</h2><p class="fmfldl">What it posts</p>' + famChecks("data-acsetpost", posts, false);
+    var h = '<form class="wscard acset" data-acsetform="' + esc(r.id) + '" novalidate aria-label="Videos"><h2 class="t-lbl">Videos</h2><p class="fmfldl">What it posts</p>' + famChecks("data-acsetpost", posts, false) +
+      /* 11 Dec 2026: "Not set yet": the niche posts nothing (it just warms up) until Luke ticks what it posts */
+      '<label class="fmswitch"><input type="checkbox" data-acsetnone="1"' + ((dr.none != null ? dr.none : r.page && r.page.notSet) ? " checked" : "") + '> <span><b>Not set yet</b> <small class="dmeta">just warming up: it gets no videos until you tick what it posts</small></span></label>';
     if (r.sameAs.length) h += '<p class="dmeta edsmall">' + esc(mateWords(r.sameAs)) + (r.sameAs.length === 1 ? " posts" : " post") + " the same videos, so this changes there too.</p>";
     h += '<label class="fmfld">Posts the same videos as<select data-acset="sameAs"><option value=""' + (same === "" ? " selected" : "") + ">Nobody: it gets its own videos</option>" +
       (r.sameAs.length ? '<option value="' + esc(cur) + '"' + (same === cur ? " selected" : "") + ">" + esc(mateWords(r.sameAs)) + "</option>" : "") +
@@ -5325,12 +5416,14 @@
   function readSetForm(form) {
     var q = function (sel) { return form.querySelector(sel); }, posts = [];
     [].forEach.call(form.querySelectorAll("[data-acsetpost]"), function (c) { if (c.checked) posts.push(c.getAttribute("data-acsetpost")); });
+    var none = q("[data-acsetnone]"), isNone = !!(none && none.checked);
+    if (isNone) posts = [];
     var same = q('[data-acset="sameAs"]'), per = null, nr = q('[data-acset="notReady"]'); /* 8 Dec 2026: no Videos a day box */
     var rb = q('[data-acset="runBy"]');
-    return { id: form.getAttribute("data-acsetform"), posts: posts, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null, runBy: rb ? String(rb.value || "").replace(/\s+/g, " ").trim() : undefined };   /* no box (8 Dec 2026): left out, the saved name stays */
+    return { id: form.getAttribute("data-acsetform"), posts: posts, none: isNone, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null, runBy: rb ? String(rb.value || "").replace(/\s+/g, " ").trim() : undefined };   /* no box (8 Dec 2026): left out, the saved name stays */
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-acher],[data-aclock],[data-aclockno],[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
+    var t = ev.target.closest && ev.target.closest("[data-pknot],[data-pkpick],[data-pkuse],[data-pkgo],[data-acher],[data-aclock],[data-aclockno],[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
     /* Home's lines land on the right tab (the area or the account was opened by the handlers above) */
@@ -5385,6 +5478,14 @@
     if (t.hasAttribute("data-acaddx")) { state.addAcc = null; farmPatch(); return; }
     if (t.hasAttribute("data-acaddpl")) { if (state.addAcc) { state.addAcc.platform = g("data-acaddpl"); state.addAcc.sameAs = ""; state.addAcc.forSet = ""; state.addAcc.err = ""; } farmPatch(); return; }
     if (t.hasAttribute("data-alpl")) { state.alTab = g("data-alpl"); farmPatch(); return; }
+    if (t.hasAttribute("data-pknot")) { (state.pickSkip = state.pickSkip || {})[g("data-pknot")] = 1; if (state.pickAsk) delete state.pickAsk[g("data-pknot")]; drawMain(); return; }
+    if (t.hasAttribute("data-pkpick")) { var pv = g("data-pkpick").split("|"); pickTick(pv[0], pv.slice(1).join("|")); drawMain(); return; }
+    if (t.hasAttribute("data-pkuse")) {
+      var uv = g("data-pkuse").split("|"), upg = ((state.posts && state.posts.pages) || []).filter(function (x) { return x.id === uv[1]; })[0];
+      if (upg) (state.pick = state.pick || {})[uv[0]] = { ids: ["tiktok", "instagram"].filter(function (pl) { return upg[pl]; }).map(function (pl) { return aid(pl, upg[pl]); }) };
+      drawMain(); return;
+    }
+    if (t.hasAttribute("data-pkgo")) { var git = ((state.posts && state.posts.items) || []).filter(function (x) { return x.id === g("data-pkgo"); })[0]; if (git) pickSend(git); return; }
     if (t.hasAttribute("data-aclockno")) { (state.lockNo = state.lockNo || {})[g("data-aclockno")] = 1; if (state.sub === "post") drawMain(); else farmPatch(); return; }
     if (t.hasAttribute("data-aclock")) {
       var lv = g("data-aclock").split("|"), lon = lv[2] === "on";
@@ -5537,7 +5638,7 @@
       ev.preventDefault();
       var v = readSetForm(f), r = accRow(v.id);
       if (!r) return;
-      if (!v.posts.length) { state.fErr = { id: "acset", text: "Tick what it posts." }; state.acSet = v; farmPatch(); return; }
+      if (!v.posts.length && !v.none) { state.fErr = { id: "acset", text: "Tick what it posts, or Not set yet." }; state.acSet = v; farmPatch(); return; }
       /* joining other accounts' videos: it posts what they post, so its own ticks aren't sent */
       var cur = r.sameAs.length ? r.sameAs[0].id : "", b = { id: v.id };
       if (v.sameAs !== cur) b.sameAs = v.sameAs;
@@ -5580,7 +5681,7 @@
     phonesHtml: phonesHtml, farmBodyHtml: farmBodyHtml, schedRowHtml: schedRowHtml, accountPageHtml: accountPageHtml, autoBtn: autoBtn,
     /* 8 Dec 2026 (Accounts v2), for tests/hq-accounts-v2-page.test.mjs */
     /* 8 Dec 2026 (Accounts v3), for tests/hq-accounts-v3-page.test.mjs */
-    schedAccounts: schedAccounts, paceOf: paceOf, paceWords: paceWords, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, herRowHtml: herRowHtml, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
+    schedAccounts: schedAccounts, paceOf: paceOf, paceWords: paceWords, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, herRowHtml: herRowHtml, pickStep: pickStep, pickHtml: pickHtml, pickAskHtml: pickAskHtml, pickTick: pickTick, pickSend: pickSend, fpDone: fpDone, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
     inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
     accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phoneLogHtml: phoneLogHtml, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
