@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 13 Dec 2026 · Calendar and precision editing
+
+The agenda prioritises posts and keeps phone tasks one tap away. A device filter and linked destinations show where an edit is booked. The manual editor gains beat markers, one-step rhythm trims, animated framing, drag controls and sample-aligned AAC output. Interrupted uploads keep verified pieces when the category changes.
+
 ## 13 Dec 2026 · Creative suite
 
 Content → Make now includes a timeline editor, the automated maker and a tools panel. Calendar starts on a week with a daily agenda. Phone capacity shows two planning slots per app without changing assignments. The Codex choice requires a current compatible Mac heartbeat. Confirmed edits go to Ready and stay unscheduled. Timing and style guidance is opt-in.

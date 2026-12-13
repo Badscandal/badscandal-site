@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 13 Dec 2026 · Calendar and precision editing
+
+Start in Content → Make → Open editor. Import media, use Audio → Find beats or M to mark music, then check the proposed duration before trimming. Changes can be undone. Shot check samples one frame per clip. Render in Chrome on the Mac and use the optional reference preview before confirming. In Schedule, use the daily Posts, Tasks and All choices. Open a row to see the other destinations booked for that exact file. A phone card links to its own schedule. No account or booking changes are made by these views.
+
 ## 13 Dec 2026 · Creative suite
 
 Use Content → Make for local editing. Save draft keeps one project in that browser for the signed-in user. Render and check an MP4 before confirming to Ready. Edit a copy is available on eligible original uploads. Review, scheduling and publishing are separate. A confirmed optional reference stores numeric and preset choices only, capped at twenty per category. Workers receive a summary when claiming future edits.

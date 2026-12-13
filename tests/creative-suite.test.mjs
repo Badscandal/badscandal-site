@@ -7,7 +7,7 @@ import * as P from "../netlify/lib/posts.mjs";
 import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
 
 const win = {};
-for (const name of ["hq-mp4","hq-cut"]) vm.runInNewContext(readFileSync(new URL("../js/"+name+".js",import.meta.url),"utf8"), {window:win, Blob});
+for (const name of ["hq-mp4","hq-cut"]) vm.runInNewContext(readFileSync(new URL("../js/"+name+".js",import.meta.url),"utf8"), {window:win, Blob,structuredClone});
 const C = win.HQCut;
 const project = () => ({ratio:"9:16",music:3,gain:70,title:"never include",
   clips:[{id:1,in:1,out:7,speed:2,text:"quiet",from:.5,until:2.5,look:"Cinema",fade:"Fade"},
@@ -92,4 +92,66 @@ test("Container rounding does not add a duplicate last frame",()=>{
   assert.equal(C.framesFor(1103/30),1103);
   assert.equal(C.framesFor(36.78),1104);
   assert.equal(C.framesFor(180),5400);
+});
+test("Accent suggestions stay anchored to the audio and ignore silence",()=>{
+  const data = new Float32Array(48000*5);
+  const buffer={sampleRate:48000, numberOfChannels:1, getChannelData:()=>data};
+  assert.equal(C.accents(buffer).length,0);
+  for (let i=1;i<10;i++) data.fill(.75,24000*i,24000*i+2400);
+  assert.deepEqual([...C.accents(buffer)],[.5,1,1.5,2,2.5,3,3.5,4,4.5]);
+  assert.deepEqual([...C.accents(buffer,1.2,1.2)],[1.5,2]);
+  const p={...project(),offset:1,delay:.5,marks:[.5,1,1.5,2,2.5,3,3.5,4,4.5]};
+  assert.deepEqual([...C.beats(p)],[.5,1,1.5,2,2.5,3,3.5,4]);
+});
+test("Beat trims keep in points and speeds, respect delayed audio and keep the original for undo",()=>{
+  const p={...project(),offset:0,delay:0,marks:[.5,1,1.5,2,2.5,3,3.5,4]};
+  const a=C.rhythmCut(p,2);
+  assert.equal(a.changed,1);assert.equal(C.duration(a.copy),2);assert.equal(C.duration(p),4);
+  assert.equal(a.copy.clips[0].in,1);assert.equal(a.copy.clips[0].out,3);assert.equal(a.copy.clips[0].speed,2);
+  assert.equal(a.copy.clips[0].until,1);
+  assert.equal(C.rhythmCut({...p,delay:1},2).changed,0);
+  assert.equal(C.rhythmCut({...p,music:null},2).changed,0);
+  p.clips[0].from=2;
+  assert.equal(C.rhythmCut(p,2).changed,0);
+});
+test("Splitting a moving frame keeps the pan and zoom continuous",()=>{
+  for (const motion of ["Push in","Pull out","Pan left","Pan right"]) {
+    const p=project(),c=p.clips[0];Object.assign(c,{motion,zoom:110,x:5,y:2});
+    const before=C.motionFrame(c,2);
+    C.split(p,1.5);
+    assert.deepEqual(C.motionFrame(p.clips[0],1.5),C.motionFrame(p.clips[1],0));
+    assert.deepEqual(C.motionFrame(p.clips[1],.5),before);
+  }
+});
+test("AAC priming is compensated once, bounded by the available tail",()=>{
+  const sample=(time,delay)=>({samples:[{time},{},{},{},{}],delay});
+  assert.equal(win.HQMP4.priming(sample(0,2112),2800),2112);
+  assert.equal(win.HQMP4.priming(sample(-44000,2112),2800),2112);
+  assert.equal(win.HQMP4.priming(sample(-21333,0),2800),1024);
+  assert.equal(win.HQMP4.priming(sample(0,2112),4800),320);
+  assert.equal(win.HQMP4.priming(sample(0,0),2800),0);
+});
+test("Frame seeks land inside recurring timecodes and stay inside their clip",()=>{
+  const p=project();
+  for (const i of [1,2,3,7,8,61,89]) {
+    const pos=C.at(p,i/30);
+    assert.ok(C.pictureTime(pos,10)>pos.time);
+    assert.ok(C.pictureTime(pos,10)<pos.time+.001);
+  }
+  assert.ok(C.pictureTime(C.at(p,4),10)<1);
+});
+test("An interrupted upload goes to the last confirmed category with the same checked pieces",async()=>{
+  const store=memoryDesk(), up=await upload(store,55);
+  const bytes=Buffer.from("cut 55"), sha256=createHash("sha256").update(bytes).digest("hex");
+  await up.piece();
+  const resumed=await P.beginOwn(store,{sha256,kind:"stock-hers",size:bytes.length,title:"New category"},Date.now()+1000,"Editor");
+  assert.equal(up.name,resumed.name);
+  assert.deepEqual(resumed.have,[0]);
+  const reference=C.reference(project());
+  await assert.rejects(P.commitOwn(store,{name:up.name,revision:0,reference},Date.now()+1500,"Editor"),/changed in another tab/);
+  const out=await P.commitOwn(store,{name:up.name,revision:resumed.revision,reference},Date.now()+2000,"Editor");
+  assert.equal(out.group,"stock");assert.equal(out.referenceSaved,true);
+  const refs=await P.cutReferences(store);
+  assert.deepEqual(Object.keys(refs),["stock-hers"]);
+  assert.doesNotMatch(C.refSummary(project()),/never include|quiet/);
 });

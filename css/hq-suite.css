@@ -439,3 +439,46 @@ dialog.cut {
   .cs-options label,.cs-calendar .cs-options .fmsacc {width:100%;display:grid;gap:5px}
   .cs-calendar .cs-options :is(select,input) {width:100%;box-sizing:border-box}
 }
+.cut-pulses {position:absolute;inset:23px 0 0;pointer-events:none;overflow:hidden}
+.cut-pulses i {position:absolute;height:100%;width:1px;background:linear-gradient(to top,#ffd588c9 0 38%,#ffda872b 38%)}
+.cut-pulses i::after {content:"";position:absolute;bottom:calc(38% - 5px);height:7px;width:7px;border-radius:2px;box-shadow:0 1px 5px #1a1424;transform:translateX(-3px) rotate(45deg);background:#ffd588}
+.cut-beats {display:grid;grid-column:1/-1;gap:8px;background:#ffffff06;padding:12px;border:1px solid #ffffff0f;border-radius:12px}
+.cut-beats .cut-heading b {color:#ffd588;font-size:13px}
+.cut-beats .cut-two button {background:#ffffff0b;padding:6px;gap:4px;font-size:12px}
+.cut-beats button svg {width:14px}
+.cut-mark-nav {display:flex;justify-content:space-between}
+.cut-mark-nav button {padding:4px;font-size:12px}
+.cut .cut-beats .cut-two {grid-column:1/-1}
+.cut-screen {cursor:grab;touch-action:none;user-select:none}
+.cut-screen.grabbing {cursor:grabbing}
+.cut .cut-clock {display:grid;gap:3px;white-space:nowrap;line-height:1.15;letter-spacing:.01em}
+.cut .cut-clock small {font-size:10px;color:#a8aabd}
+.cut .cut-actions button[data-do=zoom] {display:none}
+.cut .cut-transport {gap:4px}
+.cut .cut-transport :is([data-do=nextFrame],[data-do=prevFrame]) svg {width:15px}
+.cut .cut-beats {grid-template-columns:100%}
+.cut .cut-beats>* {grid-column:1/-1}
+@media (max-width:700px) {
+  .cut .cut-beats {grid-template-columns:1fr 1fr;gap:6px;padding:8px}
+  .cut .cut-beats .cut-two,.cut .cut-beats .cut-mark-nav {grid-column:auto}
+  .cut .cut-beats>label {display:flex;align-items:center;justify-content:space-between}
+  .cut .cut-beats .cut-two {gap:4px}
+  .cut .cut-beats :is(.cut-two,.cut-mark-nav) button {font-size:11px;padding:4px;min-width:28px}
+  .cut .cut-actions button[data-do=zoom] {display:inline-flex;font-size:12px}
+  .cut .cut-transport {gap:0}
+  .cut .cut-clock {font-size:12px}
+}
+@media(max-width:360px) {
+  .cut .cut-beats {grid-template-columns:100%}
+  .cut .cut-actions button {min-width:32px}
+}
+.cut .cut-beats>label select {min-width:0;max-width:100%}
+@media (max-width:700px) {
+  .cut .cut-beats>label select {width:64%}
+  .cut .cut-inspect {scroll-padding-top:42px}
+}
+.cut-permission {display:grid;gap:8px;padding:12px;border:1px solid #ffffff14;border-radius:12px;background:#ffffff06}
+.cut-permission:has(input:checked) {border-color:#8bebd250;background:#8bebd20b}
+.cut .cut-permission p {font-size:12px;line-height:1.55;color:var(--accent);margin-bottom:5px}
+.cut .cut-permission small {font-size:11px;line-height:1.5;display:block}
+.cut .cut-params button[data-do=match] {color:var(--accent);background:#8bebd211;font-size:12px;padding:8px}

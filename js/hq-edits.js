@@ -2350,10 +2350,13 @@
           };
           return next().then(function () {
             say("Checking it…", 100);
-            return post("posts/upload/commit", cut && cut.reference ? { name: name, reference: cut.reference } : { name: name }).then(function (r2) {
+            var confirmation = { name: name };
+            if (cut || res.j.revision) confirmation.revision = res.j.revision || 0;
+            if (cut && cut.reference) confirmation.reference = cut.reference;
+            return post("posts/upload/commit", confirmation).then(function (r2) {
               if (!(r2 && r2.s === 200 && r2.j && r2.j.ok)) throw new Error((r2 && r2.j && r2.j.error) || "Couldn't finish the upload.");
               var kindName = (upKinds().filter(function (x) { return x.key === u.kind; })[0] || {}).label || "";
-              state.bank = UP_GROUP[u.kind] || u.kind; if (cut) cut.receipt = r2.j; else { state.up = null; state.upFile = null; } state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + ": tick its accounts and Schedule.";
+              state.bank = UP_GROUP[u.kind] || u.kind; if (cut) cut.receipt = r2.j; else { state.up = null; state.upFile = null; } state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + (cut ? ". No posts scheduled." : ": tick its accounts and Schedule.");
               asking["posts"] = null; loadPosts(); upRedraw();
               return true;
             });

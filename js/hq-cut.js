@@ -6,7 +6,7 @@
   const MAX = 180, MIN = 0.1, MAX_SIZE = 320*1024*1024;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const round = x => Math.round(x*1000)/1000;
-  const fmt = t => Math.floor(t/60) + ":" + String(Math.floor(t)%60).padStart(2,"0") + "." + Math.floor((t%1)*10);
+  const fmt = t => Math.floor(t/60) + ":" + String(Math.floor(t)%60).padStart(2,"0") + "." + Math.floor((t%1)*10+1e-8);
   const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const looks = { Natural:"none", Cinema:"contrast(1.13) saturate(.87) sepia(.13)", Velvet:"saturate(1.24) sepia(.18) brightness(1.05)", Steel:"saturate(.6) contrast(1.24) hue-rotate(-8deg)", Mono:"grayscale(1) contrast(1.18)" };
   const formats = { "9:16":[9,16], "1:1":[9,9], "16:9":[16,9], "4:5":[9,11.25] };
@@ -25,12 +25,85 @@
       a+=n;
     }
   };
+  // Mark transients, not a guessed BPM. Store times against the original song so
+  // a delayed intro and a later trim do not detach marks from their sound.
+  function accents(pcm, offset=0, span=MAX) {
+    const rate=pcm.sampleRate, hop=Math.max(1,Math.round(rate*.01));
+    const a=pcm.getChannelData(0), b=pcm.numberOfChannels>1?pcm.getChannelData(1):a;
+    const start=Math.max(0,Math.floor(offset*rate)), stop=Math.min(a.length,start+Math.ceil(span*rate));
+    const power=[], flux=[];
+    let prior=0;
+    for (let i=start;i<stop;i+=hop) {
+      let sum=0;
+      for (let j=i;j<Math.min(stop,i+hop);j+=2) sum+=a[j]*a[j]+b[j]*b[j];
+      const n=Math.sqrt(sum/hop);
+      power.push(n);flux.push(Math.max(0,n-prior));prior=.35*prior+.65*n;
+    }
+    const marks=[];
+    for (let i=1;i<flux.length-1;i++) {
+      if (flux[i]<.009 || flux[i]<flux[i-1] || flux[i]<=flux[i+1]) continue;
+      let sum=0, n=0;
+      for (let j=Math.max(0,i-26);j<=Math.min(i+26,flux.length-1);j++) {sum+=flux[j];n++;}
+      if (flux[i]<Math.max(sum/n*3.1,power[i]*.125)) continue;
+      const prev=marks.at(-1);
+      if (prev!==undefined && (i-prev)*hop<rate*.22) {
+        if (flux[prev]<flux[i]) marks[marks.length-1]=i;
+      } else marks.push(i);
+    }
+    return marks.map(i=>round((start+i*hop)/rate));
+  }
+  function beats(p) {
+    return p.music?(p.marks||[]).map(t=>Math.round((t-p.offset+p.delay)*30)/30)
+      .filter(t=>t>=p.delay-.0167 && t>=0 && t<=duration(p)+.0167):[];
+  }
+  // Start with the existing in points. Never lengthen a clip or skip a source.
+  function rhythmCut(p, stride=1) {
+    const points=beats(p), copy=structuredClone(p);
+    let time=0, changed=0, aligned=0;
+    for (const c of copy.clips) {
+      const was=length(c);
+      if (time>=p.delay-.001) {
+        const candidates=points.filter(t=>t>=time+MIN-.00001 && t<=time+was+.00001);
+        const point=candidates[stride-1];
+        if (point!=null) {
+          const n=Math.min(was,point-time);
+          if (was-n>.00001 && (!c.text || n>=c.from+.1)) {
+            c.out=c.in+n*c.speed;
+            c.until=Math.min(c.until,n);
+            c.from=clamp(c.from,0,Math.max(0,c.until-.01));
+            changed++;
+          }
+          if (Math.abs(length(c)-n)<.00001) aligned++;
+        }
+      }
+      time+=length(c);
+    }
+    return {copy,changed,aligned};
+  }
+  function motionFrame(c,local) {
+    const q=clamp(local/length(c),0,1);
+    const a=c.easeFrom??0,b=c.easeTo??1,u=a+(b-a)*q;
+    const smooth=u*u*(3-2*u);
+    const zoom=c.zoom*(c.motion==="Push in"?1+.16*smooth:c.motion==="Pull out"?1+.16*(1-smooth):1);
+    const x=c.motion==="Pan right"?-100+200*smooth:c.motion==="Pan left"?100-200*smooth:c.x;
+    return {zoom:/^Pan /.test(c.motion)?zoom*1.14:zoom,x,y:c.y};
+  }
+
+  // Decoders truncate the repeating decimals of 30 fps timestamps.
+  // Seek slightly inside the requested frame, never beyond the trimmed cut.
+  function pictureTime(pos,max) {
+    return Math.max(0,Math.min(max-.002,pos.c.out-.0001,pos.time+.0005));
+  }
   function split(p,t) {
     const pos=at(p,t);
     if (!pos || pos.local<MIN || length(pos.c)-pos.local<MIN) return false;
     const {i,c,time,local}=pos;
     const right={...c,in:time,fade:"Cut",from:Math.max(0,c.from-local),until:Math.max(0,c.until-local)};
     if (!right.until) {right.text="";right.until=length(right);}
+    if (c.motion && c.motion!=="Still") {
+      const mid=(c.easeFrom??0)+((c.easeTo??1)-(c.easeFrom??0))*local/length(c);
+      c.easeTo=right.easeFrom=mid;
+    }
     c.out=time;
     if (c.from>=local) {c.text="";c.from=0;}
     c.until=Math.min(c.until,local);
@@ -45,6 +118,12 @@
       transitions:clips.filter(c=>c.fade!=="Cut").length, music:!!(p.music && p.gain),
       captions:clips.filter(c=>c.text.trim()).length };
   }
+  function refSummary(p) {
+    const r=reference(p);
+    return esc([r.ratio, r.look, Math.round(100*r.seconds/r.count)/100+"s per shot", r.speed+"× speed",
+      r.captions+" of "+r.count+" with text", r.transitions+" of "+r.count+" with effects",
+      r.music?"Added soundtrack":"No added soundtrack"].join(" · "));
+  }
   const paths = {
     add:"M12 5v14M5 12h14",back:"M15 5l-7 7 7 7",forward:"M9 5l7 7-7 7",
     play:"M7 4v16l13-8z",pause:"M8 5v14M16 5v14",start:"M5 5v14M19 5L8 12l11 7z",
@@ -52,6 +131,8 @@
     delete:"M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7",
     duplicate:"M9 9h12v12H9zM15 6V3H3v12h3",save:"M4 3h13l4 4v14H3V3h1zm3 0v6h9V3M7 21v-8h10v8",
     undo:"M9 5L3 11l6 6M3 11h11q7 0 7 8",redo:"M15 5l6 6-6 6m6-6H10q-7 0-7 8",
+    prevFrame:"M5 5v14M19 5l-10 7 10 7z",nextFrame:"M19 5v14M5 5l10 7-10 7z",
+    marker:"M5 3h14v18l-7-5-7 5z",
     music:"M9 17V5l11-2v12M9 9l11-2M9 17a3.3 2.8 0 1 0 0 .1M20 15a3.3 2.8 0 1 0 0 .1",
     export:"M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6",close:"M5 5l14 14m0-14L5 19",
     frame:"M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M9 12h6m-3-3v6",
@@ -153,11 +234,12 @@
   function draw(ctx,pos,m) {
     const {c,local}=pos, w=ctx.canvas.width,h=ctx.canvas.height;
     const src=m.el, sw=src.videoWidth||src.naturalWidth,sh=src.videoHeight||src.naturalHeight;
-    const scale=(c.fit==="Fill"?Math.max:Math.min)(w/sw,h/sh)*c.zoom/100;
+    const frame=motionFrame(c,local);
+    const scale=(c.fit==="Fill"?Math.max:Math.min)(w/sw,h/sh)*frame.zoom/100;
     const width=sw*scale,height=sh*scale;
     ctx.fillStyle="#050508";ctx.fillRect(0,0,w,h);
     ctx.save();ctx.filter=looks[c.look];
-    ctx.drawImage(src,(w-width)/2-Math.abs(w-width)*c.x/200,(h-height)/2-Math.abs(h-height)*c.y/200,width,height);
+    ctx.drawImage(src,(w-width)/2-Math.abs(w-width)*frame.x/200,(h-height)/2-Math.abs(h-height)*c.y/200,width,height);
     ctx.restore();
     if (c.text && local>=c.from && local<c.until) {
       ctx.save();
@@ -211,10 +293,10 @@
         </aside>
         <section class="cut-preview">
           <div class="cut-monitor">${pick("Canvas","ratio",Object.keys(formats),"9:16")}${button("proof","Shot check","Shot check")}${button("frame","Toggle safe guides","Guides",'aria-pressed="false"')}</div>
-          <div class="cut-stage"><div class="cut-screen"><canvas width="360" height="640"></canvas><i hidden></i></div>
+          <div class="cut-stage"><div class="cut-screen" title="Drag to reframe. In Text, drag to move a caption."><canvas width="360" height="640"></canvas><i hidden></i></div>
             <div class="cut-drop">${icon("film")}<h2>Start with a clip</h2><p>Drop video, photos or music here</p>${button("add","Choose files","Choose files",'class="cut-primary"')}<small>Files stay on this device until you confirm.</small></div>
           </div>
-          <div class="cut-transport">${button("start","Jump to start")}${button("play","Play")}<span class="cut-clock"></span></div>
+          <div class="cut-transport">${button("start","Jump to start")}${button("prevFrame","Previous frame")}${button("play","Play")}${button("nextFrame","Next frame")}<span class="cut-clock"></span></div>
         </section>
         <aside class="cut-inspect">
           <div class="cut-tabs">${["clip","type","music"].map((k,i)=>button(k,["Clip","Text","Audio"][i],["Clip","Text","Audio"][i])).join("")}</div>
@@ -226,7 +308,7 @@
           ${button("duplicate","Duplicate clip")}${button("delete","Remove clip")}
           ${button("back","Move earlier")}${button("forward","Move later")}
           <label>Zoom <input type="range" min="1" max="8" value="1" step=".25" aria-label="Timeline zoom"></label>
-          ${button("library","Media bin",icon("open")+"<span>Media</span>")}</div>
+          ${button("zoom","Cycle timeline zoom","1×")}${button("library","Media bin",icon("open")+"<span>Media</span>")}</div>
         <div class="cut-scroll"><div class="cut-tracks"></div></div>
         <div class="cut-foot"><span role="status"></span><small>Space · Play &nbsp; S · Split &nbsp; ⌘Z · Undo</small></div>
       </section>
@@ -238,6 +320,7 @@
     const media=new Map(), history=[], future=[];
     const key=config.user && (config.sample?"sample:":"hq:")+config.user;
     let project={clips:[],ratio:"9:16",title:"",music:null,gain:60,offset:0,delay:0};
+    let stride=2;
     let selected=0, t=0, tab="clip", zoom=1, dirty=false, busy="", disposed=false, version=0, saved=false;
     let context, sounds=[], raf, playing=false, previous, previewURL, result, controller, resolution=1080;
     let restoreAfter=0, trim, pin, observer, drag, focusEdit, nextId=0, review=false, confirmed=false;
@@ -325,16 +408,17 @@
     function append(m) {
       if (!m.audio && project.clips.length>=80) throw Error("A project holds up to 80 cuts.");
       checkpoint();
-      if (m.audio) {project.music=m.id;project.delay=project.offset=0;tab="music";return;}
+      if (m.audio) {project.music=m.id;project.marks=[];project.delay=project.offset=0;tab="music";return;}
       t=total();selected=project.clips.length;
-      const out=m.image?3:Math.min(m.duration,Math.max(1,MAX-t));
+      const out=m.image?3:Math.min(m.duration,MAX);
       project.clips.push({id:m.id,in:0,out,speed:1,gain:100,look:"Natural",fit:"Fill",zoom:100,x:0,y:0,
         text:"",font:"Arial",color:"#ffffff",size:6,yText:68,from:0,until:out,fade:"Cut"});
       tab="clip";
     }
     async function importFiles(files) {
       if (!files.length || busy || review) return;
-      pause();busy="import";let note="";
+      pause();busy="import";let note="";action("export").disabled=true;
+      for (const el of all("main,.cut-actions,.cut-scroll")) el.inert=true;
       try {
         for (const file of files) {
           if (disposed) return;
@@ -342,17 +426,18 @@
           status("Reading "+file.name+"…");
           const m=await read(file,++nextId);
           append(m);
+          if (!m.image && !m.audio && m.duration>MAX) note="Only the first 3 minutes were added. Adjust In and Out to choose another section.";
           if (m.silent) note="No readable audio in "+file.name+". Add music if needed.";
         }
       } catch(e) {note=e.message;}
-      finally {busy="";dialog.classList.remove("with-bin");if (!disposed) {render();if (note) status(note);}}
+      finally {busy="";dialog.classList.remove("with-bin");if (!disposed) {for (const el of all("main,.cut-actions,.cut-scroll")) el.inert=false;render();if (note && total()<=MAX) status(note);}}
     }
     async function drafts(action) {
       if (!key) throw Error("Sign in to save or open a draft.");
       if (action==="put" && saved && !confirm("Replace the saved draft on this device?")) return;
       if (action==="get" && dirty && !confirm("Replace this timeline with the saved draft?")) return;
       if (action==="delete" && !confirm("Remove the saved draft and its local media copies?")) return;
-      pause();busy="draft";status("Checking local draft…");
+      pause();busy="draft";$("#cut-title").readOnly=true;status("Checking local draft…");
       try {
         if (action==="put") {
           await draft(key,"put",{project,files:own().map(id=>[id,media.get(id).file])});
@@ -372,7 +457,7 @@
           tab="clip";dirty=false;confirmed=false;dialog.classList.remove("with-bin");
         }
         render();status(action==="put"?"Saved on this device, including media.":action==="delete"?"Local draft removed.":"Draft restored.");
-      } finally {busy="";}
+      } finally {busy="";$("#cut-title").readOnly=false;}
     }
     function pause() {
       playing=false;previous=null;cancelAnimationFrame(raf);
@@ -382,7 +467,10 @@
       action("play").innerHTML=icon("play");action("play").setAttribute("aria-label","Play");
     }
     function clock() {
-      $(".cut-clock").textContent=fmt(t)+" / "+fmt(total());
+      const frame=total()?Math.min(framesFor(total())-1,Math.round(t*30)):0;
+      const label=fmt(t)+" / "+fmt(total())+'<small>Frame '+(total()?frame+1:0)+' of '+(total()?framesFor(total()):0)+'</small>';
+      const counter=$(".cut-clock");
+      if (counter.innerHTML!==label) counter.innerHTML=label;
       const needle=$(".cut-needle");
       if (needle) {
         needle.style.left=(100*t/(total()||1))+"%";
@@ -394,7 +482,7 @@
       clock();
       const pos=at(project,t);
       if (!pos) return;
-      const m=media.get(pos.c.id),v=m.el,source=Math.min(pos.time,m.duration-.002);
+      const m=media.get(pos.c.id),v=m.el,source=pictureTime(pos,m.duration);
       if (previous && previous!==v) previous.pause?.();
       if (!m.image) {
         if (previous!==v || Math.abs(v.currentTime-source)>(playing ? .095:.0002)) v.currentTime=Math.max(0,source);
@@ -431,13 +519,49 @@
         '<p>Import short clips, photos and a song. Each clip joins the timeline in order.</p>';
       $(".cut-drafts").innerHTML=saved?button("open","Open draft","Open draft")+button("erase","Delete draft","Delete draft"):'<small>Save one draft here with local copies of its media.</small>';
     }
+    function beatControls(song) {
+      if (!song?.pcm) return "";
+      const list=beats(project),plan=rhythmCut(project,stride);
+      return '<div class="cut-beats"><div class="cut-heading"><b>Beat markers</b><small>'+list.length+' in edit</small></div>'+
+        '<div class="cut-two">'+button("detect","Find beats","Find beats")+button("marker","Mark beat","Mark · M")+"</div>"+
+        (project.marks?.length?
+          '<div class="cut-mark-nav">'+button("prevMark","Previous beat",icon("back"))+button("clearMarks","Clear markers","Clear markers")+button("nextMark","Next beat",icon("forward"))+'</div>'+
+          pick("Cut every","stride",[[1,"1 marker"],[2,"2 markers"],[4,"4 markers"]],stride)+
+          (plan.changed?'<p>'+plan.changed+' of '+project.clips.length+' clips shorten to fit · '+fmt(duration(plan.copy))+' total. In points stay fixed.</p>':
+            '<p>Choose fewer beats or longer clips to trim.</p>')+
+          button("sync","Trim to beats","Trim to beats",'class="cut-primary"'+(plan.changed?'':' disabled')):'<p>Find strong hits or press M while playing. Mark again at the same spot to remove it.</p>')+
+        '</div>';
+    }
+    function drawBeats() {
+      const layer=$(".cut-pulses");
+      if (!layer) return;
+      layer.innerHTML=beats(project).map(sec=>'<i style="left:'+(100*sec/(total()||1))+'%"></i>').join("");
+    }
+    function markBeat() {
+      const song=media.get(project.music), time=round(t-project.delay+project.offset);
+      if (!song || t<project.delay || time>=song.duration) return status("Move the playhead onto the music.");
+      const list=project.marks||[],idx=list.findIndex(v=>Math.abs(v-time)<.065);
+      checkpoint();
+      project.marks=idx<0?list.concat(time).sort((a,b)=>a-b):list.filter((_,i)=>i!==idx);
+      drawBeats();enable();
+      if (tab==="music") inspector();
+      status((idx<0?"Marked ":"Removed marker at ")+fmt(t));
+    }
+    function jumpBeat(dir) {
+      const points=beats(project);
+      const target=dir>0?points.find(n=>n>t+.018):points.reverse().find(n=>n<t-.018);
+      if (target==null) return status(dir>0?"No later beat.":"No earlier beat.");
+      pause();t=Math.min(total(),target);selected=at(project,t).i;
+      tracks();inspector();enable();paint();
+      $(".cut-scroll").scrollLeft=$(".cut-needle").offsetLeft-$(".cut-scroll").clientWidth*.5;
+    }
     function inspector() {
       const c=current(),m=c&&media.get(c.id),song=media.get(project.music),el=$(".cut-params");
       all(".cut-tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.do===tab));
       if (tab==="music") {
         el.innerHTML=`<h3>Soundtrack</h3>${button("sound","Choose music",icon("music")+(song?"Replace track":"Add music"))}`+
           (song?`<p>${esc(song.file.name)}</p>`+range("Music volume","gain",project.gain,0,100,1,"%")+range("Start in song","offset",project.offset,0,Math.max(0,song.duration-.05),.01,"s")+
-            range("Start in edit","delay",project.delay,0,total()||MAX,.01,"s")+button("unscore","Remove music","Remove music"):"")+
+            range("Start in edit","delay",project.delay,0,total()||MAX,.01,"s")+beatControls(song)+button("unscore","Remove music","Remove music"):"")+
           (c?`<h3>Clip ${selected+1}</h3>`+(m.pcm?range("Clip volume","volume",c.gain,0,100,1,"%"):"<p>No audio track</p>"):"");
         return;
       }
@@ -448,7 +572,7 @@
           <div class="cut-two">${pick("Typeface","font",["Arial","Georgia","Impact","Verdana"],c.font)}<label>Colour<input type="color" data-key="color" value="${c.color}"></label></div>`+
           range("Size","size",c.size,3,11,.25,"%")+range("Position","yText",c.yText,5,95,1,"%")+
           range("Show at","from",c.from,0,n,.01,"s")+range("Hide at","until",c.until,0,n,.01,"s")+
-          '<p>Times start from this clip. Check Guides before exporting.</p>';
+          '<p>Drag on the picture to move your text. Times start from this clip.</p>';
         return;
       }
       el.innerHTML=`<div class="cut-heading"><b>Clip ${selected+1}</b><small>${round(n)}s</small></div>`+
@@ -456,8 +580,11 @@
           range("In","in",c.in,0,m.duration,.01,"s")+range("Out","out",c.out,0,m.duration,.01,"s"))+
         `<div class="cut-two">${pick("Frame","fit",["Fill","Fit"],c.fit)}${pick("Speed","speed",[.5,.75,1,1.25,1.5,2,3].map(x=>[x,x+"×"]),c.speed)}</div>
           <div class="cut-two">${pick("Look","look",Object.keys(looks),c.look)}${pick("Entrance","fade",["Cut","Fade","Flash"],c.fade)}</div>`+
-        range("Scale","zoom",c.zoom,100,250,1,"%")+range("Horizontal","x",c.x,-100,100)+range("Vertical","y",c.y,-100,100)+
-        (m.pcm?range("Volume","volume",c.gain,0,100,1,"%"):"");
+        pick("Motion","motion",["Still","Push in","Pull out","Pan left","Pan right"],c.motion||"Still")+
+        (project.clips.some(x=>x.look!==c.look)?button("match","Apply look to every clip","Apply "+esc(c.look)+" to all clips"):"")+
+        range("Scale","zoom",c.zoom,100,250,1,"%")+(/^Pan /.test(c.motion)?"":range("Horizontal","x",c.x,-100,100))+range("Vertical","y",c.y,-100,100)+
+        (m.pcm?range("Volume","volume",c.gain,0,100,1,"%"):"")+
+        '<p>Drag the picture to reframe it. Increase Scale for more room.</p>';
     }
     function waveform(m) {
       const c=$(".cut-wave");if (!c || !m?.pcm) return;
@@ -494,19 +621,20 @@
       const step=[.1,.25,.5,1,2,5,10,15,30,60,120].find(x=>x>=n/(Math.max(3,$(".cut-scroll").clientWidth*zoom/92)))||180;
       el.style.width=zoom*100+"%";
       el.innerHTML=`<div class="cut-ruler">${Array.from({length:Math.min(150,Math.ceil(n/step))},(_,i)=>`<small style="left:${i*step*per}%">${fmt(i*step)}</small>`).join("")}</div>
-        <div class="cut-strip">${project.clips.map((c,i)=>`<button type="button" draggable="true" aria-label="Clip ${i+1}, ${round(length(c))} seconds" data-index="${i}" aria-pressed="${i===selected}" style="width:${length(c)*per}%">${strip(c,per)}${trimHandles(c,i,per)}<span>${i+1} · ${round(length(c))}s${c.speed!==1?" · "+c.speed+"×":""}</span>${c.text?'<b>T</b>':""}</button>`).join("")||"<small>Clips appear here</small>"}</div>
+        <div class="cut-strip">${project.clips.map((c,i)=>`<button type="button" draggable="true" aria-label="Clip ${i+1}, ${round(length(c))} ${round(length(c))===1?"second":"seconds"}" data-index="${i}" aria-pressed="${i===selected}" style="width:${length(c)*per}%">${strip(c,per)}${trimHandles(c,i,per)}<span>${i+1} · ${round(length(c))}s${c.speed!==1?" · "+c.speed+"×":""}</span>${c.text?'<b>T</b>':""}</button>`).join("")||"<small>Clips appear here</small>"}</div>
         <div class="cut-audio">${song && n && n>project.delay?`<button type="button" data-do="music" style="left:${project.delay*per}%;width:${Math.min(n-project.delay,song.duration-project.offset)*per}%"><canvas class="cut-wave"></canvas><span>${esc(song.file.name)}</span></button>`:button("sound","Add soundtrack",icon("music")+"Add soundtrack")}</div>
-        <div class="cut-needle"></div>`;
-      waveform(song);clock();
+        <div class="cut-pulses" aria-hidden="true"></div><div class="cut-needle"></div>`;
+      waveform(song);drawBeats();clock();
     }
     function enable() {
-      for (const k of ["play","proof","split","back","forward","duplicate","delete","export","start"]) action(k).disabled=!current();
+      for (const k of ["prevFrame","nextFrame","play","proof","split","back","forward","duplicate","delete","export","start"]) action(k).disabled=!current();
       action("back").disabled=!selected;
       action("forward").disabled=selected>=project.clips.length-1;
       action("undo").disabled=!history.length;action("redo").disabled=!future.length;
       action("save").disabled=!key||!current();
-      action("export").disabled=!current()||total()>MAX+1e-6;
-      if (total()>MAX+1e-6) status("Trim to 3 minutes to export.");
+      action("export").disabled=busy==="import"||!current()||total()>MAX+1e-6;
+      if (total()>MAX+1e-6) status("Trim "+(Math.ceil((total()-MAX)*100)/100)+"s to meet the 3-minute limit.");
+      else if ($(".cut-foot span").textContent.endsWith("to meet the 3-minute limit.")) status("");
     }
     function render() {
       selected=clamp(selected,0,Math.max(0,project.clips.length-1));t=clamp(t,0,total());
@@ -521,6 +649,7 @@
     function mutateInput(el) {
       const k=el.dataset.key; if (!k || busy || review) return;
       pause();
+      if (k==="stride") {stride=+el.value;return;}
       if (focusEdit!==el) {checkpoint();focusEdit=el;}
       const c=current(), old=c&&length(c),v=el.type==="range"||k==="speed"?Number(el.value):el.value;
       if (["gain","delay","offset","ratio"].includes(k)) project[k]=v;
@@ -528,6 +657,7 @@
         if (k==="in") c.in=Math.min(v,c.out-MIN*c.speed);
         else if (k==="out") c.out=Math.max(v,c.in+MIN*c.speed);
         else if (k==="speed") c.speed=(c.out-c.in)/v>=MIN?v:c.speed;
+        else if (k==="motion") {c.motion=v;delete c.easeFrom;delete c.easeTo;}
         else if (k==="volume") c.gain=v;
         else if (k==="from") c.from=Math.min(v,c.until-.01);
         else if (k==="until") c.until=Math.max(v,c.from+.01);
@@ -572,7 +702,7 @@
           const c=project.clips[i],m=media.get(c.id);
           const time=c.text?Math.max(c.from,Math.min(c.until-.01,c.from+.4)):Math.min(length(c)/2,.4);
           const pos=at(project,start(project,i)+time);
-          if (!m.image) {m.el.onseeked=null;await seek(m.el,pos.time);}
+          if (!m.image) {m.el.onseeked=null;await seek(m.el,pictureTime(pos,m.duration));}
           if (signal.aborted) throw Error("Checks cancelled.");
           draw(probe,pos,m);
           const luma=brightness(probe);
@@ -632,7 +762,7 @@
       $(".cut-compare").remove();$(".cut-approval").hidden=false;$(".cut-review .cut-heading").hidden=false;
     }
     function reviewPane(inner) {
-      review=true;$(".cut-review").hidden=false;
+      status("");review=true;$(".cut-review").hidden=false;
       for (const el of all(":scope > :not(.cut-review)")) el.inert=true;
       $(".cut-review").innerHTML=`<div class="cut-panel">${inner}</div>`;
       $(".cut-panel button")?.focus();
@@ -681,7 +811,7 @@
         }
         const blob=await root.HQMP4.encode(out,n,pcm,async when=>{
           const pos=at(project,when),m=media.get(pos.c.id);
-          if (!m.image) {m.el.onseeked=null;await seek(m.el,pos.time);}
+          if (!m.image) {m.el.onseeked=null;await seek(m.el,pictureTime(pos,m.duration));}
           draw(ctx,pos,m);
         },pc=>{$("progress").value=pc;$(".cut-panel p").textContent=`Rendering ${Math.floor(pc*100)}% · ${out.width} × ${out.height}`;},signal);
         if (signal.aborted || disposed) throw Error("Cancelled");
@@ -694,7 +824,11 @@
           ${pin && pin.version!==version?button("compare","Compare versions","Compare versions"):button("pin","Hold for comparison","Hold for comparison")}
           ${pick("Ready category","category",[["","Choose category"],...config.kinds.map(x=>[x.key,x.label])],"")}
           ${pick("Song in HQ","song",[["","No song tag"],...config.songs.filter(x=>x.slug||x.id).map(x=>[x.slug||x.id,x.title||x.slug])],"")}
-          <label class="cut-check"><input type="checkbox" id="cut-learn">Use timing, style and mix as a worker reference</label>
+          <div class="cut-permission">
+            <label class="cut-check"><input type="checkbox" id="cut-learn" aria-controls="cut-reference">Use timing, style and mix as a worker reference</label>
+            <div id="cut-reference" hidden><p>${refSummary(project)}</p>
+              <small>Future jobs see averages from up to 20 cuts in this category. This reference leaves out filenames, footage and caption words.</small></div>
+          </div>
           <small>${config.sample?"Sample mode · Download only.":"Only the exported file goes to Ready. Scheduling is separate."}</small>
           ${button("confirm","Confirm and add to Ready","Confirm and add to Ready",'class="cut-primary" disabled')}
           <p role="status"></p></div></div>`);
@@ -711,19 +845,22 @@
       if (!kind || config.sample || !result || confirmed) return;
       const msg=$('.cut-review [role="status"]');
       busy="upload";$(".cut-review video").pause();
+      const meter=document.createElement("progress");meter.max=100;meter.setAttribute("aria-label","Upload progress");
+      msg.before(meter);
       const enable=on=>all(".cut-review button,.cut-review select,.cut-review input").forEach(el=>{el.disabled=!on;});
       enable(false);msg.textContent="Starting upload…";
       try {
         const response=await config.upload(result,{kind,title:project.title||"Manual edit",song:$('[data-key="song"]').value,
-          reference:$("#cut-learn").checked?reference(project):null},text=>{msg.textContent=text;});
+          reference:$("#cut-learn").checked?reference(project):null},(text,percent)=>{msg.textContent=text;if (Number.isFinite(percent)) meter.value=percent;});
         dirty=false;confirmed=true;
         reviewPane(`<h2>Added to Ready</h2><p>${esc(project.title||"Manual edit")} is in the Library. No posts scheduled.</p>
           <p>${response?.referenceSaved?"Worker reference saved.":response?.warning?"The reference could not be saved. Your video is ready.":""}</p>
           ${button("ready","View Ready","View Ready",'class="cut-primary"')}${button("edit","Continue editing","Continue editing")}`);
-      } catch(e) {enable(true);msg.textContent=e.message;}
+      } catch(e) {meter.remove();enable(true);msg.textContent=e.message;}
       finally {busy="";}
     }
     async function act(k) {
+      if (framing || trim) return;
       if (busy) {if (["import","read"].includes(busy) && k==="close" && !dirty) return close(true);if (busy==="read" && k==="close") return close(true);if (k==="cancel"&&controller) controller.abort();return;}
       if (review && !["edit","encode","confirm","ready","pin","compare","finishAB"].includes(k)) return;
       const c=current();
@@ -737,12 +874,36 @@
         case "hideBin":dialog.classList.remove("with-bin");return;
         case "library":dialog.classList.toggle("with-bin");return;
         case "frame":stage.querySelector("i").hidden=!stage.querySelector("i").hidden;action(k).setAttribute("aria-pressed",!stage.querySelector("i").hidden);return;
+        case "prevFrame":return stepFrame(-1);
+        case "nextFrame":return stepFrame(1);
+        case "zoom":return timelineZoom(zoom>=8?1:zoom*2);
         case "play":return play();
         case "start":if (c) select(0);return;
         case "undo":return travel(history,future);
         case "redo":return travel(future,history);
-        case "clip":case "type":case "music":tab=k;dialog.classList.remove("with-bin");inspector();return;
+        case "clip":case "type":case "music":tab=k;dialog.classList.remove("with-bin");inspector();$(".cut-inspect").scrollTop=0;return;
+        case "match":
+          if (c) {pause();checkpoint();for (const other of project.clips) other.look=c.look;render();status("Look applied to all clips. Undo restores individual choices.");}
+          return;
         case "proof":return proof();
+        case "marker":return markBeat();
+        case "nextMark":return jumpBeat(1);
+        case "prevMark":return jumpBeat(-1);
+        case "clearMarks":pause();checkpoint();project.marks=[];render();return;
+        case "detect": {
+          pause();const song=media.get(project.music);
+          if (!song?.pcm || !c || project.delay>=total()) return status("Add music and clips on the same timeline first.");
+          const list=accents(song.pcm,project.offset,Math.min(MAX,total()-project.delay));
+          if (!list.length) return status("No clear beats. Press M to mark them by ear.");
+          checkpoint();project.marks=list;render();
+          return status(list.length+" suggested beats. Use Undo to restore old markers.");
+        }
+        case "sync": {
+          pause();const {copy,changed}=rhythmCut(project,stride);
+          if (!changed) return;
+          checkpoint();project=copy;t=0;selected=0;render();
+          return status("Trimmed "+changed+" clips to the music. Undo restores the previous timing.");
+        }
         case "pin":return pinCut();
         case "compare":return compare();
         case "finishAB":return finishAB();
@@ -751,7 +912,7 @@
         case "edit":return editAgain();
         case "confirm":return confirmReady();
         case "ready":close(true);return config.ready();
-        case "unscore":pause();checkpoint();project.music=null;render();return;
+        case "unscore":pause();checkpoint();project.music=null;project.marks=[];render();return;
       }
       if (!c) return;
       pause();
@@ -780,6 +941,68 @@
       if (ev.target.dataset.trim) return;
       if (b.dataset.index!=null) select(+b.dataset.index,ev.detail?pointerTime(ev):undefined);
     });
+    function stepFrame(dir) {
+      if (!current()) return;
+      const frame=clamp(Math.round(t*30)+dir,0,framesFor(total())-1);
+      const time=frame/30;
+      pause();t=time;selected=at(project,t).i;
+      inspector();tracks();enable();paint();
+      const scroller=$(".cut-scroll"),x=$(".cut-needle").offsetLeft;
+      if (x<scroller.scrollLeft || x>scroller.scrollLeft+scroller.clientWidth-4) scroller.scrollLeft=Math.max(0,x-scroller.clientWidth*.5);
+    }
+    function timelineZoom(value) {
+      zoom=clamp(value,1,8);
+      $(".cut-actions input").value=zoom;
+      action("zoom").textContent=zoom+"×";
+      tracks();
+      const scroller=$(".cut-scroll");
+      scroller.scrollLeft=$(".cut-needle").offsetLeft-scroller.clientWidth*.5;
+    }
+    // A picture drag uses the actual cropped margins of the current frame.
+    // In the text tab only the text moves. One undo covers the whole gesture.
+    let framing;
+    stage.addEventListener("pointerdown",ev=>{
+      if (busy || review || trim || framing || !current() || !ev.isPrimary || ev.button!==0) return;
+      pause();const pos=at(project,t);
+      const c=pos.c, m=media.get(c.id);
+      if (selected!==pos.i) {selected=pos.i;inspector();tracks();enable();}
+      const rect=stage.getBoundingClientRect();
+      const src=m.el,w=src.videoWidth||src.naturalWidth,h=src.videoHeight||src.naturalHeight;
+      const frame=motionFrame(c,pos.local);
+      const scale=(c.fit==="Fill"?Math.max:Math.min)(rect.width/w,rect.height/h)*frame.zoom/100;
+      const text=tab==="type" && !!c.text;
+      if (text && (pos.local<c.from || pos.local>=c.until)) {t=start(project,pos.i)+c.from;paint();}
+      framing={id:ev.pointerId,c,text,x:ev.clientX,y:ev.clientY,srcX:c.x,srcY:c.y,top:c.yText,height:rect.height,
+        gapX:/^Pan /.test(c.motion)?0:Math.abs(rect.width-w*scale),gapY:Math.abs(rect.height-h*scale),moved:false};
+      stage.setPointerCapture(ev.pointerId);
+    });
+    stage.addEventListener("pointermove",ev=>{
+      const f=framing;
+      if (!f || f.id!==ev.pointerId) return;
+      const dx=ev.clientX-f.x,dy=ev.clientY-f.y;
+      if (!f.moved) {
+        if (Math.hypot(dx,dy)<3) return;
+        if (!f.text && f.gapX<1 && f.gapY<1) return status("Increase Scale before dragging this frame.");
+        checkpoint();f.moved=true;stage.classList.add("grabbing");
+      }
+      if (f.text) f.c.yText=clamp(Math.round(f.top+100*dy/f.height),5,95);
+      else {
+        if (f.gapX>=1) f.c.x=clamp(Math.round(f.srcX-200*dx/f.gapX),-100,100);
+        if (f.gapY>=1) f.c.y=clamp(Math.round(f.srcY-200*dy/f.gapY),-100,100);
+      }
+      for (const k of f.text?["yText"]:["x","y"]) {
+        const input=$('[data-key="'+k+'"]');
+        if (input) {input.value=f.c[k];input.previousElementSibling.textContent=f.c[k]+input.dataset.unit;}
+      }
+      status(f.text?"Text position "+f.c.yText+"%":"Framing · "+f.c.x+" horizontal · "+f.c.y+" vertical");
+      enable();paint();
+    });
+    function endFrame(ev) {
+      if (framing?.id!==ev.pointerId) return;
+      framing=null;stage.classList.remove("grabbing");
+    }
+    for (const event of ["pointerup","pointercancel","lostpointercapture"]) stage.addEventListener(event,endFrame);
+
     function pointerTime(ev) {
       const rect=$(".cut-tracks").getBoundingClientRect();
       return clamp((ev.clientX-rect.left)/rect.width,0,1)*total();
@@ -834,14 +1057,16 @@
       drag=undefined;
     });
     dialog.addEventListener("input",ev=>{
-      const el=ev.target;if (busy||review) return;
+      const el=ev.target;
+      if (review || (busy && !(busy==="import" && el.id==="cut-title"))) return;
       if (el.id==="cut-title") {if (focusEdit!==el) {checkpoint();focusEdit=el;} project.title=el.value;enable();return;}
-      if (el.closest(".cut-actions")) {zoom=+el.value;tracks();return;}
+      if (el.closest(".cut-actions")) {timelineZoom(+el.value);return;}
       mutateInput(el);
     });
     dialog.addEventListener("change",ev=>{
       const el=ev.target;focusEdit=null;
       if (el.type==="file") {const files=[...el.files];el.value="";importFiles(files);return;}
+      if (review && el.id==="cut-learn") {$("#cut-reference").hidden=!el.checked;return;}
       if (review && el.dataset.key==="category") {action("confirm").disabled=config.sample||!el.value||confirmed;return;}
       if (!busy && !review && el.dataset.key && !["text","color"].includes(el.dataset.key)) {
         const focus=document.activeElement===el, scroll=$(".cut-inspect").scrollTop;
@@ -851,10 +1076,11 @@
     });
     dialog.addEventListener("keydown",ev=>{
       ev.stopPropagation();
-      if (busy || review || trim || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
+      if (busy || review || trim || framing || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
       let k=ev.key.toLowerCase(),op=(ev.metaKey||ev.ctrlKey)?(k==="z"?(ev.shiftKey?"redo":"undo"):k==="s"?"save":""):k===" "?"play":k==="s"?"split":k==="delete"||k==="backspace"?"delete":"";
-      if (op) {ev.preventDefault();act(op).catch(fail);}
-      if ((k==="arrowright"||k==="arrowleft")&&total()) {ev.preventDefault();pause();t=clamp(t+(k==="arrowright"?1:-1)/30,0,total());select(at(project,t).i,t);}
+      if (!ev.metaKey && !ev.ctrlKey && !ev.altKey && k==="m" && project.music) op="marker";
+      if (op) {ev.preventDefault();if (!ev.repeat) act(op).catch(fail);}
+      if ((k==="arrowright"||k==="arrowleft")&&total()) {ev.preventDefault();stepFrame(k==="arrowright"?1:-1);}
     });
     dialog.addEventListener("cancel",ev=>{ev.preventDefault();if (busy) return;if (review) {if ($(".cut-compare")) finishAB();else editAgain();}else close();});
     window.addEventListener("beforeunload",notify);
@@ -864,14 +1090,14 @@
     observer=new ResizeObserver(()=>{if (!disposed && !review) tracks();});
     observer.observe($(".cut-scroll"));
     if (config.source) {
-      busy="read";controller=new AbortController();
+      busy="read";controller=new AbortController();$("#cut-title").readOnly=true;
       config.source(status,controller.signal).then(file=>{
         if (disposed) return;
-        busy="";project.title=config.title.slice(0,80);
+        busy="";$("#cut-title").readOnly=false;project.title=config.title.slice(0,80);
         return importFiles([file]);
-      }).catch(e=>{busy="";fail(e);});
+      }).catch(e=>{busy="";if (!disposed) {$("#cut-title").readOnly=false;fail(e);}});
     }
     if (key) draft(key,"get").then(rec=>{if (rec && !disposed) {saved=true;bin();}}).catch(()=>status("Local drafts unavailable in this browser."));
   }
-  root.HQCut={launch,open,findRepeats,caption,close:()=>active?.(),duration,at,split,reference,dims,framesFor};
+  root.HQCut={launch,open,findRepeats,caption,close:()=>active?.(),duration,at,split,reference,dims,framesFor,pictureTime,refSummary,accents,beats,rhythmCut,motionFrame};
 })(window);
