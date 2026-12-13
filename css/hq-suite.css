@@ -390,3 +390,52 @@ dialog.cut {
 .cut-filmstrip img {flex:1 1 0;min-width:0;object-fit:cover;height:100%;opacity:.94}
 .cut .cut-filmstrip::after {position:absolute;content:"";inset:0;box-shadow:inset 0 -29px 21px -10px #020308e3}
 .cut .cut-strip span {position:relative;font-size:12px}
+
+/* Keep daily publishing visible even when the phones run dozens of maintenance tasks. */
+.cs-head {flex-wrap:wrap;gap:4px;margin:17px 0 8px}
+.cs-picks,.cs-active {display:flex;align-items:center;gap:3px}
+.cs-active {margin-top:8px;flex-wrap:wrap}
+.cs-calendar .cs-picks button,.cs-calendar .cs-active button,.fmph .cs-phjump {
+  cursor:pointer;line-height:1.2;font-family:inherit;font-size:13px;font-weight:550;min-height:38px;display:inline-flex;
+  align-items:center;gap:5px;padding:0 12px;color:var(--cs-dim,#bbbcc6);border-radius:10px;background:transparent;border:1px solid transparent;
+}
+.cs-calendar .cs-picks button[aria-pressed=true],.cs-calendar .cs-active button {color:var(--cs-mint);background:#8bebd212;border-color:#8bebd22e}
+.cs-calendar .cs-picks i {display:block;width:6px;height:6px;border-radius:20px;background:#ff9292}
+.fmph .cs-phjump {width:100%;margin-top:12px;min-height:44px;background:#ffffff06;border-color:#ffffff16;color:#abf2e3;justify-content:space-between}
+.cs-phjump i {font-size:19px;font-style:normal}
+@media (hover:hover) {
+  .cs-calendar .cs-picks button:hover,.fmph .cs-phjump:hover {color:#fff;background:#ffffff14}
+}
+@media (max-width:620px) {
+  .cs-calendar .cs-picks button {padding:0 7px;font-size:12px}
+  .cs-picks {gap:0}
+  .cs-head {margin:12px 0 5px}
+}
+@media (max-width:359px) {
+  .cs-head strong {font-size:14px}
+  .cs-calendar .cs-picks button {font-size:11px;padding:0 4px;gap:2px}
+}
+.cs-route {margin:0 6px 12px;padding:13px 15px;border-radius:13px;background:#0003}
+.cs-route>b {font-size:12px;color:var(--cs-dim);font-weight:550}
+.cs-route ul {display:grid;list-style:none;padding:0;margin:6px 0 0;gap:3px}
+.cs-route li {display:grid;grid-template-columns:6px minmax(0,1fr) auto;gap:9px;align-items:center;color:var(--cs-dim);padding:7px 0;font-size:13px}
+.cs-route li[aria-current] {color:var(--cs-ink);font-weight:600}
+.cs-route li i {width:6px;height:6px;border-radius:8px;background:var(--app)}
+.cs-route li span {overflow-wrap:anywhere}
+.cs-route li small {font-size:12px}
+.cs-job-reason {line-height:1.55;overflow-wrap:anywhere}
+@container (min-width:735px) {
+  .cs-top {display:grid;grid-template-columns:1fr auto;gap:0 12px}
+  .cs-tools {display:contents}
+  .cs-top .fmview {grid-area:1/1;justify-self:start}
+  .cs-top .cs-filter {grid-area:1/2;align-self:center}
+  .cs-top .cs-channels {grid-area:1/1;margin:0 0 0 281px;justify-content:center}
+  .cs-options {grid-column:1/-1}
+}
+@container (max-width:510px) {
+  .cs-route {padding:12px;margin:0 0 10px}
+  .cs-route li {grid-template-columns:6px minmax(0,1fr);gap:3px 8px}
+  .cs-route li small {grid-column:2;color:var(--cs-dim)}
+  .cs-options label,.cs-calendar .cs-options .fmsacc {width:100%;display:grid;gap:5px}
+  .cs-calendar .cs-options :is(select,input) {width:100%;box-sizing:border-box}
+}
