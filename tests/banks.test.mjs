@@ -65,7 +65,7 @@ test("a style is checked with Make's sentences, except the song/mood fit and the
   assert.equal(B.presetLine(bg), "Female power (English) · Sexy");
   await no(B.savePreset(s, NOW, { family: "stock", name: "Female power (English) 2", fields: { mood: "sensual", genre: "femalepower", editStyle: "badgirl" } }), /^Female power \(English\) isn't made for a sensual mood\.$/);
   await no(make({ ...HB, caption: "lyrics" }), /^Dialogue scene has no captions: leave captions out\.$/);
-  await no(make({ mood: "heartbreak", genre: "romance", editStyle: "lyric", caption: "karaoke" }), /^Captions: Lyrics, One line or None\.$/);
+  await no(make({ mood: "heartbreak", genre: "romance", editStyle: "lyric", caption: "karaoke" }), /^Captions: Lyrics, One line, None or Mix\.$/);
   for (const t of [-1, 101, 2.5, "lots"]) await no(make(HB, { threshold: t }), /^Low-stock warning: a whole number from 0 to 100 \(0 = never warn\)\.$/);
   await no(B.savePreset(s, NOW, { family: "flow", name: "Flow 1", fields: HB }), /^Family: Movie edits, Female power \(English\) or Female power \(Brazil\)\.$/ /* 7 Dec 2026 (Make rework): the groups' names */);
   await no(make(HB, { name: "x" }), /^The style's name: 2 to 40 characters\.$/);

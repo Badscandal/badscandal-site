@@ -1009,10 +1009,15 @@
   function drawNow() {
     var el = $("relNow");
     if (!el) return;
-    var asks = L.upcomingAsks(board, board.today);
+    var asks = L.upcomingAsks(board, board.today), late = 0;
+    (board.releases || []).forEach(function (r) {
+      if (r.status !== "scheduled" || r.alreadyOut) return;
+      (r.steps || []).forEach(function (st) { if (st.due && st.due < board.today && st.status !== "done" && st.status !== "skipped" && !st.waiting) late++; });
+    });
     el.innerHTML = asks.length ? '<section class="tile relnow" aria-labelledby="relNowH"><h3 class="lblh" id="relNowH">Needs you (' + asks.length + ")</h3><ul>" + asks.map(function (x) {
       return '<li><button class="relnow-i" type="button" data-now="' + esc(x.go) + '" data-id="' + esc(x.id) + '"' + (x.msg ? ' data-msg="' + esc(x.msg) + '"' : "") + "><span>" + esc(x.text) + '</span><span aria-hidden="true">›</span></button></li>';
-    }).join("") + "</ul></section>" : '<p class="relnow-ok">Nothing on this tab needs you right now.</p>';
+    }).join("") + "</ul></section>" : '<p class="relnow-ok">No decision is waiting on you.</p>';
+    if (late) el.innerHTML += '<p class="ednote edwarn">Team deadlines · ' + late + (late === 1 ? ' release step is overdue.' : ' release steps are overdue.') + '</p>';
   }
   /* ---------- Planning (14 Nov 2026, Luke: "a calender with team reccomendations … scheduled correctly well
      in advance … when i upload it should suggest dates") ----------

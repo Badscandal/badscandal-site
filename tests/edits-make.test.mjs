@@ -83,7 +83,7 @@ test("genres are Romance, Drama and Female power (no TV, no Comedy); edit styles
   assert.deepEqual(dia.moods, ["sensual", "sexy", "heartbreak"]);
   assert.deepEqual(lyr.moods, ["heartbreak", "sensual"], "Sexy + Song only is not offered (whoisjax is sad and longing)");
   assert.equal(lyr.needsWorker, "lyric"); assert.equal(dia.needsWorker, undefined);
-  assert.deepEqual(E.CAPTIONS.map((c) => c.key), ["lyrics", "line", "none"]);
+  assert.deepEqual(E.CAPTIONS.map((c) => c.key), ["lyrics", "line", "none", "mix"]);
   assert.deepEqual(E.STYLES.find((s) => s.key === "movie-lyric").label, "Song only");
   assert.ok(E.SCENE_STYLES.includes("movie-lyric"), "31 s, film footage");
   /* the old lists stay for old pages and old jobs */
@@ -132,7 +132,8 @@ test("Song only: lyric captions (default Lyrics), Couple only, Romance or Drama;
   assert.equal(v({ ...L, caption: "line" }, LYRIC_OK).caption, "line");
   assert.equal(v({ ...L, caption: "none" }, LYRIC_OK).caption, "none");
   assert.equal(v({ ...L, caption: "" }, LYRIC_OK).caption, "lyrics");
-  no({ ...L, caption: "karaoke" }, /^Captions: Lyrics, One line or None\.$/, LYRIC_OK);
+  assert.equal(v({ ...L, caption:"mix" },LYRIC_OK).caption,"mix");
+  no({ ...L, caption: "karaoke" }, /^Captions: Lyrics, One line, None or Mix\.$/, LYRIC_OK);
   assert.equal(v({ ...L, song: "loveyou", mood: "sensual" }, LYRIC_OK).mood, "sensual", "Love You can use Song only with Sensual");
   no({ ...L, song: "loveyou", mood: "sexy" }, /^Song only isn't made for a sexy mood\.$/, LYRIC_OK);
   no({ ...L, styles: ["movie-dialogue"] }, /isn't part of Song only/, LYRIC_OK);
@@ -238,7 +239,7 @@ test("overview: moods, songMoods, genres, editStyles, captions for the page (als
   assert.deepEqual(r.j.songMoods, M.SONG_MOODS);
   assert.deepEqual(r.j.genres.map((g) => g.key), ["romance", "drama", "femalepower", "girlpowerbr"]);
   assert.deepEqual(r.j.editStyles.map((s) => s.key), ["dialogue", "lyric", "badgirl", "flow", "girlpower", "journal"]); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
-  assert.deepEqual(r.j.captions.map((c) => c.key), ["lyrics", "line", "none"]);
+  assert.deepEqual(r.j.captions.map((c) => c.key), ["lyrics", "line", "none", "mix"]);
   assert.deepEqual(r.j.songs.map((s) => s.slug).sort(), ["loveyou", "medaseubody", "touchme"]);
   const s = await call("/api/edits/overview?sample=1", { store });
   assert.deepEqual(s.j.songMoods, M.SONG_MOODS);

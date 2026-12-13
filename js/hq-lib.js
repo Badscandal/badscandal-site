@@ -62,6 +62,12 @@
           text: "Last update " + ago(now - la) + " (" + live.feed[0].bot + ")" + (du.total ? " · " + du.done + " of " + du.total + " duties done" : "") });
       }
     }
+    var cap = sheet && sheet.money && sheet.money.cap;
+    if (cap) {
+      var ads = spendGauge(cap);
+      rows.push({ key:"adCoverage", label:"Ad reporting", state:ads.gaps.length ? "bad" : ads.reported ? "ok" : "off",
+        text:(ads.gaps.length ? "Partial totals · " + ads.gaps.join(" · ") : ads.reported ? "Reported totals only" : "Awaiting a report") + (ads.asOf ? " · " + ads.asOf : "") });
+    }
     /* Connector + Site check (the staff desk): only when the caller has asked for the board */
     if ("board" in o || o.boardProblem) rows = rows.concat(staffHealth(o.board, o.boardProblem, now));
     return rows;

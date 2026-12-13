@@ -284,9 +284,23 @@
       nItems[x.key] = x; nNote[x.key] = 1;
       return V.noteRowHtml(x, { sample: sample, open: !!nOpen[x.key], draft: nDraft[x.key], now: now });
     };
-    var SHOW = 6, first = notes.slice(0, SHOW), rest = notes.slice(SHOW);
-    var noteList = notes.length ? '<section class="hsec" aria-label="Notifications"><h2 class="t-lbl">Notifications <b>· ' + notes.length + '</b></h2><ul class="notes">' + first.map(row).join("") + "</ul>" +
-      (rest.length ? '<details class="notes-more"' + (moreOpen ? " open" : "") + "><summary>" + rest.length + ' more</summary><ul class="notes">' + rest.map(row).join("") + "</ul></details>" : "") + "</section>" : "";
+    var team = sheet && sheet.team;
+    if (team && (team.late || team.blocked)) {
+      questions += '<section class="hsec" aria-label="Team action"><h2 class="t-lbl">Team action · São Paulo</h2><a class="dmeta" href="#team">' + esc(team.late || 0) + ' late · ' + esc(team.blocked || 0) + ' blocked · Open Team ›</a></section>';
+    }
+    var groups = Object.create(null), order = [];
+    notes.forEach(function (x) {
+      var k = x.incident || x.issueId || (x.title && x.text ? [x.from || x.bot || "", x.title, x.text].join("|") : x.key);
+      if (!groups[k]) { order.push(k); groups[k] = []; }
+      groups[k].push(x);
+    });
+    function groupHtml(k) {
+      var list = groups[k].slice().sort(function (a,b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0); });
+      return row(list[0]) + (list.length > 1 ? '<li><details><summary>' + (list.length - 1) + ' earlier updates</summary><ul class="notes">' + list.slice(1).map(row).join("") + '</ul></details></li>' : "");
+    }
+    var SHOW = 6, first = order.slice(0, SHOW), rest = order.slice(SHOW);
+    var noteList = notes.length ? '<section class="hsec" aria-label="Notifications"><h2 class="t-lbl">Notifications <b>· ' + notes.length + '</b></h2><ul class="notes">' + first.map(groupHtml).join("") + "</ul>" +
+      (rest.length ? '<details class="notes-more"' + (moreOpen ? " open" : "") + "><summary>" + rest.length + ' more</summary><ul class="notes">' + rest.map(groupHtml).join("") + "</ul></details>" : "") + "</section>" : "";
     /* 3. how the audience is doing: the follower cards and the monthly listeners (js/hq-growth.js) */
     var stats = sheet && L.homeStatsHtml ? L.homeStatsHtml({ growth: sheet.growth, artist: sheet.artist }) : "";
     var covers = {};

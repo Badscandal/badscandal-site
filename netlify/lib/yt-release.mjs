@@ -127,6 +127,6 @@ export function forget(l, now) {
   for (let i = l.length - 1; i >= 0; i--) {
     const x = l[i];
     const end = Number(x.doneAt) || Number(x.redAt) || 0;
-    if (end && end < cut) l.splice(i, 1);
+    if (end && end < cut - (x.mac ? 3 * 86400000 : 0)) l.splice(i, 1);
   }
 }

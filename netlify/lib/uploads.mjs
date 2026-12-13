@@ -33,6 +33,7 @@ import { cleanLine, filmWords, groupLabel, GROUPS } from "./edits.mjs";
 import * as B from "./banks.mjs";
 import * as P from "./posts.mjs";
 import * as LA from "./laura.mjs";
+import * as Mac from "./mac-shorts.mjs";
 import * as R from "./yt-release.mjs";
 import { pingBot } from "./desk-push.mjs";
 import { SONGS } from "./songs.mjs";
@@ -118,8 +119,8 @@ export async function fileInfo(store, name) {
 }
 
 /* ---------- reads ---------- */
-async function readUploads(store, months) {
-  const all = await Promise.all(months.map((m) => store.get(uploadsKey(m), { type: "json" }).catch(() => null)));
+async function readUploads(store, months, strict = false) {
+  const all = await Promise.all(months.map((m) => store.get(uploadsKey(m), { type: "json", consistency:"strong" }).catch(e => { if (strict) throw e; return null; })));
   return all.flatMap(listOf);
 }
 const monthsAround = (now) => B.monthsBetween(now - 40 * 86400000, now + 3 * 86400000);
@@ -248,7 +249,7 @@ export function farmFacts(posts, edit, pageId, names = null) {
    for it; until then its video stays in HQ (posts.mjs finishDue), so the phone can retry and she can download it. */
 export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels = null, names = null) {
   const row = B.rowOfRecord(rec), req = page ? B.required(row, page) : [];
-  const tv = page ? B.trackView(row, page, seen, now, rec.state) : { platforms: {} };
+  const tv = page ? B.trackView(B.withDeadlines(row, farmPosts || [], Object.values(rels || {})), page, seen, now, rec.state) : { platforms: {} };
   const mine = (issues || []).filter((i) => !i.fixedAt && i.edit === rec.name && (!page || i.page === page.id));
   /* an account ticked from another record has its item under that record: every farm post of this edit counts */
   const ff = farmFacts((farmPosts || []).map((p) => (p && p.edit === rec.name ? { ...p, page: page ? page.id : p.page } : p)), rec.name, page ? page.id : "", names);
@@ -256,7 +257,7 @@ export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels 
     const base = { platform: pl, label: L(pl), handle: B.shownHandle(page, pl, names) };   /* 11 Dec 2026: the current handle */
     /* 8 Dec 2026 (Luke: "three accounts per niche ... laura oversees youtube"): every niche has a YouTube channel, so a
        niche without one is amber ("missing": it never blocks post_complete, since nothing can go there yet) */
-    if (page && !page[pl] && pl === "youtube") return { ...base, state: "missing", text: "No YouTube channel yet: add it in Accounts" };
+    if (page && !page[pl] && pl === "youtube" && !B.isNotSet(page)) return { ...base, state: "missing", text: "No YouTube channel yet: add it in Accounts" };
     if (!page || !page[pl]) return { ...base, state: "none", text: "No " + L(pl) + " account" };
     /* nobody turns YouTube off for one video: a channel not in the take is one added (or ready) after it was sent */
     if (!req.includes(pl)) return { ...base, state: "none", text: B.warmingOf(page).includes(pl) ? "Not ready for posts yet" : pl === "youtube" ? "Sent before this YouTube channel was ready" : "Not going there" };
@@ -277,11 +278,22 @@ export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels 
     else out = { state: "waiting", text: pl === "youtube" ? "Laura posts it after TikTok and Instagram" : "Waiting" };
     /* 10 Dec 2026: where HQ's push to Laura stands */
     const rel = pl === "youtube" && page && rels ? rels[R.releaseKey(rec.name, page.id)] : null;
-    if (rel && !rel.doneAt && out.state === "waiting") {
+    if (rel?.mac && !rel.doneAt && out.state !== "posted") {
+      const late = now - Math.max(rel.progressAt || 0, rel.releaseAt) > R.RETRY_MS;
+      out = { state: rel.blocked || late ? "problem" : "waiting", at: rel.progressAt || rel.releaseAt,
+        text: rel.blocked ? "Mac Mini needs review · " + rel.blocked : late ? "Mac Mini has stopped reporting" :
+          rel.videoId ? "YouTube is processing the Short" : rel.claimedAt ? "Mac Mini is uploading" : "Mac Mini due at " + hm(rel.releaseAt) };
+    } else if (rel && !rel.doneAt && out.state === "waiting") {
       const sent = Array.isArray(rel.pushes) && rel.pushes.length ? Number(rel.pushes[0].at) : 0;
       out = rel.redAt ? { state: "problem", text: "Laura hasn't uploaded it after two pushes from HQ (first " + hm(sent || Number(rel.releaseAt)) + ")", at: Number(rel.redAt) }
         : sent ? { state: "waiting", text: "HQ sent it to Laura at " + hm(sent), at: sent }
         : { state: "waiting", text: "HQ sends it to Laura at " + hm(Number(rel.releaseAt)) + (ieDay(Number(rel.releaseAt)) === ieDay(now) ? "" : " on " + dayWords(ieDay(Number(rel.releaseAt)))), at: Number(rel.releaseAt), ahead: true };
+    }
+    if (fp && fp.verified === "unknown" && !t.manual) {
+      out = { state:"problem", text:"Outcome unclear. Check the original post and phone schedule.", at:fp.postedAt || fp.at };
+    } else if (fp && out.state === "posted" && !t.manual) {
+      if (fp.status === "verified") out.text = fp.basis === "link" ? "Matched by post link" : fp.basis === "caption" ? "Matched by caption" : "Matched on profile";
+      else if (fp.status === "posted") out.text = pl === "instagram" ? "Phone reported posted · awaiting match" : "Phone reported posted";
     }
     if (iss && out.state !== "posted") out = { state: "problem", text: (ISSUE_TYPES[iss.type] || { label: iss.type }).label + ": " + iss.note, at: Number(iss.at) || 0 };
     return { ...base, ...out };
@@ -401,7 +413,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     const upToday = countFor(uploads, page.id, pl, today);
     /* 10 Dec 2026: only what HQ has released (pushed, or due to be) shows; the rest waits for its push, unseen */
     const all = recs.filter((r) => waitsFor(r, page, seen, pl)).map((rec) => ({ rec, turn: youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels, names).lights), rel: rels[R.releaseKey(rec.name, page.id)] || null }));
-    const due = all.filter((w) => w.turn.ready && R.isDue(w.rel, now));
+    const due = all.filter((w) => w.turn.ready && R.isDue(w.rel, now) && !w.rel.mac && !w.rel.doneAt);
     const later = all.filter((w) => !due.includes(w));
     const nextAt = later.filter((w) => w.rel && !w.rel.doneAt).reduce((m, w) => Math.min(m, Number(w.rel.releaseAt)), Infinity);
     const waiting = followOrder(due, upToday).slice(0, MAX_WAITING);
@@ -451,17 +463,23 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
 /* ---------- 10 Dec 2026: HQ pushes Laura each video when it is due (yt-release.mjs) ---------- */
 /* every held edit still waiting for YouTube on a channel Laura uploads to, with its turn (ready once every other app
    it goes to shows it posted: the same youtubeTurn upload_queue uses) */
-export async function youtubeWaiting(store, now) {
-  const [pages, recs, issues, farmPosts] = await Promise.all([B.readPages(store), held(store), readIssues(store), readFarmPosts(store)]);
+export async function youtubeWaiting(store, now, strict = false) {
+  const [pages, recs, issues, farmPosts] = await Promise.all([
+    strict ? B.readPagesStrict(store) : B.readPages(store), held(store),
+    strict ? store.get(ISSUES_KEY, {type:"json",consistency:"strong"}).then(listOf) : readIssues(store),
+    strict ? store.get(FARM_POSTS, {type:"json",consistency:"strong"}).then(d => d?.items || []) : readFarmPosts(store)]);
   const holding = recs.filter((r) => HELD.includes(r.state) && r.taken);
   if (!holding.length) return { list: [], farmPosts };
-  const seen = await B.readSeen(store, B.monthsBetween(Math.min(now - B.CHECK_DAYS * 86400000, ...holding.map((r) => Number(r.taken.at))) - 86400000, now + 86400000));
+  const seen = await B.readSeen(store, B.monthsBetween(Math.min(now - B.CHECK_DAYS * 86400000, ...holding.map((r) => Number(r.taken.at))) - 86400000, now + 86400000), strict);
   const upRows = await uploadRowsFor(store, now).catch(() => ({}));
   const list = [];
   for (const page of pages.filter((p) => !p.retired && postsOn(p, "youtube"))) {
     const paused = pausing(issues, page.id, "youtube").length > 0;
     for (const rec of holding.filter((r) => waitsFor(r, page, seen, "youtube"))) {
-      list.push({ rec, page, paused, turn: youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now).lights) });
+      const route = Mac.routeFor(rec, page);
+      const mac = Mac.eventFor(rec, page, farmPosts, route, now);
+      const turn = route ? { ready: !!mac, after: mac?.at } : youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now).lights);
+      list.push({ rec, page, paused, turn, mac });
     }
   }
   return { list, farmPosts };
@@ -494,6 +512,12 @@ export async function releaseTick(store, desk, now, o = {}) {
     let changed = false, seq = 0;
     for (const x of l) {
       if (x.doneAt) continue;
+      if (x.mac && x.claimedAt && !x.blocked && !x.liveAt && now - (x.progressAt || x.claimedAt) > (x.videoId ? 86400000 : 1800000)) {
+        x.blocked = "unknown outcome"; changed = true;
+      }
+      // A Mac receipt is complete only after both projections succeeded.
+      // Reading the uploads list between the writes must not finish the claim.
+      if (x.mac) continue;
       const k = R.releaseKey(x.edit, x.page), u = lastUp[k];
       if (u && Number(u.at) >= Number(x.plannedAt)) {
         if (u.result === "uploaded") { x.doneAt = Number(u.at); x.result = "uploaded"; o2.done.push(x.id); changed = true; continue; }
@@ -504,7 +528,7 @@ export async function releaseTick(store, desk, now, o = {}) {
           continue;
         }
       }
-      if (!byKey[k]) { x.doneAt = now; x.result = "gone"; changed = true; }
+      if (!byKey[k] && !x.mac) { x.doneAt = now; x.result = "gone"; changed = true; }
     }
     for (const w of ready) {
       const k = R.releaseKey(w.rec.name, w.page.id);
@@ -512,6 +536,7 @@ export async function releaseTick(store, desk, now, o = {}) {
       if (had && had.result !== "gone") continue;
       if (had) l.splice(l.indexOf(had), 1);
       const item = { id: ("y" + now.toString(36) + (seq++).toString(36) + String(w.rec.name).replace(/[^a-z0-9]/gi, "").slice(-6)).slice(0, 32), edit: w.rec.name, page: w.page.id, readyAt: w.readyAt, plannedAt: now, pushes: [] };
+      if (w.mac) item.mac = w.mac;
       item.releaseAt = R.releaseAt({ readyAt: w.readyAt, now, rand, taken: othersTimes(l).concat(uploadedTimes(uploads)), channel: channelTimes(l, w.page.id, uploads) });
       l.push(item);
       o2.planned.push(item.id); o2.when = (o2.when || []).concat(item.releaseAt); changed = true;
@@ -528,6 +553,7 @@ export async function releaseTick(store, desk, now, o = {}) {
     for (const x of l) {
       const w = byKey[R.releaseKey(x.edit, x.page)];
       if (w && w.paused) continue;   /* a red issue pauses that channel: no push until it is fixed */
+      if (x.mac || l.some(y => y.mac && !y.doneAt && !y.blocked && y.claimedAt)) continue;
       const step = R.nextStep(x, now);
       if (step === "push" || step === "repush") { x.pushes = (x.pushes || []).concat({ at: now }); o2.acts.push({ id: x.id, edit: x.edit, page: x.page, releaseAt: Number(x.releaseAt), attempt: x.pushes.length }); changed = true; }
       else if (step === "red") { x.redAt = now; x.redWhy = "no_upload"; o2.red.push(x.id); changed = true; }
@@ -608,6 +634,8 @@ export async function uploadDone(store, now, a) {
   const page = pages.find((p) => p.id === rec.taken.page);
   if (!page || !postsOn(page, pl)) refuse((page ? page.name : "That account group") + " doesn't post on " + L(pl) + " now. " + NOTHING_SAVED);
   if (a.page != null && a.page !== "" && String(a.page) !== page.id && !B.nameMatches(page, a.page, await B.readHandleNames(store))) refuse("That edit was taken for " + page.name + ", not " + cleanLine(a.page, 40) + ". " + NOTHING_SAVED);
+  if (pl === "youtube" && (await store.get(R.RELEASES_KEY, { type:"json", consistency:"strong" }))?.items?.some(x => x.edit === edit && x.page === page.id && x.mac))
+    refuse("The Mac Mini owns this release. Check Going out.", "mac_owned");
   const note = cleanLine(a.note, 300), caption = cleanLine(a.caption, 300);
   for (const t of [note, caption]) if (secretIn(t)) refuse(`That looks like ${secretIn(t)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
   const row = { edit, page: page.id, platform: pl, bot: a.bot, at: now, result, url: "", goesLive: "", caption, note };
@@ -1033,7 +1061,7 @@ export function youtubeRows({ pages, farmPosts, uploads, now }) {
     const last = farm.reduce((m, p) => Math.max(m, when(p)), 0);
     const after = farm.slice().sort((a, b) => when(a) - when(b)).map((p) => ({ platform: p.platform || String(p.account).split(":")[0], at: when(p), status: p.status }));
     const base = { id: "yt-" + edit + "-" + page.id, kind: "youtube", account: ytAcc(page), platform: "youtube", page: page.id, edit, hq: false, after };
-    if (up) { const t = upAt(up); rows.push({ ...base, day: countDay(up), at: t, status: "posted", yt: { text: (t > now ? "Scheduled by Laura, public " + hm(t) : "Uploaded " + hm(Number(up.at)) + " by Laura"), url: up.url || "", by: up.bot || "Laura", uploadedAt: Number(up.at) || 0 } }); return; }
+    if (up) { const t = upAt(up); rows.push({ ...base, day: countDay(up), at: t, status: "posted", yt: { text: (t > now ? "Scheduled by Laura, public " + hm(t) : "Uploaded " + hm(Number(up.at)) + " by " + (up.bot || "Laura")), url: up.url || "", by: up.bot || "Laura", uploadedAt: Number(up.at) || 0 } }); return; }
     if (!last) return;
     const day = ieDay(last);
     if (fail && Number(fail.at) > last - 6 * 3600000) { rows.push({ ...base, day, at: last, status: "failed", yt: { text: (fail.bot || "Laura") + " couldn't upload it" + (fail.note ? ": " + fail.note : ""), by: fail.bot || "Laura" } }); return; }
@@ -1143,6 +1171,21 @@ export async function youtubeView(store, now) {
   const from = addDays(today, -YT_DAYS);
   const relText = (r) => {
     const x = rels[R.releaseKey(r.edit, r.page)];
+    if (x?.mac) {
+      if (x.doneAt || r.status === "posted") return { ...r, yt:{ ...r.yt, by:"Mac Mini", stats:x.stats || null } };
+      const at = Number(x.releaseAt);
+      const late = now - Math.max(x.progressAt || 0, at) > R.RETRY_MS;
+      const text = x.blocked ? "Review required · " + x.blocked : late ? "Missing update from the Mac Mini" :
+        x.videoId ? "Processing on YouTube" : x.claimedAt ? "Uploading on the Mac Mini" : "Mac Mini due at " + hm(at);
+      return { ...r, at, day:ieDay(at), after:r.after.filter(p => p.platform === "tiktok"),
+        yt:{ text, by:"Mac Mini", release:at, review:!!(x.blocked || late), stats:x.stats || null } };
+    }
+    const page = live.find(p => p.id === r.page), rec = byName[r.edit];
+    if (!x && page && rec?.taken && r.status === "scheduled" && Mac.routeFor(rec, page)) {
+      const after = r.after.filter(p => p.platform === "tiktok");
+      const at = after[0]?.at || r.at;
+      return { ...r, after, at, day:ieDay(at), yt:{ by:"Mac Mini", text:"Waiting for a matching TikTok report and channel check" } };
+    }
     if (!x || x.doneAt || r.status !== "scheduled" || r.yt.over) return r;
     const sent = (x.pushes || []).length ? Number(x.pushes[0].at) : 0, t = Number(x.releaseAt);
     return { ...r, yt: { ...r.yt, release: t, text: x.redAt ? "Red: Laura hasn't uploaded it after two pushes from HQ" : sent ? "HQ sent it to Laura at " + hm(sent) : "HQ sends it to Laura at " + hm(t) + (ieDay(t) === r.day ? "" : " on " + dayWords(ieDay(t))) } };
@@ -1150,7 +1193,7 @@ export async function youtubeView(store, now) {
   return { now, lastCheck, checksToday: times.filter((t) => ieDay(t) === today).length, pushWindow: R.OPEN + " to " + R.CLOSE, pushGapMinutes: R.GAP_MS / 60000, max: DAY_MAX,
     /* 11 Dec 2026: Accounts' "Laura · YouTube" section */
     laura: lauraChannels({ pages, uploads, issues, relItems, names: hnames, now }),
-    channels, rows: youtubeRows({ pages, farmPosts, uploads, now }).map(relText).map((r) => (byName[r.edit] ? { ...r, label: editLabel(byName[r.edit], titles) } : r)),
+    channels, rows: youtubeRows({ pages, farmPosts, uploads, now }).map(relText).sort((a,b) => a.at-b.at).map((r) => (byName[r.edit] ? { ...r, label: editLabel(byName[r.edit], titles) } : r)),
     notes: notes.filter((n) => n.day >= from).sort((a, b) => b.at - a.at).slice(0, 200).map((n) => { const p = live.find((x) => x.id === n.page); return { ...n, account: p && p.youtube ? ytAcc(p) : "", pageName: p ? p.name : "" }; }),
     activity: lauraActivity(log, pages, now) };
 }
@@ -1196,4 +1239,96 @@ export function sampleYoutube(now) {
       ch("y4", "pgsample04", "example_page_three", { tone: "warn", state: "late", text: "Laura hasn't answered HQ's push from " + hm(now - 45 * 60000), at: now - 45 * 60000 }, h4, 0),
       ch("y5", "pgsample05", "example_page_four", { tone: "bad", state: "lost", text: "Laura lost access to this channel: The channel asks for a new sign-in." }, null, 0),
     ], rows, notes, activity, yday };
+}
+
+/* The worker generates and durably saves its claim ID before requesting a job.
+   A lost response can be replayed. A different machine cannot take over a claim. */
+export function previewOwner(page, now) {
+  if (!process.env.MAC_SHORTS_ROUTES || !page.tiktok || !page.youtube) return null;
+  try {
+    const route = Mac.routeFor({name:"preview",taken:{page:page.id,at:now,platforms:["tiktok","youtube"]}},page);
+    if (!route) return null;
+    const yt=B.accessOf(page,"youtube");
+    return yt.state==="ok" && yt.channelId===route.channelId ? route.privacy : "review";
+  } catch { return "review"; }
+}
+export async function macPoll(store, now, body) {
+  const { claim, channelId, privacy, page, account } = body || {};
+  if (!/^[a-f0-9]{32}$/.test(claim) || !/^UC[\w-]{22}$/.test(channelId) || !["private","public"].includes(privacy))
+    return { error: "invalid_request" };
+  const doc = await store.get(R.RELEASES_KEY, { type:"json", consistency:"strong" });
+  const matches = x => x.mac?.channelId === channelId && x.mac.privacy === privacy && !x.doneAt && !x.blocked &&
+    (!x.claim || x.claim === claim) && !x.pushes?.length && R.isDue(x, now) &&
+    (page === undefined || x.page === page) && (account === undefined || x.mac.account === account);
+  if (doc?.items?.some(x => x.claim === claim && x.blocked)) return {job:null, review:true};
+  if (!doc?.items?.some(matches)) return { job:null };
+  const [{ list }, rows] = await Promise.all([youtubeWaiting(store, now, true), readUploads(store, monthsAround(now), true)]);
+  let result;
+  await R.updateReleases(store, releases => {
+    result = null;
+    const pending = releases.filter(matches).sort((a,b) => Number(!!b.claim) - Number(!!a.claim) || a.releaseAt - b.releaseAt);
+    for (const x of pending) {
+      const w = list.find(v => v.rec.name === x.edit && v.page.id === x.page);
+      if (!w?.mac || w.paused || JSON.stringify(x.mac) !== JSON.stringify(w.mac) || !Mac.eligible(x, now, rows, releases)) continue;
+      if (releases.some(y => y.claim === claim && y.id !== x.id)) continue;
+      x.claim = claim;
+      x.claimedAt ||= now;
+      x.progressAt = now;
+      result = { ...x.mac, id:x.id, edit:x.edit, page:x.page, videoId:x.videoId || "" };
+      return true;
+    }
+    return false;
+  });
+  return { job:result };
+}
+
+export async function macReport(store, now, b) {
+  const states = ["processing","private","live","review","stats"];
+  if (!states.includes(b?.state) || !/^[a-f0-9]{32}$/.test(b.claim) ||
+      (b.state !== "review" && !/^[\w-]{11}$/.test(b.videoId || ""))) return { error:"invalid_request" };
+  let saved;
+  await R.updateReleases(store, releases => {
+    saved = null;
+    const x = releases.find(v => v.id === b.id && v.mac && v.claim === b.claim && v.mac.channelId === b.channelId);
+    if (!x || (b.videoId && releases.some(r => r.id !== x.id && r.videoId === b.videoId)) || x.videoId && x.videoId !== b.videoId || x.blocked && x.blocked !== "private test" && b.state !== "review") return false;
+    if (b.state === "stats") {
+      if (!x.videoId) return false;
+      x.stats = { at:now };
+      for (const key of ["views","likes","comments"]) if (Number.isSafeInteger(b[key]) && b[key] >= 0) x.stats[key] = b[key];
+      const hours = (now - (x.liveAt || x.claimedAt)) / 3600000;
+      const bucket = hours >= 167 ? "7d" : hours >= 47 ? "48h" : hours >= 23 ? "24h" : "1h";
+      x.measures = { ...x.measures, [bucket]:x.stats };
+    } else if (x.liveAt) {
+      if (b.state !== "live") return false;
+    } else if (b.state === "review") {
+      x.blocked = ["wrong channel","file mismatch","unknown outcome","processing failed","visibility mismatch","check connection","missing local history","invalid media"].includes(b.reason) ? b.reason : "check upload";
+    } else {
+      if (b.state !== "processing" && (b.state === "private" ? "private" : "public") !== x.mac.privacy) return false;
+      x.videoId = b.videoId;
+      if (b.state === "private") x.blocked = "private test";
+      if (b.state === "live") x.liveAt = now;
+    }
+    x.progressAt = now;
+    saved = { ...x };
+    return true;
+  });
+  if (!saved) return { error:"check_assignment" };
+  if (b.state !== "live" || saved.doneAt) return { ok:true };
+  // Project a durable receipt to both existing views. Either write can be replayed.
+  const { edit, page, videoId, liveAt:at } = saved;
+  const url = "https://www.youtube.com/shorts/" + videoId;
+  const row = { edit, page, videoId, at, url, platform:"youtube", bot:"Mac Mini", result:"uploaded",
+    state:"live", linkCheck:"ok", caption:cleanLine(saved.mac.caption,300), goesLive:"", sourcePost:saved.mac.post };
+  await mutate(store, uploadsKey(new Date(at).toISOString().slice(0,7)), [], doc => {
+    const rows = listOf(doc);
+    if (rows.some(u => u.platform === row.platform && u.videoId === videoId)) return {skip:true};
+    return { replace: rows.concat(row).slice(-B.MAX_ROWS) };
+  });
+  await B.writeSeen(store, { ...row, day:spDay(at), match:"exact", upload:true }, {keepAfter:saved.claimedAt});
+  await R.updateReleases(store, releases => {
+    const r = releases.find(v => v.id === saved.id && v.videoId === videoId);
+    if (!r) return false;
+    r.doneAt = at; r.result = "uploaded"; return true;
+  });
+  return { ok:true, url };
 }

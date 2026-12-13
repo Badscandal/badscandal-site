@@ -437,7 +437,7 @@
   }
   /* who is logged in is asked for when the Sources panel opens (and comes with the login and the 2-minute session
      touch), never on opening HQ: the first answers stay the four the tabs read (tests/hq-speed-page.test.mjs) */
-  $("healthBtn").addEventListener("click", function () { if (!me) loadMe(); });
+  $("healthBtn").addEventListener("click", function () { if (!me) loadMe(); drawAbout(); });
   $("peopleBtn").addEventListener("click", openPeople);
   $("peopleClose").addEventListener("click", closePeople);
   $("scrim").addEventListener("click", closePeople);
@@ -885,7 +885,22 @@
   function drawOverview() { ovShown = ""; drawBriefing(); drawSongs(); drawAdsTop(); drawDataHealth(); drawPickDot(); if (window.HQNumbers && window.HQNumbers.scan) window.HQNumbers.scan(); ovShown = stable(ov); }
 
   /* ---------- Data health: Sheet, Meta, page counter, exchange rate (one dot in the header) ---------- */
+  function drawAbout() {
+    var box = $("hqAboutInfo"); if (!box) return;
+    var a = window.HQApp || {}, info = [a.platform ? (a.platform === "ios" ? "iPhone" : "Mac") + " " + (a.version || "unknown version") + " · build " + (a.build || "unknown") : "Browser"];
+    var s = document.querySelector && document.querySelector('script[src*="hq-edits.js?v="]');
+    var revision = s && String(s.src).match(/[?&]v=([a-f0-9]+)/);
+    info.push("Web " + (revision ? revision[1] : "unknown"));
+    var at = sheet && (sheet.readAt || (sheet.health && sheet.health.sheetAt));
+    info.push(at && isFinite(new Date(at).getTime()) ? "Sheet synced " + new Date(at).toLocaleString() : "Sheet sync unconfirmed");
+    if (a.platform) {
+      info.push(a.platform === "ios" ? "Save to Photos " + (a.saveVideo ? "available" : "unconfirmed") : "File picker " + (a.filePicker || "unconfirmed"));
+      info.push("Notifications " + (a.notifications || "unconfirmed"));
+    }
+    box.textContent = info.join(" · ");
+  }
   function drawDataHealth() {
+    drawAbout();
     var H = window.HQStaff, o = { sheet: sheet, sheetProblem: sheetProblem, ov: ov, board: staffBoard(), boardProblem: H ? H.problem() : "" };
     var rows = window.HQLib.healthRows(o);
     var st = window.HQLib.healthState(rows);

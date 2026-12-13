@@ -128,12 +128,12 @@ export async function readPages(store) { return listOf(await store.get(PAGES_KEY
 /* the same, but a read that fails THROWS (review, 5 Dec 2026): finishDue must never take "couldn't read the pages" for
    "this page has no handle" and move an edit nobody posted to 3 Used */
 export async function readPagesStrict(store) { return listOf(await store.get(PAGES_KEY, { type: "json" })).map(aliasRec); }
-async function readMonths(store, keyOf, months) {
-  const docs = await Promise.all(months.map((m) => store.get(keyOf(m), { type: "json" }).catch(() => null)));
+async function readMonths(store, keyOf, months, strict = false) {
+  const docs = await Promise.all(months.map((m) => store.get(keyOf(m), { type: "json", ...(strict ? { consistency:"strong" } : {}) }).catch(e => { if (strict) throw e; return null; })));
   return docs.flatMap(listOf);
 }
 export const readTaken = (store, months) => readMonths(store, takenKey, months);
-export const readSeen = (store, months) => readMonths(store, seenKey, months);
+export const readSeen = (store, months, strict) => readMonths(store, seenKey, months, strict);
 
 /* ---------- styles (presets) ---------- */
 
@@ -776,6 +776,24 @@ export const STATE_WORDS = { downloaded: "Downloaded", posted: "Posted", day: "P
 /* one take: per platform posted | day | missing | waiting; overall the WORST platform (spec §6.2).
    5 Dec 2026: only the platforms this take waits for (required: its snapshot), a person's mark says who marked it, and a
    HELD edit (taken or confirming: its file still in HQ) lists the platforms that can still be marked posted by hand. */
+export function withDeadlines(row, posts, releases) {
+  const match = r => r.page === row.page && r.edit === row.edit;
+  const due = {};
+  for (const p of posts) {
+    if (!match(p) || p.status==="cancelled" || Number(p.createdAt || p.at) < row.at || !Number.isFinite(p.at)) continue;
+    due[p.platform] = Math.max(row.at, due[p.platform] || 0, p.at);
+  }
+  const rel = releases.filter(r => match(r) && r.plannedAt >= row.at && r.result !== "gone").sort((a,b) => b.plannedAt - a.plannedAt)[0];
+  const waits = [due.tiktok,due.instagram].filter(Boolean);
+  if (rel?.releaseAt) due.youtube = Math.max(row.at,rel.releaseAt);
+  else if (waits.length) due.youtube = Math.max(...waits);
+  return {...row, due};
+}
+async function timedRows(store, standing) {
+  if (!standing.length) return standing;
+  const [posts, releases] = await Promise.all(["farm/posts.json","banks/ytreleases.json"].map(k => store.get(k,{type:"json",consistency:"strong"})));
+  return standing.map(s => ({...s,row:withDeadlines(s.row,posts?.items || [],releases?.items || [])}));
+}
 export function trackView(row, page, seen, now, postState = "taken") {
   const platforms = {};
   const req = required(row, page);
@@ -790,10 +808,10 @@ export function trackView(row, page, seen, now, postState = "taken") {
     else {
       const d = dayFor(row, mine, pl);
       if (d) { state = "day"; at = d.at; bot = d.bot || ""; }
-      else state = now - Number(row.at) >= RED_MS ? "missing" : "waiting";
+      else state = now - Number(row.due?.[pl] || row.at) >= RED_MS ? "missing" : "waiting";
     }
     const words = (manual ? PLATFORM_WORDS.manual(L, bot) : PLATFORM_WORDS[state](L)) + (state === "missing" && !checked ? " · nobody has checked since it was taken" : "");
-    platforms[pl] = { state, words, url, at, bot, checked, ...(manual ? { manual: true } : {}) };
+    platforms[pl] = { state, words, url, at, bot, checked, ...(row.due?.[pl] ? { dueAt:row.due[pl] } : {}), ...(manual ? { manual: true } : {}) };
   }
   const held = postState === "taken" || postState === "confirming";
   const st = Object.values(platforms).map((p) => p.state);
@@ -806,7 +824,7 @@ export function trackView(row, page, seen, now, postState = "taken") {
   }
   return {
     edit: row.edit, title: row.title || row.song || "", line: row.line || "", film: row.film || "", presetId: row.presetId || "", presetName: row.presetName || "",
-    by: row.by, at: row.at, overdueAt: Number(row.at) + RED_MS, postState, state, words, platforms,
+    by: row.by, at: row.at, overdueAt: Math.min(...req.filter(pl => platforms[pl].state !== "posted").map(pl => Number(row.due?.[pl] || row.at)), req.every(pl => platforms[pl].state === "posted") ? Number(row.at) : Infinity) + RED_MS, postState, state, words, platforms,
     canPutBack: postState === "taken" && !st.includes("posted"),
     held, required: req, markable: held ? req.filter((pl) => platforms[pl].state !== "posted").map((pl) => ({ platform: pl, label: PLATFORM_LABEL[pl], handle: (page && page[pl]) || "" })) : [],
   };
@@ -904,7 +922,7 @@ export async function trackingView(store, now, daysAsked) {
   const months = monthsBetween(from, now);
   const [pages, presets, rows, seen] = await Promise.all([readPages(store), readPresets(store), readTaken(store, months), readSeen(store, monthsBetween(from - 86400000, now + 86400000))]);
   const standing = await standingRows(store, rows.filter((r) => Number(r.at) >= from && Number(r.at) <= now));
-  return buildTracking({ pages, presets, standing, seen, now, days });
+  return buildTracking({ pages, presets, standing:await timedRows(store, standing), seen, now, days });
 }
 
 /* ---------- the bots: posting_check and post_seen (Kevin TikTok, Steve Instagram, Nova both) ---------- */
@@ -931,7 +949,7 @@ export async function postingCheck(store, now, { bot, platform }) {
     readSeen(store, monthsBetween(from - 86400000, now + 86400000))]);
   /* 7 Dec 2026 (Make rework): an edit's style is said as its group */
   const names = Object.fromEntries(presets.map((p) => [p.id, groupLabel(p.family) || p.name]));
-  const standing = await standingRows(store, rows.filter((r) => Number(r.at) >= from && Number(r.at) <= now));
+  const standing = await timedRows(store, await standingRows(store, rows.filter((r) => Number(r.at) >= from && Number(r.at) <= now)));
   const out = [], nothing = [], warming = [];
   for (const pl of platforms) {
     for (const page of pages.filter((p) => !p.retired && p[pl])) {
@@ -955,7 +973,7 @@ export async function postingCheck(store, now, { bot, platform }) {
         edits: edits.map((r) => ({ edit: r.edit, taken: takenWords(Number(r.at)), taken_at: iso(Number(r.at)), hours_since: Math.floor((now - Number(r.at)) / 3600000),
           song: r.title || r.song || "", film: filmWords(r.film), scene: r.scene || "", line: r.line || "", length_seconds: Number.isFinite(r.seconds) ? r.seconds : null,
           on_screen_text: r.caption || "", style: groupLabel(r.family) || names[r.presetId] || r.presetName || "",
-          status: dayFor(r, mine, pl) ? "page posted that day, video not matched" : "not seen yet", overdue: now - Number(r.at) >= RED_MS })) });
+          status: dayFor(r, mine, pl) ? "page posted that day, video not matched" : "not seen yet", overdue: now - Number(r.due?.[pl] || r.at) >= RED_MS })) });
     }
   }
   const answer = { today, platforms, pages: out, nothing_to_check: nothing, warming,
