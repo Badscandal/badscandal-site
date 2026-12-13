@@ -1,5 +1,11 @@
 # HQ status (update on every deploy)
 
+## 13 Dec 2026 · Faster imports
+
+Choose files opens readable video on its first frame. Trim and reframe while the filmstrip fills in. Play, shot checks and export unlock when the audio check finishes. Multi-file imports show the order and progress. Cancel keeps completed clips. On phones the first shot opens with a large preview. Tap footage for clip tools.
+
+Convert a video tries to retain compatible AVC video and prepares AAC audio. A rejected copy falls back to full encoding. The converter still needs a first download and incompatible formats can take longer. Files stay local until confirmation.
+
 ## 13 Dec 2026 · Mobile timeline
 
 In Make → Open editor, slide the timeline under the centre line on a portrait phone. Tap footage to open Clip, or tap the text row to edit that caption. Set In effect and Out effect independently. Effect length applies to both ends and is capped at half the shot. Splitting keeps the original effects on the outside edges only. Older edits open with no exit effect.

@@ -278,3 +278,52 @@ test("Only the outer edges of a split keep their effects",async()=>{
     await assert.rejects(C.packProject(bad,files),/invalid HQ project/);
   }
 });
+
+async function exerciseConverter(allowCopy,copyStatus,encodeStatus=0) {
+  const calls=[],messages=[],removed=[];
+  const core={
+    FS:{writeFile(){},readFile(){return new Uint8Array([1,2,3]);},unlink(name){removed.push(name);}},
+    reset(){calls.push(["reset"]);},setProgress(){},
+    exec(...args){calls.push(args);return args.includes("copy")?copyStatus:encodeStatus;}
+  };
+  const self={createFFmpegCore:async()=>core,postMessage:event=>messages.push(event)};
+  const code=readFileSync(new URL("../js/hq-cut.js",import.meta.url),"utf8");
+  const entry=code.slice(code.indexOf("function convertWorker()"),code.indexOf("const copiedVideo="));
+  vm.runInNewContext("("+entry+")()",{self});
+  await self.onmessage({data:{file:new File(["abc"],"sample.mkv"),allowCopy}});
+  return {calls,messages,removed};
+}
+test("MP4 conversion keeps compatible video packets and includes the source audio",async()=>{
+  const {calls,messages}=await exerciseConverter(true,0);
+  assert.equal(calls.length,1);
+  const [args]=calls;
+  assert.equal(args[args.indexOf("-c:v")+1],"copy");
+  assert.equal(args[args.indexOf("-tag:v")+1],"avc1");
+  assert.ok(args.includes("0:a:0?"));
+  assert.equal(args[args.indexOf("-protocol_whitelist")+1],"file");
+  assert.equal(messages.at(-1).copied,true);
+});
+test("Rejected packet copies clean up before full conversion and never return partial output",async()=>{
+  const {calls,messages,removed}=await exerciseConverter(true,1);
+  assert.deepEqual(removed,["quick.mp4"]);
+  assert.deepEqual(calls[1],["reset"]);
+  assert.ok(calls[2].includes("libx264"));
+  assert.ok(messages.at(-1).bytes);
+  const retry=await exerciseConverter(false,0,1);
+  assert.equal(retry.calls.length,1);
+  assert.ok(retry.calls[0].includes("libx264"));
+  assert.equal(retry.messages.at(-1).error,true);
+  assert.equal(retry.messages.some(m=>m.bytes),false);
+});
+test("Cancelling a slow native import immediately releases the media listeners",async()=>{
+  const code=readFileSync(new URL("../js/hq-cut.js",import.meta.url),"utf8");
+  const wait=vm.runInNewContext("("+code.slice(code.indexOf("function wait(el,"),code.indexOf("async function seek("))+")",{setTimeout,clearTimeout});
+  const controller=new AbortController(),listeners=new Map();
+  const el={addEventListener:(k,v)=>listeners.set(k,v),removeEventListener:k=>listeners.delete(k)};
+  const opening=wait(el,"loadeddata",12000,controller.signal);
+  controller.abort();
+  await assert.rejects(opening,/cancelled/);
+  assert.equal(listeners.size,0);
+  await assert.rejects(wait(el,"loadeddata",12000,controller.signal),/cancelled/);
+  assert.equal(listeners.size,0);
+});

@@ -287,12 +287,15 @@
       };
     });
   }
-  function wait(el,event,ms=12000) {
+  function wait(el,event,ms=12000,signal) {
     return new Promise((resolve,reject)=>{
-      const clean=()=>{clearTimeout(timer);el.removeEventListener(event,ok);el.removeEventListener("error",bad);};
+      const clean=()=>{clearTimeout(timer);signal?.removeEventListener("abort",cancel);el.removeEventListener(event,ok);el.removeEventListener("error",bad);};
       const ok=()=>{ clean();resolve(); };
       const bad=()=>{clean();reject(Error("Can’t read this media. Try a short H.264 MP4, JPG, PNG, MP3 or WAV."));};
+      const cancel=()=>{clean();reject(Error("Import cancelled."));};
       const timer=setTimeout(bad,ms);
+      if (signal?.aborted) return cancel();
+      signal?.addEventListener("abort",cancel,{once:true});
       el.addEventListener(event,ok);el.addEventListener("error",bad);
     });
   }
@@ -404,7 +407,7 @@
   // Only the two pinned decoder resources cross the network. The worker has
   // a private in-memory filesystem and a fixed input name, never a URL.
   function convertWorker() {
-    self.onmessage=async({data:{file,wasm}})=>{
+    self.onmessage=async({data:{file,wasm,allowCopy}})=>{
       try {
         const ff=await self.createFFmpegCore({wasmBinary:wasm});
         ff.FS.writeFile("source",new Uint8Array(await file.arrayBuffer()));
@@ -413,22 +416,39 @@
           const pc=Math.min(99,Math.floor(progress*100));
           if (pc>last) {last=pc;self.postMessage({pc});}
         });
-        const code=ff.exec("-nostdin","-protocol_whitelist","file","-i","source","-map","0:V:0","-map","0:a:0?",
-          "-sn","-dn","-map_metadata","-1","-t","601","-vf",
+        const input=["-nostdin","-protocol_whitelist","file","-i","source","-map","0:V:0","-map","0:a:0?",
+          "-sn","-dn","-map_metadata","-1","-t","601"];
+        const audio=["-c:a","aac","-ac","2","-ar","48000","-b:a","160k"];
+        // The MP4 muxer rejects incompatible codec tags. Keep AVC packets
+        // intact when possible, and normalise the original audio for editing.
+        if (allowCopy) {
+          const result=ff.exec(...input,"-c:v","copy","-tag:v","avc1",...audio,"quick.mp4");
+          if (result===0) {
+            const bytes=ff.FS.readFile("quick.mp4");
+            self.postMessage({bytes,copied:true},[bytes.buffer]);
+            return;
+          }
+          ff.reset();
+          try {ff.FS.unlink("quick.mp4");} catch {}
+          last=0;
+        }
+        self.postMessage({encoding:true});
+        const code=ff.exec(...input,"-vf",
           "scale=w='min(iw,1920)':h='min(ih,1920)':force_original_aspect_ratio=decrease:force_divisible_by=2",
           "-c:v","libx264","-preset","ultrafast","-crf","20","-pix_fmt","yuv420p","-threads","1",
-          "-c:a","aac","-ac","2","-ar","48000","-b:a","160k","edit.mp4");
+          ...audio,"edit.mp4");
         if (code!==0) throw Error();
         const bytes=ff.FS.readFile("edit.mp4");
         self.postMessage({bytes},[bytes.buffer]);
       } catch {self.postMessage({error:true});}
     };
   }
-  async function compatibleCopy(file,status,signal) {
+  const copiedVideo=new WeakSet();
+  async function compatibleCopy(file,status,signal,allowCopy=true) {
     status("Loading the local video converter · 31 MB");
     async function asset(ext,hash) {
       const r=await fetch("https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core."+ext,
-        {credentials:"omit",referrerPolicy:"no-referrer",signal});
+        {credentials:"omit",referrerPolicy:"no-referrer",cache:"force-cache",signal});
       if (!r.ok) throw Error("Converter unavailable. Check your connection.");
       const buf=await r.arrayBuffer();
       const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",buf));
@@ -452,11 +472,16 @@
         worker.onerror=fail;
         worker.onmessage=({data})=>{
           if (data.error) return fail();
-          if (data.bytes) return resolve(new File([data.bytes],file.name.replace(/\.[^.]+$/,"")+" - edit.mp4",{type:"video/mp4"}));
+          if (data.encoding) return status("Encoding video on this device…");
+          if (data.bytes) {
+            const copy=new File([data.bytes],file.name.replace(/\.[^.]+$/,"")+" - edit.mp4",{type:"video/mp4"});
+            if (data.copied) copiedVideo.add(copy);
+            return resolve(copy);
+          }
           status("Converting on this device · "+data.pc+"%");
         };
-        status("Converting on this device…");
-        worker.postMessage({file,wasm},[wasm]);
+        status(allowCopy?"Checking if the original video can be reused…":"Converting on this device…");
+        worker.postMessage({file,wasm,allowCopy},[wasm]);
       });
     } finally {clearTimeout(timer);worker?.terminate();URL.revokeObjectURL(url);}
   }
@@ -504,8 +529,13 @@
           ${button("back","Move earlier")}${button("forward","Move later")}
           <label>Zoom <input type="range" min="1" max="16" value="1" step=".25" aria-label="Timeline zoom"></label>
           ${button("zoom","Cycle timeline zoom","1×")}${button("library","Media bin",icon("open")+"<span>Media</span>")}</div>
+        <div class="cut-loading" hidden>
+          <div class="cut-order" aria-hidden="true"></div>
+          <div><b role="status"></b><progress aria-label="Files added"></progress></div>
+          <button type="button" data-do="stopConvert">Cancel</button>
+        </div>
         <div class="cut-lane"><div class="cut-scroll"><div class="cut-tracks"></div></div></div>
-        <div class="cut-foot"><span role="status"></span><button hidden type="button" data-do="stopConvert">Cancel</button><small>Space · Play &nbsp; S · Split &nbsp; ⌘Z · Undo</small></div>
+        <div class="cut-foot"><span role="status"></span><small>Space · Play &nbsp; S · Split &nbsp; ⌘Z · Undo</small></div>
       </section>
       <section class="cut-review" hidden></section>`;
     document.body.append(dialog);
@@ -540,6 +570,7 @@
     function revoke(m) {
       if (!m) return;
       if (m.el?.pause) {m.el.pause();m.el.removeAttribute("src");m.el.load();}
+      if (m.reader) {m.reader.removeAttribute("src");m.reader.load();}
       URL.revokeObjectURL(m.url);
     }
     function freeResult() {
@@ -559,7 +590,50 @@
     document.addEventListener("hq:me",identity);
     function visibility() { if (document.hidden) pause(); }
     const audioCtx=()=>context||(context=new AudioContext({sampleRate:48000}));
-    async function read(file,id) {
+    // Bound background work to one audio buffer and one thumbnail reader.
+    // The preview element belongs exclusively to playback, scrubbing and export.
+    let audioQueue=Promise.resolve(),previews=Promise.resolve();
+    const live=m=>!disposed && media.get(m.id)===m;
+    const pendingAudio=()=>project.clips.some(c=>media.get(c.id)?.pending);
+    async function decodeTrack(m) {
+      if (!live(m)) return;
+      try {
+        const bytes=await m.file.arrayBuffer();
+        if (!live(m)) return;
+        m.pcm=await audioCtx().decodeAudioData(bytes);
+      } catch {m.silent=true;}
+      m.pending=false;
+      if (!live(m)) return;
+      enable();
+      if (current()?.id===m.id) {
+        const slot=$(".cut-pending");
+        if (slot) slot.outerHTML=clipVolume(m,current(),tab==="music"?"Clip volume":"Volume");
+        if (m.silent && !busy && !review) status("No audio detected. Try Media → Convert a video.");
+      }
+    }
+    const yieldToEditor=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    async function sampleFrames(m) {
+      await yieldToEditor(70);
+      if (!live(m)) return;
+      const v=document.createElement("video");
+      m.reader=v;
+      try {
+        v.muted=true;v.playsInline=true;v.preload="auto";
+        const ready=wait(v,"loadeddata");v.src=m.url;await ready;
+        const count=m.frames.length;
+        for (let i=0;i<count && live(m);i++) {
+          while (live(m) && (playing || busy || review || document.hidden)) await yieldToEditor(250);
+          if (!live(m)) return;
+          await seek(v,m.duration*(i+.35)/count);
+          if (!live(m)) return;
+          m.frames[i]=m.snapshot(v);
+          for (const img of all('[data-frame="'+m.id+'-'+i+'"]')) img.src=m.frames[i];
+          await yieldToEditor(12);
+        }
+      } catch { /* Missing thumbnails must never trigger conversion. */ }
+      finally {v.removeAttribute("src");v.load();delete m.reader;delete m.snapshot;}
+    }
+    async function read(file,id,signal) {
       const url=URL.createObjectURL(file), image=/^image\//.test(file.type), audio=/^audio\//.test(file.type)||/\.(mp3|wav|m4a|aac|ogg)$/i.test(file.name);
       const m={file,id,url,image,audio};
       try {
@@ -567,37 +641,41 @@
           if (image && !/^image\/(jpeg|png|webp)$/.test(file.type)) throw Error("Choose a JPG, WebP or PNG image.");
           const el=m.el=document.createElement(image?"img":"video");
           el.muted=true;el.playsInline=true;el.preload="auto";
-          const ready=wait(el,image?"load":"loadeddata");
+          const ready=wait(el,image?"load":"loadeddata",12000,signal);
           el.src=url;await ready;
           m.duration=image?30:el.duration;
           if (!Number.isFinite(m.duration) || m.duration<MIN || !(el.videoWidth||el.naturalWidth)) throw Error("This clip needs a readable picture and duration.");
-          if (!image) await seek(el,Math.min(.15,m.duration/4));
+          if (!image && m.duration>600) throw Error("Use source clips or songs up to 10 minutes long.");
           const thumb=document.createElement("canvas");
           const tw=el.videoWidth||el.naturalWidth,th=el.videoHeight||el.naturalHeight;
           thumb.width=clamp(Math.round(112*tw/th),64,190);thumb.height=112;
           const sc=Math.max(thumb.width/tw,thumb.height/th);
-          const count=image?1:clamp(Math.ceil(m.duration*2),3,18);
-          m.frames=[];
-          for (let i=0;i<count;i++) {
-            if (disposed) throw Error("Closed");
-            if (!image) await seek(el,m.duration*(i+.35)/count);
-            thumb.getContext("2d").drawImage(el,(thumb.width-tw*sc)/2,(thumb.height-th*sc)/2,tw*sc,th*sc);
-            m.frames.push(thumb.toDataURL("image/jpeg",.76));
-          }
-          m.thumb=m.frames[0];m.aspect=thumb.width/thumb.height;
+          m.snapshot=source=>{
+            thumb.getContext("2d").drawImage(source,(thumb.width-tw*sc)/2,(thumb.height-th*sc)/2,tw*sc,th*sc);
+            return thumb.toDataURL("image/jpeg",.76);
+          };
+          m.thumb=m.snapshot(el);m.aspect=thumb.width/thumb.height;
+          m.frames=Array(image?1:clamp(Math.ceil(m.duration*2),3,18)).fill(m.thumb);
+          if (image) delete m.snapshot;
         }
         if (!image) {
           if (audio) {
-            const probe=document.createElement("audio"), ready=wait(probe,"loadedmetadata");probe.src=url;await ready;
+            const probe=document.createElement("audio"), ready=wait(probe,"loadedmetadata",12000,signal);probe.src=url;await ready;
             m.duration=probe.duration;probe.removeAttribute("src");probe.load();
           }
           if (!Number.isFinite(m.duration)||m.duration>600) throw Error("Use source clips or songs up to 10 minutes long.");
-          if (m.duration+Array.from(media.values()).filter(x=>busy!=="draft" || x.id>restoreAfter).reduce((a,x)=>a+(x.pcm?.duration||0),0)>900) throw Error("This session has 15 minutes of source audio. Save and reopen a shorter selection.");
-          try {m.pcm=await audioCtx().decodeAudioData(await file.arrayBuffer());}
-          catch {if (audio) throw Error("Audio couldn’t be decoded. Try WAV or MP3.");m.silent=true;}
+          if (m.duration+Array.from(media.values()).filter(x=>busy!=="draft" || x.id>restoreAfter).reduce((a,x)=>a+(x.pending?x.duration:x.pcm?.duration||0),0)>900) throw Error("This session has 15 minutes of source audio. Save and reopen a shorter selection.");
+          if (audio) {
+            try {m.pcm=await audioCtx().decodeAudioData(await file.arrayBuffer());}
+            catch {throw Error("Audio couldn’t be decoded. Try WAV or MP3.");}
+          } else m.pending=true;
         }
-        if (disposed) throw Error("Closed");
+        if (disposed || signal?.aborted) throw Error("Closed");
         media.set(id,m);
+        if (m.pending) {
+          audioQueue=audioQueue.then(()=>decodeTrack(m)).catch(()=>{});
+          previews=previews.then(()=>sampleFrames(m)).catch(()=>{});
+        }
         return m;
       } catch (e) {revoke(m);throw e;}
     }
@@ -618,41 +696,84 @@
         if (files.length!==1) return status("Open one .hqcut project at a time.");
         return drafts("get",files[0]).catch(fileError);
       }
-      pause();busy="import";let note="";action("export").disabled=true;
+      pause();busy="import";action("export").disabled=true;
+      const first=project.clips.length, loading=$(".cut-loading"),meter=$(".cut-loading progress");
+      const order=$(".cut-order"),commands=$(".cut-actions");
+      let note="",added=0;
+      controller=new AbortController();
+      const {signal}=controller;
+      dialog.classList.remove("with-bin");
       for (const el of all("main,.cut-actions,.cut-scroll")) el.inert=true;
+      order.replaceChildren();
+      meter.max=files.length;meter.value=0;
+      function showProgress() {
+        loading.hidden=false;commands.hidden=true;
+      }
+      // Avoid flashing a loading panel for a single immediately readable file.
+      const delay=setTimeout(showProgress,180);
+      if (files.length>1) showProgress();
       try {
         for (const file of files) {
-          if (disposed) return;
-          if (Array.from(media.values()).reduce((a,m)=>a+m.file.size,file.size)>MAX_SIZE) throw Error("Use up to 320 MB of sources per session.");
-          status("Reading "+file.name+"…");
+          if (disposed || signal.aborted) break;
+          if (!layer && project.clips.length>=80 && !/^audio\//.test(file.type)) throw Error("A project holds up to 80 cuts.");
+          const fits=size=>Array.from(media.values()).reduce((a,item)=>a+item.file.size,size)<=MAX_SIZE;
+          if (!fits(file.size)) throw Error("Use up to 320 MB of sources per session.");
+          const tile=document.createElement("span");
+          tile.textContent=added+1;order.append(tile);
+          if (order.children.length>3) order.firstChild.remove();
+          $(".cut-loading b").textContent=(added+1)+" of "+files.length+" · "+file.name;
+          status("Opening on this device…");
           let m;
           if (!force) {
-            try {m=await read(file,++nextId);}
+            try {m=await read(file,++nextId,signal);}
             catch(e) {
-              if (disposed || layer || /^(audio|image)\//.test(file.type) || /10 minutes|source audio/.test(e.message)) throw e;
+              if (disposed || signal.aborted || layer || /^(audio|image)\//.test(file.type) || /10 minutes|source audio/.test(e.message)) throw e;
             }
           }
           if (!m) {
-            controller=new AbortController();
-            action("stopConvert").hidden=false;
-            dialog.classList.remove("with-bin");
-            try {
-              const copy=await compatibleCopy(file,status,controller.signal);
-              if (disposed) return;
-              if (Array.from(media.values()).reduce((a,item)=>a+item.file.size,copy.size)>MAX_SIZE) throw Error("Converted file exceeds the 320 MB session limit.");
-              m=await read(copy,++nextId);
-              note="Editing a local MP4 copy. Original unchanged.";
-            } finally {action("stopConvert").hidden=true;controller=null;}
+            showProgress();
+            for (const allowCopy of [true,false]) {
+              const copy=await compatibleCopy(file,status,signal,allowCopy);
+              if (disposed || signal.aborted) break;
+              if (!fits(copy.size)) throw Error("Converted file exceeds the 320 MB session limit.");
+              try {m=await read(copy,++nextId,signal);}
+              catch(e) {
+                if (!copiedVideo.has(copy) || disposed || signal.aborted || /10 minutes|source audio/.test(e.message)) throw e;
+                continue;
+              }
+              note=copiedVideo.has(copy)?"MP4 ready · original video quality preserved.":"Editing a local MP4 copy. Original unchanged.";
+              break;
+            }
           }
+          if (disposed || signal.aborted) break;
           if (layer) {
             checkpoint();
             current().overlay={id:m.id,width:55,left:50,top:50,opacity:100,blend:"Normal"};
           } else append(m);
+          meter.value=++added;
+          if (m.thumb) tile.style.backgroundImage='url("'+m.thumb+'")';
+          if (added<files.length && !m.audio) {
+            selected=first;t=start(project,first);
+            if (project.clips.length===first+1) render();else tracks();
+          }
           if (!m.image && !m.audio && m.duration>MAX) note="Only the first 3 minutes were added. Adjust In and Out to choose another section.";
           if (m.silent) note="No audio detected. Try Media → Convert a video.";
         }
       } catch(e) {note=e.message;}
-      finally {busy="";dialog.classList.remove("with-bin");if (!disposed) {for (const el of all("main,.cut-actions,.cut-scroll")) el.inert=false;render();if (note && total()<=MAX) status(note);}}
+      finally {
+        clearTimeout(delay);busy="";controller=null;
+        if (!disposed) {
+          loading.hidden=true;commands.hidden=false;order.replaceChildren();
+          for (const el of all("main,.cut-actions,.cut-scroll")) el.inert=false;
+          if (project.clips.length>first) {
+            selected=first;t=start(project,first);
+            if (mobile.matches && first===0 && tab==="clip" && !dialog.classList.contains("cut-focus")) act("focus").catch(fail);
+          }
+          render();followCursor();
+          if (signal.aborted) note="Import cancelled. "+added+" of "+files.length+" added.";
+          if (note && total()<=MAX) status(note);
+        }
+      }
     }
     function fileMessage(text) {
       const label=$(".cut-portable [role=status]");
@@ -849,6 +970,10 @@
       else setPoint(c,time,motionFrame(c,local));
       inspector();tracks();enable();paint();
     }
+    function clipVolume(m,c,label) {
+      if (m.pending) return '<p class="cut-pending">Preparing audio… You can trim now.</p>';
+      return m.pcm?range(label,"volume",c.gain,0,100,1,"%"):label==="Volume"?"":"<p>No audio track</p>";
+    }
     function inspector() {
       const c=current(),m=c&&media.get(c.id),song=media.get(project.music),el=$(".cut-params");
       all(".cut-tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.do===tab));
@@ -856,7 +981,7 @@
         el.innerHTML=`<h3>Soundtrack</h3>${button("sound","Choose music",icon("music")+(song?"Replace track":"Add music"))}`+
           (song?`<p>${esc(song.file.name)}</p>`+range("Music volume","gain",project.gain,0,100,1,"%")+range("Start in song","offset",project.offset,0,Math.max(0,song.duration-.05),.01,"s")+
             range("Start in edit","delay",project.delay,0,total()||MAX,.01,"s")+beatControls(song)+button("unscore","Remove music","Remove music"):"")+
-          (c?`<h3>Clip ${selected+1}</h3>`+(m.pcm?range("Clip volume","volume",c.gain,0,100,1,"%"):"<p>No audio track</p>"):"");
+          (c?`<h3>Clip ${selected+1}</h3>`+clipVolume(m,c,"Clip volume"):"");
         return;
       }
       if (!c) {el.innerHTML='<p>Choose a clip on the timeline to edit it.</p>';return;}
@@ -903,7 +1028,7 @@
         (c.keys?.length?button("animate","Edit motion points","◆ Edit motion"):pick("Motion","motion",["Still","Push in","Pull out","Pan left","Pan right"],c.motion||"Still"))+
         (project.clips.some(x=>x.look!==c.look)?button("match","Apply look to every clip","Apply "+esc(c.look)+" to all clips"):"")+
         (c.keys?.length?"":range("Scale","zoom",c.zoom,100,250,1,"%")+(/^Pan /.test(c.motion)?"":range("Horizontal","x",c.x,-100,100))+range("Vertical","y",c.y,-100,100))+
-        (m.pcm?range("Volume","volume",c.gain,0,100,1,"%"):"")+
+        clipVolume(m,c,"Volume")+
         '<p>Drag the picture to reframe it. Increase Scale for more room.</p>';
     }
     function waveform(m) {
@@ -925,8 +1050,8 @@
       let html='<div class="cut-filmstrip" aria-hidden="true">';
       for (let i=0;i<n;i++) {
         const pos=(c.in+(c.out-c.in)*(i+.5)/n)/m.duration;
-        const frame=m.frames[clamp(Math.floor(pos*m.frames.length),0,m.frames.length-1)];
-        html+='<img alt="" draggable="false" src="'+frame+'">';
+        const index=clamp(Math.floor(pos*m.frames.length),0,m.frames.length-1);
+        html+='<img alt="" draggable="false" data-frame="'+m.id+'-'+index+'" src="'+m.frames[index]+'">';
       }
       return html+"</div>";
     }
@@ -961,6 +1086,11 @@
     }
     function enable() {
       for (const k of ["prevFrame","nextFrame","play","proof","split","back","forward","duplicate","delete","export","start"]) action(k).disabled=!current();
+      const preparing=pendingAudio();
+      dialog.classList.toggle("cut-decoding",preparing);
+      action("play").disabled=!current()||preparing;
+      action("proof").disabled=!current()||preparing;
+      action("play").title=preparing?"Preparing audio…":playing?"Pause":"Play";
       action("back").disabled=!selected;
       action("forward").disabled=selected>=project.clips.length-1;
       action("undo").disabled=!history.length;action("redo").disabled=!future.length;
@@ -968,7 +1098,7 @@
       action("pack").disabled=!current();
       const bytes=own().reduce((sum,id)=>sum+media.get(id).file.size,0);
       $(".cut-portable .cut-heading small").textContent=bytes?Math.max(.1,Math.round(bytes/104857.6)/10)+" MB":".hqcut";
-      action("export").disabled=busy==="import"||!current()||total()>MAX+1e-6;
+      action("export").disabled=preparing||busy==="import"||!current()||total()>MAX+1e-6;
       if (total()>MAX+1e-6) status("Trim "+(Math.ceil((total()-MAX)*100)/100)+"s to meet the 3-minute limit.");
       else if ($(".cut-foot span").textContent.endsWith("to meet the 3-minute limit.")) status("");
     }
@@ -1207,6 +1337,7 @@
     }
     async function act(k) {
       if (framing || trim || pinch) return;
+      if (["play","export","encode","proof"].includes(k) && pendingAudio()) return;
       if (busy) {if (["import","read"].includes(busy) && k==="close" && !dirty) return close(true);if (busy==="read" && k==="close") return close(true);if ((k==="cancel"||k==="stopConvert")&&controller) controller.abort();return;}
       if (review && !["edit","encode","confirm","ready","pin","compare","finishAB"].includes(k)) return;
       const c=current();
