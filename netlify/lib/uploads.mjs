@@ -1404,9 +1404,14 @@ export async function studioReadiness(store, now, b, accounts) {
   const page = listOf(pages).find(p=>p.id===b?.page && !p.retired);
   if (!page || !page.youtube || page.youtube!==b.handle) return {ready:false,reason:"page"};
   const sources = accounts.filter(a=>a.page===page.id && a.platform==="tiktok" && a.enabled && !a.paused && !a.trackOnly && a.posting?.on);
-  if (sources.length!==1 || sources[0].id!==b.account || !postsOn(page,"tiktok")) return {ready:false,reason:"source"};
+  if (!page.tiktok) return {ready:false,reason:"no TikTok account"};
+  if (!postsOn(page,"tiktok")) return {ready:false,reason:"TikTok marked warming"};
+  if (sources.length!==1) return {ready:false,reason:sources.length ? "multiple posting sources" : "no active posting source"};
+  if (sources[0].id!==b.account) return {ready:false,reason:"different TikTok account"};
+
   const yt=B.accessOf(page,"youtube");
-  if (!postsOn(page,"youtube") || (yt.channelId && yt.channelId!==b.channelId)) return {ready:false,reason:"access"};
+  if (!postsOn(page,"youtube")) return {ready:false,reason:"YouTube not active"};
+  if (yt.channelId && yt.channelId!==b.channelId) return {ready:false,reason:"different Studio ID"};
   if (pausing(listOf(issues),page.id,"youtube").length) return {ready:false,reason:"issue"};
   const r=page.studioRoute;
   if (!r) return {ready:false,reason:"unassigned"};
