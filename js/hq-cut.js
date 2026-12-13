@@ -161,6 +161,88 @@
         <path d="M132 13v102" stroke="white" stroke-width="2"/><path fill="white" d="M126 6h12v10l-6 6-6-6z"/>
       </svg></button>`;
   }
+  // Portable project v1. A fixed header, UTF-8 manifest and one copy of each
+  // used source. The checksum covers the manifest and media, read in bounded slices.
+  const MAGIC="HQCut01\n", MAX_META=512*1024;
+  function expectProject(ok) {
+    if (!ok) throw Error("Incomplete or invalid HQ project. Try another copy.");
+  }
+  async function checksum(blob) {
+    const table=new Uint32Array(256);
+    for (let n=0;n<256;n++) {
+      let x=n;
+      for(let bit=0;bit<8;bit++) x=(x>>>1)^((x&1)?0xedb88320:0);
+      table[n]=x;
+    }
+    let crc=-1;
+    const block=4*1024*1024;
+    for (let i=0;i<blob.size;i+=block) {
+      const buf=new Uint8Array(await blob.slice(i,i+block).arrayBuffer());
+      for (let j=0;j<buf.length;j++) crc=(crc>>>8)^table[(crc^buf[j])&255];
+    }
+    return (~crc)>>>0;
+  }
+  function checkTimeline(p) {
+    const num=(v,min,max)=>Number.isFinite(v) && v>=min && v<=max;
+    const validID=x=>Number.isSafeInteger(x)&&x>0;
+    const one=(v,a)=>typeof v==="string"&&a.includes(v);
+    const ok=expectProject;
+    ok(p && typeof p.title==="string" && p.title.length<=80 && one(p.ratio,Object.keys(formats)));
+    ok(Array.isArray(p.clips) && p.clips.length && p.clips.length<=80);
+    ok(p.music===null || validID(p.music));
+    ok(num(p.gain,0,100) && num(p.offset,0,600) && num(p.delay,0,96000));
+    if (p.marks!==undefined) ok(Array.isArray(p.marks) && p.marks.length<=10000 &&
+      p.marks.every((v,i)=>num(v,0,600) && (!i || v>p.marks[i-1])));
+    for (const c of p.clips) {
+      ok(c && validID(c.id) && c.id!==p.music && num(c.in,0,600) && num(c.out,c.in,600.001));
+      ok([.5,.75,1,1.25,1.5,2,3].includes(c.speed) && length(c)>=MIN-.00002);
+      ok(one(c.look,Object.keys(looks)) && one(c.fade,["Cut","Fade","Flash"]) && one(c.fit,["Fit","Fill"]));
+      ok(c.motion===undefined || one(c.motion,["Still","Push in","Pull out","Pan left","Pan right"]));
+      ok(num(c.easeFrom??0,0,1) && num(c.easeTo??1,0,1));
+      ok(num(c.gain,0,100) && num(c.x,-100,100) && num(c.y,-100,100) && num(c.zoom,100,250));
+      ok(typeof c.text==="string" && c.text.length<=150 && one(c.font,["Arial","Georgia","Verdana","Impact"]));
+      ok(typeof c.color==="string" && /^#[\da-f]{6}$/i.test(c.color) && num(c.size,3,11) && num(c.yText,5,95));
+      ok(num(c.from,0,length(c)+.001) && num(c.until,c.from,length(c)+.001));
+    }
+    return new Set(p.clips.map(c=>c.id).concat(p.music||[]));
+  }
+  async function packProject(project,files) {
+    const ids=checkTimeline(project);
+    const meta=[], parts=[];
+    for (const id of ids) {
+      const f=files.get(id);
+      expectProject(f && f.size);
+      meta.push([id,f.name,f.type,f.size]);parts.push(f);
+    }
+    const manifest=new Blob([JSON.stringify({project,meta})]);
+    const body=new Blob([manifest,...parts]);
+    expectProject(manifest.size<=MAX_META && body.size-manifest.size<=MAX_SIZE);
+    const header=new DataView(new ArrayBuffer(8));
+    header.setUint32(0,manifest.size);header.setUint32(4,await checksum(body));
+    return new Blob([MAGIC,header,body],{type:"application/octet-stream"});
+  }
+  async function unpackProject(blob) {
+    expectProject(blob.size>16 && blob.size<=MAX_SIZE+MAX_META+16 && await blob.slice(0,8).text()===MAGIC);
+    const view=new DataView(await blob.slice(8,16).arrayBuffer()),n=view.getUint32(0);
+    expectProject(n>0 && n<=MAX_META && blob.size>16+n && blob.size-16-n<=MAX_SIZE);
+    expectProject(view.getUint32(4)===await checksum(blob.slice(16)));
+    let obj;
+    try {obj=JSON.parse(await blob.slice(16,16+n).text());} catch {expectProject(false);}
+    const ids=checkTimeline(obj?.project), files=[];
+    expectProject(Array.isArray(obj.meta) && obj.meta.length===ids.size);
+    let at=16+n;
+    for (const row of obj.meta) {
+      expectProject(Array.isArray(row)&&row.length===4);
+      const [id,name,type,size]=row;
+      expectProject(ids.delete(id) && typeof name==="string" && name.length<=1024 &&
+        typeof type==="string" && type.length<=128 && Number.isSafeInteger(size) && size>0 && at+size<=blob.size);
+      files.push([id,new File([blob.slice(at,at+size)],name,{type})]);
+      at+=size;
+    }
+    expectProject(!ids.size && at===blob.size);
+    return {project:obj.project,files};
+  }
+
   /* A single, explicitly saved, local draft per signed-in editor. Blobs are never
      copied on undo. Replacing the project and its files is one transaction. */
   function draft(id,action,record) {
@@ -287,6 +369,13 @@
         <aside class="cut-bin">
           <div class="cut-heading"><b>Media</b>${button("hideBin","Close media bin",icon("close"))}${button("add","Import media","Import")}</div>
           <div class="cut-assets"></div>
+          <div class="cut-portable">
+            <div class="cut-heading"><b>Project file</b><small></small></div>
+            <p>Keep a copy on an external drive. Includes full sources used in this cut.</p>
+            <div class="cut-two">${button("unpack","Open project file","Open file")}${button("pack","Download project file","Download")}</div>
+            <small role="status" hidden></small>
+            <input type="file" id="cut-project" hidden accept=".hqcut">
+          </div>
           <div class="cut-drafts"></div>
           <input type="file" id="cut-files" hidden multiple accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp,audio/*,.mov,.m4v">
           <input type="file" id="cut-audio" hidden accept="audio/*,.wav,.mp3,.m4a">
@@ -307,7 +396,7 @@
         <div class="cut-actions">${button("add","Add clips","<span>Add clips</span>")}${button("split","Split","Split")}
           ${button("duplicate","Duplicate clip")}${button("delete","Remove clip")}
           ${button("back","Move earlier")}${button("forward","Move later")}
-          <label>Zoom <input type="range" min="1" max="8" value="1" step=".25" aria-label="Timeline zoom"></label>
+          <label>Zoom <input type="range" min="1" max="16" value="1" step=".25" aria-label="Timeline zoom"></label>
           ${button("zoom","Cycle timeline zoom","1×")}${button("library","Media bin",icon("open")+"<span>Media</span>")}</div>
         <div class="cut-scroll"><div class="cut-tracks"></div></div>
         <div class="cut-foot"><span role="status"></span><small>Space · Play &nbsp; S · Split &nbsp; ⌘Z · Undo</small></div>
@@ -331,6 +420,7 @@
     const own=()=>Array.from(new Set(project.clips.map(c=>c.id).concat(project.music||[])));
     const notify=e=>{if (dirty || busy) {e.preventDefault();e.returnValue=true;}};
     function checkpoint() {
+      if (!$(".cut-portable [role=status]").hidden) fileMessage("");
       history.push({project:structuredClone(project),selected,t});
       if (history.length>60) history.shift();
       future.length=0;dirty=true;confirmed=false;version++;
@@ -417,6 +507,10 @@
     }
     async function importFiles(files) {
       if (!files.length || busy || review) return;
+      if (files.some(f=>/\.hqcut$/i.test(f.name))) {
+        if (files.length!==1) return status("Open one .hqcut project at a time.");
+        return drafts("get",files[0]).catch(fileError);
+      }
       pause();busy="import";let note="";action("export").disabled=true;
       for (const el of all("main,.cut-actions,.cut-scroll")) el.inert=true;
       try {
@@ -432,31 +526,68 @@
       } catch(e) {note=e.message;}
       finally {busy="";dialog.classList.remove("with-bin");if (!disposed) {for (const el of all("main,.cut-actions,.cut-scroll")) el.inert=false;render();if (note && total()<=MAX) status(note);}}
     }
-    async function drafts(action) {
-      if (!key) throw Error("Sign in to save or open a draft.");
-      if (action==="put" && saved && !confirm("Replace the saved draft on this device?")) return;
-      if (action==="get" && dirty && !confirm("Replace this timeline with the saved draft?")) return;
-      if (action==="delete" && !confirm("Remove the saved draft and its local media copies?")) return;
-      pause();busy="draft";$("#cut-title").readOnly=true;status("Checking local draft…");
+    function fileMessage(text) {
+      const label=$(".cut-portable [role=status]");
+      label.textContent=text;label.hidden=!text;
+      status(text);
+    }
+    function fileError(err) {fileMessage(err.message || "Unable to open this project.");}
+    async function downloadProject() {
+      if (!current()) return;
+      pause();busy="pack";$("#cut-title").readOnly=true;
+      fileMessage("Collecting used media…");
       try {
-        if (action==="put") {
+        const archive=await packProject(project,new Map(own().map(id=>[id,media.get(id).file])));
+        if (disposed) return;
+        const link=document.createElement("a");
+        link.href=URL.createObjectURL(archive);
+        link.download=(project.title.trim().replace(/[/\\:*?"<>|\u0000-\u001f]/g,"-")||"My edit")+".hqcut";
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+        fileMessage("Check the .hqcut download before closing. Your local draft is unchanged.");
+      } catch(e) {fileError(e);}
+      finally {busy="";$("#cut-title").readOnly=false;}
+    }
+    async function drafts(operation,file) {
+      if (!key && !file) throw Error("Sign in to save or open a draft.");
+      if (operation==="put" && saved && !confirm("Replace the saved draft on this device?")) return;
+      if (operation==="get" && dirty && !confirm(file?"Replace unsaved changes with the project file?":"Replace this timeline with the saved draft?")) return;
+      if (operation==="delete" && !confirm("Remove the saved draft and its local media copies?")) return;
+      pause();busy="draft";$("#cut-title").readOnly=true;fileMessage(file?"Checking project file…":"");if (!file) status("Checking local draft…");
+      try {
+        if (operation==="put") {
           await draft(key,"put",{project,files:own().map(id=>[id,media.get(id).file])});
           saved=true;dirty=false;
-        } else if (action==="delete") {await draft(key,"delete");saved=false;}
+        } else if (operation==="delete") {await draft(key,"delete");saved=false;}
         else {
-          const rec=await draft(key,"get");
+          const rec=file?await unpackProject(file):await draft(key,"get");
           if (!rec) throw Error("No saved draft on this device.");
           const map=new Map();restoreAfter=nextId;
           try {
-            for (const [old,file] of rec.files) {const m=await read(file,++nextId);map.set(old,m.id);}
+            for (const [old,source] of rec.files) {
+              if (disposed) return;
+              if (file) fileMessage("Opening source "+(map.size+1)+" of "+rec.files.length+"…");
+              const m=await read(source,++nextId);
+              map.set(old,m.id);
+            }
+            if (file) {
+              for (const c of rec.project.clips) {
+                const m=media.get(map.get(c.id));
+                expectProject(!m.audio && c.out<=m.duration+.002);
+              }
+              if (rec.project.music) expectProject(media.get(map.get(rec.project.music)).audio);
+            }
           } catch(e) { for (const id of map.values()) {revoke(media.get(id));media.delete(id);} throw e; }
           for (const [id,m] of media) if (![...map.values()].includes(id)) {revoke(m);media.delete(id);}
-          clearPin();project=rec.project;
+          clearPin();focusEdit=null;project=rec.project;
+          zoom=1;$(".cut-actions input").value=1;action("zoom").textContent="1×";
+          $(".cut-scroll").scrollLeft=0;$(".cut-assets").scrollTop=0;
           for (const c of project.clips) c.id=map.get(c.id);
           project.music=map.get(project.music)||null;history.length=future.length=t=selected=0;
           tab="clip";dirty=false;confirmed=false;dialog.classList.remove("with-bin");
+          fileMessage("");
         }
-        render();status(action==="put"?"Saved on this device, including media.":action==="delete"?"Local draft removed.":"Draft restored.");
+        render();status(file?"Project opened · "+project.clips.length+" clips. Local draft unchanged.":operation==="put"?"Saved on this device, including media.":operation==="delete"?"Local draft removed.":"Draft restored.");
       } finally {busy="";$("#cut-title").readOnly=false;}
     }
     function pause() {
@@ -553,7 +684,7 @@
       if (target==null) return status(dir>0?"No later beat.":"No earlier beat.");
       pause();t=Math.min(total(),target);selected=at(project,t).i;
       tracks();inspector();enable();paint();
-      $(".cut-scroll").scrollLeft=$(".cut-needle").offsetLeft-$(".cut-scroll").clientWidth*.5;
+      followCursor(true);
     }
     function inspector() {
       const c=current(),m=c&&media.get(c.id),song=media.get(project.music),el=$(".cut-params");
@@ -588,7 +719,7 @@
     }
     function waveform(m) {
       const c=$(".cut-wave");if (!c || !m?.pcm) return;
-      const w=c.width=1200,h=c.height=64,draw=c.getContext("2d"),buf=m.pcm.getChannelData(0);
+      const w=c.width=Math.min(8192,Math.max(1200,c.parentElement.clientWidth)),h=c.height=64,draw=c.getContext("2d"),buf=m.pcm.getChannelData(0);
       const n=Math.min(total()-project.delay,m.duration-project.offset);
       draw.fillStyle="#c1b6fc";
       for (let i=0;i<w;i+=3) {
@@ -598,13 +729,8 @@
         draw.fillRect(i,h/2-peak*h*.45,2,Math.max(1,peak*h*.9));
       }
     }
-    function trimHandles(c,i,per) {
-      if (i!==selected || $(".cut-scroll").clientWidth*zoom*length(c)*per/100<50) return "";
-      return '<i data-trim="in" title="Trim start"></i><i data-trim="out" title="Trim end"></i>';
-    }
-    function strip(c,per) {
+    function strip(c,width) {
       const m=media.get(c.id);
-      const width=$(".cut-scroll").clientWidth*zoom*length(c)*per/100;
       const height=Math.max(42,$(".cut-tracks").clientHeight*.6-20);
       const n=clamp(Math.round(width/(height*m.aspect)),1,100);
       let html='<div class="cut-filmstrip" aria-hidden="true">';
@@ -615,13 +741,25 @@
       }
       return html+"</div>";
     }
+    function clipTile(c,i,per,viewport) {
+      const span=length(c)*per, width=viewport*span/100;
+      const handles=i===selected && width>=52;
+      const free=width-(handles?32:0);
+      const n=round(length(c)), label="Clip "+(i+1)+", "+n+(n===1?" second":" seconds");
+      const info=free>=82?" · "+n+"s"+(c.speed!==1 && free>=128?" · "+c.speed+"×":""):"";
+      return '<button type="button" draggable="true" aria-label="'+label+'" title="'+label+'" data-index="'+i+
+        '" aria-pressed="'+(i===selected)+'" style="left:'+(start(project,i)*per)+'%;width:'+span+'%">'+strip(c,width)+
+        (handles?'<i data-trim="in" title="Trim start"></i><i data-trim="out" title="Trim end"></i>':"")+
+        (free>=23?'<span>'+(i+1)+info+'</span>':"")+(c.text&&free>=23?'<b>T</b>':"")+"</button>";
+    }
     function tracks() {
       const n=total(),song=media.get(project.music),el=$(".cut-tracks");
       const per=100/(n||1);
       const step=[.1,.25,.5,1,2,5,10,15,30,60,120].find(x=>x>=n/(Math.max(3,$(".cut-scroll").clientWidth*zoom/92)))||180;
       el.style.width=zoom*100+"%";
-      el.innerHTML=`<div class="cut-ruler">${Array.from({length:Math.min(150,Math.ceil(n/step))},(_,i)=>`<small style="left:${i*step*per}%">${fmt(i*step)}</small>`).join("")}</div>
-        <div class="cut-strip">${project.clips.map((c,i)=>`<button type="button" draggable="true" aria-label="Clip ${i+1}, ${round(length(c))} ${round(length(c))===1?"second":"seconds"}" data-index="${i}" aria-pressed="${i===selected}" style="width:${length(c)*per}%">${strip(c,per)}${trimHandles(c,i,per)}<span>${i+1} · ${round(length(c))}s${c.speed!==1?" · "+c.speed+"×":""}</span>${c.text?'<b>T</b>':""}</button>`).join("")||"<small>Clips appear here</small>"}</div>
+      const viewport=$(".cut-scroll").clientWidth*zoom;
+      el.innerHTML=`<div class="cut-ruler">${Array.from({length:Math.min(960,Math.ceil(n/step))},(_,i)=>`<small style="left:${i*step*per}%">${fmt(i*step)+(step===.25?(i%2?"5":"0"):"")}</small>`).join("")}</div>
+        <div class="cut-strip">${project.clips.map((c,i)=>clipTile(c,i,per,viewport)).join("")||"<small>Clips appear here</small>"}</div>
         <div class="cut-audio">${song && n && n>project.delay?`<button type="button" data-do="music" style="left:${project.delay*per}%;width:${Math.min(n-project.delay,song.duration-project.offset)*per}%"><canvas class="cut-wave"></canvas><span>${esc(song.file.name)}</span></button>`:button("sound","Add soundtrack",icon("music")+"Add soundtrack")}</div>
         <div class="cut-pulses" aria-hidden="true"></div><div class="cut-needle"></div>`;
       waveform(song);drawBeats();clock();
@@ -632,6 +770,9 @@
       action("forward").disabled=selected>=project.clips.length-1;
       action("undo").disabled=!history.length;action("redo").disabled=!future.length;
       action("save").disabled=!key||!current();
+      action("pack").disabled=!current();
+      const bytes=own().reduce((sum,id)=>sum+media.get(id).file.size,0);
+      $(".cut-portable .cut-heading small").textContent=bytes?Math.max(.1,Math.round(bytes/104857.6)/10)+" MB":".hqcut";
       action("export").disabled=busy==="import"||!current()||total()>MAX+1e-6;
       if (total()>MAX+1e-6) status("Trim "+(Math.ceil((total()-MAX)*100)/100)+"s to meet the 3-minute limit.");
       else if ($(".cut-foot span").textContent.endsWith("to meet the 3-minute limit.")) status("");
@@ -642,7 +783,7 @@
       canvas.width=w;canvas.height=h;
       stage.style.aspectRatio=w+" / "+h;stage.style.setProperty("--ratio",w/h);
       stage.hidden=!current();$(".cut-drop").hidden=!!current();
-      $("#cut-title").value=project.title;
+      $("#cut-title").value=project.title;$("#cut-title").title=project.title;
       $('[data-key="ratio"]').value=project.ratio;
       status("");bin();inspector();tracks();enable();paint();
     }
@@ -682,6 +823,7 @@
       pause();selected=i;t=when??start(project,i);
       if (tab==="music") tab="clip";
       inspector();tracks();enable();paint();
+      followCursor();
     }
     function move(i,j) {
       if (j<0||j>=project.clips.length||i===j) return;
@@ -770,7 +912,7 @@
     function editAgain() {
       freeResult();review=false;$(".cut-review").hidden=true;$(".cut-review").innerHTML="";
       for (const el of all(":scope > :not(.cut-review)")) el.inert=false;
-      paint();action("export").focus();
+      tracks();followCursor();paint();action("export").focus();
     }
     function prepare() {
       pause();const ref=reference(project);
@@ -866,7 +1008,9 @@
       const c=current();
       switch (k) {
         case "close":return close();
-        case "save":return drafts("put");
+        case "pack":return downloadProject();
+        case "unpack":return $("#cut-project").click();
+        case "save":if (key && current()) return drafts("put");return;
         case "open":return drafts("get");
         case "erase":return drafts("delete");
         case "add":return $("#cut-files").click();
@@ -876,7 +1020,7 @@
         case "frame":stage.querySelector("i").hidden=!stage.querySelector("i").hidden;action(k).setAttribute("aria-pressed",!stage.querySelector("i").hidden);return;
         case "prevFrame":return stepFrame(-1);
         case "nextFrame":return stepFrame(1);
-        case "zoom":return timelineZoom(zoom>=8?1:zoom*2);
+        case "zoom":return timelineZoom(zoom>=16?1:zoom*2);
         case "play":return play();
         case "start":if (c) select(0);return;
         case "undo":return travel(history,future);
@@ -939,7 +1083,11 @@
       if (busy||review) return;
       if (b.dataset.media) {try {pause();append(media.get(+b.dataset.media));dialog.classList.remove("with-bin");render();}catch(e){fail(e);}return;}
       if (ev.target.dataset.trim) return;
-      if (b.dataset.index!=null) select(+b.dataset.index,ev.detail?pointerTime(ev):undefined);
+      if (b.dataset.index!=null) {
+        const i=+b.dataset.index, point=ev.detail?pointerTime(ev):start(project,i);
+        const a=start(project,i);
+        select(i,clamp(point,a,a+length(project.clips[i])-.0001));
+      }
     });
     function stepFrame(dir) {
       if (!current()) return;
@@ -947,16 +1095,18 @@
       const time=frame/30;
       pause();t=time;selected=at(project,t).i;
       inspector();tracks();enable();paint();
-      const scroller=$(".cut-scroll"),x=$(".cut-needle").offsetLeft;
-      if (x<scroller.scrollLeft || x>scroller.scrollLeft+scroller.clientWidth-4) scroller.scrollLeft=Math.max(0,x-scroller.clientWidth*.5);
+      followCursor();
+    }
+    function followCursor(center=false) {
+      const rail=$(".cut-scroll"),x=$(".cut-needle").offsetLeft;
+      if (center || x<rail.scrollLeft || x>rail.scrollLeft+rail.clientWidth-4)
+        rail.scrollLeft=Math.max(0,x-rail.clientWidth*.5);
     }
     function timelineZoom(value) {
-      zoom=clamp(value,1,8);
+      zoom=clamp(value,1,16);
       $(".cut-actions input").value=zoom;
       action("zoom").textContent=zoom+"×";
-      tracks();
-      const scroller=$(".cut-scroll");
-      scroller.scrollLeft=$(".cut-needle").offsetLeft-scroller.clientWidth*.5;
+      tracks();followCursor(true);
     }
     // A picture drag uses the actual cropped margins of the current frame.
     // In the text tab only the text moves. One undo covers the whole gesture.
@@ -1059,13 +1209,18 @@
     dialog.addEventListener("input",ev=>{
       const el=ev.target;
       if (review || (busy && !(busy==="import" && el.id==="cut-title"))) return;
-      if (el.id==="cut-title") {if (focusEdit!==el) {checkpoint();focusEdit=el;} project.title=el.value;enable();return;}
+      if (el.id==="cut-title") {if (focusEdit!==el) {checkpoint();focusEdit=el;} project.title=el.value;el.title=project.title;enable();return;}
       if (el.closest(".cut-actions")) {timelineZoom(+el.value);return;}
       mutateInput(el);
     });
     dialog.addEventListener("change",ev=>{
       const el=ev.target;focusEdit=null;
-      if (el.type==="file") {const files=[...el.files];el.value="";importFiles(files);return;}
+      if (el.type==="file") {
+        const files=[...el.files];el.value="";
+        if (el.id==="cut-project" && files.length && !busy && !review) drafts("get",files[0]).catch(fileError);
+        else importFiles(files);
+        return;
+      }
       if (review && el.id==="cut-learn") {$("#cut-reference").hidden=!el.checked;return;}
       if (review && el.dataset.key==="category") {action("confirm").disabled=config.sample||!el.value||confirmed;return;}
       if (!busy && !review && el.dataset.key && !["text","color"].includes(el.dataset.key)) {
@@ -1087,7 +1242,7 @@
     document.addEventListener("visibilitychange",visibility);
     active=()=>close(true);
     dialog.showModal();render();
-    observer=new ResizeObserver(()=>{if (!disposed && !review) tracks();});
+    observer=new ResizeObserver(()=>{if (!disposed && !review) {tracks();followCursor();}});
     observer.observe($(".cut-scroll"));
     if (config.source) {
       busy="read";controller=new AbortController();$("#cut-title").readOnly=true;
@@ -1099,5 +1254,5 @@
     }
     if (key) draft(key,"get").then(rec=>{if (rec && !disposed) {saved=true;bin();}}).catch(()=>status("Local drafts unavailable in this browser."));
   }
-  root.HQCut={launch,open,findRepeats,caption,close:()=>active?.(),duration,at,split,reference,dims,framesFor,pictureTime,refSummary,accents,beats,rhythmCut,motionFrame};
+  root.HQCut={launch,open,packProject,unpackProject,findRepeats,caption,close:()=>active?.(),duration,at,split,reference,dims,framesFor,pictureTime,refSummary,accents,beats,rhythmCut,motionFrame};
 })(window);

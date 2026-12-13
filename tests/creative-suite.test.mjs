@@ -7,7 +7,7 @@ import * as P from "../netlify/lib/posts.mjs";
 import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
 
 const win = {};
-for (const name of ["hq-mp4","hq-cut"]) vm.runInNewContext(readFileSync(new URL("../js/"+name+".js",import.meta.url),"utf8"), {window:win, Blob,structuredClone});
+for (const name of ["hq-mp4","hq-cut"]) vm.runInNewContext(readFileSync(new URL("../js/"+name+".js",import.meta.url),"utf8"), {window:win, Blob,File,structuredClone});
 const C = win.HQCut;
 const project = () => ({ratio:"9:16",music:3,gain:70,title:"never include",
   clips:[{id:1,in:1,out:7,speed:2,text:"quiet",from:.5,until:2.5,look:"Cinema",fade:"Fade"},
@@ -154,4 +154,55 @@ test("An interrupted upload goes to the last confirmed category with the same ch
   const refs=await P.cutReferences(store);
   assert.deepEqual(Object.keys(refs),["stock-hers"]);
   assert.doesNotMatch(C.refSummary(project()),/never include|quiet/);
+});
+
+function portableExample() {
+  const song=new File(["track"],"song.wav",{type:"audio/wav"});
+  const shot=new File(["media"],"one.mp4",{type:"video/mp4"});
+  const clip={id:1,in:1,out:3,speed:1,gain:73,look:"Cinema",fit:"Fill",zoom:114,x:7,y:-4,
+    text:"Quiet 🌊",font:"Impact",color:"#c8eeff",size:5,yText:68,from:.2,until:1.75,fade:"Flash",motion:"Pull out"};
+  const p={clips:[clip],ratio:"9:16",title:"Version 1",music:2,gain:55,offset:.3,delay:.1,marks:[.5,1.25]};
+  C.split(p,1.25);
+  return {p,files:new Map([[1,shot],[2,song],[3,new File(["unused"],"unrelated.jpeg")]])};
+}
+test("A portable edit includes its timeline, music and each used source once",async()=>{
+  const {p,files}=portableExample();
+  const original=await C.packProject(p,files);
+  const rec=await C.unpackProject(original);
+  assert.deepEqual(JSON.parse(JSON.stringify(rec.project)),JSON.parse(JSON.stringify(p)));
+  assert.equal(rec.files.length,2);
+  for (const [id,file] of rec.files) {
+    assert.equal(file.name,files.get(id).name);
+    assert.equal(file.type,files.get(id).type);
+    assert.equal(await file.text(),await files.get(id).text());
+  }
+  assert.equal((await original.text()).includes("unrelated.jpeg"),false);
+  assert.equal(C.duration(rec.project),2);
+  const copy=await C.packProject(rec.project,new Map(rec.files));
+  assert.deepEqual(Buffer.from(await copy.arrayBuffer()),Buffer.from(await original.arrayBuffer()));
+});
+test("A missing source, incomplete transfer or altered source fails before replacing the timeline",async()=>{
+  const {p,files}=portableExample(),blob=await C.packProject(p,files);
+  files.delete(1);
+  await assert.rejects(C.packProject(p,files),/invalid HQ project/);
+  for (const candidate of [blob.slice(0,8),blob.slice(0,-1),new Blob([blob.slice(0,-1),"x"]),new Blob(["x",blob.slice(1)])]) {
+    await assert.rejects(C.unpackProject(candidate),/invalid HQ project/);
+  }
+  assert.equal(p.clips.length,2);
+});
+test("Project files accept only supported editing choices and bounded timing values",async()=>{
+  for (const fix of [{speed:0},{in:-1},{font:"unknown"},{x:1e6},{look:"constructor"},{color:"red"},{motion:"unknown"},{easeFrom:-1},{text:"a".repeat(151)}]) {
+    const {p,files}=portableExample();
+    Object.assign(p.clips[0],fix);
+    await assert.rejects(C.packProject(p,files),/invalid HQ project/);
+  }
+  const {p,files}=portableExample();p.marks=[2,1];
+  await assert.rejects(C.packProject(p,files),/invalid HQ project/);
+});
+test("Dense timeline buttons are anchored to time without inheriting a minimum toolbar width",()=>{
+  const css=readFileSync(new URL("../css/hq-suite.css",import.meta.url),"utf8");
+  const js=readFileSync(new URL("../js/hq-cut.js",import.meta.url),"utf8");
+  assert.match(css,/\.cut \.cut-strip button \{[^}]*position:absolute[^}]*min-width:0/);
+  assert.match(js,/left:'\+\(start\(project,i\)\*per\)\+'%;width:'\+span/);
+  assert.match(js,/ResizeObserver\([^;]*tracks\(\);followCursor\(\)/);
 });

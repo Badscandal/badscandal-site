@@ -149,7 +149,7 @@ dialog.cut {
 .cut-brand svg {color:var(--accent)}
 .cut header [data-do=save],.cut [data-do=add],.cut [data-do=open],.cut [data-do=sound],.cut .cut-download {background:var(--raised);border-color:var(--line)}
 .cut input,.cut textarea,.cut select {display:block;border:1px solid var(--line);background:#23242b;color:#fafafa;font:inherit;font-size:13px;padding:8px 10px;width:100%;height:auto;min-height:36px;border-radius:8px;letter-spacing:normal;margin:0;box-shadow:none}
-.cut input#cut-title {font-size:15px;max-width:min(32vw,420px);background:transparent;border-color:transparent;margin-right:auto;font-weight:600}
+.cut input#cut-title {text-overflow:ellipsis;font-size:15px;max-width:min(32vw,420px);background:transparent;border-color:transparent;margin-right:auto;font-weight:600}
 .cut input#cut-title:is(:hover,:focus) {background:var(--raised);border-color:var(--line)}
 .cut input[type=range] {appearance:auto;accent-color:var(--accent);padding:0;margin:0;border:none;min-height:18px;height:18px;cursor:pointer;background:transparent}
 .cut input[type=color] {padding:2px}
@@ -198,14 +198,19 @@ dialog.cut {
 .cut-actions label {margin-left:auto}
 .cut-actions input {width:115px}
 .cut .cut-actions [data-do=library] {display:none}
-.cut-scroll {overflow:auto;scrollbar-width:thin}
+.cut-scroll {overflow:auto;scrollbar-width:thin;scroll-behavior:auto;overflow-anchor:none}
 .cut-tracks {position:relative;display:grid;grid-template-rows:25px minmax(38px,1fr) 35%;height:100%;gap:5px;user-select:none;overflow:hidden}
 .cut-ruler {position:relative;cursor:ew-resize;touch-action:none;background:repeating-linear-gradient(90deg,#ffffff32 0 1px,transparent 1px 14px) 0 100%/100% 5px no-repeat}
 .cut-ruler small {position:absolute;white-space:nowrap;font-size:11px;pointer-events:none}
 .cut-strip,.cut-audio {display:flex;align-items:stretch;position:relative;border-radius:8px;background:#ffffff04}
 .cut-strip>small {margin:auto}
-.cut-strip button {border-radius:7px;flex:none;position:relative;align-items:flex-end;justify-content:flex-start;background-repeat:repeat-x;background-size:auto 100%;border:2px solid #101115;box-shadow:inset 0 -30px 24px #05060a95;overflow:hidden;padding:4px;cursor:grab}
-.cut-strip button[aria-pressed=true] {border-color:var(--accent)}
+/* Timeline geometry must never inherit the toolbar's minimum tap width. */
+.cut .cut-strip button {position:absolute;top:0;height:100%;min-width:0;min-height:0;align-items:flex-end;justify-content:flex-start;border-radius:4px;overflow:hidden;border:0;padding:0;cursor:grab}
+.cut .cut-strip button::after {position:absolute;content:"";inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px #101115}
+.cut .cut-strip button[aria-pressed=true]::after {box-shadow:inset 0 0 0 2px var(--accent)}
+.cut .cut-strip button:focus-visible::after {box-shadow:inset 0 0 0 2px #8cc2ff}
+.cut .cut-audio button[data-do=music] {min-width:0;padding-inline:0}
+.cut .cut-audio span {margin-inline:6px;overflow:hidden;text-overflow:ellipsis}
 .cut-strip span,.cut-strip b,.cut-audio span {font-size:12px;color:white;letter-spacing:0;text-shadow:0 1px 3px #000;pointer-events:none}
 .cut-strip b {position:absolute;right:5px;top:3px}
 .cut-audio button {width:100%;border:1px dashed #ffffff1a}
@@ -370,7 +375,6 @@ dialog.cut {
 .cut .cut-strip [data-trim] {position:absolute;inset:0 auto 0 0;width:12px;background:#8debd0;color:#101115;display:grid;place-items:center;touch-action:none;cursor:ew-resize}
 .cut .cut-strip [data-trim=out] {left:auto;right:0}
 .cut .cut-strip [data-trim]::before {content:"";height:42%;width:2px;border-radius:4px;background:#145d50}
-.cut-strip button:has([data-trim]) span {padding-left:12px}
 .cut-strip button:has([data-trim]) b {right:15px}
 .cut .cut-bin [data-do=hideBin] {display:none}
 @media(max-width:940px) {.cut .cut-bin [data-do=hideBin] {display:flex;order:3}}
@@ -389,7 +393,8 @@ dialog.cut {
 .cut .cut-filmstrip {position:absolute;inset:0;display:flex;align-items:stretch;pointer-events:none}
 .cut-filmstrip img {flex:1 1 0;min-width:0;object-fit:cover;height:100%;opacity:.94}
 .cut .cut-filmstrip::after {position:absolute;content:"";inset:0;box-shadow:inset 0 -29px 21px -10px #020308e3}
-.cut .cut-strip span {position:relative;font-size:12px}
+.cut .cut-strip span {position:relative;font-size:11px;padding:3px 4px;white-space:nowrap;line-height:1.35}
+.cut .cut-strip button:has([data-trim]) span {padding-left:17px}
 
 /* Keep daily publishing visible even when the phones run dozens of maintenance tasks. */
 .cs-head {flex-wrap:wrap;gap:4px;margin:17px 0 8px}
@@ -519,4 +524,16 @@ dialog.cut {
   #workspace .edmake .mklooks .cs-look {gap:4px}
   #workspace .edmake .mklooks .cs-look i {padding:3px 4px;font-size:10px}
   #workspace .edmake .edbar .sendbtn {padding:8px 10px}
+}
+
+/* An external project and a browser draft have different lifetimes. */
+.cut .cut-assets {grid-auto-rows:max-content;align-content:start;flex:1 1 auto;min-height:84px;overflow:auto;overscroll-behavior:contain}
+.cut .cut-portable {display:grid;gap:8px;flex-shrink:0;border-top:1px solid var(--line);padding-top:12px}
+.cut .cut-portable .cut-heading small {color:var(--accent);font-variant-numeric:tabular-nums}
+.cut .cut-portable .cut-two {gap:6px}
+.cut .cut-portable button {padding:6px;min-width:0;background:var(--raised);border:1px solid var(--line);font-size:12px}
+.cut .cut-portable [role=status] {color:var(--accent)}
+.cut .cut-drafts {flex-shrink:0;border-top:1px solid var(--line);padding-top:12px}
+@media (max-width:940px) {
+  .cut .cut-portable button,.cut .cut-drafts button {min-height:44px}
 }

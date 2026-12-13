@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 13 Dec 2026 · Portable projects and short clips
+
+In Make → Open editor, use Media → Download to keep a project on an external drive. Project files contain full original media used on the timeline, including the soundtrack. Use Open file or drop a single .hqcut into the editor. Opening a file replaces the current timeline after an unsaved-changes prompt. It leaves the browser draft alone. Use Review for a shareable MP4. Only explicit confirmation adds the final movie to Ready.
+
 ## 13 Dec 2026 · Keeping calendar context
 
 In Accounts → Schedule, open a caption and change the visible day. Returning should keep the wording for that booking until saved or cancelled. This is in memory only. While offline, check the last known banner and use Refresh after reconnecting. In Make, preview styles before selecting a vibe. Only compatible choices become selectable.

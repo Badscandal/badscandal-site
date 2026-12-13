@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 13 Dec 2026 · Portable projects and short clips
+
+The manual editor can download and reopen a portable .hqcut timeline with one copy of each full source it uses. Drafts remain separate. The timeline keeps short shots aligned with the waveform and the selected frame stays in view on resize. Zoom now reaches 16×.
+
 ## 13 Dec 2026 · Keeping calendar context
 
 Schedule keeps unsaved changes for the same booking across filters and refreshes. If refresh fails it labels the last known schedule, with an explicit retry. Make previews styles before picking a vibe and keeps the selected maker visible on small screens.
