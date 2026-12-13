@@ -80,7 +80,17 @@
     }
     return {copy,changed,aligned};
   }
+  // Source seconds keep the same framing on each frame after a trim, split or speed change.
   function motionFrame(c,local) {
+    if (c.keys?.length) {
+      const time=c.in+local*c.speed, keys=c.keys;
+      const i=keys.findIndex(k=>k.time>=time);
+      const b=keys[i<0?keys.length-1:i],a=i<=0?b:keys[i-1];
+      const u=a===b?0:(time-a.time)/(b.time-a.time);
+      const mix=c.curve==="Linear"?u:c.curve==="Ease out"?1-(1-u)**3:u*u*(3-2*u);
+      const interpolate=k=>a[k]+(b[k]-a[k])*mix;
+      return {zoom:interpolate("zoom"),x:interpolate("x"),y:interpolate("y")};
+    }
     const q=clamp(local/length(c),0,1);
     const a=c.easeFrom??0,b=c.easeTo??1,u=a+(b-a)*q;
     const smooth=u*u*(3-2*u);
@@ -105,6 +115,7 @@
       c.easeTo=right.easeFrom=mid;
     }
     c.out=time;
+    if (c.from<local) right.entrance="None";
     if (c.from>=local) {c.text="";c.from=0;}
     c.until=Math.min(c.until,local);
     p.clips.splice(i+1,0,right);
@@ -132,7 +143,7 @@
     duplicate:"M9 9h12v12H9zM15 6V3H3v12h3",save:"M4 3h13l4 4v14H3V3h1zm3 0v6h9V3M7 21v-8h10v8",
     undo:"M9 5L3 11l6 6M3 11h11q7 0 7 8",redo:"M15 5l6 6-6 6m6-6H10q-7 0-7 8",
     prevFrame:"M5 5v14M19 5l-10 7 10 7z",nextFrame:"M19 5v14M5 5l10 7-10 7z",
-    marker:"M5 3h14v18l-7-5-7 5z",
+    focus:"M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5",layer:"M2 8l10-5 10 5-10 5zM2 13l10 5 10-5M2 18l10 5 10-5",animate:"M12 3 21 12 12 21 3 12z",marker:"M5 3h14v18l-7-5-7 5z",
     music:"M9 17V5l11-2v12M9 9l11-2M9 17a3.3 2.8 0 1 0 0 .1M20 15a3.3 2.8 0 1 0 0 .1",
     export:"M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6",close:"M5 5l14 14m0-14L5 19",
     frame:"M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M9 12h6m-3-3v6",
@@ -198,13 +209,26 @@
       ok([.5,.75,1,1.25,1.5,2,3].includes(c.speed) && length(c)>=MIN-.00002);
       ok(one(c.look,Object.keys(looks)) && one(c.fade,["Cut","Fade","Flash"]) && one(c.fit,["Fit","Fill"]));
       ok(c.motion===undefined || one(c.motion,["Still","Push in","Pull out","Pan left","Pan right"]));
+      if (c.overlay!==undefined) {
+        const o=c.overlay;
+        ok(o && validID(o.id) && o.id!==p.music && num(o.width,5,200) && num(o.opacity,0,100) &&
+          num(o.left,0,100) && num(o.top,0,100) && one(o.blend,["Normal","Screen","Multiply","Overlay"]));
+      }
+      ok(c.entrance===undefined || one(c.entrance,["None","Rise","Fade","Pop"]));
+      ok(c.curve===undefined || one(c.curve,["Smooth","Linear","Ease out"]));
+      if (c.keys!==undefined) ok(Array.isArray(c.keys) && c.keys.length<=128 &&
+        c.keys.every((k,i)=>k && num(k.time,0,600.001) && (!i || k.time>c.keys[i-1].time) &&
+          num(k.zoom,100,250) && num(k.x,-100,100) && num(k.y,-100,100)));
       ok(num(c.easeFrom??0,0,1) && num(c.easeTo??1,0,1));
       ok(num(c.gain,0,100) && num(c.x,-100,100) && num(c.y,-100,100) && num(c.zoom,100,250));
       ok(typeof c.text==="string" && c.text.length<=150 && one(c.font,["Arial","Georgia","Verdana","Impact"]));
       ok(typeof c.color==="string" && /^#[\da-f]{6}$/i.test(c.color) && num(c.size,3,11) && num(c.yText,5,95));
       ok(num(c.from,0,length(c)+.001) && num(c.until,c.from,length(c)+.001));
     }
-    return new Set(p.clips.map(c=>c.id).concat(p.music||[]));
+    return usedSources(p);
+  }
+  function usedSources(p) {
+    return new Set(p.clips.flatMap(c=>c.overlay?[c.id,c.overlay.id]:[c.id]).concat(p.music||[]));
   }
   async function packProject(project,files) {
     const ids=checkTimeline(project);
@@ -313,7 +337,7 @@
     for (let i=0;i<src.length;i+=4) total+=.2126*src[i]+.7152*src[i+1]+.0722*src[i+2];
     return Math.round(total*4/src.length);
   }
-  function draw(ctx,pos,m) {
+  function draw(ctx,pos,m,media) {
     const {c,local}=pos, w=ctx.canvas.width,h=ctx.canvas.height;
     const src=m.el, sw=src.videoWidth||src.naturalWidth,sh=src.videoHeight||src.naturalHeight;
     const frame=motionFrame(c,local);
@@ -321,11 +345,28 @@
     const width=sw*scale,height=sh*scale;
     ctx.fillStyle="#050508";ctx.fillRect(0,0,w,h);
     ctx.save();ctx.filter=looks[c.look];
-    ctx.drawImage(src,(w-width)/2-Math.abs(w-width)*frame.x/200,(h-height)/2-Math.abs(h-height)*c.y/200,width,height);
+    ctx.drawImage(src,(w-width)/2-Math.abs(w-width)*frame.x/200,(h-height)/2-Math.abs(h-height)*frame.y/200,width,height);
     ctx.restore();
+    if (c.overlay) {
+      const o=c.overlay, img=media.get(o.id).el, ww=w*o.width/100,hh=ww*img.naturalHeight/img.naturalWidth;
+      ctx.save();
+      ctx.globalAlpha=o.opacity/100;
+      ctx.globalCompositeOperation=o.blend==="Normal"?"source-over":o.blend.toLowerCase();
+      ctx.drawImage(img,w*o.left/100-ww/2,h*o.top/100-hh/2,ww,hh);
+      ctx.restore();
+    }
     if (c.text && local>=c.from && local<c.until) {
       ctx.save();
       const {size,lines,lineH,y}=caption(ctx,c,w,h);
+      if (c.entrance && c.entrance!=="None") {
+        const u=clamp((local-c.from)/Math.min(.24,(c.until-c.from)*.5),0,1);
+        ctx.globalAlpha=1-(1-u)**3;
+        if (c.entrance==="Rise") ctx.translate(0,size*(1-u)**3);
+        if (c.entrance==="Pop") {
+          const scale=1+2.7*(u-1)**3+1.7*(u-1)**2;
+          ctx.translate(w/2,y);ctx.scale(scale,scale);ctx.translate(-w/2,-y);
+        }
+      }
       ctx.textAlign="center";ctx.textBaseline="middle";
       ctx.fillStyle=c.color;ctx.shadowColor="rgba(0,0,0,.9)";ctx.shadowBlur=size*.19;ctx.shadowOffsetY=size*.04;
       for (let i=0;i<lines.length;i++) ctx.fillText(lines[i],w/2,y+(i-(lines.length-1)/2)*lineH,w*.86);
@@ -356,6 +397,65 @@
     if (p.music) add(p.music,p.delay,p.offset,1,p.gain,stopAt);
     return playing;
   }
+  // Only the two pinned decoder resources cross the network. The worker has
+  // a private in-memory filesystem and a fixed input name, never a URL.
+  function convertWorker() {
+    self.onmessage=async({data:{file,wasm}})=>{
+      try {
+        const ff=await self.createFFmpegCore({wasmBinary:wasm});
+        ff.FS.writeFile("source",new Uint8Array(await file.arrayBuffer()));
+        let last=0;
+        ff.setProgress(({progress})=>{
+          const pc=Math.min(99,Math.floor(progress*100));
+          if (pc>last) {last=pc;self.postMessage({pc});}
+        });
+        const code=ff.exec("-nostdin","-protocol_whitelist","file","-i","source","-map","0:V:0","-map","0:a:0?",
+          "-sn","-dn","-map_metadata","-1","-t","601","-vf",
+          "scale=w='min(iw,1920)':h='min(ih,1920)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+          "-c:v","libx264","-preset","ultrafast","-crf","20","-pix_fmt","yuv420p","-threads","1",
+          "-c:a","aac","-ac","2","-ar","48000","-b:a","160k","edit.mp4");
+        if (code!==0) throw Error();
+        const bytes=ff.FS.readFile("edit.mp4");
+        self.postMessage({bytes},[bytes.buffer]);
+      } catch {self.postMessage({error:true});}
+    };
+  }
+  async function compatibleCopy(file,status,signal) {
+    status("Loading the local video converter · 31 MB");
+    async function asset(ext,hash) {
+      const r=await fetch("https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core."+ext,
+        {credentials:"omit",referrerPolicy:"no-referrer",signal});
+      if (!r.ok) throw Error("Converter unavailable. Check your connection.");
+      const buf=await r.arrayBuffer();
+      const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",buf));
+      if (Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("")!==hash) throw Error("Converter verification failed.");
+      return buf;
+    }
+    const [js,wasm]=await Promise.all([
+      asset("js","b266ab5b952555881dd6310663986994a182acb2b7ff25cf10a25f7a37ac2b21"),
+      asset("wasm","9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7")
+    ]).catch(e=>{throw signal.aborted?Error("Conversion cancelled."):e instanceof TypeError?Error("Connect to the internet to load the converter."):e;});
+    const url=URL.createObjectURL(new Blob([js,"\n;(",convertWorker.toString(),")();"],{type:"text/javascript"}));
+    let worker,timer;
+    try {
+      worker=new Worker(url);
+      return await new Promise((resolve,reject)=>{
+        const stop=()=>reject(Error("Conversion stopped. Original unchanged."));
+        if (signal.aborted) return stop();
+        signal.addEventListener("abort",stop,{once:true});
+        timer=setTimeout(()=>reject(Error("Conversion took too long. Try a shorter clip.")),600000);
+        const fail=()=>reject(Error("Unable to convert this video here. Try a shorter H.264 MP4."));
+        worker.onerror=fail;
+        worker.onmessage=({data})=>{
+          if (data.error) return fail();
+          if (data.bytes) return resolve(new File([data.bytes],file.name.replace(/\.[^.]+$/,"")+" - edit.mp4",{type:"video/mp4"}));
+          status("Converting on this device · "+data.pc+"%");
+        };
+        status("Converting on this device…");
+        worker.postMessage({file,wasm},[wasm]);
+      });
+    } finally {clearTimeout(timer);worker?.terminate();URL.revokeObjectURL(url);}
+  }
   function open(config) {
     if (active) return;
     const dialog=document.createElement("dialog");
@@ -376,19 +476,21 @@
             <small role="status" hidden></small>
             <input type="file" id="cut-project" hidden accept=".hqcut">
           </div>
+          <div class="cut-compat"><button type="button" data-do="convert">Convert a video</button><small>For unsupported formats or missing audio. Downloads a 31 MB converter. Your video stays here.</small><input type="file" id="cut-convert" hidden></div>
           <div class="cut-drafts"></div>
-          <input type="file" id="cut-files" hidden multiple accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp,audio/*,.mov,.m4v">
+          <input type="file" id="cut-layer" hidden accept="image/jpeg,image/png,image/webp">
+          <input type="file" id="cut-files" hidden multiple>
           <input type="file" id="cut-audio" hidden accept="audio/*,.wav,.mp3,.m4a">
         </aside>
         <section class="cut-preview">
-          <div class="cut-monitor">${pick("Canvas","ratio",Object.keys(formats),"9:16")}${button("proof","Shot check","Shot check")}${button("frame","Toggle safe guides","Guides",'aria-pressed="false"')}</div>
+          <div class="cut-monitor">${pick("Canvas","ratio",Object.keys(formats),"9:16")}${button("proof","Shot check","Shot check")}${button("frame","Toggle safe guides","Guides",'aria-pressed="false"')}${button("focus","Expand preview","",'aria-pressed="false"')}</div>
           <div class="cut-stage"><div class="cut-screen" title="Drag to reframe. In Text, drag to move a caption."><canvas width="360" height="640"></canvas><i hidden></i></div>
             <div class="cut-drop">${icon("film")}<h2>Start with a clip</h2><p>Drop video, photos or music here</p>${button("add","Choose files","Choose files",'class="cut-primary"')}<small>Files stay on this device until you confirm.</small></div>
           </div>
           <div class="cut-transport">${button("start","Jump to start")}${button("prevFrame","Previous frame")}${button("play","Play")}${button("nextFrame","Next frame")}<span class="cut-clock"></span></div>
         </section>
         <aside class="cut-inspect">
-          <div class="cut-tabs">${["clip","type","music"].map((k,i)=>button(k,["Clip","Text","Audio"][i],["Clip","Text","Audio"][i])).join("")}</div>
+          <div class="cut-tabs">${["clip","animate","layer","type","music"].map((k,i)=>button(k,["Clip","Motion","Layer","Text","Audio"][i],["Clip","Motion","Layer","Text","Audio"][i])).join("")}</div>
           <div class="cut-params"></div>
         </aside>
       </main>
@@ -399,7 +501,7 @@
           <label>Zoom <input type="range" min="1" max="16" value="1" step=".25" aria-label="Timeline zoom"></label>
           ${button("zoom","Cycle timeline zoom","1×")}${button("library","Media bin",icon("open")+"<span>Media</span>")}</div>
         <div class="cut-scroll"><div class="cut-tracks"></div></div>
-        <div class="cut-foot"><span role="status"></span><small>Space · Play &nbsp; S · Split &nbsp; ⌘Z · Undo</small></div>
+        <div class="cut-foot"><span role="status"></span><button hidden type="button" data-do="stopConvert">Cancel</button><small>Space · Play &nbsp; S · Split &nbsp; ⌘Z · Undo</small></div>
       </section>
       <section class="cut-review" hidden></section>`;
     document.body.append(dialog);
@@ -417,7 +519,7 @@
     const total=()=>duration(project);
     const status=msg=>{$(".cut-foot span").textContent=msg;};
     const fail=e=>status(e.message||"Unable to finish that action.");
-    const own=()=>Array.from(new Set(project.clips.map(c=>c.id).concat(project.music||[])));
+    const own=()=>Array.from(usedSources(project));
     const notify=e=>{if (dirty || busy) {e.preventDefault();e.returnValue=true;}};
     function checkpoint() {
       if (!$(".cut-portable [role=status]").hidden) fileMessage("");
@@ -505,7 +607,8 @@
         text:"",font:"Arial",color:"#ffffff",size:6,yText:68,from:0,until:out,fade:"Cut"});
       tab="clip";
     }
-    async function importFiles(files) {
+    async function importFiles(files,layer=false,force=false) {
+      if (layer && (!current() || !/^image\/(jpeg|png|webp)$/.test(files[0]?.type))) return status("Choose a PNG, JPG or WebP layer.");
       if (!files.length || busy || review) return;
       if (files.some(f=>/\.hqcut$/i.test(f.name))) {
         if (files.length!==1) return status("Open one .hqcut project at a time.");
@@ -518,10 +621,31 @@
           if (disposed) return;
           if (Array.from(media.values()).reduce((a,m)=>a+m.file.size,file.size)>MAX_SIZE) throw Error("Use up to 320 MB of sources per session.");
           status("Reading "+file.name+"…");
-          const m=await read(file,++nextId);
-          append(m);
+          let m;
+          if (!force) {
+            try {m=await read(file,++nextId);}
+            catch(e) {
+              if (disposed || layer || /^(audio|image)\//.test(file.type) || /10 minutes|source audio/.test(e.message)) throw e;
+            }
+          }
+          if (!m) {
+            controller=new AbortController();
+            action("stopConvert").hidden=false;
+            dialog.classList.remove("with-bin");
+            try {
+              const copy=await compatibleCopy(file,status,controller.signal);
+              if (disposed) return;
+              if (Array.from(media.values()).reduce((a,item)=>a+item.file.size,copy.size)>MAX_SIZE) throw Error("Converted file exceeds the 320 MB session limit.");
+              m=await read(copy,++nextId);
+              note="Editing a local MP4 copy. Original unchanged.";
+            } finally {action("stopConvert").hidden=true;controller=null;}
+          }
+          if (layer) {
+            checkpoint();
+            current().overlay={id:m.id,width:55,left:50,top:50,opacity:100,blend:"Normal"};
+          } else append(m);
           if (!m.image && !m.audio && m.duration>MAX) note="Only the first 3 minutes were added. Adjust In and Out to choose another section.";
-          if (m.silent) note="No readable audio in "+file.name+". Add music if needed.";
+          if (m.silent) note="No audio detected. Try Media → Convert a video.";
         }
       } catch(e) {note=e.message;}
       finally {busy="";dialog.classList.remove("with-bin");if (!disposed) {for (const el of all("main,.cut-actions,.cut-scroll")) el.inert=false;render();if (note && total()<=MAX) status(note);}}
@@ -573,6 +697,7 @@
             if (file) {
               for (const c of rec.project.clips) {
                 const m=media.get(map.get(c.id));
+                if (c.overlay) expectProject(media.get(map.get(c.overlay.id))?.image);
                 expectProject(!m.audio && c.out<=m.duration+.002);
               }
               if (rec.project.music) expectProject(media.get(map.get(rec.project.music)).audio);
@@ -582,7 +707,10 @@
           clearPin();focusEdit=null;project=rec.project;
           zoom=1;$(".cut-actions input").value=1;action("zoom").textContent="1×";
           $(".cut-scroll").scrollLeft=0;$(".cut-assets").scrollTop=0;
-          for (const c of project.clips) c.id=map.get(c.id);
+          for (const c of project.clips) {
+            c.id=map.get(c.id);
+            if (c.overlay) c.overlay={...c.overlay,id:map.get(c.overlay.id)};
+          }
           project.music=map.get(project.music)||null;history.length=future.length=t=selected=0;
           tab="clip";dirty=false;confirmed=false;dialog.classList.remove("with-bin");
           fileMessage("");
@@ -624,11 +752,11 @@
       }
       previous=v;
       if (!m.image && v.seeking && !playing) {
-        v.onseeked=()=>{v.onseeked=null;if (!playing && previous===v && !busy) draw(ctx,pos,m);};
-      } else if (m.image || v.readyState>=2) draw(ctx,pos,m);
+        v.onseeked=()=>{v.onseeked=null;if (!playing && previous===v && !busy) draw(ctx,pos,m,media);};
+      } else if (m.image || v.readyState>=2) draw(ctx,pos,m,media);
     }
     async function play() {
-      if (playing) {pause();return;}
+      if (playing) {pause();select(at(project,t).i,t);return;}
       if (!total()) return;
       if (t>=total()-.02) t=0;
       const ac=audioCtx();await ac.resume();
@@ -639,7 +767,7 @@
       const initial=t;
       function frame() {
         t=Math.min(total(),initial+ac.currentTime-when);paint();
-        if (t>=total()) {pause();return;}
+        if (t>=total()) {pause();select(project.clips.length-1,Math.max(0,total()-1/30));return;}
         raf=requestAnimationFrame(frame);
       }
       frame();
@@ -686,6 +814,32 @@
       tracks();inspector();enable();paint();
       followCursor(true);
     }
+    function keyAt(c,time) {
+      return (c.keys||[]).find(k=>Math.abs(k.time-time)<c.speed/60);
+    }
+    function setPoint(c,time,frame) {
+      const match=keyAt(c,time);
+      if (!match && c.keys?.length>=128) {status("Remove a point before adding another.");return false;}
+      const point={time:match?.time??time,zoom:clamp(frame.zoom,100,250),x:clamp(frame.x,-100,100),y:clamp(frame.y,-100,100)};
+      c.keys=(c.keys||[]).filter(k=>k!==match).concat(point).sort((a,b)=>a.time-b.time);
+      return true;
+    }
+    function points(c) {return (c.keys||[]).filter(k=>k.time>=c.in && k.time<=c.out);}
+    function editPoint(actionName) {
+      pause();const {c,i,time,local}=at(project,t);
+      selected=i;
+      const match=keyAt(c,time), list=points(c);
+      if (actionName==="prevPoint" || actionName==="nextPoint") {
+        const to=actionName==="prevPoint"?list.reverse().find(k=>k.time<time-c.speed/60):list.find(k=>k.time>time+c.speed/60);
+        if (!to) return status("No more points in this clip.");
+        return select(i,start(project,i)+(to.time-c.in)/c.speed);
+      }
+      checkpoint();
+      if (actionName==="resetPoints") delete c.keys;
+      else if (match) c.keys=c.keys.filter(k=>k!==match);
+      else setPoint(c,time,motionFrame(c,local));
+      inspector();tracks();enable();paint();
+    }
     function inspector() {
       const c=current(),m=c&&media.get(c.id),song=media.get(project.music),el=$(".cut-params");
       all(".cut-tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.do===tab));
@@ -698,9 +852,33 @@
       }
       if (!c) {el.innerHTML='<p>Choose a clip on the timeline to edit it.</p>';return;}
       const n=length(c);
+      if (tab==="layer") {
+        const o=c.overlay;
+        el.innerHTML='<div class="cut-two">'+button("addLayer","Choose a photo overlay",o?"Replace photo":"Add photo")+
+          (o?button("clearLayer","Remove overlay","Remove"):"")+'</div>'+
+          (o?pick("Blend","blend",["Normal","Screen","Multiply","Overlay"],o.blend)+
+            range("Opacity","opacity",o.opacity,0,100,1,"%")+range("Width","width",o.width,5,200,1,"%")+
+            range("Across","left",o.left,0,100,1,"%")+range("Down","top",o.top,0,100,1,"%")+
+            '<p>Drag on the picture to position this layer on clip '+(selected+1)+'.</p>':
+            '<p>Add a transparent logo, a photo or a light leak to clip '+(selected+1)+'. Try Screen for bright textures on black.</p>');
+        return;
+      }
+      if (tab==="animate") {
+        const local=clamp(t-start(project,selected),0,n),time=c.in+local*c.speed,frame=motionFrame(c,local);
+        const here=keyAt(c,time), count=points(c).length;
+        el.innerHTML='<div class="cut-keys">'+button("prevPoint","Previous keyframe","‹")+
+          button("point",here?"Remove keyframe":"Add keyframe",here?"◆ Remove point":"◇ Add point")+
+          button("nextPoint","Next keyframe","›")+'<small>Clip '+(selected+1)+' · '+count+' pts</small></div>'+
+          range("Scale","zoom",Math.round(frame.zoom),100,250,1,"%")+pick("Curve","curve",["Smooth","Linear","Ease out"],c.curve||"Smooth")+
+          range("Horizontal","x",Math.round(frame.x),-100,100)+range("Vertical","y",Math.round(frame.y),-100,100)+
+          '<p>Set a point, move along the ruler, then pinch or drag the picture to set the next point.</p>'+
+          (c.keys?.length?button("resetPoints","Clear custom motion","Clear points"):"");
+        return;
+      }
       if (tab==="type") {
         el.innerHTML=`<label>Text on clip ${selected+1}<textarea data-key="text" maxlength="150" rows="3" placeholder="Write a line…">${esc(c.text)}</textarea></label>
           <div class="cut-two">${pick("Typeface","font",["Arial","Georgia","Impact","Verdana"],c.font)}<label>Colour<input type="color" data-key="color" value="${c.color}"></label></div>`+
+          pick("Animate text","entrance",["None","Rise","Fade","Pop"],c.entrance||"None")+
           range("Size","size",c.size,3,11,.25,"%")+range("Position","yText",c.yText,5,95,1,"%")+
           range("Show at","from",c.from,0,n,.01,"s")+range("Hide at","until",c.until,0,n,.01,"s")+
           '<p>Drag on the picture to move your text. Times start from this clip.</p>';
@@ -711,9 +889,9 @@
           range("In","in",c.in,0,m.duration,.01,"s")+range("Out","out",c.out,0,m.duration,.01,"s"))+
         `<div class="cut-two">${pick("Frame","fit",["Fill","Fit"],c.fit)}${pick("Speed","speed",[.5,.75,1,1.25,1.5,2,3].map(x=>[x,x+"×"]),c.speed)}</div>
           <div class="cut-two">${pick("Look","look",Object.keys(looks),c.look)}${pick("Entrance","fade",["Cut","Fade","Flash"],c.fade)}</div>`+
-        pick("Motion","motion",["Still","Push in","Pull out","Pan left","Pan right"],c.motion||"Still")+
+        (c.keys?.length?button("animate","Edit motion points","◆ Edit motion"):pick("Motion","motion",["Still","Push in","Pull out","Pan left","Pan right"],c.motion||"Still"))+
         (project.clips.some(x=>x.look!==c.look)?button("match","Apply look to every clip","Apply "+esc(c.look)+" to all clips"):"")+
-        range("Scale","zoom",c.zoom,100,250,1,"%")+(/^Pan /.test(c.motion)?"":range("Horizontal","x",c.x,-100,100))+range("Vertical","y",c.y,-100,100)+
+        (c.keys?.length?"":range("Scale","zoom",c.zoom,100,250,1,"%")+(/^Pan /.test(c.motion)?"":range("Horizontal","x",c.x,-100,100))+range("Vertical","y",c.y,-100,100))+
         (m.pcm?range("Volume","volume",c.gain,0,100,1,"%"):"")+
         '<p>Drag the picture to reframe it. Increase Scale for more room.</p>';
     }
@@ -749,6 +927,8 @@
       const info=free>=82?" · "+n+"s"+(c.speed!==1 && free>=128?" · "+c.speed+"×":""):"";
       return '<button type="button" draggable="true" aria-label="'+label+'" title="'+label+'" data-index="'+i+
         '" aria-pressed="'+(i===selected)+'" style="left:'+(start(project,i)*per)+'%;width:'+span+'%">'+strip(c,width)+
+        (c.overlay?'<em class="cut-layer-line"></em>':"")+
+        points(c).map(k=>'<em class="cut-point" style="left:'+100*(k.time-c.in)/(c.out-c.in)+'%"></em>').join("")+
         (handles?'<i data-trim="in" title="Trim start"></i><i data-trim="out" title="Trim end"></i>':"")+
         (free>=23?'<span>'+(i+1)+info+'</span>':"")+(c.text&&free>=23?'<b>T</b>':"")+"</button>";
     }
@@ -795,7 +975,13 @@
       const c=current(), old=c&&length(c),v=el.type==="range"||k==="speed"?Number(el.value):el.value;
       if (["gain","delay","offset","ratio"].includes(k)) project[k]=v;
       else if (c) {
-        if (k==="in") c.in=Math.min(v,c.out-MIN*c.speed);
+        if (tab==="layer" && c.overlay && ["opacity","blend","width","left","top"].includes(k)) c.overlay={...c.overlay,[k]:v};
+        else if (tab==="animate" && ["zoom","x","y"].includes(k)) {
+          const local=clamp(t-start(project,selected),0,length(c));
+          setPoint(c,c.in+local*c.speed,{...motionFrame(c,local),[k]:v});
+          tracks();
+        }
+        else if (k==="in") c.in=Math.min(v,c.out-MIN*c.speed);
         else if (k==="out") c.out=Math.max(v,c.in+MIN*c.speed);
         else if (k==="speed") c.speed=(c.out-c.in)/v>=MIN?v:c.speed;
         else if (k==="motion") {c.motion=v;delete c.easeFrom;delete c.easeTo;}
@@ -846,7 +1032,7 @@
           const pos=at(project,start(project,i)+time);
           if (!m.image) {m.el.onseeked=null;await seek(m.el,pictureTime(pos,m.duration));}
           if (signal.aborted) throw Error("Checks cancelled.");
-          draw(probe,pos,m);
+          draw(probe,pos,m,media);
           const luma=brightness(probe);
           const warnings=[];
           if (luma<28) warnings.push("dark frame");
@@ -954,7 +1140,7 @@
         const blob=await root.HQMP4.encode(out,n,pcm,async when=>{
           const pos=at(project,when),m=media.get(pos.c.id);
           if (!m.image) {m.el.onseeked=null;await seek(m.el,pictureTime(pos,m.duration));}
-          draw(ctx,pos,m);
+          draw(ctx,pos,m,media);
         },pc=>{$("progress").value=pc;$(".cut-panel p").textContent=`Rendering ${Math.floor(pc*100)}% · ${out.width} × ${out.height}`;},signal);
         if (signal.aborted || disposed) throw Error("Cancelled");
         const filename=(project.title.trim().replace(/[^a-z0-9 _-]/gi,"").slice(0,60)||"HQ-cut")+".mp4";
@@ -1002,8 +1188,8 @@
       finally {busy="";}
     }
     async function act(k) {
-      if (framing || trim) return;
-      if (busy) {if (["import","read"].includes(busy) && k==="close" && !dirty) return close(true);if (busy==="read" && k==="close") return close(true);if (k==="cancel"&&controller) controller.abort();return;}
+      if (framing || trim || pinch) return;
+      if (busy) {if (["import","read"].includes(busy) && k==="close" && !dirty) return close(true);if (busy==="read" && k==="close") return close(true);if ((k==="cancel"||k==="stopConvert")&&controller) controller.abort();return;}
       if (review && !["edit","encode","confirm","ready","pin","compare","finishAB"].includes(k)) return;
       const c=current();
       switch (k) {
@@ -1013,10 +1199,18 @@
         case "save":if (key && current()) return drafts("put");return;
         case "open":return drafts("get");
         case "erase":return drafts("delete");
+        case "convert":return $("#cut-convert").click();
         case "add":return $("#cut-files").click();
         case "sound":return $("#cut-audio").click();
         case "hideBin":dialog.classList.remove("with-bin");return;
         case "library":dialog.classList.toggle("with-bin");return;
+        case "focus": {
+          const large=dialog.classList.toggle("cut-focus");
+          action(k).setAttribute("aria-pressed",large);
+          action(k).title=large?"Show tools":"Expand preview";
+          action(k).setAttribute("aria-label",action(k).title);
+          return;
+        }
         case "frame":stage.querySelector("i").hidden=!stage.querySelector("i").hidden;action(k).setAttribute("aria-pressed",!stage.querySelector("i").hidden);return;
         case "prevFrame":return stepFrame(-1);
         case "nextFrame":return stepFrame(1);
@@ -1025,7 +1219,10 @@
         case "start":if (c) select(0);return;
         case "undo":return travel(history,future);
         case "redo":return travel(future,history);
-        case "clip":case "type":case "music":tab=k;dialog.classList.remove("with-bin");inspector();$(".cut-inspect").scrollTop=0;return;
+        case "point":case "resetPoints":case "prevPoint":case "nextPoint":if (c) editPoint(k);return;
+        case "addLayer":if (c) {pause();return $("#cut-layer").click();}return;
+        case "clearLayer":if (c?.overlay) {pause();checkpoint();delete c.overlay;render();}return;
+        case "clip":case "layer":case "animate":case "type":case "music":dialog.classList.remove("cut-focus");action("focus").setAttribute("aria-pressed","false");action("focus").title="Expand preview";action("focus").setAttribute("aria-label","Expand preview");pause();if (c) selected=at(project,t).i;tab=k;tracks();enable();dialog.classList.remove("with-bin");inspector();$(".cut-inspect").scrollTop=0;return;
         case "match":
           if (c) {pause();checkpoint();for (const other of project.clips) other.look=c.look;render();status("Look applied to all clips. Undo restores individual choices.");}
           return;
@@ -1110,9 +1307,53 @@
     }
     // A picture drag uses the actual cropped margins of the current frame.
     // In the text tab only the text moves. One undo covers the whole gesture.
-    let framing;
+    let framing,pinch;
+    function distance(a,b) {return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);}
+    function pinchOn(el,kind) {
+      el.addEventListener("touchstart",ev=>{
+        if (ev.touches.length!==2 || busy || review || !current() || trim || pinch) return;
+        if (kind==="picture" && tab==="layer" && !at(project,t).c.overlay) return;
+        ev.preventDefault();pause();
+        const [a,b]=ev.touches,pos=at(project,t);
+        const mid=(a.clientX+b.clientX)/2-el.getBoundingClientRect().left;
+        const frame=motionFrame(pos.c,pos.local);
+        pinch={kind,layerWidth:pos.c.overlay?.width,base:pos.c.zoom,pos,frame,mid,ratio:(el.scrollLeft+mid)/(el.clientWidth*zoom),zoom,
+          gap:Math.max(1,distance(a,b)),moved:false};
+        framing=null;stage.classList.remove("grabbing");
+        selected=pos.i;
+      },{passive:false});
+      el.addEventListener("touchmove",ev=>{
+        const f=pinch;
+        if (f?.kind!==kind || ev.touches.length!==2) return;
+        ev.preventDefault();
+        const factor=distance(...ev.touches)/f.gap;
+        if (kind==="timeline") {
+          const value=clamp(Math.round(f.zoom*factor*4)/4,1,16);
+          if (zoom!==value) {timelineZoom(value);el.scrollLeft=f.ratio*el.clientWidth*zoom-f.mid;}
+        } else {
+          const {c,time}=f.pos;
+          if (!f.moved) {if (Math.abs(factor-1)<.02) return;checkpoint();f.moved=true;}
+          if (tab==="layer" && c.overlay) {
+            c.overlay={...c.overlay,width:clamp(Math.round(f.layerWidth*factor),5,200)};
+            status("Layer width · "+c.overlay.width+"%");paint();return;
+          }
+          const keyed=tab==="animate"||c.keys?.length;
+          const value=clamp(Math.round((keyed?f.frame.zoom:f.base)*factor),100,250);
+          if (keyed) setPoint(c,time,{...f.frame,zoom:value});
+          else c.zoom=value;
+          status("Scale · "+value+"%");paint();
+        }
+      },{passive:false});
+      function finish() {
+        if (pinch?.kind!==kind) return;
+        pinch=null;tracks();inspector();enable();paint();
+      }
+      el.addEventListener("touchend",finish);
+      el.addEventListener("touchcancel",finish);
+    }
+    pinchOn(stage,"picture");pinchOn($(".cut-scroll"),"timeline");
     stage.addEventListener("pointerdown",ev=>{
-      if (busy || review || trim || framing || !current() || !ev.isPrimary || ev.button!==0) return;
+      if (busy || review || pinch || trim || framing || !current() || !ev.isPrimary || ev.button!==0) return;
       pause();const pos=at(project,t);
       const c=pos.c, m=media.get(c.id);
       if (selected!==pos.i) {selected=pos.i;inspector();tracks();enable();}
@@ -1122,8 +1363,11 @@
       const scale=(c.fit==="Fill"?Math.max:Math.min)(rect.width/w,rect.height/h)*frame.zoom/100;
       const text=tab==="type" && !!c.text;
       if (text && (pos.local<c.from || pos.local>=c.until)) {t=start(project,pos.i)+c.from;paint();}
-      framing={id:ev.pointerId,c,text,x:ev.clientX,y:ev.clientY,srcX:c.x,srcY:c.y,top:c.yText,height:rect.height,
-        gapX:/^Pan /.test(c.motion)?0:Math.abs(rect.width-w*scale),gapY:Math.abs(rect.height-h*scale),moved:false};
+      const layer=tab==="layer" && c.overlay;
+      if (tab==="layer" && !layer) return status("Add a photo layer first.");
+      const keyed=!layer && !text && (tab==="animate" || c.keys?.length);
+      framing={id:ev.pointerId,c,text,layer,width:rect.width,keyed,frame,time:pos.time,x:ev.clientX,y:ev.clientY,srcX:keyed?frame.x:c.x,srcY:keyed?frame.y:c.y,top:c.yText,height:rect.height,
+        gapX:!keyed && /^Pan /.test(c.motion)?0:Math.abs(rect.width-w*scale),gapY:Math.abs(rect.height-h*scale),moved:false};
       stage.setPointerCapture(ev.pointerId);
     });
     stage.addEventListener("pointermove",ev=>{
@@ -1132,24 +1376,32 @@
       const dx=ev.clientX-f.x,dy=ev.clientY-f.y;
       if (!f.moved) {
         if (Math.hypot(dx,dy)<3) return;
-        if (!f.text && f.gapX<1 && f.gapY<1) return status("Increase Scale before dragging this frame.");
+        if (!f.text && !f.layer && f.gapX<1 && f.gapY<1) return status("Increase Scale before dragging this frame.");
         checkpoint();f.moved=true;stage.classList.add("grabbing");
       }
+      if (f.layer) {
+        f.c.overlay={...f.layer,left:clamp(Math.round(f.layer.left+dx*100/f.width),0,100),top:clamp(Math.round(f.layer.top+dy*100/f.height),0,100)};
+        enable();paint();return;
+      }
+      const target=f.keyed?f.frame:f.c;
       if (f.text) f.c.yText=clamp(Math.round(f.top+100*dy/f.height),5,95);
       else {
-        if (f.gapX>=1) f.c.x=clamp(Math.round(f.srcX-200*dx/f.gapX),-100,100);
-        if (f.gapY>=1) f.c.y=clamp(Math.round(f.srcY-200*dy/f.gapY),-100,100);
+        if (f.gapX>=1) target.x=clamp(Math.round(f.srcX-200*dx/f.gapX),-100,100);
+        if (f.gapY>=1) target.y=clamp(Math.round(f.srcY-200*dy/f.gapY),-100,100);
       }
+      if (f.keyed) setPoint(f.c,f.time,target);
       for (const k of f.text?["yText"]:["x","y"]) {
         const input=$('[data-key="'+k+'"]');
-        if (input) {input.value=f.c[k];input.previousElementSibling.textContent=f.c[k]+input.dataset.unit;}
+        if (input) {input.value=target[k];input.previousElementSibling.textContent=target[k]+input.dataset.unit;}
       }
-      status(f.text?"Text position "+f.c.yText+"%":"Framing · "+f.c.x+" horizontal · "+f.c.y+" vertical");
+      status(f.text?"Text position "+f.c.yText+"%":"Framing · "+Math.round(target.x)+" horizontal · "+Math.round(target.y)+" vertical");
       enable();paint();
     });
     function endFrame(ev) {
       if (framing?.id!==ev.pointerId) return;
+      const refresh=framing.moved && (framing.keyed || framing.layer);
       framing=null;stage.classList.remove("grabbing");
+      if (refresh) {inspector();tracks();}
     }
     for (const event of ["pointerup","pointercancel","lostpointercapture"]) stage.addEventListener(event,endFrame);
 
@@ -1159,7 +1411,7 @@
     }
     const rail=$(".cut-tracks");
     rail.addEventListener("pointerdown",ev=>{
-      if (busy || review || !total()) return;
+      if (busy || review || pinch || !total()) return;
       const edge=ev.target.dataset.trim;
       if (edge) {
         ev.preventDefault();pause();rail.setPointerCapture(ev.pointerId);
@@ -1170,7 +1422,7 @@
       pause();rail.setPointerCapture(ev.pointerId);t=pointerTime(ev);paint();
     });
     rail.addEventListener("pointermove",ev=>{
-      if (!rail.hasPointerCapture(ev.pointerId)) return;
+      if (pinch || !rail.hasPointerCapture(ev.pointerId)) return;
       if (!trim) {t=pointerTime(ev);paint();return;}
       if (!trim.moved) {
         if (Math.abs(ev.clientX-trim.start)<2) return;
@@ -1188,7 +1440,7 @@
       status("Clip "+(selected+1)+" · "+round(c.in)+"–"+round(c.out)+"s · "+round(n)+"s on timeline");
     });
     function endDrag(ev) {
-      if (!rail.hasPointerCapture(ev.pointerId)) return;
+      if (pinch || !rail.hasPointerCapture(ev.pointerId)) return;
       rail.releasePointerCapture(ev.pointerId);
       if (trim) {trim=null;inspector();enable();return;}
       t=pointerTime(ev);select(at(project,t).i,t);
@@ -1218,7 +1470,7 @@
       if (el.type==="file") {
         const files=[...el.files];el.value="";
         if (el.id==="cut-project" && files.length && !busy && !review) drafts("get",files[0]).catch(fileError);
-        else importFiles(files);
+        else if (files.length) importFiles(files,el.id==="cut-layer",el.id==="cut-convert");
         return;
       }
       if (review && el.id==="cut-learn") {$("#cut-reference").hidden=!el.checked;return;}
@@ -1231,7 +1483,7 @@
     });
     dialog.addEventListener("keydown",ev=>{
       ev.stopPropagation();
-      if (busy || review || trim || framing || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
+      if (busy || review || pinch || trim || framing || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
       let k=ev.key.toLowerCase(),op=(ev.metaKey||ev.ctrlKey)?(k==="z"?(ev.shiftKey?"redo":"undo"):k==="s"?"save":""):k===" "?"play":k==="s"?"split":k==="delete"||k==="backspace"?"delete":"";
       if (!ev.metaKey && !ev.ctrlKey && !ev.altKey && k==="m" && project.music) op="marker";
       if (op) {ev.preventDefault();if (!ev.repeat) act(op).catch(fail);}
@@ -1254,5 +1506,5 @@
     }
     if (key) draft(key,"get").then(rec=>{if (rec && !disposed) {saved=true;bin();}}).catch(()=>status("Local drafts unavailable in this browser."));
   }
-  root.HQCut={launch,open,packProject,unpackProject,findRepeats,caption,close:()=>active?.(),duration,at,split,reference,dims,framesFor,pictureTime,refSummary,accents,beats,rhythmCut,motionFrame};
+  root.HQCut={launch,open,packProject,unpackProject,findRepeats,caption,close:()=>active?.(),duration,at,split,reference,dims,framesFor,pictureTime,refSummary,accents,beats,rhythmCut,motionFrame,compatibleCopy};
 })(window);
