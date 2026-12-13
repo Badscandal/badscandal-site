@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 13 Dec 2026 · Keeping calendar context
+
+In Accounts → Schedule, open a caption and change the visible day. Returning should keep the wording for that booking until saved or cancelled. This is in memory only. While offline, check the last known banner and use Refresh after reconnecting. In Make, preview styles before selecting a vibe. Only compatible choices become selectable.
+
 ## 13 Dec 2026 · Calendar and precision editing
 
 Start in Content → Make → Open editor. Import media, use Audio → Find beats or M to mark music, then check the proposed duration before trimming. Changes can be undone. Shot check samples one frame per clip. Render in Chrome on the Mac and use the optional reference preview before confirming. In Schedule, use the daily Posts, Tasks and All choices. Open a row to see the other destinations booked for that exact file. A phone card links to its own schedule. No account or booking changes are made by these views.

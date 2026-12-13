@@ -15,7 +15,7 @@ import vm from "node:vm";
 import * as F from "../netlify/lib/farm.mjs";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-function edits() {
+function edits(withForms = false) {
   const m = {};
   const ls = { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } };
   const doc = { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], hidden: false };
@@ -25,7 +25,13 @@ function edits() {
     IntersectionObserver: undefined, fetch: () => new Promise(() => {}), Intl, Date };
   win.window = win;
   vm.createContext(ctx);
-  vm.runInContext(read("js/hq-edits.js"), ctx);
+  const code=read("js/hq-edits.js");
+  if (withForms) {
+    ctx.CSS={escape:String};
+    vm.runInContext(code.replace("window.HQEdits = {", "window.HQEdits = { scheduleFields,restoreFields,"),ctx);
+    return {H:win.HQEdits,doc};
+  }
+  vm.runInContext(code, ctx);
   return win.HQEdits;
 }
 const NOW = Date.now();
@@ -250,4 +256,37 @@ test("Linked destinations use the exact edit key across days and explain the Mac
   assert.match(page,/After TikTok/);
   assert.doesNotMatch(page,/Tue 15 Dec/);
   assert.equal((page.match(/data-csevent=/g)||[]).length,1);
+});
+
+test("A stale calendar keeps the last bookings visible without presenting them as current",()=>{
+  const H=edits(),st=H.state();
+  st.farm=F.sample(NOW);
+  st.sub="sched";
+  st.farmAsOf=NOW; st.farmStale=true;
+  const stale=H.farmBodyHtml();
+  assert.match(stale,/Calendar refresh failed/);
+  assert.match(stale,/data-csrefresh/);
+  assert.match(stale,/Last known/);
+  assert.doesNotMatch(stale,/Farm on</);
+  assert.match(stale,/data-csday/);
+  st.farmStale=false;
+  assert.doesNotMatch(H.farmBodyHtml(),/Calendar refresh failed|Last known/);
+});
+test("A caption survives a hidden row and never restores into another edit",()=>{
+  const {H,doc}=edits(true);
+  const st=H.state();
+  const field=doc.activeElement={id:"fmCapIn",tagName:"TEXTAREA",value:"Unsaved wording",selectionStart:2,selectionEnd:6};
+  const form={hasAttribute:k=>k==="data-fmcapform",getAttribute:()=>"postA",querySelectorAll:()=>[field]};
+  const box={querySelectorAll:()=>[form],querySelector:()=>null};
+  st.fEdit="postA";
+  H.scheduleFields(box);H.restoreFields(box);
+  const replacement={tagName:"TEXTAREA",value:"Original",focus(){this.focused=true;},setSelectionRange(a,b){this.range=[a,b];}};
+  box.querySelector=()=>({querySelector:()=>replacement});
+  H.restoreFields(box);
+  assert.equal(replacement.value,"Unsaved wording");assert.equal(replacement.focused,undefined);
+  H.scheduleFields(box);H.restoreFields(box);
+  assert.equal(replacement.focused,true);assert.deepEqual(replacement.range,[2,6]);
+  st.fEdit="postB";replacement.value="Different item";H.restoreFields(box);
+  assert.equal(replacement.value,"Different item");
+  assert.equal(Object.keys(st.csFields).length,0);
 });
