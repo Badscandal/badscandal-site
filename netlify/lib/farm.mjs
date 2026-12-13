@@ -1838,3 +1838,13 @@ export function sampleAccount(now, id) {
     profile: profileView(a, pe, now, s.timezone), follow: followView(a, follow, s.timezone, now),
     posts: s.schedule.filter((r) => r.account === a.id && r.kind === "post").map((r) => ({ id: r.id, account: r.account, edit: r.edit, status: r.status, day: r.day, at: r.at, postedAt: r.postedAt || 0, stats: r.stats || null, postUrl: r.postUrl || "", verified: r.verified || "", removed: r.removed || "" })) };
 }
+
+// Same posting state shown on Accounts. No change to warm-up, pace or bookings.
+export async function studioSources(store, now) {
+  const all=await readAll(store);
+  const online=all.state.at>0 && now>=all.state.at && now-all.state.at<ONLINE_MS;
+  return all.settings.accounts.filter(a=>a.platform==="tiktok").map(a=>{
+    const row=accountRow(a,all,{},[]);
+    return {...a, confirmedPosting:!!(online && row.status==="posting" && row.posted>0 && row.lastPost>0 && row.lastPost<=now)};
+  });
+}

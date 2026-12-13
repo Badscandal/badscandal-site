@@ -290,7 +290,7 @@ async function route(req, ctx) {
     if (sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       const body = await readBody(req, 8192);
-      if (sub === "shorts/readiness") return json(200, await U.studioReadiness(store(), now, body, (await F.readSettings(store())).accounts));
+      if (sub === "shorts/readiness") return json(200, await U.studioReadiness(store(), now, body, await F.studioSources(store(),now)));
       return json(200, sub === "shorts/poll" ? await U.macPoll(store(), now, body) : await U.macReport(store(), now, body));
     }
     if (sub === "farm/sync") {
@@ -640,7 +640,7 @@ async function route(req, ctx) {
     admin();
     if (!me.owner) throw new E.EditsError("Only the owner can change Studio routing.",403,"owner_only");
     const b=await readBody(req,2048);
-    return json(200,await U.setStudio(store(),now,b,(await F.readSettings(store())).accounts));
+    return json(200,await U.setStudio(store(),now,b,await F.studioSources(store(),now)));
   }
   if (sub === "accounts/save" && req.method === "POST") { admin(); return json(200, await AC.saveAccount(store(), now, await readBody(req))); }
   if (sub === "accounts/niche" && req.method === "POST") { admin(); return json(200, await AC.saveNiche(store(), now, await readBody(req))); }
