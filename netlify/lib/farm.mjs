@@ -381,7 +381,7 @@ function cleanPhoneLog(log, now) {
 function cleanAccState(a, now) {
   if (!a || typeof a !== "object" || !ID_RE.test(String(a.id || "")) || blocked(a.id)) return null;
   return { id: a.id, page: str(a.page, 40) || null, phone: str(a.phone, 60), status: ACC_STATUS.includes(a.status) ? a.status : "needs_setup",
-    warmDay: num(a.warmDay, 0, 365, 0), warmDaysNeeded: num(a.warmDaysNeeded, 0, 60, 7), postDay: num(a.postDay, 0, 3650, 0), nextSession: ms(a.nextSession, now) || null,
+    warmDay: num(a.warmDay, 0, 365, 0), warmDaysNeeded: num(a.warmDaysNeeded, 0, 60, 7), postDay: num(a.postDay, 0, 3650, 0), nextSession: ms(a.nextSession, now) || null, ...(a.nextKind ? { nextKind: str(a.nextKind, 24) } : {}),
     /* Pamba round 2 (HQ's addition): the followers the phone last read (the link rule needs them on TikTok) */
     ...(a.followers != null && Number.isFinite(Number(a.followers)) ? { followers: num(a.followers, 0, 1e10, 0) } : {}),
     /* 9 Dec 2026 (Luke: "checks the numbers once a day, the total"): the newest read of the account's own totals */
@@ -536,14 +536,20 @@ export async function sync(store, body, now) {
         const postedAt = ms(u.postedAt, now);
         if (postedAt) it.postedAt = postedAt;
         const url = str(u.url, 300); if (/^https:\/\/(www\.)?(tiktok|instagram)\.com\//.test(url)) it.postUrl = url;
-        if (["pending", "verified", "not_visible"].includes(u.verified)) {
+        if (["link","caption","ambiguous","unavailable"].includes(u.basis)) it.basis = u.basis;
+        if (["pending", "verified", "not_visible", "unknown", "reported"].includes(u.verified)) {
           it.verified = u.verified;
           if (u.verified === "verified") it.status = "verified";
           if (u.verified === "not_visible") it.status = "not_visible";
         }
         if (postedAt && !FINAL.includes(it.status)) it.status = "posted";
         const stats = cleanStats(u.stats, now);
-        if (stats) it.stats = stats;
+        if (stats && (!it.stats || stats.readAt >= it.stats.readAt)) {
+          it.stats = stats;
+          const age = (stats.readAt - it.postedAt) / 3600000;
+          const key = age >= 168 && age < 192 ? "7d" : age >= 24 && age < 48 ? "24h" : null;
+          if (key && !it.measures?.[key]) it.measures = { ...it.measures, [key]: stats };
+        }
         it.updatedAt = now;
         noteReady(it, before);
         if ((it.status === "posted" || it.status === "verified") && !it.marked) { it.marked = true; toMark.push(it); }
@@ -591,7 +597,7 @@ export async function sync(store, body, now) {
     const p = { item: it.id, account: it.account, edit: it.edit, at: it.at, caption: stripStock(it.caption),
       file: { name: rec.name, size: rec.size, sha256: rec.sha256, parts: rec.chunks } };
     if (it.coverSec != null) p.coverSec = it.coverSec;
-    if (it.firstComment) p.firstComment = it.firstComment;
+    // The phone publishes media and captions only. Legacy comments stay in history.
     posts.push(p);
   }
   const stories = list(await store.get(STORIES, { type: "json" }).catch(() => null));
@@ -664,7 +670,7 @@ function schedRows(all, now) {
   for (const [acc, items] of Object.entries(all.state.schedule || {})) for (const s of items || []) if (!((s.kind === "post" || s.kind === "story") && hq.has(s.id))) rows.push({ ...s, account: acc });
   for (const p of all.posts) rows.push({ id: p.id, account: p.account, platform: p.platform || String(p.account).split(":")[0], kind: "post", at: p.at || 0, day: p.day || (p.at ? dayOf(p.at, tz) : ""), status: p.status, edit: p.edit, caption: p.caption || "",
     captionBy: p.captionBy || "", captionError: p.captionError || "", frozen: !captionEditable(p, now), ranAt: p.ranAt || 0,
-    postUrl: p.postUrl || "", note: p.note || "", stats: p.stats || null, verified: p.verified || "", hq: true,
+    postUrl: p.postUrl || "", note: p.note || "", stats: p.stats || null, verified: p.verified || "", ...(p.basis ? {basis:p.basis} : {}), ...(p.measures ? {measures:p.measures} : {}), hq: true,
     /* Pamba round 2: the post's options, when it went out, an archive / delete from the phone */
     postedAt: p.postedAt || 0, coverSec: p.coverSec == null ? null : p.coverSec, firstComment: p.firstComment || "", dayOnly: !!p.dayOnly, postNow: p.postNow || null,
     removal: p.removal || null, removed: p.removed || "" });
@@ -705,7 +711,7 @@ function accountRow(a, all, names, acts) {
   const status = bad || (a.paused ? "paused" : a.trackOnly ? "track_only" : farmSt);
   const now = all.now || Date.now();
   return { ...a, label: "@" + a.handle + " (" + (B.PLATFORM_LABEL[a.platform] || a.platform) + ")", pageName: a.page ? names[a.page] || "" : "", status, warmDay: st ? st.warmDay : 0, warmDaysNeeded: a.warming.daysNeeded,
-    postDay: st ? st.postDay : 0, nextSession: st ? st.nextSession : null, heard: st ? st.at : 0, autoPaused: !!bad,
+    postDay: st ? st.postDay : 0, nextSession: st ? st.nextSession : null, ...(st?.nextKind ? { nextKind: st.nextKind } : {}), heard: st ? st.at : 0, autoPaused: !!bad,
     followers: st && st.followers != null ? st.followers : null, followersAt: st && st.followersAt ? st.followersAt : 0, daysOnFarm: daysOnFarm(st, now),
     scheduled: posts.filter((p) => OPEN.includes(p.status)).length, posted: posts.filter((p) => p.status === "posted" || p.status === "verified").length,
     lastPost: posts.reduce((m, p) => Math.max(m, p.postedAt || 0), 0),
@@ -732,7 +738,15 @@ export async function overview(store, now) {
   const acts = await Promise.all(all.settings.accounts.map((a) => store.get(actKey(a.id), { type: "json" }).catch(() => null).then((d) => list(d).slice(0, ACT_ALL))));
   /* 8 Dec 2026 (Accounts v3, the Activity view across every account, like Pamba's): the newest rows of each account */
   const activity = acts.flat().sort((x, y) => y.at - x.at).slice(0, ACT_ALL_MAX).map((x) => ({ ...x, shots: (x.shots || []).map((s) => ({ id: s, url: "/api/edits/farm/shot/" + s })) }));
-  const accounts = all.settings.accounts.map((a, i) => accountRow(a, all, names, acts[i]));
+  const accounts = all.settings.accounts.map((a, i) => {
+    const row = accountRow(a, all, names, acts[i]);
+    if (a.platform === "tiktok" && a.page && a.enabled !== false && !a.paused && !a.trackOnly && row.status === "posting" && a.posting?.on) {
+      // Preview only. Use a deterministic picker so refreshes do not move the message.
+      const slot = nextSlot(a,accStatus(all.state,a.id),all.posts,all.settings,now,null,()=>0.5);
+      if (slot) row.openDay = slot.day;
+    }
+    return row;
+  });
   const schedule = schedRows(all, now);
   const by = (s) => schedule.filter((r) => s.includes(r.status)).length;
   const daily = await dailySummary(store, now, all).catch(() => null);
@@ -1084,6 +1098,12 @@ export async function retry(store, body, now, rand) {
   await mutate(store, POSTS, { items: [] }, (doc) => {
     const items = list(doc), it = items.find((x) => x.id === id);
     if (!it || !["failed", "not_visible"].includes(it.status)) fail("Only a failed post can be retried.", 409, "state");
+    if ((it.verified === "unknown" || it.status === "not_visible") && body.checkedAbsent !== true)
+      fail("Check the profile and phone schedule first. Only retry if the original post is absent.",409,"review");
+    if (it.verified || it.postUrl) {
+      it.attempts = [...(it.attempts || []), {at:it.postedAt || it.ranAt || it.at, verified:it.verified, url:it.postUrl, checkedAt:now}].slice(-10);
+      delete it.verified; delete it.postUrl; delete it.basis; delete it.postedAt; delete it.stats; delete it.measures;
+    }
     it.status = it.caption ? "scheduled" : "needs_caption"; it.day = slot.day; it.at = slot.at; delete it.ranAt; delete it.marked; it.retries = (it.retries || 0) + 1; it.updatedAt = now;
     return { replace: { items } };
   });
@@ -1212,7 +1232,7 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
     if (!slot) continue;
     const it = { id: newId("s", now, rand), account: a.id, platform: a.platform, page: takeFor ? a.page : page, edit: name, day: slot.day, at: slot.at, caption: "", status: "needs_caption", createdAt: now, by: BY, ...(wantDay && !made.length ? { dayOnly: true } : {}) };
     if (opts.coverSec != null) it.coverSec = opts.coverSec;
-    if (opts.firstComment) it.firstComment = opts.firstComment.slice(0, COMMENT_MAX[a.platform] || 150);
+
     items.push(it); made.push(it);
     after = Math.max(after, slot.at + 60000);
   }
@@ -1320,7 +1340,10 @@ function cleanOptions(b) {
     if (!Number.isFinite(x) || x < 0 || x > 600) fail("The cover frame is a number of seconds into the video, like 2.5.");
     out.coverSec = Math.round(x * 10) / 10;
   }
-  if (b.firstComment !== undefined) out.firstComment = text(b.firstComment, 2200);
+  if (b.firstComment !== undefined) {
+    if (text(b.firstComment, 2200)) fail("Automatic comments are disabled.",409,"comments_disabled");
+    out.firstComment = "";
+  }
   return out;
 }
 /* POST farm/options {item, coverSec?, firstComment?} (until 10 minutes before, like the caption) */

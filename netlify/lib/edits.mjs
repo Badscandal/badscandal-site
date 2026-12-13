@@ -408,7 +408,7 @@ function hjFieldsOf(b, opts) {
   return { media, mediaLabel, captionY, font, color };
 }
 const orList = (a) => a.join(", ").replace(/, ([^,]*)$/, " or $1");
-export const CAPTIONS = [{ key: "lyrics", label: "Lyrics" }, { key: "line", label: "One line" }, { key: "none", label: "None" }];
+export const CAPTIONS = [{ key: "lyrics", label: "Lyrics" }, { key: "line", label: "One line" }, { key: "none", label: "None" }, { key: "mix", label: "Mix" }];
 const labelOf = (list, k) => (list.find((x) => x.key === k) || { label: "" }).label;
 const songTitle = (slug) => (SITE_SONGS.find((s) => s.slug === slug) || { title: slug }).title;
 export const LANGS = [{ key: "en", label: "English" }, { key: "pt", label: "Português" }, { key: "es", label: "Español" }];
@@ -853,7 +853,7 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "genre", "caption", "look", "post", "trans", "caption_by", "photo", "photo_label", "frame", "font", "color", "captionY", "rows", "size"];  // 11 Dec 2026: + font, color, captionY (Herself Journal; media below)  // 7 Dec 2026: + photo, photo_label (which Girl Power base video: "base" / "photo-2", "Original" / "Photo 2")  // 7 Dec 2026: + caption_by (Female power (English) / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "variation", "genre", "caption", "look", "post", "trans", "caption_by", "photo", "photo_label", "frame", "font", "color", "captionY", "rows", "size"];  // 11 Dec 2026: + font, color, captionY (Herself Journal; media below)  // 7 Dec 2026: + photo, photo_label (which Girl Power base video: "base" / "photo-2", "Original" / "Photo 2")  // 7 Dec 2026: + caption_by (Female power (English) / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -862,6 +862,7 @@ function learnFields(recipe) {
     film: String(r.film || "").slice(0, 80), scene: String(r.scene || (Array.isArray(r.clips) && r.clips[0]) || "").slice(0, 80),
     tone: String(r.tone || "").slice(0, 20), caption: String((r.hook && r.hook.text) || "").slice(0, r.style === HJ ? JOURNAL_MAX : 160),
     land: num(r.land), S: num(r.S), U: num(r.U), duration: num(r.duration),
+    ...(["LY1","SQ","DL","LY3","ML","NT","DM"].includes(r.variation) ? {variation:r.variation} : {}),
     ...(r.trans ? { trans: String(r.trans).slice(0, 20) } : {}),  // 7 Dec 2026: flow edits with the Smooth Echo or not
     ...(r.caption_by === "luke" || r.caption_by === "mac" ? { caption_by: r.caption_by } : {}),
     ...(typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? { photo: r.photo } : {}),
@@ -1022,6 +1023,9 @@ function cleanBeat(b, worker, now) {
   const int = (v, lo, hi) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : null);
   const day = typeof b.claudeLoginExpires === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.claudeLoginExpires) ? b.claudeLoginExpires : null;
   return {
+    capacity: b.capacity && Number.isFinite(b.capacity.at) && b.capacity.at <= now && now-b.capacity.at < 3600000 ?
+      Object.fromEntries(["romance","drama","badass","stock","at"].map(k => [k,int(b.capacity[k],0,k==="at" ? now : 10000)])) : null,
+    diskGiB: int(b.diskGiB, 0, 100000), reserveGiB: int(b.reserveGiB, 0, 100000),
     name: worker, at: now, v: int(b.v, 0, 999), free: b.free === true,
     job: typeof b.job === "string" && JOB_ID_RE.test(b.job) ? b.job : "", done: int(b.done, 0, MAX_EDITS) || 0, total: int(b.total, 0, MAX_EDITS) || 0,
     note: cleanLine(b.note), ae: b.ae === true, stream: b.stream === true, lanes: int(b.lanes, 1, 3),
@@ -1294,6 +1298,8 @@ export function workerView(beat, wake, now) {
   if (!beat || !Number.isFinite(beat.at)) return null;
   const online = now - beat.at <= OFFLINE_MS;
   return {
+    ...(beat.capacity && now-beat.capacity.at < 3600000 ? {capacity:beat.capacity} : {}),
+    ...(Number.isInteger(beat.diskGiB) ? { diskGiB: beat.diskGiB, reserveGiB: beat.reserveGiB ?? 20 } : {}),
     name: beat.name || "", at: beat.at, online, offlineSince: online ? null : beat.at,
     job: beat.job || "", done: beat.done || 0, total: beat.total || 0, note: beat.note || "", ae: !!beat.ae, stream: !!beat.stream,
     claudeLoginDays: Number.isInteger(beat.claudeLoginDays) ? beat.claudeLoginDays : null, claudeLoginExpires: beat.claudeLoginExpires || null,
@@ -1334,7 +1340,7 @@ export async function decisionRows(store, now, months = 3) {
   const rows = (await decisionLog(store, now, months)).filter((d) => d && typeof d.id === "string");
   const str = (v) => (v == null ? "" : String(v));
   const out = rows.map((d) => ({
-    name: d.id, id: d.id, choice: d.choice === "approve" ? "approve" : "reject", reason: str(d.reason), note: str(d.note),
+    ...(d.variation ? {variation:d.variation} : {}), ...(d.scope ? {scope:d.scope} : {}), name: d.id, id: d.id, choice: d.choice === "approve" ? "approve" : "reject", reason: str(d.reason), note: str(d.note),
     model: str(d.model), ref: str(d.ref), job: str(d.job), song: str(d.song), style: str(d.style), variant: str(d.variant), hook: str(d.hook), grade: str(d.grade),
     film: str(d.film), scene: str(d.scene), tone: str(d.tone), caption: str(d.caption),
     land: d.land ?? null, S: d.S ?? null, U: d.U ?? null, duration: d.duration ?? null,
@@ -1499,6 +1505,7 @@ export async function decide(store, drv, rootId, body, now, o = {}) {
   const jobRec = JOB_ID_RE.test(made.job) ? await store.get("jobs/" + made.job + ".json", { type: "json" }).catch(() => null) : null;
   const presetId = jobRec && typeof jobRec.presetId === "string" ? jobRec.presetId : "";
   const rec = {
+    ...(choice==="reject" && ["scene","caption","music","look"].includes(b.scope) ? { scope:b.scope } : {}),
     id, choice, reason, note, song, style: recipe.style || "", variant: recipe.variant || "", hook: (recipe.hook && recipe.hook.id) || "", grade: recipe.grade || "",
     ...learnFields(recipe), ...made, presetId, at: now, from: folder, to: "", files: [it.file, it.preview, it.json].filter(Boolean).map((f) => f.id), moves: [],
     ...(o && typeof o.by === "string" && o.by ? { by: o.by.slice(0, 40) } : {}),

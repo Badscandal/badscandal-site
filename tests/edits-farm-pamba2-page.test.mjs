@@ -135,7 +135,7 @@ test("schedule: Day / Week / Month with a status filter; a story; captions per a
   assert.match(row, /cover at 2\.5 s · first comment: “Which film is this\? 👀” · any time that day/);
   assert.match(row, /data-fmopt="spost1"/);
   st.fOpt = "spost1";
-  assert.match(H.schedRowHtml(post, false), /id="fmOptCover"[^>]*value="2\.5"[\s\S]*maxlength="2200"/);
+  assert.match(H.schedRowHtml(post, false), /id="fmOptCover"[^>]*value="2\.5"[\s\S]*Automatic comments are disabled/);
   st.fOpt = "";
   const live = f.schedule.find((r) => r.id === "spost9");
   assert.match(H.schedRowHtml(live, false), /data-fmrm="archive\|spost9">Archive on Instagram[\s\S]*data-fmrm="delete\|spost9">Delete from Instagram/);
@@ -159,7 +159,7 @@ test("Autopost options, the daily summary, all videos with a range and the outli
   assert.match(ab, /<option value="now">Now: TikTok in 2 minutes, then Instagram<\/option>/);
   assert.match(ab, /class="fmao-day"[\s\S]*Next free time/); /* 8 Dec 2026 (Accounts v2): intended words; the button reads Schedule */
   assert.match(ab, /class="edok edwide" data-fmauto="edit-a" data-label="Schedule to 2 accounts">Schedule to 2 accounts</);
-  assert.match(ab, /class="fmao-cover"/); assert.match(ab, /class="fmao-comment"/);
+  assert.match(ab, /class="fmao-cover"/); assert.doesNotMatch(ab, /class="fmao-comment"/); assert.match(ab,/Automatic comments are disabled/);
   assert.match(ab, /Each app gets its own caption/);
   st.farm = f;
   const d = H.dailyHtml(f.daily);

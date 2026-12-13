@@ -256,18 +256,19 @@ test("post options: cover frame and first comment go to the farm; a day the pers
   await sync(store);
   await assert.rejects(F.autopost(store, { name: "edit-a", page: PAGE.id, day: "2020-01-01" }, NOW, {}, rand), /from today on/);
   const day = "2026-12-11";
-  const r = await F.autopost(store, { name: "edit-a", page: PAGE.id, day, coverSec: "2.55", firstComment: "Which film? 👀" }, NOW, {}, rand);
+  await assert.rejects(F.autopost(store, { name:"edit-a",page:PAGE.id,day,firstComment:"Which film?" },NOW,{},rand), /Automatic comments are disabled/);
+  const r = await F.autopost(store, { name: "edit-a", page: PAGE.id, day, coverSec: "2.55" }, NOW, {}, rand);
   const tt = r.items.find((x) => x.platform === "tiktok");
-  assert.equal(tt.day, day); assert.equal(tt.dayOnly, true); assert.equal(tt.coverSec, 2.6); assert.equal(tt.firstComment, "Which film? 👀");
+  assert.equal(tt.day, day); assert.equal(tt.dayOnly, true); assert.equal(tt.coverSec, 2.6); assert.equal(tt.firstComment, undefined);
   await assert.rejects(F.setOptions(store, { item: tt.id, coverSec: -1 }, NOW), /seconds into the video/);
-  await assert.rejects(F.setOptions(store, { item: tt.id, firstComment: "x".repeat(151) }, NOW), /at most 150/);
+  await assert.rejects(F.setOptions(store, { item: tt.id, firstComment: "x".repeat(151) }, NOW), /Automatic comments are disabled/);
   const o = await call("/api/edits/farm/options", { method: "POST", store, body: { item: tt.id, coverSec: 1, firstComment: "" } });
   assert.equal(o.s, 200); assert.equal(o.j.coverSec, 1); assert.equal(o.j.firstComment, "");
   await F.captionAnswer(store, { item: tt.id, caption: "cap" }, NOW);
   const p = (await sync(store)).posts.find((x) => x.item === tt.id);
   assert.equal(p.coverSec, 1); assert.equal(p.firstComment, undefined);
-  await F.setOptions(store, { item: tt.id, firstComment: "First!" }, NOW);
-  assert.equal((await sync(store)).posts.find((x) => x.item === tt.id).firstComment, "First!");
+  await assert.rejects(F.setOptions(store, { item: tt.id, firstComment: "First!" }, NOW), /Automatic comments are disabled/);
+  assert.equal((await sync(store)).posts.find((x) => x.item === tt.id).firstComment, undefined);
   await assert.rejects(F.setOptions(store, { item: tt.id, coverSec: 3 }, tt.at - 5 * MIN), /fixed now/);
   /* a move with a day only = "any time that day" */
   const ig = r.items.find((x) => x.platform === "instagram");

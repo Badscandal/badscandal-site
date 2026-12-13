@@ -313,9 +313,9 @@
     var held = heldCount(), red = missingCount();
     return '<div class="fmseg" role="tablist" aria-label="Post">' + POSTS3.map(function (x) {
       var n = x[0] === "ready" ? readyCount() : x[0] === "waiting" ? held : 0;
-      var late = x[0] === "waiting" && red;
+      var late = x[0] === "waiting" && red; if (late && !n) n = red;
       return '<button type="button" role="tab" data-fpost="' + x[0] + '" aria-selected="' + (state.post === x[0]) + '">' + esc(x[1]) +
-        (n ? ' <span class="fmcount fmb-neu' + (late ? " fm-late" : "") + '"' + (late ? ' aria-label="' + n + " waiting, " + red + ' overdue"' : "") + ">" + n + "</span>" : "") + "</button>";
+        (n ? ' <span class="fmcount fmb-neu' + (late ? " fm-late" : "") + '"' + (late ? ' aria-label="' + held + " waiting, " + red + ' overdue"' : "") + ">" + n + "</span>" : "") + "</button>";
     }).join("") + "</div>";
   }
   function heldCount() { var p = state.posts; return p && Array.isArray(p.taken) ? p.taken.filter(stillGoing).length : 0; }
@@ -534,6 +534,7 @@
       /* 6 Dec 2026 (UI overhaul, persona): one clear "Send reject" (it read as a second Reject), a short placeholder that
          fits a phone, Back as plain text */
       return '<label class="edq" for="ednote-' + esc(it.id) + '">Why? Which moment, what\'s wrong</label><textarea class="ednotein" id="ednote-' + esc(it.id) + '" data-enotefor="' + esc(it.id) + '" maxlength="1000" rows="3" placeholder="e.g. at 0:09 the song cuts in early"></textarea>' +
+        '<label class="edq">What should change? <select id="edscope-' + esc(it.id) + '"><option value="">Use the usual footage rule</option><option value="scene">Retire scene</option><option value="caption">Fix caption only</option><option value="music">Change music only</option><option value="look">Retire look and scene</option></select></label>' +
         '<div class="edacts"><button type="button" class="fm-danger" data-enote="' + esc(it.id) + '">Send reject</button><button type="button" class="fm-text" data-ecancel="1">Back</button></div>';
     }
     if (state.like === it.id) {
@@ -839,7 +840,7 @@
     if (m.group === "movie") {
       var b = { vibe: m.vibe, song: m.song, couple: m.couple, n: m.n, lang: m.lang, model: m.model };
       if (m.look === MIX_KEY) b.look = MIX_KEY;
-      else { var l = lookIn(ov, m.look); b.editStyle = l ? l.editStyle : ""; b.styles = l ? [l.style] : []; if (l && l.frame) b.frame = l.frame; /* 8 Dec 2026: Flow edit 9:16 */ }
+      else { var l = lookIn(ov, m.look); b.editStyle = l ? l.editStyle : ""; b.styles = l ? [l.style] : []; if (l && l.frame) b.frame = l.frame; if (l && l.editStyle === "lyric" && mk.lyricMode) b.caption = mk.lyricMode; /* 8 Dec 2026: Flow edit 9:16 */ }
       return b;
     }
     if (m.group === "stock" && !m.hj) return { editStyle: "badgirl", song: m.song, mood: "sexy", genre: "femalepower", n: m.n, lang: "en", model: m.model, captions: m.captions };
@@ -910,6 +911,8 @@
       h += step("look", num++, "Look", (m.vibe ? "" : '<p class="ednote edsmall">Pick a vibe first: some looks only fit some vibes.</p>') + '<div class="edstyles mklooks">' + m.looks.map(function (l) {
         return choiceCard("edstyle", "look", l.key, l.label, l.hint, l.key === m.look, m.vibe ? l.why : "", "", mk.why === "look:" + l.key);
       }).join("") + "</div>" + (m.look === MIX_KEY && m.mix.length ? '<p class="ednote edsmall">Mix: the Mac mini takes turns between ' + esc(m.mix.map(function (l) { return l.label; }).join(", ")) + ".</p>" : ""), mk);
+      if (m.look === "lyric") h += step("lyricMode", num++, "Song treatment", seg("lyricMode", [["lyrics","Lyrics"],["line","One line"],["none","No text"],["mix","Mix"]], mk.lyricMode || "lyrics") +
+        '<p class="ednote edsmall">' + (mk.lyricMode === "mix" ? "Rotates seven treatments. Some open with a film line before the song." : "Music only. The worker rotates compatible layouts.") + '</p>',mk);
       if (m.coupleShown) h += step("couple", num++, "Couple only", '<label class="edcheck"><input type="checkbox" name="couple"' + (m.couple ? " checked" : "") + "><span>Only the film's couple</span></label>" +
         '<p class="ednote edsmall">Scenes with the two of them, that make sense on their own.' + (m.look === MIX_KEY ? " (Flow edits use any moment.)" : "") + "</p>", mk);
       h += step("song", num++, "Song", (m.look ? "" : '<p class="ednote edsmall">Pick a look first: then the songs that fit it.</p>') + '<div class="edsongs">' + m.songs.map(function (s) {
@@ -1413,6 +1416,7 @@
     if (stop) h += '<p class="ednote edwarn" role="status">' + esc(stop) + "</p>";
     if (!ov.cloud && ov.mode !== "mac") h += '<p class="ednote">The cloud worker isn\'t switched on yet: a job waits for it.</p>';
     if (ov.mode === "mac") h += macLight(ov);
+    if (w && w.diskGiB != null) h += '<p class="ednote' + (w.diskGiB < w.reserveGiB + 15 ? " edwarn" : "") + '">' + esc(w.diskGiB) + " GiB free · " + esc(w.reserveGiB) + " GiB reserved for the Mac" + (w.diskGiB < w.reserveGiB + 15 ? " · Check storage before a new batch" : "") + "</p>";
     return h;
   }
   /* 7 Dec 2026 (Make chooser): which Make screen is up. The group open lives in state.mk only (this visit), so the next
@@ -1602,7 +1606,22 @@
     var f = $("edMake"), out = $("edEst");
     if (!f || !out || !f.elements || !f.elements.n) return;
     var n = Math.max(0, Math.min(50, parseInt(f.elements.n.value, 10) || 0));
-    if (mac()) { out.textContent = n ? "About " + Math.max(30, n * 15) + " minutes on the Mac mini for " + n + (n === 1 ? " edit." : " edits.") : ""; return; }
+    if (mac()) {
+      var request = state.overview ? makeBody(state.overview, state.mk || {}) || {} : {};
+      var style = request.editStyle, maker = state.overview && state.overview.worker;
+      var rate = { flow:22.1, dialogue:11.4, journal:0.5, girlpower:1.3, badgirl:3.2 }[style];
+      out.textContent = n ? (rate ? "About " + Math.ceil(rate * n) + " min of editing" : "About " + Math.max(30, n * 15) + " min as a rough estimate") + " on the Mac mini for " + n + (n === 1 ? " edit" : " edits") + ". Queue, After Effects waits and Drive delivery are extra." : "";
+      if (maker && n && maker.online) {
+        var category = style === "badgirl" ? "stock" : request.vibe === "heartbreak" ? "romance" : request.vibe;
+        var count = maker.capacity && maker.capacity[category];
+        var space = maker.diskGiB == null ? null : Math.max(0, Math.floor((maker.diskGiB - maker.reserveGiB)/1.5));
+        var target = Math.min(n, count == null ? n : count, space == null ? n : space);
+        if (count != null) out.textContent += " " + count + (category === "stock" ? " eligible stock clips." : " distinct fresh titles.");
+        if (space != null) out.textContent += " Plan for at least " + (n*1.5) + " GiB of working space.";
+        if (target < n) out.textContent += " Suggested batch " + target + ". Check available footage and storage before making more.";
+      }
+      return;
+    }
     var mins = Math.ceil((30 + n * 11) / 10);
     out.textContent = n ? "About " + mins + " cloud minutes for " + n + (n === 1 ? " edit." : " edits.") : "";
   }
@@ -1641,9 +1660,10 @@
     return h;
   }
   function jobCard(ov, j, k) {
+    var partial = k === "done" && j.done != null && Number(j.done) < Number(j.n);
     var cls = { run: " run", wait: " wait", got: " wait", bad: " bad", done: " done", gone: " done cancelled" }[k];
     var spec = [esc(j.line || (j.styles || []).map(styleWord).join(", ")), esc(j.n) + " × " + (onlyScenes(j) ? "about 30" : esc(j.seconds)) + " s", esc((j.lang || "").toUpperCase())].filter(Boolean).join(" · ");
-    return '<article class="wscard edjob' + cls + (j.id === state.newJob ? " edjnew" : "") + '" id="job-' + esc(j.id) + '"><p class="edjhead"><span class="fmpill ' + (k === "bad" ? "s-bad" : k === "done" ? "s-ok" : k === "run" ? "s-acc" : "") + '">' + JOB_PILL[k] + '</span><span class="edjw">' + esc(j.words) + "</span></p>" +
+    return '<article class="wscard edjob' + cls + (j.id === state.newJob ? " edjnew" : "") + '" id="job-' + esc(j.id) + '"><p class="edjhead"><span class="fmpill ' + (k === "bad" || partial ? "s-bad" : k === "done" ? "s-ok" : k === "run" ? "s-acc" : "") + '">' + (partial ? "Partial" : JOB_PILL[k]) + '</span><span class="edjw">' + esc(partial ? j.done + " of " + j.n + " delivered · " + (j.n - j.done) + " short" : j.words) + "</span></p>" +
       "<p>" + styleTag(j.groupLabel || GROUP_WORD[j.group] || "") + esc(j.song ? songTitle(j.song) : j.editStyle === "girlpower" ? "Portuguese lines" : "") + " · " + esc(j.n) + (Number(j.n) === 1 ? " edit" : " edits") + "</p>" + notesHtml(j) +
       '<details class="fold eddet"><summary>Details</summary><p class="edsmall">' + spec + "</p></details>" +
       '<p class="dmeta">' + esc(when(j.createdAt)) + (j.minutes ? " · about " + esc(j.minutes) + (j.for === "mac" ? " minutes on the Mac mini" : " cloud minutes") : "") + "</p>" + jobActs(j) + againHtml(ov, j, k) + "</article>";
@@ -1936,11 +1956,23 @@
   }
   /* Post › Waiting (6 Dec 2026, UI overhaul): every taken edit, saved or not, until it is posted everywhere (it was the
      "Taken, waiting to be posted" list above the bank, and the same edits again on Posted). Red ones first. */
+  function overdueHtml(t) {
+    var rows = [];
+    ((t && t.pages) || []).forEach(function (page) {
+      (page.items || []).forEach(function (item) {
+        if (item.state !== "missing") return;
+        var apps = Object.keys(item.platforms || {}).filter(function (k) { return item.platforms[k].state === "missing"; });
+        rows.push('<li><b>' + esc(item.title || item.edit) + '</b> · ' + esc(page.name || page.id) + ' · ' + esc(apps.map(function (k) { var a = item.platforms[k]; return k + (a.dueAt ? " due " + new Date(a.dueAt).toLocaleString("en-IE",{timeZone:"Europe/Dublin"}) : ""); }).join(" · ") || "No match") +
+          '<p class="dmeta">' + esc(item.by || "Unassigned") + ' · ' + esc(takenWhen(item.at)) + ' · ' + esc(item.postState === "used" ? "Closed without a match" : "Check the account before retrying") + '</p></li>');
+      });
+    });
+    return rows.length ? '<section class="wscard"><h3>Missing evidence · ' + rows.length + '</h3><p class="dmeta">48 hours past the due time in Dublin or manual collection. Check the original before retrying.</p><ul>' + rows.join("") + '</ul></section>' : "";
+  }
   function waitingHtml() {
     var p = state.posts;
     if (!p) return '<p class="ednote">Loading…</p>';
     if (p.error) return '<p class="ednote edwarn">' + esc(p.error) + "</p>";
-    var all = heldSorted((p.taken || []).filter(stillGoing)), taken = all.filter(goMatch), h = "";
+    var all = heldSorted((p.taken || []).filter(stillGoing)), taken = all.filter(goMatch), h = overdueHtml(state.track);
     if (!state.farm && typeof loadFarm === "function") loadFarm();
     (p.saving || []).forEach(function (x) { if (x.tidyError) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
     if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
@@ -2128,7 +2160,14 @@
     }).join("") + "</div>";
     if (FARM_PL.some(function (pl) { return list.filter(function (r) { return r.platform === pl; }).length > 1; })) h += '<p class="dmeta edsmall">One TikTok and one Instagram per video: the apps spot a repeat.</p>';
     var pgId = cardPage(it, list, on), pg = pages.filter(function (x) { return x.id === pgId; })[0], also = [];
-    if (pg && pg.youtube && (pg.warming || []).indexOf("youtube") < 0) also.push("Laura posts it on YouTube (@" + pg.youtube + ") after them.");
+    var target = list.filter(function (r) { return on.indexOf(r.id) >= 0; }).map(function (r) { return "@" + r.handle + " (" + AV_WORD[r.platform] + ")"; });
+    if (pg && pg.youtube && (pg.warming || []).indexOf("youtube") < 0) target.push("@" + pg.youtube + " (YouTube, conditional)");
+    if (pg && pg.youtube && (pg.warming || []).indexOf("youtube") < 0) {
+      if (pg.macShorts && on.some(function (a) { return a.indexOf("tiktok:") === 0; })) also.push(pg.macShorts === "review" ? "YouTube needs a channel check." : "Mac mini · after TikTok · " + (pg.macShorts === "private" ? "private test only" : "public Short"));
+      else also.push("Laura posts it on YouTube (@" + pg.youtube + ") after them.");
+    }
+    if (target.length && on.length) h += '<p class="dmeta">Recipients · ' + esc(target.join(" · ")) + '</p>';
+    if (it.hers || it.style === "hj-photo" || it.id.indexOf("__hj-photo__") >= 0) h += '<label class="edq"><input type="checkbox" id="photo-consent-' + id + '"> Allow this personal photo or video on the listed accounts</label>';
     if (pg) FARM_PL.forEach(function (pl) { if (pg[pl] && !list.some(function (r) { return r.set === pg.id && r.platform === pl; })) also.push("@" + hOf(pg, pl) + " (" + AV_WORD[pl] + ") isn't on a phone: download it to post there."); });
     if (also.length) h += '<p class="dmeta edsmall actalso">' + esc(also.join(" ")) + "</p>";
     h += autoBtn(it, on) + '<button type="button" class="fm-text edbyhand" data-ptake="' + id + '"' + (busy ? " disabled" : "") + ">" + (busy ? "Taking…" : "Or download it and post by hand") + "</button>";
@@ -3002,9 +3041,11 @@
   function ytRowHtml(r, oneAcc) {
     var y = r.yt || {}, tone = r.status === "posted" ? "s-ok" : r.status === "failed" ? "s-bad" : y.over ? "s-warn" : "";
     var word = r.status === "posted" ? (r.at > Date.now() ? "Scheduled by Laura" : "Uploaded") : r.status === "failed" ? "Failed" : y.over ? "Next day" : "After TikTok and Instagram";
+    if (y.by === "Mac Mini" && r.status === "scheduled") { word = y.review ? "Review required" : "After TikTok"; if (y.review) tone = "s-bad"; }
     var h = '<li class="fmsrow fmyt s-' + esc(r.status) + " g-" + esc(FS_GRP[r.status] || "") + '"><div class="fmsrh"><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> <b>YouTube</b>" + (oneAcc ? "" : " · " + esc(fAcc(r.account))) +
       ' <span class="fmpill ' + tone + '">' + esc(word) + "</span>" + (y.url ? ' <a class="fm-text" href="' + esc(y.url) + '" target="_blank" rel="noopener">Open ›</a>' : "") + "</div>";
     h += '<p class="dmeta">' + esc(ytLabel(r)) + " · " + esc(r.status === "posted" && y.uploadedAt ? "Uploaded " + fTime(y.uploadedAt) + " by " + (y.by || "Laura") : y.text || "") + "</p>";
+    if (y.stats) h += '<p class="dmeta">' + ["views", "likes", "comments"].filter(function (k) { return y.stats[k] != null; }).map(function (k) { return esc(fNum(y.stats[k])) + " " + k; }).join(" · ") + "</p>";
     var after = (r.after || []).map(function (a) { return (PL_WORD[a.platform] || a.platform) + " " + (a.status === "posted" || a.status === "verified" ? "up " + fTime(a.at) : (FS_WORD[a.status] || a.status).toLowerCase() + (a.at ? " " + fTime(a.at) : "")); });
     if (after.length) h += '<p class="dmeta edsmall">' + esc(after.join(" · ")) + "</p>";
     return h + "</li>";
@@ -3268,7 +3309,11 @@
   }
   /* a schedule row's state in plain words: Scheduled · Running now · Done · Failed (a post keeps its own words) */
   var SW_WORD = { scheduled: "Scheduled", in_progress: "Running now", being_fixed: "Checking", posted: "Done", verified: "Done", failed: "Failed", not_visible: "Failed", cancelled: "Cancelled", skipped: "Skipped", needs_caption: "Scheduled" };
-  function rowWord(r) { return r.kind === "post" || r.kind === "story" ? FS_WORD[r.status] || r.status : SW_WORD[r.status] || r.status; }
+  function rowWord(r) {
+    if (r.kind === "post" && r.platform && r.status === "posted") return r.platform === "tiktok" ? "Phone reported posted" : "Posted · awaiting match";
+    if (r.kind === "post" && r.status === "verified") return "Profile matched";
+    if (r.kind === "post" && r.status === "being_fixed" && r.platform === "tiktok") return "Unknown · check manually";
+    return r.kind === "post" || r.kind === "story" ? FS_WORD[r.status] || r.status : SW_WORD[r.status] || r.status; }
   function rowLive(r) {
     if (r.status === "in_progress") { var b = busyOf(r.id); return " " + sinceHtml((b && b.since) || r.ranAt || r.at); }
     if ((r.status === "scheduled" || r.status === "needs_caption") && r.at && r.at > Date.now()) return " " + cdHtml(r.at);
@@ -3326,13 +3371,14 @@
         : (a.scheduled || 0) + " scheduled · " + (a.posted || 0) + " posted" + (a.followers != null ? " · " + fNum(a.followers) + " followers" : "");
       var ws = a.nextSession && a.nextSession > now ? a.nextSession : 0;
       if (np && (!ws || np.at <= ws)) r.next = { at: np.at, word: "Post" };
-      else if (ws) r.next = { at: ws, word: warm ? "Warm-up" : "Scroll session" };
+      else if (ws) r.next = { at: ws, word: ({ verify: "Check post", stats: "Read stats", post: "Post", story: "Story", health: "Account check", warm: "Warm-up", scroll: "Scroll session" })[a.nextKind] || (warm ? "Warm-up" : "Scheduled task") };
       r.canSchedule = a.enabled !== false && !a.paused && !a.trackOnly && !a.autoPaused;
     } else if (pl === "youtube") {
       /* 8 Dec 2026 (YouTube follows the farm): no posts a day; the pill is Laura's light */
       var ac = (r.page && r.page.access && r.page.access.youtube) || { state: "waiting" }, by = ac.by || "Laura", lt = ytChan(r.id) && ytChan(r.id).light;
       r.runner = "Laura";
-      if (ac.state === "lost" || (lt && lt.tone === "bad")) { r.tone = "bad"; r.pill = by + " lost access"; r.needs = by + " can't get into this channel" + (ac.note ? ": " + ac.note : "") + ". Give her access again."; }
+      if (ac.state === "lost" || (lt && lt.state === "lost")) { r.tone = "bad"; r.pill = by + " lost access"; r.needs = by + " can't get into this channel" + (ac.note ? ": " + ac.note : "") + ". Give her access again."; }
+      else if (lt && lt.tone === "bad") { r.tone = "bad"; r.pill = "Upload overdue"; r.needs = lt.text || "Check the last upload and its Studio link."; }
       else if (lt && (lt.state === "on" || lt.state === "late")) { r.tone = lt.tone; r.pill = lt.text; }
       else if (ac.state === "ok") { r.tone = lt ? lt.tone : "ok"; r.pill = lt ? lt.text : "Laura is on it"; }
       else { r.tone = "warn"; r.pill = "Waiting for Laura"; }
@@ -3663,7 +3709,7 @@
     if (f) {
       if (!f.online && (f.accounts || []).length) add("bad", f.lastSync ? "The iPhone farm hasn't checked in since " + mcAgo(f.lastSync, now) + "." : "The iPhone farm hasn't checked in yet.", 'data-farea="phones"');
       var failed = (f.schedule || []).filter(function (x) { return x.kind === "post" && (x.status === "failed" || x.status === "not_visible") && (x.at || 0) > now - 3 * 86400000; });
-      failed.forEach(function (x) { add("bad", "A post on " + fAcc(x.account) + " " + (x.status === "failed" ? "failed" : "isn't visible") + (x.day ? " (" + dayWord(x.day) + ")" : "") + ": retry it.", 'data-farea="sched" data-hmtab="failed"'); });
+      failed.forEach(function (x) { add("bad", "A post on " + fAcc(x.account) + " " + (x.status === "failed" ? "failed" : "isn't visible") + (x.day ? " (" + dayWord(x.day) + ")" : "") + ". Check the account before any retry.", 'data-farea="sched" data-hmtab="failed"'); });
     }
     var rv = reviewCount(), W = window.HQWorkspace, bots = W && W.botCount ? W.botCount() : 0;
     if (rv) add("acc", rv + (rv === 1 ? " video" : " videos") + " to review.", 'data-farea="review"');
@@ -3690,7 +3736,19 @@
     var h = (ok ? farmLight(f) : f && f.error ? '<p class="ednote edwarn">' + esc(f.error) + "</p>" : '<p class="dmeta">Checking the iPhone farm…</p>') + farmMsgHtml();
     /* views and the one job done most: post a video */
     var week = ok ? videosOf(f.schedule || [], "7", now) : [], views = week.reduce(function (n, x) { return n + (x.stats ? Number(x.stats.views) || 0 : 0); }, 0);
-    var ready = readyCount(), going = ok ? (f.counts ? f.counts.scheduled : 0) : 0;
+    var ready = readyCount(), queue = (ok ? f.schedule || [] : []).filter(function (r) { return /^(scheduled|needs_caption|in_progress)$/.test(r.status); });
+    var phone = queue.filter(function (r) { return r.kind === "post" && r.platform !== "youtube"; });
+    var unique = phone.map(function (r) { return r.edit; }).filter(function (v,i,a) { return v && a.indexOf(v) === i; });
+    var yt = queue.filter(function (r) { return r.platform === "youtube" || r.kind === "youtube"; }).length;
+    var going = unique.length + " videos · " + phone.length + " phone posts · " + yt + " conditional Shorts · " + (queue.length - phone.length - yt) + " other tasks";
+    if (!queue.length && ok && f.counts && f.counts.scheduled) going = f.counts.scheduled;
+    var phones = (ok ? f.accounts || [] : []).filter(function (a) { return a.phone && phone.some(function (r) { return r.account === a.id; }); }).map(function (a) { return a.phone; });
+    if (phones.length && phone.length > 1 && phones.every(function (id) { return id === phones[0]; })) h += '<p class="ednote edwarn">One phone carries all ' + phone.length + ' scheduled posts. Check Phones before changing its connection.</p>';
+    var cover = (ok ? f.accounts || [] : []).filter(function (a) { return a.openDay; });
+    if (cover.length) h += '<section class="wscard"><h2 class="t-lbl">Next open posting day · Dublin</h2>' + cover.map(function (a) {
+      var days = Math.max(0, Math.round((Date.parse(a.openDay) - Date.parse(fDay(now))) / 86400000));
+      return '<p class="dmeta">@' + esc(a.handle) + " · " + esc(dayWord(a.openDay)) + " · " + days + " full days until the first gap</p>";
+    }).join("") + "</section>";
     h += '<div class="hmtop">' + homeViewsHtml(ok ? f.totals : null, views, week.length, going) +
       '<section class="wscard hmpost"><h2 class="t-lbl">Post a video</h2><p><b>' + esc(ready) + "</b> ready in the Library" + (reviewCount() ? " · " + esc(reviewCount()) + " to review" : "") + '.</p><div class="edacts"><button type="button" class="edok" data-farea="post" data-fpost="ready">Schedule a video</button><button type="button" class="copybtn" data-farea="post" data-fpost="ready" data-upopen="1">Upload a video</button><button type="button" class="copybtn" data-farea="make">Make more</button></div></section></div>';
     h += '<section class="wscard hmneeds' + (needs.length ? " has" : "") + '"><h2 class="t-lbl">Needs you' + (needs.length ? " · " + needs.length : "") + "</h2>" +
@@ -3906,6 +3964,7 @@
       h += optLine(r);
       if (r.ranAt && r.ranAt !== r.at) h += '<p class="dmeta">The phone was busy: it went at ' + esc(fTime(r.ranAt)) + ".</p>";
       if (r.note) h += '<p class="dmeta">' + esc(r.note) + "</p>";
+      if (r.measures) h += '<p class="dmeta">' + ["24h","7d"].map(function (k) { var sample = r.measures[k]; return k + " · " + (sample && sample.views != null ? esc(fNum(sample.views)) + " views" : "no reading"); }).join(" · ") + "</p>";
       if (r.stats) h += '<p class="dmeta">' + esc(fNum(r.stats.views)) + " views · " + esc(fNum(r.stats.likes)) + " likes · " + esc(fNum(r.stats.comments)) + " comments · " + esc(fNum(r.stats.shares)) + " shares · " + esc(fNum(r.stats.saves)) + " saves</p>";
       h += removalLine(r);
     }
@@ -3920,9 +3979,8 @@
       h += '<form class="fmmove" data-fmmoveform="' + id + '"><label>Day <select id="fmMoveDay">' + opts + '</select></label><label>Time <input type="time" id="fmMoveTime" value="' + (r.at && !r.dayOnly ? esc(fTime(r.at)) : "") + '"></label>' +
         '<div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Move</button><button type="button" class="copybtn" data-fmmovex="1">Keep it</button></div><p class="dmeta">Leave the time empty for any time that day: HQ picks a free minute.</p></form>';
     } else if (state.fOpt === r.id) {
-      var cmax = platOf(r) === "instagram" ? 2200 : 150;
       h += '<form class="fmoptform" data-fmoptform="' + id + '"><label class="fmfld">Cover frame <small class="dmeta">seconds into the video, empty = the app\'s choice</small><input type="number" id="fmOptCover" min="0" max="600" step="0.1" inputmode="decimal" value="' + (r.coverSec != null ? esc(r.coverSec) : "") + '"></label>' +
-        '<label class="fmfld">First comment <small class="dmeta">the phone posts it right after the video (' + cmax + ' characters)</small><textarea id="fmOptComment" rows="2" maxlength="' + cmax + '">' + esc(r.firstComment || "") + "</textarea></label>" +
+        '<p class="dmeta">Automatic comments are disabled.</p>' +
         '<div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Save options</button><button type="button" class="copybtn" data-fmoptx="1">Cancel</button></div></form>';
     } else if (state.fRm && state.fRm.id === r.id) {
       var del = state.fRm.type === "delete";
@@ -3937,7 +3995,10 @@
       if (waiting && !((r.kind === "post" || r.kind === "story") && r.frozen && r.status !== "needs_caption")) b.push('<button type="button" class="copybtn" data-fmmove="' + id + '">Move</button>');
       if (r.kind === "post" && r.hq && waiting && !(r.postNow && r.at && r.at - Date.now() < 15 * 60000)) b.push('<button type="button" class="edok" data-fmnow="' + id + '">Post now</button>');
       if (waiting || r.status === "scheduled") b.push('<button type="button" class="copybtn" data-fmcancel="' + id + '">Cancel</button>');
-      if (r.kind === "post" && r.hq && (r.status === "failed" || r.status === "not_visible")) b.push('<button type="button" class="edok" data-fmretry="' + id + '"' + (busy ? " disabled" : "") + ">Retry</button>");
+      if (r.verified === "unknown" || r.status === "not_visible") h += '<label class="edq"><input type="checkbox" id="absent-' + id + '"> I checked the profile and phone schedule. The original post is absent.</label>';
+      if (r.verified === "unknown") h += '<p class="edwarn">The profile check is inconclusive. Check the post link and phone schedule.</p>';
+      if (r.basis === "link" || r.basis === "caption") h += '<p class="ednote">Matched by ' + esc(r.basis) + '</p>';
+      if (r.kind === "post" && r.hq && (r.status === "failed" || r.status === "not_visible")) b.push('<button type="button" class="edok" data-fmretry="' + id + '"' + (r.verified === "unknown" || r.status === "not_visible" ? ' data-needscheck="1"' : "") + (busy ? " disabled" : "") + ">Retry</button>");
       /* Pamba round 2: archive or delete a posted video, on the phone */
       if (r.kind === "post" && r.hq && (r.status === "posted" || r.status === "verified") && !r.removed && !(r.removal && r.removal.status === "requested")) {
         b.push('<button type="button" class="copybtn" data-fmrm="archive|' + id + '">Archive on ' + esc(pl) + "</button>");
@@ -4299,7 +4360,11 @@
     if (t.hasAttribute("data-fmrmyes")) { var rr = state.fRm || {}; fAct("farm/remove", { item: g("data-fmrmyes"), type: rr.type }, g("data-fmrmyes"), rr.type === "delete" ? "✓ The phone deletes it in the next few minutes." : "✓ The phone archives it in the next few minutes."); return; }
     if (t.hasAttribute("data-fmnow")) { state.fNow = g("data-fmnow"); state.fArm = ""; state.fMove = ""; farmPatch(); return; }
     if (t.hasAttribute("data-fmnowyes")) { var ni = g("data-fmnowyes"); state.fNow = ""; fAct("farm/postnow", { item: ni }, ni, "✓ Going now: TikTok in about 2 minutes, then Instagram on the same phone."); return; }
-    if (t.hasAttribute("data-fmretry")) { fAct("farm/retry", { item: g("data-fmretry") }, g("data-fmretry"), "✓ Back on the schedule."); return; }
+    if (t.hasAttribute("data-fmretry")) {
+      var check = t.hasAttribute("data-needscheck");
+      var checked = $("absent-" + g("data-fmretry"));
+      if (check && !(checked && checked.checked)) { if (checked) checked.focus(); return; }
+      fAct("farm/retry", { item: g("data-fmretry"), checkedAbsent:check }, g("data-fmretry"), "✓ Back on the schedule."); return; }
     if (t.hasAttribute("data-fmcapedit")) { state.fEdit = g("data-fmcapedit"); farmPatch(); var c = $("fmCapIn"); if (c) c.focus(); return; }
     if (t.hasAttribute("data-fmcapx")) { state.fEdit = ""; farmPatch(); return; }
     if (t.hasAttribute("data-fmcapnew")) { fAct("farm/caption/new", { item: g("data-fmcapnew") }, g("data-fmcapnew"), "✓ Claude is writing a new caption."); return; }
@@ -4320,8 +4385,12 @@
       /* Accounts v3: the accounts ticked on the card, in one press; a day, now, the cover frame, a first comment */
       var el0 = schedAccounts(eit), on0 = tickedFor(eit, el0);
       if (!on0.length) { state.autoMsg = { id: eid, ok: false, text: "Tick the accounts it goes to." }; draw(); return; }
+      if (eit.hers || eit.style === "hj-photo" || eid.indexOf("__hj-photo__") >= 0) {
+        var consent = $("photo-consent-" + eid);
+        if (!consent || !consent.checked) { if (consent) consent.focus(); return; }
+      }
       var box = t.closest(".fmautowrap"), q = function (sel) { var el = box && box.querySelector(sel); return el ? String(el.value || "").trim() : ""; };
-      var ab = { name: eid, accounts: on0 }, ad = q(".fmao-day"), ac = q(".fmao-cover"), am = q(".fmao-comment");
+      var ab = { name: eid, accounts: on0 }, ad = q(".fmao-day"), ac = q(".fmao-cover"), am = "";
       if (ad === "now") ab.now = true; else if (ad) ab.day = ad;
       if (ac) ab.coverSec = Number(ac); if (am) ab.firstComment = am;
       state.taking[eid] = true; state.autoMsg = null; draw();
@@ -4378,7 +4447,7 @@
     }
     if (f.hasAttribute("data-fmoptform")) {
       ev.preventDefault();
-      var oid = f.getAttribute("data-fmoptform"), cv = $("fmOptCover"), cm = $("fmOptComment");
+      var oid = f.getAttribute("data-fmoptform"), cv = $("fmOptCover"), cm = null;
       fAct("farm/options", { item: oid, coverSec: cv && cv.value !== "" ? Number(cv.value) : null, firstComment: cm ? cm.value : "" }, oid, "✓ Options saved.");
       return;
     }
@@ -4423,7 +4492,7 @@
       '<button type="button" class="edok edwide" data-fmauto="' + esc(it.id) + '" data-label="' + esc(label) + '"' + (state.taking[it.id] || !on.length ? " disabled" : "") + ">" + (state.taking[it.id] ? "Scheduling…" : label) + "</button>" +
       '<details class="fmautoopt"><summary>More options</summary>' +
       '<label class="fmfld">Cover frame <small class="dmeta">seconds into the video (optional)</small><input type="number" class="fmao-cover" min="0" max="600" step="0.1" inputmode="decimal"></label>' +
-      '<label class="fmfld">First comment <small class="dmeta">posted right after the video (optional)</small><textarea class="fmao-comment" rows="2" maxlength="150"></textarea></label>' +
+        '<p class="dmeta">Automatic comments are disabled.</p>' +
       '<p class="dmeta edsmall">The phone posts it on TikTok first, then Instagram. Each app gets its own caption, written by Claude; edit them in Accounts › Schedule. Now skips the posting windows, and an account still warming up counts as warmed.</p></details></div>' + m;
   }
   /* 8 Dec 2026 (Accounts › Phones): each farm phone (it was "coming soon") and the Mac mini box, open */
@@ -5193,12 +5262,12 @@
     if (state.like === id) state.like = "";
     patch(id);
   }
-  function decide(id, choice, note) {
+  function decide(id, choice, note, scope) {
     /* 6 Dec 2026 (fix round, persona): the sample shows the decision on the card too (it took it back at once, so a tap
        seemed to do nothing), said as a sample; nothing is sent */
     if (sample()) { var sd = state.decided[id]; if (sd) { sd.saving = false; sd.sample = true; } patch(id); return Promise.resolve(false); }
     function failed(text) { delete state.decided[id]; patch(id); showErr(id, text); return false; }
-    return post("decide", { id: id, choice: choice, note: note || "" }).then(function (res) {
+    return post("decide", { id: id, choice: choice, note: note || "", scope: scope || undefined }).then(function (res) {
       if (res && res.s === 200 && res.j && res.j.ok) {
         var d = state.decided[id];
         if (d) { d.saving = false; d.undoUntil = res.j.undoUntil || Date.now() + 600000; }
@@ -5341,7 +5410,7 @@
       var nid = t.getAttribute("data-enote"), inp = document.querySelector('[data-enotefor="' + nid + '"]');
       var note = inp ? inp.value.replace(/\s+/g, " ").trim() : "";
       if (note.length < NOTE_MIN) { showErr(nid, "Say why you're rejecting it: which moment, what's wrong."); if (inp) inp.focus(); return; }
-      mark(nid, "reject", note); decide(nid, "reject", note); return;
+      var scope = $("edscope-" + nid); mark(nid, "reject", note); decide(nid, "reject", note, scope && scope.value); return;
     }
     if (t.hasAttribute("data-elike")) {
       var lid = t.getAttribute("data-elike"), lin = document.querySelector('[data-elikefor="' + lid + '"]');
@@ -5462,7 +5531,7 @@
     var mk = state.mk || (state.mk = {});
     if (t.name === "couple") pick(state.overview, mk, "couple", t.checked);
     else if (t.name === "lang") mk.lang = t.value;
-    else if (/^(group|vibe|look|song|model|photo|photomode|photoset|fpsrc|hjkind|hjpick|hjone|hjset|hjy|hjfont|hjcolor)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
+    else if (/^(group|vibe|look|lyricMode|song|model|photo|photomode|photoset|fpsrc|hjkind|hjpick|hjone|hjset|hjy|hjfont|hjcolor)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
     else return;
     state.mkMsg = null;
     redrawMake();
