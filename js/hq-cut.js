@@ -114,6 +114,7 @@
       const mid=(c.easeFrom??0)+((c.easeTo??1)-(c.easeFrom??0))*local/length(c);
       c.easeTo=right.easeFrom=mid;
     }
+    delete c.exit;
     c.out=time;
     if (c.from<local) right.entrance="None";
     if (c.from>=local) {c.text="";c.from=0;}
@@ -126,7 +127,7 @@
     const top=key => clips.slice().sort((a,b) => length(b)-length(a))[0][key];
     return { ratio:p.ratio, count:clips.length, seconds:round(secs), look:top("look"),
       speed:round(clips.reduce((a,c)=>a+length(c)*c.speed,0)/secs),
-      transitions:clips.filter(c=>c.fade!=="Cut").length, music:!!(p.music && p.gain),
+      transitions:clips.filter(c=>c.fade!=="Cut" || (c.exit && c.exit!=="Cut")).length, music:!!(p.music && p.gain),
       captions:clips.filter(c=>c.text.trim()).length };
   }
   function refSummary(p) {
@@ -207,6 +208,8 @@
     for (const c of p.clips) {
       ok(c && validID(c.id) && c.id!==p.music && num(c.in,0,600) && num(c.out,c.in,600.001));
       ok([.5,.75,1,1.25,1.5,2,3].includes(c.speed) && length(c)>=MIN-.00002);
+      if (c.exit!==undefined) ok(one(c.exit,["Cut","Fade","Flash"]));
+      if (c.edgeSeconds!==undefined) ok(num(c.edgeSeconds,.1,1));
       ok(one(c.look,Object.keys(looks)) && one(c.fade,["Cut","Fade","Flash"]) && one(c.fit,["Fit","Fill"]));
       ok(c.motion===undefined || one(c.motion,["Still","Push in","Pull out","Pan left","Pan right"]));
       if (c.overlay!==undefined) {
@@ -372,9 +375,10 @@
       for (let i=0;i<lines.length;i++) ctx.fillText(lines[i],w/2,y+(i-(lines.length-1)/2)*lineH,w*.86);
       ctx.restore();
     }
-    if (c.fade!=="Cut") {
-      const f=1-local/Math.min(.26,length(c)*.5);
-      if (f>0) {ctx.save();ctx.globalAlpha=f;ctx.fillStyle=c.fade==="Flash"?"white":"black";ctx.fillRect(0,0,w,h);ctx.restore();}
+    const remaining=length(c)-local, edge=local<remaining?c.fade:c.exit;
+    if (edge && edge!=="Cut") {
+      const f=1-Math.min(local,remaining)/Math.min(c.edgeSeconds??.26,length(c)*.5);
+      if (f>0) {ctx.save();ctx.globalAlpha=f;ctx.fillStyle=edge==="Flash"?"white":"black";ctx.fillRect(0,0,w,h);ctx.restore();}
     }
   }
   function score(ctx,p,media,t,stopAt,when) {
@@ -500,7 +504,7 @@
           ${button("back","Move earlier")}${button("forward","Move later")}
           <label>Zoom <input type="range" min="1" max="16" value="1" step=".25" aria-label="Timeline zoom"></label>
           ${button("zoom","Cycle timeline zoom","1×")}${button("library","Media bin",icon("open")+"<span>Media</span>")}</div>
-        <div class="cut-scroll"><div class="cut-tracks"></div></div>
+        <div class="cut-lane"><div class="cut-scroll"><div class="cut-tracks"></div></div></div>
         <div class="cut-foot"><span role="status"></span><button hidden type="button" data-do="stopConvert">Cancel</button><small>Space · Play &nbsp; S · Split &nbsp; ⌘Z · Undo</small></div>
       </section>
       <section class="cut-review" hidden></section>`;
@@ -725,6 +729,8 @@
       for (const m of media.values()) m.el?.pause?.();
       action("play").innerHTML=icon("play");action("play").setAttribute("aria-label","Play");
     }
+    const mobile=window.matchMedia("(max-width:700px) and (min-height:571px)");
+    let scrolling=false;
     function clock() {
       const frame=total()?Math.min(framesFor(total())-1,Math.round(t*30)):0;
       const label=fmt(t)+" / "+fmt(total())+'<small>Frame '+(total()?frame+1:0)+' of '+(total()?framesFor(total()):0)+'</small>';
@@ -734,7 +740,10 @@
       if (needle) {
         needle.style.left=(100*t/(total()||1))+"%";
         const s=$(".cut-scroll"),x=needle.offsetLeft;
-        if (playing && (x<s.scrollLeft || x>s.scrollLeft+s.clientWidth-4)) s.scrollLeft=Math.max(0,x-40);
+        if (mobile.matches) {
+          const left=s.clientWidth*zoom*t/(total()||1);
+          if (!scrolling && Math.abs(s.scrollLeft-left)>.6) s.scrollLeft=left;
+        } else if (playing && (x<s.scrollLeft || x>s.scrollLeft+s.clientWidth-4)) s.scrollLeft=Math.max(0,x-40);
       }
     }
     function paint() {
@@ -885,10 +894,12 @@
         return;
       }
       el.innerHTML=`<div class="cut-heading"><b>Clip ${selected+1}</b><small>${round(n)}s</small></div>`+
-        (m.image?range("Duration","out",c.out,c.in+MIN,30,.01,"s"):
+        (m.image?range("Duration","duration",n,MIN,(m.duration-c.in)/c.speed,.01,"s"):
           range("In","in",c.in,0,m.duration,.01,"s")+range("Out","out",c.out,0,m.duration,.01,"s"))+
         `<div class="cut-two">${pick("Frame","fit",["Fill","Fit"],c.fit)}${pick("Speed","speed",[.5,.75,1,1.25,1.5,2,3].map(x=>[x,x+"×"]),c.speed)}</div>
-          <div class="cut-two">${pick("Look","look",Object.keys(looks),c.look)}${pick("Entrance","fade",["Cut","Fade","Flash"],c.fade)}</div>`+
+          <div class="cut-two">${pick("In effect","fade",["Cut","Fade","Flash"],c.fade)}${pick("Out effect","exit",["Cut","Fade","Flash"],c.exit||"Cut")}</div>`+
+        (c.fade!=="Cut" || (c.exit && c.exit!=="Cut")?range("Effect length","edgeSeconds",c.edgeSeconds??.26,.1,1,.01,"s"):"")+
+        pick("Look","look",Object.keys(looks),c.look)+
         (c.keys?.length?button("animate","Edit motion points","◆ Edit motion"):pick("Motion","motion",["Still","Push in","Pull out","Pan left","Pan right"],c.motion||"Still"))+
         (project.clips.some(x=>x.look!==c.look)?button("match","Apply look to every clip","Apply "+esc(c.look)+" to all clips"):"")+
         (c.keys?.length?"":range("Scale","zoom",c.zoom,100,250,1,"%")+(/^Pan /.test(c.motion)?"":range("Horizontal","x",c.x,-100,100))+range("Vertical","y",c.y,-100,100))+
@@ -941,6 +952,10 @@
       el.innerHTML=`<div class="cut-ruler">${Array.from({length:Math.min(960,Math.ceil(n/step))},(_,i)=>`<small style="left:${i*step*per}%">${fmt(i*step)+(step===.25?(i%2?"5":"0"):"")}</small>`).join("")}</div>
         <div class="cut-strip">${project.clips.map((c,i)=>clipTile(c,i,per,viewport)).join("")||"<small>Clips appear here</small>"}</div>
         <div class="cut-audio">${song && n && n>project.delay?`<button type="button" data-do="music" style="left:${project.delay*per}%;width:${Math.min(n-project.delay,song.duration-project.offset)*per}%"><canvas class="cut-wave"></canvas><span>${esc(song.file.name)}</span></button>`:button("sound","Add soundtrack",icon("music")+"Add soundtrack")}</div>
+        <div class="cut-captions">${project.clips.map((c,i)=>{
+          const has=!!c.text.trim(), offset=start(project,i)+(has?c.from:0), span=has?c.until-c.from:length(c);
+          return `<button type="button" data-caption="${i}" aria-label="${has?"Edit":"Add"} text on clip ${i+1}" class="${has?"written":""}" style="left:${offset*per}%;width:${span*per}%"><span>${has?esc(c.text):"+ Add text"}</span></button>`;
+        }).join("")}</div>
         <div class="cut-pulses" aria-hidden="true"></div><div class="cut-needle"></div>`;
       waveform(song);drawBeats();clock();
     }
@@ -982,6 +997,7 @@
           tracks();
         }
         else if (k==="in") c.in=Math.min(v,c.out-MIN*c.speed);
+        else if (k==="duration") c.out=Math.min(media.get(c.id).duration,c.in+Math.max(MIN,v)*c.speed);
         else if (k==="out") c.out=Math.max(v,c.in+MIN*c.speed);
         else if (k==="speed") c.speed=(c.out-c.in)/v>=MIN?v:c.speed;
         else if (k==="motion") {c.motion=v;delete c.easeFrom;delete c.easeTo;}
@@ -994,14 +1010,16 @@
           c.until=Math.abs(c.until-old)<.005?n:Math.min(c.until,n);
           c.from=clamp(c.from,0,Math.max(0,c.until-.01));project.delay=Math.min(project.delay,total());
         }
-        t=k==="out"?a+Math.max(0,n-.034):k==="in"?a:k==="from"?a+c.from:k==="until"?a+c.until-.01:clamp(t,a,a+n-.01);
+        t=(k==="out"||k==="duration")?a+Math.max(0,n-.034):k==="in"?a:k==="from"?a+c.from:k==="until"?a+c.until-.01:clamp(t,a,a+n-.01);
+        if (k==="exit") t=a+Math.max(0,n-1/30);
+        if (k==="fade") t=a;
         if (k==="text" && (t<a+c.from || t>=a+c.until)) t=a+c.from;
         if (["in","out","from","until"].includes(k)) el.value=c[k];
       }
       if (el.type==="range") el.previousElementSibling.textContent=round(Number(el.value))+el.dataset.unit;
       if (k==="ratio") render();
       else {
-        if (["in","out","speed","text","offset","delay"].includes(k)) tracks();
+        if (["in","out","duration","speed","text","from","until","offset","delay"].includes(k)) tracks();
         enable();paint();
       }
     }
@@ -1269,6 +1287,9 @@
       render();
     }
     dialog.addEventListener("click",ev=>{
+      if (mobile.matches && !busy && !review && total() && ev.target.closest(".cut-ruler")) {
+        const time=pointerTime(ev);select(at(project,time).i,time);return;
+      }
       const b=ev.target.closest("button");if (!b) return;
       if (b.dataset.proof!=null) {
         const i=+b.dataset.proof,c=project.clips[i];
@@ -1278,11 +1299,22 @@
       }
       if (b.dataset.do) {act(b.dataset.do).catch(fail);return;}
       if (busy||review) return;
+      if (b.dataset.caption!=null) {
+        const i=+b.dataset.caption,c=project.clips[i];
+        select(i,start(project,i)+c.from);
+        act("type").catch(fail);
+        $(".cut-params textarea")?.focus({preventScroll:true});
+        return;
+      }
       if (b.dataset.media) {try {pause();append(media.get(+b.dataset.media));dialog.classList.remove("with-bin");render();}catch(e){fail(e);}return;}
       if (ev.target.dataset.trim) return;
       if (b.dataset.index!=null) {
         const i=+b.dataset.index, point=ev.detail?pointerTime(ev):start(project,i);
         const a=start(project,i);
+        if (mobile.matches) {
+          if (dialog.classList.contains("cut-focus")) act("focus").catch(fail);
+          tab="clip";$(".cut-inspect").scrollTop=0;
+        }
         select(i,clamp(point,a,a+length(project.clips[i])-.0001));
       }
     });
@@ -1295,6 +1327,7 @@
       followCursor();
     }
     function followCursor(center=false) {
+      if (mobile.matches) {clock();return;}
       const rail=$(".cut-scroll"),x=$(".cut-needle").offsetLeft;
       if (center || x<rail.scrollLeft || x>rail.scrollLeft+rail.clientWidth-4)
         rail.scrollLeft=Math.max(0,x-rail.clientWidth*.5);
@@ -1329,7 +1362,7 @@
         const factor=distance(...ev.touches)/f.gap;
         if (kind==="timeline") {
           const value=clamp(Math.round(f.zoom*factor*4)/4,1,16);
-          if (zoom!==value) {timelineZoom(value);el.scrollLeft=f.ratio*el.clientWidth*zoom-f.mid;}
+          if (zoom!==value) {timelineZoom(value);if (!mobile.matches) el.scrollLeft=f.ratio*el.clientWidth*zoom-f.mid;}
         } else {
           const {c,time}=f.pos;
           if (!f.moved) {if (Math.abs(factor-1)<.02) return;checkpoint();f.moved=true;}
@@ -1410,6 +1443,34 @@
       return clamp((ev.clientX-rect.left)/rect.width,0,1)*total();
     }
     const rail=$(".cut-tracks");
+    const scroller=$(".cut-scroll");
+    // Only gestures should seek. Focus restoration and viewport changes
+    // can scroll a timeline too, especially when the keyboard closes.
+    let scrubbing=false,settle;
+    function scrubIntent() {
+      if (!mobile.matches || busy || review) return;
+      if (playing) pause();
+      scrubbing=true;
+      clearTimeout(settle);
+      settle=setTimeout(()=>{scrubbing=false;},240);
+    }
+    for (const event of ["pointerdown","touchmove","wheel"]) scroller.addEventListener(event,scrubIntent,{passive:true});
+    scroller.addEventListener("scroll",()=>{
+      const n=total(),width=scroller.clientWidth*zoom;
+      if (!mobile.matches || !width || !n || playing || busy || review || trim || pinch || disposed) return;
+      const left=clamp(scroller.scrollLeft,0,width);
+      if (Math.abs(left-width*t/n)<1.1) return;
+      if (!scrubbing) {clock();return;}
+      scrubIntent();
+      scrolling=true;
+      try {
+        t=left*n/width;
+        const i=at(project,t).i;
+        if (i!==selected) {selected=i;tracks();enable();inspector();}
+        else if (tab==="animate") inspector();
+        paint();
+      } finally {scrolling=false;}
+    },{passive:true});
     rail.addEventListener("pointerdown",ev=>{
       if (busy || review || pinch || !total()) return;
       const edge=ev.target.dataset.trim;
@@ -1419,6 +1480,7 @@
         return;
       }
       if (!ev.target.closest(".cut-ruler")) return;
+      if (mobile.matches) return;
       pause();rail.setPointerCapture(ev.pointerId);t=pointerTime(ev);paint();
     });
     rail.addEventListener("pointermove",ev=>{

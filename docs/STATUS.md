@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 13 Dec 2026 · Mobile timeline
+
+In Make → Open editor, slide the timeline under the centre line on a portrait phone. Tap footage to open Clip, or tap the text row to edit that caption. Set In effect and Out effect independently. Effect length applies to both ends and is capped at half the shot. Splitting keeps the original effects on the outside edges only. Older edits open with no exit effect.
+
 ## 13 Dec 2026 · Motion, overlays and search reports
 
 The manual editor has source-timed framing points, three interpolation curves, touch zoom, one image layer per clip, blend modes and caption entrances. Portable projects include overlay sources. Account settings separate saved search terms from results reported by the phone. The existing approval and publishing controls are unchanged.

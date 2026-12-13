@@ -577,3 +577,27 @@ dialog.cut {
   .cut.cut-focus .cut-inspect {padding-bottom:0}
   .cut .cut-monitor label {font-size:0;gap:0}
 }
+
+.cut-lane {position:relative;min-width:0;min-height:0}
+.cut-scroll {height:100%}
+.cut-captions {display:none}
+@media (min-width:701px) and (min-height:650px), (max-width:700px) and (min-height:571px) {
+  .cut .cut-tracks {overflow:clip;grid-template-rows:18px minmax(32px,1fr) 26px 26px;gap:3px}
+  .cut .cut-captions {display:block;position:relative}
+  .cut .cut-captions button {position:absolute;height:100%;min-width:0;min-height:0;overflow:clip;padding:0;justify-content:flex-start;background:#ffffff06;border:1px dashed #ffffff20;color:#d0ccd6}
+  .cut .cut-captions .written {background:#663854;border:1px solid #ac648c;color:#ffe5f2}
+  .cut .cut-captions span,.cut .cut-audio [data-do=sound] {position:sticky;left:0;padding:0 7px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cut .cut-audio [data-do=sound] {width:auto;min-width:0;min-height:0;justify-content:flex-start}
+  .cut .cut-audio {border-radius:5px}
+  .cut .cut-audio button[data-do=music] {min-height:0}
+}
+@media (max-width:700px) and (min-height:571px) {
+  .cut[open] {grid-template-rows:52px minmax(0,1fr) clamp(186px,25dvh,218px)}
+  .cut-scroll {display:flex;scrollbar-width:none;overscroll-behavior-x:contain}
+  .cut-scroll::before,.cut-scroll::after {content:"";flex:0 0 50%}
+  .cut-tracks {flex:none}
+  .cut .cut-ruler {touch-action:pan-x}
+  .cut-needle {display:none}
+  .cut-lane:has([data-index])::after {content:"";position:absolute;inset:-1px auto 0 calc(50% - 1px);width:2px;background:#fff;box-shadow:0 0 5px #0009;border-radius:4px;pointer-events:none}
+  .cut-scroll:not(:has([data-index]))::before,.cut-scroll:not(:has([data-index]))::after {display:none}
+}
