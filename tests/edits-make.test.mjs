@@ -633,3 +633,25 @@ test("page: Make chooser wiring (back gesture via history, Jobs hidden on a grou
   assert.match(css, /#workspace \.mkback\{[^}]*min-height:44px/);
   assert.doesNotMatch(js.slice(js.indexOf("function mkOpen"), js.indexOf("function mkTop")), /localStorage/, "the open group isn't saved between visits");
 });
+
+test("Codex is opt-in. Unsupported looks and stale presets never silently change the maker",()=>{
+  const {E:P}=page(), ov=OV();
+  Object.assign(ov.worker,{online:true,codex:true,styles:["dialogue","flow","flowtall","lyric","badgirl","girlpower","journal"]});
+  for (const mk of [
+    {group:"movie",vibe:"heartbreak",look:"flowtall",song:"touchme"},
+    {group:"movie",vibe:"heartbreak",look:"lyric",song:"touchme"},
+    {group:"stock",fpSrc:"stock"},
+    {group:"lines"}
+  ]) {
+    assert.equal(P.makeModel(ov,mk).model,"opus5");
+    const selected={...mk,model:"codex"};
+    const m=P.makeModel(ov,selected);
+    assert.ok(m.codexStyle && m.codexReady,JSON.stringify(mk));
+    assert.equal(P.makeBody(ov,selected).model,"codex");
+  }
+  assert.match(P.makeModel(ov,{group:"movie",vibe:"heartbreak",look:"dialogue",model:"codex"}).makerError,/Song only/);
+  ov.models=ov.models.filter(m=>m.key!=="codex");
+  const stale=P.makeModel(ov,{group:"stock",model:"codex"});
+  assert.equal(stale.model,"codex");
+  assert.match(stale.missing,/offline/);
+});
