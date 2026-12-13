@@ -45,7 +45,7 @@
       full("stsz", 0, u32(0), u32(count), join(samples.map(s => u32(s.data.length)))),
       full("stco", 0, u32(1), u32(offset)));
     const info = box("minf", video ? full("vmhd", 1, zero(8)) : full("smhd", 0, zero(4)), data, table);
-    const skip = video ? 0 : Math.min(Math.max(0, count*step-duration), Math.max(0, Math.round(-samples[0].time*0.048)));
+    const skip = video ? 0 : priming(t,duration);
     return box("trak", header, box("edts", full("elst", 0, u32(1), u32(duration), u32(skip), u32(65536))), box("mdia", media, handler, info));
   }
   function movie(video, audio) {
@@ -78,6 +78,57 @@
       t.samples.push({ time:chunk.timestamp, key:chunk.type === "key", data });
     };
   }
+  // Some AAC encoders label the first compressed block as time zero even
+  // though it still contains encoder priming. Measure that delay using a
+  // private, inaudible probe, separate from the user's audio.
+  let measuredDelay;
+  async function probeDelay(config) {
+    if (!root.AudioDecoder) return 0;
+    let fault, decoder, encoder, size=0, peak=0, where=0;
+    const error=e=>{fault=e;};
+    const impulse=4096;
+    try {
+      decoder=new AudioDecoder({error,output(frame) {
+        try {
+          const samples=new Float32Array(frame.numberOfFrames);
+          frame.copyTo(samples,{planeIndex:0,format:"f32-planar"});
+          for (let i=0;i<samples.length;i++) if (Math.abs(samples[i])>peak) {
+            peak=Math.abs(samples[i]);where=size+i;
+          }
+          size+=samples.length;
+        } finally {frame.close();}
+      }});
+      encoder=new AudioEncoder({error,output(chunk,meta) {
+        try {
+          if (decoder.state==="unconfigured") decoder.configure(meta.decoderConfig);
+          decoder.decode(chunk);
+        } catch(e) {fault=e;}
+      }});
+      encoder.configure(config);
+      for (let i=0;i<12;i++) {
+        const data=new Float32Array(2048);
+        if (i===4) data[0]=data[1024]=.85;
+        const frame=new AudioData({format:"f32-planar",sampleRate:48000,numberOfChannels:2,
+          numberOfFrames:1024,timestamp:Math.round(i*1024/.048),data});
+        try {encoder.encode(frame);} finally {frame.close();}
+      }
+      await encoder.flush();
+      if (fault || decoder.state!=="configured") return 0;
+      await decoder.flush();
+      if (fault || peak<.02 || where<impulse || where>impulse+4096) return 0;
+      return where-impulse;
+    } catch {return 0;}
+    finally {
+      if (encoder && encoder.state!=="closed") encoder.close();
+      if (decoder && decoder.state!=="closed") decoder.close();
+    }
+  }
+  function priming(t,duration) {
+    const reported=Math.round(-t.samples[0].time*.048);
+    const padding=t.samples.length*1024-duration;
+    return Math.max(0,Math.min(padding,Math.max(reported,t.delay||0)));
+  }
+
   async function encode(canvas, frames, pcm, render, progress, signal) {
     if (!root.VideoEncoder || (pcm && !root.AudioEncoder)) throw Error("MP4 encoding needs a recent Chrome on the Mac. Save your draft first.");
     const video = { video:true, width:canvas.width, height:canvas.height, samples:[] };
@@ -94,7 +145,8 @@
     const check = () => { if (signal.aborted) throw Error("Export cancelled."); if (fault) throw fault; };
     try {
       if (a) {
-        a.configure(ac);
+        audio.delay=await (measuredDelay ||= probeDelay(ac));
+        check();a.configure(ac);
         for (let i=0; i<pcm.length; i+=1024) {
           check();
           const n = Math.min(1024, pcm.length-i), data = new Float32Array(2*n);
@@ -123,5 +175,5 @@
       if (a && a.state !== "closed") a.close();
     }
   }
-  root.HQMP4 = {encode, movie};
+  root.HQMP4 = {encode, movie, priming};
 })(window);

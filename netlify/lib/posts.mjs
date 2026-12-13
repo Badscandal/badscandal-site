@@ -125,7 +125,7 @@ export async function chunk(store, name, i, bytes, given, now) {
 }
 
 /* POST upload/commit {name}: every piece in, then the whole file is read back and hashed. Only then "ready". */
-export async function commit(store, body, now) {
+export async function commit(store, body, now, revision) {
   const name = okName(body && body.name);
   const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
   if (!rec) {
@@ -157,6 +157,8 @@ export async function commit(store, body, now) {
   await Promise.all(extra.map((k) => store.delete(k).catch(() => {})));
   const done = await mutate(store, recKey(name), null, (cur) => {
     if (!cur || cur.state !== "uploading" || cur.sha256 !== rec.sha256) return { skip: true, value: cur };
+    if (revision !== undefined && (cur.uploadRevision || 0) !== revision)
+      fail("This upload changed in another tab. Check the category and confirm again.",409,"changed");
     Object.assign(cur, { state: "ready", readyAt: now, fileName: neutralName(now) });
     return { value: cur };
   });
@@ -212,7 +214,23 @@ export async function beginOwn(store, body, now, by, titles = {}, rand = Math.ra
   const same = all.filter((r) => r.sha256 === hash && r.size === size);
   if (same.some((r) => r.state !== "uploading")) fail("That video is already in the Library.", 409, "exists");
   const mine = same.find((r) => r.own && r.by === who && now - (Date.parse(r.beganAt) || 0) <= OWN_STALE_MS);
-  if (mine) return { ok: true, name: mine.name, state: "uploading", chunk: CHUNK_BYTES, chunks: mine.chunks, have: have(mine), resumed: true };
+  if (mine) {
+    // A retry reuses verified bytes, but the user may have picked a different
+    // category or song before confirming again. Keep the two in agreement.
+    const current = await mutate(store, recKey(mine.name), null, (cur) => {
+      if (!cur?.own || cur.by !== who || cur.state !== "uploading" || cur.sha256 !== hash)
+        fail("The Library has changed. Check Ready before trying again.", 409, "changed");
+      const nextTitle = title || (song ? "" : "Uploaded video");
+      if (cur.group === kind && !!cur.hers === !!ok.hers && cur.title === nextTitle && cur.song === song && cur.type === type)
+        return {skip:true, value:cur};
+      cur.group = kind;
+      if (ok.hers) cur.hers = true; else delete cur.hers;
+      cur.song = song; cur.title = nextTitle; cur.type = type;
+      cur.uploadRevision = (cur.uploadRevision || 0) + 1;
+      return {value:cur};
+    });
+    return {ok:true, name:current.name, state:"uploading", chunk:CHUNK_BYTES, chunks:current.chunks, have:have(current), resumed:true, revision:current.uploadRevision || 0};
+  }
   const name = ownName(now, rand);
   const rec = { name, state: "uploading", size, sha256: hash, chunks: chunksFor(size), got: {}, song, style: "", film: "", tone: "", line: "Uploaded by " + who, preview: "", previewSize: 0,
     decidedAt: now, beganAt: new Date(now).toISOString(), presetId: null, group: kind, ...(ok.hers ? { hers: true } : {}), own: true, by: who, title: title || (song ? "" : "Uploaded video"), type, ...(poster ? { poster } : {}) };
@@ -259,7 +277,9 @@ export async function commitOwn(store, body, now, by) {
   const reference = cleanCut(body.reference);
   if (body.reference != null && (!reference || !by || rec.by !== by || rec.state !== "uploading"))
     fail("A worker reference needs a new, valid edit from this login.");
-  const out = await commit(store, { name: rec.name }, now);
+  if (body.revision != null && body.revision !== (rec.uploadRevision || 0))
+    fail("This upload changed in another tab. Check the category and confirm again.",409,"changed");
+  const out = await commit(store, { name: rec.name }, now, rec.uploadRevision || 0);
   /* a camera-roll MOV keeps its own ending (commit names every file .mp4) */
   if (rec.type === "video/quicktime" && !out.already) {
     const done = await mutate(store, recKey(rec.name), null, (cur) => { if (!cur || cur.state !== "ready" || !/\.mp4$/.test(cur.fileName || "")) return { skip: true, value: cur }; cur.fileName = cur.fileName.replace(/\.mp4$/, ".mov"); return { value: cur }; }).catch(() => null);

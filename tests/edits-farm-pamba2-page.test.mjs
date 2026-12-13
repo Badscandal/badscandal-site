@@ -214,3 +214,40 @@ test("Seven-day schedule keeps platform filters in the agenda and distinguishes 
   assert.equal((html.match(/<small>Full<\/small>/g)||[]).length,2);
   assert.deepEqual(f.phones[0].accounts,["tiktok:a","tiktok:a","instagram:b"]);
 });
+
+test("A busy day leads with publications, flags failed phone tasks and can focus on a single phone",()=>{
+  const H=edits(),st=H.state();
+  const day=st.fsDay="2026-12-13", at=Date.parse(day+"T08:15:00Z");
+  const accounts=["tiktok:a","instagram:a","tiktok:b"].map((id,i)=>({id,label:id,handle:id.split(":")[1],phone:i===2?"b":"a",status:"posting"}));
+  const f=st.farm={accounts,online:true,timezone:"Europe/Dublin",schedule:accounts.map((a,i)=>({
+    id:"q"+i,kind:i===1?"warm":"post",at:at+i*60000,day,status:i===1?"failed":"scheduled",account:a.id,label:"Event "+i
+  })),phones:[{udid:"a",name:"Blue",online:true,accounts:["tiktok:a"]},{udid:"b",name:"Black",accounts:["tiktok:b"]}]};
+  const page=()=>H.schedHtml(f);
+  assert.match(page(),/2 posts/);assert.match(page(),/1 task/);assert.match(page(),/1 failed/);
+  assert.match(page(),/Event 0/);assert.doesNotMatch(page(),/Event 1/);
+  st.csFocus="tasks";
+  assert.match(page(),/Event 1/);assert.doesNotMatch(page(),/Event [02]/);
+  st.csFocus="all";st.csPhone="a";
+  assert.match(page(),/Event 0/);assert.match(page(),/Event 1/);assert.doesNotMatch(page(),/Event 2|data-csplat="youtube"/);
+  assert.match(page(),/Clear phone filter/);
+  st.csPhone="missing";
+  assert.match(page(),/Event 2/);assert.equal(st.csPhone,"");
+  assert.match(H.phonesListHtml(f),/data-csphonejump="a"/);
+  assert.deepEqual(f.phones[0].accounts,["tiktok:a"]);
+});
+
+test("Linked destinations use the exact edit key across days and explain the Mac handoff",()=>{
+  const H=edits(),st=H.state();
+  const day=st.fsDay="2026-12-13", at=Date.parse(day+"T08:15:00Z");
+  const accounts=["tiktok:a","instagram:a","tiktok:b"].map(id=>({id,label:id,handle:id.split(":")[1],status:"posting"}));
+  const f=st.farm={accounts,online:true,timezone:"Europe/Dublin",schedule:accounts.map((a,i)=>({
+    id:"q"+i,kind:"post",at:at+i*864e5,day:"2026-12-"+(13+i),status:"scheduled",account:a.id,label:"Event "+i,edit:i===2?"different":"same"
+  })),youtube:{rows:[{id:"studio",kind:"youtube",at,day,edit:"same",account:"youtube:a",status:"scheduled",yt:{by:"Mac Mini"}}]}};
+  st.fsPlatform="tiktok";
+  const page=H.schedHtml(f);
+  assert.match(page,/Same edit across accounts/);
+  assert.match(page,/Mon 14 Dec/);
+  assert.match(page,/After TikTok/);
+  assert.doesNotMatch(page,/Tue 15 Dec/);
+  assert.equal((page.match(/data-csevent=/g)||[]).length,1);
+});
