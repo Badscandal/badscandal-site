@@ -3029,7 +3029,11 @@
     var h='<section class="wscard"><h2 class="t-lbl">Studio on Mac mini</h2>';
     if (!state.farm || state.farm.canManageStudio!==true) return h+'<p class="dmeta">Only the HQ owner can change Studio publishing.</p></section>';
     if (!pg.tiktok) return h+'<p class="dmeta">Pair a TikTok account before switching Shorts.</p></section>';
-    if (!active && (pg.warming || []).indexOf("tiktok")>=0) return h+'<p class="dmeta">TikTok is marked as warming up in account settings. Check the posting status before switching.</p></section>';
+    if (!active && (pg.warming || []).indexOf("tiktok")>=0) {
+      var sources=(state.farm.accounts || []).filter(function(a){return a.page===c.page && a.platform==="tiktok" && a.status==="posting" && a.posted>0;});
+      if (!state.farm.online || sources.length!==1) return h+'<p class="dmeta">The phone must confirm active TikTok posting before switching.</p></section>';
+      h+='<p class="dmeta">The phone is posting. This page still shows an older warm-up flag. Only matching TikTok bookings can move to Studio. Phone settings stay unchanged.</p>';
+    }
     var key=active ? active.channelId : ((pg.access || {}).youtube || {}).channelId || "";
     var action=function(op,word) {return '<button type="button" class="copybtn" data-studioroute="'+op+'"'+disabled+'>'+esc(word)+'</button>';};
     h+='<p>From @'+esc(hOf(pg,"tiktok") || pg.tiktok)+' on TikTok to @'+esc(c.handle)+' on YouTube</p>';

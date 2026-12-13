@@ -77,3 +77,31 @@ test("explain a stale or paused source without changing it",async()=>{
  await assert.rejects(save(s));
  assert.equal((await B.readPages(s))[0].studioRoute,undefined);
 });
+test("an active phone with a matching TikTok can supply a legacy page without changing its settings",async()=>{
+ const s=await init(),pages=await B.readPages(s);
+ pages[0].warming=["tiktok","instagram"];
+ await s.setJSON(B.PAGES_KEY,pages);
+ const key="post/"+edit+".json", rec=await s.get(key,{type:"json"});
+ rec.taken.platforms=["youtube"];
+ await s.setJSON(key,rec);
+ const phone=[{...settings[0],confirmedPosting:true}];
+ assert.equal((await U.setStudio(s,now,body,phone)).scheduled,1);
+ assert.equal((await U.studioReadiness(s,now,{...req,...body},phone)).ready,true);
+ assert.deepEqual((await B.readPages(s))[0].warming,["tiktok","instagram"]);
+ assert.equal((await U.macPoll(s,now,req)).job,null);
+ assert.equal((await receipt(s)).job.post,source.id);
+});
+test("phone proof requires current posting status, recent contact and a completed TikTok",async()=>{
+ const F=await import("../netlify/lib/farm.mjs");
+ const s=await init();
+ await s.setJSON(F.SETTINGS,{accounts:settings});
+ const check=async(status,at=now)=>{
+   await s.setJSON(F.STATE,{at,accounts:{[account]:{status,at}}});
+   return (await F.studioSources(s,now))[0].confirmedPosting;
+ };
+ assert.equal(await check("posting"),false);
+ await sync(s,{...source,status:"posted",postedAt:now-1000});
+ assert.equal(await check("warming"),false);
+ assert.equal(await check("posting",now-360000),false);
+ assert.equal(await check("posting"),true);
+});

@@ -2,9 +2,18 @@
    A release keeps its assigned owner even if the configuration changes. */
 import * as B from "./banks.mjs";
 import * as R from "./yt-release.mjs";
-export function routeFor(rec, page, routes = process.env.MAC_SHORTS_ROUTES) {
+export function routeFor(rec, page, routes = process.env.MAC_SHORTS_ROUTES, posts = []) {
   const entry = page.studioRoute || (routes && JSON.parse(routes)[page.id]);
-  if (!entry || !B.required(B.rowOfRecord(rec), page).includes("tiktok")) return null;
+  if (!entry) return null;
+  // Some older page snapshots record only Instagram and YouTube even though
+  // the phone now posts TikTok. Only a paired phone booking can qualify.
+  const required=B.required(B.rowOfRecord(rec),page);
+  if (!required.includes("tiktok")) {
+    if (!page.studioRoute?.phoneSource || !page.tiktok || !required.includes("youtube")) return null;
+    const matched=posts.some(p=>p.page===page.id && p.platform==="tiktok" && p.account===entry.account &&
+      p.edit===rec.name && p.status!=="cancelled" && p.createdAt>=rec.taken.at);
+    if (!matched && !entry.bookings?.[rec.name] && rec.name!=="preview") return null;
+  }
   const since = Date.parse(entry.since);
   if (!Number.isFinite(since) || !/Z$/.test(entry.since) || !/^UC[\w-]{22}$/.test(entry.channelId) ||
       !/^tiktok:[\w.]+$/.test(entry.account) || !["private","public"].includes(entry.privacy))

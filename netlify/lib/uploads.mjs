@@ -476,7 +476,7 @@ export async function youtubeWaiting(store, now, strict = false) {
   for (const page of pages.filter((p) => !p.retired && postsOn(p, "youtube"))) {
     const paused = pausing(issues, page.id, "youtube").length > 0;
     for (const rec of holding.filter((r) => waitsFor(r, page, seen, "youtube"))) {
-      const route = Mac.routeFor(rec, page);
+      const route = Mac.routeFor(rec, page, undefined, farmPosts);
       const mac = Mac.eventFor(rec, page, farmPosts, route, now);
       const turn = route ? { ready: !!mac, after: mac?.at } : youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now).lights);
       list.push({ rec, page, paused, turn, mac });
@@ -1183,7 +1183,7 @@ export async function youtubeView(store, now) {
         yt:{ text, by:"Mac Mini", release:at, review:!!(x.blocked || late), stats:x.stats || null } };
     }
     const page = live.find(p => p.id === r.page), rec = byName[r.edit];
-    if (!x && page && rec?.taken && r.status === "scheduled" && Mac.routeFor(rec, page)) {
+    if (!x && page && rec?.taken && r.status === "scheduled" && Mac.routeFor(rec, page, undefined, farmPosts)) {
       const after = r.after.filter(p => p.platform === "tiktok");
       const at = after[0]?.at || r.at;
       return { ...r, after, at, day:ieDay(at), yt:{ by:"Mac Mini", text:"Waiting for a matching TikTok report and channel check" } };
@@ -1351,13 +1351,14 @@ export async function setStudio(store, now, b, accounts) {
     if (pausing(listOf(issues),pageId,"youtube").length) refuse("Resolve the open YouTube issue before switching.");
     if (!/^UC[\w-]{22}$/.test(b.channelId)) refuse("Enter the Studio channel ID.");
     if (b.action==="enable") {
+      const pageForBooking=listOf(await get(B.PAGES_KEY)).find(p=>p.id===pageId);
       const posts=(doc?.items || []).filter(p=>p.page===pageId && p.platform==="tiktok" && p.status!=="cancelled");
       for (const p of posts) {
         if (p.account!==sources[0].id || p.status!=="scheduled" || !(p.at>now) || p.postedAt || !NAME_RE.test(p.edit)) continue;
         if (posts.filter(x=>x.edit===p.edit).length!==1 || releases.some(x=>x.edit===p.edit) ||
             uploads.some(u=>u.page===pageId && u.platform==="youtube" && u.edit===p.edit)) continue;
         const rec=await get("post/"+p.edit+".json");
-        if (!rec || !HELD.includes(rec.state) || rec.name!==p.edit || rec.taken?.page!==pageId || !(p.createdAt>=rec.taken.at) ||
+        if (!rec || !HELD.includes(rec.state) || !B.required(B.rowOfRecord(rec),pageForBooking).includes("youtube") || rec.name!==p.edit || rec.taken?.page!==pageId || !(p.createdAt>=rec.taken.at) ||
             !/^s[a-z0-9]{2,40}$/.test(p.id) || !/^[a-f0-9]{64}$/.test(rec.sha256)) continue;
         bookings[p.edit]={post:p.id,sha256:rec.sha256};
       }
@@ -1370,13 +1371,14 @@ export async function setStudio(store, now, b, accounts) {
     const old=page.studioRoute;
     if (b.action==="enable" || b.action==="resume") {
       const yt=B.accessOf(page,"youtube");
-      if (!page.tiktok || !postsOn(page,"youtube") || B.warmingOf(page).includes("tiktok") ||
+      if (!page.tiktok || !postsOn(page,"youtube") || (B.warmingOf(page).includes("tiktok") && !sources[0].confirmedPosting) ||
           yt.channelId && yt.channelId!==b.channelId || pages.some(p=>p.id!==pageId && !p.retired &&
           (p.studioRoute?.channelId===b.channelId || B.accessOf(p,"youtube").channelId===b.channelId)))
         refuse("Check the channel ID, access and account pairing.");
       if (b.action==="enable") {
         if (old) refuse("This channel already has a Studio assignment.");
-        page.studioRoute={channelId:b.channelId,handle:page.youtube,account:sources[0].id,privacy:"public",since:new Date(now).toISOString(),bookings};
+        page.studioRoute={channelId:b.channelId,handle:page.youtube,account:sources[0].id,
+          ...(B.warmingOf(page).includes("tiktok") ? {phoneSource:true} : {}),privacy:"public",since:new Date(now).toISOString(),bookings};
         if (!yt.channelId) page.access.youtube.channelId=b.channelId;
       } else {
         if (!old?.paused || old.channelId!==b.channelId || old.account!==sources[0].id || old.handle!==page.youtube) refuse("Check the paused assignment.");
@@ -1405,7 +1407,7 @@ export async function studioReadiness(store, now, b, accounts) {
   if (!page || !page.youtube || page.youtube!==b.handle) return {ready:false,reason:"page"};
   const sources = accounts.filter(a=>a.page===page.id && a.platform==="tiktok" && a.enabled && !a.paused && !a.trackOnly && a.posting?.on);
   if (!page.tiktok) return {ready:false,reason:"no TikTok account"};
-  if (!postsOn(page,"tiktok")) return {ready:false,reason:"TikTok marked warming"};
+  if (!postsOn(page,"tiktok") && !sources[0]?.confirmedPosting) return {ready:false,reason:"TikTok marked warming"};
   if (sources.length!==1) return {ready:false,reason:sources.length ? "multiple posting sources" : "no active posting source"};
   if (sources[0].id!==b.account) return {ready:false,reason:"different TikTok account"};
 
