@@ -123,3 +123,27 @@ test("a repeated poll cannot recycle a completed claim for a later edit",async()
  await R.updateReleases(s,list=>{list.push({...x,edit:"earlier",id:"past",doneAt:now-86400000,claim:req.claim});return true;});
  assert.equal((await U.macPoll(s,now,req)).job,null);
 });
+
+test("one previously booked edit can switch only after its exact TikTok posts",async()=>{
+ const route={since:new Date(now-3000).toISOString(),bookings:{[name]:{post:post.id,sha256:"a".repeat(64)}}};
+ const s=await fixture({route});
+ for(const change of [{page:"pgdifferent"},{account:"tiktok:other"}])
+    assert.equal((await U.macPoll(s,now,{...req,page,account,...change})).job,null);
+ assert.equal((await U.macPoll(s,now,{...req,page,account})).job?.post,post.id);
+});
+for (const [label,booking] of Object.entries({
+  different:{post:"s999",sha256:"a".repeat(64)},
+  altered:{post:post.id,sha256:"b".repeat(64)},
+  earlier:{post:post.id,sha256:"a".repeat(64)}
+})) test("scheduled cutover refuses "+label+" evidence",async()=>{
+ const route={since:new Date(now-(label==="earlier"?1000:3000)).toISOString(),bookings:{[name]:booking}};
+ const s=await fixture({route});
+ assert.equal((await U.macPoll(s,now,req)).job,null);
+});
+test("two releases cannot claim the same Studio upload",async()=>{
+ const s=await fixture(),{job}=await U.macPoll(s,now,req);
+ const videoId="abcdefghijk";
+ await R.updateReleases(s,l=>{l.push({...l[0],id:"yexample2",edit:"another",claim:"b".repeat(32),videoId});return true;});
+ assert.ok((await U.macReport(s,now,{...req,id:job.id,state:"processing",videoId})).error);
+ assert.equal((await R.readReleases(s)).find(x=>x.id===job.id).videoId,undefined);
+});

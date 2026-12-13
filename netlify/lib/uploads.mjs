@@ -1253,12 +1253,13 @@ export function previewOwner(page, now) {
   } catch { return "review"; }
 }
 export async function macPoll(store, now, body) {
-  const { claim, channelId, privacy } = body || {};
+  const { claim, channelId, privacy, page, account } = body || {};
   if (!/^[a-f0-9]{32}$/.test(claim) || !/^UC[\w-]{22}$/.test(channelId) || !["private","public"].includes(privacy))
     return { error: "invalid_request" };
   const doc = await store.get(R.RELEASES_KEY, { type:"json", consistency:"strong" });
   const matches = x => x.mac?.channelId === channelId && x.mac.privacy === privacy && !x.doneAt && !x.blocked &&
-    (!x.claim || x.claim === claim) && !x.pushes?.length && R.isDue(x, now);
+    (!x.claim || x.claim === claim) && !x.pushes?.length && R.isDue(x, now) &&
+    (page === undefined || x.page === page) && (account === undefined || x.mac.account === account);
   if (doc?.items?.some(x => x.claim === claim && x.blocked)) return {job:null, review:true};
   if (!doc?.items?.some(matches)) return { job:null };
   const [{ list }, rows] = await Promise.all([youtubeWaiting(store, now, true), readUploads(store, monthsAround(now), true)]);
@@ -1289,7 +1290,7 @@ export async function macReport(store, now, b) {
   await R.updateReleases(store, releases => {
     saved = null;
     const x = releases.find(v => v.id === b.id && v.mac && v.claim === b.claim && v.mac.channelId === b.channelId);
-    if (!x || x.videoId && x.videoId !== b.videoId || x.blocked && x.blocked !== "private test" && b.state !== "review") return false;
+    if (!x || (b.videoId && releases.some(r => r.id !== x.id && r.videoId === b.videoId)) || x.videoId && x.videoId !== b.videoId || x.blocked && x.blocked !== "private test" && b.state !== "review") return false;
     if (b.state === "stats") {
       if (!x.videoId) return false;
       x.stats = { at:now };
