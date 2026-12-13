@@ -1,8 +1,10 @@
 # HQ status (update on every deploy)
 
-## 13 Dec 2026 · Prepared for review
+## 13 Dec 2026 · Creative suite
 
-This branch adds an optional Mac Shorts publisher, safer posting evidence, source availability, explicit feedback scope, caption rotation and app diagnostics. It retains existing ownership until an operator assigns a route. There is no Money section. Operational ad reporting remains separate. These changes have not been released.
+Content → Make now includes a timeline editor, the automated maker and a tools panel. Calendar starts on a week with a daily agenda. Phone capacity shows two planning slots per app without changing assignments. The Codex choice requires a current compatible Mac heartbeat. Confirmed edits go to Ready and stay unscheduled. Timing and style guidance is opt-in.
+
+The earlier publishing changes are on main. The Mac Shorts route remains opt-in for explicitly mapped accounts. The Money section has been removed.
 
 **11 Dec 2026 (PR #225, deployed on Luke's "deploy any fixes"): Instagram follows its TikTok; no stock-library tags.** Luke: "nothing went out on herselfjournal ijstagram today its supposed to be running the same videos as tiktok". A pace change (or Already warmed) re-planned only that account, and an Instagram post moved only when it fell before its TikTok, so when @herselfjournal went to 2 a day its Instagram twins stayed a week apart. Now `saveSettings` and `replanStale` re-plan the whole niche, TikTok first (`replanNiche`). `stripStock` cleans every caption HQ stores (worker answer, Luke's edit) and every caption handed to the phones. Done by hand the same day: this morning's video posted to @herselfjournal_ with Post now, and the 14 waiting captions with #storyblocks cleaned.
 

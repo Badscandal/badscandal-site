@@ -115,7 +115,7 @@ export async function chunk(store, name, i, bytes, given, now) {
   const h = sha(bytes);
   if (h !== String(given || "").toLowerCase()) fail("Piece " + n + " arrived damaged (its sha256 doesn't match). Send it again.", 400, "hash");
   /* the store takes an ArrayBuffer: exactly this piece's bytes */
-  await store.set(partKey(name, n), bytes.byteOffset === 0 && bytes.buffer.byteLength === bytes.length ? bytes.buffer : bytes.slice().buffer);
+  await store.set(partKey(name, n), bytes.byteOffset === 0 && bytes.buffer.byteLength === bytes.length ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
   const after = await mutate(store, recKey(name), null, (cur) => {
     if (!cur || cur.state !== "uploading" || cur.sha256 !== rec.sha256) return { skip: true, value: cur };
     cur.got = { ...(cur.got || {}), [n]: h };
@@ -226,8 +226,39 @@ async function ownRec(store, name) {
   return rec;
 }
 export async function chunkOwn(store, name, i, bytes, given, now) { await ownRec(store, name); return chunk(store, name, i, bytes, given, now); }
-export async function commitOwn(store, body, now) {
+/* Optional, per-category references. Only short technical summaries leave the
+   Library. No clip names, free text, people, links or source footage. */
+const CUTS = "worker/cut-references.json";
+function cleanCut(x) {
+  if (!x || !["9:16","1:1","4:5","16:9"].includes(x.ratio) ||
+    !["Natural","Cinema","Velvet","Steel","Mono"].includes(x.look) ||
+    !Number.isInteger(x.count) || x.count < 1 || x.count > 80 ||
+    !Number.isFinite(x.seconds) || x.seconds < 0.1 || x.seconds > 180 ||
+    !Number.isFinite(x.speed) || x.speed < .5 || x.speed > 3 ||
+    ![x.transitions,x.captions].every(v => Number.isInteger(v) && v >= 0 && v <= x.count) ||
+    typeof x.music !== "boolean") return null;
+  const {ratio,look,count,seconds,speed,transitions,captions,music} = x;
+  return {ratio,look,count,seconds,speed,transitions,captions,music};
+}
+export async function cutReferences(store) {
+  const saved = await store.get(CUTS, {type:"json"});
+  const out = {};
+  for (const {key} of OWN_KINDS) {
+    if (!Array.isArray(saved?.[key])) continue;
+    const refs = saved[key].slice(0,20).map(cleanCut).filter(Boolean);
+    if (!refs.length) continue;
+    const avg = fn => Math.round(100*refs.reduce((sum,x)=>sum+fn(x),0)/refs.length)/100;
+    const mode = k => refs.map(x=>x[k]).sort((a,b)=>refs.filter(x=>x[k]===b).length-refs.filter(x=>x[k]===a).length)[0];
+    out[key] = { samples:refs.length, ratio:mode("ratio"), look:mode("look"), secondsPerClip:avg(x=>x.seconds/x.count),
+      speed:avg(x=>x.speed), transitions:avg(x=>x.transitions/x.count), captions:avg(x=>x.captions/x.count), music:avg(x=>+x.music) };
+  }
+  return out;
+}
+export async function commitOwn(store, body, now, by) {
   const rec = await ownRec(store, body && body.name);
+  const reference = cleanCut(body.reference);
+  if (body.reference != null && (!reference || !by || rec.by !== by || rec.state !== "uploading"))
+    fail("A worker reference needs a new, valid edit from this login.");
   const out = await commit(store, { name: rec.name }, now);
   /* a camera-roll MOV keeps its own ending (commit names every file .mp4) */
   if (rec.type === "video/quicktime" && !out.already) {
@@ -235,6 +266,16 @@ export async function commitOwn(store, body, now) {
     if (done && done.fileName) out.fileName = done.fileName;
   }
   await signal(store, now).catch(() => {});
+  if (reference && !out.already) {
+    const key = rec.hers ? "stock-hers" : rec.group;
+    const saved = await mutate(store, CUTS, {}, (doc) => {
+      const prev = Array.isArray(doc[key]) ? doc[key] : [];
+      doc[key] = [{ ...reference, id: rec.name }, ...prev.filter(x => x.id !== rec.name)].slice(0,20);
+      return { value: true };
+    }).catch(() => false);
+    if (saved) out.referenceSaved = true;
+    else out.warning = "Reference unavailable";
+  }
   return { ...out, name: rec.name, group: rec.group };
 }
 /* GET posts/<name>/preview for an own upload: bytes start..end of the file itself, at most to the end of the piece

@@ -246,7 +246,7 @@
     if (ws) ws.hidden = on;
     var nav = $("farmNav"); if (nav) nav.hidden = !on;
     if (on) fitMode();
-    if (on) load(); else stopVideos();
+    if (on) load(); else { stopVideos(); if (window.HQCut) window.HQCut.close(); }
     navMark();
   }
   /* 7 Dec 2026 (bot uploads): which groups can't be reviewed yet (no YouTube channel) and which are short for tomorrow */
@@ -740,7 +740,7 @@
       m.title = (m.songs.filter(function (r) { return r.slug === m.song; })[0] || {}).title || "";
       var lookWord = m.look === MIX_KEY ? "Mix" : labelIn(m.looks, m.look);
       m.summary = [String(n), labelIn(m.vibes, m.vibe), lookWord, m.title].filter(Boolean).join(" · ");
-      return m;
+      return makerChoice(ov, mk, m);
     }
     /* Bad girl: Love You (the only song with Sexy today), English; Girl Power (BR): no song, Portuguese */
     if (group === "stock") {
@@ -781,6 +781,18 @@
     var mine = m.captions.filter(Boolean).length;
     var photoWord = m.photos.length < 2 || !m.photo ? "" : m.photo === MIX_KEY ? "Mix of photos" : Array.isArray(m.photo) ? "Rotating " + m.photo.length + " photos" : (m.photos.filter(function (p) { return p.id === m.photo; })[0] || {}).label;
     m.summary = [String(n), grp.label, m.hj ? "Her photos & videos" : "", m.title, photoWord, m.hj ? m.hj.word : "", mine ? mine + (mine === 1 ? " caption" : " captions") : ""].filter(Boolean).join(" · ");
+    return makerChoice(ov, mk, m);
+  }
+  function makerChoice(ov, mk, m) {
+    var look = m.group === "movie" && lookIn(ov,m.look);
+    m.codexStyle = m.group !== "movie" || !!(look && ["flow","lyric"].includes(look.editStyle));
+    m.codexReady = !!(ov.worker && ov.worker.online && ov.worker.codex && keyIn(ov.models, "codex"));
+    if (mk.model === "codex") {
+      m.model = "codex";
+      m.makerError = !m.codexReady ? "Codex is offline" : !m.codexStyle ? "Choose Flow or Song only for Codex" : "";
+      if (m.makerError && !m.missing) m.missing = m.makerError;
+      m.summary += " · Codex";
+    }
     return m;
   }
   /* A pick. A choice that no longer fits is cleared, and the section it was in says so (never a banner at the top). */
@@ -869,6 +881,26 @@
     if (why) return '<button type="button" class="' + cls + " off" + (said ? " said" : "") + '" aria-disabled="true" data-mkwhy="' + esc(name + ":" + key) + '"><b>' + esc(label) + '</b><small class="edwhy">' + esc(why) + "</small>" + (extra || "") + "</button>";
     return '<label class="' + cls + (on ? " on" : "") + '">' + radio(name, key, on) + "<b>" + esc(label) + "</b>" + (hint ? "<small>" + esc(hint) + "</small>" : "") + (extra || "") + "</label>";
   }
+  function creativeBar(ov) {
+    var w = ov.worker || {}, cap = w.capacity || {}, refs = ov.cutReferences || {};
+    var pool = [["romance","Romance"],["drama","Drama"],["badass","Bad ass"],["stock","Stock"]].map(function (x) {
+      return '<div><b>' + (Number.isInteger(cap[x[0]]) ? esc(cap[x[0]]) : "—") + '</b><small>' + x[1] + "</small></div>";
+    }).join("");
+    var sources = upKinds().filter(function (x) { return refs[x.key]; }).map(function (x) {
+      var r = refs[x.key];
+      return '<li><b>' + esc(x.label) + "</b><span>" + esc(r.samples) + (r.samples === 1 ? " cut" : " cuts") + " · " + esc(r.ratio) + " · " + esc(r.look) +
+        " · " + esc(r.secondsPerClip) + "s / shot · " + esc(r.speed) + "×</span></li>";
+    }).join("");
+    var badge = w.online && w.codex ? "Codex ready" : "Codex offline";
+    return '<div class="cs-shortcuts"><button type="button" data-fpost="ready">Ready library</button><button type="button" data-farea="sched">Calendar</button>' +
+      '<button type="button" data-cstoolbox aria-expanded="' + !!state.csToolbox + '">Studio tools <span aria-hidden="true">' + (state.csToolbox ? "−" : "+") + "</span></button></div>" +
+      '<section class="cs-toolbox"' + (state.csToolbox ? "" : " hidden") + '><h3>Mac mini <small>' + badge + (w.online && w.ae ? " · After Effects ready" : "") + '</small></h3>' +
+      '<p>Available sources' + (cap.at ? " · checked " + esc(ago(cap.at)) : " · waiting for a scan") + '</p><div class="cs-pool">' + pool + '</div>' +
+      '<p>Estimates account for recent use. Choosing a source still needs a shot check.</p>' +
+      '<h3>Worker references</h3>' + (sources ? '<ul>' + sources + "</ul>" : '<p>Tick the reference option when confirming a manual edit to share your editing choices.</p>') +
+      '<p>Workers use the last 20 confirmed examples per category. Review decisions are tracked separately.</p>' +
+      '<div class="cs-shortcuts"><button type="button" data-cslearning>Review results</button><button type="button" data-farea="phones">Phone slots</button></div></section>';
+  }
   function makeHtml(ov) {
     if (!ov) return '<p class="ednote">Loading…</p>';
     if (ov.error) return "";
@@ -883,6 +915,7 @@
     var h = '<form class="wscard edmake mk-' + scr + '" id="edMake" novalidate>';
     if (scr === "chooser") {
       h += '<h2 class="vh">Make edits</h2>';
+      if (window.HQCut) h += window.HQCut.launch() + creativeBar(ov) + '<div class="cs-divider">Make with a worker</div>';
       var last = readLast();
       if (last && last.summary) h += '<button type="button" class="edlast" data-mklast="1"><span aria-hidden="true">↺</span> Same as last: ' + esc(last.summary) + "</button>";
       /* each card opens its group's screen (a button: it goes somewhere, it isn't a setting); a grey one says why */
@@ -963,8 +996,14 @@
         h += step("hjfont", num++, "Font", hjFontHtml(ov, m), mk);
         h += step("hjcolor", num++, "Colour", hjColorHtml(ov, m), mk);
       }
-      if (ov.mode === "mac") h += step("model", num++, "Made by", seg("model", (ov.models || []).map(function (x) { return [x.key, x.label]; }), m.model) +
-        '<p class="ednote edsmall">Which AI on the Mac mini plans the edits. Half and half takes turns, so you can compare them in Review.</p>', mk);
+      if (ov.mode === "mac") {
+        var makers = (ov.models || []).filter(function (x) { return x.key !== "codex" || m.codexReady && m.codexStyle || m.model === "codex"; });
+        var learned = (ov.cutReferences || {})[m.hj ? "stock-hers" : m.group];
+        var help = m.makerError || (m.model === "codex" ? "Codex plans the cut. The Mac builds it and checks it before Review." :
+          "Half and half alternates Opus and Fable." + (!m.codexReady ? " Codex is offline." : !m.codexStyle ? " For Codex, pick Flow or Song only." : ""));
+        h += step("model", num++, "Made by", seg("model", makers.map(function (x) { return [x.key, x.label]; }), m.model) +
+          '<p class="ednote edsmall">' + esc(help) + "</p>" + (learned ? '<p class="cs-learn">' + esc(learned.samples) + (learned.samples === 1 ? " manual reference · " : " manual references · ") + esc(learned.secondsPerClip) + " s per clip · " + esc(learned.look) + "</p>" : ""), mk);
+      }
       if (m.group === "movie") h += step("lang", num++, "Language", '<label class="edlang"><span class="vh">Language</span><select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '"' + (l.key === m.lang ? " selected" : "") + ">" + esc(l.label) + "</option>"; }).join("") + "</select></label>", mk);
     }
     h += makeStops(ov);
@@ -2000,6 +2039,7 @@
          size and how it was made are behind Details */
       '<p class="edline">' + esc(it.title || songTitle(it.song) || "") + '</p><p class="dmeta">' + (it.hers ? '<span class="fmpill edhers">Her photos &amp; videos</span> ' : "") + "Ready " + esc(ago(it.readyAt)) + "</p>" +
       '<details class="fold eddet"><summary>Details</summary><p class="edsmall">' + (it.line ? esc(it.line) + " · " : "") + esc(it.fileName) + " · " + esc(mb(it.size)) + "</p></details>" +
+      (it.own && !sample() && window.HQCut ? '<button type="button" class="cs-copy" data-cut-open="' + id + '">Edit a copy</button>' : "") +
       '<div class="edfoot" data-pfoot="' + id + '">' + postActs(it) + '</div>' + delHtml(it) + '<p class="ferr" data-perr="' + id + '" hidden></p></article>';
   }
   /* A ready edit: the account group it is for (only groups that handle its style; picked for you when there is one), then
@@ -2223,17 +2263,73 @@
       } catch (e) { fin(""); }
     });
   }
-  function sendUpload() {
-    var u = state.up, file = state.upFile;
+  async function copyFromReady(it, progress, signal) {
+    if (!it || !it.own || !it.size || it.size > UP_MAX || !it.chunk || !it.sha256 || sample()) throw new Error("Open an uploaded video from Ready.");
+    var parts = [], type;
+    for (var start = 0; start < it.size; start += it.chunk) {
+      var end = Math.min(start+it.chunk,it.size)-1;
+      progress("Reading from Ready · " + Math.floor(100*start/it.size) + "%");
+      var r = await fetch(api("posts/" + encodeURIComponent(it.id) + "/preview"), {
+        credentials:"same-origin", signal:signal, headers:{Range:"bytes=" + start + "-" + end}
+      });
+      if (r.status !== 206 || r.headers.get("Content-Range") !== "bytes " + start + "-" + end + "/" + it.size) throw new Error("This video is no longer available in Ready.");
+      type = r.headers.get("Content-Type");
+      parts.push(await r.blob());
+    }
+    var file = new File(parts, (it.title || "Ready copy") + (type === "video/quicktime" ? ".mov" : ".mp4"), {type:type});
+    if (file.size !== it.size || await sha256(await file.arrayBuffer()) !== it.sha256) throw new Error("The copy did not match the original. Try again.");
+    return file;
+  }
+  async function openCut(id) {
+    if (!window.HQCut || !inFarm()) return;
+    var source = id && postItem(id);
+    if (id && (!source || !source.own)) return;
+    if (!sample() && window.HQ && window.HQ.getJSON) {
+      var r = await window.HQ.getJSON("/api/admin/session").catch(function () { return null; });
+      if (!inFarm()) return;
+      if (!r || r.s !== 200 || !r.j || !r.j.me) {
+        var launch = document.querySelector("[data-cut-open]");
+        if (launch) launch.insertAdjacentHTML("afterend",'<p class="edwarn" role="alert">Couldn’t open the editor. Check your HQ login and connection.</p>');
+        return;
+      }
+      window.HQ.me = r.j.me;
+    }
+    stopVideos();
+    window.HQCut.open({
+      source: source ? function (progress, signal) { return copyFromReady(source,progress,signal); } : null,
+      title: source ? (source.title || "Ready") + " · Copy" : "",
+      sample: sample(), user: (me() || {}).name || (sample() ? "Sample" : ""),
+      kinds: upKinds(), songs: (state.overview || {}).songs || [],
+      ready: function () { setArea("post", "ready"); },
+      upload: async function (file, metadata, progress) {
+        if (state.up && state.up.busy) throw new Error("Wait for the Library upload to finish.");
+        var upload = { ...metadata, file: file, progress: progress };
+        if (!await sendUpload(upload)) throw new Error(upload.err || "Couldn't upload.");
+        if (upload.receipt && upload.receipt.referenceSaved) {
+          asking["overview"] = null;
+          once("overview").then(function (res) {
+            if (res && res.s === 200 && res.j && state.overview) {
+              state.overview.cutReferences = res.j.cutReferences || {};
+              if (state.sub === "make") redrawMake();
+            }
+          }).catch(function () {});
+        }
+        return upload.receipt;
+      }
+    });
+  }
+  function sendUpload(cut) {
+    var u = cut || state.up, file = cut ? cut.file : state.upFile;
+    var say = cut ? cut.progress : upSay;
     if (!u || u.busy) return Promise.resolve(false);
-    var fail = function (t) { u.busy = false; u.err = t; u.text = ""; u.pc = null; upRedraw(); return false; };
+    var fail = function (t) { u.busy = false; u.err = t; u.text = ""; u.pc = null; if (!cut) upRedraw(); return false; };
     if (!file) return Promise.resolve(fail("Choose the video first."));
     if (!/^video\/(mp4|quicktime)$/.test(file.type || "") && !/\.(mp4|mov|m4v)$/i.test(file.name || "")) return Promise.resolve(fail("That isn't a video HQ can take: MP4 or MOV."));
     if (file.size > UP_MAX) return Promise.resolve(fail("That video is too big: up to 200 MB."));
     if (!u.kind || !upKinds().some(function (x) { return x.key === u.kind; })) return Promise.resolve(fail("Choose a category first: what is it?"));
     if (sample()) return Promise.resolve(fail("Sample: nothing is saved."));
     var type = file.type === "video/quicktime" || /\.mov$/i.test(file.name || "") ? "video/quicktime" : "video/mp4";
-    u.busy = true; u.err = ""; upSay("Reading the file…");
+    u.busy = true; u.err = ""; say("Reading the file…");
     return Promise.all([readBuf(file), grabPoster(file)]).then(function (got) {
       var buf = got[0], poster = got[1];
       return sha256(buf).then(function (whole) {
@@ -2246,17 +2342,17 @@
             while (i < n && have.indexOf(i) >= 0) i++;
             if (i >= n) return Promise.resolve();
             var k = i, piece = buf.slice(k * size, Math.min(buf.byteLength, (k + 1) * size));
-            upSay("Uploading… " + Math.round(k / n * 100) + "%", Math.round(k / n * 100));
+            say("Uploading… " + Math.round(k / n * 100) + "%", Math.round(k / n * 100));
             return sha256(piece).then(function (h) {
               return fetch(api("posts/upload/chunk?name=" + encodeURIComponent(name) + "&i=" + k), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "x-chunk-sha256": h }, body: piece });
             }).then(function (r) { if (!r.ok) return r.json().then(function (j) { throw new Error((j && j.error) || "A piece didn't arrive."); }, function () { throw new Error("A piece didn't arrive."); }); i = k + 1; return next(); });
           };
           return next().then(function () {
-            upSay("Checking it…", 100);
-            return post("posts/upload/commit", { name: name }).then(function (r2) {
+            say("Checking it…", 100);
+            return post("posts/upload/commit", cut && cut.reference ? { name: name, reference: cut.reference } : { name: name }).then(function (r2) {
               if (!(r2 && r2.s === 200 && r2.j && r2.j.ok)) throw new Error((r2 && r2.j && r2.j.error) || "Couldn't finish the upload.");
               var kindName = (upKinds().filter(function (x) { return x.key === u.kind; })[0] || {}).label || "";
-              state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; state.upFile = null; state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + ": tick its accounts and Schedule.";
+              state.bank = UP_GROUP[u.kind] || u.kind; if (cut) cut.receipt = r2.j; else { state.up = null; state.upFile = null; } state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + ": tick its accounts and Schedule.";
               asking["posts"] = null; loadPosts(); upRedraw();
               return true;
             });
@@ -3108,9 +3204,26 @@
       farmPatch();
     }, function () { if (stale(t0, id)) return; state.faccData = { error: "No connection. Try again in a moment." }; farmPatch(); });
   }
+  document.addEventListener("toggle", function (ev) {
+    var t = ev.target;
+    if (t && t.isConnected && t.hasAttribute && t.hasAttribute("data-csevent")) {
+      var open = state.csOpen || (state.csOpen = Object.create(null));
+      open[t.getAttribute("data-csevent")] = t.open;
+    }
+  }, true);
   function farmPatch() {
     var m = $("fmFarmBody");
-    if (m && (state.sub === "farm" || state.sub === "sched" || state.sub === "phones")) m.innerHTML = farmBodyHtml();
+    if (m && (state.sub === "farm" || state.sub === "sched" || state.sub === "phones")) {
+      var active = document.activeElement, keep;
+      if (state.sub === "sched" && active && active.closest && active.closest(".cs-calendar")) {
+        keep = ["data-csday","data-csplat","data-cstools","data-csneeds","data-fmsnav","data-fmsview","data-fmsfilter","data-fsacc","data-csdate"].find(function(k) { return active.hasAttribute(k); });
+      }
+      m.innerHTML = farmBodyHtml();
+      if (keep && m.querySelector) {
+        var same = m.querySelector("[" + keep + "]" + (active.getAttribute(keep) ? "[" + keep + '="' + CSS.escape(active.getAttribute(keep)) + '"]' : ""));
+        if (same) same.focus({ preventScroll:true });
+      }
+    }
     /* Accounts v2: what needs you is counted on Home (it was a number on Phones) */
     var hd = $("fmAccHead"); if (hd && state.sub === "farm") hd.textContent = accHead();
     navBadges();
@@ -4065,26 +4178,45 @@
     }).join("") + "</div>";
   }
   function calNav(label) {
-    return '<div class="fmcalnav"><button type="button" class="copybtn" data-fmsnav="-1" aria-label="Earlier">‹</button><button type="button" class="copybtn" data-fmsnav="0">Today</button><button type="button" class="copybtn" data-fmsnav="1" aria-label="Later">›</button><b>' + esc(label) + "</b></div>";
+    return '<div class="cs-nav"><b>' + esc(label) + '</b><button type="button" data-fmsnav="-1" aria-label="Earlier">‹</button><button type="button" data-fmsnav="0">Today</button><button type="button" data-fmsnav="1" aria-label="Later">›</button></div>';
   }
-  function calItem(r) {
-    return '<button type="button" class="fmcit g-' + esc(FS_GRP[r.status] || "scheduled") + '" data-fmsday="' + esc(rowDay(r)) + '"><i></i><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> " + esc(FK_WORD[r.kind] || r.kind) + "<small>" + esc(fAcc(r.account)) + "</small></button>";
+  function calPlatform(r) { return r.kind === "youtube" ? "youtube" : platOf(r); }
+  function calAgenda(rows, d, single) {
+    var its = shownRows(rows).filter(function (r) { return rowDay(r) === d; });
+    var done = (!state.fsPlatform || state.fsPlatform === "youtube") && (!state.fsAcc || /^youtube:/.test(state.fsAcc)) ? ytDoneHtml(d, state.fsAcc) : "";
+    var next = its.find(function (r) { return r.at >= Date.now() && r.status === "scheduled" && r.kind !== "youtube"; });
+    var n = its.filter(function (r) { return /^(post|story|youtube)$/.test(r.kind); }).length;
+    return '<div class="cs-head"><strong>' + (single ? "Agenda" : esc(dayWord(d))) + '</strong><span>' + n + (n === 1 ? " post" : " posts") + (its.length > n ? " · " + (its.length - n) + (its.length - n === 1 ? " task" : " tasks") : "") + '</span></div>' +
+      (its.length ? '<div class="cs-agenda">' + its.map(function (r) {
+        var g = FS_GRP[r.status] || "scheduled", p = calPlatform(r), y = r.yt || {}, mac = y.by === "Mac Mini", follow = p === "youtube" && r.status === "scheduled";
+        var title = p === "youtube" ? ytLabel(r) : r.label || r.title || r.caption || FK_WORD[r.kind] || r.kind;
+        var word = follow ? (y.review ? "Review required" : mac ? "After TikTok" : "After both posts") : rowWord(r);
+        var id = r.id || [r.account, r.at, r.kind].join("-");
+        var open = (state.csOpen || {})[id] || !!r.id && [state.fArm,state.fEdit,state.fOpt,state.fMove].indexOf(r.id) >= 0;
+        return '<details class="cs-event pl-' + esc(p) + '" data-csevent="' + esc(id) + '"' + (open ? " open" : "") + '><summary>' +
+          '<time>' + (follow ? "Then" : r.at ? esc(fTime(r.at)) : "—") + (r === next ? "<small>Next</small>" : "") + '</time><i></i>' +
+          '<span><b>' + esc(title) + '</b><small><em>' + esc(p === "youtube" ? "YouTube" : PL_WORD[p] || p) + '</em> · ' + esc(String(fAcc(r.account)).replace(/ \([^)]*\)$/, "")) + "</small></span>" +
+          '<strong class="cs-status g-' + (y.review ? "failed" : g) + '">' + esc(word) + '</strong></summary><ol class="fmsched">' + schedRowHtml(r, false) + "</ol></details>";
+      }).join("") + "</div>" : '<p class="cs-empty">No items for this day' + (state.fsPlatform || state.fsAcc || Object.values(state.fsHide || {}).some(Boolean) ? " with these filters" : "") + ".</p>") + done;
   }
-  function dayViewHtml(rows, d) {
-    var its = shownRows(rows).filter(function (r) { return rowDay(r) === d; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
-    var done = ytDoneHtml(d, state.fsAcc && /^youtube:/.test(state.fsAcc) ? state.fsAcc : "");
-    return calNav(dayWord(d)) + (its.length ? '<ol class="fmsched">' + its.map(function (r) { return schedRowHtml(r, false); }).join("") + "</ol>" : done ? "" : '<p class="dmeta">Nothing on this day.</p>') + done;
-  }
-  function dayNoted(d) { return ytNotes().some(function (n) { return n.day === d; }); }
+  function dayViewHtml(rows, d) { return calNav(dayWord(d) + " " + d.slice(0, 4)) + calAgenda(rows, d, true); }
+  function dayNoted(d) { return (!state.fsPlatform || state.fsPlatform === "youtube") && ytNotes().some(function (n) { return n.day === d && (!state.fsAcc || n.account === state.fsAcc); }); }
   function weekHtml(rows, d) {
-    var s = weekStart(d || fDay(Date.now())), today = fDay(Date.now()), h = calNav(dayWord(s) + " – " + dayWord(dayShift(s, 6))) + '<div class="fmweek">';
+    var s = weekStart(d), today = fDay(Date.now()), end = dayShift(s, 6);
+    var label = (+s.slice(8)) + (s.slice(0,7) === end.slice(0,7) ? "" : " " + MONTHS[+s.slice(5,7)-1]) + " – " + dayWord(end).slice(4) + " " + end.slice(0,4);
+    var h = calNav(label) + '<div class="cs-week" role="group" aria-label="Week starting ' + s + '">', notes = "";
     var vis = shownRows(rows);
     for (var i = 0; i < 7; i++) {
-      var dd = dayShift(s, i), its = vis.filter(function (r) { return rowDay(r) === dd; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
-      h += '<div class="fmwday' + (dd === today ? " fmtoday" : "") + '"><h3><button type="button" class="fm-text" data-fmsday="' + dd + '">' + esc(dayWord(dd)) + "</button></h3>" + (its.length ? its.map(calItem).join("") : '<p class="dmeta">—</p>') +
-        (dayNoted(dd) ? '<button type="button" class="fm-text fmnoted" data-fmsday="' + dd + '">Laura\'s notes ›</button>' : "") + "</div>";
+      var dd = dayShift(s, i), its = vis.filter(function (r) { return rowDay(r) === dd; });
+      var groups = FS_GROUPS.map(function (g) {
+        var n = its.filter(function (r) { return (FS_GRP[r.status] || "scheduled") === g[0]; }).length;
+        return n ? '<i class="fmcit g-' + g[0] + '" style="flex:' + n + '" title="' + n + " " + g[1] + '"></i>' : "";
+      }).join("");
+      h += '<button type="button" data-csday="' + dd + '" aria-pressed="' + (dd === d) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd)) + ", " + its.length + ' items">' +
+        '<span>' + DAYS[(i+1)%7] + '</span><b>' + Number(dd.slice(8)) + '</b><small>' + its.length + '<span>' + (its.length === 1 ? " item" : " items") + '</span></small><em>' + groups + "</em></button>";
+      if (dayNoted(dd)) notes += '<span>' + esc(dayWord(dd)) + ' · <button type="button" class="fm-text fmnoted" data-fmsday="' + dd + '">Laura\'s notes ›</button></span>';
     }
-    return h + "</div>";
+    return h + "</div>" + calAgenda(rows, d) + (notes ? '<div class="cs-notes">' + notes + "</div>" : "");
   }
   function monthHtml(rows, d) {
     var first = (d || fDay(Date.now())).slice(0, 8) + "01", s = weekStart(first), today = fDay(Date.now()), month = first.slice(0, 7), vis = shownRows(rows);
@@ -4096,18 +4228,36 @@
       var its = vis.filter(function (r) { return rowDay(r) === dd; });
       var grp = {}; its.forEach(function (r) { var g = FS_GRP[r.status] || "scheduled"; grp[g] = (grp[g] || 0) + 1; });
       h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + '" data-fmsday="' + dd + '" aria-label="' + esc(dayWord(dd) + ": " + its.length + (its.length === 1 ? " item" : " items")) + '"><b>' + Number(dd.slice(8)) + "</b>" + (dayNoted(dd) ? '<small class="fmmnote" aria-hidden="true">✎</small>' : "") +
-        '<span class="fmmdots">' + FS_GROUPS.filter(function (g) { return grp[g[0]]; }).map(function (g) { return '<i class="g-' + g[0] + '">' + (grp[g[0]] > 1 ? grp[g[0]] : "") + "</i>"; }).join("") + "</span></button>";
+        '<small class="cs-total">' + (its.length || "") + (its.length ? "<span>" + (its.length === 1 ? " item" : " items") + "</span>" : "") + '</small><span class="fmmdots">' + FS_GROUPS.filter(function (g) { return grp[g[0]]; }).map(function (g) { return '<i class="g-' + g[0] + '">' + (grp[g[0]] > 1 ? grp[g[0]] : "") + "</i>"; }).join("") + "</span></button>";
     }
     return h + "</div>";
   }
   var SV = [["list", "List"], ["day", "Day"], ["week", "Week"], ["month", "Month"]];
   function schedHtml(f) {
-    var view = state.fsView || "list", accs = (f.accounts || []).concat(ytAccs()), fa = accs.some(function (a) { return a.id === state.fsAcc; }) ? state.fsAcc : "";
+    var view = state.fsView || "week", accs = (f.accounts || []).concat(ytAccs()), fa = accs.some(function (a) { return a.id === state.fsAcc; }) ? state.fsAcc : "";
     var rows = (f.schedule || []).concat(ytRows()).filter(function (r) { return !fa || r.account === fa; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); }), d = state.fsDay || fDay(Date.now());
     var pickAcc = accs.length > 1 ? '<label class="fmsacc">Account <select data-fsacc="1"><option value="">All accounts</option>' + accs.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === fa ? " selected" : "") + ">" + esc(a.label) + "</option>"; }).join("") + "</select></label>" : "";
+    if (!fa) state.fsAcc = "";
+    if (state.fsPlatform) rows = rows.filter(function (r) { return calPlatform(r) === state.fsPlatform; });
     var body = view === "day" ? dayViewHtml(rows, d) : view === "week" ? weekHtml(rows, d) : view === "month" ? monthHtml(rows, d) : scheduleListHtml(rows, false);
-    return farmLight(f) + needsHtml(f) + farmMsgHtml() + '<div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
-      pickAcc + (view === "list" ? "" : filterHtml()) + body;
+    var n = (f.needs || []).length, filters = (fa ? 1 : 0) + (view === "list" ? 0 : Object.values(state.fsHide || {}).filter(Boolean).length);
+    return farmMsgHtml() + '<section class="cs-calendar">' +
+      '<div class="cs-tools"><div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+      '<button class="cs-filter" type="button" data-cstools aria-expanded="' + !!state.csTools + '"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h5m4 0h7M2 14h10m4 0h2"/><circle cx="9" cy="6" r="2"/><circle cx="14" cy="14" r="2"/></svg>Filters' + (filters ? " · " + filters : "") + "</button></div>" +
+      '<div class="cs-options"' + (state.csTools ? "" : " hidden") + '>' + pickAcc + (view === "list" ? "" : filterHtml() + '<label>Go to date <input type="date" data-csdate value="' + d + '"></label>') + '<button type="button" data-csreset>Reset</button></div>' +
+      '<div class="cs-channels">' + [["","All"],["tiktok","TikTok"],["instagram","Instagram"],["youtube","YouTube"]].map(function (x) { return '<button type="button" class="pl-' + x[0] + '" data-csplat="' + x[0] + '" aria-pressed="' + ((state.fsPlatform || "") === x[0]) + '">' + (x[0] ? "<i></i>" : "") + x[1] + "</button>"; }).join("") + '</div>' +
+      '<div class="cs-info"><span class="' + (f.online ? "cs-on" : "cs-off") + '">' + (f.online ? "Farm on" : "Farm offline") + "</span> · " + esc(fz().replace("_"," ")) + (n ? '<button type="button" data-csneeds aria-expanded="' + !!state.csNeeds + '">' + n + (n === 1 ? " needs attention ›</button>" : " need attention ›</button>") : "") + "</div>" +
+      (state.csNeeds ? needsHtml(f) : "") + body +
+      '<div class="cs-foot">' + (view === "week" ? '<button type="button" data-fmstab="posted">Done</button>' : "") + '<button type="button" data-fpost="ready">Ready library</button><button type="button" data-farea="make">Make an edit</button></div>' + farmLight(f) + "</section>";
+  }
+  function phoneSlots(p, f) {
+    var ids = new Set((p.accounts || []).concat((f.accounts || []).filter(function (a) { return p.udid && a.phone === p.udid; }).map(function (a) { return a.id; })));
+    return ["tiktok", "instagram"].map(function (pl) { return Array.from(ids).filter(function (id) { return String(id).split(":")[0] === pl; }).length; });
+  }
+  function slotHtml(p, f) {
+    return '<div class="cs-slots">' + phoneSlots(p, f).map(function (n, i) {
+      return '<div class="pl-' + (i ? "instagram" : "tiktok") + '"><b>' + (i ? "Instagram" : "TikTok") + '</b><span>' + n + ' / 2</span><em><i class="' + (n ? "used" : "") + '"></i><i class="' + (n >= 2 ? "used" : "") + '"></i></em><small>' + (n > 2 ? "Over target" : n === 2 ? "Full" : (2-n) + " open") + "</small></div>";
+    }).join("") + "</div>";
   }
   /* 10 Dec 2026 (Luke: "in the phones section make each phone clearer"): one card per phone, read top to bottom:
      which phone (its colour and a tidy name), what it is doing right now, each account on it (its app, where it is in
@@ -4147,6 +4297,7 @@
       '<span class="fmpill ' + state3[1] + '">' + state3[0] + "</span></header>" +
       (p.wifi ? '<p class="ednote edwarn">On Wi-Fi: the farm wants mobile data only. Turn Wi-Fi off on this phone.</p>' : "") +
       '<p class="fmphnow"><span>Now</span>' + esc(now) + "</p>";
+    h += slotHtml(p, f);
     h += accs.length ? '<ul class="fmphaccs">' + accs.map(function (a) {
       var st = phoneAccStage(a.status ? a : null), pl = String(a.id).split(":")[0];
       return '<li><button type="button" class="fmphacc" data-fmacc="' + esc(a.id) + '"><span class="fmphpl pl-' + esc(pl) + '">' + esc(AV_WORD[pl] || pl) + "</span><b>@" + esc(a.handle || String(a.id).split(":")[1]) + "</b>" +
@@ -4191,7 +4342,8 @@
   function busyAccount(item, f) { var r = (f.schedule || []).filter(function (x) { return x.id === item; })[0]; return r ? fAcc(r.account) : ""; }
   function phonesListHtml(f) {
     var ph = (f.phones || []).slice().sort(function (a, b) { return phoneName(a.name).localeCompare(phoneName(b.name)); });
-    return farmLight(f) + (ph.length ? ph.map(function (p) { return phoneCard(p, f); }).join("") : '<section class="wscard fmph"><h2 class="t-lbl">iPhone farm</h2><p>No phone has checked in yet. The first, an iPhone 12, is being set up on the Mac mini.</p></section>');
+    var free = ph.reduce(function (a, p) { return phoneSlots(p, f).map(function (n, i) { return a[i] + Math.max(0, 2-n); }); }, [0,0]);
+    return farmLight(f) + (ph.length ? '<div class="cs-fleet"><strong>' + ph.length + (ph.length === 1 ? " iPhone" : " iPhones") + '</strong> · Open slots <b>' + free[0] + ' TikTok</b> <b>' + free[1] + ' Instagram</b><small>Planning for two accounts per app on each phone. Includes offline phones.</small></div>' + ph.map(function (p) { return phoneCard(p, f); }).join("") : '<section class="wscard fmph"><h2 class="t-lbl">iPhone farm</h2><p>No phone has checked in yet. The first, an iPhone 12, is being set up on the Mac mini.</p></section>');
   }
   function farmBodyHtml() {
     var f = state.farm;
@@ -4362,23 +4514,33 @@
   }
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmnow],[data-fmnowyes],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmauto]," +
-      "[data-fmpanel],[data-fmtrack],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
+      "[data-cstools],[data-csneeds],[data-csday],[data-csreset],[data-csplat],[data-fmpanel],[data-fmtrack],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
     if (t.hasAttribute("data-fmacc")) { state.fview = ""; state.rp = null; state.af = null; state.facc = g("data-fmacc"); state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acTab = "overview"; state.acRm = ""; state.acSet = null; state.addAcc = null; state.fErr = null; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
     if (t.hasAttribute("data-fmaccback")) { state.rp = null; state.af = null; state.facc = ""; state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acRm = ""; state.acSet = null; farmPatch(); return; }
-    if (t.hasAttribute("data-fmstab")) { state.fsTab = g("data-fmstab"); farmPatch(); return; }
+    if (t.hasAttribute("data-cstools")) { state.csTools = !state.csTools; farmPatch(); return; }
+    if (t.hasAttribute("data-csneeds")) { state.csNeeds = !state.csNeeds; farmPatch(); return; }
+    if (t.hasAttribute("data-csday")) { state.fsDay = g("data-csday"); farmPatch(); return; }
+    if (t.hasAttribute("data-csreset")) { state.fsHide = {}; state.fsPlatform = state.fsAcc = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-csplat")) { state.fsPlatform = g("data-csplat"); if (state.fsPlatform && state.fsAcc && !state.fsAcc.startsWith(state.fsPlatform + ":")) state.fsAcc = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-fmstab")) { state.fsView = "list"; state.fsTab = g("data-fmstab"); farmPatch(); return; }
     if (t.hasAttribute("data-fmsview")) { state.fsView = g("data-fmsview"); farmPatch(); return; }
     /* the calendar: filter, earlier / today / later, a day opens its Day view */
     if (t.hasAttribute("data-fmsfilter")) { var hide = state.fsHide || (state.fsHide = {}); hide[g("data-fmsfilter")] = !hide[g("data-fmsfilter")]; farmPatch(); return; }
     if (t.hasAttribute("data-fmsnav")) {
-      var st0 = Number(g("data-fmsnav")), v0 = state.fsView || "day", d0 = state.fsDay || fDay(Date.now());
+      var st0 = Number(g("data-fmsnav")), v0 = state.fsView || "week", d0 = state.fsDay || fDay(Date.now());
       if (!st0) state.fsDay = fDay(Date.now());
       else if (v0 === "month") { var md = new Date(d0.slice(0, 8) + "01T12:00:00Z"); md.setUTCMonth(md.getUTCMonth() + st0); state.fsDay = md.toISOString().slice(0, 10); }
       else state.fsDay = dayShift(d0, st0 * (v0 === "week" ? 7 : 1));
       farmPatch(); return;
     }
-    if (t.hasAttribute("data-fmsday")) { state.fsDay = g("data-fmsday"); state.fsView = "day"; farmPatch(); return; }
+    if (t.hasAttribute("data-fmsday")) {
+      state.fsDay = g("data-fmsday"); state.fsView = "day"; farmPatch();
+      var day = document.querySelector(".cs-calendar .cs-nav");
+      if (day) { day.tabIndex = -1; day.focus({preventScroll:true}); day.scrollIntoView({block:"nearest"}); }
+      return;
+    }
     if (t.hasAttribute("data-fmvr")) { state.fvRange = g("data-fmvr"); farmPatch(); return; }
     if (t.hasAttribute("data-fmcancel")) { state.fArm = g("data-fmcancel"); state.fMove = ""; state.fOpt = ""; state.fRm = null; farmPatch(); return; }
     if (t.hasAttribute("data-fmcancelno")) { state.fArm = ""; state.fNow = ""; farmPatch(); return; }
@@ -5325,7 +5487,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-cut-open],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-gocancel],[data-gokeep],[data-gothen],[data-pdel],[data-pdelyes],[data-pdelno],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
       "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx]");
     if (!t) return;
@@ -5337,6 +5499,13 @@
     if (t.hasAttribute("data-fpost") && t.closest("#editsBody")) { state.post = t.getAttribute("data-fpost"); state.readyMsg = ""; tap(); setArea("post", state.post); return; }
     if (t.hasAttribute("data-fmlogout") && t.closest("#farmNav")) { var lo0 = $("logout"); if (lo0) lo0.click(); return; }
     if (!t.closest("#editsBody")) return;
+    if (t.hasAttribute("data-cstoolbox")) {
+      state.csToolbox = !state.csToolbox; t.setAttribute("aria-expanded",state.csToolbox);
+      t.querySelector("span").textContent = state.csToolbox ? "−" : "+";
+      t.parentElement.nextElementSibling.hidden = !state.csToolbox; return;
+    }
+    if (t.hasAttribute("data-cslearning")) { setArea("review","","fmLearn"); return; }
+    if (t.hasAttribute("data-cut-open")) { openCut(t.getAttribute("data-cut-open")); return; }
     /* an old tab name inside a card ("Set up", "Make a style first"): its new place */
     if (t.hasAttribute("data-esub")) { setArea(t.getAttribute("data-esub")); return; }
     if (t.hasAttribute("data-etap")) { toggleSound(t.getAttribute("data-etap")); return; }
@@ -5596,7 +5765,7 @@
     /* the button said what's missing: it opens that section instead of sending */
     if (m.missing) {
       /* 7 Dec 2026 (Make rework): the step still to answer */
-      var key = !m.group ? "group" : m.group === "movie" ? (!m.vibe ? "vibe" : !m.look ? "look" : "song") : m.group === "lines" ? "photo" : m.group === "stock" && m.hj && m.song ? "hjwhich" : "song";
+      var key = m.makerError && m.missing === m.makerError ? "model" : !m.group ? "group" : m.group === "movie" ? (!m.vibe ? "vibe" : !m.look ? "look" : "song") : m.group === "lines" ? "photo" : m.group === "stock" && m.hj && m.song ? "hjwhich" : "song";
       state.mkMsg = null; redrawMake();
       var el = document.querySelector('#edMake [data-mksec="' + key + '"]');
       if (el && el.scrollIntoView) el.scrollIntoView({ block: "center" });
@@ -5850,7 +6019,8 @@
   document.addEventListener("change", function (ev) {
     var t = ev.target, f = state.addAcc;
     if (!t || !t.hasAttribute || !inFarm()) return;
-    if (t.hasAttribute("data-fsacc")) { state.fsAcc = t.value; farmPatch(); return; }
+    if (t.hasAttribute("data-csdate") && /^\d{4}-\d\d-\d\d$/.test(t.value)) { state.fsDay = t.value; if (state.fsView === "month") state.fsView = "day"; farmPatch(); return; }
+    if (t.hasAttribute("data-fsacc")) { if (t.value) state.fsPlatform = ""; state.fsAcc = t.value; farmPatch(); return; }
     if (t.hasAttribute("data-actacc")) { state.actAcc = t.value; farmPatch(); return; }
     /* Accounts v3: an account's health, set by hand on its page (the desk's update_account, or add_account the first time) */
     if (t.hasAttribute("data-achealth")) {

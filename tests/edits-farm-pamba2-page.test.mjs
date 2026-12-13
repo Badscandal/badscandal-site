@@ -190,3 +190,27 @@ test("phone layout: 44 px targets and a phone rule for HQ › Accounts", () => {
   assert.match(block, /\.fmchipx\{min-width:44px;min-height:44px\}/);
   for (const m of block.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)) assert.ok(Number(m[1]) >= 13, "nothing under 13 px: " + m[0]);
 });
+
+test("Seven-day schedule keeps platform filters in the agenda and distinguishes phone slots from Studio channels",()=>{
+  const H=edits(),st=H.state();
+  const accounts=["tiktok:a","tiktok:b","instagram:a","instagram:b","youtube:a"].map(id=>({id,label:id,handle:id.split(":")[1],phone:"one",status:"posting"}));
+  const day="2026-12-13", at=Date.parse(day+"T08:15:00Z");
+  const f=st.farm={accounts,online:true,timezone:"Europe/Dublin",schedule:accounts.slice(0,4).map((a,i)=>({
+    id:"q"+i,kind:"post",at:at+i*60000,day,status:"scheduled",account:a.id,label:"Clip "+i
+  })),phones:[{udid:"one",name:"One",online:true,accounts:["tiktok:a","tiktok:a","instagram:b"]},
+    {udid:"two",name:"Two",accounts:[],online:false}]};
+  st.fsDay=day;
+  const full=H.schedHtml(f);
+  assert.match(full,/data-csday="2026-12-07"/);
+  assert.match(full,/data-csday="2026-12-13" aria-pressed="true"/);
+  assert.equal((full.match(/data-csevent=/g)||[]).length,4);
+  st.fsPlatform="instagram";
+  const ig=H.schedHtml(f);
+  assert.match(ig,/Clip 2/);assert.doesNotMatch(ig,/Clip 0/);
+  st.fsHide={scheduled:true};
+  assert.doesNotMatch(H.schedHtml(f),/data-csevent=/);
+  const html=H.phonesListHtml(f);
+  assert.match(html,/Open slots <b>2 TikTok<\/b> <b>2 Instagram/);
+  assert.equal((html.match(/<small>Full<\/small>/g)||[]).length,2);
+  assert.deepEqual(f.phones[0].accounts,["tiktok:a","tiktok:a","instagram:b"]);
+});

@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 13 Dec 2026 · Creative suite
+
+Use Content → Make for local editing. Save draft keeps one project in that browser for the signed-in user. Render and check an MP4 before confirming to Ready. Edit a copy is available on eligible original uploads. Review, scheduling and publishing are separate. A confirmed optional reference stores numeric and preset choices only, capped at twenty per category. Workers receive a summary when claiming future edits.
+
+Only compatible online Mac workers advertise Codex for Flow, Song only and Female Power. Existing maker defaults and independent checks remain. Keep old Macs on the original choices until updated. Calendar and the two-per-app phone plan only change how bookings and assignments are displayed.
+
 ## 13 Dec 2026 · Publishing and review branch
 
 The Mac Shorts route is opt-in. Only newly collected edits for explicitly mapped accounts with matching channel access can enter the queue. A phone report for TikTok can make a mapped Short eligible before Instagram. Existing publishing windows, spacing and caps still apply. The original uploader keeps other channels. Keep one owner per release. A private trial stays in review and never sets a public receipt.

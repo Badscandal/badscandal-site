@@ -432,7 +432,7 @@ export const NOTE_MIN = 5;
 export const NOTE_NEEDED = "Say why you're rejecting it: which moment, what's wrong. A few words at least.";
 /* 2 Dec 2026: who makes the edits on the Mac mini. "half" = they take turns, slot 0 Opus 5. The exact model id
    lives only on the Mac (its models.json), never here. */
-export const MODELS = [{ key: "opus5", label: "Opus 5" }, { key: "fable5", label: "Fable 5" }, { key: "half", label: "Half and half" }];
+export const MODELS = [{ key: "opus5", label: "Opus 5" }, { key: "fable5", label: "Fable 5" }, { key: "half", label: "Half and half" }, { key: "codex", label: "Codex" }];
 const MODEL_KEYS = MODELS.map((m) => m.key);
 export const DEFAULT_MODEL = "opus5";
 const modelLabel = (k) => (MODELS.find((m) => m.key === k) || { label: "" }).label;
@@ -478,8 +478,15 @@ export function macMinutes(n) { return Math.max(30, Math.ceil(Math.max(0, Number
    opts.workerStyles (3 Dec 2026): the edit styles the Mac mini said it can make (worker/beat.json `styles`).
    Two bodies (mac-worker/MAKE-OVERHAUL.md section 3): the new page sends mood, genre and editStyle; an old page (still
    cached) sends song, styles, tone and footage and is read as before, except that its tone must fit the song. */
+function checkMaker(b, opts) {
+  if (b.model !== "codex") return;
+  if (opts.codex !== true) fail("Codex is offline. Wait for the Mac or choose another maker.");
+  if (!["flow","lyric","journal","badgirl","girlpower"].includes(b.editStyle) || b.look === MIX)
+    fail("Codex needs Flow, Song only or a Female power style. Choose a single supported look.");
+}
 export function validateJob(body, songs, opts = {}) {
   const b = body && typeof body === "object" ? body : {};
+  checkMaker(b, opts);
   /* 6 Dec 2026: Girl Power (BR) has no song and no mood: its own short path */
   /* 11 Dec 2026: Herself Journal's own fields are refused anywhere else */
   if (b.editStyle !== "journal") { const f = HJ_FIELDS.find((k) => has(b[k])); if (f) fail((f === "captionY" ? "Caption position" : f === "media" ? "Photos or videos" : f === "font" ? "Font" : "Colour") + " is for Female power (English) on her photos and videos only."); }
@@ -541,6 +548,7 @@ export function validateJob(body, songs, opts = {}) {
    one makes none. Any other body is one job, as before. -> { jobs: [job, ...] } */
 export function validateJobs(body, songs, opts = {}) {
   const b = body && typeof body === "object" ? body : {};
+  checkMaker(b, opts);
   if (b.look !== MIX) return { jobs: [validateJob(b, songs, opts).job] };
   if (!has(b.vibe)) fail("Mix is for Movie edits: pick a vibe.");
   if (!vibeOf(b.vibe)) fail("Vibe: " + orList(VIBES.map((v) => v.label)) + ".");
@@ -1026,6 +1034,7 @@ function cleanBeat(b, worker, now) {
     capacity: b.capacity && Number.isFinite(b.capacity.at) && b.capacity.at <= now && now-b.capacity.at < 3600000 ?
       Object.fromEntries(["romance","drama","badass","stock","at"].map(k => [k,int(b.capacity[k],0,k==="at" ? now : 10000)])) : null,
     diskGiB: int(b.diskGiB, 0, 100000), reserveGiB: int(b.reserveGiB, 0, 100000),
+    ...(b.codex === true ? {codex:true} : {}),
     name: worker, at: now, v: int(b.v, 0, 999), free: b.free === true,
     job: typeof b.job === "string" && JOB_ID_RE.test(b.job) ? b.job : "", done: int(b.done, 0, MAX_EDITS) || 0, total: int(b.total, 0, MAX_EDITS) || 0,
     note: cleanLine(b.note), ae: b.ae === true, stream: b.stream === true, lanes: int(b.lanes, 1, 3),
@@ -1104,12 +1113,24 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
     });
     if (!id) break;
     let mine = null;
+    let incompatible = false;
     const won = await mutate(store, "jobs/" + id + ".json", null, (j) => {
+      if (j?.model === "codex" && !beat.codex && j.state === "waiting") { incompatible = true; return {skip:true,value:null}; }
       if (j && j.worker === worker && (j.state === "claimed" || j.state === "rendering")) { mine = j; return { skip: true, value: null }; }
       if (!j || j.state !== "waiting" || j.for !== "mac") return { skip: true, value: null };
       Object.assign(j, { state: "claimed", worker, claimedAt: iso, beatAt: iso, attempts: (Number.isInteger(j.attempts) ? j.attempts : 0) + 1, updatedAt: iso });
       return { value: j };
     });
+    if (incompatible) {
+      await mutate(store, QUEUE, null, (d) => {
+        const x = normQueue(d);
+        if (x.owners[id] !== worker) return {skip:true};
+        unheld(x,id);
+        if (!x.waiting.includes(id)) x.waiting.push(id);
+        return {replace:x};
+      });
+      break;
+    }
     if (won) { job = won; break; }
     if (mine) { job = mine; resume = true; break; } /* the same worker won it a moment ago in another call */
     /* not claimable: missing, finished, not for the Mac, or (an old queue) someone else's: held says who has it */
@@ -1128,7 +1149,7 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
     if (stopping(j)) { if (j.worker === worker) cancel.push(id); break; }
   }
   const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
-  return { ok: true, mode, job: forWorker(job), resume, cancel, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now, gpPreviews };
+  return { ok: true, mode, job: job?.model === "codex" && !beat.codex ? null : forWorker(job), resume, cancel, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now, gpPreviews };
 }
 /* 8 Dec 2026: which photos HQ holds a preview for, as the Mac lists them now: each photo whose sig matches the index
    (worker/gp-previews.json {id: sig}) gets big = that sig (the page's cue to read GET gp-previews). One small read,
@@ -1300,6 +1321,7 @@ export function workerView(beat, wake, now) {
   return {
     ...(beat.capacity && now-beat.capacity.at < 3600000 ? {capacity:beat.capacity} : {}),
     ...(Number.isInteger(beat.diskGiB) ? { diskGiB: beat.diskGiB, reserveGiB: beat.reserveGiB ?? 20 } : {}),
+    ...(online && beat.codex === true ? {codex:true} : {}),
     name: beat.name || "", at: beat.at, online, offlineSince: online ? null : beat.at,
     job: beat.job || "", done: beat.done || 0, total: beat.total || 0, note: beat.note || "", ae: !!beat.ae, stream: !!beat.stream,
     claudeLoginDays: Number.isInteger(beat.claudeLoginDays) ? beat.claudeLoginDays : null, claudeLoginExpires: beat.claudeLoginExpires || null,
@@ -1574,7 +1596,7 @@ export function scoresView(decisions, events) {
     bump(by.hook, d.hook, ok);
     bump(by.grade, d.grade, ok);
     /* 2 Dec 2026: by model (a row from before the change says it in its variant, ae-opus5 / ae-fable5), reference, film */
-    const vm = /^ae-(opus5|fable5)$/.exec(String(d.variant || ""));
+    const vm = /^ae-(opus5|fable5|codex)$/.exec(String(d.variant || ""));
     bump(by.model, d.model || (vm ? vm[1] : ""), ok);
     bump(by.ref, d.ref, ok);
     bump(by.film, d.film, ok);

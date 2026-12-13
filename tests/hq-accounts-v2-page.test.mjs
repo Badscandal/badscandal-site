@@ -283,6 +283,10 @@ test("the schedule can be cut to one account; the bar and the phone layout", () 
   const H = edits(), st = H.state();
   st.farm = FARM({ schedule: FARM().schedule.concat([{ id: "s9", account: "tiktok:made_up_edits", platform: "tiktok", kind: "warm", status: "scheduled", at: NOW + 2 * H1, day: F.dayOf(NOW + 2 * H1, "Europe/Dublin") }]) });
   st.sub = "sched";
+  const week = H.schedHtml(st.farm);
+  assert.match(week, /aria-selected="true" data-fmsview="week"/);
+  assert.equal((week.match(/data-csday=/g)||[]).length, 7);
+  st.fsView = "list";
   const all = H.schedHtml(st.farm);
   assert.match(all, /<select data-fsacc="1"><option value="">All accounts<\/option><option value="tiktok:made_up_edits">@made_up_edits \(TikTok\)<\/option>/);
   assert.match(all, /Scheduled <i>2<\/i>/);

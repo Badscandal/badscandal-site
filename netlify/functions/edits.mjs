@@ -257,6 +257,10 @@ async function route(req, ctx) {
       /* 11 Dec 2026: up to 320 KB (was 64 KB): Herself Journal lists up to 60 photos and videos with small thumbs */
       const r = await E.poll(store(), await readBody(req, E.POLL_MAX), now, { mode });
       /* 7 Dec 2026 (Make rework): caption ideas waiting for the Mac (an ideas read that fails never fails the poll) */
+      if (r.job && !r.resume) {
+        const refs = await P.cutReferences(store()).catch(() => ({}));
+        if (Object.keys(refs).length) r.job.cutReferences = refs;
+      }
       r.ideas = await I.waitingIdeas(store(), now).catch(() => []);
       /* 8 Dec 2026 (farm contract §0): autopost captions Claude writes on the Mac (a read that fails never fails the poll) */
       r.captions = await F.waitingCaptions(store(), now).catch(() => []);
@@ -431,10 +435,15 @@ async function route(req, ctx) {
     const cloud = mode === "mac" ? false : !!E.cloudStarter(env, rawKey);
     /* 5 Dec 2026 (style banks): the families, every style with its ready count, and the low-stock lines */
     const banksP = banksSide(store());
-    const extra = async () => ({ mode, worker: (await macP).worker, ...(await banksP) });
-    if (!ready) return send({ ...notReady, cloud, songs: [], jobs: await jobsP, ...(await extra()), ...options() });
+    const refs = P.cutReferences(store()).catch(() => ({}));
+    const extra = async () => {
+      const {worker} = await macP;
+      const models = E.MODELS.filter(m => m.key !== "codex" || (mode === "mac" && worker?.codex));
+      return {...options(), mode, worker, models, cutReferences: await refs, ...(await banksP)};
+    };
+    if (!ready) return send({ ...notReady, cloud, songs: [], jobs: await jobsP, ...(await extra()) });
     const [jobs, songs] = await Promise.all([jobsP, E.songsWithTimings(drv, root, TITLES)]);
-    return send({ drive: { ok: true }, cloud, songs, jobs, ...(await extra()), ...options() });
+    return send({ drive: { ok: true }, cloud, songs, jobs, ...(await extra()) });
   }
   if (sub === "downloads" && req.method === "GET") return json(200, await D.list(store(), now));
   if (sub === "machine" && req.method === "GET") return json(200, await M.view(store(), now)); /* 8 Dec 2026 */
@@ -558,7 +567,7 @@ async function route(req, ctx) {
   }
   if (sub === "posts/upload/begin" && req.method === "POST") return json(200, await P.beginOwn(store(), await readBody(req, 160 * 1024), now, me.name, TITLES));
   if (sub === "posts/upload/chunk" && req.method === "POST") return json(200, await P.chunkOwn(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now));
-  if (sub === "posts/upload/commit" && req.method === "POST") return json(200, await P.commitOwn(store(), await readBody(req), now));
+  if (sub === "posts/upload/commit" && req.method === "POST") return json(200, await P.commitOwn(store(), await readBody(req), now, me.name));
   if (pm && req.method === "GET" && pm[3] == null) {
     const info = await P.ownPreview(store(), pm[1]);
     if (info) {
@@ -668,7 +677,7 @@ async function route(req, ctx) {
     /* 3 Dec 2026 (Make overhaul): Song only waits until the Mac's poll says it can make it (worker/beat.json styles) */
     const beat = await store().get(E.BEAT, { type: "json" }).catch(() => null);
     /* 7 Dec 2026: + the Girl Power photos the Mac listed (a job's photo must be one of them, "base" or "mix") */
-    const { jobs } = E.validateJobs(body, songs, { workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [], gpPhotos: beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos : [], hjMedia: beat && Array.isArray(beat.hjMedia) ? beat.hjMedia : [] });
+    const { jobs } = E.validateJobs(body, songs, { codex: mode === "mac" && E.workerView(beat,null,now)?.codex === true, workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [], gpPhotos: beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos : [], hjMedia: beat && Array.isArray(beat.hjMedia) ? beat.hjMedia : [] });
     const made = [];
     for (const job of jobs) {
       if (preset) job.presetId = preset.id;

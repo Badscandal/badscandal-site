@@ -1021,3 +1021,22 @@ test("decisions keep their row shape: typed reject (reason note), old preset row
   assert.deepEqual([old.choice, old.reason, old.note], ["reject", "dark", ""]);
   for (const k of ["name", "id", "choice", "reason", "note", "model", "ref", "job", "song", "style", "film", "scene", "tone", "at", "final"]) assert.ok(k in mine && k in old, k);
 });
+
+test("Codex opt-in needs a live capable Mac and a single supported look. An older worker cannot claim it", async () => {
+  const store=memoryDesk();
+  const body={song:"touchme",mood:"sensual",genre:"romance",editStyle:"flow",n:1,model:"codex"};
+  const push=(d={},now=NOW)=>call("/api/edits/jobs",{store,method:"POST",body:{...body,...d},env:MAC,now});
+  assert.match((await push()).j.error,/offline/);
+  await poll(store,{free:false,codex:true,styles:["flow","lyric","dialogue"]});
+  assert.equal((await call("/api/edits/overview",{store,env:MAC})).j.models.at(-1).key,"codex");
+  assert.match((await push({editStyle:"dialogue"})).j.error,/Flow/);
+  assert.match((await push({look:"mix"})).j.error,/Flow/);
+  assert.match((await push({},NOW+E.OFFLINE_MS+1)).j.error,/offline/);
+  const made=await push();
+  assert.equal(made.j.job?.model,"codex",made.j.error);
+  assert.equal((await poll(store,{codex:false})).j.job,null);
+  const got=(await poll(store,{codex:true})).j;
+  assert.equal(got.job.id,made.j.job.id);
+  assert.equal(got.job.model,"codex");
+  assert.equal((await poll(store,{codex:false})).j.job,null);
+});
