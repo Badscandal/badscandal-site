@@ -565,9 +565,6 @@ dialog.cut {
 .cut .cut-params button[data-do=addLayer] {color:var(--accent);background:#8bebd213}
 .cut .cut-compat {display:grid;gap:6px;flex-shrink:0}
 .cut .cut-compat button {background:#8bebd213;color:var(--accent)}
-.cut .cut-foot [data-do=stopConvert] {min-height:23px;padding:2px 6px;color:#fecf95}
-.cut .cut-foot [data-do=stopConvert][hidden] {display:none}
-.cut .cut-foot:has([data-do=stopConvert]:not([hidden])) small {display:none}
 .cut .cut-monitor button[data-do=focus] {display:none}
 @media (max-width:700px) and (min-height:571px) {
   .cut .cut-monitor button[data-do=focus] {display:inline-flex;min-width:32px}
@@ -601,3 +598,13 @@ dialog.cut {
   .cut-lane:has([data-index])::after {content:"";position:absolute;inset:-1px auto 0 calc(50% - 1px);width:2px;background:#fff;box-shadow:0 0 5px #0009;border-radius:4px;pointer-events:none}
   .cut-scroll:not(:has([data-index]))::before,.cut-scroll:not(:has([data-index]))::after {display:none}
 }
+
+.cut-loading,.cut-order {display:flex;align-items:center;gap:6px}
+.cut-loading>div:nth-child(2) {flex:1;display:grid;gap:4px}
+.cut-loading b {font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cut-loading progress {accent-color:var(--accent);height:5px;width:100%}
+.cut .cut-loading button {color:#ffd2a5;background:#ffffff09}
+.cut-order span {display:grid;place-items:center;background:#272930 center/cover;width:26px;height:30px;border-radius:5px;font-size:12px;color:white;text-shadow:0 1px 3px #000}
+.cut-order span:last-child {outline:1px solid var(--accent);color:var(--accent)}
+.cut.cut-decoding .cut-foot span:empty::before {content:"Preparing audio… You can trim now."}
+.cut.cut-decoding .cut-foot small {display:none}
