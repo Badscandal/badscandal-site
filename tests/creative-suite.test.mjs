@@ -260,3 +260,21 @@ test("Conversion failure never writes over a source or sends media to the decode
   }
   assert.equal(await file.text(),"source");
 });
+
+test("Only the outer edges of a split keep their effects",async()=>{
+  const {p,files}=portableExample(),c=p.clips[0];
+  c.exit="Fade";c.edgeSeconds=.32;
+  assert.ok(C.split(p,.5));
+  assert.equal(c.fade,"Flash");
+  assert.equal(c.exit,undefined);
+  assert.equal(p.clips[1].fade,"Cut");
+  assert.equal(p.clips[1].exit,"Fade");
+  const saved=await C.unpackProject(await C.packProject(p,files));
+  assert.equal(saved.project.clips[1].edgeSeconds,.32);
+  assert.equal(saved.project.clips[1].exit,"Fade");
+  for (const patch of [{exit:"Invalid"},{edgeSeconds:-1},{edgeSeconds:1.1}]) {
+    const bad=structuredClone(p);
+    Object.assign(bad.clips[1],patch);
+    await assert.rejects(C.packProject(bad,files),/invalid HQ project/);
+  }
+});

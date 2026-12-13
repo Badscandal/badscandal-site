@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 13 Dec 2026 · Mobile timeline
+
+In Make → Open editor, slide the timeline under the centre line on a portrait phone. Tap footage to open Clip, or tap the text row to edit that caption. Set In effect and Out effect independently. Effect length applies to both ends and is capped at half the shot. Splitting keeps the original effects on the outside edges only. Older edits open with no exit effect.
+
 ## 13 Dec 2026 · Editing on a phone
 
 Open Make → Open editor. Select Motion, add a point, scrub the ruler and adjust Scale or drag the frame. Use Layer for a photo, logo or texture and Text for a caption entrance. Review renders on the device. Accounts → Settings lists the terms in recent phone reports. A missing result remains unconfirmed.
