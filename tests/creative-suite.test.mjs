@@ -245,3 +245,18 @@ test("Overlay media travels exactly once and only supported blends and caption e
   layer.blend="Normal";p.clips[1].entrance="unknown";
   await assert.rejects(C.packProject(p,files));
 });
+test("Conversion failure never writes over a source or sends media to the decoder host",async()=>{
+  const browser={}, requests=[];
+  const file=new File(["source"],"example.avi");
+  vm.runInNewContext(readFileSync(new URL("../js/hq-cut.js",import.meta.url),"utf8"),
+    {window:browser,Blob,File,structuredClone,fetch:async(url,options)=>{requests.push({url,options});return {ok:false};}});
+  await assert.rejects(browser.HQCut.compatibleCopy(file,()=>{},new AbortController().signal),/unavailable/);
+  assert.equal(requests.length,2);
+  for (const {url,options} of requests) {
+    assert.equal(new URL(url).hostname,"cdn.jsdelivr.net");
+    assert.equal(options.credentials,"omit");
+    assert.equal(options.body,undefined);
+    assert.ok(!url.includes(file.name));
+  }
+  assert.equal(await file.text(),"source");
+});

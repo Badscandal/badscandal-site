@@ -143,7 +143,7 @@
     duplicate:"M9 9h12v12H9zM15 6V3H3v12h3",save:"M4 3h13l4 4v14H3V3h1zm3 0v6h9V3M7 21v-8h10v8",
     undo:"M9 5L3 11l6 6M3 11h11q7 0 7 8",redo:"M15 5l6 6-6 6m6-6H10q-7 0-7 8",
     prevFrame:"M5 5v14M19 5l-10 7 10 7z",nextFrame:"M19 5v14M5 5l10 7-10 7z",
-    layer:"M2 8l10-5 10 5-10 5zM2 13l10 5 10-5M2 18l10 5 10-5",animate:"M12 3 21 12 12 21 3 12z",marker:"M5 3h14v18l-7-5-7 5z",
+    focus:"M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5",layer:"M2 8l10-5 10 5-10 5zM2 13l10 5 10-5M2 18l10 5 10-5",animate:"M12 3 21 12 12 21 3 12z",marker:"M5 3h14v18l-7-5-7 5z",
     music:"M9 17V5l11-2v12M9 9l11-2M9 17a3.3 2.8 0 1 0 0 .1M20 15a3.3 2.8 0 1 0 0 .1",
     export:"M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6",close:"M5 5l14 14m0-14L5 19",
     frame:"M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M9 12h6m-3-3v6",
@@ -397,6 +397,65 @@
     if (p.music) add(p.music,p.delay,p.offset,1,p.gain,stopAt);
     return playing;
   }
+  // Only the two pinned decoder resources cross the network. The worker has
+  // a private in-memory filesystem and a fixed input name, never a URL.
+  function convertWorker() {
+    self.onmessage=async({data:{file,wasm}})=>{
+      try {
+        const ff=await self.createFFmpegCore({wasmBinary:wasm});
+        ff.FS.writeFile("source",new Uint8Array(await file.arrayBuffer()));
+        let last=0;
+        ff.setProgress(({progress})=>{
+          const pc=Math.min(99,Math.floor(progress*100));
+          if (pc>last) {last=pc;self.postMessage({pc});}
+        });
+        const code=ff.exec("-nostdin","-protocol_whitelist","file","-i","source","-map","0:V:0","-map","0:a:0?",
+          "-sn","-dn","-map_metadata","-1","-t","601","-vf",
+          "scale=w='min(iw,1920)':h='min(ih,1920)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+          "-c:v","libx264","-preset","ultrafast","-crf","20","-pix_fmt","yuv420p","-threads","1",
+          "-c:a","aac","-ac","2","-ar","48000","-b:a","160k","edit.mp4");
+        if (code!==0) throw Error();
+        const bytes=ff.FS.readFile("edit.mp4");
+        self.postMessage({bytes},[bytes.buffer]);
+      } catch {self.postMessage({error:true});}
+    };
+  }
+  async function compatibleCopy(file,status,signal) {
+    status("Loading the local video converter · 31 MB");
+    async function asset(ext,hash) {
+      const r=await fetch("https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core."+ext,
+        {credentials:"omit",referrerPolicy:"no-referrer",signal});
+      if (!r.ok) throw Error("Converter unavailable. Check your connection.");
+      const buf=await r.arrayBuffer();
+      const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",buf));
+      if (Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("")!==hash) throw Error("Converter verification failed.");
+      return buf;
+    }
+    const [js,wasm]=await Promise.all([
+      asset("js","b266ab5b952555881dd6310663986994a182acb2b7ff25cf10a25f7a37ac2b21"),
+      asset("wasm","9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7")
+    ]).catch(e=>{throw signal.aborted?Error("Conversion cancelled."):e instanceof TypeError?Error("Connect to the internet to load the converter."):e;});
+    const url=URL.createObjectURL(new Blob([js,"\n;(",convertWorker.toString(),")();"],{type:"text/javascript"}));
+    let worker,timer;
+    try {
+      worker=new Worker(url);
+      return await new Promise((resolve,reject)=>{
+        const stop=()=>reject(Error("Conversion stopped. Original unchanged."));
+        if (signal.aborted) return stop();
+        signal.addEventListener("abort",stop,{once:true});
+        timer=setTimeout(()=>reject(Error("Conversion took too long. Try a shorter clip.")),600000);
+        const fail=()=>reject(Error("Unable to convert this video here. Try a shorter H.264 MP4."));
+        worker.onerror=fail;
+        worker.onmessage=({data})=>{
+          if (data.error) return fail();
+          if (data.bytes) return resolve(new File([data.bytes],file.name.replace(/\.[^.]+$/,"")+" - edit.mp4",{type:"video/mp4"}));
+          status("Converting on this device · "+data.pc+"%");
+        };
+        status("Converting on this device…");
+        worker.postMessage({file,wasm},[wasm]);
+      });
+    } finally {clearTimeout(timer);worker?.terminate();URL.revokeObjectURL(url);}
+  }
   function open(config) {
     if (active) return;
     const dialog=document.createElement("dialog");
@@ -417,13 +476,14 @@
             <small role="status" hidden></small>
             <input type="file" id="cut-project" hidden accept=".hqcut">
           </div>
+          <div class="cut-compat"><button type="button" data-do="convert">Convert a video</button><small>For unsupported formats or missing audio. Downloads a 31 MB converter. Your video stays here.</small><input type="file" id="cut-convert" hidden></div>
           <div class="cut-drafts"></div>
           <input type="file" id="cut-layer" hidden accept="image/jpeg,image/png,image/webp">
-          <input type="file" id="cut-files" hidden multiple accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp,audio/*,.mov,.m4v">
+          <input type="file" id="cut-files" hidden multiple>
           <input type="file" id="cut-audio" hidden accept="audio/*,.wav,.mp3,.m4a">
         </aside>
         <section class="cut-preview">
-          <div class="cut-monitor">${pick("Canvas","ratio",Object.keys(formats),"9:16")}${button("proof","Shot check","Shot check")}${button("frame","Toggle safe guides","Guides",'aria-pressed="false"')}</div>
+          <div class="cut-monitor">${pick("Canvas","ratio",Object.keys(formats),"9:16")}${button("proof","Shot check","Shot check")}${button("frame","Toggle safe guides","Guides",'aria-pressed="false"')}${button("focus","Expand preview","",'aria-pressed="false"')}</div>
           <div class="cut-stage"><div class="cut-screen" title="Drag to reframe. In Text, drag to move a caption."><canvas width="360" height="640"></canvas><i hidden></i></div>
             <div class="cut-drop">${icon("film")}<h2>Start with a clip</h2><p>Drop video, photos or music here</p>${button("add","Choose files","Choose files",'class="cut-primary"')}<small>Files stay on this device until you confirm.</small></div>
           </div>
@@ -441,7 +501,7 @@
           <label>Zoom <input type="range" min="1" max="16" value="1" step=".25" aria-label="Timeline zoom"></label>
           ${button("zoom","Cycle timeline zoom","1×")}${button("library","Media bin",icon("open")+"<span>Media</span>")}</div>
         <div class="cut-scroll"><div class="cut-tracks"></div></div>
-        <div class="cut-foot"><span role="status"></span><small>Space · Play &nbsp; S · Split &nbsp; ⌘Z · Undo</small></div>
+        <div class="cut-foot"><span role="status"></span><button hidden type="button" data-do="stopConvert">Cancel</button><small>Space · Play &nbsp; S · Split &nbsp; ⌘Z · Undo</small></div>
       </section>
       <section class="cut-review" hidden></section>`;
     document.body.append(dialog);
@@ -547,7 +607,7 @@
         text:"",font:"Arial",color:"#ffffff",size:6,yText:68,from:0,until:out,fade:"Cut"});
       tab="clip";
     }
-    async function importFiles(files,layer=false) {
+    async function importFiles(files,layer=false,force=false) {
       if (layer && (!current() || !/^image\/(jpeg|png|webp)$/.test(files[0]?.type))) return status("Choose a PNG, JPG or WebP layer.");
       if (!files.length || busy || review) return;
       if (files.some(f=>/\.hqcut$/i.test(f.name))) {
@@ -561,13 +621,31 @@
           if (disposed) return;
           if (Array.from(media.values()).reduce((a,m)=>a+m.file.size,file.size)>MAX_SIZE) throw Error("Use up to 320 MB of sources per session.");
           status("Reading "+file.name+"…");
-          const m=await read(file,++nextId);
+          let m;
+          if (!force) {
+            try {m=await read(file,++nextId);}
+            catch(e) {
+              if (disposed || layer || /^(audio|image)\//.test(file.type) || /10 minutes|source audio/.test(e.message)) throw e;
+            }
+          }
+          if (!m) {
+            controller=new AbortController();
+            action("stopConvert").hidden=false;
+            dialog.classList.remove("with-bin");
+            try {
+              const copy=await compatibleCopy(file,status,controller.signal);
+              if (disposed) return;
+              if (Array.from(media.values()).reduce((a,item)=>a+item.file.size,copy.size)>MAX_SIZE) throw Error("Converted file exceeds the 320 MB session limit.");
+              m=await read(copy,++nextId);
+              note="Editing a local MP4 copy. Original unchanged.";
+            } finally {action("stopConvert").hidden=true;controller=null;}
+          }
           if (layer) {
             checkpoint();
             current().overlay={id:m.id,width:55,left:50,top:50,opacity:100,blend:"Normal"};
           } else append(m);
           if (!m.image && !m.audio && m.duration>MAX) note="Only the first 3 minutes were added. Adjust In and Out to choose another section.";
-          if (m.silent) note="No readable audio in "+file.name+". Add music if needed.";
+          if (m.silent) note="No audio detected. Try Media → Convert a video.";
         }
       } catch(e) {note=e.message;}
       finally {busy="";dialog.classList.remove("with-bin");if (!disposed) {for (const el of all("main,.cut-actions,.cut-scroll")) el.inert=false;render();if (note && total()<=MAX) status(note);}}
@@ -1111,7 +1189,7 @@
     }
     async function act(k) {
       if (framing || trim || pinch) return;
-      if (busy) {if (["import","read"].includes(busy) && k==="close" && !dirty) return close(true);if (busy==="read" && k==="close") return close(true);if (k==="cancel"&&controller) controller.abort();return;}
+      if (busy) {if (["import","read"].includes(busy) && k==="close" && !dirty) return close(true);if (busy==="read" && k==="close") return close(true);if ((k==="cancel"||k==="stopConvert")&&controller) controller.abort();return;}
       if (review && !["edit","encode","confirm","ready","pin","compare","finishAB"].includes(k)) return;
       const c=current();
       switch (k) {
@@ -1121,10 +1199,18 @@
         case "save":if (key && current()) return drafts("put");return;
         case "open":return drafts("get");
         case "erase":return drafts("delete");
+        case "convert":return $("#cut-convert").click();
         case "add":return $("#cut-files").click();
         case "sound":return $("#cut-audio").click();
         case "hideBin":dialog.classList.remove("with-bin");return;
         case "library":dialog.classList.toggle("with-bin");return;
+        case "focus": {
+          const large=dialog.classList.toggle("cut-focus");
+          action(k).setAttribute("aria-pressed",large);
+          action(k).title=large?"Show tools":"Expand preview";
+          action(k).setAttribute("aria-label",action(k).title);
+          return;
+        }
         case "frame":stage.querySelector("i").hidden=!stage.querySelector("i").hidden;action(k).setAttribute("aria-pressed",!stage.querySelector("i").hidden);return;
         case "prevFrame":return stepFrame(-1);
         case "nextFrame":return stepFrame(1);
@@ -1136,7 +1222,7 @@
         case "point":case "resetPoints":case "prevPoint":case "nextPoint":if (c) editPoint(k);return;
         case "addLayer":if (c) {pause();return $("#cut-layer").click();}return;
         case "clearLayer":if (c?.overlay) {pause();checkpoint();delete c.overlay;render();}return;
-        case "clip":case "layer":case "animate":case "type":case "music":pause();if (c) selected=at(project,t).i;tab=k;tracks();enable();dialog.classList.remove("with-bin");inspector();$(".cut-inspect").scrollTop=0;return;
+        case "clip":case "layer":case "animate":case "type":case "music":dialog.classList.remove("cut-focus");action("focus").setAttribute("aria-pressed","false");action("focus").title="Expand preview";action("focus").setAttribute("aria-label","Expand preview");pause();if (c) selected=at(project,t).i;tab=k;tracks();enable();dialog.classList.remove("with-bin");inspector();$(".cut-inspect").scrollTop=0;return;
         case "match":
           if (c) {pause();checkpoint();for (const other of project.clips) other.look=c.look;render();status("Look applied to all clips. Undo restores individual choices.");}
           return;
@@ -1384,7 +1470,7 @@
       if (el.type==="file") {
         const files=[...el.files];el.value="";
         if (el.id==="cut-project" && files.length && !busy && !review) drafts("get",files[0]).catch(fileError);
-        else if (files.length) importFiles(files,el.id==="cut-layer");
+        else if (files.length) importFiles(files,el.id==="cut-layer",el.id==="cut-convert");
         return;
       }
       if (review && el.id==="cut-learn") {$("#cut-reference").hidden=!el.checked;return;}
@@ -1420,5 +1506,5 @@
     }
     if (key) draft(key,"get").then(rec=>{if (rec && !disposed) {saved=true;bin();}}).catch(()=>status("Local drafts unavailable in this browser."));
   }
-  root.HQCut={launch,open,packProject,unpackProject,findRepeats,caption,close:()=>active?.(),duration,at,split,reference,dims,framesFor,pictureTime,refSummary,accents,beats,rhythmCut,motionFrame};
+  root.HQCut={launch,open,packProject,unpackProject,findRepeats,caption,close:()=>active?.(),duration,at,split,reference,dims,framesFor,pictureTime,refSummary,accents,beats,rhythmCut,motionFrame,compatibleCopy};
 })(window);

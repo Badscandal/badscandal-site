@@ -4,6 +4,8 @@
 
 Open Make → Open editor. Select Motion, add a point, scrub the ruler and adjust Scale or drag the frame. Use Layer for a photo, logo or texture and Text for a caption entrance. Review renders on the device. Accounts → Settings lists the terms in recent phone reports. A missing result remains unconfirmed.
 
+Import tries the local player first. Media → Convert a video makes an H.264 working copy on this device. The converter downloads verified FFmpeg resources on demand. No footage is sent to the download host. Source clips are limited to ten minutes, with 320 MB per session and a three-minute final timeline. Unsupported or protected codecs may require an external transcode.
+
 ## 13 Dec 2026 · Portable projects and short clips
 
 In Make → Open editor, use Media → Download to keep a project on an external drive. Project files contain full original media used on the timeline, including the soundtrack. Use Open file or drop a single .hqcut into the editor. Opening a file replaces the current timeline after an unsaved-changes prompt. It leaves the browser draft alone. Use Review for a shareable MP4. Only explicit confirmation adds the final movie to Ready.
