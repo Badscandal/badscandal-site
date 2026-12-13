@@ -901,6 +901,24 @@
       '<p>Workers use the last 20 confirmed examples per category. Review decisions are tracked separately.</p>' +
       '<div class="cs-shortcuts"><button type="button" data-cslearning>Review results</button><button type="button" data-farea="phones">Phone slots</button></div></section>';
   }
+  function lookArt(k, ready) {
+    var shapes = {
+      dialogue:'<rect x="4" y="6" width="32" height="22" rx="3"/><path d="M8 16l5-4 5 4 5-6 7 6M10 21h20m-16 3h12"/>',
+      glow:'<rect x="11" y="2" width="18" height="30" rx="3"/><path d="M16 21h8m-8 3h6M5 10h3M32 10h3M20 7v9m-4-4.5h8"/>',
+      retro:'<rect x="4" y="7" width="32" height="22" rx="6"/><rect x="8" y="11" width="18" height="14" rx="3"/><path d="M30 14h2m-2 4h2M16 3l4 4 4-4"/>',
+      lyric:'<rect x="6" y="4" width="28" height="26" rx="4"/><path d="M11 17h2m2-4v8m3-12v16m4-13v10m3-8v6m3-3h1"/>',
+      flow:'<rect x="2" y="7" width="36" height="20" rx="3"/><path d="M7 22l7-7 5 5 6-7 8 9"/><circle cx="15" cy="12" r="1"/>',
+      flowtall:'<rect x="11" y="2" width="18" height="30" rx="3"/><path d="M14 24l4-6 3 3 3-5 2 4"/><circle cx="18" cy="11" r="2"/>',
+      mix:'<path d="M4 10h5c8 0 11 14 19 14h7m-5-5 5 5-5 5M4 24h5c3 0 5-2 7-5m7-5c2-3 3-4 6-4h6m-5-5 5 5-5 5"/>'
+    };
+    return '<span class="cs-look" aria-hidden="true"><svg viewBox="0 0 40 34">' + (shapes[k] || shapes.mix) + '</svg>' +
+      (ready ? '<i>Codex</i>' : '') + '</span>';
+  }
+  function makerLegend(m) {
+    if (!m.vibe) return '<p class="cs-hint">Choose a vibe to unlock the looks that fit it.</p>';
+    if (!m.codexReady) return "";
+    return '<p class="cs-hint">The <b>Codex</b> label shows which looks support it. Choose your maker below.</p>';
+  }
   function makeHtml(ov) {
     if (!ov) return '<p class="ednote">Loading…</p>';
     if (ov.error) return "";
@@ -941,8 +959,10 @@
       h += step("vibe", num++, "Vibe", '<div class="edtiles mkvibes">' + m.vibes.map(function (v) {
         return '<label class="edtile' + (v.key === m.vibe ? " on" : "") + '">' + radio("vibe", v.key, v.key === m.vibe) + "<b>" + esc(v.label) + "</b>" + (v.hint ? "<small>" + esc(v.hint) + "</small>" : "") + "</label>";
       }).join("") + "</div>", mk);
-      h += step("look", num++, "Look", (m.vibe ? "" : '<p class="ednote edsmall">Pick a vibe first: some looks only fit some vibes.</p>') + '<div class="edstyles mklooks">' + m.looks.map(function (l) {
-        return choiceCard("edstyle", "look", l.key, l.label, l.hint, l.key === m.look, m.vibe ? l.why : "", "", mk.why === "look:" + l.key);
+      h += step("look", num++, "Look", makerLegend(m) + '<div class="edstyles mklooks">' + m.looks.map(function (l) {
+        if (!m.vibe) return '<div class="cs-preview-look">' + lookArt(l.key, false) + '<b>' + esc(l.label) + '</b></div>';
+        var art = lookArt(l.key, m.codexReady && !l.why && ["lyric","flow","flowtall"].includes(l.key));
+        return choiceCard("edstyle", "look", l.key, l.label, l.hint, l.key === m.look, l.why, art, mk.why === "look:" + l.key);
       }).join("") + "</div>" + (m.look === MIX_KEY && m.mix.length ? '<p class="ednote edsmall">Mix: the Mac mini takes turns between ' + esc(m.mix.map(function (l) { return l.label; }).join(", ")) + ".</p>" : ""), mk);
       if (m.look === "lyric") h += step("lyricMode", num++, "Song treatment", seg("lyricMode", [["lyrics","Lyrics"],["line","One line"],["none","No text"],["mix","Mix"]], mk.lyricMode || "lyrics") +
         '<p class="ednote edsmall">' + (mk.lyricMode === "mix" ? "Rotates seven treatments. Some open with a film line before the song." : "Music only. The worker rotates compatible layouts.") + '</p>',mk);
@@ -1011,7 +1031,9 @@
     var msg = state.mkMsg || {};
     h += '<p class="ferr" id="edMakeErr"' + (msg.err ? ">" + esc(msg.err) : " hidden>") + '</p><p class="fok" id="edMakeOk" role="status">' + esc(msg.ok || "") + "</p>";
     /* the Make bar: what will be asked for, and the button names what is still missing */
-    h += '<div class="edbar"><p class="edsum">' + esc(m.missing ? (m.group ? m.summary.replace(/^\d+( · )?/, "") : "") || "" : m.summary) + "</p>" +
+    var sum = m.missing ? (m.group ? m.summary.replace(/^\d+( · )?/, "") : "") || "" : m.summary;
+    var pickedMaker = ov.mode === "mac" && !m.missing && m.model && m.model !== "codex" ? labelIn(ov.models || [],m.model) : "";
+    h += '<div class="edbar"><p class="edsum">' + esc(sum + (pickedMaker ? " · " + pickedMaker : "")) + "</p>" +
       '<button class="sendbtn" type="submit"' + ((ov.drive && !ov.drive.ok) || state.mkBusy ? " disabled" : "") + ">" + esc(state.mkBusy ? "Sending…" : m.missing || "Make " + m.n) + "</button></div>";
     return h + "</form>";
   }
@@ -3188,12 +3210,23 @@
     return '<section class="fmdone"><h3 class="fmday">Done this day</h3><ul class="fmdonel">' + items.map(function (x) { return "<li><time>" + esc(fTime(x.at)) + "</time> <span>" + x.html + "</span></li>"; }).join("") + "</ul></section>";
   }
   function platOf(r) { return r.platform || String(r.account || "").split(":")[0]; }
+  function farmUpdate(j, why) {
+    if (j) {
+      state.farm = j;
+      state.farmAsOf = Date.now();
+      state.farmStale = false;
+    } else if (state.farm && !state.farm.error) state.farmStale = true;
+    else state.farm = { error: why || "Couldn't read the farm." };
+    if (state.sub === "sched" && state.farm && !state.farm.error && (state.fEdit || state.fMove || state.fOpt) && !state.fBusy && !state.fMsg && !state.farmStale) {
+      // A late background response must not erase a field being typed.
+      if (document.querySelector("#fmFarmBody form:is([data-fmcapform],[data-fmmoveform],[data-fmoptform])")) return;
+    }
+    farmPatch();
+  }
   function loadFarm() {
     return once("farm/overview").then(function (res) {
-      if (res && res.s === 200 && res.j) state.farm = res.j;
-      else if (!state.farm) state.farm = { error: (res && res.j && res.j.error) || "Couldn't read the farm." };
-      farmPatch();
-    }, function () { if (!state.farm) { state.farm = { error: "No connection. Try again in a moment." }; farmPatch(); } });
+      farmUpdate(res && res.s === 200 && res.j || null, res && res.j && res.j.error);
+    }, function () { farmUpdate(null, "No connection. Try again in a moment."); });
   }
   function loadFacc(id) {
     /* Accounts v2: only an account the iPhone farm runs has a farm page to read (YouTube and by-hand accounts don't) */
@@ -3215,14 +3248,67 @@
       open[t.getAttribute("data-csevent")] = t.open;
     }
   }, true);
+  function closeScheduleForm(key, button) {
+    var id = state[key];
+    if (state.fErr && state.fErr.id === id) state.fErr = null;
+    state[key] = "";
+    farmPatch();
+    var node = $("fmFarmBody");
+    if (node && id && node.querySelector) {
+      var opener = node.querySelector("[" + button + '="' + CSS.escape(id) + '"]');
+      if (opener) opener.focus({preventScroll:true});
+    }
+  }
+  function scheduleFields(node) {
+    if (!node.querySelectorAll) return;
+    var active = document.activeElement;
+    node.querySelectorAll("[data-fmcapform],[data-fmmoveform],[data-fmoptform]").forEach(function(form) {
+      var key = ["data-fmcapform","data-fmmoveform","data-fmoptform"].find(function(k) { return form.hasAttribute(k); });
+      var id = form.getAttribute(key);
+      if (id !== ({ "data-fmcapform":state.fEdit, "data-fmmoveform":state.fMove, "data-fmoptform":state.fOpt })[key]) return;
+      var draft = state.csFields || (state.csFields = Object.create(null));
+      var fields = draft[key] = { id:id, values:[] };
+      form.querySelectorAll("input[id],select[id],textarea[id]").forEach(function(field) {
+        fields.values.push({ id:field.id, value:field.value, focus:field===active, start:field.selectionStart, end:field.selectionEnd });
+      });
+    });
+  }
+  function restoreFields(node) {
+    if (!state.csFields || !node.querySelectorAll) return;
+    Object.keys(state.csFields).forEach(function(key) {
+      var draft = state.csFields[key];
+      var now = ({"data-fmcapform":state.fEdit, "data-fmmoveform":state.fMove, "data-fmoptform":state.fOpt})[key];
+      if (now !== draft.id) { delete state.csFields[key]; return; }
+      var form = node.querySelector("[" + key + '="' + CSS.escape(draft.id) + '"]');
+      draft.values.forEach(function (x) {
+        var field = form && form.querySelector("#" + CSS.escape(x.id));
+        var focus = x.focus; x.focus = false;
+        if (!field) return;
+        if (field.tagName==="SELECT" && !Array.from(field.options).some(function(o) { return o.value === x.value; })) return;
+        field.value=x.value;
+        if (focus) {
+          field.focus({ preventScroll:true });
+          if (typeof x.start === "number") field.setSelectionRange(x.start,x.end);
+        }
+      });
+    });
+  }
   function farmPatch() {
     var m = $("fmFarmBody");
     if (m && (state.sub === "farm" || state.sub === "sched" || state.sub === "phones")) {
-      var active = document.activeElement, keep;
+      var active = document.activeElement, keep, summary;
+      if (state.sub === "sched") scheduleFields(m);
       if (state.sub === "sched" && active && active.closest && active.closest(".cs-calendar")) {
-        keep = ["data-csfocus","data-csphone","data-csday","data-csplat","data-cstools","data-csneeds","data-fmsnav","data-fmsview","data-fmsfilter","data-fsacc","data-csdate"].find(function(k) { return active.hasAttribute(k); });
+        var event = active.closest("[data-csevent]");
+        if (event && active.tagName === "SUMMARY") summary = event.getAttribute("data-csevent");
+        keep = ["data-fmcapedit","data-fmmove","data-fmopt","data-fmsday","data-fmstab","data-csfocus","data-csphone","data-csday","data-csplat","data-cstools","data-csneeds","data-fmsnav","data-fmsview","data-fmsfilter","data-fsacc","data-csdate"].find(function(k) { return active.hasAttribute(k); });
       }
       m.innerHTML = farmBodyHtml();
+      if (state.sub === "sched") restoreFields(m);
+      if (summary && m.querySelector) {
+        var head=m.querySelector('[data-csevent="' + CSS.escape(summary) + '"] > summary');
+        if (head) head.focus({preventScroll:true});
+      }
       if (keep && m.querySelector) {
         var same = m.querySelector("[" + keep + "]" + (active.getAttribute(keep) ? "[" + keep + '="' + CSS.escape(active.getAttribute(keep)) + '"]' : ""));
         if (same) same.focus({ preventScroll:true });
@@ -3238,6 +3324,7 @@
     return n.length ? '<div class="wscard fmneeds" role="alert"><h2 class="t-lbl">Needs you</h2>' + n.map(function (x) { return '<p><button type="button" class="fm-text" data-fmacc="' + esc(x.account) + '">' + esc(x.text) + "</button></p>"; }).join("") + "</div>" : "";
   }
   function farmLight(f) {
+    if (state.farmStale) return state.sub==="sched" ? "" : '<p class="ednote edwarn">Unable to refresh. Showing last known phone information.</p>';
     return '<p class="dmeta fmdlapp"><span class="fmpill ' + (f.online ? "s-ok" : "s-bad") + '">' + (f.online ? "Farm on" : "Farm not heard from") + "</span> " +
       (f.lastSync ? "Last heard " + esc(mcAgo(f.lastSync, f.now || Date.now())) + "." : "farm-link on the Mac mini hasn't checked in yet.") + " Times are " + esc(fz().replace("_", " ")) + " time.</p>";
   }
@@ -4297,7 +4384,7 @@
       '<div class="cs-options"' + (state.csTools ? "" : " hidden") + '>' + pickPhone + pickAcc + (view === "list" ? "" : filterHtml() + '<label>Go to date <input type="date" data-csdate value="' + d + '"></label>') + '<button type="button" data-csreset>Reset</button></div>' +
       '<div class="cs-channels">' + [["","All"],["tiktok","TikTok"],["instagram","Instagram"],["youtube","YouTube"]].filter(function(x) { return !phone || x[0] !== "youtube"; }).map(function (x) { return '<button type="button" class="pl-' + x[0] + '" data-csplat="' + x[0] + '" aria-pressed="' + ((state.fsPlatform || "") === x[0]) + '">' + (x[0] ? "<i></i>" : "") + x[1] + "</button>"; }).join("") + '</div>' +
       '</div>' + (phone || fa ? '<div class="cs-active">' + (phone ? '<button type="button" data-csphonejump="" aria-label="Clear phone filter">' + esc(phoneName(phone.name)) + ' ×</button>' : "") + (fa ? '<button type="button" data-csallacc aria-label="Clear account filter">' + esc(fAcc(fa)) + ' ×</button>' : "") + "</div>" : "") +
-      '<div class="cs-info"><span class="' + (f.online ? "cs-on" : "cs-off") + '">' + (f.online ? "Farm on" : "Farm offline") + "</span> · " + esc(fz().replace("_"," ")) + (n ? '<button type="button" data-csneeds aria-expanded="' + !!state.csNeeds + '">' + n + (n === 1 ? " needs attention ›</button>" : " need attention ›</button>") : "") + "</div>" +
+      '<div class="cs-info"><span class="' + (f.online && !state.farmStale ? "cs-on" : "cs-off") + '">' + (state.farmStale ? "Last known" : f.online ? "Farm on" : "Farm offline") + "</span> · " + esc(fz().replace("_"," ")) + (n ? '<button type="button" data-csneeds aria-expanded="' + !!state.csNeeds + '">' + n + (n === 1 ? " needs attention ›</button>" : " need attention ›</button>") : "") + "</div>" +
       (state.csNeeds ? needsHtml({ needs: scoped }) : "") + body +
       '<div class="cs-foot">' + (view === "week" ? '<button type="button" data-fmstab="posted">Done</button>' : "") + '<button type="button" data-fpost="ready">Ready library</button><button type="button" data-farea="make">Make an edit</button></div>' + farmLight(f) + "</section>";
   }
@@ -4405,7 +4492,7 @@
     var f = state.farm;
     if (!f) return '<p class="dmeta">Checking the iPhone farm…</p>';
     if (f.error) return '<p class="ednote edwarn">' + esc(f.error) + "</p>";
-    if (state.sub === "sched") return schedHtml(f);
+    if (state.sub === "sched") return (state.farmStale ? '<div class="cs-stale" role="status">Calendar refresh failed. Showing the last schedule' + (state.farmAsOf ? " from " + esc(fTime(state.farmAsOf)) : "") + '.<button type="button" data-csrefresh>Refresh</button></div>' : "") + schedHtml(f);
     if (state.sub === "phones") return phonesListHtml(f);
     return farmAccountsHtml(f);
   }
@@ -4570,11 +4657,12 @@
   }
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmnow],[data-fmnowyes],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmauto]," +
-      "[data-csfocus],[data-csphonejump],[data-csallacc],[data-cstools],[data-csneeds],[data-csday],[data-csreset],[data-csplat],[data-fmpanel],[data-fmtrack],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
+      "[data-csrefresh],[data-csfocus],[data-csphonejump],[data-csallacc],[data-cstools],[data-csneeds],[data-csday],[data-csreset],[data-csplat],[data-fmpanel],[data-fmtrack],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
     if (t.hasAttribute("data-fmacc")) { state.fview = ""; state.rp = null; state.af = null; state.facc = g("data-fmacc"); state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acTab = "overview"; state.acRm = ""; state.acSet = null; state.addAcc = null; state.fErr = null; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
     if (t.hasAttribute("data-fmaccback")) { state.rp = null; state.af = null; state.facc = ""; state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acRm = ""; state.acSet = null; farmPatch(); return; }
+    if (t.hasAttribute("data-csrefresh")) { loadFarm(); return; }
     if (t.hasAttribute("data-csphonejump")) {
       state.csPhone = g("data-csphonejump");
       if (state.sub === "phones") {
@@ -4612,9 +4700,9 @@
     if (t.hasAttribute("data-fmcancelno")) { state.fArm = ""; state.fNow = ""; farmPatch(); return; }
     if (t.hasAttribute("data-fmcancelyes")) { fAct("farm/cancel", { item: g("data-fmcancelyes") }, g("data-fmcancelyes"), "✓ Cancelled: the slot is free."); return; }
     if (t.hasAttribute("data-fmmove")) { state.fMove = g("data-fmmove"); state.fArm = ""; state.fOpt = ""; state.fRm = null; farmPatch(); return; }
-    if (t.hasAttribute("data-fmmovex")) { state.fMove = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-fmmovex")) { closeScheduleForm("fMove","data-fmmove"); return; }
     if (t.hasAttribute("data-fmopt")) { state.fOpt = g("data-fmopt"); state.fMove = ""; state.fArm = ""; state.fRm = null; farmPatch(); return; }
-    if (t.hasAttribute("data-fmoptx")) { state.fOpt = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-fmoptx")) { closeScheduleForm("fOpt","data-fmopt"); return; }
     if (t.hasAttribute("data-fmrm")) { var rm = g("data-fmrm").split("|"); state.fRm = { type: rm[0], id: rm[1] }; state.fArm = ""; state.fMove = ""; state.fOpt = ""; farmPatch(); return; }
     if (t.hasAttribute("data-fmrmno")) { state.fRm = null; farmPatch(); return; }
     if (t.hasAttribute("data-fmrmyes")) { var rr = state.fRm || {}; fAct("farm/remove", { item: g("data-fmrmyes"), type: rr.type }, g("data-fmrmyes"), rr.type === "delete" ? "✓ The phone deletes it in the next few minutes." : "✓ The phone archives it in the next few minutes."); return; }
@@ -4626,7 +4714,7 @@
       if (check && !(checked && checked.checked)) { if (checked) checked.focus(); return; }
       fAct("farm/retry", { item: g("data-fmretry"), checkedAbsent:check }, g("data-fmretry"), "✓ Back on the schedule."); return; }
     if (t.hasAttribute("data-fmcapedit")) { state.fEdit = g("data-fmcapedit"); farmPatch(); var c = $("fmCapIn"); if (c) c.focus(); return; }
-    if (t.hasAttribute("data-fmcapx")) { state.fEdit = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-fmcapx")) { closeScheduleForm("fEdit","data-fmcapedit"); return; }
     if (t.hasAttribute("data-fmcapnew")) { fAct("farm/caption/new", { item: g("data-fmcapnew") }, g("data-fmcapnew"), "✓ Claude is writing a new caption."); return; }
     if (t.hasAttribute("data-fmpanel")) { state.fPanel = g("data-fmpanel"); state.fErr = null; state.fDraft = null; state.fSw = null; state.fUp = null; farmPatch(); return; }
     if (t.hasAttribute("data-fmstorywhen")) { state.fStoryWhen = g("data-fmstorywhen"); farmPatch(); return; }
@@ -4733,7 +4821,8 @@
   });
   setInterval(function () {
     if (!inFarm() || document.hidden || !(state.sub === "farm" || state.sub === "sched" || state.sub === "phones" || state.sub === "home")) return;
-    if (state.fMove || state.fEdit || state.fArm || state.fOpt || state.fRm || state.fPanel || state.fBusy || acTyping()) return; /* never redraw under a form being filled */
+    if (state.fArm || state.fRm || state.fNow || state.fPanel || state.fBusy || acTyping()) return;
+    if ((state.fMove || state.fEdit || state.fOpt) && (state.sub !== "sched" || document.querySelector("#fmFarmBody form:is([data-fmcapform],[data-fmmoveform],[data-fmoptform])"))) return; /* never redraw under a form being filled */
     loadFarm(); if (state.sub === "farm" && state.facc) loadFacc(state.facc);
   }, 30000);
   /* Content › Ready to post: "Autopost on the iPhone farm" for a group with farm accounts. Pamba round 2: options under

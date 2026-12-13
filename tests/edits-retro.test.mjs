@@ -100,7 +100,7 @@ test("page: the Look shows Retro film grey until the Mac's poll says retro; then
   assert.equal(P.makeModel(OV(), { ...FREE, look: "retro" }).look, "", "a retro pick the Mac can't make is not kept");
   const ov = OV(["dialogue", "retro"]);
   const on = P.makeHtml(ov, { ...FREE, look: "retro" });
-  assert.match(on, /<label class="edstyle on"><input class="vh" type="radio" name="look" value="retro" checked><b>Retro film<\/b><small>a rounded vintage-TV window, grain, words one by one<\/small><\/label>/);
+  assert.match(on, /<label class="edstyle on"><input class="vh" type="radio" name="look" value="retro" checked><b>Retro film<\/b><small>a rounded vintage-TV window, grain, words one by one<\/small><span class="cs-look" aria-hidden="true"><svg[^]*?<\/svg><\/span><\/label>/);
   const m = P.makeModel(ov, { ...FREE, look: "retro" });
   assert.equal(m.look, "retro"); assert.equal(m.missing, "");
   assert.equal(m.summary, "10 · Heartbreak · Retro film · Touch Me");

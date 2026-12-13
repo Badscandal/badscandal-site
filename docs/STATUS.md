@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 13 Dec 2026 · Keeping calendar context
+
+Schedule keeps unsaved changes for the same booking across filters and refreshes. If refresh fails it labels the last known schedule, with an explicit retry. Make previews styles before picking a vibe and keeps the selected maker visible on small screens.
+
 ## 13 Dec 2026 · Calendar and precision editing
 
 The agenda prioritises posts and keeps phone tasks one tap away. A device filter and linked destinations show where an edit is booked. The manual editor gains beat markers, one-step rhythm trims, animated framing, drag controls and sample-aligned AAC output. Interrupted uploads keep verified pieces when the category changes.

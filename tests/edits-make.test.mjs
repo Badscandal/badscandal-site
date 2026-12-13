@@ -655,3 +655,11 @@ test("Codex is opt-in. Unsupported looks and stale presets never silently change
   assert.equal(stale.model,"codex");
   assert.match(stale.missing,/offline/);
 });
+test("Look preview cannot record an unavailable pick, and the final summary names the chosen maker",()=>{
+  const {E:P}=page(),ov=OV();
+  const initial=P.makeHtml(ov,{group:"movie"});
+  assert.match(initial,/cs-preview-look/);assert.doesNotMatch(initial,/name="look"/);
+  const selected=P.makeHtml(ov,{group:"movie",vibe:"heartbreak",look:"dialogue"});
+  assert.doesNotMatch(selected,/cs-preview-look/);
+  assert.match(selected,/class="edsum">[^<]*Opus 5/);
+});
