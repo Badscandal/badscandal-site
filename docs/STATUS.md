@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 13 Dec 2026 · Motion, overlays and search reports
+
+The manual editor has source-timed framing points, three interpolation curves, touch zoom, one image layer per clip, blend modes and caption entrances. Portable projects include overlay sources. Account settings separate saved search terms from results reported by the phone. The existing approval and publishing controls are unchanged.
+
 ## 13 Dec 2026 · Portable projects and short clips
 
 The manual editor can download and reopen a portable .hqcut timeline with one copy of each full source it uses. Drafts remain separate. The timeline keeps short shots aligned with the waveform and the selected frame stays in view on resize. Zoom now reaches 16×.

@@ -3448,7 +3448,7 @@
     return h + "</section>";
   }
   /* Settings › Warming and posting (the iPhone farm's own settings for this account) */
-  function accFarmSetHtml(a) {
+  function accFarmSetHtml(a, activity) {
     var w = a.warming || {}, p = a.posting || {}, warm = a.status === "warming" || a.status === "needs_setup", ap = w.aroundPosts || { on: false, minutes: 5 }, h = "";
     h += '<section class="wscard"><h2 class="t-lbl">Warming and posting</h2>';
     /* 9 Dec 2026 (Luke: "this phone will have more than one account"): which phone runs it; the farm adds the account
@@ -3475,6 +3475,23 @@
       '<label>Minutes <select data-fmaround="1">' + mins + "</select></label>" +
       '<button type="button" class="copybtn" data-fmaroundon="' + (ap.on ? "off" : "on") + '">' + (ap.on ? "Turn off" : "Turn on") + "</button></div>";
     h += '<div class="fmrow"><span><b>Search while warming</b></span><button type="button" class="copybtn" data-fmsearch="' + (w.searchOn ? "off" : "on") + '">' + (w.searchOn ? "On · turn off" : "Off · turn on") + "</button></div>";
+    var terms = w.searchTerms || [];
+    var recent = (activity || []).filter(function (x) { return x.kind === "warming" && x.account === a.id; })
+      .sort(function (x, y) { return y.at - x.at; }).slice(0, 5);
+    var tip = !w.searchOn ? "Search is off. Saved terms are kept." : !terms.length ? "Add a term to start searching." :
+      a.platform === "instagram" ? "Each session tries one saved term. If no result opens, the phone uses Reels." :
+      "Each session tries one or two saved terms. If no result opens, the phone uses For You.";
+    h += '<div class="fm-search-log"><p>' + esc(tip) + '</p>';
+    if (recent.length) {
+      h += '<strong>Recent warm-ups</strong>';
+      recent.forEach(function (x) {
+        var opened = (x.summary || {}).searches || [];
+        h += '<div><time>' + esc(fTime(x.at)) + '</time><span>' +
+          (x.status === "failed" ? "Failed · " : "") +
+          (opened.length ? "Opened results for " + esc(opened.join(" · ")) : "No search confirmed") + '</span></div>';
+      });
+    } else h += '<small>No recent warm-up reports</small>';
+    h += '</div>';
     h += '<p class="fmchips">' + (w.searchTerms || []).map(function (t) { return chip(t, true); }).join("") + '</p><form class="fmaddterm" data-fmaddterm="1"><input type="text" maxlength="40" placeholder="Add a search term" aria-label="Add a search term" id="fmTermIn"><button type="submit" class="copybtn">Add</button></form>';
     /* 11 Dec 2026 (Luke: "do how often (one post every 1 days) it should give us the option to change posts amount too like
        2 posts every x or 3 posts every x"): one control, "[N] posts every [X] days" (netlify/lib/farm.mjs paceOf) */
@@ -3926,7 +3943,7 @@
     else if (yt && tab === "activity") h += '<section class="wscard"><h2 class="t-lbl">Activity</h2><p class="dmeta">What Laura did on this channel.</p>' + activityHtml(ytActs().filter(function (x) { return x.account === r.id; }), { rows: [] }) + "</section>";
     else if (tab === "schedule") h += '<section class="wscard"><h2 class="t-lbl">Schedule</h2>' + scheduleListHtml(d.schedule || [], true) + "</section>";
     else if (tab === "activity") h += '<section class="wscard"><h2 class="t-lbl">Activity</h2>' + activityHtml(d.activity || [], { rows: d.schedule || [] }) + "</section>";
-    else if (tab === "settings") h += accVideoSetHtml(r) + (a ? accFarmSetHtml(a) : "") + accRemoveHtml(r);
+    else if (tab === "settings") h += accVideoSetHtml(r) + (a ? accFarmSetHtml(a, d.activity) : "") + accRemoveHtml(r);
     else h += accOverviewHtml(r, d);
     return h;
   }

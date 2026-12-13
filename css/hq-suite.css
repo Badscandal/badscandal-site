@@ -537,3 +537,29 @@ dialog.cut {
 @media (max-width:940px) {
   .cut .cut-portable button,.cut .cut-drafts button {min-height:44px}
 }
+.cut .cut-keys {grid-column:1/-1;display:flex;align-items:center;gap:4px;background:#23272e;padding:5px;border-radius:12px}
+.cut .cut-keys button {min-width:32px;min-height:34px;padding:4px 7px;font-size:19px}
+.cut .cut-keys [data-do=point] {color:var(--accent);font-size:12px;background:#8bebd213;flex:1}
+.cut .cut-keys small {padding:0 6px;font-size:11px;font-variant-numeric:tabular-nums}
+.cut .cut-strip .cut-point {position:absolute;top:50%;width:9px;height:9px;background:#8bebd2;border:1px solid #082924;box-shadow:0 0 0 1px #fff5;transform:translate(-50%,-50%) rotate(45deg);pointer-events:none}
+.cut-scroll {touch-action:pan-x pan-y}
+.fm-search-log {display:grid;gap:7px;margin:10px 0;padding:12px 14px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 14%,transparent);border-radius:14px;font-size:13px;line-height:1.45}
+.fm-search-log p {margin:0 0 3px}
+.fm-search-log div {display:flex;gap:12px;align-items:baseline}
+.fm-search-log time {font-variant-numeric:tabular-nums;opacity:.72;font-size:12px;flex-shrink:0}
+.fm-search-log span {overflow-wrap:anywhere}
+@media(max-width:420px) {.cut .cut-tabs button {padding:5px 2px;gap:3px;min-height:34px}.cut .cut-tabs svg {width:13px}}
+@media(max-width:420px) {
+  .cut .cut-timeline .cut-actions {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;padding:0}
+  .cut .cut-actions button {width:100%;min-width:0;padding:4px 1px;min-height:39px}
+  .cut .cut-actions button[data-do=split] {font-size:0;gap:0}
+  .cut .cut-actions :is([data-do=library],[data-do=add]) span {display:none}
+  .cut .cut-keys button {min-height:38px}
+  .cut .cut-keys button:is([data-do=prevPoint],[data-do=nextPoint]) {min-width:38px}
+  .cut .cut-tabs button {min-height:38px}
+}
+.cut .cut-strip .cut-layer-line {position:absolute;bottom:2px;inset-inline:6px;height:3px;background:#ffbc83;border-radius:4px;pointer-events:none}
+.cut .cut-tabs button {min-width:0;padding-inline:3px}
+.cut .cut-tabs svg {flex-shrink:0}
+@media (max-width:370px),(min-width:701px) {.cut .cut-tabs svg {display:none}}
+.cut .cut-params button[data-do=addLayer] {color:var(--accent);background:#8bebd213}

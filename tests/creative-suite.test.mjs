@@ -206,3 +206,42 @@ test("Dense timeline buttons are anchored to time without inheriting a minimum t
   assert.match(js,/left:'\+\(start\(project,i\)\*per\)\+'%;width:'\+span/);
   assert.match(js,/ResizeObserver\([^;]*tracks\(\);followCursor\(\)/);
 });
+
+test("Motion points stay on source frames through speed, split, trim and curve changes",()=>{
+  const p=project(),c=p.clips[0];
+  c.keys=[{time:1,zoom:100,x:-100,y:0},{time:5,zoom:200,x:100,y:80}];
+  c.curve="Linear";
+  assert.equal(C.motionFrame(c,1).zoom,150);
+  assert.equal(C.motionFrame(c,1).x,0);
+  assert.equal(C.motionFrame(c,3).zoom,200);
+  c.curve="Ease out";
+  assert.equal(C.motionFrame(c,1).zoom,187.5);
+  assert.ok(C.split(p,1));
+  assert.deepEqual(C.motionFrame(c,1),C.motionFrame(p.clips[1],0));
+  const tail=p.clips[1],point=C.motionFrame(tail,.5);
+  tail.in+=1;
+  assert.deepEqual(C.motionFrame(tail,0),point);
+});
+test("A portable file round trips motion and rejects unsorted or out of range positions",async()=>{
+  const {p,files}=portableExample(),c=p.clips[0];
+  c.keys=[{time:1,zoom:101,x:20,y:10},{time:2,zoom:123,x:20,y:30}];
+  c.curve="Smooth";
+  const rec=await C.unpackProject(await C.packProject(p,files));
+  assert.equal(rec.project.clips[0].keys[1].zoom,123);
+  c.keys.reverse();
+  await assert.rejects(C.packProject(p,files));
+  c.keys.reverse();c.keys[0].zoom=400;
+  await assert.rejects(C.packProject(p,files));
+});
+test("Overlay media travels exactly once and only supported blends and caption effects open",async()=>{
+  const {p,files}=portableExample();
+  const layer={id:3,opacity:80,width:40,left:30,top:60,blend:"Screen"};
+  for (const clip of p.clips) {clip.overlay=layer;clip.entrance="Rise";}
+  const rec=await C.unpackProject(await C.packProject(p,files));
+  assert.equal(rec.files.length,3);
+  assert.equal(rec.project.clips[1].overlay.opacity,80);
+  layer.blend="bad";
+  await assert.rejects(C.packProject(p,files));
+  layer.blend="Normal";p.clips[1].entrance="unknown";
+  await assert.rejects(C.packProject(p,files));
+});

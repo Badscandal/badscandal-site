@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 13 Dec 2026 · Editing on a phone
+
+Open Make → Open editor. Select Motion, add a point, scrub the ruler and adjust Scale or drag the frame. Use Layer for a photo, logo or texture and Text for a caption entrance. Review renders on the device. Accounts → Settings lists the terms in recent phone reports. A missing result remains unconfirmed.
+
 ## 13 Dec 2026 · Portable projects and short clips
 
 In Make → Open editor, use Media → Download to keep a project on an external drive. Project files contain full original media used on the timeline, including the soundtrack. Use Open file or drop a single .hqcut into the editor. Opening a file replaces the current timeline after an unsaved-changes prompt. It leaves the browser draft alone. Use Review for a shareable MP4. Only explicit confirmation adds the final movie to Ready.

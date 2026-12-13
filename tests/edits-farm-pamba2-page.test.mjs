@@ -290,3 +290,16 @@ test("A caption survives a hidden row and never restores into another edit",()=>
   assert.equal(replacement.value,"Different item");
   assert.equal(Object.keys(st.csFields).length,0);
 });
+
+test("Settings distinguish opened searches from a scroll and isolate phone accounts",()=>{
+  const H=edits(),st=H.state();
+  st.farm=F.sample(NOW);st.acTab="settings";
+  const d=F.sampleAccount(NOW,IG);
+  d.activity=[{kind:"warming",account:IG,at:NOW,status:"completed",summary:{searches:["a < b"]}},
+    {kind:"warming",account:IG,at:NOW-10,status:"failed"},
+    {kind:"warming",account:"another",at:NOW,summary:{searches:["wrong term"]}}];
+  const html=H.accountPageHtml(d);
+  assert.match(html,/Opened results for a &lt; b/);
+  assert.match(html,/Failed · No search confirmed/);
+  assert.doesNotMatch(html,/wrong term/);
+});
