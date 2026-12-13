@@ -3023,9 +3023,29 @@
     };
     return '<ul class="ythealth">' + hs.slice(0, 5).map(function (x, i) { return one(x, !i); }).join("") + "</ul>";
   }
+  function studioCard(r,c) {
+    var m=me(), pg=r.page, active=c && c.studio, disabled=state.fBusy ? " disabled" : "";
+    if (!m || !m.owner || !c || !pg || sample()) return "";
+    var h='<section class="wscard"><h2 class="t-lbl">Studio on Mac mini</h2>';
+    if (!pg.tiktok) return h+'<p class="dmeta">Pair a TikTok account before switching Shorts.</p></section>';
+    var key=active ? active.channelId : ((pg.access || {}).youtube || {}).channelId || "";
+    var action=function(op,word) {return '<button type="button" class="copybtn" data-studioroute="'+op+'"'+disabled+'>'+esc(word)+'</button>';};
+    h+='<p>From @'+esc(hOf(pg,"tiktok") || pg.tiktok)+' on TikTok to @'+esc(c.handle)+' on YouTube</p>';
+    if (active) {
+      h+='<p class="dmeta">'+(active.paused ? "Paused" : "Public Shorts after TikTok")+' · '+esc(key)+'</p><p class="dmeta">'+esc(active.scheduled)+' matching bookings at handover. Review earlier attempts separately.</p>';
+      h+=active.paused ? action("resume","Resume Studio")+" "+action("return","Return future jobs to Laura") : action("pause","Pause Studio");
+    } else {
+      h+='<p class="dmeta">New work and matching future bookings move to this Mac. Public Shorts follow a confirmed TikTok within the posting window. Existing attempts stay with Laura.</p>';
+      h+='<label class="fmfld">Verified Studio channel ID<input id="studioChannelId" autocomplete="off" maxlength="24" value="'+esc(key)+'"></label>';
+      h+=action("enable","Move public Shorts to Mac mini");
+    }
+    return h+"</section>";
+  }
   function ytCardHtml(r) {
     var y = ytData(), c = ytChan(r.id), L = c && c.light, tone = L ? L.tone : r.tone;
-    var h = '<section class="wscard ytcard t-' + esc(tone || "neu") + '"><h2 class="t-lbl">Laura on YouTube</h2>';
+    var control=studioCard(r,c);
+    if (c && c.studio) return control+'<section class="wscard"><h2 class="t-lbl">Studio publishing</h2><p>'+ (c.studio.paused ? "Paused. Check pending work before resuming." : "After TikTok · 08:00 to 23:30 Irish time · at least 10 minutes apart · up to three per day.")+'</p><p>'+esc(c.today || 0)+' uploaded today. Earlier jobs and channel health remain with Laura.</p></section><section class="wscard"><h2 class="t-lbl">Channel health</h2>'+ytHealthHtml(c)+'</section>';
+    var h = control+'<section class="wscard ytcard t-' + esc(tone || "neu") + '"><h2 class="t-lbl">Laura on YouTube</h2>';
     h += '<p class="ytlight"><i class="fmhd s-' + esc(tone || "neu") + '" aria-hidden="true"></i><b>' + esc(L ? L.text : r.pill) + "</b></p>";
     /* 10 Dec 2026: she no longer checks on a timer; HQ pushes her each video when it is due */
     if (y) h += '<p class="dmeta">HQ pushes her each video when it is due, ' + esc(y.pushWindow || "08:00 to 23:30") + " Irish time, at least " + esc(y.pushGapMinutes || 10) + " minutes apart. Her light follows her uploads and the pushes she answers." + (y.lastCheck ? " Last opened HQ " + esc(fTime(y.lastCheck)) + "." : "") + "</p>";
@@ -3377,12 +3397,18 @@
       /* 8 Dec 2026 (YouTube follows the farm): no posts a day; the pill is Laura's light */
       var ac = (r.page && r.page.access && r.page.access.youtube) || { state: "waiting" }, by = ac.by || "Laura", lt = ytChan(r.id) && ytChan(r.id).light;
       r.runner = "Laura";
+      var studio=ytChan(r.id) && ytChan(r.id).studio;
       if (ac.state === "lost" || (lt && lt.state === "lost")) { r.tone = "bad"; r.pill = by + " lost access"; r.needs = by + " can't get into this channel" + (ac.note ? ": " + ac.note : "") + ". Give her access again."; }
       else if (lt && lt.tone === "bad") { r.tone = "bad"; r.pill = "Upload overdue"; r.needs = lt.text || "Check the last upload and its Studio link."; }
       else if (lt && (lt.state === "on" || lt.state === "late")) { r.tone = lt.tone; r.pill = lt.text; }
       else if (ac.state === "ok") { r.tone = lt ? lt.tone : "ok"; r.pill = lt ? lt.text : "Laura is on it"; }
       else { r.tone = "warn"; r.pill = "Waiting for Laura"; }
       r.line = r.up && r.up.text ? r.up.text : ac.state === "ok" || (lt && (lt.state === "on" || lt.state === "late")) ? "The same videos as its TikTok and Instagram, after them" : ac.state === "lost" ? "" : "She confirms she can get into the channel, then she posts";
+      if (studio && ac.state==="ok") {
+        r.runner="Mac mini · Studio"; r.pill=studio.paused ? "Paused" : "After TikTok";
+        r.tone=studio.paused ? "warn" : "neu"; r.needs="";
+        r.line="Check Schedule for Shorts and earlier attempts.";
+      }
     } else if (r.tracked) {
       var st = r.desk ? String(r.desk.status || "") : "";
       r.tone = st === "banned" || st === "restricted" ? "bad" : st === "paused" ? "warn" : "neu";
@@ -3559,7 +3585,7 @@
     }).join("") + "</div>";
     var h = farmLight(f) + farmMsgHtml();
     h += state.addAcc ? addAccHtml() : '<div class="achead">' + chips + '<span class="acheadbtns"><button type="button" class="copybtn" data-acview="activity">Activity</button><button type="button" class="sendbtn acaddbtn" data-acaddopen="1">+ Add account</button></span></div>';
-    if (!state.addAcc && tab === "all" && rows.length) h += '<p class="dmeta acnichenote">Each niche is three accounts: TikTok and Instagram posted by the iPhone farm, YouTube posted by Laura.</p>';
+    if (!state.addAcc && tab === "all" && rows.length) h += '<p class="dmeta acnichenote">The phones post TikTok and Instagram. Each YouTube account shows who handles Shorts.</p>';
     if (su && su.error) h += '<p class="ednote edwarn">' + esc(su.error) + "</p>";
     if (!rows.length) h += '<div class="wscard"><p>' + (su ? "No account yet. Add your first TikTok, Instagram or YouTube account." : "Loading the accounts…") + "</p></div>";
     else h += '<div class="aclist">' + (state.addAcc ? "" : '<p class="achdr" aria-hidden="true"><span>Account</span><span>Status</span><span>Run by</span><span>Next</span></p>') + (tab === "all" ? nichesHtml(rows, su && !su.error ? su.pages : []) : shown.map(accRowHtml).join("")) + "</div>";
@@ -5707,9 +5733,19 @@
     return { id: form.getAttribute("data-acsetform"), posts: posts, none: isNone, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null, runBy: rb ? String(rb.value || "").replace(/\s+/g, " ").trim() : undefined };   /* no box (8 Dec 2026): left out, the saved name stays */
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-pknot],[data-pkpick],[data-pkuse],[data-pkgo],[data-acher],[data-aclock],[data-aclockno],[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
+    var t = ev.target.closest && ev.target.closest("[data-studioroute],[data-pknot],[data-pkpick],[data-pkuse],[data-pkgo],[data-acher],[data-aclock],[data-aclockno],[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
+    if (t.hasAttribute("data-studioroute")) {
+      var c=ytChan(state.facc), field=$("studioChannelId"), op=g("data-studioroute");
+      if (!c || state.fBusy) return;
+      var channel=c.studio ? c.studio.channelId : String(field && field.value || "").trim();
+      if (!/^UC[a-zA-Z0-9_-]{22}$/.test(channel)) { state.fMsg={ok:false,text:"Enter the verified Studio channel ID."}; farmPatch(); return; }
+      acSend("accounts/studio",{page:c.page,handle:c.handle,channelId:channel,action:op},"studioroute","Studio routing saved.",function(res){
+        state.fMsg={ok:true,text:res.active ? "Studio assigned. Matching bookings at handover · "+res.scheduled : "Studio assignment updated."};
+      });
+      return;
+    }
     /* Home's lines land on the right tab (the area or the account was opened by the handlers above) */
     if (t.hasAttribute("data-hmtab")) { state.fsTab = g("data-hmtab"); state.fsView = "list"; state.fsAcc = ""; farmPatch(); return; }
     if (t.hasAttribute("data-hmactab")) { state.acTab = g("data-hmactab"); farmPatch(); return; }

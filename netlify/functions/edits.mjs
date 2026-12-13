@@ -247,7 +247,7 @@ async function route(req, ctx) {
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
   if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
-      sub === "shorts/poll" || sub === "shorts/report" || sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
+      sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness" || sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
       sub === "hjstore/part" || sub === "hjstore/ack") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
@@ -287,9 +287,10 @@ async function route(req, ctx) {
     }
     /* 8 Dec 2026 (the iPhone farm, netlify/lib/farm.mjs; farm-link/FARM-HQ-CONTRACT.md): farm-link reports and is told
        what to do; a screenshot; an autopost video's pieces (only while a post item waits for it); Claude's captions */
-    if (sub === "shorts/poll" || sub === "shorts/report") {
+    if (sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       const body = await readBody(req, 8192);
+      if (sub === "shorts/readiness") return json(200, await U.studioReadiness(store(), now, body, (await F.readSettings(store())).accounts));
       return json(200, sub === "shorts/poll" ? await U.macPoll(store(), now, body) : await U.macReport(store(), now, body));
     }
     if (sub === "farm/sync") {
@@ -504,8 +505,9 @@ async function route(req, ctx) {
   /* Ready to post (3 Dec 2026): Luke's list, pieces, Yes/undo need no Drive; the preview and the tidy-up do */
   if (sub === "posts" && req.method === "GET") {
     const r = await P.listPosts(store(), now, TITLES);
+    const owners = new Map((await B.readPagesStrict(store())).map(p=>[p.id,p]));
     for (const page of r.pages || []) {
-      const mac = U.previewOwner(page,now);
+      const mac = U.previewOwner(owners.get(page.id) || page,now);
       if (mac) page.macShorts = mac;
     }
     /* 7 Dec 2026 (bot uploads): not enough approved for tomorrow (per group), the bot's checks today, its upload notes */
@@ -634,6 +636,12 @@ async function route(req, ctx) {
   }
   /* 8 Dec 2026 (Accounts v2): add an account, change what it posts / which accounts post the same videos / posts a day,
      or take it out. The page record underneath is made, changed or retired for the person (netlify/lib/accounts.mjs). */
+  if (sub === "accounts/studio" && req.method === "POST") {
+    admin();
+    if (!me.owner) throw new E.EditsError("Only the owner can change Studio routing.",403,"owner_only");
+    const b=await readBody(req,2048);
+    return json(200,await U.setStudio(store(),now,b,(await F.readSettings(store())).accounts));
+  }
   if (sub === "accounts/save" && req.method === "POST") { admin(); return json(200, await AC.saveAccount(store(), now, await readBody(req))); }
   if (sub === "accounts/niche" && req.method === "POST") { admin(); return json(200, await AC.saveNiche(store(), now, await readBody(req))); }
   if (sub === "accounts/remove" && req.method === "POST") { admin(); return json(200, await AC.removeAccount(store(), now, await readBody(req))); }
