@@ -3024,10 +3024,12 @@
     return '<ul class="ythealth">' + hs.slice(0, 5).map(function (x, i) { return one(x, !i); }).join("") + "</ul>";
   }
   function studioCard(r,c) {
-    var m=me(), pg=r.page, active=c && c.studio, disabled=state.fBusy ? " disabled" : "";
-    if (!m || !m.owner || !c || !pg || sample()) return "";
+    var pg=r.page, active=c && c.studio, disabled=state.fBusy ? " disabled" : "";
+    if (!c || !pg || sample()) return "";
     var h='<section class="wscard"><h2 class="t-lbl">Studio on Mac mini</h2>';
+    if (!state.farm || state.farm.canManageStudio!==true) return h+'<p class="dmeta">Only the HQ owner can change Studio publishing.</p></section>';
     if (!pg.tiktok) return h+'<p class="dmeta">Pair a TikTok account before switching Shorts.</p></section>';
+    if (!active && (pg.warming || []).indexOf("tiktok")>=0) return h+'<p class="dmeta">TikTok is marked as warming up in account settings. Check the posting status before switching.</p></section>';
     var key=active ? active.channelId : ((pg.access || {}).youtube || {}).channelId || "";
     var action=function(op,word) {return '<button type="button" class="copybtn" data-studioroute="'+op+'"'+disabled+'>'+esc(word)+'</button>';};
     h+='<p>From @'+esc(hOf(pg,"tiktok") || pg.tiktok)+' on TikTok to @'+esc(c.handle)+' on YouTube</p>';

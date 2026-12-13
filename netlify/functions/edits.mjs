@@ -447,7 +447,7 @@ async function route(req, ctx) {
       return new Response(bytes, { status: 200, headers: { "Content-Type": "image/jpeg", "Content-Length": String(bytes.length), "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex, nofollow" } });
     }
     /* 8 Dec 2026 (YouTube follows the farm): + youtube = Laura's light, health, activity, rows and day notes */
-    if (sub === "farm/overview" && req.method === "GET") { const [o, yt] = await Promise.all([F.overview(store(), now), U.youtubeView(store(), now).catch(() => null)]); return json(200, { ...o, youtube: yt }); }
+    if (sub === "farm/overview" && req.method === "GET") { const [o, yt] = await Promise.all([F.overview(store(), now), U.youtubeView(store(), now).catch(() => null)]); return json(200, { ...o, youtube: yt, canManageStudio: me.owner === true }); }
     if (sub === "farm/account" && req.method === "GET") return json(200, await F.account(store(), url.searchParams.get("id"), now));
     /* Pamba round 2 (8 Dec 2026): a profile picture as it was uploaded; a story file's pieces and the photo come in big */
     const fp = /^farm\/photo\/(p[a-z0-9]{8,20})$/.exec(sub);

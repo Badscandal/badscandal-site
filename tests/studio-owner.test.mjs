@@ -66,3 +66,14 @@ test("checking Mac readiness never claims or creates a job",async()=>{
  assert.equal((await check()).ready,false);
  assert.deepEqual(await R.readReleases(s),[]);
 });
+test("explain a stale or paused source without changing it",async()=>{
+ const s=await init(), check=accounts=>U.studioReadiness(s,now,{...req,...body},accounts);
+ assert.equal((await check([])).reason,"no active posting source");
+ assert.equal((await check(settings.concat(settings))).reason,"multiple posting sources");
+ const pages=await B.readPages(s);
+ pages[0].warming=["tiktok"];
+ await s.setJSON(B.PAGES_KEY,pages);
+ assert.equal((await check(settings)).reason,"TikTok marked warming");
+ await assert.rejects(save(s));
+ assert.equal((await B.readPages(s))[0].studioRoute,undefined);
+});
