@@ -3,8 +3,7 @@
 import * as B from "./banks.mjs";
 import * as R from "./yt-release.mjs";
 export function routeFor(rec, page, routes = process.env.MAC_SHORTS_ROUTES) {
-  if (!routes) return null;
-  const entry = JSON.parse(routes)[page.id];
+  const entry = page.studioRoute || (routes && JSON.parse(routes)[page.id]);
   if (!entry || !B.required(B.rowOfRecord(rec), page).includes("tiktok")) return null;
   const since = Date.parse(entry.since);
   if (!Number.isFinite(since) || !/Z$/.test(entry.since) || !/^UC[\w-]{22}$/.test(entry.channelId) ||
@@ -23,6 +22,7 @@ export function routeFor(rec, page, routes = process.env.MAC_SHORTS_ROUTES) {
 }
 export function eventFor(rec, page, posts, route, now) {
   const access = B.accessOf(page, "youtube");
+  if (page.studioRoute && (page.studioRoute.paused || page.studioRoute.handle!==page.youtube)) return null;
   if (!route || access.state !== "ok" || route.channelId !== access.channelId) return null;
   const events = posts.filter(p => p.page === page.id && p.edit === rec.name && p.account === route.account &&
     p.platform === "tiktok" && p.status !== "cancelled" && Number(p.createdAt) >= Number(rec.taken.at));
