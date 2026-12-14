@@ -81,7 +81,9 @@ export function releaseAt({ readyAt, now, rand = Math.random, taken = [], channe
 
 const itemsOf = (d) => (d && Array.isArray(d.items) ? d.items.filter((x) => x && typeof x === "object" && x.edit && x.page) : []);
 export const releaseKey = (edit, page) => edit + "|" + page;
-export async function readReleases(store) { return itemsOf(await store.get(RELEASES_KEY, { type: "json" }).catch(() => null)); }
+export async function readReleases(store, strict=false) {
+  return itemsOf(await store.get(RELEASES_KEY, { type:"json",consistency:"strong" }).catch(e=>{ if(strict) throw e; return null; }));
+}
 export function releaseMap(items) { return Object.fromEntries(items.map((x) => [releaseKey(x.edit, x.page), x])); }
 export const isOpen = (x) => !x.doneAt;
 export const isDue = (x, now) => !!x && Number(x.releaseAt) <= now;

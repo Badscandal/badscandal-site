@@ -33,8 +33,8 @@ export async function syncLauraLights(editsStore, staffStore, now, roster = S.DE
     fresh = []; cleared = []; closeMsgs = [];
     for (const r of bad) {
       const p = prev[r.id];
-      const same = p && p.light === r.light;
-      next[r.id] = { light: r.light, why: r.why, reason: r.reason, handle: r.handle, niche: r.niche, since: same ? p.since : new Date(now).toISOString(), msg: same ? p.msg || "" : "" };
+      const same = p && p.light === r.light && !!p.studio===!!r.studio;
+      next[r.id] = { ...(r.studio ? {studio:true} : {}), light: r.light, why: r.why, reason: r.reason, handle: r.handle, niche: r.niche, since: same ? p.since : new Date(now).toISOString(), msg: same ? p.msg || "" : "" };
       if (!same) { fresh.push(r); if (p && p.msg) closeMsgs.push(p.msg); } /* red -> orange: the new message replaces the old one */
     }
     for (const [id, p] of Object.entries(prev)) if (!next[id]) { cleared.push(id); if (p.msg) closeMsgs.push(p.msg); }
@@ -42,12 +42,13 @@ export async function syncLauraLights(editsStore, staffStore, now, roster = S.DE
     return { replace: { channels: next } };
   });
   let sent = "";
-  if (fresh.length) {
-    const sentOut = await S.sendMessage(staffStore, now, roster, { from: "HQ", to: "Laura", needs: "action", text: messageText(fresh) }).catch(() => null);
+  const assigned = fresh.filter(r=>!r.studio);
+  if (assigned.length) {
+    const sentOut = await S.sendMessage(staffStore, now, roster, { from: "HQ", to: "Laura", needs: "action", text: messageText(assigned) }).catch(() => null);
     const m = sentOut && sentOut.message;
     if (m && m.id) {
       sent = m.id;
-      const ids = new Set(fresh.map((r) => r.id));
+      const ids = new Set(assigned.map((r) => r.id));
       await S.mutate(staffStore, KEY, { channels: {} }, (doc) => {
         const c = items(doc);
         let n = 0;
@@ -56,21 +57,21 @@ export async function syncLauraLights(editsStore, staffStore, now, roster = S.DE
       }).catch(() => {});
     } else {
       /* the message didn't go: forget these lights so the next run tries again (Luke's push keys are sent once anyway) */
-      const ids = new Set(fresh.map((r) => r.id));
+      const ids = new Set(assigned.map((r) => r.id));
       await S.mutate(staffStore, KEY, { channels: {} }, (doc) => {
         const c = items(doc);
         let n = 0;
         for (const id of ids) if (c[id] && !c[id].msg) { delete c[id]; n++; }
         return n ? { replace: { channels: c } } : { skip: true };
       }).catch(() => {});
-      fresh = [];
+      fresh = fresh.filter(r=>r.studio);
     }
   }
   /* a message to Laura is closed once none of its channels is still red or orange */
   if (closeMsgs.length) {
     const left = items((await S.readDoc(staffStore, KEY, { channels: {} })).data);
     const still = new Set(Object.values(left).map((x) => x.msg).filter(Boolean));
-    for (const id of new Set(closeMsgs)) if (!still.has(id)) await S.resolveMessage(staffStore, now, roster, { by: "HQ", id, note: "Green again in Accounts" }).catch(() => {});
+    for (const id of new Set(closeMsgs)) if (!still.has(id)) await S.resolveMessage(staffStore, now, roster, { by: "HQ", id, note: "Resolved or reassigned in Accounts" }).catch(() => {});
   }
   return { fresh: fresh.map((r) => r.id), cleared, sent, counts: v.counts };
 }

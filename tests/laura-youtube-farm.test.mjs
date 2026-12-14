@@ -384,3 +384,21 @@ test("YouTube's day count follows the farm: the niche's edits on TikTok and Inst
   assert.match(js, /" of " \+ esc\(c\.expected\) \+ "<\/b> posted on YouTube/);
   assert.doesNotMatch(js, /" of " \+ esc\(c\.max \|\| 3\)/);
 });
+
+test("the Studio account row, overview and lights agree on confirmed publication and on failure",()=>{
+ const { E, st, now }=samplePage();
+ const c=st.farm.youtube.channels.find(c=>c.id==="youtube:example_page");
+ c.studio={paused:false};
+ c.light={tone:"ok",state:"verified",text:"Verified working",reason:"Public Short confirmed",videoId:"abcdefghijk",verifiedAt:now,checkedAt:now};
+ const row=()=>E.accountRows(st.setup.pages,st.farm,null,[]).find(r=>r.id===c.id);
+ assert.deepEqual([row().runner,row().pill,row().tone],["Mac mini · Studio","Verified working","ok"]);
+ st.facc=c.id; st.acTab="overview";
+ const html=E.accountPageHtml(null);
+ assert.match(html,/Verified working/);
+ assert.match(html,/youtube.com\/shorts\/abcdefghijk/);
+ assert.doesNotMatch(html,/Laura is on it|remain with Laura/);
+ c.light={tone:"warn",state:"late",text:"Upload overdue",reason:"Check Studio"};
+ assert.deepEqual([row().tone,row().pill],["warn","Upload overdue"]);
+ c.light={tone:"bad",state:"access",text:"Check access",reason:"Confirm the account"};
+ assert.equal(row().tone,"bad");
+});

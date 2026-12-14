@@ -3188,7 +3188,14 @@
   function ytCardHtml(r) {
     var y = ytData(), c = ytChan(r.id), L = c && c.light, tone = L ? L.tone : r.tone;
     var control=studioCard(r,c);
-    if (c && c.studio) return control+'<section class="wscard"><h2 class="t-lbl">Studio publishing</h2><p>'+ (c.studio.paused ? "Paused. Check pending work before resuming." : "After TikTok · 08:00 to 23:30 Irish time · at least 10 minutes apart · up to three per day.")+'</p><p>'+esc(c.today || 0)+' uploaded today. Earlier jobs and channel health remain with Laura.</p></section><section class="wscard"><h2 class="t-lbl">Channel health</h2>'+ytHealthHtml(c)+'</section>';
+    if (c && c.studio) {
+      var proof = L && L.verifiedAt && /^[a-zA-Z0-9_-]{11}$/.test(L.videoId || "") ?
+        '<p><a class="copybtn" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/shorts/' + esc(L.videoId) + '">Last public Short ↗</a> · ' + esc(dayWord(fDay(L.verifiedAt)) + " " + fTime(L.verifiedAt)) + '</p>' : "";
+      var seen = L && L.checkedAt ? " · Mac checked in " + dayWord(fDay(L.checkedAt)) + " " + fTime(L.checkedAt) : "";
+      return control+'<section class="wscard ytcard"><h2 class="t-lbl">Studio publishing</h2><p class="ytlight"><i class="fmhd s-' +
+        esc(r.tone) + '" aria-hidden="true"></i><b>' + esc(r.pill) + '</b></p><p>' + esc(r.needs || r.line) + '</p>' + proof +
+        '<p class="dmeta">' + esc(c.today || 0) + ' uploaded today' + esc(seen) + '</p><p class="dmeta">After TikTok · 08:00 to 23:30 Irish time · at least 10 minutes apart · up to three per day.</p></section>';
+    }
     var h = control+'<section class="wscard ytcard t-' + esc(tone || "neu") + '"><h2 class="t-lbl">Laura on YouTube</h2>';
     h += '<p class="ytlight"><i class="fmhd s-' + esc(tone || "neu") + '" aria-hidden="true"></i><b>' + esc(L ? L.text : r.pill) + "</b></p>";
     /* 10 Dec 2026: she no longer checks on a timer; HQ pushes her each video when it is due */
@@ -3647,10 +3654,14 @@
       else if (ac.state === "ok") { r.tone = lt ? lt.tone : "ok"; r.pill = lt ? lt.text : "Laura is on it"; }
       else { r.tone = "warn"; r.pill = "Waiting for Laura"; }
       r.line = r.up && r.up.text ? r.up.text : ac.state === "ok" || (lt && (lt.state === "on" || lt.state === "late")) ? "The same videos as its TikTok and Instagram, after them" : ac.state === "lost" ? "" : "She confirms she can get into the channel, then she posts";
-      if (studio && ac.state==="ok") {
-        r.runner="Mac mini · Studio"; r.pill=studio.paused ? "Paused" : "After TikTok";
-        r.tone=studio.paused ? "warn" : "neu"; r.needs="";
-        r.line="Check Schedule for Shorts and earlier attempts.";
+      if (studio || r.page && r.page.macShorts) {
+        var signal=studio && lt && lt.reason ? lt : null;
+        r.runner="Mac mini · Studio";
+        r.tone=signal ? signal.tone : "warn";
+        r.pill=signal ? signal.text : "Checking Studio";
+        r.line=signal ? signal.reason : "Waiting for a fresh update from HQ.";
+        if (ac.state==="lost") { r.tone="bad"; r.pill="Check access"; r.line="Check the channel in Studio."; }
+        r.needs=r.tone==="ok" ? "" : r.line;
       }
     } else if (r.tracked) {
       var st = r.desk ? String(r.desk.status || "") : "";
@@ -3667,6 +3678,7 @@
     else if (hs === "paused" && !a && !r.tracked && r.tone !== "bad") { r.tone = "warn"; r.pill = "Paused"; }
     var iss = (r.up && r.up.issues) || [];
     if (iss.length) { var worst = iss.filter(function (i) { return i.tone === "bad"; })[0] || iss[0]; r.tone = worst.tone === "bad" ? "bad" : r.tone === "bad" ? "bad" : "warn"; if (!r.needs) r.needs = (worst.by || "The bot") + ": " + worst.label + "."; }
+    if (pl==="youtube" && studio && r.tone!=="ok" && r.pill==="Verified working") r.pill="Needs review";
     return r;
   }
   function allRows() {
@@ -3843,18 +3855,26 @@
   function lauraHtml(f) {
     var v = f && f.youtube && f.youtube.laura;
     if (!v || !v.rows) return "";
-    var h = '<section class="wscard lauraYt" aria-label="Laura · YouTube"><h2 class="t-lbl">Laura · YouTube</h2>';
+    var hasStudio = v.rows.some(function (r) { return r.studio; });
+    var title = hasStudio ? "YouTube publishing" : "Laura · YouTube";
+    var h = '<section class="wscard lauraYt" aria-label="' + title + '"><h2 class="t-lbl">' + title + '</h2>';
     if (!v.rows.length) return h + '<p class="dmeta">No YouTube account on file yet.</p></section>';
     h += '<p class="lyline"><b>' + esc(v.line) + "</b></p><ul class=\"lylist\">";
     h += v.rows.map(function (r) {
       var pill = LIGHT_PILL[r.light] || LIGHT_PILL.red, bits = [];
-      if (r.confirmedAt) bits.push("Confirmed " + dayWord(fDay(r.confirmedAt)));
+      if (r.studio) {
+        bits.push("Mac mini");
+        if (r.checkedAt) bits.push("Checked " + dayWord(fDay(r.checkedAt)) + " " + fTime(r.checkedAt));
+        if (r.verifiedAt) bits.push("Last public Short " + dayWord(fDay(r.verifiedAt)));
+      }
+      else if (r.confirmedAt) bits.push("Confirmed " + dayWord(fDay(r.confirmedAt)));
       else if (r.handle) bits.push("Never confirmed");
-      if (r.lastUploadAt) bits.push("Last upload " + dayWord(fDay(r.lastUploadAt)));
+      if (!r.studio && r.lastUploadAt) bits.push("Last upload " + dayWord(fDay(r.lastUploadAt)));
       if (r.waiting) bits.push(r.waiting + (r.waiting === 1 ? " upload waiting" : " uploads waiting"));
-      return '<li class="lyrow ly-' + esc(r.light) + '"><span class="fmpill ' + pill[0] + '">' + pill[1] + '</span><div class="lytext"><p><b>' + (r.handle ? "@" + esc(r.handle) : "No channel") + "</b> · " + esc(r.niche) + '</p><p class="lywhy">' + esc(r.reason) + "</p>" +
+      return '<li class="lyrow ly-' + esc(r.light) + '"><span class="fmpill ' + pill[0] + '">' + esc(r.studio && r.label || pill[1]) + '</span><div class="lytext"><p><b>' + (r.handle ? "@" + esc(r.handle) : "No channel") + "</b> · " + esc(r.niche) + '</p><p class="lywhy">' + esc(r.reason) + "</p>" +
         (bits.length ? '<p class="dmeta">' + esc(bits.join(" · ")) + "</p>" : "") + "</div></li>";
     }).join("");
+    if (hasStudio) return h + '</ul><p class="dmeta edsmall">Verified working means Studio and HQ confirmed the same public Short. Orange means check the queue. Red means check access.</p></section>';
     return h + '</ul><p class="dmeta edsmall">Red or orange tells you and Laura once; it goes green when Laura confirms she can post there.</p></section>';
   }
   /* ---- one account's page: header and the things done on the phone, then Overview · Schedule · Activity · Settings ---- */

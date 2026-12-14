@@ -4920,7 +4920,7 @@ export const LAURA_LIGHTS_KEY = "laura-lights.json";
 export function lauraLightNeeds(channels) {
   const c = channels && typeof channels === "object" && !Array.isArray(channels) ? channels : {};
   return Object.entries(c).filter(([, x]) => x && (x.light === "red" || x.light === "orange")).map(([id, x]) => ({
-    key: "yl:" + clean(id, 120) + ":" + x.light, kind: "laura", from: "Laura",
+    key: "yl:" + clean(id, 120) + ":" + x.light, kind: "laura", from: x.studio ? "Mac mini" : "Laura",
     text: clean("YouTube " + (x.handle ? "@" + x.handle : (x.niche || "a niche")) + " is " + x.light + ": " + (x.reason || ""), 160), href: "#today", at: x.since || null }));
 }
 /* netlify/lib/laura.mjs NEWS_KEY / NEWS_HOURS (kept here too: laura.mjs imports this file) */

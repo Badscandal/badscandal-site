@@ -9,6 +9,10 @@ and Claude's assessment the same morning. Luke said "perfect" to the order below
 
 ---
 
+## 14 Dec 2026 · Studio channel status
+
+Accounts now checks a public Studio receipt against the matching HQ upload and channel. Access, pause, warning, overdue and Mac check-in problems take priority. The account detail links to the last verified Short. Keep Studio alerts with the owner and leave other channels and older releases assigned until their handover is complete.
+
 ## 14 Dec 2026 · YouTube handoff
 
 The Mac can check an exact booking without claiming it. A timed-out public ticket can resume once on its original Mac within 24 hours of the phone post, after the operator checks Studio for duplicates. The original source, channel, file digest, current availability and release limits still apply. The Mac records selection in HQ before transferring a file. Transfers, drafts and explicit review holds remain locked. Confirm the first recovered Short in Studio and match its public receipt in HQ. Library separates unconfirmed posts from closed records and shows the latest matched YouTube post when available.

@@ -414,7 +414,9 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     /* 10 Dec 2026: only what HQ has released (pushed, or due to be) shows; the rest waits for its push, unseen */
     const all = recs.filter((r) => waitsFor(r, page, seen, pl)).map((rec) => ({ rec, turn: youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels, names).lights), rel: rels[R.releaseKey(rec.name, page.id)] || null }));
     const due = all.filter((w) => w.turn.ready && R.isDue(w.rel, now) && !w.rel.mac && !w.rel.doneAt);
-    const later = all.filter((w) => !due.includes(w));
+    const later = all.filter((w) => !due.includes(w) && !w.rel?.mac &&
+      !(pl==="youtube" && page.studioRoute && !w.rel && Mac.routeFor(w.rec,page,undefined,farmPosts)));
+    if (pl==="youtube" && page.studioRoute && !later.length && !due.length) continue;
     const nextAt = later.filter((w) => w.rel && !w.rel.doneAt).reduce((m, w) => Math.min(m, Number(w.rel.releaseAt)), Infinity);
     const waiting = followOrder(due, upToday).slice(0, MAX_WAITING);
     const items = [];
@@ -1113,8 +1115,59 @@ export function farmToday(farmPosts, page, day) {
      red     she said she lost access, a lost-access or code prompt is reported, she never confirmed it, or no channel
      orange  an open problem she reported, her last upload there failed, or an upload is overdue (HQ's pushes, yt-release.mjs)
    `fix` is what Laura has to do, in words (her desk message and upload_queue / my_day). Pure: the readers are below. */
+const STUDIO_PULSE_KEY = "banks/studio-pulse.json";
+const PULSE_LIMIT = 15 * 60000;
+
+// A check-in is evidence of the desktop operator only. It can never set a
+// green light or mark a video posted. Only the authenticated worker writes it.
+export async function studioPulse(store, now, body) {
+  const ids = body?.channels;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 32 || new Set(ids).size !== ids.length ||
+      ids.some(id => typeof id !== "string" || !/^UC[\w-]{22}$/.test(id)) ||
+      !["ok","stale","error"].includes(body.status)) return {error:"invalid_request"};
+  const pages = await B.readPagesStrict(store);
+  const known = new Set(pages.filter(p=>!p.retired && p.studioRoute).map(p=>p.studioRoute.channelId));
+  if (ids.some(id=>!known.has(id))) return {error:"unknown_route"};
+  await mutate(store, STUDIO_PULSE_KEY, {}, () => ({replace:{at:now,channels:ids,status:body.status}}));
+  return {ok:true};
+}
+const readPulse = store => store.get(STUDIO_PULSE_KEY,{type:"json",consistency:"strong"}).catch(()=>null);
+
+function studioLight(p, now, acc, open, releases, uploads, pulse, health) {
+  const r = p.studioRoute, since = Date.parse(r.since);
+  const current = releases.filter(x=>x.mac && x.page===p.id && x.mac.account===r.account &&
+    x.mac.channelId===r.channelId && x.mac.privacy==="public" && x.mac.at>=since);
+  const pending = current.filter(x=>!x.doneAt);
+  const verified = current.filter(x=>x.doneAt && x.liveAt && x.liveAt<=now && x.result==="uploaded" &&
+    /^[\w-]{11}$/.test(x.videoId) && uploads.some(u=>u.videoId===x.videoId && u.sourcePost===x.mac.post &&
+      u.edit===x.edit && u.state==="live" && u.result==="uploaded" && u.linkCheck==="ok"))
+    .sort((a,b)=>b.liveAt-a.liveAt)[0];
+  const checkedAt = pulse?.channels?.includes(r.channelId) ? pulse.at : 0;
+  const report = (light, why, label, reason) => ({
+    studio:true, light, why, label, reason, checkedAt,
+    verifiedAt:verified?.liveAt || 0, videoId:verified?.videoId || "",
+    fix:light==="green" ? "" : "Check the Mac and YouTube Studio before any transfer."
+  });
+  if (acc.state!=="ok" || acc.channelId!==r.channelId || p.youtube!==r.handle ||
+      open.some(i=>["lost_access","verify"].includes(i.type)))
+    return report("red","access","Check access","Channel access or identity needs verification.");
+  if (r.paused || r.privacy!=="public" || !postsOn(p,"youtube"))
+    return report("orange","paused","Paused","Public Studio publishing is paused.");
+  if (pending.some(x=>x.blocked))
+    return report("orange","blocked","Needs review","An upload is on hold. Check Studio for an existing copy.");
+  if (open.length || (health && health.at>=since && ["problem","warning"].includes(health.state)))
+    return report("orange","issue","Channel issue","Check the channel warning before the next Short.");
+  if (pending.some(x=>now-Math.max(x.releaseAt,x.progressAt || 0)>=R.RETRY_MS))
+    return report("orange","late","Upload overdue","HQ has waited 30 minutes for a Studio update.");
+  if ((checkedAt && pulse.status!=="ok") || (R.inWindow(now) && R.ieHm(now)>="08:15" &&
+      (!checkedAt || checkedAt>now || now-checkedAt>PULSE_LIMIT)))
+    return report("orange","offline","Check Mac mini","The Studio operator has stopped checking in or its queue needs attention.");
+  if (!verified) return report("orange","first","First Short pending","Connected. A public Short still needs confirmation.");
+  return report("green","verified","Verified working","Public Short confirmed in Studio and HQ.");
+}
+
 const LIGHT_ORDER = { red: 0, orange: 1, green: 2 };
-export function lauraChannels({ pages, uploads, issues, relItems, names = null, now }) {
+export function lauraChannels({ pages, uploads, issues, relItems, names = null, now, pulse=null, health=[] }) {
   const rows = [];
   for (const p of (pages || []).filter((x) => x && !x.retired)) {
     const niche = B.shownName(p, names) || p.name || "";
@@ -1132,6 +1185,11 @@ export function lauraChannels({ pages, uploads, issues, relItems, names = null, 
     const waiting = rel.filter((x) => Number(x.releaseAt) <= now).length;
     const info = R.pushInfo(relItems || [], uploads || [], p.id, now);
     const row = { id: "youtube:" + low(p.youtube), page: p.id, niche, handle: p.youtube, confirmedAt: acc.at || 0, lastUploadAt: lastUp ? Number(lastUp.at) || 0 : 0, waiting };
+    if (p.studioRoute) {
+      const latest=health.filter(h=>h.page===p.id).sort((a,b)=>b.at-a.at)[0];
+      rows.push({...row,...studioLight(p,now,acc,open,relItems || [],mine,pulse,latest)});
+      continue;
+    }
     const lost = open.find((i) => i.type === "lost_access" || i.type === "verify");
     const h = "@" + p.youtube;
     if (acc.state === "lost") Object.assign(row, { light: "red", why: "lost", reason: "Laura says she lost access", fix: "Sign in to " + h + " again, then channel_access ok." });
@@ -1149,26 +1207,33 @@ export function lauraChannels({ pages, uploads, issues, relItems, names = null, 
   return { rows, counts, line: counts.green + " green · " + counts.orange + " orange · " + counts.red + " red" };
 }
 export async function lauraChannelsRead(store, now) {
-  const [pages, uploads, issues, relItems, names] = await Promise.all([B.readPages(store), readUploads(store, monthsAround(now)), readIssues(store), R.readReleases(store), B.readHandleNames(store)]);
-  return lauraChannels({ pages, uploads, issues, relItems, names, now });
+  const [pages, uploads, issues, relItems, names, pulse, health] = await Promise.all([B.readPages(store), readUploads(store, monthsAround(now),true),
+    store.get(ISSUES_KEY,{type:"json",consistency:"strong"}).then(listOf), R.readReleases(store,true),
+    B.readHandleNames(store), readPulse(store), LA.readHealth(store)]);
+  return lauraChannels({ pages, uploads, issues, relItems, names, now, pulse, health });
 }
 /* for Laura's connector (upload_queue, my_day): her red and orange channels, the fix in words, worst first */
-export const channelsToFix = (v) => v.rows.filter((r) => r.light !== "green").map((r) => ({ light: r.light, channel: r.handle ? "@" + r.handle : "none yet", niche: r.niche, why: r.reason, fix: r.fix, ...(r.waiting ? { uploads_waiting: r.waiting } : {}) }));
+export const channelsToFix = (v) => v.rows.filter((r) => !r.studio && r.light !== "green").map((r) => ({ light: r.light, channel: r.handle ? "@" + r.handle : "none yet", niche: r.niche, why: r.reason, fix: r.fix, ...(r.waiting ? { uploads_waiting: r.waiting } : {}) }));
 
 export async function youtubeView(store, now) {
-  const [pages, farmPosts, uploads, log, health, notes, checksDoc, recs, relItems, issues, hnames] = await Promise.all([B.readPages(store), readFarmPosts(store), readUploads(store, monthsAround(now)),
-    LA.readLog(store), LA.readHealth(store), LA.readNotes(store), store.get(CHECKS_KEY, { type: "json" }).catch(() => null), held(store).catch(() => []), R.readReleases(store), readIssues(store).catch(() => []), B.readHandleNames(store).catch(() => null)]);
+  const [pages, farmPosts, uploads, log, health, notes, checksDoc, recs, relItems, issues, hnames, pulse] = await Promise.all([B.readPages(store), readFarmPosts(store), readUploads(store, monthsAround(now),true),
+    LA.readLog(store), LA.readHealth(store), LA.readNotes(store), store.get(CHECKS_KEY, { type: "json" }).catch(() => null), held(store).catch(() => []),
+    R.readReleases(store,true),
+    store.get(ISSUES_KEY,{type:"json",consistency:"strong"}).then(listOf), B.readHandleNames(store).catch(() => null),readPulse(store)]);
   const titles = Object.fromEntries(SONGS.map((x) => [x.slug, x.title])), byName = Object.fromEntries(recs.map((r) => [r.name, r]));
   const live = pages.filter((p) => !p.retired);
   const times = (checksDoc && Array.isArray(checksDoc.youtube) ? checksDoc.youtube : []).map(Number).filter(Number.isFinite);
   const lastCheck = times.length ? Math.max(...times) : 0, today = ieDay(now);
   const rels = R.releaseMap(relItems);
-  /* 10 Dec 2026: her light follows HQ's pushes (yt-release.mjs pushInfo), not her checks */
+  const overview=lauraChannels({ pages, uploads, issues, relItems, names:hnames, now, pulse, health });
   const channels = live.filter((p) => p.youtube).map((p) => {
     const hs = health.filter((h) => h.page === p.id).sort((a, b) => b.at - a.at);
     const studio=p.studioRoute;
+    const signal=studio && overview.rows.find(row=>row.page===p.id && row.studio);
+    const light=signal ? {tone:({green:"ok",orange:"warn",red:"bad"})[signal.light],state:signal.why,text:signal.label,reason:signal.reason,
+      verifiedAt:signal.verifiedAt,videoId:signal.videoId,checkedAt:signal.checkedAt} : LA.lauraLight(p, R.pushInfo(relItems, uploads, p.id, now), now);
     return { id: ytAcc(p), page: p.id, handle: p.youtube,
-      ...(studio ? { studio:{ paused:!!studio.paused, channelId:studio.channelId, since:studio.since, scheduled:Object.keys(studio.bookings || {}).length } } : {}), light: LA.lauraLight(p, R.pushInfo(relItems, uploads, p.id, now), now), health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
+      ...(studio ? { studio:{ paused:!!studio.paused, channelId:studio.channelId, since:studio.since, scheduled:Object.keys(studio.bookings || {}).length } } : {}), light, health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
   });
   const from = addDays(today, -YT_DAYS);
   const relText = (r) => {
@@ -1194,7 +1259,7 @@ export async function youtubeView(store, now) {
   };
   return { now, lastCheck, checksToday: times.filter((t) => ieDay(t) === today).length, pushWindow: R.OPEN + " to " + R.CLOSE, pushGapMinutes: R.GAP_MS / 60000, max: DAY_MAX,
     /* 11 Dec 2026: Accounts' "Laura · YouTube" section */
-    laura: lauraChannels({ pages, uploads, issues, relItems, names: hnames, now }),
+    laura: overview,
     channels, rows: youtubeRows({ pages, farmPosts, uploads, now }).map(relText).sort((a,b) => a.at-b.at).map((r) => (byName[r.edit] ? { ...r, label: editLabel(byName[r.edit], titles) } : r)),
     notes: notes.filter((n) => n.day >= from).sort((a, b) => b.at - a.at).slice(0, 200).map((n) => { const p = live.find((x) => x.id === n.page); return { ...n, account: p && p.youtube ? ytAcc(p) : "", pageName: p ? p.name : "" }; }),
     activity: lauraActivity(log, pages, now) };
