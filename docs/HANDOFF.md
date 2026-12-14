@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 14 Dec 2026 · Editor and Studio recovery
+
+A later confirmed public Mac receipt can clear a prior technical routing warning on its channel. The failed booking remains in the audit history. For a held private draft, keep the transfer locked. The original Mac may request one short approval window to finish the exact video after an owner decision, an identity check and a fresh duplicate search. Record a receipt only after public visibility is confirmed.
+
 ## 14 Dec 2026 · Mac workers and release handoff
 
 Home, Team and Accounts share one Mac report. Checks use fixed identifiers. Pausing an individual check leaves the publishing schedule untouched. Content includes a calendar, an editor shortcut and review insights. The owner can request a release file check from a scheduled song. A RouteNote draft needs explicit handover and a verified distributor session. Submission requires an additional approval bound to the exact draft and files. Retain the prior operator until the first handoff is verified.

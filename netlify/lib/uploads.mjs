@@ -1133,6 +1133,15 @@ export async function studioPulse(store, now, body) {
 }
 const readPulse = store => store.get(STUDIO_PULSE_KEY,{type:"json",consistency:"strong"}).catch(()=>null);
 
+// A public receipt on the same route supersedes a transient upload warning.
+// Retain the failed booking, access, rights and separate channel health checks.
+function obsoleteMacWarning(i, at) {
+  if (!(i.at>0 && i.at<at)) return false;
+  if (["upload_failed","rate_limited"].includes(i.type)) return true;
+  if (i.type!=="other" || !/\bmac\b/i.test(i.note || "")) return false;
+  return /offline|rout(?:e|ing)|did not match|mismatch|not connected/i.test(i.note) &&
+    !/access|verif|permission|sign.in|login|copyright|rights?|strike|restrict|claim|two.factor|suspend|duplicate|unsafe|risk/i.test(i.note);
+}
 function studioLight(p, now, acc, open, releases, uploads, pulse, health) {
   const r = p.studioRoute, since = Date.parse(r.since);
   const current = releases.filter(x=>x.mac && x.page===p.id && x.mac.account===r.account &&
@@ -1153,10 +1162,18 @@ function studioLight(p, now, acc, open, releases, uploads, pulse, health) {
     return report("red","access","Check access","Channel access or identity needs verification.");
   if (r.paused || r.privacy!=="public" || !postsOn(p,"youtube"))
     return report("orange","paused","Paused","Public Studio publishing is paused.");
-  if (pending.some(x=>x.blocked))
-    return report("orange","blocked","Needs review","An upload is on hold. Check Studio for an existing copy.");
-  if (open.length || (health && health.at>=since && ["problem","warning"].includes(health.state)))
-    return report("orange","issue","Channel issue","Check the channel warning before the next Short.");
+  const held=pending.find(x=>x.blocked);
+  if (held) return report("orange","blocked","Needs review",held.videoId ?
+    "An existing Studio video is on hold. Check its visibility before taking any action. Do not upload again." :
+    "An upload is on hold. Check Studio for an existing copy.");
+  const active=open.filter(i=>!verified || !obsoleteMacWarning(i,verified.liveAt)).sort((a,b)=>b.at-a.at)[0];
+  if (active) {
+    const when=active.at>0 && active.at<=now ? " · "+R.ieDay(active.at)+" "+R.ieHm(active.at)+" Dublin" : "";
+    const what=ISSUE_TYPES[active.type]?.label || "Reported issue";
+    return report("orange","issue","Channel issue",what+when+". Check the account’s Activity for the original report.");
+  }
+  if (health && health.at>=since && ["problem","warning"].includes(health.state))
+    return report("orange","issue","Channel issue","Studio health warning · "+R.ieDay(health.at)+". Check the latest channel review.");
   if (pending.some(x=>now-Math.max(x.releaseAt,x.progressAt || 0)>=R.RETRY_MS))
     return report("orange","late","Upload overdue","HQ has waited 30 minutes for a Studio update.");
   if ((checkedAt && pulse.status!=="ok") || (R.inWindow(now) && R.ieHm(now)>="08:15" &&
@@ -1398,6 +1415,37 @@ export async function macPoll(store, now, body) {
   return { job:result };
 }
 
+// A human-confirmed, already transferred draft may be finished once. The ticket
+// stays blocked for polling and cannot be selected, transferred or renewed.
+export async function existingDraftIntent(store,now,b,accounts) {
+  const no={error:"check_existing_draft"};
+  if (b?.state!=="existing" || b.ownerApproved!==true || b.privateDraftChecked!==true ||
+      b.duplicateCheck!==true || b.fieldsChecked!==true || b.privacy!=="public" ||
+      !/^[a-f0-9]{32}$/.test(b.claim || "") || !/^[\w-]{11}$/.test(b.videoId || "") ||
+      !b.id || b.id!==b.check?.id || !R.inWindow(now)) return no;
+  const {check,...route}=b;
+  if (!(await studioReadiness(store,now,route,accounts)).ready) return no;
+  const [{list},rows]=await Promise.all([youtubeWaiting(store,now,true),readUploads(store,monthsAround(now),true)]);
+  const current=list.filter(w=>w.page.id===b.page && w.rec.name===check.edit);
+  if (current.length!==1 || !current[0].mac || current[0].paused ||
+      rows.some(r=>r.videoId===b.videoId)) return no;
+  let allowed=false;
+  await R.updateReleases(store,releases=>{
+    allowed=false;
+    const matches=releases.filter(x=>x.id===b.id || x.videoId===b.videoId || x.claim===b.claim);
+    const x=matches[0];
+    if (matches.length!==1 || !sameTicket(x,b,check) || x.id!==b.id || x.claim!==b.claim ||
+        x.videoId!==b.videoId || x.blocked!=="unknown outcome" || x.existingIntent || x.liveAt ||
+        x.doneAt || x.result || x.pushes?.length || !x.claimedAt || !(x.transferAt>=x.claimedAt) ||
+        !(x.reviewAt>=x.transferAt && x.reviewAt<=now) || now-x.mac.at<=40*60000 || now-x.mac.at>=86400000 ||
+        JSON.stringify(current[0].mac)!==JSON.stringify(x.mac) || !Mac.eligible(x,now,rows,releases)) return false;
+    x.existingIntent={at:now,videoId:x.videoId,reviewAt:x.reviewAt};
+    allowed=true;
+    return true;
+  });
+  return allowed ? {ok:true,videoId:b.videoId,until:now+120000} : no;
+}
+
 export async function macReport(store, now, b) {
   const states = ["selecting","processing","private","live","review","stats"];
   if (!states.includes(b?.state) || !/^[a-f0-9]{32}$/.test(b.claim) ||
@@ -1406,7 +1454,15 @@ export async function macReport(store, now, b) {
   await R.updateReleases(store, releases => {
     saved = null;
     const x = releases.find(v => v.id === b.id && v.mac && v.claim === b.claim && v.mac.channelId === b.channelId);
-    if (!x || (b.videoId && releases.some(r => r.id !== x.id && r.videoId === b.videoId)) || x.videoId && x.videoId !== b.videoId || x.blocked && x.blocked !== "private test" && b.state !== "review") return false;
+    if (!x || (b.videoId && releases.some(r => r.id !== x.id && r.videoId === b.videoId)) || x.videoId && x.videoId !== b.videoId) return false;
+    if (x.blocked && x.blocked!=="private test" && b.state!=="review") {
+      // Accept a delayed receipt even after the click window closed. It must
+      // refer to the ID with a recorded intent and the same original hold.
+      if (b.state!=="live" || b.existing!==true || x.blocked!=="unknown outcome" ||
+          x.existingIntent?.videoId!==b.videoId || x.existingIntent.reviewAt!==x.reviewAt ||
+          x.videoId!==b.videoId || x.mac.privacy!=="public" || now<x.existingIntent.at) return false;
+      delete x.blocked;
+    }
     if (b.state === "selecting") {
       if (x.blocked || b.videoId || !untouched(x) || !R.inWindow(now) || !R.isDue(x,now) ||
           !(x.progressAt <= now && now-x.progressAt < 90000)) return false;
@@ -1446,6 +1502,7 @@ export async function macReport(store, now, b) {
     return { replace: rows.concat(row).slice(-B.MAX_ROWS) };
   });
   await B.writeSeen(store, { ...row, day:spDay(at), match:"exact", upload:true }, {keepAfter:saved.claimedAt});
+  await autoFix(store, at, page, "youtube", i=>obsoleteMacWarning(i,at), "Mac Mini", "A later public Short was confirmed on this channel.");
   await R.updateReleases(store, releases => {
     const r = releases.find(v => v.id === saved.id && v.videoId === videoId);
     if (!r) return false;

@@ -79,6 +79,12 @@
       b.setAttribute("aria-selected", b.getAttribute("data-ws") === sel ? "true" : "false");
     });
     try { localStorage.setItem(KEY, sel); } catch (e) {}
+    try {
+      var state = Object.assign({}, history.state || {});
+      if (current === "badscandal") delete state.hqWorkspaceHash;
+      else state.hqWorkspaceHash = location.hash;
+      history.replaceState(state, "");
+    } catch (e) {}
     /* Social Farm › Edits (js/hq-edits.js, 25 Nov 2026) follows the switch */
     try { document.dispatchEvent(new CustomEvent("hq:ws", { detail: current, mode: sel })); } catch (e) {}
     if (window.HQShell) window.HQShell.show((location.hash || "#today").replace(/^#/, "").split("/")[0] || "today");
@@ -278,7 +284,10 @@
   /* 8 Dec 2026: "farm" (saved before the rename) opens Content, which kept its key */
   /* 8 Dec 2026: a saved "label" opens BADSCANDAL while Label is hidden (and the saved choice is put right) */
   if (saved === "label" && !LABEL_ON) { try { localStorage.setItem(KEY, "badscandal"); } catch (e) {} }
-  else if (saved === "farm" || saved === "accounts" || saved === "label") apply(saved);
+  else if (!(window.HQShell && window.HQShell.linked) && (saved === "farm" || saved === "accounts" || saved === "label")) apply(saved);
+  if (window.addEventListener) window.addEventListener("hashchange", function () {
+    if (current !== "badscandal" && window.HQShell && window.HQShell.tabFromHash && window.HQShell.tabFromHash()) apply("badscandal");
+  });
   /* every script has run (this one runs before js/hq-edits.js): now the workspace on screen, if any, is read */
   var boot = function () { booted = true; need(); };
   if (document.readyState === "complete") boot(); else document.addEventListener("DOMContentLoaded", boot);

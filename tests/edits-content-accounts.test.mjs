@@ -23,7 +23,7 @@ function store(init = {}) {
   return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, _m: m };
 }
 /* js/hq-workspaces.js alone: the switch's state, with a body and three buttons */
-function workspaces(saved) {
+function workspaces(saved, linked = false) {
   const ls = store(saved ? { bs_hq_ws: saved } : {});
   const body = fakeEl();
   const btn = (ws) => { const a = {}; return { getAttribute: (k) => (k === "data-ws" ? ws : a[k]), setAttribute: (k, v) => { a[k] = v; }, addEventListener() {}, _a: a }; };
@@ -31,7 +31,7 @@ function workspaces(saved) {
   const events = [];
   const doc = { body, readyState: "loading", addEventListener() {}, getElementById: () => null, querySelector: () => null,
     querySelectorAll: (q) => (/wsSwitch/.test(q) ? btns : []), dispatchEvent: (e) => events.push(e) };
-  const win = { localStorage: ls };
+  const win = { localStorage: ls, HQShell: { linked, show() {} } };
   const ctx = { window: win, document: doc, localStorage: ls, setTimeout, clearTimeout, console, location: { hash: "" },
     CustomEvent: function (n, o) { this.type = n; this.detail = o && o.detail; } };
   win.window = win;
@@ -39,6 +39,15 @@ function workspaces(saved) {
   vm.runInContext(read("js/hq-workspaces.js"), ctx);
   return { W: win.HQWorkspace, body, btns, ls, events };
 }
+
+test("a link to a dashboard tab opens above a remembered workspace without changing the saved default", () => {
+  for (const saved of ["accounts", "farm"]) {
+    const linked = workspaces(saved, true);
+    assert.equal(linked.W.current(), "badscandal");
+    assert.equal(linked.ls.getItem("bs_hq_ws"), saved);
+    assert.equal(workspaces(saved).W.current(), "farm");
+  }
+});
 
 test("the switch reads BADSCANDAL · Content · Accounts (Label hidden 8 Dec); the bar has each half's areas", () => {
   const html = read("hq.html");
