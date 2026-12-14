@@ -1255,15 +1255,50 @@ export function previewOwner(page, now) {
     return yt.state==="ok" && yt.channelId===route.channelId ? route.privacy : "review";
   } catch { return "review"; }
 }
+// A timed-out Mac may still have the original untouched ticket. The owner
+// must reconcile Studio first. Never release it to a new claim or retry a transfer.
+function sameTicket(x, b, t) {
+  return !!(x?.mac && t && x.mac.channelId === b.channelId && x.mac.account === b.account &&
+    x.page === b.page && x.mac.privacy === b.privacy && x.edit === t.edit &&
+    x.mac.post === t.post && x.mac.sha256 === t.sha256 && x.mac.at === t.at);
+}
+function untouched(x) {
+  return !x.doneAt && !x.result && !x.liveAt && !x.videoId && !x.transferAt && !x.reviewAt && !x.pushes?.length;
+}
+function timedOut(x, b, t, now) {
+  return sameTicket(x, b, t) && t.id === x.id &&
+    x.claim === b.claim && x.claimedAt && x.blocked === "unknown outcome" && !x.resumedAt &&
+    x.mac.privacy === "public" && now >= x.mac.at && now - x.mac.at < 86400000 && untouched(x);
+}
+
+function canResume(x, b, now) {
+  return b.resume?.checkedInStudio === true && timedOut(x,b,b.resume,now);
+}
+
+// Read-only preflight for an exact booking. Never return another worker's
+// ticket, claim or caption. A positive result is not authority to transfer.
+async function studioCheck(store, now, b) {
+  const matches = (await store.get(R.RELEASES_KEY, {type:"json",consistency:"strong"}))?.items?.filter(x=>sameTicket(x,b,b.check)) || [];
+  if (matches.length !== 1) return "unmatched";
+  const x = matches[0];
+  if (!untouched(x) || (x.claim || "") !== (b.claim || "")) return "review";
+  const {list} = await youtubeWaiting(store,now,true);
+  const w = list.find(v=>v.page.id===x.page && v.rec.name===x.edit);
+  if (!w?.mac || w.paused || JSON.stringify(w.mac)!==JSON.stringify(x.mac)) return "review";
+  if (!x.blocked) return x.claim ? "assigned" : "waiting";
+  return timedOut(x,b,b.check,now) ? "timed_out" : "review";
+}
 export async function macPoll(store, now, body) {
   const { claim, channelId, privacy, page, account } = body || {};
   if (!/^[a-f0-9]{32}$/.test(claim) || !/^UC[\w-]{22}$/.test(channelId) || !["private","public"].includes(privacy))
     return { error: "invalid_request" };
   const doc = await store.get(R.RELEASES_KEY, { type:"json", consistency:"strong" });
-  const matches = x => x.mac?.channelId === channelId && x.mac.privacy === privacy && !x.doneAt && !x.blocked &&
+  const matches = x => x.mac?.channelId === channelId && x.mac.privacy === privacy && !x.doneAt &&
+    (body.resume ? canResume(x,body,now) : !x.blocked) &&
+    (body.posts === undefined || (Array.isArray(body.posts) && body.posts.includes(x.mac.post))) &&
     (!x.claim || x.claim === claim) && !x.pushes?.length && R.isDue(x, now) &&
     (page === undefined || x.page === page) && (account === undefined || x.mac.account === account);
-  if (doc?.items?.some(x => x.claim === claim && x.blocked)) return {job:null, review:true};
+  if (doc?.items?.some(x => x.claim === claim && x.blocked && !canResume(x,body,now))) return {job:null, review:true};
   if (!doc?.items?.some(matches)) return { job:null };
   const [{ list }, rows] = await Promise.all([youtubeWaiting(store, now, true), readUploads(store, monthsAround(now), true)]);
   let result;
@@ -1274,6 +1309,10 @@ export async function macPoll(store, now, body) {
       const w = list.find(v => v.rec.name === x.edit && v.page.id === x.page);
       if (!w?.mac || w.paused || JSON.stringify(x.mac) !== JSON.stringify(w.mac) || !Mac.eligible(x, now, rows, releases)) continue;
       if (releases.some(y => y.claim === claim && y.id !== x.id)) continue;
+      if (x.blocked) {
+        x.resumedAt = now;
+        delete x.blocked;
+      }
       x.claim = claim;
       x.claimedAt ||= now;
       x.progressAt = now;
@@ -1286,15 +1325,19 @@ export async function macPoll(store, now, body) {
 }
 
 export async function macReport(store, now, b) {
-  const states = ["processing","private","live","review","stats"];
+  const states = ["selecting","processing","private","live","review","stats"];
   if (!states.includes(b?.state) || !/^[a-f0-9]{32}$/.test(b.claim) ||
-      (b.state !== "review" && !/^[\w-]{11}$/.test(b.videoId || ""))) return { error:"invalid_request" };
+      (!["selecting","review"].includes(b.state) && !/^[\w-]{11}$/.test(b.videoId || ""))) return { error:"invalid_request" };
   let saved;
   await R.updateReleases(store, releases => {
     saved = null;
     const x = releases.find(v => v.id === b.id && v.mac && v.claim === b.claim && v.mac.channelId === b.channelId);
     if (!x || (b.videoId && releases.some(r => r.id !== x.id && r.videoId === b.videoId)) || x.videoId && x.videoId !== b.videoId || x.blocked && x.blocked !== "private test" && b.state !== "review") return false;
-    if (b.state === "stats") {
+    if (b.state === "selecting") {
+      if (x.blocked || b.videoId || !untouched(x) || !R.inWindow(now) || !R.isDue(x,now) ||
+          !(x.progressAt <= now && now-x.progressAt < 90000)) return false;
+      x.transferAt = now;
+    } else if (b.state === "stats") {
       if (!x.videoId) return false;
       x.stats = { at:now };
       for (const key of ["views","likes","comments"]) if (Number.isSafeInteger(b[key]) && b[key] >= 0) x.stats[key] = b[key];
@@ -1304,6 +1347,7 @@ export async function macReport(store, now, b) {
     } else if (x.liveAt) {
       if (b.state !== "live") return false;
     } else if (b.state === "review") {
+      x.reviewAt = now;
       x.blocked = ["wrong channel","file mismatch","unknown outcome","processing failed","visibility mismatch","check connection","missing local history","invalid media"].includes(b.reason) ? b.reason : "check upload";
     } else {
       if (b.state !== "processing" && (b.state === "private" ? "private" : "public") !== x.mac.privacy) return false;
@@ -1419,5 +1463,5 @@ export async function studioReadiness(store, now, b, accounts) {
   if (!r) return {ready:false,reason:"unassigned"};
   if (r.paused || r.account!==b.account || r.handle!==b.handle || r.channelId!==b.channelId ||
       r.privacy!==b.privacy || previewOwner(page,now)!==b.privacy) return {ready:false,reason:"assignment"};
-  return {ready:true,since:r.since,bookings:r.bookings};
+  return {ready:true,since:r.since,bookings:r.bookings,...(b.check ? {check:await studioCheck(store,now,b)} : {})};
 }

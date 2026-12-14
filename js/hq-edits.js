@@ -307,7 +307,14 @@
   function wsDraw() { var W = window.HQWorkspace; if (W && W.need) W.need(); if (W && W.redraw) W.redraw(); }
 
   /* ---------- drawing ---------- */
-  function missingCount() { var t = state.track; return t && t.counts && !t.error ? Number(t.counts.missing) || 0 : 0; }
+  function missingCount() {
+    var t = state.track;
+    if (!t || !t.counts || t.error) return 0;
+    var closed = (t.pages || []).reduce(function (n, page) {
+      return n + (page.items || []).filter(function (item) { return item.state === "missing" && item.postState === "used"; }).length;
+    }, 0);
+    return Math.max(0, (Number(t.counts.missing) || 0) - closed);
+  }
   /* Post's three parts, each with its count (Waiting's is red only when something is overdue) */
   function postSegHtml() {
     var held = heldCount(), red = missingCount();
@@ -2019,16 +2026,25 @@
   /* Post › Waiting (6 Dec 2026, UI overhaul): every taken edit, saved or not, until it is posted everywhere (it was the
      "Taken, waiting to be posted" list above the bank, and the same edits again on Posted). Red ones first. */
   function overdueHtml(t) {
-    var rows = [];
+    var rows = [], closed = [];
     ((t && t.pages) || []).forEach(function (page) {
       (page.items || []).forEach(function (item) {
         if (item.state !== "missing") return;
-        var apps = Object.keys(item.platforms || {}).filter(function (k) { return item.platforms[k].state === "missing"; });
-        rows.push('<li><b>' + esc(item.title || item.edit) + '</b> · ' + esc(page.name || page.id) + ' · ' + esc(apps.map(function (k) { var a = item.platforms[k]; return k + (a.dueAt ? " due " + new Date(a.dueAt).toLocaleString("en-IE",{timeZone:"Europe/Dublin"}) : ""); }).join(" · ") || "No match") +
-          '<p class="dmeta">' + esc(item.by || "Unassigned") + ' · ' + esc(takenWhen(item.at)) + ' · ' + esc(item.postState === "used" ? "Closed without a match" : "Check the account before retrying") + '</p></li>');
+        var apps = PLATS.filter(function (x) { return item.platforms && item.platforms[x[0]] && item.platforms[x[0]].state === "missing"; });
+        var labels = apps.map(function (x) {
+          var a = item.platforms[x[0]];
+          return x[1] + (a.dueAt ? " due " + new Date(a.dueAt).toLocaleString("en-IE", {timeZone:"Europe/Dublin",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "");
+        });
+        var title = [item.title || item.edit, item.film, page.name || page.id].filter(Boolean).join(" · ");
+        var meta = [item.by || "Unassigned", takenWhen(item.at), item.title && item.edit ? item.edit.slice(-8) : ""].filter(Boolean);
+        (item.postState === "used" ? closed : rows).push('<li><b>' + esc(title) + '</b><br>' + esc(labels.join(" · ") || "Check the account") +
+          '<p class="dmeta">' + esc(meta.join(" · ")) + '</p></li>');
       });
     });
-    return rows.length ? '<section class="wscard"><h3>Missing evidence · ' + rows.length + '</h3><p class="dmeta">48 hours past the due time in Dublin or manual collection. Check the original before retrying.</p><ul>' + rows.join("") + '</ul></section>' : "";
+    if (!rows.length && !closed.length) return "";
+    return '<section class="wscard">' + (rows.length ? '<h3>Posts to verify · ' + rows.length + '</h3>' +
+      '<p class="dmeta">HQ has no matching post on the apps below 48 hours after the scheduled time or manual pickup. The video may already be live. Check the original account before posting again.</p><ul>' + rows.join("") + '</ul>' : "") +
+      (closed.length ? '<details><summary>Closed without confirmation · ' + closed.length + '</summary><p class="dmeta">For reference only. These edits are out of the queue.</p><ul>' + closed.join("") + '</ul></details>' : "") + '</section>';
   }
   function waitingHtml() {
     var p = state.posts;
@@ -4896,8 +4912,7 @@
   function checkLine(pg, t) {
     return PLATS.filter(function (x) { return pg[x[0]]; }).map(function (x) {
       var c = pg.checks && pg.checks[x[0]];
-      /* 7 Dec 2026 (Accounts): no bot reads YouTube yet: said so, never a made-up check */
-      if (x[0] === "youtube") return "No bot checks YouTube yet: mark it posted by hand";
+      if (x[0] === "youtube") return c && c.match === "exact" ? "Last YouTube match on " + dayWord(c.day) : "No YouTube confirmation here yet. Check Shorts in Studio";
       if (!c) return "No bot has checked " + x[1] + " yet";
       var when2 = c.day === t.today ? "today " + hm(c.at) : c.day === dayShift(t.today, -1) ? "yesterday" : dayWord(c.day);
       /* 6 Dec 2026 (Pages fix round, persona): a name alone (Kevin, Steve) didn't say it was the bot checking the page */
