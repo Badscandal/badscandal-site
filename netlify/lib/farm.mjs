@@ -31,6 +31,7 @@ import { EditsError } from "./edits.mjs";
 import * as B from "./banks.mjs";
 import * as P from "./posts.mjs";
 import * as T from "./totals.mjs";
+import {readReleases as readShorts} from "./yt-release.mjs";
 
 export const SETTINGS = "farm/settings.json";
 export const STATE = "farm/state.json";
@@ -237,8 +238,8 @@ export function seed(pages) {
   });
   return { timezone: TZ_DEFAULT, tzMoved: true, windows: WINDOWS_DEFAULT.map((w) => w.slice()), accounts, seeded: true };
 }
-export async function readSettings(store) {
-  const doc = await store.get(SETTINGS, { type: "json" }).catch(() => null);
+export async function readSettings(store, strict=false) {
+  const doc = await store.get(SETTINGS, { type: "json",consistency:"strong" }).catch(e => {if(strict)throw e;return null;});
   if (doc && Array.isArray(doc.accounts)) return { ...moveToIreland(doc), accounts: doc.accounts.filter((a) => a && ID_RE.test(a.id) && !blocked(a.id)).map(fill) };
   return seed(await B.readPages(store));
 }
@@ -263,10 +264,10 @@ function cleanWindows(w) {
 }
 
 /* ---------- reading the rest ---------- */
-async function readAll(store) {
+async function readAll(store, strict=false) {
+  const get=key=>store.get(key,{type:"json",consistency:"strong"}).catch(e=>{if(strict)throw e;return null;});
   const [settings, state, posts, commands, stories] = await Promise.all([
-    readSettings(store), store.get(STATE, { type: "json" }).catch(() => null),
-    store.get(POSTS, { type: "json" }).catch(() => null), store.get(COMMANDS, { type: "json" }).catch(() => null), store.get(STORIES, { type: "json" }).catch(() => null)]);
+    readSettings(store,strict),get(STATE),get(POSTS),get(COMMANDS),get(STORIES)]);
   const st = state || { at: 0, phones: [], accounts: {}, schedule: {}, log: [] };
   /* 8 Dec 2026 (Luke: "in the phones section it doesn't say what accounts are on the iphone 12"): an account set up
      on the Mac has no phone in HQ's settings, but the farm reports the phone it is on. Use that, so Phones lists its
@@ -845,7 +846,7 @@ export async function replan(store, id, now, rand = Math.random) {
   const all = await readAll(store);
   const S = all.settings, tz = S.timezone;
   const rank = (pl) => FARM_PLATFORMS.indexOf(pl);
-  const movable = (p) => WAITING.includes(p.status) && p.at && p.at - now >= FREEZE_MS && !p.postNow;
+  const movable = (p) => WAITING.includes(p.status) && p.at && p.at - now >= FREEZE_MS && !p.postNow && !p.calendarPlaced;
   const pool = all.posts.map((p) => ({ ...p }));
   const changed = new Map();
   const place = (p) => {
@@ -869,7 +870,7 @@ export async function replan(store, id, now, rand = Math.random) {
     const items = list(doc);
     for (const it of items) {
       const c = changed.get(it.id);
-      if (c && WAITING.includes(it.status)) { it.at = c.at; it.day = c.day; it.dayOnly = true; it.updatedAt = now; }
+      if (c && WAITING.includes(it.status) && !it.calendarPlaced) { it.at = c.at; it.day = c.day; it.dayOnly = true; it.updatedAt = now; }
     }
     return { replace: { items } };
   });
@@ -1071,6 +1072,7 @@ export async function move(store, body, now, rand) {
     await mutate(store, POSTS, { items: [] }, (doc) => {
       const items = list(doc), it = items.find((x) => x.id === id);
       if (!it || !WAITING.includes(it.status)) fail("Only a waiting post can be moved.", 409, "final");
+      if (JSON.stringify(items)!==JSON.stringify(all.posts)) fail("The schedule changed. Open the post again.",409,"stale");
       it.day = day; it.at = at; it.updatedAt = now;
       /* Pamba round 2: "any time that day" = the person picked only the day, HQ the minute (contract §0) */
       it.dayOnly = b.time == null && b.at == null;
@@ -1156,7 +1158,7 @@ export async function autopost(store, body, now, titles, rand) {
   return autopostMake(store, b, name, accs, page, null, all, now, titles, rand, opts, wantDay);
 }
 /* the accounts ticked on the Library card: each one checked by name, one per app, in TikTok-then-Instagram order */
-async function autopostTo(store, b, name, picked, all, now, titles, rand) {
+function pickedAccounts(picked,all) {
   if (!picked.length) fail("Tick the accounts it goes to.");
   if (picked.length > 6) fail("Tick one account per app.");
   const chosen = picked.map((id) => {
@@ -1175,7 +1177,10 @@ async function autopostTo(store, b, name, picked, all, now, titles, rand) {
     const same = chosen.filter((a) => a.platform === pl);
     if (same.length > 1) fail("Two " + B.PLATFORM_LABEL[pl] + " accounts never post the same video: " + B.PLATFORM_LABEL[pl] + " spots a repeat. Tick one of " + same.map((a) => "@" + a.handle).join(" and ") + ".", 409, "same-app");
   }
-  const accs = FARM_PLATFORMS.map((pl) => chosen.find((a) => a.platform === pl)).filter(Boolean);
+  return FARM_PLATFORMS.map((pl) => chosen.find((a) => a.platform === pl)).filter(Boolean);
+}
+async function autopostTo(store, b, name, picked, all, now, titles, rand) {
+  const accs=pickedAccounts(picked,all);
   const page = accs[0].page;
   /* an account from another record must post this kind of video too (the take checks its own record) */
   const others = accs.filter((a) => a.page !== page);
@@ -1242,6 +1247,224 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
   }
   await mutate(store, POSTS, { items: [] }, (doc) => ({ replace: { items: list(doc).concat(made) } }));
   return { ok: true, edit: name, items: made };
+}
+
+
+// Calendar bookings keep their original IDs. Both phone apps move in one
+// conditional write. The next sync supplies their revised times to take_posts.
+const calDigest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const calBlank=()=>({ok:false,applied:false,rev:"",summary:"",changes:[],displaced:[],locked:[],youtube:[],holds:[],warnings:[],refusal:null});
+function refuse(plan,code,text,candidates){
+  return {...plan,ok:false,changes:[],rev:"",summary:text,refusal:{code,text,...(candidates?{candidates}:{})}};
+}
+const calName=v=>typeof v==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/.test(v);
+async function calendarInput(store,b,now){
+  const fresh=key=>store.get(key,{type:"json",consistency:"strong"});
+  const [all,pages,presets,shorts,logs]=await Promise.all([
+    readAll(store,true),B.readPages(store),B.readPresets(store),readShorts(store,true),
+    Promise.all(B.monthsBetween(now-40*86400000,now+3*86400000).map(m=>fresh("banks/uploads/"+m+".json")))
+  ]);
+  const protectedEdits=new Set([...shorts,...logs.flat().filter(x=>x&&x.result==="uploaded")].map(x=>x.edit));
+  const day=b.day,edit=b.edit,adding=["add","replace"].includes(b.op);
+  const names=new Set([edit,b.other,b.out,...all.posts.filter(p=>p.day===day&&counted(p)).map(p=>p.edit)].filter(calName));
+  const records=new Map(await Promise.all([...names].map(async name=>[name,await fresh("post/"+name+".json")])));
+  const rec=records.get(edit);
+  let accounts=null,options={};
+  if(adding){
+    if(!Array.isArray(b.accounts)||b.accounts.some(x=>typeof x!=="string"))fail("Pick the phone accounts first.");
+    accounts=pickedAccounts([...new Set(b.accounts.map(x=>x.toLowerCase()))],all);
+    options=cleanOptions(b);
+    if(rec?.state!=="ready"||rec.name!==edit||rec.taken)fail("This video is no longer available in the Library.",409,"gone");
+    const group=B.groupOf(rec,presets);
+    for(const a of accounts){
+      const page=pages.find(p=>p.id===a.page);
+      if(!group||!page||!B.mayPost(page,rec)||!B.mayTake(page,rec,group,pages))
+        fail("Pick accounts that accept this type of video in Accounts.",409,"locked");
+    }
+  }
+  return {all,pages,protectedEdits,records,adding,accounts,options};
+}
+
+function calendarBuild(ctx,b,now,posts){
+  const {all,pages,protectedEdits,records,adding,accounts,options}=ctx;
+  const S=all.settings,tz=S.timezone,today=dayOf(now,tz),plan=calBlank();
+  const {edit,day,op}=b;
+  const reject=(code,t)=>({plan:refuse(plan,code,t)});
+  const valid=d=>typeof d==="string"&&DAY_RE.test(d)&&d>=today&&Number.isFinite(Date.parse(d))&&addDays(d,0)===d;
+  if(!valid(day))return reject("date","Choose a valid date from today onwards.");
+  const byApp=(a,b)=>FARM_PLATFORMS.indexOf(a.platform)-FARM_PLATFORMS.indexOf(b.platform);
+  const group=name=>posts.filter(p=>p.edit===name&&p.status!=="cancelled").sort(byApp);
+  const title=name=>String(records.get(name)?.title||records.get(name)?.film||name).slice(0,160);
+  const label=p=>({edit:p.edit,title:title(p.edit),app:p.platform,account:p.account});
+  const when=p=>({day:dayOfItem(p,tz),at:hmOf(p.at,tz)});
+  const account=p=>S.accounts.find(a=>a.id===p.account);
+  const active=p=>{
+    const a=account(p);
+    return a&&a.enabled&&!a.paused&&!a.trackOnly&&!blocked(a.id)&&a.platform===p.platform&&a.page===p.page&&
+      !BAD_STATES.includes(accStatus(all.state,p.account)?.status);
+  };
+  function lockReason(name){
+    const rows=group(name);
+    if(protectedEdits.has(name))return "This video already has an upload or a YouTube handoff.";
+    if(!rows.length)return "This video is no longer scheduled.";
+    if(rows.some(p=>!p.id||posts.filter(x=>x.id===p.id).length!==1))return "Check the booking IDs before moving this video.";
+    if(new Set(rows.map(p=>p.platform)).size!==rows.length)return "Check duplicate bookings first.";
+    const rec=records.get(name);
+    if(!rec||rec.state!=="taken"||!rec.taken)return "This Library copy is no longer waiting for the phone.";
+    for(const p of rows){
+      const phone=farmItem(all.state,p.id);
+      if(!["scheduled","needs_caption"].includes(p.status)||p.postedAt||p.postUrl||p.ranAt||p.verified||p.postNow||
+          phone&&phone.status!=="scheduled")return "This post has already started or needs review.";
+      if(!p.at||p.at-now<FREEZE_MS||phone&&phone.at-now<FREEZE_MS)return "This post is too close to its scheduled time.";
+      if(!active(p))return "Check the account and its phone before moving this video.";
+      if(all.commands.some(c=>c.item===p.id&&["cancel","retry","postnow"].includes(c.type)))return "Wait for the phone to finish the previous command.";
+    }
+    return "";
+  }
+  const moving=adding?accounts.map(a=>({edit,account:a.id,platform:a.platform,page:a.page,
+      caption:"",status:"needs_caption",by:BY,...(options.coverSec!=null?{coverSec:options.coverSec}:{})})):group(edit);
+  if(adding){
+    if(protectedEdits.has(edit)||group(edit).length)return reject("same-edit","This video already has a booking or an upload.");
+  }else{
+    const reason=lockReason(edit);
+    if(reason){plan.locked.push({edit,title:title(edit),app:moving[0]?.platform||"",reason});return reject("locked",reason);}
+    if(moving.every(p=>dayOfItem(p,tz)===day))return reject("same-day","Choose a different day for this video.");
+  }
+  const old=op==="swap"?b.other:b.out;
+  const targets=new Set(posts.filter(p=>p.edit!==edit&&counted(p)&&dayOfItem(p,tz)===day&&moving.some(x=>x.account===p.account)).map(p=>p.edit));
+  const multi=old==="@day";
+  if(multi&&(b.then!=="auto"||targets.size<2||targets.size>6))return reject("changed","Open the day again and check the bookings.");
+  const displaced=old&&!multi?group(old):[];
+  if(old&&!multi&&(!targets.has(old)||!calName(old)))return reject("changed","That video is no longer on the selected day for these accounts.");
+  const dates=new Set(multi?[edit,...targets]:[edit,old].filter(Boolean));
+  const fixed=posts.filter(p=>!dates.has(p.edit)||p.status==="cancelled");
+  const pool=[...fixed,...all.stories.filter(p=>counted(p))];
+  function place(rows,d,existing,preferred=[],early=false){
+    const made=[],items=existing.slice();
+    let after=0;
+    for(const p of rows){
+      const a=account(p),cap=allowedOn(a,accStatus(all.state,p.account),d,today);
+      if(!cap||items.filter(x=>x.account===p.account&&counted(x)&&dayOfItem(x,tz)===d).length>=cap||!gapOk(a,items,tz,d,null))return null;
+      const prev=preferred.find(x=>x.account===p.account)||p;
+      let at=!early&&prev.at?zonedMs(d,hmOf(prev.at,tz),tz):0;
+      // Try the previous wall-clock time, then a reproducible early slot.
+      if(!at||at<after||!slotOk(at,a,S.accounts,items,S.windows,tz,now,null))
+        at=pickAt(d,a,S.accounts,items,S.windows,tz,now,null,()=>0,after-1);
+      if(!at||dayOf(at,tz)!==d)return !early&&made.length?place(rows,d,existing,[],true):null;
+      const next={...p,at,day:d,dayOnly:true,calendarPlaced:true,updatedAt:now};
+      made.push(next);items.push(next);after=at+MIN_GAP_PAIR;
+    }
+    return made;
+  }
+  function nextAvailable(rows,items){
+    for(let i=1;i<=90;i++){
+      const result=place(rows,addDays(day,i),items);
+      if(result)return result;
+    }
+    return null;
+  }
+  // Sometimes yesterday's Instagram and today's TikTok occupy the same day.
+  // Present the complete set of moves for approval with no hidden cancels.
+  function multiPlan(){
+    const base=pool.filter(x=>!targets.has(x.edit));
+    const placed=place(moving,day,base);
+    if(!placed)return null;
+    const later=[];
+    for(const name of [...targets].sort((a,b)=>group(a)[0]?.at-group(b)[0]?.at)){
+      if(lockReason(name))return null;
+      const dest=nextAvailable(group(name),base.concat(placed,later));
+      if(!dest)return null;
+      later.push(...dest);
+    }
+    return {placed,later};
+  }
+  if(!old){
+    for(const name of targets){
+      const reason=lockReason(name),rows=group(name);
+      if(reason){plan.locked.push({edit:name,title:title(name),app:rows[0]?.platform||"",reason});continue;}
+      const rest=pool.filter(x=>x.edit!==name);
+      const put=place(moving,day,rest,rows);
+      if(!put)continue;
+      const auto=nextAvailable(rows,rest.concat(put));
+      plan.displaced.push({edit:name,title:title(name),choices:auto?["auto","day"]:["day"],autoDay:auto?.[0]?.day||"",days:[]});
+    }
+  }else if(!multi){
+    const reason=lockReason(old);
+    if(reason){plan.locked.push({edit:old,title:title(old),app:displaced[0]?.platform||"",reason});return reject("locked",reason);}
+  }
+  if(op==="swap"&&!old)return reject("other","Choose the video to swap with.");
+  const grouped=multi?multiPlan():null;
+  const first=multi?grouped?.placed:place(moving,day,pool,displaced);
+  if(!first||op==="replace"&&!old){
+    if(!old&&!plan.displaced.length&&targets.size>1&&targets.size<=6&&multiPlan())
+      plan.displaced.push({edit:"@day",title:[...targets].map(title).join(" + "),choices:["auto"],days:[]});
+    if(plan.displaced.length)return {plan:refuse(plan,"occupied","Choose a video to move out of this day.",plan.displaced)};
+    if(plan.locked.length)return reject("locked",plan.locked[0].reason);
+    return reject("pace","No time fits every selected account that day. Check posting limits, phone spacing and warm-up.");
+  }
+  let rest=grouped?.later||[];
+  if(old&&!multi){
+    const requested=op==="swap"?dayOfItem(moving[0],tz):b.thenDay;
+    if(op!=="swap"&&!["day","auto"].includes(b.then))return reject("choose","Choose where the other video should go.");
+    if(op!=="swap"&&b.then==="auto")rest=nextAvailable(displaced,pool.concat(first));
+    else{
+      if(!valid(requested)||requested===day)return reject("date","Choose a different date for the displaced video.");
+      rest=place(displaced,requested,pool.concat(first),op==="swap"?moving:[]);
+    }
+    if(!rest)return reject("pace","The other video cannot fit. Choose a different date for it.");
+  }
+  const changed=first.concat(rest);
+  for(const p of changed){
+    const was=p.id&&posts.find(x=>x.id===p.id);
+    plan.changes.push({...label(p),kind:was?"move":"new",from:was?when(was):null,to:when(p)});
+    if(p.platform==="tiktok"&&pages.find(x=>x.id===p.page)?.youtube)
+      plan.youtube.push({edit:p.edit,title:title(p.edit),follows:p.day});
+  }
+  if(changed.some(p=>!p.caption))plan.warnings.push("A caption is still needed before the phone can post.");
+  plan.summary=old?"Move both videos and keep their linked accounts together?":(adding?"Schedule ":"Move ")+title(edit)+" on "+day+"?";
+  plan.ok=true;
+  plan.rev=calDigest([op,day,b.then||"",options,tz,plan.changes,changed.map(p=>[p.id,p.at,p.page,p.account]),
+    posts.filter(p=>dates.has(p.edit)),[...dates].map(k=>records.get(k)),plan.youtube]);
+  return {plan,changed};
+}
+
+export async function calendar(store,body,now,apply=false,titles={}){
+  const b=body&&typeof body==="object"?body:{};
+  if(!calName(b.edit)||!["move","swap","add","replace"].includes(b.op)||b.out&&b.out!=="@day"&&!calName(b.out)||b.other&&!calName(b.other))
+    return refuse(calBlank(),"request","Choose the video and the change to make.");
+  let ctx;
+  try{ctx=await calendarInput(store,b,now);}
+  catch(e){if(e instanceof EditsError)return refuse(calBlank(),e.code||"account",e.message);throw e;}
+  const preview=calendarBuild(ctx,b,now,ctx.all.posts).plan;
+  if(!apply)return preview;
+  if(!preview.ok||!preview.rev||preview.rev!==b.rev)return {...preview,stale:true};
+  const page=ctx.accounts?.[0]?.page;
+  let taken;
+  if(ctx.adding){
+    const platforms=ctx.accounts.filter(a=>a.page===page).map(a=>a.platform);
+    const result=await P.take(store,{name:b.edit,page,by:BY},now,titles,{platforms,expected:ctx.records.get(b.edit)});
+    taken=result.taken;
+  }
+  // Optimistic retries are pure. The times in the approved preview must
+  // match the current document on EVERY iteration. Never issue a cancel.
+  const result=await mutate(store,POSTS,{items:[]},doc=>{
+    const items=list(doc);
+    const {plan,changed}=calendarBuild(ctx,b,now,items);
+    if(!plan.ok||plan.rev!==b.rev)return {skip:true,value:{...plan,stale:true}};
+    const byId=new Map(changed.filter(x=>x.id).map(x=>[x.id,x]));
+    const next=items.map(x=>byId.get(x.id)||x);
+    for(const p of changed)if(!p.id){
+      const id=newId("s",now+next.length);
+      if(next.some(x=>x.id===id))return {skip:true,value:refuse(calBlank(),"conflict","Booking changed. Preview the day again.")};
+      next.push({...p,id,createdAt:now});
+    }
+    const summary=plan.changes.some(x=>x.kind==="new")?"Scheduled for "+b.day+".":"Moved to "+b.day+".";
+    return {replace:{...doc,items:next},value:{...plan,summary,applied:true}};
+  });
+  // Release only our own reservation on a definite conflict. An ambiguous
+  // network reply must never put an already booked file back on the shelf.
+  if(taken&&!result.applied)await P.putBack(store,{name:b.edit},now,{expectedTake:taken});
+  return result;
 }
 
 /* ---------- captions (contract §0): Claude on the Mac writes them, HQ keeps them ---------- */

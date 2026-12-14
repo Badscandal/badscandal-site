@@ -1475,7 +1475,7 @@
     return r === "today" ? "today" : r === "yesterday" ? "yesterday" : r === "7d" ? "last 7 days" : r === "30d" ? "last 30 days" : r === "all" ? "all time" : r === "custom" && state.from && state.to ? day(state.from) + " to " + day(state.to) : "this period";
   }
   window.HQ = { sample: sample, state: state, setRange: setRange, rangeWords: rangeWords, refresh: refresh, net: function (p, m, a) { netState(p, m, a); }, keep: keep, kept: kept, rangeKeep: rangeKeep, rangeKept: rangeKept, stable: stable, showLogin: showLogin, showShell: showShell, me: null, openPeople: function () { openPeople(); }, rangeQuery: rangeQuery,
-    esc: esc, fmt: fmt, money: money, day: day, ago: ago, getJSON: getJSON, authFail: authFail,
+    esc: esc, fmt: fmt, money: money, day: day, ago: ago, getJSON: getJSON, authFail: authFail, loadMe: loadMe,
     /* for js/hq-staff.js (11 Nov 2026) */
     postJSON: postJSON, copyText: copyText, link: link, stack: stack, drawFeed: drawFeed, sheet: function () { return sheet; },
     sheetReleaseCard: sheetReleaseCard, releasesBroken: function () { return broken("Releases"); },

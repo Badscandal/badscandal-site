@@ -1107,8 +1107,12 @@
     return PLACES[sub] ? "" : sub;
   }
   function openSong(id) { if (id) location.hash = "#songs/" + String(id).replace(/[^a-z0-9-]/gi, ""); }
+  /* RouteNote tile (owner only). HQ never collects a password, code or consent to terms, and never treats a
+     press here as proof of a sign-in or pairing: the Mac reports what it saw (v.access) and this only shows it. */
+  var rnPacks={};
   function distPanel(v) {
     if (!v || v.status!=="scheduled" || !(HQ.sample || HQ.me && HQ.me.owner)) return "";
+    rnPacks[v.id]={wav:v.pack&&v.pack.wav,artwork:v.pack&&v.pack.artwork,other:v.workspace==="label"||!!(v.pack&&v.pack.kind&&v.pack.kind!=="Self-release")};
     return '<section class="tile rn-box" data-rnid="'+esc(v.id)+'"><h3>RouteNote</h3><p>Verify the master, cover and delivery details on the Mac before creating a draft.</p>' +
       (HQ.sample?'<small>Sample only · No delivery</small>':'<button type="button" class="copybtn" data-rn="load">Check handoff</button>')+'</section>';
   }
@@ -1116,33 +1120,140 @@
     creating:"Creation started · verify before continuing",saved:"Draft reference saved",prepared:"Draft verified",
     cleared:"Submission authorised",submitting:"Submitting · verify the receipt",submitted:"Submission receipt saved",
     blocked:"Check the inputs",reconcile:"Reconcile in RouteNote",revoked:"Request withdrawn",retained:"Draft retained · automatic handling stopped"};
+  var rnFieldNames={artist:"Primary artist",label:"Label credit",stores:"Stores",territories:"Territories"};
+  var rnSourceNames={language:"Language",explicit:"Explicit lyrics",genre:"Genre",subgenre:"Subgenre",version:"Version",writers:"Writers",
+    producers:"Producers",featuring:"Featuring",primary:"Primary artists",copyright:"Copyright"};
+  var rnAccessText={
+    "human-check":"RouteNote is asking for a human check. Only you can complete it, in Chrome on the Mac. The Mac stops there every time.",
+    "sign-in":"RouteNote needs a sign-in in Chrome on the Mac. Open can use Chrome’s saved login. HQ never sees the password.",
+    identity:"The Mac could not match the account shown in RouteNote. Sign in to the right distributor account in Chrome on the Mac.",
+    forbidden:"RouteNote refused access on the Mac. Do not keep retrying. Check the account in Chrome before asking for another check.",
+    catalogue:"The Mac has not checked the RouteNote account and catalogue yet.",
+    expired:"The last catalogue check is too old. It needs checking again.",
+    invalid:"The access record on the Mac needs review at the Mac. Nothing can be requested from HQ until it is fixed.",
+    paired:"The Mac reported that the account and a known release matched."};
+  var rnModes={catalogue:"Catalogue checked only. The Mac is not assigned to any release.",
+    assisted:"Assisted. You work in Chrome on the Mac. The Mac prepares and checks the files.",
+    automatic:"Automatic. The Mac works in Chrome, only after each of your approvals below."};
+  var rnAsk={open:"open RouteNote in Chrome on the Mac",verify:"check the visible account and catalogue",enable:"assign the Mac"};
+  /* what the Mac reported about RouteNote access, read strictly: anything unclear counts as not ready */
+  function rnAccess(v) {
+    var a=v&&v.access; if(!a||typeof a!=="object") return null;
+    var status=typeof a.status==="string"&&Object.prototype.hasOwnProperty.call(rnAccessText,a.status)?a.status:"unknown";
+    var mode=["catalogue","assisted","automatic"].indexOf(a.mode)>=0?a.mode:null;
+    var q=a.request, req=null, pending=false;
+    if(q!=null){
+      if(typeof q==="object"&&Object.prototype.hasOwnProperty.call(rnAsk,q.action)&&["queued","working","done","blocked","expired"].indexOf(q.state)>=0)
+        req={action:q.action,state:q.state};
+      pending=!req||req.state==="queued"||req.state==="working";
+    }
+    var revision=Number.isSafeInteger(a.revision)&&a.revision>=0?a.revision:null;
+    var j=v.job, js=j&&j.state, held=!!j&&(["creating","saved","submitting","reconcile"].indexOf(js)>=0||["authorised","cleared"].indexOf(js)>=0&&j.expires>Date.now());
+    var other=!!(rnPacks[v.id]&&rnPacks[v.id].other)||Array.isArray(v.reasons)&&v.reasons.indexOf("Only a scheduled self-release can enter this queue.")>=0;
+    var step=status==="paired"?(mode==="assisted"||mode==="automatic"?4:3):["catalogue","expired"].indexOf(status)>=0?2:["human-check","sign-in","identity","forbidden"].indexOf(status)>=0?1:0;
+    return {status:status,mode:mode,req:req,pending:pending,revision:revision,step:step,at:typeof a.at==="number"&&a.at>0?a.at:0,
+      held:held,other:other,
+      offer:!!v.online&&status!=="unknown"&&status!=="invalid"&&revision!==null&&!pending&&!other,
+      ready:status==="paired"&&(mode==="assisted"||mode==="automatic")&&!pending};
+  }
+  function rnButton(k,t,quiet){return '<button type="button" class="copybtn'+(quiet?" rn-quiet":"")+'" data-rn="'+k+'">'+t+'</button>';}
+  function rnTick(attr,t){return '<label class="rn-agree"><input type="checkbox" '+attr+'><span>'+esc(t)+'</span></label>';}
+  function rnAccessHtml(v,ax) {
+    var names=["Sign in on the Mac","Check the catalogue","Assign the Mac"], h='<div class="rn-access"><p class="rn-h">Access to RouteNote</p>';
+    h+='<ol class="rn-steps">'+names.map(function(n,i){
+      var k=i+1, cls=ax.step>k?"rn-done":ax.step===k?"rn-now":"";
+      return '<li'+(cls?' class="'+cls+'"':"")+'>'+n+(cls==="rn-done"?' <span>· done</span>':cls==="rn-now"?' <span>· next</span>':"")+'</li>';
+    }).join("")+'</ol>';
+    h+='<p class="rn-dim">The Mac is pinned to one RouteNote account. HQ has no sign-in fields and never asks for a password, a code or consent to terms.</p>';
+    h+='<p><strong>'+esc(ax.status==="unknown"?(ax.at?"The Mac’s last RouteNote access report is too old. Waiting for a new one.":"The Mac has not reported its RouteNote access yet."):rnAccessText[ax.status])+'</strong></p>';
+    if(ax.status==="paired")h+='<p>'+esc(ax.mode?rnModes[ax.mode]:"The Mac did not say how it is assigned.")+'</p>';
+    if(ax.at)h+='<p class="rn-dim">Last reported by the Mac '+esc(new Date(ax.at).toLocaleString())+'</p>';
+    if(ax.pending){
+      h+='<p role="alert">'+(ax.req?'Asked the Mac to '+esc(rnAsk[ax.req.action])+'. '+(ax.req.state==="working"?"The Mac is working on it.":"It is waiting for the Mac."):"A request to the Mac is open.")+
+         ' This is an access request only. It approves no draft and no submission. Nothing else can be asked until it finishes. Press Refresh to see the result. No time is promised.</p>';
+    }else if(ax.req){
+      h+='<p class="rn-dim">Last request, to '+esc(rnAsk[ax.req.action])+': '+
+        (ax.req.state==="done"?"the Mac finished it. The status above is what the Mac found, not this press."
+          :ax.req.state==="blocked"?"the Mac could not do it. The status above is what the Mac reported."
+          :"it ran out without a result from the Mac. Look at Chrome on the Mac before asking again.")+'</p>';
+    }
+    if(!v.online){
+      h+='<p>The Mac is not connected. These steps wait until it is back.</p>';
+    }else if(ax.other){
+      h+='<p>Access requests are made from a scheduled self-release, not from this one.</p>';
+    }else if(ax.offer){
+      if(v.operator==="studio"||v.operator==="occupied")h+='<p>The Mac browser is in use. A request may run out before it is free. Refresh to see.</p>';
+      if(ax.step===1||ax.step===2){
+        h+='<p><b>Next:</b> open RouteNote on the Mac, then ask for the check once you can see the account.</p>'+
+          rnButton("open","Open RouteNote on the Mac")+
+          '<p class="rn-dim">Opens the official RouteNote page in Chrome on the Mac. Chrome may fill its saved login for this one account. The password is never read. It stops at any human check and uploads nothing.</p>'+
+          rnTick("data-rnverify","RouteNote is signed in on the Mac. I can see the correct distributor account and this artist’s releases in its catalogue.")+
+          rnButton("verify","I’ve signed in · ask the Mac to check")+
+          '<p class="rn-dim">A separate step. Opening or signing in proves nothing: the Mac compares the visible account and a known release, and the result shows here after a refresh.</p>';
+      }else if(ax.step===3&&ax.mode==="catalogue"&&ax.held){
+        h+='<p><b>Next:</b> finish or withdraw the open approval or transfer on this release. The Mac cannot be assigned while one is open.</p>'+rnButton("open","Open RouteNote on the Mac",true);
+      }else if(ax.step===3&&ax.mode==="catalogue"){
+        h+='<p><b>Next:</b> assign the Mac, or leave uploads with the previous uploader.</p>'+
+          rnTick("data-rnenable","Assign the Mac to work automatically in Chrome only for releases I explicitly approve here. I have confirmed this is allowed for my account. This does not approve a draft or a submission.")+
+          rnButton("enable","Assign the Mac")+rnButton("open","Open RouteNote on the Mac",true);
+      }else h+=rnButton("open","Open RouteNote on the Mac",true);
+    }
+    return h+'</div>';
+  }
+  function rnLink(u,t){return typeof u==="string"&&/^https:\/\/(drive|docs)\.google\.com\/[^\s"'<>]+$/.test(u)?'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+t+'</a>':t;}
   function distContent(v) {
-    var j=v.job, st=j&&j.state, prior=j&&j.inputs||{};
-    var h='<h3>RouteNote</h3><p><strong>'+esc(j?rnNames[st]:"Preflight")+'</strong> · '+(v.online?"Mac connected":"Waiting for the Mac")+'</p>';
+    var j=v.job, st=j&&j.state, prior={}, ax=rnAccess(v), reasons=Array.isArray(v.reasons)?v.reasons:[];
+    /* the saved release's own credits first, then what was sent with this request */
+    [v.defaults,j&&j.inputs].forEach(function(o){if(o&&typeof o==="object")Object.keys(o).forEach(function(k){if(typeof o[k]==="string"&&o[k])prior[k]=o[k];});});
+    /* the server only accepts the primary artists saved on the release */
+    var saved=v.source&&v.source.fields&&v.source.fields.primary;
+    if(typeof saved==="string"&&saved)prior.artist=saved;
+    var sent=j&&j.inputs&&typeof j.inputs==="object"?j.inputs:{}, src=v.source&&typeof v.source==="object"?v.source:null;
+    var open=!ax||ax.ready, pk=rnPacks[v.id]||{};
+    var h='<h3>RouteNote</h3><p><strong>'+esc(j?rnNames[st]||"Check this request":"Preflight")+'</strong> · '+(v.online?"Mac connected":"Waiting for the Mac")+'</p>';
     var status={catalogue:"Check the signed-in distributor account and catalogue on the Mac.",drive:"Waiting for the media drive.",
       studio:"The browser is reserved for a scheduled Short.",occupied:"The Mac browser is busy.",
       review:"An earlier operation needs a receipt check.",available:"Mac ready for the next check."};
-    if(v.online&&status[v.operator])h+='<p>'+esc(status[v.operator])+'</p>';
-    function button(k,t){return '<button type="button" class="copybtn" data-rn="'+k+'">'+t+'</button>';}
-    function consent(t){return '<label class="rn-agree"><input type="checkbox" data-consent><span>'+esc(t)+'</span></label>';}
+    if(v.online&&status[v.operator]&&!(ax&&v.operator==="catalogue"))h+='<p>'+esc(status[v.operator])+'</p>';
+    if(ax)h+=rnAccessHtml(v,ax);
+    var button=rnButton;
+    function consent(t){return rnTick("data-consent",t);}
+    var stage=!j||st==="revoked"||st==="blocked"?1:st==="requested"?1:["checked","authorised","creating","saved"].indexOf(st)>=0?2:["prepared","cleared","submitting"].indexOf(st)>=0?3:st==="submitted"?4:0;
+    h+='<p class="rn-h">This release</p>';
+    if(stage)h+='<ol class="rn-steps">'+["Check files on the Mac","One draft","One submission"].map(function(n,i){
+      var k=i+1, cls=stage>k?"rn-done":stage===k?"rn-now":"";
+      return '<li'+(cls?' class="'+cls+'"':"")+'>'+n+(cls==="rn-done"?' <span>· done</span>':"")+'</li>';
+    }).join("")+'</ol>';
+    h+='<p class="rn-dim">The Mac uses only the two Drive links saved in this release’s Files and details: '+rnLink(pk.wav,"master")+' and '+rnLink(pk.artwork,"artwork")+'. Nothing is picked by name.</p>';
     if(j&&j.ref)h+='<p>Draft reference <b>'+esc(j.ref)+'</b></p>';
     if(j&&j.note)h+='<p>'+esc(j.note)+'</p>';
     if(j&&j.files)h+='<details><summary>Verified files and delivery</summary>'+Object.keys(j.files).map(function(k){
       return '<p>'+esc(k)+' · '+esc((j.files[k].bytes/1000000).toFixed(2))+' MB</p><code>'+esc(j.files[k].sha256)+'</code>';
-    }).join("")+Object.keys(prior).map(function(k){return '<p>'+esc(k)+' · '+esc(prior[k])+'</p>';}).join("")+'</details>';
-    if(v.reasons.length) h+='<ul>'+v.reasons.map(function(r){return '<li>'+esc(r)+'</li>';}).join("")+'</ul>';
+    }).join("")+Object.keys(sent).map(function(k){return '<p>'+esc(rnFieldNames[k]||k)+' · '+esc(sent[k])+'</p>';}).join("")+'</details>';
+    if(src){
+      var sf=src.fields&&typeof src.fields==="object"?src.fields:{}, rows=Object.keys(sf).filter(function(k){return typeof sf[k]==="string"&&sf[k];});
+      if(src.title||src.day||rows.length)h+='<details><summary>Saved credits on this release</summary>'+
+        (src.title?'<p>Title · '+esc(src.title)+'</p>':"")+(src.day?'<p>Release day · '+esc(src.day)+'</p>':"")+
+        rows.map(function(k){return '<p>'+esc(rnSourceNames[k]||k)+' · '+esc(sf[k])+'</p>';}).join("")+
+        '<p class="rn-dim">Read from the saved release. Change them in Files and details, not here.</p></details>';
+    }
+    if(reasons.length) h+='<p>Fix these in the release first:</p><ul>'+reasons.map(function(r){return '<li>'+esc(r)+'</li>';}).join("")+'</ul>';
     if(j&&j.stale)h+='<p role="alert">Release details changed. Review the existing request before continuing.</p>';
     if(j&&j.expires&&["requested","authorised","cleared"].indexOf(st)>=0)h+='<p>Window ends '+esc(new Date(j.expires).toLocaleString())+'</p>';
-    if(!v.reasons.length && v.online){
-      if(!j||st==="revoked"||st==="blocked"){
-        h+='<p>Choose the exact store credits and destinations. The Mac checks linked Drive files and prepares a lossless copy on the external drive. No distributor changes yet.</p>';
+    if(!reasons.length && v.online){
+      var wants=!j||st==="revoked"||st==="blocked"?1:!j.stale&&st==="checked"?2:!j.stale&&st==="prepared"?3:0;
+      if(wants&&!open){
+        h+='<p>'+(ax.pending?"Waiting for the Mac to finish the access request above. ":ax.status==="unknown"?"Waiting for the Mac’s access report. ":"Finish the access steps above first. ")+
+          (wants===1?"The file check":wants===2?"Allowing a draft":"Authorising a submission")+' is offered once the Mac is assigned and no access request is open.</p>';
+      }else if(wants===1){
+        h+='<p>Choose the exact store credits and destinations. Use a stereo 16-bit, 44.1 kHz WAV or FLAC and a 3000 × 3000 RGB JPEG under 25 MB in the shared Tracks folder. The Mac checks both Drive files before any upload.</p>';
         [["artist","Primary artist"],["label","Label credit"],["stores","Stores"],["territories","Territories"]].forEach(function(f){
           h+='<label>'+f[1]+'<input autocomplete="off" type="text" maxlength="300" data-rnfield="'+f[0]+'" value="'+esc(prior[f[0]]||"")+'"></label>';
         });
         h+=button("prepare","Check files on Mac");
-      }else if(!j.stale && st==="checked"){
+      }else if(wants===2){
         h+=consent("I have checked the credits and rights. The previous uploader has stopped for this release. Prepare one free draft only.")+button("draft","Allow one draft");
-      }else if(!j.stale && st==="prepared"){
+      }else if(wants===3){
         h+=consent("I reviewed this exact draft, date, stores, territory and rights. I authorise one free submission in the next 30 minutes.")+button("approve","Authorise this submission");
       }
     }
@@ -1163,19 +1274,73 @@
       }else h+='<p>Keep this attempt on hold. Check again when its window ends or after reconciling changed release details.</p>';
       h+='</details>';
     }
-    return h+button("load","Refresh")+'<p role="status"></p>';
+    return h+button("load","Refresh",true)+'<p role="status"></p>';
+  }
+  /* text the owner typed and has not sent: kept across a refresh where the same field is still shown.
+     Ticks are never kept: every consent is given again on the screen it applies to. */
+  function rnTyped(box) {
+    var out={any:false,fields:{},ref:null};
+    [].forEach.call(box.querySelectorAll("[data-rnfield],[data-rnref]"),function(el){
+      if(el.value===el.defaultValue)return;
+      out.any=true;
+      if(el.dataset.rnfield)out.fields[el.dataset.rnfield]=el.value;else out.ref=el.value;
+    });
+    return out;
+  }
+  /* take what is typed now: a field cleared back to its saved value is forgotten too. With no field on
+     screen (the "No confirmation" view) the earlier copy is kept. */
+  function rnKeep(box,attempt) {
+    if(!box.querySelector("[data-rnfield],[data-rnref]"))return;
+    var t=rnTyped(box); t.attempt=attempt||"";
+    box.typed=t.any?t:null;
+  }
+  function rnDraw(box,report) {
+    box.innerHTML=distContent(report);
+    var t=box.typed; if(!t)return;
+    /* typed for one attempt never lands in another */
+    if(t.attempt!==(report&&report.job&&report.job.attempt||"")){box.typed=null;return;}
+    [].forEach.call(box.querySelectorAll("[data-rnfield],[data-rnref]"),function(el){
+      var k=el.dataset.rnfield, val=k?t.fields[k]:t.ref;
+      if(typeof val==="string")el.value=val;
+    });
   }
   document.addEventListener("input",function(e){
     var box=e.target.closest&&e.target.closest("[data-rnid]");
     if(!box||box.busy)return;
+    box.warned=false;
     var status=box.querySelector('[role="status"]');
     if(status)status.textContent="";
   });
   document.addEventListener("click",function(e){
     var b=e.target.closest&&e.target.closest("[data-rn]");if(!b||b.disabled||!window.HQ||HQ.sample||!HQ.me||!HQ.me.owner)return;
     var box=b.closest("[data-rnid]");if(!box||box.busy)return;
-    var action=b.dataset.rn,id=box.dataset.rnid,old=box.report||{},j=old.job||{},msg=box.querySelector('[role="status"]');
+    var action=b.dataset.rn,id=box.dataset.rnid,old=box.report||{},j=old.job||{},msg=box.querySelector('[role="status"]')||{};
     var a={id:id,action:action,revision:j.revision||0,attempt:j.attempt||"",base:old.base,proof:j.proof,ref:j.ref};
+    var ax=rnAccess(old), typed=rnTyped(box);
+    if(["load","open","verify","enable","prepare","draft","approve","revoke","resolve"].indexOf(action)<0)return;
+    if(["open","verify","enable"].indexOf(action)>=0){
+      if(!ax||!ax.offer){msg.textContent="Refresh the status first.";return;}
+      if(action==="verify"){
+        if(ax.step!==1&&ax.step!==2){msg.textContent="Refresh the status first.";return;}
+        var seen=box.querySelector("[data-rnverify]");
+        if(!seen||!seen.checked){msg.textContent="Tick the box once RouteNote is signed in and you can see the account and its catalogue.";return;}
+      }
+      if(action==="enable"){
+        if(ax.status!=="paired"||ax.mode!=="catalogue"){msg.textContent="Refresh the status first.";return;}
+        if(ax.held){msg.textContent="Finish or withdraw the open approval or transfer first.";return;}
+        var agreed=box.querySelector("[data-rnenable]");
+        if(!agreed||!agreed.checked){msg.textContent="Tick the box to assign the Mac.";return;}
+      }
+      a={id:id,action:action,base:old.base,attempt:j.attempt||"",revision:j.revision||0,accessRevision:ax.revision};
+      if(action==="verify")a.catalogueChecked=true;
+      if(action==="enable")a.operatorConfirmed=true;
+    }
+    if(["prepare","draft","approve"].indexOf(action)>=0&&ax&&!ax.ready){msg.textContent="Finish the RouteNote access steps first.";return;}
+    if(action==="load"&&typed.any&&!box.warned){
+      box.warned=true;
+      msg.textContent="You have typed details that are not sent. Refresh keeps them only where the same field is still shown. Press Refresh again to continue.";
+      return;
+    }
     if(action==="resolve"){
       var selection=box.querySelector("[data-outcome]:checked"),ref=box.querySelector("[data-rnref]").value.trim();
       if(!selection||!box.querySelector("[data-checked]").checked){msg.textContent="Check the catalogue and choose the verified outcome.";return;}
@@ -1196,15 +1361,24 @@
       [].forEach.call(box.querySelectorAll("[data-rnfield]"),function(el){var value=el.value.trim();if(!value)missing=true;a.inputs[el.dataset.rnfield]=value;});
       if(missing){msg.textContent="Complete all four fields.";return;}
     }
-    box.busy=true;b.disabled=true;
+    rnKeep(box,j.attempt);
+    box.busy=true;box.warned=false;b.disabled=true;
     function failed(){
+      rnKeep(box,j.attempt);
       box.busy=false;box.report=null;
-      box.innerHTML='<h3>RouteNote</h3><p role="status">No confirmation. Refresh the saved status before taking another action.</p><button class="copybtn" data-rn="load" type="button">Refresh handoff</button>';
+      box.innerHTML='<h3>RouteNote</h3><p role="status">No confirmation. Refresh the saved status before taking another action.'+(box.typed?" What you typed is kept on this page and returns if the same field is shown.":"")+'</p><button class="copybtn" data-rn="load" type="button">Refresh handoff</button>';
     }
     var req=action==="load"?HQ.getJSON("/api/staff/distribution?id="+encodeURIComponent(id)):HQ.postJSON("/api/staff/distribution",a);
     req.then(function(r){
+      if(r&&r.s===409&&r.j&&typeof r.j.error==="string"){
+        failed();
+        box.querySelector('[role="status"]').textContent=r.j.error.slice(0,240)+" Refresh the handoff before trying again.";
+        return;
+      }
       if(!r||r.s!==200||!r.j||!r.j.ok||r.j.id!==id){failed();return;}
-      box.report=r.j;box.busy=false;box.innerHTML=distContent(r.j);
+      rnKeep(box,j.attempt);
+      if(action==="prepare"||action==="resolve")box.typed=null;
+      box.report=r.j;box.busy=false;rnDraw(box,r.j);
     }).catch(failed);
   });
   function songPageHtml(it) {
@@ -1235,13 +1409,18 @@
     } else if (it.row) h += HQ.sheetReleaseCard(it.row, { item: it, page: true });
     return h;
   }
-  var pageHtml = null, pageShown = "";
+  var pageHtml = null, pageShown = "", checkingOwner = false;
+  document.addEventListener("hq:me",function(){if(pageShown)drawPage();});
   /* draws the song's page, or the lists when the address names no song. Called with every redraw; the page is only
      written again when it changed, so a refresh never restarts its entrance or takes the caret out of a field. */
   function drawPage() {
     var box = $("relPage"), home = $("songsHome");
     if (!box || !home) return;
     var want = pageWant(), it = want && HQ.songs ? L.songFind(HQ.songs(), want, board && board.disputes) : null;
+    if(it && !HQ.sample && !HQ.me && HQ.loadMe && !checkingOwner) {
+      checkingOwner=true;
+      HQ.loadMe().finally(function(){checkingOwner=false;});
+    }
     var html = it ? songPageHtml(it) : "";
     pageShown = it ? it.id : "";
     box.hidden = !it; home.hidden = !!it;
@@ -2088,5 +2267,5 @@
   }
   bindProfiles();
 
-  window.HQStaff = { reload: reload, showKept: showKept, clear: clear, drawWorkers: drawWorkers, drawReleases: drawReleases, drawPage: drawPage, addDetails: addDetails, board: function () { return board; }, netAt: function () { return netAt; }, problem: function () { return problem; } };
+  window.HQStaff = { rn: { content: distContent, access: rnAccess, panel: distPanel }, reload: reload, showKept: showKept, clear: clear, drawWorkers: drawWorkers, drawReleases: drawReleases, drawPage: drawPage, addDetails: addDetails, board: function () { return board; }, netAt: function () { return netAt; }, problem: function () { return problem; } };
 })();

@@ -19,7 +19,7 @@ async function setup(){
     const {base,job}=await load();
     return owner(s,{id,base,action,inputs,attempt:job?.attempt,revision:job?.revision||0,proof:job?.proof,...opts},t);
   };
-  assert.equal((await w('poll')).job,null);
+  assert.equal((await w('poll',{access:{status:'paired',mode:'automatic'}})).job,null);
   return {s,r,w,o,load};
 }
 async function ready(){
@@ -159,7 +159,7 @@ test("no-draft resolution needs expiry, no saved reference and a separate verifi
   assert.ok((await o('resolve',{...result,noDraft:false},later)).error);
   assert.equal((await o('resolve',result,later)).job.state,'revoked');
   assert.ok((await w('saved',{...go,revision:4,ref:"LATE"},later)).error);
-  await w('poll',{},later);
+  await w('poll',{access:{status:'paired',mode:'automatic'}},later);
   assert.equal((await o('prepare',{},later)).job.state,"requested");
 });
 test("only a stopped preflight for this release can be superseded without a false duplicate",async()=>{
@@ -190,4 +190,32 @@ test("a submitted receipt cannot become a draft by renaming the release",async()
   assert.ok((await o('resolve',{...confirm,outcome:'draft',ref,draftVerified:true,submissionAbsent:true},now+7200000)).error);
   assert.equal((await o('resolve',{...confirm,outcome:'receipt',ref,receiptVerified:true})).job.state,'submitted');
   assert.deepEqual((await s.get('releases.json',{type:'json'}))[0].steps,r.steps);
+});
+test('The Mac takes just the authorised upload. A receipt completes upload only, without leaking private fields',async()=>{
+  const S=await import('../netlify/lib/staff.mjs');
+  const {s,w,o,go}=await ready(),ref='EXISTING';
+  const steps=async()=>(await S.listReleases(s))[0].steps;
+  assert.equal((await steps())[0].owner,'Mac mini');
+  assert.equal((await steps())[0].status,'working');
+  await assert.rejects(S.setStep(s,now,S.DEFAULT_ROSTER,{by:"Luke",song:blank().title,step:"upload",status:"done"}),/belongs to the Mac/);
+  await w('create',go);
+  await w('saved',{...go,revision:4,ref});
+  await w('prepared',{...go,revision:5,ref,readBack:true});
+  await o('approve',{ref});
+  await w('submit',{...go,revision:7,ref,readBack:true});
+  assert.equal((await steps())[0].status,'working');
+  await w('submitted',{...go,revision:8,ref,receipt:true});
+  const result=await steps();
+  assert.equal(result[0].status,'done');assert.equal(result[1].status,'todo');
+  assert.doesNotMatch(JSON.stringify(result),/EXISTING|attempt|proof|username/);
+  await s.setJSON('releases.json',[{...blank(),title:"Edited"}]);
+  assert.equal((await steps())[0].status,'blocked');
+});
+test('Withdrawal before creation releases the queue and a missing access check blocks authorisation',async()=>{
+  const S=await import('../netlify/lib/staff.mjs');
+  const {s,o}=await ready();await o("revoke");
+  assert.equal((await S.listReleases(s))[0].steps[0].status,'todo');
+  const k="machine/distribution-v1.json",d=await s.get(k,{type:"json"});
+  delete d.access;await s.setJSON(k,d);
+  assert.ok((await o("prepare")).error);
 });

@@ -31,6 +31,7 @@
 
 import { SONGS, RESERVED as SONG_RESERVED, SLUG_RE, TRACK_RE, homeCardSong, homeCardNow as homeCardPublished } from "./songs.mjs";
 import { boostReport } from "./postrank.mjs";
+import {KEY as DELIVERY_KEY,deliveryStep} from "./distribution-status.mjs";
 import { isOffHq, offHqNames, moneyText, dropMoneyText, LUKES_CALL, capCallLine, applyCapOverride } from "./offhq.mjs";
 export { isOffHq, offHqNames, moneyText, dropMoneyText, LUKES_CALL, capCallLine, applyCapOverride };
 export const homeCardNow = homeCardPublished;
@@ -3024,11 +3025,22 @@ export function blockIsWait(st) {
 }
 export const releaseWarnings = (v, sightings, today) => warningsOf(v, sightings, today).map((w) => w.text);
 
-export async function listReleases(store) {
+export async function listReleaseSources(store) {
   const { data } = await readDoc(store, REL_KEY, []);
   const list = Array.isArray(data) ? data : [];
   /* a Label cover never belongs on the BADSCANDAL release list (18 Nov 2026) */
   return list.filter((r) => !r || r.workspace !== "label");
+}
+export async function listReleases(store) {
+  const list=await listReleaseSources(store);
+  if(!list.some(r=>r?.status==="scheduled"&&r.steps?.some(s=>s.key==="upload")))return list;
+  const {data}=await readDoc(store,DELIVERY_KEY,null);
+  if(!data?.jobs?.length)return list;
+  return list.map(r=>{
+    const change=r?.status==="scheduled"&&deliveryStep(r,data,spDay);
+    if(!change||!Array.isArray(r.steps))return r;
+    return {...r,steps:r.steps.map(s=>s.key==="upload"&&!finished(s)?{...s,...change}:s)};
+  });
 }
 /* id or title, without accents / case / spaces; a live release before a cancelled one of the same name.
    drafts: false = the bots' view (a draft is Luke's, not the team's yet). */
@@ -3736,13 +3748,15 @@ export async function setStep(store, now, roster, a) {
   if (status === "skipped" && note.length < 3) fail("A skipped step needs a note: say why it does not apply to this release.");
   noSecrets(note, link);
   const at = new Date(now).toISOString(), today = spDay(now);
-  const { release: r, st, changed } = await mutate(store, REL_KEY, [], (list) => {
+  const { release: r, st, changed } = await mutate(store, REL_KEY, [], async (list) => {
     const r = findRelease(list, a.id || a.song, { drafts: by === "Luke" || by === "Claude" });
     if (r.status === "cancelled") fail(`${r.title} was cancelled. Nothing was saved.`);
     if (r.status !== "scheduled") fail(`${r.title} has not been sent to the team yet, so it has no steps.`);
     const want = low(a.step);
     const st = (r.steps || []).find((s) => s.key === want || low(s.label) === want);
     if (!st) fail(`"${clean(a.step, 60)}" is not a step of this release. The steps are: ${r.steps.map((s) => s.key).join(", ")}.`);
+    if (st.key==="upload"&&deliveryStep(r,(await readDoc(store,DELIVERY_KEY,null)).data,spDay))
+      fail("This upload belongs to the Mac. Check the existing RouteNote handoff in HQ.","not_allowed");
     if (by !== st.owner && !["Nova", "Claude", "Luke"].includes(by)) fail(`"${st.label}" is ${st.owner}'s step. Only ${st.owner}, Nova, Claude or Luke can mark it. Mark only your own steps.`, "not_allowed");
     /* Luke's own step is his approval ("Only Luke approves ... public posts"): nobody else marks it done */
     if (st.owner === "Luke" && (status === "done" || status === "skipped") && by !== "Luke") fail(`"${st.label}" is Luke's own approval: only Luke can mark it ${status}, on his dashboard. If it is ready for him, send Luke ONE message.`, "not_allowed");

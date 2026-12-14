@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 14 Dec 2026 · Calendar changes and distributor access
+
+Compare the first owner-confirmed calendar change with the next phone sync. Verify one supervised distributor handoff when account access is available. Keep channel publishing, distributor approval and store availability as separate checks.
+
 ## 14 Dec 2026 · RouteNote recovery
 
 Exercise the recovery controls on an interrupted test handoff. Verify the signed-in catalogue and the first authorised draft separately before switching operational ownership. Keep release approvals and delivery checks independent.
