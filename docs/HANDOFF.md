@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 14 Dec 2026 · Phone and schedule summaries
+
+Phones and Schedule count failed publications, warm-ups and other tasks separately. An inconclusive or missing publication appears as a post to verify. Agenda badges follow the active filters. Check the original profile before retrying any uncertain post. This change only affects how HQ displays existing records.
+
 ## 14 Dec 2026 · Studio channel status
 
 Accounts now checks a public Studio receipt against the matching HQ upload and channel. Access, pause, warning, overdue and Mac check-in problems take priority. The account detail links to the last verified Short. Keep Studio alerts with the owner and leave other channels and older releases assigned until their handover is complete.

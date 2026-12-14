@@ -231,6 +231,14 @@ test("A busy day leads with publications, flags failed phone tasks and can focus
   const page=()=>H.schedHtml(f);
   assert.match(page(),/2 posts/);assert.match(page(),/1 task/);assert.match(page(),/1 failed/);
   assert.match(page(),/Event 0/);assert.doesNotMatch(page(),/Event 1/);
+  f.schedule[0].status="failed";
+  assert.match(page(),/>1 failed post · 1 failed warm-up<\/p>/);
+  assert.match(page(),/aria-label="1 failed warm-up"/);
+  assert.match(page(),/aria-label="1 failed post"/);
+  f.schedule[0].verified="unknown";
+  assert.match(page(),/1 post to verify/);
+  assert.doesNotMatch(page(),/1 failed post/);
+  f.schedule[0].status="scheduled";delete f.schedule[0].verified;
   st.csFocus="tasks";
   assert.match(page(),/Event 1/);assert.doesNotMatch(page(),/Event [02]/);
   st.csFocus="all";st.csPhone="a";
