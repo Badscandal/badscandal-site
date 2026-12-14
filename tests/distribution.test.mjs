@@ -89,3 +89,105 @@ test("a verified draft stays separate from a go-ahead and a submission receipt",
   assert.equal((await w('submitted',{...submit,revision:8,receipt:true})).state,'submitted');
   assert.equal((await s.get('releases.json',{type:'json'}))[0].steps[1].status,'todo');
 });
+const confirm={operatorStopped:true,catalogueChecked:true};
+test("readback is private to the pinned Mac and returns evidence without a second instruction",async()=>{
+  const {w,go,load}=await ready();
+  assert.ok((await w('create',go)).ok);
+  const a={attempt:go.attempt,revision:3};
+  assert.ok((await w("lookup",{...a,machine:'2'.repeat(64)})).error);
+  assert.ok((await w("lookup",{...a,attempt:'other'})).error);
+  assert.ok((await w("lookup",{...a,revision:5})).error);
+  const state=await w('lookup',a);
+  assert.equal(state.next.state,"creating");
+  assert.equal(state.revision,4);
+  for(const key of ['job','pack','inputs','files','machine'])assert.ok(!(key in state));
+  assert.equal((await w("lookup",{...a,revision:4})).next,null);
+  assert.equal((await w("poll")).review,true);
+  assert.equal((await load()).job.revision,4);
+  assert.ok((await w('create',go)).error);
+});
+test("a known earlier draft can be recorded after a lost response and never carries submission approval",async()=>{
+  const {w,o,go,load}=await ready(),ref='EXISTING';
+  await w('create',go);
+  const result={...confirm,outcome:'draft',draftVerified:true,ref};
+  for(const patch of [{ref:''},{operatorStopped:false},{catalogueChecked:false},{proof:'changed'},{base:'changed'},{draftVerified:false},{attempt:'different'}]){
+    assert.ok((await o('resolve',{...result,...patch})).error);
+  }
+  assert.equal((await o('resolve',result)).job.state,'prepared');
+  assert.equal((await load()).job.ref,ref);
+  assert.ok((await o('resolve',result)).error);
+  assert.ok((await w('submit',{...go,ref,revision:5,readBack:true})).error);
+  assert.equal((await w('poll')).job,null);
+  assert.equal((await o('approve',{ref})).job.state,'cleared');
+});
+test("expiry blocks new side effects but permits a late report of a verified reference",async()=>{
+  const {w,o,go,load}=await ready(),ref='EXISTING',later=now+3600001;
+  await w('create',go);
+  assert.equal((await w('saved',{...go,revision:4,ref},later)).state,'saved');
+  assert.equal((await w('prepared',{...go,revision:5,ref,readBack:true},later)).state,'prepared');
+  assert.ok((await w('submit',{...go,revision:6,ref,readBack:true},later)).error);
+  assert.equal((await load()).job.state,'prepared');
+  assert.equal((await o('resolve',{...confirm,outcome:'retain',ref},later)).job.state,'retained');
+  assert.ok((await o('prepare')).error);
+});
+test("a missing submission reply can be verified without a second upload or submission",async()=>{
+  const {w,o,go,load}=await ready(),ref='FINAL9';
+  await w('create',go);
+  await w('saved',{...go,revision:4,ref});
+  const result={...confirm,outcome:'receipt',receiptVerified:true,ref};
+  assert.ok((await o('resolve',result)).error);
+  await w('prepared',{...go,revision:5,ref,readBack:true});
+  await o('approve',{ref});
+  await w('submit',{...go,revision:7,ref,readBack:true});
+  for(const patch of [{ref:'OTHER'},{outcome:'absent',noDraft:true},{outcome:'retain'},{receiptVerified:false},{outcome:'draft',draftVerified:true}]){
+    assert.ok((await o('resolve',{...result,...patch})).error)
+  }
+  await w('stop',{...go,revision:8,reason:'manual review'});
+  assert.equal((await o('resolve',result)).job.state,'submitted');
+  assert.equal((await w('lookup',{attempt:go.attempt,revision:9})).next.ownerResolution,'receipt');
+  assert.ok((await o('resolve',result)).error);
+  assert.ok((await o('prepare')).error);
+  assert.ok((await w('submit',{...go,revision:10,ref,readBack:true})).error);
+  assert.equal((await load()).job.state,'submitted');
+});
+test("no-draft resolution needs expiry, no saved reference and a separate verified absence",async()=>{
+  const {w,o,go}=await ready();
+  await w('create',go);
+  const result={...confirm,outcome:'absent',noDraft:true};
+  assert.ok((await o('resolve',result)).error);
+  const later=now+3600001;
+  assert.ok((await o('resolve',{...result,noDraft:false},later)).error);
+  assert.equal((await o('resolve',result,later)).job.state,'revoked');
+  assert.ok((await w('saved',{...go,revision:4,ref:"LATE"},later)).error);
+  await w('poll',{},later);
+  assert.equal((await o('prepare',{},later)).job.state,"requested");
+});
+test("only a stopped preflight for this release can be superseded without a false duplicate",async()=>{
+  const {w,o,go}=await ready();
+  assert.equal((await w('stop',{...go,reason:'manual review'})).state,'blocked');
+  const j=(await o('prepare')).job;
+  assert.notEqual(j.attempt,go.attempt);
+  assert.equal((await w('checked',{attempt:j.attempt,revision:1,files})).state,'checked');
+  assert.equal((await w('lookup',{attempt:go.attempt,revision:3})).state,'revoked');
+});
+test("short-lived Mac readiness is limited to fixed conditions, independent of signed-in owner recovery",async()=>{
+  const {w,s,load}=await setup();
+  await w('poll',{readiness:'catalogue'});
+  assert.equal((await load()).operator,'catalogue');
+  await w('poll',{readiness:'untrusted input'});
+  assert.equal((await load()).operator,'catalogue');
+  assert.equal((await inspect(s,id,now+14*60000)).operator,"unknown");
+});
+test("a submitted receipt cannot become a draft by renaming the release",async()=>{
+  const {w,o,go,s,r}=await ready(),ref='EXISTING';
+  await w('create',go);
+  await w('saved',{...go,revision:4,ref});
+  await w('prepared',{...go,revision:5,ref,readBack:true});
+  await o('approve',{ref});
+  await w('submit',{...go,revision:7,ref,readBack:true});
+  r.pack.upc="EXAMPLE";await s.setJSON('releases.json',[r]);
+  assert.equal((await w('submitted',{...go,revision:8,ref,receipt:true})).state,'reconcile');
+  assert.ok((await o('resolve',{...confirm,outcome:'draft',ref,draftVerified:true,submissionAbsent:true},now+7200000)).error);
+  assert.equal((await o('resolve',{...confirm,outcome:'receipt',ref,receiptVerified:true})).job.state,'submitted');
+  assert.deepEqual((await s.get('releases.json',{type:'json'}))[0].steps,r.steps);
+});

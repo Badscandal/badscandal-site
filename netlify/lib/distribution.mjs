@@ -14,8 +14,10 @@ const load=async store=>(await store.get(KEY,{type:"json",consistency:"strong"})
 const failed=error=>({skip:true,value:{error}});
 const validHash=s=>typeof s==="string"&&/^[a-f0-9]{64}$/.test(s);
 const validRef=s=>typeof s==="string"&&/^[A-Za-z0-9_-]{4,60}$/.test(s);
-const operative=j=>j&&!["revoked","submitted"].includes(j.state);
+const operative=j=>j&&!["revoked","submitted","retained"].includes(j.state);
 const busy=j=>["creating","saved","submitting","reconcile"].includes(j.state);
+const submissionStarted=j=>j.events.some(e=>e.state==="submitting");
+const recoverable=j=>busy(j)||j.state==="prepared";
 export function macAuth(headers,body,secret,now){
   const at=headers.get("x-hq-time"), sig=headers.get("x-hq-signature");
   if(!secret || secret.length<16 || !/^\d{13}$/.test(at||"") || Math.abs(now-Number(at))>60000 || !validHash(sig))return false;
@@ -53,8 +55,10 @@ function view(r,all,d,now){
   const {base,reasons}=assess(r,all,now),j=d.jobs.find(x=>x.id===r.id);
   const stale=!!j&&(j.base!==base||reasons.length>0);
   return {id:r.id,base,reasons,online:d.seen>now-13*MIN&&d.seen<=now+30000,
+    operator:d.readinessAt>now-13*MIN&&d.readinessAt<=now+30000?d.readiness:"unknown",
     job:j?{attempt:j.attempt,state:j.state,revision:j.revision,at:j.at,expires:j.expires,stale,ref:j.ref,
-      note:j.note,inputs:j.inputs,files:j.files,proof:j.proof}:null};
+      note:j.note,inputs:j.inputs,files:j.files,proof:j.proof,
+      recovery:recoverable(j)?{submissionStarted:submissionStarted(j),hasReceipt:!!j.receipt,expired:now>=j.expires}:null}:null};
 }
 export async function inspect(store,id,now){
   const all=await listReleases(store),r=all.find(x=>x?.id===id);
@@ -72,7 +76,35 @@ export async function owner(store,a,now){
     const v=view(r,all,d,now);
     let j=d.jobs.find(x=>x.id===a.id);
     if((j?.revision||0)!==a.revision|| (j?.attempt||"")!==(a.attempt||""))return failed("This request changed. Refresh first.");
-    if(a.action==="revoke"){
+    if(a.action==="resolve"){
+      // This operation only records what the owner saw. No response is a browser instruction.
+      if(!j||!j.intent||!recoverable(j)||!validHash(j.proof)||a.proof!==j.proof||
+          a.base!==v.base||a.operatorStopped!==true||a.catalogueChecked!==true)
+        return failed("Check the original attempt and confirm the operator has stopped.");
+      const ref=text(a.ref);
+      if(a.outcome==="absent"){
+        if(now<j.expires||j.ref||ref||j.receipt||submissionStarted(j)||a.noDraft!==true)
+          return failed("Check for an existing reference, pending transfer or receipt.");
+        // Preserve the history even when an empty, expired attempt can be replaced.
+        j.resolvedIntent=j.intent;delete j.intent;log(j,"revoked",now);
+      }else if(a.outcome==="retain"){
+        // Leave the release locked and preserve all matching-file protections.
+        if(!j.ref||j.ref!==ref||j.receipt||submissionStarted(j))return failed("Review the existing draft.");
+        log(j,"retained",now);
+      }else{
+        if(!validRef(ref)||(j.ref&&ref!==j.ref)||d.jobs.some(x=>x!==j&&x.ref===ref))
+          return failed("Confirm the unique reference.");
+        if(a.outcome==="draft"&&a.draftVerified===true&&!v.job.stale&&!j.receipt&&j.state!=="prepared"&&
+           (!submissionStarted(j)||a.submissionAbsent===true&&now>=j.expires)){
+          j.ref=ref;log(j,"prepared",now);
+        }else if(a.outcome==="receipt"&&a.receiptVerified===true&&submissionStarted(j)&&j.ref===ref){
+          j.receipt ||= now;log(j,"submitted",now);
+        }else return failed("Check the existing receipt and saved release details.");
+      }
+      j.expires=0;
+      j.events.at(-1).ownerResolution=a.outcome;
+      delete j.note;
+    }else if(a.action==="revoke"){
       if(!operative(j)||busy(j))return failed("Check the existing attempt before changing it.");
       log(j,j.ref?"prepared":"revoked",now);j.expires=0;
     }else{
@@ -82,6 +114,7 @@ export async function owner(store,a,now){
         if(d.jobs.some(x=>x.intent&&sameSong(x.title,r.title)))return failed("Reconcile the previous attempt for this recording.");
         const inputs=subset(a.inputs,choices);
         if(choices.some(k=>!inputs[k]||inputs[k].length>300||/[\x00-\x1F]/.test(inputs[k])))return failed("Confirm the artist, label, stores and territories.");
+        if(j?.state==="blocked")log(j,"revoked",now);
         j={id:r.id,title:r.title,base:v.base,attempt:randomUUID(),revision:0,inputs,events:[],expires:now+24*60*MIN};
         d.jobs.unshift(j);log(j,"requested",now);
       }else if(j&&!v.job.stale&&j.proof===a.proof&&validHash(a.proof)&&a.action==="draft"&&j.state==="checked"){
@@ -103,13 +136,26 @@ function files(f){
 const stops=["missing file","unsupported media","catalogue check","account mismatch","identity required","unconfirmed rights","draft uncertain","terms or fees","manual review"];
 export async function worker(store,a,now){
   if(!a||!validHash(a.machine))return {error:"Invalid machine."};
+  if(a.action==="lookup"){
+    const d=await load(store);
+    if(d.machine!==a.machine||!Number.isSafeInteger(a.revision)||a.revision<1)return {error:"Check operator and version."};
+    const j=d.jobs.find(x=>x.attempt===a.attempt);
+    if(!j||a.revision>j.revision)return {error:"Check the original attempt."};
+    const event=j.events.find(e=>e.revision===a.revision+1);
+    return {ok:true,attempt:j.attempt,state:j.state,revision:j.revision,expires:j.expires,proof:j.proof,ref:j.ref,
+      next:event?{revision:event.revision,state:event.state,ref:event.ref,ownerResolution:event.ownerResolution}:null};
+  }
   return mutate(store,KEY,empty(),async d=>{
     if(d.machine&&d.machine!==a.machine)return failed("Different operator.");
     d.machine=a.machine;d.seen=now;
     if(a.action==="poll"){
+      if(["catalogue","drive","studio","occupied","available","review"].includes(a.readiness)){
+        d.readiness=a.readiness;d.readinessAt=now;
+      }
       const candidates=d.jobs.filter(x=>["requested","authorised","cleared"].includes(x.state)&&x.expires>now)
         .sort((a,b)=>a.expires-b.expires);
-      if(!candidates.length)return {value:{ok:true,job:null}};
+      if(!candidates.length)return {value:{ok:true,job:null,review:d.jobs.some(j=>busy(j)||
+          (["requested","authorised","cleared"].includes(j.state)&&now>=j.expires))}};
       const all=await listReleases(store);
       const j=candidates.find(x=>{
         const r=all.find(r=>r?.id===x.id);
@@ -129,14 +175,14 @@ export async function worker(store,a,now){
     }
     if(a.action==="saved"&&j.state==="creating"&&validRef(a.ref)){
       j.ref=a.ref;
-      if(stale||d.jobs.some(x=>x!==j&&x.ref===a.ref)||now>=j.expires)return finish("reconcile");
+      if(stale||d.jobs.some(x=>x!==j&&x.ref===a.ref))return finish("reconcile");
       return finish("saved");
     }
     if(a.action==="submitted"&&j.state==="submitting"&&a.ref===j.ref&&a.receipt===true){
       j.receipt=now;
       return finish(stale?"reconcile":"submitted");
     }
-    if(stale||j.expires<=now)return failed("Approval expired or details changed. Reconcile.");
+    if(stale||j.expires<=now&&a.action!=="prepared")return failed("Approval expired or details changed. Reconcile.");
     const f=files(a.files);
     if(!f)return failed("Verified file hashes required.");
     const proof=hash([j.base,j.inputs,f]);

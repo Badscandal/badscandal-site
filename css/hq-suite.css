@@ -396,3 +396,9 @@
 .rn-box summary{line-height:44px}
 .rn-box code{font-size:12px;overflow-wrap:anywhere}
 .rn-box [role=status]:empty{display:none}
+.rn-box .rn-recovery{border-top:1px solid #83858552;margin-top:14px;padding-top:6px}
+.rn-box .rn-recovery summary{line-height:1.45;padding:12px 0}
+.rn-box .rn-recovery label{cursor:pointer;min-height:44px}
+.rn-box .rn-recovery .rn-agree input{margin:1px 0}
+.rn-box .rn-recovery [data-rn="resolve"]{width:100%;margin-right:0}
+.rn-box .rn-recovery [data-rnref]{min-height:44px;font-size:16px}
