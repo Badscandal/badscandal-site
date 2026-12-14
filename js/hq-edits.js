@@ -247,7 +247,7 @@
     if (ws) ws.hidden = on;
     var nav = $("farmNav"); if (nav) nav.hidden = !on;
     if (on) fitMode();
-    if (on) load(); else { stopVideos(); if (window.HQCut) window.HQCut.close(); }
+    if (on) load(); else stopVideos();
     navMark();
   }
   /* 7 Dec 2026 (bot uploads): which groups can't be reviewed yet (no YouTube channel) and which are short for tomorrow */
@@ -372,11 +372,11 @@
     draw();
   }
   /* ---------- Content compass (14 Dec 2026) ----------
-     One row above every Content area and the Calendar: Review · Create · Editor · Library · Calendar · Published ·
+     One row above every Content area and the Calendar: Review · Create · Library · Calendar · Published ·
      Insights, each with its true number from answers already on the page (nothing new is asked for; a number not
      known yet is left out, never shown as 0). Insights opens in place and reads the scores and the farm once. */
-  var CC = [["review", "Review"], ["make", "Create"], ["editor", "Editor"], ["post", "Library"], ["sched", "Calendar"], ["done", "Published"], ["insights", "Insights"]];
-  var CC_TO = { post: 'data-farea="post" data-fpost="ready"', done: 'data-farea="post" data-fpost="done"', editor: "data-cut-open" };
+  var CC = [["review", "Review"], ["make", "Create"], ["post", "Library"], ["sched", "Calendar"], ["done", "Published"], ["insights", "Insights"]];
+  var CC_TO = { post: 'data-farea="post" data-fpost="ready"', done: 'data-farea="post" data-fpost="done"' };
   function ccShown() { return !isAccArea(state.sub) || state.sub === "sched"; }
   function ccCounts() {
     var W = window.HQWorkspace, p = state.posts, t = state.track, ov = state.overview, s = state.scores, c = {};
@@ -396,7 +396,6 @@
     var c = ccCounts(), cur = state.sub === "post" && state.post === "done" ? "done" : state.sub;
     return '<nav class="cc-nav" aria-label="Content">' + CC.map(function (x) {
       var k = x[0];
-      if (k === "editor" && !window.HQCut) return "";
       return '<button type="button" ' + (k === "insights" ? 'data-ccins aria-expanded="' + !!state.ccIns + '"' : CC_TO[k] || 'data-farea="' + k + '"') + (k === cur ? ' aria-current="page"' : "") + "><span>" + x[1] + "</span>" + ccBadge(k, c[k]) + "</button>";
     }).join("") + "</nav>" + (state.ccIns ? '<section class="cc-ins" id="ccIns" aria-label="Insights">' + insightsHtml() + "</section>" : "");
   }
@@ -1040,7 +1039,7 @@
       '<section class="cs-toolbox"' + (state.csToolbox ? "" : " hidden") + '><h3>Mac mini <small>' + badge + (w.online && w.ae ? " · After Effects ready" : "") + '</small></h3>' +
       '<p>Available sources' + (cap.at ? " · checked " + esc(ago(cap.at)) : " · waiting for a scan") + '</p><div class="cs-pool">' + pool + '</div>' +
       '<p>Estimates account for recent use. Choosing a source still needs a shot check.</p>' +
-      '<h3>Worker references</h3>' + (sources ? '<ul>' + sources + "</ul>" : '<p>Tick the reference option when confirming a manual edit to share your editing choices.</p>') +
+      '<h3>Worker references</h3>' + (sources ? '<ul>' + sources + "</ul>" : '<p>No saved examples yet. Review generated edits to guide future choices.</p>') +
       '<p>Workers use the last 20 confirmed examples per category. Review decisions are tracked separately.</p>' +
       '<div class="cs-shortcuts"><button type="button" data-cslearning>Review results</button><button type="button" data-farea="phones">Phone slots</button></div></section>';
   }
@@ -1060,7 +1059,7 @@
   function makerLegend(m) {
     if (!m.vibe) return '<p class="cs-hint">Choose a vibe to unlock the looks that fit it.</p>';
     if (!m.codexReady) return "";
-    return '<p class="cs-hint">The <b>Codex</b> label shows which looks support it. Choose your editor above.</p>';
+    return '<p class="cs-hint">The <b>Codex</b> label shows which looks support it. Choose a generator above.</p>';
   }
   function makeHtml(ov) {
     if (!ov) return '<p class="ednote">Loading…</p>';
@@ -1076,7 +1075,6 @@
     var h = '<form class="wscard edmake mk-' + scr + '" id="edMake" novalidate>';
     if (scr === "chooser") {
       h += '<h2 class="vh">Make edits</h2>';
-      if (window.HQCut) h += window.HQCut.launch() + creativeBar(ov) + '<div class="cs-divider">Make with a worker</div>';
       var last = readLast();
       if (last && last.summary) h += '<button type="button" class="edlast" data-mklast="1"><span aria-hidden="true">↺</span> Same as last: ' + esc(last.summary) + "</button>";
       /* each card opens its group's screen (a button: it goes somewhere, it isn't a setting); a grey one says why */
@@ -1085,7 +1083,7 @@
         if (g.why) return choiceCard("edstyle mkgroup", "group", g.key, g.label, g.hint, false, g.why, stock, mk.why === "group:" + g.key);
         return '<button type="button" class="edstyle mkgroup" data-mkgo="' + esc(g.key) + '"><b>' + esc(g.label) + "</b>" + (g.hint ? "<small>" + esc(g.hint) + "</small>" : "") + stock + '<span class="mkgo" aria-hidden="true">›</span></button>';
       }).join("") + "</div>", mk);
-      return h + makeStops(ov) + "</form>";
+      return h + creativeBar(ov) + makeStops(ov) + "</form>";
     }
     var head = '<div class="mktop"><button type="button" class="mkback" data-mkback="1"><span aria-hidden="true">‹</span> Back</button></div>' +
       '<h2 class="mkh" tabindex="-1">' + esc(grp ? grp.label : "Make") + "</h2>";
@@ -1105,8 +1103,8 @@
         (m.group === "movie" ? "Choose Flow or Song only. " : "") + "Codex plans the cut. The Mac renders and checks it before Review." :
         m.model === "half" ? "Alternates Opus and Fable." : m.group === "movie" && m.codexReady ? "Codex works with Flow and Song only." : "");
       var offline = !m.codexReady && !m.makerError ? '<p class="ednote edsmall">Codex is offline. Check the Mac sign-in.</p>' : "";
-      h += step("model", num++, "Editor", seg("model", makers, m.model) + offline +
-        (help ? '<p class="ednote edsmall">' + esc(help) + "</p>" : "") + (learned ? '<p class="cs-learn">' + esc(learned.samples) + (learned.samples === 1 ? " manual reference · " : " manual references · ") + esc(learned.secondsPerClip) + " s per clip · " + esc(learned.look) + "</p>" : ""), mk);
+      h += step("model", num++, "Generator", seg("model", makers, m.model) + offline +
+        (help ? '<p class="ednote edsmall">' + esc(help) + "</p>" : "") + (learned ? '<p class="cs-learn">' + esc(learned.samples) + (learned.samples === 1 ? " saved reference · " : " saved references · ") + esc(learned.secondsPerClip) + " s per clip · " + esc(learned.look) + "</p>" : ""), mk);
     }
     if (m.group === "movie") {
       h += step("vibe", num++, "Vibe", '<div class="edtiles mkvibes">' + m.vibes.map(function (v) {
@@ -2231,7 +2229,6 @@
          size and how it was made are behind Details */
       '<p class="edline">' + esc(it.title || songTitle(it.song) || "") + '</p><p class="dmeta">' + (it.hers ? '<span class="fmpill edhers">Her photos &amp; videos</span> ' : "") + "Ready " + esc(ago(it.readyAt)) + "</p>" +
       '<details class="fold eddet"><summary>Details</summary><p class="edsmall">' + (it.line ? esc(it.line) + " · " : "") + esc(it.fileName) + " · " + esc(mb(it.size)) + "</p></details>" +
-      (it.own && !sample() && window.HQCut ? '<button type="button" class="cs-copy" data-cut-open="' + id + '">Edit a copy</button>' : "") +
       '<div class="edfoot" data-pfoot="' + id + '">' + postActs(it) + '</div>' + delHtml(it) + '<p class="ferr" data-perr="' + id + '" hidden></p></article>';
   }
   /* A ready edit: the account group it is for (only groups that handle its style; picked for you when there is one), then
@@ -2455,66 +2452,11 @@
       } catch (e) { fin(""); }
     });
   }
-  async function copyFromReady(it, progress, signal) {
-    if (!it || !it.own || !it.size || it.size > UP_MAX || !it.chunk || !it.sha256 || sample()) throw new Error("Open an uploaded video from Ready.");
-    var parts = [], type;
-    for (var start = 0; start < it.size; start += it.chunk) {
-      var end = Math.min(start+it.chunk,it.size)-1;
-      progress("Reading from Ready · " + Math.floor(100*start/it.size) + "%");
-      var r = await fetch(api("posts/" + encodeURIComponent(it.id) + "/preview"), {
-        credentials:"same-origin", signal:signal, headers:{Range:"bytes=" + start + "-" + end}
-      });
-      if (r.status !== 206 || r.headers.get("Content-Range") !== "bytes " + start + "-" + end + "/" + it.size) throw new Error("This video is no longer available in Ready.");
-      type = r.headers.get("Content-Type");
-      parts.push(await r.blob());
-    }
-    var file = new File(parts, (it.title || "Ready copy") + (type === "video/quicktime" ? ".mov" : ".mp4"), {type:type});
-    if (file.size !== it.size || await sha256(await file.arrayBuffer()) !== it.sha256) throw new Error("The copy did not match the original. Try again.");
-    return file;
-  }
-  async function openCut(id) {
-    if (!window.HQCut || !inFarm()) return;
-    var source = id && postItem(id);
-    if (id && (!source || !source.own)) return;
-    if (!sample() && window.HQ && window.HQ.getJSON) {
-      var r = await window.HQ.getJSON("/api/admin/session").catch(function () { return null; });
-      if (!inFarm()) return;
-      if (!r || r.s !== 200 || !r.j || !r.j.me) {
-        var launch = document.querySelector(".cs-launch[data-cut-open]") || $("ccNav") || document.querySelector("[data-cut-open]");
-        if (launch) launch.insertAdjacentHTML("afterend",'<p class="edwarn" role="alert">Couldn’t open the editor. Check your HQ login and connection.</p>');
-        return;
-      }
-      window.HQ.me = r.j.me;
-    }
-    stopVideos();
-    window.HQCut.open({
-      source: source ? function (progress, signal) { return copyFromReady(source,progress,signal); } : null,
-      title: source ? (source.title || "Ready") + " · Copy" : "",
-      sample: sample(), user: (me() || {}).name || (sample() ? "Sample" : ""),
-      kinds: upKinds(), songs: (state.overview || {}).songs || [],
-      ready: function () { setArea("post", "ready"); },
-      upload: async function (file, metadata, progress) {
-        if (state.up && state.up.busy) throw new Error("Wait for the Library upload to finish.");
-        var upload = { ...metadata, file: file, progress: progress };
-        if (!await sendUpload(upload)) throw new Error(upload.err || "Couldn't upload.");
-        if (upload.receipt && upload.receipt.referenceSaved) {
-          asking["overview"] = null;
-          once("overview").then(function (res) {
-            if (res && res.s === 200 && res.j && state.overview) {
-              state.overview.cutReferences = res.j.cutReferences || {};
-              if (state.sub === "make") redrawMake();
-            }
-          }).catch(function () {});
-        }
-        return upload.receipt;
-      }
-    });
-  }
-  function sendUpload(cut) {
-    var u = cut || state.up, file = cut ? cut.file : state.upFile;
-    var say = cut ? cut.progress : upSay;
+  function sendUpload() {
+    var u = state.up, file = state.upFile;
+    var say = upSay;
     if (!u || u.busy) return Promise.resolve(false);
-    var fail = function (t) { u.busy = false; u.err = t; u.text = ""; u.pc = null; if (!cut) upRedraw(); return false; };
+    var fail = function (t) { u.busy = false; u.err = t; u.text = ""; u.pc = null; upRedraw(); return false; };
     if (!file) return Promise.resolve(fail("Choose the video first."));
     if (!/^video\/(mp4|quicktime)$/.test(file.type || "") && !/\.(mp4|mov|m4v)$/i.test(file.name || "")) return Promise.resolve(fail("That isn't a video HQ can take: MP4 or MOV."));
     if (file.size > UP_MAX) return Promise.resolve(fail("That video is too big: up to 200 MB."));
@@ -2542,12 +2484,11 @@
           return next().then(function () {
             say("Checking it…", 100);
             var confirmation = { name: name };
-            if (cut || res.j.revision) confirmation.revision = res.j.revision || 0;
-            if (cut && cut.reference) confirmation.reference = cut.reference;
+            if (res.j.revision) confirmation.revision = res.j.revision || 0;
             return post("posts/upload/commit", confirmation).then(function (r2) {
               if (!(r2 && r2.s === 200 && r2.j && r2.j.ok)) throw new Error((r2 && r2.j && r2.j.error) || "Couldn't finish the upload.");
               var kindName = (upKinds().filter(function (x) { return x.key === u.kind; })[0] || {}).label || "";
-              state.bank = UP_GROUP[u.kind] || u.kind; if (cut) cut.receipt = r2.j; else { state.up = null; state.upFile = null; } state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + (cut ? ". No posts scheduled." : ": tick its accounts and Schedule.");
+              state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; state.upFile = null; state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + ". Select accounts and choose Schedule.";
               asking["posts"] = null; loadPosts(); upRedraw();
               return true;
             });
@@ -5906,7 +5847,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-cut-open],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-gocancel],[data-gokeep],[data-gothen],[data-pdel],[data-pdelyes],[data-pdelno],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
       "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx]");
     if (!t) return;
@@ -5924,7 +5865,6 @@
       t.parentElement.nextElementSibling.hidden = !state.csToolbox; return;
     }
     if (t.hasAttribute("data-cslearning")) { setArea("review","","fmLearn"); return; }
-    if (t.hasAttribute("data-cut-open")) { openCut(t.getAttribute("data-cut-open")); return; }
     /* an old tab name inside a card ("Set up", "Make a style first"): its new place */
     if (t.hasAttribute("data-esub")) { setArea(t.getAttribute("data-esub")); return; }
     if (t.hasAttribute("data-etap")) { toggleSound(t.getAttribute("data-etap")); return; }

@@ -1,6 +1,6 @@
 /* Content compass, Insights, search and calendar gaps (14 Dec 2026, js/hq-edits.js). What it pins:
-   - one row above Content and the Calendar: Review · Create · Editor · Library · Calendar · Published · Insights, each
-     opening its place through the handlers that already exist (data-farea, data-fpost, data-cut-open);
+   - one row above Content and the Calendar: Review · Create · Library · Calendar · Published · Insights, each
+     opening its place through the handlers that already exist (data-farea, data-fpost);
    - the numbers are true: from answers already on the page, left out while unknown, never a made-up 0;
    - Insights: the approval rate and the last 7 days of posts (per app, views, the top video);
    - Library search across every bank; Calendar search; a redraw keeps what was typed;
@@ -62,15 +62,15 @@ function farm(status) {
 }
 const cell = (html, day) => (html.match(new RegExp('<button type="button" data-csday="' + day + '"[\\s\\S]*?</button>')) || [""])[0];
 
-test("the compass: seven places in one row, each opened by a handler that already exists", () => {
+test("the compass: six places in one row, each opened by a handler that already exists", () => {
   const { H, st } = edits();
   st.sub = "review";
   const nav = H.compassHtml();
-  assert.deepEqual([...nav.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]), ["Review", "Create", "Editor", "Library", "Calendar", "Published", "Insights"]);
+  assert.deepEqual([...nav.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]), ["Review", "Create", "Library", "Calendar", "Published", "Insights"]);
   assert.match(nav, /^<nav class="cc-nav" aria-label="Content">/);
   assert.match(nav, /<button type="button" data-farea="review" aria-current="page"><span>Review</);
   assert.match(nav, /<button type="button" data-farea="make"><span>Create</);
-  assert.match(nav, /<button type="button" data-cut-open><span>Editor</);
+  assert.doesNotMatch(nav, /Editor|data-cut-open/);
   assert.match(nav, /<button type="button" data-farea="post" data-fpost="ready"><span>Library</);
   assert.match(nav, /<button type="button" data-farea="sched"><span>Calendar</);
   assert.match(nav, /<button type="button" data-farea="post" data-fpost="done"><span>Published</);
@@ -86,7 +86,7 @@ test("the compass: seven places in one row, each opened by a handler that alread
   st.sub = "sched";
   assert.match(H.compassHtml(), /data-farea="sched" aria-current="page"/);
   for (const sub of ["home", "farm", "phones"]) { st.sub = sub; assert.equal(H.compassHtml(), "", sub); }
-  /* no editor on this device: no Editor entry */
+  /* Old tabs may still have the retired script loaded. Both states render the same six destinations. */
   const bare = edits({ cut: false });
   bare.st.sub = "review";
   assert.doesNotMatch(bare.H.compassHtml(), /Editor|data-cut-open/);
@@ -96,7 +96,7 @@ test("the compass: seven places in one row, each opened by a handler that alread
 test("the numbers are true: nothing while unknown, never a 0, the same counts as the bar", () => {
   const { H, st } = edits();
   st.sub = "review";
-  assert.equal(count(H.compassHtml(), / hidden><\/b>/g), 7, "nothing is known yet: no number at all");
+  assert.equal(count(H.compassHtml(), / hidden><\/b>/g), 6, "nothing is known yet: no number at all");
   assert.deepEqual(plain(H.ccCounts()), {});
   st.review = [{ id: "a" }, { id: "b" }, { id: "c" }];
   st.decided = { a: { choice: "approve" } };
@@ -112,7 +112,7 @@ test("the numbers are true: nothing while unknown, never a 0, the same counts as
   assert.match(nav, /<b class="cc-late" data-ccn="sched" aria-label="1 going out, 1 overdue">1<\/b>/, "only a video with an app still to go; overdue is a ring on it");
   assert.match(nav, /<b data-ccn="done" aria-label="2 posted in 30 days">2<\/b>/, "what has left Going out");
   assert.match(nav, /<b data-ccn="insights" aria-label="80% approved">80%<\/b>/);
-  assert.match(nav, /<b data-ccn="editor" hidden><\/b>/, "the editor has nothing to count");
+  assert.doesNotMatch(nav, /data-ccn="editor"/);
   /* a known zero is no badge either */
   st.review = []; st.posts = { items: [], taken: [] };
   const none = H.compassHtml();
@@ -305,7 +305,7 @@ test("contracts kept: the areas, the Library's shelves, Make's tools, the scoped
   assert.deepEqual([...H.topHtml().matchAll(/data-fpost="([a-z]+)"/g)].map((m) => m[1]), ["ready", "waiting", "done"], "the compass is outside the area's own top");
   st.sub = "make";
   const make = H.makeHtml({ songs: [], jobs: [] }, {});
-  assert.match(make, /data-cut-open/);
+  assert.doesNotMatch(make, /data-cut-open|cs-launch|Edit a copy/);
   assert.match(make, /<div class="cs-shortcuts"><button type="button" data-cstoolbox aria-expanded="false">Studio tools/);
   assert.doesNotMatch(make, /Ready library|data-farea="sched">Calendar/, "said once, on the compass");
   assert.match(JS, /body\.innerHTML = '<div id="ccNav">' \+ compassHtml\(\) \+ '<\/div><div id="edTop">'/);
@@ -323,6 +323,6 @@ test("contracts kept: the areas, the Library's shelves, Make's tools, the scoped
   assert.match(block, /#editsBody \.cc-nav button \{[^}]*min-height:44px/);
   assert.match(block, /#editsBody \.cc-gap button \{[^}]*min-height:40px/);
   assert.match(block, /#editsBody \.cc-find input \{[^}]*font-size:16px/, "no zoom on an iPhone");
-  assert.match(block, /@media\(max-width:760px\) \{\n  #editsBody \.cc-nav \{[^}]*grid-template-columns:repeat\(4,/);
+  assert.match(block, /@media\(max-width:760px\) \{\n  #editsBody \.cc-nav \{[^}]*grid-template-columns:repeat\(3,/);
   assert.match(block, /@media\(prefers-reduced-motion:reduce\)/);
 });

@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 14 Dec 2026 · Generated edits and Library uploads
+
+In Create, choose a category and generator. Check both Anime Edits treatments in sample mode and open Studio tools below the categories. For a finished file, open Library → Ready → Upload a video, select the accounts and choose Schedule. No existing files, local projects or saved examples are deleted. Earlier notes about local timeline controls describe a retired feature.
+
 ## 14 Dec 2026 · Anime Edits and editor choice
 
 In Content → Make, choose a category, then an editor. The Mac reports its current capabilities. Codex plans Anime Edits, Flow, Song only and the two Female power categories. Movie dialogue and mixed looks still use the other editors. A saved Codex request stays blocked if the editor goes offline.

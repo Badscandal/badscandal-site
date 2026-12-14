@@ -271,7 +271,7 @@ test("Upload a video: the form in Ready, what it refuses, and the upload itself 
   assert.deepEqual([pieces[0].o.method, pieces[0].o.headers["x-chunk-sha256"], pieces[1].o.headers["x-chunk-sha256"]], ["POST", await hex(bytes.slice(2, 4)), await hex(bytes.slice(4, 5))]);
   assert.deepEqual(up.sent[1], { url: "/api/edits/posts/upload/commit", body: { name: "upmadeup0001" } });
   assert.deepEqual([up.st.up, up.st.upFile, up.st.bank], [null, null, "movie"]);
-  assert.equal(up.st.upOk, "✓ Uploaded. It is in Ready under Movie edits: tick its accounts and Schedule.");
+  assert.equal(up.st.upOk, "✓ Uploaded. It is in Ready under Movie edits. Select accounts and choose Schedule.");
   /* a refusal says the server's sentence and keeps the form */
   const no = edits({ mode: "content", answer: () => ({ s: 409, j: { error: "That video is already in the Library.", code: "exists" } }) });
   no.st.posts = POSTS(); no.st.up = { kind: "movie" }; no.st.upFile = { name: "a.mp4", type: "video/mp4", size: 5, arrayBuffer: async () => bytes.buffer };

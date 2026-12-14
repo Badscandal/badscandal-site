@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 14 Dec 2026 · Generated edits and Library uploads
+
+Create now opens the generation categories directly. The six Content destinations keep the Library, Calendar, Review, Published and Insights available. The timeline and its encoder are no longer loaded or cached. Finished videos still enter through Library uploads.
+
 ## 14 Dec 2026 · Anime Edits and editor choice
 
 Make puts the editor before the creative choices. Anime Edits has Impact and Pose loop, a separate review filter, upload category and account assignment. A new anime request starts at one edit. Low-stock alerts for this category start off and can be set in the library. Existing account assignments and posting schedules stay unchanged.
