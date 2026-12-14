@@ -3119,14 +3119,14 @@
      Retry and each post's caption (written by Claude in HQ; Edit or New caption until 10 minutes before). Accounts ›
      Phones: each phone and the Mac mini. Times are the farm's own (its time zone), never the browser's. */
   var FS_TABS = [["scheduled", "Scheduled"], ["posted", "Done"], ["failed", "Failed"], ["cancelled", "Cancelled"]]; /* Accounts v3: "Done" (a finished warm-up session is here too, not only posts) */
-  var FS_OF = { needs_caption: "scheduled", scheduled: "scheduled", in_progress: "scheduled", being_fixed: "scheduled", posted: "posted", verified: "posted", not_visible: "failed", failed: "failed", cancelled: "cancelled", skipped: "cancelled" };
-  var FS_WORD = { needs_caption: "Writing caption", scheduled: "Scheduled", in_progress: "Posting now", being_fixed: "Checking", posted: "Posted", verified: "Verified", not_visible: "Not visible", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped" };
+  var FS_OF = { needs_caption: "scheduled", scheduled: "scheduled", in_progress: "scheduled", being_fixed: "scheduled", posted: "posted", verified: "posted", completed: "posted", not_visible: "failed", failed: "failed", cancelled: "cancelled", skipped: "cancelled" };
+  var FS_WORD = { needs_caption: "Writing caption", scheduled: "Scheduled", in_progress: "Posting now", being_fixed: "Checking", posted: "Posted", verified: "Verified", completed: "Completed", not_visible: "Not visible", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped" };
   var FK_WORD = { youtube: "YouTube", warm: "Warming", post: "Post", health: "Health check", stats: "Reading numbers", verify: "Checking it's live", story: "Story", profile: "Profile change", follow: "Follow", archive: "Archive", "delete": "Delete" };
   var FA_WORD = { warming: "Warming up", posting: "Posting", paused: "Paused", restricted: "Restricted", signed_out: "Signed out", wrong_account: "Wrong account", needs_setup: "Being set up", banned: "Banned", track_only: "Track only" };
   var FA_TONE = { warming: "s-warn", posting: "s-ok", paused: "s-warn", restricted: "s-bad", signed_out: "s-bad", wrong_account: "s-bad", needs_setup: "", banned: "s-bad", track_only: "" };
   /* Pamba round 2 (8 Dec 2026): the calendar's status filter, one colour per status group */
   var FS_GROUPS = [["scheduled", "Scheduled"], ["running", "In progress"], ["posted", "Posted"], ["failed", "Failed"], ["cancelled", "Cancelled"]];
-  var FS_GRP = { needs_caption: "scheduled", scheduled: "scheduled", in_progress: "running", being_fixed: "running", posted: "posted", verified: "posted", not_visible: "failed", failed: "failed", cancelled: "cancelled", skipped: "cancelled" };
+  var FS_GRP = { needs_caption: "scheduled", scheduled: "scheduled", in_progress: "running", being_fixed: "running", posted: "posted", verified: "posted", completed: "posted", not_visible: "failed", failed: "failed", cancelled: "cancelled", skipped: "cancelled" };
   var PL_WORD = { tiktok: "TikTok", instagram: "Instagram" };
   function fz() { return (state.farm && state.farm.timezone) || "Europe/Dublin"; } /* Accounts v3: Irish time before the farm's answer lands too (it was São Paulo) */
   function fTime(ms) { try { return new Intl.DateTimeFormat("en-GB", { timeZone: fz(), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms)); } catch (e) { return hm(ms); } }
@@ -4355,18 +4355,31 @@
         '</span><small>' + esc(time + (status ? " · " + status : "")) + "</small></li>";
     }).join("") + "</ul></div>";
   }
+  function failureSummary(rows) {
+    var counts = { post: 0, "warm-up": 0, task: 0, review: 0 };
+    rows.forEach(function (r) {
+      if (FS_GRP[r.status] !== "failed") return;
+      if (calPost(r) && (r.status === "not_visible" || r.verified === "unknown")) counts.review++;
+      else counts[calPost(r) ? "post" : r.kind === "warm" ? "warm-up" : "task"]++;
+    });
+    return Object.keys(counts).filter(function (key) { return counts[key]; }).map(function (key) {
+      var n = counts[key], plural = n === 1 ? "" : "s";
+      return key === "review" ? n + " post" + plural + " to verify" : n + " failed " + key + plural;
+    }).join(" · ");
+  }
   function calAgenda(rows, d, single) {
     var routes = calRoutes(((state.farm || {}).schedule || []).concat(ytRows()));
     var day = shownRows(rows).filter(function (r) { return rowDay(r) === d; });
     var posts = day.filter(calPost), tasks = day.filter(function (r) { return !calPost(r); });
-    var bad = tasks.filter(function (r) { return FS_GRP[r.status] === "failed"; }).length;
+    var issues = { posts: failureSummary(posts), tasks: failureSummary(tasks) }, summary = failureSummary(day);
     var active = state.csFocus || (posts.length ? "posts" : "all");
     var its = active === "posts" ? posts : active === "tasks" ? tasks : day;
     var done = active !== "tasks" && !state.csPhone && (!state.fsPlatform || state.fsPlatform === "youtube") && (!state.fsAcc || /^youtube:/.test(state.fsAcc)) ? ytDoneHtml(d, state.fsAcc) : "";
     var next = its.find(function (r) { return r.at >= Date.now() && r.status === "scheduled" && r.kind !== "youtube"; });
     var picks = [["posts",posts.length + (posts.length === 1 ? " post" : " posts")],["tasks",tasks.length + (tasks.length === 1 ? " task" : " tasks")],["all","All " + day.length]];
     return '<div class="cs-head"><strong>' + (single ? "Agenda" : esc(dayWord(d))) + '</strong><div class="cs-picks" role="group" aria-label="Agenda contents">' +
-      picks.map(function (item) { return '<button type="button" data-csfocus="' + item[0] + '" aria-pressed="' + (active === item[0]) + '">' + item[1] + (bad && item[0] === "tasks" ? '<i role="img" aria-label="' + bad + ' failed" title="' + bad + ' failed"></i>' : "") + "</button>"; }).join("") + '</div></div>' +
+      picks.map(function (item) { return '<button type="button" data-csfocus="' + item[0] + '" aria-pressed="' + (active === item[0]) + '">' + item[1] + (issues[item[0]] ? '<i role="img" aria-label="' + issues[item[0]] + '" title="' + issues[item[0]] + '"></i>' : "") + "</button>"; }).join("") + '</div></div>' +
+      (summary ? '<p class="ednote edwarn">' + summary + '</p>' : "") +
       (its.length ? '<div class="cs-agenda">' + its.map(function (r) {
         var g = FS_GRP[r.status] || "scheduled", p = calPlatform(r), y = r.yt || {}, follow = calFollow(r);
         var title = p === "youtube" ? ytLabel(r) : r.label || r.title || r.caption || FK_WORD[r.kind] || r.kind;
@@ -4390,9 +4403,9 @@
       var dd = dayShift(s, i), its = vis.filter(function (r) { return rowDay(r) === dd; });
       var groups = FS_GROUPS.map(function (g) {
         var n = its.filter(function (r) { return (FS_GRP[r.status] || "scheduled") === g[0]; }).length;
-        return n ? '<i class="fmcit g-' + g[0] + '" style="flex:' + n + '" title="' + n + " " + g[1] + '"></i>' : "";
+        return n ? '<i class="fmcit g-' + g[0] + '" style="flex:' + n + '" title="' + (g[0] === "failed" ? failureSummary(its) : n + " " + g[1]) + '"></i>' : "";
       }).join("");
-      h += '<button type="button" data-csday="' + dd + '" aria-pressed="' + (dd === d) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd)) + ", " + its.length + (its.length === 1 ? ' item">' : ' items">') +
+      h += '<button type="button" data-csday="' + dd + '" aria-pressed="' + (dd === d) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd)) + ", " + its.length + (its.length === 1 ? " item" : " items") + (failureSummary(its) ? ", " + failureSummary(its) : "") + '">' +
         '<span>' + DAYS[(i+1)%7] + '</span><b>' + Number(dd.slice(8)) + '</b><small>' + its.length + '<span>' + (its.length === 1 ? " item" : " items") + '</span></small><em>' + groups + "</em></button>";
       if (dayNoted(dd)) notes += '<span>' + esc(dayWord(dd)) + ' · <button type="button" class="fm-text fmnoted" data-fmsday="' + dd + '">Laura\'s notes ›</button></span>';
     }
@@ -4407,7 +4420,7 @@
       if (i % 7 === 0 && i && dd.slice(0, 7) !== month) break;
       var its = vis.filter(function (r) { return rowDay(r) === dd; });
       var grp = {}; its.forEach(function (r) { var g = FS_GRP[r.status] || "scheduled"; grp[g] = (grp[g] || 0) + 1; });
-      h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + '" data-fmsday="' + dd + '" aria-label="' + esc(dayWord(dd) + ": " + its.length + (its.length === 1 ? " item" : " items")) + '"><b>' + Number(dd.slice(8)) + "</b>" + (dayNoted(dd) ? '<small class="fmmnote" aria-hidden="true">✎</small>' : "") +
+      h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + '" data-fmsday="' + dd + '" aria-label="' + esc(dayWord(dd) + ": " + its.length + (its.length === 1 ? " item" : " items") + (failureSummary(its) ? ", " + failureSummary(its) : "")) + '"><b>' + Number(dd.slice(8)) + "</b>" + (dayNoted(dd) ? '<small class="fmmnote" aria-hidden="true">✎</small>' : "") +
         '<small class="cs-total">' + (its.length || "") + (its.length ? "<span>" + (its.length === 1 ? " item" : " items") + "</span>" : "") + '</small><span class="fmmdots">' + FS_GROUPS.filter(function (g) { return grp[g[0]]; }).map(function (g) { return '<i class="g-' + g[0] + '">' + (grp[g[0]] > 1 ? grp[g[0]] : "") + "</i>"; }).join("") + "</span></button>";
     }
     return h + "</div>";
@@ -4466,12 +4479,12 @@
     var word = c ? PH_COLOURS.filter(function (x) { return x[0] === c; })[0][1] + " " : "";
     return word + "iPhone " + model[1].replace(/\s+/g, " ").replace(/\b(pro|max|plus|mini)\b/gi, function (w) { return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); });
   }
-  var PH_DONE = ["posted", "verified"], PH_BAD = ["failed", "not_visible"], PH_OPEN = ["scheduled", "needs_caption", "in_progress", "being_fixed"];
+  var PH_DONE = ["posted", "verified", "completed"], PH_OPEN = ["scheduled", "needs_caption", "in_progress", "being_fixed"];
   function phoneToday(p, f) {
-    var accs = phoneIds(p, f), today = fDay(f.now || Date.now()), out = { done: 0, left: 0, bad: 0 };
+    var accs = phoneIds(p, f), today = fDay(f.now || Date.now()), out = { done: 0, left: 0, issues: [] };
     (f.schedule || []).forEach(function (r) {
       if (accs.indexOf(r.account) < 0 || (r.day || (r.at ? fDay(r.at) : "")) !== today) return;
-      if (PH_DONE.indexOf(r.status) >= 0) out.done++; else if (PH_BAD.indexOf(r.status) >= 0) out.bad++; else if (PH_OPEN.indexOf(r.status) >= 0) out.left++;
+      if (PH_DONE.indexOf(r.status) >= 0) out.done++; else if (FS_GRP[r.status] === "failed") out.issues.push(r); else if (PH_OPEN.indexOf(r.status) >= 0) out.left++;
     });
     return out;
   }
@@ -4486,7 +4499,7 @@
     var state3 = !p.online ? ["Offline", "s-bad"] : p.busy ? ["Working", "s-ok"] : ["Online", "s-ok"];
     var facts = [p.model, p.ios ? "iOS " + p.ios : "", p.battery != null ? "Battery " + p.battery + "%" + (p.charging ? ", charging" : "") : ""].filter(Boolean).join(" · ");
     var now = !p.online ? "Not connected to the Mac mini right now." : p.busy ? (FK_WORD[p.busy.kind] || p.busy.kind) + (p.busy.item && busyAccount(p.busy.item, f) ? " · " + busyAccount(p.busy.item, f) : "") + " · since " + fTime(p.busy.since) : "Free: waiting for its next run.";
-    var t = phoneToday(p, f), todayBits = [t.done ? t.done + " done" : "", t.left ? t.left + " still to come" : "", t.bad ? t.bad + " failed" : ""].filter(Boolean);
+    var t = phoneToday(p, f), todayBits = [t.done ? t.done + " done" : "", t.left ? t.left + " still to come" : "", failureSummary(t.issues)].filter(Boolean);
     var h = '<section class="wscard fmph fmph2' + (c ? " ph-" + c : "") + '">' +
       '<header class="fmphh"><span class="fmphdot" aria-hidden="true"></span><div class="fmphid"><h2>' + esc(phoneName(p.name)) + "</h2>" + (facts ? '<p class="dmeta">' + esc(facts) + "</p>" : "") + "</div>" +
       '<span class="fmpill ' + state3[1] + '">' + state3[0] + "</span></header>" +

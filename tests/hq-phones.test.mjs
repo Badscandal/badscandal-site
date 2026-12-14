@@ -73,3 +73,16 @@ test("phones are listed in name order", () => {
   const names = [...h.matchAll(/<h2>([^<]+)<\/h2>/g)].map((x) => x[1]);
   assert.deepEqual(names, ["Black iPhone 12", "Blue iPhone 13", "White iPhone 13"]);
 });
+
+test("a missed warm-up, an uncertain post and a failed post have distinct counts on the assigned phone", () => {
+  const H = page(), account = "tiktok:demo";
+  const f = H.state().farm = { now: NOW, timezone: "Europe/Dublin", accounts: [{id:account}], schedule:
+    [["post","failed"],["post","not_visible"],["warm","failed"],["warm","completed"],["post","cancelled"],["stats","failed"]]
+      .map(([kind,status],i) => ({ id:"t"+i, kind, status, account, at:NOW })) };
+  f.schedule.push({kind:"post",account,status:"failed",at:NOW-86400000}, {kind:"post",account:"tiktok:other",status:"failed",at:NOW});
+  const card = () => text(H.phoneCard({name:"Test",accounts:[account],online:true},f));
+  assert.match(card(),/1 done · 1 failed post · 1 failed warm-up · 1 failed task · 1 post to verify/);
+  f.schedule[0].status = "posted";
+  assert.doesNotMatch(card(), /failed post/);
+  assert.match(card(), /2 done · 1 failed warm-up/);
+});
