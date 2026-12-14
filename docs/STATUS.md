@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 14 Dec 2026 · Studio draft checks
+
+The original Mac can check a known upload against the same active booking and video ID during its approval window. This check is read-only. File selection stays locked. Verify the saved private draft and its details in Studio before continuing. A missing, changed, blocked or expired draft still requires review.
+
 ## 14 Dec 2026 · Phone and schedule summaries
 
 Phones and Schedule count failed publications, warm-ups and other tasks separately. An inconclusive or missing publication appears as a post to verify. Agenda badges follow the active filters. Check the original profile before retrying any uncertain post. This change only affects how HQ displays existing records.
