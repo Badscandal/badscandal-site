@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 14 Dec 2026 · RouteNote recovery
+
+Exercise the recovery controls on an interrupted test handoff. Verify the signed-in catalogue and the first authorised draft separately before switching operational ownership. Keep release approvals and delivery checks independent.
+
 ## 14 Dec 2026 · Generated edits and Library uploads
 
 Keep creation focused on generated edits. Preserve uploads of finished media and review decisions. The next calendar design should preview moves and swaps before changing a booking and protect work already picked up by a device.

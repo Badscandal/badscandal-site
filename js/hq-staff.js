@@ -1115,10 +1115,14 @@
   var rnNames={requested:"Waiting for the Mac",checked:"Files checked",authorised:"Draft creation authorised",
     creating:"Creation started · verify before continuing",saved:"Draft reference saved",prepared:"Draft verified",
     cleared:"Submission authorised",submitting:"Submitting · verify the receipt",submitted:"Submission receipt saved",
-    blocked:"Check the inputs",reconcile:"Reconcile in RouteNote",revoked:"Request withdrawn"};
+    blocked:"Check the inputs",reconcile:"Reconcile in RouteNote",revoked:"Request withdrawn",retained:"Draft retained · automatic handling stopped"};
   function distContent(v) {
     var j=v.job, st=j&&j.state, prior=j&&j.inputs||{};
     var h='<h3>RouteNote</h3><p><strong>'+esc(j?rnNames[st]:"Preflight")+'</strong> · '+(v.online?"Mac connected":"Waiting for the Mac")+'</p>';
+    var status={catalogue:"Check the signed-in distributor account and catalogue on the Mac.",drive:"Waiting for the media drive.",
+      studio:"The browser is reserved for a scheduled Short.",occupied:"The Mac browser is busy.",
+      review:"An earlier operation needs a receipt check.",available:"Mac ready for the next check."};
+    if(v.online&&status[v.operator])h+='<p>'+esc(status[v.operator])+'</p>';
     function button(k,t){return '<button type="button" class="copybtn" data-rn="'+k+'">'+t+'</button>';}
     function consent(t){return '<label class="rn-agree"><input type="checkbox" data-consent><span>'+esc(t)+'</span></label>';}
     if(j&&j.ref)h+='<p>Draft reference <b>'+esc(j.ref)+'</b></p>';
@@ -1143,13 +1147,46 @@
       }
     }
     if(["requested","checked","authorised","cleared"].indexOf(st)>=0)h+=button("revoke",st==="cleared"?"Withdraw approval":"Withdraw request");
+    if(j&&j.recovery){
+      var r=j.recovery, choices=[];
+      if(r.submissionStarted&&j.ref)choices.push(["receipt","I verified the submission receipt for this exact reference."]);
+      if(!r.hasReceipt&&!j.stale&&st!=="prepared"&&(!r.submissionStarted||r.expired))
+        choices.push(["draft",r.submissionStarted?"I verified the saved draft and confirmed that no submission is pending or complete.":"I verified the exact saved draft and all its details."]);
+      if(!r.submissionStarted&&!r.hasReceipt&&j.ref)choices.push(["retain","Keep this draft locked and stop automatic handling for this release."]);
+      if(!r.submissionStarted&&!r.hasReceipt&&!j.ref&&r.expired)choices.push(["absent","No draft, transfer or receipt exists. Close this expired attempt."]);
+      h+='<details class="rn-recovery"><summary>Check an interrupted handoff</summary>'+
+         '<p>Check the RouteNote catalogue, pending transfers and receipts. This only records the result in HQ. A verified draft still needs separate submission approval.</p>';
+      if(choices.length){
+        h+='<label>Retype the exact reference if one exists<input type="text" autocomplete="off" maxlength="60" data-rnref></label>';
+        h+=choices.map(function(c){return '<label class="rn-agree"><input type="radio" name="rn-'+esc(v.id)+'" value="'+c[0]+'" data-outcome><span>'+c[1]+'</span></label>';}).join("");
+        h+='<label class="rn-agree"><input type="checkbox" data-checked><span>I confirmed the operator stopped and checked this release in RouteNote.</span></label>'+button("resolve","Record verified result");
+      }else h+='<p>Keep this attempt on hold. Check again when its window ends or after reconciling changed release details.</p>';
+      h+='</details>';
+    }
     return h+button("load","Refresh")+'<p role="status"></p>';
   }
+  document.addEventListener("input",function(e){
+    var box=e.target.closest&&e.target.closest("[data-rnid]");
+    if(!box||box.busy)return;
+    var status=box.querySelector('[role="status"]');
+    if(status)status.textContent="";
+  });
   document.addEventListener("click",function(e){
     var b=e.target.closest&&e.target.closest("[data-rn]");if(!b||b.disabled||!window.HQ||HQ.sample||!HQ.me||!HQ.me.owner)return;
     var box=b.closest("[data-rnid]");if(!box||box.busy)return;
     var action=b.dataset.rn,id=box.dataset.rnid,old=box.report||{},j=old.job||{},msg=box.querySelector('[role="status"]');
     var a={id:id,action:action,revision:j.revision||0,attempt:j.attempt||"",base:old.base,proof:j.proof,ref:j.ref};
+    if(action==="resolve"){
+      var selection=box.querySelector("[data-outcome]:checked"),ref=box.querySelector("[data-rnref]").value.trim();
+      if(!selection||!box.querySelector("[data-checked]").checked){msg.textContent="Check the catalogue and choose the verified outcome.";return;}
+      if(selection.value==="absent"?ref:(!/^[A-Za-z0-9_-]{4,60}$/.test(ref)||j.ref&&ref!==j.ref)){
+        msg.textContent="Check the reference against the selected outcome.";return;
+      }
+      a.outcome=selection.value;a.ref=ref;a.operatorStopped=true;a.catalogueChecked=true;
+      a.noDraft=a.outcome==="absent";a.draftVerified=a.outcome==="draft";
+      a.submissionAbsent=a.draftVerified&&!!j.recovery.submissionStarted;
+      a.receiptVerified=a.outcome==="receipt";
+    }
     if(["draft","approve"].indexOf(action)>=0){
       if(!box.querySelector("[data-consent]").checked){msg.textContent="Confirm the details above first.";return;}
       a.takeover=true;

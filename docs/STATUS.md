@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 14 Dec 2026 · RouteNote recovery
+
+The owner can record verified outcomes for interrupted distributor handoffs. The original Mac can read a response from the existing attempt without issuing a new transfer. Mac availability and account readiness are shown separately.
+
 ## 14 Dec 2026 · Generated edits and Library uploads
 
 Create now opens the generation categories directly. The six Content destinations keep the Library, Calendar, Review, Published and Insights available. The timeline and its encoder are no longer loaded or cached. Finished videos still enter through Library uploads.

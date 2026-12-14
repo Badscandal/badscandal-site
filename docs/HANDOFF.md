@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 14 Dec 2026 · RouteNote recovery
+
+In the scheduled release, open RouteNote and refresh the handoff. Compare the exact reference with the distributor catalogue and pending queue. Stop the operator before recording a verified outcome. A draft remains separate from submission approval. An expired attempt without a reference requires a verified absence. Never infer delivery from a saved submission receipt.
+
 ## 14 Dec 2026 · Generated edits and Library uploads
 
 In Create, choose a category and generator. Check both Anime Edits treatments in sample mode and open Studio tools below the categories. For a finished file, open Library → Ready → Upload a video, select the accounts and choose Schedule. No existing files, local projects or saved examples are deleted. Earlier notes about local timeline controls describe a retired feature.
