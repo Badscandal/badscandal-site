@@ -155,7 +155,7 @@ test("GET posts: one plain line while no niche gets hers; gone once one does; th
   assert.equal(a.j.hersLine, B.HERS_NONE);
   assert.ok(a.j.items.find((x) => x.id === HERS.name).hers);
   assert.equal(a.j.items.find((x) => x.id === STOCK.name).hers, undefined);
-  assert.deepEqual(a.j.uploadKinds.map((k) => k.label), ["Movie edits", "Female power (English)", "Female power (English) · her photos & videos", "Female power (Brazil)"]);
+  assert.deepEqual(a.j.uploadKinds.map((k) => k.label), ["Movie edits", "Anime Edits", "Female power (English)", "Female power (English) · her photos & videos", "Female power (Brazil)"]);
   await turnOn(store);
   const b = await call("/api/edits/posts", { method: "GET", store });
   assert.equal(b.j.hersLine, undefined);
@@ -192,7 +192,7 @@ test("upload: the category is required; her photos & videos files it under Femal
     const r = await call("/api/edits/posts/upload/begin", { body: { size: 10, sha256: sha("x" + kind), kind }, store });
     assert.equal(r.s, 400, String(kind));
     assert.equal(r.j.code, "kind");
-    assert.match(r.j.error, /^Choose a category: Movie edits, Female power \(English\), Female power \(English\) · her photos & videos or Female power \(Brazil\)\.$/);
+    assert.match(r.j.error, /^Choose a category: Movie edits, Anime Edits, Female power \(English\), Female power \(English\) · her photos & videos or Female power \(Brazil\)\.$/);
   }
   const ok = await call("/api/edits/posts/upload/begin", { body: { size: 10, sha256: sha("hers"), kind: "stock-hers" }, store });
   assert.equal(ok.s, 200, ok.text);
@@ -204,7 +204,7 @@ test("upload: the category is required; her photos & videos files it under Femal
 
 test("sample: GET posts says the upload categories; the sample niches get hers exactly when they post Female power (English)", () => {
   const p = Sample.samplePosts(NOW);
-  assert.equal(p.uploadKinds.length, 4);
+  assert.equal(p.uploadKinds.length, 5);
   /* 11 Dec 2026 (hers-default; intended change): by default, a Female power (English) niche gets them */
   assert.ok(p.pages.every((x) => x.herPhotos === x.styles.includes("stock")));
   assert.ok(Sample.sampleSetup().pages.every((x) => x.herPhotos === x.styles.includes("stock")));
@@ -271,7 +271,7 @@ test("page: the upload asks for a category (required, nothing picked first) and 
   st.posts = POSTS([JOURNAL]);
   st.up = { kind: "", title: "", song: "" };
   const form = H.uploadHtml();
-  assert.match(form, /<select data-up="kind" required aria-required="true"><option value="" selected>Choose a category<\/option><option value="movie">Movie edits<\/option><option value="stock">Female power \(English\)<\/option><option value="stock-hers">Female power \(English\) · her photos &amp; videos<\/option><option value="lines">Female power \(Brazil\)<\/option><\/select>/);
+  assert.match(form, /<select data-up="kind" required aria-required="true"><option value="" selected>Choose a category<\/option><option value="movie">Movie edits<\/option><option value="anime">Anime Edits<\/option><option value="stock">Female power \(English\)<\/option><option value="stock-hers">Female power \(English\) · her photos &amp; videos<\/option><option value="lines">Female power \(Brazil\)<\/option><\/select>/);
   st.upFile = { name: "a.mp4", type: "video/mp4", size: 10 };
   assert.equal(await H.sendUpload(), false);
   assert.equal(st.up.err, "Choose a category first: what is it?");

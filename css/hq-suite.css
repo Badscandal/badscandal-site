@@ -608,3 +608,35 @@ dialog.cut {
 .cut-order span:last-child {outline:1px solid var(--accent);color:var(--accent)}
 .cut.cut-decoding .cut-foot span:empty::before {content:"Preparing audio… You can trim now."}
 .cut.cut-decoding .cut-foot small {display:none}
+
+/* Each segment is proportional to the shot's length in beats. */
+#edMake .cs-anime {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:10px}
+#edMake .cs-anime .edstyle {display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+#edMake .cs-bars {display:flex;width:100%;height:28px;gap:2px;align-items:end;margin-top:auto;padding-top:10px}
+#edMake .cs-bars i {flex:1;background:#bfabff;border-radius:2px;height:65%}
+#edMake .cs-bars .cs-beat-2 {flex:2;height:86%}
+#edMake .cs-bars .cs-beat-4 {flex:4;height:100%}
+#edMake .cs-bars .cs-beat-6 {flex:6;height:100%}
+#edMake .on .cs-bars i {background:#85e6ce}
+#edMake .cs-bars i:first-child {background:#ffb27b}
+#workspace .edmake .cs-anime .edstyle {gap:6px;padding:14px}
+#workspace .edmake .cs-anime .edstyle small {line-height:1.4;margin:0}
+#workspace .edmake .cs-anime .edstyle.on {border-color:#68c4ad;background:#68c4ad11}
+#workspace .edmake .cs-anime-info {margin:10px 0 0}
+#workspace .edmake .edsec {scroll-margin-top:24px}
+#workspace .edmake [data-mksec=model] .edseg label {text-align:center;line-height:1.2}
+@media (prefers-color-scheme:light) {
+  #workspace .edmake .edseg label:has(input[value=codex]:checked),
+  #workspace .edmake .edsec:has(input:checked) .edsn,
+  #workspace .edmake .mklooks .on .cs-look,#workspace .edmake .cs-look i,#workspace .edmake .cs-hint b {
+    color:#075645;background:#d7f4ed;border-color:#629a90
+  }
+  #workspace .edmake .cs-hint,#workspace .edmake .cs-preview-look,#workspace .edmake .cs-look,
+  #workspace .edmake .mkgroup small,#workspace .edmake .mkgroup .edready {color:var(--uv)}
+  #workspace .edmake .cs-preview-look {background:var(--accent-soft);border-color:var(--accent-line)}
+  #workspace .edmake .mkgroups button.mkgroup[data-mkgo] {color:var(--paper)}
+  #edMake .cs-bars i {background:#9272d4}
+  #edMake .on .cs-bars i {background:#198a77}
+  #edMake .cs-bars i:first-child {background:#dc783a}
+  #workspace .edmake .cs-anime .edstyle.on {background:#e5f6ef;border-color:#198a77}
+}

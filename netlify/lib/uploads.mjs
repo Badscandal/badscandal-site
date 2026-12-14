@@ -723,7 +723,7 @@ export function needsChannel(pages) {
   const live = pages.filter((p) => !p.retired && p.youtube && B.accessOf(p, "youtube").state === "ok");
   /* 11 Dec 2026 (the niche lock): a type locked to niches needs one of THOSE with a confirmed channel */
   return GROUPS.filter((g) => !live.some((p) => B.mayTake(p, null, g.key, pages))).map((g) => ({ group: g.key, label: g.label,
-    text: g.label + " is locked: " + UPLOAD_BOT.youtube + " hasn't confirmed she can get into a YouTube channel for it yet. Once she adds it in HQ (Accounts shows a green light), you can review these." }));
+    text: g.key === "anime" ? "To approve Anime Edits, assign the genre to an account with a verified YouTube channel." : g.label + " is locked: " + UPLOAD_BOT.youtube + " hasn't confirmed she can get into a YouTube channel for it yet. Once she adds it in HQ (Accounts shows a green light), you can review these." }));
 }
 
 /* channel_access: the bot puts the channel on an account group and says it can (or no longer can) get into it */

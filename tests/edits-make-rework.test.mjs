@@ -57,7 +57,7 @@ const worker = (store, sub, body, o = {}) => call("/api/edits/" + sub, { method:
 
 /* ---------- groups ---------- */
 test("groups: a job, a decision or a post is filed by its style; POST groups sets a group's line (0-100), Luke's login only", async () => {
-  assert.deepEqual(E.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["stock", "Female power (English)"], ["lines", "Female power (Brazil)"]]);
+  assert.deepEqual(E.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["anime", "Anime Edits"], ["stock", "Female power (English)"], ["lines", "Female power (Brazil)"]]);
   for (const [style, g] of [["movie-dialogue", "movie"], ["movie-glow", "movie"], ["movie-retro", "movie"], ["movie-lyric", "movie"], ["movie-flow", "movie"], ["stock-badgirl", "stock"], ["gp-line", "lines"], ["vibe-wall", ""], ["", ""]]) assert.equal(E.groupOfStyle(style), g, style);
   assert.equal(E.groupOfJob({ editStyle: "girlpower" }), "lines");
   assert.equal(E.groupOfJob({ styles: ["stock-badgirl"] }), "stock");

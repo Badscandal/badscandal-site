@@ -55,6 +55,7 @@ export const STYLES = [
   /* 6 Dec 2026 (Luke's 4 Dec flow tests, "super solid"): the klyx473 style (Edit Machine/References/klyx473): one film's
      moving moments re-timed to the song, slow motion, zoom-throughs, whips and flashes, 16:9. Made on the Mac mini only. */
   { key: "movie-flow", label: "Flow edit", hint: "one film's moving moments in slow motion, cut to the beat, 16:9" },
+  { key: "anime-flow", label: "Anime Edits", hint: "Vertical, music only", needsWorker: "anime" },
   { key: "gp-line", label: "Female power (Brazil) line", hint: "one Portuguese line over the locked clip" },
   /* 11 Dec 2026 (Luke: "for the herself journal accounts they will use the female power english now"): one Female power
      (English) caption over one of HER own photos or videos (the Mac lists them in its poll's hjMedia). Mac mini only. */
@@ -105,6 +106,7 @@ export const HJ = "hj-photo"; // 11 Dec 2026: Herself Journal, one caption over 
 export const GENRES = [
   { key: "romance", label: "Romance", note: "Films and TV shows of that genre." },
   { key: "drama", label: "Drama", note: "Films and TV shows of that genre." },
+  { key: "anime", label: "Anime Edits", note: "Anime footage only." },
   { key: "femalepower", label: "Female power (English)", note: "Storyblocks stock clips, black and white." },
   { key: "girlpowerbr", label: "Female power (Brazil)", note: "One locked clip of her; a new Portuguese line on every post." },
 ];
@@ -132,6 +134,8 @@ export const EDIT_STYLES = [
      burned in above her (Luke's approved type test C). No song (silent: the sound is picked at posting), no mood, no
      film: `noSong` skips Make's mood and song, `lang` fixes the language. Nothing posts on its own: every post comes to
      Review. */
+  { key: "anime", label: "Anime Edits", short: "Anime Edits", genres: ["anime"], moods: ["sensual", "sexy", "heartbreak"],
+    styles: ["anime-flow"], options: ["treatment"], needsWorker: "anime", hint: "Impact or Pose loop, music only, 9:16" },
   { key: "girlpower", label: "Female power (Brazil) · one line", short: "Female power (Brazil)", genres: ["girlpowerbr"], moods: [],
     styles: ["gp-line"], options: [], seconds: 6, noSong: true, lang: "pt", needsWorker: "girlpower", hint: "one fresh Portuguese line over the locked clip of her, silent, 9:16" },
   /* 11 Dec 2026 (Luke: "for the herself journal accounts they will use the female power english now … the same options to
@@ -153,6 +157,7 @@ export const EDIT_STYLES = [
    of one edit style. "mix" (Make only) = one job per edit style, the edits shared out between the looks that fit. */
 export const GROUPS = [
   { key: "movie", label: "Movie edits", hint: "film scenes cut to the song" },
+  { key: "anime", label: "Anime Edits", hint: "Impact or Pose loop · music only · 9:16" },
   { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
   { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" },
 ];
@@ -160,13 +165,14 @@ export const groupLabel = (k) => (GROUPS.find((g) => g.key === k) || { label: ""
 /* the group of a renderer style ("" when it can't be told: an old vibe-* edit) */
 export function groupOfStyle(style) {
   const s = String(style || "");
+  if (s === "anime-flow") return "anime";
   if (s === "stock-badgirl") return "stock";
   if (s === "gp-line") return "lines";
   if (s === HJ) return "stock"; /* 11 Dec 2026 (Luke: "female power and herself journal are mixed same thing"): Female power (English) */
   if (/^movie-/.test(s)) return "movie";
   return "";
 }
-const ES_GROUP = { dialogue: "movie", lyric: "movie", flow: "movie", badgirl: "stock", girlpower: "lines", journal: "stock" }; /* 11 Dec 2026: Herself Journal files under Female power (English) */
+const ES_GROUP = { anime: "anime", dialogue: "movie", lyric: "movie", flow: "movie", badgirl: "stock", girlpower: "lines", journal: "stock" }; /* 11 Dec 2026: Herself Journal files under Female power (English) */
 /* the group of a job: its edit style, else its first renderer style */
 export function groupOfJob(j) {
   if (!j || typeof j !== "object") return "";
@@ -479,10 +485,12 @@ export function macMinutes(n) { return Math.max(30, Math.ceil(Math.max(0, Number
    Two bodies (mac-worker/MAKE-OVERHAUL.md section 3): the new page sends mood, genre and editStyle; an old page (still
    cached) sends song, styles, tone and footage and is read as before, except that its tone must fit the song. */
 function checkMaker(b, opts) {
+  if (has(b.treatment) && b.editStyle !== "anime") fail("That treatment is for Anime Edits only.");
+  if (b.editStyle === "anime" && (has(b.look) || has(b.vibe))) fail("Choose Impact or Pose loop for Anime Edits.");
   if (b.model !== "codex") return;
   if (opts.codex !== true) fail("Codex is offline. Wait for the Mac or choose another maker.");
-  if (!["flow","lyric","journal","badgirl","girlpower"].includes(b.editStyle) || b.look === MIX)
-    fail("Codex needs Flow, Song only or a Female power style. Choose a single supported look.");
+  if (!["anime","flow","lyric","journal","badgirl","girlpower"].includes(b.editStyle) || b.look === MIX)
+    fail("Codex needs Flow, Song only, Anime Edits or a Female power style. Choose a single supported look.");
 }
 export function validateJob(body, songs, opts = {}) {
   const b = body && typeof body === "object" ? body : {};
@@ -516,6 +524,7 @@ export function validateJob(body, songs, opts = {}) {
   /* Song only is asked for through the new page only (it needs a mood, a genre and the Mac's word) */
   if (styles.includes(LYRIC)) fail("Song only needs the new Make page: reload HQ.");
   if (styles.includes(BADGIRL)) fail("Female power (English) needs the new Make page: reload HQ.");
+  if (styles.includes("anime-flow")) fail("Anime Edits needs the new Make page. Reload HQ.");
   if (styles.includes(FLOW)) fail("Flow edit needs the new Make page: reload HQ.");
   if (styles.includes(RETRO)) fail("Retro film needs the new Make page: reload HQ."); // 7 Dec 2026: it needs the Mac's word
   if (type && styles.some((s) => !type.styles.includes(s))) fail(styleLabel(styles.find((s) => !type.styles.includes(s))) + " isn't part of " + type.label + ".");
@@ -644,6 +653,13 @@ function newJob(b, song, allowed, opts) {
     if (!can.includes("flowtall")) fail("Flow edit 9:16: the Mac mini can't make it yet.");
     job.frame = "tall";
   }
+  if (es.key === "anime") {
+    if (!["impact", "loop"].includes(b.treatment)) fail("Choose Impact or Pose loop.");
+    if (!["touchme", "loveyou"].includes(song)) fail("Choose a song with an anime beat grid.");
+    if (!(opts.animeSources > 0)) fail("Add footage to Films/ANIMATIONS/Anime on the Mac.");
+    if (has(b.caption) || has(b.couple)) fail("Anime Edits uses music only and its own treatment.");
+    Object.assign(job, { frame: "tall", treatment: b.treatment, seconds: b.treatment === "impact" ? 13 : song === "touchme" ? 17 : 18 });
+  }
   if (vibe) job.vibe = vibe.key;
   /* 7 Dec 2026: Bad girl's captions (Luke's lines, slot i = edit i); any other style refuses them */
   const caps = cleanCaptions(b.captions, n, es.key === "journal" ? JOURNAL_MAX : CAPTION_MAX);
@@ -761,7 +777,8 @@ export function jobLine(j) {
     /* 7 Dec 2026 (Make rework): a job from a vibe says the vibe and its looks ("Drama · Subtitle card, Full screen") */
     const vb = vibeOf(j.vibe);
     const looks = (j.styles || []).map((st) => (lookOfStyle(st, j.frame) || { label: styleLabel(st) }).label).join(", ");
-    const bits = es.noSong ? [es.short, labelOf(LANGS, j.lang)] : vb ? [vb.label, looks] : [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
+    const bits = es.key === "anime" ? [es.short, j.treatment === "impact" ? "Impact" : "Pose loop", "9:16"] :
+      es.noSong ? [es.short, labelOf(LANGS, j.lang)] : vb ? [vb.label, looks] : [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
     /* 7 Dec 2026: Girl Power's photo ("Photo 2", "Original photo", "Mix of photos"); an old job says nothing */
     if (j.photo) bits.push(gpPhotoWords(j.photo, j.photoLabel));
     /* 11 Dec 2026: Herself Journal's media and font ("Random photos", "Photo: …", "Rotating 3 videos" · "Typewriter") */
@@ -861,7 +878,7 @@ export function workerOk(header, token) {
 /* 2 Dec 2026: + model (opus5|fable5: one edit = one model), ref (the one reference edit's TikTok id), job. Never the exact model id. */
 /* 3 Dec 2026 (Make overhaul): + genre and caption (Song only's Lyrics | One line | None; never the words themselves) */
 const RECIPE_KEYS = ["id", "song", "style", "variant", "layout", "grade", "lang", "seconds", "created", "opener_text", "accent_word", "tone", "film", "scene",
-  "land", "S", "U", "duration", "model", "ref", "job", "variation", "genre", "caption", "look", "post", "trans", "caption_by", "photo", "photo_label", "frame", "font", "color", "captionY", "rows", "size"];  // 11 Dec 2026: + font, color, captionY (Herself Journal; media below)  // 7 Dec 2026: + photo, photo_label (which Girl Power base video: "base" / "photo-2", "Original" / "Photo 2")  // 7 Dec 2026: + caption_by (Female power (English) / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
+  "land", "S", "U", "duration", "model", "ref", "job", "variation", "genre", "caption", "look", "post", "trans", "caption_by", "photo", "photo_label", "frame", "treatment", "font", "color", "captionY", "rows", "size"];  // 11 Dec 2026: + font, color, captionY (Herself Journal; media below)  // 7 Dec 2026: + photo, photo_label (which Girl Power base video: "base" / "photo-2", "Original" / "Photo 2")  // 7 Dec 2026: + caption_by (Female power (English) / Girl Power: "luke" = Luke's line, "mac" = the Mac's)  // 7 Dec 2026: + trans (a flow edit's transition: echo | none; trans_at below)  // 6 Dec 2026: + post (a Girl Power post's caption)  // 6 Dec 2026: + look (a flow edit's centre | kinetic | trailer)  // land = where in the song the song part lands (seconds): never the lyric itself
 /* 27 Nov 2026: what a decision log line keeps about the edit, so the machine can learn from it (no file paths) */
 const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 function learnFields(recipe) {
@@ -870,6 +887,7 @@ function learnFields(recipe) {
     film: String(r.film || "").slice(0, 80), scene: String(r.scene || (Array.isArray(r.clips) && r.clips[0]) || "").slice(0, 80),
     tone: String(r.tone || "").slice(0, 20), caption: String((r.hook && r.hook.text) || "").slice(0, r.style === HJ ? JOURNAL_MAX : 160),
     land: num(r.land), S: num(r.S), U: num(r.U), duration: num(r.duration),
+    ...(["impact","loop"].includes(r.treatment) ? {treatment:r.treatment} : {}),
     ...(["LY1","SQ","DL","LY3","ML","NT","DM"].includes(r.variation) ? {variation:r.variation} : {}),
     ...(r.trans ? { trans: String(r.trans).slice(0, 20) } : {}),  // 7 Dec 2026: flow edits with the Smooth Echo or not
     ...(r.caption_by === "luke" || r.caption_by === "mac" ? { caption_by: r.caption_by } : {}),
@@ -1059,6 +1077,12 @@ function cleanLibrary(l) {
   return out;
 }
 
+// Even an online Mac can lack the requested editor, renderer or anime sources.
+function incompatibleWorker(j, beat) {
+  return (j?.model === "codex" && !beat.codex) ||
+    (j?.editStyle === "anime" && (!beat.styles.includes("anime") || !beat.ae || !beat.library.anime?.films));
+}
+
 /* POST /api/edits/poll: heartbeat, sweep, own unfinished job back first, else claim the oldest waiting Mac job. */
 export async function poll(store, body, now, { mode = "cloud" } = {}) {
   const b = body && typeof body === "object" ? body : {};
@@ -1115,7 +1139,7 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
     let mine = null;
     let incompatible = false;
     const won = await mutate(store, "jobs/" + id + ".json", null, (j) => {
-      if (j?.model === "codex" && !beat.codex && j.state === "waiting") { incompatible = true; return {skip:true,value:null}; }
+      if (incompatibleWorker(j, beat) && j.state === "waiting") { incompatible = true; return {skip:true,value:null}; }
       if (j && j.worker === worker && (j.state === "claimed" || j.state === "rendering")) { mine = j; return { skip: true, value: null }; }
       if (!j || j.state !== "waiting" || j.for !== "mac") return { skip: true, value: null };
       Object.assign(j, { state: "claimed", worker, claimedAt: iso, beatAt: iso, attempts: (Number.isInteger(j.attempts) ? j.attempts : 0) + 1, updatedAt: iso });
@@ -1149,7 +1173,7 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
     if (stopping(j)) { if (j.worker === worker) cancel.push(id); break; }
   }
   const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
-  return { ok: true, mode, job: job?.model === "codex" && !beat.codex ? null : forWorker(job), resume, cancel, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now, gpPreviews };
+  return { ok: true, mode, job: incompatibleWorker(job, beat) ? null : forWorker(job), resume, cancel, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now, gpPreviews };
 }
 /* 8 Dec 2026: which photos HQ holds a preview for, as the Mac lists them now: each photo whose sig matches the index
    (worker/gp-previews.json {id: sig}) gets big = that sig (the page's cue to read GET gp-previews). One small read,
@@ -1362,6 +1386,7 @@ export async function decisionRows(store, now, months = 3) {
   const rows = (await decisionLog(store, now, months)).filter((d) => d && typeof d.id === "string");
   const str = (v) => (v == null ? "" : String(v));
   const out = rows.map((d) => ({
+    ...(["impact", "loop"].includes(d.treatment) ? { treatment: d.treatment } : {}),
     ...(d.variation ? {variation:d.variation} : {}), ...(d.scope ? {scope:d.scope} : {}), name: d.id, id: d.id, choice: d.choice === "approve" ? "approve" : "reject", reason: str(d.reason), note: str(d.note),
     model: str(d.model), ref: str(d.ref), job: str(d.job), song: str(d.song), style: str(d.style), variant: str(d.variant), hook: str(d.hook), grade: str(d.grade),
     film: str(d.film), scene: str(d.scene), tone: str(d.tone), caption: str(d.caption),
@@ -1416,6 +1441,7 @@ export function recipeLine(r) {
   if (r.style === GP) return ["Female power (Brazil) · Portuguese line", typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? (r.photo === "base" ? "Original photo" : gpPhotoWords(r.photo, r.photo_label)) : ""].filter(Boolean).join(" · ");
   /* 11 Dec 2026: Herself Journal · the photo or video · the font */
   if (r.style === HJ) return ["Her photos & videos", r.media && r.media.label ? (r.media.kind === "video" ? "Video: " : "Photo: ") + r.media.label : "", hjFontLabel(r.font)].filter(Boolean).join(" · ");
+  if (r.style === "anime-flow") return [filmWords(r.film), "Anime Edits", r.treatment === "impact" ? "Impact" : "Pose loop", "9:16"].filter(Boolean).join(" · ");
   if (r.style === FLOW) {   /* 6 Dec 2026: film · mood · Flow edit (and its look) */
     const look = { centre: "centred words", kinetic: "kinetic words", trailer: "title card" }[r.look] || "";
     return [filmWords(r.film), toneLabel(r.tone), (r.frame === "tall" ? "Flow edit 9:16" : "Flow edit") + (look ? " (" + look + ")" : "")].filter(Boolean).join(" · ");
@@ -1454,6 +1480,7 @@ export function reviewGenre(recipe) {
   const r = recipe || {};
   if (typeof r.genre === "string" && GENRES.some((g) => g.key === r.genre)) return r.genre;
   if (r.style === "stock-badgirl" || r.style === HJ) return "femalepower"; /* 11 Dec 2026: Herself Journal is Female power (English) */
+  if (r.style === "anime-flow") return "anime";
   if (r.style === GP) return "girlpowerbr";
   return "other";
 }

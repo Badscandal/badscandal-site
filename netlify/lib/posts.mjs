@@ -185,6 +185,7 @@ export const OWN_TYPES = ["video/mp4", "video/quicktime"];
    only accounts with Gets her photos & videos may take it (banks.mjs mayPost). */
 export const OWN_KINDS = [
   { key: "movie", label: "Movie edits", group: "movie" },
+  { key: "anime", label: "Anime Edits", group: "anime" },
   { key: "stock", label: "Female power (English)", group: "stock" },
   { key: "stock-hers", label: "Female power (English) · her photos & videos", group: "stock", hers: true },
   { key: "lines", label: "Female power (Brazil)", group: "lines" },

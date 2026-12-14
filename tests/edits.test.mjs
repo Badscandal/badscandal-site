@@ -410,7 +410,7 @@ test("without the Drive folder set, HQ says so instead of failing", async () => 
   assert.equal(rev.s, 503);
   const ov = await call("/api/edits/overview", { store: memoryDesk(), drv: fakeDrive() });
   assert.deepEqual(ov.j.songs, [{ slug: "touchme", title: "Touch Me" }]);
-  assert.equal(ov.j.styles.length, 13); /* 11 Dec 2026: + Her photos & videos (hj-photo);  7 Dec 2026: + Retro film (movie-retro); 6 Dec: + Girl Power (gp-line); 26 Nov 2026: Dialogue scene added (it was 5); 30 Nov: Full screen; 3 Dec: Song only (movie-lyric); 5 Dec: Female power (English) (stock-badgirl); 6 Dec: Flow edit (movie-flow) */
+  assert.equal(ov.j.styles.length, 14); /* 11 Dec 2026: + Her photos & videos (hj-photo);  7 Dec 2026: + Retro film (movie-retro); 6 Dec: + Girl Power (gp-line); 26 Nov 2026: Dialogue scene added (it was 5); 30 Nov: Full screen; 3 Dec: Song only (movie-lyric); 5 Dec: Female power (English) (stock-badgirl); 6 Dec: Flow edit (movie-flow) */
   assert.deepEqual(ov.j.tones.map((t) => t.label), ["Mix", "Heartbreak", "Sensual"]);
   assert.deepEqual(ov.j.footage.map((f) => f.label), ["Romance films", "TV shows", "Everything"]);
 });
@@ -752,12 +752,12 @@ test("Couple only: on unless Make turns it off, and only for scenes", () => {
    (a stepper), Made by and Language. Style type (Romantic) is no longer asked: the server still reads an old page's type.
    7 Dec 2026 (Make rework): intended, the new order: group, Vibe, Look, Couple only (where it applies), Song, How many,
    Made by, Language */
-test("Make: Couple only (ticked) where it applies, in Luke's order: group, Vibe, Look, Couple only, Song, How many, Made by, Language", () => {
+test("Make: Couple only (ticked) where it applies, with the editor first, followed by Vibe, Look, Couple only, Song, How many and Language", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const make = js.slice(js.indexOf("function makeHtml"), js.indexOf("\n  function ", js.indexOf("function makeHtml") + 10));
   assert.match(make, /type="checkbox" name="couple"' \+ \(m\.couple \? " checked" : ""\)/);
   const at = (n) => make.indexOf(n);
-  const order = ['step("group"', 'step("vibe"', 'step("look"', 'step("couple"', 'step("song"', 'step("n"', 'step("model"', 'step("lang"'].map(at);
+  const order = ['step("group"', 'step("model"', 'step("vibe"', 'step("look"', 'step("couple"', 'step("song"', 'step("n"', 'step("lang"'].map(at);
   assert.ok(order.every((x) => x > 0), JSON.stringify(order));
   assert.deepEqual(order.slice().sort((a, b) => a - b), order, "in Luke's order");
   assert.match(js, /mk\.couple !== false/);

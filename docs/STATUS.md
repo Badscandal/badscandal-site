@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 14 Dec 2026 · Anime Edits and editor choice
+
+Make puts the editor before the creative choices. Anime Edits has Impact and Pose loop, a separate review filter, upload category and account assignment. A new anime request starts at one edit. Low-stock alerts for this category start off and can be set in the library. Existing account assignments and posting schedules stay unchanged.
+
 ## 14 Dec 2026 · Studio channel status
 
 Accounts now checks a public Studio receipt against the matching HQ upload and channel. Access, pause, warning, overdue and Mac check-in problems take priority. The account detail links to the last verified Short. Keep Studio alerts with the owner and leave other channels and older releases assigned until their handover is complete.

@@ -1,5 +1,13 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 14 Dec 2026 · Anime Edits and editor choice
+
+In Content → Make, choose a category, then an editor. The Mac reports its current capabilities. Codex plans Anime Edits, Flow, Song only and the two Female power categories. Movie dialogue and mixed looks still use the other editors. A saved Codex request stays blocked if the editor goes offline.
+
+Anime Edits uses a separate footage pool. The add-footage folder is `Films/ANIMATIONS/Anime` on the Mac. Impact fits 15 shots to 26 beats. Pose loop fits 21 shots to 36 beats. Both use a vertical frame and the selected song alone. Confirmed manual projects contribute timing summaries only to their own category.
+
+To check the release, open Make in sample mode and change the editor, treatment and song. The shot count and duration should update. A live job also needs the updated worker, available footage and After Effects. Approval requires a verified channel for the category. No account is assigned by this change.
+
 ## 14 Dec 2026 · Studio channel status
 
 Accounts now checks a public Studio receipt against the matching HQ upload and channel. Access, pause, warning, overdue and Mac check-in problems take priority. The account detail links to the last verified Short. Keep Studio alerts with the owner and leave other channels and older releases assigned until their handover is complete.

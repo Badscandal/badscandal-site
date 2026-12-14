@@ -43,7 +43,7 @@ export function sampleReview(now = Date.now()) {
 
 /* 2 Dec 2026: the Mac mini makes the edits (made-up heartbeat: online, on a job, Claude's login fine). */
 const sampleBeat = (now) => ({ name: "mac-mini", at: now - 12000, job: "jsample3", done: 3, total: 10, note: "", ae: true, stream: true, lanes: 2, claudeLoginDays: 29, claudeLoginExpires: "2026-12-31",
-  styles: ["dialogue", "lyric", "retro", "badgirl", "girlpower", "journal"], library: { romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } },
+  codex: true, styles: ["dialogue", "lyric", "retro", "badgirl", "girlpower", "journal", "anime", "flow", "flowtall"], library: { anime: { films: 2, freeTonight: 2 }, romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } },
   gpPhotos: SAMPLE_GP_PHOTOS, hjMedia: SAMPLE_HJ_MEDIA });
 /* 7 Dec 2026: Girl Power's photos in the sample: placeholder tiles drawn here (never the real photos). 8 Dec 2026: grey
    skies with a dark shape each (a hill, rooftops, a sea wall, palms, a low sun) so the big preview reads like a photo;

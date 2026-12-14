@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 14 Dec 2026 · Editing
+
+Anime Edits and editor selection now cover Make, Jobs, Review, the library and confirmed manual edit references. The initial treatments are vertical music-only cuts. A spoken opening and split-screen layouts remain separate experiments. Any new publication destination needs an explicit assignment and verified channel access.
+
 The goal (Nova, for Luke): **build towards the bots running everything, with Luke approving.**
 This file is the plan. Update an item's **Status** whenever it changes (in the same PR as the work).
 Status words: `todo` · `building (PR #n)` · `live (PR #n)` · `needs Luke` · `on hold` · `not possible` · `idea` (needs his go; nothing is built).

@@ -74,8 +74,8 @@ const no = (b, re, o) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => 
 
 /* ---------- the lists ---------- */
 test("genres are Romance, Drama and Female power (no TV, no Comedy); edit styles Dialogue scene, Song only, Female power (English); captions Lyrics / One line / None", () => {
-  assert.deepEqual(E.GENRES.map((g) => [g.key, g.label]), [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Female power (English)"], ["girlpowerbr", "Female power (Brazil)"]]);
-  assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"], ["badgirl", "Female power (English) · one caption", "Female power (English)"], ["flow", "Flow edit · slow motion", "Flow edit"], ["girlpower", "Female power (Brazil) · one line", "Female power (Brazil)"], ["journal", "Female power (English) · her photos & videos", "Her photos & videos"]]); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
+  assert.deepEqual(E.GENRES.map((g) => [g.key, g.label]), [["romance", "Romance"], ["drama", "Drama"], ["anime", "Anime Edits"], ["femalepower", "Female power (English)"], ["girlpowerbr", "Female power (Brazil)"]]);
+  assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"], ["badgirl", "Female power (English) · one caption", "Female power (English)"], ["flow", "Flow edit · slow motion", "Flow edit"], ["anime", "Anime Edits", "Anime Edits"], ["girlpower", "Female power (Brazil) · one line", "Female power (Brazil)"], ["journal", "Female power (English) · her photos & videos", "Her photos & videos"]]); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
   const [dia, lyr] = E.EDIT_STYLES;
   assert.deepEqual(dia.genres, ["romance", "drama"]); assert.deepEqual(lyr.genres, ["romance", "drama"]);
   assert.deepEqual(dia.styles, ["movie-dialogue", "movie-glow", "movie-retro"]); /* 7 Dec 2026: intended, + Retro film */ assert.deepEqual(lyr.styles, ["movie-lyric"]);
@@ -111,9 +111,9 @@ test("Love You + Heartbreak is refused with a plain sentence built from the tabl
   assert.equal(v({ ...NEW, song: "touchme", mood: "heartbreak" }).mood, "heartbreak");
   no({ ...NEW, mood: "happy" }, /^Mood: Sensual, Sexy or Heartbreak\.$/);
   no({ ...NEW, mood: undefined }, /^Mood: Sensual, Sexy or Heartbreak\.$/, "the new page always says a mood");
-  no({ ...NEW, genre: "comedy" }, /^Genre: Romance, Drama, Female power \(English\) or Female power \(Brazil\)\.$/);
-  no({ ...NEW, genre: "tv" }, /^Genre: Romance, Drama, Female power \(English\) or Female power \(Brazil\)\.$/);
-  no({ ...NEW, editStyle: "club" }, /^Edit style: Dialogue scene, Song only, Female power \(English\), Flow edit, Female power \(Brazil\) or Her photos & videos\.$/); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
+  no({ ...NEW, genre: "comedy" }, /^Genre: Romance, Drama, Anime Edits, Female power \(English\) or Female power \(Brazil\)\.$/);
+  no({ ...NEW, genre: "tv" }, /^Genre: Romance, Drama, Anime Edits, Female power \(English\) or Female power \(Brazil\)\.$/);
+  no({ ...NEW, editStyle: "club" }, /^Edit style: Dialogue scene, Song only, Female power \(English\), Flow edit, Anime Edits, Female power \(Brazil\) or Her photos & videos\.$/); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
   no({ ...NEW, styles: ["vibe-wall"] }, /isn't part of Dialogue scene/);
   no({ ...NEW, styles: ["movie-lyric"] }, /isn't part of Dialogue scene/);
 });
@@ -148,7 +148,7 @@ test("a style that doesn't apply to the genre is refused (a test-only third genr
   try {
     no({ ...NEW, genre: "thriller" }, /^Dialogue scene doesn't apply to Thriller\.$/);
   } finally { E.GENRES.pop(); }
-  assert.equal(E.GENRES.length, 4);
+  assert.equal(E.GENRES.length, 5);
 });
 
 /* ---------- the old body (a page still cached) ---------- */
@@ -237,8 +237,8 @@ test("overview: moods, songMoods, genres, editStyles, captions for the page (als
   assert.equal(r.s, 200, r.text);
   assert.deepEqual(r.j.moods.map((m) => m.key), ["sensual", "sexy", "heartbreak"]);
   assert.deepEqual(r.j.songMoods, M.SONG_MOODS);
-  assert.deepEqual(r.j.genres.map((g) => g.key), ["romance", "drama", "femalepower", "girlpowerbr"]);
-  assert.deepEqual(r.j.editStyles.map((s) => s.key), ["dialogue", "lyric", "badgirl", "flow", "girlpower", "journal"]); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
+  assert.deepEqual(r.j.genres.map((g) => g.key), ["romance", "drama", "anime", "femalepower", "girlpowerbr"]);
+  assert.deepEqual(r.j.editStyles.map((s) => s.key), ["dialogue", "lyric", "badgirl", "flow", "anime", "girlpower", "journal"]); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
   assert.deepEqual(r.j.captions.map((c) => c.key), ["lyrics", "line", "none", "mix"]);
   assert.deepEqual(r.j.songs.map((s) => s.slug).sort(), ["loveyou", "medaseubody", "touchme"]);
   const s = await call("/api/edits/overview?sample=1", { store });
@@ -369,7 +369,7 @@ test("page: Make asks what you're making first (three cards), then Vibe, Look, S
   const at = (k) => html.indexOf('data-mksec="' + k + '"');
   /* 7 Dec 2026 (Make chooser): intended change, a group's screen shows only that group (no group cards on it) */
   assert.equal(at("group"), -1);
-  const order = ["vibe", "look", "song", "n", "model", "lang"].map(at);
+  const order = ["model", "vibe", "look", "song", "n", "lang"].map(at);
   assert.ok(order.every((x) => x >= 0), JSON.stringify(order));
   assert.deepEqual(order.slice().sort((a, b) => a - b), order, "in Luke's order");
   assert.match(html, />Pick a vibe</);
@@ -662,4 +662,79 @@ test("Look preview cannot record an unavailable pick, and the final summary name
   const selected=P.makeHtml(ov,{group:"movie",vibe:"heartbreak",look:"dialogue"});
   assert.doesNotMatch(selected,/cs-preview-look/);
   assert.match(selected,/class="edsum">[^<]*Opus 5/);
+});
+
+test("Anime Edits offers two rhythms and restores the chosen editor and treatment", async () => {
+  const {E:P} = page(), ov = OV();
+  const beat = { ae:true, codex:true, styles:["anime","flow","lyric"], library:{ anime:{films:1,freeTonight:1} } };
+  Object.assign(ov.worker,beat);
+  assert.match(P.makeHtml(ov,{}),/data-mkgo="anime"/);
+  assert.equal(P.makeModel(ov,{group:"anime"}).n,1);
+  const old = {group:"movie",n:20};
+  P.pick(ov,old,"group","anime");
+  assert.equal(P.makeModel(ov,old).n,1);
+  const mk = {group:"anime",model:"codex",n:1,song:"touchme",treatment:"loop"};
+  const html = P.makeHtml(ov,mk);
+  assert.match(html,/value="loop" checked/);
+  assert.match(html,/value="codex" checked/);
+  assert.match(html,/12.6 s · 15 shots/);
+  assert.match(html,/17.4 s · 21 shots/);
+  assert.doesNotMatch(html,/Me Dá Seu Body|name="couple"|name="vibe"/);
+  const body = P.makeBody(ov, P.fromLast(ov,mk));
+  assert.equal(body.treatment,"loop");
+  assert.equal(body.model,"codex");
+  const store = memoryDesk();
+  await poll(store,beat);
+  await store.setJSON("worker/cut-references.json", {anime:[
+    {ratio:"9:16",look:"Cinema",seconds:15,count:20,speed:1,transitions:2,captions:0,music:true}
+  ]});
+  const r = await make(store,body);
+  assert.equal(r.s,200,r.text);
+  assert.equal(r.j.job.group,"anime");
+  assert.match(r.j.job.line || E.jobLine(r.j.job),/Pose loop/);
+  for (const change of [{ae:false},{styles:[]},{library:{}},{codex:false}]) {
+    const unsuitable = await poll(store,{...beat,...change,free:true});
+    assert.equal(unsuitable.s,200);
+    assert.equal(unsuitable.j.job,null);
+  }
+  const task = (await poll(store,{...beat,free:true})).j.job;
+  assert.equal(task.model,"codex");
+  assert.equal(task.genre,"anime");
+  assert.equal(task.cutReferences.anime.secondsPerClip,.75);
+  assert.equal(task.cutReferences.movie,undefined);
+  assert.equal(E.cleanRecipe({...task,style:"anime-flow"}).treatment,"loop");
+  assert.equal(task.treatment,"loop");
+  assert.equal(task.frame,"tall");
+  assert.deepEqual(task.styles,["anime-flow"]);
+  assert.equal(E.groupOfStyle(task.styles[0]),"anime");
+  assert.equal(E.reviewGenre(task),"anime");
+  const filtered = P.reviewByGenre([{id:"a",recipe:{style:"anime-flow"}},{id:"b",genre:"drama"}],{},"anime");
+  assert.deepEqual(Array.from(filtered.items, it => it.id),["a"]);
+  assert.match(E.recipeLine({...task,style:"anime-flow"}),/Pose loop/);
+  const cfg = {workerStyles:["anime"],codex:true,animeSources:1};
+  for (const change of [{genre:"romance"},{treatment:"mix"},{caption:"lyrics"},{song:"medaseubody"},{styles:["movie-flow"]},{frame:"wide"}]) {
+    assert.throws(()=>E.validateJob({...body,...change}, SONGS, cfg), E.EditsError);
+  }
+  assert.throws(()=>E.validateJob(body,SONGS,{...cfg,animeSources:0}), /ANIMATIONS/);
+  assert.throws(()=>E.validateJob({song:"touchme",n:1,styles:["anime-flow"]},SONGS,cfg), /Anime Edits/);
+  ov.worker.library = {};
+  assert.match(P.makeHtml(ov,{}),/Add footage/);
+  assert.equal(P.makeModel(ov,mk).group,"");
+});
+
+test("Movie Edits lets the editor be chosen first and keeps incompatible looks unavailable", () => {
+  const {E:P} = page(), ov = OV();
+  Object.assign(ov.worker,{online:true,codex:true,styles:["dialogue","flow","flowtall","lyric"]});
+  const mk = {group:"movie"};
+  const first = P.makeHtml(ov,mk);
+  assert.ok(first.indexOf('value="codex"') >= 0 && first.indexOf('value="codex"') < first.indexOf('data-mksec="vibe"'));
+  Object.assign(mk,{vibe:"heartbreak",look:"dialogue",song:"touchme"});
+  P.pick(ov,mk,"model","codex");
+  assert.equal(mk.look,"");
+  const m = P.makeModel(ov,mk);
+  assert.deepEqual(Array.from(m.looks).filter(l=>l.ok).map(l=>l.key).sort(), ["flow","flowtall","lyric"]);
+  P.pick(ov,mk,"look","flowtall");
+  assert.equal(P.makeBody(ov,mk).model,"codex");
+  P.pick(ov,mk,"model","opus5");
+  assert.ok(P.makeModel(ov,mk).looks.some(l=>l.key==="dialogue" && l.ok));
 });
