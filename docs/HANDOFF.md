@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 14 Dec 2026 · Mac workers and release handoff
+
+Home, Team and Accounts share one Mac report. Checks use fixed identifiers. Pausing an individual check leaves the publishing schedule untouched. Content includes a calendar, an editor shortcut and review insights. The owner can request a release file check from a scheduled song. A RouteNote draft needs explicit handover and a verified distributor session. Submission requires an additional approval bound to the exact draft and files. Retain the prior operator until the first handoff is verified.
+
 ## 14 Dec 2026 · Studio draft checks
 
 The original Mac can check a known upload against the same active booking and video ID during its approval window. This check is read-only. File selection stays locked. Verify the saved private draft and its details in Studio before continuing. A missing, changed, blocked or expired draft still requires review.

@@ -149,6 +149,7 @@ import * as P from "../lib/posts.mjs";
 import * as B from "../lib/banks.mjs";
 import * as D from "../lib/downloads.mjs";
 import * as M from "../lib/machine.mjs";
+import * as Ops from "../lib/operators.mjs";
 import * as F from "../lib/farm.mjs";
 import { runRelease } from "./ytrelease.mjs";
 import * as AC from "../lib/accounts.mjs"; /* 8 Dec 2026 (Accounts v2): an account, not a group, is what a person adds and changes */
@@ -248,10 +249,15 @@ async function route(req, ctx) {
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
   if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
       sub === "shorts/pulse" || sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness" || sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
-      sub === "hjstore/part" || sub === "hjstore/ack") {
+      sub === "hjstore/part" || sub === "hjstore/ack" || sub === "operators/sync") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
+    if (sub === "operators/sync") {
+      if (req.method !== "POST") return json(405, { error: "Use POST" });
+      const result = await Ops.sync(store(),await readBody(req,8192),now);
+      return json(result.ok?200:400,result);
+    }
     if (sub === "poll") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       /* 11 Dec 2026: up to 320 KB (was 64 KB): Herself Journal lists up to 60 photos and videos with small thumbs */
@@ -417,6 +423,7 @@ async function route(req, ctx) {
     if (sub === "posts") return json(200, { sample: true, ...Sample.samplePosts(now), me: me.name });
     if (sub === "downloads") return json(200, D.sampleList(now));
     if (sub === "machine") return json(200, M.sample(now)); /* 8 Dec 2026: a made-up start after a power cut */
+    if (sub === "operators") return json(200,Ops.sample(now));
     if (sub === "farm/overview") return json(200, { ...F.sample(now), youtube: U.sampleYoutube(now) }); /* 8 Dec 2026: a made-up farm, and Laura's YouTube side */
     if (sub === "farm/account") return json(200, F.sampleAccount(now, url.searchParams.get("id")));
     if (sub === "ideas") return json(200, I.sampleIdeas(url.searchParams.get("family"), now)); /* 7 Dec 2026: made-up lines */
@@ -448,6 +455,12 @@ async function route(req, ctx) {
   }
   if (sub === "downloads" && req.method === "GET") return json(200, await D.list(store(), now));
   if (sub === "machine" && req.method === "GET") return json(200, await M.view(store(), now)); /* 8 Dec 2026 */
+  if (sub === "operators" && req.method === "GET") return json(200, await Ops.overview(store(),now,me.owner));
+  if (sub === "operators/control" && req.method === "POST") {
+    if (!me.owner) return json(403,{error:"Only the owner can change a worker."});
+    const result = await Ops.control(store(),await readBody(req,1024),now);
+    return json(result.ok?200:409,result);
+  }
   /* 8 Dec 2026 (Accounts › the iPhone farm, netlify/lib/farm.mjs): what the phones do, the schedule, a person's actions */
   if (sub.startsWith("farm/")) {
     const fs = /^farm\/shot\/([A-Za-z0-9_-]{6,40})$/.exec(sub);

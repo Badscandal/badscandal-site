@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 14 Dec 2026 · Mac workers and release handoff
+
+Worker reporting, Content navigation, calendar gaps and a release preparation queue are implemented. Verify the signed-in distributor catalogue, the source files and one approved draft before handing over distributor work. Compare coverage of each remaining routine against observed results before retiring it.
+
 The goal (Nova, for Luke): **build towards the bots running everything, with Luke approving.**
 This file is the plan. Update an item's **Status** whenever it changes (in the same PR as the work).
 Status words: `todo` · `building (PR #n)` · `live (PR #n)` · `needs Luke` · `on hold` · `not possible` · `idea` (needs his go; nothing is built).

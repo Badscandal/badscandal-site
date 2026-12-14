@@ -237,6 +237,7 @@
     var held = heldCount(), el = $("fmPostCount");
     badge("fmPostCount", held, "neu", held + " waiting to be posted" + (red ? ", " + red + " overdue" : ""));
     if (el && el.classList) el.classList.toggle("fm-late", !!(held && red));
+    ccPatch();
   }
   function applyTab() {
     var on = inFarm();
@@ -354,7 +355,7 @@
     var body = $("editsBody");
     if (!body) return;
     stopVideos();
-    body.innerHTML = '<div id="edTop">' + topHtml() + '</div><div id="edMain" class="fm-' + esc(state.sub) + '">' + mainHtml() + "</div>" +
+    body.innerHTML = '<div id="ccNav">' + compassHtml() + '</div><div id="edTop">' + topHtml() + '</div><div id="edMain" class="fm-' + esc(state.sub) + '">' + mainHtml() + "</div>" +
       '<p class="edlive" id="edLive" aria-live="polite"></p>';
     if (vidSub()) { adopt(body); watchVideos(body); }
     if (state.sub === "make") estimate();
@@ -370,6 +371,104 @@
     if (state.sub === "review" && top && document.querySelector("#editsBody .edgrid")) { drawTop(); patchLines(); return; }
     draw();
   }
+  /* ---------- Content compass (14 Dec 2026) ----------
+     One row above every Content area and the Calendar: Review · Create · Editor · Library · Calendar · Published ·
+     Insights, each with its true number from answers already on the page (nothing new is asked for; a number not
+     known yet is left out, never shown as 0). Insights opens in place and reads the scores and the farm once. */
+  var CC = [["review", "Review"], ["make", "Create"], ["editor", "Editor"], ["post", "Library"], ["sched", "Calendar"], ["done", "Published"], ["insights", "Insights"]];
+  var CC_TO = { post: 'data-farea="post" data-fpost="ready"', done: 'data-farea="post" data-fpost="done"', editor: "data-cut-open" };
+  function ccShown() { return !isAccArea(state.sub) || state.sub === "sched"; }
+  function ccCounts() {
+    var W = window.HQWorkspace, p = state.posts, t = state.track, ov = state.overview, s = state.scores, c = {};
+    if (Array.isArray(state.review)) c.review = { n: reviewCount() + (W && W.botCount ? W.botCount() : 0), word: "to review" };
+    if (ov && Array.isArray(ov.jobs)) c.make = { n: ov.jobs.filter(function (j) { return !/^(done|failed|cancelled)$/.test(j.state || ""); }).length, word: "in progress" };
+    if (p && !p.error) { c.post = { n: readyCount(), word: "ready" }; c.sched = { n: heldCount(), word: "going out", late: missingCount() }; }
+    if (t && !t.error) c.done = { n: (t.pages || []).reduce(function (n, pg) { return n + (pg.items || []).filter(function (it) { return !heldItem(it); }).length; }, 0), word: "posted in " + (t.days || 30) + " days" };
+    if (s && !s.error && s.total && s.rate != null) c.insights = { n: s.rate + "%", word: "approved" };
+    return c;
+  }
+  function ccBadge(k, v) {
+    var n = v && v.n ? v.n : "", late = n && v.late;
+    return "<b" + (late ? ' class="cc-late"' : "") + ' data-ccn="' + k + '"' + (n ? ' aria-label="' + esc(n + " " + v.word + (late ? ", " + late + " overdue" : "")) + '"' : " hidden") + ">" + esc(n) + "</b>";
+  }
+  function compassHtml() {
+    if (!ccShown()) return "";
+    var c = ccCounts(), cur = state.sub === "post" && state.post === "done" ? "done" : state.sub;
+    return '<nav class="cc-nav" aria-label="Content">' + CC.map(function (x) {
+      var k = x[0];
+      if (k === "editor" && !window.HQCut) return "";
+      return '<button type="button" ' + (k === "insights" ? 'data-ccins aria-expanded="' + !!state.ccIns + '"' : CC_TO[k] || 'data-farea="' + k + '"') + (k === cur ? ' aria-current="page"' : "") + "><span>" + x[1] + "</span>" + ccBadge(k, c[k]) + "</button>";
+    }).join("") + "</nav>" + (state.ccIns ? '<section class="cc-ins" id="ccIns" aria-label="Insights">' + insightsHtml() + "</section>" : "");
+  }
+  /* the numbers change in place: the buttons (and the focus on them) stay */
+  function ccPatch() {
+    var nav = $("ccNav");
+    if (!nav || !nav.querySelectorAll) return;
+    var c = ccCounts();
+    [].forEach.call(nav.querySelectorAll("[data-ccn]"), function (b) { var k = b.getAttribute && b.getAttribute("data-ccn"); if (k) b.outerHTML = ccBadge(k, c[k]); });
+    var ins = $("ccIns"), a = document.activeElement;
+    if (ins && !(a && ins.contains && ins.contains(a))) ins.innerHTML = insightsHtml();
+  }
+  /* Insights: how review is going and the last 7 days of posts, with the two places that hold the detail */
+  function insightsHtml() {
+    var s = state.scores, f = state.farm && !state.farm.error ? state.farm : null, now = (f && f.now) || Date.now(), from = now - 7 * 86400000;
+    var cell = function (label, big, sub, cls) { return "<div><dt>" + label + "</dt><dd" + (cls ? ' class="' + cls + '"' : "") + ">" + big + '</dd><dd class="cc-sub">' + (sub || "") + "</dd></div>"; };
+    var h = cell("Approved", !s ? "…" : s.error || !s.total || s.rate == null ? "—" : esc(s.rate) + "%", s && s.total ? esc(s.total) + " decisions" : "");
+    if (!f) h += cell("Published · 7 days", state.farm ? "—" : "…", "");
+    else {
+      var out = (f.schedule || []).concat(ytRows()).filter(function (r) { return calPost(r) && FS_GRP[r.status] === "posted" && (r.postedAt || r.at || 0) >= from; });
+      var vids = videosOf(f.schedule || [], "7", now).filter(function (r) { return r.stats && r.stats.views != null; }), views = 0, top = null, odd = outlierOf(vids);
+      vids.forEach(function (r) { var v = Number(r.stats.views) || 0; views += v; if (!top || v > Number(top.stats.views)) top = r; });
+      h += cell("Published · 7 days", out.length, AV_PL.map(function (x) { return x[1] + " " + out.filter(function (r) { return calPlatform(r) === x[0]; }).length; }).join(" · "));
+      h += cell("Views · 7 days", vids.length ? esc(fNum(views)) : "—", vids.length ? vids.length + (vids.length === 1 ? " video read" : " videos read") : "");
+      if (top) h += cell("Top video", esc(short(calTitle(top))), esc(fNum(top.stats.views)) + " views" + (odd && odd.id === top.id ? " · " + esc(odd.x) + "× usual" : "") + " · " + esc(fAcc(top.account)) +
+        (top.postUrl ? ' · <a href="' + esc(top.postUrl) + '" target="_blank" rel="noopener">Open ›</a>' : ""), "cc-title");
+    }
+    return "<dl>" + h + '</dl><p><button type="button" class="fm-text" data-farea="home" data-fto="fmLearn">How it\'s learning ›</button><button type="button" class="fm-text" data-farea="farm">All videos ›</button></p>';
+  }
+  function ccInsights() {
+    state.ccIns = !state.ccIns;
+    if (state.ccIns && !state.scores) once("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : { error: "Couldn't read the scores." }; learnPatch(); ccPatch(); }, function () {});
+    if (state.ccIns && !state.farm) loadFarm();
+    var nav = $("ccNav");
+    if (nav) { nav.innerHTML = compassHtml(); var b = nav.querySelector && nav.querySelector("[data-ccins]"); if (b && b.focus) b.focus({ preventScroll: true }); }
+  }
+  /* search (Library, Calendar): what was typed is kept per place; every word must be found */
+  function ccQ(where) { return String((state.ccQ || {})[where] || "").toLowerCase().trim(); }
+  function ccHas(text, q) { text = String(text || "").toLowerCase(); return q.split(/\s+/).every(function (w) { return text.indexOf(w) >= 0; }); }
+  function ccMatch(it, q) { return !q || ccHas([it.title, it.song ? songTitle(it.song) : "", it.line, it.fileName, groupWord(it)].join(" "), q); }
+  function ccFind(where, label) {
+    return '<label class="cc-find"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5 17 17"/></svg><input type="search" data-ccq="' + where + '" value="' + esc((state.ccQ || {})[where] || "") + '" placeholder="Search" aria-label="' + label + '" autocomplete="off" enterkeyhint="search"></label>';
+  }
+  /* a redraw under the search box gives the box its focus and caret back */
+  function ccHold() { var a = document.activeElement; return a && a.hasAttribute && a.hasAttribute("data-ccq") ? { k: a.getAttribute("data-ccq"), a: a.selectionStart, b: a.selectionEnd } : null; }
+  function ccBack(h) {
+    var el = h && document.querySelector('[data-ccq="' + h.k + '"]');
+    if (!el || !el.focus) return;
+    el.focus({ preventScroll: true });
+    try { el.setSelectionRange(h.a, h.b); } catch (e) {}
+  }
+  var ccT = 0;
+  function ccTyped(ev) {
+    var t = ev.target;
+    if (!t || !t.hasAttribute || !t.hasAttribute("data-ccq") || !inFarm()) return;
+    (state.ccQ = state.ccQ || {})[t.getAttribute("data-ccq")] = t.value;
+    if (ev.isComposing) return;
+    clearTimeout(ccT);
+    ccT = setTimeout(function () { if (state.sub === "sched") farmPatch(); else if (state.sub === "post") drawMain(); }, 160);
+  }
+  document.addEventListener("input", ccTyped);
+  document.addEventListener("compositionend", ccTyped);
+  document.addEventListener("click", function (ev) {
+    var t = ev.target.closest && ev.target.closest("[data-ccins],[data-ccfill],[data-ccdayx]");
+    if (!t || !inFarm() || !t.closest("#editsBody")) return;
+    if (t.hasAttribute("data-ccins")) { ccInsights(); return; }
+    if (t.hasAttribute("data-ccdayx")) { state.ccDay = ""; drawMain(); return; }
+    /* an open day on the calendar: the Library, with that day picked on every card's When */
+    var d = t.getAttribute("data-ccfill"), today = fDay(Date.now());
+    state.ccDay = d >= today && d <= dayShift(today, 13) ? d : "";
+    state.readyMsg = ""; setArea("post", "ready");
+  });
   /* 6 Dec 2026 (Pages round): the bots' Yes / No / Edit cards (Today's one job of its own) come first, in #fmBotsSlot
      (js/hq-workspaces.js fills it; it is empty when no card needs you) */
   function reviewHtml() { return '<div id="fmBotsSlot">' + botsHtml() + "</div>" + reviewList(); }
@@ -899,7 +998,8 @@
         " · " + esc(r.secondsPerClip) + "s / shot · " + esc(r.speed) + "×</span></li>";
     }).join("");
     var badge = w.online && w.codex ? "Codex ready" : "Codex offline";
-    return '<div class="cs-shortcuts"><button type="button" data-fpost="ready">Ready library</button><button type="button" data-farea="sched">Calendar</button>' +
+    /* 14 Dec 2026: Library and Calendar are on the compass above */
+    return '<div class="cs-shortcuts">' +
       '<button type="button" data-cstoolbox aria-expanded="' + !!state.csToolbox + '">Studio tools <span aria-hidden="true">' + (state.csToolbox ? "−" : "+") + "</span></button></div>" +
       '<section class="cs-toolbox"' + (state.csToolbox ? "" : " hidden") + '><h3>Mac mini <small>' + badge + (w.online && w.ae ? " · After Effects ready" : "") + '</small></h3>' +
       '<p>Available sources' + (cap.at ? " · checked " + esc(ago(cap.at)) : " · waiting for a scan") + '</p><div class="cs-pool">' + pool + '</div>' +
@@ -1985,6 +2085,9 @@
     /* Accounts v2: came here from an account's Post button: its accounts are picked on every card */
     var forPg = state.postFor ? ((p.pages || []).filter(function (x) { return x.id === state.postFor; })[0] || null) : null;
     if (forPg) h += '<p class="ednote acfor" role="status">Picking a video for <b>' + esc(setLine(forPg)) + '</b> <button type="button" class="fm-text" data-acforx="1">Clear</button></p>';
+    /* 14 Dec 2026: came here from an open day on the calendar: that day is picked on every card's When */
+    if (state.ccDay && state.ccDay < fDay(Date.now())) state.ccDay = "";
+    if (state.ccDay) h += '<p class="ednote acfor" role="status">Scheduling for <b>' + esc(dayWord(state.ccDay)) + '</b> <button type="button" class="fm-text" data-ccdayx>Clear</button></p>';
     (p.saving || []).forEach(function (x) { if (x.tidyError) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
     /* 5 Dec 2026 (hold until posted): every taken edit, saved or not, until it is posted everywhere; on top, so a
        download in progress is never under the bank. It was "Taken, not saved yet". */
@@ -1996,6 +2099,9 @@
         return '<button type="button" class="edbank' + (x.id === b.id ? " on" : "") + (x.low ? " low" : "") + '" data-pbank="' + esc(x.id) + '" aria-pressed="' + (x.id === b.id) + '"><span>' + esc(x.name) + (x.retired ? " · retired" : "") + '</span><b class="edbn">' + x.ready + "</b>" +
           (x.low ? '<i class="edlowpill" aria-label="running low">low</i>' : "") + "</button>";
       }).join("") + "</div>";
+      /* 14 Dec 2026: search every bank at once (title, song, how it was made, file name) */
+      var q = ccQ("post"), all = (p.items || []).filter(function (it) { return !gone(it.id); });
+      if (all.length > 4 || q) h += ccFind("post", "Search the library");
       if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
       if (state.readyOk) h += '<p class="ednote edok2 acfor" role="status">' + esc(state.readyOk) + ' <button type="button" class="fm-text" data-farea="sched">Open the schedule ›</button></p>';
       if (state.upOk) h += '<p class="ednote edok2" role="status">' + esc(state.upOk) + "</p>";
@@ -2003,12 +2109,13 @@
       /* 11 Dec 2026 (the niche lock): a type nobody locked yet asks, per niche that has a TikTok and an Instagram for it */
       if (b.id !== "unsorted" && !lockedAnywhere(p.pages, b.id)) (p.pages || []).forEach(function (x) { if (!x.retired) h += lockAskHtml(x, b.id); });
       if (p.hersLine && b.id === "stock") h += '<p class="ednote edwarn edhersline" role="status">' + esc(p.hersLine) + "</p>";
-      var items = bankItems(p, b.id);
+      var items = q ? all.filter(function (it) { return ccMatch(it, q); }) : bankItems(p, b.id);
       /* 7 Dec 2026 (Make rework): the group's low-stock line is set right here (it was on each style in Styles).
          7 Dec 2026 (Farm UI round 2): the edits come first; a low group says so in one amber line with Make more on top,
          and the setting itself (warn me below N) sits under the cards: it is changed once in a while, not every visit. */
-      if (b.low && items.length) h += '<div class="fmlowtop" role="status"><span>Running low: ' + esc(b.ready) + " ready.</span>" + '<button type="button" class="copybtn" data-elowmake="' + esc(b.id) + '">Make more</button></div>';
-      if (!items.length) h += '<div class="wscard"><p>Nothing in ' + esc(b.name) + " right now.</p>" + (b.id !== "unsorted" ? '<button type="button" class="edok" data-elowmake="' + esc(b.id) + '">Make more</button>' : "") + "</div>";
+      if (b.low && items.length && !q) h += '<div class="fmlowtop" role="status"><span>Running low: ' + esc(b.ready) + " ready.</span>" + '<button type="button" class="copybtn" data-elowmake="' + esc(b.id) + '">Make more</button></div>';
+      if (q) h += '<p class="edhead" role="status">' + items.length + " of " + all.length + " ready</p>" + (items.length ? '<div class="edgrid">' + items.map(postCard).join("") + "</div>" : "");
+      else if (!items.length) h += '<div class="wscard"><p>Nothing in ' + esc(b.name) + " right now.</p>" + (b.id !== "unsorted" ? '<button type="button" class="edok" data-elowmake="' + esc(b.id) + '">Make more</button>' : "") + "</div>";
       else h += '<p class="edhead">' + esc(b.name) + " · " + items.length + " ready · newest first</p>" + '<div class="edgrid' + (state.swap ? " edswap" : "") + '">' + items.map(postCard).join("") + "</div>";
       h += bankStockHtml(b);
       state.swap = false; /* the cards rise in once, after a bank was tapped; a refresh never replays it */
@@ -2327,7 +2434,7 @@
       var r = await window.HQ.getJSON("/api/admin/session").catch(function () { return null; });
       if (!inFarm()) return;
       if (!r || r.s !== 200 || !r.j || !r.j.me) {
-        var launch = document.querySelector("[data-cut-open]");
+        var launch = document.querySelector(".cs-launch[data-cut-open]") || $("ccNav") || document.querySelector("[data-cut-open]");
         if (launch) launch.insertAdjacentHTML("afterend",'<p class="edwarn" role="alert">Couldn’t open the editor. Check your HQ login and connection.</p>');
         return;
       }
@@ -3326,7 +3433,9 @@
         if (event && active.tagName === "SUMMARY") summary = event.getAttribute("data-csevent");
         keep = ["data-fmcapedit","data-fmmove","data-fmopt","data-fmsday","data-fmstab","data-csfocus","data-csphone","data-csday","data-csplat","data-cstools","data-csneeds","data-fmsnav","data-fmsview","data-fmsfilter","data-fsacc","data-csdate"].find(function(k) { return active.hasAttribute(k); });
       }
+      var cq = ccHold();
       m.innerHTML = farmBodyHtml();
+      ccBack(cq);
       if (state.sub === "sched") restoreFields(m);
       if (summary && m.querySelector) {
         var head=m.querySelector('[data-csevent="' + CSS.escape(summary) + '"] > summary');
@@ -4023,6 +4132,7 @@
   function homeLiveHtml() {
     var f = state.farm, ok = f && !f.error, now = (ok && f.now) || Date.now(), needs = homeNeeds(), rows = allRows();
     var h = (ok ? farmLight(f) : f && f.error ? '<p class="ednote edwarn">' + esc(f.error) + "</p>" : '<p class="dmeta">Checking the iPhone farm…</p>') + farmMsgHtml();
+    if (window.HQOperators) h += HQOperators.place("accounts");
     /* views and the one job done most: post a video */
     var week = ok ? videosOf(f.schedule || [], "7", now) : [], views = week.reduce(function (n, x) { return n + (x.stats ? Number(x.stats.views) || 0 : 0); }, 0);
     var ready = readyCount(), queue = (ok ? f.schedule || [] : []).filter(function (r) { return /^(scheduled|needs_caption|in_progress)$/.test(r.status); });
@@ -4326,6 +4436,33 @@
   }
   function calPlatform(r) { return r.kind === "youtube" ? "youtube" : platOf(r); }
   function calPost(r) { return /^(post|story|youtube)$/.test(r.kind); }
+  function calTitle(r) { return calPlatform(r) === "youtube" ? ytLabel(r) : r.label || r.title || r.caption || FK_WORD[r.kind] || r.kind; }
+  /* 14 Dec 2026: gaps. How many posts each app has booked on a day (a failed or cancelled one doesn't count), and the
+     apps left open: only from today on, and only an app the iPhones post to with an account ready to post (YouTube
+     follows the other two by itself). `plats` = { all: the apps in view, open: the ones that can be filled }. */
+  function calCover(rows, d) {
+    var c = {};
+    rows.forEach(function (r) { var g = FS_GRP[r.status] || "scheduled"; if (calPost(r) && rowDay(r) === d && g !== "failed" && g !== "cancelled") { var p = calPlatform(r); c[p] = (c[p] || 0) + 1; } });
+    return c;
+  }
+  function calOpen(rows, d, plats) {
+    if (!plats || !plats.open.length || d < fDay(Date.now())) return [];
+    var c = calCover(rows, d);
+    return plats.open.filter(function (p) { return !c[p]; });
+  }
+  function calPlats(accs, fa) {
+    var mine = accs.filter(function (a) { return !fa || a.id === fa; }), of = function (a) { return a.platform || String(a.id).split(":")[0]; };
+    var all = AV_PL.map(function (x) { return x[0]; }).filter(function (p) { return (!state.fsPlatform || state.fsPlatform === p) && mine.some(function (a) { return of(a) === p; }); });
+    return { all: all, open: all.filter(function (p) { return FARM_PL.indexOf(p) >= 0 && mine.some(function (a) { return of(a) === p && a.status === "posting" && !a.paused && a.enabled !== false; }); }) };
+  }
+  function platWords(list) { return list.map(function (p) { return AV_WORD[p] || p; }).join(" · "); }
+  /* the video behind a booking, while the Library still holds it: its first frame on the row, the clip when it is opened */
+  function calEdit(r) {
+    var p = state.posts;
+    if (!r.edit || sample() || !p || p.error) return null;
+    var it = (p.taken || []).concat(p.items || []).filter(function (x) { return x.id === r.edit; })[0];
+    return it && it.preview ? { poster: api("posts/" + encodeURIComponent(it.id) + "/poster"), src: api("posts/" + encodeURIComponent(it.id) + "/preview") } : null;
+  }
   /* A linked edit can span different dates. Use only its exact library key.
      These links describe bookings and never trigger another upload. */
   function calRoutes(rows) {
@@ -4367,7 +4504,8 @@
       return key === "review" ? n + " post" + plural + " to verify" : n + " failed " + key + plural;
     }).join(" · ");
   }
-  function calAgenda(rows, d, single) {
+  function calAgenda(rows, d, single, plats) {
+    var gap = calOpen(rows, d, plats);
     var routes = calRoutes(((state.farm || {}).schedule || []).concat(ytRows()));
     var day = shownRows(rows).filter(function (r) { return rowDay(r) === d; });
     var posts = day.filter(calPost), tasks = day.filter(function (r) { return !calPost(r); });
@@ -4380,22 +4518,24 @@
     return '<div class="cs-head"><strong>' + (single ? "Agenda" : esc(dayWord(d))) + '</strong><div class="cs-picks" role="group" aria-label="Agenda contents">' +
       picks.map(function (item) { return '<button type="button" data-csfocus="' + item[0] + '" aria-pressed="' + (active === item[0]) + '">' + item[1] + (issues[item[0]] ? '<i role="img" aria-label="' + issues[item[0]] + '" title="' + issues[item[0]] + '"></i>' : "") + "</button>"; }).join("") + '</div></div>' +
       (summary ? '<p class="ednote edwarn">' + summary + '</p>' : "") +
+      (gap.length ? '<div class="cc-gap" role="status"><span><b>Open</b> · ' + esc(platWords(gap)) + '</span><button type="button" data-ccfill="' + esc(d) + '">Fill from Library</button></div>' : "") +
       (its.length ? '<div class="cs-agenda">' + its.map(function (r) {
         var g = FS_GRP[r.status] || "scheduled", p = calPlatform(r), y = r.yt || {}, follow = calFollow(r);
-        var title = p === "youtube" ? ytLabel(r) : r.label || r.title || r.caption || FK_WORD[r.kind] || r.kind;
+        var title = calTitle(r), vid = calEdit(r);
         var word = follow || rowWord(r);
         var id = r.id || [r.account, r.at, r.kind].join("-");
         var open = (state.csOpen || {})[id] || !!r.id && [state.fArm,state.fEdit,state.fOpt,state.fMove].indexOf(r.id) >= 0;
         return '<details class="cs-event pl-' + esc(p) + '" data-csevent="' + esc(id) + '"' + (open ? " open" : "") + '><summary>' +
           '<time>' + (follow ? "Then" : r.at ? esc(fTime(r.at)) : "—") + (r === next ? "<small>Next</small>" : "") + '</time><i></i>' +
-          '<span><b>' + esc(title) + '</b><small><em>' + esc(p === "youtube" ? "YouTube" : PL_WORD[p] || p) + '</em> · ' + esc(String(fAcc(r.account)).replace(/ \([^)]*\)$/, "")) + "</small></span>" +
-          '<strong class="cs-status g-' + (y.review ? "failed" : g) + '">' + esc(word) + '</strong></summary>' + calRouteHtml(r, routes.get(r.edit)) + '<ol class="fmsched">' + schedRowHtml(r, false) + "</ol></details>";
-      }).join("") + "</div>" : '<p class="cs-empty">No ' + (active === "all" ? "items" : active) + ' for this day' + (state.fsPlatform || state.fsAcc || Object.values(state.fsHide || {}).some(Boolean) ? " with these filters" : "") + ".</p>") + done;
+          '<span>' + (vid ? '<i class="cc-thumb" style="background-image:url(&quot;' + esc(vid.poster) + '&quot;)"></i>' : "") + '<b>' + esc(title) + '</b><small><em>' + esc(p === "youtube" ? "YouTube" : PL_WORD[p] || p) + '</em> · ' + esc(String(fAcc(r.account)).replace(/ \([^)]*\)$/, "")) + "</small></span>" +
+          '<strong class="cs-status g-' + (y.review ? "failed" : g) + '">' + esc(word) + '</strong></summary>' + calRouteHtml(r, routes.get(r.edit)) +
+          (vid ? '<div class="cc-pv"><video controls playsinline preload="none" poster="' + esc(vid.poster) + '" src="' + esc(vid.src) + '"></video></div>' : "") + '<ol class="fmsched">' + schedRowHtml(r, false) + "</ol></details>";
+      }).join("") + "</div>" : '<p class="cs-empty">No ' + (active === "all" ? "items" : active) + ' for this day' + (state.fsPlatform || state.fsAcc || ccQ("sched") || Object.values(state.fsHide || {}).some(Boolean) ? " with these filters" : "") + ".</p>") + done;
   }
-  function dayViewHtml(rows, d) { return calNav(dayWord(d) + " " + d.slice(0, 4)) + calAgenda(rows, d, true); }
+  function dayViewHtml(rows, d, plats) { return calNav(dayWord(d) + " " + d.slice(0, 4)) + calAgenda(rows, d, true, plats); }
   function dayNoted(d) { return !state.csPhone && (!state.fsPlatform || state.fsPlatform === "youtube") && ytNotes().some(function (n) { return n.day === d && (!state.fsAcc || n.account === state.fsAcc); }); }
-  function weekHtml(rows, d) {
-    var s = weekStart(d), today = fDay(Date.now()), end = dayShift(s, 6);
+  function weekHtml(rows, d, plats) {
+    var s = weekStart(d), today = fDay(Date.now()), end = dayShift(s, 6), openDays = 0;
     var label = (+s.slice(8)) + (s.slice(0,7) === end.slice(0,7) ? "" : " " + MONTHS[+s.slice(5,7)-1]) + " – " + dayWord(end).slice(4) + " " + end.slice(0,4);
     var h = calNav(label) + '<div class="cs-week" role="group" aria-label="Week starting ' + s + '">', notes = "";
     var vis = shownRows(rows);
@@ -4405,11 +4545,15 @@
         var n = its.filter(function (r) { return (FS_GRP[r.status] || "scheduled") === g[0]; }).length;
         return n ? '<i class="fmcit g-' + g[0] + '" style="flex:' + n + '" title="' + (g[0] === "failed" ? failureSummary(its) : n + " " + g[1]) + '"></i>' : "";
       }).join("");
-      h += '<button type="button" data-csday="' + dd + '" aria-pressed="' + (dd === d) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd)) + ", " + its.length + (its.length === 1 ? " item" : " items") + (failureSummary(its) ? ", " + failureSummary(its) : "") + '">' +
-        '<span>' + DAYS[(i+1)%7] + '</span><b>' + Number(dd.slice(8)) + '</b><small>' + its.length + '<span>' + (its.length === 1 ? " item" : " items") + '</span></small><em>' + groups + "</em></button>";
+      /* 14 Dec 2026: a dot per app in view: lit when a post is booked that day, a ring when the day is still open */
+      var cov = plats ? calCover(rows, dd) : {}, gap = calOpen(rows, dd, plats);
+      if (gap.length) openDays++;
+      h += '<button type="button" data-csday="' + dd + '" aria-pressed="' + (dd === d) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd)) + ", " + its.length + (its.length === 1 ? " item" : " items") + (failureSummary(its) ? ", " + failureSummary(its) : "") + (gap.length ? ", open: " + esc(platWords(gap)) : "") + '"' + (gap.length ? ' data-ccgap="' + gap.length + '"' : "") + '>' +
+        '<span>' + DAYS[(i+1)%7] + '</span><b>' + Number(dd.slice(8)) + '</b><small>' + its.length + '<span>' + (its.length === 1 ? " item" : " items") + '</span></small><em>' + groups + "</em>" +
+        (plats && plats.all.length ? '<span class="cc-cov" aria-hidden="true">' + plats.all.map(function (p) { return '<i class="pl-' + p + (cov[p] ? " on" : gap.indexOf(p) >= 0 ? " gap" : "") + '"></i>'; }).join("") + "</span>" : "") + "</button>";
       if (dayNoted(dd)) notes += '<span>' + esc(dayWord(dd)) + ' · <button type="button" class="fm-text fmnoted" data-fmsday="' + dd + '">Laura\'s notes ›</button></span>';
     }
-    return h + "</div>" + calAgenda(rows, d) + (notes ? '<div class="cs-notes">' + notes + "</div>" : "");
+    return h + "</div>" + (openDays ? '<p class="cc-gaps">' + openDays + (openDays === 1 ? " open day" : " open days") + "</p>" : "") + calAgenda(rows, d, false, plats) + (notes ? '<div class="cs-notes">' + notes + "</div>" : "");
   }
   function monthHtml(rows, d) {
     var first = (d || fDay(Date.now())).slice(0, 8) + "01", s = weekStart(first), today = fDay(Date.now()), month = first.slice(0, 7), vis = shownRows(rows);
@@ -4441,18 +4585,22 @@
     var pickAcc = accs.length > 1 ? '<label class="fmsacc">Account <select data-fsacc="1"><option value="">All accounts</option>' + accs.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === fa ? " selected" : "") + ">" + esc(a.label) + "</option>"; }).join("") + "</select></label>" : "";
     if (!fa) state.fsAcc = "";
     if (state.fsPlatform) rows = rows.filter(function (r) { return calPlatform(r) === state.fsPlatform; });
-    var body = view === "day" ? dayViewHtml(rows, d) : view === "week" ? weekHtml(rows, d) : view === "month" ? monthHtml(rows, d) : scheduleListHtml(rows, false);
+    /* 14 Dec 2026: search (title, caption, account, the edit's key); while searching no day is called open */
+    var q = ccQ("sched"), plats = q ? null : calPlats(accs, fa);
+    if (q) rows = rows.filter(function (r) { return ccHas([calTitle(r), r.caption, fAcc(r.account), r.edit].join(" "), q); });
+    var body = view === "day" ? dayViewHtml(rows, d, plats) : view === "week" ? weekHtml(rows, d, plats) : view === "month" ? monthHtml(rows, d) : scheduleListHtml(rows, false);
     var scoped = (f.needs || []).filter(function (x) { return (!phone || ids.indexOf(x.account) >= 0) && (!fa || fa === x.account) && (!state.fsPlatform || calPlatform(x) === state.fsPlatform); });
     var n = scoped.length, filters = (phone ? 1 : 0) + (fa ? 1 : 0) + (view === "list" ? 0 : Object.values(state.fsHide || {}).filter(Boolean).length);
     return farmMsgHtml() + '<section class="cs-calendar">' +
       '<div class="cs-top"><div class="cs-tools"><div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       '<button class="cs-filter" type="button" data-cstools aria-expanded="' + !!state.csTools + '"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h5m4 0h7M2 14h10m4 0h2"/><circle cx="9" cy="6" r="2"/><circle cx="14" cy="14" r="2"/></svg>Filters' + (filters ? " · " + filters : "") + "</button></div>" +
       '<div class="cs-options"' + (state.csTools ? "" : " hidden") + '>' + pickPhone + pickAcc + (view === "list" ? "" : filterHtml() + '<label>Go to date <input type="date" data-csdate value="' + d + '"></label>') + '<button type="button" data-csreset>Reset</button></div>' +
-      '<div class="cs-channels">' + [["","All"],["tiktok","TikTok"],["instagram","Instagram"],["youtube","YouTube"]].filter(function(x) { return !phone || x[0] !== "youtube"; }).map(function (x) { return '<button type="button" class="pl-' + x[0] + '" data-csplat="' + x[0] + '" aria-pressed="' + ((state.fsPlatform || "") === x[0]) + '">' + (x[0] ? "<i></i>" : "") + x[1] + "</button>"; }).join("") + '</div>' +
+      '<div class="cs-channels">' + [["","All"],["tiktok","TikTok"],["instagram","Instagram"],["youtube","YouTube"]].filter(function(x) { return !phone || x[0] !== "youtube"; }).map(function (x) { return '<button type="button" class="pl-' + x[0] + '" data-csplat="' + x[0] + '" aria-pressed="' + ((state.fsPlatform || "") === x[0]) + '">' + (x[0] ? "<i></i>" : "") + x[1] + "</button>"; }).join("") + '</div>' + ccFind("sched", "Search the calendar") +
       '</div>' + (phone || fa ? '<div class="cs-active">' + (phone ? '<button type="button" data-csphonejump="" aria-label="Clear phone filter">' + esc(phoneName(phone.name)) + ' ×</button>' : "") + (fa ? '<button type="button" data-csallacc aria-label="Clear account filter">' + esc(fAcc(fa)) + ' ×</button>' : "") + "</div>" : "") +
       '<div class="cs-info"><span class="' + (f.online && !state.farmStale ? "cs-on" : "cs-off") + '">' + (state.farmStale ? "Last known" : f.online ? "Farm on" : "Farm offline") + "</span> · " + esc(fz().replace("_"," ")) + (n ? '<button type="button" data-csneeds aria-expanded="' + !!state.csNeeds + '">' + n + (n === 1 ? " needs attention ›</button>" : " need attention ›</button>") : "") + "</div>" +
       (state.csNeeds ? needsHtml({ needs: scoped }) : "") + body +
-      '<div class="cs-foot">' + (view === "week" ? '<button type="button" data-fmstab="posted">Done</button>' : "") + '<button type="button" data-fpost="ready">Ready library</button><button type="button" data-farea="make">Make an edit</button></div>' + farmLight(f) + "</section>";
+      /* 14 Dec 2026: Library and Create are on the compass above the calendar */
+      (view === "week" ? '<div class="cs-foot"><button type="button" data-fmstab="posted">Done</button></div>' : "") + farmLight(f) + "</section>";
   }
   function phoneIds(p, f) {
     var ids = new Set((p.accounts || []).concat((f.accounts || []).filter(function (a) { return p.udid && a.phone === p.udid; }).map(function (a) { return a.id; })));
@@ -4742,7 +4890,7 @@
     if (t.hasAttribute("data-cstools")) { state.csTools = !state.csTools; farmPatch(); return; }
     if (t.hasAttribute("data-csneeds")) { state.csNeeds = !state.csNeeds; farmPatch(); return; }
     if (t.hasAttribute("data-csday")) { state.fsDay = g("data-csday"); farmPatch(); return; }
-    if (t.hasAttribute("data-csreset")) { state.fsHide = {}; state.csPhone = state.csFocus = state.fsPlatform = state.fsAcc = ""; farmPatch(); return; }
+    if (t.hasAttribute("data-csreset")) { state.fsHide = {}; if (state.ccQ) state.ccQ.sched = ""; state.csPhone = state.csFocus = state.fsPlatform = state.fsAcc = ""; farmPatch(); return; }
     if (t.hasAttribute("data-csplat")) { state.fsPlatform = g("data-csplat"); if (state.fsPlatform === "youtube") state.csFocus = ""; if (state.fsPlatform && state.fsAcc && !state.fsAcc.startsWith(state.fsPlatform + ":")) state.fsAcc = ""; farmPatch(); return; }
     if (t.hasAttribute("data-fmstab")) { state.fsView = "list"; state.fsTab = g("data-fmstab"); farmPatch(); return; }
     if (t.hasAttribute("data-fmsview")) { state.fsView = g("data-fmsview"); farmPatch(); return; }
@@ -4815,6 +4963,8 @@
           state.autoMsg = { id: eid, ok: true, text: (res.j.now ? "✓ Going now: " : "✓ Scheduled: ") + its.map(function (x) { return fAcc(x.account) + " " + dayWord(x.day) + " " + fTime(x.at); }).join(" · ") + ". Claude writes a caption for each app; see Accounts › Schedule." };
           state.readyOk = state.autoMsg.text; /* the card leaves the shelf: the line is said above it */
           delete (state.tick || {})[eid];
+          /* 14 Dec 2026: the calendar opens on the day just filled; the day asked for is done */
+          if (ab.day) { state.fsDay = ab.day; if (ab.day === state.ccDay) state.ccDay = ""; }
           loadPosts(); loadFarm();
         } else state.autoMsg = { id: eid, ok: false, text: (res && res.j && res.j.error) || "Couldn't schedule it. Try again." };
         draw();
@@ -4888,6 +5038,7 @@
   setInterval(function () {
     if (!inFarm() || document.hidden || !(state.sub === "farm" || state.sub === "sched" || state.sub === "phones" || state.sub === "home")) return;
     if (state.fArm || state.fRm || state.fNow || state.fPanel || state.fBusy || acTyping()) return;
+    if ([].some.call(document.querySelectorAll(".cs-calendar .cc-pv video"), function (v) { return !v.paused; })) return; /* 14 Dec 2026: never redraw under a preview that is playing */
     if ((state.fMove || state.fEdit || state.fOpt) && (state.sub !== "sched" || document.querySelector("#fmFarmBody form:is([data-fmcapform],[data-fmmoveform],[data-fmoptform])"))) return; /* never redraw under a form being filled */
     loadFarm(); if (state.sub === "farm" && state.facc) loadFacc(state.facc);
   }, 30000);
@@ -4900,7 +5051,7 @@
     if (!f || f.error) return "";
     var m = state.autoMsg && state.autoMsg.id === it.id ? '<p class="ednote ' + (state.autoMsg.ok ? "" : "edwarn") + '">' + esc(state.autoMsg.text) + "</p>" : "";
     var today = fDay(Date.now()), opts = '<option value="">Next free time</option><option value="now">Now: TikTok in 2 minutes, then Instagram</option>';
-    for (var i = 0; i < 14; i++) { var dd = dayShift(today, i); opts += '<option value="' + dd + '">' + esc(dayWord(dd)) + "</option>"; }
+    for (var i = 0; i < 14; i++) { var dd = dayShift(today, i); opts += '<option value="' + dd + '"' + (dd === state.ccDay ? " selected" : "") + ">" + esc(dayWord(dd)) + "</option>"; }
     var label = !on.length ? "Tick an account" : on.length > 1 ? "Schedule to " + on.length + " accounts" : "Schedule";
     /* Accounts v2: Schedule is the card's one button; when it goes is right above it, the rest is folded */
     return '<div class="fmautowrap"><label class="fmfld fmwhen">When <small class="dmeta">HQ picks the minute</small><select class="fmao-day">' + opts + "</select></label>" +
@@ -4931,7 +5082,9 @@
     var m = $("edMain");
     if (!m) return;
     if (state.sub === "post") stopVideos();
+    var cq = ccHold();
     m.innerHTML = mainHtml();
+    ccBack(cq);
     if (state.sub === "post") { adopt(m); watchVideos(m); }
     if (state.sub === "make" && mkScreen() !== "chooser") mkPush(); /* 7 Dec 2026 (Make chooser): back here this visit, on a group */
     if (state.sub === "review" || state.sub === "home") { var W = window.HQWorkspace; if (W && W.redraw) W.redraw(); }
@@ -6407,6 +6560,8 @@
     /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */
     /* 9 Dec 2026 (account totals, the screenshot viewer), for tests/hq-account-totals.test.mjs */
     homeViewsHtml: homeViewsHtml, accTotalsLine: accTotalsLine, shotsHtml: shotsHtml, shotViewHtml: shotViewHtml, shotOpen: shotOpen, shotClose: shotClose, shotState: function () { return shotView; },
+    /* 14 Dec 2026 (Content compass, search, calendar gaps), for tests/content-compass.test.mjs */
+    compassHtml: compassHtml, ccCounts: ccCounts, insightsHtml: insightsHtml, ccMatch: ccMatch, calCover: calCover, calOpen: calOpen, calPlats: calPlats,
     vqPick: vqPick, posterOf: posterOf, reelChrome: reelChrome, reelHandle: reelHandle, reelItemOf: reelItemOf, reelCounts: reelCounts, kfmt: kfmt, reelApp: reelApp, fullBtn: fullBtn };
   applyTab();
 })();

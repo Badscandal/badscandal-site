@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 14 Dec 2026 · Mac workers and release handoff
+
+The Mac reports aggregate counts and timestamps for fifteen checks. Each check has a separate revision, freshness limit and six recent observations. Release delivery is a separate signed queue. A submitted receipt and distributor approval are separate facts. Missing evidence remains visible. This change leaves external credentials and existing routines unchanged.
+
 ## 14 Dec 2026 · Studio draft checks
 
 The original Mac can check a known upload against the same active booking and video ID during its approval window. This check is read-only. File selection stays locked. Verify the saved private draft and its details in Studio before continuing. A missing, changed, blocked or expired draft still requires review.
