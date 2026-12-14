@@ -379,7 +379,7 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
   /* 7 Dec 2026 (Accounts): intended, its YouTube too, and a group that handles two styles shows under each */
   assert.match(html, /<h3>@example_page \(TikTok\) · @example_page \(Instagram\) · @example_page \(YouTube\)<\/h3><p class="dmeta">run by Luke<\/p>/);
   assert.equal((html.match(/<h3>@example_page \(TikTok\) · @example_page \(Instagram\) · @example_page \(YouTube\)<\/h3>/g) || []).length, 2, "under Movie edits and under Female power (English)");
-  assert.match(html, /No bot checks YouTube yet: mark it posted by hand/);
+  assert.match(html, /No YouTube confirmation here yet|Last YouTube match on/);
   /* 5 Dec 2026 (warming up): the sample's second page has an Instagram still warming up (it had no Instagram) */
   assert.match(html, /<h3>@example_page_two \(TikTok\) · @example_page_two \(Instagram\)<\/h3><p class="dmeta">Instagram not ready for posts yet · run by Lilian<\/p>/); /* 8 Dec 2026 (Accounts v2): intended, headed by its accounts */ /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.match(html, /Old Sample Page <span class="edret">retired<\/span>[\s\S]*?No handle yet/);
@@ -730,4 +730,20 @@ test("Going out: when each app posts it, who approved it, Cancel asks Ready or D
   P.state().goF = { niche: "pg-nothing", account: "" };
   assert.match(P.waitingHtml(p), /Nothing going out for that choice\./);
   P.state().goF = { niche: "", account: "" };
+});
+
+test("Library distinguishes missing YouTube confirmation from failure and separates closed records", () => {
+  const { P } = page(), t = clone(Sample.sampleTracking(NOW));
+  const pg = t.pages.find(pg => pg.youtube);
+  const item = t.pages.flatMap(pg=>pg.items).find(i=>i.state==="missing");
+  t.pages=[pg];
+  pg.checks.youtube={match:"exact",day:t.today,at:NOW};
+  pg.items=["taken","used"].map((postState,i)=>({...item,postState,title:"Edit "+i,platforms:{youtube:{state:"missing",dueAt:NOW-200000000}}}));
+  t.counts.missing=2;
+  assert.match(P.trackingHtml(t),/Last YouTube match on/);
+  const html=P.waitingHtml(POSTS());
+  assert.match(html,/Posts to verify · 1[\s\S]*video may already be live[\s\S]*Edit 0[\s\S]*YouTube due/);
+  assert.match(html,/Closed without confirmation · 1[\s\S]*Edit 1/);
+  P.state().sub="post"; P.state().post="ready";
+  assert.match(P.topHtml(),/4 waiting, 1 overdue/);
 });

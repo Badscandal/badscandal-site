@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 14 Dec 2026 · YouTube handoff
+
+The Mac can check an exact booking without claiming it. A timed-out public ticket can resume once on its original Mac within 24 hours of the phone post, after the operator checks Studio for duplicates. The original source, channel, file digest, current availability and release limits still apply. The Mac records selection in HQ before transferring a file. Transfers, drafts and explicit review holds remain locked. Confirm the first recovered Short in Studio and match its public receipt in HQ. Library separates unconfirmed posts from closed records and shows the latest matched YouTube post when available.
+
 ## 13 Dec 2026 · Faster imports
 
 Choose files opens readable video on its first frame. Trim and reframe while the filmstrip fills in. Play, shot checks and export unlock when the audio check finishes. Multi-file imports show the order and progress. Cancel keeps completed clips. On phones the first shot opens with a large preview. Tap footage for clip tools.

@@ -105,3 +105,55 @@ test("phone proof requires current posting status, recent contact and a complete
  assert.equal(await check("posting",now-360000),false);
  assert.equal(await check("posting"),true);
 });
+
+const late=now+31*60000;
+async function timeoutFixture(state) {
+ const s=await init();
+ await save(s);
+ const {job}=await receipt(s);
+ const resume={id:job.id,edit,at:job.at,post:job.post,sha256:job.sha256,checkedInStudio:true};
+ if(state) assert.ok((await U.macReport(s,now+300,{...req,id:job.id,state,reason:"unknown outcome",videoId:state==="processing"?"abcdefghijk":""})).ok);
+ await U.releaseTick(s,memoryDesk(),late,{send:()=>assert.fail("Unexpected push"),fetchImpl:()=>assert.fail("Network")});
+ return {s,job,resume};
+}
+test("a read-only check and exact same-owner recovery leave one selection",async()=>{
+ const {s,job,resume}=await timeoutFixture();
+ const check=extra=>U.studioReadiness(s,late,{...req,...body,check:resume,...extra},settings);
+ const before=await R.readReleases(s);
+ assert.equal((await check()).check,"timed_out");
+ assert.equal((await check({claim:"b".repeat(32)})).check,"review");
+ assert.deepEqual(await R.readReleases(s),before);
+ assert.deepEqual((await U.macPoll(s,late,{...req,resume})).job,job);
+ assert.equal((await U.macPoll(s,late,{...req,resume})).job,null);
+ const selecting={...req,id:job.id,state:"selecting"};
+ assert.ok((await U.macReport(s,late,selecting)).ok);
+ assert.ok((await U.macReport(s,late,selecting)).error);
+ assert.equal((await check()).check,"review");
+ assert.ok((await U.macReport(s,late,{...selecting,state:"processing",videoId:"abcdefghijk"})).ok);
+});
+test("no recovery with different proof, missing checks, changed source, late or outside hours",async()=>{
+ const {s,resume}=await timeoutFixture();
+ for(const change of [{checkedInStudio:false},{at:now},{sha256:"f".repeat(64)},{edit:"other"},{post:"another"},{id:"other"}])
+  assert.equal((await U.macPoll(s,late,{...req,resume:{...resume,...change}})).job,null);
+ for(const change of [{account:"other"},{page:"other"},{claim:"b".repeat(32)},{privacy:"private"},{channelId:"UC"+"z".repeat(22)}])
+  assert.equal((await U.macPoll(s,late,{...req,resume,...change})).job,null);
+ for(const t of [now+12*3600000,now+86401000]) assert.equal((await U.macPoll(s,t,{...req,resume})).job,null);
+ await sync(s,{...source,status:"posted",postedAt:now+10,verified:"reported",caption:"Changed"});
+ assert.equal((await U.macPoll(s,late,{...req,resume})).job,null);
+ assert.equal((await R.readReleases(s))[0].blocked,"unknown outcome");
+});
+for(const state of ["selecting","processing","review"]) test("no transfer retry after "+state,async()=>{
+ const {s,resume}=await timeoutFixture(state);
+ assert.equal((await U.macPoll(s,late,{...req,resume})).job,null);
+});
+test("the operator can restrict new claims to eligible phone receipts",async()=>{
+ const s=await init();
+ await save(s);
+ await sync(s,{...source,status:"posted",postedAt:now+10,verified:"reported"});
+ await U.releaseTick(s,memoryDesk(),now+100,{send:()=>assert.fail("Unexpected push")});
+ const check={edit,post:source.id,sha256:"a".repeat(64),at:now+10};
+ assert.equal((await U.studioReadiness(s,now+150,{...body,...req,claim:"",check},settings)).check,"waiting");
+ assert.equal((await U.macPoll(s,now+200,{...req,posts:[]})).job,null);
+ assert.equal((await U.macPoll(s,now+200,{...req,posts:["different"]})).job,null);
+ assert.equal((await U.macPoll(s,now+200,{...req,posts:[source.id]})).job.post,source.id);
+});

@@ -9,6 +9,10 @@ and Claude's assessment the same morning. Luke said "perfect" to the order below
 
 ---
 
+## 14 Dec 2026 · YouTube handoff
+
+The Mac can check an exact booking without claiming it. A timed-out public ticket can resume once on its original Mac within 24 hours of the phone post, after the operator checks Studio for duplicates. The original source, channel, file digest, current availability and release limits still apply. The Mac records selection in HQ before transferring a file. Transfers, drafts and explicit review holds remain locked. Confirm the first recovered Short in Studio and match its public receipt in HQ. Library separates unconfirmed posts from closed records and shows the latest matched YouTube post when available.
+
 ## Batch A: do first (cheap, no new accounts) — Luke agreed
 
 | # | What | Asked by | Status | Notes |
