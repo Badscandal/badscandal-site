@@ -1107,6 +1107,69 @@
     return PLACES[sub] ? "" : sub;
   }
   function openSong(id) { if (id) location.hash = "#songs/" + String(id).replace(/[^a-z0-9-]/gi, ""); }
+  function distPanel(v) {
+    if (!v || v.status!=="scheduled" || !(HQ.sample || HQ.me && HQ.me.owner)) return "";
+    return '<section class="tile rn-box" data-rnid="'+esc(v.id)+'"><h3>RouteNote</h3><p>Verify the master, cover and delivery details on the Mac before creating a draft.</p>' +
+      (HQ.sample?'<small>Sample only · No delivery</small>':'<button type="button" class="copybtn" data-rn="load">Check handoff</button>')+'</section>';
+  }
+  var rnNames={requested:"Waiting for the Mac",checked:"Files checked",authorised:"Draft creation authorised",
+    creating:"Creation started · verify before continuing",saved:"Draft reference saved",prepared:"Draft verified",
+    cleared:"Submission authorised",submitting:"Submitting · verify the receipt",submitted:"Submission receipt saved",
+    blocked:"Check the inputs",reconcile:"Reconcile in RouteNote",revoked:"Request withdrawn"};
+  function distContent(v) {
+    var j=v.job, st=j&&j.state, prior=j&&j.inputs||{};
+    var h='<h3>RouteNote</h3><p><strong>'+esc(j?rnNames[st]:"Preflight")+'</strong> · '+(v.online?"Mac connected":"Waiting for the Mac")+'</p>';
+    function button(k,t){return '<button type="button" class="copybtn" data-rn="'+k+'">'+t+'</button>';}
+    function consent(t){return '<label class="rn-agree"><input type="checkbox" data-consent><span>'+esc(t)+'</span></label>';}
+    if(j&&j.ref)h+='<p>Draft reference <b>'+esc(j.ref)+'</b></p>';
+    if(j&&j.note)h+='<p>'+esc(j.note)+'</p>';
+    if(j&&j.files)h+='<details><summary>Verified files and delivery</summary>'+Object.keys(j.files).map(function(k){
+      return '<p>'+esc(k)+' · '+esc((j.files[k].bytes/1000000).toFixed(2))+' MB</p><code>'+esc(j.files[k].sha256)+'</code>';
+    }).join("")+Object.keys(prior).map(function(k){return '<p>'+esc(k)+' · '+esc(prior[k])+'</p>';}).join("")+'</details>';
+    if(v.reasons.length) h+='<ul>'+v.reasons.map(function(r){return '<li>'+esc(r)+'</li>';}).join("")+'</ul>';
+    if(j&&j.stale)h+='<p role="alert">Release details changed. Review the existing request before continuing.</p>';
+    if(j&&j.expires&&["requested","authorised","cleared"].indexOf(st)>=0)h+='<p>Window ends '+esc(new Date(j.expires).toLocaleString())+'</p>';
+    if(!v.reasons.length && v.online){
+      if(!j||st==="revoked"||st==="blocked"){
+        h+='<p>Choose the exact store credits and destinations. The Mac checks linked Drive files and prepares a lossless copy on the external drive. No distributor changes yet.</p>';
+        [["artist","Primary artist"],["label","Label credit"],["stores","Stores"],["territories","Territories"]].forEach(function(f){
+          h+='<label>'+f[1]+'<input autocomplete="off" type="text" maxlength="300" data-rnfield="'+f[0]+'" value="'+esc(prior[f[0]]||"")+'"></label>';
+        });
+        h+=button("prepare","Check files on Mac");
+      }else if(!j.stale && st==="checked"){
+        h+=consent("I have checked the credits and rights. The previous uploader has stopped for this release. Prepare one free draft only.")+button("draft","Allow one draft");
+      }else if(!j.stale && st==="prepared"){
+        h+=consent("I reviewed this exact draft, date, stores, territory and rights. I authorise one free submission in the next 30 minutes.")+button("approve","Authorise this submission");
+      }
+    }
+    if(["requested","checked","authorised","cleared"].indexOf(st)>=0)h+=button("revoke",st==="cleared"?"Withdraw approval":"Withdraw request");
+    return h+button("load","Refresh")+'<p role="status"></p>';
+  }
+  document.addEventListener("click",function(e){
+    var b=e.target.closest&&e.target.closest("[data-rn]");if(!b||b.disabled||!window.HQ||HQ.sample||!HQ.me||!HQ.me.owner)return;
+    var box=b.closest("[data-rnid]");if(!box||box.busy)return;
+    var action=b.dataset.rn,id=box.dataset.rnid,old=box.report||{},j=old.job||{},msg=box.querySelector('[role="status"]');
+    var a={id:id,action:action,revision:j.revision||0,attempt:j.attempt||"",base:old.base,proof:j.proof,ref:j.ref};
+    if(["draft","approve"].indexOf(action)>=0){
+      if(!box.querySelector("[data-consent]").checked){msg.textContent="Confirm the details above first.";return;}
+      a.takeover=true;
+    }
+    if(action==="prepare"){
+      a.inputs={};var missing=false;
+      [].forEach.call(box.querySelectorAll("[data-rnfield]"),function(el){var value=el.value.trim();if(!value)missing=true;a.inputs[el.dataset.rnfield]=value;});
+      if(missing){msg.textContent="Complete all four fields.";return;}
+    }
+    box.busy=true;b.disabled=true;
+    function failed(){
+      box.busy=false;box.report=null;
+      box.innerHTML='<h3>RouteNote</h3><p role="status">No confirmation. Refresh the saved status before taking another action.</p><button class="copybtn" data-rn="load" type="button">Refresh handoff</button>';
+    }
+    var req=action==="load"?HQ.getJSON("/api/staff/distribution?id="+encodeURIComponent(id)):HQ.postJSON("/api/staff/distribution",a);
+    req.then(function(r){
+      if(!r||r.s!==200||!r.j||!r.j.ok||r.j.id!==id){failed();return;}
+      box.report=r.j;box.busy=false;box.innerHTML=distContent(r.j);
+    }).catch(failed);
+  });
   function songPageHtml(it) {
     var v = it.release, sheet = HQ.sheet(), today = (board && board.today) || (sheet && sheet.today) || "";
     var isOut = it.state === "out", w = v && v.status === "scheduled" && board ? relView(v) : null;
@@ -1130,7 +1193,7 @@
     var full = L.songCasesHtml(it.cases, { today: today, releases: (board && board.releases) || [] });
     h += full || (it.state === "case" ? '<p class="empty2">That case is closed.</p>' : "");
     if (v && board) {
-      if (w) h += '<section class="tile relcard rc open" aria-label="Steps and details"><p class="sp-h">Steps and details</p>' + w.body + "</section>" + releasePageHtml(v, sheet);
+      if (w) h += distPanel(v) + '<section class="tile relcard rc open" aria-label="Steps and details"><p class="sp-h">Steps and details</p>' + w.body + "</section>" + releasePageHtml(v, sheet);
       else if (v.status === "draft") h += pipeCard(v, true) + releasePageHtml(v, sheet);
     } else if (it.row) h += HQ.sheetReleaseCard(it.row, { item: it, page: true });
     return h;

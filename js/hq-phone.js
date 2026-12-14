@@ -309,7 +309,8 @@
     var miles = V.milestones((sheet && sheet.songs) || []);
     /* 4. the best post (it was "Monday pick"): information only, as fresh as the last Instagram read */
     var best = bestHtml("Best post right now", now);
-    var html = V.homeHtml({ pulse: pulse, questions: questions, notes: noteList, stats: stats, milestones: miles, best: best, hero: hero });
+    var status = window.HQOperators ? HQOperators.place("home") : "";
+    var html = V.homeHtml({ pulse: pulse, questions: status + questions, notes: noteList, stats: stats, milestones: miles, best: best, hero: hero });
     if (!(quiet === true && html === homeHtml && el.firstChild)) {
       el.innerHTML = html; homeHtml = html;
       /* 28 Nov 2026 (HQ motion): "2 questions · 5 notifications" rolls the first time it is on screen and when a
@@ -598,4 +599,112 @@
     var b = ev.target.closest && ev.target.closest("[data-look-retry]");
     if (b && window.HQ && HQ.refresh) HQ.refresh();
   });
+})();
+
+/* Read-only checks on the studio Mac. Control requests affect only the indicated check. */
+(function(){
+  "use strict";
+  var info=null, seen=0, inflight=false, generation=0, message="", busy="", failed=false, expanded={}, selected={}, only={};
+  var labels={
+    coordination:["Services","Checks the farm, media drives, editing tools and saved receipts."],
+    recovery:["Restart & backup","Checks the Mac startup record and the most recent restore test."],
+    instagram:["Instagram","Checks account assignments and recent posting evidence."],
+    tiktok:["TikTok","Checks phone assignments, recent activity and overdue posts."],
+    shorts:["YouTube Shorts","Checks channel pairing and the open Studio ticket. Check again never uploads a file."],
+    inbox:["Daily brief","Looks for the current briefing in the São Paulo workday."],
+    ideas:["Creative directions","Ranks styles with five or more decisions for the next brief."],
+    distribution:["RouteNote","Checks distributor replies and store confirmations separately from approval."],
+    artwork:["Store listings","Checks evidence for the current release across the stores."],
+    web:["Release pages","Checks the landing page and the destination of the track link."],
+    ads:["Campaign report","Checks for current campaign reporting. This cannot spend money."],
+    lyrics:["Lyrics","Checks delivery evidence for the current release."],
+    rights:["Rights","Checks the recognition and ownership records for the current release."],
+    capacity:["Footage & storage","Checks the media inventory and free space on the Mac."],
+    learning:["Editor feedback","Summarizes review decisions and which revisions were accepted."]
+  };
+  function age(at){
+    if (!at) return "No report";
+    var min=Math.max(0,Math.floor(((info.now||Date.now())+Date.now()-seen-at)/60000));
+    return min<1?"Just now":min<60?min+"m ago":min<1440?Math.floor(min/60)+"h ago":Math.floor(min/1440)+"d ago";
+  }
+  function status(j) {
+    return j.paused?"paused":!info.online?"offline":j.pending?"queued":!j.result?"waiting":j.stale?"stale":j.result.state;
+  }
+  var words={ok:"Clear",review:"Review",error:"Error",waiting:"No evidence",offline:"Offline",paused:"Paused",queued:"Queued",stale:"Overdue"};
+  function good(j){return status(j)==="ok";}
+  function needs(j){return !good(j)&&!j.paused&&status(j)!=="queued";}
+  function render(area) {
+    if (!info) return failed?'<div class="op-box"><button type="button" class="op-head" data-op="refresh">Worker reports unavailable · Retry</button></div>':"";
+    var rows=info.jobs.filter(function(j){return Object.prototype.hasOwnProperty.call(labels,j.id) &&
+      (area!=="accounts"||["tiktok","instagram","shorts","coordination"].indexOf(j.id)>=0);});
+    var alerts=rows.filter(needs), ok=rows.filter(good).length, paused=rows.filter(function(j){return j.paused;}).length;
+    var active=expanded[area]===true, list=only[area]?alerts:rows;
+    var title=area==="accounts"?"Account checks":"Mac workers";
+    var summary=failed?"Refresh failed":!info.online?(info.at?"Mac offline":"Awaiting first report"):alerts.length?alerts.length+" to review":ok===rows.length?"All clear":ok+" clear";
+    var h='<section class="op-box"><button type="button" data-op="show" aria-expanded="'+active+'" class="op-head"><i data-os="'+(failed||!info.online?"error":alerts.length?"review":ok===rows.length?"ok":"waiting")+'"></i><strong>'+title+'</strong><span>'+summary+'</span><b aria-hidden="true">'+(active?"−":"+")+'</b></button>';
+    if (!active)return h+'</section>';
+    h+='<div class="op-well"><div class="op-tools"><small>'+ok+' of '+rows.length+' clear · '+(paused?paused+' paused · ':'')+age(info.at)+'</small><button type="button" data-op="refresh">Refresh</button></div>';
+    h+='<p>These controls run checks only. Pausing a check leaves posting and scheduled work running.</p>';
+    if (alerts.length || only[area]) h+='<button type="button" class="op-filter" data-op="filter" aria-pressed="'+!!only[area]+'">'+(only[area]?"Show all":"Needs attention only")+'</button>';
+    if(message)h+='<p role="status">'+message+'</p>';
+    if(!list.length)h+='<p>No checks need attention.</p>';
+    list.forEach(function(j){
+      var open=selected[area]===j.id,s=status(j),r=j.result;
+      h+='<div class="op-job"><button type="button" data-op="detail" data-id="'+j.id+'" aria-expanded="'+open+'"><i data-os="'+s+'"></i><strong>'+labels[j.id][0]+'</strong><span>'+words[s]+'</span></button>';
+      if(open){
+        h+='<div class="op-desc"><p>'+labels[j.id][1]+'</p><small>'+(j.minutes?'Every '+j.minutes+' min · ':'')+(r?age(r.at)+' · '+r.checked+' checked · '+r.issues+' flagged':'Awaiting evidence')+'</small>';
+        if(j.history.length)h+='<ol aria-label="Recent results, latest first">'+j.history.map(function(result){
+          return '<li><i data-os="'+result.state+'"></i>'+words[result.state]+' · '+age(result.at)+'</li>';
+        }).join("")+'</ol>';
+        if(info.owner && !info.sample && !HQ.sample){
+          var attr=' type="button" data-id="'+j.id+'" data-version="'+j.version+'"'+(failed||busy?' disabled':'');
+          if(!j.paused)h+='<button'+attr+' data-op="check"'+(j.pending?' disabled':'')+'>'+(j.pending?"Check queued":"Check again")+'</button>';
+          h+='<button'+attr+' data-op="'+(j.paused?"resume":"pause")+'">'+(j.paused?"Resume check":"Pause check")+'</button>';
+        }
+        h+='</div>';
+      }
+      h+='</div>';
+    });
+    return h+'</div></section>';
+  }
+  function paint(){
+    if(!document.querySelectorAll)return;
+    [].forEach.call(document.querySelectorAll("[data-ops-panel]"),function(el){
+      var a=el.getAttribute("data-ops-panel"),f=document.activeElement,was=f&&el.contains(f);
+      var html=render(a); if(el.innerHTML===html)return;
+      el.innerHTML=html;
+      if(was){var next=el.querySelector('[data-op="'+f.getAttribute("data-op")+'"]'+(f.dataset.id?'[data-id="'+f.dataset.id+'"]':"")) || el.querySelector("button");
+        if(next)next.focus({preventScroll:true});}
+    });
+  }
+  function load(force){
+    if(!window.HQ||!HQ.getJSON||inflight||(!force&&Date.now()-seen<180000))return;
+    var gen=++generation; inflight=true;
+    HQ.getJSON("/api/edits/operators"+(HQ.sample?"?sample=1":"")).then(function(r){
+      if(gen!==generation)return;
+      if(!r||r.s!==200||!r.j||!Array.isArray(r.j.jobs))throw Error();
+      info=r.j; seen=Date.now(); failed=false; inflight=false;paint();
+    }).catch(function(){if(gen===generation){inflight=false; failed=true; seen=Date.now();paint();}});
+  }
+  document.addEventListener("click",function(e){
+    var b=e.target.closest&&e.target.closest("[data-op]");if(!b)return;
+    var box=b.closest("[data-ops-panel]");if(!box)return;
+    var area=box.dataset.opsPanel,action=b.dataset.op,id=b.dataset.id;
+    if(action==="refresh"){message="";load(true);return;}
+    if(action==="show"){expanded[area]=!expanded[area];if(expanded[area])load(false);}
+    else if(action==="filter") only[area]=!only[area];
+    else if(action==="detail")selected[area]=selected[area]===id?"":id;
+    else if(["check","resume","pause"].indexOf(action)>=0 && !busy && !failed && info && info.owner && !info.sample && !HQ.sample){
+      var gen=++generation; inflight=false; busy=id; message="Saving…";
+      HQ.postJSON("/api/edits/operators/control",{id:id,version:Number(b.dataset.version),action:action}).then(function(r){
+        if(gen!==generation)return;
+        busy="";message=r&&r.s===200&&r.j&&r.j.ok?(action==="pause"?"Check paused.":"Check requested for the next Mac connection."):"Could not confirm. Refresh to check the latest state.";load(true);paint();
+      },function(){if(gen===generation){busy="";message="No confirmation. Refresh before trying again.";failed=true;paint();}});
+    }
+    paint();
+  });
+  document.addEventListener("hq:login",function(){generation++;info=null;failed=inflight=false;seen=0;message=busy="";expanded={};selected={};only={};paint();});
+  document.addEventListener("hq:landed",function(){if(!busy)load(false);});
+  document.addEventListener("hq:refreshed",function(){if(!busy)load(false);});
+  window.HQOperators={place:function(area){return '<div data-ops-panel="'+area+'">'+render(area)+'</div>';}};
 })();

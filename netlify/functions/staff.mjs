@@ -45,6 +45,7 @@
    Luke can switch the bots' key off from /hq at once (config.botsOn) without touching Netlify.
    Deploy previews use their own throwaway store. Nothing here can touch ads, posts or the sheets. */
 import { loadReport, sampleReport } from "../lib/account-health.mjs";
+import * as Distribution from "../lib/distribution.mjs";
 import { getDeployStore, getStore } from "@netlify/blobs";
 import { keyOk } from "../lib/feed.mjs";
 import { dispatchSongJob, readSongReport } from "../lib/github.mjs";
@@ -207,6 +208,16 @@ function profileFileName(path) {
 
 async function api(req, context, path) {
   const url = new URL(req.url);
+  if (path === "distribution/mac") {
+    if (req.method !== "POST" || url.search || req.headers.has("origin")) return json(403,{error:"Unavailable"});
+    const raw=await req.text(), now=Date.now();
+    if (raw.length>8192 || !Distribution.macAuth(req.headers,raw,Netlify.env.get("EDITS_WORKER_TOKEN"),now))
+      return json(401,{error:"Machine authentication required"});
+    let a;
+    try { a=JSON.parse(raw); } catch { return json(400,{error:"Invalid request"}); }
+    const result=await Distribution.worker(stores(context).desk,a,now);
+    return json(result.ok?200:409,result);
+  }
   /* a cover Webmaster put on the desk (16 Nov 2026): public, the picture only (it goes on the song page anyway;
      GitHub fetches it to build the page). Nothing else on the desk is reachable without a key. */
   if (req.method === "GET" && path.startsWith("cover/")) return S.coverResponse(stores(context).desk, path.slice("cover/".length));
@@ -247,6 +258,19 @@ async function api(req, context, path) {
   const sample = url.searchParams.get("sample") === "1";
   const now = Date.now();
   const me = role === "luke" ? "Luke" : "Claude";
+  if (path === "distribution") {
+    if (login?.owner !== true || sample) return json(403,{error:"Owner login required."});
+    const store=stores(context).desk;
+    if (req.method==="GET") {
+      const result=await Distribution.inspect(store,url.searchParams.get("id"),now);
+      return json(result.ok?200:404,result);
+    }
+    if (req.method!=="POST"||req.headers.get("origin")!==url.origin) return json(403,{error:"Use the HQ release page."});
+    const b=await bodyOf(req);
+    if(!b.value || typeof b.value!=="object")return json(400,{error:"Invalid request."});
+    const result=await Distribution.owner(store,b.value,now);
+    return json(result.ok?200:409,result);
+  }
 
   /* 24 Nov 2026, Luke: "lets fully remove the money section". GET month-close.csv and POST sort are gone. */
   /* 24 Nov 2026: the one-time move to badscandal books. Luke's login only (not Claude's key), never the sample. */
