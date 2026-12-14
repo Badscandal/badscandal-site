@@ -643,7 +643,7 @@
     var summary=failed?"Refresh failed":!info.online?(info.at?"Mac offline":"Awaiting first report"):alerts.length?alerts.length+" to review":ok===rows.length?"All clear":ok+" clear";
     var h='<section class="op-box"><button type="button" data-op="show" aria-expanded="'+active+'" class="op-head"><i data-os="'+(failed||!info.online?"error":alerts.length?"review":ok===rows.length?"ok":"waiting")+'"></i><strong>'+title+'</strong><span>'+summary+'</span><b aria-hidden="true">'+(active?"−":"+")+'</b></button>';
     if (!active)return h+'</section>';
-    h+='<div class="op-well"><div class="op-tools"><small>'+ok+' of '+rows.length+' clear · '+(paused?paused+' paused · ':'')+age(info.at)+'</small><button type="button" data-op="refresh">Refresh</button></div>';
+    h+='<div class="op-well"><div class="op-tools"><small>'+ok+' of '+rows.length+' clear · '+(paused?paused+' paused · ':'')+age(info.at)+'</small><button type="button" data-op="refresh"'+(busy?' disabled':'')+'>Refresh</button></div>';
     h+='<p>These controls run checks only. Pausing a check leaves posting and scheduled work running.</p>';
     if (alerts.length || only[area]) h+='<button type="button" class="op-filter" data-op="filter" aria-pressed="'+!!only[area]+'">'+(only[area]?"Show all":"Needs attention only")+'</button>';
     if(message)h+='<p role="status">'+message+'</p>';
@@ -678,7 +678,7 @@
     });
   }
   function load(force){
-    if(!window.HQ||!HQ.getJSON||inflight||(!force&&Date.now()-seen<180000))return;
+    if(busy||!window.HQ||!HQ.getJSON||inflight||(!force&&Date.now()-seen<180000))return;
     var gen=++generation; inflight=true;
     HQ.getJSON("/api/edits/operators"+(HQ.sample?"?sample=1":"")).then(function(r){
       if(gen!==generation)return;
@@ -690,7 +690,7 @@
     var b=e.target.closest&&e.target.closest("[data-op]");if(!b)return;
     var box=b.closest("[data-ops-panel]");if(!box)return;
     var area=box.dataset.opsPanel,action=b.dataset.op,id=b.dataset.id;
-    if(action==="refresh"){message="";load(true);return;}
+    if(action==="refresh"){if(busy)return;message="";load(true);return;}
     if(action==="show"){expanded[area]=!expanded[area];if(expanded[area])load(false);}
     else if(action==="filter") only[area]=!only[area];
     else if(action==="detail")selected[area]=selected[area]===id?"":id;

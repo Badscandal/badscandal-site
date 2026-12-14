@@ -553,6 +553,7 @@ export async function take(store, body, now, titles = {}, opts = {}) {
       throw e;
     }
     if (!cur || cur.state !== "ready") fail("That edit isn't in Ready to post any more.", 409, "gone");
+    if (opts.expected && JSON.stringify(cur)!==JSON.stringify(opts.expected)) fail("The Library file changed. Preview the calendar again.",409,"stale");
     if (!hasPreset(cur)) cur.presetId = legacy;
     /* 7 Dec 2026 (Make rework): the edit's GROUP decides which pages may post it (no style needed) */
     const group = B.groupOf(cur, presets);
@@ -613,6 +614,7 @@ export async function putBack(store, body, now, opts = {}) {
     if (cur.state === "finishing") fail("It has already left HQ.", 409, "gone");
     if (cur.state === "ready") fail("It's already in its bank.", 409, "ready");
     if ((cur.state !== "taken" && !(force && cur.state === "confirming")) || !cur.taken) fail("That edit isn't in Ready to post any more.", 409, "gone");
+    if (opts.expectedTake && JSON.stringify(cur.taken)!==JSON.stringify(opts.expectedTake)) fail("The Library booking changed. Reload first.",409,"stale");
     if (first.taken && cur.taken.at !== first.taken.at) fail("It was just taken again: reload.", 409, "taken");
     was = cur.taken;
     cur.putBacks = [{ page: cur.taken.page, by: cur.taken.by, at: cur.taken.at, back: now }, ...(Array.isArray(cur.putBacks) ? cur.putBacks : [])].slice(0, 5);

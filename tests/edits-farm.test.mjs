@@ -540,3 +540,123 @@ test("Going out › Cancel: a video taken by hand and said Saved goes back to Re
   assert.equal(b.checked.stopped, true, "it leaves Going out");
   assert.ok(P.isChecked(b));
 });
+
+/* Whole-video calendar changes. All stores and phone identities are local fixtures. */
+const calDay="2026-12-10";
+async function calSetup(){
+  const s=await farmStore();await onPhone(s);await F.sync(s,posting(),NOW);return s;
+}
+async function book(s,edit,day){
+  const b={op:"add",edit,accounts:[IG,TT],day};
+  const p=await F.calendar(s,b,NOW);
+  assert.equal(p.ok,true,JSON.stringify(p));
+  const result=await F.calendar(s,{...b,rev:p.rev},NOW+1000,true);
+  assert.equal(result.applied,true,JSON.stringify(result));
+  return result;
+}
+const stored=async s=>(await s.get(F.POSTS,{type:"json"}))?.items||[];
+test("Calendar preview takes nothing, replacement moves existing IDs together and requires a fresh confirmation",async()=>{
+  const s=await calSetup();
+  await book(s,"edit-a",calDay);
+  const old=await stored(s);assert.equal(old.length,2);
+  const b={op:"add",edit:"edit-b",accounts:[TT,IG],day:calDay,coverSec:2.5};
+  const p=await F.calendar(s,b,NOW);
+  assert.equal(p.refusal?.code,"occupied",JSON.stringify(p));assert.equal(p.displaced[0].autoDay,"2026-12-17");
+  assert.deepEqual(await stored(s),old);
+  assert.equal((await s.get("post/edit-b.json",{type:"json"})).state,"ready");
+  const swap={...b,op:"replace",out:"edit-a",then:"auto"};
+  const q=await F.calendar(s,swap,NOW);
+  assert.equal(q.changes.length,4,JSON.stringify(q));assert.equal(q.applied,false);
+  const manual={...swap,then:"day",thenDay:"2027-01-21"};
+  const r=await F.calendar(s,manual,NOW);
+  assert.equal(r.changes[2].to.day,manual.thenDay);
+  assert.equal((await F.calendar(s,{...manual,rev:q.rev},NOW,true)).stale,true);
+  const done=await F.calendar(s,{...manual,rev:r.rev},NOW+1000,true);
+  assert.equal(done.applied,true);assert.deepEqual(done.changes,r.changes);
+  const after=await stored(s);assert.equal(after.length,4);
+  for(const item of old)assert.equal(after.find(x=>x.id===item.id).day,manual.thenDay);
+  assert.equal(after[2].coverSec,2.5);assert.equal(after[2].status,"needs_caption");
+  for(const i of [0,2]){assert.equal(after[i].platform,"tiktok");assert.ok(after[i+1].at-after[i].at>=F.SPACING_MS);}
+  assert.equal((await F.calendar(s,{...manual,rev:r.rev},NOW+2000,true)).applied,false);
+  await F.replanNiche(s,TT,NOW+60000);assert.deepEqual(await stored(s),after);
+});
+test("Calendar swaps, moves and phone refresh keep the original file, caption, post ID and spacing",async()=>{
+  const s=await calSetup();await book(s,"edit-a",calDay);await book(s,"edit-b","2026-12-17");
+  const rows=await stored(s);for(const r of rows){r.caption="Text "+r.edit;r.status="scheduled";}
+  await s.setJSON(F.POSTS,{items:rows});
+  const b={op:"swap",edit:"edit-a",other:"edit-b",day:"2026-12-17"};
+  const p=await F.calendar(s,b,NOW);
+  assert.ok(p.ok,JSON.stringify(p));
+  const res=await F.calendar(s,{...b,rev:p.rev},NOW+4000,true);assert.ok(res.applied);
+  for(const r of await stored(s)){
+    assert.equal(r.day,r.edit==="edit-a"?b.day:calDay);assert.equal(r.caption,"Text "+r.edit);
+    assert.ok(rows.some(x=>x.id===r.id&&x.account===r.account&&x.edit===r.edit));
+  }
+  const move={op:"move",edit:"edit-a",day:"2027-01-22"};
+  const plan=await F.calendar(s,move,NOW+5000);
+  assert.equal((await F.calendar(s,{...move,rev:plan.rev},NOW+6000,true)).applied,true);
+  const response=await F.sync(s,posting({schedule:rows.map(r=>({...r,kind:"post"}))}),NOW+7000);
+  const current=await stored(s);assert.equal(response.posts.length,4);
+  for(const p of response.posts)assert.equal(p.at,current.find(x=>x.id===p.item).at);
+});
+test("Calendar refuses started siblings, imminent posts, independent Shorts and stale changes",async()=>{
+  const s=await calSetup();await book(s,"edit-a",calDay);
+  const old=await stored(s);
+  const b={op:"move",edit:"edit-a",day:"2026-12-18"};
+  const plan=await F.calendar(s,b,NOW);
+  for(const patch of [{status:"in_progress"},{postUrl:"https://example.test/a"},{status:"posted"},{at:NOW+MIN},{postNow:true},{status:"failed"}]){
+    const items=[old[0],{...old[1],...patch}];await s.setJSON(F.POSTS,{items});
+    const result=await F.calendar(s,{...b,rev:plan.rev},NOW,true);
+    assert.equal(result.applied,false);assert.equal(result.refusal.code,"locked");assert.deepEqual(await stored(s),items);
+  }
+  await s.setJSON(F.POSTS,{items:[old[0],{...old[1],caption:"changed"}]});
+  const stale=await F.calendar(s,{...b,rev:plan.rev},NOW,true);
+  assert.ok(stale.stale&&stale.ok&&!stale.applied&&stale.rev!==plan.rev);
+  await s.setJSON("banks/ytreleases.json",{items:[{edit:"edit-a",page:PAGE.id,claimedAt:NOW}]});
+  assert.equal((await F.calendar(s,b,NOW)).refusal.code,"locked");
+});
+test("Owner calendar API checks origin, sample, reserved media, stale revisions and dates",async()=>{
+  const store=await calSetup();
+  const body={op:"add",edit:"edit-a",accounts:[TT,IG],day:calDay};
+  const plan="/api/edits/calendar/plan",apply="/api/edits/calendar/apply";
+  const send=(path,input=body,opts={})=>call(path,{store,method:"POST",body:input,...opts});
+  assert.equal((await send(plan,body,{cookie:false})).s,401);
+  assert.equal((await send(apply,body,{headers:{origin:"https://example.test"}})).s,403);
+  assert.equal((await send(apply+"?sample=1")).j.sample,true);
+  for(const day of ["2026-13-44","2027-02-29","2026-12-07"])assert.equal((await send(plan,{...body,day})).j.ok,false);
+  assert.equal((await send(plan,{...body,accounts:["youtube:test"]})).j.ok,false);
+  const p=await send(plan);
+  assert.equal(p.s,200,JSON.stringify(p.j));assert.ok(p.j.rev);assert.equal((await send(apply)).s,409);
+  assert.deepEqual(await stored(store),[]);
+  assert.equal((await send(apply,{...body,rev:p.j.rev})).j.applied,true);
+});
+
+test("Calendar handles two different edits on one day and a late first app without splitting their routes",async()=>{
+  const s=await calSetup();
+  for(const account of [TT,IG])await F.saveSettings(s,{account,posting:{everyDays:1,maxPerDay:1,perDayFirst10:1,perDayAfter:1}},NOW);
+  await book(s,"edit-a",calDay);await book(s,"edit-b","2026-12-11");
+  const rows=await stored(s);
+  for(const [i,t] of ["10T23:19","11T09:00","11T23:22","12T10:00"].entries()){
+    rows[i].at=Date.parse("2026-12-"+t+":00Z");rows[i].day=F.dayOf(rows[i].at,"Europe/Dublin");
+  }
+  await s.setJSON(F.POSTS,{items:rows});
+  const b={op:"add",edit:"edit-c",day:calDay,accounts:[TT,IG]};
+  const late=await F.calendar(s,b,NOW);
+  assert.equal(late.displaced[0].edit,"edit-a");
+  b.day="2026-12-11";
+  const all=await F.calendar(s,b,NOW);
+  assert.deepEqual(all.displaced[0].choices,["auto"]);assert.equal(all.displaced[0].edit,"@day");
+  const a={...b,op:"replace",out:"@day",then:"auto"};
+  const q=await F.calendar(s,a,NOW);
+  assert.equal(q.changes.length,6);
+  assert.equal((await F.calendar(s,{...a,rev:q.rev},NOW+500,true)).applied,true);
+  const updated=await stored(s);
+  assert.equal(new Set(updated.map(x=>x.id)).size,6);
+  for(const name of ["edit-a","edit-b","edit-c"]){
+    const [tt,ig]=updated.filter(x=>x.edit===name);
+    assert.equal(tt.day,ig.day);assert.ok(ig.at>=tt.at+F.SPACING_MS);
+  }
+  const dup=updated.map(x=>({...x}));dup[1].id=dup[0].id;
+  await s.setJSON(F.POSTS,{items:dup});
+  assert.equal((await F.calendar(s,{op:"move",edit:dup[0].edit,day:"2027-01-21"},NOW)).refusal.code,"locked");
+});

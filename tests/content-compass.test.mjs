@@ -273,11 +273,12 @@ test("Fill from Library: the day is picked on every card's When, and is forgotte
   tap("data-ccdayx", "");
   assert.equal(st.ccDay, "");
   assert.doesNotMatch(H.autoBtn({ id: "edit-a" }, ["tiktok:made_up_a"]), / selected>/, "Next free time again");
-  /* a day the When list doesn't offer opens the Library with nothing picked */
+  /* A calendar-selected day outside the old two-week list must stay selected. */
   tap("data-ccfill", shift(TODAY, 20));
-  assert.equal(st.ccDay, "");
+  assert.equal(st.ccDay, shift(TODAY, 20));
+  assert.match(H.autoBtn({id:"edit-a"},["tiktok:made_up_a"]),new RegExp('<option value="'+st.ccDay+'" selected>'));
   st.farm = null;
-  assert.doesNotMatch(H.readyHtml(), /Scheduling for/);
+  assert.match(H.readyHtml(posts), /Scheduling for/);
   /* a day that has passed is dropped the next time the Library is drawn */
   st.ccDay = shift(TODAY, -1);
   assert.doesNotMatch(H.readyHtml(), /Scheduling for/);

@@ -465,7 +465,7 @@
     if (t.hasAttribute("data-ccdayx")) { state.ccDay = ""; drawMain(); return; }
     /* an open day on the calendar: the Library, with that day picked on every card's When */
     var d = t.getAttribute("data-ccfill"), today = fDay(Date.now());
-    state.ccDay = d >= today && d <= dayShift(today, 13) ? d : "";
+    state.ccDay = calDayOk(d) ? d : "";
     state.readyMsg = ""; setArea("post", "ready");
   });
   /* 6 Dec 2026 (Pages round): the bots' Yes / No / Edit cards (Today's one job of its own) come first, in #fmBotsSlot
@@ -2415,6 +2415,15 @@
   var UP_KINDS_DEF = [{ key: "movie", label: "Movie edits" }, { key: "anime", label: "Anime Edits" }, { key: "stock", label: "Female power (English)" }, { key: "stock-hers", label: "Female power (English) · her photos & videos" }, { key: "lines", label: "Female power (Brazil)" }];
   function upKinds() { var p = state.posts; return p && Array.isArray(p.uploadKinds) && p.uploadKinds.length ? p.uploadKinds : UP_KINDS_DEF; }
   var UP_GROUP = { "stock-hers": "stock" };
+  var ownPreviewUrl = "";
+  function selectUploadFile(file) {
+    if (ownPreviewUrl) URL.revokeObjectURL(ownPreviewUrl);
+    ownPreviewUrl = ""; state.upFile = file;
+    if (file && file.size <= UP_MAX && (/^video\/(mp4|quicktime)$/.test(file.type || "") || /\.(mp4|mov|m4v)$/i.test(file.name || ""))) {
+      try { ownPreviewUrl = URL.createObjectURL(file); } catch (e) {}
+    }
+  }
+  document.addEventListener("hq:login",function(){selectUploadFile(null);state.up=null;state.cal=null;});
   function uploadHtml() {
     var u = state.up;
     if (!u) return '<div class="upbar"><button type="button" class="copybtn" data-upopen="1">+ Upload a video</button></div>';
@@ -2422,6 +2431,7 @@
     var h = '<form class="wscard upform" data-upform="1" novalidate aria-label="Upload a video"><h2 class="t-lbl">Upload a video</h2>';
     h += '<label class="fmfld">The video <small class="dmeta">MP4 or MOV, up to 200 MB</small><input type="file" data-upfile="1" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v"' + (u.busy ? " disabled" : "") + "></label>";
     if (f) h += '<p class="dmeta upname">' + esc(f.name) + " · " + esc(mb(f.size)) + "</p>";
+    if (f && ownPreviewUrl && !u.busy) h += '<video class="own-preview" controls playsinline preload="metadata" aria-label="Preview your video" src="'+esc(ownPreviewUrl)+'"></video>';
     h += '<label class="fmfld">What is it? <small class="dmeta">required</small><select data-up="kind" required aria-required="true"' + (u.busy ? " disabled" : "") + '><option value=""' + (u.kind ? "" : " selected") + ">Choose a category</option>" + kinds.map(function (x) { return '<option value="' + esc(x.key) + '"' + (u.kind === x.key ? " selected" : "") + ">" + esc(x.label) + "</option>"; }).join("") + "</select></label>";
     h += '<label class="fmfld">Name it <small class="dmeta">optional: what its card says</small><input type="text" data-up="title" maxlength="80" value="' + esc(u.title || "") + '"' + (u.busy ? " disabled" : "") + "></label>";
     if (songs.length) h += '<label class="fmfld">Song <small class="dmeta">optional: the sound to post it with</small><select data-up="song"' + (u.busy ? " disabled" : "") + '><option value="">No song</option>' + songs.map(function (x) { var k = x.slug || x.id || ""; return k ? '<option value="' + esc(k) + '"' + (u.song === k ? " selected" : "") + ">" + esc(x.title || k) + "</option>" : ""; }).join("") + "</select></label>";
@@ -2488,7 +2498,7 @@
             return post("posts/upload/commit", confirmation).then(function (r2) {
               if (!(r2 && r2.s === 200 && r2.j && r2.j.ok)) throw new Error((r2 && r2.j && r2.j.error) || "Couldn't finish the upload.");
               var kindName = (upKinds().filter(function (x) { return x.key === u.kind; })[0] || {}).label || "";
-              state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; state.upFile = null; state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + ". Select accounts and choose Schedule.";
+              state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; selectUploadFile(null); state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + ". Select accounts and choose Schedule.";
               asking["posts"] = null; loadPosts(); upRedraw();
               return true;
             });
@@ -3328,12 +3338,14 @@
   }
   function platOf(r) { return r.platform || String(r.account || "").split(":")[0]; }
   function farmUpdate(j, why) {
+    var awaitingFarm=!state.farm||state.farm.error;
     if (j) {
       state.farm = j;
       state.farmAsOf = Date.now();
       state.farmStale = false;
     } else if (state.farm && !state.farm.error) state.farmStale = true;
     else state.farm = { error: why || "Couldn't read the farm." };
+    if (state.sub==="post" && state.posts && awaitingFarm && !state.up && !state.cal) drawReady();
     if (state.sub === "sched" && state.farm && !state.farm.error && (state.fEdit || state.fMove || state.fOpt) && !state.fBusy && !state.fMsg && !state.farmStale) {
       // A late background response must not erase a field being typed.
       if (document.querySelector("#fmFarmBody form:is([data-fmcapform],[data-fmmoveform],[data-fmoptform])")) return;
@@ -4157,7 +4169,7 @@
   function homeViewsHtml(totals, views7, posts7, going) {
     var T = totals && totals.sum && totals.sum.accounts ? totals.sum : null;
     var postLine = '<p class="dmeta">' + esc(posts7) + (posts7 === 1 ? " post" : " posts") + " by the phones" + (T ? " in the last 7 days" : "") + " · " + esc(going) + " scheduled</p>";
-    var foot = '<button type="button" class="fm-text" data-farea="farm">All accounts and videos ›</button></section>';
+    var foot = '<button type="button" class="fm-text" data-allaccounts data-farea="farm">All accounts and videos ›</button></section>';
     if (!T) return '<section class="wscard hmviews"><h2 class="t-lbl">Views · last 7 days</h2><p class="hmbig">' + esc(fNum(views7)) + "</p>" + postLine + foot;
     return '<section class="wscard hmviews"><h2 class="t-lbl">Views · all accounts</h2><p class="hmbig">' + esc(fNum(T.views)) + '</p><p class="hmtoday' + (T.today ? " up" : "") + '">+' + esc(fNum(T.today)) + " today</p>" + postLine + foot;
   }
@@ -4362,6 +4374,7 @@
     if (state.fMove === r.id) {
       var day0 = r.day || fDay(Date.now()), opts = "";
       for (var i = 0; i < 14; i++) { var dd = dayShift(fDay(Date.now()), i); opts += '<option value="' + dd + '"' + (dd === day0 ? " selected" : "") + ">" + esc(dayWord(dd)) + "</option>"; }
+      if (day0 > dayShift(fDay(Date.now()), 13)) opts += '<option value="' + esc(day0) + '" selected>' + esc(dayWord(day0)) + "</option>";
       h += '<form class="fmmove" data-fmmoveform="' + id + '"><label>Day <select id="fmMoveDay">' + opts + '</select></label><label>Time <input type="time" id="fmMoveTime" value="' + (r.at && !r.dayOnly ? esc(fTime(r.at)) : "") + '"></label>' +
         '<div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Move</button><button type="button" class="copybtn" data-fmmovex="1">Keep it</button></div><p class="dmeta">Leave the time empty for any time that day: HQ picks a free minute.</p></form>';
     } else if (state.fOpt === r.id) {
@@ -4378,7 +4391,8 @@
     } else {
       var b = [];
       if (r.kind === "post" && r.hq && waiting && !r.frozen) { b.push('<button type="button" class="copybtn" data-fmcapedit="' + id + '">Edit caption</button>'); b.push('<button type="button" class="copybtn" data-fmcapnew="' + id + '">New caption</button>'); b.push('<button type="button" class="copybtn" data-fmopt="' + id + '">Options</button>'); }
-      if (waiting && !((r.kind === "post" || r.kind === "story") && r.frozen && r.status !== "needs_caption")) b.push('<button type="button" class="copybtn" data-fmmove="' + id + '">Move</button>');
+      if (calMovable(r)) b.push('<button type="button" class="copybtn" data-calmove="' + esc(r.edit) + '" data-calfrom="' + esc(r.day || (r.at ? fDay(r.at) : "")) + '" data-caltitle="' + esc(r.label || r.title || "") + '">Move video to another day</button>');
+      if (waiting && !((r.kind === "post" || r.kind === "story") && r.frozen && r.status !== "needs_caption")) b.push('<button type="button" class="copybtn" data-fmmove="' + id + '">' + (calMovable(r) ? "Change this app’s time" : "Move") + "</button>");
       if (r.kind === "post" && r.hq && waiting && !(r.postNow && r.at && r.at - Date.now() < 15 * 60000)) b.push('<button type="button" class="edok" data-fmnow="' + id + '">Post now</button>');
       if (waiting || r.status === "scheduled") b.push('<button type="button" class="copybtn" data-fmcancel="' + id + '">Cancel</button>');
       if (r.verified === "unknown" || r.status === "not_visible") h += '<label class="edq"><input type="checkbox" id="absent-' + id + '"> I checked the profile and phone schedule. The original post is absent.</label>';
@@ -4423,7 +4437,11 @@
   }
   function calPlatform(r) { return r.kind === "youtube" ? "youtube" : platOf(r); }
   function calPost(r) { return /^(post|story|youtube)$/.test(r.kind); }
-  function calTitle(r) { return calPlatform(r) === "youtube" ? ytLabel(r) : r.label || r.title || r.caption || FK_WORD[r.kind] || r.kind; }
+  function calTitle(r) {
+    if(calPlatform(r)==="youtube")return ytLabel(r);
+    var p=state.posts, file=r.edit&&p&&!p.error&&(p.taken||[]).concat(p.items||[]).find(function(x){return x.id===r.edit;});
+    return r.label || r.title || file&&file.title || r.caption || FK_WORD[r.kind] || r.kind;
+  }
   /* 14 Dec 2026: gaps. How many posts each app has booked on a day (a failed or cancelled one doesn't count), and the
      apps left open: only from today on, and only an app the iPhones post to with an account ready to post (YouTube
      follows the other two by itself). `plats` = { all: the apps in view, open: the ones that can be filled }. */
@@ -4432,7 +4450,7 @@
     rows.forEach(function (r) { var g = FS_GRP[r.status] || "scheduled"; if (calPost(r) && rowDay(r) === d && g !== "failed" && g !== "cancelled") { var p = calPlatform(r); c[p] = (c[p] || 0) + 1; } });
     return c;
   }
-  function calOpen(rows, d, plats) {
+  function calOpenSlots(rows, d, plats) {
     if (!plats || !plats.open.length || d < fDay(Date.now())) return [];
     var c = calCover(rows, d);
     return plats.open.filter(function (p) { return !c[p]; });
@@ -4492,7 +4510,7 @@
     }).join(" · ");
   }
   function calAgenda(rows, d, single, plats) {
-    var gap = calOpen(rows, d, plats);
+    var gap = calOpenSlots(rows, d, plats);
     var routes = calRoutes(((state.farm || {}).schedule || []).concat(ytRows()));
     var day = shownRows(rows).filter(function (r) { return rowDay(r) === d; });
     var posts = day.filter(calPost), tasks = day.filter(function (r) { return !calPost(r); });
@@ -4506,13 +4524,15 @@
       picks.map(function (item) { return '<button type="button" data-csfocus="' + item[0] + '" aria-pressed="' + (active === item[0]) + '">' + item[1] + (issues[item[0]] ? '<i role="img" aria-label="' + issues[item[0]] + '" title="' + issues[item[0]] + '"></i>' : "") + "</button>"; }).join("") + '</div></div>' +
       (summary ? '<p class="ednote edwarn">' + summary + '</p>' : "") +
       (gap.length ? '<div class="cc-gap" role="status"><span><b>Open</b> · ' + esc(platWords(gap)) + '</span><button type="button" data-ccfill="' + esc(d) + '">Fill from Library</button></div>' : "") +
+      (!sample() && plats && calDayOk(d) ? '<div class="cal-add">' + (gap.length ? "" : '<button type="button" data-caladd="' + esc(d) + '">Add a Library video</button>') + '<button type="button" data-calupload="' + esc(d) + '">Upload your own video</button></div>' : "") +
       (its.length ? '<div class="cs-agenda">' + its.map(function (r) {
         var g = FS_GRP[r.status] || "scheduled", p = calPlatform(r), y = r.yt || {}, follow = calFollow(r);
         var title = calTitle(r), vid = calEdit(r);
         var word = follow || rowWord(r);
         var id = r.id || [r.account, r.at, r.kind].join("-");
         var open = (state.csOpen || {})[id] || !!r.id && [state.fArm,state.fEdit,state.fOpt,state.fMove].indexOf(r.id) >= 0;
-        return '<details class="cs-event pl-' + esc(p) + '" data-csevent="' + esc(id) + '"' + (open ? " open" : "") + '><summary>' +
+        var drag = calMovable(r) ? ' draggable="true" data-caldrag="' + esc(r.edit) + '" data-caltitle="' + esc(title) + '"' : "";
+        return '<details class="cs-event pl-' + esc(p) + '" data-csevent="' + esc(id) + '"' + drag + (open ? " open" : "") + '><summary>' +
           '<time>' + (follow ? "Then" : r.at ? esc(fTime(r.at)) : "—") + (r === next ? "<small>Next</small>" : "") + '</time><i></i>' +
           '<span>' + (vid ? '<i class="cc-thumb" style="background-image:url(&quot;' + esc(vid.poster) + '&quot;)"></i>' : "") + '<b>' + esc(title) + '</b><small><em>' + esc(p === "youtube" ? "YouTube" : PL_WORD[p] || p) + '</em> · ' + esc(String(fAcc(r.account)).replace(/ \([^)]*\)$/, "")) + "</small></span>" +
           '<strong class="cs-status g-' + (y.review ? "failed" : g) + '">' + esc(word) + '</strong></summary>' + calRouteHtml(r, routes.get(r.edit)) +
@@ -4533,7 +4553,7 @@
         return n ? '<i class="fmcit g-' + g[0] + '" style="flex:' + n + '" title="' + (g[0] === "failed" ? failureSummary(its) : n + " " + g[1]) + '"></i>' : "";
       }).join("");
       /* 14 Dec 2026: a dot per app in view: lit when a post is booked that day, a ring when the day is still open */
-      var cov = plats ? calCover(rows, dd) : {}, gap = calOpen(rows, dd, plats);
+      var cov = plats ? calCover(rows, dd) : {}, gap = calOpenSlots(rows, dd, plats);
       if (gap.length) openDays++;
       h += '<button type="button" data-csday="' + dd + '" aria-pressed="' + (dd === d) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd)) + ", " + its.length + (its.length === 1 ? " item" : " items") + (failureSummary(its) ? ", " + failureSummary(its) : "") + (gap.length ? ", open: " + esc(platWords(gap)) : "") + '"' + (gap.length ? ' data-ccgap="' + gap.length + '"' : "") + '>' +
         '<span>' + DAYS[(i+1)%7] + '</span><b>' + Number(dd.slice(8)) + '</b><small>' + its.length + '<span>' + (its.length === 1 ? " item" : " items") + '</span></small><em>' + groups + "</em>" +
@@ -4942,6 +4962,10 @@
       var ab = { name: eid, accounts: on0 }, ad = q(".fmao-day"), ac = q(".fmao-cover"), am = "";
       if (ad === "now") ab.now = true; else if (ad) ab.day = ad;
       if (ac) ab.coverSec = Number(ac); if (am) ab.firstComment = am;
+      /* 14 Dec 2026: a chosen day is previewed by the server first (what moves, the resulting dates), then confirmed.
+         "Next free time" and "Now" stay as they were. */
+      if(ab.day==="pick") { if(!calMay())return;ab.day=fDay(Date.now()); }
+      if (ab.day && calMay()) { state.autoMsg = null; calAsk({ op: "add", edit: eid, day: ab.day, accounts: on0, coverSec: ab.coverSec }, eit.title || songTitle(eit.song) || "", "library"); return; }
       state.taking[eid] = true; state.autoMsg = null; draw();
       post("farm/autopost", ab).then(function (res) {
         state.taking[eid] = false;
@@ -5024,7 +5048,7 @@
   });
   setInterval(function () {
     if (!inFarm() || document.hidden || !(state.sub === "farm" || state.sub === "sched" || state.sub === "phones" || state.sub === "home")) return;
-    if (state.fArm || state.fRm || state.fNow || state.fPanel || state.fBusy || acTyping()) return;
+    if (state.cal || state.fArm || state.fRm || state.fNow || state.fPanel || state.fBusy || (state.sub === "farm" && acTyping())) return;
     if ([].some.call(document.querySelectorAll(".cs-calendar .cc-pv video"), function (v) { return !v.paused; })) return; /* 14 Dec 2026: never redraw under a preview that is playing */
     if ((state.fMove || state.fEdit || state.fOpt) && (state.sub !== "sched" || document.querySelector("#fmFarmBody form:is([data-fmcapform],[data-fmmoveform],[data-fmoptform])"))) return; /* never redraw under a form being filled */
     loadFarm(); if (state.sub === "farm" && state.facc) loadFacc(state.facc);
@@ -5039,6 +5063,9 @@
     var m = state.autoMsg && state.autoMsg.id === it.id ? '<p class="ednote ' + (state.autoMsg.ok ? "" : "edwarn") + '">' + esc(state.autoMsg.text) + "</p>" : "";
     var today = fDay(Date.now()), opts = '<option value="">Next free time</option><option value="now">Now: TikTok in 2 minutes, then Instagram</option>';
     for (var i = 0; i < 14; i++) { var dd = dayShift(today, i); opts += '<option value="' + dd + '"' + (dd === state.ccDay ? " selected" : "") + ">" + esc(dayWord(dd)) + "</option>"; }
+    /* a day asked for from the calendar that is further out than the list */
+    if (state.ccDay && state.ccDay > dayShift(today, 13)) opts += '<option value="' + esc(state.ccDay) + '" selected>' + esc(dayWord(state.ccDay)) + "</option>";
+    if (calMay()) opts += '<option value="pick">Choose another date…</option>';
     var label = !on.length ? "Tick an account" : on.length > 1 ? "Schedule to " + on.length + " accounts" : "Schedule";
     /* Accounts v2: Schedule is the card's one button; when it goes is right above it, the rest is folded */
     return '<div class="fmautowrap"><label class="fmfld fmwhen">When <small class="dmeta">HQ picks the minute</small><select class="fmao-day">' + opts + "</select></label>" +
@@ -5048,6 +5075,232 @@
         '<p class="dmeta">Automatic comments are disabled.</p>' +
       '<p class="dmeta edsmall">The phone posts it on TikTok first, then Instagram. Each app gets its own caption, written by Claude; edit them in Accounts › Schedule. Now skips the posting windows, and an account still warming up counts as warmed.</p></details></div>' + m;
   }
+  /* ---- Calendar actions (14 Dec 2026): schedule a Library video on a chosen day, move a video to another day, make
+     room on a taken day. The page states what is wanted; the server answers with a preview (calendar/plan) and only
+     that preview's `rev` is applied (calendar/apply). The page never picks a time. Owner only, never in the sample.
+     The sheet lives outside every redrawn area, so a refresh never closes it or loses a choice. ---- */
+  var calSeq = 0;
+  function calMay() { var m = me(); return !sample() && (m ? m.owner === true : !!state.farm && state.farm.canManageStudio === true); }
+  function calDayOk(d) { var t = fDay(Date.now()); return /^\d{4}-\d{2}-\d{2}$/.test(d || "") && d >= t && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10) === d; }
+  /* a booking the owner may move as a whole video: an HQ post still waiting, not about to go */
+  function calMovable(r) {
+    return !!r && r.kind === "post" && !!r.edit && !!r.hq && !r.frozen && !r.postNow && (r.status === "needs_caption" || r.status === "scheduled") && calMay();
+  }
+  /* what is sent: the request, plus the choice about the video that gives way */
+  function calBody(c) {
+    var q = c.req, k = c.pick || {}, b = { op: q.op, edit: q.edit, day: q.day };
+    if (q.accounts) b.accounts = q.accounts.slice();
+    if (q.coverSec != null) b.coverSec = q.coverSec;
+    if (k.out) {
+      if (k.then === "swap") { b.op = "swap"; b.other = k.out; }
+      else { if (q.op === "add") b.op = "replace"; b.out = k.out; b.then = k.then === "day" ? "day" : "auto"; if (b.then === "day") b.thenDay = k.thenDay || ""; }
+    }
+    return b;
+  }
+  function calReady(c) { var k = c.pick || {}; return calDayOk(c.req.day) && !(k.out && k.then === "day" && !calDayOk(k.thenDay)); }
+  function calIsPlan(j) { return !!j && typeof j === "object" && Array.isArray(j.changes); }
+  function calAsk(req, title, from) {
+    if (!calMay() || !req || !req.edit) return false;
+    state.cal = { req: req, title: title || "", from: from || "calendar", pick: {}, plan: null, cands: [], busy: "", err: "", stale: false, back: document.activeElement || null };
+    calPlan(); return true;
+  }
+  function calClose() {
+    var c = state.cal; if (!c || c.busy === "apply") return;
+    calSeq++; state.cal = null; calDraw();
+    try { if (c.back && c.back.isConnected && c.back.focus) c.back.focus(); } catch (e) {}
+  }
+  function calTake(c, res, applying) {
+    var j = res && res.j;
+    c.busy = "";
+    if (applying && res && res.s === 200 && j && j.applied === true) { calDone(c, j); return; }
+    if (calIsPlan(j)) {
+      c.plan = j; c.err = ""; c.stale = !!j.stale || res.s === 409;
+      var list = j.refusal && Array.isArray(j.refusal.candidates) && j.refusal.candidates.length ? j.refusal.candidates : Array.isArray(j.displaced) ? j.displaced : [];
+      if (!c.pick.out) { c.needsRoom = !!(j.refusal && j.refusal.code === "occupied"); c.cands = list; }
+      if (applying && !c.stale && !(j.refusal && j.refusal.text)) c.err = "That wasn't saved. Check the plan and confirm again.";
+    } else c.err = (j && (j.error || (j.refusal && j.refusal.text))) || (res && res.s ? "Couldn't check that. Try again." : "No connection. Try again.");
+    calDraw();
+  }
+  function calPlan() {
+    var c = state.cal; if (!c) return;
+    var n = ++calSeq;
+    c.stale = false;
+    if (!calReady(c)) { c.busy = ""; c.plan = null; c.err = ""; calDraw(); return; }
+    c.busy = "plan"; c.plan = null; c.err = ""; calDraw();
+    post("calendar/plan", calBody(c)).then(function (res) { if (n === calSeq && state.cal === c) calTake(c, res, false); },
+      function () { if (n === calSeq && state.cal === c) { c.busy = ""; c.err = "No connection. Try again."; calDraw(); } });
+  }
+  function calApply() {
+    var c = state.cal, p = c && c.plan;
+    if (!c || c.busy || c.err || !p || p.ok !== true || !p.rev || !calReady(c)) return;
+    var n = ++calSeq, b = calBody(c);
+    b.rev = p.rev; c.busy = "apply"; c.err = ""; c.stale = false; calDraw();
+    post("calendar/apply", b).then(function (res) { if (n === calSeq && state.cal === c) calTake(c, res, true); },
+      function () { if (n === calSeq && state.cal === c) { c.busy = ""; c.err = "No connection. Nothing was confirmed: check the calendar before trying again."; calDraw(); } });
+  }
+  function calDone(c, j) {
+    var text = "✓ " + (j.summary && !/\?$/.test(j.summary) ? j.summary : c.req.op === "add" ? "Scheduled for " + dayWord(c.req.day) + "." : "Moved to " + dayWord(c.req.day) + ".");
+    calSeq++; state.cal = null; calDraw();
+    state.fsDay = c.req.day; state.fMsg = { ok: true, text: text };
+    if (c.req.op === "add") {
+      state.autoMsg = { id: c.req.edit, ok: true, text: text }; state.readyOk = text;
+      delete (state.tick || {})[c.req.edit];
+      if (c.req.day === state.ccDay) state.ccDay = "";
+    }
+    loadPosts(); loadFarm(); draw();
+  }
+  function calWhen(x) { return x && x.day ? dayWord(x.day) + (x.at ? " " + x.at : "") : ""; }
+  function calName(x, c) { return x.title || (x.edit === c.req.edit && c.title) || "This video"; }
+  function calChangesHtml(c, p) {
+    var by = [], seen = Object.create(null);
+    (p.changes || []).forEach(function (x) { var k = x.edit || ""; if (!seen[k]) { seen[k] = { name: calName(x, c), rows: [] }; by.push(seen[k]); } seen[k].rows.push(x); });
+    if (!by.length) return "";
+    return '<div class="cal-changes"><p class="cal-h">What will change</p>' + by.map(function (g) {
+      return '<div class="cal-edit"><b>' + esc(g.name) + "</b><ul>" + g.rows.map(function (x) {
+        var app = PL_WORD[x.app] || x.app || "", acc = x.account ? String(fAcc(x.account)).replace(/ \([^)]*\)$/, "") : "";
+        var from = calWhen(x.from), to = calWhen(x.to);
+        return '<li class="k-' + esc(x.kind || "") + '"><span>' + esc([app, acc].filter(Boolean).join(" · ")) + "</span><strong>" +
+          (x.kind === "new" || !from ? "New · " + esc(to) : esc(from) + ' <i aria-hidden="true">→</i><span class="cal-sr"> moves to </span> ' + esc(to)) + "</strong></li>";
+      }).join("") + "</ul></div>";
+    }).join("") + "</div>";
+  }
+  function calCandsHtml(c, p) {
+    var list = c.cands || [], k = c.pick || {}, must = !!c.needsRoom || !!(p && p.refusal && p.refusal.code === "occupied");
+    if (!list.length) return "";
+    var min = fDay(Date.now()), dis = c.busy === "apply" ? " disabled" : "";
+    var h = '<fieldset class="cal-cands"><legend>' + (must ? "This day is taken. Choose what moves" : "Make room on this day (optional)") + "</legend>";
+    if (!must) h += '<label class="cal-opt"><input type="radio" name="calout" value=""' + (k.out ? "" : " checked") + dis + "><span>Leave everything else where it is</span></label>";
+    list.forEach(function (x) {
+      var id = esc(x.edit), name = esc(x.title || "the other video"), ch = Array.isArray(x.choices) ? x.choices : ["auto", "day"], on = k.out === x.edit;
+      if (ch.indexOf("auto") >= 0) h += '<label class="cal-opt"><input type="radio" name="calout" value="' + id + '|auto"' + (on && k.then === "auto" ? " checked" : "") + dis + "><span>Move <b>" + name + "</b> to the next available date" + (x.autoDay ? " · " + esc(dayWord(x.autoDay)) : "") + "</span></label>";
+      if (ch.indexOf("day") >= 0) h += '<label class="cal-opt"><input type="radio" name="calout" value="' + id + '|day"' + (on && k.then === "day" ? " checked" : "") + dis + "><span>Move <b>" + name + "</b> to a day I choose</span></label>" +
+        (on && k.then === "day" ? '<label class="cal-day cal-in">New day for ' + name + '<input type="date" data-calthen min="' + min + '" value="' + esc(k.thenDay || "") + '"' + dis + "></label>" : "");
+      if (c.req.op === "move" && x.edit !== "@day") h += '<label class="cal-opt"><input type="radio" name="calout" value="' + id + '|swap"' + (on && k.then === "swap" ? " checked" : "") + dis + "><span>Swap days with <b>" + name + "</b></span></label>";
+    });
+    return h + "</fieldset>";
+  }
+  function calListHtml(cls, head, list, line) {
+    return list && list.length ? '<div class="cal-list ' + cls + '"><p class="cal-h">' + head + "</p><ul>" + list.map(function (x) { return "<li>" + line(x) + "</li>"; }).join("") + "</ul></div>" : "";
+  }
+  function calSheetHtml(c) {
+    c = c || state.cal;
+    if (!c) return "";
+    var p = c.plan, q = c.req, min = fDay(Date.now()), busy = c.busy, lock = busy === "apply" ? " disabled" : "";
+    var head = q.op === "add" ? "Schedule on a day" : "Move to another day", chips = "";
+    for (var i = 0; i < 7; i++) { var dd = dayShift(min, i); chips += '<button type="button" data-calday="' + dd + '" aria-pressed="' + (dd === q.day) + '"' + lock + "><span>" + DAYS[new Date(dd + "T12:00:00Z").getUTCDay()] + "</span><b>" + Number(dd.slice(8)) + "</b></button>"; }
+    var h = '<div class="cal-scrim" data-calx="1"></div><section class="cal-card" role="dialog" aria-modal="true" aria-labelledby="calTitle" tabindex="-1">' +
+      '<header><h2 id="calTitle">' + head + '</h2><button type="button" class="cal-x" data-calx="1" aria-label="Close">×</button></header>' +
+      '<p class="cal-what"><b>' + esc(c.title || q.edit) + "</b>" + (q.accounts && q.accounts.length ? " · " + esc(q.accounts.length) + (q.accounts.length === 1 ? " account" : " accounts") : "") + "</p>" +
+      '<div class="cal-days" role="group" aria-label="Day">' + chips + "</div>" +
+      '<label class="cal-day">Or pick a date <input type="date" data-caldate min="' + min + '" value="' + esc(q.day || "") + '"' + lock + "></label>";
+    if (!calDayOk(q.day)) h += '<p class="cal-note">Choose today or a later date.</p>';
+    h += '<div class="cal-plan" aria-live="polite">';
+    if (c.stale) h += '<p class="cal-warn" role="alert">This changed while you were looking. Here is the new plan: check it, then confirm.</p>';
+    if (busy === "plan") h += '<p class="cal-note">Checking the calendar…</p>';
+    if (p) {
+      if (p.refusal && p.refusal.text && !(p.refusal.code === "occupied" && (c.cands || []).length)) h += '<p class="cal-warn" role="alert">' + esc(p.refusal.text) + "</p>";
+      else if (p.ok && p.summary) h += '<p class="cal-sum">' + esc(p.summary) + "</p>";
+      h += calChangesHtml(c, p);
+    }
+    h += calCandsHtml(c, p);
+    if (c.pick && c.pick.out && c.pick.then === "day" && !calDayOk(c.pick.thenDay)) h += '<p class="cal-note">Pick the new day for the video that moves.</p>';
+    if (p) {
+      h += calListHtml("cal-locked", "Can't be moved", p.locked, function (x) { return "<b>" + esc(x.title || x.edit || "") + "</b>" + (x.app ? " · " + esc(PL_WORD[x.app] || x.app) : "") + (x.reason ? " · " + esc(x.reason) : ""); }) +
+        calListHtml("cal-yt", "Linked YouTube channels", p.youtube, function (x) { return "<b>" + esc(x.title || x.edit || "") + "</b>" + (x.follows ? " · after " + esc(dayWord(x.follows)) : ""); }) +
+        calListHtml("cal-holds", "Waiting", p.holds, function (x) { return (x.title || x.edit ? "<b>" + esc(x.title || x.edit) + "</b> · " : "") + esc(x.reason || ""); }) +
+        calListHtml("cal-warns", "Before you confirm", p.warnings, function (x) { return esc(x); });
+    }
+    if (c.err) h += '<p class="cal-warn" role="alert">' + esc(c.err) + "</p>";
+    var can = !!p && p.ok === true && !!p.rev && !busy && !c.err && calReady(c);
+    return h + '</div><footer><button type="button" class="edok" data-calgo="1"' + (can ? "" : " disabled") + ">" + (busy === "apply" ? "Saving…" : c.stale ? "Confirm the new plan" : "Confirm") +
+      '</button><button type="button" class="copybtn" data-calx="1">' + (busy === "apply" ? "Close" : "Cancel") + '</button></footer><p class="cal-foot">Nothing changes until you confirm. HQ picks the minute.</p></section>';
+  }
+  function calDraw() {
+    if (!document.body || !document.createElement) return;
+    var el = $("calSheet"), c = state.cal;
+    if (!c) { if (el) { el.hidden = true; el.innerHTML = ""; } return; }
+    if (!el) { el = document.createElement("div"); el.id = "calSheet"; el.className = "cal-sheet"; document.body.appendChild(el); }
+    var a = document.activeElement, key = a && el.contains(a) ? (a.getAttribute("data-calkey") || (a.hasAttribute("data-caldate") ? "date" : a.hasAttribute("data-calthen") ? "then" : a.name === "calout" ? "out:" + a.value : a.hasAttribute("data-calday") ? "day:" + a.getAttribute("data-calday") : a.hasAttribute("data-calgo") ? "go" : "")) : null;
+    var card = el.querySelector(".cal-card"), top = card ? card.scrollTop : 0, first = el.hidden || !card;
+    el.hidden = false; el.innerHTML = calSheetHtml(c);
+    card = el.querySelector(".cal-card"); if (card) card.scrollTop = top;
+    var f = key === "date" ? el.querySelector("[data-caldate]") : key === "then" ? el.querySelector("[data-calthen]") : key === "go" ? el.querySelector("[data-calgo]") :
+      key && key.indexOf("out:") === 0 ? [].filter.call(el.querySelectorAll('input[name="calout"]'), function (x) { return x.value === key.slice(4); })[0] :
+      key && key.indexOf("day:") === 0 ? el.querySelector('[data-calday="' + key.slice(4) + '"]') : null;
+    if (f && !f.disabled) f.focus({ preventScroll: true }); else if (first || key != null) { if (card) card.focus({ preventScroll: true }); }
+  }
+  document.addEventListener("click", function (ev) {
+    var t = ev.target && ev.target.closest && ev.target.closest("[data-calx],[data-calgo],[data-calday],[data-calmove],[data-calupload],[data-caladd]");
+    if (!t) return;
+    if (t.hasAttribute("data-calupload")) {
+      if (!inFarm() || sample()) return;
+      var ud = t.getAttribute("data-calupload");
+      state.ccDay = calDayOk(ud) ? ud : ""; state.up = state.up || { kind: "", title: "", song: "" }; state.upOk = ""; state.readyMsg = "";
+      setArea("post", "ready"); return;
+    }
+    if (t.hasAttribute("data-caladd")) {
+      /* a future date opens the Library, with that day picked on every card's When */
+      if (!inFarm() || sample()) return;
+      var ad0 = t.getAttribute("data-caladd");
+      state.ccDay = calDayOk(ad0) ? ad0 : ""; state.readyMsg = ""; setArea("post", "ready"); return;
+    }
+    if (t.hasAttribute("data-calmove")) {
+      if (!inFarm()) return;
+      var from = t.getAttribute("data-calfrom") || "", next = dayShift(from && from >= fDay(Date.now()) ? from : fDay(Date.now()), 1);
+      calAsk({ op: "move", edit: t.getAttribute("data-calmove"), day: calDayOk(next) ? next : "" }, t.getAttribute("data-caltitle") || "", "calendar");
+      return;
+    }
+    var c = state.cal; if (!c) return;
+    if (t.hasAttribute("data-calx")) { calClose(); return; }
+    if (c.busy === "apply") return;
+    if (t.hasAttribute("data-calgo")) { calApply(); return; }
+    if (t.hasAttribute("data-calday")) { c.req.day = t.getAttribute("data-calday"); c.cands = []; c.pick = {}; calPlan(); }
+  });
+  document.addEventListener("change", function (ev) {
+    var t = ev.target, c = state.cal;
+    if (!c || !t || !t.hasAttribute || c.busy === "apply") return;
+    if (t.hasAttribute("data-caldate")) { c.req.day = t.value; c.cands = []; c.pick = {}; calPlan(); return; }
+    if (t.hasAttribute("data-calthen")) { c.pick.thenDay = t.value; calPlan(); return; }
+    if (t.name === "calout") {
+      var v = String(t.value || "").split("|"), then = v.pop(), out = v.join("|");
+      c.pick = out ? { out: out, then: then, thenDay: then === "day" && c.pick.out === out ? c.pick.thenDay || "" : "" } : {};
+      calPlan();
+    }
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (!state.cal || ev.key !== "Escape") return;
+    ev.preventDefault(); calClose();
+  });
+  /* desktop: drag a waiting video onto a day of the week strip or the month */
+  var calDrag = null;
+  function calDropDay(ev) {
+    var t = ev.target && ev.target.closest && ev.target.closest("[data-csday],[data-fmsday]");
+    var d = t && (t.getAttribute("data-csday") || t.getAttribute("data-fmsday"));
+    return t && calDayOk(d) ? { el: t, day: d } : null;
+  }
+  document.addEventListener("dragstart", function (ev) {
+    var t = ev.target && ev.target.closest && ev.target.closest("[data-caldrag]");
+    if (!t || !calMay()) return;
+    calDrag = { edit: t.getAttribute("data-caldrag"), title: t.getAttribute("data-caltitle") || "" };
+    try { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", calDrag.title || "video"); } catch (e) {}
+  });
+  document.addEventListener("dragover", function (ev) {
+    if (!calDrag) return;
+    var on = calDropDay(ev), was = document.querySelector(".cal-over");
+    if (was && (!on || was !== on.el)) was.classList.remove("cal-over");
+    if (!on) return;
+    ev.preventDefault(); on.el.classList.add("cal-over");
+    try { ev.dataTransfer.dropEffect = "move"; } catch (e) {}
+  });
+  document.addEventListener("drop", function (ev) {
+    var d = calDrag, on = d && calDropDay(ev), was = document.querySelector(".cal-over");
+    if (was) was.classList.remove("cal-over");
+    calDrag = null;
+    if (!on) return;
+    ev.preventDefault();
+    calAsk({ op: "move", edit: d.edit, day: on.day }, d.title, "calendar");
+  });
+  document.addEventListener("dragend", function () { calDrag = null; var was = document.querySelector(".cal-over"); if (was) was.classList.remove("cal-over"); });
   /* 8 Dec 2026 (Accounts › Phones): each farm phone (it was "coming soon") and the Mac mini box, open */
   function phonesHtml() {
     return '<div class="fmphones">' + farmAreaHtml() +
@@ -5853,8 +6106,8 @@
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area, a Post part */
     if (t.hasAttribute("data-upopen") && inFarm()) { state.up = state.up || { kind: "", title: "", song: "" }; state.upOk = ""; if (!t.hasAttribute("data-farea")) { drawMain(); return; } }
-    if (t.hasAttribute("data-upx") && t.closest("#editsBody")) { state.up = null; state.upFile = null; drawMain(); return; }
-    if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); if (t.getAttribute("data-farea") === "farm" && !t.hasAttribute("data-fmacc")) { state.facc = ""; state.faccData = null; state.fPanel = ""; state.fview = t.getAttribute("data-acview") || ""; state.rp = null; state.af = null; } setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || "", t.getAttribute("data-fto") || ""); return; }
+    if (t.hasAttribute("data-upx") && t.closest("#editsBody")) { state.up = null; selectUploadFile(null); drawMain(); return; }
+    if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); if (t.getAttribute("data-farea") === "farm" && !t.hasAttribute("data-fmacc")) { if (t.hasAttribute("data-allaccounts")) { state.alTab = "all"; state.addAcc = null; state.acRm = null; } state.facc = ""; state.faccData = null; state.fPanel = ""; state.fview = t.getAttribute("data-acview") || ""; state.rp = null; state.af = null; } setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || "", t.getAttribute("data-fto") || ""); return; }
     if (t.hasAttribute("data-waitpl") && t.closest("#editsBody")) { state.waitPl = t.getAttribute("data-waitpl"); drawMain(); return; }
     if (t.hasAttribute("data-fpost") && t.closest("#editsBody")) { state.post = t.getAttribute("data-fpost"); state.readyMsg = ""; tap(); setArea("post", state.post); return; }
     if (t.hasAttribute("data-fmlogout") && t.closest("#farmNav")) { var lo0 = $("logout"); if (lo0) lo0.click(); return; }
@@ -5864,7 +6117,7 @@
       t.querySelector("span").textContent = state.csToolbox ? "−" : "+";
       t.parentElement.nextElementSibling.hidden = !state.csToolbox; return;
     }
-    if (t.hasAttribute("data-cslearning")) { setArea("review","","fmLearn"); return; }
+    if (t.hasAttribute("data-cslearning")) { state.learnOpen = true; setArea("home","","fmLearnSec"); return; }
     /* an old tab name inside a card ("Set up", "Make a style first"): its new place */
     if (t.hasAttribute("data-esub")) { setArea(t.getAttribute("data-esub")); return; }
     if (t.hasAttribute("data-etap")) { toggleSound(t.getAttribute("data-etap")); return; }
@@ -6078,7 +6331,7 @@
       return;
     }
     if (t && t.classList && t.classList.contains("fmao-day")) { var sb = t.closest(".fmautowrap"), bt = sb && sb.querySelector("[data-fmauto]"); if (bt && !bt.disabled) bt.textContent = t.value === "now" ? "Post now" : bt.getAttribute("data-label") || "Schedule"; return; }
-    if (t && t.hasAttribute && t.hasAttribute("data-upfile")) { state.upFile = t.files && t.files[0] ? t.files[0] : null; if (state.up) state.up.err = ""; var un = document.querySelector(".upname"); if (un && state.upFile) un.textContent = state.upFile.name + " · " + mb(state.upFile.size); else upRedraw(); return; }
+    if (t && t.hasAttribute && t.hasAttribute("data-upfile")) { if (t.files && t.files[0]) { selectUploadFile(t.files[0]); if (state.up) state.up.err = ""; upRedraw(); } return; }
     if (t && t.hasAttribute && t.hasAttribute("data-up") && state.up) { state.up[t.getAttribute("data-up")] = t.value; return; }
     /* 7 Dec 2026 (Accounts): an account ticked or unticked in Mark posted's ask */
     if (t && t.hasAttribute && t.hasAttribute("data-pmarkpl")) {
@@ -6547,7 +6800,9 @@
     /* 9 Dec 2026 (account totals, the screenshot viewer), for tests/hq-account-totals.test.mjs */
     homeViewsHtml: homeViewsHtml, accTotalsLine: accTotalsLine, shotsHtml: shotsHtml, shotViewHtml: shotViewHtml, shotOpen: shotOpen, shotClose: shotClose, shotState: function () { return shotView; },
     /* 14 Dec 2026 (Content compass, search, calendar gaps), for tests/content-compass.test.mjs */
-    compassHtml: compassHtml, ccCounts: ccCounts, insightsHtml: insightsHtml, ccMatch: ccMatch, calCover: calCover, calOpen: calOpen, calPlats: calPlats,
+    /* 14 Dec 2026 (calendar actions), for tests/calendar-actions-ui.test.mjs */
+    cal: { may: calMay, open: calAsk, close: calClose, body: calBody, html: calSheetHtml, plan: calPlan, apply: calApply, movable: calMovable, dayOk: calDayOk },
+    compassHtml: compassHtml, ccCounts: ccCounts, insightsHtml: insightsHtml, ccMatch: ccMatch, calCover: calCover, calOpen: calOpenSlots, calPlats: calPlats,
     vqPick: vqPick, posterOf: posterOf, reelChrome: reelChrome, reelHandle: reelHandle, reelItemOf: reelItemOf, reelCounts: reelCounts, kfmt: kfmt, reelApp: reelApp, fullBtn: fullBtn };
   applyTab();
 })();

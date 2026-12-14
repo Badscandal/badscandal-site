@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 14 Dec 2026 · Calendar changes and distributor access
+
+Open Content → Library to add a finished video or choose one already there. Pick a date and review the linked posts before confirming. Drag a waiting video to another day on desktop or use Move on mobile. Keep the previous distributor operator in place until the signed-in catalogue and an authorised handoff have been verified.
+
 ## 14 Dec 2026 · RouteNote recovery
 
 In the scheduled release, open RouteNote and refresh the handoff. Compare the exact reference with the distributor catalogue and pending queue. Stop the operator before recording a verified outcome. A draft remains separate from submission approval. An expired attempt without a reference requires a verified absence. Never infer delivery from a saved submission receipt.

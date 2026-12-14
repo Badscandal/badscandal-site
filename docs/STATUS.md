@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 14 Dec 2026 · Calendar changes and distributor access
+
+Calendar changes keep the phone booking IDs and require an owner preview. Upload controls show the selected local file. The owner can request a RouteNote sign-in check, verify the catalogue, then assign the Mac separately. The upload step follows the handoff receipt. Store approval remains independent.
+
 ## 14 Dec 2026 · RouteNote recovery
 
 The owner can record verified outcomes for interrupted distributor handoffs. The original Mac can read a response from the existing attempt without issuing a new transfer. Mac availability and account readiness are shown separately.

@@ -464,6 +464,13 @@ async function route(req, ctx) {
     return json(result.ok?200:409,result);
   }
   /* 8 Dec 2026 (Accounts › the iPhone farm, netlify/lib/farm.mjs): what the phones do, the schedule, a person's actions */
+  if ((sub === "calendar/plan" || sub === "calendar/apply") && req.method==="POST") {
+    if(!me.owner)return json(403,{error:"Only the owner can reorganise the calendar."});
+    const apply=sub==="calendar/apply";
+    const result=await F.calendar(store(),await readBody(req,8192),now,apply,TITLES);
+    if(result.applied&&result.changes.some(x=>x.kind==="new"))ringLater("caption");
+    return json(!apply||result.applied?200:result.stale?409:400,result);
+  }
   if (sub.startsWith("farm/")) {
     const fs = /^farm\/shot\/([A-Za-z0-9_-]{6,40})$/.exec(sub);
     if (fs && req.method === "GET") {
