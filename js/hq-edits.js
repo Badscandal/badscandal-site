@@ -247,7 +247,7 @@
     if (ws) ws.hidden = on;
     var nav = $("farmNav"); if (nav) nav.hidden = !on;
     if (on) fitMode();
-    if (on) load(); else { stopVideos(); if (window.HQCut) window.HQCut.close(); }
+    if (on) load(); else stopVideos();
     navMark();
   }
   /* 7 Dec 2026 (bot uploads): which groups can't be reviewed yet (no YouTube channel) and which are short for tomorrow */
@@ -372,11 +372,11 @@
     draw();
   }
   /* ---------- Content compass (14 Dec 2026) ----------
-     One row above every Content area and the Calendar: Review · Create · Editor · Library · Calendar · Published ·
+     One row above every Content area and the Calendar: Review · Create · Library · Calendar · Published ·
      Insights, each with its true number from answers already on the page (nothing new is asked for; a number not
      known yet is left out, never shown as 0). Insights opens in place and reads the scores and the farm once. */
-  var CC = [["review", "Review"], ["make", "Create"], ["editor", "Editor"], ["post", "Library"], ["sched", "Calendar"], ["done", "Published"], ["insights", "Insights"]];
-  var CC_TO = { post: 'data-farea="post" data-fpost="ready"', done: 'data-farea="post" data-fpost="done"', editor: "data-cut-open" };
+  var CC = [["review", "Review"], ["make", "Create"], ["post", "Library"], ["sched", "Calendar"], ["done", "Published"], ["insights", "Insights"]];
+  var CC_TO = { post: 'data-farea="post" data-fpost="ready"', done: 'data-farea="post" data-fpost="done"' };
   function ccShown() { return !isAccArea(state.sub) || state.sub === "sched"; }
   function ccCounts() {
     var W = window.HQWorkspace, p = state.posts, t = state.track, ov = state.overview, s = state.scores, c = {};
@@ -396,7 +396,6 @@
     var c = ccCounts(), cur = state.sub === "post" && state.post === "done" ? "done" : state.sub;
     return '<nav class="cc-nav" aria-label="Content">' + CC.map(function (x) {
       var k = x[0];
-      if (k === "editor" && !window.HQCut) return "";
       return '<button type="button" ' + (k === "insights" ? 'data-ccins aria-expanded="' + !!state.ccIns + '"' : CC_TO[k] || 'data-farea="' + k + '"') + (k === cur ? ' aria-current="page"' : "") + "><span>" + x[1] + "</span>" + ccBadge(k, c[k]) + "</button>";
     }).join("") + "</nav>" + (state.ccIns ? '<section class="cc-ins" id="ccIns" aria-label="Insights">' + insightsHtml() + "</section>" : "");
   }
@@ -480,7 +479,7 @@
      refresh and every decision; when its genre has nothing left waiting, Review goes back to All. The genre is the
      server's (netlify/lib/edits.mjs reviewGenre); a card from an older answer is filed here by the same rule. */
   var GENRE_KEY = "bs_hq_review_genre";
-  var GENRE_LIST = [["romance", "Romance"], ["drama", "Drama"], ["femalepower", "Female power (English)"], ["girlpowerbr", "Female power (Brazil)"]];
+  var GENRE_LIST = [["romance", "Romance"], ["drama", "Drama"], ["anime", "Anime Edits"], ["femalepower", "Female power (English)"], ["girlpowerbr", "Female power (Brazil)"]];
   /* 7 Dec 2026 (Farm UI round 2): the chip says the GROUP's name where a genre is one group (Make, Post and the cards call
      it "Bad girl"; the server's genre label "Female power" read as a fourth kind of edit) */
   var CHIP_WORDS = { femalepower: "Female power (English)" };
@@ -490,6 +489,7 @@
     if (known(g)) return g;
     if (known(r.genre)) return r.genre;
     if (r.style === "stock-badgirl" || r.style === "hj-photo") return "femalepower"; /* 11 Dec 2026: Herself Journal is Female power (English) */
+    if (r.style === "anime-flow") return "anime";
     if (r.style === "gp-line") return "girlpowerbr";
     return "other";
   }
@@ -620,7 +620,7 @@
   }
   function cardClass(it) {
     var d = state.decided[it.id];
-    var wide = it.recipe && it.recipe.style === "movie-flow" ? " wide" : "";  /* 6 Dec 2026: a flow edit is 16:9 */
+    var wide = it.recipe && it.recipe.style === "movie-flow" && it.recipe.frame !== "tall" ? " wide" : "";  /* 6 Dec 2026: a flow edit is 16:9 */
     return "edcard" + wide + (d ? " done " + (d.choice === "approve" ? "ok" : "no") : "");
   }
   /* Luke's words, shortened for the card's result line (the whole note is saved) */
@@ -688,8 +688,8 @@
   }
   /* 7 Dec 2026 (Make rework): the tag is the edit's group (Movie edits, Bad girl, Girl Power (BR)), from its style */
   function lineHtml(it) { return styleTag(groupWord(it)) + esc(cardLine(it).head); }
-  var GROUP_WORD = { movie: "Movie edits", stock: "Female power (English)", lines: "Female power (Brazil)" };
-  function groupKeyOfStyle(st) { st = String(st || ""); return st === "stock-badgirl" ? "stock" : st === "gp-line" ? "lines" : st === "hj-photo" ? "stock" /* 11 Dec 2026: her photos & videos are Female power (English) */ : /^movie-/.test(st) ? "movie" : ""; }
+  var GROUP_WORD = { anime: "Anime Edits", movie: "Movie edits", stock: "Female power (English)", lines: "Female power (Brazil)" };
+  function groupKeyOfStyle(st) { st = String(st || ""); return st === "anime-flow" ? "anime" : st === "stock-badgirl" ? "stock" : st === "gp-line" ? "lines" : st === "hj-photo" ? "stock" /* 11 Dec 2026: her photos & videos are Female power (English) */ : /^movie-/.test(st) ? "movie" : ""; }
   function groupWord(it) {
     if (!it) return "";
     if (it.groupLabel) return it.groupLabel;
@@ -732,7 +732,7 @@
      yet, a look not made for the vibe, a song that doesn't fit). Nothing is said in a banner at the top. Every list comes
      from the overview (groups, vibes, looks, editStyles, songMoods, worker.styles); the server checks it all again. */
   var LAST_KEY = "hq.make.last2"; /* 7 Dec 2026: the new shape (hq.make.last, the old one, is left alone) */
-  var GROUPS_DEF = [{ key: "movie", label: "Movie edits", hint: "film scenes cut to the song" }, { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
+  var GROUPS_DEF = [{ key: "movie", label: "Movie edits", hint: "film scenes cut to the song" }, { key: "anime", label: "Anime Edits", hint: "Impact or Pose loop · music only · 9:16" }, { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
     { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" }];
   /* the caption ideas' family per group (netlify/lib/ideas.mjs) and the edit style each group makes when it has one */
   /* 11 Dec 2026 (Luke: "female power and herself journal are mixed same thing … just needs options in make"): "journal" is
@@ -802,9 +802,16 @@
   /* the captions picked for a group (Bad girl, Girl Power (BR)): [{text, own}] */
   function capsOf(group) { var f = IDEA_FAM[group]; if (!f) return []; state.caps = state.caps || {}; return state.caps[f] || (state.caps[f] = []); }
   /* Everything Make shows, worked out from the overview and the picks (mk). Pure apart from reading the captions. */
+  var ANIME_CUTS = [
+    { key: "impact", label: "Impact", hint: "Hold a detail, hit the beat and cut fast. Return to the opening colour.", beats: [4,2,1,1,1,1,2,2,1,1,2,2,1,1,4] },
+    { key: "loop", label: "Pose loop", hint: "Build from a gesture to a close-up. Match poses in a repeating one, one, two rhythm.", beats: [6,4,2,1,1,2,1,1,2,1,1,2,1,1,2,1,1,2,1,1,2] }
+  ];
+  function animeSeconds(song, cut) {
+    return (cut.beats.reduce(function (a,b) { return a+b; }, 0) * (song === "loveyou" ? 0.4918 : 0.48387)).toFixed(1);
+  }
   function makeModel(ov, mk) {
     ov = ov || {}; mk = mk || {};
-    var songs = ov.songs || [], n = clampN(mk.n, ov), model = keyIn(ov.models, mk.model) ? mk.model : "opus5";
+    var songs = ov.songs || [], n = clampN(mk.group === "anime" && mk.n == null ? 1 : mk.n, ov), model = keyIn(ov.models, mk.model) ? mk.model : "opus5";
     /* the group cards: one the Mac can't make, or with no song to make it with, is grey with its reason */
     var bg = esOf(ov, "badgirl"), gp = esOf(ov, "girlpower"), hj = esOf(ov, "journal");
     var bgSongs = songs.filter(function (s) { return bg && (bg.moods || []).some(function (m) { return styleSongMoods(ov, s.slug, "badgirl").indexOf(m) >= 0; }); });
@@ -812,19 +819,35 @@
     var hjSongs = songs.filter(function (s) { return hj && (hj.moods || []).some(function (m) { return styleSongMoods(ov, s.slug, "journal").indexOf(m) >= 0; }); });
     var bgWhy = !bg ? "Not offered" : !canMake(ov, bg.needsWorker) ? "The Mac mini can't make it yet" : !bgSongs.length ? "No song with a Sexy mood is ready" : "";
     var hjWhy = !hj ? "Not offered" : !canMake(ov, hj.needsWorker) ? "The Mac mini can't make it yet" : !hjSongs.length ? "No song with a Sexy mood is ready" : "";
+    var animeSongs = songs.filter(function (s) { return ["touchme","loveyou"].includes(s.slug) && moodsOf(ov,s.slug).length; });
+    var worker = ov.worker || {}, anime = (worker.library || {}).anime;
     var groups = groupsOf(ov).map(function (g) {
       var why = "";
+      if (g.key === "anime") why = !esOf(ov,"anime") || !canMake(ov,"anime") ? "Waiting for Anime Edits on the Mac" :
+        !worker.online || !worker.ae ? "Waiting for the Mac and After Effects" :
+        !anime || !anime.films ? "Add footage to Films/ANIMATIONS/Anime on the Mac" : !animeSongs.length ? "No song has a beat grid yet" : "";
       if (g.key === "movie" && !songs.length) why = "No song is ready yet";
       /* 11 Dec 2026: Female power (English) opens when either source can be made (stock or her photos & videos) */
       if (g.key === "stock") why = bgWhy && hjWhy ? bgWhy : "";
       if (g.key === "lines") why = !gp ? "Not offered" : !canMake(ov, gp.needsWorker) ? "The Mac mini can't make it yet" : "";
       /* 7 Dec 2026 (Make chooser): a group the worker offers that Make has no screen for yet is shown, grey, with why */
-      if (!/^(movie|stock|lines)$/.test(g.key)) why = "Make can't ask for this one yet";
+      if (!/^(movie|anime|stock|lines)$/.test(g.key)) why = "Make can't ask for this one yet";
       return { key: g.key, label: g.label, hint: g.hint || "", ready: Number(g.ready) || 0, low: !!g.low, ok: !why, why: why };
     });
     var grp = groups.filter(function (g) { return g.key === mk.group && g.ok; })[0] || null, group = grp ? grp.key : "";
     var m = { groups: groups, group: group, n: n, model: model, lang: "en", missing: "", summary: "", vibes: [], vibe: "", looks: [], look: "", songs: [], song: "", couple: mk.couple !== false, coupleShown: false, mix: [], title: "", captions: [], photos: [], photo: "" };
     if (!group) { m.missing = "Pick what to make"; return m; }
+    if (group === "anime") {
+      m.songs = animeSongs;
+      var track = animeSongs.find(function (s) { return s.slug === mk.song; }) || animeSongs[0];
+      var cut = ANIME_CUTS.find(function (a) { return a.key === mk.treatment; }) || ANIME_CUTS[0];
+      m.treatment = cut.key;
+      m.song = track.slug; m.title = track.title;
+      m.mood = moodsOf(ov,m.song)[0];
+      m.sources = anime.films;
+      m.summary = [n, "Anime Edits", cut.label, m.title, animeSeconds(m.song,cut) + " s"].join(" · ");
+      return makerChoice(ov, mk, m);
+    }
     if (group === "movie") {
       m.vibes = (ov.vibes || []).slice();
       m.vibe = keyIn(m.vibes, mk.vibe) ? mk.vibe : "";
@@ -895,7 +918,13 @@
     m.codexReady = !!(ov.worker && ov.worker.online && ov.worker.codex && keyIn(ov.models, "codex"));
     if (mk.model === "codex") {
       m.model = "codex";
-      m.makerError = !m.codexReady ? "Codex is offline" : !m.codexStyle ? "Choose Flow or Song only for Codex" : "";
+      if (m.group === "movie") m.looks.forEach(function (l) {
+        var option = lookIn(ov,l.key);
+        if (!option || !["flow","lyric"].includes(option.editStyle)) {
+          l.ok = false; l.why = "Choose Opus or Fable for this look";
+        }
+      });
+      m.makerError = !m.codexReady ? "Codex is offline" : m.look && !m.codexStyle ? "Choose Flow or Song only for Codex" : "";
       if (m.makerError && !m.missing) m.missing = m.makerError;
       m.summary += " · Codex";
     }
@@ -924,8 +953,13 @@
     if (/^hj/.test(name)) return hjPick(ov, mk, name, value); /* 11 Dec 2026: Herself Journal */
     if (name === "fpsrc") { mk.fpSrc = value === "her" ? "her" : "stock"; return mk; } /* 11 Dec 2026: Stock footage | Her photos & videos */
     var before = makeModel(ov, mk);
+    if (name === "group" && value === "anime" && mk.group !== value) mk.n = 1;
     mk[name] = value;
     var m = makeModel(ov, mk);
+    if (name === "model" && value === "codex" && before.look && !before.codexStyle) {
+      mk.look = ""; mk.song = "";
+      mk.note = { sec: "look", text: "Choose Flow or Song only for Codex." };
+    }
     if (name === "vibe" && before.look && !m.look) {
       var gone = m.looks.filter(function (l) { return l.key === before.look; })[0];
       mk.note = { sec: "look", text: (gone ? gone.label + ": " + gone.why.toLowerCase() : "That look doesn't fit") + ". Pick another look." };
@@ -941,12 +975,12 @@
   /* "Same as last time": what was asked last, checked against today's lists (anything that no longer fits is left out) */
   function fromLast(ov, last) {
     last = last || {};
-    var mk = { group: last.group === "journal" ? "stock" : last.group, fpSrc: last.group === "journal" ? "her" : last.fpSrc, vibe: last.vibe, look: last.look, song: last.song, couple: last.couple !== false, n: last.n, model: last.model, lang: last.lang, photo: Array.isArray(last.photo) ? last.photo.slice() : last.photo };
+    var mk = { group: last.group === "journal" ? "stock" : last.group, fpSrc: last.group === "journal" ? "her" : last.fpSrc, treatment: last.treatment, lyricMode: last.lyricMode, vibe: last.vibe, look: last.look, song: last.song, couple: last.couple !== false, n: last.n, model: last.model, lang: last.lang, photo: Array.isArray(last.photo) ? last.photo.slice() : last.photo };
     /* 11 Dec 2026: Herself Journal's picks come back too (what's gone from the Mac's list is left out) */
     var lh = last.hj && typeof last.hj === "object" ? last.hj : null;
     if (lh) { mk.hjKind = lh.kind; mk.hjPick = lh.pick; mk.hjOne = lh.one; mk.hjSet = Array.isArray(lh.set) ? lh.set.slice() : []; mk.hjY = lh.y; mk.hjFont = lh.font; mk.hjColor = lh.color; }
     var m = makeModel(ov, mk);
-    var out = { group: m.group, fpSrc: m.src, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo };
+    var out = { group: m.group, fpSrc: m.src, treatment: m.treatment, lyricMode: mk.lyricMode, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo };
     if (m.hj) { out.hjKind = m.hj.kind; out.hjPick = m.hj.pick; out.hjOne = m.hj.one; out.hjSet = m.hj.set.slice(); out.hjY = m.hj.y; out.hjFont = m.hj.font; out.hjColor = m.hj.color; }
     return out;
   }
@@ -955,6 +989,7 @@
      captions (slot i = edit i; empty ones are left out: the Mac writes those). */
   function makeBody(ov, mk) {
     var m = makeModel(ov, mk);
+    if (m.group === "anime") return { editStyle: "anime", genre: "anime", treatment: m.treatment, song: m.song, mood: m.mood, n: m.n, lang: "en", model: m.model };
     if (m.group === "movie") {
       var b = { vibe: m.vibe, song: m.song, couple: m.couple, n: m.n, lang: m.lang, model: m.model };
       if (m.look === MIX_KEY) b.look = MIX_KEY;
@@ -1004,7 +1039,7 @@
       '<section class="cs-toolbox"' + (state.csToolbox ? "" : " hidden") + '><h3>Mac mini <small>' + badge + (w.online && w.ae ? " · After Effects ready" : "") + '</small></h3>' +
       '<p>Available sources' + (cap.at ? " · checked " + esc(ago(cap.at)) : " · waiting for a scan") + '</p><div class="cs-pool">' + pool + '</div>' +
       '<p>Estimates account for recent use. Choosing a source still needs a shot check.</p>' +
-      '<h3>Worker references</h3>' + (sources ? '<ul>' + sources + "</ul>" : '<p>Tick the reference option when confirming a manual edit to share your editing choices.</p>') +
+      '<h3>Worker references</h3>' + (sources ? '<ul>' + sources + "</ul>" : '<p>No saved examples yet. Review generated edits to guide future choices.</p>') +
       '<p>Workers use the last 20 confirmed examples per category. Review decisions are tracked separately.</p>' +
       '<div class="cs-shortcuts"><button type="button" data-cslearning>Review results</button><button type="button" data-farea="phones">Phone slots</button></div></section>';
   }
@@ -1024,14 +1059,14 @@
   function makerLegend(m) {
     if (!m.vibe) return '<p class="cs-hint">Choose a vibe to unlock the looks that fit it.</p>';
     if (!m.codexReady) return "";
-    return '<p class="cs-hint">The <b>Codex</b> label shows which looks support it. Choose your maker below.</p>';
+    return '<p class="cs-hint">The <b>Codex</b> label shows which looks support it. Choose a generator above.</p>';
   }
   function makeHtml(ov) {
     if (!ov) return '<p class="ednote">Loading…</p>';
     if (ov.error) return "";
     var mk = state.mk || (state.mk = {}), m = makeModel(ov, mk);
     if (m.group === "movie") { mk.song = m.song; mk.look = m.look; } /* the one fitting song picked for you sticks */
-    if (m.group === "stock") mk.song = m.song;
+    if (m.group === "stock" || m.group === "anime") mk.song = m.song;
     /* 7 Dec 2026 (Make chooser). Luke: "the make section should give the options of what to select and when we pick one
        it opens a screen for that and we can go back or continue to make it shouldnt keep showing all the genre options".
        Three screens: the chooser (one card per group, nothing else to pick), a group's own screen (‹ Back, only that
@@ -1040,7 +1075,6 @@
     var h = '<form class="wscard edmake mk-' + scr + '" id="edMake" novalidate>';
     if (scr === "chooser") {
       h += '<h2 class="vh">Make edits</h2>';
-      if (window.HQCut) h += window.HQCut.launch() + creativeBar(ov) + '<div class="cs-divider">Make with a worker</div>';
       var last = readLast();
       if (last && last.summary) h += '<button type="button" class="edlast" data-mklast="1"><span aria-hidden="true">↺</span> Same as last: ' + esc(last.summary) + "</button>";
       /* each card opens its group's screen (a button: it goes somewhere, it isn't a setting); a grey one says why */
@@ -1049,7 +1083,7 @@
         if (g.why) return choiceCard("edstyle mkgroup", "group", g.key, g.label, g.hint, false, g.why, stock, mk.why === "group:" + g.key);
         return '<button type="button" class="edstyle mkgroup" data-mkgo="' + esc(g.key) + '"><b>' + esc(g.label) + "</b>" + (g.hint ? "<small>" + esc(g.hint) + "</small>" : "") + stock + '<span class="mkgo" aria-hidden="true">›</span></button>';
       }).join("") + "</div>", mk);
-      return h + makeStops(ov) + "</form>";
+      return h + creativeBar(ov) + makeStops(ov) + "</form>";
     }
     var head = '<div class="mktop"><button type="button" class="mkback" data-mkback="1"><span aria-hidden="true">‹</span> Back</button></div>' +
       '<h2 class="mkh" tabindex="-1">' + esc(grp ? grp.label : "Make") + "</h2>";
@@ -1062,6 +1096,16 @@
     }
     h += head + (grp && grp.hint ? '<p class="ednote edsmall mkhint">' + esc(grp.hint) + " · " + esc(grp.ready) + " ready" + (grp.low ? ' <i class="edlowpill">low</i>' : "") + "</p>" : "");
     var num = 1;
+    if (m.group && ov.mode === "mac") {
+      var makers = (ov.models || []).filter(function (x) { return x.key !== "codex" || m.codexReady; }).map(function (x) { return [x.key, x.label]; });
+      var learned = (ov.cutReferences || {})[m.hj ? "stock-hers" : m.group];
+      var help = m.makerError || (m.model === "codex" ?
+        (m.group === "movie" ? "Choose Flow or Song only. " : "") + "Codex plans the cut. The Mac renders and checks it before Review." :
+        m.model === "half" ? "Alternates Opus and Fable." : m.group === "movie" && m.codexReady ? "Codex works with Flow and Song only." : "");
+      var offline = !m.codexReady && !m.makerError ? '<p class="ednote edsmall">Codex is offline. Check the Mac sign-in.</p>' : "";
+      h += step("model", num++, "Generator", seg("model", makers, m.model) + offline +
+        (help ? '<p class="ednote edsmall">' + esc(help) + "</p>" : "") + (learned ? '<p class="cs-learn">' + esc(learned.samples) + (learned.samples === 1 ? " saved reference · " : " saved references · ") + esc(learned.secondsPerClip) + " s per clip · " + esc(learned.look) + "</p>" : ""), mk);
+    }
     if (m.group === "movie") {
       h += step("vibe", num++, "Vibe", '<div class="edtiles mkvibes">' + m.vibes.map(function (v) {
         return '<label class="edtile' + (v.key === m.vibe ? " on" : "") + '">' + radio("vibe", v.key, v.key === m.vibe) + "<b>" + esc(v.label) + "</b>" + (v.hint ? "<small>" + esc(v.hint) + "</small>" : "") + "</label>";
@@ -1080,6 +1124,14 @@
         if (!m.look) return '<p class="edsong off" aria-disabled="true"><b>' + esc(s.title) + "</b></p>";
         return '<label class="edsong' + (s.slug === m.song ? " on" : "") + '">' + radio("song", s.slug, s.slug === m.song) + "<b>" + esc(s.title) + "</b></label>";
       }).join("") + "</div>", mk);
+    }
+    if (m.group === "anime") {
+      h += step("treatment", num++, "Cut rhythm", '<div class="edstyles cs-anime">' + ANIME_CUTS.map(function (cut) {
+        var bars = cut.beats.map(function (n) { return '<i class="cs-beat-' + n + '"></i>'; }).join("");
+        return choiceCard("edstyle", "treatment", cut.key, cut.label, cut.hint, m.treatment === cut.key, "",
+          '<span class="cs-bars" aria-hidden="true">' + bars + '</span><small>' + animeSeconds(m.song,cut) + ' s · ' + cut.beats.length + ' shots</small>');
+      }).join("") + '</div><p class="ednote edsmall cs-anime-info">' + esc(m.sources) + (m.sources === 1 ? " anime source" : " anime sources") + " · Full screen · Music only · No captions</p>", mk);
+      h += step("song", num++, "Song", seg("song", m.songs.map(function (s) { return [s.slug,s.title]; }),m.song),mk);
     }
     if (m.group === "stock") {
       /* 11 Dec 2026: first, what the caption goes on */
@@ -1122,14 +1174,6 @@
         h += step("hjpos", num++, "Caption position", hjPosHtml(ov, m), mk);
         h += step("hjfont", num++, "Font", hjFontHtml(ov, m), mk);
         h += step("hjcolor", num++, "Colour", hjColorHtml(ov, m), mk);
-      }
-      if (ov.mode === "mac") {
-        var makers = (ov.models || []).filter(function (x) { return x.key !== "codex" || m.codexReady && m.codexStyle || m.model === "codex"; });
-        var learned = (ov.cutReferences || {})[m.hj ? "stock-hers" : m.group];
-        var help = m.makerError || (m.model === "codex" ? "Codex plans the cut. The Mac builds it and checks it before Review." :
-          "Half and half alternates Opus and Fable." + (!m.codexReady ? " Codex is offline." : !m.codexStyle ? " For Codex, pick Flow or Song only." : ""));
-        h += step("model", num++, "Made by", seg("model", makers.map(function (x) { return [x.key, x.label]; }), m.model) +
-          '<p class="ednote edsmall">' + esc(help) + "</p>" + (learned ? '<p class="cs-learn">' + esc(learned.samples) + (learned.samples === 1 ? " manual reference · " : " manual references · ") + esc(learned.secondsPerClip) + " s per clip · " + esc(learned.look) + "</p>" : ""), mk);
       }
       if (m.group === "movie") h += step("lang", num++, "Language", '<label class="edlang"><span class="vh">Language</span><select name="lang">' + (ov.langs || []).map(function (l) { return '<option value="' + esc(l.key) + '"' + (l.key === m.lang ? " selected" : "") + ">" + esc(l.label) + "</option>"; }).join("") + "</select></label>", mk);
     }
@@ -2185,7 +2229,6 @@
          size and how it was made are behind Details */
       '<p class="edline">' + esc(it.title || songTitle(it.song) || "") + '</p><p class="dmeta">' + (it.hers ? '<span class="fmpill edhers">Her photos &amp; videos</span> ' : "") + "Ready " + esc(ago(it.readyAt)) + "</p>" +
       '<details class="fold eddet"><summary>Details</summary><p class="edsmall">' + (it.line ? esc(it.line) + " · " : "") + esc(it.fileName) + " · " + esc(mb(it.size)) + "</p></details>" +
-      (it.own && !sample() && window.HQCut ? '<button type="button" class="cs-copy" data-cut-open="' + id + '">Edit a copy</button>' : "") +
       '<div class="edfoot" data-pfoot="' + id + '">' + postActs(it) + '</div>' + delHtml(it) + '<p class="ferr" data-perr="' + id + '" hidden></p></article>';
   }
   /* A ready edit: the account group it is for (only groups that handle its style; picked for you when there is one), then
@@ -2369,7 +2412,7 @@
   var HERS_NONE = "Her photos & videos: no niche gets these yet. A niche that posts Female power (English) gets them, unless it is turned off in Accounts.";
   /* 11 Dec 2026 (Luke: "on a video upload it should ask us what category it is for"): a required choice, nothing picked
      first; "· her photos & videos" files it under Female power (English) as hers (posts.mjs OWN_KINDS) */
-  var UP_KINDS_DEF = [{ key: "movie", label: "Movie edits" }, { key: "stock", label: "Female power (English)" }, { key: "stock-hers", label: "Female power (English) · her photos & videos" }, { key: "lines", label: "Female power (Brazil)" }];
+  var UP_KINDS_DEF = [{ key: "movie", label: "Movie edits" }, { key: "anime", label: "Anime Edits" }, { key: "stock", label: "Female power (English)" }, { key: "stock-hers", label: "Female power (English) · her photos & videos" }, { key: "lines", label: "Female power (Brazil)" }];
   function upKinds() { var p = state.posts; return p && Array.isArray(p.uploadKinds) && p.uploadKinds.length ? p.uploadKinds : UP_KINDS_DEF; }
   var UP_GROUP = { "stock-hers": "stock" };
   function uploadHtml() {
@@ -2409,66 +2452,11 @@
       } catch (e) { fin(""); }
     });
   }
-  async function copyFromReady(it, progress, signal) {
-    if (!it || !it.own || !it.size || it.size > UP_MAX || !it.chunk || !it.sha256 || sample()) throw new Error("Open an uploaded video from Ready.");
-    var parts = [], type;
-    for (var start = 0; start < it.size; start += it.chunk) {
-      var end = Math.min(start+it.chunk,it.size)-1;
-      progress("Reading from Ready · " + Math.floor(100*start/it.size) + "%");
-      var r = await fetch(api("posts/" + encodeURIComponent(it.id) + "/preview"), {
-        credentials:"same-origin", signal:signal, headers:{Range:"bytes=" + start + "-" + end}
-      });
-      if (r.status !== 206 || r.headers.get("Content-Range") !== "bytes " + start + "-" + end + "/" + it.size) throw new Error("This video is no longer available in Ready.");
-      type = r.headers.get("Content-Type");
-      parts.push(await r.blob());
-    }
-    var file = new File(parts, (it.title || "Ready copy") + (type === "video/quicktime" ? ".mov" : ".mp4"), {type:type});
-    if (file.size !== it.size || await sha256(await file.arrayBuffer()) !== it.sha256) throw new Error("The copy did not match the original. Try again.");
-    return file;
-  }
-  async function openCut(id) {
-    if (!window.HQCut || !inFarm()) return;
-    var source = id && postItem(id);
-    if (id && (!source || !source.own)) return;
-    if (!sample() && window.HQ && window.HQ.getJSON) {
-      var r = await window.HQ.getJSON("/api/admin/session").catch(function () { return null; });
-      if (!inFarm()) return;
-      if (!r || r.s !== 200 || !r.j || !r.j.me) {
-        var launch = document.querySelector(".cs-launch[data-cut-open]") || $("ccNav") || document.querySelector("[data-cut-open]");
-        if (launch) launch.insertAdjacentHTML("afterend",'<p class="edwarn" role="alert">Couldn’t open the editor. Check your HQ login and connection.</p>');
-        return;
-      }
-      window.HQ.me = r.j.me;
-    }
-    stopVideos();
-    window.HQCut.open({
-      source: source ? function (progress, signal) { return copyFromReady(source,progress,signal); } : null,
-      title: source ? (source.title || "Ready") + " · Copy" : "",
-      sample: sample(), user: (me() || {}).name || (sample() ? "Sample" : ""),
-      kinds: upKinds(), songs: (state.overview || {}).songs || [],
-      ready: function () { setArea("post", "ready"); },
-      upload: async function (file, metadata, progress) {
-        if (state.up && state.up.busy) throw new Error("Wait for the Library upload to finish.");
-        var upload = { ...metadata, file: file, progress: progress };
-        if (!await sendUpload(upload)) throw new Error(upload.err || "Couldn't upload.");
-        if (upload.receipt && upload.receipt.referenceSaved) {
-          asking["overview"] = null;
-          once("overview").then(function (res) {
-            if (res && res.s === 200 && res.j && state.overview) {
-              state.overview.cutReferences = res.j.cutReferences || {};
-              if (state.sub === "make") redrawMake();
-            }
-          }).catch(function () {});
-        }
-        return upload.receipt;
-      }
-    });
-  }
-  function sendUpload(cut) {
-    var u = cut || state.up, file = cut ? cut.file : state.upFile;
-    var say = cut ? cut.progress : upSay;
+  function sendUpload() {
+    var u = state.up, file = state.upFile;
+    var say = upSay;
     if (!u || u.busy) return Promise.resolve(false);
-    var fail = function (t) { u.busy = false; u.err = t; u.text = ""; u.pc = null; if (!cut) upRedraw(); return false; };
+    var fail = function (t) { u.busy = false; u.err = t; u.text = ""; u.pc = null; upRedraw(); return false; };
     if (!file) return Promise.resolve(fail("Choose the video first."));
     if (!/^video\/(mp4|quicktime)$/.test(file.type || "") && !/\.(mp4|mov|m4v)$/i.test(file.name || "")) return Promise.resolve(fail("That isn't a video HQ can take: MP4 or MOV."));
     if (file.size > UP_MAX) return Promise.resolve(fail("That video is too big: up to 200 MB."));
@@ -2496,12 +2484,11 @@
           return next().then(function () {
             say("Checking it…", 100);
             var confirmation = { name: name };
-            if (cut || res.j.revision) confirmation.revision = res.j.revision || 0;
-            if (cut && cut.reference) confirmation.reference = cut.reference;
+            if (res.j.revision) confirmation.revision = res.j.revision || 0;
             return post("posts/upload/commit", confirmation).then(function (r2) {
               if (!(r2 && r2.s === 200 && r2.j && r2.j.ok)) throw new Error((r2 && r2.j && r2.j.error) || "Couldn't finish the upload.");
               var kindName = (upKinds().filter(function (x) { return x.key === u.kind; })[0] || {}).label || "";
-              state.bank = UP_GROUP[u.kind] || u.kind; if (cut) cut.receipt = r2.j; else { state.up = null; state.upFile = null; } state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + (cut ? ". No posts scheduled." : ": tick its accounts and Schedule.");
+              state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; state.upFile = null; state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + ". Select accounts and choose Schedule.";
               asking["posts"] = null; loadPosts(); upRedraw();
               return true;
             });
@@ -5560,7 +5547,7 @@
     var r = (it && it.recipe) || {}, hook = r.hook && r.hook.text ? String(r.hook.text).replace(/^[“"]+|[”"]+$/g, "") : "";
     var group = it.group || groupKeyOfStyle(r.style) || groupKeyOfStyle(it.style) || "";
     var url = where === "post" ? api("posts/" + encodeURIComponent(it.id) + "/preview") : it.preview && it.preview.id ? "/api/edits/preview/" + it.preview.id : "";
-    return { id: it.id, where: where, url: url, poster: posterOf(it), group: group, wide: (r.style || it.style) === "movie-flow",
+    return { id: it.id, where: where, url: url, poster: posterOf(it), group: group, wide: (r.style || it.style) === "movie-flow" && r.frame !== "tall",
       caption: String(r.post || it.post || hook || it.line || (r.song ? songTitle(r.song) : "") || "").replace(/\s+/g, " ").trim(),
       line: where === "post" ? String(it.title || songTitle(it.song) || "") : cardLine(it).head };
   }
@@ -5860,7 +5847,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-cut-open],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-gocancel],[data-gokeep],[data-gothen],[data-pdel],[data-pdelyes],[data-pdelno],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
       "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx]");
     if (!t) return;
@@ -5878,7 +5865,6 @@
       t.parentElement.nextElementSibling.hidden = !state.csToolbox; return;
     }
     if (t.hasAttribute("data-cslearning")) { setArea("review","","fmLearn"); return; }
-    if (t.hasAttribute("data-cut-open")) { openCut(t.getAttribute("data-cut-open")); return; }
     /* an old tab name inside a card ("Set up", "Make a style first"): its new place */
     if (t.hasAttribute("data-esub")) { setArea(t.getAttribute("data-esub")); return; }
     if (t.hasAttribute("data-etap")) { toggleSound(t.getAttribute("data-etap")); return; }
@@ -6006,7 +5992,7 @@
      id from an old answer is ignored: Make starts at "What are you making?") */
   function makeMore(id) {
     var mk = state.mk || (state.mk = {});
-    if (/^(movie|stock|lines)$/.test(id || "")) { if (state.overview) pick(state.overview, mk, "group", id); else mk.group = id; }
+    if (/^(movie|anime|stock|lines)$/.test(id || "")) { if (state.overview) pick(state.overview, mk, "group", id); else mk.group = id; }
     state.mkMsg = null; state.mkDone = null;
     setArea("make");
   }
@@ -6105,7 +6091,7 @@
     var mk = state.mk || (state.mk = {});
     if (t.name === "couple") pick(state.overview, mk, "couple", t.checked);
     else if (t.name === "lang") mk.lang = t.value;
-    else if (/^(group|vibe|look|lyricMode|song|model|photo|photomode|photoset|fpsrc|hjkind|hjpick|hjone|hjset|hjy|hjfont|hjcolor)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
+    else if (/^(group|vibe|look|treatment|lyricMode|song|model|photo|photomode|photoset|fpsrc|hjkind|hjpick|hjone|hjset|hjy|hjfont|hjcolor)$/.test(t.name)) { choose(state.overview, mk, t.name, t.value); tap(); }
     else return;
     state.mkMsg = null;
     redrawMake();
@@ -6157,7 +6143,7 @@
         var made = Array.isArray(res.j.jobs) && res.j.jobs.length ? res.j.jobs : [res.j.job];
         state.mkMsg = { ok: "Asked for " + body.n + (body.n === 1 ? " edit" : " edits") + (made.length > 1 ? " in " + made.length + " jobs" : "") + ". " + res.j.job.words + ". " + (made.length > 1 ? "They're" : "It's") + " at the top of Jobs below." };
         state.mkDone = { group: m.group }; /* 7 Dec 2026 (Make chooser): the confirmation screen */
-        try { localStorage.setItem(LAST_KEY, JSON.stringify({ group: m.group, fpSrc: m.src, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo, hj: m.hj ? { kind: m.hj.kind, pick: m.hj.pick, one: m.hj.one, set: m.hj.set, y: m.hj.y, font: m.hj.font, color: m.hj.color } : undefined, summary: m.summary })); } catch (e) {}
+        try { localStorage.setItem(LAST_KEY, JSON.stringify({ group: m.group, fpSrc: m.src, treatment: m.treatment, lyricMode: mk.lyricMode, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo, hj: m.hj ? { kind: m.hj.kind, pick: m.hj.pick, one: m.hj.one, set: m.hj.set, y: m.hj.y, font: m.hj.font, color: m.hj.color } : undefined, summary: m.summary })); } catch (e) {}
         /* the captions were used: the next Make starts from fresh ideas */
         if (IDEA_FAM[m.capGroup]) { state.caps[IDEA_FAM[m.capGroup]] = capsOf(m.capGroup).slice(m.n); }
         if (state.overview && state.overview.jobs) made.slice().reverse().forEach(function (j) { state.overview.jobs.unshift(j); });

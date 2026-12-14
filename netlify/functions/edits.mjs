@@ -693,7 +693,14 @@ async function route(req, ctx) {
     /* 3 Dec 2026 (Make overhaul): Song only waits until the Mac's poll says it can make it (worker/beat.json styles) */
     const beat = await store().get(E.BEAT, { type: "json" }).catch(() => null);
     /* 7 Dec 2026: + the Girl Power photos the Mac listed (a job's photo must be one of them, "base" or "mix") */
-    const { jobs } = E.validateJobs(body, songs, { codex: mode === "mac" && E.workerView(beat,null,now)?.codex === true, workerStyles: beat && Array.isArray(beat.styles) ? beat.styles : [], gpPhotos: beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos : [], hjMedia: beat && Array.isArray(beat.hjMedia) ? beat.hjMedia : [] });
+    const activeMac = mode === "mac" ? E.workerView(beat, null, now) : null;
+    const { jobs } = E.validateJobs(body, songs, {
+      animeSources: activeMac?.online && activeMac.ae ? activeMac.library.anime?.films : 0,
+      codex: activeMac?.codex === true,
+      workerStyles: Array.isArray(beat?.styles) ? beat.styles : [],
+      gpPhotos: Array.isArray(beat?.gpPhotos) ? beat.gpPhotos : [],
+      hjMedia: Array.isArray(beat?.hjMedia) ? beat.hjMedia : [],
+    });
     const made = [];
     for (const job of jobs) {
       if (preset) job.presetId = preset.id;

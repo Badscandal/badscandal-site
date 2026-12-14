@@ -242,7 +242,7 @@ test("Upload a video: the form in Ready, what it refuses, and the upload itself 
   assert.match(form, /<input type="file" data-upfile="1" accept="video\/mp4,video\/quicktime,\.mp4,\.mov,\.m4v">/);
   /* 11 Dec 2026 (upload category; intended change): "What is it?" is required with nothing picked first ("Choose a
      category"), and Female power (English) · her photos & videos is a fourth choice */
-  assert.match(form, /What is it\? <small class="dmeta">required<\/small><select data-up="kind" required aria-required="true"><option value="">Choose a category<\/option><option value="movie">Movie edits<\/option><option value="stock" selected>Female power \(English\)<\/option><option value="stock-hers">Female power \(English\) · her photos &amp; videos<\/option><option value="lines">Female power \(Brazil\)<\/option>/);
+  assert.match(form, /What is it\? <small class="dmeta">required<\/small><select data-up="kind" required aria-required="true"><option value="">Choose a category<\/option><option value="movie">Movie edits<\/option><option value="anime">Anime Edits<\/option><option value="stock" selected>Female power \(English\)<\/option><option value="stock-hers">Female power \(English\) · her photos &amp; videos<\/option><option value="lines">Female power \(Brazil\)<\/option>/);
   assert.match(form, /data-up="title" maxlength="80" value="A made-up &lt;clip&gt;"/);
   assert.match(form, /<option value="">No song<\/option><option value="touchme" selected>Touch Me<\/option>/);
   assert.match(form, /It goes straight to Ready: nobody reviews it\./);
@@ -271,7 +271,7 @@ test("Upload a video: the form in Ready, what it refuses, and the upload itself 
   assert.deepEqual([pieces[0].o.method, pieces[0].o.headers["x-chunk-sha256"], pieces[1].o.headers["x-chunk-sha256"]], ["POST", await hex(bytes.slice(2, 4)), await hex(bytes.slice(4, 5))]);
   assert.deepEqual(up.sent[1], { url: "/api/edits/posts/upload/commit", body: { name: "upmadeup0001" } });
   assert.deepEqual([up.st.up, up.st.upFile, up.st.bank], [null, null, "movie"]);
-  assert.equal(up.st.upOk, "✓ Uploaded. It is in Ready under Movie edits: tick its accounts and Schedule.");
+  assert.equal(up.st.upOk, "✓ Uploaded. It is in Ready under Movie edits. Select accounts and choose Schedule.");
   /* a refusal says the server's sentence and keeps the form */
   const no = edits({ mode: "content", answer: () => ({ s: 409, j: { error: "That video is already in the Library.", code: "exists" } }) });
   no.st.posts = POSTS(); no.st.up = { kind: "movie" }; no.st.upFile = { name: "a.mp4", type: "video/mp4", size: 5, arrayBuffer: async () => bytes.buffer };

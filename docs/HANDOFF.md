@@ -1,5 +1,17 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 14 Dec 2026 · Generated edits and Library uploads
+
+In Create, choose a category and generator. Check both Anime Edits treatments in sample mode and open Studio tools below the categories. For a finished file, open Library → Ready → Upload a video, select the accounts and choose Schedule. No existing files, local projects or saved examples are deleted. Earlier notes about local timeline controls describe a retired feature.
+
+## 14 Dec 2026 · Anime Edits and editor choice
+
+In Content → Make, choose a category, then an editor. The Mac reports its current capabilities. Codex plans Anime Edits, Flow, Song only and the two Female power categories. Movie dialogue and mixed looks still use the other editors. A saved Codex request stays blocked if the editor goes offline.
+
+Anime Edits uses a separate footage pool. The add-footage folder is `Films/ANIMATIONS/Anime` on the Mac. Impact fits 15 shots to 26 beats. Pose loop fits 21 shots to 36 beats. Both use a vertical frame and the selected song alone. Confirmed manual projects contribute timing summaries only to their own category.
+
+To check the release, open Make in sample mode and change the editor, treatment and song. The shot count and duration should update. A live job also needs the updated worker, available footage and After Effects. Approval requires a verified channel for the category. No account is assigned by this change.
+
 ## 14 Dec 2026 · Editor and Studio recovery
 
 A later confirmed public Mac receipt can clear a prior technical routing warning on its channel. The failed booking remains in the audit history. For a held private draft, keep the transfer locked. The original Mac may request one short approval window to finish the exact video after an owner decision, an identity check and a fresh duplicate search. Record a receipt only after public visibility is confirmed.

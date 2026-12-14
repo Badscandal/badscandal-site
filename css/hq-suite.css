@@ -1,11 +1,11 @@
 /* Calendar, device planning and creative workspace. */
-.cs-calendar,.cs-fleet,.cs-slots,.cs-launch {
+.cs-calendar,.cs-fleet,.cs-slots {
   --cs-ink:#f4f6fb;--cs-dim:#a6aab6;--cs-stroke:#ffffff1a;--cs-mint:#8bebd2;
   color:var(--cs-ink);font-variant-numeric:tabular-nums;min-width:0;
 }
 .cs-calendar {background:#111318ed;border:1px solid var(--cs-stroke);border-radius:24px;padding:clamp(12px,2.1vw,28px);container-type:inline-size}
 .cs-calendar button,.cs-calendar summary {cursor:pointer}
-.cs-calendar :is(button,summary):focus-visible,.cs-launch:focus-visible {outline:2px solid #93d4ff;outline-offset:2px}
+.cs-calendar :is(button,summary):focus-visible {outline:2px solid #93d4ff;outline-offset:2px}
 .cs-tools,.cs-head,.cs-info,.cs-nav,.cs-channels,.cs-slots,.cs-notes,.cs-options:not([hidden]) {display:flex;align-items:center;gap:8px}
 .cs-tools,.cs-head {justify-content:space-between}
 .cs-calendar .fmview {margin:0;gap:3px;background:#05060988;border:1px solid var(--cs-stroke);padding:4px;border-radius:13px;flex-wrap:nowrap}
@@ -112,185 +112,6 @@
 
 .cs-calendar .fmview button {flex:0 0 auto;white-space:nowrap}
 .cs-calendar .fmview {width:fit-content}
-/* Make and editor */
-.cs-launch {display:flex;align-items:center;justify-content:space-between;text-align:left;background:radial-gradient(ellipse at 86% 100%,#394166a6,transparent 58%),linear-gradient(112deg,#18312e,#151d24 58%,#242437);border:1px solid #99fae23a;border-radius:20px;cursor:pointer;width:100%;padding:clamp(17px,2vw,27px);font:inherit;position:relative;overflow:hidden}
-.cs-launch>span {position:relative;display:grid;justify-items:start;gap:6px;z-index:1}
-.cs-launch small,.cs-launch b,.cs-divider {display:flex;align-items:center;gap:8px}
-.cs-launch small,.cs-divider {font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:650;color:var(--cs-mint)}
-.cs-launch b {background:var(--cs-mint);color:#082720;border-radius:10px;padding:10px 14px;font-size:14px;margin-top:12px}
-.cs-launch strong {font-size:clamp(22px,2.1vw,36px);letter-spacing:-.05em;line-height:1.12}
-.cs-launch span span {font-size:13px;color:#c5d2d3}
-.cs-launch .cs-art {width:39%;max-width:290px;transform:rotate(-6deg);transition:transform .25s ease}
-.cs-launch:hover .cs-art {transform:rotate(-2deg) scale(1.05)}
-.cs-divider {color:#b4b6c0;margin:20px 0 2px}
-.cs-divider::after {content:"";height:1px;background:#ffffff1a;flex:1}
-.cs-launch span svg,.cut svg {width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
-body:has(.cut[open]) {overflow:hidden}
-dialog.cut {
-  --line:#ffffff16;--muted:#a9abb8;--accent:#8debd0;--accent-ink:#0c221e;--raised:#ffffff0b;
-  position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;box-sizing:border-box;
-  background:#101115;color:#f5f6fb;overflow:hidden;margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  font:14px/1.35 var(--sans,system-ui),sans-serif;font-variant-numeric:tabular-nums;letter-spacing:normal;color-scheme:dark;
-  border:none;isolation:isolate;text-align:left
-}
-.cut[open] {display:grid;grid-template-rows:62px minmax(0,1fr) clamp(210px,28vh,295px)}
-.cut * {box-sizing:border-box;min-width:0}
-.cut [hidden] {display:none!important}
-.cut :is(h2,h3,b,p,small,label,span,a) {letter-spacing:normal;text-transform:none;font-family:inherit;margin:0}
-.cut button,.cut .cut-download {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;min-width:36px;line-height:1;color:#e5e6ee;background:transparent;border:1px solid transparent;border-radius:9px;font:inherit;font-weight:560;font-size:13px;letter-spacing:normal;padding:6px 9px;white-space:nowrap;cursor:pointer;text-decoration:none}
-.cut button:disabled {opacity:.34;cursor:default}
-.cut :is(button,input,select,textarea,a):focus-visible {outline:2px solid #8cc2ff;outline-offset:-1px}
-.cut button[aria-pressed=true],.cut button:hover:enabled {background:#ffffff12;color:white}
-.cut button.cut-primary,.cut button.cut-primary:hover:enabled {background:var(--accent);color:var(--accent-ink);padding:8px 16px;font-weight:650}
-.cut button.cut-primary:hover:enabled {filter:brightness(1.07)}
-.cut :is(header,.cut-heading,.cut-brand,.cut-monitor,.cut-monitor label,.cut-transport,.cut-actions,.cut-tabs,.cut-foot,.cut-actions label) {display:flex;align-items:center;gap:8px}
-.cut header {border-bottom:1px solid var(--line);padding:0 18px;gap:8px}
-.cut header .cut-brand {border-left:1px solid var(--line);padding:0 14px;color:#f1f3fc;font-size:16px}
-.cut-brand svg {color:var(--accent)}
-.cut header [data-do=save],.cut [data-do=add],.cut [data-do=open],.cut [data-do=sound],.cut .cut-download {background:var(--raised);border-color:var(--line)}
-.cut input,.cut textarea,.cut select {display:block;border:1px solid var(--line);background:#23242b;color:#fafafa;font:inherit;font-size:13px;padding:8px 10px;width:100%;height:auto;min-height:36px;border-radius:8px;letter-spacing:normal;margin:0;box-shadow:none}
-.cut input#cut-title {text-overflow:ellipsis;font-size:15px;max-width:min(32vw,420px);background:transparent;border-color:transparent;margin-right:auto;font-weight:600}
-.cut input#cut-title:is(:hover,:focus) {background:var(--raised);border-color:var(--line)}
-.cut input[type=range] {appearance:auto;accent-color:var(--accent);padding:0;margin:0;border:none;min-height:18px;height:18px;cursor:pointer;background:transparent}
-.cut input[type=color] {padding:2px}
-.cut label,.cut small,.cut p {color:var(--muted);font-size:12px;line-height:1.5;font-weight:480}
-.cut label {display:grid;gap:5px}
-.cut textarea {resize:vertical;min-height:74px}
-.cut main {display:grid;grid-template-columns:clamp(206px,20vw,310px) minmax(0,1fr) clamp(262px,23vw,370px);position:relative;width:auto;height:auto;margin:0;padding:0;max-width:none}
-.cut aside {position:static;display:flex;flex-direction:column;gap:16px;background:#15161b;max-width:none;min-height:0;overflow:auto;scrollbar-width:thin;padding:16px}
-.cut-bin {border-right:1px solid var(--line)}
-.cut-heading,.cut-foot,.cut-actions {justify-content:space-between}
-.cut-assets {display:grid;gap:6px}
-.cut .cut-assets button {text-align:left;justify-content:start;padding:6px;gap:9px}
-.cut-assets img {width:40px;height:46px;object-fit:cover;border-radius:6px}
-.cut-assets span {flex:1;overflow:hidden;text-overflow:ellipsis}
-.cut-assets small {display:block;margin-top:3px}
-.cut-drafts {margin-top:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.cut-drafts button {font-size:12px}
-.cut-preview {display:grid;grid-template-rows:46px minmax(0,1fr) 50px;min-height:0;background:radial-gradient(ellipse at center,#1d202c,#090a0d 78%);margin:0;padding:0}
-.cut .cut-monitor {padding:0 16px;justify-content:space-between}
-.cut-monitor select {padding:5px 8px;min-height:30px}
-.cut-stage {display:grid;place-items:center;min-height:0;position:relative;container-type:size}
-.cut-screen {position:relative;height:min(100cqh,100cqw / var(--ratio));box-shadow:0 12px 34px #0006;isolation:isolate}
-.cut-screen canvas {display:block;width:100%;height:100%;max-width:none;background:black}
-.cut-screen i {position:absolute;inset:10% 16% 22% 8%;border:1px dashed #fff9;box-shadow:0 0 0 100vmax #0002;clip-path:inset(-50%)}
-.cut-drop {display:grid;gap:10px;justify-items:center;align-content:center;position:absolute;inset:6% 9%;border:1.5px dashed #ffffff30;border-radius:20px;padding:12px;text-align:center;background:#ffffff02}
-.cut-drop>svg {width:42px;height:42px;stroke-width:1.1;color:var(--accent)}
-.cut h2 {font-size:22px;font-weight:620;letter-spacing:-.04em}
-.cut .cut-transport {justify-content:center}
-.cut-transport [data-do=play] {border-radius:50%;background:#e8eaf4;color:#101115}
-.cut-clock {font-variant-numeric:tabular-nums;font-size:13px;color:#c6c8d3;margin-left:8px}
-.cut-inspect {border-left:1px solid var(--line)}
-.cut .cut-tabs {gap:3px;position:sticky;top:-16px;background:#15161b;z-index:1;padding:6px 0;border-bottom:1px solid var(--line)}
-.cut-tabs button {flex:1;gap:4px;padding:6px;font-size:12px}
-.cut-tabs button[aria-pressed=true] {color:var(--accent);background:#8bebd213}
-.cut-tabs svg {width:15px}
-.cut-params,.cut-panel,.cut-approval>div {display:grid;gap:14px}
-.cut-params h3 {font-size:14px}
-.cut-params p {overflow-wrap:anywhere}
-.cut-two {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.cut-range {grid-template-columns:1fr auto}
-.cut-range output {color:white}
-.cut-range input {grid-column:span 2}
-.cut-timeline {display:grid;grid-template-rows:52px minmax(0,1fr) 33px;border-top:1px solid var(--line);background:#13141a;padding:0 20px}
-.cut-actions {gap:4px}
-.cut-actions button {flex-shrink:0}
-.cut-actions label {margin-left:auto}
-.cut-actions input {width:115px}
-.cut .cut-actions [data-do=library] {display:none}
-.cut-scroll {overflow:auto;scrollbar-width:thin;scroll-behavior:auto;overflow-anchor:none}
-.cut-tracks {position:relative;display:grid;grid-template-rows:25px minmax(38px,1fr) 35%;height:100%;gap:5px;user-select:none;overflow:hidden}
-.cut-ruler {position:relative;cursor:ew-resize;touch-action:none;background:repeating-linear-gradient(90deg,#ffffff32 0 1px,transparent 1px 14px) 0 100%/100% 5px no-repeat}
-.cut-ruler small {position:absolute;white-space:nowrap;font-size:11px;pointer-events:none}
-.cut-strip,.cut-audio {display:flex;align-items:stretch;position:relative;border-radius:8px;background:#ffffff04}
-.cut-strip>small {margin:auto}
-/* Timeline geometry must never inherit the toolbar's minimum tap width. */
-.cut .cut-strip button {position:absolute;top:0;height:100%;min-width:0;min-height:0;align-items:flex-end;justify-content:flex-start;border-radius:4px;overflow:hidden;border:0;padding:0;cursor:grab}
-.cut .cut-strip button::after {position:absolute;content:"";inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px #101115}
-.cut .cut-strip button[aria-pressed=true]::after {box-shadow:inset 0 0 0 2px var(--accent)}
-.cut .cut-strip button:focus-visible::after {box-shadow:inset 0 0 0 2px #8cc2ff}
-.cut .cut-audio button[data-do=music] {min-width:0;padding-inline:0}
-.cut .cut-audio span {margin-inline:6px;overflow:hidden;text-overflow:ellipsis}
-.cut-strip span,.cut-strip b,.cut-audio span {font-size:12px;color:white;letter-spacing:0;text-shadow:0 1px 3px #000;pointer-events:none}
-.cut-strip b {position:absolute;right:5px;top:3px}
-.cut-audio button {width:100%;border:1px dashed #ffffff1a}
-.cut-audio button[data-do=music] {background:#544391;position:absolute;justify-content:flex-start;border:0;height:100%;overflow:hidden}
-.cut-wave {position:absolute;inset:0;height:100%;width:100%}
-.cut-audio span {position:relative;background:#302957b8;border-radius:5px;padding:3px}
-.cut-needle {position:absolute;inset:0 auto 0 0;width:2px;background:#fff;pointer-events:none;box-shadow:0 0 6px #0008}
-.cut-needle::before {content:"";position:absolute;left:-5px;width:12px;height:13px;background:white;clip-path:polygon(0 0,100% 0,100% 65%,50% 100%,0 65%)}
-.cut-foot span {color:var(--accent);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cut-foot small {white-space:nowrap}
-.cut-review {position:absolute;inset:0;background:#030408c9;display:grid;place-items:center;z-index:3;overflow:auto;backdrop-filter:blur(12px);padding:16px}
-.cut-panel {width:min(440px,100%);background:#1b1c22;box-shadow:0 18px 100px #0009;border:1px solid var(--line);padding:24px;border-radius:20px;gap:16px}
-.cut-panel progress {width:100%;accent-color:var(--accent)}
-.cut-panel p {font-size:14px;overflow-wrap:anywhere}
-.cut-panel:has(video) {width:min(780px,100%)}
-.cut-approval {display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:center}
-.cut-approval video {display:block;width:100%;max-height:70vh;background:#000;border-radius:12px}
-.cut-approval .cut-check {display:flex;align-items:center;gap:10px;color:#e8e8f4;font-size:13px}
-.cut-check input[type=checkbox] {width:18px;height:18px;min-height:0;flex-shrink:0;accent-color:var(--accent)}
-.cut-panel .cut-warn,.cut-approval [role=status] {color:#ffcb8f}
-@media(max-width:940px) {
-  .cut main {grid-template-columns:1fr 272px}
-  .cut .cut-bin {display:none}
-  .cut.with-bin .cut-bin {display:flex;position:absolute;inset:0 auto 0 0;width:min(330px,90%);z-index:2;box-shadow:10px 0 45px #0006}
-  .cut .cut-actions [data-do=library] {display:inline-flex}
-  .cut header .cut-brand {display:none}
-}
-@media(max-width:700px) {
-  .cs-launch .cs-art {position:absolute;width:37%;right:-6%;bottom:18px}
-  .cs-launch {border-radius:15px}
-  .cut[open] {grid-template-rows:52px minmax(0,1fr) clamp(166px,24dvh,210px)}
-  .cut header,.cut .cut-actions {padding:0 6px;gap:0}
-  .cut header button,.cut .cut-actions button {padding:5px 6px}
-  .cut header [data-do=save] span,.cut header [data-do=export] svg,.cut-foot small,.cut .cut-actions label,.cut-drop small {display:none}
-  .cut header button.cut-primary {padding:7px 10px;margin-left:4px}
-  .cut input#cut-title {font-size:14px;max-width:none;padding:4px}
-  .cut main {grid-template-columns:100%;grid-template-rows:minmax(0,1fr) min(24dvh,210px)}
-  .cut main:has(.cut-drop:not([hidden])) {grid-template-rows:1fr}
-  .cut main:has(.cut-drop:not([hidden])) .cut-inspect {display:none}
-  .cut-preview {grid-template-rows:39px minmax(0,1fr) 40px}
-  .cut .cut-monitor {padding:0 10px}
-  .cut aside {padding:0 12px 10px;gap:6px}
-  .cut .cut-tabs {top:0;padding:3px 0}
-  .cut .cut-inspect {border-top:1px solid var(--line);border-left:none}
-  .cut-params {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
-  .cut-params :is(.cut-heading,.cut-two,textarea,p),.cut-params label:has(textarea) {grid-column:span 2}
-  .cut-timeline {padding:0 8px;grid-template-rows:44px minmax(0,1fr) 26px}
-  .cut-actions {overflow-x:auto;scrollbar-width:none}
-  .cut-approval {grid-template-columns:100%;gap:12px}
-  .cut-panel {padding:16px}
-  .cut-approval video {max-height:32dvh}
-  .cut-panel .cut-approval>div {gap:8px}
-  .cut-review {padding:8px}
-  .cut-drop {inset:5%}
-}
-@media(max-height:570px) {
-  .cut[open] {grid-template-rows:44px minmax(0,1fr) 139px}
-  .cut-timeline {grid-template-rows:40px minmax(0,1fr) 19px}
-  .cut-tracks {grid-template-rows:18px 1fr 35%;gap:2px}
-  .cut-preview {grid-template-rows:36px 1fr 36px}
-  .cut-drop {inset:0;gap:4px}
-  .cut-drop :is(small,p,svg) {display:none}
-  .cut main {grid-template-columns:1fr 260px;grid-template-rows:100%}
-}
-@media(prefers-reduced-motion:reduce) {.cs-launch .cs-art {transition:none}}
-
-.cut header button {flex-shrink:0}
-.cut .cut-screen {overflow:hidden}
-.cut .cut-screen i {clip-path:none}
-.cut .cut-ruler {overflow:hidden}
-@media(max-width:700px) {
-  .cut .cut-actions button[data-do=add] span,.cut .cut-actions [data-do=library] span {display:none}
-  .cut .cut-actions [data-do=library] {margin-left:auto}
-  .cut header input#cut-title {min-width:0;flex:1}
-  .cut .cut-actions button {min-width:34px}
-  .cut .cut-params :is(input:not([type=range]),select,textarea) {font-size:16px}
-}
-
-.cs-copy {display:block;width:100%;margin:8px 0;padding:10px;border-radius:12px;border:1px solid #8cebcf42;background:#8cebcf0e;color:#a8ffe6;font:600 14px var(--sans);cursor:pointer}
-.cs-copy:hover {background:#8cebcf22}
 .cs-learn {border-left:2px solid #8cebcf;background:#8cebcf0a;padding:10px 12px;color:#c0eddf;font-size:13px;border-radius:0 10px 10px 0}
 
 /* Connect the two workspaces and keep date density consistent. */
@@ -323,8 +144,6 @@ dialog.cut {
 .cs-pool>div {display:grid;gap:4px;justify-items:center;background:#ffffff08;padding:10px 2px;border-radius:10px}
 .cs-pool b {color:#8cebcf;font-size:20px}
 .cs-pool small {font-size:12px;color:#c0c5d1}
-#edMake .cs-divider {margin:20px 0 0}
-#edMake .cs-divider~[data-mksec=group] legend {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 #edMake .mkgroups button.mkgroup[data-mkgo] {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto 12px;gap:4px 12px;padding:16px;color:#f5f7fb;border:1px solid #ffffff14;border-radius:16px}
 #edMake .mkgroups button.mkgroup[data-mkgo]:hover {border-color:#ffffff30;background:#ffffff0e}
 #edMake .mkgroups .mkgroup b {font-size:16px;letter-spacing:-.015em}
@@ -349,53 +168,6 @@ dialog.cut {
   #edMake .mkgroups button.mkgroup .edready {display:flex;align-items:center;grid-column:1;grid-row:3}
   #edMake .mkgroups button.mkgroup .mkgo {grid-column:2;grid-row:1/4}
 }
-
-.cut .cut-panel:has(.cut-proofs) {width:min(920px,100%)}
-.cut .cut-proofs {display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:12px;max-height:62dvh;overflow:auto}
-.cut .cut-proofs button {padding:8px;display:grid;justify-items:stretch;justify-content:stretch;align-content:start;white-space:normal;border:1px solid var(--line);text-align:left;background:#ffffff06}
-.cut .cut-proofs img {width:100%;height:145px;object-fit:contain;background:#090a0d;border-radius:6px}
-.cut .cut-proofs .cut-flag small {color:#ffd799}
-.cut .cut-flag {border-color:#ffd79955}
-.cut button:is([data-do=compare],[data-do=pin]) {background:#a2a3ff17;color:#cccaff}
-.cut-compare {display:grid;gap:14px}
-.cut-compare p[role=status] {color:var(--accent)}
-.cut-pair {display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.cut-pair video {display:block;width:100%;height:48dvh;object-fit:contain;background:black;border-radius:12px}
-.cut-pair button {background:var(--raised);width:100%;margin-top:8px}
-.cut .cut-monitor button[data-do=proof] {margin-left:auto}
-@media(max-width:700px) {
-  .cut .cut-monitor {gap:4px}
-  .cut .cut-monitor button {font-size:12px;padding:4px 6px}
-  .cut .cut-monitor select {max-width:76px}
-  .cut .cut-monitor button svg {width:14px}
-  .cut .cut-pair video {height:32dvh}
-}
-@media(max-width:360px) {.cut .cut-monitor button svg {display:none}}
-
-.cut .cut-strip [data-trim] {position:absolute;inset:0 auto 0 0;width:12px;background:#8debd0;color:#101115;display:grid;place-items:center;touch-action:none;cursor:ew-resize}
-.cut .cut-strip [data-trim=out] {left:auto;right:0}
-.cut .cut-strip [data-trim]::before {content:"";height:42%;width:2px;border-radius:4px;background:#145d50}
-.cut-strip button:has([data-trim]) b {right:15px}
-.cut .cut-bin [data-do=hideBin] {display:none}
-@media(max-width:940px) {.cut .cut-bin [data-do=hideBin] {display:flex;order:3}}
-@media(max-width:380px) {
-  .cut .cut-actions button {min-width:30px}
-  .cut .cut-actions button[data-do=split] {font-size:0;gap:0}
-  .cut .cut-monitor {padding:0 6px}
-}
-@media(max-width:700px) {
-  .cut .cut-strip [data-trim] {width:15px}
-  .cut .cut-bin {padding-top:6px}
-  .cut .cut-tracks {grid-template-rows:20px minmax(32px,1fr) 32%}
-  .cut .cut-tracks .cut-audio button {min-height:26px}
-}
-
-.cut .cut-filmstrip {position:absolute;inset:0;display:flex;align-items:stretch;pointer-events:none}
-.cut-filmstrip img {flex:1 1 0;min-width:0;object-fit:cover;height:100%;opacity:.94}
-.cut .cut-filmstrip::after {position:absolute;content:"";inset:0;box-shadow:inset 0 -29px 21px -10px #020308e3}
-.cut .cut-strip span {position:relative;font-size:11px;padding:3px 4px;white-space:nowrap;line-height:1.35}
-.cut .cut-strip button:has([data-trim]) span {padding-left:17px}
-
 /* Keep daily publishing visible even when the phones run dozens of maintenance tasks. */
 .cs-head {flex-wrap:wrap;gap:4px;margin:17px 0 8px}
 .cs-picks,.cs-active {display:flex;align-items:center;gap:3px}
@@ -444,49 +216,6 @@ dialog.cut {
   .cs-options label,.cs-calendar .cs-options .fmsacc {width:100%;display:grid;gap:5px}
   .cs-calendar .cs-options :is(select,input) {width:100%;box-sizing:border-box}
 }
-.cut-pulses {position:absolute;inset:23px 0 0;pointer-events:none;overflow:hidden}
-.cut-pulses i {position:absolute;height:100%;width:1px;background:linear-gradient(to top,#ffd588c9 0 38%,#ffda872b 38%)}
-.cut-pulses i::after {content:"";position:absolute;bottom:calc(38% - 5px);height:7px;width:7px;border-radius:2px;box-shadow:0 1px 5px #1a1424;transform:translateX(-3px) rotate(45deg);background:#ffd588}
-.cut-beats {display:grid;grid-column:1/-1;gap:8px;background:#ffffff06;padding:12px;border:1px solid #ffffff0f;border-radius:12px}
-.cut-beats .cut-heading b {color:#ffd588;font-size:13px}
-.cut-beats .cut-two button {background:#ffffff0b;padding:6px;gap:4px;font-size:12px}
-.cut-beats button svg {width:14px}
-.cut-mark-nav {display:flex;justify-content:space-between}
-.cut-mark-nav button {padding:4px;font-size:12px}
-.cut .cut-beats .cut-two {grid-column:1/-1}
-.cut-screen {cursor:grab;touch-action:none;user-select:none}
-.cut-screen.grabbing {cursor:grabbing}
-.cut .cut-clock {display:grid;gap:3px;white-space:nowrap;line-height:1.15;letter-spacing:.01em}
-.cut .cut-clock small {font-size:10px;color:#a8aabd}
-.cut .cut-actions button[data-do=zoom] {display:none}
-.cut .cut-transport {gap:4px}
-.cut .cut-transport :is([data-do=nextFrame],[data-do=prevFrame]) svg {width:15px}
-.cut .cut-beats {grid-template-columns:100%}
-.cut .cut-beats>* {grid-column:1/-1}
-@media (max-width:700px) {
-  .cut .cut-beats {grid-template-columns:1fr 1fr;gap:6px;padding:8px}
-  .cut .cut-beats .cut-two,.cut .cut-beats .cut-mark-nav {grid-column:auto}
-  .cut .cut-beats>label {display:flex;align-items:center;justify-content:space-between}
-  .cut .cut-beats .cut-two {gap:4px}
-  .cut .cut-beats :is(.cut-two,.cut-mark-nav) button {font-size:11px;padding:4px;min-width:28px}
-  .cut .cut-actions button[data-do=zoom] {display:inline-flex;font-size:12px}
-  .cut .cut-transport {gap:0}
-  .cut .cut-clock {font-size:12px}
-}
-@media(max-width:360px) {
-  .cut .cut-beats {grid-template-columns:100%}
-  .cut .cut-actions button {min-width:32px}
-}
-.cut .cut-beats>label select {min-width:0;max-width:100%}
-@media (max-width:700px) {
-  .cut .cut-beats>label select {width:64%}
-  .cut .cut-inspect {scroll-padding-top:42px}
-}
-.cut-permission {display:grid;gap:8px;padding:12px;border:1px solid #ffffff14;border-radius:12px;background:#ffffff06}
-.cut-permission:has(input:checked) {border-color:#8bebd250;background:#8bebd20b}
-.cut .cut-permission p {font-size:12px;line-height:1.55;color:var(--accent);margin-bottom:5px}
-.cut .cut-permission small {font-size:11px;line-height:1.5;display:block}
-.cut .cut-params button[data-do=match] {color:var(--accent);background:#8bebd211;font-size:12px;padding:8px}
 .cs-stale {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;font-size:13px;border:1px solid #ffc2872d;border-radius:14px;color:#ffd9ac;background:#ffb13b0e;margin-bottom:12px}
 .cs-stale button {flex-shrink:0;cursor:pointer;background:#ffffff0b;border:1px solid #ffffff20;color:inherit;border-radius:9px;padding:0 12px;min-height:40px}
 /* A compact gallery before the vibe is chosen. Only pickable cards become radios. */
@@ -526,88 +255,42 @@ dialog.cut {
   #workspace .edmake .edbar .sendbtn {padding:8px 10px}
 }
 
-/* An external project and a browser draft have different lifetimes. */
-.cut .cut-assets {grid-auto-rows:max-content;align-content:start;flex:1 1 auto;min-height:84px;overflow:auto;overscroll-behavior:contain}
-.cut .cut-portable {display:grid;gap:8px;flex-shrink:0;border-top:1px solid var(--line);padding-top:12px}
-.cut .cut-portable .cut-heading small {color:var(--accent);font-variant-numeric:tabular-nums}
-.cut .cut-portable .cut-two {gap:6px}
-.cut .cut-portable button {padding:6px;min-width:0;background:var(--raised);border:1px solid var(--line);font-size:12px}
-.cut .cut-portable [role=status] {color:var(--accent)}
-.cut .cut-drafts {flex-shrink:0;border-top:1px solid var(--line);padding-top:12px}
-@media (max-width:940px) {
-  .cut .cut-portable button,.cut .cut-drafts button {min-height:44px}
-}
-.cut .cut-keys {grid-column:1/-1;display:flex;align-items:center;gap:4px;background:#23272e;padding:5px;border-radius:12px}
-.cut .cut-keys button {min-width:32px;min-height:34px;padding:4px 7px;font-size:19px}
-.cut .cut-keys [data-do=point] {color:var(--accent);font-size:12px;background:#8bebd213;flex:1}
-.cut .cut-keys small {padding:0 6px;font-size:11px;font-variant-numeric:tabular-nums}
-.cut .cut-strip .cut-point {position:absolute;top:50%;width:9px;height:9px;background:#8bebd2;border:1px solid #082924;box-shadow:0 0 0 1px #fff5;transform:translate(-50%,-50%) rotate(45deg);pointer-events:none}
-.cut-scroll {touch-action:pan-x pan-y}
 .fm-search-log {display:grid;gap:7px;margin:10px 0;padding:12px 14px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 14%,transparent);border-radius:14px;font-size:13px;line-height:1.45}
 .fm-search-log p {margin:0 0 3px}
 .fm-search-log div {display:flex;gap:12px;align-items:baseline}
 .fm-search-log time {font-variant-numeric:tabular-nums;opacity:.72;font-size:12px;flex-shrink:0}
 .fm-search-log span {overflow-wrap:anywhere}
-@media(max-width:420px) {.cut .cut-tabs button {padding:5px 2px;gap:3px;min-height:34px}.cut .cut-tabs svg {width:13px}}
-@media(max-width:420px) {
-  .cut .cut-timeline .cut-actions {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;padding:0}
-  .cut .cut-actions button {width:100%;min-width:0;padding:4px 1px;min-height:39px}
-  .cut .cut-actions button[data-do=split] {font-size:0;gap:0}
-  .cut .cut-actions :is([data-do=library],[data-do=add]) span {display:none}
-  .cut .cut-keys button {min-height:38px}
-  .cut .cut-keys button:is([data-do=prevPoint],[data-do=nextPoint]) {min-width:38px}
-  .cut .cut-tabs button {min-height:38px}
+/* Each segment is proportional to the shot's length in beats. */
+#edMake .cs-anime {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:10px}
+#edMake .cs-anime .edstyle {display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+#edMake .cs-bars {display:flex;width:100%;height:28px;gap:2px;align-items:end;margin-top:auto;padding-top:10px}
+#edMake .cs-bars i {flex:1;background:#bfabff;border-radius:2px;height:65%}
+#edMake .cs-bars .cs-beat-2 {flex:2;height:86%}
+#edMake .cs-bars .cs-beat-4 {flex:4;height:100%}
+#edMake .cs-bars .cs-beat-6 {flex:6;height:100%}
+#edMake .on .cs-bars i {background:#85e6ce}
+#edMake .cs-bars i:first-child {background:#ffb27b}
+#workspace .edmake .cs-anime .edstyle {gap:6px;padding:14px}
+#workspace .edmake .cs-anime .edstyle small {line-height:1.4;margin:0}
+#workspace .edmake .cs-anime .edstyle.on {border-color:#68c4ad;background:#68c4ad11}
+#workspace .edmake .cs-anime-info {margin:10px 0 0}
+#workspace .edmake .edsec {scroll-margin-top:24px}
+#workspace .edmake [data-mksec=model] .edseg label {text-align:center;line-height:1.2}
+@media (prefers-color-scheme:light) {
+  #workspace .edmake .edseg label:has(input[value=codex]:checked),
+  #workspace .edmake .edsec:has(input:checked) .edsn,
+  #workspace .edmake .mklooks .on .cs-look,#workspace .edmake .cs-look i,#workspace .edmake .cs-hint b {
+    color:#075645;background:#d7f4ed;border-color:#629a90
+  }
+  #workspace .edmake .cs-hint,#workspace .edmake .cs-preview-look,#workspace .edmake .cs-look,
+  #workspace .edmake .mkgroup small,#workspace .edmake .mkgroup .edready {color:var(--uv)}
+  #workspace .edmake .cs-preview-look {background:var(--accent-soft);border-color:var(--accent-line)}
+  #workspace .edmake .mkgroups button.mkgroup[data-mkgo] {color:var(--paper)}
+  #edMake .cs-bars i {background:#9272d4}
+  #edMake .on .cs-bars i {background:#198a77}
+  #edMake .cs-bars i:first-child {background:#dc783a}
+  #workspace .edmake .cs-anime .edstyle.on {background:#e5f6ef;border-color:#198a77}
 }
-.cut .cut-strip .cut-layer-line {position:absolute;bottom:2px;inset-inline:6px;height:3px;background:#ffbc83;border-radius:4px;pointer-events:none}
-.cut .cut-tabs button {min-width:0;padding-inline:3px}
-.cut .cut-tabs svg {flex-shrink:0}
-@media (max-width:370px),(min-width:701px) {.cut .cut-tabs svg {display:none}}
-.cut .cut-params button[data-do=addLayer] {color:var(--accent);background:#8bebd213}
-.cut .cut-compat {display:grid;gap:6px;flex-shrink:0}
-.cut .cut-compat button {background:#8bebd213;color:var(--accent)}
-.cut .cut-monitor button[data-do=focus] {display:none}
-@media (max-width:700px) and (min-height:571px) {
-  .cut .cut-monitor button[data-do=focus] {display:inline-flex;min-width:32px}
-  .cut .cut-monitor button[data-do=focus] svg {display:block}
-  .cut.cut-focus main:has(.cut-drop[hidden]) {grid-template-rows:minmax(0,1fr) 48px}
-  .cut.cut-focus .cut-params {display:none}
-  .cut.cut-focus .cut-inspect {padding-bottom:0}
-  .cut .cut-monitor label {font-size:0;gap:0}
-}
-
-.cut-lane {position:relative;min-width:0;min-height:0}
-.cut-scroll {height:100%}
-.cut-captions {display:none}
-@media (min-width:701px) and (min-height:650px), (max-width:700px) and (min-height:571px) {
-  .cut .cut-tracks {overflow:clip;grid-template-rows:18px minmax(32px,1fr) 26px 26px;gap:3px}
-  .cut .cut-captions {display:block;position:relative}
-  .cut .cut-captions button {position:absolute;height:100%;min-width:0;min-height:0;overflow:clip;padding:0;justify-content:flex-start;background:#ffffff06;border:1px dashed #ffffff20;color:#d0ccd6}
-  .cut .cut-captions .written {background:#663854;border:1px solid #ac648c;color:#ffe5f2}
-  .cut .cut-captions span,.cut .cut-audio [data-do=sound] {position:sticky;left:0;padding:0 7px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .cut .cut-audio [data-do=sound] {width:auto;min-width:0;min-height:0;justify-content:flex-start}
-  .cut .cut-audio {border-radius:5px}
-  .cut .cut-audio button[data-do=music] {min-height:0}
-}
-@media (max-width:700px) and (min-height:571px) {
-  .cut[open] {grid-template-rows:52px minmax(0,1fr) clamp(186px,25dvh,218px)}
-  .cut-scroll {display:flex;scrollbar-width:none;overscroll-behavior-x:contain}
-  .cut-scroll::before,.cut-scroll::after {content:"";flex:0 0 50%}
-  .cut-tracks {flex:none}
-  .cut .cut-ruler {touch-action:pan-x}
-  .cut-needle {display:none}
-  .cut-lane:has([data-index])::after {content:"";position:absolute;inset:-1px auto 0 calc(50% - 1px);width:2px;background:#fff;box-shadow:0 0 5px #0009;border-radius:4px;pointer-events:none}
-  .cut-scroll:not(:has([data-index]))::before,.cut-scroll:not(:has([data-index]))::after {display:none}
-}
-
-.cut-loading,.cut-order {display:flex;align-items:center;gap:6px}
-.cut-loading>div:nth-child(2) {flex:1;display:grid;gap:4px}
-.cut-loading b {font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cut-loading progress {accent-color:var(--accent);height:5px;width:100%}
-.cut .cut-loading button {color:#ffd2a5;background:#ffffff09}
-.cut-order span {display:grid;place-items:center;background:#272930 center/cover;width:26px;height:30px;border-radius:5px;font-size:12px;color:white;text-shadow:0 1px 3px #000}
-.cut-order span:last-child {outline:1px solid var(--accent);color:var(--accent)}
-.cut.cut-decoding .cut-foot span:empty::before {content:"Preparing audio… You can trim now."}
-.cut.cut-decoding .cut-foot small {display:none}
 
 /* Content compass, Insights, search and calendar gaps (js/hq-edits.js compassHtml, insightsHtml, ccFind, calOpen). */
 #editsBody .cc-nav {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;margin:0 0 18px;background:#111318;border:1px solid #ffffff14;border-radius:16px;font-variant-numeric:tabular-nums}
@@ -654,7 +337,7 @@ dialog.cut {
   #editsBody .cc-gap button:hover {background:#a8f5e1}
 }
 @media(max-width:760px) {
-  #editsBody .cc-nav {grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}
+  #editsBody .cc-nav {grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px}
   #editsBody .cc-nav button {gap:5px;padding:0 4px;font-size:12px}
   #editsBody .cc-nav button b {min-width:18px;padding:1px 5px;font-size:11px}
   #editsBody .cc-ins {padding:14px 14px 4px}
@@ -694,9 +377,8 @@ dialog.cut {
 @container operator (max-width:340px){.op-box :is(button.op-head,.op-job>button){gap:8px;font-size:13px}.op-box .op-head{padding-inline:12px}.op-box .op-well{padding-inline:12px}.op-box span{font-size:12px}}
 /* Put counts on a separate baseline on narrow screens. */
 @media(max-width:980px){
-  #editsBody .cc-nav{grid-auto-flow:row;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px}
-  #editsBody .cc-nav button{grid-column:span 3;font-size:12px;flex-direction:column;gap:5px;padding:6px 1px;min-height:52px}
-  #editsBody .cc-nav button:nth-last-child(-n+3){grid-column:span 4}
+  #editsBody .cc-nav{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+  #editsBody .cc-nav button{font-size:12px;flex-direction:column;gap:5px;padding:6px 1px;min-height:52px}
   #editsBody .cc-nav button span{max-width:100%}
   #editsBody .cc-nav button b{font-size:11px;line-height:16px;min-height:16px}
 }
@@ -714,38 +396,3 @@ dialog.cut {
 .rn-box summary{line-height:44px}
 .rn-box code{font-size:12px;overflow-wrap:anywhere}
 .rn-box [role=status]:empty{display:none}
-
-/* Local timeline controls */
-/* Trim handles: wide enough for a thumb, with a clear grip. Clip geometry is untouched. */
-dialog.cut .cut-strip [data-trim] {width:16px;border-radius:4px 0 0 4px;box-shadow:0 0 0 1px #0c221e55}
-dialog.cut .cut-strip [data-trim=out] {border-radius:0 4px 4px 0}
-dialog.cut .cut-strip [data-trim]::before {height:46%;width:3px;background:#0c221e}
-dialog.cut .cut-strip [data-trim]:active {background:#fff}
-dialog.cut .cut-strip button:has([data-trim]) span {padding-left:21px}
-dialog.cut .cut-strip button:has([data-trim]) b {right:19px}
-@media (pointer:coarse) {
-  dialog.cut .cut-strip [data-trim] {width:20px}
-  dialog.cut .cut-strip button:has([data-trim]) span {padding-left:25px}
-  dialog.cut .cut-strip button:has([data-trim]) b {right:23px}
-}
-
-/* Hold to reorder. A long press must lift the clip, not open the system menu or select text. */
-dialog.cut .cut-strip button {-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-dialog.cut .cut-strip button img {-webkit-user-drag:none}
-dialog.cut .cut-strip button.cut-lifted {box-shadow:0 10px 26px #000a,0 0 0 2px var(--accent);cursor:grabbing;transition:box-shadow .12s}
-dialog.cut .cut-strip button.cut-lifted [data-trim] {visibility:hidden}
-dialog.cut.cut-sorting .cut-strip button:not(.cut-lifted) {filter:brightness(.72)}
-dialog.cut.cut-sorting .cut-audio,dialog.cut.cut-sorting .cut-captions,dialog.cut.cut-sorting .cut-pulses {opacity:.45}
-dialog.cut .cut-strip .cut-insert {box-shadow:0 0 10px var(--accent)}
-
-/* Recovery offer: in the empty state and at the top of the draft tools in Media. */
-dialog.cut .cut-offer {display:grid;gap:8px;width:100%;max-width:320px;padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:#8debd012;text-align:left}
-dialog.cut .cut-offer p {display:block;margin:0;font-size:13px;color:#fff}
-dialog.cut .cut-offer .cut-two {display:grid;grid-template-columns:1fr 1fr;gap:8px}
-dialog.cut .cut-offer button {min-height:44px;font-size:13px}
-dialog.cut .cut-drafts .cut-offer {flex:1 0 100%;max-width:none}
-
-@media (prefers-reduced-motion:reduce) {
-  dialog.cut .cut-strip button.cut-lifted {transition:none}
-}
-/* End local timeline controls */

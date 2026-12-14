@@ -1,5 +1,13 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 14 Dec 2026 · Generated edits and Library uploads
+
+Keep creation focused on generated edits. Preserve uploads of finished media and review decisions. The next calendar design should preview moves and swaps before changing a booking and protect work already picked up by a device.
+
+## 14 Dec 2026 · Editing
+
+Anime Edits and editor selection now cover Make, Jobs, Review, the library and confirmed manual edit references. The initial treatments are vertical music-only cuts. A spoken opening and split-screen layouts remain separate experiments. Any new publication destination needs an explicit assignment and verified channel access.
+
 ## 14 Dec 2026 · Editor and Studio recovery
 
 The local editor and recovery controls have been exercised with sample media in Chromium and WebKit. Continue timing long clips on physical handsets. Verify the distributor identity and existing catalogue before starting a handover. Keep publishing and platform checks separately accountable.

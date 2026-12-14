@@ -594,9 +594,9 @@ test("the helper opens its cache once and reads every script straight from it: n
   const sw = loadSW(() => { asked++; return new Promise(() => {}); }, SCRIPTS.map((k) => [k, basic("copy of " + k)]));
   assert.equal(sw.n.open, 1, "opened when the worker starts, while the page is still on its way");
   const answers = await Promise.all(SCRIPTS.map((k) => sw.ask(k).promise));
-  assert.equal(SCRIPTS.length, 17);
+  assert.equal(SCRIPTS.length, 15);
   for (let i = 0; i < SCRIPTS.length; i++) assert.equal(await answers[i].text(), "copy of " + SCRIPTS[i]);
-  assert.equal(sw.n.open, 1, "still the one open, for all 17");
+  assert.equal(sw.n.open, 1, "still the one open, for all 15");
   assert.equal(sw.n.globalMatch, 0, "caches.match() is not used: it looks through every cache of the site");
   assert.equal(asked, 0, "a versioned script in the copy never waits on the network");
   assert.deepEqual(sw.puts, [], "and nothing is written");
@@ -653,15 +653,15 @@ test("a new worker sweeps the scripts of an earlier hash out of the cache; the p
 
 /* ================= 8. the scripts are named at the top of the page ================= */
 
-test("the 17 scripts are preloaded from the head, the same addresses in the same order as the script tags at the bottom", () => {
+test("the 15 scripts are preloaded from the head, the same addresses in the same order as the script tags at the bottom", () => {
   const pre = [...PAGE.matchAll(/<link rel="preload" as="script" href="(js\/[^"]+)">/g)].map((m) => "/" + m[1]);
   assert.deepEqual(pre, SCRIPTS);
-  assert.equal(pre.length, 17);
+  assert.equal(pre.length, 15);
   for (const u of pre) assert.match(u, new RegExp("\\?v=" + V + "$"), "the same hash as the helper's list, so each comes out of its copy");
   assert.ok(PAGE.indexOf('<link rel="preload" as="script"') < PAGE.indexOf("<style>"), "before the page's styles: the first thing the browser reads");
   assert.ok(PAGE.lastIndexOf('<link rel="preload" as="script"') < PAGE.indexOf("</head>"));
   /* the script tags themselves are as they were: deferred, at the end */
-  assert.equal(SCRIPTS.length, 17);
+  assert.equal(SCRIPTS.length, 15);
 });
 
 /* ================= 9. motion: the first numbers are the first answer drawn ================= */

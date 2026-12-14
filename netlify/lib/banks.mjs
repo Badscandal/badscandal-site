@@ -44,6 +44,7 @@ import { CAPTIONS, EDIT_STYLES, EditsError, GENRES, GROUPS, STYLES, cleanLine, f
    but HQ no longer offers them. The labels were "Stock edits" and "Girl Power (BR) lines". */
 export const FAMILIES = [
   { key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] },
+  { key: "anime", label: "Anime Edits", editStyles: ["anime"] },
   /* 6 Dec 2026: Female power (PR #154): Storyblocks stock, not films */
   { key: "stock", label: "Female power (English)", editStyles: ["badgirl", "journal"] }, /* 11 Dec 2026: + Herself Journal (her photos & videos) */
   /* 6 Dec 2026: Girl Power (BR): one locked clip, a Portuguese line (no mood, no song) */
@@ -630,7 +631,7 @@ export function groupsFrom(doc, presets = []) {
     let thr = Number.isInteger(saved[g.key]) ? saved[g.key] : null;
     if (thr == null) {
       const live = presets.filter((p) => p && p.family === g.key && !p.retired && Number.isInteger(Number(p.threshold)));
-      thr = live.length ? Math.max(...live.map((p) => Number(p.threshold))) : DEFAULT_THRESHOLD;
+      thr = live.length ? Math.max(...live.map((p) => Number(p.threshold))) : g.key === "anime" ? 0 : DEFAULT_THRESHOLD;
     }
     return { key: g.key, label: g.label, threshold: thr };
   });

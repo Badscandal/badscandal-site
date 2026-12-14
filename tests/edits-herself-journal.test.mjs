@@ -72,8 +72,8 @@ test("contract: the edit style and the renderer style; filed under Female power 
   assert.deepEqual(E.STYLES.find((x) => x.key === "hj-photo"), { key: "hj-photo", label: "Her photos & videos", hint: "one Female power (English) caption over her own photo or video", needsWorker: "journal" });
   assert.equal(E.groupOfStyle("hj-photo"), "stock");
   assert.equal(E.groupOfJob({ editStyle: "journal" }), "stock");
-  assert.deepEqual(E.GROUPS.map((g) => g.key), ["movie", "stock", "lines"]);
-  assert.deepEqual(B.FAMILIES.map((f) => f.key), ["movie", "stock", "lines"]);
+  assert.deepEqual(E.GROUPS.map((g) => g.key), ["movie", "anime", "stock", "lines"]);
+  assert.deepEqual(B.FAMILIES.map((f) => f.key), ["movie", "anime", "stock", "lines"]);
   assert.deepEqual(B.FAMILIES.find((f) => f.key === "stock").editStyles, ["badgirl", "journal"]);
   assert.equal(B.familyOf("journal").key, "stock", "a page or preset saved with the old family reads as Female power (English)");
   assert.equal(E.reviewGenre({ style: "hj-photo" }), "femalepower", "filed under Female power (English) in Review");
@@ -269,7 +269,7 @@ test("page: no Herself Journal card; Female power (English) asks first what the 
   assert.match(chooser, /data-mkgo="stock"><b>Female power \(English\)<\/b>/);
   const mk = { group: "stock", n: 2 };
   let html = P.makeHtml(ov, mk);
-  assert.match(html, /data-mksec="fpsrc"><fieldset><legend class="edsechead"><span class="edsn">1<\/span><span class="edst">Caption on<\/span>/);
+  assert.match(html, /data-mksec="fpsrc"><fieldset><legend class="edsechead"><span class="edsn">2<\/span><span class="edst">Caption on<\/span>/);
   assert.match(html, /<label class="edstyle on"><input class="vh" type="radio" name="fpsrc" value="stock" checked><b>Stock footage<\/b>/);
   assert.match(html, /name="fpsrc" value="her"><b>Her photos &amp; videos<\/b>/);
   assert.doesNotMatch(html, /data-mksec="hjkind"/, "stock: today's screen");

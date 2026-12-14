@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 /* 28 Nov 2026: js/crt.js out (no CRT wordmark on HQ), the two motion files in after hq-lib */
-const HQ_SCRIPTS = ["js/hq-lib.js", "js/hq-motion.js", "js/hq-numbers.js", "js/hq-chart.js", "js/hq-growth.js", "js/hq-look.js", "js/hq.js", "js/hq-staff.js", "js/hq-phone.js", "js/hq-shell.js", "js/hq-workspaces.js", "js/hq-mp4.js", "js/hq-cut.js", "js/hq-edits.js", "js/hq-app.js", "js/hq-cmd.js", "js/hq-pages.js"];
+const HQ_SCRIPTS = ["js/hq-lib.js", "js/hq-motion.js", "js/hq-numbers.js", "js/hq-chart.js", "js/hq-growth.js", "js/hq-look.js", "js/hq.js", "js/hq-staff.js", "js/hq-phone.js", "js/hq-shell.js", "js/hq-workspaces.js", "js/hq-edits.js", "js/hq-app.js", "js/hq-cmd.js", "js/hq-pages.js"];
 
 function contentVersion() {
   const h = createHash("sha256");
