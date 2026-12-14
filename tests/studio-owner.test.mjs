@@ -157,3 +157,57 @@ test("the operator can restrict new claims to eligible phone receipts",async()=>
  assert.equal((await U.macPoll(s,now+200,{...req,posts:["different"]})).job,null);
  assert.equal((await U.macPoll(s,now+200,{...req,posts:[source.id]})).job.post,source.id);
 });
+
+test("Mac health requires the exact public receipt, current operator, working route and no active problems",async()=>{
+ const s=await init();
+ await save(s);
+ const {job}=await receipt(s), videoId="abcdefghijk", at=now+800;
+ const report={...req,id:job.id,videoId};
+ const light=async (t=at)=>(await U.youtubeView(s,t)).channels[0].light;
+ const pulse={channels:[channelId],status:"ok"};
+ assert.ok((await U.studioPulse(s,now+210,pulse)).ok);
+ assert.equal((await light()).state,"first");
+ assert.ok((await U.macReport(s,now+300,{...report,state:"processing"})).ok);
+ assert.equal((await light()).state,"first");
+ assert.ok((await U.macReport(s,now+400,{...report,state:"live"})).ok);
+ const good=await light();
+ assert.deepEqual([good.tone,good.text,good.videoId,good.verifiedAt],["ok","Verified working",videoId,now+400]);
+ assert.equal((await U.lauraChannelsRead(s,at)).counts.green,1);
+ assert.equal((await light(at+16*60000)).state,"offline");
+ assert.ok((await U.studioPulse(s,at,{...pulse,status:"stale"})).ok);
+ assert.equal((await light()).tone,"warn");
+ await U.studioPulse(s,at,pulse);
+ assert.equal((await light()).tone,"ok");
+ await s.setJSON(U.ISSUES_KEY,[{platform:"youtube",page,type:"verify",at}]);
+ assert.equal((await light()).tone,"bad");
+ await s.setJSON(U.ISSUES_KEY,[]);
+ await R.updateReleases(s,l=>{l[0].mac.channelId="UC"+"f".repeat(22);return true;});
+ assert.equal((await light()).state,"first");
+ await save(s,"pause");
+ assert.equal((await light()).state,"paused");
+});
+test("a missed Studio job does not look green or get handed to the previous operator",async()=>{
+ const {s}=await timeoutFixture();
+ const v=await U.youtubeView(s,late);
+ assert.deepEqual([v.channels[0].light.state,v.laura.rows[0].light],["blocked","orange"]);
+ assert.deepEqual(U.channelsToFix(v.laura),[]);
+ const q=await U.uploadQueue(s,late,{bot:"Laura"});
+ assert.doesNotMatch(JSON.stringify(q.groups),/pushes you each one/);
+});
+test("no receipt, private identifier, or route changes via health reporting",async()=>{
+ const s=await init();
+ await save(s);
+ for (const channels of [[],[channelId,channelId],["wrong"],["UC"+"q".repeat(22)]])
+  assert.ok((await U.studioPulse(s,now,{channels,status:"ok"})).error);
+ assert.ok((await U.studioPulse(s,now,{channels:[channelId],status:"verified"})).error);
+ assert.ok((await U.studioPulse(s,now,{channels:[channelId],status:"ok",videoId:"abcdefghijk"})).ok);
+ assert.deepEqual(await R.readReleases(s),[]);
+ assert.equal((await U.youtubeView(s,now)).channels[0].light.state,"first");
+});
+test("a fresh check cannot hide a delayed Mac handoff or a pending local receipt",async()=>{
+ const s=await init();
+ await save(s);
+ await receipt(s);
+ await U.studioPulse(s,late,{channels:[channelId],status:"ok"});
+ assert.equal((await U.youtubeView(s,late)).channels[0].light.state,"late");
+});

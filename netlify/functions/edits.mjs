@@ -247,7 +247,7 @@ async function route(req, ctx) {
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
   if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
-      sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness" || sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
+      sub === "shorts/pulse" || sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness" || sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
       sub === "hjstore/part" || sub === "hjstore/ack") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
@@ -291,9 +291,10 @@ async function route(req, ctx) {
     }
     /* 8 Dec 2026 (the iPhone farm, netlify/lib/farm.mjs; farm-link/FARM-HQ-CONTRACT.md): farm-link reports and is told
        what to do; a screenshot; an autopost video's pieces (only while a post item waits for it); Claude's captions */
-    if (sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness") {
+    if (sub === "shorts/pulse" || sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       const body = await readBody(req, 8192);
+      if (sub === "shorts/pulse") return json(200, await U.studioPulse(store(),now,body));
       if (sub === "shorts/readiness") return json(200, await U.studioReadiness(store(), now, body, await F.studioSources(store(),now)));
       return json(200, sub === "shorts/poll" ? await U.macPoll(store(), now, body) : await U.macReport(store(), now, body));
     }

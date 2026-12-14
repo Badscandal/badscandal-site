@@ -170,3 +170,21 @@ test("a message that fails to send is tried again next run", async () => {
   const r2 = await L.syncLauraLights(edits, desk, NOW + H, S.DEFAULT_ROSTER);
   assert.deepEqual(r2.fresh, ["youtube:example_page_two"]); assert.ok(r2.sent);
 });
+
+test("Studio alerts stay visible to the owner without asking another publisher to retry",async()=>{
+ const desk=memoryDesk(), edits=memoryDesk();
+ const studio={id:"youtube:example",light:"orange",why:"blocked",handle:"example",reason:"Needs review",studio:true};
+ const v={rows:[studio],counts:{orange:1,green:0,red:0}};
+ const posted=await L.syncLauraLights(edits,desk,NOW,S.DEFAULT_ROSTER,v);
+ assert.equal(posted.sent,"");
+ assert.deepEqual(await lauraMessages(desk),[]);
+ const saved=await desk.get(L.KEY,{type:"json"});
+ assert.equal(L.lightNeeds(saved)[0].from,"Mac mini");
+ assert.deepEqual((await L.syncLauraLights(edits,desk,NOW+10,S.DEFAULT_ROSTER,v)).fresh,[]);
+ const mixed={rows:[studio,{...studio,id:"youtube:other",handle:"other",studio:false}]};
+ await L.syncLauraLights(edits,desk,NOW+20,S.DEFAULT_ROSTER,mixed);
+ const msgs=await lauraMessages(desk);
+ assert.equal(msgs.length,1);
+ assert.doesNotMatch(msgs[0].text,/@example/);
+ assert.match(msgs[0].text,/@other/);
+});
