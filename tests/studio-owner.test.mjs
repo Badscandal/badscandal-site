@@ -186,6 +186,27 @@ test("Mac health requires the exact public receipt, current operator, working ro
  await save(s,"pause");
  assert.equal((await light()).state,"paused");
 });
+test("a later confirmed Mac receipt supersedes technical issues only and preserves the failed booking",async()=>{
+ const s=await init(); await save(s);
+ const {job}=await receipt(s),videoId="abcdefghijk", at=now+800;
+ const issue={platform:"youtube",page,at:now+150,type:"other",note:"Mac offline, routing mismatch"};
+ await s.setJSON(U.ISSUES_KEY,[issue]);
+ await U.studioPulse(s,now+210,{channels:[channelId],status:"ok"});
+ const light=async()=>(await U.youtubeView(s,at)).channels[0].light;
+ assert.equal((await light()).state,"issue");
+ await U.macReport(s,now+300,{...req,id:job.id,videoId,state:"processing"});
+ assert.equal((await light()).state,"issue");
+ await U.macReport(s,now+400,{...req,id:job.id,videoId,state:"live"});
+ assert.equal((await light()).state,"verified");
+ assert.equal((await s.get(U.ISSUES_KEY,{type:"json"}))[0].fixedAt,now+400);
+ await s.setJSON(U.ISSUES_KEY,[issue]);
+ assert.equal((await light()).state,"verified");
+ for (const change of [{at:now+500},{note:"Check a different issue"},{note:"Mac offline and copyright strike"},{type:"account_warning"},{type:"missing_file"}]) {
+   await s.setJSON(U.ISSUES_KEY,[{...issue,...change}]);
+   assert.equal((await light()).state,"issue");
+   assert.match((await light()).reason,/Dublin/);
+ }
+});
 test("a missed Studio job does not look green or get handed to the previous operator",async()=>{
  const {s}=await timeoutFixture();
  const v=await U.youtubeView(s,late);
@@ -212,6 +233,36 @@ test("a fresh check cannot hide a delayed Mac handoff or a pending local receipt
  assert.equal((await U.youtubeView(s,late)).channels[0].light.state,"late");
 });
 
+test("a held private draft stays transfer-locked, even during one approved publication of the exact ID",async()=>{
+ const s=await init(); await save(s);
+ const {job}=await receipt(s),videoId="abcdefghijk", t=now+61*60000;
+ const ticket={...req,id:job.id,videoId};
+ const report=(state,at,extra={})=>U.macReport(s,at,{...ticket,state,...extra});
+ const intent={...ticket,handle:"example",state:"existing",ownerApproved:true,privateDraftChecked:true,
+    duplicateCheck:true,fieldsChecked:true,check:{id:job.id,edit,at:job.at,post:job.post,sha256:job.sha256}};
+ const ask=(extra={},time=t)=>U.existingDraftIntent(s,time,{...intent,...extra},settings);
+ assert.ok((await report("selecting",now+300,{videoId:""})).ok);
+ assert.ok((await report("processing",now+400)).ok);
+ assert.ok((await ask()).error);
+ assert.ok((await report("review",now+41*60000,{reason:"unknown outcome"})).ok);
+ assert.ok((await report("live",t,{existing:true})).error);
+ for (const bad of [{ownerApproved:false},{privateDraftChecked:false},{duplicateCheck:false},{fieldsChecked:false},
+   {check:{...intent.check,post:"other"}},{check:{...intent.check,sha256:"f".repeat(64)}},{handle:"other"},
+   {privacy:"private"},{videoId:"ABCDEFghijk"},{claim:"b".repeat(32)}]) assert.ok((await ask(bad)).error);
+ assert.ok((await ask({},now+25*3600000)).error);
+ assert.deepEqual(await ask(),{ok:true,videoId,until:t+120000});
+ assert.ok((await ask()).error);
+ assert.equal((await U.macPoll(s,t+1,req)).job,null);
+ assert.ok((await report("selecting",t+50,{videoId:""})).error);
+ assert.ok((await report("live",t+100)).error);
+ assert.ok((await report("live",t+150,{existing:true,videoId:"zbcdefghijk"})).error);
+ assert.ok((await report("live",t+200,{existing:true})).ok);
+ assert.ok((await report("live",t+201,{existing:true})).ok);
+ const [x]=await R.readReleases(s);
+ assert.ok(x.doneAt && x.reviewAt && x.existingIntent);
+ assert.equal(x.videoId,videoId);
+ assert.ok((await ask()).error);
+});
 test("check the same draft without claiming, selecting or disclosing a different upload",async()=>{
  const s=await init();
  await save(s);

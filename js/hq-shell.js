@@ -191,7 +191,11 @@
     window.HQ.refresh().then(stop, stop);
   });
 
-  window.HQShell = { show: show };
+  /* Remember whether a tab was actually requested before route() fills in
+     a missing hash. Refreshing a workspace should stay in that workspace. */
+  var linked = !!(tabFromHash() || ALIAS[(location.hash || "").slice(1).split("/")[0]]);
+  try { if (history.state && history.state.hqWorkspaceHash === location.hash) linked = false; } catch (e) {}
+  window.HQShell = { show: show, linked: linked, tabFromHash: tabFromHash };
   route();
 
   /* Installable on the home screen (hq.webmanifest) and opens without signal: hq-sw.js keeps a copy
