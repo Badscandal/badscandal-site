@@ -211,3 +211,25 @@ test("a fresh check cannot hide a delayed Mac handoff or a pending local receipt
  await U.studioPulse(s,late,{channels:[channelId],status:"ok"});
  assert.equal((await U.youtubeView(s,late)).channels[0].light.state,"late");
 });
+
+test("check the same draft without claiming, selecting or disclosing a different upload",async()=>{
+ const s=await init();
+ await save(s);
+ const {job}=await receipt(s);
+ const videoId="abcdefghijk", t=now+6*60000;
+ const proof={id:job.id,edit,at:job.at,post:job.post,sha256:job.sha256,videoId};
+ const check=(fields={},extra={},when=t)=>U.studioReadiness(s,when,{...req,...body,check:{...proof,...fields},...extra},settings);
+ const report=(state,at)=>U.macReport(s,at,{...req,id:job.id,state,videoId:state==="selecting"?"":videoId});
+ assert.ok((await report("selecting",now+300)).ok);
+ assert.equal((await check()).check,"review");
+ assert.ok((await report("processing",now+400)).ok);
+ const before=await R.readReleases(s);
+ assert.equal((await check()).check,"draft");
+ for(const bad of [{videoId:"XXXXXXXXXXX"},{videoId:""},{id:"other"}]) assert.equal((await check(bad)).check,"review");
+ assert.equal((await check({},{claim:"b".repeat(32)})).check,"review");
+ assert.equal((await check({},{},now+41*60000)).check,"review");
+ assert.deepEqual(await R.readReleases(s),before);
+ assert.ok((await report("selecting",t+50)).error);
+ assert.ok((await report("review",t+100)).ok);
+ assert.equal((await check({},{},t+200)).check,"review");
+});
