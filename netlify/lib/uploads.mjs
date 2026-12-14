@@ -1346,10 +1346,19 @@ async function studioCheck(store, now, b) {
   const matches = (await store.get(R.RELEASES_KEY, {type:"json",consistency:"strong"}))?.items?.filter(x=>sameTicket(x,b,b.check)) || [];
   if (matches.length !== 1) return "unmatched";
   const x = matches[0];
-  if (!untouched(x) || (x.claim || "") !== (b.claim || "")) return "review";
+  if ((x.claim || "") !== (b.claim || "")) return "review";
+  // A known video may be inspected in place. Never return the ID, renew a
+  // claim or make a transferred ticket eligible for file selection.
+  const draft = !!(b.check.videoId && x.claim && x.claimedAt && x.transferAt &&
+    x.id === b.check.id && x.mac.privacy === "public" && /^[A-Za-z0-9_-]{11}$/.test(b.check.videoId) &&
+    x.videoId === b.check.videoId && !x.blocked && !x.doneAt && !x.liveAt && !x.result &&
+    !x.reviewAt && !x.pushes?.length && R.isDue(x,now) && R.inWindow(now) &&
+    x.transferAt <= now && now >= x.mac.at && now - x.mac.at <= 40 * 60000);
+  if (!draft && (b.check.videoId || !untouched(x))) return "review";
   const {list} = await youtubeWaiting(store,now,true);
   const w = list.find(v=>v.page.id===x.page && v.rec.name===x.edit);
   if (!w?.mac || w.paused || JSON.stringify(w.mac)!==JSON.stringify(x.mac)) return "review";
+  if (draft) return "draft";
   if (!x.blocked) return x.claim ? "assigned" : "waiting";
   return timedOut(x,b,b.check,now) ? "timed_out" : "review";
 }

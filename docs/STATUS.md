@@ -4,6 +4,18 @@
 
 Make puts the editor before the creative choices. Anime Edits has Impact and Pose loop, a separate review filter, upload category and account assignment. A new anime request starts at one edit. Low-stock alerts for this category start off and can be set in the library. Existing account assignments and posting schedules stay unchanged.
 
+## 14 Dec 2026 · Mac workers and release handoff
+
+The Mac reports aggregate counts and timestamps for fifteen checks. Each check has a separate revision, freshness limit and six recent observations. Release delivery is a separate signed queue. A submitted receipt and distributor approval are separate facts. Missing evidence remains visible. This change leaves external credentials and existing routines unchanged.
+
+## 14 Dec 2026 · Studio draft checks
+
+The original Mac can check a known upload against the same active booking and video ID during its approval window. This check is read-only. File selection stays locked. Verify the saved private draft and its details in Studio before continuing. A missing, changed, blocked or expired draft still requires review.
+
+## 14 Dec 2026 · Phone and schedule summaries
+
+Phones and Schedule count failed publications, warm-ups and other tasks separately. An inconclusive or missing publication appears as a post to verify. Agenda badges follow the active filters. Check the original profile before retrying any uncertain post. This change only affects how HQ displays existing records.
+
 ## 14 Dec 2026 · Studio channel status
 
 Accounts now checks a public Studio receipt against the matching HQ upload and channel. Access, pause, warning, overdue and Mac check-in problems take priority. The account detail links to the last verified Short. Keep Studio alerts with the owner and leave other channels and older releases assigned until their handover is complete.

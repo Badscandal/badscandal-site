@@ -8,6 +8,18 @@ Anime Edits uses a separate footage pool. The add-footage folder is `Films/ANIMA
 
 To check the release, open Make in sample mode and change the editor, treatment and song. The shot count and duration should update. A live job also needs the updated worker, available footage and After Effects. Approval requires a verified channel for the category. No account is assigned by this change.
 
+## 14 Dec 2026 · Mac workers and release handoff
+
+Home, Team and Accounts share one Mac report. Checks use fixed identifiers. Pausing an individual check leaves the publishing schedule untouched. Content includes a calendar, an editor shortcut and review insights. The owner can request a release file check from a scheduled song. A RouteNote draft needs explicit handover and a verified distributor session. Submission requires an additional approval bound to the exact draft and files. Retain the prior operator until the first handoff is verified.
+
+## 14 Dec 2026 · Studio draft checks
+
+The original Mac can check a known upload against the same active booking and video ID during its approval window. This check is read-only. File selection stays locked. Verify the saved private draft and its details in Studio before continuing. A missing, changed, blocked or expired draft still requires review.
+
+## 14 Dec 2026 · Phone and schedule summaries
+
+Phones and Schedule count failed publications, warm-ups and other tasks separately. An inconclusive or missing publication appears as a post to verify. Agenda badges follow the active filters. Check the original profile before retrying any uncertain post. This change only affects how HQ displays existing records.
+
 ## 14 Dec 2026 · Studio channel status
 
 Accounts now checks a public Studio receipt against the matching HQ upload and channel. Access, pause, warning, overdue and Mac check-in problems take priority. The account detail links to the last verified Short. Keep Studio alerts with the owner and leave other channels and older releases assigned until their handover is complete.
