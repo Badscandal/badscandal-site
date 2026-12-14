@@ -302,6 +302,8 @@ async function route(req, ctx) {
       const body = await readBody(req, 8192);
       if (sub === "shorts/pulse") return json(200, await U.studioPulse(store(),now,body));
       if (sub === "shorts/readiness") return json(200, await U.studioReadiness(store(), now, body, await F.studioSources(store(),now)));
+      if (sub === "shorts/report" && body?.state==="existing")
+        return json(200,await U.existingDraftIntent(store(),now,body,await F.studioSources(store(),now)));
       return json(200, sub === "shorts/poll" ? await U.macPoll(store(), now, body) : await U.macReport(store(), now, body));
     }
     if (sub === "farm/sync") {

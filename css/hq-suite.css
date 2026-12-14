@@ -746,3 +746,38 @@ dialog.cut {
 .rn-box summary{line-height:44px}
 .rn-box code{font-size:12px;overflow-wrap:anywhere}
 .rn-box [role=status]:empty{display:none}
+
+/* Local timeline controls */
+/* Trim handles: wide enough for a thumb, with a clear grip. Clip geometry is untouched. */
+dialog.cut .cut-strip [data-trim] {width:16px;border-radius:4px 0 0 4px;box-shadow:0 0 0 1px #0c221e55}
+dialog.cut .cut-strip [data-trim=out] {border-radius:0 4px 4px 0}
+dialog.cut .cut-strip [data-trim]::before {height:46%;width:3px;background:#0c221e}
+dialog.cut .cut-strip [data-trim]:active {background:#fff}
+dialog.cut .cut-strip button:has([data-trim]) span {padding-left:21px}
+dialog.cut .cut-strip button:has([data-trim]) b {right:19px}
+@media (pointer:coarse) {
+  dialog.cut .cut-strip [data-trim] {width:20px}
+  dialog.cut .cut-strip button:has([data-trim]) span {padding-left:25px}
+  dialog.cut .cut-strip button:has([data-trim]) b {right:23px}
+}
+
+/* Hold to reorder. A long press must lift the clip, not open the system menu or select text. */
+dialog.cut .cut-strip button {-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+dialog.cut .cut-strip button img {-webkit-user-drag:none}
+dialog.cut .cut-strip button.cut-lifted {box-shadow:0 10px 26px #000a,0 0 0 2px var(--accent);cursor:grabbing;transition:box-shadow .12s}
+dialog.cut .cut-strip button.cut-lifted [data-trim] {visibility:hidden}
+dialog.cut.cut-sorting .cut-strip button:not(.cut-lifted) {filter:brightness(.72)}
+dialog.cut.cut-sorting .cut-audio,dialog.cut.cut-sorting .cut-captions,dialog.cut.cut-sorting .cut-pulses {opacity:.45}
+dialog.cut .cut-strip .cut-insert {box-shadow:0 0 10px var(--accent)}
+
+/* Recovery offer: in the empty state and at the top of the draft tools in Media. */
+dialog.cut .cut-offer {display:grid;gap:8px;width:100%;max-width:320px;padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:#8debd012;text-align:left}
+dialog.cut .cut-offer p {display:block;margin:0;font-size:13px;color:#fff}
+dialog.cut .cut-offer .cut-two {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+dialog.cut .cut-offer button {min-height:44px;font-size:13px}
+dialog.cut .cut-drafts .cut-offer {flex:1 0 100%;max-width:none}
+
+@media (prefers-reduced-motion:reduce) {
+  dialog.cut .cut-strip button.cut-lifted {transition:none}
+}
+/* End local timeline controls */

@@ -4,6 +4,10 @@
 
 Make puts the editor before the creative choices. Anime Edits has Impact and Pose loop, a separate review filter, upload category and account assignment. A new anime request starts at one edit. Low-stock alerts for this category start off and can be set in the library. Existing account assignments and posting schedules stay unchanged.
 
+## 14 Dec 2026 · Editor and Studio recovery
+
+The editor supports touch reordering, trim snapping, audio waveforms, undo labels and device-local recovery. Browsers that cannot store a video directly can use bounded binary chunks. Explicit dashboard links open the requested page even when the previous workspace was Accounts or Content.
+
 ## 14 Dec 2026 · Mac workers and release handoff
 
 The Mac reports aggregate counts and timestamps for fifteen checks. Each check has a separate revision, freshness limit and six recent observations. Release delivery is a separate signed queue. A submitted receipt and distributor approval are separate facts. Missing evidence remains visible. This change leaves external credentials and existing routines unchanged.

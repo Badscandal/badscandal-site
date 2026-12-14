@@ -272,7 +272,92 @@
 
   /* A single, explicitly saved, local draft per signed-in editor. Blobs are never
      copied on undo. Replacing the project and its files is one transaction. */
-  function draft(id,action,record) {
+  // Some WebKit stores accept ArrayBuffers but abort a transaction containing a
+  // File. Save bounded pieces there, then publish the manifest in one commit.
+  // Pieces are separate from draft records, so opening the editor is still cheap.
+  const PART_BYTES=4*1024*1024, pendingStorage=new Map();
+  let preferParts=false;
+  function partStore() {
+    return new Promise((ok,no)=>{
+      const req=indexedDB.open("hq-cut-parts",1);
+      req.onupgradeneeded=()=>req.result.createObjectStore("parts");
+      req.onsuccess=()=>ok(req.result);
+      req.onerror=()=>no(req.error);
+    });
+  }
+  function piece(db,action,key,value) {
+    return new Promise((ok,no)=>{
+      const tx=db.transaction("parts",action==="get"?"readonly":"readwrite"),store=tx.objectStore("parts");
+      const op=action==="put"?store.put(value,key):action==="get"?store.get(key):store.delete(key);
+      tx.oncomplete=()=>ok(op.result);
+      tx.onabort=()=>no(tx.error);
+    });
+  }
+  async function unpackLocal(scope,source) {
+    if (!source || source.parts!==1) return source;
+    if (!Number.isSafeInteger(source.size) || source.size<=0 || source.size>MAX_SIZE ||
+        !/^[a-f0-9-]{36}$/.test(source.tag)) throw Error("Invalid local media record.");
+    const db=await partStore(),parts=[];
+    try {
+      for (let at=0;at<source.size;at+=PART_BYTES) {
+        const chunk=await piece(db,"get",[scope,source.tag,at]);
+        if (!(chunk instanceof ArrayBuffer) || chunk.byteLength!==Math.min(PART_BYTES,source.size-at))
+          throw Error("Local media incomplete. Open the original project file.");
+        parts.push(new Blob([chunk]));
+      }
+      return new File(parts,source.name,{type:source.type,lastModified:source.lastModified});
+    } finally {db.close();}
+  }
+  function localRecord(store,key,action,record) {
+    const scope=(store===recoveryRecord?"auto:":"draft:")+key;
+    const run=async()=>{
+      if (action!=="put") {
+        const result=await store(key,action);
+        if (action==="clear" || action==="delete") {
+          const db=await partStore();
+          try {await piece(db,"delete",IDBKeyRange.bound([scope],[scope,[]]));}
+          finally {db.close();}
+        }
+        return result;
+      }
+      if (!record.files.length) return store(key,action,record);
+      if (!preferParts) {
+        try {return await store(key,action,record);}
+        catch(e) {
+          if (!["UnknownError","DataCloneError","AbortError"].includes(e?.name)) throw e;
+          preferParts=true;
+        }
+      }
+      const db=await partStore(),files=[],tags=[];
+      const remove=tag=>piece(db,"delete",IDBKeyRange.bound([scope,tag],[scope,tag,[]])).catch(()=>{});
+      const prior=store===draftRecord?await store(key,"get"):null;
+      try {
+        for (const [id,file] of record.files) {
+          const tag=crypto.randomUUID();
+          tags.push(tag);
+          for (let at=0;at<file.size;at+=PART_BYTES) {
+            const bytes=await file.slice(at,at+PART_BYTES).arrayBuffer();
+            await piece(db,"put",[scope,tag,at],bytes);
+          }
+          files.push([id,{parts:1,tag,size:file.size,name:file.name,type:file.type,lastModified:file.lastModified}]);
+        }
+        await store(key,"put",{...record,files});
+        for (const [,file] of prior?.files||[]) if (file.parts===1) await remove(file.tag);
+      } catch(e) {
+        for (const tag of tags) await remove(tag);
+        throw e;
+      } finally {db.close();}
+    };
+    const tail=pendingStorage.get(scope);
+    const done=tail?tail.then(run,run):run();
+    pendingStorage.set(scope,done);
+    const finish=()=>{if (pendingStorage.get(scope)===done) pendingStorage.delete(scope);};
+    done.then(finish,finish);
+    return done;
+  }
+  function draft(...args) {return localRecord(draftRecord,...args);}
+  function recovery(...args) {return localRecord(recoveryRecord,...args);}
+  function draftRecord(id,action,record) {
     return new Promise((resolve,reject)=>{
       const req=indexedDB.open("hq-local-cuts",1);
       req.onupgradeneeded=()=>req.result.createObjectStore("drafts");
@@ -485,6 +570,140 @@
       });
     } finally {clearTimeout(timer);worker?.terminate();URL.revokeObjectURL(url);}
   }
+  /* Editor layer (14 Dec 2026): touch reorder, trim snapping, scrub seeking, a cached
+     waveform and a local recovery copy. These helpers are pure: clocks, timers and
+     storage are handed in, so they run in the offline tests. */
+  function reorder(p,from,to) {
+    const n=p.clips.length;
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from<0 || to<0 || from>=n || to>=n || from===to) return false;
+    const [c]=p.clips.splice(from,1);
+    p.clips.splice(to,0,c);
+    return true;
+  }
+  // Where a lifted clip lands: one place for every other clip whose centre is left of the finger.
+  function dropIndex(centres,from,x) {
+    let slot=0;
+    for (let i=0;i<centres.length;i++) if (i!==from && centres[i]<x) slot++;
+    return slot;
+  }
+  function snapTo(value,points,reach) {
+    let best=null;
+    for (const point of points) {
+      const gap=Math.abs(point-value);
+      if (gap<=reach && (best===null || gap<Math.abs(best-value))) best=point;
+    }
+    return best===null?{value,hit:false}:{value:best,hit:true};
+  }
+  // One edge of a clip moved by source seconds, from the clip as it was when the drag began.
+  // A caption that ran to the end of the clip keeps running to the new end.
+  function trimClip(initial,edge,delta,sourceDuration) {
+    const c={...initial};
+    if (edge==="in") c.in=clamp(initial.in+delta,0,initial.out-MIN*c.speed);
+    else c.out=clamp(initial.out+delta,initial.in+MIN*c.speed,sourceDuration);
+    const n=length(c);
+    c.until=Math.abs(initial.until-length(initial))<.005?n:Math.min(initial.until,n);
+    c.from=clamp(initial.from,0,Math.max(0,c.until-.01));
+    return c;
+  }
+  // 100 peaks a second, read once per song. Redrawing the waveform no longer rescans the audio.
+  function envelope(pcm) {
+    const data=pcm.getChannelData(0),hop=Math.max(1,Math.round(pcm.sampleRate/100));
+    const out=new Float32Array(Math.ceil(data.length/hop)),stride=Math.max(1,Math.floor(hop/120));
+    for (let i=0;i<out.length;i++) {
+      let peak=0;
+      for (let j=i*hop,end=Math.min(data.length,j+hop);j<end;j+=stride) {
+        const v=Math.abs(data[j]);
+        if (v>peak) peak=v;
+      }
+      out[i]=peak;
+    }
+    return out;
+  }
+  function peakIn(env,from,to) {
+    let peak=0;
+    for (let i=Math.max(0,Math.floor(from*100)),end=Math.min(env.length,Math.max(i+1,Math.ceil(to*100)));i<end;i++) if (env[i]>peak) peak=env[i];
+    return peak;
+  }
+  // Scrubbing: while the decoder is still seeking, keep only the newest position.
+  // landed() draws the frame that arrived and returns false to stop following.
+  const wanted=new WeakMap();
+  function scrubTo(v,time,landed) {
+    function arrive() {
+      v.onseeked=null;
+      if (!landed(v)) return;
+      const next=wanted.get(v);
+      if (next!==undefined && !v.seeking && Math.abs(v.currentTime-next)>.0002) {v.onseeked=arrive;v.currentTime=next;}
+    }
+    wanted.set(v,time);
+    if (v.seeking) {v.onseeked=arrive;return "queued";}
+    if (Math.abs(v.currentTime-time)>.0002) {v.onseeked=arrive;v.currentTime=time;return "seeking";}
+    v.onseeked=null;
+    return "ready";
+  }
+  // Saves a little after the last change, and at least every maxWait while changes keep coming.
+  // One save at a time; a failed save switches it off and reports once.
+  function autosaver(save,{delay=1500,maxWait=10000,setTimer,clearTimer,now,failed}) {
+    let timer=null,first=0,pending=false,running=null,off=false;
+    function fire() {
+      timer=null;first=0;
+      if (running || off || !pending) return running||Promise.resolve();
+      pending=false;
+      running=Promise.resolve().then(save).catch(e=>{off=true;if (failed) failed(e);})
+        .then(()=>{running=null;if (pending && !off && timer===null) fire();});
+      return running;
+    }
+    return {
+      touch() {
+        if (off) return;
+        const time=now();
+        pending=true;
+        if (!first) first=time;
+        if (timer!==null) clearTimer(timer);
+        timer=setTimer(fire,Math.max(0,Math.min(delay,first+maxWait-time)));
+      },
+      flush() {if (timer!==null) clearTimer(timer);return fire();},
+      cancel() {if (timer!==null) clearTimer(timer);timer=null;first=0;pending=false;},
+      get pending() {return pending;},
+      get off() {return off;}
+    };
+  }
+  /* The recovery copy: the timeline as it stood at the last change, and each source once.
+     Its own database, so the explicit draft above and older copies of this script are
+     untouched. It never leaves this device. */
+  const RECOVERY_DAYS=14;
+  function recoveryOffer(rec,now) {
+    try {
+      if (!rec || rec.v!==1 || !Number.isFinite(rec.at) || now-rec.at>RECOVERY_DAYS*864e5 || rec.at>now+864e5) return null;
+      const ids=checkTimeline(rec.project);
+      const files=(Array.isArray(rec.files)?rec.files:[]).filter(row=>ids.has(row[0]) && row[1] && row[1].size>0);
+      if (files.length!==ids.size) return null;
+      return {at:rec.at,project:rec.project,files};
+    } catch {return null;}
+  }
+  function recoveryRecord(key,action,record) {
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open("hq-cut-recovery",1);
+      req.onupgradeneeded=()=>req.result.createObjectStore("auto");
+      req.onerror=()=>reject(req.error);
+      req.onsuccess=()=>{
+        const db=req.result,base=encodeURIComponent(key);
+        const tx=db.transaction("auto",action==="get"?"readonly":"readwrite"),box=tx.objectStore("auto");
+        const range=IDBKeyRange.bound(base+"|",base+"|￿");
+        let state,files,names;
+        if (action==="get") {state=box.get(base);files=box.getAll(range);names=box.getAllKeys(range);}
+        else if (action==="clear") {box.delete(base);box.delete(range);}
+        else {
+          for (const [id,file] of record.files) box.put(file,base+"|"+id);
+          box.put(record.state,base);
+        }
+        tx.oncomplete=()=>{
+          db.close();
+          resolve(state && state.result?{...state.result,files:names.result.map((name,i)=>[Number(String(name).slice(base.length+1)),files.result[i]])}:undefined);
+        };
+        tx.onabort=()=>{db.close();reject(tx.error);};
+      };
+    });
+  }
   function open(config) {
     if (active) return;
     const dialog=document.createElement("dialog");
@@ -514,7 +733,7 @@
         <section class="cut-preview">
           <div class="cut-monitor">${pick("Canvas","ratio",Object.keys(formats),"9:16")}${button("proof","Shot check","Shot check")}${button("frame","Toggle safe guides","Guides",'aria-pressed="false"')}${button("focus","Expand preview","",'aria-pressed="false"')}</div>
           <div class="cut-stage"><div class="cut-screen" title="Drag to reframe. In Text, drag to move a caption."><canvas width="360" height="640"></canvas><i hidden></i></div>
-            <div class="cut-drop">${icon("film")}<h2>Start with a clip</h2><p>Drop video, photos or music here</p>${button("add","Choose files","Choose files",'class="cut-primary"')}<small>Files stay on this device until you confirm.</small></div>
+            <div class="cut-drop">${icon("film")}<h2>Start with a clip</h2><p>Drop video, photos or music here</p>${button("add","Choose files","Choose files",'class="cut-primary"')}<small>Files stay on this device until you confirm.</small><div class="cut-offer" hidden></div></div>
           </div>
           <div class="cut-transport">${button("start","Jump to start")}${button("prevFrame","Previous frame")}${button("play","Play")}${button("nextFrame","Next frame")}<span class="cut-clock"></span></div>
         </section>
@@ -549,23 +768,59 @@
     let selected=0, t=0, tab="clip", zoom=1, dirty=false, busy="", disposed=false, version=0, saved=false;
     let context, sounds=[], raf, playing=false, previous, previewURL, result, controller, resolution=1080;
     let restoreAfter=0, trim, pin, observer, drag, focusEdit, nextId=0, review=false, confirmed=false;
+    let lift=null, skipClick=false, lastPointer="mouse", primed=-1, offer=null, autoOff=!key, savedAt=0;
+    const kept=new Set();
     const current=()=>project.clips[selected];
     const total=()=>duration(project);
     const status=msg=>{$(".cut-foot span").textContent=msg;};
     const fail=e=>status(e.message||"Unable to finish that action.");
     const own=()=>Array.from(usedSources(project));
     const notify=e=>{if (dirty || busy) {e.preventDefault();e.returnValue=true;}};
-    function checkpoint() {
+    function checkpoint(label="change") {
       if (!$(".cut-portable [role=status]").hidden) fileMessage("");
-      history.push({project:structuredClone(project),selected,t});
+      history.push({project:structuredClone(project),selected,t,label});
       if (history.length>60) history.shift();
       future.length=0;dirty=true;confirmed=false;version++;
+      saver.touch();
     }
+    // Each step carries the name of the change it undoes, so Undo and Redo can say what happened.
     function travel(from,to) {
       if (!from.length) return;
-      focusEdit=null;pause();to.push({project,selected,t});
-      ({project,selected,t}=from.pop());dirty=true;confirmed=false;version++;
+      const step=from.pop();
+      focusEdit=null;pause();to.push({project,selected,t,label:step.label});
+      ({project,selected,t}=step);dirty=true;confirmed=false;version++;
       render();
+      status((from===history?"Undid ":"Redid ")+(step.label||"change")+" · "+(from.length?from.length+" more":"nothing more")+(from===history?" to undo":" to redo"));
+      saver.touch();
+    }
+    /* Recovery copy. Written a moment after each change; sources are stored once each.
+       Removed when the work is saved as a draft, added to Ready, discarded, or the editor
+       is closed on purpose. Never written while an older copy is waiting for an answer. */
+    const hm=ms=>{const d=new Date(ms);return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");};
+    function keep() {
+      if (autoOff || offer || !project.clips.length) return;
+      const files=own().filter(id=>!kept.has(id)).map(id=>[id,media.get(id).file]);
+      const state={v:1,at:Date.now(),project:structuredClone(project)};
+      return recovery(key,"put",{state,files}).then(()=>{
+        for (const [id] of files) kept.add(id);
+        savedAt=state.at;
+        if (!disposed) hint();
+      });
+    }
+    const saver=autosaver(keep,{setTimer:(run,ms)=>setTimeout(run,ms),clearTimer:id=>clearTimeout(id),now:()=>Date.now(),
+      failed:()=>{autoOff=true;kept.clear();if (!disposed && !busy && !review) status("Recovery paused. Download your project to keep this edit.");}});
+    function forget() {
+      saver.cancel();kept.clear();savedAt=0;offer=null;
+      if (key) recovery(key,"clear").catch(()=>{});
+      if (!disposed) {hint();showOffer();}
+    }
+    function hint() {
+      $(".cut-foot small").innerHTML="Space · Play &nbsp; S · Split &nbsp; ⌘Z · Undo"+(savedAt?" &nbsp; Recovery copy "+hm(savedAt):"");
+    }
+    function showOffer() {
+      const html=offer?'<p>Unsaved edit from '+hm(offer.at)+' · '+offer.project.clips.length+(offer.project.clips.length===1?" clip":" clips")+'</p><div class="cut-two">'+
+        button("recover","Recover the unsaved edit","Recover",'class="cut-primary"')+button("forget","Discard the unsaved edit","Discard")+'</div>':"";
+      for (const box of all(".cut-offer")) {box.innerHTML=html;box.hidden=!offer;}
     }
     function revoke(m) {
       if (!m) return;
@@ -581,14 +836,19 @@
     }
     function close(force=false) {
       if (!force && (busy || (dirty && !confirm("Close without saving the latest changes to this device?")))) return;
+      // Closed on purpose: the copy has done its job. Closed from outside: keep the newest state.
+      if (!force) {if (!offer) forget();}
+      else if (dirty && saver.pending) {try {keep()?.catch(()=>{});} catch {}}
+      saver.cancel();dropLift();cancelAnimationFrame(trim?.raf);
       disposed=true;observer?.disconnect();pause();controller?.abort();clearPin();freeResult();media.forEach(revoke);media.clear();
-      context?.close().catch(()=>{});window.removeEventListener("beforeunload",notify);
+      context?.close().catch(()=>{});window.removeEventListener("beforeunload",notify);window.removeEventListener("pagehide",leaving);
       document.removeEventListener("visibilitychange",visibility);document.removeEventListener("hq:me",identity);
       dialog.close();dialog.remove();active=null;
     }
-    function identity(e) { if (!config.sample && e.detail?.name!==config.user) close(true); }
+    function identity(e) { if (!config.sample && e.detail?.name!==config.user) {forget();autoOff=true;close(true);} }
     document.addEventListener("hq:me",identity);
-    function visibility() { if (document.hidden) pause(); }
+    function visibility() { if (document.hidden) {pause();saver.flush();} }
+    function leaving() { saver.flush(); }
     const audioCtx=()=>context||(context=new AudioContext({sampleRate:48000}));
     // Bound background work to one audio buffer and one thumbnail reader.
     // The preview element belongs exclusively to playback, scrubbing and export.
@@ -641,7 +901,8 @@
           if (image && !/^image\/(jpeg|png|webp)$/.test(file.type)) throw Error("Choose a JPG, WebP or PNG image.");
           const el=m.el=document.createElement(image?"img":"video");
           el.muted=true;el.playsInline=true;el.preload="auto";
-          const ready=wait(el,image?"load":"loadeddata",12000,signal);
+          // A large phone recording can take longer than 12s to show its first frame.
+          const ready=wait(el,image?"load":"loadeddata",Math.min(45000,12000+file.size/26000),signal);
           el.src=url;await ready;
           m.duration=image?30:el.duration;
           if (!Number.isFinite(m.duration) || m.duration<MIN || !(el.videoWidth||el.naturalWidth)) throw Error("This clip needs a readable picture and duration.");
@@ -681,7 +942,7 @@
     }
     function append(m) {
       if (!m.audio && project.clips.length>=80) throw Error("A project holds up to 80 cuts.");
-      checkpoint();
+      checkpoint(m.audio?"music":"added clip");
       if (m.audio) {project.music=m.id;project.marks=[];project.delay=project.offset=0;tab="music";return;}
       t=total();selected=project.clips.length;
       const out=m.image?3:Math.min(m.duration,MAX);
@@ -747,7 +1008,7 @@
           }
           if (disposed || signal.aborted) break;
           if (layer) {
-            checkpoint();
+            checkpoint("layer");
             current().overlay={id:m.id,width:55,left:50,top:50,opacity:100,blend:"Normal"};
           } else append(m);
           meter.value=++added;
@@ -797,29 +1058,31 @@
       } catch(e) {fileError(e);}
       finally {busy="";$("#cut-title").readOnly=false;}
     }
-    async function drafts(operation,file) {
+    async function drafts(operation,file,auto) {
       if (!key && !file) throw Error("Sign in to save or open a draft.");
       if (operation==="put" && saved && !confirm("Replace the saved draft on this device?")) return;
-      if (operation==="get" && dirty && !confirm(file?"Replace unsaved changes with the project file?":"Replace this timeline with the saved draft?")) return;
+      if (operation==="get" && dirty && !confirm(file?"Replace unsaved changes with the project file?":auto?"Replace this timeline with the recovered edit?":"Replace this timeline with the saved draft?")) return;
       if (operation==="delete" && !confirm("Remove the saved draft and its local media copies?")) return;
       pause();busy="draft";$("#cut-title").readOnly=true;fileMessage(file?"Checking project file…":"");if (!file) status("Checking local draft…");
       try {
         if (operation==="put") {
           await draft(key,"put",{project,files:own().map(id=>[id,media.get(id).file])});
-          saved=true;dirty=false;
+          saved=true;dirty=false;forget();
         } else if (operation==="delete") {await draft(key,"delete");saved=false;}
         else {
-          const rec=file?await unpackProject(file):await draft(key,"get");
+          const rec=auto||(file?await unpackProject(file):await draft(key,"get"));
           if (!rec) throw Error("No saved draft on this device.");
           const map=new Map();restoreAfter=nextId;
           try {
             for (const [old,source] of rec.files) {
               if (disposed) return;
               if (file) fileMessage("Opening source "+(map.size+1)+" of "+rec.files.length+"…");
-              const m=await read(source,++nextId);
+              const local=file?source:await unpackLocal((auto?"auto:":"draft:")+key,source);
+              if (disposed) return;
+              const m=await read(local,++nextId);
               map.set(old,m.id);
             }
-            if (file) {
+            if (file || auto) {
               for (const c of rec.project.clips) {
                 const m=media.get(map.get(c.id));
                 if (c.overlay) expectProject(media.get(map.get(c.overlay.id))?.image);
@@ -837,14 +1100,16 @@
             if (c.overlay) c.overlay={...c.overlay,id:map.get(c.overlay.id)};
           }
           project.music=map.get(project.music)||null;history.length=future.length=t=selected=0;
-          tab="clip";dirty=false;confirmed=false;dialog.classList.remove("with-bin");
+          tab="clip";dirty=!!auto;confirmed=false;dialog.classList.remove("with-bin");
           fileMessage("");
+          // Sources have new ids in this session: store them again with the next change.
+          if (auto) {offer=null;kept.clear();showOffer();saver.touch();}
         }
-        render();status(file?"Project opened · "+project.clips.length+" clips. Local draft unchanged.":operation==="put"?"Saved on this device, including media.":operation==="delete"?"Local draft removed.":"Draft restored.");
+        render();status(auto?"Recovered · "+project.clips.length+" clips. Save draft to keep a copy.":file?"Project opened · "+project.clips.length+" clips. Local draft unchanged.":operation==="put"?"Saved on this device, including media.":operation==="delete"?"Local draft removed.":"Draft restored.");
       } finally {busy="";$("#cut-title").readOnly=false;}
     }
     function pause() {
-      playing=false;previous=null;cancelAnimationFrame(raf);
+      playing=false;previous=null;primed=-1;cancelAnimationFrame(raf);
       for (const s of sounds) {try {s.stop();}catch {}}
       sounds=[];
       for (const m of media.values()) m.el?.pause?.();
@@ -863,7 +1128,7 @@
         const s=$(".cut-scroll"),x=needle.offsetLeft;
         if (mobile.matches) {
           const left=s.clientWidth*zoom*t/(total()||1);
-          if (!scrolling && Math.abs(s.scrollLeft-left)>.6) s.scrollLeft=left;
+          if (!scrolling && !lift && Math.abs(s.scrollLeft-left)>.6) s.scrollLeft=left;
         } else if (playing && (x<s.scrollLeft || x>s.scrollLeft+s.clientWidth-4)) s.scrollLeft=Math.max(0,x-40);
       }
     }
@@ -873,17 +1138,24 @@
       if (!pos) return;
       const m=media.get(pos.c.id),v=m.el,source=pictureTime(pos,m.duration);
       if (previous && previous!==v) previous.pause?.();
+      let waiting=false;
       if (!m.image) {
-        if (previous!==v || Math.abs(v.currentTime-source)>(playing ? .095:.0002)) v.currentTime=Math.max(0,source);
         if (playing) {
+          if (previous!==v || Math.abs(v.currentTime-source)>.095) v.currentTime=Math.max(0,source);
           v.playbackRate=pos.c.speed;
           if (v.paused && source<v.duration-.01) v.play().catch(()=>{});
-        }
+        } else waiting=scrubTo(v,Math.max(0,source),landed)!=="ready";
       }
       previous=v;
-      if (!m.image && v.seeking && !playing) {
-        v.onseeked=()=>{v.onseeked=null;if (!playing && previous===v && !busy) draw(ctx,pos,m,media);};
-      } else if (m.image || v.readyState>=2) draw(ctx,pos,m,media);
+      if (!waiting && (m.image || v.readyState>=2)) draw(ctx,pos,m,media);
+    }
+    // A frame arrived while scrubbing: show it at once, then follow the finger to the newest position.
+    function landed(v) {
+      if (playing || busy || review || disposed || previous!==v) return false;
+      const pos=at(project,t),m=pos && media.get(pos.c.id);
+      if (!m || m.el!==v) return false;
+      draw(ctx,pos,m,media);
+      return true;
     }
     async function play() {
       if (playing) {pause();select(at(project,t).i,t);return;}
@@ -897,6 +1169,13 @@
       const initial=t;
       function frame() {
         t=Math.min(total(),initial+ac.currentTime-when);paint();
+        // Half a second before a cut, park the next source on its first frame so the cut does not stall.
+        const now=at(project,t),next=now && project.clips[now.i+1];
+        if (next && primed!==now.i && length(now.c)-now.local<.6) {
+          primed=now.i;
+          const a=media.get(now.c.id),b=media.get(next.id);
+          if (!b.image && b.el!==a.el && b.el.paused && !b.el.seeking) b.el.currentTime=Math.max(0,Math.min(next.in,b.duration-.002));
+        }
         if (t>=total()) {pause();select(project.clips.length-1,Math.max(0,total()-1/30));return;}
         raf=requestAnimationFrame(frame);
       }
@@ -906,7 +1185,8 @@
       $(".cut-assets").innerHTML=Array.from(media.values()).map(m=>`<button type="button" data-media="${m.id}" title="Add ${esc(m.file.name)}">
         ${m.audio?icon("music"):`<img src="${m.thumb}" alt="">`}<span>${esc(m.file.name)}<small>${m.image?"Photo":fmt(m.duration)}${m.silent?" · Silent":""}</small></span>${icon("add")}</button>`).join("") ||
         '<p>Import short clips, photos and a song. Each clip joins the timeline in order.</p>';
-      $(".cut-drafts").innerHTML=saved?button("open","Open draft","Open draft")+button("erase","Delete draft","Delete draft"):'<small>Save one draft here with local copies of its media.</small>';
+      $(".cut-drafts").innerHTML='<div class="cut-offer" hidden></div>'+(saved?button("open","Open draft","Open draft")+button("erase","Delete draft","Delete draft"):'<small>Save one draft here with local copies of its media.</small>');
+      showOffer();
     }
     function beatControls(song) {
       if (!song?.pcm) return "";
@@ -930,7 +1210,7 @@
       const song=media.get(project.music), time=round(t-project.delay+project.offset);
       if (!song || t<project.delay || time>=song.duration) return status("Move the playhead onto the music.");
       const list=project.marks||[],idx=list.findIndex(v=>Math.abs(v-time)<.065);
-      checkpoint();
+      checkpoint("beat marker");
       project.marks=idx<0?list.concat(time).sort((a,b)=>a-b):list.filter((_,i)=>i!==idx);
       drawBeats();enable();
       if (tab==="music") inspector();
@@ -964,7 +1244,7 @@
         if (!to) return status("No more points in this clip.");
         return select(i,start(project,i)+(to.time-c.in)/c.speed);
       }
-      checkpoint();
+      checkpoint("motion point");
       if (actionName==="resetPoints") delete c.keys;
       else if (match) c.keys=c.keys.filter(k=>k!==match);
       else setPoint(c,time,motionFrame(c,local));
@@ -1033,13 +1313,12 @@
     }
     function waveform(m) {
       const c=$(".cut-wave");if (!c || !m?.pcm) return;
-      const w=c.width=Math.min(8192,Math.max(1200,c.parentElement.clientWidth)),h=c.height=64,draw=c.getContext("2d"),buf=m.pcm.getChannelData(0);
+      const w=c.width=Math.min(8192,Math.max(1200,c.parentElement.clientWidth)),h=c.height=64,draw=c.getContext("2d");
+      const env=m.env||(m.env=envelope(m.pcm));
       const n=Math.min(total()-project.delay,m.duration-project.offset);
       draw.fillStyle="#c1b6fc";
       for (let i=0;i<w;i+=3) {
-        const a=Math.floor((project.offset+n*i/w)*48000),b=Math.floor((project.offset+n*(i+3)/w)*48000);
-        let peak=0;
-        for (let j=a;j<b;j+=Math.max(1,Math.floor((b-a)/80))) peak=Math.max(peak,Math.abs(buf[j]||0));
+        const peak=peakIn(env,project.offset+n*i/w,project.offset+n*(i+3)/w);
         draw.fillRect(i,h/2-peak*h*.45,2,Math.max(1,peak*h*.9));
       }
     }
@@ -1057,7 +1336,7 @@
     }
     function clipTile(c,i,per,viewport) {
       const span=length(c)*per, width=viewport*span/100;
-      const handles=i===selected && width>=52;
+      const handles=i===selected && width>=44;
       const free=width-(handles?32:0);
       const n=round(length(c)), label="Clip "+(i+1)+", "+n+(n===1?" second":" seconds");
       const info=free>=82?" · "+n+"s"+(c.speed!==1 && free>=128?" · "+c.speed+"×":""):"";
@@ -1116,7 +1395,7 @@
       const k=el.dataset.key; if (!k || busy || review) return;
       pause();
       if (k==="stride") {stride=+el.value;return;}
-      if (focusEdit!==el) {checkpoint();focusEdit=el;}
+      if (focusEdit!==el) {checkpoint(({in:"trim",out:"trim",duration:"trim",speed:"speed",text:"text",gain:"music volume",volume:"clip volume",ratio:"canvas",look:"look",fade:"effect",exit:"effect",delay:"music timing",offset:"music timing"})[k]||(tab==="type"?"text":tab==="layer"?"layer":tab==="animate"?"motion":"clip setting"));focusEdit=el;}
       const c=current(), old=c&&length(c),v=el.type==="range"||k==="speed"?Number(el.value):el.value;
       if (["gain","delay","offset","ratio"].includes(k)) project[k]=v;
       else if (c) {
@@ -1161,7 +1440,7 @@
     }
     function move(i,j) {
       if (j<0||j>=project.clips.length||i===j) return;
-      pause();checkpoint();const [c]=project.clips.splice(i,1);project.clips.splice(j,0,c);
+      pause();checkpoint("clip order");reorder(project,i,j);
       select(j);
     }
     async function proof() {
@@ -1328,7 +1607,7 @@
       try {
         const response=await config.upload(result,{kind,title:project.title||"Manual edit",song:$('[data-key="song"]').value,
           reference:$("#cut-learn").checked?reference(project):null},(text,percent)=>{msg.textContent=text;if (Number.isFinite(percent)) meter.value=percent;});
-        dirty=false;confirmed=true;
+        dirty=false;confirmed=true;forget();
         reviewPane(`<h2>Added to Ready</h2><p>${esc(project.title||"Manual edit")} is in the Library. No posts scheduled.</p>
           <p>${response?.referenceSaved?"Worker reference saved.":response?.warning?"The reference could not be saved. Your video is ready.":""}</p>
           ${button("ready","View Ready","View Ready",'class="cut-primary"')}${button("edit","Continue editing","Continue editing")}`);
@@ -1336,7 +1615,7 @@
       finally {busy="";}
     }
     async function act(k) {
-      if (framing || trim || pinch) return;
+      if (framing || trim || pinch || lift?.live) return;
       if (["play","export","encode","proof"].includes(k) && pendingAudio()) return;
       if (busy) {if (["import","read"].includes(busy) && k==="close" && !dirty) return close(true);if (busy==="read" && k==="close") return close(true);if ((k==="cancel"||k==="stopConvert")&&controller) controller.abort();return;}
       if (review && !["edit","encode","confirm","ready","pin","compare","finishAB"].includes(k)) return;
@@ -1348,6 +1627,8 @@
         case "save":if (key && current()) return drafts("put");return;
         case "open":return drafts("get");
         case "erase":return drafts("delete");
+        case "recover":if (offer) return drafts("get",null,offer);return;
+        case "forget":if (offer && confirm("Discard the unsaved edit from "+hm(offer.at)+"? This cannot be undone.")) {forget();status("Unsaved edit discarded.");}return;
         case "convert":return $("#cut-convert").click();
         case "add":return $("#cut-files").click();
         case "sound":return $("#cut-audio").click();
@@ -1370,28 +1651,28 @@
         case "redo":return travel(future,history);
         case "point":case "resetPoints":case "prevPoint":case "nextPoint":if (c) editPoint(k);return;
         case "addLayer":if (c) {pause();return $("#cut-layer").click();}return;
-        case "clearLayer":if (c?.overlay) {pause();checkpoint();delete c.overlay;render();}return;
+        case "clearLayer":if (c?.overlay) {pause();checkpoint("layer");delete c.overlay;render();}return;
         case "clip":case "layer":case "animate":case "type":case "music":dialog.classList.remove("cut-focus");action("focus").setAttribute("aria-pressed","false");action("focus").title="Expand preview";action("focus").setAttribute("aria-label","Expand preview");pause();if (c) selected=at(project,t).i;tab=k;tracks();enable();dialog.classList.remove("with-bin");inspector();$(".cut-inspect").scrollTop=0;return;
         case "match":
-          if (c) {pause();checkpoint();for (const other of project.clips) other.look=c.look;render();status("Look applied to all clips. Undo restores individual choices.");}
+          if (c) {pause();checkpoint("look");for (const other of project.clips) other.look=c.look;render();status("Look applied to all clips. Undo restores individual choices.");}
           return;
         case "proof":return proof();
         case "marker":return markBeat();
         case "nextMark":return jumpBeat(1);
         case "prevMark":return jumpBeat(-1);
-        case "clearMarks":pause();checkpoint();project.marks=[];render();return;
+        case "clearMarks":pause();checkpoint("beat markers");project.marks=[];render();return;
         case "detect": {
           pause();const song=media.get(project.music);
           if (!song?.pcm || !c || project.delay>=total()) return status("Add music and clips on the same timeline first.");
           const list=accents(song.pcm,project.offset,Math.min(MAX,total()-project.delay));
           if (!list.length) return status("No clear beats. Press M to mark them by ear.");
-          checkpoint();project.marks=list;render();
+          checkpoint("beat markers");project.marks=list;render();
           return status(list.length+" suggested beats. Use Undo to restore old markers.");
         }
         case "sync": {
           pause();const {copy,changed}=rhythmCut(project,stride);
           if (!changed) return;
-          checkpoint();project=copy;t=0;selected=0;render();
+          checkpoint("trim to beats");project=copy;t=0;selected=0;render();
           return status("Trimmed "+changed+" clips to the music. Undo restores the previous timing.");
         }
         case "pin":return pinCut();
@@ -1402,7 +1683,7 @@
         case "edit":return editAgain();
         case "confirm":return confirmReady();
         case "ready":close(true);return config.ready();
-        case "unscore":pause();checkpoint();project.music=null;project.marks=[];render();return;
+        case "unscore":pause();checkpoint("music");project.music=null;project.marks=[];render();return;
       }
       if (!c) return;
       pause();
@@ -1412,15 +1693,16 @@
         if (k==="split") {
           const copy=structuredClone(project);
           if (!split(copy,t)) return status("Move the playhead inside a clip, at least 0.1s from each edge.");
-          checkpoint();project=copy;selected=at(project,t).i;
-        } else {checkpoint();project.clips.splice(++selected,0,{...c});t=start(project,selected);}
-      } else if (k==="delete") {checkpoint();project.clips.splice(selected,1);selected=Math.max(0,Math.min(selected,project.clips.length-1));t=start(project,selected);project.delay=Math.min(project.delay,total());}
+          checkpoint("split");project=copy;selected=at(project,t).i;
+        } else {checkpoint("duplicate");project.clips.splice(++selected,0,{...c});t=start(project,selected);}
+      } else if (k==="delete") {checkpoint("removed clip");project.clips.splice(selected,1);selected=Math.max(0,Math.min(selected,project.clips.length-1));t=start(project,selected);project.delay=Math.min(project.delay,total());}
       render();
     }
     dialog.addEventListener("click",ev=>{
       if (mobile.matches && !busy && !review && total() && ev.target.closest(".cut-ruler")) {
         const time=pointerTime(ev);select(at(project,time).i,time);return;
       }
+      if (skipClick) {skipClick=false;if (ev.target.closest(".cut-tracks")) return;}
       const b=ev.target.closest("button");if (!b) return;
       if (b.dataset.proof!=null) {
         const i=+b.dataset.proof,c=project.clips[i];
@@ -1475,7 +1757,8 @@
     function distance(a,b) {return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);}
     function pinchOn(el,kind) {
       el.addEventListener("touchstart",ev=>{
-        if (ev.touches.length!==2 || busy || review || !current() || trim || pinch) return;
+        if (ev.touches.length!==2 || busy || review || !current() || trim || pinch || lift?.live) return;
+        dropLift();
         if (kind==="picture" && tab==="layer" && !at(project,t).c.overlay) return;
         ev.preventDefault();pause();
         const [a,b]=ev.touches,pos=at(project,t);
@@ -1496,7 +1779,7 @@
           if (zoom!==value) {timelineZoom(value);if (!mobile.matches) el.scrollLeft=f.ratio*el.clientWidth*zoom-f.mid;}
         } else {
           const {c,time}=f.pos;
-          if (!f.moved) {if (Math.abs(factor-1)<.02) return;checkpoint();f.moved=true;}
+          if (!f.moved) {if (Math.abs(factor-1)<.02) return;checkpoint("scale");f.moved=true;}
           if (tab==="layer" && c.overlay) {
             c.overlay={...c.overlay,width:clamp(Math.round(f.layerWidth*factor),5,200)};
             status("Layer width · "+c.overlay.width+"%");paint();return;
@@ -1517,7 +1800,7 @@
     }
     pinchOn(stage,"picture");pinchOn($(".cut-scroll"),"timeline");
     stage.addEventListener("pointerdown",ev=>{
-      if (busy || review || pinch || trim || framing || !current() || !ev.isPrimary || ev.button!==0) return;
+      if (busy || review || pinch || trim || framing || lift || !current() || !ev.isPrimary || ev.button!==0) return;
       pause();const pos=at(project,t);
       const c=pos.c, m=media.get(c.id);
       if (selected!==pos.i) {selected=pos.i;inspector();tracks();enable();}
@@ -1541,7 +1824,7 @@
       if (!f.moved) {
         if (Math.hypot(dx,dy)<3) return;
         if (!f.text && !f.layer && f.gapX<1 && f.gapY<1) return status("Increase Scale before dragging this frame.");
-        checkpoint();f.moved=true;stage.classList.add("grabbing");
+        checkpoint(f.text?"text position":f.layer?"layer position":"framing");f.moved=true;stage.classList.add("grabbing");
       }
       if (f.layer) {
         f.c.overlay={...f.layer,left:clamp(Math.round(f.layer.left+dx*100/f.width),0,100),top:clamp(Math.round(f.layer.top+dy*100/f.height),0,100)};
@@ -1588,7 +1871,7 @@
     for (const event of ["pointerdown","touchmove","wheel"]) scroller.addEventListener(event,scrubIntent,{passive:true});
     scroller.addEventListener("scroll",()=>{
       const n=total(),width=scroller.clientWidth*zoom;
-      if (!mobile.matches || !width || !n || playing || busy || review || trim || pinch || disposed) return;
+      if (!mobile.matches || !width || !n || playing || busy || review || trim || pinch || lift || disposed) return;
       const left=clamp(scroller.scrollLeft,0,width);
       if (Math.abs(left-width*t/n)<1.1) return;
       if (!scrubbing) {clock();return;}
@@ -1602,46 +1885,141 @@
         paint();
       } finally {scrolling=false;}
     },{passive:true});
+    const buzz=ms=>{try {navigator.vibrate?.(ms);} catch {}};
     rail.addEventListener("pointerdown",ev=>{
-      if (busy || review || pinch || !total()) return;
+      if (busy || review || pinch || lift || !total()) return;
       const edge=ev.target.dataset.trim;
       if (edge) {
         ev.preventDefault();pause();rail.setPointerCapture(ev.pointerId);
-        trim={edge,start:ev.clientX,scale:total()/rail.getBoundingClientRect().width,clip:{...current()},moved:false};
+        trim={edge,start:ev.clientX,x:ev.clientX,raf:0,scale:total()/rail.getBoundingClientRect().width,clip:{...current()},moved:false,onBeat:false};
         return;
       }
+      // Touch and pen: hold a clip to lift it. A mouse keeps the browser's own drag.
+      const tile=ev.target.closest(".cut-strip [data-index]");
+      if (tile && ev.isPrimary && ev.pointerType!=="mouse" && project.clips.length>1 && !trim)
+        lift={id:ev.pointerId,index:+tile.dataset.index,x:ev.clientX,y:ev.clientY,live:false,timer:setTimeout(raise,380)};
       if (!ev.target.closest(".cut-ruler")) return;
       if (mobile.matches) return;
       pause();rail.setPointerCapture(ev.pointerId);t=pointerTime(ev);paint();
     });
+    // One trim step per screen frame, however many pointer events arrive.
+    function applyTrim() {
+      const g=trim;
+      if (!g) return;
+      g.raf=0;
+      if (!g.moved) {
+        if (Math.abs(g.x-g.start)<2) return;
+        checkpoint("trim");g.moved=true;
+      }
+      const c=current(),a=start(project,selected),source=media.get(c.id).duration;
+      let next=trimClip(g.clip,g.edge,Math.round((g.x-g.start)*g.scale*30)/30*c.speed,source);
+      // The end of the clip is the next cut: within 8px of a beat marker it lands on the beat.
+      const marks=beats(project),near=marks.length?snapTo(a+length(next),marks,8*g.scale):null;
+      let onBeat=false;
+      if (near?.hit && near.value-a>=MIN) {
+        const want=(near.value-a)*c.speed;
+        const snapped=trimClip(g.clip,g.edge,g.edge==="in"?g.clip.out-want-g.clip.in:g.clip.in+want-g.clip.out,source);
+        if (Math.abs(a+length(snapped)-near.value)<.0005) {next=snapped;onBeat=true;}
+      }
+      if (onBeat && !g.onBeat) buzz(8);
+      g.onBeat=onBeat;
+      c.in=next.in;c.out=next.out;c.until=next.until;c.from=next.from;
+      const n=length(c);
+      project.delay=Math.min(project.delay,total());
+      t=a+(g.edge==="in"?0:Math.max(0,n-1/30));
+      tracks();paint();
+      status("Clip "+(selected+1)+" · "+round(c.in)+"–"+round(c.out)+"s · "+round(n)+"s on timeline"+(onBeat?" · on the beat":""));
+    }
+    /* Hold to reorder. The lifted clip follows the finger, a line shows where it will land,
+       the timeline scrolls near its edges and the drop is one undo step. Nothing is rebuilt
+       while a clip is held, and a cancelled touch changes nothing. */
+    function raise() {
+      const g=lift;
+      if (!g || g.live || busy || review || trim || pinch || framing || disposed) {lift=null;return;}
+      const strip=$(".cut-strip"),tiles=all(".cut-strip [data-index]");
+      const tile=tiles[g.index];
+      if (!tile || tiles.length!==project.clips.length) {lift=null;return;}
+      pause();
+      try {rail.setPointerCapture(g.id);} catch {lift=null;return;}
+      g.live=true;g.tile=tile;g.strip=strip;g.scroll=scroller.scrollLeft;g.slot=g.index;g.last=g.x;
+      g.edges=tiles.map(el=>[el.offsetLeft,el.offsetLeft+el.offsetWidth]);
+      g.centres=g.edges.map(([a,b])=>(a+b)/2);
+      g.mark=document.createElement("em");g.mark.className="cut-insert";
+      g.mark.style.cssText="position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;border-radius:2px;background:#8debd0;pointer-events:none;z-index:1";
+      strip.append(g.mark);
+      tile.classList.add("cut-lifted");tile.style.zIndex="1";tile.style.opacity=".86";
+      dialog.classList.add("cut-sorting");
+      buzz(12);status("Clip "+(g.index+1)+" lifted · drag to its new place");
+      carry(g.x);
+    }
+    function carry(x) {
+      const g=lift;
+      if (!g?.live) return;
+      g.last=x;
+      g.tile.style.transform="translateX("+(x-g.x+scroller.scrollLeft-g.scroll)+"px) scale(1.04)";
+      const slot=dropIndex(g.centres,g.index,x-g.strip.getBoundingClientRect().left);
+      const rest=g.edges.filter((_,i)=>i!==g.index);
+      g.mark.style.left=(slot<rest.length?rest[slot][0]:rest[rest.length-1][1])+"px";
+      if (slot!==g.slot) {g.slot=slot;buzz(5);status("Clip "+(g.index+1)+" → position "+(slot+1)+" of "+project.clips.length);}
+      const box=scroller.getBoundingClientRect(),pull=x<box.left+48?x-box.left-48:x>box.right-48?x-box.right+48:0;
+      g.pull=clamp(pull/4,-14,14);
+      if (g.pull && !g.loop) g.loop=requestAnimationFrame(drift);
+    }
+    function drift() {
+      const g=lift;
+      if (!g?.live) return;
+      g.loop=0;
+      if (!g.pull) return;
+      const before=scroller.scrollLeft;
+      scroller.scrollLeft=before+g.pull;
+      if (scroller.scrollLeft!==before) carry(g.last);
+    }
+    function dropLift(commit=false) {
+      const g=lift;
+      if (!g) return;
+      lift=null;clearTimeout(g.timer);cancelAnimationFrame(g.loop);
+      if (!g.live) return;
+      g.mark.remove();g.tile.classList.remove("cut-lifted");g.tile.style.transform=g.tile.style.zIndex=g.tile.style.opacity="";
+      dialog.classList.remove("cut-sorting");
+      try {rail.releasePointerCapture(g.id);} catch {}
+      skipClick=true;setTimeout(()=>{skipClick=false;},400);
+      if (commit && g.slot!==g.index && !busy && !review && !disposed) {
+        move(g.index,g.slot);
+        status("Clip moved to position "+(g.slot+1)+". Undo puts it back.");
+      } else if (!disposed) {tracks();status("");}
+    }
     rail.addEventListener("pointermove",ev=>{
+      if (lift) {
+        if (ev.pointerId!==lift.id) return;
+        if (lift.live) carry(ev.clientX);
+        else if (Math.hypot(ev.clientX-lift.x,ev.clientY-lift.y)>10) dropLift();
+        return;
+      }
       if (pinch || !rail.hasPointerCapture(ev.pointerId)) return;
       if (!trim) {t=pointerTime(ev);paint();return;}
-      if (!trim.moved) {
-        if (Math.abs(ev.clientX-trim.start)<2) return;
-        checkpoint();trim.moved=true;
-      }
-      const c=current(),initial=trim.clip,delta=Math.round((ev.clientX-trim.start)*trim.scale*30)/30*c.speed;
-      if (trim.edge==="in") c.in=clamp(initial.in+delta,0,initial.out-MIN*c.speed);
-      else c.out=clamp(initial.out+delta,c.in+MIN*c.speed,media.get(c.id).duration);
-      const n=length(c);
-      c.until=Math.abs(initial.until-length(initial))<.005?n:Math.min(initial.until,n);
-      c.from=clamp(initial.from,0,Math.max(0,c.until-.01));
-      project.delay=Math.min(project.delay,total());
-      t=start(project,selected)+(trim.edge==="in"?0:Math.max(0,n-1/30));
-      tracks();paint();
-      status("Clip "+(selected+1)+" · "+round(c.in)+"–"+round(c.out)+"s · "+round(n)+"s on timeline");
+      trim.x=ev.clientX;
+      if (!trim.raf) trim.raf=requestAnimationFrame(applyTrim);
     });
     function endDrag(ev) {
+      if (lift) {if (ev.pointerId===lift.id) dropLift(ev.type==="pointerup");return;}
       if (pinch || !rail.hasPointerCapture(ev.pointerId)) return;
       rail.releasePointerCapture(ev.pointerId);
-      if (trim) {trim=null;inspector();enable();return;}
+      if (trim) {
+        cancelAnimationFrame(trim.raf);
+        if (ev.type==="pointerup") {trim.x=ev.clientX;applyTrim();}
+        trim=null;tracks();inspector();enable();return;
+      }
       t=pointerTime(ev);select(at(project,t).i,t);
     }
     rail.addEventListener("pointerup",endDrag);
     rail.addEventListener("pointercancel",endDrag);
-    rail.addEventListener("lostpointercapture",()=>{trim=null;});
-    dialog.addEventListener("dragstart",ev=>{const el=ev.target.closest("[data-index]");if (el) {drag=+el.dataset.index;ev.dataTransfer.setData("text/plain",String(drag));}});
+    rail.addEventListener("lostpointercapture",()=>{if (trim) cancelAnimationFrame(trim.raf);trim=null;if (lift?.live) dropLift();});
+    // Once a clip is lifted the page must not scroll under it; before that, scrolling wins and the hold is dropped.
+    scroller.addEventListener("touchmove",ev=>{if (lift?.live) ev.preventDefault();},{passive:false});
+    scroller.addEventListener("scroll",()=>{if (lift && !lift.live) dropLift();},{passive:true});
+    dialog.addEventListener("pointerdown",ev=>{lastPointer=ev.pointerType||"mouse";},true);
+    dialog.addEventListener("contextmenu",ev=>{if (lastPointer!=="mouse" && ev.target.closest?.(".cut-strip")) ev.preventDefault();});
+    dialog.addEventListener("dragstart",ev=>{const el=ev.target.closest("[data-index]");if (el && lastPointer!=="mouse") {ev.preventDefault();return;}if (el) {drag=+el.dataset.index;ev.dataTransfer.setData("text/plain",String(drag));}});
     dialog.addEventListener("dragend",()=>{drag=undefined;});
     dialog.addEventListener("dragover",ev=>ev.preventDefault());
     dialog.addEventListener("drop",ev=>{
@@ -1676,7 +2054,7 @@
     });
     dialog.addEventListener("keydown",ev=>{
       ev.stopPropagation();
-      if (busy || review || pinch || trim || framing || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
+      if (busy || review || pinch || trim || framing || lift?.live || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
       let k=ev.key.toLowerCase(),op=(ev.metaKey||ev.ctrlKey)?(k==="z"?(ev.shiftKey?"redo":"undo"):k==="s"?"save":""):k===" "?"play":k==="s"?"split":k==="delete"||k==="backspace"?"delete":"";
       if (!ev.metaKey && !ev.ctrlKey && !ev.altKey && k==="m" && project.music) op="marker";
       if (op) {ev.preventDefault();if (!ev.repeat) act(op).catch(fail);}
@@ -1687,7 +2065,7 @@
     document.addEventListener("visibilitychange",visibility);
     active=()=>close(true);
     dialog.showModal();render();
-    observer=new ResizeObserver(()=>{if (!disposed && !review) {tracks();followCursor();}});
+    observer=new ResizeObserver(()=>{if (!disposed && !review && !lift?.live) {tracks();followCursor();}});
     observer.observe($(".cut-scroll"));
     if (config.source) {
       busy="read";controller=new AbortController();$("#cut-title").readOnly=true;
@@ -1698,6 +2076,15 @@
       }).catch(e=>{busy="";if (!disposed) {$("#cut-title").readOnly=false;fail(e);}});
     }
     if (key) draft(key,"get").then(rec=>{if (rec && !disposed) {saved=true;bin();}}).catch(()=>status("Local drafts unavailable in this browser."));
+    // An edit that was never saved or closed on purpose is offered back, never restored by itself.
+    if (key) recovery(key,"get").then(rec=>{
+      if (disposed || !rec) return;
+      const found=recoveryOffer(rec,Date.now());
+      if (!found) return forget();
+      offer=found;showOffer();
+      if (!busy && !review) status("An unsaved edit from "+hm(found.at)+" is on this device. Recover or discard it"+(mobile.matches && current()?" in Media.":"."));
+    }).catch(()=>{autoOff=true;});
+    window.addEventListener("pagehide",leaving);
   }
-  root.HQCut={launch,open,packProject,unpackProject,findRepeats,caption,close:()=>active?.(),duration,at,split,reference,dims,framesFor,pictureTime,refSummary,accents,beats,rhythmCut,motionFrame,compatibleCopy};
+  root.HQCut={reorder,dropIndex,snapTo,trimClip,envelope,peakIn,scrubTo,autosaver,recoveryOffer,launch,open,packProject,unpackProject,findRepeats,caption,close:()=>active?.(),duration,at,split,reference,dims,framesFor,pictureTime,refSummary,accents,beats,rhythmCut,motionFrame,compatibleCopy};
 })(window);

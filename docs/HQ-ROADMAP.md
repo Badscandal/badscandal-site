@@ -4,6 +4,10 @@
 
 Anime Edits and editor selection now cover Make, Jobs, Review, the library and confirmed manual edit references. The initial treatments are vertical music-only cuts. A spoken opening and split-screen layouts remain separate experiments. Any new publication destination needs an explicit assignment and verified channel access.
 
+## 14 Dec 2026 · Editor and Studio recovery
+
+The local editor and recovery controls have been exercised with sample media in Chromium and WebKit. Continue timing long clips on physical handsets. Verify the distributor identity and existing catalogue before starting a handover. Keep publishing and platform checks separately accountable.
+
 ## 14 Dec 2026 · Mac workers and release handoff
 
 Worker reporting, Content navigation, calendar gaps and a release preparation queue are implemented. Verify the signed-in distributor catalogue, the source files and one approved draft before handing over distributor work. Compare coverage of each remaining routine against observed results before retiring it.
