@@ -517,13 +517,17 @@ async function route(req, ctx) {
       if (sub === "farm/cancel") return json(200, await F.cancel(store(), b, now, me.name));
       if (sub === "farm/stopgoing") return json(200, await F.stopGoing(store(), b, now, me.name));
       if (sub === "farm/move") return json(200, await F.move(store(), b, now));
+      if ((sub === "farm/postnow" || (sub === "farm/autopost" && b.now === true)) &&
+          (!Number.isSafeInteger(b.reviewAt) || b.reviewAt < now - 120000 || b.reviewAt > now + 30000 ||
+           !Array.isArray(b.nowTargets) || !b.nowTargets.length || (sub === "farm/autopost" && !Array.isArray(b.accounts))))
+        return json(409, { ok: false, code: "confirm", error: "Refresh HQ and confirm the accounts before posting now." });
       if (sub === "farm/postnow") return json(200, await F.postNow(store(), b, now, me.name));
       if (sub === "farm/retry") return json(200, await F.retry(store(), b, now));
       if (sub === "farm/pause") return json(200, await F.pause(store(), b, now, true));
       if (sub === "farm/resume") return json(200, await F.pause(store(), b, now, false));
       if (sub === "farm/caption") return json(200, await F.editCaption(store(), b, now, me.name));
       if (sub === "farm/caption/new") { const r = await F.newCaption(store(), b, now); ringLater("caption"); return json(200, r); }
-      if (sub === "farm/autopost") { const r = await F.autopost(store(), b, now, TITLES); ringLater("caption"); return json(200, r); }
+      if (sub === "farm/autopost") { const r = await F.autopost(store(), b.now === true ? { ...b, by: me.name } : b, now, TITLES); ringLater("caption"); return json(200, r); }
     }
     return json(404, { error: "Not found" });
   }

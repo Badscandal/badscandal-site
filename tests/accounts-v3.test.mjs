@@ -374,3 +374,202 @@ test("?sample=1: the made-up farm runs the made-up records' own accounts, so the
   const acc = F.sampleAccount(NOW, "instagram:example_page");
   assert.equal(acc.account.id, "instagram:example_page");
 });
+
+const nowReview = async (store, ids, rows, edit="edit-a") => {
+  const media=await store.get("post/"+edit+".json",{type:"json"});
+  const pages=await store.get("banks/pages.json",{type:"json"});
+  const overview = await F.overview(store, NOW);
+  return ids.map((id) => {
+    const a = overview.accounts.find((x) => x.id === id);
+    const r = rows?.find((x) => x.account === id);
+    return {account:id, handle:a.handle, page:a.page, phone:a.phone || "", status:a.status,
+      item:r?.id || "", at:r?.at || 0, edit, stage:r?.status || "",
+      version:overview.schedule.find(x=>r?.id === x.id)?.reviewVersion || "",
+      youtube:a.platform==="tiktok" ? pages.find(p=>p.id===a.page)?.youtube || "" : "",
+      shortMode:a.platform==="tiktok" && pages.find(p=>p.id===a.page)?.youtube ? "linked" : "",
+      personal:!!media.hers, file:media.sha256, ready:media.readyAt || 0, taken:media.taken?.at || 0};
+  });
+};
+
+test("a stale or absent immediate-post review cannot take a video, queue it or warm accounts", async () => {
+  const store = await farmStore(), accounts=[TT, IG], nowTargets=await nowReview(store, accounts);
+  const post=body=>call("/api/edits/farm/autopost",{method:"POST",store,body:{name:"edit-a",accounts,now:true,reviewAt:NOW,...body}});
+  const before=await F.readSettings(store);
+  for(const bad of [{},{nowTargets,reviewAt:NOW-121000},{nowTargets,reviewAt:NOW+60000},{nowTargets:[]},{nowTargets:nowTargets.slice(1)},{nowTargets:nowTargets.slice().reverse()},
+      ...["status","account","phone","page","handle","item","edit","stage","at","file","version","ready","taken","personal","youtube","shortMode"].map(key=>({nowTargets:[{...nowTargets[0],[key]:"stale"},nowTargets[1]]}))]){
+    const response=await post(bad);
+    assert.equal(response.s,409,JSON.stringify(response.j));
+  }
+  assert.equal((await posts(store)).length,0);
+  assert.equal((await store.get("post/edit-a.json",{type:"json"})).state,"ready");
+  assert.deepEqual(await F.readSettings(store),before);
+  const result=await post({nowTargets});
+  assert.equal(result.s,200,JSON.stringify(result.j));
+  assert.deepEqual(result.j.items.map(r=>[r.account,r.at-NOW]),[[TT,2*MIN],[IG,10*MIN]]);
+  assert.equal((await post({nowTargets})).s,409);
+  assert.equal((await posts(store)).length,2);
+});
+
+test("immediate review on a waiting video must match all its bookings, including the time", async()=>{
+  const store=await farmStore();
+  const {items}=await F.autopost(store,{name:"edit-a",accounts:[TT,IG]},NOW,{},rand);
+  const targets=await nowReview(store,[TT,IG],items);
+  const ask=extra=>call("/api/edits/farm/postnow",{method:"POST",store,body:{item:items[0].id,reviewAt:NOW,...extra}});
+  const saved=await posts(store);
+  assert.equal((await ask({})).s,409);
+  assert.equal((await ask({nowTargets:[targets[0]]})).s,409);
+  assert.equal((await ask({nowTargets:[targets[0],{...targets[1],at:NOW}]})).s,409);
+  assert.deepEqual(await posts(store),saved);
+  assert.equal((await ask({nowTargets:targets})).s,200);
+  assert.equal((await ask({nowTargets:targets})).s,409);
+});
+
+test("reviewing Instagram alone cannot move a previously queued TikTok into Now", async()=>{
+  const store=await farmStore();
+  const {items}=await F.autopost(store,{name:"edit-a",accounts:[TT]},NOW,{},rand);
+  const before=await posts(store);
+  await assert.rejects(F.autopost(store,{name:"edit-a",accounts:[IG],now:true,nowTargets:await nowReview(store,[IG])},NOW,{},rand),/changed/);
+  assert.deepEqual(await posts(store),before);
+  assert.equal((await posts(store))[0].id,items[0].id);
+  const result=await F.autopost(store,{name:"edit-b",accounts:[IG],now:true,nowTargets:await nowReview(store,[IG],null,"edit-b")},NOW,{},rand);
+  assert.deepEqual(result.items.map(x=>[x.account,x.at-NOW]),[[IG,2*MIN]]);
+});
+
+test("a waiting row under review cannot be posted again through Post now", async()=>{
+  const store=await farmStore();
+  const {items}=await F.autopost(store,{name:"edit-a",accounts:[TT]},NOW,{},rand);
+  const prior={...items[0],status:"being_fixed",verified:"unknown"};
+  await store.setJSON(F.POSTS,{items:[prior]});
+  await assert.rejects(F.postNow(store,{item:prior.id},NOW),/earlier attempt/);
+  assert.deepEqual(await posts(store),[prior]);
+});
+
+test("Post now checks the daily cap on the actual day of each app before taking a file",async()=>{
+  for(const [clock,full] of [["2026-12-08T15:00:00Z",TT],["2026-12-08T23:55:00Z",IG]]){
+    const store=await farmStore(), now=Date.parse(clock), day=full===TT?"2026-12-08":"2026-12-09";
+    const rows=[1,2,3].map(i=>({id:"sold000000"+i,edit:"another"+i,account:full,platform:full.split(":")[0],
+      day,at:Date.parse(day+"T12:00:00Z")+i*H,status:"scheduled",page:PAGE.id,caption:"Scheduled"}));
+    await store.setJSON(F.POSTS,{items:rows});
+    const oldSettings=await F.readSettings(store);
+    await assert.rejects(F.autopost(store,{name:"edit-a",accounts:[TT,IG],now:true},now,{},rand),/already has 3 posts/);
+    assert.deepEqual(await posts(store),rows);
+    assert.equal((await store.get("post/edit-a.json",{type:"json"})).state,"ready");
+    assert.deepEqual(await F.readSettings(store),oldSettings);
+  }
+});
+
+async function confirmedPair() {
+  const store = await farmStore(), accounts = [TT,IG];
+  const result = await F.autopost(store,{name:"edit-a",accounts},NOW,{},rand);
+  const items = result.items.map(p=>({...p,caption:"A clear horizon",status:"scheduled"}));
+  await store.setJSON(F.POSTS,{items});
+  const body = {item:items[0].id,nowTargets:await nowReview(store,accounts,items)};
+  return {store,items,body};
+}
+
+test("a lost command save leaves both posts on hold and cancellation removes reviewed moves",async()=>{
+  for (const committed of [false,true]) {
+    const {store,items,body}=await confirmedPair();
+    const save=store.setJSON.bind(store);
+    let interrupted=false;
+    store.setJSON=async (key,value,opts)=>{
+      if (!interrupted && key===F.COMMANDS) {
+        interrupted=true;
+        if(committed)await save(key,value,opts);
+        throw Error("interrupted");
+      }
+      return save(key,value,opts);
+    };
+    await assert.rejects(F.postNow(store,body,NOW,"owner"),/partly saved/);
+    assert.ok(interrupted);
+    await assert.rejects(F.postNow(store,body,NOW+1,"owner"),/changed/);
+    assert.ok((await posts(store)).every(p=>p.nowPending));
+    for (const answer of [await F.sync(store,{},NOW+1),await F.sync(store,{},NOW+2)]) {
+      assert.deepEqual(answer.posts,[]);
+      assert.deepEqual(answer.commands,[]);
+    }
+    const overview=await F.overview(store,NOW+3);
+    assert.ok(items.every(p=>overview.schedule.some(x=>x.id===p.id&&/interrupted/.test(x.note))));
+    for (const p of items) await F.cancel(store,{item:p.id},NOW+4,"owner");
+    const out=await F.sync(store,{},NOW+5);
+    assert.equal(out.commands.filter(x=>x.type==="cancel").length,2);
+    assert.deepEqual(out.posts,[]);
+    assert.ok((await store.get(F.COMMANDS,{type:"json"})).items.every(c=>!c.reviewed));
+  }
+});
+
+test("only matching confirmed moves accompany the booking and a late schedule cannot reopen a receipt",async()=>{
+  const {store,body}=await confirmedPair();
+  const result=await F.postNow(store,body,NOW,"owner");
+  const a=await F.sync(store,{},NOW+1),b=await F.sync(store,{},NOW+2);
+  assert.equal(a.posts.length,2);
+  assert.equal(a.commands.length,2);
+  assert.deepEqual(a.commands,b.commands);
+  assert.ok(a.commands.every(c=>a.posts.some(p=>p.item===c.item&&p.at===c.at)));
+  assert.equal(JSON.stringify(a).includes("nowBinding"),false);
+  const r=result.items[0];
+  const done=await F.sync(store,{acks:a.commands.map(c=>c.id),posts:[{item:r.item,postedAt:r.at,verified:"verified"}]},r.at+MIN);
+  assert.ok(done.posts.every(p=>p.item!==r.item));
+  const later=await F.sync(store,{schedule:[{id:r.item,kind:"post",account:TT,status:"scheduled",at:r.at}]},r.at+MIN+1000);
+  assert.deepEqual(later.commands,[]);
+  assert.ok(later.posts.every(p=>p.item!==r.item));
+  assert.equal((await posts(store)).find(p=>p.id===r.item).status,"verified");
+});
+
+test("a changed file, caption, channel, or account is held and cannot send an independent move",async()=>{
+  for(const field of ["file","caption","channel","account"]) {
+    const {store,items,body}=await confirmedPair();
+    await F.postNow(store,body,NOW,"owner");
+    if(field==="file")await store.setJSON("post/edit-a.json",{...await rec(store,"edit-a"),sha256:"c".repeat(64)});
+    if(field==="caption")await store.setJSON(F.POSTS,{items:(await posts(store)).map(p=>({...p,caption:"Replaced"}))});
+    if(field==="channel")await store.setJSON("banks/pages.json",[{...PAGE,youtube:"another_example"},PAGE2,PAGE3,PAGE4]);
+    if(field==="account"){
+      const settings=await F.readSettings(store);
+      settings.accounts.find(x=>x.id===TT).handle="another_example";
+      await store.setJSON(F.SETTINGS,settings);
+    }
+    const answer=await F.sync(store,{},NOW+1000);
+    assert.ok(!answer.posts.some(p=>p.item===items[0].id),field);
+    assert.ok(!answer.commands.some(p=>p.item===items[0].id),field);
+    const current=(await F.overview(store,NOW+2000)).schedule.find(p=>p.id===items[0].id);
+    assert.match(current.note,/held/);
+  }
+});
+
+test("a reservation without a booking returns to the Library only while its exact ownership is intact",async()=>{
+  for(const race of ["no booking","lost reply","different owner","different file"]){
+    const store=await farmStore(), accounts=[TT], nowTargets=await nowReview(store,accounts);
+    const save=store.setJSON.bind(store);
+    let fired=false;
+    store.setJSON=async(k,v,o)=>{
+      if(!fired&&k==="post/edit-a.json"&&v.state==="taken"){
+        fired=true;
+        const out=await save(k,v,o);
+        if(race==="lost reply")throw Error("reply lost");
+        if(race==="different owner")await save(k,{...v,taken:{...v.taken,reservation:"rival"}});
+        if(race==="different file")await save(k,{...v,sha256:"d".repeat(64)});
+        return out;
+      }
+      if(k===F.POSTS)throw Error("booking not written");
+      return save(k,v,o);
+    };
+    await assert.rejects(F.autopost(store,{name:"edit-a",accounts,now:true,nowTargets},NOW,{},rand));
+    assert.ok(fired);
+    assert.deepEqual(await posts(store),[]);
+    assert.equal((await rec(store,"edit-a")).state,race.startsWith("different")?"taken":"ready",race);
+  }
+});
+
+test("the first requested caption unlocks a reviewed row and earlier edits cannot change it",async()=>{
+  const store=await farmStore(), accounts=[TT,IG];
+  const {items}=await F.autopost(store,{name:"edit-a",accounts},NOW,{},rand);
+  const nowTargets=await nowReview(store,accounts,items);
+  await F.postNow(store,{item:items[0].id,nowTargets},NOW,"owner");
+  const item=items[1].id;
+  await assert.rejects(F.move(store,{item,day:"2026-12-20"},NOW+1,rand),/confirmed/);
+  await F.captionAnswer(store,{item,caption:"For this moment"},NOW+2);
+  await assert.rejects(F.editCaption(store,{item,caption:"new text"},NOW-1,"owner"),/fixed/);
+  const answer=await F.sync(store,{},NOW+3);
+  assert.deepEqual(answer.posts.map(x=>[x.item,x.caption]),[[item,"For this moment"]]);
+  assert.deepEqual(answer.commands.map(x=>x.item),[item]);
+});

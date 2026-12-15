@@ -851,3 +851,38 @@ body.hq-scrolled .hdr{background:var(--ink-2)}
 
 /* Keep the search input within the dialog on narrow screens. */
 #cmdBox .cmd-in input{min-width:0}
+
+/* Explicit confirmation for public posts on both the calendar and Library. */
+dialog[data-now-review] {
+  --review-line:#ffffff26; --review-muted:#c3c6d1;
+  background:#18191f; color:#f6f7fa; border:1px solid var(--review-line);
+  width:min(440px,calc(100vw - 28px)); box-sizing:border-box; border-radius:22px;
+  max-height:90vh; max-height:90dvh; overflow:auto; overscroll-behavior:contain;
+  margin:auto; padding:22px; box-shadow:0 24px 80px #0005;
+  font:inherit; font-size:15px; line-height:1.45; text-align:left; overflow-wrap:anywhere;
+}
+dialog[data-now-review]::backdrop {background:#08090bb5}
+dialog[data-now-review] h2 {margin:0;font:inherit;font-size:23px;font-weight:650;letter-spacing:-.02em;color:inherit}
+dialog[data-now-review] p {margin:10px 0;color:var(--review-muted)}
+dialog[data-now-review] .now-video {margin-top:3px}
+dialog[data-now-review] ol {list-style:none;padding:0;margin:18px 0 14px;border-block:1px solid var(--review-line)}
+dialog[data-now-review] li {display:flex;align-items:baseline;justify-content:space-between;gap:3px 12px;flex-wrap:wrap;padding:12px 0}
+dialog[data-now-review] li+li {border-top:1px solid var(--review-line)}
+dialog[data-now-review] li b {min-width:0;font-weight:600}
+dialog[data-now-review] li span {color:var(--review-muted);font-size:14px}
+dialog[data-now-review] .now-warning {color:#ffd49c;font-weight:550}
+dialog[data-now-review] .now-actions {display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+dialog[data-now-review] button {min-height:46px;flex:1 1 105px;border:1px solid var(--review-line);padding:10px 12px;border-radius:13px;font:inherit;font-weight:600;cursor:pointer;background:transparent;color:inherit}
+dialog[data-now-review] [data-now-yes] {flex-basis:146px;color:#13151a;background:#f5f6fa}
+dialog[data-now-review] button:focus-visible {outline:3px solid #8cc9ff;outline-offset:3px}
+@media(max-width:370px){dialog[data-now-review] {padding:18px}dialog[data-now-review] .now-actions {flex-direction:column}dialog[data-now-review] .now-actions button {flex-basis:auto}}
+
+@media(max-width:480px) {
+  dialog[data-now-review] li {display:grid;grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-color-scheme:light) {
+  dialog[data-now-review] {--review-line:#16213625;--review-muted:#515766;color:#1b1f2c;background:#fff}
+  dialog[data-now-review] .now-warning {color:#824110}
+  dialog[data-now-review] [data-now-yes] {color:white;background:#202632}
+  dialog[data-now-review] button:focus-visible {outline-color:#286594}
+}

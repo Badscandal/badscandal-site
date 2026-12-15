@@ -31,6 +31,7 @@ import { EditsError } from "./edits.mjs";
 import * as B from "./banks.mjs";
 import * as P from "./posts.mjs";
 import * as T from "./totals.mjs";
+import { previewOwner } from "./uploads.mjs";
 import {readReleases as readShorts} from "./yt-release.mjs";
 
 export const SETTINGS = "farm/settings.json";
@@ -522,6 +523,12 @@ export async function sync(store, body, now) {
         const it = items.find((x) => x.id === s.id);
         if (!it || it.status === "cancelled") continue;
         if (it.status === "needs_caption") continue; /* not handed out yet: an old report */
+        // A delayed schedule snapshot cannot reopen a finished upload. Only retry
+        // changes a terminal row back to waiting, after checking the earlier receipt.
+        if (s.account && s.account !== it.account) continue;
+        if (OPEN.includes(s.status) && (FINAL.includes(it.status) || it.postedAt || it.postUrl ||
+            ["verified","reported","unknown","not_visible"].includes(it.verified))) continue;
+        if (s.status === "scheduled" && it.nowBinding && ["in_progress","being_fixed"].includes(it.status)) continue;
         const before = it.status;
         if (it.status !== s.status) { it.status = s.status; it.updatedAt = now; }
         /* HQ picked the time; the farm may only be later (a busy phone): that real time is kept beside it */
@@ -589,12 +596,49 @@ export async function sync(store, body, now) {
   await replanStale(store, now).catch(() => null);
   const all = await readAll(store);
   await keepDailyTotal(store, all, now).catch(() => {});
-  const posts = [];
+  const posts = [], allowedMoves = new Set(), reviewed = new Set(), holds = new Map();
+  // Reviewed moves can be discarded once the owner cancels or the phone starts.
+  // Never discard another writer's in-flight command on the strength of an old read.
+  const obsolete = new Set(all.commands.filter(c => c.reviewed && !all.posts.some(p =>
+    p.id === c.item && p.nowCommand === c.id && ["scheduled","needs_caption"].includes(p.status))).map(c => c.id));
+  if (obsolete.size) await mutate(store, COMMANDS, {items:[]}, async doc => {
+    const current = list(await store.get(POSTS, {type:"json",consistency:"strong"}));
+    const items = list(doc).filter(c => !c.reviewed || !obsolete.has(c.id) ||
+      current.some(p => p.id === c.item && p.nowCommand === c.id && ["scheduled","needs_caption"].includes(p.status)));
+    return items.length === list(doc).length ? {skip:true} : {replace:{...doc,items}};
+  }).catch(() => null);
+  for (const p of all.posts) {
+    if (!isReviewed(p)) continue;
+    reviewed.add(p.id);
+    if (p.status === "scheduled" && !p.nowPending) holds.set(p.id, true);
+  }
   /* an account that can't post right now (signed out, banned, restricted, on another account, track only) gets nothing */
   const held = new Set(all.settings.accounts.filter((a) => a.trackOnly || BAD_STATES.includes((accStatus(all.state, a.id) || {}).status)).map((a) => a.id));
   for (const it of all.posts.filter((x) => HANDED.includes(x.status) && x.caption && x.at && !held.has(x.account))) {
-    const rec = await store.get("post/" + it.edit + ".json", { type: "json" }).catch(() => null);
+    if (it.nowPending) continue;
+    const rec = await store.get("post/" + it.edit + ".json", { type: "json", consistency: "strong" }).catch(() => null);
     if (!rec) continue;
+    if (reviewed.has(it.id)) {
+      // Check the fresh booking and commands after the file read. Only send a
+      // matching move alongside its media. A running phone only needs tracking.
+      if (it.status !== "scheduled" || rec.name !== it.edit || rec.state !== "taken" ||
+          !rec.taken || it.postedAt || it.postUrl || it.ranAt || it.verified || !it.nowBinding ||
+          it.nowContent !== nowContent(it) || all.posts.filter(p => p.id === it.id).length !== 1) continue;
+      try {
+        const latest = await readAll(store, true);
+        if (!latest.state.at || latest.posts.filter(p => p.id === it.id).length !== 1 ||
+            JSON.stringify(latest.posts.find(p => p.id === it.id)) !== JSON.stringify(it) ||
+            it.nowBinding !== nowBinding(it, latest, rec) ||
+            latest.commands.filter(c => c.item === it.id).length > 1 ||
+            latest.commands.filter(c => c.id === it.nowCommand).length > 1) continue;
+        await guardNow(store, latest, [it], undefined, true, rec, now, true);
+        if (it.nowCommand && latest.commands.some(c => c.id === it.nowCommand && c.reviewed &&
+            c.type === "move" && c.at === it.at && c.item === it.id)) allowedMoves.add(it.nowCommand);
+        holds.set(it.id, false);
+      } catch {
+        continue; // An inconclusive read must not stop unrelated work.
+      }
+    }
     const p = { item: it.id, account: it.account, edit: it.edit, at: it.at, caption: stripStock(it.caption),
       file: { name: rec.name, size: rec.size, sha256: rec.sha256, parts: rec.chunks } };
     if (it.coverSec != null) p.coverSec = it.coverSec;
@@ -606,7 +650,22 @@ export async function sync(store, body, now) {
     posts.push({ item: it.id, kind: "story", account: it.account, edit: it.name, at: it.at, caption: it.caption || "",
       file: { name: it.name, size: it.size, sha256: it.sha256, parts: it.chunks, type: it.type } });
   }
-  return { ok: true, now, pollMs: 60000, settings: settingsOut(all.settings, all.state), commands: all.commands, posts, ...(youtubePing ? { youtubePing: true } : {}) };
+  // Only write changes to a visible hold. Never change a newer decision.
+  const differs = p => holds.has(p.id) && holds.get(p.id) !== !!p.nowHeld;
+  if (all.posts.some(differs)) await mutate(store, POSTS, {items:[]}, doc => {
+    let changed = false;
+    for (const p of list(doc)) if (differs(p) && p.status === "scheduled" && p.nowBinding &&
+        JSON.stringify(p) === JSON.stringify(all.posts.find(x => x.id === p.id))) {
+      if (holds.get(p.id)) p.nowHeld = true; else delete p.nowHeld;
+      changed = true;
+    }
+    return changed ? {replace:doc} : {skip:true};
+  }).catch(() => null);
+  const commands = all.commands.filter(c => c.reviewed ? allowedMoves.has(c.id) &&
+    all.posts.some(p => p.id === c.item && p.at === c.at && p.nowCommand === c.id) :
+    !(c.type === "move" && reviewed.has(c.item)))
+    .map(c => c.reviewed ? { id:c.id, created:c.created, type:"move", item:c.item, at:c.at } : c);
+  return { ok: true, now, pollMs: 60000, settings: settingsOut(all.settings, all.state), commands, posts, ...(youtubePing ? { youtubePing: true } : {}) };
 }
 function settingsOut(s, state) {
   return { timezone: s.timezone, windows: s.windows, accounts: s.accounts.filter((a) => a.enabled && !blocked(a.id)).map((a) => {
@@ -671,9 +730,12 @@ function schedRows(all, now) {
   for (const [acc, items] of Object.entries(all.state.schedule || {})) for (const s of items || []) if (!((s.kind === "post" || s.kind === "story") && hq.has(s.id))) rows.push({ ...s, account: acc });
   for (const p of all.posts) rows.push({ id: p.id, account: p.account, platform: p.platform || String(p.account).split(":")[0], kind: "post", at: p.at || 0, day: p.day || (p.at ? dayOf(p.at, tz) : ""), status: p.status, edit: p.edit, caption: p.caption || "",
     captionBy: p.captionBy || "", captionError: p.captionError || "", frozen: !captionEditable(p, now), ranAt: p.ranAt || 0,
-    postUrl: p.postUrl || "", note: p.note || "", stats: p.stats || null, verified: p.verified || "", ...(p.basis ? {basis:p.basis} : {}), ...(p.measures ? {measures:p.measures} : {}), hq: true,
+    postUrl: p.postUrl || "", note: OPEN.includes(p.status) && (p.nowPending || p.nowHeld) ?
+      (p.status === "in_progress" ? "The phone has started. Check the original run before taking action." : p.nowPending ? "Post now was interrupted. Check the phone, then cancel this booking if it has not started." :
+        "Delivery held. Check the account, video and phone time before taking action.") : p.note || "", stats: p.stats || null, verified: p.verified || "", ...(p.basis ? {basis:p.basis} : {}), ...(p.measures ? {measures:p.measures} : {}), hq: true,
     /* Pamba round 2: the post's options, when it went out, an archive / delete from the phone */
     postedAt: p.postedAt || 0, coverSec: p.coverSec == null ? null : p.coverSec, firstComment: p.firstComment || "", dayOnly: !!p.dayOnly, postNow: p.postNow || null,
+    ...(WAITING.includes(p.status) ? { reviewVersion: reviewVersion(p) } : {}),
     removal: p.removal || null, removed: p.removed || "" });
   for (const x of all.stories || []) rows.push({ id: x.id, account: x.account, platform: String(x.account).split(":")[0], kind: "story", at: x.at || 0, day: x.at ? dayOf(x.at, tz) : "", status: x.status,
     fileType: x.type, seconds: x.seconds || 0, ranAt: x.ranAt || 0, note: x.note || "", postUrl: x.postUrl || "", frozen: !!(x.at && x.at - now < FREEZE_MS), hq: true });
@@ -866,14 +928,16 @@ export async function replan(store, id, now, rand = Math.random) {
     if (tt && p.at < tt.at + MIN_GAP_PAIR) place(p);
   }
   if (!changed.size) return [];
-  await mutate(store, POSTS, { items: [] }, (doc) => {
+  const saved = await mutate(store, POSTS, { items: [] }, (doc) => {
     const items = list(doc);
+    if (JSON.stringify(items) !== JSON.stringify(all.posts)) return {skip:true, value:false};
     for (const it of items) {
       const c = changed.get(it.id);
-      if (c && WAITING.includes(it.status) && !it.calendarPlaced) { it.at = c.at; it.day = c.day; it.dayOnly = true; it.updatedAt = now; }
+      if (c && movable(it)) { it.at = c.at; it.day = c.day; it.dayOnly = true; it.updatedAt = now; }
     }
-    return { replace: { items } };
+    return { replace: { ...doc, items }, value:true };
   });
+  if (!saved) return [];
   for (const c of changed.values()) await command(store, { type: "move", item: c.id, at: c.at }, now);
   return [...changed.values()].map((c) => ({ item: c.id, account: c.account, day: c.day, at: c.at }));
 }
@@ -891,7 +955,10 @@ export async function saveGlobal(store, body) {
 async function command(store, c, now) {
   const cmd = { id: newId("c", now), created: now, ...c };
   if (!CMD_TYPES.includes(cmd.type)) fail("Unknown action.");
-  await mutate(store, COMMANDS, { items: [] }, (doc) => ({ replace: { items: list(doc).concat([cmd]).slice(-500) } }));
+  await mutate(store, COMMANDS, { items: [] }, (doc) => {
+    const items = list(doc).filter(x => !(c.type === "cancel" && x.reviewed && x.item === c.item));
+    return {replace:{...doc,items:items.concat([cmd]).slice(-500)}};
+  });
   return cmd;
 }
 function farmItem(state, id) {
@@ -972,6 +1039,187 @@ export async function stopGoing(store, body, now, by) {
 /* POST farm/move {item, day | at}: HQ is the scheduler (contract §0). A post moves to an exact time (inside a window, not
    after 23:40, 30 min from the phone's other posts, the pace that day) or to a day (HQ picks a free minute on it).
    A farm item (a warm session) moves to a time. */
+/* A Post now review names every phone account in publication order. A refresh,
+   rename or second operator must not add another destination to that review. */
+function nowChanged() {
+  fail("The accounts or schedule changed. Review the current plan before posting.", 409, "changed");
+}
+function nowGroup(posts, edit) {
+  return posts.filter((p) => p.edit === edit && p.kind !== "story" && WAITING.includes(p.status))
+    .sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform));
+}
+function reviewVersion(row) {
+  return calDigest([row.id, row.edit, row.account, row.page, row.status, row.at, row.caption,
+    row.coverSec, row.postNow?.at, row.updatedAt]);
+}
+function checkNowTargets(targets, accounts, all, rows, edit) {
+  if (!Array.isArray(targets) || targets.length !== accounts.length || !targets.length) nowChanged();
+  accounts.forEach((a, i) => {
+    const t = targets[i], r = rows && rows[i];
+    const status = accStatus(all.state, a.id)?.status || "needs_setup";
+    if (!t || t.account !== a.id || t.handle !== a.handle || t.page !== a.page ||
+        t.phone !== (a.phone || "") || t.status !== status ||
+        t.item !== (r?.id || "") || t.at !== (r?.at || 0) || t.edit !== (r?.edit || edit) || t.version !== (r ? reviewVersion(r) : "") ||
+        t.stage !== (r?.status || "") || (r && (r.account !== a.id || r.platform !== a.platform))) nowChanged();
+  });
+}
+function nowCapacity(posts, group, tz, now, first) {
+  group.forEach((p, i) => {
+    const day = dayOf(now + (2 + 8 * i) * 60000, tz);
+    const n = posts.filter((x) => x.account === p.account && (first || x.id !== p.id) && counted(x) &&
+      x.kind !== "story" && dayOfItem(x, tz) === day).length;
+    if (n >= DAY_MAX) fail("This account already has " + n + " posts on " + day + ". Choose another day.", 409, "pace");
+  });
+}
+function nowUncertain() {
+  fail("This request may have been partly saved. Check the Library, Calendar and phone queue before trying again.", 409, "review");
+}
+// Local comparison only. Keep the approved routing and file identity out of the phone payload.
+function isReviewed(p) {
+  return !!(p.nowContent || p.nowBinding || p.nowPending || p.nowCommand || p.nowShorts);
+}
+function nowContent(p) {
+  return calDigest([p.id, p.at, p.day, p.coverSec, p.caption, p.postNow?.at]);
+}
+function nowBinding(p, all, rec) {
+  const a = all.settings.accounts.find(x => x.id === p.account);
+  return calDigest([p.id, p.edit, p.account, p.page, p.platform, a?.handle, a?.phone,
+    rec.name, rec.sha256, rec.readyAt, B.isHers(rec), rec.taken?.at, rec.taken?.page, rec.taken?.platforms, p.nowShorts]);
+}
+// Reconcile the saved account with the current page and device.
+function shortPlan(a, page, now) {
+  const youtube = a.platform === "tiktok" && page.youtube || "";
+  const mode = !youtube ? "" : B.warmingOf(page).includes("youtube") ? "warming" : previewOwner(page, now) || "linked";
+  return { youtube, mode };
+}
+async function guardNow(store, all, group, targets, adding, rec, now, delivering = false) {
+  const ids = group.map(p => p.account), accounts = pickedAccounts(ids, all);
+  if (targets !== undefined) {
+    checkNowTargets(targets, accounts, all, adding ? null : group, rec.name);
+    if (targets.some(t => t.file !== rec.sha256 || t.ready !== (rec.readyAt || 0) ||
+        t.taken !== (adding ? 0 : rec.taken?.at))) nowChanged();
+  }
+  const pages = await B.readPagesStrict(store);
+  const family = B.groupOf(rec, await B.readPresets(store));
+  if (!family || !/^[a-f0-9]{64}$/i.test(rec.sha256 || "") || accounts.length !== group.length ||
+      new Set(group.map(p => p.id)).size !== group.length) nowChanged();
+  if (!adding && !all.posts.some(p => p.edit === rec.name && p.page === rec.taken?.page &&
+      p.kind !== "story" && counted(p))) nowChanged();
+  const names = B.handleNames(all.settings.accounts);
+  for (const [i, a] of accounts.entries()) {
+    const p = group[i], st = accStatus(all.state, a.id), page = pages.find(pg => pg.id === a.page);
+    const phone = farmItem(all.state, p.id);
+    if (page && targets) {
+      const expected = shortPlan(a, page, now), target = targets[i];
+      if (expected.youtube !== target.youtube || expected.mode !== target.shortMode ||
+          target.personal !== (B.isHers(rec) || rec.name.includes("__hj-photo__"))) nowChanged();
+    }
+    if (delivering && p.nowShorts && page &&
+        calDigest(shortPlan(a, page, now)) !== p.nowShorts) nowChanged();
+    if (!page || pages.filter(pg => pg.id === a.page).length !== 1 ||
+        !B.mayPost(page, rec) || !B.mayTake(page, rec, family, pages) ||
+        all.settings.accounts.filter(x => x.id === a.id).length !== 1 ||
+        handleOf(B.shownHandle(page, a.platform, names)) !== handleOf(a.handle) ||
+        !a.id.startsWith(a.platform + ":") || !HANDLE_RE.test(handleOf(a.handle)) || blocked(idOf(a.platform, a.handle)) ||
+        !a.phone || !a.posting?.on || !["posting", "warming"].includes(st?.status) ||
+        (st.phone && st.phone !== a.phone) || (st.page && st.page !== a.page) ||
+        (rec.taken?.page === a.page && !rec.taken.platforms?.includes(a.platform)) ||
+        p.account !== a.id || p.page !== a.page || p.platform !== a.platform ||
+        (phone && ((adding && !delivering) || phone.account !== a.id || phone.status !== "scheduled" ||
+          (phone.at !== p.at && !(delivering && phone.at === p.nowPrevious && p.nowCommand &&
+           all.commands.some(c => c.id === p.nowCommand && c.reviewed && c.item === p.id && c.at === p.at))))))
+      nowChanged();
+  }
+  if (adding && all.commands.some(c => group.some(p => (c.item === p.id &&
+      !(delivering && c.reviewed && c.id === p.nowCommand && c.at === p.at)) ||
+      (c.account === p.account && ["pause", "resume"].includes(c.type))))) nowChanged();
+  if (!adding) checkMoveRoom(all.commands, group);
+}
+function checkMoveRoom(commands, group) {
+  if (commands.length + group.length > 500 || commands.some(c =>
+      group.some(p => c.item === p.id || (c.account === p.account && ["pause", "resume"].includes(c.type)))))
+    nowChanged();
+}
+// The Library never saves a provisional schedule. Existing jobs keep their IDs.
+async function saveNow(store, all, group, targets, now, by, adding, rec) {
+  const edit = group[0].edit, tz = all.settings.timezone;
+  const stamped = group.map((p, i) => {
+    const at = now + (2 + 8 * i) * 60000;
+    return { ...p, at, day: dayOf(at, tz), dayOnly: false, postNow: { by: by || "", at: now }, updatedAt: now };
+  });
+  const warmIds = group.filter(p => accStatus(all.state, p.account)?.status === "warming").map(p => p.account);
+  // Keep the receipt on the same document the phone reads. Commit the whole group only
+  // once the mappings, warm-up changes and both queued moves have been rechecked.
+  const moves = adding ? [] : stamped.map(p => ({id:newId("c",now), created:now, type:"move", item:p.id, at:p.at, reviewed:true}));
+  const staged = stamped.map((p,i) => {
+    const target = targets?.[i];
+    const row = { ...p, nowPending:true, ...(adding ? {} : {nowCommand:moves[i].id, nowPrevious:group[i].at}) };
+    if (target && p.platform === "tiktok") row.nowShorts = calDigest({ youtube:target.youtube, mode:target.shortMode });
+    row.nowBinding = nowBinding(row, all, rec);
+    row.nowContent = nowContent(row);
+    return row;
+  });
+  const recheck = async (committed = false, ours = null) => {
+    const latest = await readAll(store, true);
+    if (ours) {
+      if (!ours.every(move => latest.commands.some(c => JSON.stringify(c) === JSON.stringify(move))) ||
+          !warmIds.every(id => latest.settings.accounts.find(a => a.id === id)?.warming?.daysNeeded === 0)) nowChanged();
+      latest.commands = latest.commands.filter(c => !ours.some(move => move.id === c.id));
+    }
+    const held = await store.get("post/" + edit + ".json", { type: "json", consistency: "strong" });
+    if (latest.settings.timezone !== tz || held?.state !== "taken" || held.name !== edit || !held.taken ||
+        held.sha256 !== rec.sha256 || JSON.stringify(held.taken) !== JSON.stringify(rec.taken)) nowChanged();
+    await guardNow(store, latest, group, targets, adding, held, now);
+    if (committed) {
+      const current = nowGroup(latest.posts, edit);
+      if (current.length !== stamped.length || current.some((p,i) =>
+          p.id !== stamped[i].id || p.at !== stamped[i].at || p.account !== stamped[i].account ||
+          p.page !== stamped[i].page || p.postNow?.at !== now)) nowChanged();
+      nowCapacity(latest.posts, stamped, tz, now, false);
+    }
+  };
+  await mutate(store, POSTS, { items: [] }, async doc => {
+    const items = list(doc), current = nowGroup(items, edit);
+    if (adding) {
+      if (current.length || items.some(x => group.some(p => p.id === x.id ||
+          (x.edit === edit && x.platform === p.platform && counted(x))))) nowChanged();
+    } else if (JSON.stringify(current) !== JSON.stringify(group) ||
+               group.some(p => items.filter(x => x.id === p.id).length !== 1)) nowChanged();
+    nowCapacity(items, group, tz, now, adding);
+    await recheck();
+    return { replace: { ...doc, items: adding ? items.concat(staged) :
+      items.map(p => staged.find(q => q.id === p.id) || p) } };
+  });
+  if (adding || warmIds.length) await recheck(true);
+  if (warmIds.length) {
+    await changeSettings(store, doc => {
+      for (const a of doc.accounts) if (warmIds.includes(a.id)) {
+        const prior = all.settings.accounts.find(x => x.id === a.id);
+        if (!a.enabled || a.paused || a.trackOnly || a.handle !== prior.handle ||
+            a.page !== prior.page || (a.phone && a.phone !== prior.phone)) nowChanged();
+        a.warming = cleanWarming({ ...a.warming, daysNeeded: 0 }, a.warming);
+      }
+    });
+  }
+  // New items still await captions. They have never been handed to a phone.
+  if (!adding) await mutate(store, COMMANDS, { items: [] }, async doc => {
+    const commands = list(doc);
+    checkMoveRoom(commands, group);
+    await recheck();
+    const latest = await store.get(POSTS, { type: "json", consistency: "strong" });
+    if (JSON.stringify(nowGroup(list(latest), edit)) !== JSON.stringify(staged)) nowChanged();
+    return { replace: { ...doc, items: commands.concat(moves) } };
+  });
+  await mutate(store, POSTS, {items:[]}, async doc => {
+    const items = list(doc);
+    if (JSON.stringify(nowGroup(items, edit)) !== JSON.stringify(staged)) nowChanged();
+    nowCapacity(items, group, tz, now, false);
+    await recheck(true, moves);
+    for (const p of items) if (staged.some(x => x.id === p.id)) delete p.nowPending;
+    return { replace:{...doc, items} };
+  });
+  return { ok: true, items: stamped, warmedUp: warmIds };
+}
 /* POST farm/postnow {item} (8 Dec 2026, Luke: "make it post now on Instagram and TikTok"): the edit's waiting posts on
    both apps go now, outside the windows and the 30-minute spacing: TikTok first (in 2 minutes), Instagram 8 minutes
    after it on the same phone (the phone does one at a time, so it really goes once TikTok is done). Posting now means
@@ -980,38 +1228,20 @@ export async function stopGoing(store, body, now, by) {
 export async function postNow(store, body, now, by) {
   const b = body && typeof body === "object" ? body : {};
   const id = okItem(b.item);
-  const all = await readAll(store);
-  const tz = all.settings.timezone;
+  const all = await readAll(store, true);
   const hq = all.posts.find((p) => p.id === id);
   if (!hq || hq.kind === "story") fail("Only a post can go now.", 404);
   if (!WAITING.includes(hq.status)) fail("Only a waiting post can go now.", 409, "final");
-  const group = all.posts.filter((p) => p.edit === hq.edit && p.kind !== "story" && WAITING.includes(p.status))
-    .sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform));
-  /* 8 Dec 2026: never a fourth post on one account's day, Post now included */
-  const today = dayOf(now, tz);
-  for (const p of group) {
-    const n = all.posts.filter((x) => x.account === p.account && x.id !== p.id && counted(x) && x.kind !== "story" && dayOfItem(x, tz) === today).length;
-    if (n >= DAY_MAX) fail(accLabel(p.account, all.settings.accounts) + " already has " + n + " posts today: no account ever posts more than " + DAY_MAX + " a day. Move it to another day instead.", 409, "pace");
-  }
-  const times = {};
-  let t = now + 2 * 60000;
-  for (const p of group) { times[p.id] = t; t += 8 * 60000; }
-  const warmIds = group.map((p) => p.account).filter((acc) => { const st = accStatus(all.state, acc); return !(st && st.status === "posting"); });
-  if (warmIds.length) {
-    await changeSettings(store, (doc) => {
-      for (const a of doc.accounts) if (warmIds.includes(a.id)) a.warming = cleanWarming({ ...a.warming, daysNeeded: 0 }, a.warming);
-    });
-  }
-  await mutate(store, POSTS, { items: [] }, (doc) => {
-    const items = list(doc);
-    for (const it of items) {
-      if (!times[it.id] || !WAITING.includes(it.status)) continue;
-      it.at = times[it.id]; it.day = dayOf(it.at, tz); it.dayOnly = false; it.postNow = { by: by || "", at: now }; it.updatedAt = now;
-    }
-    return { replace: { items } };
-  });
-  for (const p of group) await command(store, { type: "move", item: p.id, at: times[p.id] }, now);
-  return { ok: true, items: group.map((p) => ({ item: p.id, platform: p.platform, at: times[p.id] })), warmedUp: warmIds };
+  const group = nowGroup(all.posts, hq.edit);
+  if (group.some((p) => p.status === "being_fixed" || p.postedAt || p.verified === "unknown"))
+    fail("An earlier attempt needs checking. Review the original post first.", 409, "review");
+  if (b.confirmedItems !== undefined || group.some(p => p.nowPending || p.ranAt || p.postUrl || p.verified ||
+      (p.postNow && [2, 10].some(m => p.at === p.postNow.at + m * 60000)))) nowChanged();
+  const rec = await store.get("post/" + hq.edit + ".json", { type: "json", consistency: "strong" });
+  if (rec?.state !== "taken" || !rec.taken) nowChanged();
+  await guardNow(store, all, group, b.nowTargets, false, rec, now);
+  const out = await saveNow(store, all, group, b.nowTargets, now, by, false, rec).catch(nowUncertain);
+  return { ...out, items: out.items.map(p => ({ item: p.id, platform: p.platform, at: p.at })) };
 }
 export async function move(store, body, now, rand) {
   const b = body && typeof body === "object" ? body : {};
@@ -1042,6 +1272,7 @@ export async function move(store, body, now, rand) {
       return { replace: { items } };
     });
   } else if (hq) {
+    if (hq.postNow || isReviewed(hq)) fail("Post now has already been confirmed. Check the phone before cancelling.", 409, "frozen");
     if (!WAITING.includes(hq.status)) fail("Only a waiting post can be moved.", 409, "final");
     if (hq.at && hq.at - now < FREEZE_MS && hq.status !== "needs_caption") fail("It posts in under 10 minutes: too late to move it.", 409, "frozen");
     const acc = all.settings.accounts.find((a) => a.id === hq.account);
@@ -1106,6 +1337,7 @@ export async function retry(store, body, now, rand) {
       it.attempts = [...(it.attempts || []), {at:it.postedAt || it.ranAt || it.at, verified:it.verified, url:it.postUrl, checkedAt:now}].slice(-10);
       delete it.verified; delete it.postUrl; delete it.basis; delete it.postedAt; delete it.stats; delete it.measures;
     }
+    for (const k of ["nowContent","nowPending","nowBinding","nowHeld","nowCommand","nowShorts","nowPrevious","postNow"]) delete it[k];
     it.status = it.caption ? "scheduled" : "needs_caption"; it.day = slot.day; it.at = slot.at; delete it.ranAt; delete it.marked; it.retries = (it.retries || 0) + 1; it.updatedAt = now;
     return { replace: { items } };
   });
@@ -1140,7 +1372,11 @@ export async function autopost(store, body, now, titles, rand) {
   const b = body && typeof body === "object" ? body : {};
   const name = String(b.name || ""), page = String(b.page || "");
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/.test(name)) fail("Which edit?");
-  const all = await readAll(store);
+  if (b.now === true && (!Array.isArray(b.accounts) || b.accounts.some(id => typeof id !== "string") ||
+      new Set(b.accounts.map(id => id.toLowerCase())).size !== b.accounts.length || (b.day != null && b.day !== ""))) nowChanged();
+  if (b.now === true && b.reviewAt !== undefined &&
+      (!Number.isSafeInteger(b.reviewAt) || b.reviewAt < now - 120000 || b.reviewAt > now + 30000)) nowChanged();
+  const all = await readAll(store, b.now === true);
   const picked = Array.isArray(b.accounts) ? [...new Set(b.accounts.map((x) => String(x || "").toLowerCase()))] : null;
   if (picked) return autopostTo(store, b, name, picked, all, now, titles, rand);
   const on0 = all.settings.accounts.filter((a) => a.page === page && a.enabled && !a.paused && FARM_PLATFORMS.includes(a.platform) && !blocked(a.id));
@@ -1181,6 +1417,11 @@ function pickedAccounts(picked,all) {
 }
 async function autopostTo(store, b, name, picked, all, now, titles, rand) {
   const accs=pickedAccounts(picked,all);
+  if (b.now === true) {
+    if (b.nowTargets !== undefined) checkNowTargets(b.nowTargets, accs, all, null, name);
+    if (nowGroup(all.posts, name).length) nowChanged();
+    nowCapacity(all.posts, accs.map((a) => ({ account: a.id })), all.settings.timezone, now, true);
+  }
   const page = accs[0].page;
   /* an account from another record must post this kind of video too (the take checks its own record) */
   const others = accs.filter((a) => a.page !== page);
@@ -1200,14 +1441,7 @@ async function autopostTo(store, b, name, picked, all, now, titles, rand) {
   const opts = cleanOptions(b);
   const wantDay = b.now === true || b.day == null || b.day === "" ? "" : String(b.day);
   if (wantDay && (!DAY_RE.test(wantDay) || wantDay < dayOf(now, all.settings.timezone))) fail("Pick a day from today on.");
-  const out = await autopostMake(store, b, name, accs, page, accs.filter((a) => a.page === page).map((a) => a.platform), all, now, titles, rand, opts, wantDay);
-  if (b.now === true && out.items.length) {
-    const sent = await postNow(store, { item: out.items[0].id }, now, str(b.by, 40));
-    const at = Object.fromEntries(sent.items.map((x) => [x.item, x.at]));
-    out.items = out.items.map((it) => (at[it.id] ? { ...it, at: at[it.id], day: dayOf(at[it.id], all.settings.timezone), dayOnly: false } : it));
-    out.now = true; out.warmedUp = sent.warmedUp;
-  }
-  return out;
+  return autopostMake(store, b, name, accs, page, accs.filter((a) => a.page === page).map((a) => a.platform), all, now, titles, rand, opts, wantDay);
 }
 async function autopostMake(store, b, name, accs, page, takeFor, all, now, titles, rand, opts, wantDay) {
   for (const a of accs) {
@@ -1241,7 +1475,37 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
     items.push(it); made.push(it);
     after = Math.max(after, slot.at + 60000);
   }
+  if (b.now === true && made.length !== accs.length) fail("One selected account cannot post. Check the accounts before trying again.", 409, "pace");
   if (!made.length) fail("No day fits in the next 90 days: posting may be off for these accounts.", 409, "pace");
+  if (b.now === true) {
+    if (rec.state !== "ready" || rec.taken || rec.name !== name) nowChanged();
+    if ((B.isHers(rec) || name.includes("__hj-photo__")) && b.photoConsent !== true)
+      fail("Confirm permission for this personal video on the selected accounts.", 409, "consent");
+    await guardNow(store, all, made, b.nowTargets, true, rec, now);
+    if (!calFile(rec,name) || !await calComplete(store,rec)) nowChanged();
+    // A take can succeed even when its reply is lost. Bind it to this request.
+    // Once any booking exists its hold owns the file until explicitly cancelled.
+    let taken;
+    try {
+      const claim = await P.take(store, { name, page, by: BY }, now, titles || {}, {
+        platforms: takeFor, expected: rec, onReserve: value => { taken = value; }
+      });
+      const out = await saveNow(store, all, made, b.nowTargets, now, str(b.by, 40), true,
+        { ...rec, taken: claim.taken });
+      return { ...out, now: true, edit: name };
+    } catch (err) {
+      if (!taken) throw err;
+      try {
+        const latest = await calendarInput(store, {edit:name,op:"move"}, now, undefined, {ready:rec,taken});
+        if (!await calComplete(store, rec) || latest.protectedEdits.has(name) ||
+            latest.all.posts.some(p => p.edit === name && p.status !== "cancelled") ||
+            made.some(p => farmItem(latest.all.state, p.id) || latest.all.commands.some(c => c.item === p.id)))
+          nowUncertain();
+        await P.putBack(store, {name}, now, {expectedTake:taken,expectedFile:rec});
+      } catch { nowUncertain(); }
+      fail("The plan changed before booking. The video is back in the Library. Review the current accounts and date.",409,"changed");
+    }
+  }
   if (!(rec.state === "taken" || rec.state === "confirming") || !rec.taken || rec.taken.page !== page) {
     await P.take(store, { name, page, by: BY }, now, titles || {}, takeFor ? { platforms: takeFor } : {});
   }
@@ -1258,23 +1522,79 @@ function refuse(plan,code,text,candidates){
   return {...plan,ok:false,changes:[],rev:"",summary:text,refusal:{code,text,...(candidates?{candidates}:{})}};
 }
 const calName=v=>typeof v==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/.test(v);
-async function calendarInput(store,b,now){
+// Do not let tolerant dashboard readers discard evidence before a calendar write.
+function calCheck(ok){
+  if(!ok)fail("The calendar records are incomplete or changed. Reload and check the bookings.",409,"locked");
+}
+function calRows(rows){
+  calCheck(Array.isArray(rows)&&rows.every(x=>x&&typeof x==="object"&&!Array.isArray(x)));
+  return rows;
+}
+function calFile(rec,name){
+  return rec?.name===name&&(!rec.own||Number.isSafeInteger(rec.size)&&rec.size>0&&rec.size<=P.MAX_BYTES&&
+    rec.chunks===Math.ceil(rec.size/P.CHUNK_BYTES)&&/^[a-f0-9]{64}$/i.test(rec.sha256));
+}
+async function calendarInput(store,b,now,doc,hold){
   const fresh=key=>store.get(key,{type:"json",consistency:"strong"});
-  const [all,pages,presets,shorts,logs]=await Promise.all([
-    readAll(store,true),B.readPages(store),B.readPresets(store),readShorts(store,true),
-    Promise.all(B.monthsBetween(now-40*86400000,now+3*86400000).map(m=>fresh("banks/uploads/"+m+".json")))
+  // Use the exact conditional-write document on a retry. The other documents
+  // are freshly read on each attempt and are not part of that transaction.
+  const strong={get:async key=>{
+    const v=key===POSTS&&doc!==undefined?doc:await fresh(key);
+    if(key===SETTINGS)calRows(v?.accounts);
+    if(key===STATE){
+      calCheck(v?.accounts&&v.schedule&&typeof v.schedule==="object"&&!Array.isArray(v.schedule));
+      for(const rows of Object.values(v.schedule))calRows(rows);
+    }
+    if(key===B.PAGES_KEY)calRows(v);
+    if(v!=null&&[POSTS,STORIES,COMMANDS].includes(key)){
+      const rows=calRows(v.items);
+      if(key===POSTS)calCheck(rows.every(p=>p.id&&p.edit&&p.account&&p.status));
+      if(key===COMMANDS)calCheck(rows.every(c=>c.type));
+    }
+    return v;
+  }};
+  const [all,pages,presetRows,shorts,logs]=await Promise.all([
+    readAll(strong,true),B.readPagesStrict(strong),fresh(B.PRESETS_KEY),
+    readShorts({get:async key=>{
+      const v=await fresh(key);
+      if(v!=null)calCheck(calRows(v.items).every(r=>r.edit&&r.page));
+      return v;
+    }},true),
+    Promise.all(B.monthsBetween(now-40*86400000,now+3*86400000).map(async m=>
+      calRows((await fresh("banks/uploads/"+m+".json"))??[])))
   ]);
+  const checkedPresets=calRows(presetRows??[]);
+  const presets=await B.readPresets({get:async()=>checkedPresets});
+  calCheck(logs.flat().every(x=>x.edit&&x.result));
   const protectedEdits=new Set([...shorts,...logs.flat().filter(x=>x&&x.result==="uploaded")].map(x=>x.edit));
   const day=b.day,edit=b.edit,adding=["add","replace"].includes(b.op);
   const names=new Set([edit,b.other,b.out,...all.posts.filter(p=>p.day===day&&counted(p)).map(p=>p.edit)].filter(calName));
   const records=new Map(await Promise.all([...names].map(async name=>[name,await fresh("post/"+name+".json")])));
+  if(hold){
+    // P.take changes state and adds taken (and can initialise a legacy preset).
+    // Only normalise those fields after checking this is still the exact take.
+    const current=records.get(edit),ready=hold.ready;
+    calCheck(current?.state==="taken"&&calDigest(current.taken||null)===calDigest(hold.taken));
+    const prior={...current,state:"ready"};
+    delete prior.taken;
+    if(!Object.hasOwn(ready,"presetId"))delete prior.presetId;
+    calCheck(calDigest(prior)===calDigest(ready));
+    records.set(edit,ready);
+  }
   const rec=records.get(edit);
   let accounts=null,options={};
   if(adding){
     if(!Array.isArray(b.accounts)||b.accounts.some(x=>typeof x!=="string"))fail("Pick the phone accounts first.");
     accounts=pickedAccounts([...new Set(b.accounts.map(x=>x.toLowerCase()))],all);
+    calCheck(accounts.length===b.accounts.length);
+    if(hold){
+      const page=pages.find(x=>x.id===accounts[0].page);
+      const picks=accounts.filter(a=>a.page===accounts[0].page).map(a=>a.platform);
+      calCheck(page&&hold.taken.page===page.id&&calDigest(hold.taken.platforms)===
+        calDigest(B.livePlatforms(page).filter(pl=>pl==="youtube"||picks.includes(pl))));
+    }
     options=cleanOptions(b);
-    if(rec?.state!=="ready"||rec.name!==edit||rec.taken)fail("This video is no longer available in the Library.",409,"gone");
+    if(rec?.state!=="ready"||!calFile(rec,edit)||rec.taken)fail("This video is no longer available in the Library.",409,"gone");
     const group=B.groupOf(rec,presets);
     for(const a of accounts){
       const page=pages.find(p=>p.id===a.page);
@@ -1282,7 +1602,32 @@ async function calendarInput(store,b,now){
         fail("Pick accounts that accept this type of video in Accounts.",409,"locked");
     }
   }
-  return {all,pages,protectedEdits,records,adding,accounts,options};
+  return {all,pages,presets,protectedEdits,records,adding,accounts,options};
+}
+
+// Inspect only affected creator uploads. Check piece names without downloading media.
+async function calComplete(store,rec){
+  if(!rec?.own)return true;
+  const prefix="postpart/"+rec.name+"/";
+  const {blobs}=await store.list({prefix});
+  const have=new Set(blobs.map(x=>x.key));
+  for(let i=0;i<rec.chunks;i++)if(!have.has(prefix+i))return false;
+  return true;
+}
+async function calReview(store,ctx,plan){
+  if(!plan.ok)return plan;
+  // Compare destinations separately from date, caption and other revision changes.
+  // Never send a device identifier to the calendar sheet.
+  plan.destinationRev=calDigest([
+    plan.changes.map(c=>{
+      const a=ctx.all.settings.accounts.find(x=>x.id===c.account);
+      return [c.edit,c.account,c.handle,a.page,a.phone];
+    }).sort(),
+    plan.youtube.map(y=>[y.edit,y.handle]).sort()
+  ]);
+  const edits=[...new Set(plan.changes.map(c=>c.edit))];
+  const complete=await Promise.all(edits.map(e=>calComplete(store,ctx.records.get(e))));
+  return complete.every(Boolean)?plan:refuse(calBlank(),"locked","An uploaded video is incomplete. Check the Library before moving it.");
 }
 
 function calendarBuild(ctx,b,now,posts){
@@ -1295,14 +1640,22 @@ function calendarBuild(ctx,b,now,posts){
   const byApp=(a,b)=>FARM_PLATFORMS.indexOf(a.platform)-FARM_PLATFORMS.indexOf(b.platform);
   const group=name=>posts.filter(p=>p.edit===name&&p.status!=="cancelled").sort(byApp);
   const title=name=>String(records.get(name)?.title||records.get(name)?.film||name).slice(0,160);
-  const label=p=>({edit:p.edit,title:title(p.edit),app:p.platform,account:p.account});
-  const when=p=>({day:dayOfItem(p,tz),at:hmOf(p.at,tz)});
   const account=p=>S.accounts.find(a=>a.id===p.account);
+  const label=p=>({edit:p.edit,title:title(p.edit),app:p.platform,account:p.account,handle:account(p).handle});
+  const when=p=>({day:dayOfItem(p,tz),at:hmOf(p.at,tz)});
+  const names=B.handleNames(S.accounts);
+  const pageOf=p=>pages.find(x=>x.id===p.page);
   const active=p=>{
-    const a=account(p);
+    const a=account(p),pg=pageOf(p),st=accStatus(all.state,p.account),rec=records.get(p.edit);
     return a&&a.enabled&&!a.paused&&!a.trackOnly&&!blocked(a.id)&&a.platform===p.platform&&a.page===p.page&&
-      !BAD_STATES.includes(accStatus(all.state,p.account)?.status);
+      a.phone&&st&&(!st.phone||st.phone===a.phone)&&!BAD_STATES.includes(st.status)&&
+      a.id.startsWith(a.platform+":")&&handleOf(a.handle)&&
+      S.accounts.filter(x=>x.id===a.id).length===1&&pages.filter(x=>x.id===p.page).length===1&&
+      B.livePlatforms(pg).includes(p.platform)&&handleOf(B.shownHandle(pg,p.platform,names))===handleOf(a.handle)&&
+      B.mayPost(pg,rec)&&B.mayTake(pg,rec,B.groupOf(rec,ctx.presets),pages);
   };
+  const membership=rows=>rows.map(x=>x.account).sort();
+  const required=p=>B.required(B.rowOfRecord(records.get(p.edit)),pageOf(p));
   function lockReason(name){
     const rows=group(name);
     if(protectedEdits.has(name))return "This video already has an upload or a YouTube handoff.";
@@ -1310,20 +1663,32 @@ function calendarBuild(ctx,b,now,posts){
     if(rows.some(p=>!p.id||posts.filter(x=>x.id===p.id).length!==1))return "Check the booking IDs before moving this video.";
     if(new Set(rows.map(p=>p.platform)).size!==rows.length)return "Check duplicate bookings first.";
     const rec=records.get(name);
-    if(!rec||rec.state!=="taken"||!rec.taken)return "This Library copy is no longer waiting for the phone.";
+    if(!calFile(rec,name)||rec.state!=="taken"||!rec.taken)return "This Library copy is no longer waiting for the phone.";
+    const owner=rows.find(p=>p.page===rec.taken.page);
+    const expected=rec.taken.platforms;
+    if(!owner||!Array.isArray(expected)||expected.some(pl=>FARM_PLATFORMS.includes(pl)&&
+       !rows.some(p=>p.page===owner.page&&p.platform===pl))||
+       rows.some(p=>p.page===owner.page&&!expected.includes(p.platform)||
+         p.calendarAccounts!==undefined&&calDigest(p.calendarAccounts)!==calDigest(membership(rows))))
+      return "Check all linked bookings before moving this video.";
     for(const p of rows){
       const phone=farmItem(all.state,p.id);
       if(!["scheduled","needs_caption"].includes(p.status)||p.postedAt||p.postUrl||p.ranAt||p.verified||p.postNow||
           phone&&phone.status!=="scheduled")return "This post has already started or needs review.";
+      if(!Number.isFinite(p.at)||p.day&&p.day!==dayOf(p.at,tz)||
+         phone&&(phone.account!==p.account||phone.postUrl||phone.kind!=="post"||!Number.isFinite(phone.at))||
+         Object.values(all.state.schedule||{}).flat().filter(x=>x.id===p.id).length>1)
+        return "Check the phone booking and its date before moving this video.";
       if(!p.at||p.at-now<FREEZE_MS||phone&&phone.at-now<FREEZE_MS)return "This post is too close to its scheduled time.";
       if(!active(p))return "Check the account and its phone before moving this video.";
-      if(all.commands.some(c=>c.item===p.id&&["cancel","retry","postnow"].includes(c.type)))return "Wait for the phone to finish the previous command.";
+      if(all.commands.some(c=>c.item===p.id&&["cancel","retry","postnow","move"].includes(c.type)))return "Wait for the phone to finish the previous command.";
     }
     return "";
   }
   const moving=adding?accounts.map(a=>({edit,account:a.id,platform:a.platform,page:a.page,
       caption:"",status:"needs_caption",by:BY,...(options.coverSec!=null?{coverSec:options.coverSec}:{})})):group(edit);
   if(adding){
+    if(!moving.every(active))return reject("locked","Check each selected account and phone first.");
     if(protectedEdits.has(edit)||group(edit).length)return reject("same-edit","This video already has a booking or an upload.");
   }else{
     const reason=lockReason(edit);
@@ -1351,7 +1716,8 @@ function calendarBuild(ctx,b,now,posts){
       if(!at||at<after||!slotOk(at,a,S.accounts,items,S.windows,tz,now,null))
         at=pickAt(d,a,S.accounts,items,S.windows,tz,now,null,()=>0,after-1);
       if(!at||dayOf(at,tz)!==d)return !early&&made.length?place(rows,d,existing,[],true):null;
-      const next={...p,at,day:d,dayOnly:true,calendarPlaced:true,updatedAt:now};
+      // The take alone only lists apps on the first page. Remember cross-page picks too.
+      const next={...p,at,day:d,dayOnly:true,calendarPlaced:true,calendarAccounts:membership(rows),updatedAt:now};
       made.push(next);items.push(next);after=at+MIN_GAP_PAIR;
     }
     return made;
@@ -1417,13 +1783,15 @@ function calendarBuild(ctx,b,now,posts){
   for(const p of changed){
     const was=p.id&&posts.find(x=>x.id===p.id);
     plan.changes.push({...label(p),kind:was?"move":"new",from:was?when(was):null,to:when(p)});
-    if(p.platform==="tiktok"&&pages.find(x=>x.id===p.page)?.youtube)
-      plan.youtube.push({edit:p.edit,title:title(p.edit),follows:p.day});
+    const owner=records.get(p.edit)?.taken?.page||accounts?.[0]?.page;
+    if(p.page===owner&&required(p).includes("youtube")&&!plan.youtube.some(x=>x.edit===p.edit))
+      plan.youtube.push({edit:p.edit,title:title(p.edit),handle:pageOf(p).youtube,follows:p.day});
   }
   if(changed.some(p=>!p.caption))plan.warnings.push("A caption is still needed before the phone can post.");
-  plan.summary=old?"Move both videos and keep their linked accounts together?":(adding?"Schedule ":"Move ")+title(edit)+" on "+day+"?";
+  plan.summary=multi?"Move "+dates.size+" videos and keep their linked accounts together?":old?"Move both videos and keep their linked accounts together?":(adding?"Schedule ":"Move ")+title(edit)+" on "+day+"?";
   plan.ok=true;
-  plan.rev=calDigest([op,day,b.then||"",options,tz,plan.changes,changed.map(p=>[p.id,p.at,p.page,p.account]),
+  plan.rev=calDigest([op,day,b.then||"",options,tz,plan.changes,changed.map(p=>[
+      p.id,p.at,p.page,p.account,account(p).handle,account(p).phone,required(p),pageOf(p).youtube]),
     posts.filter(p=>dates.has(p.edit)),[...dates].map(k=>records.get(k)),plan.youtube]);
   return {plan,changed};
 }
@@ -1439,19 +1807,19 @@ async function calendarBatch(store,b,now,apply){
       new Set(moves.map(m=>m.edit)).size!==moves.length)
     return refuse(calBlank(),"request","Choose two to "+BATCH_MAX+" different videos and a day for each.");
   const steps=moves.map(m=>({op:"move",edit:m.edit,day:m.day}));
-  let ctx;
-  try{ctx=await calendarInput(store,steps[0],now);}
-  catch(e){if(e instanceof EditsError)return refuse(calBlank(),e.code||"account",e.message);throw e;}
-  const names=new Set();
-  for(const s of steps){
-    names.add(s.edit);
-    for(const p of ctx.all.posts)if(p.day===s.day&&counted(p)&&calName(p.edit))names.add(p.edit);
+  async function readBatch(doc){
+    const ctx=await calendarInput(store,steps[0],now,doc);
+    const names=new Set();
+    for(const s of steps){
+      names.add(s.edit);
+      for(const p of ctx.all.posts)if(p.day===s.day&&counted(p)&&calName(p.edit))names.add(p.edit);
+    }
+    const missing=[...names].filter(n=>!ctx.records.has(n));
+    const extra=await Promise.all(missing.map(async n=>[n,await store.get("post/"+n+".json",{type:"json",consistency:"strong"})]));
+    return {...ctx,records:new Map([...ctx.records,...extra])};
   }
-  const missing=[...names].filter(n=>!ctx.records.has(n));
-  const extra=await Promise.all(missing.map(async n=>[n,await store.get("post/"+n+".json",{type:"json",consistency:"strong"})]));
-  ctx={...ctx,records:new Map([...ctx.records,...extra])};
-  const title=name=>String(ctx.records.get(name)?.title||ctx.records.get(name)?.film||name).slice(0,160);
-  const build=posts=>{
+  const build=(ctx,posts)=>{
+    const title=name=>String(ctx.records.get(name)?.title||ctx.records.get(name)?.film||name).slice(0,160);
     let cur=posts;
     const plan=calBlank(),revs=[];
     for(const s of steps){
@@ -1473,25 +1841,39 @@ async function calendarBatch(store,b,now,apply){
     plan.rev=calDigest(["batch",steps,revs]);
     return {plan,posts:cur};
   };
-  const preview=build(ctx.all.posts).plan;
+  let ctx;
+  try{ctx=await readBatch();}
+  catch(e){if(e instanceof EditsError)return refuse(calBlank(),e.code||"account",e.message);throw e;}
+  const preview=await calReview(store,ctx,build(ctx,ctx.all.posts).plan);
   if(!apply)return preview;
   if(!preview.ok||!preview.rev||preview.rev!==b.rev)return {...preview,stale:true};
-  return mutate(store,POSTS,{items:[]},doc=>{
-    const r=build(list(doc));
+  return mutate(store,POSTS,{items:[]},async doc=>{
+    let next;
+    try{next=await readBatch(doc);}
+    catch(e){return calConflict(e);}
+    const r=build(next,next.all.posts);
+    r.plan=await calReview(store,next,r.plan);
     if(!r.plan.ok||r.plan.rev!==b.rev)return {skip:true,value:{...r.plan,stale:true}};
     return {replace:{...doc,items:r.posts},value:{...r.plan,summary:"Moved "+steps.length+" videos.",applied:true}};
   });
 }
 
+function calConflict(e){
+  if(!(e instanceof EditsError))throw e;
+  return {skip:true,value:{...refuse(calBlank(),e.code||"changed",e.message),stale:true}};
+}
+
 export async function calendar(store,body,now,apply=false,titles={}){
   const b=body&&typeof body==="object"?body:{};
+  if(b.accounts!==undefined&&!["add","replace"].includes(b.op)||b.op==="batch"&&Array.isArray(b.moves)&&b.moves.some(m=>m?.accounts!==undefined))
+    return refuse(calBlank(),"request","Move the whole video with all its linked accounts.");
   if(b.op==="batch")return calendarBatch(store,b,now,apply);
   if(!calName(b.edit)||!["move","swap","add","replace"].includes(b.op)||b.out&&b.out!=="@day"&&!calName(b.out)||b.other&&!calName(b.other))
     return refuse(calBlank(),"request","Choose the video and the change to make.");
   let ctx;
   try{ctx=await calendarInput(store,b,now);}
   catch(e){if(e instanceof EditsError)return refuse(calBlank(),e.code||"account",e.message);throw e;}
-  const preview=calendarBuild(ctx,b,now,ctx.all.posts).plan;
+  const preview=await calReview(store,ctx,calendarBuild(ctx,b,now,ctx.all.posts).plan);
   if(!apply)return preview;
   if(!preview.ok||!preview.rev||preview.rev!==b.rev)return {...preview,stale:true};
   const page=ctx.accounts?.[0]?.page;
@@ -1503,9 +1885,26 @@ export async function calendar(store,body,now,apply=false,titles={}){
   }
   // Optimistic retries are pure. The times in the approved preview must
   // match the current document on EVERY iteration. Never issue a cancel.
-  const result=await mutate(store,POSTS,{items:[]},doc=>{
-    const items=list(doc);
-    const {plan,changed}=calendarBuild(ctx,b,now,items);
+  const hold=taken?{taken,ready:ctx.records.get(b.edit)}:null;
+  // A read failure before a write or a definite version conflict is reversible.
+  // A lost write reply requires reconciliation, even if a later read looks empty.
+  let uncertain=false;
+  const conditional={
+    getWithMetadata:(...args)=>store.getWithMetadata(...args),
+    setJSON:async(...args)=>{
+      uncertain=true;
+      const response=await store.setJSON(...args);
+      if(response?.modified===false)uncertain=false;
+      return response;
+    }
+  };
+  const result=await mutate(conditional,POSTS,{items:[]},async doc=>{
+    let current;
+    try{current=await calendarInput(store,b,now,doc,hold);}
+    catch(e){return calConflict(e);}
+    const items=current.all.posts;
+    const {plan:built,changed}=calendarBuild(current,b,now,items);
+    const plan=await calReview(store,current,built);
     if(!plan.ok||plan.rev!==b.rev)return {skip:true,value:{...plan,stale:true}};
     const byId=new Map(changed.filter(x=>x.id).map(x=>[x.id,x]));
     const next=items.map(x=>byId.get(x.id)||x);
@@ -1516,22 +1915,38 @@ export async function calendar(store,body,now,apply=false,titles={}){
     }
     const summary=plan.changes.some(x=>x.kind==="new")?"Scheduled for "+b.day+".":"Moved to "+b.day+".";
     return {replace:{...doc,items:next},value:{...plan,summary,applied:true}};
+  }).catch(e=>{
+    if(!taken||uncertain)throw e;
+    return {...refuse(calBlank(),"changed","Could not confirm the booking. Check the calendar and try again."),stale:true};
   });
   // Release only our own reservation on a definite conflict. An ambiguous
   // network reply must never put an already booked file back on the shelf.
-  if(taken&&!result.applied)await P.putBack(store,{name:b.edit},now,{expectedTake:taken});
+  if(taken&&!result.applied){
+    // A competing booking or handoff must keep its file. If evidence is
+    // incomplete, hold for review instead of advertising it as available.
+    try{
+      const latest=await calendarInput(store,{edit:b.edit,day:b.day,op:"move"},now,undefined,hold);
+      if(!await calComplete(store,hold.ready)||latest.protectedEdits.has(b.edit)||latest.all.posts.some(p=>p.edit===b.edit&&p.status!=="cancelled"))
+        return {...refuse(calBlank(),"held","Check this Library booking and its handoffs before retrying."),stale:true};
+      await P.putBack(store,{name:b.edit},now,{expectedTake:taken});
+    }catch{
+      return {...refuse(calBlank(),"held","Check the Library and calendar before retrying. The return could not be verified."),stale:true};
+    }
+    // putBack changes the Library history included in the revision.
+    if(result.ok)return {...await calendar(store,b,now,false,titles),stale:true};
+  }
   return result;
 }
 
 /* ---------- captions (contract §0): Claude on the Mac writes them, HQ keeps them ---------- */
 export function captionEditable(p, now) {
-  if (!WAITING.includes(p.status)) return false;
+  if (isReviewed(p) || !WAITING.includes(p.status)) return false;
   return !(p.at && p.at - now < FREEZE_MS);
 }
 /* for the Mac's poll: post items waiting for a caption (a failed try is asked again after 10 minutes) */
 export async function waitingCaptions(store, now, max = 10) {
   const items = list(await store.get(POSTS, { type: "json" }).catch(() => null));
-  const want = items.filter((p) => p.status === "needs_caption" && !(p.captionErrorAt && now - p.captionErrorAt < CAPTION_RETRY_MS)).sort((a, b) => (a.at || 0) - (b.at || 0)).slice(0, max);
+  const want = items.filter((p) => p.status === "needs_caption" && !p.nowPending && !(p.captionErrorAt && now - p.captionErrorAt < CAPTION_RETRY_MS)).sort((a, b) => (a.at || 0) - (b.at || 0)).slice(0, max);
   if (!want.length) return [];
   const pages = await B.readPages(store);
   const out = [];
@@ -1560,8 +1975,11 @@ export async function captionAnswer(store, body, now) {
   return mutate(store, POSTS, { items: [] }, (doc) => {
     const items = list(doc), it = items.find((x) => x.id === id);
     if (!it || it.status !== "needs_caption") fail("That post doesn't need a caption any more.", 409, "gone");
+    if (it.nowPending || (isReviewed(it) && (it.nowContent !== nowContent(it) || it.caption)))
+      fail("This booking changed. Wait for the next caption request.",409,"changed");
     if (caption) { it.caption = caption; it.captionBy = "Claude"; it.status = "scheduled"; delete it.captionError; delete it.captionErrorAt; }
     else { it.captionError = error; it.captionErrorAt = now; }
+    if (isReviewed(it)) it.nowContent = nowContent(it);
     it.updatedAt = now;
     return { replace: { items }, value: { ok: true, item: id, status: it.status } };
   });

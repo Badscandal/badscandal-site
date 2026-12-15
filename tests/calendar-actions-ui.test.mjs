@@ -262,9 +262,13 @@ test("a booking further out than the 14-day list keeps its own day in the old mo
   assert.equal((li.match(/ selected>/g) || []).length, 1);
 });
 
-test("the Library sends a chosen day through the preview; Next free time and Now are untouched", () => {
+test("the Library previews a chosen day and requires confirmation for an immediate post", () => {
   assert.match(JS, /if \(ab\.day && calMay\(\)\) \{ state\.autoMsg = null; calAsk\(\{ op: "add", edit: eid, day: ab\.day, accounts: on0, coverSec: ab\.coverSec \}/);
-  assert.ok(JS.indexOf('if (ab.day && calMay())') < JS.indexOf('post("farm/autopost", ab)'));
+  const action = JS.slice(JS.indexOf('if (t.hasAttribute("data-fmauto"))'), JS.indexOf('if (t.hasAttribute("data-fmphoto"))'));
+  assert.ok(action.indexOf('if (ab.day && calMay())') > 0);
+  assert.match(action, /if \(ab\.now\) \{\s*nowAsk\([\s\S]*?ab\.nowTargets = targets;[\s\S]*?sendCard\(eid, ab\);[\s\S]*?return;\s*\}/);
+  assert.ok(action.indexOf('if (ab.day && calMay())') < action.lastIndexOf('sendCard(eid, ab)'));
+  assert.equal(JS.match(/post\("farm\/autopost", ab\)/g).length, 1);
   assert.match(JS, /if \(ad === "now"\) ab\.now = true; else if \(ad\) ab\.day = ad;/);
   assert.match(JS, /if \(state\.cal \|\| state\.fArm/);
 });

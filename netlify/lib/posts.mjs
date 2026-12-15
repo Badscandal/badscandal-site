@@ -29,7 +29,7 @@
    sighting stands on every one of them (a bot's post_seen, or POST posts/posted: a person's "Mark posted"); only then
    does finishDue move its Drive files to 3 Used and drop its pieces. "Saved to your phone? Yes" (confirming) is a
    marker with its 2-minute undo; the card stays. A page with no handle to check keeps the old rule (Yes + 2 minutes). */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mutate } from "./staff.mjs";
 import { EditsError, GROUPS, groupLabel, recipeLine, signal } from "./edits.mjs";
 import * as B from "./banks.mjs";
@@ -572,6 +572,10 @@ export async function take(store, body, now, titles = {}, opts = {}) {
     cur.state = "taken";
     /* 5 Dec 2026: the platforms this take waits for, as they are now (a platform still warming up is not one of them) */
     cur.taken = { page: page.id, pageName: page.name, family: group, by, at, platforms: B.livePlatforms(page).filter((pl) => !only || pl === "youtube" || only.includes(pl)) };
+    if (opts.onReserve) {
+      cur.taken.reservation = randomUUID();
+      opts.onReserve({ ...cur.taken });
+    }
     return { value: cur };
   });
   const row = { edit: name, presetId: gotPreset.id, presetName: gotPreset.name, family: gotPreset.family, page: page.id, pageName: page.name, by, at, platforms: rec.taken.platforms,
@@ -581,7 +585,8 @@ export async function take(store, body, now, titles = {}, opts = {}) {
     await B.writeTakeRow(store, row);
   } catch {
     await mutate(store, recKey(name), null, (cur) => {
-      if (!cur || cur.state !== "taken" || !cur.taken || cur.taken.at !== at || cur.taken.by !== by) return { skip: true };
+      if (!cur || cur.state !== "taken" || !cur.taken || cur.taken.at !== at || cur.taken.by !== by ||
+          cur.taken.reservation !== rec.taken.reservation) return { skip: true };
       cur.state = "ready"; delete cur.taken;
       return { value: cur };
     }).catch(() => {});
@@ -614,6 +619,8 @@ export async function putBack(store, body, now, opts = {}) {
     if (cur.state === "finishing") fail("It has already left HQ.", 409, "gone");
     if (cur.state === "ready") fail("It's already in its bank.", 409, "ready");
     if ((cur.state !== "taken" && !(force && cur.state === "confirming")) || !cur.taken) fail("That edit isn't in Ready to post any more.", 409, "gone");
+    if (opts.expectedFile && (cur.name !== opts.expectedFile.name || cur.sha256 !== opts.expectedFile.sha256 ||
+        cur.readyAt !== opts.expectedFile.readyAt)) fail("The Library file changed. Reload first.",409,"stale");
     if (opts.expectedTake && JSON.stringify(cur.taken)!==JSON.stringify(opts.expectedTake)) fail("The Library booking changed. Reload first.",409,"stale");
     if (first.taken && cur.taken.at !== first.taken.at) fail("It was just taken again: reload.", 409, "taken");
     was = cur.taken;

@@ -1,5 +1,13 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 15 Dec 2026 · Confirm immediate posts and check destinations
+
+Immediate posting has its own confirmation from the Library and waiting bookings. The phone accounts, warmed accounts and linked Shorts destination are shown together. Changing the selection, changing the file or leaving the page invalidates the review. A normal date still opens a calendar preview.
+
+An interrupted confirmation can leave a visible hold. Check the original phone run before cancelling or rescheduling. A held move cannot travel on its own. If the Library is reserved and no booking exists, HQ checks ownership, upload history and handoffs before returning the original video. A fresh confirmation is required after a conflict.
+
+The six Anime rhythms stay visible while the editor is offline. A remembered rhythm must be available or explicitly replaced. Verify with a private test library and synthetic accounts. Do not publish a test post.
+
 ## 15 Dec 2026 · Simpler navigation, review and publishing tools
 
 Home opens the first decision and keeps other questions together. Replies survive refresh within the current session. Search works across all workspaces. In Songs, enter the title and date first. Pages, Sources and account checks can recover independently if one request fails.
