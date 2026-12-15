@@ -1428,8 +1428,64 @@ function calendarBuild(ctx,b,now,posts){
   return {plan,changed};
 }
 
+/* 15 Dec 2026: several waiting videos moved in one confirmation. Moves only: every video goes through
+   calendarBuild in order against the bookings as the earlier moves leave them, so each keeps every
+   protection of a single move. One refusal refuses them all; a taken day is never resolved here.
+   One write, one combined rev, never a cancel, nothing taken from or returned to the Library. */
+export const BATCH_MAX=6;
+async function calendarBatch(store,b,now,apply){
+  const moves=Array.isArray(b.moves)?b.moves:[];
+  if(moves.length<2||moves.length>BATCH_MAX||moves.some(m=>!m||typeof m!=="object"||!calName(m.edit)||typeof m.day!=="string")||
+      new Set(moves.map(m=>m.edit)).size!==moves.length)
+    return refuse(calBlank(),"request","Choose two to "+BATCH_MAX+" different videos and a day for each.");
+  const steps=moves.map(m=>({op:"move",edit:m.edit,day:m.day}));
+  let ctx;
+  try{ctx=await calendarInput(store,steps[0],now);}
+  catch(e){if(e instanceof EditsError)return refuse(calBlank(),e.code||"account",e.message);throw e;}
+  const names=new Set();
+  for(const s of steps){
+    names.add(s.edit);
+    for(const p of ctx.all.posts)if(p.day===s.day&&counted(p)&&calName(p.edit))names.add(p.edit);
+  }
+  const missing=[...names].filter(n=>!ctx.records.has(n));
+  const extra=await Promise.all(missing.map(async n=>[n,await store.get("post/"+n+".json",{type:"json",consistency:"strong"})]));
+  ctx={...ctx,records:new Map([...ctx.records,...extra])};
+  const title=name=>String(ctx.records.get(name)?.title||ctx.records.get(name)?.film||name).slice(0,160);
+  const build=posts=>{
+    let cur=posts;
+    const plan=calBlank(),revs=[];
+    for(const s of steps){
+      const r=calendarBuild(ctx,s,now,cur);
+      if(!r.plan.ok){
+        const code=r.plan.refusal?.code||"changed";
+        const why=code==="occupied"?"That day is taken for its accounts. Move it on its own to choose what gives way.":r.plan.refusal?.text||"It cannot move there.";
+        return {plan:{...refuse(plan,code,title(s.edit)+": "+why),locked:r.plan.locked,failed:s.edit}};
+      }
+      const by=new Map(r.changed.map(x=>[x.id,x]));
+      cur=cur.map(x=>by.get(x.id)||x);
+      plan.changes.push(...r.plan.changes);
+      plan.youtube.push(...r.plan.youtube);
+      for(const w of r.plan.warnings)if(!plan.warnings.includes(w))plan.warnings.push(w);
+      revs.push(r.plan.rev);
+    }
+    plan.ok=true;
+    plan.summary="Move "+steps.length+" videos and keep their linked accounts together?";
+    plan.rev=calDigest(["batch",steps,revs]);
+    return {plan,posts:cur};
+  };
+  const preview=build(ctx.all.posts).plan;
+  if(!apply)return preview;
+  if(!preview.ok||!preview.rev||preview.rev!==b.rev)return {...preview,stale:true};
+  return mutate(store,POSTS,{items:[]},doc=>{
+    const r=build(list(doc));
+    if(!r.plan.ok||r.plan.rev!==b.rev)return {skip:true,value:{...r.plan,stale:true}};
+    return {replace:{...doc,items:r.posts},value:{...r.plan,summary:"Moved "+steps.length+" videos.",applied:true}};
+  });
+}
+
 export async function calendar(store,body,now,apply=false,titles={}){
   const b=body&&typeof body==="object"?body:{};
+  if(b.op==="batch")return calendarBatch(store,b,now,apply);
   if(!calName(b.edit)||!["move","swap","add","replace"].includes(b.op)||b.out&&b.out!=="@day"&&!calName(b.out)||b.other&&!calName(b.other))
     return refuse(calBlank(),"request","Choose the video and the change to make.");
   let ctx;

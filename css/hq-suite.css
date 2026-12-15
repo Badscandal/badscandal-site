@@ -474,3 +474,136 @@
 #editsBody .cal-over{outline:2px dashed #8bebd2;outline-offset:2px}
 @media (min-width:720px){.cal-sheet{align-items:center;padding:24px}.cal-sheet .cal-card{border-bottom:1px solid #ffffff1a;border-radius:22px;padding:22px;max-height:86vh}.cal-sheet footer{bottom:-22px;margin:16px -22px 0;padding:14px 22px;border-radius:0 0 22px 22px}}
 @media (max-width:380px){.cal-sheet .cal-card{padding-left:14px;padding-right:14px}.cal-sheet footer{margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}.cal-sheet .cal-days{gap:4px}}
+
+/* Suite (15 Dec 2026): Now and next, a phone's fixes, Make next, What performed, the month's open days, several moves.
+   Every rule is scoped to .su-… or to the calendar sheet. Text never under 13px; targets 44px. */
+.su-now{display:grid;gap:10px;min-width:0;margin:0 0 12px;padding:14px;border:.5px solid var(--glass-line,color-mix(in srgb,currentColor 14%,transparent));border-radius:var(--r-in,16px);background:var(--glass,transparent)}
+.su-now>.copybtn{justify-self:start;min-height:44px}
+.su-now .su-head{display:flex;align-items:flex-start;gap:10px;margin:0;font-size:17px;font-weight:620;line-height:1.3}
+.su-now .su-head i,.su-fresh i{flex:none;width:9px;height:9px;margin-top:.45em;border-radius:50%;background:#8bebd2}
+.su-now .su-head.t-warn i{background:#fbbf24}.su-now .su-head.t-bad i{background:#ff6b74}
+.su-now .su-head span{min-width:0;overflow-wrap:anywhere}
+.su-fresh{display:flex;flex-wrap:wrap;gap:6px 8px;list-style:none;margin:0;padding:0;font-size:13px}
+.su-fresh li{display:flex;align-items:center;gap:7px;min-height:32px;padding:0 11px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:999px;color:color-mix(in srgb,currentColor 82%,transparent)}
+.su-fresh li i{margin:0}
+.su-fresh .f-stale i{background:#fbbf24}.su-fresh .f-never i{background:color-mix(in srgb,currentColor 45%,transparent)}
+.su-fresh li:has(button){padding:0}
+.su-fresh button{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 11px;border:0;border-radius:999px;background:none;color:inherit;font:inherit;cursor:pointer}
+.su-grp{min-width:0}
+.su-grp h3{margin:6px 0 4px;font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted,#8a8f9c)}
+.su-grp>.dmeta{margin:0 0 6px}
+.su-list,.su-mk,.su-checks,.su-causes,.su-runs ol,.cal-sheet .cal-batch{list-style:none;margin:0;padding:0}
+.su-list{display:grid;gap:6px}
+.su-row{display:grid;grid-template-columns:minmax(84px,auto) minmax(0,1fr) auto;align-items:center;gap:4px 12px;width:100%;min-height:48px;padding:8px 12px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:14px;background:color-mix(in srgb,currentColor 4%,transparent);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.su-row time{font-size:13px;color:var(--muted,#8a8f9c);font-variant-numeric:tabular-nums}
+.su-row span{min-width:0;overflow-wrap:anywhere}
+.su-row small{display:block;font-size:13px;color:var(--muted,#8a8f9c)}
+.su-row>i{font-style:normal;color:var(--muted,#8a8f9c)}
+.su-row.t-bad{border-color:#ff6b7466}.su-row.t-warn{border-color:#fbbf2455}
+.su-links{margin:0}
+.su-fix{display:grid;gap:8px;margin-top:12px;min-width:0}
+.su-fix .fmplh{margin:6px 0 0}
+.su-causes{display:grid;gap:8px}
+.su-causes>li{padding:10px 12px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-left:3px solid #fbbf24;border-radius:12px;background:color-mix(in srgb,currentColor 4%,transparent);min-width:0}
+.su-causes>li.t-bad{border-left-color:#ff6b74}
+.su-causes p{margin:0 0 6px;overflow-wrap:anywhere}
+.su-causes ol{margin:0 0 6px;padding-left:20px;display:grid;gap:3px}
+.su-causes small{display:block;font-size:13px;color:var(--muted,#8a8f9c)}
+.su-checks{display:grid;gap:6px}
+.su-checks li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
+.su-checks li b{min-width:0;overflow-wrap:anywhere}
+.su-checks .fmpill{white-space:normal;text-align:left}
+.su-runs summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.su-runs ol{display:grid;gap:6px}
+.su-runs li{display:grid;grid-template-columns:minmax(96px,auto) minmax(0,1fr);gap:2px 12px;font-size:14px}
+.su-runs time{color:var(--muted,#8a8f9c);font-size:13px}
+.su-runs small{display:block;color:var(--muted,#8a8f9c);font-size:13px;overflow-wrap:anywhere}
+.su-own{margin:0}
+.op-box .op-why{margin:4px 0 6px}
+#suMakeNext{margin:0 0 14px}
+#suMakeNext:empty{display:none}
+.su-make{display:grid;gap:8px;min-width:0}
+.su-make>.dmeta,.su-make>.ednote{margin:0}
+.su-mk{display:grid;gap:6px}
+.su-mk li{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;padding:10px 12px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-left:3px solid #8bebd2;border-radius:12px;background:color-mix(in srgb,currentColor 4%,transparent)}
+.su-mk li.t-bad{border-left-color:#ff6b74}.su-mk li.t-warn{border-left-color:#fbbf24}.su-mk li.t-idle{border-left-color:color-mix(in srgb,currentColor 45%,transparent)}
+.su-mk li>div{flex:1 1 220px;min-width:0}
+.su-mk b{display:block;overflow-wrap:anywhere}
+.su-mk small{display:block;font-size:13px;color:color-mix(in srgb,currentColor 82%,transparent);overflow-wrap:anywhere}
+.su-mk .su-hist{color:var(--muted,#8a8f9c)}
+.su-mk button{flex:none;min-height:44px;min-width:96px}
+.su-mk .su-state{flex:none;font-size:13px;color:var(--muted,#8a8f9c)}
+.su-perf{margin:14px 0 4px;padding-top:12px;border-top:1px solid color-mix(in srgb,currentColor 14%,transparent);min-width:0}
+.su-perfh{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px}
+.su-perfh h3{margin:0;font-size:15px}
+.su-perfh .fmseg{margin:0}
+.su-perfh .fmseg button{min-height:44px}
+.su-perf .dmeta{margin:8px 0}
+.su-tab{width:100%;border-collapse:collapse;margin:10px 0 4px;font-size:14px;table-layout:fixed}
+.su-tab caption{text-align:left;padding:0 0 4px;font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted,#8a8f9c)}
+.su-tab th,.su-tab td{padding:7px 6px 7px 0;border-top:1px solid color-mix(in srgb,currentColor 14%,transparent);text-align:right;vertical-align:top;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.su-tab th:first-child{text-align:left;width:42%;font-weight:600}
+.su-tab thead th{font-size:13px;font-weight:500;color:var(--muted,#8a8f9c);border-top:0}
+.su-tab small{color:var(--muted,#8a8f9c);font-size:13px;white-space:nowrap}
+.cs-calendar button.fmmday.su-gap{border-style:dashed;border-color:#8bebd28c}
+.cs-calendar button.fmmday[aria-pressed=true]{background:#ffffff1c;border-color:#f4f6fb;border-style:solid}
+.cs-calendar .su-plan{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;margin:10px 0 14px}
+.cs-calendar .su-sugg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
+.cs-calendar .su-sugg>b{flex:0 0 100%;font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--cs-dim)}
+.cs-calendar .su-sugg button{display:grid;gap:1px;min-height:44px;padding:6px 12px;border:1px dashed #8bebd28c;border-radius:12px;background:transparent;color:inherit;font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.cs-calendar .su-sugg button[aria-pressed=true]{border-style:solid;border-color:#f4f6fb;background:#ffffff14}
+.cs-calendar .su-sugg small{font-size:13px;color:var(--cs-dim)}
+.cs-calendar .su-plan>.copybtn{min-height:44px}
+.cal-sheet .cal-batch{display:grid;gap:8px;margin:12px 0 0}
+.cal-sheet .cal-batch li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:10px 12px;border:1px solid #ffffff1a;border-radius:14px;background:#ffffff08}
+.cal-sheet .cal-batch li.on{border-color:#8bebd28c}
+.cal-sheet .cal-batch label{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;min-width:0}
+.cal-sheet .cal-batch label span{flex:1 1 150px;min-width:0}
+.cal-sheet .cal-batch b{display:block;overflow-wrap:anywhere}
+.cal-sheet .cal-batch small{display:block;font-size:13px;color:#a6aab6}
+.cal-sheet .cal-batch .fm-text{min-height:44px;padding:0 6px;border:0;background:none;color:#93d4ff;font:inherit;font-size:14px;cursor:pointer}
+.cal-sheet .cal-batch .fm-text:disabled{opacity:.4;cursor:default}
+:is(.su-now,.su-fix,.su-make,.su-perf,.su-plan) :is(button,summary):focus-visible{outline:2px solid #93d4ff;outline-offset:2px}
+@media (max-width:420px){
+  .su-row{grid-template-columns:minmax(0,1fr) auto}
+  .su-row time{grid-column:1/-1}
+  .su-runs li{grid-template-columns:minmax(0,1fr)}
+  .su-tab{font-size:13px}
+  .su-tab th:first-child{width:36%}
+  .su-tab small{display:block;white-space:normal}
+  .su-mk button{flex:1 1 100%}
+  .cal-sheet .cal-batch input[type=date]{width:100%}
+}
+
+/* Measured intervals and owner reports */
+#edMake .cs-bars .cs-beat-3 {flex:3;height:90%}
+#edMake .cs-bars .cs-beat-5 {flex:5;height:100%}
+#edMake .cs-bars .cs-beat-7 {flex:7;height:100%}
+.op-desc .work-report {margin:12px 0;padding:14px;border:1px solid #87999d44;border-radius:14px;background:#70b9ae0c}
+.work-report dl {margin:10px 0;font-size:14px}
+.work-report dl div {display:flex;justify-content:space-between;gap:12px;border-top:1px solid #87999d2f;padding:6px 0}
+.work-report dd {font-variant-numeric:tabular-nums;font-weight:650;margin:0}
+.work-report ul {display:grid;gap:8px;list-style:disc;padding:0 0 0 1.15em;font-size:14px}
+.work-report ul li {line-height:1.45}
+
+/* Home sits on a light or dark canvas. Keep secondary text relative to the page ink. */
+[data-su-now="home"] .su-now{padding:16px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:20px;background:color-mix(in srgb,Canvas 60%,transparent);color:inherit}
+[data-su-now="home"] .su-now :is(.su-grp h3,.su-row time,.su-row small,.su-row>i,.su-fresh li,.dmeta){color:inherit;opacity:.81}
+[data-su-now="home"] .su-now :is(.su-row,.su-fresh button){color:inherit}
+[data-su-now="home"] .su-now :is(.su-head:not(.t-bad,.t-warn),.su-fresh li:not(.f-stale,.f-never)) i{background:#008763}
+.cs-calendar .fmmonth .fmmhead span{color:#c6cedb;font-size:13px}
+
+#editsBody .cc-ins .su-perf{--muted:#bbc3d2;color:#f3f5f9}
+#editsBody .cc-ins .su-perf :is(.dmeta,.ednote){color:#c1c8d6}
+#editsBody .cc-ins .su-perf .fmseg{background:#222630;border:1px solid #444953}
+#editsBody .cc-ins .su-perf .fmseg button{background:transparent;color:#d9dfeb;min-height:44px;padding-inline:12px}
+#editsBody .cc-ins .su-perf .fmseg [aria-pressed=true]{background:#e8edf7;color:#121419}
+#editsBody .cc-ins .su-tab small{display:block;white-space:normal}
+
+#editsBody .fmph .cs-phjump{border:1px solid currentColor;color:inherit;background:color-mix(in srgb,currentColor 5%,transparent)}
+#editsBody .fmph .cs-phjump:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+@media (prefers-color-scheme:light) {
+  #editsBody .fmph .fmphpl.pl-tiktok{color:#00635e}
+  #editsBody .fmph .fmphpl.pl-instagram{color:#9e225d}
+  #editsBody .fmph .su-fix .fm-text{color:#005a4b}
+}

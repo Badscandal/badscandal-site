@@ -310,6 +310,8 @@
     /* 4. the best post (it was "Monday pick"): information only, as fresh as the last Instagram read */
     var best = bestHtml("Best post right now", now);
     var status = window.HQOperators ? HQOperators.place("home") : "";
+    /* 15 Dec 2026: what is posting now and next, with failed, to verify and unconfirmed kept apart (js/hq-edits.js) */
+    if (window.HQEdits && HQEdits.nowCard) status += HQEdits.nowCard("home");
     var html = V.homeHtml({ pulse: pulse, questions: status + questions, notes: noteList, stats: stats, milestones: miles, best: best, hero: hero });
     if (!(quiet === true && html === homeHtml && el.firstChild)) {
       el.innerHTML = html; homeHtml = html;
@@ -628,11 +630,42 @@
     return min<1?"Just now":min<60?min+"m ago":min<1440?Math.floor(min/60)+"h ago":Math.floor(min/1440)+"d ago";
   }
   function status(j) {
-    return j.paused?"paused":!info.online?"offline":j.pending?"queued":!j.result?"waiting":j.stale?"stale":j.result.state;
+    return j.paused?"paused":!info.online?"offline":j.pending?"queued":!j.result?"waiting":j.stale?"stale":
+      j.result.state==="ok"&&info.owner&&!info.sample&&!HQ.sample&&j.work&&Number.isSafeInteger(j.work.needs)&&j.work.needs>0?"review":j.result.state;
   }
   var words={ok:"Clear",review:"Review",error:"Error",waiting:"No evidence",offline:"Offline",paused:"Paused",queued:"Queued",stale:"Overdue"};
   function good(j){return status(j)==="ok";}
   function needs(j){return !good(j)&&!j.paused&&status(j)!=="queued";}
+  function workReport(j){
+    var w=j.work;
+    if(!w||!info.owner||info.sample||HQ.sample||j.paused||j.pending||!Number.isSafeInteger(w.at))return "";
+    var names={accounts:"Enabled accounts",reported:"Reported by phone · 7 days",matched:"Profile matches",attention:"Posts to inspect",
+      pending:"Awaiting proof",routines:"Routine checks to review",measured:"Fresh follower counts",assignment:"Check assignment",
+      officialFollowers:"Official followers",ranked:"Comparable official posts",movieGap:"Movie edits needed",englishGap:"English edits needed",
+      decisions:"Review decisions",ideas:"Creative proposals",paired:"Channels connected",booked:"Bookings",unpaired:"Unpaired channels",
+      held:"Held drafts",captions:"Caption holds",recorded:"Evidence recorded",today:"Bookings today",tomorrow:"Tomorrow",
+      services:"Services checked",failing:"Services down",unknown:"Unknown",channels:"Active channels",commits:"Main branch updates",
+      clean:"Clean checkout",groups:"Groups",comparable:"Comparable groups",auditOpen:"Evidence to collect",
+      pageMatch:"Page match",home:"Home page",landing:"Song page",track:"Direct link",due:"Due"};
+    var ideas={match:"Instagram · Begin mid-turn. Match the eyeline across two locations and loop back on the turn.",
+      pause:"TikTok · Open with the reply, reveal the question and cut to the first downbeat.",
+      ink:"YouTube · Match a small gesture into a wide shot. Return to the opening silhouette.",
+      note:"Instagram · A half-finished note. Change one detail with each phrase.",
+      exit:"TikTok · Cut from an empty chair to a walk through the door.",
+      light:"Instagram · Start in a reflection. Reveal the subject on the last word.",
+      street:"TikTok · Streetlights from a moving window with one still line of text."};
+    var values=w.values||{}, bits=[];
+    Object.keys(names).forEach(function(k){
+      if(!Number.isSafeInteger(values[k])||values[k]<0)return;
+      var flag=["pageMatch","home","landing","track","due","clean","recorded"].indexOf(k)>=0;
+      var v=flag?(values[k]?"Yes":"No"):values[k].toLocaleString("en-IE");
+      bits.push("<div><dt>"+names[k]+"</dt><dd>"+v+"</dd></div>");
+    });
+    var options=j.id==="ideas"&&Array.isArray(w.ideas)?w.ideas.filter(function(k){return typeof k==="string"&&Object.prototype.hasOwnProperty.call(ideas,k);}).map(function(k){return "<li>"+ideas[k]+"</li>";}):[];
+    return '<div class="work-report"><strong>Mac report · '+age(w.at)+'</strong>'+
+      (bits.length?'<dl>'+bits.join("")+'</dl>':'')+(options.length?'<p>For creative review</p><ul>'+options.join("")+'</ul>':'')+
+      (Number.isSafeInteger(w.needs)&&w.needs>0?'<p>'+w.needs+(w.needs===1?" open item":" open items")+' in the private Mac report.</p>':'')+'</div>';
+  }
   function render(area) {
     if (!info) return failed?'<div class="op-box"><button type="button" class="op-head" data-op="refresh">Worker reports unavailable · Retry</button></div>':"";
     var rows=info.jobs.filter(function(j){return Object.prototype.hasOwnProperty.call(labels,j.id) &&
@@ -652,7 +685,10 @@
       var open=selected[area]===j.id,s=status(j),r=j.result;
       h+='<div class="op-job"><button type="button" data-op="detail" data-id="'+j.id+'" aria-expanded="'+open+'"><i data-os="'+s+'"></i><strong>'+labels[j.id][0]+'</strong><span>'+words[s]+'</span></button>';
       if(open){
-        h+='<div class="op-desc"><p>'+labels[j.id][1]+'</p><small>'+(j.minutes?'Every '+j.minutes+' min · ':'')+(r?age(r.at)+' · '+r.checked+' checked · '+r.issues+' flagged':'Awaiting evidence')+'</small>';
+        var why=window.HQLib&&HQLib.suiteCheckWhy?HQLib.suiteCheckWhy(s,j,info):"";
+        if(s==="review"&&r&&r.state==="ok")why="The automatic check passed. The Mac report still has open items.";
+        h+='<div class="op-desc"><p>'+labels[j.id][1]+'</p>'+(why?'<p class="op-why">'+why+'</p>':'')+'<small>'+(j.minutes?'Every '+j.minutes+' min · ':'')+(r?age(r.at)+' · '+r.checked+' checked · '+r.issues+' flagged':'Awaiting evidence')+'</small>';
+        h+=workReport(j);
         if(j.history.length)h+='<ol aria-label="Recent results, latest first">'+j.history.map(function(result){
           return '<li><i data-os="'+result.state+'"></i>'+words[result.state]+' · '+age(result.at)+'</li>';
         }).join("")+'</ol>';
@@ -683,7 +719,7 @@
     HQ.getJSON("/api/edits/operators"+(HQ.sample?"?sample=1":"")).then(function(r){
       if(gen!==generation)return;
       if(!r||r.s!==200||!r.j||!Array.isArray(r.j.jobs))throw Error();
-      info=r.j; seen=Date.now(); failed=false; inflight=false;paint();
+      info=r.j; seen=Date.now(); failed=false; inflight=false;paint();try{document.dispatchEvent(new CustomEvent("hq:ops"));}catch(e){}
     }).catch(function(){if(gen===generation){inflight=false; failed=true; seen=Date.now();paint();}});
   }
   document.addEventListener("click",function(e){
@@ -706,5 +742,7 @@
   document.addEventListener("hq:login",function(){generation++;info=null;failed=inflight=false;seen=0;message=busy="";expanded={};selected={};only={};paint();});
   document.addEventListener("hq:landed",function(){if(!busy)load(false);});
   document.addEventListener("hq:refreshed",function(){if(!busy)load(false);});
-  window.HQOperators={place:function(area){return '<div data-ops-panel="'+area+'">'+render(area)+'</div>';}};
+  /* info(): whether the studio Mac is reporting, for Now and next (15 Dec 2026) */
+  window.HQOperators={place:function(area){return '<div data-ops-panel="'+area+'">'+render(area)+'</div>';},
+    info:function(){return info?{online:!!info.online,at:Number(info.at)||0}:null;}};
 })();

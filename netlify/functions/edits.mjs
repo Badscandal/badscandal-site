@@ -255,7 +255,14 @@ async function route(req, ctx) {
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
     if (sub === "operators/sync") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
-      const result = await Ops.sync(store(),await readBody(req,8192),now);
+      const report = await readBody(req,8192);
+      const result = await Ops.sync(store(),report,now);
+      if (result.ok && report.signals === true && prod && !ctx.store) {
+        try {
+          const { signals } = await import("../lib/worker-reports.mjs");
+          result.signals = await signals(getStore({name:"instagram",consistency:"strong"}),getStore({name:"staff",consistency:"strong"}),now);
+        } catch { /* an unavailable optional source does not break the status receipt */ }
+      }
       return json(result.ok?200:400,result);
     }
     if (sub === "poll") {

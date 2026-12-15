@@ -1,5 +1,11 @@
 # HQ status (update on every deploy)
 
+## 15 Dec 2026 · Planning, worker reports and Anime Edits
+
+The dashboard shows reporting freshness and upcoming work. The phone cards surface checks and recovery steps. The private worker panel distinguishes a successful automatic check from open work. Its summaries allow counts and known identifiers only. No account, booking, approval or publishing changes run on deployment.
+
+Month offers a preview for several moves with one revision check and a single schedule write. Insights compares performance at 24 hours or seven days. Reel, Rush and their two lyric variants require a Mac advertising the new anime capability.
+
 ## 14 Dec 2026 · Calendar changes and distributor access
 
 Calendar changes keep the phone booking IDs and require an owner preview. Upload controls show the selected local file. The owner can request a RouteNote sign-in check, verify the catalogue, then assign the Mac separately. The upload step follows the handoff receipt. Store approval remains independent.

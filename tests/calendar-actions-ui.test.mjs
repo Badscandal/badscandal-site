@@ -272,8 +272,10 @@ test("the Library sends a chosen day through the preview; Next free time and Now
 test("the styles sit at the end of the stylesheet, scoped, with phone and desktop layouts and 44px targets", () => {
   const at = CSS.indexOf("/* ---- Calendar actions (14 Dec 2026)");
   assert.ok(at > 0);
-  const block = CSS.slice(CSS.indexOf("*/", at) + 2).trim();
-  assert.ok(CSS.trim().endsWith(block));
+  /* 15 Dec 2026: the suite's own block follows this one (tests/hq-suite-dec15.test.mjs checks it); this block still ends at it */
+  const next = CSS.indexOf("/* Suite (15 Dec 2026)", at);
+  const block = CSS.slice(CSS.indexOf("*/", at) + 2, next > 0 ? next : undefined).trim();
+  assert.ok(next > 0 ? CSS.indexOf(block) + block.length <= next : CSS.trim().endsWith(block));
   const rules = block.replace(/@media[^{]*\{((?:[^{}]*\{[^}]*\})*)\}/g, "$1").split("}").map((r) => r.trim()).filter(Boolean);
   assert.ok(rules.length > 40);
   for (const r of rules) assert.match(r, /^(\.cal-sheet|#editsBody \.(cal-add|cal-over|cs-event\[draggable=true\]))/, r);

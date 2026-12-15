@@ -660,3 +660,79 @@ test("Calendar handles two different edits on one day and a late first app witho
   await s.setJSON(F.POSTS,{items:dup});
   assert.equal((await F.calendar(s,{op:"move",edit:dup[0].edit,day:"2027-01-21"},NOW)).refusal.code,"locked");
 });
+
+/* 15 Dec 2026: several waiting videos moved under one confirmation (op "batch"). Fixtures as above. */
+test("Calendar batch: moves in order under one write, keeps ids, files and captions, and one refusal refuses all",async()=>{
+  const s=await calSetup();
+  await book(s,"edit-a",calDay);await book(s,"edit-b","2026-12-17");await book(s,"edit-c","2026-12-24");
+  const rows=await stored(s);for(const r of rows){r.caption="Text "+r.edit;r.status="scheduled";}
+  await s.setJSON(F.POSTS,{items:rows});
+  const before=await stored(s);
+  /* a taken day is never resolved inside a batch: the video is named and nothing is planned */
+  const taken={op:"batch",moves:[{edit:"edit-a",day:"2026-12-17"},{edit:"edit-b",day:"2027-01-21"}]};
+  const no=await F.calendar(s,taken,NOW);
+  assert.equal(no.ok,false);assert.equal(no.refusal.code,"occupied");assert.match(no.summary,/taken/);assert.equal(no.failed,"edit-a");
+  assert.deepEqual(no.changes,[]);assert.equal(no.rev,"");
+  /* the same two moves in the other order fit: the earlier move frees the day */
+  const b={op:"batch",moves:[{edit:"edit-b",day:"2027-01-21"},{edit:"edit-a",day:"2026-12-17"}]};
+  const p=await F.calendar(s,b,NOW);
+  assert.equal(p.ok,true,JSON.stringify(p));assert.equal(p.changes.length,4);assert.equal(p.applied,false);
+  assert.ok(p.changes.every(c=>c.kind==="move"&&c.from&&c.to));
+  assert.deepEqual(await stored(s),before,"a preview writes nothing");
+  assert.equal((await F.calendar(s,{...b,rev:"x"},NOW,true)).stale,true);
+  assert.deepEqual(await stored(s),before,"a wrong rev writes nothing");
+  const done=await F.calendar(s,{...b,rev:p.rev},NOW+1000,true);
+  assert.equal(done.applied,true,JSON.stringify(done));assert.deepEqual(done.changes,p.changes);
+  const after=await stored(s);
+  assert.equal(after.length,before.length,"no booking is added, cancelled or dropped");
+  for(const r of after){
+    const was=before.find(x=>x.id===r.id);
+    assert.ok(was&&was.edit===r.edit&&was.account===r.account&&r.caption==="Text "+r.edit&&r.status==="scheduled");
+    assert.equal(r.day,r.edit==="edit-a"?"2026-12-17":r.edit==="edit-b"?"2027-01-21":"2026-12-24");
+  }
+  for(const n of ["edit-a","edit-b","edit-c"])assert.equal((await s.get("post/"+n+".json",{type:"json"})).state,"taken","the Library copy is untouched");
+  /* the approved rev is spent */
+  const again=await F.calendar(s,{...b,rev:p.rev},NOW+2000,true);
+  assert.equal(again.applied,false);assert.equal(again.stale,true);
+  assert.deepEqual(await stored(s),after);
+});
+test("Calendar batch: request shape, single-move protections and a change between preview and confirm",async()=>{
+  const s=await calSetup();
+  await book(s,"edit-a",calDay);await book(s,"edit-b","2026-12-17");
+  const bad=async moves=>(await F.calendar(s,{op:"batch",moves},NOW)).refusal?.code;
+  assert.equal(await bad([{edit:"edit-a",day:"2027-01-07"}]),"request","one video is a plain move");
+  assert.equal(await bad([{edit:"edit-a",day:"2027-01-07"},{edit:"edit-a",day:"2027-01-14"}]),"request","the same video twice");
+  assert.equal(await bad(Array.from({length:F.BATCH_MAX+1},(_,i)=>({edit:"edit-"+i,day:"2027-01-07"}))),"request");
+  assert.equal(await bad([{edit:"../x",day:"2027-01-07"},{edit:"edit-b",day:"2027-01-14"}]),"request");
+  assert.equal(await bad([{edit:"edit-a",day:"2020-01-07"},{edit:"edit-b",day:"2027-01-14"}]),"date","a past day");
+  assert.equal(await bad([{edit:"edit-a",day:calDay},{edit:"edit-b",day:"2027-01-14"}]),"same-day");
+  assert.equal(await bad([{edit:"edit-a",day:"2027-01-07"},{edit:"edit-zz",day:"2027-01-14"}]),"locked","a video with no booking");
+  /* too close together for the accounts' pace: the second move is refused, so is the first */
+  assert.equal(await bad([{edit:"edit-a",day:"2027-01-07"},{edit:"edit-b",day:"2027-01-08"}]),"pace");
+  const b={op:"batch",moves:[{edit:"edit-a",day:"2027-01-07"},{edit:"edit-b",day:"2027-01-14"}]};
+  const p=await F.calendar(s,b,NOW);assert.equal(p.ok,true,JSON.stringify(p));
+  /* one of the videos starts on the phone before the confirmation lands */
+  const rows=await stored(s);rows.find(r=>r.edit==="edit-b").status="in_progress";
+  await s.setJSON(F.POSTS,{items:rows});
+  const late=await F.calendar(s,{...b,rev:p.rev},NOW+1000,true);
+  assert.equal(late.applied,false);assert.equal(late.stale,true);assert.equal(late.refusal.code,"locked");
+  assert.deepEqual(await stored(s),rows,"neither video moved");
+});
+test("Calendar batch: owner only over the route, and the sample never writes",async()=>{
+  const s=await calSetup();
+  await book(s,"edit-a",calDay);await book(s,"edit-b","2026-12-17");
+  const before=await stored(s);
+  const body={op:"batch",moves:[{edit:"edit-a",day:"2027-01-07"},{edit:"edit-b",day:"2027-01-14"}]};
+  const plan=await call("/api/edits/calendar/plan",{method:"POST",body,store:s});
+  assert.equal((await call("/api/edits/calendar/plan",{method:"POST",body,store:s,cookie:false})).s,401);
+  assert.equal(plan.s,200);assert.equal(plan.j.ok,true,JSON.stringify(plan.j));
+  const stale=await call("/api/edits/calendar/apply",{method:"POST",body:{...body,rev:"nope"},store:s});
+  assert.equal(stale.s,409);
+  const noOrigin=await call("/api/edits/calendar/apply",{method:"POST",body:{...body,rev:plan.j.rev},store:s,headers:{origin:"https://example.com"}});
+  assert.ok(noOrigin.s===403);
+  const sample=await call("/api/edits/calendar/apply?sample=1",{method:"POST",body:{...body,rev:plan.j.rev},store:s});
+  assert.ok(sample.j.sample===true&&!sample.j.applied);
+  assert.deepEqual(await stored(s),before);
+  const ok=await call("/api/edits/calendar/apply",{method:"POST",body:{...body,rev:plan.j.rev},store:s});
+  assert.equal(ok.s,200);assert.equal(ok.j.applied,true);
+});

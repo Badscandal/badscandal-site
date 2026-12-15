@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 15 Dec 2026 · Planning, worker reports and Anime Edits
+
+Home shows which systems reported and separates failed posts from posts awaiting proof. In Accounts → Phones, open a phone for account checks, recent runs and next steps. In Content → Calendar → Month, select a day to see its agenda or move two to six waiting videos. Review all linked accounts before confirming. For occupied days, use the existing single-video replacement flow.
+
+Make next estimates a week of stock. In Anime Edits the new cuts require a compatible Mac and retain the existing review process. Check the Mac report for missing evidence before retiring any previous assignment. Only the owner sees the extra aggregate work summaries.
+
 ## 14 Dec 2026 · Calendar changes and distributor access
 
 Open Content → Library to add a finished video or choose one already there. Pick a date and review the linked posts before confirming. Drag a waiting video to another day on desktop or use Move on mobile. Keep the previous distributor operator in place until the signed-in catalogue and an authorised handoff have been verified.

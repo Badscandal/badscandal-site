@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 15 Dec 2026 · Planning, worker reports and Anime Edits
+
+Delivered reporting freshness, phone recovery steps, private work summaries, stock recommendations, month planning, grouped moves, comparisons at the same age and four additional Anime Edits rhythms. Still open are performance by hook, which needs the booking to carry the hook, and evidence for the remaining external handovers.
+
 ## 14 Dec 2026 · Calendar changes and distributor access
 
 Compare the first owner-confirmed calendar change with the next phone sync. Verify one supervised distributor handoff when account access is available. Keep channel publishing, distributor approval and store availability as separate checks.
