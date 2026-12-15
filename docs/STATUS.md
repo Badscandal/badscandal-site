@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 15 Dec 2026 · Her photos preview arrows
+
+Content → Make → Female power (English) → Her photos & videos → Caption position: the previous and next arrows on the preview now change the picture. They had never worked: the click listener did not list them. The preview no longer shows a play mark or a "preview" pill that looked like buttons. Its tag reads "Caption preview" for a photo and "Video · first frame" for a video. HQ still holds only the first frame of a video. No data, jobs or worker changes.
+
 ## 15 Dec 2026 · Content and Farm
 
 The workspace switch now shows Content and Farm. Review, Library and Make are in Content. Farm contains Home, Accounts, Calendar and Phones. Open Phones for Mac worker checks. Search lists the active sections. Old dashboard links reopen the current working area. The data, scheduled jobs and permissions are unchanged. Remove the body attribute `data-hq-mode="content-farm"` in `hq.html` to restore the artist workspace. Existing shortcuts and the previous dashboard code remain available for that release.

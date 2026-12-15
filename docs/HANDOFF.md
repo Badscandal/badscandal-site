@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 15 Dec 2026 · Her photos preview arrows
+
+In Make, the Her photos & videos caption preview: the previous and next arrows work (`[data-hjv]` was missing from the click listener's list in `js/hq-edits.js`). The play mark is gone from the big preview and the tag says what the picture is. Playing a video there would need the Mac worker to send a short clip to HQ; that is not built. Verify with two or more pictures listed by the Mac: the arrows step through them and the count under the preview follows.
+
 ## 15 Dec 2026 · Content and Farm
 
 The workspace switch now shows Content and Farm. Review, Library and Make are in Content. Farm contains Home, Accounts, Calendar and Phones. Open Phones for Mac worker checks. Search lists the active sections. Old dashboard links reopen the current working area. The data, scheduled jobs and permissions are unchanged. Remove the body attribute `data-hq-mode="content-farm"` in `hq.html` to restore the artist workspace. Existing shortcuts and the previous dashboard code remain available for that release.
