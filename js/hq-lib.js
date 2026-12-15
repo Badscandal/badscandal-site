@@ -3002,6 +3002,186 @@
     return s.questions.length + s.notes.length + clientNotes(attention, s.notes, cleared).length;
   }
 
+  /* ---------- The suite (15 Dec 2026) ----------
+     Rules for the owner's "now and next", a phone's causes and recovery steps, what to make next and what performed.
+     Each reads answers the page already holds (GET farm/overview, GET posts, GET scores) and returns plain facts:
+     the page only words and draws them. A number that is not known stays null, never 0. */
+  var SUITE = { LATE_MS: 45 * 60000, FAIL_DAYS: 3, VERIFY_DAYS: 7, MATCH_HOURS: 24, MIN_SAMPLE: 3, MIN_DECISIONS: 5, COVER_DAYS: 7, CHECK_STALE_H: 36, LOG_HOURS: 48 };
+  function suPl(r) { return (r && r.platform) || String((r && r.account) || "").split(":")[0]; }
+  function suIsPost(r) { return !!r && (r.kind === "post" || r.kind === "story"); }
+  function suOpen(r) { return r.status === "scheduled" || r.status === "needs_caption"; }
+  function suMedian(list) {
+    var a = list.slice().sort(function (x, y) { return x - y; }), n = a.length;
+    return !n ? null : n % 2 ? a[(n - 1) / 2] : Math.round((a[n / 2 - 1] + a[n / 2]) / 2);
+  }
+  /* "5 min", "3 h", "2 days": how old a report is */
+  function suiteAge(ms) {
+    var m = Math.max(0, Math.floor(Number(ms) / 60000));
+    return m < 1 ? "under a minute" : m < 60 ? m + " min" : m < 2880 ? Math.floor(m / 60) + " h" : Math.floor(m / 1440) + " days";
+  }
+  /* Now and next. A booked post whose time has passed is "late" only while the farm is reporting; with no fresh
+     report it is "unconfirmed": nothing says it failed. "failed" is what the phone reported as failed; "verify" is a
+     post the phone could not see or could not tell. o = { now, max, mac: { online, at } } */
+  function suiteNow(f, o) {
+    o = o || {};
+    if (!f || f.error) return null;
+    var now = Number(o.now || f.now) || Date.now(), rows = f.schedule || [], max = o.max || 5, day = 86400000;
+    var farm = f.online ? "fresh" : f.lastSync ? "stale" : "never";
+    var pick = function (r) { return { id: r.id || "", account: r.account || "", platform: suPl(r), kind: r.kind, at: r.at || 0, day: r.day || "", edit: r.edit || "", status: r.status, note: r.note || "", caption: r.status === "needs_caption" ? "needed" : "ready" }; };
+    var byAt = function (a, b) { return (a.at || 0) - (b.at || 0); };
+    var posts = rows.filter(suIsPost);
+    var running = rows.filter(function (r) { return r.status === "in_progress"; }).sort(byAt).map(pick);
+    var coming = posts.filter(function (r) { return suOpen(r) && (r.at || 0) >= now - SUITE.LATE_MS; }).sort(byAt);
+    var overdue = posts.filter(function (r) { return suOpen(r) && r.at && r.at < now - SUITE.LATE_MS; }).sort(byAt).map(pick);
+    var recent = function (r, d) { return (r.at || r.postedAt || 0) > now - d * day; };
+    var failed = posts.filter(function (r) { return r.status === "failed" && r.verified !== "unknown" && recent(r, SUITE.FAIL_DAYS); }).map(pick);
+    var verify = posts.filter(function (r) { return (r.status === "not_visible" || (r.status === "failed" && r.verified === "unknown")) && recent(r, SUITE.VERIFY_DAYS); }).map(pick);
+    var pending = posts.filter(function (r) { return r.kind === "post" && r.status === "posted" && r.postedAt && r.postedAt < now - SUITE.MATCH_HOURS * 3600000 && r.postedAt > now - SUITE.VERIFY_DAYS * day; }).map(pick);
+    var phones = (f.phones || []).map(function (p) { return { udid: p.udid || "", name: p.name || p.model || "iPhone", online: !!p.online }; });
+    var mac = o.mac ? { state: o.mac.online ? "fresh" : o.mac.at ? "stale" : "never", at: o.mac.at || 0 } : null;
+    var late = farm === "fresh" ? overdue : [], unconfirmed = farm === "fresh" ? [] : overdue;
+    var off = phones.filter(function (p) { return !p.online; }).length;
+    var tone = failed.length ? "bad" : verify.length || late.length || unconfirmed.length || farm !== "fresh" || off || (mac && mac.state !== "fresh") ? "warn" : "ok";
+    return { now: now, tone: tone, farm: { state: farm, at: f.lastSync || 0, age: f.lastSync ? suiteAge(now - f.lastSync) : "" }, mac: mac ? { state: mac.state, at: mac.at, age: mac.at ? suiteAge(now - mac.at) : "" } : null,
+      phones: phones, phonesOff: off, running: running, next: coming.slice(0, max).map(pick), more: Math.max(0, coming.length - max),
+      failed: failed, verify: verify, late: late, unconfirmed: unconfirmed, pending: pending };
+  }
+  /* the one sentence over the card */
+  function suiteNowHead(v) {
+    if (!v) return "";
+    var n = function (k, one, many) { return k + " " + (k === 1 ? one : many); };
+    if (v.failed.length) return n(v.failed.length, "post failed", "posts failed") + (v.verify.length ? " · " + v.verify.length + " to verify" : "");
+    if (v.verify.length) return n(v.verify.length, "post to verify", "posts to verify") + ": the phone could not confirm " + (v.verify.length === 1 ? "it" : "them");
+    if (v.farm.state === "never") return "The farm has not reported yet";
+    if (v.farm.state === "stale") return "No farm report for " + v.farm.age + (v.unconfirmed.length ? ": " + n(v.unconfirmed.length, "booked post is", "booked posts are") + " unconfirmed, not failed" : "");
+    if (v.late.length) return n(v.late.length, "post is", "posts are") + " past " + (v.late.length === 1 ? "its" : "their") + " time and not started";
+    if (v.phonesOff) return n(v.phonesOff, "phone is", "phones are") + " offline";
+    if (v.running.length) return n(v.running.length, "task", "tasks") + " running now";
+    return v.next.length ? "On schedule" : "Nothing is booked";
+  }
+
+  /* A phone: what is wrong, why, and what clears it, in the order to try. who = "you" (hands needed) or "phone" (it
+     recovers by itself). Then each account's last health check and the phone's latest runs. No command is sent. */
+  var SU_ACC_FIX = {
+    signed_out: function () { return ["Open the app on this phone and sign the account in again.", "Posting starts again by itself at the next check."]; },
+    wrong_account: function (a) { return ["In the app on this phone, switch back to @" + (a.handle || "the right account") + ".", "Posting starts again by itself at the next check."]; },
+    restricted: function (a) { return a.switches && a.switches.autoAppeal ? ["The phone appeals it by itself. Wait for the next health check.", "Nothing is posted while it is restricted."] : ["Appeal it in the app on this phone, or turn on Auto-appeal in the account's settings.", "Nothing is posted while it is restricted."]; },
+    banned: function () { return ["Check the app on this phone.", "Appeal, or replace the account in Accounts."]; }
+  };
+  var SU_ACC_WORD = { signed_out: "is signed out", wrong_account: "is signed in to a different account", restricted: "is restricted", banned: "is banned" };
+  function suitePhone(p, f, o) {
+    o = o || {}; f = f || {}; p = p || {};
+    var now = Number(o.now || f.now) || Date.now(), today = o.today || "";
+    var ids = (p.accounts || []).concat((f.accounts || []).filter(function (a) { return p.udid && a.phone === p.udid; }).map(function (a) { return a.id; })).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+    var accs = ids.map(function (id) { return (f.accounts || []).filter(function (a) { return a.id === id; })[0] || { id: id }; });
+    var label = function (a) { return a.label || "@" + (a.handle || String(a.id).split(":").slice(1).join(":")); };
+    var causes = [];
+    if (!p.online) causes.push(f.online
+      ? { key: "offline", tone: "bad", who: "you", what: "Not connected to the Mac mini. The Mac is reporting, so it is this phone or its cable.", steps: ["Unlock the phone and check its cable to the Mac mini.", "If the phone asks, tap Trust.", "It reconnects by itself. Nothing booked is cancelled while it is away."] }
+      : { key: "farm", tone: "bad", who: "you", what: "Not connected, and the whole farm is quiet" + (f.lastSync ? " (last report " + suiteAge(now - f.lastSync) + " ago)" : "") + ". Start with the Mac mini.", steps: ["Check the Mac mini is on and online.", "The phones reconnect by themselves once it reports again."] });
+    if (p.wifi) causes.push({ key: "wifi", tone: "warn", who: "you", what: "On Wi-Fi. The farm posts on mobile data only.", steps: ["Turn Wi-Fi off on this phone."] });
+    if (p.battery != null && Number(p.battery) <= 20 && !p.charging) causes.push({ key: "battery", tone: "warn", who: "you", what: "Battery at " + Number(p.battery) + "% and not charging.", steps: ["Check the charger and the cable."] });
+    accs.forEach(function (a) {
+      if (!SU_ACC_FIX[a.status]) return;
+      causes.push({ key: "account", account: a.id, tone: "bad", who: a.status === "restricted" && a.switches && a.switches.autoAppeal ? "phone" : "you", what: label(a) + " " + SU_ACC_WORD[a.status] + ". Its posts are paused.", steps: SU_ACC_FIX[a.status](a) });
+    });
+    var failedToday = (f.schedule || []).filter(function (r) { return ids.indexOf(r.account) >= 0 && (r.status === "failed" || r.status === "not_visible") && today && r.day === today; });
+    if (failedToday.length) causes.push({ key: "runs", tone: "warn", who: "you", what: failedToday.length + (failedToday.length === 1 ? " run" : " runs") + " failed or could not be confirmed today.", steps: ["Open this phone's schedule to see each one.", "For a post, look at the profile before any retry: it may have gone out."] });
+    (p.log || []).filter(function (r) { return r && r.tone === "bad" && r.at > now - SUITE.LOG_HOURS * 3600000; }).slice(0, 2).forEach(function (r) {
+      causes.push({ key: "log", tone: "warn", who: "you", what: "Not fixed: " + r.what, steps: ["See the screen in the log below, then check the app on the phone."] });
+    });
+    var checks = accs.map(function (a) {
+      var h = a.health || null, age = h && h.at ? now - h.at : null;
+      return { account: a.id, label: label(a), platform: suPl(a), at: h ? h.at || 0 : 0, text: h ? h.text || "" : "", ok: !!h && h.status === "completed" && !SU_ACC_FIX[a.status],
+        state: !h ? "none" : age != null && age > SUITE.CHECK_STALE_H * 3600000 ? "stale" : h.status === "completed" && !SU_ACC_FIX[a.status] ? "ok" : "bad", age: age != null ? suiteAge(age) : "" };
+    });
+    var runs = (f.activity || []).filter(function (x) { return ids.indexOf(x.account) >= 0; }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); }).slice(0, o.runs || 5)
+      .map(function (x) { return { id: x.id || "", at: x.at || 0, account: x.account, kind: x.kind || "", status: x.status || "", text: x.text || "" }; });
+    /* o.skip: causes the card already states elsewhere (the Wi-Fi line, the log), so nothing is said twice */
+    if (o.skip) causes = causes.filter(function (c) { return o.skip.indexOf(c.key) < 0; });
+    return { ids: ids, causes: causes, checks: checks, runs: runs, hands: causes.filter(function (c) { return c.who === "you"; }).length };
+  }
+  /* a Mac check in plain words: why it reads this way and what clears it. s = the state word the panel already shows */
+  function suiteCheckWhy(s, j, info) {
+    j = j || {}; info = info || {};
+    if (s === "paused") return "Paused by you. It runs again when you resume it. Posting and bookings are not affected.";
+    if (s === "offline") return (info.at ? "The studio Mac has stopped reporting." : "The studio Mac has not reported yet.") + " Check it is on and online. This check resumes by itself; the phones post without it.";
+    if (s === "queued") return "A check is queued for the Mac's next connection.";
+    if (s === "waiting") return "No result yet. The first one arrives after the Mac's next run.";
+    if (s === "stale") return "Overdue: a result was expected" + (j.minutes ? " every " + j.minutes + " min" : "") + ". The last one is old, so it is unconfirmed, not failed. Press Check again, or look at the Mac.";
+    if (s === "review") return "The check finished and flagged something to look at.";
+    if (s === "error") return "The check itself could not finish. That is a fault in the check, not proof that the work failed.";
+    return "";
+  }
+
+  /* What to make next. banks = the Library's categories with their ready count; takers = one entry per niche that
+     posts: { styles: [category ids], perDay: posts a day it needs (null = pace unknown) }; approvals = { id: {a, r} }
+     from review. Cover = ready ÷ posts a day. Review history is used only from MIN_DECISIONS decisions. */
+  function suiteMakeNext(o) {
+    o = o || {};
+    var takers = o.takers || [], appr = o.approvals || {}, target = o.coverDays || SUITE.COVER_DAYS;
+    return (o.banks || []).filter(function (b) { return b && b.id !== "unsorted" && !b.retired; }).map(function (b) {
+      var mine = takers.filter(function (t) { return (t.styles || []).indexOf(b.id) >= 0; });
+      var known = mine.filter(function (t) { return t.perDay != null; });
+      var perDay = known.length ? known.reduce(function (n, t) { return n + Number(t.perDay) / Math.max(1, (t.styles || []).length); }, 0) || null : null;
+      var ready = Number(b.ready) || 0, cover = perDay ? Math.floor(ready / perDay) : null;
+      var ap = appr[b.id], dec = ap ? (ap.a || 0) + (ap.r || 0) : 0;
+      var need = perDay ? Math.max(0, Math.ceil(perDay * target - ready)) : b.low ? Math.max(1, (Number(b.threshold) || 0) - ready) : 0;
+      var why = !mine.length ? "No account posts this category, so nothing is waiting for it." :
+        perDay == null ? "Posting pace is not known yet." + (b.low ? " Under your low-stock line of " + b.threshold + "." : "") :
+        cover < target ? ready + " ready covers " + cover + (cover === 1 ? " day" : " days") + " at " + (Math.round(perDay * 10) / 10) + " a day." : ready + " ready covers " + cover + " days.";
+      return { id: b.id, name: b.name, ready: ready, takers: mine.length, perDay: perDay, cover: cover, low: !!b.low, need: mine.length ? need : 0,
+        approval: dec >= SUITE.MIN_DECISIONS ? { rate: Math.round(100 * (ap.a || 0) / dec), n: dec } : null, decisions: dec, why: why,
+        tone: !mine.length ? "idle" : cover != null && cover < 2 ? "bad" : (cover != null && cover < target) || b.low ? "warn" : "ok" };
+    }).sort(function (x, y) {
+      var rank = { bad: 0, warn: 1, ok: 2, idle: 3 };
+      return rank[x.tone] - rank[y.tone] || (x.cover == null ? 1e9 : x.cover) - (y.cover == null ? 1e9 : y.cover) || String(x.name).localeCompare(String(y.name));
+    });
+  }
+  /* review decisions per category: scores.styles keys are "style" or "style · variant"; groupOf maps a style to its category */
+  function suiteApprovals(scores, groupOf) {
+    var out = {};
+    ((scores && scores.styles) || []).forEach(function (row) {
+      var g = groupOf(String(row.key || "").split(" · ")[0]);
+      if (!g) return;
+      out[g] = out[g] || { a: 0, r: 0 };
+      out[g].a += Number(row.approved) || 0; out[g].r += Number(row.rejected) || 0;
+    });
+    return out;
+  }
+
+  /* What performed. Only like-for-like observations: a post's views as read 24 hours after it went out (or 7 days),
+     which the farm keeps once (measures). A generated edit's key is song__style__id, so song and category are known
+     for it; an uploaded video's are not. The hook is not on a booking, so views are never compared by hook.
+     o = { now, measure: "24h"|"7d", hourOf(ms) -> 0..23, groupOf(style) -> category id } */
+  var SU_BANDS = [[0, "Night · 00–06"], [6, "Morning · 06–12"], [12, "Afternoon · 12–18"], [18, "Evening · 18–24"]];
+  function suitePerf(rows, o) {
+    o = o || {};
+    var now = Number(o.now) || Date.now(), key = o.measure === "7d" ? "7d" : "24h", wait = key === "7d" ? 192 : 48;
+    var hourOf = o.hourOf || function (ms) { return new Date(ms).getUTCHours(); }, groupOf = o.groupOf || function () { return ""; };
+    var posts = (rows || []).filter(function (r) { return r && r.kind === "post" && r.postedAt && (r.status === "posted" || r.status === "verified"); });
+    var obs = [], waiting = 0, unread = 0;
+    posts.forEach(function (r) {
+      var m = r.measures && r.measures[key];
+      if (!m || m.views == null) { if (now - r.postedAt < wait * 3600000) waiting++; else unread++; return; }
+      var parts = String(r.edit || "").split("__"), made = parts.length >= 3, h = hourOf(r.postedAt);
+      var band = SU_BANDS.filter(function (b) { return h >= b[0]; }).pop();
+      obs.push({ id: r.id, edit: r.edit || "", account: r.account, app: suPl(r), views: Number(m.views) || 0, postedAt: r.postedAt, song: made ? parts[0] : "", style: made ? parts[1] : "", category: made ? groupOf(parts[1]) || "" : "", time: band[1] });
+    });
+    var all = suMedian(obs.map(function (x) { return x.views; }));
+    var dim = function (field, keep) {
+      var by = {};
+      obs.forEach(function (x) { var k = x[field]; if (!k) return; (by[k] = by[k] || []).push(x.views); });
+      return Object.keys(by).filter(function (k) { return !keep || keep(by[k]); }).map(function (k) {
+        var v = by[k], med = suMedian(v), ok = v.length >= SUITE.MIN_SAMPLE;
+        return { key: k, n: v.length, median: med, min: Math.min.apply(null, v), max: Math.max.apply(null, v), comparable: ok, vs: ok && all ? Math.round(med / all * 100) / 100 : null };
+      }).sort(function (a, b) { return Number(b.comparable) - Number(a.comparable) || b.median - a.median || String(a.key).localeCompare(String(b.key)); });
+    };
+    return { measure: key, n: obs.length, median: all, enough: obs.length >= SUITE.MIN_SAMPLE, min: SUITE.MIN_SAMPLE,
+      unknown: { waiting: waiting, unread: unread, source: obs.filter(function (x) { return !x.song; }).length },
+      dims: { category: dim("category"), song: dim("song"), time: dim("time"), app: dim("app"), edit: dim("edit", function (v) { return v.length >= 2; }) } };
+  }
+
   return { rankParts: rankParts, songTile: songTile, pageLive: pageLive, igStatusLine: igStatusLine, igPostNumbers: igPostNumbers, artistLines: artistLines, preflightLine: preflightLine, sixWeeks: sixWeeks, pitchBlock: pitchBlock, recommendLines: recommendLines, recommendedOption: recommendedOption, releaseTrouble: releaseTrouble, navPad: navPad, signoutWords: signoutWords, peopleLead: peopleLead, signOutConfirm: signOutConfirm, firstTimeHint: firstTimeHint, switchedNote: switchedNote, newPasswordProblem: newPasswordProblem, growthWhen: growthWhen, ago: ago, spMs: spMs, releaseWords: releaseWords, releaseDetail: releaseDetail, healthRows: healthRows, healthState: healthState, median: median, change: change, money: money, attention: attention, briefing: briefing, capCallMessage: capCallMessage, capCallPace: capCallPace, capCallOn: capCallOn, capCallQuestion: capCallQuestion, offHqLine: offHqLine, staleDoneNote: staleDoneNote,
     snapshot: snapshot, changesSince: changesSince, tiles: tiles, adsBySong: adsBySong, summaryText: summaryText, shortStep: shortStep, day: day,
     slug: slug, workerLabel: workerLabel, sortWorkers: sortWorkers, workerView: workerView, dutyWhen: dutyWhen, workerCounts: workerCounts, seenLine: seenLine, connectorLine: connectorLine,
@@ -3046,5 +3226,7 @@
     needGroup: needGroup, homeSplit: homeSplit, notePrint: notePrint, alertPrint: alertPrint, renewPrints: renewPrints, clientNotes: clientNotes, homeCount: homeCount, clearedFor: clearedFor, clearPlan: clearPlan, clearGone: clearGone,
     /* Songs (29 Nov 2026): one tab, one card per song; released is a state a bot confirms */
     outStateOf: outStateOf, dayCameOf: dayCameOf, songOut: songOut, rowOutState: rowOutState, spotifyTrackOk: spotifyTrackOk, songCases: songCases, boardCases: boardCases, songIssues: songIssues, songIssue: songIssue,
-    songsSections: songsSections, songFind: songFind, songCasesHtml: songCasesHtml, markReleasedBody: markReleasedBody };
+    songsSections: songsSections, songFind: songFind, songCasesHtml: songCasesHtml, markReleasedBody: markReleasedBody,
+    /* the suite (15 Dec 2026) */
+    SUITE: SUITE, suiteAge: suiteAge, suiteNow: suiteNow, suiteNowHead: suiteNowHead, suitePhone: suitePhone, suiteCheckWhy: suiteCheckWhy, suiteMakeNext: suiteMakeNext, suiteApprovals: suiteApprovals, suitePerf: suitePerf };
 });

@@ -738,3 +738,33 @@ test("Movie Edits lets the editor be chosen first and keeps incompatible looks u
   P.pick(ov,mk,"model","opus5");
   assert.ok(P.makeModel(ov,mk).looks.some(l=>l.key==="dialogue" && l.ok));
 });
+
+test("Reference-based Anime Edits are selectable only on a capable Mac and survive dispatch",async()=>{
+ const {E:P}=page(),ov=OV();
+ const old={ae:true,codex:true,styles:["anime"],library:{anime:{films:1,freeTonight:1}}};
+ const current={...old,styles:["anime","animelearned"]};
+ Object.assign(ov.worker,old);
+ assert.doesNotMatch(P.makeHtml(ov,{group:"anime"}),/value="lyric-reel"/);
+ for(const song of ["touchme","loveyou"])for(const [treatment,name,count] of [["reel","Reel",15],["rush","Rush",24],["lyric-reel","Lyric reel",14],["lyric-rush","Lyric rush",22]]){
+   Object.assign(ov.worker,current);
+   const pick={group:"anime",model:"codex",n:1,song,treatment};
+   const html=P.makeHtml(ov,pick);
+   assert.ok(html.includes('value="'+treatment+'" checked'),treatment);
+   assert.ok(html.includes(count+' shots'));
+   if(treatment.startsWith('lyric'))assert.doesNotMatch(html,/No captions/);
+   const body=P.makeBody(ov,P.fromLast(ov,pick));
+   assert.equal(body.treatment,treatment);
+   const store=memoryDesk();
+   await poll(store,old);
+   assert.notEqual((await make(store,body)).s,200);
+   await poll(store,current);
+   const result=await make(store,body);
+   assert.equal(result.s,200,result.text);
+   assert.ok(E.jobLine(result.j.job).includes(name));
+   assert.equal((await poll(store,{...old,free:true})).j.job,null);
+   const task=(await poll(store,{...current,free:true})).j.job;
+   assert.equal(task.treatment,treatment);assert.equal(task.song,song);
+   assert.equal(E.cleanRecipe({...task,style:"anime-flow"}).treatment,treatment);
+   assert.ok(E.recipeLine({...task,style:"anime-flow"}).includes(name));
+ }
+});

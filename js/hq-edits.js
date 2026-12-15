@@ -297,6 +297,8 @@
     if (sub === "farm" || sub === "home") loadSetup(); /* Accounts v2: the list is drawn from the records and the farm */
     if (sub === "home") askMe();
     if (sub === "make") loadDl();
+    /* 15 Dec 2026: Make next reads the posting pace (the farm) and review history (the scores) */
+    if (sub === "make") { loadFarm(); once("scores").then(function (res) { state.scores = res && res.s === 200 ? res.j : state.scores || { error: "Couldn't read the scores." }; makeNextPatch(); }, function () {}); }
     if (sub === "phones" && state.mcOpen) loadMc(); /* 8 Dec 2026: the Mac mini box opens with Phones */
     /* 8 Dec 2026 (the iPhone farm): Farm, Schedule and Phones read the farm; Post reads it for its Autopost button */
     if (sub === "farm" || sub === "sched" || sub === "phones" || sub === "post" || sub === "home") loadFarm();
@@ -400,13 +402,13 @@
     }).join("") + "</nav>" + (state.ccIns ? '<section class="cc-ins" id="ccIns" aria-label="Insights">' + insightsHtml() + "</section>" : "");
   }
   /* the numbers change in place: the buttons (and the focus on them) stay */
-  function ccPatch() {
+  function ccPatch(changePeriod) {
     var nav = $("ccNav");
     if (!nav || !nav.querySelectorAll) return;
     var c = ccCounts();
     [].forEach.call(nav.querySelectorAll("[data-ccn]"), function (b) { var k = b.getAttribute && b.getAttribute("data-ccn"); if (k) b.outerHTML = ccBadge(k, c[k]); });
     var ins = $("ccIns"), a = document.activeElement;
-    if (ins && !(a && ins.contains && ins.contains(a))) ins.innerHTML = insightsHtml();
+    if (ins && (changePeriod === true || !(a && ins.contains && ins.contains(a)))) ins.innerHTML = insightsHtml();
   }
   /* Insights: how review is going and the last 7 days of posts, with the two places that hold the detail */
   function insightsHtml() {
@@ -423,7 +425,7 @@
       if (top) h += cell("Top video", esc(short(calTitle(top))), esc(fNum(top.stats.views)) + " views" + (odd && odd.id === top.id ? " · " + esc(odd.x) + "× usual" : "") + " · " + esc(fAcc(top.account)) +
         (top.postUrl ? ' · <a href="' + esc(top.postUrl) + '" target="_blank" rel="noopener">Open ›</a>' : ""), "cc-title");
     }
-    return "<dl>" + h + '</dl><p><button type="button" class="fm-text" data-farea="home" data-fto="fmLearn">How it\'s learning ›</button><button type="button" class="fm-text" data-farea="farm">All videos ›</button></p>';
+    return "<dl>" + h + "</dl>" + perfHtml() + '<p><button type="button" class="fm-text" data-farea="home" data-fto="fmLearn">How it\'s learning ›</button><button type="button" class="fm-text" data-farea="farm">All videos ›</button></p>';
   }
   function ccInsights() {
     state.ccIns = !state.ccIns;
@@ -732,7 +734,7 @@
      yet, a look not made for the vibe, a song that doesn't fit). Nothing is said in a banner at the top. Every list comes
      from the overview (groups, vibes, looks, editStyles, songMoods, worker.styles); the server checks it all again. */
   var LAST_KEY = "hq.make.last2"; /* 7 Dec 2026: the new shape (hq.make.last, the old one, is left alone) */
-  var GROUPS_DEF = [{ key: "movie", label: "Movie edits", hint: "film scenes cut to the song" }, { key: "anime", label: "Anime Edits", hint: "Impact or Pose loop · music only · 9:16" }, { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
+  var GROUPS_DEF = [{ key: "movie", label: "Movie edits", hint: "film scenes cut to the song" }, { key: "anime", label: "Anime Edits", hint: "Music or timed lyrics · 9:16" }, { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
     { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" }];
   /* the caption ideas' family per group (netlify/lib/ideas.mjs) and the edit style each group makes when it has one */
   /* 11 Dec 2026 (Luke: "female power and herself journal are mixed same thing … just needs options in make"): "journal" is
@@ -802,12 +804,22 @@
   /* the captions picked for a group (Bad girl, Girl Power (BR)): [{text, own}] */
   function capsOf(group) { var f = IDEA_FAM[group]; if (!f) return []; state.caps = state.caps || {}; return state.caps[f] || (state.caps[f] = []); }
   /* Everything Make shows, worked out from the overview and the picks (mk). Pure apart from reading the captions. */
+  var REFERENCE_CUTS = [
+    { key: "reel", label: "Reel", hint: "Instagram · Open on one strong detail. Accelerate through a colour change and finish in motion.", beats: [7,3,2,2,1,1,2,1,1,2,1,1,1,2,1] },
+    { key: "rush", label: "Rush", hint: "TikTok · Match direction through a fast run of close-ups, then let the final pose land.", beats: [3,2,2,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,2,2,1,2,2,3] },
+    { key: "lyric-reel", label: "Lyric reel", hint: "Instagram · Hold on an expression. Let the words of the song lead each cut.", beats: [4,4,3,5,4,3,4,5,3,4,4,4,5,7], love: [4,5,6,4,4,5,3,4,3,4,3,4,5,6] },
+    { key: "lyric-rush", label: "Lyric rush", hint: "TikTok · Shorter phrases and moving type over a quicker sequence of gestures.", beats: [4,3,4,4,2,2,4,2,2,4,2,2,3,3,2,2,2,3,2,2,2,3], love: [4,4,3,4,4,4,2,2,4,2,2,3,2,2,3,2,2,2,2,2,2,3] },
+  ];
   var ANIME_CUTS = [
     { key: "impact", label: "Impact", hint: "Hold a detail, hit the beat and cut fast. Return to the opening colour.", beats: [4,2,1,1,1,1,2,2,1,1,2,2,1,1,4] },
     { key: "loop", label: "Pose loop", hint: "Build from a gesture to a close-up. Match poses in a repeating one, one, two rhythm.", beats: [6,4,2,1,1,2,1,1,2,1,1,2,1,1,2,1,1,2,1,1,2] }
   ];
+  function animeChoices(ov) {
+    return canMake(ov,"animelearned") ? REFERENCE_CUTS.concat(ANIME_CUTS) : ANIME_CUTS;
+  }
+  function animeBeats(song,cut) { return song==="loveyou" && cut.love ? cut.love : cut.beats; }
   function animeSeconds(song, cut) {
-    return (cut.beats.reduce(function (a,b) { return a+b; }, 0) * (song === "loveyou" ? 0.4918 : 0.48387)).toFixed(1);
+    return (Math.round(animeBeats(song,cut).reduce(function (a,b) { return a+b; }, 0) * (song === "loveyou" ? 0.4918 : 0.48387)*30)/30).toFixed(1);
   }
   function makeModel(ov, mk) {
     ov = ov || {}; mk = mk || {};
@@ -840,7 +852,7 @@
     if (group === "anime") {
       m.songs = animeSongs;
       var track = animeSongs.find(function (s) { return s.slug === mk.song; }) || animeSongs[0];
-      var cut = ANIME_CUTS.find(function (a) { return a.key === mk.treatment; }) || ANIME_CUTS[0];
+      var available = animeChoices(ov), cut = available.find(function (a) { return a.key === mk.treatment; }) || available[0];
       m.treatment = cut.key;
       m.song = track.slug; m.title = track.title;
       m.mood = moodsOf(ov,m.song)[0];
@@ -1126,11 +1138,11 @@
       }).join("") + "</div>", mk);
     }
     if (m.group === "anime") {
-      h += step("treatment", num++, "Cut rhythm", '<div class="edstyles cs-anime">' + ANIME_CUTS.map(function (cut) {
-        var bars = cut.beats.map(function (n) { return '<i class="cs-beat-' + n + '"></i>'; }).join("");
+      h += step("treatment", num++, "Cut rhythm", '<div class="edstyles cs-anime">' + animeChoices(ov).map(function (cut) {
+        var bars = animeBeats(m.song,cut).map(function (n) { return '<i class="cs-beat-' + n + '"></i>'; }).join("");
         return choiceCard("edstyle", "treatment", cut.key, cut.label, cut.hint, m.treatment === cut.key, "",
-          '<span class="cs-bars" aria-hidden="true">' + bars + '</span><small>' + animeSeconds(m.song,cut) + ' s · ' + cut.beats.length + ' shots</small>');
-      }).join("") + '</div><p class="ednote edsmall cs-anime-info">' + esc(m.sources) + (m.sources === 1 ? " anime source" : " anime sources") + " · Full screen · Music only · No captions</p>", mk);
+          '<span class="cs-bars" aria-hidden="true">' + bars + '</span><small>' + animeSeconds(m.song,cut) + ' s · ' + animeBeats(m.song,cut).length + ' shots</small>');
+      }).join("") + '</div><p class="ednote edsmall cs-anime-info">' + esc(m.sources) + (m.sources === 1 ? " anime source" : " anime sources") + " · Full screen · " + (m.treatment.indexOf("lyric-")===0 ? "Song lyrics on screen" : "Music only · No captions") + "</p>", mk);
       h += step("song", num++, "Song", seg("song", m.songs.map(function (s) { return [s.slug,s.title]; }),m.song),mk);
     }
     if (m.group === "stock") {
@@ -1800,6 +1812,7 @@
     if (f && f.focus) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
     var live = $("edLive");
     if (live && say) { live.textContent = ""; live.textContent = say; }
+    makeNextPatch(); /* 15 Dec 2026: Make next shows on the chooser */
   }
   function tap() { try { if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(8); } catch (e) {} }
   /* The Mac mini light (2 Dec 2026): offline after 90 s without a poll (the server works it out). */
@@ -2026,6 +2039,7 @@
         state.posts = res.j;
       } else if (!state.posts) state.posts = { error: (res && res.j && res.j.error) || "Couldn't read Ready to post." };
       if (state.sub === "post") drawReady(); else navBadges();
+      makeNextPatch(); /* 15 Dec 2026 */
     }, function () { if (!state.posts) { state.posts = { error: "No connection. Try again in a moment." }; if (state.sub === "post") drawReady(); } });
   }
   /* Post (or Today's tiles) drawn again after a take, a save, an answer */
@@ -3346,6 +3360,7 @@
     } else if (state.farm && !state.farm.error) state.farmStale = true;
     else state.farm = { error: why || "Couldn't read the farm." };
     if (state.sub==="post" && state.posts && awaitingFarm && !state.up && !state.cal) drawReady();
+    nowPatch(); makeNextPatch();
     if (state.sub === "sched" && state.farm && !state.farm.error && (state.fEdit || state.fMove || state.fOpt) && !state.fBusy && !state.fMsg && !state.farmStale) {
       // A late background response must not erase a field being typed.
       if (document.querySelector("#fmFarmBody form:is([data-fmcapform],[data-fmmoveform],[data-fmoptform])")) return;
@@ -4132,6 +4147,7 @@
     var f = state.farm, ok = f && !f.error, now = (ok && f.now) || Date.now(), needs = homeNeeds(), rows = allRows();
     var h = (ok ? farmLight(f) : f && f.error ? '<p class="ednote edwarn">' + esc(f.error) + "</p>" : '<p class="dmeta">Checking the iPhone farm…</p>') + farmMsgHtml();
     if (window.HQOperators) h += HQOperators.place("accounts");
+    h += nowHtml("accounts"); /* 15 Dec 2026: failed, to verify and unconfirmed kept apart; Coming up below lists what is next */
     /* views and the one job done most: post a video */
     var week = ok ? videosOf(f.schedule || [], "7", now) : [], views = week.reduce(function (n, x) { return n + (x.stats ? Number(x.stats.views) || 0 : 0); }, 0);
     var ready = readyCount(), queue = (ok ? f.schedule || [] : []).filter(function (r) { return /^(scheduled|needs_caption|in_progress)$/.test(r.status); });
@@ -4562,19 +4578,29 @@
     }
     return h + "</div>" + (openDays ? '<p class="cc-gaps">' + openDays + (openDays === 1 ? " open day" : " open days") + "</p>" : "") + calAgenda(rows, d, false, plats) + (notes ? '<div class="cs-notes">' + notes + "</div>" : "");
   }
-  function monthHtml(rows, d) {
-    var first = (d || fDay(Date.now())).slice(0, 8) + "01", s = weekStart(first), today = fDay(Date.now()), month = first.slice(0, 7), vis = shownRows(rows);
+  /* 15 Dec 2026: the month marks the days still open (from today on), a day is picked in place and its agenda sits
+     under the grid with the same Add and Upload buttons as the week; the next open days are listed to plan from. */
+  function monthHtml(rows, d, plats) {
+    var sel = d || fDay(Date.now()), first = sel.slice(0, 8) + "01", s = weekStart(first), today = fDay(Date.now()), month = first.slice(0, 7), vis = shownRows(rows), openDays = 0, shown = false;
     var md = new Date(first + "T12:00:00Z"), h = calNav(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][md.getUTCMonth()] + " " + md.getUTCFullYear());
-    h += '<div class="fmmonth" role="grid"><div class="fmmhead">' + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(function (x) { return "<span>" + x + "</span>"; }).join("") + "</div>";
+    h += '<div class="fmmonth" role="group" aria-label="' + esc(month) + '"><div class="fmmhead" aria-hidden="true">' + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(function (x) { return "<span>" + x + "</span>"; }).join("") + "</div>";
     for (var i = 0; i < 42; i++) {
       var dd = dayShift(s, i);
       if (i % 7 === 0 && i && dd.slice(0, 7) !== month) break;
-      var its = vis.filter(function (r) { return rowDay(r) === dd; });
+      var its = vis.filter(function (r) { return rowDay(r) === dd; }), gap = calOpenSlots(rows, dd, plats);
       var grp = {}; its.forEach(function (r) { var g = FS_GRP[r.status] || "scheduled"; grp[g] = (grp[g] || 0) + 1; });
-      h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + '" data-fmsday="' + dd + '" aria-label="' + esc(dayWord(dd) + ": " + its.length + (its.length === 1 ? " item" : " items") + (failureSummary(its) ? ", " + failureSummary(its) : "")) + '"><b>' + Number(dd.slice(8)) + "</b>" + (dayNoted(dd) ? '<small class="fmmnote" aria-hidden="true">✎</small>' : "") +
+      if (gap.length && dd.slice(0, 7) === month) openDays++;
+      if (dd === sel) shown = true;
+      h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + (gap.length ? " su-gap" : "") + '" data-csday="' + dd + '" aria-pressed="' + (dd === sel) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd) + ": " + its.length + (its.length === 1 ? " item" : " items") + (failureSummary(its) ? ", " + failureSummary(its) : "") + (gap.length ? ", open: " + platWords(gap) : "")) + '"><b>' + Number(dd.slice(8)) + "</b>" + (dayNoted(dd) ? '<small class="fmmnote" aria-hidden="true">✎</small>' : "") +
         '<small class="cs-total">' + (its.length || "") + (its.length ? "<span>" + (its.length === 1 ? " item" : " items") + "</span>" : "") + '</small><span class="fmmdots">' + FS_GROUPS.filter(function (g) { return grp[g[0]]; }).map(function (g) { return '<i class="g-' + g[0] + '">' + (grp[g[0]] > 1 ? grp[g[0]] : "") + "</i>"; }).join("") + "</span></button>";
     }
-    return h + "</div>";
+    h += "</div>";
+    var sugg = suOpenDays(rows, plats, 4), batch = calBatchItems().length;
+    if (openDays) h += '<p class="cc-gaps">' + openDays + (openDays === 1 ? " open day" : " open days") + " this month · ringed</p>";
+    if (sugg.length || batch >= 2) h += '<div class="su-plan">' + (sugg.length ? '<div class="su-sugg" role="group" aria-label="Suggested open days"><b>Next open days</b>' + sugg.map(function (x) {
+      return '<button type="button" data-csday="' + x.day + '" aria-pressed="' + (x.day === sel) + '"><span>' + esc(dayWord(x.day)) + "</span><small>" + esc(platWords(x.apps)) + "</small></button>"; }).join("") + "</div>" : "") +
+      (batch >= 2 ? '<button type="button" class="copybtn" data-calbatch="1">Move several videos</button>' : "") + "</div>";
+    return h + (shown ? calAgenda(rows, sel, false, plats) : "");
   }
   var SV = [["list", "List"], ["day", "Day"], ["week", "Week"], ["month", "Month"]];
   function schedHtml(f) {
@@ -4595,7 +4621,7 @@
     /* 14 Dec 2026: search (title, caption, account, the edit's key); while searching no day is called open */
     var q = ccQ("sched"), plats = q ? null : calPlats(accs, fa);
     if (q) rows = rows.filter(function (r) { return ccHas([calTitle(r), r.caption, fAcc(r.account), r.edit].join(" "), q); });
-    var body = view === "day" ? dayViewHtml(rows, d, plats) : view === "week" ? weekHtml(rows, d, plats) : view === "month" ? monthHtml(rows, d) : scheduleListHtml(rows, false);
+    var body = view === "day" ? dayViewHtml(rows, d, plats) : view === "week" ? weekHtml(rows, d, plats) : view === "month" ? monthHtml(rows, d, plats) : scheduleListHtml(rows, false);
     var scoped = (f.needs || []).filter(function (x) { return (!phone || ids.indexOf(x.account) >= 0) && (!fa || fa === x.account) && (!state.fsPlatform || calPlatform(x) === state.fsPlatform); });
     var n = scoped.length, filters = (phone ? 1 : 0) + (fa ? 1 : 0) + (view === "list" ? 0 : Object.values(state.fsHide || {}).filter(Boolean).length);
     return farmMsgHtml() + '<section class="cs-calendar">' +
@@ -4669,7 +4695,7 @@
     h += '<p class="fmphline"><span>Today</span>' + esc(todayBits.length ? todayBits.join(" · ") : "Nothing planned yet") + "</p>";
     if (p.next) h += '<p class="fmphline"><span>Next</span>' + esc((FK_WORD[p.next.kind] || p.next.kind) + " · " + fAcc(p.next.account) + (p.next.at ? " at " + fTime(p.next.at) : "")) + "</p>";
     if (p.udid && accs.length) h += '<button type="button" class="cs-phjump" data-csphonejump="' + esc(p.udid) + '">View phone schedule <i aria-hidden="true">→</i></button>';
-    return h + phoneLogHtml(p, f) + "</section>";
+    return h + phoneFixHtml(p, f) + phoneLogHtml(p, f) + "</section>";
   }
   /* 10 Dec 2026 (Luke: "a log is added to the phone section, and it says what happened and how it was fixed"):
      each problem on the phone, newest first: what happened, how it was fixed, how it ended, and the screen Claude saw */
@@ -4896,7 +4922,12 @@
     if (t.hasAttribute("data-csfocus")) { state.csFocus = g("data-csfocus"); farmPatch(); return; }
     if (t.hasAttribute("data-cstools")) { state.csTools = !state.csTools; farmPatch(); return; }
     if (t.hasAttribute("data-csneeds")) { state.csNeeds = !state.csNeeds; farmPatch(); return; }
-    if (t.hasAttribute("data-csday")) { state.fsDay = g("data-csday"); farmPatch(); return; }
+    if (t.hasAttribute("data-csday")) {
+      state.fsDay = g("data-csday"); farmPatch();
+      /* 15 Dec 2026: in the month the day's agenda is under the grid: bring it into view */
+      if (state.fsView === "month") { var ag = document.querySelector(".cs-calendar .cs-head"); if (ag && ag.scrollIntoView) ag.scrollIntoView({ block: "nearest" }); }
+      return;
+    }
     if (t.hasAttribute("data-csreset")) { state.fsHide = {}; if (state.ccQ) state.ccQ.sched = ""; state.csPhone = state.csFocus = state.fsPlatform = state.fsAcc = ""; farmPatch(); return; }
     if (t.hasAttribute("data-csplat")) { state.fsPlatform = g("data-csplat"); if (state.fsPlatform === "youtube") state.csFocus = ""; if (state.fsPlatform && state.fsAcc && !state.fsAcc.startsWith(state.fsPlatform + ":")) state.fsAcc = ""; farmPatch(); return; }
     if (t.hasAttribute("data-fmstab")) { state.fsView = "list"; state.fsTab = g("data-fmstab"); farmPatch(); return; }
@@ -5088,6 +5119,7 @@
   }
   /* what is sent: the request, plus the choice about the video that gives way */
   function calBody(c) {
+    if (c.batch) return { op: "batch", moves: calBatchMoves(c.items) };
     var q = c.req, k = c.pick || {}, b = { op: q.op, edit: q.edit, day: q.day };
     if (q.accounts) b.accounts = q.accounts.slice();
     if (q.coverSec != null) b.coverSec = q.coverSec;
@@ -5097,7 +5129,9 @@
     }
     return b;
   }
-  function calReady(c) { var k = c.pick || {}; return calDayOk(c.req.day) && !(k.out && k.then === "day" && !calDayOk(k.thenDay)); }
+  function calReady(c) {
+    if (c.batch) { var mv = calBatchMoves(c.items); return mv.length >= 2 && mv.length <= CAL_BATCH && mv.every(function (x) { return calDayOk(x.day); }); }
+    var k = c.pick || {}; return calDayOk(c.req.day) && !(k.out && k.then === "day" && !calDayOk(k.thenDay)); }
   function calIsPlan(j) { return !!j && typeof j === "object" && Array.isArray(j.changes); }
   function calAsk(req, title, from) {
     if (!calMay() || !req || !req.edit) return false;
@@ -5139,6 +5173,7 @@
       function () { if (n === calSeq && state.cal === c) { c.busy = ""; c.err = "No connection. Nothing was confirmed: check the calendar before trying again."; calDraw(); } });
   }
   function calDone(c, j) {
+    if (c.batch) { calSeq++; state.cal = null; calDraw(); state.fMsg = { ok: true, text: "✓ " + (j.summary && !/\?$/.test(j.summary) ? j.summary : "Moved.") }; loadPosts(); loadFarm(); draw(); return; }
     var text = "✓ " + (j.summary && !/\?$/.test(j.summary) ? j.summary : c.req.op === "add" ? "Scheduled for " + dayWord(c.req.day) + "." : "Moved to " + dayWord(c.req.day) + ".");
     calSeq++; state.cal = null; calDraw();
     state.fsDay = c.req.day; state.fMsg = { ok: true, text: text };
@@ -5186,14 +5221,14 @@
     c = c || state.cal;
     if (!c) return "";
     var p = c.plan, q = c.req, min = fDay(Date.now()), busy = c.busy, lock = busy === "apply" ? " disabled" : "";
-    var head = q.op === "add" ? "Schedule on a day" : "Move to another day", chips = "";
+    var head = c.batch ? "Move several videos" : q.op === "add" ? "Schedule on a day" : "Move to another day", chips = "";
     for (var i = 0; i < 7; i++) { var dd = dayShift(min, i); chips += '<button type="button" data-calday="' + dd + '" aria-pressed="' + (dd === q.day) + '"' + lock + "><span>" + DAYS[new Date(dd + "T12:00:00Z").getUTCDay()] + "</span><b>" + Number(dd.slice(8)) + "</b></button>"; }
     var h = '<div class="cal-scrim" data-calx="1"></div><section class="cal-card" role="dialog" aria-modal="true" aria-labelledby="calTitle" tabindex="-1">' +
       '<header><h2 id="calTitle">' + head + '</h2><button type="button" class="cal-x" data-calx="1" aria-label="Close">×</button></header>' +
-      '<p class="cal-what"><b>' + esc(c.title || q.edit) + "</b>" + (q.accounts && q.accounts.length ? " · " + esc(q.accounts.length) + (q.accounts.length === 1 ? " account" : " accounts") : "") + "</p>" +
+      (c.batch ? calBatchTopHtml(c, lock) : '<p class="cal-what"><b>' + esc(c.title || q.edit) + "</b>" + (q.accounts && q.accounts.length ? " · " + esc(q.accounts.length) + (q.accounts.length === 1 ? " account" : " accounts") : "") + "</p>" +
       '<div class="cal-days" role="group" aria-label="Day">' + chips + "</div>" +
-      '<label class="cal-day">Or pick a date <input type="date" data-caldate min="' + min + '" value="' + esc(q.day || "") + '"' + lock + "></label>";
-    if (!calDayOk(q.day)) h += '<p class="cal-note">Choose today or a later date.</p>';
+      '<label class="cal-day">Or pick a date <input type="date" data-caldate min="' + min + '" value="' + esc(q.day || "") + '"' + lock + "></label>");
+    if (!c.batch && !calDayOk(q.day)) h += '<p class="cal-note">Choose today or a later date.</p>';
     h += '<div class="cal-plan" aria-live="polite">';
     if (c.stale) h += '<p class="cal-warn" role="alert">This changed while you were looking. Here is the new plan: check it, then confirm.</p>';
     if (busy === "plan") h += '<p class="cal-note">Checking the calendar…</p>';
@@ -5220,11 +5255,11 @@
     var el = $("calSheet"), c = state.cal;
     if (!c) { if (el) { el.hidden = true; el.innerHTML = ""; } return; }
     if (!el) { el = document.createElement("div"); el.id = "calSheet"; el.className = "cal-sheet"; document.body.appendChild(el); }
-    var a = document.activeElement, key = a && el.contains(a) ? (a.getAttribute("data-calkey") || (a.hasAttribute("data-caldate") ? "date" : a.hasAttribute("data-calthen") ? "then" : a.name === "calout" ? "out:" + a.value : a.hasAttribute("data-calday") ? "day:" + a.getAttribute("data-calday") : a.hasAttribute("data-calgo") ? "go" : "")) : null;
+    var a = document.activeElement, key = a && el.contains(a) ? (a.getAttribute("data-calkey") || (a.hasAttribute("data-calbday") ? "b:" + a.getAttribute("data-calbday") : a.hasAttribute("data-calbweek") ? "w:" + a.getAttribute("data-calbweek") : a.hasAttribute("data-caldate") ? "date" : a.hasAttribute("data-calthen") ? "then" : a.name === "calout" ? "out:" + a.value : a.hasAttribute("data-calday") ? "day:" + a.getAttribute("data-calday") : a.hasAttribute("data-calgo") ? "go" : "")) : null;
     var card = el.querySelector(".cal-card"), top = card ? card.scrollTop : 0, first = el.hidden || !card;
     el.hidden = false; el.innerHTML = calSheetHtml(c);
     card = el.querySelector(".cal-card"); if (card) card.scrollTop = top;
-    var f = key === "date" ? el.querySelector("[data-caldate]") : key === "then" ? el.querySelector("[data-calthen]") : key === "go" ? el.querySelector("[data-calgo]") :
+    var f = key && key.indexOf("b:") === 0 ? el.querySelector('[data-calbday="' + CSS.escape(key.slice(2)) + '"]') : key && key.indexOf("w:") === 0 ? el.querySelector('[data-calbweek="' + CSS.escape(key.slice(2)) + '"]') : key === "date" ? el.querySelector("[data-caldate]") : key === "then" ? el.querySelector("[data-calthen]") : key === "go" ? el.querySelector("[data-calgo]") :
       key && key.indexOf("out:") === 0 ? [].filter.call(el.querySelectorAll('input[name="calout"]'), function (x) { return x.value === key.slice(4); })[0] :
       key && key.indexOf("day:") === 0 ? el.querySelector('[data-calday="' + key.slice(4) + '"]') : null;
     if (f && !f.disabled) f.focus({ preventScroll: true }); else if (first || key != null) { if (card) card.focus({ preventScroll: true }); }
@@ -5301,6 +5336,237 @@
     calAsk({ op: "move", edit: d.edit, day: on.day }, d.title, "calendar");
   });
   document.addEventListener("dragend", function () { calDrag = null; var was = document.querySelector(".cal-over"); if (was) was.classList.remove("cal-over"); });
+  /* ---------- The suite (15 Dec 2026) ----------
+     Now and next, a phone's causes and recovery steps, what to make next, what performed, the month's open days and
+     several videos moved under one confirmation. The rules are js/hq-lib.js (HQLib.suite…); this only words and draws
+     them from answers already on the page. Nothing here sends a command to a phone. */
+  function SU() { return window.HQLib && window.HQLib.suiteNow ? window.HQLib : null; }
+  function suMac() { var O = window.HQOperators; return O && O.info ? O.info() : null; }
+  function suRow(x, word, sub, tone) {
+    return '<li><button type="button" class="su-row' + (tone ? " t-" + tone : "") + '" data-sugo="sched"' + (x.day ? ' data-suday="' + esc(x.day) + '"' : "") + (x.account ? ' data-suacc="' + esc(x.account) + '"' : "") + "><time>" +
+      esc(x.at ? whenWord(x.at) : x.day ? dayWord(x.day) : "—") + "</time><span><b>" + esc(word) + "</b> " + esc(fAcc(x.account)) + (sub ? "<small>" + esc(sub) + "</small>" : "") + '</span><i aria-hidden="true">›</i></button></li>';
+  }
+  function suGroup(title, list, o) {
+    if (!list.length) return "";
+    var word = function (x) { return FK_WORD[x.kind] || x.kind; };
+    return '<div class="su-grp"><h3>' + esc(title) + " · " + list.length + "</h3>" + (o.note ? '<p class="dmeta">' + esc(o.note) + "</p>" : "") + '<ul class="su-list">' +
+      list.slice(0, 4).map(function (x) { return suRow(x, word(x), o.sub ? o.sub(x) : "", o.tone); }).join("") + "</ul>" +
+      (list.length > 4 ? '<button type="button" class="fm-text" data-sugo="sched" data-sutab="' + (o.tab || "scheduled") + '">All ' + list.length + " ›</button>" : "") + "</div>";
+  }
+  /* place = "home" (BADSCANDAL Home: everything) or "accounts" (Accounts Home: its own Coming up lists what is next) */
+  function nowInner(place) {
+    var L = SU(), f = state.farm, head = '<section class="wscard su-now" aria-label="Now and next"><h2 class="t-lbl">Now and next</h2>';
+    if (!L) return "";
+    if (!f) return head + '<p class="dmeta">Checking the farm…</p></section>';
+    if (f.error) return head + '<p class="su-head t-warn"><i></i><span>The farm could not be read, so nothing here is confirmed.</span></p><button type="button" class="copybtn" data-surefresh>Try again</button></section>';
+    var v = L.suiteNow(f, { mac: suMac(), max: 4 }), on = v.phones.length - v.phonesOff, acc = place === "accounts";
+    /* Accounts Home: Needs you (below) already lists each failed post, a post to verify and a silent farm, so this card
+       does not say them a second time there: it adds only what Needs you has no line for */
+    if (acc) { v.failed = []; v.verify = []; v.tone = v.unconfirmed.length || v.late.length ? "warn" : "ok"; }
+    var headLine = acc && !v.unconfirmed.length && !v.late.length ? "" : L.suiteNowHead(v);
+    var fw = { fresh: "Farm reporting", stale: "Farm silent for " + v.farm.age, never: "Farm not connected yet" }[v.farm.state];
+    var h = head.replace("su-now", "su-now t-" + v.tone) + (headLine ? '<p class="su-head t-' + v.tone + '"><i></i><span>' + esc(headLine) + "</span></p>" : "");
+    h += '<ul class="su-fresh" aria-label="Reports"><li class="f-' + v.farm.state + '"><i></i>' + esc(fw) + (state.farmStale && state.farmAsOf ? " · last answer " + esc(fTime(state.farmAsOf)) : "") + "</li>";
+    if (v.phones.length) h += '<li class="f-' + (v.phonesOff ? "stale" : "fresh") + '"><button type="button" data-sugo="phones"><i></i>' + on + " of " + v.phones.length + (v.phones.length === 1 ? " phone" : " phones") + " online ›</button></li>";
+    if (v.mac) h += '<li class="f-' + v.mac.state + '"><i></i>' + esc({ fresh: "Studio Mac reporting", stale: "Studio Mac silent for " + v.mac.age, never: "Studio Mac not reported yet" }[v.mac.state]) + "</li>";
+    h += "</ul>";
+    h += suGroup("Failed", v.failed, { tone: "bad", tab: "failed", note: "The phone reported these as failed. Look at the profile before any retry.", sub: function (x) { return x.note; } });
+    h += suGroup("To verify", v.verify, { tone: "warn", tab: "failed", note: "The phone could not confirm these. They may be live: check the profile.", sub: function (x) { return x.note; } });
+    h += suGroup("Unconfirmed", v.unconfirmed, { tone: "warn", note: "Past their time with no farm report since. Not failed: unknown until the farm reports." });
+    h += suGroup("Late", v.late, { tone: "warn", note: "Past their time and the phone has not started them." });
+    h += suGroup("Posted, profile not matched yet", v.pending, { tab: "posted", note: "Reported posted more than a day ago and not yet matched on the profile." });
+    h += suGroup("Running now", v.running, {});
+    if (!acc) {
+      h += suGroup("Next posts", v.next, { sub: function (x) { return x.caption === "needed" ? "Caption still being written" : ""; } });
+      if (!v.next.length) h += '<p class="dmeta">No post is booked.</p>';
+      else if (v.more) h += '<p class="dmeta">+' + v.more + " more booked</p>";
+    }
+    return h + '<div class="edacts su-links"><button type="button" class="fm-text" data-sugo="sched">Open the calendar ›</button>' + (!acc ? '<button type="button" class="fm-text" data-sugo="post">Library ›</button>' : "") + "</div></section>";
+  }
+  function nowHtml(place) { return '<div data-su-now="' + place + '">' + nowInner(place) + "</div>"; }
+  function nowPatch() {
+    if (!document.querySelectorAll) return;
+    [].forEach.call(document.querySelectorAll("[data-su-now]"), function (el) {
+      var html = nowInner(el.getAttribute("data-su-now")), a = document.activeElement, was = a && el.contains && el.contains(a) ? a : null;
+      if (el.innerHTML === html) return;
+      var key = was ? ["data-sugo", "data-suday", "data-suacc", "data-sutab"].map(function (k) { return was.hasAttribute(k) ? "[" + k + '="' + CSS.escape(was.getAttribute(k)) + '"]' : ""; }).join("") : "";
+      el.innerHTML = html;
+      if (key) { var next = el.querySelector(key) || el.querySelector("button"); if (next) next.focus({ preventScroll: true }); }
+    });
+  }
+  /* BADSCANDAL Home asks for the farm's answer itself (at most every 3 minutes, and at HQ's own refresh) */
+  var suAsked = 0;
+  function nowCard(place) {
+    if (!inFarm() && Date.now() - suAsked > 180000) { suAsked = Date.now(); loadFarm(); }
+    return nowHtml(place || "home");
+  }
+  var SU_RUN = { warming: "Warm-up", warm: "Warm-up", health: "Health check", profile: "Profile change", follow: "Follow", archive: "Archive", "delete": "Delete", post: "Post", story: "Story", stats: "Reading numbers", verify: "Checking it's live" };
+  var SU_RUN_ST = { completed: "done", failed: "failed", partial: "partly done", requested: "asked for", in_progress: "running" };
+  function phoneFixHtml(p, f) {
+    var L = SU();
+    if (!L) return "";
+    /* the card's own Wi-Fi line and its log below already say those two */
+    var v = L.suitePhone(p, f, { today: fDay(f.now || Date.now()), skip: ["wifi", "log"] });
+    var h = '<div class="su-fix"><h3 class="fmplh">What to do</h3>';
+    if (!v.causes.length) h += '<p class="dmeta">Nothing to fix on this phone.</p>';
+    else h += '<ol class="su-causes">' + v.causes.map(function (c) {
+      return '<li class="t-' + c.tone + '"><p><b>' + esc(c.what) + "</b></p><ol>" + c.steps.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol><small>" +
+        (c.who === "phone" ? "The phone handles this by itself." : "Needs you at the phone.") + "</small>" +
+        (c.account ? '<button type="button" class="fm-text" data-fmacc="' + esc(c.account) + '">Open the account ›</button>' : c.key === "runs" && p.udid ? '<button type="button" class="fm-text" data-csphonejump="' + esc(p.udid) + '">Open its schedule ›</button>' : "") + "</li>";
+    }).join("") + "</ol>";
+    if (v.checks.length) h += '<h3 class="fmplh">Account checks</h3><ul class="su-checks">' + v.checks.map(function (c) {
+      var text = c.state === "none" ? "No health check reported yet" : c.state === "stale" ? "Last checked " + c.age + " ago · overdue" + (c.text ? " · " + c.text : "") : "Checked " + c.age + " ago" + (c.text ? " · " + c.text : "");
+      return '<li><span class="fmphpl pl-' + esc(c.platform) + '">' + esc(AV_WORD[c.platform] || c.platform) + "</span><b>" + esc(String(c.label).replace(/ \([^)]*\)$/, "")) + '</b><span class="fmpill ' + (c.state === "ok" ? "s-ok" : c.state === "bad" ? "s-bad" : "s-warn") + '">' + esc(text) + "</span></li>";
+    }).join("") + "</ul>";
+    if (v.runs.length) h += '<details class="fold su-runs"><summary>Recent runs · ' + v.runs.length + "</summary><ol>" + v.runs.map(function (r) {
+      return "<li><time>" + esc(logWhen(r.at, f)) + "</time><span><b>" + esc(SU_RUN[r.kind] || r.kind) + "</b> " + esc(String(fAcc(r.account)).replace(/ \([^)]*\)$/, "")) + " · " + esc(SU_RUN_ST[r.status] || r.status) + (r.text ? "<small>" + esc(r.text) + "</small>" : "") + "</span></li>";
+    }).join("") + "</ol></details>";
+    return h + '<p class="dmeta su-own">Run by the Mac mini: posts, warm-ups and checks start by themselves. You handle cables, sign-ins and appeals. Pause or resume an account on its own page.</p></div>';
+  }
+  /* one entry per niche that posts: the categories it takes and how many posts a day its fastest phone account needs */
+  function suTakers() {
+    var su = state.setup && !state.setup.error ? state.setup : null, f = state.farm && !state.farm.error ? state.farm : null;
+    if (!su) return null;
+    return (su.pages || []).filter(function (pg) { return pg && !pg.retired && !pg.notSet; }).map(function (pg) {
+      var accs = f ? (f.accounts || []).filter(function (a) { return a.page === pg.id && a.status === "posting" && !a.paused && a.enabled !== false && !a.trackOnly; }) : [];
+      var per = accs.map(function (a) { var v = paceOf(a.posting); return ((v.first10 != null && (a.postDay || 0) < 10 ? v.first10 : v.posts) || 0) / v.everyDays; }).filter(function (n) { return n > 0; });
+      return { id: pg.id, styles: stylesOfPg(pg), perDay: per.length ? Math.max.apply(null, per) : null };
+    }).filter(function (t) { return t.styles.length; });
+  }
+  function makeNextModel() {
+    var L = SU(), p = state.posts && !state.posts.error ? state.posts : null, takers = suTakers();
+    if (!L || !p || !takers) return null;
+    return L.suiteMakeNext({ banks: bankList(p), takers: takers, approvals: L.suiteApprovals(state.scores && !state.scores.error ? state.scores : null, groupKeyOfStyle) });
+  }
+  function makeNextHtml() {
+    var L = SU();
+    if (!L) return "";
+    var rows = makeNextModel(), h = '<section class="wscard su-make" aria-label="Make next"><h2 class="t-lbl">Make next</h2>';
+    if (!rows) return h + '<p class="dmeta">' + ((state.posts && state.posts.error) || (state.setup && state.setup.error) ? "The Library or the accounts could not be read, so cover is unknown." : "Reading the Library and the accounts…") + "</p></section>";
+    var miss = [];
+    if (!state.farm || state.farm.error) miss.push("The farm has not answered, so posting pace is unknown.");
+    if (!state.scores || state.scores.error) miss.push("Review history is not loaded.");
+    h += '<p class="dmeta">Ready videos against what the posting accounts use in ' + L.SUITE.COVER_DAYS + " days. A button opens Create with the number filled in: change anything there. Nothing is made or posted from this list.</p>";
+    if (miss.length) h += '<p class="ednote">' + esc(miss.join(" ")) + "</p>";
+    if (!rows.length) return h + '<p class="dmeta">No category yet.</p></section>';
+    h += '<ul class="su-mk">' + rows.map(function (r) {
+      var hist = r.approval ? r.approval.rate + "% approved in review · " + r.approval.n + " decisions" : r.decisions ? "Review: " + r.decisions + (r.decisions === 1 ? " decision" : " decisions") + ", too few to judge" : "Review: no decisions yet";
+      var n = r.need ? clampN(r.need, state.overview) : 0, can = n && /^(movie|anime|stock|lines)$/.test(r.id);
+      return '<li class="t-' + r.tone + '"><div><b>' + esc(r.name) + "</b><small>" + esc(r.why) + '</small><small class="su-hist">' + esc(hist) + "</small></div>" +
+        (can ? '<button type="button" class="' + (r.tone === "bad" ? "edok" : "copybtn") + '" data-sumake="' + esc(r.id) + '" data-sun="' + n + '">Make ' + n + " ›</button>" : '<span class="su-state">' + (r.tone === "idle" ? "Not used" : r.need ? "Low" : "Covered") + "</span>") + "</li>";
+    }).join("") + "</ul>";
+    return h + "</section>";
+  }
+  /* on the chooser only: inside a category the form has the screen */
+  function makeNextSlot() { return mkScreen() === "chooser" ? makeNextHtml() : ""; }
+  function makeNextPatch() { var el = $("suMakeNext"); if (el && state.sub === "make") { var html = makeNextSlot(); if (el.innerHTML !== html) el.innerHTML = html; } }
+  /* What performed: like-for-like views only, with what is not known said next to it */
+  var SU_DIMS = [["category", "By category"], ["song", "By song"], ["time", "By posting time"], ["app", "By app"], ["edit", "Same video on several accounts"]];
+  function perfName(dim, k) {
+    if (dim === "category") return GROUP_WORD[k] || k;
+    if (dim === "song") return songTitle(k);
+    if (dim === "app") return AV_WORD[k] || k;
+    if (dim === "edit") { var p = state.posts, it = p && !p.error ? (p.taken || []).concat(p.items || []).filter(function (x) { return x.id === k; })[0] : null; return short(it && it.title ? it.title + (it.line ? " · " + it.line : "") : k); }
+    return k;
+  }
+  function perfHtml() {
+    var L = SU(), f = state.farm && !state.farm.error ? state.farm : null;
+    if (!L || !f) return "";
+    var key = state.suPerf === "7d" ? "7d" : "24h", span = key === "7d" ? "7 days" : "24 hours";
+    var v = L.suitePerf(f.schedule || [], { now: f.now, measure: key, hourOf: function (ms) { return Number(fTime(ms).slice(0, 2)) || 0; }, groupOf: groupKeyOfStyle });
+    var h = '<div class="su-perf"><div class="su-perfh"><h3>What performed</h3><div class="fmseg" role="group" aria-label="Views read after">' + [["24h", "24 hours"], ["7d", "7 days"]].map(function (x) { return '<button type="button" data-superf="' + x[0] + '" aria-pressed="' + (key === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div></div>";
+    h += '<p class="dmeta">Views as read ' + span + " after posting, so every post is compared at the same age. " + (v.n ? v.n + (v.n === 1 ? " post" : " posts") + " measured · typical " + esc(fNum(v.median)) + " views (the middle one)." : "No readings yet for " + span + " after posting.") + "</p>";
+    if (v.n && !v.enough) h += '<p class="ednote">Too few to compare: ' + v.min + " measured posts are needed in a group before it is ranked.</p>";
+    if (v.n) SU_DIMS.forEach(function (d) {
+      var rows = v.dims[d[0]];
+      if (!rows.length) return;
+      h += '<table class="su-tab"><caption>' + d[1] + (d[0] === "time" ? " · " + esc(fz().replace("_", " ")) : "") + '</caption><thead><tr><th scope="col">' + (d[0] === "edit" ? "Video" : d[1].replace(/^By /, "").replace(/^./, function (c) { return c.toUpperCase(); })) + '</th><th scope="col">Posts</th><th scope="col">Typical views</th><th scope="col">Against all</th></tr></thead><tbody>' +
+        rows.slice(0, 6).map(function (r) {
+          return '<tr><th scope="row">' + esc(perfName(d[0], r.key)) + "</th><td>" + r.n + "</td><td>" + esc(fNum(r.median)) + (r.n > 1 ? " <small>" + esc(fNum(r.min)) + "–" + esc(fNum(r.max)) + "</small>" : "") + "</td><td>" + (r.comparable && r.vs != null ? r.vs + "×" : "<small>too few</small>") + "</td></tr>";
+        }).join("") + "</tbody></table>";
+    });
+    var u = v.unknown, bits = [];
+    if (u.waiting) bits.push(u.waiting + " too new to read");
+    if (u.unread) bits.push(u.unread + " with no reading at that age");
+    if (u.source) bits.push(u.source + (u.source === 1 ? " uploaded video" : " uploaded videos") + " with no song or category on record");
+    return h + '<p class="dmeta su-unk">' + (bits.length ? "Not counted or not known: " + esc(bits.join(" · ")) + ". " : "") + "Views by hook are unknown: a booking does not record the hook. Review approval by hook is in How it's learning.</p></div>";
+  }
+  /* the month: open days from today on, and the videos that can move together */
+  function suOpenDays(rows, plats, max) {
+    var out = [], t = fDay(Date.now());
+    if (!plats || !plats.open.length) return out;
+    for (var i = 0; i < 28 && out.length < (max || 4); i++) { var dd = dayShift(t, i), gap = calOpenSlots(rows, dd, plats); if (gap.length) out.push({ day: dd, apps: gap }); }
+    return out;
+  }
+  var CAL_BATCH = 6;
+  function calBatchItems() {
+    var f = state.farm, month = (state.fsDay || fDay(Date.now())).slice(0, 7), seen = {}, out = [];
+    if (!f || f.error || !calMay()) return out;
+    (f.schedule || []).slice().sort(function (a, b) { return (a.at || 0) - (b.at || 0); }).forEach(function (r) {
+      if (!calMovable(r) || seen[r.edit] || rowDay(r).slice(0, 7) !== month) return;
+      seen[r.edit] = 1; out.push({ edit: r.edit, title: calTitle(r), from: rowDay(r), day: rowDay(r) });
+    });
+    return out.slice(0, 12);
+  }
+  /* pure: the moves in an order the server can apply one after another (a video leaving a day goes before the one arriving on it) */
+  function calBatchMoves(items) {
+    var left = (items || []).filter(function (x) { return x && x.edit && x.day && x.day !== x.from; }), out = [];
+    while (left.length) {
+      var i = left.findIndex(function (m) { return !left.some(function (o) { return o !== m && o.from === m.day; }); });
+      out.push(left.splice(i < 0 ? 0 : i, 1)[0]);
+    }
+    return out.map(function (m) { return { edit: m.edit, day: m.day }; });
+  }
+  function calBatchOpen() {
+    var items = calBatchItems();
+    if (items.length < 2) return false;
+    state.cal = { batch: true, items: items, req: { op: "batch", edit: "", day: "" }, title: "", from: "calendar", pick: {}, plan: null, cands: [], busy: "", err: "", stale: false, back: document.activeElement || null };
+    calDraw(); return true;
+  }
+  function calBatchTopHtml(c, lock) {
+    var min = fDay(Date.now()), n = calBatchMoves(c.items).length;
+    return '<p class="cal-what">Give two to ' + CAL_BATCH + " videos a new day. The others stay where they are.</p><ul class=\"cal-batch\">" + c.items.map(function (x) {
+      var moved = x.day !== x.from;
+      return '<li' + (moved ? ' class="on"' : "") + '><label><span><b>' + esc(x.title || x.edit) + "</b><small>Now " + esc(dayWord(x.from)) + '</small></span><input type="date" data-calbday="' + esc(x.edit) + '" min="' + min + '" value="' + esc(x.day) + '" aria-label="New day for ' + esc(x.title || x.edit) + '"' + lock + "></label>" +
+        '<button type="button" class="fm-text" data-calbweek="' + esc(x.edit) + '"' + lock + ' aria-label="Move ' + esc(x.title || x.edit) + ' one week later">+1 week</button>' +
+        (moved ? '<button type="button" class="fm-text" data-calbkeep="' + esc(x.edit) + '"' + lock + ' aria-label="Keep ' + esc(x.title || x.edit) + ' on its day">Keep</button>' : "") + "</li>";
+    }).join("") + "</ul>" + (n < 2 ? '<p class="cal-note">Change the day of at least two videos. For one video, use Move on its own row.</p>' : n > CAL_BATCH ? '<p class="cal-note">' + CAL_BATCH + " videos at most in one go. Keep some on their day.</p>" : "");
+  }
+  document.addEventListener("click", function (ev) {
+    var t = ev.target && ev.target.closest && ev.target.closest("[data-sugo],[data-surefresh],[data-sumake],[data-superf],[data-calbatch],[data-calbweek],[data-calbkeep]");
+    if (!t) return;
+    if (t.hasAttribute("data-surefresh")) { loadFarm(); return; }
+    if (t.hasAttribute("data-superf")) { state.suPerf = t.getAttribute("data-superf") === "7d" ? "7d" : "24h"; ccPatch(true); var b = document.querySelector && document.querySelector('[data-superf="' + state.suPerf + '"]'); if (b && b.focus) b.focus({ preventScroll: true }); return; }
+    if (t.hasAttribute("data-sumake")) { if (!inFarm()) return; makeMore(t.getAttribute("data-sumake"), Number(t.getAttribute("data-sun")) || 0); return; }
+    if (t.hasAttribute("data-calbatch")) { if (inFarm()) calBatchOpen(); return; }
+    if (t.hasAttribute("data-calbweek") || t.hasAttribute("data-calbkeep")) {
+      var c = state.cal, id = t.getAttribute("data-calbweek") || t.getAttribute("data-calbkeep");
+      if (!c || !c.batch || c.busy === "apply") return;
+      var it = c.items.filter(function (x) { return x.edit === id; })[0];
+      if (!it) return;
+      it.day = t.hasAttribute("data-calbkeep") ? it.from : dayShift(it.day || it.from, 7);
+      calPlan(); return;
+    }
+    var area = t.getAttribute("data-sugo"), W = window.HQWorkspace;
+    if (!placeOf(area)) return;
+    if (area === "sched") {
+      var d = t.getAttribute("data-suday"), tab = t.getAttribute("data-sutab");
+      state.fsPlatform = ""; state.csPhone = ""; state.fsHide = {}; state.fsAcc = t.getAttribute("data-suacc") || "";
+      if (tab) { state.fsView = "list"; state.fsTab = tab; }
+      else if (d) { state.fsView = "day"; state.fsDay = d; state.csFocus = ""; }
+    }
+    state.sub = area;
+    if (W && W.select && W.current && W.current() !== "farm") W.select(isAccArea(area) ? "accounts" : "farm");
+    setArea(area);
+  });
+  document.addEventListener("change", function (ev) {
+    var t = ev.target, c = state.cal;
+    if (!c || !c.batch || !t || !t.hasAttribute || !t.hasAttribute("data-calbday") || c.busy === "apply") return;
+    var it = c.items.filter(function (x) { return x.edit === t.getAttribute("data-calbday"); })[0];
+    if (it) { it.day = t.value || it.from; calPlan(); }
+  });
+  document.addEventListener("hq:ops", nowPatch);
+  document.addEventListener("hq:refreshed", function () { if (!inFarm() && document.querySelector && document.querySelector("[data-su-now]")) { suAsked = Date.now(); loadFarm(); } });
   /* 8 Dec 2026 (Accounts › Phones): each farm phone (it was "coming soon") and the Mac mini box, open */
   function phonesHtml() {
     return '<div class="fmphones">' + farmAreaHtml() +
@@ -5312,7 +5578,7 @@
     if (s === "post") return state.post === "done" ? trackingHtml(state.track, true) : state.post === "waiting" ? waitingHtml() : readyHtml();
     /* 7 Dec 2026 (Farm UI round 2): the jobs right under Make (what was just asked for), then the film downloads in a fold
        (used now and then; its count of downloads going says when to look) */
-    if (s === "make") return '<div class="fmmake' + (mkScreen() === "group" ? " mkin" : "") + '"><div id="fmMakeForm">' + makeHtml(ov) + '</div><div class="fmside"><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section>" +
+    if (s === "make") return '<div id="suMakeNext">' + makeNextSlot() + '</div><div class="fmmake' + (mkScreen() === "group" ? " mkin" : "") + '"><div id="fmMakeForm">' + makeHtml(ov) + '</div><div class="fmside"><section class="fmjobs" id="edJobs" aria-label="Jobs"><h2 class="t-lbl">Jobs</h2><div id="edJobsBody">' + jobsHtml(ov) + "</div></section>" +
       '<section class="fmdl" id="fmDl" aria-label="Film downloads"><details class="fold fmdlfold"' + (state.dlOpen ? " open" : "") + '><summary>Film downloads<span class="fmdlcount" id="fmDlCount">' + esc(dlCountWords()) + '</span></summary><div id="fmDlBody">' + dlHtml() + "</div></details></section></div></div>";
     if (s === "home") return homeHtml(); /* Accounts v2 */
     if (s === "phones") return phonesHtml();
@@ -5421,6 +5687,7 @@
       /* a form being typed in is never drawn again under the thumb */
       if (state.sub === "farm" && !acTyping()) farmPatch();
       else navBadges();
+      makeNextPatch(); /* 15 Dec 2026 */
     }, function () { if (!state.setup) { state.setup = { error: "No connection. Try again in a moment." }; if (state.sub === "farm") farmPatch(); } });
   }
   function clampThr(v, dflt) { var n = parseInt(v, 10); return isNaN(n) ? (dflt == null ? 5 : dflt) : Math.max(0, Math.min(100, n)); }
@@ -6243,9 +6510,11 @@
   });
   /* 5 Dec 2026: "Make more" on a low-stock line: Make, on that style. 7 Dec 2026 (Make rework): on that GROUP (a style
      id from an old answer is ignored: Make starts at "What are you making?") */
-  function makeMore(id) {
+  function makeMore(id, n) {
     var mk = state.mk || (state.mk = {});
     if (/^(movie|anime|stock|lines)$/.test(id || "")) { if (state.overview) pick(state.overview, mk, "group", id); else mk.group = id; }
+    /* 15 Dec 2026 (Make next): the number asked for is a default on the form, changed there like any other */
+    if (n > 0) { if (state.overview) pick(state.overview, mk, "n", n); else mk.n = n; }
     state.mkMsg = null; state.mkDone = null;
     setArea("make");
   }
@@ -6759,6 +7028,8 @@
     }
   });
   window.HQEdits = { apply: applyTab, state: function () { return state; }, go: go,
+    /* 15 Dec 2026: the suite (tests/hq-suite-dec15.test.mjs) */
+    nowCard: nowCard, suite: { nowHtml: nowHtml, phoneFixHtml: phoneFixHtml, makeNextHtml: makeNextHtml, makeNextModel: makeNextModel, takers: suTakers, perfHtml: perfHtml, monthHtml: monthHtml, openDays: suOpenDays, batchItems: calBatchItems, batchMoves: calBatchMoves, batchOpen: calBatchOpen, mainHtml: mainHtml },
     /* Make's rules, for the tests (tests/edits-make.test.mjs) */
     makeModel: makeModel, makeBody: makeBody, pick: pick, hjModel: hjModel, hjSlide: hjSlide, hjStep: hjStep, /* 11 Dec 2026: tests/edits-herself-journal.test.mjs */ choose: choose, fromLast: fromLast, focusKey: focusKey,
     makeHtml: function (ov, mk) { if (mk) state.mk = mk; state.overview = ov; return makeHtml(ov); },

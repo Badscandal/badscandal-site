@@ -1,3 +1,4 @@
+import {validateWork,attachWork,ownerWork} from "./worker-reports.mjs";
 /* Private reporting jobs. A request can ONLY re-run an enumerated local check.
    It cannot run commands, change a booking, act on an account, or publish. */
 import { mutate } from "./staff.mjs";
@@ -19,7 +20,7 @@ export function present(doc, now, owner) {
     jobs: JOBS.map(id => {
       const c = doc.control[id] || initial(), r = doc.results[id] || null;
       const pending = !!c.requested && (!r || r.version !== c.version);
-      return { id, ...c, pending, minutes:PERIOD[id], stale:!!r && now-r.at>(PERIOD[id]+12)*MIN,
+      return { id, ...c, ...ownerWork(doc,id,c,now,owner), pending, minutes:PERIOD[id], stale:!!r && now-r.at>(PERIOD[id]+12)*MIN,
         result: r, history: doc.history.filter(h => h.id===id).slice(0,6) };
     }) };
 }
@@ -54,6 +55,8 @@ function clean(r,now) {
 
 export async function sync(store,body,now) {
   if (!Array.isArray(body?.rows) || body.rows.length>JOBS.length) return {error:"Invalid reports."};
+  const work=validateWork(body.work===undefined?[]:body.work,now);
+  if(!work)return {error:"Invalid worker summary."};
   const rows=body.rows.map(r=>clean(r,now));
   if (rows.some(r=>!r) || new Set(rows.map(r=>r.id)).size!==rows.length) return {error:"Invalid report."};
   return mutate(store,KEY,empty(),d=>{
@@ -67,7 +70,7 @@ export async function sync(store,body,now) {
     }
     const seen={};
     d.history=d.history.filter(r=>(seen[r.id]=(seen[r.id]||0)+1)<=6);
-    return {value:{ok:true,control:d.control,now}};
+    return {value:{ok:true,control:d.control,now,...(body.work?{accepted:attachWork(d,work)}:{})}};
   });
 }
 
