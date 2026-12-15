@@ -760,6 +760,7 @@ export async function setChannelAccess(store, now, a) {
     const was = page.access && typeof page.access === "object" && page.access[pl] && typeof page.access[pl] === "object" && low(page.access[pl].handle) === low(handle) ? page.access[pl] : {};
     const keep = (k, v) => (v ? { [k]: v } : was[k] ? { [k]: was[k] } : {});
     next.access = { ...(page.access && typeof page.access === "object" ? page.access : {}), [pl]: { state: access, by: a.bot, at: now, note, handle, ...keep("channelId", channelId), ...keep("role", role), ...keep("device", device) } };
+    if (pl === "youtube") delete next.studioObservation;
     next.updatedAt = new Date(now).toISOString();
     list[list.indexOf(page)] = next;
     out = next;
@@ -1246,10 +1247,12 @@ export async function youtubeView(store, now) {
   const channels = live.filter((p) => p.youtube).map((p) => {
     const hs = health.filter((h) => h.page === p.id).sort((a, b) => b.at - a.at);
     const studio=p.studioRoute;
+    const observation = currentObservation(p, now);
     const signal=studio && overview.rows.find(row=>row.page===p.id && row.studio);
     const light=signal ? {tone:({green:"ok",orange:"warn",red:"bad"})[signal.light],state:signal.why,text:signal.label,reason:signal.reason,
       verifiedAt:signal.verifiedAt,videoId:signal.videoId,checkedAt:signal.checkedAt} : LA.lauraLight(p, R.pushInfo(relItems, uploads, p.id, now), now);
     return { id: ytAcc(p), page: p.id, handle: p.youtube,
+      ...(observation ? {studioCheck:{at:observation.at, role:observation.role}} : {}),
       ...(studio ? { studio:{ paused:!!studio.paused, channelId:studio.channelId, since:studio.since, scheduled:Object.keys(studio.bookings || {}).length } } : {}), light, health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
   });
   const from = addDays(today, -YT_DAYS);
@@ -1511,6 +1514,43 @@ export async function macReport(store, now, b) {
   return { ok:true, url };
 }
 
+// A signed-in Mac operator checks Studio in Chrome. This short-lived report
+// alone never activates a channel or records a publication. The owner must
+// independently supply the matching channel ID in Accounts.
+const studioObservationMs = 10 * 60 * 1000;
+const macAccessBy = "Studio on Mac mini";
+function currentObservation(page, now) {
+  const x = page.studioObservation;
+  if (!x || page.retired || page.studioRoute || B.accessOf(page, "youtube").state !== "waiting" ||
+      !Number.isSafeInteger(x.at) || x.at > now || now - x.at >= studioObservationMs ||
+      x.handle !== page.youtube || x.tiktok !== page.tiktok || x.page !== page.id ||
+      !["manager", "owner"].includes(x.role) || !/^UC[\w-]{22}$/.test(x.channelId)) return null;
+  return x;
+}
+export async function observeStudio(store, now, b, accounts) {
+  const sources = accounts.filter(a => a.page === b?.page && a.platform === "tiktok" &&
+    a.enabled && !a.paused && !a.trackOnly && a.posting?.on);
+  if (sources.length !== 1 || sources[0].id !== b.account || sources[0].handle !== b.tiktok ||
+      !/^tiktok:[\w.]+$/.test(b.account) || !b.tiktok || typeof b.channelId !== "string" ||
+      !/^UC[\w-]{22}$/.test(b.channelId) || !["manager","owner"].includes(b.role) ||
+      b.content !== true || b.shorts !== true || b.canUpload !== true ||
+      !Number.isSafeInteger(b.checkedAt) || b.checkedAt > now || now - b.checkedAt >= studioObservationMs)
+    refuse("Check the signed-in channel, Content and Shorts on the Mac again.");
+  await mutate(store, B.PAGES_KEY, [], doc => {
+    const pages = listOf(doc), page = pages.find(p => p.id === b.page && !p.retired);
+    if (!page || !page.youtube || page.youtube !== b.handle || page.tiktok !== b.tiktok ||
+        page.studioRoute || B.accessOf(page,"youtube").state !== "waiting" ||
+        page.studioObservation?.at >= b.checkedAt ||
+        pages.some(p => p !== page && !p.retired && (p.youtube === b.handle ||
+          p.studioRoute?.channelId === b.channelId || B.accessOf(p,"youtube").channelId === b.channelId)))
+      refuse("The Studio pairing changed. Check Accounts again.");
+    page.studioObservation = { page:page.id, handle:page.youtube, tiktok:page.tiktok,
+      account:b.account, role:b.role, at:b.checkedAt, channelId:b.channelId };
+    return { replace:pages };
+  });
+  return { ok:true, expiresAt:b.checkedAt + studioObservationMs };
+}
+
 // The owner assigns a Studio channel inside HQ. No account data is shipped in the site.
 export async function setStudio(store, now, b, accounts) {
   const pageId = String(b?.page || "");
@@ -1519,6 +1559,8 @@ export async function setStudio(store, now, b, accounts) {
   const get = key => store.get(key,{type:"json",consistency:"strong"});
   const [doc, rels, issues, uploads] = await Promise.all([get(FARM_POSTS),get(R.RELEASES_KEY),get(ISSUES_KEY),readUploads(store,monthsAround(now),true)]);
   const releases = (rels?.items || []).filter(r=>r.page===pageId);
+  const openPost=(doc?.items || []).some(p => p.page === pageId && p.platform === "tiktok" &&
+    p.status !== "cancelled" && p.status !== "posted");
   const bookings = {};
   const sources = accounts.filter(a=>a.page===pageId && a.platform==="tiktok" && a.enabled && !a.paused && !a.trackOnly && a.posting?.on);
   if (b.action==="enable" || b.action==="resume") {
@@ -1545,6 +1587,19 @@ export async function setStudio(store, now, b, accounts) {
     if (!page || !page.youtube || page.youtube!==b.handle) refuse("This account changed. Refresh first.");
     const old=page.studioRoute;
     if (b.action==="enable" || b.action==="resume") {
+      const pending = currentObservation(page, now);
+      if (b.action === "enable" && !old && B.accessOf(page,"youtube").state === "waiting") {
+        if (!pending || pending.at !== b.observedAt || pending.channelId !== b.channelId ||
+            pending.account !== sources[0].id || pending.tiktok !== sources[0].handle)
+          refuse("Check this channel in Studio on the Mac, then refresh Accounts and enter its exact ID.");
+        if (releases.some(r => !r.doneAt) || openPost)
+          refuse("Review the existing bookings before connecting this channel.");
+        page.access = { ...page.access, youtube:{ state:"ok", handle:page.youtube, by:macAccessBy,
+          device:"Chrome on Mac mini", role:pending.role, at:pending.at, channelId:pending.channelId } };
+        delete page.studioObservation;
+      } else if (b.observedAt != null) {
+        refuse("The channel access changed. Refresh Accounts first.");
+      }
       const yt=B.accessOf(page,"youtube");
       if (!page.tiktok || !postsOn(page,"youtube") || (B.warmingOf(page).includes("tiktok") && !sources[0].confirmedPosting) ||
           yt.channelId && yt.channelId!==b.channelId || pages.some(p=>p.id!==pageId && !p.retired &&
@@ -1564,6 +1619,7 @@ export async function setStudio(store, now, b, accounts) {
       if (b.action==="pause") old.paused=true;
       else {
         if (!old.paused || releases.some(r=>r.mac && !r.doneAt)) refuse("Pause first and reconcile open Studio jobs.");
+        if (page.access?.youtube?.by === macAccessBy && page.access.youtube.channelId === old.channelId) delete page.access.youtube;
         delete page.studioRoute;
       }
     }

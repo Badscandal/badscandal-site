@@ -745,7 +745,7 @@ test("Reference-based Anime Edits are selectable only on a capable Mac and survi
  const current={...old,styles:["anime","animelearned"]};
  Object.assign(ov.worker,old);
  const partial = P.makeHtml(ov,{group:"anime"});
- assert.equal((partial.match(/data-mkwhy="treatment:/g)||[]).length,4);
+ assert.equal((partial.match(/data-mkwhy="treatment:/g)||[]).length,5);
  assert.equal((partial.match(/name="treatment"/g)||[]).length,2);
  const remembered={group:"anime",model:"codex",n:1,song:"touchme",treatment:"reel"};
  const restored=P.fromLast(ov,remembered);
@@ -782,5 +782,32 @@ test("Reference-based Anime Edits are selectable only on a capable Mac and survi
    assert.equal(task.treatment,treatment);assert.equal(task.song,song);
    assert.equal(E.cleanRecipe({...task,style:"anime-flow"}).treatment,treatment);
    assert.ok(E.recipeLine({...task,style:"anime-flow"}).includes(name));
+ }
+});
+
+test("Sparks stays separate, waits for a verified renderer and survives a full Mac heartbeat",async()=>{
+ const {E:P}=page(),ov=OV(),old={ae:true,codex:true,styles:["anime","animelearned"],library:{anime:{films:1,freeTonight:1}}};
+ const current={...old,styles:["dialogue","lyric","flow","girlpower","badgirl","retro","flowtall","journal","anime","animelearned","animesparks"]};
+ for(const [song,seconds] of [["touchme",36],["loveyou",37]]){
+  const selection={group:"anime",model:"codex",n:1,song,treatment:"sparks"};
+  Object.assign(ov.worker,old);
+  assert.match(P.makeHtml(ov,selection),/Sparks is unavailable/);
+  assert.equal(P.makeBody(ov,selection),null);
+  Object.assign(ov.worker,current);
+  const html=P.makeHtml(ov,selection);
+  assert.match(html,/value="sparks" checked/);
+  assert.match(html,/Landscape in a phone video · Timed lyrics/);assert.doesNotMatch(html,/Music only · No captions/);
+  assert.match(html,/46 shots/);assert.match(html,/Turn your phone/);
+  const body=P.makeBody(ov,P.fromLast(ov,selection)),store=memoryDesk();
+  await poll(store,old);assert.notEqual((await make(store,body)).s,200);
+  await poll(store,current);
+  const result=await make(store,body);
+  assert.equal(result.s,200,result.text);
+  assert.match(E.jobLine(result.j.job),/Sparks/);
+  assert.equal((await poll(store,{...old,free:true})).j.job,null);
+  const task=(await poll(store,{...current,free:true})).j.job;
+  assert.equal(task.treatment,"sparks");assert.equal(task.seconds,seconds);assert.equal(task.frame,"tall");
+  assert.equal(E.cleanRecipe({...task,style:"anime-flow"}).treatment,"sparks");
+  assert.match(E.recipeLine({...task,style:"anime-flow"}),/Sparks/);
  }
 });

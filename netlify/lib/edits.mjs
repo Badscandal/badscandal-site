@@ -110,12 +110,12 @@ export const GENRES = [
   { key: "femalepower", label: "Female power (English)", note: "Storyblocks stock clips, black and white." },
   { key: "girlpowerbr", label: "Female power (Brazil)", note: "One locked clip of her; a new Portuguese line on every post." },
 ];
-const animeModes = Object.freeze({impact:"Impact",loop:"Pose loop",reel:"Reel",rush:"Rush","lyric-reel":"Lyric reel","lyric-rush":"Lyric rush"});
+const animeModes = Object.freeze({sparks:"Sparks",impact:"Impact",loop:"Pose loop",reel:"Reel",rush:"Rush","lyric-reel":"Lyric reel","lyric-rush":"Lyric rush"});
 const animeMode = k => typeof k==="string" && Object.hasOwn(animeModes,k);
 const learnedCut = k => animeMode(k) && !["impact","loop"].includes(k);
 function animeLength(song,k) {
   const love=song==="loveyou";
-  const beats=({impact:26, loop:36, reel:28, rush:36})[k] || (love?60:59);
+  const beats=k==="sparks" ? (love?76:75) : ({impact:26, loop:36, reel:28, rush:36})[k] || (love?60:59);
   return Math.round(Math.round(beats*(love?0.4918:0.48387)*30)/30);
 }
 export const EDIT_STYLES = [
@@ -663,6 +663,7 @@ function newJob(b, song, allowed, opts) {
   }
   if (es.key === "anime") {
     if (!animeMode(b.treatment)) fail("Choose an Anime Edits rhythm.");
+    if (b.treatment==="sparks" && !can.includes("animesparks")) fail("Waiting for Sparks on the Mac.");
     if (learnedCut(b.treatment) && !can.includes("animelearned")) fail("Waiting for the new anime rhythms on the Mac.");
     if (!["touchme", "loveyou"].includes(song)) fail("Choose a song with an anime beat grid.");
     if (!(opts.animeSources > 0)) fail("Add footage to Films/ANIMATIONS/Anime on the Mac.");
@@ -1067,7 +1068,7 @@ function cleanBeat(b, worker, now) {
     note: cleanLine(b.note), ae: b.ae === true, stream: b.stream === true, lanes: int(b.lanes, 1, 3),
     claudeLoginExpires: day, claudeLoginDays: int(b.claudeLoginDays, -9999, 9999),
     /* 3 Dec 2026 (Make overhaul): the edit styles it can make, and films per genre (all, and not used yet tonight) */
-    styles: Array.isArray(b.styles) ? [...new Set(b.styles.filter((x) => typeof x === "string" && /^[a-z]{1,20}$/.test(x)))].slice(0, 10) : [],
+    styles: Array.isArray(b.styles) ? [...new Set(b.styles.filter((x) => typeof x === "string" && /^[a-z]{1,20}$/.test(x)))].slice(0, 16) : [],
     library: cleanLibrary(b.library),
     gpPhotos: cleanGpPhotos(b.gpPhotos), /* 7 Dec 2026: Girl Power's photos, for Make's picker */
     hjMedia: cleanHjMedia(b.hjMedia), /* 11 Dec 2026: Herself Journal's photos and videos, for Make's picker */
@@ -1089,7 +1090,7 @@ function cleanLibrary(l) {
 // Even an online Mac can lack the requested editor, renderer or anime sources.
 function incompatibleWorker(j, beat) {
   return (j?.model === "codex" && !beat.codex) ||
-    (j?.editStyle === "anime" && (!beat.styles.includes("anime") || (learnedCut(j.treatment) && !beat.styles.includes("animelearned")) || !beat.ae || !beat.library.anime?.films));
+    (j?.editStyle === "anime" && (!beat.styles.includes("anime") || (j.treatment==="sparks" && !beat.styles.includes("animesparks")) || (learnedCut(j.treatment) && !beat.styles.includes("animelearned")) || !beat.ae || !beat.library.anime?.films));
 }
 
 /* POST /api/edits/poll: heartbeat, sweep, own unfinished job back first, else claim the oldest waiting Mac job. */

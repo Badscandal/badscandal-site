@@ -532,6 +532,7 @@ export async function savePage(store, now, body) {
       if (!cur) fail("That page isn't on HQ any more.", 404, "unknown");
       if (b.styles == null && b.family != null && b.family !== "" && famKey(b.family) !== famKey(cur.family)) fail("A page stays in its family: retire it and add a new one.");
       page = { ...cur };
+      delete page.studioObservation;
       if (b.styles != null) {
         const st = cleanStyles(b.styles, true);
         if (st.length) { page.styles = st; page.family = st[0]; delete page.notSet; if (Array.isArray(page.locked)) { page.locked = page.locked.filter((k) => st.includes(k)); if (!page.locked.length) delete page.locked; } if (!st.includes("stock")) delete page.herPhotos; }
@@ -579,6 +580,7 @@ export async function retirePage(store, now, body) {
       if (liveClash(list, cur.name, id)) fail("There is already a page called " + cur.name + ": rename one first.");
       handleClash(list, cur);
     }
+    delete cur.studioObservation;
     cur.retired = b.retired; cur.updatedAt = iso(now);
     saved = cur;
     return { replace: list };
@@ -587,13 +589,12 @@ export async function retirePage(store, now, body) {
 }
 export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p) });
 /* GET setup's list: every stored field, read the new way (styles, youtube) */
-export const pageRead = (p) => ({ ...p, notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
+export const pageRead = ({studioObservation, ...p}) => ({ ...p, notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
 /* a stored freq read safely (a damaged one reads as not set) */
 export function freqClean(p) { try { return cleanFreq(p && p.freq); } catch { return {}; } }
 /* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just the
    name. and a light should show up on that account ... it's up to the bot to put the name of the channel there"):
-   page.access = {youtube: {state: "ok" | "lost", by, at, note, handle}}, written only by the bot (uploads.mjs
-   setChannelAccess). It stands only while the handle it was confirmed for is still the page's handle. */
+   page.access = {youtube: {state: "ok" | "lost", by, at, note, handle}}, confirmed by the assigned operator or a Mac check paired by the HQ owner. It stands only while the handle it was confirmed for is still the page's handle. */
 export function accessOf(page, pl = "youtube") {
   const a = page && page.access && typeof page.access === "object" ? page.access[pl] : null;
   if (!a || typeof a !== "object" || !page[pl] || low(a.handle) !== low(page[pl])) return { state: page && page[pl] ? "waiting" : "none" };

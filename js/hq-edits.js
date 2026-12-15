@@ -835,19 +835,21 @@
     { key: "lyric-reel", label: "Lyric reel", hint: "Instagram · Hold on an expression. Let the words of the song lead each cut.", beats: [4,4,3,5,4,3,4,5,3,4,4,4,5,7], love: [4,5,6,4,4,5,3,4,3,4,3,4,5,6] },
     { key: "lyric-rush", label: "Lyric rush", hint: "TikTok · Shorter phrases and moving type over a quicker sequence of gestures.", beats: [4,3,4,4,2,2,4,2,2,4,2,2,3,3,2,2,2,3,2,2,2,3], love: [4,4,3,4,4,4,2,2,4,2,2,3,2,2,3,2,2,2,2,2,2,3] },
   ];
+  var SPARKS_CUT = { key: "sparks", label: "Sparks", hint: "Turn your phone · Lyrics weave through the picture, then the kick starts a rapid montage.", beats: [3,2,2,3,2,2,2,2,2,2,2,3,2,3,2,3,3,2,1,2,1,1,1,1,1,2,1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1,2,1,2], love: [3,2,2,4,2,1,3,2,2,1,2,4,2,3,2,3,3,2,1,2,1,1,1,1,1,2,1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1,2,1,2] };
   var ANIME_CUTS = [
     { key: "impact", label: "Impact", hint: "Hold a detail, hit the beat and cut fast. Return to the opening colour.", beats: [4,2,1,1,1,1,2,2,1,1,2,2,1,1,4] },
     { key: "loop", label: "Pose loop", hint: "Build from a gesture to a close-up. Match poses in a repeating one, one, two rhythm.", beats: [6,4,2,1,1,2,1,1,2,1,1,2,1,1,2,1,1,2,1,1,2] }
   ];
   function animeChoices(ov) {
-    return canMake(ov,"animelearned") ? REFERENCE_CUTS.concat(ANIME_CUTS) : ANIME_CUTS;
+    var usual = canMake(ov,"animelearned") ? REFERENCE_CUTS.concat(ANIME_CUTS) : ANIME_CUTS;
+    return canMake(ov,"animelearned") && canMake(ov,"animesparks") ? usual.concat(SPARKS_CUT) : usual;
   }
   /* 15 Dec 2026: every rhythm is always listed. One this Mac cannot make yet comes after the ones it can, as a grey
      card with its reason: it is not a radio, so it can be neither chosen nor sent (animeChoices still decides both). */
   var ANIME_WAIT = "Waiting for this rhythm on the Mac";
   function animeCards(ov) {
     var can = animeChoices(ov);
-    return can.concat(REFERENCE_CUTS.concat(ANIME_CUTS).filter(function (c) { return can.indexOf(c) < 0; }).map(function (c) {
+    return can.concat(REFERENCE_CUTS.concat(ANIME_CUTS,SPARKS_CUT).filter(function (c) { return can.indexOf(c) < 0; }).map(function (c) {
       return { key: c.key, label: c.label, hint: c.hint, beats: c.beats, love: c.love, why: ANIME_WAIT };
     }));
   }
@@ -1134,7 +1136,7 @@
       h += step("group", 0, "What are you making?", '<div class="mkgroups">' + m.groups.map(function (g) {
         var stock = '<span class="edready">' + esc(g.ready) + " ready" + (g.low ? ' <i class="edlowpill">low</i>' : "") + "</span>";
         if (g.key === "anime" && g.why) {
-          stock = '<small class="cs-rhythm-list">' + REFERENCE_CUTS.concat(ANIME_CUTS).map(function (c) { return esc(c.label); }).join(" · ") + "</small>" + stock;
+          stock = '<small class="cs-rhythm-list">' + REFERENCE_CUTS.concat(ANIME_CUTS,SPARKS_CUT).map(function (c) { return esc(c.label); }).join(" · ") + "</small>" + stock;
         }
         if (g.why) return choiceCard("edstyle mkgroup", "group", g.key, g.label, g.hint, false, g.why, stock, mk.why === "group:" + g.key);
         return '<button type="button" class="edstyle mkgroup" data-mkgo="' + esc(g.key) + '"><b>' + esc(g.label) + "</b>" + (g.hint ? "<small>" + esc(g.hint) + "</small>" : "") + stock + '<span class="mkgo" aria-hidden="true">›</span></button>';
@@ -1187,7 +1189,7 @@
         return choiceCard("edstyle", "treatment", cut.key, cut.label, cut.hint, m.treatment === cut.key, cut.why || "",
           cut.why ? "" : '<span class="cs-bars" aria-hidden="true">' + bars + '</span><small>' + animeSeconds(m.song,cut) + ' s · ' + animeBeats(m.song,cut).length + ' shots</small>',
           mk.why === "treatment:" + cut.key);
-      }).join("") + '</div>' + (m.treatmentNote ? '<p class="ednote edwarn edsmall" role="status">' + esc(m.treatmentNote) + "</p>" : "") + '<p class="ednote edsmall cs-anime-info">' + esc(m.sources) + (m.sources === 1 ? " anime source" : " anime sources") + " · Full screen · " + (m.treatment.indexOf("lyric-")===0 ? "Song lyrics on screen" : "Music only · No captions") + "</p>", mk);
+      }).join("") + '</div>' + (m.treatmentNote ? '<p class="ednote edwarn edsmall" role="status">' + esc(m.treatmentNote) + "</p>" : "") + '<p class="ednote edsmall cs-anime-info">' + esc(m.sources) + (m.sources === 1 ? " anime source" : " anime sources") + (m.treatment === "sparks" ? " · Landscape in a phone video · Timed lyrics" : " · Full screen · " + (m.treatment.indexOf("lyric-")===0 ? "Song lyrics on screen" : "Music only · No captions")) + "</p>", mk);
       h += step("song", num++, "Song", seg("song", m.songs.map(function (s) { return [s.slug,s.title]; }),m.song),mk);
     }
     if (m.group === "stock") {
@@ -3429,22 +3431,30 @@
       if (!state.farm.online || sources.length!==1) return h+'<p class="dmeta">The phone must confirm active TikTok posting before switching.</p></section>';
       h+='<p class="dmeta">The phone is posting. This page still shows an older warm-up flag. Only matching TikTok bookings can move to Studio. Phone settings stay unchanged.</p>';
     }
-    var key=active ? active.channelId : ((pg.access || {}).youtube || {}).channelId || "";
+    var access=(pg.access || {}).youtube || {}, observed=!active && c.studioCheck;
+    var key=active ? active.channelId : access.channelId || "";
     var action=function(op,word) {return '<button type="button" class="copybtn" data-studioroute="'+op+'"'+disabled+'>'+esc(word)+'</button>';};
     h+='<p>From @'+esc(hOf(pg,"tiktok") || pg.tiktok)+' on TikTok to @'+esc(c.handle)+' on YouTube</p>';
     if (active) {
       h+='<p class="dmeta">'+(active.paused ? "Paused" : "Public Shorts after TikTok")+' · '+esc(key)+'</p><p class="dmeta">'+esc(active.scheduled)+' matching bookings at handover. Review earlier attempts separately.</p>';
       h+=active.paused ? action("resume","Resume Studio")+" "+action("return","Return future jobs to Laura") : action("pause","Pause Studio");
     } else {
-      h+='<p class="dmeta">New work and matching future bookings move to this Mac. Public Shorts follow a confirmed TikTok within the posting window. Existing attempts stay with Laura.</p>';
+      if (access.state==="lost") return h+'<p class="dmeta">Restore YouTube access before moving Shorts.</p></section>';
+      if ((pg.warming || []).indexOf("youtube")>=0) return h+'<p class="dmeta">YouTube is still warming up.</p></section>';
+      if (observed) {
+        h+='<p class="dmeta">The Mac checked Studio at '+esc(fTime(observed.at))+' with '+esc(observed.role)+' access. Enter the channel ID from Studio within 10 minutes to confirm. Public Shorts will follow new TikTok posts.</p>';
+      } else if (access.state==="waiting") {
+        return h+'<p class="dmeta">Check this channel in Studio on the Mac mini, then refresh Accounts to connect it.</p></section>';
+      } else h+='<p class="dmeta">New work and matching future bookings move to this Mac. Public Shorts follow a confirmed TikTok within the posting window. Existing attempts stay with Laura.</p>';
       h+='<label class="fmfld">Verified Studio channel ID<input id="studioChannelId" autocomplete="off" maxlength="24" value="'+esc(key)+'"></label>';
-      h+=action("enable","Move public Shorts to Mac mini");
+      h+=action("enable",observed ? "Confirm and move public Shorts to Mac mini" : "Move public Shorts to Mac mini");
     }
     return h+"</section>";
   }
   function ytCardHtml(r) {
     var y = ytData(), c = ytChan(r.id), L = c && c.light, tone = L ? L.tone : r.tone;
     var control=studioCard(r,c);
+    if (c && c.studioCheck && !c.studio && control) return control;
     if (c && c.studio) {
       var proof = L && L.verifiedAt && /^[a-zA-Z0-9_-]{11}$/.test(L.videoId || "") ?
         '<p><a class="copybtn" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/shorts/' + esc(L.videoId) + '">Last public Short ↗</a> · ' + esc(dayWord(fDay(L.verifiedAt)) + " " + fTime(L.verifiedAt)) + '</p>' : "";
@@ -3916,6 +3926,12 @@
       else if (ac.state === "ok") { r.tone = lt ? lt.tone : "ok"; r.pill = lt ? lt.text : "Laura is on it"; }
       else { r.tone = "warn"; r.pill = "Waiting for Laura"; }
       r.line = r.up && r.up.text ? r.up.text : ac.state === "ok" || (lt && (lt.state === "on" || lt.state === "late")) ? "The same videos as its TikTok and Instagram, after them" : ac.state === "lost" ? "" : "She confirms she can get into the channel, then she posts";
+      if (!studio && ytChan(r.id) && ytChan(r.id).studioCheck && ac.state==="waiting") {
+        r.runner="Mac mini · Studio";
+        r.tone="warn";
+        r.pill="Confirm in Accounts";
+        r.line="The Mac checked Studio. The owner can now confirm the channel ID.";
+      }
       if (studio || r.page && r.page.macShorts) {
         var signal=studio && lt && lt.reason ? lt : null;
         r.runner="Mac mini · Studio";
@@ -7196,7 +7212,9 @@
       if (!c || state.fBusy) return;
       var channel=c.studio ? c.studio.channelId : String(field && field.value || "").trim();
       if (!/^UC[a-zA-Z0-9_-]{22}$/.test(channel)) { state.fMsg={ok:false,text:"Enter the verified Studio channel ID."}; farmPatch(); return; }
-      acSend("accounts/studio",{page:c.page,handle:c.handle,channelId:channel,action:op},"studioroute","Studio routing saved.",function(res){
+      var handover={page:c.page,handle:c.handle,channelId:channel,action:op};
+      if (op==="enable" && c.studioCheck) handover.observedAt=c.studioCheck.at;
+      acSend("accounts/studio",handover,"studioroute","Studio routing saved.",function(res){
         state.fMsg={ok:true,text:res.active ? "Studio assigned. Matching bookings at handover · "+res.scheduled : "Studio assignment updated."};
       });
       return;

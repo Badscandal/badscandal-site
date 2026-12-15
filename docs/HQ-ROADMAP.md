@@ -1,5 +1,11 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 15 Dec 2026 · Studio connection and Sparks
+
+A new Studio destination needs a recent check by the Mac and separate owner confirmation in Accounts within ten minutes. Open bookings, missing permissions or a mismatch keep the connection on hold. Deploying leaves existing routes, bookings and media untouched. Verify the signed-out access checks and the empty, expired and confirmed states with sample data. Confirm production availability from the published build before any handover.
+
+Anime Edits adds Sparks as a seventh rhythm. The Mac advertises support for the timed lyrics and 46-shot sequence. Other workers keep the option visible and unavailable. Verify both songs and the existing six choices.
+
 ## 15 Dec 2026 · Confirm immediate posts and check destinations
 
 The Library and waiting bookings now share a confirmation for immediate posting. Calendar changes show the actual phone accounts and linked channels. The next check is to compare normal phone receipts with approved plans, including any interrupted confirmations. All six Anime rhythms stay discoverable even when the editor is unavailable.
