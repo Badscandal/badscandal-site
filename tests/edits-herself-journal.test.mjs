@@ -482,7 +482,20 @@ test("page: a tap on the preview's ‹ › reaches the listener and shows the ne
   P.choose(st.overview, mk, "hjkind", "video"); P.choose(st.overview, mk, "hjpick", "one");
   const html = P.makeHtml(st.overview, mk), pv = html.slice(html.indexOf('data-hjpv="1"'), html.indexOf('class="mkpvcap"'));
   assert.doesNotMatch(pv, /▶/, "no play mark on the big preview: HQ has only the video's first frame");
-  assert.match(pv, /<span class="hjtag" aria-hidden="true">Video · first frame<\/span>/);
+  assert.match(pv, /<button type="button" class="hjtag" data-hjfull="1" aria-label="Preview full screen with the TikTok or Instagram buttons over it">.*Preview · first frame<\/button>/);
   const photo = P.makeHtml(st.overview, { group: "stock", fpSrc: "her", n: 2 });
-  assert.match(photo, /<span class="hjtag" aria-hidden="true">Caption preview<\/span>/);
+  assert.match(photo, /data-hjfull="1"[^>]*>.*<\/svg>Preview<\/button>/);
+
+  /* Preview is a button: it opens Full screen (TikTok | Instagram | None) on the picture, the caption where the slider put it */
+  const pk = { group: "stock", fpSrc: "her", n: 2 };
+  P.choose(st.overview, pk, "hjy", "40"); P.choose(st.overview, pk, "hjfont", "typewriter"); P.choose(st.overview, pk, "hjcolor", "yellow");
+  const item = P.hjReelItem(st.overview, pk);
+  assert.equal(item.id, "make-hj-pic-one"); assert.equal(item.line, "Made-up beach"); assert.equal(item.url, "");
+  assert.deepEqual({ ...item.still, line: "" }, { src: GREY, line: "", y: 40, font: "typewriter", color: "yellow" });
+  assert.ok(item.still.line && item.caption === item.still.line);
+  assert.match(P.reelStillHtml(item.still), /^<div class="hjpv hjstill hjf-typewriter hjc-yellow"><img src="data:image\/jpeg;base64,[^"]+" alt=""><p class="hjline" style="top:40%"><span>[^<]+<\/span><\/p><\/div>$/);
+  assert.equal(P.hjReelItem(OV([]), { group: "stock", fpSrc: "her", n: 2 }), null, "no picture: nothing to open");
+  assert.match(JS, /if \(t\.hasAttribute\("data-hjfull"\)\) \{ hjFull\(t\); return; \}/);
+  assert.match(JS, /\[data-hjv\],\[data-hjfull\]/);
+  assert.match(JS, /var it = R\.items\[R\.i\], v = it\.still \? reelStillV\(\) : reelVideo\(it\);/);
 });
