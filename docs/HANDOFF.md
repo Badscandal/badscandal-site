@@ -2,7 +2,7 @@
 
 ## 15 Dec 2026 · Her photos preview arrows
 
-In Make, the Her photos & videos caption preview: the previous and next arrows work (`[data-hjv]` was missing from the click listener's list in `js/hq-edits.js`). The play mark is gone from the big preview and the tag says what the picture is. Playing a video there would need the Mac worker to send a short clip to HQ; that is not built. Verify with two or more pictures listed by the Mac: the arrows step through them and the count under the preview follows.
+In Make, the Her photos & videos caption preview: the previous and next arrows work (`[data-hjv]` was missing from the click listener's list in `js/hq-edits.js`). Preview (`data-hjfull`, `hjFull`) opens the Review Full screen view through `reelOpenItems` with a still item (`it.still`, drawn by `reelStillHtml`; `reelStillV` stands in for the video). Playing a video there would need the Mac worker to send a short clip to HQ; that is not built. Verify with two or more pictures listed by the Mac: the arrows step through them, Preview opens the phone frame, and the TikTok / Instagram / None switch changes the buttons over the picture.
 
 ## 15 Dec 2026 · Content and Farm
 
