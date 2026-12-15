@@ -278,6 +278,15 @@ export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels 
     else out = { state: "waiting", text: pl === "youtube" ? "Laura posts it after TikTok and Instagram" : "Waiting" };
     /* 10 Dec 2026: where HQ's push to Laura stands */
     const rel = pl === "youtube" && page && rels ? rels[R.releaseKey(rec.name, page.id)] : null;
+    if (!rel && pl === "youtube" && page?.studioRoute && rec.taken && out.state === "waiting" && t.state !== "day") {
+      try {
+        const route = Mac.routeFor(rec, page, undefined, farmPosts || []);
+        if (route) out.text = page.studioRoute.paused ? "Studio paused on the Mac mini" :
+          route.privacy === "private" ? "Private Studio check after confirmed TikTok" : "Mac mini posts after confirmed TikTok";
+      } catch {
+        out = { state: "problem", text: "Check Studio routing in Accounts" };
+      }
+    }
     if (rel?.mac && !rel.doneAt && out.state !== "posted") {
       const late = now - Math.max(rel.progressAt || 0, rel.releaseAt) > R.RETRY_MS;
       out = { state: rel.blocked || late ? "problem" : "waiting", at: rel.progressAt || rel.releaseAt,
@@ -1624,7 +1633,7 @@ export async function setStudio(store, now, b, accounts) {
       }
     }
     page.updatedAt=new Date(now).toISOString();
-    result={ok:true,active:!!page.studioRoute && !page.studioRoute.paused,scheduled:Object.keys(page.studioRoute?.bookings || {}).length};
+    result={ok:true,active:!!page.studioRoute && !page.studioRoute.paused,scheduled:Object.keys(page.studioRoute?.bookings || {}).length,needsChannel:needsChannel(pages)};
     return {replace:pages};
   });
   return result;

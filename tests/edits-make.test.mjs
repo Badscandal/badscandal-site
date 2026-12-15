@@ -1,3 +1,4 @@
+import {requestCut,editor,DIRECT,statusOf,reviewed} from "./direct-fixture.mjs";
 /* HQ Make overhaul (3 Dec 2026). Luke: "lets make the category force the song so the edits made last night dont fit
    because love you is the song there love you and heartbreak dont work super off vibe" + "once you select the song and
    genre of edit, it then asks for edit style". Design: mac-worker/MAKE-OVERHAUL.md (+ CONTRACT.md section 14) on Luke's
@@ -46,6 +47,9 @@ async function call(path, { method = "GET", body, cookie = true, headers = {}, s
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
   if (cookie && method === "POST" && !h.origin) h.origin = ORIGIN;
+  if (method === "POST" && path === "/api/edits/jobs") body=requestCut(body);
+  if (method === "POST" && path === "/api/edits/poll") body={...editor,...body};
+  if (method === "POST" && path === "/api/edits/status") body=statusOf(body);
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
   const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, auth: () => LOGINS, drive: fakeDrive(), now: () => now, fetch: () => { throw new Error("no network"); }, stats: () => memoryDesk() });
   const text = await res.text();
@@ -169,7 +173,7 @@ test("every job carries the song's moods and an empty notes list (old bodies too
   /* 5 Dec 2026 (style banks): the old body can't come through the route any more (no style: 400), so its job is made
      the way the route made it: E.validateJob (unchanged), then E.createJob */
   /* 7 Dec 2026 (Make rework): intended change, the old body comes through the route again (no style needed): 200 */
-  const viaRoute = await make(store, { song: "loveyou", styles: ["movie-dialogue"], tone: "" });
+  const viaRoute = await make(store, { song:"loveyou",editStyle:"dialogue",genre:"romance",mood:"sexy",styles:["movie-dialogue"] });
   assert.equal(viaRoute.s, 200, viaRoute.text);
   assert.deepEqual((await store.get("jobs/" + viaRoute.j.job.id + ".json", { type: "json" })).songMoods, ["sexy"]);
   const mix = { j: { job: await E.createJob(store, E.validateJob({ song: "loveyou", styles: ["movie-dialogue"], tone: "", n: 2 }, SONGS).job, NOW, null, { mac: true }) } };
@@ -183,7 +187,7 @@ test("every job carries the song's moods and an empty notes list (old bodies too
   const j = await store.get("jobs/" + fresh.j.job.id + ".json", { type: "json" });
   assert.equal(j.mood, "sexy"); assert.equal(j.genre, "romance"); assert.equal(j.editStyle, "dialogue");
   assert.deepEqual(j.songMoods, ["sexy"]);
-  assert.equal(fresh.j.job.line, "Sexy · Romance · Dialogue scene · Couple only · Opus 5");
+  assert.equal(fresh.j.job.line, "Sexy · Romance · Dialogue scene · Couple only · Codex");
 });
 
 test("Make: Love You + Heartbreak is 400 and nothing is saved, by the new body and the old; Song only waits for the Mac's poll", async () => {
@@ -196,7 +200,7 @@ test("Make: Love You + Heartbreak is 400 and nothing is saved, by the new body a
   assert.throws(() => E.validateJob({ song: "loveyou", styles: ["movie-dialogue"], tone: "heartbreak", n: 2 }, SONGS), /^EditsError: Love you is sensual or sexy only, not heartbreak\.$/);
   /* 7 Dec 2026 (Make rework): intended change, the old body is checked by the route itself now (no style needed) */
   const b = await make(store, { song: "loveyou", styles: ["movie-dialogue"], tone: "heartbreak" });
-  assert.equal(b.s, 400); assert.deepEqual(b.j, { error: "Love you is sensual or sexy only, not heartbreak." });
+  assert.equal(b.s,400); assert.match(b.j.error,/Choose Movie/);
   /* and the new Make's body (a vibe): Heartbreak on Love You is refused with the same rule */
   const c = await make(store, { vibe: "heartbreak", editStyle: "dialogue", styles: ["movie-dialogue"], song: "loveyou" });
   assert.equal(c.s, 400); assert.deepEqual(c.j, { error: "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)." });
@@ -209,7 +213,7 @@ test("Make: Love You + Heartbreak is 400 and nothing is saved, by the new body a
   assert.equal((await poll(store, { styles: ["dialogue", "lyric"] })).s, 200);
   const ok = await make(store, L);
   assert.equal(ok.s, 200, ok.text);
-  assert.equal(ok.j.job.line, "Heartbreak · Romance · Song only · Lyrics · Couple only · Opus 5");
+  assert.equal(ok.j.job.line, "Heartbreak · Romance · Song only · Lyrics · Couple only · Codex");
   assert.equal(ok.j.job.seconds, 31);
 });
 
@@ -258,7 +262,7 @@ async function rendering(store) {
 test("status notes: red/yellow only, cleaned (no paths, 140 characters), at most 5 per call, deduped, newest 8 kept, each stamped", async () => {
   const store = memoryDesk();
   const id = await rendering(store);
-  const r = await status(store, { job: id, state: "rendering", done: 1, notes: [
+  const r = await status(store, { job: id, state: "rendering", done: 1, edits: reviewed(id, "touchme", "movie-dialogue"), notes: [
     { level: "yellow", text: "Only 7 romance films left tonight for 5 edits: add some new films." },
     { level: "red", text: "2 edits failed their checks, see /Users/someone/Edit Machine/x.aep" },
     { level: "blue", text: "dropped" }, { level: "red", text: "" }, { level: "red", text: "x".repeat(300) }, { level: "yellow", text: "sixth, past the five" },
@@ -284,7 +288,7 @@ test("status notes: red/yellow only, cleaned (no paths, 140 characters), at most
 test("notes come with the finishing call and after it; a cancelled job refuses them", async () => {
   const store = memoryDesk();
   const id = await rendering(store);
-  const fin = await status(store, { job: id, state: "done", done: 6, error: "Made 6 of 10: 4 edits failed their checks.", notes: [{ level: "red", text: "Made 6 of 10: 4 edits failed their checks." }] });
+  const fin = await status(store, { job: id, state:"done", done:2, edits:reviewed(id,"touchme","movie-dialogue",2),error:"Made 6 of 10: 4 edits failed their checks.", notes: [{ level: "red", text: "Made 6 of 10: 4 edits failed their checks." }] });
   assert.equal(fin.s, 200, fin.text);
   const late = await status(store, { job: id, notes: [{ level: "yellow", text: "Try another look: romance feels samey." }] });
   assert.equal(late.s, 200, late.text);
@@ -472,18 +476,18 @@ test("page: the body sent for one look and for Mix; both pass the server's own c
   const mk = { group: "movie", vibe: "heartbreak", look: "lyric", song: "touchme", couple: false, n: 5, model: "fable5" };
   const m = P.makeModel(ov, mk);
   assert.equal(m.missing, "");
-  assert.equal(m.summary, "5 · Heartbreak · Song only · Touch Me");
+  assert.equal(m.summary, "5 · Heartbreak · Song only · Touch Me · Codex");
   assert.equal(m.coupleShown, true);
   const body = JSON.parse(JSON.stringify(P.makeBody(ov, mk)));
-  assert.deepEqual(body, { vibe: "heartbreak", song: "touchme", couple: false, n: 5, lang: "en", model: "fable5", editStyle: "lyric", styles: ["movie-lyric"] });
-  const one = E.validateJobs(body, SONGS, LYRIC_OK).jobs;
+  assert.deepEqual(body, { vibe: "heartbreak", song: "touchme", couple: false, n: 5, lang: "en", model: "codex", editStyle: "lyric", styles: ["movie-lyric"] });
+  const one = E.validateJobs(body, SONGS, {...LYRIC_OK,codex:true,forDirect:true}).jobs;
   assert.deepEqual(one.map((j) => [j.mood, j.genre, j.editStyle, j.n, j.couple]), [["heartbreak", "romance", "lyric", 5, false]]);
   /* Mix: Subtitle card, Full screen and Song only fit Heartbreak on this Mac; the server splits it by edit style */
   const mix = { group: "movie", vibe: "heartbreak", look: "mix", song: "touchme", n: 6 };
   assert.deepEqual(P.makeModel(ov, mix).mix.map((l) => l.key), ["dialogue", "glow", "lyric"]);
   const mb = JSON.parse(JSON.stringify(P.makeBody(ov, mix)));
-  assert.deepEqual(mb, { vibe: "heartbreak", song: "touchme", couple: true, n: 6, lang: "en", model: "opus5", look: "mix" });
-  const jobs = E.validateJobs(mb, SONGS, LYRIC_OK).jobs;
+  assert.deepEqual(mb, { vibe: "heartbreak", song: "touchme", couple: true, n: 6, lang: "en", model: "codex", look: "mix" });
+  const jobs = E.validateJobs(mb, SONGS, {...LYRIC_OK,codex:true,forDirect:true}).jobs;
   assert.deepEqual(jobs.map((j) => [j.editStyle, j.styles.join("+"), j.n]), [["dialogue", "movie-dialogue+movie-glow", 4], ["lyric", "movie-lyric", 2]]);
   /* Flow takes no Couple only: the step isn't shown for it */
   const fl = OV(); fl.worker.styles = ["dialogue", "flow"];
@@ -602,7 +606,7 @@ test("page: Make chooser -> a group's own screen (Back, only its options, Make N
   assert.match(mv, /data-mkback="1"><span aria-hidden="true">‹<\/span> Back<\/button>/);
   assert.match(mv, /<h2 class="mkh" tabindex="-1">Movie edits<\/h2>/);
   assert.doesNotMatch(mv, /data-mkgo=|data-mksec="group"|data-mksec="captions"|Female power \(English\)|Girl Power/);
-  assert.match(mv, /<button class="sendbtn" type="submit">Make 10<\/button>/);
+  assert.match(mv, /<button class="sendbtn" type="submit">Send to Codex<\/button>/);
   /* Bad girl: captions, no vibe, look or song choices, no other group */
   P.ideasOf("badgirl").loaded = true; /* no ideas call here */
   const bg = P.makeHtml(ov, { group: "stock" });
@@ -620,7 +624,7 @@ test("page: Make chooser -> a group's own screen (Back, only its options, Make N
   assert.doesNotMatch(done, /data-mksec=/);
   P.state().mkDone = null; P.state().mkMsg = null;
   /* the body sent is unchanged by the new screens */
-  assert.deepEqual(JSON.parse(JSON.stringify(P.makeBody(ov, { group: "stock", n: 3 }))), { editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, lang: "en", model: "opus5", captions: [] });
+  assert.deepEqual(JSON.parse(JSON.stringify(P.makeBody(ov, { group: "stock", n: 3 }))), { editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, lang: "en", model:"codex", captions: [] });
 });
 
 test("page: Make chooser wiring (back gesture via history, Jobs hidden on a group's screen on a phone, the group kept this visit only)", () => {
@@ -634,26 +638,27 @@ test("page: Make chooser wiring (back gesture via history, Jobs hidden on a grou
   assert.doesNotMatch(js.slice(js.indexOf("function mkOpen"), js.indexOf("function mkTop")), /localStorage/, "the open group isn't saved between visits");
 });
 
-test("Codex is opt-in. Unsupported looks and stale presets never silently change the maker",()=>{
+test("Codex handles every look and stale settings cannot select an old maker",()=>{
   const {E:P}=page(), ov=OV();
-  Object.assign(ov.worker,{online:true,codex:true,styles:["dialogue","flow","flowtall","lyric","badgirl","girlpower","journal"]});
+  Object.assign(ov.worker,{...editor,online:true,codex:true,styles:["dialogue","flow","flowtall","lyric","badgirl","girlpower","journal"]});
   for (const mk of [
     {group:"movie",vibe:"heartbreak",look:"flowtall",song:"touchme"},
     {group:"movie",vibe:"heartbreak",look:"lyric",song:"touchme"},
     {group:"stock",fpSrc:"stock"},
     {group:"lines"}
   ]) {
-    assert.equal(P.makeModel(ov,mk).model,"opus5");
+    assert.equal(P.makeModel(ov,mk).model,"codex");
     const selected={...mk,model:"codex"};
     const m=P.makeModel(ov,selected);
     assert.ok(m.codexStyle && m.codexReady,JSON.stringify(mk));
     assert.equal(P.makeBody(ov,selected).model,"codex");
   }
-  assert.match(P.makeModel(ov,{group:"movie",vibe:"heartbreak",look:"dialogue",model:"codex"}).makerError,/Song only/);
-  ov.models=ov.models.filter(m=>m.key!=="codex");
-  const stale=P.makeModel(ov,{group:"stock",model:"codex"});
+  assert.equal(P.makeModel(ov,{group:"movie",vibe:"heartbreak",look:"dialogue",model:"codex"}).makerError,"");
+  ov.worker.direct=0;
+  const stale=P.makeModel(ov,{group:"movie",model:"opus5"});
   assert.equal(stale.model,"codex");
-  assert.match(stale.missing,/offline/);
+  assert.equal(stale.codexReady,false);
+  assert.match(P.makeHtml(ov,{group:"movie",model:"half"}),/Requests wait for the Mac/);
 });
 test("Look preview cannot record an unavailable pick, and the final summary names the chosen maker",()=>{
   const {E:P}=page(),ov=OV();
@@ -661,7 +666,7 @@ test("Look preview cannot record an unavailable pick, and the final summary name
   assert.match(initial,/cs-preview-look/);assert.doesNotMatch(initial,/name="look"/);
   const selected=P.makeHtml(ov,{group:"movie",vibe:"heartbreak",look:"dialogue"});
   assert.doesNotMatch(selected,/cs-preview-look/);
-  assert.match(selected,/class="edsum">[^<]*Opus 5/);
+  assert.match(selected,/class="edsum">[^<]*Codex/);
 });
 
 test("Anime Edits offers two rhythms and restores the chosen editor and treatment", async () => {
@@ -676,7 +681,7 @@ test("Anime Edits offers two rhythms and restores the chosen editor and treatmen
   const mk = {group:"anime",model:"codex",n:1,song:"touchme",treatment:"loop"};
   const html = P.makeHtml(ov,mk);
   assert.match(html,/value="loop" checked/);
-  assert.match(html,/value="codex" checked/);
+  assert.match(html,/Direct with Codex/);assert.doesNotMatch(html,/name="model"/);
   assert.match(html,/12.6 s · 15 shots/);
   assert.match(html,/17.4 s · 21 shots/);
   assert.doesNotMatch(html,/Me Dá Seu Body|name="couple"|name="vibe"/);
@@ -700,8 +705,8 @@ test("Anime Edits offers two rhythms and restores the chosen editor and treatmen
   const task = (await poll(store,{...beat,free:true})).j.job;
   assert.equal(task.model,"codex");
   assert.equal(task.genre,"anime");
-  assert.equal(task.cutReferences.anime.secondsPerClip,.75);
-  assert.equal(task.cutReferences.movie,undefined);
+  assert.equal(task.cutReferences,undefined);
+  assert.equal(task.direction.reference.source,"library");
   assert.equal(E.cleanRecipe({...task,style:"anime-flow"}).treatment,"loop");
   assert.equal(task.treatment,"loop");
   assert.equal(task.frame,"tall");
@@ -722,20 +727,20 @@ test("Anime Edits offers two rhythms and restores the chosen editor and treatmen
   assert.equal(P.makeModel(ov,mk).group,"");
 });
 
-test("Movie Edits lets the editor be chosen first and keeps incompatible looks unavailable", () => {
+test("Movie Edits keeps all compatible looks and never changes maker", () => {
   const {E:P} = page(), ov = OV();
-  Object.assign(ov.worker,{online:true,codex:true,styles:["dialogue","flow","flowtall","lyric"]});
+  Object.assign(ov.worker,{...editor,online:true,codex:true,styles:["dialogue","flow","flowtall","lyric"]});
   const mk = {group:"movie"};
   const first = P.makeHtml(ov,mk);
-  assert.ok(first.indexOf('value="codex"') >= 0 && first.indexOf('value="codex"') < first.indexOf('data-mksec="vibe"'));
+  assert.match(first,/Direct with Codex/);assert.doesNotMatch(first,/name="model"|Opus|Fable/);
   Object.assign(mk,{vibe:"heartbreak",look:"dialogue",song:"touchme"});
   P.pick(ov,mk,"model","codex");
-  assert.equal(mk.look,"");
-  const m = P.makeModel(ov,mk);
-  assert.deepEqual(Array.from(m.looks).filter(l=>l.ok).map(l=>l.key).sort(), ["flow","flowtall","lyric"]);
+  assert.equal(mk.look,"dialogue");
+  assert.equal(P.makeBody(ov,mk).model,"codex");
   P.pick(ov,mk,"look","flowtall");
   assert.equal(P.makeBody(ov,mk).model,"codex");
   P.pick(ov,mk,"model","opus5");
+  assert.equal(P.makeBody(ov,mk).model,"codex");
   assert.ok(P.makeModel(ov,mk).looks.some(l=>l.key==="dialogue" && l.ok));
 });
 

@@ -86,9 +86,9 @@
   var asking = {};
   function once(path) {
     if (!asking[path]) {
-      var done = function () { asking[path] = null; };
-      asking[path] = get(path);
-      asking[path].then(done, done);
+      var task = asking[path] = get(path);
+      var done = function () { if (asking[path] === task) asking[path] = null; };
+      task.then(done, done);
     }
     return asking[path];
   }
@@ -251,11 +251,30 @@
     navMark();
   }
   /* 7 Dec 2026 (bot uploads): which groups can't be reviewed yet (no YouTube channel) and which are short for tomorrow */
-  function reviewMeta(j) { state.needsChannel = Array.isArray(j.needsChannel) ? j.needsChannel : []; }
+  var gateVersion = 0;
+  function readReview() {
+    var version = gateVersion;
+    return once("review").then(function (res) {
+      // An older request may still carry clips we need. Its channel permissions expired at assignment.
+      if (version === gateVersion || !res || !res.j) return res;
+      return Object.assign({}, res, { j: Object.assign({}, res.j, { needsChannel: state.needsChannel }) });
+    });
+  }
+  function reviewMeta(j) {
+    var before = JSON.stringify(state.needsChannel || []);
+    state.needsChannel = Array.isArray(j.needsChannel) ? j.needsChannel : [];
+    return before !== JSON.stringify(state.needsChannel);
+  }
+  function applyStudioReview(result) {
+    if (!Array.isArray(result.needsChannel)) return;
+    gateVersion++;
+    asking.review = null;
+    if (reviewMeta(result) && state.sub === "review" && Array.isArray(state.review)) draw();
+  }
   function channelMissing(group) { return group ? (state.needsChannel || []).filter(function (x) { return x.group === group; })[0] || null : null; }
   function reviewCount() { return Array.isArray(state.review) ? state.review.filter(function (it) { return !state.decided[it.id]; }).length : 0; }
   function loadCount() {
-    once("review").then(function (res) {
+    readReview().then(function (res) {
       if (res && res.s === 200 && res.j && res.j.items) { state.review = res.j.items; reviewMeta(res.j); count(); }
     }).catch(function () {});
   }
@@ -288,7 +307,7 @@
   function loadSub() {
     var sub = state.sub;
     if (sub === "review") {
-      once("review").then(function (res) { if (res && res.s === 200 && res.j) reviewMeta(res.j); state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read the review list." }; count(); if (state.sub === "review") draw(); },
+      readReview().then(function (res) { if (res && res.s === 200 && res.j) reviewMeta(res.j); state.review = res && res.s === 200 ? res.j.items || [] : { error: (res && res.j && res.j.error) || "Couldn't read the review list." }; count(); if (state.sub === "review") draw(); },
         /* no answer at all: say so instead of "Loading the edits…" for ever (a list already here stays) */
         function () { if (!state.review) { state.review = { error: "No connection. Try again in a moment." }; if (state.sub === "review") draw(); } });
     }
@@ -630,10 +649,11 @@
   function checkNew() {
     if (!shown() || state.sub !== "review" || !Array.isArray(state.review) || sample()) return;
     if (!document.hasFocus() || Date.now() - lastTouch > 5 * 60000) return;
-    once("review").then(function (res) {
+    readReview().then(function (res) {
       if (!res || res.s !== 200 || !res.j || !res.j.items) return;
-      reviewMeta(res.j);
+      var gatesChanged = reviewMeta(res.j);
       state.fresh = res.j.items;
+      if (gatesChanged && state.sub === "review") { draw(); return; }
       var el = $("edNew");
       if (el) el.innerHTML = newHtml();
     }, function () {});
@@ -677,8 +697,38 @@
     var nc = channelMissing(it.group);
     if (nc) return '<p class="ednote edwarn">Set up a YouTube channel for ' + esc(nc.label) + " in Accounts first, then review it.</p>";
     return '<div class="edacts"><button type="button" class="edok" data-eok="' + esc(it.id) + '">Approve</button><button type="button" class="edno" data-eno="' + esc(it.id) + '">Reject</button></div>' +
-      '<button type="button" class="edlikebtn fm-text" data-elikeopen="' + esc(it.id) + '">Approve with a note</button>';
+      '<button type="button" class="edlikebtn fm-text" data-elikeopen="' + esc(it.id) + '">Approve with a note</button>' + revisionBox(it);
   }
+  function revisionBox(it) {
+    if (!it.canRevise || !it.job || !it.preview || sample()) return "";
+    var sent=state.changes && state.changes[it.id];
+    if (sent && sent.sent) return '<p class="ednote" role="status">Changes requested · Follow the new cut in Jobs</p>';
+    return '<details class="fold eddet cs-revise"><summary>Ask Codex for changes</summary>'+
+      '<label>What should change?<textarea class="ednotein" maxlength="1200" rows="3" placeholder="Time, shot or effect to revisit">'+esc(sent && sent.text || "")+'</textarea></label>'+
+      '<p class="edsmall">This keeps the original in Review and continues its editing session.</p>'+
+      '<button class="copybtn" type="button" data-revise="'+esc(it.id)+'">Request a new cut</button><p class="ednote" role="status"></p></details>';
+  }
+  document.addEventListener("click",function(e){
+    var button=e.target && e.target.closest && e.target.closest("[data-revise]");
+    if (!button || button.disabled || sample()) return;
+    var id=button.getAttribute("data-revise");
+    var it=(Array.isArray(state.review)?state.review:[]).find(function(item){return item.id===id;});
+    if (!it || !it.canRevise || !it.job || state.decided[id]) return;
+    var box=button.closest(".cs-revise"), area=box.querySelector("textarea"), status=box.querySelector("[role=status]");
+    var text=area.value.trim();
+    if (!text) {area.focus();status.textContent="Add a note first.";return;}
+    state.changes=state.changes||Object.create(null);
+    var old=state.changes[id];
+    if (old && (old.busy || old.sent)) return;
+    var change=old && old.text===text ? old : {text:text,request:requestId()};
+    state.changes[id]=change; change.busy=true;button.disabled=area.disabled=true;status.textContent="Sending…";
+    function fail(message) {change.busy=false;button.disabled=area.disabled=false;status.textContent=message;}
+    post("direction/revise",{job:it.job,edit:id,feedback:text,request:change.request}).then(function(res){
+      if (!res || res.s!==200 || !res.j || !res.j.ok) return fail((res && res.j && res.j.error)||"Check Jobs or retry the same note.");
+      change.busy=false;change.sent=true;
+      if (state.sub==="review") patch(id);
+    },function(){fail("Check Jobs or retry the same note.");});
+  });
   function card(it) {
     var vid = it.preview && it.preview.id
       /* 8 Dec 2026 (preview speed): + the Mac's first frame as the poster (shown the moment the list lands), + Full screen */
@@ -758,7 +808,7 @@
      Anything that can't be picked stays on screen, grey, with its reason ON its card (a look the Mac mini can't make
      yet, a look not made for the vibe, a song that doesn't fit). Nothing is said in a banner at the top. Every list comes
      from the overview (groups, vibes, looks, editStyles, songMoods, worker.styles); the server checks it all again. */
-  var LAST_KEY = "hq.make.last2"; /* 7 Dec 2026: the new shape (hq.make.last, the old one, is left alone) */
+  var LAST_KEY = "hq.make.direct1"; /* 7 Dec 2026: the new shape (hq.make.last, the old one, is left alone) */
   var GROUPS_DEF = [{ key: "movie", label: "Movie edits", hint: "film scenes cut to the song" }, { key: "anime", label: "Anime Edits", hint: "Music or timed lyrics · 9:16" }, { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
     { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" }];
   /* the caption ideas' family per group (netlify/lib/ideas.mjs) and the edit style each group makes when it has one */
@@ -847,7 +897,7 @@
     var usual = canMake(ov,"animelearned") ? REFERENCE_CUTS.concat(ANIME_CUTS) : ANIME_CUTS;
     if (canMake(ov,"animelearned") && canMake(ov,"animesparks")) usual = usual.concat(SPARKS_CUT);
     if (canMake(ov,"animelearned") && canMake(ov,"animekeepsake")) usual = usual.concat(KEEPSAKE_CUT);
-    return usual;
+    return [SPARKS_CUT,KEEPSAKE_CUT].filter(function(x){return usual.includes(x);}).concat(usual.filter(function(x){return x!==SPARKS_CUT && x!==KEEPSAKE_CUT;}));
   }
   /* 15 Dec 2026: every rhythm is always listed. One this Mac cannot make yet comes after the ones it can, as a grey
      card with its reason: it is not a radio, so it can be neither chosen nor sent (animeChoices still decides both). */
@@ -865,7 +915,7 @@
   }
   function makeModel(ov, mk) {
     ov = ov || {}; mk = mk || {};
-    var songs = ov.songs || [], n = clampN(mk.group === "anime" && mk.n == null ? 1 : mk.n, ov), model = keyIn(ov.models, mk.model) ? mk.model : "opus5";
+    var songs = ov.songs || [], n = clampN(["movie","anime"].includes(mk.group) && mk.n == null ? 1 : mk.n, ov), model = "codex";
     /* the group cards: one the Mac can't make, or with no song to make it with, is grey with its reason */
     var bg = esOf(ov, "badgirl"), gp = esOf(ov, "girlpower"), hj = esOf(ov, "journal");
     var bgSongs = songs.filter(function (s) { return bg && (bg.moods || []).some(function (m) { return styleSongMoods(ov, s.slug, "badgirl").indexOf(m) >= 0; }); });
@@ -894,7 +944,7 @@
     if (group === "anime") {
       m.songs = animeSongs;
       var track = animeSongs.find(function (s) { return s.slug === mk.song; }) || animeSongs[0];
-      var available = animeChoices(ov), cut = available.find(function (a) { return a.key === mk.treatment; }) || available[0];
+      var available = animeChoices(ov), cut = available.find(function (a) { return a.key === mk.treatment; }) || available.find(function (a) { return a.key === "sparks"; }) || available[0];
       var asked = mk.treatment && mk.treatment !== cut.key && animeCards(ov).find(function (a) { return a.key === mk.treatment && a.why; });
       if (asked) {
         cut = asked;
@@ -972,24 +1022,144 @@
     m.summary = [String(n), grp.label, m.hj ? "Her photos & videos" : "", m.title, photoWord, m.hj ? m.hj.word : "", mine ? mine + (mine === 1 ? " caption" : " captions") : ""].filter(Boolean).join(" · ");
     return makerChoice(ov, mk, m);
   }
+  // Briefs remain local to the current form. Attaching media does not request, approve or post an edit.
+  var DIRECT = "codex-direct-1";
   function makerChoice(ov, mk, m) {
-    var look = m.group === "movie" && lookIn(ov,m.look);
-    m.codexStyle = m.group !== "movie" || !!(look && ["flow","lyric"].includes(look.editStyle));
-    m.codexReady = !!(ov.worker && ov.worker.online && ov.worker.codex && keyIn(ov.models, "codex"));
-    if (mk.model === "codex") {
-      m.model = "codex";
-      if (m.group === "movie") m.looks.forEach(function (l) {
-        var option = lookIn(ov,l.key);
-        if (!option || !["flow","lyric"].includes(option.editStyle)) {
-          l.ok = false; l.why = "Choose Opus or Fable for this look";
-        }
-      });
-      m.makerError = !m.codexReady ? "Codex is offline" : m.look && !m.codexStyle ? "Choose Flow or Song only for Codex" : "";
-      if (m.makerError && !m.missing) m.missing = m.makerError;
-      m.summary += " · Codex";
-    }
+    var w=ov.worker || {};
+    m.direct=m.group==="movie" || m.group==="anime";
+    m.model="codex";
+    m.codexStyle=true;
+    m.codexReady=!!(w.online && w.codex && (m.direct ? w.ae && w.direct===1 : w.female===1));
+    m.makerError=ov.mode && ov.mode!=="mac" ? "Waiting for the Mac mini" : "";
+    if (m.direct && mk.brief && mk.brief.group===m.group && mk.brief.invalid) m.makerError="Check the reference";
+    if (!m.missing && m.makerError) m.missing=m.makerError;
+    if (m.direct) m.summary+=" · Codex";
     return m;
   }
+  function defaultReference(m) {
+    return m.group==="anime" && ["sparks","keepsake"].indexOf(m.treatment)!==-1 ? m.treatment : "library";
+  }
+  function requestId() {
+    return hex(crypto.getRandomValues(new Uint8Array(16)));
+  }
+  function briefOf(mk, group) {
+    if (!mk.brief || mk.brief.group!==group) mk.brief={group:group};
+    return mk.brief;
+  }
+  function directionHtml(ov,m,mk) {
+    var box='<div class="cs-direction">';
+    if (!m.direct) return box+'<p class="ednote">The Female Power worker makes these edits on the Mac mini.'+
+      (m.codexReady?'':' The request waits until it reconnects.')+'</p></div>';
+    var brief=briefOf(mk,m.group);
+    var file=brief.file, ref=defaultReference(m);
+    var title=ref==="sparks"?"Sparks · Touch Me":ref==="keepsake"?"Keepsake · Love You":"A matching library reference";
+    box+='<p class="cs-session"><i'+(m.codexReady?' class="ready"':'')+'></i><b>Codex + After Effects</b><span>'+
+      (m.codexReady?'Ready':'Requests wait for the Mac')+'</span></p>';
+    box+='<p class="cs-copy">Codex studies the reference, picks footage from Drive and checks the rendered cut before Review.</p>';
+    if (ov.canDirect) {
+      box+='<label class="cs-file" data-direction-file><input type="file" id="directionFile" accept="video/mp4,video/quicktime,.mov,.mp4,.m4v"'+(state.mkBusy?' disabled':'')+'>'+
+        '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 15v4h16v-4"/></svg><span><b>'+
+        (file?esc(file.name):'Drop a reference or choose a video')+'</b><small>'+
+        (file?'Your video sets the look · '+esc((file.size/1048576).toFixed(1))+' MB':'MP4 or MOV · Private reference only · Up to 600 MB')+'</small></span></label>';
+      if (file || brief.invalid) box+='<button type="button" class="fm-text" data-direction-clear>'+(file?"Remove reference":"Use "+esc(title))+"</button>";
+    }
+    if (!file && !brief.invalid) box+='<p class="cs-reference-name">Using <b>'+esc(title)+'</b></p>';
+    box+='<p id="directionProgress" role="status">'+esc(brief.message || "")+'</p>';
+    box+='<div class="cs-brief"><label>Film or episode<input type="text" data-direction="film" maxlength="140" autocomplete="off" placeholder="Let Codex choose" value="'+esc(brief.film||"")+'"></label>'+
+      '<label>Direction<textarea data-direction="note" rows="2" maxlength="1200" placeholder="Optional · Moments, masks or effects to match">'+esc(brief.note||"")+'</textarea></label></div>';
+    return box+"</div>";
+  }
+  function selectDirection(file) {
+    var mk=state.mk;
+    if (!mk || state.mkBusy || !state.overview || !state.overview.canDirect || !/^(movie|anime)$/.test(mk.group)) return;
+    var b=briefOf(mk,mk.group);
+    if (file && (!/\.(mp4|mov|m4v)$/i.test(file.name) || file.size<16 || file.size>600*1048576)) {
+      b.file=null; b.transfer=null; b.ready=null; b.invalid=true; b.message="Choose one MP4, MOV or M4V up to 600 MB.";
+      delete mk.submission;
+    } else {
+      b.file=file; b.invalid=false; b.message=""; b.transfer=null; b.ready=null;
+      delete mk.submission;
+    }
+    state.mkMsg=null;
+    redrawMake();
+  }
+  function referenceProgress(brief,text) {
+    brief.message=text;
+    var el=$("directionProgress");
+    if (el && state.mk && state.mk.brief===brief) el.textContent=text;
+  }
+  async function sendReference(brief) {
+    if (brief.ready) return brief.ready;
+    var file=brief.file;
+    var fail="The reference didn’t finish transferring. Try again to resume.";
+    if (!brief.transfer) {
+      var begin=await post("direction/begin",{format:file.name.split(".").pop().toLowerCase(),size:file.size});
+      if (begin.s!==200 || !begin.j.ok) throw Error(begin.j.error||fail);
+      brief.transfer={id:begin.j.id,chunk:begin.j.chunkSize,parts:begin.j.parts,hashes:[]};
+    }
+    var tr=brief.transfer;
+    while (tr.hashes.length<tr.parts) {
+      var i=tr.hashes.length;
+      referenceProgress(brief,"Reference · "+Math.floor(100*i/tr.parts)+"%");
+      var buf=await file.slice(i*tr.chunk,(i+1)*tr.chunk).arrayBuffer(), digest=await sha256(buf);
+      var put=await fetch(api("direction/chunk?id="+encodeURIComponent(tr.id)+"&i="+i),{
+        method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/octet-stream","x-chunk-sha256":digest},body:buf});
+      if (!put.ok) {
+        if (put.status===404 || put.status===409) brief.transfer=null;
+        throw Error((await put.json()).error||fail);
+      }
+      tr.hashes.push(digest);
+    }
+    var fingerprint=await sha256(new TextEncoder().encode(tr.hashes.join("")));
+    var final=await post("direction/finish",{id:tr.id,fingerprint:fingerprint});
+    if (final.s!==200 || !final.j.ok || final.j.fingerprint!==fingerprint) {
+      if (final.s===404 || final.s===409) brief.transfer=null;
+      throw Error(final.j.error||fail);
+    }
+    referenceProgress(brief,"Reference verified");
+    brief.ready={reference:"file",id:tr.id,fingerprint:fingerprint};
+    return brief.ready;
+  }
+  async function requestEdit(mk,m,body) {
+    body.makerPolicy=DIRECT;
+    body.model="codex";
+    if (m.direct) {
+      var brief=briefOf(mk,m.group);
+      if (brief.invalid) throw Error(brief.message);
+      var custom=brief.file;
+      var film=brief.film||"", note=brief.note||"";
+      var ref=custom ? await sendReference(brief) : {reference:defaultReference(m)};
+      body.direction=Object.assign({},ref,{film:film,note:note});
+    }
+    // Retry an uncertain transport with the same request, including the verified file.
+    var key=JSON.stringify(body);
+    if (!mk.submission || mk.submission.key!==key) mk.submission={key:key,id:mk.id || requestId()};
+    body.request=mk.submission.id;
+    return post("jobs",body);
+  }
+  document.addEventListener("input",function(e){
+    var field=e.target && e.target.getAttribute && e.target.getAttribute("data-direction");
+    if (!state.mkBusy && state.mk && (field==="film" || field==="note")) briefOf(state.mk,state.mk.group)[field]=e.target.value;
+  });
+  document.addEventListener("change",function(e){
+    var t=e.target;
+    if (t && t.id==="directionFile" && t.files && t.files[0]) selectDirection(t.files[0]);
+  });
+  ["dragover","dragleave","drop"].forEach(function(kind){
+    document.addEventListener(kind,function(e){
+      var drop=e.target && e.target.closest && e.target.closest("[data-direction-file]");
+      if (!drop) return;
+      e.preventDefault();e.stopPropagation();
+      drop.classList.toggle("hover",kind==="dragover");
+      if (kind==="drop" && e.dataTransfer && e.dataTransfer.files) {
+        var list=e.dataTransfer.files;
+        selectDirection(list.length===1 ? list[0] : {name:"",size:0});
+      }
+    });
+  });
+  document.addEventListener("click",function(e){
+    if (e.target && e.target.closest && e.target.closest("[data-direction-clear]")) selectDirection(null);
+  });
   /* A pick. A choice that no longer fits is cleared, and the section it was in says so (never a banner at the top). */
   function pick(ov, mk, name, value) {
     mk.note = null; mk.why = "";
@@ -1013,13 +1183,10 @@
     if (/^hj/.test(name)) return hjPick(ov, mk, name, value); /* 11 Dec 2026: Herself Journal */
     if (name === "fpsrc") { mk.fpSrc = value === "her" ? "her" : "stock"; return mk; } /* 11 Dec 2026: Stock footage | Her photos & videos */
     var before = makeModel(ov, mk);
-    if (name === "group" && value === "anime" && mk.group !== value) mk.n = 1;
+    if (name === "group" && (value==="anime" || value==="movie") && mk.group!==value) mk.n=1;
+    if (name==="group" && mk.brief && mk.brief.group!==value) { delete mk.brief; delete mk.submission; }
     mk[name] = value;
     var m = makeModel(ov, mk);
-    if (name === "model" && value === "codex" && before.look && !before.codexStyle) {
-      mk.look = ""; mk.song = "";
-      mk.note = { sec: "look", text: "Choose Flow or Song only for Codex." };
-    }
     if (name === "vibe" && before.look && !m.look) {
       var gone = m.looks.filter(function (l) { return l.key === before.look; })[0];
       mk.note = { sec: "look", text: (gone ? gone.label + ": " + gone.why.toLowerCase() : "That look doesn't fit") + ". Pick another look." };
@@ -1041,6 +1208,8 @@
     if (lh) { mk.hjKind = lh.kind; mk.hjPick = lh.pick; mk.hjOne = lh.one; mk.hjSet = Array.isArray(lh.set) ? lh.set.slice() : []; mk.hjY = lh.y; mk.hjFont = lh.font; mk.hjColor = lh.color; }
     var m = makeModel(ov, mk);
     var out = { group: m.group, fpSrc: m.src, treatment: m.treatment, lyricMode: mk.lyricMode, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo };
+    if (last.customReference && m.direct && ov.canDirect) out.brief={group:m.group,invalid:true,message:"Your last reference was private. Attach it again or choose the reference above."};
+    else if (last.privateNote && m.direct) out.brief={group:m.group,message:"Your private film choice and direction weren’t saved. Add them again if needed."};
     if (m.hj) { out.hjKind = m.hj.kind; out.hjPick = m.hj.pick; out.hjOne = m.hj.one; out.hjSet = m.hj.set.slice(); out.hjY = m.hj.y; out.hjFont = m.hj.font; out.hjColor = m.hj.color; }
     return out;
   }
@@ -1141,15 +1310,15 @@
       return '<li><b>' + esc(x.label) + "</b><span>" + esc(r.samples) + (r.samples === 1 ? " cut" : " cuts") + " · " + esc(r.ratio) + " · " + esc(r.look) +
         " · " + esc(r.secondsPerClip) + "s / shot · " + esc(r.speed) + "×</span></li>";
     }).join("");
-    var badge = w.online && w.codex ? "Codex ready" : "Codex offline";
+    var badge = w.online && w.direct===1 && w.ae ? "Direct with Codex ready" : "Waiting for direct editing";
     /* 14 Dec 2026: Library and Calendar are on the compass above */
     return '<div class="cs-shortcuts">' +
       '<button type="button" data-cstoolbox aria-expanded="' + !!state.csToolbox + '">Studio tools <span aria-hidden="true">' + (state.csToolbox ? "−" : "+") + "</span></button></div>" +
       '<section class="cs-toolbox"' + (state.csToolbox ? "" : " hidden") + '><h3>Mac mini <small>' + badge + (w.online && w.ae ? " · After Effects ready" : "") + '</small></h3>' +
       '<p>Available sources' + (cap.at ? " · checked " + esc(ago(cap.at)) : " · waiting for a scan") + '</p><div class="cs-pool">' + pool + '</div>' +
       '<p>Estimates account for recent use. Choosing a source still needs a shot check.</p>' +
-      '<h3>Worker references</h3>' + (sources ? '<ul>' + sources + "</ul>" : '<p>No saved examples yet. Review generated edits to guide future choices.</p>') +
-      '<p>Workers use the last 20 confirmed examples per category. Review decisions are tracked separately.</p>' +
+      '<h3>Saved examples</h3>' + (sources ? '<ul>' + sources + "</ul>" : '<p>No saved examples yet. Review generated edits to guide future choices.</p>') +
+      '<p>Reference uploads stay separate from the Library. Review decisions are tracked separately.</p>' +
       '<div class="cs-shortcuts"><button type="button" data-cslearning>Review results</button><button type="button" data-farea="phones">Phone slots</button></div></section>';
   }
   function lookArt(k, ready) {
@@ -1166,9 +1335,7 @@
       (ready ? '<i>Codex</i>' : '') + '</span>';
   }
   function makerLegend(m) {
-    if (!m.vibe) return '<p class="cs-hint">Choose a vibe to unlock the looks that fit it.</p>';
-    if (!m.codexReady) return "";
-    return '<p class="cs-hint">The <b>Codex</b> label shows which looks support it. Choose a generator above.</p>';
+    return m.vibe ? "" : '<p class="cs-hint">Choose a vibe to unlock the looks that fit it.</p>';
   }
   function makeHtml(ov) {
     if (!ov) return '<p class="ednote">Loading…</p>';
@@ -1181,7 +1348,7 @@
        Three screens: the chooser (one card per group, nothing else to pick), a group's own screen (‹ Back, only that
        group's options, Make N at the bottom), and after Make a short confirmation (Jobs, make more, back to start). */
     var scr = mkScreen(), grp = m.groups.filter(function (g) { return g.key === m.group; })[0];
-    var h = '<form class="wscard edmake mk-' + scr + '" id="edMake" novalidate>';
+    var h = '<form class="wscard edmake mk-' + scr + '" id="edMake" novalidate'+(state.mkBusy?' aria-busy="true" inert':"")+">";
     if (scr === "chooser") {
       h += '<h2 class="vh">Make edits</h2>';
       var last = readLast();
@@ -1209,27 +1376,18 @@
     h += head + (grp && grp.hint ? '<p class="ednote edsmall mkhint">' + esc(grp.hint) + " · " + esc(grp.ready) + " ready" + (grp.low ? ' <i class="edlowpill">low</i>' : "") + "</p>" : "");
     if (m.group === "anime") h += approvedReferences(ov);
     var num = 1;
-    if (m.group && ov.mode === "mac") {
-      var makers = (ov.models || []).filter(function (x) { return x.key !== "codex" || m.codexReady; }).map(function (x) { return [x.key, x.label]; });
-      var learned = (ov.cutReferences || {})[m.hj ? "stock-hers" : m.group];
-      var help = m.makerError || (m.model === "codex" ?
-        (m.group === "movie" ? "Choose Flow or Song only. " : "") + "Codex plans the cut. The Mac renders and checks it before Review." :
-        m.model === "half" ? "Alternates Opus and Fable." : m.group === "movie" && m.codexReady ? "Codex works with Flow and Song only." : "");
-      var offline = !m.codexReady && !m.makerError ? '<p class="ednote edsmall">Codex is offline. Check the Mac sign-in.</p>' : "";
-      h += step("model", num++, "Generator", seg("model", makers, m.model) + offline +
-        (help ? '<p class="ednote edsmall">' + esc(help) + "</p>" : "") + (learned ? '<p class="cs-learn">' + esc(learned.samples) + (learned.samples === 1 ? " saved reference · " : " saved references · ") + esc(learned.secondsPerClip) + " s per clip · " + esc(learned.look) + "</p>" : ""), mk);
-    }
+    if (m.group) h+=step("model",num++,m.direct?"Direct with Codex":"Female Power",directionHtml(ov,m,mk),mk);
     if (m.group === "movie") {
       h += step("vibe", num++, "Vibe", '<div class="edtiles mkvibes">' + m.vibes.map(function (v) {
         return '<label class="edtile' + (v.key === m.vibe ? " on" : "") + '">' + radio("vibe", v.key, v.key === m.vibe) + "<b>" + esc(v.label) + "</b>" + (v.hint ? "<small>" + esc(v.hint) + "</small>" : "") + "</label>";
       }).join("") + "</div>", mk);
       h += step("look", num++, "Look", makerLegend(m) + '<div class="edstyles mklooks">' + m.looks.map(function (l) {
         if (!m.vibe) return '<div class="cs-preview-look">' + lookArt(l.key, false) + '<b>' + esc(l.label) + '</b></div>';
-        var art = lookArt(l.key, m.codexReady && !l.why && ["lyric","flow","flowtall"].includes(l.key));
+        var art = lookArt(l.key, false);
         return choiceCard("edstyle", "look", l.key, l.label, l.hint, l.key === m.look, l.why, art, mk.why === "look:" + l.key);
       }).join("") + "</div>" + (m.look === MIX_KEY && m.mix.length ? '<p class="ednote edsmall">Mix: the Mac mini takes turns between ' + esc(m.mix.map(function (l) { return l.label; }).join(", ")) + ".</p>" : ""), mk);
       if (m.look === "lyric") h += step("lyricMode", num++, "Song treatment", seg("lyricMode", [["lyrics","Lyrics"],["line","One line"],["none","No text"],["mix","Mix"]], mk.lyricMode || "lyrics") +
-        '<p class="ednote edsmall">' + (mk.lyricMode === "mix" ? "Rotates seven treatments. Some open with a film line before the song." : "Music only. The worker rotates compatible layouts.") + '</p>',mk);
+        '<p class="ednote edsmall">' + (mk.lyricMode === "mix" ? "Rotates seven treatments. Some open with a film line before the song." : "Music only. Codex fits the layout to the footage.") + '</p>',mk);
       if (m.coupleShown) h += step("couple", num++, "Couple only", '<label class="edcheck"><input type="checkbox" name="couple"' + (m.couple ? " checked" : "") + "><span>Only the film's couple</span></label>" +
         '<p class="ednote edsmall">Scenes with the two of them, that make sense on their own.' + (m.look === MIX_KEY ? " (Flow edits use any moment.)" : "") + "</p>", mk);
       h += step("song", num++, "Song", (m.look ? "" : '<p class="ednote edsmall">Pick a look first: then the songs that fit it.</p>') + '<div class="edsongs">' + m.songs.map(function (s) {
@@ -1297,9 +1455,8 @@
     h += '<p class="ferr" id="edMakeErr"' + (msg.err ? ">" + esc(msg.err) : " hidden>") + '</p><p class="fok" id="edMakeOk" role="status">' + esc(msg.ok || "") + "</p>";
     /* the Make bar: what will be asked for, and the button names what is still missing */
     var sum = m.missing ? (m.group ? m.summary.replace(/^\d+( · )?/, "") : "") || "" : m.summary;
-    var pickedMaker = ov.mode === "mac" && !m.missing && m.model && m.model !== "codex" ? labelIn(ov.models || [],m.model) : "";
-    h += '<div class="edbar"><p class="edsum">' + esc(sum + (pickedMaker ? " · " + pickedMaker : "")) + "</p>" +
-      '<button class="sendbtn" type="submit"' + ((ov.drive && !ov.drive.ok) || state.mkBusy ? " disabled" : "") + ">" + esc(state.mkBusy ? "Sending…" : m.missing || "Make " + m.n) + "</button></div>";
+    h += '<div class="edbar"><p class="edsum">' + esc(sum) + "</p>" +
+      '<button class="sendbtn" type="submit"' + ((ov.drive && !ov.drive.ok) || state.mkBusy ? " disabled" : "") + ">" + esc(state.mkBusy ? "Sending…" : m.missing || (m.direct ? "Send to Codex" : "Make " + m.n)) + "</button></div>";
     return h + "</form>";
   }
 
@@ -1434,7 +1591,7 @@
   var HJ_KIND_DEF = [["photo", "Photos"], ["video", "Videos"], ["any", "Random"]];
   var HJ_PICK_DEF = [["random", "Random"], ["one", "Choose one"], ["rotate", "Rotate between"]];  /* 11 Dec 2026: "One" -> "Choose one" (plainer) */
   var HJ_FONT_DEF = [
-    { key: "suggest", label: "Suggested", hint: "Claude picks from the photo and the Herself Journal posts" },
+    { key: "suggest", label: "Suggested", hint: "Use the photo and past Herself Journal posts" },
     { key: "fp", label: "Female power", hint: "today's Female power (English) look: SF Pro, white, soft shadow" },
     { key: "edits", label: "Instagram Edits serif", hint: "the condensed serif of Female power (Brazil)" },
     { key: "classic", label: "TikTok Classic", hint: "TikTok's own caption font" },
@@ -1719,7 +1876,7 @@
     }).join("") + "</div>";
   }
   function hjColorHtml(ov, m) {
-    var said = m.hj.color === "auto" ? (m.hj.font === "suggest" ? "Auto: Claude picks the colour with the font." : "Auto: the font's own colour.") : "";
+    var said = m.hj.color === "auto" ? (m.hj.font === "suggest" ? "Auto colour follows the suggested font." : "Auto: the font's own colour.") : "";
     return '<div class="hjcolors">' + hjColors(ov).map(function (c) {
       var on = c.key === m.hj.color;
       return '<label class="edchip hjcolor' + (on ? " on" : "") + '">' + radio("hjcolor", c.key, on) + '<span class="hjsw hjsw-' + esc(c.key) + '" aria-hidden="true"></span><b>' + esc(c.label) + "</b></label>";
@@ -1738,9 +1895,9 @@
   function makeStops(ov) {
     var w = ov.worker, stop = "", h = "";
     if (ov.drive && !ov.drive.ok) stop = ov.drive.why;
-    else if (ov.mode === "mac" && w && w.loginWarn && Number(w.claudeLoginDays) <= 0) stop = "Claude's login on the Mac mini has run out. Log Claude in again on the Mac mini; jobs wait until then.";
+    else if (ov.mode && ov.mode!=="mac") stop="Make needs the Mac mini.";
     if (stop) h += '<p class="ednote edwarn" role="status">' + esc(stop) + "</p>";
-    if (!ov.cloud && ov.mode !== "mac") h += '<p class="ednote">The cloud worker isn\'t switched on yet: a job waits for it.</p>';
+
     if (ov.mode === "mac") h += macLight(ov);
     if (w && w.diskGiB != null) h += '<p class="ednote' + (w.diskGiB < w.reserveGiB + 15 ? " edwarn" : "") + '">' + esc(w.diskGiB) + " GiB free · " + esc(w.reserveGiB) + " GiB reserved for the Mac" + (w.diskGiB < w.reserveGiB + 15 ? " · Check storage before a new batch" : "") + "</p>";
     return h;
@@ -1925,7 +2082,6 @@
     else if (!w.online) h = '<p class="edlight off">Mac mini offline since ' + esc(hm(w.offlineSince)) + ". The job waits until it is back.</p>";
     else if (w.job) h = '<p class="edlight on">Mac mini is making edits: ' + esc(w.done || 0) + " of " + esc(w.total || 0) + " done</p>"; /* 6 Dec 2026 (UI overhaul): plainer */
     else h = '<p class="edlight on">Mac mini online · idle</p>';
-    if (w && w.loginWarn) h += '<p class="ednote edwarn">' + "Claude's login on the Mac mini runs out in " + esc(w.claudeLoginDays) + (w.claudeLoginDays === 1 ? " day" : " days") + ". Log Claude in again on the Mac mini.</p>";
     return h;
   }
   /* The same rule as the server's estimateMinutes for dialogue scenes (about 31 s each). */
@@ -1936,7 +2092,8 @@
     if (mac()) {
       var request = state.overview ? makeBody(state.overview, state.mk || {}) || {} : {};
       var style = request.editStyle, maker = state.overview && state.overview.worker;
-      var rate = { flow:22.1, dialogue:11.4, journal:0.5, girlpower:1.3, badgirl:3.2 }[style];
+      if (["movie","anime"].includes(state.mk && state.mk.group)) { out.textContent="Each cut gets its own session and a visual check. Follow progress in Jobs."; return; }
+      var rate = { journal:0.5, girlpower:1.3, badgirl:3.2 }[style];
       out.textContent = n ? (rate ? "About " + Math.ceil(rate * n) + " min of editing" : "About " + Math.max(30, n * 15) + " min as a rough estimate") + " on the Mac mini for " + n + (n === 1 ? " edit" : " edits") + ". Queue, After Effects waits and Drive delivery are extra." : "";
       if (maker && n && maker.online) {
         var category = style === "badgirl" ? "stock" : request.vibe === "heartbreak" ? "romance" : request.vibe;
@@ -1999,15 +2156,17 @@
   /* Make again: only for a failed job (it reuses Make's own call, POST jobs, with the job's own choices).
      7 Dec 2026 (Make rework): no style needed; a job from before edit styles (no editStyle) can't be asked again */
   function canAgain(ov, j) {
-    return !!j && j.state === "failed" && Number(j.n) > 0 && !!j.editStyle;
+    return !!j && j.state==="failed" && Number(j.n)>0 && !!j.editStyle && !j.done && !(j.edits && j.edits.length) &&
+      (j.route!==DIRECT || !!ov.canDirect) && (j.editStyle!=="anime" || !!j.treatment);
   }
   function againBody(j) {
-    var b = { editStyle: j.editStyle, styles: (j.styles || []).slice(), n: Number(j.n), lang: j.lang || "", model: j.model || "" };
+    var b = { editStyle: j.editStyle, styles: (j.styles || []).slice(), n: Number(j.n), lang: j.lang || "", model:"codex" };
+    if (j.editStyle==="anime") b.treatment=j.treatment;
     if (j.song) b.song = j.song;
     if (j.vibe) b.vibe = j.vibe; else { if (j.mood) b.mood = j.mood; if (j.genre) b.genre = j.genre; }
     if (j.couple === false || j.couple === true) b.couple = j.couple;
     if (j.caption) b.caption = j.caption;
-    if (j.frame) b.frame = j.frame; /* 8 Dec 2026: a 9:16 flow job is made again as 9:16 */
+    if (j.frame && j.editStyle!=="anime") b.frame = j.frame; /* 8 Dec 2026: a 9:16 flow job is made again as 9:16 */
     if (Array.isArray(j.captions) && j.captions.length) b.captions = j.captions.slice();
     /* 11 Dec 2026: a Herself Journal job is made again with its own picture, height, font and colour */
     if (j.editStyle === "journal") { if (j.media) b.media = { kind: j.media.kind, pick: j.media.pick, ids: (j.media.ids || []).slice() }; if (j.captionY != null) b.captionY = j.captionY; if (j.font) b.font = j.font; if (j.color) b.color = j.color; }
@@ -2023,15 +2182,20 @@
     if (!canAgain(ov, j) || state.jagain) return Promise.resolve(false);
     if (sample()) { state.jerr = { id: id, text: "Sample: nothing is saved." }; drawJobs(); return Promise.resolve(false); }
     state.jagain = id; state.jerr = null; drawJobs();
-    var body = againBody(j);
-    return post("jobs", body).then(function (res) {
+    state.retries=state.retries||Object.create(null);
+    var retry=state.retries[id] || (state.retries[id]={id:requestId()});
+    var body=againBody(j), group=j.editStyle==="anime"?"anime":"movie";
+    var direct=["anime","flow","dialogue","lyric"].includes(j.editStyle);
+    var sent=j.route===DIRECT ? post("direction/retry",{job:id,request:retry.id}) :
+      requestEdit(retry,{group:group,direct:direct,treatment:body.treatment},body);
+    return sent.then(function (res) {
       state.jagain = "";
       if (res && res.s === 200 && res.j && res.j.ok && res.j.job) {
         if (state.overview && state.overview.jobs) state.overview.jobs.unshift(res.j.job);
         drawJobs(); followJobs(res.j.job.id); return true;
       }
       state.jerr = { id: id, text: (res && res.j && res.j.error) || "Couldn't send that. Nothing was asked." }; drawJobs(); return false;
-    }, function () { state.jagain = ""; state.jerr = { id: id, text: "No connection. Nothing was asked." }; drawJobs(); return false; });
+    }, function () { state.jagain = ""; state.jerr = { id: id, text: "Check Jobs or retry the same request." }; drawJobs(); return false; });
   }
 
   /* 3 Dec 2026 (Make overhaul): the Mac's notes on a job: red = a problem with it (refused, ran out of films, made
@@ -6892,7 +7056,7 @@
     if (/^data-cap/.test(capAttr(t))) { capTap(t); return; }
     /* 7 Dec 2026 (Make chooser): open a group's screen, back to the chooser, after Make: Jobs or more of the same */
     if (t.hasAttribute("data-mkgo")) { tap(); mkOpen(t.getAttribute("data-mkgo")); return; }
-    if (t.hasAttribute("data-mkback")) { tap(); mkBack(); return; }
+    if (t.hasAttribute("data-mkback")) { if (!state.mkBusy) { tap(); mkBack(); } return; }
     if (t.hasAttribute("data-mkjobs")) { bringIn("edJobs", 0); return; }
     if (t.hasAttribute("data-mkmore")) { tap(); state.mkDone = null; state.mkMsg = null; redrawMake(); mkTop(".mkh"); return; }
     /* Make (3 Dec 2026): reopen an answered section, say why a grey choice can't be picked, How many, Same as last */
@@ -7130,15 +7294,16 @@
     if (sample()) { state.mkMsg = { err: "Sample: nothing is saved." }; redrawMake(); return; }
     var body = makeBody(ov, mk);
     state.mkBusy = true; state.mkMsg = null; redrawMake();
-    post("jobs", body).then(function (res) {
+    requestEdit(mk,m,body).then(function (res) {
       state.mkBusy = false;
       if (res && res.s === 200 && res.j && res.j.ok) {
         /* 6 Dec 2026 (UI overhaul): say where it went (the job is the first one under Jobs) */
         /* 7 Dec 2026 (Make rework): Mix can make one job per edit style (res.j.jobs) */
         var made = Array.isArray(res.j.jobs) && res.j.jobs.length ? res.j.jobs : [res.j.job];
         state.mkMsg = { ok: "Asked for " + body.n + (body.n === 1 ? " edit" : " edits") + (made.length > 1 ? " in " + made.length + " jobs" : "") + ". " + res.j.job.words + ". " + (made.length > 1 ? "They're" : "It's") + " at the top of Jobs below." };
+        delete mk.submission; delete mk.brief;
         state.mkDone = { group: m.group }; /* 7 Dec 2026 (Make chooser): the confirmation screen */
-        try { localStorage.setItem(LAST_KEY, JSON.stringify({ group: m.group, fpSrc: m.src, treatment: m.treatment, lyricMode: mk.lyricMode, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo, hj: m.hj ? { kind: m.hj.kind, pick: m.hj.pick, one: m.hj.one, set: m.hj.set, y: m.hj.y, font: m.hj.font, color: m.hj.color } : undefined, summary: m.summary })); } catch (e) {}
+        try { localStorage.setItem(LAST_KEY, JSON.stringify({ customReference:body.direction?.reference==="file", privateNote:!!(body.direction?.film || body.direction?.note), group: m.group, fpSrc: m.src, treatment: m.treatment, lyricMode: mk.lyricMode, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo, hj: m.hj ? { kind: m.hj.kind, pick: m.hj.pick, one: m.hj.one, set: m.hj.set, y: m.hj.y, font: m.hj.font, color: m.hj.color } : undefined, summary: m.summary })); } catch (e) {}
         /* the captions were used: the next Make starts from fresh ideas */
         if (IDEA_FAM[m.capGroup]) { state.caps[IDEA_FAM[m.capGroup]] = capsOf(m.capGroup).slice(m.n); }
         if (state.overview && state.overview.jobs) made.slice().reverse().forEach(function (j) { state.overview.jobs.unshift(j); });
@@ -7147,8 +7312,13 @@
         followJobs(res.j.job.id);
         return;
       }
-      state.mkMsg = { err: (res && res.j && res.j.error) || "Couldn't send that. Nothing was asked." }; redrawMake();
-    }, function () { state.mkBusy = false; state.mkMsg = { err: "No connection. Nothing was asked." }; redrawMake(); });
+      state.mkMsg = { err: (res && res.j && res.j.error) || "The reply was interrupted. Check Jobs or retry this same request." }; redrawMake();
+    }, function (err) {
+      state.mkBusy=false;
+      state.mkMsg={err:mk.submission ? "The answer was interrupted. Check Jobs or retry this same request." :
+        (err && err.message || "Reference transfer paused. Retry to resume.")};
+      redrawMake();
+    });
   });
   /* Yes, cancel: the answer's words go on the card at once, then the jobs are followed (Cancelling… -> Cancelled) */
   function cancelJob(id) {
@@ -7282,6 +7452,7 @@
       var handover={page:c.page,handle:c.handle,channelId:channel,action:op};
       if (op==="enable" && c.studioCheck) handover.observedAt=c.studioCheck.at;
       acSend("accounts/studio",handover,"studioroute","Studio routing saved.",function(res){
+        applyStudioReview(res);
         state.fMsg={ok:true,text:res.active ? "Studio assigned. Matching bookings at handover · "+res.scheduled : "Studio assignment updated."};
       });
       return;
@@ -7515,6 +7686,7 @@
     /* 15 Dec 2026: the suite (tests/hq-suite-dec15.test.mjs) */
     nowCard: nowCard, suite: { nowHtml: nowHtml, phoneFixHtml: phoneFixHtml, makeNextHtml: makeNextHtml, makeNextModel: makeNextModel, makeJumpHtml: makeJumpHtml, makeNextSlot: makeNextSlot, acts: acts, takers: suTakers, perfHtml: perfHtml, monthHtml: monthHtml, openDays: suOpenDays, batchItems: calBatchItems, batchMoves: calBatchMoves, batchOpen: calBatchOpen, mainHtml: mainHtml },
     /* Make's rules, for the tests (tests/edits-make.test.mjs) */
+    requestEdit:requestEdit, selectDirection:selectDirection, revisionBox:revisionBox,
     makeModel: makeModel, makeBody: makeBody, pick: pick, hjModel: hjModel, hjSlide: hjSlide, hjStep: hjStep, /* 11 Dec 2026: tests/edits-herself-journal.test.mjs */ choose: choose, fromLast: fromLast, focusKey: focusKey,
     makeHtml: function (ov, mk) { if (mk) state.mk = mk; state.overview = ov; return makeHtml(ov); },
     jobsHtml: function (ov) { state.overview = ov; return jobsHtml(ov); },

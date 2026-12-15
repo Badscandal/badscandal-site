@@ -1,3 +1,4 @@
+import {requestCut} from "./direct-fixture.mjs";
 /* Social Farm › Edits (25 Nov 2026): netlify/lib/edits.mjs, netlify/lib/gdrive.mjs, netlify/functions/edits.mjs.
    Drive is a fake (never Google); the Blob store is the in-memory desk. Every name and id is made up. */
 import { test } from "node:test";
@@ -143,24 +144,23 @@ test("the job card says the style, the tone and the footage in words", async () 
   /* 7 Dec 2026 (Make rework): intended change, POST jobs needs no style any more: the old body is taken as it is (its
      own store here, so the list below holds only the style's job) and the job is stamped with its group */
   const taken = await call("/api/edits/jobs", { method: "POST", body: { song: "touchme", styles: ["movie-dialogue"], n: 3, seconds: 15, tone: "heartbreak", footage: "romance" }, store: memoryDesk(), drv });
-  assert.equal(taken.s, 200, taken.text);
-  assert.deepEqual([taken.j.job.line, taken.j.job.group], ["Dialogue scene · Heartbreak · Romance films", "movie"]);
+  assert.equal(taken.s,409,"no new cloud job from an outdated Make screen");
   /* the stored job, the list and the answer to POST all carry the line (a job made from a style) */
   await seedPreset(store);
-  const r = await call("/api/edits/jobs", { method: "POST", body: { preset: PRESET.id, song: "touchme", n: 3 }, store, drv });
+  const r = await call("/api/edits/jobs", { method: "POST", body:requestCut({preset:PRESET.id,song:"touchme",n:3}),store,drv,env:envOf({EDITS_WORKER_MODE:"mac"}) });
   assert.equal(r.s, 200, r.text);
   assert.equal(r.j.job.seconds, 31);
   assert.equal(r.j.job.tone, "heartbreak");
   assert.equal(r.j.job.footage, "romance");
-  assert.equal(r.j.job.minutes, E.estimateMinutes(3, 31));
-  assert.equal(r.j.job.line, "Heartbreak · Romance · Dialogue scene · Couple only");
+  assert.equal(r.j.job.minutes,null);
+  assert.equal(r.j.job.line, "Heartbreak · Romance · Dialogue scene · Couple only · Codex");
   const kept = await store.get("jobs/" + r.j.job.id + ".json", { type: "json" });
   assert.equal(kept.tone, "heartbreak");
   assert.equal(kept.footage, "romance");
   assert.equal(kept.presetId, PRESET.id);
   assert.equal(kept.line, undefined, "the words are made when listed, not stored");
   const list = await call("/api/edits/jobs", { store, drv });
-  assert.equal(list.j.jobs[0].line, "Heartbreak · Romance · Dialogue scene · Couple only");
+  assert.equal(list.j.jobs[0].line, "Heartbreak · Romance · Dialogue scene · Couple only · Codex");
 });
 
 test("a dialogue recipe reads well on the review card and keeps its tone and film, never the lines", () => {
@@ -189,24 +189,24 @@ test("a dialogue recipe reads well on the review card and keeps its tone and fil
   assert.equal(E.recipeLine(E.cleanRecipe(RECIPE)), "touchme · Movie card (serif) · hook let-go · warm-film · 2 clips");
 });
 
-test("POST jobs stores the job and, with no cloud set up, it waits for the cloud worker", async () => {
+test("POST jobs waits for Codex on the Mac", async () => {
   /* 5 Dec 2026 (style banks): through a style (POST jobs needs one); it was the old body with styles movie-card */
   const store = memoryDesk(), drv = fakeDrive();
   await seedPreset(store);
-  const r = await call("/api/edits/jobs", { method: "POST", body: { preset: PRESET.id, song: "touchme", n: 3 }, store, drv });
+  const r = await call("/api/edits/jobs", { method: "POST", body:requestCut({preset:PRESET.id,song:"touchme",n:3}),store,drv,env:envOf({EDITS_WORKER_MODE:"mac"}) });
   assert.equal(r.s, 200, r.text);
   assert.equal(r.j.job.state, "waiting");
-  assert.equal(r.j.job.words, "Waiting for the cloud worker");
+  assert.equal(r.j.job.words, "Waiting for Codex and After Effects");
   const kept = await store.get("jobs/" + r.j.job.id + ".json", { type: "json" });
   assert.equal(kept.total, 3);
-  const bad = await call("/api/edits/jobs", { method: "POST", body: { preset: PRESET.id, song: "medaseubody", n: 3 }, store, drv });
+  const bad = await call("/api/edits/jobs", { method: "POST", body:requestCut({preset:PRESET.id,song:"medaseubody",n:3}),store,drv,env:envOf({EDITS_WORKER_MODE:"mac"}) });
   assert.equal(bad.s, 400);
   assert.match(bad.j.error, /no timings yet/);
   const list = await call("/api/edits/jobs", { store, drv });
   assert.equal(list.j.jobs.length, 1);
 });
 
-test("with the cloud set up, a job starts the Cloud Run job with its id as the argument", async () => {
+test("configured Cloud Run cannot receive a request for a movie", async () => {
   forgetTokens();
   const store = memoryDesk(), drv = fakeDrive(), asked = [];
   const fetchImpl = async (url, init) => {
@@ -218,10 +218,9 @@ test("with the cloud set up, a job starts the Cloud Run job with its id as the a
   /* 5 Dec 2026 (style banks): through a style (POST jobs needs one); it was the old body with styles vibe-wall */
   await seedPreset(store);
   const r = await call("/api/edits/jobs", { method: "POST", body: { preset: PRESET.id, song: "touchme", n: 2 }, store, drv, env, fetchImpl });
-  assert.equal(r.j.job.state, "queued");
-  const run = asked.find((a) => a.url.includes("run.googleapis.com"));
-  assert.equal(run.url, "https://run.googleapis.com/v2/projects/made-up-project/locations/europe-west1/jobs/edits-worker:run");
-  assert.deepEqual(JSON.parse(run.body).overrides.containerOverrides[0].args, ["work", "render", r.j.job.id]);
+  assert.equal(r.s,409);
+  assert.deepEqual(asked,[]);
+  assert.equal((await store.list({prefix:"jobs/"})).blobs.length,0);
 });
 
 /* ---------- the login ---------- */
@@ -783,6 +782,6 @@ test("Flow edit 9:16: frame tall only for a flow job the Mac can make; kept on t
   assert.ok(!E.mixLooks("touchme", "heartbreak", ["dialogue", "lyric", "flow", "retro", "flowtall"]).some((l) => l.key === "flowtall"));
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   assert.match(js, /if \(l && l\.frame\) b\.frame = l\.frame;/);
-  assert.match(js, /if \(j\.frame\) b\.frame = j\.frame;/);
+  assert.match(js, /if \(j\.frame && j\.editStyle!=="anime"\) b\.frame = j\.frame;/);
   assert.match(js, /return !l\.noMix && !lookWhy/);
 });

@@ -158,6 +158,7 @@ import * as U from "../lib/uploads.mjs";
 import * as HS from "../lib/hjstore.mjs"; /* 11 Dec 2026: her own photos & videos added from Make */
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
 import { referenceVideo } from "../lib/anime-references.mjs";
+import * as Direct from "../lib/direct-edits.mjs";
 import { isAdmin, who } from "../lib/people.mjs";
 import { SONGS } from "../lib/songs.mjs";
 import { PREFIX, parseKey } from "../lib/stats.mjs";
@@ -248,12 +249,21 @@ async function route(req, ctx) {
   };
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
-  if (sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
+  if (sub === "direction/part" || sub === "direction/stored" || sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
       sub === "shorts/pulse" || sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness" || sub === "shorts/access" || sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
       sub === "hjstore/part" || sub === "hjstore/ack" || sub === "operators/sync") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
+    if (sub === "direction/stored") {
+      if (!prod || req.method!=="POST") return json(404,{error:"Not found"});
+      return json(200,await Direct.stored(store(),await readBody(req,2048),now));
+    }
+    if (sub === "direction/part") {
+      if (!prod || req.method!=="GET") return json(404,{error:"Not found"});
+      const {bytes,digest}=await Direct.fetchPart(store(),url.searchParams.get("job"),url.searchParams.get("worker"),url.searchParams.get("i"));
+      return new Response(bytes,{headers:{...NO_STORE,"Content-Type":"application/octet-stream","X-Chunk-Sha256":digest,"X-Content-Type-Options":"nosniff"}});
+    }
     if (sub === "operators/sync") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       const report = await readBody(req,8192);
@@ -271,7 +281,7 @@ async function route(req, ctx) {
       /* 11 Dec 2026: up to 320 KB (was 64 KB): Herself Journal lists up to 60 photos and videos with small thumbs */
       const r = await E.poll(store(), await readBody(req, E.POLL_MAX), now, { mode });
       /* 7 Dec 2026 (Make rework): caption ideas waiting for the Mac (an ideas read that fails never fails the poll) */
-      if (r.job && !r.resume) {
+      if (r.job && !r.resume && r.job.route!==Direct.VERSION) {
         const refs = await P.cutReferences(store()).catch(() => ({}));
         if (Object.keys(refs).length) r.job.cutReferences = refs;
       }
@@ -385,6 +395,7 @@ async function route(req, ctx) {
       const id = url.searchParams.get("job") || "";
       if (!/^j[a-z0-9]{6,20}$/.test(id)) return json(404, { error: "Unknown job" });
       const job = await store().get("jobs/" + id + ".json", { type: "json" });
+      if (job?.route && (!job.worker || job.worker!==url.searchParams.get("worker") || job.route!==url.searchParams.get("route"))) return json(404,{error:"Unknown job"});
       return job ? json(200, { job: E.forWorker(job) }) : json(404, { error: "Unknown job" });
     }
     if (req.method !== "POST") return json(405, { error: "Use GET or POST" });
@@ -422,6 +433,17 @@ async function route(req, ctx) {
   } else if (req.method !== "GET") return json(405, { error: "Use GET or POST" });
   const sample = url.searchParams.get("sample") === "1";
 
+  if (sub.startsWith("direction/") && sub!=="direction/revise" && sub!=="direction/retry") {
+    if (!me.owner) return json(403,{error:"Owner access required."});
+    if (sample || !prod || req.method!=="POST") return json(404,{error:"Not found"});
+    if (sub==="direction/begin") {
+      if (ctx.after) ctx.after(Direct.tidy(store(),now).catch(()=>{}));
+      return json(200,await Direct.begin(store(),await readBody(req,2048),now));
+    }
+    if (sub==="direction/chunk") return json(200,await Direct.put(store(),url.searchParams.get("id"),url.searchParams.get("i"),await readBytes(req),req.headers.get("x-chunk-sha256"),now));
+    if (sub==="direction/finish") return json(200,await Direct.finish(store(),await readBody(req,2048),now));
+    return json(404,{error:"Not found"});
+  }
   if (sub.startsWith("references/")) {
     if (!me.owner) return json(403, { error: "Owner access required." });
     if (sample || !prod) return json(404, { error: "Not found" });
@@ -465,8 +487,8 @@ async function route(req, ctx) {
     const refs = P.cutReferences(store()).catch(() => ({}));
     const extra = async () => {
       const {worker} = await macP;
-      const models = E.MODELS.filter(m => m.key !== "codex" || (mode === "mac" && worker?.codex));
-      return {...options(), mode, worker, models, canPlayReferences: !!(prod && me.owner && ready), cutReferences: await refs, ...(await banksP)};
+      const models = E.MODELS.filter(m => m.key === "codex");
+      return {...options(), mode, worker, models, makerPolicy:Direct.VERSION, canDirect:!!(prod && me.owner && ready && mode==="mac"), canPlayReferences: !!(prod && me.owner && ready), cutReferences: await refs, ...(await banksP)};
     };
     if (!ready) return send({ ...notReady, cloud, songs: [], jobs: await jobsP, ...(await extra()) });
     const [jobs, songs] = await Promise.all([jobsP, E.songsWithTimings(drv, root, TITLES)]);
@@ -710,37 +732,32 @@ async function route(req, ctx) {
     return previewAnswer(drv, pv.id, r, pv.size);
   }
 
-  if (sub === "jobs" && req.method === "POST") {
-    const raw = await readBody(req);
-    /* 5 Dec 2026 (style banks): a job made from a style: its fields win over the body; the job keeps the style's id.
-       7 Dec 2026 (Make rework): a style is no longer needed (only an old cached page still sends one); the body is
-       checked as it is, and every job is stamped with its group. */
-    const preset = raw && raw.preset != null && raw.preset !== "" ? B.presetForMake(await B.readPresets(store()), raw.preset) : null;
-    const body = preset ? B.presetBody(raw, preset) : raw;
-    const songs = (await E.songsWithTimings(drv, root, TITLES)).map((s) => s.slug);
-    /* 3 Dec 2026 (Make overhaul): Song only waits until the Mac's poll says it can make it (worker/beat.json styles) */
-    const beat = await store().get(E.BEAT, { type: "json" }).catch(() => null);
-    /* 7 Dec 2026: + the Girl Power photos the Mac listed (a job's photo must be one of them, "base" or "mix") */
-    const activeMac = mode === "mac" ? E.workerView(beat, null, now) : null;
-    const { jobs } = E.validateJobs(body, songs, {
-      animeSources: activeMac?.online && activeMac.ae ? activeMac.library.anime?.films : 0,
-      codex: activeMac?.codex === true,
-      workerStyles: Array.isArray(beat?.styles) ? beat.styles : [],
-      gpPhotos: Array.isArray(beat?.gpPhotos) ? beat.gpPhotos : [],
-      hjMedia: Array.isArray(beat?.hjMedia) ? beat.hjMedia : [],
-    });
-    const made = [];
-    for (const job of jobs) {
-      if (preset) job.presetId = preset.id;
-      job.group = E.groupOfJob(job);
-      job.by = me.name; /* 5 Dec 2026: who pressed Make (the Mac's copy leaves it out, E.forWorker) */
-      /* the Mac mini: Cloud Run is never asked; the job is stamped and queued (the doorbell rings once, after) */
-      made.push(mode === "mac" ? await E.createJob(store(), job, now + made.length, null, { mac: true })
-        : await E.createJob(store(), job, now + made.length, E.cloudStarter(env, rawKey, ctx.fetch || fetch)));
+  if ((sub === "jobs" || sub === "direction/revise" || sub==="direction/retry") && req.method === "POST") {
+    const raw=await readBody(req);
+    let work;
+    if (sub==="direction/revise" || sub==="direction/retry") {
+      if (!me.owner || !prod || mode!=="mac") throw new E.EditsError("Unavailable.",403);
+      work=await (sub==="direction/retry"?Direct.retry:Direct.revision)(store(),raw,now,me.name);
+    } else {
+      // Resolve saved styling only. The request still has to opt into this revision of Make.
+      const preset=raw?.preset ? B.presetForMake(await B.readPresets(store()),raw.preset) : null;
+      const body=preset ? B.presetBody(raw,preset) : raw;
+      Direct.accepts(body,mode);
+      const songs=(await E.songsWithTimings(drv,root,TITLES)).map(s=>s.slug);
+      const beat=await store().get(E.BEAT,{type:"json"}).catch(()=>null);
+      work=await Direct.plan(store(),body,songs,{
+        mode,now,by:me.name,owner:prod && me.owner,preset:preset?.id,
+        animeSources:beat?.library?.anime?.films || 0,
+        workerStyles:Array.isArray(beat?.styles)?beat.styles:[],
+        gpPhotos:Array.isArray(beat?.gpPhotos)?beat.gpPhotos:[],
+        hjMedia:Array.isArray(beat?.hjMedia)?beat.hjMedia:[]
+      });
     }
-    if (mode === "mac") ringLater("make");
-    const views = made.map((j) => E.jobView(j));
-    return json(200, { ok: true, job: views[0], ...(views.length > 1 ? { jobs: views } : {}) });
+    const made=[];
+    for (const {job,now:at,key} of work) made.push(await E.createJob(store(),job,at,null,{mac:true,key}));
+    if (made.some(j=>j.state==="waiting")) ringLater("make");
+    const views=made.map(j=>E.jobView(j));
+    return json(200,{ok:true,job:views[0],...(views.length>1 ? {jobs:views} : {})});
   }
   if (sub === "review" && req.method === "GET") {
     const { items } = await E.reviewList(store(), drv, root, now);
@@ -748,6 +765,9 @@ async function route(req, ctx) {
     await B.labelItems(store(), items);
     /* 7 Dec 2026: a group with no YouTube channel can't be reviewed yet (8 Dec 2026: no "not enough approved" lines) */
     const pages = await B.readPages(store());
+    if (prod && me.owner && mode==="mac") {
+      for (const it of items) if (it.recipe?.variant==="ae-codex-direct" && it.recipe.model==="codex" && it.job && it.preview) it.canRevise=true;
+    }
     return send({ items, needsChannel: U.needsChannel(pages) });
   }
   if (sub.startsWith("preview/") && req.method === "GET") {
@@ -831,7 +851,7 @@ function watched(drv, m) {
 function options() {
   /* 3 Dec 2026 (Make overhaul): the page reads every list from here and never hard-codes a song or a mood */
   /* 7 Dec 2026 (Make rework): + vibes and looks (Movie edits' Make), the Make page greys what doesn't fit with the same rules */
-  return { vibes: E.VIBES, looks: E.LOOKS, captionMax: E.CAPTION_MAX, journalMax: E.JOURNAL_MAX, hjFonts: E.HJ_FONTS, hjColors: E.HJ_COLORS, hjY: { min: E.HJ_Y_MIN, max: E.HJ_Y_MAX, def: E.HJ_Y_DEFAULT }, /* 11 Dec 2026: Herself Journal */ moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
+  return { vibes: E.VIBES, looks: E.LOOKS, captionMax: E.CAPTION_MAX, journalMax: E.JOURNAL_MAX, hjFonts: E.HJ_FONTS, hjColors: E.HJ_COLORS, hjY: { min: E.HJ_Y_MIN, max: E.HJ_Y_MAX, def: E.HJ_Y_DEFAULT }, /* 11 Dec 2026: Herself Journal */ moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS.filter(m=>m.key==="codex"), makerPolicy:Direct.VERSION, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
 }
 
 export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production",

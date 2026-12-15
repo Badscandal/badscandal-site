@@ -261,6 +261,28 @@
 .fm-search-log time {font-variant-numeric:tabular-nums;opacity:.72;font-size:12px;flex-shrink:0}
 .fm-search-log span {overflow-wrap:anywhere}
 /* Original films stream only when the owner opens one. */
+/* Reference and creative direction accompany Make. These inputs never target Library. */
+#edMake .cs-direction{display:grid;min-width:0;gap:12px}
+#edMake .cs-direction p{margin:0;font-size:14px;line-height:1.45}
+#edMake .cs-session{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+#edMake .cs-session i{width:7px;height:7px;border-radius:100%;background:#c78d42}
+#edMake .cs-session .ready{background:#39a16c}
+#edMake .cs-session span,#edMake .cs-copy,#edMake .cs-file small,#edMake .cs-reference-name{color:var(--uv)}
+#edMake .cs-file{position:relative;display:flex;min-width:0;align-items:center;gap:16px;cursor:pointer;padding:18px;border:1px dashed var(--accent-line);border-radius:14px;background:var(--accent-soft)}
+#edMake .cs-file:is(:hover,:focus-within,.hover){border-color:var(--accent);border-style:solid}
+#edMake .cs-file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#edMake .cs-file svg{width:23px;height:23px;flex-shrink:0;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#edMake .cs-file span{min-width:0;overflow-wrap:anywhere;font-size:15px;line-height:1.35}
+#edMake .cs-file small{display:block;font-size:13px;margin-top:3px}
+#edMake .cs-reference-name b{color:var(--ink)}
+#edMake #directionProgress:empty{display:none}
+#edMake .cs-brief{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:13px;align-items:start}
+#edMake .cs-brief label{display:grid;gap:7px;min-width:0;font-size:14px;font-weight:600}
+#edMake .cs-brief :is(input,textarea){font:400 16px/1.4 var(--sans,sans-serif);color:inherit;box-sizing:border-box;min-width:0;width:100%;padding:11px 12px;border:1px solid var(--accent-line);border-radius:11px;background:transparent}
+#edMake .cs-brief textarea{min-height:74px;resize:vertical}
+#edMake .cs-brief :is(input,textarea):focus{outline:2px solid var(--accent);outline-offset:1px}
+#edMake [data-direction-clear]{justify-self:start;min-height:36px}
+@media(max-width:500px){#edMake .cs-file{gap:10px;padding:14px 12px}#edMake .cs-direction .cs-session span{flex-basis:100%;padding-left:15px}}
 #edMake .cs-refs {margin:16px 0}
 #edMake .cs-refs h3 {font:600 14px/1.4 var(--sans,sans-serif);letter-spacing:-.01em;margin:0 0 9px;color:inherit}
 #edMake .cs-refs>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(168px,100%),1fr));gap:8px}

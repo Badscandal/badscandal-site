@@ -1,3 +1,4 @@
+import {requestCut,editor,DIRECT,statusOf,reviewed} from "./direct-fixture.mjs";
 /* Girl Power (BR) photos (7 Dec 2026, Luke: "these are the photos for the br edits we should be able to select between
    them"). The Mac mini lists the base videos it has in its poll (gpPhotos: [{id, label, thumb}]: "base" = the original,
    "photo-N" = "Girl Power BR - Photo N.mp4" on the Drive); Make's Girl Power screen shows them as big tiles plus Mix; the
@@ -37,6 +38,8 @@ async function call(path, { method = "GET", body, cookie = true, headers = {}, s
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
   if (cookie && method === "POST") h.origin = ORIGIN;
+  if (method === "POST" && path === "/api/edits/jobs") body=requestCut(body);
+  if (method === "POST" && path === "/api/edits/poll") body={...editor,...body};
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
   const res = await handleEdits(req, { env: envOf, prod: false, store: () => store, auth: () => LOGINS, drive: fakeDrive(), now: () => now, fetch: () => Promise.resolve(new Response("{}")), stats: () => memoryDesk() });
   const text = await res.text();
@@ -49,7 +52,7 @@ const worker = (store, sub, body, o = {}) => call("/api/edits/" + sub, { method:
 const GREY = "data:image/jpeg;base64,/9j/AAAA";
 const BEAT_PHOTOS = [{ id: "base", label: "Original", thumb: GREY }, { id: "photo-1", label: "Photo 1", thumb: GREY }, { id: "photo-2", label: "Photo 2", thumb: GREY }];
 const GPB = { editStyle: "girlpower", genre: "girlpowerbr", n: 3 };
-const OK = { workerStyles: ["girlpower"], gpPhotos: BEAT_PHOTOS };
+const OK = { codex:true, forDirect:true, workerStyles: ["girlpower"], gpPhotos: BEAT_PHOTOS };
 const v = (b, o = OK) => E.validateJob(b, SONGS, o).job;
 const no = (b, re, o = OK) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => e instanceof E.EditsError && e.status === 400 && re.test(e.message), JSON.stringify(b));
 
@@ -58,11 +61,11 @@ test("server: photo is base, mix or an id the Mac listed; none = the original (o
   assert.deepEqual([v({ ...GPB, photo: "base" }).photo, v({ ...GPB, photo: "base" }).photoLabel], ["base", "Original"]);
   assert.deepEqual([v({ ...GPB, photo: "photo-2" }).photo, v({ ...GPB, photo: "photo-2" }).photoLabel], ["photo-2", "Photo 2"]);
   assert.equal(v({ ...GPB, photo: "mix" }).photo, "mix");
-  assert.equal(v({ ...GPB, photo: "mix" }, { workerStyles: ["girlpower"] }).photo, "mix", "mix and base need no list");
-  assert.equal(v({ ...GPB, photo: "base" }, { workerStyles: ["girlpower"] }).photo, "base");
+  assert.equal(v({ ...GPB, photo: "mix" }, { codex:true, forDirect:true, workerStyles: ["girlpower"] }).photo, "mix", "mix and base need no list");
+  assert.equal(v({ ...GPB, photo: "base" }, { codex:true, forDirect:true, workerStyles: ["girlpower"] }).photo, "base");
   for (const bad of ["photo-9", "Photo 1", "../x", 3, "photo-"]) no({ ...GPB, photo: bad }, /^That photo isn't on the Mac mini any more\. Pick another photo \(or Original\)\.$/);
-  no({ ...GPB, photo: "photo-1" }, /^That photo isn't on the Mac mini any more/, { workerStyles: ["girlpower"] });
-  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, photo: "base" }, /^A photo is for Female power \(Brazil\) only\.$/, { workerStyles: ["badgirl"] });
+  no({ ...GPB, photo: "photo-1" }, /^That photo isn't on the Mac mini any more/, { codex:true, forDirect:true, workerStyles: ["girlpower"] });
+  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, photo: "base" }, /^A photo is for Female power \(Brazil\) only\.$/, { codex:true, forDirect:true, workerStyles: ["badgirl"] });
   no({ song: "touchme", styles: ["movie-dialogue"], n: 1, photo: "mix" }, /^A photo is for Female power \(Brazil\) only\.$/);
   assert.equal(E.jobLine({ ...v({ ...GPB, photo: "photo-2" }), for: "mac" }), "Female power (Brazil) · Português · Photo 2 · Opus 5");
   assert.equal(E.jobLine({ ...v({ ...GPB, photo: "mix" }), for: "mac" }), "Female power (Brazil) · Português · Mix of photos · Opus 5");
@@ -203,7 +206,7 @@ test("page: Rotate between ticks 2+ photos (a list), all of them = mix, fewer th
   assert.deepEqual(P.makeBody(ov, mk).photo, ["photo-1", "photo-2"]);
   assert.match(P.makeHtml(ov, mk), /takes turns through Photos 1, 2, never the same one twice in a row/);
   assert.equal(P.makeModel(ov, mk).summary.split(" · ").includes("Rotating 2 photos"), true);
-  const v = E.validateJob(clone(P.makeBody(ov, mk)), SONGS, { workerStyles: ["girlpower"], gpPhotos: SIGS }).job;
+  const v = E.validateJob(clone(P.makeBody(ov, mk)), SONGS, { codex:true, forDirect:true, workerStyles: ["girlpower"], gpPhotos: SIGS }).job;
   assert.deepEqual([v.photo, v.photoLabel], [["photo-1", "photo-2"], "Photos 1, 2"]);
   P.choose(ov, mk, "photoset", "photo-2");
   m = P.makeModel(ov, mk);
@@ -245,7 +248,7 @@ test("page: no photos listed (an old Mac) = no Photo step and no photo sent; one
 
 /* ---------- 8 Dec 2026: Rotate between (server), the big previews, and the captions that didn't show ---------- */
 const SIGGED = BEAT_PHOTOS.concat([{ id: "photo-3", label: "Photo 3", thumb: GREY }]).map((p, i) => ({ ...p, sig: "0a1b2c3d" + i }));
-const ROT = { workerStyles: ["girlpower"], gpPhotos: SIGGED };
+const ROT = { codex:true, forDirect:true, workerStyles: ["girlpower"], gpPhotos: SIGGED };
 
 test("server: photo may be a list of 2-12 listed ids (deduped, in the Mac's order, labelled); all of them = mix; anything else is a plain 400", () => {
   const j = v({ ...GPB, photo: ["photo-3", "photo-1", "photo-1"] }, ROT);

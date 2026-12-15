@@ -1,3 +1,4 @@
+import {requestCut,editor,DIRECT,statusOf,reviewed} from "./direct-fixture.mjs";
 /* Herself Journal (11 Dec 2026, Luke: "for the herself journal accounts they will use the female power english now …
    also added the same options to choose the photos or videos or have it random … i want the option to lower or raise
    the captions on the photo, that its not auto … options to change fonts are there or we have the option to go with a
@@ -43,6 +44,8 @@ async function call(path, { method = "GET", body, cookie = true, headers = {}, s
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
   if (cookie && method === "POST") h.origin = ORIGIN;
+  if (method === "POST" && path === "/api/edits/jobs") body=requestCut(body);
+  if (method === "POST" && path === "/api/edits/poll") body={...editor,...body};
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
   const res = await handleEdits(req, { env: envOf, prod: false, store: () => store, auth: () => LOGINS, drive: fakeDrive(), now: () => now, fetch: () => Promise.resolve(new Response("{}")), stats: () => memoryDesk() });
   const text = await res.text();
@@ -60,7 +63,7 @@ const MEDIA = [
   { id: "hj-clip-two", label: "Made-up night", kind: "video", thumb: GREY },
 ];
 const HJB = { editStyle: "journal", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, lang: "en", model: "opus5" };
-const OK = { workerStyles: ["journal", "badgirl"], hjMedia: MEDIA };
+const OK = { codex:true, forDirect:true, workerStyles: ["journal", "badgirl"], hjMedia: MEDIA };
 const v = (b, o = OK) => E.validateJob(b, SONGS, o).job;
 const no = (b, re, o = OK) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => e instanceof E.EditsError && e.status === 400 && re.test(e.message), JSON.stringify(b));
 
@@ -88,7 +91,7 @@ test("job: the defaults (any, random, 12 % from the top, suggested font, auto co
   assert.equal(E.jobLine({ ...j, for: "mac" }), "Sexy · Female power (English) · Her photos & videos · Random photos and videos · Opus 5");
   no({ ...HJB, song: "touchme" }, /./);
   no({ ...HJB, lang: "pt" }, /^Her photos & videos is English only\.$/);
-  no(HJB, /^Her photos & videos isn't ready on the Mac mini yet\.$/, { workerStyles: ["badgirl"], hjMedia: MEDIA });
+  no(HJB, /^Her photos & videos isn't ready on the Mac mini yet\.$/, { codex:true, forDirect:true, workerStyles: ["badgirl"], hjMedia: MEDIA });
   /* the worker's copy carries every field */
   const w = E.forWorker({ ...j, presetId: "x", by: "Luke" });
   for (const k of ["media", "captionY", "font", "color", "mediaLabel"]) assert.ok(k in w, k);
@@ -101,7 +104,7 @@ test("job: media one / rotate / random checked against the Mac's list and the ki
   j = v({ ...HJB, media: { kind: "video", pick: "rotate", ids: ["hj-clip-one", "hj-clip-two", "hj-clip-one"] }, captionY: "85" });
   assert.deepEqual([j.media.ids, j.captionY, j.mediaLabel], [["hj-clip-one", "hj-clip-two"], 85, "Rotating 2 videos"]);
   assert.deepEqual(v({ ...HJB, media: { kind: "any", pick: "rotate", ids: ["hj-pic-one", "hj-clip-one"] } }).media.ids, ["hj-pic-one", "hj-clip-one"], "any mixes both");
-  assert.deepEqual(v({ ...HJB, media: { kind: "photo" } }, { workerStyles: ["journal"] }).media, { kind: "photo", pick: "random", ids: [] }, "random needs nothing listed");
+  assert.deepEqual(v({ ...HJB, media: { kind: "photo" } }, { codex:true, forDirect:true, workerStyles: ["journal"] }).media, { kind: "photo", pick: "random", ids: [] }, "random needs nothing listed");
   no({ ...HJB, media: { kind: "photo", pick: "one", ids: ["hj-clip-one"] } }, /^Pick only photos, or choose Random for both\.$/);
   no({ ...HJB, media: { kind: "photo", pick: "one", ids: ["hj-gone"] } }, /^One of those isn't on the Mac mini any more\. Pick again\.$/);
   no({ ...HJB, media: { kind: "photo", pick: "one", ids: ["../x"] } }, /^One of those isn't on the Mac mini any more/);
@@ -121,14 +124,14 @@ test("job: media one / rotate / random checked against the Mac's list and the ki
 });
 
 test("job: the Herself Journal fields are refused on any other edit style; captions follow the badgirl rule, up to 420 characters", () => {
-  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, font: "fp" }, /^Font is for Female power \(English\) on her photos and videos only\.$/, { workerStyles: ["badgirl"] });
-  no({ editStyle: "girlpower", genre: "girlpowerbr", n: 1, captionY: 20 }, /^Caption position is for Female power \(English\) on her photos and videos only\.$/, { workerStyles: ["girlpower"] });
+  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, font: "fp" }, /^Font is for Female power \(English\) on her photos and videos only\.$/, { codex:true, forDirect:true, workerStyles: ["badgirl"] });
+  no({ editStyle: "girlpower", genre: "girlpowerbr", n: 1, captionY: 20 }, /^Caption position is for Female power \(English\) on her photos and videos only\.$/, { codex:true, forDirect:true, workerStyles: ["girlpower"] });
   no({ song: "touchme", styles: ["movie-dialogue"], n: 1, media: { kind: "any" } }, /^Photos or videos is for Female power \(English\) on her photos and videos only\.$/);
-  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, color: "auto" }, /^Colour is for Female power \(English\) on her photos and videos only\.$/, { workerStyles: ["badgirl"] });
+  no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, color: "auto" }, /^Colour is for Female power \(English\) on her photos and videos only\.$/, { codex:true, forDirect:true, workerStyles: ["badgirl"] });
   const long = "A made-up journal line ".repeat(17).trim(); /* 390 characters */
   assert.equal(v({ ...HJB, captions: [long, "", "made-up two"] }).captions[0], long);
   no({ ...HJB, captions: ["x".repeat(421)] }, /^Each caption: at most 420 characters\.$/);
-  assert.throws(() => E.validateJob({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, captions: [long] }, SONGS, { workerStyles: ["badgirl"] }), /at most 160 characters/);
+  assert.throws(() => E.validateJob({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, captions: [long] }, SONGS, { codex:true, forDirect:true, workerStyles: ["badgirl"] }), /at most 160 characters/);
   no({ ...HJB, captions: ["a", "b", "c", "d"] }, /^More captions than edits/);
 });
 
@@ -259,7 +262,7 @@ const OV = (media = MEDIA, styles = ["dialogue", "badgirl", "girlpower", "journa
   songs: [{ slug: "loveyou", title: "Love You" }, { slug: "touchme", title: "Touch Me" }], moods: M.MOODS, songMoods: M.SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS,
   models: E.MODELS, langs: E.LANGS, maxEdits: 50, vibes: E.VIBES, looks: E.LOOKS, captionMax: 160, journalMax: 420, hjFonts: E.HJ_FONTS, hjColors: E.HJ_COLORS, hjY: { min: 4, max: 85, def: 12 },
   worker: { online: true, styles, library: {}, gpPhotos: [], hjMedia: media } });
-const ok = (b, media = MEDIA) => E.validateJob(clone(b), SONGS, { workerStyles: ["journal"], hjMedia: media }).job;
+const ok = (b, media = MEDIA) => E.validateJob(clone(b), SONGS, { codex:true, forDirect:true, workerStyles: ["journal"], hjMedia: media }).job;
 
 test("page: no Herself Journal card; Female power (English) asks first what the caption goes on: Stock footage (as before) or Her photos & videos (grey with why when the Mac can't)", () => {
   const { P } = page();
@@ -319,9 +322,9 @@ test("page: the Herself Journal screen: Love You fixed, Photos or videos, Which 
   assert.match(html, /class="edchip hjfont hjf-suggest on">.*<b class="hjfname">Suggested<\/b><small>Claude picks from the photo and the Herself Journal posts<\/small>/);
   for (const w of ["Female power", "Instagram Edits serif", "TikTok Classic", "Bold outline", "Heavy serif", "Typewriter", "Black band"]) assert.match(html, new RegExp('<b class="hjfname">' + w + "</b>"));
   assert.equal((html.match(/name="hjcolor"/g) || []).length, 6);
-  assert.match(html, /Auto: Claude picks the colour with the font\./);
+  assert.match(html, /Auto colour follows the suggested font\./);
   const b = P.makeBody(ov, mk);
-  assert.deepEqual(clone(b), { editStyle: "journal", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, lang: "en", model: "opus5", captions: clone(b.captions),
+  assert.deepEqual(clone(b), { editStyle: "journal", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, lang: "en", model: "codex", captions: clone(b.captions),
     media: { kind: "any", pick: "random", ids: [] }, captionY: 12, font: "suggest", color: "auto" });
   assert.deepEqual(ok(b).media, { kind: "any", pick: "random", ids: [] });
   assert.match(P.makeModel(ov, mk).summary, /Female power \(English\) · Her photos & videos · Love You · Random photos and videos/);
@@ -405,7 +408,7 @@ test("page: captions follow the source (journal ideas, 420 characters, on her ph
   assert.deepEqual(clone(P.makeBody(ov, { group: "stock", fpSrc: "stock", n: 2 }).captions || []).includes("made-up journal line"), false, "the stock lines are their own");
   assert.equal(P.genreOf({ recipe: { style: "hj-photo" } }), "femalepower");
   assert.equal(P.groupWord({ recipe: { style: "hj-photo" } }), "Female power (English)");
-  const j = { editStyle: "journal", styles: ["hj-photo"], n: 2, lang: "en", model: "opus5", song: "loveyou", mood: "sexy", genre: "femalepower", media: { kind: "photo", pick: "one", ids: ["hj-pic-one"] }, captionY: 30, font: "fp", color: "auto" };
+  const j = { editStyle: "journal", styles: ["hj-photo"], n: 2, lang: "en", model: "codex", song: "loveyou", mood: "sexy", genre: "femalepower", media: { kind: "photo", pick: "one", ids: ["hj-pic-one"] }, captionY: 30, font: "fp", color: "auto" };
   const again = P.againBody(j);
   assert.deepEqual(clone([again.media, again.captionY, again.font, again.color]), [{ kind: "photo", pick: "one", ids: ["hj-pic-one"] }, 30, "fp", "auto"]);
   assert.equal(ok(again).font, "fp");

@@ -1,3 +1,4 @@
+import {requestCut,editor,DIRECT,statusOf,reviewed} from "./direct-fixture.mjs";
 /* HQ › Social Farm › Edits: style banks through the routes (stage C, 5 Dec 2026; netlify/functions/edits.mjs,
    netlify/lib/posts.mjs, netlify/lib/banks.mjs). Luke: "start with c". Spec:
    docs/superpowers/specs/2026-12-05-hq-style-banks-design.md.
@@ -57,6 +58,10 @@ async function call(path, { method = "GET", body, cookie = true, origin = ORIGIN
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now, as ? { id: as.id, pv: as.pv } : null));
   if (origin && method !== "GET") h.origin = origin;
+  if (method === "POST" && path === "/api/edits/jobs") body=requestCut(body);
+  if (method === "POST" && path === "/api/edits/poll") body={...editor,...body};
+  if (method === "POST" && path === "/api/edits/status") body=statusOf(body);
+  if (method === "GET" && path.startsWith("/api/edits/status?job=")) path+="&worker=mac-mini&route="+DIRECT;
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null || method === "GET" ? undefined : JSON.stringify(body) });
   const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, auth: () => LOGINS, drive: drv || fakeDrive(), now: () => now, fetch: () => { throw new Error("no network in tests"); }, stats: () => memoryDesk(), after: () => {} });
   const text = await res.text();
@@ -122,7 +127,7 @@ test("setup + presets + pages: made, edited, retired; the answers the page draws
    old behaviour (its fields win, presetId kept), and an unknown or retired one is still refused. */
 test("Make needs no style (the job is stamped with its group); an old page's style still wins its fields; unknown or retired is 400 and nothing is saved", async () => {
   const store = memoryDesk();
-  const none = await post(store, "jobs", { song: "touchme", styles: ["movie-dialogue"], n: 2 }, { env: MAC });
+  const none = await post(store, "jobs", { song: "touchme", editStyle:"dialogue",genre:"romance",mood:"heartbreak",styles: ["movie-dialogue"], n: 2 }, { env: MAC });
   assert.equal(none.s, 200, none.text); assert.equal(none.j.job.group, "movie"); assert.equal(none.j.job.groupLabel, "Movie edits"); assert.equal(none.j.job.presetId, undefined);
   const unknown = await post(store, "jobs", { preset: "pnothere0001", song: "touchme", n: 2 });
   assert.equal(unknown.s, 400); assert.match(unknown.j.error, /isn't on HQ any more/);
@@ -141,7 +146,7 @@ test("Make needs no style (the job is stamped with its group); an old page's sty
   assert.equal((await store.list({ prefix: "jobs/" })).blobs.length, before + 1, "only the good one was saved");
 });
 
-test("the worker contract is unchanged: poll, GET status and POST status hand the job over without presetId; decisions rows never carry it", async () => {
+test("the direct worker contract: poll, GET status and POST status hand the job over without presetId; decisions rows never carry it", async () => {
   const store = memoryDesk();
   const { p } = await styleAndPage(store);
   const made = await post(store, "jobs", { preset: p.id, song: "touchme", n: 2 }, { env: MAC });
@@ -153,7 +158,7 @@ test("the worker contract is unchanged: poll, GET status and POST status hand th
   assert.equal(poll.j.job.mood, "heartbreak", "the options the Mac reads are all still there");
   const got = await call("/api/edits/status?job=" + id, { cookie: false, headers: AUTH, store, env: MAC });
   assert.equal(got.s, 200, got.text); assert.ok(!("presetId" in got.j.job), "GET status");
-  const upd = await call("/api/edits/status", { method: "POST", cookie: false, headers: AUTH, store, env: MAC, body: { job: id, state: "rendering", done: 1 } });
+  const upd = await call("/api/edits/status", { method: "POST", cookie: false, headers: AUTH, store, env: MAC, body: { job: id, state: "rendering", done: 1, edits: reviewed(id, "touchme", "movie-dialogue") } });
   assert.equal(upd.s, 200, upd.text); assert.ok(!("presetId" in upd.j.job), "POST status");
   assert.equal((await store.get("jobs/" + id + ".json", { type: "json" })).presetId, p.id, "still stored");
   /* decide puts the job's style on the decision; the month log and the worker's rows never have it */

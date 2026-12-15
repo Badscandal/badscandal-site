@@ -1,3 +1,4 @@
+import {requestCut,editor,DIRECT,statusOf,reviewed} from "./direct-fixture.mjs";
 /* HQ Make: the Retro film look and Luke's Love You rule (7 Dec 2026).
    1. Retro film (renderer style movie-retro, made by the Mac mini): a third Look under Edit style "Dialogue scene", the
       scene in a rounded vintage-TV window, grain and scratches, italic words appearing one by one. 31 s, film footage,
@@ -21,7 +22,7 @@ import { handleEdits } from "../netlify/functions/edits.mjs";
 
 const NOW = Date.parse("2026-12-07T12:00:00Z");
 const SONGS = ["loveyou", "touchme", "medaseubody"];
-const RETRO_OK = { workerStyles: ["dialogue", "retro"] };
+const RETRO_OK = { codex:true, forDirect:true, workerStyles: ["dialogue", "retro"] };
 const RULE = /^Dialogue scenes use Touch Me for Sensual and Heartbreak \(Luke's rule\)\.$/;
 const DIA = { song: "touchme", mood: "heartbreak", genre: "romance", editStyle: "dialogue", n: 4 };
 const v = (b, o) => E.validateJob(b, SONGS, o).job;
@@ -47,13 +48,13 @@ test("validateJob: a Dialogue scene with the Retro film look is a 31 s job with 
   assert.equal(v({ ...b, couple: false }, RETRO_OK).couple, false);
   /* until the Mac's poll lists "retro" */
   no(b, /^Retro film isn't ready on the Mac mini yet\.$/);
-  no(b, /^Retro film isn't ready on the Mac mini yet\.$/, { workerStyles: ["dialogue", "lyric"] });
+  no(b, /^Retro film isn't ready on the Mac mini yet\.$/, { codex:true, forDirect:true, workerStyles: ["dialogue", "lyric"] });
   /* the other looks never wait for it */
   assert.deepEqual(v({ ...DIA, styles: ["movie-dialogue"] }).styles, ["movie-dialogue"]);
   assert.deepEqual(v({ ...DIA, styles: ["movie-glow"] }).styles, ["movie-glow"]);
   assert.deepEqual(v({ ...DIA, styles: ["movie-dialogue", "movie-glow"] }).styles, ["movie-dialogue", "movie-glow"]);
   /* not part of another edit style; an old page can't ask for it */
-  no({ ...DIA, editStyle: "lyric", styles: ["movie-retro"] }, /isn't part of Song only/, { workerStyles: ["lyric", "retro"] });
+  no({ ...DIA, editStyle: "lyric", styles: ["movie-retro"] }, /isn't part of Song only/, { codex:true, forDirect:true, workerStyles: ["lyric", "retro"] });
   no({ song: "touchme", styles: ["movie-retro"], tone: "heartbreak", n: 2 }, /^Retro film needs the new Make page: reload HQ\.$/);
 });
 
@@ -103,7 +104,7 @@ test("page: the Look shows Retro film grey until the Mac's poll says retro; then
   assert.match(on, /<label class="edstyle on"><input class="vh" type="radio" name="look" value="retro" checked><b>Retro film<\/b><small>a rounded vintage-TV window, grain, words one by one<\/small><span class="cs-look" aria-hidden="true"><svg[^]*?<\/svg><\/span><\/label>/);
   const m = P.makeModel(ov, { ...FREE, look: "retro" });
   assert.equal(m.look, "retro"); assert.equal(m.missing, "");
-  assert.equal(m.summary, "10 · Heartbreak · Retro film · Touch Me");
+  assert.equal(m.summary, "1 · Heartbreak · Retro film · Touch Me · Codex");
   const body = clone(P.makeBody(ov, { ...FREE, look: "retro", n: 3 }));
   assert.deepEqual([body.editStyle, body.styles], ["dialogue", ["movie-retro"]]);
   assert.doesNotThrow(() => E.validateJob(body, SONGS, RETRO_OK), "the server takes what the page sends");
@@ -147,10 +148,10 @@ test("validateJob: Love You + Sensual or Heartbreak for a Dialogue scene is refu
   assert.equal(v({ ...LY, song: "touchme", mood: "sensual" }).mood, "sensual");
   assert.equal(v({ ...LY, song: "touchme", mood: "heartbreak" }).mood, "heartbreak");
   /* other edit styles are unchanged */
-  assert.equal(v({ ...LY, mood: "sensual", editStyle: "lyric", styles: ["movie-lyric"] }, { workerStyles: ["lyric"] }).mood, "sensual", "Song only still takes Love You + Sensual");
-  assert.equal(v({ ...LY, mood: "sensual", editStyle: "flow", styles: ["movie-flow"] }, { workerStyles: ["flow"] }).mood, "sensual", "Flow edit still takes Love You + Sensual");
-  assert.equal(v({ ...LY, mood: "sexy", genre: "femalepower", editStyle: "badgirl" }, { workerStyles: ["badgirl"] }).mood, "sexy");
-  no({ ...LY, mood: "heartbreak", editStyle: "lyric", styles: ["movie-lyric"] }, /^Love you is sensual or sexy only, not heartbreak\.$/, { workerStyles: ["lyric"] });
+  assert.equal(v({ ...LY, mood: "sensual", editStyle: "lyric", styles: ["movie-lyric"] }, { codex:true, forDirect:true, workerStyles: ["lyric"] }).mood, "sensual", "Song only still takes Love You + Sensual");
+  assert.equal(v({ ...LY, mood: "sensual", editStyle: "flow", styles: ["movie-flow"] }, { codex:true, forDirect:true, workerStyles: ["flow"] }).mood, "sensual", "Flow edit still takes Love You + Sensual");
+  assert.equal(v({ ...LY, mood: "sexy", genre: "femalepower", editStyle: "badgirl" }, { codex:true, forDirect:true, workerStyles: ["badgirl"] }).mood, "sexy");
+  no({ ...LY, mood: "heartbreak", editStyle: "lyric", styles: ["movie-lyric"] }, /^Love you is sensual or sexy only, not heartbreak\.$/, { codex:true, forDirect:true, workerStyles: ["lyric"] });
 });
 
 test("a Love You dialogue job carries songMoods [sexy] (the Mac takes turns only within it); other jobs carry the song's own", () => {
@@ -203,6 +204,7 @@ async function call(path, { method = "GET", body, cookie = true, headers = {}, s
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, NOW));
   if (cookie && method === "POST") h.origin = ORIGIN;
+  if (method === "POST" && path === "/api/edits/jobs") body=requestCut(body);
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
   const res = await handleEdits(req, { env: envOf, prod: false, store: () => store, auth: () => LOGINS, drive: fakeDrive(), now: () => NOW, fetch: () => { throw new Error("no network"); }, stats: () => memoryDesk() });
   const text = await res.text();
