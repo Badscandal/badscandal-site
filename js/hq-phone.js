@@ -726,7 +726,8 @@
   function render(area) {
     if (!info) return failed?'<div class="op-box"><button type="button" class="op-head" data-op="refresh">Worker reports unavailable · Retry</button></div>':"";
     var rows=info.jobs.filter(function(j){return Object.prototype.hasOwnProperty.call(labels,j.id) &&
-      (area!=="accounts"||["tiktok","instagram","shorts","coordination"].indexOf(j.id)>=0);});
+      (area!=="accounts"||["tiktok","instagram","shorts","coordination"].indexOf(j.id)>=0) &&
+      (area!=="phones"||["tiktok","instagram","shorts","coordination","ideas","capacity","learning"].indexOf(j.id)>=0);});
     var alerts=rows.filter(needs), ok=rows.filter(good).length, paused=rows.filter(function(j){return j.paused;}).length;
     var active=expanded[area]===true, list=only[area]?alerts:rows;
     var title=area==="accounts"?"Account checks":"Mac workers";

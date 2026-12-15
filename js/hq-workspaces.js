@@ -8,6 +8,14 @@
      review it later"). Its code, data and /api/staff/workspace?ws=label stay as they are; only the switch button is not
      drawn and "label" can't be picked. To bring Label back: set LABEL_ON = true (this script adds the button again). */
   var LABEL_ON = false;
+  // Remove data-hq-mode from the page to restore the artist desk and its shortcuts.
+  var focused = document.body.dataset && document.body.dataset.hqMode === "content-farm";
+  function focusTab(saved) {
+    var hash = location.hash;
+    if (hash === "#farm" || hash === "#accounts") return "accounts";
+    if (hash === "#content") return "farm";
+    return saved === "accounts" ? "accounts" : "farm";
+  }
   if (LABEL_ON) {
     var sw = document.getElementById("wsSwitch");
     if (sw && !sw.querySelector('[data-ws="label"]')) {
@@ -37,7 +45,7 @@
      BADSCANDAL · Content · Accounts · Label. Content and Accounts are two halves of the one Farm workspace (current() stays
      "farm", the same /api/staff/workspace?ws=farm answer): Content makes and handles the edits (Review, Post, Make),
      Accounts runs the accounts (the account groups, Phones, the Mac mini). mode() says which half; select() picks a tab. */
-  window.HQWorkspace = { current: function () { return current; }, mode: function () { return sel === "accounts" ? "accounts" : "content"; },
+  window.HQWorkspace = { focused: !!focused, current: function () { return current; }, mode: function () { return sel === "accounts" ? "accounts" : "content"; },
     select: function (name) { if (name !== sel) apply(name); }, need: function () { need(); }, redraw: function () { redraw(); }, data: function () { return last; },
     botsHtml: function () { return current === "farm" ? warning() + (last && last.workspace === "farm" ? farmBotsHtml(last) : "") : ""; },
     botCount: function () { return current === "farm" && last && last.workspace === "farm" && last.auto ? (last.auto.needsYou || []).length : 0; },
@@ -77,6 +85,7 @@
   function go(label) { return '<button class="wsgo" type="submit">' + esc(label) + '</button>'; }
 
   function apply(name) {
+    if (focused && name !== "accounts") name = "farm";
     sel = name === "farm" || name === "accounts" || (LABEL_ON && name === "label") ? name : "badscandal";
     current = sel === "accounts" ? "farm" : sel;
     document.body.classList.toggle("ws-on", current !== "badscandal");
@@ -92,11 +101,15 @@
       var state = Object.assign({}, history.state || {});
       if (current === "badscandal") delete state.hqWorkspaceHash;
       else state.hqWorkspaceHash = location.hash;
-      history.replaceState(state, "");
+      if (focused) {
+        var next = sel === "accounts" ? "#farm" : "#content";
+        state.hqWorkspaceHash = next;
+        history.replaceState(state, "", location.pathname + location.search + next);
+      } else history.replaceState(state, "");
     } catch (e) {}
     /* Social Farm › Edits (js/hq-edits.js, 25 Nov 2026) follows the switch */
     try { document.dispatchEvent(new CustomEvent("hq:ws", { detail: current, mode: sel })); } catch (e) {}
-    if (window.HQShell) window.HQShell.show((location.hash || "#today").replace(/^#/, "").split("/")[0] || "today");
+    if (window.HQShell) window.HQShell.show(focused ? "today" : (location.hash || "#today").replace(/^#/, "").split("/")[0] || "today");
     if (current === "badscandal") { if ($("wsBody")) $("wsBody").innerHTML = ""; drawnFor = ""; last = null; return; }
     need();
   }
@@ -320,6 +333,12 @@
 
   [].forEach.call(document.querySelectorAll("#wsSwitch [data-ws]"), function (b) {
     b.tabIndex = b.getAttribute("data-ws") === sel ? 0 : -1;
+    if (focused && b.getAttribute("data-ws") === "badscandal") {
+      b.hidden = true;
+      b.tabIndex = -1;
+      return;
+    }
+    if (focused && b.getAttribute("data-ws") === "accounts") b.textContent = "Farm";
     b.addEventListener("click", function () { apply(b.getAttribute("data-ws")); });
     b.addEventListener("keydown", function (ev) {
       if (ev.altKey || ev.metaKey || ev.ctrlKey || ev.isComposing || ev.defaultPrevented) return;
@@ -370,9 +389,15 @@
   try { saved = localStorage.getItem(KEY) || "badscandal"; } catch (e) {}
   /* 8 Dec 2026: "farm" (saved before the rename) opens Content, which kept its key */
   /* 8 Dec 2026: a saved "label" opens BADSCANDAL while Label is hidden (and the saved choice is put right) */
-  if (saved === "label" && !LABEL_ON) { try { localStorage.setItem(KEY, "badscandal"); } catch (e) {} }
+  if (focused) {
+    var mark = document.querySelector(".hdr .mark");
+    if (mark) { mark.setAttribute("href","#content"); mark.setAttribute("aria-label","HQ Content"); }
+    if ($("farmNav")) $("farmNav").setAttribute("aria-label","Content and Farm");
+    apply(focusTab(saved));
+  } else if (saved === "label" && !LABEL_ON) { try { localStorage.setItem(KEY, "badscandal"); } catch (e) {} }
   else if (!(window.HQShell && window.HQShell.linked) && (saved === "farm" || saved === "accounts" || saved === "label")) apply(saved);
   if (window.addEventListener) window.addEventListener("hashchange", function () {
+    if (focused) { apply(focusTab(sel)); return; }
     if (current !== "badscandal" && window.HQShell && window.HQShell.tabFromHash && window.HQShell.tabFromHash()) apply("badscandal");
   });
   /* every script has run (this one runs before js/hq-edits.js): now the workspace on screen, if any, is read */

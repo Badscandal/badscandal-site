@@ -1,5 +1,11 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 15 Dec 2026 · Content and Farm
+
+The workspace switch now shows Content and Farm. Review, Library and Make are in Content. Farm contains Home, Accounts, Calendar and Phones. Open Phones for Mac worker checks. Search lists the active sections. Old dashboard links reopen the current working area. The data, scheduled jobs and permissions are unchanged. Remove the body attribute `data-hq-mode="content-farm"` in `hq.html` to restore the artist workspace. Existing shortcuts and the previous dashboard code remain available for that release.
+
+Content → Make → Anime Edits adds Keepsake alongside Sparks. The 29-shot rhythm uses timed lyrics, four memory panels and a warm change on the first kick. Both landscape styles turn clockwise in a phone video. Each requires its own Mac capability. A saved choice stays unavailable until a compatible worker checks in. Use sample data to test creating, claiming and reviewing an edit. No submission is needed on the live site.
+
 ## 15 Dec 2026 · Studio connection and Sparks
 
 A new Studio destination needs a recent check by the Mac and separate owner confirmation in Accounts within ten minutes. Open bookings, missing permissions or a mismatch keep the connection on hold. Deploying leaves existing routes, bookings and media untouched. Verify the signed-out access checks and the empty, expired and confirmed states with sample data. Confirm production availability from the published build before any handover.

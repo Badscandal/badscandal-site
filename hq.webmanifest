@@ -1,7 +1,7 @@
 {
   "name": "BADSCANDAL HQ",
   "short_name": "BADSCANDAL HQ",
-  "description": "Songs, ads, pages, growth, fans, releases, money and the team in one place.",
+  "description": "Make and review edits, schedule posts and manage accounts and phones.",
   "start_url": "/hq#today",
   "scope": "/hq",
   "display": "standalone",

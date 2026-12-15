@@ -10,6 +10,11 @@
   var $ = function (id) { return document.getElementById(id); };
   var box = $("cmdBox"), input = $("cmdInput"), list = $("cmdList"), scrim = $("cmdScrim"), btn = $("cmdBtn");
   if (!HQ || !L || !box || !input || !list) return;
+  var focused = window.HQWorkspace && window.HQWorkspace.focused;
+  if (focused) {
+    input.placeholder = "Find a section…";
+    if (btn) { btn.title = "Find a section"; btn.setAttribute("aria-label","Search Content and Farm"); }
+  }
   input.setAttribute("aria-label", "Search HQ");
   var esc = HQ.esc, items = [], shown = [], active = 0, back = null;
   var ICON = { tab: "#", action: "→", message: "!", song: "♪", release: "◷", bot: "@" };
@@ -20,10 +25,10 @@
     ["farm", "review", "Review", "content videos queue"],
     ["farm", "make", "Make", "content create edit studio"],
     ["farm", "post", "Library", "content ready uploads"],
-    ["accounts", "home", "Accounts home", "accounts overview"],
+    ["accounts", "home", focused ? "Farm home" : "Accounts home", "farm accounts overview"],
     ["accounts", "farm", "Accounts", "social profiles"],
     ["accounts", "sched", "Calendar", "schedule scheduled posts"],
-    ["accounts", "phones", "Phones", "devices"]
+    ["accounts", "phones", "Phones", focused ? "devices workers mac farm" : "devices"]
   ];
   function usable(el) { return el && !el.hidden && !el.disabled && el.getAttribute("aria-disabled") !== "true"; }
   function workspace(ws) { return document.querySelector('#wsSwitch [data-ws="' + ws + '"]'); }
@@ -31,7 +36,7 @@
   function navigation() {
     if (!$("wsSwitch") || $("wsSwitch").hidden || !$("farmNav")) return [];
     return destinations.filter(function (d) { return usable(workspace(d[0])) && usable(area(d[1])); }).map(function (d) {
-      return { kind: "tab", label: d[2], hint: d[0] === "farm" ? "Content" : "Accounts", words: d[3], ws: d[0], area: d[1] };
+      return { kind: "tab", label: d[2], hint: d[0] === "farm" ? "Content" : focused ? "Farm" : "Accounts", words: d[3], ws: d[0], area: d[1] };
     });
   }
   function highlight(i, scroll) {
@@ -50,7 +55,7 @@
     list.innerHTML = shown.length ? shown.map(function (x, i) {
       return '<li id="cmd-o' + i + '" role="option" data-i="' + i + '" class="cmd-o k-' + esc(x.kind) + '" aria-selected="' + (i === active) + '"><span class="cmd-k" aria-hidden="true">' + esc(ICON[x.kind] || "·") +
         '</span><span class="cmd-l">' + esc(x.label) + '</span><span class="cmd-h">' + esc(x.hint || "") + "</span></li>";
-    }).join("") : '<li class="cmd-none" role="option" aria-disabled="true">Nothing found. Try a song, a bot or a tab.</li>';
+    }).join("") : '<li class="cmd-none" role="option" aria-disabled="true">Nothing found. Try ' + (focused ? 'Make, Calendar or Phones.' : 'a song, a bot or a tab.') + '</li>';
     highlight(active, true);
   }
   var exit = $("cmdClose");
@@ -68,7 +73,7 @@
     if ($("shell") && $("shell").hidden) return; /* only once logged in */
     if (document.querySelector('[role="dialog"]:not([hidden]):not(#cmdBox)')) return;
     back = document.activeElement;
-    items = L.cmdIndex({ board: window.HQStaff ? window.HQStaff.board() : null, songs: HQ.songIndex ? HQ.songIndex() : [] });
+    items = focused ? [] : L.cmdIndex({ board: window.HQStaff ? window.HQStaff.board() : null, songs: HQ.songIndex ? HQ.songIndex() : [] });
     items = items.concat(navigation());
     input.value = ""; active = 0;
     box.hidden = false; if (scrim) scrim.hidden = false;
