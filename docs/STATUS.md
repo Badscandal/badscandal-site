@@ -4,6 +4,10 @@
 
 The owner’s Make screen has a read-only player for Sparks and Keepsake. Both originals support seeking and full-screen playback. Opening Make requests no video bytes. The sample, deploy previews and other logins have no access. Verify production streaming after approval.
 
+## 15 Dec 2026 · Her photos preview arrows
+
+Content → Make → Female power (English) → Her photos & videos → Caption position: the previous and next arrows on the preview now change the picture. They had never worked: the click listener did not list them. Preview is now a button: it opens Full screen on that picture with the TikTok, Instagram or no buttons over it and the caption at the chosen height, font and colour. The play mark is gone from the preview: HQ holds only the first frame of a video, so a video opens as a still. No data, jobs or worker changes.
+
 ## 15 Dec 2026 · Content and Farm
 
 The workspace switch now shows Content and Farm. Review, Library and Make are in Content. Farm contains Home, Accounts, Calendar and Phones. Open Phones for Mac worker checks. Search lists the active sections. Old dashboard links reopen the current working area. The data, scheduled jobs and permissions are unchanged. Remove the body attribute `data-hq-mode="content-farm"` in `hq.html` to restore the artist workspace. Existing shortcuts and the previous dashboard code remain available for that release.

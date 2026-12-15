@@ -339,7 +339,7 @@ test("page: One (a filmstrip of that kind, ▶ on videos), Rotate between (ticks
   assert.equal((html.match(/class="mkthumb[ "]/g) || []).length, 2, "only the videos");
   assert.match(html, /<label class="mkthumb on view"><input class="vh" type="radio" name="hjone" value="hj-clip-one" checked>/);
   assert.match(html, /<span class="hjplay" aria-hidden="true">▶<\/span>/);
-  assert.match(html, /hjplaybig/);
+  assert.doesNotMatch(html, /hjplaybig/, "15 Dec 2026: the big preview says Video · first frame instead of a play mark");
   P.choose(ov, mk, "hjone", "hj-clip-two");
   P.choose(ov, mk, "hjy", "40");
   P.choose(ov, mk, "hjfont", "typewriter");
@@ -452,4 +452,53 @@ test("banks: a page or preset saved with the old \"journal\" family (live a few 
   assert.equal(B.handlesStyle({ styles: ["journal"] }, "stock"), true);
   const made = await B.savePage(store, NOW, { styles: ["journal"], name: "Made-up New Page" });
   assert.deepEqual([made.family, made.styles], ["stock", ["stock"]]);
+});
+
+/* 15 Dec 2026 (Luke: "theres buttons on the photo to go to the next ... none of which work"): the page's click listener
+   finds its button with one closest() list, and [data-hjv] was never in it, so a tap on ‹ › was dropped. */
+test("page: a tap on the preview's ‹ › reaches the listener and shows the next picture; a video's mark is words, not a play button", () => {
+  const JS = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const clicks = [];
+  const doc = { getElementById: () => null, addEventListener(type, fn) { if (type === "click") clicks.push(fn); }, querySelector: () => null, querySelectorAll: () => [], hidden: false, hasFocus: () => true };
+  const win = { addEventListener() {}, matchMedia: () => ({ matches: false }) };
+  win.HQ = { sample: false, postJSON: () => Promise.resolve({ s: 200, j: { ok: true } }) };
+  const ctx = { window: win, document: doc, localStorage: { getItem: () => null, setItem() {} }, fetch: () => new Promise(() => {}),
+    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, Date, JSON, Math, String, Number, Object, Array, Promise, parseInt, isNaN };
+  win.document = doc; win.fetch = ctx.fetch;
+  vm.createContext(ctx);
+  vm.runInContext(JS, ctx);
+  const P = win.HQEdits, st = P.state();
+  st.overview = OV(); st.mk = { group: "stock", fpSrc: "her", n: 2 };
+  assert.equal(P.hjModel(st.overview, st.mk).view, "hj-pic-one");
+  /* the arrow as the browser hands it over: the tap lands on the ‹ › glyph inside the button */
+  const attrs = { "data-hjv": "1" };
+  const button = {
+    hasAttribute: (a) => a in attrs, getAttribute: (a) => (a in attrs ? attrs[a] : null),
+    closest(sel) { return sel.charAt(0) === "#" || sel.charAt(0) === "." ? {} : sel.split(",").some((s) => s.trim() === "[data-hjv]") ? button : null; },
+  };
+  const glyph = { hasAttribute: () => false, getAttribute: () => null, closest: (sel) => button.closest(sel) };
+  for (const fn of clicks) fn({ target: glyph, preventDefault() {}, stopPropagation() {} });
+  assert.equal(P.hjModel(st.overview, st.mk).view, "hj-pic-two", "Next picture shows the next one");
+
+  /* nothing on the preview looks like a button unless it is one */
+  const mk = { group: "stock", fpSrc: "her", n: 2 };
+  P.choose(st.overview, mk, "hjkind", "video"); P.choose(st.overview, mk, "hjpick", "one");
+  const html = P.makeHtml(st.overview, mk), pv = html.slice(html.indexOf('data-hjpv="1"'), html.indexOf('class="mkpvcap"'));
+  assert.doesNotMatch(pv, /▶/, "no play mark on the big preview: HQ has only the video's first frame");
+  assert.match(pv, /<button type="button" class="hjtag" data-hjfull="1" aria-label="Preview full screen with the TikTok or Instagram buttons over it">.*Preview · first frame<\/button>/);
+  const photo = P.makeHtml(st.overview, { group: "stock", fpSrc: "her", n: 2 });
+  assert.match(photo, /data-hjfull="1"[^>]*>.*<\/svg>Preview<\/button>/);
+
+  /* Preview is a button: it opens Full screen (TikTok | Instagram | None) on the picture, the caption where the slider put it */
+  const pk = { group: "stock", fpSrc: "her", n: 2 };
+  P.choose(st.overview, pk, "hjy", "40"); P.choose(st.overview, pk, "hjfont", "typewriter"); P.choose(st.overview, pk, "hjcolor", "yellow");
+  const item = P.hjReelItem(st.overview, pk);
+  assert.equal(item.id, "make-hj-pic-one"); assert.equal(item.line, "Made-up beach"); assert.equal(item.url, "");
+  assert.deepEqual({ ...item.still, line: "" }, { src: GREY, line: "", y: 40, font: "typewriter", color: "yellow" });
+  assert.ok(item.still.line && item.caption === item.still.line);
+  assert.match(P.reelStillHtml(item.still), /^<div class="hjpv hjstill hjf-typewriter hjc-yellow"><img src="data:image\/jpeg;base64,[^"]+" alt=""><p class="hjline" style="top:40%"><span>[^<]+<\/span><\/p><\/div>$/);
+  assert.equal(P.hjReelItem(OV([]), { group: "stock", fpSrc: "her", n: 2 }), null, "no picture: nothing to open");
+  assert.match(JS, /if \(t\.hasAttribute\("data-hjfull"\)\) \{ hjFull\(t\); return; \}/);
+  assert.match(JS, /\[data-hjv\],\[data-hjfull\]/);
+  assert.match(JS, /var it = R\.items\[R\.i\], v = it\.still \? reelStillV\(\) : reelVideo\(it\);/);
 });
