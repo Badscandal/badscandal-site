@@ -744,6 +744,22 @@ test("Reference-based Anime Edits are selectable only on a capable Mac and survi
  const old={ae:true,codex:true,styles:["anime"],library:{anime:{films:1,freeTonight:1}}};
  const current={...old,styles:["anime","animelearned"]};
  Object.assign(ov.worker,old);
+ const partial = P.makeHtml(ov,{group:"anime"});
+ assert.equal((partial.match(/data-mkwhy="treatment:/g)||[]).length,4);
+ assert.equal((partial.match(/name="treatment"/g)||[]).length,2);
+ const remembered={group:"anime",model:"codex",n:1,song:"touchme",treatment:"reel"};
+ const restored=P.fromLast(ov,remembered);
+ assert.equal(restored.treatment,"reel");
+ assert.match(P.makeModel(ov,restored).missing,/available rhythm/);
+ assert.equal(P.makeBody(ov,restored),null);
+ assert.match(P.makeHtml(ov,restored),/Reel is unavailable/);
+ Object.assign(ov.worker,{online:false});
+ const offline=P.makeHtml(ov,{});
+ assert.match(offline,/Reel · Rush · Lyric reel · Lyric rush · Impact · Pose loop/);
+ assert.doesNotMatch(offline,/data-mkgo="anime"/);
+ Object.assign(ov.worker,{online:true},current);
+ assert.equal(P.makeBody(ov,restored).treatment,"reel");
+ Object.assign(ov.worker,old);
  assert.doesNotMatch(P.makeHtml(ov,{group:"anime"}),/value="lyric-reel"/);
  for(const song of ["touchme","loveyou"])for(const [treatment,name,count] of [["reel","Reel",15],["rush","Rush",24],["lyric-reel","Lyric reel",14],["lyric-rush","Lyric rush",22]]){
    Object.assign(ov.worker,current);

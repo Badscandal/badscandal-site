@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 15 Dec 2026 · Confirm immediate posts and check destinations
+
+The Library and waiting bookings now share a confirmation for immediate posting. Calendar changes show the actual phone accounts and linked channels. The next check is to compare normal phone receipts with approved plans, including any interrupted confirmations. All six Anime rhythms stay discoverable even when the editor is unavailable.
+
 ## 15 Dec 2026 · Simpler navigation, review and publishing tools
 
 Delivered a single search across workspaces, focused Home decisions, clearer worker and account checks, simpler Content navigation, upload recovery and calendar placement by drag or Move. Keep watching upload recovery and the first verified handovers. Changes to live publishing permissions are separate.

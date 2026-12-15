@@ -1,5 +1,11 @@
 # HQ status (update on every deploy)
 
+## 15 Dec 2026 · Confirm immediate posts and check destinations
+
+Immediate posts require a fresh review of destinations, timing and video. A delayed schedule report cannot reopen a finished upload. Calendar previews show the current handles, warn if a destination changed and refresh the proposed replacement date.
+
+All six Anime rhythms stay visible. Unavailable choices explain what is needed and the selection cannot fall back to another rhythm silently.
+
 ## 15 Dec 2026 · Simpler navigation, review and publishing tools
 
 Home groups decisions and protects unfinished replies. Search reaches every workspace. Pages, profiles and sources offer a local retry. Songs keeps entered details during a refresh. The worker panel distinguishes current checks from older reports. Phone cards show what evidence is missing.

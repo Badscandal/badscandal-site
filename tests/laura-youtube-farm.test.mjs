@@ -97,7 +97,7 @@ test("1. never more than 3 a day on YouTube: the fourth ready edit says tomorrow
 test("1. the farm never posts more than 3 a day on TikTok or Instagram either: the settings cap at 3 and the page offers 0 to 3", () => {
   assert.equal(F.DAY_MAX, 3);
   const src = read("netlify/lib/farm.mjs");
-  assert.match(src, /no account ever posts more than " \+ DAY_MAX \+ " a day/, "Post now refuses a fourth");
+  assert.match(src, /if \(n >= DAY_MAX\) fail\(/, "Post now refuses a fourth");
   assert.match(src, /return Math\.min\(DAY_MAX, p\.maxPerDay,/);
   const js = read("js/hq-edits.js");
   /* 11 Dec 2026 (one "N posts every X days" control; intended change): the page offers 1 to 3 posts (it was the per-day selects 0 to 3) */

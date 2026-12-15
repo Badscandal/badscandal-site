@@ -109,12 +109,18 @@ test("a card's chosen day and cover frame survive a redraw, and are dropped once
   /* "Now" and "Choose another date…" are kept the same way */
   p.fire("change", wrap("fmao-day", "now"));
   assert.match(p.E.autoBtn(it, [TT]), /<option value="now" selected>/);
+  for (const ids of [[TT], [IG], [IG, TT]]) {
+    const card = p.E.autoBtn(it, ids);
+    assert.match(card, /data-fmauto="edit-a"[^>]*>Post now<\/button>/);
+    if (ids.length === 1) assert.doesNotMatch(card, /TikTok first, then Instagram/);
+  }
   /* back to Next free time on purpose is kept too, even with a day carried over from the calendar */
   p.st.ccDay = "2026-12-20"; p.fire("change", wrap("fmao-day", ""));
   assert.doesNotMatch(p.E.autoBtn(it, [TT]), / selected>/);
   assert.match(p.E.autoBtn({ id: "edit-b", group: "movie" }, [TT]), /<option value="2026-12-20" selected>/, "a card not touched still follows the calendar's day");
   /* a day that has passed is not offered as chosen */
   p.st.ccDay = ""; p.st.autoPick["edit-a"] = { day: "2026-12-01" };
+  assert.match(p.E.autoBtn(it, [TT]), /<select class="fmao-day"><option value="expired">Choose a new date/);
   assert.doesNotMatch(p.E.autoBtn(it, [TT]), / selected>/);
   /* scheduled through the sheet: the choice is dropped */
   p.st.autoPick["edit-a"] = { day, cover: "2.5" };

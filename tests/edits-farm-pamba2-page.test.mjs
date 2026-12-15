@@ -162,7 +162,7 @@ test("Autopost options, the daily summary, all videos with a range and the outli
   const ab = H.autoBtn({ id: "edit-a" }, ["tiktok:example_page", "instagram:example_page"]);
   assert.match(H.autoBtn({ id: "edit-a" }, ["tiktok:example_page"]), /data-fmauto="edit-a" data-label="Schedule">Schedule</);
   assert.match(H.autoBtn({ id: "edit-a" }, []), /data-fmauto="edit-a" data-label="Tick an account" disabled>Tick an account</);
-  assert.match(ab, /<option value="now">Now: TikTok in 2 minutes, then Instagram<\/option>/);
+  assert.match(ab, /<option value="now">Now · review before posting<\/option>/);
   assert.match(ab, /class="fmao-day"[\s\S]*Next free time/); /* 8 Dec 2026 (Accounts v2): intended words; the button reads Schedule */
   assert.match(ab, /class="edok edwide" data-fmauto="edit-a" data-label="Schedule to 2 accounts">Schedule to 2 accounts</);
   assert.match(ab, /class="fmao-cover"/); assert.doesNotMatch(ab, /class="fmao-comment"/); assert.match(ab,/Automatic comments are disabled/);
