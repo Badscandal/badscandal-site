@@ -18,6 +18,12 @@
   var $ = function (id) { return document.getElementById(id); };
   var sample = /[?&]sample=1/.test(location.search);
   var sheet = null, ov = null, started = false;
+  /* A late success, error or retry must never reopen a signed-out shell. */
+  var visit = 0, keepalive = null, sheetRead = 0, ownerRead = 0;
+  function inVisit(fn) {
+    var at = visit;
+    return function (value) { if (visit === at) return fn(value); };
+  }
 
   /* ---------- helpers (shared with hq-pages.js through window.HQ) ---------- */
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -66,10 +72,11 @@
     }
   }
   function getJSON(url, tried) {
+    var at = visit;
     return fetch(url, { credentials: "same-origin", cache: "no-store" })
       .then(function (r) {
         /* one 401 is retried once (18 Nov 2026): a phone sometimes drops the cookie on a single call */
-        if (r.status === 401 && !tried) return new Promise(function (ok) { setTimeout(ok, 600); }).then(function () { return getJSON(url, 1); });
+        if (r.status === 401 && !tried) return new Promise(function (ok) { setTimeout(ok, 600); }).then(function () { return at === visit ? getJSON(url, 1) : { s: 401, u: url }; });
         return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j, u: url }; });
       });
   }
@@ -189,7 +196,17 @@
     $("npShow").textContent = on ? "Hide the passwords" : "Show the passwords";
   }
   function showLogin(msg) {
+    visit++;
+    clearInterval(keepalive); keepalive = null;
     $("shell").hidden = true;
+    ovAsk = {}; rmem = {}; ovShown = ""; net = {};
+    dataOkAt = sheetNetAt = ovNetAt = 0;
+    sheet = ov = ig = null; lastSummary = "";
+    igBusy = capBusy = capAsk = false; igMsg = capNote = capErr = "";
+    $("igBox").innerHTML = "";
+    closePeople(); closeRelease();
+    ppl = newPeople(); $("peopleBody").innerHTML = "";
+    if (me) setMe(null);
     $("login").hidden = false; $("boot").hidden = true;
     showPwStep(false);
     $("err").textContent = msg || signoutLine();
@@ -197,7 +214,7 @@
     started = false;
     if (window.HQPages) window.HQPages.stop();
     askLoginMode();
-    setTimeout(function () { (loginMode.emailOnly && !$("em").value ? $("em") : $("pw")).focus(); }, 50);
+    setTimeout(function () { if ($("login").hidden) return; (loginMode.emailOnly && !$("em").value ? $("em") : $("pw")).focus(); }, 50);
     /* the HQ apps (js/hq-app.js, 12 Nov 2026): the login form is showing */
     try { document.dispatchEvent(new CustomEvent("hq:login")); } catch (e) {}
   }
@@ -289,7 +306,8 @@
   /* 6 Dec 2026 (review: messages showed where Luke couldn't see them, at the very top or bottom of a long sheet):
      ppl.at says which box the last action came from ("owner", "change", "add", "out", "row:<id>"; "" = the top), its
      answer (how, link, err, ok) is drawn inside that box, and ppl.scroll brings it into view once after the draw. */
-  var me = null, ppl = { list: null, err: "", ok: "", link: null, busy: "", arm: "", how: "", emailOnly: false, signedOutAt: "", canChange: false, armOut: false, armClear: "", change: false, at: "", scroll: false }, peopleFrom = null;
+  function newPeople() { return { list: null, err: "", ok: "", link: null, busy: "", arm: "", how: "", emailOnly: false, signedOutAt: "", canChange: false, armOut: false, armClear: "", change: false, at: "", scroll: false }; }
+  var me = null, ppl = newPeople(), peopleFrom = null, peopleRead = 0;
   function setMe(m) {
     me = m && m.name ? m : null;
     if (window.HQ) window.HQ.me = me;
@@ -299,7 +317,10 @@
     try { document.dispatchEvent(new CustomEvent("hq:me", { detail: me })); } catch (e) {}
   }
   function loadMe() {
-    return getJSON("/api/admin/session").then(function (r) { if (r && r.s === 200 && r.j && r.j.me) setMe(r.j.me); }, function () {});
+    var read = ++ownerRead;
+    return getJSON("/api/admin/session").then(inVisit(function (r) {
+      if (read === ownerRead && r && r.s === 200 && r.j && r.j.me) setMe(r.j.me);
+    }), function () {});
   }
   var PQ = sample ? "?sample=1" : "";
   function peopleWhen(ms) {
@@ -402,18 +423,20 @@
   /* a check on this device failed: say it in that box and put the cursor back without scrolling it away */
   function ppSay(at, err, field) { ppl.at = at; ppl.err = err; ppl.ok = ""; ppl.how = ""; ppl.link = null; ppl.scroll = true; drawPeople(); if (field) focusQuiet(field); }
   function loadPeople() {
+    var read = ++peopleRead;
     return getJSON("/api/admin/people" + PQ).then(function (r) {
+      if (read !== peopleRead || $("peopleSheet").hidden) return;
       if (r.s === 200 && r.j && Array.isArray(r.j.people)) {
         ppl.list = r.j.people; ppl.emailOnly = !!r.j.emailOnly; ppl.signedOutAt = r.j.signedOutAt || ""; ppl.canChange = !!r.j.canChange;
         if (r.j.me) setMe(r.j.me);
       }
       else { ppl.list = ppl.list || []; ppl.at = ""; ppl.err = (r.j && r.j.error) || "Couldn't read People (" + r.s + ")."; ppl.scroll = true; }
       drawPeople();
-    }, function () { ppl.list = ppl.list || []; ppl.at = ""; ppl.err = "No connection. Try again."; ppl.scroll = true; drawPeople(); });
+    }, function () { if (read !== peopleRead || $("peopleSheet").hidden) return; ppl.list = ppl.list || []; ppl.at = ""; ppl.err = "No connection. Try again."; ppl.scroll = true; drawPeople(); });
   }
   function openPeople() {
     peopleFrom = document.activeElement;
-    var hs = $("healthSheet"); if (hs && !hs.hidden) { hs.hidden = true; $("healthBtn").setAttribute("aria-expanded", "false"); }
+    var hs = $("healthSheet"); if (hs && !hs.hidden) { peopleFrom = $("healthBtn"); hs.hidden = true; $("healthBtn").setAttribute("aria-expanded", "false"); }
     ppl.err = ""; ppl.ok = ""; ppl.arm = ""; ppl.armClear = ""; ppl.armOut = false; ppl.how = ""; ppl.change = false; ppl.at = ""; ppl.link = null;
     $("peopleSheet").hidden = false; $("scrim").hidden = false;
     drawPeople(); loadPeople();
@@ -421,19 +444,23 @@
   }
   function closePeople() {
     if ($("peopleSheet").hidden) return;
+    peopleRead++;
     $("peopleSheet").hidden = true; $("scrim").hidden = true;
     ppl.link = null; ppl.how = "";
     if (peopleFrom && peopleFrom.focus) peopleFrom.focus();
   }
   function peopleSend(path, body, busy, at, done) {
     ppl.busy = busy; ppl.at = at; ppl.err = ""; ppl.ok = ""; ppl.how = ""; ppl.link = null; drawPeople();
+    var stateAtSend = ppl;
+    peopleRead++;
     return postJSON("/api/admin/" + path + PQ, body).then(function (r) {
+      if (stateAtSend !== ppl) return;
       ppl.busy = ""; ppl.scroll = true;
       if (r.j && r.j.sample) { ppl.err = "Sample: nothing is saved."; drawPeople(); return; }
       if (r.s !== 200 || !r.j || !r.j.ok) { ppl.err = (r.j && r.j.error) || "Couldn't save that (" + r.s + "). Nothing changed."; drawPeople(); return; }
       if (done(r.j) === false) return;
       loadPeople();
-    }, function () { ppl.busy = ""; ppl.scroll = true; ppl.err = "No connection. Nothing changed."; drawPeople(); });
+    }, function () { if (stateAtSend !== ppl) return; ppl.busy = ""; ppl.scroll = true; ppl.err = "No connection. Nothing changed."; drawPeople(); });
   }
   /* who is logged in is asked for when the Sources panel opens (and comes with the login and the 2-minute session
      touch), never on opening HQ: the first answers stay the four the tabs read (tests/hq-speed-page.test.mjs) */
@@ -546,9 +573,15 @@
     timer = setInterval(function () { if (!document.hidden) refresh(); }, EVERY);
     /* while the page is open, touch the login cookie so a phone does not drop it mid-task.
        Still the same HttpOnly cookie: nothing readable is stored here. */
-    setInterval(function () {
+    clearInterval(keepalive);
+    keepalive = setInterval(function () {
       if (document.hidden || $("shell").hidden) return;
-      getJSON("/api/admin/session").then(function (r) { if (r && r.s === 401) authFail(r); else if (r && r.s === 200 && r.j && r.j.me) setMe(r.j.me); }, function () {});
+      var read = ++ownerRead;
+      getJSON("/api/admin/session").then(inVisit(function (r) {
+        if (read !== ownerRead) return;
+        if (r && r.s === 401) authFail(r);
+        else if (r && r.s === 200 && r.j && r.j.me) setMe(r.j.me);
+      }), function () {});
     }, 2 * 60 * 1000);
   }
   /* 26 Nov 2026 (Luke: "it loads kinda slowly when you go to the needs you page"): on opening, this device's last
@@ -605,6 +638,8 @@
   }
   function reloadIfNew() {
     if (!newVersion || typing()) return false;
+    var desk = window.HQStaff;
+    if (desk && desk.pendingEdits && desk.pendingEdits()) return false;
     try { location.reload(); } catch (e) {}
     return true;
   }
@@ -627,7 +662,7 @@
   document.addEventListener("hq:refreshed", function () { checkVersion(null); });
   function refresh() {
     denied = {};
-    var startedAt = lastRefresh = Date.now();
+    var at = visit, startedAt = lastRefresh = Date.now();
     /* 28 Nov 2026 (motion): the thin line at the top runs while the answers are on their way: the button, the
        5-minute refresh, Retry and coming back to the page all pass through here, and all end in after() */
     var M = window.HQMotion;
@@ -635,6 +670,7 @@
     /* the board may be the only answer that came back: Today still says what it knows */
     var after = function () {
       if (M && M.busy) M.busy(false);
+      if (at !== visit) return;
       drawDataHealth(); if (sheet || ov) drawSince(); else drawBriefing();
       /* the HQ apps (js/hq-app.js, 12 Nov 2026): the answers are in. loggedIn = HQ's own data answered
          with a good login during THIS refresh and the login form isn't showing; startedAt lets the page
@@ -655,7 +691,7 @@
        the red number, the app's badge); Instagram and the page numbers, which only the covered tabs read, go
        once those two are back, so they are not beside what the workspace itself is asking for */
     if (view === "workspace") {
-      var rest = function () { return Promise.all([loadInstagram(), loadOverview()]); };
+      var rest = inVisit(function () { return Promise.all([loadInstagram(), loadOverview()]); });
       return Promise.all(asks).then(rest, rest).then(after, after).then(warmLater);
     }
     asks.push(loadInstagram(), loadOverview());
@@ -690,9 +726,10 @@
     if (!started || $("shell").hidden || (c && c.saveData) || viewNow() === "workspace") return;
     if (prefetchAt && Date.now() - prefetchAt < AHEAD_EVERY) return;
     prefetchAt = Date.now();
+    var at = visit;
     var list = PRESETS.filter(function (r) { return r !== state.range; }), i = 0;
     var step = function () {
-      if (!started || $("shell").hidden) return;
+      if (at !== visit || !started || $("shell").hidden) return;
       if (i >= list.length) { if (window.HQPages && window.HQPages.ahead) window.HQPages.ahead(list); return; }
       var q = rangeQuery(list[i++]).toString(), k = rangeKept("ov", q);
       if (k && Date.now() - k.at < AHEAD_FRESH) return step();
@@ -778,8 +815,9 @@
     try { console.error("HQ: drawing " + part + " failed", e); } catch (x) {}
   }
   function loadSheet() {
-    var answered = false;
+    var at = visit, read = ++sheetRead, answered = false;
     return getJSON("/api/hq/data" + (sample ? "?sample=1" : "")).then(function (res) {
+      if (at !== visit || read !== sheetRead) return;
       answered = true;
       if (authFail(res)) return;
       if (res.s === 200) dataOkAt = Date.now();
@@ -802,6 +840,7 @@
       drawSheet();
       landed();
     }).catch(function (e) {
+      if (at !== visit || read !== sheetRead) return;
       if (answered) { drewBadly("the sheet", e); return; }
       /* no answer at all (offline, or the request died): ALWAYS show the shell, with the last good
          numbers if this device has them, else the "Offline · no numbers saved" line. Never black. */
@@ -829,11 +868,13 @@
   var ovAsk = {}, ovShown = "";
   function askOverview(q) {
     if (ovAsk[q]) return ovAsk[q];
-    return (ovAsk[q] = getJSON("/api/admin/overview?" + q).then(function (res) {
-      delete ovAsk[q];
+    var batch = ovAsk;
+    return (batch[q] = getJSON("/api/admin/overview?" + q).then(function (res) {
+      delete batch[q];
+      if (batch !== ovAsk) return res;
       if (res.s === 200 && res.j) rangeKeep("ov", q, res.j);
       return res;
-    }, function (e) { delete ovAsk[q]; throw e; }));
+    }, function (e) { delete batch[q]; throw e; }));
   }
   /* the picked range's last answer, drawn at once (a switch). Home is drawn from it too, quietly. */
   function showKeptOverview() {
@@ -849,8 +890,9 @@
     /* the range may change while this is on its way (two quick picks, or the 5-minute refresh): an
        answer for an older range is dropped, the newer request draws */
     var stale = function () { return q !== rangeQuery().toString(); };
-    var answered = false;
+    var at = visit, answered = false;
     return askOverview(q).then(function (res) {
+      if (at !== visit) return;
       answered = true;
       if (authFail(res)) return;
       if (res.s === 200) dataOkAt = Date.now();
@@ -872,6 +914,7 @@
       if (same) drawDataHealth(); else drawOverview();
       landed();
     }).catch(function (e) {
+      if (at !== visit) return;
       showShell();
       if (answered) { drewBadly("the page numbers", e); return; }
       if (stale()) return;
@@ -1238,11 +1281,13 @@
     if (act === "cancel") { capAsk = false; drawCapCall(); return; }
     if (sample || capBusy) return;
     capBusy = true; drawCapCall();
+    var at = visit;
     postJSON("/api/staff/capover", act === "off" ? { off: true } : { note: capNote }).then(function (res) {
+      if (at !== visit) return;
       capBusy = false;
       if (res && res.s === 200 && res.j && res.j.ok) { capAsk = false; capNote = ""; refresh(); return; }
       capErr = (res && res.j && res.j.error) || "Couldn't save that."; drawCapCall();
-    }, function () { capBusy = false; capErr = "No connection. Nothing was saved."; drawCapCall(); });
+    }, function () { if (at !== visit) return; capBusy = false; capErr = "No connection. Nothing was saved."; drawCapCall(); });
   });
 
   /* ---------- the Instagram reader (B4, 17 Nov 2026) ----------
@@ -1252,15 +1297,20 @@
      Disconnect, and our own accounts. */
   var ig = null, igMsg = "", igBusy = false;
   function loadInstagram() {
+    var at = visit;
     return getJSON("/api/hq/instagram" + (sample ? "?sample=1" : "")).then(function (res) {
+      if (visit !== at) return;
       if (res.s === 200) { ig = res.j; keep("bs_hq_last_ig", "", ig); }
       drawInstagram();
       if (res.s === 200) landed(); /* Home's best post */
-    }, function () { drawInstagram(); });
+    }, function () { if (visit === at) drawInstagram(); });
   }
   function drawInstagram() {
     var box = $("igBox"); if (!box) return;
     if (!ig) { box.innerHTML = ""; return; }
+    /* A background reader refresh must not erase a partially typed key. */
+    var entry = $("igKey");
+    if (entry && entry.value && !igBusy && !(ig.status && ig.status.connected)) return;
     var st = ig.status || {}, line = L.igStatusLine(st, Date.now()), dis = sample || igBusy ? " disabled" : "";
     var h = '<h3 class="sech">Instagram reader</h3><p class="sub' + (st.lastError ? " igerr" : "") + '">' + esc(line) + "</p>";
     if (!st.connected || st.errorKind === "refused") {
@@ -1279,20 +1329,24 @@
   document.addEventListener("submit", function (ev) {
     if (!ev.target || ev.target.id !== "igForm") return;
     ev.preventDefault();
-    var v = ($("igKey").value || "").trim(); if (!v) return;
+    var v = ($("igKey").value || "").trim(); if (!v || sample || igBusy) return;
     igBusy = true; igMsg = ""; drawInstagram();
+    var at = visit;
     postJSON("/api/hq/instagram/key", { token: v }).then(function (res) {
+      if (at !== visit) return;
       igBusy = false; igMsg = res.s === 200 ? "Connected @" + res.j.username + (res.j.read ? "." : ". The first read didn't work yet: " + (res.j.error || "")) : (res.j && res.j.error) || "Couldn't connect (" + res.s + ").";
       return loadInstagram();
-    }, function () { igBusy = false; igMsg = "No connection. Try again."; drawInstagram(); });
+    }, function () { if (at !== visit) return; igBusy = false; igMsg = "No connection. Try again."; drawInstagram(); });
   });
   document.addEventListener("click", function (ev) {
-    var t = ev.target; if (!t || (t.id !== "igRead" && t.id !== "igOff")) return;
+    var t = ev.target; if (sample || igBusy || !t || (t.id !== "igRead" && t.id !== "igOff")) return;
     igBusy = true; igMsg = ""; drawInstagram();
+    var at = visit;
     postJSON("/api/hq/instagram/" + (t.id === "igRead" ? "sync" : "disconnect"), {}).then(function (res) {
-      igBusy = false; igMsg = t.id === "igOff" ? "Disconnected." : res.j && res.j.ok ? "Read just now." : (res.j && res.j.error) || "Couldn't read (" + res.s + ").";
+      if (at !== visit) return;
+      igBusy = false; igMsg = res.s === 200 && res.j && res.j.ok ? (t.id === "igOff" ? "Disconnected." : "Read just now.") : (res.j && res.j.error) || "Couldn't read (" + res.s + ").";
       return loadInstagram();
-    }, function () { igBusy = false; igMsg = "No connection. Try again."; drawInstagram(); });
+    }, function () { if (at !== visit) return; igBusy = false; igMsg = "No connection. Try again."; drawInstagram(); });
   });
 
   /* ---------- Releases, Team (the sheet) ----------
@@ -1458,11 +1512,13 @@
     }
     if (sample) { if (msg) msg.textContent = "This is the sample: nothing is sent."; return; }
     b.disabled = true;
+    var at = visit;
     postJSON("/api/staff/case", { id: id, choice: choice, text: text }).then(function (res) {
+      if (at !== visit) return;
       b.disabled = false;
       if (res.s === 200 && res.j && res.j.ok) { if (window.HQStaff) window.HQStaff.reload(); return; }
       if (msg) msg.textContent = (res.j && res.j.error) || "Couldn't save that. Try again.";
-    }, function () { b.disabled = false; if (msg) msg.textContent = "Couldn't save that. Try again."; });
+    }, function () { if (at !== visit) return; b.disabled = false; if (msg) msg.textContent = "Couldn't save that. Try again."; });
   });
   $("detailClose").addEventListener("click", closeRelease);
   $("scrim").addEventListener("click", closeRelease);

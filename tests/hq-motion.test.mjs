@@ -760,7 +760,7 @@ test("Needs you: the check and the fold happen only after the answer was saved, 
   assert.ok(rest.length > 100);
   assert.doesNotMatch(rest, /HQMotion|\.done\(|m-done|m-collapse/);
   assert.match(rest, /That didn't send\. Nothing changed\./);
-  assert.match(rest, /No connection\. Nothing was sent\./);
+  assert.match(rest, /Connection lost\. Check the latest status before retrying\./);
 });
 
 test("the decision cards (js/hq-staff.js): the same, and a failed answer leaves the card as it was", () => {

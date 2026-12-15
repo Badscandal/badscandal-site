@@ -423,7 +423,7 @@ test("Mark released: on an unconfirmed song's page, asks for the Spotify track l
   assert.ok(handler.indexOf("L.markReleasedBody(id, ui.rel.ask.link)") < handler.indexOf("write(MARK_RELEASED"));
   assert.match(handler, /if \(!mk\.ok\) \{ ui\.rel\.err\["out:" \+ id\] = mk\.error;/);
   assert.ok(STAFF.indexOf("if (HQ.sample) return;\n    /* 29 Nov 2026 (Songs): Luke confirms") > 0, "the sample stops before it");
-  assert.match(songsView(), /marking a song released and answering are switched off here/);
+  assert.match(songsView(), /Saving, sending, marking a release and replying are off\./);
 });
 
 /* ---------- Home and Search point at the one place ---------- */

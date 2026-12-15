@@ -302,7 +302,8 @@ test("the schedule can be cut to one account; the bar and the phone layout", () 
   const html = read("hq.html");
   const bar = html.slice(html.indexOf('id="farmNav"'), html.indexOf("</nav>", html.indexOf('id="farmNav"')));
   assert.deepEqual([...bar.matchAll(/data-farea="([a-z]+)"[^>]*>[\s\S]*?<span>([^<]+)<\/span>/g)].map((m) => m[1] + ":" + m[2]),
-    ["review:Review", "post:Library", "make:Make", "home:Home", "farm:Accounts", "sched:Schedule", "phones:Phones"]);
+    /* 15 Dec 2026: same destination and key, now labelled Calendar in all navigation. */
+    ["review:Review", "post:Library", "make:Make", "home:Home", "farm:Accounts", "sched:Calendar", "phones:Phones"]);
   assert.match(bar, /id="fmHomeDot"/);
   /* phone layout: the rows stack, the buttons fill the row, targets stay 44 px */
   assert.match(html, /@media\(max-width:820px\)\{[\s\S]*?\.acrow\{flex-direction:column[\s\S]*?\.hmtop,\.hmgrid\{grid-template-columns:minmax\(0,1fr\)\}/);

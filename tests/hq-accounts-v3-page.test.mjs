@@ -113,7 +113,10 @@ test("Home's foot holds what the old view kept at its end: numbers kept by hand,
   /* Home's own links: upload, all activity; the "see how it's learning" link lands here */
   assert.match(live, /data-farea="post" data-fpost="ready" data-upopen="1">Upload a video</);
   assert.match(live, /data-farea="farm" data-acview="activity">All activity ›</);
-  assert.match(read("js/hq-edits.js"), /data-farea="home" data-fto="fmLearn">/);
+  /* 15 Dec 2026 (clarity round): Review's "see how it's learning" opens Insights where you are (data-ccinsopen) instead
+     of jumping here; Home keeps the fold itself (checked above) and Make's Review results still lands on it */
+  assert.match(read("js/hq-edits.js"), /class="fm-text fmlearnlink" data-ccinsopen="1">/);
+  assert.match(read("js/hq-edits.js"), /data-cslearning"\)\) \{ state\.learnOpen = true; setArea\("home","","fmLearnSec"\); return; \}/);
 });
 
 test("an account's page holds its records kept by hand: health, recorded posts, + Record a post; a health set by hand turns it red and puts it on Home", () => {
@@ -272,11 +275,20 @@ test("Upload a video: the form in Ready, what it refuses, and the upload itself 
   assert.deepEqual(up.sent[1], { url: "/api/edits/posts/upload/commit", body: { name: "upmadeup0001" } });
   assert.deepEqual([up.st.up, up.st.upFile, up.st.bank], [null, null, "movie"]);
   assert.equal(up.st.upOk, "✓ Uploaded. It is in Ready under Movie edits. Select accounts and choose Schedule.");
-  /* a refusal says the server's sentence and keeps the form */
-  const no = edits({ mode: "content", answer: () => ({ s: 409, j: { error: "That video is already in the Library.", code: "exists" } }) });
+  /* 15 Dec 2026 (clarity round 4): "already in the Library" is the end of the job, not an error. It is what HQ answers
+     when an earlier upload of this exact video finished (even if its last answer never reached the page), so the form
+     closes, nothing is sent again and the message says so. It used to keep the form open under "Try again". */
+  const had = edits({ mode: "content", answer: () => ({ s: 409, j: { error: "That video is already in the Library.", code: "exists" } }) });
+  had.st.posts = POSTS(); had.st.up = { kind: "movie" }; had.st.upFile = { name: "a.mp4", type: "video/mp4", size: 5, arrayBuffer: async () => bytes.buffer };
+  assert.equal(await had.H.sendUpload(), true);
+  assert.deepEqual([had.st.up, had.st.upFile], [null, null]);
+  assert.equal(had.st.upOk, "✓ This video is already in the Library: nothing was added twice. Look for it in Ready or Going out.");
+  assert.deepEqual(had.sent.map((x) => x.url), ["/api/edits/posts/upload/begin"], "no piece and no second save is sent");
+  /* any other refusal says the server's sentence and keeps the form */
+  const no = edits({ mode: "content", answer: () => ({ s: 409, j: { error: "The Library has changed. Check Ready before trying again.", code: "changed" } }) });
   no.st.posts = POSTS(); no.st.up = { kind: "movie" }; no.st.upFile = { name: "a.mp4", type: "video/mp4", size: 5, arrayBuffer: async () => bytes.buffer };
   assert.equal(await no.H.sendUpload(), false);
-  assert.deepEqual([no.st.up.err, no.st.up.busy], ["That video is already in the Library.", false]);
+  assert.deepEqual([no.st.up.err, no.st.up.busy], ["The Library has changed. Check Ready before trying again.", false]);
 });
 
 test("the schedule says where each thing stands: Scheduled with a countdown, Running now with when it started, Done, Failed; the words tick on screen", () => {

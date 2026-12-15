@@ -34,21 +34,42 @@
      (it may still be loading: try again for a few seconds). A plain jump: the page no longer
      smooth-scrolls, and scroll-padding-top (hq.html) keeps the card clear of the header, so there is
      no second scrollBy to cancel the first. */
-  function subFromHash() { var p = (location.hash || "").replace(/^#/, "").split("/"); return p[1] ? decodeURIComponent(p[1]).replace(/[^a-z0-9-]/gi, "") : ""; }
-  function focusSub(tab, sub, tries) {
+  var jump = 0;
+  function subFromHash() {
+    var p = (location.hash || "").split("/");
+    try {
+      var sub = decodeURIComponent(p[1] || "");
+      return p[0] === "#today" && sub.indexOf("message-") === 0 ? sub : sub.replace(/[^a-z0-9-]/gi, "");
+    } catch (e) { return ""; }
+  }
+  function specialTarget(tab, sub) {
+    if (!tab || !sub) return null;
+    if (tab === "today" && sub.indexOf("message-") === 0) {
+      var key = "m:" + sub.slice(8);
+      return [].find.call(document.querySelectorAll("#today .needcard[data-nk], #today .note[data-nk]"), function (node) {
+        return node.getAttribute("data-nk") === key;
+      });
+    }
+    return tab === "songs" ? $("song-" + sub) : null;
+  }
+  function focusSub(tab, sub, tries, token) {
+    if (!sub || token !== jump || document.body.classList.contains("ws-on") || sub !== subFromHash()) return;
     /* 29 Nov 2026 (Songs): #songs/<id> is that song's page (js/hq-staff.js draws it; the tab was already scrolled
        to the top), so a card is only jumped to when it is on screen. A place on a tab is id="<tab>-<place>"
        (#songs/spotify, #pages/spend). */
-    var el = sub && (document.getElementById((tab === "songs" ? "song-" : tab + "-") + sub) || document.getElementById(tab + "-" + sub));
+    var el = specialTarget(tab, sub) || document.getElementById(tab + "-" + sub);
     if (el && tab === "songs" && !(el.getClientRects && el.getClientRects().length)) {
       if (el.id === "song-" + sub) return; /* the song's page is open: its card is not on screen */
       el = null;                           /* a place that is not shown yet (Spotify for Artists before the desk answers): try again */
     }
     /* 24 Nov 2026: a card inside a folded part (#profiles/<id> -> Every platform) opens that part first */
     var fold = el && el.parentNode && el.parentNode.closest ? el.parentNode.closest("details") : null;
-    if (fold && !fold.open) fold.open = true;
+    while (fold) {
+      fold.open = true;
+      fold = fold.parentNode && fold.parentNode.closest ? fold.parentNode.closest("details") : null;
+    }
     if (el) { if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView({ block: "start" }); el.classList.add("pulse"); setTimeout(function () { el.classList.remove("pulse"); }, 1600); return; }
-    if (sub && (tries || 0) < 20) setTimeout(function () { focusSub(tab, sub, (tries || 0) + 1); }, 300);
+    if (tries < 20) setTimeout(function () { focusSub(tab, sub, tries + 1, token); }, 300);
   }
   function show(tab) {
     var wsOn = document.body.classList.contains("ws-on");
@@ -63,7 +84,7 @@
     try { localStorage.setItem(KEY, tab); } catch (e) {}
     closeHealth();
     window.scrollTo(0, 0);
-    focusSub(tab, subFromHash());
+    focusSub(tab, subFromHash(), 0, ++jump);
     /* the chart in Pages measures itself: redraw once it is visible */
     if (tab === "pages") window.dispatchEvent(new Event("resize"));
     /* 28 Nov 2026 (Luke: "modern and cool"): the view eases in and the nav pill slides to it (js/hq-motion.js).
@@ -77,6 +98,7 @@
     /* a release's old address keeps its song: #releases/<id> -> #songs/<id> */
     if (moved && /^(releases|upcoming)$/.test(parts[0]) && parts[1]) moved += "/" + parts.slice(1).join("/");
     if (!moved && parts[0] === "songs" && parts[1] === "disputes") moved = "songs";
+    if (parts[0] === "messages" && parts[1]) moved += "/message-" + parts[1];
     if (moved) history.replaceState(null, "", location.pathname + location.search + "#" + moved);
     var t = tabFromHash();
     if (!t) {
@@ -130,7 +152,7 @@
     if (!firstLoad) return;
     firstLoad = false;
     var tab = tabFromHash(), sub = subFromHash();
-    var el = tab && sub && (document.getElementById((tab === "songs" ? "song-" : tab + "-") + sub) || document.getElementById(tab + "-" + sub));
+    var el = tab && sub && (specialTarget(tab, sub) || $(tab + "-" + sub));
     if (el && el.getClientRects && el.getClientRects().length) el.scrollIntoView({ block: "start" });
   });
 
@@ -159,11 +181,39 @@
   if ($("logout2")) $("logout2").addEventListener("click", function () { closeHealth(); $("logout").click(); });
 
   /* Data health panel */
-  function openHealth() { $("healthSheet").hidden = false; $("scrim").hidden = false; $("healthBtn").setAttribute("aria-expanded", "true"); $("healthRefresh").focus(); }
+  function openHealth() {
+    $("healthSheet").setAttribute("aria-modal", "true");
+    $("healthSheet").hidden = false; $("scrim").hidden = false;
+    $("healthBtn").setAttribute("aria-expanded", "true");
+    $("healthSheet").scrollTop = 0;
+    ($("healthClose") || $("healthRefresh")).focus({ preventScroll: true });
+  }
   function closeHealth() { if ($("healthSheet").hidden) return; $("healthSheet").hidden = true; $("scrim").hidden = true; $("healthBtn").setAttribute("aria-expanded", "false"); }
   $("healthBtn").addEventListener("click", function () { if ($("healthSheet").hidden) openHealth(); else closeHealth(); });
-  $("scrim").addEventListener("click", closeHealth);
-  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !$("healthSheet").hidden) { closeHealth(); $("healthBtn").focus(); } });
+  function dismissHealth() {
+    if ($("healthSheet").hidden) return;
+    closeHealth();
+    $("healthBtn").focus();
+  }
+  if ($("healthClose")) $("healthClose").addEventListener("click", dismissHealth);
+  $("scrim").addEventListener("click", dismissHealth);
+  document.addEventListener("keydown", function (ev) {
+    if (ev.defaultPrevented || ev.isComposing) return;
+    if (ev.key === "Escape") { dismissHealth(); return; }
+    if (ev.key !== "Tab") return;
+    var sheet = [$("peopleSheet"), $("detailSheet"), $("healthSheet")].filter(function (el) { return el && !el.hidden; })[0];
+    if (!sheet) return;
+    var stops = [].filter.call(sheet.querySelectorAll("a[href],button,input,textarea,select,summary,[tabindex]"), function (el) {
+      return !el.disabled && el.tabIndex >= 0 && el.getClientRects().length;
+    });
+    if (!stops.length) return;
+    var i = stops.indexOf(document.activeElement);
+    if (i < 0 || (ev.shiftKey ? i === 0 : i === stops.length - 1)) {
+      ev.preventDefault();
+      stops[ev.shiftKey ? stops.length - 1 : 0].focus();
+    }
+  });
+  document.addEventListener("hq:login", function () { jump++; closeHealth(); });
   $("healthRefresh").addEventListener("click", function () { $("refresh").click(); });
   /* "Needs attention" items about the Meta key open this panel instead of a tab */
   document.addEventListener("click", function (ev) { var a = ev.target.closest && ev.target.closest("[data-health]"); if (a) { ev.preventDefault(); openHealth(); } });

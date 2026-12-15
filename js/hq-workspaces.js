@@ -23,7 +23,15 @@
      recorded accounts, posts, numbers and team are drawn by js/hq-edits.js (Pages joins them with the fan pages), which
      data() hands over; reload() reads the workspace again after a write there */
   /* 6 Dec 2026 (Pages re-review #6): what is typed in a bot card's Edit box survives a redraw (Review redraws often) */
-  var drafts = {};
+  var drafts = Object.create(null), saving = Object.create(null), errors = Object.create(null);
+  var session = 0, request = 0, notice = "";
+  function resetInbox() {
+    request++; session++; asking = ""; askedAt = 0;
+    drawnFor = notice = openCard = editing = ""; last = null; behind = true;
+    drafts = Object.create(null); saving = Object.create(null); errors = Object.create(null);
+    ["fmBotsSlot", "fmFarmNums", "wsBody"].forEach(function (name) { var el = $(name); if (el) el.innerHTML = ""; });
+  }
+  document.addEventListener("hq:login", resetInbox);
   document.addEventListener("input", function (ev) { var t = ev.target; if (t && t.getAttribute && t.hasAttribute("data-wsedit")) drafts[t.getAttribute("data-wsedit")] = t.value; });
   /* 8 Dec 2026 (Luke: "the social farm should be content and the 'label' should be changed to accounts"): the switch is
      BADSCANDAL · Content · Accounts · Label. Content and Accounts are two halves of the one Farm workspace (current() stays
@@ -31,9 +39,9 @@
      Accounts runs the accounts (the account groups, Phones, the Mac mini). mode() says which half; select() picks a tab. */
   window.HQWorkspace = { current: function () { return current; }, mode: function () { return sel === "accounts" ? "accounts" : "content"; },
     select: function (name) { if (name !== sel) apply(name); }, need: function () { need(); }, redraw: function () { redraw(); }, data: function () { return last; },
-    botsHtml: function () { return current === "farm" && last && last.workspace === "farm" ? farmBotsHtml(last) : ""; },
+    botsHtml: function () { return current === "farm" ? warning() + (last && last.workspace === "farm" ? farmBotsHtml(last) : "") : ""; },
     botCount: function () { return current === "farm" && last && last.workspace === "farm" && last.auto ? (last.auto.needsYou || []).length : 0; },
-    reload: function () { behind = true; load(true); } };
+    reload: function () { invalidate(); need(); } };
   var $ = function (id) { return document.getElementById(id); };
   var current = "badscandal", sel = "badscandal";
   var openCard = "", editing = "";
@@ -77,6 +85,7 @@
     document.body.classList.toggle("ws-farm", current === "farm");
     [].forEach.call(document.querySelectorAll("#wsSwitch [data-ws]"), function (b) {
       b.setAttribute("aria-selected", b.getAttribute("data-ws") === sel ? "true" : "false");
+      b.tabIndex = b.getAttribute("data-ws") === sel ? 0 : -1;
     });
     try { localStorage.setItem(KEY, sel); } catch (e) {}
     try {
@@ -94,28 +103,49 @@
 
   /* one request per workspace at a time; an answer for a workspace Luke has since left is dropped */
   /* where a message goes: Label's body, or the Farm's Needs you slot */
-  function msgTo(html) {
-    if (current !== "farm") { var b = $("wsBody"); if (b) b.innerHTML = html; return; }
-    ["fmBotsSlot", "fmFarmNums"].forEach(function (id) { var el = $(id); if (el && !last) el.innerHTML = html; });
+  function invalidate() {
+    // A read already in flight cannot confirm an action that completed after it started.
+    request++; asking = ""; behind = true;
+  }
+  function warning() {
+    return notice ? '<div class="workspace-warning" role="status"><span>' + esc(notice) +
+      '</span><button type="button" class="copybtn" data-wsretry>Try again</button></div>' : "";
+  }
+  function failedLoad(msg) {
+    behind = true;
+    notice = msg;
+    if (last) { redraw(); return; }
+    var box = current === "farm" ? $("fmBotsSlot") : $("wsBody");
+    if (box) box.innerHTML = warning();
   }
   function load(silent) {
     var body = $("wsBody");
     if (!body) return;
     var ws = current;
-    if (asking === ws) return;
+    if (asking === ws || ws === "badscandal") return;
+    var ticket = ++request;
     asking = ws; askedAt = Date.now(); behind = false;
     if (!silent && ws !== "farm") body.innerHTML = '<p>Loading…</p>';
     var sample = window.HQ && window.HQ.sample;
     var url = "/api/staff/workspace?ws=" + ws + (sample ? "&sample=1" : "");
     var ask = window.HQ && window.HQ.getJSON ? window.HQ.getJSON(url) : fetch(url, { credentials: "same-origin", cache: "no-store" }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); });
     ask.then(function (res) {
-      if (asking === ws) asking = "";
+      if (ticket !== request) return;
+      asking = "";
       if (ws !== current) return;
-      if (!res || res.s === 401) { behind = true; msgTo("<p>Sign in to see this workspace.</p>"); return; }
-      if (!res.j || res.j.workspace !== current) { behind = true; msgTo("<p>" + esc(res.j && res.j.error || "Could not load this workspace.") + "</p>"); return; }
-      last = res.j; drawnFor = ws;
+      if (res && (res.s === 401 || res.s === 403)) {
+        resetInbox(); failedLoad("Sign in again to see this workspace."); return;
+      }
+      if (!res || res.s !== 200 || !res.j || res.j.workspace !== current) {
+        failedLoad("Could not check the latest requests."); return;
+      }
+      last = res.j; drawnFor = ws; notice = "";
       redraw();
-    }).catch(function () { if (asking === ws) asking = ""; if (ws !== current) return; behind = true; msgTo("<p>Could not load this workspace.</p>"); });
+    }).catch(function () {
+      if (ticket !== request) return;
+      asking = "";
+      if (ws === current) failedLoad("Could not refresh the requests. Check your connection.");
+    });
   }
   /* draw the answer already here (a card opened, its Edit box): nothing is asked */
   function redraw() {
@@ -124,30 +154,50 @@
     if (last.workspace === "farm") {
       /* 6 Dec 2026 (Pages round): the bots' cards go to the top of Review; Pages draws the rest itself; wsBody stays empty */
       var el = $("fmBotsSlot");
-      if (el) { el.innerHTML = farmBotsHtml(last); bind(el, !!last.sample || sample); }
+      if (el) {
+        var active = document.activeElement;
+        var keep = active && el.contains && el.contains(active) && active.getAttribute("data-wsedit");
+        var start = keep && active.selectionStart, end = keep && active.selectionEnd;
+        var held = el.querySelector && el.querySelector(".fmheld");
+        var expanded = held && held.open;
+        el.innerHTML = warning() + farmBotsHtml(last);
+        bind(el, !!last.sample || sample);
+        held = el.querySelector && el.querySelector(".fmheld");
+        if (held && expanded) held.open = true;
+        if (keep) {
+          var field = cardControl("data-wsedit", keep);
+          if (field && !field.disabled) {
+            field.focus({ preventScroll: true });
+            if (field.setSelectionRange) field.setSelectionRange(start, end);
+          }
+        }
+      }
       if (window.HQEdits && window.HQEdits.pagesPatch) window.HQEdits.pagesPatch();
       return;
     }
-    body.innerHTML = labelHtml(last);
+    body.innerHTML = warning() + labelHtml(last);
     bind(body, !!last.sample || sample);
   }
 
   function stack(list, topOpen) {
     return (list || []).map(function (c, i) {
       var open = openCard ? openCard === c.id : (topOpen && i === 0);
+      var busy = !!saving[c.id], error = errors[c.id] || "";
+      var off = busy || notice || (last && last.sample) || (window.HQ && window.HQ.sample) ? " disabled" : "";
       var money = c.money_at_risk && c.amount != null ? " · " + c.currency + " " + c.amount : "";
       var link = /^https:\/\//.test(c.link || "") ? '<p class="dmeta"><a href="' + esc(c.link) + '">' + esc(c.link) + "</a></p>" : "";
-      return '<article class="dcard astack' + (open ? " open" : "") + '"><button class="astackbtn" type="button" data-wsopen="' + esc(c.id) + '"><b>' + esc(c.owner_bot || c.owner) + "</b> " + esc(c.preview || c.text) + esc(money) + "</button>" +
+      return '<article class="dcard astack' + (open ? " open" : "") + '"><button class="astackbtn" aria-expanded="' + open + '" type="button" data-wsopen="' + esc(c.id) + '"><b>' + esc(c.owner_bot || c.owner) + "</b> " + esc(c.preview || c.text) + esc(money) + "</button>" +
         /* 6 Dec 2026 (Pages round): the text once (the button already shows it when the preview is the whole text) */
         '<div class="abody"' + (open ? "" : " hidden") + ">" + (c.preview && c.preview !== c.text ? "<p>" + esc(c.text) + "</p>" : "") +
         (c.recipient ? "<p>To " + esc(c.recipient) + "</p>" : "") + link +
         (c.deadline ? '<p class="dmeta">' + esc(c.deadline) + "</p>" : "") +
         '<p class="drec">' + esc(c.line) + "</p>" +
-        '<div class="dacts"><button class="sendbtn" type="button" data-wschoice="yes" data-wsid="' + esc(c.id) + '">Yes</button>' +
-        '<button class="copybtn" type="button" data-wschoice="no" data-wsid="' + esc(c.id) + '">No</button>' +
-        '<button class="copybtn" type="button" data-wschoice="edit" data-wsid="' + esc(c.id) + '">Edit</button></div>' +
-        (editing === c.id ? '<div class="aedit"><textarea class="fld" rows="4" maxlength="600" data-wsedit="' + esc(c.id) + '">' + esc(drafts[c.id] != null ? drafts[c.id] : c.text) + '</textarea><button class="sendbtn" type="button" data-wssave="' + esc(c.id) + '">Save this version</button></div>' : "") +
-        '<p class="ferr" data-wserr="' + esc(c.id) + '" hidden></p></div></article>';
+        '<div class="dacts"><button class="sendbtn" type="button"' + off + ' data-wschoice="yes" data-wsid="' + esc(c.id) + '">Yes</button>' +
+        '<button class="copybtn" type="button"' + off + ' data-wschoice="no" data-wsid="' + esc(c.id) + '">No</button>' +
+        '<button class="copybtn" type="button"' + off + ' data-wschoice="edit" data-wsid="' + esc(c.id) + '">Edit</button></div>' +
+        (editing === c.id ? '<div class="aedit"><textarea class="fld" rows="4" maxlength="600" aria-label="Edited reply"' + off + ' data-wsedit="' + esc(c.id) + '">' + esc(drafts[c.id] != null ? drafts[c.id] : c.text) + '</textarea><button class="sendbtn" type="button"' + off + ' data-wssave="' + esc(c.id) + '">Save this version</button></div>' : "") +
+        '<p class="ferr" role="status" data-wserr="' + esc(c.id) + '"' + (busy || error ? "" : " hidden") + '>' +
+        (busy ? "Saving…" : esc(error)) + '</p></div></article>';
     }).join("");
   }
   function needs(v) {
@@ -215,17 +265,36 @@
       research;
   }
 
+  function cardControl(attr, id) {
+    return [].find.call(document.querySelectorAll("[" + attr + "]"), function (node) { return node.getAttribute(attr) === id; });
+  }
   function sendChoice(id, choice, text) {
-    if (window.HQ && window.HQ.sample) return;
-    var send = window.HQ && window.HQ.postJSON ? window.HQ.postJSON("/api/staff/card", { id: id, choice: choice, text: text || "" }) : Promise.resolve({ s: 0, j: {} });
-    send.then(function (res) {
-      if (res && res.s === 200 && res.j && res.j.ok) { editing = ""; openCard = ""; load(true); return; }
-      var p = document.querySelector('[data-wserr="' + id + '"]');
-      if (p) { p.hidden = false; p.textContent = (res && res.j && res.j.error) || "Couldn't save that."; }
-    }, function () {
-      var p = document.querySelector('[data-wserr="' + id + '"]');
-      if (p) { p.hidden = false; p.textContent = "No connection. Nothing was sent."; }
-    });
+    if (!id || saving[id] || notice || !last || last.sample || !window.HQ || HQ.sample || !HQ.postJSON) return;
+    if (choice === "edit" && (!text || !text.trim())) {
+      errors[id] = "Enter a reply first."; redraw(); return;
+    }
+    var epoch = session;
+    saving[id] = true; delete errors[id]; redraw();
+    function fail(msg) {
+      if (epoch !== session) return;
+      delete saving[id]; errors[id] = msg; redraw();
+    }
+    HQ.postJSON("/api/staff/card", { id: id, choice: choice, text: text || "" }).then(function (res) {
+      if (epoch !== session) return;
+      if (!res || res.s !== 200 || !res.j || !res.j.ok) {
+        fail((res && res.j && res.j.error) || "Could not confirm. Check the latest requests before trying again.");
+        return;
+      }
+      delete saving[id]; delete drafts[id]; delete errors[id];
+      if (editing === id) editing = "";
+      if (openCard === id) openCard = "";
+      if (last && last.auto) {
+        ["needsYou", "held"].forEach(function (key) {
+          if (Array.isArray(last.auto[key])) last.auto[key] = last.auto[key].filter(function (x) { return x.id !== id; });
+        });
+      }
+      invalidate(); redraw(); need();
+    }, function () { fail("Connection lost. Refresh to check whether the reply was saved."); });
   }
   function bind(root, sample) {
     if (sample) [].forEach.call(root.querySelectorAll("#wsNeeds .dacts button, #wsNeeds .aedit button, #wsNeeds textarea"), function (el) { el.disabled = true; });
@@ -250,7 +319,23 @@
   }
 
   [].forEach.call(document.querySelectorAll("#wsSwitch [data-ws]"), function (b) {
+    b.tabIndex = b.getAttribute("data-ws") === sel ? 0 : -1;
     b.addEventListener("click", function () { apply(b.getAttribute("data-ws")); });
+    b.addEventListener("keydown", function (ev) {
+      if (ev.altKey || ev.metaKey || ev.ctrlKey || ev.isComposing || ev.defaultPrevented) return;
+      var key = ev.key;
+      if (["Home", "End", "ArrowLeft", "ArrowRight"].indexOf(key) < 0) return;
+      var tabs = [].filter.call(document.querySelectorAll("#wsSwitch [data-ws]"), function (node) {
+        return !node.hidden && !node.disabled && node.getAttribute("aria-disabled") !== "true";
+      });
+      var at = tabs.indexOf(b);
+      if (at < 0) return;
+      ev.preventDefault();
+      var to = key === "Home" ? 0 : key === "End" ? tabs.length - 1 :
+        (at + (key === "ArrowLeft" ? -1 : 1) + tabs.length) % tabs.length;
+      tabs[to].click();
+      tabs[to].focus({ preventScroll: true });
+    });
   });
   /* a refresh ended (the 5 minutes, the button): the workspace on screen is read again, quietly. Not the refresh
      HQ opened with: the workspace was asked for during it (askedAt is not before its start). */
@@ -262,6 +347,7 @@
     need();
   });
   document.addEventListener("click", function (ev) {
+    if (ev.target.closest && ev.target.closest("[data-wsretry]")) { need(); return; }
     var ed = ev.target.closest && ev.target.closest("[data-wsedits]");
     if (ed && window.HQEdits && window.HQEdits.go) { window.HQEdits.go(ed.getAttribute("data-wsedits"), ed.getAttribute("data-wspreset") || "", ed.getAttribute("data-wsto") || ""); return; }
     var go = ev.target.closest && ev.target.closest("[data-wsgo]");
@@ -269,11 +355,12 @@
     var a = ev.target.closest && ev.target.closest("[data-wsopen],[data-wschoice],[data-wssave]");
     if (!a || current === "badscandal") return;
     if (a.hasAttribute("data-wsopen")) { openCard = a.getAttribute("data-wsopen"); redraw(); return; }
-    if (window.HQ && window.HQ.sample) return;
+    if (!last || notice || last.sample || (window.HQ && window.HQ.sample)) return;
     var id = a.getAttribute("data-wsid") || a.getAttribute("data-wssave");
+    if (!id || saving[id]) return;
     if (a.getAttribute("data-wschoice") === "edit") { editing = id; openCard = id; redraw(); return; }
     if (a.hasAttribute("data-wssave")) {
-      var box = document.querySelector('[data-wsedit="' + id + '"]');
+      var box = cardControl("data-wsedit", id);
       sendChoice(id, "edit", box ? box.value : "");
       return;
     }

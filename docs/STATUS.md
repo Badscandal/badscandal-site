@@ -1,5 +1,11 @@
 # HQ status (update on every deploy)
 
+## 15 Dec 2026 · Simpler navigation, review and publishing tools
+
+Home groups decisions and protects unfinished replies. Search reaches every workspace. Pages, profiles and sources offer a local retry. Songs keeps entered details during a refresh. The worker panel distinguishes current checks from older reports. Phone cards show what evidence is missing.
+
+The calendar supports desktop drag and a Move action for touch and keyboard use. Library uploads can pause after a part, resume missing parts and check for a saved copy after a lost response. The existing MP4 and MOV limit of 200 MB still applies. No media or schedule migration is needed.
+
 ## 15 Dec 2026 · Planning, worker reports and Anime Edits
 
 The dashboard shows reporting freshness and upcoming work. The phone cards surface checks and recovery steps. The private worker panel distinguishes a successful automatic check from open work. Its summaries allow counts and known identifiers only. No account, booking, approval or publishing changes run on deployment.

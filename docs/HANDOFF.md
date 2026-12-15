@@ -1,5 +1,13 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 15 Dec 2026 · Simpler navigation, review and publishing tools
+
+Home opens the first decision and keeps other questions together. Replies survive refresh within the current session. Search works across all workspaces. In Songs, enter the title and date first. Pages, Sources and account checks can recover independently if one request fails.
+
+Content keeps Review, Library, Make and Calendar together. For your own video, pick a day in the calendar or open Library and choose Upload. A paused upload stops after the current part. If the page closed, reselect the same file with the same login within six hours. On a phone, use Move and review the proposed day before confirming. Desktop supports dragging. All six Anime Edits choices remain in Make.
+
+Worker reports show when the last read failed or expired. A pending match on a phone still needs evidence. Keep the existing fallback for any unpaired channel or unverified handover. This change leaves bookings, server permissions and delivery rules intact.
+
 ## 15 Dec 2026 · Planning, worker reports and Anime Edits
 
 Home shows which systems reported and separates failed posts from posts awaiting proof. In Accounts → Phones, open a phone for account checks, recent runs and next steps. In Content → Calendar → Month, select a day to see its agenda or move two to six waiting videos. Review all linked accounts before confirming. For occupied days, use the existing single-video replacement flow.

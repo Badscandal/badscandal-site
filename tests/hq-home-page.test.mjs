@@ -350,7 +350,7 @@ test("clearing a notification: ✕ tells no bot, Done on a to-do still does; one
   assert.match(PHONE, /\(here \? keepHere\(x\) : nSend\(x, act, text\)\)/);
   assert.match(PHONE, /if \(here && x\.local && x\.print && !HQ\.sample\) pushClears\(/);
   assert.match(PHONE, /var here = !!nNote\[key\] && \(act === "done" \|\| act === "clear"\) && \(!!x\.local \|\| !!HQ\.sample\);/);
-  assert.match(PHONE, /var redraw = function \(\) \{ drawHome\(\);/);
+  assert.match(PHONE, /var redraw = function \(\) \{ if \(epoch !== homeEpoch\) return; unlock\(\); drawHome\(\);/);
   assert.match(PHONE, /b\.closest\("\.needcard, \.note"\)/, "the answered-card motion runs on a notification row too");
 });
 

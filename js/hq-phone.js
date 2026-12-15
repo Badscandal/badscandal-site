@@ -238,9 +238,29 @@
      most of those draws have nothing new. A QUIET draw (the answers landing, the 5-minute refresh) that would
      put the very same page there leaves it alone: nothing flickers, no chart draws in a second time, a field
      keeps its cursor. A draw Luke caused (a tap, an answer saved) always draws. */
-  var homeHtml = null;
+  var homeHtml = null, homeEpoch = 0, pendingAction = Object.create(null);
+  var unfolded = Object.create(null);
+  function rememberQuestions(el) {
+    if (!el || !el.querySelectorAll) return;
+    [].forEach.call(el.querySelectorAll("[data-home-question]"), function (node) {
+      unfolded[node.getAttribute("data-home-question")] = !!node.open;
+    });
+  }
+  document.addEventListener("click", function (ev) {
+    var jump = ev.target && ev.target.closest && ev.target.closest("[data-home-jump]");
+    if (!jump || !jump.getAttribute) return;
+    var k = jump.getAttribute("data-home-jump");
+    if (["questions", "notes", "work"].indexOf(k) === -1) return;
+    var group = $("home-" + k);
+    if (!group || !group.scrollIntoView) return;
+    group.scrollIntoView({ block: "start" });
+    if (group.focus) group.focus({ preventScroll: true });
+  });
   function drawHome(quiet) {
     var el = $("phoneHome"); if (!el || !window.HQ) return;
+    var focused = document.activeElement;
+    if (quiet === true && focused && focused.hasAttribute && focused.hasAttribute("data-nf") && el.contains && el.contains(focused)) return;
+    rememberQuestions(el);
     var V = window.HQLook;
     var board = window.HQStaff && HQStaff.board ? HQStaff.board() : null;
     var sheet = HQ.sheet ? HQ.sheet() : null;
@@ -275,9 +295,12 @@
     }
     var pulse = V.homePulse({ questions: qN, notes: notes.length });
     var today = (board && board.today) || (sheet && sheet.today) || "";
-    nItems = {}; nNote = {};
+    nItems = Object.create(null); nNote = Object.create(null);
     /* 1. what he answers: one card each (HQLook.needCardHtml). No heading when there is none. */
     var questions = split.questions.length ? '<section class="hsec" aria-label="Questions for you"><h2 class="t-lbl">Questions for you <b>· ' + split.questions.length + "</b></h2>" + askHtml(split.questions) + "</section>" : "";
+    if (!items && qN > 0) {
+      questions += '<section class="home-retry"><p>HQ has a question count but could not load the details.</p><button class="copybtn" type="button" data-look-retry>Reload questions</button></section>';
+    }
     /* 2. what he should know: one compact row each (HQLook.noteRowHtml). The first six, the rest behind a fold. */
     var row = function (x) {
       if (!x || !x.key) return "";
@@ -312,7 +335,7 @@
     var status = window.HQOperators ? HQOperators.place("home") : "";
     /* 15 Dec 2026: what is posting now and next, with failed, to verify and unconfirmed kept apart (js/hq-edits.js) */
     if (window.HQEdits && HQEdits.nowCard) status += HQEdits.nowCard("home");
-    var html = V.homeHtml({ pulse: pulse, questions: status + questions, notes: noteList, stats: stats, milestones: miles, best: best, hero: hero });
+    var html = V.homeHtml({ pulse: pulse, questions: questions, notes: noteList, operations: status, unreadable: !items, stats: stats, milestones: miles, best: best, hero: hero });
     if (!(quiet === true && html === homeHtml && el.firstChild)) {
       el.innerHTML = html; homeHtml = html;
       /* 28 Nov 2026 (HQ motion): "2 questions · 5 notifications" rolls the first time it is on screen and when a
@@ -335,7 +358,13 @@
     if (t && t.classList && t.classList.contains("notes-more")) moreOpen = !!t.open;
   }, true);
   /* logged out: the number goes with the rest */
-  document.addEventListener("hq:login", function () { lastHome = null; drawBadge(0); });
+  document.addEventListener("hq:login", function () {
+    lastHome = homeHtml = null; homeEpoch++;
+    pendingAction = Object.create(null); unfolded = Object.create(null);
+    nOpen = Object.create(null); nDraft = Object.create(null); nItems = Object.create(null); nNote = Object.create(null);
+    var home = $("phoneHome"); if (home) home.innerHTML = "";
+    drawBadge(0);
+  });
 
   /* v18 (21 Nov 2026, Luke): one card per item of the ONE list (board.needs.items). A decision is one short
      question with Yes / No / Reply; the email opens only on Reply and can be edited. An ask has a reply box,
@@ -343,13 +372,19 @@
      drawing is HQLook.needCardHtml; what a tap sends is below. Typing survives the 5-minute refresh. */
   /* 29 Nov 2026 (Home): nItems holds the questions AND the notifications (drawHome empties it once, before
      both lists are drawn); nNote says which keys are notifications */
-  var nOpen = {}, nDraft = {}, nItems = {}, nNote = {};
+  var nOpen = Object.create(null), nDraft = Object.create(null), nItems = Object.create(null), nNote = Object.create(null);
   function askHtml(items) {
     var V = window.HQLook;
     return (items || []).map(function (x, i) {
       if (!x || !x.key) return "";
       nItems[x.key] = x;
-      return V.needCardHtml(x, { first: i === 0, open: !!nOpen[x.key], draft: nDraft[x.key], sample: !!(window.HQ && HQ.sample) });
+      var card = V.needCardHtml(x, { first: i === 0, open: !!nOpen[x.key], draft: nDraft[x.key], sample: !!(window.HQ && HQ.sample) });
+      if (i === 0 || !x.title && !x.text) return card;
+      var sender = x.from || x.to || "";
+      return '<details class="home-question" data-home-question="' + esc(x.key) + '"' +
+        (unfolded[x.key] ? " open" : "") + '><summary><span>' +
+        (sender ? '<small>' + esc(sender) + '</small>' : '') + esc(x.title || x.text) +
+        '</span></summary>' + card + '</details>';
     }).join("");
   }
   function nErr(key, text) {
@@ -402,7 +437,8 @@
     var b = ev.target.closest && ev.target.closest("[data-nact]");
     if (!b || !window.HQ) return;
     var key = b.getAttribute("data-nk"), act = b.getAttribute("data-nact"), x = nItems[key];
-    if (!x) return;
+    if (!x || pendingAction[key] || ["reply", "send", "yes", "no", "clear", "done"].indexOf(act) === -1) return;
+    if ((act === "yes" && !x.yes) || (act === "no" && !x.no)) return;
     if (act === "reply") {
       nOpen[key] = !nOpen[key]; drawHome();
       if (nOpen[key]) { var first = document.querySelector('[data-nk="' + (window.CSS && CSS.escape ? CSS.escape(key) : key) + '"][data-nf]'); if (first) first.focus(); }
@@ -418,16 +454,25 @@
       text = nFields(key).text;
       if (String(text).replace(/^(To|CC|Subject|Body):\s*$/gim, "").trim().length < 2) { nErr(key, "Write the reply first."); return; }
     }
+    var epoch = homeEpoch;
+    pendingAction[key] = true;
+    function unlock() {
+      if (epoch !== homeEpoch) return;
+      delete pendingAction[key];
+      b.disabled = false;
+      if (card && card.removeAttribute) card.removeAttribute("aria-busy");
+    }
     b.disabled = true; nErr(key, "");
     var card = b.closest && b.closest(".needcard, .note");
+    if (card && card.setAttribute) card.setAttribute("aria-busy", "true");
     /* 30 Nov 2026 (clears sync): the same ✕, on the desk, so the alert is gone on his other devices too. The desk
        is read again only once the row has left (rowLeft, called in fin below). */
     var rowLeft = null;
     if (here && x.local && x.print && !HQ.sample) pushClears([{ key: x.key, print: x.print }], new Promise(function (done) { rowLeft = done; }));
     (here ? keepHere(x) : nSend(x, act, text)).then(function (res) {
-      b.disabled = false;
+      if (epoch !== homeEpoch) { if (rowLeft) rowLeft(); return; }
       if (res && res.s === 200 && res.j && res.j.ok !== false) {
-        delete nOpen[key]; delete nDraft[key];
+        delete nOpen[key]; delete nDraft[key]; delete unfolded[key];
         try { document.dispatchEvent(new CustomEvent("hq:decided", { detail: { ok: true, id: x.id, say: act === "clear" ? "Cleared" : "" } })); } catch (e) {}
         /* 28 Nov 2026 (motion, Luke: "modern and cool"): the answer is saved, so the card draws its check and
            folds away (HQMotion.done, 660ms) and only THEN is it hidden and the list asked for again; when the
@@ -437,18 +482,23 @@
            refresh), so the row is gone, the counts roll down and the red number follows. A clear kept on this
            device changes nothing on the desk: Home alone is drawn again. */
         var fin = function () {
-          if (card) card.classList.add("gone");
+          if (epoch !== homeEpoch) { if (rowLeft) rowLeft(); return; }
+          if (card) {
+            card.classList.add("gone");
+            var fold = card.closest && card.closest("[data-home-question]");
+            if (fold) fold.hidden = true;
+          }
           var again = here ? null : (window.HQStaff && HQStaff.reload ? HQStaff.reload(true) : null);
-          var redraw = function () { drawHome(); var N = window.HQNumbers; if (N && N.scan) N.scan(); };
-          if (here) redraw(); else if (again && again.then) again.then(redraw, function () {});
+          var redraw = function () { if (epoch !== homeEpoch) return; unlock(); drawHome(); var N = window.HQNumbers; if (N && N.scan) N.scan(); };
+          if (here) redraw(); else if (again && again.then) again.then(redraw, unlock); else unlock();
           if (rowLeft) rowLeft();
         };
         var M = window.HQMotion;
         if (M && M.done) M.done(card).then(fin, fin); else fin();
         return;
       }
-      nErr(key, (res && res.j && res.j.error) || "That didn't send. Nothing changed.");
-    }, function () { b.disabled = false; nErr(key, "No connection. Nothing was sent."); });
+      unlock(); nErr(key, (res && res.j && res.j.error) || "That didn't send. Nothing changed.");
+    }, function () { if (epoch === homeEpoch) { unlock(); nErr(key, "Connection lost. Check the latest status before retrying."); } });
   });
 
   /* "Best post right now" (29 Nov 2026; it was "Monday pick"): the top ranked Instagram post and the runner-up
@@ -486,7 +536,7 @@
     var sheet = HQ.sheet ? HQ.sheet() : null;
     var workers = (HQStaff.board().staff || []).map(function (w) { return L.workerView(w, sheet, HQStaff.board().today); });
     var dots = L.teamDots(workers);
-    el.innerHTML = dots.length ? '<div class="dots" role="list">' + dots.map(function (d) {
+    el.innerHTML = dots.length ? '<div class="dots" role="group" aria-label="Team status">' + dots.map(function (d) {
       return '<button class="dotbtn ' + d.tone + '" type="button" data-dot="' + esc(d.slug) + '" aria-label="' + esc(d.name + ", " + d.label) + '"><i></i><span>' + esc(d.name) + "</span></button>";
     }).join("") + "</div>" : "";
   }
@@ -629,16 +679,23 @@
     var min=Math.max(0,Math.floor(((info.now||Date.now())+Date.now()-seen-at)/60000));
     return min<1?"Just now":min<60?min+"m ago":min<1440?Math.floor(min/60)+"h ago":Math.floor(min/1440)+"d ago";
   }
+  function online() {
+    if (!info || failed || !info.online) return false;
+    if (!info.now || !info.at) return !!info.online;
+    var elapsed = info.now + Date.now() - seen - info.at;
+    return elapsed >= 0 && elapsed < 12 * 60000;
+  }
   function status(j) {
-    return j.paused?"paused":!info.online?"offline":j.pending?"queued":!j.result?"waiting":j.stale?"stale":
+    if (failed) return "unknown";
+    return j.paused?"paused":!online()?"offline":j.pending?"queued":!j.result?"waiting":j.stale?"stale":
       j.result.state==="ok"&&info.owner&&!info.sample&&!HQ.sample&&j.work&&Number.isSafeInteger(j.work.needs)&&j.work.needs>0?"review":j.result.state;
   }
-  var words={ok:"Clear",review:"Review",error:"Error",waiting:"No evidence",offline:"Offline",paused:"Paused",queued:"Queued",stale:"Overdue"};
+  var words={unknown:"Unconfirmed",ok:"Clear",review:"Review",error:"Error",waiting:"No evidence",offline:"Offline",paused:"Paused",queued:"Queued",stale:"Overdue"};
   function good(j){return status(j)==="ok";}
   function needs(j){return !good(j)&&!j.paused&&status(j)!=="queued";}
   function workReport(j){
     var w=j.work;
-    if(!w||!info.owner||info.sample||HQ.sample||j.paused||j.pending||!Number.isSafeInteger(w.at))return "";
+    if(!w||failed||!info.owner||info.sample||HQ.sample||j.paused||j.pending||!Number.isSafeInteger(w.at))return "";
     var names={accounts:"Enabled accounts",reported:"Reported by phone · 7 days",matched:"Profile matches",attention:"Posts to inspect",
       pending:"Awaiting proof",routines:"Routine checks to review",measured:"Fresh follower counts",assignment:"Check assignment",
       officialFollowers:"Official followers",ranked:"Comparable official posts",movieGap:"Movie edits needed",englishGap:"English edits needed",
@@ -663,7 +720,7 @@
     });
     var options=j.id==="ideas"&&Array.isArray(w.ideas)?w.ideas.filter(function(k){return typeof k==="string"&&Object.prototype.hasOwnProperty.call(ideas,k);}).map(function(k){return "<li>"+ideas[k]+"</li>";}):[];
     return '<div class="work-report"><strong>Mac report · '+age(w.at)+'</strong>'+
-      (bits.length?'<dl>'+bits.join("")+'</dl>':'')+(options.length?'<p>For creative review</p><ul>'+options.join("")+'</ul>':'')+
+      (bits.length?'<dl>'+bits.join("")+'</dl>':'')+(options.length?'<details class="op-ideas"><summary>See creative proposals</summary><ul>'+options.join("")+'</ul></details>':'')+
       (Number.isSafeInteger(w.needs)&&w.needs>0?'<p>'+w.needs+(w.needs===1?" open item":" open items")+' in the private Mac report.</p>':'')+'</div>';
   }
   function render(area) {
@@ -673,11 +730,11 @@
     var alerts=rows.filter(needs), ok=rows.filter(good).length, paused=rows.filter(function(j){return j.paused;}).length;
     var active=expanded[area]===true, list=only[area]?alerts:rows;
     var title=area==="accounts"?"Account checks":"Mac workers";
-    var summary=failed?"Refresh failed":!info.online?(info.at?"Mac offline":"Awaiting first report"):alerts.length?alerts.length+" to review":ok===rows.length?"All clear":ok+" clear";
-    var h='<section class="op-box"><button type="button" data-op="show" aria-expanded="'+active+'" class="op-head"><i data-os="'+(failed||!info.online?"error":alerts.length?"review":ok===rows.length?"ok":"waiting")+'"></i><strong>'+title+'</strong><span>'+summary+'</span><b aria-hidden="true">'+(active?"−":"+")+'</b></button>';
+    var summary=failed?"Refresh failed":!online()?(info.at?"Mac offline":"Awaiting first report"):alerts.length?alerts.length+" to review":ok===rows.length?"All clear":ok+" clear";
+    var h='<section class="op-box"><button type="button" data-op="show" aria-expanded="'+active+'" class="op-head"><i data-os="'+(failed||!online()?"error":alerts.length?"review":ok===rows.length?"ok":"waiting")+'"></i><strong>'+title+'</strong><span>'+summary+'</span><b aria-hidden="true">'+(active?"−":"+")+'</b></button>';
     if (!active)return h+'</section>';
     h+='<div class="op-well"><div class="op-tools"><small>'+ok+' of '+rows.length+' clear · '+(paused?paused+' paused · ':'')+age(info.at)+'</small><button type="button" data-op="refresh"'+(busy?' disabled':'')+'>Refresh</button></div>';
-    h+='<p>These controls run checks only. Pausing a check leaves posting and scheduled work running.</p>';
+    if(info.owner && !info.sample && !HQ.sample)h+='<p>Pausing a check leaves scheduled posts running.</p>';
     if (alerts.length || only[area]) h+='<button type="button" class="op-filter" data-op="filter" aria-pressed="'+!!only[area]+'">'+(only[area]?"Show all":"Needs attention only")+'</button>';
     if(message)h+='<p role="status">'+message+'</p>';
     if(!list.length)h+='<p>No checks need attention.</p>';
@@ -686,12 +743,14 @@
       h+='<div class="op-job"><button type="button" data-op="detail" data-id="'+j.id+'" aria-expanded="'+open+'"><i data-os="'+s+'"></i><strong>'+labels[j.id][0]+'</strong><span>'+words[s]+'</span></button>';
       if(open){
         var why=window.HQLib&&HQLib.suiteCheckWhy?HQLib.suiteCheckWhy(s,j,info):"";
-        if(s==="review"&&r&&r.state==="ok")why="The automatic check passed. The Mac report still has open items.";
-        h+='<div class="op-desc"><p>'+labels[j.id][1]+'</p>'+(why?'<p class="op-why">'+why+'</p>':'')+'<small>'+(j.minutes?'Every '+j.minutes+' min · ':'')+(r?age(r.at)+' · '+r.checked+' checked · '+r.issues+' flagged':'Awaiting evidence')+'</small>';
+        if(s==="unknown")why="Refresh to check the latest result.";
+        if(s==="review"&&r&&r.state==="ok")why="The Mac report still has open items.";
+        h+='<div class="op-desc"><p>'+labels[j.id][1]+'</p>'+(why?'<p class="op-why">'+why+'</p>':'')+'<small>'+(j.minutes?'Every '+j.minutes+' min · ':'')+(r?age(r.at)+' · '+r.checked+' checked'+(r.issues?' · '+r.issues+' flagged':''):'Awaiting evidence')+'</small>';
         h+=workReport(j);
-        if(j.history.length)h+='<ol aria-label="Recent results, latest first">'+j.history.map(function(result){
+        var history=(j.history||[]).filter(function(result){return !r||result.at!==r.at;});
+        if(history.length)h+='<details class="op-history"><summary>Previous checks</summary><ol aria-label="Recent results, latest first">'+history.map(function(result){
           return '<li><i data-os="'+result.state+'"></i>'+words[result.state]+' · '+age(result.at)+'</li>';
-        }).join("")+'</ol>';
+        }).join("")+'</ol></details>';
         if(info.owner && !info.sample && !HQ.sample){
           var attr=' type="button" data-id="'+j.id+'" data-version="'+j.version+'"'+(failed||busy?' disabled':'');
           if(!j.paused)h+='<button'+attr+' data-op="check"'+(j.pending?' disabled':'')+'>'+(j.pending?"Check queued":"Check again")+'</button>';
@@ -708,8 +767,14 @@
     [].forEach.call(document.querySelectorAll("[data-ops-panel]"),function(el){
       var a=el.getAttribute("data-ops-panel"),f=document.activeElement,was=f&&el.contains(f);
       var html=render(a); if(el.innerHTML===html)return;
+      var folds=el.querySelectorAll ? el.querySelectorAll(".op-job details[open]") : [];
+      var keep=Array.prototype.map.call(folds,function(node){var head=node.closest(".op-job").querySelector("[data-id]");return head.dataset.id+" "+node.className;});
       el.innerHTML=html;
-      if(was){var next=el.querySelector('[data-op="'+f.getAttribute("data-op")+'"]'+(f.dataset.id?'[data-id="'+f.dataset.id+'"]':"")) || el.querySelector("button");
+      if(keep.length)[].forEach.call(el.querySelectorAll(".op-job details"),function(node){
+        var head=node.closest(".op-job").querySelector("[data-id]");
+        if(keep.indexOf(head.dataset.id+" "+node.className)>=0)node.open=true;
+      });
+      if(was && f.hasAttribute("data-op")){var next=el.querySelector('[data-op="'+f.getAttribute("data-op")+'"]'+(f.dataset.id?'[data-id="'+f.dataset.id+'"]':"")) || el.querySelector("button");
         if(next)next.focus({preventScroll:true});}
     });
   }
@@ -718,6 +783,7 @@
     var gen=++generation; inflight=true;
     HQ.getJSON("/api/edits/operators"+(HQ.sample?"?sample=1":"")).then(function(r){
       if(gen!==generation)return;
+      if (r && (r.s===401 || r.s===403)) { info=null; selected={}; expanded={}; only={}; message=""; }
       if(!r||r.s!==200||!r.j||!Array.isArray(r.j.jobs))throw Error();
       info=r.j; seen=Date.now(); failed=false; inflight=false;paint();try{document.dispatchEvent(new CustomEvent("hq:ops"));}catch(e){}
     }).catch(function(){if(gen===generation){inflight=false; failed=true; seen=Date.now();paint();}});
@@ -734,7 +800,7 @@
       var gen=++generation; inflight=false; busy=id; message="Saving…";
       HQ.postJSON("/api/edits/operators/control",{id:id,version:Number(b.dataset.version),action:action}).then(function(r){
         if(gen!==generation)return;
-        busy="";message=r&&r.s===200&&r.j&&r.j.ok?(action==="pause"?"Check paused.":"Check requested for the next Mac connection."):"Could not confirm. Refresh to check the latest state.";load(true);paint();
+        busy="";failed=!(r&&r.s===200&&r.j&&r.j.ok);message=!failed?(action==="pause"?"Check paused.":"Check requested for the next Mac connection."):"Could not confirm. Refresh to check the latest state.";load(true);paint();
       },function(){if(gen===generation){busy="";message="No confirmation. Refresh before trying again.";failed=true;paint();}});
     }
     paint();
@@ -744,5 +810,5 @@
   document.addEventListener("hq:refreshed",function(){if(!busy)load(false);});
   /* info(): whether the studio Mac is reporting, for Now and next (15 Dec 2026) */
   window.HQOperators={place:function(area){return '<div data-ops-panel="'+area+'">'+render(area)+'</div>';},
-    info:function(){return info?{online:!!info.online,at:Number(info.at)||0}:null;}};
+    info:function(){return info&&!failed?{online:online(),at:Number(info.at)||0}:null;}};
 })();
