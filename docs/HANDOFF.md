@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 15 Dec 2026 · Her photos preview arrows
+
+In Make, the Her photos & videos caption preview: the previous and next arrows work (`[data-hjv]` was missing from the click listener's list in `js/hq-edits.js`). Preview (`data-hjfull`, `hjFull`) opens the Review Full screen view through `reelOpenItems` with a still item (`it.still`, drawn by `reelStillHtml`; `reelStillV` stands in for the video). Playing a video there would need the Mac worker to send a short clip to HQ; that is not built. Verify with two or more pictures listed by the Mac: the arrows step through them, Preview opens the phone frame, and the TikTok / Instagram / None switch changes the buttons over the picture.
+
 ## 15 Dec 2026 · Content and Farm
 
 The workspace switch now shows Content and Farm. Review, Library and Make are in Content. Farm contains Home, Accounts, Calendar and Phones. Open Phones for Mac worker checks. Search lists the active sections. Old dashboard links reopen the current working area. The data, scheduled jobs and permissions are unchanged. Remove the body attribute `data-hq-mode="content-farm"` in `hq.html` to restore the artist workspace. Existing shortcuts and the previous dashboard code remain available for that release.

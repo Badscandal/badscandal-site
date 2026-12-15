@@ -1655,13 +1655,40 @@
       (src ? '<img data-hjimg="' + esc(h.cur.id) + '" src="' + esc(src) + '" alt="" decoding="async">' : '<span class="mkpvnone">' + (h.all.length ? "No picture yet" : "Her photo goes here") + "</span>") +
       '<span class="hjbar" aria-hidden="true"></span>' +
       '<p class="hjline" data-hjline="1" aria-hidden="true" style="top:' + h.y + '%"><span>' + esc(line) + "</span></p>" +
-      (h.cur && h.cur.kind === "video" ? '<span class="hjplay hjplaybig" aria-hidden="true">▶</span>' : "") +
-      '<span class="hjtag" aria-hidden="true">preview</span>';
+      /* 15 Dec 2026 (Luke: the play and preview "buttons" on the photo don't work): they were labels that looked like
+         buttons. HQ has only a video's first frame, so the play mark is gone. Preview is a real button now (Luke: "preview should
+         bring up the instagram overlay and tiktok overlay that we did previously"): it opens Full screen (reelOpenItems)
+         on this picture with the caption where the slider put it. */
+      (src ? '<button type="button" class="hjtag" data-hjfull="1" aria-label="Preview full screen with the TikTok or Instagram buttons over it">' +
+        '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        (h.cur && h.cur.kind === "video" ? "Preview · first frame" : "Preview") + "</button>" : "");
     if (n > 1) out += '<button type="button" class="mkpvarrow mkprev" data-hjv="-1" aria-label="Previous picture"' + (i <= 0 ? ' aria-disabled="true"' : "") + '><span aria-hidden="true">‹</span></button>' +
       '<button type="button" class="mkpvarrow mknext" data-hjv="1" aria-label="Next picture"' + (i >= n - 1 ? ' aria-disabled="true"' : "") + '><span aria-hidden="true">›</span></button>';
     out += "</div>";
     if (h.cur) out += '<p class="mkpvcap"><b>' + esc(h.cur.label) + "</b>" + (n > 1 ? '<span class="mkpvpos">' + (i + 1) + " of " + n + "</span>" : "") + "</p>";
     return out + '<p class="ednote edsmall" data-hjysay="1">Top of the caption: ' + h.y + "% down. TikTok's search bar covers the shaded strip at the top.</p>";
+  }
+  /* what Full screen shows for the picture on screen: a still (no video in HQ) with the caption at that height, in that
+     font and colour; the app's own caption line under it reads the same words */
+  function hjReelItem(ov, mk) {
+    var m = makeModel(ov, mk), h = m.hj, src = h && hjImg(h.cur);
+    if (!src) return null;
+    var line = (m.captions || []).filter(Boolean)[0] || HJ_SAMPLE_LINE;
+    return { id: "make-" + h.cur.id, where: "make", url: "", group: "stock", caption: line, line: h.cur.label + (h.cur.kind === "video" ? " · first frame" : ""),
+      still: { src: src, line: line, y: h.y, font: h.font, color: h.color } };
+  }
+  function hjFull(from) {
+    var it = state.overview ? hjReelItem(state.overview, state.mk || {}) : null;
+    if (it) { tap(); reelOpenItems([it], 0, from); }
+  }
+  function reelStillHtml(st) {
+    return '<div class="hjpv hjstill hjf-' + esc(st.font) + " hjc-" + esc(st.color) + '"><img src="' + esc(st.src) + '" alt="">' +
+      '<p class="hjline" style="top:' + st.y + '%"><span>' + esc(st.line) + "</span></p></div>";
+  }
+  /* a still has no video: this stands in for one, so the rest of Full screen needs no second path */
+  function reelStillV() {
+    return { still: true, paused: false, muted: true, duration: 0, currentTime: 0, parentNode: null, play: function () {}, pause: function () {}, load: function () {},
+      addEventListener: function () {}, removeEventListener: function () {}, getAttribute: function () { return null; }, removeAttribute: function () {} };
   }
   function hjFontHtml(ov, m) {
     return '<div class="hjfonts">' + hjFonts(ov).map(function (f) {
@@ -1844,7 +1871,7 @@
   function focusKey(a) {
     if (!a || !a.getAttribute) return "";
     if (a.name) return '[name="' + a.name + '"]' + (a.type === "radio" || a.name === "photoset" || a.name === "hjset" ? '[value="' + a.value + '"]' : "");
-    var keys = ["data-mkopen", "data-mkn", "data-mkset", "data-mkwhy", "data-mkgo", "data-mkpv", "data-mkpvbox", "data-mkpvtick", "data-hjv"];
+    var keys = ["data-mkopen", "data-mkn", "data-mkset", "data-mkwhy", "data-mkgo", "data-mkpv", "data-mkpvbox", "data-mkpvtick", "data-hjv", "data-hjfull"];
     for (var i = 0; i < keys.length; i++) { var v = a.getAttribute(keys[i]); if (v != null) return "[" + keys[i] + '="' + v + '"]'; }
     return a.getAttribute("data-mklast") != null ? "[data-mklast]" : "";
   }
@@ -6544,7 +6571,7 @@
       '<div class="rui-seg" role="radiogroup" aria-label="Show the app\'s buttons">' + REEL_APPS.map(function (a) {
         return '<button type="button" role="radio" data-reelapp="' + a[0] + '" aria-checked="' + (R.app === a[0]) + '">' + a[1] + "</button>";
       }).join("") + "</div>" +
-      '<button type="button" class="rui-btn" data-reelsound aria-label="' + (R.muted ? "Sound off: turn it on" : "Sound on: turn it off") + '">' + (R.muted
+      (it.still ? '<span class="rui-gap" aria-hidden="true"></span>' : "") + '<button type="button" class="rui-btn" data-reelsound' + (it.still ? " hidden" : "") + ' aria-label="' + (R.muted ? "Sound off: turn it on" : "Sound on: turn it off") + '">' + (R.muted
         ? '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
         : '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>') + "</button></div>";
     h += '<div class="rui-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M8 5.5v13l10.5-6.5z" fill="#fff"/></svg></div>';
@@ -6605,11 +6632,12 @@
     var R = reel; if (!R) return;
     if (R.v) reelRelease(R.v);
     R.i = Math.max(0, Math.min(R.items.length - 1, i)); R.arm = "";
-    var it = R.items[R.i], v = reelVideo(it);
+    var it = R.items[R.i], v = it.still ? reelStillV() : reelVideo(it);
     R.v = v;
     v.muted = R.muted; v.loop = true;
-    R.stage.innerHTML = "";
-    R.stage.appendChild(v);
+    R.stage.innerHTML = it.still ? reelStillHtml(it.still) : "";
+    if (!it.still) R.stage.appendChild(v);
+    R.phone.classList.toggle("still", !!it.still);
     if (dir) { R.stage.classList.remove("in-up", "in-down"); void R.stage.offsetWidth; R.stage.classList.add(dir > 0 ? "in-up" : "in-down"); }
     v.addEventListener("play", reelState); v.addEventListener("pause", reelState);
     reelDraw();
@@ -6624,10 +6652,13 @@
     R.raf = requestAnimationFrame(reelTick);
   }
   function reelOpen(id, where, from) {
-    if (reel) reelClose();
     var items = reelList(where, id), at = 0;
     items.forEach(function (x, k) { if (x.id === id) at = k; });
-    if (!items.length || !items[at].url || !document.body) return;
+    reelOpenItems(items, at, from);
+  }
+  function reelOpenItems(items, at, from) {
+    if (reel) reelClose();
+    if (!items.length || !(items[at].url || items[at].still) || !document.body) return;
     stopVideos();
     var root = document.createElement("div");
     root.className = "reel";
@@ -6667,7 +6698,7 @@
     R.app = app; try { localStorage.setItem(REEL_KEY, app); } catch (e) {}
     reelDraw(); reelUi(true);
   }
-  function reelToggle() { var R = reel; if (!R) return; if (R.v.paused) { var p = R.v.play(); if (p && p.catch) p.catch(function () {}); } else R.v.pause(); }
+  function reelToggle() { var R = reel; if (!R) return; if (R.v.still) { reelUi(!R.phone.classList.contains("ui-on")); return; } if (R.v.paused) { var p = R.v.play(); if (p && p.catch) p.catch(function () {}); } else R.v.pause(); }
   /* Approve: the card's own Approve, on the second tap. Reject: closes and opens the card's "Why?" box. */
   function reelDecide(choice) {
     var R = reel; if (!R) return;
@@ -6782,7 +6813,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick],[data-hjv],[data-hjfull]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-gocancel],[data-gokeep],[data-gothen],[data-pdel],[data-pdelyes],[data-pdelno],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
       "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx],[data-uppause]");
     if (!t) return;
@@ -6848,6 +6879,7 @@
     /* 8 Dec 2026: Girl Power's photo preview: ‹ › and (Rotate between) "In the rotation" */
     if (t.hasAttribute("data-mkpv")) { if (t.getAttribute("aria-disabled") !== "true") gpPvStep(parseInt(t.getAttribute("data-mkpv"), 10)); return; }
     /* 11 Dec 2026: Herself Journal's preview ‹ › */
+    if (t.hasAttribute("data-hjfull")) { hjFull(t); return; }
     if (t.hasAttribute("data-hjv")) { if (t.getAttribute("aria-disabled") !== "true") hjStep(parseInt(t.getAttribute("data-hjv"), 10)); return; }
     if (t.hasAttribute("data-mkpvtick")) {
       if (!state.overview) return;
@@ -7464,7 +7496,7 @@
     /* 15 Dec 2026: the suite (tests/hq-suite-dec15.test.mjs) */
     nowCard: nowCard, suite: { nowHtml: nowHtml, phoneFixHtml: phoneFixHtml, makeNextHtml: makeNextHtml, makeNextModel: makeNextModel, makeJumpHtml: makeJumpHtml, makeNextSlot: makeNextSlot, acts: acts, takers: suTakers, perfHtml: perfHtml, monthHtml: monthHtml, openDays: suOpenDays, batchItems: calBatchItems, batchMoves: calBatchMoves, batchOpen: calBatchOpen, mainHtml: mainHtml },
     /* Make's rules, for the tests (tests/edits-make.test.mjs) */
-    makeModel: makeModel, makeBody: makeBody, pick: pick, hjModel: hjModel, hjSlide: hjSlide, hjStep: hjStep, /* 11 Dec 2026: tests/edits-herself-journal.test.mjs */ choose: choose, fromLast: fromLast, focusKey: focusKey,
+    makeModel: makeModel, makeBody: makeBody, pick: pick, hjModel: hjModel, hjSlide: hjSlide, hjStep: hjStep, hjReelItem: hjReelItem, reelStillHtml: reelStillHtml, /* 11 Dec 2026: tests/edits-herself-journal.test.mjs */ choose: choose, fromLast: fromLast, focusKey: focusKey,
     makeHtml: function (ov, mk) { if (mk) state.mk = mk; state.overview = ov; return makeHtml(ov); },
     jobsHtml: function (ov) { state.overview = ov; return jobsHtml(ov); },
     canClear: canClear,
