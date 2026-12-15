@@ -40,7 +40,7 @@
          and the line under a thread he answered on the board */
       landed: {}, tsent: {},
       /* the release pipeline: busy / error / the inline question per card, notes, open disclosures, the form */
-      rel: { busy: "", err: {}, ask: null, note: {}, open: {}, fold: {}, full: {}, loading: {}, gen: {}, tried: {}, time: "", shut: {} }, form: null,
+      rel: { busy: "", err: {}, ask: null, note: {}, open: {}, fold: {}, full: {}, loading: {}, tried: {}, time: "", shut: {} }, form: null,
       /* planning (14 Nov 2026): the month shown and the day picked on the calendar */
       cal: { ym: "", sel: "" }, hookDraft: {}, tapAsk: false, tapErr: "", tapBusy: false,
       /* In Spotify for Artists (v2): the question being answered, the label typed, what was answered */
@@ -60,8 +60,10 @@
      when such a form is waiting (openNew asks the first time; a refresh asks again while it still waits). */
   function reload(fresh) { if (!fields && ui.pendingNew) loadFields().then(pendingNew, pendingNew); return reloadBoard(fresh); }
   function reloadBoard(fresh) {
-    if (loading) return fresh ? loading.then(function () { return reloadBoard(); }) : loading;
+    var desk = ui;
+    if (loading) return fresh ? loading.then(function () { if (desk === ui) return reloadBoard(); }) : loading;
     loading = HQ.getJSON("/api/staff/board" + (HQ.sample ? "?sample=1" : "")).then(function (res) {
+      if (desk !== ui) return;
       loading = null; tried = true;
       if (HQ.authFail(res)) return;
       HQ.showShell();
@@ -70,7 +72,7 @@
       HQ.net("staff", null);
       HQ.keep(KEY, "", board);
       draw();
-    }, function () { loading = null; tried = true; failed("No connection", "offline"); });
+    }, function () { if (desk !== ui) return; loading = null; tried = true; failed("No connection", "offline"); });
     return loading;
   }
   /* the release covers from the Artwork link (26 Nov 2026, netlify/lib/artwork.mjs). The small copy comes from
@@ -113,12 +115,23 @@
     draw();
   }
   function clear() {
+    loading = fieldsLoading = null; sending = profBusy = false;
+    relById = {}; rnPacks = {}; shown = []; artWhy = {}; byId = {};
+    pfUi = { ask: "", busy: "", sent: {}, err: {} }; profSeen = false;
+    ["profPhotoPrev", "profBannerPrev"].forEach(function (id) {
+      var box = $(id);
+      if (box) { box.innerHTML = ""; box.hidden = true; box.removeAttribute("data-local"); }
+    });
+    ["autoCard", "connCard", "profStrip", "profPhotoProg", "profBannerProg", "profSum", "teamSum"].forEach(function (id) {
+      if ($(id)) $(id).textContent = "";
+    });
+    $("msgSend").disabled = !!HQ.sample; $("msgSend").textContent = "Send";
     board = null; problem = ""; tried = false; goodAt = null; netAt = 0; ui = fresh(); fields = null; fieldsFailed = false;
     $("msgText").value = ""; counter(); $("msgErr").textContent = ""; $("msgOk").textContent = "";
     $("waitList").innerHTML = $("threadList").innerHTML = $("dutyList").innerHTML = '<div class="ph"></div>';
     $("answeredList").innerHTML = ""; $("answeredCard").hidden = true;
     $("relForm").hidden = true; $("relForm").innerHTML = ""; $("relDesk").innerHTML = $("relOut").innerHTML = $("relPipe").innerHTML = $("relSpot").innerHTML = ""; if ($("relSpotWrap")) $("relSpotWrap").hidden = true; $("relMsg").textContent = "";
-    $("relPage").innerHTML = ""; $("relPage").hidden = true; $("songsHome").hidden = false; pageHtml = null; pageShown = "";
+    $("relPage").innerHTML = ""; $("relPage").hidden = true; $("songsHome").hidden = false; pageHtml = null; pageShown = ""; handoffKey = "";
     draw();
   }
   function draw() {
@@ -134,11 +147,13 @@
      release that can't be sent yet names its missing fields in j.missing) } */
   function write(path, body) {
     if (HQ.sample) return Promise.resolve({ ok: false, error: "This is the sample: nothing is sent." });
+    var desk = ui;
     return HQ.postJSON("/api/staff/" + path, body).then(function (res) {
-      if (HQ.authFail(res)) return { ok: false, error: "You were logged out. Log in and send it again." };
+      if (desk !== ui) return null;
+      if (HQ.authFail(res)) return null;
       if (res.s === 200 && res.j && res.j.ok) return { ok: true, j: res.j };
       return { ok: false, j: res.j || {}, error: (res.j && typeof res.j.error === "string" && res.j.error) || "Couldn't save that (" + res.s + "). Try again." };
-    }, function () { return { ok: false, error: "No connection. Nothing was sent: try again." }; });
+    }, function () { return desk === ui ? { ok: false, error: "No confirmation. Refresh to check before trying again." } : null; });
   }
   var off = function () { return HQ.sample ? " disabled" : ""; };
 
@@ -221,13 +236,15 @@
       '<div class="ts' + (c.quiet ? " warn" : "") + '"><b>' + c.quiet + "</b><span>Haven't checked in</span></div>" +
       '<div class="ts ok"><b>' + c.onTrack + "</b><span>On track</span></div>";
     $("dutyList").innerHTML = !shown.length ? '<p class="empty">No bots are on the list yet.</p>' :
-      (g.stuck.length ? '<h3 class="lblh">Stuck</h3><p class="secsub">Only what is wrong. Copy the message for Nova, or open a card for everything.</p><div class="botgrid">' + g.stuck.map(stuckCard).join("") + "</div>"
+      (g.stuck.length ? '<h3 class="lblh">Stuck</h3><p class="secsub">Copy a message for Nova or open a card for details.</p><div class="botgrid">' + g.stuck.map(stuckCard).join("") + "</div>"
         : '<p class="allgood">' + esc(L.taskListLine(sheet && sheet.team)) + "</p>") +
       (g.quiet.length ? '<h3 class="lblh">Haven\'t checked in today</h3><div class="botlist">' + g.quiet.map(botRow).join("") + "</div>" : "") +
       (g.onTrack.length ? '<h3 class="lblh">On track</h3><div class="botlist">' + g.onTrack.map(botRow).join("") + "</div>" : "");
     HQ.drawFeed(L.liveFeed(board, sheet), board.today);
     drawOthers();
-    drawAuto();
+    /* Do not replace a live credential field on a periodic redraw. Never
+       copy a key into markup or storage. */
+    if (!autoEl || ![].some.call(autoEl.querySelectorAll("[data-hook-key]"), function (field) { return !!field.value; })) drawAuto();
     return true;
   }
   /* 25 Nov 2026 (Luke: "any info regarding bots should only be in the team section"): Waiting on others
@@ -280,11 +297,13 @@
       var b = ev.target.closest && ev.target.closest("button");
       if (!b || HQ.sample) return;
       var taps = b.getAttribute("data-taps"), who = b.getAttribute("data-hook-save");
+      if (taps && ui.tapBusy) return;
       if (taps === "on") { ui.tapAsk = true; ui.tapErr = ""; drawAuto(); return; }
       if (taps === "cancel") { ui.tapAsk = false; drawAuto(); return; }
       if (taps === "yes" || taps === "off") {
         ui.tapBusy = true; drawAuto();
         write("auto", { tapsCountAsYes: taps === "yes" }).then(function (r) {
+          if (!r) return;
           ui.tapBusy = false; ui.tapAsk = false;
           if (!r.ok) { ui.tapErr = r.error; drawAuto(); return; }
           ui.tapErr = ""; reload();
@@ -292,14 +311,19 @@
         return;
       }
       if (who) {
+        if (b.disabled) return;
+        b.disabled = true;
         var input = autoEl.querySelector('[data-hook="' + who + '"]');
         var url = input ? input.value.trim() : "";
         var kin = autoEl.querySelector('[data-hook-key="' + who + '"]');
         var key = kin ? kin.value.trim() : "";
         write("auto", { webhook: key ? { bot: who, url: url, key: key } : { bot: who, url: url } }).then(function (r) {
-          if (kin) kin.value = "";
+          if (!r) return;
+          b.disabled = false;
+          if (kin && kin.value.trim() === key) kin.value = "";
           if (!r.ok) { ui.tapErr = r.error; drawAuto(); return; }
-          delete ui.hookDraft[who]; ui.tapErr = ""; reload();
+          if (input && input.value.trim() === url) delete ui.hookDraft[who];
+          ui.tapErr = ""; reload();
         });
       }
     });
@@ -314,12 +338,17 @@
       return;
     }
     if (!key || !board || HQ.sample) return;
-    if (key === "ask") { ui.keyAsk = true; ui.keyErr = ""; drawConnector(); var no = $("connCard").querySelector('[data-key="no"]'); if (no) no.focus(); return; }
+    if (key === "ask") { ui.keyWasOn = L.connectorLine(board, Date.now()).on; ui.keyAsk = true; ui.keyErr = ""; drawConnector(); var no = $("connCard").querySelector('[data-key="no"]'); if (no) no.focus(); return; }
     if (key === "no") { ui.keyAsk = false; drawConnector(); var ask = $("connCard").querySelector('[data-key="ask"]'); if (ask) ask.focus(); return; }
-    if (key === "yes" && !ui.keyBusy) {
-      var want = board.connector && board.connector.botsOn === false;
+    if (key === "yes" && !ui.keyBusy && ui.keyAsk) {
+      if (ui.keyWasOn !== L.connectorLine(board, Date.now()).on) {
+        ui.keyAsk = false; ui.keyErr = "Connection changed. Review the current setting first.";
+        drawConnector(); return;
+      }
+      var want = !ui.keyWasOn;
       ui.keyBusy = true; drawConnector();
       write("config", { botsOn: want }).then(function (r) {
+        if (!r) return;
         ui.keyBusy = false;
         if (!r.ok) { ui.keyErr = r.error; drawConnector(); return; }
         ui.keyAsk = false; ui.keyErr = "";
@@ -513,7 +542,9 @@
     else if (act === "opt-no") { ui.ask = null; drawMessages(); }
     else if (act === "done") {
       ui.busy = k; drawMessages();
-      write("resolve", { id: m.id }).then(function (r) { if (settle(r)) { land(m, "done"); reload(); } });
+      write("resolve", { id: m.id }).then(function (r) {
+        if (r && settle(r)) { land(m, "done"); reload(); }
+      });
     }
     else if (act === "send") {
       var text = String(ui.drafts[k] || "").trim();
@@ -522,6 +553,7 @@
       /* from a thread on the board: the question in it that waits on Luke, else its first message */
       var target = k.charAt(0) === "b" ? L.answerTarget(m) : m, waits = waitsOnLuke(target);
       answer(target, text).then(function (r) {
+        if (!r) return;
         if (!settle(r, function () { delete ui.drafts[k]; ui.reply = ""; })) return;
         var to = target.from === "Luke" ? target.to : target.from;
         if (k.charAt(0) === "b") ui.tsent[k] = { at: Date.now(), line: L.sentLine("reply", to, Date.now()) };
@@ -537,6 +569,7 @@
       if (!lines.length) { ui.err[k] = "Write at least one answer first."; drawMessages(); return; }
       ui.busy = k; drawMessages();
       answer(m, lines.join("\n"), "", got).then(function (r) {
+        if (!r) return;
         if (!settle(r, function () { Object.keys(got).forEach(function (n) { delete ui.drafts["qa:" + m.id + ":" + n]; }); })) return;
         if (r.j.settled) land(m, "reply", lines.join("\n"));
         else stillWaiting(m, "Your answers");
@@ -551,6 +584,7 @@
          option ("A") is sent as "Answer: A" (the board takes nothing shorter than 2 characters). */
       var said = String(choice).trim().length < 2 ? "Answer: " + choice : String(choice);
       answer(m, said, String(choice).slice(0, 240)).then(function (r) {
+        if (!r) return;
         if (!settle(r)) return;
         ui.ask = null;
         if (r.j.settled) land(m, "option", choice);
@@ -579,9 +613,11 @@
     if (text.length < 2) { $("msgErr").textContent = "Write the message first."; $("msgText").focus(); return; }
     sending = true; btn.disabled = true; btn.textContent = "Sending…"; $("msgErr").textContent = "";
     write("message", { to: to, text: text, needs: needs }).then(function (r) {
+      if (!r) return;
       sending = false; btn.disabled = false; btn.textContent = "Send";
       if (!r.ok) { $("msgErr").textContent = r.error; return; } /* the text stays in the box */
-      $("msgText").value = ""; counter();
+      if ($("msgText").value.trim() === text) $("msgText").value = "";
+      counter();
       /* stays until Luke starts the next one: he can see it went, and when */
       $("msgOk").textContent = L.sentLine("message", to, Date.now());
       reload();
@@ -614,6 +650,7 @@
        while the answer travels). Once the answer is SAVED the card draws its check and folds away
        (HQMotion.done, 660ms), and only then is it hidden and the desk read again. A failed answer: nothing new. */
     answer(m, said, String(choice).slice(0, 240)).then(function (r) {
+      if (!r) return;
       if (!r.ok) {
         lock(false);
         if (card) card.classList.remove("gone");
@@ -652,12 +689,14 @@
     if (fields) return Promise.resolve(fields);
     if (fieldsLoading) return fieldsLoading;
     fieldsFailed = false; /* a new try: an old failure doesn't count while it is on its way */
+    var desk = ui;
     fieldsLoading = HQ.getJSON("/api/staff/fields").then(function (res) {
+      if (desk !== ui) return null;
       fieldsLoading = null;
       /* a 401 here is left to the board's own answer, which shows the login */
       if (res.s === 200 && res.j && Array.isArray(res.j.packFields) && res.j.packFields.length) { fields = res.j; fieldsFailed = false; } else fieldsFailed = true;
       return fields;
-    }, function () { fieldsLoading = null; fieldsFailed = true; return null; });
+    }, function () { if (desk !== ui) return null; fieldsLoading = null; fieldsFailed = true; return null; });
     return fieldsLoading;
   }
   function formBase() { return board || fields || { today: "", releaseSteps: [] }; }
@@ -670,14 +709,16 @@
     if (ui.form && !ui.form.id) { $("relForm").scrollIntoView({ block: "start" }); var t = $("rf-title"); if (t) t.focus({ preventScroll: true }); return; }
     if (relFields().length) { ui.pendingNew = false; openForm(""); return; }
     ui.pendingNew = true;
+    var desk = ui;
     $("relMsg").textContent = "Opening the form…";
     loadFields().then(pendingNew, pendingNew);
     setTimeout(function () {
-      if (ui.pendingNew && !relFields().length) $("relMsg").textContent = "Still opening. Close it and try again.";
+      if (desk === ui && ui.pendingNew && !relFields().length) $("relMsg").textContent = "Still waiting for the form. Try Refresh.";
     }, 12000);
   }
   function pendingNew() {
     if (!ui.pendingNew) return;
+    if (!/^#songs\/?$/.test(location.hash) || document.body.classList.contains("ws-on")) { ui.pendingNew = false; $("relMsg").textContent = ""; return; }
     if (relFields().length) { ui.pendingNew = false; openForm(""); return; }
     if (bothFailed()) { ui.pendingNew = false; $("relMsg").textContent = NEEDS_DESK; }
   }
@@ -689,7 +730,10 @@
     var r = L.newReleaseRoute(location.hash);
     if (!r.open) return;
     try { history.replaceState(history.state, "", location.pathname + location.search + r.replace); } catch (e) {}
-    setTimeout(openNew, 0);
+    var desk = ui;
+    setTimeout(function () {
+      if (desk === ui && /^#songs\/?$/.test(location.hash) && !document.body.classList.contains("ws-on")) openNew();
+    }, 0);
   }
   window.addEventListener("hashchange", routeNew);
   document.addEventListener("DOMContentLoaded", routeNew);
@@ -715,24 +759,57 @@
     var v = relById[id];
     if (!v || fullOf(v)) return Promise.resolve(fullOf(v));
     if (ui.rel.loading[id]) return ui.rel.loading[id];
-    var gen = (ui.rel.gen[id] = (ui.rel.gen[id] || 0) + 1);
-    var timer = setTimeout(function () {
-      if (ui.rel.gen[id] !== gen) return;
-      delete ui.rel.loading[id];
-      ui.rel.err[id] = "Still opening. Close it and try again.";
-      drawReleases();
-    }, 12000);
-    var p = ui.rel.loading[id] = HQ.getJSON("/api/staff/release?id=" + encodeURIComponent(id) + (HQ.sample ? "&sample=1" : "")).then(function (res) {
+    var desk = ui, timer;
+    var limit = new Promise(function (resolve) {
+      timer = setTimeout(function () { resolve(null); }, 12000);
+    });
+    var read = HQ.getJSON("/api/staff/release?id=" + encodeURIComponent(id) + (HQ.sample ? "&sample=1" : ""));
+    /* Settle the callers as well as the card on timeout. A much later response
+       cannot open an old editor or delete a newer request for the same song. */
+    var pending = ui.rel.loading[id] = Promise.race([read, limit]).then(function (res) {
       clearTimeout(timer);
+      if (ui !== desk || ui.rel.loading[id] !== pending) return null;
       delete ui.rel.loading[id];
-      if (ui.rel.gen[id] !== gen) return null;
-      if (HQ.authFail(res)) return null;
-      if (res.s !== 200 || !res.j || !res.j.release) { ui.rel.err[id] = "Couldn't open the details (" + res.s + "). Try again."; drawReleases(); return null; }
+      if (res && HQ.authFail(res)) return null;
+      if (!res || res.s !== 200 || !res.j || !res.j.release || res.j.release.id !== id) {
+        ui.rel.err[id] = res ? "Couldn't open the details (" + res.s + "). Try again." : "Opening took too long. Try again.";
+        drawReleases(); return null;
+      }
       ui.rel.full[id] = res.j.release; delete ui.rel.err[id];
       drawReleases();
       return res.j.release;
-    }, function () { clearTimeout(timer); delete ui.rel.loading[id]; if (ui.rel.gen[id] !== gen) return null; ui.rel.err[id] = "No connection: couldn't open the details. Try again."; drawReleases(); return null; });
-    return p;
+    }, function () {
+      clearTimeout(timer);
+      if (ui !== desk || ui.rel.loading[id] !== pending) return null;
+      delete ui.rel.loading[id];
+      ui.rel.err[id] = "No connection. Try opening the details again.";
+      drawReleases(); return null;
+    });
+    return pending;
+  }
+  var editRequest = 0;
+  function cancelOpening() {
+    editRequest++;
+    if ($("relMsg").textContent === "Opening the details…") $("relMsg").textContent = "";
+  }
+  window.addEventListener("hashchange", cancelOpening);
+  document.addEventListener("hq:ws", cancelOpening);
+  function openWhenReady(id, button, ready) {
+    var desk = ui, intent = ++editRequest, field = ui.rel.focusField;
+    ui.rel.focusField = "";
+    if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
+    $("relMsg").textContent = "Opening the details…";
+    loadFull(id).then(function (full) {
+      if (button) { button.disabled = false; button.removeAttribute("aria-busy"); }
+      if (ui !== desk || intent !== editRequest) return;
+      $("relMsg").textContent = "";
+      if (!full || !fullOf(relById[id])) {
+        $("relMsg").textContent = ui.rel.err[id] || "Couldn't open the details. Try again.";
+        return;
+      }
+      ui.rel.focusField = field;
+      ready();
+    });
   }
   function putRelease(v) {
     if (!board || !v) return;
@@ -1308,6 +1385,10 @@
     var box=e.target.closest&&e.target.closest("[data-rnid]");
     if(!box||box.busy)return;
     box.warned=false;
+    if (e.target.hasAttribute && (e.target.hasAttribute("data-outcome") || e.target.hasAttribute("data-rnref"))) {
+      var checked=box.querySelector("[data-checked]");
+      if(checked)checked.checked=false;
+    }
     var status=box.querySelector('[role="status"]');
     if(status)status.textContent="";
   });
@@ -1363,6 +1444,9 @@
     }
     rnKeep(box,j.attempt);
     box.busy=true;box.warned=false;b.disabled=true;
+    /* Lock just the handoff inputs while an answer can replace the tile. */
+    [].forEach.call(box.querySelectorAll("input,button"),function(el){el.disabled=true;});
+    msg.textContent=action==="load"?"Checking handoff…":"Waiting for confirmation…";
     function failed(){
       rnKeep(box,j.attempt);
       box.busy=false;box.report=null;
@@ -1409,15 +1493,46 @@
     } else if (it.row) h += HQ.sheetReleaseCard(it.row, { item: it, page: true });
     return h;
   }
-  var pageHtml = null, pageShown = "", checkingOwner = false;
+  var pageHtml = null, pageShown = "", checkingOwner = false, handoffKey = "";
+  /* Only unrelated redraws may reuse the loaded handoff. A different owner,
+     release revision, or sample view starts again at the handoff check. */
+  function handoffIdentity(it) {
+    var v = it && it.release, me = HQ.me;
+    if (!v || !board || v.status !== "scheduled" || HQ.sample || !me || !me.owner) return "";
+    return JSON.stringify([me.name, me.role, it.id, v]);
+  }
+  function replaceSong(box, html, key) {
+    var tile = key && key === handoffKey && box.querySelector("[data-rnid]");
+    var act = document.activeElement;
+    var keep = act && box.contains(act) && (act.id || (tile && tile.contains(act))) ?
+      { id: act.id, a: act.selectionStart, b: act.selectionEnd } : null;
+    box.innerHTML = html; pageHtml = html; handoffKey = key;
+    var slot = tile && box.querySelector("[data-rnid]");
+    if (slot && slot.dataset.rnid === tile.dataset.rnid) {
+      /* Text and in-flight requests stay attached. Consent never carries over. */
+      [].forEach.call(tile.querySelectorAll('input[type="checkbox"]'), function (c) { c.checked = false; });
+      slot.replaceWith(tile);
+    }
+    if (!keep) return;
+    var el = keep.id ? document.getElementById(keep.id) : act;
+    if (!el || !box.contains(el)) return;
+    el.focus({ preventScroll: true });
+    try { if (keep.a != null) el.setSelectionRange(keep.a, keep.b); } catch (e) {}
+  }
   document.addEventListener("hq:me",function(){if(pageShown)drawPage();});
+  document.addEventListener("hq:login", function () {
+    /* Keep a pre-login request for a blank form, never its previous contents. */
+    var requested = !!ui.pendingNew && !ui.form;
+    clear();
+    ui.pendingNew = requested;
+  });
   /* draws the song's page, or the lists when the address names no song. Called with every redraw; the page is only
      written again when it changed, so a refresh never restarts its entrance or takes the caret out of a field. */
   function drawPage() {
     var box = $("relPage"), home = $("songsHome");
     if (!box || !home) return;
     var want = pageWant(), it = want && HQ.songs ? L.songFind(HQ.songs(), want, board && board.disputes) : null;
-    if(it && !HQ.sample && !HQ.me && HQ.loadMe && !checkingOwner) {
+    if(it && !HQ.sample && !HQ.me && HQ.loadMe && !checkingOwner && $("login").hidden) {
       checkingOwner=true;
       HQ.loadMe().finally(function(){checkingOwner=false;});
     }
@@ -1425,10 +1540,10 @@
     pageShown = it ? it.id : "";
     box.hidden = !it; home.hidden = !!it;
     var view = $("songs"); if (view && view.classList) view.classList.toggle("on-page", !!it); /* the page has the tab to itself */
+    var key = handoffIdentity(it);
+    if (key !== handoffKey) pageHtml = null;
     if (html === pageHtml) return;
-    var act = document.activeElement, keep = act && act.id && box.contains(act) ? { id: act.id, a: act.selectionStart, b: act.selectionEnd } : null;
-    box.innerHTML = html; pageHtml = html;
-    if (keep) { var el = document.getElementById(keep.id); if (el) { el.focus({ preventScroll: true }); try { if (keep.a != null) el.setSelectionRange(keep.a, keep.b); } catch (e) {} } }
+    replaceSong(box, html, key);
   }
   /* the address changed: a card was tapped (the page), or Back (the lists, at the card he came from). This runs
      before the shell's own listener, which then scrolls the tab to the top. */
@@ -1543,6 +1658,7 @@
     if (answer === "it" && !x.near) return;
     S.busy = k; drawSpotify();
     write("sighting", { key: k, answer: answer, label: answer === "label" ? label : "", id: answer === "it" ? x.near.id : "" }).then(function (r) {
+      if (!r) return;
       S.busy = "";
       if (!r.ok) { S.err[k] = r.error; drawSpotify(); return; }
       delete S.err[k];
@@ -1584,13 +1700,13 @@
     if (!b || !board) return;
     var act = b.getAttribute("data-rel"), id = b.getAttribute("data-id") || "", v = relById[id];
     /* an asset chip that is ○: Edit the details, at that field */
+    if (act === "edit") ui.rel.focusField = "";
     if (act === "asset") { ui.rel.focusField = b.getAttribute("data-field") || ""; act = "edit"; }
     var focusSel = function (sel) { var el = $("songs").querySelector(sel); if (el) el.focus(); };
     var sid = id.replace(/[^a-z0-9]/gi, "");
     if (act === "edit") {
-      if (ui.rel.loading[id]) return;
       /* the form needs the whole release (the lyrics too), or saving it would look like clearing them */
-      if (relById[id] && !fullOf(relById[id])) { b.disabled = true; b.textContent = "Opening…"; loadFull(id).then(function (f) { if (f && fullOf(relById[id])) openForm(id); else drawReleases(); }); return; }
+      if (relById[id] && !fullOf(relById[id])) { openWhenReady(id, b, function () { openForm(id); }); return; }
       openForm(id); return;
     }
     if (!v || ui.rel.busy) return;
@@ -1607,6 +1723,7 @@
       delete ui.rel.err["out:" + id];
       ui.rel.busy = "ask:" + id; drawReleases();
       write(MARK_RELEASED, mk.body).then(function (r) {
+        if (!r) return;
         if (!r.ok) { ui.rel.busy = ""; ui.rel.err["out:" + id] = r.error; drawReleases(); return; }
         relDone(r, id, function () { ui.rel.ask = null; ui.rel.note[id] = "Marked released at " + hhmm(Date.now()) + "."; });
       });
@@ -1618,6 +1735,7 @@
       var to = ui.rel.ask.date, from = v.date;
       ui.rel.busy = "ask:" + id; drawReleases();
       write("release/date", { id: id, date: to }).then(function (r) {
+        if (!r) return;
         relDone(r, id, function (j) { ui.rel.ask = null; ui.rel.note[id] = "Moved from " + L.day(from) + " to " + L.day(to) + " at " + hhmm(Date.now()) + ". Every step that isn't done has a new date." + (j.told ? " The team was told." : ""); });
       });
     }
@@ -1627,6 +1745,7 @@
       var what = ui.rel.ask.what, back = act === "unapprove-yes";
       ui.rel.busy = "ask:" + id; drawReleases();
       write("release/approve", { id: id, what: what, withdraw: back }).then(function (r) {
+        if (!r) return;
         relDone(r, id, function () { ui.rel.ask = null; ui.rel.note[id] = (back ? "Approval taken back" : "Final lyrics approved") + " at " + hhmm(Date.now()) + "."; });
       });
       return;
@@ -1637,6 +1756,7 @@
       if (!m || pick == null) return;
       ui.rel.busy = "ask:" + id; drawReleases();
       write("message", { to: m.from, text: String(pick), needs: "none", re: m.id, note: String(pick).slice(0, 240) }).then(function (r) {
+        if (!r) return;
         relDone(r, id, function () { ui.rel.ask = null; m.resolved = { by: "Luke", at: new Date().toISOString(), note: pick }; ui.rel.note[id] = "Sent to " + m.from + " at " + hhmm(Date.now()) + ": " + pick + "."; });
       });
       return;
@@ -1644,6 +1764,7 @@
     if (act === "cancel-yes" && ui.rel.ask && ui.rel.ask.id === id) {
       ui.rel.busy = "ask:" + id; drawReleases();
       write("release/cancel", { id: id }).then(function (r) {
+        if (!r) return;
         relDone(r, id, function (j) {
           ui.rel.ask = null; $("relMsg").textContent = v.title + " is cancelled." + (j.told ? " The team was told to stop working on it." : "");
           if (pageShown) location.hash = "#songs"; /* its page was open: back to the lists, where it is now under Cancelled */
@@ -1656,7 +1777,9 @@
       if (!st) return;
       ui.rel.busy = "step:" + id + ":" + key; drawReleases();
       /* the bot's own note stays with its step; a "blocked" note doesn't outlive the block */
-      write("release/step", { id: id, step: key, status: want, note: st.status === "blocked" ? "" : st.note || "", link: "" }).then(function (r) { relDone(r, id); });
+      write("release/step", { id: id, step: key, status: want, note: st.status === "blocked" ? "" : st.note || "", link: "" }).then(function (r) {
+        if (r) relDone(r, id);
+      });
     }
   });
   $("songs").addEventListener("click", function (ev) {
@@ -1666,15 +1789,16 @@
     if (nav) { ui.cal.ym = nav; ui.cal.sel = ""; drawPlan(); var again = $("relPlan").querySelector('[data-calnav="' + nav.replace(/[^0-9-]/g, "") + '"]') || $("calTitle"); if (again && again.focus) again.focus(); return; }
     if (d) { ui.cal.sel = ui.cal.sel === d ? "" : d; drawPlan(); var c = $("relPlan").querySelector('[data-cal="' + d.replace(/[^0-9-]/g, "") + '"]'); if (c) c.focus(); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    if (ui.form && ui.form.busy) return;
     if (plan === "new") {
       /* a new song on that day; a new form already open keeps what was typed and takes the day */
-      if (ui.form && !ui.form.id) { ui.form.date = date; drawForm(); $("relForm").scrollIntoView({ block: "start" }); return; }
+      if (ui.form && !ui.form.id) { ui.form.date = date; releaseEdited(ui.form); drawForm(); keepForm(); $("relForm").scrollIntoView({ block: "start" }); return; }
       openForm("", { date: date }); return;
     }
     if (plan === "use") {
       var id = b.getAttribute("data-id");
-      var go = function () { openForm(id); if (ui.form && ui.form.id === id && ui.form.status !== "scheduled") { ui.form.date = date; drawForm(); keepForm(); } };
-      if (relById[id] && fullOf(relById[id])) go(); else { b.disabled = true; b.textContent = "Opening…"; loadFull(id).then(function (f) { if (f && fullOf(relById[id])) go(); else drawPlan(); }); }
+      var go = function () { openForm(id); if (ui.form && ui.form.id === id && ui.form.status !== "scheduled" && !ui.form.busy) { ui.form.date = date; releaseEdited(ui.form); drawForm(); keepForm(); } };
+      if (relById[id] && fullOf(relById[id])) go(); else openWhenReady(id, b, go);
     }
   });
   $("songs").addEventListener("change", function (ev) {
@@ -1701,6 +1825,17 @@
   function forgetForm(id) { try { localStorage.removeItem(L.formKey(id)); } catch (e) {} }
   /* preset (v2, Songs' "Add its details"): { title, date } for a new one, filled in already */
   function openForm(id, preset) {
+    cancelOpening();
+    if (ui.form && (ui.form.busy || (id && ui.form.id === id))) {
+      $("relForm").scrollIntoView({ block: "start" });
+      if (ui.form.busy) return;
+      var existing = ui.rel.focusField; ui.rel.focusField = "";
+      var row = existing && $("relForm").querySelector('[data-ff="' + existing.replace(/[^a-z0-9]/gi, "") + '"]');
+      var group = row && row.closest("details"); if (group) group.open = true;
+      var field = row && row.querySelector("input,textarea,select");
+      if (field) field.focus();
+      return;
+    }
     if (!relFields().length || (id && !board)) { $("relMsg").textContent = id || bothFailed() ? NEEDS_DESK : "Loading the team…"; return; }
     var v = id ? fullOf(relById[id]) : null, vals = {};
     if (id && !v) { $("relMsg").textContent = "Couldn't open that release's details. Try again."; return; }
@@ -1719,7 +1854,7 @@
     }
     $("relMsg").textContent = "";
     drawForm();
-    $("relForm").hidden = false; $("relNew").setAttribute("aria-expanded", "true");
+    $("relForm").inert = false; $("relForm").hidden = false; $("relNew").setAttribute("aria-expanded", "true");
     $("relForm").scrollIntoView({ block: "start" });
     var t = $("rf-title"), want = ui.rel.focusField; ui.rel.focusField = "";
     /* from an asset chip: straight to that field (its section opened) */
@@ -1784,12 +1919,13 @@
     if (!F) return;
     var sched = F.status === "scheduled", out = outNow(F), need = out ? "needed to record it" : "needed to send", miss = function (k) { return F.miss.indexOf(k) >= 0 ? " miss" : ""; };
     var h = '<h3 id="rfTitleH">' + (F.id ? (sched ? "Edit " : "Finish ") + esc(F.orig.title || F.title) : "New song") + "</h3>" +
-      '<p class="rf-sub">' + (sched ? "It's already with the team: what you change here reaches every bot the next time it opens its day."
-        : out ? "Already out: only “Whose release is it” is needed. Recording it keeps whose song it is, for Songs; there are no steps and nobody is told."
-        : "Fill in what you have. Save it for later, or send it to the team once everything marked “needed to send” is in. The pitch details can wait.") + "</p>" + copyHtml() +
+      '<p class="rf-sub">' + (sched ? "The team will see saved changes at its next check-in."
+        : out ? "Already released. Complete “Whose release is it” to record the song without notifying the team."
+        : "Save a draft at any time. Complete the marked fields to send it to the team.") + "</p>" +
       '<div class="ffrow"><div class="ff' + miss("title") + '" data-ff="title"><label class="flbl" for="rf-title">Title <span class="req">' + need + '</span></label><input class="fld" id="rf-title" data-rf="title" maxlength="120" autocomplete="off" value="' + esc(F.title) + '"></div>' +
       /* no lower limit (v2): a day that has passed records a song that is already out */
       '<div class="ff' + miss("date") + '" data-ff="date"><label class="flbl" for="rf-date">Release day <span class="req">' + need + '</span></label><input class="fld" type="date" id="rf-date" data-rf="date" value="' + esc(F.date) + '"' + (sched ? " disabled" : "") + ' aria-describedby="rfDay"><div id="rfDay" aria-live="polite">' + dayNoteHtml() + "</div></div></div>";
+    h += copyHtml();
     L.formGroups(relFields()).forEach(function (g) {
       var body = g.fields.map(fieldHtml).join("") + (g.key === "later" && !F.later ? '<button class="linkbtn" type="button" data-rf-act="later">Change these yourself</button>' : "");
       /* "Whose release is it", the files and the store details are always open; the rest fold */
@@ -1814,7 +1950,7 @@
     return '<div class="rf-copy"><label class="flbl" for="rf-copyfrom">Copy from a previous song</label><div class="rf-copyrow"><select class="fld" id="rf-copyfrom" data-rf-copy>' +
       src.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === pick ? " selected" : "") + ">" + esc(x.title + (x.sent ? "" : " (draft)")) + "</option>"; }).join("") +
       '</select><button class="copybtn" type="button" data-rf-act="copy">Copy</button></div>' +
-      '<p class="fhint">Writers, producers, primary artists, copyright line, language, genres, explicit and self-release or label. Only empty fields are filled. Title, date, files, lyrics and pitch notes stay empty.</p>' +
+      '<p class="fhint">Fills blank credits, copyright, language, genre, explicit rating and release type. Keeps your title, date, files, lyrics and pitch notes.</p>' +
       (F.copyOk ? '<p class="fok" role="status">' + esc(F.copyOk) + "</p>" : "") + "</div>";
   }
   function footKey() { return (board ? "b" : "") + (tried ? "t" : ""); }
@@ -1844,6 +1980,13 @@
     var el = $("relForm").querySelector(".miss input, .miss textarea");
     if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: "center" }); }
   }
+  /* The confirmation describes one saved version. Every input path, including
+     suggested dates, copy and custom options, must retire it before editing. */
+  function releaseEdited(F) {
+    if (!F.ask && !F.anyway) return;
+    F.ask = false; F.anyway = null;
+    drawFoot();
+  }
   /* save (and, for Send, then check what's missing and ask before it goes) */
   function saveForm(thenSend) {
     var F = ui.form;
@@ -1854,14 +1997,23 @@
     if (F.id) body.id = F.id;
     /* a release that went out keeps its date here ("Change the date" moves it and tells the team) */
     if (F.status !== "scheduled" && (!F.id || F.date !== F.orig.date)) body.date = F.date || "";
+    var submitted = JSON.stringify(F.vals);
+    var savedDate = F.date;
     F.busy = thenSend ? "send" : "save"; drawFoot();
     write("release", body).then(function (r) {
+      if (!r) return;
       F.busy = "";
       if (ui.form !== F) return;
       if (!r.ok) { F.err = r.error; drawFoot(); return; }
       var v = r.j.release;
       putRelease(v); forgetForm(F.id); /* the copy under its old key ("new" for a release just started) */
-      F.id = v.id; F.status = v.status; F.orig = { title: v.title, date: v.date || "", vals: JSON.parse(JSON.stringify(F.vals)) };
+      F.id = v.id; F.status = v.status; F.orig = { title: v.title, date: v.date || "", vals: JSON.parse(submitted) };
+      if (F.title !== body.title || F.date !== savedDate || JSON.stringify(F.vals) !== submitted) {
+        F.ask = false; F.anyway = null;
+        F.ok = "Saved the earlier version. Save your newer edits before continuing.";
+        keepForm(); drawFoot(); drawReleases();
+        return;
+      }
       if (!thenSend) {
         ui.rel.note[v.id] = "Saved at " + hhmm(Date.now()) + "." + (v.status === "draft" ? " Not sent to the team yet." : "");
         closeForm(); drawReleases(); jumpTo(v.id); reload(); return;
@@ -1883,10 +2035,15 @@
   function sendForm(anyway) {
     var F = ui.form;
     if (!F || !F.id || HQ.sample || F.busy || !board) return;
+    if (anyway ? !F.anyway : !F.ask) return;
     F.busy = "send"; drawFoot();
+    /* The final submission already refers to the saved version. */
+    $("relForm").inert = true;
     write("release/send", anyway ? { id: F.id, anyway: true } : { id: F.id }).then(function (r) {
+      if (!r) return;
       F.busy = "";
       if (ui.form !== F) return;
+      $("relForm").inert = false;
       if (!r.ok) {
         var keys = r.j && Array.isArray(r.j.missing) ? r.j.missing : [];
         F.ask = false; F.miss = keys;
@@ -1914,20 +2071,20 @@
     /* a pick list: "Other…" opens a box for his own words; a listed value closes it */
     var pk = el.getAttribute("data-pick");
     if (pk && ev.type === "change") {
+      releaseEdited(F);
       F.other = F.other || {};
       var wasOther = !!F.other[pk] || (!!F.vals[pk] && el.querySelector('option[value="' + String(F.vals[pk]).replace(/["\\]/g, "") + '"]') == null);
       if (el.value === "__other") { F.other[pk] = true; drawForm(); markMiss(); var ob = $("rf-" + safe(pk) + "-o"); if (ob) ob.focus({ preventScroll: true }); keepForm(); return; }
       F.other[pk] = false; F.vals[pk] = el.value;
       if (wasOther) { drawForm(); markMiss(); var sb = $("rf-" + safe(pk)); if (sb) sb.focus({ preventScroll: true }); }
       if (F.miss.indexOf(pk) >= 0 && el.value) { F.miss = F.miss.filter(function (x) { return x !== pk; }); var pw = el.closest("[data-ff]"); if (pw) pw.classList.remove("miss"); }
-      if (F.ask) { F.ask = false; drawFoot(); }
       keepForm(); return;
     }
     if (pk) return; /* a select's input event: its change event does the work */
     var wasOut = outNow(F);
     if (k === "title" || k === "date") F[k] = el.value; else F.vals[k] = el.value;
     if (k === "date") $("rfDay").innerHTML = dayNoteHtml();
-    if (F.anyway) { F.anyway = null; drawFoot(); } /* changed after "Send anyway?": ask again with what's there now */
+    releaseEdited(F);
     /* the label and the split come and go with "With a label"; a day in the past (a song already out)
        changes what is needed: the form is drawn again, the caret kept where it was */
     if ((k === "kind" && ev.type === "change") || (k === "date" && wasOut !== outNow(F))) {
@@ -1935,7 +2092,6 @@
       var back = $("relForm").querySelector(k === "kind" ? 'input[data-rf="kind"]:checked' : "#rf-date"); if (back) back.focus({ preventScroll: true });
     }
     if (F.miss.indexOf(k) >= 0 && String(el.value).trim()) { F.miss = F.miss.filter(function (x) { return x !== k; }); var w = el.closest("[data-ff]"); if (w) w.classList.remove("miss"); }
-    if (F.ask) { F.ask = false; drawFoot(); } /* changed after "Send?": ask again with what's there now */
     keepForm();
   }
   $("relForm").addEventListener("click", function (ev) {
@@ -1951,7 +2107,7 @@
       CF.miss = CF.miss.filter(function (k) { return got.filled.indexOf(k) < 0; });
       CF.copyOk = got.filled.length ? "Copied from " + src.title + ": " + got.filled.map(word).join(", ") + "." + (got.kept.length ? " Kept what you had typed in " + got.kept.map(word).join(", ") + "." : "") + " Check them, then Save."
         : "Nothing to copy from " + src.title + ": those fields are filled already.";
-      if (CF.ask) CF.ask = false;
+      releaseEdited(CF);
       drawForm(); markMiss(); keepForm();
       var cb = $("relForm").querySelector('[data-rf-act="copy"]'); if (cb) cb.focus({ preventScroll: true });
       return;
@@ -1962,7 +2118,7 @@
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || F.status === "scheduled") return;
       F.date = d; var inp = $("rf-date"); if (inp) inp.value = d;
       if (F.miss.indexOf("date") >= 0) { F.miss = F.miss.filter(function (x) { return x !== "date"; }); markMiss(); }
-      if (F.ask) { F.ask = false; drawFoot(); }
+      releaseEdited(F);
       $("rfDay").innerHTML = dayNoteHtml(); keepForm();
       if (inp) inp.focus({ preventScroll: true });
       return;
@@ -1984,12 +2140,14 @@
   function addDetails(o) {
     o = o || {};
     if (location.hash.split("/")[0] !== "#songs") location.hash = "#songs";
+    var desk = ui;
     setTimeout(function () {
+      if (desk !== ui || location.hash.split("/")[0] !== "#songs" || document.body.classList.contains("ws-on")) return;
       if (!board) { $("relMsg").textContent = "The form needs the team's desk, which couldn't be loaded. Try Refresh."; return; }
       var id = o.id && relById[o.id] ? o.id : "";
       if (!id) { openForm("", { title: o.title, date: o.date }); return; }
       if (fullOf(relById[id])) { openForm(id); return; }
-      loadFull(id).then(function (f) { if (f) openForm(id); });
+      openWhenReady(id, null, function () { openForm(id); });
     }, 80);
   }
 
@@ -2061,7 +2219,11 @@
   function drawProfiles() {
     var el = $("profList");
     if (!el) return;
-    if (!board || !board.profiles) { el.innerHTML = problem ? '<p class="empty2">' + esc(problem) + "</p>" : '<div class="ph big"></div>'; return; }
+    if (!board || !board.profiles) {
+      el.innerHTML = problem || board ? '<p class="empty2">' + esc(problem || "Profile checks are unavailable.") +
+        ' <button type="button" class="copybtn" data-profile-reload>Retry</button></p>' : '<div class="ph big"></div>';
+      return;
+    }
     var b = L.profileBlocks(board.profiles);
     var o = L.profileOverview(b);
     if ($("profSum")) $("profSum").textContent = o.line;
@@ -2070,7 +2232,7 @@
     }).join("");
     var pv = board.profiles.masters || {};
     if ($("profPhotoLine")) $("profPhotoLine").textContent = b.masters && b.masters.photo ? b.masters.photo + ". Only scaled down, never cropped." : "Not uploaded yet. Only scaled down, never cropped.";
-    if ($("profBannerLine")) $("profBannerLine").textContent = b.masters && b.masters.banner ? b.masters.banner + ". Another shape or size: its bot makes an AI version that looks exactly like yours." : "Not uploaded yet. Another shape or size: its bot makes an AI version that looks exactly like yours.";
+    if ($("profBannerLine")) $("profBannerLine").textContent = b.masters && b.masters.banner ? b.masters.banner + ". A bot adapts the banner with AI when a platform needs a different shape." : "Not uploaded yet. A bot adapts the banner with AI when a platform needs a different shape.";
     masterPrev("profPhotoPrev", "photo", !!pv.photo);
     masterPrev("profBannerPrev", "banner", !!pv.banner);
     el.innerHTML = b.platforms.map(function (p) {
@@ -2096,13 +2258,24 @@
     var all = $("profiles-all"), card = $("profiles-" + id);
     if (!card) return;
     if (all && !all.open) all.open = true;
+    card.setAttribute("tabindex", "-1");
+    card.focus({ preventScroll: true });
     card.scrollIntoView({ block: "start" });
     card.classList.add("pulse");
     setTimeout(function () { card.classList.remove("pulse"); }, 1600);
   }
+  function pfReturn(id, selector) {
+    var card = $("profiles-" + id), item = card && card.querySelector(selector);
+    if (item) item.focus({ preventScroll: true });
+  }
   document.addEventListener("click", function (ev) {
     var t = ev.target && ev.target.closest ? ev.target : null;
     if (!t) return;
+    var retry = t.closest("[data-profile-reload]");
+    if (retry) {
+      if (!retry.disabled) { retry.disabled = true; retry.textContent = "Checking…"; reload(); }
+      return;
+    }
     var go = t.closest("[data-pfgo]");
     if (go) {
       ev.preventDefault();
@@ -2112,14 +2285,15 @@
       return;
     }
     var ask = t.closest("[data-pfretry]");
-    if (ask) { if (HQ.sample) return; pfUi.ask = ask.getAttribute("data-pfretry"); delete pfUi.err[pfUi.ask]; drawProfiles(); return; }
+    if (ask) { if (HQ.sample) return; pfUi.ask = ask.getAttribute("data-pfretry"); delete pfUi.err[pfUi.ask]; drawProfiles(); pfReturn(pfUi.ask, "[data-pfretry-no]"); return; }
     var no = t.closest("[data-pfretry-no]");
-    if (no) { pfUi.ask = ""; drawProfiles(); return; }
+    if (no) { pfUi.ask = ""; drawProfiles(); pfReturn(no.getAttribute("data-pfretry-no"), "[data-pfretry]"); return; }
     var yes = t.closest("[data-pfretry-yes]");
-    if (!yes || pfUi.busy) return;
+    if (!yes || pfUi.busy || HQ.sample || yes.getAttribute("data-pfretry-yes") !== pfUi.ask) return;
     var id = yes.getAttribute("data-pfretry-yes");
     pfUi.busy = id; drawProfiles();
     write("profile-retry", { platform: id }).then(function (r) {
+      if (!r) return;
       pfUi.busy = ""; pfUi.ask = "";
       if (!r.ok) pfUi.err[id] = r.error || "That didn't send. Try again.";
       else { delete pfUi.err[id]; pfUi.sent[id] = L.profileRetrySent(r.j.to, r.j.at || Date.now()); }
@@ -2218,11 +2392,13 @@
     if (HQ.sample) { profSay(prog, "This is the sample. Uploads are switched off."); return; }
     if (profBusy) { profSay(prog, "Still working on the last picture."); return; }
     profBusy = true;
+    var desk = ui, stored = false, missed = 0;
     try {
       profSay(prog, "Reading the picture…");
       var img = await loadImage(file);
+      if (desk !== ui) return;
       if (!img.naturalWidth || !img.naturalHeight) throw new Error("unreadable");
-      showLocal(box, img, kind === "photo");
+
       var edge = Math.max(img.naturalWidth, img.naturalHeight);
       var scale = Math.min(1, 3000 / edge);
       var mw = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -2231,14 +2407,21 @@
       var master = null, q, qualities = [0.92, 0.85, 0.75, 0.62];
       for (q = 0; q < qualities.length; q++) {
         master = await canvasJpeg(img, mw, mh, qualities[q]);
+        if (desk !== ui) return;
         if (master && master.size <= 3.6 * 1024 * 1024) break;
       }
       if (!master || master.size > 3.6 * 1024 * 1024) throw new Error("large");
       profSay(prog, "Uploading… 0%");
-      var up = await postPic("/api/staff/profile-master", { kind: kind, image_base64: await blobB64(master) }, function (p) {
+      var main = await blobB64(master);
+      if (desk !== ui) return;
+      var up = await postPic("/api/staff/profile-master", { kind: kind, image_base64: main }, function (p) {
+        if (desk !== ui) return;
         profSay(prog, "Uploading… " + Math.round(p * 100) + "%");
       });
-      if (up.s !== 200) throw new Error((up.j && up.j.error) || "The master was not saved.");
+      if (desk !== ui) return;
+      if (up.s !== 200 || !up.j || !up.j.ok) throw new Error((up.j && up.j.error) || "The master was not saved.");
+      stored = true;
+      showLocal(box, img, kind === "photo");
       var slots = (up.j && up.j.slots) || [];
       var made = 0, skipped = 0;
       for (var i = 0; i < slots.length; i++) {
@@ -2246,19 +2429,28 @@
         if (!s.fit || !s.out) { skipped++; continue; }
         profSay(prog, "Making the " + s.platform + " " + String(s.kind || "").toLowerCase() + "…");
         var copy = await sizedCopy(img, s.out[0], s.out[1], s.mb);
-        if (!copy) { profSay(prog, s.platform + " came out over the size limit. The others still go through."); continue; }
-        var saved = await postPic("/api/staff/profile-version", { slot: s.id, image_base64: await blobB64(copy) }, function (p) {
+        if (desk !== ui) return;
+        if (!copy) { missed++; profSay(prog, s.platform + " came out over the size limit. The others still go through."); continue; }
+        var image = await blobB64(copy);
+        if (desk !== ui) return;
+        var saved = await postPic("/api/staff/profile-version", { slot: s.id, image_base64: image }, function (p) {
+          if (desk !== ui) return;
           profSay(prog, s.platform + "… " + Math.round(p * 100) + "%");
         });
-        if (saved.s !== 200) throw new Error((saved.j && saved.j.error) || ("Could not save " + s.platform));
+        if (desk !== ui) return;
+        if (saved.s !== 200 || !saved.j || !saved.j.ok) throw new Error((saved.j && saved.j.error) || ("Could not save " + s.platform));
         made++;
       }
-      profSay(prog, made ? "Saved. " + made + " sized " + (made === 1 ? "copy is" : "copies are") + " ready." + (skipped ? " " + skipped + " need a new shape, and nothing was cropped." : "") : "Saved. Nothing was cropped. The platforms that need a different shape are marked below.");
+      profSay(prog, missed ? "Master saved. " + made + " ready. " + missed + " over the size limit. " + skipped + " need a different shape." : made ? "Saved. " + made + " sized " + (made === 1 ? "copy is" : "copies are") + " ready." + (skipped ? " " + skipped + " need a new shape, and nothing was cropped." : "") : "Saved. Nothing was cropped. The platforms that need a different shape are marked below.");
       await reload(true);
     } catch (e) {
-      profSay(prog, e && e.message === "unreadable" ? "That file could not be read. Use a JPG or PNG from your camera roll." : e && e.message === "large" ? "That picture is too big to send from this phone. Try a smaller one." : e && e.message === "network" ? "The upload did not finish. Try again." : (e && e.message) || "That picture was not saved.");
+      if (desk !== ui) return;
+      if (stored) {
+        profSay(prog, "Master saved. Couldn’t confirm every platform copy. Check the platform list.");
+        reload(true);
+      } else profSay(prog, e && e.message === "unreadable" ? "That file could not be read. Use a JPG or PNG from your camera roll." : e && e.message === "large" ? "That picture is too big to send from this phone. Try a smaller one." : e && e.message === "network" ? "The upload did not finish. Try again." : (e && e.message) || "That picture was not saved.");
     }
-    profBusy = false;
+    if (desk === ui) profBusy = false;
   }
   function bindProfiles() {
     var photo = $("profPhoto"), banner = $("profBanner");
@@ -2267,5 +2459,10 @@
   }
   bindProfiles();
 
-  window.HQStaff = { rn: { content: distContent, access: rnAccess, panel: distPanel }, reload: reload, showKept: showKept, clear: clear, drawWorkers: drawWorkers, drawReleases: drawReleases, drawPage: drawPage, addDetails: addDetails, board: function () { return board; }, netAt: function () { return netAt; }, problem: function () { return problem; } };
+  function pendingEdits() {
+    if (ui.form || profBusy || sending) return true;
+    var tile = $("relPage").querySelector("[data-rnid]");
+    return !!(tile && (tile.busy || tile.typed || rnTyped(tile).any));
+  }
+  window.HQStaff = { pendingEdits: pendingEdits, rn: { content: distContent, access: rnAccess, panel: distPanel }, reload: reload, showKept: showKept, clear: clear, drawWorkers: drawWorkers, drawReleases: drawReleases, drawPage: drawPage, addDetails: addDetails, board: function () { return board; }, netAt: function () { return netAt; }, problem: function () { return problem; } };
 })();

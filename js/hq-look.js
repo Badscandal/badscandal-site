@@ -493,7 +493,26 @@
     if (o.error) return '<div class="tile look-err" role="alert"><p>' + esc(o.error) + '</p><button type="button" class="sendbtn" data-look-retry>Retry</button></div>';
     var pulse = o.pulse || homePulse({});
     var h = '<header class="pulse"><p class="pulse-n">' + esc(pulse.line) + "</p></header>";
-    h += (o.questions || "") + (o.notes || "") + (o.stats || "");
+    if (o.operations) {
+      // The totals take the reader straight to the matching section, without leaving Home.
+      var group = function (key, name, content) {
+        return content ? '<div class="home-block" id="home-' + key + '" tabindex="-1" role="group" aria-label="' + name + '">' + content + '</div>' : "";
+      };
+      var jump = function (key, label, n) {
+        return '<button type="button" data-home-jump="' + key + '" aria-controls="home-' + key + '">' +
+          (n ? '<b class="pulse-n">' + esc(n) + '</b>' : '') + '<span>' + label + '</span><i aria-hidden="true">↓</i></button>';
+      };
+      var actions = (o.questions ? jump("questions", pulse.questions === 1 ? "Question" : "Questions", pulse.questions) : "") +
+        (o.notes ? jump("notes", pulse.notes === 1 ? "Notification" : "Notifications", pulse.notes) : "");
+      h = actions ? '<nav class="home-jumps" aria-label="Home shortcuts">' + actions + jump("work", "Operations") + '</nav>' :
+        (o.unreadable ? '<p class="home-clear">Questions are unavailable. <button class="copybtn" type="button" data-look-retry>Retry</button></p>' :
+        '<p class="home-clear">No outstanding questions or notifications.</p>');
+      h += '<div class="home-columns">' + (actions ? '<div class="home-inbox">' +
+        group("questions", "Questions", o.questions) + group("notes", "Notifications", o.notes) + '</div>' : '') +
+        group("work", "Operations", o.operations) + '</div>' + (o.stats || "");
+    } else {
+      h += (o.questions || "") + (o.notes || "") + (o.stats || "");
+    }
     if (o.milestones && o.milestones.length) {
       h += '<section class="miles" aria-label="Milestones">' + o.milestones.map(function (m) {
         return '<article class="mile"><p>' + esc(m.line) + '</p><button type="button" class="whybtn" data-source="' + esc(m.source) + '">Source</button></article>';

@@ -607,3 +607,247 @@
   #editsBody .fmph .fmphpl.pl-instagram{color:#9e225d}
   #editsBody .fmph .su-fix .fm-text{color:#005a4b}
 }
+
+/* HQ navigation and Home, 15 Dec 2026 */
+.hdr .src-short{display:none}
+#healthSheet .hp-title{padding-right:52px}
+#healthSheet .hp-note{line-height:1.45}
+.profile-help{margin:8px 0 16px;color:var(--muted);font:500 14px/1.5 var(--sans)}
+.profile-help summary{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px;color:var(--paper)}
+.profile-help summary::before{content:"+";font:500 18px var(--mono)}
+.profile-help[open] summary::before{content:"−"}
+.profile-help p{margin:0 0 8px;max-width:62ch}
+#phoneHome{container-type:inline-size}
+.home-columns,.home-inbox{display:grid;align-items:start;gap:16px;min-width:0}
+.home-columns{margin-bottom:20px}
+.home-block{min-width:0;scroll-margin-top:54px}
+.home-block:focus-visible,.home-jumps button:focus-visible,.profile-help summary:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:12px}
+.home-block .hsec{margin:0}
+.home-block .op-box:first-child{margin:0 0 12px}
+.home-block .t-lbl{font-size:13px;font-weight:600;letter-spacing:.04em}
+.home-block .hsec>.t-lbl b{display:none}
+.home-jumps{display:flex;flex-flow:row wrap;gap:4px;padding:4px;margin:0 0 20px;border:1px solid var(--glass-line);border-radius:20px;background:var(--glass);min-width:0}
+.home-jumps button{display:flex;flex:1 1 0;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:52px;padding:8px 12px;border:0;border-radius:16px;font:580 15px/1.25 var(--sans);color:var(--paper);background:var(--fill-1);cursor:pointer}
+.home-jumps button[data-home-jump=questions]{background:var(--paper);color:var(--ink)}
+.home-jumps button:hover{box-shadow:inset 0 0 0 1px currentColor}
+.home-jumps .pulse-n{font:740 21px/1 var(--sans);letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:0}
+.home-jumps button i{font:500 17px/1 var(--sans);margin-left:auto}
+.home-clear{margin:0 0 18px;color:var(--muted);font:500 15px/1.45 var(--sans)}
+#today .vhead{margin-block:4px 16px}
+#today .vhead h1{font-size:clamp(34px,4.2vw,52px)}
+@container (min-width:815px){
+  .home-columns:has(.home-inbox){grid-template-columns:minmax(0,1.25fr) minmax(340px,1fr);gap:24px}
+  .home-columns:has(.home-inbox) #home-work .su-row{grid-template-columns:1fr auto;gap:4px 8px}
+  .home-columns:has(.home-inbox) #home-work .su-row time{grid-column:1/-1}
+}
+@container (max-width:560px){
+  .home-jumps{gap:3px;margin-bottom:16px}
+  .home-jumps button{padding:9px 3px;flex-direction:column;gap:4px;min-height:60px;font-size:13px;letter-spacing:-.02em}
+  .home-jumps button:nth-child(2){flex-grow:1.12}
+  .home-jumps button i{display:none}
+  .home-jumps button[data-home-jump=work] i{display:block;order:-1;font-size:21px;margin:0}
+}
+@container (max-width:305px){
+  .home-jumps button[data-home-jump=notes]{flex-grow:1.3}
+}
+@media (max-width:899px){
+  body:not(.ws-farm) .hdr .rangebox{min-width:0;flex:1 1 0}
+  body:not(.ws-farm) .hdr .rangebox select{min-width:0;height:44px;min-height:44px}
+  body:not(.ws-farm) .hdr .iconbtn.hbtn{min-width:44px;width:auto;min-height:44px;padding:0 12px;gap:8px;justify-content:center}
+  body:not(.ws-farm) .hdr .hbtn .hword{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .hdr .src-short{display:inline;font:600 13px/1 var(--sans)}
+  body.ws-farm .hdr .cmdbtn{flex:1 1 auto;justify-content:flex-start;padding:0 16px;gap:9px}
+  body.ws-farm .hdr .cmdbtn::after{content:"Search HQ";font:500 14px/1 var(--sans)}
+  .hdr .iconbtn{min-width:44px;min-height:44px}
+  .hdr .wsswitch{max-width:100%}
+  #shell main{padding-top:10px}
+  #shell .livebar{margin-top:0}
+}
+@media (max-width:359px){
+  body:not(.ws-farm) .hdr .iconbtn.hbtn{width:44px;padding:0}
+  .hdr .src-short{display:none}
+  .hdr .wsswitch button{font-size:12px;padding:0 2px}
+}
+
+/* Additional destinations in Content and the return path from Calendar. */
+#editsBody .cc-nav{grid-template-columns:repeat(3,minmax(0,1fr));min-width:0}
+#editsBody .cc-nav:has([data-farea="review"]){grid-template-columns:repeat(5,minmax(0,1fr))}
+#editsBody .cc-nav button{font-size:13px;min-height:44px;padding:4px 6px}
+@media (max-width:480px){
+  #editsBody .cc-nav:has([data-farea="review"]){grid-template-columns:repeat(6,minmax(0,1fr))}
+  #editsBody .cc-nav:has([data-farea="review"]) button{grid-column:span 2}
+  #editsBody .cc-nav:has([data-farea="review"]) button:nth-last-child(-n+2){grid-column:span 3}
+}
+#editsBody .cc-ins .cc-learn{margin:12px 0 4px}
+#editsBody .cc-ins .cc-learn>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+#editsBody .cc-ins .cc-learn>summary::after{content:"+";margin-left:auto}
+#editsBody .cc-ins .cc-learn[open]>summary::after{content:"−"}
+
+#healthSheet{max-height:calc(94dvh - env(safe-area-inset-top));overflow-y:auto;overscroll-behavior:contain}
+#healthSheet .source-title{position:sticky;top:-10px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;margin:0 0 6px;z-index:4;background:var(--chrome);backdrop-filter:var(--chrome-blur)}
+#healthSheet .source-title .hp-title{margin:0 0 0 6px;padding:0}
+#healthSheet .source-title .dclose{position:static;flex:none}
+#healthSheet #hqAbout summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+#healthSheet #hqAbout summary::after{content:"+";margin-left:auto}
+#healthSheet #hqAbout[open] summary::after{content:"−"}
+@media(min-width:900px){#healthSheet{max-height:calc(100dvh - var(--hdr) - 32px)}}
+#phoneHome .home-retry{padding:14px;border:1px solid var(--glass-line);border-radius:16px;line-height:1.45}
+#phoneHome .home-retry button{min-height:44px}
+
+#phoneHome .home-question{margin-top:8px;overflow-wrap:anywhere;border-radius:16px;background:var(--glass);border:1px solid var(--glass-line)}
+#phoneHome .home-question>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:12px 16px;font:580 15px/1.35 var(--sans);cursor:pointer}
+#phoneHome .home-question>summary::-webkit-details-marker{display:none}
+#phoneHome .home-question>summary small{display:block;color:var(--muted);font:500 13px/1.4 var(--sans);margin-bottom:3px}
+#phoneHome .home-question>summary::after{content:"+";font:500 19px/1 var(--mono)}
+#phoneHome .home-question[open]>summary::after{content:"−"}
+#phoneHome .home-question .needcard{margin:0;padding:0 16px 16px;border:0;box-shadow:none;background:transparent}
+#phoneHome .home-question .needcard>.dfrom,#phoneHome .home-question .needcard>.dq,#phoneHome .home-question[hidden]{display:none}
+#phoneHome .home-question>summary:focus-visible{outline:2px solid currentColor;outline-offset:-3px;border-radius:16px}
+#phoneHome [aria-busy=true] .dacts{opacity:.6;cursor:progress}
+
+/* Compact mobile navigation, distinct interactive controls and an opaque search surface. */
+#cmdBox{background:var(--ink-2);border:1px solid var(--glass-line);box-shadow:0 18px 68px #0004}
+#cmdBox .cmd-in{padding:9px 12px 9px 18px;gap:10px}
+#cmdClose{display:grid;place-items:center;flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--fill-1);color:var(--paper);font:500 18px/1 var(--sans);cursor:pointer}
+#cmdClose:hover{background:var(--fill-2)}
+#cmdClose:focus-visible,#cmdBox input:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+#cmdBox .cmd-list{overscroll-behavior:contain}
+#cmdBox .cmd-o[aria-selected=true]{outline:0;background:var(--paper);color:var(--ink)}
+#cmdBox .cmd-o[aria-selected=true] :is(.cmd-k,.cmd-h,.cmd-l){color:inherit}
+#cmdBox .cmd-o[aria-selected=true] .cmd-k{background:transparent}
+#cmdBox .cmd-o[aria-selected=true] mark{color:inherit;background:transparent;text-decoration:underline}
+#editsBody .cc-nav{border:0;background:transparent;gap:7px;padding:0;grid-auto-flow:row}
+#editsBody .cc-nav button{background:var(--glass);color:var(--paper);border:1px solid var(--glass-line);border-radius:14px;min-height:46px;line-height:1.28;gap:5px}
+#editsBody .cc-nav button b{background:var(--fill-2);color:var(--paper)}
+@media(hover:hover) and (pointer:fine){#editsBody .cc-nav button:hover{background:var(--fill-2);color:var(--paper);border-color:currentColor}}
+#editsBody .cc-nav button:is([aria-current],[aria-expanded=true]){background:var(--paper);color:var(--ink);border-color:transparent}
+#editsBody .cc-nav button:is([aria-current],[aria-expanded=true]) b{background:transparent;color:inherit}
+#editsBody .cc-nav b.cc-late{background:#a81c37;color:white;box-shadow:none}
+#editsBody .cc-nav button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
+#editsBody #suMakeNext .su-jump button{height:auto;min-height:48px;line-height:1.32;padding:10px 12px;font-size:14px}
+#editsBody .eddet>summary{min-height:44px;display:flex;align-items:center}
+#editsBody .cs-calendar :is(.fmview button,.cs-filter,.cs-nav button,.cs-channels button,.cs-options>button,.cs-info button,.cs-foot button){min-height:44px}
+#editsBody .cs-calendar .cs-nav button{min-width:44px}
+#editsBody .cs-calendar .cs-filter{justify-content:center}
+#editsBody .cs-calendar .cs-channels button{min-width:38px;justify-content:center}
+@media (max-width:899px){
+  body.ws-farm .hdr #cmdBtn{display:flex;align-items:center;justify-content:center;height:44px;gap:8px;line-height:1;border-radius:24px;padding:0 14px}
+  .hdr #cmdBtn svg{flex:none}
+  #cmdBox{top:calc(10px + env(safe-area-inset-top));max-height:calc(100dvh - 26px - env(safe-area-inset-top))}
+  #cmdBox .cmd-list{max-height:min(420px,55dvh)}
+  #editsBody .cc-nav button{flex-wrap:wrap;flex-direction:row;align-content:center;min-height:48px;gap:4px;padding:6px 4px;letter-spacing:-.02em}
+  #editsBody .cc-nav button b{font-size:12px;padding:2px 4px}
+}
+@media (min-width:370px) and (max-width:899px){
+  body.ws-farm .hdr{flex-wrap:nowrap}
+  body.ws-farm .hdr #wsSwitch{flex:1 1 auto;padding:2px;gap:1px}
+  body.ws-farm .hdr #wsSwitch button{padding:0 5px}
+  body.ws-farm .hdr #cmdBtn{width:44px;flex:0 0 44px;padding:0}
+  body.ws-farm .hdr #cmdBtn::after{display:none}
+}
+@media (min-width:370px) and (max-width:409px){
+  body.ws-farm .hdr #wsSwitch button{font-size:12px;padding:0 3px}
+}
+@media (max-width:365px){
+  #editsBody .cc-nav button{flex-direction:column;flex-wrap:nowrap;gap:3px}
+  #editsBody #suMakeNext .su-jump button{flex:1 1 105px;font-size:13px}
+}
+@container(max-width:295px){
+  #editsBody .cs-calendar .cs-head{flex-wrap:wrap;gap:6px}
+  #editsBody .cs-calendar .cs-nav{margin-left:auto}
+  #editsBody .cs-calendar .cs-channels button{padding:0 4px;min-width:32px}
+}
+
+.workspace-warning{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px;padding:12px 14px;border:1px solid var(--glass-line);border-radius:16px;margin:12px 0}
+.workspace-warning span{flex:1 1 165px;font-size:14px}
+.workspace-warning button{min-height:44px}
+#wsNeeds .astackbtn{min-height:48px}
+#wsNeeds .ferr:not([hidden]){overflow-wrap:anywhere}
+.op-box :is(.op-history,.op-ideas)>summary{display:flex;align-items:center;min-height:44px;gap:8px;cursor:pointer;font:550 14px/1.35 var(--sans)}
+.op-box :is(.op-history,.op-ideas)>summary::after{content:"+";margin-left:auto}
+.op-box :is(.op-history,.op-ideas)[open]>summary::after{content:"−"}
+.op-box :is(.op-history,.op-ideas)>summary:focus-visible{outline:2px solid currentColor}
+.op-box .op-desc :is(button,.op-filter){min-height:44px}
+.op-box .op-job>button span{flex:none}
+.op-box [data-os="unknown"]{background:var(--muted)}
+#cmdBox .cmd-in:focus-within{box-shadow:inset 0 -2px 0 var(--paper)}
+#cmdBox #cmdInput:focus-visible{outline:none}
+#cmdBox #cmdList .cmd-o[aria-selected=true]{outline:0}
+#editsBody .edmake [data-mksec],.home-block,#wsNeeds,.op-box{scroll-margin-block-start:calc(var(--hdr) + 32px)}
+@media(max-width:899px){
+  .home-block{scroll-margin-block-start:calc(140px + env(safe-area-inset-top))}
+  body.ws-farm #editsBody .edmake [data-mksec],#wsNeeds{scroll-margin-block-start:calc(84px + env(safe-area-inset-top))}
+}
+@media(max-width:369px){
+  body.ws-farm #editsBody .edmake [data-mksec],#wsNeeds{scroll-margin-block-start:calc(140px + env(safe-area-inset-top))}
+}
+
+#nav #homeBadge,.bstate:is(.late,.blocked,.error){color:#fff;background:#b91e3b;border-color:#b91e3b}
+#phoneHome .hsec[aria-label="Team action"] a{display:inline-flex;align-items:center;min-height:44px}
+#phoneHome .hsec[aria-label="Team action"]{margin-top:16px}
+@media (prefers-color-scheme:light){
+  #editsBody .fmphaccs .su-chk.c-ok{color:#00634d}
+  #editsBody .fmphaccs :is(.su-chk.c-stale,.su-chk.c-none){color:#874000}
+  #editsBody .fmphaccs .su-chk.c-bad{color:#ad1f3a}
+  #editsBody .su-unsure i{border-color:#874000}
+  #editsBody .su-clear i{background:#00775d}
+}
+
+body.hq-scrolled .hdr{background:var(--ink-2)}
+
+/* HQ core. Pages recovery and log controls */
+#pages .pg-retry{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;margin:12px 0;padding:12px 14px;border:1px solid currentColor;border-radius:14px;line-height:1.45}
+#pages .pg-retry span{flex:1 1 190px}
+#pages .pg-retry button,#logTools #pgClear{min-height:44px;padding:8px 14px;color:inherit;text-decoration:underline;text-underline-offset:3px}
+#logTools #pgClear[hidden],#pages #pickImg[hidden]{display:none}
+#profiles .pf-card:focus-visible,#cmdBox .cmd-o[aria-selected="true"]{outline:2px solid currentColor;outline-offset:-3px}
+@media(max-width:600px){
+  #cmdBox .cmd-o,#logTools .chip,#logTools select,#profiles .pf-rule summary{min-height:44px}
+  #cmdBox .cmd-l{min-width:0;overflow-wrap:anywhere}
+  #logTools select{max-width:100%}
+}
+
+/* Make: the two jump buttons above Make next */
+#suMakeNext .su-jump{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+#suMakeNext .su-jump button{flex:1 1 140px;min-height:44px;padding:0 14px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:14px;background:color-mix(in srgb,currentColor 5%,transparent);color:inherit;font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+#suMakeNext .su-jump button:focus-visible{outline:2px solid #93d4ff;outline-offset:2px}
+/* "nothing to fix" / "nothing is short": one calm line with a green dot */
+.su-clear{display:flex;align-items:center;gap:9px;margin:0;font-size:14px}
+.su-clear i{flex:none;width:9px;height:9px;border-radius:50%;background:#8bebd2}
+/* folds: Make next's covered categories, a phone's account checks */
+.su-mkrest>summary,.su-checksf>summary{display:flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;cursor:pointer}
+.su-mkrest .su-mk{margin-top:6px}
+.su-checksf[open]>summary{color:#fbbf24}
+.su-checksf .su-checks{margin:4px 0 8px}
+.cs-fleet .su-own{display:block;margin-top:6px}
+/* Accounts Home: the first open day is a line inside Coming up */
+.hmopen{margin:10px 0 0}
+
+/* Phones: an account's health check under its own row. Green only for c-ok. */
+.fmphaccs .su-chk{display:flex;flex-wrap:wrap;gap:2px 8px;margin:4px 0 8px 12px;font-size:13px;color:var(--muted,#8a8f9c)}
+.fmphaccs .su-chk span{font-weight:600}
+.fmphaccs .su-chk.c-ok{color:#8bebd2}
+.fmphaccs .su-chk.c-stale,.fmphaccs .su-chk.c-none{color:#fbbf24}
+.fmphaccs .su-chk.c-bad{color:#ff6b74}
+/* "no fault reported, but not confirmed": amber, never the green dot of .su-clear */
+.su-unsure{display:flex;align-items:flex-start;gap:9px;margin:0;font-size:14px}
+.su-unsure i{flex:none;width:9px;height:9px;margin-top:.4em;border-radius:50%;border:2px solid #fbbf24;box-sizing:border-box}
+/* Library: stock line, cover line, the YouTube handover fold */
+#editsBody .su-stockline{margin:0 0 8px}
+#editsBody .su-cover{margin:6px 0}
+#editsBody .su-hand{margin:8px 0}
+#editsBody .su-hand>summary{display:flex;align-items:center;min-height:44px;font-size:14px;cursor:pointer}
+#editsBody .su-hand p{margin:0 0 8px;font-size:14px}
+/* the old amber paragraph style no longer applies to this line */
+#editsBody details.fmchecks{color:inherit}
+
+/* Upload form: the paused line is a status, not a warning; Pause sits with the other two buttons */
+#editsBody .upform .uppaused{border-color:color-mix(in srgb,currentColor 18%,transparent);background:color-mix(in srgb,currentColor 5%,transparent)}
+#editsBody .upform .upkeep{margin:6px 0 0}
+#editsBody .upform .edacts{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+#editsBody .upform [data-uppause]{min-height:44px}
+/* Library: the compass has two places here (Calendar, Insights); keep them equal width */
+#editsBody .cc-nav:has(> button:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+
+/* Keep the search input within the dialog on narrow screens. */
+#cmdBox .cmd-in input{min-width:0}

@@ -136,7 +136,7 @@
      Content is Review · Library (it was Post; its key stays "post") · Make. Accounts is Home · Accounts (key "farm": one
      row per social account) · Schedule · Phones. "pages" (the old Groups area) is off the bar: it is "Records", the
      numbers kept by hand, reached from the bottom of Accounts. */
-  var AREAS = [["review", "Review"], ["post", "Library"], ["make", "Make"], ["home", "Home"], ["farm", "Accounts"], ["sched", "Schedule"], ["phones", "Phones"]];
+  var AREAS = [["review", "Review"], ["post", "Library"], ["make", "Make"], ["home", "Home"], ["farm", "Accounts"], ["sched", "Calendar"], ["phones", "Phones"]]; /* 15 Dec 2026 (clarity): one name per place: Calendar (it was Schedule here, Calendar on the compass) */
   /* 8 Dec 2026 (Accounts v3; Luke: "no groups anywhere"): the old Groups view ("pages", last called Records) is gone.
      What only it held moved: an account's health and the posts recorded by hand are on its page (Overview › Recorded
      by hand), the numbers kept by hand, the team, How it's learning, your login and Start over are at the foot of
@@ -161,7 +161,7 @@
     state.sub = pl && isAccArea(pl[0]) === acc ? pl[0] : acc ? "home" : "review";
     if (pl && pl[1] && !acc) state.post = pl[1];
   }
-  var POSTS3 = [["ready", "Ready"], ["waiting", "Going out"], ["done", "Posted"]]; /* Accounts v2: the Library's three shelves (keys unchanged) */
+  var POSTS3 = [["ready", "Ready"], ["waiting", "Going out"], ["done", "Published"]]; /* Accounts v2: the Library's three shelves (keys unchanged) */
   var POST_KEY = "bs_hq_posttab";
   var LEGACY = { ready: ["post", "ready"], posted: ["post", "done"], jobs: ["make", ""], setup: ["home", ""], pages: ["home", ""], today: ["review", ""], farm: ["review", ""], styles: ["post", "ready"] };
   function areaWord(a) { var x = AREAS.filter(function (y) { return y[0] === a; })[0]; return x ? x[1] : ""; }
@@ -178,7 +178,7 @@
   function setArea(v, part, to) {
     var pl = placeOf(v) || ["review", ""];
     var was = state.sub;
-    if (pl[0] !== was) { state.suMsg = null; state.readyOk = ""; } /* 6 Dec 2026 (Pages fix round): a status line stays in the area it was said in */
+    if (pl[0] !== was) { state.suMsg = null; state.readyOk = ""; state.ccIns = false; state.ccLearn = false; } /* 15 Dec 2026 (clarity): Insights does not follow you to the next place */ /* 6 Dec 2026 (Pages fix round): a status line stays in the area it was said in */
     state.sub = pl[0];
     if (part || pl[1]) state.post = part || pl[1];
     /* 8 Dec 2026: an area of the other half switches the top tab (state.sub is set first, so fitMode keeps it) */
@@ -377,7 +377,7 @@
      One row above every Content area and the Calendar: Review · Create · Library · Calendar · Published ·
      Insights, each with its true number from answers already on the page (nothing new is asked for; a number not
      known yet is left out, never shown as 0). Insights opens in place and reads the scores and the farm once. */
-  var CC = [["review", "Review"], ["make", "Create"], ["post", "Library"], ["sched", "Calendar"], ["done", "Published"], ["insights", "Insights"]];
+  var CC = [["review", "Review"], ["make", "Make"], ["post", "Library"], ["sched", "Calendar"], ["done", "Published"], ["insights", "Insights"]];
   var CC_TO = { post: 'data-farea="post" data-fpost="ready"', done: 'data-farea="post" data-fpost="done"' };
   function ccShown() { return !isAccArea(state.sub) || state.sub === "sched"; }
   function ccCounts() {
@@ -396,7 +396,14 @@
   function compassHtml() {
     if (!ccShown()) return "";
     var c = ccCounts(), cur = state.sub === "post" && state.post === "done" ? "done" : state.sub;
-    return '<nav class="cc-nav" aria-label="Content">' + CC.map(function (x) {
+    /* 15 Dec 2026 (clarity): the bar below already holds Review, Library and Make, so in Content this row holds only
+       what the bar lacks (Calendar, Published, Insights). In the Calendar the bar is Accounts', so the row is the way
+       back to Content. No place is offered twice on one screen. */
+    /* 15 Dec 2026 (clarity round 4): on the Library the Published shelf is a tab on the same screen, so the row does not
+       offer it a second time there (two controls for one place, and both could read as selected) */
+    var inCal = state.sub === "sched", inLib = state.sub === "post";
+    var list = CC.filter(function (x) { return inCal ? x[0] !== "sched" : !/^(review|make|post)$/.test(x[0]) && !(inLib && x[0] === "done"); });
+    return '<nav class="cc-nav" aria-label="' + (inCal ? "Back to Content" : "More in Content") + '">' + list.map(function (x) {
       var k = x[0];
       return '<button type="button" ' + (k === "insights" ? 'data-ccins aria-expanded="' + !!state.ccIns + '"' : CC_TO[k] || 'data-farea="' + k + '"') + (k === cur ? ' aria-current="page"' : "") + "><span>" + x[1] + "</span>" + ccBadge(k, c[k]) + "</button>";
     }).join("") + "</nav>" + (state.ccIns ? '<section class="cc-ins" id="ccIns" aria-label="Insights">' + insightsHtml() + "</section>" : "");
@@ -425,7 +432,9 @@
       if (top) h += cell("Top video", esc(short(calTitle(top))), esc(fNum(top.stats.views)) + " views" + (odd && odd.id === top.id ? " · " + esc(odd.x) + "× usual" : "") + " · " + esc(fAcc(top.account)) +
         (top.postUrl ? ' · <a href="' + esc(top.postUrl) + '" target="_blank" rel="noopener">Open ›</a>' : ""), "cc-title");
     }
-    return "<dl>" + h + "</dl>" + perfHtml() + '<p><button type="button" class="fm-text" data-farea="home" data-fto="fmLearn">How it\'s learning ›</button><button type="button" class="fm-text" data-farea="farm">All videos ›</button></p>';
+    /* 15 Dec 2026 (clarity): review's detail opens here (it was a jump to Accounts Home, with no way back on the bar) */
+    var learn = s && !s.error && s.total ? '<details class="fold cc-learn" id="ccLearn"' + (state.ccLearn ? " open" : "") + "><summary>Review decisions in detail</summary>" + scoresHtml(s) + "</details>" : "";
+    return "<dl>" + h + "</dl>" + perfHtml() + learn + '<p><button type="button" class="fm-text" data-farea="farm">Videos by account ›</button></p>';
   }
   function ccInsights() {
     state.ccIns = !state.ccIns;
@@ -433,6 +442,13 @@
     if (state.ccIns && !state.farm) loadFarm();
     var nav = $("ccNav");
     if (nav) { nav.innerHTML = compassHtml(); var b = nav.querySelector && nav.querySelector("[data-ccins]"); if (b && b.focus) b.focus({ preventScroll: true }); }
+  }
+  /* 15 Dec 2026 (clarity): "see how it's learning" (Review) opens Insights where you are, with the review detail unfolded */
+  function insightsOpen() {
+    state.ccLearn = true;
+    if (!state.ccIns) ccInsights(); else { var nav = $("ccNav"); if (nav) nav.innerHTML = compassHtml(); }
+    var ins = $("ccIns"); if (ins && ins.scrollIntoView) ins.scrollIntoView({ block: "start" });
+    return !!state.ccIns;
   }
   /* search (Library, Calendar): what was typed is kept per place; every word must be found */
   function ccQ(where) { return String((state.ccQ || {})[where] || "").toLowerCase().trim(); }
@@ -461,8 +477,9 @@
   document.addEventListener("input", ccTyped);
   document.addEventListener("compositionend", ccTyped);
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-ccins],[data-ccfill],[data-ccdayx]");
+    var t = ev.target.closest && ev.target.closest("[data-ccins],[data-ccinsopen],[data-ccfill],[data-ccdayx]");
     if (!t || !inFarm() || !t.closest("#editsBody")) return;
+    if (t.hasAttribute("data-ccinsopen")) { insightsOpen(); return; }
     if (t.hasAttribute("data-ccins")) { ccInsights(); return; }
     if (t.hasAttribute("data-ccdayx")) { state.ccDay = ""; drawMain(); return; }
     /* an open day on the calendar: the Library, with that day picked on every card's When */
@@ -541,7 +558,7 @@
     var items = state.review;
     if (!items) return '<p class="ednote">Loading the edits…</p>';
     if (items.error) return '<p class="ednote edwarn">' + esc(items.error) + "</p>";
-    if (!items.length) return '<div class="wscard"><p>Nothing to review. Make some edits, and they land here ' + (mac() ? "when the Mac mini has made them" : "when the cloud has made them") + ".</p></div>" + '<div id="edNew">' + newHtml() + "</div>";
+    if (!items.length) return '<div class="wscard"><p>Nothing to review. Make some edits, and they land here ' + (mac() ? "when the Mac mini has made them" : "when the cloud has made them") + ".</p>" + reviewNextHtml(true) + "</div>" + '<div id="edNew">' + newHtml() + "</div>";
     var gv = genreView();
     var open = gv.items.filter(function (it) { return !state.decided[it.id] || state.decided[it.id].undoUntil > Date.now(); });
     var list = open.slice(0, state.shown);
@@ -556,9 +573,17 @@
     });
     h += '<div class="edgrid">' + list.map(card).join("") + "</div>";
     if (open.length > list.length) h += '<button type="button" class="copybtn edmore" data-emore="1">Show ' + Math.min(12, open.length - list.length) + " more</button>";
+    if (!pending.length) h += '<div class="wscard su-next" role="status"><p>Everything here is decided. An approved video reaches the Library about 15 minutes after you approve it.</p>' + reviewNextHtml(false) + "</div>";
     h += '<div id="edAll">' + allHtml(pending.length) + "</div>";
     /* 6 Dec 2026 (UI overhaul): How it's learning lives in Pages › Numbers; one line here opens it */
     return h + '<div id="edLearnLink">' + learnLinkHtml() + "</div>";
+  }
+  /* 15 Dec 2026 (clarity round 2): with nothing left to decide, Review says what to do next instead of ending:
+     schedule what is ready (when something is), else make more */
+  function reviewNextHtml(empty) {
+    var n = readyCount();
+    return '<div class="edacts su-nextacts">' + (n ? '<button type="button" class="edok" data-farea="post" data-fpost="ready">Schedule ' + n + (n === 1 ? " ready video" : " ready videos") + "</button>" : "") +
+      '<button type="button" class="' + (n ? "copybtn" : "edok") + '" data-farea="make">' + (empty ? "Make edits" : "Make more") + "</button></div>";
   }
   /* 6 Dec 2026 (Social Farm UI overhaul, review R6 + persona): "Approve all on screen" was the loudest button on Review
      and a second tap 4 s later approved a dozen edits. It is a secondary button now and asks in a row of its own:
@@ -576,7 +601,7 @@
   function learnLinkHtml() {
     var s = state.scores;
     if (!s || s.error || !s.total) return "";
-    return '<button type="button" class="fm-text fmlearnlink" data-farea="home" data-fto="fmLearn">' + (s.rate == null ? "—" : esc(s.rate) + "%") + " approved · see how it's learning ›</button>";
+    return '<button type="button" class="fm-text fmlearnlink" data-ccinsopen="1">' + (s.rate == null ? "—" : esc(s.rate) + "%") + " approved · see how it's learning ›</button>";
   }
   /* How it's learning (was the Scores tab): one line, tap for the detail */
   function learnHtml() {
@@ -641,12 +666,12 @@
     if (state.why === it.id) {
       /* 6 Dec 2026 (UI overhaul, persona): one clear "Send reject" (it read as a second Reject), a short placeholder that
          fits a phone, Back as plain text */
-      return '<label class="edq" for="ednote-' + esc(it.id) + '">Why? Which moment, what\'s wrong</label><textarea class="ednotein" id="ednote-' + esc(it.id) + '" data-enotefor="' + esc(it.id) + '" maxlength="1000" rows="3" placeholder="e.g. at 0:09 the song cuts in early"></textarea>' +
-        '<label class="edq">What should change? <select id="edscope-' + esc(it.id) + '"><option value="">Use the usual footage rule</option><option value="scene">Retire scene</option><option value="caption">Fix caption only</option><option value="music">Change music only</option><option value="look">Retire look and scene</option></select></label>' +
+      return '<label class="edq" for="ednote-' + esc(it.id) + '">Why? Which moment, what\'s wrong</label><textarea class="ednotein" id="ednote-' + esc(it.id) + '" data-enotefor="' + esc(it.id) + '" maxlength="1000" rows="3" placeholder="e.g. at 0:09 the song cuts in early">' + esc(draftOf("why", it.id)) + "</textarea>" +
+        '<label class="edq">What should change? <select id="edscope-' + esc(it.id) + '" data-escopefor="' + esc(it.id) + '">' + [["", "Use the usual footage rule"], ["scene", "Retire scene"], ["caption", "Fix caption only"], ["music", "Change music only"], ["look", "Retire look and scene"]].map(function (o) { return '<option value="' + o[0] + '"' + (draftOf("scope", it.id) === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
         '<div class="edacts"><button type="button" class="fm-danger" data-enote="' + esc(it.id) + '">Send reject</button><button type="button" class="fm-text" data-ecancel="1">Back</button></div>';
     }
     if (state.like === it.id) {
-      return '<p class="edq">What did you like? (optional)</p><textarea class="ednotein" data-elikefor="' + esc(it.id) + '" maxlength="1000" rows="2" placeholder="e.g. the pause before the drop"></textarea>' +
+      return '<p class="edq">What did you like? (optional)</p><textarea class="ednotein" data-elikefor="' + esc(it.id) + '" maxlength="1000" rows="2" placeholder="e.g. the pause before the drop">' + esc(draftOf("like", it.id)) + "</textarea>" +
         '<div class="edacts"><button type="button" class="edok" data-elike="' + esc(it.id) + '">Approve</button><button type="button" class="fm-text" data-ecancel="1">Back</button></div>';
     }
     var nc = channelMissing(it.group);
@@ -2043,7 +2068,7 @@
     }, function () { if (!state.posts) { state.posts = { error: "No connection. Try again in a moment." }; if (state.sub === "post") drawReady(); } });
   }
   /* Post (or Today's tiles) drawn again after a take, a save, an answer */
-  function drawReady() { if (state.sub === "post") { drawMain(); drawTop(); } else navBadges(); }
+  function drawReady() { if (state.sub === "post") { if (typingInReady()) { drawTop(); return; } drawMain(); drawTop(); } else navBadges(); }
   function mb(n) { return (Math.round((Number(n) || 0) / 104857.6) / 10) + " MB"; }
   /* "2 h ago" from a time in ms */
   function ago(ms) { var t = Number(ms); return t ? when(new Date(t).toISOString()) : ""; }
@@ -2123,9 +2148,25 @@
   }
   /* 8 Dec 2026 (YouTube follows the farm): the "not enough approved for tomorrow" lines are gone (no posts a day) */
   /* Laura's check-ins today (8 Dec 2026: she checks 12 times a day) */
+  /* 15 Dec 2026 (clarity round 3): the YouTube handover line. The number is how many times the upload bot asked HQ for
+     its queue today (netlify/lib/uploads.mjs checksToday): a fact about the bot's own requests, nothing more. It was
+     printed as "Laura opened upload_queue N times today", amber at zero. Now the summary says it in plain words and
+     the fold says what it does and does not show: not what was posted, and not the channels set to go through the
+     Mac (page.macShorts), which are counted apart and never called working while their channel check is open. */
   function checksHtml(list) {
-    return (Array.isArray(list) ? list : []).map(function (c) { return '<p class="ednote edsmall fmchecks' + (c.times ? "" : " edwarn") + '">' + esc(c.text) + "</p>"; }).join("");
+    list = Array.isArray(list) ? list : [];
+    var p = state.posts, yt = ((p && p.pages) || []).filter(function (pg) { return pg && !pg.retired && pg.youtube; });
+    var mac = yt.filter(function (pg) { return pg.macShorts; }), open = mac.filter(function (pg) { return pg.macShorts === "review"; }).length;
+    return list.map(function (c) {
+      var who = c.bot || "The upload bot", n = Number(c.times) || 0;
+      var sum = "YouTube handover · " + who + (n ? " asked HQ for videos " + n + (n === 1 ? " time" : " times") + " today" + (c.last ? ", last " + c.last : "") : " has not asked HQ for videos today");
+      var d = "<p>This counts " + esc(who) + "’s own requests to HQ for videos to upload. HQ sends each video when it is due, so none on a quiet day is normal. It does not show what was posted: each video’s YouTube light in Going out does.</p>";
+      if (mac.length) d += "<p>" + mac.length + " of " + yt.length + (yt.length === 1 ? " YouTube channel is" : " YouTube channels are") + " set to go through the Mac instead, and " + (mac.length === 1 ? "is" : "are") + " not in this count." +
+        (open ? " " + open + " of them still " + (open === 1 ? "needs" : "need") + " a channel check, so the Mac is not confirmed there." : "") + "</p>";
+      return '<details class="fold fmchecks su-hand"><summary>' + esc(sum) + "</summary>" + d + "</details>";
+    }).join("");
   }
+
   /* a held card: what the bot did on YouTube (uploaded with its link and when it goes public, or why it failed) */
   function botUpHtml(u) {
     if (!u) return "";
@@ -2139,7 +2180,9 @@
     if (!p) return '<p class="ednote">Loading…</p>';
     if (p.error) return '<p class="ednote edwarn">' + esc(p.error) + "</p>";
     /* 7 Dec 2026 (Farm UI round 2): one short line (it was two lines about tags and filing, every visit) */
-    var h = '<p class="edhead">Pick a video, tick the accounts, tap Schedule. The phone posts it and Claude writes the caption.</p>' + uploadHtml() + handHtml();
+    var h = '<p class="edhead">Pick a video, tick the accounts, tap Schedule. The phone posts it and Claude writes the caption.</p>' +
+      /* 15 Dec 2026 (clarity round 2): two labelled starts: bring a new video in, or pick one already here */
+      '<h2 class="t-lbl su-lbl">New video</h2>' + uploadHtml() + (state.up ? "" : '<p class="dmeta su-newnote">Your own finished file goes straight to Ready. To have one made instead, use <button type="button" class="fm-text" data-farea="make">Make ›</button></p>') + handHtml() + '<h2 class="t-lbl su-lbl">From the Library</h2>';
     /* Accounts v2: came here from an account's Post button: its accounts are picked on every card */
     var forPg = state.postFor ? ((p.pages || []).filter(function (x) { return x.id === state.postFor; })[0] || null) : null;
     if (forPg) h += '<p class="ednote acfor" role="status">Picking a video for <b>' + esc(setLine(forPg)) + '</b> <button type="button" class="fm-text" data-acforx="1">Clear</button></p>';
@@ -2153,6 +2196,9 @@
     if (!banks.length || !b) {
       h += '<div class="wscard"><p>Nothing ready to post. An approved edit lands here about 15 minutes after you approve it (once its 10-minute undo is over), when the Mac mini has uploaded it.</p></div>';
     } else {
+      /* 15 Dec 2026 (clarity round 3): the stock in one line before the shelves */
+      var lowN = banks.filter(function (x) { return x.low; }).length, allN = banks.reduce(function (n, x) { return n + x.ready; }, 0);
+      h += '<p class="dmeta su-stockline">' + allN + (allN === 1 ? " video" : " videos") + " ready in " + banks.length + (banks.length === 1 ? " category" : " categories") + (lowN ? " · " + lowN + " running low" : "") + "</p>";
       h += '<div class="edbanks" role="group" aria-label="Content banks">' + banks.map(function (x) {
         return '<button type="button" class="edbank' + (x.id === b.id ? " on" : "") + (x.low ? " low" : "") + '" data-pbank="' + esc(x.id) + '" aria-pressed="' + (x.id === b.id) + '"><span>' + esc(x.name) + (x.retired ? " · retired" : "") + '</span><b class="edbn">' + x.ready + "</b>" +
           (x.low ? '<i class="edlowpill" aria-label="running low">low</i>' : "") + "</button>";
@@ -2161,7 +2207,7 @@
       var q = ccQ("post"), all = (p.items || []).filter(function (it) { return !gone(it.id); });
       if (all.length > 4 || q) h += ccFind("post", "Search the library");
       if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
-      if (state.readyOk) h += '<p class="ednote edok2 acfor" role="status">' + esc(state.readyOk) + ' <button type="button" class="fm-text" data-farea="sched">Open the schedule ›</button></p>';
+      if (state.readyOk) h += '<p class="ednote edok2 acfor" role="status">' + esc(state.readyOk) + ' <button type="button" class="fm-text" data-farea="sched">Open the calendar ›</button></p>';
       if (state.upOk) h += '<p class="ednote edok2" role="status">' + esc(state.upOk) + "</p>";
       h += checksHtml(p.uploadChecks);
       /* 11 Dec 2026 (the niche lock): a type nobody locked yet asks, per niche that has a TikTok and an Instagram for it */
@@ -2171,6 +2217,9 @@
       /* 7 Dec 2026 (Make rework): the group's low-stock line is set right here (it was on each style in Styles).
          7 Dec 2026 (Farm UI round 2): the edits come first; a low group says so in one amber line with Make more on top,
          and the setting itself (warn me below N) sits under the cards: it is changed once in a while, not every visit. */
+      /* how long the shelf in view lasts at the posting pace (the same rule as Make next), when that is known */
+      var mn = !q && makeNextModel(), cov = mn ? mn.filter(function (r) { return r.id === b.id; })[0] : null;
+      if (cov && cov.takers && cov.cover != null) h += '<p class="dmeta su-cover">' + esc(cov.why) + "</p>";
       if (b.low && items.length && !q) h += '<div class="fmlowtop" role="status"><span>Running low: ' + esc(b.ready) + " ready.</span>" + '<button type="button" class="copybtn" data-elowmake="' + esc(b.id) + '">Make more</button></div>';
       if (q) h += '<p class="edhead" role="status">' + items.length + " of " + all.length + " ready</p>" + (items.length ? '<div class="edgrid">' + items.map(postCard).join("") + "</div>" : "");
       else if (!items.length) h += '<div class="wscard"><p>Nothing in ' + esc(b.name) + " right now.</p>" + (b.id !== "unsorted" ? '<button type="button" class="edok" data-elowmake="' + esc(b.id) + '">Make more</button>' : "") + "</div>";
@@ -2404,12 +2453,13 @@
     if (FARM_PL.some(function (pl) { return list.filter(function (r) { return r.platform === pl; }).length > 1; })) h += '<p class="dmeta edsmall">One TikTok and one Instagram per video: the apps spot a repeat.</p>';
     var pgId = cardPage(it, list, on), pg = pages.filter(function (x) { return x.id === pgId; })[0], also = [];
     var target = list.filter(function (r) { return on.indexOf(r.id) >= 0; }).map(function (r) { return "@" + r.handle + " (" + AV_WORD[r.platform] + ")"; });
-    if (pg && pg.youtube && (pg.warming || []).indexOf("youtube") < 0) target.push("@" + pg.youtube + " (YouTube, conditional)");
     if (pg && pg.youtube && (pg.warming || []).indexOf("youtube") < 0) {
-      if (pg.macShorts && on.some(function (a) { return a.indexOf("tiktok:") === 0; })) also.push(pg.macShorts === "review" ? "YouTube needs a channel check." : "Mac mini · after TikTok · " + (pg.macShorts === "private" ? "private test only" : "public Short"));
+      if (pg.macShorts && on.some(function (a) { return a.indexOf("tiktok:") === 0; })) also.push(pg.macShorts === "review" ? "YouTube (@" + pg.youtube + ") is held: its channel needs a check first." : "The Mac posts it on YouTube (@" + pg.youtube + ") after TikTok" + (pg.macShorts === "private" ? ", as a private test." : ", as a public Short."));
       else also.push("Laura posts it on YouTube (@" + pg.youtube + ") after them.");
     }
-    if (target.length && on.length) h += '<p class="dmeta">Recipients · ' + esc(target.join(" · ")) + '</p>';
+    /* 15 Dec 2026 (clarity round 4): the "Recipients" line is gone. It repeated the accounts ticked right above it and
+       named YouTube as "conditional" beside a second sentence saying who posts YouTube. One statement is left: the
+       ticks say where the phone posts, and one line says who posts YouTube and when (Laura, or the Mac, or held). */
     if (it.hers || it.style === "hj-photo" || it.id.indexOf("__hj-photo__") >= 0) h += '<label class="edq"><input type="checkbox" id="photo-consent-' + id + '"> Allow this personal photo or video on the listed accounts</label>';
     if (pg) FARM_PL.forEach(function (pl) { if (pg[pl] && !list.some(function (r) { return r.set === pg.id && r.platform === pl; })) also.push("@" + hOf(pg, pl) + " (" + AV_WORD[pl] + ") isn't on a phone: download it to post there."); });
     if (also.length) h += '<p class="dmeta edsmall actalso">' + esc(also.join(" ")) + "</p>";
@@ -2451,14 +2501,30 @@
     if (songs.length) h += '<label class="fmfld">Song <small class="dmeta">optional: the sound to post it with</small><select data-up="song"' + (u.busy ? " disabled" : "") + '><option value="">No song</option>' + songs.map(function (x) { var k = x.slug || x.id || ""; return k ? '<option value="' + esc(k) + '"' + (u.song === k ? " selected" : "") + ">" + esc(x.title || k) + "</option>" : ""; }).join("") + "</select></label>";
     if (u.text) h += '<p class="dmeta" role="status" id="upText">' + esc(u.text) + "</p>" + (u.pc != null ? '<div class="dlbar" role="progressbar" aria-label="Upload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + u.pc + '"><i style="width:' + u.pc + '%"></i></div>' : "");
     if (u.err) h += '<p class="ednote edwarn" role="alert">' + esc(u.err) + "</p>";
-    return h + '<p class="dmeta edsmall">It goes straight to Ready: nobody reviews it. Schedule it like any other video.</p><div class="edacts"><button type="submit" class="edok"' + (u.busy ? " disabled" : "") + ">" + (u.busy ? "Uploading…" : "Upload") + '</button><button type="button" class="copybtn" data-upx="1"' + (u.busy ? " disabled" : "") + ">Cancel</button></div></form>";
+    /* 15 Dec 2026 (clarity round 4): what a stop means, said where it happens. HQ keeps the pieces it has for 6 hours
+       and matches the video by its fingerprint, so Resume, Try again, or choosing the same file after a reload all
+       continue from there, and a video already saved is never added a second time. Nothing is kept on this device. */
+    if (u.paused && !u.busy) h += '<p class="ednote uppaused" role="status">Paused: ' + esc(u.paused.have) + " of " + esc(u.paused.of) + (u.paused.of === 1 ? " piece is" : " pieces are") + " saved on HQ. Nothing is in the Library yet. Resume continues from there.</p>";
+    if ((u.paused || u.err) && !u.busy) h += '<p class="dmeta edsmall upkeep">HQ keeps what it has for 6 hours. If this page reloads, choose the same file again: it continues, and a saved video is never added twice.</p>';
+    return h + '<p class="dmeta edsmall">It goes straight to Ready: nobody reviews it. Schedule it like any other video.</p><div class="edacts"><button type="submit" class="edok"' + (u.busy ? " disabled" : "") + ">" + (u.busy ? "Uploading…" : u.paused ? "Resume" : u.err ? "Try again" : "Upload") + "</button>" +
+      (u.busy ? '<button type="button" class="copybtn" data-uppause="1"' + (u.pause || u.last ? " disabled" : "") + ">" + (u.last ? "Finishing…" : u.pause ? "Pausing after this piece…" : "Pause") + "</button>" : "") +
+      (u.arm && !u.busy ? '</div><div class="fmconfirm" role="group" aria-label="Discard this upload"><p class="edq">Discard this upload? The chosen file and name are dropped. ' + (u.paused || u.err ? "Nothing is in the Library; HQ clears the pieces it holds within 6 hours." : "Nothing has been sent.") + '</p><div class="edacts"><button type="button" class="fm-danger" data-upx="yes">Discard</button><button type="button" class="copybtn" data-upx="no">Keep it</button></div>' :
+        '<button type="button" class="copybtn" data-upx="1"' + (u.busy ? " disabled" : "") + ">Cancel</button>") + "</div></form>";
   }
   function upRedraw() { if (state.sub === "post" && state.post === "ready") drawMain(); }
   function upSay(text, pc) { var u = state.up; if (!u) return; u.text = text; u.pc = pc == null ? null : pc; upRedraw(); }
   /* a small JPEG of an early frame, made on the device, for the card's poster ("" when the browser can't) */
   function grabPoster(file) {
     return new Promise(function (ok) {
-      var done = false, fin = function (x) { if (done) return; done = true; ok(x || ""); };
+      var done = false, timer;
+      function fin(x) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (v) v.onloadeddata = v.onseeked = v.onerror = null;
+        if (url) { try { URL.revokeObjectURL(url); } catch (e) {} }
+        ok(x || "");
+      }
       try {
         var v = document.createElement("video"), url = URL.createObjectURL(file);
         v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
@@ -2469,15 +2535,37 @@
             c.width = w; c.height = hh; c.getContext("2d").drawImage(v, 0, 0, w, hh);
             var d = c.toDataURL("image/jpeg", 0.6); fin(d.length < 88000 ? d : "");
           } catch (e) { fin(""); }
-          try { URL.revokeObjectURL(url); } catch (e2) {}
         };
         v.onerror = function () { fin(""); };
-        setTimeout(function () { fin(""); }, 4000);
+        if (!done) timer = setTimeout(function () { fin(""); }, 4000);
       } catch (e) { fin(""); }
     });
   }
+  // Only an unfinished chunk can be interrupted. A retry asks the server which chunks it kept.
+  function sendPiece(name, k, h, piece) {
+    var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    var opts = { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "x-chunk-sha256": h }, body: piece };
+    var timer;
+    if (ctrl) {
+      opts.signal = ctrl.signal;
+      timer = setTimeout(function () { ctrl.abort(); }, 120000);
+    }
+    return fetch(api("posts/upload/chunk?name=" + encodeURIComponent(name) + "&i=" + k), opts)
+      .then(function (r) {
+        if (!r.ok) return r.json().then(function (j) {
+          throw new Error((j && j.error) || "A piece didn't arrive.");
+        }, function () { throw new Error("A piece didn't arrive."); });
+      }).then(function () { clearTimeout(timer); }, function (e) {
+        clearTimeout(timer);
+        if (ctrl && ctrl.signal.aborted) throw new Error("The connection stalled. Try again to continue from the pieces HQ kept.");
+        throw e;
+      });
+  }
   function sendUpload() {
     var u = state.up, file = state.upFile;
+    function current() { return state.up === u && state.upFile === file; }
+    var STALE = {};
+    function check() { if (!current()) throw STALE; }
     var say = upSay;
     if (!u || u.busy) return Promise.resolve(false);
     var fail = function (t) { u.busy = false; u.err = t; u.text = ""; u.pc = null; upRedraw(); return false; };
@@ -2487,29 +2575,52 @@
     if (!u.kind || !upKinds().some(function (x) { return x.key === u.kind; })) return Promise.resolve(fail("Choose a category first: what is it?"));
     if (sample()) return Promise.resolve(fail("Sample: nothing is saved."));
     var type = file.type === "video/quicktime" || /\.mov$/i.test(file.name || "") ? "video/quicktime" : "video/mp4";
-    u.busy = true; u.err = ""; say("Reading the file…");
+    u.busy = true; u.err = ""; u.pause = false; u.last = false; u.paused = null; say("Reading the file…");
+    var PAUSED = {};
     return Promise.all([readBuf(file), grabPoster(file)]).then(function (got) {
+      check();
       var buf = got[0], poster = got[1];
       return sha256(buf).then(function (whole) {
+        check();
         var body = { size: buf.byteLength, sha256: whole, kind: u.kind, title: u.title || "", song: u.song || "", type: type };
         if (poster) body.poster = poster;
         return post("posts/upload/begin", body).then(function (res) {
+          check();
+          /* HQ already holds this exact video (an earlier upload finished, even if its answer never arrived here):
+             that is the end of the job, not an error, and nothing is added again */
+          if (res && res.s === 409 && res.j && res.j.code === "exists") {
+            state.up = null; selectUploadFile(null); state.upOk = "✓ This video is already in the Library: nothing was added twice. Look for it in Ready or Going out.";
+            asking["posts"] = null; loadPosts(); upRedraw();
+            return true;
+          }
           if (!(res && res.s === 200 && res.j && res.j.ok)) throw new Error((res && res.j && res.j.error) || "Couldn't start the upload.");
           var name = res.j.name, size = res.j.chunk, n = res.j.chunks, have = res.j.have || [], i = 0;
           var next = function () {
+            check();
             while (i < n && have.indexOf(i) >= 0) i++;
             if (i >= n) return Promise.resolve();
+            /* a pause lands between pieces: the one being sent finishes, the next is not started */
+            if (u.pause) { u.paused = { have: n - missingFrom(i, n, have), of: n }; throw PAUSED; }
             var k = i, piece = buf.slice(k * size, Math.min(buf.byteLength, (k + 1) * size));
             say("Uploading… " + Math.round(k / n * 100) + "%", Math.round(k / n * 100));
             return sha256(piece).then(function (h) {
-              return fetch(api("posts/upload/chunk?name=" + encodeURIComponent(name) + "&i=" + k), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "x-chunk-sha256": h }, body: piece });
-            }).then(function (r) { if (!r.ok) return r.json().then(function (j) { throw new Error((j && j.error) || "A piece didn't arrive."); }, function () { throw new Error("A piece didn't arrive."); }); i = k + 1; return next(); });
+              check();
+              return sendPiece(name, k, h, piece);
+            }).then(function () { i = k + 1; return next(); });
           };
           return next().then(function () {
+            check();
+            if (u.pause) { u.paused = { have: n, of: n }; throw PAUSED; }
+            /* from here it cannot be paused: the last step saves the video, and saving is not undone from this form */
+            u.last = true;
             say("Checking it…", 100);
             var confirmation = { name: name };
             if (res.j.revision) confirmation.revision = res.j.revision || 0;
-            return post("posts/upload/commit", confirmation).then(function (r2) {
+            return post("posts/upload/commit", confirmation).then(null, function () { return null; }).then(function (r2) {
+              check();
+              /* no answer, or a server fault, on the last step: the video may or may not be saved. Say exactly that;
+                 Try again asks HQ first (begin answers "already in the Library" when it was) */
+              if (!r2 || !r2.s || r2.s >= 500) throw new Error("HQ did not confirm the last step, so it may or may not be saved. Press Try again: HQ checks first and never adds it twice.");
               if (!(r2 && r2.s === 200 && r2.j && r2.j.ok)) throw new Error((r2 && r2.j && r2.j.error) || "Couldn't finish the upload.");
               var kindName = (upKinds().filter(function (x) { return x.key === u.kind; })[0] || {}).label || "";
               state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; selectUploadFile(null); state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + ". Select accounts and choose Schedule.";
@@ -2519,8 +2630,15 @@
           });
         });
       });
-    }).then(null, function (e) { return fail((e && e.message) || "Couldn't upload it. Try again."); });
+    }).then(null, function (e) {
+      if (e === STALE || !current()) return false;
+      u.last = false;
+      if (e === PAUSED) { u.busy = false; u.pause = false; u.err = ""; u.text = ""; u.pc = null; upRedraw(); return false; }
+      u.pause = false;
+      return fail((e && e.message) || "Couldn't upload it. Try again.");
+    });
   }
+  function missingFrom(i, n, have) { var m = 0; for (var k = i; k < n; k++) if (have.indexOf(k) < 0) m++; return m; }
   /* ---- Accounts v3: a video a person took to post by hand keeps its download here, in Ready (Going out is information
      only: Luke, "there should be no options for me to press anything in going out") ---- */
   function handList() { var p = state.posts; return heldSorted((p && p.taken) || []).filter(function (it) { return it.byHand || state.dl[it.id]; }); }
@@ -3094,6 +3212,7 @@
     return n ? " · " + n + " going" : "";
   }
   function dlPatch() {
+    makeNextPatch(); /* 15 Dec 2026 (clarity round 2): the count on Make's jump button */
     var a = $("fmDlApp"), l = $("fmDlList"), m = $("fmDlMsg"), c = $("fmDlCount");
     if (c) c.textContent = dlCountWords();
     if (a) a.innerHTML = dlAppHtml();
@@ -4147,7 +4266,12 @@
     var f = state.farm, ok = f && !f.error, now = (ok && f.now) || Date.now(), needs = homeNeeds(), rows = allRows();
     var h = (ok ? farmLight(f) : f && f.error ? '<p class="ednote edwarn">' + esc(f.error) + "</p>" : '<p class="dmeta">Checking the iPhone farm…</p>') + farmMsgHtml();
     if (window.HQOperators) h += HQOperators.place("accounts");
-    h += nowHtml("accounts"); /* 15 Dec 2026: failed, to verify and unconfirmed kept apart; Coming up below lists what is next */
+    /* 15 Dec 2026 (clarity round 2): Home reads top to bottom as "what needs you, then what is happening, then the
+       rest": Needs you first; one card for what is coming (it also holds the first open day, which was a card of its
+       own); the status card only when it has something the lines above do not already say. */
+    h += '<section class="wscard hmneeds' + (needs.length ? " has" : "") + '"><h2 class="t-lbl">Needs you' + (needs.length ? " · " + needs.length : "") + "</h2>" +
+      (needs.length ? '<ul class="hmlist">' + needs.map(function (n) { return '<li><button type="button" class="hmneed n-' + n.tone + '" ' + n.go + "><i></i><span>" + esc(n.text) + "</span><b>›</b></button></li>"; }).join("") + "</ul>" : '<p class="dmeta">Nothing needs you. The phones are getting on with it.</p>') + "</section>";
+    h += nowHtml("accounts");
     /* views and the one job done most: post a video */
     var week = ok ? videosOf(f.schedule || [], "7", now) : [], views = week.reduce(function (n, x) { return n + (x.stats ? Number(x.stats.views) || 0 : 0); }, 0);
     var ready = readyCount(), queue = (ok ? f.schedule || [] : []).filter(function (r) { return /^(scheduled|needs_caption|in_progress)$/.test(r.status); });
@@ -4159,19 +4283,17 @@
     var phones = (ok ? f.accounts || [] : []).filter(function (a) { return a.phone && phone.some(function (r) { return r.account === a.id; }); }).map(function (a) { return a.phone; });
     if (phones.length && phone.length > 1 && phones.every(function (id) { return id === phones[0]; })) h += '<p class="ednote edwarn">One phone carries all ' + phone.length + ' scheduled posts. Check Phones before changing its connection.</p>';
     var cover = (ok ? f.accounts || [] : []).filter(function (a) { return a.openDay; });
-    if (cover.length) h += '<section class="wscard"><h2 class="t-lbl">Next open posting day · Dublin</h2>' + cover.map(function (a) {
+    var openLine = cover.length ? '<p class="dmeta hmopen"><b>First open day</b> · ' + cover.map(function (a) {
       var days = Math.max(0, Math.round((Date.parse(a.openDay) - Date.parse(fDay(now))) / 86400000));
-      return '<p class="dmeta">@' + esc(a.handle) + " · " + esc(dayWord(a.openDay)) + " · " + days + " full days until the first gap</p>";
-    }).join("") + "</section>";
+      return "@" + esc(a.handle) + " " + esc(dayWord(a.openDay)) + (days ? " (" + days + (days === 1 ? " day" : " days") + " covered)" : " (nothing booked today)");
+    }).join(" · ") + "</p>" : "";
     h += '<div class="hmtop">' + homeViewsHtml(ok ? f.totals : null, views, week.length, going) +
       '<section class="wscard hmpost"><h2 class="t-lbl">Post a video</h2><p><b>' + esc(ready) + "</b> ready in the Library" + (reviewCount() ? " · " + esc(reviewCount()) + " to review" : "") + '.</p><div class="edacts"><button type="button" class="edok" data-farea="post" data-fpost="ready">Schedule a video</button><button type="button" class="copybtn" data-farea="post" data-fpost="ready" data-upopen="1">Upload a video</button><button type="button" class="copybtn" data-farea="make">Make more</button></div></section></div>';
-    h += '<section class="wscard hmneeds' + (needs.length ? " has" : "") + '"><h2 class="t-lbl">Needs you' + (needs.length ? " · " + needs.length : "") + "</h2>" +
-      (needs.length ? '<ul class="hmlist">' + needs.map(function (n) { return '<li><button type="button" class="hmneed n-' + n.tone + '" ' + n.go + "><i></i><span>" + esc(n.text) + "</span><b>›</b></button></li>"; }).join("") + "</ul>" : '<p class="dmeta">Nothing needs you. The phones are getting on with it.</p>') + "</section>";
     /* coming up: the next things on the schedule */
     var up = ok ? (f.schedule || []).filter(function (r) { return (r.status === "scheduled" || r.status === "needs_caption" || r.status === "in_progress") && (r.at || 0) > now - 30 * 60000; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); }).slice(0, 6) : [];
     h += '<div class="hmgrid"><section class="wscard"><h2 class="t-lbl">Coming up</h2>' + (up.length ? '<ol class="hmup">' + up.map(function (r) {
       return '<li class="g-' + esc(FS_GRP[r.status] || "scheduled") + '"><i></i><time>' + esc(r.at ? whenWord(r.at) : "—") + "</time><span><b>" + esc(FK_WORD[r.kind] || r.kind) + "</b> " + esc(fAcc(r.account)) + (r.status === "needs_caption" ? ' <small class="dmeta">Claude is writing the caption</small>' : "") + (r.status === "in_progress" ? ' <span class="fmpill s-run">Running now</span>' : "") + ' <small class="dmeta">' + rowLive(r) + "</small></span></li>";
-    }).join("") + "</ol>" : '<p class="dmeta">Nothing on the schedule.</p>') + '<div class="edacts hmlinks"><button type="button" class="fm-text" data-farea="sched">Open the schedule ›</button><button type="button" class="fm-text" data-farea="farm" data-acview="activity">All activity ›</button></div></section>';
+    }).join("") + "</ol>" : '<p class="dmeta">Nothing on the schedule.</p>') + openLine + '<div class="edacts hmlinks"><button type="button" class="fm-text" data-farea="sched">Open the calendar ›</button><button type="button" class="fm-text" data-farea="farm" data-acview="activity">All activity ›</button></div></section>';
     h += '<section class="wscard"><h2 class="t-lbl">Accounts · ' + rows.length + "</h2>" + (rows.length ? '<ul class="hmaccs">' + rows.slice(0, 8).map(function (r) {
       return '<li><button type="button" class="hmacc" data-fmacc="' + esc(r.id) + '">' + appTag(r) + "<b>@" + esc(r.handle) + '</b><span class="fmpill s-' + r.tone + '">' + esc(r.pill) + "</span></button></li>";
     }).join("") + "</ul>" : '<p class="dmeta">' + (state.setup ? "No account yet." : "Loading…") + "</p>") + '<button type="button" class="fm-text" data-farea="farm">' + (rows.length > 8 ? "All " + rows.length + " accounts ›" : rows.length ? "Manage accounts ›" : "Add an account ›") + "</button></section></div>";
@@ -4407,8 +4529,10 @@
     } else {
       var b = [];
       if (r.kind === "post" && r.hq && waiting && !r.frozen) { b.push('<button type="button" class="copybtn" data-fmcapedit="' + id + '">Edit caption</button>'); b.push('<button type="button" class="copybtn" data-fmcapnew="' + id + '">New caption</button>'); b.push('<button type="button" class="copybtn" data-fmopt="' + id + '">Options</button>'); }
-      if (calMovable(r)) b.push('<button type="button" class="copybtn" data-calmove="' + esc(r.edit) + '" data-calfrom="' + esc(r.day || (r.at ? fDay(r.at) : "")) + '" data-caltitle="' + esc(r.label || r.title || "") + '">Move video to another day</button>');
-      if (waiting && !((r.kind === "post" || r.kind === "story") && r.frozen && r.status !== "needs_caption")) b.push('<button type="button" class="copybtn" data-fmmove="' + id + '">' + (calMovable(r) ? "Change this app’s time" : "Move") + "</button>");
+      if (calMovable(r)) b.push('<button type="button" class="copybtn" data-calmove="' + esc(r.edit) + '" data-calfrom="' + esc(r.day || (r.at ? fDay(r.at) : "")) + '" data-caltitle="' + esc(r.label || r.title || calFileTitle(r)) + '">Move video to another day</button>');
+      if (waiting && !((r.kind === "post" || r.kind === "story") && r.frozen && r.status !== "needs_caption")) b.push('<button type="button" class="copybtn" data-fmmove="' + id + '">' + (calMovable(r) ? "Change only this account’s time" : "Move") + "</button>");
+      /* 15 Dec 2026 (clarity round 2): two moves on one row: say which one keeps the video's accounts together */
+      if (calMovable(r) && waiting) b.push('<p class="dmeta su-movehint">Move video takes every account of this video to the new day, with a preview first. Change only this account’s time leaves the others where they are.</p>');
       if (r.kind === "post" && r.hq && waiting && !(r.postNow && r.at && r.at - Date.now() < 15 * 60000)) b.push('<button type="button" class="edok" data-fmnow="' + id + '">Post now</button>');
       if (waiting || r.status === "scheduled") b.push('<button type="button" class="copybtn" data-fmcancel="' + id + '">Cancel</button>');
       if (r.verified === "unknown" || r.status === "not_visible") h += '<label class="edq"><input type="checkbox" id="absent-' + id + '"> I checked the profile and phone schedule. The original post is absent.</label>';
@@ -4461,6 +4585,14 @@
   /* 14 Dec 2026: gaps. How many posts each app has booked on a day (a failed or cancelled one doesn't count), and the
      apps left open: only from today on, and only an app the iPhones post to with an account ready to post (YouTube
      follows the other two by itself). `plats` = { all: the apps in view, open: the ones that can be filled }. */
+  /* 15 Dec 2026 (clarity round 3): a video uploaded by hand has no label on its booking, so the move sheet named it by
+     its internal key. Its Library title is used (never the caption: the sheet names the video, not the post). */
+  function calFileTitle(r) {
+    var p = state.posts, file = r && r.edit && p && !p.error ? (p.taken || []).concat(p.items || []).filter(function (x) { return x.id === r.edit; })[0] : null;
+    return file ? file.title || songTitle(file.song) || "" : "";
+  }
+  /* a date the server wrote as 2026-12-20 is said the way the page says dates */
+  function calSay(text) { return String(text || "").replace(/\b\d{4}-\d{2}-\d{2}\b/g, function (d) { return calDayOk(d) || /^\d{4}-\d{2}-\d{2}$/.test(d) ? dayWord(d) : d; }); }
   function calCover(rows, d) {
     var c = {};
     rows.forEach(function (r) { var g = FS_GRP[r.status] || "scheduled"; if (calPost(r) && rowDay(r) === d && g !== "failed" && g !== "cancelled") { var p = calPlatform(r); c[p] = (c[p] || 0) + 1; } });
@@ -4687,10 +4819,13 @@
       (p.wifi ? '<p class="ednote edwarn">On Wi-Fi: the farm wants mobile data only. Turn Wi-Fi off on this phone.</p>' : "") +
       '<p class="fmphnow"><span>Now</span>' + esc(now) + "</p>";
     h += slotHtml(p, f);
+    /* 15 Dec 2026 (clarity round 3): each account is listed once, with its last health check on its own row (they were
+       listed again in a second "Account checks" list) */
+    var chk = phoneChecks(p, f);
     h += accs.length ? '<ul class="fmphaccs">' + accs.map(function (a) {
-      var st = phoneAccStage(a.status ? a : null), pl = String(a.id).split(":")[0];
+      var st = phoneAccStage(a.status ? a : null), pl = String(a.id).split(":")[0], ck = chk[a.id];
       return '<li><button type="button" class="fmphacc" data-fmacc="' + esc(a.id) + '"><span class="fmphpl pl-' + esc(pl) + '">' + esc(AV_WORD[pl] || pl) + "</span><b>@" + esc(a.handle || String(a.id).split(":")[1]) + "</b>" +
-        '<span class="fmpill ' + st.tone + '">' + esc(st.text) + "</span><i aria-hidden=\"true\">›</i></button></li>";
+        '<span class="fmpill ' + st.tone + '">' + esc(st.text) + "</span><i aria-hidden=\"true\">›</i></button>" + (ck ? '<p class="su-chk c-' + ck.state + '"><span>Health check</span>' + esc(ck.text) + "</p>" : "") + "</li>";
     }).join("") + "</ul>" : '<p class="dmeta">No account on it yet.</p>';
     h += '<p class="fmphline"><span>Today</span>' + esc(todayBits.length ? todayBits.join(" · ") : "Nothing planned yet") + "</p>";
     if (p.next) h += '<p class="fmphline"><span>Next</span>' + esc((FK_WORD[p.next.kind] || p.next.kind) + " · " + fAcc(p.next.account) + (p.next.at ? " at " + fTime(p.next.at) : "")) + "</p>";
@@ -4733,7 +4868,7 @@
   function phonesListHtml(f) {
     var ph = (f.phones || []).slice().sort(function (a, b) { return phoneName(a.name).localeCompare(phoneName(b.name)); });
     var free = ph.reduce(function (a, p) { return phoneSlots(p, f).map(function (n, i) { return a[i] + Math.max(0, 2-n); }); }, [0,0]);
-    return farmLight(f) + (ph.length ? '<div class="cs-fleet"><strong>' + ph.length + (ph.length === 1 ? " iPhone" : " iPhones") + '</strong> · Open slots <b>' + free[0] + ' TikTok</b> <b>' + free[1] + ' Instagram</b><small>Planning for two accounts per app on each phone. Includes offline phones.</small></div>' + ph.map(function (p) { return phoneCard(p, f); }).join("") : '<section class="wscard fmph"><h2 class="t-lbl">iPhone farm</h2><p>No phone has checked in yet. The first, an iPhone 12, is being set up on the Mac mini.</p></section>');
+    return farmLight(f) + (ph.length ? '<div class="cs-fleet"><strong>' + ph.length + (ph.length === 1 ? " iPhone" : " iPhones") + '</strong> · Open slots <b>' + free[0] + ' TikTok</b> <b>' + free[1] + ' Instagram</b><small>Planning for two accounts per app on each phone. Includes offline phones.</small><small class="su-own">The Mac mini runs every phone: posts, warm-ups and checks start by themselves. You handle cables, sign-ins and appeals. Pause or resume an account on its own page.</small></div>' + ph.map(function (p) { return phoneCard(p, f); }).join("") : '<section class="wscard fmph"><h2 class="t-lbl">iPhone farm</h2><p>No phone has checked in yet. The first, an iPhone 12, is being set up on the Mac mini.</p></section>');
   }
   function farmBodyHtml() {
     var f = state.farm;
@@ -5004,7 +5139,7 @@
           var its = res.j.items || [];
           state.autoMsg = { id: eid, ok: true, text: (res.j.now ? "✓ Going now: " : "✓ Scheduled: ") + its.map(function (x) { return fAcc(x.account) + " " + dayWord(x.day) + " " + fTime(x.at); }).join(" · ") + ". Claude writes a caption for each app; see Accounts › Schedule." };
           state.readyOk = state.autoMsg.text; /* the card leaves the shelf: the line is said above it */
-          delete (state.tick || {})[eid];
+          delete (state.tick || {})[eid]; delete (state.autoPick || {})[eid];
           /* 14 Dec 2026: the calendar opens on the day just filled; the day asked for is done */
           if (ab.day) { state.fsDay = ab.day; if (ab.day === state.ccDay) state.ccDay = ""; }
           loadPosts(); loadFarm();
@@ -5093,16 +5228,22 @@
     if (!f || f.error) return "";
     var m = state.autoMsg && state.autoMsg.id === it.id ? '<p class="ednote ' + (state.autoMsg.ok ? "" : "edwarn") + '">' + esc(state.autoMsg.text) + "</p>" : "";
     var today = fDay(Date.now()), opts = '<option value="">Next free time</option><option value="now">Now: TikTok in 2 minutes, then Instagram</option>';
-    for (var i = 0; i < 14; i++) { var dd = dayShift(today, i); opts += '<option value="' + dd + '"' + (dd === state.ccDay ? " selected" : "") + ">" + esc(dayWord(dd)) + "</option>"; }
+    /* 15 Dec 2026 (clarity round 3): what was chosen on this card (When, cover frame) is kept. A redraw of Ready (the
+       5-minute refresh, an upload finishing, another card scheduled) put When back to "Next free time" without a
+       word, so Schedule could go to a different day than the one picked. */
+    var pk = (state.autoPick || {})[it.id] || {}, has = Object.prototype.hasOwnProperty.call(pk, "day"), want = has ? pk.day : state.ccDay || "";
+    if (want && want !== "now" && want !== "pick" && want < today) want = "";
+    opts = '<option value="">Next free time</option><option value="now"' + (want === "now" ? " selected" : "") + ">Now: TikTok in 2 minutes, then Instagram</option>";
+    for (var i = 0; i < 14; i++) { var dd = dayShift(today, i); opts += '<option value="' + dd + '"' + (dd === want ? " selected" : "") + ">" + esc(dayWord(dd)) + "</option>"; }
     /* a day asked for from the calendar that is further out than the list */
-    if (state.ccDay && state.ccDay > dayShift(today, 13)) opts += '<option value="' + esc(state.ccDay) + '" selected>' + esc(dayWord(state.ccDay)) + "</option>";
-    if (calMay()) opts += '<option value="pick">Choose another date…</option>';
+    if (/^\d{4}-/.test(want) && want > dayShift(today, 13)) opts += '<option value="' + esc(want) + '" selected>' + esc(dayWord(want)) + "</option>";
+    if (calMay()) opts += '<option value="pick"' + (want === "pick" ? " selected" : "") + ">Choose another date…</option>";
     var label = !on.length ? "Tick an account" : on.length > 1 ? "Schedule to " + on.length + " accounts" : "Schedule";
     /* Accounts v2: Schedule is the card's one button; when it goes is right above it, the rest is folded */
     return '<div class="fmautowrap"><label class="fmfld fmwhen">When <small class="dmeta">HQ picks the minute</small><select class="fmao-day">' + opts + "</select></label>" +
       '<button type="button" class="edok edwide" data-fmauto="' + esc(it.id) + '" data-label="' + esc(label) + '"' + (state.taking[it.id] || !on.length ? " disabled" : "") + ">" + (state.taking[it.id] ? "Scheduling…" : label) + "</button>" +
-      '<details class="fmautoopt"><summary>More options</summary>' +
-      '<label class="fmfld">Cover frame <small class="dmeta">seconds into the video (optional)</small><input type="number" class="fmao-cover" min="0" max="600" step="0.1" inputmode="decimal"></label>' +
+      '<details class="fmautoopt"' + (pk.cover ? " open" : "") + '><summary>More options</summary>' +
+      '<label class="fmfld">Cover frame <small class="dmeta">seconds into the video (optional)</small><input type="number" class="fmao-cover" min="0" max="600" step="0.1" inputmode="decimal"' + (pk.cover ? ' value="' + esc(pk.cover) + '"' : "") + "></label>" +
         '<p class="dmeta">Automatic comments are disabled.</p>' +
       '<p class="dmeta edsmall">The phone posts it on TikTok first, then Instagram. Each app gets its own caption, written by Claude; edit them in Accounts › Schedule. Now skips the posting windows, and an account still warming up counts as warmed.</p></details></div>' + m;
   }
@@ -5174,12 +5315,12 @@
   }
   function calDone(c, j) {
     if (c.batch) { calSeq++; state.cal = null; calDraw(); state.fMsg = { ok: true, text: "✓ " + (j.summary && !/\?$/.test(j.summary) ? j.summary : "Moved.") }; loadPosts(); loadFarm(); draw(); return; }
-    var text = "✓ " + (j.summary && !/\?$/.test(j.summary) ? j.summary : c.req.op === "add" ? "Scheduled for " + dayWord(c.req.day) + "." : "Moved to " + dayWord(c.req.day) + ".");
+    var text = "✓ " + (j.summary && !/\?$/.test(j.summary) ? calSay(j.summary) : c.req.op === "add" ? "Scheduled for " + dayWord(c.req.day) + "." : "Moved to " + dayWord(c.req.day) + ".");
     calSeq++; state.cal = null; calDraw();
     state.fsDay = c.req.day; state.fMsg = { ok: true, text: text };
     if (c.req.op === "add") {
       state.autoMsg = { id: c.req.edit, ok: true, text: text }; state.readyOk = text;
-      delete (state.tick || {})[c.req.edit];
+      delete (state.tick || {})[c.req.edit]; delete (state.autoPick || {})[c.req.edit];
       if (c.req.day === state.ccDay) state.ccDay = "";
     }
     loadPosts(); loadFarm(); draw();
@@ -5225,7 +5366,7 @@
     for (var i = 0; i < 7; i++) { var dd = dayShift(min, i); chips += '<button type="button" data-calday="' + dd + '" aria-pressed="' + (dd === q.day) + '"' + lock + "><span>" + DAYS[new Date(dd + "T12:00:00Z").getUTCDay()] + "</span><b>" + Number(dd.slice(8)) + "</b></button>"; }
     var h = '<div class="cal-scrim" data-calx="1"></div><section class="cal-card" role="dialog" aria-modal="true" aria-labelledby="calTitle" tabindex="-1">' +
       '<header><h2 id="calTitle">' + head + '</h2><button type="button" class="cal-x" data-calx="1" aria-label="Close">×</button></header>' +
-      (c.batch ? calBatchTopHtml(c, lock) : '<p class="cal-what"><b>' + esc(c.title || q.edit) + "</b>" + (q.accounts && q.accounts.length ? " · " + esc(q.accounts.length) + (q.accounts.length === 1 ? " account" : " accounts") : "") + "</p>" +
+      (c.batch ? calBatchTopHtml(c, lock) : '<p class="cal-what"><b>' + esc(c.title || "This video") + "</b>" + (q.accounts && q.accounts.length ? " · " + esc(q.accounts.length) + (q.accounts.length === 1 ? " account" : " accounts") : "") + "</p>" +
       '<div class="cal-days" role="group" aria-label="Day">' + chips + "</div>" +
       '<label class="cal-day">Or pick a date <input type="date" data-caldate min="' + min + '" value="' + esc(q.day || "") + '"' + lock + "></label>");
     if (!c.batch && !calDayOk(q.day)) h += '<p class="cal-note">Choose today or a later date.</p>';
@@ -5234,7 +5375,7 @@
     if (busy === "plan") h += '<p class="cal-note">Checking the calendar…</p>';
     if (p) {
       if (p.refusal && p.refusal.text && !(p.refusal.code === "occupied" && (c.cands || []).length)) h += '<p class="cal-warn" role="alert">' + esc(p.refusal.text) + "</p>";
-      else if (p.ok && p.summary) h += '<p class="cal-sum">' + esc(p.summary) + "</p>";
+      else if (p.ok && p.summary) h += '<p class="cal-sum">' + esc(calSay(p.summary)) + "</p>";
       h += calChangesHtml(c, p);
     }
     h += calCandsHtml(c, p);
@@ -5362,14 +5503,19 @@
     var v = L.suiteNow(f, { mac: suMac(), max: 4 }), on = v.phones.length - v.phonesOff, acc = place === "accounts";
     /* Accounts Home: Needs you (below) already lists each failed post, a post to verify and a silent farm, so this card
        does not say them a second time there: it adds only what Needs you has no line for */
-    if (acc) { v.failed = []; v.verify = []; v.tone = v.unconfirmed.length || v.late.length ? "warn" : "ok"; }
+    if (acc) { v.failed = []; v.verify = []; v.running = []; /* Coming up marks what is running */ v.tone = v.unconfirmed.length || v.late.length || v.phonesOff ? "warn" : "ok"; }
     var headLine = acc && !v.unconfirmed.length && !v.late.length ? "" : L.suiteNowHead(v);
+    /* 15 Dec 2026 (clarity round 2): on Accounts Home the farm light and Account checks above already say who is
+       reporting, and Coming up has the calendar link: this card shows only when a post is unconfirmed, late, not
+       matched or running, and then only that */
+    if (acc && !v.unconfirmed.length && !v.late.length && !v.pending.length && !v.running.length && !v.phonesOff) return "";
     var fw = { fresh: "Farm reporting", stale: "Farm silent for " + v.farm.age, never: "Farm not connected yet" }[v.farm.state];
+    if (acc) head = head.replace(/Now and next/g, "Posts to check");
     var h = head.replace("su-now", "su-now t-" + v.tone) + (headLine ? '<p class="su-head t-' + v.tone + '"><i></i><span>' + esc(headLine) + "</span></p>" : "");
-    h += '<ul class="su-fresh" aria-label="Reports"><li class="f-' + v.farm.state + '"><i></i>' + esc(fw) + (state.farmStale && state.farmAsOf ? " · last answer " + esc(fTime(state.farmAsOf)) : "") + "</li>";
-    if (v.phones.length) h += '<li class="f-' + (v.phonesOff ? "stale" : "fresh") + '"><button type="button" data-sugo="phones"><i></i>' + on + " of " + v.phones.length + (v.phones.length === 1 ? " phone" : " phones") + " online ›</button></li>";
-    if (v.mac) h += '<li class="f-' + v.mac.state + '"><i></i>' + esc({ fresh: "Studio Mac reporting", stale: "Studio Mac silent for " + v.mac.age, never: "Studio Mac not reported yet" }[v.mac.state]) + "</li>";
-    h += "</ul>";
+    if (!acc || v.phonesOff) h += '<ul class="su-fresh" aria-label="Reports">' + (acc ? "" : '<li class="f-' + v.farm.state + '"><i></i>' + esc(fw) + (state.farmStale && state.farmAsOf ? " · last answer " + esc(fTime(state.farmAsOf)) : "") + "</li>");
+    if (v.phones.length && (!acc || v.phonesOff)) h += '<li class="f-' + (v.phonesOff ? "stale" : "fresh") + '"><button type="button" data-sugo="phones"><i></i>' + on + " of " + v.phones.length + (v.phones.length === 1 ? " phone" : " phones") + " online ›</button></li>";
+    if (v.mac && !acc) h += '<li class="f-' + v.mac.state + '"><i></i>' + esc({ fresh: "Studio Mac reporting", stale: "Studio Mac silent for " + v.mac.age, never: "Studio Mac not reported yet" }[v.mac.state]) + "</li>";
+    if (!acc || v.phonesOff) h += "</ul>";
     h += suGroup("Failed", v.failed, { tone: "bad", tab: "failed", note: "The phone reported these as failed. Look at the profile before any retry.", sub: function (x) { return x.note; } });
     h += suGroup("To verify", v.verify, { tone: "warn", tab: "failed", note: "The phone could not confirm these. They may be live: check the profile.", sub: function (x) { return x.note; } });
     h += suGroup("Unconfirmed", v.unconfirmed, { tone: "warn", note: "Past their time with no farm report since. Not failed: unknown until the farm reports." });
@@ -5381,7 +5527,7 @@
       if (!v.next.length) h += '<p class="dmeta">No post is booked.</p>';
       else if (v.more) h += '<p class="dmeta">+' + v.more + " more booked</p>";
     }
-    return h + '<div class="edacts su-links"><button type="button" class="fm-text" data-sugo="sched">Open the calendar ›</button>' + (!acc ? '<button type="button" class="fm-text" data-sugo="post">Library ›</button>' : "") + "</div></section>";
+    return h + (acc ? "" : '<div class="edacts su-links"><button type="button" class="fm-text" data-sugo="sched">Open the calendar ›</button><button type="button" class="fm-text" data-sugo="post">Library ›</button></div>') + "</section>";
   }
   function nowHtml(place) { return '<div data-su-now="' + place + '">' + nowInner(place) + "</div>"; }
   function nowPatch() {
@@ -5402,26 +5548,54 @@
   }
   var SU_RUN = { warming: "Warm-up", warm: "Warm-up", health: "Health check", profile: "Profile change", follow: "Follow", archive: "Archive", "delete": "Delete", post: "Post", story: "Story", stats: "Reading numbers", verify: "Checking it's live" };
   var SU_RUN_ST = { completed: "done", failed: "failed", partial: "partly done", requested: "asked for", in_progress: "running" };
+  /* an account's last health check in words, by account id: ok (recent and clear), stale, none, bad */
+  /* a Library card's own choices, as they are made */
+  function autoPickNote(ev) {
+    var t = ev.target, box = t && t.closest && t.classList && (t.classList.contains("fmao-day") || t.classList.contains("fmao-cover")) ? t.closest(".fmautowrap") : null;
+    var btn = box && box.querySelector && box.querySelector("[data-fmauto]"), id = btn && btn.getAttribute("data-fmauto");
+    if (!id) return;
+    var pk = (state.autoPick = state.autoPick || {})[id] || (state.autoPick[id] = {});
+    if (t.classList.contains("fmao-day")) pk.day = t.value; else pk.cover = String(t.value || "").trim();
+  }
+  document.addEventListener("change", autoPickNote);
+  document.addEventListener("input", autoPickNote);
+  /* 15 Dec 2026 (clarity round 3): a background answer never redraws Ready under a field being typed in (the upload's
+     name, a cover frame): what it brought is drawn at the next redraw, and every typed value is in state by then */
+  function typingInReady() {
+    var a = document.activeElement;
+    return !!(a && a.closest && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName || "") && a.type !== "checkbox" && a.type !== "file" && a.closest("#editsBody .upform, #editsBody .fmautowrap"));
+  }
+  function phoneChecks(p, f) {
+    var L = SU(), out = {};
+    if (!L) return out;
+    L.suitePhone(p, f, {}).checks.forEach(function (c) {
+      out[c.account] = { state: c.state, text: c.state === "none" ? "None reported yet" : c.state === "stale" ? "Stale: last one " + c.age + " ago" + (c.text ? " · then: " + c.text : "") : c.age + " ago" + (c.text ? " · " + c.text : "") };
+    });
+    return out;
+  }
   function phoneFixHtml(p, f) {
     var L = SU();
     if (!L) return "";
     /* the card's own Wi-Fi line and its log below already say those two */
     var v = L.suitePhone(p, f, { today: fDay(f.now || Date.now()), skip: ["wifi", "log"] });
-    var h = '<div class="su-fix"><h3 class="fmplh">What to do</h3>';
-    if (!v.causes.length) h += '<p class="dmeta">Nothing to fix on this phone.</p>';
-    else h += '<ol class="su-causes">' + v.causes.map(function (c) {
+    /* 15 Dec 2026 (clarity round 2): scan order. Something to fix: it is the first thing, with its steps. Nothing to
+       fix: one line. Checks fold away while they are routine and open, marked, when the evidence is stale or missing.
+       The "who runs this" sentence is said once for the whole page (phonesListHtml), not on every card. */
+    /* 15 Dec 2026 (clarity round 3): green is said only on fresh positive evidence: no fault AND every account's check
+       recent and clear. A check that is missing or stale is not "nothing to fix": it is said as not confirmed, without
+       a green mark, and each account's row above carries its own check. */
+    var h = '<div class="su-fix">', odd = v.checks.filter(function (c) { return c.state !== "ok"; }).length;
+    if (!v.causes.length) h += !v.checks.length ? "" : !odd ? '<p class="su-clear"><i aria-hidden="true"></i>Nothing to fix: every account check is recent and clear.</p>'
+      : '<p class="su-unsure"><i aria-hidden="true"></i>Waiting for ' + odd + " of " + v.checks.length + (v.checks.length === 1 ? " account check" : " account checks") + ". No fault reported.</p>";
+    else h += '<h3 class="fmplh">What to do · ' + v.causes.length + '</h3><ol class="su-causes">' + v.causes.map(function (c) {
       return '<li class="t-' + c.tone + '"><p><b>' + esc(c.what) + "</b></p><ol>" + c.steps.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol><small>" +
         (c.who === "phone" ? "The phone handles this by itself." : "Needs you at the phone.") + "</small>" +
         (c.account ? '<button type="button" class="fm-text" data-fmacc="' + esc(c.account) + '">Open the account ›</button>' : c.key === "runs" && p.udid ? '<button type="button" class="fm-text" data-csphonejump="' + esc(p.udid) + '">Open its schedule ›</button>' : "") + "</li>";
     }).join("") + "</ol>";
-    if (v.checks.length) h += '<h3 class="fmplh">Account checks</h3><ul class="su-checks">' + v.checks.map(function (c) {
-      var text = c.state === "none" ? "No health check reported yet" : c.state === "stale" ? "Last checked " + c.age + " ago · overdue" + (c.text ? " · " + c.text : "") : "Checked " + c.age + " ago" + (c.text ? " · " + c.text : "");
-      return '<li><span class="fmphpl pl-' + esc(c.platform) + '">' + esc(AV_WORD[c.platform] || c.platform) + "</span><b>" + esc(String(c.label).replace(/ \([^)]*\)$/, "")) + '</b><span class="fmpill ' + (c.state === "ok" ? "s-ok" : c.state === "bad" ? "s-bad" : "s-warn") + '">' + esc(text) + "</span></li>";
-    }).join("") + "</ul>";
     if (v.runs.length) h += '<details class="fold su-runs"><summary>Recent runs · ' + v.runs.length + "</summary><ol>" + v.runs.map(function (r) {
       return "<li><time>" + esc(logWhen(r.at, f)) + "</time><span><b>" + esc(SU_RUN[r.kind] || r.kind) + "</b> " + esc(String(fAcc(r.account)).replace(/ \([^)]*\)$/, "")) + " · " + esc(SU_RUN_ST[r.status] || r.status) + (r.text ? "<small>" + esc(r.text) + "</small>" : "") + "</span></li>";
     }).join("") + "</ol></details>";
-    return h + '<p class="dmeta su-own">Run by the Mac mini: posts, warm-ups and checks start by themselves. You handle cables, sign-ins and appeals. Pause or resume an account on its own page.</p></div>';
+    return h + "</div>";
   }
   /* one entry per niche that posts: the categories it takes and how many posts a day its fastest phone account needs */
   function suTakers() {
@@ -5446,19 +5620,33 @@
     var miss = [];
     if (!state.farm || state.farm.error) miss.push("The farm has not answered, so posting pace is unknown.");
     if (!state.scores || state.scores.error) miss.push("Review history is not loaded.");
-    h += '<p class="dmeta">Ready videos against what the posting accounts use in ' + L.SUITE.COVER_DAYS + " days. A button opens Create with the number filled in: change anything there. Nothing is made or posted from this list.</p>";
+    /* 15 Dec 2026 (clarity round 2): only the categories that need making are listed with their button; the covered
+       and unused ones fold away, so the chooser under this card is on the first screen of a phone */
     if (miss.length) h += '<p class="ednote">' + esc(miss.join(" ")) + "</p>";
     if (!rows.length) return h + '<p class="dmeta">No category yet.</p></section>';
-    h += '<ul class="su-mk">' + rows.map(function (r) {
+    var line = function (r) {
       var hist = r.approval ? r.approval.rate + "% approved in review · " + r.approval.n + " decisions" : r.decisions ? "Review: " + r.decisions + (r.decisions === 1 ? " decision" : " decisions") + ", too few to judge" : "Review: no decisions yet";
-      var n = r.need ? clampN(r.need, state.overview) : 0, can = n && /^(movie|anime|stock|lines)$/.test(r.id);
+      var n = makeNextN(r);
       return '<li class="t-' + r.tone + '"><div><b>' + esc(r.name) + "</b><small>" + esc(r.why) + '</small><small class="su-hist">' + esc(hist) + "</small></div>" +
-        (can ? '<button type="button" class="' + (r.tone === "bad" ? "edok" : "copybtn") + '" data-sumake="' + esc(r.id) + '" data-sun="' + n + '">Make ' + n + " ›</button>" : '<span class="su-state">' + (r.tone === "idle" ? "Not used" : r.need ? "Low" : "Covered") + "</span>") + "</li>";
-    }).join("") + "</ul>";
+        (n ? '<button type="button" class="' + (r.tone === "bad" ? "edok" : "copybtn") + '" data-sumake="' + esc(r.id) + '" data-sun="' + n + '">Make ' + n + " ›</button>" : '<span class="su-state">' + (r.tone === "idle" ? "Not used" : r.need ? "Low" : "Covered") + "</span>") + "</li>";
+    };
+    var act = rows.filter(makeNextN), rest = rows.filter(function (r) { return !makeNextN(r); });
+    h += act.length ? '<p class="dmeta">Stock against ' + L.SUITE.COVER_DAYS + ' days of posting. Change the number on the form.</p><ul class="su-mk">' + act.map(line).join("") + "</ul>"
+      : '<p class="su-clear"><i aria-hidden="true"></i>Nothing is short: every category an account posts is covered for ' + L.SUITE.COVER_DAYS + " days.</p>";
+    if (rest.length) h += '<details class="fold su-mkrest"' + (state.mkRestOpen ? " open" : "") + "><summary>" + rest.length + (act.length ? " more" : rest.length === 1 ? " category" : " categories") + " · covered or not used</summary>" + '<ul class="su-mk">' + rest.map(line).join("") + "</ul></details>";
     return h + "</section>";
   }
+  function makeNextN(r) { var n = r && r.need ? clampN(r.need, state.overview) : 0; return n && /^(movie|anime|stock|lines)$/.test(r.id) ? n : 0; }
+  /* 15 Dec 2026 (clarity round 2): on a phone Jobs and Film downloads sit far below the chooser: two buttons at the
+     top say how many are going and take you there (Film downloads opens its fold) */
+  function makeJumpHtml() {
+    var ov = state.overview, jobs = ov && Array.isArray(ov.jobs) ? ov.jobs.filter(function (j) { return !/^(done|failed|cancelled)$/.test(j.state || ""); }).length : null;
+    var failed = ov && Array.isArray(ov.jobs) ? ov.jobs.filter(function (j) { return j.state === "failed"; }).length : 0, dl = dlCountWords();
+    return '<nav class="su-jump" aria-label="On this page"><button type="button" data-mkjump="edJobs">Jobs' + (jobs == null ? "" : " · " + (jobs ? jobs + " going" : "none going") + (failed ? " · " + failed + " failed" : "")) +
+      '</button><button type="button" data-mkjump="fmDl">Film downloads' + esc(dl) + "</button></nav>";
+  }
   /* on the chooser only: inside a category the form has the screen */
-  function makeNextSlot() { return mkScreen() === "chooser" ? makeNextHtml() : ""; }
+  function makeNextSlot() { return mkScreen() === "chooser" ? makeJumpHtml() + makeNextHtml() : ""; }
   function makeNextPatch() { var el = $("suMakeNext"); if (el && state.sub === "make") { var html = makeNextSlot(); if (el.innerHTML !== html) el.innerHTML = html; } }
   /* What performed: like-for-like views only, with what is not known said next to it */
   var SU_DIMS = [["category", "By category"], ["song", "By song"], ["time", "By posting time"], ["app", "By app"], ["edit", "Same video on several accounts"]];
@@ -5533,10 +5721,20 @@
     }).join("") + "</ul>" + (n < 2 ? '<p class="cal-note">Change the day of at least two videos. For one video, use Move on its own row.</p>' : n > CAL_BATCH ? '<p class="cal-note">' + CAL_BATCH + " videos at most in one go. Keep some on their day.</p>" : "");
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target && ev.target.closest && ev.target.closest("[data-sugo],[data-surefresh],[data-sumake],[data-superf],[data-calbatch],[data-calbweek],[data-calbkeep]");
+    var t = ev.target && ev.target.closest && ev.target.closest("[data-sugo],[data-surefresh],[data-mkjump],[data-sumake],[data-superf],[data-calbatch],[data-calbweek],[data-calbkeep]");
     if (!t) return;
     if (t.hasAttribute("data-surefresh")) { loadFarm(); return; }
     if (t.hasAttribute("data-superf")) { state.suPerf = t.getAttribute("data-superf") === "7d" ? "7d" : "24h"; ccPatch(true); var b = document.querySelector && document.querySelector('[data-superf="' + state.suPerf + '"]'); if (b && b.focus) b.focus({ preventScroll: true }); return; }
+    if (t.hasAttribute("data-mkjump")) {
+      var to = $(t.getAttribute("data-mkjump"));
+      if (!to) return;
+      var fold = to.querySelector && to.querySelector(":scope > details.fold");
+      if (fold && !fold.open) fold.open = true; /* its own toggle listener loads the list */
+      if (to.scrollIntoView) to.scrollIntoView({ block: "start" });
+      var first = fold ? fold.querySelector("summary") : to.querySelector && to.querySelector("button, summary, a");
+      if (first && first.focus) first.focus({ preventScroll: true });
+      return;
+    }
     if (t.hasAttribute("data-sumake")) { if (!inFarm()) return; makeMore(t.getAttribute("data-sumake"), Number(t.getAttribute("data-sun")) || 0); return; }
     if (t.hasAttribute("data-calbatch")) { if (inFarm()) calBatchOpen(); return; }
     if (t.hasAttribute("data-calbweek") || t.hasAttribute("data-calbkeep")) {
@@ -5595,7 +5793,7 @@
     if (state.sub === "make" && mkScreen() !== "chooser") mkPush(); /* 7 Dec 2026 (Make chooser): back here this visit, on a group */
     if (state.sub === "review" || state.sub === "home") { var W = window.HQWorkspace; if (W && W.redraw) W.redraw(); }
   }
-  function drawJobs() { var j = $("edJobsBody"); if (j && state.sub === "make") j.innerHTML = jobsHtml(state.overview); }
+  function drawJobs() { var j = $("edJobsBody"); if (j && state.sub === "make") j.innerHTML = jobsHtml(state.overview); makeNextPatch(); }
   var PLATS = [["tiktok", "TikTok"], ["instagram", "Instagram"], ["youtube", "YouTube"]]; /* 7 Dec 2026 (Accounts): + YouTube */
   var TALLY = [["missing", "Red"], ["downloaded", "Downloaded"], ["posted", "Posted"], ["day", "Posted that day"], ["nohandle", "No handle"]];
   function dayShift(day, n) { var d = new Date(day + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -6325,6 +6523,21 @@
   }, true);
 
   /* ---------- decisions ---------- */
+  /* 15 Dec 2026 (clarity round 2): what is typed into a Review box (why it is rejected, what was liked, the footage
+     rule) is kept as it is typed. A redraw, Back, or a save that fails never loses it: a failed save reopens the box
+     with the words still in it. It is dropped only once the decision is saved. */
+  function draftOf(kind, id) { var d = state.drafts || {}; return d[kind + ":" + id] || ""; }
+  function draftSet(kind, id, v) { (state.drafts = state.drafts || {})[kind + ":" + id] = v; }
+  function draftDrop(id) { var d = state.drafts || {}; ["why", "like", "scope"].forEach(function (k) { delete d[k + ":" + id]; }); }
+  function draftTyped(ev) {
+    var t = ev.target;
+    if (!t || !t.getAttribute) return;
+    if (t.hasAttribute("data-enotefor")) draftSet("why", t.getAttribute("data-enotefor"), t.value);
+    else if (t.hasAttribute("data-elikefor")) draftSet("like", t.getAttribute("data-elikefor"), t.value);
+    else if (t.hasAttribute("data-escopefor")) draftSet("scope", t.getAttribute("data-escopefor"), t.value);
+  }
+  document.addEventListener("input", draftTyped);
+  document.addEventListener("change", draftTyped);
   function showErr(id, text) {
     var p = document.querySelector('[data-eerr="' + id + '"]');
     if (p) { p.hidden = false; p.textContent = text; }
@@ -6340,11 +6553,18 @@
     /* 6 Dec 2026 (fix round, persona): the sample shows the decision on the card too (it took it back at once, so a tap
        seemed to do nothing), said as a sample; nothing is sent */
     if (sample()) { var sd = state.decided[id]; if (sd) { sd.saving = false; sd.sample = true; } patch(id); return Promise.resolve(false); }
-    function failed(text) { delete state.decided[id]; patch(id); showErr(id, text); return false; }
+    function failed(text) {
+      delete state.decided[id];
+      /* the box comes back with what was typed (a reject always has words; an approve only when a note was written) */
+      if (choice === "reject" && note) { draftSet("why", id, draftOf("why", id) || note); state.why = id; state.like = ""; }
+      else if (choice === "approve" && note) { draftSet("like", id, draftOf("like", id) || note); state.like = id; state.why = ""; }
+      patch(id); showErr(id, text + (note ? " Your words are still here: send again when you are ready." : "")); return false;
+    }
     return post("decide", { id: id, choice: choice, note: note || "", scope: scope || undefined }).then(function (res) {
       if (res && res.s === 200 && res.j && res.j.ok) {
         var d = state.decided[id];
         if (d) { d.saving = false; d.undoUntil = res.j.undoUntil || Date.now() + 600000; }
+        draftDrop(id);
         patch(id);
         setTimeout(function () { if (state.sub === "review") draw(); count(); }, 600000 + 500);
         return true;
@@ -6369,12 +6589,19 @@
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-gocancel],[data-gokeep],[data-gothen],[data-pdel],[data-pdelyes],[data-pdelno],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
-      "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx]");
+      "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx],[data-uppause]");
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area, a Post part */
     if (t.hasAttribute("data-upopen") && inFarm()) { state.up = state.up || { kind: "", title: "", song: "" }; state.upOk = ""; if (!t.hasAttribute("data-farea")) { drawMain(); return; } }
-    if (t.hasAttribute("data-upx") && t.closest("#editsBody")) { state.up = null; selectUploadFile(null); drawMain(); return; }
-    if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); if (t.getAttribute("data-farea") === "farm" && !t.hasAttribute("data-fmacc")) { if (t.hasAttribute("data-allaccounts")) { state.alTab = "all"; state.addAcc = null; state.acRm = null; } state.facc = ""; state.faccData = null; state.fPanel = ""; state.fview = t.getAttribute("data-acview") || ""; state.rp = null; state.af = null; } setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || "", t.getAttribute("data-fto") || ""); return; }
+    if (t.hasAttribute("data-uppause") && t.closest("#editsBody")) { var up0 = state.up; if (up0 && up0.busy && !up0.last && !up0.pause) { up0.pause = true; upRedraw(); } return; }
+    if (t.hasAttribute("data-upx") && t.closest("#editsBody")) {
+      /* 15 Dec 2026 (clarity round 3): with a file chosen or a name typed, Cancel asks once before discarding it */
+      var ux = state.up;
+      if (ux && !ux.arm && t.getAttribute("data-upx") !== "yes" && (state.upFile || ux.title)) { ux.arm = true; drawMain(); return; }
+      if (ux && t.getAttribute("data-upx") === "no") { ux.arm = false; drawMain(); return; }
+      state.up = null; selectUploadFile(null); drawMain(); return;
+    }
+    if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); if (t.getAttribute("data-farea") === "farm" && !t.hasAttribute("data-fmacc")) { if (t.hasAttribute("data-allaccounts")) { state.alTab = "all"; state.addAcc = null; state.acRm = null; } state.facc = ""; state.faccData = null; state.fPanel = ""; state.fview = t.getAttribute("data-acview") || ""; state.rp = null; state.af = null; } setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || (t.getAttribute("data-farea") === "post" && state.sub !== "post" ? "ready" : ""), t.getAttribute("data-fto") || ""); return; }
     if (t.hasAttribute("data-waitpl") && t.closest("#editsBody")) { state.waitPl = t.getAttribute("data-waitpl"); drawMain(); return; }
     if (t.hasAttribute("data-fpost") && t.closest("#editsBody")) { state.post = t.getAttribute("data-fpost"); state.readyMsg = ""; tap(); setArea("post", state.post); return; }
     if (t.hasAttribute("data-fmlogout") && t.closest("#farmNav")) { var lo0 = $("logout"); if (lo0) lo0.click(); return; }
@@ -6563,7 +6790,7 @@
     }, function () { state.thrBusy = ""; state.readyMsg = "No connection. Nothing changed."; drawReady(); return false; });
   }
   /* 6 Dec 2026 (UI overhaul): the folded "Waiting to be posted" list stays as Luke left it when the page is drawn again */
-  document.addEventListener("toggle", function (ev) { var d = ev.target; if (d && d.classList && d.classList.contains("edhand")) state.handOpen = !!d.open; if (d && d.classList && d.classList.contains("edtakenlist")) state.heldOpen = !!d.open; if (d && d.classList && d.classList.contains("fmfin")) state.finOpen = !!d.open; if (d && d.id === "fmLearn") state.learnOpen = !!d.open; if (d && d.classList && d.classList.contains("fmdlfold")) state.dlOpen = !!d.open; if (d && d.classList && d.classList.contains("fmso")) (state.so || (state.so = {})).open = !!d.open; }, true);
+  document.addEventListener("toggle", function (ev) { var d = ev.target; if (d && d.classList && d.classList.contains("edhand")) state.handOpen = !!d.open; if (d && d.classList && d.classList.contains("edtakenlist")) state.heldOpen = !!d.open; if (d && d.classList && d.classList.contains("fmfin")) state.finOpen = !!d.open; if (d && d.id === "fmLearn") state.learnOpen = !!d.open; if (d && d.id === "ccLearn") state.ccLearn = !!d.open; if (d && d.classList && d.classList.contains("su-mkrest")) state.mkRestOpen = !!d.open; if (d && d.classList && d.classList.contains("fmdlfold")) state.dlOpen = !!d.open; if (d && d.classList && d.classList.contains("fmso")) (state.so || (state.so = {})).open = !!d.open; }, true);
   /* typing in Set up's forms is kept as it goes (never drawn again under the thumb); the save button follows the name */
   document.addEventListener("input", function (ev) {
     var t = ev.target;
@@ -7029,7 +7256,7 @@
   });
   window.HQEdits = { apply: applyTab, state: function () { return state; }, go: go,
     /* 15 Dec 2026: the suite (tests/hq-suite-dec15.test.mjs) */
-    nowCard: nowCard, suite: { nowHtml: nowHtml, phoneFixHtml: phoneFixHtml, makeNextHtml: makeNextHtml, makeNextModel: makeNextModel, takers: suTakers, perfHtml: perfHtml, monthHtml: monthHtml, openDays: suOpenDays, batchItems: calBatchItems, batchMoves: calBatchMoves, batchOpen: calBatchOpen, mainHtml: mainHtml },
+    nowCard: nowCard, suite: { nowHtml: nowHtml, phoneFixHtml: phoneFixHtml, makeNextHtml: makeNextHtml, makeNextModel: makeNextModel, makeJumpHtml: makeJumpHtml, makeNextSlot: makeNextSlot, acts: acts, takers: suTakers, perfHtml: perfHtml, monthHtml: monthHtml, openDays: suOpenDays, batchItems: calBatchItems, batchMoves: calBatchMoves, batchOpen: calBatchOpen, mainHtml: mainHtml },
     /* Make's rules, for the tests (tests/edits-make.test.mjs) */
     makeModel: makeModel, makeBody: makeBody, pick: pick, hjModel: hjModel, hjSlide: hjSlide, hjStep: hjStep, /* 11 Dec 2026: tests/edits-herself-journal.test.mjs */ choose: choose, fromLast: fromLast, focusKey: focusKey,
     makeHtml: function (ov, mk) { if (mk) state.mk = mk; state.overview = ov; return makeHtml(ov); },

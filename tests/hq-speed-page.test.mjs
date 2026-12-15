@@ -549,7 +549,7 @@ test("Home drawn again with nothing new leaves the page alone; a tap always draw
   assert.match(PHONE, /window\.HQPhone = \{ draw: function \(\) \{ draw\(true\); \} \};/);
   /* the taps (Reply opened, an answer saved) still call drawHome() with nothing: a full draw */
   assert.match(PHONE, /nOpen\[key\] = !nOpen\[key\]; drawHome\(\);/);
-  assert.match(PHONE, /var redraw = function \(\) \{ drawHome\(\);/);
+  assert.match(PHONE, /var redraw = function \(\) \{ if \(epoch !== homeEpoch\) return; unlock\(\); drawHome\(\);/);
 });
 
 /* ================= 7. the offline helper ================= */

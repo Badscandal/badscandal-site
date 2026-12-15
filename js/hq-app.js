@@ -28,6 +28,7 @@
   var sample = !!HQ.sample;
   var app = window.HQApp && typeof window.HQApp === "object" ? window.HQApp : null;
   var authed = null;   /* null = not known yet, true = logged in, false = the login form / logged out */
+  var waitingRead = 0;
   var session = 0;     /* goes up at every Log out: answers from an older session are dropped */
   var loggedOutAt = 0; /* a refresh that started before this is dropped */
   var lastToken = "", pendingToken = "", sentTz = {}, inflight = null;
@@ -55,16 +56,17 @@
   function loggedOutSeen() {
     drawLine(0); homeN = null;
     if (authed === false) return;
+    session++; sentTz = {}; pendingToken = lastToken;
     authed = false;
     native({ type: "ready", loggedIn: false });
   }
   /* the count only: it never decides who is logged in */
   function checkWaiting() {
     if (authed !== true) return;
-    var s = session;
+    var s = session, read = ++waitingRead;
     HQ.getJSON("/api/hq/push/waiting" + (sample ? "?sample=1" : "")).then(function (res) {
-      if (s !== session || authed !== true) return; /* asked before a Log out */
-      if (!res || res.s !== 200 || !res.j || typeof res.j.count !== "number") return; /* keep the last line */
+      if (s !== session || read !== waitingRead || authed !== true) return; /* asked before a Log out */
+      if (!res || res.s !== 200 || !res.j || typeof res.j.count !== "number" || !isFinite(res.j.count)) return; /* keep the last line */
       var n = Math.max(0, Math.floor(res.j.count));
       /* one number on the page: Home's, once Home has drawn */
       var shown = homeN != null ? homeN : n;
@@ -76,7 +78,7 @@
     if (!app || sample || !token) return;
     if (authed !== true) { pendingToken = token; return; }
     var tz = zone();
-    if (sentTz[token] === tz) return; /* already registered with this zone */
+    if (sentTz[token] === tz) { pendingToken = ""; return; } /* already registered with this zone */
     if (inflight) { pendingToken = token; return; } /* one at a time: this one goes after it */
     pendingToken = "";
     var s = session, body = L.appRegisterBody(app, token);
@@ -84,13 +86,14 @@
     inflight = HQ.postJSON("/api/hq/push/register", body).then(function (res) {
       inflight = null;
       if (s !== session) return; /* Log out came first: beforeLogout unregisters it */
-      if (res && res.s === 401) { pendingToken = token; loggedOutSeen(); return; }
-      if (!(res && res.s === 200 && res.j && res.j.ok)) { pendingToken = token; return; } /* tried again at the next refresh */
+      if (res && res.s === 401) { loggedOutSeen(); return; }
+      if (!(res && res.s === 200 && res.j && res.j.ok)) { pendingToken = lastToken; return; } /* tried again at the next refresh */
       sentTz[token] = tz;
       /* a newer token, or the zone changed while this was on its way */
-      var next = pendingToken || token;
-      if (sentTz[next] !== zone()) { pendingToken = ""; register(next); }
-    }, function () { inflight = null; if (s === session) pendingToken = token; });
+      var next = lastToken || token;
+      pendingToken = "";
+      if (sentTz[next] !== zone()) register(next);
+    }, function () { inflight = null; if (s === session) pendingToken = lastToken; });
   }
 
   /* the app's token (the native side dispatches it every time it has one) */
@@ -121,7 +124,7 @@
     if (document.hidden || authed !== true) return;
     checkWaiting();
     /* back from somewhere else: the app may be in a new zone */
-    if (lastToken && sentTz[lastToken] && sentTz[lastToken] !== zone()) register(lastToken);
+    if (lastToken && (pendingToken || sentTz[lastToken] !== zone())) register(lastToken);
   });
 
   window.HQAppPage = {
@@ -133,7 +136,7 @@
       var gone = first.then(function () { return token ? HQ.postJSON("/api/hq/push/unregister", { token: token }) : null; }).catch(function () {});
       var late = new Promise(function (r) { setTimeout(r, 3000); });
       return Promise.race([gone, late]).then(function () {
-        sentTz = {}; pendingToken = token; /* logging in again on this page registers it again */
+        sentTz = {}; pendingToken = lastToken; /* logging in again on this page registers it again */
         native({ type: "loggedOut" });
       });
     }

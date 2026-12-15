@@ -103,7 +103,9 @@ test("a Mac check: stale or errored evidence is said as such, never as failed wo
   assert.match(L.suiteCheckWhy("paused", {}, {}), /Posting and bookings are not affected/);
   assert.equal(L.suiteCheckWhy("ok", {}, {}), "");
   assert.match(PHONE, /HQLib\.suiteCheckWhy\(s,j,info\)/);
-  assert.match(PHONE, /info:function\(\)\{return info\?\{online:!!info\.online,at:Number\(info\.at\)\|\|0\}:null;\}/);
+  /* 15 Dec 2026 (clarity round 4): the parent's hq-phone.js now withholds the report after a failed refresh; the
+     contract this page relies on is unchanged: null, or { online, at } */
+  assert.match(PHONE, /info:function\(\)\{return info[^}]*\{online:[^,]+,at:Number\(info\.at\)\|\|0\}:null;\}/);
   assert.match(PHONE, /if \(window\.HQEdits && HQEdits\.nowCard\) status \+= HQEdits\.nowCard\("home"\);/);
 });
 
@@ -205,7 +207,10 @@ test("the card: failed and unconfirmed read differently, and every line opens th
   assert.doesNotMatch(acc, /Next posts/, "Accounts Home has its own Coming up");
   assert.doesNotMatch(acc, /Failed · |To verify · |su-head/, "and its Needs you already lists each failed post: it is not said twice");
   assert.equal(p.E.homeNeeds().filter((n) => /failed|isn't visible/.test(n.text)).length, 2, "the two posts are in Needs you, once each");
-  assert.match(acc, /Farm reporting/);
+  /* 15 Dec 2026 (clarity round 2): on Accounts Home the farm light above the card already says the farm is reporting,
+     so with nothing unconfirmed, late or unmatched the card is not drawn at all (it was a card of three chips) */
+  assert.equal(acc, '<div data-su-now="accounts"></div>');
+  assert.doesNotMatch(acc, /Farm reporting|Studio Mac/);
   assert.match(p.E.homeLiveHtml(), /data-su-now="accounts"/);
   /* a silent farm */
   p.st.farm = farm({ online: false, lastSync: NOW - 3 * H1, schedule: [row("c", IG, -2)] });
@@ -243,20 +248,41 @@ test("a phone card: what to do, each account's check and recent runs; only links
   const html = p.E.phoneCard({ udid: "p1", name: "Blue iPhone13", online: true, battery: 80, charging: true, accounts: [TT, IG] }, f);
   const fix = html.slice(html.indexOf('<div class="su-fix">'), html.indexOf('<div class="fmplog">'));
   assert.ok(fix.length > 100, "between the phone's facts and its log");
-  assert.match(fix, /<h3 class="fmplh">What to do<\/h3><ol class="su-causes"><li class="t-bad"><p><b>@made_up \(Instagram\) is signed out\. Its posts are paused\.<\/b><\/p><ol><li>Open the app on this phone and sign the account in again\.<\/li>/);
+  /* 15 Dec 2026 (clarity round 2): the heading counts what there is to do; checks are a fold that is open, and says so,
+     when any is not confirmed; the "who runs this" sentence is said once for the page, not on each card */
+  assert.match(fix, /<h3 class="fmplh">What to do · 1<\/h3><ol class="su-causes"><li class="t-bad"><p><b>@made_up \(Instagram\) is signed out\. Its posts are paused\.<\/b><\/p><ol><li>Open the app on this phone and sign the account in again\.<\/li>/);
   assert.match(fix, /<small>Needs you at the phone\.<\/small><button type="button" class="fm-text" data-fmacc="instagram:made_up">Open the account ›<\/button>/);
-  assert.match(fix, /<h3 class="fmplh">Account checks<\/h3>[\s\S]*<span class="fmpill s-ok">Checked 1 h ago · No restrictions\.<\/span>[\s\S]*<span class="fmpill s-warn">No health check reported yet<\/span>/);
+  /* 15 Dec 2026 (clarity round 3): the separate "Account checks" list is gone (it listed the accounts a second time):
+     each account's own row carries its last health check */
+  assert.doesNotMatch(fix, /Account checks|su-checksf/);
+  assert.match(html, /data-fmacc="tiktok:made_up">[\s\S]*?<\/button><p class="su-chk c-ok"><span>Health check<\/span>1 h ago · No restrictions\.<\/p><\/li>/);
+  assert.match(html, /data-fmacc="instagram:made_up">[\s\S]*?<\/button><p class="su-chk c-none"><span>Health check<\/span>None reported yet<\/p><\/li>/);
+  assert.equal((html.match(/class="fmphacc"/g) || []).length, 2, "each account is a row once");
   assert.match(fix, /<summary>Recent runs · 1<\/summary><ol><li><time>Today 11:00<\/time><span><b>Warm-up<\/b> @made_up · done<small>Watched 20 videos\.<\/small>/);
-  assert.match(fix, /Pause or resume an account on its own page\./);
+  assert.doesNotMatch(fix, /Pause or resume an account on its own page\./);
+  assert.equal((p.E.phonesListHtml({ ...f, phones: [{ udid: "p1", name: "Blue iPhone13", online: true, accounts: [TT, IG] }, { udid: "p2", name: "Red iPhone12", online: true }] }).match(/Pause or resume an account on its own page\./g) || []).length, 1, "once for the page");
+  /* 15 Dec 2026 (clarity round 3): green only on fresh positive evidence. Stale or missing checks are "not confirmed",
+     with no green mark, and never "nothing to fix" */
+  const okAcc = (id, ago) => ({ ...ACCS[0], id, status: "posting", health: { at: NOW - ago * H1, status: "completed", text: "No restrictions." } });
+  const fresh = p.S.phoneFixHtml({ udid: "p1", online: true, accounts: [TT] }, farm({ accounts: [okAcc(TT, 2)] }));
+  assert.match(fresh, /<p class="su-clear"><i aria-hidden="true"><\/i>Nothing to fix: every account check is recent and clear\.<\/p>/);
+  const oldFarm = farm({ accounts: [okAcc(TT, 40)] });
+  const old = p.S.phoneFixHtml({ udid: "p1", online: true, accounts: [TT] }, oldFarm);
+  assert.doesNotMatch(old, /su-clear|Nothing to fix/);
+  /* 15 Dec 2026 (clarity round 4): the same fact in one short line (it was two sentences) */
+  assert.match(old, /<p class="su-unsure"><i aria-hidden="true"><\/i>Waiting for 1 of 1 account check\. No fault reported\.<\/p>/);
+  assert.match(p.E.phoneCard({ udid: "p1", name: "x", online: true, accounts: [TT] }, oldFarm), /<p class="su-chk c-stale"><span>Health check<\/span>Stale: last one 40 h ago · then: No restrictions\.<\/p>/);
+  const none = p.S.phoneFixHtml({ udid: "p1", online: true, accounts: [TT, IG] }, farm({ accounts: [okAcc(TT, 2), { ...ACCS[0], id: IG, platform: "instagram", status: "posting", health: null }] }));
+  assert.match(none, /Waiting for 1 of 2 account checks\. No fault reported\./);
   const controls = [...fix.matchAll(/data-[a-z]+(?==)/g)].map((m) => m[0]).filter((v, i, a) => a.indexOf(v) === i);
   assert.deepEqual(controls, ["data-fmacc"], "no new command: the only control opens the account");
   assert.doesNotMatch(fix, /disabled/);
   /* the card's own Wi-Fi line and its log already say those: not repeated as causes */
   const wifi = p.S.phoneFixHtml({ udid: "p9", name: "x", online: true, wifi: true, log: [{ at: NOW - H1, tone: "bad", what: "A pop-up stayed open." }] }, farm());
-  assert.match(wifi, /Nothing to fix on this phone\./); assert.doesNotMatch(wifi, /Wi-Fi|pop-up/);
+  assert.doesNotMatch(wifi, /Wi-Fi|pop-up|su-clear|su-unsure|What to do/, "no accounts on it: nothing is claimed either way");
   assert.deepEqual(L.suitePhone({ online: true, wifi: true }, farm(), { skip: ["wifi"] }).causes, []);
   const calm = p.S.phoneFixHtml({ udid: "p2", name: "x", online: true }, farm());
-  assert.match(calm, /Nothing to fix on this phone\./); assert.doesNotMatch(calm, /Account checks|Recent runs/);
+  assert.equal(calm, '<div class="su-fix"></div>', "a phone with no account: no claim, green or otherwise");
 });
 
 const POSTS = { items: [{ id: "songa__movie-dialogue__r1", group: "movie" }, { id: "songa__movie-dialogue__r2", group: "movie" }, { id: "x__stock-badgirl__r3", group: "stock" }],
@@ -276,10 +302,16 @@ test("Make next on Create: the number is a default on the form, missing data is 
   assert.deepEqual(plain(p.S.takers()), [{ id: "pg1", styles: ["movie"], perDay: 2 }], "the niche's posting phone account sets the pace; a signed-out one and a niche not set do not");
   html = p.S.makeNextHtml();
   assert.match(html, /<li class="t-bad"><div><b>Movie edits<\/b><small>2 ready covers 1 day at 2 a day\.<\/small><small class="su-hist">78% approved in review · 9 decisions<\/small><\/div><button type="button" class="edok" data-sumake="movie" data-sun="12">Make 12 ›<\/button>/);
-  assert.match(html, /<li class="t-idle"><div><b>Female power \(English\)<\/b><small>No account posts this category, so nothing is waiting for it\.<\/small>[\s\S]*?<span class="su-state">Not used<\/span>/);
+  /* 15 Dec 2026 (clarity round 2): what needs making is listed with its button; covered and unused categories fold
+     under it, so the chooser is on a phone's first screen. Above the card two buttons lead to Jobs and Film downloads. */
+  assert.match(html, /<details class="fold su-mkrest"><summary>1 more · covered or not used<\/summary><ul class="su-mk"><li class="t-idle"><div><b>Female power \(English\)<\/b><small>No account posts this category, so nothing is waiting for it\.<\/small>[\s\S]*?<span class="su-state">Not used<\/span>/);
+  assert.ok(html.indexOf("Make 12") < html.indexOf("su-mkrest"), "the one with a button comes first, outside the fold");
   assert.doesNotMatch(html, /Unsorted|disabled/);
-  assert.match(html, /Nothing is made or posted from this list\./);
-  assert.match(p.S.mainHtml(), /^<div id="suMakeNext"><section class="wscard su-make" aria-label="Make next">/);
+  assert.match(html, /Stock against 7 days of posting\. Change the number on the form\./); /* 15 Dec 2026 (clarity round 4): shorter */
+  assert.match(p.S.mainHtml(), /^<div id="suMakeNext"><nav class="su-jump" aria-label="On this page"><button type="button" data-mkjump="edJobs">Jobs<\/button><button type="button" data-mkjump="fmDl">Film downloads<\/button><\/nav><section class="wscard su-make" aria-label="Make next">/);
+  p.st.overview = { jobs: [{ state: "rendering" }, { state: "queued" }, { state: "failed" }, { state: "done" }] };
+  assert.match(p.S.makeJumpHtml(), /data-mkjump="edJobs">Jobs · 2 going · 1 failed</);
+  p.st.overview = null;
   p.click({ "data-sumake": "movie", "data-sun": "12" });
   assert.equal(p.st.mk.group, "movie"); assert.equal(p.st.mk.n, 12); assert.equal(p.st.sub, "make");
   assert.equal(p.calls.length, 0, "opening Create asks for nothing to be made");

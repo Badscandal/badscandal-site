@@ -46,17 +46,23 @@
      still its answer after show() has filled that page in) */
   function put(j, q, kept) { var now = query() === q; show(j); fromKept = !!kept; shownQ = now ? query() : q; shownJson = sig(j); }
   /* this device's last good numbers for this very page and range, at once (unless they are what is drawn) */
+  function usablePage(j) {
+    return j && Array.isArray(j.links) && Array.isArray(j.log) && j.kpis && j.spark && j.funnel && j.meta;
+  }
   function keptFirst(q) {
     if (data && shownQ === q) return false;
     var k = (HQ.rangeKept && HQ.rangeKept("pages", q)) || HQ.kept("bs_hq_last_pages", q);
-    if (!k) return false;
+    if (!k || !usablePage(k.j)) return false;
     put(k.j, q, true);
     return true;
   }
   function ask(q) {
     if (asks[q]) return asks[q];
-    return (asks[q] = HQ.getJSON("/api/admin/data?" + q).then(function (res) {
-      delete asks[q];
+    var pending = asks;
+    return (pending[q] = HQ.getJSON("/api/admin/data?" + q).then(function (res) {
+      delete pending[q];
+      if (pending !== asks) return res;
+      if (res.s === 200 && !usablePage(res.j)) return { s: 502 };
       if (res.s === 200 && res.j && HQ.rangeKeep) {
         var j = cut(res.j, KEPT_LOG);
         HQ.rangeKeep("pages", q, j);
@@ -64,7 +70,7 @@
         if (res.j.link && /(^|&)link=(&|$)/.test(q)) HQ.rangeKeep("pages", q.replace(/(^|&)link=(?=&|$)/, "$1link=" + encodeURIComponent(res.j.link)), j);
       }
       return res;
-    }, function (e) { delete asks[q]; throw e; }));
+    }, function (e) { delete pending[q]; throw e; }));
   }
 
   /* ---------- helpers ---------- */
@@ -119,46 +125,92 @@
   /* ---------- loading (refreshed with the rest of /hq: every 5 min while on screen) ---------- */
   /* quiet = nobody asked for other numbers (opening the tab, the warm-up): the page is not dimmed while the
      answer is on its way. One request at a time: a second ask while one is out goes after it. */
+  var skeleton = $("pgLoading").innerHTML;
+  function selection() {
+    $("tHumans").classList.toggle("on", !state.bots);
+    $("tBots").classList.toggle("on", state.bots);
+    $("tHumans").setAttribute("aria-pressed", String(!state.bots));
+    $("tBots").setAttribute("aria-pressed", String(state.bots));
+    var cur = data && data.links.filter(function (l) { return l.id === state.link; })[0];
+    $("pickImg").hidden = !(cur && cur.cover);
+    if (cur && cur.cover) $("pickImg").src = cur.cover;
+  }
+  /* A cached answer is useful only for the selected page, dates and audience. */
+  /* A selection-specific retry belongs here. A global Retry follows users to
+     other tabs where it cannot reload this selection. */
+  function unavailable(q) {
+    outOfDate = true;
+    var old = HQ.kept("bs_hq_last_pages", q);
+    if (old && usablePage(old.j) && (!data || shownQ !== q)) put(old.j, q, true);
+    var matches = data && shownQ === query();
+    $("pgBody").hidden = !matches;
+    if (!matches) { $("banner").hidden = true; $("botN").textContent = ""; }
+    $("pgLoading").innerHTML = '<div class="pg-retry"><span role="status">' +
+      (matches ? "Showing the last available numbers. Refresh failed." : "Couldn’t load numbers for this selection.") +
+      '</span> <button class="ghost" type="button" data-pages-retry>Try again</button></div>';
+    $("pgLoading").hidden = false;
+    /* Hiding the long grid can move the retry behind the fixed phone header.
+       Leave matching results undisturbed on a background refresh. */
+    if (!matches && onScreen()) $("pgLoading").scrollIntoView({ block: "center" });
+  }
+  $("pgLoading").addEventListener("click", function (ev) {
+    var retry = ev.target.closest("[data-pages-retry]");
+    if (loading || !retry) return;
+    var focused = retry === document.activeElement;
+    load(false).then(function () {
+      if (!focused || !onScreen() || document.activeElement !== document.body || $("shell").hidden) return;
+      var again = $("pgLoading").hidden ? null : $("pgLoading").querySelector("[data-pages-retry]");
+      var target = again || $("link");
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "center" });
+    });
+  });
   function load(quiet) {
     var q = query();
     if (loading && askingQ === q) { again = true; return asking || Promise.resolve(); }
     loading = true; outOfDate = false; askingQ = q; again = false;
     var hadKept = onScreen() ? keptFirst(q) : false;
-    /* dimmed only when somebody asked for other numbers and there is nothing of them to show yet */
-    $("pgBody").classList.toggle("busy", !quiet && !!data && !hadKept);
+    selection();
+    var matches = data && shownQ === query();
+    var dim = !matches && !!data && !$("pgBody").hidden;
+    if (!matches) {
+      $("banner").hidden = true; $("botN").textContent = "";
+      $("pgLoading").innerHTML = dim ? '<p role="status">Updating… Previous numbers shown below.</p>' : skeleton;
+    } else if ($("pgBody").hidden || !$("pgLoading").hidden) render();
+    $("pgBody").hidden = !matches && !dim;
+    $("pgBody").inert = !!dim;
+    $("pgLoading").hidden = !!matches;
+    $("pgBody").classList.toggle("busy", dim || (!quiet && !!data && !hadKept));
     var mine = asking = ask(q).then(function (res) {
       /* another page or range was picked meanwhile: this answer is kept (ask), not drawn; the newer request draws */
       if (askingQ !== q || asking !== mine) return;
-      loading = false; asking = null;
-      $("pgBody").classList.remove("busy");
-      if (HQ.authFail(res)) { outOfDate = true; return; }
+      loading = false;
+      $("pgBody").classList.remove("busy"); $("pgBody").inert = false;
+      if (HQ.authFail(res)) { asking = null; outOfDate = true; return; }
       if (res.s !== 200) {
-        outOfDate = true;
-        var old = HQ.kept("bs_hq_last_pages", q);
-        if (old && !data) put(old.j, q, true);
-        HQ.net("pages", "Couldn't load the Pages numbers (" + res.s + ").", old && old.at);
+        unavailable(q);
+        asking = null;
         return;
       }
-      HQ.net("pages", null);
       HQ.showShell();
       HQ.keep("bs_hq_last_pages", q, cut(res.j, 400));
       /* the numbers on the page are this question's and the fresh ones are the very same: the page is left as it is */
       if (data && shownQ === q && shownJson && sig(res.j) === shownJson) { data = res.j; fromKept = false; } else put(res.j, q, false);
+      asking = null;
       if (again) { again = false; return load(false); }
     }).catch(function () {
       if (askingQ !== q || asking !== mine) return;
       loading = false; asking = null; outOfDate = true;
-      $("pgBody").classList.remove("busy");
-      var old = HQ.kept("bs_hq_last_pages", q);
-      if (old && !data) put(old.j, q, true);
-      HQ.net("pages", "offline", old && old.at);
+      $("pgBody").classList.remove("busy"); $("pgBody").inert = false;
+      unavailable(q);
     });
     return asking;
   }
   /* Pages has just been shown: the kept copy at once, and fresh numbers if the ones here are out of date */
   function need() {
-    keptFirst(query());
-    if (outOfDate && !loading) load(true);
+    var q = query();
+    keptFirst(q);
+    if (loading ? askingQ !== q : outOfDate) load(true);
   }
   document.addEventListener("hq:view", function (ev) { if (ev && ev.detail && ev.detail.tab === "pages" && onScreen()) need(); });
   function show(j) {
@@ -174,18 +226,31 @@
 
   /* ---------- controls (the date range is the one in the header) ---------- */
   $("link").addEventListener("change", function () { state.link = $("link").value; state.fAd = ""; state.fCc = ""; state.shown = 50; remember(); load(false); });
+  function pressed(group, key, value) {
+    [].forEach.call(group || [], function (x) {
+      var on = x.getAttribute(key) === value;
+      x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on));
+    });
+  }
   $("seg").addEventListener("click", function (ev) {
     var b = ev.target.closest("button");
     if (!b) return;
     state.unit = b.getAttribute("data-u");
-    [].forEach.call($("seg").children, function (x) { x.classList.toggle("on", x === b); });
     drawSeries();
   });
+  if ($("logTools").insertAdjacentHTML) $("logTools").insertAdjacentHTML("beforeend",
+    '<button type="button" id="pgClear" class="ghost" hidden>Clear filters</button>');
   $("logTools").addEventListener("click", function (ev) {
+    if (ev.target.id === "pgClear") {
+      state.fAd = state.fCc = $("fAd").value = $("fCc").value = "";
+      state.filter = "all"; state.shown = 50; drawLog();
+      var all = $("logTools").querySelector('[data-f="all"]');
+      if (all) all.focus();
+      return;
+    }
     var c = ev.target.closest(".chip");
     if (!c) return;
     state.filter = c.getAttribute("data-f");
-    [].forEach.call(document.querySelectorAll("#logTools .chip"), function (x) { x.classList.toggle("on", x === c); });
     state.shown = 50; drawLog();
   });
   $("fAd").addEventListener("change", function () { state.fAd = $("fAd").value; state.shown = 50; drawLog(); });
@@ -204,14 +269,10 @@
   function render() {
     var sel = $("link");
     sel.innerHTML = data.links.map(function (l) { return '<option value="' + esc(l.id) + '"' + (l.id === data.link ? " selected" : "") + ">" + esc(l.title) + "</option>"; }).join("");
-    var cur = data.links.filter(function (l) { return l.id === data.link; })[0];
-    if (cur && cur.cover) $("pickImg").src = cur.cover;
-    $("tHumans").classList.toggle("on", !state.bots);
-    $("tBots").classList.toggle("on", state.bots);
+    selection();
+    if (HQ.pickDot) HQ.pickDot();
     $("botN").textContent = fmt((data.hidden || {}).visits || 0);
     banner(data.bots ? "Showing bots too: every number below includes the " + fmt(data.hidden.visits) + " bot visits. <button class=\"ghost\" id=\"hideBots\" type=\"button\">Humans only</button>" : "", true);
-    /* 29 Nov 2026: the picker's dot says whether the page it now shows is live (js/hq.js drawPickDot) */
-    if (HQ.pickDot) HQ.pickDot();
     drawKpis(); drawFunnel(); drawSeries(); drawBreakdowns(); drawSpeed(); drawMeta(); drawCpt(); fillFilters(); drawLog();
   }
 
@@ -321,7 +382,7 @@
   function drawSeries() {
     if (!data || !window.HQChart) return;
     var unit = data.days === 1 ? "hour" : state.unit;
-    [].forEach.call($("seg").children, function (x) { x.classList.toggle("on", x.getAttribute("data-u") === unit); });
+    pressed($("seg").children, "data-u", unit);
     $("seg").hidden = data.days === 1;
     $("tsSub").textContent = unit === "hour" ? (data.days === 1 ? "By hour, São Paulo time." : "By hour of day, all " + data.days + " days added up. São Paulo time.") : "Per day, São Paulo time.";
     var rows = unit === "hour"
@@ -384,8 +445,10 @@
   }
 
   function fillFilters() {
-    var ads = {}, ccs = {};
+    var ads = Object.create(null), ccs = Object.create(null);
     data.log.forEach(function (r) { ads[adValue(r)] = adName(r); ccs[r.country] = 1; });
+    if (!(state.fAd in ads)) state.fAd = "";
+    if (!(state.fCc in ccs)) state.fCc = "";
     $("fAd").innerHTML = '<option value="">Every source</option>' + Object.keys(ads).sort().map(function (a) {
       return '<option value="' + esc(a) + '"' + (a === state.fAd ? " selected" : "") + ">" + esc(ads[a]) + "</option>";
     }).join("");
@@ -396,6 +459,8 @@
   }
 
   function drawLog() {
+    pressed(document.querySelectorAll("#logTools .chip"), "data-f", state.filter);
+    if ($("pgClear")) $("pgClear").hidden = !(state.fAd || state.fCc || state.filter !== "all");
     var rows = data.log.filter(function (r) {
       if (state.filter === "yes" && !r.spotify) return false;
       if (state.filter === "no" && r.spotify) return false;
@@ -419,8 +484,9 @@
       mb += '<div class="lr"><div><b>' + esc(where) + "</b> " + ret + '<div class="m">' + esc(time + " · " + dev + " · " + adName(r)) + "</div>" + other + "</div>" +
         '<div style="text-align:right">' + tap + '<div class="m">' + tapTime(r.tapMs) + "</div></div></div>";
     });
-    $("logBody").innerHTML = tb || '<tr><td colspan="8" class="empty">No visits match.</td></tr>';
-    $("mlog").innerHTML = mb || '<p class="empty">No visits match.</p>';
+    var empty = data.log.length ? "No visits match these filters." : "No visits in this date range.";
+    $("logBody").innerHTML = tb || '<tr><td colspan="8" class="empty">' + empty + '</td></tr>';
+    $("mlog").innerHTML = mb || '<p class="empty">' + empty + '</p>';
     $("more").hidden = rows.length <= state.shown;
     $("logFoot").textContent = "Showing " + fmt(show.length) + " of " + fmt(rows.length) +
       (data.logTotal > data.log.length ? " (latest " + fmt(data.log.length) + " of " + fmt(data.logTotal) + " here; the CSV has every visit)" : "") +
@@ -442,15 +508,24 @@
     /* 30 Nov 2026 (range speed): the picked page's numbers for the other ranges, asked for ahead, one at a time,
        and kept; nothing is drawn (js/hq.js prefetchRanges, after the page numbers of those ranges) */
     ahead: function (ranges) {
-      var i = 0, FRESH = 5 * 60 * 1000;
+      var batch = asks, i = 0, FRESH = 5 * 60 * 1000;
       var step = function () {
-        if (i >= ranges.length) return;
+        if (batch !== asks || i >= ranges.length) return;
         var q = query(null, ranges[i++]), k = HQ.rangeKept("pages", q);
         if (k && Date.now() - k.at < FRESH) return step();
         ask(q).then(step, step);
       };
       step();
     },
-    stop: function () { clearInterval(timer); },
+    /* Login replaces the shell. A response still in flight belongs to the old session. */
+    stop: function () {
+      clearInterval(timer);
+      asks = {}; asking = null; loading = again = fromKept = false;
+      data = null; shownQ = shownJson = askingQ = ""; outOfDate = true;
+      state.fCc = state.fAd = ""; state.filter = "all"; state.shown = 50;
+      $("pgBody").hidden = true; $("pgBody").inert = false; $("pgBody").classList.remove("busy");
+      $("banner").hidden = true; $("pickImg").hidden = true; $("botN").textContent = "";
+      $("link").innerHTML = ""; $("pgLoading").innerHTML = skeleton; $("pgLoading").hidden = false;
+    },
   };
 })();

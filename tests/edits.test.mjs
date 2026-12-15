@@ -638,10 +638,11 @@ test("the Farm has four areas on its own bar: Review, Post (Ready · Waiting · 
   /* 8 Dec 2026 (the Pamba build): intended. Accounts gains Farm (the accounts the iPhones run) and Schedule */
   /* 8 Dec 2026 (Accounts v2): intended, Luke: "let's get rid of the groups thing that's confusing ... make it like
      Pamba". Post reads Library; Accounts is Home · Accounts · Schedule · Phones; "pages" is off the bar (Records) */
-  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Library"\], \["make", "Make"\], \["home", "Home"\], \["farm", "Accounts"\], \["sched", "Schedule"\], \["phones", "Phones"\]\];/); /* 8 Dec 2026 (Accounts v3): the old Groups view ("pages", Records) is deleted */
+  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Library"\], \["make", "Make"\], \["home", "Home"\], \["farm", "Accounts"\], \["sched", "Calendar"\], \["phones", "Phones"\]\];/); /* 15 Dec 2026 (clarity round): one name per place: the heading and the bar say Calendar, as the compass did (it was Schedule here) */ /* 8 Dec 2026 (Accounts v3): the old Groups view ("pages", Records) is deleted */
   assert.doesNotMatch(js, /function pagesHtml|function pageFormHtml|function farmList|data-pgadd|\["pages", "Records"\]/, "the Groups view and its forms are gone");
   assert.doesNotMatch(js, /function stylesHtml|function styleFormHtml|fmStylesDot/, "the Styles area and its form are gone");
-  assert.match(js, /var POSTS3 = \[\["ready", "Ready"\], \["waiting", "Going out"\], \["done", "Posted"\]\];/);
+  /* 15 Dec 2026 (clarity round): the third shelf reads Published, the word the compass uses for the same place (it was Posted); its key is unchanged */
+  assert.match(js, /var POSTS3 = \[\["ready", "Ready"\], \["waiting", "Going out"\], \["done", "Published"\]\];/);
   assert.match(js, /How it's learning/);
   assert.doesNotMatch(js, /function stockHtml/);
   assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["review", "post", "make", "home", "farm", "sched", "phones"]);
