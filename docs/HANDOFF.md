@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 15 Dec 2026 · In flight · Approved references
+
+The owner can play Sparks and Keepsake from Content → Make or from Anime Edits. Each play uses the original widescreen file in Drive. The server verifies both its identity and its contents before sending a range. A missing or changed file stays unavailable. Playback is independent of generation, Review, Library and publishing.
+
+After an approved deployment, check both films on the owner's phone and desktop. Seek past the first cut and close the player. Confirm a signed-out request fails and another admin sees no playback buttons. No upload or Make submission is needed.
+
 ## 15 Dec 2026 · Content and Farm
 
 The workspace switch now shows Content and Farm. Review, Library and Make are in Content. Farm contains Home, Accounts, Calendar and Phones. Open Phones for Mac worker checks. Search lists the active sections. Old dashboard links reopen the current working area. The data, scheduled jobs and permissions are unchanged. Remove the body attribute `data-hq-mode="content-farm"` in `hq.html` to restore the artist workspace. Existing shortcuts and the previous dashboard code remain available for that release.

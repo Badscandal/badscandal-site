@@ -812,6 +812,26 @@ test("Sparks stays separate, waits for a verified renderer and survives a full M
  }
 });
 
+test("The owner can watch both originals without touching Make settings or waiting for the worker", () => {
+  const { E: pageApi } = page(), ov = OV();
+  const choice = { group: "anime", model: "codex", song: "loveyou", treatment: "keepsake", n: 1 };
+  Object.assign(ov.worker, { ae: true, codex: true, styles: ["anime", "animelearned"], library: { anime: { films: 1, freeTonight: 1 } } });
+  assert.equal(pageApi.makeBody(ov, choice), null);
+  assert.doesNotMatch(pageApi.makeHtml(ov, choice), /data-mkref/);
+  ov.canPlayReferences = true;
+  for (const state of [{}, choice]) {
+    const html = pageApi.makeHtml(ov, state);
+    assert.match(html, /Approved references/);
+    for (const kind of ["sparks", "keepsake"]) {
+      assert.equal(html.split('data-mkref="' + kind + '"').length, 2);
+      assert.match(html, new RegExp('<button type="button"[^>]+data-mkref="' + kind + '"'));
+    }
+    assert.doesNotMatch(html, /<video|drive\.google\.com|\/api\/edits\/references/);
+  }
+  assert.equal(pageApi.makeBody(ov, choice), null, "preview access cannot unlock a generator");
+  assert.doesNotMatch(pageApi.makeHtml(ov, { group: "movie" }), /data-mkref/);
+});
+
 test("Keepsake carries its own timing and renderer requirement through Make, claim and review", async () => {
   const {E:P}=page(), ov=OV();
   const older={ae:true,codex:true,styles:["anime","animelearned","animesparks"],library:{anime:{films:4,freeTonight:2}}};

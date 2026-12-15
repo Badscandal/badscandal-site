@@ -260,6 +260,23 @@
 .fm-search-log div {display:flex;gap:12px;align-items:baseline}
 .fm-search-log time {font-variant-numeric:tabular-nums;opacity:.72;font-size:12px;flex-shrink:0}
 .fm-search-log span {overflow-wrap:anywhere}
+/* Original films stream only when the owner opens one. */
+#edMake .cs-refs {margin:16px 0}
+#edMake .cs-refs h3 {font:600 14px/1.4 var(--sans,sans-serif);letter-spacing:-.01em;margin:0 0 9px;color:inherit}
+#edMake .cs-refs>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(168px,100%),1fr));gap:8px}
+#edMake .cs-refs button {display:flex;align-items:center;text-align:left;gap:10px;padding:12px;border:1px solid var(--accent-line);border-radius:14px;background:var(--accent-soft);color:inherit;cursor:pointer;font:inherit;letter-spacing:normal;text-transform:none}
+#edMake .cs-refs button:is(:hover,:focus-visible) {border-color:var(--accent)}
+#edMake .cs-refs svg {flex:none;width:30px;height:30px;padding:7px;box-sizing:border-box;border-radius:50%;background:var(--accent);fill:var(--ink)}
+#edMake .cs-refs b,#edMake .cs-refs small {display:block;line-height:1.35}
+#edMake .cs-refs b {font-weight:600;font-size:14px}
+#edMake .cs-refs small {font-size:12px;margin:2px 0 0;color:var(--uv)}
+#csReference {position:fixed;inset:0;margin:auto;padding:0;width:min(960px,96vw);max-width:96vw;max-height:96dvh;background:#101217;color:#f6f7fb;border:1px solid #ffffff24;border-radius:18px;overflow:auto;box-shadow:0 12px 80px #0006}
+#csReference::backdrop {background:#08090de6}
+#csReference header {display:flex;align-items:center;justify-content:space-between;padding:8px 12px 8px 16px;gap:10px}
+#csReference h2 {margin:0;font:600 16px/1.25 var(--sans,sans-serif);letter-spacing:-.02em;color:inherit}
+#csReference button {cursor:pointer;font:550 14px/1 var(--sans,sans-serif);padding:0 14px;min-height:44px;background:#ffffff12;color:inherit;border:0;border-radius:12px}
+#csReference video {display:block;aspect-ratio:16/9;width:100%;max-height:calc(96dvh - 64px);object-fit:contain;background:#000}
+#csReference p {padding:10px 16px;margin:0;font:500 14px/1.45 var(--sans,sans-serif)}
 /* Each segment is proportional to the shot's length in beats. */
 #edMake .cs-anime {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:10px}
 #edMake .cs-anime .edstyle {display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}

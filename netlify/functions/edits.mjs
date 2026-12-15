@@ -157,6 +157,7 @@ import * as I from "../lib/ideas.mjs";
 import * as U from "../lib/uploads.mjs";
 import * as HS from "../lib/hjstore.mjs"; /* 11 Dec 2026: her own photos & videos added from Make */
 import { DriveError, drive, parseRange } from "../lib/gdrive.mjs";
+import { referenceVideo } from "../lib/anime-references.mjs";
 import { isAdmin, who } from "../lib/people.mjs";
 import { SONGS } from "../lib/songs.mjs";
 import { PREFIX, parseKey } from "../lib/stats.mjs";
@@ -421,6 +422,14 @@ async function route(req, ctx) {
   } else if (req.method !== "GET") return json(405, { error: "Use GET or POST" });
   const sample = url.searchParams.get("sample") === "1";
 
+  if (sub.startsWith("references/")) {
+    if (!me.owner) return json(403, { error: "Owner access required." });
+    if (sample || !prod) return json(404, { error: "Not found" });
+    if (req.method !== "GET") return json(405, { error: "Use GET" });
+    if (!ready) return json(503, { error: "Drive is not connected." });
+    return referenceVideo(req, driveClient(), root, sub.slice("references/".length));
+  }
+
   if (sample) {
     if (req.method === "POST") return json(200, { ok: false, sample: true, error: "This is the sample: nothing is saved." });
     if (sub === "overview") return json(200, { ...Sample.sampleOverview(now), ...options() });
@@ -457,7 +466,7 @@ async function route(req, ctx) {
     const extra = async () => {
       const {worker} = await macP;
       const models = E.MODELS.filter(m => m.key !== "codex" || (mode === "mac" && worker?.codex));
-      return {...options(), mode, worker, models, cutReferences: await refs, ...(await banksP)};
+      return {...options(), mode, worker, models, canPlayReferences: !!(prod && me.owner && ready), cutReferences: await refs, ...(await banksP)};
     };
     if (!ready) return send({ ...notReady, cloud, songs: [], jobs: await jobsP, ...(await extra()) });
     const [jobs, songs] = await Promise.all([jobsP, E.songsWithTimings(drv, root, TITLES)]);

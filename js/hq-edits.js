@@ -1083,6 +1083,54 @@
     if (why) return '<button type="button" class="' + cls + " off" + (said ? " said" : "") + '" aria-disabled="true" data-mkwhy="' + esc(name + ":" + key) + '"><b>' + esc(label) + '</b><small class="edwhy">' + esc(why) + "</small>" + (extra || "") + "</button>";
     return '<label class="' + cls + (on ? " on" : "") + '">' + radio(name, key, on) + "<b>" + esc(label) + "</b>" + (hint ? "<small>" + esc(hint) + "</small>" : "") + (extra || "") + "</label>";
   }
+  // Viewing an original must never select a treatment or submit the Make form.
+  var REFERENCE_FILMS = [
+    { key: "sparks", name: "Sparks", song: "Touch Me", duration: "37.7 s" },
+    { key: "keepsake", name: "Keepsake", song: "Love You", duration: "31.6 s" }
+  ];
+  function approvedReferences(ov) {
+    if (sample() || !ov.canPlayReferences) return "";
+    return '<section class="cs-refs" aria-label="Approved references"><h3>Approved references</h3><div>' +
+      REFERENCE_FILMS.map(function (film) {
+        return '<button type="button" data-mkref="' + film.key + '" aria-haspopup="dialog" aria-label="Play ' + film.name + ' · ' + film.song + '">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.5-.86L21 11.13a1 1 0 0 1 0 1.74L8.5 20.16A1 1 0 0 1 7 19.3Z"/></svg>' +
+          '<span><b>' + film.name + '</b><small>' + film.song + ' · ' + film.duration + '</small></span></button>';
+      }).join("") + "</div></section>";
+  }
+  function watchReference(slot) {
+    var film = REFERENCE_FILMS.find(function (item) { return item.key === slot; });
+    if (!film || sample() || !state.overview || !state.overview.canPlayReferences || $("csReference")) return;
+    var modal = document.createElement("dialog");
+    modal.id = "csReference";
+    modal.setAttribute("aria-labelledby", "csReferenceTitle");
+    modal.innerHTML = '<div><header><h2 id="csReferenceTitle">' + film.name + ' · ' + film.song + '</h2>' +
+      '<button type="button" aria-label="Close reference">Close</button></header>' +
+      '<video playsinline controls aria-labelledby="csReferenceTitle"></video>' +
+      '<p role="status">Loading original…</p></div>';
+    var video = modal.querySelector("video"), message = modal.querySelector("p");
+    modal.querySelector("button").onclick = function () { modal.close(); };
+    modal.onclick = function (event) { if (event.target === modal) modal.close(); };
+    function dismiss() { modal.close(); }
+    function pauseHidden() { if (document.hidden) video.pause(); }
+    document.addEventListener("hq:login", dismiss);
+    document.addEventListener("visibilitychange", pauseHidden);
+    window.addEventListener("pagehide", dismiss);
+    modal.onclose = function () {
+      document.removeEventListener("hq:login", dismiss);
+      document.removeEventListener("visibilitychange", pauseHidden);
+      window.removeEventListener("pagehide", dismiss);
+      video.pause(); video.removeAttribute("src"); video.load(); modal.remove();
+    };
+    video.onloadeddata = function () { message.hidden = true; };
+    video.onerror = function () {
+      message.textContent = "Couldn’t load the original. Check your connection and sign in again if needed.";
+      message.hidden = false;
+    };
+    document.body.appendChild(modal);
+    modal.showModal();
+    video.src = api("references/" + film.key);
+    video.play().catch(function () {}); // The native controls remain available if the browser blocks autoplay.
+  }
   function creativeBar(ov) {
     var w = ov.worker || {}, cap = w.capacity || {}, refs = ov.cutReferences || {};
     var pool = [["romance","Romance"],["drama","Drama"],["badass","Bad ass"],["stock","Stock"]].map(function (x) {
@@ -1147,7 +1195,7 @@
         if (g.why) return choiceCard("edstyle mkgroup", "group", g.key, g.label, g.hint, false, g.why, stock, mk.why === "group:" + g.key);
         return '<button type="button" class="edstyle mkgroup" data-mkgo="' + esc(g.key) + '"><b>' + esc(g.label) + "</b>" + (g.hint ? "<small>" + esc(g.hint) + "</small>" : "") + stock + '<span class="mkgo" aria-hidden="true">›</span></button>';
       }).join("") + "</div>", mk);
-      return h + creativeBar(ov) + makeStops(ov) + "</form>";
+      return h + approvedReferences(ov) + creativeBar(ov) + makeStops(ov) + "</form>";
     }
     var head = '<div class="mktop"><button type="button" class="mkback" data-mkback="1"><span aria-hidden="true">‹</span> Back</button></div>' +
       '<h2 class="mkh" tabindex="-1">' + esc(grp ? grp.label : "Make") + "</h2>";
@@ -1159,6 +1207,7 @@
         '<button type="button" class="copybtn" data-mkback="1">Back to start</button></div></form>';
     }
     h += head + (grp && grp.hint ? '<p class="ednote edsmall mkhint">' + esc(grp.hint) + " · " + esc(grp.ready) + " ready" + (grp.low ? ' <i class="edlowpill">low</i>' : "") + "</p>" : "");
+    if (m.group === "anime") h += approvedReferences(ov);
     var num = 1;
     if (m.group && ov.mode === "mac") {
       var makers = (ov.models || []).filter(function (x) { return x.key !== "codex" || m.codexReady; }).map(function (x) { return [x.key, x.label]; });
@@ -6782,6 +6831,8 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
+    var ref = ev.target.closest && ev.target.closest("#edMake [data-mkref]");
+    if (ref) { watchReference(ref.getAttribute("data-mkref")); return; }
     var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-gocancel],[data-gokeep],[data-gothen],[data-pdel],[data-pdelyes],[data-pdelno],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
       "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx],[data-uppause]");
