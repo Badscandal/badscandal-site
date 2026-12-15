@@ -23,21 +23,22 @@ function store(init = {}) {
   return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, _m: m };
 }
 /* js/hq-workspaces.js alone: the switch's state, with a body and three buttons */
-function workspaces(saved, linked = false) {
+function workspaces(saved, linked = false, focus = false, hash = "") {
   const ls = store(saved ? { bs_hq_ws: saved } : {});
   const body = fakeEl();
+  if (focus) body.dataset = {hqMode:"content-farm"};
   const btn = (ws) => { const a = {}; return { getAttribute: (k) => (k === "data-ws" ? ws : a[k]), setAttribute: (k, v) => { a[k] = v; }, addEventListener() {}, _a: a }; };
   const btns = ["badscandal", "farm", "accounts", "label"].map(btn);
   const events = [];
   const doc = { body, readyState: "loading", addEventListener() {}, getElementById: () => null, querySelector: () => null,
     querySelectorAll: (q) => (/wsSwitch/.test(q) ? btns : []), dispatchEvent: (e) => events.push(e) };
-  const win = { localStorage: ls, HQShell: { linked, show() {} } };
-  const ctx = { window: win, document: doc, localStorage: ls, setTimeout, clearTimeout, console, location: { hash: "" },
+  const win = { addEventListener(name,fn){this[name]=fn;}, localStorage: ls, HQShell: { linked, show() {} } };
+  const ctx = { window: win, document: doc, localStorage: ls, setTimeout, clearTimeout, console, location: { hash },
     CustomEvent: function (n, o) { this.type = n; this.detail = o && o.detail; } };
   win.window = win;
   vm.createContext(ctx);
   vm.runInContext(read("js/hq-workspaces.js"), ctx);
-  return { W: win.HQWorkspace, body, btns, ls, events };
+  return { W: win.HQWorkspace, body, btns, ls, events, ctx, win };
 }
 
 test("a link to a dashboard tab opens above a remembered workspace without changing the saved default", () => {
@@ -218,4 +219,30 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
   assert.match(H.autoBtn({ id: "edit-a" }, ["instagram:badscandalfans"]), /data-fmauto="edit-a" data-label="Schedule">Schedule</);
   assert.match(H.autoBtn({ id: "edit-a" }, []), /disabled>Tick an account</, "nothing ticked: nothing to send");
   st.farm = null;
+});
+
+test("Content and Farm mode keeps the artist workspace out of saved choices, links and keyboard navigation", () => {
+  assert.match(read("hq.html"), /<body data-hq-mode="content-farm"/);
+  for (const prior of ["badscandal", "label", "farm", null]) {
+    const a=workspaces(prior,true,true,"#songs/old");
+    assert.equal(a.W.current(),"farm");
+    assert.equal(a.W.mode(),"content");
+    assert.equal(a.btns[0].hidden,true);
+    assert.equal(a.btns[0].tabIndex,-1);
+    assert.equal(a.btns[2].textContent,"Farm");
+    a.W.select("badscandal");
+    assert.equal(a.W.current(),"farm");
+    a.W.select("accounts");
+    assert.equal(a.W.mode(),"accounts");
+    a.ctx.location.hash="#content";a.win.hashchange();
+    assert.equal(a.W.mode(),"content");
+    a.ctx.location.hash="#farm";a.win.hashchange();
+    assert.equal(a.W.mode(),"accounts");
+    a.ctx.location.hash="#team";a.win.hashchange();
+    assert.equal(a.W.current(),"farm");
+  }
+  assert.equal(workspaces("accounts",false,true).W.mode(),"accounts");
+  assert.equal(workspaces("farm",false,true,"#accounts").W.mode(),"accounts");
+  assert.equal(workspaces("accounts",false,true,"#content").W.mode(),"content");
+  assert.equal(workspaces("badscandal").W.current(),"badscandal");
 });

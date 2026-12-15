@@ -745,7 +745,7 @@ test("Reference-based Anime Edits are selectable only on a capable Mac and survi
  const current={...old,styles:["anime","animelearned"]};
  Object.assign(ov.worker,old);
  const partial = P.makeHtml(ov,{group:"anime"});
- assert.equal((partial.match(/data-mkwhy="treatment:/g)||[]).length,5);
+ assert.equal((partial.match(/data-mkwhy="treatment:/g)||[]).length,6);
  assert.equal((partial.match(/name="treatment"/g)||[]).length,2);
  const remembered={group:"anime",model:"codex",n:1,song:"touchme",treatment:"reel"};
  const restored=P.fromLast(ov,remembered);
@@ -810,4 +810,37 @@ test("Sparks stays separate, waits for a verified renderer and survives a full M
   assert.equal(E.cleanRecipe({...task,style:"anime-flow"}).treatment,"sparks");
   assert.match(E.recipeLine({...task,style:"anime-flow"}),/Sparks/);
  }
+});
+
+test("Keepsake carries its own timing and renderer requirement through Make, claim and review", async () => {
+  const {E:P}=page(), ov=OV();
+  const older={ae:true,codex:true,styles:["anime","animelearned","animesparks"],library:{anime:{films:4,freeTonight:2}}};
+  const mac={...older,styles:[...older.styles,"animekeepsake"]};
+  for (const [song,seconds,preview] of [["loveyou",32,"31.6"],["touchme",30,"30.4"]]) {
+    const selection={group:"anime",model:"codex",n:1,song,treatment:"keepsake"};
+    Object.assign(ov.worker,older);
+    assert.match(P.makeHtml(ov,selection),/Keepsake is unavailable/);
+    assert.equal(P.makeBody(ov,selection),null);
+    Object.assign(ov.worker,mac);
+    const html=P.makeHtml(ov,selection);
+    assert.match(html,/value="keepsake" checked/);
+    assert.match(html,/value="sparks"/);
+    assert.ok(html.includes(preview+" s · 29 shots"));
+    assert.match(html,/Landscape in a phone video · Timed lyrics/);
+    const body=P.makeBody(ov,P.fromLast(ov,selection)), store=memoryDesk();
+    await poll(store,older);
+    assert.notEqual((await make(store,body)).s,200);
+    await poll(store,mac);
+    const result=await make(store,body);
+    assert.equal(result.s,200,result.text);
+    assert.match(E.jobLine(result.j.job),/Keepsake/);
+    assert.equal((await poll(store,{...older,free:true})).j.job,null);
+    const task=(await poll(store,{...mac,free:true})).j.job;
+    assert.equal(task.treatment,"keepsake");
+    assert.equal(task.seconds,seconds);
+    assert.equal(task.frame,"tall");
+    const recipe=E.cleanRecipe({...task,style:"anime-flow"});
+    assert.equal(recipe.treatment,"keepsake");
+    assert.match(E.recipeLine({...task,...recipe}),/Keepsake/);
+  }
 });

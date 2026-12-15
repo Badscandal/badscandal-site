@@ -690,6 +690,10 @@
     /* while Social Farm or Label covers the tabs, the desk and the sheet are still asked for at once (the login,
        the red number, the app's badge); Instagram and the page numbers, which only the covered tabs read, go
        once those two are back, so they are not beside what the workspace itself is asking for */
+    if (view === "workspace" && window.HQWorkspace && window.HQWorkspace.focused) {
+      // Retain the two independent session checks and refresh events used by the app.
+      return Promise.all(asks).then(after, after);
+    }
     if (view === "workspace") {
       var rest = inVisit(function () { return Promise.all([loadInstagram(), loadOverview()]); });
       return Promise.all(asks).then(rest, rest).then(after, after).then(warmLater);

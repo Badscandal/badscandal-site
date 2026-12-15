@@ -835,6 +835,9 @@
     { key: "lyric-reel", label: "Lyric reel", hint: "Instagram · Hold on an expression. Let the words of the song lead each cut.", beats: [4,4,3,5,4,3,4,5,3,4,4,4,5,7], love: [4,5,6,4,4,5,3,4,3,4,3,4,5,6] },
     { key: "lyric-rush", label: "Lyric rush", hint: "TikTok · Shorter phrases and moving type over a quicker sequence of gestures.", beats: [4,3,4,4,2,2,4,2,2,4,2,2,3,3,2,2,2,3,2,2,2,3], love: [4,4,3,4,4,4,2,2,4,2,2,3,2,2,3,2,2,2,2,2,2,3] },
   ];
+  var KEEPSAKE_CUT = { key: "keepsake", label: "Keepsake", hint: "Turn your phone · Four memories build to a falling shot. The kick turns the picture orange.",
+    beats: [4,4,3,3,1,4,3,2,3,1,4,2,2,4,3,2,1,1,1,1,1,1,1,1,1,1,2,3,3],
+    love: [4,4,3,3,2,3,3,3,2,2,4,2,2,4,3,2,1,1,1,1,1,1,1,1,1,1,2,3,3] };
   var SPARKS_CUT = { key: "sparks", label: "Sparks", hint: "Turn your phone · Lyrics weave through the picture, then the kick starts a rapid montage.", beats: [3,2,2,3,2,2,2,2,2,2,2,3,2,3,2,3,3,2,1,2,1,1,1,1,1,2,1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1,2,1,2], love: [3,2,2,4,2,1,3,2,2,1,2,4,2,3,2,3,3,2,1,2,1,1,1,1,1,2,1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1,2,1,2] };
   var ANIME_CUTS = [
     { key: "impact", label: "Impact", hint: "Hold a detail, hit the beat and cut fast. Return to the opening colour.", beats: [4,2,1,1,1,1,2,2,1,1,2,2,1,1,4] },
@@ -842,19 +845,22 @@
   ];
   function animeChoices(ov) {
     var usual = canMake(ov,"animelearned") ? REFERENCE_CUTS.concat(ANIME_CUTS) : ANIME_CUTS;
-    return canMake(ov,"animelearned") && canMake(ov,"animesparks") ? usual.concat(SPARKS_CUT) : usual;
+    if (canMake(ov,"animelearned") && canMake(ov,"animesparks")) usual = usual.concat(SPARKS_CUT);
+    if (canMake(ov,"animelearned") && canMake(ov,"animekeepsake")) usual = usual.concat(KEEPSAKE_CUT);
+    return usual;
   }
   /* 15 Dec 2026: every rhythm is always listed. One this Mac cannot make yet comes after the ones it can, as a grey
      card with its reason: it is not a radio, so it can be neither chosen nor sent (animeChoices still decides both). */
   var ANIME_WAIT = "Waiting for this rhythm on the Mac";
   function animeCards(ov) {
     var can = animeChoices(ov);
-    return can.concat(REFERENCE_CUTS.concat(ANIME_CUTS,SPARKS_CUT).filter(function (c) { return can.indexOf(c) < 0; }).map(function (c) {
+    return can.concat(REFERENCE_CUTS.concat(ANIME_CUTS,SPARKS_CUT,KEEPSAKE_CUT).filter(function (c) { return can.indexOf(c) < 0; }).map(function (c) {
       return { key: c.key, label: c.label, hint: c.hint, beats: c.beats, love: c.love, why: ANIME_WAIT };
     }));
   }
   function animeBeats(song,cut) { return song==="loveyou" && cut.love ? cut.love : cut.beats; }
   function animeSeconds(song, cut) {
+    if (cut.key === "keepsake") return ((song === "loveyou" ? 948 : 911) / 30).toFixed(1);
     return (Math.round(animeBeats(song,cut).reduce(function (a,b) { return a+b; }, 0) * (song === "loveyou" ? 0.4918 : 0.48387)*30)/30).toFixed(1);
   }
   function makeModel(ov, mk) {
@@ -1136,7 +1142,7 @@
       h += step("group", 0, "What are you making?", '<div class="mkgroups">' + m.groups.map(function (g) {
         var stock = '<span class="edready">' + esc(g.ready) + " ready" + (g.low ? ' <i class="edlowpill">low</i>' : "") + "</span>";
         if (g.key === "anime" && g.why) {
-          stock = '<small class="cs-rhythm-list">' + REFERENCE_CUTS.concat(ANIME_CUTS,SPARKS_CUT).map(function (c) { return esc(c.label); }).join(" · ") + "</small>" + stock;
+          stock = '<small class="cs-rhythm-list">' + REFERENCE_CUTS.concat(ANIME_CUTS,SPARKS_CUT,KEEPSAKE_CUT).map(function (c) { return esc(c.label); }).join(" · ") + "</small>" + stock;
         }
         if (g.why) return choiceCard("edstyle mkgroup", "group", g.key, g.label, g.hint, false, g.why, stock, mk.why === "group:" + g.key);
         return '<button type="button" class="edstyle mkgroup" data-mkgo="' + esc(g.key) + '"><b>' + esc(g.label) + "</b>" + (g.hint ? "<small>" + esc(g.hint) + "</small>" : "") + stock + '<span class="mkgo" aria-hidden="true">›</span></button>';
@@ -1189,7 +1195,7 @@
         return choiceCard("edstyle", "treatment", cut.key, cut.label, cut.hint, m.treatment === cut.key, cut.why || "",
           cut.why ? "" : '<span class="cs-bars" aria-hidden="true">' + bars + '</span><small>' + animeSeconds(m.song,cut) + ' s · ' + animeBeats(m.song,cut).length + ' shots</small>',
           mk.why === "treatment:" + cut.key);
-      }).join("") + '</div>' + (m.treatmentNote ? '<p class="ednote edwarn edsmall" role="status">' + esc(m.treatmentNote) + "</p>" : "") + '<p class="ednote edsmall cs-anime-info">' + esc(m.sources) + (m.sources === 1 ? " anime source" : " anime sources") + (m.treatment === "sparks" ? " · Landscape in a phone video · Timed lyrics" : " · Full screen · " + (m.treatment.indexOf("lyric-")===0 ? "Song lyrics on screen" : "Music only · No captions")) + "</p>", mk);
+      }).join("") + '</div>' + (m.treatmentNote ? '<p class="ednote edwarn edsmall" role="status">' + esc(m.treatmentNote) + "</p>" : "") + '<p class="ednote edsmall cs-anime-info">' + esc(m.sources) + (m.sources === 1 ? " anime source" : " anime sources") + ((m.treatment === "sparks" || m.treatment === "keepsake") ? " · Landscape in a phone video · Timed lyrics" : " · Full screen · " + (m.treatment.indexOf("lyric-")===0 ? "Song lyrics on screen" : "Music only · No captions")) + "</p>", mk);
       h += step("song", num++, "Song", seg("song", m.songs.map(function (s) { return [s.slug,s.title]; }),m.song),mk);
     }
     if (m.group === "stock") {
@@ -5955,7 +5961,8 @@
   document.addEventListener("hq:refreshed", function () { if (!inFarm() && document.querySelector && document.querySelector("[data-su-now]")) { suAsked = Date.now(); loadFarm(); } });
   /* 8 Dec 2026 (Accounts › Phones): each farm phone (it was "coming soon") and the Mac mini box, open */
   function phonesHtml() {
-    return '<div class="fmphones">' + farmAreaHtml() +
+    var operations = window.HQWorkspace && window.HQWorkspace.focused && window.HQOperators ? HQOperators.place("phones") : "";
+    return '<div class="fmphones">' + operations + farmAreaHtml() +
       '<section class="fmdl fmmc" id="fmMc" aria-label="Mac mini"><details class="fold fmmcfold"' + (state.mcOpen ? " open" : "") + '><summary>Mac mini<span class="fmdlcount" id="fmMcCount">' + esc(mcCountWords()) + '</span></summary><div id="fmMcBody">' + mcHtml(state.mc) + "</div></details></section></div>";
   }
   function mainHtml() {
@@ -7159,7 +7166,16 @@
     var sec = document.querySelector && document.querySelector('#edMake [data-mksec="hsadd"]');
     if (sec && !hsMay()) redrawMake();
   });
-  document.addEventListener("hq:refreshed", function () { if (inFarm() && state.sub !== "review") loadSub(); });
+  var awaitingLogin = false;
+  document.addEventListener("hq:login", function () { awaitingLogin = true; });
+  document.addEventListener("hq:refreshed", function (ev) {
+    if (!inFarm()) return;
+    if (awaitingLogin && ev && ev.detail && ev.detail.loggedIn) {
+      awaitingLogin = false;
+      load();
+    } else if (state.sub !== "review") loadSub();
+    else if (state.review && state.review.error) loadSub();
+  });
   /* behind another tab or app: the videos stop. Back in front on Review: what is on screen plays again
      (30 Nov 2026: they used to stay stopped until the list was drawn again) */
   document.addEventListener("visibilitychange", function () {

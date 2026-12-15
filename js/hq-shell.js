@@ -111,7 +111,9 @@
     }
     show(t);
   }
-  window.addEventListener("hashchange", route);
+  // Only one router owns links. The workspace switch takes over while the desk is parked.
+  var focused = document.body.dataset && document.body.dataset.hqMode === "content-farm";
+  if (!focused) window.addEventListener("hashchange", route);
   /* 26 Nov 2026 (Luke's review: the header and the bar took about a third of the phone's screen): on the phone the
      header slides away while scrolling down past 150px and comes back on any scroll up (CSS: body.hdr-hide, no
      slide with reduced motion). Not while a field is being typed in, or near the top. */
@@ -246,7 +248,7 @@
   var linked = !!(tabFromHash() || ALIAS[(location.hash || "").slice(1).split("/")[0]]);
   try { if (history.state && history.state.hqWorkspaceHash === location.hash) linked = false; } catch (e) {}
   window.HQShell = { show: show, linked: linked, tabFromHash: tabFromHash };
-  route();
+  if (!focused) route();
 
   /* Installable on the home screen (hq.webmanifest) and opens without signal: hq-sw.js keeps a copy
      of this page and its scripts (never the numbers: those come from this device's last good copy). */

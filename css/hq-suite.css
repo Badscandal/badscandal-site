@@ -886,3 +886,12 @@ dialog[data-now-review] button:focus-visible {outline:3px solid #8cc9ff;outline-
   dialog[data-now-review] [data-now-yes] {color:white;background:#202632}
   dialog[data-now-review] button:focus-visible {outline-color:#286594}
 }
+
+/* The two working areas share one switch. Reserve space for both touch targets. */
+body[data-hq-mode="content-farm"] #wsSwitch [data-ws="badscandal"],
+body[data-hq-mode="content-farm"] #nav,
+body[data-hq-mode="content-farm"] .view { display:none !important }
+body[data-hq-mode="content-farm"] #wsSwitch button { flex:1 1 50%; min-height:44px }
+@media (min-width:900px) {
+  body[data-hq-mode="content-farm"] #wsSwitch { min-width:232px }
+}
