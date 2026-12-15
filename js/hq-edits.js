@@ -1655,8 +1655,9 @@
       (src ? '<img data-hjimg="' + esc(h.cur.id) + '" src="' + esc(src) + '" alt="" decoding="async">' : '<span class="mkpvnone">' + (h.all.length ? "No picture yet" : "Her photo goes here") + "</span>") +
       '<span class="hjbar" aria-hidden="true"></span>' +
       '<p class="hjline" data-hjline="1" aria-hidden="true" style="top:' + h.y + '%"><span>' + esc(line) + "</span></p>" +
-      (h.cur && h.cur.kind === "video" ? '<span class="hjplay hjplaybig" aria-hidden="true">▶</span>' : "") +
-      '<span class="hjtag" aria-hidden="true">preview</span>';
+      /* 15 Dec 2026 (Luke: the play and preview "buttons" on the photo don't work): they were labels that looked like
+         buttons. HQ has only a video's first frame, so the mark is words now; ‹ › are the only buttons here. */
+      '<span class="hjtag" aria-hidden="true">' + (h.cur && h.cur.kind === "video" ? "Video · first frame" : "Caption preview") + "</span>";
     if (n > 1) out += '<button type="button" class="mkpvarrow mkprev" data-hjv="-1" aria-label="Previous picture"' + (i <= 0 ? ' aria-disabled="true"' : "") + '><span aria-hidden="true">‹</span></button>' +
       '<button type="button" class="mkpvarrow mknext" data-hjv="1" aria-label="Next picture"' + (i >= n - 1 ? ' aria-disabled="true"' : "") + '><span aria-hidden="true">›</span></button>';
     out += "</div>";
@@ -6782,7 +6783,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-mkpv],[data-mkpvtick],[data-hjv]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-gocancel],[data-gokeep],[data-gothen],[data-pdel],[data-pdelyes],[data-pdelno],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
       "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx],[data-uppause]");
     if (!t) return;

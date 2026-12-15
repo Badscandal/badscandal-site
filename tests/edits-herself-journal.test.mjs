@@ -336,7 +336,7 @@ test("page: One (a filmstrip of that kind, ▶ on videos), Rotate between (ticks
   assert.equal((html.match(/class="mkthumb[ "]/g) || []).length, 2, "only the videos");
   assert.match(html, /<label class="mkthumb on view"><input class="vh" type="radio" name="hjone" value="hj-clip-one" checked>/);
   assert.match(html, /<span class="hjplay" aria-hidden="true">▶<\/span>/);
-  assert.match(html, /hjplaybig/);
+  assert.doesNotMatch(html, /hjplaybig/, "15 Dec 2026: the big preview says Video · first frame instead of a play mark");
   P.choose(ov, mk, "hjone", "hj-clip-two");
   P.choose(ov, mk, "hjy", "40");
   P.choose(ov, mk, "hjfont", "typewriter");
@@ -449,4 +449,40 @@ test("banks: a page or preset saved with the old \"journal\" family (live a few 
   assert.equal(B.handlesStyle({ styles: ["journal"] }, "stock"), true);
   const made = await B.savePage(store, NOW, { styles: ["journal"], name: "Made-up New Page" });
   assert.deepEqual([made.family, made.styles], ["stock", ["stock"]]);
+});
+
+/* 15 Dec 2026 (Luke: "theres buttons on the photo to go to the next ... none of which work"): the page's click listener
+   finds its button with one closest() list, and [data-hjv] was never in it, so a tap on ‹ › was dropped. */
+test("page: a tap on the preview's ‹ › reaches the listener and shows the next picture; a video's mark is words, not a play button", () => {
+  const JS = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const clicks = [];
+  const doc = { getElementById: () => null, addEventListener(type, fn) { if (type === "click") clicks.push(fn); }, querySelector: () => null, querySelectorAll: () => [], hidden: false, hasFocus: () => true };
+  const win = { addEventListener() {}, matchMedia: () => ({ matches: false }) };
+  win.HQ = { sample: false, postJSON: () => Promise.resolve({ s: 200, j: { ok: true } }) };
+  const ctx = { window: win, document: doc, localStorage: { getItem: () => null, setItem() {} }, fetch: () => new Promise(() => {}),
+    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, Date, JSON, Math, String, Number, Object, Array, Promise, parseInt, isNaN };
+  win.document = doc; win.fetch = ctx.fetch;
+  vm.createContext(ctx);
+  vm.runInContext(JS, ctx);
+  const P = win.HQEdits, st = P.state();
+  st.overview = OV(); st.mk = { group: "stock", fpSrc: "her", n: 2 };
+  assert.equal(P.hjModel(st.overview, st.mk).view, "hj-pic-one");
+  /* the arrow as the browser hands it over: the tap lands on the ‹ › glyph inside the button */
+  const attrs = { "data-hjv": "1" };
+  const button = {
+    hasAttribute: (a) => a in attrs, getAttribute: (a) => (a in attrs ? attrs[a] : null),
+    closest(sel) { return sel.charAt(0) === "#" || sel.charAt(0) === "." ? {} : sel.split(",").some((s) => s.trim() === "[data-hjv]") ? button : null; },
+  };
+  const glyph = { hasAttribute: () => false, getAttribute: () => null, closest: (sel) => button.closest(sel) };
+  for (const fn of clicks) fn({ target: glyph, preventDefault() {}, stopPropagation() {} });
+  assert.equal(P.hjModel(st.overview, st.mk).view, "hj-pic-two", "Next picture shows the next one");
+
+  /* nothing on the preview looks like a button unless it is one */
+  const mk = { group: "stock", fpSrc: "her", n: 2 };
+  P.choose(st.overview, mk, "hjkind", "video"); P.choose(st.overview, mk, "hjpick", "one");
+  const html = P.makeHtml(st.overview, mk), pv = html.slice(html.indexOf('data-hjpv="1"'), html.indexOf('class="mkpvcap"'));
+  assert.doesNotMatch(pv, /▶/, "no play mark on the big preview: HQ has only the video's first frame");
+  assert.match(pv, /<span class="hjtag" aria-hidden="true">Video · first frame<\/span>/);
+  const photo = P.makeHtml(st.overview, { group: "stock", fpSrc: "her", n: 2 });
+  assert.match(photo, /<span class="hjtag" aria-hidden="true">Caption preview<\/span>/);
 });
