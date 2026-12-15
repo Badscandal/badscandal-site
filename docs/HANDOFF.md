@@ -1,5 +1,13 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 15 Dec 2026 · Studio connection and Sparks
+
+A new Studio destination needs a recent check by the Mac and separate owner confirmation in Accounts within ten minutes. Open bookings, missing permissions or a mismatch keep the connection on hold. Deploying leaves existing routes, bookings and media untouched. Verify the signed-out access checks and the empty, expired and confirmed states with sample data. Confirm production availability from the published build before any handover.
+
+## 15 Dec 2026 · Sparks in Anime Edits
+
+Content → Make → Anime Edits offers Sparks as a separate rhythm. A landscape sequence plays sideways in a phone video. Timed lyrics lead into an action montage on the kick. The previous rhythms and default selection stay unchanged. Verify that a compatible editor shows 46 shots and that an older editor leaves the choice visible and unavailable.
+
 ## 15 Dec 2026 · Confirm immediate posts and check destinations
 
 Immediate posting has its own confirmation from the Library and waiting bookings. The phone accounts, warmed accounts and linked Shorts destination are shown together. Changing the selection, changing the file or leaving the page invalidates the review. A normal date still opens a calendar preview.
