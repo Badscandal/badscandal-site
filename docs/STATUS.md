@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 16 Dec 2026 · Lilian’s Studio
+
+The unlisted /lily/ course includes 21 lessons in English and Brazilian Portuguese, narrated videos, exercises and a local notebook. Only HQ admins can read or post team comments. Study tasks do not publish anything.
+
 ## 16 Dec 2026 · Direct editing, Library captions and the new HQ
 
 Content and Farm have a new light and dark layout. Make shows activity once and keeps completed lists closed by default. Calendar actions preserve the reading position. Accounts summarises issues, with technical details in Phones. Clear all and Restore leave the tasks in place.

@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 16 Dec 2026 · Lilian’s Studio
+
+The first chapter of Lilian’s Studio is at /lily/. Keep it out of site navigation. The lessons and downloads are publicly readable. Team comments require an HQ admin session. See [the course guide](LILIAN-STUDIO.md) for editing and verification.
+
 ## 16 Dec 2026 · Direct editing, Library captions and the new HQ
 
 New Movie and Anime jobs require a compatible Codex editor with After Effects. Only Female Power uses the scripted maker. An older client needs a refresh to submit. Show worker availability, keep any earlier jobs and let the owner decide on any retry. Check reference playback from the signed-in Make screen. A request for changes should leave both versions available until a decision.
