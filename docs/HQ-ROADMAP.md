@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 16 Dec 2026 · Lilian’s Studio
+
+For future chapters at /lily/, preserve the lesson IDs and local progress for Chapter One. Follow [the course guide](LILIAN-STUDIO.md) when adding translations and new exercises.
+
 ## 16 Dec 2026 · Direct editing, Library captions and the new HQ
 
 Keep one creation path per format. Check the first new edit from brief through private Review, including the reference, movement, lettering and audio. Confirm an uploaded video's approved caption stays fixed at booking. Observe profile matching during normal stats checks. If the evidence is ambiguous, keep the current receipt and leave it for inspection. Keep account protections and publishing approvals independent of the dashboard display.
