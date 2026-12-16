@@ -1,0 +1,42 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync as file} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+import {respond} from '../netlify/functions/lily-feedback.mjs'
+const load=()=>runInNewContext(file('lily/lessons.js','utf8')+';lessons')
+test('chapter has paired lessons, tasks, answers and proof in both languages',()=>{
+ const l=load()
+ assert.ok(l.length>=18)
+ assert.equal(new Set(l.map(x=>x.id)).size,l.length)
+ for(const x of l){
+ for(const a of [x.en,x.pt]){
+ assert.equal(a.steps.length,3)
+ assert.ok(a.proof && a.prompt && a.quiz.length===5 && a.goal)
+ for(const s of a.steps)assert.ok(s.length>55,x.id)
+ }
+ assert.equal(x.en.steps.length,x.pt.steps.length)
+ }
+})
+test('unlisted chapter, fully local assets',()=>{
+ const body=file('lily/index.html','utf8')
+ assert.match(body,/noindex/)
+ for(let i of [0,1,2,3,4,"ae"])for(let lang of ['en','pt'])assert.ok(file('lily/media/'+i+lang+'.mp4').length>30000)
+})
+const url='https://example.test/api/lily/feedback?lesson=brief'
+const req=(data,origin='https://example.test')=>new Request(url,data?{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+test('comments require an HQ admin and same-origin writes',async()=>{
+ const records=new Map()
+ const mock={get:async k=>records.get(k)||null,setJSON:async(k,v)=>records.set(k,v),list:async()=>({blobs:[...records.keys()].map(key=>({key}))})}
+ const run=(r,me={name:'Mentor',role:'admin'})=>respond(r,me,()=>mock)
+ assert.equal((await run(req(),null)).status,401)
+ assert.equal((await run(req(),{role:'creator'})).status,403)
+ assert.equal((await run(req({text:'hello'},'https://example.net'))).status,403)
+ assert.equal((await run(req({text:' '}))).status,400)
+ assert.equal((await run(req({text:'a'.repeat(1001)}))).status,400)
+ assert.equal((await run(req({text:'Keep the last frame',author:'fake'}))).status,201)
+ const r=await run(req())
+ assert.match(r.headers.get('Cache-Control'),/no-store/)
+ const rows=(await r.json()).comments
+ assert.equal(rows[0].author,'Mentor')
+ assert.equal(rows[0].text,'Keep the last frame')
+})
