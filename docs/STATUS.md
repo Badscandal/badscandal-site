@@ -1,5 +1,17 @@
 # HQ status (update on every deploy)
 
+## 16 Dec 2026 · Direct editing, Library captions and the new HQ
+
+Content and Farm have a new light and dark layout. Make shows activity once and keeps completed lists closed by default. Calendar actions preserve the reading position. Accounts summarises issues, with technical details in Phones. Clear all and Restore leave the tasks in place.
+
+Make accepts a reference, a film preference and direction for Codex. Movies use upright 9:16. Anime keeps its selected rhythm. The owner can watch Sparks and Keepsake privately. Review supports a separate revision, and Ready has editable Claude caption drafts for personal uploads.
+
+Local checks passed on Node 22 and 24, including interrupted requests, cross-account isolation and duplicate receipts. Browser checks used desktop Chromium and mobile WebKit. Real signed-in playback, editing and phone observations need independent checks on the deployed versions.
+
+## 15 Dec 2026 · Approved references
+
+The owner’s Make screen has a read-only player for Sparks and Keepsake. Both originals support seeking and full-screen playback. Opening Make requests no video bytes. The sample, deploy previews and other logins have no access. Verify production streaming after approval.
+
 ## 15 Dec 2026 · Her photos preview arrows
 
 Content → Make → Female power (English) → Her photos & videos → Caption position: the previous and next arrows on the preview now change the picture. They had never worked: the click listener did not list them. Preview is now a button: it opens Full screen on that picture with the TikTok, Instagram or no buttons over it and the caption at the chosen height, font and colour. The play mark is gone from the preview: HQ holds only the first frame of a video, so a video opens as a still. No data, jobs or worker changes.

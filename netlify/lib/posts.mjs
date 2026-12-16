@@ -31,6 +31,7 @@
    marker with its 2-minute undo; the card stays. A page with no handle to check keeps the old rule (Yes + 2 minutes). */
 import { createHash, randomUUID } from "node:crypto";
 import { mutate } from "./staff.mjs";
+import * as Drafts from "./library-captions.mjs";
 import { EditsError, GROUPS, groupLabel, recipeLine, signal } from "./edits.mjs";
 import * as B from "./banks.mjs";
 import { q as driveQuote } from "./gdrive.mjs";
@@ -108,6 +109,7 @@ export async function chunk(store, name, i, bytes, given, now) {
   name = okName(name);
   const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
   if (!rec) fail("Begin first.", 404, "not-begun");
+  if (rec.state==="expired" || rec.state==="withdrawn")fail("Start the upload again.",409,"changed");
   if (rec.state !== "uploading") return { ok: true, state: rec.state, already: true };
   const n = Number(i);
   if (!Number.isInteger(n) || n < 0 || n >= rec.chunks) fail("No piece " + String(i).slice(0, 10) + ": 0 to " + (rec.chunks - 1) + ".");
@@ -115,7 +117,15 @@ export async function chunk(store, name, i, bytes, given, now) {
   const h = sha(bytes);
   if (h !== String(given || "").toLowerCase()) fail("Piece " + n + " arrived damaged (its sha256 doesn't match). Send it again.", 400, "hash");
   /* the store takes an ArrayBuffer: exactly this piece's bytes */
-  await store.set(partKey(name, n), bytes.byteOffset === 0 && bytes.buffer.byteLength === bytes.length ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  const buf=bytes.byteOffset===0 && bytes.buffer.byteLength===bytes.length ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+  if (rec.own) {
+    if(rec.got?.[n] && rec.got[n]!==h)fail("This piece belongs to a different file.",409,"changed");
+    const wrote=await store.set(partKey(name,n),buf,{onlyIfNew:true});
+    if(wrote?.modified===false || !wrote?.etag){
+      const raw=await store.get(partKey(name,n),{type:"arrayBuffer",consistency:"strong"});
+      if(!raw || sha(Buffer.from(raw))!==h)fail("HQ could not confirm this piece. Try the same file again.",503,"retry");
+    }
+  } else await store.set(partKey(name,n),buf);
   const after = await mutate(store, recKey(name), null, (cur) => {
     if (!cur || cur.state !== "uploading" || cur.sha256 !== rec.sha256) return { skip: true, value: cur };
     cur.got = { ...(cur.got || {}), [n]: h };
@@ -125,13 +135,14 @@ export async function chunk(store, name, i, bytes, given, now) {
 }
 
 /* POST upload/commit {name}: every piece in, then the whole file is read back and hashed. Only then "ready". */
-export async function commit(store, body, now, revision) {
+export async function commit(store, body, now, revision, captionOwner) {
   const name = okName(body && body.name);
   const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
   if (!rec) {
     if (await store.get(usedKey(name), { type: "json" }).catch(() => null)) return { ok: true, state: "used", already: true };
     fail("Begin first.", 404, "not-begun");
   }
+  if (rec.state==="expired" || rec.state==="withdrawn")fail("Start the upload again.",409,"changed");
   if (rec.state !== "uploading") return { ok: true, state: rec.state, fileName: rec.fileName, already: true };
   const got = new Set(have(rec));
   const missing = [];
@@ -155,14 +166,21 @@ export async function commit(store, body, now, revision) {
   /* pieces of an older try beyond this file's end go */
   const extra = ((await store.list({ prefix: "postpart/" + name + "/" })).blobs || []).map((x) => x.key).filter((k) => Number(k.split("/").pop()) >= rec.chunks);
   await Promise.all(extra.map((k) => store.delete(k).catch(() => {})));
+  const draft = captionOwner && rec.own && rec.by===captionOwner ? await Drafts.begin(store,rec,now) : null;
   const done = await mutate(store, recKey(name), null, (cur) => {
     if (!cur || cur.state !== "uploading" || cur.sha256 !== rec.sha256) return { skip: true, value: cur };
     if (revision !== undefined && (cur.uploadRevision || 0) !== revision)
       fail("This upload changed in another tab. Check the category and confirm again.",409,"changed");
+    if(draft) {
+      if(!cur.own || cur.by!==captionOwner)fail("This upload changed.",409,"changed");
+      cur.libraryCaption=draft;
+    }
     Object.assign(cur, { state: "ready", readyAt: now, fileName: neutralName(now) });
     return { value: cur };
   });
-  return { ok: true, state: done ? done.state : "ready", fileName: done ? done.fileName : rec.fileName };
+  if (!done || done.state==="expired" || done.state==="withdrawn" || done.sha256!==rec.sha256)
+    fail("The Library changed as the video was being saved. Check Ready.",409,"changed");
+  return {ok:true,state:done.state,fileName:done.fileName,...(draft && done.libraryCaption?.version!==draft.version?{already:true}:{})};
 }
 
 /* ---------- a person's own video, straight into the Library (8 Dec 2026, Accounts v3) ----------
@@ -192,6 +210,42 @@ export const OWN_KINDS = [
 ];
 const POSTER_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,90000}$/;
 const ownName = (now, rand) => "up" + now.toString(36) + Math.floor(rand() * 36 ** 5).toString(36).padStart(5, "0");
+const ownRead = (store, key) => store.get(key,{type:"json",consistency:"strong"});
+const staleOwn = (r, now) => r?.own && r.state==="uploading" && now-(Date.parse(r.beganAt)||0)>OWN_STALE_MS;
+async function currentUpload(store, r, now) {
+  if (!staleOwn(r,now) && r.state!=="expired") return r;
+  // A slow commit may have completed since list(). Only the winning state transition
+  // is allowed to discard pieces. A stopped cleanup resumes on the next begin.
+  const current=await mutate(store,recKey(r.name),null,cur=>{
+    if (!staleOwn(cur,now) || cur.sha256!==r.sha256) return {skip:true,value:cur};
+    cur.state="expired";
+    return {value:cur};
+  });
+  if (!current?.own || current.state!=="expired") return current;
+  await dropParts(store,r.name);
+  await store.delete(recKey(r.name));
+  return null;
+}
+async function ownSlot(store, hash, now, suggested) {
+  // Coordinate two tabs even if both listed the Library before either wrote a row.
+  // This index contains only an opaque ID and creation time. Never reuse a retired ID.
+  return mutate(store,"postupload/"+hash+".json",null,async slot=>{
+    if (slot?.name) {
+      const current=await ownRead(store,recKey(slot.name));
+      if (current) {
+        if (current.sha256!==hash || !current.own || current.state==="expired" || current.state==="withdrawn")
+          fail("The Library is changing. Try again in a moment.",409,"changed");
+        return {skip:true,value:{name:slot.name,create:false}};
+      }
+      // A second begin can reach the reservation before its row is created.
+      if (now-slot.at<90000 && !await ownRead(store,goneKey(slot.name)) && !await ownRead(store,usedKey(slot.name))) {
+        return {skip:true,value:{name:slot.name,create:true}};
+      }
+    }
+    const next={name:suggested.name,at:now};
+    return {replace:next,value:suggested};
+  });
+}
 export async function beginOwn(store, body, now, by, titles = {}, rand = Math.random) {
   const b = body && typeof body === "object" ? body : {};
   const size = Number(b.size);
@@ -208,43 +262,47 @@ export async function beginOwn(store, body, now, by, titles = {}, rand = Math.ra
   const title = String(b.title == null ? "" : b.title).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
   const song = typeof b.song === "string" && Object.prototype.hasOwnProperty.call(titles, b.song) ? b.song : "";
   const poster = typeof b.poster === "string" && POSTER_RE.test(b.poster) ? b.poster : "";
-  const all = await records(store);
-  for (const r of all) {
-    if (r.own && r.state === "uploading" && now - (Date.parse(r.beganAt) || 0) > OWN_STALE_MS) { await dropParts(store, r.name); await store.delete(recKey(r.name)).catch(() => {}); }
-  }
-  const same = all.filter((r) => r.sha256 === hash && r.size === size);
-  if (same.some((r) => r.state !== "uploading")) fail("That video is already in the Library.", 409, "exists");
-  const mine = same.find((r) => r.own && r.by === who && now - (Date.parse(r.beganAt) || 0) <= OWN_STALE_MS);
-  if (mine) {
-    // A retry reuses verified bytes, but the user may have picked a different
-    // category or song before confirming again. Keep the two in agreement.
-    const current = await mutate(store, recKey(mine.name), null, (cur) => {
-      if (!cur?.own || cur.by !== who || cur.state !== "uploading" || cur.sha256 !== hash)
-        fail("The Library has changed. Check Ready before trying again.", 409, "changed");
-      const nextTitle = title || (song ? "" : "Uploaded video");
-      if (cur.group === kind && !!cur.hers === !!ok.hers && cur.title === nextTitle && cur.song === song && cur.type === type)
-        return {skip:true, value:cur};
-      cur.group = kind;
-      if (ok.hers) cur.hers = true; else delete cur.hers;
-      cur.song = song; cur.title = nextTitle; cur.type = type;
-      cur.uploadRevision = (cur.uploadRevision || 0) + 1;
-      return {value:cur};
-    });
-    return {ok:true, name:current.name, state:"uploading", chunk:CHUNK_BYTES, chunks:current.chunks, have:have(current), resumed:true, revision:current.uploadRevision || 0};
-  }
-  const name = ownName(now, rand);
-  const rec = { name, state: "uploading", size, sha256: hash, chunks: chunksFor(size), got: {}, song, style: "", film: "", tone: "", line: "Uploaded by " + who, preview: "", previewSize: 0,
-    decidedAt: now, beganAt: new Date(now).toISOString(), presetId: null, group: kind, ...(ok.hers ? { hers: true } : {}), own: true, by: who, title: title || (song ? "" : "Uploaded video"), type, ...(poster ? { poster } : {}) };
-  await store.setJSON(recKey(name), rec);
-  return { ok: true, name, state: "uploading", chunk: CHUNK_BYTES, chunks: rec.chunks, have: [] };
+  const before=await records(store,true);
+  const all=(await Promise.all(before.map(r=>currentUpload(store,r,now)))).filter(Boolean);
+  const same=all.filter(r=>r.sha256===hash && r.size===size);
+  if(same.some(r=>r.state!=="uploading"))fail("That video is already in the Library.",409,"exists");
+  if(same.some(r=>!r.own || r.by!==who))fail("This video is already uploading.",409,"uploading");
+  const mine=same[0];
+  const {name,create}=await ownSlot(store,hash,now,{name:mine?.name||ownName(now,rand),create:!mine});
+  const nextTitle=title || (song ? "" : "Uploaded video");
+  return mutate(store,recKey(name),null,cur=>{
+    const packet=r=>({ok:true,name,state:"uploading",chunk:CHUNK_BYTES,chunks:r.chunks,have:have(r),revision:r.uploadRevision||0});
+    if(!cur && create){
+      const rec={name,state:"uploading",size,sha256:hash,chunks:chunksFor(size),got:{},song,style:"",film:"",tone:"",
+        line:"Uploaded by "+who,preview:"",previewSize:0,decidedAt:now,beganAt:new Date(now).toISOString(),
+        presetId:null,group:kind,...(ok.hers?{hers:true}:{}),own:true,by:who,title:nextTitle,type,...(poster?{poster}:{})};
+      return {replace:rec,value:packet(rec)};
+    }
+    if(!cur?.own || cur.sha256!==hash || cur.size!==size || cur.state==="expired" || cur.state==="withdrawn")
+      fail("The Library has changed. Check Ready before trying again.",409,"changed");
+    if(cur.state!=="uploading")fail("That video is already in the Library.",409,"exists");
+    if(cur.by!==who)fail("This video is already uploading.",409,"uploading");
+    const resume=()=>({...packet(cur),resumed:true});
+    if(cur.group===kind && !!cur.hers===!!ok.hers && cur.title===nextTitle && cur.song===song && cur.type===type)
+      return {skip:true,value:resume()};
+    cur.group=kind;
+    if(ok.hers)cur.hers=true;else delete cur.hers;
+    cur.song=song;cur.title=nextTitle;cur.type=type;
+    cur.uploadRevision=(cur.uploadRevision||0)+1;
+    return {value:resume()};
+  });
 }
 async function ownRec(store, name) {
   name = okName(name);
   const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
-  if (!rec || !rec.own) fail("Start the upload again.", 404, "not-begun");
+  if (!rec || !rec.own || rec.state==="expired" || rec.state==="withdrawn") fail("Start the upload again.", 404, "not-begun");
   return rec;
 }
-export async function chunkOwn(store, name, i, bytes, given, now) { await ownRec(store, name); return chunk(store, name, i, bytes, given, now); }
+export async function chunkOwn(store, name, i, bytes, given, now, by) {
+  const r=await ownRec(store,name);
+  if(by!==undefined && (!by || by!==r.by)) fail("Only the uploader can add a piece.",403,"forbidden");
+  return chunk(store,name,i,bytes,given,now);
+}
 /* Optional, per-category references. Only short technical summaries leave the
    Library. No clip names, free text, people, links or source footage. */
 const CUTS = "worker/cut-references.json";
@@ -278,9 +336,11 @@ export async function commitOwn(store, body, now, by) {
   const reference = cleanCut(body.reference);
   if (body.reference != null && (!reference || !by || rec.by !== by || rec.state !== "uploading"))
     fail("A worker reference needs a new, valid edit from this login.");
-  if (body.revision != null && body.revision !== (rec.uploadRevision || 0))
+  if(by!==undefined && (!by || by!==rec.by))fail("Only the uploader can finish this video.",403,"forbidden");
+  if ((body.revision ?? 0) !== (rec.uploadRevision || 0))
     fail("This upload changed in another tab. Check the category and confirm again.",409,"changed");
-  const out = await commit(store, { name: rec.name }, now, rec.uploadRevision || 0);
+  if(body.claude===true && (!by||rec.by!==by))fail("Only the uploader can request this draft.",403,"forbidden");
+  const out = await commit(store, { name: rec.name }, now, rec.uploadRevision || 0, body.claude===true?by:null);
   /* a camera-roll MOV keeps its own ending (commit names every file .mp4) */
   if (rec.type === "video/quicktime" && !out.already) {
     const done = await mutate(store, recKey(rec.name), null, (cur) => { if (!cur || cur.state !== "ready" || !/\.mp4$/.test(cur.fileName || "")) return { skip: true, value: cur }; cur.fileName = cur.fileName.replace(/\.mp4$/, ".mov"); return { value: cur }; }).catch(() => null);
@@ -447,16 +507,16 @@ async function resolveLegacy(store, rec) {
   return { ...rec, presetId };
 }
 
-async function records(store) {
+async function records(store, strict=false) {
   const keys = ((await store.list({ prefix: "post/" })).blobs || []).map((x) => x.key).filter((k) => /^post\/[^/]+\.json$/.test(k));
-  return (await Promise.all(keys.map((k) => store.get(k, { type: "json" }).catch(() => null)))).filter((r) => r && NAME_RE.test(String(r.name || "")));
+  return (await Promise.all(keys.map((k) => strict ? ownRead(store,k) : store.get(k, { type: "json" }).catch(() => null)))).filter((r) => r && NAME_RE.test(String(r.name || "")));
 }
 /* 8 Dec 2026: lines stored before the rename still said "Bad girl" / "Girl Power (BR)" */
 export const lineNow = (s) => String(s || "").replace(/\bBad girl\b/g, "Female power (English)").replace(/\bGirl Power \(BR\)/g, "Female power (Brazil)");
 export const postView = (r, titles = {}) => ({
   id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: r.title || titles[r.song] || r.song,
   /* 8 Dec 2026 (Accounts v3): a video a person uploaded straight into the Library says so on its card */
-  ...(r.own ? { own: true, by: r.by || "" } : {}),
+  ...(r.own ? { own: true, by: r.by || "", ...(r.libraryCaption && r.state==="ready" ? { draft:Drafts.view(r) } : {}) } : {}),
   line: lineNow(r.line), film: r.film || "", tone: r.tone || "", readyAt: r.readyAt || 0,
   /* 6 Dec 2026: an edit that came without its preview id still offers one (findPreview looks it up in Drive), until a
      lookup found nothing there */

@@ -20,7 +20,7 @@ import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
 
 const NOW = Date.parse("2026-12-06T15:00:00Z");
 const SONGS = ["loveyou", "touchme"];
-const GP_OK = { workerStyles: ["dialogue", "lyric", "flow", "girlpower"] };
+const GP_OK = { codex:true, forDirect:true, workerStyles: ["dialogue", "lyric", "flow", "girlpower"] };
 const GPB = { editStyle: "girlpower", genre: "girlpowerbr", n: 3 };
 const v = (b, o) => E.validateJob(b, SONGS, o).job;
 const no = (b, re, o) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => e instanceof E.EditsError && e.status === 400 && re.test(e.message), JSON.stringify(b));
@@ -109,9 +109,9 @@ test("page: Make's Female power (Brazil) card asks no song and no language, says
   assert.match(html, /silent \(the sound is picked when it's posted\)/);
   assert.match(html, /data-mksec="captions"/);
   assert.match(html, />Make 10</);
-  const body = clone(P.makeBody(OV(), { group: "lines", n: 4, lang: "en", model: "fable5" }));
-  assert.deepEqual(body, { editStyle: "girlpower", genre: "girlpowerbr", n: 4, model: "fable5", captions: [] });
-  assert.deepEqual(v(body, GP_OK), { song: "", styles: ["gp-line"], n: 4, lang: "pt", seconds: 6, tone: "", footage: "all", model: "fable5", mood: "", genre: "girlpowerbr", editStyle: "girlpower" });
+  const body = clone(P.makeBody(OV(), { group: "lines", n: 4, lang: "en", model: "codex" }));
+  assert.deepEqual(body, { editStyle: "girlpower", genre: "girlpowerbr", n: 4, model: "codex", captions: [] });
+  assert.deepEqual(v(body, GP_OK), { song: "", styles: ["gp-line"], n: 4, lang: "pt", seconds: 6, tone: "", footage: "all", model: "codex", mood: "", genre: "girlpowerbr", editStyle: "girlpower" });
   /* before the Mac says girlpower: the card is grey and says why, on the card */
   const soon = P.makeModel(OV(["dialogue"]), { group: "lines" });
   assert.equal(soon.group, "");

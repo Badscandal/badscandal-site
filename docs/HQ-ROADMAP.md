@@ -1,5 +1,13 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 16 Dec 2026 · Direct editing, Library captions and the new HQ
+
+Keep one creation path per format. Check the first new edit from brief through private Review, including the reference, movement, lettering and audio. Confirm an uploaded video's approved caption stays fixed at booking. Observe profile matching during normal stats checks. If the evidence is ambiguous, keep the current receipt and leave it for inspection. Keep account protections and publishing approvals independent of the dashboard display.
+
+## 15 Dec 2026 · Approved references
+
+Keep the original Sparks and Keepsake films beside the cut choices. They remain viewable when the generator is offline. Watching an example leaves the edit settings, saved training statistics and posting queue unchanged.
+
 ## 15 Dec 2026 · Content and Farm
 
 The workspace switch now shows Content and Farm. Review, Library and Make are in Content. Farm contains Home, Accounts, Calendar and Phones. Open Phones for Mac worker checks. Search lists the active sections. Old dashboard links reopen the current working area. The data, scheduled jobs and permissions are unchanged. Remove the body attribute `data-hq-mode="content-farm"` in `hq.html` to restore the artist workspace. Existing shortcuts and the previous dashboard code remain available for that release.

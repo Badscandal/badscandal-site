@@ -335,7 +335,7 @@ test("contracts kept: the areas, the Library's shelves, Make's tools, the scoped
   assert.doesNotMatch(make, /data-cut-open|cs-launch|Edit a copy/);
   assert.match(make, /<div class="cs-shortcuts"><button type="button" data-cstoolbox aria-expanded="false">Studio tools/);
   assert.doesNotMatch(make, /Ready library|data-farea="sched">Calendar/, "said once, on the compass");
-  assert.match(JS, /body\.innerHTML = '<div id="ccNav">' \+ compassHtml\(\) \+ '<\/div><div id="edTop">'/);
+  assert.match(JS, /replaceHere\(body, '<div id="ccNav">' \+ compassHtml\(\) \+ '<\/div><div id="edTop">'/);
   assert.match(JS, /function navBadges\(\) \{[\s\S]*?ccPatch\(\);\n  \}/, "the numbers follow every answer that lands");
   assert.doesNotMatch(JS.slice(JS.indexOf("function loadSub()"), JS.indexOf("function wsDraw()")), /\bcc[A-Z]|compass|insights/i, "the compass asks for nothing when an area opens");
   const css = read("css/hq-suite.css"), at = css.indexOf("/* Content compass, Insights, search and calendar gaps");

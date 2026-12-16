@@ -172,7 +172,7 @@
   function switchedLine() {
     var way = "", rec = null, cur = $("err").textContent;
     try { way = localStorage.getItem(WAY) || ""; rec = JSON.parse(localStorage.getItem(SIGNOUT) || "null"); } catch (e) {}
-    if (way === "email") return "";
+    if (way !== "shared") return "";
     if (!cur || (cur === signoutLine() && !(rec && rec.why === "button"))) return L.switchedNote();
     return "";
   }

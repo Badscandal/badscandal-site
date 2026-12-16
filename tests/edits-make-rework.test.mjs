@@ -1,3 +1,4 @@
+import {requestCut,editor,DIRECT,statusOf,reviewed} from "./direct-fixture.mjs";
 /* The Make rework (7 Dec 2026; the Make rework contract, sections 1 to 3). Luke: "I want to do away with the need for us
    to categorise things, things auto-categorised", "remove all the yellow warnings at the top", "Girl Power BR has
    suggested captions but we can also add a custom caption, or rotate through captions we don't like". What it pins:
@@ -46,6 +47,7 @@ async function call(path, { method = "GET", body, cookie = true, headers = {}, s
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
   if (cookie && method === "POST") h.origin = ORIGIN;
+  if (method === "POST" && path === "/api/edits/jobs") body=requestCut(body);
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
   const res = await handleEdits(req, { env: envOf, prod: false, store: () => store, auth: () => LOGINS, drive: fakeDrive(), now: () => now, fetch: () => Promise.resolve(new Response("{}")), stats: () => memoryDesk() });
   const text = await res.text();
@@ -83,19 +85,19 @@ test("vibes map to mood and genre (Drama keeps the song's own heartbreak or sens
   assert.deepEqual([v({ ...D, vibe: "badass", song: "loveyou" }).mood, v({ ...D, vibe: "badass", song: "loveyou" }).genre], ["sexy", "romance"]);
   assert.throws(() => v({ ...D, vibe: "drama", song: "loveyou" }), /Love you doesn't fit Drama: it needs a heartbreak or sensual song\./);
   assert.throws(() => v({ ...D, vibe: "angry" }), E.EditsError);
-  assert.throws(() => E.validateJob({ editStyle: "badgirl", vibe: "badass", song: "loveyou", mood: "sexy", genre: "femalepower", n: 2 }, SONGS, { workerStyles: ["badgirl"] }), /^EditsError: A vibe is for Movie edits only\.$/);
+  assert.throws(() => E.validateJob({ editStyle: "badgirl", vibe: "badass", song: "loveyou", mood: "sexy", genre: "femalepower", n: 2 }, SONGS, { codex:true, forDirect:true, workerStyles: ["badgirl"] }), /^EditsError: A vibe is for Movie edits only\.$/);
   assert.equal(E.jobLine({ ...v({ ...D, vibe: "drama" }), state: "waiting" }).split(" · ")[0], "Drama");
 });
 
 test("Mix: one job per edit style, the edits shared out over the looks that fit the vibe, song and Mac; fewer than one look fits is refused", () => {
-  const two = E.validateJobs({ vibe: "heartbreak", look: "mix", song: "touchme", n: 5 }, SONGS, { workerStyles: ["dialogue", "lyric", "flow"] }).jobs;
+  const two = E.validateJobs({ vibe: "heartbreak", look: "mix", song: "touchme", n: 5 }, SONGS, { codex:true, forDirect:true, workerStyles: ["dialogue", "lyric", "flow"] }).jobs;
   assert.deepEqual(two.map((j) => [j.editStyle, j.styles.join("+"), j.n]), [["dialogue", "movie-dialogue+movie-glow", 3], ["lyric", "movie-lyric", 1], ["flow", "movie-flow", 1]]);
   assert.ok(two.every((j) => j.vibe === "heartbreak" && j.mood === "heartbreak" && j.genre === "romance"));
-  const one = E.validateJobs({ vibe: "badass", look: "mix", song: "loveyou", n: 4 }, SONGS, { workerStyles: ["dialogue"] }).jobs;
+  const one = E.validateJobs({ vibe: "badass", look: "mix", song: "loveyou", n: 4 }, SONGS, { codex:true, forDirect:true, workerStyles: ["dialogue"] }).jobs;
   assert.deepEqual(one.map((j) => [j.editStyle, j.styles.join("+"), j.n]), [["dialogue", "movie-dialogue+movie-glow", 4]]);
   const single = E.validateJobs({ vibe: "heartbreak", editStyle: "dialogue", styles: ["movie-glow"], song: "touchme", n: 2 }, SONGS).jobs;
   assert.equal(single.length, 1);
-  assert.throws(() => E.validateJobs({ vibe: "badass", look: "mix", song: "touchme", n: 2 }, SONGS, { workerStyles: ["dialogue"] }), E.EditsError, "no look fits Touch Me as Bad ass");
+  assert.throws(() => E.validateJobs({ vibe: "badass", look: "mix", song: "touchme", n: 2 }, SONGS, { codex:true, forDirect:true, workerStyles: ["dialogue"] }), E.EditsError, "no look fits Touch Me as Bad ass");
 });
 
 test("POST jobs with Mix answers every job made (jobs), each stamped with its group; the doorbell rings once", async () => {
@@ -118,7 +120,7 @@ test("captions: one line per edit slot; an empty slot is \"\" (the Mac writes it
   assert.throws(() => E.cleanCaptions(["a", "b", "c", "d"], 3), /^EditsError: More captions than edits: 4 lines for 3 edits\.$/);
   assert.throws(() => E.cleanCaptions("a line", 3), /^EditsError: Captions: a list of lines\.$/);
   assert.throws(() => E.cleanCaptions([5], 3), /^EditsError: Captions: each one is a line of words\.$/);
-  const OK = { workerStyles: ["dialogue", "badgirl", "girlpower"] };
+  const OK = { codex:true, forDirect:true, workerStyles: ["dialogue", "badgirl", "girlpower"] };
   const bg = E.validateJob({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, captions: ["a made-up line", "", "another made-up line"] }, SONGS, OK).job;
   assert.deepEqual(bg.captions, ["a made-up line", "", "another made-up line"]);
   assert.equal(E.jobLine({ ...bg, state: "waiting" }).includes("2 lines of yours"), true);
@@ -260,7 +262,7 @@ test("page: the caption lines fill from the ideas (one per edit); Next skips a l
   assert.deepEqual(clone(P.makeBody(ov, P.state().mk).captions), ["made-up idea four"]);
   assert.match(P.makeHtml(ov, P.state().mk), /2 more edits: the Mac mini writes their lines\./);
   /* the body passes the server */
-  assert.doesNotThrow(() => E.validateJob(P.makeBody(ov, P.state().mk), SONGS, { workerStyles: ["badgirl"] }));
+  assert.doesNotThrow(() => E.validateJob(P.makeBody(ov, P.state().mk), SONGS, { codex:true, forDirect:true, workerStyles: ["badgirl"] }));
 });
 
 test("page: + Add my own opens a box in the first empty slot; More ideas posts ideas {family, n}; the sample asks nothing", async () => {

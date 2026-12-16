@@ -30,6 +30,7 @@ import { mutate } from "./staff.mjs";
 import { EditsError } from "./edits.mjs";
 import * as B from "./banks.mjs";
 import * as P from "./posts.mjs";
+import { stripStock, snapshot as draftSnapshot } from "./library-captions.mjs";
 import * as T from "./totals.mjs";
 import { previewOwner } from "./uploads.mjs";
 import {readReleases as readShorts} from "./yt-release.mjs";
@@ -439,6 +440,48 @@ function cleanStats(s, now) {
   return Object.values(out).some((v) => v != null) ? out : null;
 }
 
+// The schedule and the upload report travel together. A schedule is useful
+// for progress, but cannot supply proof of a new upload or a profile match.
+function samePostReport(it,u,now) {
+  if ((u.account != null && u.account !== it.account) || (u.edit != null && u.edit !== it.edit) ||
+      (u.kind != null && u.kind !== (it.kind || "post"))) return false;
+  const postedAt=ms(u.postedAt,now);
+  if (u.postedAt != null && (!Number.isSafeInteger(u.postedAt) || !postedAt || postedAt>now ||
+      (it.postedAt && postedAt!==it.postedAt) || (it.createdAt && postedAt<it.createdAt))) return false;
+  if (it.verified==="verified" && u.verified && u.verified!=="verified") return false;
+  if (u.verified==="verified" && !postedAt && !it.postedAt) return false;
+  if (u.basis==="caption" && u.verified==="verified" &&
+      (!postedAt || !u.account || !u.edit || it.basis==="ambiguous")) return false;
+  return true;
+}
+function conflictingReports(items,postSched,postUps,now) {
+  const conflicts=new Set(), byId=new Map(), reports=new Map(), states=new Set();
+  for(const it of items) {
+    if(byId.has(it.id))conflicts.add(it.id);
+    byId.set(it.id,it);
+  }
+  for(const u of postUps) {
+    const it=byId.get(u.item);
+    if(!it) continue;
+    if(reports.has(it.id) || !samePostReport(it,u,now))conflicts.add(it.id);
+    reports.set(it.id,u);
+  }
+  for(const s of postSched) {
+    const it=byId.get(s.id);
+    if(!it) continue;
+    if(states.has(it.id) || s.account!==it.account)conflicts.add(it.id);
+    states.add(it.id);
+    const u=reports.get(it.id);
+    if(!["posted","verified","not_visible"].includes(s.status)) continue;
+    const when=u?.postedAt || it.postedAt;
+    const result=u?.verified || it.verified;
+    if(!when || (s.status==="verified" && result!=="verified") ||
+        (s.status==="not_visible" && result!=="not_visible") ||
+        (s.status==="posted" && result==="not_visible")) conflicts.add(it.id);
+  }
+  return conflicts;
+}
+
 /* POST farm/sync (worker key) -> { ok, now, pollMs, settings, commands, posts } */
 export async function sync(store, body, now) {
   const b = body && typeof body === "object" ? body : {};
@@ -515,17 +558,27 @@ export async function sync(store, body, now) {
     const was = before === "posted" || before === "verified";
     if (up && !was) youtubePing = true;
   };
+  let conflicts = new Set();
   const postSched = sched.filter((s) => s.kind === "post");
   if (postSched.length || postUps.length) {
     await mutate(store, POSTS, { items: [] }, (doc) => {
+      // mutate can repeat after a competing writer succeeds. Only the version
+      // actually committed may mark a record or signal the Shorts dispatcher.
+      toMark.length=0;
+      youtubePing=false;
       const items = list(doc);
+      conflicts=conflictingReports(items,postSched,postUps,now);
       for (const s of postSched) {
+        if(conflicts.has(s.id))continue;
         const it = items.find((x) => x.id === s.id);
         if (!it || it.status === "cancelled") continue;
         if (it.status === "needs_caption") continue; /* not handed out yet: an old report */
         // A delayed schedule snapshot cannot reopen a finished upload. Only retry
         // changes a terminal row back to waiting, after checking the earlier receipt.
         if (s.account && s.account !== it.account) continue;
+        // A delayed phone snapshot must not turn a verified match back into an open check.
+        if (it.verified === "verified" && s.status !== "verified") continue;
+        if ((it.postedAt || it.postUrl) && ["failed","cancelled","skipped"].includes(s.status)) continue;
         if (OPEN.includes(s.status) && (FINAL.includes(it.status) || it.postedAt || it.postUrl ||
             ["verified","reported","unknown","not_visible"].includes(it.verified))) continue;
         if (s.status === "scheduled" && it.nowBinding && ["in_progress","being_fixed"].includes(it.status)) continue;
@@ -538,8 +591,9 @@ export async function sync(store, body, now) {
         noteReady(it, before);
       }
       for (const u of postUps) {
+        if(conflicts.has(u.item))continue;
         const it = items.find((x) => x.id === u.item);
-        if (!it || it.status === "cancelled") continue;
+        if (!it || it.status === "cancelled" || it.status === "needs_caption") continue;
         const before = it.status;
         const postedAt = ms(u.postedAt, now);
         if (postedAt) it.postedAt = postedAt;
@@ -615,7 +669,7 @@ export async function sync(store, body, now) {
   /* an account that can't post right now (signed out, banned, restricted, on another account, track only) gets nothing */
   const held = new Set(all.settings.accounts.filter((a) => a.trackOnly || BAD_STATES.includes((accStatus(all.state, a.id) || {}).status)).map((a) => a.id));
   for (const it of all.posts.filter((x) => HANDED.includes(x.status) && x.caption && x.at && !held.has(x.account))) {
-    if (it.nowPending) continue;
+    if (it.nowPending || conflicts.has(it.id)) continue;
     const rec = await store.get("post/" + it.edit + ".json", { type: "json", consistency: "strong" }).catch(() => null);
     if (!rec) continue;
     if (reviewed.has(it.id)) {
@@ -1469,7 +1523,7 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
       slot = { day: wantDay, at };
     } else slot = nextSlot(a, accStatus(all.state, a.id), items, all.settings, after, null, rand);
     if (!slot) continue;
-    const it = { id: newId("s", now, rand), account: a.id, platform: a.platform, page: takeFor ? a.page : page, edit: name, day: slot.day, at: slot.at, caption: "", status: "needs_caption", createdAt: now, by: BY, ...(wantDay && !made.length ? { dayOnly: true } : {}) };
+    const it = { id: newId("s", now, rand), account: a.id, platform: a.platform, page: takeFor ? a.page : page, edit: name, day: slot.day, at: slot.at, ...draftSnapshot(rec,b), createdAt: now, by: BY, ...(wantDay && !made.length ? { dayOnly: true } : {}) };
     if (opts.coverSec != null) it.coverSec = opts.coverSec;
 
     items.push(it); made.push(it);
@@ -1507,7 +1561,7 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
     }
   }
   if (!(rec.state === "taken" || rec.state === "confirming") || !rec.taken || rec.taken.page !== page) {
-    await P.take(store, { name, page, by: BY }, now, titles || {}, takeFor ? { platforms: takeFor } : {});
+    await P.take(store, { name, page, by: BY }, now, titles || {}, { ...(takeFor?{platforms:takeFor}:{}), ...(rec.libraryCaption?{expected:rec}:{}) });
   }
   await mutate(store, POSTS, { items: [] }, (doc) => ({ replace: { items: list(doc).concat(made) } }));
   return { ok: true, edit: name, items: made };
@@ -1594,6 +1648,7 @@ async function calendarInput(store,b,now,doc,hold){
         calDigest(B.livePlatforms(page).filter(pl=>pl==="youtube"||picks.includes(pl))));
     }
     options=cleanOptions(b);
+    draftSnapshot(rec,b);
     if(rec?.state!=="ready"||!calFile(rec,edit)||rec.taken)fail("This video is no longer available in the Library.",409,"gone");
     const group=B.groupOf(rec,presets);
     for(const a of accounts){
@@ -1686,7 +1741,7 @@ function calendarBuild(ctx,b,now,posts){
     return "";
   }
   const moving=adding?accounts.map(a=>({edit,account:a.id,platform:a.platform,page:a.page,
-      caption:"",status:"needs_caption",by:BY,...(options.coverSec!=null?{coverSec:options.coverSec}:{})})):group(edit);
+      ...draftSnapshot(records.get(edit),b),by:BY,...(options.coverSec!=null?{coverSec:options.coverSec}:{})})):group(edit);
   if(adding){
     if(!moving.every(active))return reject("locked","Check each selected account and phone first.");
     if(protectedEdits.has(edit)||group(edit).length)return reject("same-edit","This video already has a booking or an upload.");
@@ -1962,10 +2017,7 @@ export async function waitingCaptions(store, now, max = 10) {
 }
 /* 11 Dec 2026 (Luke: "remvoe the story blocks hashtag from everything that should never be added" / "it still has all
    the story boocks hashtags why"): no caption ever names a stock library, whoever wrote it (the worker, Luke, a phone) */
-const STOCK_RE = /#?\b(?:story\s*blocks|artgrid|pexels|envato|pond5|shutterstock)\b/gi;
-export function stripStock(cap) {
-  return String(cap || "").replace(STOCK_RE, "").replace(/[ \t]{2,}/g, " ").split("\n").map((l) => l.trim()).join("\n").trim();
-}
+export { stripStock };
 /* POST captions/answer (worker key) {item, caption} | {item, error} */
 export async function captionAnswer(store, body, now) {
   const b = body && typeof body === "object" ? body : {};
@@ -1977,7 +2029,7 @@ export async function captionAnswer(store, body, now) {
     if (!it || it.status !== "needs_caption") fail("That post doesn't need a caption any more.", 409, "gone");
     if (it.nowPending || (isReviewed(it) && (it.nowContent !== nowContent(it) || it.caption)))
       fail("This booking changed. Wait for the next caption request.",409,"changed");
-    if (caption) { it.caption = caption; it.captionBy = "Claude"; it.status = "scheduled"; delete it.captionError; delete it.captionErrorAt; }
+    if (caption) { it.caption = caption; it.captionBy = b.provider==="codex"?"Codex":"Claude"; it.status = "scheduled"; delete it.captionError; delete it.captionErrorAt; }
     else { it.captionError = error; it.captionErrorAt = now; }
     if (isReviewed(it)) it.nowContent = nowContent(it);
     it.updatedAt = now;
@@ -1993,7 +2045,7 @@ export async function editCaption(store, body, now, by) {
     const items = list(doc), it = items.find((x) => x.id === id);
     if (!it) fail("That post isn't on the schedule.", 404);
     if (!captionEditable(it, now)) fail("Its caption is fixed now: it posts in under 10 minutes, or it already went.", 409, "frozen");
-    it.caption = caption; it.captionBy = by || "you"; if (it.status === "needs_caption") it.status = "scheduled"; delete it.captionError; delete it.captionErrorAt; it.updatedAt = now;
+    it.caption = caption; it.captionBy = by || "you"; delete it.captionSource; delete it.captionVersion; if (it.status === "needs_caption") it.status = "scheduled"; delete it.captionError; delete it.captionErrorAt; it.updatedAt = now;
     return { replace: { items }, value: { ok: true, item: id, caption, status: it.status } };
   });
 }
@@ -2003,7 +2055,7 @@ export async function newCaption(store, body, now) {
     const items = list(doc), it = items.find((x) => x.id === id);
     if (!it) fail("That post isn't on the schedule.", 404);
     if (!captionEditable(it, now)) fail("Its caption is fixed now: it posts in under 10 minutes, or it already went.", 409, "frozen");
-    it.caption = ""; it.status = "needs_caption"; delete it.captionBy; delete it.captionError; delete it.captionErrorAt; it.updatedAt = now;
+    it.caption = ""; it.status = "needs_caption"; delete it.captionSource; delete it.captionVersion; delete it.captionBy; delete it.captionError; delete it.captionErrorAt; it.updatedAt = now;
     return { replace: { items }, value: { ok: true, item: id, status: it.status } };
   });
 }

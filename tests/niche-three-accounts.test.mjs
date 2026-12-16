@@ -169,11 +169,11 @@ test("2. + Add account asks for the niche's three handles; saved with one missin
   /* Home: the niche without YouTube is on the needs-you list, and its button opens + Add account for it */
   st.addAcc = null;
   const needs = H.homeNeeds();
-  const line = needs.find((n) => /no YouTube channel yet/.test(n.text));
-  assert.equal(line.text, "Female power (English): no YouTube channel yet, Laura can't post it");
+  const line = needs.find((n) => /add a YouTube channel/.test(n.text));
+  assert.equal(line.text, "Female power (English): add a YouTube channel");
   assert.equal(line.tone, "warn");
   assert.equal(line.go, 'data-acaddfor="pgmadeup0002|youtube"');
-  assert.match(H.homeLiveHtml(), /data-acaddfor="pgmadeup0002\|youtube"><i><\/i><span>Female power \(English\): no YouTube channel yet, Laura can&#39;t post it|data-acaddfor="pgmadeup0002\|youtube"><i><\/i><span>Female power \(English\): no YouTube channel yet, Laura can't post it/);
+  assert.match(H.homeLiveHtml(), /data-acaddfor="pgmadeup0002\|youtube"><i><\/i><span>Female power \(English\): add a YouTube channel/);
   assert.equal(needs.filter((n) => /Movie edits: no/.test(n.text)).length, 0, "a complete niche needs nothing");
 });
 

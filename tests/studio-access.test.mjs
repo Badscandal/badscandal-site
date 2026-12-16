@@ -53,7 +53,9 @@ test("a check stays pending until matched and is consumed once, with no public r
   await assert.rejects(check(s));
   await assert.rejects(enable(s,{channelId:"UC"+"f".repeat(22)}));
   await assert.rejects(enable(s,{observedAt:undefined}));
-  assert.equal((await enable(s)).scheduled,0);
+  const paired = await enable(s);
+  assert.equal(paired.scheduled,0);
+  assert.deepEqual(paired.needsChannel,U.needsChannel(await B.readPages(s)));
   assert.equal((await ready(s)).ready,true);
   assert.equal(B.accessOf(await current(s)).role,"manager");
   assert.equal((await current(s)).studioObservation,undefined);

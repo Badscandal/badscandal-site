@@ -111,12 +111,15 @@ export const GENRES = [
   { key: "girlpowerbr", label: "Female power (Brazil)", note: "One locked clip of her; a new Portuguese line on every post." },
 ];
 const animeModes = Object.freeze({keepsake:"Keepsake",sparks:"Sparks",impact:"Impact",loop:"Pose loop",reel:"Reel",rush:"Rush","lyric-reel":"Lyric reel","lyric-rush":"Lyric rush"});
+const animeFrame = k => k==="sparks" || k==="keepsake" ? "Turn your phone to watch" : "9:16";
 const animeMode = k => typeof k==="string" && Object.hasOwn(animeModes,k);
 const learnedCut = k => animeMode(k) && !["impact","loop"].includes(k);
 function animeLength(song,k) {
   const love=song==="loveyou";
-  if (k==="keepsake") return Math.round((love?948:911)/30);
-  const beats=k==="sparks" ? (love?76:75) : ({impact:26, loop:36, reel:28, rush:36})[k] || (love?60:59);
+  // Match the complete private export, including the authored audio tail.
+  if (k==="keepsake") return Math.round((love?948:888)/30);
+  if (k==="sparks") return Math.round((love?1160:1130)/30);
+  const beats=({impact:26, loop:36, reel:28, rush:36})[k] || (love?60:59);
   return Math.round(Math.round(beats*(love?0.4918:0.48387)*30)/30);
 }
 export const EDIT_STYLES = [
@@ -144,7 +147,7 @@ export const EDIT_STYLES = [
      film: `noSong` skips Make's mood and song, `lang` fixes the language. Nothing posts on its own: every post comes to
      Review. */
   { key: "anime", label: "Anime Edits", short: "Anime Edits", genres: ["anime"], moods: ["sensual", "sexy", "heartbreak"],
-    styles: ["anime-flow"], options: ["treatment"], needsWorker: "anime", hint: "Music or timed lyrics, 9:16" },
+    styles: ["anime-flow"], options: ["treatment"], needsWorker: "anime", hint: "Music or timed lyrics" },
   { key: "girlpower", label: "Female power (Brazil) · one line", short: "Female power (Brazil)", genres: ["girlpowerbr"], moods: [],
     styles: ["gp-line"], options: [], seconds: 6, noSong: true, lang: "pt", needsWorker: "girlpower", hint: "one fresh Portuguese line over the locked clip of her, silent, 9:16" },
   /* 11 Dec 2026 (Luke: "for the herself journal accounts they will use the female power english now … the same options to
@@ -165,8 +168,8 @@ export const EDIT_STYLES = [
    Drama is mood "" = Mix, taking turns between the moods in `fits`). LOOKS: Movie edits' looks, each one renderer style
    of one edit style. "mix" (Make only) = one job per edit style, the edits shared out between the looks that fit. */
 export const GROUPS = [
-  { key: "movie", label: "Movie edits", hint: "film scenes cut to the song" },
-  { key: "anime", label: "Anime Edits", hint: "Music or timed lyrics · 9:16" },
+  { key: "movie", label: "Movie edits", hint: "Portrait · 9:16" },
+  { key: "anime", label: "Anime Edits", hint: "Music or timed lyrics" },
   { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
   { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" },
 ];
@@ -355,7 +358,7 @@ export const HJ_MEDIA_MAX = 120, HJ_THUMB_MAX = 3000, HJ_ROTATE_MAX = 12;
 export const HJ_KINDS = [{ key: "photo", label: "Photos" }, { key: "video", label: "Videos" }, { key: "any", label: "Random" }];
 export const HJ_PICKS = [{ key: "random", label: "Random" }, { key: "one", label: "One" }, { key: "rotate", label: "Rotate between" }];
 export const HJ_FONTS = [
-  { key: "suggest", label: "Suggested", hint: "Claude picks from the photo and the Herself Journal posts" },
+  { key: "suggest", label: "Suggested", hint: "Codex picks from the photo and the Herself Journal posts" },
   { key: "fp", label: "Female power", hint: "today's Female power (English) look: SF Pro, white, soft shadow" },
   { key: "edits", label: "Instagram Edits serif", hint: "the condensed serif of Female power (Brazil)" },
   { key: "classic", label: "TikTok Classic", hint: "TikTok's own caption font" },
@@ -498,6 +501,7 @@ function checkMaker(b, opts) {
   if (b.editStyle === "anime" && (has(b.look) || has(b.vibe))) fail("Choose a cut rhythm for Anime Edits.");
   if (b.model !== "codex") return;
   if (opts.codex !== true) fail("Codex is offline. Wait for the Mac or choose another maker.");
+  if (opts.forDirect && (b.editStyle==="dialogue" || b.look===MIX)) return;
   if (!["anime","flow","lyric","journal","badgirl","girlpower"].includes(b.editStyle) || b.look === MIX)
     fail("Codex needs Flow, Song only, Anime Edits or a Female power style. Choose a single supported look.");
 }
@@ -659,7 +663,7 @@ function newJob(b, song, allowed, opts) {
   /* 8 Dec 2026: frame "tall" = the 9:16 full-screen flow edit (the Mac has to list "flowtall") */
   if (has(b.frame)) {
     if (b.frame !== "tall" || es.key !== "flow") fail("Only a Flow edit can be 9:16.");
-    if (!can.includes("flowtall")) fail("Flow edit 9:16: the Mac mini can't make it yet.");
+    if (!opts.forDirect && !can.includes("flowtall")) fail("Flow edit 9:16: the Mac mini can't make it yet.");
     job.frame = "tall";
   }
   if (es.key === "anime") {
@@ -709,15 +713,23 @@ export function newJobId(now = Date.now(), rand = Math.random) {
 }
 
 /* opts.mac (EDITS_WORKER_MODE=mac, 2 Dec 2026): stamped for the Mac mini and queued; Cloud Run is never asked. */
-export async function createJob(store, input, now, start, { mac = false } = {}) {
+export async function createJob(store, input, now, start, { mac = false, key = null } = {}) {
+  if (input.route && (!mac || !JOB_ID_RE.test(key || ""))) fail("Invalid Mac request.",409);
   const job = {
     /* 3 Dec 2026: every job carries the song's moods (the Mac checks the mood against them) and its notes
        7 Dec 2026: for a dialogue scene, the edit style's narrower list (Love You: Sexy only) */
-    id: newJobId(now), ...input, songMoods: jobSongMoods(input), notes: [], state: "waiting", done: 0, total: input.n, edits: [], error: "",
-    minutes: mac ? macMinutes(input.n) : estimateMinutes(input.n, input.seconds, input.styles), createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
+    ...input, id: key || newJobId(now), songMoods: jobSongMoods(input), notes: [], state: "waiting", done: 0, total: input.n, edits: [], error: "",
+    minutes: input.route==="codex-direct-1" ? null : mac ? macMinutes(input.n) : estimateMinutes(input.n, input.seconds, input.styles), createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
   };
   if (mac) job.for = "mac";
-  await store.setJSON("jobs/" + job.id + ".json", job);
+  if (key) {
+    const saved=await mutate(store,"jobs/"+key+".json",null,cur=>{
+      if (!cur) return {replace:job,value:null};
+      if (cur.request!==job.request || cur.route!==job.route) fail("This request is already in use.",409);
+      return {skip:true,value:cur};
+    });
+    if (saved) return saved;
+  } else await store.setJSON("jobs/" + job.id + ".json", job);
   if (mac) {
     /* The job is saved: a queue that can't be written now never turns that into "Nothing was saved" (Luke would
        press Make again and get the edits twice). The sweep (worker start, then every 5 minutes) queues it. */
@@ -759,6 +771,7 @@ export function jobWords(j, o) {
   }
   if (j.for === "mac") {
     if (stale(j, o)) return "Mac mini stopped answering";
+    if (j.state === "waiting" && j.route === "codex-direct-1") return "Waiting for Codex and After Effects";
     if (j.state === "waiting") return "Waiting for the Mac mini";
     if (j.state === "claimed") return "Mac mini picked it up";
     if (j.state === "rendering") return "Mac mini working: " + (j.done || 0) + " of " + (j.total || j.n) + (j.note ? " · " + j.note : "");
@@ -789,7 +802,7 @@ export function jobLine(j) {
     /* 7 Dec 2026 (Make rework): a job from a vibe says the vibe and its looks ("Drama · Subtitle card, Full screen") */
     const vb = vibeOf(j.vibe);
     const looks = (j.styles || []).map((st) => (lookOfStyle(st, j.frame) || { label: styleLabel(st) }).label).join(", ");
-    const bits = es.key === "anime" ? [es.short, animeModes[j.treatment] || "Music", "9:16"] :
+    const bits = es.key === "anime" ? [es.short, animeModes[j.treatment] || "Music", animeFrame(j.treatment)] :
       es.noSong ? [es.short, labelOf(LANGS, j.lang)] : vb ? [vb.label, looks] : [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
     /* 7 Dec 2026: Girl Power's photo ("Photo 2", "Original photo", "Mix of photos"); an old job says nothing */
     if (j.photo) bits.push(gpPhotoWords(j.photo, j.photoLabel));
@@ -817,7 +830,12 @@ export function jobLine(j) {
    (a problem) first then yellow (a suggestion), newest first; an old worker's done-but-short job ("Made 6 of 10…" in
    its error) shows that error as a red note, worked out here and never stored. */
 /* 7 Dec 2026 (Make rework): + its group, worked out from its edit style (never stored) */
-export const jobView = (j, o) => ({ ...j, words: jobWords(j, o), line: jobLine(j), notes: notesView(j), group: groupOfJob(j), groupLabel: groupLabel(groupOfJob(j)) });
+export function jobView(j, o) {
+  const { direction, request, ...visible } = j;
+  const direct = j.route==="codex-direct-1";
+  return { ...visible, ...(direct ? {reference:direction?.reference?.source,revision:!!direction?.previous} : {}),
+    words: jobWords(j,o), line: jobLine(j), notes: notesView(j), group: groupOfJob(j), groupLabel: groupLabel(groupOfJob(j)) };
+}
 /* 5 Dec 2026 (style banks, netlify/lib/banks.mjs): a job made from a style carries presetId. The three answers that
    hand a job to the worker (poll's job, GET status's job, POST status's job) leave it out, so the Mac mini's contract
    is unchanged whatever its job reader does with a key it doesn't know. Luke's routes keep it. */
@@ -949,6 +967,20 @@ export async function workerUpdate(store, body, now) {
     if (!before) fail("Unknown job.", 404);
     if (cancelled(before) && reports) fail(CANCELLED, 409, "cancelled");
     if (finished(before) && reopens) fail(FINISHED, 409);
+    if (before.route && (!before.worker || before.worker!==b.worker || before.route!==b.route)) fail("This update does not match the assigned Mac.",409);
+    if (before.route && stopped && (reports || (b.edits?.length && !cancelled(before)))) fail("Send a separate stop acknowledgement.",409);
+    if (before.route && !stopped && !cancelled(before) && !finished(before) && (!["claimed","rendering"].includes(before.state) ||
+        (has(b.state) && !["rendering","done","failed"].includes(b.state)))) fail("Unexpected edit state.",409);
+    if (before.route==="codex-direct-1" && (!stopped || b.edits?.length)) {
+      const proposed=Array.isArray(b.edits) ? b.edits : [];
+      if (proposed.some(e=>!NAME_RE.test(e?.name||"") || !FILE_ID_RE.test(e?.file||"") || !FILE_ID_RE.test(e?.preview||"") ||
+        e?.recipe?.variant!=="ae-codex-direct" || e.recipe.model!=="codex" || e.recipe.job!==before.id ||
+        (groupOfJob(before)==="movie" && e.recipe.frame!=="tall") || !before.styles.includes(e.recipe.style) || e.recipe.song!==before.song || e.recipe.id!==e.name))
+        fail("Codex needs a verified preview for this edit.",409,"review-conflict");
+      const total=new Set([...(before.edits||[]),...proposed.map(e=>e.name)]).size;
+      if (total>before.n || (has(b.done) && (!Number.isInteger(b.done) || b.done<before.done || b.done>total)) || (b.state==="done" && (total!==before.n || (b.done??before.done)!==before.n)))
+        fail("Review copies are incomplete.",409,"review-conflict");
+    }
     /* an ack for a job that isn't cancelled: ignored, nothing written */
     if (stopped && !cancelled(before)) return { ok: true, saved: 0, ignored: true, job: jobView(forWorker(before)) };
   } else if (stopped) fail("Which job?");
@@ -957,7 +989,18 @@ export async function workerUpdate(store, body, now) {
     const rec = { name: e.name, file: e.file, preview: FILE_ID_RE.test(String(e.preview || "")) ? e.preview : "", job: String(b.job || "").slice(0, 40), recipe: cleanRecipe(e.recipe), at };
     const poster = cleanPoster(e.poster);
     if (poster) rec.poster = poster;
-    await store.setJSON("edit/" + e.name + ".json", rec);
+    // A replay after a lost reply must never replace a different cut or silently
+    // change the file behind a previous decision. Keep the first receipt's date.
+    await mutate(store,"edit/" + e.name + ".json",null,prior=>{
+      if(!prior)return {replace:rec};
+      if(prior.job!==rec.job || prior.file!==rec.file ||
+         (prior.preview && prior.preview!==rec.preview) ||
+         ((prior.recipe?.variant==="ae-codex-direct" || rec.recipe.variant==="ae-codex-direct") &&
+          (prior.preview!==rec.preview || JSON.stringify(cleanRecipe(prior.recipe))!==JSON.stringify(rec.recipe))))
+        fail("A different review copy already uses this name. Reconcile both copies on the Mac.",409,"review-conflict");
+      if(prior.recipe?.variant==="ae-codex-direct")return {skip:true};
+      return {replace:{...rec,at:prior.at || rec.at}};
+    });
     saved.push(e.name);
   }
   if (b.stock && typeof b.stock === "object") await store.setJSON("stock.json", { at, ...cleanStock(b.stock) });
@@ -979,6 +1022,11 @@ export async function workerUpdate(store, body, now) {
         return { value: j };
       }
       if (finished(j) && reopens) fail(FINISHED, 409);
+      if (j.route==="codex-direct-1") {
+        const registered=new Set([...(j.edits||[]),...saved]).size;
+        if (registered>j.n || (has(b.done) && (b.done<j.done || b.done>registered)) ||
+           (b.state==="done" && (registered!==j.n || (b.done??j.done)!==j.n))) fail("Review copies are incomplete.",409,"review-conflict");
+      }
       wasOpen = !finished(j);
       /* "claimed" is the poll's alone: sent here it is ignored. The first "rendering" moves claimed on. */
       if (["rendering", "done", "failed", "queued"].includes(b.state)) j.state = b.state;
@@ -1065,6 +1113,9 @@ function cleanBeat(b, worker, now) {
       Object.fromEntries(["romance","drama","badass","stock","at"].map(k => [k,int(b.capacity[k],0,k==="at" ? now : 10000)])) : null,
     diskGiB: int(b.diskGiB, 0, 100000), reserveGiB: int(b.reserveGiB, 0, 100000),
     ...(b.codex === true ? {codex:true} : {}),
+    ...(b.directOnly===1 ? {directOnly:1} : {}),
+    ...(b.direct===1 && b.codex===true && b.ae===true ? {direct:1} : {}),
+    ...(b.female===1 && b.codex===true ? {female:1} : {}),
     name: worker, at: now, v: int(b.v, 0, 999), free: b.free === true,
     job: typeof b.job === "string" && JOB_ID_RE.test(b.job) ? b.job : "", done: int(b.done, 0, MAX_EDITS) || 0, total: int(b.total, 0, MAX_EDITS) || 0,
     note: cleanLine(b.note), ae: b.ae === true, stream: b.stream === true, lanes: int(b.lanes, 1, 3),
@@ -1091,6 +1142,10 @@ function cleanLibrary(l) {
 
 // Even an online Mac can lack the requested editor, renderer or anime sources.
 function incompatibleWorker(j, beat) {
+  if (j && beat.directOnly===1 && !j.route) return true;
+  if (j?.route==="codex-direct-1" && (beat.direct!==1 || !beat.ae || j.model!=="codex" || !j.direction?.reference || !["movie","anime"].includes(groupOfJob(j)))) return true;
+  if (j?.route==="female-power-1" && (beat.female!==1 || j.model!=="codex" || !["badgirl","journal","girlpower"].includes(j.editStyle))) return true;
+  if (j?.route && !["codex-direct-1","female-power-1"].includes(j.route)) return true;
   return (j?.model === "codex" && !beat.codex) ||
     (j?.editStyle === "anime" && (!beat.styles.includes("anime") || (j.treatment==="sparks" && !beat.styles.includes("animesparks")) || (j.treatment==="keepsake" && !beat.styles.includes("animekeepsake")) || (learnedCut(j.treatment) && !beat.styles.includes("animelearned")) || !beat.ae || !beat.library.anime?.films));
 }
@@ -1110,7 +1165,12 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
   /* 1. its own unfinished job comes back (even when it says it isn't free); finished or missing ones leave held.
      A job that can't be READ is never taken for missing: the poll fails (503) and the next one tries again. */
   const q = normQueue(await readOrFail(store, QUEUE));
-  const gone = [], cancel = [];
+  const gone = [], cancel = [], cancelRoutes = {};
+  function tellStop(j) {
+    if(j.worker!==worker) return;
+    cancel.push(j.id);
+    if(j.route) cancelRoutes[j.id]=j.route;
+  }
   /* the Mac says it is free and holds no job: whatever it was told to stop has stopped */
   const idle = b.free === true && !b.job;
   for (const id of q.held) {
@@ -1126,7 +1186,7 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
       });
       if (done) { gone.push(id); continue; }
     }
-    if (stopping(j)) { if (j.worker === worker) cancel.push(id); continue; }
+    if (stopping(j)) { tellStop(j); continue; }
     if (!j || finished(j)) { gone.push(id); continue; }
     if (!job && j.worker === worker && (j.state === "claimed" || j.state === "rendering")) { job = j; resume = true; }
   }
@@ -1135,12 +1195,27 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
      name, and refuses while this worker already holds one (then that one is answered). The job's own
      write-if-unchanged then claims it; a job that turns out not to be claimable leaves held again. */
   /* no claim while a cancel is unanswered: the Mac stops and acks first */
+  const unavailable = new Set();
+  // Five collisions are enough to yield a busy lock. Five unavailable jobs, however, must
+  // never permanently hide an eligible edit. Skip them without briefly reserving each one.
+  if (!job && !cancel.length && b.free === true && q.waiting.length>=5) {
+    for(let i=0;i<q.waiting.length;i+=10) {
+      const keys=q.waiting.slice(i,i+10);
+      const pending=await Promise.all(keys.map(id=>readOrFail(store,"jobs/"+id+".json")));
+      let ready=false;
+      pending.forEach((j,index)=>{
+        if(j?.state==="waiting" && incompatibleWorker(j,beat)) unavailable.add(keys[index]);
+        else ready=true;
+      });
+      if(ready) break;
+    }
+  }
   for (let tries = 0; !job && !cancel.length && b.free === true && tries < 5; tries++) {
     const id = await mutate(store, QUEUE, null, (d) => {
       const x = normQueue(d);
       const mine = x.held.find((h) => x.owners[h] === worker);
       if (mine) return { skip: true, value: mine };
-      const next = x.waiting[0];
+      const next = x.waiting.find(id=>!unavailable.has(id));
       if (!next) return { skip: true, value: null };
       x.waiting = x.waiting.filter((w) => w !== next);
       x.held.push(next);
@@ -1165,6 +1240,8 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
         if (!x.waiting.includes(id)) x.waiting.push(id);
         return {replace:x};
       });
+      unavailable.add(id);
+      if (q.waiting.some(key=>!unavailable.has(key))) continue;
       break;
     }
     if (won) { job = won; break; }
@@ -1182,10 +1259,10 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
       return { replace: x };
     });
     /* cancelled while this poll was claiming: never dropped from held (the Mac must still hear it) */
-    if (stopping(j)) { if (j.worker === worker) cancel.push(id); break; }
+    if (stopping(j)) { tellStop(j); break; }
   }
   const sig = await store.get(SIGNAL, { type: "json" }).catch(() => null);
-  return { ok: true, mode, job: incompatibleWorker(job, beat) ? null : forWorker(job), resume, cancel, lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now, gpPreviews };
+  return { ok: true, mode, job: incompatibleWorker(job, beat) ? null : forWorker(job), resume, cancel, ...(Object.keys(cancelRoutes).length ? {cancelRoutes} : {}), lastDecisionAt: sig && Number.isFinite(sig.lastDecisionAt) ? sig.lastDecisionAt : null, pollMs: POLL_MS, now, gpPreviews };
 }
 /* 8 Dec 2026: which photos HQ holds a preview for, as the Mac lists them now: each photo whose sig matches the index
    (worker/gp-previews.json {id: sig}) gets big = that sig (the page's cue to read GET gp-previews). One small read,
@@ -1358,6 +1435,8 @@ export function workerView(beat, wake, now) {
     ...(beat.capacity && now-beat.capacity.at < 3600000 ? {capacity:beat.capacity} : {}),
     ...(Number.isInteger(beat.diskGiB) ? { diskGiB: beat.diskGiB, reserveGiB: beat.reserveGiB ?? 20 } : {}),
     ...(online && beat.codex === true ? {codex:true} : {}),
+    ...(online && beat.direct===1 && beat.codex && beat.ae ? {direct:1} : {}),
+    ...(online && beat.female===1 && beat.codex ? {female:1} : {}),
     name: beat.name || "", at: beat.at, online, offlineSince: online ? null : beat.at,
     job: beat.job || "", done: beat.done || 0, total: beat.total || 0, note: beat.note || "", ae: !!beat.ae, stream: !!beat.stream,
     claudeLoginDays: Number.isInteger(beat.claudeLoginDays) ? beat.claudeLoginDays : null, claudeLoginExpires: beat.claudeLoginExpires || null,
@@ -1453,7 +1532,7 @@ export function recipeLine(r) {
   if (r.style === GP) return ["Female power (Brazil) · Portuguese line", typeof r.photo === "string" && GP_PHOTO_RE.test(r.photo) ? (r.photo === "base" ? "Original photo" : gpPhotoWords(r.photo, r.photo_label)) : ""].filter(Boolean).join(" · ");
   /* 11 Dec 2026: Herself Journal · the photo or video · the font */
   if (r.style === HJ) return ["Her photos & videos", r.media && r.media.label ? (r.media.kind === "video" ? "Video: " : "Photo: ") + r.media.label : "", hjFontLabel(r.font)].filter(Boolean).join(" · ");
-  if (r.style === "anime-flow") return [filmWords(r.film), "Anime Edits", animeModes[r.treatment] || "Music", "9:16"].filter(Boolean).join(" · ");
+  if (r.style === "anime-flow") return [filmWords(r.film), "Anime Edits", animeModes[r.treatment] || "Music", animeFrame(r.treatment)].filter(Boolean).join(" · ");
   if (r.style === FLOW) {   /* 6 Dec 2026: film · mood · Flow edit (and its look) */
     const look = { centre: "centred words", kinetic: "kinetic words", trailer: "title card" }[r.look] || "";
     return [filmWords(r.film), toneLabel(r.tone), (r.frame === "tall" ? "Flow edit 9:16" : "Flow edit") + (look ? " (" + look + ")" : "")].filter(Boolean).join(" · ");
@@ -1497,7 +1576,7 @@ export function reviewGenre(recipe) {
   return "other";
 }
 
-export async function reviewList(store, drv, rootId, now, { maxReads = 12 } = {}) {
+export async function reviewList(store, drv, rootId, now, { maxReads = 12, revisions = false } = {}) {
   const folder = await drv.path(rootId, FOLDERS.review);
   if (!folder) return { items: [], folder: null };
   const items = groupReview(await drv.list(folder));
@@ -1518,6 +1597,14 @@ export async function reviewList(store, drv, rootId, now, { maxReads = 12 } = {}
   }));
   /* 5 Dec 2026 (style banks): the job it came from (the recipe's, else what the worker told), so Review can name its style */
   items.forEach((it, i) => { it.recipe = recipes[i] || {}; it.line = recipeLine(recipes[i]); it.job = String((recipes[i] && recipes[i].job) || (told[i] && told[i].job) || "").slice(0, 40); it.genre = reviewGenre(recipes[i]); it.group = groupOfStyle(recipes[i] && recipes[i].style); const pst = cleanPoster(told[i] && told[i].poster); if (pst) it.poster = pst; });  // 7 Dec 2026: + its group (Make rework)
+  items.forEach((it,i)=>{
+    const rec=told[i],r=it.recipe;
+    if(rec?.name===it.id && rec.job && rec.job===it.job && rec.file===it.file?.id && rec.preview && rec.preview===it.preview?.id &&
+       r?.variant==="ae-codex-direct" && r.model==="codex" && r.id===it.id && r.job===it.job) {
+      if (rec.revisionId) it.changesRequested=true;
+      if (revisions) it.canRevise=true;
+    }
+  });
   await saved;
   return { items, folder };
 }

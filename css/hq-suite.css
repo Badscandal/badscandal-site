@@ -260,6 +260,45 @@
 .fm-search-log div {display:flex;gap:12px;align-items:baseline}
 .fm-search-log time {font-variant-numeric:tabular-nums;opacity:.72;font-size:12px;flex-shrink:0}
 .fm-search-log span {overflow-wrap:anywhere}
+/* Original films stream only when the owner opens one. */
+/* Reference and creative direction accompany Make. These inputs never target Library. */
+#edMake .cs-direction{display:grid;min-width:0;gap:12px}
+#edMake .cs-direction p{margin:0;font-size:14px;line-height:1.45}
+#edMake .cs-session{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+#edMake .cs-session i{width:7px;height:7px;border-radius:100%;background:#c78d42}
+#edMake .cs-session .ready{background:#39a16c}
+#edMake .cs-session span,#edMake .cs-copy,#edMake .cs-file small,#edMake .cs-reference-name{color:var(--uv)}
+#edMake .cs-file{position:relative;display:flex;min-width:0;align-items:center;gap:16px;cursor:pointer;padding:18px;border:1px dashed var(--accent-line);border-radius:14px;background:var(--accent-soft)}
+#edMake .cs-file:is(:hover,:focus-within,.hover){border-color:var(--accent);border-style:solid}
+#edMake .cs-file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#edMake .cs-file svg{width:23px;height:23px;flex-shrink:0;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#edMake .cs-file span{min-width:0;overflow-wrap:anywhere;font-size:15px;line-height:1.35}
+#edMake .cs-file small{display:block;font-size:13px;margin-top:3px}
+#edMake .cs-reference-name b{color:var(--ink)}
+#edMake #directionProgress:empty{display:none}
+#edMake .cs-brief{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:13px;align-items:start}
+#edMake .cs-brief label{display:grid;gap:7px;min-width:0;font-size:14px;font-weight:600}
+#edMake .cs-brief :is(input,textarea){font:400 16px/1.4 var(--sans,sans-serif);color:inherit;box-sizing:border-box;min-width:0;width:100%;padding:11px 12px;border:1px solid var(--accent-line);border-radius:11px;background:transparent}
+#edMake .cs-brief textarea{min-height:74px;resize:vertical}
+#edMake .cs-brief :is(input,textarea):focus{outline:2px solid var(--accent);outline-offset:1px}
+#edMake [data-direction-clear]{justify-self:start;min-height:36px}
+@media(max-width:500px){#edMake .cs-file{gap:10px;padding:14px 12px}#edMake .cs-direction .cs-session span{flex-basis:100%;padding-left:15px}}
+#edMake .cs-refs {margin:16px 0}
+#edMake .cs-refs h3 {font:600 14px/1.4 var(--sans,sans-serif);letter-spacing:-.01em;margin:0 0 9px;color:inherit}
+#edMake .cs-refs>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(168px,100%),1fr));gap:8px}
+#edMake .cs-refs button {display:flex;align-items:center;text-align:left;gap:10px;padding:12px;border:1px solid var(--accent-line);border-radius:14px;background:var(--accent-soft);color:inherit;cursor:pointer;font:inherit;letter-spacing:normal;text-transform:none}
+#edMake .cs-refs button:is(:hover,:focus-visible) {border-color:var(--accent)}
+#edMake .cs-refs svg {flex:none;width:30px;height:30px;padding:7px;box-sizing:border-box;border-radius:50%;background:var(--accent);fill:var(--ink)}
+#edMake .cs-refs b,#edMake .cs-refs small {display:block;line-height:1.35}
+#edMake .cs-refs b {font-weight:600;font-size:14px}
+#edMake .cs-refs small {font-size:12px;margin:2px 0 0;color:var(--uv)}
+#csReference {position:fixed;inset:0;margin:auto;padding:0;width:min(960px,96vw);max-width:96vw;max-height:96dvh;background:#101217;color:#f6f7fb;border:1px solid #ffffff24;border-radius:18px;overflow:auto;box-shadow:0 12px 80px #0006}
+#csReference::backdrop {background:#08090de6}
+#csReference header {display:flex;align-items:center;justify-content:space-between;padding:8px 12px 8px 16px;gap:10px}
+#csReference h2 {margin:0;font:600 16px/1.25 var(--sans,sans-serif);letter-spacing:-.02em;color:inherit}
+#csReference button {cursor:pointer;font:550 14px/1 var(--sans,sans-serif);padding:0 14px;min-height:44px;background:#ffffff12;color:inherit;border:0;border-radius:12px}
+#csReference video {display:block;aspect-ratio:16/9;width:100%;max-height:calc(96dvh - 64px);object-fit:contain;background:#000}
+#csReference p {padding:10px 16px;margin:0;font:500 14px/1.45 var(--sans,sans-serif)}
 /* Each segment is proportional to the shot's length in beats. */
 #edMake .cs-anime {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:10px}
 #edMake .cs-anime .edstyle {display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
@@ -492,7 +531,7 @@
 .su-grp{min-width:0}
 .su-grp h3{margin:6px 0 4px;font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted,#8a8f9c)}
 .su-grp>.dmeta{margin:0 0 6px}
-.su-list,.su-mk,.su-checks,.su-causes,.su-runs ol,.cal-sheet .cal-batch{list-style:none;margin:0;padding:0}
+.su-list,.su-checks,.su-causes,.su-runs ol,.cal-sheet .cal-batch{list-style:none;margin:0;padding:0}
 .su-list{display:grid;gap:6px}
 .su-row{display:grid;grid-template-columns:minmax(84px,auto) minmax(0,1fr) auto;align-items:center;gap:4px 12px;width:100%;min-height:48px;padding:8px 12px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:14px;background:color-mix(in srgb,currentColor 4%,transparent);color:inherit;font:inherit;text-align:left;cursor:pointer}
 .su-row time{font-size:13px;color:var(--muted,#8a8f9c);font-variant-numeric:tabular-nums}
@@ -520,19 +559,6 @@
 .su-runs small{display:block;color:var(--muted,#8a8f9c);font-size:13px;overflow-wrap:anywhere}
 .su-own{margin:0}
 .op-box .op-why{margin:4px 0 6px}
-#suMakeNext{margin:0 0 14px}
-#suMakeNext:empty{display:none}
-.su-make{display:grid;gap:8px;min-width:0}
-.su-make>.dmeta,.su-make>.ednote{margin:0}
-.su-mk{display:grid;gap:6px}
-.su-mk li{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;padding:10px 12px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-left:3px solid #8bebd2;border-radius:12px;background:color-mix(in srgb,currentColor 4%,transparent)}
-.su-mk li.t-bad{border-left-color:#ff6b74}.su-mk li.t-warn{border-left-color:#fbbf24}.su-mk li.t-idle{border-left-color:color-mix(in srgb,currentColor 45%,transparent)}
-.su-mk li>div{flex:1 1 220px;min-width:0}
-.su-mk b{display:block;overflow-wrap:anywhere}
-.su-mk small{display:block;font-size:13px;color:color-mix(in srgb,currentColor 82%,transparent);overflow-wrap:anywhere}
-.su-mk .su-hist{color:var(--muted,#8a8f9c)}
-.su-mk button{flex:none;min-height:44px;min-width:96px}
-.su-mk .su-state{flex:none;font-size:13px;color:var(--muted,#8a8f9c)}
 .su-perf{margin:14px 0 4px;padding-top:12px;border-top:1px solid color-mix(in srgb,currentColor 14%,transparent);min-width:0}
 .su-perfh{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px}
 .su-perfh h3{margin:0;font-size:15px}
@@ -563,7 +589,7 @@
 .cal-sheet .cal-batch small{display:block;font-size:13px;color:#a6aab6}
 .cal-sheet .cal-batch .fm-text{min-height:44px;padding:0 6px;border:0;background:none;color:#93d4ff;font:inherit;font-size:14px;cursor:pointer}
 .cal-sheet .cal-batch .fm-text:disabled{opacity:.4;cursor:default}
-:is(.su-now,.su-fix,.su-make,.su-perf,.su-plan) :is(button,summary):focus-visible{outline:2px solid #93d4ff;outline-offset:2px}
+:is(.su-now,.su-fix,.su-perf,.su-plan) :is(button,summary):focus-visible{outline:2px solid #93d4ff;outline-offset:2px}
 @media (max-width:420px){
   .su-row{grid-template-columns:minmax(0,1fr) auto}
   .su-row time{grid-column:1/-1}
@@ -571,7 +597,7 @@
   .su-tab{font-size:13px}
   .su-tab th:first-child{width:36%}
   .su-tab small{display:block;white-space:normal}
-  .su-mk button{flex:1 1 100%}
+
   .cal-sheet .cal-batch input[type=date]{width:100%}
 }
 
@@ -724,7 +750,7 @@
 #editsBody .cc-nav button:is([aria-current],[aria-expanded=true]) b{background:transparent;color:inherit}
 #editsBody .cc-nav b.cc-late{background:#a81c37;color:white;box-shadow:none}
 #editsBody .cc-nav button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
-#editsBody #suMakeNext .su-jump button{height:auto;min-height:48px;line-height:1.32;padding:10px 12px;font-size:14px}
+#editsBody #mkTools .su-jump button{height:auto;min-height:48px;line-height:1.32;padding:10px 12px;font-size:14px}
 #editsBody .eddet>summary{min-height:44px;display:flex;align-items:center}
 #editsBody .cs-calendar :is(.fmview button,.cs-filter,.cs-nav button,.cs-channels button,.cs-options>button,.cs-info button,.cs-foot button){min-height:44px}
 #editsBody .cs-calendar .cs-nav button{min-width:44px}
@@ -750,7 +776,7 @@
 }
 @media (max-width:365px){
   #editsBody .cc-nav button{flex-direction:column;flex-wrap:nowrap;gap:3px}
-  #editsBody #suMakeNext .su-jump button{flex:1 1 105px;font-size:13px}
+  #editsBody #mkTools .su-jump button{flex:1 1 105px;font-size:13px}
 }
 @container(max-width:295px){
   #editsBody .cs-calendar .cs-head{flex-wrap:wrap;gap:6px}
@@ -807,16 +833,17 @@ body.hq-scrolled .hdr{background:var(--ink-2)}
   #logTools select{max-width:100%}
 }
 
-/* Make: the two jump buttons above Make next */
-#suMakeNext .su-jump{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
-#suMakeNext .su-jump button{flex:1 1 140px;min-height:44px;padding:0 14px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:14px;background:color-mix(in srgb,currentColor 5%,transparent);color:inherit;font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
-#suMakeNext .su-jump button:focus-visible{outline:2px solid #93d4ff;outline-offset:2px}
+/* Make activity */
+#mkTools .su-jump small{display:block;color:var(--muted);font-weight:500}
+#mkTools .su-jump{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+#mkTools .su-jump button{flex:1 1 140px;min-height:44px;padding:0 14px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:14px;background:color-mix(in srgb,currentColor 5%,transparent);color:inherit;font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+#mkTools .su-jump button:focus-visible{outline:2px solid #93d4ff;outline-offset:2px}
 /* "nothing to fix" / "nothing is short": one calm line with a green dot */
 .su-clear{display:flex;align-items:center;gap:9px;margin:0;font-size:14px}
 .su-clear i{flex:none;width:9px;height:9px;border-radius:50%;background:#8bebd2}
-/* folds: Make next's covered categories, a phone's account checks */
-.su-mkrest>summary,.su-checksf>summary{display:flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;cursor:pointer}
-.su-mkrest .su-mk{margin-top:6px}
+/* Account checks */
+.su-checksf>summary{display:flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;cursor:pointer}
+
 .su-checksf[open]>summary{color:#fbbf24}
 .su-checksf .su-checks{margin:4px 0 8px}
 .cs-fleet .su-own{display:block;margin-top:6px}
@@ -895,3 +922,30 @@ body[data-hq-mode="content-farm"] #wsSwitch button { flex:1 1 50%; min-height:44
 @media (min-width:900px) {
   body[data-hq-mode="content-farm"] #wsSwitch { min-width:232px }
 }
+
+/* Ready • a caption belongs to its video and stays editable until booking. */
+#workspace .libcaption {display:grid;align-content:start;gap:12px;padding:14px 0;min-width:0}
+#workspace .libcaption .libcaphead,
+#workspace .libcaption .libcapbtns {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#workspace .libcaption .libcaphead {justify-content:space-between}
+#workspace .libcaptext {font-size:15px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+#workspace .libcaption :is(p,label,textarea) {margin:0}
+#workspace .libcaption label {display:block}
+#workspace .libcaption textarea {display:block;width:100%;font-size:16px;line-height:1.45;resize:vertical;min-height:120px;
+  padding:12px;color:var(--paper);background:var(--ink-2);border:1px solid var(--ink-4);border-radius:14px}
+#workspace .libopt {display:flex;gap:11px;align-items:flex-start;padding:12px 0;cursor:pointer}
+#workspace .libopt input[type="checkbox"] {width:20px;height:20px;flex:0 0 20px;margin-top:1px;cursor:pointer}
+#workspace .libopt small {display:block;margin-top:4px;line-height:1.45}
+#workspace .libcaption .libcapbtns button {min-height:42px}
+#workspace .libcaption .libcapbtns .edok {padding:8px 14px;width:auto;min-width:0}
+#workspace .libcaption .libcapbtns .copybtn {padding:8px 12px}
+#workspace .libcaption .libcapbtns button:focus-visible,
+#workspace .libopt input:focus-visible,#workspace .libcaption textarea:focus-visible {outline:2px solid currentColor;outline-offset:3px}
+@media (pointer:coarse) {
+  #workspace .libcaption .libcapbtns button {min-height:46px}
+}
+#workspace .hmneeds-head,#workspace .hmrestore {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#workspace .hmrestore {margin-top:10px}
+#workspace :is(.hmrestore,.hmneeds-head) button {min-height:44px;min-width:72px;margin:0;padding:8px 13px}
+#workspace [data-ops-panel="accounts"] .op-head span {white-space:normal;overflow-wrap:anywhere;line-height:1.35;text-align:right}
+#workspace [data-ops-panel="accounts"] .op-head strong {line-height:1.35}

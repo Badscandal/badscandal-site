@@ -271,13 +271,22 @@ export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels 
     if (t.state === "posted") out = { state: "posted", text: "Posted", at: Number(t.at) || 0, url: t.url || (fp && fp.postUrl) || "" };
     else if (fp && fact.state === "posted") out = { state: "posted", text: "Posted", at: Number(fp.postedAt || fp.ranAt || fp.at) || 0, url: fact.link || "" };
     else if (fp && (fp.status === "failed" || fp.status === "not_visible")) out = { state: "problem", text: (fp.status === "failed" ? "The phone couldn't post it" : "Posted, but it isn't visible") + (fp.note ? ": " + fp.note : ""), at: Number(fp.ranAt || fp.at) || 0 };
-    else if (fp) out = { state: "waiting", text: fp.status === "needs_caption" ? "Claude is writing the caption" : fp.status === "in_progress" ? "The phone is posting it now" : fp.status === "being_fixed" ? "The phone is checking it went up" : "Scheduled", at: Number(fp.at) || 0, ahead: true };
+    else if (fp) out = { state: "waiting", text: fp.status === "needs_caption" ? "Preparing the caption" : fp.status === "in_progress" ? "The phone is posting it now" : fp.status === "being_fixed" ? "The phone is checking it went up" : "Scheduled", at: Number(fp.at) || 0, ahead: true };
     else if (up && up.page === (page && page.id) && up.result === "failed") out = { state: "problem", text: (up.bot || "Laura") + " couldn't upload it" + (up.note ? ": " + up.note : ""), at: Number(up.at) || 0 };
     else if (t.state === "missing") out = { state: "problem", text: "Nothing seen 48 hours after it was taken" };
     else if (t.state === "day") out = { state: "waiting", text: "The account posted that day, video not matched yet" };
     else out = { state: "waiting", text: pl === "youtube" ? "Laura posts it after TikTok and Instagram" : "Waiting" };
     /* 10 Dec 2026: where HQ's push to Laura stands */
     const rel = pl === "youtube" && page && rels ? rels[R.releaseKey(rec.name, page.id)] : null;
+    if (!rel && pl === "youtube" && page?.studioRoute && rec.taken && out.state === "waiting" && t.state !== "day") {
+      try {
+        const route = Mac.routeFor(rec, page, undefined, farmPosts || []);
+        if (route) out.text = page.studioRoute.paused ? "Studio paused on the Mac mini" :
+          route.privacy === "private" ? "Private Studio check after confirmed TikTok" : "Mac mini posts after confirmed TikTok";
+      } catch {
+        out = { state: "problem", text: "Check Studio routing in Accounts" };
+      }
+    }
     if (rel?.mac && !rel.doneAt && out.state !== "posted") {
       const late = now - Math.max(rel.progressAt || 0, rel.releaseAt) > R.RETRY_MS;
       out = { state: rel.blocked || late ? "problem" : "waiting", at: rel.progressAt || rel.releaseAt,
@@ -1624,7 +1633,7 @@ export async function setStudio(store, now, b, accounts) {
       }
     }
     page.updatedAt=new Date(now).toISOString();
-    result={ok:true,active:!!page.studioRoute && !page.studioRoute.paused,scheduled:Object.keys(page.studioRoute?.bookings || {}).length};
+    result={ok:true,active:!!page.studioRoute && !page.studioRoute.paused,scheduled:Object.keys(page.studioRoute?.bookings || {}).length,needsChannel:needsChannel(pages)};
     return {replace:pages};
   });
   return result;

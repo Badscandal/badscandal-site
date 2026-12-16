@@ -96,7 +96,7 @@ test("Home's foot holds what the old view kept at its end: numbers kept by hand,
   const live = H.homeLiveHtml(), more = H.homeMoreHtml();
   assert.equal(home, '<div class="fmfarm hmwrap" id="fmHomeBody">' + live + "</div>" + more);
   assert.doesNotMatch(live, /fmStartOver|fmFarmNums|fmLearn/, "what is typed or opened below is never redrawn with the live part");
-  assert.match(read("js/hq-edits.js"), /var hm = \$\("fmHomeBody"\); if \(hm\) hm\.innerHTML = homeLiveHtml\(\);/);
+  assert.match(read("js/hq-edits.js"), /var hm = \$\("fmHomeBody"\); if \(hm\) replaceHere\(hm, homeLiveHtml\(\)\);/);
   /* numbers kept by hand, with views per song */
   assert.match(more, /<h2 class="t-lbl">Numbers kept by hand<\/h2><div id="fmFarmNums"><p class="fmbig">6 accounts · 1 post recorded · 1,200 views<\/p>/);
   assert.match(more, /Views per song<\/summary><ul class="edrows"><li><span>A Made Up Song<\/span><b>1,200 views<\/b>/);
@@ -221,6 +221,13 @@ test("the Library card ticks accounts: one per app, TikTok first; a second TikTo
   assert.match(H.postActs(it), /Laura posts it on YouTube \(@made_up_shorts\) after them\./);
   st.tick = { "edit-a": [] };
   assert.match(H.postActs(it), /data-label="Tick an account" disabled>Tick an account</);
+  assert.doesNotMatch(H.postActs(it), /Laura posts it on YouTube/);
+  st.posts.pages[0].macShorts="public";
+  st.tick={"edit-a":["instagram:made_up_fans"]};
+  assert.match(H.postActs(it),/Instagram alone\. Select TikTok for the Mac/);
+  st.tick={"edit-a":["tiktok:made_up_edits"]};
+  assert.match(H.postActs(it),/The Mac posts it on YouTube .*after TikTok/);
+  delete st.posts.pages[0].macShorts;
   /* from an account's Post button: its accounts are the ones ticked */
   st.tick = {}; st.postFor = "pgmadeup0001";
   assert.deepEqual([...H.tickedFor(it, list)], ["tiktok:made_up_edits", "instagram:made_up_fans"]);
@@ -248,7 +255,7 @@ test("Upload a video: the form in Ready, what it refuses, and the upload itself 
   assert.match(form, /What is it\? <small class="dmeta">required<\/small><select data-up="kind" required aria-required="true"><option value="">Choose a category<\/option><option value="movie">Movie edits<\/option><option value="anime">Anime Edits<\/option><option value="stock" selected>Female power \(English\)<\/option><option value="stock-hers">Female power \(English\) · her photos &amp; videos<\/option><option value="lines">Female power \(Brazil\)<\/option>/);
   assert.match(form, /data-up="title" maxlength="80" value="A made-up &lt;clip&gt;"/);
   assert.match(form, /<option value="">No song<\/option><option value="touchme" selected>Touch Me<\/option>/);
-  assert.match(form, /It goes straight to Ready: nobody reviews it\./);
+  assert.match(form, /Your upload goes straight to Ready\. You decide when to schedule it\./);
   assert.equal(await H.sendUpload(), false);
   assert.equal(st.up.err, "Choose the video first.");
   st.upFile = { name: "notes.pdf", type: "application/pdf", size: 10 };

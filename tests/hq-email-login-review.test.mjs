@@ -217,6 +217,8 @@ test("the page: answers inside their box and scrolled into view, light sheets, t
   /* a device that was on the shared password is told why it was signed out */
   assert.match(js, /noteWay\(email \? "email" : "shared"\)/);
   assert.match(js, /L\.switchedNote\(\)/);
+  assert.match(js, /if \(way !== "shared"\) return "";/, "fresh devices do not see a spurious switch warning");
+  assert.doesNotMatch(page.match(/<p class="lhint" id="emHint">.*?<\/p>/)[0],/shared|old HQ|Luke/);
   await import("../js/hq-lib.js");
-  assert.equal(globalThis.HQLib.switchedNote(), "Luke switched HQ to email logins. Sign in with your email: the old HQ password the first time, then make your own.");
+  assert.equal(globalThis.HQLib.switchedNote(), "HQ now requires an email address. Use the one linked to your account.");
 });

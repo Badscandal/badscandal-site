@@ -211,7 +211,7 @@ test("the card: failed and unconfirmed read differently, and every line opens th
      so with nothing unconfirmed, late or unmatched the card is not drawn at all (it was a card of three chips) */
   assert.equal(acc, '<div data-su-now="accounts"></div>');
   assert.doesNotMatch(acc, /Farm reporting|Studio Mac/);
-  assert.match(p.E.homeLiveHtml(), /data-su-now="accounts"/);
+  assert.doesNotMatch(p.E.homeLiveHtml(), /data-su-now="accounts"/);
   /* a silent farm */
   p.st.farm = farm({ online: false, lastSync: NOW - 3 * H1, schedule: [row("c", IG, -2)] });
   const quiet = p.S.nowHtml("home");
@@ -289,34 +289,35 @@ const POSTS = { items: [{ id: "songa__movie-dialogue__r1", group: "movie" }, { i
   banks: [{ id: "movie", name: "Movie edits", threshold: 5 }, { id: "stock", name: "Female power (English)", threshold: 0 }, { id: "unsorted", name: "Unsorted" }], taken: [] };
 const SETUP = { pages: [{ id: "pg1", name: "Movie edits", styles: ["movie"] }, { id: "pg2", name: "Not set", notSet: true, styles: ["stock"] }] };
 
-test("Make next on Create: the number is a default on the form, missing data is said, nothing is disabled or sent", () => {
-  const p = page();
-  p.st.sub = "make";
-  assert.match(p.S.makeNextHtml(), /Reading the Library and the accounts…/);
+test("Make has one activity menu above the form and keeps stock information in the chooser", () => {
+  const p = page(); p.st.sub = "make";
+  assert.equal(p.S.coverModel(),null);
   p.st.posts = plain(POSTS); p.st.setup = plain(SETUP);
-  let html = p.S.makeNextHtml();
-  assert.match(html, /The farm has not answered, so posting pace is unknown\. Review history is not loaded\./);
-  assert.match(html, /<li class="t-warn"><div><b>Movie edits<\/b><small>Posting pace is not known yet\. Under your low-stock line of 5\.<\/small><small class="su-hist">Review: no decisions yet<\/small><\/div><button type="button" class="copybtn" data-sumake="movie" data-sun="3">Make 3 ›<\/button>/);
   p.st.farm = farm({ accounts: ACCS });
   p.st.scores = { total: 9, styles: [{ key: "movie-dialogue", approved: 7, rejected: 2 }] };
-  assert.deepEqual(plain(p.S.takers()), [{ id: "pg1", styles: ["movie"], perDay: 2 }], "the niche's posting phone account sets the pace; a signed-out one and a niche not set do not");
-  html = p.S.makeNextHtml();
-  assert.match(html, /<li class="t-bad"><div><b>Movie edits<\/b><small>2 ready covers 1 day at 2 a day\.<\/small><small class="su-hist">78% approved in review · 9 decisions<\/small><\/div><button type="button" class="edok" data-sumake="movie" data-sun="12">Make 12 ›<\/button>/);
-  /* 15 Dec 2026 (clarity round 2): what needs making is listed with its button; covered and unused categories fold
-     under it, so the chooser is on a phone's first screen. Above the card two buttons lead to Jobs and Film downloads. */
-  assert.match(html, /<details class="fold su-mkrest"><summary>1 more · covered or not used<\/summary><ul class="su-mk"><li class="t-idle"><div><b>Female power \(English\)<\/b><small>No account posts this category, so nothing is waiting for it\.<\/small>[\s\S]*?<span class="su-state">Not used<\/span>/);
-  assert.ok(html.indexOf("Make 12") < html.indexOf("su-mkrest"), "the one with a button comes first, outside the fold");
-  assert.doesNotMatch(html, /Unsorted|disabled/);
-  assert.match(html, /Stock against 7 days of posting\. Change the number on the form\./); /* 15 Dec 2026 (clarity round 4): shorter */
-  assert.match(p.S.mainHtml(), /^<div id="suMakeNext"><nav class="su-jump" aria-label="On this page"><button type="button" data-mkjump="edJobs">Jobs<\/button><button type="button" data-mkjump="fmDl">Film downloads<\/button><\/nav><section class="wscard su-make" aria-label="Make next">/);
+  assert.deepEqual(plain(p.S.takers()), [{ id: "pg1", styles: ["movie"], perDay: 2 }]);
+  const stock=p.S.coverModel().find(x=>x.id==="movie");
+  assert.equal(stock.cover,1); assert.equal(stock.perDay,2);
+  assert.equal(stock.approval.rate,78);
+  const html=p.S.mainHtml();
+  assert.match(html,/^<div id="mkTools"><nav class="su-jump"/);
+  assert.doesNotMatch(html,/suMakeNext|Make next|data-sumake/);
+  for(const id of ["edJobs","fmDl"]){
+    assert.equal(html.split('id="'+id+'"').length,2);
+    assert.ok(html.indexOf('id="'+id+'"')<html.indexOf('id="fmMakeForm"'));
+    assert.ok(html.includes('aria-controls="'+id+'" aria-expanded="false"'));
+  }
   p.st.overview = { jobs: [{ state: "rendering" }, { state: "queued" }, { state: "failed" }, { state: "done" }] };
-  assert.match(p.S.makeJumpHtml(), /data-mkjump="edJobs">Jobs · 2 going · 1 failed</);
-  p.st.overview = null;
-  p.click({ "data-sumake": "movie", "data-sun": "12" });
-  assert.equal(p.st.mk.group, "movie"); assert.equal(p.st.mk.n, 12); assert.equal(p.st.sub, "make");
-  assert.equal(p.calls.length, 0, "opening Create asks for nothing to be made");
-  p.st.posts = { error: "x" };
-  assert.match(p.S.makeNextHtml(), /could not be read, so cover is unknown/);
+  assert.match(p.S.makeJumpHtml(), /id="edJobsCount">2 going · 1 failed</);
+  p.click({"data-mkjump":"edJobs"});
+  assert.match(p.S.makeJumpHtml(), /aria-controls="edJobs" aria-expanded="true"/);
+  p.st.finOpen=true;
+  p.click({"data-mkjump":"fmDl"});
+  assert.equal(p.st.finOpen,false);
+  p.st.dlFinOpen=true;p.click({"data-mkjump":"edJobs"});
+  assert.equal(p.st.dlFinOpen,false);
+  assert.equal(p.calls.length,0);
+  p.st.posts={error:"x"};assert.equal(p.S.coverModel(),null);
 });
 
 test("Insights: What performed sits under the numbers, switches age, and says what it cannot know", () => {
@@ -456,12 +457,13 @@ test("the suite's styles: after the calendar block, scoped, phone layout, 44px t
   const block = CSS.slice(from, next > 0 ? next : undefined).trim();
   const rules = block.replace(/@media[^{]*\{((?:[^{}]*\{[^}]*\})*)\s*\}/g, "$1").split("}").map((r) => r.trim()).filter(Boolean);
   assert.ok(rules.length > 60);
-  for (const r of rules) assert.match(r, /^(\.su-|#suMakeNext|\.op-box \.op-why|\.cs-calendar (button\.fmmday(\.su-gap|\[aria-pressed=true\])|\.su-)|\.cal-sheet \.cal-batch|:is\(\.su-)/, r);
+  for (const r of rules) assert.match(r, /^(\.su-|#mkTools \.su-|\.op-box \.op-why|\.cs-calendar (button\.fmmday(\.su-gap|\[aria-pressed=true\])|\.su-)|\.cal-sheet \.cal-batch|:is\(\.su-)/, r);
   assert.doesNotMatch(block, /url\(|@import|!important/);
   assert.match(block, /@media \(max-width:420px\)/);
   for (const m of block.matchAll(/font-size:(\d+)px/g)) assert.ok(Number(m[1]) >= 13, "no text under 13px: " + m[0]);
   assert.match(block, /\.su-row\{[^}]*min-height:48px/);
-  assert.match(block, /\.su-mk button\{[^}]*min-height:44px/);
+  assert.match(CSS, /#mkTools \.su-jump button\{[^}]*min-height:44px/);
+  assert.match(CSS, /#mkTools \.su-jump button:focus-visible\{outline:2px solid/);
   assert.match(block, /\.cs-calendar \.su-sugg button\{[^}]*min-height:44px/);
   assert.match(block, /\.cal-sheet \.cal-batch \.fm-text\{[^}]*min-height:44px/);
   assert.match(block, /:focus-visible\{outline:2px solid/);

@@ -1,3 +1,4 @@
+import {requestCut,editor,DIRECT,statusOf,reviewed} from "./direct-fixture.mjs";
 /* HQ Edits: the Mac mini worker (Plan 1 "Doorbell", 2 Dec 2026). The contract both sides code to is
    mac-worker/CONTRACT.md on Luke's Mac (not in this repo). What it pins on the site:
    - POST /api/edits/poll (worker key): heartbeat + claim the oldest waiting job stamped for the Mac, one
@@ -64,6 +65,10 @@ async function call(path, { method = "GET", body, cookie = true, headers = {}, e
   const h = { ...headers };
   if (cookie) h.cookie = "__Host-bs_admin=" + (await makeSession(ADMIN, now));
   if (cookie && method === "POST" && !h.origin) h.origin = ORIGIN;
+  if (method === "POST" && path === "/api/edits/jobs") body=requestCut(body);
+  if (method === "POST" && path === "/api/edits/poll") body={...editor,...body};
+  if (method === "POST" && path === "/api/edits/status") body=statusOf(body);
+  if (method==="GET" && path.startsWith("/api/edits/status?job=")) path+="&worker=mac-mini&route="+DIRECT;
   const req = new Request(ORIGIN + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
   const res = await handleEdits(req, { env: env || envOf(), prod: false, store: () => store, auth: () => LOGINS, drive: drv || fakeDrive(), now: () => now, fetch: fetchImpl || throwing, after, stats: () => memoryDesk() });
   const text = await res.text();
@@ -108,16 +113,16 @@ test("poll and decisions: 404 with no worker key on Netlify, 401 with a wrong or
 });
 
 /* ---------- mac mode ---------- */
-test("mac mode: Make never calls Cloud Run, stamps the job for the Mac and queues it; the estimate is Mac mini minutes", async () => {
+test("mac mode: Make never calls Cloud Run, stamps the job for the Mac and queues it; direct work does not promise a fixed render time", async () => {
   const store = memoryDesk();
   const gcp = { EDITS_WORKER_MODE: "mac", EDITS_GCP_PROJECT: "made-up-project", EDITS_REGION: "europe-west1", EDITS_JOB_NAME: "edits-worker" };
   const r = await make(store, { env: envOf(gcp), body: { n: 10 } });
   assert.equal(r.s, 200, r.text);
   assert.equal(r.j.job.state, "waiting");
   assert.equal(r.j.job.for, "mac");
-  assert.equal(r.j.job.words, "Waiting for the Mac mini");
-  assert.equal(r.j.job.minutes, 150);
-  assert.equal(r.j.job.model, "opus5");
+  assert.equal(r.j.job.words, "Waiting for Codex and After Effects");
+  assert.equal(r.j.job.minutes, null);
+  assert.equal(r.j.job.model, "codex");
   assert.deepEqual(await store.get("worker/queue.json", { type: "json" }), { waiting: [r.j.job.id], held: [], owners: {} });
   assert.equal(E.macMinutes(1), 30);
   assert.equal(E.macMinutes(2), 30);
@@ -126,19 +131,17 @@ test("mac mode: Make never calls Cloud Run, stamps the job for the Mac and queue
   assert.equal(ov.j.mode, "mac");
   assert.equal(ov.j.cloud, false, "in mac mode the cloud is not offered");
   assert.equal(ov.j.worker, null, "no light until the first poll");
-  assert.deepEqual(ov.j.models.map((m) => [m.key, m.label]), [["opus5", "Opus 5"], ["fable5", "Fable 5"], ["half", "Half and half"]]);
+  assert.deepEqual(ov.j.models.map((m) => [m.key, m.label]), [["codex","Codex"]]);
 });
 
-test("without EDITS_WORKER_MODE the site behaves as today: the cloud starts, no queue, no Mac words", async () => {
-  const store = memoryDesk();
-  const r = await make(store, { env: envOf() });
-  assert.equal(r.j.job.state, "waiting");
-  assert.equal(r.j.job.words, "Waiting for the cloud worker");
-  assert.equal(r.j.job.for, undefined);
-  assert.equal(r.j.job.minutes, E.estimateMinutes(2, 31, ["movie-dialogue"]));
-  assert.equal(await store.get("worker/queue.json"), null);
-  const other = await make(store, { env: envOf({ EDITS_WORKER_MODE: "cloud" }) });
-  assert.equal(other.j.job.for, undefined, "any other value is today's behaviour");
+test("without EDITS_WORKER_MODE or with cloud configured, a new Make is refused",async()=>{
+  const store=memoryDesk();
+  for (const env of [envOf(),envOf({EDITS_WORKER_MODE:"cloud"})]) {
+    const r=await make(store,{env});
+    assert.equal(r.s,409);
+    assert.match(r.j.error,/Mac mini/);
+  }
+  assert.equal(await store.get("worker/queue.json"),null);
   const ov = await call("/api/edits/overview", { store });
   assert.equal(ov.j.mode, "cloud");
   /* a cloud job is never claimed by the Mac */
@@ -149,7 +152,7 @@ test("without EDITS_WORKER_MODE the site behaves as today: the cloud starts, no 
 });
 
 /* ---------- the model ---------- */
-test("Made by: Opus 5 by default, Fable 5 or Half and half, anything else is one plain sentence", async () => {
+test("The old record parser still recognises historical models. Current requests use Codex", async () => {
   const v = (o) => E.validateJob({ song: "touchme", styles: ["movie-dialogue"], n: 2, ...o }, ["touchme"]).job.model;
   for (const none of [undefined, null, ""]) assert.equal(v({ model: none }), "opus5");
   assert.equal(v({ model: "fable5" }), "fable5");
@@ -158,12 +161,9 @@ test("Made by: Opus 5 by default, Fable 5 or Half and half, anything else is one
     assert.throws(() => v({ model: bad }), (e) => e instanceof E.EditsError && e.message === "Made by: Opus 5, Fable 5 or Half and half.");
   }
   const store = memoryDesk();
-  const bad = await make(store, { body: { model: "gpt" } });
-  assert.equal(bad.s, 400);
-  assert.deepEqual(bad.j, { error: "Made by: Opus 5, Fable 5 or Half and half." });
-  const ok = await make(store, { body: { model: "fable5" } });
-  assert.equal((await job(store, ok.j.job.id)).model, "fable5", "the job keeps its model");
-  assert.match(ok.j.job.line, /Fable 5/, "the jobs card names the model");
+  const fresh=await make(store);
+  assert.equal((await job(store,fresh.j.job.id)).model,"codex");
+  assert.match(fresh.j.job.line,/Codex/);
 });
 
 /* ---------- the poll and the claim ---------- */
@@ -342,10 +342,10 @@ test("status: claimed only by the poll, the first rendering report moves it on, 
   const store = memoryDesk();
   const a = await make(store);
   const ignored = await status(store, { job: a.j.job.id, state: "claimed" });
-  assert.equal(ignored.s, 200);
+  assert.equal(ignored.s,409,"no status before claim");
   assert.equal((await job(store, a.j.job.id)).state, "waiting", "the worker can't say claimed");
   await poll(store);
-  const r = await status(store, { job: a.j.job.id, state: "rendering", done: 1, note: "planning edit 2" }, { now: NOW + 60000 });
+  const r = await status(store, { job: a.j.job.id, state: "rendering", done: 1, edits: reviewed(a.j.job.id,"touchme","movie-dialogue"), note: "planning edit 2" }, { now: NOW + 60000 });
   assert.equal(r.s, 200, r.text);
   const kept = await job(store, a.j.job.id);
   assert.equal(kept.state, "rendering");
@@ -356,11 +356,12 @@ test("status: claimed only by the poll, the first rendering report moves it on, 
   assert.equal((await job(store, a.j.job.id)).beatAt, new Date(NOW + 120000).toISOString());
 });
 
-test("a finished job can't be reopened: 409 before anything is saved; late edits alone are still added; it leaves held", async () => {
+test("a finished job can't be reopened: 409 before anything is saved; old-format late receipts are refused on a direct job; it leaves held", async () => {
   const store = memoryDesk();
   const a = await make(store);
   await poll(store);
-  const done = await status(store, { job: a.j.job.id, state: "done", done: 2 });
+  const receipts=reviewed(a.j.job.id,"touchme","movie-dialogue",2);
+  const done=await status(store,{job:a.j.job.id,state:"done",done:2,edits:receipts});
   assert.equal(done.j.job.words, "Done: 2 edits");
   assert.deepEqual((await store.get("worker/queue.json", { type: "json" })).held, [], "a finished job leaves held");
   for (const body of [{ state: "rendering" }, { done: 1 }, { error: "oops" }, { state: "failed", edits: [{ name: NAME, file: F.main, recipe: RECIPE }] }]) {
@@ -371,8 +372,8 @@ test("a finished job can't be reopened: 409 before anything is saved; late edits
   assert.equal(await store.get("edit/" + NAME + ".json"), null, "nothing was saved with the refused report");
   assert.equal((await job(store, a.j.job.id)).state, "done");
   const late = await status(store, { job: a.j.job.id, edits: [{ name: NAME, file: F.main, preview: F.prev, recipe: RECIPE }] });
-  assert.equal(late.s, 200, late.text);
-  assert.deepEqual((await job(store, a.j.job.id)).edits, [NAME]);
+  assert.equal(late.s,409,"unrelated late edits cannot be attached to a direct job");
+  assert.deepEqual((await job(store,a.j.job.id)).edits,receipts.map(e=>e.name));
   /* its own job is no longer handed back */
   assert.equal((await poll(store, { free: false })).j.job, null);
 });
@@ -565,19 +566,17 @@ test("decisions: behind the worker key, newest first, with name, model, referenc
 });
 
 /* ---------- the page ---------- */
-test("HQ page: Made by (Opus 5 ticked), the Mac mini light, Claude's login warning, Mac minutes, jobs re-read after Make, new edits to load, By model / reference / film", () => {
+test("HQ page: Direct with Codex, the Mac mini light, Female Power minutes, jobs re-read after Make, new edits to load, By model / reference / film", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const make = js.slice(js.indexOf("function makeHtml"), js.indexOf("\n  function ", js.indexOf("function makeHtml") + 10));
-  assert.match(make, /Made by/);
-  /* 3 Dec 2026 (Make overhaul): Made by is a segmented control of real radios; the body takes the model picked */
-  assert.match(make, /seg\("model"/);
-  /* 7 Dec 2026 (Make rework): intended, every group's body carries model: m.model */
-  assert.match(js, /model: m\.model/);
-  assert.match(js, /model = keyIn\(ov\.models, mk\.model\) \? mk\.model : "opus5"/); /* 7 Dec 2026: part of a longer var line now */
+  assert.match(make,/Direct with Codex/);
+  assert.doesNotMatch(make,/seg\("model"|Opus|Fable/);
+  assert.match(js,/model: m\.model/);
+  assert.match(js,/m\.model="codex"/);
   assert.match(js, /Mac mini online · idle/);
   assert.match(js, /Mac mini offline since /);
   assert.match(js, /The job waits until it is back\./);
-  assert.match(js, /Claude's login on the Mac mini runs out in /);
+  assert.doesNotMatch(js, /Claude's login on the Mac mini runs out in /);
   assert.match(js, /minutes on the Mac mini/);
   assert.match(js, /Math\.max\(30, n \* 15\)/);
   assert.match(js, /new edits · tap to load|new edit · tap to load/);
@@ -646,7 +645,7 @@ test("cancel: an unknown or bad job is 404; a done or failed job is 409 code fin
     assert.deepEqual(r.j, { error: "Unknown job." });
   }
   const id = await claimed(store);
-  await status(store, { job: id, state: "done", done: 2 });
+  await status(store,{job:id,state:"done",done:2,edits:reviewed(id,"touchme","movie-dialogue",2)});
   const doneJob = JSON.stringify(await job(store, id));
   const r = await cancel(store, id);
   assert.equal(r.s, 409, r.text);
@@ -774,7 +773,7 @@ test("status on a cancelled job: state, done, error or note -> 409 code cancelle
   }
   assert.equal(await store.get("edit/" + NAME + ".json"), null, "edits in a refused body are not saved");
   assert.equal(JSON.stringify(await job(store, id)), before);
-  const late = await status(store, { job: id, edits: [{ name: NAME, file: F.main, preview: F.prev, recipe: RECIPE }] });
+  const late = await status(store, { job:id,edits:[{name:NAME,file:F.main,preview:F.prev,recipe:{...RECIPE,job:id,model:"codex",variant:"ae-codex-direct",frame:"tall"}}] });
   assert.equal(late.s, 200, late.text);
   assert.ok(await store.get("edit/" + NAME + ".json"));
   const kept = await job(store, id);
@@ -833,7 +832,7 @@ test("the Mac's ack {job, stopped:true}: stopping false, stoppedAt, leaves held,
   const store = memoryDesk();
   const id = await claimed(store, { rendering: true });
   const next = await make(store, { now: NOW + 1000 });
-  await status(store, { job: id, edits: [{ name: NAME, file: F.main, preview: F.prev, recipe: RECIPE }] });
+  await status(store, { job:id,edits:[{name:NAME,file:F.main,preview:F.prev,recipe:{...RECIPE,job:id,model:"codex",variant:"ae-codex-direct",frame:"tall"}}] });
   await cancel(store, id);
   const ack = await status(store, { job: id, stopped: true }, { now: NOW + 9000 });
   assert.equal(ack.s, 200, ack.text);
@@ -856,7 +855,7 @@ test("the Mac's ack {job, stopped:true}: stopping false, stoppedAt, leaves held,
   const s2 = memoryDesk();
   const id2 = await claimed(s2, { rendering: true });
   await cancel(s2, id2);
-  const withEdits = await status(s2, { job: id2, stopped: true, edits: [{ name: NAME, file: F.main, preview: F.prev, recipe: RECIPE }] });
+  const withEdits = await status(s2, { job: id2, stopped: true, edits: [{ name: NAME, file: F.main, preview: F.prev, recipe:{...RECIPE,job:id2,model:"codex",variant:"ae-codex-direct",frame:"tall"} }] });
   assert.equal(withEdits.s, 200, withEdits.text);
   assert.deepEqual((await job(s2, id2)).edits, [NAME]);
   assert.equal((await job(s2, id2)).stopping, false);
@@ -950,7 +949,7 @@ test("a queued cloud job can be cancelled; a late cloud status is 409 cancelled;
   assert.equal(late.s, 409);
   assert.equal(late.j.code, "cancelled");
   /* a waiting cloud job, no mac mode: no queue file appears */
-  const c = await make(store, { env: envOf() });
+  const c={j:{job:await E.createJob(store,{song:"touchme",styles:["movie-dialogue"],n:1},NOW+1,null)}};
   const rc = await cancel(store, c.j.job.id, { env: envOf() });
   assert.equal(rc.s, 200, rc.text);
   assert.equal(rc.j.job.state, "cancelled");
@@ -958,7 +957,7 @@ test("a queued cloud job can be cancelled; a late cloud status is 409 cancelled;
   /* a finished job leaves the 409 for the status call unchanged */
   const s2 = memoryDesk();
   const d = await claimed(s2);
-  await status(s2, { job: d, state: "done", done: 2 });
+  await status(s2,{job:d,state:"done",done:2,edits:reviewed(d,"touchme","movie-dialogue",2)});
   assert.deepEqual((await status(s2, { job: d, state: "rendering" })).j, { error: "That job is finished and can't be reopened." });
 });
 
@@ -1022,18 +1021,15 @@ test("decisions keep their row shape: typed reject (reason note), old preset row
   for (const k of ["name", "id", "choice", "reason", "note", "model", "ref", "job", "song", "style", "film", "scene", "tone", "at", "final"]) assert.ok(k in mine && k in old, k);
 });
 
-test("Codex opt-in needs a live capable Mac and a single supported look. An older worker cannot claim it", async () => {
+test("A request waits offline and only a direct-capable Mac can claim and recover it", async () => {
   const store=memoryDesk();
   const body={song:"touchme",mood:"sensual",genre:"romance",editStyle:"flow",n:1,model:"codex"};
   const push=(d={},now=NOW)=>call("/api/edits/jobs",{store,method:"POST",body:{...body,...d},env:MAC,now});
-  assert.match((await push()).j.error,/offline/);
-  await poll(store,{free:false,codex:true,styles:["flow","lyric","dialogue"]});
+  await poll(store,{free:false,codex:true,styles:["flow","lyric","dialogue"],direct:0});
   assert.equal((await call("/api/edits/overview",{store,env:MAC})).j.models.at(-1).key,"codex");
-  assert.match((await push({editStyle:"dialogue"})).j.error,/Flow/);
-  assert.match((await push({look:"mix"})).j.error,/Flow/);
-  assert.match((await push({},NOW+E.OFFLINE_MS+1)).j.error,/offline/);
-  const made=await push();
+  const made=await push({},NOW+E.OFFLINE_MS+1);
   assert.equal(made.j.job?.model,"codex",made.j.error);
+  assert.equal((await poll(store,{direct:0})).j.job,null);
   assert.equal((await poll(store,{codex:false})).j.job,null);
   const got=(await poll(store,{codex:true})).j;
   assert.equal(got.job.id,made.j.job.id);

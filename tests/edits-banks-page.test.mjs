@@ -40,6 +40,7 @@ function page({ ls = {}, sample = false, answer, els } = {}) {
   const ctx = { window: win, document: doc, localStorage: { getItem: (k) => mem[k] ?? null, setItem: (k, x) => { mem[k] = String(x); } }, fetch: fetchStub,
     setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, Date, JSON, Math, String, Number, Object, Array, Promise, parseInt, isNaN };
   win.document = doc; win.fetch = fetchStub;
+  ctx.crypto=globalThis.crypto;
   vm.createContext(ctx);
   vm.runInContext(JS, ctx);
   return { P: win.HQEdits, mem, posts, fetched, win };
@@ -124,8 +125,8 @@ test("Make: 'What are you making?' first (three group cards with N ready and low
   const bg = P.makeModel(ov, { group: "stock" });
   assert.deepEqual([bg.song, bg.missing, bg.lang], ["loveyou", "", "en"]);
   const body = clone(P.makeBody(ov, { group: "stock", n: 3 }));
-  assert.deepEqual(body, { editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, lang: "en", model: "opus5", captions: [] });
-  assert.doesNotThrow(() => E.validateJob(body, ["loveyou", "touchme", "medaseubody"], { workerStyles: ["dialogue", "badgirl"] }));
+  assert.deepEqual(body, { editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, lang: "en", model: "codex", captions: [] });
+  assert.doesNotThrow(() => E.validateJob(body, ["loveyou", "touchme", "medaseubody"], { codex:true, forDirect:true, workerStyles: ["dialogue", "badgirl"] }));
   assert.match(P.makeHtml(ov, { group: "stock" }), /Love You · black and white stock · English\. Nothing else to choose\./);
 });
 
@@ -600,12 +601,13 @@ test("Jobs: Make again on a failed job posts Make's own call with the job's own 
   assert.doesNotMatch(html, /data-ejagain="jfail2"/, "from before edit styles");
   assert.doesNotMatch(html, /data-ejagain="j(done|run|claim|gone)"/);
   assert.equal(await P.makeAgain("jfail"), true);
-  assert.deepEqual(posts[0], { url: "/api/edits/jobs", body: { editStyle: "dialogue", styles: ["movie-dialogue"], n: 4, lang: "en", model: "opus5", song: "s1", vibe: "heartbreak", couple: true } });
+  assert.match(posts[0].body.request,/^[a-f0-9]{32}$/);
+  assert.deepEqual(posts[0], { url: "/api/edits/jobs", body: { editStyle: "dialogue", styles: ["movie-dialogue"], n: 4, lang: "en", model:"codex",request:posts[0].body.request,makerPolicy:"codex-direct-1",direction:{reference:"library",film:"",note:""}, song: "s1", vibe: "heartbreak", couple: true } });
   assert.equal(P.state().overview.jobs[0].id, "jnew", "the new job is listed");
   assert.equal(await P.makeAgain("jfail2"), false);
   assert.equal(posts.length, 1, "nothing asked for an old job");
   assert.deepEqual(clone(P.againBody({ editStyle: "badgirl", styles: ["stock-badgirl"], n: 2, song: "loveyou", mood: "sexy", genre: "femalepower", captions: ["a made-up line", ""] })),
-    { editStyle: "badgirl", styles: ["stock-badgirl"], n: 2, lang: "", model: "", song: "loveyou", mood: "sexy", genre: "femalepower", captions: ["a made-up line", ""] });
+    { editStyle: "badgirl", styles: ["stock-badgirl"], n: 2, lang: "", model: "codex", song: "loveyou", mood: "sexy", genre: "femalepower", captions: ["a made-up line", ""] });
   const s = page({ sample: true });
   s.P.jobsHtml(JOBS_OV());
   assert.equal(await s.P.makeAgain("jfail"), false);

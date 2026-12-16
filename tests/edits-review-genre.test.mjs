@@ -154,3 +154,24 @@ test("Review: the choice survives a reload; approving the genre's last card goes
   s.P.state().review = []; s.P.reviewList();
   assert.equal(s.mem.bs_hq_review_genre, "drama");
 });
+
+test("Approve all never fills gaps with cards behind Show more, including during Undo and revisions",()=>{
+  const {P}=page(), s=P.state();
+  s.shown=12;
+  s.review=Array.from({length:13},(_,i)=>({...item("example"+i,{style:"movie-lyric"},"romance"),group:i===2?"anime":"movie"}));
+  s.decided={example1:{choice:"reject",undoUntil:Date.now()+60000}};
+  s.needsChannel=[{group:"anime",label:"Anime",text:"Channel pending"}];
+  s.review[3].changesRequested=true;
+  s.drafts={"change:example4":"Hold on her hand."};
+  s.changes={example5:{busy:true}};
+  s.why="example6";
+  const list=P.reviewList();
+  assert.ok(list.includes('id="ed-example11"'));
+  assert.ok(!list.includes('id="ed-example12"'));
+  const scheduled=Array.from(P.onScreen(),it=>it.id);
+  assert.deepEqual(scheduled,["example0","example7","example8","example9","example10","example11"]);
+  assert.match(list,/Approve all 6 on screen/);
+  assert.match(P.allHtml(),/Approve all 6 on screen/);
+  s.shown=24;
+  assert.ok(P.onScreen().some(it=>it.id==="example12"));
+});

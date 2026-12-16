@@ -182,7 +182,7 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
   const r1 = row();
   assert.match(r1, /Wait &lt;for&gt; it/, "escaped");
   assert.match(r1, /data-fmcapedit="s1"/); assert.match(r1, /data-fmcapnew="s1"/); assert.match(r1, /data-fmmove="s1"/); assert.match(r1, /data-fmcancel="s1"/);
-  assert.match(row({ status: "needs_caption", caption: "" }), /Claude is writing the caption/);
+  assert.match(row({ status: "needs_caption", caption: "" }), /Preparing the caption/);
   const fz = row({ frozen: true });
   assert.doesNotMatch(fz, /data-fmcapedit/, "frozen 10 minutes before");
   assert.match(row({ status: "failed", note: "pop-up" }), /data-fmretry="s1"/);
