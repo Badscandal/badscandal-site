@@ -1,6 +1,14 @@
 # HQ status (update on every deploy)
 
-## 15 Dec 2026 · In flight · Approved references
+## 16 Dec 2026 · Direct editing, Library captions and the new HQ
+
+Content and Farm have a new light and dark layout. Make shows activity once and keeps completed lists closed by default. Calendar actions preserve the reading position. Accounts summarises issues, with technical details in Phones. Clear all and Restore leave the tasks in place.
+
+Make accepts a reference, a film preference and direction for Codex. Movies use upright 9:16. Anime keeps its selected rhythm. The owner can watch Sparks and Keepsake privately. Review supports a separate revision, and Ready has editable Claude caption drafts for personal uploads.
+
+Local checks passed on Node 22 and 24, including interrupted requests, cross-account isolation and duplicate receipts. Browser checks used desktop Chromium and mobile WebKit. Real signed-in playback, editing and phone observations need independent checks on the deployed versions.
+
+## 15 Dec 2026 · Approved references
 
 The owner’s Make screen has a read-only player for Sparks and Keepsake. Both originals support seeking and full-screen playback. Opening Make requests no video bytes. The sample, deploy previews and other logins have no access. Verify production streaming after approval.
 

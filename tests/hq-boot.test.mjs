@@ -11,7 +11,7 @@ const HQ_SCRIPTS = ["js/hq-lib.js", "js/hq-motion.js", "js/hq-numbers.js", "js/h
 
 function contentVersion() {
   const h = createHash("sha256");
-  for (const f of [...HQ_SCRIPTS, "css/hq-suite.css"].sort()) {
+  for (const f of [...HQ_SCRIPTS, "css/hq-suite.css", "css/hq-glass.css"].sort()) {
     h.update(f); h.update("\0"); h.update(readFileSync(new URL("../" + f, import.meta.url))); h.update("\0");
   }
   return h.digest("hex").slice(0, 12);
@@ -26,7 +26,7 @@ test("every HQ script url carries the same content hash, and the service worker 
   assert.match(sw, new RegExp('var V = "' + v + '"'));
   assert.match(sw, /var CACHE = "bs-hq-v22"/); /* v22 (13 Dec 2026): local editing and suite styles. v21 (28 Nov 2026): motion files in, js/crt.js out. v20 (26 Nov 2026): the scripts from the copy first (speed). v19, 25 Nov 2026: a new file, js/hq-edits.js (Social Farm › Edits). v18: Needs you cards. */
   assert.match(sw, /var FETCH_MS = 8000/);
-  for (const s of HQ_SCRIPTS) assert.match(sw, new RegExp('"\\/' + s.replace(/\./g, "\\.") + '\\?v=" \\+ V'));
+  for (const s of [...HQ_SCRIPTS, "css/hq-suite.css", "css/hq-glass.css"]) assert.match(sw, new RegExp('"\\/' + s.replace(/\./g, "\\.") + '\\?v=" \\+ V'));
   for (const tag of page.matchAll(/<link[^>]*rel="stylesheet"[^>]*>/g)) {
     const href = (tag[0].match(/href="([^"]+)"/) || [])[1] || "";
     if (/^https?:/.test(href)) continue;

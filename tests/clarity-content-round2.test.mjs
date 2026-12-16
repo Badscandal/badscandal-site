@@ -47,18 +47,19 @@ test("Accounts Home: Needs you comes first, then what is coming with the first o
   assert.match(html, /A post on @made_up \(Instagram\) failed/);
   assert.match(html, /<\/ol><p class="dmeta hmopen"><b>First open day<\/b> · @made_up Fri 18 Dec \(3 days covered\)<\/p><div class="edacts hmlinks"><button type="button" class="fm-text" data-farea="sched">Open the calendar ›<\/button>/);
   assert.doesNotMatch(html, /Next open posting day/, "it was a card of its own");
-  assert.match(html, /<div data-su-now="accounts"><\/div>/, "nothing unconfirmed: the status card is not drawn");
+  assert.doesNotMatch(html, /data-su-now="accounts"|Posts to check/);
+  assert.match(html, /data-needs-clear=/);
   assert.doesNotMatch(html, /Farm reporting|Now and next/);
   /* every action Home had is still there */
   for (const a of ['data-farea="post" data-fpost="ready">Schedule a video<', 'data-upopen="1">Upload a video<', 'data-farea="make">Make more<', 'data-farea="farm" data-acview="activity">All activity ›<', 'data-allaccounts data-farea="farm">All accounts and videos ›<'])
     assert.ok(html.includes(a), a);
-  /* a silent farm with a post past its time: now the card has something Needs you has no line for */
+  // A quiet farm keeps one actionable report in Needs you.
   st.farm = farm({ online: false, lastSync: NOW - 3 * H1, schedule: [row("c", IG, -2)], phones: [{ udid: "p1", name: "x", online: false }] });
   const quiet = E.homeLiveHtml();
-  assert.match(quiet, /<h2 class="t-lbl">Posts to check<\/h2><p class="su-head t-warn"><i><\/i><span>No farm report for 3 h: 1 booked post is unconfirmed, not failed<\/span>/);
-  assert.match(quiet, /data-sugo="phones"><i><\/i>0 of 1 phone online ›/);
-  assert.doesNotMatch(quiet, /Farm silent for|Studio Mac|data-sugo="post"/, "the farm light and Account checks above say who is reporting");
-  assert.ok(quiet.indexOf("Needs you") < quiet.indexOf("Posts to check"));
+  assert.match(quiet, /1 booking is awaiting a phone report/);
+  assert.match(quiet, /data-farea="phones"/);
+  assert.doesNotMatch(quiet, /Posts to check|data-su-now|Studio Mac/);
+  assert.ok(quiet.indexOf("Needs you") < quiet.indexOf("awaiting a phone report"));
   assert.equal((quiet.match(/Open the calendar ›/g) || []).length, 1, "one calendar link on the page");
 });
 
@@ -157,16 +158,42 @@ test("a Calendar row says which move keeps the video's accounts together", () =>
 test("Make: Jobs and Film downloads are one tap from the top, and the six Anime cuts are untouched", () => {
   const p = page();
   p.st.sub = "make";
-  assert.match(p.E.suite.makeNextSlot(), /^<nav class="su-jump" aria-label="On this page"><button type="button" data-mkjump="edJobs">Jobs<\/button><button type="button" data-mkjump="fmDl">Film downloads<\/button><\/nav>/);
+  assert.match(p.E.suite.makeJumpHtml(), /^<nav class="su-jump" aria-label="Make activity">/);
   p.st.dl2 = { items: [{ state: "downloading" }, { state: "done" }] };
-  assert.match(p.E.suite.makeJumpHtml(), /data-mkjump="fmDl">Film downloads · 1 going</);
-  /* the tap opens the fold, scrolls there and moves focus; an unknown target does nothing */
-  const seen = [], summary = { focus: () => seen.push("focus") }, fold = { open: false, querySelector: () => summary };
-  p.els.fmDl = { querySelector: (q) => (q === ":scope > details.fold" ? fold : null), scrollIntoView: () => seen.push("scroll") };
+  assert.match(p.E.suite.makeJumpHtml(), /aria-controls="fmDl" aria-expanded="false"><span>Film downloads<\/span><small id="fmDlCount">1 going</);
+  const seen = [];
+  p.els.mkPanels={hidden:true};
+  p.els.edJobs={hidden:true};
+  p.els.fmDl={hidden:true,scrollIntoView:()=>seen.push("scroll")};
   p.click({ "data-mkjump": "fmDl" });
-  assert.equal(fold.open, true); assert.deepEqual(seen, ["scroll", "focus"]);
+  assert.equal(p.els.mkPanels.hidden,false);
+  assert.equal(p.els.fmDl.hidden,false);
+  assert.equal(p.els.edJobs.hidden,true);
+  assert.deepEqual(seen,[]);
   p.click({ "data-mkjump": "nope" });
+  assert.equal(p.st.mkPanel,"fmDl");
+  p.click({ "data-mkjump": "fmDl" });
+  assert.equal(p.els.mkPanels.hidden,true);
   const base = JS.slice(JS.indexOf("var ANIME_CUTS"));
   assert.equal((base.slice(0, base.indexOf("];")).match(/\{ ?key: "/g) || []).length, 2);
   for (const k of ["reel", "rush", "lyric-reel", "lyric-rush"]) assert.match(JS, new RegExp('\\{ key: "' + k + '", label: '));
+});
+
+test("Account checks only give the all clear after a fresh phone and account report",()=>{
+  const {E,st}=page();
+  st.setup={pages:[]};
+  const phone={udid:"p1",online:true,accounts:[TT]};
+  const a=ACC(TT,{health:{status:"completed",at:NOW-60000},phone:"p1",heard:true});
+  const summary=(patch={},account=a)=>{
+    st.farm=farm({phones:[phone],accounts:[account],...patch});
+    return E.accountCheck();
+  };
+  assert.equal(summary().text,"All accounts OK");
+  for(const patch of [{online:false},{phones:[]},{lastSync:NOW+1000},{lastSync:NOW-180000},{phones:[{...phone,online:false}]}])
+    assert.equal(summary(patch).state,"waiting");
+  for(const patch of [{health:null},{heard:false},{health:{status:"completed",at:NOW+1}}])
+    assert.equal(summary({},{...a,...patch}).state,"waiting");
+  assert.equal(summary({},{...a,autoPaused:true}).text,"1 account needs attention");
+  st.farmAsOf=NOW-150000;
+  assert.equal(summary().state,"waiting");
 });

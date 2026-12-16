@@ -773,7 +773,7 @@ test("status on a cancelled job: state, done, error or note -> 409 code cancelle
   }
   assert.equal(await store.get("edit/" + NAME + ".json"), null, "edits in a refused body are not saved");
   assert.equal(JSON.stringify(await job(store, id)), before);
-  const late = await status(store, { job:id,edits:[{name:NAME,file:F.main,preview:F.prev,recipe:{...RECIPE,job:id,model:"codex",variant:"ae-codex-direct"}}] });
+  const late = await status(store, { job:id,edits:[{name:NAME,file:F.main,preview:F.prev,recipe:{...RECIPE,job:id,model:"codex",variant:"ae-codex-direct",frame:"tall"}}] });
   assert.equal(late.s, 200, late.text);
   assert.ok(await store.get("edit/" + NAME + ".json"));
   const kept = await job(store, id);
@@ -832,7 +832,7 @@ test("the Mac's ack {job, stopped:true}: stopping false, stoppedAt, leaves held,
   const store = memoryDesk();
   const id = await claimed(store, { rendering: true });
   const next = await make(store, { now: NOW + 1000 });
-  await status(store, { job:id,edits:[{name:NAME,file:F.main,preview:F.prev,recipe:{...RECIPE,job:id,model:"codex",variant:"ae-codex-direct"}}] });
+  await status(store, { job:id,edits:[{name:NAME,file:F.main,preview:F.prev,recipe:{...RECIPE,job:id,model:"codex",variant:"ae-codex-direct",frame:"tall"}}] });
   await cancel(store, id);
   const ack = await status(store, { job: id, stopped: true }, { now: NOW + 9000 });
   assert.equal(ack.s, 200, ack.text);
@@ -855,7 +855,7 @@ test("the Mac's ack {job, stopped:true}: stopping false, stoppedAt, leaves held,
   const s2 = memoryDesk();
   const id2 = await claimed(s2, { rendering: true });
   await cancel(s2, id2);
-  const withEdits = await status(s2, { job: id2, stopped: true, edits: [{ name: NAME, file: F.main, preview: F.prev, recipe:{...RECIPE,job:id2,model:"codex",variant:"ae-codex-direct"} }] });
+  const withEdits = await status(s2, { job: id2, stopped: true, edits: [{ name: NAME, file: F.main, preview: F.prev, recipe:{...RECIPE,job:id2,model:"codex",variant:"ae-codex-direct",frame:"tall"} }] });
   assert.equal(withEdits.s, 200, withEdits.text);
   assert.deepEqual((await job(s2, id2)).edits, [NAME]);
   assert.equal((await job(s2, id2)).stopping, false);

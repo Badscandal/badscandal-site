@@ -202,7 +202,7 @@ export async function plan(store,b,songs,opts) {
                        : !FEMALE.has(j.editStyle) || !["stock","lines"].includes(groupOfJob(j)))))
     fail("The edit type changed. Refresh HQ.",409);
   const direction=route===VERSION ? await link(store,b,jobs,opts.now,opts.owner) : null;
-  const bundle=jobs.map((j,i)=>({...j,route,request:b.request,...(direction?{direction}:{}),
+  const bundle=jobs.map((j,i)=>({...j,route,...(route===VERSION ? {frame:"tall"} : {}),request:b.request,...(direction?{direction}:{}),
     group:groupOfJob(j),by:opts.by, ...(opts.preset ? {presetId:opts.preset} : {})}));
   return reserve(store,b.request,bundle,opts.now);
 }
@@ -221,6 +221,22 @@ async function reserve(store, request, jobs, now) {
   return jobs.map((job,i)=>({job,key:order.ids[i],now:order.now+i}));
 }
 
+// Mark the original only after the new job is durable. A retry of the same
+// request can repair a lost response. No feedback text is exposed to viewers.
+export async function markRevision(store,job) {
+  const prior=job.direction?.previous;
+  if (!prior || job.route!==VERSION) return;
+  await mutate(store,"edit/"+prior.edit+".json",null,receipt=>{
+    if (receipt?.name!==prior.edit || receipt.job!==prior.job || !receipt.preview || !receipt.file ||
+        receipt.recipe?.variant!=="ae-codex-direct" || receipt.recipe.model!=="codex")
+      fail("Check the original in Review and the new cut in Jobs.",409);
+    if (receipt.revisionId===job.id || receipt.revisionAt>job.createdAt) return {skip:true};
+    receipt.revisionId=job.id;
+    receipt.revisionAt=job.createdAt;
+    return {};
+  });
+}
+
 // Feedback belongs to one exact review cut, not the most recently created thread on the Mac.
 export async function revision(store,b,now,by) {
   if (typeof b?.job!=="string" || typeof b.edit!=="string" || !jobRe.test(b?.job||"") || !requestRe.test(b?.request||"") || typeof b.request!=="string") fail("Choose a previous cut.");
@@ -231,12 +247,20 @@ export async function revision(store,b,now,by) {
     fail("That edit has no completed Codex session.",409);
   if (await read(store,"decision/"+b.edit+".json")) fail("This edit has already been decided. Start a new cut.",409);
   const proof=await read(store,"edit/"+b.edit+".json");
-  if (proof?.job!==prior.id || proof.recipe?.model!=="codex" || !proof.preview) fail("No matching review copy.",409);
+  if (proof?.job!==prior.id || proof.name!==b.edit || !proof.file || !proof.preview ||
+      proof.recipe?.model!=="codex" || proof.recipe.variant!=="ae-codex-direct" || proof.recipe.job!==prior.id ||
+      proof.recipe.id!==b.edit || proof.recipe.song!==prior.song || !prior.styles.includes(proof.recipe.style))
+    fail("No matching review copy.",409);
+  if (proof.revisionId) {
+    const requested=await store.get("jobs/"+proof.revisionId+".json",{type:"json",consistency:"strong"});
+    if (requested?.request!==b.request && !["failed","cancelled","done"].includes(requested?.state))
+      fail("A revision is already in Jobs. Check it before asking for another cut.",409);
+  }
   const fields=["song","styles","lang","seconds","tone","footage","mood","genre","editStyle","frame","treatment","couple","vibe","caption","group","model","route"];
   const assignment=Object.fromEntries(fields.filter(k=>Object.hasOwn(prior,k)).map(k=>[k,prior[k]]));
   const direction={reference:prior.direction.reference,film:prior.direction.film,note:prior.direction.note,
     previous:{job:prior.id,edit:b.edit},originalRequest:prior.direction.originalRequest || prior.request,feedback};
-  return reserve(store,b.request,[{...assignment,n:1,request:b.request,by,direction}],now);
+  return reserve(store,b.request,[{...assignment,frame:"tall",n:1,request:b.request,by,direction}],now);
 }
 // A direct retry is a new request with the original brief, never a fall back to the old planner.
 // The owner cannot accidentally remake successful members of a partially completed batch.
@@ -246,6 +270,6 @@ export async function retry(store,b,now,by) {
   if (old?.route!==VERSION || old.state!=="failed" || old.done || old.edits?.length || old.model!=="codex") fail("Check the original job before starting another.",409);
   const fields=["song","styles","n","lang","seconds","tone","footage","mood","genre","editStyle","frame","treatment","couple","vibe","caption","group","model","route"];
   const assignment=Object.fromEntries(fields.filter(k=>Object.hasOwn(old,k)).map(k=>[k,old[k]]));
-  return reserve(store,b.request,[{...assignment,by,request:b.request,direction:{...old.direction,
+  return reserve(store,b.request,[{...assignment,frame:"tall",by,request:b.request,direction:{...old.direction,
     retryOf:old.id,originalRequest:old.direction.originalRequest || old.request}}],now);
 }

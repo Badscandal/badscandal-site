@@ -319,7 +319,7 @@ test("page: the Herself Journal screen: Love You fixed, Photos or videos, Which 
   assert.match(html, /class="hjline" data-hjline="1" aria-hidden="true" style="top:12%">/);
   assert.match(html, /data-hjv="1" aria-label="Next picture">/);
   assert.equal((html.match(/name="hjfont"/g) || []).length, 8);
-  assert.match(html, /class="edchip hjfont hjf-suggest on">.*<b class="hjfname">Suggested<\/b><small>Claude picks from the photo and the Herself Journal posts<\/small>/);
+  assert.match(html, /class="edchip hjfont hjf-suggest on">.*<b class="hjfname">Suggested<\/b><small>Codex picks from the photo and the Herself Journal posts<\/small>/);
   for (const w of ["Female power", "Instagram Edits serif", "TikTok Classic", "Bold outline", "Heavy serif", "Typewriter", "Black band"]) assert.match(html, new RegExp('<b class="hjfname">' + w + "</b>"));
   assert.equal((html.match(/name="hjcolor"/g) || []).length, 6);
   assert.match(html, /Auto colour follows the suggested font\./);

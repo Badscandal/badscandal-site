@@ -1,6 +1,12 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 15 Dec 2026 · In flight · Approved references
+## 16 Dec 2026 · Direct editing, Library captions and the new HQ
+
+New Movie and Anime jobs require a compatible Codex editor with After Effects. Only Female Power uses the scripted maker. An older client needs a refresh to submit. Show worker availability, keep any earlier jobs and let the owner decide on any retry. Check reference playback from the signed-in Make screen. A request for changes should leave both versions available until a decision.
+
+For personal uploads, confirm the optional Claude draft appears in Ready, remains editable and preserves manual typing. A booking takes its own caption snapshot. Validate these actions with fixtures. A deployment never calls for a live test upload, approval or booking. On Farm, Clear all dismisses alerts for this login on this device. Restore brings them back. Profile evidence must never initiate publishing or prove public visibility.
+
+## 15 Dec 2026 · Approved references
 
 The owner can play Sparks and Keepsake from Content → Make or from Anime Edits. Each play uses the original widescreen file in Drive. The server verifies both its identity and its contents before sending a range. A missing or changed file stays unavailable. Playback is independent of generation, Review, Library and publishing.
 

@@ -263,7 +263,7 @@ test("a booking further out than the 14-day list keeps its own day in the old mo
 });
 
 test("the Library previews a chosen day and requires confirmation for an immediate post", () => {
-  assert.match(JS, /if \(ab\.day && calMay\(\)\) \{ state\.autoMsg = null; calAsk\(\{ op: "add", edit: eid, day: ab\.day, accounts: on0, coverSec: ab\.coverSec \}/);
+  assert.match(JS, /if \(ab\.day && calMay\(\)\) \{ state\.autoMsg = null; calAsk\(\{ op: "add", edit: eid, day: ab\.day, accounts: on0, coverSec: ab\.coverSec, captionVersion:ab\.captionVersion \}/);
   const action = JS.slice(JS.indexOf('if (t.hasAttribute("data-fmauto"))'), JS.indexOf('if (t.hasAttribute("data-fmphoto"))'));
   assert.ok(action.indexOf('if (ab.day && calMay())') > 0);
   assert.match(action, /if \(ab\.now\) \{\s*nowAsk\([\s\S]*?ab\.nowTargets = targets;[\s\S]*?sendCard\(eid, ab\);[\s\S]*?return;\s*\}/);

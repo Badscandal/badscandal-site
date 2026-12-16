@@ -48,6 +48,7 @@
   window.HQWorkspace = { focused: !!focused, current: function () { return current; }, mode: function () { return sel === "accounts" ? "accounts" : "content"; },
     select: function (name) { if (name !== sel) apply(name); }, need: function () { need(); }, redraw: function () { redraw(); }, data: function () { return last; },
     botsHtml: function () { return current === "farm" ? warning() + (last && last.workspace === "farm" ? farmBotsHtml(last) : "") : ""; },
+    botKeys: function () { return last && last.auto ? (last.auto.needsYou||[]).map(function(x){return x.id||x.key||x.at||x.title;}).sort().join("|") : ""; },
     botCount: function () { return current === "farm" && last && last.workspace === "farm" && last.auto ? (last.auto.needsYou || []).length : 0; },
     reload: function () { invalidate(); need(); } };
   var $ = function (id) { return document.getElementById(id); };

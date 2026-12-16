@@ -234,7 +234,7 @@ test("Home: what needs you goes where it is fixed; coming up; the accounts; noth
   /* nothing at all */
   st.farm = FARM({ accounts: [], schedule: [] }); st.setup = { pages: [], families: [], uploads: null }; st.review = []; st.posts = { items: [], banks: [], pages: [], taken: [] };
   assert.equal(H.homeNeeds().length, 0);
-  assert.match(H.homeHtml(), /Nothing needs you\. The phones are getting on with it\./);
+  assert.match(H.homeHtml(), /Nothing needs you\./);
   assert.match(H.homeHtml(), /Nothing on the schedule\./);
   st.farm = null; st.setup = null; st.review = null; st.posts = null;
 });

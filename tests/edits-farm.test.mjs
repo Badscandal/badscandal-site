@@ -170,8 +170,8 @@ test("sync: phones, statuses and schedule; activity once per id; posted marks th
   assert.deepEqual(acc.activity[0].shots.map((s) => s.id), ["shot0001"]);
   /* the phone posted it: the schedule says verified, the post carries a link and stats */
   await F.sync(store, posting({ schedule: [{ id: it.id, account: IG, kind: "post", at: it.at + 5 * MIN, status: "verified" }],
-    posts: [{ item: it.id, account: IG, edit: "edit-a", postedAt: it.at + 5 * MIN, url: "https://www.instagram.com/reel/abc/", verified: "verified", stats: { views: 1200, likes: 80 } }] }), NOW + 2 * H);
-  const ov = await F.overview(store, NOW + 2 * H);
+    posts: [{ item: it.id, account: IG, edit: "edit-a", postedAt: it.at + 5 * MIN, url: "https://www.instagram.com/reel/abc/", verified: "verified", stats: { views: 1200, likes: 80 } }] }), it.at + 6 * MIN);
+  const ov = await F.overview(store, it.at + 6 * MIN);
   const row = ov.schedule.find((r) => r.id === it.id);
   assert.equal(row.status, "verified");
   assert.equal(row.stats.views, 1200);

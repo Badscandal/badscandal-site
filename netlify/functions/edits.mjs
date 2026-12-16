@@ -146,6 +146,7 @@ import * as E from "../lib/edits.mjs";
 import { MOODS, SONG_MOODS } from "../lib/moods.mjs";
 import * as Sample from "../lib/edits-sample.mjs";
 import * as P from "../lib/posts.mjs";
+import * as Drafts from "../lib/library-captions.mjs";
 import * as B from "../lib/banks.mjs";
 import * as D from "../lib/downloads.mjs";
 import * as M from "../lib/machine.mjs";
@@ -249,12 +250,22 @@ async function route(req, ctx) {
   };
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
-  if (sub === "direction/part" || sub === "direction/stored" || sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
+  if (sub === "captions/library/part" || sub === "captions/library/answer" || sub === "direction/part" || sub === "direction/stored" || sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
       sub === "shorts/pulse" || sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness" || sub === "shorts/access" || sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
       sub === "hjstore/part" || sub === "hjstore/ack" || sub === "operators/sync") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
+    if(sub.startsWith("captions/library/")) {
+      if(!prod||mode!=="mac")return json(404,{error:"Not found"});
+      if(sub==="captions/library/answer" && req.method==="POST")return json(200,await Drafts.answer(store(),await readBody(req,4096),now));
+      if(sub==="captions/library/part" && req.method==="GET"){
+        const {bytes,digest}=await Drafts.part(store(),Object.fromEntries(url.searchParams));
+        return new Response(bytes,{headers:{...NO_STORE,"Content-Type":"application/octet-stream","Content-Length":String(bytes.length),
+          "X-Chunk-Sha256":digest,"X-Content-Type-Options":"nosniff"}});
+      }
+      return json(405,{error:"Method not allowed"});
+    }
     if (sub === "direction/stored") {
       if (!prod || req.method!=="POST") return json(404,{error:"Not found"});
       return json(200,await Direct.stored(store(),await readBody(req,2048),now));
@@ -279,7 +290,10 @@ async function route(req, ctx) {
     if (sub === "poll") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       /* 11 Dec 2026: up to 320 KB (was 64 KB): Herself Journal lists up to 60 photos and videos with small thumbs */
-      const r = await E.poll(store(), await readBody(req, E.POLL_MAX), now, { mode });
+      const beat=await readBody(req,E.POLL_MAX);
+      const r = await E.poll(store(), beat, now, { mode });
+      if(prod && mode==="mac" && beat.worker==="mac-mini" && beat.libraryCaptions===1)
+        r.libraryCaptions=await Drafts.waiting(store(),now,TITLES).catch(()=>[]);
       /* 7 Dec 2026 (Make rework): caption ideas waiting for the Mac (an ideas read that fails never fails the poll) */
       if (r.job && !r.resume && r.job.route!==Direct.VERSION) {
         const refs = await P.cutReferences(store()).catch(() => ({}));
@@ -488,7 +502,7 @@ async function route(req, ctx) {
     const extra = async () => {
       const {worker} = await macP;
       const models = E.MODELS.filter(m => m.key === "codex");
-      return {...options(), mode, worker, models, makerPolicy:Direct.VERSION, canDirect:!!(prod && me.owner && ready && mode==="mac"), canPlayReferences: !!(prod && me.owner && ready), cutReferences: await refs, ...(await banksP)};
+      return {...options(), mode, worker, models, makerPolicy:Direct.VERSION, libraryCaptions:!!(prod && mode==="mac"), canDirect:!!(prod && me.owner && ready && mode==="mac"), canPlayReferences: !!(prod && me.owner && ready), cutReferences: await refs, ...(await banksP)};
     };
     if (!ready) return send({ ...notReady, cloud, songs: [], jobs: await jobsP, ...(await extra()) });
     const [jobs, songs] = await Promise.all([jobsP, E.songsWithTimings(drv, root, TITLES)]);
@@ -580,6 +594,8 @@ async function route(req, ctx) {
   /* Ready to post (3 Dec 2026): Luke's list, pieces, Yes/undo need no Drive; the preview and the tidy-up do */
   if (sub === "posts" && req.method === "GET") {
     const r = await P.listPosts(store(), now, TITLES);
+    r.libraryCaptions=!!(prod && mode==="mac");
+    r.canEditDrafts=!!me.owner;
     const owners = new Map((await B.readPagesStrict(store())).map(p=>[p.id,p]));
     for (const page of r.pages || []) {
       const mac = U.previewOwner(owners.get(page.id) || page,now);
@@ -632,8 +648,21 @@ async function route(req, ctx) {
     return json(404, { error: "Not found" });
   }
   if (sub === "posts/upload/begin" && req.method === "POST") return json(200, await P.beginOwn(store(), await readBody(req, 160 * 1024), now, me.name, TITLES));
-  if (sub === "posts/upload/chunk" && req.method === "POST") return json(200, await P.chunkOwn(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now));
-  if (sub === "posts/upload/commit" && req.method === "POST") return json(200, await P.commitOwn(store(), await readBody(req), now, me.name));
+  if (sub === "posts/upload/chunk" && req.method === "POST") return json(200, await P.chunkOwn(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now, me.name));
+  if (sub === "posts/upload/commit" && req.method === "POST"){
+    const b=await readBody(req);
+    if(b?.claude===true && (!prod||mode!=="mac"))return json(409,{error:"Claude captions require the Mac."});
+    const result=await P.commitOwn(store(),b,now,me.name);
+    if(b.claude===true && !result.already)ringLater("caption");
+    return json(200,result);
+  }
+  if(sub==="posts/caption"){
+    if(!prod || mode!=="mac")return json(404,{error:"Not found"});
+    if(req.method==="GET")return json(200,await Drafts.status(store(),url.searchParams.get("name")));
+    const out=await Drafts.update(store(),await readBody(req,16384),now,me);
+    if(out.draft.state==="pending")ringLater("caption");
+    return json(200,out);
+  }
   if (pm && req.method === "GET" && pm[3] == null) {
     const info = await P.ownPreview(store(), pm[1]);
     if (info) {
@@ -755,19 +784,17 @@ async function route(req, ctx) {
     }
     const made=[];
     for (const {job,now:at,key} of work) made.push(await E.createJob(store(),job,at,null,{mac:true,key}));
+    if (sub==="direction/revise" || sub==="direction/retry") await Direct.markRevision(store(),made[0]);
     if (made.some(j=>j.state==="waiting")) ringLater("make");
     const views=made.map(j=>E.jobView(j));
     return json(200,{ok:true,job:views[0],...(views.length>1 ? {jobs:views} : {})});
   }
   if (sub === "review" && req.method === "GET") {
-    const { items } = await E.reviewList(store(), drv, root, now);
+    const { items } = await E.reviewList(store(), drv, root, now, {revisions:prod && me.owner && mode==="mac"});
     /* 5 Dec 2026 (style banks): each card says its style ("Unsorted" for an edit from before styles) */
     await B.labelItems(store(), items);
     /* 7 Dec 2026: a group with no YouTube channel can't be reviewed yet (8 Dec 2026: no "not enough approved" lines) */
     const pages = await B.readPages(store());
-    if (prod && me.owner && mode==="mac") {
-      for (const it of items) if (it.recipe?.variant==="ae-codex-direct" && it.recipe.model==="codex" && it.job && it.preview) it.canRevise=true;
-    }
     return send({ items, needsChannel: U.needsChannel(pages) });
   }
   if (sub.startsWith("preview/") && req.method === "GET") {
@@ -851,7 +878,12 @@ function watched(drv, m) {
 function options() {
   /* 3 Dec 2026 (Make overhaul): the page reads every list from here and never hard-codes a song or a mood */
   /* 7 Dec 2026 (Make rework): + vibes and looks (Movie edits' Make), the Make page greys what doesn't fit with the same rules */
-  return { vibes: E.VIBES, looks: E.LOOKS, captionMax: E.CAPTION_MAX, journalMax: E.JOURNAL_MAX, hjFonts: E.HJ_FONTS, hjColors: E.HJ_COLORS, hjY: { min: E.HJ_Y_MIN, max: E.HJ_Y_MAX, def: E.HJ_Y_DEFAULT }, /* 11 Dec 2026: Herself Journal */ moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES, langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS.filter(m=>m.key==="codex"), makerPolicy:Direct.VERSION, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
+  // Keep the older wide descriptors for completed jobs, never as new choices.
+  const movieHint = "Moving moments cut to the beat and framed for 9:16";
+  const looks = E.LOOKS.filter(l=>l.key!=="flowtall").map(l=>l.key==="flow" ?
+    {...l,label:"Flow edit 9:16",frame:"tall",hint:movieHint} : l);
+  const describe = row=>["flow","movie-flow"].includes(row.key) ? {...row,hint:movieHint} : row;
+  return { vibes: E.VIBES, looks, captionMax: E.CAPTION_MAX, journalMax: E.JOURNAL_MAX, hjFonts: E.HJ_FONTS, hjColors: E.HJ_COLORS, hjY: { min: E.HJ_Y_MIN, max: E.HJ_Y_MAX, def: E.HJ_Y_DEFAULT }, /* 11 Dec 2026: Herself Journal */ moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES.map(describe), captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES.map(describe), langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS.filter(m=>m.key==="codex"), makerPolicy:Direct.VERSION, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
 }
 
 export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production",

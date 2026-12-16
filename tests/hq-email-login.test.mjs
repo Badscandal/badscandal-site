@@ -374,7 +374,7 @@ test("the page: the make-your-password step in the login form, People's three st
   assert.match(js, /\/api\/admin\/password\/set/);
   assert.match(js, /setPassword/);
   assert.match(js, /\/api\/admin\/login", \{ credentials/, "the form asks whether the email is required");
-  assert.match(lib, /First time\? Use the old HQ password, then make your own\./);
+  assert.match(lib, /First sign-in\? Use your setup password\. You’ll choose a new one next\./);
   assert.match(js, /\$\("em"\)\.required = loginMode\.emailOnly/, "the email box is required once email logins only is on");
   assert.match(js, /L\.firstTimeHint\(loginMode\.emailOnly\)/);
   assert.ok(!/window\.open\(|target="_blank"/.test(js.slice(js.indexOf("---------- login"), js.indexOf("---------- loading"))), "no popups or new windows in the login or People (the apps' web view)");
@@ -402,8 +402,8 @@ test("HQLib: the People words before and after the switch", async () => {
   assert.doesNotMatch(after, /shared password still works/);
   assert.match(after, /Everyone signs in with their email/);
   assert.equal(L.signOutConfirm(), "Everyone, you included, is signed out on every phone, Mac and app. Then each of you signs in with your email. First time: the old HQ password, then you make your own.");
-  assert.equal(L.firstTimeHint(true), "First time? Use the old HQ password, then make your own.");
-  assert.equal(L.firstTimeHint(false), "First time with your email? Use the old HQ password, then make your own. No email: the shared password.");
+  assert.equal(L.firstTimeHint(true), "First sign-in? Use your setup password. You’ll choose a new one next.");
+  assert.equal(L.firstTimeHint(false), "Enter your email if you have a personal login.");
   assert.deepEqual(L.newPasswordProblem("short", "short"), "At least 10 characters.");
   assert.deepEqual(L.newPasswordProblem("a long made up one", "a long made up two"), "The two passwords aren't the same.");
   assert.equal(L.newPasswordProblem("a long made up one", "a long made up one"), "");

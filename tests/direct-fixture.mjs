@@ -16,6 +16,6 @@ export function reviewed(id,song,style,n=1) {
   return Array.from({length:n},(_,i)=>{
     const name=song+"__"+style+"__"+id.slice(-6)+String(i).padStart(2,"0");
     return {name,file:"mainFile0000"+i,preview:"previewFile000"+i,
-      recipe:{id:name,song,style,variant:"ae-codex-direct",model:"codex",job:id}};
+      recipe:{id:name,song,style,frame:"tall",variant:"ae-codex-direct",model:"codex",job:id}};
   });
 }

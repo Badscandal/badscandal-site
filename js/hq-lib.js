@@ -336,10 +336,10 @@
   }
   /* 6 Dec 2026 (review): on a phone, Mac or app that was on the shared password when Luke pressed Sign everyone out */
   function switchedNote() {
-    return "Luke switched HQ to email logins. Sign in with your email: the old HQ password the first time, then make your own.";
+    return "HQ now requires an email address. Use the one linked to your account.";
   }
   function firstTimeHint(emailOnly) {
-    return emailOnly ? "First time? Use the old HQ password, then make your own." : "First time with your email? Use the old HQ password, then make your own. No email: the shared password.";
+    return emailOnly ? "First sign-in? Use your setup password. You’ll choose a new one next." : "Enter your email if you have a personal login.";
   }
   /* "" when the two new passwords are fine to send */
   function newPasswordProblem(a, b) {

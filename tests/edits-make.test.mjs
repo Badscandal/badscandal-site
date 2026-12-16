@@ -627,13 +627,14 @@ test("page: Make chooser -> a group's own screen (Back, only its options, Make N
   assert.deepEqual(JSON.parse(JSON.stringify(P.makeBody(ov, { group: "stock", n: 3 }))), { editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, lang: "en", model:"codex", captions: [] });
 });
 
-test("page: Make chooser wiring (back gesture via history, Jobs hidden on a group's screen on a phone, the group kept this visit only)", () => {
+test("page: Make chooser wiring (back gesture via history, one Jobs panel available on every screen, the group kept this visit only)", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   assert.match(js, /history\.pushState\(\{ hqMake: 1 \}/);
   assert.match(js, /addEventListener\("popstate"/);
   assert.match(js, /\[data-mkgo\],\[data-mkback\],\[data-mkjobs\],\[data-mkmore\]/);
-  assert.match(css, /@media\(max-width:999px\)\{#workspace \.fmmake\.mkin \.fmside\{display:none\}\}/);
+  assert.doesNotMatch(css, /#workspace \.fmmake\.mkin \.fmside\{display:none/);
+  assert.match(js, /id="mkPanels"[\s\S]*?id="edJobs"[\s\S]*?id="fmDl"[\s\S]*?id="fmMakeForm"/);
   assert.match(css, /#workspace \.mkback\{[^}]*min-height:44px/);
   assert.doesNotMatch(js.slice(js.indexOf("function mkOpen"), js.indexOf("function mkTop")), /localStorage/, "the open group isn't saved between visits");
 });
@@ -793,7 +794,7 @@ test("Reference-based Anime Edits are selectable only on a capable Mac and survi
 test("Sparks stays separate, waits for a verified renderer and survives a full Mac heartbeat",async()=>{
  const {E:P}=page(),ov=OV(),old={ae:true,codex:true,styles:["anime","animelearned"],library:{anime:{films:1,freeTonight:1}}};
  const current={...old,styles:["dialogue","lyric","flow","girlpower","badgirl","retro","flowtall","journal","anime","animelearned","animesparks"]};
- for(const [song,seconds] of [["touchme",36],["loveyou",37]]){
+ for(const [song,seconds,preview] of [["touchme",38,"37.7"],["loveyou",39,"38.7"]]){
   const selection={group:"anime",model:"codex",n:1,song,treatment:"sparks"};
   Object.assign(ov.worker,old);
   assert.match(P.makeHtml(ov,selection),/Sparks is unavailable/);
@@ -802,7 +803,7 @@ test("Sparks stays separate, waits for a verified renderer and survives a full M
   const html=P.makeHtml(ov,selection);
   assert.match(html,/value="sparks" checked/);
   assert.match(html,/Landscape in a phone video · Timed lyrics/);assert.doesNotMatch(html,/Music only · No captions/);
-  assert.match(html,/46 shots/);assert.match(html,/Turn your phone/);
+  assert.ok(html.includes(preview+" s · 46 shots"));assert.match(html,/Turn your phone/);
   const body=P.makeBody(ov,P.fromLast(ov,selection)),store=memoryDesk();
   await poll(store,old);assert.notEqual((await make(store,body)).s,200);
   await poll(store,current);
@@ -841,7 +842,7 @@ test("Keepsake carries its own timing and renderer requirement through Make, cla
   const {E:P}=page(), ov=OV();
   const older={ae:true,codex:true,styles:["anime","animelearned","animesparks"],library:{anime:{films:4,freeTonight:2}}};
   const mac={...older,styles:[...older.styles,"animekeepsake"]};
-  for (const [song,seconds,preview] of [["loveyou",32,"31.6"],["touchme",30,"30.4"]]) {
+  for (const [song,seconds,preview] of [["loveyou",32,"31.6"],["touchme",30,"29.6"]]) {
     const selection={group:"anime",model:"codex",n:1,song,treatment:"keepsake"};
     Object.assign(ov.worker,older);
     assert.match(P.makeHtml(ov,selection),/Keepsake is unavailable/);
@@ -867,5 +868,34 @@ test("Keepsake carries its own timing and renderer requirement through Make, cla
     const recipe=E.cleanRecipe({...task,style:"anime-flow"});
     assert.equal(recipe.treatment,"keepsake");
     assert.match(E.recipeLine({...task,...recipe}),/Keepsake/);
+  }
+});
+test("a dropped file is checked before sending bytes, including long MOV headers and truncated exports",async()=>{
+  const {E: maker}=page();
+  function atom(type,payload,long=false){
+    const header=Buffer.alloc(long?16:8);
+    header.writeUInt32BE(long?1:header.length+payload.length);
+    header.write(type,4,"ascii");
+    if(long)header.writeBigUInt64BE(BigInt(header.length+payload.length),8);
+    return Buffer.concat([header,payload]);
+  }
+  for(const wide of [true,false]){
+    const movie=seconds=>{
+      const h=Buffer.alloc(64);
+      if(wide){h.writeUInt8(1);h.writeBigUInt64BE(BigInt(Math.round(seconds*10000)),24);}
+      else h.writeUInt32BE(Math.round(seconds*10000),16);
+      h.writeUInt32BE(10000,wide?20:12);
+      return new Blob([atom("ftyp",Buffer.from("isom")),atom("mdat",Buffer.alloc(142),wide),
+        atom("moov",Buffer.concat([atom("free",Buffer.alloc(4)),atom("mvhd",h,wide)]))]);
+    };
+    for(const n of [.5,9.875,240])await maker.checkReference(movie(n));
+    for(const n of [.3,240.1,900])await assert.rejects(maker.checkReference(movie(n)),/4 minutes/);
+    const ok=movie(36);
+    for(const f of [ok.slice(0,ok.size-1),ok.slice(0,28),new Blob(["wrong file format"])])
+      await assert.rejects(maker.checkReference(f),/incomplete/);
+    const f=ok.slice(0,17);
+    const mk={brief:{file:f,group:"anime"}};
+    await assert.rejects(maker.requestEdit(mk,{direct:true,group:"anime",treatment:"sparks"},{}),/incomplete/);
+    assert(mk.brief.invalid && !mk.submission);
   }
 });

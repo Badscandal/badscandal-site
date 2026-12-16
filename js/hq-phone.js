@@ -724,13 +724,18 @@
       (Number.isSafeInteger(w.needs)&&w.needs>0?'<p>'+w.needs+(w.needs===1?" open item":" open items")+' in the private Mac report.</p>':'')+'</div>';
   }
   function render(area) {
+    // Farm Home reflects the accounts themselves. Worker history and controls live under Phones.
+    if(area==="accounts"){
+      var check=window.HQEdits && window.HQEdits.accountCheck ? window.HQEdits.accountCheck() : {state:"waiting",text:"Checking accounts…"};
+      if(check.state==="ok" && (failed || !online()))check={state:"waiting",text:"Waiting for a fresh report"};
+      return '<section class="op-box"><button type="button" class="op-head" data-farea="farm"><i data-os="'+check.state+'"></i><strong>Account checks</strong><span>'+check.text+'</span><b aria-hidden="true">›</b></button></section>';
+    }
     if (!info) return failed?'<div class="op-box"><button type="button" class="op-head" data-op="refresh">Worker reports unavailable · Retry</button></div>':"";
     var rows=info.jobs.filter(function(j){return Object.prototype.hasOwnProperty.call(labels,j.id) &&
-      (area!=="accounts"||["tiktok","instagram","shorts","coordination"].indexOf(j.id)>=0) &&
       (area!=="phones"||["tiktok","instagram","shorts","coordination","ideas","capacity","learning"].indexOf(j.id)>=0);});
     var alerts=rows.filter(needs), ok=rows.filter(good).length, paused=rows.filter(function(j){return j.paused;}).length;
     var active=expanded[area]===true, list=only[area]?alerts:rows;
-    var title=area==="accounts"?"Account checks":"Mac workers";
+    var title="Mac workers";
     var summary=failed?"Refresh failed":!online()?(info.at?"Mac offline":"Awaiting first report"):alerts.length?alerts.length+" to review":ok===rows.length?"All clear":ok+" clear";
     var h='<section class="op-box"><button type="button" data-op="show" aria-expanded="'+active+'" class="op-head"><i data-os="'+(failed||!online()?"error":alerts.length?"review":ok===rows.length?"ok":"waiting")+'"></i><strong>'+title+'</strong><span>'+summary+'</span><b aria-hidden="true">'+(active?"−":"+")+'</b></button>';
     if (!active)return h+'</section>';

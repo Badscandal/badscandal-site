@@ -271,7 +271,7 @@ export function lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels 
     if (t.state === "posted") out = { state: "posted", text: "Posted", at: Number(t.at) || 0, url: t.url || (fp && fp.postUrl) || "" };
     else if (fp && fact.state === "posted") out = { state: "posted", text: "Posted", at: Number(fp.postedAt || fp.ranAt || fp.at) || 0, url: fact.link || "" };
     else if (fp && (fp.status === "failed" || fp.status === "not_visible")) out = { state: "problem", text: (fp.status === "failed" ? "The phone couldn't post it" : "Posted, but it isn't visible") + (fp.note ? ": " + fp.note : ""), at: Number(fp.ranAt || fp.at) || 0 };
-    else if (fp) out = { state: "waiting", text: fp.status === "needs_caption" ? "Claude is writing the caption" : fp.status === "in_progress" ? "The phone is posting it now" : fp.status === "being_fixed" ? "The phone is checking it went up" : "Scheduled", at: Number(fp.at) || 0, ahead: true };
+    else if (fp) out = { state: "waiting", text: fp.status === "needs_caption" ? "Preparing the caption" : fp.status === "in_progress" ? "The phone is posting it now" : fp.status === "being_fixed" ? "The phone is checking it went up" : "Scheduled", at: Number(fp.at) || 0, ahead: true };
     else if (up && up.page === (page && page.id) && up.result === "failed") out = { state: "problem", text: (up.bot || "Laura") + " couldn't upload it" + (up.note ? ": " + up.note : ""), at: Number(up.at) || 0 };
     else if (t.state === "missing") out = { state: "problem", text: "Nothing seen 48 hours after it was taken" };
     else if (t.state === "day") out = { state: "waiting", text: "The account posted that day, video not matched yet" };

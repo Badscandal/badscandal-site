@@ -250,3 +250,91 @@ test("actual HTTP boundary rejects stale Make and unsigned references and serves
   assert.equal(follow.job.direction.reference.fingerprint,meta.fingerprint);
   assert.equal(follow.job.direction.previous.edit,edits[0].name);
 });
+
+test("Movie, including each member of Mix, revisions and retries, always requests portrait",async()=>{
+  for (const body of [movie,{...movie,editStyle:"flow"},{...movie,editStyle:"lyric"},
+    {vibe:"heartbreak",look:"mix",song:"touchme",n:6,lang:"en"}]) {
+    const s=memoryDesk(), orders=await assign(s,requestCut(body));
+    if(body.look==="mix")assert.ok(orders.length>1);
+    assert.ok(orders.every(({job:j})=>j.group==="movie" && j.frame==="tall" && j.route===DIRECT));
+    await enqueue(s,orders);
+    const got=await claim(s), editions=reviewed(got.id,got.song,got.styles[0],got.n);
+    assert.equal(got.frame,"tall");
+    const wrong={...editions[0],recipe:{...editions[0].recipe,frame:"wide"}};
+    await assert.rejects(E.workerUpdate(s,statusOf({job:got.id,edits:[wrong]}),now+11),/verified preview/);
+    await E.workerUpdate(s,statusOf({job:got.id,edits:editions,state:"done",done:got.n}),now+12);
+    const [revision]=await D.revision(s,{job:got.id,edit:editions[0].name,request:"a".repeat(32),
+      feedback:"Watch the edges in the opening."},now+13,"Owner");
+    assert.equal(revision.job.frame,"tall");
+  }
+  const s=memoryDesk();
+  await enqueue(s,await assign(s,requestCut(movie)));
+  const got=await claim(s);
+  await E.workerUpdate(s,statusOf({job:got.id,state:"failed",done:0}),now+15);
+  const [retry]=await D.retry(s,{job:got.id,request:"b".repeat(32)},now+16,"Owner");
+  assert.equal(retry.job.frame,"tall");
+});
+test("a reconnect can resend an identical review, never a different file or recipe behind that name",async()=>{
+  const s=memoryDesk();
+  await enqueue(s,await assign(s,requestCut(movie)));
+  const a=await claim(s), [e]=reviewed(a.id,a.song,a.styles[0]);
+  const post=(edits,time)=>E.workerUpdate(s,statusOf({job:a.id,edits,state:"rendering",done:1}),now+time);
+  const receipt=()=>s.get("edit/"+e.name+".json",{type:"json"});
+  await Promise.all([post([e],1),post([e],2)]);
+  const first=await receipt();
+  await post([e],3);
+  assert.deepEqual(await receipt(),first);
+  for(const patch of [{preview:"otherPreview"},{file:"otherMaster"},{recipe:{...e.recipe,film:"changed"}}])
+    await assert.rejects(post([{...e,...patch}],5),err=>err.code==="review-conflict");
+  await assert.rejects(E.workerUpdate(s,{edits:[e]},now+6),err=>err.code==="review-conflict");
+  await E.workerUpdate(s,statusOf({job:a.id,state:"done",done:1}),now+7);
+  await enqueue(s,await assign(s,requestCut(movie),{now:now+8}));
+  const b=await claim(s);
+  const other={...e,recipe:{...e.recipe,job:b.id}};
+  await assert.rejects(E.workerUpdate(s,statusOf({job:b.id,edits:[other]}),now+9),err=>err.code==="review-conflict");
+  assert.deepEqual(await receipt(),first);
+  assert.equal((await claim(s)).done,0);
+});
+test("restart before the Mac saved the initial claim can acknowledge cancellation without remaking anything",async()=>{
+  const s=memoryDesk();
+  await enqueue(s,await assign(s,requestCut(anime)));
+  const a=await claim(s);
+  await E.cancelJob(s,{job:a.id},now+10);
+  const next=worker=>E.poll(s,{worker,free:false,...editor},now+12,{mode:"mac"});
+  const own=await next("mac-mini");
+  assert.deepEqual(own.cancel,[a.id]);
+  assert.deepEqual(own.cancelRoutes,{[a.id]:DIRECT});
+  assert.equal(own.job,null);
+  assert.equal((await next("another")).cancelRoutes,undefined);
+  await assert.rejects(E.workerUpdate(s,{job:a.id,stopped:true},now+30));
+  await E.workerUpdate(s,statusOf({job:a.id,stopped:true}),now+35);
+  assert.deepEqual((await next("mac-mini")).cancel,[]);
+});
+
+test("feedback is shown only when the actual Drive master and preview both match the original proof",async()=>{
+  const s=memoryDesk();
+  await enqueue(s,await assign(s,requestCut(movie)));
+  const got=await claim(s),[edit]=reviewed(got.id,got.song,got.styles[0]);
+  await E.workerUpdate(s,statusOf({job:got.id,edits:[edit],done:1,state:"done"}),now+5);
+  const review=async(revisions,master=edit.file,preview=edit.preview)=>{
+    const files=[{name:edit.name+".mp4",id:master},{name:edit.name+".preview.mp4",id:preview}];
+    const drive={path:async()=>"folder",list:async()=>files};
+    return (await E.reviewList(s,drive,"folder",now+12,{revisions})).items[0].canRevise;
+  };
+  assert.equal(await review(true),true);
+  assert.equal(await review(false),undefined);
+  assert.equal(await review(true,"otherMaster12"),undefined);
+  assert.equal(await review(true,edit.file,"otherPreview12"),undefined);
+  const request={job:got.id,edit:edit.name,feedback:"Reframe the dance at the start.",request:"2".repeat(32)};
+  const [cut]=await enqueue(s,await D.revision(s,request,now+18,"Owner"));
+  await D.markRevision(s,cut);
+  await D.markRevision(s,cut);
+  const retry=await D.revision(s,request,now+20,"Owner");
+  assert.equal(retry[0].key,cut.id);
+  await assert.rejects(D.revision(s,{...request,request:"4".repeat(32)},now+22,"Owner"),/already in Jobs/);
+  const drive={path:async()=>"folder",list:async()=>[{name:edit.name+".mp4",id:edit.file},{name:edit.name+".preview.mp4",id:edit.preview}]};
+  const item=(await E.reviewList(s,drive,"folder",now+30)).items[0];
+  assert.equal(item.changesRequested,true);
+  assert.ok(!JSON.stringify(item).includes(request.feedback));
+  assert.equal(item.canRevise,undefined);
+});

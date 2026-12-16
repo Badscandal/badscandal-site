@@ -782,6 +782,6 @@ test("Flow edit 9:16: frame tall only for a flow job the Mac can make; kept on t
   assert.ok(!E.mixLooks("touchme", "heartbreak", ["dialogue", "lyric", "flow", "retro", "flowtall"]).some((l) => l.key === "flowtall"));
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   assert.match(js, /if \(l && l\.frame\) b\.frame = l\.frame;/);
-  assert.match(js, /if \(j\.frame && j\.editStyle!=="anime"\) b\.frame = j\.frame;/);
+  assert.match(js, /if \(j\.frame && j\.editStyle==="flow"\) b\.frame = j\.frame;/);
   assert.match(js, /return !l\.noMix && !lookWhy/);
 });
