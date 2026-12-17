@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 17 Dec 2026 · Posting now
+
+After Post now is confirmed, the post says Starting, then Posting now, then its result. It sits under Running now at the top of the Calendar list and in Activity. A late failure report from before a Retry no longer puts the post back to Failed.
+
 ## 17 Dec 2026 · Calendar outcomes
 
 Day and list views show the recorded failure reason. Week and month also mark the dates with confirmed publications, failures and items to check. A scheduled YouTube time alone cannot establish that the video is public. Device reports remain separate from matched posts. The calendar reads stored evidence without starting uploads or retries.

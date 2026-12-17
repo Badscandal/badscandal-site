@@ -4335,7 +4335,11 @@
   }
   /* a schedule row's state in plain words: Scheduled · Running now · Done · Failed (a post keeps its own words) */
   var SW_WORD = { scheduled: "Scheduled", in_progress: "Running now", being_fixed: "Checking", posted: "Done", verified: "Done", failed: "Failed", not_visible: "Failed", cancelled: "Cancelled", skipped: "Skipped", needs_caption: "Scheduled" };
+  /* 17 Dec 2026: Post now was confirmed and the phone has not started yet. The row says Starting, then Posting now,
+     then its result, and sits on top of the Calendar list and Activity under "Running now". */
+  function startingNow(r) { return !!r && r.kind === "post" && !!r.postNow && r.status === "scheduled"; }
   function rowWord(r) {
+    if (startingNow(r)) return "Starting";
     if (r.kind === "post" && r.platform && r.status === "posted") return r.platform === "tiktok" ? "Phone reported posted" : "Posted · awaiting match";
     if (r.kind === "post" && r.status === "verified") return "Profile matched";
     if (r.kind === "post" && r.status === "being_fixed" && r.platform === "tiktok") return "Unknown · check manually";
@@ -5067,13 +5071,13 @@
   }
   /* what is running and what comes next (from the schedule), above the feed */
   function actNowHtml(rows, all) {
-    var now = Date.now(), run = (rows || []).filter(function (r) { return r.status === "in_progress" || r.status === "being_fixed"; });
-    var next = (rows || []).filter(function (r) { return (r.status === "scheduled" || r.status === "needs_caption") && (r.at || 0) > now; }).sort(function (a, b) { return a.at - b.at; }).slice(0, all ? 6 : 4);
+    var now = Date.now(), run = (rows || []).filter(function (r) { return r.status === "in_progress" || r.status === "being_fixed" || startingNow(r); });
+    var next = (rows || []).filter(function (r) { return (r.status === "scheduled" || r.status === "needs_caption") && (r.at || 0) > now && !startingNow(r); }).sort(function (a, b) { return a.at - b.at; }).slice(0, all ? 6 : 4);
     if (!run.length && !next.length) return "";
     var line = function (r, live) {
       var ph = all ? phoneOf(r.account) : "";
       return '<li class="pact ' + (live ? "lv-run" : "lv-next") + '"><time>' + esc(r.at ? fTime(r.at) : "—") + '</time><i aria-hidden="true"></i><div class="pacb"><p class="pach"><b>' + esc(r.kind === "warm" ? "Warming session" : FK_WORD[r.kind] || r.kind) + "</b>" +
-        ' <span class="fmpill ' + (live ? "s-run" : "") + '">' + esc(live ? (r.kind === "post" ? "Posting now" : "Running now") : rowWord(r)) + "</span> " + '<small class="dmeta">' + rowLive(r) + "</small></p>" +
+        ' <span class="fmpill ' + (live ? "s-run" : "") + '">' + esc(live ? (startingNow(r) ? "Starting" : r.kind === "post" ? "Posting now" : "Running now") : rowWord(r)) + "</span> " + '<small class="dmeta">' + rowLive(r) + "</small></p>" +
         (all || r.at ? '<p class="dmeta">' + esc([all ? fAcc(r.account) : "", ph, live ? "" : r.at ? whenWord(r.at) : ""].filter(Boolean).join(" · ")) + "</p>" : "") + "</div></li>";
     };
     return (run.length ? '<h3 class="fmday">Running now</h3><ol class="pacl">' + run.map(function (r) { return line(r, true); }).join("") + "</ol>" : "") +
@@ -5123,7 +5127,7 @@
   function schedRowHtml(r, oneAcc, inAgenda) {
     if (r.kind === "youtube") return ytRowHtml(r, oneAcc, inAgenda);
     var out = calOutcome(r), issue = out === "failed" || out === "review";
-    var tone = out === "failed" ? "s-bad" : out === "review" ? "s-warn" : calGroup(r) === "posted" ? "s-ok" : r.status === "in_progress" ? "s-run" : "";
+    var tone = out === "failed" ? "s-bad" : out === "review" ? "s-warn" : calGroup(r) === "posted" ? "s-ok" : r.status === "in_progress" || startingNow(r) ? "s-run" : "";
     var id = esc(r.id), arm = state.fArm === r.id, busy = state.fBusy === r.id, h = "", pl = PL_WORD[platOf(r)] || "";
     var waiting = r.status === "needs_caption" || r.status === "scheduled" || r.status === "being_fixed";
     h += '<li class="fmsrow s-' + esc(r.status) + " g-" + calGroup(r) + '"><div class="fmsrh"><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> <b>" + esc(FK_WORD[r.kind] || r.kind) + "</b>" + (oneAcc ? "" : " · " + esc(fAcc(r.account))) +
@@ -5194,6 +5198,10 @@
     }).join("") + "</div>";
     if (!shown.length) return seg + '<p class="dmeta">Nothing here.</p>';
     if (tab !== "scheduled") shown = shown.slice().reverse();
+    /* what the phones are doing this minute sits on top, not somewhere down the day's list */
+    var live = tab === "scheduled" ? shown.filter(function (r) { return r.status === "in_progress" || startingNow(r); }) : [];
+    if (live.length) shown = shown.filter(function (r) { return live.indexOf(r) < 0; });
+    seg += live.length ? '<h3 class="fmday">Running now</h3><ol class="fmsched">' + live.map(function (r) { return schedRowHtml(r, oneAcc); }).join("") + "</ol>" : "";
     var by = {}, days = [];
     shown.forEach(function (r) { var k = r.day || (r.at ? fDay(r.at) : ""); if (!by[k]) { by[k] = []; days.push(k); } by[k].push(r); });
     return seg + days.map(function (k) { return '<h3 class="fmday">' + esc(k ? dayWord(k) : "No day yet") + '</h3><ol class="fmsched">' + by[k].map(function (r) { return schedRowHtml(r, oneAcc); }).join("") + "</ol>"; }).join("");

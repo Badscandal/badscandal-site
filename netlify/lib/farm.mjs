@@ -582,6 +582,10 @@ export async function sync(store, body, now) {
         if (OPEN.includes(s.status) && (FINAL.includes(it.status) || it.postedAt || it.postUrl ||
             ["verified","reported","unknown","not_visible"].includes(it.verified))) continue;
         if (s.status === "scheduled" && it.nowBinding && ["in_progress","being_fixed"].includes(it.status)) continue;
+        /* 17 Dec 2026: after Retry the farm's next report can still carry the old attempt's failure (it has not read the
+           retry yet). That put the post back to Failed, and the rule above then refused the farm's "scheduled" and
+           "in progress", so HQ said Failed while the phone was posting. A failure from before the retry is ignored. */
+        if (it.retriedAt && WAITING.includes(it.status) && ["failed","not_visible","skipped"].includes(s.status) && s.at < it.retriedAt) continue;
         const before = it.status;
         if (it.status !== s.status) { it.status = s.status; it.updatedAt = now; }
         /* HQ picked the time; the farm may only be later (a busy phone): that real time is kept beside it */
@@ -1392,7 +1396,7 @@ export async function retry(store, body, now, rand) {
       delete it.verified; delete it.postUrl; delete it.basis; delete it.postedAt; delete it.stats; delete it.measures;
     }
     for (const k of ["nowContent","nowPending","nowBinding","nowHeld","nowCommand","nowShorts","nowPrevious","postNow"]) delete it[k];
-    it.status = it.caption ? "scheduled" : "needs_caption"; it.day = slot.day; it.at = slot.at; delete it.ranAt; delete it.marked; it.retries = (it.retries || 0) + 1; it.updatedAt = now;
+    it.status = it.caption ? "scheduled" : "needs_caption"; it.day = slot.day; it.at = slot.at; delete it.ranAt; delete it.marked; it.retries = (it.retries || 0) + 1; it.retriedAt = now; it.updatedAt = now;
     return { replace: { items } };
   });
   await command(store, { type: "retry", item: id, at: slot.at }, now);
