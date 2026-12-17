@@ -399,6 +399,10 @@ export const FOLLOW_HOW_TEXT = FOLLOW_HOW;
 /* upload_queue: what to upload now */
 export async function uploadQueue(store, now, { bot, platform, secret, titles = {}, push = "" }) {
   const pl = uploadPlatform(bot, platform, NOTHING_READ);
+  if(pl==="youtube" && await apiOnly(store)){
+    return {today:ieDay(now),now_ireland:ieStamp(now),platform:pl,groups:[],going_out:[],warming:[],needs_channel:[],
+      note:"HQ manages paired uploads through the YouTube API. No browser uploads.",how:"Do not upload or retry any videos."};
+  }
   await noteCheck(store, pl, now).catch(() => {});
   const [pages, presets, recs, uploads, issues, checked, farmPosts, names] = await Promise.all([B.readPages(store), B.readPresets(store), held(store), readUploads(store, monthsAround(now)),
     readIssues(store), readPageChecks(store), readFarmPosts(store), B.readHandleNames(store)]);
@@ -475,12 +479,13 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
 /* every held edit still waiting for YouTube on a channel Laura uploads to, with its turn (ready once every other app
    it goes to shows it posted: the same youtubeTurn upload_queue uses) */
 export async function youtubeWaiting(store, now, strict = false) {
+  const managed=await apiOnly(store);
   const [pages, recs, issues, farmPosts] = await Promise.all([
     strict ? B.readPagesStrict(store) : B.readPages(store), held(store),
     strict ? store.get(ISSUES_KEY, {type:"json",consistency:"strong"}).then(listOf) : readIssues(store),
     strict ? store.get(FARM_POSTS, {type:"json",consistency:"strong"}).then(d => d?.items || []) : readFarmPosts(store)]);
   const holding = recs.filter((r) => HELD.includes(r.state) && r.taken);
-  if (!holding.length) return { list: [], farmPosts };
+  if (!holding.length) return { list: [], farmPosts, managed };
   const seen = await B.readSeen(store, B.monthsBetween(Math.min(now - B.CHECK_DAYS * 86400000, ...holding.map((r) => Number(r.taken.at))) - 86400000, now + 86400000), strict);
   const upRows = await uploadRowsFor(store, now).catch(() => ({}));
   const list = [];
@@ -488,12 +493,13 @@ export async function youtubeWaiting(store, now, strict = false) {
     const paused = pausing(issues, page.id, "youtube").length > 0;
     for (const rec of holding.filter((r) => waitsFor(r, page, seen, "youtube"))) {
       const route = Mac.routeFor(rec, page, undefined, farmPosts);
+      if(managed && (!route || !page.studioRoute))continue;
       const mac = Mac.eventFor(rec, page, farmPosts, route, now);
       const turn = route ? { ready: !!mac, after: mac?.at } : youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now).lights);
       list.push({ rec, page, paused, turn, mac });
     }
   }
-  return { list, farmPosts };
+  return { list, farmPosts, managed };
 }
 const othersTimes = (l, except) => l.filter((y) => y !== except && y.result !== "gone").map((y) => Number(y.releaseAt));
 /* already-uploaded Shorts count too: the 10-minute gap is across every channel, including one that went out before this job planned it */
@@ -509,7 +515,7 @@ const pushWords = (r) => (r.sent ? "" : " (not delivered: " + (r.off ? "no Desk 
 export async function releaseTick(store, desk, now, o = {}) {
   const rand = o.rand || Math.random;
   const titles = o.titles || Object.fromEntries(SONGS.map((x) => [x.slug, x.title]));
-  const [{ list, farmPosts }, uploads] = await Promise.all([youtubeWaiting(store, now), readUploads(store, monthsAround(now))]);
+  const [{ list, farmPosts, managed }, uploads] = await Promise.all([youtubeWaiting(store, now), readUploads(store, monthsAround(now))]);
   const lastUp = {};
   for (const u of uploads.filter((x) => x.platform === "youtube" && (x.result === "uploaded" || x.result === "failed")).sort((a, b) => Number(a.at) - Number(b.at))) lastUp[R.releaseKey(u.edit, u.page)] = u;
   const byKey = Object.fromEntries(list.map((w) => [R.releaseKey(w.rec.name, w.page.id), w]));
@@ -529,6 +535,7 @@ export async function releaseTick(store, desk, now, o = {}) {
       // A Mac receipt is complete only after both projections succeeded.
       // Reading the uploads list between the writes must not finish the claim.
       if (x.mac) continue;
+      if (managed) continue; // Retain previous holds without giving them a new publisher.
       const k = R.releaseKey(x.edit, x.page), u = lastUp[k];
       if (u && Number(u.at) >= Number(x.plannedAt)) {
         if (u.result === "uploaded") { x.doneAt = Number(u.at); x.result = "uploaded"; o2.done.push(x.id); changed = true; continue; }
@@ -564,7 +571,7 @@ export async function releaseTick(store, desk, now, o = {}) {
     for (const x of l) {
       const w = byKey[R.releaseKey(x.edit, x.page)];
       if (w && w.paused) continue;   /* a red issue pauses that channel: no push until it is fixed */
-      if (x.mac || l.some(y => y.mac && !y.doneAt && !y.blocked && y.claimedAt)) continue;
+      if (managed || x.mac || l.some(y => y.mac && !y.doneAt && !y.blocked && y.claimedAt)) continue;
       const step = R.nextStep(x, now);
       if (step === "push" || step === "repush") { x.pushes = (x.pushes || []).concat({ at: now }); o2.acts.push({ id: x.id, edit: x.edit, page: x.page, releaseAt: Number(x.releaseAt), attempt: x.pushes.length }); changed = true; }
       else if (step === "red") { x.redAt = now; x.redWhy = "no_upload"; o2.red.push(x.id); changed = true; }
@@ -1137,6 +1144,11 @@ export function farmToday(farmPosts, page, day) {
      orange  an open problem she reported, her last upload there failed, or an upload is overdue (HQ's pushes, yt-release.mjs)
    `fix` is what Laura has to do, in words (her desk message and upload_queue / my_day). Pure: the readers are below. */
 const STUDIO_PULSE_KEY = "banks/studio-pulse.json";
+// Activated by the authenticated API listener. A missing grant, expired heartbeat
+// or older listener cannot hand an attempted upload back to a browser operator.
+async function apiOnly(store){
+  return (await store.get(STUDIO_PULSE_KEY,{type:"json",consistency:"strong"}))?.apiOnly===true;
+}
 const PULSE_LIMIT = 15 * 60000;
 
 // A check-in is evidence of the desktop operator only. It can never set a
@@ -1149,7 +1161,11 @@ export async function studioPulse(store, now, body) {
   const pages = await B.readPagesStrict(store);
   const known = new Set(pages.filter(p=>!p.retired && p.studioRoute).map(p=>p.studioRoute.channelId));
   if (ids.some(id=>!known.has(id))) return {error:"unknown_route"};
-  await mutate(store, STUDIO_PULSE_KEY, {}, () => ({replace:{at:now,channels:ids,status:body.status}}));
+  const apiAccess=body.apiAccess;
+  if(apiAccess!==undefined && (!apiAccess || typeof apiAccess!=="object" || Array.isArray(apiAccess) ||
+      Object.entries(apiAccess).some(([id,v])=>!ids.includes(id)||!["ready","check"].includes(v))))return {error:"invalid_request"};
+  await mutate(store, STUDIO_PULSE_KEY, {}, prior => ({replace:{at:now,channels:ids,status:body.status,
+    ...(apiAccess||prior?.apiOnly?{apiOnly:true,apiAccess:apiAccess||{}}:{})}}));
   return {ok:true};
 }
 const readPulse = store => store.get(STUDIO_PULSE_KEY,{type:"json",consistency:"strong"}).catch(()=>null);
@@ -1176,17 +1192,19 @@ function studioLight(p, now, acc, open, releases, uploads, pulse, health) {
   const report = (light, why, label, reason) => ({
     studio:true, light, why, label, reason, checkedAt,
     verifiedAt:verified?.liveAt || 0, videoId:verified?.videoId || "",
-    fix:light==="green" ? "" : "Check the Mac and YouTube Studio before any transfer."
+    fix:light==="green" ? "" : "Check the Mac connection and the existing video ID before any transfer."
   });
   if (acc.state!=="ok" || acc.channelId!==r.channelId || p.youtube!==r.handle ||
       open.some(i=>["lost_access","verify"].includes(i.type)))
     return report("red","access","Check access","Channel access or identity needs verification.");
   if (r.paused || r.privacy!=="public" || !postsOn(p,"youtube"))
-    return report("orange","paused","Paused","Public Studio publishing is paused.");
+    return report("orange","paused","Paused","Public YouTube publishing is paused.");
+  if (checkedAt && pulse.apiAccess && pulse.apiAccess[r.channelId]!=="ready")
+    return report("red","reconnect","Connect YouTube","The Mac could not verify API access for this channel. Reconnect it before scheduling.");
   const held=pending.find(x=>x.blocked);
-  if (held) return report("orange","blocked","Needs review",held.videoId ?
-    "An existing Studio video is on hold. Check its visibility before taking any action. Do not upload again." :
-    "An upload is on hold. Check Studio for an existing copy.");
+  if (held) return report("orange","blocked","Needs review",
+    (held.blocked==="unknown outcome" ? "An upload is on hold" : held.blocked)+
+    (held.videoId ? " · Check the existing video. Do not upload again." : " · Check for an existing copy."));
   const active=open.filter(i=>!verified || !obsoleteMacWarning(i,verified.liveAt)).sort((a,b)=>b.at-a.at)[0];
   if (active) {
     const when=active.at>0 && active.at<=now ? " · "+R.ieDay(active.at)+" "+R.ieHm(active.at)+" Dublin" : "";
@@ -1196,12 +1214,12 @@ function studioLight(p, now, acc, open, releases, uploads, pulse, health) {
   if (health && health.at>=since && ["problem","warning"].includes(health.state))
     return report("orange","issue","Channel issue","Studio health warning · "+R.ieDay(health.at)+". Check the latest channel review.");
   if (pending.some(x=>now-Math.max(x.releaseAt,x.progressAt || 0)>=R.RETRY_MS))
-    return report("orange","late","Upload overdue","HQ has waited 30 minutes for a Studio update.");
+    return report("orange","late","Upload overdue","HQ has waited 30 minutes for a YouTube update.");
   if ((checkedAt && pulse.status!=="ok") || (R.inWindow(now) && R.ieHm(now)>="08:15" &&
       (!checkedAt || checkedAt>now || now-checkedAt>PULSE_LIMIT)))
-    return report("orange","offline","Check Mac mini","The Studio operator has stopped checking in or its queue needs attention.");
+    return report("orange","offline","Check Mac mini","The Mac publisher has stopped checking in or its queue needs attention.");
   if (!verified) return report("orange","first","First Short pending","Connected. A public Short still needs confirmation.");
-  return report("green","verified","Verified working","Public Short confirmed in Studio and HQ.");
+  return report("green","verified","Verified working","Public Short confirmed on YouTube and in HQ.");
 }
 
 const LIGHT_ORDER = { red: 0, orange: 1, green: 2 };
@@ -1271,7 +1289,10 @@ export async function youtubeView(store, now) {
     const signal=studio && overview.rows.find(row=>row.page===p.id && row.studio);
     const light=signal ? {tone:({green:"ok",orange:"warn",red:"bad"})[signal.light],state:signal.why,text:signal.label,reason:signal.reason,
       verifiedAt:signal.verifiedAt,videoId:signal.videoId,checkedAt:signal.checkedAt} : LA.lauraLight(p, R.pushInfo(relItems, uploads, p.id, now), now);
+    const api=studio && pulse?.apiAccess ? (pulse.status==="ok" && pulse.at<=now && now-pulse.at<=PULSE_LIMIT &&
+      pulse.apiAccess[studio.channelId]==="ready" ? "ready" : "check") : "";
     return { id: ytAcc(p), page: p.id, handle: p.youtube,
+      ...(api ? {api,source:studio.account} : {}),
       ...(observation ? {studioCheck:{at:observation.at, role:observation.role}} : {}),
       ...(studio ? { studio:{ paused:!!studio.paused, channelId:studio.channelId, since:studio.since, scheduled:Object.keys(studio.bookings || {}).length } } : {}), light, health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
   });
@@ -1501,7 +1522,9 @@ export async function macReport(store, now, b) {
       if (b.state !== "live") return false;
     } else if (b.state === "review") {
       x.reviewAt = now;
-      x.blocked = ["wrong channel","file mismatch","unknown outcome","processing failed","visibility mismatch","check connection","missing local history","invalid media"].includes(b.reason) ? b.reason : "check upload";
+      x.blocked = ["wrong channel","file mismatch","unknown outcome","processing failed","visibility mismatch","check connection","missing local history","invalid media",
+        "YouTube restrictions require review","YouTube caption mismatch","check disclosures","check audience",
+        "matching YouTube upload needs review","matching filename needs review"].includes(b.reason) ? b.reason : "check upload";
     } else {
       if (b.state !== "processing" && (b.state === "private" ? "private" : "public") !== x.mac.privacy) return false;
       x.videoId = b.videoId;

@@ -2006,3 +2006,92 @@ body[data-hq-mode] .reel-ui .rui-nav .rui-btn {width:44px;height:44px}
     padding-inline:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));
   }
 }
+
+/* Weekly planner and personal video composer. Keep the date strip on phones. */
+#editsBody .pw-tools {display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-bottom:12px}
+#editsBody .pw-tools span,.pw-grid {display:none}
+#editsBody .pw-tools span {color:var(--muted);font-size:13px}
+#editsBody button.pw-primary,#pwComposer .pw-primary {border:1px solid transparent;background:var(--farm);color:var(--accent-ink);padding:10px 19px;font:650 14px/21px var(--sans,sans-serif);border-radius:14px;min-height:44px}
+@container (min-width:880px) {
+  #editsBody .pw-tools span {display:block}
+  #editsBody .cs-calendar .cs-week {margin-left:80px;gap:3px}
+  #editsBody .cs-calendar .cs-week button {gap:5px 7px;grid-template-columns:1fr 1fr;align-items:center;align-content:center;border-radius:12px;padding:8px 3px}
+  #editsBody .cs-calendar .cs-week button>span:first-child {justify-self:end}
+  #editsBody .cs-calendar .cs-week button>b {justify-self:start;font-size:19px}
+  #editsBody .cs-calendar .cs-week button>small {grid-column:1/-1}
+  #editsBody .cs-calendar .cs-week button :is(em,.cc-cov) {display:none}
+  #editsBody .pw-grid {display:grid;grid-template-columns:78px repeat(7,minmax(0,1fr));border:1px solid var(--glass-line);border-radius:15px;margin-top:8px;overflow:hidden;font-variant-numeric:tabular-nums}
+  #editsBody .pw-hour {color:var(--muted);font-size:11px;line-height:1.55;padding:12px 5px 9px 7px}
+  #editsBody .pw-hour b {display:block;color:var(--paper);font-weight:550}
+  #editsBody .pw-grid>:nth-child(n+9) {border-top:1px solid var(--glass-line)}
+  #editsBody .pw-cell {display:flex;flex-flow:column;gap:5px;min-width:0;min-height:78px;border-left:1px solid var(--glass-line);padding:5px}
+  #editsBody .pw-selected {background:color-mix(in srgb,var(--farm) 5%,transparent)}
+  #editsBody .pw-cell:hover {background:var(--fill-1)}
+  #editsBody .pw-cell button {width:100%;margin:0;border:none;min-width:0;text-transform:none;letter-spacing:0;border-radius:9px}
+  #editsBody .pw-cell .pw-add {color:var(--muted);background:none;min-height:27px;font:450 19px/1 var(--sans,sans-serif);padding:0;opacity:.63}
+  #editsBody .pw-add:only-child {flex:1}
+  #editsBody .pw-cell .pw-add:is(:hover,:focus-visible) {background:var(--fill-2);opacity:1;color:var(--paper)}
+  #editsBody .pw-cell .pw-post {background:color-mix(in srgb,var(--stat,var(--muted)) 11%,var(--glass));border-left:3px solid var(--stat,var(--muted));display:grid;grid-template-columns:minmax(0,1fr);padding:7px 7px 8px;gap:4px;color:var(--paper);text-align:left;font:550 12px/1.3 var(--sans,sans-serif)}
+  #editsBody .pw-post:hover {box-shadow:0 0 0 1px var(--stat)}
+  #editsBody .pw-post span {display:flex;justify-content:space-between;align-items:center;gap:2px;flex-wrap:wrap}
+  #editsBody .pw-grid .pw-post em {font-size:10px;font-style:normal;color:var(--muted);background:none;line-height:1.4}
+  #editsBody .pw-post b {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;font-weight:600}
+  #editsBody .pw-post small {font-size:11px;color:var(--stat)}
+}
+#editsBody .pw-hover,#pwComposer .pw-hover {outline:2px dashed var(--farm);outline-offset:-3px}
+html:has(#pwComposer[open]) {overflow:hidden}
+#pwComposer {position:fixed;inset:0;box-sizing:border-box;width:min(760px,96vw);max-width:96vw;max-height:92dvh;margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;border-radius:24px;border:1px solid var(--edge);background:var(--pane);box-shadow:var(--float);color:var(--paper);font:500 14px/1.45 var(--sans,sans-serif)}
+#pwComposer::backdrop {background:#080b1877;backdrop-filter:blur(8px)}
+#pwComposer * {box-sizing:border-box;min-width:0}
+#pwComposer :is(header,footer) {display:flex;align-items:center;justify-content:space-between;padding:18px 22px;gap:8px}
+#pwComposer footer {border-top:1px solid var(--glass-line);padding-block:14px;flex-wrap:wrap;background:var(--pane);position:sticky;bottom:0}
+#pwComposer h2 {margin:0;font:650 24px/1.3 var(--sans,sans-serif);letter-spacing:-.03em}
+#pwComposer button,#pwComposer .pw-choose {background:var(--fill-1);border:1px solid var(--edge);border-radius:13px;min-height:44px;padding:9px 14px;color:var(--paper);font:600 14px/1.3 var(--sans,sans-serif);cursor:pointer}
+#pwComposer header button {font-size:20px;line-height:1;border-radius:50%;width:44px}
+#pwComposer button:disabled {opacity:.5;cursor:default}
+#pwComposer .pw-content {display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);gap:22px;padding:0 22px 22px}
+#pwComposer .pw-video {display:flex;flex-direction:column;justify-content:center;align-items:center;background:var(--fill-1);text-align:center;gap:10px;padding:12px;border:1px dashed var(--edge);border-radius:19px;overflow-wrap:anywhere}
+#pwComposer video {display:block;max-height:43dvh;max-width:100%;border-radius:12px;background:black}
+#pwComposer .pw-choose {position:relative;overflow:hidden;display:grid;place-items:center}
+#pwComposer .pw-choose:focus-within {outline:2px solid var(--focus)}
+#pwComposer .pw-choose input {position:absolute;inset:0;height:100%;width:100%;opacity:0;cursor:pointer}
+#pwComposer .pw-options,#pwComposer .libcaption {display:grid;gap:14px;align-content:start}
+#pwComposer :is(label,.libcaphead) {font-size:14px;font-weight:600;display:grid;gap:6px}
+#pwComposer :is(select,input:not([type=checkbox],[type=file]),textarea) {appearance:auto;background:var(--ink-2);color:var(--paper);border:1px solid var(--edge);border-radius:11px;padding:10px;font:450 16px/1.4 var(--sans,sans-serif);width:100%;height:auto;min-height:44px;max-width:100%;margin:0}
+#pwComposer .pw-when {display:grid;grid-template-columns:1.2fr 1fr;gap:10px}
+#pwComposer .pw-ig {display:flex;gap:8px;align-items:center;font-size:13px;min-height:35px}
+#pwComposer .pw-ig input {width:18px;height:18px;accent-color:var(--farm)}
+#pwComposer .pw-route {border-left:2px solid var(--farm);padding:3px 12px;font-size:14px;overflow-wrap:anywhere}
+#pwComposer :is(small,p,.pw-route span) {display:block;margin:0;font-size:13px;font-weight:450;color:var(--muted)}
+#pwComposer header small {letter-spacing:.13em;font-size:11px;font-weight:650;color:var(--farm)}
+#pwComposer .pw-route span {margin:3px 0}
+#pwComposer .libcaptext {white-space:pre-wrap;overflow-wrap:anywhere;color:var(--paper);font-size:15px}
+#pwComposer button[data-pw-auto] {padding:0;border:0;background:transparent;min-height:30px;font-size:13px;color:var(--farm)}
+#pwComposer .libcapbtns {display:flex;flex-wrap:wrap;gap:6px}
+#pwComposer .pw-info {color:var(--warn)}
+@media(max-width:680px) {
+  #pwComposer .pw-content {grid-template-columns:minmax(0,1fr);padding:0 14px 16px;gap:16px}
+  #pwComposer video {max-height:23dvh}
+  #pwComposer :is(header,footer) {padding:14px}
+  #pwComposer .pw-when {grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:6px}
+  #pwComposer .pw-when input[type] {padding-inline:3px}
+  #pwComposer footer button {padding:8px 10px;font-size:13px}
+}
+#editsBody .pw-cell .pw-more {background:var(--fill-1);color:var(--paper);font:550 12px/1.3 var(--sans,sans-serif);padding:6px;min-height:32px}
+#editsBody .pw-cell .pw-more:hover {background:var(--fill-2)}
+@container (min-width:880px) {
+  #editsBody .pw-tools {justify-content:space-between}
+  #editsBody .pw-tools span {font-weight:550}
+}
+#editsBody .pw-alert {font-size:13px;font-weight:550;line-height:1.55;color:var(--warn);padding:9px 13px;background:var(--warn-soft);border-radius:11px;overflow-wrap:anywhere}
+#pwComposer .libcaption .libcaptext {font-size:15px;line-height:1.5;color:var(--paper)}
+#pwComposer .libcaphead {display:flex;flex-wrap:wrap;justify-content:space-between}
+#pwComposer .libcaphead small {font-size:12px}
+#pwComposer .pw-options select {appearance:auto;min-height:44px;background:var(--ink-2);color:var(--paper)}
+@media(max-width:680px) {
+  #pwComposer.pw-saved .pw-video {flex-direction:row;justify-content:start;padding:7px 12px}
+  #pwComposer.pw-saved video {max-height:82px;min-width:50px}
+  #pwComposer.pw-saved video:playing {max-height:30dvh}
+  #pwComposer.pw-saved .pw-options {gap:9px}
+  #pwComposer.pw-saved .pw-ig {margin:0}
+}

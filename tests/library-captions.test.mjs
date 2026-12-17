@@ -285,3 +285,87 @@ test("a failed Library read stops a new upload and a second part cannot change t
   const [d]=await C.waiting(s,now+7);
   assert.equal(sha((await C.part(s,{...d,i:0})).bytes),sha(clip));
 });
+
+async function pairedCalendar(){
+  const {s,name,request,get}=await initialize();
+  const {studioPulse}=await import("../netlify/lib/uploads.mjs");
+  const [pg]=await s.get("banks/pages.json",{type:"json"});
+  const pair={page:pg.id,handle:"example_shorts",channelId:"UC"+"q".repeat(22),source:accounts[0]};
+  pg.youtube=pair.handle;
+  pg.access={youtube:{state:"ok",handle:pair.handle,channelId:pair.channelId}};
+  pg.studioRoute={handle:pair.handle,channelId:pair.channelId,privacy:"public",account:pair.source,
+    since:new Date(now-60000).toISOString(),bookings:{}};
+  await s.setJSON("banks/pages.json",[pg]);
+  const pulse=state=>studioPulse(s,now,{channels:[pair.channelId],status:"ok",apiAccess:{[pair.channelId]:state}});
+  assert.equal((await pulse("ready")).ok,true);
+  await C.answer(s,cap(request),now);
+  const c={op:"add",edit:name,accounts:[accounts[0]],day:"2026-12-10",time:"19:35",pair,captionVersion:(await get()).version};
+  return {s,c,pulse};
+}
+
+test("Calendar upload pins one TikTok first, one YouTube follower, the selected minute and Claude draft",async()=>{
+  const {s,c}=await pairedCalendar();
+  const preview=await F.calendar(s,c,now);
+  assert.ok(preview.ok,JSON.stringify(preview));
+  assert.equal(preview.changes.length,1);
+  assert.equal(preview.changes[0].to.at,c.time);
+  assert.deepEqual(preview.youtube.map(y=>y.handle),[c.pair.handle]);
+  const apply={...c,rev:preview.rev};
+  assert.ok((await F.calendar(s,apply,now+1000,true)).applied);
+  assert.ok(!(await F.calendar(s,apply,now+2000,true)).applied);
+  const rows=(await s.get(F.POSTS,{type:"json"})).items;
+  assert.deepEqual(rows.map(x=>[x.platform,x.caption,x.captionSource,x.status]),[["tiktok",draft,"claude","scheduled"]]);
+  assert.equal((await s.get("post/"+c.edit+".json",{type:"json"})).taken.platforms.includes("youtube"),true);
+});
+test("A changed pair, stale heartbeat, invalid time or lost grant cannot consume a Calendar upload",async()=>{
+  const {s,c,pulse}=await pairedCalendar();
+  const preview=await F.calendar(s,c,now);
+  assert.ok(preview.ok,JSON.stringify(preview));
+  for(const delta of [{time:"25:30"},{time:"02:31"},{accounts:[accounts[1]]},{pair:{...c.pair,handle:"different"}},
+      {pair:{...c.pair,channelId:"UC"+"x".repeat(22)}},{pair:{...c.pair,source:accounts[1]}}]){
+    assert.equal((await F.calendar(s,{...c,...delta},now)).ok,false,JSON.stringify(delta));
+  }
+  assert.equal((await F.calendar(s,c,now+16*60000)).ok,false);
+  assert.ok((await pulse("other")).error);
+  await pulse("check");
+  assert.ok(!(await F.calendar(s,{...c,rev:preview.rev},now+1000,true)).applied);
+  assert.equal((await s.get("post/"+c.edit+".json",{type:"json"})).state,"ready");
+});
+test("Loss of access or a remapped channel after confirmation never creates a browser job",async()=>{
+  const {s,c,pulse}=await pairedCalendar();
+  const U=await import("../netlify/lib/uploads.mjs");
+  const {memoryDesk}=await import("../netlify/lib/staff-sample.mjs");
+  const R=await import("../netlify/lib/yt-release.mjs");
+  const plan=await F.calendar(s,c,now);
+  assert.ok((await F.calendar(s,{...c,rev:plan.rev},now,true)).applied);
+  const items=await s.get(F.POSTS,{type:"json"});
+  const [p]=items.items;
+  assert.equal(p.dayOnly,false);
+  assert.deepEqual(p.youtubePair,c.pair);
+  const at=p.at+60000;
+  async function check(verified){
+    Object.assign(p,{status:"posted",postedAt:at,verified});
+    await s.setJSON(F.POSTS,items);
+    const result=await U.releaseTick(s,memoryDesk(),at,{send:()=>assert.fail("no messages"),fetchImpl:()=>assert.fail("no browser operator")});
+    assert.equal(result.pushed,0);
+    return result.planned;
+  }
+  assert.equal(await check("pending"),0);
+  const [pg]=await s.get("banks/pages.json",{type:"json"});
+  const changed=structuredClone(pg);
+  changed.access.youtube.channelId=changed.studioRoute.channelId="UC"+"z".repeat(22);
+  await s.setJSON("banks/pages.json",[changed]);
+  assert.equal(await check("reported"),0);
+  const unlinked=structuredClone(pg);delete unlinked.studioRoute;
+  await s.setJSON("banks/pages.json",[unlinked]);
+  assert.equal(await check("verified"),0);
+  assert.equal((await U.uploadQueue(s,at,{bot:"Laura",platform:"youtube"})).groups.length,0);
+  await s.setJSON("banks/pages.json",[pg]);
+  await pulse("ready");
+  assert.equal(await check("verified"),1);
+  const [claim]=await R.readReleases(s);
+  assert.equal(claim.mac.channelId,c.pair.channelId);
+  assert.equal(claim.mac.caption,draft);
+  assert.equal(claim.mac.post,p.id);
+  assert.equal(await check("verified"),0);
+});

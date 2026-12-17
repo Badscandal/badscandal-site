@@ -1653,6 +1653,26 @@ async function calendarInput(store,b,now,doc,hold){
     }
     options=cleanOptions(b);
     draftSnapshot(rec,b);
+    if(b.pair!==undefined){
+      // Bind the composer's exact pair on preview, commit and every conditional retry.
+      const {page,handle,channelId,source}=b.pair||{};
+      const pg=pages.find(x=>x.id===page), route=pg?.studioRoute;
+      const access=pg && B.accessOf(pg,"youtube"), pulse=await fresh("banks/studio-pulse.json");
+      if(!rec?.own || !rec.libraryCaption || !route || pg.retired || pg.youtube!==handle ||
+          route.handle!==handle || route.channelId!==channelId || route.account!==source ||
+          route.paused || route.privacy!=="public" || access?.state!=="ok" || access.channelId!==channelId ||
+          !B.livePlatforms(pg).includes("youtube") || accounts[0]?.id!==source || accounts[0].platform!=="tiktok" ||
+          accounts.some(a=>a.page!==page) || pulse?.status!=="ok" || pulse.apiAccess?.[channelId]!=="ready" ||
+          !pulse.channels?.includes(channelId) || !Number.isFinite(pulse.at) || pulse.at>now || now-pulse.at>900000)
+        fail("Check the linked TikTok and YouTube accounts and the Mac connection. Your video stays in Ready.",409,"pair");
+      if(b.time!==undefined && (typeof b.time!=="string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)))
+        fail("Choose a valid posting time.",400,"time");
+      options.pair={page,handle,channelId,source};
+      if(B.isHers(rec) && b.photoConsent!==true)fail("Confirm permission to share this personal footage.",409,"consent");
+      if(/[<>]/.test(rec.libraryCaption.text) || /(?:^|\s)#(?:ad|sponsored|paidpartnership|aigenerated)(?:\s|$)/i.test(rec.libraryCaption.text))
+        fail("This caption needs a disclosure or formatting check before automatic publishing.",409,"caption");
+      if(b.time)options.time=b.time;
+    }
     if(rec?.state!=="ready"||!calFile(rec,edit)||rec.taken)fail("This video is no longer available in the Library.",409,"gone");
     const group=B.groupOf(rec,presets);
     for(const a of accounts){
@@ -1772,11 +1792,16 @@ function calendarBuild(ctx,b,now,posts){
       const prev=preferred.find(x=>x.account===p.account)||p;
       let at=!early&&prev.at?zonedMs(d,hmOf(prev.at,tz),tz):0;
       // Try the previous wall-clock time, then a reproducible early slot.
-      if(!at||at<after||!slotOk(at,a,S.accounts,items,S.windows,tz,now,null))
+      if(options.time && rows===moving && p.platform==="tiktok"){
+        at=zonedMs(d,options.time,tz);
+        if(!at || hmOf(at,tz)!==options.time || !slotOk(at,a,S.accounts,items,S.windows,tz,now,null))return null;
+      }else if(!at||at<after||!slotOk(at,a,S.accounts,items,S.windows,tz,now,null))
         at=pickAt(d,a,S.accounts,items,S.windows,tz,now,null,()=>0,after-1);
       if(!at||dayOf(at,tz)!==d)return !early&&made.length?place(rows,d,existing,[],true):null;
       // The take alone only lists apps on the first page. Remember cross-page picks too.
-      const next={...p,at,day:d,dayOnly:true,calendarPlaced:true,calendarAccounts:membership(rows),updatedAt:now};
+      const pinned=options.pair && rows===moving && p.platform==="tiktok";
+      const next={...p,at,day:d,dayOnly:!(pinned&&options.time),calendarPlaced:true,calendarAccounts:membership(rows),updatedAt:now,
+        ...(pinned?{youtubePair:options.pair}:{})};
       made.push(next);items.push(next);after=at+MIN_GAP_PAIR;
     }
     return made;
@@ -1825,7 +1850,7 @@ function calendarBuild(ctx,b,now,posts){
       plan.displaced.push({edit:"@day",title:[...targets].map(title).join(" + "),choices:["auto"],days:[]});
     if(plan.displaced.length)return {plan:refuse(plan,"occupied","Choose a video to move out of this day.",plan.displaced)};
     if(plan.locked.length)return reject("locked",plan.locked[0].reason);
-    return reject("pace","No time fits every selected account that day. Check posting limits, phone spacing and warm-up.");
+    return reject("pace",options.time?"That time is unavailable. Try another minute or let HQ pick a slot.":"No time fits every selected account that day. Check posting limits, phone spacing and warm-up.");
   }
   let rest=grouped?.later||[];
   if(old&&!multi){
@@ -1846,6 +1871,8 @@ function calendarBuild(ctx,b,now,posts){
     if(p.page===owner&&required(p).includes("youtube")&&!plan.youtube.some(x=>x.edit===p.edit))
       plan.youtube.push({edit:p.edit,title:title(p.edit),handle:pageOf(p).youtube,follows:p.day});
   }
+  if(options.pair&&!plan.youtube.some(x=>x.edit===edit&&x.handle===options.pair.handle))
+    return reject("pair","The YouTube destination changed. Check this pair before scheduling.");
   if(changed.some(p=>!p.caption))plan.warnings.push("A caption is still needed before the phone can post.");
   plan.summary=multi?"Move "+dates.size+" videos and keep their linked accounts together?":old?"Move both videos and keep their linked accounts together?":(adding?"Schedule ":"Move ")+title(edit)+" on "+day+"?";
   plan.ok=true;
