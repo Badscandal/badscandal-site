@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 17 Dec 2026 · Lilian’s Studio
+
+The unlisted /lily/ course now has 33 lessons in English and Brazilian Portuguese. It adds Claude and ChatGPT practice, connector and MCP setup exercises, and local progress tracking. The six Portuguese videos and 33 lesson introductions include ElevenLabs narration for personal study. The English videos and HQ discussion permissions stay unchanged. See [the course guide](LILIAN-STUDIO.md) for the progress migration.
+
 ## 16 Dec 2026 · Lilian’s Studio
 
 The first chapter of Lilian’s Studio is at /lily/. Keep it out of site navigation. The lessons and downloads are publicly readable. Team comments require an HQ admin session. See [the course guide](LILIAN-STUDIO.md) for editing and verification.
