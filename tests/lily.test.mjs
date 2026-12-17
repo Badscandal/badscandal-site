@@ -59,3 +59,26 @@ test('earlier lesson records survive the upgrade without carrying over quiz answ
  assert.equal(data.start.done,false)
  assert.equal(data.lang,'pt')
 })
+
+test('Farm prompts use the right chat, time and Drive destination in both languages',()=>{
+ const script=file('lily/farm.js','utf8')
+ for(const en of [true,false]){
+  const kit=runInNewContext(script+';({farmPlan,driveTrail,draftBrief})',{T:(a,b)=>en?a:b})
+  const steps=kit.farmPlan()
+  assert.equal(steps.length,5)
+  assert.equal(steps[1].options[steps[1].correct],'Claude god')
+  assert.equal(steps[2].options[steps[2].correct],'VIDEO CREATOR')
+  assert.equal(kit.driveTrail,'Google Drive → Shared drives → Team Folder → Badscandal → Completed GPT Edits')
+  for(const style of ['anime','movie']) for(const close of [true,false]){
+   const prompt=kit.draftBrief(style,close)
+   assert.match(prompt,/Survivors.*0:15/)
+   assert.match(prompt,/Completed GPT Edits/)
+  }
+ }
+ const restore=runInNewContext(file('lily/lessons.js','utf8')+'\n'+file('lily/guide.js','utf8')+'\nlessonBackup')
+ const a=restore({chapter:1,edition:2,data:{brief:{done:true},farm:{at:2,log:[{done:100,pass:true,note:'my first observation'}]}}})
+ assert.equal(a.farm.at,2)
+ assert.equal(a.farm.log[0].done,100)
+ assert.equal(a.brief.done,true)
+})
+
