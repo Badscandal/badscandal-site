@@ -24,3 +24,9 @@ The front end contacts the same-origin feedback function only when the notebook 
 The first visit checks for the earlier local key bs-lily-1 if bs-lily-creative-2 is absent. It leaves the old record intact and carries over completions with a review flag, notes, evidence and local comments. The former terminal, mcp and jsx lessons map to finder, lookup and title. Prior quiz answers do not count for new challenges. Notes imports use the same mapping. Progress backups include reflections. The CSV report omits free text.
 
 The academy.js module supplies setup exercises, reference links and the progress panel. Keep each pt-NN.mp3 aligned with the lesson order. All Portuguese video narration and lesson introductions use Brian from elevenlabs.io for non-commercial study. Replace these recordings before commercial use. English video tracks remain unchanged.
+
+## Farm practical
+
+The five stages run alongside the 33 narrated lessons. Open the sidebar or the lesson 29 card. The site gives directions and prepares a brief. It never uses an AI API, connects to VNC, uploads a screenshot, stores the reference URL automatically or submits an edit. Learners copy the brief to the existing conversation themselves. Only approved team members should perform real steps. The lesson page remains unlisted and public. Keep credentials, actual addresses, private images and keys out of this project.
+
+Test both languages with farm.js loaded before app.js. Check the movie and anime brief choices, completion counters, notebook export and JSON restore. Use the existing creative progress key. A missing farm record is valid. Quiz responses plus learner confirmation are self-reported. Keep the two progress totals separate.

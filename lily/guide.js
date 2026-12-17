@@ -12,6 +12,15 @@ function lessonBackup(r){
  if(Array.isArray(n?.local))v.local=n.local.filter(c=>typeof c?.text==='string').slice(-100).map(c=>({text:c.text.slice(0,1000),at:Number(c.at)||Date.now()}))
  if(r.edition!==2){delete v.answer;delete v.rubric;delete v.cases;v.retry=v.done}
  out[x.id]=v}
+ if(r.data.farm&&typeof r.data.farm==='object'){
+  const f=r.data.farm
+  out.farm={at:[0,1,2,3,4].includes(f.at)?f.at:0,log:[]}
+  for(let i=0;i<5;i++){
+   const v=f.log?.[i]
+   out.farm.log.push({pass:v?.pass===true,tries:Number.isSafeInteger(v?.tries)&&v.tries>=0?v.tries:0,
+    note:typeof v?.note==='string'?v.note.slice(0,600):'',done:v?.pass===true&&Number.isSafeInteger(v?.done)&&v.done>0&&v.done<=Date.now()+86400000?v.done:0})
+  }
+ }
  out.lang=r.data.lang==='pt'?'pt':'en'
  out.last=lessons.find(x=>x.id===r.data.last||({finder:'terminal',lookup:'mcp',title:'jsx'})[x.id]===r.data.last&&r.data.last)?.id||'start'
  out.tab=[0,1,2].includes(r.data.tab)?r.data.tab:0
@@ -19,6 +28,7 @@ function lessonBackup(r){
 }
 function guide(){
  const toolkit=[
+ ['RealVNC Viewer','https://www.realvnc.com/en/connect/download/viewer/macos/',T('Viewer for your own Mac','Viewer pro seu Mac')],
  ['HQ','https://badscandal.com/hq',T('Your invited account','Sua conta convidada')],
  ['Awwwards','https://www.awwwards.com/',T('Collect one interaction','Escolha uma interação')],
  ['Blender','https://www.blender.org/download/',T('3D modelling','Modelagem 3D')],
@@ -76,6 +86,7 @@ function exportBook(){
  let txt='# '+T('Lilian’s Studio · Chapter 1','Estúdio da Lilian · Capítulo 1')+'\n\n'+count()+' / '+lessons.length+'\n'
  lessons.forEach((x,i)=>{const a=data[x.id]||{}
  txt+='\n## '+num(i)+' · '+x[lang].title+(a.done?' ✓':'')+'\n\n'+journal.map(([k,a1,b])=>a[k]?T(a1,b)+' — '+a[k]+'\n\n':'').join('')+(a.proof||'')+'\n\n'+(a.note||'')+'\n'+(a.booking||'')+'\n'+(a.local||[]).map(c=>'- '+c.text).join('\n')+'\n'})
+ txt+='\n## '+T('Farm practical','Prática da Farm')+'\n'+farmLabels().map((a,i)=>'\n'+(i+1)+'. '+a+(data.farm?.log[i]?.done?' ✓':'')+'\n'+(data.farm?.log[i]?.note||'')+'\n').join('')
  download('Lilian-'+lang+'.md',txt)
 }
 async function notes(finished=false){

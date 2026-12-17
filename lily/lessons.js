@@ -7,7 +7,7 @@ const lessons=[
    "title": "Meet your first agent",
    "goal": "See how Claude can turn a goal into a result you can check.",
    "steps": [
-    "Find Claude|Move the pointer to the row of icons along the edge of the Mac screen. This is the Dock. Click Safari, the compass. Click the address bar at the top, type claude.ai and press Return. If you have the Claude app, hold Command and tap Space, type Claude and press Return. Sign in yourself. Never paste passwords into a chat.",
+    "Find Claude|Move the pointer to the row of icons along the edge of the Mac screen. This is the Dock. Click Safari, the compass. Click the address bar at the top, type claude.ai and press Return. If you have the Claude app, hold Command and tap Space, type Claude and press Return. Sign in yourself. Never paste passwords into a chat. Keep your own Claude open beside the lesson. If you get stuck, choose Ask Claude for a screenshot exercise.",
     "What is an agent?|Claude and ChatGPT are assistants. A model is the part that works out a response from patterns and the information it has. A tool lets it do something, like read a file. When the assistant pursues a goal, chooses steps, uses tools and checks the result, it is acting as an agent. The same chat can give advice or do work, depending on its tools.",
     "Watch it work|Open Try it under the picture. Click Orbit.csv, a little table. In Claude choose a new conversation, click + by the message box, choose upload, then Downloads → Orbit.csv → Open. Wait for the filename. Paste the request below. You should get two IDs. Compare them with the practice list here. If uploads are missing, paste the five rows instead."
    ],
@@ -30,7 +30,7 @@ const lessons=[
    "title": "Conheça seu primeiro agente",
    "goal": "Veja o Claude transformar uma meta num resultado que você consegue conferir.",
    "steps": [
-    "Encontre o Claude|Leve o ponteiro até a barra de ícones na borda da tela do Mac. É o Dock. Clique na bússola do Safari. Clique na barra de endereço no alto, digite claude.ai e aperte Return. Se tiver o aplicativo Claude, segure Command e toque na barra de espaço, digite Claude e aperte Return. Entre na sua conta. Nunca cole senhas na conversa.",
+    "Encontre o Claude|Leve o ponteiro até a barra de ícones na borda da tela do Mac. É o Dock. Clique na bússola do Safari. Clique na barra de endereço no alto, digite claude.ai e aperte Return. Se tiver o aplicativo Claude, segure Command e toque na barra de espaço, digite Claude e aperte Return. Entre na sua conta. Nunca cole senhas na conversa. Deixe seu Claude aberto ao lado da aula. Se travar, clique em Pergunte ao Claude pra praticar com uma captura de tela.",
     "O que é um agente?|Claude e ChatGPT são assistentes. O modelo é a parte que usa padrões e as informações disponíveis pra formular uma resposta. Uma ferramenta permite fazer algo, como ler um arquivo. Quando o assistente recebe uma meta, escolhe etapas, usa ferramentas e confere o resultado, está agindo como agente. Dependendo das ferramentas, pode orientar ou executar a tarefa.",
     "Veja na prática|Abra Pratique abaixo da imagem. Clique em Orbit.csv, uma tabelinha. No Claude abra uma conversa nova, clique no + perto da mensagem, escolha anexar e depois Downloads → Orbit.csv → Abrir. Espere aparecer o nome. Cole o pedido abaixo. Devem aparecer dois códigos. Compare com a lista de treino. Se não der pra anexar, cole as cinco linhas."
    ],
@@ -160,8 +160,8 @@ const lessons=[
    "title": "Give a clear job",
    "goal": "See what an assistant can do with a picture you choose.",
    "steps": [
-    "Take a small screenshot|On this page hold Shift and Command together, then tap 4. Release the keys. Drag a box around just the course artwork. Let go to save. Press Escape to cancel if anything private is in view.",
-    "Show it one picture|Click Finder, the blue smiling face in the row of apps. Choose Go → Desktop at the top. Find the new screenshot. In a new chat click + near the message box, choose the file option, then Desktop → your picture → Open. Wait for its thumbnail.",
+    "Take a small screenshot|On your own Mac put Claude beside this lesson. Press Shift + Command + 4 together, then let go. The pointer turns into a crosshair. Drag a box around the artwork and release. Esc cancels. Avoid account details, notifications and private files.",
+    "Drag the picture into Claude|Click the blue Finder face in the Dock → Go → Desktop. Drag the new screenshot onto the message box in your own Claude window and let go. Wait for the thumbnail. If it is missing, press Shift + Command + 5 → Options to check the save location. You can also use + to attach the file.",
     "Compare replies|Ask for a crop, meaning a tighter frame. Compare the advice with your picture. If you only have one assistant, ask it to take a second approach. If the file is missing, describe the artwork and tell it to work from words."
    ],
    "prompt": "Look only at this practice image. Name three details you can see and suggest a vertical crop. Say what you cannot verify.",
@@ -183,8 +183,8 @@ const lessons=[
    "title": "Dê uma tarefa clara",
    "goal": "Descubra o que a IA consegue fazer com uma imagem sua.",
    "steps": [
-    "Faça uma captura pequena|Nesta página, segure Shift e Command e aperte 4. Solte as teclas. Arraste pra enquadrar só a arte do curso e solte pra salvar. Se aparecer algo pessoal, aperte Esc pra cancelar.",
-    "Mostre uma imagem|Clique no Finder, o rosto azul sorrindo na barra de aplicativos. No alto da tela, clique em Ir → Mesa. Ache a captura. Numa conversa nova, clique no + perto da mensagem, escolha anexar arquivo e depois Mesa → sua imagem → Abrir. Espere aparecer a miniatura.",
+    "Faça uma captura pequena|No seu Mac, deixe seu Claude ao lado desta aula. Aperte Shift + Command + 4 ao mesmo tempo e solte. O ponteiro vira uma cruz. Arraste sobre a imagem do curso e solte. Esc cancela. Não inclua contas, avisos ou arquivos privados.",
+    "Arraste a imagem pro Claude|No Dock, clique no rosto azul do Finder → Ir → Mesa. Arraste a captura até a caixa de mensagem na janela do seu Claude e solte. Espere a miniatura. Se a imagem sumiu, use Shift + Command + 5 → Opções pra conferir onde foi salva. Você também pode anexar pelo botão +.",
     "Compare respostas|Peça um recorte, ou seja, um enquadramento mais fechado. Confira a sugestão na imagem. Se tiver só um assistente, peça uma segunda opção. Se não achar o arquivo, descreva a arte e avise que só tem a descrição."
    ],
    "prompt": "Olhe só esta imagem de treino. Cite três detalhes visíveis e sugira um recorte vertical. Diga o que não dá pra confirmar.",
@@ -264,7 +264,7 @@ const lessons=[
    "title": "Work with Claude on Mac",
    "goal": "Delegate a folder task with a clear stopping point.",
    "steps": [
-    "Set up one folder|Click the blue Finder face in the Dock. At the top choose Go → Documents, then File → New Folder. Type Orbit practice and press Return. In Go → Downloads select Orbit.csv and press ⌘ C. Open your new folder and press ⌘ V. It should contain only this practice copy.",
+    "Set up one folder|Click the blue Finder face in the Dock. At the top choose Go → Documents, then File → New Folder. Type Orbit practice and press Return. In Go → Downloads select Orbit.csv and press ⌘ C. Open your new folder and press ⌘ V. It should contain only this practice copy. In the Claude or ChatGPT desktop app you choose a chat and can attach a file. Terminal is a text window where commands run on the selected Mac. An agent may already be working there. Leave that session alone. In Farm practice you will use a specific chat in Codex.",
     "Choose the workspace|Open Claude Desktop with Command and Space. Choose Cowork if you see separate tabs. Some versions combine chat and Cowork. Under Projects → + or New choose Use an existing folder if available. Pick only Orbit practice. Read any access request. If the feature is missing, attach the practice copy in chat.",
     "Review the plan|Ask for a plan before any changes. Is the proposed output inside the practice folder with a new name? Only then ask for the new file. Go back to Finder and press Space on both files. If Claude cannot write there, download its output or copy its table."
    ],
@@ -287,7 +287,7 @@ const lessons=[
    "title": "Trabalhe com o Claude no Mac",
    "goal": "Delegue uma tarefa numa pasta e defina até onde o agente pode ir.",
    "steps": [
-    "Prepare uma pasta|Clique no rosto azul do Finder no Dock. No alto escolha Ir → Documentos, depois Arquivo → Nova Pasta. Digite Orbit treino e aperte Return. Em Ir → Downloads selecione Orbit.csv e aperte ⌘ C. Abra a pasta nova e aperte ⌘ V. Deixe só essa cópia de treino ali.",
+    "Prepare uma pasta|Clique no rosto azul do Finder no Dock. No alto escolha Ir → Documentos, depois Arquivo → Nova Pasta. Digite Orbit treino e aperte Return. Em Ir → Downloads selecione Orbit.csv e aperte ⌘ C. Abra a pasta nova e aperte ⌘ V. Deixe só essa cópia de treino ali. Nos aplicativos Claude ou ChatGPT, você escolhe uma conversa e pode anexar arquivos. O Terminal é uma janela de texto onde comandos rodam no Mac selecionado. Pode haver um agente trabalhando ali. Deixe a sessão como está. Na prática da Farm, você vai usar uma conversa específica no Codex.",
     "Escolha o espaço|Abra o Claude Desktop com Command e espaço. Escolha Cowork se houver abas separadas. Algumas versões juntam o chat e o Cowork. Em Projects → + ou New escolha Use an existing folder se houver. Selecione só Orbit treino. Leia o pedido de acesso. Se faltar o recurso, anexe a cópia no chat.",
     "Avalie o plano|Peça um plano antes de mudar algo. O novo arquivo vai pra pasta de treino com outro nome? Só então peça a criação. Volte ao Finder e aperte espaço em cada arquivo. Se o Claude não puder salvar ali, baixe o resultado ou copie a tabela."
    ],
@@ -418,11 +418,11 @@ const lessons=[
   "min": 10,
   "training": true,
   "en": {
-   "title": "Find the right tool",
+   "title": "Ask before connecting",
    "goal": "Build a habit of asking what exists before repeating a task by hand.",
    "steps": [
     "Name the verb|“Help with Drive” is vague. “Find a file”, “read its contents” and “move it” need different abilities. Start by naming the smallest action you need. A connector links an assistant to a service. A skill teaches a repeatable routine. A plugin bundles capabilities. MCP is a standard way for an assistant to discover and call tools supplied by a server.",
-    "Ask before adding|Click Find a tool in the course. Describe the job, then copy your question into Claude. Ask what is usable here, what exists elsewhere and what remains unverified. For one file, attaching a copy may solve the problem today.",
+    "Ask your own Claude|Open Claude beside this lesson. Describe the exact job. Ask “Can you already do this? Is there a connector, MCP server or plugin? If there is none, could we make a small version?” Ask for a source and compare with attaching one file.",
     "Check the directory|In Claude click Customize or Plugins on the left. Choose Connectors, Skills or Plugins, then Discover where available. Open a listing. Match the publisher, exact action, cost, account and permissions. If nothing fits, ask whether the agent can build a small example."
    ],
    "prompt": "I want to compare two versions of a music brief. Can you do it here? Is there an official connector, MCP server, plugin or skill? Cite the provider and distinguish installed tools from suggestions.",
@@ -441,11 +441,11 @@ const lessons=[
    ]
   },
   "pt": {
-   "title": "Encontre a ferramenta certa",
+   "title": "Pergunte antes de conectar",
    "goal": "Crie o hábito de perguntar o que já existe antes de repetir um trabalho à mão.",
    "steps": [
     "Escolha o verbo|“Me ajude no Drive” é vago. Achar um arquivo, ler o conteúdo e mover exigem capacidades diferentes. Um conector liga a IA a um serviço. Uma skill ensina uma rotina. Um plugin reúne recursos. MCP é um padrão pra IA descobrir e chamar ferramentas oferecidas por um servidor.",
-    "Pergunte antes de adicionar|Clique em Buscar ferramenta no curso. Descreva o trabalho e copie a pergunta pro Claude. Pergunte o que funciona aqui, o que existe em outro lugar e o que falta confirmar. Pra um arquivo, anexar uma cópia pode resolver hoje.",
+    "Pergunte ao seu Claude|Abra seu Claude ao lado da aula. Descreva a tarefa exata. Pergunte “Você já consegue fazer isso? Existe um conector, servidor MCP ou plugin? Se não existir, dá pra criar uma versão pequena?” Peça a fonte e compare com anexar um só arquivo.",
     "Confira o catálogo|No Claude, clique em Customize ou Plugins à esquerda. Escolha Connectors, Skills ou Plugins e depois Discover se aparecer. Abra uma opção. Confira quem publicou, ação exata, custo, conta e permissões. Sem opção adequada, pergunte se o agente consegue criar um exemplo."
    ],
    "prompt": "Quero comparar duas versões de uma ideia musical. Dá pra fazer aqui? Há conector oficial, servidor MCP, plugin ou skill? Cite o fornecedor e separe ferramentas disponíveis de sugestões.",
@@ -735,7 +735,7 @@ const lessons=[
    "title": "Can we make our own?",
    "goal": "Direct Claude to build a tiny tool and prove it works with fictional data.",
    "steps": [
-    "Name one missing action|Start with Find a tool. Suppose you need a review helper for Orbit. If a repeatable instruction is enough, save it as a skill or project rule. If a service must supply fresh records, ask whether the provider offers an API, an approved way for one program to request data from another.",
+    "Name one missing action|Ask your Claude what it can already do. Suppose you need a review helper for Orbit. If a repeatable instruction is enough, save it as a skill or project rule. If a service must supply fresh records, ask whether the provider offers an API, an approved way for one program to request data from another.",
     "Ask for a working sample|In a new Claude conversation paste your brief. Ask for an interactive Artifact, a small preview you can use inside Claude. If unavailable, ask Claude to play the tool in chat. Try A02, Z99 and a blank entry. Compare with the practice tool here. Request one fix in plain language.",
     "Decide whether to go further|A demo using made-up rows has no live connection. For a real connector ask the agent to check provider documentation, permissions, maintenance and cost. Ask for a read-only MCP prototype, test cases and a plan for review by the service owner before any live setup. No provider access? Use an approved export."
    ],
@@ -758,7 +758,7 @@ const lessons=[
    "title": "Dá pra criar o nosso?",
    "goal": "Dirija o Claude na criação de uma ferramenta pequena e teste com dados fictícios.",
    "steps": [
-    "Nomeie uma ação que falta|Comece em Buscar ferramenta. Imagine um assistente de revisão do Orbit. Se uma instrução reutilizável bastar, guarde como skill ou regra de projeto. Pra consultar dados novos de um serviço, pergunte se o fornecedor oferece uma API, um jeito autorizado de um programa pedir dados a outro.",
+    "Nomeie uma ação que falta|Pergunte ao seu Claude o que ele já consegue fazer. Imagine um assistente de revisão do Orbit. Se uma instrução reutilizável bastar, guarde como skill ou regra de projeto. Pra consultar dados novos de um serviço, pergunte se o fornecedor oferece uma API, um jeito autorizado de um programa pedir dados a outro.",
     "Peça uma amostra funcional|Abra uma conversa no Claude e cole seu pedido. Peça um Artifact interativo, uma prévia que dá pra usar dentro do Claude. Se faltar, peça pra simular no chat. Teste A02, Z99 e uma entrada vazia. Compare com a ferramenta daqui. Peça uma correção nas suas palavras.",
     "Decida se vale avançar|Uma demonstração com linhas fictícias não tem conexão real. Pra um conector de verdade, peça que o agente confira documentação, permissões, manutenção e custo. Encomende um protótipo MCP só de leitura, testes e um plano pra revisão pelo responsável antes de conectar. Sem acesso? Use uma exportação autorizada."
    ],
@@ -1475,7 +1475,7 @@ const lessons=[
     "Phones includes worker checks. Library stores edits. Accounts tells you which destination is linked."
    ],
    "mission": "A finished edit is missing",
-   "problem": "A teammate says “it’s gone”. Commission a short decision guide that separates a missing file from a missing booking. Try both routes against the practice map. Give the agent the first step that failed and request a correction."
+   "problem": "A teammate says “it’s gone”. Commission a short decision guide that separates a missing file from a missing booking. Try both routes against the practice map. Give the agent the first step that failed and request a correction. Before the simulation, open Farm practical. Finish one private edit from reference to phone review. Bring the filename and one timecoded change to the next lesson."
   },
   "pt": {
    "title": "Explore o HQ",
@@ -1498,7 +1498,7 @@ const lessons=[
     "Phones inclui as verificações do worker. Library guarda edições. Accounts identifica cada destino."
    ],
    "mission": "Uma edição sumiu",
-   "problem": "Alguém diz “sumiu”. Encomende um guia de decisão curto pra distinguir arquivo perdido de agendamento ausente. Teste os dois caminhos no mapa. Diga à IA onde falhou e peça uma correção.",
+   "problem": "Alguém diz “sumiu”. Encomende um guia de decisão curto pra distinguir arquivo perdido de agendamento ausente. Teste os dois caminhos no mapa. Diga à IA onde falhou e peça uma correção. Antes da simulação, abra Prática da Farm. Faça uma edição privada desde a referência até a revisão no celular. Leve o nome do arquivo e uma mudança com tempo marcado pra próxima aula.",
    "intro": "Uma edição sumiu. Será que falta o arquivo ou o agendamento? Explore o mapa de treino e descubra que pergunta fazer primeiro."
   }
  },
