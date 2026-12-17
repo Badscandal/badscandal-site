@@ -37,6 +37,9 @@ export function eventFor(rec, page, posts, route, now) {
     p.platform === "tiktok" && p.status !== "cancelled" && Number(p.createdAt) >= Number(rec.taken.at));
   if (events.length !== 1) return null;
   const p = events[0], at = Number(p.postedAt);
+  const pair=p.youtubePair;
+  if(pair && (pair.page!==page.id || pair.handle!==page.youtube || pair.channelId!==route.channelId ||
+      pair.source!==p.account || !["reported","verified"].includes(p.verified)))return null;
   if (route.booking ? (p.id !== route.booking || at < route.since) : Number(p.createdAt) < route.since) return null;
   if (!p.id || !["posted","verified"].includes(p.status) || !["pending","reported","verified",undefined,""].includes(p.verified) ||
       !(at >= Number(p.createdAt) && at <= now) || !String(p.caption || "").trim() ||

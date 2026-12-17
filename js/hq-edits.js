@@ -2444,6 +2444,7 @@
         state.posts = res.j;
       } else if (!state.posts) state.posts = { error: (res && res.j && res.j.error) || "Couldn't read Ready to post." };
       if (state.sub === "post") drawReady(); else navBadges();
+      if(composer && !(state.up && state.up.busy) && !draftForms[composer.id])composerDraw();
 
     }, function () { if (!state.posts) { state.posts = { error: "No connection. Try again in a moment." }; if (state.sub === "post") drawReady(); } });
   }
@@ -2696,7 +2697,7 @@
         h+='<div class="libcapbtns">'+btn('edit',ready?'Edit':'Write my own')+(!wait||stalled?btn('rewrite',ready?'Rewrite':'Retry'):'')+
            (d.undo?btn('undo','Undo'):'')+'</div>';
       }
-      if(ready && d.studioCheck)h+='<p class="ednote" role="status">Some symbols need a manual check for YouTube Shorts. You can keep them or edit the caption.</p>';
+      if(ready && d.studioCheck && !(ytData() && (ytData().channels||[]).some(function(y){return y.api;})))h+='<p class="ednote" role="status">Some symbols need a manual check for YouTube Shorts. You can keep them or edit the caption.</p>';
       if(ready && d.source==="claude")h+='<small class="dmeta">Based on '+esc(d.frames)+' video '+(d.frames===1?'frame':'frames')+'. Schedule to use this caption.</small>';
     }
     if(draftErrors[it.id])h+='<p class="ferr" role="alert">'+esc(draftErrors[it.id])+'</p>';
@@ -2707,6 +2708,11 @@
     return '<section class="libcaption" data-libcaption="'+esc(it.id)+'" aria-label="Caption for '+esc(it.title||'your video')+'">'+draftBody(it)+'</section>';
   }
   function draftPatch(it,focus) {
+    if(composer && composer.id===it.id){
+      composerDraw();
+      var dest=focus && $("pwComposer") && $("pwComposer").querySelector(focus);
+      if(dest)dest.focus({preventScroll:true});return;
+    }
     var card=$("post-"+it.id), slot=card && card.querySelector("[data-libcaption]");
     if(!slot)return;
     replaceHere(slot,draftBody(it));
@@ -2761,7 +2767,7 @@
     post("posts/caption",b).then(done,function(){done(null);});
   }
   function draftTick() {
-    if(!shown()||sample()||state.sub!=="post"||state.post!=="ready")return;
+    if(sample()||!(composer && composer.id && !state.cal && inFarm() && !document.hidden) && (!shown()||state.sub!=="post"||state.post!=="ready"))return;
     var active=(state.posts && state.posts.items||[]).filter(function(it){
       return it.draft && it.draft.state==="pending" && !draftBusy[it.id] && !draftForms[it.id] &&
         !draftPoll[it.id] && $("post-"+it.id);
@@ -3015,7 +3021,7 @@
       (u.arm && !u.busy ? '</div><div class="fmconfirm" role="group" aria-label="Discard this upload"><p class="edq">Discard this upload? The chosen file and name are dropped. ' + (u.paused || u.err ? "Nothing is in the Library; HQ clears the pieces it holds within 6 hours." : "Nothing has been sent.") + '</p><div class="edacts"><button type="button" class="fm-danger" data-upx="yes">Discard</button><button type="button" class="copybtn" data-upx="no">Keep it</button></div>' :
         '<button type="button" class="copybtn" data-upx="1"' + (u.busy ? " disabled" : "") + ">Cancel</button>") + "</div></form>";
   }
-  function upRedraw() { if (state.sub === "post" && state.post === "ready") drawMain(); }
+  function upRedraw() { if(composer){composerDraw();return;} if (state.sub === "post" && state.post === "ready") drawMain(); }
   function upSay(text, pc) { var u = state.up; if (!u) return; u.text = text; u.pc = pc == null ? null : pc; upRedraw(); }
   /* a small JPEG of an early frame, made on the device, for the card's poster ("" when the browser can't) */
   function grabPoster(file) {
@@ -3085,6 +3091,7 @@
     return Promise.all([readBuf(file), grabPoster(file)]).then(function (got) {
       check();
       var buf = got[0], poster = got[1];
+      if(composer && poster)composer.poster=poster;
       return sha256(buf).then(function (whole) {
         check();
         var body = { size: buf.byteLength, sha256: whole, kind: u.kind, title: u.title || "", song: u.song || "", type: type };
@@ -3094,6 +3101,7 @@
           /* HQ already holds this exact video (an earlier upload finished, even if its answer never arrived here):
              that is the end of the job, not an error, and nothing is added again */
           if (res && res.s === 409 && res.j && res.j.code === "exists") {
+            if(composer)return fail("This video is already in the Library. Open Ready or Going out to check it. Nothing was added twice.");
             state.up = null; selectUploadFile(null); state.upOk = "✓ This video is already in the Library: nothing was added twice. Look for it in Ready or Going out.";
             asking["posts"] = null; loadPosts(); upRedraw();
             return true;
@@ -3128,6 +3136,9 @@
                  Try again asks HQ first (begin answers "already in the Library" when it was) */
               if (!r2 || !r2.s || r2.s >= 500) throw new Error("HQ did not confirm the last step, so it may or may not be saved. Press Try again: HQ checks first and never adds it twice.");
               if (!(r2 && r2.s === 200 && r2.j && r2.j.ok)) throw new Error((r2 && r2.j && r2.j.error) || "Couldn't finish the upload.");
+              if(composer){
+                composer.id=name; state.up=null; asking.posts=null; loadPosts(); composerDraw();return true;
+              }
               var kindName = (upKinds().filter(function (x) { return x.key === u.kind; })[0] || {}).label || "";
               state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; selectUploadFile(null); state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + (confirmation.claude ? ". Claude is drafting the caption." : ". Select accounts and choose Schedule.");
               asking["posts"] = null; loadPosts(); upRedraw();
@@ -5277,6 +5288,7 @@
     var yt = r.kind === "youtube", y = r.yt || {};
     var note = calNote(r.note) || (yt && (y.review || out === "failed") && calNote(y.text));
     if (note) return note;
+    if (yt && y.by==="Mac Mini" && ytChan(r.account) && ytChan(r.account).api)return "Check the YouTube connection and the original video ID before retrying.";
     if (yt && y.publicCheck === "unavailable") return "HQ could not open the public link. Check the original in YouTube Studio.";
     if (yt && y.publicCheck === "scheduled") return "The scheduled time has passed. YouTube publication is still unconfirmed.";
     if (out === "review") return yt ? "Check the upload in YouTube Studio before trying again." :
@@ -5428,6 +5440,171 @@
   }
   function dayViewHtml(rows, d, plats) { return calNav(dayWord(d) + " " + d.slice(0, 4)) + calAgenda(rows, d, true, plats); }
   function dayNoted(d) { return !state.csPhone && (!state.fsPlatform || state.fsPlatform === "youtube") && ytNotes().some(function (n) { return n.day === d && (!state.fsAcc || n.account === state.fsAcc); }); }
+  // A file drop starts the same resumable upload as Ready. Only the existing calendar
+  // review can reserve a slot. The browser never creates a YouTube job itself.
+  var composer = null;
+  function plannerGrid(rows, start, day) {
+    var visible=state.csFocus==="tasks"?[]:shownRows(rows).filter(calPost), today=fDay(Date.now()), cells=[];
+    for(var i=0;i<7;i++)cells.push(dayShift(start,i));
+    var bands=[[0,12,"Morning"],[12,17,"Afternoon"],[17,20,"Evening"],[20,24,"Night"]];
+    return '<div class="pw-grid" aria-label="Weekly posting times">'+bands.map(function(b){
+      return '<div class="pw-hour"><b>'+b[2]+'</b>'+(b[0]?b[0]+':00':'Before 12')+'</div>'+cells.map(function(date){
+        var items=visible.filter(function(r){
+          var h=r.at?Number(fTime(r.at).slice(0,2)):0;
+          return rowDay(r)===date && h>=b[0] && h<b[1];
+        });
+        var more=items.length-2;
+        if(more>0){
+          var problem=items.find(function(r){return calTab(r)==="failed";});
+          items=items.slice(0,2);
+          if(problem && items.indexOf(problem)<0)items[1]=problem;
+        }
+        var add=calMay() && calDayOk(date) && (date!==today || Number(fTime(Date.now()).slice(0,2))<b[1]);
+        var at=["10:00","14:00","18:00","21:00"][bands.indexOf(b)];
+        if(date===today && at<=fTime(Date.now()+900000))at="";
+        return '<div class="pw-cell'+(date===day?' pw-selected':'')+'"'+(add?' data-pw-drop="'+date+'" data-pw-time="'+at+'"':'')+'>'+
+          items.map(function(r){
+            var pl=calPlatform(r), name=calTitle(r), key=r.id||[r.account,r.at,r.kind].join("-");
+            return '<button type="button" class="pw-post g-'+esc(calGroup(r))+'" data-pw-event="'+esc(key)+'" data-pw-day="'+date+'" title="'+esc([name,fAcc(r.account),calWord(r)].filter(Boolean).join(" · "))+'">'+
+              '<span><time>'+(calFollow(r)?"Then":r.at?esc(fTime(r.at)):"—")+'</time><em>'+esc(pl==='youtube'?'YouTube':PL_WORD[pl]||pl)+'</em></span>'+
+              '<b>'+esc(name)+'</b><small>'+esc(calWord(r))+'</small></button>';
+          }).join("")+(more>0?'<button type="button" class="pw-more" data-fmsday="'+date+'">+'+more+' more</button>':"")+(add?'<button type="button" class="pw-add" data-calupload="'+date+'" data-pw-time="'+at+'" aria-label="Add video on '+esc(dayWord(date))+' '+b[2].toLowerCase()+'">+</button>':"")+'</div>';
+      }).join("");
+    }).join("")+'</div>';
+  }
+  function plannerPairs(it) {
+    var out=[], channels=(ytData()||{}).channels||[];
+    upKinds().forEach(function(k){
+      if(it && ((it.family||bankKey(it))!==(UP_GROUP[k.key]||k.key)||!!it.hers!==(k.key==="stock-hers")))return;
+      var list=schedAccounts(it||{family:UP_GROUP[k.key]||k.key,hers:k.key==="stock-hers"});
+      list.filter(function(a){return a.platform==="tiktok";}).forEach(function(a){
+        var ch=channels.find(function(y){return y.page===a.set && y.studio && y.source===a.id && y.handle===a.page.youtube;});
+        if(!ch)return;
+        var ig=list.find(function(x){return x.set===a.set && x.platform==="instagram";});
+        out.push({key:k.key+"|"+a.id+"|"+ch.studio.channelId,kind:k.key,label:k.label,tt:a,ig:ig,
+          available:ch.api==="ready" && !ch.studio.paused && (ch.light||{}).state!=="access",
+          pair:{page:a.set,source:a.id,handle:ch.handle,channelId:ch.studio.channelId}});
+      });
+    });
+    return out;
+  }
+  function composerOpen(day,time,file) {
+    if(!inFarm()||!calMay()||composer)return;
+    if(state.up && (state.upFile||state.up.title||state.up.busy)){
+      state.fMsg={ok:false,text:"Finish the upload in Ready before starting another."};farmPatch();return;
+    }
+    composer={day:calDayOk(day)?day:fDay(Date.now()),time:time||"",key:"",id:"",ig:false,back:document.activeElement};
+    state.up={kind:"",title:"",song:"",showClaude:true,claude:true};
+    selectUploadFile(file||null);
+    composerDraw();
+    asking.posts=null;loadPosts();
+  }
+  function composerClose(keep) {
+    var c=composer, el=$("pwComposer");
+    if(!c||state.up&&state.up.busy)return;
+    if(el){if(el.open)el.close();el.innerHTML="";}
+    if(keep)return;
+    if(c.id && draftForms[c.id])delete draftForms[c.id];
+    composer=null;state.up=null;selectUploadFile(null);
+    if(c.back&&c.back.isConnected)c.back.focus({preventScroll:true});
+  }
+  function composerDraw() {
+    var c=composer;
+    if(!c||state.cal)return;
+    var el=$("pwComposer");
+    if(!el){
+      el=document.createElement("dialog");el.id="pwComposer";el.setAttribute("aria-labelledby","pwTitle");document.body.appendChild(el);
+      el.addEventListener("cancel",function(e){e.preventDefault();composerClose();});
+    }
+    var it=c.id&&postItem(c.id), u=state.up||{}, busy=u.busy, off=busy?" disabled":"";
+    var pairs=plannerPairs(it), picked=pairs.find(function(x){return x.key===c.key;});
+    var active=picked && picked.available;
+    var file=state.upFile, id=esc(c.id), loaded=!!state.posts && !state.posts.error;
+    var can=!!(active && calDayOk(c.day) && !busy && !state.farmStale &&
+      (c.id?it && !postWhere(c.id).taken && it.draft && !draftBlocked(it):file && captionsOn()));
+    var msg=c.err||u.err||(!loaded?(state.posts&&state.posts.error || "Checking available accounts…"):
+      state.farmStale?"Connection lost. Refresh the calendar before continuing.":
+      !captionsOn()&&!c.id?"Claude captions are unavailable. Try again when the Mac is connected.":
+      !pairs.length?"No eligible pairs. Check API access and the phone accounts in Farm.":
+      c.key&&!active?"The selected pair needs attention. Check YouTube access in Farm.":
+      c.id&&!it?"Looking up your saved video in Ready…":
+      c.id&&postWhere(c.id).taken?"Already reserved. Check the existing booking.":
+      c.id&&!it.draft?"Caption unavailable. Your video is saved in Ready.":"");
+    var previous=el.scrollTop, focus=document.activeElement, key=focus&&focus.getAttribute("data-pw-input");
+    var oldVideo=el.querySelector("video"), same=oldVideo && oldVideo.src===ownPreviewUrl;
+    el.classList.toggle("pw-saved",!!c.id);
+    el.innerHTML='<header><div><small>CALENDAR</small><h2 id="pwTitle">'+(c.id?"Review post":"New post")+'</h2></div><button type="button" data-pw-close aria-label="Close"'+off+'>×</button></header>'+
+      '<div class="pw-content"><div class="pw-video" data-pw-media>'+
+      (file && ownPreviewUrl?'<video playsinline controls preload="metadata"'+(same?'':' src="'+esc(ownPreviewUrl)+'"')+'></video>':'<b>Drop a video here</b><small>MP4 or MOV · up to 200 MB</small>')+
+      (!c.id?'<label class="pw-choose">'+(file?"Replace video":"Choose video")+'<input type="file" accept="video/mp4,video/quicktime,.mov,.mp4,.m4v" data-upfile'+off+'></label>':"")+
+      (file?'<small>'+esc(file.name)+'</small>':"")+'</div><div class="pw-options">'+
+      '<label>Channel pair<select data-pw-input="key"'+off+'><option value="">Choose accounts</option>'+
+      pairs.map(function(x){return '<option value="'+esc(x.key)+'"'+(x.key===c.key?" selected":"")+(x.available?"":" disabled")+'>'+esc(x.label+" · @"+x.pair.handle+(x.available?"":" · Check access"))+'</option>';}).join("")+
+      '</select></label>'+(picked?'<div class="pw-route"><b>TikTok</b> @'+esc(picked.tt.handle)+'<span>↓ After confirmation</span><b>YouTube</b> @'+esc(picked.pair.handle)+'</div>'+
+      (picked.ig?'<label class="pw-ig"><input type="checkbox" data-pw-input="ig"'+(c.ig?" checked":"")+off+'> Include Instagram @'+esc(picked.ig.handle)+' on phone</label>':""):"")+
+      '<div class="pw-when"><label>Date<input type="date" data-pw-input="day" min="'+fDay(Date.now())+'" value="'+esc(c.day)+'"'+off+'></label>'+
+      '<label>TikTok time<input type="time" data-pw-input="time" value="'+esc(c.time)+'"'+off+'></label></div>'+
+      '<small>'+esc(fz().replace("_"," "))+' · '+(c.time?'<button type="button" data-pw-auto'+off+'>Let HQ choose the time</button>':'HQ will find a free time')+'</small>'+
+      (it?'<div id="post-'+id+'">'+draftHtml(it)+'</div>':!c.id?'<p>Claude will use up to 8 frames and the category to draft your caption and hashtags. You can edit them before scheduling.</p>':"")+
+      (it&&it.hers?'<label class="pw-ig"><input type="checkbox" data-pw-input="rights"'+(c.rights?" checked":"")+'> I have permission to publish this personal footage.</label>':"")+
+      (u.text?'<div role="status">'+esc(u.text)+'</div>':"")+(msg?'<div role="status" class="pw-info">'+esc(msg)+'</div>':"")+
+      '</div></div><footer><button type="button" data-pw-close'+off+'>'+(c.id?"Keep in Ready":"Cancel")+'</button>'+
+      (busy&&!u.last?'<button type="button" data-pw-pause'+(u.pause?" disabled":"")+'>Pause</button>':"")+
+      '<button type="button" class="pw-primary" data-pw-next'+(can&&(!it||!it.hers||c.rights)?"":" disabled")+'>'+(c.id?"Review schedule":busy?"Uploading…":u.paused?"Resume":"Upload & draft")+'</button></footer>';
+    if(same && el.querySelector("video"))el.querySelector("video").replaceWith(oldVideo);
+    if(c.id && c.poster && el.querySelector("video"))el.querySelector("video").poster=c.poster;
+    if(!el.open)el.showModal();
+    el.scrollTop=previous;
+    if(key){var target=el.querySelector('[data-pw-input="'+key+'"]');if(target)target.focus({preventScroll:true});}
+  }
+  function composerNext() {
+    var c=composer;if(!c||state.cal||!calMay()||!calDayOk(c.day))return;
+    var it=c.id&&postItem(c.id),x=plannerPairs(it).find(function(p){return p.key===c.key&&p.available;});
+    if(!x||c.ig&&!x.ig){c.err="Check the selected accounts again.";composerDraw();return;}
+    if(!c.id){
+      if(!captionsOn()||!state.up||state.up.busy)return;
+      state.up.kind=x.kind;state.up.claude=true;state.up.showClaude=true;sendUpload();return;
+    }
+    if(!it||postWhere(c.id).taken||!it.draft||draftBlocked(it)||it.hers&&!c.rights||state.farmStale)return;
+    var req={op:"add",edit:c.id,day:c.day,accounts:[x.tt.id],pair:x.pair,captionVersion:it.draft.version};
+    if(c.ig)req.accounts.push(x.ig.id);
+    if(it.hers && c.rights)req.photoConsent=true;
+    if(c.time)req.time=c.time;
+    composerClose(true);
+    calAsk(req,it.title||"Your video","composer");
+  }
+  document.addEventListener("change",function(e){
+    var t=e.target,field=t&&t.getAttribute&&t.getAttribute("data-pw-input");
+    if(!field||!composer||!["key","ig","day","time","rights"].includes(field))return;
+    composer[field]=t.type==="checkbox"?t.checked:t.value;composer.err="";
+    if(field==="key"){composer.ig=false;composer.rights=false;}
+    composerDraw();
+  });
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest&&e.target.closest("[data-pw-event],[data-pw-close],[data-pw-next],[data-pw-auto],[data-pw-pause]");
+    if(!t||!t.hasAttribute)return;
+    if(t.hasAttribute("data-pw-event")){
+      var id=t.getAttribute("data-pw-event");
+      state.fsDay=t.getAttribute("data-pw-day");state.csFocus="posts";
+      (state.csOpen=state.csOpen||{})[id]=true;farmPatch();
+      var event=document.querySelector('[data-csevent="'+CSS.escape(id)+'"]');
+      if(event){event.open=true;event.querySelector("summary").focus({preventScroll:true});event.scrollIntoView({block:"nearest"});}
+    }else if(t.hasAttribute("data-pw-close"))composerClose();
+    else if(t.hasAttribute("data-pw-next"))composerNext();
+    else if(composer && t.hasAttribute("data-pw-auto")){composer.time="";composerDraw();}
+    else if(t.hasAttribute("data-pw-pause")&&state.up){state.up.pause=true;composerDraw();}
+  });
+  ["dragover","dragleave","drop"].forEach(function(action){
+    document.addEventListener(action,function(e){
+      var t=e.target&&e.target.closest&&e.target.closest("[data-pw-drop],[data-pw-media]");
+      if(!t||!e.dataTransfer||Array.from(e.dataTransfer.types||[]).indexOf("Files")<0)return;
+      e.preventDefault();t.classList.toggle("pw-hover",action==="dragover");
+      if(action!=="drop")return;
+      var file=e.dataTransfer.files[0];if(!file)return;
+      if(t.hasAttribute("data-pw-drop"))composerOpen(t.getAttribute("data-pw-drop"),t.getAttribute("data-pw-time"),file);
+      else if(composer&&!composer.id&&state.up&&!state.up.busy){selectUploadFile(file);state.up.err="";composerDraw();}
+    });
+  });
   function weekHtml(rows, d, plats) {
     var s = weekStart(d), today = fDay(Date.now()), end = dayShift(s, 6), openDays = 0;
     var label = (+s.slice(8)) + (s.slice(0,7) === end.slice(0,7) ? "" : " " + MONTHS[+s.slice(5,7)-1]) + " – " + dayWord(end).slice(4) + " " + end.slice(0,4);
@@ -5448,7 +5625,7 @@
         (plats && plats.all.length ? '<span class="cc-cov" aria-hidden="true">' + plats.all.map(function (p) { return '<i class="pl-' + p + (cov[p] ? " on" : gap.indexOf(p) >= 0 ? " gap" : "") + '"></i>'; }).join("") + "</span>" : "") + "</button>";
       if (dayNoted(dd)) notes += '<span>' + esc(dayWord(dd)) + ' · <button type="button" class="fm-text fmnoted" data-fmsday="' + dd + '">Laura\'s notes ›</button></span>';
     }
-    return h + "</div>" + (openDays ? '<p class="cc-gaps">' + openDays + (openDays === 1 ? " open day" : " open days") + "</p>" : "") + calAgenda(rows, d, false, plats) + (notes ? '<div class="cs-notes">' + notes + "</div>" : "");
+    return h + "</div>" + plannerGrid(rows,s,d) + (openDays ? '<p class="cc-gaps">' + openDays + (openDays === 1 ? " open day" : " open days") + "</p>" : "") + calAgenda(rows, d, false, plats) + (notes ? '<div class="cs-notes">' + notes + "</div>" : "");
   }
   /* 15 Dec 2026: the month marks the days still open (from today on), a day is picked in place and its agenda sits
      under the grid with the same Add and Upload buttons as the week; the next open days are listed to plan from. */
@@ -5494,16 +5671,19 @@
     var q = ccQ("sched"), plats = q ? null : calPlats(accs, fa);
     if (q) rows = rows.filter(function (r) { return ccHas([calTitle(r), r.caption, fAcc(r.account), r.edit].join(" "), q); });
     var body = view === "day" ? dayViewHtml(rows, d, plats) : view === "week" ? weekHtml(rows, d, plats) : view === "month" ? monthHtml(rows, d, plats) : scheduleListHtml(rows, false);
+    var offlinePairs=((ytData()||{}).channels||[]).filter(function(y){return y.api==="check" && y.studio && !y.studio.paused && (!fa||fa===y.source||fa===y.id);});
     var scoped = (f.needs || []).filter(function (x) { return (!phone || ids.indexOf(x.account) >= 0) && (!fa || fa === x.account) && (!state.fsPlatform || calPlatform(x) === state.fsPlatform); });
     var visibleNeeds=needView(scoped.map(function(x){return {key:accountNotice(x.account,x.text)};}));
     var n=visibleNeeds.shown.length, cleared=visibleNeeds.cleared.length, filters = (phone ? 1 : 0) + (fa ? 1 : 0) + (view === "list" ? 0 : Object.values(state.fsHide || {}).filter(Boolean).length);
     return farmMsgHtml() + '<section class="cs-calendar">' +
+      (calMay()?'<div class="pw-tools"><span>'+(view==="week"?"Drop a video into a time slot":"Choose a day to schedule a video")+'</span><button type="button" class="pw-primary" data-calupload="'+(calDayOk(d)?d:fDay(Date.now()))+'">+ New post</button></div>':"") +
       '<div class="cs-top"><div class="cs-tools"><div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       '<button class="cs-filter" type="button" data-cstools aria-expanded="' + !!state.csTools + '"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h5m4 0h7M2 14h10m4 0h2"/><circle cx="9" cy="6" r="2"/><circle cx="14" cy="14" r="2"/></svg>Filters' + (filters ? " · " + filters : "") + "</button></div>" +
       '<div class="cs-options"' + (state.csTools ? "" : " hidden") + '>' + pickPhone + pickAcc + (view === "list" ? "" : filterHtml(rows) + '<label>Go to date <input type="date" data-csdate value="' + d + '"></label>') + '<button type="button" data-csreset>Reset</button></div>' +
       '<div class="cs-channels">' + [["","All"],["tiktok","TikTok"],["instagram","Instagram"],["youtube","YouTube"]].filter(function(x) { return !phone || x[0] !== "youtube"; }).map(function (x) { return '<button type="button" class="pl-' + x[0] + '" data-csplat="' + x[0] + '" aria-pressed="' + ((state.fsPlatform || "") === x[0]) + '">' + (x[0] ? "<i></i>" : "") + x[1] + "</button>"; }).join("") + '</div>' + ccFind("sched", "Search the calendar") +
       '</div>' + (phone || fa ? '<div class="cs-active">' + (phone ? '<button type="button" data-csphonejump="" aria-label="Clear phone filter">' + esc(phoneName(phone.name)) + ' ×</button>' : "") + (fa ? '<button type="button" data-csallacc aria-label="Clear account filter">' + esc(fAcc(fa)) + ' ×</button>' : "") + "</div>" : "") +
       '<div class="cs-info"><span class="' + (f.online && !state.farmStale ? "cs-on" : "cs-off") + '">' + (state.farmStale ? "Last known" : f.online ? "Farm on" : "Farm offline") + "</span> · " + esc(fz().replace("_"," ")) + (n||cleared ? '<button type="button" data-csneeds aria-expanded="' + !!state.csNeeds + '">' + (n?n+(n === 1 ? " needs attention" : " need attention"):cleared+" cleared") + " ›</button>" : "") + "</div>" +
+      (offlinePairs.length && calMay()?'<p class="pw-alert" role="status">Check YouTube access for '+offlinePairs.map(function(y){return "@"+esc(y.handle);}).join(", ")+'. TikTok bookings stay in place.</p>':"")+
       (state.csNeeds ? needsHtml({ needs: scoped }) : "") + body +
       /* 14 Dec 2026: Library and Create are on the compass above the calendar */
       (view === "week" ? '<div class="cs-foot"><button type="button" data-fmstab="posted">Done</button></div>' : "") + farmLight(f) + "</section>";
@@ -6141,6 +6321,9 @@
     var q = c.req, k = c.pick || {}, b = { op: q.op, edit: q.edit, day: q.day };
     if (q.accounts) b.accounts = q.accounts.slice();
     if(q.captionVersion)b.captionVersion=q.captionVersion;
+    if(q.pair)b.pair=q.pair;
+    if(q.photoConsent)b.photoConsent=true;
+    if(q.time)b.time=q.time;
     if (q.coverSec != null) b.coverSec = q.coverSec;
     if (k.out) {
       if (k.then === "swap") { b.op = "swap"; b.other = k.out; }
@@ -6160,6 +6343,7 @@
   function calClose() {
     var c = state.cal; if (!c || c.busy === "apply") return;
     calSeq++; state.cal = null; calDraw();
+    if(c.from==="composer" && composer){composer.day=c.req.day;composerDraw();return;}
     try { if (c.back && c.back.isConnected && c.back.focus) c.back.focus({preventScroll:true}); } catch (e) {}
   }
   function calTake(c, res, applying) {
@@ -6202,6 +6386,7 @@
     if (c.batch) { calSeq++; state.cal = null; calDraw(); state.fMsg = { ok: true, text: "✓ " + (j.summary && !/\?$/.test(j.summary) ? j.summary : "Moved.") }; loadPosts(); loadFarm(); draw(); return; }
     var text = "✓ " + (j.summary && !/\?$/.test(j.summary) ? calSay(j.summary) : c.req.op === "add" ? "Scheduled for " + dayWord(c.req.day) + "." : "Moved to " + dayWord(c.req.day) + ".");
     calSeq++; state.cal = null; calDraw();
+    if(c.from==="composer")composerClose();
     state.fsDay = c.req.day; state.fMsg = { ok: true, text: text };
     if (c.req.op === "add") {
       state.autoMsg = { id: c.req.edit, ok: true, text: text }; state.readyOk = text;
@@ -6229,7 +6414,8 @@
         return '<li class="k-' + esc(x.kind || "") + '"><span>' + esc([app, acc].filter(Boolean).join(" · ")) + "</span><strong>" +
           (x.kind === "new" || !from ? "New · " + esc(to) : esc(from) + ' <i aria-hidden="true">→</i><span class="cal-sr"> moves to </span> ' + esc(to)) + "</strong></li>";
       }).join("") + (g.channel ? '<li class="cal-yt"><span>YouTube · ' + esc(calHandle(g.channel)) +
-        "</span><strong>Follows phone posts" + (g.channel.follows ? " planned for " + esc(dayWord(g.channel.follows)) : "") + "</strong></li>" : "") + "</ul></div>";
+        "</span><strong>" + (c.req && c.req.pair ? "After TikTok confirms, via API" : "Follows phone posts" +
+          (g.channel.follows ? " planned for " + esc(dayWord(g.channel.follows)) : "")) + "</strong></li>" : "") + "</ul></div>";
     }).join("") + "</div>";
   }
   function calCandsHtml(c, p) {
@@ -6286,7 +6472,7 @@
     if (c.err) h += '<p class="cal-warn" role="alert">' + esc(c.err) + "</p>";
     var can = !!p && p.ok === true && !!p.rev && !busy && !c.err && calReady(c);
     return h + '</div><footer><button type="button" class="edok" data-calgo="1"' + (can ? "" : " disabled") + ">" + (busy === "apply" ? "Saving…" : c.stale && can ? "Confirm the new plan" : "Confirm") +
-      '</button><button type="button" class="copybtn" data-calx="1">' + (busy === "apply" ? "Close" : "Cancel") + '</button></footer><p class="cal-foot">Nothing changes until you confirm. HQ picks the minute.</p></section>';
+      '</button><button type="button" class="copybtn" data-calx="1">' + (busy === "apply" ? "Close" : "Cancel") + '</button></footer><p class="cal-foot">Nothing changes until you confirm. '+(c.req&&c.req.time?"The selected TikTok time is fixed.":"HQ picks the minute.")+'</p></section>';
   }
   function calDraw() {
     if (!document.body || !document.createElement) return;
@@ -6308,6 +6494,9 @@
     if (t.hasAttribute("data-calupload")) {
       if (!inFarm() || sample()) return;
       var ud = t.getAttribute("data-calupload");
+      if(calMay() && document.createElement && typeof HTMLDialogElement!=="undefined"){
+        composerOpen(ud,t.getAttribute("data-pw-time"));return;
+      }
       state.ccDay = calDayOk(ud) ? ud : ""; state.up = state.up || { kind: "", title: "", song: "" }; state.upOk = ""; state.readyMsg = "";
       setArea("post", "ready"); return;
     }
@@ -7915,6 +8104,7 @@
   function forgetDrafts() {
     makerEpoch++;state.mkBusy=false;state.mkMsg=null;
     selectUploadFile(null);state.up=null;
+    if(composer){composerClose();if(state.cal && state.cal.from==="composer"){calSeq++;state.cal=null;calDraw();}}
     needsCache=Object.create(null);lastNeeds=Object.create(null);
     draftForms=Object.create(null);draftBusy=Object.create(null);draftErrors=Object.create(null);
     draftPoll=Object.create(null);draftEpoch++;

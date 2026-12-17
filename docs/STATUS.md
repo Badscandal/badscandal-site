@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 17 Dec 2026 · Calendar and YouTube
+
+The weekly desktop view has time slots and post status cards. Phones keep the date strip. New post takes a video, a linked account pair and an optional time. Claude drafts a caption with hashtags for review. A confirmed TikTok post comes first. The Mac uses the YouTube API and returns a separate receipt. Calendar flags missing access, processing failures and restrictions.
+
 ## 17 Dec 2026 · Posting now
 
 After Post now is confirmed, the post says Starting, then Posting now, then its result. It sits under Running now at the top of the Calendar list and in Activity. A late failure report from before a Retry no longer puts the post back to Failed.

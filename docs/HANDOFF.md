@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 17 Dec 2026 · Paired Calendar uploads
+
+The desktop week groups posts by time of day. Drop one file or use New post to open the existing resumable upload and Claude draft flow. The owner chooses a TikTok and YouTube pair and can include Instagram on the same page. Confirm saves a reviewed caption version and reserves the phone slots. Before applying, HQ rechecks the pair, heartbeat, access, availability and schedule. A busy requested minute stays unavailable until the owner chooses another or lets HQ find one.
+
+The authenticated Mac check-in supplies per-channel API access. Once enabled, the API path excludes browser assignments even when a grant goes stale. For a new Calendar upload, the linked TikTok report must match the pinned account and channel. Only the Mac transfers the video to YouTube. Keep earlier review holds locked. Check the original ID before any recovery.
+
 ## 17 Dec 2026 · Posting now
 
 A post whose Post now was confirmed shows as Starting until the phone begins, then Posting now. Both sit under Running now at the top of the Calendar list and in Activity (startingNow in js/hq-edits.js).
