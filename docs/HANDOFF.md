@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 17 Dec 2026 · Calendar outcomes
+
+The calendar separates confirmed publication, a device or upload report, an unconfirmed outcome and a failure. Check the public evidence on the YouTube row before counting a Short. A failed source and a waiting destination count as one failure. Device notes take precedence over activity. Only the newest matching event for that booking, account, task and attempt can supply a missing reason.
+
+Use the calendar page and YouTube farm tests for the evidence rules. Keep the existing retry and absence checks. No change to scheduling, dispatch, publishing or access permissions.
+
 ## 17 Dec 2026 · Lilian’s Studio
 
 The unlisted /lily/ course now has 33 lessons in English and Brazilian Portuguese. It adds Claude and ChatGPT practice, connector and MCP setup exercises, and local progress tracking. The six Portuguese videos and 33 lesson introductions include ElevenLabs narration for personal study. The English videos and HQ discussion permissions stay unchanged. See [the course guide](LILIAN-STUDIO.md) for the progress migration.

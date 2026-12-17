@@ -362,7 +362,7 @@ test("the month: open days are marked and named, a day is picked in place with i
   assert.match(html, /<div class="fmmonth" role="group" aria-label="2026-12">/);
   assert.match(html, /class="fmmday su-gap" data-csday="2026-12-18" aria-pressed="true" aria-label="Fri 18 Dec: 0 items, open: TikTok · Instagram"/);
   assert.match(html, /class="fmmday fmtoday su-gap" data-csday="2026-12-15" aria-pressed="false" aria-current="date"/);
-  assert.match(html, /class="fmmday" data-csday="2026-12-14" aria-pressed="false" aria-label="Mon 14 Dec: 1 item"/, "a past day is never called open");
+  assert.match(html, /class="fmmday" data-csday="2026-12-14" aria-pressed="false" aria-label="Mon 14 Dec: 1 item, 1 published"/, "a past day names the verified publication and is never called open");
   assert.match(html, /class="fmmday su-gap" data-csday="2026-12-19" aria-pressed="false" aria-label="Sat 19 Dec: 1 item, open: Instagram"/);
   assert.match(html, /class="fmmday" data-csday="2026-12-16" aria-pressed="false" aria-label="Wed 16 Dec: 2 items"/, "both apps booked: not open");
   assert.match(html, /open days this month · ringed/);
