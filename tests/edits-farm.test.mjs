@@ -210,6 +210,14 @@ test("move, retry, pause; cancel refuses a post in progress", async () => {
   const rt = await F.retry(store, { item: b.id }, NOW, rand);
   assert.ok(rt.at > NOW);
   assert.equal((await F.overview(store, NOW)).schedule.find((r) => r.id === b.id).status, "scheduled", "kept its caption");
+  /* 17 Dec 2026: the farm's next report still carries the old attempt's failure; it must not undo the retry */
+  const rowOf = async () => (await F.overview(store, NOW + 2 * MIN)).schedule.find((r) => r.id === b.id);
+  await F.sync(store, posting({ schedule: [{ id: b.id, account: b.account, kind: "post", at: NOW - 5 * MIN, status: "failed", note: "pop-up" }] }), NOW + MIN);
+  assert.equal((await rowOf()).status, "scheduled", "a failure from before the retry is ignored");
+  await F.sync(store, posting({ schedule: [{ id: b.id, account: b.account, kind: "post", at: rt.at, status: "in_progress" }] }), NOW + 2 * MIN);
+  assert.equal((await rowOf()).status, "in_progress", "the phone posting shows as posting");
+  await F.sync(store, posting({ schedule: [{ id: b.id, account: b.account, kind: "post", at: NOW + 3 * MIN, status: "failed", note: "pop-up again" }] }), NOW + 4 * MIN);
+  assert.equal((await rowOf()).status, "failed", "a new failure after the retry still counts");
   /* farm-link (8 Dec 2026): a phone signed in to another account is a Needs you line, like signed out */
   await F.sync(store, { ...posting(), accounts: [{ id: IG, phone: "00008101-0000000000000AAA", status: "wrong_account", warmDay: 7 }], schedule: [{ id: "v0001", account: IG, kind: "verify", at: NOW + H, status: "scheduled" }] }, NOW);
   const ov2 = await F.overview(store, NOW);

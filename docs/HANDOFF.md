@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 17 Dec 2026 · Posting now
+
+A post whose Post now was confirmed shows as Starting until the phone begins, then Posting now. Both sit under Running now at the top of the Calendar list and in Activity (startingNow in js/hq-edits.js).
+
+Retry stamps retriedAt on the post. A phone report of a failure that happened before that time is ignored, so a late report cannot undo the retry (netlify/lib/farm.mjs, tested in tests/edits-farm.test.mjs). No change to scheduling, dispatch or permissions.
+
 ## 17 Dec 2026 · Calendar outcomes
 
 The calendar separates confirmed publication, a device or upload report, an unconfirmed outcome and a failure. Check the public evidence on the YouTube row before counting a Short. A failed source and a waiting destination count as one failure. Device notes take precedence over activity. Only the newest matching event for that booking, account, task and attempt can supply a missing reason.
