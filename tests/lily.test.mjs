@@ -6,7 +6,7 @@ import {respond} from '../netlify/functions/lily-feedback.mjs'
 const load=()=>runInNewContext(file('lily/lessons.js','utf8')+';lessons')
 test('chapter has paired lessons, tasks, answers and proof in both languages',()=>{
  const l=load()
- assert.ok(l.length>=18)
+ assert.equal(l.length,33)
  assert.equal(new Set(l.map(x=>x.id)).size,l.length)
  for(const x of l){
  for(const a of [x.en,x.pt]){
@@ -20,6 +20,10 @@ test('chapter has paired lessons, tasks, answers and proof in both languages',()
 test('unlisted chapter, fully local assets',()=>{
  const body=file('lily/index.html','utf8')
  assert.match(body,/noindex/)
+ for(const [i,l] of load().entries()){
+   assert.ok(l.pt.intro.length>40)
+   assert.ok(file('lily/media/pt-'+String(i+1).padStart(2,'0')+'.mp3').length>25000)
+ }
  for(let i of [0,1,2,3,4,"ae"])for(let lang of ['en','pt'])assert.ok(file('lily/media/'+i+lang+'.mp4').length>30000)
 })
 const url='https://example.test/api/lily/feedback?lesson=brief'
@@ -39,4 +43,19 @@ test('comments require an HQ admin and same-origin writes',async()=>{
  const rows=(await r.json()).comments
  assert.equal(rows[0].author,'Mentor')
  assert.equal(rows[0].text,'Keep the last frame')
+})
+
+test('earlier lesson records survive the upgrade without carrying over quiz answers',()=>{
+ const restore=runInNewContext(file('lily/lessons.js','utf8')+'\n'+file('lily/guide.js','utf8')+'\nlessonBackup')
+ const data=restore({data:{lang:'pt',last:'terminal',terminal:{done:true,answer:1,note:'my folder'},mcp:{proof:'my file'},jsx:{local:[{text:'idea'}]},brief:{done:true}}})
+ assert.equal(data.last,'finder')
+ assert.equal(data.finder.note,'my folder')
+ assert.equal(data.finder.done,true)
+ assert.equal(data.finder.retry,true)
+ assert.equal(data.finder.answer,undefined)
+ assert.equal(data.lookup.proof,'my file')
+ assert.equal(data.title.local[0].text,'idea')
+ assert.equal(data.brief.done,true)
+ assert.equal(data.start.done,false)
+ assert.equal(data.lang,'pt')
 })
