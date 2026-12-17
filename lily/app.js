@@ -30,7 +30,7 @@ function render(){
  page=Math.max(0,lessons.findIndex(x=>x.id===(route||data.last)));tab=['0','1','2'].includes(view)?Number(view):route?0:data.tab||0
  lang=data.lang==='pt'?'pt':'en';unit=unitOf(page);id=lessons[page].id;l=lessons[page][lang];data.last=id;data.tab=tab;state=data[id]??={};state.visited=true;save()
  document.documentElement.lang=T('en','pt-BR');document.title=l.title+' · '+T('Lilian’s Studio','Estúdio da Lilian')
- $('top').innerHTML='<div class="row"><button id="burger" data-a="menu" aria-label="'+T('Lessons','Aulas')+'">'+ic('menu')+'</button><button class="brand" data-a="home">'+ic('mark')+'badscandal<em>'+T('Lilian’s Studio','Estúdio da Lilian')+'</em></button></div><nav>'+[['tools','spark',T('Find a tool','Buscar ferramenta')],['progress','check',T('Progress','Progresso')],['guide','book',T('Resources','Recursos')],['notes','chat',T('Notes','Notas')]].map(([a,i,t])=>'<button aria-label="'+t+'" data-a="'+a+'">'+ic(i)+'<span>'+t+'</span></button>').join('')+'<div class="lang"><button data-a="en" aria-label="English" aria-pressed="'+(lang==='en')+'" class="'+T('on','')+'">EN</button><button data-a="pt" aria-label="Português do Brasil" aria-pressed="'+(lang==='pt')+'" class="'+T('','on')+'">PT-BR</button></div></nav>'
+ $('top').innerHTML='<div class="row"><button id="burger" data-a="menu" aria-label="'+T('Lessons','Aulas')+'">'+ic('menu')+'</button><button class="brand" data-a="home">'+ic('mark')+'badscandal<em>'+T('Lilian’s Studio','Estúdio da Lilian')+'</em></button></div><nav>'+[['coach','spark',T('Ask Claude','Pergunte ao Claude')],['progress','check',T('Progress','Progresso')],['guide','book',T('Resources','Recursos')],['notes','chat',T('Notes','Notas')]].map(([a,i,t])=>'<button aria-label="'+t+'" data-a="'+a+'">'+ic(i)+'<span>'+t+'</span></button>').join('')+'<div class="lang"><button data-a="en" aria-label="English" aria-pressed="'+(lang==='en')+'" class="'+T('on','')+'">EN</button><button data-a="pt" aria-label="Português do Brasil" aria-pressed="'+(lang==='pt')+'" class="'+T('','on')+'">PT-BR</button></div></nav>'
  $('rail').innerHTML=menu()
  const movie=movies[videoKey()],label=T('Lesson','Aula')+' '+num(page)
  $('stage').innerHTML='<div class="between crumb"><div class="row"><span>'+groups()[unit]+'</span>'+ic('right')+'<b>'+label+'</b></div><button data-a="focus" class="quiet">'+ic('focus')+(document.body.classList.contains('focus')?T('Show lessons','Ver aulas'):T('Focus mode','Modo foco'))+'</button><small class="mobile">'+count()+' / '+lessons.length+'</small></div>'+
@@ -42,7 +42,7 @@ function render(){
 function count(){return lessons.filter(x=>data[x.id]?.done).length}
 function menu(){
  return '<span class="mini" style="color:#74746e">'+T('Chapter 01','Capítulo 01')+'</span><h2>'+T('Creative studio','Oficina criativa')+'</h2><div class="between"><span class="small">'+count()+T(' of ',' de ')+lessons.length+T(' lessons',' aulas')+'</span><b class="small">'+Math.round(count()/lessons.length*100)+'%</b></div><div class="bar">'+lessons.map((x,i)=>'<i class="'+(data[x.id]?.done?'done':i===page?'now':'')+'"></i>').join('')+'</div>'+
- '<div class="wrap quick"><button class="quiet" data-a="progress">'+T('My progress','Meu progresso')+ic('next')+'</button></div>'+groups().map((g,k)=>'<details class="unit" '+(k===unit?'open':'')+'><summary><span class="mini">'+num(k)+'</span>'+g+ic('down')+'</summary>'+lessons.map((x,i)=>unitOf(i)!==k?'':'<button class="lesson '+(i===page?'active':'')+'" data-a="lesson" data-v="'+i+'" '+(i===page?'aria-current="page"':'')+'><i class="bubble '+(data[x.id]?.done?'checked':'')+'">'+(data[x.id]?.done?ic('check'):'')+'</i><span>'+x[lang].title+'</span><small>'+x.min+'m</small></button>').join('')+'</details>').join('')+
+ '<div class="wrap quick"><button class="quiet" data-a="progress">'+T('My progress','Meu progresso')+ic('next')+'</button></div>'+farmLink()+groups().map((g,k)=>'<details class="unit" '+(k===unit?'open':'')+'><summary><span class="mini">'+num(k)+'</span>'+g+ic('down')+'</summary>'+lessons.map((x,i)=>unitOf(i)!==k?'':'<button class="lesson '+(i===page?'active':'')+'" data-a="lesson" data-v="'+i+'" '+(i===page?'aria-current="page"':'')+'><i class="bubble '+(data[x.id]?.done?'checked':'')+'">'+(data[x.id]?.done?ic('check'):'')+'</i><span>'+x[lang].title+'</span><small>'+x.min+'m</small></button>').join('')+'</details>').join('')+
  '<button class="coach" data-a="coach">'+ic('spark')+'<span>'+T('Study with Claude','Estude com o Claude')+'<small>'+T('Get your AI guide','Baixe seu guia de IA')+'</small></span>'+ic('download')+'</button>'
 }
 function paintBody(){
@@ -61,6 +61,9 @@ function paintBody(){
  bindFrame();$('proof').oninput=e=>{state.proof=e.target.value;save();$('done').disabled=!ready();$('status').textContent=statusText()}
  }
  if(!tab&&lang==='pt'&&l.intro)box.insertAdjacentHTML('beforeend','<details class="exp"><summary>Texto da introdução'+ic('down')+'</summary><p>'+esc(l.intro)+'</p><small>Voz de IA · Brian · elevenlabs.io. O botão Ler em voz alta usa a voz do seu aparelho.</small></details>')
+ if(!tab&&['start','agents','cowork','seedance','cut','hq','make','final'].includes(id)){
+  box.insertAdjacentHTML(id==='hq'?'afterbegin':'beforeend',farmLink(true))
+ }
  assistTracker()
 }
 function setupOK(){return !['connect','remote'].includes(id)||state.labOK}
@@ -99,7 +102,8 @@ async function copy(txt,btn){
 }
 function coach(){
  const msg=T('I’m on lesson ','Estou na aula ')+num(page)+' — '+l.title+'. '+T('Coach me in English.','Me oriente em português do Brasil.')+' '+l.problem+' '+T('Ask me what I tried. Give a hint only if I ask. No code, spending, publishing or account changes.','Pergunte o que tentei. Dê uma pista só se eu pedir. Sem código, gastos, publicação ou mudanças de conta.')
- modal(T('Study with Claude','Estude com o Claude'),'<div class="res"><h3>'+T('1. Give Claude the guide','1. Entregue o guia ao Claude')+'</h3><p>'+T('Click Lilian-Claude.md, then Open Claude. In the new chat click + by the message box, choose the file option, then Downloads → Lilian-Claude.md → Open. Wait for the attachment. Copy the introduction below, paste with ⌘ V and press Return. Your notebook stays private.','Clique em Lilian-Claude.md e em Abrir Claude. Na conversa nova, clique no + perto da mensagem, escolha anexar arquivo e depois Downloads → Lilian-Claude.md → Abrir. Espere aparecer o anexo. Copie a introdução abaixo, cole com ⌘ V e aperte Return. Seu caderno fica privado.')+'</p><div class="wrap">'+file('Lilian-Claude.md')+ext('https://claude.ai/new',T('Open Claude','Abrir Claude'))+'</div><h3>'+T('2. Start this lesson','2. Comece esta aula')+'</h3><textarea id="coachtext" readonly>'+esc(msg)+'</textarea><button data-a="copycoach" class="pill dark">'+ic('copy')+T('Copy introduction','Copiar início')+'</button></div>')
+ modal(T('Study with Claude','Estude com o Claude'),claudeHelp()+'<details class="exp"><summary>'+T('Optional course guide','Guia opcional do curso')+ic('down')+'</summary><div class="res"><h3>'+T('1. Give Claude the guide','1. Entregue o guia ao Claude')+'</h3><p>'+T('Click Lilian-Claude.md, then Open Claude. In the new chat click + by the message box, choose the file option, then Downloads → Lilian-Claude.md → Open. Wait for the attachment. Copy the introduction below, paste with ⌘ V and press Return. Your notebook stays private.','Clique em Lilian-Claude.md e em Abrir Claude. Na conversa nova, clique no + perto da mensagem, escolha anexar arquivo e depois Downloads → Lilian-Claude.md → Abrir. Espere aparecer o anexo. Copie a introdução abaixo, cole com ⌘ V e aperte Return. Seu caderno fica privado.')+'</p><div class="wrap">'+file('Lilian-Claude.md')+ext('https://claude.ai/new',T('Open Claude','Abrir Claude'))+'</div><h3>'+T('2. Start this lesson','2. Comece esta aula')+'</h3><textarea id="coachtext" readonly>'+esc(msg)+'</textarea><button data-a="copycoach" class="pill dark">'+ic('copy')+T('Copy introduction','Copiar início')+'</button></div></details>')
+ bindHelp()
 }
 function videoKey(){if(['start','cowork'].includes(id))return '1'+lang;return (['after','title'].includes(id)?'ae':id==='final'?0:[0,0,1,1,1,2,3,4][unit])+lang}
 function watch(){
@@ -118,7 +122,7 @@ document.addEventListener('click',e=>{
  if(a==='en'||a==='pt'){data.lang=a;render()}
  if(a==='watch')watch()
  if(a==='guide')guide()
- if(a==='tools')askTool()
+ if(a==='farm')openFarm()
  if(a==='progress')progress()
  if(a==='listen'){stopIntro();listen()}
  if(a==='narrate')startIntro()
@@ -131,6 +135,7 @@ document.addEventListener('click',e=>{
  if(a==='done'&&ready()){
  state.done=true;state.finished??=Date.now();save();const n=lessons.findIndex(x=>!data[x.id]?.done)
  if(n===-1||page===lessons.length-1){$('rail').innerHTML=menu();notes(true)}
+ else if(id==='cut'&&farmCount()<5){go(lessons.findIndex(x=>x.id==='hq'))}
  else {go(data[lessons[page+1].id]?.done?n:page+1);toast(T('Lesson complete.','Aula concluída.')+' '+count()+' / '+lessons.length)}
  }
 })
