@@ -315,7 +315,7 @@ test("the schedule says where each thing stands: Scheduled with a countdown, Run
   assert.match(run, /<span class="fmpill s-run">Running now<\/span> <span class="fmcd fmlive" data-since="\d+">started 12 min ago<\/span>/, "from the phone's own word of when it began");
   assert.match(row({ status: "posted", at: NOW - H1 }), /<span class="fmpill s-ok">Done<\/span>/, "a finished session is Done, not Posted");
   assert.match(row({ status: "failed", at: NOW - H1 }), /<span class="fmpill s-bad">Failed<\/span>/);
-  assert.match(H.schedRowHtml({ id: "p1", account: "instagram:made_up_fans", kind: "post", hq: true, at: NOW - H1, status: "posted", caption: "x" }, false), /<span class="fmpill s-ok">Posted<\/span>/, "a post keeps its own word");
+  assert.match(H.schedRowHtml({ id: "p1", account: "instagram:made_up_fans", kind: "post", hq: true, at: NOW - H1, status: "posted", caption: "x" }, false), /<span class="fmpill ">Phone reported<\/span>/, "a phone report alone is distinct from a confirmed publication");
   assert.doesNotMatch(row({ status: "posted", at: NOW - H1 }), /data-cd=|data-since=/);
   /* Home's Coming up carries the same words */
   st.setup = { pages: PAGES(), families: [], uploads: null }; st.posts = POSTS(); st.review = [];

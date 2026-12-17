@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 17 Dec 2026 · Calendar outcomes
+
+Day and list views show the recorded failure reason. Week and month also mark the dates with confirmed publications, failures and items to check. A scheduled YouTube time alone cannot establish that the video is public. Device reports remain separate from matched posts. The calendar reads stored evidence without starting uploads or retries.
+
 ## 17 Dec 2026 · Lilian’s Studio
 
 The unlisted /lily/ course now has 33 lessons in English and Brazilian Portuguese. It adds Claude and ChatGPT practice, connector and MCP setup exercises, and local progress tracking. The six Portuguese videos and 33 lesson introductions include ElevenLabs narration for personal study. The English videos and HQ discussion permissions stay unchanged. See [the course guide](LILIAN-STUDIO.md) for the progress migration.

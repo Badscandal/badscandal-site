@@ -402,3 +402,16 @@ test("the Studio account row, overview and lights agree on confirmed publication
  c.light={tone:"bad",state:"access",text:"Check access",reason:"Confirm the account"};
  assert.equal(row().tone,"bad");
 });
+
+test("the YouTube calendar exposes only recorded public evidence, including stale scheduled and unavailable links", () => {
+  const now = Date.parse("2026-12-17T10:00:00Z");
+  const pages = [{ id: "page", youtube: "example" }];
+  const upload = { page: "page", platform: "youtube", edit: "clip", result: "uploaded", at: now - 3600000,
+    url: "https://www.youtube.com/shorts/example", state: "live", linkCheck: "ok" };
+  const read = patch => U.youtubeRows({ pages, farmPosts: [], uploads: [{ ...upload, ...patch }], now })[0].yt.publicCheck;
+  assert.equal(read({}), "confirmed");
+  assert.equal(read({ linkCheck: "not_found" }), "unavailable");
+  assert.equal(read({ linkCheck: "unchecked" }), "unchecked");
+  assert.equal(read({ url: "" }), "unchecked");
+  assert.equal(read({ state: "scheduled", goesLive: "2026-12-17T09:30:00Z", linkCheck: "private" }), "scheduled");
+});

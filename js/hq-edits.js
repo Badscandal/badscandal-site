@@ -3861,13 +3861,12 @@
      Retry and each post's caption (editable in HQ until 10 minutes before). Accounts ›
      Phones: each phone and the Mac mini. Times are the farm's own (its time zone), never the browser's. */
   var FS_TABS = [["scheduled", "Scheduled"], ["posted", "Done"], ["failed", "Failed"], ["cancelled", "Cancelled"]]; /* Accounts v3: "Done" (a finished warm-up session is here too, not only posts) */
-  var FS_OF = { needs_caption: "scheduled", scheduled: "scheduled", in_progress: "scheduled", being_fixed: "scheduled", posted: "posted", verified: "posted", completed: "posted", not_visible: "failed", failed: "failed", cancelled: "cancelled", skipped: "cancelled" };
   var FS_WORD = { needs_caption: "Writing caption", scheduled: "Scheduled", in_progress: "Posting now", being_fixed: "Checking", posted: "Posted", verified: "Verified", completed: "Completed", not_visible: "Not visible", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped" };
   var FK_WORD = { youtube: "YouTube", warm: "Warming", post: "Post", health: "Health check", stats: "Reading numbers", verify: "Checking it's live", story: "Story", profile: "Profile change", follow: "Follow", archive: "Archive", "delete": "Delete" };
   var FA_WORD = { warming: "Warming up", posting: "Posting", paused: "Paused", restricted: "Restricted", signed_out: "Signed out", wrong_account: "Wrong account", needs_setup: "Being set up", banned: "Banned", track_only: "Track only" };
   var FA_TONE = { warming: "s-warn", posting: "s-ok", paused: "s-warn", restricted: "s-bad", signed_out: "s-bad", wrong_account: "s-bad", needs_setup: "", banned: "s-bad", track_only: "" };
   /* Pamba round 2 (8 Dec 2026): the calendar's status filter, one colour per status group */
-  var FS_GROUPS = [["scheduled", "Scheduled"], ["running", "In progress"], ["posted", "Posted"], ["failed", "Failed"], ["cancelled", "Cancelled"]];
+  var FS_GROUPS = [["scheduled", "Scheduled"], ["running", "In progress"], ["reported", "Reported"], ["posted", "Posted"], ["review", "Needs check"], ["failed", "Failed"], ["cancelled", "Cancelled"], ["removed", "Removed"]];
   var FS_GRP = { needs_caption: "scheduled", scheduled: "scheduled", in_progress: "running", being_fixed: "running", posted: "posted", verified: "posted", completed: "posted", not_visible: "failed", failed: "failed", cancelled: "cancelled", skipped: "cancelled" };
   var PL_WORD = { tiktok: "TikTok", instagram: "Instagram" };
   function fz() { return (state.farm && state.farm.timezone) || "Europe/Dublin"; } /* Accounts v3: Irish time before the farm's answer lands too (it was São Paulo) */
@@ -3959,13 +3958,15 @@
     return h;
   }
   /* one YouTube row on the schedule: no buttons (Laura does it), its words, and her upload with its link */
-  function ytRowHtml(r, oneAcc) {
-    var y = r.yt || {}, tone = r.status === "posted" ? "s-ok" : r.status === "failed" ? "s-bad" : y.over ? "s-warn" : "";
-    var word = r.status === "posted" ? (r.at > Date.now() ? "Scheduled by Laura" : "Uploaded") : r.status === "failed" ? "Failed" : y.over ? "Next day" : "After TikTok and Instagram";
-    if (y.by === "Mac Mini" && r.status === "scheduled") { word = y.review ? "Review required" : "After TikTok"; if (y.review) tone = "s-bad"; }
-    var h = '<li class="fmsrow fmyt s-' + esc(r.status) + " g-" + esc(FS_GRP[r.status] || "") + '"><div class="fmsrh"><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> <b>YouTube</b>" + (oneAcc ? "" : " · " + esc(fAcc(r.account))) +
+  function ytRowHtml(r, oneAcc, inAgenda) {
+    var y = r.yt || {}, out = calOutcome(r);
+    var tone = out === "published" ? "s-ok" : out === "failed" ? "s-bad" : out === "review" || y.over ? "s-warn" : "";
+    var word = out || r.status !== "scheduled" ? calWord(r) : y.over ? "Next day" : y.by === "Mac Mini" ? calFollow(r) : "After TikTok and Instagram";
+    var h = '<li class="fmsrow fmyt s-' + esc(r.status) + " g-" + calGroup(r) + '"><div class="fmsrh"><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> <b>YouTube</b>" + (oneAcc ? "" : " · " + esc(fAcc(r.account))) +
       ' <span class="fmpill ' + tone + '">' + esc(word) + "</span>" + (y.url ? ' <a class="fm-text" href="' + esc(y.url) + '" target="_blank" rel="noopener">Open ›</a>' : "") + "</div>";
-    h += '<p class="dmeta">' + esc(ytLabel(r)) + " · " + esc(r.status === "posted" && y.uploadedAt ? "Uploaded " + fTime(y.uploadedAt) + " by " + (y.by || "Laura") : y.text || "") + "</p>";
+    var detail = r.status === "posted" && y.uploadedAt ? "Uploaded " + fTime(y.uploadedAt) + " by " + (y.by || "Laura") : out === "failed" || out === "review" || calWaitingOnFailure(r) ? "" : y.text || "";
+    h += '<p class="dmeta">' + esc(ytLabel(r)) + (detail ? " · " + esc(detail) : "") + "</p>";
+    if (!inAgenda) h += calReasonHtml(r);
     if (y.stats) h += '<p class="dmeta">' + ["views", "likes", "comments"].filter(function (k) { return y.stats[k] != null; }).map(function (k) { return esc(fNum(y.stats[k])) + " " + k; }).join(" · ") + "</p>";
     var after = (r.after || []).map(function (a) { return (PL_WORD[a.platform] || a.platform) + " " + (a.status === "posted" || a.status === "verified" ? "up " + fTime(a.at) : (FS_WORD[a.status] || a.status).toLowerCase() + (a.at ? " " + fTime(a.at) : "")); });
     if (after.length) h += '<p class="dmeta edsmall">' + esc(after.join(" · ")) + "</p>";
@@ -5119,21 +5120,23 @@
     return '<p class="ednote edwarn">' + w + " failed" + (m.why ? ": " + esc(m.why) : "") + ".</p>";
   }
   /* one schedule row: the time, what, the account, its status; a post's caption and the person's buttons */
-  function schedRowHtml(r, oneAcc) {
-    if (r.kind === "youtube") return ytRowHtml(r, oneAcc);
+  function schedRowHtml(r, oneAcc, inAgenda) {
+    if (r.kind === "youtube") return ytRowHtml(r, oneAcc, inAgenda);
+    var out = calOutcome(r), issue = out === "failed" || out === "review";
+    var tone = out === "failed" ? "s-bad" : out === "review" ? "s-warn" : calGroup(r) === "posted" ? "s-ok" : r.status === "in_progress" ? "s-run" : "";
     var id = esc(r.id), arm = state.fArm === r.id, busy = state.fBusy === r.id, h = "", pl = PL_WORD[platOf(r)] || "";
     var waiting = r.status === "needs_caption" || r.status === "scheduled" || r.status === "being_fixed";
-    h += '<li class="fmsrow s-' + esc(r.status) + " g-" + esc(FS_GRP[r.status] || "") + '"><div class="fmsrh"><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> <b>" + esc(FK_WORD[r.kind] || r.kind) + "</b>" + (oneAcc ? "" : " · " + esc(fAcc(r.account))) +
-      ' <span class="fmpill ' + (r.status === "failed" || r.status === "not_visible" ? "s-bad" : r.status === "posted" || r.status === "verified" ? "s-ok" : r.status === "in_progress" ? "s-run" : "") + '">' + esc(rowWord(r)) + "</span>" + rowLive(r) +
-      (r.removed ? ' <span class="fmpill">' + (r.removed === "archive" ? "Archived" : "Deleted") + "</span>" : "") +
+    h += '<li class="fmsrow s-' + esc(r.status) + " g-" + calGroup(r) + '"><div class="fmsrh"><time>' + (r.at ? esc(fTime(r.at)) : "—") + "</time> <b>" + esc(FK_WORD[r.kind] || r.kind) + "</b>" + (oneAcc ? "" : " · " + esc(fAcc(r.account))) +
+      ' <span class="fmpill ' + tone + '">' + esc(inAgenda && out === "published" ? "Profile matched" : calWord(r)) + "</span>" + rowLive(r) +
       (r.postUrl ? ' <a class="fm-text" href="' + esc(r.postUrl) + '" target="_blank" rel="noopener">Open ›</a>' : "") + "</div>";
+    if (!inAgenda && issue) h += calReasonHtml(r);
     if (r.kind === "post") {
       /* each app has its own post item and its own caption (Pamba round 2: said plainly) */
       if (state.fEdit === r.id) h += '<form class="fmcapedit" data-fmcapform="' + id + '"><label class="fmfld">' + esc(pl) + ' caption<textarea id="fmCapIn" maxlength="2200" rows="3">' + esc(r.caption || "") + '</textarea></label><div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Save caption</button><button type="button" class="copybtn" data-fmcapx="1">Cancel</button></div></form>';
       else h += '<p class="fmcap">' + (r.caption ? '<small class="fmcapl">' + esc(pl) + " caption</small> " + esc(r.caption) + ' <small class="dmeta">' + (r.captionBy ? "by " + esc(r.captionBy) : "") + "</small>" : r.status === "needs_caption" ? '<span class="dmeta">Preparing the caption for ' + esc(pl) + "…" + (r.captionError ? " (last try: " + esc(r.captionError) + ")" : "") + "</span>" : "") + "</p>";
       h += optLine(r);
       if (r.ranAt && r.ranAt !== r.at) h += '<p class="dmeta">The phone was busy: it went at ' + esc(fTime(r.ranAt)) + ".</p>";
-      if (r.note) h += '<p class="dmeta">' + esc(r.note) + "</p>";
+      if (!issue && r.note) h += '<p class="dmeta">' + esc(r.note) + "</p>";
       if (r.measures) h += '<p class="dmeta">' + ["24h","7d"].map(function (k) { var sample = r.measures[k]; return k + " · " + (sample && sample.views != null ? esc(fNum(sample.views)) + " views" : "no reading"); }).join(" · ") + "</p>";
       if (r.stats) h += '<p class="dmeta">' + esc(fNum(r.stats.views)) + " views · " + esc(fNum(r.stats.likes)) + " likes · " + esc(fNum(r.stats.comments)) + " comments · " + esc(fNum(r.stats.shares)) + " shares · " + esc(fNum(r.stats.saves)) + " saves</p>";
       h += removalLine(r);
@@ -5141,7 +5144,7 @@
     if (r.kind === "story") {
       h += '<p class="dmeta">' + (String(r.fileType || "").indexOf("video") === 0 ? "Video" + (r.seconds ? " · " + esc(Math.round(r.seconds)) + " s" : "") : "Picture") + " · everyone, 24 hours</p>";
       if (r.ranAt && r.ranAt !== r.at) h += '<p class="dmeta">It went at ' + esc(fTime(r.ranAt)) + ".</p>";
-      if (r.note) h += '<p class="dmeta">' + esc(r.note) + "</p>";
+      if (!issue && r.note) h += '<p class="dmeta">' + esc(r.note) + "</p>";
     }
     if (state.fMove === r.id) {
       var day0 = r.day || fDay(Date.now()), opts = "";
@@ -5183,10 +5186,11 @@
   }
   function scheduleListHtml(rows, oneAcc) {
     var tab = state.fsTab || "scheduled";
-    var shown = rows.filter(function (r) { return FS_OF[r.status] === tab; });
+    var shown = rows.filter(function (r) { return calTab(r) === tab; });
+    var hasReview = rows.some(function (r) { return calOutcome(r) === "review"; });
     var seg = '<div class="fmseg" role="tablist" aria-label="Schedule">' + FS_TABS.map(function (t) {
-      var n = rows.filter(function (r) { return FS_OF[r.status] === t[0]; }).length;
-      return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-fmstab="' + t[0] + '">' + esc(t[1]) + (n ? " <i>" + n + "</i>" : "") + "</button>";
+      var n = rows.filter(function (r) { return calTab(r) === t[0]; }).length;
+      return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-fmstab="' + t[0] + '">' + (hasReview && t[0] === "failed" ? "Issues" : esc(t[1])) + (n ? " <i>" + n + "</i>" : "") + "</button>";
     }).join("") + "</div>";
     if (!shown.length) return seg + '<p class="dmeta">Nothing here.</p>';
     if (tab !== "scheduled") shown = shown.slice().reverse();
@@ -5195,12 +5199,15 @@
     return seg + days.map(function (k) { return '<h3 class="fmday">' + esc(k ? dayWord(k) : "No day yet") + '</h3><ol class="fmsched">' + by[k].map(function (r) { return schedRowHtml(r, oneAcc); }).join("") + "</ol>"; }).join("");
   }
   /* ---- Pamba round 2: the calendar (Day / Week / Month) with a status filter, one colour per status ---- */
-  function shownRows(rows) { var hide = state.fsHide || {}; return rows.filter(function (r) { return !hide[FS_GRP[r.status] || "scheduled"]; }); }
+  function shownRows(rows) { var hide = state.fsHide || {}; return rows.filter(function (r) { return !hide[calGroup(r)]; }); }
   function rowDay(r) { return r.day || (r.at ? fDay(r.at) : ""); }
   function weekStart(d) { var w = new Date(d + "T12:00:00Z").getUTCDay(); return dayShift(d, -((w + 6) % 7)); }
-  function filterHtml() {
+  function filterHtml(rows) {
     var hide = state.fsHide || {};
-    return '<div class="fmfilter" role="group" aria-label="Show">' + FS_GROUPS.map(function (g) {
+    var groups = FS_GROUPS.filter(function (g) {
+      return !/^(review|reported|removed)$/.test(g[0]) || hide[g[0]] || rows.some(function (r) { return calGroup(r) === g[0]; });
+    });
+    return '<div class="fmfilter" role="group" aria-label="Show">' + groups.map(function (g) {
       return '<button type="button" class="fmfchip g-' + g[0] + '" aria-pressed="' + !hide[g[0]] + '" data-fmsfilter="' + g[0] + '"><i></i>' + esc(g[1]) + "</button>";
     }).join("") + "</div>";
   }
@@ -5209,6 +5216,89 @@
   }
   function calPlatform(r) { return r.kind === "youtube" ? "youtube" : platOf(r); }
   function calPost(r) { return /^(post|story|youtube)$/.test(r.kind); }
+  /* Calendar only. A phone report, a profile match and a future public time are different evidence.
+     Leave the booking itself untouched, including its retry and duplicate protection. */
+  function calOutcome(r) {
+    if (!calPost(r)) return r.status === "failed" ? "failed" : "";
+    if (r.removed) return "removed";
+    if (FS_GRP[r.status] === "cancelled") return "";
+    var y = r.yt || {};
+    if (y.review || r.status === "not_visible" || r.verified === "not_visible" || r.verified === "unknown") return "review";
+    if (r.status === "failed") return "failed";
+    if (r.kind === "youtube" && r.status === "posted") {
+      if (r.at > ((state.farm || {}).now || Date.now())) return "scheduled";
+      if (!r.at || y.publicCheck === "unavailable" || y.publicCheck === "scheduled") return "review";
+      if (y.publicCheck === "confirmed" && y.url) return "published";
+      return y.url || y.uploadedAt ? "reported" : "review";
+    }
+    if (r.status === "verified" || (r.status === "posted" && r.verified === "verified")) return "published";
+    return r.status === "posted" ? "reported" : "";
+  }
+  function calGroup(r) {
+    var outcome = calOutcome(r);
+    if (outcome === "removed") return "removed";
+    if (outcome === "published") return "posted";
+    return outcome || FS_GRP[r.status] || "scheduled";
+  }
+  function calTab(r) {
+    var g = calGroup(r);
+    if (g === "review") return "failed";
+    if (g === "reported" || r.removed) return "posted";
+    return g === "running" ? "scheduled" : g;
+  }
+  function calWord(r) {
+    var out = calOutcome(r);
+    if (out === "removed") return r.removed === "archive" ? "Archived" : "Deleted";
+    if (out === "reported") return r.kind === "youtube" ? "Upload reported" : "Phone reported";
+    if (out === "review") return "Needs check";
+    if (out === "published") return "Published";
+    if (out === "scheduled") return "Scheduled";
+    return calFollow(r) || rowWord(r);
+  }
+  function calNote(value) {
+    var s = String(value || "").replace(/\s+/g, " ").trim();
+    if (/\b(?:bearer|password|authorization|cookie|secret|token|api[ _-]?key|traceback)\b|(?:access|refresh)[_-]?token|[A-Za-z0-9_-]{32,}/i.test(s)) return "";
+    s = s.replace(/https?:\/\/\S+|\S+@\S+\.\S+/gi, "[hidden]").replace(/^Review required\s*·\s*/i, "");
+    if (/^(?:(?:.* couldn't upload it)|(?:upload |post )?failed|unknown|error|review required)[.!:]?$/i.test(s)) return "";
+    return s.length > 220 ? s.slice(0, 217) + "…" : s;
+  }
+  function calWhy(r) {
+    if (calWaitingOnFailure(r)) return "The linked TikTok post failed. YouTube is waiting for confirmation.";
+    var out = calOutcome(r);
+    if (out !== "failed" && out !== "review") return "";
+    var yt = r.kind === "youtube", y = r.yt || {};
+    var note = calNote(r.note) || (yt && (y.review || out === "failed") && calNote(y.text));
+    if (note) return note;
+    if (yt && y.publicCheck === "unavailable") return "HQ could not open the public link. Check the original in YouTube Studio.";
+    if (yt && y.publicCheck === "scheduled") return "The scheduled time has passed. YouTube publication is still unconfirmed.";
+    if (out === "review") return yt ? "Check the upload in YouTube Studio before trying again." :
+      "The profile check couldn’t confirm this post. Check the original before retrying.";
+    /* No fuzzy matches by title or account. An earlier attempt for the same booking must not explain a retry. */
+    if (!yt && r.id && r.account && (r.ranAt || r.at)) {
+      var first = Math.max(r.ranAt || 0, r.at || 0);
+      var act = ((state.farm || {}).activity || []).find(function (a) {
+        return a.item === r.id && a.account === r.account && a.kind === r.kind && a.at >= first;
+      }); /* The overview is newest first. Never look past a later success or partial result. */
+      var reason = act && act.status === "failed" && calNote(act.text);
+      if (reason) return reason;
+    }
+    return "No reason recorded. " + (yt ? "Check YouTube Studio before trying again." : "Check the phone run before retrying.");
+  }
+  function calReasonHtml(r) {
+    var why = calWhy(r);
+    return why ? '<span class="cs-why">' + esc(why) + '</span>' : "";
+  }
+  function calMarks(rows) {
+    var counts = { failed: 0, review: 0, published: 0 };
+    rows.forEach(function (r) { var out = calOutcome(r); if (out in counts) counts[out]++; });
+    var signs = { failed: "!", review: "?", published: "✓" };
+    var marks = Object.keys(counts).filter(function (k) { return counts[k]; }).map(function (k) {
+      return '<span class="cs-mark is-' + k + '">' + signs[k] + counts[k] + '</span>';
+    }).join("");
+    var label = [counts.published ? counts.published + " published" : "", failureSummary(rows)].filter(Boolean).join(", ");
+    return { html: marks ? '<small class="cs-marks" aria-hidden="true" title="' + esc(label) + '">' + marks + '</small>' : "",
+      label: label ? ", " + label : "" };
+  }
   function calTitle(r) {
     if(calPlatform(r)==="youtube")return ytLabel(r);
     var p=state.posts, file=r.edit&&p&&!p.error&&(p.taken||[]).concat(p.items||[]).find(function(x){return x.id===r.edit;});
@@ -5261,9 +5351,15 @@
     map.forEach(function (group) { group.sort(function(a,b) { return (a.at || 0) - (b.at || 0) || Number(a.kind === "youtube") - Number(b.kind === "youtube"); }); });
     return map;
   }
+  function calWaitingOnFailure(r) {
+    if (r.kind !== "youtube" || r.status !== "scheduled" || !r.yt || r.yt.by !== "Mac Mini" || r.yt.review || r.yt.release) return false;
+    var source = (r.after || []).filter(function (a) { return a.platform === "tiktok"; });
+    return source.length === 1 && source[0].status === "failed";
+  }
   function calFollow(r) {
     if (r.kind !== "youtube" || r.status !== "scheduled") return "";
     var y = r.yt || {};
+    if (calWaitingOnFailure(r)) return "Waiting for TikTok";
     return y.review ? "Review required" : y.by === "Mac Mini" ? "After TikTok" : "After both posts";
   }
   function calRouteHtml(row, group) {
@@ -5271,7 +5367,7 @@
     return '<div class="cs-route"><b>Same edit across accounts</b><ul>' + group.map(function (r) {
       var pl = calPlatform(r), date = rowDay(r), follow = calFollow(r);
       var time = follow || (r.at ? (date !== rowDay(row) ? dayWord(date) + " · " : "") + fTime(r.at) : "Time pending");
-      var status = follow ? "" : rowWord(r);
+      var status = follow ? "" : calWord(r);
       return '<li class="pl-' + esc(pl) + '"' + (row === r ? ' aria-current="true"' : "") + '><i></i><span>' +
         esc(pl === "youtube" ? "YouTube" : PL_WORD[pl] || pl) + ' · ' + esc(String(fAcc(r.account)).replace(/ \([^)]*\)$/, "")) +
         '</span><small>' + esc(time + (status ? " · " + status : "")) + "</small></li>";
@@ -5280,9 +5376,9 @@
   function failureSummary(rows) {
     var counts = { post: 0, "warm-up": 0, task: 0, review: 0 };
     rows.forEach(function (r) {
-      if (FS_GRP[r.status] !== "failed") return;
-      if (calPost(r) && (r.status === "not_visible" || r.verified === "unknown")) counts.review++;
-      else counts[calPost(r) ? "post" : r.kind === "warm" ? "warm-up" : "task"]++;
+      var out = calOutcome(r);
+      if (out === "review") counts.review++;
+      if (out === "failed") counts[calPost(r) ? "post" : r.kind === "warm" ? "warm-up" : "task"]++;
     });
     return Object.keys(counts).filter(function (key) { return counts[key]; }).map(function (key) {
       var n = counts[key], plural = n === 1 ? "" : "s";
@@ -5295,6 +5391,7 @@
     var day = shownRows(rows).filter(function (r) { return rowDay(r) === d; });
     var posts = day.filter(calPost), tasks = day.filter(function (r) { return !calPost(r); });
     var issues = { posts: failureSummary(posts), tasks: failureSummary(tasks) }, summary = failureSummary(day);
+    var published = posts.filter(function (r) { return calOutcome(r) === "published"; }).length;
     var active = state.csFocus || (posts.length ? "posts" : "all");
     var its = active === "posts" ? posts : active === "tasks" ? tasks : day;
     var done = active !== "tasks" && !state.csPhone && (!state.fsPlatform || state.fsPlatform === "youtube") && (!state.fsAcc || /^youtube:/.test(state.fsAcc)) ? ytDoneHtml(d, state.fsAcc) : "";
@@ -5302,21 +5399,23 @@
     var picks = [["posts",posts.length + (posts.length === 1 ? " post" : " posts")],["tasks",tasks.length + (tasks.length === 1 ? " task" : " tasks")],["all","All " + day.length]];
     return '<div class="cs-head"><strong>' + (single ? "Agenda" : esc(dayWord(d))) + '</strong><div class="cs-picks" role="group" aria-label="Agenda contents">' +
       picks.map(function (item) { return '<button type="button" data-csfocus="' + item[0] + '" aria-pressed="' + (active === item[0]) + '">' + item[1] + (issues[item[0]] ? '<i role="img" aria-label="' + issues[item[0]] + '" title="' + issues[item[0]] + '"></i>' : "") + "</button>"; }).join("") + '</div></div>' +
-      (summary ? '<p class="ednote edwarn">' + summary + '</p>' : "") +
+      (published || summary ? '<div class="cs-outcomes">' +
+        (published ? '<p class="cs-published">' + published + ' published</p>' : "") +
+        (summary ? '<p class="ednote edwarn">' + summary + '</p>' : "") + '</div>' : "") +
       (gap.length ? '<div class="cc-gap" role="status"><span><b>Open</b> · ' + esc(platWords(gap)) + '</span><button type="button" data-ccfill="' + esc(d) + '">Fill from Library</button></div>' : "") +
       (!sample() && plats && calDayOk(d) ? '<div class="cal-add">' + (gap.length ? "" : '<button type="button" data-caladd="' + esc(d) + '">Add a Library video</button>') + '<button type="button" data-calupload="' + esc(d) + '">Upload your own video</button></div>' : "") +
       (its.length ? '<div class="cs-agenda">' + its.map(function (r) {
-        var g = FS_GRP[r.status] || "scheduled", p = calPlatform(r), y = r.yt || {}, follow = calFollow(r);
+        var g = calGroup(r), p = calPlatform(r), out = calOutcome(r), follow = calFollow(r);
         var title = calTitle(r), vid = calEdit(r);
-        var word = follow || rowWord(r);
+        var word = calWord(r);
         var id = r.id || [r.account, r.at, r.kind].join("-");
         var open = (state.csOpen || {})[id] || !!r.id && [state.fArm,state.fEdit,state.fOpt,state.fMove].indexOf(r.id) >= 0;
         var drag = calMovable(r) ? ' draggable="true" data-caldrag="' + esc(r.edit) + '" data-caltitle="' + esc(title) + '"' : "";
-        return '<details class="cs-event pl-' + esc(p) + '" data-csevent="' + esc(id) + '"' + drag + (open ? " open" : "") + '><summary>' +
+        return '<details class="cs-event pl-' + esc(p) + '" data-csevent="' + esc(id) + '"' + drag + (open ? " open" : "") + '><summary' + (out ? ' data-outcome="' + out + '"' : "") + '>' +
           '<time>' + (follow ? "Then" : r.at ? esc(fTime(r.at)) : "—") + (r === next ? "<small>Next</small>" : "") + '</time><i></i>' +
           '<span>' + (vid ? '<i class="cc-thumb" style="background-image:url(&quot;' + esc(vid.poster) + '&quot;)"></i>' : "") + '<b>' + esc(title) + '</b><small><em>' + esc(p === "youtube" ? "YouTube" : PL_WORD[p] || p) + '</em> · ' + esc(String(fAcc(r.account)).replace(/ \([^)]*\)$/, "")) + "</small></span>" +
-          '<strong class="cs-status g-' + (y.review ? "failed" : g) + '">' + esc(word) + '</strong></summary>' + calRouteHtml(r, routes.get(r.edit)) +
-          (vid ? '<div class="cc-pv"><video controls playsinline preload="none" poster="' + esc(vid.poster) + '" src="' + esc(vid.src) + '"></video></div>' : "") + '<ol class="fmsched">' + schedRowHtml(r, false) + "</ol></details>";
+          '<strong class="cs-status g-' + g + '">' + esc(word) + '</strong>' + calReasonHtml(r) + '</summary>' + calRouteHtml(r, routes.get(r.edit)) +
+          (vid ? '<div class="cc-pv"><video controls playsinline preload="none" poster="' + esc(vid.poster) + '" src="' + esc(vid.src) + '"></video></div>' : "") + '<ol class="fmsched">' + schedRowHtml(r, false, true) + "</ol></details>";
       }).join("") + "</div>" : '<p class="cs-empty">No ' + (active === "all" ? "items" : active) + ' for this day' + (state.fsPlatform || state.fsAcc || ccQ("sched") || Object.values(state.fsHide || {}).some(Boolean) ? " with these filters" : "") + ".</p>") + done;
   }
   function dayViewHtml(rows, d, plats) { return calNav(dayWord(d) + " " + d.slice(0, 4)) + calAgenda(rows, d, true, plats); }
@@ -5328,15 +5427,16 @@
     var vis = shownRows(rows);
     for (var i = 0; i < 7; i++) {
       var dd = dayShift(s, i), its = vis.filter(function (r) { return rowDay(r) === dd; });
+      var marks = calMarks(its);
       var groups = FS_GROUPS.map(function (g) {
-        var n = its.filter(function (r) { return (FS_GRP[r.status] || "scheduled") === g[0]; }).length;
+        var n = its.filter(function (r) { return calGroup(r) === g[0]; }).length;
         return n ? '<i class="fmcit g-' + g[0] + '" style="flex:' + n + '" title="' + (g[0] === "failed" ? failureSummary(its) : n + " " + g[1]) + '"></i>' : "";
       }).join("");
       /* 14 Dec 2026: a dot per app in view: lit when a post is booked that day, a ring when the day is still open */
       var cov = plats ? calCover(rows, dd) : {}, gap = calOpenSlots(rows, dd, plats);
       if (gap.length) openDays++;
-      h += '<button type="button" data-csday="' + dd + '" aria-pressed="' + (dd === d) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd)) + ", " + its.length + (its.length === 1 ? " item" : " items") + (failureSummary(its) ? ", " + failureSummary(its) : "") + (gap.length ? ", open: " + esc(platWords(gap)) : "") + '"' + (gap.length ? ' data-ccgap="' + gap.length + '"' : "") + '>' +
-        '<span>' + DAYS[(i+1)%7] + '</span><b>' + Number(dd.slice(8)) + '</b><small>' + its.length + '<span>' + (its.length === 1 ? " item" : " items") + '</span></small><em>' + groups + "</em>" +
+      h += '<button type="button" data-csday="' + dd + '" aria-pressed="' + (dd === d) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd)) + ", " + its.length + (its.length === 1 ? " item" : " items") + marks.label + (gap.length ? ", open: " + esc(platWords(gap)) : "") + '"' + (gap.length ? ' data-ccgap="' + gap.length + '"' : "") + '>' +
+        '<span>' + DAYS[(i+1)%7] + '</span><b>' + Number(dd.slice(8)) + '</b>' + (marks.html || '<small>' + its.length + '<span>' + (its.length === 1 ? " item" : " items") + '</span></small>') + '<em>' + groups + "</em>" +
         (plats && plats.all.length ? '<span class="cc-cov" aria-hidden="true">' + plats.all.map(function (p) { return '<i class="pl-' + p + (cov[p] ? " on" : gap.indexOf(p) >= 0 ? " gap" : "") + '"></i>'; }).join("") + "</span>" : "") + "</button>";
       if (dayNoted(dd)) notes += '<span>' + esc(dayWord(dd)) + ' · <button type="button" class="fm-text fmnoted" data-fmsday="' + dd + '">Laura\'s notes ›</button></span>';
     }
@@ -5352,11 +5452,11 @@
       var dd = dayShift(s, i);
       if (i % 7 === 0 && i && dd.slice(0, 7) !== month) break;
       var its = vis.filter(function (r) { return rowDay(r) === dd; }), gap = calOpenSlots(rows, dd, plats);
-      var grp = {}; its.forEach(function (r) { var g = FS_GRP[r.status] || "scheduled"; grp[g] = (grp[g] || 0) + 1; });
+      var grp = {}, marks = calMarks(its); its.forEach(function (r) { var g = calGroup(r); grp[g] = (grp[g] || 0) + 1; });
       if (gap.length && dd.slice(0, 7) === month) openDays++;
       if (dd === sel) shown = true;
-      h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + (gap.length ? " su-gap" : "") + '" data-csday="' + dd + '" aria-pressed="' + (dd === sel) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd) + ": " + its.length + (its.length === 1 ? " item" : " items") + (failureSummary(its) ? ", " + failureSummary(its) : "") + (gap.length ? ", open: " + platWords(gap) : "")) + '"><b>' + Number(dd.slice(8)) + "</b>" + (dayNoted(dd) ? '<small class="fmmnote" aria-hidden="true">✎</small>' : "") +
-        '<small class="cs-total">' + (its.length || "") + (its.length ? "<span>" + (its.length === 1 ? " item" : " items") + "</span>" : "") + '</small><span class="fmmdots">' + FS_GROUPS.filter(function (g) { return grp[g[0]]; }).map(function (g) { return '<i class="g-' + g[0] + '">' + (grp[g[0]] > 1 ? grp[g[0]] : "") + "</i>"; }).join("") + "</span></button>";
+      h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + (gap.length ? " su-gap" : "") + '" data-csday="' + dd + '" aria-pressed="' + (dd === sel) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd) + ": " + its.length + (its.length === 1 ? " item" : " items") + marks.label + (gap.length ? ", open: " + platWords(gap) : "")) + '"><b>' + Number(dd.slice(8)) + "</b>" + (dayNoted(dd) ? '<small class="fmmnote" aria-hidden="true">✎</small>' : "") +
+        (marks.html || '<small class="cs-total">' + (its.length || "") + (its.length ? "<span>" + (its.length === 1 ? " item" : " items") + "</span>" : "") + '</small>') + '<span class="fmmdots">' + FS_GROUPS.filter(function (g) { return grp[g[0]]; }).map(function (g) { return '<i class="g-' + g[0] + '">' + (grp[g[0]] > 1 ? grp[g[0]] : "") + "</i>"; }).join("") + "</span></button>";
     }
     h += "</div>";
     var sugg = suOpenDays(rows, plats, 4), batch = calBatchItems().length;
@@ -5392,7 +5492,7 @@
     return farmMsgHtml() + '<section class="cs-calendar">' +
       '<div class="cs-top"><div class="cs-tools"><div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       '<button class="cs-filter" type="button" data-cstools aria-expanded="' + !!state.csTools + '"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h5m4 0h7M2 14h10m4 0h2"/><circle cx="9" cy="6" r="2"/><circle cx="14" cy="14" r="2"/></svg>Filters' + (filters ? " · " + filters : "") + "</button></div>" +
-      '<div class="cs-options"' + (state.csTools ? "" : " hidden") + '>' + pickPhone + pickAcc + (view === "list" ? "" : filterHtml() + '<label>Go to date <input type="date" data-csdate value="' + d + '"></label>') + '<button type="button" data-csreset>Reset</button></div>' +
+      '<div class="cs-options"' + (state.csTools ? "" : " hidden") + '>' + pickPhone + pickAcc + (view === "list" ? "" : filterHtml(rows) + '<label>Go to date <input type="date" data-csdate value="' + d + '"></label>') + '<button type="button" data-csreset>Reset</button></div>' +
       '<div class="cs-channels">' + [["","All"],["tiktok","TikTok"],["instagram","Instagram"],["youtube","YouTube"]].filter(function(x) { return !phone || x[0] !== "youtube"; }).map(function (x) { return '<button type="button" class="pl-' + x[0] + '" data-csplat="' + x[0] + '" aria-pressed="' + ((state.fsPlatform || "") === x[0]) + '">' + (x[0] ? "<i></i>" : "") + x[1] + "</button>"; }).join("") + '</div>' + ccFind("sched", "Search the calendar") +
       '</div>' + (phone || fa ? '<div class="cs-active">' + (phone ? '<button type="button" data-csphonejump="" aria-label="Clear phone filter">' + esc(phoneName(phone.name)) + ' ×</button>' : "") + (fa ? '<button type="button" data-csallacc aria-label="Clear account filter">' + esc(fAcc(fa)) + ' ×</button>' : "") + "</div>" : "") +
       '<div class="cs-info"><span class="' + (f.online && !state.farmStale ? "cs-on" : "cs-off") + '">' + (state.farmStale ? "Last known" : f.online ? "Farm on" : "Farm offline") + "</span> · " + esc(fz().replace("_"," ")) + (n||cleared ? '<button type="button" data-csneeds aria-expanded="' + !!state.csNeeds + '">' + (n?n+(n === 1 ? " needs attention" : " need attention"):cleared+" cleared") + " ›</button>" : "") + "</div>" +

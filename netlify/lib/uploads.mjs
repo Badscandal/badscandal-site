@@ -1073,7 +1073,18 @@ export function youtubeRows({ pages, farmPosts, uploads, now }) {
     const last = farm.reduce((m, p) => Math.max(m, when(p)), 0);
     const after = farm.slice().sort((a, b) => when(a) - when(b)).map((p) => ({ platform: p.platform || String(p.account).split(":")[0], at: when(p), status: p.status }));
     const base = { id: "yt-" + edit + "-" + page.id, kind: "youtube", account: ytAcc(page), platform: "youtube", page: page.id, edit, hq: false, after };
-    if (up) { const t = upAt(up); rows.push({ ...base, day: countDay(up), at: t, status: "posted", yt: { text: (t > now ? "Scheduled by Laura, public " + hm(t) : "Uploaded " + hm(Number(up.at)) + " by " + (up.bot || "Laura")), url: up.url || "", by: up.bot || "Laura", uploadedAt: Number(up.at) || 0 } }); return; }
+    if (up) {
+      const t = upAt(up);
+      // Report existing evidence to the calendar. A scheduled time passing cannot verify a private upload.
+      const publicCheck = up.state === "scheduled" || up.linkCheck === "private" ? "scheduled" :
+        up.linkCheck === "not_found" ? "unavailable" :
+        up.state === "live" && up.linkCheck === "ok" && up.url ? "confirmed" : "unchecked";
+      rows.push({ ...base, day: countDay(up), at: t, status: "posted", yt: {
+        text: (t > now ? "Scheduled by Laura, public " + hm(t) : "Uploaded " + hm(Number(up.at)) + " by " + (up.bot || "Laura")),
+        url: up.url || "", by: up.bot || "Laura", uploadedAt: Number(up.at) || 0, publicCheck
+      } });
+      return;
+    }
     if (!last) return;
     const day = ieDay(last);
     if (fail && Number(fail.at) > last - 6 * 3600000) { rows.push({ ...base, day, at: last, status: "failed", yt: { text: (fail.bot || "Laura") + " couldn't upload it" + (fail.note ? ": " + fail.note : ""), by: fail.bot || "Laura" } }); return; }

@@ -1231,7 +1231,33 @@ body[data-hq-mode] .login button[type="submit"],
 #editsBody .cs-calendar .g-posted {--stat:var(--g-posted)}
 #editsBody .cs-calendar .g-running {--stat:var(--g-running)}
 #editsBody .cs-calendar .g-failed {--stat:var(--g-failed)}
-#editsBody .cs-calendar .g-cancelled {--stat:var(--g-cancelled)}
+#editsBody .cs-calendar :is(.g-cancelled,.g-removed) {--stat:var(--g-cancelled)}
+#editsBody .cs-calendar .g-review {--stat:var(--warn)}
+#editsBody .cs-calendar .g-reported {--stat:var(--g-scheduled)}
+#editsBody .cs-calendar .fmsrow:is(.g-review,.g-reported) {border-left-color:var(--stat)}
+/* Summarise actual outcomes, separately from booking and platform coverage. */
+#editsBody .cs-calendar .cs-marks {
+  display:flex;
+  justify-content:center;
+  gap:5px;
+  font:650 12px/18px var(--sans,sans-serif);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:0;
+}
+#editsBody .cs-calendar :is(.is-failed,[data-outcome="failed"]) {--outcome:var(--red)}
+#editsBody .cs-calendar :is(.is-published,[data-outcome="published"]) {--outcome:var(--ok)}
+#editsBody .cs-calendar :is(.is-review,[data-outcome="review"]) {--outcome:var(--warn)}
+#editsBody .cs-calendar .cs-mark {display:inline;color:var(--outcome)}
+#editsBody .cs-outcomes {display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;margin:0 0 12px}
+#editsBody .cs-calendar .cs-outcomes p {margin:0;font:600 13px/1.5 var(--sans,sans-serif)}
+#editsBody .cs-outcomes .cs-published {color:var(--ok)}
+@container (max-width:740px) {
+  #editsBody .cs-calendar .cs-marks {gap:3px;font-size:11px}
+  #editsBody .cs-calendar .cs-mark:nth-child(n+3) {display:none}
+}
+@container (max-width:490px) {
+  #editsBody .cs-calendar .cs-mark:nth-child(n+2) {display:none}
+}
 #editsBody .cs-calendar .fmview {background:var(--fill-1);border-radius:16px;border-color:var(--glass-line);padding:3px}
 #editsBody .cs-calendar :is(.fmview button,.cs-channels button,.cs-filter,.cs-nav button,.cs-picks button) {border-radius:12px;min-height:44px;color:var(--uv)}
 #editsBody .cs-calendar .fmview button[aria-selected="true"] {background:var(--pane);box-shadow:0 1px 5px #0e14301c,inset 0 1px var(--glass-edge);color:var(--paper)}
@@ -1283,6 +1309,9 @@ body[data-hq-mode] .login button[type="submit"],
 #editsBody .cs-calendar .fmmonth .fmmday.fmout2 {opacity:.86}
 #workspace #editsBody .cs-calendar .fmmday .fmmnote {opacity:1;color:var(--uv)}
 #editsBody .cs-calendar .fmmonth .fmmday .cs-total {color:var(--muted)}
+#editsBody .cs-calendar button.fmmday {grid-template-columns:minmax(0,1fr)}
+#editsBody .cs-calendar .fmmdots {min-width:0;gap:1px}
+#editsBody .cs-calendar .fmmdots i {min-width:1px}
 #editsBody .cs-calendar .su-sugg>b {font-size:14px;letter-spacing:0;text-transform:none}
 #editsBody .cs-calendar .cc-gap {background:var(--fill-1);border-color:var(--glass-line);color:var(--uv)}
 #editsBody .cs-calendar :is(.cc-gaps,.cc-gap b) {color:var(--warn);font-size:13px}
@@ -1297,12 +1326,40 @@ body[data-hq-mode] .login button[type="submit"],
   letter-spacing:-.008em;
 }
 #editsBody .cs-calendar .cal-add button:first-child {background:var(--paper);color:var(--ink)}
-#editsBody .cs-calendar .cs-event summary {min-height:62px;scroll-margin-block:calc(var(--hdr) + 10px) 118px}
+#editsBody .cs-calendar .cs-event summary {min-height:62px;scroll-margin-block:calc(var(--hdr) + 10px) 118px;padding-left:13px}
 #editsBody .cs-event summary time {font-variant-numeric:tabular-nums;font-weight:610}
 #editsBody .cs-event summary :is(b,small) {letter-spacing:0}
 #editsBody .cs-event summary small {font-size:13px}
 #editsBody .cs-event summary>i {border-radius:2px}
 #editsBody .cs-event .cs-status {max-width:100%;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+#editsBody .cs-calendar .cs-event summary:is([data-outcome="published"],[data-outcome="failed"],[data-outcome="review"]) {
+  background-image:linear-gradient(90deg, color-mix(in srgb,var(--outcome) 8%,transparent),transparent);
+  box-shadow:inset 3px 0 var(--outcome);
+  padding-left:13px;
+  row-gap:6px;
+}
+#editsBody .cs-calendar .cs-event summary[data-outcome] .cs-status {
+  padding:4px 9px;
+  border-radius:12px;
+  font-weight:620;
+  background:color-mix(in srgb,var(--stat) 11%,transparent);
+}
+#editsBody .cs-why {
+  display:block;
+  color:var(--uv);
+  font:480 14px/1.45 var(--sans,sans-serif);
+  overflow-wrap:anywhere;
+  text-wrap:pretty;
+}
+#editsBody .fmsrow .cs-why {margin-top:5px}
+#editsBody .cs-event summary .cs-why {grid-column:3/5;grid-row:2}
+@container (min-width:541px) {
+  #editsBody .cs-event summary::after {grid-column:5;grid-row:1}
+}
+@container (max-width:540px) {
+  #editsBody .cs-event summary .cs-why {grid-column:3;grid-row:3;font-size:13px}
+  #editsBody .cs-event summary .cs-status {grid-row:2}
+}
 #editsBody .cs-event[open] {background:var(--hover);border-radius:0 0 14px 14px}
 #editsBody .cs-event[open] summary :is(b,small) {white-space:normal;overflow-wrap:anywhere}
 #editsBody .cs-event .cs-route {background:var(--fill-1);color:var(--paper);border:1px solid var(--glass-line);padding:13px}
@@ -1346,7 +1403,7 @@ body[data-hq-mode] .login button[type="submit"],
   #editsBody .cs-calendar .cs-tools {gap:6px}
   #editsBody .cs-calendar .cs-nav {gap:5px}
   #editsBody .cs-calendar .cs-nav button {padding:0 8px}
-  #editsBody .cs-calendar .cs-event summary {padding:14px 4px}
+  #editsBody .cs-calendar .cs-event summary {padding:14px 4px 14px 13px}
   #editsBody .cs-calendar .cs-event summary :is(b,time) {font-size:14px}
   #editsBody .cs-calendar .cs-event summary small {font-size:12px}
   #editsBody .cs-calendar .cs-event summary .cs-status {font-size:12px}

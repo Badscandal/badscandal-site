@@ -311,3 +311,102 @@ test("Settings distinguish opened searches from a scroll and isolate phone accou
   assert.match(html,/Failed · No search confirmed/);
   assert.doesNotMatch(html,/wrong term/);
 });
+
+/* The calendar renders the existing reports without mutating them or triggering new work. */
+function outcomeCalendar() {
+  const H = edits(), st = H.state(), day = st.fsDay = "2026-12-17", at = Date.parse(day + "T08:00:00Z");
+  const f = st.farm = { now: at + 900000, accounts: [], phones: [], timezone: "Europe/Dublin", online: true,
+    schedule: [], activity: [], youtube: { channels: [], rows: [] } };
+  const phone = (id, status, extra = {}) => ({ id, status, at, day, hq: true, account: "tiktok:demo", platform: "tiktok", kind: "post", ...extra });
+  const video = (id, status, yt, extra = {}) => phone(id, status, { kind: "youtube", account: "youtube:demo", platform: "youtube", yt, ...extra });
+  const page = (view = "week") => { st.fsView = view; return H.schedHtml(f); };
+  const summary = (id, html = page()) => html.split('data-csevent="' + id + '"')[1].split("</summary>")[0];
+  return { H, st, f, at, phone, video, page, summary };
+}
+
+test("Day, week, month and list distinguish actual publications, pending phone reports and future public times", () => {
+  const { st, f, at, phone, video, page, summary } = outcomeCalendar();
+  f.schedule.push(phone("match", "verified"), phone("pending", "posted", { verified: "reported" }),
+    phone("archived", "verified", { removed: "archive" }), phone("task", "completed", { kind: "warm" }));
+  f.youtube.rows.push(video("short", "posted", { uploadedAt: at, publicCheck: "confirmed", url: "https://www.youtube.com/shorts/example" }),
+    video("future", "posted", { uploadedAt: at, publicCheck: "scheduled" }, { at: at + 3600000 }));
+  const before = JSON.stringify(f);
+  for (const view of ["day", "week", "month"]) {
+    const html = page(view);
+    assert.match(summary("match", html), /data-outcome="published".*>Published</);
+    assert.match(summary("short", html), />Published</);
+    assert.match(summary("pending", html), />Phone reported</);
+    assert.match(summary("future", html), /g-scheduled">Scheduled</);
+    assert.match(summary("archived", html), />Archived</);
+    assert.match(html, /2 published<\/p>/);
+    if (view !== "day") {
+      assert.match(html, /6 items, 2 published/);
+      assert.match(html, /class="cs-mark is-published">✓2</);
+    }
+  }
+  st.fsHide = { posted: true };
+  assert.doesNotMatch(page("month"), /data-outcome="published"|is-published|2 published/);
+  assert.match(page(), /data-outcome="reported"/);
+  st.fsTab = "scheduled";
+  assert.match(page("list"), /fmyt s-posted g-scheduled.*?>Scheduled</);
+  st.fsTab = "posted";
+  assert.doesNotMatch(page("list"), /fmyt s-posted g-scheduled/);
+  assert.equal(JSON.stringify(f), before);
+});
+
+test("A YouTube time or upload alone cannot prove publication", () => {
+  const { f, at, video, summary } = outcomeCalendar();
+  f.youtube.rows.push(video("elapsed", "posted", { uploadedAt: at, publicCheck: "scheduled" }),
+    video("unchecked", "posted", { uploadedAt: at }), video("unavailable", "posted", { uploadedAt: at, publicCheck: "unavailable" }));
+  assert.match(summary("elapsed"), /Needs check.*scheduled time has passed/);
+  assert.match(summary("unchecked"), /Upload reported/);
+  assert.match(summary("unavailable"), /Needs check.*could not open the public link/);
+});
+
+test("Card reasons stay visible when collapsed. Unknown results and YouTube holds are checks with no extra retries", () => {
+  const { f, st, phone, video, page, summary } = outcomeCalendar();
+  f.schedule.push(phone("fail", "failed", { note: "The phone did not return the Photos count needed to select the video. Stopped before Share." }),
+    phone("uncertain", "failed", { verified: "unknown" }), phone("miss", "not_visible"),
+    phone("warm", "failed", { kind: "warm", note: "A privacy choice is needed." }));
+  f.youtube.rows.push(video("hold", "scheduled", { by: "Mac Mini", review: true, text: "Review required · Channel mismatch" }),
+    video("wait", "scheduled", { by: "Mac Mini" }, { after: [{ platform: "tiktok", status: "failed" }] }));
+  const html = page();
+  assert.match(summary("fail"), />Failed<\/strong><span class="cs-why">The phone did not return the Photos count/);
+  assert.equal(html.split("Photos count").length, 2, "reason appears once in the entire card");
+  assert.match(summary("hold"), /Needs check.*cs-why">Channel mismatch/);
+  assert.match(summary("wait"), /Waiting for TikTok.*linked TikTok post failed/);
+  assert.match(summary("uncertain"), /Needs check.*profile check/);
+  assert.match(summary("miss"), /Needs check/);
+  assert.match(html, /1 failed post · 1 failed warm-up · 3 posts to verify/);
+  assert.match(html, /data-fmretry="uncertain" data-needscheck="1"/);
+  assert.match(html, /data-fmretry="miss" data-needscheck="1"/);
+  assert.doesNotMatch(html, /data-fmretry="(?:hold|wait)"/);
+  st.csFocus = "tasks";
+  assert.match(summary("warm"), /A privacy choice is needed/);
+  st.fsTab = "failed";
+  const list = page("list");
+  assert.match(list, /Issues <i>5/);
+  assert.match(list, /Photos count/);
+  assert.match(list, /Channel mismatch/);
+  f.youtube.rows[1].yt.release = f.now;
+  assert.doesNotMatch(page("list"), /linked TikTok post failed/);
+});
+
+test("A missing note uses only current exact activity, escapes text and withholds private diagnostics", () => {
+  const { f, at, phone, video, summary } = outcomeCalendar();
+  f.schedule.push(phone("job", "failed", { ranAt: at + 1000 }));
+  const event = { at: at + 3000, status: "failed", kind: "post", item: "job", account: "tiktok:demo", text: "Wrong attempt" };
+  f.activity.push({ ...event, item: "other" }, { ...event, account: "tiktok:other" }, { ...event, kind: "story" }, { ...event, at });
+  assert.match(summary("job"), /No reason recorded/);
+  f.activity.unshift({ ...event, text: "Missing <media> & audio" });
+  assert.match(summary("job"), /Missing &lt;media&gt; &amp; audio/);
+  f.activity.unshift({ ...event, at: at + 4000, status: "partial" });
+  assert.match(summary("job"), /No reason recorded/);
+  f.schedule[0].note = "Check https://example.invalid/path and person@example.invalid";
+  assert.doesNotMatch(summary("job"), /example.invalid/);
+  f.youtube.rows.push(video("failed", "failed", { text: "Laura couldn't upload it" }),
+    video("private", "failed", { text: "Authorization: test-only" }), video("missing", "posted", {}));
+  assert.match(summary("failed"), /No reason recorded.*YouTube Studio/);
+  assert.doesNotMatch(summary("private"), /Authorization|test-only/);
+  assert.match(summary("missing"), /Needs check/);
+});
