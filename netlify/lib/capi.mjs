@@ -13,9 +13,9 @@
    Docs: developers.facebook.com/docs/marketing-api/conversions-api/parameters/fbp-and-fbc
          developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events */
 
-import { songFromPath } from "./songs.mjs";
+import { songFromPath, SONGS, PIXEL_RE } from "./songs.mjs";
 
-export const PIXEL_ID = "1442285344656582"; /* dataset "Badscandal Touch Me" (public id); ONE pixel for every song page */
+export const PIXEL_ID = "1442285344656582"; /* dataset "Badscandal Touch Me" (public id): every song page sends here */
 export const GRAPH_VERSION = "v27.0"; /* checked 9 Nov 2026 (v28 not out). Meta retires old versions ~2 years after release. */
 export const EVENTS = new Set(["PageView", "ViewContent", "SpotifyClick"]);
 
@@ -82,13 +82,23 @@ export async function buildEvents(body, req) {
   return out;
 }
 
-export function graphRequest(events, token, testCode) {
+/* 18 Dec 2026: a song with its own "pixel" in songs.json (Survivors: Glen Power's ad account) gets the same events
+   too, when that pixel's own token is on Netlify as META_CAPI_TOKEN_<pixel id>. -> { id, env } or null */
+export function extraPixel(url, songs = SONGS) {
+  let path = "";
+  try { path = new URL(url).pathname; } catch { return null; }
+  const m = /^\/([a-z0-9-]+?)(?:\.html|\/)?$/i.exec(path);
+  const s = m ? (songs || []).find((x) => x.slug === m[1].toLowerCase()) : null;
+  return s && PIXEL_RE.test(s.pixel || "") && s.pixel !== PIXEL_ID ? { id: s.pixel, env: "META_CAPI_TOKEN_" + s.pixel } : null;
+}
+
+export function graphRequest(events, token, testCode, pixelId = PIXEL_ID) {
   const form = new URLSearchParams();
   form.set("data", JSON.stringify(events));
   form.set("access_token", token);
   if (testCode) form.set("test_event_code", testCode);
   return {
-    url: `https://graph.facebook.com/${GRAPH_VERSION}/${PIXEL_ID}/events`,
+    url: `https://graph.facebook.com/${GRAPH_VERSION}/${pixelId}/events`,
     init: { method: "POST", body: form, headers: { "Content-Type": "application/x-www-form-urlencoded" } },
   };
 }

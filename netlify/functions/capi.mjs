@@ -16,7 +16,7 @@
                             so testing never mixes preview traffic into the real numbers.
                             Delete it after testing. */
 import { getDeployStore, getStore } from "@netlify/blobs";
-import { buildEvents, eventCodes, graphRequest, healthKey, LAST_ERROR_KEY, LAST_KEY, lastRecord, pageOf, readMetaAnswer } from "../lib/capi.mjs";
+import { buildEvents, eventCodes, extraPixel, graphRequest, healthKey, LAST_ERROR_KEY, LAST_KEY, lastRecord, pageOf, readMetaAnswer } from "../lib/capi.mjs";
 import { datacenter } from "../lib/dc.mjs";
 import { needsConsent } from "../lib/geo.mjs";
 import { readCookie } from "../lib/session.mjs";
@@ -107,6 +107,21 @@ export default async (req, context) => {
     console.error(`capi: ${label} -> no answer from Meta (${why})`);
   }
   await record(context, { events: eventCodes(sentNames), sent: events.length, test: !!testCode, page, ...h }, sentNames);
+
+  /* 18 Dec 2026: the song's own pixel (songs.json "pixel"), when its token is set. Same events, same ids. Logged only. */
+  const extra = extraPixel(body.url);
+  const extraToken = extra ? Netlify.env.get(extra.env) : "";
+  if (extra && extraToken) {
+    const x = graphRequest(events, extraToken, testCode, extra.id);
+    try {
+      const res = await fetch(x.url, { ...x.init, signal: AbortSignal.timeout(5000) });
+      const a = readMetaAnswer(res.status, await res.json().catch(() => null));
+      if (a.result === "ok") console.log(`capi: ${label} -> song pixel received ${a.received} of ${events.length}`);
+      else console.error(`capi: ${label} -> song pixel refused (${a.detail}) ${a.note}`);
+    } catch (e) {
+      console.error(`capi: ${label} -> no answer from Meta for the song pixel (${e?.name === "TimeoutError" ? "timeout" : "network"})`);
+    }
+  }
   return done;
 };
 

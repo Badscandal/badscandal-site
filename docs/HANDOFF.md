@@ -428,6 +428,8 @@ artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
 
+- **Survivors is out + its own Meta pixel** (branch `survivors-release`, 18 Dec 2026). Waits for Luke's "deploy". Track link in songs.json (rebuilt pages), home card flipped to out (listen.json + index.html fallback, no other store links yet), and songs.json `pixel` 1487744616134749 ("badscandal Survivors", Glen Power's business): the page inits it beside ours; CAPI sends to it once Luke puts `META_CAPI_TOKEN_1487744616134749` on Netlify.
+
 - (11 Dec 2026, PR #225, LIVE) `replanNiche` in netlify/lib/farm.mjs: a niche's accounts are re-planned together, TikTok first; `stripStock` on stored and handed-out captions.
 - **Add photos & videos opens the picker itself** (PR #224, LIVE 11 Dec 2026 on Luke's "deploy it all"). `hsOpen` (capture click) -> `hsInput().click()`; button not label; input touchable; `/^lilian\b/i` in `hsMay` + `HS.mayAdd`. Mac app needs HQ-App >= 1824de0 for any file picker.
 - **Account settings change at once** (PR #220, LIVE 11 Dec 2026 on Luke's "deploy"). `fSettings` writes the change into `state.faccData` (`putLocal`) before POST farm/settings; `loadFacc` uses `get()` (not `once()`) and drops answers where `stale(t0, id)`: asked before the last save began (`state.fSaveAt`), a save still running (`state.fSaving`), or another account. Pace changes delete the old perDay fields on screen. Failure reloads the saved value with a sentence.

@@ -34,12 +34,15 @@
    then stored as "me" (hidden from the numbers). The Pixel still fires, so Meta tests work. */
 (function () {
   "use strict";
-  var PIXEL = "1442285344656582"; /* ONE Meta dataset for every song; never add another */
+  var PIXEL = "1442285344656582"; /* our Meta dataset: every song sends here */
   var d = document, html = d.documentElement, ua = navigator.userAgent;
   var M = d.getElementById("song"), btn = d.getElementById("sp");
   if (!M || !btn || !/^https?:$/.test(location.protocol)) return;
   var PAGE = M.getAttribute("data-slug"), TITLE = M.getAttribute("data-title");
   var ARTIST = M.getAttribute("data-artist"), TRACK_URL = M.getAttribute("data-track") || "";
+  /* 18 Dec 2026: a song may also send to its own pixel (songs.json "pixel": Survivors runs from Glen Power's ad account).
+     fbq("track") goes to every pixel that was init, with the same eventID, so both get the same events. */
+  var EXTRA = /^\d{15,16}$/.test(M.getAttribute("data-pixel") || "") ? M.getAttribute("data-pixel") : "";
   var S = window.__bsSong || { at: 0 }, flipped = false;
   /* not out yet in the visitor's time zone (the countdown's last tick sets `flipped`) */
   function before() { return !flipped && S.at > 0 && Date.now() < S.at; }
@@ -179,6 +182,7 @@
     n.push = n; n.loaded = true; n.version = "2.0"; n.queue = [];
     fbq("set", "autoConfig", false, PIXEL); /* no automatic button-click events: only ours */
     fbq("init", PIXEL); /* sets Meta's _fbp cookie; sends no event */
+    if (EXTRA && EXTRA !== PIXEL) { fbq("set", "autoConfig", false, EXTRA); fbq("init", EXTRA); }
     var s = d.createElement("script");
     s.async = true;
     s.src = "https://connect.facebook.net/en_US/fbevents.js";

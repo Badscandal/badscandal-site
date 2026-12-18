@@ -10,8 +10,9 @@
       "cover": "assets/listen-survivors-cover-v1.jpg",
       "coverWeb": "assets/survivors-cover-600-v1.webp",
       "share": "assets/share-survivors-1200-v1.jpg",
-      "spotifyTrack": "",
-      "spotifyArtist": "https://open.spotify.com/artist/29kaubgb6Esvwu0idVndGy"
+      "spotifyTrack": "https://open.spotify.com/track/4EscJI3OfbWjDqPiDA8fZI",
+      "spotifyArtist": "https://open.spotify.com/artist/29kaubgb6Esvwu0idVndGy",
+      "pixel": "1487744616134749"
     },
     {
       "slug": "loveyou",
