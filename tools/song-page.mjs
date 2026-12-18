@@ -27,6 +27,7 @@ export function render(song, artistUrl, template = readFileSync(TEMPLATE, "utf8"
     TITLE: song.title,
     DATE: song.date,
     TRACK: song.spotifyTrack || "",
+    PIXEL: song.pixel || "",
     ARTIST: artist,
     COVER_WEB: song.coverWeb,
     SHARE: song.share,

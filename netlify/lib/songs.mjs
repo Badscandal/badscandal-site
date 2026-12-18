@@ -31,6 +31,9 @@ export const RESERVED = new Set(["admin", "api", "assets", "css", "js", "listen"
   "plugin", "activate", "index", "home", "netlify", "tests", "tools", "updatecleanslate", "404", "lukepower", "hq", "mcp", "staff"]);
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const TRACK_RE = /^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]{22}$/;
+/* 18 Dec 2026: a song may also send to a pixel of its own (Survivors runs from Glen Power's ad account). Digits only. */
+export const PIXEL_RE = /^\d{15,16}$/;
+const OUR_PIXEL = "1442285344656582"; /* = PIXEL_ID in capi.mjs (not imported: capi.mjs imports this file) */
 export function problems(list = DATA.songs) {
   const out = [], seen = new Set();
   for (const s of list) {
@@ -43,6 +46,7 @@ export function problems(list = DATA.songs) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date || "")) out.push(`${at}: date must be YYYY-MM-DD`);
     for (const k of ["cover", "coverWeb", "share"]) if (!/^assets\/[\w.-]+-v\d+\.(jpg|webp)$/.test(s[k] || "")) out.push(`${at}: ${k} must be an assets/…-vN.jpg/webp file`);
     if (s.spotifyTrack && !TRACK_RE.test(s.spotifyTrack)) out.push(`${at}: spotifyTrack must be https://open.spotify.com/track/<id> (no ?si=)`);
+    if ("pixel" in s && (!PIXEL_RE.test(s.pixel || "") || s.pixel === OUR_PIXEL)) out.push(`${at}: pixel must be another Meta pixel's id (15-16 digits), not ours`);
     if (!/^https:\/\/open\.spotify\.com\/artist\/[A-Za-z0-9]{22}$/.test(s.spotifyArtist || "")) out.push(`${at}: spotifyArtist must be https://open.spotify.com/artist/<id>`);
     for (const v of Object.values(s)) if (typeof v === "string" && /pre-?save|ffm\.to|feature\.fm|music\.badscandal\.com/i.test(v)) out.push(`${at}: no pre-save / Feature.fm links`);
   }

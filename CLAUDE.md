@@ -879,8 +879,13 @@ Brief: `../TOUCHME-LANDING-BUILD-BRIEF.md` (outside the repo on purpose).
   loading this website" screen for a moment while it hands over to Spotify (and
   if you go back). That's Instagram's browser, not our page; counting and Meta
   are unaffected (they go out before the hand-off).
-* **Meta:** ONE Pixel for every song, `1442285344656582` (dataset "Badscandal
-  Touch Me"; never make another). content_name = the song's title from
+* **Meta:** ONE Pixel of ours for every song, `1442285344656582` (dataset "Badscandal
+  Touch Me"; never make another of ours). **Since 18 Dec 2026 a song may ALSO send to a pixel in someone
+  else's business** (songs.json `"pixel"`, digits only; Survivors -> `1487744616134749`, "badscandal Survivors"
+  in Glen Power's business, because its ads run from Glen's ad account): the page carries `data-pixel`,
+  js/song.js inits it beside ours (same events, same eventIDs), and /api/capi sends the same events to it when
+  Netlify has `META_CAPI_TOKEN_<that pixel id>` (Luke puts it there; without it only the browser half goes).
+  Rules + tests: `extraPixel` in netlify/lib/capi.mjs, `tests/song-pixel.test.mjs`. content_name = the song's title from
   songs.json, looked up server-side by the page path (events from unknown pages
   are dropped). Loads after
   first paint; PageView + ViewContent on load, custom `SpotifyClick` on the tap.

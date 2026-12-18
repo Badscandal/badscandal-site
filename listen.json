@@ -1,18 +1,18 @@
 {
   "artist": "BADSCANDAL",
-  "updated": "2026-12-06",
+  "updated": "2026-12-18",
   "streams": {
     "total": 450000000,
     "asOf": "September 2026",
     "source": "songstats"
   },
   "release": {
-    "mode": "upcoming",
+    "mode": "out",
     "title": "Survivors",
-    "kicker": "New single",
+    "kicker": "Latest · 2026",
     "date": "2026-12-18",
     "cover": "assets/listen-survivors-cover-v1.jpg",
-    "cta": "https://open.spotify.com/artist/29kaubgb6Esvwu0idVndGy",
+    "cta": "https://open.spotify.com/track/4EscJI3OfbWjDqPiDA8fZI",
     "links": {}
   },
   "links": {
