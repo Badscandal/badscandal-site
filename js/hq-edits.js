@@ -6857,7 +6857,7 @@
   document.addEventListener("hq:refreshed", function () { if (!inFarm() && document.querySelector && document.querySelector("[data-su-now]")) { suAsked = Date.now(); loadFarm(); } });
   /* 8 Dec 2026 (Accounts › Phones): each farm phone (it was "coming soon") and the Mac mini box, open */
   function phonesHtml() {
-    var operations = window.HQWorkspace && window.HQWorkspace.focused && window.HQOperators ? HQOperators.place("phones") : "";
+    var operations = window.HQOperators ? HQOperators.place("phones") : "";
     return '<div class="fmphones">' + operations + farmAreaHtml() +
       '<section class="fmdl fmmc" id="fmMc" aria-label="Mac mini"><details class="fold fmmcfold"' + (state.mcOpen ? " open" : "") + '><summary>Mac mini<span class="fmdlcount" id="fmMcCount">' + esc(mcCountWords()) + '</span></summary><div id="fmMcBody">' + mcHtml(state.mc) + "</div></details></section></div>";
   }

@@ -1,7 +1,7 @@
 {
   "name": "BADSCANDAL HQ",
   "short_name": "BADSCANDAL HQ",
-  "description": "Make and review edits, schedule posts and manage accounts and phones.",
+  "description": "Songs, ads and pages, plus making edits, scheduling posts and running the accounts and phones.",
   "start_url": "/hq#today",
   "scope": "/hq",
   "display": "standalone",

@@ -428,6 +428,7 @@ artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
 
+- **BADSCANDAL back at the top of HQ** (branch `hq-badscandal-back`, 18 Dec 2026; Luke: "put it back at the top of the app because we will use it to look at ads"). Waits for Luke's "deploy". `hq.html` loses `data-hq-mode="content-farm"` (#251's switch), so the switch reads BADSCANDAL · Content · Farm again (BADSCANDAL first; the accounts half keeps the name Farm); the Mac workers panel stays on Phones; Search calls it Farm. Content-and-Farm-only mode is still in the code, off.
 - **Survivors is out + its own Meta pixel** (branch `survivors-release`, 18 Dec 2026). Waits for Luke's "deploy". Track link in songs.json (rebuilt pages), home card flipped to out (listen.json + index.html fallback, no other store links yet), and songs.json `pixel` 1487744616134749 ("badscandal Survivors", Glen Power's business): the page inits it beside ours; CAPI sends to it once Luke puts `META_CAPI_TOKEN_1487744616134749` on Netlify.
 
 - (11 Dec 2026, PR #225, LIVE) `replanNiche` in netlify/lib/farm.mjs: a niche's accounts are re-planned together, TikTok first; `stripStock` on stored and handed-out captions.

@@ -25,7 +25,7 @@
     ["farm", "review", "Review", "content videos queue"],
     ["farm", "make", "Make", "content create edit studio"],
     ["farm", "post", "Library", "content ready uploads"],
-    ["accounts", "home", focused ? "Farm home" : "Accounts home", "farm accounts overview"],
+    ["accounts", "home", "Farm home", "farm accounts overview"],
     ["accounts", "farm", "Accounts", "social profiles"],
     ["accounts", "sched", "Calendar", "schedule scheduled posts"],
     ["accounts", "phones", "Phones", focused ? "devices workers mac farm" : "devices"]
@@ -36,7 +36,7 @@
   function navigation() {
     if (!$("wsSwitch") || $("wsSwitch").hidden || !$("farmNav")) return [];
     return destinations.filter(function (d) { return usable(workspace(d[0])) && usable(area(d[1])); }).map(function (d) {
-      return { kind: "tab", label: d[2], hint: d[0] === "farm" ? "Content" : focused ? "Farm" : "Accounts", words: d[3], ws: d[0], area: d[1] };
+      return { kind: "tab", label: d[2], hint: d[0] === "farm" ? "Content" : "Farm", words: d[3], ws: d[0], area: d[1] };
     });
   }
   function highlight(i, scroll) {
