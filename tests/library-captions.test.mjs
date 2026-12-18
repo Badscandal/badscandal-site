@@ -369,3 +369,72 @@ test("Loss of access or a remapped channel after confirmation never creates a br
   assert.equal(claim.mac.post,p.id);
   assert.equal(await check("verified"),0);
 });
+
+test("Calendar permission allows one paired booking of the signed-in uploader's video only",async()=>{
+  const {s,send,people}=await room();
+  const {USERS_KEY}=await import("../netlify/lib/people.mjs");
+  const {studioPulse}=await import("../netlify/lib/uploads.mjs");
+  const a={id:"u0000000001",name:"Test Editor",role:"admin",hash:"fixture",pv:1};
+  const b={...a,id:"u0000000002",name:"Test Editor Two"};
+  const allow=async allowed=>people.setJSON(USERS_KEY,{users:[{...a,scheduleOwn:allowed},{...b,scheduleOwn:true}]});
+  await allow(true);
+  const [pg]=await s.get("banks/pages.json",{type:"json"});
+  const pair={page:pg.id,handle:"test_shorts",channelId:"UC"+"q".repeat(22),source:accounts[0]};
+  pg.youtube=pair.handle;
+  pg.access={youtube:{state:"ok",handle:pair.handle,channelId:pair.channelId}};
+  pg.studioRoute={handle:pair.handle,channelId:pair.channelId,privacy:"public",account:pair.source,
+    since:new Date(now-60000).toISOString(),bookings:{}};
+  await s.setJSON("banks/pages.json",[pg]);
+  await studioPulse(s,now,{channels:[pair.channelId],status:"ok",apiAccess:{[pair.channelId]:"ready"}});
+  const overview=await ok(send("farm/overview",null,a));
+  assert.equal(overview.canScheduleOwn,true);
+  assert.equal(overview.canManageStudio,false);
+  assert.equal((await send("operators/control",{},a)).status,403);
+  const input={kind:"movie",size:clip.length,sha256:sha(clip),title:"Test clip",by:b.name};
+  const {name}=await ok(send("posts/upload/begin",input,a));
+  await ok(send("posts/upload/chunk?name="+name+"&i=0",clip,a));
+  await ok(send("posts/upload/commit",{name,claude:true},a));
+  const [request]=await C.waiting(s,now);
+  await C.answer(s,cap(request),now);
+  const c={op:"add",edit:name,accounts:[accounts[0]],day:"2026-12-10",time:"19:35",pair,
+    captionVersion:(await C.status(s,name)).draft.version};
+  const plan="calendar/plan",apply="calendar/apply";
+  const own=(await ok(send("posts",null,a))).items.find(x=>x.id===name);
+  assert.equal(own.canResumeBooking,true);
+  assert.equal(own.uploaderId,undefined);
+  assert.equal((await ok(send("posts",null,b))).items.find(x=>x.id===name).canResumeBooking,undefined);
+  const preview=await ok(send(plan,c,a));
+  assert.ok(preview.ok,JSON.stringify(preview));
+  const body={...c,rev:preview.rev};
+  for(const path of [plan,apply]){
+    for(const delta of [{op:"move"},{op:"swap"},{op:"replace"},{op:"batch"},{op:"add",out:"@day",then:"auto"},
+        {out:"other",then:"auto"},{pair:undefined},{pair:null},{by:b.name},{owner:true}]){
+      assert.equal((await send(path,{...body,...delta},a)).status,403);
+    }
+    assert.equal((await send(path,body,b)).status,403);
+    assert.equal((await send(path,body,"anonymous")).status,401);
+  }
+  await allow(false);
+  assert.equal((await send(apply,body,a)).status,403);
+  assert.equal((await send(plan,c,a)).status,403);
+  assert.equal((await s.get(F.POSTS,{type:"json"}))?.items?.length||0,0);
+  await allow(true);
+  const result=await ok(send(apply,body,a));
+  assert.equal(result.applied,true);
+  const duplicate=await send(apply,body,a);
+  assert.equal(duplicate.status,400);
+  assert.equal((await duplicate.json()).refusal.code,"gone");
+  const rows=(await s.get(F.POSTS,{type:"json"})).items;
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].at,Date.parse(c.day+"T19:35:00Z"));
+  assert.deepEqual(rows[0].youtubePair,pair);
+  const next=Buffer.from("one more original finished video");
+  const fresh=await ok(send("posts/upload/begin",{...input,size:next.length,sha256:sha(next)},a));
+  await ok(send("posts/upload/chunk?name="+fresh.name+"&i=0",next,a));
+  await ok(send("posts/upload/commit",{name:fresh.name,claude:true},a));
+  await C.answer(s,cap((await C.waiting(s,now))[0]),now);
+  const conflict=await ok(send(plan,{...c,edit:fresh.name,captionVersion:(await C.status(s,fresh.name)).draft.version},a));
+  assert.equal(conflict.refusal.code,"occupied");
+  assert.deepEqual(conflict.displaced,[]);
+  assert.deepEqual((await s.get(F.POSTS,{type:"json"})).items,rows);
+});

@@ -123,6 +123,7 @@ document.addEventListener('click',e=>{
  if(a==='watch')watch()
  if(a==='guide')guide()
  if(a==='farm'||a==='operations')openFarm(b.hasAttribute('data-v')?v:undefined,a)
+ if(a==='survivors')openSurvivors()
  if(a==='progress')progress()
  if(a==='listen'){stopIntro();listen()}
  if(a==='narrate')startIntro()
@@ -143,8 +144,10 @@ document.addEventListener('click',e=>{
 function showRoute(){
  closeModal()
  const practical=/^#(farm|creator)(?:\/(\d+))?$/.exec(location.hash)
- if(practical)history.replaceState(null,'',location.pathname+location.search)
+ const exam=location.hash==='#survivors'
+ if(practical||exam)history.replaceState(null,'',location.pathname+location.search)
  render()
+ if(exam)openSurvivors()
  if(practical)openFarm(practical[2]?Number(practical[2])-1:0,practical[1]==='farm'?'operations':'farm')
 }
 window.addEventListener('hashchange',showRoute)

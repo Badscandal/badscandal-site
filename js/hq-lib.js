@@ -327,7 +327,7 @@
      People and the login form use, here so they are tested. o: { emailOnly, owner (the viewer is Luke), ownerEmail } */
   function peopleLead(o) {
     o = o || {};
-    var base = "Everyone here is an admin: they see and do everything on HQ. ";
+    var base = "Only the owner can grant access to schedule personal uploads in Calendar. ";
     if (o.emailOnly) return base + "Everyone signs in with their email and their own password. Someone new signs in with their email and the old HQ password the first time, then makes their own.";
     return base + (o.owner ? "To give each of you your own login: " : "Luke sets up your own logins: ") + "1. Save your email. 2. Add Lilian with her email. 3. Sign everyone out. The shared password still works as Luke until step 3.";
   }

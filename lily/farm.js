@@ -16,14 +16,14 @@ function farmRows(){
  return ['farm','operations'].flatMap(key=>practicalLabels(key).map((name,i)=>{
   const a=data[key]?.log?.[i]
   return [farmTitle(key)+' '+(i+1),name,a?.done?T('Complete','Concluída'):a?.tries||a?.note?T('Started','Iniciada'):T('New','Nova'),a?.tries||0,'','',a?.done?new Date(a.done).toISOString().slice(0,10):'']
- }))
+ })).concat([[T('Assignment','Trabalho'),'Survivors · Anime Edits',assignmentDone(data.survivors)?T('Ready for review','Para revisão'):T('Pending','Pendente'),'','','','']])
 }
 function farmLink(wide=false){
  return '<div class="practicals'+(wide?' wide':'')+'">'+['operations','farm'].map(key=>{
   const ops=key==='operations'
   const description=ops?T('Phones, accounts & Calendar','Celulares, contas e agenda'):T('Reel → Mac mini → Drive','Reel → Mac mini → Drive')
   return '<button class="farmcard '+key+'" data-a="'+key+'"><span class="ficon">'+ic(ops?'learn':'play')+'</span><span><b>'+farmTitle(key)+'</b><small>'+description+'</small></span><strong class="farmcount" data-count="'+key+'">'+farmCount(key)+'/'+practicalLabels(key).length+'</strong></button>'
- }).join('')+'</div>'
+ }).join('')+assignmentLink()+'</div>'
 }
 const driveTrail='Google Drive → Shared drives → Team Folder → Badscandal → Completed GPT Edits'
 function farmPlan(){
@@ -229,7 +229,7 @@ function openFarm(step,key='farm'){
   a.done=a.done||Date.now();save();refresh()
   if(i<total-1)return openFarm(i+1,key)
   if(farmCount(key)<total)return openFarm(labels.findIndex((v,k)=>!f.log[k]?.done),key)
-  modal(farmTitle(key),'<div class="res"><b class="mini">'+total+' / '+total+'</b><h2>'+T('Practice complete','Prática concluída')+'</h2><p>'+esc(a.note)+'</p>'+practiceJump(key,i)+'<div class="wrap"><button class="pill dark" data-a="lesson" data-v="'+lessons.findIndex(x=>x.id==='hq')+'">'+T('Continue to HQ','Continuar pro HQ')+ic('next')+'</button><button class="pill light" data-a="progress">'+T('Progress','Progresso')+'</button></div></div>')
+  modal(farmTitle(key),'<div class="res"><b class="mini">'+total+' / '+total+'</b><h2>'+T('Practice complete','Prática concluída')+'</h2><p>'+esc(a.note)+'</p>'+practiceJump(key,i)+assignmentLink()+'<div class="wrap"><button class="pill dark" data-a="lesson" data-v="'+lessons.findIndex(x=>x.id==='hq')+'">'+T('Continue to HQ','Continuar pro HQ')+ic('next')+'</button><button class="pill light" data-a="progress">'+T('Progress','Progresso')+'</button></div></div>')
  }
  refresh()
 }

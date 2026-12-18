@@ -289,3 +289,21 @@ test("the styles sit at the end of the stylesheet, scoped, with phone and deskto
   assert.match(block, /\.cal-sheet \.cal-opt\{[^}]*min-height:44px/);
   assert.match(block, /\.cal-sheet input\[type=date\]\{[^}]*min-height:44px[^}]*font-size:16px/);
 });
+
+test("A scheduler can use New post without Library, move or replacement controls",async()=>{
+  const e=edits({me:{owner:false,role:"admin"}});
+  e.st.farm.canScheduleOwn=true;
+  const req={...ADD(),pair:{page:"example"},time:"19:35"};
+  assert.equal(e.H.cal.may(),false);
+  assert.equal(e.H.cal.open(req,"Test","library"),false);
+  assert.equal(e.H.cal.open({...req,op:"move"},"Test","composer"),false);
+  e.answers.push(ok(FIX.taken));
+  assert.equal(e.H.cal.open(req,"Test","composer"),true);
+  await settle();
+  assert.match(e.html(),/another time or day/i);
+  assert.doesNotMatch(e.html(),/Choose what moves|name="calout"/);
+  assert.equal(e.calls.length,1);
+  const sample=edits({sample:true,me:{owner:false}});
+  sample.st.farm.canScheduleOwn=true;
+  assert.equal(sample.H.cal.open(req,"Test","composer"),false);
+});

@@ -306,7 +306,7 @@
   /* 6 Dec 2026 (review: messages showed where Luke couldn't see them, at the very top or bottom of a long sheet):
      ppl.at says which box the last action came from ("owner", "change", "add", "out", "row:<id>"; "" = the top), its
      answer (how, link, err, ok) is drawn inside that box, and ppl.scroll brings it into view once after the draw. */
-  function newPeople() { return { list: null, err: "", ok: "", link: null, busy: "", arm: "", how: "", emailOnly: false, signedOutAt: "", canChange: false, armOut: false, armClear: "", change: false, at: "", scroll: false }; }
+  function newPeople() { return { list: null, err: "", ok: "", link: null, busy: "", arm: "", how: "", emailOnly: false, signedOutAt: "", canChange: false, armOut: false, armClear: "", armCalendar: "", change: false, at: "", scroll: false }; }
   var me = null, ppl = newPeople(), peopleFrom = null, peopleRead = 0;
   function setMe(m) {
     me = m && m.name ? m : null;
@@ -381,9 +381,19 @@
       else if (ppl.armClear === p.id) acts = '<button type="button" class="pp-btn main" data-ppclearyes="' + esc(p.id) + '"' + b + '>Yes, reset it</button><button type="button" class="pp-btn" data-ppclearno="1">Keep</button>';
       else if (!p.you) acts = '<button type="button" class="pp-btn" data-ppclear="' + esc(p.id) + '"' + b + ">Reset password</button>" +
         /* 6 Dec 2026 (review): a link for Luke's own login only from Luke (the server refuses anyone else) */
-        (p.owner && !owner ? "" : '<button type="button" class="pp-btn" data-ppreset="' + esc(p.id) + '"' + b + ">Or send a one-time link</button>") +
+        ((p.owner && !owner) || p.scheduleOwn ? "" : '<button type="button" class="pp-btn" data-ppreset="' + esc(p.id) + '"' + b + ">Or send a one-time link</button>") +
         (p.owner ? "" : '<button type="button" class="pp-btn" data-ppoff="' + esc(p.id) + '"' + b + ">Turn off</button>");
+      if (owner && !sample && !p.owner && !p.you && !p.disabled && p.hasPassword && !p.link && ppl.arm !== p.id && ppl.armClear !== p.id) {
+        if (ppl.armCalendar === p.id) {
+          acts = '<span class="pp-state">' + esc(p.scheduleOwn ? "Remove scheduling for " + p.name + "? Existing bookings will stay in place." :
+            "Allow " + p.name + " to schedule their own uploads? Confirmed bookings will publish automatically. This gives no owner controls.") + '</span>' +
+            '<button type="button" class="pp-btn main" data-ppconfirmcal="' + esc(p.id) + '" data-allow="' + (p.scheduleOwn ? "no" : "yes") + '"' + b + '>' +
+            (p.scheduleOwn ? "Yes, remove scheduling" : "Yes, allow scheduling") + '</button><button type="button" class="pp-btn" data-ppcancelcal="1">Cancel</button>';
+        } else acts += '<button type="button" class="pp-btn" data-ppcalendar="' + esc(p.id) + '"' + b + '>' +
+          (p.scheduleOwn ? "Remove scheduling" : "Allow scheduling") + '</button>';
+      }
       return '<li class="pp-row"><span class="pp-name">' + esc(p.name) + (p.you ? " (you)" : "") + '</span><span class="pp-sub">' + esc(p.email) + " · Admin" + (p.owner ? " · Owner" : "") + "</span>" + personState(p) +
+        (p.scheduleOwn ? '<span class="pp-state">Calendar · Can schedule own uploads</span>' : "") +
         (ppl.arm === p.id ? '<span class="pp-state">Turn off ' + esc(p.name) + "? They're logged out everywhere at once.</span>" : "") +
         (ppl.armClear === p.id ? '<span class="pp-state">Reset ' + esc(p.name) + "'s password? They're signed out everywhere, then sign in with their email and the old HQ password and make a new one.</span>" : "") +
         (acts ? '<div class="pp-acts">' + acts + "</div>" : "") + ppMsgs("row:" + p.id) + "</li>";
@@ -437,7 +447,7 @@
   function openPeople() {
     peopleFrom = document.activeElement;
     var hs = $("healthSheet"); if (hs && !hs.hidden) { peopleFrom = $("healthBtn"); hs.hidden = true; $("healthBtn").setAttribute("aria-expanded", "false"); }
-    ppl.err = ""; ppl.ok = ""; ppl.arm = ""; ppl.armClear = ""; ppl.armOut = false; ppl.how = ""; ppl.change = false; ppl.at = ""; ppl.link = null;
+    ppl.err = ""; ppl.ok = ""; ppl.arm = ""; ppl.armClear = ""; ppl.armCalendar = ""; ppl.armOut = false; ppl.how = ""; ppl.change = false; ppl.at = ""; ppl.link = null;
     $("peopleSheet").hidden = false; $("scrim").hidden = false;
     drawPeople(); loadPeople();
     $("peopleClose").focus();
@@ -506,6 +516,20 @@
     if (!t) return;
     var attr = function (k) { return t.getAttribute(k); };
     if (t.hasAttribute("data-ppcopy") && ppl.link) { copyText(ppl.link.url, function () { ppl.link.copied = true; drawPeople(); }); return; }
+    if (t.hasAttribute("data-ppcancelcal")) { ppl.armCalendar = ""; drawPeople(); return; }
+    if (t.hasAttribute("data-ppcalendar") && me && me.owner && !sample && !ppl.busy) {
+      ppl.armCalendar = attr("data-ppcalendar"); ppl.arm = ""; ppl.armClear = ""; drawPeople(); return;
+    }
+    if (t.hasAttribute("data-ppconfirmcal") && me && me.owner && !sample && !ppl.busy) {
+      var target = (ppl.list || []).find(function (x) { return x.id === attr("data-ppconfirmcal"); });
+      var allow = attr("data-allow") === "yes";
+      if (!target || target.owner || target.disabled || target.you || ppl.armCalendar !== target.id || !!target.scheduleOwn === allow) return;
+      ppl.armCalendar = "";
+      peopleSend("people/calendar", { id: target.id, allowed: allow }, target.id, "row:" + target.id, function (j) {
+        ppl.ok = j.person.name + (j.person.scheduleOwn ? " can schedule their own uploads." : " no longer has access to New post.");
+      });
+      return;
+    }
     if (t.hasAttribute("data-ppreset")) {
       var p = (ppl.list || []).filter(function (x) { return x.id === attr("data-ppreset"); })[0];
       peopleSend("people/reset", { id: attr("data-ppreset") }, attr("data-ppreset"), "row:" + attr("data-ppreset"), function (j) { ppl.how = ""; ppl.link = { name: (j.person && j.person.name) || (p && p.name) || "them", url: j.link, copied: false }; });

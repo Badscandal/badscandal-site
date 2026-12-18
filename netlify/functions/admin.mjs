@@ -263,6 +263,7 @@ async function peopleRoute(req, route, me, context, secret) {
   try {
     if (route === "people") { const r = await People.addPerson(authStore(), now, b); return json(200, { ok: true, person: r.person, how: howFirst(r.person) }); }
     if (route === "people/reset") { const r = await People.newLink(authStore(), now, b, me); return json(200, { ok: true, person: r.person, link: linkOf(r.token) }); }
+    if (route === "people/calendar") return json(200, { ok: true, ...(await People.setCalendarAccess(authStore(), now, b, me)) });
     if (route === "people/disable") return json(200, { ok: true, ...(await People.setDisabled(authStore(), now, b, me)) });
     if (route === "people/owner") return await ownerEmailRoute(b, me, context, secret, now);
     if (route === "people/clear") { const r = await People.clearPassword(authStore(), now, b, me); return json(200, { ok: true, person: r.person, how: howAgain(r.person) }); }

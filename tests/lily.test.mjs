@@ -145,3 +145,22 @@ test('Farm notes and progress restore independently of old creator backups',()=>
  }
 })
 
+
+test('Survivors is a separate, local final assignment in both languages and keeps its booking evidence',()=>{
+ for(const en of [true,false]){
+  const {survivorsSteps,lessonBackup,assignmentDone}=runInNewContext(['lessons','guide','operations','farm']
+    .map(name=>file('lily/'+name+'.js','utf8')).join('\n')+'\n;({survivorsSteps,lessonBackup,assignmentDone})',{T:(a,b)=>en?a:b})
+  const steps=survivorsSteps()
+  assert.equal(steps.length,6)
+  const text=JSON.stringify(steps)
+  for(const term of ['Survivors','Anime Edits','Instagram','VIDEO CREATOR','After Effects','Drive','Calendar','TikTok','YouTube','Scheduled','Check access']) assert.ok(text.includes(term),term)
+  const all={checks:Array(6).fill(true),note:'Take 2 · 00:04 · 19:35 Dublin'}
+  assert.equal(assignmentDone(all),true)
+  assert.equal(assignmentDone({...all,note:''}),false)
+  assert.equal(assignmentDone({...all,checks:[true,true,true,true,true,false]}),false)
+  assert.equal(assignmentDone(lessonBackup({edition:2,data:{survivors:all}}).survivors),true)
+  assert.equal(assignmentDone(lessonBackup({edition:2,data:{survivors:{...all,checks:Array(6).fill("yes")}}}).survivors),false)
+  assert.equal(assignmentDone(lessonBackup({edition:2,data:{}}).survivors),false)
+ }
+ assert.match(file('lily/app.js','utf8'),/#survivors/)
+})

@@ -1592,7 +1592,7 @@ function calFile(rec,name){
   return rec?.name===name&&(!rec.own||Number.isSafeInteger(rec.size)&&rec.size>0&&rec.size<=P.MAX_BYTES&&
     rec.chunks===Math.ceil(rec.size/P.CHUNK_BYTES)&&/^[a-f0-9]{64}$/i.test(rec.sha256));
 }
-async function calendarInput(store,b,now,doc,hold){
+async function calendarInput(store,b,now,doc,hold,scheduler){
   const fresh=key=>store.get(key,{type:"json",consistency:"strong"});
   // Use the exact conditional-write document on a retry. The other documents
   // are freshly read on each attempt and are not part of that transaction.
@@ -1640,6 +1640,8 @@ async function calendarInput(store,b,now,doc,hold){
     records.set(edit,ready);
   }
   const rec=records.get(edit);
+  if(scheduler && (!rec?.own || rec.uploaderId!==scheduler.id || rec.by!==scheduler.name || !rec.libraryCaption))
+    fail("Use a video you uploaded through New post with your own login.",403,"forbidden");
   let accounts=null,options={};
   if(adding){
     if(!Array.isArray(b.accounts)||b.accounts.some(x=>typeof x!=="string"))fail("Pick the phone accounts first.");
@@ -1681,7 +1683,7 @@ async function calendarInput(store,b,now,doc,hold){
         fail("Pick accounts that accept this type of video in Accounts.",409,"locked");
     }
   }
-  return {all,pages,presets,protectedEdits,records,adding,accounts,options};
+  return {all,pages,presets,protectedEdits,records,adding,accounts,options,scheduler};
 }
 
 // Inspect only affected creator uploads. Check piece names without downloading media.
@@ -1828,7 +1830,7 @@ function calendarBuild(ctx,b,now,posts){
     }
     return {placed,later};
   }
-  if(!old){
+  if(!old && !ctx.scheduler){
     for(const name of targets){
       const reason=lockReason(name),rows=group(name);
       if(reason){plan.locked.push({edit:name,title:title(name),app:rows[0]?.platform||"",reason});continue;}
@@ -1838,7 +1840,7 @@ function calendarBuild(ctx,b,now,posts){
       const auto=nextAvailable(rows,rest.concat(put));
       plan.displaced.push({edit:name,title:title(name),choices:auto?["auto","day"]:["day"],autoDay:auto?.[0]?.day||"",days:[]});
     }
-  }else if(!multi){
+  }else if(old && !multi){
     const reason=lockReason(old);
     if(reason){plan.locked.push({edit:old,title:title(old),app:displaced[0]?.platform||"",reason});return reject("locked",reason);}
   }
@@ -1846,6 +1848,7 @@ function calendarBuild(ctx,b,now,posts){
   const grouped=multi?multiPlan():null;
   const first=multi?grouped?.placed:place(moving,day,pool,displaced);
   if(!first||op==="replace"&&!old){
+    if(ctx.scheduler)return reject("occupied","That slot is unavailable. Choose another time or day.");
     if(!old&&!plan.displaced.length&&targets.size>1&&targets.size<=6&&multiPlan())
       plan.displaced.push({edit:"@day",title:[...targets].map(title).join(" + "),choices:["auto"],days:[]});
     if(plan.displaced.length)return {plan:refuse(plan,"occupied","Choose a video to move out of this day.",plan.displaced)};
@@ -1949,16 +1952,22 @@ function calConflict(e){
   return {skip:true,value:{...refuse(calBlank(),e.code||"changed",e.message),stale:true}};
 }
 
-export async function calendar(store,body,now,apply=false,titles={}){
+// Only the signed-in server session may supply this scope. "add" with an out field
+// could displace another booking, so delegated requests accept just the composer fields.
+const composerFields=new Set(["op","edit","day","time","pair","accounts","captionVersion","photoConsent","rev"]);
+export async function calendar(store,body,now,apply=false,titles={},scheduler=null){
   const b=body&&typeof body==="object"?body:{};
+  if(scheduler && (scheduler.scheduleOwn!==true || !scheduler.id || b.op!=="add" ||
+      !b.pair || typeof b.pair!=="object" || Array.isArray(b.pair) || Object.keys(b).some(k=>!composerFields.has(k))))
+    fail("You can only book your own video with a channel pair through New post.",403,"forbidden");
   if(b.accounts!==undefined&&!["add","replace"].includes(b.op)||b.op==="batch"&&Array.isArray(b.moves)&&b.moves.some(m=>m?.accounts!==undefined))
     return refuse(calBlank(),"request","Move the whole video with all its linked accounts.");
   if(b.op==="batch")return calendarBatch(store,b,now,apply);
   if(!calName(b.edit)||!["move","swap","add","replace"].includes(b.op)||b.out&&b.out!=="@day"&&!calName(b.out)||b.other&&!calName(b.other))
     return refuse(calBlank(),"request","Choose the video and the change to make.");
   let ctx;
-  try{ctx=await calendarInput(store,b,now);}
-  catch(e){if(e instanceof EditsError)return refuse(calBlank(),e.code||"account",e.message);throw e;}
+  try{ctx=await calendarInput(store,b,now,undefined,undefined,scheduler);}
+  catch(e){if(scheduler && e.code==="forbidden")throw e; if(e instanceof EditsError)return refuse(calBlank(),e.code||"account",e.message);throw e;}
   const preview=await calReview(store,ctx,calendarBuild(ctx,b,now,ctx.all.posts).plan);
   if(!apply)return preview;
   if(!preview.ok||!preview.rev||preview.rev!==b.rev)return {...preview,stale:true};
@@ -1986,7 +1995,7 @@ export async function calendar(store,body,now,apply=false,titles={}){
   };
   const result=await mutate(conditional,POSTS,{items:[]},async doc=>{
     let current;
-    try{current=await calendarInput(store,b,now,doc,hold);}
+    try{current=await calendarInput(store,b,now,doc,hold,scheduler);}
     catch(e){return calConflict(e);}
     const items=current.all.posts;
     const {plan:built,changed}=calendarBuild(current,b,now,items);
@@ -2019,7 +2028,7 @@ export async function calendar(store,body,now,apply=false,titles={}){
       return {...refuse(calBlank(),"held","Check the Library and calendar before retrying. The return could not be verified."),stale:true};
     }
     // putBack changes the Library history included in the revision.
-    if(result.ok)return {...await calendar(store,b,now,false,titles),stale:true};
+    if(result.ok)return {...await calendar(store,b,now,false,titles,scheduler),stale:true};
   }
   return result;
 }
