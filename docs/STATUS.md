@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 18 Dec 2026 · Calendar layout
+
+Content and Farm share their theme independently of the artist switch. Calendar controls and date headings have been checked at phone, tablet and desktop sizes. Scheduling and publishing are unchanged.
+
 ## 18 Dec 2026 · BADSCANDAL back, Survivors out
 
 The workspace switch reads BADSCANDAL · Content · Farm (#260). Survivors is out, with the track on its page and the home card. Its page also sends to Glen Power's pixel 1487744616134749 (#261, songs.json `pixel`, `META_CAPI_TOKEN_<id>` for the server half). Checked live: /hq 200, /mcp 401, /survivors carries the track and data-pixel, listen.json mode out.
@@ -310,8 +314,6 @@ No money amounts, payer names or account numbers in this file: the repo is publi
 - Answers the bots are waiting for go through Nova; they are not tracked here.
 
 ## In flight
-
-- **18 Dec 2026 · Calendar layout** (`codex/hq-calendar-layout`). Content and Farm share their theme independently of the artist switch. Calendar controls and date headings have been checked at phone, tablet and desktop sizes. Scheduling and publishing are unchanged.
 
 - **Laura's YouTube push goes out the minute both apps are up** (11 Dec 2026; Luke: ping her straight away). Release time is the minute TikTok and Instagram are both confirmed. Farm sync sends the Desk push in that request; the job also runs every minute. Gap 10 minutes. Still 08:00–23:30 Irish time, 3 a day per channel, one re-push after 30 minutes, then red. An edit already waiting, with no push yet, is pulled forward to now. Connector 1.32.0, still 55 tools. 1682 tests on Node 24 and 22.
 - **HQ Edits: cancel a job** (branch `hq-cancel`, NOT merged, NOT deployed, 2 Dec 2026; Luke 2 Dec 2026: "add the option to cancel edits, if we trigger the wrong one"). Design: `mac-worker/CANCEL.md` + `CONTRACT.md` §12 on Luke's Mac (outside this repo). `POST /api/edits/cancel {job}`: Luke only (login cookie + same origin; the worker key gets 401; `?sample=1` saves nothing; needs no Drive, works without `EDITS_WORKER_MODE`). `waiting|queued|claimed|rendering` -> new final state `cancelled` (`cancelledAt`, `stopping`, later `stoppedAt`); `done|failed` -> 409 `code:"finished"`; a second cancel -> 200, nothing written; unknown -> 404. A job a Mac worker holds is `stopping` and stays in `worker/queue.json` `held` (the doorbell rings, `why:"cancel"`, empty body, never awaited); anything else leaves the queue. Poll answers gain `cancel: [ids]` (its own held stopping jobs; not `resume`d) and claim nothing while it is non-empty; the claim branch never drops a stopping held id; the sweep drops a cancelled id left in `waiting`. Status on a cancelled job: `state|done|error|note` -> 409 `{"error":"That job was cancelled.","code":"cancelled"}`, nothing saved; `{job, edits}` alone is saved; `{job, stopped:true}` is the Mac's ack (`stopping:false`, `stoppedAt`, leaves `held`); an ack on a job that isn't cancelled writes nothing. `finished()` now counts `cancelled`. Jobs card: "Cancelling… the Mac mini is stopping it" / "Cancelled · the Mac mini stops it when it is back" (Mac quiet 10 min) / "Cancelled" (+ " · N edits already in Review"), grey outline; open jobs get a Cancel button with an inline confirm ("Cancel this job? Edits already in Review stay." Yes, cancel / Keep it), then the jobs are read every 2 s for 30 s. Sample has one cancelled job. Script content hash recomputed. Tests: `tests/edits-mac.test.mjs` (16 new). 1155 tests on Node 24 and 22. The Mac side (kill the job's sessions, stop delivery before the mp4 lands, purge the outbox, ack) is a separate worker change; either side can ship first (an old worker treats the 409 as "finished"). **Waits on Luke:** "deploy".
