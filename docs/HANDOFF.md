@@ -1,5 +1,13 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 18 Dec 2026 · BADSCANDAL back, Survivors out with its own pixel
+
+LIVE on Luke's "deploy": PR #260 (3a3d4b1) and PR #261 (5d8a3f8).
+
+BADSCANDAL is the first workspace again (Home · Songs · Pages · Team · Profiles), beside Content and Farm. `hq.html` no longer carries `data-hq-mode="content-farm"`. The accounts half keeps the name Farm. Phones keeps the Mac workers panel. Luke wants BADSCANDAL for watching the ads.
+
+Survivors is out. Its page button and the home card go to the track. Its ads run from Glen Power's ad account (Luke's dad, who is on the song). So songs.json now gives Survivors its own `pixel`: 1487744616134749, "badscandal Survivors", in Glen's business, already shared with his ad account. The page inits it beside ours. /api/capi also sends to it once Luke puts `META_CAPI_TOKEN_1487744616134749` on Netlify. Until then only the browser half reaches it. Still waiting on Luke: that token, and the Apple Music, Deezer and Amazon links for the home card. Claude never starts or edits ads.
+
 ## 17 Dec 2026 · Paired Calendar uploads
 
 The desktop week groups posts by time of day. Drop one file or use New post to open the existing resumable upload and Claude draft flow. The owner chooses a TikTok and YouTube pair and can include Instagram on the same page. Confirm saves a reviewed caption version and reserves the phone slots. Before applying, HQ rechecks the pair, heartbeat, access, availability and schedule. A busy requested minute stays unavailable until the owner chooses another or lets HQ find one.
@@ -428,8 +436,6 @@ artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
 
-- **BADSCANDAL back at the top of HQ** (branch `hq-badscandal-back`, 18 Dec 2026; Luke: "put it back at the top of the app because we will use it to look at ads"). Waits for Luke's "deploy". `hq.html` loses `data-hq-mode="content-farm"` (#251's switch), so the switch reads BADSCANDAL · Content · Farm again (BADSCANDAL first; the accounts half keeps the name Farm); the Mac workers panel stays on Phones; Search calls it Farm. Content-and-Farm-only mode is still in the code, off.
-- **Survivors is out + its own Meta pixel** (branch `survivors-release`, 18 Dec 2026). Waits for Luke's "deploy". Track link in songs.json (rebuilt pages), home card flipped to out (listen.json + index.html fallback, no other store links yet), and songs.json `pixel` 1487744616134749 ("badscandal Survivors", Glen Power's business): the page inits it beside ours; CAPI sends to it once Luke puts `META_CAPI_TOKEN_1487744616134749` on Netlify.
 
 - (11 Dec 2026, PR #225, LIVE) `replanNiche` in netlify/lib/farm.mjs: a niche's accounts are re-planned together, TikTok first; `stripStock` on stored and handed-out captions.
 - **Add photos & videos opens the picker itself** (PR #224, LIVE 11 Dec 2026 on Luke's "deploy it all"). `hsOpen` (capture click) -> `hsInput().click()`; button not label; input touchable; `/^lilian\b/i` in `hsMay` + `HS.mayAdd`. Mac app needs HQ-App >= 1824de0 for any file picker.

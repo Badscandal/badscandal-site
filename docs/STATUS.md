@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 18 Dec 2026 · BADSCANDAL back, Survivors out
+
+The workspace switch reads BADSCANDAL · Content · Farm (#260). Survivors is out, with the track on its page and the home card. Its page also sends to Glen Power's pixel 1487744616134749 (#261, songs.json `pixel`, `META_CAPI_TOKEN_<id>` for the server half). Checked live: /hq 200, /mcp 401, /survivors carries the track and data-pixel, listen.json mode out.
+
 ## 17 Dec 2026 · Calendar and YouTube
 
 The weekly desktop view has time slots and post status cards. Phones keep the date strip. New post takes a video, a linked account pair and an optional time. Claude drafts a caption with hashtags for review. A confirmed TikTok post comes first. The Mac uses the YouTube API and returns a separate receipt. Calendar flags missing access, processing failures and restrictions.
