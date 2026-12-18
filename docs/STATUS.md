@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 18 Dec 2026 · Lilian’s Studio practicals
+
+Course-only changes for Farm operations, iPhone setup, creator briefs, aspect ratios, phone review and Calendar practice. The simulator makes no bookings. Live exact-time scheduling still requires the owner. The 33 original lessons and both languages remain available.
+
 ## 18 Dec 2026 · Calendar layout
 
 Content and Farm share their theme independently of the artist switch. Calendar controls and date headings have been checked at phone, tablet and desktop sizes. Scheduling and publishing are unchanged.

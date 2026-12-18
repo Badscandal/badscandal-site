@@ -129,7 +129,7 @@ body.focus #layout{grid-template-columns:1fr}body.focus #rail{display:none}body.
 .farmcard{display:flex;width:100%;margin:12px 0 18px;padding:12px;gap:10px;justify-content:flex-start;background:#191918;border-radius:14px;color:#fff;line-height:1.35;letter-spacing:-.02em}
 .farmcard:hover{background:#30302e}.farmcard small{display:block;color:#cececa;font-size:12px;font-weight:400;margin-top:3px}
 .farmcard .ficon{display:grid;place-items:center;flex:none;width:29px;height:29px;border-radius:50%;background:#ff744e;color:#171717}
-.farmcount{margin-left:auto;font:12px var(--mono);color:#ff997d}.farmcard.wide{padding:21px;font-size:19px;gap:15px}.wide .ficon{width:44px;height:44px}.wide .farmcount{font-size:16px}.fblurb{display:block;font-size:14px;font-weight:400;line-height:1.45;color:#eee;margin-top:9px}
+.farmcount{margin-left:auto;font:12px var(--mono);color:#ff997d}.wide .ficon{width:44px;height:44px}.wide .farmcount{font-size:16px}
 .windowkeys{display:flex;align-items:center;gap:9px;margin:17px 0;flex-wrap:wrap;font-size:14px}
 .windowkeys kbd{border:1px solid #d5d4ce;border-bottom-width:3px;border-radius:9px;background:#faf9f7;font:600 14px var(--f);padding:9px 13px}
 .farmnav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:0 0 24px}
@@ -146,5 +146,86 @@ body.focus #layout{grid-template-columns:1fr}body.focus #rail{display:none}body.
 .briefmaker .wrap{margin:0 0 18px}.briefmaker select{margin-top:5px;display:block;width:100%}.briefmaker label{flex:1 1 155px;font-weight:550}
 .briefmaker textarea,.fevidence textarea{font-weight:400}.ftry .option{background:white}.ftry .option.pass{background:#e2f5eb;border-color:#1d754b}.ftry .option.bad{background:#fff1ea;border-color:#b34924}
 .ftry h3{margin-top:10px}.fevidence{display:block;font-weight:600}.fevidence textarea{min-height:84px}.ftip,#fresult{font-size:14px}.ftip{margin-top:11px}
-@media(max-width:560px){.farmnav{gap:3px}.farmnav button{font-size:11px;padding:9px 3px;text-align:center;letter-spacing:-.025em}.farmcard.wide{padding:14px;gap:10px}.wide .ficon{width:29px;height:29px}.farm .fstep{gap:0;grid-template-columns:26px 1fr}.farmmap{padding:13px}.farm h2{font-size:24px}.farm .briefmaker,.ftry{padding:13px}.farm .exp{padding:10px}.farm .exp .wrap{gap:7px}}
+@media(max-width:560px){.farmnav{gap:3px}.farmnav button{font-size:11px;padding:9px 3px;text-align:center;letter-spacing:-.025em}.wide .ficon{width:29px;height:29px}.farm .fstep{gap:0;grid-template-columns:26px 1fr}.farmmap{padding:13px}.farm h2{font-size:24px}.farm .briefmaker,.ftry{padding:13px}.farm .exp{padding:10px}.farm .exp .wrap{gap:7px}}
 
+/* The two practicals have independent progress and share the lesson dialog. */
+.practicals{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:12px 0 22px}
+.practicals.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px;margin:22px 0}
+.practicals .farmcard{margin:0;min-width:0}
+.practicals .farmcard>span:nth-child(2){min-width:0;overflow-wrap:anywhere}
+.practicals .farmcard b{font-size:15px;letter-spacing:-.02em}
+.practicals.wide .farmcard{padding:18px}
+.practicals.wide .farmcard b{font-size:18px}
+.farmcard.operations{background:#19372f}
+.farmcard.operations:hover{background:#254b40}
+.operations .ficon{background:#99eaca}
+.operations .farmcount{color:#99eaca}
+.operations small{color:#d6e8df}
+.farmnav.operations{grid-template-columns:repeat(6,minmax(0,1fr))}
+.farmnav.operations [aria-current]{background:#19372f}
+.farmnav.operations [aria-current] span{color:#99eaca}
+.farmnav button:hover:not([aria-current]){background:#eeeae6}
+.farm .practiceHint{color:#686661;font-size:14px;line-height:1.45;margin:-9px 0 15px}
+.farm .between small{flex:none}
+.handoff{display:flex;align-items:center;justify-content:space-between;margin:20px 0 10px;width:100%;gap:12px;border-radius:12px;padding:15px;background:#dff4e9;color:#154736;font-size:15px}
+.handoff:hover{background:#c9ecdc}
+.flowmap{display:flex;align-items:center;justify-content:space-between;gap:6px;border-radius:15px;padding:22px 19px;background:#19372f;color:white}
+.flowmap div{display:grid;gap:3px}
+.flowmap small{color:#d6e8df}
+.flowmap svg{color:#99eaca}
+.branches{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px}
+.branches span{background:#eeeef1;border-radius:7px;padding:6px 9px}
+.dryrun{padding:22px;background:#eef5f1;border-radius:16px;margin:24px 0 12px}
+.farm .dryrun .mini{color:#1b6149}
+.dryrun h3,.fixes h3{margin:8px 0}
+.dryrun select{width:100%;margin-top:5px;font-size:16px}
+.trialfields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.trialfields input{display:block;width:100%;margin-top:5px;height:46px;color:var(--ink);font:500 16px var(--f)}
+.trialig{display:flex;align-items:center;min-height:44px;gap:9px;margin:5px 0 10px}
+.trialig input{accent-color:#19372f;width:19px;height:19px;padding:0;flex:none;margin:0}
+.dryrun output:not(:empty){display:block;font-size:15px;font-weight:500;line-height:1.65;color:#164735;margin-top:16px;white-space:pre-line}
+.fixes{padding:10px 0}
+.fixes .exp{margin-top:7px;background:#f1f5f2}
+.fixes summary{gap:15px}
+.farm .framenote{font-size:14px;margin:7px 0 13px}
+.frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.frame{display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;gap:3px;background:white;padding:10px 6px 14px;border:1px solid var(--line);border-radius:13px;font-size:14px;line-height:1.3}
+.frame[aria-pressed=true]{border-color:#d94a22;box-shadow:inset 0 0 0 1px #d94a22;background:#fff2eb}
+.frame:not(:disabled):hover{border-color:#d94a22}
+.frame:disabled{opacity:.68}
+.frame .sample{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-items:center;width:100%;max-width:175px;height:clamp(113px,38vw,175px)}
+.frame .canvas{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-items:center;aspect-ratio:9/16;height:100%;background:#151226;border-radius:5px;overflow:hidden}
+.frame .canvas.wide{aspect-ratio:16/9;width:100%;height:auto}
+.frame img{width:100%;height:100%;object-fit:cover;min-height:0;min-width:0}
+.frame .inset img{height:auto;aspect-ratio:16/9}
+.frame b{margin-top:7px;font-size:16px}
+.frame small{font-size:12px;line-height:1.3;letter-spacing:-.02em}
+.framechoice{margin:13px 0 18px;font-size:15px}
+.briefmaker textarea{font-size:16px;line-height:1.55}
+@media(max-width:600px){
+ .farmnav.operations{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .farmnav.operations button{font-size:13px;text-align:left;padding:9px;min-height:46px}
+ .farmnav.operations button span{display:inline;padding:0 6px 0 0}
+ .frames{gap:4px}
+ .frame{padding:7px 4px 10px;font-size:12px}
+ .frame b{font-size:clamp(11px,3.3vw,13px);letter-spacing:-.03em}
+ .frame small{font-size:clamp(10px,2.95vw,12px);letter-spacing:-.03em}
+ .farm .briefmaker{padding:12px 8px}
+ .farm .briefmaker select{font-size:16px}
+ .flowmap{gap:3px;padding:18px 10px}
+ .flowmap b{font-size:13px}
+ .flowmap svg{width:13px}
+ .flowmap small{font-size:11px}
+ .dryrun{padding:15px}
+ .practicals.wide .farmcard{padding:15px}
+}
+@media(max-width:415px){
+ .flowmap{display:grid;grid-template-columns:1fr;gap:6px;padding:18px}
+ .flowmap div{display:flex;justify-content:space-between;align-items:center}
+ .flowmap b{font-size:15px}
+ .flowmap small{font-size:13px}
+ .flowmap svg{transform:rotate(90deg);height:12px}
+ .trialfields{grid-template-columns:1fr;gap:1px}
+ .frame>span:not(.sample){min-height:2.6em;display:flex;align-items:center}
+ .frame .sample{height:clamp(110px,35vw,145px)}
+}
