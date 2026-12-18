@@ -7,28 +7,44 @@ function localCopy(button,area){
  button.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);button.textContent=T('Copied ✓','Copiado ✓')}catch{area.focus();area.select();button.textContent=T('Press ⌘ C','Aperte ⌘ C')}}
 }
 function bindHelp(){localCopy($('copyHint'),$('helpCopy'))}
-const farmLabels=()=>T(['Your Mac','Connect','Reference','Direct','Review'],['Seu Mac','Conexão','Referência','Direção','Revisão'])
-const farmCount=()=>data.farm?.log?.filter(v=>v?.done).length||0
-const farmTitle=()=>T('Farm practical','Prática da Farm')
+// Keep "farm" for the original five creator steps in saved notebooks.
+const farmLabels=()=>T(['Find a Reel','Connect','Send it','Direct','Review'],['Buscar','Conectar','Enviar','Dirigir','Revisar'])
+const farmCount=(key='farm')=>data[key]?.log?.filter(v=>v?.done).length||0
+const farmTitle=(key='farm')=>key==='operations'?T('Run the Farm','Operação da Farm'):T('Content creation','Criação de conteúdo')
+const practicalLabels=key=>key==='operations'?opsLabels():farmLabels()
 function farmRows(){
- return farmLabels().map((name,i)=>{const a=data.farm?.log?.[i];return ['Farm '+(i+1),name,a?.done?T('Complete','Concluída'):a?.tries||a?.note?T('Started','Iniciada'):T('New','Nova'),a?.tries||0,'','',a?.done?new Date(a.done).toISOString().slice(0,10):'']})
+ return ['farm','operations'].flatMap(key=>practicalLabels(key).map((name,i)=>{
+  const a=data[key]?.log?.[i]
+  return [farmTitle(key)+' '+(i+1),name,a?.done?T('Complete','Concluída'):a?.tries||a?.note?T('Started','Iniciada'):T('New','Nova'),a?.tries||0,'','',a?.done?new Date(a.done).toISOString().slice(0,10):'']
+ }))
 }
 function farmLink(wide=false){
- return '<button class="farmcard'+(wide?' wide':'')+'" data-a="farm"><span class="ficon">'+ic('play')+'</span><span><b>'+farmTitle()+'</b><small>'+T('Mac mini → phone review','Mac mini → revisão no celular')+'</small>'+(wide?'<span class="fblurb">'+T('Make a private Survivors edit in VIDEO CREATOR. Start after lesson 28, or practise the connection now.','Crie uma edição privada de Survivors no VIDEO CREATOR. Comece depois da aula 28 ou treine a conexão agora.')+'</span>':'')+'</span><strong class="farmcount">'+farmCount()+'/5</strong></button>'
+ return '<div class="practicals'+(wide?' wide':'')+'">'+['operations','farm'].map(key=>{
+  const ops=key==='operations'
+  const description=ops?T('Phones, accounts & Calendar','Celulares, contas e agenda'):T('Reel → Mac mini → Drive','Reel → Mac mini → Drive')
+  return '<button class="farmcard '+key+'" data-a="'+key+'"><span class="ficon">'+ic(ops?'learn':'play')+'</span><span><b>'+farmTitle(key)+'</b><small>'+description+'</small></span><strong class="farmcount" data-count="'+key+'">'+farmCount(key)+'/'+practicalLabels(key).length+'</strong></button>'
+ }).join('')+'</div>'
 }
+const driveTrail='Google Drive → Shared drives → Team Folder → Badscandal → Completed GPT Edits'
 function farmPlan(){
  const b=T
  return [
- {title:b('Which window has your attention?','Em qual janela você está?'),
- device:b('Your Mac · Claude','Seu Mac · Claude'),
+ {title:b('Find one Reel worth studying','Escolha um Reel para estudar'),
+ device:b('Your phone · Instagram','Seu celular · Instagram'),
  steps:[
- b('Open your own Claude with ⌘ Space → type Claude → Return, or open claude.ai in Safari. Leave this course beside it. In the Claude and ChatGPT desktop apps, you choose a conversation, attach a file and type a request in everyday words. A new chat may have different tools or files.','No seu Mac, use ⌘ Espaço → digite Claude → Return ou abra claude.ai no Safari. Deixe o curso ao lado. Nos apps Claude e ChatGPT, você escolhe uma conversa, anexa um arquivo e pede algo em linguagem comum. Uma nova conversa pode ter outras ferramentas ou arquivos.'),
- b('Terminal is a window for text commands. It can also be hosting an agent such as Claude Code. Return might run a command or send a request to an active session. Leave those windows running. On the mini, the GPT desktop window in Luke’s example says Codex. Its existing VIDEO CREATOR conversation has the project context.','O Terminal é uma janela de comandos de texto. Pode estar rodando um agente como o Claude Code. Return pode executar um comando ou enviar um pedido numa sessão ativa. Deixe essas janelas rodando. No mini, a janela do GPT no exemplo do Luke mostra Codex. A conversa VIDEO CREATOR já tem o contexto do projeto.'),
- b('Practise now. Press Shift + Command + 4, release, drag around the practice panel below and let go. In Finder → Go → Desktop, drag the screenshot into Claude’s message box. Check the thumbnail. Ask “Which window should I use to ask a question? Give me one clue.” Compare its clue with what you see.','Treine agora. Aperte Shift + Command + 4, solte, arraste sobre o painel de treino abaixo e solte. Em Finder → Ir → Mesa, arraste a captura pra caixa de mensagem do Claude. Confira a miniatura. Pergunte “Qual janela devo usar pra tirar uma dúvida? Me dê uma pista.” Compare com o que aparece na sua tela.')],
- q:b('Where do you ask for a plain-language explanation?','Onde pedir uma explicação em linguagem simples?'),
- options:['Terminal  ›  _',b('My Claude  ·  New chat','Meu Claude  ·  Nova conversa'),'Codex  ·  VIDEO CREATOR'],correct:1,
- hint:b('Keep learning questions on your Mac. The production conversation is for the edit.','Tire dúvidas no seu Mac. Use a conversa de produção pra editar.'),
- evidence:b('What did your Claude explain? Name one clue you checked.','O que seu Claude explicou? Dê uma pista que você conferiu.')},
+ b('Start on your phone. In Instagram tap Search and try “flow edit”, “anime lyric edit” or “lyric videos”. Look through Reels. Save one with a moment you can describe. Use one main reference so the creator knows what matters most.',
+ 'Comece no seu celular. Na busca do Instagram, experimente “flow edit”, “anime lyric edit” ou “lyric videos”. Veja os Reels e salve um que tenha um momento que você consegue explicar. Escolha uma referência principal para deixar a prioridade clara.'),
+ b('Watch once with sound. Note the first image, where the beat lands and how it ends. Watch again muted. Pause on a transition. Does a sleeve cover the lens, a face pass in front of the words, or a new shot follow the same movement?',
+ 'Veja uma vez com som. Anote a primeira imagem, quando entra a batida e como termina. Reveja sem som e pause numa transição. Uma manga cobre a câmera? Um rosto passa na frente da letra? O movimento continua no plano seguinte?'),
+ b('Write the time and the effect in your own words. Try “At 0:03 the arm hides the cut. At 0:05 the words slip behind her. I want that feeling of acceleration, with a different opening and story.” Choose the song, its start time, the approved footage and the feeling you want to leave.',
+ 'Anote o tempo e o efeito com suas palavras. Por exemplo, “Em 0:03 o braço esconde o corte. Em 0:05 o texto passa atrás dela. Quero essa aceleração, com outra abertura e outra história.” Escolha a música, o ponto de entrada, os vídeos autorizados e a sensação que quer deixar.'),
+ b('Use Share → Copy link or keep an allowed reference file ready. Your own Claude can explain a term or a cropped practice screenshot. The actual edit belongs in the creator chat on the Mac mini. Leave terminal windows alone.',
+ 'Use Compartilhar → Copiar link ou separe um arquivo de referência que possa compartilhar. Seu Claude pode explicar um termo ou uma captura recortada do exercício. A edição é feita na conversa de criação no Mac mini. Deixe as janelas de Terminal como estão.')],
+ q:b('Which note gives the creator a clear direction?','Qual anotação dá uma direção clara?'),
+ options:[b('Make it cool','Deixe legal'),b('At 0:03 hide the cut behind the moving arm','Em 0:03 esconda o corte atrás do braço em movimento'),b('Copy every shot','Copie todos os planos')],correct:1,
+ hint:b('Give a time and something visible.','Indique o tempo e algo visível.'),
+ evidence:b('Describe a cut and its time. Keep the link out of your notebook.','Descreva um corte e o tempo. Deixe o link fora do caderno.')},
+
  {title:b('Connect to the Mac mini','Conecte-se ao Mac mini'),
  device:b('Your Mac · RealVNC Viewer','Seu Mac · RealVNC Viewer'),
  steps:[
@@ -38,99 +54,182 @@ function farmPlan(){
  q:b('Which tile should open the mini?','Qual opção abre o mini?'),options:['MacBook Pro','My Mac','Claude god'],correct:2,
  hint:b('The tile uses a nickname. Check the mini’s name in the title after connecting.','O computador tem um apelido. Confira o nome do mini no título depois de entrar.'),
  evidence:b('Name one sign you were inside the mini and how you got back to your Mac. No login details.','O que mostrou que você estava no mini e como voltou ao seu Mac? Sem dados de acesso.')},
- {title:b('Carry a Reel across two screens','Leve a referência até o mini'),
- device:b('Instagram · phone → Mac → mini','Instagram · celular → Mac → mini'),
+ {title:b('Bring the reference to the creator','Leve a referência ao criador'),
+ device:b('Your computer → Mac mini','Seu computador → Mac mini'),
  steps:[
- b('On your phone, find an Instagram Reel with a cut you like. Watch once on mute and once with sound. Note the exact second of one cut, what changes and one thing you would do differently. Tap the paper plane or Share → Copy link. Some versions put Copy link under ⋯.','No celular, escolha um Reel do Instagram com um corte interessante. Veja uma vez sem som e outra com som. Anote o segundo de um corte, o que muda e uma coisa que faria diferente. Toque no aviãozinho ou Compartilhar → Copiar link. Em algumas versões, Copiar link fica em ⋯.'),
- b('On your own Mac open Notes → New Note and paste with ⌘ V. If your iPhone and Mac use the same Apple Account and are nearby with Wi-Fi, Bluetooth and Handoff on, Universal Clipboard can carry the link. Otherwise send it to yourself in a private chat you can open on your Mac. Check the link opens the right Reel.','No seu Mac, abra Notas → Nova Nota e cole com ⌘ V. Se o iPhone e o Mac estiverem próximos, na mesma Conta Apple, com Wi-Fi, Bluetooth e Handoff ativos, a Área de Transferência Universal pode levar o link. Se não funcionar, envie o link pra você mesma numa conversa privada que possa abrir no Mac. Confira se abre o Reel certo.'),
- b('Leave Viewer connected. Inside the mini, open Codex from the Dock or Finder → Applications. In the left sidebar, expand Projects → HQ & Content → VIDEO CREATOR. Check the chat title before pasting. On your own Mac select only the URL in Notes and press ⌘ C. Click inside the remote message box and press ⌘ V. Check the text. Leave it unsent. If the wrong text appears, remove it and recopy. If clipboard sharing is off, ask Luke for an approved handoff.','Mantenha o Viewer conectado. Dentro do mini, abra o Codex pelo Dock ou Finder → Aplicativos. Na barra esquerda, expanda Projects → HQ & Content → VIDEO CREATOR. Confira o título da conversa. No seu Mac, selecione só o link no Notas e use ⌘ C. Clique na caixa de mensagem remota e aperte ⌘ V. Confira o texto e deixe sem enviar. Se apareceu outro texto, apague e copie de novo. Se a transferência estiver bloqueada, combine outra forma com o Luke.')],
- q:b('Inside HQ & Content, which existing chat gets the edit?','Dentro de HQ & Content, qual conversa recebe a edição?'),options:['VIDEO CREATOR','HQ & FARM FIXER','New chat'],correct:0,
- hint:b('The fixer is for system problems. A fresh chat may lack the footage and save location.','O FIXER cuida de problemas do sistema. Uma conversa nova pode não conhecer os arquivos nem o destino.'),
- evidence:b('At what second did the reference change? Describe the cut in your own words. Leave out the URL.','Em que segundo a referência mudou? Descreva o corte com suas palavras. Não inclua o link.')},
- {title:b('Direct a private Survivors edit','Dirija uma edição privada de Survivors'),
- device:'Mac mini · Codex · VIDEO CREATOR',
+ b('Open the existing ChatGPT creator conversation on the mini. Look for HQ & Content → VIDEO CREATOR. On this Mac it may appear inside Codex. Check the chat title and previous edit work. If it is missing, ask Luke to identify the window. Keep the original conversation and its access to After Effects.',
+ 'No mini, procure a conversa de criação do ChatGPT já aberta em HQ & Content → VIDEO CREATOR. Nesse Mac ela também pode aparecer no Codex. Confira o título e as edições anteriores. Se não encontrar, peça ao Luke para indicar a janela. Use a conversa original, que tem acesso ao After Effects.'),
+ b('Move the link from your phone to a note on your own Mac using an approved private method. Open it once to check the Reel. Copy just the link with ⌘ C, click inside the mini’s chat box and paste with ⌘ V. If clipboard sharing fails, ask for an approved handoff. Leave the message unsent until your brief is ready.',
+ 'Passe o link do celular para uma nota no seu Mac por um meio privado autorizado. Abra o link e confira o Reel. Copie só o link com ⌘ C, clique na caixa de mensagem dentro do mini e cole com ⌘ V. Se a área de transferência falhar, combine uma forma de envio. Espere o pedido ficar pronto antes de enviar.'),
+ b('For files, use the attachment button inside the mini or drag an authorised file from the mini’s Finder into the chat. Label it “Reference”. Identify our source clips and song separately by exact filename or approved Drive location. Verify the attachments are visible. Ask the creator to name the footage and audio it can actually open.',
+ 'Para arquivos, use o botão de anexo no mini ou arraste um arquivo autorizado do Finder do mini para o chat. Identifique como “Referência”. Informe separadamente os nomes exatos ou as pastas autorizadas dos nossos vídeos e da música. Confira os anexos e peça que o criador identifique quais imagens e áudio consegue abrir.')],
+ q:b('Which existing conversation gets the edit?','Qual conversa recebe a edição?'),
+ options:['VIDEO CREATOR','HQ & FARM FIXER',b('A new chat','Uma conversa nova')],correct:0,
+ hint:b('The existing creator knows the project and save location.','O criador já conhece o projeto e a pasta de destino.'),
+ evidence:b('Name the three inputs and how you would check each arrived.','Cite os três materiais e diga como conferir se cada um chegou.')},
+ {title:b('Choose the frame and direct the cut','Escolha o formato e dirija a edição'),
+ device:'Mac mini · VIDEO CREATOR',
  steps:[
- b('Keep the link in the draft. Decide what to borrow from the reference and what is yours. In the example, 0:15 is the start in the song Survivors. The edit starts at 0:00. An Instagram cut at 0:03 is a separate time. Choose your style below, adjust the direction, then copy the brief.','Deixe o link no rascunho. Decida o que aproveitar da referência e o que vai ser seu. Neste exemplo, 0:15 é o início do trecho da música Survivors. A edição começa em 0:00. Um corte no Reel em 0:03 é outro tempo. Escolha um estilo abaixo, ajuste a direção e copie o pedido.'),
- b('Inside VIDEO CREATOR click after the link. Add a space, paste the brief with ⌘ V and read it all before pressing Return. An Instagram link may be inaccessible. Ask the chat to describe the first two cuts. If they do not match, correct it with your timing notes or a reference you may share. Never send a login.','No VIDEO CREATOR, clique depois do link. Dê um espaço, cole o pedido com ⌘ V e leia tudo antes de apertar Return. O link do Instagram pode não abrir. Peça pro chat descrever os dois primeiros cortes. Se não baterem, corrija com suas anotações ou uma referência que possa compartilhar. Nunca envie dados de login.'),
- b('If asked about style, answer in the same chat with one visible rule. Try “Anime. Match the first two cuts closely. Hold our last shot half a second longer.” Ask it to name the footage and reference folder it found. Check the plan. Then ask it to render one private draft and use its usual automatic Drive save. Wait for the filename and upload confirmation.','Se perguntar o estilo, responda na mesma conversa com uma regra visual. Experimente “Anime. Siga de perto os dois primeiros cortes. Segure nosso último plano meio segundo a mais.” Peça os nomes dos materiais e da pasta de referências que encontrou. Confira o plano. Depois peça uma prévia privada e o salvamento automático de sempre no Drive. Espere o nome do arquivo e a confirmação do envio.')],
- q:b('The chat cannot see the Reel. What will you do?','O chat não consegue ver o Reel. O que fazer?'),
- options:[b('Assume it saw every cut','Presumir que viu os cortes'),b('Give timecodes and verify the plan','Passar os tempos e conferir o plano'),b('Resend the same job twice','Enviar a mesma tarefa duas vezes')],correct:1,
- hint:b('Give the editor something it can actually use. Ask it to say what it could verify.','Dê algo útil pro editor e peça pra explicar o que conseguiu confirmar.'),
- evidence:b('After the draft saves, record the filename, style and one choice you made yourself.','Depois de salvar, anote o nome do arquivo, o estilo e uma decisão sua.')},
- {title:b('Make the call on your phone','Decida pelo celular'),
- device:b('Google Drive · phone','Google Drive · celular'),
+ b('Aspect ratio means width compared with height. A 9:16 frame stands upright. A 16:9 frame is wide. You can also keep a whole wide shot inside an upright video. Look at the same scene below. Which version keeps both sides? Which fills your phone?',
+ 'Proporção é a relação entre largura e altura. O quadro 9:16 fica em pé. O 16:9 é horizontal. Também dá para manter a cena horizontal inteira dentro de um vídeo vertical. Compare a mesma cena abaixo. Qual preserva as laterais? Qual enche a tela do celular?'),
+ b('Change the sample brief to give your reference, our song and footage, the duration, goal and one exact effect. Keep the clocks separate. The song starts at 0:15 in this example. The edit starts at 0:00. A cut at 0:03 in the Reel describes the reference.',
+ 'Adapte o exemplo com a referência, a nossa música, os vídeos, a duração, o objetivo e um efeito específico. Separe os tempos. A música começa em 0:15 neste exemplo. A edição começa em 0:00. O corte em 0:03 do Reel é o tempo da referência.'),
+ b('Paste the brief beside the reference in VIDEO CREATOR. Read it, check the attachments and send it. Compare the first two cuts the creator describes with your notes. If Instagram is inaccessible, share an allowed clip or describe the motion with times. Never share a login. Ask for the plan again before rendering.',
+ 'Cole o pedido junto da referência no VIDEO CREATOR. Leia, confira os anexos e envie. Compare os dois primeiros cortes descritos com suas notas. Se o Instagram não abrir, envie um trecho permitido ou descreva os movimentos com os tempos. Nunca envie dados de login. Confira o plano de novo antes de renderizar.'),
+ b('When the plan matches, reply in that chat. Try “Go ahead with take 01. Check the mask frame by frame and watch the full render with sound. Save the finished MP4 in Drive and give me its link, filename, format and version.” Keep the mini running.',
+ 'Quando o plano estiver certo, responda na mesma conversa. Por exemplo, “Pode fazer o take 01. Confira a máscara quadro a quadro e veja a renderização inteira com áudio. Salve o MP4 finalizado no Drive e me passe o link, nome, formato e versão.” Deixe o mini ligado.')],
+ q:b('The creator cannot open the Reel. What will you do?','O criador não consegue abrir o Reel. O que fazer?'),
+ options:[b('Assume it saw every cut','Presumir que viu os cortes'),b('Give timecodes and verify the plan','Passar os tempos e conferir o plano'),b('Send the same job twice','Enviar a mesma tarefa duas vezes')],correct:1,
+ hint:b('Give the creator evidence it can check.','Dê ao criador uma referência que ele possa conferir.'),
+ evidence:b('Which frame did you pick, and what must stay visible?','Qual formato escolheu e o que deve ficar visível?')},
+
+ {title:b('Watch the exact take on your phone','Confira a versão certa no celular'),
+ device:b('Google Drive · your phone → your computer','Google Drive · seu celular → seu computador'),
  steps:[
- b('The chat normally saves the edit automatically. On your phone, open Google Drive. Tap your profile picture to check the team account, then Files → Shared drives. Open the folders in order below. You want the purple Completed GPT Edits folder. Match the exact filename and version from VIDEO CREATOR. If there is a style subfolder, use the path it reports.','A conversa normalmente salva a edição automaticamente. No celular, abra o Google Drive. Toque na foto de perfil, confirme a conta da equipe e vá a Arquivos → Drives compartilhados. Siga as pastas abaixo até a pasta roxa Completed GPT Edits. Confira o nome exato e a versão informados pelo VIDEO CREATOR. Se houver uma subpasta de estilo, use o caminho informado.'),
- b('If it is missing, search Drive for the exact filename. Check the account and refresh. On the mini, Finder → Google Drive shows the same path. If Finder says Google Drive needs to be running, open Finder → Applications → Google Drive on the mini and check sync. Ask VIDEO CREATOR to verify the existing upload before you request a new render.','Se não achar, pesquise no Drive pelo nome exato. Confira a conta e atualize. No mini, Finder → Google Drive mostra o mesmo caminho. Se o Finder avisar que o Google Drive precisa estar em execução, abra Finder → Aplicativos → Google Drive no mini e confira a sincronização. Peça ao VIDEO CREATOR pra verificar o envio existente antes de gerar de novo.'),
- b('Open the video full screen on your phone. The remote screen can look soft or skip frames. Let Drive finish processing. If the preview is blurry, use ⋯ → Open in or Download where allowed and review the original on the phone. Watch with sound for beat sync, then muted for the opening, faces, text and ending. Compare the cut you chose.','Abra o vídeo em tela cheia no celular. A tela remota pode borrar ou pular quadros. Espere o Drive terminar o processamento. Se a prévia estiver ruim, use ⋯ → Abrir com ou Fazer download quando permitido e veja o original no celular. Assista com som pra conferir a batida e sem som pra avaliar a abertura, os rostos, os textos e o final. Compare o corte escolhido.'),
- b('Keep it or ask for one change in the same chat. For example, “At 0:04 of our edit the face disappears before the beat. Hold it two more frames. Keep the opening and music. Save v02 separately.” Check v02 on your phone. Record your decision for HQ. Leave the post unscheduled. Disconnect Viewer using its toolbar. Leave the mini running.','Mantenha a versão ou peça uma mudança na mesma conversa. Por exemplo, “Em 0:04 da nossa edição, o rosto some antes da batida. Segure mais dois quadros. Mantenha a abertura e a música. Salve a v02 separada.” Confira a v02 no celular. Registre a decisão pro HQ. Deixe o post sem agendar. Desconecte pela barra do Viewer e deixe o mini ligado.')],
- q:b('The mini looks choppy. What should decide the review?','A imagem do mini trava. Qual é a melhor base pra decidir?'),
- options:[b('The remote thumbnail','A miniatura remota'),b('The most recent file in any folder','O arquivo mais recente de qualquer pasta'),b('The matching original on my phone','O original correto no meu celular')],correct:2,
- hint:b('First check the version. A weak remote connection can hide good timing.','Primeiro confira a versão. Uma conexão remota ruim pode disfarçar um corte bem feito.'),
- evidence:b('Record the version watched on your phone, an edit timecode, your decision and one idea to test on the next Farm shift.','Anote a versão vista no celular, o tempo de um corte, sua decisão e uma ideia pra testar no próximo turno da Farm.')}
+ b('Wait for the creator’s verified Drive link. In the Drive app choose the team account, then Files → Shared drives. Follow the folder path below. Open Anime Edits or Movie Edits, then the completion date in Dublin (YYYY-MM-DD). Match the filename, take and output format in the chat.',
+ 'Espere o link do Drive confirmado pelo criador. No app Drive, escolha a conta da equipe e abra Arquivos → Drives compartilhados. Siga o caminho abaixo. Abra Anime Edits ou Movie Edits e a data de conclusão em Dublin (YYYY-MM-DD, ano-mês-dia). Confira o nome, o take e o formato indicados no chat.'),
+ b('For example, “Nightfall - Survivors - take-02 - Master.mp4”. Check which copy is for posting. A wide master, an upright viewing copy and a rotated export can look different. If the file is missing, check the account and date, search the full filename and ask the creator to verify the existing save. Never make the folder public.',
+ 'O arquivo pode se chamar “Nightfall - Survivors - take-02 - Master.mp4”. Confira qual cópia é para publicar. O master horizontal, a versão para assistir e a exportação girada podem ser diferentes. Se faltar o arquivo, confira a conta e a data, busque o nome completo e peça a confirmação do envio existente. Mantenha a pasta privada.'),
+ b('Watch full screen with sound from the first frame to the last beat. Play it muted and check faces, text, spelling, the first cut and the ending. Pause where a word passes behind someone. Does the mask slip or clip a letter? Compare that moment with the reference. If Drive looks soft, wait for processing and check the downloaded original.',
+ 'Veja em tela cheia, com som, do primeiro quadro até a última batida. Reveja sem som e confira rostos, texto, grafia, primeiro corte e final. Pause quando uma palavra passa atrás de alguém. A máscara escapa ou corta uma letra? Compare com a referência. Se a prévia estiver borrada, espere o processamento e veja o original baixado.'),
+ b('For a fix, reply in the same chat. “At 0:04 the last letter disappears. Keep the beat and framing. Fix the mask and save take 03 separately.” Review that version again. Wait for Luke’s approval of the exact take before scheduling.',
+ 'Para corrigir, responda no mesmo chat. “Em 0:04 a última letra desaparece. Mantenha a batida e o enquadramento. Corrija a máscara e salve o take 03 separado.” Confira a nova versão. Espere Luke aprovar a versão exata antes de agendar.'),
+ b('On iPhone tap ⋯ beside the file → Open in → Save to Files, or use Download if offered. On your computer open Drive, right-click the file and choose Download. Reopen the local copy. Disconnect Viewer using its toolbar and leave the mini on. Open your own HQ → Farm → Calendar for the next step.',
+ 'No iPhone, use ⋯ ao lado do arquivo → Abrir com → Salvar em Arquivos ou Fazer download, se disponível. No computador abra o Drive, clique com o botão direito e escolha Fazer download. Abra a cópia baixada. Desconecte pela barra do Viewer e deixe o mini ligado. No seu HQ vá a Farm → Calendar para a próxima etapa.')],
+ q:b('The remote preview stutters. What should decide the review?','A prévia remota trava. Qual a melhor base para revisar?'),
+ options:[b('The remote thumbnail','A miniatura remota'),b('Any recent file','Qualquer arquivo recente'),b('The matching original on my phone','O original correto no meu celular')],correct:2,
+ hint:b('Match the take before judging timing.','Confira a versão antes de avaliar o ritmo.'),
+ evidence:b('Note a take number, one timecode and your review decision.','Anote o número do take, um tempo e sua decisão.')}
  ]
 }
-const driveTrail='Google Drive → Shared drives → Team Folder → Badscandal → Completed GPT Edits'
-function draftBrief(style,close){
- const kind=style==='movie'?T('a cinematic movie edit','uma edição estilo cinema'):T('an anime edit','uma edição estilo anime')
- return T('Use the Instagram Reel linked above as a reference. Use Survivors starting at 0:15 in the song. Make '+kind+' with our own approved footage. Consult our Anime reference folder. '+(close?'Stay close to the pacing, cut points and transitions. Use our material for every shot.':'Borrow the rhythm of the opening, then invent a different ending with our footage.')+' First tell me if you can see the Reel, describe the first two cuts and say which source files you found. If anything is missing or the style is unclear, ask me. Wait for my go-ahead. Then render one private vertical draft, save automatically to the usual Completed GPT Edits folder in Google Drive and report the filename, path and sync status. No publishing or scheduling.',
- 'Use o Reel do Instagram no link acima como referência. Use a música Survivors a partir de 0:15 da faixa. Faça '+kind+' com as nossas imagens autorizadas. Consulte nossa pasta de referências de anime. '+(close?'Siga de perto o ritmo, os pontos de corte e as transições. Use nosso material em todos os planos.':'Aproveite o ritmo da abertura e invente um final diferente com as nossas imagens.')+' Primeiro confirme se consegue ver o Reel, descreva os dois primeiros cortes e diga quais arquivos encontrou. Se faltar algo ou o estilo não estiver claro, me pergunte. Espere meu sinal. Depois gere uma prévia vertical privada, salve automaticamente na pasta de sempre, Completed GPT Edits no Google Drive, e informe o nome, o caminho e o estado da sincronização. Não publique nem agende.')
+
+function formatOptions(){
+ return [
+  {id:'vertical',label:'9:16',size:'1080 × 1920',
+   name:T('Full phone','Tela cheia'),
+   line:T('Fill the upright frame. Reframe each shot to keep faces and lyrics clear of the phone controls.',
+          'Preencha a tela vertical. Reenquadre cada plano e deixe rostos e letras longe dos botões do celular.')},
+  {id:'wide',label:'16:9',size:'1920 × 1080',
+   name:T('Landscape','Horizontal'),
+   line:T('Deliver a wide frame. Keep the full scene and the movement on both sides.',
+          'Entregue um quadro horizontal. Preserve a cena inteira e os movimentos dos dois lados.')},
+  {id:'inset',label:T('16:9 in 9:16','16:9 em 9:16'),size:'1080 × 1920',
+   name:T('Wide inside','Cena inteira'),
+   line:T('Centre the whole 16:9 shot inside the vertical 9:16 export. Keep the space above and below dark. No stretching, turning or cropping.',
+          'Centralize a cena 16:9 inteira no arquivo vertical 9:16. Deixe as faixas acima e abaixo escuras. Sem esticar, girar ou cortar.')}
+ ]
+}
+function draftBrief(style,close,format='vertical'){
+ const movie=style==='movie', all=formatOptions()
+ const f=(!movie&&all.find(x=>x.id===format))||all[0]
+ const folder=movie?'Movie Edits':'Anime Edits'
+ const frame=f.label+' · '+f.size+'. '+f.line
+ return T([
+  'Use the attached clip or Instagram Reel as a style reference. Create a fresh 20-second '+(movie?'movie':'anime')+' edit in After Effects. Start quietly and build to a strong reveal on the beat.',
+  'Use our approved footage [clip names or folder] and our master of Survivors starting at 0:15. Check the first two reference cuts with me. At 0:03, use a moving foreground arm to hide the transition. Let the next lyric pass behind the subject.',
+  close?'Match the rhythm and transition detail with different shots and an original opening.':'Borrow the opening rhythm, then tell a new story and hold the final shot half a second longer.',
+  frame,
+  'Tell me what you saw and which files you can open. Ask about missing material and wait for my go-ahead. Then review the finished render, save the MP4 to Google Drive → Completed GPT Edits → '+folder+' → Dublin completion date, and return the verified link, filename and take. Keep it private. Do not schedule or publish.'
+ ],[
+  'Use o vídeo anexado ou o Reel do Instagram como referência de estilo. Crie uma edição original de '+(movie?'filme':'anime')+' de 20 segundos no After Effects. Comece com calma e crie uma revelação forte na batida.',
+  'Use as nossas imagens autorizadas [nomes ou pasta dos vídeos] e o nosso master de Survivors a partir de 0:15. Confira comigo os dois primeiros cortes da referência. Em 0:03, use o braço em primeiro plano para esconder a transição. Faça o texto seguinte passar atrás da pessoa.',
+  close?'Siga o ritmo e o cuidado das transições com outros planos e uma abertura original.':'Aproveite o ritmo da abertura, conte uma história nova e segure o plano final meio segundo a mais.',
+  frame,
+  'Diga o que viu e quais arquivos consegue abrir. Se faltar material, pergunte e espere minha confirmação. Depois revise o resultado, salve o MP4 no Google Drive → Completed GPT Edits → '+folder+' → data de conclusão em Dublin e me passe o link conferido, o nome e a versão. Mantenha o vídeo privado. Não agende nem publique.'
+ ]).join('\n\n')
+}
+
+function briefMaker(){
+ return '<div class="briefmaker"><div class="wrap"><label>'+T('Edit style','Estilo')+'<select id="fstyle"><option value="anime">Anime</option><option value="movie">'+T('Movie edit','Cinema')+'</option></select></label><label>'+T('Reference','Referência')+'<select id="fmatch"><option value="close">'+T('Match closely','Seguir de perto')+'</option><option value="new">'+T('New ending','Novo final')+'</option></select></label></div>'+
+ '<h3>'+T('Same scene, three frames','Uma cena, três formatos')+'</h3>'+
+ '<p class="framenote">'+T('Width × height in pixels. Select a frame to change your brief.','Largura × altura em pixels. Selecione um formato para mudar o pedido.')+'</p>'+
+ '<div class="frames" role="group" aria-label="'+T('Output frame','Formato de saída')+'">'+formatOptions().map(f=>
+ '<button type="button" class="frame" data-frame="'+f.id+'"><span class="sample"><span class="canvas '+f.id+'"><img alt="" src="media/headland.svg"></span></span><b>'+f.label+'</b><span>'+f.name+'</span><small>'+f.size+'</small></button>').join('')+'</div>'+
+ '<div class="framechoice" role="status" id="frameAdvice"></div><label>'+T('Adapt this example. Replace the brackets and check the song, timing and goal before you send it.','Adapte o exemplo. Substitua os colchetes e confira a música, o tempo e o objetivo antes de enviar.')+
+ '<textarea id="fbrief" rows="10"></textarea></label><button class="pill dark" id="fcopy">'+ic('copy')+T('Copy brief','Copiar pedido')+'</button></div>'
+}
+function bindMaker(){
+ const area=$('fbrief'),sel=$('fstyle'),match=$('fmatch'),buttons=[...$('modal').querySelectorAll('[data-frame]')]
+ let style=sel.value,pace=match.value,frame='vertical',last=''
+ function update(next){
+  const movie=sel.value==='movie'
+  if(movie)next='vertical'
+  if(last&&style===sel.value&&pace===match.value&&next===frame)return
+  if(area.value!==last&&!confirm(T('Replace your edited brief with a new example?','Trocar seu texto editado por um novo exemplo?'))){
+   sel.value=style;match.value=pace;return
+  }
+  style=sel.value;pace=match.value;frame=next
+  for(const btn of buttons){
+   btn.disabled=movie&&btn.dataset.frame!=='vertical'
+   btn.setAttribute('aria-pressed',String(btn.dataset.frame===frame))
+  }
+  $('frameAdvice').textContent=(movie?T('Movie edits always use 9:16. ','Edições de filme sempre usam 9:16. '):'')+formatOptions().find(x=>x.id===frame).line
+  area.value=last=draftBrief(style,pace==='close',frame)
+  $('fcopy').disabled=false
+  $('fcopy').textContent=T('Copy brief','Copiar pedido')
+ }
+ sel.onchange=match.onchange=()=>update(frame)
+ for(const btn of buttons)btn.onclick=()=>update(btn.dataset.frame)
+ area.oninput=()=>{$('fcopy').textContent=T('Copy brief','Copiar pedido');$('fcopy').disabled=!area.value.trim()}
+ update(frame)
+ localCopy($('fcopy'),area)
 }
 function farmVisual(i){
- const path=[T('Your Mac   /   Claude','Seu Mac   /   Claude'),'Address book → Luke’s Team (Lite) → Claude god','Codex → Projects → HQ & Content → VIDEO CREATOR','VIDEO CREATOR   /   Survivors   /   0:15',driveTrail][i]
- let html='<div class="farmmap"><span class="mini">'+T('On your screen','Na sua tela')+'</span><div>'+path.split(' → ').map(v=>'<span>'+v+'</span>').join('<i>→</i>')+'</div></div>'
+ const path=['Instagram → '+T('Search','Buscar')+' → Reels','Address book → Luke’s Team (Lite) → Claude god','HQ & Content → VIDEO CREATOR','',driveTrail][i]
+ if(i===3)return briefMaker()
+ let html='<div class="farmmap"><span class="mini">'+T('On your screen','Na sua tela')+'</span><div>'+path.split(' → ').map(v=>'<span>'+esc(v)+'</span>').join(ic('next'))+'</div></div>'
  if(i===1)html+='<div class="wrap">'+ext('https://www.realvnc.com/en/connect/download/viewer/macos/',T('Get RealVNC Viewer','Baixar o RealVNC Viewer'))+'</div>'
- if(i===3)html+='<div class="briefmaker"><div class="wrap"><label>'+T('Edit style','Estilo')+'<select id="fstyle"><option value="anime">Anime</option><option value="movie">'+T('Movie edit','Cinema')+'</option></select></label><label>'+T('Reference','Referência')+'<select id="fmatch"><option value="close">'+T('Match closely','Seguir de perto')+'</option><option value="new">'+T('New ending','Novo final')+'</option></select></label></div><label>'+T('Edit this before copying. The link stays in Codex.','Ajuste antes de copiar. O link fica no Codex.')+'<textarea id="fbrief" rows="8"></textarea></label><button class="pill dark" id="fcopy">'+ic('copy')+T('Copy brief','Copiar pedido')+'</button></div>'
+ if(i===4)html+='<div class="branches"><span>Anime Edits</span><span>Movie Edits</span>'+ic('next')+'<b>YYYY-MM-DD</b></div>'
  return html
 }
-function openFarm(step){
- const f=data.farm??={at:0,log:[]},i=step??f.at
- const lesson=farmPlan()[i],a=f.log[i]??={tries:0},labels=farmLabels()
+function practiceJump(key,i){
+ if(key==='farm'&&i===4)return '<button class="handoff" data-a="operations" data-v="4">'+T('Next · Practise Calendar','A seguir · Treine o agendamento')+ic('next')+'</button>'
+ if(key==='operations'&&i===4)return '<button class="handoff" data-a="farm" data-v="4">'+ic('back')+T('Find the approved file in Drive','Localize o arquivo aprovado no Drive')+'</button>'
+ return ''
+}
+function openFarm(step,key='farm'){
+ const ops=key==='operations',labels=practicalLabels(key),total=labels.length
+ const f=data[key]??={at:0,log:[]},i=labels[step]?step:labels[f.at]?f.at:0
+ const lesson=(ops?opsPlan():farmPlan())[i],a=f.log[i]??={tries:0}
  f.at=i;save()
- const detail=lesson.steps.map((s,k)=>'<div class="fstep"><strong>'+num(k)+'</strong><p>'+esc(s)+'</p></div>'+(k===(i===2?2:0)?farmVisual(i):'')).join('')
- modal(farmTitle(),'<div class="farm"><div class="farmnav">'+labels.map((v,k)=>'<button data-fstep="'+k+'" '+(i===k?'aria-current="step"':'')+'><span>'+(f.log[k]?.done?'✓':num(k))+'</span>'+v+'</button>').join('')+'</div><div class="between"><b class="mini">'+lesson.device+'</b><small>'+farmCount()+' / 5</small></div><h2>'+lesson.title+'</h2>'+detail+
+ const detail=lesson.steps.map((s,k)=>'<div class="fstep"><strong>'+num(k)+'</strong><p>'+esc(s)+'</p></div>'+
+   (ops?(k===(i===0?0:lesson.steps.length-1)?opsVisual(i):''):(k===(i===3?1:0)?farmVisual(i):''))).join('')
+ modal(farmTitle(key),'<div class="farm"><div class="farmnav '+key+'">'+labels.map((v,k)=>'<button data-fstep="'+k+'" '+(i===k?'aria-current="step"':'')+'><span>'+(f.log[k]?.done?'✓':num(k))+'</span>'+v+'</button>').join('')+'</div><div class="between"><b class="mini">'+esc(lesson.device)+'</b><small>'+farmCount(key)+' / '+total+'</small></div><h2>'+esc(lesson.title)+'</h2>'+
+ '<p class="practiceHint">'+T('Use the example to practise. Only carry out live steps with permission.','Use o exemplo para treinar. Só execute ações reais com autorização.')+'</p>'+detail+practiceJump(key,i)+
  '<details class="exp"><summary>'+T('I’m stuck · Ask my Claude','Travei · Perguntar ao meu Claude')+ic('down')+'</summary>'+claudeHelp()+'</details>'+
- '<div class="ftry"><div class="mini">'+T('Practice choice · no live action','Simulação · sem ação real')+'</div><h3>'+lesson.q+'</h3><div class="choices">'+lesson.options.map((v,k)=>'<button class="option" data-pick="'+k+'">'+esc(v)+'</button>').join('')+'</div><div role="status" id="fresult"></div></div>'+
- '<label class="fevidence">'+lesson.evidence+'<textarea id="fnote" maxlength="600" rows="2">'+esc(a.note)+'</textarea></label><small>'+T('Saved in this browser. Omit links, credentials and personal information.','Salvo neste navegador. Não inclua links, senhas nem dados pessoais.')+'</small><p class="ftip" id="fready"></p>'+
+ '<div class="ftry"><div class="mini">'+T('Practice choice · no live action','Simulação · sem ação real')+'</div><h3>'+esc(lesson.q)+'</h3><div class="choices">'+lesson.options.map((v,k)=>'<button class="option" data-pick="'+k+'">'+esc(v)+'</button>').join('')+'</div><div role="status" id="fresult"></div></div>'+
+ '<label class="fevidence">'+esc(lesson.evidence)+'<textarea id="fnote" maxlength="600" rows="2">'+esc(a.note)+'</textarea></label><small>'+T('Saved in this browser. Omit links, credentials and personal information.','Salvo neste navegador. Não inclua links, senhas nem dados pessoais.')+'</small><p class="ftip" id="fready"></p>'+
  '<div class="go">'+(i?'<button class="quiet" data-fstep="'+(i-1)+'">'+ic('back')+T('Back','Voltar')+'</button>':'')+'<button class="pill dark" id="fnext"></button></div></div>')
  bindHelp()
- $('helpCopy').value=T('I’m doing the Farm exercise “','Estou fazendo a prática da Farm “')+lesson.title+T('”. I need help with one step. Ask which device and app I am using. Explain the next click in simple English and wait. Do not request private data or run commands.','”. Preciso de ajuda em um passo. Pergunte qual aparelho e aplicativo estou usando. Explique o próximo clique em português simples e espere. Não peça dados privados nem execute comandos.')
- if(i===3){
-  const area=$('fbrief'),sel=$('fstyle'),match=$('fmatch')
-  let lastStyle='anime',lastMatch='close',last=draftBrief(lastStyle,true)
-  area.value=last
-  sel.onchange=match.onchange=()=>{
-   if(area.value!==last&&!confirm(T('Replace your edited brief with a new example?','Trocar seu texto editado por um novo exemplo?'))){sel.value=lastStyle;match.value=lastMatch;return}
-   lastStyle=sel.value;lastMatch=match.value;area.value=last=draftBrief(lastStyle,lastMatch==='close')
-   $('fcopy').textContent=T('Copy brief','Copiar pedido')
-  }
-  localCopy($('fcopy'),area)
- }
+ $('helpCopy').value=T('I’m practising “','Estou praticando “')+lesson.title+T('”. Ask which device and app I am using. Explain one step in simple English and wait. Do not request private data or run commands.','”. Pergunte qual aparelho e aplicativo estou usando. Explique uma etapa em português simples e espere. Não peça dados privados nem execute comandos.')
+ if(!ops&&i===3)bindMaker()
+ if(ops&&i===4)bindTrial()
  const refresh=()=>{
-  document.querySelectorAll('.farmcount').forEach(el=>el.textContent=farmCount()+'/5')
+  document.querySelectorAll('[data-count="'+key+'"]').forEach(el=>el.textContent=farmCount(key)+'/'+total)
+  $('modal').querySelector('.farm .between small').textContent=farmCount(key)+' / '+total
   const noteOK=a.note?.trim().length>=12
   $('fnext').disabled=!a.pass||!noteOK
-  $('fnext').textContent=a.done?T('Continue','Continuar'):T('I did this step','Fiz esta etapa')
-  $('fready').textContent=!a.pass?T('Choose an answer above.','Escolha uma resposta acima.'):!noteOK?T('Do the real task, then write a short observation (12 characters or more).','Faça a tarefa de verdade e registre uma observação com pelo menos 12 caracteres.'):a.done?T('Step saved.','Etapa salva.'):T('Confirm only after doing the task yourself.','Confirme só depois de realizar a tarefa.')
+  $('fnext').textContent=a.done?T('Continue','Continuar'):T('Complete practice','Concluir prática')
+  $('fready').textContent=!a.pass?T('Choose an answer above.','Escolha uma resposta acima.'):!noteOK?T('Write a short practice note (at least 12 characters).','Escreva uma nota de treino de pelo menos 12 caracteres.'):a.done?T('Step saved.','Etapa salva.'):T('Ready to save. No live action is required.','Tudo pronto para salvar. Não é preciso fazer ações reais.')
  }
  const picked=k=>{
   const pass=k===lesson.correct
   $('modal').querySelectorAll('[data-pick]').forEach((el,j)=>{el.classList.toggle('pass',pass&&j===k);el.classList.toggle('bad',!pass&&j===k)})
-  $('fresult').textContent=pass?T('Correct. Now try it yourself.','Acertou. Agora faça na prática.'):lesson.hint
+  $('fresult').textContent=pass?T('Correct. Record what you would check.','Acertou. Anote o que você conferiria.'):lesson.hint
  }
  if(a.pass)picked(lesson.correct)
  $('modal').querySelectorAll('[data-pick]').forEach(el=>el.onclick=()=>{
   const k=+el.dataset.pick;a.tries++;a.pass=k===lesson.correct;if(!a.pass)a.done=0
   picked(k);save();refresh()
  })
- $('modal').querySelectorAll('[data-fstep]').forEach(el=>el.onclick=()=>openFarm(+el.dataset.fstep))
+ $('modal').querySelectorAll('[data-fstep]').forEach(el=>el.onclick=()=>openFarm(+el.dataset.fstep,key))
  $('fnote').oninput=e=>{a.note=e.target.value;if(a.note.trim().length<12)a.done=0;save();refresh()}
  $('fnext').onclick=()=>{
   if(!a.pass||!(a.note?.trim().length>=12))return
   a.done=a.done||Date.now();save();refresh()
-  if(i<4)return openFarm(i+1)
-  if(farmCount()<5)return openFarm(labels.findIndex((v,k)=>!f.log[k]?.done))
-  modal(farmTitle(),'<div class="res"><b class="mini">5 / 5</b><h2>'+T('Ready for the handover','Hora de passar o trabalho')+'</h2><p>'+T('Your phone review','Sua revisão no celular')+'</p><p>'+esc(a.note)+'</p><p>'+T('Next shift, choose a different reference. Write the brief yourself, ask Claude to challenge one decision and verify the new version on your phone.','No próximo turno, escolha outra referência. Escreva seu próprio pedido, peça ao Claude pra questionar uma decisão e confira a nova versão no celular.')+'</p><div class="wrap"><button class="pill dark" data-a="lesson" data-v="'+lessons.findIndex(x=>x.id==='hq')+'">'+T('Continue to HQ','Continuar pro HQ')+ic('next')+'</button><button class="pill light" data-a="progress">'+T('Progress','Progresso')+'</button></div></div>')
+  if(i<total-1)return openFarm(i+1,key)
+  if(farmCount(key)<total)return openFarm(labels.findIndex((v,k)=>!f.log[k]?.done),key)
+  modal(farmTitle(key),'<div class="res"><b class="mini">'+total+' / '+total+'</b><h2>'+T('Practice complete','Prática concluída')+'</h2><p>'+esc(a.note)+'</p>'+practiceJump(key,i)+'<div class="wrap"><button class="pill dark" data-a="lesson" data-v="'+lessons.findIndex(x=>x.id==='hq')+'">'+T('Continue to HQ','Continuar pro HQ')+ic('next')+'</button><button class="pill light" data-a="progress">'+T('Progress','Progresso')+'</button></div></div>')
  }
  refresh()
 }

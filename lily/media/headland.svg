@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180">
+ <title>Headland</title>
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1">
+   <stop stop-color="#343480"/><stop offset=".44" stop-color="#d06789"/><stop offset=".83" stop-color="#ffac69"/><stop offset="1" stop-color="#ffd9a1"/>
+  </linearGradient>
+  <linearGradient id="sea" x2="0" y2="1">
+   <stop stop-color="#ef9074"/><stop offset="1" stop-color="#3f3268"/>
+  </linearGradient>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h320v130H0Z"/>
+ <circle cx="206" cy="79" r="30" fill="#ffdeb0"/>
+ <path fill="#fcb7ae" opacity=".53" d="M0 48h113l-22-3H40L17 39H0zm215-19h105V18l-37 4-36 1-8 3zm-68 69h136l-49-2h-50zm-121-25h122L79 70H58z"/>
+ <path fill="#915282" d="m0 72 26 15 14-4 40 14 29-8 32 19 50 16H0zm320 5-18 7-14-2-36 14-19 2-31 13-27 12h145z"/>
+ <path fill="#55427b" d="m0 90 43 7 11 8 18 2 44 14H0zm320-1-24 13-10-1-9 5-27 4-12 9h82z"/>
+ <path fill="url(#sea)" d="M0 119h320v61H0z"/>
+ <path fill="#ffc599" d="M171 122h61l-19 2 12 3h-41l16 2-24 1 43 3-27 2 38 3-52 2 33 3h-27l45 2-39 4h27l-19 2 39 2-66 3 19-4-31-5z"/>
+ <path stroke="#ffb098" stroke-width="1.5" d="M21 127h63m-61 7h30m189-6h52m-30 6h66m-51 9h-29m-36 16h-71m75 7h-64m101-9h40"/>
+ <path fill="#232349" d="m0 114 32-6 28 9 23 5 15 8 7 12 23 6 24 11 28 21H0zm320 13-26 8-7 11-27 6-15 13-21 7-8 8h104z"/>
+ <g fill="#28203b"><path d="M147 72h13l6 43h-25zm-4-3h21v4h-21zm3-10h15v10h-15zm-4 0 11-9 12 9z"/><path stroke="#28203b" d="M153 55V43"/></g>
+ <path fill="#ffe5bf" d="M149 61h9v6h-9zm4 13h6l6 38h-11z"/>
+ <path fill="#d85351" d="M153 82h7l1 7h-8zm1 16h8l1 7h-9z"/>
+ <path fill="#fff2a1" opacity=".46" d="M158 62 282 39v29L158 66z"/>
+ <path fill="#181b39" d="M0 145h32l14 7 37-3 15-12 14-3 9-16 20-9h21l18 11 9 2 9 13-12 3-22-2-17 8-8 15 30 10 5 11H0z"/>
+ <path fill="none" stroke="#26294c" stroke-width="2" d="M64 45q9 0 13 6 5-7 14-6m-2-12q5 0 9 5 4-5 10-5m138 42q6 0 10 5 3-5 9-5"/>
+</svg>
