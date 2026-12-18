@@ -22,6 +22,11 @@ function lessonBackup(r){
     note:typeof v?.note==='string'?v.note.slice(0,600):'',done:v?.pass===true&&Number.isSafeInteger(v?.done)&&v.done>0&&v.done<=Date.now()+86400000?v.done:0})
   }
  }
+ const task=r.data.survivors
+ if(task && typeof task==='object')out.survivors={
+  checks:Array.from({length:6},(_,i)=>Array.isArray(task.checks)&&task.checks[i]===true),
+  note:typeof task.note==='string'?task.note.slice(0,600):''
+ }
  out.lang=r.data.lang==='pt'?'pt':'en'
  out.last=lessons.find(x=>x.id===r.data.last||({finder:'terminal',lookup:'mcp',title:'jsx'})[x.id]===r.data.last&&r.data.last)?.id||'start'
  out.tab=[0,1,2].includes(r.data.tab)?r.data.tab:0
@@ -88,6 +93,8 @@ function exportBook(){
  lessons.forEach((x,i)=>{const a=data[x.id]||{}
  txt+='\n## '+num(i)+' · '+x[lang].title+(a.done?' ✓':'')+'\n\n'+journal.map(([k,a1,b])=>a[k]?T(a1,b)+' — '+a[k]+'\n\n':'').join('')+(a.proof||'')+'\n\n'+(a.note||'')+'\n'+(a.booking||'')+'\n'+(a.local||[]).map(c=>'- '+c.text).join('\n')+'\n'})
  for(const key of ['farm','operations'])txt+='\n## '+farmTitle(key)+'\n'+practicalLabels(key).map((a,i)=>'\n'+(i+1)+'. '+a+(data[key]?.log[i]?.done?' ✓':'')+'\n'+(data[key]?.log[i]?.note||'')+'\n').join('')
+ if(data.survivors)txt+='\n## Survivors · Anime Edits\n'+survivorsSteps().map(([title],i)=>
+  '- ['+(data.survivors.checks?.[i]?'x':' ')+'] '+title).join('\n')+'\n'+(data.survivors.note||'')+'\n'
  download('Lilian-'+lang+'.md',txt)
 }
 async function notes(finished=false){

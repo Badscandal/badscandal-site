@@ -406,3 +406,30 @@ test("the login form asks for email and password; People and the set-password pa
   assert.ok(!existsSync(new URL("../hq-password.html", import.meta.url)));
   assert.match(readFileSync(new URL("../netlify/functions/admin.mjs", import.meta.url), "utf8"), /url\.origin \+ "\/set-password#" \+ token/);
 });
+
+test("Only the owner can grant and revoke Calendar scheduling for an active login", async () => {
+  const editor = await person("Test editor", "calendar-editor@example.test");
+  const change = (allowed, cookie=OWNER_COOKIE, path="people/calendar", origin=ORIGIN) =>
+    A(path,{method:"POST",cookie,origin,body:{id:editor.id,allowed}});
+  const access = async () => (await A("people",{cookie:OWNER_COOKIE})).j.people.find(p=>p.id===editor.id).scheduleOwn;
+  assert.equal(!!await access(),false);
+  assert.equal((await change(true,editor.cookie)).s,403);
+  assert.equal((await change(true,OWNER_COOKIE,"people/calendar","https://other.example.test")).s,403);
+  assert.equal((await change(true,OWNER_COOKIE,"people/calendar?sample=1")).j.sample,true);
+  assert.equal((await change("true")).s,400);
+  assert.equal(!!await access(),false);
+  const grant=await change(true);
+  assert.equal(grant.s,200);
+  assert.equal(grant.j.person.scheduleOwn,true);
+  assert.equal((await A("people/reset",{method:"POST",cookie:OWNER_COOKIE,body:{id:editor.id}})).s,409);
+  assert.equal(await access(),true);
+  const me=()=>People.whoFromCookie(editor.cookie.split("=")[1],SECRET,auth);
+  assert.equal((await me()).scheduleOwn,true);
+  assert.ok(!(await me()).owner);
+  assert.equal((await change(false)).s,200);
+  assert.equal(!!(await me()).scheduleOwn,false);
+  assert.equal((await change(true)).s,200);
+  assert.equal((await A("people/disable",{method:"POST",cookie:OWNER_COOKIE,body:{id:editor.id,disabled:true}})).s,200);
+  assert.equal((await change(true)).s,409);
+  assert.equal(!!await access(),false);
+});

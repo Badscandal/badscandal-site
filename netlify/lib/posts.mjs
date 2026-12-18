@@ -246,7 +246,7 @@ async function ownSlot(store, hash, now, suggested) {
     return {replace:next,value:suggested};
   });
 }
-export async function beginOwn(store, body, now, by, titles = {}, rand = Math.random) {
+export async function beginOwn(store, body, now, by, titles = {}, rand = Math.random, uploaderId = null) {
   const b = body && typeof body === "object" ? body : {};
   const size = Number(b.size);
   if (!Number.isInteger(size) || size < 1 || size > MAX_BYTES) fail("That video is too big: up to " + MAX_BYTES / 1048576 + " MB.");
@@ -275,13 +275,13 @@ export async function beginOwn(store, body, now, by, titles = {}, rand = Math.ra
     if(!cur && create){
       const rec={name,state:"uploading",size,sha256:hash,chunks:chunksFor(size),got:{},song,style:"",film:"",tone:"",
         line:"Uploaded by "+who,preview:"",previewSize:0,decidedAt:now,beganAt:new Date(now).toISOString(),
-        presetId:null,group:kind,...(ok.hers?{hers:true}:{}),own:true,by:who,title:nextTitle,type,...(poster?{poster}:{})};
+        presetId:null,group:kind,...(ok.hers?{hers:true}:{}),own:true,by:who,...(uploaderId?{uploaderId}:{}),title:nextTitle,type,...(poster?{poster}:{})};
       return {replace:rec,value:packet(rec)};
     }
     if(!cur?.own || cur.sha256!==hash || cur.size!==size || cur.state==="expired" || cur.state==="withdrawn")
       fail("The Library has changed. Check Ready before trying again.",409,"changed");
     if(cur.state!=="uploading")fail("That video is already in the Library.",409,"exists");
-    if(cur.by!==who)fail("This video is already uploading.",409,"uploading");
+    if(cur.by!==who || (cur.uploaderId && cur.uploaderId!==uploaderId))fail("This video is already uploading.",409,"uploading");
     const resume=()=>({...packet(cur),resumed:true});
     if(cur.group===kind && !!cur.hers===!!ok.hers && cur.title===nextTitle && cur.song===song && cur.type===type)
       return {skip:true,value:resume()};
@@ -556,10 +556,14 @@ async function seenFor(store, recs, now) {
    said saved, until it is posted everywhere), each with saved, canUndo, undoUntil, platforms and its held line;
    `saving` = being tidied (finishing; and an old confirmation from before takes); `coming` = uploads on their way;
    low, the live pages, who may post */
-export async function listPosts(store, now, titles = {}) {
+export async function listPosts(store, now, titles = {}, schedulerId = null) {
   const [raw, presets, pages, gdoc, names] = await Promise.all([records(store), B.readPresets(store), B.readPages(store), store.get(B.GROUPS_KEY, { type: "json" }).catch(() => null), B.readHandleNames(store)]);
   const all = await Promise.all(raw.map((r) => (r.state === "uploading" ? r : resolveLegacy(store, r))));
-  const items = all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map((r) => withPreset(r, presets, titles));
+  const items = all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map((r) => {
+    const item = withPreset(r, presets, titles);
+    if (schedulerId && r.own && r.uploaderId === schedulerId && item.draft) item.canResumeBooking = true;
+    return item;
+  });
   const heldRecs = all.filter((r) => isHeld(r) && !isChecked(r)).sort((a, b) => (b.taken.at || 0) - (a.taken.at || 0));
   const seen = await seenFor(store, heldRecs, now);
   const taken = heldRecs.map((r) => takenView(r, presets, titles, pages.find((p) => p.id === r.taken.page) || null, seen, now));

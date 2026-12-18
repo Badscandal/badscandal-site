@@ -198,7 +198,8 @@ test("the page: answers inside their box and scrolled into view, light sheets, t
   assert.match(js, /focus\(\{ preventScroll: true \}\)/, "putting the cursor back doesn't scroll the answer away");
   assert.ok(!/'<p class="pp-err" role="alert">' \+ esc\(ppl\.err\) \+ '<\/p><p class="pp-ok"/.test(js), "no more answers at the very bottom");
   /* the link button for Luke's own row is only for Luke */
-  assert.match(js, /p\.owner && !owner \? "" : '<button type="button" class="pp-btn" data-ppreset/);
+  // 18 Dec 2026. Preserve the owner restriction and block one-time links for delegated schedulers too.
+  assert.match(js, /\(p\.owner && !owner\) \|\| p\.scheduleOwn \? "" : '<button type="button" class="pp-btn" data-ppreset/);
   /* Change my password names the saved login for password managers */
   const change = js.slice(js.indexOf('id="ppChangeForm"'), js.indexOf('for="ppCur"'));
   assert.match(change, /autocomplete="username"/);

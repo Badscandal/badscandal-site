@@ -118,6 +118,7 @@ async function mutatePeople(store, fn) {
 export function personView(p, now = Date.now()) {
   const open = !!(p.link && p.link.exp > now);
   return { id: p.id, name: p.name, email: p.email, role: p.role, disabled: !!p.disabled, hasPassword: !!p.hash, createdAt: p.createdAt,
+    ...(p.scheduleOwn === true ? { scheduleOwn: true } : {}),
     link: open ? { open: true, exp: p.link.exp } : null, ...(p.owner === true ? { owner: true } : {}) };
 }
 export async function listPeople(store, now = Date.now()) { return (await readPeople(store)).map((p) => personView(p, now)); }
@@ -215,11 +216,30 @@ export async function newLink(store, now, body, me) {
     const p = findById(list, body && body.id);
     if (p.owner === true && !(me && me.owner)) fail("Only Luke can make a link for his own login. Use Reset password instead.", 403, "owner_only");
     if (p.disabled) fail(p.name + " is turned off. Turn them on first.", 409, "disabled");
+    if (p.scheduleOwn === true) fail("Ask the owner to remove scheduling access before making a sign-in link.", 409, "calendar");
     p.link = { hash: tokenHash(token), exp: now + LINK_MS };
     p.updatedAt = new Date(now).toISOString();
     return p;
   });
   return { person: personView(person, now), token };
+}
+
+/* Permission lives on the same unique login as its revocation. No role change or new session. */
+export async function setCalendarAccess(store, now, body, me) {
+  if (me?.owner !== true) fail("Only the owner can change Calendar access.", 403, "owner_only");
+  if (typeof body?.allowed !== "boolean" || typeof body.id !== "string" || !PERSON_ID.test(body.id))
+    fail("Choose a login and whether to allow scheduling.", 400, "request");
+  const person = await mutatePeople(store, list => {
+    const p = findById(list, body.id);
+    if (p.owner || p.role !== "admin" || p.id === me.id) fail("Choose a different admin login.", 403, "role");
+    if (body.allowed && (p.disabled || !p.hash || p.link?.exp > now))
+      fail("Choose an active login with its own password and no pending sign-in link.", 409, "unavailable");
+    if (body.allowed) p.scheduleOwn = true;
+    else delete p.scheduleOwn;
+    p.updatedAt = isoAt(now);
+    return p;
+  });
+  return { person: personView(person, now) };
 }
 
 /* POST people/disable {id, disabled}. Turning off bumps pv: every cookie is dead, and turning on needs a new login. */
@@ -233,7 +253,7 @@ export async function setDisabled(store, now, body, me) {
     if (off && p.owner === true) fail("Luke's login can't be turned off.", 400, "owner");
     if (!!p.disabled === off) return p;
     p.disabled = off;
-    if (off) { p.pv = (p.pv || 1) + 1; p.link = null; }
+    if (off) { delete p.scheduleOwn; p.pv = (p.pv || 1) + 1; p.link = null; }
     p.updatedAt = new Date(now).toISOString();
     return p;
   });
@@ -333,6 +353,7 @@ export async function clearPassword(store, now, body, me) {
   const person = await mutatePeople(store, (list) => {
     const p = findById(list, body && body.id);
     if (me && me.id === p.id) fail("You can't reset your own password here. Use Change my password.", 400, "self");
+    delete p.scheduleOwn;
     p.salt = ""; p.hash = ""; p.link = null;
     p.pv = (p.pv || 1) + 1;
     p.updatedAt = isoAt(now);
@@ -372,7 +393,8 @@ export async function whoFromCookie(value, secret, store, now = Date.now()) {
   const p = st.list.find((x) => x.id === s.id);
   if (!p || p.disabled || !p.hash || p.pv !== s.pv || !ROLES.includes(p.role)) return null;
   if (p.owner === true) return { id: p.id, name: OWNER.name, role: "admin", owner: true, pv: p.pv };
-  return { id: p.id, name: p.name, role: p.role, pv: p.pv };
+  return { id: p.id, name: p.name, role: p.role, pv: p.pv,
+    ...(p.role === "admin" && p.scheduleOwn === true ? { scheduleOwn: true } : {}) };
 }
 /* o: { secret, store (the admin-auth store, or a function that opens it), now } */
 export async function who(req, o) {

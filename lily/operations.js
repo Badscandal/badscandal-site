@@ -77,10 +77,10 @@ function opsPlan(){
  steps:[
  b('Use your own HQ login outside the remote window. Search Calendar for the video and check Content → Library → Ready before uploading. If already saved, use the existing item. If already booked, open the event and use Move when available. Check the revised plan. Never book it twice.',
  'Use seu próprio login do HQ fora da janela remota. Procure o vídeo em Calendar e em Content → Library → Ready antes de enviar. Se já estiver salvo, use esse item. Se já estiver agendado, abra o evento e use Move quando disponível. Confira o novo plano. Evite um segundo agendamento.'),
- b('Exact-time booking through + New post currently requires the HQ owner. If the button is missing, give Luke the verified Drive link and take, approval, channel pair, Instagram choice, date, time and time zone privately. Ask for the confirmed slot and check it in Calendar. Stay on your own login.',
- 'Hoje, agendar uma hora exata em + New post exige o acesso do proprietário do HQ. Se o botão não aparecer, envie ao Luke em particular o link conferido do Drive, versão, aprovação, dupla de canais, escolha do Instagram, data, hora e fuso. Peça o horário confirmado e confira em Calendar. Use sempre o seu login.'),
- b('For a new file, the owner opens + New post → Choose video, or drops it into a desktop time slot. Pick the approved download from Files or Downloads. Use MP4 or MOV up to 200 MB. Watch the preview and verify its version. If too large, request a smaller delivery export from the same take, then check it on your phone.',
- 'Para um arquivo novo, o proprietário abre + New post → Choose video ou arrasta o arquivo para um horário no computador. Selecione a versão aprovada em Arquivos ou Downloads. Use MP4 ou MOV de até 200 MB. Confira a prévia e a versão. Se for grande demais, peça uma cópia menor da mesma versão e confira no celular.'),
+ b('With scheduling access, open Farm → Calendar → + New post on your own login. You can book your own uploads at a specific time. For a saved draft, use Choose from Ready. If a button or file is missing, refresh once and ask Luke, the HQ owner, to check access. Leave existing bookings in place.',
+ 'Com permissão de agendamento, abra Farm → Calendar → + New post no seu login. Você pode marcar a hora dos seus próprios envios. Para retomar um rascunho, use Choose from Ready. Se faltar o botão ou o arquivo, atualize uma vez e peça ao Luke, proprietário do HQ, para verificar o acesso. Mantenha os agendamentos existentes.'),
+ b('For a new file, select Choose video or drop it into a desktop time slot. Pick the approved download from Files or Downloads. Use MP4 or MOV up to 200 MB. Watch the preview and verify its version. If too large, request a smaller delivery export from the same take, then check it on your phone.',
+ 'Para um arquivo novo, escolha Choose video ou arraste o arquivo para um horário no computador. Selecione a versão aprovada em Arquivos ou Downloads. Use MP4 ou MOV de até 200 MB. Confira a prévia e a versão. Se for grande demais, peça uma cópia menor da mesma versão e confira no celular.'),
  b('Choose Channel pair and read both handles, TikTok first and YouTube second. Select Include Instagram only if that exact account is requested and offered. Set Date and TikTok time, for example 19:30 in the time zone printed below. For an exact booking, keep the time filled in and check the day in that zone.',
  'Em Channel pair, confira os dois perfis, primeiro TikTok e depois YouTube. Marque Include Instagram só se a conta certa foi pedida e aparece ali. Defina Date e TikTok time, por exemplo 19:30 no fuso exibido logo abaixo. Para reservar uma hora exata, mantenha o horário preenchido e confira o dia nesse fuso.'),
  b('Choose Upload & draft. Claude suggests a caption and hashtags. Read them for names, spelling, relevance and any required disclosures. Edit and save changes. Keep in Ready leaves the file unbooked. Choose Review schedule, check every destination, time, conflict and warning. If the plan is correct and approved, Confirm once. Reopen Calendar and match the saved entry.',
@@ -88,7 +88,7 @@ function opsPlan(){
  q:b('Upload & draft finished. Is the post booked?','Upload & draft terminou. Já está agendado?'),
  options:[b('Yes, the caption proves it','Sim, já tem legenda'),b('Upload the same take again','Enviar a mesma versão de novo'),b('Review the plan, confirm once and check Calendar','Revisar o plano, confirmar uma vez e conferir o Calendar')],correct:2,
  hint:b('A saved video can still be waiting in Ready.','O vídeo salvo ainda pode estar em Ready.'),
- evidence:b('Practise the handoff with an invented filename, destination, date, time and zone. Omit real links.','Simule o pedido com arquivo, destino, data, hora e fuso fictícios. Não inclua links reais.')},
+ evidence:b('Practise booking with an invented filename, destination, date, time and zone. Omit real links.','Simule o agendamento com arquivo, destino, data, hora e fuso fictícios. Não inclua links reais.')},
 
  {title:b('Follow a post and fix a problem','Acompanhe o post e resolva problemas'),
  device:b('Farm → Calendar · Accounts · Phones','Farm → Calendar · Accounts · Phones'),
@@ -164,4 +164,61 @@ function bindTrial(){
   result.textContent=update()+T('\nPractice only. Nothing was scheduled.','\nSimulação. Nada foi agendado.')
  }
  reset()
+}
+
+// A self-assessment only. The actual work happens in VIDEO CREATOR, Drive and the signed-in Calendar.
+function survivorsSteps(){
+ const b=T
+ return [
+ [b('Pick a reference and a moment','Escolha uma referência e um trecho'),
+ b('Find an anime flow or lyric edit on Instagram. Watch it twice. Explain what happens at two exact times, including one transition or mask. Choose a section of the approved Survivors master and describe how the feeling should change on the beat.',
+ 'Encontre um flow edit de anime ou um anime lyric edit no Instagram. Veja duas vezes. Explique o que acontece em dois tempos exatos, incluindo uma transição ou máscara. Escolha um trecho do master aprovado de Survivors e descreva como a emoção deve mudar na batida.')],
+ [b('Direct an original Anime Edit','Dirija uma edição original de anime'),
+ b('On the Mac mini, open HQ & Content → VIDEO CREATOR. Give Codex the reference, the Survivors audio cut and our cleared footage. Ask for an After Effects edit. Specify the opening, one carefully masked transition and the final beat. Choose a frame you can defend on a phone. Check the planned shots are fresh before you approve the render.',
+ 'No Mac mini, abra HQ & Content → VIDEO CREATOR. Passe ao Codex a referência, o trecho de Survivors e nossas imagens autorizadas. Peça uma edição no After Effects. Defina a abertura, uma transição com máscara bem feita e a batida final. Escolha o formato e explique por que funciona no celular. Confira se os planos são originais antes de autorizar a renderização.')],
+ [b('Review the exported take','Revise a versão exportada'),
+ b('In Google Drive, open Team Folder → Badscandal → Completed GPT Edits → Anime Edits → the Dublin completion date. Play the MP4 on your phone with sound and then muted. Compare the hook, beat sync, framing, mask edges and readable words against the reference. Give one timecoded observation. Request revisions in the same chat and recheck the final take.',
+ 'No Google Drive, abra Team Folder → Badscandal → Completed GPT Edits → Anime Edits → data de conclusão em Dublin. Veja o MP4 no celular com som e depois sem som. Compare a abertura, a sincronia, o enquadramento, as bordas da máscara e a leitura das palavras com a referência. Anote uma observação com o tempo exato. Peça ajustes no mesmo chat e confira a versão final.')],
+ [b('Get the exact take and slot approved','Confirme a versão e o horário'),
+ b('Show Luke the final Drive file privately. Agree on the approved take, Anime pair, Instagram choice, future date, time and time zone. Check Calendar and Ready for a matching file or booking. In + New post, verify both handles. If Anime Edits says Check access, keep the file, tell Luke and pause here. Never choose a different channel.',
+ 'Mostre o arquivo final do Drive ao Luke em particular. Confirme a versão aprovada, a dupla de anime, a escolha do Instagram e a data, hora e fuso futuros. Confira Calendar e Ready para evitar duplicatas. Em + New post, confira os dois perfis. Se Anime Edits mostrar Check access, guarde o arquivo, avise o Luke e pare aqui. Nunca troque de canal.')],
+ [b('Make one real booking','Faça um agendamento real'),
+ b('In your own HQ → Farm → Calendar → + New post, choose your saved draft or the approved download. Select Anime Edits, set Date and TikTok time. Include Instagram only if approved. For a new file, choose Upload & draft. Check the caption, hashtags and disclosures. In Review schedule, compare every destination and time with the approval. If they match, Confirm once. This can publish publicly.',
+ 'No seu HQ → Farm → Calendar → + New post, escolha o rascunho salvo ou o arquivo aprovado. Selecione Anime Edits e defina Date e TikTok time. Inclua o Instagram só se autorizado. Para arquivo novo, use Upload & draft. Revise legenda, hashtags e avisos. Em Review schedule, compare cada destino e horário com o combinado. Se estiver correto, use Confirm uma vez. Isso pode publicar o vídeo para o público.')],
+ [b('Prove it is scheduled','Comprove o agendamento'),
+ b('Reopen Calendar. Find one Scheduled booking for the right take, pair and local time. TikTok goes first. YouTube waits for confirmation. Show Luke the saved entry and the finished MP4 privately. If the result is unclear, stop and check the existing entry together. Never submit again to test it.',
+ 'Reabra Calendar. Localize um único agendamento com status Scheduled para a versão, a dupla e a hora local corretas. O TikTok sai primeiro. O YouTube aguarda a confirmação. Mostre o registro salvo e o MP4 final ao Luke em particular. Se houver dúvida, parem e confiram o registro existente juntos. Nunca envie outra vez para testar.')]
+ ]
+}
+function assignmentDone(a){
+ return !!(a&&Array.isArray(a.checks)&&a.checks.length===6&&a.checks.filter(x=>x===true).length===6&&typeof a.note==='string'&&a.note.trim().length>=12)
+}
+function assignmentLink(){
+ return '<button class="farmcard exam" data-a="survivors"><span class="ficon">'+ic('mark')+'</span><span><b>'+T('Final assignment','Trabalho final')+'</b><small>Survivors · Anime Edits</small></span><strong class="farmcount" data-exam>'+ (assignmentDone(data.survivors)?'✓':ic('next'))+'</strong></button>'
+}
+function openSurvivors(){
+ const a=data.survivors??={checks:Array(6).fill(false),note:''}
+ const steps=survivorsSteps()
+ modal(T('Final assignment','Trabalho final'),'<div class="res examwork">'+
+ '<div class="examintro"><div class="mini">Anime Edits · '+T('Live project','Projeto real')+'</div><h2>Survivors</h2><p>'+
+ T('After both practicals, make an original edit and schedule it yourself. A pass needs the approved MP4 and one verified HQ booking. Show both to Luke.',
+ 'Após as duas práticas, crie uma edição original e faça o agendamento. Para passar, mostre ao Luke o MP4 aprovado e um único agendamento confirmado no HQ.')+'</p></div>'+
+ '<div class="wrap examlinks">'+['farm','operations'].map(key=>'<button class="pill light" data-a="'+key+'">'+farmTitle(key)+' · '+farmCount(key)+'/'+practicalLabels(key).length+'</button>').join('')+'</div>'+
+ '<p>'+T('Check each step after you do it. This page only saves your notes.','Marque cada etapa depois de realizá-la. Esta página só salva suas anotações.')+'</p>'+
+ steps.map(([title,text],i)=>'<section><label><input type="checkbox" data-exam-step="'+i+'" '+(a.checks[i]?'checked':'')+'><span>'+num(i)+' · '+esc(title)+'</span></label><p>'+esc(text)+'</p></section>').join('')+
+ '<div class="dryrun"><label for="examnote"><b>'+T('Your review note','Sua nota de revisão')+'</b></label><p>'+
+ T('Record the take number, one timecoded creative choice and the confirmed date, time and zone. Keep links, handles and screenshots private.',
+ 'Anote a versão, uma escolha criativa com o tempo exato e a data, a hora e o fuso confirmados. Mantenha links, perfis e capturas de tela em particular.')+'</p>'+
+ '<textarea id="examnote" maxlength="600" rows="4">'+esc(a.note)+'</textarea><output id="examstatus" role="status"></output></div></div>')
+ function update(){
+  const done=assignmentDone(a)
+  $('examstatus').textContent=a.checks.filter(Boolean).length+' / 6 · '+(done?
+   T('Ready for Luke’s review. This checklist cannot verify HQ.','Pronto para o Luke avaliar. Esta lista não verifica o HQ.'):
+   a.checks.every(Boolean)?T('Add a short review note (12 characters or more).','Inclua uma nota de pelo menos 12 caracteres.'):
+   T('In progress. Only check the last step after verifying the booking.','Em andamento. Marque a última etapa só depois de conferir o agendamento.'))
+  document.querySelectorAll('[data-exam]').forEach(x=>x.innerHTML=done?'✓':ic('next'))
+ }
+ $('modal').querySelectorAll('[data-exam-step]').forEach(x=>x.onchange=()=>{a.checks[+x.dataset.examStep]=x.checked;save();update()})
+ $('examnote').oninput=e=>{a.note=e.target.value;save();update()}
+ update()
 }
