@@ -50,10 +50,12 @@ test("a link to a dashboard tab opens above a remembered workspace without chang
   }
 });
 
-test("the switch reads BADSCANDAL · Content · Accounts (Label hidden 8 Dec); the bar has each half's areas", () => {
+test("the switch reads BADSCANDAL · Content · Farm (Label hidden 8 Dec); the bar has each half's areas", () => {
   const html = read("hq.html");
   const order = [...html.matchAll(/<button type="button" role="tab" data-ws="([a-z]+)"[^>]*>([^<]+)</g)].map((m) => m[1] + ":" + m[2]);
-  assert.deepEqual(order, ["badscandal:BADSCANDAL", "farm:Content", "accounts:Accounts"]);
+  /* 18 Dec 2026 (Luke: put BADSCANDAL back at the top, for the ads): intended. BADSCANDAL is first again, and the
+     accounts half keeps the name Farm it has had since 15 Dec (it was "Accounts" before #251) */
+  assert.deepEqual(order, ["badscandal:BADSCANDAL", "farm:Content", "accounts:Farm"]);
   /* 8 Dec 2026 (Accounts v2): intended. Accounts is Home · Accounts · Schedule · Phones; there is no Groups button
      any more, and Content's Post reads Library */
   assert.match(html, /data-farea="home">[\s\S]*?<span>Home<\/span>/);
@@ -221,8 +223,25 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
   st.farm = null;
 });
 
-test("Content and Farm mode keeps the artist workspace out of saved choices, links and keyboard navigation", () => {
-  assert.match(read("hq.html"), /<body data-hq-mode="content-farm"/);
+test("18 Dec 2026: the page is back in the full mode, so BADSCANDAL shows first and can be picked", () => {
+  /* intended change: #251 (15 Dec) parked the artist desk with data-hq-mode="content-farm"; Luke wants it back for the ads */
+  assert.doesNotMatch(read("hq.html"), /data-hq-mode="content-farm"/);
+  const a = workspaces("accounts");
+  assert.notEqual(a.btns[0].hidden, true);
+  assert.equal(a.W.mode(), "accounts");
+  a.W.select("badscandal");
+  assert.equal(a.W.current(), "badscandal");
+  assert.equal(workspaces(null).W.current(), "badscandal", "a device with nothing saved opens BADSCANDAL");
+  assert.equal(workspaces("farm", true).W.current(), "badscandal", "a link to a desk tab (the apps open #today) opens BADSCANDAL");
+  /* the Mac workers panel stays on Phones, where it has been since 15 Dec */
+  assert.match(read("js/hq-edits.js"), /var operations = window\.HQOperators \? HQOperators\.place\("phones"\) : "";/);
+  /* search calls the accounts half Farm, as the switch does */
+  const cmd = read("js/hq-cmd.js");
+  assert.match(cmd, /\["accounts", "home", "Farm home"/);
+  assert.doesNotMatch(cmd, /"Accounts home"/);
+});
+
+test("Content and Farm mode (still there, off) keeps the artist workspace out of saved choices, links and keyboard navigation", () => {
   for (const prior of ["badscandal", "label", "farm", null]) {
     const a=workspaces(prior,true,true,"#songs/old");
     assert.equal(a.W.current(),"farm");

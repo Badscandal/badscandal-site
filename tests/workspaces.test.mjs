@@ -36,7 +36,8 @@ test("the switch, the farm note and Add genre are on the page", () => {
   /* 8 Dec 2026 (Content · Accounts): intended, Luke: "the social farm should be content ... accounts". The switch reads
      BADSCANDAL · Content · Accounts (Label hidden 8 Dec); Content keeps the key "farm" (a saved choice still opens it) */
   assert.match(html, /data-ws="farm">Content</);
-  assert.match(html, /data-ws="accounts">Accounts</);
+  /* 18 Dec 2026: intended, the accounts half is called Farm on the switch (its name since 15 Dec, #251) */
+  assert.match(html, /data-ws="accounts">Farm</);
   assert.doesNotMatch(html, />Social Farm</);
   /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the note moved from the top of the Farm to the foot of Pages */
   /* 6 Dec 2026 (Pages round): intended, "Social Farm pages" (one list of pages now). 8 Dec 2026: "These accounts" */
