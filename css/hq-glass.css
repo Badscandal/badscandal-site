@@ -3,7 +3,8 @@
    identifies the workspace. Status, feedback and destructive actions keep
    distinct colours. Existing markup and media presentation stay intact. */
 
-html:has(body[data-hq-mode="content-farm"]) {
+/* Both Content and Farm set ws-farm, including when the artist desk is available. */
+html:has(body.ws-farm) {
   color-scheme:light dark;
   background:var(--ink);
   --ink:#10121b;
@@ -63,7 +64,7 @@ html:has(body[data-hq-mode="content-farm"]) {
   --mono:ui-monospace,"Geist Mono",Menlo,monospace;
 }
 @media (prefers-color-scheme:light) {
-  html:has(body[data-hq-mode="content-farm"]) {
+  html:has(body.ws-farm) {
     --ink:#f2f4fa;
     --ink-2:#fff;
     --ink-5:#edf0f7;
@@ -109,7 +110,7 @@ html:has(body[data-hq-mode="content-farm"]) {
     --gleam:#ffffffa8;
   }
 }
-body[data-hq-mode="content-farm"] {
+body.ws-farm {
   --tone:var(--content);
   --accent:var(--tone);
   --accent-soft:color-mix(in srgb,var(--tone) 9%,transparent);
@@ -129,18 +130,18 @@ body[data-hq-mode="content-farm"] {
   accent-color:var(--tone);
   min-height:100dvh;
 }
-body[data-hq-mode].ws-accounts {
-  --tone:var(--farm);
+body.ws-farm.ws-accounts {
+  --tone:var(--farm,var(--paper));
   --aura:#0b847f45;
   --shine:#31b4ba1e;
   --ice:#395da94d;
 }
 @media (prefers-color-scheme:light) {
-  body[data-hq-mode].ws-accounts {--aura:#81e7d877;--shine:#adf2ea80;--ice:#a6c4ff63}
+  body.ws-farm.ws-accounts {--aura:#81e7d877;--shine:#adf2ea80;--ice:#a6c4ff63}
 }
 
 /* A curved highlight falls across the canvas, clear of the reading surfaces. */
-body[data-hq-mode]::before {
+body.ws-farm::before {
   background:
     radial-gradient(75% 48% at 26% -31%,transparent 98%,var(--gleam) 99.3%,transparent 100%),
     radial-gradient(88% 55% at 76% -38%,transparent 95%,var(--gleam) 97%,transparent 100%),
@@ -149,40 +150,40 @@ body[data-hq-mode]::before {
     radial-gradient(58% 45% at 33% -14%,var(--shine),transparent 90%),
     var(--ink);
 }
-body[data-hq-mode] ::selection {background:var(--accent-line);color:var(--paper)}
-body[data-hq-mode] :is(button,a,summary,[tabindex]):focus-visible {
+body.ws-farm ::selection {background:var(--accent-line);color:var(--paper)}
+body.ws-farm :is(button,a,summary,[tabindex]):focus-visible {
   outline:3px solid var(--focus);
   outline-offset:3px;
 }
-body[data-hq-mode] :is(button,summary,a,select) {touch-action:manipulation}
-body[data-hq-mode] :is(input,textarea,select) {color-scheme:light dark}
-body[data-hq-mode] :is(input,textarea)::placeholder {color:var(--muted);opacity:1}
-body[data-hq-mode] :is(input,textarea,select):focus-visible {
+body.ws-farm :is(button,summary,a,select) {touch-action:manipulation}
+body.ws-farm :is(input,textarea,select) {color-scheme:light dark}
+body.ws-farm :is(input,textarea)::placeholder {color:var(--muted);opacity:1}
+body.ws-farm :is(input,textarea,select):focus-visible {
   border-color:var(--focus);
   outline:2px solid var(--focus);
   outline-offset:2px;
 }
-body[data-hq-mode] #shell #main {
+body.ws-farm #shell #main {
   width:var(--bar-width);
   max-width:none;
   padding:clamp(24px,3vw,44px) 8px 48px;
   margin:0 auto;
 }
-body[data-hq-mode] #workspace {min-width:0}
+body.ws-farm #workspace {min-width:0}
 #editsBody :is(#edTop,#ccNav,#edMain) {min-width:0}
 
 /* Shared navigation. The tools and the workspace picker retain the same
    hit areas as the page moves. On compact screens the section dock moves
    to the safe bottom edge, away from Search and the picker. */
-body[data-hq-mode] #shell .hdr,
-body[data-hq-mode] #farmNav {
+body.ws-farm #shell .hdr,
+body.ws-farm #farmNav {
   background:linear-gradient(135deg,#ffffff0e,transparent 52%),var(--chrome);
   border:1px solid var(--header-edge);
   box-shadow:inset 0 1px 0 var(--glass-edge),var(--float);
   -webkit-backdrop-filter:var(--chrome-blur);
   backdrop-filter:var(--chrome-blur);
 }
-body[data-hq-mode] #shell .hdr {
+body.ws-farm #shell .hdr {
   position:sticky;
   top:var(--bar-top);
   margin:var(--bar-top) auto 0;
@@ -194,10 +195,10 @@ body[data-hq-mode] #shell .hdr {
   gap:8px;
   align-items:center;
 }
-body[data-hq-mode].hq-scrolled #shell .hdr {
+body.ws-farm.hq-scrolled #shell .hdr {
   background-color:color-mix(in srgb,var(--chrome) 13%,var(--ink-2));
 }
-body[data-hq-mode].hq-scrolled:not(.hdr-hide) #shell::before {
+body.ws-farm.hq-scrolled:not(.hdr-hide) #shell::before {
   content:"";
   position:fixed;
   inset:0 0 auto;
@@ -206,8 +207,8 @@ body[data-hq-mode].hq-scrolled:not(.hdr-hide) #shell::before {
   pointer-events:none;
   background:linear-gradient(var(--ink),color-mix(in srgb,var(--ink) 91%,transparent) 46%,transparent);
 }
-body[data-hq-mode] #shell .hdr-tools {gap:4px}
-body[data-hq-mode] #shell .hdr .iconbtn {
+body.ws-farm #shell .hdr-tools {gap:4px}
+body.ws-farm #shell .hdr .iconbtn {
   border:1px solid transparent;
   color:var(--uv);
   background:none;
@@ -216,9 +217,9 @@ body[data-hq-mode] #shell .hdr .iconbtn {
   min-height:44px;
   min-width:44px;
 }
-body[data-hq-mode] #shell .hdr .iconbtn svg {width:20px;height:20px;stroke-width:1.75}
-body[data-hq-mode] #wsSwitch {
-  flex:0 0 234px;
+body.ws-farm #shell .hdr .iconbtn svg {width:20px;height:20px;stroke-width:1.75}
+body.ws-farm #wsSwitch {
+  flex:0 0 auto;
   min-width:0;
   gap:3px;
   padding:3px;
@@ -228,7 +229,8 @@ body[data-hq-mode] #wsSwitch {
   border-radius:19px;
   box-shadow:inset 0 1px 2px #0f224407;
 }
-body[data-hq-mode] #wsSwitch button {
+body.ws-farm #wsSwitch button {
+  flex:1 1 auto;
   display:flex;
   align-items:center;
   justify-content:center;
@@ -242,12 +244,12 @@ body[data-hq-mode] #wsSwitch button {
   box-shadow:none;
   transition:background .16s ease,color .16s ease;
 }
-body[data-hq-mode] #wsSwitch button[aria-selected="true"] {
+body.ws-farm #wsSwitch button[aria-selected="true"] {
   background:var(--pane);
   color:var(--paper);
   box-shadow:inset 0 1px var(--glass-edge),0 1px 4px #0e16471f,0 3px 10px #0d24500c;
 }
-#wsSwitch button::before {
+body[data-hq-mode="content-farm"] #wsSwitch button::before {
   content:"";
   width:18px;
   height:18px;
@@ -305,8 +307,8 @@ body[data-hq-mode] #wsSwitch button[aria-selected="true"] {
   box-shadow:0 0 0 2px var(--ink-2);
 }
 @media (min-width:1180px) {
-  body[data-hq-mode] #shell .hdr-tools {margin-left:auto;margin-right:54px}
-  body[data-hq-mode] #shell .hdr #cmdBtn {
+  body.ws-farm #shell .hdr-tools {margin-left:auto;margin-right:54px}
+  body.ws-farm #shell .hdr #cmdBtn {
     width:auto;
     padding:0 14px;
     gap:10px;
@@ -315,7 +317,7 @@ body[data-hq-mode] #wsSwitch button[aria-selected="true"] {
   }
   #cmdBtn .cmdhint {display:flex;align-items:center;gap:12px;font:540 14px/1 var(--sans)}
   #cmdBtn .cmdhint kbd {font:600 12px/1.25 var(--sans);color:var(--muted);padding:3px 6px;border-radius:6px}
-  body[data-hq-mode] #farmNav {
+  body.ws-farm #farmNav {
     inset:calc(var(--bar-top) + 13px) 0 auto;
     margin:0 auto;
     width:max-content;
@@ -344,8 +346,8 @@ body[data-hq-mode] #wsSwitch button[aria-selected="true"] {
   #farmNav .railfoot span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 }
 @media (max-width:1179px) {
-  body[data-hq-mode] #shell #main {padding-bottom:calc(120px + env(safe-area-inset-bottom))}
-  body[data-hq-mode] #farmNav {
+  body.ws-farm #shell #main {padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+  body.ws-farm #farmNav {
     left:0;
     right:0;
     bottom:calc(12px + env(safe-area-inset-bottom));
@@ -379,36 +381,39 @@ body[data-hq-mode] #wsSwitch button[aria-selected="true"] {
     box-shadow:0 0 0 2px var(--ink-2);
   }
   #farmNav .nbadge.fm-late::after {width:6px;height:6px;top:-2px;right:-2px}
-  body[data-hq-mode] #shell::after {background:linear-gradient(transparent,var(--ink) 95%)}
+  body.ws-farm #shell::after {background:linear-gradient(transparent,var(--ink) 95%)}
 }
 @media (max-width:899px) {
-  body[data-hq-mode="content-farm"] {
+  body.ws-farm {
     --bar-top:calc(10px + env(safe-area-inset-top));
     --bar-side:max(env(safe-area-inset-right),env(safe-area-inset-left),clamp(12px,3.8vw,26px));
     --hdr:calc(var(--bar-top) + 62px);
   }
-  body[data-hq-mode] #shell #main {padding-inline:0;padding-top:20px}
-  body[data-hq-mode] #shell .hdr {padding:5px 7px;min-height:62px;gap:4px;border-radius:23px}
-  body[data-hq-mode] #shell .hdr #cmdBtn {margin-left:auto;justify-content:center;flex:0 0 44px}
-  body[data-hq-mode] #shell .hdr #cmdBtn::after {display:none}
-  body[data-hq-mode] #shell #wsSwitch {flex:0 1 248px;max-width:calc(100% - 96px);border:0;background:none;box-shadow:none;padding:2px;order:1}
-  body[data-hq-mode] #shell #wsSwitch button {font-size:14px;gap:6px;padding:0 8px}
+  body.ws-farm #shell #main {padding-inline:0;padding-top:20px}
+  body.ws-farm #shell .hdr {padding:5px 7px;min-height:62px;gap:4px;border-radius:23px}
+  body.ws-farm #shell .hdr #cmdBtn {margin-left:auto;justify-content:center;flex:0 0 44px}
+  body.ws-farm #shell .hdr #cmdBtn::after {display:none}
+  body.ws-farm #shell #wsSwitch {flex:0 1 auto;max-width:calc(100% - 96px);border:0;background:none;box-shadow:none;padding:2px;order:1}
+  body.ws-farm #shell #wsSwitch button {font-size:14px;gap:6px;padding:0 8px}
 }
-@media (max-width:359px) {
-  body[data-hq-mode] #shell #wsSwitch button {font-size:13px;gap:4px;padding:0 4px}
+@media (max-width:389px) {
+  body.ws-farm #shell #wsSwitch button {font-size:13px;gap:4px;padding:0 4px}
   #wsSwitch button::before {width:16px;height:16px}
 }
-@media (max-width:335px) {
+@media (max-width:359px) {
+  body.ws-farm #shell .hdr {padding-inline:3px;gap:1px}
+  body.ws-farm #shell #wsSwitch {max-width:calc(100% - 90px);padding:0;gap:1px}
+  body.ws-farm #shell #wsSwitch button {font-size:12px;padding:0 3px}
   #wsSwitch button::before {display:none}
 }
 @media (hover:hover) and (pointer:fine) {
-  body[data-hq-mode] #shell :is(.hdr .iconbtn,#farmNav button:not([aria-current])):hover {color:var(--paper);background-color:var(--fill-2)}
-  body[data-hq-mode] #shell #wsSwitch button:not([aria-selected="true"]):hover {color:var(--paper);background:var(--hover)}
-  body[data-hq-mode] #shell #farmNav .railfoot:hover {color:var(--red);background:var(--red-soft)}
+  body.ws-farm #shell :is(.hdr .iconbtn,#farmNav button:not([aria-current])):hover {color:var(--paper);background-color:var(--fill-2)}
+  body.ws-farm #shell #wsSwitch button:not([aria-selected="true"]):hover {color:var(--paper);background:var(--hover)}
+  body.ws-farm #shell #farmNav .railfoot:hover {color:var(--red);background:var(--red-soft)}
 }
 
 /* Page titles and related destinations. The count belongs to its link. */
-body[data-hq-mode] #editsBody:not([hidden]) {
+body.ws-farm #editsBody:not([hidden]) {
   display:grid;
   grid-template-columns:minmax(0,1fr) auto;
   align-items:start;
@@ -565,7 +570,7 @@ body.ws-farm #workspace #edTop .fmhead h1 {
 #editsBody .edwarn {color:var(--warn)}
 #editsBody .ederr {color:var(--red)}
 #workspace #editsBody :is(.edok,.sendbtn,button.wsgo),
-body[data-hq-mode] .login button[type="submit"],
+body.ws-farm .login button[type="submit"],
 #shell .hp-refresh {
   background:var(--paper);
   color:var(--ink);
@@ -613,7 +618,7 @@ body[data-hq-mode] .login button[type="submit"],
 #editsBody :is(button,input,select,textarea):disabled {cursor:default}
 @media (hover:hover) and (pointer:fine) {
   #workspace #editsBody :is(.edok,.sendbtn,button.wsgo):enabled:hover,
-  body[data-hq-mode] .login button[type="submit"]:hover,
+  body.ws-farm .login button[type="submit"]:hover,
   #shell .hp-refresh:hover {
     filter:none;
     color:var(--ink);
@@ -623,7 +628,7 @@ body[data-hq-mode] .login button[type="submit"],
   #workspace #editsBody button.fm-text:hover {color:var(--tone)}
 }
 @media(max-width:1179px) {
-  body[data-hq-mode] #farmNav {background-color:color-mix(in srgb,var(--chrome) 30%,var(--ink-2))}
+  body.ws-farm #farmNav {background-color:color-mix(in srgb,var(--chrome) 30%,var(--ink-2))}
   #editsBody :is(.t-lbl,.edsechead,.edsubhead) {font-size:16px}
 }
 
@@ -1211,6 +1216,7 @@ body[data-hq-mode] .login button[type="submit"],
 /* Scheduling. View, destination, search and filters share a toolbar
    where there is room. Small calendars retain all seven dates. */
 #editsBody .cs-calendar {
+  --pw-rail:78px;
   --g-scheduled:#92baff;
   --g-posted:var(--ok);
   --g-running:var(--warn);
@@ -1307,7 +1313,11 @@ body[data-hq-mode] .login button[type="submit"],
 }
 #editsBody .cs-calendar .fmmonth .fmmhead span {color:var(--muted);font-size:13px}
 #editsBody .cs-calendar .fmmonth .fmmday.fmout2 {opacity:.86}
-#workspace #editsBody .cs-calendar .fmmday .fmmnote {opacity:1;color:var(--uv)}
+#workspace #editsBody .cs-calendar .fmmday .fmmnote {opacity:1;color:var(--uv);margin:0}
+@container (max-width:540px) {
+  /* The compact note marker is a dot. Keep the desktop pencil out of it. */
+  #workspace #editsBody .cs-calendar .fmmday .fmmnote {font-size:0;background:var(--farm)}
+}
 #editsBody .cs-calendar .fmmonth .fmmday .cs-total {color:var(--muted)}
 #editsBody .cs-calendar button.fmmday {grid-template-columns:minmax(0,1fr)}
 #editsBody .cs-calendar .fmmdots {min-width:0;gap:1px}
@@ -1439,9 +1449,9 @@ body[data-hq-mode] .login button[type="submit"],
 
 /* Scheduling confirmation uses the same palette as the calendar.
    The footer remains solid above long previews. */
-body[data-hq-mode] .cal-sheet {color:var(--paper)}
-body[data-hq-mode] .cal-sheet .cal-scrim {background:#080e2385}
-body[data-hq-mode] .cal-sheet .cal-card {
+body.ws-farm .cal-sheet {color:var(--paper)}
+body.ws-farm .cal-sheet .cal-scrim {background:#080e2385}
+body.ws-farm .cal-sheet .cal-card {
   background:var(--ink-2);
   border-color:var(--glass-edge);
   box-shadow:var(--float);
@@ -1754,11 +1764,11 @@ body[data-hq-mode] .cal-sheet .cal-card {
 }
 
 /* Entry and overlays. Keep the full wordmark on the sign-in screen. */
-body[data-hq-mode]:has(#login:not([hidden])) {padding-bottom:0}
-body[data-hq-mode] #login {
+body.ws-farm:has(#login:not([hidden])) {padding-bottom:0}
+body.ws-farm #login {
   padding:calc(26px + env(safe-area-inset-top)) clamp(15px,4vw,36px) calc(26px + env(safe-area-inset-bottom));
 }
-body[data-hq-mode] #login::before {
+body.ws-farm #login::before {
   width:100%;
   height:100%;
   inset:0;
@@ -1771,7 +1781,7 @@ body[data-hq-mode] #login::before {
   border:0;
   box-shadow:none;
 }
-body[data-hq-mode] #login form {
+body.ws-farm #login form {
   position:relative;
   max-width:415px;
   padding:clamp(23px,5vw,36px);
@@ -1811,34 +1821,34 @@ body[data-hq-mode] #login form {
 #login .err {color:var(--uv)}
 #login input:not(.sr) {border:1px solid var(--edge);background:var(--fill-1);border-radius:14px;min-height:50px}
 #login input:focus-visible {border-color:var(--focus);outline:2px solid var(--focus);outline-offset:0}
-body[data-hq-mode] #login button {min-height:50px;border-radius:14px}
-body[data-hq-mode] #login button[type="submit"] {font-size:16px;margin-top:22px}
+body.ws-farm #login button {min-height:50px;border-radius:14px}
+body.ws-farm #login button[type="submit"] {font-size:16px;margin-top:22px}
 #login :is(.np-show,.np-back) {color:var(--paper)}
 #login .np-h {font-size:21px;letter-spacing:-.03em}
 @media(max-width:355px) {
   #login h1 {gap:7px}
   #login h1::before {width:30px;height:30px;background-size:22px,cover}
 }
-body[data-hq-mode] #cmdBox {
+body.ws-farm #cmdBox {
   background:var(--ink-2);
   border:1px solid var(--header-edge);
   border-radius:24px;
   color:var(--paper);
   box-shadow:var(--float);
 }
-body[data-hq-mode] #cmdBox .cmd-in:focus-within {box-shadow:inset 0 -2px 0 var(--accent-line)}
-body[data-hq-mode] #cmdBox .cmd-o {border-radius:13px;min-height:46px;color:var(--paper)}
-body[data-hq-mode] #cmdBox .cmd-o[aria-selected="true"] {background:var(--accent-soft);color:var(--tone)}
-body[data-hq-mode] #cmdBox .cmd-o[aria-selected="true"] .cmd-l {font-weight:620}
-body[data-hq-mode] #cmdBox .cmd-o .cmd-k {border-radius:9px}
-body[data-hq-mode] #cmdBox .cmd-o[aria-selected="true"] .cmd-k {background:var(--accent-soft)}
-body[data-hq-mode] #cmdBox .cmd-in input {color:var(--paper)}
-body[data-hq-mode] #cmdBox .cmd-in input::placeholder {color:var(--muted)}
-body[data-hq-mode] #shell :is(.moresheet,.hpanel) {background:var(--ink-2);border-color:var(--header-edge);box-shadow:var(--float)}
-body[data-hq-mode] .netbar {background:var(--ink-2);border:1px solid var(--warn-line);color:var(--warn)}
-body[data-hq-mode] .netbar button {color:var(--ink);background:var(--paper);border-radius:12px}
-body[data-hq-mode] #topProgress {background:var(--tone)}
-body[data-hq-mode] dialog[data-now-review] {
+body.ws-farm #cmdBox .cmd-in:focus-within {box-shadow:inset 0 -2px 0 var(--accent-line)}
+body.ws-farm #cmdBox .cmd-o {border-radius:13px;min-height:46px;color:var(--paper)}
+body.ws-farm #cmdBox .cmd-o[aria-selected="true"] {background:var(--accent-soft);color:var(--tone)}
+body.ws-farm #cmdBox .cmd-o[aria-selected="true"] .cmd-l {font-weight:620}
+body.ws-farm #cmdBox .cmd-o .cmd-k {border-radius:9px}
+body.ws-farm #cmdBox .cmd-o[aria-selected="true"] .cmd-k {background:var(--accent-soft)}
+body.ws-farm #cmdBox .cmd-in input {color:var(--paper)}
+body.ws-farm #cmdBox .cmd-in input::placeholder {color:var(--muted)}
+body.ws-farm #shell :is(.moresheet,.hpanel) {background:var(--ink-2);border-color:var(--header-edge);box-shadow:var(--float)}
+body.ws-farm .netbar {background:var(--ink-2);border:1px solid var(--warn-line);color:var(--warn)}
+body.ws-farm .netbar button {color:var(--ink);background:var(--paper);border-radius:12px}
+body.ws-farm #topProgress {background:var(--tone)}
+body.ws-farm dialog[data-now-review] {
   --review-muted:var(--muted);
   --review-line:var(--glass-line);
   background:var(--ink-2);
@@ -1847,34 +1857,34 @@ body[data-hq-mode] dialog[data-now-review] {
   border-radius:24px;
   box-shadow:var(--float);
 }
-body[data-hq-mode] dialog[data-now-review] .now-warning {color:var(--warn)}
-body[data-hq-mode] dialog[data-now-review] [data-now-yes] {background:var(--paper);color:var(--ink)}
-body[data-hq-mode] dialog[data-now-review] button:focus-visible {outline-color:var(--focus)}
-body[data-hq-mode] dialog[data-now-review]::backdrop {background:#080e2385}
+body.ws-farm dialog[data-now-review] .now-warning {color:var(--warn)}
+body.ws-farm dialog[data-now-review] [data-now-yes] {background:var(--paper);color:var(--ink)}
+body.ws-farm dialog[data-now-review] button:focus-visible {outline-color:var(--focus)}
+body.ws-farm dialog[data-now-review]::backdrop {background:#080e2385}
 
 /* Respect device preferences without changing playback or the gestures
    supplied by a video preview. */
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more) {
-  body[data-hq-mode] {
+  body.ws-farm {
     --glass:var(--ink-2);
     --chrome:var(--ink-2);
     --glass-line:color-mix(in srgb,var(--paper) 30%,transparent);
     --chrome-blur:none;
     --header-edge:var(--glass-line);
   }
-  body[data-hq-mode]::before,body[data-hq-mode] #login::before {background:var(--ink)}
-  body[data-hq-mode] #editsBody #ccNav .cc-nav,body[data-hq-mode] #edMake .edbar {background:var(--ink-2)}
+  body.ws-farm::before,body.ws-farm #login::before {background:var(--ink)}
+  body.ws-farm #editsBody #ccNav .cc-nav,body.ws-farm #edMake .edbar {background:var(--ink-2)}
 }
 @media(prefers-reduced-motion:reduce) {
-  body[data-hq-mode] #shell :is(.hdr,.nav,.nav button,.wsswitch button,.cc-nav button,.edcard,.edstyle,.edseg label,.cs-refs button,.cs-week button,.fmseg button,.wscard,.copybtn,.edok,.fmmday),
-  body[data-hq-mode] #editsBody .su-jump button::after {
+  body.ws-farm #shell :is(.hdr,.nav,.nav button,.wsswitch button,.cc-nav button,.edcard,.edstyle,.edseg label,.cs-refs button,.cs-week button,.fmseg button,.wscard,.copybtn,.edok,.fmmday),
+  body.ws-farm #editsBody .su-jump button::after {
     transition:none;
     animation:none;
   }
   #workspace #edMake .mkgroups button[data-mkgo]:hover,#edMake .cs-refs [data-mkref]:hover {transform:none}
 }
 @media(forced-colors:active) {
-  body[data-hq-mode] #shell :is([aria-selected="true"],[aria-current="page"],[aria-pressed="true"],[aria-expanded="true"]) {
+  body.ws-farm #shell :is([aria-selected="true"],[aria-current="page"],[aria-pressed="true"],[aria-expanded="true"]) {
     outline:2px solid Highlight;
     outline-offset:-3px;
   }
@@ -1918,10 +1928,10 @@ body[data-hq-mode] dialog[data-now-review]::backdrop {background:#080e2385}
   #workspace #editsBody .edgrid .edpost:has(>.libcaption)>.edfoot {grid-area:6/1/7/-1}
 }
 @media(max-width:1179px) {
-  body[data-hq-mode="content-farm"] :is(button,input,textarea,select,summary,[tabindex="0"]) {
+  body.ws-farm :is(button,input,textarea,select,summary,[tabindex="0"]) {
     scroll-margin-bottom:calc(100px + env(safe-area-inset-bottom));
   }
-  body[data-hq-mode="content-farm"] #farmNav {
+  body.ws-farm #farmNav {
     background-color:color-mix(in srgb,var(--chrome) 13%,var(--ink-2));
   }
 }
@@ -1929,17 +1939,17 @@ body[data-hq-mode] dialog[data-now-review]::backdrop {background:#080e2385}
 /* A landscape phone has enough width for one strip, and very little
    height for two. Keep all destinations visible above the content. */
 @media (min-width:640px) and (max-width:1179px) and (max-height:540px) and (orientation:landscape) {
-  body[data-hq-mode="content-farm"] {
+  body.ws-farm {
     --bar-top:calc(6px + env(safe-area-inset-top));
     --bar-side:max(env(safe-area-inset-right),env(safe-area-inset-left),12px);
     --hdr:calc(var(--bar-top) + 56px);
   }
-  body[data-hq-mode] #shell .hdr {padding:4px 6px;min-height:56px;gap:2px;transform:none;border-radius:20px}
-  body[data-hq-mode] #shell #wsSwitch {flex:0 0 174px;padding:1px;gap:0;border:0}
-  body[data-hq-mode] #shell #wsSwitch button {font-size:13px;padding:0 5px;gap:4px}
-  body[data-hq-mode] #shell #wsSwitch button::before {display:none}
-  body[data-hq-mode="content-farm"] #farmNav {
-    inset:calc(var(--bar-top) + 6px) 0 auto 82px;
+  body.ws-farm #shell .hdr {padding:4px 6px;min-height:56px;gap:2px;transform:none;border-radius:20px}
+  body.ws-farm #shell #wsSwitch {flex:0 0 auto;padding:1px;gap:2px;border:0}
+  body.ws-farm #shell #wsSwitch button {font-size:13px;padding:0 5px;gap:4px}
+  body.ws-farm #shell #wsSwitch button::before {display:none}
+  body.ws-farm #farmNav {
+    inset:calc(var(--bar-top) + 6px) 0 auto 122px;
     height:44px;
     width:max-content;
     max-width:none;
@@ -1964,8 +1974,8 @@ body[data-hq-mode] dialog[data-now-review]::backdrop {background:#080e2385}
   }
   #farmNav button[data-farea] svg {width:17px;height:17px}
   #farmNav button .nbadge {position:relative;inset:auto;box-shadow:none}
-  body[data-hq-mode] #shell::after {display:none}
-  body[data-hq-mode] #shell #main {padding:14px 0 calc(32px + env(safe-area-inset-bottom))}
+  body.ws-farm #shell::after {display:none}
+  body.ws-farm #shell #main {padding:14px 0 calc(32px + env(safe-area-inset-bottom))}
   #editsBody #edTop .fmhead {grid-area:1/1/2/2;margin-bottom:12px;align-self:center}
   body.ws-farm #workspace #edTop .fmhead h1 {font-size:31px}
   #editsBody #ccNav .cc-nav {grid-area:1/2/2/3;margin-bottom:12px;gap:0;padding:2px}
@@ -1978,23 +1988,23 @@ body[data-hq-mode] dialog[data-now-review]::backdrop {background:#080e2385}
 }
 @media(min-width:640px) and (max-width:799px) and (max-height:540px) and (orientation:landscape) {
   #farmNav button[data-farea] svg {display:none}
-  #farmNav button[data-farea] {gap:3px;padding-inline:6px}
+  #farmNav button[data-farea] {gap:3px;padding-inline:5px}
   #editsBody #ccNav .cc-nav button {padding-inline:6px}
 }
 
 
 /* Full-screen review. Keep the platform picker between the two controls
    even at 320px. On short touch screens only the phone mockup scales. */
-body[data-hq-mode] .reel-ui .rui-seg button {height:44px}
-body[data-hq-mode] .reel-ui .rui-nav .rui-btn {width:44px;height:44px}
+body.ws-farm .reel-ui .rui-seg button {height:44px}
+body.ws-farm .reel-ui .rui-nav .rui-btn {width:44px;height:44px}
 @media (max-width:359px) {
-  body[data-hq-mode] .reel-ui .rui-top {padding-inline:6px;gap:4px}
-  body[data-hq-mode] .reel-ui .rui-seg button {padding-inline:7px;font-size:13px}
+  body.ws-farm .reel-ui .rui-top {padding-inline:6px;gap:4px}
+  body.ws-farm .reel-ui .rui-seg button {padding-inline:7px;font-size:13px}
 }
 @media (pointer:coarse) and (min-width:700px) and (max-height:540px) and (orientation:landscape) {
-  body[data-hq-mode] .reel {overflow:hidden}
-  body[data-hq-mode] .reel-phone {overflow:visible}
-  body[data-hq-mode] .reel-phone .reel-ui {
+  body.ws-farm .reel {overflow:hidden}
+  body.ws-farm .reel-phone {overflow:visible}
+  body.ws-farm .reel-phone .reel-ui {
     --sat:env(safe-area-inset-top,0px);
     --sab:env(safe-area-inset-bottom,0px);
     inset:50% auto auto 50%;
@@ -2002,7 +2012,7 @@ body[data-hq-mode] .reel-ui .rui-nav .rui-btn {width:44px;height:44px}
     height:100dvh;
     transform:translate(-50%,-50%) scale(calc(1 / var(--reel-k,1)));
   }
-  body[data-hq-mode] .reel-ui :is(.rui-top,.rui-bottom) {
+  body.ws-farm .reel-ui :is(.rui-top,.rui-bottom) {
     padding-inline:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));
   }
 }
@@ -2011,16 +2021,27 @@ body[data-hq-mode] .reel-ui .rui-nav .rui-btn {width:44px;height:44px}
 #editsBody .pw-tools {display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-bottom:12px}
 #editsBody .pw-tools span,.pw-grid {display:none}
 #editsBody .pw-tools span {color:var(--muted);font-size:13px}
-#editsBody button.pw-primary,#pwComposer .pw-primary {border:1px solid transparent;background:var(--farm);color:var(--accent-ink);padding:10px 19px;font:650 14px/21px var(--sans,sans-serif);border-radius:14px;min-height:44px}
+#editsBody button.pw-primary,#pwComposer .pw-primary {border:1px solid transparent;background:var(--farm,var(--paper));color:var(--accent-ink);padding:10px 19px;font:650 14px/21px var(--sans,sans-serif);border-radius:14px;min-height:44px}
 @container (min-width:880px) {
   #editsBody .pw-tools span {display:block}
-  #editsBody .cs-calendar .cs-week {margin-left:80px;gap:3px}
-  #editsBody .cs-calendar .cs-week button {gap:5px 7px;grid-template-columns:1fr 1fr;align-items:center;align-content:center;border-radius:12px;padding:8px 3px}
-  #editsBody .cs-calendar .cs-week button>span:first-child {justify-self:end}
-  #editsBody .cs-calendar .cs-week button>b {justify-self:start;font-size:19px}
-  #editsBody .cs-calendar .cs-week button>small {grid-column:1/-1}
+  /* The day headings and the seven columns use the same track widths.
+     Keep visual separation inside each track so the last day stays aligned. */
+  #editsBody .cs-calendar .cs-week {margin-inline:calc(var(--pw-rail) + 1px) 1px;gap:0}
+  #editsBody .cs-calendar .cs-week button {
+    display:flex;
+    flex-flow:row wrap;
+    gap:4px 6px;
+    align-items:center;
+    justify-content:center;
+    align-content:center;
+    border-radius:12px;
+    padding:8px 3px;
+    margin-inline:2px;
+  }
+  #editsBody .cs-calendar .cs-week button>b {font-size:19px}
+  #editsBody .cs-calendar .cs-week button>small {flex:0 0 100%;text-align:center}
   #editsBody .cs-calendar .cs-week button :is(em,.cc-cov) {display:none}
-  #editsBody .pw-grid {display:grid;grid-template-columns:78px repeat(7,minmax(0,1fr));border:1px solid var(--glass-line);border-radius:15px;margin-top:8px;overflow:hidden;font-variant-numeric:tabular-nums}
+  #editsBody .pw-grid {display:grid;grid-template-columns:var(--pw-rail) repeat(7,minmax(0,1fr));border:1px solid var(--glass-line);border-radius:15px;margin-top:8px;overflow:hidden;font-variant-numeric:tabular-nums}
   #editsBody .pw-hour {color:var(--muted);font-size:11px;line-height:1.55;padding:12px 5px 9px 7px}
   #editsBody .pw-hour b {display:block;color:var(--paper);font-weight:550}
   #editsBody .pw-grid>:nth-child(n+9) {border-top:1px solid var(--glass-line)}
@@ -2036,7 +2057,7 @@ body[data-hq-mode] .reel-ui .rui-nav .rui-btn {width:44px;height:44px}
   #editsBody .pw-post span {display:flex;justify-content:space-between;align-items:center;gap:2px;flex-wrap:wrap}
   #editsBody .pw-grid .pw-post em {font-size:10px;font-style:normal;color:var(--muted);background:none;line-height:1.4}
   #editsBody .pw-post b {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;font-weight:600}
-  #editsBody .pw-post small {font-size:11px;color:var(--stat)}
+  #editsBody .pw-post small {font-size:11px;color:var(--stat);overflow-wrap:anywhere}
 }
 #editsBody .pw-hover,#pwComposer .pw-hover {outline:2px dashed var(--farm);outline-offset:-3px}
 html:has(#pwComposer[open]) {overflow:hidden}
@@ -2058,6 +2079,16 @@ html:has(#pwComposer[open]) {overflow:hidden}
 #pwComposer .pw-options,#pwComposer .libcaption {display:grid;gap:14px;align-content:start}
 #pwComposer :is(label,.libcaphead) {font-size:14px;font-weight:600;display:grid;gap:6px}
 #pwComposer :is(select,input:not([type=checkbox],[type=file]),textarea) {appearance:auto;background:var(--ink-2);color:var(--paper);border:1px solid var(--edge);border-radius:11px;padding:10px;font:450 16px/1.4 var(--sans,sans-serif);width:100%;height:auto;min-height:44px;max-width:100%;margin:0}
+#pwComposer .pw-options select {
+  -webkit-appearance:none;
+  appearance:none;
+  padding-right:34px;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-size:5px 5px;
+  background-position:right 19px center,right 14px center;
+  background-repeat:no-repeat;
+  text-overflow:ellipsis;
+}
 #pwComposer .pw-when {display:grid;grid-template-columns:1.2fr 1fr;gap:10px}
 #pwComposer .pw-ig {display:flex;gap:8px;align-items:center;font-size:13px;min-height:35px}
 #pwComposer .pw-ig input {width:18px;height:18px;accent-color:var(--farm)}
@@ -2087,7 +2118,6 @@ html:has(#pwComposer[open]) {overflow:hidden}
 #pwComposer .libcaption .libcaptext {font-size:15px;line-height:1.5;color:var(--paper)}
 #pwComposer .libcaphead {display:flex;flex-wrap:wrap;justify-content:space-between}
 #pwComposer .libcaphead small {font-size:12px}
-#pwComposer .pw-options select {appearance:auto;min-height:44px;background:var(--ink-2);color:var(--paper)}
 @media(max-width:680px) {
   #pwComposer.pw-saved .pw-video {flex-direction:row;justify-content:start;padding:7px 12px}
   #pwComposer.pw-saved video {max-height:82px;min-width:50px}
