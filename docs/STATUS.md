@@ -2,11 +2,11 @@
 
 ## 18 Dec 2026 · Calendar access and final assignment
 
-People lets the owner enable scheduling per login. New post checks the uploader and requires a channel pair. Calendar reorganisation and publisher controls retain their existing restrictions. The bilingual course adds a self-reported Survivors project with private review of the MP4 and the saved booking.
+Release #264 is live. People lets the owner enable scheduling per login. New post checks the uploader and requires a channel pair. Calendar reorganisation and publisher controls retain their existing restrictions. The bilingual course adds a self-reported Survivors project with private review of the MP4 and the saved booking.
 
 ## 18 Dec 2026 · Lilian’s Studio practicals
 
-Release #263 is live. Desktop and mobile checks passed. The practicals cover Farm operations, iPhone setup, creator briefs, aspect ratios, phone review and Calendar practice. The simulator makes no bookings. Live exact-time scheduling still requires the owner. The 33 original lessons and both languages remain available.
+Release #263 is live. Desktop and mobile checks passed. The practicals cover Farm operations, iPhone setup, creator briefs, aspect ratios, phone review and Calendar practice. The simulator makes no bookings. Release #264 extended exact-time scheduling to approved logins. The 33 original lessons and both languages remain available.
 
 ## 18 Dec 2026 · Calendar layout
 

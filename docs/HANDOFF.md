@@ -1,8 +1,14 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 18 Dec 2026 · Personal upload scheduling and final assignment (#264)
+
+Live. In People the owner can allow or remove scheduling for a specific active admin. The permission applies to New post and eligible saved drafts with verified uploader IDs. Disabling or resetting that login removes the grant. For sign-in links first revoke scheduling. Existing bookings remain. A wrong pair, unavailable slot or uncertain receipt is a reason to check the original entry before any further action.
+
+The [final assignment](LILIAN-STUDIO.md#final-assignment) is at `/lily/#survivors`. A self-check is ready for human review only. Look for an approved master and exactly one real booking.
+
 ## 18 Dec 2026 · Lilian’s Studio is live (#263)
 
-The unlisted [course](LILIAN-STUDIO.md) now has six Farm steps at `/lily/#farm` and five creator steps at `/lily/#creator` in English and Brazilian Portuguese. Keep their progress separate. Calendar practice uses fictional accounts. The owner still enters exact-time bookings in HQ.
+The unlisted [course](LILIAN-STUDIO.md) now has six Farm steps at `/lily/#farm` and five creator steps at `/lily/#creator` in English and Brazilian Portuguese. Keep their progress separate. Calendar practice uses fictional accounts. See #264 for the current scheduling permissions.
 
 ## 18 Dec 2026 · Calendar layout
 
@@ -443,8 +449,6 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
-
-- 18 Dec 2026 · `codex/hq-calendar-permission` adds owner-controlled scheduling for personal uploads and the bilingual [Survivors assignment](LILIAN-STUDIO.md#final-assignment). Verification includes revocation and duplicate checks.
 
 - (11 Dec 2026, PR #225, LIVE) `replanNiche` in netlify/lib/farm.mjs: a niche's accounts are re-planned together, TikTok first; `stripStock` on stored and handed-out captions.
 - **Add photos & videos opens the picker itself** (PR #224, LIVE 11 Dec 2026 on Luke's "deploy it all"). `hsOpen` (capture click) -> `hsInput().click()`; button not label; input touchable; `/^lilian\b/i` in `hsMay` + `HS.mayAdd`. Mac app needs HQ-App >= 1824de0 for any file picker.

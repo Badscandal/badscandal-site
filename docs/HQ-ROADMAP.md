@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 18 Dec 2026 · Calendar delegation and assessment
+
+Shipped in #264. Owner-managed access covers a scheduler’s own paired uploads. The course ends with a live project and a private review. Keep its saved checklist separate from HQ booking status.
+
 ## 18 Dec 2026 · Lilian’s Studio
 
 Released in #263. The Farm walkthrough now covers phone setup, troubleshooting and a practice booking. Content creation covers the reference, creator brief, three framing examples, Drive delivery and phone review. Keep the simulated handoff aligned with HQ scheduling permissions.
