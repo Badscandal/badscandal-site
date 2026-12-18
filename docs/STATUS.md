@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 18 Dec 2026 · Calendar layout
+
+Content and Farm share their theme independently of the artist switch. Calendar controls and date headings have been checked at phone, tablet and desktop sizes. Scheduling and publishing are unchanged.
+
 ## 18 Dec 2026 · BADSCANDAL back, Survivors out
 
 The workspace switch reads BADSCANDAL · Content · Farm (#260). Survivors is out, with the track on its page and the home card. Its page also sends to Glen Power's pixel 1487744616134749 (#261, songs.json `pixel`, `META_CAPI_TOKEN_<id>` for the server half). Checked live: /hq 200, /mcp 401, /survivors carries the track and data-pixel, listen.json mode out.

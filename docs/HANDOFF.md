@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 18 Dec 2026 · Calendar layout
+
+The Calendar now uses the active workspace for its colours and layout. Keep the three workspaces available. Check the New post contrast, the seven weekday columns, the compact month markers and the channel picker in light and dark modes.
+
 ## 18 Dec 2026 · BADSCANDAL back, Survivors out with its own pixel
 
 LIVE on Luke's "deploy": PR #260 (3a3d4b1) and PR #261 (5d8a3f8).

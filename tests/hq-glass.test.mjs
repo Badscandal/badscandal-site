@@ -82,3 +82,33 @@ test("the full-screen viewer's drawing rules stay inside it: a Songs card is als
   assert.match(read("js/hq-edits.js"), /class="rc rc-tt"/);
   assert.match(read("js/hq-staff.js"), /relcard rc/);
 });
+
+test("the three-workspace Calendar has a visible primary action in both colour schemes", () => {
+  const glass = read("css/hq-glass.css");
+  assert.match(read("js/hq-workspaces.js"), /classList\.toggle\("ws-farm", current === "farm"\)/);
+  assert.match(glass, /body\.ws-farm #editsBody:not\(\[hidden\]\)\s*\{\s*display:grid/);
+  const themes = [...glass.matchAll(/html:has\(body\.ws-farm\)\s*\{([^}]+)\}/g)];
+  assert.equal(themes.length, 2);
+  function luminance(declarations, token) {
+    const colour = declarations.split(token + ":")[1].split(";")[0].trim();
+    assert.match(colour, /^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i);
+    const hex = colour.length === 4 ? colour.slice(1).replace(/./g, c => c + c) : colour.slice(1);
+    return hex.match(/../g).reduce((sum, byte, i) => {
+      const x = parseInt(byte, 16) / 255;
+      return sum + [0.2126, 0.7152, 0.0722][i] * (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+    }, 0);
+  }
+  for (const [, declarations] of themes) {
+    const bg = luminance(declarations, "--farm");
+    const fg = luminance(declarations, "--accent-ink");
+    assert.ok((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) >= 4.5);
+  }
+  assert.match(glass, /button\.pw-primary[^{}]*\{[^}]*background:var\(--farm,var\(--paper\)\);color:var\(--accent-ink\)/);
+});
+
+test("week headings and time slots share one gutter without accumulating gaps", () => {
+  const glass = read("css/hq-glass.css");
+  assert.match(glass, /\.cs-calendar\s*\{[^}]*--pw-rail:\d+px/);
+  assert.match(glass, /\.cs-week\s*\{margin-inline:calc\(var\(--pw-rail\) \+ 1px\) 1px;gap:0/);
+  assert.match(glass, /\.pw-grid\s*\{[^}]*grid-template-columns:var\(--pw-rail\) repeat\(7,minmax\(0,1fr\)\);border:1px/);
+});
