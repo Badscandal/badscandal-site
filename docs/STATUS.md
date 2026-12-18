@@ -2,7 +2,7 @@
 
 ## 18 Dec 2026 · Lilian’s Studio practicals
 
-Course-only changes for Farm operations, iPhone setup, creator briefs, aspect ratios, phone review and Calendar practice. The simulator makes no bookings. Live exact-time scheduling still requires the owner. The 33 original lessons and both languages remain available.
+Release #263 is live. Desktop and mobile checks passed. The practicals cover Farm operations, iPhone setup, creator briefs, aspect ratios, phone review and Calendar practice. The simulator makes no bookings. Live exact-time scheduling still requires the owner. The 33 original lessons and both languages remain available.
 
 ## 18 Dec 2026 · Calendar layout
 
