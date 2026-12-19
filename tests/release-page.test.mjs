@@ -1,3 +1,4 @@
+// 19 Dec 2026: The standalone renderer is still tested but its host and creation triggers are retired.
 /* The release page (17 Nov 2026, Nova for Luke: "a single view of the whole release: pack fields and what's missing,
    every bot's steps with status and dates, the ad plan with Luke's notes on what he set up, post-launch results, and a
    checklist that shows when everything is ready"). The rules are HQLib.releasePage; the page only draws them. */
@@ -80,5 +81,5 @@ test("the page: a song's card opens its page, which draws the release page from 
   assert.match(js, /<a class="rc-head" href="#songs\/' \+ esc\(w\.sid\)/);
   assert.match(js, /releasePageHtml\(v, sheet\)/);
   assert.match(js, /L\.releasePage\(/);
-  assert.match(readFileSync(new URL("../hq.html", import.meta.url), "utf8"), /id="relPage"/);
+  assert.doesNotMatch(readFileSync(new URL("../hq.html", import.meta.url), "utf8"), /id="relPage"|id="relNew"/);
 });

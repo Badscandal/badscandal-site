@@ -1,3 +1,4 @@
+// 19 Dec 2026: No artist profile uploads or status hosts on the live shell. Profile data tools remain tested.
 /* Profiles (21 Nov 2026, Luke): "just have profile photo and banner I upload ... green should indicate that they're
    using my uploaded banner ... red means there's an issue". Made-up links and sizes.
    24 Nov 2026, Luke: "deezer is showing up as green with a green ring around it but the bots ... should be checking my
@@ -85,7 +86,7 @@ test("the page: uploads first, the strip of rings, every platform folded; no rep
   const b = L.profileBlocks(sampleBoard(NOW).profiles);
   assert.ok(L.profileOverview(b).chips.length > 0);
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  for (const id of ["profSum", "profStrip", "profiles-all", "profList", "profPhoto", "profBanner", "profRule"]) assert.match(page, new RegExp('id="' + id + '"'));
+  for (const id of ["profSum", "profStrip", "profiles-all", "profList", "profPhoto", "profBanner", "profRule"]) assert.doesNotMatch(page, new RegExp('id="' + id + '"'));
   assert.doesNotMatch(page, /id="profIssues"/, "24 Nov 2026: the issue cards are gone");
   const staff = readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8");
   assert.doesNotMatch(staff, /data-pfreply/, "24 Nov 2026: problems are handled in the bot's own chat");

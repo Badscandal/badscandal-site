@@ -1,3 +1,4 @@
+// 19 Dec 2026: Only the Ads report should mount. The legacy page picker and tiles are both retired.
 /* L6 (17 Nov 2026, Webmaster's #15): one tile per song page: is it live, what the button does, people and Spotify
    taps, whether Meta is receiving THIS page's events, and the home card. Made-up numbers only. */
 import { test } from "node:test";
@@ -97,7 +98,7 @@ test("the board carries pageBuilds; overview carries track, health and the home 
   assert.match(cf, /const page = pageOf\(body\);/);
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   assert.equal(html.includes('id="songTiles"'), false, "the tiles are gone");
-  assert.ok(html.indexOf('id="pickDot"') > html.indexOf('id="pages"'), "the dot is in the Pages picker");
+  assert.doesNotMatch(html, /id="pickDot"|id="pages"/);
   const hq = readFileSync(new URL("../js/hq.js", import.meta.url), "utf8");
   assert.match(hq, /function drawPickDot\(/);
   assert.match(hq, /L\.pageLive\(s, \{ today: today, now: Date\.now\(\), builds: b && b\.pageBuilds \}\)/);

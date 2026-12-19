@@ -1,3 +1,4 @@
+// 19 Dec 2026: An unpaired destination must prompt for a connection and cannot fall back to a named publisher.
 /* Content clarity, round 4 (15 Dec 2026, js/hq-edits.js). The upload is driven against the REAL server functions
    (netlify/lib/posts.mjs beginOwn / chunkOwn / commitOwn) over an in-memory store, so what is pinned is the actual
    retry behaviour, not a mock of it:
@@ -162,7 +163,8 @@ test("a failed piece keeps the upload resumable and says so", async () => {
 
 test("the Library card says who posts YouTube once, and the move sheet never names a video by its key", () => {
   assert.doesNotMatch(JS, /Recipients · |YouTube, conditional/);
-  assert.match(JS, /also\.push\("Laura posts it on YouTube \(@" \+ pg\.youtube \+ "\) after them\."\)/);
+  assert.doesNotMatch(JS, /Laura posts it on YouTube/);
+  assert.match(JS, /also\.push\("Check the YouTube connection for @" \+ pg\.youtube \+ " in Accounts\."\)/);
   assert.match(JS, /"YouTube \(@" \+ pg\.youtube \+ "\) is held: its channel needs a check first\."/);
   assert.match(JS, /"The Mac posts it on YouTube \(@" \+ pg\.youtube \+ "\) after TikTok" \+ \(pg\.macShorts === "private" \? ", as a private test\." : ", as a public Short\."\)/);
   assert.doesNotMatch(JS, /esc\(c\.title \|\| q\.edit\)/);

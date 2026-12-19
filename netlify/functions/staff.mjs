@@ -346,6 +346,13 @@ async function api(req, context, path) {
        5 Dec 2026 (red messages): next to them, each held edit nothing was seen of 48 h after it was taken ("red:<edit>");
        the message to Luke and Lilian about it comes from the hourly job (banks.mjs redAlerts). */
     /* 6 Dec 2026 (Social Farm UI overhaul): the Farm's header counts these lines too (W.farmNeeds) */
+    // Dashboard reads need account history only. Avoid loading alert queues and
+    // sending the desk roster, messages or decisions to the browser.
+    if (ws === "farm" && url.searchParams.get("view")==="accounts") {
+      try {
+        return json(200, await W.accountHistory(sample ? null : stores(context).desk, now, sample));
+      } catch { return json(503,{error:"Account history unavailable"}); }
+    }
     if (sample) { const v = W.sampleWorkspace(ws, now); if (ws === "farm") { v.needs = [...(v.needs || []), ...sampleLow(), ...sampleRed(now)]; v.auto = W.farmNeeds(v.auto, v.needs); } return json(200, v); }
     try {
       const st = stores(context);

@@ -1,3 +1,4 @@
+// 19 Dec 2026: Keep the chart math and renderer checks. The old per-page plots have no hosts in Ads.
 /* HQ charts (30 Nov 2026). Luke, looking at Pages for a page that was one week old: "improve the graphs site wide".
    What was wrong on his screen: "+242700% vs previous 7 days" (the week before was 1), a row under each chart that
    said "This period 1,310" while the card said 2,428 (the chart added up halves of its own line), two dates that
@@ -464,7 +465,7 @@ test("bars: one or two a day, round tops, the same scale, axis and reader as a l
   assert.match(pages, /\$\("ts"\)\.innerHTML = HQChart\.html\(rows, \{ kind: "bars"/);
   assert.match(pages, /\$\("hist"\)\.innerHTML = window\.HQChart \? HQChart\.html\(/);
   assert.doesNotMatch(pages, /setAttribute\("viewBox"|svg\.innerHTML|onpointermove|addEventListener\("resize"/);
-  assert.match(PAGE, /<div id="ts"><\/div>/);
+  assert.doesNotMatch(PAGE, /id="ts"|<script[^>]+hq-pages\.js/);
   assert.doesNotMatch(PAGE, /id="tip"/);
 });
 
@@ -487,7 +488,7 @@ test("Cost per tap has its own chart: a day's spend ÷ its taps, and a day with 
   assert.doesNotMatch(html, /hqchart-line/, "two readings three days apart: two dots, no line across the gap");
   assert.equal((html.match(/class="hqchart-dotpt"/g) || []).length, 2);
   /* the card has a place for it and Pages draws it there */
-  assert.match(PAGE, /id="cptCard">.*?<div id="sCpt"><\/div><\/div>/);
+  assert.doesNotMatch(PAGE, /id="cptCard"|id="sCpt"/);
   const pages = src("js/hq-pages.js");
   assert.match(pages, /HQLib\.cptSeries\(\(data\.series && data\.series\.day\) \|\| \[\], sp\.days\)/);
   assert.match(pages, /\$\("sCpt"\)\.innerHTML = HQChart\.html\(series, \{ label: "Cost per tap", currency: sp\.currency \|\| "", unit: "a tap" \}\)/);

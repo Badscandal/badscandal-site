@@ -1,3 +1,4 @@
+/* 19 Dec 2026: the Mac controls now ship independently of the retired dashboard. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as Ops from '../netlify/lib/operators.mjs';
@@ -42,7 +43,7 @@ test('Official aggregate input excludes handles, comments, farm accounts, cash, 
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 test("Owner gets a readable report and safe idea names, with no arbitrary text injected", async()=>{
- const js=readFileSync("js/hq-phone.js","utf8");
+ const js=readFileSync("js/hq-operators.js","utf8");
  const events={}, window={HQ:{}}, document={addEventListener:(k,cb)=>events[k]=cb,querySelectorAll:()=>[]};
  const job={id:'ideas',work:{...sample,needs:1,ideas:['match','<unsafe>'],values:{movieGap:3,other:'<unsafe>'}},history:[],result:{state:'ok',checked:3,issues:0,at:now}};
  const j={jobs:[job],owner:true,online:true,at:now,now};

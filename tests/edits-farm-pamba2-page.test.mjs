@@ -406,7 +406,11 @@ test("A missing note uses only current exact activity, escapes text and withhold
   assert.doesNotMatch(summary("job"), /example.invalid/);
   f.youtube.rows.push(video("failed", "failed", { text: "Laura couldn't upload it" }),
     video("private", "failed", { text: "Authorization: test-only" }), video("missing", "posted", {}));
-  assert.match(summary("failed"), /No reason recorded.*YouTube Studio/);
+  // 19 Dec 2026: retired attribution alone is not a failure reason. Preserve useful details and the duplicate guard.
+  assert.match(summary("failed"), /No reason recorded.*original YouTube video ID.*Do not upload again/);
+  f.youtube.rows.push(video("reason","failed",{text:"Laura couldn't upload it: Sound dropped"}));
+  assert.match(summary("reason"),/Sound dropped/);
+  assert.doesNotMatch(summary("failed")+summary("reason"),/Laura|Studio|Grok/);
   assert.doesNotMatch(summary("private"), /Authorization|test-only/);
   assert.match(summary("missing"), /Needs check/);
 });

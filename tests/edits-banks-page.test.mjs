@@ -1,3 +1,4 @@
+// 19 Dec 2026: Checks and issue details remain visible with the platform and timestamp. Remove only Grok attribution.
 /* HQ Edits › style banks, the PAGE (5 Dec 2026). Luke: "yes they can log the was it posted, start with c".
    Spec docs/superpowers/specs/2026-12-05-hq-style-banks-design.md §11, plan P1-P5. js/hq-edits.js runs in a sandbox
    (like tests/edits-make.test.mjs) against the server's own made-up sample answers (netlify/lib/edits-sample.mjs), so
@@ -390,7 +391,7 @@ test("Posted: one card per page (handles, run by, the last check per platform); 
   assert.match(html, /<h3>@example_page_two \(TikTok\) · @example_page_two \(Instagram\)<\/h3><p class="dmeta">Instagram not ready for posts yet · run by Lilian<\/p>/); /* 8 Dec 2026 (Accounts v2): intended, headed by its accounts */ /* 6 Dec 2026 (Social Farm UI overhaul, fix round): intended, plain words for "warming up" */
   assert.match(html, /Old Sample Page <span class="edret">retired<\/span>[\s\S]*?No handle yet/);
   /* 6 Dec 2026 (Pages fix round, persona): intended, it says they are the bots */
-  assert.match(html, /The bot Kevin checked TikTok today \d\d:\d\d: matched a video · The bot Steve checked Instagram (today \d\d:\d\d|yesterday): nothing posted/);
+  assert.match(html, /TikTok checked today \d\d:\d\d: matched a video · Instagram checked (today \d\d:\d\d|yesterday): nothing posted/);
   for (const s of ["downloaded", "posted", "day", "missing", "nohandle"]) assert.match(html, new RegExp('class="edtrk s-' + s + '"'), s);
   assert.match(html, /class="edpill s-day">Page posted that day, video not matched</);
   assert.match(html, /class="edpill s-missing">Posted on TikTok · nothing seen on Instagram after 48 h</);
@@ -416,7 +417,7 @@ test("Posted: no page yet -> Pages; a page with no takes says so", () => {
   assert.match(P.trackingHtml({ now: NOW, today: "2026-12-05", days: 30, pages: [], counts: {} }), /Add your first one in Accounts[\s\S]*data-farea="farm">Accounts</); /* 8 Dec 2026 (Accounts v2): the account list */
   const one = { now: NOW, today: "2026-12-05", days: 30, counts: {}, pages: [{ id: "pgsample01", family: "movie", name: "Sample Fan Page", tiktok: "example_page", instagram: "", runBy: "Luke", retired: false, checks: { tiktok: null, instagram: null }, items: [] }] };
   const html = P.trackingHtml(one);
-  assert.match(html, /No bot has checked TikTok yet/);
+  assert.match(html, /No TikTok check yet/);
   assert.match(html, /Nothing taken for these accounts in the last 30 days\./);
 });
 
@@ -477,7 +478,7 @@ test("Going out is information only, and only what is still to go out: no button
     issues: [{ id: "i1", platform: "youtube", label: "Sound dropped", note: "It shows original sound <b>", by: "Laura", at: NOW }] });
   const withIssue = goCardOf(P.waitingHtml(p2), "touchme__movie-dialogue__s941");
   assert.match(withIssue, /l-waiting">[\s\S]*?<b>YouTube<\/b>/);
-  assert.match(withIssue, /<p class="goissue" role="alert"><b>Laura: Sound dropped<\/b> It shows original sound &lt;b&gt;/);
+  assert.match(withIssue, /<p class="goissue" role="alert"><b>Sound dropped<\/b> It shows original sound &lt;b&gt;/);
   assert.match(withIssue, /edredc/);
   const g = p2.taken.find((x) => x.id === "touchme__movie-dialogue__s942");
   g.lights = ["tiktok", "instagram", "youtube"].map((pl) => ({ platform: pl, label: pl, handle: "example_page", state: "posted", text: "Posted", at: NOW })); g.issues = [];

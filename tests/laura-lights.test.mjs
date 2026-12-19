@@ -1,3 +1,4 @@
+// 19 Dec 2026: Replace the bot block with actual channel and public receipt evidence. Preserve the tap-target and typography checks.
 /* 11 Dec 2026 (Laura · YouTube lights). Luke: "also make a section in accounts for laura all the youtube accounts on file
    anything she doesn't have access to red light and anything she confirms green light any errors orange light and a
    notification to be sent". Every page, handle and edit here is made up. */
@@ -137,26 +138,30 @@ test("Laura's connector: my_day and upload_queue list her red and orange channel
   assert.equal(md2.youtube_channels_to_fix, undefined);
 });
 
-/* the page: the section in Accounts, drawn from the farm overview's youtube.laura */
-test("page: Accounts shows Laura · YouTube with the count and one light per account, red first", () => {
+/* the page: the public receipts and access checks in Accounts, from youtube.channels */
+test("Accounts distinguishes connection, holds and confirmed Shorts, with urgent channels first", () => {
   const src = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(src, /function lauraHtml\(f\)/);
-  assert.match(src, /tab === "all" \|\| tab === "youtube"\)\) h \+= lauraHtml\(f\)/);
-  /* run lauraHtml on its own, with the helpers it uses */
-  const body = src.slice(src.indexOf("  var LIGHT_PILL"), src.indexOf("  /* ---- one account's page"));
-  const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const sb = { esc, fDay: (ms) => new Date(ms).toISOString().slice(0, 10), dayWord: (d) => d, out: null };
-  vm.runInNewContext(body + "\nout = lauraHtml;", sb);
-  const html = sb.out({ youtube: { laura: U.sampleYoutube(NOW).laura } });
-  assert.match(html, /<h2 class="t-lbl">Laura · YouTube<\/h2>/);
-  assert.match(html, /1 green · 1 orange · 3 red/);
-  const order = [...html.matchAll(/class="fmpill (s-\w+)">(\w+)</g)].map((m) => m[2]);
-  assert.deepEqual(order, ["Red", "Red", "Red", "Orange", "Green"]);
-  assert.match(html, /Confirmed /); assert.match(html, /No YouTube channel yet/);
-  assert.equal(sb.out({}), "");
+  assert.doesNotMatch(src, /function lauraHtml|Laura · YouTube/);
+  assert.match(src, /tab === "all" \|\| tab === "youtube"\)\) h \+= channelSummaryHtml\(f\)/);
+  const fn = name => src.slice(src.indexOf("  function "+name+"("),src.indexOf("\n  }",src.indexOf("  function "+name+"("))+4);
+  const esc = x => String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const sb={esc,fDay:ms=>new Date(ms).toISOString().slice(0,10),dayWord:d=>d,fTime:()=>"10:00",whenWord:()=>"today"};
+  vm.runInNewContext(["connectionLabel","publicReceipt","statusWords","youtubeTiming","channelSummaryHtml"].map(fn).join("\n"),sb);
+  const row=(id,api,state,tone,proof=false)=>({id:"youtube:"+id,handle:id,studio:{paused:false},api,
+    light:{state,tone,reason:state==="blocked"?"An upload is on hold.":"Check the channel.",text:"Needs review",...(proof?{verifiedAt:NOW-1000,videoId:"abc12345678"}:{})}});
+  const channels=[row("ok","ready","verified","ok",true),row("first","ready","first","warn"),
+    row("check","check","reconnect","bad"),row("hold","ready","blocked","warn",true)];
+  const html=sb.channelSummaryHtml({now:NOW,youtube:{channels,laura:U.sampleYoutube(NOW).laura}});
+  assert.match(html,/3 of 4 channels connected to the API/);
+  // 19 Dec 2026. A held video needs action. A connected channel waiting for its first receipt can wait.
+  assert.match(html,/@check[\s\S]+Check connection[\s\S]+@hold[\s\S]+Last public Short[\s\S]+Upload on hold[\s\S]+@first[\s\S]+First Short pending[\s\S]+@ok[\s\S]+Public Short confirmed/);
+  assert.doesNotMatch(html,/Laura|Grok/);
+  assert.deepEqual([...html.matchAll(/class="fmpill (s-\w+)"/g)].map(m=>m[1]),["s-bad","s-warn","s-warn","s-ok"]);
+  assert.equal(sb.channelSummaryHtml({}),"");
+  assert.equal(sb.channelSummaryHtml({youtube:{laura:U.sampleYoutube(NOW).laura}}),"");
   /* 13px floor in the section's CSS */
   const css = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  const block = css.slice(css.indexOf(".lauraYt{"), css.indexOf(".lytext .dmeta{font-size:13px") + 40);
+  const block = css.slice(css.indexOf(".yt-summary{"), css.indexOf(".lytext .dmeta{font-size:13px") + 40);
   for (const m of block.matchAll(/font-size:(\d+)px/g)) assert.ok(Number(m[1]) >= 13, m[0]);
   assert.match(block, /min-height:44px/);
 });

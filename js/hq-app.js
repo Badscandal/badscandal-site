@@ -63,6 +63,11 @@
   /* the count only: it never decides who is logged in */
   function checkWaiting() {
     if (authed !== true) return;
+    if (HQ.suite) {
+      // The app badge reflects the current Home alerts, never the old desk inbox.
+      native({type:"waiting", count:homeN || 0});
+      return;
+    }
     var s = session, read = ++waitingRead;
     HQ.getJSON("/api/hq/push/waiting" + (sample ? "?sample=1" : "")).then(function (res) {
       if (s !== session || read !== waitingRead || authed !== true) return; /* asked before a Log out */

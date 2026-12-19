@@ -1,3 +1,4 @@
+// 19 Dec 2026: The pairing confirmation says YouTube. Keep the exact callback and all race checks.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -35,7 +36,7 @@ test("Review keeps the paired channel state when a request started before the St
   g.applyStudioReview({needsChannel:[lock,other]});
   assert.equal(g.channelMissing("anime"),lock);
   assert.equal(draws,2);
-  assert.match(script,/Studio routing saved\.[\s\S]{1,60}applyStudioReview\(res\)/);
+  assert.match(script,/YouTube routing saved\.[\s\S]{1,60}applyStudioReview\(res\)/);
 });
 
 test("Library reports the Mac's actual route, respecting legacy cutover, pause and private checks", () => {

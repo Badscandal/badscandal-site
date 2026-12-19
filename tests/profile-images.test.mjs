@@ -1,3 +1,4 @@
+// 19 Dec 2026: The artist upload controls have been removed from the page. Backing APIs are unchanged.
 /* Profile masters (18 Nov 2026). Made-up pictures only: a PNG header with a width and a height,
    the same way the cover upload is checked. No platform is called. HQ never sends a file out. */
 import { test } from "node:test";
@@ -176,9 +177,9 @@ test("the new tools are on the connector for the owners, and the page buttons se
   assert.match(page, /-webkit-appearance:\s*none/);
   assert.match(page, /background-color:#1a1d27;color:#f2f2f2/);
   assert.match(page, /color-scheme:\s*dark/);
-  assert.match(page, /id="profPhoto"/);
-  assert.match(page, /id="profBanner"/);
-  assert.match(sw, /var CACHE = "bs-hq-v22"/); /* v22 (13 Dec 2026): local editing and suite styles. v21 (28 Nov 2026): motion files in, js/crt.js out. v20 (26 Nov 2026): the scripts from the copy first (speed). v19 (25 Nov 2026): js/hq-edits.js added.  v18: Needs you decision and ask cards. v17: Needs you cards. */
+  assert.doesNotMatch(page, /id="profPhoto"/);
+  assert.doesNotMatch(page, /id="profBanner"/);
+  assert.match(sw, /var CACHE = "bs-hq-v23"/); /* 19 Dec 2026: clear the retired desk cache. */
   const fn = readFileSync(new URL("../netlify/functions/staff.mjs", import.meta.url), "utf8");
   assert.match(fn, /profile_rework/);
   assert.match(fn, /profile-file/);

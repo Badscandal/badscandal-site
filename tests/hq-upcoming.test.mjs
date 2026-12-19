@@ -1,3 +1,4 @@
+// 19 Dec 2026: The song pipeline is retired on the active page. Keep all ordering tests for its model.
 /* The Upcoming tab, overhauled (15 Nov 2026, Luke: "its too chaotic … make it more user friendly"). What
    needs Luke comes first; each song is a compact card (its day, a progress bar, ONE status line: the most
    urgent problem, else the next step) and the rest (every step, warning, history, files) folds behind one tap.
@@ -99,11 +100,8 @@ test("upcomingAsks: what on this tab waits on Luke, each with where it goes", ()
 
 /* 29 Nov 2026 (Luke: "merge it and the upcoming section … call the page songs"): these parts are on Songs now, with Out
    between Coming up and In the pipeline, and Planning folded (tests/hq-songs-page.test.mjs pins the whole order) */
-test("the page: Needs you, Coming up, Out, In the pipeline, Planning, Found in Spotify for Artists, in that order", () => {
-  const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  const sec = page.slice(page.indexOf('<section class="card view" id="songs">'), page.indexOf('<section class="card view pg" id="pages">'));
-  const order = ['id="relNow"', '">Coming up<', '">Out<', '">In the pipeline<', '<summary>Planning<', '>Found in Spotify for Artists<'].map((t) => sec.indexOf(t));
-  assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), "order: " + order);
-  assert.ok(sec.indexOf('id="relDesk"') > sec.indexOf("Coming up") && sec.indexOf('id="relDesk"') < sec.indexOf("In the pipeline"));
-  assert.ok(sec.indexOf('id="relPlan"') > sec.indexOf("Planning<"));
+test("The release pipeline stays absent from the Ads, Content and Farm shell", () => {
+  const page=readFileSync(new URL("../hq.html",import.meta.url),"utf8");
+  assert.match(page,/id="adsReport"/);
+  assert.doesNotMatch(page,/id="(?:songs|relNow|relDesk|relPlan|relSpot)"|>Found in Spotify for Artists</);
 });

@@ -18,6 +18,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var sample = /[?&]sample=1/.test(location.search);
   var sheet = null, ov = null, started = false;
+  var suite = !!(document.body && document.body.dataset && document.body.dataset.hqMode === "ads-content-farm");
   /* A late success, error or retry must never reopen a signed-out shell. */
   var visit = 0, keepalive = null, sheetRead = 0, ownerRead = 0;
   function inVisit(fn) {
@@ -195,7 +196,9 @@
     $("npShow").setAttribute("aria-pressed", on ? "true" : "false");
     $("npShow").textContent = on ? "Hide the passwords" : "Show the passwords";
   }
+  var signedOutOfSuite=false;
   function showLogin(msg) {
+    if(suite && !$("shell").hidden)signedOutOfSuite=true;
     visit++;
     clearInterval(keepalive); keepalive = null;
     $("shell").hidden = true;
@@ -203,8 +206,8 @@
     dataOkAt = sheetNetAt = ovNetAt = 0;
     sheet = ov = ig = null; lastSummary = "";
     igBusy = capBusy = capAsk = false; igMsg = capNote = capErr = "";
-    $("igBox").innerHTML = "";
-    closePeople(); closeRelease();
+    if ($("igBox")) $("igBox").innerHTML = "";
+    closePeople(); if (!suite) closeRelease();
     ppl = newPeople(); $("peopleBody").innerHTML = "";
     if (me) setMe(null);
     $("login").hidden = false; $("boot").hidden = true;
@@ -474,7 +477,7 @@
   }
   /* who is logged in is asked for when the Sources panel opens (and comes with the login and the 2-minute session
      touch), never on opening HQ: the first answers stay the four the tabs read (tests/hq-speed-page.test.mjs) */
-  $("healthBtn").addEventListener("click", function () { if (!me) loadMe(); drawAbout(); });
+  $("healthBtn").addEventListener("click", function () { if (!me) loadMe(); if (!suite) drawAbout(); });
   $("peopleBtn").addEventListener("click", openPeople);
   $("peopleClose").addEventListener("click", closePeople);
   $("scrim").addEventListener("click", closePeople);
@@ -563,6 +566,11 @@
      answers, or the same one twice in a refresh, is a real sign-out. The password stays in the form. */
   var denied = {};
   function authFail(res) {
+    // The session and scoped reads already retry a missing cookie once.
+    if (suite && (res.s === 401 || res.s === 403)) {
+      showLogin(res.s === 403 ? "This login does not have access to HQ." : "");
+      return true;
+    }
     if (res.s === 401) {
       var path = String(res.u || "").split("?")[0];
       denied[path] = (denied[path] || 0) + 1;
@@ -581,16 +589,19 @@
      take "logged in" from this, never from another answer (js/hq-app.js, 12 Nov 2026) */
   var dataOkAt = 0, sheetNetAt = 0, ovNetAt = 0;
   function start() {
+    // When a second person signs in, start with a fresh document. A previous
+    // account's in-memory media and delayed requests must not cross sessions.
+    if(signedOutOfSuite){location.reload();return;}
     started = true;
     /* never a blank black page: a device that has numbers kept (so it was logged in) gets the shell
        at once; a first visit sees "Loading…" until the first answer says who it is */
-    var known = !!(kept("bs_hq_last_sheet") || kept("bs_hq_last_ov") || kept("bs_hq_last_staff"));
-    if (!known) $("boot").hidden = false;
+    var known = !suite && !!(kept("bs_hq_last_sheet") || kept("bs_hq_last_ov") || kept("bs_hq_last_staff"));
+    if (!known) $("boot").hidden = !$("shell").hidden;
     $("sample").hidden = !sample;
     syncRangeSelects();
     /* 30 Nov 2026 (speed): the kept copies are drawn BEFORE the shell is shown, Home included, so the page comes
        on already drawn and has its entrance once (it used to come on as placeholders and be filled in after) */
-    drawKept();
+    if (!suite) drawKept();
     if (known) showShell();
     refresh();
     clearInterval(timer);
@@ -603,7 +614,8 @@
       var read = ++ownerRead;
       getJSON("/api/admin/session").then(inVisit(function (r) {
         if (read !== ownerRead) return;
-        if (r && r.s === 401) authFail(r);
+        if (suite && r && r.s===200 && r.j && r.j.me && r.j.me.role!=="admin") authFail({s:403});
+        else if (r && (r.s === 401 || suite && r.s===403)) authFail(r);
         else if (r && r.s === 200 && r.j && r.j.me) setMe(r.j.me);
       }), function () {});
     }, 2 * 60 * 1000);
@@ -684,7 +696,41 @@
     checkVersion(reloadIfNew);
   });
   document.addEventListener("hq:refreshed", function () { checkVersion(null); });
+  // Verify the live session first. Never boot with a cached desk or request the
+  // old board. A second 401 is already checked by getJSON, including on mobile.
+  var suiteRead = 0;
+  function refreshSuite() {
+    var ticket = ++suiteRead, read = ++ownerRead, startedAt = lastRefresh = Date.now(), at = visit;
+    var M = window.HQMotion;
+    if (M && M.busy) M.busy(true);
+    function current() { return ticket === suiteRead && at === visit; }
+    function unavailable() {
+      if (!current()) return;
+      if (!$("shell").hidden) {
+        $("netBar").hidden = false;
+        $("netMsg").textContent = "Couldn’t refresh HQ. Showing the last results.";
+      } else {
+        $("boot").hidden = false;
+        $("boot").innerHTML = 'Couldn’t reach HQ. <button class="copybtn" type="button" id="sessionRetry">Try again</button>';
+        $("sessionRetry").onclick = refresh;
+      }
+    }
+    return getJSON("/api/admin/session").then(function(res) {
+      if (!current()) return;
+      if (res.s === 401 || res.s === 403 || res.s === 200 && res.j && res.j.me && res.j.me.role !== "admin") {
+        showLogin(res.s === 403 || res.s === 200 ? "This login does not have access to HQ." : "");
+        return;
+      }
+      if (res.s !== 200 || !res.j || !res.j.me) { unavailable(); return; }
+      if (read === ownerRead) setMe(res.j.me);
+      $("netBar").hidden = true;
+      showShell();
+      document.dispatchEvent(new CustomEvent("hq:refreshed", {detail:{ loggedIn:true, startedAt:startedAt }}));
+      document.dispatchEvent(new CustomEvent("hq:landed"));
+    }, unavailable).finally(function() { if (ticket === suiteRead && M && M.busy) M.busy(false); });
+  }
   function refresh() {
+    if (suite) return refreshSuite();
     denied = {};
     var at = visit, startedAt = lastRefresh = Date.now();
     /* 28 Nov 2026 (motion): the thin line at the top runs while the answers are on their way: the button, the
@@ -836,6 +882,18 @@
     $("when").textContent = offline ? "offline" : "problem";
   }
   $("retry").addEventListener("click", function () { refresh(); });
+  if (suite) {
+    // Drop legacy, per-device private page copies only. Keep drafts, preferences
+    // and version checks. Do not mount the retired artist listeners.
+    try {
+      ["sheet","staff","ig","ov"].forEach(function(k){ localStorage.removeItem("bs_hq_last_"+k); });
+    } catch (e) {}
+    window.HQ = {suite:true, sample:sample, esc:esc, fmt:fmt, money:money, day:day, ago:ago,
+      getJSON:getJSON, postJSON:postJSON, authFail:authFail, loadMe:loadMe, copyText:copyText,
+      refresh:refresh, link:link, stack:stack, me:me};
+    document.addEventListener("DOMContentLoaded", start);
+    return;
+  }
 
   /* v18 (21 Nov 2026, Forge: "Offline as of 20:23 SP" on every screen while online): a section that fails to
      DRAW is not the network. Only a request that got no answer says Offline; a drawing error is logged. */

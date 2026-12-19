@@ -1,3 +1,4 @@
+// 19 Dec 2026: Guard the authenticated three-workspace boot, keep lazy video tests on Content and cache only the ten shipped scripts.
 /* HQ speed, the page's side (30 Nov 2026, Luke: "make the whole hq app faster some things are slow to load").
 
    Opening HQ used to ask for everything at once, whatever tab was on screen: the Pages numbers (the slowest
@@ -86,6 +87,7 @@ function makePage(o = {}) {
   const store = new Map(Object.entries(o.ls || {}));
   const get = (id) => page.els[id] || (page.els[id] = element(id, page));
   const body = element("body", page);
+  if(o.suite)body.dataset.hqMode="ads-content-farm";
   body.setAttribute("data-view", o.view || "today");
   const location = { hash: "#" + (o.view || "today"), pathname: "/hq", search: "", protocol: "https:", origin: "https://badscandal.com" };
   const document = {
@@ -111,7 +113,8 @@ function makePage(o = {}) {
       key: (i) => [...store.keys()][i] ?? null, get length() { return store.size; } },
     fetch: (url, init) => {
       page.calls.push((init && init.method === "POST" ? "POST " : "") + String(url));
-      const a = o.answer ? o.answer(String(url)) : undefined;
+      const a = o.suite && url==="/api/admin/session" && !o.pendingLogin ? {s:200,j:{me:{role:"admin",name:"Sample"}}} :
+        o.answer ? o.answer(String(url)) : undefined;
       if (!a) return new Promise(() => {});
       return Promise.resolve(a).then((x) => ({ status: x.s || 200, json: async () => x.j }));
     },
@@ -127,7 +130,10 @@ function makePage(o = {}) {
   if (o.idle !== false) sandbox.requestIdleCallback = (f) => { page.idle.push(f); return page.idle.length; };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
-  for (const [name, src] of [["js/hq.js", HQJS], ["js/hq-staff.js", STAFF], ["js/hq-workspaces.js", WS], ["js/hq-edits.js", EDITS], ["js/hq-pages.js", PAGESJS]]) vm.runInContext(src, sandbox, { filename: name });
+  // Other cases in this file still exercise the standalone, dormant modules.
+  const scripts=o.suite ? ["js/hq.js","js/hq-report.js","js/hq-workspaces.js","js/hq-edits.js"].map(p=>[p,read(p)]) :
+    [["js/hq.js", HQJS], ["js/hq-staff.js", STAFF], ["js/hq-workspaces.js", WS], ["js/hq-edits.js", EDITS], ["js/hq-pages.js", PAGESJS]];
+  for(const [name,src] of scripts)vm.runInContext(src,sandbox,{filename:name});
   Object.assign(page, {
     sandbox, body, store, el: get,
     fire: (type, detail) => document.dispatchEvent({ type, detail: detail || null }),
@@ -279,54 +285,47 @@ test("opening in BADSCANDAL asks for no workspace and no Edits", async () => {
    it carries the bots' Yes / No / Edit cards at its top, so it asks for the workspace once, plus the Edits' answers
    once each and the scores (its learning line) */
 const FARMBOTS = { s: 200, j: Object.assign({}, FARM.j, { auto: { needsYou: [{ id: "c1", bot: "Nova", text: "Confirm the made-up page is only a record.", preview: "Confirm the made-up page is only a record.", buttons: ["Yes", "No", "Edit"] }], held: [], quiet: false } }) };
-test("Social Farm on Review (also the old Farm side): the workspace once, the Edits' answers once each; the bots' cards at the top", async () => {
-  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_farmtab: "farm" }, answer: (u) => (u.startsWith("/api/staff/workspace") ? FARMBOTS : undefined) });
-  const before = Date.now();
+test("Content opens Review with a verified session and no staff cards or extra reads", async () => {
+  const p = makePage({suite:true,view:"content",ls:{bs_hq_farmtab:"farm"},answer:u=>u.startsWith("/api/staff/workspace")?FARMBOTS:undefined});
+  const before=Date.now();
   await p.ready();
-  assert.equal(p.sandbox.HQEdits.state().sub, "review");
-  assert.deepEqual(p.api("/api/staff/workspace"), ["/api/staff/workspace?ws=farm"]);
+  assert.equal(p.sandbox.HQEdits.state().sub,"review");
+  assert.deepEqual(p.api("/api/staff/workspace"),[]);
   /* 6 Dec 2026 (Pages fix round): + the styles and pages (setup), once, for the Pages and Styles counts on the bar */
   assert.deepEqual(p.api("/api/edits/").slice().sort(), ["/api/edits/overview", "/api/edits/posts", "/api/edits/review", "/api/edits/scores", "/api/edits/setup", "/api/edits/tracking"]);
-  const bots = p.el("fmBotsSlot").innerHTML;
-  assert.match(bots, /From the bots · 1/);
-  assert.equal(bots.split("Confirm the made-up page is only a record.").length - 1, 1, "the card's text once");
-  /* HQ's first refresh ends: the workspace was asked for during it, so it is not asked for again */
-  p.fire("hq:refreshed", { loggedIn: true, startedAt: before }); await flush();
-  assert.equal(p.api("/api/staff/workspace").length, 1, "one request when HQ opens");
-  p.fire("hq:refreshed", { loggedIn: true, startedAt: Date.now() + 1000 }); await flush();
-  assert.equal(p.api("/api/staff/workspace").length, 2, "a later refresh reads it again, quietly");
-  assert.equal(p.api("/api/edits/review").length, 1);
+  assert.doesNotMatch(p.el("editsBody").innerHTML,/From the bots|fmBotsSlot|Confirm the made-up page/);
+  for(const startedAt of [before,Date.now()+1000]){p.fire("hq:refreshed",{loggedIn:true,startedAt});await flush();}
+  assert.deepEqual(p.api("/api/staff/workspace"),[]);
+  assert.equal(p.api("/api/edits/review").length,1);
 });
 
-test("Social Farm on Make asks for no workspace; Pages does (its one list joins the recorded accounts), Styles doesn't", async () => {
-  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_editstab: "make" }, answer: (u) => (u.startsWith("/api/staff/workspace") ? FARM : undefined) });
+test("Make and Styles request no account history. Farm Home asks for its own projection only once.", async () => {
+  const p=makePage({suite:true,view:"content",ls:{bs_hq_ws:"farm",bs_hq_editstab:"make"},answer:u=>u.startsWith("/api/staff/workspace")?FARM:undefined});
   await p.ready();
-  assert.equal(p.api("/api/staff/workspace").length, 0, "Make is covered by the Edits");
-  p.sandbox.HQEdits.setArea("styles"); await flush();
-  assert.equal(p.api("/api/staff/workspace").length, 0);
-  p.sandbox.HQEdits.setArea("pages"); await flush();
-  assert.equal(p.api("/api/staff/workspace").length, 1);
-  assert.match(p.el("fmFarmNums").innerHTML, /5 posts recorded · 900 views/);
+  assert.equal(p.sandbox.HQEdits.state().sub,"make");
+  p.sandbox.HQEdits.setArea("styles");await flush();
+  assert.equal(p.api("/api/staff/workspace").length,0);
+  p.sandbox.HQWorkspace.select("accounts");await flush();
+  assert.deepEqual(p.api("/api/staff/workspace"),["/api/staff/workspace?ws=farm&view=accounts"]);
+  assert.match(p.el("fmFarmNums").innerHTML,/5 posts recorded · 900 views/);
 });
 
-test("while a workspace covers the tabs: the desk and the sheet at once, Instagram and the page numbers only when those two are back", async () => {
-  const answers = {};
-  /* 6 Dec 2026 (Pages round): on Make (Review and Pages add the Farm's own workspace answer, not what this is about) */
-  const p = makePage({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_editstab: "make" }, answer: (u) => (u.startsWith("/api/edits/") ? undefined : new Promise((r) => { answers[u.split("?")[0]] = r; })) });
+test("The active shell waits for the real login and never requests the retired desk, even with cached data",async()=>{
+  let finish;
+  const p=makePage({suite:true,pendingLogin:true,view:"content",ls:{bs_hq_last_staff:"{}",bs_hq_last_sheet:"{}"},
+    answer:u=>u==="/api/admin/session"?new Promise(r=>finish=r):undefined});
   await p.ready();
-  const mine = () => paths(p.calls).filter((u) => !u.startsWith("/api/edits/"));
-  assert.deepEqual(mine(), ["/api/staff/board", "/api/hq/data"], "the login, the red number and the app's badge still come at once");
-  answers["/api/hq/data"]({ s: 200, j: SHEET }); await flush();
-  assert.deepEqual(mine(), ["/api/staff/board", "/api/hq/data"], "one of the two is still on its way");
-  answers["/api/staff/board"]({ s: 200, j: BOARD }); await flush();
-  assert.deepEqual(mine(), ["/api/staff/board", "/api/hq/data", "/api/hq/instagram", "/api/admin/overview"]);
-  assert.equal(p.api("/api/admin/data").length, 0);
+  assert.deepEqual(p.calls,["/api/admin/session"]);
+  assert.equal(p.store.has("bs_hq_last_staff"),false);assert.equal(p.store.has("bs_hq_last_sheet"),false);
+  finish({s:200,j:{me:{role:"admin",name:"Sample"}}});await flush();
+  assert.deepEqual(paths(p.calls).filter(u=>!u.startsWith("/api/edits/")),["/api/admin/session"]);
+  assert.ok(p.api("/api/edits/review").length===1);
 });
 
-/* 8 Dec 2026: Label hidden, kept for review (LABEL_ON in js/hq-workspaces.js): a saved "label" opens BADSCANDAL, asks for
+/* A saved "label" opens the Ads-only BADSCANDAL view, asks for
    no workspace and is put right on this device */
 test("a saved Label choice opens BADSCANDAL while Label is hidden", async () => {
-  const p = makePage({ view: "today", ls: { bs_hq_ws: "label" } });
+  const p = makePage({suite:true,view:"today",ls:{bs_hq_ws:"label"}});
   const before = Date.now();
   await p.ready();
   assert.deepEqual(p.api("/api/staff/workspace"), []);
@@ -335,9 +334,9 @@ test("a saved Label choice opens BADSCANDAL while Label is hidden", async () => 
   assert.equal(p.store.get("bs_hq_ws"), "badscandal");
 });
 
-test("a workspace card is opened from the answer already on the page: no request", () => {
-  assert.match(WS, /if \(a\.hasAttribute\("data-wsopen"\)\) \{ openCard = a\.getAttribute\("data-wsopen"\); redraw\(\); return; \}/);
-  assert.match(WS, /if \(a\.getAttribute\("data-wschoice"\) === "edit"\) \{ editing = id; openCard = id; redraw\(\); return; \}/);
+test("Account redraw is local. Legacy cards have no opener, decision handler or write route.",()=>{
+  assert.doesNotMatch(WS, /data-wsopen|data-wschoice|postJSON|fmBotsSlot/);
+  assert.match(WS,/window\.HQEdits\.pagesPatch\(\)/);
   assert.doesNotMatch(fnSource(WS, "redraw"), /getJSON|fetch\(/);
 });
 
@@ -348,7 +347,7 @@ const video = (i) => { const v = element("v" + i); v.setAttribute("data-src", "/
 async function editsPage(o = {}) {
   const answers = {};
   /* 6 Dec 2026 (UI overhaul): the previews are on Review (the Farm opens on Today when nothing is saved) */
-  const p = makePage(Object.assign({ view: "today", ls: { bs_hq_ws: "farm", bs_hq_editstab: "review" }, answer: (u) => new Promise((r) => { answers[u] = r; }) }, o));
+  const p = makePage(Object.assign({ suite:true, view: "content", ls: { bs_hq_ws: "farm", bs_hq_editstab: "review" }, answer: (u) => new Promise((r) => { answers[u] = r; }) }, o));
   const vids = ITEMS.map((_, i) => video(i));
   p.el("editsBody").q["video[data-src]"] = vids;
   await p.ready();
@@ -571,7 +570,7 @@ function loadSW(fetchImpl, entries) {
   const ctx = {
     self: { addEventListener(t, fn) { handlers[t] = fn; }, skipWaiting() { return Promise.resolve(); }, clients: { claim() { return Promise.resolve(); } } },
     location: { origin: "https://badscandal.com" },
-    caches: { open: async () => { n.open++; return cache; }, match: async () => { n.globalMatch++; return undefined; }, keys: async () => ["bs-hq-v22"], delete: async () => true },
+    caches: { open: async () => { n.open++; return cache; }, match: async () => { n.globalMatch++; return undefined; }, keys: async () => ["bs-hq-v23"], delete: async () => true },
     fetch: fetchImpl,
     setTimeout(fn, ms) { const t = { fn, ms }; timers.push(t); return t; },
     clearTimeout(t) { if (t) t.cleared = true; },
@@ -594,14 +593,14 @@ test("the helper opens its cache once and reads every script straight from it: n
   const sw = loadSW(() => { asked++; return new Promise(() => {}); }, SCRIPTS.map((k) => [k, basic("copy of " + k)]));
   assert.equal(sw.n.open, 1, "opened when the worker starts, while the page is still on its way");
   const answers = await Promise.all(SCRIPTS.map((k) => sw.ask(k).promise));
-  assert.equal(SCRIPTS.length, 15);
+  assert.equal(SCRIPTS.length, 10);
   for (let i = 0; i < SCRIPTS.length; i++) assert.equal(await answers[i].text(), "copy of " + SCRIPTS[i]);
   assert.equal(sw.n.open, 1, "still the one open, for all 15");
   assert.equal(sw.n.globalMatch, 0, "caches.match() is not used: it looks through every cache of the site");
   assert.equal(asked, 0, "a versioned script in the copy never waits on the network");
   assert.deepEqual(sw.puts, [], "and nothing is written");
   assert.doesNotMatch(SW.replace(/\/\*[\s\S]*?\*\//g, ""), /caches\.match\(/);
-  assert.match(SW, /var CACHE = "bs-hq-v22"/, "the editor scripts have a new shell cache");
+  assert.match(SW, /var CACHE = "bs-hq-v23"/, "the editor scripts have a new shell cache");
 });
 
 test("the page's copy is not written again when it is the file already kept (the same ETag)", async () => {
@@ -653,15 +652,15 @@ test("a new worker sweeps the scripts of an earlier hash out of the cache; the p
 
 /* ================= 8. the scripts are named at the top of the page ================= */
 
-test("the 15 scripts are preloaded from the head, the same addresses in the same order as the script tags at the bottom", () => {
+test("the 10 active scripts are preloaded from the head, the same addresses in the same order as the script tags at the bottom", () => {
   const pre = [...PAGE.matchAll(/<link rel="preload" as="script" href="(js\/[^"]+)">/g)].map((m) => "/" + m[1]);
   assert.deepEqual(pre, SCRIPTS);
-  assert.equal(pre.length, 15);
+  assert.equal(pre.length, 10);
   for (const u of pre) assert.match(u, new RegExp("\\?v=" + V + "$"), "the same hash as the helper's list, so each comes out of its copy");
   assert.ok(PAGE.indexOf('<link rel="preload" as="script"') < PAGE.indexOf("<style>"), "before the page's styles: the first thing the browser reads");
   assert.ok(PAGE.lastIndexOf('<link rel="preload" as="script"') < PAGE.indexOf("</head>"));
   /* the script tags themselves are as they were: deferred, at the end */
-  assert.equal(SCRIPTS.length, 15);
+  assert.equal(SCRIPTS.length, 10);
 });
 
 /* ================= 9. motion: the first numbers are the first answer drawn ================= */

@@ -1,3 +1,4 @@
+// 19 Dec 2026: The wordmark opens Ads and only the active workspace buttons supply navigation.
 /* 28 Nov 2026, HQ motion, the look-and-feel half (js/hq-motion.js + the MOTION A block in hq.html).
    Luke: "lets remove the CRT wordmark it looks cheap ... it just needs to look modern and cool".
    What is pinned here:
@@ -157,7 +158,7 @@ test("the header is a text wordmark: BADSCANDAL in caps and the HQ tag, no CRT c
   const hdr = PAGE.slice(PAGE.indexOf('<header class="hdr">'), PAGE.indexOf("</header>"));
   assert.ok(hdr.length > 50, "the header is in hq.html");
   assert.doesNotMatch(hdr, /crt|<canvas/i, "no CRT wordmark in the header");
-  assert.match(hdr, /<a class="mark" href="#today" aria-label="BADSCANDAL HQ: Today">\s*<span class="wm" data-t="BADSCANDAL">BADSCANDAL<\/span><span class="hq-tag">HQ<\/span>\s*<\/a>/);
+  assert.match(hdr, /<a class="mark" href="#ads" aria-label="BADSCANDAL Ads">\s*<span class="wm" data-t="BADSCANDAL">BADSCANDAL<\/span><span class="hq-tag">HQ<\/span>\s*<\/a>/);
   assert.doesNotMatch(PAGE, /<script[^>]*crt\.js/, "hq.html does not load js/crt.js");
   assert.doesNotMatch(read("hq-sw.js"), /crt\.js\?v=/, "the service worker does not keep a copy of it");
   assert.doesNotMatch(CSS, /\.crt-hq|crt-fallback/, "the CRT wordmark's rules are gone from HQ");
@@ -509,11 +510,13 @@ function navPage(o = {}) {
 }
 const setCurrent = (p, el) => { [p.today, p.songs, p.pages].forEach((a) => a.removeAttribute("aria-current")); el.setAttribute("aria-current", "page"); };
 
-test("one sliding pill in the nav, behind the items, never read out", () => {
-  const nav = PAGE.slice(PAGE.indexOf('<nav class="nav" id="nav"'), PAGE.indexOf("</nav>"));
-  assert.equal((nav.match(/class="nav-ind"/g) || []).length, 1);
-  assert.match(nav, /<i class="nav-ind" aria-hidden="true"><\/i>/);
-  assert.equal((PAGE.match(/class="nav-ind"/g) || []).length, 1, "one, and only in the nav");
+test("One shared navigation bar uses the current button without the retired sliding pill", () => {
+  const nav = PAGE.slice(PAGE.indexOf('<nav class="nav fmnav" id="farmNav"'),PAGE.indexOf("</nav>"));
+  assert.equal((PAGE.match(/<nav /g)||[]).length,1);
+  assert.equal((nav.match(/data-farea=/g)||[]).length,7);
+  assert.match(nav,/data-hqads aria-current="page"/);
+  assert.doesNotMatch(PAGE,/class="nav-ind"/);
+  // Guard any dormant styling during the transition as well.
   const ind = bodyOf(/^\.nav-ind$/);
   assert.match(ind, /position:absolute/);
   assert.match(ind, /pointer-events:none/);

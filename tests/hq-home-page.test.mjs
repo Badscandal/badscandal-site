@@ -1,3 +1,4 @@
+// 19 Dec 2026: Farm Home now owns the active badge. The artist Home, Profiles and Instagram controls have been retired.
 /* HQ Home, the page (29 Nov 2026). Luke: "the needs you section should include sections from growth … needs you
    name can be changed to home, notifications can show up as red on the home … and the number … some things are
    not questions so they should appear as notifications"; then, on the order: "questions for you should appear at
@@ -160,11 +161,14 @@ test("the red number: every row Home shows, after this device's clears", () => {
   assert.equal(L.homeCount(items, alerts, {}), 7);
   assert.equal(L.homeCount([], [], {}), 0, "nothing: the pill is hidden");
   /* the pill is in the Home tab's own nav item, hidden until there is a number; the old sun is a house */
-  const item = PAGE.match(/<a href="#today" data-tab="today"[^>]*>[^]*?<\/a>/)[0];
-  assert.match(item, /<span>Home<\/span><i class="nbadge" id="homeBadge" hidden><\/i>/);
-  assert.doesNotMatch(item, /<circle/, "no sun");
-  assert.equal(PAGE.split('id="homeBadge"').length - 1, 1);
-  assert.match(PAGE, /\.nav \.nbadge\{[^}]*position:absolute[^}]*border-radius:999px[^}]*color:#fff/);
+  const item = PAGE.match(/<button[^>]*data-farea="home"[^>]*>[^]*?<\/button>/)[0];
+  assert.match(item, /<span>Home<\/span><i class="nbadge fmb-red" id="fmHomeDot" hidden><\/i>/);
+  assert.doesNotMatch(PAGE,/id="homeBadge"/);
+  assert.equal(PAGE.split('id="fmHomeDot"').length-1,1);
+  const current=read("js/hq-edits.js");
+  assert.match(current,/badge\("fmHomeDot", hn.length/);
+  assert.match(current,/new CustomEvent\("hq:home", \{detail:\{count:hn.length/);
+  // Preserve the dormant helper tests below.
   /* drawBadge: hidden at 0, the number when there is one */
   const el = { hidden: true, textContent: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } };
   const box = { $: (id) => (id === "homeBadge" ? el : null), Math, Number, String };
@@ -293,8 +297,8 @@ test("the Growth & Fans tab is gone: no view, no nav item, and its old addresses
     localStorage: { getItem: () => "growth" }, history: { replaceState: (a, b, url) => { location.hash = url.slice(url.indexOf("#")); } }, show: (t) => shown.push(t) });
   assert.deepEqual(shown, ["today"]);
   /* the tab's title and the view's heading */
-  assert.match(PAGE, /<h1 id="todayTitle">Home<\/h1>/);
-  assert.doesNotMatch(viewOf("today"), /id="attnCard"|id="attnList"/, "the Needs attention card is gone: those alerts are notifications");
+  assert.doesNotMatch(PAGE, /id="todayTitle"|id="today"/);
+  assert.doesNotMatch(PAGE, /id="attnCard"|id="attnList"/, "the Needs attention card is gone: those alerts are notifications");
   assert.doesNotMatch(HQJS, /"attnCard"|"attnList"|function drawGrowth|function drawFans|drawGrowth\(|drawFans\(/);
   /* Search knows Home, and no longer offers Growth & Fans or Fans */
   const tabs = L.cmdIndex({}).filter((x) => x.kind === "tab");
@@ -304,11 +308,8 @@ test("the Growth & Fans tab is gone: no view, no nav item, and its old addresses
   assert.equal(L.cmdResults(L.cmdIndex({}), "followers")[0].href, "#today", "the follower numbers are found on Home");
 });
 
-test("the Instagram reader's box is at the bottom of Profiles: status, connect, Read now / Disconnect, our own accounts", () => {
-  assert.equal(PAGE.split('id="igBox"').length - 1, 1);
-  const profiles = viewOf("profiles");
-  assert.match(profiles, /id="igBox"/);
-  assert.ok(profiles.indexOf('id="igBox"') > profiles.indexOf('id="profList"'), "under every platform");
+test("The older Instagram reader has no account actions or Profiles host in Ads", () => {
+  assert.doesNotMatch(PAGE,/id="(?:igBox|igForm|igRead|igOff|profiles)"/);
   const draw = fnSource(HQJS, "drawInstagram");
   for (const s of ["igStatusLine", 'id="igForm"', 'id="igRead"', 'id="igOff"', "Our own accounts"]) assert.ok(draw.includes(s), s);
   assert.doesNotMatch(draw, /needsReply|fanInbox|Newest comments|countries|Needs a reply/);

@@ -556,6 +556,25 @@ export function farmNeeds(auto, needs) {
   const count = now + held;
   return { ...a, count, header: `${now} need you${held ? ` · ${held} ${held === 1 ? "waits" : "wait"} for 08:00` : ""} · ${a.money || "nothing at risk"}` };
 }
+// The HQ account-history display does not need the legacy desk or its queue.
+// Keep the original data and write paths unchanged, including account owners.
+export async function accountHistory(store, now, sample=false) {
+  const mock=sample && sampleWorkspace("farm",now);
+  const [accounts,posts]=mock ? [mock.accounts,mock.posts] :
+    await Promise.all([readList(store,KEY.accounts),readList(store,KEY.posts)]);
+  const active=accounts.filter(a=>!a.retired);
+  const owners=new Set(S.botNames(S.DEFAULT_ROSTER).map(low));
+  const {perAccount,viewsPerSong}=mock ? mock.rollups : rollups(accounts,posts);
+  return {
+    workspace:"farm",sample,
+    accounts:active.map(({id,handle,platform,status,niche,songs,owner})=>
+      ({id,handle,platform,status,niche,songs,owner:owners.has(low(owner))?"":owner})),
+    posts:posts.slice(0,40).map(({accountId,date,song,contentType,link,views})=>
+      ({accountId,date,song,contentType,link,views})),
+    numbers:mock ? mock.numbers : {accounts:active.length,posts:posts.length,views:posts.reduce((n,p)=>n+(p.views || 0),0)},
+    rollups:{perAccount,viewsPerSong}
+  };
+}
 export async function view(store, now, which) {
   const ws = low(which);
   if (!WORKSPACES.includes(ws)) fail("Workspace must be badscandal, farm or label.");

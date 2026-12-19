@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 /* 28 Nov 2026: js/crt.js out (no CRT wordmark on HQ), the two motion files in after hq-lib */
-const HQ_SCRIPTS = ["js/hq-lib.js", "js/hq-motion.js", "js/hq-numbers.js", "js/hq-chart.js", "js/hq-growth.js", "js/hq-look.js", "js/hq.js", "js/hq-staff.js", "js/hq-phone.js", "js/hq-shell.js", "js/hq-workspaces.js", "js/hq-edits.js", "js/hq-app.js", "js/hq-cmd.js", "js/hq-pages.js"];
+/* 19 Dec 2026: only Ads, Content, Farm and local worker controls ship. */
+const HQ_SCRIPTS = ["js/hq-lib.js", "js/hq-motion.js", "js/hq.js", "js/hq-operators.js", "js/hq-shell.js", "js/hq-report.js", "js/hq-workspaces.js", "js/hq-edits.js", "js/hq-app.js", "js/hq-cmd.js"];
 
 function contentVersion() {
   const h = createHash("sha256");
@@ -24,7 +25,7 @@ test("every HQ script url carries the same content hash, and the service worker 
   const scripts = [...page.matchAll(/<script src="(js\/[^"]+)" defer><\/script>/g)].map((m) => m[1]);
   assert.deepEqual(scripts, HQ_SCRIPTS.map((s) => s + "?v=" + v));
   assert.match(sw, new RegExp('var V = "' + v + '"'));
-  assert.match(sw, /var CACHE = "bs-hq-v22"/); /* v22 (13 Dec 2026): local editing and suite styles. v21 (28 Nov 2026): motion files in, js/crt.js out. v20 (26 Nov 2026): the scripts from the copy first (speed). v19, 25 Nov 2026: a new file, js/hq-edits.js (Social Farm › Edits). v18: Needs you cards. */
+  assert.match(sw, /var CACHE = "bs-hq-v23"/); /* 19 Dec 2026: clear the retired desk cache. */
   assert.match(sw, /var FETCH_MS = 8000/);
   for (const s of [...HQ_SCRIPTS, "css/hq-suite.css", "css/hq-glass.css"]) assert.match(sw, new RegExp('"\\/' + s.replace(/\./g, "\\.") + '\\?v=" \\+ V'));
   for (const tag of page.matchAll(/<link[^>]*rel="stylesheet"[^>]*>/g)) {

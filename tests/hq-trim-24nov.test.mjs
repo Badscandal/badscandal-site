@@ -1,3 +1,4 @@
+// 19 Dec 2026: The one visible bar has Ads, Content and Farm areas. Songs and Disputes stay off it.
 /* 24 Nov 2026, Luke: "fully remove the rights section totally unnecessary and leave a note for the bots to ignore
    this"; "remove claudes api tasks he is no longer required"; "disputes can be removed from the task bar, since
    its contained in songs section". Money is removed in its own test (hq-no-money). Made-up messages. */
@@ -15,7 +16,7 @@ const R = S.DEFAULT_ROSTER;
 const call = (d, name, args, now = NOW, role = "bot") => callTool(TOOLS.find((t) => t.name === name), args, { store: d, now, role, hq: async () => null });
 const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
 const shell = readFileSync(new URL("../js/hq-shell.js", import.meta.url), "utf8");
-const navOf = (html) => html.slice(html.indexOf('<nav class="nav"'), html.indexOf("</nav>"));
+const navOf = (html) => html.slice(html.indexOf('<nav class="nav fmnav"'), html.indexOf("</nav>"));
 const moreOf = (html) => html.slice(html.indexOf('<div class="moresheet"'), html.indexOf("</div>", html.indexOf('<div class="moresheet"') + 30));
 
 test("Rights is gone: no page, no tab, no claims tool, no claim fields; old #rights links land on Needs you", () => {
@@ -48,7 +49,8 @@ test("Laura is told to stop checking Content ID; a real problem is still a dispu
 test("Disputes is off the bar; its old address opens Songs, which is on the phone bar", () => {
   assert.doesNotMatch(navOf(page), /songs\/disputes|>Disputes</);
   assert.doesNotMatch(page, /id="moreSheet"/);
-  assert.match(navOf(page), /href="#songs" data-tab="songs" class="t"/);
+  assert.doesNotMatch(navOf(page), /href="#songs"|data-tab="songs"/);
+  assert.match(navOf(page), /data-hqads aria-current="page"/);
   assert.doesNotMatch(page, /\.nav a\.bar\d/);
   assert.doesNotMatch(navOf(page), /data-tab="money"|data-tab="rights"/);
   assert.match(shell, /disputes: "songs"/);

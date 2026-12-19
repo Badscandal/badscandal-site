@@ -1,3 +1,4 @@
+// 19 Dec 2026: The artist store chart no longer mounts. Keep the platform aggregation and renderer checks.
 /* The other music apps on a song page (19 Dec 2026). Luke: people ask if Survivors is on Apple Music, Deezer and
    Amazon Music. Spotify stays THE button (the ads learn from SpotifyClick); a song may add a small row under it
    with songs.json "stores". Those taps go to Meta as their own event, StoreClick, never as SpotifyClick, and
@@ -140,7 +141,7 @@ test("HQ: the numbers behind the card: one tap per visit per platform, bots left
 
 test("HQ: the card is on Pages, and an Apple Music tap is a tap in the visit log", () => {
   const H = read("hq.html"), J = read("js/hq-pages.js");
-  assert.match(H, /<div class="tile w12" id="platCard" hidden>[\s\S]{0,400}id="platforms"/);
+  assert.doesNotMatch(H, /id="platCard"|id="platforms"/);
   assert.match(J, /HQLib\.platformRows\(/);
   assert.equal(L.tappedAny({ spotify: false, other: ["apple"] }), true);
   assert.equal(L.tappedAny({ spotify: true, other: [] }), true);

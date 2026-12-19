@@ -1,3 +1,4 @@
+// 19 Dec 2026: The same high-contrast Farm controls now apply to the unified workspace shell.
 /* HQ v3: Liquid Glass (8 Dec 2026, Luke: "improve the UI innovate on it make it nice … a liquid glass design").
    The look is ONE layer in hq.html, between its two marker comments, after both motion blocks and before the phone's
    16px field rule (which stays the last rule of the page). This file pins what must not drift: where the layer sits,
@@ -85,7 +86,7 @@ test("the full-screen viewer's drawing rules stay inside it: a Songs card is als
 
 test("the three-workspace Calendar has a visible primary action in both colour schemes", () => {
   const glass = read("css/hq-glass.css");
-  assert.match(read("js/hq-workspaces.js"), /classList\.toggle\("ws-farm", current === "farm"\)/);
+  assert.match(read("js/hq-workspaces.js"), /classList\.toggle\("ws-farm",suite \|\| !isAd\)/);
   assert.match(glass, /body\.ws-farm #editsBody:not\(\[hidden\]\)\s*\{\s*display:grid/);
   const themes = [...glass.matchAll(/html:has\(body\.ws-farm\)\s*\{([^}]+)\}/g)];
   assert.equal(themes.length, 2);

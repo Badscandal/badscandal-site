@@ -1,3 +1,4 @@
+// 19 Dec 2026: Ads supersedes Pages. Keep old route, song, cost and timing helpers covered separately from the active view.
 /* Pages and Ads are one page (29 Nov 2026). Luke: "ads and pages should be the same ads just shows the amount spent
    so let's just move that to the bottom of the page, we can also condense the pages section … instead of having a
    live thing at the top to indicate the page is live we instead should just put a green dot here that shows its live
@@ -24,26 +25,14 @@ function fnSource(src, name) {
   for (; i < src.length; i++) { if (src[i] === "{") depth++; else if (src[i] === "}" && --depth === 0) break; }
   return src.slice(start, i + 1);
 }
-/* the #pages view, from its opening tag to its closing one */
-function pagesView() {
-  const start = PAGE.indexOf('<section class="card view pg" id="pages">');
-  assert.ok(start >= 0, "the #pages view is on the page");
-  return PAGE.slice(start, PAGE.indexOf("</section>", start));
-}
 const css = () => PAGE.slice(PAGE.indexOf("<style>"), PAGE.lastIndexOf("</style>"));
 
-test("the Ads tab is gone: no view, no nav item, nothing on the page links to it", () => {
-  assert.doesNotMatch(PAGE, /id="ads"/, "no Ads view");
-  assert.doesNotMatch(PAGE, /href="#ads"/, "no link to it");
-  assert.doesNotMatch(PAGE, /data-tab="ads"/, "not in the rail, the bar or the More sheet");
-  /* 29 Nov 2026, later (Luke: "merge it and the upcoming section"): Upcoming is part of Songs, so five tabs fit the
-     phone's bar and the More sheet is gone: Pages is on the bar itself */
-  assert.match(SHELL, /var TABS = \["today", "songs", "pages", "team", "profiles"\];/);
+test("BADSCANDAL exposes Ads directly and has no separate Pages, Team or legacy tab controls", () => {
+  assert.match(PAGE, /href="#ads" aria-label="BADSCANDAL Ads"/);
+  assert.match(PAGE, /data-ws="badscandal"[^>]*>BADSCANDAL</);
+  assert.equal(PAGE.split("data-hqads ").length-1,1);
+  assert.doesNotMatch(PAGE, /data-tab=|id="(?:pages|moreSheet|team|capTile)"|href="#pages/);
   assert.doesNotMatch(SHELL, /var MORE\b/);
-  assert.doesNotMatch(PAGE, /id="moreSheet"/);
-  assert.equal(PAGE.split('data-tab="pages"').length - 1, 1, "once, in the nav");
-  /* Home's cap card opens the month's ad spend on Pages */
-  assert.match(PAGE, /<a class="t-card t-cap" id="capTile" href="#pages\/spend">/);
 });
 
 test("old #ads links, bookmarks and a kept last tab open Pages", () => {
@@ -92,31 +81,23 @@ test("the page's alerts about ads open Pages: the cap at the month's spend, an a
   /* Monday's ad check in the next 7 days */
   const week = L.weekAhead({ today: "2026-11-18", releases: [], homeCard: null });
   assert.deepEqual(week.map((x) => [x.kind, x.href]), [["ads", "#pages/adsongs"]]);
-  /* both places are on the page, each on its own card's heading (js/hq-shell.js focusSub jumps to "pages-" + the place) */
-  const view = pagesView();
-  assert.ok(view.indexOf('id="pages-adsongs"') > view.indexOf('id="adsSongs"') && view.indexOf('id="pages-adsongs"') < view.indexOf('id="adsSongList"'));
-  assert.ok(view.indexOf('id="pages-spend"') > view.indexOf('id="adsTotal"') && view.indexOf('id="pages-spend"') < view.indexOf('id="adsTotalNum"'));
+  // The retired client still emits those URLs. The active one maps them to Ads.
+  const ws = read("js/hq-workspaces.js");
+  assert.doesNotMatch(PAGE,/href="#pages\//);
+  assert.match(ws,/if\(hash \|\| window.HQShell && window.HQShell.linked\)return "badscandal";/);
+  assert.match(ws,/isAd\?"#ads"/);
 });
 
-test("Pages, top to bottom: the picker with its dot, people only, the page's numbers, ad spend per song, the visit log, the month's ad spend", () => {
-  const view = pagesView();
-  const at = (s) => view.indexOf(s);
-  const order = ['class="picker"', 'id="tHumans"', 'id="kTaps"', 'id="mSent"', 'id="adsSongList"', 'id="logBody"', 'id="adsTotal"'];
-  for (const s of order) assert.ok(at(s) > 0, s + " is inside #pages");
-  assert.deepEqual(order.map(at), order.map(at).sort((a, b) => a - b), "in this order");
-  assert.equal(PAGE.split('id="adsSongList"').length - 1, 1);
-  assert.equal(PAGE.split('id="adsTotal"').length - 1, 1);
-  /* the per-song card says what it is */
-  assert.match(view, /<h3 id="pages-adsongs">Ad spend per song<\/h3><p class="sub">Tap a song to see what its ads cost\./);
-  /* the month's ad spend keeps every part: total, platforms, the cap bar with its two marks, the message, Luke's call */
-  const total = view.slice(at('id="adsTotal"'));
-  for (const id of ["adsRange", "adsTotalNum", "adsPlat", "adsCap", "capMonth2", "capSpent2", "capFill2", "capWarn2", "capStop2", "capMsg", "capCall"]) assert.match(total, new RegExp('id="' + id + '"'), id);
-  assert.match(total, /<h3 id="pages-spend">Total ad spend<\/h3>/);
-  /* a Spend tab that can't be read is said here now */
-  assert.ok(at('id="errAds"') > 0);
-  /* the subtitle fits the new page; people only / everyone stays */
-  assert.match(view, /<h2>Pages<\/h2><p class="sub">Our song pages, people only, then what the ads cost\. The date range is at the top\.<\/p>/);
-  assert.match(view, /<button type="button" id="tHumans" class="on">Humans only<\/button><button type="button" id="tBots">Show everyone \(incl\. bots\)<b id="botN">0<\/b><\/button>/);
+test("Ads offers a single period control and drill-downs. No people filters, visit log or ad writes.", () => {
+  assert.doesNotMatch(PAGE,/id="(?:tHumans|tBots|kTaps|logBody|adsTotal|adsSongList|capCall|pickDot)"/);
+  for(const id of ["adsRangeSelect","adDates","adsStatus","adsReport"]) assert.equal(PAGE.split('id="'+id+'"').length-1,1);
+  const report=read("js/hq-report.js"), ws=read("js/hq-workspaces.js");
+  assert.match(report,/Total spend[\s\S]+budget\(a\.cap\)[\s\S]+Platforms[\s\S]+Campaigns[\s\S]+Spend by song/);
+  assert.match(report,/progress class=[\s\S]+Monthly budget used/);
+  assert.match(report,/data-ad-row="campaign-/);
+  assert.match(report,/data-ad-row="song-/);
+  assert.match(ws,/ask\("\/api\/admin\/overview\?"\+query\),ask\("\/api\/hq\/data\?view=ads"\)/);
+  assert.doesNotMatch(report+ws,/postJSON|capCall|capSave|tHumans|logBody/);
 });
 
 test("the ad cards are drawn as before: per song with its taps, cost and ads; Luke's call is display only", () => {
@@ -202,7 +183,8 @@ test("pageLive: green when the page is live, grey when it is not (the rule the S
 });
 
 test("the picker carries the dot, before the song's name, and it follows the song he picks", () => {
-  assert.match(pagesView(), /<label class="picker"><img id="pickImg" alt=""><i class="livedot off" id="pickDot" role="img" aria-label="Not live"><\/i><select id="link" aria-label="Page"><\/select><\/label>/);
+  assert.doesNotMatch(PAGE,/id="pickDot"|id="pickImg"|class="picker"/);
+  // Keep the legacy calculation below independently covered.
   /* drawPickDot, run: the overview's songs, the board's builds, the select's value */
   const dot = { className: "livedot off", title: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
   const sel = { value: "glassheart" };

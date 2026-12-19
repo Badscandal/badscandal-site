@@ -1019,7 +1019,7 @@ body.ws-farm .login button[type="submit"],
   }
   #fmHomeBody.hmwrap>* {grid-column:1/-1;min-width:0}
   #fmHomeBody.hmwrap:has(.hmlist>li:nth-child(5))>.hmneeds {grid-column:1}
-  #fmHomeBody.hmwrap:has(.hmlist>li:nth-child(5))>.hmtop {grid-column:2;grid-template-columns:minmax(0,1fr);gap:0}
+  #fmHomeBody.hmwrap:has(.hmlist>li:nth-child(5))>.hmquick {grid-column:2}
 }
 @media(max-width:820px) {
   #editsBody .hmwrap :is(.hmgrid,.hmtop) {gap:0}
@@ -1110,8 +1110,8 @@ body.ws-farm .login button[type="submit"],
 #editsBody .acmiss {padding:8px 12px;border:1px solid var(--warn-line);background:var(--warn-soft);border-radius:var(--r-ctl)}
 #editsBody .acmiss .acmisst {font-size:14px;font-weight:560}
 #editsBody .acname .acapp {font-weight:600;letter-spacing:-.008em;line-height:20px;color:var(--app,var(--uv));background:color-mix(in srgb,currentColor 7%,transparent);border:0}
-#editsBody .lauraYt .lyrow {border-color:var(--glass-line);gap:10px}
-#editsBody .lauraYt .lytext p {line-height:1.45}
+#editsBody .yt-summary .lyrow {border-color:var(--glass-line);gap:10px}
+#editsBody .yt-summary .lytext p {line-height:1.45}
 @media (min-width:821px) {
   #editsBody .aclist .acrow .acmain {grid-template-columns:var(--account-cols)}
   #editsBody .aclist .acacts {min-width:180px;justify-content:flex-end}
@@ -1139,7 +1139,7 @@ body.ws-farm .login button[type="submit"],
   #editsBody .aclist .acniche .acrow:last-child {padding-bottom:0}
 }
 @media (max-width:400px) {
-  #editsBody .lauraYt .lyrow {flex-direction:column;gap:6px}
+  #editsBody .yt-summary .lyrow {flex-direction:column;gap:6px}
   #workspace #editsBody .achead .fmfilt button {flex-basis:42%}
   #editsBody .acniche .aclock .edacts {grid-template-columns:minmax(0,1fr)}
 }
@@ -2243,4 +2243,252 @@ html:has(#pwComposer[open]) {overflow:hidden}
   #pwComposer .pw-attach {padding:0 14px 14px}
   #pwComposer .pw-attach .pw-short {flex-direction:column;align-items:stretch}
   #pwComposer .pw-attach video {align-self:center}
+}
+
+/* 19 Dec · Ads has no second page. Keep the desktop rail's sign-out.
+   The workspace switch is the only navigation needed on a small screen. */
+body.ws-farm:not(.ws-ads) #farmNav [data-hqads],
+body.ws-farm.ws-ads #farmNav [data-farea] {display:none!important}
+body.ws-farm #shell #workspace [hidden] {display:none!important}
+body.ws-farm.ws-ads {--tone:var(--content)}
+#farmNav button[data-hqads] {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-height:46px;
+  padding-inline:17px;
+  border-radius:16px;
+  color:var(--tone);
+  font:650 14px/1.2 var(--sans);
+}
+#farmNav button[data-hqads]::before {display:none}
+@media(max-width:1179px) {
+  body.ws-farm.ws-ads #farmNav {display:none!important}
+  body.ws-farm.ws-ads #shell #main {padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+  body.ws-farm.ws-ads #shell::after {display:none}
+}
+
+/* Weekly figures and ad reports. Native disclosures keep tap and keyboard
+   operation identical, including when a platform has no readings yet. */
+#workspace :is(.week-card,.ads-frame) {
+  --report-pad:clamp(16px,2.2vw,30px);
+  color:var(--paper);
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+  min-width:0;
+}
+#workspace :is(.week-card,.ad-lead,.ad-surface) {
+  border-radius:22px;
+  border:1px solid var(--glass-line);
+  background:var(--sheen),var(--glass);
+  box-shadow:inset 0 1px 0 var(--glass-edge),var(--glass-shadow);
+}
+#workspace :is(.week-card,.ad-lead) {
+  background:radial-gradient(ellipse at 86% 0%,var(--accent-soft),transparent 80%),var(--sheen),var(--glass);
+}
+#workspace :is(.week-card,.ads-frame) summary {
+  list-style:none;
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+#workspace :is(.week-card,.ads-frame) summary::-webkit-details-marker {display:none}
+#workspace :is(.week-card,.ads-frame) summary::marker {content:""}
+#workspace :is(.week-card,.ads-frame) summary:focus-visible {
+  outline:2px solid var(--tone);
+  outline-offset:-3px;
+  border-radius:12px;
+}
+.report-caret {
+  width:21px;
+  height:21px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.75;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  color:var(--muted);
+  flex:none;
+}
+details[open] > summary .report-caret {transform:rotate(180deg);color:var(--tone)}
+#fmHomeBody>.week-card {grid-column:1/-1;margin:0 0 16px}
+.week-card>summary {display:block;padding:var(--report-pad);padding-block:20px 16px}
+.week-top,.week-name,.ad-subhead {display:flex;align-items:center;gap:8px}
+.week-top>strong {font-size:18px;letter-spacing:-.025em;margin-right:auto}
+.week-top>span,.week-stats small,#workspace .week-note,.week-account small,.ad-subhead>span {
+  color:var(--muted);
+  font-size:13px;
+  font-weight:480;
+  line-height:1.4;
+}
+.week-top>.report-caret {background:var(--fill-2);border-radius:50%;width:28px;height:28px;padding:2px}
+.week-stats {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:19px 0 16px}
+.week-stats>span,.ad-label {color:var(--uv);font-size:15px;font-weight:570;line-height:1.25}
+.week-stats>span:first-child {padding-right:12px}
+.week-stats>span+span {padding-left:clamp(15px,4vw,48px);border-left:1px solid var(--glass-line)}
+.week-stats strong,.ad-amount {
+  display:block;
+  color:var(--paper);
+  font-size:clamp(34px,4.4vw,52px);
+  font-weight:660;
+  line-height:1.12;
+  letter-spacing:-.048em;
+  margin:4px 0;
+}
+.week-toggle {display:block;color:var(--tone);font-weight:620;font-size:14px}
+.week-card[open] .week-more,.week-card:not([open]) .week-less {display:none}
+.week-detail {margin-inline:var(--report-pad)}
+.week-row {
+  display:grid;
+  grid-template-columns:minmax(0,1.9fr) minmax(0,1fr) minmax(0,1.25fr);
+  gap:2px 8px;
+  align-items:center;
+  min-height:56px;
+  padding-block:9px;
+  border-top:1px solid var(--glass-line);
+  text-align:right;
+}
+.week-row>*:first-child {text-align:left}
+.week-name,.week-row b {font-weight:620}
+.week-dot {width:9px;height:9px;flex:none;border-radius:50%;background:var(--tone)}
+.week-dot.pl-instagram {background:#d755a4}
+.week-dot.pl-youtube {background:#ee5261}
+.week-cols {min-height:40px;color:var(--muted);font-size:13px}
+.week-account {min-height:46px;color:var(--uv);font-size:14px}
+.week-account>span {padding-left:17px}
+.week-account small {grid-column:1/-1;text-align:left;padding-left:17px}
+#workspace p.week-note {padding:14px 0 17px;border-top:1px solid var(--glass-line);margin:0;max-width:none}
+@media(max-width:540px) {
+  .week-card>summary {padding-block:15px}
+  .week-stats {margin-block:14px 13px}
+  .week-top>strong {font-size:16px}
+  .week-top>span,.week-cols,.week-stats small {font-size:12px}
+  .week-stats>span {font-size:14px}
+  .week-row {grid-template-columns:minmax(0,1.6fr) minmax(0,.7fr) minmax(0,1fr);gap:3px 6px}
+  .week-name,.week-account,.week-row b {font-size:13px}
+  .week-name {gap:5px}
+  .week-account>span,.week-account small {padding-left:0}
+  .week-account small {font-size:12px}
+}
+@media(max-width:359px) {
+  #workspace :is(.week-card,.ads-frame) {--report-pad:12px}
+  .week-top,.week-name {gap:4px}
+  .week-top>.report-caret {width:20px;height:20px}
+  .week-name .week-dot {display:none}
+  .week-stats strong {font-size:29px}
+  .week-top>span,.week-cols {font-size:11.5px}
+}
+
+/* One read-only Ads view for every available source. */
+#wsBody .ads-head {
+  display:flex;
+  gap:14px;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:22px;
+}
+#workspace #wsBody h1 {font-size:clamp(34px,4.4vw,50px);font-weight:685;letter-spacing:-.045em}
+#workspace #wsBody select {
+  -webkit-appearance:none;
+  appearance:none;
+  width:auto;
+  max-width:67%;
+  min-height:44px;
+  margin:0;
+  padding:0 36px 0 14px;
+  font:550 16px var(--sans);
+  color:var(--paper);
+  background-color:var(--fill-2);
+  background-position:calc(100% - 17px) 51%,calc(100% - 12px) 51%;
+  background-size:5px 5px;
+  background-repeat:no-repeat;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  border:1px solid var(--glass-line);
+  border-radius:14px;
+  cursor:pointer;
+}
+body.ws-farm #netBar:not([hidden]) {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#workspace #adAccount {display:block;color:var(--tone);margin:20px auto 0;padding-inline:16px;min-height:44px}
+#workspace #adAccount:focus-visible,#workspace #wsBody select:focus-visible {outline:2px solid var(--tone);outline-offset:3px}
+#workspace #adDates {display:flex;align-items:flex-end;justify-content:flex-end;gap:14px;margin:0 0 18px}
+#workspace #adDates label {margin:0;color:var(--uv);font-size:13px;min-width:0}
+#workspace #adDates input {min-width:0;font:500 16px var(--sans)}
+#workspace #adDates button {min-height:44px}
+#adsStatus:empty {display:none}
+#adsStatus {padding:12px 0;color:var(--uv)}
+.ads-frame,.ad-lists {display:grid;gap:16px;align-items:start;grid-template-columns:minmax(0,1fr)}
+.ad-lists:empty {display:none}
+.ad-lead,.ad-surface {min-width:0;padding:var(--report-pad)}
+.ad-lead {display:grid;gap:var(--report-pad);align-items:center}
+.ad-lead>section {min-width:0}
+.ad-amount {font-size:clamp(31px,4.1vw,48px)}
+.ad-amount>span,.ad-surface :is(b,strong)>span {display:block}
+#workspace .ad-lead p,#workspace .ad-empty {font-size:14px;line-height:1.45;margin:6px 0 0;color:var(--muted)}
+#workspace .ad-note {
+  padding:10px 16px;
+  margin:0;
+  border:1px solid var(--warn-line);
+  background:var(--warn-soft);
+  border-radius:16px;
+  color:var(--uv);
+}
+#workspace .ad-note button {color:var(--tone);padding-inline:0;margin-inline:6px;font-weight:630}
+#workspace .ads-frame h2 {margin:0;font-size:19px;line-height:1.24;font-weight:660;letter-spacing:-.024em}
+#workspace .ads-frame h3 {margin:8px 0 0;color:var(--uv);font-size:14px}
+#workspace .ad-budget h2 {font-size:15px;font-weight:570;letter-spacing:-.01em;color:var(--uv)}
+.ad-budget {border-top:1px solid var(--glass-line);padding-top:var(--report-pad)}
+.ad-budget-n {font-size:24px;letter-spacing:-.023em;font-weight:640;margin:4px 0 8px}
+.ad-budget-n small {font-size:15px;font-weight:520;color:var(--muted)}
+.ad-budget progress {
+  --track:var(--tone);
+  -webkit-appearance:none;
+  appearance:none;
+  display:block;
+  width:100%;
+  height:7px;
+  border:none;
+  border-radius:50px;
+  overflow:hidden;
+  accent-color:var(--track);
+  background:var(--fill-2);
+}
+.ad-budget progress.caution {--track:var(--warn)}
+.ad-budget progress::-webkit-progress-bar {background:var(--fill-2)}
+.ad-budget progress::-webkit-progress-value {background:var(--track);border-radius:50px}
+.ad-budget progress::-moz-progress-bar {background:var(--track);border-radius:50px}
+.ad-subhead {justify-content:space-between;margin-bottom:12px}
+.ad-subhead>span {text-align:right}
+.ad-surface ul {list-style:none;padding:0;margin:0}
+.ad-surface :is(li,summary) {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:52px;
+  padding:12px 0;
+}
+.ad-surface :is(li,summary)>span {flex:1;min-width:0}
+.ad-surface :is(li,summary)>:is(b,strong) {text-align:right;max-width:52%;font-weight:630}
+.ad-surface summary>span {font-weight:550}
+.ad-surface li small {display:block;color:var(--muted);font-size:13px}
+.ad-surface details,.ad-sources li {border-top:1px solid var(--glass-line)}
+.ad-surface details[open] summary {color:var(--tone)}
+.ad-surface details ul {background:var(--fill-1);padding:6px 12px;border-radius:14px;margin:2px 0 12px}
+#workspace .ad-surface details li {min-height:36px;font-size:14px;color:var(--uv);padding:6px 0}
+#workspace .ad-sources li {padding:15px 0}
+#workspace .ad-sources li:last-child {padding-bottom:0}
+.ad-sources strong {font-size:18px;letter-spacing:-.02em}
+.ad-sources span>b {font-size:16px;font-weight:630}
+@media(min-width:740px) {
+  .ad-lead:has(.ad-budget) {grid-template-columns:1.3fr 1fr}
+  .ad-budget {border-top:0;border-left:1px solid var(--glass-line);padding:2px 0 2px var(--report-pad)}
+  .ad-lists:has(>section+section) {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:539px) {
+  #workspace #adDates {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #workspace #adDates button {grid-column:1/-1;justify-content:center}
+  #workspace .ad-surface li,.ad-surface summary {font-size:14px;gap:7px}
+  .ad-sources strong {font-size:16px}
+}
+@media(hover:hover) {
+  .week-card>summary:hover .week-toggle {text-decoration:underline;text-underline-offset:3px}
+  #workspace :is(.week-card,.ads-frame) details summary:hover {color:var(--tone)}
 }
