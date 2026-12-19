@@ -1,3 +1,4 @@
+// 19 Dec 2026. Survivors joins Touch Me for Romance and Heartbreak. Love You keeps its dialogue limits.
 /* Song -> moods (3 Dec 2026, Luke: "love you and heartbreak dont work super off vibe"). ONE table,
    netlify/lib/moods.mjs, read by the page (through the overview), the server's checks and every job (songMoods).
    The Mac keeps a mirror (mac-worker/worker/moods.json): change both in the same sitting. */
@@ -11,7 +12,7 @@ test("the moods: Sensual, Sexy, Heartbreak (no Mix)", () => {
 });
 
 test("Love You is sensual or sexy, never heartbreak; Touch Me is heartbreak or sensual", () => {
-  assert.deepEqual(M.SONG_MOODS, { loveyou: ["sensual", "sexy"], touchme: ["heartbreak", "sensual"] });
+  assert.deepEqual(M.SONG_MOODS, { loveyou: ["sensual", "sexy"], touchme: ["heartbreak", "sensual"], survivors: ["heartbreak", "sensual"] });
   assert.deepEqual(M.songMoods("loveyou"), ["sensual", "sexy"]);
   assert.equal(M.moodFits("loveyou", "heartbreak"), false);
   assert.equal(M.moodFits("loveyou", "sexy"), true);

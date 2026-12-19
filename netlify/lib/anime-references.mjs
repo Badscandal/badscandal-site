@@ -1,10 +1,15 @@
 import { createHash } from "node:crypto";
-import { FOLDERS } from "./edits.mjs";
+import { FOLDERS, movieReference } from "./edits.mjs";
 import { parseRange } from "./gdrive.mjs";
 
 // Pin both the original and its contents without storing a Drive link or file ID in the site.
 // Each fingerprint is SHA-256 of the file ID, a newline and Drive's lowercase SHA-256 checksum.
 const originals = {
+  "retro": "20c8cbeed831e1c6326e4b8623837e45f348be843855ef46ee29528f3e6847f0",
+  "midnight": "d227bdd034dc12da0ae3617e30d5739ecd0cbead0475f7d85e4e0fa975f4dc2f",
+  "only-tonight": "a47598032d4a00a99c3ca179f70451bdbd46af495e646a77ba5d851c45d2720b",
+  "paris": "fa3708863b778fc109c78ddc425891a305e8fc5ee4c786d21c44cd9d8f006d87",
+
   sparks: "e1fd964ea06ecb259561935e1c221ed0cae734c23b08e41ab8827f733f0f8cf7",
   keepsake: "758e154158475ff39d4086c14b871820d4738c604f90d251873cca5186fe6639"
 };
@@ -19,7 +24,11 @@ const unavailable = status => new Response(null, { status, headers });
 export async function referenceVideo(req, drive, root, slot, pins = originals) {
   if (!Object.hasOwn(pins, slot)) return unavailable(404);
   try {
-    const folder = await drive.path(root, FOLDERS.machine + "/Test edits/Anime Edits - 15 Dec");
+    // The existing archived phone preview is the same cut as the approved Retro film.
+    // This player can only read pinned MP4s, never the film library or a user-supplied path.
+    const path = slot==="retro" ? "/approved/touchme" : movieReference(slot) ?
+      "/Test edits/Movie Edits - 19 Dec 2026" : "/Test edits/Anime Edits - 15 Dec";
+    const folder = await drive.path(root, FOLDERS.machine + path);
     if (!folder) return unavailable(404);
     const files = await drive.list(folder, { extra: "mimeType = 'video/mp4'", fields: "id,size,sha256Checksum" });
     const file = files.find(f => f.id && /^[a-f0-9]{64}$/.test(f.sha256Checksum) &&

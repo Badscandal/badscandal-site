@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · Movie references and Survivors
+
+In Content → Make → Movie Edits, the owner can preview Vintage Retro, Only Tonight, Midnight and Paris, then choose one or Mix. With four cuts Mix allocates one to each look. The next selection is remembered in that browser only after HQ confirms the request. Private uploads take precedence. Review revisions and retries keep their selected original. No reference is a publishable job.
+
+Survivors is available for Romance, Heartbreak and Drama and for all eight Anime rhythms when the editor reports its verified score. Keep the two readiness checks separate. If the editor cannot verify one of the masters, correct the library first. Keep Movie and Anime on the direct editor and leave Female Power and the Calendar unchanged.
+
 ## 19 Dec 2026 · Survivors on the other music apps, Platforms in HQ (#266)
 
 LIVE on Luke's "deploy". People asked Luke for Apple Music, Deezer and Amazon Music. /survivors keeps the green Spotify button and gets a small "Also on" row under it (songs.json `stores`, optional per song; the others are unchanged). Those taps go to Meta as `StoreClick`, never `SpotifyClick`, so the ads keep learning from Spotify taps. HQ › Pages has a Platforms card with the taps and share of each. In the visit log, a tap on any platform now counts as Tapped. After a week, compare the share of visits that tap Spotify with the week before; if it clearly drops and the other taps don't make up for it, take `stores` off and run `--rebuild`. The home card still has no links to the other apps.
@@ -453,6 +459,8 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
+
+- `codex/hq-movie-mix` adds four private Movie choices and the Survivors score in Make.
 
 - (11 Dec 2026, PR #225, LIVE) `replanNiche` in netlify/lib/farm.mjs: a niche's accounts are re-planned together, TikTok first; `stripStock` on stored and handed-out captions.
 - **Add photos & videos opens the picker itself** (PR #224, LIVE 11 Dec 2026 on Luke's "deploy it all"). `hsOpen` (capture click) -> `hsInput().click()`; button not label; input touchable; `/^lilian\b/i` in `hsMay` + `HS.mayAdd`. Mac app needs HQ-App >= 1824de0 for any file picker.

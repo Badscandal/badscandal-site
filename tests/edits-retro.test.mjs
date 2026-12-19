@@ -1,3 +1,4 @@
+// 19 Dec 2026. Survivors joins Touch Me for Romance and Heartbreak. Love You keeps its dialogue limits.
 import {requestCut,editor,DIRECT,statusOf,reviewed} from "./direct-fixture.mjs";
 /* HQ Make: the Retro film look and Luke's Love You rule (7 Dec 2026).
    1. Retro film (renderer style movie-retro, made by the Mac mini): a third Look under Edit style "Dialogue scene", the
@@ -6,7 +7,7 @@ import {requestCut,editor,DIRECT,statusOf,reviewed} from "./direct-fixture.mjs";
       refuses it before that. Subtitle card, Full screen and Both behave exactly as before.
    2. Luke rejected 10 of 12 Love You dialogue edits ("use touch me for romantics"): a Dialogue scene takes Love You with
       Sexy only. Love You + Sensual or Heartbreak for a Dialogue scene isn't offered on Make and validateJob refuses it
-      with "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)." Other edit styles are unchanged.
+      with "Choose Touch Me or Survivors for a romantic or heartbreak scene." Other edit styles are unchanged.
    Every name, id and key here is made up; the store is the in-memory desk, Drive a fake. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +24,7 @@ import { handleEdits } from "../netlify/functions/edits.mjs";
 const NOW = Date.parse("2026-12-07T12:00:00Z");
 const SONGS = ["loveyou", "touchme", "medaseubody"];
 const RETRO_OK = { codex:true, forDirect:true, workerStyles: ["dialogue", "retro"] };
-const RULE = /^Dialogue scenes use Touch Me for Sensual and Heartbreak \(Luke's rule\)\.$/;
+const RULE = /^Choose Touch Me or Survivors for a romantic or heartbreak scene\.$/;
 const DIA = { song: "touchme", mood: "heartbreak", genre: "romance", editStyle: "dialogue", n: 4 };
 const v = (b, o) => E.validateJob(b, SONGS, o).job;
 const no = (b, re, o) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => e instanceof E.EditsError && e.status === 400 && re.test(e.message), JSON.stringify(b));
@@ -128,14 +129,14 @@ test("the table: Dialogue scene narrows Love You to Sexy; every other edit style
   assert.deepEqual(M.songMoodsFor("loveyou", "lyric"), ["sensual", "sexy"]);
   assert.deepEqual(M.songMoodsFor("loveyou", "badgirl"), ["sensual", "sexy"]);
   assert.deepEqual(M.songMoodsFor("loveyou", ""), ["sensual", "sexy"]);
-  assert.equal(M.styleSongRefusal("loveyou", "dialogue", "sensual"), "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule).");
+  assert.equal(M.styleSongRefusal("loveyou", "dialogue", "sensual"), "Choose Touch Me or Survivors for a romantic or heartbreak scene.");
   assert.equal(M.styleSongRefusal("loveyou", "dialogue", "sexy"), "");
   assert.equal(M.styleSongRefusal("touchme", "dialogue", "sensual"), "");
   assert.equal(M.styleSongRefusal("loveyou", "flow", "sensual"), "");
   /* Make reads it from the overview's edit styles */
   const dia = E.EDIT_STYLES.find((x) => x.key === "dialogue");
   assert.deepEqual(dia.songMoods, { loveyou: ["sexy"] });
-  assert.equal(dia.songRule, "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)");
+  assert.equal(dia.songRule, "Choose Touch Me or Survivors for a romantic or heartbreak scene");
 });
 
 test("validateJob: Love You + Sensual or Heartbreak for a Dialogue scene is refused with Luke's rule, in every look; Love You + Sexy and Touch Me are fine", () => {
@@ -171,9 +172,9 @@ test("page: Romance + Subtitle card greys Love You out with Luke's rule and pick
   const m = P.makeModel(ov, { group: "movie", vibe: "romance", look: "dialogue", song: "loveyou" });
   assert.equal(m.song, "touchme");
   const ly = m.songs.find((x) => x.slug === "loveyou");
-  assert.equal(ly.ok, false); assert.equal(ly.why, "Love You · Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)");
+  assert.equal(ly.ok, false); assert.equal(ly.why, "Love You · Choose Touch Me or Survivors for a romantic or heartbreak scene");
   const html = P.makeHtml(ov, { group: "movie", vibe: "romance", look: "dialogue" });
-  assert.match(html, /aria-disabled="true" data-mkwhy="song:loveyou"><b>Love You<\/b><span class="edwhy">Love You · Dialogue scenes use Touch Me for Sensual and Heartbreak \(Luke&#39;s rule\)<\/span>/);
+  assert.match(html, /aria-disabled="true" data-mkwhy="song:loveyou"><b>Love You<\/b><span class="edwhy">Love You · Choose Touch Me or Survivors for a romantic or heartbreak scene<\/span>/);
   assert.doesNotMatch(html, /name="song" value="loveyou"/);
   const l = P.makeModel(ov, { group: "movie", vibe: "romance", look: "lyric" });
   assert.equal(l.songs.find((x) => x.slug === "loveyou").ok, true); assert.equal(l.song, "", "two fit: Luke picks");
@@ -234,7 +235,7 @@ test("route: a Retro film style is refused until the Mac's poll lists retro, the
   assert.deepEqual(j.songMoods, ["heartbreak", "sensual"]);
   const sens = await styled(store, "psens0001", { mood: "sensual", genre: "romance", editStyle: "dialogue", styles: ["movie-glow"] });
   const bad = await make({ preset: sens, song: "loveyou" });
-  assert.equal(bad.s, 400); assert.deepEqual(bad.j, { error: "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)." });
+  assert.equal(bad.s, 400); assert.deepEqual(bad.j, { error: "Choose Touch Me or Survivors for a romantic or heartbreak scene." });
   const sexy = await make({ preset: await styled(store, "psexy0001", { mood: "sexy", genre: "romance", editStyle: "dialogue", styles: ["movie-dialogue"] }), song: "loveyou" });
   assert.equal(sexy.s, 200, sexy.text);
   assert.deepEqual((await store.get("jobs/" + sexy.j.job.id + ".json", { type: "json" })).songMoods, ["sexy"]);

@@ -2125,3 +2125,86 @@ html:has(#pwComposer[open]) {overflow:hidden}
   #pwComposer.pw-saved .pw-options {gap:9px}
   #pwComposer.pw-saved .pw-ig {margin:0}
 }
+
+/* Movie looks share a private player. A preview button is separate from the radio below it. */
+#edMake .mv-films {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#edMake .mv-choice {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  padding:4px;
+  border:1px solid var(--line);
+  background:var(--fill-1);
+  border-radius:17px;
+}
+#edMake .mv-choice.selected {border-color:var(--tone);background:var(--accent-soft)}
+#workspace #edMake .mv-choice :is(.edstyle,.cs-preview-look) {
+  flex:1;
+  background:none;
+  border:0;
+  text-align:left;
+  justify-content:flex-start;
+  align-items:flex-start;
+  padding:11px 9px;
+  gap:6px;
+}
+#workspace #edMake .mv-choice .edstyle b {padding-right:7px;line-height:1.28}
+#workspace #edMake .mv-choice.selected .edstyle b {padding-right:16px}
+#workspace #edMake .mv-choice.selected .edstyle::after {top:11px;right:6px;color:var(--tone)}
+#workspace #edMake :is(.mv-choice,.mv-mix) .edstyle small {color:var(--muted);line-height:1.4;margin:0}
+#edMake .mv-clip {
+  border:0;
+  border-radius:13px;
+  padding:10px 12px;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  color:#fff;
+  text-shadow:0 1px 5px #0909149e;
+  font:600 13px/1.3 var(--sans,sans-serif);
+  min-height:52px;
+  background:#242333;
+}
+#edMake .mv-clip svg {fill:currentColor;width:16px;flex-shrink:0}
+#edMake .mv-clip small {margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;color:#fff}
+#edMake .mv-clip:focus-visible {outline:3px solid var(--focus);outline-offset:2px}
+#edMake [data-film="retro"] .mv-clip {
+  background:radial-gradient(ellipse at 68% 115%,#fbad568c,transparent 58%),linear-gradient(112deg,#35161d,#8b2728 60%,#522629);
+}
+#edMake [data-film="only-tonight"] .mv-clip {
+  background:linear-gradient(118deg,transparent 57%,#ffe8a529 58% 64%,transparent 65%),linear-gradient(110deg,#13383d,#305559 60%,#785331);
+}
+#edMake [data-film="midnight"] .mv-clip {
+  background:radial-gradient(ellipse at 70% 105%,#739bbc91,transparent 60%),linear-gradient(112deg,#141c35,#384877 70%,#1d2242);
+}
+#edMake [data-film="paris"] .mv-clip {
+  background:radial-gradient(ellipse at 64% 110%,#d0487e77,transparent 64%),linear-gradient(116deg,#281943,#553581 62%,#7d3661);
+}
+#workspace #edMake .mv-mix .edstyle {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  column-gap:12px;
+  padding:14px 26px 14px 14px;
+  margin-top:10px;
+}
+#workspace #edMake .mv-mix .edstyle.on {background:var(--accent-soft);border-color:var(--tone)}
+#workspace #edMake .mv-mix .cs-look {grid-area:1/1/3/2;align-self:center;color:var(--tone)}
+#workspace #edMake .mv-mix :is(b,small) {grid-column:2}
+#workspace #edMake .mv-other {margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#csReference.cs-portrait {width:min(468px,94vw,calc((96dvh - 74px)*.5625));min-width:min(94vw,246px)}
+#csReference.cs-portrait video {aspect-ratio:9/16;max-height:calc(96dvh - 74px)}
+#csReference.cs-portrait:has(p:not([hidden])) video {max-height:calc(94dvh - 158px)}
+@media(max-width:940px) {
+  #edMake .mv-films,#workspace #edMake .mv-other {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+}
+@media(max-width:480px) {
+  #edMake .mv-clip {min-height:44px;font-size:12px;gap:4px;padding:8px}
+  #edMake .mv-clip small {font-size:11px}
+  #workspace #edMake .mv-choice :is(.edstyle,.cs-preview-look) {padding:10px 6px}
+}
+@media(max-width:355px) {
+  #edMake .mv-clip span {display:none}
+  #edMake .mv-clip {justify-content:center;gap:8px}
+  #edMake .mv-clip small {margin:0}
+}
