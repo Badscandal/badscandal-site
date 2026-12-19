@@ -200,7 +200,7 @@ export const OWN_STALE_MS = 6 * 3600000;
 export const OWN_TYPES = ["video/mp4", "video/quicktime"];
 /* 11 Dec 2026 (Luke: "on a video upload it should ask us what category it is for"): what an upload can be. Required,
    nothing preselected. "Her photos & videos" files it under Female power (English) and marks it hers (rec.hers), so
-   only accounts with Gets her photos & videos may take it (banks.mjs mayPost). */
+   only approved accounts may take it (banks.mjs mayPost). */
 export const OWN_KINDS = [
   { key: "movie", label: "Movie edits", group: "movie" },
   { key: "anime", label: "Anime Edits", group: "anime" },
@@ -624,7 +624,7 @@ export async function take(store, body, now, titles = {}, opts = {}) {
     /* 7 Dec 2026 (Accounts): an account group may handle several styles (banks.mjs stylesOf: an old page = its family) */
     if (!B.handlesStyle(page, group)) fail((accountsLine(page, names) || "Those accounts") + (accountsLine(page, names).includes(" · ") ? " don't" : " doesn't") + " post " + groupLabel(group) + ". Pick accounts that do.");
     /* 11 Dec 2026 (Luke: "Herself Journal only"): her photos & videos only go to accounts marked for them */
-    if (!B.mayPost(page, cur)) fail((accountsLine(page, names) || "Those accounts") + " never get her photos & videos: only accounts with Gets her photos & videos ticked (Accounts) do.", 409, "hers");
+    if (!B.mayPost(page, cur)) fail((accountsLine(page, names) || "Those accounts") + " never get her photos & videos. Choose the approved account group.", 409, "hers");
     /* 11 Dec 2026 (the niche lock): a type locked to one or more niches only goes to them */
     if (!B.mayTake(page, cur, group, pages)) {
       const to = pages.filter((p) => !p.retired && B.lockedTypes(p).includes(group)).map((p) => accountsLine(p, names) || p.name);

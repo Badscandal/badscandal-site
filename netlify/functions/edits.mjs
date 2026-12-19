@@ -26,11 +26,9 @@
                                        Library card's pick for a type with nowhere to go. One TikTok + one Instagram
                                        (+ a YouTube) of ONE niche (else 409 code "span", with suggest: [niche ids]);
                                        that niche then posts the type (hers: page.herPhotos too). The card asks to lock next.
-     POST /api/edits/pages/herphotos   (11 Dec 2026) { id, on } Luke's own login (owner) only: page.herPhotos = "Gets her
-                                       photos & videos" (Accounts › the niche). Only such a niche may take, schedule or be
-                                       given HER edits (style hj-photo, or an upload filed as Female power (English) · her
-                                       photos & videos: rec.hers); everyone else gets 409 code "hers". Off by default.
-                                       posts/upload/begin's kind is required: movie | stock | stock-hers | lines.
+     POST /api/edits/pages/herphotos   Legacy owner-only restriction. Accounts no longer presents a separate switch.
+                                       Personal media keeps its own eligibility and consent checks. New post groups its
+                                       three destinations while Library uploads keep both original source categories.
      POST /api/edits/jobs/clear        (11 Dec 2026) { job } | { all: "failed" }: a failed or cancelled job is marked
                                        cleared (+ clearedAt) and left out of GET jobs and the overview; never deleted,
                                        its state untouched (the Mac mini reads it as before). An open or done job, or
@@ -502,7 +500,7 @@ async function route(req, ctx) {
     const extra = async () => {
       const {worker} = await macP;
       const models = E.MODELS.filter(m => m.key === "codex");
-      return {...options(), mode, worker, models, makerPolicy:Direct.VERSION, libraryCaptions:!!(prod && mode==="mac"), canDirect:!!(prod && me.owner && ready && mode==="mac"), canPlayReferences: !!(prod && me.owner && ready), cutReferences: await refs, ...(await banksP)};
+      return {...options(prod && me.owner && ready && mode==="mac" ? worker : null), mode, worker, models, makerPolicy:Direct.VERSION, libraryCaptions:!!(prod && mode==="mac"), canDirect:!!(prod && me.owner && ready && mode==="mac"), canPlayReferences: !!(prod && me.owner && ready), cutReferences: await refs, ...(await banksP)};
     };
     if (!ready) return send({ ...notReady, cloud, songs: [], jobs: await jobsP, ...(await extra()) });
     const [jobs, songs] = await Promise.all([jobsP, E.songsWithTimings(drv, root, TITLES)]);
@@ -740,6 +738,11 @@ async function route(req, ctx) {
   }
   /* 8 Dec 2026 (Accounts v2): add an account, change what it posts / which accounts post the same videos / posts a day,
      or take it out. The page record underneath is made, changed or retired for the person (netlify/lib/accounts.mjs). */
+  if (sub === "accounts/confirm-phones" && req.method === "POST") {
+    admin();
+    if (!me.owner) throw new E.EditsError("Only the owner can confirm these phones.",403,"owner_only");
+    return json(200,await F.reconcileJournalPhones(store(),now,await readBody(req,2048)));
+  }
   if (sub === "accounts/studio" && req.method === "POST") {
     admin();
     if (!me.owner) throw new E.EditsError("Only the owner can change Studio routing.",403,"owner_only");
@@ -874,15 +877,19 @@ function watched(drv, m) {
   return out;
 }
 
-function options() {
+function options(worker) {
   /* 3 Dec 2026 (Make overhaul): the page reads every list from here and never hard-codes a song or a mood */
   /* 7 Dec 2026 (Make rework): + vibes and looks (Movie edits' Make), the Make page greys what doesn't fit with the same rules */
   // Keep the older wide descriptors for completed jobs, never as new choices.
   const movieHint = "Moving moments cut to the beat and framed for 9:16";
-  const looks = E.LOOKS.filter(l=>l.key!=="flowtall").map(l=>l.key==="flow" ?
+  let looks = E.LOOKS.filter(l=>l.key!=="flowtall").map(l=>l.key==="flow" ?
     {...l,label:"Flow edit 9:16",frame:"tall",hint:movieHint} : l);
+  if (worker?.styles?.includes("movieguide") && worker.styles.includes("retro")) {
+    const other=looks.filter(l=>l.key!=="retro").map(l=>({...l,noMix:true}));
+    looks=[...E.MOVIE_REFERENCES,...other];
+  }
   const describe = row=>["flow","movie-flow"].includes(row.key) ? {...row,hint:movieHint} : row;
-  return { vibes: E.VIBES, looks, captionMax: E.CAPTION_MAX, journalMax: E.JOURNAL_MAX, hjFonts: E.HJ_FONTS, hjColors: E.HJ_COLORS, hjY: { min: E.HJ_Y_MIN, max: E.HJ_Y_MAX, def: E.HJ_Y_DEFAULT }, /* 11 Dec 2026: Herself Journal */ moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES.map(describe), captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES.map(describe), langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS.filter(m=>m.key==="codex"), makerPolicy:Direct.VERSION, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
+  return { animeFrames:E.ANIME_FRAMES, vibes: E.VIBES, looks, captionMax: E.CAPTION_MAX, journalMax: E.JOURNAL_MAX, hjFonts: E.HJ_FONTS, hjColors: E.HJ_COLORS, hjY: { min: E.HJ_Y_MIN, max: E.HJ_Y_MAX, def: E.HJ_Y_DEFAULT }, /* 11 Dec 2026: Herself Journal */ moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES.map(describe), captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES.map(describe), langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS.filter(m=>m.key==="codex"), makerPolicy:Direct.VERSION, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
 }
 
 export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production",

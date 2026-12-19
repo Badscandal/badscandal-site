@@ -281,22 +281,14 @@ export const stylesOf = (page) => {
   return own.length ? own : page && familyOf(page.family) ? [famKey(page.family)] : [];
 };
 export const handlesStyle = (page, group) => !!group && stylesOf(page).includes(group);
-/* 11 Dec 2026 (Luke: who gets her photo and video edits? "Herself Journal only"; "lock it in like we did with movie
-   edits"): HER edits (renderer hj-photo, or an upload filed as "Female power (English) · her photos & videos") go only
-   to an account group marked page.herPhotos === true (Accounts › the niche › "Gets her photos & videos", Luke's login
-   only: setHerPhotos). Off everywhere until it is ticked; no handle or page id is ever in the code. A group with the
-   mark that posts Female power (English) gets both: the stock edits and hers, from the one Female power (English) bank. */
+/* 19 Dec: Accounts shows the group once. Retain the stored restriction and per-video consent
+   for personal footage, including older uploads and accounts explicitly excluded before grouping. */
 export const HER_STYLE = "hj-photo";
 export const isHers = (rec) => !!rec && typeof rec === "object" && (rec.style === HER_STYLE || rec.hers === true);
-/* 11 Dec 2026 (Luke: "the female power niche (english) it still doesnt include herself video's her aphotos & videos it just
-   shows us as nothing i don't want to change a setting just make it work"): a niche gets her photos & videos when it is
-   switched on (herPhotos === true), OR BY DEFAULT when nobody ever set it (herPhotos undefined) and it posts Female power
-   (English) and isn't "Not set yet". Only an explicit herPhotos === false (Turn off in Accounts) keeps them away. This is
-   THE rule: the Library, the take, the farm, Review, uploads and Laura all read it through getsHers / mayPost / mayTake. */
 export const hersByDefault = (page) => !!page && page.herPhotos === undefined && page.notSet !== true && stylesOf(page).includes("stock");
 export const getsHers = (page) => !!page && !page.retired && (page.herPhotos === true || hersByDefault(page));
 export const mayPost = (page, rec) => !isHers(rec) || getsHers(page);
-export const HERS_NONE = "Her photos & videos: no niche gets these yet. A niche that posts Female power (English) gets them, unless it is turned off in Accounts.";
+export const HERS_NONE = "Her photos & videos: no niche gets these yet. Check the account group for Female power (English) in Accounts.";
 /* 11 Dec 2026 (Luke: "movie edits is locked to the correct accounts i wanna do the same with these, that once an
    instagram account and tiktok account exist in one type of content it asks lock to these accounts and that niche is
    locked in"): a niche (page) LOCKS a type (a group key) with page.locked = [types]. A type no live niche locked goes, as

@@ -112,7 +112,12 @@ const animeModes = Object.freeze({keepsake:"Keepsake",sparks:"Sparks",impact:"Im
 const animeFrame = k => k==="sparks" || k==="keepsake" ? "Turn your phone to watch" : "9:16";
 const animeMode = k => typeof k==="string" && Object.hasOwn(animeModes,k);
 const learnedCut = k => animeMode(k) && !["impact","loop"].includes(k);
+// Durations include the audio tail. Make and the queue read the same frame counts.
+export const ANIME_FRAMES = {
+  survivors: {impact:457, loop:483, reel:417, rush:483, "lyric-reel":860, "lyric-rush":860, sparks:1245, keepsake:904}
+};
 function animeLength(song,k) {
+  if (Object.hasOwn(ANIME_FRAMES,song)) return Math.round(ANIME_FRAMES[song][k]/30);
   const love=song==="loveyou";
   // Match the complete private export, including the authored audio tail.
   if (k==="keepsake") return Math.round((love?948:888)/30);
@@ -193,6 +198,15 @@ export const VIBES = [
   { key: "drama", label: "Drama", hint: "big feelings, takes turns between sad and close", genre: "drama", mood: "", fits: ["heartbreak", "sensual"] },
   { key: "badass", label: "Bad ass", hint: "bold, hot, confident", genre: "romance", mood: "sexy", fits: ["sexy"] },
 ];
+// A reference is distinct from its render style. The two film prints use different originals.
+export const MOVIE_REFERENCES = [
+  { key:"retro", label:"Vintage Retro", hint:"Warm grain, rounded frame and red italics", style:RETRO, seconds:31, song:"Touch Me" },
+  { key:"only-tonight", label:"Only Tonight", hint:"Passing objects reveal the next scene", style:DIALOGUE, seconds:28, song:"Touch Me" },
+  { key:"midnight", label:"Midnight", hint:"A film print opens into a memory", style:RETRO, seconds:27.2, song:"Touch Me" },
+  { key:"paris", label:"Paris", hint:"Masked details dissolve into colour", style:GLOW, seconds:25.6, song:"Love You" }
+].map(r=>({...r, editStyle:"dialogue", reference:r.key, needsWorker:r.style===RETRO?"retro":"movieguide"}));
+export const movieReference = key => MOVIE_REFERENCES.find(r=>r.key===key);
+
 export const LOOKS = [
   { key: "dialogue", label: "Subtitle card", hint: "the film's subtitles on a card, then the song", editStyle: "dialogue", style: "movie-dialogue" },
   { key: "glow", label: "Full screen", hint: "the scene fills the screen, glowing words, cut on the beat", editStyle: "dialogue", style: "movie-glow" },
@@ -466,6 +480,9 @@ export function validateJob(body, songs, opts = {}) {
   if (!song) fail("Pick a song.");
   if (!songs.includes(song)) fail("That song has no timings yet, so it can't be made (it needs 0 Songs/" + song.slice(0, 40) + "/timings.json).");
   /* 3 Dec 2026: a song with no moods set can't be made (netlify/lib/moods.mjs) */
+  if (song==="survivors" && (!opts.forDirect || !opts.workerStyles?.includes("survivors") ||
+      !["flow","dialogue","anime","lyric"].includes(b.editStyle)))
+    fail("Survivors needs its Movie or Anime score on the Mac mini.");
   const allowed = songMoods(song);
   if (!allowed.length) fail(songTitle(song) + " has no moods set yet.");
   if (has(b.mood) || has(b.genre) || has(b.editStyle) || has(b.vibe)) return { job: newJob(b, song, allowed, opts) };
@@ -619,7 +636,7 @@ function newJob(b, song, allowed, opts) {
     if (b.treatment==="keepsake" && !can.includes("animekeepsake")) fail("Waiting for Keepsake on the Mac.");
     if (b.treatment==="sparks" && !can.includes("animesparks")) fail("Waiting for Sparks on the Mac.");
     if (learnedCut(b.treatment) && !can.includes("animelearned")) fail("Waiting for the new anime rhythms on the Mac.");
-    if (!["touchme", "loveyou"].includes(song)) fail("Choose a song with an anime beat grid.");
+    if (!["touchme", "loveyou"].includes(song) && !Object.hasOwn(ANIME_FRAMES,song)) fail("Choose a song with an anime beat grid.");
     if (!(opts.animeSources > 0)) fail("Add footage to Films/ANIMATIONS/Anime on the Mac.");
     if (has(b.caption) || has(b.couple)) fail("Choose lyrics through the Anime Edits rhythm.");
     Object.assign(job, { frame: "tall", treatment: b.treatment, seconds: animeLength(song,b.treatment) });
@@ -747,7 +764,7 @@ export function jobLine(j) {
   if (es) {
     /* 7 Dec 2026 (Make rework): a job from a vibe says the vibe and its looks ("Drama · Subtitle card, Full screen") */
     const vb = vibeOf(j.vibe);
-    const looks = (j.styles || []).map((st) => (lookOfStyle(st, j.frame) || { label: styleLabel(st) }).label).join(", ");
+    const looks = movieReference(j.direction?.reference?.source)?.label || (j.styles || []).map((st) => (lookOfStyle(st, j.frame) || { label: styleLabel(st) }).label).join(", ");
     const bits = es.key === "anime" ? [es.short, animeModes[j.treatment] || "Music", animeFrame(j.treatment)] :
       es.noSong ? [es.short, labelOf(LANGS, j.lang)] : vb ? [vb.label, looks] : [labelOf(MOODS, j.mood), labelOf(GENRES, j.genre), es.key === "dialogue" ? (j.styles || []).map(styleLabel).join(", ") : es.short];
     /* 7 Dec 2026: Girl Power's photo ("Photo 2", "Original photo", "Mix of photos"); an old job says nothing */
@@ -1090,6 +1107,11 @@ function cleanLibrary(l) {
 // Even an online Mac can lack the requested editor, renderer or anime sources.
 function incompatibleWorker(j, beat) {
   if (j && beat.directOnly===1 && !j.route) return true;
+  if (j?.route==="codex-direct-1") {
+    if (j.song==="survivors" && !beat.styles?.includes("survivors")) return true;
+    const guide=movieReference(j.direction?.reference?.source);
+    if (guide && (!beat.styles?.includes("movieguide") || !beat.styles?.includes(guide.needsWorker))) return true;
+  }
   if (j?.route==="codex-direct-1" && (beat.direct!==1 || !beat.ae || j.model!=="codex" || !j.direction?.reference || !["movie","anime"].includes(groupOfJob(j)))) return true;
   if (j?.route==="female-power-1" && (beat.female!==1 || j.model!=="codex" || !["badgirl","journal","girlpower"].includes(j.editStyle))) return true;
   if (j?.route && !["codex-direct-1","female-power-1"].includes(j.route)) return true;

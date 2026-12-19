@@ -105,3 +105,22 @@ test("Substitutes, changed bytes, missing files and malformed Drive responses fa
     assert.doesNotMatch(await res.text(), /wrong|diagnostic|fake-item/);
   }
 });
+
+test("Movie playback requires a production owner and resolves only the matching private folder", async () => {
+  for (const key of ["retro","only-tonight","midnight","paris"]) {
+    const path = "references/" + key;
+    for (const [suffix,opts,status] of [
+      ["",{session:""},401], ["",{session:other},403], ["?sample=1",{},404],
+      ["",{prod:false},404], ["",{ready:false},503], ["",{method:"POST"},405]
+    ]) {
+      const {res, reads}=await route(path+suffix,opts);
+      assert.equal(res.status,status);
+      assert.deepEqual(reads,[]);
+    }
+    const {res, reads}=await route(path);
+    assert.equal(res.status,404);
+    assert.equal(reads.length,1);
+    assert.equal(reads[0][1],key==="retro" ? "8 Machine files/approved/touchme" : "8 Machine files/Test edits/Movie Edits - 19 Dec 2026");
+    assert.ok(!reads[0][2]);
+  }
+});

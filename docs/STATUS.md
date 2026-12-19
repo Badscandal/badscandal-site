@@ -4,6 +4,28 @@
 
 Female power (Brazil) is gone from HQ. Make no longer offers it or its photo picker. Uploads, niches in Accounts, Review chips and caption ideas no longer list it, and the server refuses a new job, upload or niche of that kind. An edit made before the change still reads its old name. Her photos & videos keep the shared preview plumbing.
 
+## 19 Dec 2026 · Future Anime bookings (#273)
+
+Live in #273. The owner confirmed the verified channel. Accounts shows a connection awaiting its first public Short. The Mac reported all three API connections ready. New post offered only the new Anime destination. The historical issue stayed with its previous channel for review. No upload, reservation or retry was made. Production matched the release with cache `92b6831bbd2d`. All twelve signed-out checks returned 401. Both Node versions passed 2,034 tests on the merged commit.
+
+## 19 Dec 2026 · Verify phone readiness (#271)
+
+Live in #271. Both phones passed their checks. Calendar now offers one enabled group and lists all three destinations in the correct order. Only the obsolete TikTok flag needed clearing. No new post or booking was submitted. An existing upload hold remains separate. Production matched the release with cache `bd5e4920aa89`. All twelve signed-out checks returned 401. Both Node versions passed 2,031 tests on the merged commit.
+
+## 19 Dec 2026 · One Calendar destination for both video styles (#269)
+
+Release #269 is live with cache `e628636a13c1`. Production matched the release and all twelve signed-out checks returned 401. Both Node versions passed all 2,028 tests on the merged commit. Signed-in Accounts shows a single three-platform group without a footage switch. New post has one choice. Check its readiness before booking.
+
+## 19 Dec 2026 · Movie references and Survivors (#267)
+
+Release #267 is live with cache `b897b9ba9452`. The production assets matched the release. All six private previews required sign-in. Both Node versions passed the full suite on the merged commit.
+
+Content → Make gains four private Movie previews with individual choices and Mix. Survivors uses its own music timing for Movies and all eight Anime rhythms. The owner can preview a look without changing the selection. Library availability follows the editor and Drive. No scheduling or publishing settings change.
+
+## 19 Dec 2026 · Other music apps on Survivors
+
+Release #266 is live. /survivors links to Apple Music, Deezer and Amazon Music under the Spotify button. HQ › Pages › Platforms shows which one people tapped. Meta gets them as StoreClick; SpotifyClick is unchanged.
+
 ## 18 Dec 2026 · Calendar access and final assignment
 
 Release #264 is live. People lets the owner enable scheduling per login. New post checks the uploader and requires a channel pair. Calendar reorganisation and publisher controls retain their existing restrictions. The bilingual course adds a self-reported Survivors project with private review of the MP4 and the saved booking.

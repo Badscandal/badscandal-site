@@ -1285,7 +1285,7 @@ export async function youtubeView(store, now) {
   const channels = live.filter((p) => p.youtube).map((p) => {
     const hs = health.filter((h) => h.page === p.id).sort((a, b) => b.at - a.at);
     const studio=p.studioRoute;
-    const observation = currentObservation(p, now);
+    const observation = currentObservation(p, now), replacement = replacementCheck(p,now);
     const signal=studio && overview.rows.find(row=>row.page===p.id && row.studio);
     const light=signal ? {tone:({green:"ok",orange:"warn",red:"bad"})[signal.light],state:signal.why,text:signal.label,reason:signal.reason,
       verifiedAt:signal.verifiedAt,videoId:signal.videoId,checkedAt:signal.checkedAt} : LA.lauraLight(p, R.pushInfo(relItems, uploads, p.id, now), now);
@@ -1293,6 +1293,7 @@ export async function youtubeView(store, now) {
       pulse.apiAccess[studio.channelId]==="ready" ? "ready" : "check") : "";
     return { id: ytAcc(p), page: p.id, handle: p.youtube,
       ...(api ? {api,source:studio.account} : {}),
+      ...(replacement ? {replacement:{at:replacement.at,handle:replacement.handle}} : {}),
       ...(observation ? {studioCheck:{at:observation.at, role:observation.role}} : {}),
       ...(studio ? { studio:{ paused:!!studio.paused, channelId:studio.channelId, since:studio.since, scheduled:Object.keys(studio.bookings || {}).length } } : {}), light, health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
   });
@@ -1300,6 +1301,9 @@ export async function youtubeView(store, now) {
   const relText = (r) => {
     const x = rels[R.releaseKey(r.edit, r.page)];
     if (x?.mac) {
+      if (x.previousHandle && x.blocked===parkedReason && !x.doneAt)
+        return {...r,account:"youtube:"+x.previousHandle,status:"failed",yt:{...r.yt,by:"Mac Mini",review:true,
+          text:"Held on @"+x.previousHandle+" for review. No transfer or retry."}};
       if (x.doneAt || r.status === "posted") return { ...r, yt:{ ...r.yt, by:"Mac Mini", stats:x.stats || null } };
       const at = Number(x.releaseAt);
       const late = now - Math.max(x.progressAt || 0, at) > R.RETRY_MS;
@@ -1570,7 +1574,100 @@ function currentObservation(page, now) {
       !["manager", "owner"].includes(x.role) || !/^UC[\w-]{22}$/.test(x.channelId)) return null;
   return x;
 }
+// A worker can propose one exact replacement after verifying the API grant.
+// Only an owner who independently enters that ID can switch future bookings.
+function replacementCheck(page,now) {
+  const x=page.studioObservation, old=page.studioRoute;
+  if (!old || old.paused || x?.kind!=="api-replacement" || !Number.isSafeInteger(x.at) ||
+      x.at>now || now-x.at>=studioObservationMs || x.previous!==page.youtube ||
+      x.priorId!==old.channelId || x.previous!==old.handle || x.account!==old.account ||
+      x.page!==page.id || x.tiktok!==page.tiktok || x.since!==old.since) return null;
+  return x;
+}
+function replacementPage(pages,b,accounts) {
+  const page=pages.find(p=>p.id===b.page && !p.retired), old=page?.studioRoute;
+  const sources=accounts.filter(a=>a.page===b.page && a.platform==="tiktok" && a.enabled && !a.paused && !a.trackOnly && a.posting?.on);
+  if (!old || old.paused || old.privacy!=="public" || old.channelId!==b.priorId ||
+      old.handle!==b.previous || page.youtube!==b.previous || page.tiktok!==b.tiktok ||
+      !B.handlesStyle(page,"anime") || !B.lockedTypes(page).includes("anime") ||
+      old.account!==b.account || sources.length!==1 || sources[0].id!==b.account ||
+      sources[0].handle!==b.tiktok || !sources[0].confirmedPosting || !postsOn(page,"youtube") ||
+      B.accessOf(page,"youtube").channelId!==old.channelId ||
+      !/^[a-z0-9._-]{3,30}$/.test(b.handle) || b.handle===b.previous ||
+      !/^UC[\w-]{22}$/.test(b.channelId) || b.channelId===old.channelId ||
+      pages.some(p=>p!==page && !p.retired && (p.youtube===b.handle ||
+        p.studioRoute?.channelId===b.channelId || B.accessOf(p,"youtube").channelId===b.channelId)))
+    refuse("Check the locked Anime group, confirmed TikTok source and both channel IDs.");
+  return page;
+}
+async function proposeReplacement(store,now,b,accounts) {
+  if (b.apiVerified!==true || b.readUploads!==true || b.canUpload!==true ||
+      !Number.isSafeInteger(b.checkedAt) || b.checkedAt>now || now-b.checkedAt>=studioObservationMs)
+    refuse("Verify the new channel and upload access on the Mac.");
+  await mutate(store,B.PAGES_KEY,[],pages=>{
+    const p=replacementPage(pages,b,accounts);
+    if (p.studioObservation?.at>=b.checkedAt) refuse("Refresh the channel check.");
+    p.studioObservation={kind:"api-replacement",page:p.id,account:b.account,tiktok:b.tiktok,
+      previous:p.youtube,priorId:p.studioRoute.channelId,since:p.studioRoute.since,
+      handle:b.handle,channelId:b.channelId,at:b.checkedAt};
+    return {replace:pages};
+  });
+  return {ok:true,expiresAt:b.checkedAt+studioObservationMs};
+}
+const parkedReason="Previous channel · review only";
+async function replaceStudio(store,now,b,accounts) {
+  const get=key=>store.get(key,{type:"json",consistency:"strong"});
+  const [pages,doc,issues,pulse,uploads]=await Promise.all([get(B.PAGES_KEY),get(FARM_POSTS),get(ISSUES_KEY),
+    get(STUDIO_PULSE_KEY),readUploads(store,monthsAround(now),true)]);
+  const match=pages=>{
+    const p=pages.find(p=>p.id===b.page && !p.retired), x=p && replacementCheck(p,now);
+    if (!x || x.at!==b.observedAt || x.previous!==b.handle || x.priorId!==b.channelId ||
+        x.handle!==b.nextHandle || x.channelId!==b.nextChannelId) refuse("Refresh the verified channel and enter its exact ID.");
+    return replacementPage(pages,x,accounts);
+  };
+  const page=match(pages), old=page.studioRoute;
+  if (!pulse?.apiOnly || pulse.status!=="ok" || !Number.isSafeInteger(pulse.at) || pulse.at>now ||
+      now-pulse.at>=PULSE_LIMIT || !pulse.channels?.includes(old.channelId) || pulse.apiAccess?.[old.channelId]!=="check" ||
+      pausing(listOf(issues),page.id,"youtube").length || !Array.isArray(doc?.items))
+    refuse("Check the API listener and previous connection before switching.");
+  const jobs=doc.items.filter(p=>p.page===page.id || p.account===old.account);
+  if (jobs.some(p=>!["cancelled","posted","verified","skipped"].includes(p.status) ||
+        (["posted","verified"].includes(p.status) && !(p.postedAt>0 && p.postedAt<now-86400000))))
+    refuse("Review recent or scheduled phone bookings before switching.");
+  // Use the same conditional update as a claim. A concurrent transfer wins or
+  // finds a blocked job. Preserve the post, channel, caption and receipt fields.
+  await R.updateReleases(store,rows=>{
+    let changed=false;
+    for (const x of rows.filter(x=>x.page===page.id && !x.doneAt)) {
+      if (!x.mac || x.mac.channelId!==old.channelId || x.mac.account!==old.account ||
+          !untouched(x) || x.claim || x.claimedAt || x.resumedAt || x.progressAt ||
+          (x.blocked && x.blocked!==parkedReason) || !(x.releaseAt>0 && x.releaseAt<=now-86400000) ||
+          !jobs.some(p=>p.id===x.mac.post && p.page===page.id && p.account===old.account && p.edit===x.edit &&
+            p.postedAt===x.mac.at && ["posted","verified"].includes(p.status)) ||
+          uploads.some(u=>u.page===x.page && u.platform==="youtube" && u.edit===x.edit))
+        refuse("Reconcile pending jobs or attempted transfers before switching.");
+      if (!x.blocked) {
+        x.blocked=parkedReason;
+        x.previousHandle=old.handle;
+        changed=true;
+      }
+    }
+    return changed;
+  });
+  return mutate(store,B.PAGES_KEY,[],current=>{
+    const p=match(current), x=p.studioObservation;
+    p.youtube=x.handle;
+    p.access={...p.access,youtube:{state:"ok",by:"YouTube API on Mac mini",at:x.at,handle:x.handle,channelId:x.channelId}};
+    p.studioRoute={handle:x.handle,channelId:x.channelId,account:x.account,privacy:"public",
+      since:new Date(now).toISOString(),bookings:{},...(B.warmingOf(p).includes("tiktok")?{phoneSource:true}:{})};
+    delete p.studioObservation;
+    p.updatedAt=new Date(now).toISOString();
+    return {replace:current,value:{ok:true,active:true,scheduled:0,needsChannel:needsChannel(current)}};
+  });
+}
+
 export async function observeStudio(store, now, b, accounts) {
+  if (b?.kind==="api-replacement") return proposeReplacement(store,now,b,accounts);
   const sources = accounts.filter(a => a.page === b?.page && a.platform === "tiktok" &&
     a.enabled && !a.paused && !a.trackOnly && a.posting?.on);
   if (sources.length !== 1 || sources[0].id !== b.account || sources[0].handle !== b.tiktok ||
@@ -1597,8 +1694,9 @@ export async function observeStudio(store, now, b, accounts) {
 // The owner assigns a Studio channel inside HQ. No account data is shipped in the site.
 export async function setStudio(store, now, b, accounts) {
   const pageId = String(b?.page || "");
-  if (!["enable","pause","resume","return"].includes(b?.action) || !pageId) refuse("Choose an account and action.");
+  if (!["enable","pause","resume","return","replace"].includes(b?.action) || !pageId) refuse("Choose an account and action.");
   if (process.env.MAC_SHORTS_ROUTES && JSON.parse(process.env.MAC_SHORTS_ROUTES)[pageId]) refuse("This channel is managed by the deployment settings.");
+  if (b.action==="replace") return replaceStudio(store,now,b,accounts);
   const get = key => store.get(key,{type:"json",consistency:"strong"});
   const [doc, rels, issues, uploads] = await Promise.all([get(FARM_POSTS),get(R.RELEASES_KEY),get(ISSUES_KEY),readUploads(store,monthsAround(now),true)]);
   const releases = (rels?.items || []).filter(r=>r.page===pageId);

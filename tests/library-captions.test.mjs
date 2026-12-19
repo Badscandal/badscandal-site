@@ -286,11 +286,12 @@ test("a failed Library read stops a new upload and a second part cannot change t
   assert.equal(sha((await C.part(s,{...d,i:0})).bytes),sha(clip));
 });
 
-async function pairedCalendar(){
-  const {s,name,request,get}=await initialize();
+async function pairedCalendar(kind="movie"){
+  const {s,name,request,get}=await initialize(kind);
   const {studioPulse}=await import("../netlify/lib/uploads.mjs");
   const [pg]=await s.get("banks/pages.json",{type:"json"});
   const pair={page:pg.id,handle:"example_shorts",channelId:"UC"+"q".repeat(22),source:accounts[0]};
+  if(kind.startsWith("stock"))Object.assign(pg,{family:"stock",styles:["stock"],locked:["stock"]});
   pg.youtube=pair.handle;
   pg.access={youtube:{state:"ok",handle:pair.handle,channelId:pair.channelId}};
   pg.studioRoute={handle:pair.handle,channelId:pair.channelId,privacy:"public",account:pair.source,
@@ -437,4 +438,100 @@ test("Calendar permission allows one paired booking of the signed-in uploader's 
   assert.equal(conflict.refusal.code,"occupied");
   assert.deepEqual(conflict.displaced,[]);
   assert.deepEqual((await s.get(F.POSTS,{type:"json"})).items,rows);
+});
+
+test("One grouped Calendar booking accepts both source styles, requires the right Instagram and pins YouTube to TikTok",async()=>{
+  for(const kind of ["stock-hers","stock"]){
+    const {s,c}=await pairedCalendar(kind);
+    const combined={...c,accounts:[...accounts],...(kind==="stock-hers"?{photoConsent:true}:{})};
+    if(kind==="stock-hers")assert.equal((await F.calendar(s,{...combined,photoConsent:false},now)).ok,false);
+    const partial=await F.calendar(s,{...combined,accounts:[accounts[0]]},now);
+    assert.equal(partial.ok,false,"Instagram cannot be silently dropped");
+    const plan=await F.calendar(s,combined,now);
+    assert.ok(plan.ok,JSON.stringify(plan));
+    assert.equal(plan.changes.length,2);
+    assert.deepEqual(plan.youtube.map(y=>y.handle),[c.pair.handle]);
+    const [pg]=await s.get("banks/pages.json",{type:"json"});
+    await s.setJSON("banks/pages.json",[{...pg,instagram:"another_demo"}]);
+    const commit={...combined,rev:plan.rev};
+    assert.ok(!(await F.calendar(s,commit,now+1000,true)).applied);
+    assert.equal((await s.get("post/"+c.edit+".json",{type:"json"})).state,"ready");
+    await s.setJSON("banks/pages.json",[pg]);
+    assert.ok((await F.calendar(s,commit,now+2000,true)).applied);
+    assert.ok(!(await F.calendar(s,commit,now+3000,true)).applied);
+    const rows=(await s.get(F.POSTS,{type:"json"})).items;
+    assert.equal(rows.length,2);
+    const [tt,ig]=rows.slice().sort((a,b)=>a.at-b.at);
+    assert.deepEqual([tt.account,ig.account],accounts);
+    assert.ok(tt.at<ig.at);
+    assert.deepEqual(tt.youtubePair,c.pair);
+    assert.ok(!ig.youtubePair);
+    assert.equal(tt.caption,ig.caption);
+    assert.deepEqual((await s.get("post/"+c.edit+".json",{type:"json"})).taken.platforms.slice().sort(),["instagram","tiktok","youtube"]);
+  }
+});
+
+async function journalProof() {
+  const {s,send,people}=await room(now);
+  const read=k=>s.get(k,{type:"json"});
+  const [p]=await read("banks/pages.json");
+  const pair={page:p.id,source:accounts[0],instagram:accounts[1],youtube:"sample_shorts",channelId:"UC"+"q".repeat(22),warming:["tiktok","instagram"]};
+  Object.assign(p,{youtube:pair.youtube,styles:["stock"],family:"stock",locked:["stock"],warming:[...pair.warming],
+    access:{youtube:{state:"ok",handle:pair.youtube,channelId:pair.channelId}},
+    studioRoute:{handle:pair.youtube,channelId:pair.channelId,privacy:"public",account:pair.source,since:new Date(now-60000).toISOString(),bookings:{}}});
+  await s.setJSON("banks/pages.json",[p]);
+  const state=await read(F.STATE);
+  for (const id of accounts) state.accounts[id].page=p.id;
+  await s.setJSON(F.STATE,state);
+  await s.setJSON(F.POSTS,{items:accounts.map((id,i)=>({id:"sproof"+i,edit:"finished"+i,platform:id.split(":")[0],account:id,page:p.id,status:"posted",postedAt:now-600000,verified:"reported"}))});
+  return {s,pair,p,read,state,send,people};
+}
+test("Only the owner can reconcile a legacy Journal group. Phone settings, locks, bookings and holds stay unchanged",async()=>{
+  const {s,p,pair,send,people,read}=await journalProof();
+  const path="accounts/confirm-phones";
+  const delegate={name:"Demo",id:"u0000000001",pv:1,role:"admin",hash:"fake",scheduleOwn:true};
+  await people.setJSON("auth/users.json",{users:[delegate]});
+  const keep=[F.STATE,F.SETTINGS,F.POSTS,"banks/studio-pulse.json"];
+  const before=await Promise.all(keep.map(read));
+  assert.equal((await send(path,pair,delegate)).status,403);
+  assert.equal((await send(path,pair,"anon")).status,401);
+  assert.equal((await send(path,pair)).status,200);
+  assert.deepEqual(await read("banks/pages.json"),[{...p,warming:[],updatedAt:new Date(now).toISOString()}]);
+  assert.deepEqual(await Promise.all(keep.map(read)),before);
+  assert.equal((await send(path,pair)).status,409);
+});
+test("A phone must be current, online, on the right page and posting. No evidence or a changed pairing stops repair",async()=>{
+  for(const reason of ["warm","old","paused","gone","offline","moved","phone","account","different","access","no receipt","not visible","changed group","unlocked"]){
+    const {s,read,p,pair,state}=await journalProof();
+    const settings=await read(F.SETTINGS),posts=await read(F.POSTS);
+    const reported=state.accounts[accounts[0]];
+    if(reason==="warm")reported.status="warming";
+    if(reason==="old")reported.at-=F.ONLINE_MS;
+    if(reason==="paused")settings.accounts.find(a=>a.id===accounts[1]).paused=true;
+    if(reason==="gone")delete state.accounts[accounts[1]];
+    if(reason==="offline")state.phones[0].online=false;
+    if(reason==="moved")reported.page="pgdifferent";
+    if(reason==="phone")reported.phone="other";
+    if(reason==="account")pair.instagram="instagram:other";
+    if(reason==="different")pair.channelId="UC"+"j".repeat(22);
+    if(reason==="access")p.access.youtube.state="lost";
+    if(reason==="no receipt")posts.items.pop();
+    if(reason==="not visible")posts.items[0].verified="not_visible";
+    if(reason==="changed group")p.warming.pop();
+    if(reason==="unlocked")p.locked=[];
+    await s.setJSON(F.STATE,state);await s.setJSON(F.SETTINGS,settings);
+    await s.setJSON(F.POSTS,posts);await s.setJSON("banks/pages.json",[p]);
+    await assert.rejects(F.reconcileJournalPhones(s,now,pair),/Check both phones/,reason);
+    assert.deepEqual(await read("banks/pages.json"),[p]);
+  }
+});
+test("Correcting an obsolete TikTok flag preserves the YouTube setting and the original source ID after a rename",async()=>{
+  const {s,read,p,pair}=await journalProof();
+  const settings=await read(F.SETTINGS);
+  settings.accounts.find(a=>a.id===accounts[0]).handle="current_demo";
+  await s.setJSON(F.SETTINGS,settings);
+  p.warming=["tiktok","youtube"];pair.warming=["tiktok"];
+  await s.setJSON("banks/pages.json",[p]);
+  await F.reconcileJournalPhones(s,now,pair);
+  assert.deepEqual((await read("banks/pages.json"))[0].warming,["youtube"]);
 });

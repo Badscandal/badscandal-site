@@ -1,5 +1,23 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · Future Anime bookings (#273)
+
+Live in #273. The owner confirmed the verified channel. Accounts shows a connection awaiting its first public Short. The Mac reported all three API connections ready. New post offered only the new Anime destination. The historical issue stayed with its previous channel for review. No upload, reservation or retry was made.
+
+## 19 Dec 2026 · Verify phone readiness (#271)
+
+Live in #271. Both phones passed their checks. Calendar now offers one enabled group and lists all three destinations in the correct order. Only the obsolete TikTok flag needed clearing. No new post or booking was submitted. An existing upload hold remains separate.
+
+## 19 Dec 2026 · One Calendar destination for both video styles (#269)
+
+Released in #269. Calendar groups both sources, and the course uses the new label. The isolated confirmation test reserved both phone destinations. Only a confirmed TikTok triggered one YouTube follow-up. Check the first real booking against all three destinations.
+
+## 19 Dec 2026 · Movie references and Survivors (#267)
+
+Shipped in #267. The selection flow was verified on the live page. No live production job was created during release checks.
+
+Movie Edits can use a specific reference or rotate through four. Preserve each reference across retries, keep uploaded direction in control and offer Survivors where its score fits. Check the first requested cuts in Review for fresh footage, legible hooks and clean transitions.
+
 ## 18 Dec 2026 · Calendar delegation and assessment
 
 Shipped in #264. Owner-managed access covers a scheduler’s own paired uploads. The course ends with a live project and a private review. Keep its saved checklist separate from HQ booking status.

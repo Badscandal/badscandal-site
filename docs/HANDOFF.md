@@ -4,6 +4,32 @@
 
 Luke asked for Female power (Brazil) to be removed from Farm Accounts and from Make. The group `lines`, edit style `girlpower`, renderer style `gp-line`, genre `girlpowerbr` and the photo picker are out of `netlify/lib/edits.mjs`, `banks.mjs`, `posts.mjs`, `ideas.mjs`, `direct-edits.mjs` and `js/hq-edits.js`. `RETIRED_GROUPS` in `edits.mjs` keeps the old name for edits made earlier, which still file under `lines`. The preview endpoints (`gp-preview`, `gp-previews`) stay because her photos & videos use them. The Mac mini still sends `gpPhotos` in its poll and HQ ignores it. Tests: `tests/edits-brazil-removed.test.mjs`.
 
+## 19 Dec 2026 · Future Anime bookings (#273)
+
+Live in #273. The owner confirmed the verified channel. Accounts shows a connection awaiting its first public Short. The Mac reported all three API connections ready. New post offered only the new Anime destination. The historical issue stayed with its previous channel for review. No upload, reservation or retry was made.
+
+## 19 Dec 2026 · Verify phone readiness (#271)
+
+Live in #271. Both phones passed their checks. Calendar now offers one enabled group and lists all three destinations in the correct order. Only the obsolete TikTok flag needed clearing. No new post or booking was submitted. An existing upload hold remains separate.
+
+## 19 Dec 2026 · One Calendar destination for both video styles (#269)
+
+Live in #269. New post shows one account group for English stock edits and personal videos going to the same destination. It lists TikTok, Instagram and YouTube. Both phone accounts must still match at confirmation. Only confirmed TikTok delivery can trigger the pinned YouTube follow-up. Review counts all three. New files follow the personal footage consent path. Existing drafts keep their source, caption version and rights checks. No change to existing reservations, exclusions, account locks, publishing services or separate Make styles.
+
+The signed-in check found one group with a phone readiness warning despite an active phone in Accounts. Verify the account settings before scheduling. No booking was submitted.
+
+## 19 Dec 2026 · Movie references and Survivors (#267)
+
+Live in #267. The signed-in owner view played all four private previews. The form kept the chosen song and displayed one of each look for a four-edit Mix. Survivors was selectable in both Movie and Anime. The live check stopped before submission. The next creative check is the first requested cut in Review.
+
+In Content → Make → Movie Edits, the owner can preview Vintage Retro, Only Tonight, Midnight and Paris, then choose one or Mix. With four cuts Mix allocates one to each look. The next selection is remembered in that browser only after HQ confirms the request. Private uploads take precedence. Review revisions and retries keep their selected original. No reference is a publishable job.
+
+Survivors is available for Romance, Heartbreak and Drama and for all eight Anime rhythms when the editor reports its verified score. Keep the two readiness checks separate. If the editor cannot verify one of the masters, correct the library first. Keep Movie and Anime on the direct editor and leave Female Power and the Calendar unchanged.
+
+## 19 Dec 2026 · Survivors on the other music apps, Platforms in HQ (#266)
+
+LIVE on Luke's "deploy". People asked Luke for Apple Music, Deezer and Amazon Music. /survivors keeps the green Spotify button and gets a small "Also on" row under it (songs.json `stores`, optional per song; the others are unchanged). Those taps go to Meta as `StoreClick`, never `SpotifyClick`, so the ads keep learning from Spotify taps. HQ › Pages has a Platforms card with the taps and share of each. In the visit log, a tap on any platform now counts as Tapped. After a week, compare the share of visits that tap Spotify with the week before; if it clearly drops and the other taps don't make up for it, take `stores` off and run `--rebuild`. The home card still has no links to the other apps.
+
 ## 18 Dec 2026 · Personal upload scheduling and final assignment (#264)
 
 Live. In People the owner can allow or remove scheduling for a specific active admin. The permission applies to New post and eligible saved drafts with verified uploader IDs. Disabling or resetting that login removes the grant. For sign-in links first revoke scheduling. Existing bookings remain. A wrong pair, unavailable slot or uncertain receipt is a reason to check the original entry before any further action.
@@ -453,6 +479,9 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
+
+
+
 
 - (11 Dec 2026, PR #225, LIVE) `replanNiche` in netlify/lib/farm.mjs: a niche's accounts are re-planned together, TikTok first; `stripStock` on stored and handed-out captions.
 - **Add photos & videos opens the picker itself** (PR #224, LIVE 11 Dec 2026 on Luke's "deploy it all"). `hsOpen` (capture click) -> `hsInput().click()`; button not label; input touchable; `/^lilian\b/i` in `hsMay` + `HS.mayAdd`. Mac app needs HQ-App >= 1824de0 for any file picker.

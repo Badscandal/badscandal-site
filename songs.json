@@ -12,7 +12,12 @@
       "share": "assets/share-survivors-1200-v1.jpg",
       "spotifyTrack": "https://open.spotify.com/track/4EscJI3OfbWjDqPiDA8fZI",
       "spotifyArtist": "https://open.spotify.com/artist/29kaubgb6Esvwu0idVndGy",
-      "pixel": "1487744616134749"
+      "pixel": "1487744616134749",
+      "stores": {
+        "apple": "https://music.apple.com/album/survivors/6839599238?i=6839599240",
+        "deezer": "https://www.deezer.com/track/4441855831",
+        "amazon": "https://music.amazon.com/albums/B0HV81H59B?trackAsin=B0HV8C37WY"
+      }
     },
     {
       "slug": "loveyou",

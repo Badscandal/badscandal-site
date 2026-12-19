@@ -1,7 +1,7 @@
 /* One reference lives outside Review, Library, uploads and all download links. Only the owner can
    attach it. Only a Mac holding the corresponding job can fetch a part. Nothing here makes an edit. */
 import { createHash, randomBytes } from "node:crypto";
-import { EditsError, validateJobs, groupOfJob } from "./edits.mjs";
+import { EditsError, validateJobs, groupOfJob, movieReference, MOVIE_REFERENCES, MAX_EDITS } from "./edits.mjs";
 import { mutate } from "./staff.mjs";
 import { CHUNK_BYTES } from "./posts.mjs";
 
@@ -184,6 +184,13 @@ async function link(store, b, jobs, now, owner) {
   }
   if (d.id || d.fingerprint) fail("Check the attached reference.");
   const ref=d.reference;
+  const guide=movieReference(ref);
+  if (guide) {
+    if (!owner) fail("Owner access required for private references.",403);
+    if (jobs.length!==1 || jobs[0].editStyle!=="dialogue" || jobs[0].styles.length!==1 || jobs[0].styles[0]!==guide.style)
+      fail("Choose the matching Movie look.");
+    return {reference:{source:guide.key},note,film};
+  }
   if (ref==="sparks" || ref==="keepsake") {
     if (jobs.some(j=>j.editStyle!=="anime" || j.treatment!==ref)) fail("Match the chosen rhythm and reference.");
     return {reference:{source:ref},note,film};
@@ -196,13 +203,39 @@ async function link(store, b, jobs, now, owner) {
 // jobs to a single, immutable request. A cached page or an old preset cannot choose a fallback.
 export async function plan(store,b,songs,opts) {
   const route=accepts(b,opts.mode);
-  const {jobs}=validateJobs(b,songs,{...opts,codex:true,forDirect:route===VERSION});
+  // A named Mix produces one stable job per selected look. Grouping by style alone
+  // would merge two different prints and make revisions pick the wrong reference.
+  const source=b.direction?.reference;
+  const mix=source==="movie-mix";
+  const single=movieReference(source);
+  const named=mix || !!single;
+  if (named && (!opts.workerStyles?.includes("movieguide") || route!==VERSION))
+    fail("Waiting for the Movie library on the Mac mini.",409);
+  const validation={...opts,codex:true,forDirect:route===VERSION};
+  let jobs, looks;
+  if (mix) {
+    const start=MOVIE_REFERENCES.findIndex(r=>r.key===b.direction.first);
+    if (b.look!=="mix" || b.editStyle!=null || b.styles!=null || !b.vibe || start<0 ||
+        !Number.isInteger(b.n) || b.n<1 || b.n>MAX_EDITS || !opts.workerStyles.includes("retro"))
+      fail("Choose a Movie vibe and check the number of edits in Mix.");
+    const cycle=[...MOVIE_REFERENCES.slice(start),...MOVIE_REFERENCES.slice(0,start)];
+    looks=cycle.slice(0,b.n);
+    const {look,...rest}=b;
+    jobs=looks.map((r,i)=>validateJobs({...rest,editStyle:r.editStyle,styles:[r.style],
+      n:Math.floor((b.n+cycle.length-1-i)/cycle.length)},songs,validation).jobs[0]);
+  } else {
+    if (single && (b.look!=null || b.editStyle!=="dialogue")) fail("Choose one Movie look.");
+    jobs=validateJobs(b,songs,validation).jobs;
+  }
   if (!jobs.length || jobs.some(j=>j.model!=="codex" ||
       (route===VERSION ? !CINEMA.has(j.editStyle) || !["anime","movie"].includes(groupOfJob(j))
                        : !FEMALE.has(j.editStyle) || groupOfJob(j)!=="stock")))
     fail("The edit type changed. Refresh HQ.",409);
-  const direction=route===VERSION ? await link(store,b,jobs,opts.now,opts.owner) : null;
-  const bundle=jobs.map((j,i)=>({...j,route,...(route===VERSION ? {frame:"tall"} : {}),request:b.request,...(direction?{direction}:{}),
+  const common=route===VERSION && !mix ? await link(store,b,jobs,opts.now,opts.owner) : null;
+  const directions=mix ? await Promise.all(jobs.map((j,i)=>link(store,
+    {...b,direction:{...b.direction,reference:looks[i].key}},[j],opts.now,opts.owner))) : jobs.map(()=>common);
+  const bundle=jobs.map((j,i)=>({...j,route,...(route===VERSION ? {frame:"tall"} : {}),request:b.request,
+    ...(directions[i]?{direction:directions[i]}:{}),...(named?{seconds:(looks?.[i] || single).seconds}:{}),
     group:groupOfJob(j),by:opts.by, ...(opts.preset ? {presetId:opts.preset} : {})}));
   return reserve(store,b.request,bundle,opts.now);
 }

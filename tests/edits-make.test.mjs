@@ -1,3 +1,4 @@
+// 19 Dec 2026. Survivors joins Touch Me for Romance and Heartbreak. Love You keeps its dialogue limits.
 import {requestCut,editor,DIRECT,statusOf,reviewed} from "./direct-fixture.mjs";
 /* HQ Make overhaul (3 Dec 2026). Luke: "lets make the category force the song so the edits made last night dont fit
    because love you is the song there love you and heartbreak dont work super off vibe" + "once you select the song and
@@ -110,7 +111,7 @@ test("new body: Love You + Sexy + Romance + Dialogue scene is a job with mood, g
 
 test("Love You + Heartbreak is refused with a plain sentence built from the table (the title from songs.json); Touch Me + Sexy too", () => {
   /* 7 Dec 2026: intended, a Dialogue scene says Luke's rule first (Love You is Sexy only there) */
-  no({ ...NEW, mood: "heartbreak" }, /^Dialogue scenes use Touch Me for Sensual and Heartbreak \(Luke's rule\)\.$/);
+  no({ ...NEW, mood: "heartbreak" }, /^Choose Touch Me or Survivors for a romantic or heartbreak scene\.$/);
   no({ ...NEW, song: "touchme", mood: "sexy" }, /^Touch Me is heartbreak or sensual only, not sexy\.$/);
   assert.equal(v({ ...NEW, song: "touchme", mood: "heartbreak" }).mood, "heartbreak");
   no({ ...NEW, mood: "happy" }, /^Mood: Sensual, Sexy or Heartbreak\.$/);
@@ -164,7 +165,7 @@ test("old body: read as before, but its tone must fit the song (Love You can't g
   no({ ...old, song: "loveyou" }, /^Love you is sensual or sexy only, not heartbreak\.$/);
   no({ ...old, song: "loveyou", type: "romantic" }, /^Love you is sensual or sexy only, not heartbreak\.$/);
   /* 7 Dec 2026: intended, an old page's dialogue scenes follow Luke's rule too (Love You is Sexy only there) */
-  no({ ...old, song: "loveyou", tone: "sensual" }, /^Dialogue scenes use Touch Me for Sensual and Heartbreak \(Luke's rule\)\.$/);
+  no({ ...old, song: "loveyou", tone: "sensual" }, /^Choose Touch Me or Survivors for a romantic or heartbreak scene\.$/);
   assert.equal(v({ ...old, song: "loveyou", tone: "sensual", styles: ["movie-glow", "movie-card"] }).tone, "sensual", "not only dialogue scenes: the song's own moods");
   /* Mix stays Mix: the job carries songMoods (createJob), so the Mac alternates only within them */
   assert.equal(v({ ...old, song: "loveyou", tone: "" }).tone, "");
@@ -198,14 +199,14 @@ test("Make: Love You + Heartbreak is 400 and nothing is saved, by the new body a
      refuses it for having no style); "nothing is saved" = no job (the made-up styles are the test's own) */
   const a = await make(store, { preset: await styled(store, HEARTBREAK), song: "loveyou" });
   /* 7 Dec 2026: intended, a Dialogue scene style says Luke's rule */
-  assert.equal(a.s, 400); assert.deepEqual(a.j, { error: "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)." });
+  assert.equal(a.s, 400); assert.deepEqual(a.j, { error: "Choose Touch Me or Survivors for a romantic or heartbreak scene." });
   assert.throws(() => E.validateJob({ song: "loveyou", styles: ["movie-dialogue"], tone: "heartbreak", n: 2 }, SONGS), /^EditsError: Love you is sensual or sexy only, not heartbreak\.$/);
   /* 7 Dec 2026 (Make rework): intended change, the old body is checked by the route itself now (no style needed) */
   const b = await make(store, { song: "loveyou", styles: ["movie-dialogue"], tone: "heartbreak" });
   assert.equal(b.s,400); assert.match(b.j.error,/Choose Movie/);
   /* and the new Make's body (a vibe): Heartbreak on Love You is refused with the same rule */
   const c = await make(store, { vibe: "heartbreak", editStyle: "dialogue", styles: ["movie-dialogue"], song: "loveyou" });
-  assert.equal(c.s, 400); assert.deepEqual(c.j, { error: "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)." });
+  assert.equal(c.s, 400); assert.deepEqual(c.j, { error: "Choose Touch Me or Survivors for a romantic or heartbreak scene." });
   assert.deepEqual([...store._map.keys()].filter((k) => k !== "banks/presets.json"), []);
   const L = { preset: await styled(store, { mood: "heartbreak", genre: "romance", editStyle: "lyric", styles: ["movie-lyric"], caption: "lyrics" }), song: "touchme", n: 5 };
   const early = await make(store, L);
@@ -410,7 +411,7 @@ test("page: a song that doesn't fit the vibe and look stays visible but grey wit
   assert.equal(m.song, "touchme", "only Touch Me fits Heartbreak: picked");
   assert.deepEqual(m.songs.map((x) => [x.slug, x.ok]), [["loveyou", false], ["medaseubody", false], ["touchme", true]]);
   const html = P.makeHtml(OV(), mk);
-  assert.match(html, /data-mkwhy="song:loveyou"><b>Love You<\/b><span class="edwhy">Love You · Dialogue scenes use Touch Me for Sensual and Heartbreak \(Luke&#39;s rule\)/);
+  assert.match(html, /data-mkwhy="song:loveyou"><b>Love You<\/b><span class="edwhy">Love You · Choose Touch Me or Survivors for a romantic or heartbreak scene/);
   assert.match(html, /Me Dá Seu Body · no moods set yet/);
   assert.equal(P.makeModel(OV(), { group: "movie", vibe: "badass", look: "dialogue" }).song, "loveyou", "Bad ass (sexy): Love You");
   /* no look yet: the songs are shown but not offered */
