@@ -271,3 +271,26 @@ test("Ready hands the same caption and only the chosen 9:16 file to one Mac API 
     assert.equal((await U.macPoll(s,due,{...req,claim:"d".repeat(32)})).job,null);
   }
 });
+test("Going out shows the same Mac publisher as Calendar without exposing the private route",async()=>{
+  for(const original of [wide,portrait]){
+    const {s,b,send,name,attach}=await fixture(original);
+    if(original===wide)await ok(attach(portrait));
+    const review=await F.calendar(s,b,now);
+    assert.ok((await F.calendar(s,{...b,rev:review.rev},now,true)).applied);
+    const before=await s.get(F.POSTS,{type:"json"});
+    const status=async()=>{
+      const view=await ok(send("posts"));
+      assert.ok(view.pages.every(p=>!("studioRoute" in p)));
+      assert.ok(!JSON.stringify(view).includes('"studioRoute"'));
+      return view.taken.find(t=>t.id===name).lights.find(x=>x.platform==="youtube");
+    };
+    const yt=await status();
+    assert.equal(yt.state,"waiting");
+    assert.equal(yt.text,"Mac mini posts after confirmed TikTok");
+    const pages=await s.get("banks/pages.json",{type:"json"});
+    pages[0].studioRoute.paused=true;
+    await s.setJSON("banks/pages.json",pages);
+    assert.match((await status()).text,/paused/);
+    assert.deepEqual(await s.get(F.POSTS,{type:"json"}),before);
+  }
+});

@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · Pending YouTube status
+
+Correct the pending YouTube label in Library → Going out. A public account summary previously hid the active publisher from the status reader. The change is confined to the read path. Scheduling, releases, retries and publisher code stay unchanged.
+
 ## 19 Dec 2026 · YouTube Shorts in Ready (#282)
 
 The production and preview checks matched twelve assets with cache `a140b3363244`. Fifteen signed-out checks returned 401. All 2,063 tests passed on Node 22 and 24. The Mac suite passed 203 tests. Isolated browser checks covered both scheduling paths and mixed batches. Verification made no live upload or booking.

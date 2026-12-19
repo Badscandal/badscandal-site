@@ -610,7 +610,10 @@ async function route(req, ctx) {
     }
     /* 8 Dec 2026 (Accounts v3): Going out is information only: each held edit's lights (TikTok · Instagram · YouTube)
        and the issues Laura reported for it; byHand = a person took it to post themselves (its download lives in Ready) */
-    await U.goingOut(store(), now, r.taken || [], r.pages || []).catch(() => {});
+    // The public page summary omits routing. Supply it only to the status
+    // reader so a pending Mac Short uses the same description as Calendar.
+    const statusPages=(r.pages || []).map(p=>({...p,studioRoute:owners.get(p.id)?.studioRoute}));
+    await U.goingOut(store(), now, r.taken || [], statusPages).catch(() => {});
     for (const t of r.taken || []) t.byHand = t.by !== F.BY && !Object.values(U.UPLOAD_BOT).concat(["Nova"]).includes(t.by);
     tidyLater();
     /* 5 Dec 2026: who is posting = the login ("Posting as <name>") */
