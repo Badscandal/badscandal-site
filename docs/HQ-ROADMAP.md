@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · Movie references and Survivors
+
+Movie Edits can use a specific reference or rotate through four. Preserve each reference across retries, keep uploaded direction in control and offer Survivors where its score fits. Check the first requested cuts in Review for fresh footage, legible hooks and clean transitions.
+
 ## 18 Dec 2026 · Calendar delegation and assessment
 
 Shipped in #264. Owner-managed access covers a scheduler’s own paired uploads. The course ends with a live project and a private review. Keep its saved checklist separate from HQ booking status.

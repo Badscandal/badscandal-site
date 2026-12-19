@@ -17,17 +17,18 @@ export const MOODS = [
 export const SONG_MOODS = {
   loveyou: ["sensual", "sexy"], // never heartbreak
   touchme: ["heartbreak", "sensual"],
+  survivors: ["heartbreak", "sensual"],
 };
 
 /* 7 Dec 2026 (Luke rejected 10 of 12 Love You dialogue edits: "use touch me for romantics"): an edit style may narrow a
-   song's moods further. Dialogue scenes take Love You with Sexy only; Sensual and Heartbreak dialogue scenes are Touch
-   Me's. Make (the overview's editStyles carry it), validateJob and the job's stamped songMoods all read this. Other edit
+   song's moods further. Dialogue scenes take Love You with Sexy only; Touch Me and Survivors support Sensual and
+   Heartbreak dialogue. Make (the overview's editStyles carry it), validateJob and the job's stamped songMoods all read this. Other edit
    styles keep the song's own moods. */
 export const STYLE_SONG_MOODS = {
   dialogue: { loveyou: ["sexy"] },
 };
 export const STYLE_SONG_RULES = {
-  dialogue: "Dialogue scenes use Touch Me for Sensual and Heartbreak (Luke's rule)",
+  dialogue: "Choose Touch Me or Survivors for a romantic or heartbreak scene",
 };
 
 const own = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);

@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · Movie references and Survivors
+
+Content → Make gains four private Movie previews with individual choices and Mix. Survivors uses its own music timing for Movies and all eight Anime rhythms. The owner can preview a look without changing the selection. Library availability follows the editor and Drive. No scheduling or publishing settings change.
+
 ## 19 Dec 2026 · Other music apps on Survivors
 
 Release #266 is live. /survivors links to Apple Music, Deezer and Amazon Music under the Spotify button. HQ › Pages › Platforms shows which one people tapped. Meta gets them as StoreClick; SpotifyClick is unchanged.

@@ -502,7 +502,7 @@ async function route(req, ctx) {
     const extra = async () => {
       const {worker} = await macP;
       const models = E.MODELS.filter(m => m.key === "codex");
-      return {...options(), mode, worker, models, makerPolicy:Direct.VERSION, libraryCaptions:!!(prod && mode==="mac"), canDirect:!!(prod && me.owner && ready && mode==="mac"), canPlayReferences: !!(prod && me.owner && ready), cutReferences: await refs, ...(await banksP)};
+      return {...options(prod && me.owner && ready && mode==="mac" ? worker : null), mode, worker, models, makerPolicy:Direct.VERSION, libraryCaptions:!!(prod && mode==="mac"), canDirect:!!(prod && me.owner && ready && mode==="mac"), canPlayReferences: !!(prod && me.owner && ready), cutReferences: await refs, ...(await banksP)};
     };
     if (!ready) return send({ ...notReady, cloud, songs: [], jobs: await jobsP, ...(await extra()) });
     const [jobs, songs] = await Promise.all([jobsP, E.songsWithTimings(drv, root, TITLES)]);
@@ -875,15 +875,19 @@ function watched(drv, m) {
   return out;
 }
 
-function options() {
+function options(worker) {
   /* 3 Dec 2026 (Make overhaul): the page reads every list from here and never hard-codes a song or a mood */
   /* 7 Dec 2026 (Make rework): + vibes and looks (Movie edits' Make), the Make page greys what doesn't fit with the same rules */
   // Keep the older wide descriptors for completed jobs, never as new choices.
   const movieHint = "Moving moments cut to the beat and framed for 9:16";
-  const looks = E.LOOKS.filter(l=>l.key!=="flowtall").map(l=>l.key==="flow" ?
+  let looks = E.LOOKS.filter(l=>l.key!=="flowtall").map(l=>l.key==="flow" ?
     {...l,label:"Flow edit 9:16",frame:"tall",hint:movieHint} : l);
+  if (worker?.styles?.includes("movieguide") && worker.styles.includes("retro")) {
+    const other=looks.filter(l=>l.key!=="retro").map(l=>({...l,noMix:true}));
+    looks=[...E.MOVIE_REFERENCES,...other];
+  }
   const describe = row=>["flow","movie-flow"].includes(row.key) ? {...row,hint:movieHint} : row;
-  return { vibes: E.VIBES, looks, captionMax: E.CAPTION_MAX, journalMax: E.JOURNAL_MAX, hjFonts: E.HJ_FONTS, hjColors: E.HJ_COLORS, hjY: { min: E.HJ_Y_MIN, max: E.HJ_Y_MAX, def: E.HJ_Y_DEFAULT }, /* 11 Dec 2026: Herself Journal */ moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES.map(describe), captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES.map(describe), langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS.filter(m=>m.key==="codex"), makerPolicy:Direct.VERSION, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
+  return { animeFrames:E.ANIME_FRAMES, vibes: E.VIBES, looks, captionMax: E.CAPTION_MAX, journalMax: E.JOURNAL_MAX, hjFonts: E.HJ_FONTS, hjColors: E.HJ_COLORS, hjY: { min: E.HJ_Y_MIN, max: E.HJ_Y_MAX, def: E.HJ_Y_DEFAULT }, /* 11 Dec 2026: Herself Journal */ moods: MOODS, songMoods: SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES.map(describe), captions: E.CAPTIONS, styleTypes: E.STYLE_TYPES, styles: E.STYLES.map(describe), langs: E.LANGS, seconds: E.SECONDS, tones: E.TONES, footage: E.FOOTAGE, sceneSeconds: E.SCENE_SECONDS, noteMax: E.NOTE_MAX, noteMin: E.NOTE_MIN, models: E.MODELS.filter(m=>m.key==="codex"), makerPolicy:Direct.VERSION, maxEdits: E.MAX_EDITS, lowStock: E.LOW_STOCK, undoMinutes: E.UNDO_MS / 60000 };
 }
 
 export default async (req, context) => handleEdits(req, { env: (k) => Netlify.env.get(k), prod: context.deploy?.context === "production",

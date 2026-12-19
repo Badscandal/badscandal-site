@@ -864,7 +864,12 @@
   var FP_SRC = [{ key: "stock", label: "Stock footage", hint: "one toxic line over black-and-white stock, as today" }, { key: "her", label: "Her photos & videos", hint: "one caption on her own photos or videos: you pick them, the height, the font" }];
   /* 11 Dec 2026: the longest caption line per idea family (Herself Journal's are longer) */
   function capMax(fam) { var ov = state.overview || {}; return fam === "journal" ? (ov.journalMax || 420) : (ov.captionMax || 160); }
-  var MIX_KEY = "mix";
+  var MIX_KEY = "mix", NEXT_MOVIE = "hq.movie.next";
+  function orderedGuides(rows,first) {
+    if (!first) try { first=localStorage.getItem(NEXT_MOVIE); } catch (e) {}
+    var i=rows.findIndex(function (r) { return r.key===first; });
+    return i>0 ? rows.slice(i).concat(rows.slice(0,i)) : rows;
+  }
   /* 7 Dec 2026 (Luke's rule): the moods a song takes in one edit style (the overview's editStyles carry songMoods: Dialogue
      scene + Love You is Sexy only), and the style's own words when it narrows that song and the mood is out */
   function styleSongMoods(ov, slug, esKey) {
@@ -954,7 +959,9 @@
     }));
   }
   function animeBeats(song,cut) { return song==="loveyou" && cut.love ? cut.love : cut.beats; }
-  function animeSeconds(song, cut) {
+  function animeSeconds(song, cut, ov) {
+    var frames=ov && ov.animeFrames && ov.animeFrames[song];
+    if (frames && Number.isInteger(frames[cut.key])) return (frames[cut.key]/30).toFixed(1);
     // Include the end of the music, even after the last visible shot.
     if (cut.key === "keepsake") return ((song === "loveyou" ? 948 : 888) / 30).toFixed(1);
     if (cut.key === "sparks") return ((song === "loveyou" ? 1160 : 1130) / 30).toFixed(1);
@@ -962,7 +969,9 @@
   }
   function makeModel(ov, mk) {
     ov = ov || {}; mk = mk || {};
-    var songs = ov.songs || [], n = clampN(["movie","anime"].includes(mk.group) && mk.n == null ? 1 : mk.n, ov), model = "codex";
+    var songs = (ov.songs || []).filter(function (row) {
+      return row.slug!=="survivors" || canMake(ov,"survivors");
+    }), n = clampN(["movie","anime"].includes(mk.group) && mk.n == null ? 1 : mk.n, ov), model = "codex";
     /* the group cards: one the Mac can't make, or with no song to make it with, is grey with its reason */
     var bg = esOf(ov, "badgirl"), gp = esOf(ov, "girlpower"), hj = esOf(ov, "journal");
     var bgSongs = songs.filter(function (s) { return bg && (bg.moods || []).some(function (m) { return styleSongMoods(ov, s.slug, "badgirl").indexOf(m) >= 0; }); });
@@ -970,7 +979,7 @@
     var hjSongs = songs.filter(function (s) { return hj && (hj.moods || []).some(function (m) { return styleSongMoods(ov, s.slug, "journal").indexOf(m) >= 0; }); });
     var bgWhy = !bg ? "Not offered" : !canMake(ov, bg.needsWorker) ? "The Mac mini can't make it yet" : !bgSongs.length ? "No song with a Sexy mood is ready" : "";
     var hjWhy = !hj ? "Not offered" : !canMake(ov, hj.needsWorker) ? "The Mac mini can't make it yet" : !hjSongs.length ? "No song with a Sexy mood is ready" : "";
-    var animeSongs = songs.filter(function (s) { return ["touchme","loveyou"].includes(s.slug) && moodsOf(ov,s.slug).length; });
+    var animeSongs = songs.filter(function (s) { return (["touchme","loveyou"].includes(s.slug) || own(ov.animeFrames,s.slug)) && moodsOf(ov,s.slug).length; });
     var worker = ov.worker || {}, anime = (worker.library || {}).anime;
     var groups = groupsOf(ov).map(function (g) {
       var why = "";
@@ -1002,13 +1011,16 @@
       m.song = track.slug; m.title = track.title;
       m.mood = moodsOf(ov,m.song)[0];
       m.sources = anime.films;
-      m.summary = [n, "Anime Edits", cut.label, m.title, animeSeconds(m.song,cut) + " s"].join(" · ");
+      m.summary = [n, "Anime Edits", cut.label, m.title, animeSeconds(m.song,cut,ov) + " s"].join(" · ");
       return makerChoice(ov, mk, m);
     }
     if (group === "movie") {
       m.vibes = (ov.vibes || []).slice();
       m.vibe = keyIn(m.vibes, mk.vibe) ? mk.vibe : "";
       var mixAll = mixOf(ov, m.vibe, "");
+      var custom=!!(mk.brief && mk.brief.group==="movie" && mk.brief.file);
+      m.guided=mixAll.length===4 && mixAll.every(function (l) { return l.reference; });
+      m.custom=custom;
       m.looks = (ov.looks || []).map(function (l) { var why = m.vibe ? lookWhy(ov, l.key, m.vibe) : ""; return { key: l.key, label: l.label, hint: l.hint || "", ok: !why, why: why }; });
       m.looks.push({ key: MIX_KEY, label: "Mix", hint: mixAll.length > 1 ? "takes turns: " + mixAll.map(function (l) { return l.label; }).join(", ") : "takes turns between the looks that fit", ok: !m.vibe || mixAll.length > 1, why: m.vibe && mixAll.length < 2 ? "Fewer than two looks fit " + labelIn(m.vibes, m.vibe) : "" });
       m.look = m.vibe && m.looks.some(function (l) { return l.key === mk.look && l.ok; }) ? mk.look : "";
@@ -1019,6 +1031,11 @@
       var fit = m.songs.filter(function (r) { return r.ok; });
       m.song = fit.some(function (r) { return r.slug === mk.song; }) ? mk.song : fit.length === 1 ? fit[0].slug : "";
       m.mix = m.look === MIX_KEY ? mixOf(ov, m.vibe, m.song) : [];
+      var picked=lookIn(ov,m.look);
+      m.reference=custom ? "file" : m.look===MIX_KEY && m.guided ? "movie-mix" :
+        (picked && picked.reference) || "library";
+      if (m.reference==="movie-mix") m.mix=orderedGuides(m.mix,mk.submission && mk.submission.first);
+      m.waitingLibrary=!!(mk.boundLook && mk.boundLook===mk.look && !m.guided && !custom);
       var dl = function (k) { var l = lookIn(ov, k); return !!l && (l.editStyle === "dialogue" || l.editStyle === "lyric"); };
       m.coupleShown = m.look === MIX_KEY ? m.mix.some(function (l) { return dl(l.key); }) : dl(m.look);
       m.lang = keyIn(ov.langs, mk.lang) ? mk.lang : "en";
@@ -1079,11 +1096,21 @@
     m.codexReady=!!(w.online && w.codex && (m.direct ? w.ae && w.direct===1 : w.female===1));
     m.makerError=ov.mode && ov.mode!=="mac" ? "Waiting for the Mac mini" : "";
     if (m.direct && mk.brief && mk.brief.group===m.group && mk.brief.invalid) m.makerError="Check the reference";
+    if (m.waitingLibrary) {
+      m.missing=m.makerError=m.summary="Waiting for the Movie library on the Mac";
+      m.look=""; m.song=""; m.reference="";
+    }
+    m.waitingSong=m.direct && mk.song==="survivors" && !m.songs.some(function (s) { return s.slug==="survivors"; });
+    if (m.waitingSong) {
+      m.missing=m.makerError="Waiting for Survivors on the Mac";
+      m.song=""; m.title=""; m.summary=m.makerError;
+    }
     if (!m.missing && m.makerError) m.missing=m.makerError;
     if (m.direct) m.summary+=" · Codex";
     return m;
   }
   function defaultReference(m) {
+    if (m.group==="movie" && m.reference && m.reference!=="file") return m.reference;
     return m.group==="anime" && ["sparks","keepsake"].indexOf(m.treatment)!==-1 ? m.treatment : "library";
   }
   function requestId() {
@@ -1100,6 +1127,11 @@
     var brief=briefOf(mk,m.group);
     var file=brief.file, ref=defaultReference(m);
     var title=ref==="sparks"?"Sparks · Touch Me":ref==="keepsake"?"Keepsake · Love You":"A matching library reference";
+    if (m.group==="movie" && m.guided) {
+      if (ref==="movie-mix") title="Mix · "+m.mix[0].label+" first";
+      else if (ref!=="library") title=labelIn(ov.looks,ref);
+      else if (!m.look) title="Choose a look below";
+    }
     box+='<p class="cs-session"><i'+(m.codexReady?' class="ready"':'')+'></i><b>Codex + After Effects</b><span>'+
       (m.codexReady?'Ready':'Requests wait for the Mac')+'</span></p>';
     box+='<p class="cs-copy">Codex studies the reference, picks footage from Drive and checks the rendered cut before Review.</p>';
@@ -1111,7 +1143,7 @@
       if (file || brief.invalid) box+='<button type="button" class="fm-text" data-direction-clear>'+(file?"Remove reference":"Use "+esc(title))+"</button>";
     }
     var format=m.group==="anime" && (ref==="sparks" || ref==="keepsake") ? "Turn your phone to watch" : "Portrait · 9:16";
-    if (!brief.invalid) box+='<p class="cs-reference-name">'+(file ? (ref==="library"?'':(ref==="sparks"?"Sparks":"Keepsake")+' rhythm · ') : 'Reference · <b>'+esc(title)+'</b> · ')+format+'</p>';
+    if (!brief.invalid) box+='<p class="cs-reference-name">'+(file ? (m.group==="movie" || ref==="library"?'':(ref==="sparks"?"Sparks":"Keepsake")+' rhythm · ') : 'Reference · <b>'+esc(title)+'</b> · ')+format+'</p>';
     box+='<p id="directionProgress" role="status">'+esc(brief.message || "")+'</p>';
     box+='<div class="cs-brief"><label>Film or episode<input type="text" data-direction="film" maxlength="140" autocomplete="off" placeholder="Let Codex choose" value="'+esc(brief.film||"")+'"></label>'+
       '<label>Direction<textarea data-direction="note" rows="2" maxlength="1200" placeholder="Optional · Moments, masks or effects to match">'+esc(brief.note||"")+'</textarea></label></div>';
@@ -1241,10 +1273,13 @@
       var ref=custom ? await sendReference(brief) : {reference:defaultReference(m)};
       if(epoch!==makerEpoch || !mk.brief || mk.brief!==brief)throw Error("Select the reference again.");
       body.direction=Object.assign({},ref,{film:film,note:note});
+      if (ref.reference==="movie-mix") body.direction.first=m.mix[0].key;
     }
     // Retry an uncertain transport with the same request, including the verified file.
     var key=JSON.stringify(body);
-    if (!mk.submission || mk.submission.key!==key) mk.submission={key:key,id:mk.id || requestId()};
+    if (!mk.submission || mk.submission.key!==key) {
+      mk.submission={key:key,id:mk.id || requestId(),first:body.direction?.first};
+    }
     body.request=mk.submission.id;
     return post("jobs",body);
   }
@@ -1296,6 +1331,7 @@
     var before = makeModel(ov, mk);
     if (name === "group" && (value==="anime" || value==="movie") && mk.group!==value) mk.n=1;
     if (name==="group" && mk.brief && mk.brief.group!==value) { delete mk.brief; delete mk.submission; }
+    if (name==="look") delete mk.boundLook;
     mk[name] = value;
     var m = makeModel(ov, mk);
     if (name === "vibe" && before.look && !m.look) {
@@ -1315,10 +1351,13 @@
     last = last || {};
     var mk = { group: last.group === "journal" ? "stock" : last.group, fpSrc: last.group === "journal" ? "her" : last.fpSrc, treatment: last.treatment, lyricMode: last.lyricMode, vibe: last.vibe, look: last.look==="flowtall" && !lookIn(ov,"flowtall") ? "flow" : last.look, song: last.song, couple: last.couple !== false, n: last.n, model: last.model, lang: last.lang, photo: Array.isArray(last.photo) ? last.photo.slice() : last.photo };
     /* 11 Dec 2026: Herself Journal's picks come back too (what's gone from the Mac's list is left out) */
+    mk.boundLook=last.boundLook;
     var lh = last.hj && typeof last.hj === "object" ? last.hj : null;
     if (lh) { mk.hjKind = lh.kind; mk.hjPick = lh.pick; mk.hjOne = lh.one; mk.hjSet = Array.isArray(lh.set) ? lh.set.slice() : []; mk.hjY = lh.y; mk.hjFont = lh.font; mk.hjColor = lh.color; }
     var m = makeModel(ov, mk);
     var out = { group: m.group, fpSrc: m.src, treatment: m.treatment, lyricMode: mk.lyricMode, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo };
+    if (m.waitingLibrary) { out.look=last.look; out.boundLook=last.look; }
+    if (m.waitingSong || m.waitingLibrary) out.song=last.song;
     if (last.customReference && m.direct && ov.canDirect) out.brief={group:m.group,invalid:true,message:"Your last reference was private. Attach it again or choose the reference above."};
     else if (last.privateNote && m.direct) out.brief={group:m.group,message:"Your private film choice and direction weren’t saved. Add them again if needed."};
     if (m.hj) { out.hjKind = m.hj.kind; out.hjPick = m.hj.pick; out.hjOne = m.hj.one; out.hjSet = m.hj.set.slice(); out.hjY = m.hj.y; out.hjFont = m.hj.font; out.hjColor = m.hj.color; }
@@ -1329,7 +1368,7 @@
      captions (slot i = edit i; empty ones are left out: the Mac writes those). */
   function makeBody(ov, mk) {
     var m = makeModel(ov, mk);
-    if (m.treatmentNote) return null;
+    if (m.treatmentNote || m.waitingSong || m.waitingLibrary) return null;
     if (m.group === "anime") return { editStyle: "anime", genre: "anime", treatment: m.treatment, song: m.song, mood: m.mood, n: m.n, lang: "en", model: m.model };
     if (m.group === "movie") {
       var b = { vibe: m.vibe, song: m.song, couple: m.couple, n: m.n, lang: m.lang, model: m.model };
@@ -1379,11 +1418,14 @@
   }
   function watchReference(slot) {
     var film = REFERENCE_FILMS.find(function (item) { return item.key === slot; });
+    var guide=state.overview && lookIn(state.overview,slot);
+    if (!film && guide && guide.reference===slot) film={key:slot,name:guide.label,song:guide.song,portrait:true};
     if (!film || sample() || !state.overview || !state.overview.canPlayReferences || $("csReference")) return;
     var modal = document.createElement("dialog");
     modal.id = "csReference";
+    if (film.portrait) modal.className="cs-portrait";
     modal.setAttribute("aria-labelledby", "csReferenceTitle");
-    modal.innerHTML = '<div><header><h2 id="csReferenceTitle">' + film.name + ' · ' + film.song + '</h2>' +
+    modal.innerHTML = '<div><header><h2 id="csReferenceTitle">' + esc(film.name) + ' · ' + esc(film.song) + '</h2>' +
       '<button type="button" aria-label="Close reference">Close</button></header>' +
       '<video playsinline controls aria-labelledby="csReferenceTitle"></video>' +
       '<p role="status">Loading original…</p></div>';
@@ -1408,7 +1450,7 @@
     };
     document.body.appendChild(modal);
     modal.showModal();
-    video.src = api("references/" + film.key);
+    video.src = api("references/" + encodeURIComponent(film.key));
     video.play().catch(function () {}); // The native controls remain available if the browser blocks autoplay.
   }
   function creativeBar(ov) {
@@ -1445,6 +1487,35 @@
     return '<span class="cs-look" aria-hidden="true"><svg viewBox="0 0 40 34">' + (shapes[k] || shapes.mix) + '</svg>' +
       (ready ? '<i>Codex</i>' : '') + '</span>';
   }
+  function movieCards(ov,m,mk) {
+    var tiles="", other="", mix=m.looks.find(function(l){return l.key===MIX_KEY;});
+    m.looks.forEach(function (l) {
+      if (l.key===MIX_KEY) return;
+      var guide=lookIn(ov,l.key);
+      var selected=l.key===m.look;
+      var choice=m.vibe ? choiceCard("edstyle","look",l.key,l.label,l.hint,selected,l.why,
+        guide.reference ? "" : lookArt(l.key,false),mk.why==="look:"+l.key) :
+        '<div class="cs-preview-look">'+(guide.reference?"":lookArt(l.key,false))+'<b>'+esc(l.label)+'</b></div>';
+      if (!guide.reference) {other+=choice; return;}
+      var play= !sample() && ov.canPlayReferences;
+      var caption=esc(l.label)+" · "+esc(guide.song);
+      tiles+='<div class="mv-choice'+(selected?' selected':'')+'" data-film="'+esc(l.key)+'">'+
+        (play?'<button type="button" class="mv-clip" data-mkref="'+esc(l.key)+'" aria-label="Play '+caption+'" aria-haspopup="dialog">'+
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.5-.86L21 11.13a1 1 0 0 1 0 1.74L8.5 20.16A1 1 0 0 1 7 19.3Z"/></svg>'+
+          '<span>Preview</span><small>'+esc(guide.seconds)+'s</small></button>':'')+choice+'</div>';
+    });
+    var copy=m.custom?"Use your reference with different editing styles.":
+      "Takes turns across all four looks. Each cut uses fresh footage.";
+    if (m.reference==="movie-mix") {
+      var order=m.mix.slice(0,m.n).map(function(x){return x.label;}).join(" → ");
+      copy=(m.n===1?"Next up · ":"")+order+(m.n>m.mix.length?" · then repeat":"");
+    }
+    var reminder=m.custom?'<p class="cs-hint">Your upload guides the edit. Remove it to use one of these originals.</p>':"";
+    return makerLegend(m)+reminder+'<div class="mv-films">'+tiles+'</div>'+
+      (m.vibe?'<div class="mv-mix">'+choiceCard("edstyle","look",MIX_KEY,m.custom?"Mix with my video":"Mix",copy,
+       m.look===MIX_KEY,mix.why,lookArt("mix",false),mk.why==="look:mix")+'</div>':'')+
+      '<div class="edstyles mklooks mv-other">'+other+'</div>';
+  }
   function makerLegend(m) {
     return m.vibe ? "" : '<p class="cs-hint">Choose a vibe to unlock the looks that fit it.</p>';
   }
@@ -1452,8 +1523,13 @@
     if (!ov) return '<p class="ednote">Loading…</p>';
     if (ov.error) return "";
     var mk = state.mk || (state.mk = {}), m = makeModel(ov, mk);
-    if (m.group === "movie") { mk.song = m.song; mk.look = m.look; } /* the one fitting song picked for you sticks */
-    if (m.group === "stock" || m.group === "anime") mk.song = m.song;
+    // A reconnect must never silently swap an assigned master or switch back to an old look.
+    if (m.group==="movie" && !m.waitingLibrary) {
+      if (!m.waitingSong) mk.song=m.song;
+      mk.look=m.look;
+      mk.boundLook=m.guided && !m.custom && m.reference!=="library" ? m.look : "";
+    }
+    if (m.group==="stock" || (m.group==="anime" && !m.waitingSong)) mk.song=m.song;
     /* 7 Dec 2026 (Make chooser). Luke: "the make section should give the options of what to select and when we pick one
        it opens a screen for that and we can go back or continue to make it shouldnt keep showing all the genre options".
        Three screens: the chooser (one card per group, nothing else to pick), a group's own screen (‹ Back, only that
@@ -1492,7 +1568,7 @@
       h += step("vibe", num++, "Vibe", '<div class="edtiles mkvibes">' + m.vibes.map(function (v) {
         return '<label class="edtile' + (v.key === m.vibe ? " on" : "") + '">' + radio("vibe", v.key, v.key === m.vibe) + "<b>" + esc(v.label) + "</b>" + (v.hint ? "<small>" + esc(v.hint) + "</small>" : "") + "</label>";
       }).join("") + "</div>", mk);
-      h += step("look", num++, "Look", makerLegend(m) + '<div class="edstyles mklooks">' + m.looks.map(function (l) {
+      h += step("look", num++, "Look", m.guided ? movieCards(ov,m,mk) : makerLegend(m) + '<div class="edstyles mklooks">' + m.looks.map(function (l) {
         if (!m.vibe) return '<div class="cs-preview-look">' + lookArt(l.key, false) + '<b>' + esc(l.label) + '</b></div>';
         var art = lookArt(l.key, false);
         return choiceCard("edstyle", "look", l.key, l.label, l.hint, l.key === m.look, l.why, art, mk.why === "look:" + l.key);
@@ -1500,7 +1576,7 @@
       if (m.look === "lyric") h += step("lyricMode", num++, "Song treatment", seg("lyricMode", [["lyrics","Lyrics"],["line","One line"],["none","No text"],["mix","Mix"]], mk.lyricMode || "lyrics") +
         '<p class="ednote edsmall">' + (mk.lyricMode === "mix" ? "Rotates seven treatments. Some open with a film line before the song." : "Music only. Codex fits the layout to the footage.") + '</p>',mk);
       if (m.coupleShown) h += step("couple", num++, "Couple only", '<label class="edcheck"><input type="checkbox" name="couple"' + (m.couple ? " checked" : "") + "><span>Only the film's couple</span></label>" +
-        '<p class="ednote edsmall">Scenes with the two of them, that make sense on their own.' + (m.look === MIX_KEY ? " (Flow edits use any moment.)" : "") + "</p>", mk);
+        '<p class="ednote edsmall">Scenes with the two of them, that make sense on their own.' + (m.look === MIX_KEY && !m.guided ? " (Flow edits use any moment.)" : "") + "</p>", mk);
       h += step("song", num++, "Song", (m.look ? "" : '<p class="ednote edsmall">Pick a look first: then the songs that fit it.</p>') + '<div class="edsongs">' + m.songs.map(function (s) {
         if (m.look && !s.ok) return '<button type="button" class="edsong off' + (mk.why === "song:" + s.slug ? " said" : "") + '" aria-disabled="true" data-mkwhy="song:' + esc(s.slug) + '"><b>' + esc(s.title) + '</b><span class="edwhy">' + esc(s.why) + "</span></button>";
         if (!m.look) return '<p class="edsong off" aria-disabled="true"><b>' + esc(s.title) + "</b></p>";
@@ -1511,7 +1587,7 @@
       h += step("treatment", num++, "Cut rhythm", '<div class="edstyles cs-anime">' + animeCards(ov).map(function (cut) {
         var bars = animeBeats(m.song,cut).map(function (n) { return '<i class="cs-beat-' + n + '"></i>'; }).join("");
         return choiceCard("edstyle", "treatment", cut.key, cut.label, cut.hint, m.treatment === cut.key, cut.why || "",
-          cut.why ? "" : '<span class="cs-bars" aria-hidden="true">' + bars + '</span><small>' + animeSeconds(m.song,cut) + ' s · ' + animeBeats(m.song,cut).length + ' shots</small>',
+          cut.why ? "" : '<span class="cs-bars" aria-hidden="true">' + bars + '</span><small>' + animeSeconds(m.song,cut,ov) + ' s · ' + animeBeats(m.song,cut).length + ' shots</small>',
           mk.why === "treatment:" + cut.key);
       }).join("") + '</div>' + (m.treatmentNote ? '<p class="ednote edwarn edsmall" role="status">' + esc(m.treatmentNote) + "</p>" : "") + '<p class="ednote edsmall cs-anime-info">' + esc(m.sources) + (m.sources === 1 ? " anime source" : " anime sources") + ((m.treatment === "sparks" || m.treatment === "keepsake") ? " · Landscape in a phone video · Timed lyrics" : " · Full screen · " + (m.treatment.indexOf("lyric-")===0 ? "Song lyrics on screen" : "Music only · No captions")) + "</p>", mk);
       h += step("song", num++, "Song", seg("song", m.songs.map(function (s) { return [s.slug,s.title]; }),m.song),mk);
@@ -1540,7 +1616,7 @@
     if (m.group) {
       /* How many (a stepper, no keyboard), Made by, Language */
       h += step("n", num++, "How many", '<div class="edstep"><button type="button" class="edround" data-mkn="-1" aria-label="One fewer">−</button><output class="ednum" aria-live="off">' + m.n + '</output><button type="button" class="edround" data-mkn="1" aria-label="One more">+</button>' +
-        '<span class="edquick">' + [3, 5, 10, 20].map(function (q) { return '<button type="button" data-mkset="' + q + '"' + (q === m.n ? ' class="on"' : "") + ">" + q + "</button>"; }).join("") + "</span></div>" +
+        '<span class="edquick">' + (m.guided && m.look===MIX_KEY ? [2, 3, 4, 8] : [3, 5, 10, 20]).map(function (q) { return '<button type="button" data-mkset="' + q + '"' + (q === m.n ? ' class="on"' : "") + ">" + q + "</button>"; }).join("") + "</span></div>" +
         '<input type="hidden" name="n" value="' + m.n + '"><p class="edest" id="edEst"></p>', mk);
       /* 7 Dec 2026 (phone check): the captions come after How many, so the lines follow the number picked */
       if (IDEA_FAM[m.capGroup]) h += step("captions", num++, "Captions", capsHtml(m.capGroup, m.n), mk);
@@ -8029,9 +8105,13 @@
         /* 7 Dec 2026 (Make rework): Mix can make one job per edit style (res.j.jobs) */
         var made = Array.isArray(res.j.jobs) && res.j.jobs.length ? res.j.jobs : [res.j.job];
         state.mkMsg = { ok: "Asked for " + body.n + (body.n === 1 ? " edit" : " edits") + (made.length > 1 ? " in " + made.length + " jobs" : "") + ". " + res.j.job.words + ". " + (made.length > 1 ? "They're" : "It's") + " in Jobs." };
+        if (body.direction && body.direction.reference==="movie-mix" && m.mix.length) {
+          // Failed requests, retries and previews never advance the choice.
+          try { localStorage.setItem(NEXT_MOVIE,m.mix[m.n % m.mix.length].key); } catch(e) {}
+        }
         delete mk.submission; delete mk.brief;
         state.mkDone = { group: m.group }; /* 7 Dec 2026 (Make chooser): the confirmation screen */
-        try { localStorage.setItem(LAST_KEY, JSON.stringify({ customReference:body.direction?.reference==="file", privateNote:!!(body.direction?.film || body.direction?.note), group: m.group, fpSrc: m.src, treatment: m.treatment, lyricMode: mk.lyricMode, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo, hj: m.hj ? { kind: m.hj.kind, pick: m.hj.pick, one: m.hj.one, set: m.hj.set, y: m.hj.y, font: m.hj.font, color: m.hj.color } : undefined, summary: m.summary })); } catch (e) {}
+        try { localStorage.setItem(LAST_KEY, JSON.stringify({ boundLook:mk.boundLook, customReference:body.direction?.reference==="file", privateNote:!!(body.direction?.film || body.direction?.note), group: m.group, fpSrc: m.src, treatment: m.treatment, lyricMode: mk.lyricMode, vibe: m.vibe, look: m.look, song: m.song, couple: m.couple, n: m.n, model: m.model, lang: m.lang, photo: m.photo, hj: m.hj ? { kind: m.hj.kind, pick: m.hj.pick, one: m.hj.one, set: m.hj.set, y: m.hj.y, font: m.hj.font, color: m.hj.color } : undefined, summary: m.summary })); } catch (e) {}
         /* the captions were used: the next Make starts from fresh ideas */
         if (IDEA_FAM[m.capGroup]) { state.caps[IDEA_FAM[m.capGroup]] = capsOf(m.capGroup).slice(m.n); }
         if (state.overview && state.overview.jobs) made.slice().reverse().forEach(function (j) { state.overview.jobs.unshift(j); });
