@@ -109,9 +109,16 @@ test("No page information is reused under another filter or login",async()=>{
   assert.equal(answers.length,2);
   assert.ok(answers.every(x=>x.url.startsWith("/api/admin/data?") && x.url.includes("sample=1")));
   const j=await sample("data?view=ads&range=yesterday");
+  // There is no Spotify column heading on phones. A tap on another store
+  // needs a positive result and the store name, never a bare "No".
+  j.log=[{time:j.to+" 10:11:12",tag:"demo…01",country:"xx",device:"iphone",app:"safari",
+    spotify:false,other:["apple"],meta:null,tapMs:null,readyMs:122}];
   answers[1].resolve({s:200,j});await next;
   assert.equal(el("pgBody").hidden,false);
   assert.equal(el("kTaps").textContent,j.kpis.taps.toLocaleString("en-US"));
+  assert.match(el("mlog").innerHTML,/Apple Music/);
+  assert.match(el("mlog").innerHTML,/>Tapped</);
+  assert.doesNotMatch(el("mlog").innerHTML,/>No</);
   assert.match(el("csv").href,/range=yesterday/);
   assert.ok(el("csv").href.includes("link="+j.link));
   answers[0].resolve({s:200,j:null});await first;

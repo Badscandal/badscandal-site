@@ -442,8 +442,13 @@
         "</td><td>" + esc(where) + "</td><td>" + esc(dev) + "</td><td>" + esc(adName(r)) + "</td><td>" + tap + "<small class=\"no\">" + esc(meta) + "</small>" + other +
         '</td><td class="num">' + (r.tapMs != null ? tapTime(r.tapMs) : '<span class="no">—</span>') + '</td><td class="num">' + (r.readyMs != null ? secs(r.readyMs) + " s" : "") + "</td></tr>";
       var ready = r.readyMs == null ? "" : " · Ready in " + secs(r.readyMs) + " s";
-      mb += '<div class="lr"><div><b>' + esc(where) + "</b> " + ret + '<div class="m">' + esc(time + " · " + dev + " · " + adName(r)) + '</div><div class="m">' + esc(r.tag + ready + meta) + "</div>" + other + "</div>" +
-        '<div style="text-align:right">' + tap + '<div class="m">' + tapTime(r.tapMs) + "</div></div></div>";
+      // Phones have no Spotify column heading. Name every tapped store and
+      // use the same test as the Tapped filter for the outcome on the right.
+      var stores = (r.spotify ? ["Spotify"] : []).concat(r.other.map(window.HQLib.platformName));
+      var result = window.HQLib.tappedAny(r) ? '<span class="yes">Tapped</span>' : '<span class="no">No tap</span>';
+      var storeNames = stores.length ? '<div class="m">' + esc(stores.join(" · ")) + '</div>' : "";
+      mb += '<div class="lr"><div><b>' + esc(where) + "</b> " + ret + '<div class="m">' + esc(time + " · " + dev + " · " + adName(r)) + '</div><div class="m">' + esc(r.tag + ready + meta) + "</div>" + storeNames + "</div>" +
+        '<div style="text-align:right">' + result + '<div class="m">' + tapTime(r.tapMs) + "</div></div></div>";
     });
     var empty = data.log.length ? "No visits match these filters." : "No visits in this date range.";
     $("logBody").innerHTML = tb || '<tr><td colspan="8" class="empty">' + empty + '</td></tr>';

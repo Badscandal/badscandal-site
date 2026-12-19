@@ -540,7 +540,7 @@ artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
 
-- 19 Dec 2026 · codex/hq-ads-pages brings the Pages reports into Ads. Release approval pending.
+- 19 Dec 2026 · codex/hq-ads-pages (#290) brings the Pages reports into Ads. Approved for release after final checks.
 
 
 
