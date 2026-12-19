@@ -287,7 +287,7 @@ test("a failed Library read stops a new upload and a second part cannot change t
 });
 
 async function pairedCalendar(kind="movie"){
-  const {s,name,request,get}=await initialize(kind);
+  const {s,name,request,get,send,people}=await initialize(kind);
   const {studioPulse}=await import("../netlify/lib/uploads.mjs");
   const [pg]=await s.get("banks/pages.json",{type:"json"});
   const pair={page:pg.id,handle:"example_shorts",channelId:"UC"+"q".repeat(22),source:accounts[0]};
@@ -303,7 +303,7 @@ async function pairedCalendar(kind="movie"){
   await C.answer(s,cap(request),now);
   // 19 Dec: New post includes both phone destinations for Movie and Anime.
   const c={op:"add",edit:name,accounts:[...accounts],day:"2026-12-10",time:"19:35",pair,captionVersion:(await get()).version};
-  return {s,c,pulse};
+  return {s,c,pulse,send,people};
 }
 
 test("Calendar upload pins one TikTok first, one YouTube follower, the selected minute and Claude draft",async()=>{
@@ -557,4 +557,113 @@ test("A phone that stops posting between Calendar review and confirmation leaves
       assert.equal((await s.get(F.POSTS,{type:"json"}))?.items?.length||0,0);
     }
   }
+});
+
+const slotQuery=(c,kind="movie")=>({day:c.day,accounts:c.accounts,pair:c.pair,kind});
+test("Calendar openings are private, read-only and bound to the exact group before uploading",async()=>{
+  const {s,c,send,people,pulse}=await pairedCalendar(),body=slotQuery(c);
+  const a={id:"u0000000001",name:"Editor",role:"admin",hash:"fixture",pv:1};
+  const slots=(b,who)=>send("calendar/slots",b,who);
+  await people.setJSON("auth/users.json",{users:[a]});
+  assert.equal((await slots(body,a)).status,403);
+  await people.setJSON("auth/users.json",{users:[{...a,scheduleOwn:true}]});
+  const result=await ok(slots(body,a));
+  assert.deepEqual(result,await ok(slots(body)));
+  assert.deepEqual(Object.keys(result).sort(),["day","reason","requested","times"]);
+  assert.deepEqual(result.times[0],["08:00","08:30"]);
+  assert.deepEqual(result.times.at(-1),["23:00","23:30"]);
+  assert.equal(JSON.stringify(result).includes("fixture"),false);
+  for(const delta of [{accounts:[accounts[0]]},{kind:"anime"},{day:"2026-02-31"},{day:"2025-01-02"},
+    {pair:{...c.pair,source:accounts[1]}},{pair:null}]){
+    assert.ok((await slots({...body,...delta},a)).status>=400);
+  }
+  await pulse("check");
+  assert.equal((await slots(body)).status,409);
+  assert.equal((await s.get("post/"+c.edit+".json",{type:"json"})).state,"ready");
+  assert.equal((await s.get(F.POSTS,{type:"json"}))?.items?.length||0,0);
+});
+test("Calendar openings isolate phones and fit the second app even with several accounts per phone",async()=>{
+  const {s,c,send}=await pairedCalendar();
+  const settings=await s.get(F.SETTINGS,{type:"json"}),tt=settings.accounts.find(a=>a.id===accounts[0]);
+  const extra=["first","second","third"].map((handle,i)=>({...tt,id:"tiktok:"+handle,handle,phone:i===0?"elsewhere":tt.phone}));
+  settings.accounts.push(...extra);
+  await s.setJSON(F.SETTINGS,settings);
+  const row=(i,at,status="scheduled")=>({id:"row"+i,edit:"other"+i+".mp4",account:extra[i].id,day:c.day,status,at:F.zonedMs(c.day,at,settings.timezone)});
+  await s.setJSON(F.POSTS,{items:[row(0,"08:00"),row(1,"10:00"),row(2,"20:00","cancelled")]});
+  await s.setJSON(F.STORIES,{items:[row(2,"12:00")]});
+  const result=await ok(send("calendar/slots",slotQuery(c)));
+  const byTime=new Map(result.times);
+  assert.equal(byTime.get("08:00"),"08:30");
+  assert.equal(byTime.get("09:01"),"10:30");
+  assert.equal(byTime.get("10:30"),"11:00");
+  assert.equal(byTime.get("11:00"),"12:30");
+  assert.equal(byTime.get("20:00"),"20:30");
+  for(const time of ["09:31","10:29","12:00","16:35","23:01"]){
+    assert.equal(byTime.has(time),false);
+    const plan=await F.calendar(s,{...c,time},now);
+    assert.equal(plan.ok,false);
+    assert.deepEqual(plan.availability,result);
+  }
+  for(const [time,ig] of result.times.filter((_,i)=>i%85===0)){
+    const plan=await F.calendar(s,{...c,time},now);
+    assert.deepEqual(plan.changes.map(x=>x.to.at),[time,ig]);
+  }
+});
+test("Calendar openings explain rolling gaps, daily limits and the next day without moving any booking",async()=>{
+  const {s,c,send}=await pairedCalendar("anime");
+  const cfg=await s.get(F.SETTINGS,{type:"json"});
+  const setPace=async gaps=>{
+    accounts.forEach((id,i)=>cfg.accounts.find(a=>a.id===id).posting=F.cleanPosting({on:true,posts:1,everyDays:gaps[i]}));
+    await s.setJSON(F.SETTINGS,cfg);
+  };
+  const rows=day=>accounts.map((account,i)=>({id:"other"+i,account,edit:"prior.mp4",status:"posted",day,at:F.zonedMs(day,"09:0"+i,cfg.timezone)}));
+  const open=()=>ok(send("calendar/slots",slotQuery(c,"anime")));
+  await setPace([7,5]);
+  await s.setJSON(F.POSTS,{items:rows("2026-12-08")});
+  const later=await open();
+  assert.equal(later.requested,c.day);
+  assert.equal(later.day,"2026-12-15");
+  assert.match(later.reason,/TikTok.*7 days/);
+  assert.match(later.reason,/Instagram.*5 days/);
+  const auto=await F.calendar(s,{...c,time:undefined},now);
+  assert.equal(auto.ok,false);
+  assert.deepEqual(auto.availability,later);
+  await setPace([1,1]);
+  const today=await open();
+  assert.equal(today.day,c.day);
+  assert.deepEqual((await F.calendar(s,{...c,time:undefined},now)).changes.map(p=>p.to.at),today.times[0]);
+  const scheduled=await F.calendar(s,c,now);
+  await s.setJSON(F.POSTS,{items:rows(c.day).slice(1)});
+  const full=await open();
+  assert.match(full.reason,/Instagram.*daily limit/i);
+  assert.equal(full.day,"2026-12-11");
+  const stale=await F.calendar(s,{...c,rev:scheduled.rev},now,true);
+  assert.equal(stale.applied,false);
+  assert.equal(stale.stale,true);
+  assert.deepEqual(stale.availability,full);
+  assert.deepEqual((await s.get(F.POSTS,{type:"json"})).items,rows(c.day).slice(1));
+});
+test("Calendar openings respect lead time, Irish summer time and a closing window with no room for Instagram",async()=>{
+  const {s,c,send}=await pairedCalendar();
+  const cfg=await s.get(F.SETTINGS,{type:"json"});
+  cfg.windows=[["21:00","21:44"]];
+  await s.setJSON(F.SETTINGS,cfg);
+  const day="2026-12-08";
+  const request={...slotQuery(c),day};
+  const later=await ok(send("calendar/slots",request));
+  assert.equal(later.day,"2026-12-09");
+  assert.match(later.reason,/30 minutes/);
+  cfg.windows=[["21:00","21:45"]];
+  await s.setJSON(F.SETTINGS,cfg);
+  const today=await ok(send("calendar/slots",request));
+  assert.deepEqual(today.times,[["21:15","21:45"]]);
+  const summer={...request,day:"2027-07-12"};
+  const result=await ok(send("calendar/slots",summer));
+  assert.deepEqual(result.times[0],["21:00","21:30"]);
+  assert.deepEqual((await F.calendar(s,{...c,day:summer.day,time:"21:00"},now)).changes.map(p=>p.to.at),result.times[0]);
+  cfg.windows=[["21:00","21:29"]];
+  await s.setJSON(F.SETTINGS,cfg);
+  const none=await ok(send("calendar/slots",request));
+  assert.equal(none.day,"");
+  assert.deepEqual(none.times,[]);
 });

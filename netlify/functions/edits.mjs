@@ -515,8 +515,9 @@ async function route(req, ctx) {
     return json(result.ok?200:409,result);
   }
   /* 8 Dec 2026 (Accounts › the iPhone farm, netlify/lib/farm.mjs): what the phones do, the schedule, a person's actions */
-  if ((sub === "calendar/plan" || sub === "calendar/apply") && req.method==="POST") {
+  if ((sub === "calendar/slots" || sub === "calendar/plan" || sub === "calendar/apply") && req.method==="POST") {
     if (!me.owner && !me.scheduleOwn) return json(403,{error:"Calendar booking access required."});
+    if(sub==="calendar/slots")return json(200,await F.calendarSlots(store(),await readBody(req,8192),now));
     const apply=sub==="calendar/apply";
     const result=await F.calendar(store(),await readBody(req,8192),now,apply,TITLES,me.owner ? null : me);
     if(result.applied&&result.changes.some(x=>x.kind==="new"))ringLater("caption");

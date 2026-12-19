@@ -2102,7 +2102,17 @@ html:has(#pwComposer[open]) {overflow:hidden}
 #pwComposer .pw-group b {display:inline-block;width:6em}
 #pwComposer .pw-route.pw-group span {margin:2px 0 0}
 #pwComposer .libcaptext {white-space:pre-wrap;overflow-wrap:anywhere;color:var(--paper);font-size:15px}
-#pwComposer button[data-pw-auto] {padding:0;border:0;background:transparent;min-height:30px;font-size:13px;color:var(--farm)}
+:is(#pwComposer,#calSheet) .pw-slots {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;font:550 14px/1.35 var(--sans,sans-serif);color:var(--paper);font-variant-numeric:tabular-nums}
+:is(#pwComposer,#calSheet) .pw-slots-head {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px 8px}
+:is(#pwComposer,#calSheet) .pw-slots span {color:var(--muted);font-size:13px;font-weight:450}
+:is(#pwComposer,#calSheet) .pw-slots .pw-reason {padding:8px 11px;border:1px solid var(--warn-line);background:var(--warn-soft);color:var(--warn);border-radius:11px}
+:is(#pwComposer,#calSheet) .pw-quick {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+:is(#pwComposer,#calSheet) .pw-slot-actions {display:flex;gap:6px;flex-wrap:wrap}
+:is(#pwComposer,#calSheet) .pw-slot-actions > * {flex:1 1 124px;min-width:0}
+:is(#pwComposer,#calSheet) .pw-slots button,#calSheet .pw-slots select {min-height:44px;padding:8px 4px;box-sizing:border-box;border-radius:12px;border:1px solid var(--edge);background:var(--fill-1);color:var(--paper);font:600 14px/1.25 var(--sans,sans-serif);font-variant-numeric:tabular-nums;cursor:pointer}
+:is(#pwComposer,#calSheet) .pw-slots button[aria-pressed=true] {background:var(--paper);color:var(--ink);border-color:var(--paper)}
+:is(#pwComposer,#calSheet) .pw-slots select {padding-left:12px;font-size:16px}
+:is(#pwComposer,#calSheet) .pw-slots :is(button,select):focus-visible {outline:2px solid var(--focus);outline-offset:1px}
 #pwComposer .libcapbtns {display:flex;flex-wrap:wrap;gap:6px}
 #pwComposer .pw-info {color:var(--warn)}
 @media(max-width:680px) {
@@ -2216,3 +2226,14 @@ html:has(#pwComposer[open]) {overflow:hidden}
   #edMake .mv-clip {justify-content:center;gap:8px}
   #edMake .mv-clip small {margin:0}
 }
+
+/* Ready uploads share category and song. Each file keeps its own title. */
+#editsBody .up-queue {display:grid;gap:6px;min-width:0}
+#editsBody .up-queue ol {list-style:none;padding:0;margin:3px 0;max-height:36dvh;overflow:auto}
+#editsBody .up-queue li {border-top:1px solid var(--glass-line);padding:9px 0}
+#editsBody .up-queue li>div {display:flex;align-items:center;gap:8px;font-size:13px}
+#editsBody .up-queue li>div+div {margin-top:5px}
+#editsBody .up-queue li span {flex:1;overflow-wrap:anywhere;color:var(--muted)}
+#editsBody .up-queue input {flex:1;min-width:0;min-height:44px;font-size:16px;padding:8px 10px}
+#editsBody .up-queue button {min-width:44px;min-height:44px;font-size:19px}
+#editsBody .upform:has(.up-queue) input[data-upfile] {color:transparent}

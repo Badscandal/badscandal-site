@@ -60,7 +60,11 @@ function page(store, hooks = {}) {
   const E = win.HQEdits, st = E.state();
   st.sub = "post"; st.post = "ready"; st.posts = { items: [], banks: [], taken: [], pages: [] };
   const click = (attrs) => { const t = { hasAttribute: (k) => k in attrs, getAttribute: (k) => (k in attrs ? attrs[k] : null) }; t.closest = (s) => (s === "#editsBody" || Object.keys(attrs).some((k) => s.includes("[" + k + "]")) ? t : null); for (const fn of on.click || []) fn({ target: t, preventDefault() {} }); };
-  return { E, st, log, mem, click, logout: () => (on["hq:login"] || []).forEach(fn => fn({})) };
+  const select = files => {
+    const target={files,hasAttribute:k=>k==="data-upfile",getAttribute:()=>null,closest:()=>null};
+    for(const fn of on.change||[])fn({target});
+  };
+  return { E, st, log, mem, click, select, logout: () => (on["hq:login"] || []).forEach(fn => fn({})) };
 }
 const video = (bytes, name = "clip.mp4") => ({ name, type: "video/mp4", size: bytes.byteLength, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
 const big = () => { const b = new Uint8Array(7 * 1024 * 1024); for (let i = 0; i < b.length; i += 4099) b[i] = (i * 7) & 255; return b; };   /* three pieces of 3 MB */
@@ -192,5 +196,55 @@ test("A stalled chunk times out, keeps the file, and a retry finishes a single c
   assert.equal((await own(store)).length,0);
   hooks.hold=false;
   assert.equal(await p.E.sendUpload(),true);
+  assert.equal((await own(store)).length,1);
+});
+
+test("Ready bulk upload keeps one card per unique file, uses the selected category and never books",async()=>{
+  const store=memoryDesk(),p=page(store);
+  p.st.posts.libraryCaptions=true;
+  p.st.up={kind:"anime",title:"",song:"",claude:true};
+  const first=video(new Uint8Array([5,6,7]),"First.mov"),last=video(new Uint8Array([8,9,10]),"Last.mp4");
+  p.select([first,first,last]);
+  assert.match(p.E.uploadHtml(),/Upload 3 videos/);
+  assert.equal(await p.E.sendUpload(),true);
+  assert.equal(p.st.up,null);
+  assert.equal(p.st.upFile,null);
+  assert.match(p.st.upOk,/2 added to Ready.*1 already in the Library/);
+  assert.deepEqual(p.log,["POST posts/upload/begin","PIECE 0","POST posts/upload/commit","POST posts/upload/begin","POST posts/upload/begin","PIECE 0","POST posts/upload/commit"]);
+  const cards=await own(store);
+  assert.deepEqual(cards.map(x=>x.title).sort(),["First","Last"]);
+  assert.ok(cards.every(x=>x.group==="anime"&&x.draft?.state==="pending"));
+  assert.equal(await store.get("farm/posts.json",{type:"json"}),null);
+});
+test("Ready bulk upload resumes on an uncertain file and never resends earlier files",async()=>{
+  const store=memoryDesk();
+  let i=0;
+  const p=page(store,{loseCommit:()=>++i===2});
+  p.st.up={kind:"movie",title:"",song:""};
+  const files=[1,2,3].map(x=>video(new Uint8Array([x]),"Clip "+x+".mp4"));
+  p.select(files);
+  assert.equal(await p.E.sendUpload(),false);
+  assert.equal(p.st.upFile,files[1]);
+  assert.match(p.E.uploadHtml(),/2 of 3/);
+  assert.equal((await own(store)).length,2);
+  assert.equal(await p.E.sendUpload(),true);
+  assert.equal((await own(store)).length,3);
+  assert.equal(p.log.filter(x=>x==="POST posts/upload/begin").length,4);
+  assert.equal(p.log.filter(x=>x==="PIECE 0").length,3);
+});
+test("Ready bulk upload can pause, resume or drop remaining files without discarding earlier cards",async()=>{
+  const store=memoryDesk();
+  let i=0;
+  const p=page(store,{afterPiece:()=>{if(++i===2)p.click({"data-uppause":"1"});}});
+  p.st.up={kind:"movie",title:"",song:""};
+  p.select([1,2,3].map(x=>video(new Uint8Array([x]),"Cut "+x+".mp4")));
+  assert.equal(await p.E.sendUpload(),false);
+  assert.match(p.E.uploadHtml(),/Resume/);
+  assert.equal((await own(store)).length,1);
+  p.click({"data-upx":"1"});
+  assert.match(p.E.uploadHtml(),/already saved/i);
+  p.click({"data-upx":"yes"});
+  assert.equal(p.st.upFile,null);
+  assert.equal(p.st.up,null);
   assert.equal((await own(store)).length,1);
 });

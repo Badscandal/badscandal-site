@@ -2496,7 +2496,7 @@
     /* 7 Dec 2026 (Farm UI round 2): one short line (it was two lines about tags and filing, every visit) */
     var h = '<p class="edhead">Pick a video, tick the accounts, tap Schedule. You can check the caption before it goes out.</p>' +
       /* 15 Dec 2026 (clarity round 2): two labelled starts: bring a new video in, or pick one already here */
-      '<h2 class="t-lbl su-lbl">New video</h2>' + uploadHtml() + (state.up ? "" : '<p class="dmeta su-newnote">Your own finished file goes straight to Ready. To have one made instead, use <button type="button" class="fm-text" data-farea="make">Make ›</button></p>') + handHtml() + '<h2 class="t-lbl su-lbl">From the Library</h2>';
+      '<h2 class="t-lbl su-lbl">New video</h2>' + uploadHtml() + (state.up ? "" : '<p class="dmeta su-newnote">Upload one or more finished videos to Ready. To have one made instead, use <button type="button" class="fm-text" data-farea="make">Make ›</button></p>') + handHtml() + '<h2 class="t-lbl su-lbl">From the Library</h2>';
     /* Accounts v2: came here from an account's Post button: its accounts are picked on every card */
     var forPg = state.postFor ? ((p.pages || []).filter(function (x) { return x.id === state.postFor; })[0] || null) : null;
     if (forPg) h += '<p class="ednote acfor" role="status">Picking a video for <b>' + esc(setLine(forPg)) + '</b> <button type="button" class="fm-text" data-acforx="1">Clear</button></p>';
@@ -2930,29 +2930,69 @@
     if(composer)measureOriginal(composer,ownPreviewUrl);
   }
   document.addEventListener("hq:login",function(){state.cal=null;});
+  // Only Ready accepts multiple files. Use the same resumable upload one at a
+  // time. A pause or an uncertain result stops the queue at the current file.
+  function libraryFiles(u,files) {
+    if(!u||u.busy||!files.length)return;
+    u.arm=false;u.paused=null;u.err="";u.text="";u.pc=null;u.index=0;
+    u.batch=files.length>1 ? Array.from(files,function(file){
+      return {file:file,title:file.name.replace(/\.[^.]+$/,"").slice(0,80)};
+    }):null;
+    selectUploadFile(files[0]);
+    upRedraw();
+  }
+  function batchHtml(u) {
+    var rows=u.batch;
+    return '<div class="up-queue"><strong>Video '+(u.index+1)+' of '+rows.length+'</strong>'+
+      '<small class="dmeta">One category and song for the batch. Each video has its own Library title.</small><ol>'+
+      rows.map(function(row,i){
+        var old=i<u.index, lock=old||u.busy?" disabled":"";
+        var status=row.status||(i===u.index?(u.err?"Check file":u.paused?"Paused":u.busy?"Uploading":"Next"):"Queued");
+        return '<li><div><span>'+esc(row.file.name)+'</span><b>'+esc(status)+'</b></div>'+
+          (old?"":'<div><input type="text" data-up-title="'+i+'" aria-label="Library title for video '+(i+1)+'" maxlength="80" value="'+esc(row.title)+'"'+lock+'>'+
+          (!u.busy && rows.length-u.index>1?'<button type="button" class="copybtn" data-up-remove="'+i+'" aria-label="Remove '+esc(row.file.name)+' from this batch">×</button>':"")+'</div>')+'</li>';
+      }).join("")+'</ol></div>';
+  }
+  function batchNext(u,duplicate) {
+    var rows=u.batch,row=rows[u.index];
+    row.status=duplicate?"Already in Library":"In Ready";
+    u.index++;
+    if(u.index<rows.length){
+      u.busy=false;u.last=false;
+      selectUploadFile(rows[u.index].file);
+      return sendUpload();
+    }
+    var n=rows.filter(function(r){return r.status==="In Ready";}).length;
+    state.bank=UP_GROUP[u.kind]||u.kind;
+    state.up=null;selectUploadFile(null);
+    state.upOk=n+" added to Ready"+(rows.length>n?" · "+(rows.length-n)+" already in the Library":"")+". Review and schedule each video below.";
+    asking.posts=null;loadPosts();upRedraw();
+    return true;
+  }
   function uploadHtml() {
     var u = state.up;
-    if (!u) return '<div class="upbar"><button type="button" class="copybtn" data-upopen="1">+ Upload a video</button></div>';
+    if (!u) return '<div class="upbar"><button type="button" class="copybtn" data-upopen="1">+ Upload videos</button></div>';
     var kinds = upKinds(), songs = (state.overview && state.overview.songs) || [], f = state.upFile;
-    var h = '<form class="wscard upform" data-upform="1" novalidate aria-label="Upload a video"><h2 class="t-lbl">Upload a video</h2>';
-    h += '<label class="fmfld">' + (f ? "Replace video" : "The video") + ' <small class="dmeta">MP4 or MOV, up to 200 MB</small><input type="file" data-upfile="1" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v"' + (u.busy ? " disabled" : "") + "></label>";
-    if (f) h += '<p class="dmeta upname">' + esc(f.name) + " · " + esc(f.size < 1048576 ? "<1 MB" : mb(f.size)) + "</p>";
-    if (f && ownPreviewUrl && !u.busy) h += '<video class="own-preview" controls playsinline preload="metadata" aria-label="Preview your video" src="'+esc(ownPreviewUrl)+'"></video>';
+    var h = '<form class="wscard upform" data-upform="1" novalidate aria-label="Upload videos"><h2 class="t-lbl">Upload videos</h2>';
+    h += '<label class="fmfld">' + (f ? "Replace selection" : "Choose one or more videos") + ' <small class="dmeta">MP4 or MOV, up to 200 MB each</small><input type="file" data-upfile="1" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" multiple' + (u.busy ? " disabled" : "") + "></label>";
+    if(u.batch)h+=batchHtml(u);
+    else if (f) h += '<p class="dmeta upname">' + esc(f.name) + " · " + esc(f.size < 1048576 ? "<1 MB" : mb(f.size)) + "</p>";
+    if (!u.batch && f && ownPreviewUrl && !u.busy) h += '<video class="own-preview" controls playsinline preload="metadata" aria-label="Preview your video" src="'+esc(ownPreviewUrl)+'"></video>';
     h += '<label class="fmfld">What is it? <small class="dmeta">required</small><select data-up="kind" required aria-required="true"' + (u.busy ? " disabled" : "") + '><option value=""' + (u.kind ? "" : " selected") + ">Choose a category</option>" + kinds.map(function (x) { return '<option value="' + esc(x.key) + '"' + (u.kind === x.key ? " selected" : "") + ">" + esc(x.label) + "</option>"; }).join("") + "</select></label>";
-    h += '<label class="fmfld">Name it <small class="dmeta">optional: what its card says</small><input type="text" data-up="title" maxlength="80" value="' + esc(u.title || "") + '"' + (u.busy ? " disabled" : "") + "></label>";
+    if(!u.batch)h += '<label class="fmfld">Name it <small class="dmeta">optional: what its card says</small><input type="text" data-up="title" maxlength="80" value="' + esc(u.title || "") + '"' + (u.busy ? " disabled" : "") + "></label>";
     if (songs.length) h += '<label class="fmfld">Song <small class="dmeta">optional: the sound to post it with</small><select data-up="song"' + (u.busy ? " disabled" : "") + '><option value="">No song</option>' + songs.map(function (x) { var k = x.slug || x.id || ""; return k ? '<option value="' + esc(k) + '"' + (u.song === k ? " selected" : "") + ">" + esc(x.title || k) + "</option>" : ""; }).join("") + "</select></label>";
-    if (!u.busy) u.showClaude=captionsOn();
+    if (!u.busy && !(u.batch&&u.index)) u.showClaude=captionsOn();
     if (u.showClaude) h += '<label class="libopt"><input type="checkbox" data-up-draft="1"'+(u.claude===false?'':' checked')+(u.busy?' disabled':'')+'><span>Draft a caption with Claude<small class="dmeta">Claude sees up to 8 stills, the category and your song choice. Review or edit the caption in Ready.</small></span></label>';
-    if (u.text) h += '<p class="dmeta" role="status" id="upText">' + esc(u.text) + "</p>" + (u.pc != null ? '<div class="dlbar" role="progressbar" aria-label="Upload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + u.pc + '"><i style="width:' + u.pc + '%"></i></div>' : "");
-    if (u.err) h += '<p class="ednote edwarn" role="alert">' + esc(u.err) + "</p>";
+    if (u.text) h += '<p class="dmeta" role="status" id="upText">' + (u.batch ? (u.index+1)+" of "+u.batch.length+" · ":"") + esc(u.text) + "</p>" + (u.pc != null ? '<div class="dlbar" role="progressbar" aria-label="Upload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + u.pc + '"><i style="width:' + u.pc + '%"></i></div>' : "");
+    if (u.err) h += '<p class="ednote edwarn" role="alert">' + (u.batch ? esc(f.name)+" · ":"") + esc(u.err) + "</p>";
     /* 15 Dec 2026 (clarity round 4): what a stop means, said where it happens. HQ keeps the pieces it has for 6 hours
        and matches the video by its fingerprint, so Resume, Try again, or choosing the same file after a reload all
        continue from there, and a video already saved is never added a second time. Nothing is kept on this device. */
-    if (u.paused && !u.busy) h += '<p class="ednote uppaused" role="status">Paused: ' + esc(u.paused.have) + " of " + esc(u.paused.of) + (u.paused.of === 1 ? " piece is" : " pieces are") + " saved on HQ. Nothing is in the Library yet. Resume continues from there.</p>";
+    if (u.paused && !u.busy) h += '<p class="ednote uppaused" role="status">Paused: ' + esc(u.paused.have) + " of " + esc(u.paused.of) + (u.paused.of === 1 ? " piece is" : " pieces are") + " saved on HQ. " + (u.batch?"Resume continues with this video.":"Nothing is in the Library yet. Resume continues from there.") + "</p>";
     if ((u.paused || u.err) && !u.busy) h += '<p class="dmeta edsmall upkeep">HQ keeps what it has for 6 hours. If this page reloads, choose the same file again: it continues, and a saved video is never added twice.</p>';
-    return h + '<p class="dmeta edsmall">Your upload goes straight to Ready. You decide when to schedule it.</p><div class="edacts"><button type="submit" class="edok"' + (u.busy ? " disabled" : "") + ">" + (u.busy ? "Uploading…" : u.paused ? "Resume" : u.err ? "Try again" : "Upload") + "</button>" +
+    return h + '<p class="dmeta edsmall">Your upload goes straight to Ready. You decide when to schedule it.</p><div class="edacts"><button type="submit" class="edok"' + (u.busy ? " disabled" : "") + ">" + (u.busy ? "Uploading…" : u.paused ? "Resume" : u.err ? "Try again" : u.batch ? "Upload "+(u.batch.length-u.index)+(u.batch.length-u.index===1?" video":" videos") : "Upload") + "</button>" +
       (u.busy ? '<button type="button" class="copybtn" data-uppause="1"' + (u.pause || u.last ? " disabled" : "") + ">" + (u.last ? "Finishing…" : u.pause ? "Pausing after this piece…" : "Pause") + "</button>" : "") +
-      (u.arm && !u.busy ? '</div><div class="fmconfirm" role="group" aria-label="Discard this upload"><p class="edq">Discard this upload? The chosen file and name are dropped. ' + (u.paused || u.err ? "Nothing is in the Library; HQ clears the pieces it holds within 6 hours." : "Nothing has been sent.") + '</p><div class="edacts"><button type="button" class="fm-danger" data-upx="yes">Discard</button><button type="button" class="copybtn" data-upx="no">Keep it</button></div>' :
+      (u.arm && !u.busy ? '</div><div class="fmconfirm" role="group" aria-label="Discard this upload"><p class="edq">' + (u.batch ? "Discard the remaining files? Videos already saved stay in Ready." : "Discard this upload? The chosen file and name are dropped. " + (u.paused || u.err ? "Check Ready before retrying. Unfinished pieces expire after 6 hours." : "Nothing has been sent.")) + '</p><div class="edacts"><button type="button" class="fm-danger" data-upx="yes">Discard</button><button type="button" class="copybtn" data-upx="no">Keep it</button></div>' :
         '<button type="button" class="copybtn" data-upx="1"' + (u.busy ? " disabled" : "") + ">Cancel</button>") + "</div></form>";
   }
   function upRedraw() { if(composer){composerDraw();return;} if (state.sub === "post" && state.post === "ready") drawMain(); }
@@ -3029,7 +3069,7 @@
       if(composer && poster)composer.poster=poster;
       return sha256(buf).then(function (whole) {
         check();
-        var body = { size: buf.byteLength, sha256: whole, kind: u.kind, title: u.title || "", song: u.song || "", type: type };
+        var body = { size: buf.byteLength, sha256: whole, kind: u.kind, title: u.batch ? u.batch[u.index].title : u.title || "", song: u.song || "", type: type };
         if (poster) body.poster = poster;
         return post("posts/upload/begin", body).then(function (res) {
           check();
@@ -3037,6 +3077,7 @@
              that is the end of the job, not an error, and nothing is added again */
           if (res && res.s === 409 && res.j && res.j.code === "exists") {
             if(composer)return fail("This video is already in the Library. Open Ready or Going out to check it. Nothing was added twice.");
+            if(u.batch)return batchNext(u,true);
             state.up = null; selectUploadFile(null); state.upOk = "✓ This video is already in the Library: nothing was added twice. Look for it in Ready or Going out.";
             asking["posts"] = null; loadPosts(); upRedraw();
             return true;
@@ -3077,6 +3118,7 @@
                 if(composer.shortFile)return saveShort(composer);
                 asking.posts=null;loadPosts();composerDraw();return true;
               }
+              if(u.batch)return batchNext(u,false);
               var kindName = (upKinds().filter(function (x) { return x.key === u.kind; })[0] || {}).label || "";
               state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; selectUploadFile(null); state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + (confirmation.claude ? ". Claude is drafting the caption." : ". Select accounts and choose Schedule.");
               asking["posts"] = null; loadPosts(); upRedraw();
@@ -5592,6 +5634,82 @@
     clearShort(c);composer=null;state.up=null;selectUploadFile(null);
     if(c.back&&c.back.isConnected)c.back.focus({preventScroll:true});
   }
+  function composerAccounts(c,x) {
+    return x.grouped || c.ig ? [x.tt.id,x.ig.id] : [x.tt.id];
+  }
+  // The server returns every valid minute and its first Instagram follow-up.
+  // Show quick picks, quarter hours and the edges of each gap. Keep manual input.
+  function slotPicker(a,time,off,review) {
+    var rows=a.times, later=a.day!==a.requested, zone=esc(fz().replace("_"," "));
+    var h='<div class="pw-slots">';
+    if(a.reason)h+='<div class="pw-reason">'+esc(a.reason)+'</div>';
+    if(!rows.length)return h+'<span>No openings in the next 30 days. Check the posting settings in Accounts.</span></div>';
+    var chosen=!later && time && rows.find(function(r){return r[0]===time;});
+    if(!later && time && !chosen)h+='<div class="pw-reason">'+esc(time)+' is unavailable for this group. Pick another time.</div>';
+    if(later)h+='<strong>Next opening · '+esc(dayWord(a.day))+'</strong>';
+    h+='<div class="pw-slots-head"><b>Available TikTok times</b><span>'+zone+'</span></div>';
+    function minute(r){return Number(r[0].slice(0,2))*60+Number(r[0].slice(3));}
+    var choices=rows.filter(function(r,i){
+      var m=minute(r);
+      return r===chosen || m%15===0 || !i || i===rows.length-1 || m-minute(rows[i-1])>1 || minute(rows[i+1])-m>1;
+    });
+    var quick=choices;
+    if(choices.length>4){
+      if(time){
+        var at=minute([time]);
+        quick=choices.slice().sort(function(l,r){return Math.abs(minute(l)-at)-Math.abs(minute(r)-at);}).slice(0,4)
+          .sort(function(l,r){return minute(l)-minute(r);});
+      }else{
+        quick=[0,1,2,3].map(function(i){return choices[Math.round(i*(choices.length-1)/3)];});
+      }
+    }
+    h+='<div class="pw-quick" role="group" aria-label="Available TikTok times">'+quick.map(function(r){
+      return '<button type="button" data-slot="'+esc(r[0])+'" aria-pressed="'+(r===chosen)+'"'+off+'>'+esc(r[0])+'</button>';
+    }).join("")+'</div><div class="pw-slot-actions">';
+    h+='<button type="button" data-slot="" aria-pressed="'+(!later&&!time)+'"'+off+'>Let HQ choose</button>';
+    if(choices.length>4)h+='<select data-slot-more aria-label="More available TikTok times"'+off+'><option value="">More times</option>'+
+      choices.map(function(r){return '<option value="'+esc(r[0])+'">'+esc(r[0]+(r[1]?" · IG "+r[1]:""))+'</option>';}).join("")+'</select>';
+    var show=chosen||(!later&&!time&&rows[0]);
+    return h+'</div><span>'+(show?esc((chosen?"":"HQ suggests ")+"TikTok "+show[0]+(show[1]?" · Instagram "+show[1]:"")):
+      later?"Choose a time to switch to "+esc(dayWord(a.day))+".":review?"Choose a time to review the updated schedule.":"You can also type a different minute.")+'</span></div>';
+  }
+  function slotPanel(c,off) {
+    if(c.slots)return slotPicker(c.slots,c.time,off);
+    if(c.slotError)return '<small>'+esc(c.slotError)+'</small><button type="button" data-slot-retry'+off+'>Check times again</button>';
+    return '<small>Checking available times…</small>';
+  }
+  function checkSlots(c,x) {
+    var body=x&&(!(x.grouped||c.ig)||x.ig)&&calDayOk(c.day)&&!state.farmStale ? {kind:x.kind,day:c.day,accounts:composerAccounts(c,x),pair:x.pair}:null;
+    var key=body&&JSON.stringify(body);
+    if(key===c.slotKey && (c.checking || Date.now()-c.slotAt<30000))return;
+    c.slotKey=key;c.slots=null;c.slotError="";c.checking=body;
+    if(!body)return;
+    function done(res){
+      if(composer!==c||c.checking!==body||state.cal)return;
+      c.checking=null;c.slotAt=Date.now();
+      var a=res&&res.j;
+      if(res && res.s===200 && a && a.requested===body.day && Array.isArray(a.times))c.slots=a;
+      else c.slotError=a&&a.error||"Couldn’t load available times.";
+      // Only replace the choices. Do not disturb a focused time field or the video.
+      var el=$("pwSlots");
+      if(el)el.innerHTML=slotPanel(c,c.sending||state.up&&state.up.busy?" disabled":"");
+    }
+    post("calendar/slots",body).then(done,function(){done(null);});
+  }
+  function chooseSlot(value) {
+    var c=state.cal, a=c ? c.plan&&c.plan.availability : composer&&composer.slots;
+    if(!a || !a.times.length || !calDayOk(a.day) || value&&!a.times.some(function(r){return r[0]===value;}))return;
+    if(c){
+      if(c.busy||c.from!=="composer"||a.requested!==c.req.day)return;
+      c.req.day=a.day;
+      if(value)c.req.time=value;else delete c.req.time;
+      c.cands=[];c.pick={};c.needsRoom=false;
+      calPlan();
+    }else if(composer && a.requested===composer.day && !composer.sending && !(state.up&&state.up.busy)){
+      composer.day=a.day;composer.time=value;composer.err="";
+      composerDraw();
+    }
+  }
   function composerDraw() {
     var c=composer;
     if(!c||state.cal)return;
@@ -5608,6 +5726,7 @@
       return x.label+(unique?"":" · @"+x.pair.handle)+(x.issue?" · "+x.issue:"");
     }
     var active=picked && picked.available;
+    checkSlots(c,active ? picked : null);
     var saved=!c.id && !state.upFile && !busy && state.posts && state.posts.items ?
       state.posts.items.filter(function(it){return it.canResumeBooking && it.draft;}) : [];
     var file=state.upFile, id=esc(c.id), loaded=!!state.posts && !state.posts.error;
@@ -5639,7 +5758,7 @@
       '</select></label>'+plannerRoute(picked,c.ig,off)+
       '<div class="pw-when"><label>Date<input type="date" data-pw-input="day" min="'+fDay(Date.now())+'" value="'+esc(c.day)+'"'+off+'></label>'+
       '<label>TikTok time<input type="time" data-pw-input="time" value="'+esc(c.time)+'"'+off+'></label></div>'+
-      '<small>'+esc(fz().replace("_"," "))+' · '+(c.time?'<button type="button" data-pw-auto'+off+'>Let HQ choose the time</button>':'HQ will find a free time')+'</small>'+
+      (c.slotKey?'<div id="pwSlots" aria-live="polite">'+slotPanel(c,off)+'</div>':'<small>'+esc(fz().replace("_"," "))+' · Choose a group and date to see available times.</small>')+
       (it&&it.hers?'<label class="pw-ig"><input type="checkbox" data-pw-input="rights"'+(c.rights?" checked":"")+'> I have permission to publish this footage.</label>':"")+
       (it?'<div id="post-'+id+'">'+draftHtml(it)+'</div>':!c.id?'<p>Claude will use up to 8 frames and the category to draft your caption and hashtags. You can edit them before scheduling.</p>':"")+
       (u.text?'<div role="status">'+esc(u.text)+'</div>':"")+(msg?'<div role="status" class="pw-info">'+esc(msg)+'</div>':"")+
@@ -5663,8 +5782,7 @@
     }
     if(wideFrame(c.frame)&&!c.attached){saveShort(c);return;}
     if(!it||postWhere(c.id).taken||!it.draft||draftBlocked(it)||it.hers&&!c.rights||state.farmStale)return;
-    var req={op:"add",edit:c.id,day:c.day,accounts:[x.tt.id],pair:x.pair,captionVersion:it.draft.version};
-    if(x.grouped||c.ig)req.accounts.push(x.ig.id);
+    var req={op:"add",edit:c.id,day:c.day,accounts:composerAccounts(c,x),pair:x.pair,captionVersion:it.draft.version};
     if(it.hers && c.rights)req.photoConsent=true;
     if(c.time)req.time=c.time;
     composerClose(true);
@@ -5672,6 +5790,7 @@
   }
   document.addEventListener("change",function(e){
     var t=e.target,field=t&&t.getAttribute&&t.getAttribute("data-pw-input");
+    if(t&&t.hasAttribute&&t.hasAttribute("data-slot-more")){if(t.value)chooseSlot(t.value);return;}
     if(t&&t.hasAttribute&&t.hasAttribute("data-pw-short")){selectShort(t.files&&t.files[0]);return;}
     if(field==="saved" && composer && !composer.id && !state.upFile && canCompose()){
       var saved=postItem(t.value);
@@ -5688,7 +5807,7 @@
     composerDraw();
   });
   document.addEventListener("click",function(e){
-    var t=e.target&&e.target.closest&&e.target.closest("[data-pw-event],[data-pw-close],[data-pw-next],[data-pw-auto],[data-pw-pause]");
+    var t=e.target&&e.target.closest&&e.target.closest("[data-pw-event],[data-pw-close],[data-pw-next],[data-slot],[data-slot-retry],[data-pw-pause]");
     if(!t||!t.hasAttribute)return;
     if(t.hasAttribute("data-pw-event")){
       var id=t.getAttribute("data-pw-event");
@@ -5698,7 +5817,8 @@
       if(event){event.open=true;event.querySelector("summary").focus({preventScroll:true});event.scrollIntoView({block:"nearest"});}
     }else if(t.hasAttribute("data-pw-close"))composerClose();
     else if(t.hasAttribute("data-pw-next"))composerNext();
-    else if(composer && t.hasAttribute("data-pw-auto")){composer.time="";composerDraw();}
+    else if(t.hasAttribute("data-slot"))chooseSlot(t.getAttribute("data-slot"));
+    else if(composer && t.hasAttribute("data-slot-retry")){composer.slotKey=null;composerDraw();}
     else if(t.hasAttribute("data-pw-pause")&&state.up){state.up.pause=true;composerDraw();}
   });
   ["dragover","dragleave","drop"].forEach(function(action){
@@ -6452,7 +6572,7 @@
   function calClose() {
     var c = state.cal; if (!c || c.busy === "apply") return;
     calSeq++; state.cal = null; calDraw();
-    if(c.from==="composer" && composer){composer.day=c.req.day;composerDraw();return;}
+    if(c.from==="composer" && composer){composer.day=c.req.day;composer.time=c.req.time||"";composer.slotKey=null;composerDraw();return;}
     try { if (c.back && c.back.isConnected && c.back.focus) c.back.focus({preventScroll:true}); } catch (e) {}
   }
   function calTake(c, res, applying) {
@@ -6535,7 +6655,7 @@
     var list = c.cands || [], k = c.pick || {}, must = !!c.needsRoom || !!(p && p.refusal && p.refusal.code === "occupied");
     if (!calMay() || !list.length) return "";
     var min = fDay(Date.now()), dis = c.busy === "apply" ? " disabled" : "";
-    var h = '<fieldset class="cal-cands"><legend>' + (must ? "This day is taken. Choose what moves" : "Make room on this day (optional)") + "</legend>";
+    var h = '<fieldset class="cal-cands"><legend>' + (must ? (p && p.availability ? "Or move an existing booking" : "This day is taken. Choose what moves") : "Make room on this day (optional)") + "</legend>";
     if (!must) h += '<label class="cal-opt"><input type="radio" name="calout" value=""' + (k.out ? "" : " checked") + dis + "><span>Leave everything else where it is</span></label>";
     list.forEach(function (x) {
       var id = esc(x.edit), name = esc(x.title || "the other video"), ch = Array.isArray(x.choices) ? x.choices : ["auto", "day"], on = k.out === x.edit;
@@ -6572,7 +6692,8 @@
         "This changed while you were looking. The calendar change wasn’t applied." + (p && p.ok ? " Review the new plan before confirming again." : "")) + "</p>";
     if (busy === "plan") h += '<p class="cal-note">Checking the calendar…</p>';
     if (p) {
-      if (p.refusal && p.refusal.text && !(p.refusal.code === "occupied" && (c.cands || []).length)) h += '<p class="cal-warn" role="alert">' + esc(p.refusal.text) + "</p>";
+      if(c.from==="composer" && p.refusal && p.availability)h+=slotPicker(p.availability,q.time,lock,true);
+      else if (p.refusal && p.refusal.text && !(p.refusal.code === "occupied" && (c.cands || []).length)) h += '<p class="cal-warn" role="alert">' + esc(p.refusal.text) + "</p>";
       else if (p.ok && p.summary) h += '<p class="cal-sum">' + esc(calSay(p.summary)) + "</p>";
       h += calChangesHtml(c, p);
     }
@@ -6586,7 +6707,7 @@
     if (c.err) h += '<p class="cal-warn" role="alert">' + esc(c.err) + "</p>";
     var can = !!p && p.ok === true && !!p.rev && !busy && !c.err && calReady(c);
     return h + '</div><footer><button type="button" class="edok" data-calgo="1"' + (can ? "" : " disabled") + ">" + (busy === "apply" ? "Saving…" : c.stale && can ? "Confirm the new plan" : "Confirm") +
-      '</button><button type="button" class="copybtn" data-calx="1">' + (busy === "apply" ? "Close" : "Cancel") + '</button></footer><p class="cal-foot">Nothing changes until you confirm. '+(c.req&&c.req.time?"The selected TikTok time is fixed.":"HQ picks the minute.")+'</p></section>';
+      '</button><button type="button" class="copybtn" data-calx="1">' + (busy === "apply" ? "Close" : "Cancel") + '</button></footer><p class="cal-foot">Nothing changes until you confirm. '+(p&&p.availability?"":c.req&&c.req.time?"The selected TikTok time is fixed.":"HQ picks the minute.")+'</p></section>';
   }
   function calDraw() {
     if (!document.body || !document.createElement) return;
@@ -7814,10 +7935,20 @@
     if (ref && ref.getAttribute) { watchReference(ref.getAttribute("data-mkref")); return; }
     var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-hjv],[data-hjfull]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-gocancel],[data-gokeep],[data-gothen],[data-pdel],[data-pdelyes],[data-pdelno],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
-      "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx],[data-uppause]");
+      "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx],[data-uppause],[data-up-remove]");
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area, a Post part */
     if (t.hasAttribute("data-upopen") && inFarm()) { state.up = state.up || { kind: "", title: "", song: "" }; state.upOk = ""; if (!t.hasAttribute("data-farea")) { drawMain(); return; } }
+    if(t.hasAttribute("data-up-remove") && t.closest("#editsBody")){
+      var batch=state.up, idx=Number(t.getAttribute("data-up-remove"));
+      if(!batch||batch.busy||!batch.batch||!batch.batch[idx]||idx<batch.index||batch.batch.length-batch.index<=1)return;
+      batch.batch.splice(idx,1);
+      if(idx===batch.index){
+        batch.err="";batch.paused=null;batch.arm=false;
+        selectUploadFile(batch.batch[idx].file);
+      }
+      upRedraw();return;
+    }
     if (t.hasAttribute("data-uppause") && t.closest("#editsBody")) { var up0 = state.up; if (up0 && up0.busy && !up0.last && !up0.pause) { up0.pause = true; upRedraw(); } return; }
     if (t.hasAttribute("data-upx") && t.closest("#editsBody")) {
       /* 15 Dec 2026 (clarity round 3): with a file chosen or a name typed, Cancel asks once before discarding it */
@@ -8052,7 +8183,18 @@
     }
     if (t && t.classList && t.classList.contains("fmao-day")) return;
     if (t && t.hasAttribute && t.hasAttribute("data-up-draft") && state.up) { state.up.claude=t.checked;return; }
-    if (t && t.hasAttribute && t.hasAttribute("data-upfile")) { if (t.files && t.files[0]) { selectUploadFile(t.files[0]); if (state.up) state.up.err = ""; upRedraw(); } return; }
+    if(t && t.hasAttribute && t.hasAttribute("data-up-title")){
+      var row=state.up&&state.up.batch&&state.up.batch[Number(t.getAttribute("data-up-title"))];
+      if(row&&!state.up.busy)row.title=t.value;
+      return;
+    }
+    if(t && t.hasAttribute && t.hasAttribute("data-upfile")){
+      if(t.files && t.files[0] && state.up && !state.up.busy){
+        if(!composer)libraryFiles(state.up,t.files);
+        else {selectUploadFile(t.files[0]);state.up.err="";upRedraw();}
+      }
+      return;
+    }
     if (t && t.hasAttribute && t.hasAttribute("data-up") && state.up) { state.up[t.getAttribute("data-up")] = t.value; return; }
     /* 7 Dec 2026 (Accounts): an account ticked or unticked in Mark posted's ask */
     if (t && t.hasAttribute && t.hasAttribute("data-pmarkpl")) {
