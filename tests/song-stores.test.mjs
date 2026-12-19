@@ -139,9 +139,11 @@ test("HQ: the numbers behind the card: one tap per visit per platform, bots left
   assert.deepEqual(L.platformRows(d.funnel, d.links.find((l) => l.id === "survivors").stores).map((x) => [x.k, x.n]), [["spotify", 1], ["apple", 1], ["deezer", 0], ["amazon", 0]]);
 });
 
-test("HQ: the card is on Pages, and an Apple Music tap is a tap in the visit log", () => {
-  const H = read("hq.html"), J = read("js/hq-pages.js");
-  assert.doesNotMatch(H, /id="platCard"|id="platforms"/);
+/* 19 Dec 2026: store clicks and the visit log are now in the Ads workspace. */
+test("HQ: the store card is in Ads and an Apple Music tap is a tap in the visit log", () => {
+  const H = read("hq.html"), J = read("js/hq-traffic.js");
+  assert.match(H, /id="trafficPanel"[\s\S]+id="platCard"[\s\S]+id="platforms"/);
+  assert.match(J, /HQLib\.tappedAny\(r\)/);
   assert.match(J, /HQLib\.platformRows\(/);
   assert.equal(L.tappedAny({ spotify: false, other: ["apple"] }), true);
   assert.equal(L.tappedAny({ spotify: true, other: [] }), true);

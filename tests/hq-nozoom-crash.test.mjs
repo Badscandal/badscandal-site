@@ -53,10 +53,9 @@ test("every field is at least 16px on the phone, and the rule that makes it so c
     const imp = /font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px[^;}]*!important/.exec(body);
     if (imp) assert.ok(Number(imp[1]) >= 16, "a field rule forces " + imp[1] + "px: " + sel.trim());
   }
-  /* the fields the review named are still the ones it covers */
-  for (const id of ["rangeSel", "adsRangeSelect"]) assert.match(PAGE, new RegExp('<select id="' + id + '"'),id);
+  /* 19 Dec 2026: keep the restored Ads page and log filters at phone-safe sizes too. */
+  for (const id of ["rangeSel", "adsRangeSelect", "pagePick", "fAd", "fCc"]) assert.match(PAGE, new RegExp('<select id="' + id + '"'),id);
   assert.match(PAGE,/id="adDates"[\s\S]+type="date" name="from"[\s\S]+type="date" name="to"/);
-  assert.doesNotMatch(PAGE,/id="fAd"|id="fCc"/);
 });
 
 test("pinch gestures and two-finger moves are stopped; one finger still scrolls", () => {

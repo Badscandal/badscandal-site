@@ -172,3 +172,29 @@ test("An unreadable tracker cannot look like empty or complete spend", async()=>
   const a=R.ads({from:"2026-12-01",to:"2026-12-04",spend:{connected:true,total:150,currency:"USD"}},view);
   assert.equal(a.partial,true);assert.doesNotMatch(R.adsHtml(a,"custom"),/#REF!/);
 });
+
+test("The Ads song breakdown shows people-only taps and Meta cost per tap with no cross-currency averaging",()=>{
+  const report={from:"2026-12-01",to:"2026-12-15",pages:[{id:"north",title:"North",taps:20},{id:"east",title:"East",taps:0}],
+    spend:{connected:true,currency:"EUR",total:10,songs:[{title:"North",spend:10,taps:20}]}};
+  const sheet={connected:true,money:{rows:[{song:" north ",platform:"TikTok",currency:"USD",amount:40,d:"2026-12-11"},
+    {song:"East",platform:"TikTok",currency:"USD",amount:20,d:"2026-12-12"}]}};
+  const a=R.ads(report,sheet), view=R.adsHtml(a,"custom");
+  assert.equal(a.songs.length,2);
+  assert.match(view,/Spotify taps by people[\s\S]+>20</);
+  assert.match(view,/Meta cost per tap[\s\S]+EUR 0\.50/);
+  assert.equal(view.match(/Meta cost per tap/g).length,1);
+  assert.doesNotMatch(view,/NaN|Infinity|USD 0\.50/);
+});
+test("The monthly budget includes the old thresholds and pace, with no forecast for incomplete reports",()=>{
+  const cap={month:"2026-12",amount:200,currency:"USD",spent:90,lastDay:"2026-12-19",status:"ok",perDay:8,warn:155,stop:180,stopDay:31};
+  const html=c=>R.adsHtml(R.ads({spend:{connected:true,total:0}},{connected:true,money:{cap:c,rows:[]}}),"today");
+  const x=html(cap);
+  assert.match(x,/45%/);assert.match(x,/USD 110\.00 left/);
+  assert.match(x,/USD 155\.00/);assert.match(x,/USD 180\.00/);
+  assert.match(x,/USD 8\.00 a day/);assert.match(x,/31 Dec/);
+  for(const c of [{gaps:2},{missingRate:true},{lastDay:"2026-11-30"}]){
+    assert.doesNotMatch(html({...cap,...c}),/USD 110\.00 left|USD 8\.00 a day|31 Dec/);
+  }
+  assert.match(html({...cap,status:"lukes_call"}),/Reporting only/);
+  assert.doesNotMatch(html({...cap,status:"lukes_call"}),/Stop at/);
+});

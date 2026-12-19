@@ -460,12 +460,14 @@ test("bars: one or two a day, round tops, the same scale, axis and reader as a l
   /* bars with nothing in them still draw their axes; no rows at all draws nothing */
   assert.match(C.html([{ d: "2026-11-23", vs: [0, 0] }], o), /hqchart-slot/);
   assert.equal(C.html([], o), "");
-  /* Pages draws both of its bar charts with it, and the hand-drawn ones are gone */
-  const pages = src("js/hq-pages.js");
+  /* 19 Dec 2026: Pages charts are restored within Ads without the old dashboard. */
+  const pages = src("js/hq-traffic.js");
   assert.match(pages, /\$\("ts"\)\.innerHTML = HQChart\.html\(rows, \{ kind: "bars"/);
   assert.match(pages, /\$\("hist"\)\.innerHTML = window\.HQChart \? HQChart\.html\(/);
   assert.doesNotMatch(pages, /setAttribute\("viewBox"|svg\.innerHTML|onpointermove|addEventListener\("resize"/);
-  assert.doesNotMatch(PAGE, /id="ts"|<script[^>]+hq-pages\.js/);
+  assert.match(PAGE, /id="ts"[\s\S]+id="hist"/);
+  assert.match(PAGE, /<script[^>]+hq-chart\.js[\s\S]+<script[^>]+hq-traffic\.js/);
+  assert.doesNotMatch(PAGE, /<script[^>]+hq-pages\.js/);
   assert.doesNotMatch(PAGE, /id="tip"/);
 });
 
@@ -487,9 +489,9 @@ test("Cost per tap has its own chart: a day's spend ÷ its taps, and a day with 
   const html = C.html(s, { label: "Cost per tap", currency: "USD", unit: "a tap" });
   assert.doesNotMatch(html, /hqchart-line/, "two readings three days apart: two dots, no line across the gap");
   assert.equal((html.match(/class="hqchart-dotpt"/g) || []).length, 2);
-  /* the card has a place for it and Pages draws it there */
-  assert.doesNotMatch(PAGE, /id="cptCard"|id="sCpt"/);
-  const pages = src("js/hq-pages.js");
+  /* 19 Dec 2026: the cost per tap chart is back alongside the other page KPIs in Ads. */
+  assert.match(PAGE, /id="cptCard"[\s\S]+id="sCpt"/);
+  const pages = src("js/hq-traffic.js");
   assert.match(pages, /HQLib\.cptSeries\(\(data\.series && data\.series\.day\) \|\| \[\], sp\.days\)/);
   assert.match(pages, /\$\("sCpt"\)\.innerHTML = HQChart\.html\(series, \{ label: "Cost per tap", currency: sp\.currency \|\| "", unit: "a tap" \}\)/);
 });

@@ -58,7 +58,7 @@
 import { getDeployStore, getStore } from "@netlify/blobs";
 import { adTaps, dashboard, defaultLink, healthSummary, pageHealth, LINKS, mergeSummary, resolveRange, spDay, spTime, toCSV, utcDaysFor, visitLog, addDays } from "../lib/admin.mjs";
 import { HEALTH_PREFIX, LAST_ERROR_KEY, LAST_KEY, parseHealthKey } from "../lib/capi.mjs";
-import { adsView, campaigns } from "../lib/ads-view.mjs";
+import { adsView, campaigns, trafficView } from "../lib/ads-view.mjs";
 import { DEFAULT_ACCOUNT, adKey, capReport, songOf, spendReport } from "../lib/metaspend.mjs";
 import { keyHealth, readKeyHealth } from "../lib/metaread.mjs";
 import { readDays } from "../lib/meta-days.mjs";
@@ -554,7 +554,12 @@ export default async (req, context) => {
   }
   if (req.method !== "GET" || (route !== "data" && route !== "csv" && route !== "overview")) return json(404, { error: "Not found" });
 
-  const link = LINKS.find((l) => l.id === url.searchParams.get("link")) || defaultLink();
+  const adsOnly = url.searchParams.get("view")==="ads";
+  const picked = LINKS.find((l) => l.id === url.searchParams.get("link"));
+  if (adsOnly && route !== "overview" && url.searchParams.has("link") && !picked) {
+    return json(400, { error: "Choose an available page" });
+  }
+  const link = picked || defaultLink();
   const r = resolveRange({
     range: url.searchParams.get("range") || "7d",
     from: url.searchParams.get("from"),
@@ -577,7 +582,6 @@ export default async (req, context) => {
 
   try {
     if (route === "overview") {
-      const adsOnly = url.searchParams.get("view")==="ads";
       const result = await overview(env, { ...r, prev: r.prev, adsOnly }, now);
       return reply(req, 200, adsOnly ? adsView(result) : result, NO_STORE, timing());
     }
@@ -600,11 +604,15 @@ export default async (req, context) => {
     const [cur, prev, health, spend, cap, keyBefore] = await Promise.all([
       visitsP.then(async (V) => { const s = await load(store, V, r.days, link.id, { bots }); const kept = await V.log(s); if (kept) s._log = kept; return s; }),
       visitsP.then((V) => load(store, V, r.prev, link.id, { bots, until })),
-      loadHealth(store, r.days).catch(() => null),
+      adsOnly ? null : loadHealth(store, r.days).catch(() => null),
       link.date ? loadSpend(env, r.days, visitsP, link.id).catch((e) => { console.error("meta spend failed", e?.name || e); return { connected: true, error: "Couldn't read Meta spend" }; }) : null,
-      loadCap(env).catch((e) => { console.error("meta cap failed", e?.name || e); return { connected: true, error: "Couldn't read Meta spend" }; }),
-      Promise.resolve(readKeyHealth(env.cache)).catch(() => null),
+      adsOnly ? null : loadCap(env).catch((e) => { console.error("meta cap failed", e?.name || e); return { connected: true, error: "Couldn't read Meta spend" }; }),
+      adsOnly ? null : Promise.resolve(readKeyHealth(env.cache)).catch(() => null),
     ]);
+    if (adsOnly) {
+      const report = dashboard(cur, prev, r.days, link.id, { spend, bots, sample: env.sample || undefined }, r.prev);
+      return reply(req, 200, trafficView({ ...report, range: r.range, generated: new Date().toISOString() }), NO_STORE, timing());
+    }
     if (health) health.testMode = env.testMode;
     /* it reflects the reads above: when Meta itself was asked just now, its record is read again */
     const metaKey = keyHealth(env.asked ? await readKeyHealth(env.cache) : keyBefore, !!env.token);

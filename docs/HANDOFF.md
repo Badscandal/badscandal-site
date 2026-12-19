@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · Song pages in Ads
+
+The original page measurements now open inside BADSCANDAL → Ads. Choose a song or Home page at the top. Compare songs includes pages without any ad spend. Visits, Spotify taps, store clicks, countries and sources use the selected period in São Paulo. Open Audience and measurement for device, referral, speed and consent details. The visit log offers filters and a CSV of the available rows for the selected page, audience and period.
+
+Ad spend follows below and covers all songs. Direct Meta data and tracked platforms remain separate by currency. Check the signed-in report and partial coverage notice after publication. No campaign, account, schedule, posting service or public song page changes.
+
 ## 19 Dec 2026 · Ads, Content and Farm (#288)
 
 Live in #288. Verified the signed-in dashboard in Chrome. The weekly drill-down matched the account rows. Accounts showed publisher access separately from results. Ads showed the platform sources, but the spending headline and the partial report notice were missing in this browser. Check the report selectors when bringing the Pages numbers into Ads. Desktop and mobile walkthroughs also used sample data. The existing bookings and channel pairings retained their times and destinations.
@@ -533,6 +539,8 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
+
+- 19 Dec 2026 · codex/hq-ads-pages (#290) brings the Pages reports into Ads. Approved for release after final checks.
 
 
 
