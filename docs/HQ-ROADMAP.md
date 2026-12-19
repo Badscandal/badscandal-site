@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · Pending YouTube status
+
+Show the actual publisher on pending Library cards. Keep pause, review, upload and published states intact. No change to scheduling or publishing.
+
 ## 19 Dec 2026 · YouTube Shorts in Ready (#282)
 
 Released in #282. Verify the public ID through the normal API receipt after the next confirmed post.
