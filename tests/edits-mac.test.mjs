@@ -515,7 +515,7 @@ test("model, reference and job survive the recipe, reach the decision log and th
   const blocked = await call("/api/edits/decide", { method: "POST", body: { id: NAME, choice: "approve" }, store: s2, drv: drv2 });
   assert.equal(blocked.s, 409); assert.equal(blocked.j.code, "needs-youtube"); assert.match(blocked.j.error, /is locked: Laura hasn't confirmed/);
   assert.equal(await s2.get("decision/" + NAME + ".json", { type: "json" }), null, "nothing decided");
-  await s2.setJSON("banks/pages.json", [{ id: "pgsample01", family: "movie", styles: ["movie", "stock", "lines"], name: "Sample Page", tiktok: "", instagram: "", youtube: "example-page", warming: [], runBy: "", retired: false, access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "example-page" } } }]);
+  await s2.setJSON("banks/pages.json", [{ id: "pgsample01", family: "movie", styles: ["movie", "stock", "anime"], name: "Sample Page", tiktok: "", instagram: "", youtube: "example-page", warming: [], runBy: "", retired: false, access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "example-page" } } }]);
   await call("/api/edits/decide", { method: "POST", body: { id: NAME, choice: "approve" }, store: s2, drv: drv2 });
   assert.equal((await s2.get("log/2026-12.json", { type: "json" }))[0].job, "jtoldbyworker");
   /* How it's learning: by model, by reference, by film; an old row with only the variant still counts by model */

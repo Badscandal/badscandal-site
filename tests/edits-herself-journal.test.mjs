@@ -75,8 +75,8 @@ test("contract: the edit style and the renderer style; filed under Female power 
   assert.deepEqual(E.STYLES.find((x) => x.key === "hj-photo"), { key: "hj-photo", label: "Her photos & videos", hint: "one Female power (English) caption over her own photo or video", needsWorker: "journal" });
   assert.equal(E.groupOfStyle("hj-photo"), "stock");
   assert.equal(E.groupOfJob({ editStyle: "journal" }), "stock");
-  assert.deepEqual(E.GROUPS.map((g) => g.key), ["movie", "anime", "stock", "lines"]);
-  assert.deepEqual(B.FAMILIES.map((f) => f.key), ["movie", "anime", "stock", "lines"]);
+  assert.deepEqual(E.GROUPS.map((g) => g.key), ["movie", "anime", "stock"]);
+  assert.deepEqual(B.FAMILIES.map((f) => f.key), ["movie", "anime", "stock"]);
   assert.deepEqual(B.FAMILIES.find((f) => f.key === "stock").editStyles, ["badgirl", "journal"]);
   assert.equal(B.familyOf("journal").key, "stock", "a page or preset saved with the old family reads as Female power (English)");
   assert.equal(E.reviewGenre({ style: "hj-photo" }), "femalepower", "filed under Female power (English) in Review");
@@ -125,7 +125,7 @@ test("job: media one / rotate / random checked against the Mac's list and the ki
 
 test("job: the Herself Journal fields are refused on any other edit style; captions follow the badgirl rule, up to 420 characters", () => {
   no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, font: "fp" }, /^Font is for Female power \(English\) on her photos and videos only\.$/, { codex:true, forDirect:true, workerStyles: ["badgirl"] });
-  no({ editStyle: "girlpower", genre: "girlpowerbr", n: 1, captionY: 20 }, /^Caption position is for Female power \(English\) on her photos and videos only\.$/, { codex:true, forDirect:true, workerStyles: ["girlpower"] });
+  no({ editStyle: "anime", song: "loveyou", mood: "sensual", genre: "anime", n: 1, captionY: 20 }, /^Caption position is for Female power \(English\) on her photos and videos only\.$/, { codex:true, forDirect:true, workerStyles: ["anime"] });
   no({ song: "touchme", styles: ["movie-dialogue"], n: 1, media: { kind: "any" } }, /^Photos or videos is for Female power \(English\) on her photos and videos only\.$/);
   no({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 1, color: "auto" }, /^Colour is for Female power \(English\) on her photos and videos only\.$/, { codex:true, forDirect:true, workerStyles: ["badgirl"] });
   const long = "A made-up journal line ".repeat(17).trim(); /* 390 characters */
@@ -166,7 +166,9 @@ test("poll: hjMedia is cleaned (hj- ids, photo|video, small JPEG thumbs, sig, at
   assert.deepEqual((await store.get(E.BEAT, { type: "json" })).hjMedia, []);
 });
 
-test("poll: a full Herself Journal list (60 at the 3000-character thumb cap) plus 12 Girl Power photos fits the 320 KB poll", async () => {
+/* 19 Dec 2026: Female power (Brazil) is gone. A Mac mini not updated yet still sends its 12 photos (gpPhotos): the poll
+   still fits and is answered, and that list is not kept. */
+test("poll: a full Herself Journal list (60 at the 3000-character thumb cap) plus the 12 photos an older Mac still sends fits the 320 KB poll; that old list is not kept", async () => {
   const store = memoryDesk();
   const hj = Array.from({ length: 60 }, (_, i) => ({ id: "hj-m" + i, label: "Made-up " + i, kind: i % 3 ? "photo" : "video", thumb: "data:image/jpeg;base64," + "A".repeat(2970), sig: "0123456789ab" }));
   const gp = Array.from({ length: 12 }, (_, i) => ({ id: i ? "photo-" + i : "base", label: "P" + i, thumb: "data:image/jpeg;base64," + "A".repeat(3000), sig: "0123456789ab" }));
@@ -174,7 +176,10 @@ test("poll: a full Herself Journal list (60 at the 3000-character thumb cap) plu
   assert.ok(JSON.stringify(body).length > 64 * 1024 && JSON.stringify(body).length < E.POLL_MAX, String(JSON.stringify(body).length));
   const p = await worker(store, "poll", body);
   assert.equal(p.s, 200, p.text);
-  assert.equal((await store.get(E.BEAT, { type: "json" })).hjMedia.length, 60);
+  const beat = await store.get(E.BEAT, { type: "json" });
+  assert.equal(beat.hjMedia.length, 60);
+  assert.equal("gpPhotos" in beat, false);
+  assert.equal("gpPhotos" in (await call("/api/edits/overview", { store })).j.worker, false);
 });
 
 test("previews: an hj- id listed in hjMedia goes through POST gp-preview, the poll's gpPreviews and GET gp-previews (40000 cap)", async () => {
@@ -230,7 +235,8 @@ test("ideas: the journal family takes requests, answers up to 420 characters and
   assert.deepEqual(ans.j.request.lines, [long, "Made-up short line."]);
   assert.equal((await post(store, "ideas/skip", { family: "journal", line: long })).s, 200);
   assert.equal((await post(store, "ideas/skip", { family: "badgirl", line: long })).s, 400, "badgirl stays at 160");
-  assert.match((await post(store, "ideas", { family: "nope" })).j.error, /badgirl, girlpower or journal/);
+  assert.match((await post(store, "ideas", { family: "nope" })).j.error, /^Which captions: badgirl or journal\?$/);
+  assert.match((await post(store, "ideas", { family: "girlpower" })).j.error, /^Which captions: badgirl or journal\?$/); /* 19 Dec 2026: gone */
 });
 
 test("sample: made-up pictures (drawn, never real), a journal job and a journal edit in Review; journal is on the Mac's list", () => {
@@ -258,10 +264,10 @@ function page() {
   vm.runInContext(JS, ctx);
   return { P: win.HQEdits, doc };
 }
-const OV = (media = MEDIA, styles = ["dialogue", "badgirl", "girlpower", "journal"]) => ({ ...Sample.sampleOverview(NOW), drive: { ok: true }, mode: "mac",
+const OV = (media = MEDIA, styles = ["dialogue", "badgirl", "journal"]) => ({ ...Sample.sampleOverview(NOW), drive: { ok: true }, mode: "mac",
   songs: [{ slug: "loveyou", title: "Love You" }, { slug: "touchme", title: "Touch Me" }], moods: M.MOODS, songMoods: M.SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS,
   models: E.MODELS, langs: E.LANGS, maxEdits: 50, vibes: E.VIBES, looks: E.LOOKS, captionMax: 160, journalMax: 420, hjFonts: E.HJ_FONTS, hjColors: E.HJ_COLORS, hjY: { min: 4, max: 85, def: 12 },
-  worker: { online: true, styles, library: {}, gpPhotos: [], hjMedia: media } });
+  worker: { online: true, styles, library: {}, hjMedia: media } });
 const ok = (b, media = MEDIA) => E.validateJob(clone(b), SONGS, { codex:true, forDirect:true, workerStyles: ["journal"], hjMedia: media }).job;
 
 test("page: no Herself Journal card; Female power (English) asks first what the caption goes on: Stock footage (as before) or Her photos & videos (grey with why when the Mac can't)", () => {

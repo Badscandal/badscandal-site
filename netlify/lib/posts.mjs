@@ -206,7 +206,6 @@ export const OWN_KINDS = [
   { key: "anime", label: "Anime Edits", group: "anime" },
   { key: "stock", label: "Female power (English)", group: "stock" },
   { key: "stock-hers", label: "Female power (English) · her photos & videos", group: "stock", hers: true },
-  { key: "lines", label: "Female power (Brazil)", group: "lines" },
 ];
 const POSTER_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,90000}$/;
 const ownName = (now, rand) => "up" + now.toString(36) + Math.floor(rand() * 36 ** 5).toString(36).padStart(5, "0");

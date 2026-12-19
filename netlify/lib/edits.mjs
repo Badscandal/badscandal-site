@@ -56,7 +56,6 @@ export const STYLES = [
      moving moments re-timed to the song, slow motion, zoom-throughs, whips and flashes, 16:9. Made on the Mac mini only. */
   { key: "movie-flow", label: "Flow edit", hint: "one film's moving moments in slow motion, cut to the beat, 16:9" },
   { key: "anime-flow", label: "Anime Edits", hint: "Vertical, music only", needsWorker: "anime" },
-  { key: "gp-line", label: "Female power (Brazil) line", hint: "one Portuguese line over the locked clip" },
   /* 11 Dec 2026 (Luke: "for the herself journal accounts they will use the female power english now"): one Female power
      (English) caption over one of HER own photos or videos (the Mac lists them in its poll's hjMedia). Mac mini only. */
   { key: "hj-photo", label: "Her photos & videos", hint: "one Female power (English) caption over her own photo or video", needsWorker: "journal" },
@@ -108,7 +107,6 @@ export const GENRES = [
   { key: "drama", label: "Drama", note: "Films and TV shows of that genre." },
   { key: "anime", label: "Anime Edits", note: "Anime footage only." },
   { key: "femalepower", label: "Female power (English)", note: "Storyblocks stock clips, black and white." },
-  { key: "girlpowerbr", label: "Female power (Brazil)", note: "One locked clip of her; a new Portuguese line on every post." },
 ];
 const animeModes = Object.freeze({keepsake:"Keepsake",sparks:"Sparks",impact:"Impact",loop:"Pose loop",reel:"Reel",rush:"Rush","lyric-reel":"Lyric reel","lyric-rush":"Lyric rush"});
 const animeFrame = k => k==="sparks" || k==="keepsake" ? "Turn your phone to watch" : "9:16";
@@ -147,14 +145,8 @@ export const EDIT_STYLES = [
      the rest with a plain line). */
   { key: "flow", label: "Flow edit · slow motion", short: "Flow edit", genres: ["romance", "drama"], moods: ["sensual", "sexy", "heartbreak"],
     styles: ["movie-flow"], options: [], seconds: 37, needsWorker: "flow", hint: "one film's moving moments in slow motion, cut to the beat, 16:9" },
-  /* 6 Dec 2026: Girl Power (BR) (Luke's HQ section brief). One locked 6 s clip of her, a fresh Brazilian Portuguese line
-     burned in above her (Luke's approved type test C). No song (silent: the sound is picked at posting), no mood, no
-     film: `noSong` skips Make's mood and song, `lang` fixes the language. Nothing posts on its own: every post comes to
-     Review. */
   { key: "anime", label: "Anime Edits", short: "Anime Edits", genres: ["anime"], moods: ["sensual", "sexy", "heartbreak"],
     styles: ["anime-flow"], options: ["treatment"], needsWorker: "anime", hint: "Music or timed lyrics" },
-  { key: "girlpower", label: "Female power (Brazil) · one line", short: "Female power (Brazil)", genres: ["girlpowerbr"], moods: [],
-    styles: ["gp-line"], options: [], seconds: 6, noSong: true, lang: "pt", needsWorker: "girlpower", hint: "one fresh Portuguese line over the locked clip of her, silent, 9:16" },
   /* 11 Dec 2026 (Luke: "for the herself journal accounts they will use the female power english now … the same options to
      choose the photos or videos or have it random … lower or raise the captions on the photo … options to change fonts"):
      Herself Journal. One Female power (English) caption over one of her own photos or videos. The song and mood rule are
@@ -176,9 +168,13 @@ export const GROUPS = [
   { key: "movie", label: "Movie edits", hint: "Portrait · 9:16" },
   { key: "anime", label: "Anime Edits", hint: "Music or timed lyrics" },
   { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
-  { key: "lines", label: "Female power (Brazil)", hint: "one Portuguese line over her clip, silent" },
 ];
-export const groupLabel = (k) => (GROUPS.find((g) => g.key === k) || { label: "" }).label;
+/* 19 Dec 2026 (Luke: "fully remove the brazilian female power from the hq farm the accounts section and from the
+   creator section remove it all"): Female power (Brazil) (group "lines", edit style girlpower, renderer style gp-line,
+   genre girlpowerbr) is gone. Nothing offers it and no new job, upload, niche or caption request takes it. An edit made
+   before that day still files under "lines" and still reads its old name, so it is never mistaken for another group. */
+export const RETIRED_GROUPS = { lines: "Female power (Brazil)" };
+export const groupLabel = (k) => (GROUPS.find((g) => g.key === k) || { label: RETIRED_GROUPS[k] || "" }).label;
 /* the group of a renderer style ("" when it can't be told: an old vibe-* edit) */
 export function groupOfStyle(style) {
   const s = String(style || "");
@@ -303,54 +299,6 @@ const GP_JPEG_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
    edit made before this) shows the video when it loads, as before. */
 export const POSTER_MAX = 12000;
 export function cleanPoster(v) { return typeof v === "string" && v.length <= POSTER_MAX && GP_JPEG_RE.test(v) ? v : ""; }
-export function cleanGpPhotos(list) {
-  if (!Array.isArray(list)) return [];
-  const out = [];
-  for (const p of list) {
-    if (!p || typeof p !== "object" || typeof p.id !== "string" || !GP_PHOTO_RE.test(p.id) || out.some((x) => x.id === p.id)) continue;
-    const thumb = typeof p.thumb === "string" && p.thumb.length <= GP_THUMB_MAX && GP_JPEG_RE.test(p.thumb) ? p.thumb : "";
-    const x = { id: p.id, label: cleanLine(p.label, 40) || (p.id === "base" ? "Original" : p.id), thumb };
-    if (typeof p.sig === "string" && GP_SIG_RE.test(p.sig)) x.sig = p.sig; /* 8 Dec 2026: its preview's hash */
-    out.push(x);
-    if (out.length >= GP_PHOTOS_MAX) break;
-  }
-  return out;
-}
-/* "Photo 1", "Photo 3" -> "Photos 1, 3"; with the original first: "Original, Photos 1, 3" */
-export function gpSetLabel(photos) {
-  const nums = [], other = [];
-  for (const p of photos) {
-    if (p.id === "base") continue;
-    const m = /^Photo (.+)$/.exec(p.label || "");
-    if (m) nums.push(m[1]); else other.push(p.label || p.id);
-  }
-  const parts = [];
-  if (photos.some((p) => p.id === "base")) parts.push((photos.find((p) => p.id === "base") || {}).label || "Original");
-  if (nums.length) parts.push((nums.length === 1 ? "Photo " : "Photos ") + nums.join(", "));
-  return [...parts, ...other].join(", ").slice(0, 80);
-}
-/* the job's photo, checked against what the Mac listed -> { photo, photoLabel } or {} (none asked) */
-function gpPhotoOf(b, opts) {
-  if (!has(b.photo)) return {};
-  const listed = Array.isArray(opts.gpPhotos) ? opts.gpPhotos : [];
-  if (b.photo === GP_PHOTO_MIX) return { photo: GP_PHOTO_MIX, photoLabel: "Mix" };
-  if (b.photo === "base") return { photo: "base", photoLabel: (listed.find((p) => p.id === "base") || { label: "Original" }).label };
-  if (Array.isArray(b.photo)) {
-    /* 8 Dec 2026: Rotate between (2-12 of the listed photos, in the Mac's order; every one = Mix) */
-    if (b.photo.length > GP_PHOTOS_MAX) fail("Pick at most " + GP_PHOTOS_MAX + " photos to rotate between.");
-    const want = [...new Set(b.photo)];
-    if (want.some((id) => typeof id !== "string" || !GP_PHOTO_RE.test(id) || !listed.some((x) => x.id === id))) fail("One of those photos isn't on the Mac mini any more. Tick the photos again.");
-    const picked = listed.filter((x) => want.includes(x.id));
-    if (picked.length < 2) fail("Tick two or more photos to rotate between, or pick one photo.");
-    if (picked.length === listed.length) return { photo: GP_PHOTO_MIX, photoLabel: "Mix" };
-    /* the Mac mini from before 8 Dec 2026 reads a list as the original: only one that sends sigs knows lists */
-    if (!picked.every((x) => x.sig)) fail("The Mac mini needs its update before it can rotate between some photos. Tick them all, or pick one photo.");
-    return { photo: picked.map((x) => x.id), photoLabel: gpSetLabel(picked) };
-  }
-  const p = typeof b.photo === "string" && GP_PHOTO_RE.test(b.photo) ? listed.find((x) => x.id === b.photo) : null;
-  if (!p) fail("That photo isn't on the Mac mini any more. Pick another photo (or Original).");
-  return { photo: p.id, photoLabel: p.label };
-}
 /* ---------- Herself Journal (11 Dec 2026) ----------
    Luke: "also added the same options to choose the photos or videos or have it random … i want the option to lower or
    raise the captions on the photo, that its not auto … options to change fonts are there or we have the option to go
@@ -374,7 +322,7 @@ export const HJ_PICKS = [{ key: "random", label: "Random" }, { key: "one", label
 export const HJ_FONTS = [
   { key: "suggest", label: "Suggested", hint: "Codex picks from the photo and the Herself Journal posts" },
   { key: "fp", label: "Female power", hint: "today's Female power (English) look: SF Pro, white, soft shadow" },
-  { key: "edits", label: "Instagram Edits serif", hint: "the condensed serif of Female power (Brazil)" },
+  { key: "edits", label: "Instagram Edits serif", hint: "a condensed serif" },
   { key: "classic", label: "TikTok Classic", hint: "TikTok's own caption font" },
   { key: "outline", label: "Bold outline", hint: "bold white letters, dark outline" },
   { key: "boldserif", label: "Heavy serif", hint: "a heavy serif, cream with a dark outline" },
@@ -516,7 +464,7 @@ function checkMaker(b, opts) {
   if (b.model !== "codex") return;
   if (opts.codex !== true) fail("Codex is offline. Wait for the Mac or choose another maker.");
   if (opts.forDirect && (b.editStyle==="dialogue" || b.look===MIX)) return;
-  if (!["anime","flow","lyric","journal","badgirl","girlpower"].includes(b.editStyle) || b.look === MIX)
+  if (!["anime","flow","lyric","journal","badgirl"].includes(b.editStyle) || b.look === MIX)
     fail("Codex needs Flow, Song only, Anime Edits or a Female power style. Choose a single supported look.");
 }
 export function validateJob(body, songs, opts = {}) {
@@ -527,7 +475,7 @@ export function validateJob(body, songs, opts = {}) {
   if (b.editStyle !== "journal") { const f = HJ_FIELDS.find((k) => has(b[k])); if (f) fail((f === "captionY" ? "Caption position" : f === "media" ? "Photos or videos" : f === "font" ? "Font" : "Colour") + " is for Female power (English) on her photos and videos only."); }
   const ns = noSongStyle(b.editStyle);
   if (ns) return { job: noSongJob(b, ns, opts) };
-  if (has(b.photo)) fail("A photo is for Female power (Brazil) only."); /* 7 Dec 2026 */
+  if (has(b.photo)) fail("This edit doesn't take a photo.");
   const song = String(b.song || "").trim();
   if (!song) fail("Pick a song.");
   if (!songs.includes(song)) fail("That song has no timings yet, so it can't be made (it needs 0 Songs/" + song.slice(0, 40) + "/timings.json).");
@@ -696,7 +644,7 @@ function newJob(b, song, allowed, opts) {
   if (vibe) job.vibe = vibe.key;
   /* 7 Dec 2026: Bad girl's captions (Luke's lines, slot i = edit i); any other style refuses them */
   const caps = cleanCaptions(b.captions, n, es.key === "journal" ? JOURNAL_MAX : CAPTION_MAX);
-  if (caps && es.key !== "badgirl" && es.key !== "journal") fail("Captions are for Female power (English) and Female power (Brazil) only.");
+  if (caps && es.key !== "badgirl" && es.key !== "journal") fail("Captions are for Female power (English) only.");
   if (caps) job.captions = caps;
   /* 11 Dec 2026: Herself Journal's photo or video, caption height, font and colour */
   if (es.key === "journal") Object.assign(job, hjFieldsOf(b, opts));
@@ -720,8 +668,7 @@ function noSongJob(b, es, opts) {
   const job = { song: "", styles: [es.styles[0]], n, lang: es.lang, seconds: es.seconds, tone: "", footage: "all", model, mood: "", genre, editStyle: es.key };
   const caps = cleanCaptions(b.captions, n); /* 7 Dec 2026: Luke's lines, slot i = edit i */
   if (caps) job.captions = caps;
-  if (es.key === "girlpower") Object.assign(job, gpPhotoOf(b, opts)); /* 7 Dec 2026: which base video (photo) */
-  else if (has(b.photo)) fail("A photo is for Female power (Brazil) only.");
+  if (has(b.photo)) fail("This edit doesn't take a photo.");
   return job;
 }
 
@@ -815,7 +762,6 @@ export function jobLine(j) {
   /* 3 Dec 2026: a job from the new Make: "Sensual · Romance · Song only · Lyrics · Couple only · Opus 5" */
   const es = EDIT_STYLES.find((x) => x.key === j.editStyle);
   if (es) {
-    /* 6 Dec 2026: a style with no song (Girl Power (BR)): "Girl Power (BR) · Português · Opus 5" */
     /* 7 Dec 2026 (Make rework): a job from a vibe says the vibe and its looks ("Drama · Subtitle card, Full screen") */
     const vb = vibeOf(j.vibe);
     const looks = movieReference(j.direction?.reference?.source)?.label || (j.styles || []).map((st) => (lookOfStyle(st, j.frame) || { label: styleLabel(st) }).label).join(", ");
@@ -833,6 +779,8 @@ export function jobLine(j) {
     if (j.for === "mac" && modelLabel(j.model)) bits.push(modelLabel(j.model));
     return bits.filter((b, i) => b && bits.indexOf(b) === i).join(" · "); /* 7 Dec 2026: the genre and the style are both "Female power (English)": said once */
   }
+  /* 19 Dec 2026: a job of a removed group (Female power (Brazil)) still says its old name */
+  if (RETIRED_GROUPS[groupOfJob(j)]) return [RETIRED_GROUPS[groupOfJob(j)], j.photo ? gpPhotoWords(j.photo, j.photoLabel) : "", j.for === "mac" ? modelLabel(j.model) : ""].filter(Boolean).join(" · ");
   const bits = [typeLabel(j.type), (j.styles || []).map(styleLabel).join(", ")];
   const tone = TONES.find((t) => t.key && t.key === j.tone);
   if (tone) bits.push(tone.label);
@@ -1140,7 +1088,6 @@ function cleanBeat(b, worker, now) {
     /* 3 Dec 2026 (Make overhaul): the edit styles it can make, and films per genre (all, and not used yet tonight) */
     styles: Array.isArray(b.styles) ? [...new Set(b.styles.filter((x) => typeof x === "string" && /^[a-z]{1,20}$/.test(x)))].slice(0, 16) : [],
     library: cleanLibrary(b.library),
-    gpPhotos: cleanGpPhotos(b.gpPhotos), /* 7 Dec 2026: Girl Power's photos, for Make's picker */
     hjMedia: cleanHjMedia(b.hjMedia), /* 11 Dec 2026: Herself Journal's photos and videos, for Make's picker */
   };
 }
@@ -1290,7 +1237,7 @@ export async function poll(store, body, now, { mode = "cloud" } = {}) {
    (worker/gp-previews.json {id: sig}) gets big = that sig (the page's cue to read GET gp-previews). One small read,
    only when the Mac sends sigs; a read that fails says "none" (the Mac sends them again). -> {id: sig} for the answer. */
 /* 11 Dec 2026: Herself Journal's media (hjMedia) share the same previews, index and endpoint */
-const previewList = (beat) => [...(beat && Array.isArray(beat.gpPhotos) ? beat.gpPhotos : []), ...(beat && Array.isArray(beat.hjMedia) ? beat.hjMedia : [])];
+const previewList = (beat) => (beat && Array.isArray(beat.hjMedia) ? beat.hjMedia : []); /* 19 Dec 2026: her photos & videos only (Female power (Brazil) is gone) */
 const previewId = (id) => typeof id === "string" && (GP_PHOTO_RE.test(id) || HJ_ID_RE.test(id));
 /* 11 Dec 2026: a Herself Journal row sent without its thumb keeps the one HQ had for it, while it is the same file (same
    sig, or neither has one) */
@@ -1465,7 +1412,6 @@ export function workerView(beat, wake, now) {
     loginWarn: Number.isInteger(beat.claudeLoginDays) && beat.claudeLoginDays <= 7,
     wake: wake && Number.isFinite(wake.at) ? { at: wake.at, ok: !!wake.ok, status: Number(wake.status) || 0 } : null,
     styles: Array.isArray(beat.styles) ? beat.styles : [], library: beat.library && typeof beat.library === "object" ? beat.library : {},
-    gpPhotos: Array.isArray(beat.gpPhotos) ? beat.gpPhotos : [], /* 7 Dec 2026: Girl Power's photos (offline too: the last list) */
     hjMedia: Array.isArray(beat.hjMedia) ? beat.hjMedia : [], /* 11 Dec 2026: Herself Journal's photos and videos (offline too) */
   };
 }
@@ -1587,14 +1533,13 @@ export function groupReview(files) {
 
 /* 7 Dec 2026 (Luke: "in the review category lets set it up that we can review by genre"): the genre a review card is
    filed under. The recipe's genre (the Mac mini stamps the job's genre on it), else what its renderer style can only be
-   (Female power (English) is Female power, Female power (Brazil)'s line is Female power (Brazil)), else "other" (an edit from before genres, or a
-   film edit whose recipe doesn't say). Review's chips use it (js/hq-edits.js reviewByGenre). */
+   (Female power (English) is Female power), else "other" (an edit from before genres, a film edit whose recipe doesn't
+   say, or an old Female power (Brazil) line: that genre is gone since 19 Dec 2026). Review's chips use it (js/hq-edits.js reviewByGenre). */
 export function reviewGenre(recipe) {
   const r = recipe || {};
   if (typeof r.genre === "string" && GENRES.some((g) => g.key === r.genre)) return r.genre;
   if (r.style === "stock-badgirl" || r.style === HJ) return "femalepower"; /* 11 Dec 2026: Herself Journal is Female power (English) */
   if (r.style === "anime-flow") return "anime";
-  if (r.style === GP) return "girlpowerbr";
   return "other";
 }
 

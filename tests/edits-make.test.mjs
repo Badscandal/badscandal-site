@@ -79,8 +79,8 @@ const no = (b, re, o) => assert.throws(() => E.validateJob(b, SONGS, o), (e) => 
 
 /* ---------- the lists ---------- */
 test("genres are Romance, Drama and Female power (no TV, no Comedy); edit styles Dialogue scene, Song only, Female power (English); captions Lyrics / One line / None", () => {
-  assert.deepEqual(E.GENRES.map((g) => [g.key, g.label]), [["romance", "Romance"], ["drama", "Drama"], ["anime", "Anime Edits"], ["femalepower", "Female power (English)"], ["girlpowerbr", "Female power (Brazil)"]]);
-  assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"], ["badgirl", "Female power (English) · one caption", "Female power (English)"], ["flow", "Flow edit · slow motion", "Flow edit"], ["anime", "Anime Edits", "Anime Edits"], ["girlpower", "Female power (Brazil) · one line", "Female power (Brazil)"], ["journal", "Female power (English) · her photos & videos", "Her photos & videos"]]); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
+  assert.deepEqual(E.GENRES.map((g) => [g.key, g.label]), [["romance", "Romance"], ["drama", "Drama"], ["anime", "Anime Edits"], ["femalepower", "Female power (English)"]]); /* 19 Dec 2026: Female power (Brazil) is gone */
+  assert.deepEqual(E.EDIT_STYLES.map((s) => [s.key, s.label, s.short]), [["dialogue", "Dialogue scene", "Dialogue scene"], ["lyric", "Song only · lyric captions", "Song only"], ["badgirl", "Female power (English) · one caption", "Female power (English)"], ["flow", "Flow edit · slow motion", "Flow edit"], ["anime", "Anime Edits", "Anime Edits"], ["journal", "Female power (English) · her photos & videos", "Her photos & videos"]]); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
   const [dia, lyr] = E.EDIT_STYLES;
   assert.deepEqual(dia.genres, ["romance", "drama"]); assert.deepEqual(lyr.genres, ["romance", "drama"]);
   assert.deepEqual(dia.styles, ["movie-dialogue", "movie-glow", "movie-retro"]); /* 7 Dec 2026: intended, + Retro film */ assert.deepEqual(lyr.styles, ["movie-lyric"]);
@@ -116,9 +116,11 @@ test("Love You + Heartbreak is refused with a plain sentence built from the tabl
   assert.equal(v({ ...NEW, song: "touchme", mood: "heartbreak" }).mood, "heartbreak");
   no({ ...NEW, mood: "happy" }, /^Mood: Sensual, Sexy or Heartbreak\.$/);
   no({ ...NEW, mood: undefined }, /^Mood: Sensual, Sexy or Heartbreak\.$/, "the new page always says a mood");
-  no({ ...NEW, genre: "comedy" }, /^Genre: Romance, Drama, Anime Edits, Female power \(English\) or Female power \(Brazil\)\.$/);
-  no({ ...NEW, genre: "tv" }, /^Genre: Romance, Drama, Anime Edits, Female power \(English\) or Female power \(Brazil\)\.$/);
-  no({ ...NEW, editStyle: "club" }, /^Edit style: Dialogue scene, Song only, Female power \(English\), Flow edit, Anime Edits, Female power \(Brazil\) or Her photos & videos\.$/); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
+  no({ ...NEW, genre: "comedy" }, /^Genre: Romance, Drama, Anime Edits or Female power \(English\)\.$/);
+  no({ ...NEW, genre: "tv" }, /^Genre: Romance, Drama, Anime Edits or Female power \(English\)\.$/);
+  no({ ...NEW, editStyle: "club" }, /^Edit style: Dialogue scene, Song only, Female power \(English\), Flow edit, Anime Edits or Her photos & videos\.$/);
+  no({ ...NEW, editStyle: "girlpower" }, /^Edit style: Dialogue scene, Song only, Female power \(English\), Flow edit, Anime Edits or Her photos & videos\.$/); /* 19 Dec 2026: gone */
+  no({ ...NEW, genre: "girlpowerbr" }, /^Genre: Romance, Drama, Anime Edits or Female power \(English\)\.$/); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
   no({ ...NEW, styles: ["vibe-wall"] }, /isn't part of Dialogue scene/);
   no({ ...NEW, styles: ["movie-lyric"] }, /isn't part of Dialogue scene/);
 });
@@ -153,7 +155,7 @@ test("a style that doesn't apply to the genre is refused (a test-only third genr
   try {
     no({ ...NEW, genre: "thriller" }, /^Dialogue scene doesn't apply to Thriller\.$/);
   } finally { E.GENRES.pop(); }
-  assert.equal(E.GENRES.length, 5);
+  assert.equal(E.GENRES.length, 4);
 });
 
 /* ---------- the old body (a page still cached) ---------- */
@@ -242,8 +244,8 @@ test("overview: moods, songMoods, genres, editStyles, captions for the page (als
   assert.equal(r.s, 200, r.text);
   assert.deepEqual(r.j.moods.map((m) => m.key), ["sensual", "sexy", "heartbreak"]);
   assert.deepEqual(r.j.songMoods, M.SONG_MOODS);
-  assert.deepEqual(r.j.genres.map((g) => g.key), ["romance", "drama", "anime", "femalepower", "girlpowerbr"]);
-  assert.deepEqual(r.j.editStyles.map((s) => s.key), ["dialogue", "lyric", "badgirl", "flow", "anime", "girlpower", "journal"]); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
+  assert.deepEqual(r.j.genres.map((g) => g.key), ["romance", "drama", "anime", "femalepower"]);
+  assert.deepEqual(r.j.editStyles.map((s) => s.key), ["dialogue", "lyric", "badgirl", "flow", "anime", "journal"]); /* 11 Dec 2026: + Her photos & videos (edit style journal, part of Female power (English)) */
   assert.deepEqual(r.j.captions.map((c) => c.key), ["lyrics", "line", "none", "mix"]);
   assert.deepEqual(r.j.songs.map((s) => s.slug).sort(), ["loveyou", "medaseubody", "touchme"]);
   const s = await call("/api/edits/overview?sample=1", { store });
@@ -366,8 +368,9 @@ test("page: Make asks what you're making first (three cards), then Vibe, Look, S
   /* 7 Dec 2026 (Make chooser): intended change, the chooser has no Make bar (a card opens its group's screen) */
   assert.doesNotMatch(first, /class="edbar"|class="sendbtn"/);
   assert.match(first, /data-mkgo="movie"/);
-  for (const g of ["Movie edits", "Female power \\(English\\)", "Female power \\(Brazil\\)"]) assert.match(first, new RegExp("<b>" + g + "</b>"));
-  /* the Mac here can't make Bad girl or Girl Power (BR): grey with the reason on the card, never a banner */
+  for (const g of ["Movie edits", "Anime Edits", "Female power \\(English\\)"]) assert.match(first, new RegExp("<b>" + g + "</b>"));
+  assert.doesNotMatch(first, /Brazil|group:lines|data-mkgo="lines"/, "19 Dec 2026: Female power (Brazil) is gone from Make");
+  /* the Mac here can't make Bad girl: grey with the reason on the card, never a banner */
   assert.match(first, /data-mkwhy="group:stock"><b>Female power \(English\)<\/b><small class="edwhy">The Mac mini can&#39;t make it yet</);
   assert.doesNotMatch(first, /class="ednote edwarn"/, "no warning line when nothing blocks Make");
   const html = P.makeHtml(OV(), { group: "movie" });
@@ -596,10 +599,10 @@ test("Flow edit: a 37 s 16:9 film job (no options, no couple), Romance or Drama,
    its name, only its own options, Make N at the bottom. After Make: a confirmation with Jobs, more of the same, back. */
 test("page: Make chooser -> a group's own screen (Back, only its options, Make N) -> the confirmation", () => {
   const { E: P } = page();
-  const ov = OV(); ov.worker.styles = ["dialogue", "badgirl", "girlpower"];
+  const ov = OV(); ov.worker.styles = ["dialogue", "badgirl"];
   const ch = P.makeHtml(ov, {});
   assert.match(ch, /class="wscard edmake mk-chooser"/);
-  assert.deepEqual([...ch.matchAll(/data-mkgo="([a-z]+)"/g)].map((m) => m[1]), ["movie", "stock", "lines"]);
+  assert.deepEqual([...ch.matchAll(/data-mkgo="([a-z]+)"/g)].map((m) => m[1]), ["movie", "stock"]);
   assert.doesNotMatch(ch, /data-mkback|name="vibe"|name="look"|data-mksec="n"|data-mksec="captions"|name="model"/, "nothing to set on the chooser");
   /* Movie edits: its own options only */
   const mv = P.makeHtml(ov, { group: "movie", vibe: "heartbreak", look: "dialogue" });
@@ -642,12 +645,11 @@ test("page: Make chooser wiring (back gesture via history, one Jobs panel availa
 
 test("Codex handles every look and stale settings cannot select an old maker",()=>{
   const {E:P}=page(), ov=OV();
-  Object.assign(ov.worker,{...editor,online:true,codex:true,styles:["dialogue","flow","flowtall","lyric","badgirl","girlpower","journal"]});
+  Object.assign(ov.worker,{...editor,online:true,codex:true,styles:["dialogue","flow","flowtall","lyric","badgirl","journal"]});
   for (const mk of [
     {group:"movie",vibe:"heartbreak",look:"flowtall",song:"touchme"},
     {group:"movie",vibe:"heartbreak",look:"lyric",song:"touchme"},
-    {group:"stock",fpSrc:"stock"},
-    {group:"lines"}
+    {group:"stock",fpSrc:"stock"}
   ]) {
     assert.equal(P.makeModel(ov,mk).model,"codex");
     const selected={...mk,model:"codex"};
@@ -794,7 +796,7 @@ test("Reference-based Anime Edits are selectable only on a capable Mac and survi
 
 test("Sparks stays separate, waits for a verified renderer and survives a full Mac heartbeat",async()=>{
  const {E:P}=page(),ov=OV(),old={ae:true,codex:true,styles:["anime","animelearned"],library:{anime:{films:1,freeTonight:1}}};
- const current={...old,styles:["dialogue","lyric","flow","girlpower","badgirl","retro","flowtall","journal","anime","animelearned","animesparks"]};
+ const current={...old,styles:["dialogue","lyric","flow","badgirl","retro","flowtall","journal","anime","animelearned","animesparks"]};
  for(const [song,seconds,preview] of [["touchme",38,"37.7"],["loveyou",39,"38.7"]]){
   const selection={group:"anime",model:"codex",n:1,song,treatment:"sparks"};
   Object.assign(ov.worker,old);

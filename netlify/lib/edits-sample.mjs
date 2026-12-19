@@ -19,19 +19,19 @@ const RECIPES = [
   { style: "movie-card", genre: "drama", variant: "caps", grade: "golden", hook: { id: "before-after", text: "Me before / Me after" }, clips: ["m101", "m055", "m009"] },
   { style: "vibe-mixed", variant: "plain", grade: "red", hook: { id: "send-this", text: "send this to them" }, clips: ["s040", "s013"] },
   /* 7 Dec 2026 (Review by genre): Review shows its genre chips in the sample too. Two Female power (one stamped by the
-     worker, one told by its style alone), one Female power (Brazil) with no genre on its recipe (filed by its style); the
+     worker, one told by its style alone), one Anime Edits with no genre on its recipe (filed by its style); the
      vibe-* edits from before genres are "Other". The lines are made up. */
   { style: "stock-badgirl", genre: "femalepower", seconds: 10, hook: { id: "badgirl", text: "made-up bad girl line" } },
   { style: "stock-badgirl", seconds: 10, hook: { id: "badgirl", text: "another made-up line" } },
-  { style: "gp-line", seconds: 6, lang: "pt", post: "made-up caption", photo: "photo-2", photo_label: "Photo 2" }, /* 7 Dec 2026: + its photo */
+  { style: "anime-flow", seconds: 20 }, /* 19 Dec 2026: was the Female power (Brazil) line (that type is gone) */
   /* 11 Dec 2026: a Herself Journal edit (made-up line, a sample picture's label, the Typewriter font) */
   { style: "hj-photo", song: "loveyou", genre: "femalepower", seconds: 8, hook: { text: "made-up journal line" }, media: { id: "hj-sample-2", kind: "photo", label: "Sunset walk" }, font: "typewriter", color: "auto", captionY: 12 },
 ];
 
 export function sampleReview(now = Date.now()) {
   return RECIPES.map((r, i) => {
-    const recipe = { seconds: 15, lang: "en", ...r, id: "s" + (900 + i), song: r.style === "gp-line" ? "" : r.song ? r.song : i % 3 === 2 ? "medaseubody" : "touchme" };
-    const id = (recipe.song || "gp") + "__" + recipe.style + "__" + recipe.id;
+    const recipe = { seconds: 15, lang: "en", ...r, id: "s" + (900 + i), song: r.song ? r.song : i % 3 === 2 ? "medaseubody" : "touchme" };
+    const id = recipe.song + "__" + recipe.style + "__" + recipe.id;
     /* 5 Dec 2026 (style banks): each card names its style: Movie edits 1, Movie edits 2, Unsorted in turn */
     const p = [SAMPLE_PRESETS[0], SAMPLE_PRESETS[1], null][i % 3];
     return { id, createdTime: new Date(now - i * 7 * 60000).toISOString(), file: { id: "sample-file-" + i, size: 9000000 }, preview: null, recipe, line: recipeLine(recipe), genre: reviewGenre(recipe),
@@ -43,11 +43,10 @@ export function sampleReview(now = Date.now()) {
 
 /* 2 Dec 2026: the Mac mini makes the edits (made-up heartbeat: online, on a job, Claude's login fine). */
 const sampleBeat = (now) => ({ name: "mac-mini", at: now - 12000, job: "jsample3", done: 3, total: 10, note: "", ae: true, stream: true, lanes: 2, claudeLoginDays: 29, claudeLoginExpires: "2026-12-31",
-  codex: true, styles: ["dialogue", "lyric", "retro", "badgirl", "girlpower", "journal", "anime", "animelearned", "flow", "flowtall"], library: { anime: { films: 2, freeTonight: 2 }, romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } },
-  gpPhotos: SAMPLE_GP_PHOTOS, hjMedia: SAMPLE_HJ_MEDIA });
-/* 7 Dec 2026: Girl Power's photos in the sample: placeholder tiles drawn here (never the real photos). 8 Dec 2026: grey
-   skies with a dark shape each (a hill, rooftops, a sea wall, palms, a low sun) so the big preview reads like a photo;
-   drawn as SVG, so they stay sharp at any size. sig: made-up preview hashes (the Mac sends real ones). */
+  codex: true, styles: ["dialogue", "lyric", "retro", "badgirl", "journal", "anime", "animelearned", "flow", "flowtall"], library: { anime: { films: 2, freeTonight: 2 }, romance: { films: 14, freeTonight: 9 }, drama: { films: 6, freeTonight: 3 } },
+  hjMedia: SAMPLE_HJ_MEDIA });
+/* The sample's placeholder tiles, drawn here (never real photos): skies with a dark shape each (a hill, rooftops, a sea
+   wall, palms, a low sun) so the big preview reads like a photo; drawn as SVG, so they stay sharp at any size. */
 const scene = (sky, shape) => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 160" width="90" height="160" preserveAspectRatio="xMidYMid slice">' +
   '<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + sky[0] + '"/><stop offset="1" stop-color="' + sky[1] + '"/></linearGradient></defs>' +
   '<rect width="90" height="160" fill="url(#s)"/><g fill="#fff" opacity=".12"><ellipse cx="30" cy="40" rx="26" ry="5"/><ellipse cx="62" cy="58" rx="22" ry="4"/></g><g fill="#1d1d1d">' + shape + "</g></svg>");
@@ -58,8 +57,6 @@ const SHAPES = {
   "photo-3": "<path d='M18 160 Q22 120 20 84 h2 Q26 120 23 160Z M48 160 Q52 124 50 92 h2 Q56 124 53 160Z M74 160 Q78 128 76 100 h2 Q82 128 79 160Z'/><g><ellipse cx='21' cy='84' rx='15' ry='3'/><ellipse cx='21' cy='84' rx='3' ry='12'/><ellipse cx='51' cy='92' rx='14' ry='3'/><ellipse cx='51' cy='92' rx='3' ry='11'/><ellipse cx='77' cy='100' rx='13' ry='3'/><ellipse cx='77' cy='100' rx='3' ry='10'/></g>",
   "photo-4": "<circle cx='62' cy='100' r='12' fill='#ececec'/><rect y='110' width='90' height='50' fill='#262626'/>",
 };
-const SAMPLE_GP_PHOTOS = [["base", "Original", ["#c9c9c9", "#8e8e8e"]], ["photo-1", "Photo 1", ["#b4b4b4", "#7c7c7c"]], ["photo-2", "Photo 2", ["#d6d6d6", "#a1a1a1"]], ["photo-3", "Photo 3", ["#a9a9a9", "#6f6f6f"]], ["photo-4", "Photo 4", ["#bdbdbd", "#858585"]]]
-  .map(([id, label, sky], i) => ({ id, label, thumb: scene(sky, SHAPES[id]), sig: "5a3b1e0" + i }));
 /* 11 Dec 2026: Herself Journal's photos and videos in the sample: the same drawn placeholder tiles (never her real
    photos), warmer skies, three photos and two videos; made-up labels. No sig: the sample has no big previews. */
 const SAMPLE_HJ_MEDIA = [["hj-sample-1", "Morning coffee", "photo", ["#e3d3c1", "#a88f78"], "photo-4"], ["hj-sample-2", "Sunset walk", "photo", ["#f0c9a0", "#b5785a"], "base"],
@@ -143,14 +140,14 @@ const SAMPLE_PAGES = [
   /* 8 Dec 2026 (three accounts per niche): these two are complete niches, so the sample shows complete niches and one
      missing its YouTube channel (pgsample02) */
   { id: "pgsample04", family: "stock", name: "Sample Bad Girl Page", tiktok: "example_page_three", instagram: "example_page_three", youtube: "example_page_three", runBy: "Lilian", retired: false },
-  { id: "pgsample05", family: "lines", name: "Sample BR Page", tiktok: "example_page_four", instagram: "example_page_four", youtube: "example_page_four", runBy: "Luke", retired: false },
+  { id: "pgsample05", family: "anime", name: "Sample Anime Page", tiktok: "example_page_four", instagram: "example_page_four", youtube: "example_page_four", runBy: "Luke", retired: false },
 ];
 const stamp = (o) => ({ ...o, createdAt: "2026-12-01T12:00:00.000Z", updatedAt: "2026-12-01T12:00:00.000Z" });
 export const samplePresets = () => SAMPLE_PRESETS.map(stamp);
 export const samplePages = () => SAMPLE_PAGES.map(stamp);
 const FILMS = [["the-notebook-2004-1", "heartbreak", "Touch Me", "touchme"], ["one-tree-hill-s08e04-we-all-fall-down", "sensual", "Me Dá Seu Body", "medaseubody"]];
 /* the post records the sample's banks are counted from. 7 Dec 2026 (Make rework): filed by their style alone: 10 Movie
-   edits (one from before styles, no preset, filed all the same), 2 Female power (English) (low: under 5), 1 Female power (Brazil) */
+   edits (one from before styles, no preset, filed all the same), 2 Female power (English) (low: under 5), 1 Anime Edits */
 function sampleRecords(now) {
   const out = [];
   const add = (id, mins, f, presetId, style = "movie-dialogue") => out.push({ name: id, state: "ready", fileName: neutralName(now - mins * 60000), size: 26000000 + mins * 1000, chunks: 9, sha256: "0".repeat(64),
@@ -162,7 +159,7 @@ function sampleRecords(now) {
   add("touchme__movie-dialogue__s930", 400, FILMS[0], null);
   add("loveyou__stock-badgirl__s960", 55, ["", "sexy", "Love you", "loveyou"], null, "stock-badgirl");
   add("loveyou__stock-badgirl__s961", 95, ["", "sexy", "Love you", "loveyou"], null, "stock-badgirl");
-  add("gp__gp-line__s970", 35, ["", "", "", ""], null, "gp-line");
+  add("touchme__anime-flow__s970", 35, ["", "", "Touch Me", "touchme"], null, "anime-flow");
   return out;
 }
 export function sampleBanks() {
@@ -182,7 +179,7 @@ export function samplePosts(now = Date.now()) {
   const titles = { touchme: "Touch Me", medaseubody: "Me Dá Seu Body" };
   const view = (r) => {
     const p = B.presetFor(r, presets), g = B.groupOf(r, presets);
-    return { id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: titles[r.song] || (r.style === "gp-line" ? "Female power (Brazil) line" : r.song), line: r.line, film: r.film, tone: r.tone,
+    return { id: r.name, fileName: r.fileName, size: r.size, chunks: r.chunks, chunk: CHUNK_BYTES, sha256: r.sha256, song: r.song, title: titles[r.song] || r.song, line: r.line, film: r.film, tone: r.tone,
       readyAt: r.readyAt, preview: false, presetId: p ? p.id : null, presetName: groupLabel(g) || "Not sorted", family: g, group: g, groupLabel: groupLabel(g), ...(B.isHers(r) ? { hers: true } : {}) };
   };
   const counts = B.readyCounts(recs, presets), groups = B.groupsFrom(null, presets);

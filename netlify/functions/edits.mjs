@@ -116,14 +116,14 @@
      Luke:        GET machine -> {events (newest first, <= 100), last {at, services, disk, lastBoot}, online (heard
                   from in the last 20 minutes)}
    Make rework (7 Dec 2026; the Make rework contract). Groups instead of saved styles: every edit is filed under Movie
-   edits, Female power (English) or Female power (Brazil) by its renderer style (netlify/lib/edits.mjs GROUPS; banks.mjs groupOf):
+   edits, Anime Edits or Female power (English) by its renderer style (netlify/lib/edits.mjs GROUPS; banks.mjs groupOf):
      POST jobs no longer needs a preset: the new Make sends {vibe, look|editStyle+styles, song, couple, n, lang, model}
           for Movie edits ({look: "mix"} = one job per edit style, the edits shared out: the answer's `jobs` lists them
-          all, `job` is the first), {editStyle: "badgirl", song, mood, genre, n, model, captions} and {editStyle:
-          "girlpower", n, model, captions}. An old page's {preset, ...} still works. Every job is stamped with its group.
+          all, `job` is the first), {editStyle: "badgirl", song, mood, genre, n, model, captions}.
+          An old page's {preset, ...} still works. Every job is stamped with its group.
      GET  overview + groups [{key, label, hint, threshold, ready, low}], vibes, looks · GET posts: banks = the groups
      POST groups {group, threshold} (admin): a group's low-stock line (set in Post) · POST posts/sort {name, group}
-   Caption ideas (netlify/lib/ideas.mjs; Female power (English) = family badgirl, Female power (Brazil) = girlpower):
+   Caption ideas (netlify/lib/ideas.mjs; Female power (English) = family badgirl):
      Luke:        GET ideas?family= -> {request, dislikes} · POST ideas {family, n 1-20} -> {ok, request} (rings the
                   doorbell) · POST ideas/skip {family, line} -> {ok, dislikes}
      Worker key:  POST ideas/answer {id, lines} | {id, error} -> {ok, request} (409 code "gone": replaced or answered)
@@ -781,7 +781,6 @@ async function route(req, ctx) {
         mode,now,by:me.name,owner:prod && me.owner,preset:preset?.id,
         animeSources:beat?.library?.anime?.films || 0,
         workerStyles:Array.isArray(beat?.styles)?beat.styles:[],
-        gpPhotos:Array.isArray(beat?.gpPhotos)?beat.gpPhotos:[],
         hjMedia:Array.isArray(beat?.hjMedia)?beat.hjMedia:[]
       });
     }

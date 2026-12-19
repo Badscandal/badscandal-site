@@ -84,7 +84,7 @@ const GROUP3 = { id: "pggroup0001", family: "movie", styles: ["movie", "stock"],
 test("stylesOf: an old page reads as its family; styles win when stored; unknown keys and repeats are dropped; pageOut and pageRead say styles and youtube", () => {
   assert.deepEqual(B.stylesOf(FAN), ["movie"], "a page from before: its family");
   assert.deepEqual(B.stylesOf(GROUP3), ["movie", "stock"]);
-  assert.deepEqual(B.stylesOf({ family: "lines", styles: ["nope", "lines", "lines", "movie"] }), ["lines", "movie"]);
+  assert.deepEqual(B.stylesOf({ family: "anime", styles: ["nope", "anime", "anime", "movie"] }), ["anime", "movie"]);
   assert.deepEqual(B.stylesOf({ family: "nope" }), []);
   assert.equal(B.handlesStyle(FAN, "movie"), true);
   assert.equal(B.handlesStyle(FAN, "stock"), false);
@@ -102,14 +102,14 @@ test("savePage: a group with styles and a YouTube handle; family = its first sty
   const s = memoryDesk();
   const g = await B.savePage(s, NOW, { styles: ["stock", "movie", "stock"], name: "Sample Group", tiktok: "@example_group", youtube: "@example-group" });
   assert.deepEqual([g.family, g.styles, g.tiktok, g.instagram, g.youtube], ["stock", ["stock", "movie"], "example_group", "", "example-group"]);
-  const ed = await B.savePage(s, NOW + 1, { id: g.id, styles: ["lines"] });
-  assert.deepEqual([ed.family, ed.styles], ["lines", ["lines"]]);
+  const ed = await B.savePage(s, NOW + 1, { id: g.id, styles: ["anime"] });
+  assert.deepEqual([ed.family, ed.styles], ["anime", ["anime"]]);
   await assert.rejects(B.savePage(s, NOW + 2, { id: g.id, family: "movie" }), /stays in its family/, "an old cached page sending only family still can't move it");
   /* 11 Dec 2026 (library-pick-lock; intended change): no styles is no longer refused: it is "Not set yet" (posts nothing) */
   const none = await B.savePage(s, NOW + 2, { id: g.id, styles: [] });
-  assert.deepEqual([none.notSet, B.stylesOf(none), none.family], [true, [], "lines"]);
-  const back = await B.savePage(s, NOW + 2, { id: g.id, styles: ["lines"] });
-  assert.deepEqual([back.notSet, B.stylesOf(back)], [undefined, ["lines"]]);
+  assert.deepEqual([none.notSet, B.stylesOf(none), none.family], [true, [], "anime"]);
+  const back = await B.savePage(s, NOW + 2, { id: g.id, styles: ["anime"] });
+  assert.deepEqual([back.notSet, B.stylesOf(back)], [undefined, ["anime"]]);
   await assert.rejects(B.savePage(s, NOW + 2, { name: "Other Group", styles: ["nope"] }), /Styles: /);
   await assert.rejects(B.savePage(s, NOW + 2, { name: "Other Group", family: "movie", tiktok: "bad-hyphen" }), /TikTok handle: letters, digits, dots and underscores/);
   await assert.rejects(B.savePage(s, NOW + 2, { name: "Other Group", family: "movie", youtube: "example-group" }), /@example-group on YouTube is already Sample Group\.$/);

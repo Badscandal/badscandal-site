@@ -11,7 +11,9 @@ import {requestCut,editor,DIRECT,FEMALE,statusOf,reviewed} from "./direct-fixtur
 const now=Date.parse("2026-12-15T21:00:00Z");
 const anime={song:"loveyou",genre:"anime",editStyle:"anime",mood:"sensual",treatment:"sparks",n:1,lang:"en"};
 const movie={song:"touchme",genre:"romance",editStyle:"dialogue",mood:"heartbreak",n:1,lang:"en"};
-const opts={mode:"mac",now,owner:true,by:"Owner",animeSources:4,workerStyles:["flow","lyric","dialogue","anime","animesparks","animelearned","animekeepsake","girlpower","journal","badgirl"]};
+/* 19 Dec 2026: the Female Power job is Female power (English) now (it was the Brazil one, which is gone) */
+const female={song:"loveyou",genre:"femalepower",editStyle:"badgirl",mood:"sexy",n:1,lang:"en"};
+const opts={mode:"mac",now,owner:true,by:"Owner",animeSources:4,workerStyles:["flow","lyric","dialogue","anime","animesparks","animelearned","animekeepsake","journal","badgirl"]};
 const musical=["loveyou","touchme"];
 const assign=(store,b,o={})=>D.plan(store,b,musical,{...opts,...o});
 const claim=async(store,patch={})=>(await E.poll(store,{worker:"mac-mini",free:true,...editor,styles:opts.workerStyles,
@@ -100,9 +102,10 @@ test("only Female Power enters scripted making, old planners and cloud modes can
   }
   const b=requestCut(anime);
   await enqueue(s,await assign(s,b));
-  const fp=requestCut({editStyle:"girlpower",n:2});
+  const fp=requestCut({...female,n:2});
   const [girl]=await enqueue(s,await assign(s,fp,{now:now+5}));
   assert.equal(girl.route,FEMALE);
+  await assert.rejects(assign(s,requestCut({editStyle:"girlpower",n:2}),{now:now+6}),e=>e.status===400); /* gone */
   await assert.rejects(assign(s,{...fp,direction:{reference:"library"}}));
   const got=await claim(s,{direct:0});
   assert.equal(got.id,girl.id);
@@ -181,7 +184,7 @@ test("a queue of unavailable Movie and Anime jobs cannot hide eligible Female Po
     const [rec]=await enqueue(s,await assign(s,requestCut(i%2?anime:movie),{now:now+i}));
     queued.push(rec.id);
   }
-  const [available]=await enqueue(s,await assign(s,requestCut({n:1,editStyle:"girlpower"}),{now:now+50}));
+  const [available]=await enqueue(s,await assign(s,requestCut(female),{now:now+50}));
   const got=await claim(s,{direct:0});
   assert.equal(got.id,available.id);
   assert.deepEqual((await s.get(E.QUEUE,{type:"json"})).waiting,queued);

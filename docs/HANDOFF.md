@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · Female power (Brazil) removed
+
+Luke asked for Female power (Brazil) to be removed from Farm Accounts and from Make. The group `lines`, edit style `girlpower`, renderer style `gp-line`, genre `girlpowerbr` and the photo picker are out of `netlify/lib/edits.mjs`, `banks.mjs`, `posts.mjs`, `ideas.mjs`, `direct-edits.mjs` and `js/hq-edits.js`. `RETIRED_GROUPS` in `edits.mjs` keeps the old name for edits made earlier, which still file under `lines`. The preview endpoints (`gp-preview`, `gp-previews`) stay because her photos & videos use them. The Mac mini still sends `gpPhotos` in its poll and HQ ignores it. Tests: `tests/edits-brazil-removed.test.mjs`.
+
 ## 19 Dec 2026 · Future Anime bookings (#273)
 
 Live in #273. The owner confirmed the verified channel. Accounts shows a connection awaiting its first public Short. The Mac reported all three API connections ready. New post offered only the new Anime destination. The historical issue stayed with its previous channel for review. No upload, reservation or retry was made.
