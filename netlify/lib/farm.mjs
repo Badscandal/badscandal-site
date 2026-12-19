@@ -154,7 +154,24 @@ export function defaultWarming() {
 }
 /* Pamba round 2: "extra scrolling around posts" (N minutes before and after each post), the follow list's pace (1 a day
    from warm-up day 8), track only (stats and health only), and the profile switches */
-export const defaultFollow = () => ({ on: false, perDay: 1, fromDay: 8 });
+/* 19 Dec 2026 (Luke: "5 per week after day 8 of warming", "there should be an option to disable follows in the settings
+   of the accounts section"): follows are no longer one a day from a typed list. The phone follows creators it meets in
+   its normal sessions: follow {on, perWeek 0-7, fromDay 1-60}. on is the account's own switch (off unless turned on). A
+   setting saved before ({on, perDay, fromDay}) still reads: perDay is dropped, on is kept only when it was true.
+   engage {on, comments}: quiet engagement (reads comments, visits profiles) is on; comments (written by Claude) are off
+   until turned on, and never go to the phone as on while engagement is off. */
+export const FOLLOW_WEEK_MAX = 7;
+export const defaultFollow = () => ({ on: false, perWeek: 5, fromDay: 8 });
+export const defaultEngage = () => ({ on: true, comments: false });
+const part = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+export function cleanFollow(f, base) {
+  const b = { ...defaultFollow(), ...part(base) }, x = part(f), d = defaultFollow();
+  return { on: bool(x.on, b.on === true), perWeek: num(x.perWeek, 0, FOLLOW_WEEK_MAX, num(b.perWeek, 0, FOLLOW_WEEK_MAX, d.perWeek)), fromDay: num(x.fromDay, 1, 60, num(b.fromDay, 1, 60, d.fromDay)) };
+}
+export function cleanEngage(e, base) {
+  const b = { ...defaultEngage(), ...part(base) }, x = part(e);
+  return { on: bool(x.on, b.on !== false), comments: bool(x.comments, b.comments === true) };
+}
 export const defaultSwitches = () => ({ blockAiComments: false, autoAppeal: false });
 function cleanAround(x, b) {
   const base = b && typeof b === "object" ? b : { on: false, minutes: 5 }, v = x && typeof x === "object" ? x : {};
@@ -164,7 +181,8 @@ function cleanAround(x, b) {
 function fill(a) {
   const w = a.warming && typeof a.warming === "object" ? a.warming : defaultWarming();
   a.warming = { ...defaultWarming(), ...w, aroundPosts: cleanAround(w.aroundPosts) };
-  a.follow = { ...defaultFollow(), on: !!(a.follow && a.follow.on) };
+  a.follow = cleanFollow(a.follow);
+  a.engage = cleanEngage(a.engage);
   a.switches = { blockAiComments: !!(a.switches && a.switches.blockAiComments) && a.platform === "tiktok", autoAppeal: !!(a.switches && a.switches.autoAppeal) };
   a.trackOnly = !!a.trackOnly;
   if (!a.handle) a.handle = String(a.id).split(":")[1];
@@ -229,7 +247,7 @@ export function paceWords(p) {
 }
 function newAccount(platform, handle, page) {
   return { id: idOf(platform, handle), platform, handle: handleOf(handle), page: page || null, phone: "", enabled: true, paused: false, warming: defaultWarming(), posting: defaultPosting(),
-    follow: defaultFollow(), switches: defaultSwitches(), trackOnly: false };
+    follow: defaultFollow(), engage: defaultEngage(), switches: defaultSwitches(), trackOnly: false };
 }
 /* the first two accounts (Luke, 8 Dec 2026: "the first accounts to get working is good_scandal (tiktok) and
    badscandalfans (instagram)"), in the account group that holds them (matched by handle), else unassigned */
@@ -737,11 +755,13 @@ export async function sync(store, body, now) {
     .map(c => c.reviewed ? { id:c.id, created:c.created, type:"move", item:c.item, at:c.at } : c);
   return { ok: true, now, pollMs: 60000, settings: settingsOut(all.settings, all.state), commands, posts, ...(youtubePing ? { youtubePing: true } : {}) };
 }
+/* what the phone is told: comments are never on while quiet engagement is off */
+const engageOut = (e) => { const x = cleanEngage(e); return { on: x.on, comments: x.on && x.comments }; };
 function settingsOut(s, state) {
   return { timezone: s.timezone, windows: s.windows, accounts: s.accounts.filter((a) => a.enabled && !blocked(a.id)).map((a) => {
     const bad = BAD_STATES.includes(((state && accStatus(state, a.id)) || {}).status) ? accStatus(state, a.id).status : "";
     return { id: a.id, page: a.page, platform: a.platform, handle: a.handle, phone: a.phone || undefined, enabled: a.enabled, paused: !!a.paused || !!bad,
-      ...(bad ? { pausedWhy: bad } : {}), warming: a.warming, posting: a.posting, follow: a.follow, trackOnly: !!a.trackOnly, switches: a.switches };
+      ...(bad ? { pausedWhy: bad } : {}), warming: a.warming, posting: a.posting, follow: cleanFollow(a.follow), engage: engageOut(a.engage), trackOnly: !!a.trackOnly, switches: a.switches };
   }) };
 }
 /* POST farm/shot (worker key) {id, account, at, jpeg: base64} -> {ok} */
@@ -935,7 +955,7 @@ export async function account(store, id, now) {
     posts: all.posts.filter((p) => p.account === id).sort((x, y) => (y.postedAt || y.createdAt || 0) - (x.postedAt || x.createdAt || 0)) };
 }
 
-/* POST farm/settings {account, warming?, posting?, enabled?, page?, phone?} (an unknown account is added: platform+handle) */
+/* POST farm/settings {account, warming?, posting?, follow?, engage?, enabled?, trackOnly?, page?, phone?} (an unknown account is added: platform+handle) */
 export async function saveSettings(store, body, now, rand = Math.random) {
   const b = body && typeof body === "object" ? body : {};
   const id = String(b.account || "").toLowerCase().replace("@", "");
@@ -946,6 +966,9 @@ export async function saveSettings(store, body, now, rand = Math.random) {
     if (!a) { const [pl, h] = id.split(":"); if (!FARM_PLATFORMS.includes(pl)) fail("The farm runs TikTok and Instagram only."); a = newAccount(pl, h, null); doc.accounts.push(a); }
     if (b.warming) a.warming = cleanWarming(b.warming, a.warming);
     if (b.posting) a.posting = cleanPosting(b.posting, a.posting);
+    /* 19 Dec 2026: follows (on / off, how many a week, from which day) and engagement (quiet, comments) */
+    if (b.follow && typeof b.follow === "object") a.follow = cleanFollow(b.follow, a.follow);
+    if (b.engage && typeof b.engage === "object") a.engage = cleanEngage(b.engage, a.engage);
     if (typeof b.enabled === "boolean") a.enabled = b.enabled;
     /* Pamba round 2: track only = the phone reads stats and checks health, nothing else (no warming, no posting) */
     if (typeof b.trackOnly === "boolean") a.trackOnly = b.trackOnly;
@@ -2438,7 +2461,9 @@ export async function saveProfile(store, body, now, by) {
   return { ok: true, command: cmd.id, fields: Object.keys(fields), switches, replaced: replaced.length };
 }
 
-/* ---- the follow list: the phone follows at most 1 a day, only from warm-up day 8 ---- */
+/* ---- the follow list: the phone follows at most 1 a day, only from warm-up day 8 ----
+   19 Dec 2026: optional. Follows no longer need it (the account's follow setting, above); it stays for accounts named
+   by hand. Saving it no longer flips the account's follows on or off: that is the switch in Settings. ---- */
 export function parseHandles(v) {
   const parts = (Array.isArray(v) ? v.join("\n") : String(v == null ? "" : v)).split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 200);
   const ok = [], bad = [];
@@ -2456,9 +2481,10 @@ function followEntry(doc, id) {
 export function followView(row, e, tz, now) {
   const today = dayOf(now, tz);
   const warm = row.status === "warming" || row.status === "needs_setup";
-  const left = warm ? Math.max(0, 8 - (row.warmDay || 0)) : 0;
+  const fs = cleanFollow(row.follow);
+  const left = warm ? Math.max(0, fs.fromDay - (row.warmDay || 0)) : 0;
   return { items: e.items, waiting: e.items.filter((x) => x.status === "waiting").length, done: e.items.filter((x) => x.status === "done").length,
-    failed: e.items.filter((x) => x.status === "failed").length, startsDay: addDays(today, left), started: !left && !row.trackOnly, perDay: 1, fromDay: 8, savedAt: e.savedAt };
+    failed: e.items.filter((x) => x.status === "failed").length, startsDay: addDays(today, left), started: !left && !row.trackOnly, on: fs.on && !row.trackOnly, perWeek: fs.perWeek, fromDay: fs.fromDay, savedAt: e.savedAt };
 }
 /* POST farm/follow {account, handles: "one per line" | [..]} -> the waiting list is replaced (follow_list command) */
 export async function saveFollows(store, body, now) {
@@ -2479,7 +2505,6 @@ export async function saveFollows(store, body, now) {
     d.accounts[a.id] = { items: waiting.map((h) => ({ handle: h, status: "waiting", addedAt: now })).concat(old.filter((x) => x.status !== "waiting")).slice(0, 150), savedAt: now };
     return { replace: d, value: { waiting, already: list0.length - waiting.length } };
   });
-  await changeSettings(store, (doc) => { const x = doc.accounts.find((y) => y.id === a.id); if (x) x.follow = { ...defaultFollow(), on: out.waiting.length > 0 }; });
   const cmd = { id: newId("c", now), created: now, type: "follow_list", account: a.id, handles: out.waiting };
   await mutate(store, COMMANDS, { items: [] }, (doc) => ({ replace: { items: list(doc).filter((c) => !(c.type === "follow_list" && c.account === a.id)).concat([cmd]).slice(-500) } }));
   return { ok: true, waiting: out.waiting.length, already: out.already, skipped: bad };
@@ -2705,7 +2730,7 @@ export function sample(now) {
       totals: zero, health: { at: now - 5 * H, status: "completed", text: "No restrictions." }, needs: "" },
     { ...base(ig, "instagram", "example_page"), status: "posting", warmDay: 7, warmDaysNeeded: 7, postDay: 4, nextSession: now + 3 * H, heard: now - 40000, scheduled: 2, posted: 5,
       followers: 1840, followersAt: now - 6 * H, daysOnFarm: 12, autoPaused: false, lastPost: now - 20 * H,
-      warming: { ...defaultWarming(), aroundPosts: { on: true, minutes: 5 } }, switches: { blockAiComments: false, autoAppeal: true },
+      warming: { ...defaultWarming(), aroundPosts: { on: true, minutes: 5 } }, follow: { ...defaultFollow(), on: true }, switches: { blockAiComments: false, autoAppeal: true },
       totals: { posts: 5, views: 73400, likes: 5210, comments: 148, shares: 395, saves: 530 }, health: { at: now - 6 * H, status: "completed", text: "No restrictions." }, needs: "" },
     /* Pamba round 2: an account the phone found signed out (paused by itself), and one on track only */
     { ...base(t2, "tiktok", "example_page_two", "pgsample02"), status: "signed_out", warmDay: 9, warmDaysNeeded: 7, postDay: 2, nextSession: null, heard: now - 40000, scheduled: 0, posted: 1,

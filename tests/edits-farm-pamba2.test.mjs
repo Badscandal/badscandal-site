@@ -217,7 +217,9 @@ test("follow list: pasted handles and links, at most 50 waiting, one follow_list
   assert.equal(c.length, 1, "the list is replaced");
   assert.deepEqual(c[0].handles, ["one_page", "two_page", "three_page"]);
   const out = await sync(store, {}, NOW, { [TT]: { status: "warming", warmDay: 3 } });
-  assert.deepEqual(out.settings.accounts.find((a) => a.id === TT).follow, { on: true, perDay: 1, fromDay: 8 });
+  /* 19 Dec 2026 (intended change): the list is optional and saving it no longer turns the account's follows on; that
+     is the switch in Settings (tests/farm-follow-setting.test.mjs). It was {on: true, perDay: 1, fromDay: 8}. */
+  assert.deepEqual(out.settings.accounts.find((a) => a.id === TT).follow, { on: false, perWeek: 5, fromDay: 8 });
   let f = (await F.account(store, TT, NOW)).follow;
   assert.equal(f.startsDay, "2026-12-13", "warm-up day 8");
   assert.equal(f.started, false);

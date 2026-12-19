@@ -4204,9 +4204,13 @@
   var FW_WORD = { waiting: "Waiting", done: "Followed", failed: "Failed" };
   function followHtml(d) {
     var a = d.account, fo = d.follow || { items: [] }, its = fo.items || [];
-    var h = '<section class="wscard fmfollow" aria-label="Follow list"><h2 class="t-lbl">Follow list</h2><p class="dmeta">The phone follows at most one account a day, at a different time each day, and only from warm-up day 8' +
+    /* 19 Dec 2026: the list is optional (the phone follows creators it meets while scrolling: Settings › Follows) */
+    var fday = fo.fromDay || 8;
+    var h = '<section class="wscard fmfollow" aria-label="Specific accounts to follow, optional"><h2 class="t-lbl">Specific accounts to follow, optional</h2>' +
+      '<p class="dmeta">You don\'t need a list: the phone follows creators it meets while scrolling (Settings, Follows). Accounts you name here are followed too: the phone follows at most one account a day, at a different time each day, and only from warm-up day ' + esc(fday) +
       (fo.started ? "." : " (from " + esc(dayWord(fo.startsDay)) + ").") + " It never taps an account it already follows.</p>";
     if (a.trackOnly) return h + '<p class="ednote">Track only: this account follows nobody.</p></section>';
+    if (a.follow && a.follow.on === false) h += '<p class="ednote">Follows are off for this account, so the list waits. Turn them on in Settings.</p>';
     h += '<form data-fmfollowform="1"><label class="fmfld">One @username or profile link per line (up to 50)<textarea id="fmFollowIn" rows="4" autocapitalize="off" spellcheck="false" placeholder="@movie_edits_page">' +
       esc(its.filter(function (x) { return x.status === "waiting"; }).map(function (x) { return "@" + x.handle; }).join("\n")) + '</textarea></label><div class="edacts"><button type="submit" class="edok"' + (state.fBusy === "follow" ? " disabled" : "") + '>Save the list</button><button type="button" class="copybtn" data-fmpanel="">Close</button></div></form>';
     if (state.fErr && state.fErr.id === "follow") h += '<p class="ednote edwarn">' + esc(state.fErr.text) + "</p>";
@@ -4215,6 +4219,39 @@
         (x.at ? ' <small class="dmeta">' + esc(dayWord(fDay(x.at))) + "</small>" : "") + (x.why ? '<small class="dmeta"> ' + esc(x.why) + "</small>" : "") + "</li>";
     }).join("") + "</ol>";
     return h + "</section>";
+  }
+  /* 19 Dec 2026 (Luke: "5 per week after day 8 of warming", "there should be an option to disable follows in the settings
+     of the accounts section"): Settings › Follows (on / off, how many a week) and Engagement (quiet engagement, comments).
+     The words are the setting in plain English; track only follows nobody */
+  function followWords(f, trackOnly) {
+    var n = f.perWeek, day = f.fromDay;
+    if (trackOnly) return "Track only: this account follows nobody.";
+    /* 19 Dec 2026: each week draws its own number, from two fewer up to the setting (5 means 3, 4 or 5), and only
+       creators in the account's niche are followed */
+    var lo = Math.max(1, n - 2), many = lo === n ? String(n) : lo + " to " + n, who = (n === 1 ? " creator" : " creators") + " in its niche a week";
+    if (!f.on) return "Follows nobody. When on, it follows " + many + who + " that it meets while scrolling, from day " + day + " on the farm.";
+    if (!n) return "Set to 0 a week: follows nobody.";
+    return "Follows " + many + who + " that it meets while scrolling, from day " + day + " on the farm.";
+  }
+  function followSetOf(a) {
+    var f = a.follow || {}, w = Number(f.perWeek), d = Number(f.fromDay);
+    return { on: f.on === true, perWeek: f.perWeek != null && w >= 0 && w <= 7 ? Math.round(w) : 5, fromDay: d >= 1 && d <= 60 ? Math.round(d) : 8 };
+  }
+  function engageSetOf(a) { var e = a.engage || {}; return { on: e.on !== false, comments: e.comments === true }; }
+  function followSetHtml(a) {
+    var f = followSetOf(a), e = engageSetOf(a), on = f.on && !a.trackOnly, h = "", wk = "";
+    for (var i = 0; i <= 7; i++) wk += '<option value="' + i + '"' + (i === f.perWeek ? " selected" : "") + ">" + i + "</option>";
+    h += '<div class="fmrow fmfollowset"><span><b>Follows</b> <span class="fmpill ' + (on ? "s-ok" : "") + '">' + (on ? "On" : "Off") + '</span><small class="dmeta"> ' + esc(followWords(f, a.trackOnly)) + "</small></span>" +
+      (a.trackOnly ? "" : '<label>Per week <select data-fmfollowweek="1" aria-label="Follows per week">' + wk + "</select></label>" +
+        '<button type="button" class="copybtn" data-fmfollow="' + (f.on ? "off" : "on") + '">' + (f.on ? "Turn follows off" : "Turn follows on") + "</button>") + "</div>";
+    h += '<div class="fmrow fmengage"><span><b>Engagement</b> <span class="fmpill ' + (e.on ? "s-ok" : "") + '">' + (e.on ? "On" : "Off") + '</span><small class="dmeta"> ' +
+      (e.on ? "Reads comments and visits profiles quietly while scrolling, like a person." : "Off: it only scrolls. When on, it reads comments and visits profiles quietly.") + "</small></span>" +
+      '<button type="button" class="copybtn" data-fmengage="' + (e.on ? "off" : "on") + '">' + (e.on ? "Turn engagement off" : "Turn engagement on") + "</button></div>";
+    var con = e.comments && e.on;
+    h += '<div class="fmrow fmcomments"><span><b>Comments</b> <span class="fmpill ' + (con ? "s-warn" : "") + '">' + (con ? "On" : "Off") + '</span><small class="dmeta"> ' +
+      (e.comments ? "Comments are written by Claude." + (e.on ? "" : " None are left while engagement is off.") : "Comments are written by Claude. Off until you turn it on.") + "</small></span>" +
+      '<button type="button" class="copybtn" data-fmcomments="' + (e.comments ? "off" : "on") + '">' + (e.comments ? "Turn comments off" : "Turn comments on") + "</button></div>";
+    return h;
   }
   /* Settings › Warming and posting (the iPhone farm's own settings for this account) */
   function accFarmSetHtml(a, activity) {
@@ -4237,7 +4274,8 @@
     /* 8 Dec 2026 (Luke: "this account is already warmed"): skip the warm-up, or set how many days it needs */
     h += '<div class="fmrow fmpace"><b>Warm-up</b><label>Days before posting ' + wsel("daysNeeded", w.daysNeeded, 0, 14) + "</label>" +
       (warm ? '<button type="button" class="copybtn" data-fmwarmed="1">Already warmed: start posting</button>' : "") + "</div>";
-    h += '<p class="dmeta">' + esc(w.sessionsPerDay) + " sessions a day, " + esc(w.minMinutes) + "–" + esc(w.maxMinutes) + " minutes each. Likes from day " + esc(w.likesFromDay) + ". Follows " + (w.followOn ? "on" : "off") + ".</p>";
+    h += '<p class="dmeta">' + esc(w.sessionsPerDay) + " sessions a day, " + esc(w.minMinutes) + "–" + esc(w.maxMinutes) + " minutes each. Likes from day " + esc(w.likesFromDay) + ".</p>";
+    h += followSetHtml(a);
     /* Pamba round 2: "extra scrolling around posts" */
     var mins = ""; for (var mi = 1; mi <= 15; mi++) mins += '<option value="' + mi + '"' + (mi === ap.minutes ? " selected" : "") + ">" + mi + "</option>";
     h += '<div class="fmrow"><span><b>Extra scrolling around posts</b> <span class="fmpill ' + (ap.on ? "s-ok" : "") + '">' + (ap.on ? "On" : "Off") + '</span><small class="dmeta"> Scrolls the feed before and after each post, like a person.</small></span>' +
@@ -6436,6 +6474,9 @@
     if (t.hasAttribute("data-fmstorywhen")) { state.fStoryWhen = g("data-fmstorywhen"); farmPatch(); return; }
     var a = state.faccData && state.faccData.account;
     if (t.hasAttribute("data-fmtrack") && a) { fSettings({ trackOnly: g("data-fmtrack") === "on" }); return; }
+    if (t.hasAttribute("data-fmfollow") && a) { fSettings({ follow: { on: g("data-fmfollow") === "on" } }); return; }
+    if (t.hasAttribute("data-fmengage") && a) { fSettings({ engage: { on: g("data-fmengage") === "on" } }); return; }
+    if (t.hasAttribute("data-fmcomments") && a) { fSettings({ engage: { comments: g("data-fmcomments") === "on" } }); return; }
     if (t.hasAttribute("data-fmaroundon") && a) { fSettings({ warming: { aroundPosts: { on: g("data-fmaroundon") === "on" } } }); return; }
     if (t.hasAttribute("data-fmwarm") && a) { fSettings({ warming: { on: g("data-fmwarm") === "on" } }); return; }
     if (t.hasAttribute("data-fmwarmed") && a) { fSettings({ warming: { daysNeeded: 0 } }); return; }
@@ -6489,6 +6530,7 @@
     if (t.hasAttribute("data-fmstoryfile")) { pickStory(t.files && t.files[0]); return; }
     if (t.hasAttribute("data-fmsw")) { (state.fSw = state.fSw || {})[t.getAttribute("data-fmsw")] = !!t.checked; return; }
     if (t.hasAttribute("data-fmphone")) { if (t.value) fSettings({ phone: t.value }); return; }
+    if (t.hasAttribute("data-fmfollowweek")) { fSettings({ follow: { perWeek: Number(t.value) } }); return; }
     if (t.hasAttribute("data-fmaround")) { fSettings({ warming: { aroundPosts: { minutes: Number(t.value) } } }); return; }
     if (t.hasAttribute("data-fmwset")) { var w = {}; w[t.getAttribute("data-fmwset")] = Number(t.value); fSettings({ warming: w }); return; }
     if (t.hasAttribute("data-fmpace")) {
@@ -6517,7 +6559,7 @@
     if (f.hasAttribute("data-fmfollowform")) {
       ev.preventDefault();
       var fa = state.faccData && state.faccData.account, fi = $("fmFollowIn");
-      if (fa) fAct("farm/follow", { account: fa.id, handles: fi ? fi.value : "" }, "follow", "✓ Saved: the phone follows one a day.");
+      if (fa) fAct("farm/follow", { account: fa.id, handles: fi ? fi.value : "" }, "follow", "✓ Saved: the phone follows one of these a day.");
       return;
     }
     if (f.hasAttribute("data-fmoptform")) {
@@ -8755,7 +8797,7 @@
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
     accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phoneLogHtml: phoneLogHtml, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, channelSummaryHtml: channelSummaryHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
     /* 8 Dec 2026 (Pamba round 2), for tests/edits-farm-pamba2-page.test.mjs */
-    schedHtml: schedHtml, profileHtml: profileHtml, storyHtml: storyHtml, followHtml: followHtml, videosHtml: videosHtml, videosOf: videosOf, outlierOf: outlierOf, dailyHtml: dailyHtml, activityHtml: activityHtml, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,
+    schedHtml: schedHtml, profileHtml: profileHtml, storyHtml: storyHtml, followHtml: followHtml, followSetHtml: followSetHtml, followWords: followWords, videosHtml: videosHtml, videosOf: videosOf, outlierOf: outlierOf, dailyHtml: dailyHtml, activityHtml: activityHtml, isAccArea: isAccArea, fitMode: fitMode, placeOf: placeOf,
     /* 8 Dec 2026 (preview speed, Full screen), for tests/edits-reel.test.mjs */
     /* 9 Dec 2026 (account totals, the screenshot viewer), for tests/hq-account-totals.test.mjs */
     accTotalsLine: accTotalsLine, shotsHtml: shotsHtml, shotViewHtml: shotViewHtml, shotOpen: shotOpen, shotClose: shotClose, shotState: function () { return shotView; },
