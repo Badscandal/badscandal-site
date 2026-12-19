@@ -1,8 +1,8 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
-## 19 Dec 2026 · Future Anime bookings
+## 19 Dec 2026 · Future Anime bookings (#273)
 
-Move future Anime bookings to a verified API channel. Preserve earlier jobs under their original destination and require fresh TikTok confirmation for new work.
+Live in #273. The owner confirmed the verified channel. Accounts shows a connection awaiting its first public Short. The Mac reported all three API connections ready. New post offered only the new Anime destination. The historical issue stayed with its previous channel for review. No upload, reservation or retry was made.
 
 ## 19 Dec 2026 · Verify phone readiness (#271)
 

@@ -1,8 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 19 Dec 2026 · Future Anime bookings
+## 19 Dec 2026 · Future Anime bookings (#273)
 
-For a disconnected Anime channel, the Mac can propose a replacement after verifying the API grant. Only the owner can apply the change in Accounts by entering the exact new channel ID within ten minutes. Keep the same phone accounts and start with no carried bookings. Check the subsequent Mac heartbeat before scheduling.
+Live in #273. The owner confirmed the verified channel. Accounts shows a connection awaiting its first public Short. The Mac reported all three API connections ready. New post offered only the new Anime destination. The historical issue stayed with its previous channel for review. No upload, reservation or retry was made.
 
 ## 19 Dec 2026 · Verify phone readiness (#271)
 
@@ -476,7 +476,6 @@ artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
 
-- `codex/hq-anime-handover` adds owner confirmation for a verified replacement.
 
 
 
