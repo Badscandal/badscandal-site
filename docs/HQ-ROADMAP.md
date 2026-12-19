@@ -1,6 +1,8 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
-## 19 Dec 2026 · Calendar availability and bulk uploads
+## 19 Dec 2026 · Calendar availability and bulk uploads (#280)
+
+Released in #280. The Calendar suggestions and Ready batch selector were verified live. Next, observe ordinary bookings without creating a test post.
 
 Show times that fit the selected account group, explain blocked dates and offer another date without moving bookings. Keep bulk ingestion in Content alongside generated edits. Test the separate workflows with synthetic uploads, including a lost response, retry, duplicate, busy phone, full date and changed booking.
 

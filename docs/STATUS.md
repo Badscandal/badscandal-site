@@ -1,8 +1,10 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · Calendar availability and bulk uploads
+## 19 Dec 2026 · Calendar availability and bulk uploads (#280)
 
-Ready can accept several files with separate titles and captions. Calendar offers available starts and automatic selection in New post and on timing refusals. The read-only lookup checks the signed-in scheduling permission, group, channel and phone status. The booking still needs a fresh review and matching confirmation. Verify the production assets, signed-out gates and active groups on release.
+Production and preview matched twelve release assets with cache `569f062230c1`. All fourteen signed-out checks returned 401. All 2,057 tests passed on Node 22 and 24. Synthetic desktop and mobile tests covered both workflows. The live checks stopped before file selection.
+
+Ready can accept several files with separate titles and captions. Calendar offers available starts and automatic selection in New post and on timing refusals. The read-only lookup checks the signed-in scheduling permission, group, channel and phone status. The booking still needs a fresh review and matching confirmation.
 
 ## 19 Dec 2026 · Song pages: language by country, EN / ES / PT buttons
 
