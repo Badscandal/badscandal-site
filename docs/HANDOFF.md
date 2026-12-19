@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · Song pages: language by country, EN / ES / PT buttons
+
+The rule is in the inline script of `tools/song-template.html` (order: a tapped choice in `bs_lang`, then the edge function's `data-geo`, then the device language). `window.__bsSay(lang)` repaints the words; `js/song.js` calls it on a tap and repaints the notice and the consent bar. The country list is in that inline script. Tests: `tests/song-language.test.mjs`. After a template edit run `node tools/new-song.mjs --rebuild`.
+
 ## 19 Dec 2026 · Female power (Brazil) removed
 
 Luke asked for Female power (Brazil) to be removed from Farm Accounts and from Make. The group `lines`, edit style `girlpower`, renderer style `gp-line`, genre `girlpowerbr` and the photo picker are out of `netlify/lib/edits.mjs`, `banks.mjs`, `posts.mjs`, `ideas.mjs`, `direct-edits.mjs` and `js/hq-edits.js`. `RETIRED_GROUPS` in `edits.mjs` keeps the old name for edits made earlier, which still file under `lines`. The preview endpoints (`gp-preview`, `gp-previews`) stay because her photos & videos use them. The Mac mini still sends `gpPhotos` in its poll and HQ ignores it. Tests: `tests/edits-brazil-removed.test.mjs`.

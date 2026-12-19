@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · Song pages: language by country, EN / ES / PT buttons
+
+Not live yet (branch `survivors-language`). Every song page opens in Portuguese from Brazil and in Spanish from Spanish-speaking Latin America, whatever the phone's language; elsewhere the device language decides, as before. Three buttons top right (EN, ES, PT) change the words in place and keep the choice under the home page's own key, so no visit is counted twice.
+
 ## 19 Dec 2026 · Female power (Brazil) removed
 
 Female power (Brazil) is gone from HQ. Make no longer offers it or its photo picker. Uploads, niches in Accounts, Review chips and caption ideas no longer list it, and the server refuses a new job, upload or niche of that kind. An edit made before the change still reads its old name. Her photos & videos keep the shared preview plumbing.
