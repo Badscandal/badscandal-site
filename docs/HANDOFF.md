@@ -1,6 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 19 Dec 2026 · YouTube Shorts in Ready
+## 19 Dec 2026 · YouTube Shorts in Ready (#282)
+
+Live in #282. The Mac publisher and HQ were updated together. The API listener returned to idle, the configured channel checks passed and the existing phone bookings kept their destinations and times.
 
 In Content → Library → Ready, check the YouTube Short indicator for each personal upload. A verified 9:16 original needs no extra file. Otherwise the uploader can attach one 9:16 version from the card. MP4 or MOV, up to 200 MB, with audio and at most three minutes. Saving a Short never books or publishes a post. Going out shows the linked file status after scheduling.
 
@@ -511,8 +513,6 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
-
-- `codex/hq-ready-shorts` pairs personal uploads with verified 9:16 Shorts. Check the site and idle Mac listener on release.
 
 
 

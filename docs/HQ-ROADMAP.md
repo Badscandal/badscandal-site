@@ -1,6 +1,8 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
-## 19 Dec 2026 · YouTube Shorts in Ready
+## 19 Dec 2026 · YouTube Shorts in Ready (#282)
+
+Released in #282. Verify the public ID through the normal API receipt after the next confirmed post.
 
 Keep one status per upload through Ready and Going out. A phone original can be any supported framing. The automated YouTube path requires a verified 9:16 original or a linked 9:16 file. Check the next ordinary paired receipt without creating a test post.
 
