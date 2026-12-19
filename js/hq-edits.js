@@ -2564,7 +2564,7 @@
      "Not set yet" (pg.notSet) posts nothing: it is never offered content, never asked to lock; it just warms up */
   var NOTSET_WORD = "Not set yet: just warming up";
   function stylesOfPg(pg) { if (pg && pg.notSet) return []; return pg && Array.isArray(pg.styles) && pg.styles.length ? pg.styles : pg && pg.family ? [pg.family] : []; }
-  /* 11 Dec 2026 (Luke: "Herself Journal only"): HER edits (it.hers) go only to groups with Gets her photos & videos */
+  /* The server supplies effective personal-media eligibility, including any previous exclusions. */
   function mayGet(pg, it) { return !(it && it.hers) || !!(pg && pg.herPhotos); }
   /* 11 Dec 2026 (the niche lock, netlify/lib/banks.mjs mayTake): a type locked to niches is offered only to them */
   function lockedOf(pg) { return pg && Array.isArray(pg.locked) ? pg.locked : []; }
@@ -3057,7 +3057,7 @@
   }
   /* ---- Accounts v3: upload a video straight into the Library (Pamba's "Upload a video"); it lands in Ready ---- */
   var UP_MAX = 200 * 1024 * 1024;
-  var HERS_NONE = "Her photos & videos: no niche gets these yet. A niche that posts Female power (English) gets them, unless it is turned off in Accounts.";
+  var HERS_NONE = "Her photos & videos: no niche gets these yet. Check the account group for Female power (English) in Accounts.";
   /* 11 Dec 2026 (Luke: "on a video upload it should ask us what category it is for"): a required choice, nothing picked
      first; "· her photos & videos" files it under Female power (English) as hers (posts.mjs OWN_KINDS) */
   var UP_KINDS_DEF = [{ key: "movie", label: "Movie edits" }, { key: "anime", label: "Anime Edits" }, { key: "stock", label: "Female power (English)" }, { key: "stock-hers", label: "Female power (English) · her photos & videos" }, { key: "lines", label: "Female power (Brazil)" }];
@@ -4618,9 +4618,13 @@
      first handle added when two niches post the same. A missing app is an amber line with a button into + Add account. */
   var MISS_WORD = { tiktok: "add the TikTok account", instagram: "add the Instagram account", youtube: "add the YouTube channel" };
   function postsWord(p) { if (p && p.notSet) return NOTSET_WORD; return stylesOfPg(p).map(famWord).filter(Boolean).join(", ") || "What it posts isn't set"; }
+  // 19 Dec: stock and personal footage are two sources for the same destination.
+  function journalGroup(p) { return !!p && p.herPhotos === true && stylesOfPg(p).indexOf("stock") >= 0; }
   function nicheName(p, pages) {
     var w = postsWord(p), twin = (pages || []).some(function (o) { return o && !o.retired && o.id !== p.id && AV_PL.some(function (x) { return o[x[0]]; }) && postsWord(o) === w; });
     var first = AV_PL.filter(function (x) { return p[x[0]]; })[0];
+    // Identify same-style groups before renaming their headings so lock warnings keep every handle.
+    if (journalGroup(p) && stylesOfPg(p).length === 1) w = "Herself Journal";
     return twin && first ? w + " · @" + hOf(p, first[0]) : w;   /* 11 Dec 2026: the current handle */
   }
   /* pure (exported for the tests): every live niche with a handle, its name and the apps it is missing, in app order */
@@ -4638,11 +4642,9 @@
     var mine = AV_PL.map(function (x) { return [x[0], rows.filter(function (r) { return r.set === n.id && r.platform === x[0]; })[0] || null]; });
     var have = mine.filter(function (m) { return m[1]; }).length;
     return '<section class="acniche' + (n.missing.length ? " acniche-miss" : "") + '" aria-label="' + esc("Niche: " + n.name) + '"><h3 class="acnichet"><b>' + esc(n.name) + '</b><small class="dmeta">' +
-      (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" + herRowHtml(n.page) + lockRowHtml(n.page) +
+      (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" + lockRowHtml(n.page) +
       mine.map(function (m) { return m[1] ? accRowHtml(m[1], true) : missHtml(n, m[0]); }).join("") + "</section>";
   }
-  /* 11 Dec 2026 (Luke: her photos & videos go to "Herself Journal only"): the niche's switch, Luke's login only (the
-     server checks again). Shown on a niche that posts Female power (English); off until he turns it on. */
   /* 11 Dec 2026 (Luke: "once an instagram account and tiktok account exist in one type of content it asks lock to these
      accounts and that niche is locked in"): per type the niche posts, "Lock <type> to these accounts?" (it has a TikTok
      and an Instagram), or "<type> is locked to these accounts" with Unlock. Buttons for Luke's login only. */
@@ -4664,14 +4666,6 @@
       } else h += lockAskHtml(pg, type);
     });
     return h;
-  }
-  function herRowHtml(pg) {
-    if (!pg || stylesOfPg(pg).indexOf("stock") < 0) return "";
-    var on = !!pg.herPhotos, m = me(), id = esc(pg.id);
-    /* 11 Dec 2026: on by default for a niche that posts Female power (English); Turn off keeps them away */
-    return '<div class="fmrow acher"><span><b>Gets her photos &amp; videos</b> <span class="fmpill ' + (on ? "s-ok" : "") + '">' + (on ? "On" : "Off") + "</span>" +
-      '<small class="dmeta"> ' + (on && pg.herDefault ? "On because it posts Female power (English): her photos &amp; videos, mixed with its edits." : on ? "Her photos &amp; videos, mixed with the Female power (English) edits." : "Turned off: this niche never gets her photos &amp; videos.") + "</small></span>" +
-      (m && m.owner ? '<button type="button" class="copybtn" data-acher="' + id + "|" + (on ? "off" : "on") + '"' + (state.fBusy === "acher" ? " disabled" : "") + ">" + (on ? "Turn off" : "Turn on") + "</button>" : "") + "</div>";
   }
   function nichesHtml(rows, pages) {
     var ns = nicheList(pages), ids = {}, rank = { bad: 0, warn: 1, ok: 2, neu: 3 };
@@ -5553,18 +5547,39 @@
   function plannerPairs(it) {
     var out=[], channels=(ytData()||{}).channels||[];
     upKinds().forEach(function(k){
-      if(it && ((it.family||bankKey(it))!==(UP_GROUP[k.key]||k.key)||!!it.hers!==(k.key==="stock-hers")))return;
-      var list=schedAccounts(it||{family:UP_GROUP[k.key]||k.key,hers:k.key==="stock-hers"});
+      var family=UP_GROUP[k.key]||k.key, personal=k.key==="stock-hers";
+      if(it && ((it.family||bankKey(it))!==family || !!it.hers!==personal))return;
+      var list=schedAccounts(it||{family:family,hers:personal});
       list.filter(function(a){return a.platform==="tiktok";}).forEach(function(a){
+        var grouped=family==="stock" && journalGroup(a.page);
+        // New files use the protective personal-media path. Saved drafts keep their recorded kind.
+        if(grouped && !it && !personal)return;
         var ch=channels.find(function(y){return y.page===a.set && y.studio && y.source===a.id && y.handle===a.page.youtube;});
         if(!ch)return;
         var ig=list.find(function(x){return x.set===a.set && x.platform==="instagram";});
-        out.push({key:k.key+"|"+a.id+"|"+ch.studio.channelId,kind:k.key,label:k.label,tt:a,ig:ig,
-          available:ch.api==="ready" && !ch.studio.paused && (ch.light||{}).state!=="access",
+        var issue=ch.api==="ready" && !ch.studio.paused && (ch.light||{}).state!=="access" ? "" : "Check YouTube access";
+        if(grouped){
+          if(!ig || ig.notReady || ig.farm.page!==a.set || ig.farm.status!=="posting")issue="Check Instagram";
+          if(a.notReady || a.farm.page!==a.set || a.farm.status!=="posting")issue="Check TikTok";
+        }
+        // Pin the entire selected group across draft processing, refreshes and retries.
+        var key=[k.key,a.set,a.id,ch.studio.channelId,ch.handle,grouped ? (ig && ig.id || "missing") : ""].join("|");
+        out.push({key:key,kind:k.key,label:grouped?"Herself Journal":k.label,tt:a,ig:ig,
+          grouped:grouped,available:!issue,issue:issue,
           pair:{page:a.set,source:a.id,handle:ch.handle,channelId:ch.studio.channelId}});
       });
     });
     return out;
+  }
+  function plannerRoute(x,includeIg,off) {
+    if(!x)return "";
+    if(x.grouped)return '<div class="pw-route pw-group">'+
+      '<div><b>TikTok</b> @'+esc(x.tt.handle)+'</div>'+
+      '<div><b>Instagram</b> '+(x.ig?'@'+esc(x.ig.handle):'Unavailable')+'</div>'+
+      '<div><b>YouTube</b> @'+esc(x.pair.handle)+'</div>'+
+      '<span>TikTok first, then Instagram on the phone. YouTube waits for TikTok confirmation.</span></div>';
+    return '<div class="pw-route"><b>TikTok</b> @'+esc(x.tt.handle)+'<span>↓ After confirmation</span><b>YouTube</b> @'+esc(x.pair.handle)+'</div>'+
+      (x.ig?'<label class="pw-ig"><input type="checkbox" data-pw-input="ig"'+(includeIg?" checked":"")+off+'> Include Instagram @'+esc(x.ig.handle)+' on phone</label>':"");
   }
   function composerOpen(day,time,file) {
     if(!inFarm()||!canCompose()||composer)return;
@@ -5596,6 +5611,7 @@
     }
     var it=c.id&&postItem(c.id), u=state.up||{}, busy=u.busy, off=busy?" disabled":"";
     var pairs=plannerPairs(it), picked=pairs.find(function(x){return x.key===c.key;});
+    var oneJournal=pairs.filter(function(x){return x.grouped;}).length===1;
     var active=picked && picked.available;
     var saved=!c.id && !state.upFile && !busy && state.posts && state.posts.items ?
       state.posts.items.filter(function(it){return it.canResumeBooking && it.draft;}) : [];
@@ -5605,8 +5621,8 @@
     var msg=c.err||u.err||(!loaded?(state.posts&&state.posts.error || "Checking available accounts…"):
       state.farmStale?"Connection lost. Refresh the calendar before continuing.":
       !captionsOn()&&!c.id?"Claude captions are unavailable. Try again when the Mac is connected.":
-      !pairs.length?"No eligible pairs. Check API access and the phone accounts in Farm.":
-      c.key&&!active?"The selected pair needs attention. Check YouTube access in Farm.":
+      !pairs.length?"No eligible groups. Check API access and the phone accounts in Farm.":
+      c.key&&!active?(picked ? picked.issue+" in Farm." : "These accounts changed. Choose the group again."):
       c.id&&!it?"Looking up your saved video in Ready…":
       c.id&&postWhere(c.id).taken?"Already reserved. Check the existing booking.":
       c.id&&!it.draft?"Caption unavailable. Your video is saved in Ready.":"");
@@ -5620,15 +5636,14 @@
       (file?'<small>'+esc(file.name)+'</small>':"")+'</div><div class="pw-options">'+
       (saved.length?'<label>Choose from Ready<select data-pw-input="saved"><option value="">Choose a saved video</option>'+
         saved.map(function(it){return '<option value="'+esc(it.id)+'">'+esc((it.title||"Uploaded video")+" · "+it.id)+'</option>';}).join("")+'</select></label>':"")+
-      '<label>Channel pair<select data-pw-input="key"'+off+'><option value="">Choose accounts</option>'+
-      pairs.map(function(x){return '<option value="'+esc(x.key)+'"'+(x.key===c.key?" selected":"")+(x.available?"":" disabled")+'>'+esc(x.label+" · @"+x.pair.handle+(x.available?"":" · Check access"))+'</option>';}).join("")+
-      '</select></label>'+(picked?'<div class="pw-route"><b>TikTok</b> @'+esc(picked.tt.handle)+'<span>↓ After confirmation</span><b>YouTube</b> @'+esc(picked.pair.handle)+'</div>'+
-      (picked.ig?'<label class="pw-ig"><input type="checkbox" data-pw-input="ig"'+(c.ig?" checked":"")+off+'> Include Instagram @'+esc(picked.ig.handle)+' on phone</label>':""):"")+
+      '<label>Account group<select data-pw-input="key"'+off+'><option value="">Choose accounts</option>'+
+      pairs.map(function(x){return '<option value="'+esc(x.key)+'"'+(x.key===c.key?" selected":"")+(x.available?"":" disabled")+'>'+esc(x.label+(x.grouped&&oneJournal?"":" · @"+x.pair.handle)+(x.issue?" · "+x.issue:""))+'</option>';}).join("")+
+      '</select></label>'+plannerRoute(picked,c.ig,off)+
       '<div class="pw-when"><label>Date<input type="date" data-pw-input="day" min="'+fDay(Date.now())+'" value="'+esc(c.day)+'"'+off+'></label>'+
       '<label>TikTok time<input type="time" data-pw-input="time" value="'+esc(c.time)+'"'+off+'></label></div>'+
       '<small>'+esc(fz().replace("_"," "))+' · '+(c.time?'<button type="button" data-pw-auto'+off+'>Let HQ choose the time</button>':'HQ will find a free time')+'</small>'+
+      (it&&it.hers?'<label class="pw-ig"><input type="checkbox" data-pw-input="rights"'+(c.rights?" checked":"")+'> I have permission to publish this footage.</label>':"")+
       (it?'<div id="post-'+id+'">'+draftHtml(it)+'</div>':!c.id?'<p>Claude will use up to 8 frames and the category to draft your caption and hashtags. You can edit them before scheduling.</p>':"")+
-      (it&&it.hers?'<label class="pw-ig"><input type="checkbox" data-pw-input="rights"'+(c.rights?" checked":"")+'> I have permission to publish this personal footage.</label>':"")+
       (u.text?'<div role="status">'+esc(u.text)+'</div>':"")+(msg?'<div role="status" class="pw-info">'+esc(msg)+'</div>':"")+
       '</div></div><footer><button type="button" data-pw-close'+off+'>'+(c.id?"Keep in Ready":"Cancel")+'</button>'+
       (busy&&!u.last?'<button type="button" data-pw-pause'+(u.pause?" disabled":"")+'>Pause</button>':"")+
@@ -5642,14 +5657,14 @@
   function composerNext() {
     var c=composer;if(!c||state.cal||!canCompose()||!calDayOk(c.day))return;
     var it=c.id&&postItem(c.id),x=plannerPairs(it).find(function(p){return p.key===c.key&&p.available;});
-    if(!x||c.ig&&!x.ig){c.err="Check the selected accounts again.";composerDraw();return;}
+    if(!x||(x.grouped||c.ig)&&!x.ig){c.err="Check the selected accounts again.";composerDraw();return;}
     if(!c.id){
       if(!captionsOn()||!state.up||state.up.busy)return;
       state.up.kind=x.kind;state.up.claude=true;state.up.showClaude=true;sendUpload();return;
     }
     if(!it||postWhere(c.id).taken||!it.draft||draftBlocked(it)||it.hers&&!c.rights||state.farmStale)return;
     var req={op:"add",edit:c.id,day:c.day,accounts:[x.tt.id],pair:x.pair,captionVersion:it.draft.version};
-    if(c.ig)req.accounts.push(x.ig.id);
+    if(x.grouped||c.ig)req.accounts.push(x.ig.id);
     if(it.hers && c.rights)req.photoConsent=true;
     if(c.time)req.time=c.time;
     composerClose(true);
@@ -6537,11 +6552,12 @@
     c = c || state.cal;
     if (!c) return "";
     var p = c.plan, q = c.req, min = fDay(Date.now()), busy = c.busy, lock = busy === "apply" ? " disabled" : "";
+    var destinations = (q.accounts || []).length + (q.pair && q.pair.channelId ? 1 : 0);
     var head = c.batch ? "Move several videos" : q.op === "add" ? "Schedule on a day" : "Move to another day", chips = "";
     for (var i = 0; i < 7; i++) { var dd = dayShift(min, i); chips += '<button type="button" data-calday="' + dd + '" aria-pressed="' + (dd === q.day) + '"' + lock + "><span>" + DAYS[new Date(dd + "T12:00:00Z").getUTCDay()] + "</span><b>" + Number(dd.slice(8)) + "</b></button>"; }
     var h = '<div class="cal-scrim" data-calx="1"></div><section class="cal-card" role="dialog" aria-modal="true" aria-labelledby="calTitle" tabindex="-1">' +
       '<header><h2 id="calTitle">' + head + '</h2><button type="button" class="cal-x" data-calx="1" aria-label="Close">×</button></header>' +
-      (c.batch ? calBatchTopHtml(c, lock) : '<p class="cal-what"><b>' + esc(c.title || "This video") + "</b>" + (q.accounts && q.accounts.length ? " · " + esc(q.accounts.length) + (q.accounts.length === 1 ? " account" : " accounts") : "") + "</p>" +
+      (c.batch ? calBatchTopHtml(c, lock) : '<p class="cal-what"><b>' + esc(c.title || "This video") + "</b>" + (destinations ? " · " + esc(destinations) + (destinations === 1 ? " account" : " accounts") : "") + "</p>" +
       '<div class="cal-days" role="group" aria-label="Day">' + chips + "</div>" +
       '<label class="cal-day">Or pick a date <input type="date" data-caldate min="' + min + '" value="' + esc(q.day || "") + '"' + lock + "></label>");
     if (!c.batch && !calDayOk(q.day)) h += '<p class="cal-note">Choose today or a later date.</p>';
@@ -8263,7 +8279,7 @@
     return { id: form.getAttribute("data-acsetform"), posts: posts, none: isNone, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null, runBy: rb ? String(rb.value || "").replace(/\s+/g, " ").trim() : undefined };   /* no box (8 Dec 2026): left out, the saved name stays */
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-studioroute],[data-pknot],[data-pkpick],[data-pkuse],[data-pkgo],[data-acher],[data-aclock],[data-aclockno],[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
+    var t = ev.target.closest && ev.target.closest("[data-studioroute],[data-pknot],[data-pkpick],[data-pkuse],[data-pkgo],[data-aclock],[data-aclockno],[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
     if (t.hasAttribute("data-studioroute")) {
@@ -8344,7 +8360,6 @@
       acSend("pages/lock", { id: lv[0], type: lv[1], on: lon }, "aclock", lon ? "✓ Locked: " + famWord(lv[1]) + " only goes to these accounts now." : "✓ Unlocked: " + famWord(lv[1]) + " can go to every niche that posts it again.", function () { asking["posts"] = null; loadPosts(); });
       return;
     }
-    if (t.hasAttribute("data-acher")) { var hv = g("data-acher").split("|"), hon = hv[1] === "on"; acSend("pages/herphotos", { id: hv[0], on: hon }, "acher", hon ? "✓ These accounts get her photos & videos now, mixed with the Female power (English) edits." : "✓ These accounts don't get her photos & videos any more.", function () { asking["posts"] = null; loadPosts(); }); return; }
     if (t.hasAttribute("data-actab")) { state.acTab = g("data-actab"); state.fErr = null; state.acRm = ""; farmPatch(); return; }
     if (t.hasAttribute("data-acpost")) {
       /* Post on an account's row: the Library, with that account (and the ones that post the same videos) picked */
@@ -8538,7 +8553,7 @@
     phonesHtml: phonesHtml, farmBodyHtml: farmBodyHtml, schedRowHtml: schedRowHtml, accountPageHtml: accountPageHtml, autoBtn: autoBtn,
     /* 8 Dec 2026 (Accounts v2), for tests/hq-accounts-v2-page.test.mjs */
     /* 8 Dec 2026 (Accounts v3), for tests/hq-accounts-v3-page.test.mjs */
-    schedAccounts: schedAccounts, paceOf: paceOf, paceWords: paceWords, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, herRowHtml: herRowHtml, hsHtml: hsHtml, hsSend: hsSend, hsBoxHtml: hsBoxHtml, pickStep: pickStep, pickHtml: pickHtml, pickAskHtml: pickAskHtml, pickTick: pickTick, pickSend: pickSend, fpDone: fpDone, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
+    schedAccounts: schedAccounts, paceOf: paceOf, paceWords: paceWords, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, plannerPairs: plannerPairs, plannerRoute: plannerRoute, hsHtml: hsHtml, hsSend: hsSend, hsBoxHtml: hsBoxHtml, pickStep: pickStep, pickHtml: pickHtml, pickAskHtml: pickAskHtml, pickTick: pickTick, pickSend: pickSend, fpDone: fpDone, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
     inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
     accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phoneLogHtml: phoneLogHtml, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, lauraHtml: lauraHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,

@@ -26,11 +26,9 @@
                                        Library card's pick for a type with nowhere to go. One TikTok + one Instagram
                                        (+ a YouTube) of ONE niche (else 409 code "span", with suggest: [niche ids]);
                                        that niche then posts the type (hers: page.herPhotos too). The card asks to lock next.
-     POST /api/edits/pages/herphotos   (11 Dec 2026) { id, on } Luke's own login (owner) only: page.herPhotos = "Gets her
-                                       photos & videos" (Accounts › the niche). Only such a niche may take, schedule or be
-                                       given HER edits (style hj-photo, or an upload filed as Female power (English) · her
-                                       photos & videos: rec.hers); everyone else gets 409 code "hers". Off by default.
-                                       posts/upload/begin's kind is required: movie | stock | stock-hers | lines.
+     POST /api/edits/pages/herphotos   Legacy owner-only restriction. Accounts no longer presents a separate switch.
+                                       Personal media keeps its own eligibility and consent checks. New post groups its
+                                       three destinations while Library uploads keep both original source categories.
      POST /api/edits/jobs/clear        (11 Dec 2026) { job } | { all: "failed" }: a failed or cancelled job is marked
                                        cleared (+ clearedAt) and left out of GET jobs and the overview; never deleted,
                                        its state untouched (the Mac mini reads it as before). An open or done job, or

@@ -2091,11 +2091,14 @@ html:has(#pwComposer[open]) {overflow:hidden}
 }
 #pwComposer .pw-when {display:grid;grid-template-columns:1.2fr 1fr;gap:10px}
 #pwComposer .pw-ig {display:flex;gap:8px;align-items:center;font-size:13px;min-height:35px}
-#pwComposer .pw-ig input {width:18px;height:18px;accent-color:var(--farm)}
+#pwComposer .pw-ig input {flex-shrink:0;width:18px;height:18px;accent-color:var(--farm)}
 #pwComposer .pw-route {border-left:2px solid var(--farm);padding:3px 12px;font-size:14px;overflow-wrap:anywhere}
 #pwComposer :is(small,p,.pw-route span) {display:block;margin:0;font-size:13px;font-weight:450;color:var(--muted)}
 #pwComposer header small {letter-spacing:.13em;font-size:11px;font-weight:650;color:var(--farm)}
 #pwComposer .pw-route span {margin:3px 0}
+#pwComposer .pw-group {display:grid;gap:4px}
+#pwComposer .pw-group b {display:inline-block;width:6em}
+#pwComposer .pw-route.pw-group span {margin:2px 0 0}
 #pwComposer .libcaptext {white-space:pre-wrap;overflow-wrap:anywhere;color:var(--paper);font-size:15px}
 #pwComposer button[data-pw-auto] {padding:0;border:0;background:transparent;min-height:30px;font-size:13px;color:var(--farm)}
 #pwComposer .libcapbtns {display:flex;flex-wrap:wrap;gap:6px}
@@ -2103,6 +2106,9 @@ html:has(#pwComposer[open]) {overflow:hidden}
 @media(max-width:680px) {
   #pwComposer .pw-content {grid-template-columns:minmax(0,1fr);padding:0 14px 16px;gap:16px}
   #pwComposer video {max-height:23dvh}
+  #pwComposer:has(.pw-group) .pw-options {gap:9px}
+  #pwComposer:has(.pw-group):not(.pw-saved) video:not(:playing) {max-height:18dvh}
+  #pwComposer:has(.pw-group) .pw-content {gap:10px}
   #pwComposer :is(header,footer) {padding:14px}
   #pwComposer .pw-when {grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:6px}
   #pwComposer .pw-when input[type] {padding-inline:3px}

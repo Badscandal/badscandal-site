@@ -1490,8 +1490,8 @@ async function autopostTo(store, b, name, picked, all, now, titles, rand) {
       const pg = pages.find((p) => p.id === a.page && !p.retired);
       if (!pg) fail("Say what " + accLabel(a.id, all.settings.accounts) + " posts first (Accounts, Manage, Settings).", 409, "nopage");
       if (kind && !B.handlesStyle(pg, kind)) fail(accLabel(a.id, all.settings.accounts) + " doesn't post that kind of video. Untick it, or change what it posts (Accounts, Manage, Settings).", 409, "kind");
-      /* 11 Dec 2026: her photos & videos only go to accounts with Gets her photos & videos ticked (banks.mjs mayPost) */
-      if (rec0 && !B.mayPost(pg, rec0)) fail(accLabel(a.id, all.settings.accounts) + " never gets her photos & videos: untick it, or tick Gets her photos & videos on its niche (Accounts).", 409, "hers");
+      /* 11 Dec 2026: keep personal media in its approved account group (banks.mjs mayPost) */
+      if (rec0 && !B.mayPost(pg, rec0)) fail(accLabel(a.id, all.settings.accounts) + " never gets her photos & videos. Choose the approved account group.", 409, "hers");
       /* 11 Dec 2026 (the niche lock) */
       if (rec0 && kind && !B.mayTake(pg, rec0, kind, pages)) fail(accLabel(a.id, all.settings.accounts) + " doesn't get that kind of video: it is locked to other accounts (Accounts).", 409, "locked");
     }
@@ -1669,6 +1669,12 @@ async function calendarInput(store,b,now,doc,hold,scheduler){
         fail("Check the linked TikTok and YouTube accounts and the Mac connection. Your video stays in Ready.",409,"pair");
       if(b.time!==undefined && (typeof b.time!=="string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)))
         fail("Choose a valid posting time.",400,"time");
+      // 19 Dec: both Journal sources book one complete group through New post.
+      // Recheck the exact phone on plan and apply. Never add a destination behind the user's back.
+      if(rec.group==="stock" && B.getsHers(pg) &&
+         (!B.livePlatforms(pg).includes("instagram") || accounts.length!==2 ||
+          accounts[1].id!==idOf("instagram",pg.instagram)))
+        fail("Check Instagram in Farm and choose the full account group again. Your video stays in Ready.",409,"pair");
       options.pair={page,handle,channelId,source};
       if(B.isHers(rec) && b.photoConsent!==true)fail("Confirm permission to share this personal footage.",409,"consent");
       if(/[<>]/.test(rec.libraryCaption.text) || /(?:^|\s)#(?:ad|sponsored|paidpartnership|aigenerated)(?:\s|$)/i.test(rec.libraryCaption.text))

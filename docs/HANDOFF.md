@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · One Calendar destination for both video styles
+
+In the release branch, New post shows one account group for English stock edits and personal videos going to the same destination. It lists TikTok, Instagram and YouTube. Both phone accounts must still match at confirmation. Only confirmed TikTok delivery can trigger the pinned YouTube follow-up. Review counts all three. New files follow the personal footage consent path. Existing drafts keep their source, caption version and rights checks. No change to existing reservations, exclusions, account locks, publishing services or separate Make styles.
+
 ## 19 Dec 2026 · Movie references and Survivors (#267)
 
 Live in #267. The signed-in owner view played all four private previews. The form kept the chosen song and displayed one of each look for a four-edit Mix. Survivors was selectable in both Movie and Anime. The live check stopped before submission. The next creative check is the first requested cut in Review.
@@ -461,6 +465,8 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
+
+- `codex/hq-journal-calendar` groups the two video sources in Calendar and removes the separate Accounts switch.
 
 - (11 Dec 2026, PR #225, LIVE) `replanNiche` in netlify/lib/farm.mjs: a niche's accounts are re-planned together, TikTok first; `stripStock` on stored and handed-out captions.
 - **Add photos & videos opens the picker itself** (PR #224, LIVE 11 Dec 2026 on Luke's "deploy it all"). `hsOpen` (capture click) -> `hsInput().click()`; button not label; input touchable; `/^lilian\b/i` in `hsMay` + `HS.mayAdd`. Mac app needs HQ-App >= 1824de0 for any file picker.
