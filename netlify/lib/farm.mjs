@@ -144,7 +144,8 @@ export function zonedMs(day, hm, tz) {
   t = guess - offsetAt(t, z);
   return t;
 }
-export const hmOf = (t, tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tzOk(tz) ? tz : TZ_DEFAULT, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(t));
+const minuteClock=tz=>new Intl.DateTimeFormat("en-GB",{timeZone:tzOk(tz)?tz:TZ_DEFAULT,hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+export const hmOf = (t, tz) => minuteClock(tz).format(new Date(t));
 
 /* ---------- settings ---------- */
 export function defaultWarming() {
@@ -328,21 +329,32 @@ export function nextDay(acc, st, items, tz, now, exceptId, from) {
 /* the posts that share a phone with this account (an account without a phone: only its own) */
 function phoneMates(acc, accounts) { return acc.phone ? accounts.filter((a) => a.phone === acc.phone).map((a) => a.id) : [acc.id]; }
 /* is a time free: inside a window, not after 23:40, in the future (15 min on), 30 min from every other post on the phone */
+function minuteCheck(acc,accounts,items,windows,tz,now,exceptId){
+  // One phone and formatter per search, even when showing a full day of choices.
+  const mates=new Set(phoneMates(acc,accounts));
+  const busy=items.filter(it=>it.id!==exceptId&&mates.has(it.account)&&counted(it)&&it.at).map(it=>it.at);
+  const clock=minuteClock(tz);
+  return t=>{
+    if(t<now+15*60000)return false;
+    const hm=clock.format(t);
+    if(hm>LAST_HM || windows?.length&&!windows.some(([a,b])=>hm>=a&&hm<=b))return false;
+    return !busy.some(at=>Math.abs(at-t)<SPACING_MS);
+  };
+}
 export function slotOk(t, acc, accounts, items, windows, tz, now, exceptId) {
-  if (t < now + 15 * 60000) return false;
-  const hm = hmOf(t, tz);
-  if (hm > LAST_HM) return false;
-  if (windows && windows.length && !windows.some((w) => hm >= w[0] && hm <= w[1])) return false;
-  const mates = phoneMates(acc, accounts);
-  return !items.some((it) => it.id !== exceptId && mates.includes(it.account) && counted(it) && it.at && Math.abs(it.at - t) < SPACING_MS);
+  return minuteCheck(acc,accounts,items,windows,tz,now,exceptId)(t);
+}
+function freeMinutes(day,acc,accounts,items,windows,tz,now,exceptId,minAt=0){
+  const free = [],fits=minuteCheck(acc,accounts,items,windows,tz,now,exceptId);
+  for (const w of windows && windows.length ? windows : WINDOWS_DEFAULT) {
+    const a = zonedMs(day, w[0], tz), b = zonedMs(day, w[1] < LAST_HM ? w[1] : LAST_HM, tz);
+    for (let t = a; t <= b; t += 60000) if (t > minAt && fits(t)) free.push(t);
+  }
+  return free;
 }
 /* a random free minute on a day (null when that day has none) */
 export function pickAt(day, acc, accounts, items, windows, tz, now, exceptId, rand = Math.random, minAt = 0) {
-  const free = [];
-  for (const w of windows && windows.length ? windows : WINDOWS_DEFAULT) {
-    const a = zonedMs(day, w[0], tz), b = zonedMs(day, w[1] < LAST_HM ? w[1] : LAST_HM, tz);
-    for (let t = a; t <= b; t += 60000) if (t > minAt && slotOk(t, acc, accounts, items, windows, tz, now, exceptId)) free.push(t);
-  }
+  const free=freeMinutes(day,acc,accounts,items,windows,tz,now,exceptId,minAt);
   return free.length ? free[Math.floor(rand() * free.length)] : null;
 }
 /* the first day the pace allows that also has a free minute -> {day, at} or null */
@@ -1614,11 +1626,10 @@ function calFile(rec,name){
   return rec?.name===name&&(!rec.own||Number.isSafeInteger(rec.size)&&rec.size>0&&rec.size<=P.MAX_BYTES&&
     rec.chunks===Math.ceil(rec.size/P.CHUNK_BYTES)&&/^[a-f0-9]{64}$/i.test(rec.sha256));
 }
-async function calendarInput(store,b,now,doc,hold,scheduler){
-  const fresh=key=>store.get(key,{type:"json",consistency:"strong"});
+function calendarReader(fresh,doc){
   // Use the exact conditional-write document on a retry. The other documents
   // are freshly read on each attempt and are not part of that transaction.
-  const strong={get:async key=>{
+  return {get:async key=>{
     const v=key===POSTS&&doc!==undefined?doc:await fresh(key);
     if(key===SETTINGS)calRows(v?.accounts);
     if(key===STATE){
@@ -1633,6 +1644,100 @@ async function calendarInput(store,b,now,doc,hold,scheduler){
     }
     return v;
   }};
+}
+function calendarPicks(b,all){
+  if(!Array.isArray(b.accounts)||b.accounts.some(x=>typeof x!=="string"))fail("Pick the phone accounts first.");
+  const accounts=pickedAccounts([...new Set(b.accounts.map(x=>x.toLowerCase()))],all);
+  calCheck(accounts.length===b.accounts.length);
+  return accounts;
+}
+async function calendarPair(b,rec,all,pages,accounts,fresh,now){
+  // Bind the composer's exact pair on preview, commit and every conditional retry.
+  const {page,handle,channelId,source}=b.pair||{};
+  const pg=pages.find(x=>x.id===page), route=pg?.studioRoute;
+  const access=pg && B.accessOf(pg,"youtube"), pulse=await fresh("banks/studio-pulse.json");
+  if(!route || pg.retired || pg.youtube!==handle ||
+      route.handle!==handle || route.channelId!==channelId || route.account!==source ||
+      route.paused || route.privacy!=="public" || access?.state!=="ok" || access.channelId!==channelId ||
+      !B.livePlatforms(pg).includes("youtube") || accounts[0]?.id!==source || accounts[0].platform!=="tiktok" ||
+      accounts.some(a=>a.page!==page) || pulse?.status!=="ok" || pulse.apiAccess?.[channelId]!=="ready" ||
+      !pulse.channels?.includes(channelId) || !Number.isFinite(pulse.at) || pulse.at>now || now-pulse.at>900000)
+    fail("Check the linked TikTok and YouTube accounts and the Mac connection.",409,"pair");
+  // New post reserves both phone slots or neither. Reject stale, partial
+  // choices on preview, confirmation and retries. Existing moves keep their destinations.
+  if(rec.group==="anime" || rec.group==="movie" || (rec.group==="stock" && B.getsHers(pg))){
+    const live=B.livePlatforms(pg);
+    for(const [index,platform] of ["tiktok","instagram"].entries()){
+      const a=accounts[index], state=a && accStatus(all.state,a.id);
+      if(!live.includes(platform) || !a || a.platform!==platform || a.id!==idOf(platform,pg[platform]) ||
+         !a.phone || !a.posting?.on || state?.status!=="posting" ||
+         (state.page && state.page!==page) || (state.phone && state.phone!==a.phone))
+        fail("Check "+B.PLATFORM_LABEL[platform]+" in Farm and choose the full account group again.",409,"pair");
+    }
+  }
+  return {page,handle,channelId,source};
+}
+function calendarDate(d,today){
+  return typeof d==="string"&&DAY_RE.test(d)&&d>=today&&Number.isFinite(Date.parse(d))&&addDays(d,0)===d;
+}
+function calendarBlock(all,a,items,d,today){
+  const tz=all.settings.timezone,label=B.PLATFORM_LABEL[a.platform];
+  const cap=allowedOn(a,accStatus(all.state,a.id),d,today);
+  if(!cap)return label+" is not ready to post on this date.";
+  if(items.filter(x=>x.account===a.id&&counted(x)&&dayOfItem(x,tz)===d).length>=cap)
+    return label+" has reached its daily limit of "+cap+".";
+  if(!gapOk(a,items,tz,d,null))return label+" allows "+paceWords(a.posting)+".";
+  return "";
+}
+// A suggestion is never a reservation. The normal preview and conditional write
+// independently recheck the file, caption, exact destinations and phone times.
+function calendarOpenings(all,accounts,requested,now,items){
+  const S=all.settings,tz=S.timezone,today=dayOf(now,tz);
+  const clock=minuteClock(tz);
+  let reason="";
+  for(let i=0;i<=30;i++){
+    const day=addDays(requested,i);
+    const block=accounts.map(a=>calendarBlock(all,a,items,day,today)).filter(Boolean).join(" ");
+    if(block){if(!i)reason=block;continue;}
+    const [tt,ig]=accounts.map(a=>freeMinutes(day,a,S.accounts,items,S.windows,tz,now,null).sort((a,b)=>a-b));
+    // Both apps have distinct accounts. The pair gap also covers same-phone
+    // spacing. Sweep both ordered lists just once, keeping the earliest follower.
+    const times=[],seen=new Set();
+    let j=0;
+    for(const t of tt){
+      const hm=clock.format(t);
+      if(seen.has(hm))continue;
+      // A repeated clock minute at the autumn change must resolve to the same
+      // instant as a typed time. Ordinary posting windows never span the change.
+      if(hm<"03:00" && zonedMs(day,hm,tz)!==t)continue;
+      if(ig){
+        while(j<ig.length && ig[j]<t+MIN_GAP_PAIR)j++;
+        if(j===ig.length)break;
+      }
+      times.push([hm,ig?clock.format(ig[j]):""]);
+      seen.add(hm);
+    }
+    if(times.length)return {requested,day,times,reason};
+    if(!i)reason=ig?"No posting window has space for TikTok and then Instagram at least 30 minutes later.":"No time is free in the posting windows.";
+  }
+  return {requested,day:"",times:[],reason};
+}
+export async function calendarSlots(store,b,now){
+  const kind=P.OWN_KINDS.find(x=>x.key===b?.kind);
+  if(!kind || !b.pair || !Array.isArray(b.accounts) || !b.accounts.length)fail("Choose an account group.");
+  const fresh=key=>store.get(key,{type:"json",consistency:"strong"});
+  const strong=calendarReader(fresh);
+  const [all,pages]=await Promise.all([readAll(strong,true),B.readPagesStrict(strong)]);
+  if(!calendarDate(b.day,dayOf(now,all.settings.timezone)))fail("Choose a date from today onwards.");
+  const accounts=calendarPicks(b,all);
+  const pair=await calendarPair(b,kind,all,pages,accounts,fresh,now);
+  const pg=pages.find(x=>x.id===pair.page);
+  if(!B.mayTake(pg,kind,kind.group,pages))fail("Choose a matching account group.",409,"pair");
+  return calendarOpenings(all,accounts,b.day,now,[...all.posts,...all.stories.filter(counted)]);
+}
+async function calendarInput(store,b,now,doc,hold,scheduler){
+  const fresh=key=>store.get(key,{type:"json",consistency:"strong"});
+  const strong=calendarReader(fresh,doc);
   const [all,pages,presetRows,shorts,logs]=await Promise.all([
     readAll(strong,true),B.readPagesStrict(strong),fresh(B.PRESETS_KEY),
     readShorts({get:async key=>{
@@ -1666,9 +1771,7 @@ async function calendarInput(store,b,now,doc,hold,scheduler){
     fail("Use a video you uploaded through New post with your own login.",403,"forbidden");
   let accounts=null,options={};
   if(adding){
-    if(!Array.isArray(b.accounts)||b.accounts.some(x=>typeof x!=="string"))fail("Pick the phone accounts first.");
-    accounts=pickedAccounts([...new Set(b.accounts.map(x=>x.toLowerCase()))],all);
-    calCheck(accounts.length===b.accounts.length);
+    accounts=calendarPicks(b,all);
     if(hold){
       const page=pages.find(x=>x.id===accounts[0].page);
       const picks=accounts.filter(a=>a.page===accounts[0].page).map(a=>a.platform);
@@ -1678,32 +1781,10 @@ async function calendarInput(store,b,now,doc,hold,scheduler){
     options=cleanOptions(b);
     draftSnapshot(rec,b);
     if(b.pair!==undefined){
-      // Bind the composer's exact pair on preview, commit and every conditional retry.
-      const {page,handle,channelId,source}=b.pair||{};
-      const pg=pages.find(x=>x.id===page), route=pg?.studioRoute;
-      const access=pg && B.accessOf(pg,"youtube"), pulse=await fresh("banks/studio-pulse.json");
-      if(!rec?.own || !rec.libraryCaption || !route || pg.retired || pg.youtube!==handle ||
-          route.handle!==handle || route.channelId!==channelId || route.account!==source ||
-          route.paused || route.privacy!=="public" || access?.state!=="ok" || access.channelId!==channelId ||
-          !B.livePlatforms(pg).includes("youtube") || accounts[0]?.id!==source || accounts[0].platform!=="tiktok" ||
-          accounts.some(a=>a.page!==page) || pulse?.status!=="ok" || pulse.apiAccess?.[channelId]!=="ready" ||
-          !pulse.channels?.includes(channelId) || !Number.isFinite(pulse.at) || pulse.at>now || now-pulse.at>900000)
-        fail("Check the linked TikTok and YouTube accounts and the Mac connection. Your video stays in Ready.",409,"pair");
+      if(!rec?.own || !rec.libraryCaption)fail("Choose a video from New post.",409,"pair");
+      options.pair=await calendarPair(b,rec,all,pages,accounts,fresh,now);
       if(b.time!==undefined && (typeof b.time!=="string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)))
         fail("Choose a valid posting time.",400,"time");
-      // New post reserves both phone slots or neither. Reject stale, partial
-      // choices on preview, confirmation and retries. Existing moves keep their destinations.
-      if(rec.group==="anime" || rec.group==="movie" || (rec.group==="stock" && B.getsHers(pg))){
-        const live=B.livePlatforms(pg);
-        for(const [index,platform] of ["tiktok","instagram"].entries()){
-          const a=accounts[index], state=a && accStatus(all.state,a.id);
-          if(!live.includes(platform) || !a || a.platform!==platform || a.id!==idOf(platform,pg[platform]) ||
-             !a.phone || !a.posting?.on || state?.status!=="posting" ||
-             (state.page && state.page!==page) || (state.phone && state.phone!==a.phone))
-            fail("Check "+B.PLATFORM_LABEL[platform]+" in Farm and choose the full account group again. Your video stays in Ready.",409,"pair");
-        }
-      }
-      options.pair={page,handle,channelId,source};
       if(B.isHers(rec) && b.photoConsent!==true)fail("Confirm permission to share this personal footage.",409,"consent");
       if(/[<>]/.test(rec.libraryCaption.text) || /(?:^|\s)#(?:ad|sponsored|paidpartnership|aigenerated)(?:\s|$)/i.test(rec.libraryCaption.text))
         fail("This caption needs a disclosure or formatting check before automatic publishing.",409,"caption");
@@ -1763,7 +1844,7 @@ function calendarBuild(ctx,b,now,posts){
   const S=all.settings,tz=S.timezone,today=dayOf(now,tz),plan=calBlank();
   const {edit,day,op}=b;
   const reject=(code,t)=>({plan:refuse(plan,code,t)});
-  const valid=d=>typeof d==="string"&&DAY_RE.test(d)&&d>=today&&Number.isFinite(Date.parse(d))&&addDays(d,0)===d;
+  const valid=d=>calendarDate(d,today);
   if(!valid(day))return reject("date","Choose a valid date from today onwards.");
   const byApp=(a,b)=>FARM_PLATFORMS.indexOf(a.platform)-FARM_PLATFORMS.indexOf(b.platform);
   const group=name=>posts.filter(p=>p.edit===name&&p.status!=="cancelled").sort(byApp);
@@ -1836,8 +1917,8 @@ function calendarBuild(ctx,b,now,posts){
     const made=[],items=existing.slice();
     let after=0;
     for(const p of rows){
-      const a=account(p),cap=allowedOn(a,accStatus(all.state,p.account),d,today);
-      if(!cap||items.filter(x=>x.account===p.account&&counted(x)&&dayOfItem(x,tz)===d).length>=cap||!gapOk(a,items,tz,d,null))return null;
+      const a=account(p);
+      if(calendarBlock(all,a,items,d,today))return null;
       const prev=preferred.find(x=>x.account===p.account)||p;
       let at=!early&&prev.at?zonedMs(d,hmOf(prev.at,tz),tz):0;
       // Try the previous wall-clock time, then a reproducible early slot.
@@ -1895,11 +1976,13 @@ function calendarBuild(ctx,b,now,posts){
   const grouped=multi?multiPlan():null;
   const first=multi?grouped?.placed:place(moving,day,pool,displaced);
   if(!first||op==="replace"&&!old){
+    if(op==="add" && options.pair && !old)plan.availability=calendarOpenings(all,accounts,day,now,pool);
     if(ctx.scheduler)return reject("occupied","That slot is unavailable. Choose another time or day.");
     if(!old&&!plan.displaced.length&&targets.size>1&&targets.size<=6&&multiPlan())
       plan.displaced.push({edit:"@day",title:[...targets].map(title).join(" + "),choices:["auto"],days:[]});
     if(plan.displaced.length)return {plan:refuse(plan,"occupied","Choose a video to move out of this day.",plan.displaced)};
     if(plan.locked.length)return reject("locked",plan.locked[0].reason);
+    if(plan.availability)return reject("pace",plan.availability.reason||"Choose an available TikTok time or let HQ choose.");
     return reject("pace",options.time?"That time is unavailable. Try another minute or let HQ pick a slot.":"No time fits every selected account that day. Check posting limits, phone spacing and warm-up.");
   }
   let rest=grouped?.later||[];

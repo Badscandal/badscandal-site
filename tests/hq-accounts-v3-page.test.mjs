@@ -245,11 +245,12 @@ test("the Library card ticks accounts: one per app, TikTok first; a second TikTo
 test("Upload a video: the form in Ready, what it refuses, and the upload itself in pieces (begin, each piece with its sha256, commit)", async () => {
   const { H, st } = edits({ mode: "content" });
   st.posts = POSTS(); st.overview = { songs: [{ slug: "touchme", title: "Touch Me" }] };
-  assert.match(H.readyHtml(), /<div class="upbar"><button type="button" class="copybtn" data-upopen="1">\+ Upload a video<\/button><\/div>/);
+  // 19 Dec 2026: the same Ready form takes one or several files.
+  assert.match(H.readyHtml(), /<div class="upbar"><button type="button" class="copybtn" data-upopen="1">\+ Upload videos<\/button><\/div>/);
   st.up = { kind: "stock", title: "A made-up <clip>", song: "touchme" };
   const form = H.uploadHtml();
   assert.match(form, /<form class="wscard upform" data-upform="1"/);
-  assert.match(form, /<input type="file" data-upfile="1" accept="video\/mp4,video\/quicktime,\.mp4,\.mov,\.m4v">/);
+  assert.match(form, /<input type="file" data-upfile="1" accept="video\/mp4,video\/quicktime,\.mp4,\.mov,\.m4v" multiple>/);
   /* 11 Dec 2026 (upload category; intended change): "What is it?" is required with nothing picked first ("Choose a
      category"), and Female power (English) · her photos & videos is a fourth choice */
   assert.match(form, /What is it\? <small class="dmeta">required<\/small><select data-up="kind" required aria-required="true"><option value="">Choose a category<\/option><option value="movie">Movie edits<\/option><option value="anime">Anime Edits<\/option><option value="stock" selected>Female power \(English\)<\/option><option value="stock-hers">Female power \(English\) · her photos &amp; videos<\/option><\/select>/); /* 19 Dec 2026: Female power (Brazil) is gone */

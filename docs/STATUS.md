@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · Calendar availability and bulk uploads
+
+Ready can accept several files with separate titles and captions. Calendar offers available starts and automatic selection in New post and on timing refusals. The read-only lookup checks the signed-in scheduling permission, group, channel and phone status. The booking still needs a fresh review and matching confirmation. Verify the production assets, signed-out gates and active groups on release.
+
 ## 19 Dec 2026 · Song pages: language by country, EN / ES / PT buttons
 
 Released in #275. Every song page opens in Portuguese from Brazil and in Spanish from Spanish-speaking Latin America, whatever the phone's language; elsewhere the device language decides, as before. Three buttons top right (EN, ES, PT) change the words in place and keep the choice under the home page's own key, so no visit is counted twice.

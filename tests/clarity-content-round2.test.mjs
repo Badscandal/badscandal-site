@@ -133,7 +133,8 @@ test("the Library names its two starts and keeps manual upload", () => {
   const html = p.E.readyHtml();
   const a = html.indexOf('<h2 class="t-lbl su-lbl">New video</h2>'), b = html.indexOf('<h2 class="t-lbl su-lbl">From the Library</h2>'), c = html.indexOf('class="edbanks"');
   assert.ok(a > 0 && a < b && b < c, "New video, then From the Library, then the shelves");
-  assert.match(html, /<div class="upbar"><button type="button" class="copybtn" data-upopen="1">\+ Upload a video<\/button><\/div>/);
+  // 19 Dec 2026: the same Ready form takes one or several files.
+  assert.match(html, /<div class="upbar"><button type="button" class="copybtn" data-upopen="1">\+ Upload videos<\/button><\/div>/);
   assert.match(html, /To have one made instead, use <button type="button" class="fm-text" data-farea="make">Make ›<\/button>/);
   p.click({ "data-upopen": "1" });
   const open = p.E.readyHtml();

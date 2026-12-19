@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · Calendar availability and bulk uploads
+
+Content → Library → Ready uploads one file or a batch in sequence. Review one category, optional song, Library titles and caption choice before starting. An interrupted batch stops on the current video. A saved file stays in Ready. Each card uses the existing scheduling controls, including caption and personal media checks.
+
+Farm → Calendar → New post checks the chosen group and date before upload. Select a listed start, type a minute or let HQ choose. A full date shows its limit and the next date with space. Choosing another date or time checks the plan again. Only confirmation can book. No change to worker routing, publication checks or existing reservations.
+
 ## 19 Dec 2026 · Song pages: language by country, EN / ES / PT buttons
 
 The rule is in the inline script of `tools/song-template.html` (order: a tapped choice in `bs_lang`, then the edge function's `data-geo`, then the device language). `window.__bsSay(lang)` repaints the words; `js/song.js` calls it on a tap and repaints the notice and the consent bar. The country list is in that inline script. Tests: `tests/song-language.test.mjs`. After a template edit run `node tools/new-song.mjs --rebuild`.
@@ -497,6 +503,8 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
+
+- `codex/hq-calendar-slots` adds Calendar availability and bulk uploads to Ready. Check production after release.
 
 
 

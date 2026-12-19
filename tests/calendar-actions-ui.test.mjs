@@ -307,3 +307,45 @@ test("A scheduler can use New post without Library, move or replacement controls
   sample.st.farm.canScheduleOwn=true;
   assert.equal(sample.H.cal.open(req,"Test","composer"),false);
 });
+
+test("Calendar openings recheck a selected time or automatic next day without applying or moving anything",async()=>{
+  for(const owner of [true,false])for(const choice of ["08:15",""]){
+    const e=edits({me:{owner}});
+    e.st.farm.canScheduleOwn=true;
+    const req={...ADD(),pair:{page:"demo",channelId:"demo"},time:"23:21",captionVersion:"draft"};
+    const availability={requested:DAY,day:shift(DAY,1),reason:"Instagram has reached its daily limit.",times:[["08:15","08:45"],["18:00","18:30"]]};
+    e.answers.push(ok({...FIX.taken,availability}));
+    assert.ok(e.H.cal.open(req,"My video","composer"));
+    await settle();
+    assert.match(e.html(),/Let HQ choose/);
+    assert.match(e.html(),/Instagram has reached its daily limit/);
+    assert.match(e.html(),/data-slot="08:15"/);
+    assert.match(confirm(e.html()),/disabled/);
+    e.click("data-slot","03:15");
+    assert.equal(e.calls.length,1);
+    e.click("data-slot",choice);
+    await settle();
+    assert.equal(e.calls.length,2);
+    assert.match(e.calls[1].url,/calendar\/plan$/);
+    assert.equal(e.calls[1].body.day,availability.day);
+    assert.equal(e.calls[1].body.time,choice||undefined);
+    assert.equal(e.calls[1].body.out,undefined);
+    assert.equal(e.calls[1].body.captionVersion,"draft");
+  }
+});
+
+test("Calendar review offers a real alternative without directing the uploader to an absent time input",async()=>{
+  const e=edits();
+  const availability={requested:DAY,day:DAY,reason:"",times:[["08:00","08:30"],["18:00","18:30"]]};
+  e.answers.push(ok({...FIX.locked,availability}));
+  e.H.cal.open({...ADD(),pair:{page:"demo",channelId:"demo"},time:"23:21"},"My video","composer");
+  await settle();
+  assert.match(e.html(),/23:21 is unavailable/);
+  assert.doesNotMatch(e.html(),/type a different minute/);
+  assert.match(e.html(),/Let HQ choose/);
+  e.click("data-slot","18:00");
+  await settle();
+  assert.equal(e.calls.at(-1).body.time,"18:00");
+  assert.equal(e.calls.at(-1).body.day,DAY);
+  assert.equal(e.calls.some(x=>x.url.endsWith("/apply")),false);
+});

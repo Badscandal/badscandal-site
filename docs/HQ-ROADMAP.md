@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · Calendar availability and bulk uploads
+
+Show times that fit the selected account group, explain blocked dates and offer another date without moving bookings. Keep bulk ingestion in Content alongside generated edits. Test the separate workflows with synthetic uploads, including a lost response, retry, duplicate, busy phone, full date and changed booking.
+
 ## 19 Dec 2026 · Calendar account groups (#278)
 
 Released in #278. Desktop and mobile tests covered Movie, Anime and Journal groups, saved drafts, a separate Short and a changed phone status. The production check stopped before submission.
