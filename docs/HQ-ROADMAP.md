@@ -1,6 +1,8 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
-## 19 Dec 2026 · A simpler Library
+## 19 Dec 2026 · A simpler Library (#286)
+
+Released in #286. Verified the removal in the live Library.
 
 Keep Going out focused on upcoming and active posts. Use Calendar for outcomes. Preserve the underlying tracking records and checks.
 

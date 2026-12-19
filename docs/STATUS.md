@@ -1,6 +1,8 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · A simpler Library
+## 19 Dec 2026 · A simpler Library (#286)
+
+Production and preview matched twelve public assets with cache `e5b250e6e9fc`. Fifteen signed-out checks returned 401. All 2,065 tests passed on Node 22 and 24. Verified full and empty queues on desktop and mobile, including older unconfirmed records.
 
 Removed the duplicate verification list, closed records and related overdue badges from Library. The counts reflect active cards even if older verification records exist. Published history, background checks, alerts and scheduled work are unchanged.
 

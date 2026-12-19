@@ -1,6 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 19 Dec 2026 · A simpler Library
+## 19 Dec 2026 · A simpler Library (#286)
+
+Live in #286. Checked Going out and Calendar in Chrome. The existing bookings retained their times and destinations. No worker changes.
 
 Content → Library → Going out opens on the active videos. Calendar shows publication results and failures. The Home alert for missing confirmation opens Calendar. Check the original account before retrying an uncertain upload.
 
@@ -523,8 +525,6 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
-
-- `codex/hq-library-cleanup` removes the duplicate verification section. Check the live Library and Calendar after release.
 
 
 
