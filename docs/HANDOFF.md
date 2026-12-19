@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · Song pages: language by country, EN / ES / PT buttons
+
+The rule is in the inline script of `tools/song-template.html` (order: a tapped choice in `bs_lang`, then the edge function's `data-geo`, then the device language). `window.__bsSay(lang)` repaints the words; `js/song.js` calls it on a tap and repaints the notice and the consent bar. The country list is in that inline script. Tests: `tests/song-language.test.mjs`. After a template edit run `node tools/new-song.mjs --rebuild`.
+
+Site-wide: `js/i18n.js` reads `<html data-geo>` after the saved choice and before the device language; `netlify/edge-functions/site-geo.js` (the song function re-exported, with its own path list) writes it. A new page that loads `js/i18n.js` needs `data-geo=""` on `<html>` and its URL shapes in that list (`tests/site-language.test.mjs`).
+
 ## 19 Dec 2026 · Calendar account groups (#278)
 
 Live in #278. All three groups showed the correct handles in New post with no Instagram checkbox. The previously scheduled phone destinations and times stayed in place. No booking was made during verification.

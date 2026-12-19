@@ -54,6 +54,11 @@ h1{margin:22px 0 2px;font-size:34px;line-height:1.05;font-weight:800;letter-spac
 .consent a{color:var(--paper)}
 .consent div{display:flex;gap:8px}
 .consent button{flex:1;font:600 14px/1 inherit;font-family:inherit;padding:11px 10px;border-radius:999px;border:1px solid #555;background:transparent;color:var(--paper);cursor:pointer}
+/* EN / ES / PT, top right, the same three as the home page (19 Dec 2026) */
+.lang{position:fixed;top:calc(8px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:4;display:flex;gap:2px;align-items:center}
+.lang button{background:none;border:0;cursor:pointer;font:500 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.12em;color:var(--muted);min-width:40px;height:40px;padding:0;border-radius:999px;-webkit-tap-highlight-color:transparent}
+.lang button span{display:inline-block;padding:7px 8px;border-radius:999px}
+.lang button.on span{color:var(--ink);background:#fff}
 .ask body{padding-bottom:150px}
 @media (prefers-reduced-motion:reduce){.sp{transition:none}.sp:active{transform:none}}
 @media (min-height:760px){h1{font-size:38px}}
@@ -61,6 +66,7 @@ h1{margin:22px 0 2px;font-size:34px;line-height:1.05;font-weight:800;letter-spac
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
+<div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en"><span>EN</span></button><button type="button" data-lang="es"><span>ES</span></button><button type="button" data-lang="pt"><span>PT</span></button></div>
 <main id="song" data-slug="loveyou" data-title="Love you" data-date="2026-11-27" data-track="https://open.spotify.com/track/1faSDnb1WjkTkD97wmaPpZ" data-artist="https://open.spotify.com/artist/29kaubgb6Esvwu0idVndGy" data-pixel="">
   <img class="cover" src="assets/loveyou-cover-600-v1.webp" width="600" height="600" alt="Love you by BADSCANDAL, cover art" fetchpriority="high" decoding="async">
   <h1>Love you</h1>
@@ -72,25 +78,36 @@ h1{margin:22px 0 2px;font-size:34px;line-height:1.05;font-weight:800;letter-spac
     <span id="spt">Listen on Spotify</span>
   </a>
   <script>/* Before first paint: language, Follow (not out yet, in the visitor's own time zone) or
-     Listen, the countdown, and the moment the button became tappable ("speed" in /admin). */
+     Listen, the countdown, and the moment the button became tappable ("speed" in /admin).
+     Language (19 Dec 2026): a tapped EN / ES / PT wins (bs_lang, shared with the home page); else Brazil
+     reads Portuguese and Spanish-speaking Latin America reads Spanish (the edge function's data-geo);
+     else the device language, as before. */
   (function(){var B={en:["Listen on Spotify","Follow on Spotify","Out","Out now","Also on"],
   pt:["Ouvir no Spotify","Seguir no Spotify","Sai em","Já disponível","Também em"],es:["Escuchar en Spotify","Seguir en Spotify","Sale el","Ya disponible","También en"],
   de:["Auf Spotify anhören","Auf Spotify folgen","Ab","Jetzt erhältlich","Auch auf"],fr:["Écouter sur Spotify","Suivre sur Spotify","Sortie le","Disponible","Aussi sur"],
   it:["Ascolta su Spotify","Segui su Spotify","Esce il","Disponibile ora","Anche su"],nl:["Luister op Spotify","Volg op Spotify","Uit op","Nu uit","Ook op"],
   pl:["Słuchaj w Spotify","Obserwuj w Spotify","Premiera","Już jest","Także w"],cs:["Poslechnout na Spotify","Sledovat na Spotify","Vychází","Už venku","Také na"]},
-  d=document,m=d.getElementById("song"),l=String((navigator.languages&&navigator.languages[0])||navigator.language||"en").slice(0,2).toLowerCase();
-  var w=B[l]||B.en;window.__bsLang=l;window.__bsListen=w[0];d.documentElement.lang=B[l]?l:"en";
+  d=document,h=d.documentElement,m=d.getElementById("song"),g=(h.getAttribute("data-geo")||"").toUpperCase(),l="";
+  try{l=localStorage.getItem("bs_lang")||""}catch(e){}
+  if(!/^(en|es|pt)$/.test(l))l=g==="BR"?"pt":/^(MX|AR|CO|CL|PE|VE|EC|GT|CU|BO|DO|HN|PY|SV|NI|CR|PA|UY|PR)$/.test(g)?"es":
+  String((navigator.languages&&navigator.languages[0])||navigator.language||"en").slice(0,2).toLowerCase();
   /* "YYYY-MM-DD" -> local midnight, built from parts (never Date.parse: that is UTC midnight) */
   var p=/^(\d{4})-(\d{2})-(\d{2})$/.exec(m.getAttribute("data-date")||""),at=p?new Date(+p[1],+p[2]-1,+p[3]).getTime():0;
   var soon=at>0&&Date.now()<at,track=m.getAttribute("data-track"),a=d.getElementById("sp");
   window.__bsSong={at:at};a.href=soon||!track?m.getAttribute("data-artist"):track;
-  d.getElementById("spt").textContent=w[soon?1:0];d.getElementById("outnow").firstChild.nodeValue=w[3];
-  var also=d.getElementById("also");if(also){also.hidden=soon;d.getElementById("alsot").textContent=w[4]}
+  /* every word on the page in language n; js/song.js calls it again when EN / ES / PT is tapped */
+  function say(n){var w=B[n]||B.en,now=at>0&&Date.now()<at,x=d.querySelectorAll(".lang button"),i;
+  window.__bsLang=n;window.__bsListen=w[0];h.lang=B[n]?n:"en";
+  for(i=0;i<x.length;i++){x[i].className=x[i].getAttribute("data-lang")===n?"on":"";x[i].setAttribute("aria-pressed",x[i].className?"true":"false")}
+  d.getElementById("spt").textContent=w[now?1:0];d.getElementById("outnow").firstChild.nodeValue=w[3];
+  var t=d.getElementById("alsot");if(t)t.textContent=w[4];
+  if(now){var day="";try{day=new Date(at).toLocaleDateString(B[n]&&n!=="en"?n:"en-GB",{day:"numeric",month:"long"})}catch(e){}
+  d.getElementById("cdl").textContent=w[2]+" "+day}}
+  window.__bsSay=say;say(l);
+  var also=d.getElementById("also");if(also)also.hidden=soon;
   if(soon){var c=d.getElementById("cd"),s=Math.floor((at-Date.now())/1000),q=function(v){return v<10?"0"+v:String(v)},
   v={d:String(Math.floor(s/86400)),h:q(Math.floor(s%86400/3600)),m:q(Math.floor(s%3600/60)),s:q(s%60)},k;
-  for(k in v)c.querySelector('[data-cd="'+k+'"]').textContent=v[k];
-  var day="";try{day=new Date(at).toLocaleDateString(B[l]&&l!=="en"?l:"en-GB",{day:"numeric",month:"long"})}catch(e){}
-  d.getElementById("cdl").textContent=w[2]+" "+day;c.hidden=false}
+  for(k in v)c.querySelector('[data-cd="'+k+'"]').textContent=v[k];c.hidden=false}
   if(window.requestAnimationFrame)requestAnimationFrame(function(){setTimeout(function(){window.__bsReady=Math.round(performance.now())},0)});})();</script>
 </main>
 <p class="note"><span id="note">We count visits and use the Meta Pixel to measure our ads.</span> <a id="pl" href="/privacy">Privacy</a></p>

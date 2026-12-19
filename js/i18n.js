@@ -23,13 +23,19 @@
   "use strict";
 
   var LANGS = ["en", "es", "pt"];
-  /* A tapped EN/ES/PT wins forever (localStorage). Otherwise follow the DEVICE language
+  /* A tapped EN/ES/PT wins forever (localStorage). Then the country (below). Otherwise follow the DEVICE language
      (25 Oct 2026): navigator.languages is the phone's system list — iPhone Settings ->
      Language & Region, also inside the Instagram/TikTok in-app browsers. First supported
      entry wins, so pt-PT/pt-BR -> PT and es-ES/es-MX -> ES; anything else stays English.
      Not stored, so changing the phone's language changes the site with it. */
   var lang = null;
   try { lang = localStorage.getItem("bs_lang"); } catch (e) {}
+  /* 19 Dec 2026: before the device language, the country (netlify/edge-functions/site-geo.js writes it on
+     <html data-geo>): Brazil reads Portuguese, Spanish-speaking Latin America reads Spanish, the same rule as
+     the song pages (tools/song-template.html). No country, or any other one: the device language decides. */
+  var geo = String(document.documentElement.getAttribute("data-geo") || "").toUpperCase();
+  var byCountry = geo === "BR" ? "pt" : /^(MX|AR|CO|CL|PE|VE|EC|GT|CU|BO|DO|HN|PY|SV|NI|CR|PA|UY|PR)$/.test(geo) ? "es" : "";
+  if (LANGS.indexOf(lang) < 0 && byCountry) lang = byCountry;
   if (LANGS.indexOf(lang) < 0) {
     lang = "en";
     var prefs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ""];

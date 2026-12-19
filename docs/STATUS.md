@@ -1,5 +1,11 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · Song pages: language by country, EN / ES / PT buttons
+
+Released in #275. Every song page opens in Portuguese from Brazil and in Spanish from Spanish-speaking Latin America, whatever the phone's language; elsewhere the device language decides, as before. Three buttons top right (EN, ES, PT) change the words in place and keep the choice under the home page's own key, so no visit is counted twice.
+
+The same rule now covers the rest of the site (home, plug-in store, plug-in update page): Brazil opens in Portuguese, Spanish-speaking Latin America in Spanish, a tapped EN / ES / PT still wins. Future releases get it from the song template.
+
 ## 19 Dec 2026 · Calendar account groups (#278)
 
 Production matched twelve release assets with cache `d5b092072046`. All thirteen signed-out checks returned 401. All 2,040 tests passed on Node 22 and 24 at the release commit. The course booking exercise passed in both languages.

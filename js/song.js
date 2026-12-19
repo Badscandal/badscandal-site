@@ -71,9 +71,10 @@
     try { fetch(url, { method: "POST", body: s, keepalive: true }).catch(function () {}); } catch (e) {}
   }
 
-  /* ---- language: the inline script under the button picked it ---- */
+  /* ---- language: the inline script under the button picked it (a tapped EN / ES / PT, else Brazil and
+     Spanish-speaking Latin America by country, else the device language) ---- */
   var lang = window.__bsLang || "en";
-  var T = {
+  var TT = {
     en: ["We count visits and use the Meta Pixel to measure our ads.", "Privacy",
       "Can we use the Meta Pixel to measure our ads? It shares this visit with Meta.", "Allow", "No thanks"],
     pt: ["Contamos as visitas e usamos o Pixel da Meta para medir nossos anúncios.", "Privacidade",
@@ -92,11 +93,24 @@
       "Czy możemy użyć Piksela Meta do mierzenia naszych reklam? Ta wizyta zostanie udostępniona Meta.", "Zezwól", "Nie, dziękuję"],
     cs: ["Počítáme návštěvy a k měření reklam používáme Meta Pixel.", "Soukromí",
       "Můžeme k měření reklam použít Meta Pixel? Tato návštěva bude sdílena s Meta.", "Povolit", "Ne, děkuji"],
-  }[lang];
+  };
   function text(id, s) { var el = d.getElementById(id); if (el && s) el.firstChild.nodeValue = s; }
-  if (T && lang !== "en") {
+  function words() {
+    var T = TT[lang] || TT.en;
     text("note", T[0]); text("pl", T[1]); text("cpl", T[1]); text("ctext", T[2] + " "); text("cyes", T[3]); text("cno", T[4]);
   }
+  if (TT[lang] && lang !== "en") words();
+  /* 19 Dec 2026: EN / ES / PT top right, like the home page. The choice is kept (bs_lang, the home page's own
+     key) and the words change in place: no reload, so the visit is not counted twice. */
+  d.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest(".lang button");
+    var l = b && b.getAttribute("data-lang");
+    if (!l || !TT[l] || l === lang) return;
+    lang = l;
+    set("localStorage", "bs_lang", l);
+    if (window.__bsSay) window.__bsSay(l);
+    words();
+  });
 
   /* ---- where the visit came from ---- */
   var q = new URLSearchParams(location.search);
@@ -341,12 +355,11 @@
   }
 
   /* ---- countdown + the flip at zero (songs not out yet) ---- */
-  var LISTEN = window.__bsListen || "Listen on Spotify";
   function setButton() {
     var t = target();
     btn.href = t.web;
     var label = d.getElementById("spt");
-    if (label && !before()) label.textContent = LISTEN;
+    if (label && !before()) label.textContent = window.__bsListen || "Listen on Spotify";
   }
   var cd = d.getElementById("cd");
   function pad(v) { return v < 10 ? "0" + v : String(v); }
