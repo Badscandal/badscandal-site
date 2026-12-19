@@ -181,8 +181,6 @@ body.focus #layout{grid-template-columns:1fr}body.focus #rail{display:none}body.
 .dryrun select{width:100%;margin-top:5px;font-size:16px}
 .trialfields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .trialfields input{display:block;width:100%;margin-top:5px;height:46px;color:var(--ink);font:500 16px var(--f)}
-.trialig{display:flex;align-items:center;min-height:44px;gap:9px;margin:5px 0 10px}
-.trialig input{accent-color:#19372f;width:19px;height:19px;padding:0;flex:none;margin:0}
 .dryrun output:not(:empty){display:block;font-size:15px;font-weight:500;line-height:1.65;color:#164735;margin-top:16px;white-space:pre-line}
 .fixes{padding:10px 0}
 .fixes .exp{margin-top:7px;background:#f1f5f2}

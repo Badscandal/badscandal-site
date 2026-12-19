@@ -172,7 +172,9 @@ test("Different accounts stay distinct and a stock-only group cannot take a pers
   st.farm.youtube.channels.push({page:MOVIES.id,source:"tiktok:"+MOVIES.tiktok,handle:"demo_other_movies",
     studio:{channelId:"UC"+"w".repeat(22)},api:"ready"});
   const [movie]=H.plannerPairs({family:"movie"});
-  assert.match(H.plannerRoute(movie,true,""),/data-pw-input="ig" checked/);
+  // 19 Dec: Movie Edits follows the same three-account Calendar rule as Journal.
+  assert.equal(movie.grouped,true);
+  assert.doesNotMatch(H.plannerRoute(movie,false,""),/data-pw-input="ig"/);
   assert.equal(movie.kind,"movie");
 });
 test("Review counts the pinned YouTube destination once in addition to the phones",()=>{
@@ -183,4 +185,39 @@ test("Review counts the pinned YouTube destination once in addition to the phone
   assert.match(review(ids,route.pair),/ · 3 accounts<\/p>/);
   assert.match(review(ids.slice(0,1),route.pair),/ · 2 accounts<\/p>/);
   assert.match(review(ids.slice(0,1)),/ · 1 account<\/p>/);
+});
+
+test("Anime and Movie New post each show the full group for new uploads and saved drafts",()=>{
+  for(const kind of ["anime","movie"]){
+    const {H,st,linked}=calendarGroup({family:kind,styles:[kind],locked:[kind],herPhotos:false});
+    st.posts.pages=[B.pageOut(linked)];
+    for(const item of [undefined,{family:kind}]){
+      const rows=H.plannerPairs(item);
+      assert.equal(rows.length,1);
+      const [x]=rows;
+      assert.equal(x.kind,kind);
+      assert.match(x.label,kind==="movie"?/movie edits/i:/anime edits/i);
+      assert.ok(x.grouped && x.available);
+      assert.equal(x.ig.id,st.farm.accounts[1].id);
+      assert.equal(x.tt.id,x.pair.source);
+      const html=H.plannerRoute(x,false,"");
+      assert.match(html,/TikTok.*made_up_dtok.*Instagram.*made_up_dgram.*YouTube.*demo_channel/);
+      assert.doesNotMatch(html,/checkbox|Include Instagram/);
+    }
+    const selected=H.plannerPairs()[0].key;
+    const ig=st.farm.accounts[1];
+    for(const patch of [{paused:true},{enabled:false},{page:"pgwrong"},{status:"warming"},{posting:{on:false}},{phone:""}]){
+      st.farm.accounts[1]={...ig,...patch};
+      const [x]=H.plannerPairs();
+      assert.equal(x.available,false,JSON.stringify(patch));
+      assert.match(x.issue,/Instagram/);
+    }
+    st.farm.accounts[1]={...ig,id:"instagram:demo_new",handle:"demo_new"};
+    st.posts.pages[0].instagram="demo_new";
+    const [changed]=H.plannerPairs();
+    assert.ok(changed.available);
+    assert.notEqual(changed.key,selected);
+    st.posts.pages[0].warming=["tiktok"];
+    assert.equal(H.plannerPairs()[0].available,false);
+  }
 });

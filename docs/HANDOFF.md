@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · Calendar account groups
+
+Farm → Calendar → New post groups TikTok, Instagram and YouTube for Anime Edits and Movie edits as it already does for Herself Journal. The picker shows all three handles. If any destination needs attention, fix the account and reopen the saved draft. Existing bookings keep their original destinations.
+
 ## 19 Dec 2026 · Calendar video versions (#276)
 
 Live in #276. The matching Mac publisher is installed. It returned idle with three verified API connections, unchanged channel routes and the same review history. No public test post was made.
@@ -485,6 +489,8 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
+
+- `codex/hq-calendar-groups` groups Movie and Anime uploads. Verify the three live destinations for each group on release.
 
 
 

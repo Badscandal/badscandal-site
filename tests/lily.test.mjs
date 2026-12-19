@@ -85,7 +85,7 @@ test('Farm prompts use the right chat, time and Drive destination in both langua
 
 const practical = en => runInNewContext(['lessons','guide','operations','farm']
   .map(name=>file('lily/'+name+'.js','utf8')).join('\n')+
-  '\n;({farmPlan,opsPlan,opsLabels,lessonBackup,draftBrief,bookingPreview,formatOptions})',
+  '\n;({farmPlan,opsPlan,opsLabels,lessonBackup,draftBrief,bookingPreview,opsVisual,formatOptions})',
   {T:(a,b)=>en?a:b})
 test('Farm stands alone and covers registration through receipt checks in either language',()=>{
  const html=file('lily/index.html','utf8')
@@ -103,7 +103,7 @@ test('Farm stands alone and covers registration through receipt checks in either
   const ops=JSON.stringify(stages)
   for(const name of ['Home','Phones','Accounts','Calendar','Xcode','Developer Mode','Register device',
     'Save details','Register and prepare WDA','Finish registration','Numbers only','Warming',
-    'Account group','Herself Journal','Include Instagram','TikTok time','Upload & draft','Review schedule','Confirm','Activity','Ready'])assert.ok(ops.includes(name),name)
+    'Account group','Herself Journal','Anime Edits','Movie edits','Instagram','TikTok time','Upload & draft','Review schedule','Confirm','Activity','Ready'])assert.ok(ops.includes(name),name)
   assert.match(ops,/owner|proprietário/)
   assert.match(JSON.stringify(farmPlan()),/anime lyric edit/)
   assert.match(JSON.stringify(farmPlan()),/YYYY-MM-DD/)
@@ -135,11 +135,16 @@ test('Farm notes and progress restore independently of old creator backups',()=>
  assert.equal(out.operations.log[0].done,111)
  assert.equal(out.farm.log[0].note,'my earlier entry')
  assert.equal(lessonBackup({data:{operations:{at:6,log:[]}}}).operations.at,0)
- assert.equal(bookingPreview('2027-01-04','19:30',true,''),null)
- assert.equal(bookingPreview('','19:30',true,'movie'),null)
- assert.equal(bookingPreview('2027-01-04','',false,'movie'),null)
- assert.match(bookingPreview('2027-01-04','19:30',true,'movie'),/19:30.*Instagram.*YouTube/s)
- assert.doesNotMatch(bookingPreview('2027-01-04','19:30',false,'movie'),/Instagram/)
+ // 19 Dec: both practice groups include Instagram automatically, just like Calendar.
+ assert.equal(bookingPreview('2027-01-04','19:30',''),null)
+ assert.equal(bookingPreview('','19:30','movie'),null)
+ assert.equal(bookingPreview('2027-01-04','','movie'),null)
+ for(const en of [true,false]){
+   const {opsVisual,bookingPreview}=practical(en)
+   assert.doesNotMatch(opsVisual(4),/trialIG|checkbox/)
+   for(const kind of ['anime','movie'])assert.match(bookingPreview('2027-01-04','19:30',kind),/19:30.*TikTok.*Instagram.*YouTube/s)
+ }
+ assert.doesNotMatch(file('lily/media/Lilian-Claude.md','utf8'),/Include Instagram|Instagram choice|escolha do Instagram/)
  for(const f of ['farm','operations']){
    assert.doesNotMatch(file('lily/'+f+'.js','utf8'),/fetch\(|XMLHttpRequest|sendBeacon|drive\.google\.com\/drive\/folders/)
  }
