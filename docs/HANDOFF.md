@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · Verify phone readiness
+
+For a locked group with older phone flags, the owner can use Verify phones in Accounts. It appears only until the flags clear. Check both matching phone reports and earlier delivery evidence before the correction. If either phone is offline, warming up, paused or mismatched, the operation stops. Existing bookings and upload holds stay in place.
+
 ## 19 Dec 2026 · One Calendar destination for both video styles (#269)
 
 Live in #269. New post shows one account group for English stock edits and personal videos going to the same destination. It lists TikTok, Instagram and YouTube. Both phone accounts must still match at confirmation. Only confirmed TikTok delivery can trigger the pinned YouTube follow-up. Review counts all three. New files follow the personal footage consent path. Existing drafts keep their source, caption version and rights checks. No change to existing reservations, exclusions, account locks, publishing services or separate Make styles.
@@ -467,6 +471,8 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
+
+- `codex/hq-journal-readiness` checks legacy group readiness against live phones.
 
 
 - (11 Dec 2026, PR #225, LIVE) `replanNiche` in netlify/lib/farm.mjs: a niche's accounts are re-planned together, TikTok first; `stripStock` on stored and handed-out captions.

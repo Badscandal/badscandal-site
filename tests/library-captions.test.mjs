@@ -470,3 +470,68 @@ test("One grouped Calendar booking accepts both source styles, requires the righ
     assert.deepEqual((await s.get("post/"+c.edit+".json",{type:"json"})).taken.platforms.slice().sort(),["instagram","tiktok","youtube"]);
   }
 });
+
+async function journalProof() {
+  const {s,send,people}=await room(now);
+  const read=k=>s.get(k,{type:"json"});
+  const [p]=await read("banks/pages.json");
+  const pair={page:p.id,source:accounts[0],instagram:accounts[1],youtube:"sample_shorts",channelId:"UC"+"q".repeat(22),warming:["tiktok","instagram"]};
+  Object.assign(p,{youtube:pair.youtube,styles:["stock"],family:"stock",locked:["stock"],warming:[...pair.warming],
+    access:{youtube:{state:"ok",handle:pair.youtube,channelId:pair.channelId}},
+    studioRoute:{handle:pair.youtube,channelId:pair.channelId,privacy:"public",account:pair.source,since:new Date(now-60000).toISOString(),bookings:{}}});
+  await s.setJSON("banks/pages.json",[p]);
+  const state=await read(F.STATE);
+  for (const id of accounts) state.accounts[id].page=p.id;
+  await s.setJSON(F.STATE,state);
+  await s.setJSON(F.POSTS,{items:accounts.map((id,i)=>({id:"sproof"+i,edit:"finished"+i,platform:id.split(":")[0],account:id,page:p.id,status:"posted",postedAt:now-600000,verified:"reported"}))});
+  return {s,pair,p,read,state,send,people};
+}
+test("Only the owner can reconcile a legacy Journal group. Phone settings, locks, bookings and holds stay unchanged",async()=>{
+  const {s,p,pair,send,people,read}=await journalProof();
+  const path="accounts/confirm-phones";
+  const delegate={name:"Demo",id:"u0000000001",pv:1,role:"admin",hash:"fake",scheduleOwn:true};
+  await people.setJSON("auth/users.json",{users:[delegate]});
+  const keep=[F.STATE,F.SETTINGS,F.POSTS,"banks/studio-pulse.json"];
+  const before=await Promise.all(keep.map(read));
+  assert.equal((await send(path,pair,delegate)).status,403);
+  assert.equal((await send(path,pair,"anon")).status,401);
+  assert.equal((await send(path,pair)).status,200);
+  assert.deepEqual(await read("banks/pages.json"),[{...p,warming:[],updatedAt:new Date(now).toISOString()}]);
+  assert.deepEqual(await Promise.all(keep.map(read)),before);
+  assert.equal((await send(path,pair)).status,409);
+});
+test("A phone must be current, online, on the right page and posting. No evidence or a changed pairing stops repair",async()=>{
+  for(const reason of ["warm","old","paused","gone","offline","moved","phone","account","different","access","no receipt","not visible","changed group","unlocked"]){
+    const {s,read,p,pair,state}=await journalProof();
+    const settings=await read(F.SETTINGS),posts=await read(F.POSTS);
+    const reported=state.accounts[accounts[0]];
+    if(reason==="warm")reported.status="warming";
+    if(reason==="old")reported.at-=F.ONLINE_MS;
+    if(reason==="paused")settings.accounts.find(a=>a.id===accounts[1]).paused=true;
+    if(reason==="gone")delete state.accounts[accounts[1]];
+    if(reason==="offline")state.phones[0].online=false;
+    if(reason==="moved")reported.page="pgdifferent";
+    if(reason==="phone")reported.phone="other";
+    if(reason==="account")pair.instagram="instagram:other";
+    if(reason==="different")pair.channelId="UC"+"j".repeat(22);
+    if(reason==="access")p.access.youtube.state="lost";
+    if(reason==="no receipt")posts.items.pop();
+    if(reason==="not visible")posts.items[0].verified="not_visible";
+    if(reason==="changed group")p.warming.pop();
+    if(reason==="unlocked")p.locked=[];
+    await s.setJSON(F.STATE,state);await s.setJSON(F.SETTINGS,settings);
+    await s.setJSON(F.POSTS,posts);await s.setJSON("banks/pages.json",[p]);
+    await assert.rejects(F.reconcileJournalPhones(s,now,pair),/Check both phones/,reason);
+    assert.deepEqual(await read("banks/pages.json"),[p]);
+  }
+});
+test("Correcting an obsolete TikTok flag preserves the YouTube setting and the original source ID after a rename",async()=>{
+  const {s,read,p,pair}=await journalProof();
+  const settings=await read(F.SETTINGS);
+  settings.accounts.find(a=>a.id===accounts[0]).handle="current_demo";
+  await s.setJSON(F.SETTINGS,settings);
+  p.warming=["tiktok","youtube"];pair.warming=["tiktok"];
+  await s.setJSON("banks/pages.json",[p]);
+  await F.reconcileJournalPhones(s,now,pair);
+  assert.deepEqual((await read("banks/pages.json"))[0].warming,["youtube"]);
+});

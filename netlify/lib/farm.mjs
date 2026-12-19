@@ -2643,3 +2643,40 @@ export async function studioSources(store, now) {
     return {...a, confirmedPosting:!!(online && row.status==="posting" && row.posted>0 && row.lastPost>0 && row.lastPost<=now)};
   });
 }
+
+// Owner repair for legacy group flags only. Never change phone settings or reservations.
+// Repeat the live evidence checks if another owner changed the group concurrently.
+export async function reconcileJournalPhones(store, now, b) {
+  const stop = () => fail("Check both phones and their recent posts in Accounts. Nothing changed.", 409, "phone_check");
+  if (!b?.page || !b.source || !b.instagram || !b.youtube || !b.channelId || !Array.isArray(b.warming)) stop();
+  await mutate(store, B.PAGES_KEY, [], async pages => {
+    const p = Array.isArray(pages) && pages.find(x => x.id === b.page && !x.retired);
+    const route = p?.studioRoute;
+    if (!p || !B.getsHers(p) || !B.lockedTypes(p).includes("stock") || !B.handlesStyle(p, "stock") ||
+        !route || route.paused || route.channelId !== b.channelId || route.account !== b.source ||
+        route.handle !== b.youtube || p.youtube !== b.youtube || B.accessOf(p,"youtube").state !== "ok" ||
+        B.accessOf(p,"youtube").channelId !== route.channelId || !p.tiktok || !p.instagram ||
+        b.source !== idOf("tiktok",p.tiktok) || b.instagram !== idOf("instagram",p.instagram)) stop();
+    const flags = B.warmingOf(p).filter(pl => FARM_PLATFORMS.includes(pl));
+    if (!flags.length || flags.length !== b.warming.length || flags.some(pl => !b.warming.includes(pl))) stop();
+    const all = await readAll(store,true);
+    const fresh = at => Number.isSafeInteger(at) && at > 0 && at <= now && now - at < ONLINE_MS;
+    if (!fresh(all.state.at)) stop();
+    for (const id of [b.source,b.instagram]) {
+      const match = all.settings.accounts.filter(x => x.id === id);
+      const a = match[0], reported = accStatus(all.state,id);
+      if (match.length !== 1 || a.page !== p.id || a.platform !== id.split(":")[0] || !a.enabled || a.paused || a.trackOnly ||
+          !a.posting?.on || blocked(id) || !reported || reported.id !== id || reported.page !== p.id ||
+          !a.phone || reported.phone !== a.phone || reported.status !== "posting" || !fresh(reported.at) ||
+          !all.state.phones?.some(ph => ph.udid === a.phone && ph.online === true)) stop();
+      if (flags.includes(a.platform) && !all.posts.some(x =>
+          x.page === p.id && x.account === id && x.platform === a.platform &&
+          ["posted","verified"].includes(x.status) && x.verified !== "not_visible" &&
+          Number.isSafeInteger(x.postedAt) && x.postedAt > 0 && x.postedAt <= now)) stop();
+    }
+    p.warming = p.warming.filter(pl => !flags.includes(pl));
+    p.updatedAt = new Date(now).toISOString();
+    return {replace:pages};
+  });
+  return {ok:true};
+}
