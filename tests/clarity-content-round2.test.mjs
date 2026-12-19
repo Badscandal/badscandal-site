@@ -1,3 +1,4 @@
+// 19 Dec 2026: Weekly interactive results precede Needs you. All actions and the first opening remain.
 /* Content and Accounts clarity, round 2 (15 Dec 2026, js/hq-edits.js). What it pins:
    - Accounts Home reads "what needs you, then what is coming, then the rest"; the first open day is a line inside
      Coming up; the status card is drawn only when it says something the page does not already say;
@@ -26,7 +27,7 @@ function page({ sample = false } = {}) {
     HQWorkspace: { current: () => "farm", mode: () => "content", select() {} } };
   const ctx = { window: win, document: doc, localStorage: ls, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, console, navigator: {}, location: { search: "" }, IntersectionObserver: undefined, fetch: () => new Promise(() => {}) };
   win.window = win; win.document = doc; ctx.Date = Clock;
-  vm.createContext(ctx); vm.runInContext(LIB, ctx); win.HQLib = ctx.HQLib; vm.runInContext(JS, ctx);
+  vm.createContext(ctx); vm.runInContext(LIB, ctx); vm.runInContext(read("js/hq-report.js"),ctx); win.HQLib = ctx.HQLib; vm.runInContext(JS, ctx);
   const E = win.HQEdits, st = E.state();
   const fire = (type, t) => { for (const fn of on[type] || []) fn({ target: t, preventDefault() {} }); };
   const el = (attrs, more = {}) => { const t = { hasAttribute: (k) => k in attrs, getAttribute: (k) => (k in attrs ? attrs[k] : null), ...more }; t.closest = (s) => (s === "#editsBody" || Object.keys(attrs).some((k) => s.includes("[" + k + "]")) ? t : null); return t; };
@@ -37,13 +38,13 @@ const row = (id, acc, h, o = {}) => ({ id, account: acc, platform: acc.split(":"
 const ACC = (id, o = {}) => ({ id, label: "@made_up (" + (id.startsWith("tiktok") ? "TikTok" : "Instagram") + ")", handle: "made_up", platform: id.split(":")[0], status: "posting", ...o });
 const farm = (o = {}) => ({ now: NOW, timezone: "UTC", online: true, lastSync: NOW - 40000, phones: [], accounts: [ACC(TT), ACC(IG)], schedule: [], activity: [], needs: [], ...o });
 
-test("Accounts Home: Needs you comes first, then what is coming with the first open day inside it; no card repeats the farm light", () => {
+test("Farm Home: weekly totals and Needs you come first, then what is coming with the first open day inside it; no card repeats the farm light", () => {
   const { E, st } = page();
   st.sub = "home";
   st.farm = farm({ accounts: [ACC(TT, { openDay: "2026-12-18" }), ACC(IG)], schedule: [row("a", IG, 5), row("f", IG, -20, { status: "failed" })] });
   const html = E.homeLiveHtml();
   const at = (s) => { const i = html.indexOf(s); assert.ok(i >= 0, s); return i; };
-  assert.ok(at(">Needs you · ") < at(">Views · ") && at(">Views · ") < at(">Coming up</h2>") && at(">Coming up</h2>") < at(">Accounts · "), "the order of the page");
+  assert.ok(at(">This week</strong>") < at(">Views gained<strong>") && at(">Views gained<strong>") < at(">Needs you · ") && at(">Needs you · ") < at(">Coming up</h2>") && at(">Coming up</h2>") < at(">Accounts · "), "the order of the page");
   assert.match(html, /A post on @made_up \(Instagram\) failed/);
   assert.match(html, /<\/ol><p class="dmeta hmopen"><b>First open day<\/b> · @made_up Fri 18 Dec \(3 days covered\)<\/p><div class="edacts hmlinks"><button type="button" class="fm-text" data-farea="sched">Open the calendar ›<\/button>/);
   assert.doesNotMatch(html, /Next open posting day/, "it was a card of its own");

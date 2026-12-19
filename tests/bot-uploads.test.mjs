@@ -1,3 +1,4 @@
+// 19 Dec 2026: Keep the missing-channel gate and lost-access warning without the retired check-in or byline.
 /* 7 Dec 2026 (bot uploads, netlify/lib/uploads.mjs). Luke: "youtube will be fully handled by one grok bot ... once we
    approve a video ... they are to then upload that video as a youtube short through youtube studio with a custom caption
    ... the bot must confirm they've uploaded it", "the bots will upload from their own computer they need to be able to
@@ -161,11 +162,11 @@ test("Review: a genre opens only once Laura confirmed a channel for it (a handle
   assert.deepEqual(U.needsChannel([{ ...YT, retired: true }]).map((x) => x.group), ["movie", "anime", "stock"]);
 });
 
-test("the page (8 Dec 2026): no Videos a day and no 'not enough approved' line; Laura's checks; no Approve without a channel", () => {
+test("the page (8 Dec 2026): no Videos a day and no 'not enough approved' line or legacy checks; no Approve without a channel", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   assert.doesNotMatch(js, /perDaySel\('data-acset="perDay"'|data-acadd="perDay"/, "the YouTube Videos a day box is gone");
   assert.doesNotMatch(js, /shortHtml\(|Posts a day not set|set how many videos a day Laura posts/);
-  assert.match(js, /h \+= checksHtml\(p\.uploadChecks\)/);
+  assert.doesNotMatch(js, /checksHtml\(p\.uploadChecks\)|function checksHtml\(/);
   assert.match(js, /if \(nc\) return '<p class="ednote edwarn">Set up a YouTube channel for/);
   assert.match(js, /!state\.decided\[it\.id\] && !channelMissing\(it\.group\)/, "Approve all skips them");
   assert.match(js, /\.map\(lightHtml\)/);
@@ -197,7 +198,8 @@ test("channel_access: Laura puts the channel on the group and confirms; lost tur
   await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Laura", page: YT.id, access: "lost", note: "my password is hunter2" }), /password/);
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   /* 8 Dec 2026 (Accounts v3): the group card's YouTube chip is gone; the light is the YouTube account's own pill */
-  assert.match(js, /r\.pill = by \+ " lost access"/); assert.match(js, /r\.pill = "Waiting for Laura"/); assert.match(js, /r\.pill = lt \? lt\.text : "Laura is on it"/); /* 8 Dec 2026: Laura's light */
+  assert.match(js, /r\.pill="Check access";r\.line="Check channel access before publishing\."/);
+  assert.doesNotMatch(js, /Waiting for Laura|Laura is on it|r\.pill = by \+ " lost access"/);
 });
 
 /* ---------- 8 Dec 2026: the bots' round 2 (Laura, Kevin and Steve's list for Accounts) ---------- */

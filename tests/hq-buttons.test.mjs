@@ -1,3 +1,4 @@
+// 19 Dec 2026: Exercise the exact loaded worker-controls module after removing the old artist phone screen.
 import {test} from 'node:test';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -46,7 +47,7 @@ test('Refreshing a worker in flight cannot leave every control disabled',async()
  let finish,reads=0,commands=0;
  const HQ={getJSON:async()=>{reads++;return {s:200,j:{owner:true,online:true,jobs:[{id:'shorts',version:1,history:[]}]}}},postJSON:()=>{commands++;return new Promise(r=>finish=r)}};
  const w={HQ};
- const src=read('js/hq-phone.js');
+ const src=read('js/hq-operators.js');
  vm.runInNewContext(src.slice(src.indexOf('/* Read-only checks on the studio Mac.')),{window:w,HQ,document:d});
  const click=op=>{const b={dataset:{op,id:'shorts',version:'1'},closest:q=>q==='[data-op]'?b:p};hooks.click({target:b})};
  hooks['hq:landed']();await flush();click('show');click('detail');click('check');

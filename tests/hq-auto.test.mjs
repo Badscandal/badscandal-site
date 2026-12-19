@@ -1,3 +1,4 @@
+// 19 Dec 2026: The old desk stays off the page. Worker services and their server schedules are unchanged.
 /* HQ automation phase 1 (18 Nov 2026). Made-up names and amounts only. No live site, no Meta, no Spotify key. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -226,7 +227,7 @@ test("the Monday draft names a post and no amount", async () => {
   assert.ok(msgs.some((m) => m.to === "Forge"));
 });
 
-test("the phone screen has the needs-you header and a stack; Waiting on others is on Team", () => {
+test("the legacy automation retains its schedule but no longer mounts its card, Team or decision scripts", () => {
   const phone = readFileSync(new URL("../js/hq-phone.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   const fn = readFileSync(new URL("../netlify/functions/hqauto.mjs", import.meta.url), "utf8");
@@ -235,7 +236,8 @@ test("the phone screen has the needs-you header and a stack; Waiting on others i
   assert.match(phone, /data-achoice/);
   /* 25 Nov 2026 (Luke): Waiting on others moved from Needs you to Team (tests/hq-needs-tidy.test.mjs) */
   assert.doesNotMatch(phone, /Waiting on others/);
-  assert.match(html, /id="autoCard"/);
+  assert.doesNotMatch(html, /id="autoCard"|id="team"|<script[^>]+hq-(phone|look|staff)\.js/);
+  assert.match(html,/hq-operators\.js\?v=/);
   assert.match(fn, /schedule: "\*\/15 \* \* \* \*"/);
   const sample = C.sampleAuto(NOW);
   assert.match(sample.header, /need you/);

@@ -1,3 +1,4 @@
+// 19 Dec 2026: Check the single active navigation bar and sign-out targets.
 /* Batch A1 (17 Nov 2026): the HQ UI bugs from the bots' round 2.
    1. "Invalid Date" on Sheet deadlines that aren't YYYY-MM-DD: show the text as written.
    2. The phone's bottom bar over the end of a page: the space under the page follows the bar's real height.
@@ -55,7 +56,7 @@ test("no More sheet: Log out is never where a tab of the bar is tapped", () => {
   const html = src("hq.html"), shell = src("js/hq-shell.js");
   assert.doesNotMatch(html, /id="moreSheet"|id="moreBtn"|more-open/);
   assert.doesNotMatch(shell, /more-open|moreSheet|moreBtn/);
-  const nav = html.slice(html.indexOf('<nav class="nav" id="nav"'), html.indexOf("</nav>"));
+  const nav = html.slice(html.indexOf('<nav class="nav fmnav" id="farmNav"'), html.indexOf("</nav>"));
   assert.match(html, /\.nav \.railfoot\{display:none\}/, "the rail's Log out is not on the phone's bar");
   assert.equal((nav.match(/id="logout"/g) || []).length, 1);
   const health = html.slice(html.indexOf('id="healthSheet"'), html.indexOf('<div class="cmd-scrim"'));

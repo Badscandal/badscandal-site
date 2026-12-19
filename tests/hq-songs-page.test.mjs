@@ -1,3 +1,4 @@
+// 19 Dec 2026: Artist navigation is retired. Keep independent validation, confirmation and rendering tests for the underlying modules.
 /* HQ Songs: Songs and Upcoming are one tab (29 Nov 2026). Luke: "next update is to the song section we're going to
    merge it and the upcoming section, monthly listeners should be removed from here, the dispute section should be
    removed fully and it should be shown on the songs card if theres an issue … released means it's out bots should be
@@ -24,13 +25,8 @@ function fnSource(src, name) {
   for (; i < src.length; i++) { if (src[i] === "{") depth++; else if (src[i] === "}" && --depth === 0) break; }
   return src.slice(start, i + 1);
 }
-const songsView = () => {
-  const start = PAGE.indexOf('<section class="card view" id="songs">');
-  assert.ok(start >= 0, "the #songs view is on the page");
-  return PAGE.slice(start, PAGE.indexOf("</section>", start));
-};
 const css = () => PAGE.slice(PAGE.indexOf("<style>"), PAGE.lastIndexOf("</style>"));
-const nav = () => PAGE.slice(PAGE.indexOf('<nav class="nav" id="nav"'), PAGE.indexOf("</nav>"));
+const nav = () => PAGE.slice(PAGE.indexOf('<nav class="nav fmnav" id="farmNav"'), PAGE.indexOf("</nav>"));
 
 /* a release as the desk's board gives it (slim), made up */
 const rel = (id, title, date, over = {}) => ({ id, title, date, status: "scheduled", pack: {}, steps: [], counts: { done: 0, total: 3, late: 0, blocked: 0 }, daysToGo: L.day ? Math.round((Date.parse(date + "T12:00:00Z") - Date.parse(TODAY + "T12:00:00Z")) / 86400000) : null, ...over });
@@ -39,9 +35,11 @@ const ids = (list) => list.map((x) => x.id);
 
 /* ---------- the tab bar ---------- */
 
-test("five tabs, the same five on the phone's bar and the desktop rail: Home, Songs, Pages, Team, Profiles; no Upcoming, no More", () => {
-  const items = [...nav().matchAll(/<a href="#([a-z]+)" data-tab="([a-z]+)" class="t">[\s\S]*?<span>([^<]+)<\/span>/g)].map((m) => [m[1], m[2], m[3]]);
-  assert.deepEqual(items, [["today", "today", "Home"], ["songs", "songs", "Songs"], ["pages", "pages", "Pages"], ["team", "team", "Team"], ["profiles", "profiles", "Profiles"]]);
+test("One shared bar for Ads, Content, Farm and Log out without old artist tabs", () => {
+  const items = [...nav().matchAll(/<button[^>]*data-farea="([a-z]+)"[^>]*>[\s\S]*?<span>([^<]+)<\/span>/g)].map(m=>[m[1],m[2]]);
+  assert.deepEqual(items,[["review","Review"],["post","Library"],["make","Make"],["home","Home"],["farm","Accounts"],["sched","Calendar"],["phones","Phones"]]);
+  assert.match(nav(),/data-hqads[\s\S]+<span>Ads<\/span>/);
+  assert.doesNotMatch(nav(),/data-tab=|Profiles|Songs|Team/);
   assert.doesNotMatch(nav(), /Upcoming|More|nav-more|moreBtn/, "no Upcoming item and no More button");
   assert.doesNotMatch(PAGE, /id="moreSheet"|id="moreBtn"|id="moreDot"/, "the More sheet is gone");
   assert.doesNotMatch(PAGE, /data-tab="releases"|href="#releases/, "nothing on the page links to the old tab");
@@ -49,11 +47,11 @@ test("five tabs, the same five on the phone's bar and the desktop rail: Home, So
   assert.doesNotMatch(css(), /\.nav \.x\{|\.nav a\.bar\d|\.nav-more/);
   assert.match(SHELL, /var TABS = \["today", "songs", "pages", "team", "profiles"\];/);
   assert.doesNotMatch(SHELL, /var MORE\b|moreBtn|moreSheet|openMore|closeMore/);
-  /* the rail keeps its Log out; the phone's is at the foot of the "Where the numbers were read" panel */
+  /* 19 Dec: Ads hides the rail below 1180px. Tablets need Log out in Your account too. */
   assert.match(nav(), /<button class="railfoot" id="logout" type="button">/);
   const health = PAGE.slice(PAGE.indexOf('id="healthSheet"'), PAGE.indexOf('<div class="cmd-scrim"'));
   assert.match(health, /<button class="hp-out" id="logout2" type="button">Log out<\/button>/);
-  assert.match(css(), /@media\(min-width:900px\)\{#healthSheet \.hp-out\{display:none\}\}/, "desktop has the rail's own");
+  assert.match(css(), /@media\(min-width:1180px\)\{#healthSheet \.hp-out\{display:none\}\}/, "desktop has the rail's own");
   assert.match(SHELL, /\$\("logout2"\)\.addEventListener\("click", function \(\) \{ closeHealth\(\); \$\("logout"\)\.click\(\); \}\);/);
 });
 
@@ -61,7 +59,8 @@ test("the sliding nav pill follows the current tab only: there is no More button
   const place = fnSource(MOTION, "placePill");
   assert.match(place, /nav\.querySelector\('\[aria-current="page"\]'\)/);
   assert.doesNotMatch(place, /nav-more/);
-  assert.match(nav(), /<i class="nav-ind" aria-hidden="true"><\/i>$/, "the pill is still the nav's last child");
+  assert.doesNotMatch(nav(),/class="nav-ind"/);
+  assert.match(read("css/hq-glass.css"),/#farmNav button\[aria-current="page"\]/);
 });
 
 /* ---------- old addresses ---------- */
@@ -98,20 +97,15 @@ test("old addresses: #releases, #releases/<id>, #upcoming and a kept last tab op
 
 /* ---------- the view ---------- */
 
-test("one Songs view: no Upcoming view, no monthly listeners card, no disputes list; Coming up, Out, In the pipeline, Planning, Spotify for Artists, Cancelled, in that order", () => {
+test("Song, planning, release and dispute actions remain off the Ads desk", () => {
   assert.doesNotMatch(PAGE, /id="releases"/, "the Upcoming view is gone");
   assert.doesNotMatch(PAGE, /<h2>Upcoming<\/h2>/);
   assert.doesNotMatch(PAGE, /artistCard|disputeList/, "no monthly listeners card (it is on Home) and no disputes list");
   for (const src of [HQJS, STAFF, SHELL]) assert.doesNotMatch(src, /artistCard|disputeList|drawDisputes/);
   assert.doesNotMatch(HQJS, /artistLines\(/, "Songs does not draw the monthly listeners any more");
-  const v = songsView();
-  assert.match(v, /<h2>Songs<\/h2><button class="sendbtn" id="relNew" type="button"[^>]*>New song<\/button>/, "the title and New song");
-  const order = ['id="relSample"', 'id="relForm"', 'id="relPage"', 'id="songsHome"', 'id="relNow"', ">Coming up</h3>", 'id="relDesk"', 'id="relList"', ">Out</h3>", 'id="songList"', ">In the pipeline</h3>", 'id="relPipe"',
-    "<summary>Planning</summary>", 'id="relPlan"', ">Found in Spotify for Artists</h3>", 'id="relSpot"', 'id="relOut"'].map((x) => v.indexOf(x));
-  assert.ok(order.every((n) => n >= 0), "every part is there: " + order.join(","));
-  assert.deepEqual(order, order.slice().sort((a, b) => a - b), "in the order Luke approved");
-  assert.match(v, /<details class="relfold planfold" id="relPlanFold" data-fold="planning"><summary>Planning<\/summary>/, "Planning is folded");
-  assert.match(v, /<div id="relSpotWrap" hidden>/, "Spotify for Artists only when there is something");
+  for (const id of ["songs","relNew","relForm","relSample","relPage","songsHome","relNow","relPlan","relSpot","relOut","relPlanFold","relSpotWrap"])
+    assert.equal(PAGE.includes('id="'+id+'"'),false,id);
+  assert.doesNotMatch(PAGE, /<script[^>]+hq-staff\.js/);
   assert.match(fnSource(STAFF, "drawReleases"), /Cancelled \(" \+ sec\.cancelled\.length \+ "\)/, "Cancelled (n), folded, last");
   /* the date range matters on Songs (the Out cards' page numbers), so the header shows it there */
   assert.doesNotMatch(css(), /body\[data-view="(releases|songs)"\] \.rangebox/);
@@ -342,7 +336,7 @@ test("what meant 'the day has come' still goes by the day: the Release Radar chi
 /* ---------- the song's page ---------- */
 
 test("the song's page opens at #songs/<id>: the release page, with the numbers on top once it is out", () => {
-  assert.match(songsView(), /<div id="relPage" class="songpage sp-swap" hidden><\/div>/);
+  assert.doesNotMatch(PAGE,/id="relPage"|href="#songs\//);
   /* which song an address means */
   const want = (hash) => vm.runInNewContext("var PLACES = { \"new\": 1, spotify: 1, disputes: 1, coming: 1, out: 1, pipeline: 1 };" + fnSource(STAFF, "pageWant") + "; pageWant();", { location: { hash }, decodeURIComponent });
   assert.equal(want("#songs/touchme"), "touchme");
@@ -423,7 +417,7 @@ test("Mark released: on an unconfirmed song's page, asks for the Spotify track l
   assert.ok(handler.indexOf("L.markReleasedBody(id, ui.rel.ask.link)") < handler.indexOf("write(MARK_RELEASED"));
   assert.match(handler, /if \(!mk\.ok\) \{ ui\.rel\.err\["out:" \+ id\] = mk\.error;/);
   assert.ok(STAFF.indexOf("if (HQ.sample) return;\n    /* 29 Nov 2026 (Songs): Luke confirms") > 0, "the sample stops before it");
-  assert.match(songsView(), /Saving, sending, marking a release and replying are off\./);
+  assert.doesNotMatch(PAGE,/id="relSample"|id="relForm"|href="#releases/);
 });
 
 /* ---------- Home and Search point at the one place ---------- */
@@ -438,7 +432,7 @@ test("Home, the calendar and Search open the song's page; nothing the page write
   assert.equal(week.filter((x) => x.kind === "release")[0].href, "#songs/madeup");
   /* a place on Songs: the Spotify for Artists question (the shell jumps to id="songs-spotify") */
   assert.match(read("js/hq-lib.js"), /say what they are", href: "#songs\/spotify" \}\);/);
-  assert.match(songsView(), /id="songs-spotify">Found in Spotify for Artists</);
+  assert.doesNotMatch(PAGE,/id="songs-spotify"|Found in Spotify for Artists</);
   assert.match(fnSource(SHELL, "focusSub"), /document\.getElementById\(tab \+ "-" \+ sub\)/);
   const b = board([rel("madeup", "Made Up", "2026-12-11"), rel("outsong", "Out Song", "2026-11-13", { outState: "out" }), rel("unc", "Not Yet", "2026-11-27"), rel("draft", "Draft Song", "", { status: "draft" })], { staff: [] });
   const idx = L.cmdIndex({ board: b, songs: [{ name: "Made Up", id: "madeup" }, { name: "Sheet Only", id: "sheetonly" }] });

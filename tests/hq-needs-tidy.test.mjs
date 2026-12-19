@@ -1,3 +1,4 @@
+// 19 Dec 2026: Keep the Farm alerts badge and retire the Team lists and Messages hosts.
 /* Needs you tidy (25 Nov 2026). Luke: "the needs you section keeps showing both of these messages and they're
    fully outdated and pointless"; "anything from the messages section should show up in needs you. messages
    section is pointless"; "waiting on others in needs you is also pointless because any info regarding bots
@@ -76,22 +77,21 @@ test("Done on a sign-in card holds until the bot says it again", async () => {
   assert.ok(items(desk, NOW + 120000).some((x) => x.kind === "signin"));
 });
 
-test("Needs you has no Waiting on others: that list is on Team", () => {
+test("No Team inbox or Waiting on others on the active page", () => {
   const phone = read("js/hq-phone.js"), ws = read("js/hq-workspaces.js"), staff = read("js/hq-staff.js"), page = read("hq.html");
   assert.equal(/Waiting on others/.test(phone), false);
   assert.equal(/Waiting on others/.test(ws), false);
   assert.match(staff, /Waiting on others/);
-  const team = page.slice(page.indexOf('id="team"'), page.indexOf("</section>", page.indexOf('id="autoCard"')));
-  assert.match(team, /id="othersFold"/);
+  assert.doesNotMatch(page, /<script[^>]+hq-staff\.js/);
+  assert.doesNotMatch(page, /id="othersFold"|id="team"|id="autoCard"|data-wschoice/);
 });
 
-test("the Messages tab is gone: its address lands on Needs you, and You answered is on Needs you", () => {
+test("Messages, You answered and the legacy tabs stay retired", () => {
   const page = read("hq.html"), shell = read("js/hq-shell.js"), lib = read("js/hq-lib.js");
   assert.equal(/data-tab="messages"/.test(page), false, "not in the rail or the More sheet");
   assert.match(shell, /TABS = \["today", "songs", "pages", "team", "profiles"\]/); /* 29 Nov 2026: Growth & Fans gone (its follower cards are on Home), and Ads (its spend is on Pages), and Upcoming (it is part of Songs) */
   assert.match(shell, /messages: "today"/);
-  assert.match(page, /<section class="card view" id="messages" hidden>/);
-  const today = page.slice(page.indexOf('id="today"'), page.indexOf('id="weekAhead"'));
-  assert.match(today, /id="answeredCard"/);
+  assert.doesNotMatch(page, /id="(?:messages|answeredCard|today)"|<script[^>]+hq-phone\.js/);
+  assert.match(page,/id="fmHomeDot"/);
   assert.equal(/\["messages", "Messages"/.test(lib), false, "Search no longer offers a Messages tab");
 });

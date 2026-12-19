@@ -1,3 +1,4 @@
+// 19 Dec 2026: The limited Ads report replaces Pages without reviving Money.
 /* Money is gone from HQ (24 Nov 2026, Luke: "lets fully remove the money section, and leave a note for the bots
    telling them to stop checking all things related to money and delete any tasks related to money ... The ads
    section and spend stays."). This file checks that it stays gone: no Money section on /hq, no income tool on the
@@ -24,11 +25,8 @@ test("/hq has no Money section", () => {
   const page = fs.readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   assert.doesNotMatch(page, /<section[^>]*\bid="money"/);
   assert.doesNotMatch(page, /id="(errMoney|incomeBody|songPL|moneyTable|moneyDetail)"/);
-  /* 29 Nov 2026 (Luke: "ads and pages should be the same"): the Ads section itself is gone; what the ads cost (per song,
-     then the month's total with the cap) is on Pages. It was "the Ads section stays". */
-  assert.doesNotMatch(page, /\bid="ads"/);
-  const pages = page.slice(page.indexOf('<section class="card view pg" id="pages">'));
-  assert.match(pages.slice(0, pages.indexOf("</section>")), /id="adsSongList"[^]*id="adsTotal"/, "the ad spend stays, on Pages");
+  assert.doesNotMatch(page, /id="pages"|href="#money/);
+  assert.match(page, /id="wsBody"[\s\S]+id="adsRangeSelect"[\s\S]+id="adsReport"/);
 });
 
 test("no income tool on the connector, for anyone; record_spend stays", () => {

@@ -58,6 +58,7 @@
 import { getDeployStore, getStore } from "@netlify/blobs";
 import { adTaps, dashboard, defaultLink, healthSummary, pageHealth, LINKS, mergeSummary, resolveRange, spDay, spTime, toCSV, utcDaysFor, visitLog, addDays } from "../lib/admin.mjs";
 import { HEALTH_PREFIX, LAST_ERROR_KEY, LAST_KEY, parseHealthKey } from "../lib/capi.mjs";
+import { adsView, campaigns } from "../lib/ads-view.mjs";
 import { DEFAULT_ACCOUNT, adKey, capReport, songOf, spendReport } from "../lib/metaspend.mjs";
 import { keyHealth, readKeyHealth } from "../lib/metaread.mjs";
 import { readDays } from "../lib/meta-days.mjs";
@@ -463,7 +464,7 @@ async function overview(env, r, now) {
       const base = reps[0] || spendReport(rows, forSpend, "");
       spend = { connected: true, currency: base.currency, total: base.total, unmatched: base.unmatched, fetched: spTime(got.at),
         ads: reps.flatMap((x, i) => x.ads.map((a) => ({ song: per[i].title, ...a }))).sort((a, b) => b.spend - a.spend),
-        days: base.allDays, songs: base.songs };
+        days: base.allDays, songs: base.songs, ...(r.adsOnly ? {campaigns:campaigns(rows)} : {}) };
       const byDay = {};
       for (const x of got.rows) byDay[x.day] = (byDay[x.day] || 0) + x.spend;
       const r2 = (n) => Math.round(n * 100) / 100;
@@ -575,7 +576,11 @@ export default async (req, context) => {
   };
 
   try {
-    if (route === "overview") return reply(req, 200, await overview(env, { ...r, prev: r.prev }, now), NO_STORE, timing());
+    if (route === "overview") {
+      const adsOnly = url.searchParams.get("view")==="ads";
+      const result = await overview(env, { ...r, prev: r.prev, adsOnly }, now);
+      return reply(req, 200, adsOnly ? adsView(result) : result, NO_STORE, timing());
+    }
     if (route === "csv") {
       /* every visit of the range: always from the keys, never from a day's sums */
       const s = await load(store, await visits(store, { days: r.days, now, raw: true }), r.days, link.id, { bots });

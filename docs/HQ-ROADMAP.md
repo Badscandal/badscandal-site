@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · Ads, Content and Farm
+
+The dashboard has three workspaces. Keep Ads limited to campaign and spending reports, Content focused on production and Farm focused on posted results and issues. Keep account access, held transfers and verified public results distinct. Preserve real handles and captions. This display update leaves scheduling, workers and posting rules untouched.
+
 ## 19 Dec 2026 · A simpler Library (#286)
 
 Released in #286. Verified the removal in the live Library.

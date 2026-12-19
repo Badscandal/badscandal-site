@@ -1,3 +1,4 @@
+// 19 Dec 2026: No Messages or release actions in HQ. Preserve stored service contracts, scopes and escaping tests.
 /* /hq, the staff desk on the page (11 Nov 2026): Team as the workers section, Messages, "Money coming
    in". Every rule and sentence the page shows is in js/hq-lib.js and is checked here; js/hq-staff.js
    only draws and sends. The board below is MADE UP (the repo is public: no real payer, amount or note). */
@@ -176,23 +177,22 @@ test("the server's made-up board goes through every rule without a hitch", () =>
   assert.equal(L.composeNames(b.names).length, b.staff.length + 1, "every bot and Everyone (24 Nov 2026: not Claude)");
 });
 
-test("the page: Messages is no longer a tab, the new script is kept offline, and nothing pops a browser dialog", () => {
+test("Messages is retired. Only the current navigation scripts are cached and no browser dialogs appear", () => {
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   const shell = readFileSync(new URL("../js/hq-shell.js", import.meta.url), "utf8");
   const staff = readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8");
   const sw = readFileSync(new URL("../hq-sw.js", import.meta.url), "utf8");
-  /* 25 Nov 2026 (Luke: "messages section is pointless"): kept hidden, not a tab; #messages lands on Needs you */
-  assert.match(page, /<section class="card view" id="messages" hidden>/);
-  assert.match(page, /<script src="js\/hq-staff\.js\?v=[0-9a-f]+" defer><\/script>/);
-  assert.ok(page.indexOf("js/hq.js?v=") < page.indexOf("js/hq-staff.js?v=") && page.indexOf("js/hq-staff.js?v=") < page.indexOf("js/hq-shell.js?v="), "after hq.js (it uses window.HQ), before the shell routes");
+  assert.doesNotMatch(page,/id="messages"|hq-staff\.js\?v=|data-wschoice/);
+  assert.match(page, /<script src="js\/hq-operators\.js\?v=[0-9a-f]+" defer><\/script>/);
+  assert.ok(page.indexOf("js/hq.js?v=")<page.indexOf("js/hq-operators.js?v=") && page.indexOf("js/hq-operators.js?v=")<page.indexOf("js/hq-shell.js?v="));
   assert.equal(page.split('data-tab="messages"').length - 1, 0, "not in the rail or the More sheet");
   assert.match(shell, /TABS = \["today", "songs", "pages", "team", "profiles"\]/); /* 24 Nov 2026: Rights and Money gone; 25 Nov: Messages gone; 29 Nov: Growth & Fans gone, then Ads (its spend is on Pages), then Upcoming (part of Songs) */
   assert.match(shell, /messages: "today"/);
   assert.doesNotMatch(shell, /scrollBy\(/, "the deep link is one plain jump");
   assert.doesNotMatch(page, /scroll-behavior:\s*smooth/);
-  /* 19 Nov 2026: interactive charts. Cache is v12 so phones drop the old shell. */
-  assert.match(sw, /var CACHE = "bs-hq-v22"/); /* v22 (13 Dec 2026): local editing and suite styles. v21 (28 Nov 2026): motion files in, js/crt.js out. v20 (26 Nov 2026): the scripts from the copy first (speed). v19 (25 Nov 2026): js/hq-edits.js added.  v18, 21 Nov 2026 */
-  assert.match(sw, /"\/js\/hq-look\.js\?v=" \+ V/); assert.match(sw, /"\/js\/hq-phone\.js\?v=" \+ V/); assert.match(sw, /"\/js\/hq-workspaces\.js\?v=" \+ V/); assert.match(sw, /"\/js\/hq-cmd\.js\?v=" \+ V/); assert.match(sw, /"\/js\/hq-staff\.js\?v=" \+ V/); assert.match(sw, /"\/js\/hq-app\.js\?v=" \+ V/);
+  assert.match(sw, /var CACHE = "bs-hq-v23"/);
+  assert.doesNotMatch(sw,/\/js\/hq-(look|phone|staff)\.js\?v=/);
+  for(const name of ["operators","report","workspaces","cmd","app"]) assert.ok(sw.includes('"/js/hq-'+name+'.js?v=" + V'),name);
   for (const [name, src] of [["hq-staff.js", staff], ["hq.js", readFileSync(new URL("../js/hq.js", import.meta.url), "utf8")]]) assert.doesNotMatch(src, /\b(confirm|alert|prompt)\s*\(/, name + ": questions are asked on the page, never in a browser dialog");
   assert.doesNotMatch(staff, /innerHTML\s*=\s*[^;]*\b(m|th|r|w|e|s|a)\.(text|message|payer|note|name|task|blocker)\b(?![^;]*esc\()/, "board text is escaped");
   /* Luke's words: the visible text of the new parts never says MCP, token, endpoint or API */
@@ -382,11 +382,10 @@ test("Team: a late or blocked release step is in Nova's message", () => {
   assert.doesNotMatch(L.novaMessage(worker("A", "late")), /Release step/);
 });
 
-test("the page: the Releases tab, its form and 'You answered' are there; no developer words", () => {
+test("No release form or answered inbox is mounted. Keep sample protections and independent service contracts.", () => {
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   const staff = readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8");
-  /* 29 Nov 2026 (Luke: "merge it and the upcoming section … call the page songs"): these are on Songs; the Spotify part's place is #songs/spotify */
-  for (const id of ["relNew", "relForm", "relPipe", "relDesk", "relList", "relOut", "relSpot", "songs-spotify", "relSample", "answeredCard", "answeredList"]) assert.match(page, new RegExp('id="' + id + '"'), id);
+  for (const id of ["relNew","relForm","relPipe","relDesk","relList","relOut","relSpot","songs-spotify","relSample","answeredCard","answeredList"]) assert.doesNotMatch(page,new RegExp('id="'+id+'"'),id);
   for (const path of ['"release"', '"release/send"', '"release/date"', '"release/cancel"', '"release/step"', '"sighting"']) assert.ok(staff.includes("write(" + path), path);
   const code = staff.replace(/\/\*[\s\S]*?\*\//g, "");
   const words = code.replace(/"\/api\/staff\/[^"]*"/g, "");
@@ -640,12 +639,9 @@ test("v2: the page: Upcoming's parts are on Songs (#releases opens Songs), no de
   assert.equal(page.split('data-tab="releases"').length - 1, 0, "not a tab any more");
   assert.doesNotMatch(page, /<h2>Upcoming<\/h2>|id="releases"/);
   assert.match(readFileSync(new URL("../js/hq-shell.js", import.meta.url), "utf8"), /releases: "songs", upcoming: "songs"/);
-  const sec = page.slice(page.indexOf('<section class="card view" id="songs">'), page.indexOf('<section class="card view pg" id="pages">'));
-  /* the overhaul (15 Nov 2026): what is sent ("Coming up") before the drafts; tests/hq-upcoming.test.mjs pins the rest */
-  /* 23 Nov 2026: the last part is "Found in Spotify for Artists", shown only for a song that skipped Upcoming */
-  const order = ['">Coming up<', '">In the pipeline<', ">Found in Spotify for Artists<"].map((t) => sec.indexOf(t));
-  assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), "Coming up, In the pipeline, Found in Spotify for Artists: " + order);
-  assert.match(sec, />New song</);
+  const sec=page.slice(page.indexOf('id="wsBody"'),page.indexOf("</main>"));
+  assert.match(sec,/<h1>Ads<\/h1>/);
+  assert.doesNotMatch(sec,/New song|Found in Spotify for Artists|In the pipeline|id="relNow"/);
   /* the words Luke reads: the section's own text, and every quoted string in the page's scripts */
   const strings = [staff, readFileSync(new URL("../js/hq-lib.js", import.meta.url), "utf8")].map((src) => (src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/"\/api\/staff\/[^"]*"/g, "").replace(/write\("[^"]*"/g, "")
     .match(/"[^"\n]*"|'[^'\n]*'/g) || []).join("\n")).join("\n");

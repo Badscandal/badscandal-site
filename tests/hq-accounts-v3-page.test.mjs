@@ -1,3 +1,4 @@
+// 19 Dec 2026: Restore the weekly drill-down on refresh and preserve account and history controls without named bot assignments.
 /* HQ › Accounts v3 on the page (8 Dec 2026, js/hq-edits.js). Luke: "literally make it like Pamba", no "groups"
    anywhere; then "in the going out section ... that is pure information", "warming sessions like Pamba" and "the
    activity section like pamba has is solid". What it pins:
@@ -96,15 +97,14 @@ test("Home's foot holds what the old view kept at its end: numbers kept by hand,
   const live = H.homeLiveHtml(), more = H.homeMoreHtml();
   assert.equal(home, '<div class="fmfarm hmwrap" id="fmHomeBody">' + live + "</div>" + more);
   assert.doesNotMatch(live, /fmStartOver|fmFarmNums|fmLearn/, "what is typed or opened below is never redrawn with the live part");
-  assert.match(read("js/hq-edits.js"), /var hm = \$\("fmHomeBody"\); if \(hm\) replaceHere\(hm, homeLiveHtml\(\)\);/);
+  assert.match(read("js/hq-edits.js"), /var hm = \$\("fmHomeBody"\); if \(hm\) replaceHome\(hm\);/);
   /* numbers kept by hand, with views per song */
   assert.match(more, /<h2 class="t-lbl">Numbers kept by hand<\/h2><div id="fmFarmNums"><p class="fmbig">6 accounts · 1 post recorded · 1,200 views<\/p>/);
   assert.match(more, /Views per song<\/summary><ul class="edrows"><li><span>A Made Up Song<\/span><b>1,200 views<\/b>/);
-  /* the team: everyone an account is run by, and the bots */
-  assert.match(more, /Team: who runs the accounts · 3<\/summary>/);
-  assert.match(more, /<b>Lilian<\/b><\/span><i>3 accounts<\/i>/, "the three accounts that post the same videos");
-  assert.match(more, /<b>Nova<\/b><\/span><i>1 account<\/i>/);
-  assert.match(more, /<b>Kevin<\/b><\/span><i>checks TikTok<\/i>/);
+  // Keep the real owners and their totals. No Grok names from saved records.
+  assert.match(more, /Account owners · 2<\/summary>/);
+  assert.match(more, /<b>Lilian<\/b><i>3 accounts<\/i>/);
+  assert.doesNotMatch(more, /Nova|Kevin|Steve|Laura|checks TikTok/);
   /* How it's learning, the login, Start over (Luke's own login only) */
   assert.match(more, /id="edLearn"><details class="fold edlearn" id="fmLearn"><summary>How it's learning: /);
   assert.match(more, /Logged in as <b>Luke<\/b>[\s\S]*data-fmpeople="1">Who can log in to HQ<[\s\S]*data-fmlogout="1">Log out</);
@@ -154,7 +154,11 @@ test("an account's page holds its records kept by hand: health, recorded posts, 
   const tr = rows.find((r) => r.id === "tiktok:made_up_tracked");
   const card = H.accTrackedHtml(tr);
   assert.match(card, /<form class="wscard actrack" data-actrackform="tiktok:made_up_tracked"/);
-  assert.match(card, /data-actr="niche" maxlength="80" value="covers"/); assert.match(card, /data-actr="songs" maxlength="200" value="A Made Up Song"/); assert.match(card, /data-actr="owner"[^>]*value="Nova"/);
+  assert.match(card, /data-actr="niche" maxlength="80" value="covers"/); assert.match(card, /data-actr="songs" maxlength="200" value="A Made Up Song"/);
+  // 19 Dec: obsolete names are absent even in the value attributes. Other edits keep the stored owner.
+  assert.match(card, /data-actr="owner"[^>]*value=""/);
+  assert.doesNotMatch(card,/Nova/);
+  assert.match(read("js/hq-edits.js"),/if\(qv\("owner"\)!==displayOwner\(tk\.desk\.owner\)\)change\.owner=qv\("owner"\)/);
   assert.match(card, /data-acgive="tiktok:made_up_tracked">Give it videos from HQ</);
   assert.match(card, /data-acrm="tiktok:made_up_tracked">Stop tracking this account</);
   st.acRm = tr.id;
@@ -216,15 +220,15 @@ test("the Library card ticks accounts: one per app, TikTok first; a second TikTo
   assert.deepEqual([...H.tickedFor(it, list)], ["tiktok:made_up_second", "instagram:made_up_fans"]);
   const two = H.postActs(it);
   assert.match(two, /data-label="Schedule to 2 accounts">Schedule to 2 accounts</);
-  assert.doesNotMatch(two, /Laura posts it on YouTube/, "the TikTok ticked has no YouTube beside it");
+  assert.doesNotMatch(two, /Check the YouTube connection|The Mac posts it on YouTube|Laura posts it on YouTube/, "the TikTok ticked has no YouTube beside it");
   st.tick = { "edit-a": ["tiktok:made_up_edits"] };
-  assert.match(H.postActs(it), /Laura posts it on YouTube \(@made_up_shorts\) after them\./);
+  assert.match(H.postActs(it), /Check the YouTube connection for @made_up_shorts in Accounts\./);
   st.tick = { "edit-a": [] };
   assert.match(H.postActs(it), /data-label="Tick an account" disabled>Tick an account</);
-  assert.doesNotMatch(H.postActs(it), /Laura posts it on YouTube/);
+  assert.doesNotMatch(H.postActs(it), /Check the YouTube connection|The Mac posts it on YouTube|Laura posts it on YouTube/);
   st.posts.pages[0].macShorts="public";
   st.tick={"edit-a":["instagram:made_up_fans"]};
-  assert.match(H.postActs(it),/Instagram alone\. Select TikTok for the Mac/);
+  assert.match(H.postActs(it),/Select TikTok to include the Short for @made_up_shorts\./);
   st.tick={"edit-a":["tiktok:made_up_edits"]};
   assert.match(H.postActs(it),/The Mac posts it on YouTube .*after TikTok/);
   delete st.posts.pages[0].macShorts;
@@ -392,7 +396,7 @@ test("Activity like Pamba's: one feed by day (what, how long, a pill, what happe
   st.setup = { pages: PAGES(), families: [], uploads: null };
   assert.match(H.accountsListHtml(st.farm), /data-acview="activity">Activity<\/button>/);
   st.fview = "activity"; st.sub = "farm";
-  assert.match(H.farmBodyHtml(), /What every phone and Laura \(YouTube\) did, is doing and will do next\. Posts stay here for good\./);
+  assert.match(H.farmBodyHtml(), /Phone activity and YouTube publishing history\./);
   st.fview = "";
   assert.match(read("js/hq-edits.js"), /activityHtml\(d\.activity \|\| \[\], \{ rows: d\.schedule \|\| \[\] \}\)/);
 });

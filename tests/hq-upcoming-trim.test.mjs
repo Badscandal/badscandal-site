@@ -1,3 +1,4 @@
+// 19 Dec 2026: The old release picker no longer mounts even hidden.
 /* Upcoming, trimmed (23 Nov 2026, Luke): the next 6 weeks and the Spotify pitches go (he has the calendar),
    "In Spotify for Artists" shows only a song that skipped Upcoming (the steps cover the rest), and "What the
    distributor said" reads at a glance: "a lot to see many brackets etc, make it simpler to digest when
@@ -43,7 +44,7 @@ test("the page: no six weeks, no pitch tile; Spotify for Artists shows only what
   const staff = readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8");
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   assert.doesNotMatch(staff, /sixTitle|pitchTitle/);
-  assert.match(page, /<div id="relSpotWrap" hidden>/);
+  assert.doesNotMatch(page, /id="relSpotWrap"/);
   const draw = staff.slice(staff.indexOf("function drawSpotify()"), staff.indexOf('$("relSpot").addEventListener("input"'));
   assert.match(draw, /wrap\.hidden = !\(ask\.length \|\| rest\.length\)/);
   assert.doesNotMatch(draw, /sightingsHead|sv\.note/, "no 'Atlas looked at…' or his note");

@@ -1,3 +1,4 @@
+// 19 Dec 2026: Test the active reporting period picker and both date controls. The Pages filters are gone.
 /* 26 Nov 2026, Upcoming review part A.
    1. No zoom on the phone: the viewport stops scaling, double-tap zoom is off (touch-action: manipulation),
       Safari's pinch gestures and two-finger moves are stopped, and every field is 16px on the phone (iOS zooms
@@ -53,7 +54,9 @@ test("every field is at least 16px on the phone, and the rule that makes it so c
     if (imp) assert.ok(Number(imp[1]) >= 16, "a field rule forces " + imp[1] + "px: " + sel.trim());
   }
   /* the fields the review named are still the ones it covers */
-  for (const id of ["rangeSel", "fAd", "fCc"]) assert.match(PAGE, new RegExp('<select id="' + id + '"'), id + " is a select");
+  for (const id of ["rangeSel", "adsRangeSelect"]) assert.match(PAGE, new RegExp('<select id="' + id + '"'),id);
+  assert.match(PAGE,/id="adDates"[\s\S]+type="date" name="from"[\s\S]+type="date" name="to"/);
+  assert.doesNotMatch(PAGE,/id="fAd"|id="fCc"/);
 });
 
 test("pinch gestures and two-finger moves are stopped; one finger still scrolls", () => {

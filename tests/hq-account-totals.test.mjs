@@ -1,3 +1,4 @@
+// 19 Dec 2026: Weekly gains take precedence over views on new posts. Retain the raw source in storage, omit Grok bylines on screen.
 /* HQ › Accounts: each account's own totals, one row per Irish day, and the screenshots that open (9 Dec 2026). Luke:
    "the farm at some point during the day goes to the accounts it runs and checks the numbers once a day, the total",
    "laura we must have her log all the youtube numbers so that views counter moves up daily" and "the activity screenshots
@@ -144,6 +145,7 @@ function page({ doc: docIn = null } = {}) {
     IntersectionObserver: undefined, fetch: () => Promise.resolve({ ok: true, json: async () => ({}) }), crypto: webcrypto, Uint8Array, Intl, Date };
   win.window = win;
   vm.createContext(ctx);
+  vm.runInContext(read("js/hq-report.js"), ctx);
   vm.runInContext(read("js/hq-edits.js"), ctx);
   return { H: win.HQEdits, st: win.HQEdits.state(), listeners };
 }
@@ -151,35 +153,43 @@ const NOWP = Date.now();
 const farm = (o = {}) => ({ now: NOWP, timezone: "Europe/Dublin", online: true, lastSync: NOWP - 30000, needs: [], daily: null, counts: { scheduled: 2 }, activity: [], phones: [], accounts: [],
   schedule: [{ id: "p1", account: IG, platform: "instagram", kind: "post", status: "verified", at: NOWP - 20 * H, postedAt: NOWP - 20 * H, day: F.dayOf(NOWP - 20 * H, "Europe/Dublin"), hq: true, stats: { views: 4100 } }], ...o });
 
-test("Home: Views is every account's total (TikTok, Instagram and YouTube) with +N today and the post line; before any totals it is the last 7 days", () => {
+test("Home reports Dublin week gains across platforms and keeps per-account totals separate", () => {
   const { H, st } = page();
-  st.farm = farm();
-  let live = H.homeLiveHtml();
-  assert.match(live, /<h2 class="t-lbl">Views · last 7 days<\/h2><p class="hmbig">4\.1K<\/p><p class="dmeta">1 post by the phones · 2 scheduled<\/p>/, "the fallback, as before");
-  assert.doesNotMatch(live, /today<\/p>/);
-  st.farm = farm({ totals: T.view({ [IG]: { [F.dayOf(NOWP - D, "Europe/Dublin")]: { views: 70000, followers: 1800, at: NOWP - D }, [F.dayOf(NOWP, "Europe/Dublin")]: { views: 73400, followers: 1840, at: NOWP - MIN, by: "phone" } },
-    "youtube:made-up-yt": { [F.dayOf(NOWP - D, "Europe/Dublin")]: { views: 18000, at: NOWP - D }, [F.dayOf(NOWP, "Europe/Dublin")]: { views: 18600, followers: 1240, at: NOWP - 2 * MIN, by: "Laura" } } }, NOWP) });
-  live = H.homeLiveHtml();
-  assert.match(live, /<h2 class="t-lbl">Views · all accounts<\/h2><p class="hmbig">92K<\/p><p class="hmtoday up">\+4K today<\/p><p class="dmeta">1 post by the phones in the last 7 days · 2 scheduled<\/p>/);
-  assert.match(live, /data-farea="farm">All accounts and videos ›/);
-  /* nothing new today yet: +0 today, not green */
-  assert.match(H.homeViewsHtml({ sum: { views: 500, today: 0, accounts: 1 } }, 0, 0, 0), /<p class="hmtoday">\+0 today<\/p>/);
-  /* totals with no account yet: the fallback */
-  assert.match(H.homeViewsHtml({ sum: { views: 0, today: 0, accounts: 0 } }, 10, 1, 0), /Views · last 7 days/);
+  const now=Date.parse("2026-12-19T13:00:00Z");
+  const yt="youtube:made-up-yt";
+  const post={...farm().schedule[0],at:now-60*MIN,postedAt:now-60*MIN};
+  // A post belongs to a current destination. A historical post cannot add a removed account.
+  st.farm=farm({now,accounts:[{id:IG,platform:"instagram",status:"posting"}],schedule:[post],youtube:{channels:[{id:yt}],rows:[]}});
+  let live=H.homeLiveHtml();
+  assert.match(live, /Posts<strong>1<\/strong>/);
+  assert.match(live, /Views gained<strong>4,100<\/strong>/);
+  assert.match(live, /New posts only · 1 of 1 measured/);
+  const two=(previous,current)=>({"2026-12-13":{views:previous,at:now-6*D},"2026-12-19":{views:current,at:now-MIN}});
+  st.farm.totals=T.view({[IG]:two(70000,73400),[yt]:two(18000,18600)},now);
+  live=H.homeLiveHtml();
+  assert.match(live,/Views gained<strong>4,000<\/strong>/);
+  assert.match(live,/data-week-platform="instagram"[\s\S]*3,400/);
+  assert.match(live,/data-week-platform="youtube"[\s\S]*600/);
+  assert.doesNotMatch(live,/92K|92,000|Views · last 7 days/);
+  assert.match(live,/data-allaccounts data-farea="farm">All accounts and videos ›/);
+  st.farm.totals=T.view({[IG]:two(500,500)},now);
+  assert.match(H.homeLiveHtml(),/Views gained<strong>0<\/strong>/);
+  st.farm.totals={};delete post.stats;
+  assert.match(H.homeLiveHtml(),/Views gained<strong>—<\/strong>/);
 });
 
-test("an account's page says its latest numbers and who read them: 'read today 21:14 by the phone' / 'logged by Laura'", () => {
+test("an account's page says its latest numbers and who read them: 'read today 21:14 by the phone' / YouTube timestamp", () => {
   const { H, st } = page();
   const at = NOWP - MIN, hm = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Dublin", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at));
   st.farm = farm({ totals: { accounts: { [IG]: { latest: { day: "x", views: 73400, followers: 1840, posts: 12, at, by: "phone" }, series: [] },
     "youtube:made-up-yt": { latest: { day: "x", views: 18600, followers: 1240, posts: 31, at, by: "Laura" }, series: [] } }, sum: { views: 1, today: 0, accounts: 2 } } });
   assert.equal(H.accTotalsLine(IG), '<p class="dmeta actotals">1.8K followers · 73K views · 12 posts · read today ' + hm + " by the phone</p>");
-  assert.equal(H.accTotalsLine("youtube:made-up-yt"), '<p class="dmeta actotals">1.2K subscribers · 19K views · 31 videos · logged today ' + hm + " by Laura</p>");
+  assert.equal(H.accTotalsLine("youtube:made-up-yt"), '<p class="dmeta actotals">1.2K subscribers · 19K views · 31 videos · read today ' + hm + "</p>");
   assert.equal(H.accTotalsLine(TT), "", "nothing read yet: no line");
   /* on the YouTube account's own page */
   st.setup = { pages: [NICHE], families: [], uploads: null, posters: [] };
   st.facc = "youtube:made-up-yt"; st.acTab = "overview";
-  assert.match(H.accountPageHtml(null), /<p class="dmeta actotals">1\.2K subscribers · 19K views · 31 videos · logged today \d\d:\d\d by Laura<\/p>/);
+  assert.match(H.accountPageHtml(null), /<p class="dmeta actotals">1\.2K subscribers · 19K views · 31 videos · read today \d\d:\d\d<\/p>/);
 });
 
 test("screenshots: each is a button that opens the full picture in a dialog; the close button gets focus; Esc, × and a tap beside it close it", () => {

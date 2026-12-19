@@ -1,3 +1,4 @@
+// 19 Dec 2026: An added channel has to be paired before a public Short can follow its TikTok.
 /* A niche is three accounts (8 Dec 2026). Luke: "we should have three acounts per niche youtube instagram tiktok laura
    oversees youtube". A niche (the stored page record) is its TikTok and Instagram, posted by the iPhone farm, and its
    YouTube channel, posted by Laura. What it pins:
@@ -106,7 +107,7 @@ test("2. + Add account asks for the niche's three handles; saved with one missin
   const form = H.addAccHtml();
   assert.deepEqual([...form.matchAll(/data-acaddh="([a-z]+)"/g)].map((x) => x[1]), ["tiktok", "instagram", "youtube"]);
   assert.match(form, /Add a niche<\/h2>/);
-  assert.match(form, /TikTok and Instagram \(the iPhone farm posts them\) and YouTube \(Laura posts it\)/);
+  assert.match(form, /Paired Shorts use the YouTube API after TikTok is confirmed\. Connect the channel before scheduling\./);
   assert.match(form, /data-acaddpost="movie"/);
   assert.match(form, /data-acaddone="1"/, "one account on its own (or numbers only) is still there");
   assert.doesNotMatch(text(form), /\bgroups?\b/i);

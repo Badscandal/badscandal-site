@@ -1,3 +1,4 @@
+// 19 Dec 2026: No Instagram artist connection UI. Do not remove the stats reader or affect the phones.
 /* B4 (17 Nov 2026): the Instagram reader. A fake graph.instagram.com answers; no real call is ever made.
    Made-up account, posts, comments and numbers only. */
 import { test } from "node:test";
@@ -126,7 +127,7 @@ test("routes, the hourly read, and the page's box", () => {
   assert.match(fn, /\/api\/hq\/instagram/);
   assert.match(readFileSync(new URL("../netlify/functions/pushhourly.mjs", import.meta.url), "utf8"), /syncInstagram/);
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(html, /id="igBox"/);
+  assert.doesNotMatch(html, /id="igBox"|id="igRead"|id="igOff"/);
   assert.equal(HL.igStatusLine({ connected: false }), "Instagram is not connected yet.");
   assert.equal(HL.igStatusLine({ connected: true, username: "madeupaccount", lastOkAt: NOW - 5 * 60000, daysLeft: 59 }, NOW), "@madeupaccount · read 5 min ago · the key renews by itself");
   assert.equal(HL.igStatusLine({ connected: true, username: "madeupaccount", lastError: IG.SAY.refused, errorKind: "refused" }, NOW), IG.SAY.refused);

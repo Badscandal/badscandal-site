@@ -1,9 +1,10 @@
+/* 19 Dec 2026: the Mac controls now ship independently of the retired dashboard. */
 /* Check the worker panel with stale and unavailable data, and with a private report. */
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const src = readFileSync(new URL('../js/hq-phone.js',import.meta.url),'utf8');
+const src = readFileSync(new URL('../js/hq-operators.js',import.meta.url),'utf8');
 const flush=()=>new Promise(r=>setImmediate(r));
 function panel() {
   let now=1700000000000;

@@ -1,3 +1,4 @@
+// 19 Dec 2026: The standalone report replaces the artist Pages view and continues to show spend by song.
 /* 24 Nov 2026, Luke: "we need it done per song and we want to have it that it shows up at the top the total ad spend
    and then i can click per song and in each song it says the spend on that song for ads and then the return but
    don't log return yet ... we want the meta events health at the bottom of the page". Made-up songs and amounts. */
@@ -51,12 +52,13 @@ test("the sheet answer carries each spend row with its song", () => {
 /* 29 Nov 2026 (Luke: "ads and pages should be the same ads just shows the amount spent so let's just move that to the
    bottom of the page … meta events health can go"): the same two cards, on Pages now: per song first (where Bots & you
    was), the total with the cap last. It was "the total on top, per song in the middle, Meta events health last". */
-test("the page: on Pages, per song first and the total with the cap last; Meta events health and the old cards are gone", () => {
+test("BADSCANDAL Ads leads with total spend and cap, then all platforms, campaigns and songs", () => {
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.equal(page.indexOf('id="ads"'), -1, "no Ads view");
-  const ads = page.slice(page.indexOf('id="pages"'), page.indexOf("</section>", page.indexOf('id="pages"')));
-  const at = (id) => ads.indexOf('id="' + id + '"');
-  assert.ok(at("adsSongs") > 0 && at("adsSongs") < at("adsSongList") && at("adsSongList") < at("adsTotal") && at("adsTotal") < at("capCall"));
+  const report = readFileSync(new URL("../js/hq-report.js", import.meta.url), "utf8");
+  assert.doesNotMatch(page,/id="pages"|data-tab="ads"/);
+  assert.match(page,/id="wsBody" hidden>[\s\S]+<h1>Ads<\/h1>[\s\S]+id="adsReport"/);
+  assert.match(report,/Total spend[\s\S]+budget\(a\.cap\)[\s\S]+Platforms[\s\S]+section\("Campaigns"[\s\S]+section\("Spend by song"/);
+  const at = id=>page.indexOf('id="'+id+'"');
   assert.equal(at("healthCard"), -1);
   for (const id of ["adsPins", "adsGauge", "capCard", "spendCard"]) assert.equal(at(id), -1, id);
   assert.match(readFileSync(new URL("../js/hq.js", import.meta.url), "utf8"), /kv\("Return", s\.returnLine, "ret"\)/);

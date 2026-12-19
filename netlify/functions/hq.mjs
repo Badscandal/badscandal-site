@@ -8,6 +8,7 @@
    waiting on Luke, a test alert, the write-only push key) to netlify/lib/push-api.mjs, behind the same
    login; those are the only writes here. */
 import { getDeployStore, getStore } from "@netlify/blobs";
+import { trackerView } from "../lib/ads-view.mjs";
 import { loadHq } from "../lib/hq-load.mjs";
 import { pushApi } from "../lib/push-api.mjs";
 import * as IG from "../lib/instagram.mjs";
@@ -96,7 +97,7 @@ export default async (req, context) => {
     const part = (name, p) => { const s0 = Date.now(); return Promise.resolve(p).finally(() => { own[name] = Date.now() - s0; }); };
     const body = await loadHq({ cache: readOnce(cache, blobs, { once: false }), desk: desk ? readOnce(desk, blobs, { once: false }) : null, env: (k) => Netlify.env.get(k), sample,
       fresh: url.searchParams.get("fresh") === "1", later, timing: part });
-    return reply(req, 200, body, NO_STORE, [timingPart("blobs", blobs.ms, `${blobs.n} calls`), ...["google", "meta", "fx", "deskside"].filter((k) => own[k] !== undefined).map((k) => timingPart(k, own[k])), timingPart("total", Date.now() - t0)]);
+    return reply(req, 200, url.searchParams.get("view")==="ads" ? trackerView(body) : body, NO_STORE, [timingPart("blobs", blobs.ms, `${blobs.n} calls`), ...["google", "meta", "fx", "deskside"].filter((k) => own[k] !== undefined).map((k) => timingPart(k, own[k])), timingPart("total", Date.now() - t0)]);
   } catch (e) {
     console.error("hq data failed", e?.name || e);
     return json(500, { error: "Could not read the numbers" });

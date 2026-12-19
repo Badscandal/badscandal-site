@@ -1,3 +1,4 @@
+// 19 Dec 2026: The active switch replaces the Profiles navigation, without changing stored profiles.
 /* L12 (18 Nov 2026): one place for the profile photo and the banner on every official platform.
    The desk records what is live and asks Luke "Yes, correct" before a new image. HQ never logs in
    and never changes a platform. No Meta or Instagram call. Made-up links only. */
@@ -191,8 +192,8 @@ test("the page's lines, the card's confirm, and who has the tool", () => {
   assert.match(tool.description, /never logs in|does not log in|does not change/i);
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   const shell = readFileSync(new URL("../js/hq-shell.js", import.meta.url), "utf8");
-  assert.match(page, /id="profiles"/);
-  assert.equal(page.split('data-tab="profiles"').length - 1, 1, "in the nav: the bar and the rail are one list, and the More sheet is gone (29 Nov 2026)");
+  assert.doesNotMatch(page,/id="profiles"|data-tab="profiles"|href="#profiles"/);
+  assert.match(page,/data-ws="badscandal"/);
   assert.match(shell, /"profiles"/);
   assert.ok(L.cmdIndex({}).some((x) => x.href === "#profiles" && x.label === "Profiles"));
 });

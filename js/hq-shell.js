@@ -112,7 +112,7 @@
     show(t);
   }
   // Only one router owns links. The workspace switch takes over while the desk is parked.
-  var focused = document.body.dataset && document.body.dataset.hqMode === "content-farm";
+  var focused = document.body.dataset && /^(ads-)?content-farm$/.test(document.body.dataset.hqMode);
   if (!focused) window.addEventListener("hashchange", route);
   /* 26 Nov 2026 (Luke's review: the header and the bar took about a third of the phone's screen): on the phone the
      header slides away while scrolling down past 150px and comes back on any scroll up (CSS: body.hdr-hide, no
@@ -182,20 +182,29 @@
      only). The phone's Log out is now at the foot of the "Where the numbers were read" panel. */
   if ($("logout2")) $("logout2").addEventListener("click", function () { closeHealth(); $("logout").click(); });
 
-  /* Data health panel */
+  /* Account controls are reachable on mobile from Ads as well as Farm Home. */
+  var accountButton=$("adAccount"), backToAccount=null;
   function openHealth() {
     $("healthSheet").setAttribute("aria-modal", "true");
     $("healthSheet").hidden = false; $("scrim").hidden = false;
     $("healthBtn").setAttribute("aria-expanded", "true");
+    if(accountButton)accountButton.setAttribute("aria-expanded","true");
     $("healthSheet").scrollTop = 0;
     ($("healthClose") || $("healthRefresh")).focus({ preventScroll: true });
   }
-  function closeHealth() { if ($("healthSheet").hidden) return; $("healthSheet").hidden = true; $("scrim").hidden = true; $("healthBtn").setAttribute("aria-expanded", "false"); }
-  $("healthBtn").addEventListener("click", function () { if ($("healthSheet").hidden) openHealth(); else closeHealth(); });
+  function closeHealth() { if ($("healthSheet").hidden) return; $("healthSheet").hidden = true; $("scrim").hidden = true; $("healthBtn").setAttribute("aria-expanded", "false"); if(accountButton)accountButton.setAttribute("aria-expanded","false"); }
+  $("healthBtn").addEventListener("click", function () {
+    backToAccount=null;
+    if ($("healthSheet").hidden) openHealth(); else closeHealth();
+  });
+  if(accountButton)accountButton.addEventListener("click",function(){
+    backToAccount=accountButton;
+    if($("healthSheet").hidden)openHealth();else dismissHealth();
+  });
   function dismissHealth() {
     if ($("healthSheet").hidden) return;
     closeHealth();
-    $("healthBtn").focus();
+    (backToAccount||$("healthBtn")).focus();
   }
   if ($("healthClose")) $("healthClose").addEventListener("click", dismissHealth);
   $("scrim").addEventListener("click", dismissHealth);

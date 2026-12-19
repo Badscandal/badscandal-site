@@ -1,3 +1,4 @@
+// 19 Dec 2026: Remove the Grok handover on Ready, regardless of check count or prior assignments.
 /* Content and Accounts clarity, round 3 (15 Dec 2026, js/hq-edits.js). What it pins:
    - a phone is called fine in green only on fresh positive evidence; missing or stale checks read "not confirmed";
      each account is listed once, with its check on its own row;
@@ -64,7 +65,7 @@ test("a phone: green only on fresh positive evidence, and each account listed on
   assert.match(bad, /What to do · 1/); assert.doesNotMatch(bad, /su-clear|su-unsure/);
 });
 
-test("the YouTube handover line: what the number is, calm at zero, and the Mac's channels kept apart and never vouched for", () => {
+test("Ready never brings back a retired upload handover, even for an older saved record", () => {
   const { E, st } = page();
   st.sub = "post"; st.post = "ready";
   const posts = (checks, pages) => ({ items: [{ id: "r1", group: "movie" }], banks: [{ id: "movie", name: "Movie edits", threshold: 0 }], taken: [], pages, uploadChecks: checks });
@@ -72,14 +73,10 @@ test("the YouTube handover line: what the number is, calm at zero, and the Mac's
   st.posts = posts(zero, [{ id: "pg1", youtube: "chan_a" }, { id: "pg2", youtube: "chan_b", macShorts: "private" }, { id: "pg3", youtube: "chan_c", macShorts: "review" }, { id: "pg4", youtube: "old", retired: true, macShorts: "private" }, { id: "pg5" }]);
   let html = E.readyHtml();
   assert.doesNotMatch(html, /upload_queue|opened/, "the connector's name is not shown to a person");
-  assert.match(html, /<details class="fold fmchecks su-hand"><summary>YouTube handover · Laura has not asked HQ for videos today<\/summary>/);
-  assert.doesNotMatch(html, /fmchecks[^"]*edwarn/, "zero requests on a quiet day is not an alarm");
-  assert.match(html, /This counts Laura’s own requests to HQ for videos to upload\. HQ sends each video when it is due, so none on a quiet day is normal\. It does not show what was posted: each video’s YouTube light in Going out does\./);
-  assert.match(html, /2 of 3 YouTube channels are set to go through the Mac instead, and are not in this count\. 1 of them still needs a channel check, so the Mac is not confirmed there\./);
+  assert.doesNotMatch(html, /YouTube handover|Laura|su-hand|fmchecks|verified working/i);
   st.posts = posts([{ platform: "youtube", bot: "Laura", times: 3, last: "14:05", text: "x" }], [{ id: "pg1", youtube: "chan_a" }]);
   html = E.readyHtml();
-  assert.match(html, /<summary>YouTube handover · Laura asked HQ for videos 3 times today, last 14:05<\/summary>/);
-  assert.doesNotMatch(html, /through the Mac/, "no Mac channel: nothing is said about the Mac");
+  assert.doesNotMatch(html, /YouTube handover|Laura|14:05|upload_queue|fmchecks|through the Mac/);
   st.posts = posts([], []);
   assert.doesNotMatch(E.readyHtml(), /YouTube handover/);
 });

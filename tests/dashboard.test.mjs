@@ -1,3 +1,4 @@
+// 19 Dec 2026: The authenticated shell exposes only BADSCANDAL Ads, Content and Farm. Redirects and headers stay unchanged.
 /* The one dashboard (11 Nov 2026): /hq replaces /admin. Covers the redirects, the unchanged login and
    lockout, the new /api/admin/overview (auth, shape, people-only), the sample mode never touching the
    real stores or Meta, visible sheet errors, today's duties, and the cached meta-ads.csv. */
@@ -43,10 +44,10 @@ test("/admin, /admin.html and /stats are permanent, forced redirects to /hq; rob
   /* 29 Nov 2026 (Luke): Needs you is Home and the Growth & Fans page is gone (its follower cards are on Home) */
   /* 29 Nov 2026 (Luke: "ads and pages should be the same"): the Ads page is gone too; what the ads cost is on Pages */
   /* 29 Nov 2026 (Luke: "merge it and the upcoming section … call the page songs"): the Upcoming page (id "releases") is part of Songs */
-  for (const id of ["loginForm", "today", "songs", "pages", "team"]) assert.match(page, new RegExp('id="' + id + '"'), id);
-  for (const id of ["growth", "growth-fans", "ads", "releases"]) assert.doesNotMatch(page, new RegExp('id="' + id + '"'), id);
+  for (const id of ["loginForm", "wsSwitch", "farmNav", "adsReport", "editsBody"]) assert.match(page, new RegExp('id="' + id + '"'), id);
+  for (const id of ["growth", "growth-fans", "ads", "releases","today","songs","pages","team","profiles","messages"]) assert.doesNotMatch(page, new RegExp('id="' + id + '"'), id);
   assert.doesNotMatch(page, /<section[^>]*id="money"/);
-  const order = ["today", "songs", "pages", "team", "profiles"].map((s) => page.indexOf('href="#' + s + '"'));
+  const order = ["badscandal", "farm", "accounts"].map(s=>page.indexOf('data-ws="'+s+'"'));
   assert.ok(order.every((i) => i > 0), "each is in the nav");
   assert.deepEqual([...order].sort((a, b) => a - b), order, "the chip nav is in Luke's order");
 });
@@ -165,4 +166,29 @@ test("meta-ads.csv: the finished file is cached an hour (no re-reading two month
   const kept = [...globalThis.__blobs.get("meta-cache").keys()].filter((k) => k.startsWith("feed/file/meta-ads.csv/"));
   assert.equal(kept.length, 1);
   delete ENV.SHEET_FEED_KEY; delete ENV.META_ADS_TOKEN;
+});
+
+test("19 Dec 2026: both Ads views require a session, stay private and provide only report data",async()=>{
+  const {default:hq}=await import("../netlify/functions/hq.mjs");
+  const check=async(handler,url)=>{
+    const get=ok=>handler(new Request("https://badscandal.com"+url,ok?{headers:{cookie}}:{}),ctx);
+    assert.equal((await get(false)).status,401);
+    const res=await get(true);
+    assert.equal(res.status,200);
+    assert.match(res.headers.get("cache-control"),/no-store/);
+    const j=await res.json();
+    assert.equal(j.sample,true);
+    for(const key of ["health","team","artist","growth","releases","people","songs","fans","bot","metaKey","messages"]) assert.ok(!(key in j));
+    return j;
+  };
+  const n=fetches.length;
+  const a=await check(admin,"/api/admin/overview?range=7d&view=ads&sample=1");
+  const b=await check(hq,"/api/hq/data?view=ads&sample=1");
+  assert.ok(a.spend.campaigns.length>0);
+  assert.ok(a.spend.songs.some(x=>x.title && x.spend>0));
+  assert.ok(a.spend.ads.some(x=>x.ad && x.song));
+  assert.equal(a.spend.days,undefined);
+  assert.equal(b.connected,true);assert.ok(b.money.rows.length>0);
+  // loadHq's sample uses the public monthly currency source through our fetch stub.
+  for(const u of fetches.slice(n)) assert.equal(new URL(u).origin,"https://api.frankfurter.dev");
 });

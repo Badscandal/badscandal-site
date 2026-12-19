@@ -1,3 +1,4 @@
+// 19 Dec 2026: Only active scripts are eligible for the offline cache. The artist waiting line and creation form are retired.
 /* /hq stage 1 (11 Nov 2026): the Data health rules (js/hq-lib.js), the install manifest and the
    offline helper (hq-sw.js: never the numbers, never the rest of the site). */
 import { test } from "node:test";
@@ -87,11 +88,13 @@ test("offline helper: keeps only the /hq page and its scripts; never the numbers
   assert.equal(f("https://badscandal.com/hq", "navigate"), true);
   assert.equal(f("https://badscandal.com/hq?sample=1", "navigate"), true, "sample is the same cached page");
   assert.equal(f(u("/js/hq.js")), true);
-  assert.equal(f(u("/js/hq-staff.js")), true, "the staff desk's script opens offline too");
+  assert.equal(f(u("/js/hq-staff.js")), false, "retired module");
+  assert.equal(f(u("/js/hq-report.js")), true);
+  assert.equal(f(u("/js/hq-operators.js")), true);
   assert.equal(f(u("/js/hq-app.js")), true, "the app bridge too");
   assert.equal(f(u("/js/hq-cmd.js")), true, "and Search");
-  assert.equal(f(u("/js/hq-phone.js")), true, "the phone screen");
-  assert.equal(f(u("/js/hq-look.js")), true, "the phone look (18 Nov 2026)");
+  assert.equal(f(u("/js/hq-phone.js")), false, "retired module");
+  assert.equal(f(u("/js/hq-look.js")), false, "retired module");
   assert.equal(f(u("/js/hq-workspaces.js")), true, "the workspace switcher, on the same content hash");
   /* 18 Nov 2026: the cache key is the full url. An older file (no hash, or a different hash) is not served. */
   assert.equal(f("https://badscandal.com/js/hq.js"), false);
@@ -152,14 +155,10 @@ test("appRegisterBody copies only the five fields", () => {
   assert.deepEqual(L.appRegisterBody(null, "ab"), { token: "ab", platform: "", env: "", app: "", tz: "" });
 });
 
-test("Today: no New release button (Luke, 12 Nov 2026: it lives in Upcoming); the waiting line stays at the top; #releases/new still opens the form", () => {
+test("No release form, inbox or New song shortcut mounts, including on an old deep link", () => {
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  const today = page.slice(page.indexOf('id="today"'), page.indexOf('id="brief"'));
-  assert.doesNotMatch(page, /id="newRel"|class="newrel/, "the button is gone from Today");
-  assert.match(today, /<a class="waitline" id="waitLine" href="#today" hidden><\/a>/ /* 25 Nov 2026: Messages is gone */, "the waiting line is at the top of Today, before the briefing");
-  /* 29 Nov 2026: Upcoming is part of Songs, and the New song button is at the top of Songs */
-  const songs = page.slice(page.indexOf('<section class="card view" id="songs">'), page.indexOf('<section class="card view pg" id="pages">'));
-  assert.match(songs, /id="relNew"[^>]*>New song</, "Songs has the New song button");
+  assert.doesNotMatch(page, /id="(?:newRel|waitLine|relNew|songs|today)"|class="newrel|href="#releases|<script[^>]*hq-staff\.js/);
+  // The standalone module itself keeps handling legacy navigation.
   assert.match(readFileSync(new URL("../js/hq-staff.js", import.meta.url), "utf8"), /window\.addEventListener\("hashchange", routeNew\)/, "the iPhone's hold-menu and the Mac's ⌘N still land on the form");
 });
 

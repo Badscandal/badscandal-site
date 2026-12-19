@@ -1,4 +1,5 @@
-/* The HQ suite (15 Dec 2026): rules in js/hq-lib.js (HQLib.suite…), drawn by js/hq-edits.js and js/hq-phone.js.
+/* 19 Dec 2026: the Mac controls now ship independently of the retired dashboard. */
+/* The HQ suite (15 Dec 2026): rules in js/hq-lib.js (HQLib.suite…), drawn by js/hq-edits.js and js/hq-operators.js.
    What it pins:
    - Now and next: a failed post, a post to verify, a booked post with no fresh report (unconfirmed, never called
      failed) and a late post are four different things; every line opens the calendar already filtered;
@@ -17,7 +18,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-const JS = read("js/hq-edits.js"), LIB = read("js/hq-lib.js"), CSS = read("css/hq-suite.css"), PHONE = read("js/hq-phone.js");
+const JS = read("js/hq-edits.js"), LIB = read("js/hq-lib.js"), CSS = read("css/hq-suite.css"), PHONE = read("js/hq-operators.js");
 await import("../js/hq-lib.js");
 const L = globalThis.HQLib;
 const NOW = Date.parse("2026-12-15T12:00:00Z"), H1 = 3600000, D1 = 86400000, TODAY = "2026-12-15";
@@ -106,7 +107,9 @@ test("a Mac check: stale or errored evidence is said as such, never as failed wo
   /* 15 Dec 2026 (clarity round 4): the parent's hq-phone.js now withholds the report after a failed refresh; the
      contract this page relies on is unchanged: null, or { online, at } */
   assert.match(PHONE, /info:function\(\)\{return info[^}]*\{online:[^,]+,at:Number\(info\.at\)\|\|0\}:null;\}/);
-  assert.match(PHONE, /if \(window\.HQEdits && HQEdits\.nowCard\) status \+= HQEdits\.nowCard\("home"\);/);
+  // 19 Dec 2026: worker controls are on Farm Home. The old artist wrapper is retired.
+  assert.match(JS,/if \(window.HQOperators\) h \+= HQOperators\.place\("accounts"\);/);
+  assert.doesNotMatch(PHONE,/HQEdits\.nowCard/);
 });
 
 /* ---------- Make next ---------- */
@@ -200,7 +203,8 @@ test("the card: failed and unconfirmed read differently, and every line opens th
   assert.match(home, new RegExp('<button type="button" class="su-row t-bad" data-sugo="sched" data-suday="' + day(NOW - 20 * H1) + '" data-suacc="instagram:made_up">'));
   assert.match(home, /<li class="f-fresh"><i><\/i>Farm reporting<\/li>/);
   assert.match(home, /data-sugo="phones"><i><\/i>1 of 1 phone online ›/);
-  assert.match(home, /Studio Mac reporting/);
+  // 19 Dec: the API publisher reports from the same Mac. No Studio workflow in HQ.
+  assert.match(home, /YouTube publisher reporting/);
   assert.match(home, /<h3>Next posts · 1<\/h3>/);
   assert.doesNotMatch(home, /disabled|data-fmretry|data-fmnow|data-fmcancel/, "it links; it never retries, posts or cancels");
   const acc = p.S.nowHtml("accounts");

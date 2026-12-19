@@ -1,3 +1,4 @@
+// 19 Dec 2026: Only the current views are mounted. Keep saved Content and Farm keys, account records and server tools.
 /* HQ workspaces (18 Nov 2026). Farm and Label never mix into the BADSCANDAL numbers.
    Label covers get a licence step, owner_bot Licence, before upload. Official releases do not.
    Made-up names and amounts only. */
@@ -25,14 +26,14 @@ const LICENCE = {
   original_publisher: "Northwind Publishing",
 };
 
-test("the switch, the farm note and Add genre are on the page", () => {
+test("the switch and Farm note stay, old Label and decisions are absent", () => {
   const html = read("hq.html");
   assert.match(html, /data-ws="badscandal"/);
   assert.match(html, /data-ws="farm"/);
   /* 8 Dec 2026: intended, Luke: "remove label from the top of the app fully, store it for now". The switch reads
      BADSCANDAL · Content · Accounts; Label's code stays, behind LABEL_ON in js/hq-workspaces.js */
   assert.doesNotMatch(html, /data-ws="label"/);
-  assert.match(read("js/hq-workspaces.js"), /var LABEL_ON = false;/);
+  assert.match(read("js/hq-workspaces.js"), /key==="label"/);
   /* 8 Dec 2026 (Content · Accounts): intended, Luke: "the social farm should be content ... accounts". The switch reads
      BADSCANDAL · Content · Accounts (Label hidden 8 Dec); Content keeps the key "farm" (a saved choice still opens it) */
   assert.match(html, /data-ws="farm">Content</);
@@ -42,10 +43,11 @@ test("the switch, the farm note and Add genre are on the page", () => {
   /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the note moved from the top of the Farm to the foot of Pages */
   /* 6 Dec 2026 (Pages round): intended, "Social Farm pages" (one list of pages now). 8 Dec 2026: "These accounts" */
   assert.match(read("js/hq-edits.js"), /These accounts are kept separate from the official BADSCANDAL accounts and ad accounts\./);
-  assert.match(read("js/hq-workspaces.js"), /Add genre/);
-  assert.match(read("js/hq-workspaces.js"), /not set up/);
-  assert.match(read("js/hq-workspaces.js"), /class="dhead"/);
-  assert.match(read("js/hq-workspaces.js"), /data-wschoice/);
+  const js=read("js/hq-workspaces.js");
+  assert.doesNotMatch(js,/Add genre|data-wschoice|class="dhead"|postJSON/);
+  assert.match(js,/workspace\?ws=farm&view=accounts/);
+  assert.match(js,/overview\?"\+query/);
+  assert.match(html,/data-hq-mode="ads-content-farm"/);
   /* 24 Nov 2026, Luke: money removed from HQ: the eleven income tools went, 55 -> 44 */ 
   /* 29 Nov 2026 (Songs): + mark_released, 43 -> 44 */
   assert.equal(TOOLS.length, 55 /* 9 Dec 2026: + log_youtube_stats, 54 -> 55 */ /* 8 Dec 2026 (YouTube follows the farm): + youtube_health, schedule_note, - upload_take, 53 -> 54 */ /* 8 Dec 2026 (Accounts v3): + post_complete, 52 -> 53 */, "5 Dec 2026 (style banks): + posting_check, post_seen, 44 -> 46. 24 Nov 2026: read_claims and the money tools gone; content_ideas (Spark) + licence_queue, plus account_health, needs_you, song_pl (18 Nov 2026 night test) + profile_jobs, profile_master, profile_rework, profile_uploaded (PR #87)");
@@ -292,4 +294,22 @@ test("farm view: per-account posts and views count every post (the list shows th
   assert.equal(after.length, 80);
   assert.ok(after.some((x) => x.id === account.id), "the oldest live account stays");
   assert.ok(!after.some((x) => x.id === old.id), "the retired one went first");
+});
+
+test("19 Dec 2026: HQ account history reads only manual accounts and posts, with no former bylines or roster",async()=>{
+  const desk=memoryDesk();
+  const act = a=>W.workspaceAct(desk,NOW,{workspace:"farm",by:"Luke",...a});
+  const {account:a}=await act({action:"add_account",platform:"TikTok",handle:"@laura.example",owner:"Laura",status:"active"});
+  await act({action:"add_account",platform:"Instagram",handle:"@manual.example",owner:"Claude",status:"active"});
+  const {account:c}=await act({action:"add_account",platform:"TikTok",handle:"@former.example",owner:"Nova",status:"active"});
+  await act({action:"retire_account",id:c.id});
+  const calls=[];
+  const only={getWithMetadata(k,...args){calls.push(k);return desk.getWithMetadata(k,...args);}};
+  const out=await W.accountHistory(only,NOW);
+  assert.deepEqual(calls.sort(),["ws/farm/accounts.json","ws/farm/posts.json"]);
+  assert.equal(out.numbers.accounts,2);
+  assert.equal(out.accounts.find(x=>x.id===a.id).handle,"laura.example");
+  assert.ok(out.accounts.some(x=>x.owner==="Claude"));
+  assert.doesNotMatch(JSON.stringify(out),/former\.example|Nova|Laura|"team"|"auto"|"by"|"needs"/);
+  assert.equal((await W.view(desk,NOW,"farm")).accounts.find(x=>x.id===a.id).owner,"Laura");
 });

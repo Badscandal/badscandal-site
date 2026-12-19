@@ -1,31 +1,23 @@
 /* BADSCANDAL HQ · offline helper (11 Nov 2026). Registered by js/hq-shell.js with scope "/hq", so it
    only ever sees /hq and what /hq loads: it never touches the rest of badscandal.com.
-   It keeps a copy of the PAGE and its SCRIPTS so the home-screen app opens without signal. It never
-   keeps the numbers (/api/* always goes to the network; the page shows this device's last good copy
-   "as of <time>" when offline). Network first, then the cached copy of that same url.
-   An airline network can hang, so each fetch gives up after 8s and uses the cached copy.
-   Script urls carry ?v= (one content hash of the HQ scripts, including hq-look.js and hq-workspaces.js).
-   The cache key is the full url, so a new page can never be paired with an older script. */
-var CACHE = "bs-hq-v22"; /* v22 (13 Dec 2026): local editing and suite styles. v21 (28 Nov 2026): motion: js/hq-motion.js + js/hq-numbers.js in, js/crt.js out (no CRT wordmark on HQ). v20 (26 Nov 2026): speed: the scripts come from this copy first. v19 (25 Nov 2026): Social Farm › Edits (js/hq-edits.js). v18 (21 Nov 2026): v18 (21 Nov 2026): Needs you as decision and ask cards, the bots' re-check fixes. v17: Needs you cards, dispute cards, money. */
-var V = "e5b250e6e9fc";
+   Only static assets belong here. Requests for data stay on the network.
+   The signed-in app checks the session before displaying current reports.
+   The cache key is the full URL including the shared script and style hash. */
+var CACHE = "bs-hq-v23"; /* 19 Dec 2026: replace the old artist and Team shell. */
+var V = "0e80bd78df6f";
 var SHELL = ["/hq",
   "/js/hq-lib.js?v=" + V,
   "/js/hq-motion.js?v=" + V,
-  "/js/hq-numbers.js?v=" + V,
-  "/js/hq-chart.js?v=" + V,
-  "/js/hq-growth.js?v=" + V,
-  "/js/hq-look.js?v=" + V,
   "/js/hq.js?v=" + V,
-  "/js/hq-staff.js?v=" + V,
-  "/js/hq-phone.js?v=" + V,
+  "/js/hq-operators.js?v=" + V,
   "/js/hq-shell.js?v=" + V,
+  "/js/hq-report.js?v=" + V,
   "/js/hq-workspaces.js?v=" + V,
   "/css/hq-suite.css?v=" + V,
   "/css/hq-glass.css?v=" + V,
   "/js/hq-edits.js?v=" + V,
   "/js/hq-app.js?v=" + V,
   "/js/hq-cmd.js?v=" + V,
-  "/js/hq-pages.js?v=" + V,
   "/hq.webmanifest",
   "/assets/hq-icon-192-v1.png"];
 var FETCH_MS = 8000;

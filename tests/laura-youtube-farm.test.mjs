@@ -1,3 +1,4 @@
+// 19 Dec 2026: Publishing is through the paired API. Remove Grok check-ins, notes and attribution from the UI, preserve receipts and the legacy data tests.
 /* 8 Dec 2026 (Luke): "youtube follows the farm": each niche's YouTube channel posts exactly the edits its TikTok and
    Instagram post, the same day, after them; no "Videos a day" any more; Laura checks HQ 12 times a day; never more than
    3 posts a day on any account; her light, her health checks, her activity, the YouTube rows on the schedule, her notes
@@ -290,36 +291,36 @@ function samplePage() {
   return { E, st, now };
 }
 
-test("3. the YouTube account page: Laura's light, no Run by, no by-hand record or health buttons; green, amber and red in the sample", () => {
+test("3. Historic rows cannot confirm a channel pairing. Keep health, lost access and the no-manual-post controls.", () => {
   const { E, st } = samplePage();
   const rows = E.accountRows(st.setup.pages, st.farm, null, []);
   const yt = (h) => rows.find((r) => r.id === "youtube:" + h);
-  assert.deepEqual([yt("example_page").tone, yt("example_page").pill], ["ok", "Laura is on it"]);
-  /* 10 Dec 2026: amber is an unanswered push (it was "hasn't checked since") */
-  assert.equal(yt("example_page_three").tone, "warn"); assert.match(yt("example_page_three").pill, /^Laura hasn't answered HQ's push from \d\d:\d\d$/);
-  assert.equal(yt("example_page_four").tone, "bad"); assert.match(yt("example_page_four").pill, /lost access/);
+  assert.deepEqual([yt("example_page").tone, yt("example_page").pill], ["warn", "Check channel"]);
+  assert.deepEqual([yt("example_page_three").tone,yt("example_page_three").pill], ["warn","Check channel"]);
+  assert.deepEqual([yt("example_page_four").tone,yt("example_page_four").pill], ["bad","Check access"]);
   st.facc = "youtube:example_page"; st.acTab = "overview";
   const html = E.accountPageHtml(null);
-  assert.match(html, /<h2 class="t-lbl">Laura on YouTube<\/h2><p class="ytlight"><i class="fmhd s-ok"[^>]*><\/i><b>Laura is on it<\/b>/);
-  assert.match(html, /HQ pushes her each video when it is due, 08:00 to 23:30 Irish time, at least 10 minutes apart/); /* 11 Dec 2026: 10 minutes (was 30) */
+  assert.match(html, /<h2 class="t-lbl">YouTube<\/h2><p>Pair the channel to enable public Shorts after TikTok/);
+  assert.doesNotMatch(html, /Laura|pushes her|API connected|Verified working/);
   assert.match(html, /Channel health[\s\S]*Healthy[\s\S]*1\.2K subscribers · 5\.3K views in 48 h/);
   assert.doesNotMatch(html, /run by|id="acRec"|data-achealth|data-acrecpost|Recorded by hand/);
-  assert.match(html, /never more than 3 a day/);
+  assert.doesNotMatch(html, /data-studioroute="return"|data-ytpost/);
   st.facc = "youtube:example_page_three";
   assert.match(E.accountPageHtml(null), /Something to watch[\s\S]*One Short is limited for a reused clip/);
 });
 
-test("5. the YouTube account's Activity tab and the all-accounts feed show what Laura did", () => {
+test("5. the YouTube account's Activity tab and the all-accounts feed keep uploads and issues without dispatch activity", () => {
   const { E, st } = samplePage();
   st.facc = "youtube:example_page"; st.acTab = "activity";
   const act = E.accountPageHtml(null);
-  assert.match(act, /What Laura did on this channel/);
-  assert.match(act, /<b>Picked up from HQ<\/b>/); assert.match(act, /<b>Uploaded to YouTube<\/b>/); assert.match(act, /<b>Completed<\/b>/);
+  assert.match(act, /Recent uploads and channel checks/);
+  assert.doesNotMatch(act, /Picked up from HQ|\bLaura\b/); assert.match(act, /<b>Uploaded to YouTube<\/b>/); assert.match(act, /<b>Completed<\/b>/);
   assert.match(act, /href="https:\/\/www\.youtube\.com\/shorts\/sample0"[^>]*>Open ›/);
   assert.doesNotMatch(act, /example_page_four/, "only this channel's");
-  st.facc = ""; st.sub = "farm"; st.acView = "activity";
+  st.facc = ""; st.sub = "farm"; st.fview = "activity";
   const all = E.farmBodyHtml();
-  if (/What every phone and Laura/.test(all)) {
+  assert.match(all,/Phone activity and YouTube publishing history/);
+  {
     assert.match(all, /Lost access: The channel asks for a new sign-in\./);
     assert.match(all, /option value="youtube:example_page">@example_page \(YouTube\)/);
   }
@@ -331,22 +332,24 @@ test("6. the Schedule: YouTube rows on the farm's days with no buttons; the Day 
   st.sub = "sched"; st.fsView = "list"; st.fsTab = "scheduled";
   const list = E.farmBodyHtml();
   assert.match(list, /<li class="fmsrow fmyt s-scheduled[^"]*"><div class="fmsrh"><time>\d\d:\d\d<\/time> <b>YouTube<\/b> · @example_page \(YouTube\) <span class="fmpill ">After TikTok and Instagram<\/span>/);
-  assert.match(list, /YouTube: Laura posts it after TikTok and Instagram/);
+  assert.match(list, /Awaiting YouTube confirmation/);
+  assert.doesNotMatch(list,/Laura|Grok/);
   const yRows = list.split('class="fmsrow fmyt').slice(1).map((x) => x.split("</li>")[0]);
-  assert.ok(yRows.length && yRows.every((x) => !/<button/.test(x)), "Laura's rows have no buttons");
+  assert.ok(yRows.length && yRows.every((x) => !/<button/.test(x)), "YouTube rows have no buttons");
   st.fsTab = "posted";
-  assert.match(E.farmBodyHtml(), /Uploaded \d\d:\d\d by Laura/);
+  assert.match(E.farmBodyHtml(), /Uploaded \d\d:\d\d/);
+  assert.doesNotMatch(E.farmBodyHtml(),/Laura|Grok/);
   /* the day Laura uploaded sample-edit-0 */
   const day = st.farm.youtube.notes[0].day;
   st.fsView = "day"; st.fsDay = day;
   const dv = E.farmBodyHtml();
   assert.match(dv, /<h3 class="fmday">Done this day<\/h3>/);
-  assert.match(dv, /<b>Note from Laura<\/b> · @example_page \(YouTube\) · Uploaded Touch Me · The Notebook to @example_page/);
+  assert.doesNotMatch(dv, /Note from Laura|Instagram had it up first|Laura/);
   assert.match(dv, /<b>Uploaded to YouTube<\/b>[^<]*<a class="fm-text" href="https:\/\/www\.youtube\.com\/shorts\/sample0"/);
   st.fsView = "week";
-  assert.match(E.farmBodyHtml(), /data-fmsday="[0-9-]+">Laura's notes ›/);
+  assert.doesNotMatch(E.farmBodyHtml(), /Laura|Channel notes ›/);
   st.fsView = "month";
-  assert.match(E.farmBodyHtml(), /class="fmmnote"/);
+  assert.doesNotMatch(E.farmBodyHtml(), /class="fmmnote"|Laura/);
   assert.ok(now);
 });
 
@@ -381,22 +384,25 @@ test("YouTube's day count follows the farm: the niche's edits on TikTok and Inst
   assert.equal(U.farmToday(posts, page, "2026-12-09"), 2, "a and b; never the cancelled one, another niche's or tomorrow's");
   assert.equal(U.farmToday([], page, "2026-12-09"), 0);
   const js = (await import("node:fs")).readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /" of " \+ esc\(c\.expected\) \+ "<\/b> posted on YouTube/);
+  assert.match(js, /esc\(c\.today \|\| 0\) \+ ' uploaded today'/);
+  assert.doesNotMatch(js, /esc\(c\.expected\)/, "never present a predicted count as public evidence");
   assert.doesNotMatch(js, /" of " \+ esc\(c\.max \|\| 3\)/);
 });
 
 test("the Studio account row, overview and lights agree on confirmed publication and on failure",()=>{
  const { E, st, now }=samplePage();
  const c=st.farm.youtube.channels.find(c=>c.id==="youtube:example_page");
- c.studio={paused:false};
+ c.studio={paused:false}; c.api="ready";
  c.light={tone:"ok",state:"verified",text:"Verified working",reason:"Public Short confirmed",videoId:"abcdefghijk",verifiedAt:now,checkedAt:now};
  const row=()=>E.accountRows(st.setup.pages,st.farm,null,[]).find(r=>r.id===c.id);
- assert.deepEqual([row().runner,row().pill,row().tone],["Mac mini · Studio","Verified working","ok"]);
+ assert.deepEqual([row().runner,row().pill,row().tone],["Mac mini · YouTube API","Verified working","ok"]);
  st.facc=c.id; st.acTab="overview";
  const html=E.accountPageHtml(null);
  assert.match(html,/Verified working/);
  assert.match(html,/youtube.com\/shorts\/abcdefghijk/);
  assert.doesNotMatch(html,/Laura is on it|remain with Laura/);
+ c.api="check"; assert.equal(row().pill,"Check API access");assert.equal(row().tone,"warn");
+ c.api="ready";
  c.light={tone:"warn",state:"late",text:"Upload overdue",reason:"Check Studio"};
  assert.deepEqual([row().tone,row().pill],["warn","Upload overdue"]);
  c.light={tone:"bad",state:"access",text:"Check access",reason:"Confirm the account"};

@@ -1,3 +1,4 @@
+// 19 Dec 2026: Accessible disclosures now display weekly reporting. The artist card has no host.
 /* HQ polish (18 Nov 2026): the desk answers the bots asked for, and the page stops saying
    "blocked" when the note says the step is waiting. Made-up names only. */
 import { test } from "node:test";
@@ -100,5 +101,7 @@ test("dates and desk times never read Invalid Date, and an ISO instant is São P
   const js = readFileSync(new URL("../js/hq.js", import.meta.url), "utf8");
   assert.match(html, /\.rsteps \.linkbtn[\s\S]*min-height:44px;min-width:44px/);
   assert.match(js, /The rest of the note/);
-  assert.match(html, /class="t-card fold"/);
+  assert.doesNotMatch(html, /class="t-card fold"/);
+  const report=readFileSync(new URL("../js/hq-report.js",import.meta.url),"utf8");
+  assert.match(report, /<details class="week-card" data-week-total/);
 });

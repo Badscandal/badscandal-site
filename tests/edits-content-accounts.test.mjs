@@ -157,7 +157,8 @@ test("Phones: the iPhone farm card and the Mac mini box (moved out of Make)", ()
   assert.doesNotMatch(read("js/hq-edits.js").split("function phonesHtml")[0], /id="fmMc"/, "the box is drawn only in Phones");
 });
 
-test("who runs each app: TikTok and Instagram the iPhone farm, YouTube Laura", () => {
+/* 19 Dec 2026: a channel without a current API route never names a legacy operator. */
+test("phone accounts keep their assignments and unpaired YouTube has no legacy runner", () => {
   const { H } = edits("accounts");
   /* 8 Dec 2026 (Accounts v3): the group card's chips (chipHtml, ytChip) went with the Groups view; who runs an account
      is its row's "Run by" column */
@@ -167,7 +168,7 @@ test("who runs each app: TikTok and Instagram the iPhone farm, YouTube Laura", (
   const by = (id) => rows.find((r) => r.id === id).runner;
   assert.equal(by("tiktok:made_up_page"), "iPhone farm · Farm 1");
   assert.equal(by("instagram:made_up_page"), "iPhone farm · Farm 1");
-  assert.equal(by("youtube:made_up_channel"), "Laura");
+  assert.equal(by("youtube:made_up_channel"), "YouTube");
   assert.equal(by("tiktok:made_up_tracked"), "By hand", "a recorded account has no runner");
 });
 
@@ -264,4 +265,94 @@ test("Content and Farm mode (still there, off) keeps the artist workspace out of
   assert.equal(workspaces("farm",false,true,"#accounts").W.mode(),"accounts");
   assert.equal(workspaces("accounts",false,true,"#content").W.mode(),"content");
   assert.equal(workspaces("badscandal").W.current(),"badscandal");
+});
+
+test("19 Dec 2026: real handles stay intact, Grok bylines and routes disappear, API evidence and a prior hold can coexist",()=>{
+  const {H}=edits("accounts"), st=H.state();
+  const id="youtube:example_channel", pg={id:"pg_demo",name:"Example",styles:["movie"],youtube:"example_channel",tiktok:"laura.sample",runBy:"Nova",macShorts:"public",access:{youtube:{state:"ok",by:"Laura"}}};
+  const chan={id,handle:pg.youtube,api:"ready",page:pg.id,studio:{scheduled:3,paused:false},
+    light:{state:"blocked",tone:"warn",text:"Needs review",reason:"An upload is on hold · Check the existing video. Do not upload again.",verifiedAt:Date.now()-4000,videoId:"ABCDEFghij1"}};
+  st.setup={pages:[pg],posters:["Nova","Kevin","Steve","Claire"]};
+  st.farm={now:Date.now(),accounts:[],phones:[],schedule:[],online:true,canManageStudio:true,
+    youtube:{channels:[chan],rows:[],notes:[{by:"Nova",note:"secret old note"}],activity:[]}};
+  const rows=H.accountRows([pg],st.farm,null,[]);
+  const a=rows.find(x=>x.id===id);
+  assert.match(a.runner,/YouTube API/);assert.match(a.needs,/hold/);
+  st.facc=id;
+  const html=H.accountPageHtml(null)+rows.map(r=>H.accRowHtml(r)).join("")+H.homeHtml();
+  assert.match(html,/@laura\.sample/);
+  assert.match(html,/API connected/i);assert.match(html,/Public Shorts after TikTok/);
+  assert.match(html,/Do not upload again/);assert.match(html,/ABCDEFghij1/);
+  assert.doesNotMatch(html,/\b(Nova|Kevin|Steve|Grok|Studio)\b|(?<![@:])Laura\b|\bbots?\b|data-studioroute="return"|secret old note/i);
+  chan.api="check";
+  assert.doesNotMatch(H.accountPageHtml(null),/API connected/i);
+});
+
+
+test("19 Dec 2026: only actionable YouTube issues need an owner and old bylines cannot return via status text",()=>{
+  const {H}=edits("accounts"), st=H.state();
+  const id="youtube:check_me", pg={id:"pg_demo",styles:["movie"],youtube:"check_me",tiktok:"clip",instagram:"still",macShorts:"public",access:{youtube:{state:"ok"}}};
+  const chan={id,handle:pg.youtube,api:"ready",page:pg.id,studio:{scheduled:1,paused:false},
+    light:{state:"first",tone:"warn",text:"First Short pending",reason:"Connected. A public Short still needs confirmation."}};
+  const warm={id:"pg_new",notSet:true,styles:[],tiktok:"fresh",instagram:"new"};
+  st.setup={pages:[pg,warm]};
+  st.farm={now:Date.now(),accounts:[],phones:[],schedule:[],online:true,youtube:{channels:[chan],rows:[]}};
+  const notices=()=>H.homeNeeds().map(x=>x.text).join(" ");
+  assert.doesNotMatch(notices(),/add a YouTube channel|@check_me/);
+  assert.match(H.accountsListHtml(st.farm),/First Short pending/);
+  warm.notSet=false;
+  assert.match(notices(),/add a YouTube channel/);
+  chan.light={state:"access",tone:"bad",text:"Waiting for Laura",reason:"Laura asks Nova for the channel."};
+  chan.api="check";
+  assert.match(notices(),/@check_me/);
+  assert.doesNotMatch(notices()+H.accountsListHtml(st.farm),/Laura|Nova|API connected/);
+});
+
+test("19 Dec 2026: only an actual, dated public receipt can make a connected channel green",()=>{
+  const {H}=edits("accounts"), st=H.state();
+  const id="youtube:ready_channel", pg={id:"pg_demo",styles:["movie"],youtube:"ready_channel",tiktok:"clip",macShorts:"public",access:{youtube:{state:"ok"}}};
+  const chan={id,handle:pg.youtube,api:"ready",page:pg.id,studio:{scheduled:1,paused:false}};
+  const now=Date.now();
+  st.setup={pages:[pg]};
+  st.farm={now,accounts:[],phones:[],schedule:[],online:true,youtube:{channels:[chan],rows:[]}};
+  st.facc=id;
+  const row=()=>H.accountRows([pg],st.farm,null,[]).find(x=>x.id===id);
+  for (const [at,video] of [[now+30000,"ABcde123456"],[-1,"ABcde123456"],[now-400,"wrong"],[0,""]]){
+    chan.light={state:"verified",text:"Verified working",reason:"Public Short confirmed",tone:"ok",verifiedAt:at,videoId:video};
+    assert.notEqual(row().tone,"ok");
+    const html=H.accountsListHtml(st.farm)+H.accountPageHtml(null);
+    assert.match(html,/API connected/);
+    assert.doesNotMatch(html,/Last public Short|Public Short confirmed|Verified working/);
+  }
+  chan.light.verifiedAt=now-120000;chan.light.videoId="ABcde123456";
+  assert.equal(row().tone,"ok");
+  assert.match(H.accountPageHtml(null),/shorts\/ABcde123456/);
+});
+
+test("19 Dec 2026: historical status messages keep useful failure details without former assignments",()=>{
+  const {H}=edits("accounts"), st=H.state();
+  const now=Date.now();
+  st.farm={now,accounts:[],phones:[],schedule:[],online:true,youtube:{channels:[],rows:[]}};
+  const video={id:"fake",by:"Nova",approvedBy:"Laura",title:"A clip",lights:[
+    {platform:"youtube",handle:"laura.sample",label:"YouTube",state:"problem",text:"Laura couldn't upload it: Processing failed"},
+    {platform:"instagram",label:"Instagram",state:"waiting",text:"HQ sent it to Steve at 12:45"}]};
+  const html=H.takenCard(video);
+  assert.match(html,/Processing failed/);assert.match(html,/@laura\.sample/);
+  assert.doesNotMatch(html,/\b(?:Steve|Nova|Laura|Grok)\b/);
+  video.lights[0]={platform:"youtube",handle:"example",label:"YouTube",state:"waiting",text:"Laura posts it after TikTok and Instagram"};
+  assert.doesNotMatch(H.takenCard(video),/Laura|Steve|Nova|Grok/);
+  const post={id:"p1",account:"tiktok:demo",kind:"post",status:"scheduled",hq:true,at:now+3600000,caption:"A song by Laura",captionBy:"Kevin",frozen:true};
+  const item=H.schedRowHtml(post);
+  assert.doesNotMatch(item,/Kevin/);assert.match(item,/A song by Laura/);
+  post.captionBy="Claude"; assert.match(H.schedRowHtml(post),/Claude/);
+});
+
+test("19 Dec 2026: a monitored account hides old owner names even in the edit form",()=>{
+  const {H}=edits("accounts");
+  const desk={id:"fa-test",platform:"TikTok",handle:"laura.example",owner:"Laura",songs:[],status:"active"};
+  const row=()=>H.accountRows([],null,null,[desk])[0];
+  const html=H.accTrackedHtml(row());
+  assert.doesNotMatch(html,/Laura/);
+  desk.owner="Claude";
+  assert.match(H.accTrackedHtml(row()),/value="Claude"/);
 });
