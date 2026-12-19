@@ -865,11 +865,10 @@ Brief: `../TOUCHME-LANDING-BUILD-BRIEF.md` (outside the repo on purpose).
   everyone (no cloaking): cover (`assets/touchme-cover-600-v1.webp`, 22 KB), title,
   ONE green Spotify button (Spotify's mark, the deliberate colour exception) and a
   one-line privacy notice. Spotify is the ONE button. Since 19 Dec 2026 (Luke: people ask for them) a song
-  may carry `stores` in songs.json (`apple`, `deezer`, `amazon`: the song's own link on each) for full-size
-  "Listen on <app>" buttons under it (black and white, since 19 Dec 2026, #292), shown once the song is out;
-  Survivors has them, the others don't. Those taps are counted by name and go to Meta as `StoreClick` {service},
-  NEVER as SpotifyClick. EVERY streaming tap, Spotify included, also sends `StreamClick` {service} (own event id),
-  so an ad set can optimise for a tap to any app. The Apple link is turned to the visitor's own country (js/song.js). HQ › Pages › Platforms
+  may carry `stores` in songs.json (`apple`, `deezer`, `amazon`: the song's own link on each) for a small
+  "Also on" text row under it, shown once the song is out; Survivors has it, the others don't. Those taps
+  are counted by name and go to Meta as `StoreClick` {service}, NEVER as SpotifyClick (the ads learn from
+  that). The Apple link is turned to the visitor's own country (js/song.js). HQ › Pages › Platforms
   (`HQLib.platformRows`) compares them; hidden on a Spotify-only page. Speed rules: no web
   fonts, no site.css/main.js, CSS inline, the button paints before any JS. Measured
   locally (iPhone, 70 ms / 9 Mbit, 4x CPU): button 0.20 s after first byte, 21 KB +

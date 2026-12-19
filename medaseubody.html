@@ -39,10 +39,11 @@ h1{margin:22px 0 2px;font-size:34px;line-height:1.05;font-weight:800;letter-spac
 .sp{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;height:58px;border-radius:999px;background:var(--spot);color:#000;text-decoration:none;font-weight:700;font-size:17px;letter-spacing:.005em;-webkit-tap-highlight-color:transparent;transition:transform .12s ease}
 .sp:active{transform:scale(.97)}
 .sp svg{width:26px;height:26px;flex:none}
-.also{width:100%;margin:12px 0 0;display:flex;flex-direction:column;gap:12px}
+.also{width:100%;margin:20px 0 0}
 .also[hidden]{display:none}
-.st{display:flex;align-items:center;justify-content:center;width:100%;height:58px;border-radius:999px;background:rgba(242,242,242,.1);border:1.5px solid rgba(242,242,242,.55);color:var(--paper);text-decoration:none;font-weight:700;font-size:17px;letter-spacing:.005em;-webkit-tap-highlight-color:transparent;transition:transform .12s ease}
-.st:active{transform:scale(.97)}
+.also p{margin:0 0 4px;font-size:12px;color:var(--muted)}
+.also div{display:flex;justify-content:center;gap:4px}
+.also a{display:flex;align-items:center;height:44px;padding:0 10px;color:var(--paper);font-size:14px;font-weight:600;white-space:nowrap;text-decoration:underline;text-decoration-color:#555;text-underline-offset:4px;-webkit-tap-highlight-color:transparent}
 .when{margin:-8px 0 18px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .when b{display:block;margin-top:6px;font-size:22px;letter-spacing:.02em;color:var(--paper);font-weight:700;font-variant-numeric:tabular-nums;text-transform:none}
 .when b i{font-style:normal;font-size:13px;color:var(--muted);font-weight:600;margin:0 6px 0 1px}
@@ -59,7 +60,7 @@ h1{margin:22px 0 2px;font-size:34px;line-height:1.05;font-weight:800;letter-spac
 .lang button span{display:inline-block;padding:7px 8px;border-radius:999px}
 .lang button.on span{color:var(--ink);background:#fff}
 .ask body{padding-bottom:150px}
-@media (prefers-reduced-motion:reduce){.sp,.st{transition:none}.sp:active,.st:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.sp{transition:none}.sp:active{transform:none}}
 @media (min-height:760px){h1{font-size:38px}}
 </style>
 </head>
@@ -99,7 +100,7 @@ h1{margin:22px 0 2px;font-size:34px;line-height:1.05;font-weight:800;letter-spac
   window.__bsLang=n;window.__bsListen=w[0];h.lang=B[n]?n:"en";
   for(i=0;i<x.length;i++){x[i].className=x[i].getAttribute("data-lang")===n?"on":"";x[i].setAttribute("aria-pressed",x[i].className?"true":"false")}
   d.getElementById("spt").textContent=w[now?1:0];d.getElementById("outnow").firstChild.nodeValue=w[3];
-  var st=d.querySelectorAll("#also .st"),j,sn,ss;for(j=0;j<st.length;j++){sn=st[j].getAttribute("data-name");ss=st[j].querySelector("span");if(sn&&ss)ss.textContent=w[0].replace("Spotify",sn)}
+  var t=d.getElementById("alsot");if(t)t.textContent=w[4];
   if(now){var day="";try{day=new Date(at).toLocaleDateString(B[n]&&n!=="en"?n:"en-GB",{day:"numeric",month:"long"})}catch(e){}
   d.getElementById("cdl").textContent=w[2]+" "+day}}
   window.__bsSay=say;say(l);
