@@ -1,6 +1,8 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · YouTube Shorts in Ready
+## 19 Dec 2026 · YouTube Shorts in Ready (#282)
+
+The production and preview checks matched twelve assets with cache `a140b3363244`. Fifteen signed-out checks returned 401. All 2,063 tests passed on Node 22 and 24. The Mac suite passed 203 tests. Isolated browser checks covered both scheduling paths and mixed batches. Verification made no live upload or booking.
 
 Ready shows 9:16 original, 9:16 attached, 9:16 needed or Check video on personal uploads. Calendar and Ready share the same checks for a paired YouTube booking. The Mac validates the display aspect ratio of the actual file before the API transfer, including for generated edits. There is no automatic recrop, fallback to a wide original or change to existing bookings.
 
