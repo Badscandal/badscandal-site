@@ -1,8 +1,8 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · Song pages: full store buttons and StreamClick (#292)
+## 19 Dec 2026 · Song pages back to one Spotify button (#293)
 
-Live: /survivors shows Apple Music, Deezer and Amazon Music as full-size buttons; every streaming tap also sends StreamClick to Meta. Node 22 and 24 each passed 2,096 tests. Checked live: the buttons and the new event are served, /hq 200, /mcp 401.
+A full revert of #292 (the store-button layout and the StreamClick event). The rebuilt pages match songs.json. Tests pass on Node 22 and 24.
 
 ## 19 Dec 2026 · Song pages in Ads (#290)
 

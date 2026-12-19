@@ -36,11 +36,7 @@ test("the page: Spotify first and unchanged, the row under it only for a song th
   const h = render({ ...base, stores: STORES }, ART);
   const links = [...h.matchAll(/<a [^>]*data-store="([a-z]+)"[^>]*href="([^"]+)"[^>]*>/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(links, [["spotify", base.spotifyTrack], ["apple", STORES.apple], ["deezer", STORES.deezer], ["amazon", STORES.amazon]]);
-  /* 19 Dec 2026, updated on purpose: Luke asked for these to be full buttons like Spotify's, not a small "Also on" row.
-     Each says "Listen on <app>" in the page's language (the inline script swaps "Spotify" for the app's name). */
-  assert.match(h, /id="also"[\s\S]*class="st"[^>]*data-name="Apple Music"[\s\S]*>Listen on Apple Music<[\s\S]*>Listen on Deezer<[\s\S]*>Listen on Amazon Music</);
-  assert.doesNotMatch(h, />Also on</);
-  assert.match(read("tools/song-template.html"), /\.st\{display:flex[^}]*height:58px/, "the same height as the Spotify button");
+  assert.match(h, /id="also"[\s\S]*Also on[\s\S]*>Apple Music<[\s\S]*>Deezer<[\s\S]*>Amazon Music</);
   for (const s of [base, { ...base, stores: STORES, spotifyTrack: "" }]) {
     assert.doesNotMatch(render(s, ART), /id="also"|data-store="(apple|deezer|amazon)"/);
   }
@@ -86,40 +82,16 @@ function page({ geo = "BR", eu = "0", consent = null } = {}) {
   return { sent, apple, tap, meta: () => (q ? [...q].map((x) => [...x]).filter((x) => x[0] === "trackCustom") : fb) };
 }
 
-/* 19 Dec 2026, updated on purpose: every streaming tap now ALSO sends StreamClick (Luke: "make the pixel count apple
-   music deezer and amazon too"), with its own id, so the ads can aim at a tap to any app. StoreClick is unchanged. */
-test("a tap on Apple Music: counted as apple, StoreClick + StreamClick to Meta once on each side with matching ids, never SpotifyClick", () => {
+test("a tap on Apple Music: counted as apple, StoreClick to Meta once on each side with the same id, never SpotifyClick", () => {
   const p = page();
   p.tap(p.apple);
   const hits = p.sent.filter(([u, b]) => u === "/api/hit" && b.t === "click").map(([, b]) => b);
   assert.deepEqual(hits.map((b) => [b.k, b.b]), [["apple", undefined]]);
   const meta = p.meta();
-  assert.deepEqual(meta.map((x) => x[1]), ["StoreClick", "StreamClick"]);
-  assert.deepEqual(meta.map((x) => x[2].service), ["apple", "apple"]);
-  assert.notEqual(meta[0][3].eventID, meta[1][3].eventID);
+  assert.deepEqual(meta.map((x) => x[1]), ["StoreClick"]);
+  assert.equal(meta[0][2].service, "apple");
   const capi = p.sent.filter(([u]) => u === "/api/capi").flatMap(([, b]) => b.ev).filter((e) => e.n !== "PageView" && e.n !== "ViewContent");
-  assert.deepEqual(capi, [{ n: "StoreClick", id: meta[0][3].eventID, s: "apple" }, { n: "StreamClick", id: meta[1][3].eventID, s: "apple" }]);
-});
-
-test("a tap on Spotify: SpotifyClick as before, plus StreamClick for spotify, each with its own id on both sides", () => {
-  const p = page();
-  const sp = { attrs: { "data-store": "spotify" }, getAttribute(k) { return this.attrs[k] ?? null; } };
-  try { p.tap(sp); } catch {} /* the Spotify tap opens the app itself (preventDefault), which this made-up page refuses */
-  const meta = p.meta();
-  assert.deepEqual(meta.map((x) => x[1]), ["SpotifyClick", "StreamClick"]);
-  assert.equal(meta[1][2].service, "spotify");
-  const capi = p.sent.filter(([u]) => u === "/api/capi").flatMap(([, b]) => b.ev).filter((e) => e.n !== "PageView" && e.n !== "ViewContent");
-  assert.deepEqual(capi.map((e) => [e.n, e.id, e.s]), [["SpotifyClick", meta[0][3].eventID, undefined], ["StreamClick", meta[1][3].eventID, "spotify"]]);
-});
-
-test("Meta, server side: StreamClick for Spotify and the three apps, anything else dropped", async () => {
-  const ev = (o) => buildEvents({ ev: [{ id: "bbbbbbbbbbbb", n: "StreamClick", ...o }], url: "https://badscandal.com/survivors" }, REQ);
-  for (const s of ["spotify", "apple", "deezer", "amazon"]) {
-    const [e] = await ev({ s });
-    assert.deepEqual([e.event_name, e.custom_data.service], ["StreamClick", s], s);
-  }
-  for (const s of ["evil", "constructor", undefined]) assert.deepEqual(await ev({ s }), [], String(s));
-  assert.equal(eventCodes(["SpotifyClick", "StreamClick"]), "sc.sm");
+  assert.deepEqual(capi, [{ n: "StoreClick", id: meta[0][3].eventID, s: "apple" }]);
 });
 
 test("no consent (EU), or a script's click: counted, but nothing goes to Meta", () => {
