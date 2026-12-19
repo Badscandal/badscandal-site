@@ -4638,11 +4638,25 @@
     return '<div class="acmiss t-warn" role="note"><span class="acname"><i class="acapp pl-' + esc(pl) + '">' + esc(app) + '</i></span><span class="acmisst">Missing: ' + esc(MISS_WORD[pl] || "add it") + "</span>" +
       '<div class="acacts"><button type="button" class="copybtn" data-acaddfor="' + esc(n.id + "|" + pl) + '" aria-label="Add the ' + esc(app) + " account for " + esc(n.name) + '">Add it</button></div></div>';
   }
+  function phoneCheckHtml(pg) {
+    if (!journalGroup(pg) || !state.farm || state.farm.canManageStudio !== true ||
+        !lockedOf(pg).includes("stock") || !pg.tiktok || !pg.instagram || !pg.youtube) return "";
+    var flags=(pg.warming||[]).filter(function(pl){return FARM_PL.indexOf(pl)>=0;});
+    if (!flags.length) return "";
+    var channel=ytChan(aid("youtube",pg.youtube));
+    if (!channel || !channel.studio || channel.studio.paused || channel.source!==aid("tiktok",pg.tiktok)) return "";
+    var label=flags.map(function(pl){return AV_WORD[pl];}).join(" and ");
+    var proof={page:pg.id,source:channel.source,instagram:aid("instagram",pg.instagram),
+      youtube:pg.youtube,channelId:channel.studio.channelId,warming:flags};
+    return '<div class="edq"><p>Calendar still shows '+esc(label)+' as warming up. Verify recent posts to update Calendar.</p>'+
+      '<div class="edacts"><button type="button" class="copybtn" data-phoneproof="'+esc(JSON.stringify(proof))+'"'+
+      (state.fBusy?" disabled":"")+'>Verify phones</button></div></div>';
+  }
   function nicheHtml(n, rows) {
     var mine = AV_PL.map(function (x) { return [x[0], rows.filter(function (r) { return r.set === n.id && r.platform === x[0]; })[0] || null]; });
     var have = mine.filter(function (m) { return m[1]; }).length;
     return '<section class="acniche' + (n.missing.length ? " acniche-miss" : "") + '" aria-label="' + esc("Niche: " + n.name) + '"><h3 class="acnichet"><b>' + esc(n.name) + '</b><small class="dmeta">' +
-      (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" + lockRowHtml(n.page) +
+      (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" + lockRowHtml(n.page) + phoneCheckHtml(n.page) +
       mine.map(function (m) { return m[1] ? accRowHtml(m[1], true) : missHtml(n, m[0]); }).join("") + "</section>";
   }
   /* 11 Dec 2026 (Luke: "once an instagram account and tiktok account exist in one type of content it asks lock to these
@@ -8279,9 +8293,14 @@
     return { id: form.getAttribute("data-acsetform"), posts: posts, none: isNone, sameAs: same ? same.value : "", perDay: per ? Number(per.value) : null, notReady: nr ? !!nr.checked : null, runBy: rb ? String(rb.value || "").replace(/\s+/g, " ").trim() : undefined };   /* no box (8 Dec 2026): left out, the saved name stays */
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-studioroute],[data-pknot],[data-pkpick],[data-pkuse],[data-pkgo],[data-aclock],[data-aclockno],[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
+    var t = ev.target.closest && ev.target.closest("[data-phoneproof],[data-studioroute],[data-pknot],[data-pkpick],[data-pkuse],[data-pkgo],[data-aclock],[data-aclockno],[data-acaddopen],[data-acaddnew],[data-acaddfor],[data-acaddone],[data-acaddx],[data-acaddpl],[data-alpl],[data-actab],[data-acpost],[data-acfarm],[data-acrm],[data-acrmyes],[data-acrmno],[data-hmtab],[data-hmactab],[data-acforx],[data-acview],[data-acrecpost],[data-acrecx],[data-acgive],[data-actrackrmyes],[data-actf]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
+    if (t.hasAttribute("data-phoneproof")) {
+      if (!state.fBusy && state.farm && state.farm.canManageStudio === true)
+        acSend("accounts/confirm-phones",JSON.parse(g("data-phoneproof")),"phoneproof","Verified both phone accounts. Calendar is up to date.",function(){loadPosts();});
+      return;
+    }
     if (t.hasAttribute("data-studioroute")) {
       var c=ytChan(state.facc), field=$("studioChannelId"), op=g("data-studioroute");
       if (!c || state.fBusy) return;

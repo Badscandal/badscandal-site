@@ -738,6 +738,11 @@ async function route(req, ctx) {
   }
   /* 8 Dec 2026 (Accounts v2): add an account, change what it posts / which accounts post the same videos / posts a day,
      or take it out. The page record underneath is made, changed or retired for the person (netlify/lib/accounts.mjs). */
+  if (sub === "accounts/confirm-phones" && req.method === "POST") {
+    admin();
+    if (!me.owner) throw new E.EditsError("Only the owner can confirm these phones.",403,"owner_only");
+    return json(200,await F.reconcileJournalPhones(store(),now,await readBody(req,2048)));
+  }
   if (sub === "accounts/studio" && req.method === "POST") {
     admin();
     if (!me.owner) throw new E.EditsError("Only the owner can change Studio routing.",403,"owner_only");

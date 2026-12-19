@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · Verify phone readiness
+
+The grouped Calendar release exposed a disagreement between historical warm-up flags and phones already posting. The proposed owner check only corrects stale phone flags. It leaves the YouTube setting, phone configuration, receipts and reservations alone.
+
 ## 19 Dec 2026 · One Calendar destination for both video styles (#269)
 
 Release #269 is live with cache `e628636a13c1`. Production matched the release and all twelve signed-out checks returned 401. Both Node versions passed all 2,028 tests on the merged commit. Signed-in Accounts shows a single three-platform group without a footage switch. New post has one choice. Check its readiness before booking.

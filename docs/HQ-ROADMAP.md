@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · Verify phone readiness
+
+Reconcile legacy group readiness with verified phone activity. Require fresh reports from both assigned accounts, a prior post for each obsolete flag and an unchanged destination.
+
 ## 19 Dec 2026 · One Calendar destination for both video styles (#269)
 
 Released in #269. Calendar groups both sources, and the course uses the new label. The isolated confirmation test reserved both phone destinations. Only a confirmed TikTok triggered one YouTube follow-up. Check the first real booking against all three destinations.
