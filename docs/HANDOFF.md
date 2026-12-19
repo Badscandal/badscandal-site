@@ -1,8 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 19 Dec 2026 · Verify phone readiness
+## 19 Dec 2026 · Verify phone readiness (#271)
 
-For a locked group with older phone flags, the owner can use Verify phones in Accounts. It appears only until the flags clear. Check both matching phone reports and earlier delivery evidence before the correction. If either phone is offline, warming up, paused or mismatched, the operation stops. Existing bookings and upload holds stay in place.
+Live in #271. Both phones passed their checks. Calendar now offers one enabled group and lists all three destinations in the correct order. Only the obsolete TikTok flag needed clearing. No new post or booking was submitted. An existing upload hold remains separate.
 
 ## 19 Dec 2026 · One Calendar destination for both video styles (#269)
 
@@ -472,7 +472,6 @@ artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
 
-- `codex/hq-journal-readiness` checks legacy group readiness against live phones.
 
 
 - (11 Dec 2026, PR #225, LIVE) `replanNiche` in netlify/lib/farm.mjs: a niche's accounts are re-planned together, TikTok first; `stripStock` on stored and handed-out captions.
