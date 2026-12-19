@@ -1,8 +1,8 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · Verify phone readiness
+## 19 Dec 2026 · Verify phone readiness (#271)
 
-The grouped Calendar release exposed a disagreement between historical warm-up flags and phones already posting. The proposed owner check only corrects stale phone flags. It leaves the YouTube setting, phone configuration, receipts and reservations alone.
+Live in #271. Both phones passed their checks. Calendar now offers one enabled group and lists all three destinations in the correct order. Only the obsolete TikTok flag needed clearing. No new post or booking was submitted. An existing upload hold remains separate. Production matched the release with cache `bd5e4920aa89`. All twelve signed-out checks returned 401. Both Node versions passed 2,031 tests on the merged commit.
 
 ## 19 Dec 2026 · One Calendar destination for both video styles (#269)
 
