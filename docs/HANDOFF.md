@@ -1,6 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 19 Dec 2026 · Pending YouTube status
+## 19 Dec 2026 · Pending YouTube status (#284)
+
+Live in #284. Verified the publisher wording on scheduled uploads in Chrome. No worker changes, transfer attempts or new bookings.
 
 Going out uses the same server-side account route as Calendar for pending YouTube status. A Mac Short waits for confirmed TikTok. The browser continues to receive only the public page information.
 
@@ -517,8 +519,6 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
-
-- `codex/shorts-outgoing-status` corrects the publisher label for pending Shorts. Verify Going out after deployment.
 
 
 

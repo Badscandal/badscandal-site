@@ -1,6 +1,8 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
-## 19 Dec 2026 · Pending YouTube status
+## 19 Dec 2026 · Pending YouTube status (#284)
+
+Released in #284. Verified the scheduled Short and Mac publisher labels together in Going out.
 
 Show the actual publisher on pending Library cards. Keep pause, review, upload and published states intact. No change to scheduling or publishing.
 
