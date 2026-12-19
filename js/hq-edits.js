@@ -3907,6 +3907,31 @@
     if (c.light && /^(access|lost|reconnect|paused|offline)$/.test(c.light.state)) return "Check connection";
     return c.api==="ready" ? "API connected" : c.api==="check" ? "Check API access" : "Awaiting API check";
   }
+  // A phone can have a free slot that leaves little time for YouTube.
+  // Show the nearest affected TikTok only. This never changes the calendar,
+  // authorises a transfer or marks an account disconnected.
+  function youtubeTiming(c,f) {
+    var y=f && f.youtube, hours=y && /^(\d\d:\d\d) to (\d\d:\d\d)$/.exec(y.pushWindow);
+    if (!hours || !Number.isFinite(f.now) || y.error || !Array.isArray(y.rows) || !c.studio || c.studio.paused) return "";
+    var zone="Europe/Dublin", clock=new Intl.DateTimeFormat("en-GB",{timeZone:zone,hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+    var first, when;
+    function mins(hm){return Number(hm.slice(0,2))*60+Number(hm.slice(3));}
+    y.rows.forEach(function(r){
+      if (!r || r.kind!=="youtube" || r.account!==c.id || r.status!=="scheduled" ||
+          !r.yt || r.yt.review || r.yt.by!=="Mac Mini" || !Array.isArray(r.after)) return;
+      r.after.forEach(function(p){
+        if (!p || p.platform!=="tiktok" || p.status!=="scheduled" || !Number.isSafeInteger(p.at) ||
+            p.at<=f.now || p.at>8640000000000000 || (first && p.at>=first)) return;
+        var hm=clock.format(p.at);
+        // An advisory in the final 15 minutes. The actual publishing window stays unchanged.
+        if (mins(hours[2])-mins(hm)<15) {first=p.at;when=hm;}
+      });
+    });
+    if (!first) return "";
+    var day=new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",timeZone:zone}).format(first);
+    var timing=when>hours[2] ? "falls outside the YouTube window ending at " : "leaves little time for YouTube before the cutoff at ";
+    return '<p class="edwarn dmeta" data-yt-timing>TikTok on '+esc(day)+' at '+esc(when)+' '+timing+esc(hours[2])+' Dublin. Check Calendar for an earlier time.</p>';
+  }
   function ytCardHtml(r) {
     var c = ytChan(r.id), L = c && c.light;
     var control=studioCard(r,c);
@@ -3916,7 +3941,7 @@
         '<p><a class="copybtn" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/shorts/' + esc(L.videoId) + '">Last public Short ↗</a> · ' + esc(dayWord(fDay(L.verifiedAt)) + " " + fTime(L.verifiedAt)) + '</p>' : "";
       var seen = L && L.checkedAt ? " · Mac checked in " + dayWord(fDay(L.checkedAt)) + " " + fTime(L.checkedAt) : "";
       return control+'<section class="wscard ytcard"><h2 class="t-lbl">YouTube API</h2><p class="ytlight"><i class="fmhd s-' +
-        esc(r.tone) + '" aria-hidden="true"></i><b>' + esc(r.pill) + '</b></p><p>' + esc(r.needs || r.line) + '</p>' + proof +
+        esc(r.tone) + '" aria-hidden="true"></i><b>' + esc(r.pill) + '</b></p><p>' + esc(r.needs || r.line) + '</p>' + proof + youtubeTiming(c,state.farm) +
         '<p class="dmeta">' + esc(connectionLabel(c)) + ' · ' + esc(c.today || 0) + ' uploaded today' + esc(seen) + '</p><p class="dmeta">After TikTok · 08:00 to 23:30 Irish time · at least 10 minutes apart · up to three per day.</p></section>';
     }
     return control+'<section class="wscard ytcard"><h2 class="t-lbl">YouTube</h2><p>'+esc(r.needs || r.line)+
@@ -4603,10 +4628,14 @@
     var channels = f && f.youtube && f.youtube.channels;
     if (!Array.isArray(channels) || !channels.length) return "";
     var connected=channels.filter(function(c){return connectionLabel(c)==="API connected";}).length;
-    var list=channels.slice().sort(function(a,b){
-      var rank={bad:0,warn:1,ok:2};
-      return (rank[(a.light||{}).tone]||0)-(rank[(b.light||{}).tone]||0);
-    });
+    function priority(c) {
+      var l=c.light || {};
+      if (l.tone==="bad" || connectionLabel(c)!=="API connected") return 0;
+      if (l.state==="first") return 2;
+      if (l.tone==="ok" && publicReceipt(l,f.now)) return 3;
+      return 1;
+    }
+    var list=channels.slice().sort(function(a,b){return priority(a)-priority(b);});
     return '<section class="wscard yt-summary" aria-label="YouTube publishing"><h2 class="t-lbl">YouTube publishing</h2>'+
       '<p class="lyline">'+connected+' of '+list.length+' channels connected to the API</p><ul class="lylist">'+
       list.map(function(c){
@@ -4624,7 +4653,7 @@
         return '<li class="lyrow"><div class="lytext"><button class="fm-text" type="button" data-fmacc="'+esc(c.id)+'">@'+esc(c.handle)+
           '</button> <small class="dmeta">'+esc(connected?status:"")+'</small>'+
           (reason ? '<p class="lywhy">'+esc(reason)+'</p>' : "")+
-          (detail ? '<p class="dmeta">'+esc(detail)+'</p>' : "")+
+          youtubeTiming(c,f)+(detail ? '<p class="dmeta">'+esc(detail)+'</p>' : "")+
           '</div><span class="fmpill '+tone+'">'+esc(text)+'</span></li>';
       }).join("")+'</ul><p class="dmeta edsmall">Each paired Short waits for its TikTok. A public result requires confirmation from YouTube and HQ.</p></section>';
   }

@@ -356,3 +356,34 @@ test("19 Dec 2026: a monitored account hides old owner names even in the edit fo
   desk.owner="Claude";
   assert.match(H.accTrackedHtml(row()),/value="Claude"/);
 });
+
+test("19 Dec 2026: Accounts warns when TikTok leaves little time for the matching public Short, without changing its booking",()=>{
+  const {H}=edits("accounts"), st=H.state();
+  const id="youtube:timing",pg={id:"pg_demo",name:"Example",styles:["movie"],youtube:"timing",tiktok:"clip",macShorts:"public",access:{youtube:{state:"ok"}}};
+  const chan={id,handle:pg.youtube,api:"ready",page:pg.id,studio:{scheduled:1,paused:false},
+    light:{state:"first",tone:"warn",text:"First Short pending"}};
+  const tt={platform:"tiktok",status:"scheduled",at:Date.parse("2026-06-05T22:28:00Z")};
+  const row={kind:"youtube",account:id,edit:"synthetic",status:"scheduled",yt:{by:"Mac Mini"},after:[
+    {platform:"instagram",status:"scheduled",at:Date.parse("2026-06-06T09:00:00Z")},tt]};
+  st.setup={pages:[pg]};
+  st.farm={now:Date.parse("2026-06-05T19:00:00Z"),accounts:[],phones:[],schedule:[],online:true,
+    youtube:{channels:[chan],rows:[row],pushWindow:"08:00 to 23:30"}};
+  st.facc=id;
+  const before=JSON.stringify(st.farm);
+  for (const html of [H.accountsListHtml(st.farm),H.accountPageHtml(null)]) {
+    assert.match(html,/TikTok.*5 Jun.*23:28.*23:30 Dublin/);
+    assert.doesNotMatch(html,/Public Short confirmed|data-.*?reschedule-now/);
+  }
+  assert.equal(JSON.stringify(st.farm),before);
+  const issue=()=>/data-yt-timing/.test(H.accountsListHtml(st.farm));
+  for (const [object,k,v] of [[row,"kind","post"],[row,"account","youtube:wrong"],[row,"status","posted"],
+    [row.yt,"by","Manual"],[row.yt,"review",true],[chan.studio,"paused",true],[tt,"status","verified"],
+    [tt,"platform","instagram"],[tt,"at",st.farm.now-60000],[tt,"at",Date.parse("2026-06-05T21:44:00Z")],
+    [st.farm.youtube,"pushWindow","08:00 to 23:55"],[st.farm.youtube,"error",true]]) {
+    const old=object[k];object[k]=v;
+    assert.equal(issue(),false,k+"="+v);
+    object[k]=old;
+  }
+  tt.at=Date.parse("2026-12-01T23:38:00Z");
+  assert.match(H.accountsListHtml(st.farm),/TikTok.*1 Dec.*23:38.*outside.*23:30 Dublin/);
+});

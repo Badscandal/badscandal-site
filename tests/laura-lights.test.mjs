@@ -146,14 +146,15 @@ test("Accounts distinguishes connection, holds and confirmed Shorts, with urgent
   const fn = name => src.slice(src.indexOf("  function "+name+"("),src.indexOf("\n  }",src.indexOf("  function "+name+"("))+4);
   const esc = x => String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
   const sb={esc,fDay:ms=>new Date(ms).toISOString().slice(0,10),dayWord:d=>d,fTime:()=>"10:00",whenWord:()=>"today"};
-  vm.runInNewContext(["connectionLabel","publicReceipt","statusWords","channelSummaryHtml"].map(fn).join("\n"),sb);
+  vm.runInNewContext(["connectionLabel","publicReceipt","statusWords","youtubeTiming","channelSummaryHtml"].map(fn).join("\n"),sb);
   const row=(id,api,state,tone,proof=false)=>({id:"youtube:"+id,handle:id,studio:{paused:false},api,
     light:{state,tone,reason:state==="blocked"?"An upload is on hold.":"Check the channel.",text:"Needs review",...(proof?{verifiedAt:NOW-1000,videoId:"abc12345678"}:{})}});
   const channels=[row("ok","ready","verified","ok",true),row("first","ready","first","warn"),
     row("check","check","reconnect","bad"),row("hold","ready","blocked","warn",true)];
   const html=sb.channelSummaryHtml({now:NOW,youtube:{channels,laura:U.sampleYoutube(NOW).laura}});
   assert.match(html,/3 of 4 channels connected to the API/);
-  assert.match(html,/@check[\s\S]+Check connection[\s\S]+@first[\s\S]+First Short pending[\s\S]+@hold[\s\S]+Last public Short[\s\S]+Upload on hold[\s\S]+@ok[\s\S]+Public Short confirmed/);
+  // 19 Dec 2026. A held video needs action. A connected channel waiting for its first receipt can wait.
+  assert.match(html,/@check[\s\S]+Check connection[\s\S]+@hold[\s\S]+Last public Short[\s\S]+Upload on hold[\s\S]+@first[\s\S]+First Short pending[\s\S]+@ok[\s\S]+Public Short confirmed/);
   assert.doesNotMatch(html,/Laura|Grok/);
   assert.deepEqual([...html.matchAll(/class="fmpill (s-\w+)"/g)].map(m=>m[1]),["s-bad","s-warn","s-warn","s-ok"]);
   assert.equal(sb.channelSummaryHtml({}),"");

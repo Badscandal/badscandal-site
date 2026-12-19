@@ -4,7 +4,7 @@
 
 BADSCANDAL opens a read-only Ads report. Content keeps Make, Review and Library. Farm Home shows this week’s posts and measured view gains above Needs you. Select the totals for platforms, then a platform for accounts. A missing reading is a dash. Historical links to the old artist desk open Ads. The owner and session controls are available on Ads and Farm Home.
 
-Accounts shows publisher access separately from individual results. A held video needs review even when the channel has access. Confirm the original video ID before considering any retry. The first public receipt is still required on a new channel. Phone behaviour, transfers, service settings, roles and schedules are unchanged.
+Accounts shows publisher access separately from individual results. A held video needs review even when the channel has access. Confirm the original video ID before considering any retry. The first public receipt is still required on a new channel. Accounts flags a paired TikTok in the last 15 minutes of the YouTube window or after closing time. The notice uses Dublin time and never moves a booking. Phone behaviour, transfers, service settings, roles and schedules are unchanged.
 
 ## 19 Dec 2026 · A simpler Library (#286)
 
