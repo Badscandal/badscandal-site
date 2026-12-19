@@ -1,6 +1,8 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · Calendar video versions
+## 19 Dec 2026 · Calendar video versions (#276)
+
+Production matched ten release assets with cache `8ab6294c191b`. All thirteen signed-out checks returned 401. All 2,038 tests passed on Node 22 and 24 at the merged commit. The isolated publisher suite passed 201 tests including a simulated lost receipt.
 
 The browser checks display dimensions, including phone rotation. HQ independently reads the movie headers, verifies the separate file and checks the pair at both preview and reservation. A confirmed TikTok is required before the Mac can retrieve the Short. Normal square and vertical originals keep their existing upload path.
 
