@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## In flight · song-all-stores (19 Dec 2026, not merged)
+
+Branch `song-all-stores`. Song pages: Apple Music, Deezer and Amazon Music become full-size buttons under Spotify's ("Listen on <app>" in the page's language, black and white; Spotify's green stays the one colour). Every streaming tap, Spotify included, also sends a new Meta event `StreamClick` (Pixel + CAPI, its own event id) so a campaign can optimise for a tap to any app; `SpotifyClick` and `StoreClick` are unchanged. Waits on Luke's "deploy". After deploy, the Survivors ad sets on Glen's account can switch their conversion event to `StreamClick` once Events Manager shows it (this restarts Meta's learning).
+
 ## 19 Dec 2026 · Song pages in Ads (#290)
 
 Live in #290. The original page measurements now open inside BADSCANDAL → Ads. Choose a song or Home page at the top. Compare songs includes pages without any ad spend. Visits, Spotify taps, store clicks, countries and sources use the selected period in São Paulo. Open Audience and measurement for device, referral, speed and consent details. The visit log offers filters and a CSV of the available rows for the selected page, audience and period.

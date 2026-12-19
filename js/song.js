@@ -14,7 +14,10 @@
       zone) are asked first and nothing goes to Meta unless they tap Allow.
       19 Dec 2026: a song may also offer Apple Music, Deezer and Amazon Music in a small row under the
       button (songs.json "stores"). Those taps are counted by name and go to Meta as StoreClick, never
-      as SpotifyClick: the ads learn from Spotify taps alone. The link is followed as it is.
+      as SpotifyClick. The link is followed as it is.
+      Also 19 Dec 2026 (Luke: "make the pixel count apple music deezer and amazon too"): EVERY streaming
+      tap, Spotify included, also goes to Meta as StreamClick (its own event id, Pixel + CAPI), so a
+      campaign can optimise for a tap to any of the four. SpotifyClick and StoreClick are unchanged.
    3. Opens the Spotify APP where it can (track, or the artist profile before release / while the
       track link is still empty): Android -> intent:// with the web player as fallback;
       iPhone inside Instagram/Facebook/TikTok -> spotify: scheme, web player after 600 ms if the
@@ -327,9 +330,10 @@
       if (!fake) human("tap");
       if (metaOK && !fake) {
         loadPixel();
-        var sid = rid(16);
+        var sid = rid(16), xid = rid(16);
         fbq("trackCustom", "StoreClick", { content_name: TITLE, service: store, utm_content: utmContent }, { eventID: sid });
-        capi([{ n: "StoreClick", id: sid, s: store }]);
+        fbq("trackCustom", "StreamClick", { content_name: TITLE, service: store, utm_content: utmContent }, { eventID: xid });
+        capi([{ n: "StoreClick", id: sid, s: store }, { n: "StreamClick", id: xid, s: store }]);
       }
       hit({ t: "click", k: store, ms: ms, b: fake || undefined });
       return;
@@ -339,9 +343,10 @@
     if (!fake) human("tap"); /* normally the touch before this click already did it */
     if (metaOK && !fake) {
       loadPixel(); /* in case the tap beat the after-paint load: the calls queue */
-      var id = rid(16);
+      var id = rid(16), aid = rid(16);
       fbq("trackCustom", "SpotifyClick", { content_name: TITLE, service: "spotify", action: action, utm_content: utmContent }, { eventID: id });
-      capi([{ n: "SpotifyClick", id: id, a: action }]);
+      fbq("trackCustom", "StreamClick", { content_name: TITLE, service: "spotify", utm_content: utmContent }, { eventID: aid });
+      capi([{ n: "SpotifyClick", id: id, a: action }, { n: "StreamClick", id: aid, s: "spotify" }]);
     }
     hit({ t: "click", k: "spotify", ms: ms, m: metaOK && !fake ? 1 : 0, b: fake || undefined });
     openSpotify(ev);
