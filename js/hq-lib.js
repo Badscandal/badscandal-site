@@ -165,6 +165,25 @@
     if (n > COMPARE_CAP) return "×" + fmt(Math.round(1 + n / 100));
     return (n > 0 ? "+" : "") + Math.round(n) + "%";
   }
+  /* Which platform people tapped (Pages, 19 Dec 2026; Luke: "something that let's us see which platform people
+     clicked"). funnel = the page's funnel (one tap per visit per platform); offered = the other apps on that page
+     now, shown even at 0. share = of every platform tap, ofVisits = of the visits. Spotify first, then the most
+     tapped. Spotify alone is nothing to compare: no rows, no card. */
+  var PLATFORMS = { spotify: "Spotify", apple: "Apple Music", deezer: "Deezer", amazon: "Amazon Music", youtube: "YouTube", soundcloud: "SoundCloud", instagram: "Instagram", tiktok: "TikTok", email: "Email" };
+  function platformName(k) { return Object.prototype.hasOwnProperty.call(PLATFORMS, k) ? PLATFORMS[k] : String(k || ""); }
+  function platformRows(funnel, offered) {
+    if (!funnel) return [];
+    var st = funnel.stores || {}, on = offered || [], total = 0;
+    var count = function (k) { return Number(k === "spotify" ? funnel.spotify : st[k]) || 0; };
+    var rows = Object.keys(PLATFORMS).filter(function (k) { return k === "spotify" || on.indexOf(k) >= 0 || count(k) > 0; })
+      .map(function (k) { total += count(k); return { k: k, name: PLATFORMS[k], n: count(k) }; });
+    if (rows.length < 2) return [];
+    rows.forEach(function (r) { r.share = total ? r.n / total : null; r.ofVisits = funnel.visits ? r.n / funnel.visits : null; });
+    return rows.sort(function (a, b) { return (b.k === "spotify") - (a.k === "spotify") || b.n - a.n; });
+  }
+  /* a visit in the log that tapped any platform (an Apple Music tap is not "Didn't tap") */
+  function tappedAny(r) { return !!(r && (r.spotify || (r.other && r.other.length))); }
+
   /* Pages, the Cost per tap card's line (30 Nov 2026): one point for each day of the range, a day's spend ÷ that
      day's real taps. A day with no taps, no spend, or that Meta did not report has NO cost per tap: null, a gap in
      the line, never 0. days = [{ d }] (the range, oldest first), spendDays = the answer's spend.days
@@ -3202,7 +3221,7 @@
     /* the HQ redesign (12 Nov 2026): Search or Ask */
     cmdIndex: cmdIndex, cmdResults: cmdResults,
     /* Team, simpler (13 Nov 2026) */
-    teamGroups: teamGroups, teamCounts: teamCounts, epvPct: epvPct, trendPill: trendPill, compare: compare, compareLine: compareLine, cptSeries: cptSeries, periodWords: periodWords, pctWords: pctWords, COMPARE_MIN: COMPARE_MIN, COMPARE_CAP: COMPARE_CAP, waitedWords: waitedWords, taskListLine: taskListLine, botProblems: botProblems, botNext: botNext,
+    teamGroups: teamGroups, teamCounts: teamCounts, epvPct: epvPct, trendPill: trendPill, compare: compare, compareLine: compareLine, cptSeries: cptSeries, platformName: platformName, platformRows: platformRows, tappedAny: tappedAny, periodWords: periodWords, pctWords: pctWords, COMPARE_MIN: COMPARE_MIN, COMPARE_CAP: COMPARE_CAP, waitedWords: waitedWords, taskListLine: taskListLine, botProblems: botProblems, botNext: botNext,
     /* planning releases (14 Nov 2026) */
     PLAN_RULE: PLAN_RULE, PLAN_TIMELINE: PLAN_TIMELINE, suggestDates: suggestDates, planAdvice: planAdvice, calendarMonth: calendarMonth,
     fmt: fmt,

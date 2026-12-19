@@ -3,12 +3,22 @@
    still matches the list). No dependencies. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { STORE_NAMES, storeKeys } from "../netlify/lib/songs.mjs";
 
 export const ROOT = fileURLToPath(new URL("../", import.meta.url));
 export const TEMPLATE = fileURLToPath(new URL("./song-template.html", import.meta.url));
 export const EDGE = fileURLToPath(new URL("../netlify/edge-functions/song-geo.js", import.meta.url));
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/* 19 Dec 2026: "Also on Apple Music, Deezer, Amazon Music", small, under the Spotify button. Only for a song that
+   is out and has "stores" in songs.json; every other page gets nothing here. */
+function alsoRow(song) {
+  const keys = song.spotifyTrack ? storeKeys(song) : [];
+  if (!keys.length) return "";
+  return `  <div id="also" class="also"><p id="alsot">Also on</p><div>` +
+    keys.map((k) => `<a data-store="${k}" rel="noopener" href="${esc(song.stores[k])}">${esc(STORE_NAMES[k])}</a>`).join("") + "</div></div>\n";
+}
 
 export function longDate(ymd) {
   const [y, m, d] = ymd.split("-").map(Number);
@@ -35,7 +45,7 @@ export function render(song, artistUrl, template = readFileSync(TEMPLATE, "utf8"
     BUTTON_HREF: out ? song.spotifyTrack : artist,
     BUTTON_LABEL: out ? "Listen on Spotify" : "Follow on Spotify",
   };
-  return template.replace(/\{\{([A-Z_]+)\}\}/g, (all, k) => {
+  return template.replace("  {{{ALSO}}}\n", () => alsoRow(song)).replace(/\{\{([A-Z_]+)\}\}/g, (all, k) => {
     if (!(k in v)) throw new Error("song-template.html: unknown placeholder " + all);
     return esc(v[k]);
   });

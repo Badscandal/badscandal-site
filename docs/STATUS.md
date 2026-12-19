@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · Other music apps on Survivors
+
+Release #266 is live. /survivors links to Apple Music, Deezer and Amazon Music under the Spotify button. HQ › Pages › Platforms shows which one people tapped. Meta gets them as StoreClick; SpotifyClick is unchanged.
+
 ## 18 Dec 2026 · Calendar access and final assignment
 
 Release #264 is live. People lets the owner enable scheduling per login. New post checks the uploader and requires a channel pair. Calendar reorganisation and publisher controls retain their existing restrictions. The bilingual course adds a self-reported Survivors project with private review of the MP4 and the saved booking.

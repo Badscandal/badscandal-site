@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · Survivors on the other music apps, Platforms in HQ (#266)
+
+LIVE on Luke's "deploy". People asked Luke for Apple Music, Deezer and Amazon Music. /survivors keeps the green Spotify button and gets a small "Also on" row under it (songs.json `stores`, optional per song; the others are unchanged). Those taps go to Meta as `StoreClick`, never `SpotifyClick`, so the ads keep learning from Spotify taps. HQ › Pages has a Platforms card with the taps and share of each. In the visit log, a tap on any platform now counts as Tapped. After a week, compare the share of visits that tap Spotify with the week before; if it clearly drops and the other taps don't make up for it, take `stores` off and run `--rebuild`. The home card still has no links to the other apps.
+
 ## 18 Dec 2026 · Personal upload scheduling and final assignment (#264)
 
 Live. In People the owner can allow or remove scheduling for a specific active admin. The permission applies to New post and eligible saved drafts with verified uploader IDs. Disabling or resetting that login removes the grant. For sign-in links first revoke scheduling. Existing bookings remain. A wrong pair, unavailable slot or uncertain receipt is a reason to check the original entry before any further action.

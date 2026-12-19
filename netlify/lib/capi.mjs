@@ -8,16 +8,17 @@
                 letters). NO names, emails, phones or ids of our own.
      custom_data: content_name (the song title from /songs.json, looked up by the PAGE PATH of
                   event_source_url, never taken from the browser), service + action (SpotifyClick:
-                  "listen" or "follow" before release day), utm_content
+                  "listen" or "follow" before release day; StoreClick, 19 Dec 2026: the other music app
+                  tapped, so the ads keep learning from Spotify taps alone), utm_content
    An event from a page that isn't a known song is dropped.
    Docs: developers.facebook.com/docs/marketing-api/conversions-api/parameters/fbp-and-fbc
          developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events */
 
-import { songFromPath, SONGS, PIXEL_RE } from "./songs.mjs";
+import { songFromPath, SONGS, PIXEL_RE, STORE_NAMES } from "./songs.mjs";
 
 export const PIXEL_ID = "1442285344656582"; /* dataset "Badscandal Touch Me" (public id): every song page sends here */
 export const GRAPH_VERSION = "v27.0"; /* checked 9 Nov 2026 (v28 not out). Meta retires old versions ~2 years after release. */
-export const EVENTS = new Set(["PageView", "ViewContent", "SpotifyClick"]);
+export const EVENTS = new Set(["PageView", "ViewContent", "SpotifyClick", "StoreClick"]);
 
 export async function sha256(s) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -63,11 +64,13 @@ export async function buildEvents(body, req) {
   const out = [];
   for (const e of body.ev.slice(0, 3)) {
     if (!e || !EVENTS.has(e.n) || !ID.test(e.id || "")) continue;
+    if (e.n === "StoreClick" && !Object.hasOwn(STORE_NAMES, String(e.s))) continue;
     const custom = { content_name: song.title };
     if (e.n === "SpotifyClick") {
       custom.service = "spotify";
       custom.action = e.a === "follow" ? "follow" : "listen";
     }
+    if (e.n === "StoreClick") custom.service = e.s;
     if (utm) custom.utm_content = utm;
     out.push({
       event_name: e.n,
@@ -110,13 +113,13 @@ export function graphRequest(events, token, testCode, pixelId = PIXEL_ID) {
 
      mh/<utc day>/<ts>-<rand>/<events>/<sent>/<received>/<result>/<detail>/<test>
 
-   events    pv.vc (PageView + ViewContent) or sc (SpotifyClick)
+   events    pv.vc (PageView + ViewContent) or sc (SpotifyClick) or st (StoreClick)
    sent      how many events we sent;  received  Meta's events_received ("-" if no answer)
    result    ok | error | blocked (a bot or data centre: nothing sent)
    detail    error: http-<status>[-code-<n>] or timeout/network; blocked: the bot reason
    test      1 = went to Events Manager -> Test events (META_TEST_EVENT_CODE was set) */
 export const HEALTH_PREFIX = "mh/";
-const CODES = { PageView: "pv", ViewContent: "vc", SpotifyClick: "sc" };
+const CODES = { PageView: "pv", ViewContent: "vc", SpotifyClick: "sc", StoreClick: "st" };
 
 export function eventCodes(names) {
   return names.map((n) => CODES[n] || "x").join(".") || "x";
