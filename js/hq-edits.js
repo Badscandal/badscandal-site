@@ -4006,6 +4006,11 @@
     h+='<p>From @'+esc(hOf(pg,"tiktok") || pg.tiktok)+' on TikTok to @'+esc(c.handle)+' on YouTube</p>';
     if (active) {
       h+='<p class="dmeta">'+(active.paused ? "Paused" : "Public Shorts after TikTok")+' · '+esc(key)+'</p><p class="dmeta">'+esc(active.scheduled)+' matching bookings at handover. Review earlier attempts separately.</p>';
+      if (c.replacement && !active.paused) {
+        h+='<p>The Mac verified <b>@'+esc(c.replacement.handle)+'</b> through the YouTube API. Only future bookings will follow this channel. Older jobs stay with their original channel for review.</p>'+
+          '<label class="fmfld">New YouTube channel ID<input id="nextChannelId" autocomplete="off" maxlength="24"></label>'+
+          action("replace","Switch future posts to @"+esc(c.replacement.handle));
+      }
       h+=active.paused ? action("resume","Resume Studio")+" "+action("return","Return future jobs to Laura") : action("pause","Pause Studio");
     } else {
       if (access.state==="lost") return h+'<p class="dmeta">Restore YouTube access before moving Shorts.</p></section>';
@@ -8308,8 +8313,19 @@
       if (!/^UC[a-zA-Z0-9_-]{22}$/.test(channel)) { state.fMsg={ok:false,text:"Enter the verified Studio channel ID."}; farmPatch(); return; }
       var handover={page:c.page,handle:c.handle,channelId:channel,action:op};
       if (op==="enable" && c.studioCheck) handover.observedAt=c.studioCheck.at;
+      if (op==="replace" && c.replacement) {
+        handover.nextChannelId=String($("nextChannelId") && $("nextChannelId").value || "").trim();
+        handover.nextHandle=c.replacement.handle;
+        handover.observedAt=c.replacement.at;
+      }
       acSend("accounts/studio",handover,"studioroute","Studio routing saved.",function(res){
         applyStudioReview(res);
+        if (op==="replace") {
+          state.facc=""; state.faccData=null; state.acTab="overview";
+          state.fMsg={ok:true,text:"Future posts will use @"+handover.nextHandle+" after the Mac checks in."};
+          loadPosts();
+          return;
+        }
         state.fMsg={ok:true,text:res.active ? "Studio assigned. Matching bookings at handover · "+res.scheduled : "Studio assignment updated."};
       });
       return;
