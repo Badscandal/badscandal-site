@@ -300,12 +300,6 @@ body[data-hq-mode="content-farm"] #wsSwitch button::before {
 #farmNav button .nbadge.fmb-acc {background:var(--tone);color:var(--accent-ink)}
 #farmNav button .nbadge.fmb-neu {background:var(--fill-2);color:var(--paper)}
 #farmNav button .nbadge.fmb-red {background:var(--red-deep);color:#fff}
-#farmNav .nbadge.fm-late::after,#editsBody .fmcount.fm-late::after {
-  width:8px;
-  height:8px;
-  background:#e23959;
-  box-shadow:0 0 0 2px var(--ink-2);
-}
 @media (min-width:1180px) {
   body.ws-farm #shell .hdr-tools {margin-left:auto;margin-right:54px}
   body.ws-farm #shell .hdr #cmdBtn {
@@ -380,7 +374,6 @@ body[data-hq-mode="content-farm"] #wsSwitch button::before {
     padding:0 4px;
     box-shadow:0 0 0 2px var(--ink-2);
   }
-  #farmNav .nbadge.fm-late::after {width:6px;height:6px;top:-2px;right:-2px}
   body.ws-farm #shell::after {background:linear-gradient(transparent,var(--ink) 95%)}
 }
 @media (max-width:899px) {
@@ -483,7 +476,6 @@ body.ws-farm #workspace #edTop .fmhead h1 {
   font-variant-numeric:tabular-nums;
 }
 #editsBody #ccNav .cc-nav button b[hidden] {display:none}
-#editsBody #ccNav .cc-nav button b.cc-late {color:var(--red);background:var(--red-soft)}
 #editsBody #ccNav .cc-nav button:is([aria-current],[aria-expanded="true"]) {
   color:var(--tone);
   background:var(--accent-soft);

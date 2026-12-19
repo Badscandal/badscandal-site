@@ -211,8 +211,6 @@
     });
     navBadges();
   }
-  /* 6 Dec 2026 (review N3, persona 14): a count is not an error. Review's count is accent (waiting on you); Post's is red
-     only when something is overdue (nothing seen 48 h after it was taken), else a quiet count of what is ready. */
   function badge(id, n, kind, label) {
     var c = $(id);
     if (!c) return;
@@ -222,25 +220,16 @@
     if (label && n) c.setAttribute("aria-label", label); else c.removeAttribute("aria-label");
   }
   function navBadges() {
-    var red = missingCount();
-    /* 6 Dec 2026 (Pages round): Review counts the bots' cards too (they are at its top now); Pages has a red dot when a
-       page needs a look (banned, restricted, paused, overdue), Styles an amber one when a style is low */
     var W = window.HQWorkspace, bots = W && W.botCount ? W.botCount() : 0, rv = reviewCount() + bots;
     badge("editsCount", rv, "acc", reviewCount() + " to review" + (bots ? ", " + bots + " from the bots" : ""));
-    /* 6 Dec 2026 (Pages fix round): a count or nothing; red when a page is banned, restricted or overdue, amber when only
-       paused */
-    /* 7 Dec 2026 (Make rework): no Styles area; a low group is said on Post › Ready's bank and on its Make card */
-    /* 6 Dec 2026 (fix round, review re-check #2): one Waiting number everywhere (bar, Post's part, Today's tile): how
-       many edits wait to be posted, in a quiet badge; overdue is a red dot on it and said as its own count */
     /* Accounts v2: Home's number is what needs you (red when something is broken); Home redraws as answers land */
     var homeItems=homeNeeds();
     if(state.sub==="home")rememberNeeds(homeItems);
     var hn=needView(homeItems).shown;
     badge("fmHomeDot", hn.length, hn.some(function (x) { return x.tone === "bad"; }) ? "red" : "warn", hn.length + (hn.length === 1 ? " thing needs you" : " things need you"));
     if (state.sub === "home") { var hm = $("fmHomeBody"); if (hm) replaceHere(hm, homeLiveHtml()); }
-    var held = heldCount(), el = $("fmPostCount");
-    badge("fmPostCount", held, "neu", held + " waiting to be posted" + (red ? ", " + red + " overdue" : ""));
-    if (el && el.classList) el.classList.toggle("fm-late", !!(held && red));
+    var held = heldCount();
+    badge("fmPostCount", held, "neu", held + " waiting to be posted");
     ccPatch();
   }
   function applyTab() {
@@ -301,7 +290,7 @@
       drawOverview();
     }).catch(function () { state.overview = { error: "No connection. Try again in a moment." }; drawOverview(); });
     loadSub();
-    /* the badges on the bar: Review's count, Post's (ready, or red when something is overdue) */
+    /* Keep Library, Published and Home up to date from other areas. */
     if (state.sub !== "post") { loadPosts(); loadTracking(); }
     /* 6 Dec 2026 (Pages re-review #4): the styles and pages (small) on every area, so the Pages and Styles counts on the
        bar show without opening them */
@@ -339,14 +328,13 @@
     }, 0);
     return Math.max(0, (Number(t.counts.missing) || 0) - closed);
   }
-  /* Post's three parts, each with its count (Waiting's is red only when something is overdue) */
+  // Count the same videos that Going out displays, even when tracking has older gaps.
   function postSegHtml() {
-    var held = heldCount(), red = missingCount();
+    var held = heldCount();
     return '<div class="fmseg" role="tablist" aria-label="Post">' + POSTS3.map(function (x) {
       var n = x[0] === "ready" ? readyCount() : x[0] === "waiting" ? held : 0;
-      var late = x[0] === "waiting" && red; if (late && !n) n = red;
       return '<button type="button" role="tab" data-fpost="' + x[0] + '" aria-selected="' + (state.post === x[0]) + '">' + esc(x[1]) +
-        (n ? ' <span class="fmcount fmb-neu' + (late ? " fm-late" : "") + '"' + (late ? ' aria-label="' + held + " waiting, " + red + ' overdue"' : "") + ">" + n + "</span>" : "") + "</button>";
+        (n ? ' <span class="fmcount fmb-neu">' + n + "</span>" : "") + "</button>";
     }).join("") + "</div>";
   }
   function heldCount() { var p = state.posts; return p && Array.isArray(p.taken) ? p.taken.filter(stillGoing).length : 0; }
@@ -417,14 +405,14 @@
     var W = window.HQWorkspace, p = state.posts, t = state.track, ov = state.overview, s = state.scores, c = {};
     if (Array.isArray(state.review)) c.review = { n: reviewCount() + (W && W.botCount ? W.botCount() : 0), word: "to review" };
     if (ov && Array.isArray(ov.jobs)) c.make = { n: ov.jobs.filter(function (j) { return !/^(done|failed|cancelled)$/.test(j.state || ""); }).length, word: "in progress" };
-    if (p && !p.error) { c.post = { n: readyCount(), word: "ready" }; c.sched = { n: heldCount(), word: "going out", late: missingCount() }; }
+    if (p && !p.error) { c.post = { n: readyCount(), word: "ready" }; c.sched = { n: heldCount(), word: "going out" }; }
     if (t && !t.error) c.done = { n: (t.pages || []).reduce(function (n, pg) { return n + (pg.items || []).filter(function (it) { return !heldItem(it); }).length; }, 0), word: "posted in " + (t.days || 30) + " days" };
     if (s && !s.error && s.total && s.rate != null) c.insights = { n: s.rate + "%", word: "approved" };
     return c;
   }
   function ccBadge(k, v) {
-    var n = v && v.n ? v.n : "", late = n && v.late;
-    return "<b" + (late ? ' class="cc-late"' : "") + ' data-ccn="' + k + '"' + (n ? ' aria-label="' + esc(n + " " + v.word + (late ? ", " + late + " overdue" : "")) + '"' : " hidden") + ">" + esc(n) + "</b>";
+    var n = v && v.n ? v.n : "";
+    return '<b data-ccn="' + k + '"' + (n ? ' aria-label="' + esc(n + " " + v.word) + '"' : " hidden") + ">" + esc(n) + "</b>";
   }
   function compassHtml() {
     if (!ccShown()) return "";
@@ -2551,43 +2539,21 @@
     return '<div class="fmstock mkstock' + (b.low ? " is-low" : "") + '"><span><b>' + esc(b.name) + "</b> · " + (thr ? "warn me when fewer than this are ready" : "no low-stock warning") + "</span>" +
       '<span class="fmthr"><button type="button" class="edround" data-pgthr="' + esc(b.id) + '|-1" aria-label="Warn at one fewer"' + (busy || thr <= 0 ? " disabled" : "") + '>−</button><output aria-live="polite">' + esc(thr) + '</output><button type="button" class="edround" data-pgthr="' + esc(b.id) + '|1" aria-label="Warn at one more"' + (busy ? " disabled" : "") + ">+</button></span></div>";
   }
-  /* Post › Waiting (6 Dec 2026, UI overhaul): every taken edit, saved or not, until it is posted everywhere (it was the
-     "Taken, waiting to be posted" list above the bank, and the same edits again on Posted). Red ones first. */
-  function overdueHtml(t) {
-    var rows = [], closed = [];
-    ((t && t.pages) || []).forEach(function (page) {
-      (page.items || []).forEach(function (item) {
-        if (item.state !== "missing") return;
-        var apps = PLATS.filter(function (x) { return item.platforms && item.platforms[x[0]] && item.platforms[x[0]].state === "missing"; });
-        var labels = apps.map(function (x) {
-          var a = item.platforms[x[0]];
-          return x[1] + (a.dueAt ? " due " + new Date(a.dueAt).toLocaleString("en-IE", {timeZone:"Europe/Dublin",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "");
-        });
-        var title = [item.title || item.edit, item.film, page.name || page.id].filter(Boolean).join(" · ");
-        var meta = [item.by || "Unassigned", takenWhen(item.at), item.title && item.edit ? item.edit.slice(-8) : ""].filter(Boolean);
-        (item.postState === "used" ? closed : rows).push('<li><b>' + esc(title) + '</b><br>' + esc(labels.join(" · ") || "Check the account") +
-          '<p class="dmeta">' + esc(meta.join(" · ")) + '</p></li>');
-      });
-    });
-    if (!rows.length && !closed.length) return "";
-    return '<section class="wscard">' + (rows.length ? '<h3>Posts to verify · ' + rows.length + '</h3>' +
-      '<p class="dmeta">HQ has no matching post on the apps below 48 hours after the scheduled time or manual pickup. The video may already be live. Check the original account before posting again.</p><ul>' + rows.join("") + '</ul>' : "") +
-      (closed.length ? '<details><summary>Closed without confirmation · ' + closed.length + '</summary><p class="dmeta">For reference only. These edits are out of the queue.</p><ul>' + closed.join("") + '</ul></details>' : "") + '</section>';
-  }
+  // Going out lists active videos. Calendar keeps the results.
   function waitingHtml() {
     var p = state.posts;
     if (!p) return '<p class="ednote">Loading…</p>';
     if (p.error) return '<p class="ednote edwarn">' + esc(p.error) + "</p>";
-    var all = heldSorted((p.taken || []).filter(stillGoing)), taken = all.filter(goMatch), h = overdueHtml(state.track);
+    var all = heldSorted((p.taken || []).filter(stillGoing)), taken = all.filter(goMatch), h = "";
     if (!state.farm && typeof loadFarm === "function") loadFarm();
     (p.saving || []).forEach(function (x) { if (x.tidyError) h += '<p class="ednote edwarn">' + esc(x.fileName || "A saved edit") + ": tidying Drive failed (" + esc(x.tidyError) + "). HQ tries again by itself.</p>"; });
     if (state.readyMsg) h += '<p class="ednote edwarn" role="status">' + esc(state.readyMsg) + "</p>";
-    if (!all.length) return h + '<div class="wscard"><p>Nothing is going out. Schedule a video in Ready, and it shows here until it has gone out on every app. What already went out, and anything that failed, is in the calendar.</p></div>';
+    if (!all.length) return h + '<div class="wscard"><p>Nothing is going out. Schedule a video in Ready or check Calendar for results.</p></div>';
     /* Accounts v3 (Luke: "in the going out section we don't need to mark anything as posted ... there should be no
        options for me to press anything in going out, that is pure information"): no button, no filter, no download
        here. Each video shows three lights (TikTok · Instagram · YouTube) and anything Laura reported about it; she
        completes it (post_complete) once all three are up, and it moves to Posted. */
-    return h + '<p class="edhead">Going out · ' + taken.length + (taken.length !== all.length ? " of " + all.length : "") + '</p><p class="ednote edsmall">Only what is still to go out or going out now. Once a video is out on every app it leaves here: the calendar has what went out and anything that failed. Times are Irish.</p>' +
+    return h + '<p class="edhead">Going out · ' + taken.length + (taken.length !== all.length ? " of " + all.length : "") + '</p><p class="ednote edsmall">Upcoming and active posts in Dublin time. See Calendar for results.</p>' +
       goFilters(all) + (taken.length ? '<div class="edtakenlist">' + taken.map(takenCard).join("") + "</div>" : '<div class="wscard"><p>Nothing going out for that choice.</p></div>');
   }
   /* red first (nothing seen 48 h after the take), then the newest take */
@@ -4906,7 +4872,7 @@
       (state.track.pages||[]).forEach(function(page){(page.items||[]).forEach(function(item){
         if(item.state==="missing" && item.postState!=="used")missing.push([page.id,item.id||item.edit||item.name,item.takenAt||item.at]);
       });});
-      add("bad",red+(red===1?" video was":" videos were")+" taken but not seen posted after 48 hours.",'data-farea="post" data-fpost="waiting"',needHash(JSON.stringify(["missing",red,missing.sort()])));
+      add("bad",red+(red===1?" video was":" videos were")+" taken but not seen posted after 48 hours.",'data-farea="sched"',needHash(JSON.stringify(["missing",red,missing.sort()])));
     }
     var p = state.posts && !state.posts.error ? state.posts : null;
     if (p) {

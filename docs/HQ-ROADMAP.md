@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · A simpler Library
+
+Keep Going out focused on upcoming and active posts. Use Calendar for outcomes. Preserve the underlying tracking records and checks.
+
 ## 19 Dec 2026 · Pending YouTube status (#284)
 
 Released in #284. Verified the scheduled Short and Mac publisher labels together in Going out.

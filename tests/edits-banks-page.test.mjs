@@ -59,7 +59,8 @@ const POSTS = () => clone(Sample.samplePosts(NOW));
    longer drawn at the top of any area (Luke: "remove all the yellow warnings at the top (they already show on the
    card)"): a low group says "low" on its bank in Post › Ready and on its card in Make. */
 /* 8 Dec 2026 (Accounts v2): intended, Post is the Library and its shelves read Ready · Going out · Posted (the keys stay) */
-test("Library: Ready · Going out · Posted with their counts (overdue is a red dot on Going out's number); no low-stock line at the top of any area", () => {
+// 19 Dec 2026: only active videos count in Going out. Calendar keeps the outcomes.
+test("Library counts only its current videos and keeps low-stock details off the header", () => {
   const { P } = page();
   P.readyHtml(POSTS());
   P.trackingHtml(clone(Sample.sampleTracking(NOW)));
@@ -70,7 +71,8 @@ test("Library: Ready · Going out · Posted with their counts (overdue is a red 
   assert.match(top, /data-fpost="ready" aria-selected="true">Ready <span class="fmcount fmb-neu">13<\/span>/, "10 movie + 2 Female power (English) + 1 Anime Edits");
   const red = Sample.sampleTracking(NOW).counts.missing;
   assert.ok(red >= 2);
-  assert.match(top, new RegExp('data-fpost="waiting" aria-selected="false">Going out <span class="fmcount fmb-neu fm-late" aria-label="4 waiting, ' + red + ' overdue">4</span>'), "9 Dec 2026: only videos with an app still to go");
+  assert.match(top, /data-fpost="waiting" aria-selected="false">Going out <span class="fmcount fmb-neu">4<\/span>/);
+  assert.doesNotMatch(top,/fm-late|overdue/);
   for (const [sub, post] of [["post", "ready"], ["review", "ready"], ["post", "waiting"], ["post", "done"], ["pages", "ready"], ["make", "ready"]]) {
     P.state().sub = sub; P.state().post = post;
     assert.doesNotMatch(P.topHtml(), /edlowline|running low/, sub + " " + post);
@@ -450,7 +452,8 @@ test("Going out is information only, and only what is still to go out: no button
   /* review, 5 Dec 2026: the held cards are the same made-up edits as Posted's held items (seven; it was four) */
   /* 9 Dec 2026 (Luke: "going out should just contain upcoming or in process"): 4 of the 7 have an app still to go */
   assert.match(html, /Going out · 4/);
-  assert.match(html, /Only what is still to go out or going out now\./);
+  // 19 Dec 2026: the short note identifies active work and points to Calendar for results.
+  assert.match(html, /Upcoming and active posts in Dublin time\. See Calendar for results\./);
   assert.doesNotMatch(html, /<input|data-pmark|data-pdl|data-pback|data-pyes|data-pundo|data-waitpl/, "no download or mark");
   /* 9 Dec 2026: the one thing to press on a card is Cancel this post (asked before anything happens); filters at the top */
   assert.match(html, /data-gocancel="touchme__movie-dialogue__s941">Cancel this post<\/button>/);
@@ -737,7 +740,8 @@ test("Going out: when each app posts it, who approved it, Cancel asks Ready or D
   P.state().goF = { niche: "", account: "" };
 });
 
-test("Library distinguishes missing YouTube confirmation from failure and separates closed records", () => {
+// 19 Dec 2026: remove the duplicate panel without dropping verification data or alerts.
+test("Library keeps active cards without repeating open or closed checks. Home links to Calendar", () => {
   const { P } = page(), t = clone(Sample.sampleTracking(NOW));
   const pg = t.pages.find(pg => pg.youtube);
   const item = t.pages.flatMap(pg=>pg.items).find(i=>i.state==="missing");
@@ -747,8 +751,29 @@ test("Library distinguishes missing YouTube confirmation from failure and separa
   t.counts.missing=2;
   assert.match(P.trackingHtml(t),/Last YouTube match on/);
   const html=P.waitingHtml(POSTS());
-  assert.match(html,/Posts to verify · 1[\s\S]*video may already be live[\s\S]*Edit 0[\s\S]*YouTube due/);
-  assert.match(html,/Closed without confirmation · 1[\s\S]*Edit 1/);
-  P.state().sub="post"; P.state().post="ready";
-  assert.match(P.topHtml(),/4 waiting, 1 overdue/);
+  assert.match(html,/Going out · 4/);
+  assert.doesNotMatch(html,/Posts to verify|Closed without confirmation|Edit [01]\b|YouTube due/);
+  P.state().sub="post"; P.state().post="waiting";
+  assert.doesNotMatch(P.topHtml(),/overdue|fm-late/);
+  const empty=P.waitingHtml({...POSTS(),taken:[]});
+  assert.match(empty,/Nothing is going out/);
+  assert.doesNotMatch(empty,/Posts to verify|Closed without confirmation|Edit [01]\b/);
+  assert.match(P.topHtml(),/data-fpost="waiting" aria-selected="true">Going out<\/button>/);
+  const alert=P.homeNeeds().find(x=>x.text.includes("not seen posted after 48 hours"));
+  assert.match(alert.text,/^1 video was/);
+  assert.equal(alert.go,'data-farea="sched"');
+  assert.equal(t.counts.missing,2);
+  assert.equal(t.pages[0].items.length,2);
+});
+
+test("Library navigation counts only the active cards even when tracking shows older checks",()=>{
+  const attrs={},badge={setAttribute(k,v){attrs[k]=v;},removeAttribute(k){delete attrs[k];}};
+  const {P}=page({els:{fmPostCount:badge}});
+  P.trackingHtml(clone(Sample.sampleTracking(NOW)));
+  P.waitingHtml(POSTS());P.navBadges();
+  assert.equal(attrs["aria-label"],"4 waiting to be posted");
+  assert.equal(badge.textContent,"4");
+  P.waitingHtml({...POSTS(),taken:[]});P.navBadges();
+  assert.equal(badge.hidden,true);
+  assert.equal(attrs["aria-label"],undefined);
 });

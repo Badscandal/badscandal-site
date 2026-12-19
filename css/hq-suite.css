@@ -339,7 +339,6 @@
 #editsBody .cc-nav button b[hidden] {display:none}
 #editsBody .cc-nav button:is([aria-current],[aria-expanded=true]) {background:#ffffff10;color:#fff}
 #editsBody .cc-nav button[aria-current] b {background:#8bebd2;color:#082720}
-#editsBody .cc-nav b.cc-late {box-shadow:0 0 0 1.5px #ff8e86}
 #editsBody :is(.cc-nav button,.cc-ins button,.cc-ins a,.cc-gap button):focus-visible {outline:2px solid #93d4ff;outline-offset:2px}
 #editsBody .cc-ins {margin:-8px 0 18px;padding:16px 18px 6px;background:#111318;border:1px solid #ffffff14;border-radius:16px;color:#f4f6fb;font-variant-numeric:tabular-nums}
 #editsBody .cc-ins dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px 24px;margin:0}
@@ -748,7 +747,6 @@
 @media(hover:hover) and (pointer:fine){#editsBody .cc-nav button:hover{background:var(--fill-2);color:var(--paper);border-color:currentColor}}
 #editsBody .cc-nav button:is([aria-current],[aria-expanded=true]){background:var(--paper);color:var(--ink);border-color:transparent}
 #editsBody .cc-nav button:is([aria-current],[aria-expanded=true]) b{background:transparent;color:inherit}
-#editsBody .cc-nav b.cc-late{background:#a81c37;color:white;box-shadow:none}
 #editsBody .cc-nav button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
 #editsBody #mkTools .su-jump button{height:auto;min-height:48px;line-height:1.32;padding:10px 12px;font-size:14px}
 #editsBody .eddet>summary{min-height:44px;display:flex;align-items:center}

@@ -337,7 +337,8 @@ test("social_farm: any bot reads Social Farm as text, read only; posts a day not
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   /* 8 Dec 2026 (Accounts v3): said on the YouTube account's row; Going out lost its filter (it is information only) */
   assert.doesNotMatch(js, /Posts a day not set/);
-  assert.match(js, /Only what is still to go out or going out now\./);
+  // 19 Dec 2026: the short note identifies active work and points to Calendar for results.
+  assert.match(js, /Upcoming and active posts in Dublin time\. See Calendar for results\./);
 });
 
 /* 8 Dec 2026 (Luke: "change lauras slot to irish times since the phones are in ireland"): summer time moves the clock */

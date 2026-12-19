@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · A simpler Library
+
+Removed the duplicate verification list, closed records and related overdue badges from Library. The counts reflect active cards even if older verification records exist. Published history, background checks, alerts and scheduled work are unchanged.
+
 ## 19 Dec 2026 · Pending YouTube status (#284)
 
 Production and preview matched twelve public assets. All fifteen signed-out checks returned 401. All 2,064 tests passed on both Node 22 and 24. Verified the pending Mac status in desktop Chromium, mobile WebKit and the live Library.
