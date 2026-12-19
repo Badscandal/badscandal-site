@@ -1,8 +1,8 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · One Calendar destination for both video styles
+## 19 Dec 2026 · One Calendar destination for both video styles (#269)
 
-In review. Calendar shows one destination for both sources. Accounts drops the footage switch. For this group, a missing Instagram account stops a new booking. The bilingual course uses the new Account group label. A deployment decision and signed-in checks are pending.
+Release #269 is live with cache `e628636a13c1`. Production matched the release and all twelve signed-out checks returned 401. Both Node versions passed all 2,028 tests on the merged commit. Signed-in Accounts shows a single three-platform group without a footage switch. New post has one choice. Check its readiness before booking.
 
 ## 19 Dec 2026 · Movie references and Survivors (#267)
 

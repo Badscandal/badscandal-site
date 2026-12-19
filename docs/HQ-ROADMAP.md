@@ -1,8 +1,8 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
-## 19 Dec 2026 · One Calendar destination for both video styles
+## 19 Dec 2026 · One Calendar destination for both video styles (#269)
 
-In review. Show the three destinations together and verify that the right phone accounts and a single YouTube follow-up survive upload, draft review and confirmation. Retain the source restrictions in the Library. Existing reservations keep their original destinations.
+Released in #269. Calendar groups both sources, and the course uses the new label. The isolated confirmation test reserved both phone destinations. Only a confirmed TikTok triggered one YouTube follow-up. Check the first real booking against all three destinations.
 
 ## 19 Dec 2026 · Movie references and Survivors (#267)
 
