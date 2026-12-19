@@ -1,6 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 19 Dec 2026 · Calendar availability and bulk uploads
+## 19 Dec 2026 · Calendar availability and bulk uploads (#280)
+
+Live in #280. Verified all three Calendar groups in Chrome and checked the Ready file picker. The nine existing phone slots retained their times and destinations. No live upload or booking was made during verification.
 
 Content → Library → Ready uploads one file or a batch in sequence. Review one category, optional song, Library titles and caption choice before starting. An interrupted batch stops on the current video. A saved file stays in Ready. Each card uses the existing scheduling controls, including caption and personal media checks.
 
@@ -503,8 +505,6 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
-
-- `codex/hq-calendar-slots` adds Calendar availability and bulk uploads to Ready. Check production after release.
 
 
 
