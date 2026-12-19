@@ -1,6 +1,8 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · Movie references and Survivors
+## 19 Dec 2026 · Movie references and Survivors (#267)
+
+Release #267 is live with cache `b897b9ba9452`. The production assets matched the release. All six private previews required sign-in. Both Node versions passed the full suite on the merged commit.
 
 Content → Make gains four private Movie previews with individual choices and Mix. Survivors uses its own music timing for Movies and all eight Anime rhythms. The owner can preview a look without changing the selection. Library availability follows the editor and Drive. No scheduling or publishing settings change.
 

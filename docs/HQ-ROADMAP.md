@@ -1,6 +1,8 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
-## 19 Dec 2026 · Movie references and Survivors
+## 19 Dec 2026 · Movie references and Survivors (#267)
+
+Shipped in #267. The selection flow was verified on the live page. No live production job was created during release checks.
 
 Movie Edits can use a specific reference or rotate through four. Preserve each reference across retries, keep uploaded direction in control and offer Survivors where its score fits. Check the first requested cuts in Review for fresh footage, legible hooks and clean transitions.
 

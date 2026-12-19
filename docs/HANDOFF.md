@@ -1,6 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 19 Dec 2026 · Movie references and Survivors
+## 19 Dec 2026 · Movie references and Survivors (#267)
+
+Live in #267. The signed-in owner view played all four private previews. The form kept the chosen song and displayed one of each look for a four-edit Mix. Survivors was selectable in both Movie and Anime. The live check stopped before submission. The next creative check is the first requested cut in Review.
 
 In Content → Make → Movie Edits, the owner can preview Vintage Retro, Only Tonight, Midnight and Paris, then choose one or Mix. With four cuts Mix allocates one to each look. The next selection is remembered in that browser only after HQ confirms the request. Private uploads take precedence. Review revisions and retries keep their selected original. No reference is a publishable job.
 
@@ -459,8 +461,6 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
-
-- `codex/hq-movie-mix` adds four private Movie choices and the Survivors score in Make.
 
 - (11 Dec 2026, PR #225, LIVE) `replanNiche` in netlify/lib/farm.mjs: a niche's accounts are re-planned together, TikTok first; `stripStock` on stored and handed-out captions.
 - **Add photos & videos opens the picker itself** (PR #224, LIVE 11 Dec 2026 on Luke's "deploy it all"). `hsOpen` (capture click) -> `hsInput().click()`; button not label; input touchable; `/^lilian\b/i` in `hsMay` + `HS.mayAdd`. Mac app needs HQ-App >= 1824de0 for any file picker.
