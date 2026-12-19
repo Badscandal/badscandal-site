@@ -1,8 +1,8 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · Other music apps on Survivors (waits for "deploy")
+## 19 Dec 2026 · Other music apps on Survivors
 
-/survivors links to Apple Music, Deezer and Amazon Music under the Spotify button. HQ › Pages › Platforms shows which one people tapped. Meta gets them as StoreClick; SpotifyClick is unchanged.
+Release #266 is live. /survivors links to Apple Music, Deezer and Amazon Music under the Spotify button. HQ › Pages › Platforms shows which one people tapped. Meta gets them as StoreClick; SpotifyClick is unchanged.
 
 ## 18 Dec 2026 · Calendar access and final assignment
 
