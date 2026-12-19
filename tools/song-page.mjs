@@ -11,13 +11,15 @@ export const EDGE = fileURLToPath(new URL("../netlify/edge-functions/song-geo.js
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-/* 19 Dec 2026: "Also on Apple Music, Deezer, Amazon Music", small, under the Spotify button. Only for a song that
-   is out and has "stores" in songs.json; every other page gets nothing here. */
+/* 19 Dec 2026: Apple Music, Deezer and Amazon Music under the Spotify button. Only for a song that is out and has
+   "stores" in songs.json; every other page gets nothing here. Same day, Luke: "make those buttons more apparent like
+   the spotify one": each is a full-size button like Spotify's, in the page's own black and white (Spotify's green
+   stays the one colour). The words are the Spotify button's own, with the app's name, so they follow the language. */
 function alsoRow(song) {
   const keys = song.spotifyTrack ? storeKeys(song) : [];
   if (!keys.length) return "";
-  return `  <div id="also" class="also"><p id="alsot">Also on</p><div>` +
-    keys.map((k) => `<a data-store="${k}" rel="noopener" href="${esc(song.stores[k])}">${esc(STORE_NAMES[k])}</a>`).join("") + "</div></div>\n";
+  return `  <div id="also" class="also">` +
+    keys.map((k) => `<a class="st" data-store="${k}" data-name="${esc(STORE_NAMES[k])}" rel="noopener" href="${esc(song.stores[k])}"><span>Listen on ${esc(STORE_NAMES[k])}</span></a>`).join("") + "</div>\n";
 }
 
 export function longDate(ymd) {
