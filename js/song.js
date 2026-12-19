@@ -12,6 +12,9 @@
       so Meta deduplicates them into one event. PageView + ViewContent on load, SpotifyClick on
       the tap. EU/EEA/UK visitors (netlify/edge-functions/song-geo.js, else the phone's time
       zone) are asked first and nothing goes to Meta unless they tap Allow.
+      19 Dec 2026: a song may also offer Apple Music, Deezer and Amazon Music in a small row under the
+      button (songs.json "stores"). Those taps are counted by name and go to Meta as StoreClick, never
+      as SpotifyClick: the ads learn from Spotify taps alone. The link is followed as it is.
    3. Opens the Spotify APP where it can (track, or the artist profile before release / while the
       track link is still empty): Android -> intent:// with the web player as fallback;
       iPhone inside Instagram/Facebook/TikTok -> spotify: scheme, web player after 600 ms if the
@@ -306,7 +309,17 @@
     var ms = Math.round(performance.now());
     /* a script's click, or a tap within 150 ms of the button appearing: no human does that */
     var fake = ev.isTrusted === false ? "synthetic" : window.__bsReady && ms - window.__bsReady < 150 ? "fasttap" : "";
-    if (store !== "spotify") { hit({ t: "click", k: store, ms: ms, b: fake || undefined }); return; }
+    if (store !== "spotify") {
+      if (!fake) human("tap");
+      if (metaOK && !fake) {
+        loadPixel();
+        var sid = rid(16);
+        fbq("trackCustom", "StoreClick", { content_name: TITLE, service: store, utm_content: utmContent }, { eventID: sid });
+        capi([{ n: "StoreClick", id: sid, s: store }]);
+      }
+      hit({ t: "click", k: store, ms: ms, b: fake || undefined });
+      return;
+    }
 
     var action = before() ? "follow" : "listen";
     if (!fake) human("tap"); /* normally the touch before this click already did it */
@@ -319,6 +332,13 @@
     hit({ t: "click", k: "spotify", ms: ms, m: metaOK && !fake ? 1 : 0, b: fake || undefined });
     openSpotify(ev);
   }, true);
+
+  /* Apple Music has one shop per country, and a link without one opens the American one: use the visitor's own
+     (the edge function's data-geo) when it is one of these. Same song number everywhere. */
+  var apple = d.querySelector('a[data-store="apple"]'), geo = (html.getAttribute("data-geo") || "").toLowerCase();
+  if (apple && /^(br|pt|ie|gb|es|mx|ar|co|cl|de|at|ch|fr|be|it|nl|pl|cz|se|no|dk|fi|gr|us|ca|au|nz|za|in|jp)$/.test(geo)) {
+    apple.href = apple.href.replace(/^https:\/\/music\.apple\.com\/(?:[a-z]{2}\/)?album\//, "https://music.apple.com/" + geo + "/album/");
+  }
 
   /* ---- countdown + the flip at zero (songs not out yet) ---- */
   var LISTEN = window.__bsListen || "Listen on Spotify";
@@ -338,6 +358,8 @@
       if (cd) cd.hidden = true;
       var out = d.getElementById("outnow");
       if (out) out.hidden = false;
+      var also = d.getElementById("also");
+      if (also) also.hidden = false;
       setButton();
       return;
     }

@@ -72,6 +72,16 @@ export function sampleStatsEntries(now = Date.now()) {
       }
     }
   }
+  /* 19 Dec 2026: a song page with the other music apps under the Spotify button (Pages, Platforms). Its own pass, so
+     the numbers above stay what they were. */
+  for (let i = 0; i < 90; i++) {
+    const ts = now - 60000 - Math.floor(rnd() * 5 * 86400000), g = pick(geo, 2), a = pick(apps, 4), x = rnd();
+    const base = { page: "survivors", src: "ig", country: g[0], city: g[1], visitor: "vsu" + i, pv: "ps" + i, app: a[0], os: a[1], device: a[2], browser: a[3] };
+    add({ ...base, type: "view", ms: Math.round(110 + rnd() * 500) }, ts);
+    add({ ...base, type: "act", target: "touch", ms: 900 }, ts + 900);
+    const to = x < 0.36 ? "spotify" : x < 0.44 ? "apple" : x < 0.46 ? "deezer" : x < 0.5 ? "amazon" : "";
+    if (to) add({ ...base, type: "click", target: to, ms: 3000, ...(to === "spotify" ? { meta: 1 } : {}) }, ts + 3000);
+  }
   out.push([LAST_KEY, JSON.stringify({ ok: true, ts: now - 3 * 60000, events: ["SpotifyClick"], received: 1, detail: "-", message: "", test: false })]);
   out.push([LAST_ERROR_KEY, JSON.stringify({ ok: false, ts: now - 30 * 3600000, events: ["PageView", "ViewContent"], received: null, detail: "timeout", message: "Meta didn't answer within 5 seconds", test: false })]);
   return out;

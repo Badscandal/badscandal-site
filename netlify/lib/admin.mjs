@@ -13,13 +13,13 @@
    browser within 30 minutes are ONE visit (SESSION_GAP). */
 
 import { adKey as spendKey } from "./metaspend.mjs";
-import { SONGS } from "./songs.mjs";
+import { SONGS, storeKeys } from "./songs.mjs";
 
 /* The link picker: every song in /songs.json (newest release first), then the home page. Nothing
    to edit here for a new song. `id` is the page name the counter stores. */
 export const LINKS = [
   ...SONGS.slice().sort((a, b) => (a.date < b.date ? 1 : -1))
-    .map((s) => ({ id: s.slug, title: s.title, path: s.path, cover: "/" + s.coverWeb, date: s.date, track: s.spotifyTrack || "" })),
+    .map((s) => ({ id: s.slug, title: s.title, path: s.path, cover: "/" + s.coverWeb, date: s.date, track: s.spotifyTrack || "", stores: storeKeys(s) })),
   { id: "home", title: "Home page", path: "/", cover: "/assets/favicon-192-v2.png", date: "" },
 ];
 

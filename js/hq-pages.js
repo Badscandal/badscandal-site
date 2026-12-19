@@ -273,7 +273,7 @@
     if (HQ.pickDot) HQ.pickDot();
     $("botN").textContent = fmt((data.hidden || {}).visits || 0);
     banner(data.bots ? "Showing bots too: every number below includes the " + fmt(data.hidden.visits) + " bot visits. <button class=\"ghost\" id=\"hideBots\" type=\"button\">Humans only</button>" : "", true);
-    drawKpis(); drawFunnel(); drawSeries(); drawBreakdowns(); drawSpeed(); drawMeta(); drawCpt(); fillFilters(); drawLog();
+    drawKpis(); drawFunnel(); drawPlatforms(); drawSeries(); drawBreakdowns(); drawSpeed(); drawMeta(); drawCpt(); fillFilters(); drawLog();
   }
 
   /* the cost per tap KPI for the picked page (every song's ad spend is further down, in Ad spend per song) */
@@ -368,11 +368,21 @@
     $("funnel").innerHTML = v || f.spotify
       ? row("Visits", f.visits, "", false) + row("People", f.unique, "", true) + row("Spotify taps", f.spotify, "s", true) + (f.other ? row("Other stores", f.other, "o", true) : "")
       : '<p class="empty">No visits in this period yet.</p>';
-    var names = { apple: "Apple", youtube: "YouTube", deezer: "Deezer", amazon: "Amazon", soundcloud: "SoundCloud", instagram: "Instagram", tiktok: "TikTok", email: "Email" };
-    $("stores").hidden = !f.other; /* song pages are Spotify-only; the home page also has other links */
-    $("stores").innerHTML = Object.keys(names).map(function (k) { return names[k] + "<b>" + fmt(f.stores[k] || 0) + "</b>"; }).join("");
     $("ctr1").textContent = pct(data.kpis.ctr);
     $("ctr2").textContent = pct(data.kpis.ctrUnique);
+  }
+
+  /* Platforms (19 Dec 2026): Spotify against the other apps on the page. Hidden when Spotify is the only one.
+     It took the place of the small line of names that sat under the funnel. */
+  function drawPlatforms() {
+    var cur = data.links.filter(function (l) { return l.id === data.link; })[0] || {};
+    var rows = window.HQLib.platformRows(data.funnel, cur.stores);
+    $("platCard").hidden = !rows.length;
+    var most = Math.max.apply(0, rows.map(function (r) { return r.n; }).concat(1));
+    $("platforms").innerHTML = rows.map(function (r) {
+      return '<div class="fun-row"><span class="k">' + esc(r.name) + '</span><div class="bar ' + (r.k === "spotify" ? "s" : "") + '" style="width:' + (r.n / most * 100).toFixed(1) + '%"></div>' +
+        '<span class="n num">' + fmt(r.n) + "<small>" + pct(r.share) + "</small></span></div>";
+    }).join("");
   }
 
   /* Grouped bars, one axis (people). Day view for multi-day ranges, hour-of-day otherwise.
@@ -462,8 +472,8 @@
     pressed(document.querySelectorAll("#logTools .chip"), "data-f", state.filter);
     if ($("pgClear")) $("pgClear").hidden = !(state.fAd || state.fCc || state.filter !== "all");
     var rows = data.log.filter(function (r) {
-      if (state.filter === "yes" && !r.spotify) return false;
-      if (state.filter === "no" && r.spotify) return false;
+      if (state.filter === "yes" && !window.HQLib.tappedAny(r)) return false;
+      if (state.filter === "no" && window.HQLib.tappedAny(r)) return false;
       if (state.fAd && adValue(r) !== state.fAd) return false;
       if (state.fCc && r.country !== state.fCc) return false;
       return true;
@@ -477,7 +487,7 @@
       var dev = (DEVICES[r.device] || [title(r.device)])[0] + " · " + (APPS[r.app] || [title(r.app)])[0];
       var time = (window.HQLib ? window.HQLib.day(r.time.slice(0, 10)) : r.time.slice(0, 10)) + " " + r.time.slice(11, 16); /* v18: no US dates */
       var meta = r.meta === true ? " · Meta" : r.meta === false ? " · not to Meta" : "";
-      var other = r.other.length ? '<div class="m">also ' + esc(r.other.join(", ")) + "</div>" : "";
+      var other = r.other.length ? '<div class="m">' + (r.spotify ? "also " : "tapped ") + esc(r.other.map(window.HQLib.platformName).join(", ")) + "</div>" : "";
       tb += "<tr><td class=\"num\">" + esc(time) + '</td><td><span class="vid">' + esc(r.visitor.slice(0, 4) + "…" + r.visitor.slice(-2)) + "</span>" + ret +
         "</td><td>" + esc(where) + "</td><td>" + esc(dev) + "</td><td>" + esc(adName(r)) + "</td><td>" + tap + "<small class=\"no\">" + esc(meta) + "</small>" + other +
         '</td><td class="num">' + (r.tapMs != null ? tapTime(r.tapMs) : '<span class="no">—</span>') + '</td><td class="num">' + (r.readyMs != null ? secs(r.readyMs) + " s" : "") + "</td></tr>";
