@@ -1,5 +1,7 @@
 # HQ status (update on every deploy)
 
+**19 Dec 2026 (branch `farm-follow-setting`, deployed on Luke's "let's get it deployed then"): Follows, Engagement and Comments switches per farm account.** Luke: "let's have follows set to 5 per week after day 8 of warming and it's random the 5 and there should be an option to disable follows in the settings of the accounts section". Account › Settings › Warming and posting has three new rows. Follows (off until turned on; "Per week" 0-7, default 5: each week the phone draws its own number from two fewer up to the setting, so 5 means 3, 4 or 5, on random days, only creators in the account's niche that it meets while scrolling, from day 8 on the farm). Engagement (on: reads comments and visits profiles quietly). Comments (off: written by Claude when turned on). The settings are stored as `follow {on, perWeek, fromDay}` and `engage {on, comments}` and go to farm-link on every sync; an old stored `perDay` is ignored. The typed follow list stays as "Specific accounts to follow, optional" and saving it no longer flips the Follows switch.
+
 ## 19 Dec 2026 · Song pages back to one Spotify button (#293)
 
 A full revert of #292 (the store-button layout and the StreamClick event). The rebuilt pages match songs.json. Tests pass on Node 22 and 24.

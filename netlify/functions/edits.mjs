@@ -98,7 +98,7 @@
                   · GET farm/file/<edit>/part/<i> (only while a post item waits for it) · POST captions/answer {item,
                   caption} | {item, error} (409 "gone" once it isn't waiting) · the poll's answer gains captions: [...]
      Luke:        GET farm/overview · GET farm/account?id= · GET farm/shot/<id> · POST farm/settings {account, warming?,
-                  posting?, enabled?, page?, phone?} · farm/settings/global {timezone?, windows?} · farm/cancel {item} ·
+                  posting?, follow?, engage?, enabled?, page?, phone?} · farm/settings/global {timezone?, windows?} · farm/cancel {item} ·
                   farm/move {item, day[, time] | at} · farm/postnow {item} · farm/retry {item} · farm/pause|resume {account} · farm/caption {item,
                   caption} · farm/caption/new {item} · farm/autopost {name, page, day?, coverSec?, firstComment?} (Content ›
                   Ready: rings the doorbell)
