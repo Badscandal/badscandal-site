@@ -103,7 +103,7 @@ test('Farm stands alone and covers registration through receipt checks in either
   const ops=JSON.stringify(stages)
   for(const name of ['Home','Phones','Accounts','Calendar','Xcode','Developer Mode','Register device',
     'Save details','Register and prepare WDA','Finish registration','Numbers only','Warming',
-    'Channel pair','TikTok time','Upload & draft','Review schedule','Confirm','Activity','Ready'])assert.ok(ops.includes(name),name)
+    'Account group','Herself Journal','Include Instagram','TikTok time','Upload & draft','Review schedule','Confirm','Activity','Ready'])assert.ok(ops.includes(name),name)
   assert.match(ops,/owner|proprietário/)
   assert.match(JSON.stringify(farmPlan()),/anime lyric edit/)
   assert.match(JSON.stringify(farmPlan()),/YYYY-MM-DD/)

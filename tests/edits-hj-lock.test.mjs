@@ -1,8 +1,7 @@
 /* HQ: her photos & videos go to the Herself Journal accounts only (11 Dec 2026). Luke: who gets her photo and video
    edits? "Herself Journal only"; "lock it in like we did with movie edits"; they post "a mix of her photos and the
    black and white female power stuff"; "on a video upload it should ask us what category it is for". What it pins:
-   - page.herPhotos ("Gets her photos & videos", Accounts › the niche): off by default, Luke's own login only (POST
-     pages/herphotos), only on a niche that posts Female power (English); ?sample=1 writes nothing;
+   - legacy page.herPhotos restrictions and the owner-only API survive removal of the UI switch on 19 Dec.
    - HER edits (style hj-photo, or an upload filed as "Female power (English) · her photos & videos") can only be taken
      (Ready, by hand), scheduled (the farm, by page or by ticked accounts) for a niche with it on; Laura and the bots
      only ever see what was taken, so they follow; a niche with it on gets the stock edits too (the mix);
@@ -254,16 +253,20 @@ test("page: Ready shows the line and tags her cards", () => {
   assert.match(h, /<span class="fmpill edhers">Her photos &amp; videos<\/span>/);
 });
 
-test("page: the niche's switch (Gets her photos & videos) only on Female power (English), the button only for Luke", () => {
-  const luke = page().H;
-  assert.equal(luke.herRowHtml(MOVIES), "");
-  const off = luke.herRowHtml(B.pageOut(POWER));
-  assert.match(off, /<b>Gets her photos &amp; videos<\/b> <span class="fmpill ">Off<\/span>/);
-  assert.match(off, /data-acher="pgmadeupfp01\|on"[^>]*>Turn on<\/button>/);
-  assert.match(luke.herRowHtml({ ...JOURNAL, herPhotos: true }), /fmpill s-ok">On<\/span>.*data-acher="pgmadeuphj01\|off"[^>]*>Turn off/);
-  const lil = page({ me: { name: "Lilian", role: "admin" } }).H;
-  assert.doesNotMatch(lil.herRowHtml(POWER), /data-acher/);
-  assert.match(lil.herRowHtml(POWER), /Gets her photos/);
+// 19 Dec: retire the separate personal media switch. Keep account locks and stored restrictions.
+test("Accounts has one three-platform heading and no separate footage toggle for anyone", () => {
+  const profile=B.pageOut({...JOURNAL,instagram:"made_up_glow",youtube:"made_up_clips",herPhotos:true,locked:["stock"]});
+  for(const me of [{name:"Demo",role:"admin",owner:true},{name:"Test",role:"admin"}]){
+    const {H}=page({me});
+    const pages=[profile,B.pageOut(POWER)];
+    const html=H.nichesHtml(H.accountRows(pages,null,null,[]),pages);
+    assert.equal((html.match(/aria-label="Niche: Herself Journal · @made_up_journal"/g)||[]).length,1);
+    assert.match(html,/TikTok · Instagram · YouTube/);
+    assert.match(html,/Locked to these accounts/);
+    assert.doesNotMatch(html,/data-acher|Gets her photos|Turn (?:on|off)/);
+    assert.equal(html.includes("data-aclock="),!!me.owner);
+  }
+  assert.doesNotMatch(readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8"), /data-acher|pages\/herphotos/);
 });
 
 test("page: the upload asks for a category (required, nothing picked first) and refuses to send without one", async () => {

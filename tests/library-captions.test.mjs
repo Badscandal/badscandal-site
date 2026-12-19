@@ -286,11 +286,12 @@ test("a failed Library read stops a new upload and a second part cannot change t
   assert.equal(sha((await C.part(s,{...d,i:0})).bytes),sha(clip));
 });
 
-async function pairedCalendar(){
-  const {s,name,request,get}=await initialize();
+async function pairedCalendar(kind="movie"){
+  const {s,name,request,get}=await initialize(kind);
   const {studioPulse}=await import("../netlify/lib/uploads.mjs");
   const [pg]=await s.get("banks/pages.json",{type:"json"});
   const pair={page:pg.id,handle:"example_shorts",channelId:"UC"+"q".repeat(22),source:accounts[0]};
+  if(kind.startsWith("stock"))Object.assign(pg,{family:"stock",styles:["stock"],locked:["stock"]});
   pg.youtube=pair.handle;
   pg.access={youtube:{state:"ok",handle:pair.handle,channelId:pair.channelId}};
   pg.studioRoute={handle:pair.handle,channelId:pair.channelId,privacy:"public",account:pair.source,
@@ -437,4 +438,35 @@ test("Calendar permission allows one paired booking of the signed-in uploader's 
   assert.equal(conflict.refusal.code,"occupied");
   assert.deepEqual(conflict.displaced,[]);
   assert.deepEqual((await s.get(F.POSTS,{type:"json"})).items,rows);
+});
+
+test("One grouped Calendar booking accepts both source styles, requires the right Instagram and pins YouTube to TikTok",async()=>{
+  for(const kind of ["stock-hers","stock"]){
+    const {s,c}=await pairedCalendar(kind);
+    const combined={...c,accounts:[...accounts],...(kind==="stock-hers"?{photoConsent:true}:{})};
+    if(kind==="stock-hers")assert.equal((await F.calendar(s,{...combined,photoConsent:false},now)).ok,false);
+    const partial=await F.calendar(s,{...combined,accounts:[accounts[0]]},now);
+    assert.equal(partial.ok,false,"Instagram cannot be silently dropped");
+    const plan=await F.calendar(s,combined,now);
+    assert.ok(plan.ok,JSON.stringify(plan));
+    assert.equal(plan.changes.length,2);
+    assert.deepEqual(plan.youtube.map(y=>y.handle),[c.pair.handle]);
+    const [pg]=await s.get("banks/pages.json",{type:"json"});
+    await s.setJSON("banks/pages.json",[{...pg,instagram:"another_demo"}]);
+    const commit={...combined,rev:plan.rev};
+    assert.ok(!(await F.calendar(s,commit,now+1000,true)).applied);
+    assert.equal((await s.get("post/"+c.edit+".json",{type:"json"})).state,"ready");
+    await s.setJSON("banks/pages.json",[pg]);
+    assert.ok((await F.calendar(s,commit,now+2000,true)).applied);
+    assert.ok(!(await F.calendar(s,commit,now+3000,true)).applied);
+    const rows=(await s.get(F.POSTS,{type:"json"})).items;
+    assert.equal(rows.length,2);
+    const [tt,ig]=rows.slice().sort((a,b)=>a.at-b.at);
+    assert.deepEqual([tt.account,ig.account],accounts);
+    assert.ok(tt.at<ig.at);
+    assert.deepEqual(tt.youtubePair,c.pair);
+    assert.ok(!ig.youtubePair);
+    assert.equal(tt.caption,ig.caption);
+    assert.deepEqual((await s.get("post/"+c.edit+".json",{type:"json"})).taken.platforms.slice().sort(),["instagram","tiktok","youtube"]);
+  }
 });

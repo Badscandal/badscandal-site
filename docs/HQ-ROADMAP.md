@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · One Calendar destination for both video styles
+
+In review. Show the three destinations together and verify that the right phone accounts and a single YouTube follow-up survive upload, draft review and confirmation. Retain the source restrictions in the Library. Existing reservations keep their original destinations.
+
 ## 19 Dec 2026 · Movie references and Survivors (#267)
 
 Shipped in #267. The selection flow was verified on the live page. No live production job was created during release checks.

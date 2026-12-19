@@ -52,7 +52,7 @@ test("the take, the list and Laura: her two edits go to the Female power (Englis
   assert.deepEqual(U.needsChannel([JOURNAL, BLUE, MOVIES]).map((g) => g.group).includes("stock"), true, "Review still waits for a confirmed YouTube, as before");
 });
 
-test("turned off in Accounts: stored as false, and her edits are refused there", async () => {
+test("Legacy exclusion stays stored as false and personal edits are refused there", async () => {
   const store = await filled([JOURNAL]);
   const off = await B.setHerPhotos(store, NOW, { id: JOURNAL.id, on: false });
   assert.equal(off.herPhotos, false);
@@ -97,7 +97,90 @@ test("page: her card is the normal Schedule card for the Female power (English) 
   st.posts = POSTS([JOURNAL, TWO]);
   st.farm = { ...FARM(), accounts: FARM().accounts.slice(0, 2).concat([acc("tiktok:made_up_wtok", TWO.id), acc("instagram:made_up_wgram", TWO.id)]) };
   assert.deepEqual(Array.from(H.schedAccounts(ITEM()), (r) => r.id).sort(), ["instagram:made_up_dgram", "instagram:made_up_wgram", "tiktok:made_up_dtok", "tiktok:made_up_wtok"]);
-  /* Accounts says why it is on */
-  assert.match(H.herRowHtml(B.pageOut(JOURNAL)), /On because it posts Female power \(English\)/);
-  assert.match(H.herRowHtml(B.pageOut({ ...JOURNAL, herPhotos: false })), /Turned off/);
+  // 19 Dec: Keep the two source permissions separate in storage. Accounts shows one group.
+  assert.equal(H.nicheList([B.pageOut(JOURNAL)])[0].name,"Herself Journal");
+  assert.equal(H.nicheList([B.pageOut({...JOURNAL,herPhotos:false})])[0].name,"Female power (English)");
+});
+
+function calendarGroup(overrides={}) {
+  const {H,st}=page();
+  const linked={...JOURNAL,youtube:"demo_channel",locked:["stock"],...overrides};
+  st.posts=POSTS([linked,MOVIES]);
+  st.farm=FARM();
+  st.farm.accounts.forEach(a=>a.status="posting");
+  st.farm.youtube={channels:[{page:linked.id,source:st.farm.accounts[0].id,handle:linked.youtube,
+    studio:{channelId:"UC"+"z".repeat(22)},api:"ready"}]};
+  return {H,st,linked};
+}
+
+test("Calendar shows one group with personal protection for new files and keeps the original kind for saved drafts",()=>{
+  const {H,st}=calendarGroup();
+  for(const item of [undefined,ITEM(),ITEM({hers:false,id:"saved-stock"})]){
+    const rows=H.plannerPairs(item);
+    assert.equal(rows.length,1);
+    const [x]=rows;
+    assert.equal(x.label,"Herself Journal");
+    assert.equal(x.kind,item && !item.hers ? "stock" : "stock-hers");
+    assert.ok(x.grouped && x.available);
+    assert.equal(x.tt.id,x.pair.source);
+    assert.equal(x.ig.set,x.pair.page);
+    assert.equal(x.ig.id,st.farm.accounts[1].id);
+    assert.match(H.plannerRoute(x,false,""),/Instagram.*made_up_dgram/);
+    assert.doesNotMatch(H.plannerRoute(x,false,""),/type="checkbox"|Include Instagram/);
+  }
+  st.posts.uploadKinds=[{key:"stock-hers",label:"Photo"},{key:"stock",label:"Stock"}];
+  assert.equal(H.plannerPairs().length,1,"order of style choices has no effect");
+});
+test("A missing, paused, remapped or restricted Instagram cannot silently produce a smaller group",()=>{
+  const {H,st}=calendarGroup();
+  const selected=H.plannerPairs()[0];
+  const ig=st.farm.accounts[1];
+  for(const patch of [{paused:true},{enabled:false},{status:"restricted"},{trackOnly:true},{page:"pgother"}]){
+    st.farm.accounts[1]={...ig,...patch};
+    const [x]=H.plannerPairs();
+    assert.equal(x.available,false);
+    assert.match(x.issue,/Instagram/);
+  }
+  st.farm.accounts[1]=ig;
+  st.posts.pages[0].warming=["instagram"];
+  assert.equal(H.plannerPairs()[0].available,false);
+  st.posts.pages[0].warming=[];
+  st.posts.pages[0].instagram="demo_other";
+  st.farm.accounts[1]=acc("instagram:demo_other",JOURNAL.id);
+  assert.notEqual(H.plannerPairs()[0].key,selected.key);
+  st.farm.youtube.channels[0].api="check";
+  assert.equal(H.plannerPairs()[0].available,false);
+  st.farm.youtube.channels[0].source="tiktok:demo_unrelated";
+  assert.equal(H.plannerPairs().length,0);
+});
+test("Different accounts stay distinct and a stock-only group cannot take a personal draft",()=>{
+  const {H,st}=calendarGroup({herPhotos:false});
+  assert.equal(H.plannerPairs(ITEM()).length,0);
+  const [sole]=H.plannerPairs();
+  assert.equal(sole.kind,"stock");
+  assert.equal(sole.grouped,false);
+  assert.match(H.plannerRoute(sole,false,""),/Include Instagram/);
+  const other=pg("pgotherstock",["stock"],"demo_next","demo_ig",{youtube:"demo_short",locked:["stock"]});
+  st.posts.pages.push(B.pageOut(other));
+  st.farm.accounts.push(acc("tiktok:demo_next",other.id),acc("instagram:demo_ig",other.id));
+  st.farm.youtube.channels.push({page:other.id,source:"tiktok:demo_next",handle:other.youtube,
+    studio:{channelId:"UC"+"q".repeat(22)},api:"ready"});
+  assert.equal(H.plannerPairs().length,2);
+  assert.deepEqual(Array.from(H.plannerPairs(ITEM()),x=>x.pair.page),[other.id]);
+  st.posts.pages[1].youtube="demo_other_movies";
+  st.farm.accounts.push(acc("tiktok:"+MOVIES.tiktok,MOVIES.id),acc("instagram:"+MOVIES.instagram,MOVIES.id));
+  st.farm.youtube.channels.push({page:MOVIES.id,source:"tiktok:"+MOVIES.tiktok,handle:"demo_other_movies",
+    studio:{channelId:"UC"+"w".repeat(22)},api:"ready"});
+  const [movie]=H.plannerPairs({family:"movie"});
+  assert.match(H.plannerRoute(movie,true,""),/data-pw-input="ig" checked/);
+  assert.equal(movie.kind,"movie");
+});
+test("Review counts the pinned YouTube destination once in addition to the phones",()=>{
+  const {H}=calendarGroup(), day=new Date().toISOString().slice(0,10);
+  const review=(accounts,pair)=>H.cal.html({req:{op:"add",day,accounts,pair},title:"Example",pick:{},cands:[]});
+  const [route]=H.plannerPairs();
+  const ids=[route.tt.id,route.ig.id];
+  assert.match(review(ids,route.pair),/ · 3 accounts<\/p>/);
+  assert.match(review(ids.slice(0,1),route.pair),/ · 2 accounts<\/p>/);
+  assert.match(review(ids.slice(0,1)),/ · 1 account<\/p>/);
 });
