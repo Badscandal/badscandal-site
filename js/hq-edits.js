@@ -2652,7 +2652,7 @@
     var btn=card.querySelector("[data-fmauto]");
     if(btn){
       var active=tickedFor(it,schedAccounts(it)), when=card.querySelector(".fmao-day");
-      btn.disabled=!!state.taking[it.id] || !active.length || draftBlocked(it);
+      btn.disabled=!!state.taking[it.id] || !active.length || draftBlocked(it) || shortBlocked(it,active);
       btn.textContent=active.length && when && when.value==="now"?"Post now":btn.getAttribute("data-label")||"Schedule";
     }
     var target=focus && slot.querySelector(focus);
@@ -2738,6 +2738,22 @@
      Take it and download. An Unsorted edit (from before styles) is moved into a style first. No group for it: Accounts.
      7 Dec 2026 (Accounts): each choice shows the group's handles small under its name (it goes to all of them). */
   function postActs(it) {
+    return readyShortHtml(it) + postControls(it);
+  }
+  function readyShortHtml(it){
+    if(!it.own)return "";
+    var status=it.shortStatus, ok=status==="original"||status==="attached", add=status==="needed"&&it.canAddShort;
+    var label=status==="original"?"9:16 original":status==="attached"?"9:16 attached":status==="needed"?"9:16 needed":"Check video";
+    return '<div class="ready-short'+(ok?' is-ready':'')+'"><b>YouTube Short</b><span>'+label+'</span>'+
+      (ok?"":add?'<button type="button" data-ready-short="'+esc(it.id)+'"'+(state.taking[it.id]||state.up&&state.up.busy?' disabled':'')+'>Add 9:16 video</button>':
+        '<small>'+(status==="needed"?"Ask the uploader to attach a 9:16 video.":"HQ could not verify the YouTube file. Check the upload.")+'</small>')+'</div>';
+  }
+  function shortBlocked(it,on){
+    if(!it.own||it.shortStatus==="attached"||it.shortStatus==="original")return false;
+    var group=cardPage(it,schedAccounts(it),on);
+    return (state.posts.pages||[]).some(function(p){return p.id===group&&p.youtube&&(p.warming||[]).indexOf("youtube")<0;});
+  }
+  function postControls(it) {
     var id = esc(it.id);
     /* 7 Dec 2026 (Make rework): an edit HQ can't file by its style (a very old one) is given its group by hand */
     if (bankKey(it) === "unsorted") {
@@ -2990,7 +3006,7 @@
        continue from there, and a video already saved is never added a second time. Nothing is kept on this device. */
     if (u.paused && !u.busy) h += '<p class="ednote uppaused" role="status">Paused: ' + esc(u.paused.have) + " of " + esc(u.paused.of) + (u.paused.of === 1 ? " piece is" : " pieces are") + " saved on HQ. " + (u.batch?"Resume continues with this video.":"Nothing is in the Library yet. Resume continues from there.") + "</p>";
     if ((u.paused || u.err) && !u.busy) h += '<p class="dmeta edsmall upkeep">HQ keeps what it has for 6 hours. If this page reloads, choose the same file again: it continues, and a saved video is never added twice.</p>';
-    return h + '<p class="dmeta edsmall">Your upload goes straight to Ready. You decide when to schedule it.</p><div class="edacts"><button type="submit" class="edok"' + (u.busy ? " disabled" : "") + ">" + (u.busy ? "Uploading…" : u.paused ? "Resume" : u.err ? "Try again" : u.batch ? "Upload "+(u.batch.length-u.index)+(u.batch.length-u.index===1?" video":" videos") : "Upload") + "</button>" +
+    return h + '<p class="dmeta edsmall">Your upload goes straight to Ready. You decide when to schedule it. If needed, add the 9:16 YouTube version on its card.</p><div class="edacts"><button type="submit" class="edok"' + (u.busy ? " disabled" : "") + ">" + (u.busy ? "Uploading…" : u.paused ? "Resume" : u.err ? "Try again" : u.batch ? "Upload "+(u.batch.length-u.index)+(u.batch.length-u.index===1?" video":" videos") : "Upload") + "</button>" +
       (u.busy ? '<button type="button" class="copybtn" data-uppause="1"' + (u.pause || u.last ? " disabled" : "") + ">" + (u.last ? "Finishing…" : u.pause ? "Pausing after this piece…" : "Pause") + "</button>" : "") +
       (u.arm && !u.busy ? '</div><div class="fmconfirm" role="group" aria-label="Discard this upload"><p class="edq">' + (u.batch ? "Discard the remaining files? Videos already saved stay in Ready." : "Discard this upload? The chosen file and name are dropped. " + (u.paused || u.err ? "Check Ready before retrying. Unfinished pieces expire after 6 hours." : "Nothing has been sent.")) + '</p><div class="edacts"><button type="button" class="fm-danger" data-upx="yes">Discard</button><button type="button" class="copybtn" data-upx="no">Keep it</button></div>' :
         '<button type="button" class="copybtn" data-upx="1"' + (u.busy ? " disabled" : "") + ">Cancel</button>") + "</div></form>";
@@ -3263,7 +3279,7 @@
     var bad = issues.length || on.some(function (x) { return x.state === "problem"; }), green = on.length && on.every(function (x) { return x.state === "posted"; }) && !issues.length;
     return '<article class="wscard edtakenc gocard' + (bad ? " edredc" : green ? " gogreen" : "") + (state.flash === it.id ? " fmflash" : "") + '" id="go-' + id + '"><p class="edline"><b>' + esc(it.title || songTitle(it.song) || "") + "</b></p>" +
       '<p class="dmeta">' + styleTag(it.presetName) + esc([takenFor(it), it.takenAt ? "sent " + dayWord(fDay(it.takenAt)) + " " + fTime(it.takenAt) + " (" + ago(it.takenAt) + ")" : "", it.by ? "by " + it.by : ""].filter(Boolean).join(" · ")) + "</p>" +
-      goVid(it) + (goTimes(it) ? '<ul class="gotimes" aria-label="When it goes out">' + goTimes(it) + "</ul>" : "") +
+      (it.shortStatus?readyShortHtml(it):"") + goVid(it) + (goTimes(it) ? '<ul class="gotimes" aria-label="When it goes out">' + goTimes(it) + "</ul>" : "") +
       '<p class="dmeta edsmall goappr">' + esc([it.approvedBy ? (it.uploaded ? "Uploaded by " : "Approved by ") + it.approvedBy + (it.approvedAt ? " " + dayWord(fDay(it.approvedAt)) : "") : it.approvedAt ? "Approved " + dayWord(fDay(it.approvedAt)) : "", it.groupLabel ? it.groupLabel : ""].filter(Boolean).join(" · ")) + "</p>" +
       /* 11 Dec 2026 (Luke: "why is the top one red we need to give reasons for things"): the app that turned the card red
          is listed first with its reason; it used to be left out (only waiting / missing apps were listed) */
@@ -5516,6 +5532,7 @@
   }
   function wideFrame(f){return !!f&&Math.abs(f.width*9/(16*f.height)-1)<=0.005;}
   function verticalFrame(f){return !!f&&Math.abs(f.width*16/(9*f.height)-1)<=0.005&&f.seconds>0&&f.seconds<=180;}
+  function needsShort(f){return !!f&&(!verticalFrame(f)||f.audio===false);}
   function measureVideo(url,done){
     var v=document.createElement("video"),timer=setTimeout(function(){finish(null);},15000);
     function finish(frame){
@@ -5544,7 +5561,7 @@
   }
   function selectShort(file){
     var c=composer;
-    if(!c||!file||c.sending||c.attached||!wideFrame(c.frame)||state.up&&state.up.busy)return;
+    if(!c||!file||c.sending||c.attached||!needsShort(c.frame)||state.up&&state.up.busy)return;
     clearShort(c);c.err="";
     if(!file.size||file.size>UP_MAX||!(/^video\/(mp4|quicktime)$/.test(file.type)||/\.(mp4|mov|m4v)$/i.test(file.name))){
       c.shortError="Choose an MP4 or MOV up to 200 MB.";composerDraw();return;
@@ -5564,15 +5581,15 @@
   }
   function videoReady(c){
     var f=c.frame;
-    return !!f && (f.width<=f.height || wideFrame(f)&&(c.attached||verticalFrame(c.shortFrame)));
+    return !!f && (!needsShort(f)||c.attached||verticalFrame(c.shortFrame));
   }
   function youtubeFileHtml(c,off){
     if(!c.frame)return (state.upFile||c.id)?'<small role="status">'+esc(c.frameError||"Checking video dimensions…")+'</small>':"";
-    if(!wideFrame(c.frame))return c.frame.width>c.frame.height?
-      '<div role="alert" class="pw-info">YouTube Shorts need a square or vertical video. Use a 16:9 original to add a separate 9:16 version.</div>':"";
+    if(!needsShort(c.frame))return '<small role="status">YouTube Short · 9:16 original</small>';
+    var why=c.frame.seconds>180?"The original is over 3 minutes. ":c.frame.audio===false?"The original has no audio. ":"";
     return '<section class="pw-short" data-pw-short-drop aria-label="YouTube version">'+
       (c.shortUrl&&c.shortFrame?'<video playsinline controls preload="metadata" src="'+esc(c.shortUrl)+'"></video>':"")+
-      '<div><b>YouTube Short · 9:16</b><small>Phone accounts keep the 16:9 original.</small>'+
+      '<div><b>YouTube Short · 9:16</b><small>'+why+'Phone accounts keep the '+(wideFrame(c.frame)?'16:9 ':'')+'original.</small>'+
       (c.attached?'<small role="status">✓ Vertical version saved</small>':
        '<label class="pw-choose">'+(c.shortFile?"Replace Short":"Add 9:16 video")+'<input data-pw-short type="file" accept="video/mp4,video/quicktime,.mov,.mp4,.m4v" required'+off+'></label>'+
        '<small role="status"'+(c.shortError?' class="pw-info"':'')+'>'+esc(c.shortError||c.shortProgress||
@@ -5611,8 +5628,20 @@
     }catch(e){c.shortError=e.message||"Try saving the Short again.";}
     finally{
       c.sending=false;c.shortProgress="";
-      if(composer===c){asking.posts=null;loadPosts();composerDraw();}
+      if(composer===c){
+        if(c.libraryShort&&c.attached){
+          state.upOk="✓ 9:16 Short saved in Ready.";
+          composerClose();
+        }
+        asking.posts=null;loadPosts();composerDraw();
+      }
     }
+  }
+  function openReadyShort(id){
+    var it=postItem(id);
+    if(composer||state.cal||sample()||state.up&&state.up.busy||!it||!it.canAddShort||it.shortStatus!=="needed"||postWhere(id).taken)return;
+    composer={id:id,libraryShort:true,frame:it.frame,back:document.activeElement};
+    composerDraw();
   }
   function composerOpen(day,time,file) {
     if(!inFarm()||!canCompose()||composer)return;
@@ -5630,8 +5659,11 @@
     if(!c||c.sending||state.up&&state.up.busy)return;
     if(el){if(el.open)el.close();el.innerHTML="";}
     if(keep)return;
-    if(c.id && draftForms[c.id])delete draftForms[c.id];
-    clearShort(c);composer=null;state.up=null;selectUploadFile(null);
+    clearShort(c);composer=null;
+    if(!c.libraryShort){
+      if(c.id && draftForms[c.id])delete draftForms[c.id];
+      state.up=null;selectUploadFile(null);
+    }
     if(c.back&&c.back.isConnected)c.back.focus({preventScroll:true});
   }
   function composerAccounts(c,x) {
@@ -5719,6 +5751,18 @@
       el.addEventListener("cancel",function(e){e.preventDefault();composerClose();});
     }
     var it=c.id&&postItem(c.id), u=state.up||{}, busy=u.busy||c.sending, off=busy?" disabled":"";
+    el.classList.toggle("pw-library-short",!!c.libraryShort);
+    if(c.libraryShort){
+      var eligible=it && it.canAddShort && !postWhere(c.id).taken;
+      el.innerHTML='<header><div><small>LIBRARY · READY</small><h2 id="pwTitle">Add YouTube Short</h2></div><button type="button" data-pw-close aria-label="Close"'+off+'>×</button></header>'+
+        '<div class="pw-attach"><strong>'+esc(it&&it.title||"Saved video")+'</strong>'+
+        (eligible?youtubeFileHtml(c,off):'<p role="status">This video changed. Check Ready again.</p>')+'</div>'+
+        '<footer><button type="button" data-pw-close'+off+'>Cancel</button><button type="button" class="pw-primary" data-pw-next'+
+        (!busy&&eligible&&verticalFrame(c.shortFrame)?"":" disabled")+'>'+(busy?"Saving…":"Save Short")+'</button></footer>';
+      if(!el.open)el.showModal();
+      return;
+    }
+    if(it&&it.frame){c.frame=it.frame;if(it.hasShort)c.attached=true;}
     var pairs=plannerPairs(it), picked=pairs.find(function(x){return x.key===c.key;});
     // Display each unique group once. Retain the channel name when two groups share a label.
     function groupLabel(x){
@@ -5730,9 +5774,9 @@
     var saved=!c.id && !state.upFile && !busy && state.posts && state.posts.items ?
       state.posts.items.filter(function(it){return it.canResumeBooking && it.draft;}) : [];
     var file=state.upFile, id=esc(c.id), loaded=!!state.posts && !state.posts.error;
-    var attaching=c.id&&wideFrame(c.frame)&&!c.attached;
+    var attaching=c.id&&needsShort(c.frame)&&!c.attached;
     var can=!!(videoReady(c) && active && calDayOk(c.day) && !busy && !state.farmStale &&
-      (c.id?it && !postWhere(c.id).taken && (attaching||it.draft && !draftBlocked(it)):file && captionsOn()));
+      (c.id?it && it.shortStatus!=="check" && !postWhere(c.id).taken && (attaching||it.draft && !draftBlocked(it)):file && captionsOn()));
     var msg=c.err||u.err||(!loaded?(state.posts&&state.posts.error || "Checking available accounts…"):
       state.farmStale?"Connection lost. Refresh the calendar before continuing.":
       !captionsOn()&&!c.id?"Claude captions are unavailable. Try again when the Mac is connected.":
@@ -5740,6 +5784,7 @@
       c.key&&!active?(picked ? picked.issue+" in Farm." : "These accounts changed. Choose the group again."):
       c.id&&!it?"Looking up your saved video in Ready…":
       c.id&&postWhere(c.id).taken?"Already reserved. Check the existing booking.":
+      c.id&&it.shortStatus==="check"?"HQ could not verify this file. Check the original upload in Ready.":
       c.id&&!it.draft?"Caption unavailable. Your video is saved in Ready.":"");
     var previous=el.scrollTop, focus=document.activeElement, key=focus&&focus.getAttribute("data-pw-input");
     var oldVideo=el.querySelector(".pw-video video"), same=oldVideo && oldVideo.src===ownPreviewUrl;
@@ -5773,14 +5818,16 @@
     if(key){var target=el.querySelector('[data-pw-input="'+key+'"]');if(target)target.focus({preventScroll:true});}
   }
   function composerNext() {
-    var c=composer;if(!c||c.sending||!videoReady(c)||state.cal||!canCompose()||!calDayOk(c.day))return;
+    var c=composer;if(!c||c.sending||!videoReady(c)||state.cal)return;
+    if(c.libraryShort){saveShort(c);return;}
+    if(!canCompose()||!calDayOk(c.day))return;
     var it=c.id&&postItem(c.id),x=plannerPairs(it).find(function(p){return p.key===c.key&&p.available;});
     if(!x||(x.grouped||c.ig)&&!x.ig){c.err="Check the selected accounts again.";composerDraw();return;}
     if(!c.id){
       if(!captionsOn()||!state.up||state.up.busy)return;
       state.up.kind=x.kind;state.up.claude=true;state.up.showClaude=true;sendUpload();return;
     }
-    if(wideFrame(c.frame)&&!c.attached){saveShort(c);return;}
+    if(needsShort(c.frame)&&!c.attached){saveShort(c);return;}
     if(!it||postWhere(c.id).taken||!it.draft||draftBlocked(it)||it.hers&&!c.rights||state.farmStale)return;
     var req={op:"add",edit:c.id,day:c.day,accounts:composerAccounts(c,x),pair:x.pair,captionVersion:it.draft.version};
     if(it.hers && c.rights)req.photoConsent=true;
@@ -5807,8 +5854,9 @@
     composerDraw();
   });
   document.addEventListener("click",function(e){
-    var t=e.target&&e.target.closest&&e.target.closest("[data-pw-event],[data-pw-close],[data-pw-next],[data-slot],[data-slot-retry],[data-pw-pause]");
+    var t=e.target&&e.target.closest&&e.target.closest("[data-ready-short],[data-pw-event],[data-pw-close],[data-pw-next],[data-slot],[data-slot-retry],[data-pw-pause]");
     if(!t||!t.hasAttribute)return;
+    if(t.hasAttribute("data-ready-short")){openReadyShort(t.getAttribute("data-ready-short"));return;}
     if(t.hasAttribute("data-pw-event")){
       var id=t.getAttribute("data-pw-event");
       state.fsDay=t.getAttribute("data-pw-day");state.csFocus="posts";
@@ -6399,6 +6447,7 @@
       if (sample()) { state.autoMsg = { id: eid, ok: false, text: "Sample: nothing is saved." }; draw(); return; }
       /* Accounts v3: the accounts ticked on the card, in one press; a day, now, the cover frame, a first comment */
       var el0 = schedAccounts(eit), on0 = tickedFor(eit, el0);
+      if(shortBlocked(eit,on0))return;
       if (!on0.length) { state.autoMsg = { id: eid, ok: false, text: "Tick the accounts it goes to." }; draw(); return; }
       if (eit.hers || eit.style === "hj-photo" || eid.indexOf("__hj-photo__") >= 0) {
         var consent = $("photo-consent-" + eid);
@@ -6526,7 +6575,7 @@
     var label = !on.length ? "Tick an account" : on.length > 1 ? "Schedule to " + on.length + " accounts" : "Schedule";
     /* Accounts v2: Schedule is the card's one button; when it goes is right above it, the rest is folded */
     return '<div class="fmautowrap"><label class="fmfld fmwhen">When <small class="dmeta">HQ picks the minute</small><select class="fmao-day">' + opts + "</select></label>" +
-      '<button type="button" class="edok edwide" data-fmauto="' + esc(it.id) + '" data-label="' + esc(label) + '"' + (state.taking[it.id] || !on.length || draftBlocked(it) ? " disabled" : "") + ">" + (state.taking[it.id] ? "Scheduling…" : on.length && want === "now" ? "Post now" : label) + "</button>" +
+      '<button type="button" class="edok edwide" data-fmauto="' + esc(it.id) + '" data-label="' + esc(label) + '"' + (state.taking[it.id] || !on.length || draftBlocked(it) || shortBlocked(it,on) ? " disabled" : "") + ">" + (state.taking[it.id] ? "Scheduling…" : on.length && want === "now" ? "Post now" : label) + "</button>" +
       '<details class="fmautoopt"' + (pk.cover ? " open" : "") + '><summary>More options</summary>' +
       '<label class="fmfld">Cover frame <small class="dmeta">seconds into the video (optional)</small><input type="number" class="fmao-cover" min="0" max="600" step="0.1" inputmode="decimal"' + (pk.cover ? ' value="' + esc(pk.cover) + '"' : "") + "></label>" +
         '<p class="dmeta">Automatic comments are disabled.</p>' +

@@ -30,7 +30,7 @@
    does finishDue move its Drive files to 3 Used and drop its pieces. "Saved to your phone? Yes" (confirming) is a
    marker with its 2-minute undo; the card stays. A page with no handle to check keeps the old rule (Yes + 2 minutes). */
 import { createHash, randomUUID } from "node:crypto";
-import { videoFrame, wideVideo, shortVideo } from "./video-frame.mjs";
+import { videoFrame, shortVideo } from "./video-frame.mjs";
 import { mutate } from "./staff.mjs";
 import * as Drafts from "./library-captions.mjs";
 import { EditsError, GROUPS, groupLabel, recipeLine, signal } from "./edits.mjs";
@@ -311,7 +311,7 @@ export async function chunkOwn(store, name, i, bytes, given, now, by) {
 export const shortKey=(name,file,i)=>partKey(name,"yt-"+file.upload+"-"+i);
 export function hasShort(r){
   const f=r?.youtubeFile;
-  return !!(r?.own && wideVideo(r.frame) && f && f.original===r.sha256 && f.sha256!==r.sha256 &&
+  return !!(r?.own && r.frame && !shortVideo(r.frame) && f && f.original===r.sha256 && f.sha256!==r.sha256 &&
     SHA_RE.test(f.sha256) && shortVideo(f.frame) && Number.isSafeInteger(f.size) &&
     f.size>0 && f.size<=MAX_BYTES && f.chunks===chunksFor(f.size) && f.upload);
 }
@@ -319,12 +319,44 @@ export async function uploadFrame(store,r){
   if(!r?.own || r.frame || !r.size)return r?.frame;
   return videoFrame(r.size,CHUNK_BYTES,i=>store.get(partKey(r.name,i),{type:"arrayBuffer",consistency:"strong"}));
 }
+// Inspect only affected creator uploads. Check piece names without downloading media.
+export async function uploadComplete(store,rec){
+  if(!rec?.own)return true;
+  if(!Number.isSafeInteger(rec.size)||rec.size<1||rec.size>MAX_BYTES||
+      rec.chunks!==chunksFor(rec.size)||!SHA_RE.test(rec.sha256))return false;
+  const prefix="postpart/"+rec.name+"/";
+  const {blobs}=await store.list({prefix});
+  const have=new Set(blobs.map(x=>x.key));
+  for(let i=0;i<rec.chunks;i++)if(!have.has(prefix+i))return false;
+  if(rec.youtubeFile){
+    if(!hasShort(rec))return false;
+    for(let i=0;i<rec.youtubeFile.chunks;i++)if(!have.has(shortKey(rec.name,rec.youtubeFile,i)))return false;
+  }
+  return true;
+}
+// An original is eligible only when its verified display frame, duration and
+// audio meet the same requirements as an attached file. Never infer from names.
+export function shortStatus(rec){
+  if(!rec?.own)return "";
+  if(rec.youtubeFile)return hasShort(rec)?"attached":"check";
+  if(!rec.frame)return "check";
+  return shortVideo(rec.frame)?"original":"needed";
+}
+export async function requireShort(store,rec){
+  if(!rec?.own)return null;
+  const frame=await uploadFrame(store,rec);
+  const status=shortStatus({...rec,frame});
+  if(status==="needed")fail("Add a 9:16 YouTube Short in Ready before scheduling.",409,"short");
+  if(status==="check" || !await uploadComplete(store,rec))
+    fail("Cannot verify a complete 9:16 YouTube Short. Check the files in Ready.",409,"short");
+  return status==="attached"?rec.youtubeFile.sha256:null;
+}
 function checkUploader(r,me){
   if(!r?.own || !me?.name || (r.uploaderId ? r.uploaderId!==me.id || r.by!==me.name : !me.owner || r.by!==me.name))
     fail("Use the login that uploaded this video.",403,"forbidden");
   if(r.state!=="ready" || r.taken)fail("This video is no longer in Ready.",409,"changed");
 }
-const shortChanged=()=>fail("The YouTube version changed. Reopen this post in Calendar.",409,"changed");
+const shortChanged=()=>fail("The YouTube version changed. Check this video in Ready.",409,"changed");
 export async function beginShort(store,b,me){
   const r=await ownRec(store,b?.name);
   checkUploader(r,me);
@@ -332,7 +364,8 @@ export async function beginShort(store,b,me){
   if(!Number.isSafeInteger(size)||size<1||size>MAX_BYTES||typeof sha256!=="string"||
      !SHA_RE.test(sha256)||sha256===r.sha256)fail("Choose a separate 9:16 video up to 200 MB.");
   const frame=await uploadFrame(store,r);
-  if(!wideVideo(frame))fail("Only a 16:9 original can have a separate YouTube Short.");
+  if(!frame)fail("Cannot verify the original. Check the video in Ready.",409,"short");
+  if(shortVideo(frame))fail("The original is already a 9:16 Short.",409,"short");
   const previous=await mutate(store,recKey(r.name),null,cur=>{
     checkUploader(cur,me);
     if(cur.sha256!==r.sha256)shortChanged();
@@ -377,7 +410,7 @@ export async function commitShort(store,b,me,now){
   checkUploader(r,me);
   if(hasShort(r)&&r.youtubeFile.sha256===b.sha256)return {ok:true,already:true};
   const f=r.shortUpload;
-  if(!f||f.sha256!==b.sha256||f.original!==r.sha256||!wideVideo(r.frame))shortChanged();
+  if(!f||f.sha256!==b.sha256||f.original!==r.sha256||!r.frame||shortVideo(r.frame))shortChanged();
   if(have(f).length!==f.chunks)fail("Finish uploading the YouTube version.",409,"missing");
   const parts=await Promise.all(Array.from({length:f.chunks},(_,i)=>store.get(shortKey(r.name,f,i),{type:"arrayBuffer",consistency:"strong"})));
   const digest=createHash("sha256");
@@ -677,11 +710,19 @@ async function seenFor(store, recs, now) {
 export async function listPosts(store, now, titles = {}, schedulerId = null, ownerName = null) {
   const [raw, presets, pages, gdoc, names] = await Promise.all([records(store), B.readPresets(store), B.readPages(store), store.get(B.GROUPS_KEY, { type: "json" }).catch(() => null), B.readHandleNames(store)]);
   const all = await Promise.all(raw.map((r) => (r.state === "uploading" ? r : resolveLegacy(store, r))));
-  const items = all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map((r) => {
+  const items = await Promise.all(all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map(async (r) => {
+    // Older uploads predate saved dimensions. This read never changes a draft.
+    if(r.own && !r.frame)r={...r,frame:await uploadFrame(store,r).catch(()=>null)};
     const item = withPreset(r, presets, titles);
-    if (r.own && item.draft && ((schedulerId && r.uploaderId===schedulerId) || (ownerName && r.by===ownerName && !r.uploaderId))) item.canResumeBooking = true;
+    if(r.own){
+      const uploader=(schedulerId && r.uploaderId===schedulerId) || (ownerName && r.by===ownerName && !r.uploaderId);
+      item.shortStatus=await uploadComplete(store,r).catch(()=>false)?shortStatus(r):"check";
+      if(item.shortStatus==="check")item.hasShort=false;
+      if(uploader && item.shortStatus==="needed")item.canAddShort=true;
+      if(uploader && item.draft)item.canResumeBooking=true;
+    }
     return item;
-  });
+  }));
   const heldRecs = all.filter((r) => isHeld(r) && !isChecked(r)).sort((a, b) => (b.taken.at || 0) - (a.taken.at || 0));
   const seen = await seenFor(store, heldRecs, now);
   const taken = heldRecs.map((r) => takenView(r, presets, titles, pages.find((p) => p.id === r.taken.page) || null, seen, now));
@@ -724,7 +765,7 @@ export async function take(store, body, now, titles = {}, opts = {}) {
   if (!page) fail("Pick the accounts it's for.", 400, "page");
   if (page.retired) fail("Those accounts were removed from HQ: pick others.", 409, "retired");
   const paired=B.livePlatforms(page).includes("youtube");
-  const frame=paired && first?.state==="ready"?await uploadFrame(store,first):null;
+  const shortHash=paired && first?.state==="ready"?await requireShort(store,first):null;
   const only = opts && Array.isArray(opts.platforms) ? opts.platforms : null;
   const legacy = first && !hasPreset(first) ? await presetOfDecision(store, d) : null;
   const at = now;
@@ -738,9 +779,10 @@ export async function take(store, body, now, titles = {}, opts = {}) {
     }
     if (!cur || cur.state !== "ready") fail("That edit isn't in Ready to post any more.", 409, "gone");
     if (opts.expected && JSON.stringify(cur)!==JSON.stringify(opts.expected)) fail("The Library file changed. Preview the calendar again.",409,"stale");
-    if(paired && cur.own && (cur.frame||frame)?.width>(cur.frame||frame)?.height &&
-        (!hasShort(cur)||!opts.shortHash||opts.shortHash!==cur.youtubeFile.sha256))
-      fail("Open Calendar → New post and add a 9:16 YouTube version before scheduling.",409,"short");
+    if(paired && cur.own && (first?.sha256!==cur.sha256 || first?.own!==cur.own ||
+        first?.state!=="ready" || JSON.stringify(first.frame)!==JSON.stringify(cur.frame) ||
+        JSON.stringify(first.youtubeFile)!==JSON.stringify(cur.youtubeFile) || (opts.shortHash||null)!==shortHash))
+      fail("Check the 9:16 version and use Schedule in Ready or Calendar.",409,"short");
     if (!hasPreset(cur)) cur.presetId = legacy;
     /* 7 Dec 2026 (Make rework): the edit's GROUP decides which pages may post it (no style needed) */
     const group = B.groupOf(cur, presets);

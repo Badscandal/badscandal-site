@@ -422,3 +422,21 @@ test("farm account Settings: a Phone picker of the phones the farm reports; choo
   assert.match(H.accFarmSetHtml({ ...a, phone: "00008101-GONE" }), /A phone not reporting right now/);
   assert.match(read("js/hq-edits.js"), /if \(t\.hasAttribute\("data-fmphone"\)\) \{ if \(t\.value\) fSettings\(\{ phone: t\.value \}\); return; \}/);
 });
+
+test("Ready marks a self-uploaded Short and offers attachment only when permitted",()=>{
+  const {H,st}=edits({mode:"content",me:{owner:true}});
+  st.posts=POSTS();st.farm=FARM();
+  st.posts.pages=st.posts.pages.slice(0,1);
+  const it=st.posts.items[0];
+  assert.doesNotMatch(H.readyHtml(),/data-ready-short/);
+  it.own=true;
+  for(const [status,label] of [["original","9:16 original"],["attached","9:16 attached"],["needed","9:16 needed"],["check","Check video"]]){
+    it.shortStatus=status;it.canAddShort=status==="needed";
+    const view=H.readyHtml();
+    assert.match(view,new RegExp("YouTube Short.*"+label));
+    assert.equal(view.includes('data-ready-short="edit-a"'),status==="needed");
+    assert.equal(/data-fmauto="edit-a"[^>]* disabled/.test(view),["needed","check"].includes(status));
+  }
+  it.shortStatus="needed";it.canAddShort=false;
+  assert.doesNotMatch(H.readyHtml(),/data-ready-short=/);
+});

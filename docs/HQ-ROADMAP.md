@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · YouTube Shorts in Ready
+
+Keep one status per upload through Ready and Going out. A phone original can be any supported framing. The automated YouTube path requires a verified 9:16 original or a linked 9:16 file. Check the next ordinary paired receipt without creating a test post.
+
 ## 19 Dec 2026 · Calendar availability and bulk uploads (#280)
 
 Released in #280. The Calendar suggestions and Ready batch selector were verified live. Next, observe ordinary bookings without creating a test post.

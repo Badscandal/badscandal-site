@@ -1542,6 +1542,9 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
   }
   const rec = await store.get("post/" + name + ".json", { type: "json" }).catch(() => null);
   if (!rec) fail("That edit isn't in Ready to post any more.", 409, "gone");
+  // The Library's automatic and immediate paths need the same pinned bytes as
+  // a Calendar upload. Do not accept a companion hash supplied by a client.
+  const shortPair=rec.own?await readyShortPair(store,rec,all,accs,now):null;
   const items = all.posts.slice(), made = [];
   /* 8 Dec 2026 (Luke: "the post should always go to TikTok first"): accs is in FARM_PLATFORMS order (TikTok, then
      Instagram), and every later platform's time is picked after the earlier ones' (pickAt keeps 30 min on one phone) */
@@ -1567,6 +1570,11 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
     items.push(it); made.push(it);
     after = Math.max(after, slot.at + 60000);
   }
+  if(shortPair){
+    if(made.length!==accs.length || made[0]?.platform!=="tiktok")
+      fail("No room for the full group. Check Calendar for available times.",409,"pace");
+    made[0].youtubePair=shortPair;
+  }
   if (b.now === true && made.length !== accs.length) fail("One selected account cannot post. Check the accounts before trying again.", 409, "pace");
   if (!made.length) fail("No day fits in the next 90 days: posting may be off for these accounts.", 409, "pace");
   if (b.now === true) {
@@ -1574,13 +1582,13 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
     if ((B.isHers(rec) || name.includes("__hj-photo__")) && b.photoConsent !== true)
       fail("Confirm permission for this personal video on the selected accounts.", 409, "consent");
     await guardNow(store, all, made, b.nowTargets, true, rec, now);
-    if (!calFile(rec,name) || !await calComplete(store,rec)) nowChanged();
+    if (!calFile(rec,name) || !await P.uploadComplete(store,rec)) nowChanged();
     // A take can succeed even when its reply is lost. Bind it to this request.
     // Once any booking exists its hold owns the file until explicitly cancelled.
     let taken;
     try {
       const claim = await P.take(store, { name, page, by: BY }, now, titles || {}, {
-        platforms: takeFor, expected: rec, onReserve: value => { taken = value; }
+        platforms: takeFor, expected: rec, shortHash:shortPair?.shortHash, onReserve: value => { taken = value; }
       });
       const out = await saveNow(store, all, made, b.nowTargets, now, str(b.by, 40), true,
         { ...rec, taken: claim.taken });
@@ -1589,7 +1597,7 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
       if (!taken) throw err;
       try {
         const latest = await calendarInput(store, {edit:name,op:"move"}, now, undefined, {ready:rec,taken});
-        if (!await calComplete(store, rec) || latest.protectedEdits.has(name) ||
+        if (!await P.uploadComplete(store, rec) || latest.protectedEdits.has(name) ||
             latest.all.posts.some(p => p.edit === name && p.status !== "cancelled") ||
             made.some(p => farmItem(latest.all.state, p.id) || latest.all.commands.some(c => c.item === p.id)))
           nowUncertain();
@@ -1599,7 +1607,7 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
     }
   }
   if (!(rec.state === "taken" || rec.state === "confirming") || !rec.taken || rec.taken.page !== page) {
-    await P.take(store, { name, page, by: BY }, now, titles || {}, { ...(takeFor?{platforms:takeFor}:{}), ...(rec.libraryCaption?{expected:rec}:{}) });
+    await P.take(store, { name, page, by: BY }, now, titles || {}, { ...(takeFor?{platforms:takeFor}:{}), ...(rec.libraryCaption||rec.own?{expected:rec}:{}),shortHash:shortPair?.shortHash });
   }
   await mutate(store, POSTS, { items: [] }, (doc) => ({ replace: { items: list(doc).concat(made) } }));
   return { ok: true, edit: name, items: made };
@@ -1676,6 +1684,25 @@ async function calendarPair(b,rec,all,pages,accounts,fresh,now){
     }
   }
   return {page,handle,channelId,source};
+}
+async function readyShortPair(store,rec,all,accounts,now,pages=null,pair=null){
+  pages=pages||await B.readPagesStrict(store);
+  const page=pages.find(pg=>pg.id===accounts[0]?.page);
+  if(!page || !B.livePlatforms(page).includes("youtube"))return null;
+  const shortHash=await P.requireShort(store,rec);
+  // Pin native originals to the same API channel too. Older pages without
+  // a Mac route can never receive a separate file.
+  if(!pair && !page.studioRoute && !shortHash)return null;
+  if(rec.libraryCaption?.text && (/[<>]/.test(rec.libraryCaption.text) ||
+      /(?:^|\s)#(?:ad|sponsored|paidpartnership|aigenerated)(?:\s|$)/i.test(rec.libraryCaption.text)))
+    fail("This caption needs a disclosure or formatting check before automatic publishing.",409,"caption");
+  if(!pair){
+    const route=page.studioRoute;
+    const target={page:page.id,source:accounts[0].id,handle:page.youtube,channelId:route?.channelId};
+    const fresh=key=>store.get(key,{type:"json",consistency:"strong"});
+    pair=await calendarPair({pair:target},rec,all,pages,accounts,fresh,now);
+  }
+  return shortHash?{...pair,shortHash}:pair;
 }
 function calendarDate(d,today){
   return typeof d==="string"&&DAY_RE.test(d)&&d>=today&&Number.isFinite(Date.parse(d))&&addDays(d,0)===d;
@@ -1786,18 +1813,11 @@ async function calendarInput(store,b,now,doc,hold,scheduler){
       if(b.time!==undefined && (typeof b.time!=="string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)))
         fail("Choose a valid posting time.",400,"time");
       if(B.isHers(rec) && b.photoConsent!==true)fail("Confirm permission to share this personal footage.",409,"consent");
-      if(/[<>]/.test(rec.libraryCaption.text) || /(?:^|\s)#(?:ad|sponsored|paidpartnership|aigenerated)(?:\s|$)/i.test(rec.libraryCaption.text))
-        fail("This caption needs a disclosure or formatting check before automatic publishing.",409,"caption");
       if(b.time)options.time=b.time;
     }
-    const owner=pages.find(p=>p.id===accounts[0]?.page);
-    if(rec?.own && owner && B.livePlatforms(owner).includes("youtube")){
-      const frame=await P.uploadFrame(store,rec);
-      if(frame?.width>frame?.height){
-        if(!options.pair||!P.hasShort(rec))
-          fail("Open Calendar → New post and add a 9:16 YouTube version before scheduling.",409,"short");
-        options.pair.shortHash=rec.youtubeFile.sha256;
-      }
+    if(rec?.own){
+      const shortPair=await readyShortPair(store,rec,all,accounts,now,pages,options.pair);
+      if(shortPair)options.pair=shortPair;
     }
     if(rec?.state!=="ready"||!calFile(rec,edit)||rec.taken)fail("This video is no longer available in the Library.",409,"gone");
     const group=B.groupOf(rec,presets);
@@ -1810,19 +1830,6 @@ async function calendarInput(store,b,now,doc,hold,scheduler){
   return {all,pages,presets,protectedEdits,records,adding,accounts,options,scheduler};
 }
 
-// Inspect only affected creator uploads. Check piece names without downloading media.
-async function calComplete(store,rec){
-  if(!rec?.own)return true;
-  const prefix="postpart/"+rec.name+"/";
-  const {blobs}=await store.list({prefix});
-  const have=new Set(blobs.map(x=>x.key));
-  for(let i=0;i<rec.chunks;i++)if(!have.has(prefix+i))return false;
-  if(rec.youtubeFile){
-    if(!P.hasShort(rec))return false;
-    for(let i=0;i<rec.youtubeFile.chunks;i++)if(!have.has(P.shortKey(rec.name,rec.youtubeFile,i)))return false;
-  }
-  return true;
-}
 async function calReview(store,ctx,plan){
   if(!plan.ok)return plan;
   // Compare destinations separately from date, caption and other revision changes.
@@ -1835,7 +1842,7 @@ async function calReview(store,ctx,plan){
     plan.youtube.map(y=>[y.edit,y.handle]).sort()
   ]);
   const edits=[...new Set(plan.changes.map(c=>c.edit))];
-  const complete=await Promise.all(edits.map(e=>calComplete(store,ctx.records.get(e))));
+  const complete=await Promise.all(edits.map(e=>P.uploadComplete(store,ctx.records.get(e))));
   return complete.every(Boolean)?plan:refuse(calBlank(),"locked","An uploaded video is incomplete. Check the Library before moving it.");
 }
 
@@ -2006,7 +2013,7 @@ function calendarBuild(ctx,b,now,posts){
   }
   if(options.pair&&!plan.youtube.some(x=>x.edit===edit&&x.handle===options.pair.handle))
     return reject("pair","The YouTube destination changed. Check this pair before scheduling.");
-  if(options.pair?.shortHash)plan.warnings.push("Phone accounts use the 16:9 original. YouTube uses the 9:16 version after TikTok confirms.");
+  if(options.pair?.shortHash)plan.warnings.push("Phone accounts use the original. YouTube uses the attached 9:16 Short after TikTok confirms.");
   if(changed.some(p=>!p.caption))plan.warnings.push("A caption is still needed before the phone can post.");
   plan.summary=multi?"Move "+dates.size+" videos and keep their linked accounts together?":old?"Move both videos and keep their linked accounts together?":(adding?"Schedule ":"Move ")+title(edit)+" on "+day+"?";
   plan.ok=true;
@@ -2152,7 +2159,7 @@ export async function calendar(store,body,now,apply=false,titles={},scheduler=nu
     // incomplete, hold for review instead of advertising it as available.
     try{
       const latest=await calendarInput(store,{edit:b.edit,day:b.day,op:"move"},now,undefined,hold);
-      if(!await calComplete(store,hold.ready)||latest.protectedEdits.has(b.edit)||latest.all.posts.some(p=>p.edit===b.edit&&p.status!=="cancelled"))
+      if(!await P.uploadComplete(store,hold.ready)||latest.protectedEdits.has(b.edit)||latest.all.posts.some(p=>p.edit===b.edit&&p.status!=="cancelled"))
         return {...refuse(calBlank(),"held","Check this Library booking and its handoffs before retrying."),stale:true};
       await P.putBack(store,{name:b.edit},now,{expectedTake:taken});
     }catch{

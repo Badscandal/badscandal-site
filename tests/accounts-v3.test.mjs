@@ -1,3 +1,4 @@
+import {movie} from "./clip-fixture.mjs";
 /* HQ › Accounts v3 on the server (8 Dec 2026). Luke: "literally make it like Pamba", then, the same day: "in the going
    out section we don't need to mark anything as posted. Laura, once she handles YouTube and sees all the lights are
    green, marks it as complete"; "keep the video in HQ until Laura confirms"; "post history is kept". What it pins:
@@ -147,7 +148,8 @@ async function upload(store, bytes, body = {}, { stopAfter = Infinity } = {}) {
 }
 test("Upload a video: it lands in Ready with its kind, name and song; it plays from its own bytes; it is scheduled like any other", async () => {
   const store = await farmStore({ ready: [] });
-  const bytes = bytesOf(P.CHUNK_BYTES + 1234, 3);
+  // 19 Dec: preserve the two-piece range test with a verifiable vertical original.
+  const bytes = movie(1080,1920,false,25,true,P.CHUNK_BYTES + 1234 - movie(1080,1920,false,25,true,0).length);
   const poster = "data:image/jpeg;base64," + Buffer.from(bytesOf(300, 9)).toString("base64");
   const up = await upload(store, bytes, { title: "  A made-up   upload <b> ", song: "touchme", type: "video/quicktime", poster });
   assert.deepEqual([up.s, up.j.state, up.j.group], [200, "ready", "movie"]);
