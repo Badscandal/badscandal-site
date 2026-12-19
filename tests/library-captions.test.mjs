@@ -5,7 +5,9 @@ import * as P from "../netlify/lib/posts.mjs";
 import * as F from "../netlify/lib/farm.mjs";
 import * as C from "../netlify/lib/library-captions.mjs";
 
-const clip=Buffer.from("synthetic finished video");
+// 19 Dec: paired bookings now require verifiable portrait video metadata.
+import {movie} from "./clip-fixture.mjs";
+const clip=movie(1080,1920);
 const draft="That last look said it all. #movieedit";
 const second="The doors close on a different ending. #movieedit";
 const cap = (req,caption=draft)=>({...req,caption,frames:8});
@@ -433,7 +435,7 @@ test("Calendar permission allows one paired booking of the signed-in uploader's 
   assert.ok(rows[1].at>rows[0].at && !rows[1].youtubePair);
   assert.equal(rows[0].at,Date.parse(c.day+"T19:35:00Z"));
   assert.deepEqual(rows[0].youtubePair,pair);
-  const next=Buffer.from("one more original finished video");
+  const next=movie(720,1280);
   const fresh=await ok(send("posts/upload/begin",{...input,size:next.length,sha256:sha(next)},a));
   await ok(send("posts/upload/chunk?name="+fresh.name+"&i=0",next,a));
   await ok(send("posts/upload/commit",{name:fresh.name,claude:true},a));

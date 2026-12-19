@@ -323,6 +323,16 @@ export async function goingOut(store, now, taken, pages) {
     if (!rec) continue;
     const v = lightsFor(rec, pages.find((p) => p.id === rec.taken.page) || null, seen, farmPosts, upRows, issues, now, rels, names);
     t.lights = v.lights; t.issues = v.issues; t.green = v.green;
+    // Keep the file indicator visible after scheduling. Never label an
+    // unlinked companion as attached to the outgoing TikTok.
+    if(rec.own && t.platforms?.some(x=>x.platform==="youtube")){
+      const tt=farmPosts.filter(p=>p.edit===rec.name && p.platform==="tiktok" && p.status!=="cancelled");
+      const status=P.shortStatus(rec);
+      const linked=tt.length===1 && tt[0].page===rec.taken.page &&
+        (status==="attached"?tt[0].youtubePair?.shortHash===rec.youtubeFile.sha256:
+          status==="original"&&!tt[0].youtubePair?.shortHash);
+      t.shortStatus=linked && await P.uploadComplete(store,rec).catch(()=>false)?status:"check";
+    }
   }
 }
 /* post_complete {edit, page?, note?} (Laura; Nova may): every light green and nothing open for it -> "checked by Laura";
@@ -494,7 +504,11 @@ export async function youtubeWaiting(store, now, strict = false) {
     for (const rec of holding.filter((r) => waitsFor(r, page, seen, "youtube"))) {
       const route = Mac.routeFor(rec, page, undefined, farmPosts);
       if(managed && (!route || !page.studioRoute))continue;
-      const mac = Mac.eventFor(rec, page, farmPosts, route, now);
+      // Recheck older uploads that have no cached frame. Never send an
+      // unverified original to the Mac as a substitute for a missing Short.
+      const source=route && rec.own && !rec.frame
+        ? {...rec,frame:await P.uploadFrame(store,rec).catch(()=>null)} : rec;
+      const mac = Mac.eventFor(source, page, farmPosts, route, now);
       const turn = route ? { ready: !!mac, after: mac?.at } : youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now).lights);
       list.push({ rec, page, paused, turn, mac });
     }

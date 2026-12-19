@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · YouTube Shorts in Ready
+
+Ready shows 9:16 original, 9:16 attached, 9:16 needed or Check video on personal uploads. Calendar and Ready share the same checks for a paired YouTube booking. The Mac validates the display aspect ratio of the actual file before the API transfer, including for generated edits. There is no automatic recrop, fallback to a wide original or change to existing bookings.
+
 ## 19 Dec 2026 · Calendar availability and bulk uploads (#280)
 
 Production and preview matched twelve release assets with cache `569f062230c1`. All fourteen signed-out checks returned 401. All 2,057 tests passed on Node 22 and 24. Synthetic desktop and mobile tests covered both workflows. The live checks stopped before file selection.

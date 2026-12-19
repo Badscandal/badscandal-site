@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · YouTube Shorts in Ready
+
+In Content → Library → Ready, check the YouTube Short indicator for each personal upload. A verified 9:16 original needs no extra file. Otherwise the uploader can attach one 9:16 version from the card. MP4 or MOV, up to 200 MB, with audio and at most three minutes. Saving a Short never books or publishes a post. Going out shows the linked file status after scheduling.
+
+Ready and Calendar check the paired destination and file at scheduling. Keep the original on both phones. Wait for the matching TikTok confirmation and use only the verified original or the attached Short on the Mac. A file check or uncertain transfer requires inspection before taking further action. Do not retry an uncertain upload.
+
 ## 19 Dec 2026 · Calendar availability and bulk uploads (#280)
 
 Live in #280. Verified all three Calendar groups in Chrome and checked the Ready file picker. The nine existing phone slots retained their times and destinations. No live upload or booking was made during verification.
@@ -505,6 +511,8 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
+
+- `codex/hq-ready-shorts` pairs personal uploads with verified 9:16 Shorts. Check the site and idle Mac listener on release.
 
 
 
