@@ -1,6 +1,8 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · Calendar account groups
+## 19 Dec 2026 · Calendar account groups (#278)
+
+Production matched twelve release assets with cache `d5b092072046`. All thirteen signed-out checks returned 401. All 2,040 tests passed on Node 22 and 24 at the release commit. The course booking exercise passed in both languages.
 
 The selected Instagram account stays tied to the same group through caption review. Calendar checks both phone accounts and the YouTube connection again before reserving either phone slot. TikTok goes first and YouTube waits for TikTok confirmation. Wide originals still need a separate 9:16 Short.
 
