@@ -1,6 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 19 Dec 2026 · Calendar account groups
+## 19 Dec 2026 · Calendar account groups (#278)
+
+Live in #278. All three groups showed the correct handles in New post with no Instagram checkbox. The previously scheduled phone destinations and times stayed in place. No booking was made during verification.
 
 Farm → Calendar → New post groups TikTok, Instagram and YouTube for Anime Edits and Movie edits as it already does for Herself Journal. The picker shows all three handles. If any destination needs attention, fix the account and reopen the saved draft. Existing bookings keep their original destinations.
 
@@ -489,8 +491,6 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
-
-- `codex/hq-calendar-groups` groups Movie and Anime uploads. Verify the three live destinations for each group on release.
 
 
 
