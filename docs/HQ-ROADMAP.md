@@ -1,5 +1,11 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · Calendar video versions (#276)
+
+Released in #276. Desktop and phone checks covered choosing both files, rejecting an incorrect ratio, replacing the original and returning to a saved draft. The first actual public result still needs a normal approved booking.
+
+One booking can carry a 16:9 original for the phone and a required 9:16 companion for YouTube. Keep both files together through moves, review and cleanup. Check the first real two-file delivery against the original phone receipt and the YouTube ID.
+
 ## 19 Dec 2026 · Future Anime bookings (#273)
 
 Live in #273. The owner confirmed the verified channel. Accounts shows a connection awaiting its first public Short. The Mac reported all three API connections ready. New post offered only the new Anime destination. The historical issue stayed with its previous channel for review. No upload, reservation or retry was made.

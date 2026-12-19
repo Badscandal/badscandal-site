@@ -6,6 +6,12 @@ Not live yet (branch `survivors-language`). Every song page opens in Portuguese 
 
 The same rule now covers the rest of the site (home, plug-in store, plug-in update page): Brazil opens in Portuguese, Spanish-speaking Latin America in Spanish, a tapped EN / ES / PT still wins. Future releases get it from the song template.
 
+## 19 Dec 2026 · Calendar video versions (#276)
+
+Production matched ten release assets with cache `8ab6294c191b`. All thirteen signed-out checks returned 401. All 2,038 tests passed on Node 22 and 24 at the merged commit. The isolated publisher suite passed 201 tests including a simulated lost receipt.
+
+The browser checks display dimensions, including phone rotation. HQ independently reads the movie headers, verifies the separate file and checks the pair at both preview and reservation. A confirmed TikTok is required before the Mac can retrieve the Short. Normal square and vertical originals keep their existing upload path.
+
 ## 19 Dec 2026 · Female power (Brazil) removed
 
 Female power (Brazil) is gone from HQ. Make no longer offers it or its photo picker. Uploads, niches in Accounts, Review chips and caption ideas no longer list it, and the server refuses a new job, upload or niche of that kind. An edit made before the change still reads its old name. Her photos & videos keep the shared preview plumbing.
