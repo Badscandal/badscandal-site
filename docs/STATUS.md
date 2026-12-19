@@ -1,8 +1,8 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · Future Anime bookings
+## 19 Dec 2026 · Future Anime bookings (#273)
 
-The proposed handover keeps the original channel and review status for old unclaimed deliveries. It refuses an active transfer, existing receipt, stale verification, current booking or changed TikTok identity. Neither the proposal nor the handover uploads a video.
+Live in #273. The owner confirmed the verified channel. Accounts shows a connection awaiting its first public Short. The Mac reported all three API connections ready. New post offered only the new Anime destination. The historical issue stayed with its previous channel for review. No upload, reservation or retry was made. Production matched the release with cache `92b6831bbd2d`. All twelve signed-out checks returned 401. Both Node versions passed 2,034 tests on the merged commit.
 
 ## 19 Dec 2026 · Verify phone readiness (#271)
 
