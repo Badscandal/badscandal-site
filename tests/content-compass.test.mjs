@@ -131,7 +131,9 @@ test("the numbers are true: nothing while unknown, never a 0, the same counts as
   assert.match(nav, /<b data-ccn="review" aria-label="2 to review">2<\/b>/, "a decided card isn't waiting any more");
   assert.match(nav, /<b data-ccn="make" aria-label="2 in progress">2<\/b>/, "only the jobs still open");
   assert.match(nav, /<b data-ccn="post" aria-label="3 ready">3<\/b>/);
-  assert.match(nav, /<b class="cc-late" data-ccn="sched" aria-label="1 going out, 1 overdue">1<\/b>/, "only a video with an app still to go; overdue is a ring on it");
+  // 19 Dec 2026: keep the current count without the retired verification badge.
+  assert.match(nav, /<b data-ccn="sched" aria-label="1 going out">1<\/b>/);
+  assert.doesNotMatch(nav,/cc-late|overdue/);
   assert.match(nav, /<b data-ccn="done" aria-label="2 posted in 30 days">2<\/b>/, "what has left Going out");
   assert.match(nav, /<b data-ccn="insights" aria-label="80% approved">80%<\/b>/);
   assert.doesNotMatch(nav, /data-ccn="editor"/);

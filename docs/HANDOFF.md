@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · A simpler Library
+
+Content → Library → Going out opens on the active videos. Calendar shows publication results and failures. The Home alert for missing confirmation opens Calendar. Check the original account before retrying an uncertain upload.
+
 ## 19 Dec 2026 · Pending YouTube status (#284)
 
 Live in #284. Verified the publisher wording on scheduled uploads in Chrome. No worker changes, transfer attempts or new bookings.
@@ -519,6 +523,8 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
+
+- `codex/hq-library-cleanup` removes the duplicate verification section. Check the live Library and Calendar after release.
 
 
 
