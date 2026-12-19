@@ -1,5 +1,6 @@
 /* One entry per opted-in page. The take time prevents accidental backfills.
    A release keeps its assigned owner even if the configuration changes. */
+import {hasShort} from "./posts.mjs";
 import * as B from "./banks.mjs";
 import * as R from "./yt-release.mjs";
 export function routeFor(rec, page, routes = process.env.MAC_SHORTS_ROUTES, posts = []) {
@@ -44,6 +45,11 @@ export function eventFor(rec, page, posts, route, now) {
   if (!p.id || !["posted","verified"].includes(p.status) || !["pending","reported","verified",undefined,""].includes(p.verified) ||
       !(at >= Number(p.createdAt) && at <= now) || !String(p.caption || "").trim() ||
       !/^[a-f0-9]{64}$/.test(rec.sha256) || !Number.isSafeInteger(rec.size) || rec.size < 1 || !Number.isSafeInteger(rec.chunks) || rec.chunks < 1) return null;
+  if(rec.youtubeFile || pair?.shortHash || (rec.own && rec.frame?.width>rec.frame?.height)){
+    if(!hasShort(rec)||!pair||pair.shortHash!==rec.youtubeFile.sha256)return null;
+    const {sha256,size,chunks}=rec.youtubeFile;
+    return {...route,post:p.id,at,sha256,caption:p.caption,size,chunks,source:{sha256:rec.sha256,size:rec.size}};
+  }
   return { ...route, post: p.id, at, sha256: rec.sha256, caption: p.caption, size: rec.size, chunks: rec.chunks };
 }
 export function eligible(x, now, rows, releases) {

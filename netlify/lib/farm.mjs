@@ -762,6 +762,28 @@ export async function shot(store, id) {
 
 /* GET farm/file/<edit>/part/<i> (worker key): a post item's video, only while an unfinished item names that edit */
 export async function filePart(store, edit, i) {
+  // A phone always requests the plain edit. The private Short is readable
+  // only during a live Mac claim pinned to the same confirmed phone receipt.
+  const key=/^short-(up[a-z0-9]+)$/.exec(edit);
+  if(key){
+    const name=key[1],n=Number(i);
+    const matches=(await readShorts(store,true)).filter(x=>x.edit===name && x.mac?.source &&
+      x.claim && x.claimedAt && !x.doneAt && !x.blocked && !x.videoId);
+    if(matches.length!==1)return null;
+    const [{mac,page}]=matches;
+    const fresh=k=>store.get(k,{type:"json",consistency:"strong"});
+    const [rec,doc]=await Promise.all([fresh("post/"+name+".json"),fresh(POSTS)]);
+    if(!P.hasShort(rec)||!["taken","confirming"].includes(rec.state)||rec.taken?.page!==page||
+       rec.sha256!==mac.source.sha256||rec.size!==mac.source.size)return null;
+    const f=rec.youtubeFile, rows=list(doc).filter(x=>x.edit===name&&x.platform==="tiktok"&&x.status!=="cancelled");
+    const [p]=rows;
+    if(rows.length!==1||p.id!==mac.post||p.page!==page||p.account!==mac.account||p.postedAt!==mac.at||
+       !["posted","verified"].includes(p.status)||!["reported","verified"].includes(p.verified)||
+       p.youtubePair?.shortHash!==f.sha256||p.youtubePair.channelId!==mac.channelId||
+       f.sha256!==mac.sha256||f.size!==mac.size||f.chunks!==mac.chunks||!Number.isInteger(n)||n<0||n>=f.chunks)return null;
+    const bytes=await store.get(P.shortKey(name,f,n),{type:"arrayBuffer",consistency:"strong"});
+    return bytes?new Uint8Array(bytes):null;
+  }
   /* Pamba round 2: a story's own file (name story-<file id>), only while its story waits */
   const sm = /^story-(f[a-z0-9]{8,20})$/.exec(String(edit || ""));
   if (sm) {
@@ -1681,6 +1703,15 @@ async function calendarInput(store,b,now,doc,hold,scheduler){
         fail("This caption needs a disclosure or formatting check before automatic publishing.",409,"caption");
       if(b.time)options.time=b.time;
     }
+    const owner=pages.find(p=>p.id===accounts[0]?.page);
+    if(rec?.own && owner && B.livePlatforms(owner).includes("youtube")){
+      const frame=await P.uploadFrame(store,rec);
+      if(frame?.width>frame?.height){
+        if(!options.pair||!P.hasShort(rec))
+          fail("Open Calendar → New post and add a 9:16 YouTube version before scheduling.",409,"short");
+        options.pair.shortHash=rec.youtubeFile.sha256;
+      }
+    }
     if(rec?.state!=="ready"||!calFile(rec,edit)||rec.taken)fail("This video is no longer available in the Library.",409,"gone");
     const group=B.groupOf(rec,presets);
     for(const a of accounts){
@@ -1699,6 +1730,10 @@ async function calComplete(store,rec){
   const {blobs}=await store.list({prefix});
   const have=new Set(blobs.map(x=>x.key));
   for(let i=0;i<rec.chunks;i++)if(!have.has(prefix+i))return false;
+  if(rec.youtubeFile){
+    if(!P.hasShort(rec))return false;
+    for(let i=0;i<rec.youtubeFile.chunks;i++)if(!have.has(P.shortKey(rec.name,rec.youtubeFile,i)))return false;
+  }
   return true;
 }
 async function calReview(store,ctx,plan){
@@ -1882,6 +1917,7 @@ function calendarBuild(ctx,b,now,posts){
   }
   if(options.pair&&!plan.youtube.some(x=>x.edit===edit&&x.handle===options.pair.handle))
     return reject("pair","The YouTube destination changed. Check this pair before scheduling.");
+  if(options.pair?.shortHash)plan.warnings.push("Phone accounts use the 16:9 original. YouTube uses the 9:16 version after TikTok confirms.");
   if(changed.some(p=>!p.caption))plan.warnings.push("A caption is still needed before the phone can post.");
   plan.summary=multi?"Move "+dates.size+" videos and keep their linked accounts together?":old?"Move both videos and keep their linked accounts together?":(adding?"Schedule ":"Move ")+title(edit)+" on "+day+"?";
   plan.ok=true;
@@ -1981,7 +2017,7 @@ export async function calendar(store,body,now,apply=false,titles={},scheduler=nu
   let taken;
   if(ctx.adding){
     const platforms=ctx.accounts.filter(a=>a.page===page).map(a=>a.platform);
-    const result=await P.take(store,{name:b.edit,page,by:BY},now,titles,{platforms,expected:ctx.records.get(b.edit)});
+    const result=await P.take(store,{name:b.edit,page,by:BY},now,titles,{platforms,expected:ctx.records.get(b.edit),shortHash:ctx.options.pair?.shortHash});
     taken=result.taken;
   }
   // Optimistic retries are pure. The times in the approved preview must

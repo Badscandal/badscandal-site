@@ -2927,6 +2927,7 @@
     if (file && file.size <= UP_MAX && (/^video\/(mp4|quicktime)$/.test(file.type || "") || /\.(mp4|mov|m4v)$/i.test(file.name || ""))) {
       try { ownPreviewUrl = URL.createObjectURL(file); } catch (e) {}
     }
+    if(composer)measureOriginal(composer,ownPreviewUrl);
   }
   document.addEventListener("hq:login",function(){state.cal=null;});
   function uploadHtml() {
@@ -2985,7 +2986,7 @@
     });
   }
   // Only an unfinished chunk can be interrupted. A retry asks the server which chunks it kept.
-  function sendPiece(name, k, h, piece) {
+  function sendPiece(name, k, h, piece, shortHash) {
     var ctrl = typeof AbortController === "function" ? new AbortController() : null;
     var opts = { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "x-chunk-sha256": h }, body: piece };
     var timer;
@@ -2993,7 +2994,8 @@
       opts.signal = ctrl.signal;
       timer = setTimeout(function () { ctrl.abort(); }, 120000);
     }
-    return fetch(api("posts/upload/chunk?name=" + encodeURIComponent(name) + "&i=" + k), opts)
+    var route=shortHash?"posts/upload/short/chunk?sha256="+shortHash+"&":"posts/upload/chunk?";
+    return fetch(api(route+"name="+encodeURIComponent(name)+"&i="+k), opts)
       .then(function (r) {
         if (!r.ok) return r.json().then(function (j) {
           throw new Error((j && j.error) || "A piece didn't arrive.");
@@ -3061,6 +3063,7 @@
             u.last = true;
             say("Checking it…", 100);
             var confirmation = { name: name };
+            if(composer)confirmation.calendar=true;
             if (draftRequested) confirmation.claude=true;
             if (res.j.revision) confirmation.revision = res.j.revision || 0;
             return post("posts/upload/commit", confirmation).then(null, function () { return null; }).then(function (r2) {
@@ -3070,7 +3073,9 @@
               if (!r2 || !r2.s || r2.s >= 500) throw new Error("HQ did not confirm the last step, so it may or may not be saved. Press Try again: HQ checks first and never adds it twice.");
               if (!(r2 && r2.s === 200 && r2.j && r2.j.ok)) throw new Error((r2 && r2.j && r2.j.error) || "Couldn't finish the upload.");
               if(composer){
-                composer.id=name; state.up=null; asking.posts=null; loadPosts(); composerDraw();return true;
+                composer.id=name;state.up=null;
+                if(composer.shortFile)return saveShort(composer);
+                asking.posts=null;loadPosts();composerDraw();return true;
               }
               var kindName = (upKinds().filter(function (x) { return x.key === u.kind; })[0] || {}).label || "";
               state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; selectUploadFile(null); state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + (confirmation.claude ? ". Claude is drafting the caption." : ". Select accounts and choose Schedule.");
@@ -5457,6 +5462,110 @@
     return '<div class="pw-route"><b>TikTok</b> @'+esc(x.tt.handle)+'<span>↓ After confirmation</span><b>YouTube</b> @'+esc(x.pair.handle)+'</div>'+
       (x.ig?'<label class="pw-ig"><input type="checkbox" data-pw-input="ig"'+(includeIg?" checked":"")+off+'> Include Instagram @'+esc(x.ig.handle)+' on phone</label>':"");
   }
+  function clearShort(c){
+    if(c.shortUrl)URL.revokeObjectURL(c.shortUrl);
+    c.shortUrl="";c.shortFile=null;c.shortFrame=null;c.shortError="";c.shortProgress="";
+  }
+  function wideFrame(f){return !!f&&Math.abs(f.width*9/(16*f.height)-1)<=0.005;}
+  function verticalFrame(f){return !!f&&Math.abs(f.width*16/(9*f.height)-1)<=0.005&&f.seconds>0&&f.seconds<=180;}
+  function measureVideo(url,done){
+    var v=document.createElement("video"),timer=setTimeout(function(){finish(null);},15000);
+    function finish(frame){
+      if(!timer)return;
+      clearTimeout(timer);timer=null;v.onloadedmetadata=v.onerror=null;
+      v.removeAttribute("src");v.load();done(frame);
+    }
+    v.preload="metadata";v.muted=true;v.playsInline=true;
+    v.onloadedmetadata=function(){finish(v.videoWidth&&v.videoHeight?
+      {width:v.videoWidth,height:v.videoHeight,seconds:v.duration}:null);};
+    v.onerror=function(){finish(null);};v.src=url;
+  }
+  function measureOriginal(c,url){
+    clearShort(c);c.frame=null;c.frameError="";c.attached=false;
+    var check=c.measurement={};
+    if(!url){
+      if(state.upFile)c.frameError="Choose an MP4 or MOV up to 200 MB.";
+      return;
+    }
+    measureVideo(url,function(frame){
+      if(composer!==c||c.measurement!==check)return;
+      c.frame=frame;
+      if(!frame)c.frameError="Cannot read the video dimensions. Try a standard MP4 or MOV.";
+      composerDraw();
+    });
+  }
+  function selectShort(file){
+    var c=composer;
+    if(!c||!file||c.sending||c.attached||!wideFrame(c.frame)||state.up&&state.up.busy)return;
+    clearShort(c);c.err="";
+    if(!file.size||file.size>UP_MAX||!(/^video\/(mp4|quicktime)$/.test(file.type)||/\.(mp4|mov|m4v)$/i.test(file.name))){
+      c.shortError="Choose an MP4 or MOV up to 200 MB.";composerDraw();return;
+    }
+    c.shortFile=file;
+    var url=c.shortUrl=URL.createObjectURL(file);
+    composerDraw();
+    measureVideo(url,function(frame){
+      if(composer!==c||url!==c.shortUrl)return;
+      if(!verticalFrame(frame)){
+        clearShort(c);
+        c.shortError=!frame?"Cannot read this file. Choose another video.":frame.seconds>180?
+          "Choose a Short up to 3 minutes.":"This file is "+frame.width+" × "+frame.height+". Choose a 9:16 version.";
+      }else c.shortFrame=frame;
+      composerDraw();
+    });
+  }
+  function videoReady(c){
+    var f=c.frame;
+    return !!f && (f.width<=f.height || wideFrame(f)&&(c.attached||verticalFrame(c.shortFrame)));
+  }
+  function youtubeFileHtml(c,off){
+    if(!c.frame)return (state.upFile||c.id)?'<small role="status">'+esc(c.frameError||"Checking video dimensions…")+'</small>':"";
+    if(!wideFrame(c.frame))return c.frame.width>c.frame.height?
+      '<div role="alert" class="pw-info">YouTube Shorts need a square or vertical video. Use a 16:9 original to add a separate 9:16 version.</div>':"";
+    return '<section class="pw-short" data-pw-short-drop aria-label="YouTube version">'+
+      (c.shortUrl&&c.shortFrame?'<video playsinline controls preload="metadata" src="'+esc(c.shortUrl)+'"></video>':"")+
+      '<div><b>YouTube Short · 9:16</b><small>Phone accounts keep the 16:9 original.</small>'+
+      (c.attached?'<small role="status">✓ Vertical version saved</small>':
+       '<label class="pw-choose">'+(c.shortFile?"Replace Short":"Add 9:16 video")+'<input data-pw-short type="file" accept="video/mp4,video/quicktime,.mov,.mp4,.m4v" required'+off+'></label>'+
+       '<small role="status"'+(c.shortError?' class="pw-info"':'')+'>'+esc(c.shortError||c.shortProgress||
+          (c.shortFile?(c.shortFrame?c.shortFile.name:"Checking video…"):"Required · up to 3 min · 200 MB · with audio"))+'</small>')+
+      '</div></section>';
+  }
+  async function saveShort(c){
+    if(c.sending||!c.id||c.attached||!c.shortFile||!verticalFrame(c.shortFrame))return;
+    var file=c.shortFile;
+    function progress(text){
+      if(composer!==c||c.shortFile!==file)throw Error("Upload closed.");
+      c.shortProgress=text;composerDraw();
+    }
+    async function request(action,body){
+      var r=await post("posts/upload/short/"+action,body);
+      if(!r||r.s!==200||!r.j||!r.j.ok)throw Error(r&&r.j&&r.j.error||"Try saving the Short again.");
+      return r.j;
+    }
+    c.sending=true;c.shortError="";
+    try{
+      progress("Reading YouTube version…");
+      var buf=await readBuf(file),hash=await sha256(buf);
+      progress("Starting YouTube upload…");
+      var info=await request("begin",{name:c.id,sha256:hash,size:file.size});
+      if(!info.already){
+        for(var i=0;i<info.chunks;i++){
+          if(info.have.includes(i))continue;
+          var piece=buf.slice(i*info.chunk,(i+1)*info.chunk),h=await sha256(piece);
+          progress("Uploading Short… "+Math.round(i/info.chunks*100)+"%");
+          await sendPiece(c.id,i,h,piece,hash);
+        }
+        progress("Checking YouTube version…");
+        await request("commit",{name:c.id,sha256:hash});
+      }
+      c.attached=true;
+    }catch(e){c.shortError=e.message||"Try saving the Short again.";}
+    finally{
+      c.sending=false;c.shortProgress="";
+      if(composer===c){asking.posts=null;loadPosts();composerDraw();}
+    }
+  }
   function composerOpen(day,time,file) {
     if(!inFarm()||!canCompose()||composer)return;
     if(state.up && (state.upFile||state.up.title||state.up.busy)){
@@ -5470,11 +5579,11 @@
   }
   function composerClose(keep) {
     var c=composer, el=$("pwComposer");
-    if(!c||state.up&&state.up.busy)return;
+    if(!c||c.sending||state.up&&state.up.busy)return;
     if(el){if(el.open)el.close();el.innerHTML="";}
     if(keep)return;
     if(c.id && draftForms[c.id])delete draftForms[c.id];
-    composer=null;state.up=null;selectUploadFile(null);
+    clearShort(c);composer=null;state.up=null;selectUploadFile(null);
     if(c.back&&c.back.isConnected)c.back.focus({preventScroll:true});
   }
   function composerDraw() {
@@ -5485,15 +5594,16 @@
       el=document.createElement("dialog");el.id="pwComposer";el.setAttribute("aria-labelledby","pwTitle");document.body.appendChild(el);
       el.addEventListener("cancel",function(e){e.preventDefault();composerClose();});
     }
-    var it=c.id&&postItem(c.id), u=state.up||{}, busy=u.busy, off=busy?" disabled":"";
+    var it=c.id&&postItem(c.id), u=state.up||{}, busy=u.busy||c.sending, off=busy?" disabled":"";
     var pairs=plannerPairs(it), picked=pairs.find(function(x){return x.key===c.key;});
     var oneJournal=pairs.filter(function(x){return x.grouped;}).length===1;
     var active=picked && picked.available;
     var saved=!c.id && !state.upFile && !busy && state.posts && state.posts.items ?
       state.posts.items.filter(function(it){return it.canResumeBooking && it.draft;}) : [];
     var file=state.upFile, id=esc(c.id), loaded=!!state.posts && !state.posts.error;
-    var can=!!(active && calDayOk(c.day) && !busy && !state.farmStale &&
-      (c.id?it && !postWhere(c.id).taken && it.draft && !draftBlocked(it):file && captionsOn()));
+    var attaching=c.id&&wideFrame(c.frame)&&!c.attached;
+    var can=!!(videoReady(c) && active && calDayOk(c.day) && !busy && !state.farmStale &&
+      (c.id?it && !postWhere(c.id).taken && (attaching||it.draft && !draftBlocked(it)):file && captionsOn()));
     var msg=c.err||u.err||(!loaded?(state.posts&&state.posts.error || "Checking available accounts…"):
       state.farmStale?"Connection lost. Refresh the calendar before continuing.":
       !captionsOn()&&!c.id?"Claude captions are unavailable. Try again when the Mac is connected.":
@@ -5503,13 +5613,15 @@
       c.id&&postWhere(c.id).taken?"Already reserved. Check the existing booking.":
       c.id&&!it.draft?"Caption unavailable. Your video is saved in Ready.":"");
     var previous=el.scrollTop, focus=document.activeElement, key=focus&&focus.getAttribute("data-pw-input");
-    var oldVideo=el.querySelector("video"), same=oldVideo && oldVideo.src===ownPreviewUrl;
+    var oldVideo=el.querySelector(".pw-video video"), same=oldVideo && oldVideo.src===ownPreviewUrl;
+    var oldShort=el.querySelector(".pw-short video");
     el.classList.toggle("pw-saved",!!c.id);
     el.innerHTML='<header><div><small>CALENDAR</small><h2 id="pwTitle">'+(c.id?"Review post":"New post")+'</h2></div><button type="button" data-pw-close aria-label="Close"'+off+'>×</button></header>'+
       '<div class="pw-content"><div class="pw-video" data-pw-media>'+
       (c.saved?'<b>'+esc(it&&it.title||"Saved in Ready")+'</b><small>'+id+'</small>':file && ownPreviewUrl?'<video playsinline controls preload="metadata"'+(same?'':' src="'+esc(ownPreviewUrl)+'"')+'></video>':'<b>Drop a video here</b><small>MP4 or MOV · up to 200 MB</small>')+
       (!c.id?'<label class="pw-choose">'+(file?"Replace video":"Choose video")+'<input type="file" accept="video/mp4,video/quicktime,.mov,.mp4,.m4v" data-upfile'+off+'></label>':"")+
       (file?'<small>'+esc(file.name)+'</small>':"")+'</div><div class="pw-options">'+
+      youtubeFileHtml(c,off)+
       (saved.length?'<label>Choose from Ready<select data-pw-input="saved"><option value="">Choose a saved video</option>'+
         saved.map(function(it){return '<option value="'+esc(it.id)+'">'+esc((it.title||"Uploaded video")+" · "+it.id)+'</option>';}).join("")+'</select></label>':"")+
       '<label>Account group<select data-pw-input="key"'+off+'><option value="">Choose accounts</option>'+
@@ -5522,22 +5634,24 @@
       (it?'<div id="post-'+id+'">'+draftHtml(it)+'</div>':!c.id?'<p>Claude will use up to 8 frames and the category to draft your caption and hashtags. You can edit them before scheduling.</p>':"")+
       (u.text?'<div role="status">'+esc(u.text)+'</div>':"")+(msg?'<div role="status" class="pw-info">'+esc(msg)+'</div>':"")+
       '</div></div><footer><button type="button" data-pw-close'+off+'>'+(c.id?"Keep in Ready":"Cancel")+'</button>'+
-      (busy&&!u.last?'<button type="button" data-pw-pause'+(u.pause?" disabled":"")+'>Pause</button>':"")+
-      '<button type="button" class="pw-primary" data-pw-next'+(can&&(!it||!it.hers||c.rights)?"":" disabled")+'>'+(c.id?"Review schedule":busy?"Uploading…":u.paused?"Resume":"Upload & draft")+'</button></footer>';
+      (u.busy&&!u.last?'<button type="button" data-pw-pause'+(u.pause?" disabled":"")+'>Pause</button>':"")+
+      '<button type="button" class="pw-primary" data-pw-next'+(can&&(attaching||!it||!it.hers||c.rights)?"":" disabled")+'>'+(busy?"Uploading…":attaching?"Save Short":c.id?"Review schedule":u.paused?"Resume":"Upload & draft")+'</button></footer>';
     if(same && el.querySelector("video"))el.querySelector("video").replaceWith(oldVideo);
     if(c.id && c.poster && el.querySelector("video"))el.querySelector("video").poster=c.poster;
+    if(oldShort&&oldShort.src===c.shortUrl&&el.querySelector(".pw-short video"))el.querySelector(".pw-short video").replaceWith(oldShort);
     if(!el.open)el.showModal();
     el.scrollTop=previous;
     if(key){var target=el.querySelector('[data-pw-input="'+key+'"]');if(target)target.focus({preventScroll:true});}
   }
   function composerNext() {
-    var c=composer;if(!c||state.cal||!canCompose()||!calDayOk(c.day))return;
+    var c=composer;if(!c||c.sending||!videoReady(c)||state.cal||!canCompose()||!calDayOk(c.day))return;
     var it=c.id&&postItem(c.id),x=plannerPairs(it).find(function(p){return p.key===c.key&&p.available;});
     if(!x||(x.grouped||c.ig)&&!x.ig){c.err="Check the selected accounts again.";composerDraw();return;}
     if(!c.id){
       if(!captionsOn()||!state.up||state.up.busy)return;
       state.up.kind=x.kind;state.up.claude=true;state.up.showClaude=true;sendUpload();return;
     }
+    if(wideFrame(c.frame)&&!c.attached){saveShort(c);return;}
     if(!it||postWhere(c.id).taken||!it.draft||draftBlocked(it)||it.hers&&!c.rights||state.farmStale)return;
     var req={op:"add",edit:c.id,day:c.day,accounts:[x.tt.id],pair:x.pair,captionVersion:it.draft.version};
     if(x.grouped||c.ig)req.accounts.push(x.ig.id);
@@ -5548,11 +5662,15 @@
   }
   document.addEventListener("change",function(e){
     var t=e.target,field=t&&t.getAttribute&&t.getAttribute("data-pw-input");
+    if(t&&t.hasAttribute&&t.hasAttribute("data-pw-short")){selectShort(t.files&&t.files[0]);return;}
     if(field==="saved" && composer && !composer.id && !state.upFile && canCompose()){
       var saved=postItem(t.value);
       if(!saved || !saved.canResumeBooking || !saved.draft || postWhere(t.value).taken)return;
       composer.id=t.value;composer.saved=true;composer.key="";composer.ig=false;composer.rights=false;
-      composer.err="";state.up=null;composerDraw();return;
+      composer.err="";state.up=null;
+      if(saved.frame){composer.frame=saved.frame;composer.attached=!!saved.hasShort;}
+      else measureOriginal(composer,api("posts/"+encodeURIComponent(saved.id)+"/preview"));
+      composerDraw();return;
     }
     if(!field||!composer||!["key","ig","day","time","rights"].includes(field))return;
     composer[field]=t.type==="checkbox"?t.checked:t.value;composer.err="";
@@ -5575,12 +5693,13 @@
   });
   ["dragover","dragleave","drop"].forEach(function(action){
     document.addEventListener(action,function(e){
-      var t=e.target&&e.target.closest&&e.target.closest("[data-pw-drop],[data-pw-media]");
+      var t=e.target&&e.target.closest&&e.target.closest("[data-pw-drop],[data-pw-media],[data-pw-short-drop]");
       if(!t||!e.dataTransfer||Array.from(e.dataTransfer.types||[]).indexOf("Files")<0)return;
       e.preventDefault();t.classList.toggle("pw-hover",action==="dragover");
       if(action!=="drop")return;
       var file=e.dataTransfer.files[0];if(!file)return;
-      if(t.hasAttribute("data-pw-drop"))composerOpen(t.getAttribute("data-pw-drop"),t.getAttribute("data-pw-time"),file);
+      if(t.hasAttribute("data-pw-short-drop"))selectShort(file);
+      else if(t.hasAttribute("data-pw-drop"))composerOpen(t.getAttribute("data-pw-drop"),t.getAttribute("data-pw-time"),file);
       else if(composer&&!composer.id&&state.up&&!state.up.busy){selectUploadFile(file);state.up.err="";composerDraw();}
     });
   });
