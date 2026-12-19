@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · Song pages: full store buttons and StreamClick (#292)
+
+Live: /survivors shows Apple Music, Deezer and Amazon Music as full-size buttons; every streaming tap also sends StreamClick to Meta. Node 22 and 24 each passed 2,096 tests. Checked live: the buttons and the new event are served, /hq 200, /mcp 401.
+
 ## 19 Dec 2026 · Song pages in Ads (#290)
 
 The signed-in Ads workspace uses the existing Pages calculation through a restricted admin view. No new counters. Anonymous rows use abbreviated visitor tags. The page report is independent of tracker and campaign errors. A date, page or traffic change discards stale results. Returning to the login screen clears the report. The campaign section lists Meta cost per tap and the monthly budget pace where reporting supports them.

@@ -1,8 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## In flight · song-all-stores (19 Dec 2026, not merged)
+## 19 Dec 2026 · Song pages: full store buttons and StreamClick (#292)
 
-Branch `song-all-stores`. Song pages: Apple Music, Deezer and Amazon Music become full-size buttons under Spotify's ("Listen on <app>" in the page's language, black and white; Spotify's green stays the one colour). Every streaming tap, Spotify included, also sends a new Meta event `StreamClick` (Pixel + CAPI, its own event id) so a campaign can optimise for a tap to any app; `SpotifyClick` and `StoreClick` are unchanged. Waits on Luke's "deploy". After deploy, the Survivors ad sets on Glen's account can switch their conversion event to `StreamClick` once Events Manager shows it (this restarts Meta's learning).
+Live in #292. On a song with `stores` in songs.json (Survivors), Apple Music, Deezer and Amazon Music are full-size buttons under Spotify's ("Listen on <app>" in the page's language, black and white). Every streaming tap, Spotify included, also sends `StreamClick` to Meta (Pixel + CAPI, its own event id; Glen's Survivors pixel gets it too). `SpotifyClick` and `StoreClick` are unchanged, so the running Survivors ads still optimise on SpotifyClick until their conversion event is switched to StreamClick (Luke decides; it restarts Meta's learning). Next: the official Apple Music, Deezer and Amazon Music marks on the buttons, from the platforms' own brand files (never hand-drawn).
 
 ## 19 Dec 2026 · Song pages in Ads (#290)
 
