@@ -1,14 +1,14 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 19 Dec 2026 · Song pages in Ads
+## 19 Dec 2026 · Song pages in Ads (#290)
 
-The original page measurements now open inside BADSCANDAL → Ads. Choose a song or Home page at the top. Compare songs includes pages without any ad spend. Visits, Spotify taps, store clicks, countries and sources use the selected period in São Paulo. Open Audience and measurement for device, referral, speed and consent details. The visit log offers filters and a CSV of the available rows for the selected page, audience and period.
+Live in #290. The original page measurements now open inside BADSCANDAL → Ads. Choose a song or Home page at the top. Compare songs includes pages without any ad spend. Visits, Spotify taps, store clicks, countries and sources use the selected period in São Paulo. Open Audience and measurement for device, referral, speed and consent details. The visit log offers filters and a CSV of the available rows for the selected page, audience and period.
 
-Ad spend follows below and covers all songs. Direct Meta data and tracked platforms remain separate by currency. Check the signed-in report and partial coverage notice after publication. No campaign, account, schedule, posting service or public song page changes.
+Ad spend follows below and covers all songs. Direct Meta data and tracked platforms remain separate by currency. Signed-in checks matched the selected song across the summary, comparison and store breakdown. A partial spending report means some tracker days are missing. Use only reported totals until the missing entries are reconciled. No campaign, account, schedule, posting service or public song page changes.
 
 ## 19 Dec 2026 · Ads, Content and Farm (#288)
 
-Live in #288. Verified the signed-in dashboard in Chrome. The weekly drill-down matched the account rows. Accounts showed publisher access separately from results. Ads showed the platform sources, but the spending headline and the partial report notice were missing in this browser. Check the report selectors when bringing the Pages numbers into Ads. Desktop and mobile walkthroughs also used sample data. The existing bookings and channel pairings retained their times and destinations.
+Live in #288. Verified the signed-in dashboard in Chrome. The weekly drill-down matched the account rows. Accounts showed publisher access separately from results. Ads showed the platform sources. The missing spending label and partial report notice were fixed in #290. Desktop and mobile walkthroughs also used sample data. The existing bookings and channel pairings retained their times and destinations.
 
 BADSCANDAL opens a read-only Ads report. Content keeps Make, Review and Library. Farm Home shows this week’s posts and measured view gains above Needs you. Select the totals for platforms, then a platform for accounts. A missing reading is a dash. Historical links to the old artist desk open Ads. The owner and session controls are available on Ads and Farm Home.
 
@@ -540,7 +540,7 @@ artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
 
-- 19 Dec 2026 · codex/hq-ads-pages (#290) brings the Pages reports into Ads. Approved for release after final checks.
+- 19 Dec 2026 · codex/hq-ads-pages-verified records the completed #290 release checks. Documentation only.
 
 
 
