@@ -96,7 +96,7 @@ test("setup + presets + pages: made, edited, retired; the answers the page draws
   const empty = await call("/api/edits/setup", { store, env: NO_DRIVE });
   assert.equal(empty.s, 200, empty.text);
   /* 7 Dec 2026 (Make rework): intended change, setup also says the three groups (each with its low-stock line) */
-  assert.deepEqual(empty.j.groups.map((g) => [g.key, g.label, g.threshold, g.ready]), [["movie", "Movie edits", 5, 0], ["anime", "Anime Edits", 0, 0], ["stock", "Female power (English)", 5, 0], ["lines", "Female power (Brazil)", 5, 0]]);
+  assert.deepEqual(empty.j.groups.map((g) => [g.key, g.label, g.threshold, g.ready]), [["movie", "Movie edits", 5, 0], ["anime", "Anime Edits", 0, 0], ["stock", "Female power (English)", 5, 0]]);
   delete empty.j.groups;
   assert.deepEqual(empty.j.uploads, { pages: {}, checked: {}, issues: [], max: 3 }, "8 Dec 2026: each account's day (none yet); no posts-a-day slots, at most 3 a day"); delete empty.j.uploads;
   assert.deepEqual(empty.j, { families: B.FAMILIES, presets: [], pages: [], posters: ["Luke", "Lilian"], defaultThreshold: 5 });
@@ -118,7 +118,7 @@ test("setup + presets + pages: made, edited, retired; the answers the page draws
   /* the overview carries the families, the styles and the low lines for Make */
   const ov = await call("/api/edits/overview", { store });
   /* 7 Dec 2026 (Make rework): intended change, the low lines are the groups' (an empty store: all three are under 5) */
-  assert.deepEqual(ov.j.families, B.FAMILIES); assert.equal(ov.j.presets.length, 1); assert.deepEqual(ov.j.low.map((x) => x.group), ["movie", "stock", "lines"]);
+  assert.deepEqual(ov.j.families, B.FAMILIES); assert.equal(ov.j.presets.length, 1); assert.deepEqual(ov.j.low.map((x) => x.group), ["movie", "stock"]);
 });
 
 /* ---------- Make ---------- */
@@ -240,9 +240,9 @@ test("GET posts: items with their style, the banks, taken, low, pages and poster
   assert.ok(Object.prototype.hasOwnProperty.call(await rec(store, "touchme__movie-dialogue__old2"), "presetId"));
   assert.equal((await rec(store, "touchme__movie-dialogue__old2")).presetId, null, "no job: Unsorted, decided once");
   /* 7 Dec 2026 (Make rework): intended change, one bank per group (all three), low per group */
-  assert.deepEqual(r.j.banks.map((b) => [b.id, b.ready, b.low]), [["movie", 1, true], ["anime", 0, false], ["stock", 0, true], ["lines", 0, true], ["unsorted", 2, false]]);
+  assert.deepEqual(r.j.banks.map((b) => [b.id, b.ready, b.low]), [["movie", 1, true], ["anime", 0, false], ["stock", 0, true], ["unsorted", 2, false]]);
   assert.deepEqual(r.j.low[0], { group: "movie", presetId: "movie", name: "Movie edits", ready: 1, threshold: 5, text: "Movie edits is running low: 1 ready" });
-  assert.deepEqual(r.j.groups.map((g) => [g.key, g.threshold]), [["movie", 5], ["anime", 0], ["stock", 5], ["lines", 5]]);
+  assert.deepEqual(r.j.groups.map((g) => [g.key, g.threshold]), [["movie", 5], ["anime", 0], ["stock", 5]]);
   assert.deepEqual(r.j.pages.map((x) => x.id), [pg.id]);
   assert.deepEqual(r.j.posters, ["Luke", "Lilian"]);
   assert.deepEqual(r.j.taken, []);
@@ -382,7 +382,7 @@ test("GET tracking: every take per page with its posted status; days 1..60", asy
   const it = t.j.pages[0].items[0];
   /* 7 Dec 2026 (Make rework): intended change, a take is named by its group */
   assert.deepEqual([it.edit, it.state, it.by, it.presetName, Object.keys(it.platforms)], [NAME, "missing", "Luke", "Movie edits", ["tiktok", "instagram"]]);
-  assert.deepEqual(t.j.groups.map((g) => g.key), ["movie", "anime", "stock", "lines"]);
+  assert.deepEqual(t.j.groups.map((g) => g.key), ["movie", "anime", "stock"]);
   assert.deepEqual(t.j.counts, { downloaded: 0, posted: 0, day: 0, missing: 1, nohandle: 0 });
 });
 
@@ -395,7 +395,7 @@ test("?sample=1: setup, posts, tracking, overview and review answer made-up data
   const setup = (await call("/api/edits/setup?sample=1", { store })).j;
   assert.equal(setup.sample, true);
   /* 7 Dec 2026 (Make rework): intended change, a made-up page per group, so Post shows every group's pages */
-  assert.deepEqual(setup.pages.map((p) => [p.name, p.family]), [["Sample Fan Page", "movie"], ["Second Sample Page", "movie"], ["Old Sample Page", "movie"], ["Sample Bad Girl Page", "stock"], ["Sample BR Page", "lines"]]);
+  assert.deepEqual(setup.pages.map((p) => [p.name, p.family]), [["Sample Fan Page", "movie"], ["Second Sample Page", "movie"], ["Old Sample Page", "movie"], ["Sample Bad Girl Page", "stock"], ["Sample Anime Page", "anime"]]);
   assert.ok(setup.pages.every((p) => !p.tiktok || /^example_/.test(p.tiktok)), "made-up handles only");
   const tr = (await call("/api/edits/tracking?sample=1", { store })).j;
   /* review, 5 Dec 2026: Posted's held items are the Ready to post sample's held edits, so one more is downloaded (3; it was 2) */
@@ -405,8 +405,8 @@ test("?sample=1: setup, posts, tracking, overview and review answer made-up data
      TikTok, said saved, red); it was one */
   /* 7 Dec 2026 (Make rework): intended change, the banks are the three groups; Bad girl and Girl Power (BR) are low */
   assert.ok(posts.banks.length && posts.taken.length === 7, "review, 5 Dec 2026: seven held, the same edits as Posted's held items");
-  assert.deepEqual(posts.banks.map((b) => [b.id, b.ready, b.low]), [["movie", 10, false], ["anime", 0, false], ["stock", 2, true], ["lines", 1, true]]);
-  assert.deepEqual(posts.low.map((x) => x.group), ["stock", "lines"]);
+  assert.deepEqual(posts.banks.map((b) => [b.id, b.ready, b.low]), [["movie", 10, false], ["anime", 1, false], ["stock", 2, true]]);
+  assert.deepEqual(posts.low.map((x) => x.group), ["stock"]);
   for (const path of ["presets", "presets/retire", "pages", "pages/retire", "posts/take", "posts/putback", "posts/sort", "posts/posted", "groups", "ideas", "ideas/skip"]) {
     const r = await post(store, path + "?sample=1", { family: "movie", name: NAME, fields: HB, page: "pgsample01", by: "Luke", preset: "psample01" });
     assert.deepEqual([r.s, r.j.ok, r.j.sample], [200, false, true], path);

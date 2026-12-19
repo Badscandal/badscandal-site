@@ -96,12 +96,12 @@ test("settings on an account that is here: what it posts, posts a day, not ready
   const store = await fresh();
   const tt = (await A.saveAccount(store, NOW, { platform: "tiktok", handle: "made_up_edits", posts: ["movie"] })).account;
   await A.saveAccount(store, NOW + 1, { platform: "youtube", handle: "made_up_shorts", sameAs: tt.id });
-  const r = await A.saveAccount(store, NOW + 2, { id: "youtube:made_up_shorts", posts: ["movie", "lines"], perDay: 3, notReady: true, runBy: "Laura" });
-  assert.deepEqual(r.account.posts, ["movie", "lines"]);
+  const r = await A.saveAccount(store, NOW + 2, { id: "youtube:made_up_shorts", posts: ["movie", "anime"], perDay: 3, notReady: true, runBy: "Laura" });
+  assert.deepEqual(r.account.posts, ["movie", "anime"]);
   assert.equal(r.account.perDay, 3);
   assert.equal(r.account.notReady, true);
   const [page] = await live(store);
-  assert.deepEqual(B.stylesOf(page), ["movie", "lines"], "the accounts that share videos share what they post");
+  assert.deepEqual(B.stylesOf(page), ["movie", "anime"], "the accounts that share videos share what they post");
   assert.deepEqual(B.warmingOf(page), ["youtube"], "only that app is marked not ready");
   assert.equal(page.runBy, "Laura");
   const back = await A.saveAccount(store, NOW + 3, { id: "youtube:made_up_shorts", perDay: 0, notReady: false });
@@ -189,13 +189,13 @@ test("an account added this way takes an edit and autoposts; remove is refused w
 
 test("removing the last account retires its record (old takes still point at it)", async () => {
   const store = await fresh();
-  const yt = (await A.saveAccount(store, NOW, { platform: "youtube", handle: "made_up_shorts", posts: ["lines"] })).account;
+  const yt = (await A.saveAccount(store, NOW, { platform: "youtube", handle: "made_up_shorts", posts: ["anime"] })).account;
   await A.removeAccount(store, NOW + 1, { id: yt.id });
   const pages = await B.readPages(store);
   assert.equal(pages.length, 1);
   assert.equal(pages[0].retired, true);
   /* the handle is free again */
-  const again = (await A.saveAccount(store, NOW + 2, { platform: "youtube", handle: "made_up_shorts", posts: ["lines"] })).account;
+  const again = (await A.saveAccount(store, NOW + 2, { platform: "youtube", handle: "made_up_shorts", posts: ["anime"] })).account;
   assert.notEqual(again.set, yt.set);
 });
 

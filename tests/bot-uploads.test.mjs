@@ -152,13 +152,13 @@ test("the connector: Laura's three tools answer through callTool; my_day tells h
 });
 
 test("Review: a genre opens only once Laura confirmed a channel for it (a handle alone isn't enough); a warming channel counts", () => {
-  assert.deepEqual(U.needsChannel([YT, WARM]).map((x) => x.group), ["anime", "lines"]);
+  assert.deepEqual(U.needsChannel([YT, WARM]).map((x) => x.group), ["anime"]);
   const noAccess = { ...YT, access: undefined };
-  assert.deepEqual(U.needsChannel([noAccess]).map((x) => x.group), ["movie", "anime", "stock", "lines"], "a name typed in Accounts is not access");
-  assert.deepEqual(U.needsChannel([{ ...YT, youtube: "example-other" }]).map((x) => x.group), ["movie", "anime", "stock", "lines"], "a changed handle needs confirming again");
-  assert.deepEqual(U.needsChannel([{ ...YT, access: { youtube: { ...YT.access.youtube, state: "lost" } } }]).map((x) => x.group), ["movie", "anime", "stock", "lines"]);
-  assert.deepEqual(U.needsChannel([]).map((x) => x.group), ["movie", "anime", "stock", "lines"]);
-  assert.deepEqual(U.needsChannel([{ ...YT, retired: true }]).map((x) => x.group), ["movie", "anime", "stock", "lines"]);
+  assert.deepEqual(U.needsChannel([noAccess]).map((x) => x.group), ["movie", "anime", "stock"], "a name typed in Accounts is not access");
+  assert.deepEqual(U.needsChannel([{ ...YT, youtube: "example-other" }]).map((x) => x.group), ["movie", "anime", "stock"], "a changed handle needs confirming again");
+  assert.deepEqual(U.needsChannel([{ ...YT, access: { youtube: { ...YT.access.youtube, state: "lost" } } }]).map((x) => x.group), ["movie", "anime", "stock"]);
+  assert.deepEqual(U.needsChannel([]).map((x) => x.group), ["movie", "anime", "stock"]);
+  assert.deepEqual(U.needsChannel([{ ...YT, retired: true }]).map((x) => x.group), ["movie", "anime", "stock"]);
 });
 
 test("the page (8 Dec 2026): no Videos a day and no 'not enough approved' line; Laura's checks; no Approve without a channel", () => {
@@ -173,18 +173,18 @@ test("the page (8 Dec 2026): no Videos a day and no 'not enough approved' line; 
 });
 test("channel_access: Laura puts the channel on the group and confirms; lost turns it red and stops uploads; the light", async () => {
   const s = memoryDesk();
-  const BARE = { id: "pgbare0001", family: "lines", styles: ["lines"], name: "Sample GP Page", tiktok: "", instagram: "", youtube: "", warming: [], runBy: "", retired: false };
+  const BARE = { id: "pgbare0001", family: "anime", styles: ["anime"], name: "Sample Anime Page", tiktok: "", instagram: "", youtube: "", warming: [], runBy: "", retired: false };
   await s.setJSON(B.PAGES_KEY, [YT, BARE]);
   let q = await U.uploadQueue(s, NOW, { bot: "Laura", secret: SECRET });
-  assert.deepEqual(q.needs_channel.map((x) => [x.name, x.light]), [["Sample GP Page", "grey"]]);
+  assert.deepEqual(q.needs_channel.map((x) => [x.name, x.light]), [["Sample Anime Page", "grey"]]);
   await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Laura", page: BARE.id }), /no YouTube channel on HQ yet: give channel/);
   await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Laura", page: BARE.id, channel: "example-page" }), /already Sample Movie Page/);
   await assert.rejects(U.setChannelAccess(s, NOW, { bot: "Kevin", page: BARE.id, channel: "x1" }), /aren't switched on yet/);
-  const r = await U.setChannelAccess(s, NOW, { bot: "Laura", page: "Sample GP Page", channel: "@example-gp" });
+  const r = await U.setChannelAccess(s, NOW, { bot: "Laura", page: "Sample Anime Page", channel: "@example-gp" });
   assert.equal(r.access, "ok"); assert.match(r.status, /light in Accounts is green/);
   let pg = (await B.readPages(s)).find((p) => p.id === BARE.id);
   assert.equal(pg.youtube, "example-gp"); assert.deepEqual(B.accessOf(pg).state, "ok");
-  assert.deepEqual(U.needsChannel(await B.readPages(s)).map((x) => x.group), ["anime", "stock"]);
+  assert.deepEqual(U.needsChannel(await B.readPages(s)).map((x) => x.group), ["stock"], "the confirmed channel opens its type (Anime Edits)");
   /* Luke changes the handle in Accounts: not confirmed any more (amber) */
   await B.savePage(s, NOW, { id: BARE.id, youtube: "example-gp2" });
   pg = (await B.readPages(s)).find((p) => p.id === BARE.id);

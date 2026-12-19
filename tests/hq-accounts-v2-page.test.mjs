@@ -37,7 +37,7 @@ const PH = "00000000-MADEUP0000000";
 const PAGES = () => [
   { id: "pgmadeup0001", name: "An old group name", family: "movie", styles: ["movie"], tiktok: "made_up_edits", instagram: "made_up_fans", youtube: "made_up_shorts", runBy: "", freq: { youtube: 2 }, warming: [], retired: false,
     access: { tiktok: { state: "waiting" }, instagram: { state: "waiting" }, youtube: { state: "ok", by: "Laura", at: NOW - H1 } } },
-  { id: "pgmadeup0002", name: "Another old name", family: "stock", styles: ["stock", "lines"], tiktok: "badscandal", instagram: "", youtube: "made_up_power", runBy: "Lilian", freq: {}, warming: [], retired: false,
+  { id: "pgmadeup0002", name: "Another old name", family: "stock", styles: ["stock", "anime"], tiktok: "badscandal", instagram: "", youtube: "made_up_power", runBy: "Lilian", freq: {}, warming: [], retired: false,
     access: { youtube: { state: "lost", by: "Laura", note: "signed out" } } },
   { id: "pgmadeup0003", name: "Gone", family: "movie", styles: ["movie"], tiktok: "made_up_gone", instagram: "", youtube: "", retired: true },
 ];
@@ -90,7 +90,7 @@ test("the list: one row per social account, who runs it, its status and what hap
 
 test("the list page: a filter per app with its count, + Add account, the videos table, the records link; a farm account with no record still shows", () => {
   const H = edits(), st = H.state();
-  st.setup = { pages: PAGES(), families: [{ key: "movie", label: "Movie edits" }, { key: "stock", label: "Female power (English)" }, { key: "lines", label: "Female power (Brazil)" }], uploads: null };
+  st.setup = { pages: PAGES(), families: [{ key: "movie", label: "Movie edits" }, { key: "anime", label: "Anime Edits" }, { key: "stock", label: "Female power (English)" }], uploads: null };
   st.farm = FARM({ accounts: FARM().accounts.concat([acc("tiktok:made_up_loose", { page: null, phone: "" })]) });
   st.sub = "farm";
   const html = H.farmBodyHtml();

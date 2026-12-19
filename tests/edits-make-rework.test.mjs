@@ -2,7 +2,7 @@ import {requestCut,editor,DIRECT,statusOf,reviewed} from "./direct-fixture.mjs";
 /* The Make rework (7 Dec 2026; the Make rework contract, sections 1 to 3). Luke: "I want to do away with the need for us
    to categorise things, things auto-categorised", "remove all the yellow warnings at the top", "Girl Power BR has
    suggested captions but we can also add a custom caption, or rotate through captions we don't like". What it pins:
-   - groups: every edit is filed by its style (Movie edits · Female power (English) · Female power (Brazil)); POST groups sets a group's
+   - groups: every edit is filed by its style (Movie edits · Female power (English)); POST groups sets a group's
      low-stock line (admin);
    - Make's body: a vibe maps to mood + genre; Mix makes one job per edit style; captions are one line per edit slot
      (an empty slot is "" = the Mac writes it), each at most 160 characters, never more slots than edits;
@@ -59,7 +59,8 @@ const worker = (store, sub, body, o = {}) => call("/api/edits/" + sub, { method:
 
 /* ---------- groups ---------- */
 test("groups: a job, a decision or a post is filed by its style; POST groups sets a group's line (0-100), Luke's login only", async () => {
-  assert.deepEqual(E.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["anime", "Anime Edits"], ["stock", "Female power (English)"], ["lines", "Female power (Brazil)"]]);
+  assert.deepEqual(E.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["anime", "Anime Edits"], ["stock", "Female power (English)"]]);
+  /* 19 Dec 2026: Female power (Brazil) is gone from the groups; an edit made before still files under "lines" */
   for (const [style, g] of [["movie-dialogue", "movie"], ["movie-glow", "movie"], ["movie-retro", "movie"], ["movie-lyric", "movie"], ["movie-flow", "movie"], ["stock-badgirl", "stock"], ["gp-line", "lines"], ["vibe-wall", ""], ["", ""]]) assert.equal(E.groupOfStyle(style), g, style);
   assert.equal(E.groupOfJob({ editStyle: "girlpower" }), "lines");
   assert.equal(E.groupOfJob({ styles: ["stock-badgirl"] }), "stock");
@@ -111,7 +112,7 @@ test("POST jobs with Mix answers every job made (jobs), each stamped with its gr
   assert.equal((await store.list({ prefix: "jobs/" })).blobs.length, 2);
 });
 
-test("captions: one line per edit slot; an empty slot is \"\" (the Mac writes it), trailing empties dropped; at most 160 characters; never more slots than edits; Female power (English) and Female power (Brazil) only", () => {
+test("captions: one line per edit slot; an empty slot is \"\" (the Mac writes it), trailing empties dropped; at most 160 characters; never more slots than edits; Female power (English) only", () => {
   assert.equal(E.CAPTION_MAX, 160);
   assert.deepEqual(E.cleanCaptions(["  first  line ", "", "third\nline", "", ""], 5), ["first line", "", "third line"]);
   assert.equal(E.cleanCaptions(["", " "], 3), undefined, "only empties: none sent");
@@ -120,13 +121,13 @@ test("captions: one line per edit slot; an empty slot is \"\" (the Mac writes it
   assert.throws(() => E.cleanCaptions(["a", "b", "c", "d"], 3), /^EditsError: More captions than edits: 4 lines for 3 edits\.$/);
   assert.throws(() => E.cleanCaptions("a line", 3), /^EditsError: Captions: a list of lines\.$/);
   assert.throws(() => E.cleanCaptions([5], 3), /^EditsError: Captions: each one is a line of words\.$/);
-  const OK = { codex:true, forDirect:true, workerStyles: ["dialogue", "badgirl", "girlpower"] };
+  const OK = { codex:true, forDirect:true, workerStyles: ["dialogue", "badgirl"] };
   const bg = E.validateJob({ editStyle: "badgirl", song: "loveyou", mood: "sexy", genre: "femalepower", n: 3, captions: ["a made-up line", "", "another made-up line"] }, SONGS, OK).job;
   assert.deepEqual(bg.captions, ["a made-up line", "", "another made-up line"]);
   assert.equal(E.jobLine({ ...bg, state: "waiting" }).includes("2 lines of yours"), true);
-  const gp = E.validateJob({ editStyle: "girlpower", n: 2, captions: ["uma linha inventada"] }, SONGS, OK).job;
-  assert.deepEqual(gp.captions, ["uma linha inventada"]);
-  assert.throws(() => E.validateJob({ editStyle: "dialogue", styles: ["movie-dialogue"], vibe: "heartbreak", song: "touchme", n: 2, captions: ["x"] }, SONGS, OK), /Captions are for Female power \(English\) and Female power \(Brazil\) only\./);
+  /* 19 Dec 2026: Female power (Brazil) is gone: its job is refused as an unknown edit style, even if an old Mac still lists it */
+  assert.throws(() => E.validateJob({ editStyle: "girlpower", n: 2, captions: ["uma linha inventada"] }, SONGS, { ...OK, workerStyles: ["dialogue", "badgirl", "girlpower"] }), /^EditsError: /);
+  assert.throws(() => E.validateJob({ editStyle: "dialogue", styles: ["movie-dialogue"], vibe: "heartbreak", song: "touchme", n: 2, captions: ["x"] }, SONGS, OK), /^EditsError: Captions are for Female power \(English\) only\.$/);
 });
 
 /* ---------- caption ideas ---------- */
@@ -151,23 +152,23 @@ test("ideas: Luke asks (one open request per family, 1-20, default 10), reads it
   assert.equal((await post(store, "ideas/skip", { family: "badgirl", line: "x".repeat(161) })).s, 400);
   /* the keep: 500 */
   const big = memoryDesk();
-  await big.setJSON("ideas/girlpower/dislikes.json", [...Array(500)].map((_, i) => ({ line: "linha " + i, at: i })));
-  assert.deepEqual(await I.skipIdea(big, { family: "girlpower", line: "linha nova" }, NOW), { ok: true, dislikes: 500 });
-  const kept = await big.get("ideas/girlpower/dislikes.json", { type: "json" });
+  await big.setJSON("ideas/journal/dislikes.json", [...Array(500)].map((_, i) => ({ line: "linha " + i, at: i })));
+  assert.deepEqual(await I.skipIdea(big, { family: "journal", line: "linha nova" }, NOW), { ok: true, dislikes: 500 });
+  const kept = await big.get("ideas/journal/dislikes.json", { type: "json" });
   assert.deepEqual([kept[0].line, kept.at(-1).line], ["linha 1", "linha nova"]);
-  assert.equal((await I.readIdeas(big, "girlpower")).dislikes.length, 200, "GET shows the newest 200");
+  assert.equal((await I.readIdeas(big, "journal")).dislikes.length, 200, "GET shows the newest 200");
   /* no login: 401 */
   assert.equal((await call("/api/edits/ideas?family=badgirl", { store, cookie: false })).s, 401);
 });
 
 test("ideas: the poll hands the waiting requests over (oldest first, with dislikes and approved lines); the answer takes the worker key only; a replaced or answered request is 409 gone", async () => {
   const store = memoryDesk();
-  const gp = (await post(store, "ideas", { family: "girlpower", n: 3 }, { now: NOW })).j.request;
+  const gp = (await post(store, "ideas", { family: "journal", n: 3 }, { now: NOW })).j.request;
   const bg = (await post(store, "ideas", { family: "badgirl", n: 2 }, { now: NOW + 5 })).j.request;
   await post(store, "ideas/skip", { family: "badgirl", line: "a made-up line nobody liked" });
   const p = await worker(store, "poll", { worker: "mac-mini", v: 2, free: true });
   assert.equal(p.s, 200, p.text);
-  assert.deepEqual(p.j.ideas.map((x) => [x.id, x.family, x.n]), [[gp.id, "girlpower", 3], [bg.id, "badgirl", 2]]);
+  assert.deepEqual(p.j.ideas.map((x) => [x.id, x.family, x.n]), [[gp.id, "journal", 3], [bg.id, "badgirl", 2]]);
   assert.deepEqual(p.j.ideas[1].dislikes, ["a made-up line nobody liked"]);
   assert.deepEqual(p.j.ideas[1].used, []);
   /* Luke's login can't answer; no key can't */
@@ -201,7 +202,9 @@ test("ideas: an ideas store that fails never fails the poll; the sample shows ma
   const bg = (await call("/api/edits/ideas?family=badgirl&sample=1", { store: s })).j;
   assert.equal(bg.sample, true); assert.equal(bg.request.state, "done"); assert.equal(bg.request.lines.length, 12);
   assert.ok(bg.request.lines.every((l) => l.length <= 160));
-  assert.equal((await call("/api/edits/ideas?family=girlpower&sample=1", { store: s })).j.request.family, "girlpower");
+  assert.equal((await call("/api/edits/ideas?family=journal&sample=1", { store: s })).j.request.family, "journal");
+  /* 19 Dec 2026: Female power (Brazil) is gone: the sample answers Female power (English) for it, as for any unknown family */
+  assert.equal((await call("/api/edits/ideas?family=girlpower&sample=1", { store: s })).j.request.family, "badgirl");
   assert.equal(s._map.size, 0);
 });
 
@@ -230,7 +233,7 @@ function page({ sample = false, answer } = {}) {
 const OV = () => ({ ...Sample.sampleOverview(NOW), drive: { ok: true }, mode: "mac",
   songs: [{ slug: "loveyou", title: "Love You" }, { slug: "touchme", title: "Touch Me" }],
   moods: M.MOODS, songMoods: M.SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, models: E.MODELS, langs: E.LANGS, maxEdits: 50,
-  vibes: E.VIBES, looks: E.LOOKS, captionMax: 160, worker: { online: true, styles: ["dialogue", "badgirl", "girlpower"], library: {} } });
+  vibes: E.VIBES, looks: E.LOOKS, captionMax: 160, worker: { online: true, styles: ["dialogue", "badgirl"], library: {} } });
 const btn = (attr, v) => ({ getAttribute: (k) => (k === attr ? String(v) : null), hasAttribute: (k) => k === attr });
 function withIdeas(P, fam, lines) {
   const I2 = P.ideasOf(fam);
@@ -266,10 +269,10 @@ test("page: the caption lines fill from the ideas (one per edit); Next skips a l
 });
 
 test("page: + Add my own opens a box in the first empty slot; More ideas posts ideas {family, n}; the sample asks nothing", async () => {
-  const { P, posts } = page({ answer: (url) => (url.endsWith("/ideas") ? { s: 200, j: { ok: true, request: { id: "inew000001", family: "girlpower", n: 5, state: "waiting", lines: [] } } } : { s: 200, j: { ok: true } }) });
+  const { P, posts } = page({ answer: (url) => (url.endsWith("/ideas") ? { s: 200, j: { ok: true, request: { id: "inew000001", family: "badgirl", n: 5, state: "waiting", lines: [] } } } : { s: 200, j: { ok: true } }) });
   const ov = OV();
-  P.state().overview = ov; P.state().mk = { group: "lines", n: 2 };
-  withIdeas(P, "girlpower", []);
+  P.state().overview = ov; P.state().mk = { group: "stock", n: 2 };
+  withIdeas(P, "badgirl", []);
   P.makeHtml(ov, P.state().mk);
   P.capTap(btn("data-capadd", 1));
   const html = P.makeHtml(ov, P.state().mk);
@@ -277,11 +280,11 @@ test("page: + Add my own opens a box in the first empty slot; More ideas posts i
   assert.match(html, /data-capok="0">Use this line</);
   P.capTap(btn("data-capmore", 1));
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(posts.at(-1), { url: "/api/edits/ideas", body: { family: "girlpower", n: 5 } });
+  assert.deepEqual(posts.at(-1), { url: "/api/edits/ideas", body: { family: "badgirl", n: 5 } });
   assert.match(P.makeHtml(ov, P.state().mk), /Writing ideas…/);
   const s = page({ sample: true });
-  s.P.state().overview = ov; s.P.state().mk = { group: "lines", n: 2 };
-  assert.equal(await s.P.askIdeas("girlpower", 5), false);
+  s.P.state().overview = ov; s.P.state().mk = { group: "stock", n: 2 };
+  assert.equal(await s.P.askIdeas("badgirl", 5), false);
   assert.equal(s.posts.length, 0);
 });
 

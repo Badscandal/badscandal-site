@@ -5,7 +5,7 @@ export const FEMALE="female-power-1";
 export const editor={codex:true,ae:true,direct:1,female:1};
 export function requestCut(body) {
   const b={...body,request:randomBytes(16).toString("hex"),makerPolicy:DIRECT,model:"codex"};
-  if (!["journal","girlpower","badgirl"].includes(b.editStyle))
+  if (!["journal","badgirl"].includes(b.editStyle))
     b.direction={reference:["sparks","keepsake"].includes(b.treatment)?b.treatment:"library"};
   return b;
 }

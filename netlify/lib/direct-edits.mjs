@@ -141,7 +141,7 @@ export async function fetchPart(store, job, worker, index) {
   if (!bytes || hash(new Uint8Array(bytes))!==digest) fail("A reference part could not be verified.",409);
   return {bytes,digest};
 }
-const FEMALE = new Set(["badgirl","girlpower","journal"]);
+const FEMALE = new Set(["badgirl","journal"]);
 const CINEMA = new Set(["anime","flow","lyric","dialogue"]);
 export const FEMALE_ROUTE = "female-power-1";
 const requestRe=/^[0-9a-f]{32}$/;
@@ -199,7 +199,7 @@ export async function plan(store,b,songs,opts) {
   const {jobs}=validateJobs(b,songs,{...opts,codex:true,forDirect:route===VERSION});
   if (!jobs.length || jobs.some(j=>j.model!=="codex" ||
       (route===VERSION ? !CINEMA.has(j.editStyle) || !["anime","movie"].includes(groupOfJob(j))
-                       : !FEMALE.has(j.editStyle) || !["stock","lines"].includes(groupOfJob(j)))))
+                       : !FEMALE.has(j.editStyle) || groupOfJob(j)!=="stock")))
     fail("The edit type changed. Refresh HQ.",409);
   const direction=route===VERSION ? await link(store,b,jobs,opts.now,opts.owner) : null;
   const bundle=jobs.map((j,i)=>({...j,route,...(route===VERSION ? {frame:"tall"} : {}),request:b.request,...(direction?{direction}:{}),

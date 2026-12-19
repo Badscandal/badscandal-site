@@ -65,7 +65,7 @@ test("no consent, failed hash and an older upload never release personal video",
   assert.deepEqual(await C.waiting(s,now),[]);
 });
 test("Mac part is authenticated, complete and available only for this exact pending file",async()=>{
-  const {request:r,send,bytes,s}=await initialize("lines",true,P.CHUNK_BYTES+21);
+  const {request:r,send,bytes,s}=await initialize("stock",true,P.CHUNK_BYTES+21);
   const path=(opts={})=>"captions/library/part?"+new URLSearchParams({...r,i:0,...opts});
   assert.equal((await send(path())).status,401);
   assert.equal((await send(path(),null,"worker",false)).status,404);

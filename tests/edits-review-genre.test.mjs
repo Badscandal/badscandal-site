@@ -1,7 +1,8 @@
 /* HQ Social Farm › Review by genre (7 Dec 2026, Luke: "in the review category lets set it up that we can review by genre").
    1. The server files each review card under a genre: the recipe's genre (the Mac mini stamps it), else its renderer
-      style's (stock-badgirl = Female power, gp-line = Female power (Brazil)), else "other". /api/edits/review sends it.
-   2. Review shows a row of chips (All · Romance · Drama · Female power · Female power (Brazil) · Other), only the genres with
+      style's (stock-badgirl = Female power, anime-flow = Anime Edits), else "other". /api/edits/review sends it.
+      19 Dec 2026: Female power (Brazil) (genre girlpowerbr) is gone; an old gp-line edit is filed under "other".
+   2. Review shows a row of chips (All · Romance · Drama · Anime Edits · Female power · Other), only the genres with
       edits waiting, each with its count, no row when one genre only. A chip shows that genre's cards; "Approve all N on
       screen" acts on those only; the choice is kept on the phone and goes back to All when its genre empties.
    Every name, id and key here is made up; the store is the in-memory desk, Drive a fake. */
@@ -34,12 +35,14 @@ const item = (id, recipe, genre) => ({ id, recipe, line: "x", ...(genre !== unde
 const LABELS = E.GENRES;
 
 /* ---------- 1. the server ---------- */
-test("reviewGenre: the recipe's genre, else Female power (English) = Female power, Girl Power's line = Female power (Brazil), else other", () => {
+test("reviewGenre: the recipe's genre, else Female power (English) = Female power, Anime Edits by style, else other (an old Female power (Brazil) line too)", () => {
   assert.equal(E.reviewGenre({ style: "movie-dialogue", genre: "romance" }), "romance");
   assert.equal(E.reviewGenre({ style: "movie-lyric", genre: "drama" }), "drama");
   assert.equal(E.reviewGenre({ style: "stock-badgirl", genre: "femalepower" }), "femalepower");
   assert.equal(E.reviewGenre({ style: "stock-badgirl" }), "femalepower");
-  assert.equal(E.reviewGenre({ style: "gp-line" }), "girlpowerbr");
+  assert.equal(E.reviewGenre({ style: "anime-flow" }), "anime");
+  assert.equal(E.reviewGenre({ style: "gp-line" }), "other", "19 Dec 2026: that genre is gone");
+  assert.equal(E.reviewGenre({ style: "gp-line", genre: "girlpowerbr" }), "other", "an old recipe's stamped genre is never passed on");
   assert.equal(E.reviewGenre({ style: "movie-dialogue" }), "other");
   assert.equal(E.reviewGenre({ style: "movie-dialogue", genre: "comedy" }), "other", "an unknown genre is never passed on");
   assert.equal(E.reviewGenre(null), "other");
@@ -59,7 +62,7 @@ test("reviewList: each item carries its genre (from what the worker told, the ke
   const drv = { path: async () => "REVIEWFOLDER01", list: async () => files,
     readJSON: async (id) => (id === "fileJSON00002" ? { style: "gp-line", song: "" } : { style: "movie-glow", song: "touchme", film: "x-2001", genre: "romance" }) };
   const { items } = await E.reviewList(store, drv, "ROOTFOLDER0001", NOW);
-  assert.deepEqual(items.map((x) => [x.id, x.genre]), [[names[0], "drama"], [names[1], "femalepower"], [names[2], "girlpowerbr"], [names[3], "romance"]]);
+  assert.deepEqual(items.map((x) => [x.id, x.genre]), [[names[0], "drama"], [names[1], "femalepower"], [names[2], "other"], [names[3], "romance"]]); /* 19 Dec 2026: an old Female power (Brazil) line is Other */
 });
 
 test("?sample=1: Review's made-up edits are in at least three genres (so the chips show), each with its genre", () => {
@@ -67,17 +70,17 @@ test("?sample=1: Review's made-up edits are in at least three genres (so the chi
   const by = {};
   for (const it of items) { assert.equal(it.genre, E.reviewGenre(it.recipe), it.id); by[it.genre] = (by[it.genre] || 0) + 1; }
   assert.ok(Object.keys(by).filter((k) => k !== "other").length >= 3, JSON.stringify(by));
-  assert.ok(by.femalepower >= 2 && by.girlpowerbr >= 1 && by.romance >= 1 && by.drama >= 1, JSON.stringify(by));
+  assert.ok(by.femalepower >= 2 && by.anime >= 1 && !by.girlpowerbr && by.romance >= 1 && by.drama >= 1, JSON.stringify(by));
 });
 
 /* ---------- 2. the page: the pure filter ---------- */
 test("reviewByGenre: chips for the genres waiting, in Make's order with Other last, counts without decided cards; one genre = no chips", () => {
   const { P } = page();
   const items = [item("a", { style: "movie-dialogue", genre: "drama" }, "drama"), item("b", { style: "stock-badgirl" }), item("c", { style: "movie-dialogue" }, "other"),
-    item("d", { style: "movie-glow" }, "romance"), item("e", { style: "gp-line" }, "girlpowerbr"), item("f", { style: "stock-badgirl", genre: "femalepower" })];
+    item("d", { style: "movie-glow" }, "romance"), item("e", { style: "anime-flow" }, "anime"), item("f", { style: "stock-badgirl", genre: "femalepower" })];
   const v = P.reviewByGenre(items, {}, "all", LABELS);
-  assert.deepEqual(clone(v.chips), [{ key: "romance", label: "Romance", n: 1 }, { key: "drama", label: "Drama", n: 1 }, { key: "femalepower", label: "Female power (English)", n: 2 }, /* 7 Dec 2026 (Farm UI round 2): intended, the group's name */
-    { key: "girlpowerbr", label: "Female power (Brazil)", n: 1 }, { key: "other", label: "Other", n: 1 }]);
+  assert.deepEqual(clone(v.chips), [{ key: "romance", label: "Romance", n: 1 }, { key: "drama", label: "Drama", n: 1 }, { key: "anime", label: "Anime Edits", n: 1 },
+    { key: "femalepower", label: "Female power (English)", n: 2 }, /* 7 Dec 2026 (Farm UI round 2): intended, the group's name */ { key: "other", label: "Other", n: 1 }]);
   assert.equal(v.sel, "all"); assert.equal(v.total, 6); assert.equal(v.items.length, 6);
   /* a genre picked: its cards only */
   const fp = P.reviewByGenre(items, {}, "femalepower", LABELS);
@@ -93,15 +96,20 @@ test("reviewByGenre: chips for the genres waiting, in Make's order with Other la
   assert.deepEqual(clone(one.chips), []); assert.equal(one.sel, "all"); assert.equal(one.items.length, 2);
   assert.deepEqual(clone(P.reviewByGenre([], {}, "drama").chips), []);
   /* the labels without the overview still read right */
-  assert.equal(P.reviewByGenre(items, {}, "all").chips.find((c) => c.key === "girlpowerbr").label, "Female power (Brazil)");
+  assert.equal(P.reviewByGenre(items, {}, "all").chips.find((c) => c.key === "anime").label, "Anime Edits");
+  /* 19 Dec 2026: an old Female power (Brazil) card (an answer still cached says girlpowerbr) gets no chip of its own: Other */
+  const old = P.reviewByGenre(items.concat([item("g", { style: "gp-line" }, "girlpowerbr")]), {}, "girlpowerbr", LABELS);
+  assert.equal(old.sel, "all"); assert.ok(!old.chips.some((c) => c.key === "girlpowerbr")); assert.equal(old.chips.find((c) => c.key === "other").n, 2);
 });
 
-test("genreOf: the server's genre, else the recipe's, else Female power (English) / Girl Power by style, else Other", () => {
+test("genreOf: the server's genre, else the recipe's, else Female power (English) / Anime Edits by style, else Other", () => {
   const { P } = page();
   assert.equal(P.genreOf(item("a", { genre: "drama" }, "romance")), "romance");
   assert.equal(P.genreOf(item("a", { genre: "drama" })), "drama");
   assert.equal(P.genreOf(item("a", { style: "stock-badgirl" })), "femalepower");
-  assert.equal(P.genreOf(item("a", { style: "gp-line" })), "girlpowerbr");
+  assert.equal(P.genreOf(item("a", { style: "anime-flow" })), "anime");
+  assert.equal(P.genreOf(item("a", { style: "gp-line" })), "other", "19 Dec 2026: Female power (Brazil) is gone");
+  assert.equal(P.genreOf(item("a", { style: "gp-line", genre: "girlpowerbr" }, "girlpowerbr")), "other");
   assert.equal(P.genreOf(item("a", { style: "movie-dialogue" })), "other");
   assert.equal(P.genreOf(item("a", {}, "other")), "other");
   assert.equal(P.genreOf({ id: "a" }), "other");
@@ -118,7 +126,7 @@ test("Review: the chip row (All first, counts, the pick pressed), the cards of t
   const n = items.length, fp = items.filter((x) => x.genre === "femalepower").length;
   assert.match(all, new RegExp('class="edbank on" data-egenre="all" aria-pressed="true"><span>All</span><b class="edbn">' + n + "</b>"));
   assert.match(all, new RegExp('data-egenre="femalepower" aria-pressed="false"><span>Female power \\(English\\)</span><b class="edbn">' + fp + "</b>"));
-  assert.deepEqual([...all.matchAll(/data-egenre="([a-z]+)"/g)].map((m) => m[1]), ["all", "romance", "drama", "femalepower", "girlpowerbr", "other"]);
+  assert.deepEqual([...all.matchAll(/data-egenre="([a-z]+)"/g)].map((m) => m[1]), ["all", "romance", "drama", "anime", "femalepower", "other"]);
   assert.equal((all.match(/<article class="edcard/g) || []).length, Math.min(12, n));
   assert.match(P.allHtml(), new RegExp("Approve all " + Math.min(12, n) + " on screen"));
   /* Female power picked: its cards, its count on Approve all, remembered */
@@ -136,17 +144,18 @@ test("Review: the chip row (All first, counts, the pick pressed), the cards of t
 
 test("Review: the choice survives a reload; approving the genre's last card goes back to All, kept on the phone", () => {
   const items = clone(Sample.sampleReview(NOW));
-  const { P, mem } = page({ ls: { bs_hq_review_genre: "girlpowerbr" } });
+  const { P, mem } = page({ ls: { bs_hq_review_genre: "anime" } });
   P.state().review = items;
   const html = P.reviewList();
-  assert.match(html, /class="edbank on" data-egenre="girlpowerbr" aria-pressed="true">/);
-  const gp = items.filter((x) => x.genre === "girlpowerbr");
+  assert.match(html, /class="edbank on" data-egenre="anime" aria-pressed="true">/);
+  const gp = items.filter((x) => x.genre === "anime");
+  assert.equal(gp.length, 1);
   assert.equal((html.match(/<article class="edcard/g) || []).length, gp.length);
-  /* every Girl Power card decided: All again, kept */
+  /* every Anime Edits card decided: All again, kept */
   for (const it of gp) P.state().decided[it.id] = { choice: "approve", undoUntil: Date.now() + 60000 };
   const back = P.reviewList();
   assert.match(back, /class="edbank on" data-egenre="all" aria-pressed="true">/);
-  assert.doesNotMatch(back, /data-egenre="girlpowerbr"/);
+  assert.doesNotMatch(back, /data-egenre="anime"/);
   assert.equal(mem.bs_hq_review_genre, "all");
   /* a list still loading or empty never changes the kept choice */
   const s = page({ ls: { bs_hq_review_genre: "drama" } });

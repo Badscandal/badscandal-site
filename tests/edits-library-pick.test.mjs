@@ -93,8 +93,8 @@ test("pages/pick: Female power (English), either style, = posts it AND gets her 
   assert.equal(r.j.page.herPhotos, true);
   assert.equal(r.j.changed, true);
   assert.equal((await pick(store, J2)).j.changed, false, "again: nothing to change");
-  const m = await pick(store, ["tiktok:made_up_mtok", "instagram:made_up_mgram"], { body: { type: "lines", hers: false } });
-  assert.deepEqual(m.j.page.styles, ["movie", "lines"]);
+  const m = await pick(store, ["tiktok:made_up_mtok", "instagram:made_up_mgram"], { body: { type: "anime", hers: false } });
+  assert.deepEqual(m.j.page.styles, ["movie", "anime"]);
   assert.equal(m.j.page.herPhotos, false);
 });
 
@@ -215,11 +215,11 @@ test("Not set yet: allowed to save (Accounts › Settings, posts []); it posts n
   await assert.rejects(P.take(store, { name: STOCK.name, page: FRESH.id, by: "Luke" }, NOW), /don't post Female power \(English\)/);
   assert.equal((await call("/api/edits/pages/lock", { body: { id: FRESH.id, type: "stock", on: true }, store })).j.code, "not-posted");
   /* set up fully later, from the same settings */
-  const back = await call("/api/edits/accounts/save", { body: { id: "tiktok:made_up_ntok", posts: ["lines"] }, store });
+  const back = await call("/api/edits/accounts/save", { body: { id: "tiktok:made_up_ntok", posts: ["anime"] }, store });
   assert.equal(back.s, 200, back.text);
   const p2 = (await B.readPages(store)).find((x) => x.id === FRESH.id);
-  assert.deepEqual([p2.notSet, B.stylesOf(p2)], [undefined, ["lines"]]);
-  assert.equal((await call("/api/edits/pages/lock", { body: { id: FRESH.id, type: "lines", on: true }, store })).s, 200);
+  assert.deepEqual([p2.notSet, B.stylesOf(p2)], [undefined, ["anime"]]);
+  assert.equal((await call("/api/edits/pages/lock", { body: { id: FRESH.id, type: "anime", on: true }, store })).s, 200);
 });
 
 test("page: a Not set yet niche says so, is never in the Library's choices or the pick's lock question; its settings have the Not set yet box", () => {

@@ -67,7 +67,7 @@ test("Library: Ready · Going out · Posted with their counts (overdue is a red 
   const top = P.topHtml();
   assert.match(top, /<h1>Library<\/h1>/);
   assert.deepEqual([...top.matchAll(/data-fpost="([a-z]+)"/g)].map((m) => m[1]), ["ready", "waiting", "done"]);
-  assert.match(top, /data-fpost="ready" aria-selected="true">Ready <span class="fmcount fmb-neu">13<\/span>/, "10 movie + 2 Female power (English) + 1 Female power (Brazil)");
+  assert.match(top, /data-fpost="ready" aria-selected="true">Ready <span class="fmcount fmb-neu">13<\/span>/, "10 movie + 2 Female power (English) + 1 Anime Edits");
   const red = Sample.sampleTracking(NOW).counts.missing;
   assert.ok(red >= 2);
   assert.match(top, new RegExp('data-fpost="waiting" aria-selected="false">Going out <span class="fmcount fmb-neu fm-late" aria-label="4 waiting, ' + red + ' overdue">4</span>'), "9 Dec 2026: only videos with an app still to go");
@@ -77,7 +77,7 @@ test("Library: Ready · Going out · Posted with their counts (overdue is a red 
   }
   /* on Make, a low group says so on its own card */
   P.state().sub = "make";
-  const make = P.makeHtml({ ...OV(), groups: Sample.sampleBanks().groups, worker: { online: true, styles: ["dialogue", "badgirl", "girlpower"], library: {} } }, {});
+  const make = P.makeHtml({ ...OV(), groups: Sample.sampleBanks().groups, worker: { online: true, styles: ["dialogue", "badgirl"], library: {} } }, {});
   assert.match(make, /<b>Female power \(English\)<\/b><small>[^<]*<\/small><span class="edready">2 ready <i class="edlowpill">low<\/i><\/span>/);
   assert.match(make, /<b>Movie edits<\/b><small>[^<]*<\/small><span class="edready">10 ready<\/span>/);
 });
@@ -111,13 +111,14 @@ test("the remembered place: old tabs open their new place (Posted -> Post › Do
    Make no longer starts from a style (Luke: "remove the need for presets"): it starts from the group. The full Make rules
    are in tests/edits-make.test.mjs; here: the group cards, that an old style id changes nothing, and that Female power (English) picks
    its one song for you. */
-test("Make: 'What are you making?' first (three group cards with N ready and low); no style choice anywhere", () => {
+test("Make: 'What are you making?' first (the group cards with N ready and low); no style choice anywhere", () => {
   const { P } = page();
-  const ov = { ...OV(), groups: Sample.sampleBanks().groups, worker: { online: true, styles: ["dialogue", "badgirl", "girlpower"], library: {} } };
+  const ov = { ...OV(), groups: Sample.sampleBanks().groups, worker: { online: true, styles: ["dialogue", "badgirl"], library: {} } };
   const html = P.makeHtml(ov, {});
   assert.match(html, /<span class="edst">What are you making\?<\/span>/);
   /* 7 Dec 2026 (Make chooser): intended change, each card is a button that opens its group's screen (no Make bar here) */
-  assert.deepEqual([...html.matchAll(/data-mkgo="([a-z]+)"/g)].map((m) => m[1]), ["movie", "stock", "lines"]);
+  assert.deepEqual([...html.matchAll(/data-mkgo="([a-z]+)"/g)].map((m) => m[1]), ["movie", "stock"]);
+  assert.doesNotMatch(html, /Brazil|data-mkgo="lines"/, "19 Dec 2026: Female power (Brazil) is gone from Make");
   assert.doesNotMatch(html, /name="preset"|Movie edits 1|Make a style first/);
   assert.doesNotMatch(html, /class="sendbtn"/);
   assert.equal(P.makeModel(ov, { preset: "psample01" }).missing, "Pick what to make", "an old style id is ignored");
@@ -142,14 +143,16 @@ test("Make: a group the Mac can't make yet is grey with its reason on its card a
 /* ---------- P3: [Style] on Review and Jobs ---------- */
 /* 7 Dec 2026 (Make rework): intended change, the tag is the edit's GROUP, worked out from its style (Luke: "add the group
    as the card's tag"); the genre chips stay as they are. An edit whose group can't be told has no tag. */
-test("Review: a card's line starts with its group (Movie edits, Female power (English), Female power (Brazil)); Jobs: the group before the line", () => {
+test("Review: a card's line starts with its group (Movie edits, Female power (English), Anime Edits); Jobs: the group before the line", () => {
   const { P } = page();
   const items = Sample.sampleReview(NOW);
   const card = (id) => P.reviewCard(items.find((i) => i.id === id));
   assert.match(card("touchme__movie-dialogue__s900"), /<p class="edline"><b class="edtag">Movie edits<\/b> /);
   assert.match(card("medaseubody__movie-card__s902"), /<p class="edline"><b class="edtag">Movie edits<\/b> /, "an edit from before styles is filed all the same");
   assert.match(card("touchme__stock-badgirl__s909"), /<p class="edline"><b class="edtag">Female power \(English\)<\/b> /, "its old style said Movie edits 1: the style wins");
-  assert.match(card("gp__gp-line__s910"), /<p class="edline"><b class="edtag">Female power \(Brazil\)<\/b> /);
+  assert.match(card("touchme__anime-flow__s910"), /<p class="edline"><b class="edtag">Anime Edits<\/b> /);
+  /* 19 Dec 2026: an old Female power (Brazil) edit keeps the name the server gives it (edits.mjs RETIRED_GROUPS) */
+  assert.equal(P.groupWord({ groupLabel: "Female power (Brazil)", recipe: { style: "gp-line" } }), "Female power (Brazil)");
   assert.doesNotMatch(card("touchme__vibe-bigword__s903"), /edtag/);
   /* without a groupLabel from the server, the page works it out from the recipe's style */
   assert.equal(P.groupWord({ recipe: { style: "stock-badgirl" } }), "Female power (English)");
@@ -166,7 +169,7 @@ test("Review: a card's line starts with its group (Movie edits, Female power (En
 test("Ready to post: one bank chip per group with its count and a low mark; its low-stock line set right there; Not sorted only when it holds edits", async () => {
   const { P, posts } = page();
   const p = POSTS();
-  assert.deepEqual(P.bankList(p).map((b) => [b.id, b.ready, b.low]), [["movie", 10, false], ["anime", 0, false], ["stock", 2, true], ["lines", 1, true]]);
+  assert.deepEqual(P.bankList(p).map((b) => [b.id, b.ready, b.low]), [["movie", 10, false], ["anime", 1, false], ["stock", 2, true]]);
   const html = P.readyHtml(p);
   assert.match(html, /data-pbank="movie" aria-pressed="true"><span>Movie edits<\/span><b class="edbn">10<\/b>/);
   assert.match(html, /class="edbank low" data-pbank="stock"[^>]*><span>Female power \(English\)<\/span><b class="edbn">2<\/b><i class="edlowpill" aria-label="running low">low<\/i>/);
@@ -238,7 +241,7 @@ test("the page an edit is for: only live pages of its style's family (never anot
   assert.match(P.readyHtml(none), /data-farea="farm" data-acaddnew="1">Add an account for Movie edits first</);
   /* 7 Dec 2026 (Accounts): a group that handles several styles is offered for each; a page from before (no styles) for its family */
   assert.deepEqual(P.pagesFor(p, "stock").map((x) => x.name), ["Sample Fan Page", "Sample Bad Girl Page"]);
-  assert.deepEqual(P.pagesFor({ pages: [{ id: "pgold", family: "lines", name: "Old" }] }, "lines").map((x) => x.name), ["Old"]);
+  assert.deepEqual(P.pagesFor({ pages: [{ id: "pgold", family: "anime", name: "Old" }] }, "anime").map((x) => x.name), ["Old"]);
   assert.doesNotMatch(P.readyHtml(none), /data-ptake=/);
 });
 
@@ -363,7 +366,7 @@ test("Not sorted: 'What is it?' (posts/sort {name, group}), never a Take button"
   P.state().bank = "unsorted";
   P.state().overview = OV();
   const html = P.readyHtml(p);
-  assert.match(html, new RegExp('<label class="edfor">What is it\\?<select data-psortsel="' + id + '"><option value="">Pick what it is</option><option value="movie">Movie edits</option><option value="anime">Anime Edits</option><option value="stock">Female power \\(English\\)</option><option value="lines">Female power \\(Brazil\\)</option></select>'));
+  assert.match(html, new RegExp('<label class="edfor">What is it\\?<select data-psortsel="' + id + '"><option value="">Pick what it is</option><option value="movie">Movie edits</option><option value="anime">Anime Edits</option><option value="stock">Female power \\(English\\)</option></select>'));
   assert.doesNotMatch(html.slice(html.indexOf("edgrid")), /data-ptake=/);
   await P.sortPost(id);
   assert.equal(posts.length, 0, "nothing picked: nothing sent");

@@ -9,7 +9,7 @@
      ideas/<family>/request.json   {id, family, n, state: waiting|done|failed, at, lines, error, answeredAt}
                                    ONE request per family: a new one replaces a waiting one
      ideas/<family>/dislikes.json  [{line, at}] (deduped, case and spaces ignored; the newest DISLIKE_KEEP kept)
-   family = "badgirl" (Female power (English), edit style badgirl) | "girlpower" (Female power (Brazil), edit style girlpower)
+   family = "badgirl" (Female power (English), edit style badgirl)
             | "journal" (Herself Journal, edit style journal, 11 Dec 2026: sentence case, about men, loyalty and standards;
               its lines may be up to 420 characters, JOURNAL_MAX).
 
@@ -21,7 +21,6 @@ import { EditsError, CAPTION_MAX, JOURNAL_MAX, decisionLog } from "./edits.mjs";
 
 export const FAMILIES = [
   { key: "badgirl", label: "Female power (English)", style: "stock-badgirl", editStyle: "badgirl" },
-  { key: "girlpower", label: "Female power (Brazil)", style: "gp-line", editStyle: "girlpower" },
   { key: "journal", label: "Herself Journal", style: "hj-photo", editStyle: "journal", max: JOURNAL_MAX }, /* 11 Dec 2026 */
 ];
 /* the longest line a family takes (Herself Journal's are longer) */
@@ -36,7 +35,7 @@ const fail = (m, s = 400, code) => { throw new EditsError(m, s, code); };
 const reqKey = (f) => "ideas/" + f + "/request.json";
 const disKey = (f) => "ideas/" + f + "/dislikes.json";
 export const familyOf = (k) => FAMILIES.find((f) => f.key === k) || null;
-const okFamily = (k) => { const f = familyOf(String(k == null ? "" : k)); if (!f) fail("Which captions: badgirl, girlpower or journal?"); return f.key; };
+const okFamily = (k) => { const f = familyOf(String(k == null ? "" : k)); if (!f) fail("Which captions: badgirl or journal?"); return f.key; };
 /* one line: no control characters or newlines, spaces squeezed, trimmed */
 export const cleanIdea = (v) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
 const same = (a) => cleanIdea(a).toLowerCase();
@@ -150,9 +149,6 @@ const SAMPLE_LINES = {
   badgirl: ["i'm not mean, i just don't repeat myself", "my standards called, they said no", "you were a phase. i'm the era", "i don't argue, i just leave you on seen",
     "blocked, unblocked, blocked again. character arc", "sorry, i only text back on my birthday", "i'm the plot twist you weren't ready for", "not jealous, just better at this",
     "my red flags have red flags and i love them", "cute that you thought you had options", "i said what i said. then i said it louder", "your loss looks good on me"],
-  girlpower: ["eu não corro atrás, eu sigo em frente", "homem fraco não aguenta mulher decidida", "sumiu? ótimo, sobrou espaço", "meu brilho não depende de ninguém",
-    "não preciso de príncipe, já sou a rainha", "quem não soma, sai da foto", "pode ir, a porta é logo ali", "eu me escolho todo dia",
-    "não sou difícil, você que é pouco", "chorei uma vez, aprendi pra sempre", "minha paz vale mais que sua desculpa", "independente e de salto"],
   /* 11 Dec 2026: made-up Herself Journal lines (sentence case, longer) */
   journal: ["A man who wants you will make it obvious. Everything else is noise.", "Loyalty isn't a big gesture. It's the small things he does when nobody is watching.",
     "I stopped explaining my standards to people who were never going to meet them.", "If he made you feel like an option once, believe him.",
@@ -161,5 +157,5 @@ const SAMPLE_LINES = {
 };
 export function sampleIdeas(family, now = Date.now()) {
   const f = familyOf(family) ? family : "badgirl";
-  return { sample: true, request: { id: "isample" + (f === "badgirl" ? "01" : f === "girlpower" ? "02" : "03"), family: f, n: 12, state: "done", at: now - 3 * 60000, lines: SAMPLE_LINES[f].slice(), error: "", answeredAt: now - 60000 }, dislikes: [] };
+  return { sample: true, request: { id: "isample" + (f === "badgirl" ? "01" : "03"), family: f, n: 12, state: "done", at: now - 3 * 60000, lines: SAMPLE_LINES[f].slice(), error: "", answeredAt: now - 60000 }, dislikes: [] };
 }

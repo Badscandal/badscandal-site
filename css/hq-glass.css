@@ -744,10 +744,6 @@ body.ws-farm .login button[type="submit"],
   --art-1:#f776bc;--art-2:#bb3979;
   --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='3' y='6' width='26' height='20' rx='5'/%3E%3Cpath d='M8 16h6m4 0h6M8 21h3m4 0h9'/%3E%3C/svg%3E");
 }
-#edMake .mkgroup:is([data-mkgo="lines"],[data-mkwhy="group:lines"]) {
-  --art-1:#19ae98;--art-2:#05796f;
-  --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10a5 5 0 0 1 5-5h16a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H14l-7 5v-5a5 5 0 0 1-4-5zM10 11h12M10 17h8'/%3E%3C/svg%3E");
-}
 #workspace #edMake .mkgroup.off::before {filter:saturate(.6)}
 #workspace #edMake .mkgroup :is(b,small,.edready) {grid-column:2;min-width:0;line-height:1.32}
 #workspace #edMake .mkgroup b {font-weight:655;letter-spacing:-.02em;font-size:18px}

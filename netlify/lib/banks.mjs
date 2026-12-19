@@ -47,8 +47,7 @@ export const FAMILIES = [
   { key: "anime", label: "Anime Edits", editStyles: ["anime"] },
   /* 6 Dec 2026: Female power (PR #154): Storyblocks stock, not films */
   { key: "stock", label: "Female power (English)", editStyles: ["badgirl", "journal"] }, /* 11 Dec 2026: + Herself Journal (her photos & videos) */
-  /* 6 Dec 2026: Girl Power (BR): one locked clip, a Portuguese line (no mood, no song) */
-  { key: "lines", label: "Female power (Brazil)", editStyles: ["girlpower"] },
+  /* 19 Dec 2026: Female power (Brazil) (family "lines") is gone: edits.mjs RETIRED_GROUPS */
 ];
 /* 11 Dec 2026 (Luke: "female power and herself journal are mixed same thing … just needs options in make"): Herself
    Journal (edit style journal, her own photos and videos) is part of Female power (English), not a family of its own.
@@ -655,7 +654,7 @@ export async function saveGroupThreshold(store, now, body) {
 export function readyCounts(records, presets = []) {
   const counts = { [UNSORTED]: 0 };
   for (const g of GROUPS) counts[g.key] = 0;
-  for (const r of records) if (r && r.state === "ready") counts[groupOf(r, presets) || UNSORTED]++;
+  for (const r of records) if (r && r.state === "ready") { const k = groupOf(r, presets); counts[k in counts ? k : UNSORTED]++; } /* 19 Dec 2026: a removed group's old edit counts as not sorted */
   return counts;
 }
 export const lowText = (name, n) => name + " is running low: " + n + " ready";

@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · Female power (Brazil) removed
+
+Luke asked for Female power (Brazil) to be removed from Farm Accounts and from Make. The group `lines`, edit style `girlpower`, renderer style `gp-line`, genre `girlpowerbr` and the photo picker are out of `netlify/lib/edits.mjs`, `banks.mjs`, `posts.mjs`, `ideas.mjs`, `direct-edits.mjs` and `js/hq-edits.js`. `RETIRED_GROUPS` in `edits.mjs` keeps the old name for edits made earlier, which still file under `lines`. The preview endpoints (`gp-preview`, `gp-previews`) stay because her photos & videos use them. The Mac mini still sends `gpPhotos` in its poll and HQ ignores it. Tests: `tests/edits-brazil-removed.test.mjs`.
+
 ## 18 Dec 2026 · Personal upload scheduling and final assignment (#264)
 
 Live. In People the owner can allow or remove scheduling for a specific active admin. The permission applies to New post and eligible saved drafts with verified uploader IDs. Disabling or resetting that login removes the grant. For sign-in links first revoke scheduling. Existing bookings remain. A wrong pair, unavailable slot or uncertain receipt is a reason to check the original entry before any further action.

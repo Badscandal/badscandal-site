@@ -238,7 +238,7 @@ test("4. Laura oversees YouTube for every niche: she reports a niche with no cha
 test("5. ?sample=1: complete niches and one missing its YouTube channel", () => {
   const list = Sample.sampleSetup().pages;
   const { H, st } = edits({ sample: true });
-  st.setup = { pages: list, families: [{ key: "movie", label: "Movie edits" }, { key: "stock", label: "Female power (English)" }, { key: "lines", label: "Female power (Brazil)" }], uploads: null };
+  st.setup = { pages: list, families: [{ key: "movie", label: "Movie edits" }, { key: "anime", label: "Anime Edits" }, { key: "stock", label: "Female power (English)" }], uploads: null };
   const ns = H.nicheList(st.setup.pages);
   assert.ok(ns.length >= 2);
   assert.ok(ns.some((n) => n.missing.length === 0), "a complete niche");

@@ -180,7 +180,7 @@ test("the overlay: TikTok's For You and Instagram's Reels buttons, the group's h
   /* no group for that app (Bad girl has no TikTok) or no group at all: a made-up name */
   assert.equal(P.reelHandle("stock", "tiktok"), "yourpage");
   assert.equal(P.reelHandle("stock", "instagram"), "madeup.badgirl");
-  assert.equal(P.reelHandle("lines", "instagram"), "yourpage");
+  assert.equal(P.reelHandle("anime", "instagram"), "yourpage");
   assert.equal(P.reelHandle("", "tiktok"), "yourpage");
   /* nothing in the overlay can be tapped, and no app's logo or file is used */
   assert.doesNotMatch(tt + ig, /<button|<a |<img|href=|https?:/);
