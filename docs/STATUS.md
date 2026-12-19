@@ -1,6 +1,8 @@
 # HQ status (update on every deploy)
 
-## 19 Dec 2026 · Ads, Content and Farm
+## 19 Dec 2026 · Ads, Content and Farm (#288)
+
+The 14 production assets matched the preview with cache `a55c7e4248b1`. All 21 signed-out API checks returned 401. Chromium and WebKit showed the sign-in screen without loading private records. Both Node 22 and 24 passed all 2,086 tests on the merged version.
 
 The HQ shell loads the three current workspaces after checking the signed-in session. Its account-history read only requests the manual account and post documents. Removed legacy assignments, decision cards, messages, profiles and activity bylines from the interface. Retained operator checks and the existing post and media controls.
 

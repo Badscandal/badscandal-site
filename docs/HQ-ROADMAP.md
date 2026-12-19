@@ -1,6 +1,8 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
-## 19 Dec 2026 · Ads, Content and Farm
+## 19 Dec 2026 · Ads, Content and Farm (#288)
+
+Released in #288. Verified production assets, sign-in checks and existing bookings. Next, combine the landing page reports and campaign costs in Ads. Check missing labels in the installed browser.
 
 The dashboard has three workspaces. Keep Ads limited to campaign and spending reports, Content focused on production and Farm focused on posted results and issues. Keep account access, held transfers and verified public results distinct. Preserve real handles and captions. This display update leaves scheduling, workers and posting rules untouched.
 
