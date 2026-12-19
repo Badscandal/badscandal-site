@@ -5425,6 +5425,11 @@
       }).join("");
     }).join("")+'</div>';
   }
+  function groupPhoneReady(row,page) {
+    var phone=row&&row.farm;
+    return !!(phone && !row.notReady && phone.page===page && phone.phone && phone.status==="posting" &&
+      !(phone.posting && phone.posting.on===false));
+  }
   function plannerPairs(it) {
     var out=[], channels=(ytData()||{}).channels||[];
     upKinds().forEach(function(k){
@@ -5432,20 +5437,21 @@
       if(it && ((it.family||bankKey(it))!==family || !!it.hers!==personal))return;
       var list=schedAccounts(it||{family:family,hers:personal});
       list.filter(function(a){return a.platform==="tiktok";}).forEach(function(a){
-        var grouped=family==="stock" && journalGroup(a.page);
+        var journal=family==="stock" && journalGroup(a.page);
+        var grouped=journal || family==="anime" || family==="movie";
         // New files use the protective personal-media path. Saved drafts keep their recorded kind.
-        if(grouped && !it && !personal)return;
+        if(journal && !it && !personal)return;
         var ch=channels.find(function(y){return y.page===a.set && y.studio && y.source===a.id && y.handle===a.page.youtube;});
         if(!ch)return;
         var ig=list.find(function(x){return x.set===a.set && x.platform==="instagram";});
         var issue=ch.api==="ready" && !ch.studio.paused && (ch.light||{}).state!=="access" ? "" : "Check YouTube access";
         if(grouped){
-          if(!ig || ig.notReady || ig.farm.page!==a.set || ig.farm.status!=="posting")issue="Check Instagram";
-          if(a.notReady || a.farm.page!==a.set || a.farm.status!=="posting")issue="Check TikTok";
+          if(!groupPhoneReady(ig,a.set))issue="Check Instagram";
+          if(!groupPhoneReady(a,a.set))issue="Check TikTok";
         }
         // Pin the entire selected group across draft processing, refreshes and retries.
         var key=[k.key,a.set,a.id,ch.studio.channelId,ch.handle,grouped ? (ig && ig.id || "missing") : ""].join("|");
-        out.push({key:key,kind:k.key,label:grouped?"Herself Journal":k.label,tt:a,ig:ig,
+        out.push({key:key,kind:k.key,label:journal?"Herself Journal":k.label,tt:a,ig:ig,
           grouped:grouped,available:!issue,issue:issue,
           pair:{page:a.set,source:a.id,handle:ch.handle,channelId:ch.studio.channelId}});
       });
@@ -5596,7 +5602,11 @@
     }
     var it=c.id&&postItem(c.id), u=state.up||{}, busy=u.busy||c.sending, off=busy?" disabled":"";
     var pairs=plannerPairs(it), picked=pairs.find(function(x){return x.key===c.key;});
-    var oneJournal=pairs.filter(function(x){return x.grouped;}).length===1;
+    // Display each unique group once. Retain the channel name when two groups share a label.
+    function groupLabel(x){
+      var unique=x.grouped && !pairs.some(function(y){return y!==x && y.label===x.label;});
+      return x.label+(unique?"":" · @"+x.pair.handle)+(x.issue?" · "+x.issue:"");
+    }
     var active=picked && picked.available;
     var saved=!c.id && !state.upFile && !busy && state.posts && state.posts.items ?
       state.posts.items.filter(function(it){return it.canResumeBooking && it.draft;}) : [];
@@ -5625,7 +5635,7 @@
       (saved.length?'<label>Choose from Ready<select data-pw-input="saved"><option value="">Choose a saved video</option>'+
         saved.map(function(it){return '<option value="'+esc(it.id)+'">'+esc((it.title||"Uploaded video")+" · "+it.id)+'</option>';}).join("")+'</select></label>':"")+
       '<label>Account group<select data-pw-input="key"'+off+'><option value="">Choose accounts</option>'+
-      pairs.map(function(x){return '<option value="'+esc(x.key)+'"'+(x.key===c.key?" selected":"")+(x.available?"":" disabled")+'>'+esc(x.label+(x.grouped&&oneJournal?"":" · @"+x.pair.handle)+(x.issue?" · "+x.issue:""))+'</option>';}).join("")+
+      pairs.map(function(x){return '<option value="'+esc(x.key)+'"'+(x.key===c.key?" selected":"")+(x.available?"":" disabled")+'>'+esc(groupLabel(x))+'</option>';}).join("")+
       '</select></label>'+plannerRoute(picked,c.ig,off)+
       '<div class="pw-when"><label>Date<input type="date" data-pw-input="day" min="'+fDay(Date.now())+'" value="'+esc(c.day)+'"'+off+'></label>'+
       '<label>TikTok time<input type="time" data-pw-input="time" value="'+esc(c.time)+'"'+off+'></label></div>'+

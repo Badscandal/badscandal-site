@@ -6,6 +6,12 @@ The rule is in the inline script of `tools/song-template.html` (order: a tapped 
 
 Site-wide: `js/i18n.js` reads `<html data-geo>` after the saved choice and before the device language; `netlify/edge-functions/site-geo.js` (the song function re-exported, with its own path list) writes it. A new page that loads `js/i18n.js` needs `data-geo=""` on `<html>` and its URL shapes in that list (`tests/site-language.test.mjs`).
 
+## 19 Dec 2026 · Calendar account groups (#278)
+
+Live in #278. All three groups showed the correct handles in New post with no Instagram checkbox. The previously scheduled phone destinations and times stayed in place. No booking was made during verification.
+
+Farm → Calendar → New post groups TikTok, Instagram and YouTube for Anime Edits and Movie edits as it already does for Herself Journal. The picker shows all three handles. If any destination needs attention, fix the account and reopen the saved draft. Existing bookings keep their original destinations.
+
 ## 19 Dec 2026 · Calendar video versions (#276)
 
 Live in #276. The matching Mac publisher is installed. It returned idle with three verified API connections, unchanged channel routes and the same review history. No public test post was made.

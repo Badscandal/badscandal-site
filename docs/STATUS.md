@@ -2,9 +2,15 @@
 
 ## 19 Dec 2026 · Song pages: language by country, EN / ES / PT buttons
 
-Not live yet (branch `survivors-language`). Every song page opens in Portuguese from Brazil and in Spanish from Spanish-speaking Latin America, whatever the phone's language; elsewhere the device language decides, as before. Three buttons top right (EN, ES, PT) change the words in place and keep the choice under the home page's own key, so no visit is counted twice.
+Released in #275. Every song page opens in Portuguese from Brazil and in Spanish from Spanish-speaking Latin America, whatever the phone's language; elsewhere the device language decides, as before. Three buttons top right (EN, ES, PT) change the words in place and keep the choice under the home page's own key, so no visit is counted twice.
 
 The same rule now covers the rest of the site (home, plug-in store, plug-in update page): Brazil opens in Portuguese, Spanish-speaking Latin America in Spanish, a tapped EN / ES / PT still wins. Future releases get it from the song template.
+
+## 19 Dec 2026 · Calendar account groups (#278)
+
+Production matched twelve release assets with cache `d5b092072046`. All thirteen signed-out checks returned 401. All 2,040 tests passed on Node 22 and 24 at the release commit. The course booking exercise passed in both languages.
+
+The selected Instagram account stays tied to the same group through caption review. Calendar checks both phone accounts and the YouTube connection again before reserving either phone slot. TikTok goes first and YouTube waits for TikTok confirmation. Wide originals still need a separate 9:16 Short.
 
 ## 19 Dec 2026 · Calendar video versions (#276)
 

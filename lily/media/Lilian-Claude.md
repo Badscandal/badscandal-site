@@ -242,7 +242,7 @@ Your computer or phone · HQ → Farm → Calendar
 1. Use your own HQ login outside the remote window. Search Calendar for the video and check Content → Library → Ready before uploading. If already saved, use the existing item. If already booked, open the event and use Move when available. Check the revised plan. Never book it twice.
 2. With scheduling access, open Farm → Calendar → + New post on your own login. You can book your own uploads at a specific time. For a saved draft, use Choose from Ready. If a button or file is missing, refresh once and ask Luke, the HQ owner, to check access. Leave existing bookings in place.
 3. For a new file, select Choose video or drop it into a desktop time slot. Pick the approved download from Files or Downloads. Use MP4 or MOV up to 200 MB. Watch the preview and verify its version. If too large, request a smaller delivery export from the same take, then check it on your phone.
-4. Choose Channel pair and read both handles, TikTok first and YouTube second. Select Include Instagram only if that exact account is requested and offered. Set Date and TikTok time, for example 19:30 in the time zone printed below. For an exact booking, keep the time filled in and check the day in that zone.
+4. Choose Account group. Movie edits, Anime Edits and Herself Journal each include TikTok, Instagram and YouTube automatically. Check all three handles against the approval. If any account is missing or incorrect, stop. A 16:9 original also needs an approved 9:16 file for YouTube. Set Date and TikTok time, for example 19:30 in the time zone printed below. For an exact booking, keep the time filled in and check the day in that zone.
 5. Choose Upload & draft. Claude suggests a caption and hashtags. Read them for names, spelling, relevance and any required disclosures. Edit and save changes. Keep in Ready leaves the file unbooked. Choose Review schedule, check every destination, time, conflict and warning. If the plan is correct and approved, Confirm once. Reopen Calendar and match the saved entry.
 
 Upload & draft finished. Is the post booked?
@@ -259,7 +259,7 @@ Practise booking with an invented filename, destination, date, time and zone. Om
 
 Farm → Calendar · Accounts · Phones
 
-1. Once booked, leave the mini and phones running. HQ supplies the plan and the phone opens the assigned app when due. In a paired booking, the Mac waits for confirmed TikTok delivery before sending the Short to YouTube by API. Instagram runs on its assigned phone when included. Check each result separately.
+1. Once booked, leave the mini and phones running. HQ supplies the plan and the phone opens the assigned app when due. The Mac waits for confirmed TikTok delivery before sending the Short to YouTube by API. Instagram posts later from the assigned phone. Check each result separately.
 2. Open the event in Calendar. Scheduled means booked. While it is running, leave the device alone. For a reported success, check the exact profile, clip and time or public link. An upload that stays private on YouTube still needs review. A missing profile match is uncertain. Check the original before any retry.
 3. For a failed or late result, read the event reason, then the account’s Activity and the phone log at that time. A missing reason is worth reporting as unknown. Use the guide below. Check the existing booking again after a fix and pass any remaining uncertainty to Luke.
 
@@ -275,7 +275,7 @@ On the new phone, check the lock screen, permission prompts and whether TikTok H
 
 Stop at the prompt. Compare the signed-in handle with Accounts → Settings → Phone. Let the owner handle passwords, identity checks and privacy decisions. Check the next health report before proceeding. Keep any restriction or pause in place.
 
-**No pair or Check access**
+**Missing group or Check access**
 
 Check the approved accounts, phone health and YouTube connection. Use the existing Ready item while the owner checks access. Never substitute another channel just to fill the slot.
 
@@ -305,11 +305,11 @@ Write a short example report with the stage, time zone, symptom and next check.
 
 3. **Review the exported take** · In Google Drive, open Team Folder → Badscandal → Completed GPT Edits → Anime Edits → the Dublin completion date. Play the MP4 on your phone with sound and then muted. Compare the hook, beat sync, framing, mask edges and readable words against the reference. Give one timecoded observation. Request revisions in the same chat and recheck the final take.
 
-4. **Get the exact take and slot approved** · Show Luke the final Drive file privately. Agree on the approved take, Anime pair, Instagram choice, future date, time and time zone. Check Calendar and Ready for a matching file or booking. In + New post, verify both handles. If Anime Edits says Check access, keep the file, tell Luke and pause here. Never choose a different channel.
+4. **Get the exact take and slot approved** · Show Luke the final Drive file privately. Agree on the approved take, all three Anime Edits accounts, future date, time and time zone. Check Calendar and Ready for a matching file or booking. In + New post, verify all three handles. If Anime Edits says Check access, keep the file, tell Luke and pause here. Never choose a different channel.
 
-5. **Make one real booking** · In your own HQ → Farm → Calendar → + New post, choose your saved draft or the approved download. Select Anime Edits, set Date and TikTok time. Include Instagram only if approved. For a new file, choose Upload & draft. Check the caption, hashtags and disclosures. In Review schedule, compare every destination and time with the approval. If they match, Confirm once. This can publish publicly.
+5. **Make one real booking** · In your own HQ → Farm → Calendar → + New post, choose your saved draft or the approved download. Select Anime Edits, set Date and TikTok time. Check that TikTok, Instagram and YouTube are all listed. For a new file, choose Upload & draft. Check the caption, hashtags and disclosures. In Review schedule, compare every destination and time with the approval. If they match, Confirm once. This can publish publicly.
 
-6. **Prove it is scheduled** · Reopen Calendar. Find one Scheduled booking for the right take, pair and local time. TikTok goes first. YouTube waits for confirmation. Show Luke the saved entry and the finished MP4 privately. If the result is unclear, stop and check the existing entry together. Never submit again to test it.
+6. **Prove it is scheduled** · Reopen Calendar. Find one Scheduled booking for the right take, group and local time. Check both phone slots. TikTok goes first and YouTube waits for TikTok confirmation. Show Luke the saved entry and the finished MP4 privately. If the result is unclear, stop and check the existing entry together. Never submit again to test it.
 
 Lilian makes and schedules the edit herself. Ask her to show Luke the master and the saved booking privately. A checklist cannot verify the booking.
 
@@ -517,7 +517,7 @@ Seu computador ou celular · HQ → Farm → Calendar
 1. Use seu próprio login do HQ fora da janela remota. Procure o vídeo em Calendar e em Content → Library → Ready antes de enviar. Se já estiver salvo, use esse item. Se já estiver agendado, abra o evento e use Move quando disponível. Confira o novo plano. Evite um segundo agendamento.
 2. Com permissão de agendamento, abra Farm → Calendar → + New post no seu login. Você pode marcar a hora dos seus próprios envios. Para retomar um rascunho, use Choose from Ready. Se faltar o botão ou o arquivo, atualize uma vez e peça ao Luke, proprietário do HQ, para verificar o acesso. Mantenha os agendamentos existentes.
 3. Para um arquivo novo, escolha Choose video ou arraste o arquivo para um horário no computador. Selecione a versão aprovada em Arquivos ou Downloads. Use MP4 ou MOV de até 200 MB. Confira a prévia e a versão. Se for grande demais, peça uma cópia menor da mesma versão e confira no celular.
-4. Em Channel pair, confira os dois perfis, primeiro TikTok e depois YouTube. Marque Include Instagram só se a conta certa foi pedida e aparece ali. Defina Date e TikTok time, por exemplo 19:30 no fuso exibido logo abaixo. Para reservar uma hora exata, mantenha o horário preenchido e confira o dia nesse fuso.
+4. Em Account group, escolha Movie edits, Anime Edits ou Herself Journal. Cada grupo já inclui TikTok, Instagram e YouTube. Confira se os três perfis foram aprovados. Se algum estiver errado ou faltando, pare. Para um original em 16:9, adicione também a versão aprovada em 9:16 para o YouTube. Defina Date e TikTok time, por exemplo 19:30 no fuso exibido logo abaixo. Para reservar uma hora exata, mantenha o horário preenchido e confira o dia nesse fuso.
 5. Escolha Upload & draft. O Claude sugere legenda e hashtags. Confira os nomes, a grafia, o contexto e os avisos necessários. Edite e salve as mudanças. Keep in Ready guarda o arquivo sem agendar. Em Review schedule, confira cada destino, horário, conflito e aviso. Se estiver correto e aprovado, clique uma vez em Confirm. Volte ao Calendar e confira o registro.
 
 Upload & draft terminou. Já está agendado?
@@ -534,7 +534,7 @@ Simule o agendamento com arquivo, destino, data, hora e fuso fictícios. Não in
 
 Farm → Calendar · Accounts · Phones
 
-1. Depois de agendar, deixe o mini e os celulares ligados. O HQ fornece o plano e o celular abre o app indicado na hora prevista. Em uma dupla, o Mac espera a confirmação do TikTok para enviar o Short ao YouTube pela API. O Instagram roda no iPhone indicado quando incluído. Confira cada resultado separadamente.
+1. Depois de agendar, deixe o mini e os celulares ligados. O HQ fornece o plano e o celular abre o app indicado na hora prevista. O Mac espera a confirmação do TikTok para enviar o Short ao YouTube pela API. O Instagram publica depois, pelo iPhone indicado. Confira cada resultado separadamente.
 2. Abra o evento em Calendar. Scheduled indica agendamento. Durante a execução, deixe o aparelho trabalhar. Se houver indicação de sucesso, confira o perfil, vídeo e horário ou o link público. Um envio privado no YouTube ainda precisa de revisão. Se faltar a confirmação no perfil, o resultado é incerto. Confira o original antes de repetir.
 3. Se falhar ou atrasar, veja o motivo no evento e confira Activity da conta e o histórico do iPhone naquele horário. Se faltar o motivo, registre que ele é desconhecido. Use o guia abaixo. Após a correção, confira de novo o agendamento original e leve as dúvidas ao Luke.
 
@@ -550,7 +550,7 @@ No celular novo, confira o bloqueio, as permissões e a tela inicial do TikTok. 
 
 Pare no aviso. Compare o @ conectado com Accounts → Settings → Phone. Senhas, verificações de identidade e decisões de privacidade ficam com o responsável. Confira o próximo relatório de saúde. Mantenha restrições e pausas.
 
-**Falta a dupla ou aparece Check access**
+**Falta o grupo ou aparece Check access**
 
 Confira as contas aprovadas, a saúde do celular e a conexão do YouTube. Mantenha o item em Ready enquanto o responsável verifica o acesso. Nunca troque de canal só para preencher o horário.
 
@@ -580,11 +580,11 @@ Escreva um exemplo curto com a etapa, o fuso, o sintoma e a próxima verificaç�
 
 3. **Revise a versão exportada** · No Google Drive, abra Team Folder → Badscandal → Completed GPT Edits → Anime Edits → data de conclusão em Dublin. Veja o MP4 no celular com som e depois sem som. Compare a abertura, a sincronia, o enquadramento, as bordas da máscara e a leitura das palavras com a referência. Anote uma observação com o tempo exato. Peça ajustes no mesmo chat e confira a versão final.
 
-4. **Confirme a versão e o horário** · Mostre o arquivo final do Drive ao Luke em particular. Confirme a versão aprovada, a dupla de anime, a escolha do Instagram e a data, hora e fuso futuros. Confira Calendar e Ready para evitar duplicatas. Em + New post, confira os dois perfis. Se Anime Edits mostrar Check access, guarde o arquivo, avise o Luke e pare aqui. Nunca troque de canal.
+4. **Confirme a versão e o horário** · Mostre o arquivo final do Drive ao Luke em particular. Confirme a versão aprovada, os três perfis de Anime Edits e a data, hora e fuso futuros. Confira Calendar e Ready para evitar duplicatas. Em + New post, confira os três perfis. Se Anime Edits mostrar Check access, guarde o arquivo, avise o Luke e pare aqui. Nunca troque de canal.
 
-5. **Faça um agendamento real** · No seu HQ → Farm → Calendar → + New post, escolha o rascunho salvo ou o arquivo aprovado. Selecione Anime Edits e defina Date e TikTok time. Inclua o Instagram só se autorizado. Para arquivo novo, use Upload & draft. Revise legenda, hashtags e avisos. Em Review schedule, compare cada destino e horário com o combinado. Se estiver correto, use Confirm uma vez. Isso pode publicar o vídeo para o público.
+5. **Faça um agendamento real** · No seu HQ → Farm → Calendar → + New post, escolha o rascunho salvo ou o arquivo aprovado. Selecione Anime Edits e defina Date e TikTok time. Confira se TikTok, Instagram e YouTube aparecem juntos. Para arquivo novo, use Upload & draft. Revise legenda, hashtags e avisos. Em Review schedule, compare cada destino e horário com o combinado. Se estiver correto, use Confirm uma vez. Isso pode publicar o vídeo para o público.
 
-6. **Comprove o agendamento** · Reabra Calendar. Localize um único agendamento com status Scheduled para a versão, a dupla e a hora local corretas. O TikTok sai primeiro. O YouTube aguarda a confirmação. Mostre o registro salvo e o MP4 final ao Luke em particular. Se houver dúvida, parem e confiram o registro existente juntos. Nunca envie outra vez para testar.
+6. **Comprove o agendamento** · Reabra Calendar. Localize um único agendamento com status Scheduled para a versão, o grupo e o horário local aprovados. Confira os horários do TikTok e do Instagram. O TikTok sai primeiro e o YouTube aguarda a confirmação do TikTok. Mostre o registro salvo e o MP4 final ao Luke em particular. Se houver dúvida, parem e confiram o registro existente juntos. Nunca envie outra vez para testar.
 
 A Lilian cria e agenda a edição. Peça que mostre ao Luke o master e o agendamento salvo em particular. A lista sozinha não comprova o agendamento.
 

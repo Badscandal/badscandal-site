@@ -1,5 +1,11 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · Calendar account groups (#278)
+
+Released in #278. Desktop and mobile tests covered Movie, Anime and Journal groups, saved drafts, a separate Short and a changed phone status. The production check stopped before submission.
+
+New Anime and Movie uploads and saved drafts include Instagram automatically. The course exercise and the bilingual booking guide show the three destinations and ask the learner to check each one before confirming. No migration or backfill is required.
+
 ## 19 Dec 2026 · Calendar video versions (#276)
 
 Released in #276. Desktop and phone checks covered choosing both files, rejecting an incorrect ratio, replacing the original and returning to a saved draft. The first actual public result still needs a normal approved booking.
