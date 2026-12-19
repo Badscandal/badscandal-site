@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 19 Dec 2026 · Song pages in Ads
+
+The old Pages measurements and existing ad platforms share one date range in Ads. The song picker opens on the latest release. People only is the default. Keep the public pages and counters unchanged. Verify the selected song, other stores, spend labels and signed-out access after release.
+
 ## 19 Dec 2026 · Ads, Content and Farm (#288)
 
 Released in #288. Verified production assets, sign-in checks and existing bookings. Next, combine the landing page reports and campaign costs in Ads. Check missing labels in the installed browser.

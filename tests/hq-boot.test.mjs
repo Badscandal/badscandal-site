@@ -7,8 +7,8 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 /* 28 Nov 2026: js/crt.js out (no CRT wordmark on HQ), the two motion files in after hq-lib */
-/* 19 Dec 2026: only Ads, Content, Farm and local worker controls ship. */
-const HQ_SCRIPTS = ["js/hq-lib.js", "js/hq-motion.js", "js/hq.js", "js/hq-operators.js", "js/hq-shell.js", "js/hq-report.js", "js/hq-workspaces.js", "js/hq-edits.js", "js/hq-app.js", "js/hq-cmd.js"];
+/* 19 Dec 2026: Ads now includes the interactive Pages charts and song traffic report. */
+const HQ_SCRIPTS = ["js/hq-lib.js", "js/hq-motion.js", "js/hq.js", "js/hq-operators.js", "js/hq-shell.js", "js/hq-report.js", "js/hq-chart.js", "js/hq-traffic.js", "js/hq-workspaces.js", "js/hq-edits.js", "js/hq-app.js", "js/hq-cmd.js"];
 
 function contentVersion() {
   const h = createHash("sha256");

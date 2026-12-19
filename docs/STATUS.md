@@ -1,5 +1,11 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · Song pages in Ads
+
+The signed-in Ads workspace uses the existing Pages calculation through a restricted admin view. No new counters. Anonymous rows use abbreviated visitor tags. The page report is independent of tracker and campaign errors. A date, page or traffic change discards stale results. Returning to the login screen clears the report. The campaign section lists Meta cost per tap and the monthly budget pace where reporting supports them.
+
+Node 22 and 24 each passed 2,094 tests. Sample checks compared the page totals, breakdowns, charts and filters against the original reports. Tested Chromium and WebKit from 320 to 1,360 pixels and checked the labels in Chrome. The active cache version is 029c2402db2c. Production verification follows approval.
+
 ## 19 Dec 2026 · Ads, Content and Farm (#288)
 
 The 14 production assets matched the preview with cache `a55c7e4248b1`. All 21 signed-out API checks returned 401. Chromium and WebKit showed the sign-in screen without loading private records. Both Node 22 and 24 passed all 2,086 tests on the merged version.

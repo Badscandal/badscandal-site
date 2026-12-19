@@ -152,6 +152,9 @@
     if(/^tik\s*tok\b/i.test(name))return "TikTok";
     return name || "Other";
   }
+  function songKey(title){
+    return window.HQLib && window.HQLib.titleKey ? window.HQLib.titleKey(title) : String(title || "").trim().toLowerCase();
+  }
   function ads(overview, sheet) {
     var o=overview||{}, s=o.spend||{}, from=o.from,to=o.to;
     var tracker=sheet && sheet.connected && sheet.money, cap=tracker && tracker.cap;
@@ -171,13 +174,23 @@
       var p=bucket(platforms,label);add(p.total,c,n);add(total,c,n);p.source=source;
       if(d && d>p.last)p.last=d;
     }
+    var pages=new Map();
+    (o.pages||[]).forEach(function(page){
+      pages.set(songKey(page.title),page);
+      if(page.id)pages.set(songKey(page.id),page);
+    });
     function part(title,pl,c,n,taps){
-      var song=bucket(songs,title || "Unassigned");
+      var page=pages.get(songKey(title));
+      var song=bucket(songs,page ? page.title : String(title || "").trim() || "Unassigned");
+      if(page && measured(page.taps))song.taps=page.taps;
       add(song.total,c,n);
       var line=song.lines.find(function(x){return x.label===pl && x.currency===c;});
       if(!line){line={label:pl,currency:c,spend:0,taps:null};song.lines.push(line);}
       line.spend=Math.round((line.spend+n)*100)/100;
-      if(measured(taps))line.taps=taps;
+      if(measured(taps)){
+        line.taps=taps;
+        if(!measured(song.taps))song.taps=taps;
+      }
     }
     if(direct){
       var c=String(s.currency || "").toUpperCase();
@@ -205,25 +218,44 @@
     var sorted=Array.from(platforms.values()).sort(function(a,b){
       return a.source!==b.source ? a.source==="direct"?-1:1 : order(a,b);
     });
-    return {from:from,to:to,partial:partial,direct:direct,tracker:!!(tracker && Array.isArray(tracker.rows)),trackerPartial:!!(sheet && sheet.partial),platforms:sorted,total:total,cap:cap,
+    return {from:from,to:to,partial:partial,direct:direct,tracker:!!(tracker && Array.isArray(tracker.rows)),trackerPartial:!!(sheet && sheet.partial),platforms:sorted,total:total,cap:cap,through:sheet && sheet.today,
       campaigns:direct?s.campaigns||[]:[],ads:direct?s.ads||[]:[],songs:Array.from(songs.values()).sort(order),
       metaCur:direct?s.currency:"",fetched:direct?s.fetched:""};
   }
-  function budget(c) {
+  function budget(c,today,partial) {
     if(!c || !(c.amount>0) || !c.month || !/^[A-Z]{3}$/.test(c.currency))return "";
     var valid=Number.isFinite(c.spent) && !c.missingRate && c.lastDay && c.lastDay.slice(0,7)===c.month;
     var name=new Date(c.month+"-15T12:00Z").toLocaleDateString("en-GB",{month:"long",year:"numeric",timeZone:"UTC"});
     var pct=valid ? Math.min(100,Math.max(0,c.spent/c.amount*100)):null;
-    var note=valid ? (c.gaps?"Partial reports · ":c.estimated?"Estimated · ":"")+"Through "+dateWord(c.lastDay) : "Awaiting current spending reports";
-    return '<section class="ad-budget"><h2>'+esc(name)+' budget</h2>'+
-      '<div class="ad-budget-n">'+(valid?esc(money(c.spent,c.currency))+" <small>of "+esc(money(c.amount,c.currency))+"</small>":esc(money(c.amount,c.currency)))+'</div>'+
+    var gaps=c.gaps || partial || (today && c.lastDay && c.lastDay<shift(today,-1));
+    var override=c.status==="lukes_call", notes=[];
+    if(valid){
+      notes.push((gaps?"Partial reports · ":c.estimated?"Estimated · ":"")+"Through "+dateWord(c.lastDay)+" · "+
+        (Math.round(c.spent/c.amount*1000)/10)+"% used");
+      if(!gaps){
+        if(c.spent>c.amount)notes.push(money(c.spent-c.amount,c.currency)+" over budget");
+        else notes.push(money(c.amount-c.spent,c.currency)+" left");
+        if(c.perDay>0){
+          var pace=money(c.perDay,c.currency)+" a day over the last three days";
+          if(c.stopDay && !override)pace+=" · Stop level around "+dateWord(c.month+"-"+String(c.stopDay).padStart(2,"0"));
+          notes.push(pace);
+        }
+      }
+    }else notes.push("Awaiting current spending reports");
+    if(override)notes.push("Reporting only this month");
+    else {
+      if(c.warn>0 && c.warn<c.amount)notes.push("Warning at "+money(c.warn,c.currency));
+      if(c.stop>0 && c.stop<c.amount)notes.push("Stop at "+money(c.stop,c.currency));
+    }
+    return '<section class="spend-budget"><h2>'+esc(name)+' budget</h2>'+
+      '<div class="spend-budget-n">'+(valid?esc(money(c.spent,c.currency))+" <small>of "+esc(money(c.amount,c.currency))+"</small>":esc(money(c.amount,c.currency)))+'</div>'+
       (valid?'<progress class="'+(/^(warn|stop|over)$/.test(c.status)?"caution":"")+'" aria-label="Monthly budget used" max="100" value="'+pct+'"></progress>':'')+
-      '<p>'+esc(note)+(c.stop && c.stop<c.amount?' · Stop at '+esc(money(c.stop,c.currency)):'')+'</p></section>';
+      '<p>'+esc(notes.join(" · "))+'</p></section>';
   }
   function adsHtml(a,range) {
     function item(label,value,extra){return '<li><span>'+esc(label)+(extra?'<small>'+esc(extra)+'</small>':'')+'</span><b>'+esc(value)+'</b></li>';}
     function section(title,list,desc,kind){
-      return list.length?'<section class="ad-surface ad-'+kind+'"><div class="ad-subhead"><h2>'+title+'</h2><span>'+esc(desc)+'</span></div>'+list.join("")+'</section>':"";
+      return list.length?'<section class="spend-surface spend-'+kind+'"><div class="spend-subhead"><h2>'+title+'</h2><span>'+esc(desc)+'</span></div>'+list.join("")+'</section>':"";
     }
     var campaigns=a.campaigns.map(function(v,i){
       return '<details data-ad-row="campaign-'+i+'"><summary><span>'+esc(v.name)+'</span><b>'+esc(money(v.spend,v.currency))+'</b>'+caret+'</summary>'+
@@ -232,10 +264,14 @@
     });
     var songs=a.songs.map(function(v,i){
       var list=v.lines.map(function(line){
-        var info=line.taps==null?"":count(line.taps)+" Spotify taps";
-        return item(line.label,money(line.spend,line.currency),info);
+        return item(line.label,money(line.spend,line.currency));
       });
-      var ads=a.ads.filter(function(ad){return ad.song===v.name;}).map(function(ad){
+      if(measured(v.taps))list.push(item("Spotify taps by people",count(v.taps)));
+      // As on Pages, cost per tap uses only directly reported Meta spend,
+      // never a mixture of native currencies or estimated tracker totals.
+      var meta=v.lines.find(function(line){return line.label==="Meta" && line.taps>0 && line.spend>0;});
+      if(meta)list.push(item("Meta cost per tap",money(meta.spend/meta.taps,meta.currency)));
+      var ads=a.ads.filter(function(ad){return songKey(ad.song)===songKey(v.name);}).map(function(ad){
         return item(ad.ad || "Untitled ad",money(ad.spend,a.metaCur),ad.taps==null?"":count(ad.taps)+" attributed taps");
       });
       return '<details data-ad-row="song-'+i+'"><summary><span>'+esc(v.name)+'</span><b>'+amounts(v.total)+'</b>'+caret+'</summary>'+
@@ -247,16 +283,16 @@
       return '<li><span><b>'+esc(p.name)+'</b><small>'+esc(label)+'</small></span><strong title="'+esc(hint)+'">'+
         (direct && !Object.keys(p.total).length?"No spend":amounts(p.total))+'</strong></li>';
     });
-    return '<div class="ads-frame">'+
-      '<div class="ad-lead"><section><div class="ad-label">Total spend</div><div class="ad-amount">'+amounts(a.total)+'</div><p>'+
-      esc(span(a.from,a.to))+' · São Paulo'+(a.partial?' · Partial reports':'')+'</p></section>'+budget(a.cap)+'</div>'+
-      (a.partial ? '<p class="ad-note" role="status">'+(!a.direct?'Meta direct reporting unavailable. ':'')+
+    return '<div class="spend-frame">'+
+      '<div class="spend-lead"><section><div class="spend-label">Total spend</div><div class="spend-amount">'+amounts(a.total)+'</div><p>'+
+      esc(span(a.from,a.to))+' · São Paulo'+(a.partial?' · Partial reports':'')+'</p></section>'+budget(a.cap,a.through,a.trackerPartial)+'</div>'+
+      (a.partial ? '<p class="spend-note" role="status">'+(!a.direct?'Meta direct reporting unavailable. ':'')+
         (!a.tracker?'Tracker unavailable. ':a.trackerPartial?'Some tracker rows could not be read. ':a.cap && a.cap.gaps?'Some tracker days are missing. ':'')+
         (plats.length?'Only reported amounts are included.':'No spend reported for this period.')+
         ' <button type="button" class="fm-text" data-ads-retry>Refresh reports</button></p>':'')+
-      '<section class="ad-surface ad-sources"><div class="ad-subhead"><h2>Platforms</h2><span>'+esc(ranges[range]||"Selected dates")+'</span></div>'+
-      (plats.length?'<ul>'+plats.join("")+'</ul>':'<p class="ad-empty">No reports available.</p>')+'</section>'+
-      '<div class="ad-lists">'+section("Campaigns",campaigns,"Meta","campaigns")+section("Spend by song",songs,"All platforms","songs")+'</div>'+
+      '<section class="spend-surface spend-sources"><div class="spend-subhead"><h2>Platforms</h2><span>'+esc(ranges[range]||"Selected dates")+'</span></div>'+
+      (plats.length?'<ul>'+plats.join("")+'</ul>':'<p class="spend-empty">No reports available.</p>')+'</section>'+
+      '<div class="spend-lists">'+section("Campaigns",campaigns,"Meta","campaigns")+section("Spend by song",songs,"All platforms","songs")+'</div>'+
       '</div>';
   }
 

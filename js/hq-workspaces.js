@@ -99,10 +99,12 @@
       active[n].click();active[n].focus({preventScroll:true});
     });
   });
-  // Only request spending when Ads is visible. Neither response is stored on the device.
-  var select=$("adsRangeSelect"), dates=$("adDates"), report=$("adsReport"), status=$("adsStatus");
+  // Load page visits and spending independently while Ads is visible.
+  var select=$("adsRangeSelect"), dates=$("adDates"), report=$("adsReport");
+  var dateError=$("adsStatus"), status=$("spendStatus") || dateError;
   var period="7d", from="", to="", adsTicket=0, loading=false, label="";
-  function leaveAds(){
+  function leaveAds(logout){
+    if(window.HQTraffic)window.HQTraffic.invalidate(!!logout);
     adsTicket++;loading=false;
     if(report)report.removeAttribute("aria-busy");
   }
@@ -125,6 +127,7 @@
     var req=++adsTicket, query=new URLSearchParams({range:period,view:"ads"});
     var sample=window.HQ.sample?"&sample=1":"";
     if(from && to){query.set("from",from);query.set("to",to);}
+    if(window.HQTraffic)window.HQTraffic.load(query,force);
     var currentLabel=query.toString();
     if(label!==currentLabel)report.innerHTML="";
     status.textContent=label===currentLabel?"Refreshing reports…":"Loading reports…";
@@ -139,6 +142,7 @@
     Promise.all([ask("/api/admin/overview?"+query),ask("/api/hq/data?view=ads")]).then(function(values){
       if(req!==adsTicket || !ready || current!=="badscandal")return;
       var overview=values[0],sheet=values[1];
+      if(window.HQTraffic)window.HQTraffic.compare(overview);
       if(!overview || !overview.from || !overview.to)overview=manualPeriod();
       var model=window.HQReport.ads(overview,sheet);
       var open=[].slice.call(report.querySelectorAll("details[open]")).map(function(d){return d.querySelector("summary span").textContent;});
@@ -158,6 +162,7 @@
   }
   if(suite && select && dates){
     select.addEventListener("change",function(){
+      dateError.textContent="";
       dates.hidden=select.value!=="custom";
       if(!dates.hidden){
         var today=spToday(), a=dates.elements.from, b=dates.elements.to;
@@ -169,12 +174,12 @@
     dates.addEventListener("submit",function(ev){
       ev.preventDefault();
       var a=dates.elements.from.value,b=dates.elements.to.value;
-      if(!a || !b || a>b || b>spToday()){status.textContent="Choose a start date before the end date, up to today.";return;}
+      if(!a || !b || a>b || b>spToday()){dateError.textContent="Choose a start date before the end date, up to today.";return;}
       // resolveRange caps custom reads at 120 days. Never show a truncated total.
       if((Date.parse(b)-Date.parse(a))/86400000>=120){
-        status.textContent="Choose up to 120 days or select All time.";return;
+        dateError.textContent="Choose up to 120 days or select All time.";return;
       }
-      period="custom";from=a;to=b;loadAds(true);
+      dateError.textContent="";period="custom";from=a;to=b;loadAds(true);
     });
     document.addEventListener("click",function(e){
       if(!e.target)return;
@@ -183,9 +188,10 @@
     });
   }
   document.addEventListener("hq:login",function(){
-    ready=false;failed=false;invalidate();leaveAds();last=null;label="";
+    ready=false;failed=false;invalidate();leaveAds(true);last=null;label="";
     if(report){report.innerHTML="";report._previous="";}
     if(status)status.textContent="";
+    if(dateError)dateError.textContent="";
     if($("editsBody"))$("editsBody").innerHTML="";
   });
   document.addEventListener("hq:refreshed",function(e){

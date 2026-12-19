@@ -19,7 +19,7 @@ export function campaigns(rows) {
     .sort((a,b)=>a.currency.localeCompare(b.currency)||b.spend-a.spend);
 }
 
-export function adsView({range,from,to,generated,spend,sample}) {
+export function adsView({range,from,to,generated,spend,sample,songs}) {
   const data=spend?.error ? {connected:!!spend.connected,unavailable:true} :
     !spend?.connected ? {connected:false} : {
       connected:true, currency:spend.currency, total:spend.total, unmatched:spend.unmatched, fetched:spend.fetched,
@@ -28,7 +28,10 @@ export function adsView({range,from,to,generated,spend,sample}) {
       campaigns:(spend.campaigns||[]).map(({name,currency,spend,impressions,linkClicks,lpv})=>
         ({name,currency,spend,impressions,linkClicks,lpv}))
     };
-  return {range,from,to,generated,spend:data,sample};
+  // These are page totals, including songs with no attributed spend.
+  const pages=(songs||[]).filter(s=>s && s.id)
+    .map(({id,title,visits,people,taps})=>({id,title,visits,people,taps}));
+  return {range,from,to,generated,spend:data,sample,pages};
 }
 
 export function trackerView(source) {
@@ -43,6 +46,31 @@ export function trackerView(source) {
       ({d,platform,meta,song,amount,currency})) : null,
     cap:cap && {month:cap.month,currency:cap.currency,amount:cap.amount,spent:cap.spent,
       lastDay:cap.lastDay, estimated:cap.estimated, missingRate:cap.missingRate,
-      gaps:cap.notRead?.length || 0,status:cap.status,stop:cap.stop,warn:cap.warn}
+      gaps:cap.notRead?.length || 0,status:cap.status,stop:cap.stop,warn:cap.warn,
+      perDay:cap.perDay,stopDay:cap.stopDay}
   }};
+}
+
+/* Only the measurements used by the single-page report. Daily/hourly counts,
+   rankings and rates already come from dashboard(), including its handling of
+   repeat visits and the partial previous day. No account health or raw keys. */
+export function trafficView(report) {
+  const {link,range,days,from,to,generated,bots,sample,kpis,spark,series,funnel,
+    byAd,byCountry,byApp,byDevice,bySource,refs,speed,meta,logTotal,reloads}=report;
+  const links=report.links.map(({id,title,cover,date,stores})=>({id,title,cover,date,stores}));
+  const log=report.log.map(({time,visitor,returning,reloads,country,city,device,app,
+    ad,adKind,adLabel,readyMs,spotify,tapMs,other,meta,bot})=>({
+    time,tag:visitor ? visitor.slice(0,4)+"…"+visitor.slice(-2) : "–",
+    returning,reloads,country,city,device,app,ad,adKind,adLabel,
+    readyMs,spotify,tapMs,other,meta,bot
+  }));
+  const sp=report.spend;
+  const spend=!sp ? null : !sp.connected || sp.error || !sp.song
+    ? {connected:!!sp.connected,error:!!(sp.error || sp.connected)}
+    : {connected:true,currency:sp.currency,
+       song:{spend:sp.song.spend,taps:sp.song.taps,cpt:sp.song.cpt},
+       days:(sp.days||[]).map(({d,spend,taps,cpt})=>({d,spend,taps,cpt}))};
+  return {link,links,range,days,from,to,generated,bots,sample,kpis,spark,series,funnel,
+    byAd,byCountry,byApp,byDevice,bySource,refs,speed,meta,log,logTotal,reloads,spend,
+    hidden:{visits:report.hidden.visits}};
 }

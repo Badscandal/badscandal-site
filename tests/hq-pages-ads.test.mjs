@@ -88,16 +88,19 @@ test("the page's alerts about ads open Pages: the cap at the month's spend, an a
   assert.match(ws,/isAd\?"#ads"/);
 });
 
-test("Ads offers a single period control and drill-downs. No people filters, visit log or ad writes.", () => {
-  assert.doesNotMatch(PAGE,/id="(?:tHumans|tBots|kTaps|logBody|adsTotal|adsSongList|capCall|pickDot)"/);
-  for(const id of ["adsRangeSelect","adDates","adsStatus","adsReport"]) assert.equal(PAGE.split('id="'+id+'"').length-1,1);
+/* 19 Dec 2026: restore page filters and anonymous log inside Ads. No legacy controls or ad writes. */
+test("Ads uses one period for page traffic and spending, both read only", () => {
+  assert.doesNotMatch(PAGE,/id="(?:tHumans|tBots|adsTotal|adsSongList|capCall|pickDot)"/);
+  for(const id of ["adsRangeSelect","adDates","adsStatus","adsReport","peopleOnly","allTraffic","kTaps","logBody","pagePick"]) assert.equal(PAGE.split('id="'+id+'"').length-1,1);
   const report=read("js/hq-report.js"), ws=read("js/hq-workspaces.js");
-  assert.match(report,/Total spend[\s\S]+budget\(a\.cap\)[\s\S]+Platforms[\s\S]+Campaigns[\s\S]+Spend by song/);
+  assert.match(report,/Total spend[\s\S]+budget\(a\.cap,a\.through,a\.trackerPartial\)[\s\S]+Platforms[\s\S]+Campaigns[\s\S]+Spend by song/);
   assert.match(report,/progress class=[\s\S]+Monthly budget used/);
   assert.match(report,/data-ad-row="campaign-/);
   assert.match(report,/data-ad-row="song-/);
   assert.match(ws,/ask\("\/api\/admin\/overview\?"\+query\),ask\("\/api\/hq\/data\?view=ads"\)/);
   assert.doesNotMatch(report+ws,/postJSON|capCall|capSave|tHumans|logBody/);
+  assert.match(ws,/HQTraffic\.load\(query,force\)/);
+  assert.doesNotMatch(read("js/hq-traffic.js"),/postJSON|capCall|capSave|tHumans/);
 });
 
 test("the ad cards are drawn as before: per song with its taps, cost and ads; Luke's call is display only", () => {
