@@ -1,6 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 19 Dec 2026 · Ads, Content and Farm
+## 19 Dec 2026 · Ads, Content and Farm (#288)
+
+Live in #288. Verified the signed-in dashboard in Chrome. The weekly drill-down matched the account rows. Accounts showed publisher access separately from results. Ads showed the platform sources, but the spending headline and the partial report notice were missing in this browser. Check the report selectors when bringing the Pages numbers into Ads. Desktop and mobile walkthroughs also used sample data. The existing bookings and channel pairings retained their times and destinations.
 
 BADSCANDAL opens a read-only Ads report. Content keeps Make, Review and Library. Farm Home shows this week’s posts and measured view gains above Needs you. Select the totals for platforms, then a platform for accounts. A missing reading is a dash. Historical links to the old artist desk open Ads. The owner and session controls are available on Ads and Farm Home.
 
@@ -531,8 +533,6 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
-
-- `codex/hq-ads-content-farm` updates the dashboard and read-only reports. Verify production after release approval.
 
 
 
