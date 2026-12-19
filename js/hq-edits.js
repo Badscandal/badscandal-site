@@ -5443,6 +5443,8 @@
   // A file drop starts the same resumable upload as Ready. Only the existing calendar
   // review can reserve a slot. The browser never creates a YouTube job itself.
   var composer = null;
+  // Only the New post flow can use this narrower permission. Library moves and replacements stay separate.
+  function canCompose() { return calMay() || (!sample() && !!state.farm && state.farm.canScheduleOwn === true); }
   function plannerGrid(rows, start, day) {
     var visible=state.csFocus==="tasks"?[]:shownRows(rows).filter(calPost), today=fDay(Date.now()), cells=[];
     for(var i=0;i<7;i++)cells.push(dayShift(start,i));
@@ -5459,7 +5461,7 @@
           items=items.slice(0,2);
           if(problem && items.indexOf(problem)<0)items[1]=problem;
         }
-        var add=calMay() && calDayOk(date) && (date!==today || Number(fTime(Date.now()).slice(0,2))<b[1]);
+        var add=canCompose() && calDayOk(date) && (date!==today || Number(fTime(Date.now()).slice(0,2))<b[1]);
         var at=["10:00","14:00","18:00","21:00"][bands.indexOf(b)];
         if(date===today && at<=fTime(Date.now()+900000))at="";
         return '<div class="pw-cell'+(date===day?' pw-selected':'')+'"'+(add?' data-pw-drop="'+date+'" data-pw-time="'+at+'"':'')+'>'+
@@ -5489,7 +5491,7 @@
     return out;
   }
   function composerOpen(day,time,file) {
-    if(!inFarm()||!calMay()||composer)return;
+    if(!inFarm()||!canCompose()||composer)return;
     if(state.up && (state.upFile||state.up.title||state.up.busy)){
       state.fMsg={ok:false,text:"Finish the upload in Ready before starting another."};farmPatch();return;
     }
@@ -5519,6 +5521,8 @@
     var it=c.id&&postItem(c.id), u=state.up||{}, busy=u.busy, off=busy?" disabled":"";
     var pairs=plannerPairs(it), picked=pairs.find(function(x){return x.key===c.key;});
     var active=picked && picked.available;
+    var saved=!c.id && !state.upFile && !busy && state.posts && state.posts.items ?
+      state.posts.items.filter(function(it){return it.canResumeBooking && it.draft;}) : [];
     var file=state.upFile, id=esc(c.id), loaded=!!state.posts && !state.posts.error;
     var can=!!(active && calDayOk(c.day) && !busy && !state.farmStale &&
       (c.id?it && !postWhere(c.id).taken && it.draft && !draftBlocked(it):file && captionsOn()));
@@ -5535,9 +5539,11 @@
     el.classList.toggle("pw-saved",!!c.id);
     el.innerHTML='<header><div><small>CALENDAR</small><h2 id="pwTitle">'+(c.id?"Review post":"New post")+'</h2></div><button type="button" data-pw-close aria-label="Close"'+off+'>×</button></header>'+
       '<div class="pw-content"><div class="pw-video" data-pw-media>'+
-      (file && ownPreviewUrl?'<video playsinline controls preload="metadata"'+(same?'':' src="'+esc(ownPreviewUrl)+'"')+'></video>':'<b>Drop a video here</b><small>MP4 or MOV · up to 200 MB</small>')+
+      (c.saved?'<b>'+esc(it&&it.title||"Saved in Ready")+'</b><small>'+id+'</small>':file && ownPreviewUrl?'<video playsinline controls preload="metadata"'+(same?'':' src="'+esc(ownPreviewUrl)+'"')+'></video>':'<b>Drop a video here</b><small>MP4 or MOV · up to 200 MB</small>')+
       (!c.id?'<label class="pw-choose">'+(file?"Replace video":"Choose video")+'<input type="file" accept="video/mp4,video/quicktime,.mov,.mp4,.m4v" data-upfile'+off+'></label>':"")+
       (file?'<small>'+esc(file.name)+'</small>':"")+'</div><div class="pw-options">'+
+      (saved.length?'<label>Choose from Ready<select data-pw-input="saved"><option value="">Choose a saved video</option>'+
+        saved.map(function(it){return '<option value="'+esc(it.id)+'">'+esc((it.title||"Uploaded video")+" · "+it.id)+'</option>';}).join("")+'</select></label>':"")+
       '<label>Channel pair<select data-pw-input="key"'+off+'><option value="">Choose accounts</option>'+
       pairs.map(function(x){return '<option value="'+esc(x.key)+'"'+(x.key===c.key?" selected":"")+(x.available?"":" disabled")+'>'+esc(x.label+" · @"+x.pair.handle+(x.available?"":" · Check access"))+'</option>';}).join("")+
       '</select></label>'+(picked?'<div class="pw-route"><b>TikTok</b> @'+esc(picked.tt.handle)+'<span>↓ After confirmation</span><b>YouTube</b> @'+esc(picked.pair.handle)+'</div>'+
@@ -5558,7 +5564,7 @@
     if(key){var target=el.querySelector('[data-pw-input="'+key+'"]');if(target)target.focus({preventScroll:true});}
   }
   function composerNext() {
-    var c=composer;if(!c||state.cal||!calMay()||!calDayOk(c.day))return;
+    var c=composer;if(!c||state.cal||!canCompose()||!calDayOk(c.day))return;
     var it=c.id&&postItem(c.id),x=plannerPairs(it).find(function(p){return p.key===c.key&&p.available;});
     if(!x||c.ig&&!x.ig){c.err="Check the selected accounts again.";composerDraw();return;}
     if(!c.id){
@@ -5575,6 +5581,12 @@
   }
   document.addEventListener("change",function(e){
     var t=e.target,field=t&&t.getAttribute&&t.getAttribute("data-pw-input");
+    if(field==="saved" && composer && !composer.id && !state.upFile && canCompose()){
+      var saved=postItem(t.value);
+      if(!saved || !saved.canResumeBooking || !saved.draft || postWhere(t.value).taken)return;
+      composer.id=t.value;composer.saved=true;composer.key="";composer.ig=false;composer.rights=false;
+      composer.err="";state.up=null;composerDraw();return;
+    }
     if(!field||!composer||!["key","ig","day","time","rights"].includes(field))return;
     composer[field]=t.type==="checkbox"?t.checked:t.value;composer.err="";
     if(field==="key"){composer.ig=false;composer.rights=false;}
@@ -5676,14 +5688,14 @@
     var visibleNeeds=needView(scoped.map(function(x){return {key:accountNotice(x.account,x.text)};}));
     var n=visibleNeeds.shown.length, cleared=visibleNeeds.cleared.length, filters = (phone ? 1 : 0) + (fa ? 1 : 0) + (view === "list" ? 0 : Object.values(state.fsHide || {}).filter(Boolean).length);
     return farmMsgHtml() + '<section class="cs-calendar">' +
-      (calMay()?'<div class="pw-tools"><span>'+(view==="week"?"Drop a video into a time slot":"Choose a day to schedule a video")+'</span><button type="button" class="pw-primary" data-calupload="'+(calDayOk(d)?d:fDay(Date.now()))+'">+ New post</button></div>':"") +
+      (canCompose()?'<div class="pw-tools"><span>'+(view==="week"?"Drop a video into a time slot":"Choose a day to schedule a video")+'</span><button type="button" class="pw-primary" data-calupload="'+(calDayOk(d)?d:fDay(Date.now()))+'">+ New post</button></div>':"") +
       '<div class="cs-top"><div class="cs-tools"><div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       '<button class="cs-filter" type="button" data-cstools aria-expanded="' + !!state.csTools + '"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h5m4 0h7M2 14h10m4 0h2"/><circle cx="9" cy="6" r="2"/><circle cx="14" cy="14" r="2"/></svg>Filters' + (filters ? " · " + filters : "") + "</button></div>" +
       '<div class="cs-options"' + (state.csTools ? "" : " hidden") + '>' + pickPhone + pickAcc + (view === "list" ? "" : filterHtml(rows) + '<label>Go to date <input type="date" data-csdate value="' + d + '"></label>') + '<button type="button" data-csreset>Reset</button></div>' +
       '<div class="cs-channels">' + [["","All"],["tiktok","TikTok"],["instagram","Instagram"],["youtube","YouTube"]].filter(function(x) { return !phone || x[0] !== "youtube"; }).map(function (x) { return '<button type="button" class="pl-' + x[0] + '" data-csplat="' + x[0] + '" aria-pressed="' + ((state.fsPlatform || "") === x[0]) + '">' + (x[0] ? "<i></i>" : "") + x[1] + "</button>"; }).join("") + '</div>' + ccFind("sched", "Search the calendar") +
       '</div>' + (phone || fa ? '<div class="cs-active">' + (phone ? '<button type="button" data-csphonejump="" aria-label="Clear phone filter">' + esc(phoneName(phone.name)) + ' ×</button>' : "") + (fa ? '<button type="button" data-csallacc aria-label="Clear account filter">' + esc(fAcc(fa)) + ' ×</button>' : "") + "</div>" : "") +
       '<div class="cs-info"><span class="' + (f.online && !state.farmStale ? "cs-on" : "cs-off") + '">' + (state.farmStale ? "Last known" : f.online ? "Farm on" : "Farm offline") + "</span> · " + esc(fz().replace("_"," ")) + (n||cleared ? '<button type="button" data-csneeds aria-expanded="' + !!state.csNeeds + '">' + (n?n+(n === 1 ? " needs attention" : " need attention"):cleared+" cleared") + " ›</button>" : "") + "</div>" +
-      (offlinePairs.length && calMay()?'<p class="pw-alert" role="status">Check YouTube access for '+offlinePairs.map(function(y){return "@"+esc(y.handle);}).join(", ")+'. TikTok bookings stay in place.</p>':"")+
+      (offlinePairs.length && canCompose()?'<p class="pw-alert" role="status">Check YouTube access for '+offlinePairs.map(function(y){return "@"+esc(y.handle);}).join(", ")+'. TikTok bookings stay in place.</p>':"")+
       (state.csNeeds ? needsHtml({ needs: scoped }) : "") + body +
       /* 14 Dec 2026: Library and Create are on the compass above the calendar */
       (view === "week" ? '<div class="cs-foot"><button type="button" data-fmstab="posted">Done</button></div>' : "") + farmLight(f) + "</section>";
@@ -6336,7 +6348,8 @@
     var k = c.pick || {}; return calDayOk(c.req.day) && !(k.out && k.then === "day" && !calDayOk(k.thenDay)); }
   function calIsPlan(j) { return !!j && typeof j === "object" && Array.isArray(j.changes); }
   function calAsk(req, title, from) {
-    if (!calMay() || !req || !req.edit) return false;
+    if (!req || !req.edit) return false;
+    if (!calMay() && !(canCompose() && from==="composer" && req.op==="add" && req.pair)) return false;
     state.cal = { req: req, title: title || "", from: from || "calendar", pick: {}, plan: null, cands: [], busy: "", err: "", stale: false, back: document.activeElement || null };
     calPlan(); return true;
   }
@@ -6351,6 +6364,10 @@
     c.busy = "";
     if (applying && res && res.s === 200 && j && j.applied === true) { calDone(c, j); return; }
     if (calIsPlan(j)) {
+      if (!calMay() && j.refusal && j.refusal.code==="occupied") {
+        j.refusal={code:"occupied",text:"That slot is unavailable. Choose another time or day."};
+        j.displaced=[];
+      }
       c.stale = !!j.stale || res.s === 409;
       c.destinationChanged = !!(applying && c.stale && c.plan && c.plan.destinationRev && j.destinationRev && c.plan.destinationRev !== j.destinationRev);
       c.plan = j; c.err = "";
@@ -6420,7 +6437,7 @@
   }
   function calCandsHtml(c, p) {
     var list = c.cands || [], k = c.pick || {}, must = !!c.needsRoom || !!(p && p.refusal && p.refusal.code === "occupied");
-    if (!list.length) return "";
+    if (!calMay() || !list.length) return "";
     var min = fDay(Date.now()), dis = c.busy === "apply" ? " disabled" : "";
     var h = '<fieldset class="cal-cands"><legend>' + (must ? "This day is taken. Choose what moves" : "Make room on this day (optional)") + "</legend>";
     if (!must) h += '<label class="cal-opt"><input type="radio" name="calout" value=""' + (k.out ? "" : " checked") + dis + "><span>Leave everything else where it is</span></label>";
@@ -6494,7 +6511,7 @@
     if (t.hasAttribute("data-calupload")) {
       if (!inFarm() || sample()) return;
       var ud = t.getAttribute("data-calupload");
-      if(calMay() && document.createElement && typeof HTMLDialogElement!=="undefined"){
+      if(canCompose() && document.createElement && typeof HTMLDialogElement!=="undefined"){
         composerOpen(ud,t.getAttribute("data-pw-time"));return;
       }
       state.ccDay = calDayOk(ud) ? ud : ""; state.up = state.up || { kind: "", title: "", song: "" }; state.upOk = ""; state.readyMsg = "";

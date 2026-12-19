@@ -61,7 +61,7 @@ function paintBody(){
  bindFrame();$('proof').oninput=e=>{state.proof=e.target.value;save();$('done').disabled=!ready();$('status').textContent=statusText()}
  }
  if(!tab&&lang==='pt'&&l.intro)box.insertAdjacentHTML('beforeend','<details class="exp"><summary>Texto da introdução'+ic('down')+'</summary><p>'+esc(l.intro)+'</p><small>Voz de IA · Brian · elevenlabs.io. O botão Ler em voz alta usa a voz do seu aparelho.</small></details>')
- if(!tab&&['start','agents','cowork','seedance','cut','hq','make','final'].includes(id)){
+ if(!tab&&['start','agents','cowork','seedance','cut','hq','make','schedule','final'].includes(id)){
   box.insertAdjacentHTML(id==='hq'?'afterbegin':'beforeend',farmLink(true))
  }
  assistTracker()
@@ -122,7 +122,8 @@ document.addEventListener('click',e=>{
  if(a==='en'||a==='pt'){data.lang=a;render()}
  if(a==='watch')watch()
  if(a==='guide')guide()
- if(a==='farm')openFarm()
+ if(a==='farm'||a==='operations')openFarm(b.hasAttribute('data-v')?v:undefined,a)
+ if(a==='survivors')openSurvivors()
  if(a==='progress')progress()
  if(a==='listen'){stopIntro();listen()}
  if(a==='narrate')startIntro()
@@ -139,5 +140,15 @@ document.addEventListener('click',e=>{
  else {go(data[lessons[page+1].id]?.done?n:page+1);toast(T('Lesson complete.','Aula concluída.')+' '+count()+' / '+lessons.length)}
  }
 })
-window.addEventListener('hashchange',()=>{closeModal();render()})
-render()
+// Shareable entry points leave the original lesson routes and saved place intact.
+function showRoute(){
+ closeModal()
+ const practical=/^#(farm|creator)(?:\/(\d+))?$/.exec(location.hash)
+ const exam=location.hash==='#survivors'
+ if(practical||exam)history.replaceState(null,'',location.pathname+location.search)
+ render()
+ if(exam)openSurvivors()
+ if(practical)openFarm(practical[2]?Number(practical[2])-1:0,practical[1]==='farm'?'operations':'farm')
+}
+window.addEventListener('hashchange',showRoute)
+showRoute()

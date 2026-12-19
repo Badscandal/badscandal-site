@@ -29,6 +29,7 @@ export async function room(now=NOW,drive=null) {
   const session=await makeSession(config.ADMIN_KEY,now);
   async function send(path,body,access="owner",prod=true,origin=base){
     const headers=access==="worker"?{Authorization:"Bearer "+config.EDITS_WORKER_TOKEN}:
+      access?.id?{cookie:"__Host-bs_admin="+await makeSession(config.ADMIN_KEY,now,access),origin}:
       access==="owner"?{cookie:"__Host-bs_admin="+session,origin}:{};
     if(Buffer.isBuffer(body)) headers["X-Chunk-Sha256"]=sha(body);
     const req=new Request(base+"/api/edits/"+path,{method:body?"POST":"GET",headers,
@@ -37,5 +38,5 @@ export async function room(now=NOW,drive=null) {
       stats:()=>memoryDesk(),fetch(){throw Error("No external access");}});
   }
 
-  return {s,send};
+  return {s,send,people};
 }

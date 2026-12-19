@@ -518,9 +518,9 @@ async function route(req, ctx) {
   }
   /* 8 Dec 2026 (Accounts › the iPhone farm, netlify/lib/farm.mjs): what the phones do, the schedule, a person's actions */
   if ((sub === "calendar/plan" || sub === "calendar/apply") && req.method==="POST") {
-    if(!me.owner)return json(403,{error:"Only the owner can reorganise the calendar."});
+    if (!me.owner && !me.scheduleOwn) return json(403,{error:"Calendar booking access required."});
     const apply=sub==="calendar/apply";
-    const result=await F.calendar(store(),await readBody(req,8192),now,apply,TITLES);
+    const result=await F.calendar(store(),await readBody(req,8192),now,apply,TITLES,me.owner ? null : me);
     if(result.applied&&result.changes.some(x=>x.kind==="new"))ringLater("caption");
     return json(!apply||result.applied?200:result.stale?409:400,result);
   }
@@ -532,7 +532,7 @@ async function route(req, ctx) {
       return new Response(bytes, { status: 200, headers: { "Content-Type": "image/jpeg", "Content-Length": String(bytes.length), "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex, nofollow" } });
     }
     /* 8 Dec 2026 (YouTube follows the farm): + youtube = Laura's light, health, activity, rows and day notes */
-    if (sub === "farm/overview" && req.method === "GET") { const [o, yt] = await Promise.all([F.overview(store(), now), U.youtubeView(store(), now).catch(() => null)]); return json(200, { ...o, youtube: yt, canManageStudio: me.owner === true }); }
+    if (sub === "farm/overview" && req.method === "GET") { const [o, yt] = await Promise.all([F.overview(store(), now), U.youtubeView(store(), now).catch(() => null)]); return json(200, { ...o, youtube: yt, canManageStudio: me.owner === true, canScheduleOwn: me.scheduleOwn === true }); }
     if (sub === "farm/account" && req.method === "GET") return json(200, await F.account(store(), url.searchParams.get("id"), now));
     /* Pamba round 2 (8 Dec 2026): a profile picture as it was uploaded; a story file's pieces and the photo come in big */
     const fp = /^farm\/photo\/(p[a-z0-9]{8,20})$/.exec(sub);
@@ -593,7 +593,7 @@ async function route(req, ctx) {
   if (sub === "jobs/clear" && req.method === "POST") return json(200, await E.clearJobs(store(), await readBody(req), now));
   /* Ready to post (3 Dec 2026): Luke's list, pieces, Yes/undo need no Drive; the preview and the tidy-up do */
   if (sub === "posts" && req.method === "GET") {
-    const r = await P.listPosts(store(), now, TITLES);
+    const r = await P.listPosts(store(), now, TITLES, me.scheduleOwn ? me.id : null);
     r.libraryCaptions=!!(prod && mode==="mac");
     r.canEditDrafts=!!me.owner;
     const owners = new Map((await B.readPagesStrict(store())).map(p=>[p.id,p]));
@@ -647,7 +647,7 @@ async function route(req, ctx) {
     if (sub === "hjstore/remove" && req.method === "POST") return json(200, await HS.remove(store(), await readBody(req), now, me.name));
     return json(404, { error: "Not found" });
   }
-  if (sub === "posts/upload/begin" && req.method === "POST") return json(200, await P.beginOwn(store(), await readBody(req, 160 * 1024), now, me.name, TITLES));
+  if (sub === "posts/upload/begin" && req.method === "POST") return json(200, await P.beginOwn(store(), await readBody(req, 160 * 1024), now, me.name, TITLES, Math.random, me.owner ? null : me.id));
   if (sub === "posts/upload/chunk" && req.method === "POST") return json(200, await P.chunkOwn(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now, me.name));
   if (sub === "posts/upload/commit" && req.method === "POST"){
     const b=await readBody(req);

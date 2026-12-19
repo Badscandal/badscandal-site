@@ -4,6 +4,20 @@
 
 People asked Luke for Apple Music, Deezer and Amazon Music. /survivors keeps the green Spotify button and gets a small "Also on" row under it (songs.json `stores`, optional per song; the others are unchanged). Those taps go to Meta as `StoreClick`, never `SpotifyClick`, so the ads keep learning from Spotify taps. HQ › Pages has a Platforms card with the taps and share of each. In the visit log, a tap on any platform now counts as Tapped. After a week, compare the share of visits that tap Spotify with the week before; if it clearly drops and the other taps don't make up for it, take `stores` off and run `--rebuild`. The home card still has no links to the other apps.
 
+## 18 Dec 2026 · Personal upload scheduling and final assignment (#264)
+
+Live. In People the owner can allow or remove scheduling for a specific active admin. The permission applies to New post and eligible saved drafts with verified uploader IDs. Disabling or resetting that login removes the grant. For sign-in links first revoke scheduling. Existing bookings remain. A wrong pair, unavailable slot or uncertain receipt is a reason to check the original entry before any further action.
+
+The [final assignment](LILIAN-STUDIO.md#final-assignment) is at `/lily/#survivors`. A self-check is ready for human review only. Look for an approved master and exactly one real booking.
+
+## 18 Dec 2026 · Lilian’s Studio is live (#263)
+
+The unlisted [course](LILIAN-STUDIO.md) now has six Farm steps at `/lily/#farm` and five creator steps at `/lily/#creator` in English and Brazilian Portuguese. Keep their progress separate. Calendar practice uses fictional accounts. See #264 for the current scheduling permissions.
+
+## 18 Dec 2026 · Calendar layout
+
+The Calendar now uses the active workspace for its colours and layout. Keep the three workspaces available. Check the New post contrast, the seven weekday columns, the compact month markers and the channel picker in light and dark modes.
+
 ## 18 Dec 2026 · BADSCANDAL back, Survivors out with its own pixel
 
 LIVE on Luke's "deploy": PR #260 (3a3d4b1) and PR #261 (5d8a3f8).
@@ -439,7 +453,6 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
-
 
 - (11 Dec 2026, PR #225, LIVE) `replanNiche` in netlify/lib/farm.mjs: a niche's accounts are re-planned together, TikTok first; `stripStock` on stored and handed-out captions.
 - **Add photos & videos opens the picker itself** (PR #224, LIVE 11 Dec 2026 on Luke's "deploy it all"). `hsOpen` (capture click) -> `hsInput().click()`; button not label; input touchable; `/^lilian\b/i` in `hsMay` + `HS.mayAdd`. Mac app needs HQ-App >= 1824de0 for any file picker.

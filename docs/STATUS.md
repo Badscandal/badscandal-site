@@ -4,6 +4,18 @@
 
 /survivors links to Apple Music, Deezer and Amazon Music under the Spotify button. HQ › Pages › Platforms shows which one people tapped. Meta gets them as StoreClick; SpotifyClick is unchanged.
 
+## 18 Dec 2026 · Calendar access and final assignment
+
+Release #264 is live. People lets the owner enable scheduling per login. New post checks the uploader and requires a channel pair. Calendar reorganisation and publisher controls retain their existing restrictions. The bilingual course adds a self-reported Survivors project with private review of the MP4 and the saved booking.
+
+## 18 Dec 2026 · Lilian’s Studio practicals
+
+Release #263 is live. Desktop and mobile checks passed. The practicals cover Farm operations, iPhone setup, creator briefs, aspect ratios, phone review and Calendar practice. The simulator makes no bookings. Release #264 extended exact-time scheduling to approved logins. The 33 original lessons and both languages remain available.
+
+## 18 Dec 2026 · Calendar layout
+
+Content and Farm share their theme independently of the artist switch. Calendar controls and date headings have been checked at phone, tablet and desktop sizes. Scheduling and publishing are unchanged.
+
 ## 18 Dec 2026 · BADSCANDAL back, Survivors out
 
 The workspace switch reads BADSCANDAL · Content · Farm (#260). Survivors is out, with the track on its page and the home card. Its page also sends to Glen Power's pixel 1487744616134749 (#261, songs.json `pixel`, `META_CAPI_TOKEN_<id>` for the server half). Checked live: /hq 200, /mcp 401, /survivors carries the track and data-pixel, listen.json mode out.

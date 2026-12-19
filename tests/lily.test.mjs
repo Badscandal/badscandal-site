@@ -82,3 +82,85 @@ test('Farm prompts use the right chat, time and Drive destination in both langua
  assert.equal(a.brief.done,true)
 })
 
+
+const practical = en => runInNewContext(['lessons','guide','operations','farm']
+  .map(name=>file('lily/'+name+'.js','utf8')).join('\n')+
+  '\n;({farmPlan,opsPlan,opsLabels,lessonBackup,draftBrief,bookingPreview,formatOptions})',
+  {T:(a,b)=>en?a:b})
+test('Farm stands alone and covers registration through receipt checks in either language',()=>{
+ const html=file('lily/index.html','utf8')
+ assert.ok(html.includes('operations.js')&&html.indexOf('operations.js')<html.indexOf('app.js'))
+ for(const en of [true,false]){
+  const {opsPlan,opsLabels,farmPlan}=practical(en)
+  const stages=opsPlan()
+  assert.equal(stages.length,6)
+  assert.equal(opsLabels().length,stages.length)
+  for(const a of stages){
+    assert.ok(a.title && a.device && a.steps.length>=3 && a.evidence && a.q && a.hint)
+    assert.equal(a.options.length,3)
+    assert.ok(a.options[a.correct])
+  }
+  const ops=JSON.stringify(stages)
+  for(const name of ['Home','Phones','Accounts','Calendar','Xcode','Developer Mode','Register device',
+    'Save details','Register and prepare WDA','Finish registration','Numbers only','Warming',
+    'Channel pair','TikTok time','Upload & draft','Review schedule','Confirm','Activity','Ready'])assert.ok(ops.includes(name),name)
+  assert.match(ops,/owner|proprietário/)
+  assert.match(JSON.stringify(farmPlan()),/anime lyric edit/)
+  assert.match(JSON.stringify(farmPlan()),/YYYY-MM-DD/)
+ }
+})
+test('The three examples describe the output frame. Movie briefs stay upright.',()=>{
+ for(const en of [true,false]){
+   const {formatOptions,draftBrief}=practical(en)
+   assert.deepEqual(Array.from(formatOptions(),x=>x.id),['vertical','wide','inset'])
+   const wide=draftBrief('anime',true,'wide')
+   const inset=draftBrief('anime',true,'inset')
+   assert.match(wide,/1920 × 1080/)
+   assert.doesNotMatch(wide,/1080 × 1920/)
+   for(const ratio of ['9:16','16:9','1080 × 1920'])assert.ok(inset.includes(ratio))
+   for(const choice of formatOptions()){
+     const movie=draftBrief('movie',false,choice.id)
+     assert.match(movie,/9:16/)
+     assert.doesNotMatch(movie,/16:9|Anime/)
+     assert.match(movie,/Movie Edits/)
+     assert.match(draftBrief('anime',false,choice.id),/Anime Edits/)
+   }
+ }
+})
+test('Farm notes and progress restore independently of old creator backups',()=>{
+ const {lessonBackup,bookingPreview}=practical(true)
+ const prev={at:4,log:[{pass:true,done:123,note:'my earlier entry'}]}
+ const out=lessonBackup({edition:2,data:{farm:prev,operations:{at:5,log:[{pass:true,done:111,note:'new'}]}}})
+ assert.equal(out.operations.at,5)
+ assert.equal(out.operations.log[0].done,111)
+ assert.equal(out.farm.log[0].note,'my earlier entry')
+ assert.equal(lessonBackup({data:{operations:{at:6,log:[]}}}).operations.at,0)
+ assert.equal(bookingPreview('2027-01-04','19:30',true,''),null)
+ assert.equal(bookingPreview('','19:30',true,'movie'),null)
+ assert.equal(bookingPreview('2027-01-04','',false,'movie'),null)
+ assert.match(bookingPreview('2027-01-04','19:30',true,'movie'),/19:30.*Instagram.*YouTube/s)
+ assert.doesNotMatch(bookingPreview('2027-01-04','19:30',false,'movie'),/Instagram/)
+ for(const f of ['farm','operations']){
+   assert.doesNotMatch(file('lily/'+f+'.js','utf8'),/fetch\(|XMLHttpRequest|sendBeacon|drive\.google\.com\/drive\/folders/)
+ }
+})
+
+
+test('Survivors is a separate, local final assignment in both languages and keeps its booking evidence',()=>{
+ for(const en of [true,false]){
+  const {survivorsSteps,lessonBackup,assignmentDone}=runInNewContext(['lessons','guide','operations','farm']
+    .map(name=>file('lily/'+name+'.js','utf8')).join('\n')+'\n;({survivorsSteps,lessonBackup,assignmentDone})',{T:(a,b)=>en?a:b})
+  const steps=survivorsSteps()
+  assert.equal(steps.length,6)
+  const text=JSON.stringify(steps)
+  for(const term of ['Survivors','Anime Edits','Instagram','VIDEO CREATOR','After Effects','Drive','Calendar','TikTok','YouTube','Scheduled','Check access']) assert.ok(text.includes(term),term)
+  const all={checks:Array(6).fill(true),note:'Take 2 · 00:04 · 19:35 Dublin'}
+  assert.equal(assignmentDone(all),true)
+  assert.equal(assignmentDone({...all,note:''}),false)
+  assert.equal(assignmentDone({...all,checks:[true,true,true,true,true,false]}),false)
+  assert.equal(assignmentDone(lessonBackup({edition:2,data:{survivors:all}}).survivors),true)
+  assert.equal(assignmentDone(lessonBackup({edition:2,data:{survivors:{...all,checks:Array(6).fill("yes")}}}).survivors),false)
+  assert.equal(assignmentDone(lessonBackup({edition:2,data:{}}).survivors),false)
+ }
+ assert.match(file('lily/app.js','utf8'),/#survivors/)
+})

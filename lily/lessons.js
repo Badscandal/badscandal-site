@@ -264,7 +264,7 @@ const lessons=[
    "title": "Work with Claude on Mac",
    "goal": "Delegate a folder task with a clear stopping point.",
    "steps": [
-    "Set up one folder|Click the blue Finder face in the Dock. At the top choose Go → Documents, then File → New Folder. Type Orbit practice and press Return. In Go → Downloads select Orbit.csv and press ⌘ C. Open your new folder and press ⌘ V. It should contain only this practice copy. In the Claude or ChatGPT desktop app you choose a chat and can attach a file. Terminal is a text window where commands run on the selected Mac. An agent may already be working there. Leave that session alone. In Farm practice you will use a specific chat in Codex.",
+    "Set up one folder|Click the blue Finder face in the Dock. At the top choose Go → Documents, then File → New Folder. Type Orbit practice and press Return. In Go → Downloads select Orbit.csv and press ⌘ C. Open your new folder and press ⌘ V. It should contain only this practice copy. In the Claude or ChatGPT desktop app you choose a chat and can attach a file. Terminal is a text window where commands run on the selected Mac. An agent may already be working there. Leave that session alone. In Content creation use the existing VIDEO CREATOR chat on the Mac mini.",
     "Choose the workspace|Open Claude Desktop with Command and Space. Choose Cowork if you see separate tabs. Some versions combine chat and Cowork. Under Projects → + or New choose Use an existing folder if available. Pick only Orbit practice. Read any access request. If the feature is missing, attach the practice copy in chat.",
     "Review the plan|Ask for a plan before any changes. Is the proposed output inside the practice folder with a new name? Only then ask for the new file. Go back to Finder and press Space on both files. If Claude cannot write there, download its output or copy its table."
    ],
@@ -287,7 +287,7 @@ const lessons=[
    "title": "Trabalhe com o Claude no Mac",
    "goal": "Delegue uma tarefa numa pasta e defina até onde o agente pode ir.",
    "steps": [
-    "Prepare uma pasta|Clique no rosto azul do Finder no Dock. No alto escolha Ir → Documentos, depois Arquivo → Nova Pasta. Digite Orbit treino e aperte Return. Em Ir → Downloads selecione Orbit.csv e aperte ⌘ C. Abra a pasta nova e aperte ⌘ V. Deixe só essa cópia de treino ali. Nos aplicativos Claude ou ChatGPT, você escolhe uma conversa e pode anexar arquivos. O Terminal é uma janela de texto onde comandos rodam no Mac selecionado. Pode haver um agente trabalhando ali. Deixe a sessão como está. Na prática da Farm, você vai usar uma conversa específica no Codex.",
+    "Prepare uma pasta|Clique no rosto azul do Finder no Dock. No alto escolha Ir → Documentos, depois Arquivo → Nova Pasta. Digite Orbit treino e aperte Return. Em Ir → Downloads selecione Orbit.csv e aperte ⌘ C. Abra a pasta nova e aperte ⌘ V. Deixe só essa cópia de treino ali. Nos aplicativos Claude ou ChatGPT, você escolhe uma conversa e pode anexar arquivos. O Terminal é uma janela de texto onde comandos rodam no Mac selecionado. Pode haver um agente trabalhando ali. Deixe a sessão como está. Em Criação de conteúdo, use a conversa VIDEO CREATOR no Mac mini.",
     "Escolha o espaço|Abra o Claude Desktop com Command e espaço. Escolha Cowork se houver abas separadas. Algumas versões juntam o chat e o Cowork. Em Projects → + ou New escolha Use an existing folder se houver. Selecione só Orbit treino. Leia o pedido de acesso. Se faltar o recurso, anexe a cópia no chat.",
     "Avalie o plano|Peça um plano antes de mudar algo. O novo arquivo vai pra pasta de treino com outro nome? Só então peça a criação. Volte ao Finder e aperte espaço em cada arquivo. Se o Claude não puder salvar ali, baixe o resultado ou copie a tabela."
    ],
@@ -1475,7 +1475,7 @@ const lessons=[
     "Phones includes worker checks. Library stores edits. Accounts tells you which destination is linked."
    ],
    "mission": "A finished edit is missing",
-   "problem": "A teammate says “it’s gone”. Commission a short decision guide that separates a missing file from a missing booking. Try both routes against the practice map. Give the agent the first step that failed and request a correction. Before the simulation, open Farm practical. Finish one private edit from reference to phone review. Bring the filename and one timecoded change to the next lesson."
+   "problem": "A teammate says “it’s gone”. Commission a short decision guide that separates a missing file from a missing booking. Try both routes against the practice map. Give the agent the first step that failed and request a correction. Open Content creation to practise directing an edit and reviewing it on your phone. Then open Run the Farm → Calendar and try booking the approved take in the practice panel. Bring a sample filename and one timecoded change to the next lesson."
   },
   "pt": {
    "title": "Explore o HQ",
@@ -1498,7 +1498,7 @@ const lessons=[
     "Phones inclui as verificações do worker. Library guarda edições. Accounts identifica cada destino."
    ],
    "mission": "Uma edição sumiu",
-   "problem": "Alguém diz “sumiu”. Encomende um guia de decisão curto pra distinguir arquivo perdido de agendamento ausente. Teste os dois caminhos no mapa. Diga à IA onde falhou e peça uma correção. Antes da simulação, abra Prática da Farm. Faça uma edição privada desde a referência até a revisão no celular. Leve o nome do arquivo e uma mudança com tempo marcado pra próxima aula.",
+   "problem": "Alguém diz “sumiu”. Encomende um guia de decisão curto pra distinguir arquivo perdido de agendamento ausente. Teste os dois caminhos no mapa. Diga à IA onde falhou e peça uma correção. Abra Criação de conteúdo e treine como dirigir uma edição e revisá-la no celular. Depois entre em Operação da Farm → Agenda e simule o agendamento da versão aprovada. Leve um nome de arquivo de exemplo e uma mudança com tempo marcado para a próxima aula.",
    "intro": "Uma edição sumiu. Será que falta o arquivo ou o agendamento? Explore o mapa de treino e descubra que pergunta fazer primeiro."
   }
  },
