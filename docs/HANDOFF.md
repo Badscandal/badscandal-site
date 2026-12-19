@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 19 Dec 2026 · Calendar video versions
+
+Calendar → New post checks the original before upload. A 16:9 video needs a separate 9:16 YouTube Short. The phone accounts keep the original and the approved caption is shared. Reopen an interrupted draft through Choose from Ready. Keep the matching Mac API publisher installed before enabling this flow. No backfill or retry of earlier bookings.
+
 ## 19 Dec 2026 · Female power (Brazil) removed
 
 Luke asked for Female power (Brazil) to be removed from Farm Accounts and from Make. The group `lines`, edit style `girlpower`, renderer style `gp-line`, genre `girlpowerbr` and the photo picker are out of `netlify/lib/edits.mjs`, `banks.mjs`, `posts.mjs`, `ideas.mjs`, `direct-edits.mjs` and `js/hq-edits.js`. `RETIRED_GROUPS` in `edits.mjs` keeps the old name for edits made earlier, which still file under `lines`. The preview endpoints (`gp-preview`, `gp-previews`) stay because her photos & videos use them. The Mac mini still sends `gpPhotos` in its poll and HQ ignores it. Tests: `tests/edits-brazil-removed.test.mjs`.
@@ -479,6 +483,8 @@ ads" (every Meta/Instagram read is read-only, small, and stops by itself on a bl
 artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
+
+- `codex/hq-vertical-shorts` pairs 16:9 originals with 9:16 Shorts. Verify the Mac listener and production on release.
 
 
 

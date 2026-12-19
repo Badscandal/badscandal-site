@@ -591,7 +591,7 @@ async function route(req, ctx) {
   if (sub === "jobs/clear" && req.method === "POST") return json(200, await E.clearJobs(store(), await readBody(req), now));
   /* Ready to post (3 Dec 2026): Luke's list, pieces, Yes/undo need no Drive; the preview and the tidy-up do */
   if (sub === "posts" && req.method === "GET") {
-    const r = await P.listPosts(store(), now, TITLES, me.scheduleOwn ? me.id : null);
+    const r = await P.listPosts(store(), now, TITLES, me.scheduleOwn ? me.id : null, me.owner ? me.name : null);
     r.libraryCaptions=!!(prod && mode==="mac");
     r.canEditDrafts=!!me.owner;
     const owners = new Map((await B.readPagesStrict(store())).map(p=>[p.id,p]));
@@ -644,6 +644,12 @@ async function route(req, ctx) {
     if (sub === "hjstore/finish" && req.method === "POST") return json(200, await HS.finish(store(), await readBody(req), now));
     if (sub === "hjstore/remove" && req.method === "POST") return json(200, await HS.remove(store(), await readBody(req), now, me.name));
     return json(404, { error: "Not found" });
+  }
+  if(sub.startsWith("posts/upload/short/") && req.method==="POST"){
+    if(!me.owner&&!me.scheduleOwn)return json(403,{error:"Calendar permission required."});
+    if(sub==="posts/upload/short/begin")return json(200,await P.beginShort(store(),await readBody(req),me));
+    if(sub==="posts/upload/short/chunk")return json(200,await P.shortChunk(store(),url.searchParams.get("name"),url.searchParams.get("i"),url.searchParams.get("sha256"),await readBytes(req),req.headers.get("x-chunk-sha256"),me));
+    if(sub==="posts/upload/short/commit")return json(200,await P.commitShort(store(),await readBody(req),me,now));
   }
   if (sub === "posts/upload/begin" && req.method === "POST") return json(200, await P.beginOwn(store(), await readBody(req, 160 * 1024), now, me.name, TITLES, Math.random, me.owner ? null : me.id));
   if (sub === "posts/upload/chunk" && req.method === "POST") return json(200, await P.chunkOwn(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now, me.name));

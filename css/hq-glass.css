@@ -2072,6 +2072,12 @@ html:has(#pwComposer[open]) {overflow:hidden}
 #pwComposer .pw-choose {position:relative;overflow:hidden;display:grid;place-items:center}
 #pwComposer .pw-choose:focus-within {outline:2px solid var(--focus)}
 #pwComposer .pw-choose input {position:absolute;inset:0;height:100%;width:100%;opacity:0;cursor:pointer}
+#pwComposer .pw-short {display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--edge);background:var(--fill-1);border-radius:16px;overflow-wrap:anywhere}
+#pwComposer .pw-short>div {display:grid;min-width:0;gap:4px;justify-items:start}
+#pwComposer .pw-short b {font-size:15px}
+#pwComposer .pw-short .pw-choose {color:var(--farm);margin:4px 0}
+#pwComposer .pw-short video {width:76px;flex-shrink:0;aspect-ratio:9/16;object-fit:contain}
+#pwComposer .pw-short.pw-hover {outline:2px solid var(--farm)}
 #pwComposer .pw-options,#pwComposer .libcaption {display:grid;gap:14px;align-content:start}
 #pwComposer :is(label,.libcaphead) {font-size:14px;font-weight:600;display:grid;gap:6px}
 #pwComposer :is(select,input:not([type=checkbox],[type=file]),textarea) {appearance:auto;background:var(--ink-2);color:var(--paper);border:1px solid var(--edge);border-radius:11px;padding:10px;font:450 16px/1.4 var(--sans,sans-serif);width:100%;height:auto;min-height:44px;max-width:100%;margin:0}

@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 19 Dec 2026 · Calendar video versions
+
+The browser checks display dimensions, including phone rotation. HQ independently reads the movie headers, verifies the separate file and checks the pair at both preview and reservation. A confirmed TikTok is required before the Mac can retrieve the Short. Normal square and vertical originals keep their existing upload path.
+
 ## 19 Dec 2026 · Female power (Brazil) removed
 
 Female power (Brazil) is gone from HQ. Make no longer offers it or its photo picker. Uploads, niches in Accounts, Review chips and caption ideas no longer list it, and the server refuses a new job, upload or niche of that kind. An edit made before the change still reads its old name. Her photos & videos keep the shared preview plumbing.
