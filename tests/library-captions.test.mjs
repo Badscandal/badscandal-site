@@ -291,7 +291,8 @@ async function pairedCalendar(kind="movie"){
   const {studioPulse}=await import("../netlify/lib/uploads.mjs");
   const [pg]=await s.get("banks/pages.json",{type:"json"});
   const pair={page:pg.id,handle:"example_shorts",channelId:"UC"+"q".repeat(22),source:accounts[0]};
-  if(kind.startsWith("stock"))Object.assign(pg,{family:"stock",styles:["stock"],locked:["stock"]});
+  const family=kind.startsWith("stock")?"stock":kind;
+  Object.assign(pg,{family,styles:[family],locked:[family]});
   pg.youtube=pair.handle;
   pg.access={youtube:{state:"ok",handle:pair.handle,channelId:pair.channelId}};
   pg.studioRoute={handle:pair.handle,channelId:pair.channelId,privacy:"public",account:pair.source,
@@ -300,7 +301,8 @@ async function pairedCalendar(kind="movie"){
   const pulse=state=>studioPulse(s,now,{channels:[pair.channelId],status:"ok",apiAccess:{[pair.channelId]:state}});
   assert.equal((await pulse("ready")).ok,true);
   await C.answer(s,cap(request),now);
-  const c={op:"add",edit:name,accounts:[accounts[0]],day:"2026-12-10",time:"19:35",pair,captionVersion:(await get()).version};
+  // 19 Dec: New post includes both phone destinations for Movie and Anime.
+  const c={op:"add",edit:name,accounts:[...accounts],day:"2026-12-10",time:"19:35",pair,captionVersion:(await get()).version};
   return {s,c,pulse};
 }
 
@@ -308,14 +310,14 @@ test("Calendar upload pins one TikTok first, one YouTube follower, the selected 
   const {s,c}=await pairedCalendar();
   const preview=await F.calendar(s,c,now);
   assert.ok(preview.ok,JSON.stringify(preview));
-  assert.equal(preview.changes.length,1);
+  assert.equal(preview.changes.length,2);
   assert.equal(preview.changes[0].to.at,c.time);
   assert.deepEqual(preview.youtube.map(y=>y.handle),[c.pair.handle]);
   const apply={...c,rev:preview.rev};
   assert.ok((await F.calendar(s,apply,now+1000,true)).applied);
   assert.ok(!(await F.calendar(s,apply,now+2000,true)).applied);
   const rows=(await s.get(F.POSTS,{type:"json"})).items;
-  assert.deepEqual(rows.map(x=>[x.platform,x.caption,x.captionSource,x.status]),[["tiktok",draft,"claude","scheduled"]]);
+  assert.deepEqual(rows.map(x=>[x.platform,x.caption,x.captionSource,x.status]),[["tiktok",draft,"claude","scheduled"],["instagram",draft,"claude","scheduled"]]);
   assert.equal((await s.get("post/"+c.edit+".json",{type:"json"})).taken.platforms.includes("youtube"),true);
 });
 test("A changed pair, stale heartbeat, invalid time or lost grant cannot consume a Calendar upload",async()=>{
@@ -397,7 +399,8 @@ test("Calendar permission allows one paired booking of the signed-in uploader's 
   await ok(send("posts/upload/commit",{name,claude:true},a));
   const [request]=await C.waiting(s,now);
   await C.answer(s,cap(request),now);
-  const c={op:"add",edit:name,accounts:[accounts[0]],day:"2026-12-10",time:"19:35",pair,
+  // 19 Dec: New post includes both phone destinations for Movie and Anime.
+  const c={op:"add",edit:name,accounts:[...accounts],day:"2026-12-10",time:"19:35",pair,
     captionVersion:(await C.status(s,name)).draft.version};
   const plan="calendar/plan",apply="calendar/apply";
   const own=(await ok(send("posts",null,a))).items.find(x=>x.id===name);
@@ -426,7 +429,8 @@ test("Calendar permission allows one paired booking of the signed-in uploader's 
   assert.equal(duplicate.status,400);
   assert.equal((await duplicate.json()).refusal.code,"gone");
   const rows=(await s.get(F.POSTS,{type:"json"})).items;
-  assert.equal(rows.length,1);
+  assert.deepEqual(rows.map(p=>p.account),accounts);
+  assert.ok(rows[1].at>rows[0].at && !rows[1].youtubePair);
   assert.equal(rows[0].at,Date.parse(c.day+"T19:35:00Z"));
   assert.deepEqual(rows[0].youtubePair,pair);
   const next=Buffer.from("one more original finished video");
@@ -440,8 +444,8 @@ test("Calendar permission allows one paired booking of the signed-in uploader's 
   assert.deepEqual((await s.get(F.POSTS,{type:"json"})).items,rows);
 });
 
-test("One grouped Calendar booking accepts both source styles, requires the right Instagram and pins YouTube to TikTok",async()=>{
-  for(const kind of ["stock-hers","stock"]){
+test("Journal, Movie and Anime each require the right Instagram and pin YouTube to TikTok",async()=>{
+  for(const kind of ["stock-hers","stock","movie","anime"]){
     const {s,c}=await pairedCalendar(kind);
     const combined={...c,accounts:[...accounts],...(kind==="stock-hers"?{photoConsent:true}:{})};
     if(kind==="stock-hers")assert.equal((await F.calendar(s,{...combined,photoConsent:false},now)).ok,false);
@@ -534,4 +538,23 @@ test("Correcting an obsolete TikTok flag preserves the YouTube setting and the o
   await s.setJSON("banks/pages.json",[p]);
   await F.reconcileJournalPhones(s,now,pair);
   assert.deepEqual((await read("banks/pages.json"))[0].warming,["youtube"]);
+});
+
+test("A phone that stops posting between Calendar review and confirmation leaves the whole edit in Ready",async()=>{
+  for(const kind of ["anime","movie"]){
+    const {s,c}=await pairedCalendar(kind);
+    const plan=await F.calendar(s,c,now);
+    assert.ok(plan.ok,JSON.stringify(plan));
+    const key=F.STATE,state=await s.get(key,{type:"json"});
+    for(const id of accounts){
+      const changed=structuredClone(state);
+      changed.accounts[id].status="warming";
+      await s.setJSON(key,changed);
+      const result=await F.calendar(s,{...c,rev:plan.rev},now+1000,true);
+      assert.ok(!result.applied);
+      assert.equal(result.refusal.code,"pair");
+      assert.equal((await s.get("post/"+c.edit+".json",{type:"json"})).state,"ready");
+      assert.equal((await s.get(F.POSTS,{type:"json"}))?.items?.length||0,0);
+    }
+  }
 });

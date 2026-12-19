@@ -1691,12 +1691,18 @@ async function calendarInput(store,b,now,doc,hold,scheduler){
         fail("Check the linked TikTok and YouTube accounts and the Mac connection. Your video stays in Ready.",409,"pair");
       if(b.time!==undefined && (typeof b.time!=="string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)))
         fail("Choose a valid posting time.",400,"time");
-      // 19 Dec: both Journal sources book one complete group through New post.
-      // Recheck the exact phone on plan and apply. Never add a destination behind the user's back.
-      if(rec.group==="stock" && B.getsHers(pg) &&
-         (!B.livePlatforms(pg).includes("instagram") || accounts.length!==2 ||
-          accounts[1].id!==idOf("instagram",pg.instagram)))
-        fail("Check Instagram in Farm and choose the full account group again. Your video stays in Ready.",409,"pair");
+      // New post reserves both phone slots or neither. Reject stale, partial
+      // choices on preview, confirmation and retries. Existing moves keep their destinations.
+      if(rec.group==="anime" || rec.group==="movie" || (rec.group==="stock" && B.getsHers(pg))){
+        const live=B.livePlatforms(pg);
+        for(const [index,platform] of ["tiktok","instagram"].entries()){
+          const a=accounts[index], state=a && accStatus(all.state,a.id);
+          if(!live.includes(platform) || !a || a.platform!==platform || a.id!==idOf(platform,pg[platform]) ||
+             !a.phone || !a.posting?.on || state?.status!=="posting" ||
+             (state.page && state.page!==page) || (state.phone && state.phone!==a.phone))
+            fail("Check "+B.PLATFORM_LABEL[platform]+" in Farm and choose the full account group again. Your video stays in Ready.",409,"pair");
+        }
+      }
       options.pair={page,handle,channelId,source};
       if(B.isHers(rec) && b.photoConsent!==true)fail("Confirm permission to share this personal footage.",409,"consent");
       if(/[<>]/.test(rec.libraryCaption.text) || /(?:^|\s)#(?:ad|sponsored|paidpartnership|aigenerated)(?:\s|$)/i.test(rec.libraryCaption.text))

@@ -81,8 +81,8 @@ function opsPlan(){
  'Com permissão de agendamento, abra Farm → Calendar → + New post no seu login. Você pode marcar a hora dos seus próprios envios. Para retomar um rascunho, use Choose from Ready. Se faltar o botão ou o arquivo, atualize uma vez e peça ao Luke, proprietário do HQ, para verificar o acesso. Mantenha os agendamentos existentes.'),
  b('For a new file, select Choose video or drop it into a desktop time slot. Pick the approved download from Files or Downloads. Use MP4 or MOV up to 200 MB. Watch the preview and verify its version. If too large, request a smaller delivery export from the same take, then check it on your phone.',
  'Para um arquivo novo, escolha Choose video ou arraste o arquivo para um horário no computador. Selecione a versão aprovada em Arquivos ou Downloads. Use MP4 ou MOV de até 200 MB. Confira a prévia e a versão. Se for grande demais, peça uma cópia menor da mesma versão e confira no celular.'),
- b('Choose Account group and check every handle. TikTok goes first. YouTube follows after confirmation. Herself Journal includes Instagram automatically. For other groups, select Include Instagram only when approved. Set Date and TikTok time, for example 19:30 in the time zone printed below. For an exact booking, keep the time filled in and check the day in that zone.',
- 'Em Account group, confira cada perfil. O TikTok vai primeiro. O YouTube publica após a confirmação. Herself Journal já inclui o Instagram. Nos outros grupos, marque Include Instagram só com aprovação. Defina Date e TikTok time, por exemplo 19:30 no fuso exibido logo abaixo. Para reservar uma hora exata, mantenha o horário preenchido e confira o dia nesse fuso.'),
+ b('Choose Account group. Movie edits, Anime Edits and Herself Journal each include TikTok, Instagram and YouTube automatically. Check all three handles against the approval. If any account is missing or incorrect, stop. A 16:9 original also needs an approved 9:16 file for YouTube. Set Date and TikTok time, for example 19:30 in the time zone printed below. For an exact booking, keep the time filled in and check the day in that zone.',
+ 'Em Account group, escolha Movie edits, Anime Edits ou Herself Journal. Cada grupo já inclui TikTok, Instagram e YouTube. Confira se os três perfis foram aprovados. Se algum estiver errado ou faltando, pare. Para um original em 16:9, adicione também a versão aprovada em 9:16 para o YouTube. Defina Date e TikTok time, por exemplo 19:30 no fuso exibido logo abaixo. Para reservar uma hora exata, mantenha o horário preenchido e confira o dia nesse fuso.'),
  b('Choose Upload & draft. Claude suggests a caption and hashtags. Read them for names, spelling, relevance and any required disclosures. Edit and save changes. Keep in Ready leaves the file unbooked. Choose Review schedule, check every destination, time, conflict and warning. If the plan is correct and approved, Confirm once. Reopen Calendar and match the saved entry.',
  'Escolha Upload & draft. O Claude sugere legenda e hashtags. Confira os nomes, a grafia, o contexto e os avisos necessários. Edite e salve as mudanças. Keep in Ready guarda o arquivo sem agendar. Em Review schedule, confira cada destino, horário, conflito e aviso. Se estiver correto e aprovado, clique uma vez em Confirm. Volte ao Calendar e confira o registro.')],
  q:b('Upload & draft finished. Is the post booked?','Upload & draft terminou. Já está agendado?'),
@@ -93,8 +93,8 @@ function opsPlan(){
  {title:b('Follow a post and fix a problem','Acompanhe o post e resolva problemas'),
  device:b('Farm → Calendar · Accounts · Phones','Farm → Calendar · Accounts · Phones'),
  steps:[
- b('Once booked, leave the mini and phones running. HQ supplies the plan and the phone opens the assigned app when due. In a paired booking, the Mac waits for confirmed TikTok delivery before sending the Short to YouTube by API. Instagram runs on its assigned phone when included. Check each result separately.',
- 'Depois de agendar, deixe o mini e os celulares ligados. O HQ fornece o plano e o celular abre o app indicado na hora prevista. Em uma dupla, o Mac espera a confirmação do TikTok para enviar o Short ao YouTube pela API. O Instagram roda no iPhone indicado quando incluído. Confira cada resultado separadamente.'),
+ b('Once booked, leave the mini and phones running. HQ supplies the plan and the phone opens the assigned app when due. The Mac waits for confirmed TikTok delivery before sending the Short to YouTube by API. Instagram posts later from the assigned phone. Check each result separately.',
+ 'Depois de agendar, deixe o mini e os celulares ligados. O HQ fornece o plano e o celular abre o app indicado na hora prevista. O Mac espera a confirmação do TikTok para enviar o Short ao YouTube pela API. O Instagram publica depois, pelo iPhone indicado. Confira cada resultado separadamente.'),
  b('Open the event in Calendar. Scheduled means booked. While it is running, leave the device alone. For a reported success, check the exact profile, clip and time or public link. An upload that stays private on YouTube still needs review. A missing profile match is uncertain. Check the original before any retry.',
  'Abra o evento em Calendar. Scheduled indica agendamento. Durante a execução, deixe o aparelho trabalhar. Se houver indicação de sucesso, confira o perfil, vídeo e horário ou o link público. Um envio privado no YouTube ainda precisa de revisão. Se faltar a confirmação no perfil, o resultado é incerto. Confira o original antes de repetir.'),
  b('For a failed or late result, read the event reason, then the account’s Activity and the phone log at that time. A missing reason is worth reporting as unknown. Use the guide below. Check the existing booking again after a fix and pass any remaining uncertainty to Luke.',
@@ -119,7 +119,7 @@ function faultGuide(){
  [b('Wrong profile, login or challenge','Perfil errado, login ou verificação'),
  b('Stop at the prompt. Compare the signed-in handle with Accounts → Settings → Phone. Let the owner handle passwords, identity checks and privacy decisions. Check the next health report before proceeding. Keep any restriction or pause in place.',
  'Pare no aviso. Compare o @ conectado com Accounts → Settings → Phone. Senhas, verificações de identidade e decisões de privacidade ficam com o responsável. Confira o próximo relatório de saúde. Mantenha restrições e pausas.')],
- [b('No pair or Check access','Falta a dupla ou aparece Check access'),
+ [b('Missing group or Check access','Falta o grupo ou aparece Check access'),
  b('Check the approved accounts, phone health and YouTube connection. Use the existing Ready item while the owner checks access. Never substitute another channel just to fill the slot.',
  'Confira as contas aprovadas, a saúde do celular e a conexão do YouTube. Mantenha o item em Ready enquanto o responsável verifica o acesso. Nunca troque de canal só para preencher o horário.')],
  [b('No caption, time conflict or lost connection','Sem legenda, conflito de horário ou conexão perdida'),
@@ -130,35 +130,35 @@ function faultGuide(){
  'Compare evento, Activity e histórico do celular. Se aparecer Fixing, aguarde. Confira o perfil ou o link salvo. Informe em particular a plataforma, a data, o fuso, a versão, o erro exato e a última etapa confirmada. Preserve o post ou ID privado. Deixe a nova tentativa com Luke após verificar duplicatas.')]
  ]
 }
-function bookingPreview(day,time,ig,channel){
+function bookingPreview(day,time,channel){
  if(!['movie','anime'].includes(channel))return null
  if(!/^\d{4}-\d\d-\d\d$/.test(day)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return null
- const group=channel==='movie'?T('Movie pair','Dupla de filmes'):T('Anime pair','Dupla de anime')
- return group+' · '+day+' · '+time+' · Europe/Dublin\nTikTok'+(ig?T(' + Instagram on phone',' + Instagram no celular'):'')+
+ const group=channel==='movie'?'Movie edits':'Anime Edits'
+ return group+' · '+day+' · '+time+' · Europe/Dublin\nTikTok'+T(' then Instagram on phone',' e depois Instagram no celular')+
  T('\nYouTube waits for TikTok confirmation.','\nO YouTube aguarda a confirmação do TikTok.')
 }
 function opsVisual(i){
  if(i===0)return '<div class="flowmap">'+[
    ['HQ',T('Booking','Agenda')],['Mac mini',T('Dispatch','Distribuição')],['iPhone',T('Post','Postagem')],['HQ',T('Result','Resultado')]
  ].map(([label,action])=>'<div><b>'+label+'</b><small>'+action+'</small></div>').join(ic('next'))+'</div>'
- if(i===4)return '<div class="dryrun"><b class="mini">'+T('Practice only · no upload','Só treino · sem envio')+'</b><h3>'+T('Try a time slot','Teste um horário')+'</h3><p>'+T('Take 02 is a movie edit. Pick the matching pair and try 19:30.','O take 02 é uma edição de filme. Escolha a dupla certa e teste 19:30.')+'</p>'+
- '<label>Account group<select id="trialPair"><option value="">'+T('Choose accounts','Escolher contas')+'</option><option value="anime">'+T('Anime pair','Dupla de anime')+'</option><option value="movie">'+T('Movie pair','Dupla de filmes')+'</option></select></label>'+
- '<div class="trialfields"><label>Date<input type="date" id="trialDay"></label><label>TikTok time<input type="time" id="trialTime"></label></div><small>Europe/Dublin</small><label class="trialig"><input type="checkbox" id="trialIG"> '+T('Include Instagram on phone','Incluir Instagram no celular')+'</label><button class="pill dark" type="button" id="trialReview">'+T('Review practice schedule','Revisar simulação')+'</button><output role="status" id="trialResult"></output></div>'
+ if(i===4)return '<div class="dryrun"><b class="mini">'+T('Practice only · no upload','Só treino · sem envio')+'</b><h3>'+T('Try a time slot','Teste um horário')+'</h3><p>'+T('Take 02 is a movie edit. Pick the matching group and try 19:30.','O take 02 é uma edição de filme. Escolha o grupo certo e teste 19:30.')+'</p>'+
+ '<label>Account group<select id="trialPair"><option value="">'+T('Choose accounts','Escolher contas')+'</option><option value="anime">Anime Edits</option><option value="movie">Movie edits</option></select></label>'+
+ '<div class="trialfields"><label>Date<input type="date" id="trialDay"></label><label>TikTok time<input type="time" id="trialTime"></label></div><small>Europe/Dublin</small><p>TikTok · Instagram · YouTube</p><button class="pill dark" type="button" id="trialReview">'+T('Review practice schedule','Revisar simulação')+'</button><output role="status" id="trialResult"></output></div>'
  if(i===5)return '<div class="fixes"><h3>'+T('What do you see?','O que aparece na tela?')+'</h3>'+faultGuide().map(([q,a])=>'<details class="exp"><summary>'+esc(q)+ic('down')+'</summary><p>'+esc(a)+'</p></details>').join('')+'</div>'
  return ''
 }
 function bindTrial(){
  const result=$('trialResult')
- const update=()=>bookingPreview($('trialDay').value,$('trialTime').value,$('trialIG').checked,$('trialPair').value)
+ const update=()=>bookingPreview($('trialDay').value,$('trialTime').value,$('trialPair').value)
  const reset=()=>{
   result.textContent=''
   $('trialReview').disabled=!update()
  }
- for(const field of ['trialPair','trialDay','trialTime','trialIG'])$(field).oninput=reset
+ for(const field of ['trialPair','trialDay','trialTime'])$(field).oninput=reset
  $('trialReview').onclick=()=>{
   if(!update())return
   if($('trialPair').value!=='movie'){
-   result.textContent=T('Check the file. Take 02 is a movie edit. Choose the movie pair before continuing.','Confira o arquivo. O take 02 é de filme. Selecione a dupla de filmes antes de continuar.')
+   result.textContent=T('Check the file. Take 02 is a movie edit. Choose Movie edits before continuing.','Confira o arquivo. O take 02 é de filme. Selecione Movie edits antes de continuar.')
    return
   }
   result.textContent=update()+T('\nPractice only. Nothing was scheduled.','\nSimulação. Nada foi agendado.')
@@ -180,14 +180,14 @@ function survivorsSteps(){
  b('In Google Drive, open Team Folder → Badscandal → Completed GPT Edits → Anime Edits → the Dublin completion date. Play the MP4 on your phone with sound and then muted. Compare the hook, beat sync, framing, mask edges and readable words against the reference. Give one timecoded observation. Request revisions in the same chat and recheck the final take.',
  'No Google Drive, abra Team Folder → Badscandal → Completed GPT Edits → Anime Edits → data de conclusão em Dublin. Veja o MP4 no celular com som e depois sem som. Compare a abertura, a sincronia, o enquadramento, as bordas da máscara e a leitura das palavras com a referência. Anote uma observação com o tempo exato. Peça ajustes no mesmo chat e confira a versão final.')],
  [b('Get the exact take and slot approved','Confirme a versão e o horário'),
- b('Show Luke the final Drive file privately. Agree on the approved take, Anime pair, Instagram choice, future date, time and time zone. Check Calendar and Ready for a matching file or booking. In + New post, verify both handles. If Anime Edits says Check access, keep the file, tell Luke and pause here. Never choose a different channel.',
- 'Mostre o arquivo final do Drive ao Luke em particular. Confirme a versão aprovada, a dupla de anime, a escolha do Instagram e a data, hora e fuso futuros. Confira Calendar e Ready para evitar duplicatas. Em + New post, confira os dois perfis. Se Anime Edits mostrar Check access, guarde o arquivo, avise o Luke e pare aqui. Nunca troque de canal.')],
+ b('Show Luke the final Drive file privately. Agree on the approved take, all three Anime Edits accounts, future date, time and time zone. Check Calendar and Ready for a matching file or booking. In + New post, verify all three handles. If Anime Edits says Check access, keep the file, tell Luke and pause here. Never choose a different channel.',
+ 'Mostre o arquivo final do Drive ao Luke em particular. Confirme a versão aprovada, os três perfis de Anime Edits e a data, hora e fuso futuros. Confira Calendar e Ready para evitar duplicatas. Em + New post, confira os três perfis. Se Anime Edits mostrar Check access, guarde o arquivo, avise o Luke e pare aqui. Nunca troque de canal.')],
  [b('Make one real booking','Faça um agendamento real'),
- b('In your own HQ → Farm → Calendar → + New post, choose your saved draft or the approved download. Select Anime Edits, set Date and TikTok time. Include Instagram only if approved. For a new file, choose Upload & draft. Check the caption, hashtags and disclosures. In Review schedule, compare every destination and time with the approval. If they match, Confirm once. This can publish publicly.',
- 'No seu HQ → Farm → Calendar → + New post, escolha o rascunho salvo ou o arquivo aprovado. Selecione Anime Edits e defina Date e TikTok time. Inclua o Instagram só se autorizado. Para arquivo novo, use Upload & draft. Revise legenda, hashtags e avisos. Em Review schedule, compare cada destino e horário com o combinado. Se estiver correto, use Confirm uma vez. Isso pode publicar o vídeo para o público.')],
+ b('In your own HQ → Farm → Calendar → + New post, choose your saved draft or the approved download. Select Anime Edits, set Date and TikTok time. Check that TikTok, Instagram and YouTube are all listed. For a new file, choose Upload & draft. Check the caption, hashtags and disclosures. In Review schedule, compare every destination and time with the approval. If they match, Confirm once. This can publish publicly.',
+ 'No seu HQ → Farm → Calendar → + New post, escolha o rascunho salvo ou o arquivo aprovado. Selecione Anime Edits e defina Date e TikTok time. Confira se TikTok, Instagram e YouTube aparecem juntos. Para arquivo novo, use Upload & draft. Revise legenda, hashtags e avisos. Em Review schedule, compare cada destino e horário com o combinado. Se estiver correto, use Confirm uma vez. Isso pode publicar o vídeo para o público.')],
  [b('Prove it is scheduled','Comprove o agendamento'),
- b('Reopen Calendar. Find one Scheduled booking for the right take, pair and local time. TikTok goes first. YouTube waits for confirmation. Show Luke the saved entry and the finished MP4 privately. If the result is unclear, stop and check the existing entry together. Never submit again to test it.',
- 'Reabra Calendar. Localize um único agendamento com status Scheduled para a versão, a dupla e a hora local corretas. O TikTok sai primeiro. O YouTube aguarda a confirmação. Mostre o registro salvo e o MP4 final ao Luke em particular. Se houver dúvida, parem e confiram o registro existente juntos. Nunca envie outra vez para testar.')]
+ b('Reopen Calendar. Find one Scheduled booking for the right take, group and local time. Check both phone slots. TikTok goes first and YouTube waits for TikTok confirmation. Show Luke the saved entry and the finished MP4 privately. If the result is unclear, stop and check the existing entry together. Never submit again to test it.',
+ 'Reabra Calendar. Localize um único agendamento com status Scheduled para a versão, o grupo e o horário local aprovados. Confira os horários do TikTok e do Instagram. O TikTok sai primeiro e o YouTube aguarda a confirmação do TikTok. Mostre o registro salvo e o MP4 final ao Luke em particular. Se houver dúvida, parem e confiram o registro existente juntos. Nunca envie outra vez para testar.')]
  ]
 }
 function assignmentDone(a){
