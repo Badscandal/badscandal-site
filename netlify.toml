@@ -10,6 +10,8 @@
 #                           (hit, capi, admin, hq, staff, feed and the scheduled jobs)
 #   netlify/edge-functions/ song-geo.js (country flag for the song pages' consent bar; its path list
 #                           is rewritten by tools/new-song.mjs)
+#                           site-geo.js (the same country flag on the home and plug-in pages, for the
+#                           language: Brazil Portuguese, Spanish-speaking Latin America Spanish)
 # Netlify installs @netlify/blobs from package.json for the functions.
 [functions]
   directory = "netlify/functions"

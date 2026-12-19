@@ -4,6 +4,8 @@
 
 Not live yet (branch `survivors-language`). Every song page opens in Portuguese from Brazil and in Spanish from Spanish-speaking Latin America, whatever the phone's language; elsewhere the device language decides, as before. Three buttons top right (EN, ES, PT) change the words in place and keep the choice under the home page's own key, so no visit is counted twice.
 
+The same rule now covers the rest of the site (home, plug-in store, plug-in update page): Brazil opens in Portuguese, Spanish-speaking Latin America in Spanish, a tapped EN / ES / PT still wins. Future releases get it from the song template.
+
 ## 19 Dec 2026 · Female power (Brazil) removed
 
 Female power (Brazil) is gone from HQ. Make no longer offers it or its photo picker. Uploads, niches in Accounts, Review chips and caption ideas no longer list it, and the server refuses a new job, upload or niche of that kind. An edit made before the change still reads its old name. Her photos & videos keep the shared preview plumbing.
