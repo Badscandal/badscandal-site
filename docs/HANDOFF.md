@@ -1,12 +1,12 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 21 Dec 2026 · Farm reporting candidate
+## 21 Dec 2026 · Farm reporting live (#295)
 
 The Mac can report a fresh reading for a public Short only after a unique channel, page, edit, source post, release and live receipt match. A separate observations record expires after 21 days. Views are read over the first nine days, with distinct checkpoints at publication, 24 hours, 72 hours and seven days. The account card shows measurement coverage and overdue checks. A missing reading stays blank. This reporting path has no publishing or retry operation.
 
 Phone activity carries the original booking ID and limits matches to the same account. Session duration, skips, interruptions and unconfirmed actions are visible. A sync preserves the time followers were actually measured. A sampled or unverified phone total is excluded from weekly comparisons. Phone statistics also accept a 72-hour checkpoint, using the existing daily reading cadence.
 
-After deployment, check the signed-out endpoint, public count against a confirmed receipt, activity timestamps and the next scheduled profile readings. A reporting outage must leave publishing unaffected. Worker installation and activation are separate from the website release.
+Deployed and checked on 21 December. Signed-out requests were rejected, the Mac reader reported successfully and the connected channels displayed fresh counts in HQ. The first regular phone checks will validate the new screen readings. Earlier records without matching evidence stay unmeasured. Keep existing review holds in place.
 
 ## 19 Dec 2026 · Song pages back to one Spotify button (#293)
 
