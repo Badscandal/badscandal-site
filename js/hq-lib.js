@@ -3172,11 +3172,11 @@
   /* What performed. Only like-for-like observations: a post's views as read 24 hours after it went out (or 7 days),
      which the farm keeps once (measures). A generated edit's key is song__style__id, so song and category are known
      for it; an uploaded video's are not. The hook is not on a booking, so views are never compared by hook.
-     o = { now, measure: "24h"|"7d", hourOf(ms) -> 0..23, groupOf(style) -> category id } */
+     o = { now, measure: "24h"|"72h"|"7d", hourOf(ms) -> 0..23, groupOf(style) -> category id } */
   var SU_BANDS = [[0, "Night · 00–06"], [6, "Morning · 06–12"], [12, "Afternoon · 12–18"], [18, "Evening · 18–24"]];
   function suitePerf(rows, o) {
     o = o || {};
-    var now = Number(o.now) || Date.now(), key = o.measure === "7d" ? "7d" : "24h", wait = key === "7d" ? 192 : 48;
+    var now = Number(o.now) || Date.now(), key = ["7d","72h"].includes(o.measure) ? o.measure : "24h", wait = key === "7d" ? 192 : key === "72h" ? 96 : 48;
     var hourOf = o.hourOf || function (ms) { return new Date(ms).getUTCHours(); }, groupOf = o.groupOf || function () { return ""; };
     var posts = (rows || []).filter(function (r) { return r && r.kind === "post" && r.postedAt && (r.status === "posted" || r.status === "verified"); });
     var obs = [], waiting = 0, unread = 0;

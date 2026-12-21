@@ -35,7 +35,7 @@
   function gain(row, readings, from, to) {
     var sunday=shift(from,-1), values=Object.create(null);
     (readings && Array.isArray(readings.series)?readings.series:[]).forEach(function(x){
-      if(x && measured(x.views) && x.day>=sunday && x.day<=to) values[x.day]=x.views;
+      if(x && x.comparable!==false && measured(x.views) && x.day>=sunday && x.day<=to) values[x.day]=x.views;
     });
     var days=Object.keys(values).sort(), a=days[0], b=days[days.length-1];
     var reset=days.some(function(d,i){return i>0 && values[d]<values[days[i-1]];});
@@ -83,7 +83,7 @@
       if(youtube !== (id.indexOf("youtube:")===0))return;
       if(youtube && (y.publicCheck!=="confirmed" || !y.url || y.review))return;
       if(!youtube && (p.verified==="not_visible" || p.verified==="unknown"))return;
-      var stamp=Number(youtube?p.at:p.postedAt || p.ranAt || p.at);
+      var stamp=Number(youtube?y.publishedAt || p.at:p.postedAt || p.ranAt || p.at);
       if(!Number.isFinite(stamp) || stamp<=0 || stamp>now || ieDay(stamp)<from)return;
       var keys=keysFor(p,id);
       if(!keys.length || keys.some(function(k){return seen.has(k);}))return;

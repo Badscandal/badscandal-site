@@ -33,6 +33,7 @@ export function cleanTotals(t, now) {
   const out = {};
   for (const k of FIELDS) { const n = count(t[k]); if (n != null) out[k] = n; }
   if (!Object.keys(out).length) return null;
+  if(["grid","sample"].includes(t.viewScope))out.viewScope=t.viewScope;
   const r = Number(t.readAt);
   /* a read from the future (more than a few minutes) or older than the history is not kept */
   out.at = Number.isFinite(r) && r > 0 ? Math.round(r) : now;
@@ -77,7 +78,8 @@ export function view(doc, now) {
     const acc = obj(d[id]), days = Object.keys(acc).filter((k) => DAY_RE.test(k) && acc[k] && typeof acc[k] === "object").sort();
     if (!days.length) continue;
     const last = days[days.length - 1], latest = { day: last, ...acc[last] };
-    accounts[id] = { latest, series: days.filter((k) => k >= from).map((k) => ({ day: k, views: acc[k].views == null ? null : acc[k].views, followers: acc[k].followers == null ? null : acc[k].followers })) };
+    accounts[id] = { latest, series: days.filter((k) => k >= from).map((k) => ({ day: k, views: acc[k].views == null ? null : acc[k].views,
+      ...(acc[k].by==="phone" && (acc[k].viewScope!=="grid" || !id.startsWith("tiktok:")) ? {comparable:false} : {}), followers: acc[k].followers == null ? null : acc[k].followers })) };
     if (latest.views == null) continue;
     n++; views += latest.views;
     const prev = days.filter((k) => k < today && acc[k].views != null).pop();

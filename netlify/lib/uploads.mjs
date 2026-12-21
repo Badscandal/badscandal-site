@@ -35,6 +35,7 @@ import * as P from "./posts.mjs";
 import * as LA from "./laura.mjs";
 import * as Mac from "./mac-shorts.mjs";
 import * as R from "./yt-release.mjs";
+import { readMetrics, recordMetrics, attachMetrics } from "./shorts-metrics.mjs";
 import { pingBot } from "./desk-push.mjs";
 import { SONGS } from "./songs.mjs";
 
@@ -1167,6 +1168,11 @@ const PULSE_LIMIT = 15 * 60000;
 
 // A check-in is evidence of the desktop operator only. It can never set a
 // green light or mark a video posted. Only the authenticated worker writes it.
+export async function shortsMetrics(store, now, body) {
+  const [pages, uploads, rel] = await Promise.all([B.readPagesStrict(store),
+    readUploads(store,monthsAround(now),true),R.readReleases(store,true)]);
+  return recordMetrics(store,now,body,pages,uploads,rel);
+}
 export async function studioPulse(store, now, body) {
   const ids = body?.channels;
   if (!Array.isArray(ids) || !ids.length || ids.length > 32 || new Set(ids).size !== ids.length ||
@@ -1286,7 +1292,7 @@ export async function lauraChannelsRead(store, now) {
 export const channelsToFix = (v) => v.rows.filter((r) => !r.studio && r.light !== "green").map((r) => ({ light: r.light, channel: r.handle ? "@" + r.handle : "none yet", niche: r.niche, why: r.reason, fix: r.fix, ...(r.waiting ? { uploads_waiting: r.waiting } : {}) }));
 
 export async function youtubeView(store, now) {
-  const [pages, farmPosts, uploads, log, health, notes, checksDoc, recs, relItems, issues, hnames, pulse] = await Promise.all([B.readPages(store), readFarmPosts(store), readUploads(store, monthsAround(now),true),
+  const [metrics, pages, farmPosts, uploads, log, health, notes, checksDoc, recs, relItems, issues, hnames, pulse] = await Promise.all([readMetrics(store,now).catch(()=>({})), B.readPages(store), readFarmPosts(store), readUploads(store, monthsAround(now),true),
     LA.readLog(store), LA.readHealth(store), LA.readNotes(store), store.get(CHECKS_KEY, { type: "json" }).catch(() => null), held(store).catch(() => []),
     R.readReleases(store,true),
     store.get(ISSUES_KEY,{type:"json",consistency:"strong"}).then(listOf), B.readHandleNames(store).catch(() => null),readPulse(store)]);
@@ -1339,7 +1345,7 @@ export async function youtubeView(store, now) {
   return { now, lastCheck, checksToday: times.filter((t) => ieDay(t) === today).length, pushWindow: R.OPEN + " to " + R.CLOSE, pushGapMinutes: R.GAP_MS / 60000, max: DAY_MAX,
     /* 11 Dec 2026: Accounts' "Laura · YouTube" section */
     laura: overview,
-    channels, rows: youtubeRows({ pages, farmPosts, uploads, now }).map(relText).sort((a,b) => a.at-b.at).map((r) => (byName[r.edit] ? { ...r, label: editLabel(byName[r.edit], titles) } : r)),
+    channels, rows: youtubeRows({ pages, farmPosts, uploads, now }).map(relText).map(row=>attachMetrics(row,channels,metrics)).sort((a,b) => a.at-b.at).map((r) => (byName[r.edit] ? { ...r, label: editLabel(byName[r.edit], titles) } : r)),
     notes: notes.filter((n) => n.day >= from).sort((a, b) => b.at - a.at).slice(0, 200).map((n) => { const p = live.find((x) => x.id === n.page); return { ...n, account: p && p.youtube ? ytAcc(p) : "", pageName: p ? p.name : "" }; }),
     activity: lauraActivity(log, pages, now) };
 }

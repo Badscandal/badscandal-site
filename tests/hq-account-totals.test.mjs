@@ -183,7 +183,7 @@ test("an account's page says its latest numbers and who read them: 'read today 2
   const at = NOWP - MIN, hm = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Dublin", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at));
   st.farm = farm({ totals: { accounts: { [IG]: { latest: { day: "x", views: 73400, followers: 1840, posts: 12, at, by: "phone" }, series: [] },
     "youtube:made-up-yt": { latest: { day: "x", views: 18600, followers: 1240, posts: 31, at, by: "Laura" }, series: [] } }, sum: { views: 1, today: 0, accounts: 2 } } });
-  assert.equal(H.accTotalsLine(IG), '<p class="dmeta actotals">1.8K followers · 73K views · 12 posts · read today ' + hm + " by the phone</p>");
+  assert.equal(H.accTotalsLine(IG), '<p class="dmeta actotals">1.8K followers · 73K views (unverified) · 12 posts · read today ' + hm + " by the phone</p>");
   assert.equal(H.accTotalsLine("youtube:made-up-yt"), '<p class="dmeta actotals">1.2K subscribers · 19K views · 31 videos · read today ' + hm + "</p>");
   assert.equal(H.accTotalsLine(TT), "", "nothing read yet: no line");
   /* on the YouTube account's own page */

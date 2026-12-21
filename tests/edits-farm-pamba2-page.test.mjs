@@ -83,12 +83,12 @@ test("Post a story and the follow list", () => {
   assert.match(H.storyHtml(d), /id="fmStTime"[\s\S]*Schedule story/);
   st.fStoryWhen = "";
   const f = H.followHtml(d);
-  assert.match(f, /at most one account a day/);
+  assert.match(f, /Automatic scheduling from the list is inactive/);
   assert.match(f, /@another_editor\n@third_page/, "the waiting ones, ready to edit");
   assert.match(f, /@sample_creator<\/b> <span class="fmpill s-ok">Followed/);
   assert.match(f, /@gone_page<\/b> <span class="fmpill s-bad">Failed[\s\S]*That account doesn&#39;t exist\./);
   const t = F.sampleAccount(NOW, TT);
-  assert.match(H.followHtml(t), /from warm-up day 8 \(from \w{3} \d+ \w{3}\)/);
+  assert.match(H.followHtml(t), /saved for reference/);
   st.farm = null;
 });
 

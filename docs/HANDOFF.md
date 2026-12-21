@@ -1,5 +1,13 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 21 Dec 2026 · Farm reporting candidate
+
+The Mac can report a fresh reading for a public Short only after a unique channel, page, edit, source post, release and live receipt match. A separate observations record expires after 21 days. Views are read over the first nine days, with distinct checkpoints at publication, 24 hours, 72 hours and seven days. The account card shows measurement coverage and overdue checks. A missing reading stays blank. This reporting path has no publishing or retry operation.
+
+Phone activity carries the original booking ID and limits matches to the same account. Session duration, skips, interruptions and unconfirmed actions are visible. A sync preserves the time followers were actually measured. A sampled or unverified phone total is excluded from weekly comparisons. Phone statistics also accept a 72-hour checkpoint, using the existing daily reading cadence.
+
+After deployment, check the signed-out endpoint, public count against a confirmed receipt, activity timestamps and the next scheduled profile readings. A reporting outage must leave publishing unaffected. Worker installation and activation are separate from the website release.
+
 ## 19 Dec 2026 · Song pages back to one Spotify button (#293)
 
 Luke asked for the previous song page back: one Spotify button, with small Apple Music, Deezer and Amazon Music links under it. #292 is reverted in full, so the bigger store buttons and the StreamClick event are gone. Spotify taps still go to Meta as SpotifyClick and store taps as StoreClick, as before #292. The ads keep optimising for SpotifyClick. HQ still counts every store tap by name.
