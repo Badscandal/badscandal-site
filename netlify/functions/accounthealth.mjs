@@ -3,6 +3,7 @@
    the owning bot only when that account's health changed. It does not call Meta or Instagram,
    does not read a mailbox, and does not delete, appeal or post anything. */
 import { getStore } from "@netlify/blobs";
+import { expireMetrics } from "../lib/shorts-metrics.mjs";
 import { runAccountHealth } from "../lib/account-health.mjs";
 import * as S from "../lib/staff.mjs";
 
@@ -17,6 +18,9 @@ export default async () => {
   } catch (e) {
     console.error("account health failed", e?.name || e);
   }
+  // Expire only derived observations, including during gaps in publishing.
+  try { await expireMetrics(getStore({name:"edits",consistency:"strong"}),now); }
+  catch { console.error("Shorts count expiry failed"); }
 };
 
 export const config = { schedule: "30 13 * * *" }; /* HEALTH_SCHEDULE in account-health.mjs: 10:30 São Paulo */

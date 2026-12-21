@@ -2722,3 +2722,19 @@ body.ws-farm #netBar:not([hidden]) {display:flex;align-items:center;justify-cont
   #trafficPanel .ctrbox>div {padding:9px}
   #trafficPanel .page-more summary span {font-size:12px}
 }
+
+/* Verified Shorts readings. Keep the three ages aligned even in a narrow account panel. */
+#editsBody .yt-counts {margin:14px 0; padding:4px 16px 10px; border:1px solid var(--glass-line); border-radius:18px; background:var(--glass,transparent)}
+#editsBody .yt-counts summary {cursor:pointer; padding:13px 0; font-size:15px; font-weight:650; color:var(--paper)}
+#editsBody .yt-counts summary span {display:inline-block; margin-left:6px; font-size:12px; color:var(--muted); font-weight:500}
+#editsBody .yt-counts .dmeta {margin:0 0 3px; font-size:13px; line-height:1.55; color:var(--muted)}
+#editsBody .yt-counts > .dmeta {margin-bottom:12px}
+#editsBody .yt-result {padding:10px 0; border-top:1px solid var(--glass-line); display:flex; flex-wrap:wrap; align-items:center; gap:9px 16px}
+#editsBody .yt-result > div:first-child {flex:1 1 270px; min-width:0; overflow-wrap:anywhere}
+#editsBody .yt-result .fm-text {min-height:40px; padding:0; color:var(--paper); line-height:1.35; text-underline-offset:3px}
+#editsBody .yt-result b {color:var(--paper)}
+#editsBody .yt-result strong {display:inline-block; color:var(--warn); margin-left:4px}
+#editsBody .yt-marks {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); flex:1 1 210px; font-size:12px; color:var(--muted)}
+#editsBody .yt-marks span {text-align:center; font-variant-numeric:tabular-nums}
+#editsBody .yt-marks span + span {border-left:1px solid var(--glass-line)}
+#editsBody .yt-marks b {display:block; font-size:15px; line-height:1.6}

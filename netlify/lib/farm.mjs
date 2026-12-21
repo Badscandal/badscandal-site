@@ -417,6 +417,7 @@ function cleanAccState(a, now) {
     warmDay: num(a.warmDay, 0, 365, 0), warmDaysNeeded: num(a.warmDaysNeeded, 0, 60, 7), postDay: num(a.postDay, 0, 3650, 0), nextSession: ms(a.nextSession, now) || null, ...(a.nextKind ? { nextKind: str(a.nextKind, 24) } : {}),
     /* Pamba round 2 (HQ's addition): the followers the phone last read (the link rule needs them on TikTok) */
     ...(a.followers != null && Number.isFinite(Number(a.followers)) ? { followers: num(a.followers, 0, 1e10, 0) } : {}),
+    ...(Number.isSafeInteger(a.followersAt) && a.followersAt>0 && a.followersAt<=now ? {followersAt:a.followersAt} : {}),
     /* 9 Dec 2026 (Luke: "checks the numbers once a day, the total"): the newest read of the account's own totals */
     ...(T.cleanTotals(a.totals, now) ? { totals: T.cleanTotals(a.totals, now) } : {}) };
 }
@@ -440,6 +441,12 @@ function cleanAct(a, now) {
     const s = a.summary;
     it.summary = { videos: num(s.videos, 0, 10000, 0), likes: num(s.likes, 0, 10000, 0), saves: num(s.saves, 0, 10000, 0), follows: num(s.follows, 0, 1000, 0),
       searches: Array.isArray(s.searches) ? s.searches.map((t) => str(t, 40)).filter(Boolean).slice(0, 10) : [] };
+    if(a.kind==="warming"){
+      for(const k of ["assessed","unsure","skippedActions","interruptedActions","commentReads","profileVisits"])
+        if(Number.isSafeInteger(s[k]) && s[k]>=0 && s[k]<=10000)it.summary[k]=s[k];
+      if(!(it.summary.unsure<=it.summary.assessed))delete it.summary.unsure;
+      if(s.followUncertain===true)it.summary.followUncertain=true;
+    }
   }
   it.shots = Array.isArray(a.shots) ? a.shots.map((x) => String(x)).filter((x) => SHOT_RE.test(x)).slice(0, 30) : [];
   /* Pamba round 2: what each new kind carries */
@@ -460,6 +467,8 @@ function cleanAct(a, now) {
   if (a.kind === "follow") { const h = handleOf(a.handle); if (HANDLE_RE.test(h)) it.handle = h; }
   if (["story", "archive", "delete", "post"].includes(a.kind) && ITEM_RE.test(String(a.item || ""))) it.item = String(a.item);
   if ((a.kind === "health" || a.kind === "stats") && a.followers != null && Number.isFinite(Number(a.followers))) it.followers = num(a.followers, 0, 1e10, 0);
+  if(it.followers!=null && Number.isSafeInteger(a.followersAt) && a.followersAt>0 && a.followersAt<=now)
+    it.followersAt=a.followersAt;
   return it;
 }
 function cleanStats(s, now) {
@@ -467,7 +476,9 @@ function cleanStats(s, now) {
   const n = (k) => (s[k] == null ? null : num(s[k], 0, 1e12, null));
   const pct = (k) => (s[k] == null ? null : Math.min(100, Math.max(0, Math.round(Number(s[k]) * 10) / 10)));
   const out = { views: n("views"), likes: n("likes"), comments: n("comments"), shares: n("shares"), saves: n("saves"), retention5s: pct("retention5s"), retentionEnd: pct("retentionEnd"), readAt: ms(s.readAt, now) || now };
-  return Object.values(out).some((v) => v != null) ? out : null;
+  for (const k of ["avgWatchSec","viewers","reposts","follows"])
+    if(Number.isFinite(s[k]) && s[k]>=0 && s[k]<=1e12)out[k]=s[k];
+  return out.readAt<=now && Object.entries(out).some(([k,v])=>k!=="readAt"&&Number.isFinite(v)) ? out : null;
 }
 
 // The schedule and the upload report travel together. A schedule is useful
@@ -537,14 +548,25 @@ export async function sync(store, body, now) {
       /* the account's totals: a sync that doesn't send them keeps the last ones (an older read never replaces a newer) */
       const freshTotals = a.totals && !(prev.totals && prev.totals.at > a.totals.at);
       if (!freshTotals) { if (prev.totals) next.totals = prev.totals; else delete next.totals; }
-      if (a.followers != null) next.followersAt = now;
-      else if (freshTotals && a.totals.followers != null && !(prev.followersAt > a.totals.at)) { next.followers = a.totals.followers; next.followersAt = a.totals.at; }
-      else if (prev.followers != null) { next.followers = prev.followers; next.followersAt = prev.followersAt || 0; }
+      // Only a measurement has a time. A heartbeat can repeat the same value indefinitely.
+      const readings=[];
+      if(prev.followersMeasured)readings.push([prev.followersAt,prev.followers]);
+      if(a.followers!=null && a.followersAt)readings.push([a.followersAt,a.followers]);
+      if(freshTotals && a.totals.followers!=null && a.totals.at<=now)readings.push([a.totals.at,a.totals.followers]);
+      const latest=readings.sort((x,y)=>y[0]-x[0])[0];
+      if(latest){[next.followersAt,next.followers]=latest;next.followersMeasured=true;}
+      else {
+        next.followersAt=0;
+        if(a.followers==null && prev.followers!=null)next.followers=prev.followers;
+        // A legacy undated value provides a lower bound for accepting delayed activity only.
+        if(next.followers!=null)next.followersSeen=next.followers===prev.followers ? prev.followersSeen || now : now;
+      }
       st.accounts[a.id] = next;
     }
     for (const r of readFollowers) {
       const x = st.accounts[r.account];
-      if (x && !(x.followersAt > r.at)) { x.followers = r.followers; x.followersAt = r.at; }
+      const stamp=r.followersAt || r.at;
+      if (x && stamp<=now && !((x.followersAt || x.followersSeen || 0) >= stamp)) { x.followers = r.followers; x.followersAt = stamp; x.followersMeasured=true; }
     }
     st.schedule = st.schedule && typeof st.schedule === "object" ? st.schedule : {};
     const named = new Set(accs.map((a) => a.id).concat(sched.map((s) => s.account)));
@@ -640,10 +662,10 @@ export async function sync(store, body, now) {
         }
         if (postedAt && !FINAL.includes(it.status)) it.status = "posted";
         const stats = cleanStats(u.stats, now);
-        if (stats && (!it.stats || stats.readAt >= it.stats.readAt)) {
+        if (stats && stats.readAt >= (it.postedAt || 0) && (!it.stats || stats.readAt >= it.stats.readAt)) {
           it.stats = stats;
           const age = (stats.readAt - it.postedAt) / 3600000;
-          const key = age >= 168 && age < 192 ? "7d" : age >= 24 && age < 48 ? "24h" : null;
+          const key = age >= 168 && age < 192 ? "7d" : age >= 72 && age < 96 ? "72h" : age >= 24 && age < 48 ? "24h" : null;
           if (key && !it.measures?.[key]) it.measures = { ...it.measures, [key]: stats };
         }
         it.updatedAt = now;

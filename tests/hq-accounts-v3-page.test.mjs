@@ -358,12 +358,18 @@ test("Activity like Pamba's: one feed by day (what, how long, a pill, what happe
   st.farm = FARM({ activity: acts, schedule: rows, phones: [{ udid: PH, name: "Farm 1", online: true, busy: { kind: "warm", item: "w-run", since: NOW - 5 * MIN } }] });
   /* the feed: activity rows, plus every post HQ has a record of (a post with no activity row of its own included) */
   const feed = H.feedOf(acts, rows);
+  const mismatch=H.feedOf([{...acts[2],account:"tiktok:another"}],rows);
+  assert.equal(mismatch.find(x=>x.id==="a3").row,undefined);
+  assert.ok(mismatch.some(x=>x.id==="post-p-done"));
+  const unclear=H.activityHtml([{...acts[0],summary:{videos:10,followUncertain:true}}],{rows:[]});
+  assert.match(unclear,/s-warn">Review/);
+  assert.match(unclear,/Follow unconfirmed/);
   assert.deepEqual(feed.map((x) => x.id), ["a1", "a2", "a3", "a4", "a5", "post-p-fail", "post-p-old"]);
   assert.equal(feed.find((x) => x.id === "a3").row.id, "p-done", "a post's activity row carries HQ's own record of it");
   const one = H.activityHtml(acts.filter((x) => /made_up_edits/.test(x.account)), { rows: rows.filter((r) => /made_up_edits/.test(r.account)) });
   assert.match(one, /<h3 class="fmday">Running now<\/h3><ol class="pacl"><li class="pact lv-run">[\s\S]*?<b>Warming session<\/b> <span class="fmpill s-run">Running now<\/span> <small class="dmeta"> <span class="fmcd fmlive" data-since="\d+">started 5 min ago/);
   assert.match(one, /<h3 class="fmday">Coming up<\/h3>[\s\S]*?<li class="pact lv-next">[\s\S]*?<span class="fmpill ">Scheduled<\/span> <small class="dmeta"> <span class="fmcd" data-cd="\d+">in 2 h 1[45] min/);
-  assert.match(one, /<li class="pact lv-ok"><time>\d\d:\d\d<\/time><i aria-hidden="true"><\/i><div class="pacb"><p class="pach"><b>Warming session<\/b><span class="dmeta"> · 6 min<\/span> <span class="fmpill s-ok">Completed<\/span><\/p><p class="dmeta">20 videos · 2 likes · 1 follow · searched “movie edits” · 5 screenshots<\/p>/);
+  assert.match(one, /<li class="pact lv-ok"><time>\d\d:\d\d<\/time><i aria-hidden="true"><\/i><div class="pacb"><p class="pach"><b>Warming session<\/b><span class="dmeta"> · 6m 12s<\/span> <span class="fmpill s-ok">Completed<\/span><\/p><p class="dmeta">20 videos · 2 like attempts · 1 follow · searched “movie edits” · 5 screenshots<\/p>/);
   assert.match(one, /<details class="fold actmore"><summary>3 of 5 screenshots · View all<\/summary>/);
   assert.equal((one.slice(one.indexOf("5 screenshots")).split("<details")[0].match(/<img /g) || []).length, 3, "three thumbnails shown, the rest behind View all");
   assert.match(one, /<b>Health check<\/b> <span class="fmpill s-ok">No restrictions<\/span><\/p><p class="dmeta">1\.5K followers · 1 screenshot<\/p>/, "the pill says what the check found");

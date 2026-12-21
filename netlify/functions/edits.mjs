@@ -249,7 +249,7 @@ async function route(req, ctx) {
 
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
   if (sub === "captions/library/part" || sub === "captions/library/answer" || sub === "direction/part" || sub === "direction/stored" || sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
-      sub === "shorts/pulse" || sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness" || sub === "shorts/access" || sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
+      sub === "shorts/pulse" || sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness" || sub === "shorts/access" || sub === "shorts/metrics" || sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
       sub === "hjstore/part" || sub === "hjstore/ack" || sub === "operators/sync") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
@@ -327,6 +327,11 @@ async function route(req, ctx) {
     }
     /* 8 Dec 2026 (the iPhone farm, netlify/lib/farm.mjs; farm-link/FARM-HQ-CONTRACT.md): farm-link reports and is told
        what to do; a screenshot; an autopost video's pieces (only while a post item waits for it); Claude's captions */
+    if (sub === "shorts/metrics") {
+      if (!prod || mode !== "mac") return json(404, {error:"Not found"});
+      if (req.method !== "POST") return json(405,{error:"Use POST"});
+      return json(200, await U.shortsMetrics(store(),now,await readBody(req,8192)));
+    }
     if (sub === "shorts/pulse" || sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness" || sub === "shorts/access") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       const body = await readBody(req, 8192);

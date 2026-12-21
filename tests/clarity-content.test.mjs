@@ -105,7 +105,7 @@ test("Insights is self-contained: review detail inside it, opened in place, clos
   const html = E.insightsHtml();
   assert.match(html, /<details class="fold cc-learn" id="ccLearn" open><summary>Review decisions in detail<\/summary><div class="wscard"><h3>Approved<\/h3><p class="ednum">80%<\/p>/);
   assert.match(html, /<button type="button" class="fm-text" data-farea="farm">Videos by account ›<\/button>/);
-  assert.equal((html.match(/<button/g) || []).length, 3, "two age buttons and one link: no second route to the same detail");
+  assert.equal((html.match(/<button/g) || []).length, 4, "three age buttons and one link: no second route to the same detail");
   click({ "data-ccinsopen": "1" });
   assert.equal(st.ccIns, true, "asking again never closes it");
   click({ "data-ccins": "" });

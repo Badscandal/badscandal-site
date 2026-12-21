@@ -232,7 +232,7 @@ test("page: track only follows nobody, with nothing to switch", () => {
 test("page: Engagement on / off, and Comments off until turned on", () => {
   const H = page();
   const d = H.accFarmSetHtml(ACC);
-  assert.match(d, /<b>Engagement<\/b> <span class="fmpill s-ok">On<\/span><small class="dmeta"> Reads comments and visits profiles quietly while scrolling, like a person\.<\/small>/);
+  assert.match(d, /<b>Engagement<\/b> <span class="fmpill s-ok">On<\/span><small class="dmeta"> Allows optional actions during sessions\. Follows and comments also need their own switches\.<\/small>/);
   assert.match(d, /data-fmengage="off">Turn engagement off<\/button>/);
   assert.match(d, /<b>Comments<\/b> <span class="fmpill ">Off<\/span><small class="dmeta"> Comments are written by Claude\. Off until you turn it on\.<\/small>/);
   assert.match(d, /data-fmcomments="on">Turn comments on<\/button>/);
@@ -257,10 +257,10 @@ test("page: each control sends its own part to farm/settings; the list is labell
   const d = F.sampleAccount(NOW, "instagram:example_page");
   const f = H.followHtml(d);
   assert.match(f, /<h2 class="t-lbl">Specific accounts to follow, optional<\/h2>/);
-  assert.match(f, /You don&#39;t need a list|You don't need a list/);
-  assert.doesNotMatch(f, /so the list waits/, "the sample's Instagram account has follows on");
+  assert.match(f, /This list is saved for reference/);
+  assert.doesNotMatch(f, /Follows are off for this account/, "the sample's Instagram account has follows on");
   const t = F.sampleAccount(NOW, "tiktok:example_page");
-  assert.match(H.followHtml(t), /Follows are off for this account, so the list waits\. Turn them on in Settings\./);
+  assert.match(H.followHtml(t), /Follows are off for this account\./);
   assert.match(H.followHtml({ ...t, account: { ...t.account, trackOnly: true } }), /Track only: this account follows nobody\./);
   /* the sample's settings tab shows the rows */
   st.acTab = "settings";

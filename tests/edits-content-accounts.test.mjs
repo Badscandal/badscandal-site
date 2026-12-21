@@ -215,7 +215,7 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
   const act = H.accountPageHtml(acc);
   /* 8 Dec 2026 (Accounts v3): the Activity feed is laid out like Pamba's: what, how long, a pill, then a line of what happened */
   assert.match(act, /<b>Warming session<\/b><span class="dmeta"> · 7 min<\/span> <span class="fmpill s-ok">Completed<\/span>/);
-  assert.match(act, /31 videos · 0 likes · searched “movie edits” · 1 screenshot/);
+  assert.match(act, /31 videos · 0 like attempts · searched “movie edits” · 1 screenshot/);
   assert.match(act, /src="\/api\/edits\/farm\/shot\/shot1"/);
   st.acTab = "";
   /* 8 Dec 2026 (Accounts v3): Schedule is for the accounts ticked (tests/hq-accounts-v3-page.test.mjs has the card) */

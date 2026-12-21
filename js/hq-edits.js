@@ -3932,6 +3932,31 @@
     var timing=when>hours[2] ? "falls outside the YouTube window ending at " : "leaves little time for YouTube before the cutoff at ";
     return '<p class="edwarn dmeta" data-yt-timing>TikTok on '+esc(day)+' at '+esc(when)+' '+timing+esc(hours[2])+' Dublin. Check Calendar for an earlier time.</p>';
   }
+  function ytPerformance(id,rows,now) {
+    var recent=rows.filter(function(r){
+      var y=r.yt||{}, at=y.publishedAt||y.uploadedAt;
+      return r.account===id && r.status==="posted" && y.publicCheck==="confirmed" && !y.review &&
+        /^https:\/\/www\.youtube\.com\/shorts\/[\w-]{11}$/.test(y.url||"") && at && at<=now && now-at<=21*86400000;
+    });
+    if(!recent.length)return '<p class="dmeta">Waiting for the first confirmed Short.</p>';
+    var list=recent.filter(function(r){var y=r.yt;return y.publishedAt && y.stats &&
+      Number.isSafeInteger(y.stats.views) && y.stats.views>=0 && y.stats.readAt>=y.publishedAt && y.stats.readAt<=now;})
+      .sort(function(a,b){return b.yt.publishedAt-a.yt.publishedAt;});
+    var h='<details class="wscard yt-counts"><summary>Shorts performance <span>'+list.length+' of '+recent.length+' measured</span></summary>'+
+      '<p class="dmeta">Last 21 days · Counts checked for nine days after publication. A dash means no reading within an hour of that milestone.</p>';
+    if(!list.length)h+='<p class="dmeta">Waiting for the first verified view count.</p>';
+    list.forEach(function(r){
+      var y=r.yt,s=y.stats,mark=y.measures||{};
+      var late=now-s.readAt>7200000 && now-y.publishedAt<9*86400000;
+      h+='<div class="yt-result"><div><a class="fm-text" target="_blank" rel="noopener noreferrer" href="'+esc(y.url)+'">'+
+        esc(ytLabel(r))+'</a><p class="dmeta">'+esc(dayWord(fDay(y.publishedAt))+" "+fTime(y.publishedAt))+' · <b>'+esc(fNum(s.views))+
+        ' views</b></p><p class="dmeta">Read '+esc(dayWord(fDay(s.readAt))+" "+fTime(s.readAt))+
+        (late?' <strong>Check overdue</strong>':'')+'</p></div><div class="yt-marks">'+
+        ["24h","72h","7d"].map(function(k){return '<span>'+k+' <b>'+(mark[k]?esc(fNum(mark[k].views)):"—")+'</b></span>';}).join("")+
+        '</div></div>';
+    });
+    return h+'</details>';
+  }
   function ytCardHtml(r) {
     var c = ytChan(r.id), L = c && c.light;
     var control=studioCard(r,c);
@@ -3942,7 +3967,7 @@
       var seen = L && L.checkedAt ? " · Mac checked in " + dayWord(fDay(L.checkedAt)) + " " + fTime(L.checkedAt) : "";
       return control+'<section class="wscard ytcard"><h2 class="t-lbl">YouTube API</h2><p class="ytlight"><i class="fmhd s-' +
         esc(r.tone) + '" aria-hidden="true"></i><b>' + esc(r.pill) + '</b></p><p>' + esc(r.needs || r.line) + '</p>' + proof + youtubeTiming(c,state.farm) +
-        '<p class="dmeta">' + esc(connectionLabel(c)) + ' · ' + esc(c.today || 0) + ' uploaded today' + esc(seen) + '</p><p class="dmeta">After TikTok · 08:00 to 23:30 Irish time · at least 10 minutes apart · up to three per day.</p></section>';
+        '<p class="dmeta">' + esc(connectionLabel(c)) + ' · ' + esc(c.today || 0) + ' uploaded today' + esc(seen) + '</p><p class="dmeta">After TikTok · 08:00 to 23:30 Irish time · at least 10 minutes apart · up to three per day.</p></section>'+ytPerformance(r.id,ytRows(),state.farm.now);
     }
     return control+'<section class="wscard ytcard"><h2 class="t-lbl">YouTube</h2><p>'+esc(r.needs || r.line)+
       '</p>'+ (r.page ? upLines(r.page,"youtube") : "") +'</section>'+
@@ -3957,6 +3982,7 @@
     var detail = r.status === "posted" && y.uploadedAt ? "Uploaded " + fTime(y.uploadedAt) : out === "failed" || out === "review" || calWaitingOnFailure(r) ? "" : statusWords(y.text,"Awaiting YouTube confirmation");
     h += '<p class="dmeta">' + esc(ytLabel(r)) + (detail ? " · " + esc(detail) : "") + "</p>";
     if (!inAgenda) h += calReasonHtml(r);
+    if (y.stats && y.publishedAt) h += '<p class="dmeta">Public count checked '+esc(dayWord(fDay(y.stats.readAt))+' '+fTime(y.stats.readAt))+'</p>';
     if (y.stats) h += '<p class="dmeta">' + ["views", "likes", "comments"].filter(function (k) { return y.stats[k] != null; }).map(function (k) { return esc(fNum(y.stats[k])) + " " + k; }).join(" · ") + "</p>";
     var after = (r.after || []).map(function (a) { return (PL_WORD[a.platform] || a.platform) + " " + (a.status === "posted" || a.status === "verified" ? "up " + fTime(a.at) : (FS_WORD[a.status] || a.status).toLowerCase() + (a.at ? " " + fTime(a.at) : "")); });
     if (after.length) h += '<p class="dmeta edsmall">' + esc(after.join(" · ")) + "</p>";
@@ -4205,12 +4231,10 @@
   function followHtml(d) {
     var a = d.account, fo = d.follow || { items: [] }, its = fo.items || [];
     /* 19 Dec 2026: the list is optional (the phone follows creators it meets while scrolling: Settings › Follows) */
-    var fday = fo.fromDay || 8;
     var h = '<section class="wscard fmfollow" aria-label="Specific accounts to follow, optional"><h2 class="t-lbl">Specific accounts to follow, optional</h2>' +
-      '<p class="dmeta">You don\'t need a list: the phone follows creators it meets while scrolling (Settings, Follows). Accounts you name here are followed too: the phone follows at most one account a day, at a different time each day, and only from warm-up day ' + esc(fday) +
-      (fo.started ? "." : " (from " + esc(dayWord(fo.startsDay)) + ").") + " It never taps an account it already follows.</p>";
+      '<p class="dmeta">This list is saved for reference. Automatic scheduling from the list is inactive.</p>';
     if (a.trackOnly) return h + '<p class="ednote">Track only: this account follows nobody.</p></section>';
-    if (a.follow && a.follow.on === false) h += '<p class="ednote">Follows are off for this account, so the list waits. Turn them on in Settings.</p>';
+    if (a.follow && a.follow.on === false) h += '<p class="ednote">Follows are off for this account.</p>';
     h += '<form data-fmfollowform="1"><label class="fmfld">One @username or profile link per line (up to 50)<textarea id="fmFollowIn" rows="4" autocapitalize="off" spellcheck="false" placeholder="@movie_edits_page">' +
       esc(its.filter(function (x) { return x.status === "waiting"; }).map(function (x) { return "@" + x.handle; }).join("\n")) + '</textarea></label><div class="edacts"><button type="submit" class="edok"' + (state.fBusy === "follow" ? " disabled" : "") + '>Save the list</button><button type="button" class="copybtn" data-fmpanel="">Close</button></div></form>';
     if (state.fErr && state.fErr.id === "follow") h += '<p class="ednote edwarn">' + esc(state.fErr.text) + "</p>";
@@ -4245,7 +4269,7 @@
       (a.trackOnly ? "" : '<label>Per week <select data-fmfollowweek="1" aria-label="Follows per week">' + wk + "</select></label>" +
         '<button type="button" class="copybtn" data-fmfollow="' + (f.on ? "off" : "on") + '">' + (f.on ? "Turn follows off" : "Turn follows on") + "</button>") + "</div>";
     h += '<div class="fmrow fmengage"><span><b>Engagement</b> <span class="fmpill ' + (e.on ? "s-ok" : "") + '">' + (e.on ? "On" : "Off") + '</span><small class="dmeta"> ' +
-      (e.on ? "Reads comments and visits profiles quietly while scrolling, like a person." : "Off: it only scrolls. When on, it reads comments and visits profiles quietly.") + "</small></span>" +
+      (e.on ? "Allows optional actions during sessions. Follows and comments also need their own switches." : "Off. Sessions can browse and search. Optional interactions are disabled.") + "</small></span>" +
       '<button type="button" class="copybtn" data-fmengage="' + (e.on ? "off" : "on") + '">' + (e.on ? "Turn engagement off" : "Turn engagement on") + "</button></div>";
     var con = e.comments && e.on;
     h += '<div class="fmrow fmcomments"><span><b>Comments</b> <span class="fmpill ' + (con ? "s-warn" : "") + '">' + (con ? "On" : "Off") + '</span><small class="dmeta"> ' +
@@ -5013,7 +5037,7 @@
     if (!l) return "";
     var yt = /^youtube:/.test(id), bits = [];
     if (l.followers != null) bits.push(fNum(l.followers) + (yt ? " subscribers" : " followers"));
-    if (l.views != null) bits.push(fNum(l.views) + " views");
+    if (l.views != null) bits.push(fNum(l.views) + " views" + (l.viewScope==="sample" ? " on sampled posts" : l.by==="phone" && !l.viewScope ? " (unverified)" : ""));
     if (l.posts != null) bits.push(fNum(l.posts) + (yt ? " videos" : " posts"));
     var by = !l.by || l.by === "phone" ? "read " + whenWord(l.at) + " by the phone" : "read " + whenWord(l.at);
     return '<p class="dmeta actotals">' + esc(bits.concat(by).join(" · ")) + "</p>";
@@ -5044,7 +5068,7 @@
   function feedOf(items, rows) {
     var posts = {}, used = {};
     (rows || []).forEach(function (r) { if (r.kind === "post" && /^(posted|verified|failed|not_visible)$/.test(r.status)) posts[r.id] = r; });
-    var out = (items || []).map(function (x) { var o = {}; Object.keys(x).forEach(function (k) { o[k] = x[k]; }); if (x.kind === "post" && x.item && posts[x.item]) { o.row = posts[x.item]; used[x.item] = 1; } return o; });
+    var out = (items || []).map(function (x) { var o = {}; Object.keys(x).forEach(function (k) { o[k] = x[k]; }); if (x.kind === "post" && x.item && posts[x.item] && posts[x.item].account===x.account) { o.row = posts[x.item]; used[x.item] = 1; } return o; });
     Object.keys(posts).forEach(function (id) {
       if (used[id]) return;
       var r = posts[id], okp = r.status === "posted" || r.status === "verified";
@@ -5104,17 +5128,28 @@
   function actRowHtml(x, all) {
     var s = x.summary, bits = [], r = x.row;
     if (all) { bits.push(fAcc(x.account)); var ph = phoneOf(x.account); if (ph) bits.push(ph); else if (/^yt_/.test(x.kind)) bits.push("YouTube"); }
-    if (s) { bits.push(s.videos + (s.videos === 1 ? " video" : " videos")); bits.push((s.likes || 0) + (s.likes === 1 ? " like" : " likes")); if (s.saves) bits.push(s.saves + (s.saves === 1 ? " save" : " saves")); if (s.follows) bits.push(s.follows + (s.follows === 1 ? " follow" : " follows")); if (s.searches && s.searches.length) bits.push("searched “" + s.searches.join("”, “") + "”"); }
+    if (s) { bits.push(s.videos + (s.videos === 1 ? " video" : " videos")); bits.push((s.likes || 0) + (s.likes === 1 ? " like attempt" : " like attempts")); if (s.saves) bits.push(s.saves + (s.saves === 1 ? " save attempt" : " save attempts"));
+      if(s.assessed!=null)bits.push(s.assessed+" assessed");
+      if(s.unsure)bits.push(s.unsure+" uncertain");
+      if(s.commentReads)bits.push(s.commentReads+" comment sections read");
+      if(s.profileVisits)bits.push(s.profileVisits+" profile visits");
+      if(s.skippedActions)bits.push(s.skippedActions+" skipped");
+      if(s.interruptedActions)bits.push(s.interruptedActions+" interrupted");
+      if(s.followUncertain)bits.push("Follow unconfirmed · held for review");
+      if (s.follows) bits.push(s.follows + (s.follows === 1 ? " follow" : " follows")); if (s.searches && s.searches.length) bits.push("searched “" + s.searches.join("”, “") + "”"); }
     if (x.kind === "follow" && x.handle) bits.push("@" + x.handle);
     if (x.followers != null) bits.push(fNum(x.followers) + " followers");
     if ((x.shots || []).length) bits.push(x.shots.length + (x.shots.length === 1 ? " screenshot" : " screenshots"));
     var kind = x.source === "hq" ? "Profile change asked for" : x.kind === "follow" && x.status === "failed" ? "Follow failed" : ACT_KIND[x.kind] || x.kind;
     var pill = ACT_PILL[x.status] || ["", x.status || ""], word = pill[1];
+    if(x.kind==="warming" && s && s.followUncertain && x.status==="completed"){
+      pill=["s-warn","Review"]; word=pill[1];
+    }
     /* a health check's pill says what it found (Pamba: "No restrictions"); a post's says where it stands */
     if (x.kind === "health" && x.status === "completed" && x.text && x.text.length <= 32) word = statusWords(x.text,"Account check").replace(/\.$/, "");
     if (r) { word = FS_WORD[r.status] || word; pill = [r.status === "failed" || r.status === "not_visible" ? "s-bad" : "s-ok", word]; }
     var lv = pill[0] === "s-bad" ? "red" : pill[0] === "s-warn" ? "yellow" : "ok";
-    var h = '<li class="pact lv-' + lv + '"><time>' + esc(fTime(x.at)) + '</time><i aria-hidden="true"></i><div class="pacb"><p class="pach"><b>' + esc(kind) + "</b>" + (x.durationSec ? '<span class="dmeta"> · ' + Math.max(1, Math.round(x.durationSec / 60)) + " min</span>" : "") +
+    var h = '<li class="pact lv-' + lv + '"><time>' + esc(fTime(x.at)) + '</time><i aria-hidden="true"></i><div class="pacb"><p class="pach"><b>' + esc(kind) + "</b>" + (x.durationSec ? '<span class="dmeta"> · ' + (x.durationSec % 60 ? Math.floor(x.durationSec / 60) + "m " + (x.durationSec % 60) + "s" : (x.durationSec / 60) + " min") + "</span>" : "") +
       (word ? ' <span class="fmpill ' + pill[0] + '">' + esc(word) + "</span>" : "") + (r && r.removed ? ' <span class="fmpill">' + (r.removed === "archive" ? "Archived" : "Deleted") + "</span>" : "") +
       (r && r.postUrl ? ' <a class="fm-text" href="' + esc(r.postUrl) + '" target="_blank" rel="noopener">Open ›</a>' : "") +
       (!r && x.url && /^https:\/\//.test(x.url) ? ' <a class="fm-text" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open ›</a>' : "") + "</p>";
@@ -5122,7 +5157,8 @@
     if (x.text && x.source !== "hq" && !(x.kind === "health" && word !== pill[1] && pill[1] === "Completed")) h += '<p class="dmeta">' + esc(statusWords(x.text)) + "</p>";
     if (r && r.caption) h += '<p class="fmcap"><small class="fmcapl">' + esc(PL_WORD[platOf(r)] || "") + " caption</small> " + esc(r.caption) + (displayOwner(r.captionBy) ? ' <small class="dmeta">by ' + esc(r.captionBy) + "</small>" : "") + "</p>";
     if (r && r.note && r.note !== x.text) h += '<p class="dmeta">' + esc(statusWords(r.note)) + "</p>";
-    if (r && r.stats) h += '<p class="dmeta">' + esc(fNum(r.stats.views)) + " views · " + esc(fNum(r.stats.likes)) + " likes · " + esc(fNum(r.stats.comments)) + " comments · " + esc(fNum(r.stats.shares)) + " shares · " + esc(fNum(r.stats.saves)) + " saves</p>";
+    if(r && r.stats && r.stats.avgWatchSec!=null) h+='<p class="dmeta">'+esc(r.stats.avgWatchSec)+"s average watch time</p>";
+    if (r && r.stats) h += '<p class="dmeta">' + (r.stats.views==null?"—":esc(fNum(r.stats.views))) + " views · " + (r.stats.likes==null?"—":esc(fNum(r.stats.likes))) + " likes · " + (r.stats.comments==null?"—":esc(fNum(r.stats.comments))) + " comments · " + (r.stats.shares==null?"—":esc(fNum(r.stats.shares))) + " shares · " + (r.stats.saves==null?"—":esc(fNum(r.stats.saves))) + " saves</p>";
     if (x.kind === "profile") h += '<span class="fmpfls">' + profileLines(x) + "</span>";
     return h + shotsHtml(x.shots) + "</div></li>";
   }
@@ -5162,7 +5198,7 @@
     var accs = (f.accounts || []).concat(ytAccs()), fa = accs.some(function (a) { return a.id === state.actAcc; }) ? state.actAcc : "";
     var items = (f.activity || []).concat(ytActs()).filter(function (x) { return !fa || x.account === fa; }), rows = (f.schedule || []).filter(function (r) { return !fa || r.account === fa; });
     var pick = accs.length > 1 ? '<label class="fmsacc">Account <select data-actacc="1"><option value="">All accounts</option>' + accs.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === fa ? " selected" : "") + ">" + esc(a.label) + "</option>"; }).join("") + "</select></label>" : "";
-    return '<button type="button" class="fm-text" data-acview="">‹ All accounts</button>' + farmLight(f) + '<section class="wscard"><h2 class="t-lbl">Activity</h2><p class="dmeta">Phone activity and YouTube publishing history.</p>' + pick + activityHtml(items, { rows: rows, all: true }) + "</section>";
+    return '<button type="button" class="fm-text" data-acview="">‹ All accounts</button>' + farmLight(f) + '<section class="wscard"><h2 class="t-lbl">Activity</h2><p class="dmeta">Phone activity and YouTube publishing history. Up to 40 recent events per phone account and 200 phone events overall. Open an account for older events.</p>' + pick + activityHtml(items, { rows: rows, all: true }) + "</section>";
   }
   /* a post's options: cover frame, first comment, "any time that day" (Pamba round 2) */
   function optLine(r) {
@@ -5198,8 +5234,9 @@
       h += optLine(r);
       if (r.ranAt && r.ranAt !== r.at) h += '<p class="dmeta">The phone was busy: it went at ' + esc(fTime(r.ranAt)) + ".</p>";
       if (!issue && r.note) h += '<p class="dmeta">' + esc(statusWords(r.note)) + "</p>";
-      if (r.measures) h += '<p class="dmeta">' + ["24h","7d"].map(function (k) { var sample = r.measures[k]; return k + " · " + (sample && sample.views != null ? esc(fNum(sample.views)) + " views" : "no reading"); }).join(" · ") + "</p>";
-      if (r.stats) h += '<p class="dmeta">' + esc(fNum(r.stats.views)) + " views · " + esc(fNum(r.stats.likes)) + " likes · " + esc(fNum(r.stats.comments)) + " comments · " + esc(fNum(r.stats.shares)) + " shares · " + esc(fNum(r.stats.saves)) + " saves</p>";
+      if (r.measures) h += '<p class="dmeta">' + ["24h","72h","7d"].map(function (k) { var sample = r.measures[k]; return k + " · " + (sample && sample.views != null ? esc(fNum(sample.views)) + " views" : "no reading"); }).join(" · ") + "</p>";
+      if(r.stats && r.stats.avgWatchSec!=null) h+='<p class="dmeta">'+esc(r.stats.avgWatchSec)+"s average watch time</p>";
+      if (r.stats) h += '<p class="dmeta">' + (r.stats.views==null?"—":esc(fNum(r.stats.views))) + " views · " + (r.stats.likes==null?"—":esc(fNum(r.stats.likes))) + " likes · " + (r.stats.comments==null?"—":esc(fNum(r.stats.comments))) + " comments · " + (r.stats.shares==null?"—":esc(fNum(r.stats.shares))) + " shares · " + (r.stats.saves==null?"—":esc(fNum(r.stats.saves))) + " saves</p>";
       h += removalLine(r);
     }
     if (r.kind === "story") {
@@ -7087,9 +7124,9 @@
   function perfHtml() {
     var L = SU(), f = state.farm && !state.farm.error ? state.farm : null;
     if (!L || !f) return "";
-    var key = state.suPerf === "7d" ? "7d" : "24h", span = key === "7d" ? "7 days" : "24 hours";
+    var key = ["72h","7d"].includes(state.suPerf) ? state.suPerf : "24h", span = key === "7d" ? "7 days" : key === "72h" ? "72 hours" : "24 hours";
     var v = L.suitePerf(f.schedule || [], { now: f.now, measure: key, hourOf: function (ms) { return Number(fTime(ms).slice(0, 2)) || 0; }, groupOf: groupKeyOfStyle });
-    var h = '<div class="su-perf"><div class="su-perfh"><h3>What performed</h3><div class="fmseg" role="group" aria-label="Views read after">' + [["24h", "24 hours"], ["7d", "7 days"]].map(function (x) { return '<button type="button" data-superf="' + x[0] + '" aria-pressed="' + (key === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div></div>";
+    var h = '<div class="su-perf"><div class="su-perfh"><h3>What performed</h3><div class="fmseg" role="group" aria-label="Views read after">' + [["24h", "24 hours"], ["72h", "72 hours"], ["7d", "7 days"]].map(function (x) { return '<button type="button" data-superf="' + x[0] + '" aria-pressed="' + (key === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div></div>";
     h += '<p class="dmeta">Views as read ' + span + " after posting, so every post is compared at the same age. " + (v.n ? v.n + (v.n === 1 ? " post" : " posts") + " measured · typical " + esc(fNum(v.median)) + " views (the middle one)." : "No readings yet for " + span + " after posting.") + "</p>";
     if (v.n && !v.enough) h += '<p class="ednote">Too few to compare: ' + v.min + " measured posts are needed in a group before it is ranked.</p>";
     if (v.n) SU_DIMS.forEach(function (d) {
@@ -7151,7 +7188,7 @@
     var t = ev.target && ev.target.closest && ev.target.closest("[data-sugo],[data-surefresh],[data-mkjump],[data-superf],[data-calbatch],[data-calbweek],[data-calbkeep]");
     if (!t) return;
     if (t.hasAttribute("data-surefresh")) { loadFarm(); return; }
-    if (t.hasAttribute("data-superf")) { state.suPerf = t.getAttribute("data-superf") === "7d" ? "7d" : "24h"; ccPatch(true); var b = document.querySelector && document.querySelector('[data-superf="' + state.suPerf + '"]'); if (b && b.focus) b.focus({ preventScroll: true }); return; }
+    if (t.hasAttribute("data-superf")) { state.suPerf = ["72h","7d"].includes(t.getAttribute("data-superf")) ? t.getAttribute("data-superf") : "24h"; ccPatch(true); var b = document.querySelector && document.querySelector('[data-superf="' + state.suPerf + '"]'); if (b && b.focus) b.focus({ preventScroll: true }); return; }
     if (t.hasAttribute("data-mkjump")) { makePanel(t.getAttribute("data-mkjump"), true); return; }
     if (t.hasAttribute("data-calbatch")) { if (inFarm()) calBatchOpen(); return; }
     if (t.hasAttribute("data-calbweek") || t.hasAttribute("data-calbkeep")) {

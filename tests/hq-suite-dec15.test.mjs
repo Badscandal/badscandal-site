@@ -331,7 +331,7 @@ test("Insights: What performed sits under the numbers, switches age, and says wh
   p.st.scores = { total: 4, rate: 75 };
   const html = p.E.insightsHtml();
   assert.match(html, /<\/dl><div class="su-perf">/);
-  assert.match(html, /<button type="button" data-superf="24h" aria-pressed="true">24 hours<\/button><button type="button" data-superf="7d" aria-pressed="false">7 days<\/button>/);
+  assert.match(html, /<button type="button" data-superf="24h" aria-pressed="true">24 hours<\/button><button type="button" data-superf="72h" aria-pressed="false">72 hours<\/button><button type="button" data-superf="7d" aria-pressed="false">7 days<\/button>/);
   assert.match(html, /Views as read 24 hours after posting, so every post is compared at the same age\. 4 posts measured · typical 1\.5K views \(the middle one\)\./);
   assert.match(html, /<caption>By category<\/caption>[\s\S]*?<th scope="row">Movie edits<\/th><td>3<\/td><td>2K <small>1K–3K<\/small><\/td><td>1\.33×<\/td>/);
   assert.match(html, /<caption>By posting time · UTC<\/caption>/);
@@ -340,6 +340,8 @@ test("Insights: What performed sits under the numbers, switches age, and says wh
   const panel = { innerHTML: html, contains: () => true };
   p.doc.getElementById = id => id === "ccIns" ? panel : id === "ccNav" ? {querySelectorAll: () => []} : null;
   p.doc.activeElement = {};
+  p.click({ "data-superf": "72h" });
+  assert.match(panel.innerHTML,/data-superf="72h" aria-pressed="true"/);
   p.click({ "data-superf": "7d" });
   assert.match(panel.innerHTML, /data-superf="7d" aria-pressed="true"/);
   assert.equal(p.st.suPerf, "7d");
