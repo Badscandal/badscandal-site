@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 21 Dec 2026 · Finished farm sessions stay on the schedule
+
+A past day in the Farm calendar showed only cancelled rows, which read as if every session had been cancelled. The sessions had run: HQ was dropping the farm's "completed" status when it synced. Finished sessions, checks and numbers reads now stay on the schedule as "Done". The farm re-sends the last two days on every sync, so those days fill in by themselves after the deploy; older days stay as they were. After deployment, open the Calendar on yesterday and check its sessions show as Done beside any cancelled ones.
+
 ## 21 Dec 2026 · Farm reporting candidate
 
 The Mac can report a fresh reading for a public Short only after a unique channel, page, edit, source post, release and live receipt match. A separate observations record expires after 21 days. Views are read over the first nine days, with distinct checkpoints at publication, 24 hours, 72 hours and seven days. The account card shows measurement coverage and overdue checks. A missing reading stays blank. This reporting path has no publishing or retry operation.

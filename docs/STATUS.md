@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 21 Dec 2026 · Finished farm sessions stay on the schedule (branch `farm-finished-sessions`)
+
+Luke: a past day "just showed warmings as cancelled". The farm reports a finished session, account check or numbers read as "completed"; `cleanSched` in `netlify/lib/farm.mjs` did not know that status and dropped the row, so a past day kept only its cancelled rows. "completed" is now kept for everything except posts and stories, and the schedule words it "Done". New test `tests/farm-finished-sessions.test.mjs`. Node 22 and 24 each passed 2,112 tests. Cache `55896969f3dc`.
+
 ## 21 Dec 2026 · Farm reporting prepared for review
 
 Adds a worker-only observation endpoint and a per-channel Shorts performance card. Improves phone measurement timestamps, session diagnostics, booking references and missing-count handling. Existing posting, approval and retry rules remain in force. The website can run without the new reader. Activation and live verification are pending.

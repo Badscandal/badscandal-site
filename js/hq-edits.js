@@ -4386,7 +4386,7 @@
     return ph ? ph.name || ph.model || "iPhone" : "";
   }
   /* a schedule row's state in plain words: Scheduled · Running now · Done · Failed (a post keeps its own words) */
-  var SW_WORD = { scheduled: "Scheduled", in_progress: "Running now", being_fixed: "Checking", posted: "Done", verified: "Done", failed: "Failed", not_visible: "Failed", cancelled: "Cancelled", skipped: "Skipped", needs_caption: "Scheduled" };
+  var SW_WORD = { scheduled: "Scheduled", in_progress: "Running now", being_fixed: "Checking", posted: "Done", verified: "Done", completed: "Done", failed: "Failed", not_visible: "Failed", cancelled: "Cancelled", skipped: "Skipped", needs_caption: "Scheduled" };
   /* 17 Dec 2026: Post now was confirmed and the phone has not started yet. The row says Starting, then Posting now,
      then its result, and sits on top of the Calendar list and Activity under "Running now". */
   function startingNow(r) { return !!r && r.kind === "post" && !!r.postNow && r.status === "scheduled"; }
