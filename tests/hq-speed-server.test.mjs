@@ -3,6 +3,7 @@
    list and write waits, and is logged), so these tests see what a request costs: how many blobs it reads, whether
    it reads them side by side, whether it reads one twice, and that a write is on the very next answer.
    Every name, id, number and key here is made up; nothing leaves this machine. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";

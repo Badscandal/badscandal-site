@@ -4,6 +4,7 @@
    if its a login issue the circle should be yellow and the bot's name ... if there's an issue it should only show in
    the HQ ... the bot should also take a screengrab of the photo that's on that profile and put that in the ring".
    Made-up pictures (a PNG header), made-up notes and links. No platform is ever called. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

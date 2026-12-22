@@ -1,5 +1,6 @@
 /* HQ v17 (19 Nov 2026). Made-up names and amounts. The October and waiting figures in the
    money card are the shape Luke asked the screen to show, not a live ledger. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

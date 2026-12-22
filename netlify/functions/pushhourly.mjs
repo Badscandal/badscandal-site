@@ -32,6 +32,7 @@ import { getStore } from "@netlify/blobs";
 import { farmDaily, morning, sweep } from "../lib/push.mjs";
 import { dailySummary } from "../lib/farm.mjs";
 import * as S from "../lib/staff.mjs";
+import { BOTS } from "../lib/offhq.mjs";
 import { readSongReport } from "../lib/github.mjs";
 import { profileAlerts } from "../lib/profile-images.mjs";
 import { needsDesk } from "../lib/needs.mjs";
@@ -46,6 +47,8 @@ import { warmVisitDays } from "../lib/visit-days.mjs";
 import { redAlerts } from "../lib/banks.mjs";
 import { syncLauraLights } from "../lib/laura-lights.mjs";
 
+/* 22 Dec 2026: the bots are retired (BOTS in offhq.mjs), so chasing, Laura's lights, Verse's note, the profile ask and
+   the song-build notes are skipped. The numbers, the farm, your alerts and the kept days run as before. */
 export default async () => {
   const now = Date.now();
   const store = getStore({ name: "staff", consistency: "strong" });
@@ -56,7 +59,7 @@ export default async () => {
   /* 29 Nov 2026 (Home): chasing runs BEFORE the push sweep. It first closes HQ's "still hasn't done"
      notifications whose duty or step is done by now (S.chaseSettle, any hour), so the sweep never alerts on one
      that is already moot; and when it closed or sent one, the desk is read again for the sweep. */
-  try {
+  if (!BOTS.closed) try {
     const d = await desk();
     const hq = await loadHq({ cache: getStore("meta-cache"), desk: store, env, now }).catch(() => null);
     const today = S.spDay(now), sightings = d.sightings || null;
@@ -81,7 +84,7 @@ export default async () => {
      orange light and a notification to be sent"): a YouTube channel whose light just turned red or orange -> ONE desk
      message from HQ to Laura saying what to fix, and an item on Luke's list (netlify/lib/laura-lights.mjs). BEFORE the
      sweep, so this run pushes it; green again closes both. */
-  try {
+  if (!BOTS.closed) try {
     const r = await syncLauraLights(getStore({ name: "edits", consistency: "strong" }), store, now, (await desk()).roster || S.DEFAULT_ROSTER);
     if (r.fresh.length || r.cleared.length) { console.log(`laura lights: ${r.fresh.length} turned red or orange, ${r.cleared.length} green again`); loaded = null; }
   } catch (e) {
@@ -134,7 +137,7 @@ export default async () => {
   } catch (e) {
     console.error("instagram read failed", e?.name || "Error");
   }
-  try {
+  if (!BOTS.closed) try {
     const roster = (await desk()).roster || S.DEFAULT_ROSTER;
     const notes = await S.verseReleaseDay(store, now, roster);
     const sent = notes.filter((x) => x.sent).length;
@@ -148,14 +151,14 @@ export default async () => {
   } catch (e) {
     console.error("watchers failed", e?.name || "Error");
   }
-  try {
+  if (!BOTS.closed) try {
     /* a profile image open more than a day asks Luke once (moved here from profile_jobs, which is a list) */
     const r = await profileAlerts(store, now, (await desk()).roster || S.DEFAULT_ROSTER);
     if (r && r.asked) console.log("profile jobs: asked Luke about a stuck job");
   } catch (e) {
     console.error("profile jobs check failed", e?.name || "Error");
   }
-  try {
+  if (!BOTS.closed) try {
     S.useSongReports((id) => readSongReport(id));
     const b = await S.checkSongBuilds(store, now, (await desk()).roster || S.DEFAULT_ROSTER);
     if (b.length) console.log(`song builds: ${b.length} report${b.length === 1 ? "" : "s"} read, ${b.filter((x) => !x.ok).length} not done`);

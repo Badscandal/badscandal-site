@@ -1,6 +1,7 @@
 /* A5 (17 Nov 2026, Nova): a 6-week release calendar with every song's steps. One rule on both sides:
    S.sixWeeks (the connector's releases tool, for Nova and Claude) and HQLib.sixWeeks (Upcoming › Planning)
    give the same weeks from the same releases. Made-up songs only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

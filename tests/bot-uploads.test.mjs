@@ -5,6 +5,7 @@
    download it themselves", "a posting frequency option in the accounts section", "a message will appear above that
    genre if we havent approved enough", "laura youtube bot to check that HQ section 4 times per day", and TikTok and
    Instagram built the same way but not switched on. Every page, handle and edit here is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

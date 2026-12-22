@@ -5,6 +5,7 @@
    The server decides what is a question and what is a notification (S.needGroup), once, for every reader:
    the board (board.needs), the push alerts, needs_you, my_day and the short briefing. Fans are gone from the
    desk and the connector (1.24.0). Made-up names, songs, handles and times only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

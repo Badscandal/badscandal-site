@@ -1,6 +1,7 @@
 /* What is waiting on Luke (12 Nov 2026, the HQ apps): ONE rule that the app badge, GET /api/hq/push/waiting
    and the push alerts all use. luke_briefing is not changed by it. Built with the in-memory desk and the
    real desk operations. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

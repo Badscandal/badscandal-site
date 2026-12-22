@@ -2,6 +2,7 @@
 /* 11 Dec 2026 (Laura · YouTube lights). Luke: "also make a section in accounts for laura all the youtube accounts on file
    anything she doesn't have access to red light and anything she confirms green light any errors orange light and a
    notification to be sent". Every page, handle and edit here is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

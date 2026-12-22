@@ -5,6 +5,7 @@
    - Spotify artist header: JPG, PNG or GIF, at least 2660 x 1140, 20 MB at most
    - YouTube channel banner: JPG or PNG, 16:9. min 2048x1152, 2560x1440 recommended (18 Nov 2026)
    Nothing is refused: the preflight tool lists the problems, the release card shows a bad Canvas link. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

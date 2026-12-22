@@ -1,5 +1,6 @@
 // 19 Dec 2026: The old desk stays off the page. Worker services and their server schedules are unchanged.
 /* HQ automation phase 1 (18 Nov 2026). Made-up names and amounts only. No live site, no Meta, no Spotify key. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

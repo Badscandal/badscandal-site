@@ -2,6 +2,7 @@
 /* The one dashboard (11 Nov 2026): /hq replaces /admin. Covers the redirects, the unchanged login and
    lockout, the new /api/admin/overview (auth, shape, people-only), the sample mode never touching the
    real stores or Meta, visible sheet errors, today's duties, and the cached meta-ads.csv. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -1,5 +1,6 @@
 /* Spark, the content-ideas bot (18 Nov 2026). On the roster, reports to Nova only,
    and stores 3 to 5 ideas. HQ never posts them. Made-up titles and links only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryDesk } from "../netlify/lib/staff-sample.mjs";

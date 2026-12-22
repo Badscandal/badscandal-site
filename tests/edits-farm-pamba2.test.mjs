@@ -14,6 +14,7 @@
    - account states: banned / signed out pause posting by themselves, a Needs you line; track only;
    - extra scrolling around posts; the daily summary and its one push a day.
    Every name and key is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

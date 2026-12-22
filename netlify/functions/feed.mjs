@@ -15,6 +15,7 @@ import { adTaps, LINKS, summarize, utcDaysFor } from "../lib/admin.mjs";
 import { scrub } from "../lib/capi.mjs";
 import { ADS_HEAD, adsRows, csv, DAILY_HEAD, dailyRows, daysBetween, feedRange, keyOk, tapsByDayAd } from "../lib/feed.mjs";
 import { readMeta } from "../lib/metaread.mjs";
+import { BOTS } from "../lib/offhq.mjs";
 import { CACHE_MS, DEFAULT_ACCOUNT } from "../lib/metaspend.mjs";
 import { parseKey, PREFIX } from "../lib/stats.mjs";
 
@@ -31,7 +32,7 @@ export default async (req, context) => {
   const url = new URL(req.url);
   const name = url.pathname.replace(/\/$/, "").split("/").pop();
   const level = FILES[name];
-  if (req.method !== "GET" || !level || !(await keyOk(url.searchParams.get("key"), Netlify.env.get("SHEET_FEED_KEY")))) return text(404, "Not found");
+  if (BOTS.closed || req.method !== "GET" || !level || !(await keyOk(url.searchParams.get("key"), Netlify.env.get("SHEET_FEED_KEY")))) return text(404, "Not found");
 
   const token = Netlify.env.get("META_ADS_TOKEN");
   if (!token) return text(502, "Meta error: META_ADS_TOKEN is not set on Netlify");

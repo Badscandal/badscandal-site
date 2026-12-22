@@ -11,6 +11,7 @@
    - an account's page says its latest numbers and who read them when;
    - a screenshot is a button that opens the full picture in a dialog with a close button.
    Every page, handle and number here is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

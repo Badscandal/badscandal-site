@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 22 Dec 2026 · The bots are out of HQ (#298)
+
+The bots' connector and the sheet feed are closed in code; no job messages them and their asks are off Luke's list. The farm is unchanged. Tests: tests/bots-closed.test.mjs.
+
 ## 22 Dec 2026 · No ad cap, only the total spent (#298)
 
 HQ reports ad spend with no limit, warning or stop line. The 750 and 900 alerts, the stop card, the month's override and its endpoint are removed. The bots are told there is no cap, and old cap wording is dropped from their duties. Tests pass on Node 22 and 24 (2,109).

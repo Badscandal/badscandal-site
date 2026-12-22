@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 22 Dec 2026 · The bots are out of HQ (#298)
+
+Luke: "make sure all the bots are finished in the hq remove anything they could touch". `BOTS.closed` in netlify/lib/offhq.mjs. Their key gets 403 on /mcp (every address), the sheet feed answers 404, HQ pings none of them, and the jobs that chased, checked or messaged them (staffcheck, hqauto, account health notes, and those steps of pushhourly) do nothing. Their open asks are off Luke's list, badge and alerts. Unchanged: the phones and the Mac (their own worker key), YouTube through the Mac, Meta and Instagram numbers, Claude's key.
+
+Outside this repo: remove the bots from the team's Google Sheet, and delete STAFF_BOT_KEY and SHEET_FEED_KEY on Netlify. Google and TikTok ad spend was logged by a bot, so new days there stay empty.
+
 ## 22 Dec 2026 · No ad cap, only the total spent (#298)
 
 Luke: "recode the hq to not have any ad cap just report the total amount i've spent". The USD 1,000 month, the 750 warning, the 900 stop line, "Luke's call" and the job that carded him to switch ads off are gone. Ads shows Total spend for the picked dates, and beside it what was spent this month with the last three days' pace. The field is still named `money.cap` in code, with no limit in it.

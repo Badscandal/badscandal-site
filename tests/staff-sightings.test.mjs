@@ -2,6 +2,7 @@
    the split), skipped steps, "send anyway", songs already out, the Spotify for Artists step and the
    pitch that waits for it, warnings, what Spotify for Artists shows as upcoming (spotify_upcoming,
    Luke's four answers), and "read" instead of "active". Pure functions + the in-memory desk. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

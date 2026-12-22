@@ -32,7 +32,7 @@
 import { SONGS, RESERVED as SONG_RESERVED, SLUG_RE, TRACK_RE, homeCardSong, homeCardNow as homeCardPublished } from "./songs.mjs";
 import { boostReport } from "./postrank.mjs";
 import {KEY as DELIVERY_KEY,deliveryStep} from "./distribution-status.mjs";
-import { isOffHq, offHqNames, moneyText, dropMoneyText, dropCapText, NO_CAP } from "./offhq.mjs";
+import { isOffHq, offHqNames, moneyText, dropMoneyText, dropCapText, NO_CAP, BOTS } from "./offhq.mjs";
 export { isOffHq, offHqNames, moneyText, dropMoneyText, dropCapText, NO_CAP };
 export const homeCardNow = homeCardPublished;
 export const TZ = "America/Sao_Paulo";
@@ -5335,6 +5335,13 @@ function chaseWords(text) {
 }
 export function waitingOnLuke(desk, today, now = null) {
   const out = [];
+  /* 22 Dec 2026: the bots are retired: their questions, cards, sign-ins, duties and lights are off the list, the badge
+     and the alerts. HQ's own messages about the farm stay. */
+  if (BOTS.closed) {
+    for (const m of waitingOn(desk.messages || [], "Luke")) if (m.from === "HQ" && ASKS[m.needs] && !m.chase && !m.about && !m.ask && !chaseWords(m.text))
+      out.push({ key: "m:" + m.id, kind: "message", id: m.id, needs: m.needs, from: "HQ", text: "HQ has something for you to check", href: "#messages/" + m.id, at: m.at || null, group: m.needs === "decision" ? "question" : "note" });
+    return out;
+  }
   const off = offHqNames(desk.roster);
   for (const m of waitingOn(desk.messages || [], "Luke")) {
     if (!ASKS[m.needs]) continue;

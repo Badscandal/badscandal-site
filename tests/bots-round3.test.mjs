@@ -8,6 +8,7 @@
      yes to are the approved lyrics
    - my_day's last update, task_update's wording and "cancelled", the short briefing's sign-ins and problems
    All names and numbers are made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -4,6 +4,7 @@
    said "This period 1,310" while the card said 2,428 (the chart added up halves of its own line), two dates that
    wrapped onto three lines, jagged lines, no chart at all for Cost per tap.
    Every number in this file is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

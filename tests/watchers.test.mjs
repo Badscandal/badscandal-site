@@ -1,6 +1,7 @@
 /* L5 watchers (18 Nov 2026): RouteNote mail, Verse's release-day note, Content ID claims.
    Every title, address and claim here is made up. HQ does not send email, does not change an ad,
    and does not invent a status or a claim it was not given. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

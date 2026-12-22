@@ -1,6 +1,7 @@
 // 19 Dec 2026: No Instagram artist connection UI. Do not remove the stats reader or affect the phones.
 /* B4 (17 Nov 2026): the Instagram reader. A fake graph.instagram.com answers; no real call is ever made.
    Made-up account, posts, comments and numbers only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -6,12 +6,13 @@ import { getStore } from "@netlify/blobs";
 import { expireMetrics } from "../lib/shorts-metrics.mjs";
 import { runAccountHealth } from "../lib/account-health.mjs";
 import * as S from "../lib/staff.mjs";
+import { BOTS } from "../lib/offhq.mjs";
 
 export default async () => {
   const now = Date.now();
   const desk = getStore({ name: "staff", consistency: "strong" });
   const ig = getStore({ name: "instagram", consistency: "strong" });
-  try {
+  if (!BOTS.closed) try {
     const r = await runAccountHealth({ desk, ig, now, roster: await S.getRoster(desk) });
     const who = r.sent.map((s) => `${s.to} ${s.platform}`).join(", ");
     console.log(`account health ${r.report.today}: ${r.sent.length} note${r.sent.length === 1 ? "" : "s"}${who ? " (" + who + ")" : ""}`);

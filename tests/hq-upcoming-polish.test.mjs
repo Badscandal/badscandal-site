@@ -4,6 +4,7 @@
       screen back, the date range only where it changes something.
    C: Copy from a previous song, pick lists for genre and language, the Release Radar countdown, the two optional
       Spotify steps (Atlas; off until Luke switches them on), the asset chips. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

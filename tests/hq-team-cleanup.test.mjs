@@ -1,6 +1,7 @@
 /* HQ clean-up after Money and Rights came off (25 Nov 2026). Ledger and Sheet are off HQ, no money words in duty
    and card text, no money ask on Needs you, and Luke's call on the month's cap (keep running past the stop line).
    Made-up names, songs and amounts only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

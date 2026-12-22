@@ -4,6 +4,7 @@
    easily". So the two masters and the sized copies answer without a login, as a download named after the real size,
    always the latest upload. The bots' check screenshots (shot-<slot>) stay behind the login.
    Made-up pictures only (a PNG or JPG header with a width and a height). No platform is ever called. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -4,8 +4,10 @@
 import { getStore } from "@netlify/blobs";
 import { runAuto } from "../lib/hq-jobs.mjs";
 import * as S from "../lib/staff.mjs";
+import { BOTS } from "../lib/offhq.mjs";
 
 export default async () => {
+  if (BOTS.closed) return; /* 22 Dec 2026: the bots are retired, so there is nobody to check or tell */
   const now = Date.now();
   const desk = getStore({ name: "staff", consistency: "strong" });
   const ig = getStore({ name: "instagram", consistency: "strong" });

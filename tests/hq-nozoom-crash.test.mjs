@@ -5,6 +5,7 @@
       into a field under 16px when it is tapped).
    2. The Upcoming tab no longer throws when the sheet answers before the staff board, and one tab that throws
       can't stop the others drawing. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

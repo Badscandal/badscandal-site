@@ -3,6 +3,7 @@
    Amazon Music. Spotify stays THE button (the ads learn from SpotifyClick); a song may add a small row under it
    with songs.json "stores". Those taps go to Meta as their own event, StoreClick, never as SpotifyClick, and
    HQ's Pages says which platform people tapped. Made-up ids only, except the checks on the real list. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

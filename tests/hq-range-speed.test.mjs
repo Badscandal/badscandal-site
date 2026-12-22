@@ -12,6 +12,7 @@
      5. the page keeps each range's last answer, draws it at once on a switch, asks once, quietly, and asks for the
         other ranges ahead when the browser is idle. "Yesterday" is a range.
    Every name, id, key and number here is made up; nothing leaves this machine. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

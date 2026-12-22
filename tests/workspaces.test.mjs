@@ -2,6 +2,7 @@
 /* HQ workspaces (18 Nov 2026). Farm and Label never mix into the BADSCANDAL numbers.
    Label covers get a licence step, owner_bot Licence, before upload. Official releases do not.
    Made-up names and amounts only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

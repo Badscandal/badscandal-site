@@ -3,6 +3,7 @@
    help us shift our ads to the post performing the best"). Posts are ranked by ENGAGEMENT PER VIEW (paid views
    bring few engagements, so a boosted post doesn't win on views alone), next to the ad's own numbers and the
    post's numbers from BEFORE the ad. Made-up posts, ads and numbers only; no real call is made. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

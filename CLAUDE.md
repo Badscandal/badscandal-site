@@ -3013,3 +3013,10 @@ the cap card. HQ only reports spend: Total spend for the range and "Spent in <Mo
 `money.cap` = {month, currency, spent, perDay, byPlatform, notRead, estimated…} with no limit). `monthReport` in
 metaspend.mjs. The bots' wording: `NO_CAP` and `dropCapText` in netlify/lib/offhq.mjs. Never add a limit or a "switch
 ads off" alert back unless Luke asks.
+
+## The bots are retired from HQ (22 Dec 2026, Luke: "make sure all the bots are finished in the hq remove anything they could touch")
+
+Supersedes every section above about what a bot does on HQ. `BOTS.closed = true` (netlify/lib/offhq.mjs): the bots' key gets
+403 on /mcp, `/api/feed/*` is 404, `pingBot` sends nothing, staffcheck / hqauto / the health notes / the bot steps of
+pushhourly return at once, `waitingOnLuke` keeps only HQ's own farm messages. The old tools' code and tests remain (those
+tests set `BOTS.closed = false`). Never reopen it unless Luke asks. The phones and the Mac use EDITS_WORKER_TOKEN: not bots.

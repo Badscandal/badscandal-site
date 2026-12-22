@@ -1,5 +1,6 @@
 /* Disputes (19 Nov 2026). Bots open and update a case. Luke is the only one who decides.
    Every song, claim and reply here is made up. HQ does not send the email or file the dispute. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

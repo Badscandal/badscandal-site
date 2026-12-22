@@ -3,6 +3,7 @@
    fully outdated and pointless"; "anything from the messages section should show up in needs you. messages
    section is pointless"; "waiting on others in needs you is also pointless because any info regarding bots
    should only be in the team section". Made-up names, songs and amounts only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

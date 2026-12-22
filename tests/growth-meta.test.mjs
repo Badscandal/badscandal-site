@@ -2,6 +2,7 @@
    they are the artist's numbers, not one song's), and a chart of them on Songs.
    B3 (17 Nov 2026, Forge): Meta's daily spend recorded on the desk by HQ itself from the read-only Meta key, so
    Forge only records Google and TikTok. Made-up numbers only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

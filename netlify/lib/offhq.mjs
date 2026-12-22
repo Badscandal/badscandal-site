@@ -8,6 +8,13 @@
 
    Pure, no imports: staff.mjs and hq.mjs both use it. */
 
+/* 22 Dec 2026, Luke: "make sure all the bots are finished in the hq remove anything they could touch". The bots are
+   retired. While closed: their key opens nothing (/mcp answers 403), HQ pings none of them, no scheduled job chases,
+   messages or reports on them, their open asks are off Luke's list and alerts, and the sheet feed is shut. The farm's
+   phones and the Mac use their own worker key and are not bots. A code change, not a setting: nothing on the site or on
+   Netlify opens it. Tests of the old tools set BOTS.closed = false for themselves. */
+export const BOTS = { closed: true };
+
 /* the default; a roster entry with offHq: true or false (the private seed) overrides it */
 export const OFF_HQ_DEFAULT = ["Ledger", "Sheet"];
 

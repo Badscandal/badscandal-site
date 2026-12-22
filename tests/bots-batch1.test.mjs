@@ -4,6 +4,7 @@
    - bots close and update their OWN T- tasks (task_update): HQ shows it over the sheet's row
    - decision options and the roster's schedule times are no longer cut off
    - the visualiser never makes Laura's step look blocked (it was "needed for the video" on a song with none) */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

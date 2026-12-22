@@ -6,6 +6,7 @@
    3. song_page kind "card": the home card (listen.json + the home page's fallback) through the desk, Luke
       confirming, GitHub publishing; the rule for when it switches songs
    Every name, date and picture here is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

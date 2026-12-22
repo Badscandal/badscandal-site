@@ -1,6 +1,7 @@
 // 19 Dec 2026: The artist upload controls have been removed from the page. Backing APIs are unchanged.
 /* Profile masters (18 Nov 2026). Made-up pictures only: a PNG header with a width and a height,
    the same way the cover upload is checked. No platform is called. HQ never sends a file out. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

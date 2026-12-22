@@ -5,6 +5,7 @@
    any pack field), and optionally sending it to the team. NOTHING changes until Luke answers
    "Yes, correct" (on the dashboard, or through Alfred or Nova); "No" changes nothing.
    All names and values here are made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

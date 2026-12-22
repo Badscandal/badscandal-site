@@ -3,6 +3,7 @@
    from HQ. Only its follower cards moved to Home (HQLib.homeStatsHtml), so the page halves of these tests (the
    week card, the post tables, the Boosted block: L.growthHtml) went with it. What the bots log and read back
    (log_growth, read_growth, the boost report) is unchanged and is still tested here. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

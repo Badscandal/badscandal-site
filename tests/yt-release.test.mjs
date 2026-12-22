@@ -2,6 +2,7 @@
    11 Dec 2026 (Luke: ping her straight away): the release clock is the minute TikTok and Instagram are both up, 10 min
    apart across every channel, 08:00–23:30 Irish time, 3 a day per channel. One push, one re-push, the red note to Luke,
    and the per-bot Desk push key (Bearer + HMAC, never shown back). Every page, handle, address and key here is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";

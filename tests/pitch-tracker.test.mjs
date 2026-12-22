@@ -2,6 +2,7 @@
    the deadline (7 days before release; a warning from 14 days out, while there is still time), the
    one-pitch rule, and editorial playlist adds Atlas records. HQ never pitches and never calls Spotify.
    Made-up songs only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

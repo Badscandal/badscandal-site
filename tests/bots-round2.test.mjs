@@ -1,6 +1,7 @@
 /* The bots' feedback, round 2 (15 Nov 2026, the bots' COMBINED.md).
    - Nova's yes counts as Luke's, as long as Luke told Nova yes himself (Luke, 15 Nov 2026: "yes novas
      counts as long as i told him yes"). Never for money (the bots' own rule, which Luke said yes to). */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

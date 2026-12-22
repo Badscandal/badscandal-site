@@ -1,6 +1,7 @@
 /* 17 Nov 2026 (Nova): the bots' app keeps its own copy of the tool list, so new tools and options looked missing until
    someone reconnected. my_day now says how many tools the desk has and a version of the list (it changes whenever a
    tool or an option is added); the instructions say to refresh when it differs. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryDesk } from "../netlify/lib/staff-sample.mjs";

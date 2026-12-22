@@ -2,6 +2,7 @@
    "Survivors is the one that doesn't have [the cover] ... make sure that every song in future takes the artwork
    from the Google Drive link or Dropbox link that's posted into the song upload thing in the artwork section").
    Every link, id and picture here is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

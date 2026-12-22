@@ -16,6 +16,7 @@
    The page's own scripts run here in a small made-up page (js/hq.js, js/hq-staff.js, js/hq-workspaces.js,
    js/hq-edits.js, js/hq-pages.js, in the page's order) with a fetch that writes down every address asked for.
    Every name and number is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
