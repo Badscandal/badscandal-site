@@ -6,6 +6,7 @@
    until it's also posted there. and then it's green". "someone should get a message if there's an issue me or lilian".
    "right now it's warming up, so we won't be posting there yet. but we will use that account to post stuff."
    Drive is a fake, the Blob store is the in-memory desk, every page, handle, name and key is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";

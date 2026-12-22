@@ -9,6 +9,7 @@
    {desk, kind, bot, id, at} (the "upload" push for Laura does: yt-release.mjs); those five never change. */
 import { createHmac } from "node:crypto";
 import { getAuto } from "./action-cards.mjs";
+import { BOTS } from "./offhq.mjs";
 
 export function pingBody({ bot, kind, id, at, extra }) {
   const more = extra && typeof extra === "object" && !Array.isArray(extra) ? extra : {};
@@ -23,6 +24,7 @@ export function pingHeaders(key, raw) {
 
 export async function pingBot(store, now, bot, item, fetchImpl) {
   const name = String(bot || "").trim();
+  if (BOTS.closed) return { bot: name, sent: false, off: true };
   if (!name || name === "Luke" || name === "Claude" || name === "HQ") return { bot: name, sent: false, off: true };
   let url = "", key = "";
   try {

@@ -10,19 +10,21 @@
      Spend     date | platform | campaign | spend | currency            (the Ads Tracker's Daily log)
 
    (24 Nov 2026, Luke: "lets fully remove the money section". The Royalties and Income tabs are no longer
-   read; the sheet itself is not changed. Spend and the ad cap stay.)
+   read; the sheet itself is not changed. Ad spend stays.)
 
    Rules kept here: numbers that are missing stay missing (never guessed, "not read" rows are
    skipped); every amount keeps its own currency; an amount in another currency is an ESTIMATE at
    that month's average ECB rate (netlify/lib/fx.mjs) and is always labelled as one. */
 import { convert } from "./fx.mjs";
-import { offHqNames, dropMoneyText, applyCapOverride } from "./offhq.mjs";
+import { offHqNames, dropMoneyText, dropCapText } from "./offhq.mjs";
 /* v18 (21 Nov 2026, Luke): the "Salvation" line is gone from Atlas's duty, so the duty list and the reminders
    built from it never say it (the sheet itself is not changed) */
 const noSalvation = (v) => (v == null ? v : String(v).replace(/[^.\n]*\bsalvation\b[^.\n]*\.?/gi, "").replace(/\s{2,}/g, " ").trim());
 
 export const HQ_TABS = ["Growth", "Songs", "Fans", "Releases", "Tasks", "Spend"];
-export const CAP = { amount: 1000, warn: 750, stop: 900, currency: "USD" };
+/* 22 Dec 2026, Luke: "not have any ad cap just report the total amount i've spent". No limit, no warning lines:
+   the month's total is only counted in this currency. (The field is still called money.cap.) */
+export const SPEND_CURRENCY = "USD";
 /* the release timeline, in days before release (Fridays; two songs a month is the goal) */
 export const STEPS = [
   { key: "t-28 files", days: 28, label: "Master, cover, details to Drop", owner: "Luke" },
@@ -312,7 +314,7 @@ export const ownerName = (o) => norm(o).replace(/\s*\([^)]*\)\s*$/, "").trim();
    connector "done" finishes a duty the sheet still shows as to do; "blocked" brings its reason. */
 export function dutiesReport(tasks, today, nowHM = "", overlay = null) {
   /* 25 Nov 2026: a duty that is only about money or Content ID claims is not shown (offhq.mjs) */
-  const mine = tasks.filter((t) => isDuty(t) && t.task && dropMoneyText(noSalvation(t.task)) && (!DAY.test(norm(t.deadline).slice(0, 10)) || norm(t.deadline).slice(0, 10) === today));
+  const mine = tasks.filter((t) => isDuty(t) && t.task && dropCapText(dropMoneyText(noSalvation(t.task))) && (!DAY.test(norm(t.deadline).slice(0, 10)) || norm(t.deadline).slice(0, 10) === today));
   const perOwner = {};
   for (const t of mine) perOwner[key(ownerName(t.owner))] = (perOwner[key(ownerName(t.owner))] || 0) + 1;
   const list = mine
@@ -341,7 +343,7 @@ export function dutiesReport(tasks, today, nowHM = "", overlay = null) {
         else if (said.status === "blocked") { status = "blocked"; blocker = blocker || said.message; via = "connector"; }
         else if (said.status === "working") working = true;
       }
-      return { id: norm(t.id), owner: ownerName(t.owner) || "?", task: dropMoneyText(noSalvation(t.task)), blocker: noSalvation(blocker), status, due,
+      return { id: norm(t.id), owner: ownerName(t.owner) || "?", task: dropCapText(dropMoneyText(noSalvation(t.task))), blocker: noSalvation(blocker), status, due,
         late: status === "todo" && !!due && !!nowHM && nowHM > due, updated: norm(t.updated), ...(via ? { via } : {}), ...(working ? { working } : {}), ...(gaps ? { gaps } : {}) };
     });
   const owners = {};
@@ -434,7 +436,7 @@ export function mergeDeskSpend(rows, desk) {
   return { rows: out, notRead };
 }
 
-/* ---------- money: ad spend per month and the combined cap (income left HQ on 24 Nov 2026) ---------- */
+/* ---------- money: ad spend per month and the month's total (income left HQ on 24 Nov 2026) ---------- */
 /* fx: { "2026-11": {USD, GBP, ...} } monthly averages (units per 1 EUR). */
 export function moneyReport(spend, today, fx = {}, o = {}) {
   const months = {};
@@ -460,17 +462,17 @@ export function moneyReport(spend, today, fx = {}, o = {}) {
     const s = est(m.spend, m.month, "EUR");
     return { ...m, rate: (fx[m.month] || {}).USD || null, spendEur: s };
   });
-  /* the cap: Meta + Google + TikTok this month, all counted in USD. EUR at the sheet's FIXED rate (batch 4,
+  /* the month's total: Meta + Google + TikTok this month, all counted in USD. EUR at the sheet's FIXED rate (batch 4,
      15 Nov 2026), else at the month's ECB average so far (then the figure is an estimate, and says why) */
   const cm = today.slice(0, 7), fixed = o.fixed && o.fixed.rate ? o.fixed : null;
   const now = months[cm] || { spend: {} };
   const native = {};
   for (const cur of Object.values(now.spend)) for (const [c, a] of Object.entries(cur)) native[c] = round((native[c] || 0) + a);
-  const why = [], toUsd = (a, c) => (c === CAP.currency ? a : c === "EUR" && fixed ? a * fixed.rate : convert(a, c, CAP.currency, fx[cm]));
+  const why = [], toUsd = (a, c) => (c === SPEND_CURRENCY ? a : c === "EUR" && fixed ? a * fixed.rate : convert(a, c, SPEND_CURRENCY, fx[cm]));
   let capMissing = false, spentRaw = 0;
   for (const [c, a] of Object.entries(native)) { const v = toUsd(a, c); if (v == null) capMissing = true; else spentRaw += v; }
   const capUsd = { amount: round(spentRaw), missing: capMissing };
-  const foreign = Object.keys(native).filter((c) => c !== CAP.currency);
+  const foreign = Object.keys(native).filter((c) => c !== SPEND_CURRENCY);
   if (foreign.includes("EUR") && !fixed) why.push(`no fixed rate in the sheet's Rates tab${o.fixed && o.fixed.error ? ` (${o.fixed.error})` : ""}: EUR at the ECB average so far`);
   const others = foreign.filter((c) => c !== "EUR");
   if (others.length) why.push(`${others.join(", ")} at the ECB average so far`);
@@ -479,18 +481,14 @@ export function moneyReport(spend, today, fx = {}, o = {}) {
   if (notRead.length) why.push(`${notRead.length} read${notRead.length === 1 ? "" : "s"} missing`);
   const rateUsed = !foreign.includes("EUR") ? null : fixed ? { value: fixed.rate, from: fixed.from, label: fixed.label, month: cm } : { value: (fx[cm] || {}).USD || null, from: "ECB average", month: cm };
   const spent = capUsd.amount;
-  const dd = Number(today.slice(8, 10)), dim = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate();
   const last3 = [1, 2, 3].map((k) => addDays(today, -k)).filter((d) => d.slice(0, 7) === today.slice(0, 7));
   const perDay = last3.length ? sum(last3.map((d) => { const x = days[d] || {}; return sum(Object.entries(x).map(([c, a]) => toUsd(a, c) || 0)); })) / last3.length : 0;
-  const stopDay = perDay > 0 && spent < CAP.stop ? dd + Math.ceil((CAP.stop - spent) / perDay) : null;
   return {
     months: list,
     cap: {
-      month: today.slice(0, 7), ...CAP, spent, native, estimated: why.length > 0, estimatedWhy: why, rateUsed, notRead, missingRate: capUsd.missing,
+      month: today.slice(0, 7), currency: SPEND_CURRENCY, spent, native, estimated: why.length > 0, estimatedWhy: why, rateUsed, notRead, missingRate: capUsd.missing,
       rate: (fx[today.slice(0, 7)] || {}).USD || null,
-      left: round(CAP.amount - spent), pct: Math.round((spent / CAP.amount) * 1000) / 10,
-      status: spent >= CAP.amount ? "over" : spent >= CAP.stop ? "stop" : spent >= CAP.warn ? "warn" : "ok",
-      perDay: round(perDay), stopDay: stopDay && stopDay <= dim ? stopDay : null,
+      perDay: round(perDay),
       byPlatform: Object.fromEntries(Object.entries(now.spend)),
       lastDay: Object.keys(days).sort().pop() || null,
     },
@@ -615,8 +613,6 @@ export function hqModel(sheets, today, fx = {}, meta, nowHM = "", staff = null) 
   t.Tasks = t.Tasks.filter((r) => !off.has(ownerName(r.owner).toLowerCase()));
   const team = teamReport(t.Tasks, [t.Growth, t.Songs, t.Fans], today, staff ? staff.taskOverlay || null : null);
   const money = { ...moneyReport(t.Spend, today, fx, { fixed: fixedRate(sheets.Rates), notRead }), metaSource: ms.source };
-  /* 25 Nov 2026: Luke's call for this month (keep running past the stop line), from the desk */
-  money.cap = applyCapOverride(money.cap, staff && staff.capOver);
   const empty = HQ_TABS.filter((n) => !t[n].length);
   team.duties = dutiesReport(t.Tasks, today, nowHM, staff ? staff.overlay : null);
   const sheetUpdates = sheets.Updates == null ? null : rowsToObjects(sheets.Updates);

@@ -3005,3 +3005,18 @@ pill button) plus Apple's Liquid Glass. **Only /hq changes.** Every id, class, a
   viewer (it draws those apps, in their own type), badscandal.com (its brand rules stand).
 * Seeing it: `tests/hq-glass.test.mjs` (7 tests). Reviewed on a local copy with sample data, phone 390px light and
   dark, 1024px, 1440px.
+
+## No ad cap (22 Dec 2026, Luke: "recode the hq to not have any ad cap just report the total amount i've spent")
+
+Supersedes every line above about the USD 1,000 cap, 750 / 900, `MONTHLY_CAP`, `capReport`, `capover`, "Luke's call" and
+the cap card. HQ only reports spend: Total spend for the range and "Spent in <Month>" (`monthSpend` in js/hq-report.js,
+`money.cap` = {month, currency, spent, perDay, byPlatform, notRead, estimated…} with no limit). `monthReport` in
+metaspend.mjs. The bots' wording: `NO_CAP` and `dropCapText` in netlify/lib/offhq.mjs. Never add a limit or a "switch
+ads off" alert back unless Luke asks.
+
+## The bots are retired from HQ (22 Dec 2026, Luke: "make sure all the bots are finished in the hq remove anything they could touch")
+
+Supersedes every section above about what a bot does on HQ. `BOTS.closed = true` (netlify/lib/offhq.mjs): the bots' key gets
+403 on /mcp, `/api/feed/*` is 404, `pingBot` sends nothing, staffcheck / hqauto / the health notes / the bot steps of
+pushhourly return at once, `waitingOnLuke` keeps only HQ's own farm messages. The old tools' code and tests remain (those
+tests set `BOTS.closed = false`). Never reopen it unless Luke asks. The phones and the Mac use EDITS_WORKER_TOKEN: not bots.

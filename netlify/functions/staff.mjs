@@ -59,6 +59,7 @@ import { needsDesk, sampleNeedsDesk } from "../lib/needs.mjs";
 import * as C from "../lib/action-cards.mjs";
 import { pingNames } from "../lib/desk-push.mjs";
 import * as S from "../lib/staff.mjs";
+import { BOTS } from "../lib/offhq.mjs";
 import * as P from "../lib/profile-images.mjs";
 import * as W from "../lib/workspaces.mjs";
 import * as U from "../lib/uploads.mjs";
@@ -162,6 +163,8 @@ async function mcp(req, context) {
     await note(context, req, 401, who, "", "no valid key in the Authorization header");
     return json(401, { jsonrpc: "2.0", id: null, error: { code: -32001, message: "Missing or wrong key. Send the header Authorization: Bearer <key>." } }, { "WWW-Authenticate": 'Bearer realm="BADSCANDAL HQ"' });
   }
+  /* 22 Dec 2026: the bots are retired. Their key is recognised only to be refused; nothing is read or saved. */
+  if (role === "bot" && BOTS.closed) return json(403, { jsonrpc: "2.0", id: null, error: { code: -32001, message: "The bots' connector to HQ is closed (Luke, 22 Dec 2026). Stop calling it and delete the connector. Nothing was read or saved." } });
   if (req.method !== "POST") {
     await note(context, req, 405, who, "", "only POST is answered");
     return json(405, { jsonrpc: "2.0", id: null, error: { code: -32000, message: "Use POST" } }, { Allow: "POST, OPTIONS" });
@@ -250,7 +253,7 @@ async function api(req, context, path) {
     if (url.searchParams.get("sample") === "1") return json(404, { error: "Not found" });
     return P.profileFileResponse(stores(context).desk, fileName, { login: true });
   }
-  if (role === "bot") return json(403, { error: "The bots use the connector at /mcp" });
+  if (role === "bot") return json(403, { error: BOTS.closed ? "The bots' access to HQ is closed" : "The bots use the connector at /mcp" });
   if (req.method !== "GET") {
     const origin = req.headers.get("origin");
     if (luke && origin && origin !== url.origin) return json(403, { error: "Forbidden" });
@@ -443,13 +446,6 @@ async function api(req, context, path) {
     if (path === "need" && req.method === "POST") {
       if (role !== "luke") return json(403, { error: "Only Luke answers his own asks" });
       return json(200, await S.markNeedDone(st.desk, now, roster, { by: "Luke", key: a.key, to: a.to, text: a.text, done: a.done, choice: a.choice, needs: a.needs, print: a.print }));
-    }
-    /* 25 Nov 2026: Luke's call for this month: keep ads running past the stop line (or take it back with off).
-       His login only, from our own page (an Origin is required here); Claude's key and the bots get 403. */
-    if (path === "capover" && req.method === "POST") {
-      if (role !== "luke") return json(403, { error: "Only Luke keeps the ads running past the stop line" });
-      if (req.headers.get("origin") !== url.origin) return json(403, { error: "Forbidden" });
-      return json(200, await S.setCapOverride(st.desk, now, roster, { by: "Luke", note: a.note, off: a.off === true }));
     }
     if (path === "card" && req.method === "POST") {
       if (role !== "luke") return json(403, { error: "Only Luke answers a card" });

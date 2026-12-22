@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, createVerify } from "node:crypto";
-import { hqModel, num, rowsToObjects, CAP, STEPS } from "../netlify/lib/hq.mjs";
+import { hqModel, num, rowsToObjects, STEPS } from "../netlify/lib/hq.mjs";
 import { sampleSheets } from "../netlify/lib/hq-sample.mjs";
 import { batchUrl, parseKey, readTabs, signJwt } from "../netlify/lib/gsheets.mjs";
 
@@ -16,22 +16,21 @@ test("hq: cells are read carefully; a missing number is never 0", () => {
   assert.deepEqual(rowsToObjects([["date"]]), []);
 });
 
-test("hq: the cap is ALL platforms in USD, EUR counted at the month's average, never guessed", () => {
-  assert.deepEqual(CAP, { amount: 1000, warn: 750, stop: 900, currency: "USD" });
+test("hq: the month's total is ALL platforms in USD, EUR counted at the month's average, never guessed", () => {
   const sheets = { Spend: [["date", "platform", "campaign", "spend", "currency"],
     ["2026-11-08", "Meta", "x", "100.00", "USD"], ["2026-11-09", "Meta", "x", "50", "USD"], ["2026-11-10", "TikTok", "y", "10", "EUR"],
     ["2026-11-10", "Google", "z", "not read", "EUR"], ["2026-10-30", "Meta", "x", "999", "USD"]] };
   const cap = hqModel(sheets, TODAY, FX).money.cap;
   assert.equal(cap.spent, 161.2, "150 USD + 10 EUR x 1.12");
   assert.deepEqual(cap.native, { USD: 150, EUR: 10 });
-  assert.equal(cap.left, 838.8); assert.equal(cap.status, "ok"); assert.equal(cap.estimated, true); assert.equal(cap.rate, 1.12);
+  assert.equal(cap.estimated, true); assert.equal(cap.rate, 1.12);
   assert.equal(cap.perDay, Math.round(((100 + 50 + 11.2) / 3) * 100) / 100);
   const noRate = hqModel(sheets, TODAY, {}).money.cap;
   assert.equal(noRate.spent, 150); assert.equal(noRate.missingRate, true, "no rate: the EUR part is flagged, not invented");
   const big = { Spend: [["date", "platform", "campaign", "spend", "currency"], ["2026-11-05", "Meta", "x", "760", "USD"]] };
-  assert.equal(hqModel(big, TODAY, FX).money.cap.status, "warn");
-  big.Spend.push(["2026-11-06", "Meta", "x", "150", "USD"]);
-  assert.equal(hqModel(big, TODAY, FX).money.cap.status, "stop");
+  const total = hqModel(big, TODAY, FX).money.cap;
+  assert.equal(total.spent, 760);
+  for (const k of ["amount", "warn", "stop", "left", "pct", "status", "stopDay"]) assert.equal(k in total, false, "no ad cap (22 Dec 2026): " + k);
 });
 
 test("hq: song momentum = last 7 days vs the 7 before, and only with enough days", () => {

@@ -4,6 +4,7 @@
    3 posts a day on any account; her light, her health checks, her activity, the YouTube rows on the schedule, her notes
    for the day and a notification for each upload and each completed edit. One test (or more) per numbered item of the
    brief. Every page, handle and edit here is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

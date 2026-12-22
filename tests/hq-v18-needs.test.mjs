@@ -1,5 +1,6 @@
 /* HQ v18 (21 Nov 2026): Needs you cards. Decision cards = one short question + Yes / No / Reply, the email
    only on Reply. Ask cards = a reply box, plus Done for an action. Made-up names, songs and addresses. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

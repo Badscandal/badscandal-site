@@ -1,6 +1,7 @@
 /* The Ads Tracker sheet feed + Meta key health + /hq's "Meta from Meta" rule (11 Nov 2026).
    The feed endpoint runs for real: @netlify/blobs is an in-memory fake and fetch is stubbed, so no
    network, no Meta and no Netlify are needed. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";

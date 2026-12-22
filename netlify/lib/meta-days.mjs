@@ -10,7 +10,7 @@
      days/<account>/<level>/<YYYY-MM>.json   { v: 1, month, days: { "<day>": { at, rows } } }
 
    and ANY range, preset or custom, is put together from its days. Nothing is summed differently: the very
-   same per-day rows go through the very same sums (spendReport, capReport), in day order, so a range's totals
+   same per-day rows go through the very same sums (spendReport, monthReport), in day order, so a range's totals
    are what they were. A day with no ads is kept too (rows: []), so it is not asked for again.
 
    How old a day's copy may be (states, see stateOf):
@@ -162,7 +162,7 @@ export async function readDays({ cache, token, account, level = "ad", days, now 
 /* The hourly job: today and the unsettled days are read again (one question per level), days with no copy are
    filled in (newest first, `maxCalls` questions a run at most), and at SWEEP_HOUR the last SWEEP_DAYS are read
    again whatever their state. levels: { ad: [days], account: [days] } (default: 90 days of ads, this month of
-   the whole account, which is what the cap reads). -> { ad: { asked, days, error }, account: {…} } */
+   the whole account, which is what the month's total reads). -> { ad: { asked, days, error }, account: {…} } */
 export async function warmMetaDays({ cache, token, account, now = Date.now(), fetchImpl = fetch, maxCalls = 3, levels = null }) {
   const out = {};
   if (!token) return out;

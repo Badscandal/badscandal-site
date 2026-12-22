@@ -9,6 +9,7 @@
      - our_accounts, and the rule that nothing here ever writes to Instagram.
    The page side (the Fan inbox tile, its words and CSS) goes with the Growth tab: tests/hq-home-page.test.mjs.
    Made-up fans only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

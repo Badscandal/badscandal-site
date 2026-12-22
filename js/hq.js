@@ -1,6 +1,6 @@
 /* BADSCANDAL HQ: the one dashboard (11 Nov 2026; /admin, /admin.html and /stats 301 here).
    This file: the login (the same /api/admin/login password, cookie and lockout as /admin had), the
-   sheet side (/api/hq/data: Today, the followers on Home, Releases, Team, the combined cap) and the
+   sheet side (/api/hq/data: Today, the followers on Home, Releases, Team, the month's ad spend) and the
    all-songs page side (/api/admin/overview: Today's yesterday, Songs, the ad spend on Pages). The Pages
    section is js/hq-pages.js (/api/admin/data), which uses window.HQ from here.
    The staff desk (/api/staff/board: Team's bot cards, Messages) is js/hq-staff.js.
@@ -205,7 +205,7 @@
     ovAsk = {}; rmem = {}; ovShown = ""; net = {};
     dataOkAt = sheetNetAt = ovNetAt = 0;
     sheet = ov = ig = null; lastSummary = "";
-    igBusy = capBusy = capAsk = false; igMsg = capNote = capErr = "";
+    igBusy = false; igMsg = "";
     if ($("igBox")) $("igBox").innerHTML = "";
     closePeople(); if (!suite) closeRelease();
     ppl = newPeople(); $("peopleBody").innerHTML = "";
@@ -1071,18 +1071,6 @@
   }
 
   /* ---------- Today ---------- */
-  function capMessage(c) {
-    /* 25 Nov 2026: Luke's call for this month (keep running past the stop line): amber, never red; spent, left and pace stay */
-    if (c.status === "lukes_call") return L.capCallMessage(c);
-    var msg = { ok: money(c.left, c.currency) + " left.", warn: "Getting close: past " + money(c.warn, c.currency) + ".", stop: "Past " + money(c.stop, c.currency) + ": every ad should be off for the rest of the month.", over: "OVER the cap. Every ad must be off now." }[c.status] || "";
-    if (c.status === "ok" && c.perDay > 0) msg += " At " + money(c.perDay, c.currency) + " a day " + (c.stopDay ? "the " + fmt(c.stop) + " line comes around day " + c.stopDay + "." : "the month ends under the line.");
-    if (c.override && c.overrideLine) msg += " " + c.overrideLine + ".";
-    return msg;
-  }
-  function paintBar(c, fill, warn, stop) {
-    var p = function (n) { return Math.min(100, (n / c.amount) * 100) + "%"; };
-    $(fill).style.width = p(c.spent); $(warn).style.left = p(c.warn); $(stop).style.left = p(c.stop);
-  }
   /* " · on time" only when nothing is late, blocked or warned about (A1, 17 Nov 2026) */
   function nextTrouble(t) {
     var bits = [];
@@ -1092,16 +1080,7 @@
     return bits.length ? ' · <span class="attn">' + esc(bits.join(" · ")) + "</span>" : " · on time";
   }
   function drawToday() {
-    var c = sheet.money.cap, call = c.status === "lukes_call", attn = c.status !== "ok" && !call;
-    $("capMonth").textContent = monthName(c.month);
     $("todaySub").textContent = day(sheet.today);
-    $("capTile").className = "t-card t-cap " + c.status;
-    $("capSpent").innerHTML = esc(money(c.spent, c.currency)) + " <small>of " + esc(fmt(c.amount)) + "</small>";
-    paintBar(c, "capFill", "capWarn", "capStop");
-    var line = call ? c.overrideLine : { ok: money(c.left, c.currency) + " left", warn: "Past " + fmt(c.warn) + ": getting close", stop: "Past " + fmt(c.stop) + ": every ad should be off", over: "Over the cap: every ad must be off now" }[c.status] || "";
-    var pace = c.status === "ok" && c.perDay > 0 ? (c.stopDay ? "At this pace the " + fmt(c.stop) + " line comes on the " + ordinal(c.stopDay) + "." : "On pace to stay under " + fmt(c.stop) + ".") : "";
-    if (call) pace = L.capCallPace(c);
-    $("capShort").innerHTML = '<b class="' + (attn ? "attn" : call ? "amber" : "") + '">' + esc(line) + "</b>" + (pace ? " · " + esc(pace) : "");
     var n = sheet.next;
     $("nextSong").textContent = broken("Releases") ? "Can't be read" : n ? n.song : "None set";
     $("nextMsg").innerHTML = broken("Releases") ? '<span class="attn">The Releases tab in the sheet shows an error.</span>' : n ? "<b>" + (n.daysToGo === 0 ? "Out today" : n.daysToGo + " day" + (n.daysToGo === 1 ? "" : "s")) + "</b> · " + esc(day(n.date)) +
@@ -1293,8 +1272,8 @@
   }
 
   /* ---------- Ad spend, on Pages (29 Nov 2026, Luke: "ads and pages should be the same"): Ad spend per song
-     (#adsSongList: tap a song for its spend and, later, its return) where Bots & you was, and the month's total
-     with the cap (#adsTotal) as the last card. It was the Ads tab (24 Nov 2026), which is gone, and so is Meta
+     (#adsSongList: tap a song for its spend and, later, its return) where Bots & you was, and the total
+     (#adsTotal) as the last card. It was the Ads tab (24 Nov 2026), which is gone, and so is Meta
      events health ("it works smoothly"). The rule is HQLib.adsBySong; this only draws. ---------- */
   function drawAdsTop() {
     if (!$("adsTotal")) return;
@@ -1303,18 +1282,6 @@
     $("adsRange").textContent = (v.rangeWords ? v.rangeWords + " · " : "") + "Meta, Google and TikTok. Each amount in its own currency.";
     $("adsTotalNum").textContent = v.ready ? v.totalLine : "–";
     $("adsPlat").textContent = !v.ready ? "Loading…" : v.platforms.length ? v.platforms.map(function (p) { return p.platform + " " + p.line; }).join(" · ") : "No ad spend in this period.";
-    /* the month against the USD 1,000 cap (the bots' rule), small under the total */
-    var capBox = $("adsCap");
-    if (!sheet || !sheet.money || !sheet.money.cap) { capBox.className = "adscap"; $("capSpent2").textContent = "–"; $("capMonth2").textContent = "This month"; $("capMsg").textContent = "The monthly cap needs the team's sheet."; }
-    else {
-      var c = sheet.money.cap;
-      capBox.className = "adscap " + c.status;
-      $("capMonth2").textContent = monthName(c.month) + " · against the cap";
-      $("capSpent2").textContent = money(c.spent, c.currency) + " of " + money(c.amount, c.currency) + " · " + c.pct + "%";
-      paintBar(c, "capFill2", "capWarn2", "capStop2");
-      $("capMsg").textContent = capMessage(c) + (c.estimated ? " The total is an estimate." : "");
-    }
-    drawCapCall();
     var box = $("adsSongList");
     if (!v.ready) { box.innerHTML = '<div class="ph"></div><div class="ph"></div>'; return; }
     var open = {};
@@ -1336,46 +1303,6 @@
     if (v.metaNote) h += '<p class="note">' + esc(v.metaNote) + "</p>";
     box.innerHTML = h;
   }
-  /* 25 Nov 2026: Luke's call on the month's cap. Only Luke sets it (POST /api/staff/capover, his login), for this
-     month only. HQ then stops warning about 750 / 900 and the bots report only. Nothing here changes an ad. */
-  var capAsk = false, capBusy = false, capErr = "", capNote = "";
-  function drawCapCall() {
-    var el = $("capCall"); if (!el) return;
-    var c = sheet && sheet.money && sheet.money.cap;
-    if (!c) { el.innerHTML = ""; return; }
-    var dis = sample || capBusy ? " disabled" : "";
-    var h = "";
-    if (c.override) {
-      h = '<p class="capcall-on">' + esc(L.capCallOn(c)) + '</p><button class="linkbtn" type="button" data-capcall="off"' + dis + ">Take it back: warn at " + esc(fmt(c.stop)) + " again</button>";
-    } else if (!capAsk) {
-      h = '<button class="copybtn" type="button" data-capcall="ask"' + dis + ">Keep ads running past the stop line this month</button>";
-    } else {
-      h = '<div class="confirm" role="group"><label class="flbl" for="capNote">A short note (why)</label><input class="fld" id="capNote" maxlength="140" autocomplete="off" placeholder="e.g. Me Dá Seu Body campaign" value="' + esc(capNote) + '">' +
-        "<p>" + esc(L.capCallQuestion(c)) + "</p>" +
-        '<button class="sendbtn" type="button" data-capcall="yes"' + dis + ">" + (capBusy ? "Saving…" : "Yes, keep them running") + '</button><button class="copybtn" type="button" data-capcall="cancel">Cancel</button></div>';
-    }
-    if (sample) h += '<p class="d">The sample: this is switched off here.</p>';
-    el.innerHTML = h + (capErr ? '<p class="ferr" role="alert">' + esc(capErr) + "</p>" : "");
-  }
-  document.addEventListener("input", function (ev) { if (ev.target && ev.target.id === "capNote") capNote = ev.target.value; });
-  document.addEventListener("click", function (ev) {
-    var b = ev.target && ev.target.closest ? ev.target.closest("[data-capcall]") : null;
-    if (!b) return;
-    var act = b.getAttribute("data-capcall");
-    capErr = "";
-    if (act === "ask") { capAsk = true; drawCapCall(); var f = $("capNote"); if (f) f.focus(); return; }
-    if (act === "cancel") { capAsk = false; drawCapCall(); return; }
-    if (sample || capBusy) return;
-    capBusy = true; drawCapCall();
-    var at = visit;
-    postJSON("/api/staff/capover", act === "off" ? { off: true } : { note: capNote }).then(function (res) {
-      if (at !== visit) return;
-      capBusy = false;
-      if (res && res.s === 200 && res.j && res.j.ok) { capAsk = false; capNote = ""; refresh(); return; }
-      capErr = (res && res.j && res.j.error) || "Couldn't save that."; drawCapCall();
-    }, function () { if (at !== visit) return; capBusy = false; capErr = "No connection. Nothing was saved."; drawCapCall(); });
-  });
-
   /* ---------- the Instagram reader (B4, 17 Nov 2026) ----------
      29 Nov 2026 (Home): the Growth & Fans tab is gone, and so are the fan inbox, "needs a reply", the newest
      comments and the countries. The reader itself stays (it feeds the post ranking on Home and Instagram's

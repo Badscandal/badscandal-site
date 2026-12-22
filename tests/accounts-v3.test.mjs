@@ -1,3 +1,4 @@
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import {movie} from "./clip-fixture.mjs";
 /* HQ › Accounts v3 on the server (8 Dec 2026). Luke: "literally make it like Pamba", then, the same day: "in the going
    out section we don't need to mark anything as posted. Laura, once she handles YouTube and sees all the lights are

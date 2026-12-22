@@ -9,6 +9,7 @@
      Webmaster's report never mentions pre-saves, and a duty time that disagrees with the card is named.
    - Alfred's SHORT briefing, a separate tool: the cap, income, the top 3 decisions by deadline, one list
      of everything that needs Luke's sign-in. luke_briefing is unchanged. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
@@ -203,7 +204,7 @@ test("luke_short_briefing: the cap, the top 3 decisions by deadline, and one lis
   const readBefore = await S.lastRead(d, "Alfred");
 
   const b = await call(d, "luke_short_briefing", { bot: "Alfred" }, { hq: capHq });
-  assert.match(b.ad_spend, /USD 512\.30 of USD 1000/);
+  assert.match(b.ad_spend, /USD 512\.30 spent/);
   assert.match(b.ad_spend, /estimated/);
   assert.match(b.ad_spend, /TikTok Fri 13 Nov: signed out/);
   assert.equal(b.income, undefined, "24 Nov 2026, Luke: money removed from HQ: no income line any more");

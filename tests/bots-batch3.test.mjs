@@ -8,6 +8,7 @@
      recording Luke's words). Atlas and Verse read them in release_pack.
    - Drop's moderation log and the store status are ONE history with a fixed list of statuses; a
      rejection carries RouteNote's reason, and "ready to resubmit" asks Luke Yes / Not yet. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

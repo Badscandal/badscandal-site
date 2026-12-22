@@ -5,6 +5,7 @@
    Every build writes a short report (tools/song-report.mjs) to the song-builds branch; the site reads it (no
    key: the repo is public) and the desk says "Not done: <why>" to the bot that asked, once.
    Made-up songs, links and ids only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";

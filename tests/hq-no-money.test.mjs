@@ -4,6 +4,7 @@
    section and spend stays."). This file checks that it stays gone: no Money section on /hq, no income tool on the
    connector for anyone, record_spend still there, Ledger and Sheet told to stop, and luke_briefing's keys
    unchanged for Alfred (rule 6). */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

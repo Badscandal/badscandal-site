@@ -18,17 +18,16 @@ test("a broken date says not reported, and a real one still reads as a day", () 
   assert.equal(L.deskWhen("Invalid Date", "2026-11-18"), "not reported");
 });
 
-test("the spend gauge is the cap, split by platform, with unread days named and no controls", () => {
+test("the spend gauge is the month's total, split by platform, with unread days named and no controls", () => {
   assert.equal(L.spendGauge(null).reported, false);
   assert.equal(L.spendGauge(null).label, "not reported");
   const g = L.spendGauge({
-    spent: 420, amount: 1000, warn: 750, stop: 900, currency: "USD",
+    spent: 420, currency: "USD",
     byPlatform: { TikTok: { USD: 40 }, Meta: { USD: 300 }, Google: { USD: 80 } },
     notRead: ["Google Fri 14 Nov: signed out", "Google Sat 15 Nov: signed out", "Google Sun 16 Nov: signed out"],
   });
-  assert.equal(g.amount, 1000);
-  assert.equal(g.warn, 750);
-  assert.equal(g.stop, 900);
+  assert.equal(g.label, "USD 420");
+  for (const k of ["amount", "warn", "stop"]) assert.equal(k in g, false, "no ad cap");
   assert.deepEqual(g.parts.map((p) => p.name), ["Google", "Meta", "TikTok"]);
   assert.deepEqual(g.gaps, ["Google not read since 14 Nov (signed out)"]);
   assert.equal(JSON.stringify(g).includes("pause"), false);

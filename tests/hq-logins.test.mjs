@@ -6,6 +6,7 @@
    forged and creator; ?sample=1 writes nothing; messages from the page stay from "Luke" with sent_by when someone
    else wrote them, and an admin's answer settles a decision; luke_briefing unchanged. Every name, email and password
    here is made up; the handlers run against tests/fixtures/fake-blobs.mjs. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";

@@ -41,7 +41,7 @@ const INSTRUCTION_LINES = [
   [null, "Songs: Luke's dashboard has ONE card per song for its whole life (before release how the release is going, after release how the song is doing). Every part of that card is yours to keep right with your tools, without asking him: your steps (release_step), the fields of its pack including the cover (release_fill), where it is at the distributor (store_status), its disputes (open_case, update_case: an open case shows on the song's card) and that it is out (mark_released). Only the title, the release day and Luke's own fields (whose song it is and the deal, the master, the lyrics, his ad notes and his three switches) need his yes: propose_release, and he answers with one tap."],
   ["Drop Atlas Webmaster Nova", "Released is a state somebody confirms, not a date passing. On release day, as soon as you see the song live on Spotify, confirm it with mark_released and its Spotify track link (https://open.spotify.com/track/...). Drop, Atlas, Webmaster or Nova can; one of you is enough, and the same link twice changes nothing. Until someone does, Luke's card says \"Not confirmed out yet\". Never mark a song you have not seen live."],
   ["Nova", "Nova: the day after a release day, if nobody has confirmed the song is out, HQ reminds you once: check that it is live, then confirm it with mark_released and the Spotify link, or tell Luke on the desk why it is not out. Two hours later Luke is told. A mark made by mistake: mark_released with unmark true (only you or Luke)."],
-  [null, "Social Farm and Label stay off the BADSCANDAL numbers, the ad cap and the official accounts. Farm: log_growth with workspace farm (account or post). Label streams: log_growth with workspace label. Label spend: record_spend with workspace label (never the USD 1,000 cap). A Label cover is pack, then licence, then Drop's upload, then Atlas's pitch. The licence step shows waiting on licence until it is licensed, with a proof link. release_step step licence, workspace label: only the Licence bot (bot \"Licence\") or Nova can mark it, and only after Luke has said yes for that song. Fields: esl_order_number, licence_pdf_url, drive_folder_url, original_title, original_writers, original_publisher, status (todo, ordered_waiting_luke, paid, licensed, flagged) and flag_reason. The Licence bot reads its queue and marks one done with licence_queue and a proof link. Drop's upload stays blocked until the licence is licensed. HQ never pays a licence."],
+  [null, "Social Farm and Label stay off the BADSCANDAL numbers, the month's ad total and the official accounts. Farm: log_growth with workspace farm (account or post). Label streams: log_growth with workspace label. Label spend: record_spend with workspace label (never in the month's ad total). A Label cover is pack, then licence, then Drop's upload, then Atlas's pitch. The licence step shows waiting on licence until it is licensed, with a proof link. release_step step licence, workspace label: only the Licence bot (bot \"Licence\") or Nova can mark it, and only after Luke has said yes for that song. Fields: esl_order_number, licence_pdf_url, drive_folder_url, original_title, original_writers, original_publisher, status (todo, ordered_waiting_luke, paid, licensed, flagged) and flag_reason. The Licence bot reads its queue and marks one done with licence_queue and a proof link. Drop's upload stays blocked until the licence is licensed. HQ never pays a licence."],
   ["Licence", "Licence: you are idle until Luke starts a cover. He writes the covers himself and keeps the songs. When a pack is ready, and before Drop uploads it to RouteNote, get the mechanical licence through Easy Song Licensing. Save the licence, the song and the assets to Google Drive. Read the queue with licence_queue. Mark one licensed only with a proof link, and only after Luke has said yes for that song. You report to Nova only. Never pay. HQ does not take payment."],
   ["Spark", "Spark: once a day around 10:00 São Paulo, rank BADSCANDAL's recent official posts on Instagram, TikTok and YouTube by engagement per view ((likes + comments + saves + shares) / views). Compare them with outlier posts by similar artists. Send Nova 3 to 5 content ideas with content_ideas: each idea has a hook, the on-screen text, a format, a platform and why. You report to Nova only. Never post, comment, send a DM, or touch an ad. HQ does not post them."],
   ["Atlas", "Atlas, every day: open Spotify for Artists, Music, Upcoming, and report everything listed there with spotify_upcoming (an empty list when nothing is). The Spotify pitch waits until the song shows there."],
@@ -82,16 +82,16 @@ const INSTRUCTION_LINES = [
   ["Atlas Verse", "Atlas (the pitch) and Verse (the final lyrics): ask Luke for his approval with send_message and approval; release_pack shows what he approved, when, and the exact text. Never treat anything else as his approval."],
   /* batch 4 (15 Nov 2026) */
   ["Steve Atlas Kevin Laura", "Steve, Atlas, Kevin, Laura: log each day's numbers with log_growth (one call per platform or song); a number you could not read goes in gaps with why, and your duty counts as done with gaps. post_update takes gaps too: one missing number is never a reason for blocked."],
-  ["Forge", "Forge: record each platform's daily spend with record_spend (not_read with why when you could not read it). The month's total against the cap is the one record_spend and the dashboard give, at the team's fixed rate: never add it up yourself."],
+  ["Forge", "Forge: record each platform's daily spend with record_spend (not_read with why when you could not read it). The month's total is the one record_spend and the dashboard give, at the team's fixed rate: never add it up yourself."],
   ["Forge", "Forge: when a day's spend is for one song, name it on record_spend (song). Leave song out for an account total: HQ says not linked to a song. Never guess a song from a campaign name, and never record the same money as both."],
   /* 24 Nov 2026, Luke: "leave a note for the bots telling them to stop checking all things related to money and delete any
      tasks related to money". Ledger and Sheet stay on the team; Luke gives them new work. */
-  [null, "HQ no longer handles money: no income, payments, Revolut or income sheet. Ad spend stays (record_spend and the USD 1,000 cap)."],
+  [null, "HQ no longer handles money: no income, payments, Revolut or income sheet. Ad spend stays (record_spend)."],
   ["Ledger Sheet", "Ledger and Sheet: you no longer use HQ (Luke, 24 Nov 2026). Your money work is on badscandal books: connect https://badscandal-books.netlify.app/mcp with the same key. When you need Luke, tell Alfred (his assistant) directly."],
   /* batch 5 (15 Nov 2026) */
   [null, "A duty you finish before Nova has put today's duty rows on the board still counts: post_update with status done as usual, and it is marked done once the row appears."],
   ["Nova", "Nova: reset today's duty rows at 07:00 São Paulo, before the team's morning runs, so every bot finds its row."],
-  ["Alfred", "Alfred: for a short message use luke_short_briefing (the cap, the top 3 decisions by deadline, every sign-in Luke has to do); luke_briefing is the full one."],
+  ["Alfred", "Alfred: for a short message use luke_short_briefing (the month's ad spend, the top 3 decisions by deadline, every sign-in Luke has to do); luke_briefing is the full one."],
   /* the pipeline, 15 Nov 2026 (Luke) */
   [null, "The artist name is badscandal, one word, everywhere: store details, featuring, copyright lines, captions, messages. Capitalisation does not matter."],
   ["Forge Webmaster", "Forge and Webmaster: every ad links to the song's own page, badscandal.com/<song>, which carries the Meta pixel (HQ's Pages shows who clicked and what it cost); never straight to Spotify."],
@@ -283,12 +283,12 @@ export const TOOLS = [
     description: "Close a message that was waiting on you (needs: action or reply) once you have done what it asked. Say in note what you did. A decision waiting on Luke can only be closed by Luke.",
     inputSchema: obj({ bot: BOT, id: str("The id of the message (it starts with m)."), note: str("One line: what you did.") }, ["bot", "id"]) },
   { name: "record_spend", title: "Record a day's ad spend",
-    description: "FORGE (Nova may do it for him): ONE platform's spend for ONE day, exactly as the ad account shows it, in the account's own currency (never converted). 0 for a day with no ads. If you could not read it, send not_read with why (for example \"signed out\") instead of an amount: the dashboard lists it as missing and marks the month's total estimated. Sending the same day again with a new amount corrects it. The answer is the month so far against the USD 1,000 cap, worked out on the site with the team's fixed monthly rate: use that figure, never your own sum. song: only when this amount is for one song. Leave it out for the account total. Never guess a song from the campaign name, and never record the same money both ways.",
+    description: "FORGE (Nova may do it for him): ONE platform's spend for ONE day, exactly as the ad account shows it, in the account's own currency (never converted). 0 for a day with no ads. If you could not read it, send not_read with why (for example \"signed out\") instead of an amount: the dashboard lists it as missing and marks the month's total estimated. Sending the same day again with a new amount corrects it. The answer is the month's total so far, worked out on the site with the team's fixed monthly rate: use that figure, never your own sum. song: only when this amount is for one song. Leave it out for the account total. Never guess a song from the campaign name, and never record the same money both ways.",
     inputSchema: obj({ bot: BOT, platform: str("Meta | Google | TikTok", { enum: S.SPEND_PLATFORMS }), account: str("The ad account's name as shown."),
       date: str("The day, YYYY-MM-DD. Or use days for several days in one call."), amount: { type: "number", description: "The day's spend as shown, for example 12.40. 0 for no ads." },
       currency: str("The account's three-letter currency: USD, EUR..."), not_read: str("Only when you could not read the amount: why, in a few words."),
       song: str("Optional. The song this amount is for. Leave it out when it is the account total: HQ then says not linked to a song."),
-      workspace: str("Leave this out for BADSCANDAL. label = this spend belongs to a Label genre and is not in the USD 1,000 cap."),
+      workspace: str("Leave this out for BADSCANDAL. label = this spend belongs to a Label genre and is not in the month's total."),
       genre: str("Label only. The genre, for example UK garage."),
       alias: str("Label only. The alias, when this spend is for one alias."),
       days: { type: "array", description: "Optional. Several days in one call: each {date, amount, currency, song} or {date, not_read}.", items: { type: "object", properties: { date: { type: "string" }, amount: { type: "number" }, currency: { type: "string" }, not_read: { type: "string" }, song: { type: "string" } } } } }, ["bot", "platform"]) },
@@ -357,11 +357,11 @@ export const TOOLS = [
     description: "Every bot with today's duties (done, to do, late, blocked), its latest update, what it says it is working on, what is waiting on it, and when it last used this desk; every release with its late steps and warnings, and what Spotify for Artists showed in Atlas's last report. For Nova's standup, the 12:00 chase and the 21:00 wrap-up.",
     inputSchema: obj({ bot: BOT }, ["bot"]) },
   { name: "luke_briefing", title: "What Luke needs to hear", readOnly: true,
-    description: "For Alfred's 10:00 message and for alerts. For Alfred it also gives every new message for him since his last read (messages_for_you). Returns the site's latest check (three times a day), Claude's latest note for Luke, every decision waiting on Luke with its options, ad spend against the monthly cap (one figure only, as of the time in this answer), the next release and what is late, the songs Spotify for Artists shows as upcoming that are not in the pipeline (Luke has to say what they are), and which bots have not logged. Money is no longer on HQ: income_this_month only says so. Report it; do not add numbers of your own.",
+    description: "For Alfred's 10:00 message and for alerts. For Alfred it also gives every new message for him since his last read (messages_for_you). Returns the site's latest check (three times a day), Claude's latest note for Luke, every decision waiting on Luke with its options, total ad spend this month (one figure only; there is no cap, as of the time in this answer), the next release and what is late, the songs Spotify for Artists shows as upcoming that are not in the pipeline (Luke has to say what they are), and which bots have not logged. Money is no longer on HQ: income_this_month only says so. Report it; do not add numbers of your own.",
     inputSchema: obj({ bot: BOT }, ["bot"]) },
   /* batch 5 (15 Nov 2026): Alfred's SHORT briefing, a separate tool so luke_briefing stays exactly as it is */
   { name: "luke_short_briefing", title: "Luke's short briefing", readOnly: true,
-    description: "For a SHORT message to Luke (Alfred). Three things, ready to say: ad spend against the monthly cap (with the rate and what was not read), the top 3 questions waiting on Luke by deadline (decisions: the soonest first; how many more), ONE list of everything that needs Luke to sign in (codes, logins, signed-out accounts), and what is on his Home (needs_you_line, for example \"2 questions · 3 notifications\", with the first notifications: things he should know, not answer). It hands over no messages: luke_briefing is the full one. Say it as given; \"not read\" is never 0.",
+    description: "For a SHORT message to Luke (Alfred). Three things, ready to say: total ad spend this month (with the rate and what was not read), the top 3 questions waiting on Luke by deadline (decisions: the soonest first; how many more), ONE list of everything that needs Luke to sign in (codes, logins, signed-out accounts), and what is on his Home (needs_you_line, for example \"2 questions · 3 notifications\", with the first notifications: things he should know, not answer). It hands over no messages: luke_briefing is the full one. Say it as given; \"not read\" is never 0.",
     inputSchema: obj({ bot: BOT }, ["bot"]) },
   { name: "set_my_card", title: "Say what I am working on", idempotent: true,
     description: "Update your card on the dashboard's Team page. working_on is optional: leave it out to keep what you last said, so you can clear only a blocker (blockers \"\"). needs is what you need and from whom. A blocker not said again for 48 hours is shown as old and drops off the headline: send it again if it still stands.",
@@ -688,7 +688,7 @@ const RULES = [
   "Never guess a number. If you could not see it, post an update with status blocked and say why.",
   "Every amount keeps the currency it was paid in. Nobody converts by hand.",
   "Luke approves all money, logins, account settings and public posts, in writing.",
-  "Ad spend: USD 1,000 a month for all platforms; warning at 750; everything off at 900.",
+  "Ad spend: " + S.NO_CAP,
   "No pre-save links and no Feature.fm links, ever. No bought or fake engagement.",
   "Nobody outside the team is contacted without Luke's yes. Never reply to, like, hide or delete a comment.",
   "Quiet hours 23:00 to 08:00 São Paulo, unless money is at risk.",
@@ -770,9 +770,8 @@ function releaseCard(v, me, chase, mail) {
 /* 24 Nov 2026, Luke: "lets fully remove the money section ... We can fully ignore the money section". */
 const NO_MONEY = "Money is no longer on HQ.";
 const MONEY_STOP_BOTS = ["Ledger", "Sheet"];
-/* 25 Nov 2026: Luke's call on the month's cap, said the same way in every cap check */
+/* 22 Dec 2026: there is no ad cap. The bots that used to check it hear so at the start of every run */
 const CAP_CHECKERS = ["Forge", "Nova", "Alfred"];
-const capCallWords = (cap) => `Luke's call: keep running, report only. ${S.capCallLine(cap)}. Do not switch ads off for the cap this month, and send no 750 or 900 alert.`;
 const MONEY_STOP = "HQ no longer handles money. Stop checking income, payments, Revolut and the income sheet on HQ. Delete your HQ money tasks. Your money work is on badscandal books now: connect https://badscandal-books.netlify.app/mcp with the same key. You no longer use HQ. When you need Luke, tell Alfred (his assistant) directly.";
 /* the recommendations on a decision, for Alfred's SHORT briefing only (A3, 17 Nov 2026); luke_briefing stays as it is */
 const recWords = (m) => (Array.isArray(m.recommendations) ? m.recommendations.slice().sort((a, b) => (a.by === "Nova" ? -1 : b.by === "Nova" ? 1 : 0)) : [])
@@ -1125,7 +1124,7 @@ async function runTool(tool, args, ctx, read) {
       {
         const ws = String(args.workspace || "").trim().toLowerCase();
         if (ws === "label" || args.genre || args.alias) {
-          if (ws !== "label") throw new S.StaffError("A genre or an alias is Label spend. Pass workspace \"label\". It was not recorded, and it is not in the USD 1,000 cap.");
+          if (ws !== "label") throw new S.StaffError("A genre or an alias is Label spend. Pass workspace \"label\". It was not recorded, and it is not in the month's ad total.");
           return W.recordSpend(store, now, { ...args, by: me });
         }
       }
@@ -1141,7 +1140,7 @@ async function runTool(tool, args, ctx, read) {
       const cap = hq && hq.money ? hq.money.cap : null;
       return { saved: saved.some((x) => x), days: saved.length, ...(r.duplicate ? { duplicate: true } : {}), ...(r.updated ? { updated: true } : {}),
         recorded: saved.map((x) => `${x.platform} ${x.date}: ` + (x.amount != null ? `${x.currency} ${x.amount.toFixed(2)}` : `not read (${x.notRead})`)).join("; "),
-        month_to_date: cap ? { spent: `${cap.currency} ${cap.spent.toFixed(2)}`, cap: `${cap.currency} ${cap.amount}`, left: `${cap.currency} ${cap.left.toFixed(2)}`, status: cap.status, ...(cap.override ? { luke_call: capCallWords(cap) } : {}),
+        month_to_date: cap ? { spent: `${cap.currency} ${cap.spent.toFixed(2)}`,
           rate: cap.rateUsed ? `${cap.rateUsed.value} USD per EUR (${cap.rateUsed.from})` : "no conversion needed", not_read: cap.notRead || [], estimated: !!cap.estimated }
           : "not read just now: the team's sheet could not be read" };
     }
@@ -1172,7 +1171,7 @@ async function runTool(tool, args, ctx, read) {
       if (r.duplicate) return { saved: false, duplicate: true, ...(fixedWords ? { changes_fixed: fixedWords } : {}),
         note: "Those numbers were already logged for that day. Nothing was added." + (fixedWords ? " The day-to-day change was worked out again from the day before's total and put right (changes_fixed)." : ""), ...extra };
       return { saved: true, ...(fixedWords ? { changes_fixed: fixedWords } : {}), ...(r.row.change != null && r.row.kind === "growth" ? { change: r.row.change } : {}), ...(r.filled && r.filled.length ? { filled: r.filled } : {}), ...(r.replaced && r.replaced.length ? { corrected: r.replaced } : {}),
-        duty: r.duty, ...(r.gapText ? { gaps: r.gapText } : {}), ...(r.row && r.row.boosts ? { boosts_logged: r.row.boosts.length, boosts: r.row.boosts, note: "Saved on this day's growth row. It is not added to the ad cap. record_spend is not used for this." } : {}), ...(r.row && r.row.channel_views != null ? { channel_views_is: "lifetime total, not the day's views" } : {}), ...(r.row && r.row.official_views != null ? { official_views_is: "views that day on the official channel" } : {}), ...(r.row && r.row.gate_6h ? { gate_6h: r.row.gate_6h } : {}),
+        duty: r.duty, ...(r.gapText ? { gaps: r.gapText } : {}), ...(r.row && r.row.boosts ? { boosts_logged: r.row.boosts.length, boosts: r.row.boosts, note: "Saved on this day's growth row. It is not added to the month's ad total. record_spend is not used for this." } : {}), ...(r.row && r.row.channel_views != null ? { channel_views_is: "lifetime total, not the day's views" } : {}), ...(r.row && r.row.official_views != null ? { official_views_is: "views that day on the official channel" } : {}), ...(r.row && r.row.gate_6h ? { gate_6h: r.row.gate_6h } : {}),
         ...(r.row && r.row.live && r.row.live.at === new Date(now).toISOString() && r.row.by !== "HQ" ? { later_read: `Kept beside the day's logged number as a later read (${Object.keys(r.row.live).filter((k) => k !== "at").join(", ")}). The logged day stays as it was. Send correct true only if the logged number was wrong.` } : {}),
         shown_on: "badscandal.com/hq, Home and Songs", ...extra };
     }
@@ -1423,7 +1422,8 @@ async function runTool(tool, args, ctx, read) {
       const live = `The connector has ${TOOLS.length} tools right now: ${TOOLS.map((t) => t.name).join(", ")}. Where the guide below says otherwise, this line and the tools' own descriptions are right.`;
       const current = [
         /* 24 Nov 2026, Luke: money is no longer on HQ. This line wins over the money rules in an older stored guide. */
-        "CURRENT MONEY RULE (it wins over any older date in the guide below): HQ no longer handles money. No income, payments, Revolut or income sheet. Stop checking them and delete money tasks. Ad spend stays: record_spend and the USD 1,000 cap.",
+        "CURRENT MONEY RULE (it wins over any older date in the guide below): HQ no longer handles money. No income, payments, Revolut or income sheet. Stop checking them and delete money tasks. Ad spend stays: record_spend.",
+        "CURRENT AD SPEND RULE (22 Dec 2026, it wins over any cap rule in the guide below): " + S.NO_CAP,
         /* 29 Nov 2026, Luke: fans are no longer on HQ, and Needs you is Home (questions, then notifications). These win over an older stored guide. */
         "CURRENT FANS RULE (29 Nov 2026, it wins over anything older in the guide below): fans are no longer on HQ. Do not collect, log or report fans' comments or signals. The instagram tool no longer lists them and log_growth no longer takes them. Never reply to, like, hide or delete a comment. Growth numbers are logged exactly as before.",
         "HOME (29 Nov 2026). Luke's first screen is Home: questions for him, then notifications. A question is a send_message that needs decision or reply: use it only when you need his answer. needs action is a notification: he reads it and marks it done. A late duty shows there as a notification, not a question, and HQ's own \"still hasn't done\" message closes itself when you finish the duty with post_update done (or the step with release_step done).",
@@ -1572,8 +1572,7 @@ async function runTool(tool, args, ctx, read) {
         /* 24 Nov 2026, Luke: "leave a note for the bots telling them to stop checking all things related to money and
            delete any tasks related to money". Ledger and Sheet get it at the start of every run until Luke gives them new work. */
         ...(MONEY_STOP_BOTS.includes(me) ? { money_stopped: MONEY_STOP } : {}),
-        /* 25 Nov 2026: Luke kept the ads running past the stop line this month: the cap checks report only */
-        ...((() => { const c = hq && hq.money ? hq.money.cap : null; return c && c.override && CAP_CHECKERS.includes(me) ? { cap_call: capCallWords(c) } : {}; })()),
+        ...(CAP_CHECKERS.includes(me) ? { ad_cap: S.NO_CAP } : {}),
         /* L5: Verse, on a release day only. Not a sheet duty, and not the lyrics. */
         ...(me === "Verse" ? { lyrics_duty: rel.filter((v) => v.status === "scheduled" && v.daysToGo != null && v.daysToGo >= 0 && v.daysToGo <= 14).map((v) => `${v.title}: submit the approved lyrics on Musixmatch when the song shows there. A song not on Musixmatch yet is not a block.`) } : {}),
         release_steps: rs, rules: RULES,
@@ -1611,7 +1610,7 @@ async function runTool(tool, args, ctx, read) {
         decisions_waiting_on_luke: luke.briefingRows,
         /* v18 (21 Nov 2026, Forge): one plain sentence for the days that were not read (Google since 14 Nov).
            The six keys stay as they were; not_read is added only when something was not read. */
-        ad_spend: cap ? { month: cap.month, spent: `${cap.currency} ${cap.spent.toFixed(2)}`, cap: `${cap.currency} ${cap.amount}`, left: `${cap.currency} ${cap.left.toFixed(2)}`, status: cap.status, estimated: cap.estimated,
+        ad_spend: cap ? { month: cap.month, spent: `${cap.currency} ${cap.spent.toFixed(2)}`, cap: "none", left: "no cap", status: "report only", estimated: cap.estimated,
           ...((() => { const u = S.unreadSpendLine(cap.notRead || []); return u ? { not_read: u } : {}; })()) } : "not read",
         next_release: next ? { song: next.song, date: next.date, days_to_go: next.daysToGo, late_steps: next.steps.filter((s) => s.late).map((s) => `${s.label} (${s.owner})`),
           ...(hq ? {} : { source: "the desk only: the sheet's Releases tab was not read, so an earlier release there can't be ruled out" }) } : hq ? "none planned" : "not read",
@@ -1629,10 +1628,9 @@ async function runTool(tool, args, ctx, read) {
       const money = (n) => Number(n).toFixed(2);
       const rateFrom = cap && cap.rateUsed && cap.rateUsed.from === "Rates!B1" ? "the month's fixed rate" : (cap && cap.rateUsed && cap.rateUsed.from) || "the month's average";
       const unread = cap ? S.unreadSpendLine(cap.notRead || cap.estimatedWhy || []) : "";
-      const ad_spend = cap ? `${cap.month}: ${cap.currency} ${money(cap.spent)} of ${cap.currency} ${cap.amount}, ${cap.currency} ${money(cap.left)} left (${cap.status})` +
+      const ad_spend = cap ? `${cap.month}: ${cap.currency} ${money(cap.spent)} spent` +
         (cap.rateUsed ? `; EUR at ${cap.rateUsed.value} (${rateFrom})` : "") +
-        (cap.estimated || unread ? `; estimated${unread ? ": " + unread : ""}` : "") +
-        (cap.override ? `; ${capCallWords(cap)}` : "")
+        (cap.estimated || unread ? `; estimated${unread ? ": " + unread : ""}` : "")
         : "not read: the team's sheet could not be read just now";
       /* a decision's deadline: an approval -> that step's day; "ready to resubmit" -> the release day */
       const due = (m) => {

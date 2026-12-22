@@ -1,5 +1,6 @@
 /* HQ v18 (21 Nov 2026): Forge's v17 re-check and Ledger's lines. Every name, amount and id here is
    made up. The account ids are the shape of an ads id (XXX-XXX-XXXX), not a real one. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

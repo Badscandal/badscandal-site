@@ -2,6 +2,7 @@
 /* 24 Nov 2026, Luke: "fully remove the rights section totally unnecessary and leave a note for the bots to ignore
    this"; "remove claudes api tasks he is no longer required"; "disputes can be removed from the task bar, since
    its contained in songs section". Money is removed in its own test (hq-no-money). Made-up messages. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

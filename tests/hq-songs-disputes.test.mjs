@@ -1,6 +1,7 @@
 /* Songs › Disputes (23 Nov 2026, Luke): "the full note … doesn't look selectable"; "on this resolved drop down
    let's say what exactly was resolved"; in the song "kind of unclear what the issue is"; "waiting on bot: can it
    say what the bot is waiting for". Made-up songs and cases. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

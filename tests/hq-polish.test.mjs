@@ -1,6 +1,7 @@
 // 19 Dec 2026: Accessible disclosures now display weekly reporting. The artist card has no host.
 /* HQ polish (18 Nov 2026): the desk answers the bots asked for, and the page stops saying
    "blocked" when the note says the step is waiting. Made-up names only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -7,6 +7,7 @@
    Cyrillic and Greek letters) are refused; Luke's own row is "you" on the shared login too; the reset wording; the page's
    messages inside the box they belong to, the light sheets, the make-your-password error under the boxes, the username
    for password managers and the note on a device the switch signed out. Every name, email and password is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

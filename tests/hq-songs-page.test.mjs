@@ -6,6 +6,7 @@
    This file is the PAGE: one Songs tab, one card per song for its life, the song's own page at #songs/<id>, five
    tabs and no More. The server side (the stored `out`, mark_released, the chase) is tests/hq-songs-released.test.mjs.
    Spec: docs/superpowers/specs/2026-11-29-hq-songs-design.md. Made-up names and numbers only: the repo is public. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

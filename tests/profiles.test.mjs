@@ -2,6 +2,7 @@
 /* L12 (18 Nov 2026): one place for the profile photo and the banner on every official platform.
    The desk records what is live and asks Luke "Yes, correct" before a new image. HQ never logs in
    and never changes a platform. No Meta or Instagram call. Made-up links only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

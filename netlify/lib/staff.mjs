@@ -32,8 +32,8 @@
 import { SONGS, RESERVED as SONG_RESERVED, SLUG_RE, TRACK_RE, homeCardSong, homeCardNow as homeCardPublished } from "./songs.mjs";
 import { boostReport } from "./postrank.mjs";
 import {KEY as DELIVERY_KEY,deliveryStep} from "./distribution-status.mjs";
-import { isOffHq, offHqNames, moneyText, dropMoneyText, LUKES_CALL, capCallLine, applyCapOverride } from "./offhq.mjs";
-export { isOffHq, offHqNames, moneyText, dropMoneyText, LUKES_CALL, capCallLine, applyCapOverride };
+import { isOffHq, offHqNames, moneyText, dropMoneyText, dropCapText, NO_CAP, BOTS } from "./offhq.mjs";
+export { isOffHq, offHqNames, moneyText, dropMoneyText, dropCapText, NO_CAP };
 export const homeCardNow = homeCardPublished;
 export const TZ = "America/Sao_Paulo";
 export const UPDATE_STATUS = ["done", "working", "blocked", "error", "info"];
@@ -50,11 +50,11 @@ export const DEFAULT_ROSTER = [
   { name: "Nova", role: "Chief of staff", duty: "Runs the team's day and the task board", time: "07:00",
     why: "Without Nova nobody resets the day's duties, chases what is missing or writes the evening wrap-up. She is the one who passes instructions to every other bot.",
     schedule: [{ time: "07:00", what: "Reset today's duties on the task board, each with its time (before Ledger's 07:30 run)" }, { time: "08:00", what: "Read new briefs and the messages on the desk" }, { time: "09:00", what: "Standup: logged, or the blocker" },
-      { time: "09:45", what: "Check the month's ad spend against the cap" }, { time: "12:00", what: "Chase anything missing" }, { time: "21:00", what: "Wrap-up: mark what slipped, write the daily report" }, { time: "Sunday", what: "Weekly numbers and the weekly report" }],
+      { time: "09:45", what: "Read the month's ad spend total" }, { time: "12:00", what: "Chase anything missing" }, { time: "21:00", what: "Wrap-up: mark what slipped, write the daily report" }, { time: "Sunday", what: "Weekly numbers and the weekly report" }],
     writes: "The task board and the release timeline; the daily report" },
   { name: "Alfred", role: "Luke's assistant", duty: "One message to Luke a day, plus urgent alerts", time: "10:00",
     why: "The only voice that reaches Luke, once a day, so no other bot has to interrupt him. Carries the site's check and anything that needs Luke's yes.",
-    schedule: [{ time: "10:00", what: "The daily message: ad spend against the USD 1,000 cap and yesterday per platform, what needs Luke today, who didn't log yesterday, the next release" }, { time: "any time", what: "Alert at USD 750, at USD 900 and above USD 1,000 of ad spend" }],
+    schedule: [{ time: "10:00", what: "The daily message: total ad spend this month and yesterday per platform, what needs Luke today, who didn't log yesterday, the next release" }],
     writes: "Nothing: Alfred reports, he doesn't log" },
   /* 24 Nov 2026, Luke: "lets fully remove the money section ... Move the money site to the badscandal books
      site". Ledger and Sheet stay on the team; Luke gives them new work later. No duty time, so the site's
@@ -89,9 +89,9 @@ export const DEFAULT_ROSTER = [
   { name: "Webmaster", role: "Website", duty: "Daily check that the site is up and clean", time: "09:20",
     why: "Every ad and the bio link land on our own pages; if a page is down, the ad money is wasted.",
     schedule: [{ time: "09:20", what: "Home page, every song page and the dashboard answer" }, { time: "a week after the previous release", what: "The next song's page live" }, { time: "Release day", what: "Put the Spotify link on the song's page" }], writes: "Its own duty row; the song pages" },
-  { name: "Forge", role: "Ads", duty: "Logs ad spend, checks the cap before any launch", time: "09:30",
-    why: "Keeps ad spend inside USD 1,000 a month: logs what Meta, Google and TikTok spent and checks the cap before anything launches.",
-    schedule: [{ time: "09:30", what: "Yesterday's Meta, Google and TikTok spend (record_spend)" }, { time: "Monday", what: "Compare the month's Meta total with Ads Manager" }, { time: "before any launch", what: "Month to date + planned budgets must stay under the cap" }, { time: "at USD 900", what: "Switch every ad off (never delete) and confirm" }], writes: "The Ads Tracker's daily log" },
+  { name: "Forge", role: "Ads", duty: "Logs ad spend", time: "09:30",
+    why: "Keeps the total honest: logs what Meta, Google and TikTok spent.",
+    schedule: [{ time: "09:30", what: "Yesterday's Meta, Google and TikTok spend (record_spend)" }, { time: "Monday", what: "Compare the month's Meta total with Ads Manager" }], writes: "The Ads Tracker's daily log" },
   { name: "Licence", role: "Cover licensing", duty: "Idle until Luke starts a cover. Then the mechanical licence, before Drop's upload", time: "",
     why: "Idle until Luke starts producing covers. He writes the covers himself and keeps 100% of the songs. When a cover's pack is ready, get the mechanical licence through Easy Song Licensing before Drop's upload. Reports to Nova only. Never pays.",
     schedule: [{ time: "when a cover starts", what: "Read the Label queue. Do not pay, and do not mark it licensed, until Luke has said yes for that song." },
@@ -184,6 +184,8 @@ export function freshDuty(text) {
   t = t.replace(/\b(?:todo|to do)\s*(?:->|→|=>)\s*blocked\b/gi, "mark a missed duty blocked");
   /* 25 Nov 2026: money, Revolut, PayPal/Wise checks, month close and Content ID claims are off HQ */
   t = dropMoneyText(t);
+  /* 22 Dec 2026: no ad cap */
+  t = dropCapText(t);
   return t.replace(/\s{2,}/g, " ").replace(/\s+([,.;])/g, "$1").trim();
 }
 export function freshWhy(name, why) {
@@ -1560,7 +1562,7 @@ export async function recordMetaSpend(store, now, roster, rows, { since, until }
   }
   return out;
 }
-/* this month's and last month's spend rows (the cap's month and the one before) */
+/* this month's and last month's spend rows (this month and the one before) */
 export async function listSpend(store, now) {
   const m = spDay(now).slice(0, 7);
   const docs = await Promise.all([m, prevMonth(m)].map((k) => readDoc(store, spendKey(k), [])));
@@ -1639,7 +1641,7 @@ function growthPosts(list) {
     return row;
   });
 }
-/* Steve logs a boost he can see in the ad tools. This is that one ad, not the account's day and not the cap.
+/* Steve logs a boost he can see in the ad tools. This is that one ad, not the account's day and not in the month's total.
    An Instagram-app boost often has no ad id: leave ad blank, or say "not shown". That boost is keyed on the post link. */
 const BOOST_STATUS = ["active", "paused", "deleted"];
 const AD_ACCOUNT_IDS = new Set(["230002830106369"]);
@@ -4240,8 +4242,9 @@ export function workers(roster, { hq, updates, messages, cards, seen, today, now
     const s = seen[b.name] || null;
     const blk = blockerOf(cards[k], b.blockers || "", now);
     /* 25 Nov 2026: a seeded card that still talks about money shows without it */
-    const schedule = (b.schedule || []).map((x) => (x && x.what ? { ...x, what: dropMoneyText(x.what) } : x)).filter((x) => !x || !("what" in x) || x.what);
-    return { name: b.name, role: b.role || "", why: dropMoneyText(b.why || ""), duty: dropMoneyText(b.duty || ""), time: b.time || "", schedule, writes: dropMoneyText(b.writes || ""), access: b.access || "", ...(b.grok ? { grok: b.grok } : {}), ...(isOffHq(b) ? { offHq: true } : {}),
+    const plain = (x) => dropCapText(dropMoneyText(x || ""));
+    const schedule = (b.schedule || []).filter((x) => !(x && /\b(?:750|900|1,?000)\b/.test(x.time || ""))).map((x) => (x && x.what ? { ...x, what: plain(x.what) } : x)).filter((x) => !x || !("what" in x) || x.what);
+    return { name: b.name, role: b.role || "", why: plain(b.why), duty: plain(b.duty), time: b.time || "", schedule, writes: plain(b.writes), access: b.access || "", ...(b.grok ? { grok: b.grok } : {}), ...(isOffHq(b) ? { offHq: true } : {}),
       blockers: blk.blockers, blockersStale: blk.blockersStale, paused: b.state === "paused", state, duties: items, tasks: open.slice(0, 12), lateTasks: open.filter((t) => t.late).length,
       last: last ? { at: last.sp, status: last.status, message: last.message, link: last.link } : null, updatesToday: todays.length,
       card: cardNow(cards[k], today), waiting: asks.map((m) => ({ id: m.id, from: m.from, text: m.text.slice(0, 200), needs: m.needs, at: m.sp })),
@@ -5215,29 +5218,6 @@ function lukeExtraNeeds(desk, nowMs = Date.now()) {
 }
 export const NEED_DONE_KEY = "needs-done.json", NEED_DONE_DAYS = 3;
 
-/* ---------- the month's cap override (25 Nov 2026) ----------
-   Luke chose to keep the Me Dá Seu Body campaign running past the 900 stop line. Only Luke sets it, for ONE month
-   (capover/<YYYY-MM>.json {by, at, note}); next month there is none. While it is set the cap says "Past the stop line
-   on Luke's call", amber, the bots' cap checks report only, and no 750/900 message or card goes out. Display only:
-   nothing on the site pauses or changes an ad. */
-export const capOverKey = (month) => `capover/${month}.json`;
-export async function getCapOverride(store, month) {
-  if (!/^\d{4}-\d{2}$/.test(String(month || ""))) return null;
-  const { data } = await readDoc(store, capOverKey(month), null);
-  return data && data.by === "Luke" && data.at ? { by: "Luke", at: data.at, note: clean(data.note, 140), month } : null;
-}
-export async function setCapOverride(store, now, roster, a) {
-  const by = whoIs(a.by, roster, { people: true });
-  if (by !== "Luke") fail("Only Luke keeps the ads running past the stop line. Nothing was saved.", "not_allowed");
-  const month = spDay(now).slice(0, 7);
-  if (a.off === true) { try { await store.delete(capOverKey(month)); } catch {} return { ok: true, month, override: null }; }
-  const note = clean(a.note, 140);
-  noSecrets(note);
-  const doc = { by: "Luke", at: new Date(now).toISOString(), note, month };
-  await store.setJSON(capOverKey(month), doc);
-  return { ok: true, month, override: doc };
-}
-
 /* a short print of a task's words: its Done mark holds until the words change */
 function taskPrint(text) {
   let h = 0x811c9dc5;
@@ -5355,6 +5335,13 @@ function chaseWords(text) {
 }
 export function waitingOnLuke(desk, today, now = null) {
   const out = [];
+  /* 22 Dec 2026: the bots are retired: their questions, cards, sign-ins, duties and lights are off the list, the badge
+     and the alerts. HQ's own messages about the farm stay. */
+  if (BOTS.closed) {
+    for (const m of waitingOn(desk.messages || [], "Luke")) if (m.from === "HQ" && ASKS[m.needs] && !m.chase && !m.about && !m.ask && !chaseWords(m.text))
+      out.push({ key: "m:" + m.id, kind: "message", id: m.id, needs: m.needs, from: "HQ", text: "HQ has something for you to check", href: "#messages/" + m.id, at: m.at || null, group: m.needs === "decision" ? "question" : "note" });
+    return out;
+  }
   const off = offHqNames(desk.roster);
   for (const m of waitingOn(desk.messages || [], "Luke")) {
     if (!ASKS[m.needs]) continue;
@@ -5603,7 +5590,7 @@ export function checkReport({ desk, hq, hqState, now }) {
     for (const [tab, e] of Object.entries(hqState.sheetErrors || {})) problems.push(`Sheet tab ${tab} shows an error (${e.first})`);
     if (hqState.metaKey && hqState.metaKey.state && hqState.metaKey.state !== "ok") problems.push(hqState.metaKey.text || "The Meta key is not reading");
     const cap = hq && hq.money && hq.money.cap;
-    if (cap) say(cap.status === "ok" || cap.status === LUKES_CALL, `Ad spend this month: ${cap.currency} ${cap.spent.toFixed(2)} of ${cap.amount}` + (cap.status === "ok" ? "" : cap.status === LUKES_CALL ? ` (${capCallLine(cap)}: report only)` : cap.status === "warn" ? " (past the 750 warning)" : " (at or past 900: every ad must be off)"));
+    if (cap) say(true, `Ad spend this month: ${cap.currency} ${cap.spent.toFixed(2)}` + (cap.estimated ? " (estimated)" : ""));
     const next = hq && hq.next;
     /* a desk release's late steps are already listed above, so they are not said twice */
     if (next) say(!next.late, `Next release: ${next.song}, ${next.date} (${next.daysToGo} days)` + (next.late ? `, ${next.late} step${next.late === 1 ? "" : "s"} late` + (next.desk ? " (listed above)" : `: ${next.steps.filter((s) => s.late).map((s) => s.label + " (" + s.owner + ")").join("; ")}`) : ", nothing late"));

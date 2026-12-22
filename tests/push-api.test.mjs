@@ -1,6 +1,7 @@
 /* /api/hq/push/* and /api/staff/fields (12 Nov 2026, the HQ apps), through the real handlers with the
    in-memory Blob store. No test here ever has a key AND a device at the same time, so nothing can try
    to reach Apple. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";

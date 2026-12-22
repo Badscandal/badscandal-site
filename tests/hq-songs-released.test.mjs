@@ -6,6 +6,7 @@
    passing. Every view says outState coming | unconfirmed | out, `out` (the record or null) and dayCame (the old
    meaning of `released`). A song nobody confirmed is a notification from the day after, Nova is chased once, and
    the open disputes are mapped to their songs. Made-up names, songs, links and times only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";

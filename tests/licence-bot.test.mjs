@@ -1,6 +1,7 @@
 /* Licence, the cover-licensing bot (18 Nov 2026). On the roster, reports to Nova only,
    and marks a Label licence only after the pack is ready and Luke has said yes.
    Made-up titles and links only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryDesk } from "../netlify/lib/staff-sample.mjs";

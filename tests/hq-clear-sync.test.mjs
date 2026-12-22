@@ -14,6 +14,7 @@
    The page tests run the real js/hq-phone.js in a small made-up page whose "desk" is the real server rule
    (S.markNeedDone on an in-memory desk), so two "devices" here are two pages sharing one desk.
    Every name, number and key is made up: the repo is public. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

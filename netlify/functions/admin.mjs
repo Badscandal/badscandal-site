@@ -59,7 +59,7 @@ import { getDeployStore, getStore } from "@netlify/blobs";
 import { adTaps, dashboard, defaultLink, healthSummary, pageHealth, LINKS, mergeSummary, resolveRange, spDay, spTime, toCSV, utcDaysFor, visitLog, addDays } from "../lib/admin.mjs";
 import { HEALTH_PREFIX, LAST_ERROR_KEY, LAST_KEY, parseHealthKey } from "../lib/capi.mjs";
 import { adsView, campaigns, trafficView } from "../lib/ads-view.mjs";
-import { DEFAULT_ACCOUNT, adKey, capReport, songOf, spendReport } from "../lib/metaspend.mjs";
+import { DEFAULT_ACCOUNT, adKey, monthReport, songOf, spendReport } from "../lib/metaspend.mjs";
 import { keyHealth, readKeyHealth } from "../lib/metaread.mjs";
 import { readDays } from "../lib/meta-days.mjs";
 import { visits } from "../lib/visit-days.mjs";
@@ -382,17 +382,17 @@ async function loadSpend(env, spDays, visitsOrPromise, current) {
   return { ...spendReport(got.rows, songs, current), fetched: spTime(got.at) };
 }
 
-/* The monthly ad cap: the whole Meta ad account, 1st of this month .. today (São Paulo), from the kept days
+/* The month's Meta spend: the whole ad account, 1st of this month .. today (São Paulo), from the kept days
    (30 Nov 2026; it was one read of the month, cached an hour). READ-ONLY, display only. */
 const daysFrom = (a, b) => { const out = []; for (let d = a; d <= b && out.length < 800; d = addDays(d, 1)) out.push(d); return out; };
 async function loadCap(env) {
   if (!env.token) return { connected: false };
   const today = spDay(Date.now()), since = today.slice(0, 8) + "01";
-  /* this month's rate is asked for beside Meta, not after it (30 Nov 2026); the month is the cap's own (capReport) */
+  /* this month's rate is asked for beside Meta, not after it (30 Nov 2026); the month is monthReport's own */
   const fxP = loadFx(env, today.slice(0, 7), today).catch(() => null);
   const got = await metaRows(env, daysFrom(since, today), "account");
   if (got.error) return { connected: true, error: got.error };
-  const rep = capReport(got.rows, today);
+  const rep = monthReport(got.rows, today);
   const fx = rep.month === today.slice(0, 7) ? await fxP : await loadFx(env, rep.month, today).catch(() => null);
   const eur = fx && !fx.error ? convert(rep.spent, rep.currency, "EUR", fx) : null;
   return { connected: true, ...rep, fetched: spTime(got.at), fx: eur == null ? null : { eur, rate: fx[rep.currency], days: fx.days } };

@@ -1,5 +1,6 @@
 /* 24 Nov 2026, Luke: "i also want the books site to literally be our money page just move it there". HQ hands its
    stored money documents to badscandal books as one file, read only, Luke's login only. Made-up payments. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";

@@ -4,6 +4,7 @@
    - the master is a WAV, the artwork a JPG or PNG; a cover upload says when it isn't square or is under 3000 px
    Shown on the release (releaseView().preflight, the card, the releases / release_pack tools) and checkable on
    demand with the preflight tool. Made-up songs and links only. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

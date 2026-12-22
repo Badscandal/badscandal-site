@@ -483,12 +483,12 @@ export async function recordSpend(store, now, a) {
   allow(a.by, SPEND_WHO, "record Label ad spend");
   const genre = await genreOf(store, a.genre);
   const amount = a.not_read ? null : S.amountOf(a.amount);
-  if (!a.not_read && (amount == null || amount < 0)) fail("The amount could not be read. Nothing was saved, and it is not in the USD 1,000 cap.");
+  if (!a.not_read && (amount == null || amount < 0)) fail("The amount could not be read. Nothing was saved, and it is not in the month's ad total.");
   const currency = String(a.currency || "").trim().toUpperCase();
   if (!a.not_read && !/^[A-Z]{3}$/.test(currency)) fail("Currency is the three-letter code the account shows, for example USD.");
   const row = { id: S.newId("ls", now), genreId: genre.id, aliasId: a.alias ? slug(a.alias) : "", platform: text(a.platform, 40, "Platform"), date: dayOf(a.date || S.spDay(now), "Date"), amount, currency: currency || "", not_read: text(a.not_read, 120, "Not read"), by: a.by, at: new Date(now).toISOString() };
   await S.mutate(store, KEY.spend, [], (list) => { list.unshift(row); list.splice(400); return { value: row }; });
-  return { saved: true, workspace: "label", genre: genre.name, ...(amount == null ? {} : { amount: `${row.currency} ${amount.toFixed(2)}` }), note: "Recorded on the Label workspace. Not counted in the USD 1,000 cap.", shown_on: "badscandal.com/hq, Label" };
+  return { saved: true, workspace: "label", genre: genre.name, ...(amount == null ? {} : { amount: `${row.currency} ${amount.toFixed(2)}` }), note: "Recorded on the Label workspace. Not counted in the month's ad total.", shown_on: "badscandal.com/hq, Label" };
 }
 export async function recordStreams(store, now, a) {
   allow(a.by, STREAM_WHO, "record Label streams");

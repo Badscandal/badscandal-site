@@ -15,8 +15,10 @@
 import { getStore } from "@netlify/blobs";
 import { loadHq } from "../lib/hq-load.mjs";
 import * as S from "../lib/staff.mjs";
+import { BOTS } from "../lib/offhq.mjs";
 
 export default async () => {
+  if (BOTS.closed) return; /* 22 Dec 2026: the bots are retired, so there is nobody to check or tell */
   const now = Date.now();
   const desk = getStore({ name: "staff", consistency: "strong" }), cache = getStore("meta-cache");
   try {

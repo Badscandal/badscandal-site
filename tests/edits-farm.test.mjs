@@ -11,6 +11,7 @@
    - cancel / move / retry / pause; screenshots; file pieces only while an item waits;
    - routes: worker key vs login, 404 without the token, sample.
    Every name and key is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as F from "../netlify/lib/farm.mjs";

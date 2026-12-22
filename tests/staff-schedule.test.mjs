@@ -2,6 +2,7 @@
    sent immediately when the song becomes available in spotify and atlas should improve my wording …
    visualiser for laura … web masters job is to create the link for the song … in order of what song is
    next and one week after the previous song releases … make sure the team get all of this too"). */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";

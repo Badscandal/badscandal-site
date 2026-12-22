@@ -3,6 +3,7 @@
    Spotify link, with the tool song_page; Luke is asked "is this correct?"; on "Yes, correct" the site asks
    GitHub to run .github/workflows/song-page.yml, which runs tools/song-job.mjs (the cover, the same
    new-song.mjs, every test) and publishes only when everything passes. All names and links are made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

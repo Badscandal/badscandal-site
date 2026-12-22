@@ -10,6 +10,7 @@
    everyone out" (owner only, after his email) kills the two-part cookie and every person's cookie and makes the email
    required; Change my password; Reset password for someone else; the sample writes nothing; the bots' and Claude's keys
    keep working. Every name, email and password here is made up; the handlers run against tests/fixtures/fake-blobs.mjs. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

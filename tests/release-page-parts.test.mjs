@@ -6,6 +6,7 @@
    - G: log_growth takes channel views and Shorts views; "Kevin (TikTok)" on the sheet is Kevin
    - D: Nova fixes a bot's job card (duty, schedule, times) on the desk, without the private seed
    Every name and date here is made up. */
+import { BOTS } from "../netlify/lib/offhq.mjs"; BOTS.closed = false; /* 22 Dec 2026: the bots are retired; this file tests their old tools */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../netlify/lib/staff.mjs";
