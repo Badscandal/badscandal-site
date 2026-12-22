@@ -203,7 +203,7 @@ test("luke_short_briefing: the cap, the top 3 decisions by deadline, and one lis
   const readBefore = await S.lastRead(d, "Alfred");
 
   const b = await call(d, "luke_short_briefing", { bot: "Alfred" }, { hq: capHq });
-  assert.match(b.ad_spend, /USD 512\.30 of USD 1000/);
+  assert.match(b.ad_spend, /USD 512\.30 spent/);
   assert.match(b.ad_spend, /estimated/);
   assert.match(b.ad_spend, /TikTok Fri 13 Nov: signed out/);
   assert.equal(b.income, undefined, "24 Nov 2026, Luke: money removed from HQ: no income line any more");

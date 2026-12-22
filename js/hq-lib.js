@@ -225,7 +225,6 @@
   function metaCur(ov) { return (ov && ((ov.yesterday && ov.yesterday.currency) || (ov.spend && ov.spend.currency))) || "USD"; }
 
   /* "Needs attention": every rule is here. Each item: { key, text, href }.
-     - the monthly cap at warn (750) / stop (900) / over (1,000)
      - a late release step (any release not out yet, or out today)
      - a sheet tab showing an error (#REF!, #N/A, …)
      - the Meta key expired (code 190) or failing
@@ -237,22 +236,6 @@
      - the sheet's Meta spend disagreeing with Meta (by more than 1.00 on a day)
      - from the staff desk (o.board, see staffAttention()): messages waiting on Luke, the bots' connector
        switched off (income and Revolut went on 24 Nov 2026: money is no longer on HQ) */
-  /* ---- Luke's call on the month's cap (25 Nov 2026): keep running past the stop line. Amber, never red. ---- */
-  function capLeftWords(c) { return c.left >= 0 ? money(c.left, c.currency, true) + " left" : money(-c.left, c.currency, true) + " over the " + fmt(c.amount) + " cap"; }
-  function capCallPace(c) { return c && c.perDay > 0 ? "At " + money(c.perDay, c.currency, true) + " a day." : ""; }
-  function capCallMessage(c) {
-    var line = c.overrideLine || "Past the stop line on Luke's call";
-    return line + ": " + money(c.spent, c.currency, true) + " of " + fmt(c.amount) + ", " + capLeftWords(c) + "." + (capCallPace(c) ? " " + capCallPace(c) : "") + " HQ does not warn at " + fmt(c.warn) + " or " + fmt(c.stop) + " this month, and the bots report only.";
-  }
-  function capCallOn(c) {
-    var o = (c && c.override) || {};
-    var m = /^(\d{4})-(\d{2})$/.exec(String(c && c.month || ""));
-    var month = m ? MONTHS[Number(m[2]) - 1] : "this month";
-    return "Set for " + month + " only" + (o.at ? ", " + day(spStampOf(o.at).slice(0, 10)) : "") + ". Next month the usual " + fmt((c && c.warn) || 750) + " and " + fmt((c && c.stop) || 900) + " lines are back.";
-  }
-  function capCallQuestion(c) {
-    return "Keep ads running past the " + fmt((c && c.stop) || 900) + " stop line for the rest of this month? HQ stops warning and the bots only report. HQ never changes or pauses an ad.";
-  }
   /* 25 Nov 2026: "Ledger and Sheet work outside HQ now (money → badscandal books, they report to Alfred)." */
   function offHqLine(names) {
     var n = (names || []).filter(Boolean);
@@ -268,12 +251,6 @@
   function attention(o) {
     var sheet = o.sheet, ov = o.ov, out = [];
     if (sheet) {
-      var c = sheet.money.cap;
-      if (c.status === "lukes_call") out.push({ key: "cap", text: (c.overrideLine || "Past the stop line on Luke's call") + ": " + money(c.spent, c.currency, true) + " of " + fmt(c.amount), href: "#pages/spend", tone: "amber" });
-      else if (c.status === "over") out.push({ key: "cap", text: "Ad spend is over the " + fmt(c.amount) + " cap (" + money(c.spent, c.currency, true) + "): every ad must be off now", href: "#pages/spend" });
-      else if (c.status === "stop") out.push({ key: "cap", text: "Ad spend is past " + fmt(c.stop) + " (" + money(c.spent, c.currency, true) + "): every ad should be off for the rest of the month", href: "#pages/spend" });
-      /* 29 Nov 2026 (Home): past the warn line is a heads-up (amber on Home); past the stop line stays red */
-      else if (c.status === "warn") out.push({ key: "cap", text: "Ad spend is past " + fmt(c.warn) + " (" + money(c.spent, c.currency, true) + " of " + fmt(c.amount) + ")", href: "#pages/spend", tone: "amber" });
       (sheet.releases || []).forEach(function (r) {
         if (r.daysToGo != null && r.daysToGo < 0) return;
         /* a desk release says what its lateness MEANS in its warnings (below), never the bare step twice */
@@ -314,9 +291,8 @@
         }
       }
     }
-    /* the warnings on the releases still coming (v2): right after the cap, at most 4 */
-    var cap = out.filter(function (x) { return x.key === "cap"; });
-    out = cap.concat(releaseAttention(sheet, o.board), out.filter(function (x) { return x.key !== "cap"; }));
+    /* the warnings on the releases still coming (v2) come first, at most 4 */
+    out = releaseAttention(sheet, o.board).concat(out);
     /* the staff desk: messages waiting on Luke go first (he can act on them now), and with them a song in
        Spotify for Artists only he can say what it is (review, 11 Nov 2026: it sat ninth of ten); the rest after */
     var st = staffAttention(o.board), first = function (x) { return x.key === "msgs" || x.key === "spotify"; };
@@ -400,9 +376,7 @@
     }
     if (sheet) {
       var c = sheet.money.cap;
-      if (c.status === "lukes_call") out.push((c.overrideLine || "Past the stop line on Luke's call") + ": " + money(c.spent, c.currency, true) + " of " + fmt(c.amount) + " this month.");
-      else out.push({ ok: money(c.left, c.currency, true) + " left this month.", warn: "Ad spend is past " + fmt(c.warn) + ": " + money(c.spent, c.currency, true) + " of " + fmt(c.amount) + " this month.",
-        stop: "Ad spend is past " + fmt(c.stop) + ": every ad should be off for the rest of the month.", over: "Ad spend is over the " + fmt(c.amount) + " cap: every ad must be off now." }[c.status]);
+      if (c && c.spent != null) out.push("Ad spend this month: " + money(c.spent, c.currency, true) + ".");
       var n = sheet.next;
       if (n) {
         var rel = (sheet.releases || []).filter(function (r) { return r.song === n.song; })[0];
@@ -2098,7 +2072,7 @@
   /* 29 Nov 2026 (Home): Needs you is Home (questions, notifications, the follower numbers); Growth & Fans is gone */
   var CMD_TABS = [["today", "Home", "today needs you questions notifications followers growth briefing start"], ["songs", "Songs", "spotify streams tracks disputes upcoming releases pipeline coming up out released planning new song"],
     /* 29 Nov 2026: no Ads tab; its words find Pages, where the ad spend is now */
-    ["pages", "Pages", "visits page counter people ads ad spend meta cap cost tap"],
+    ["pages", "Pages", "visits page counter people ads ad spend meta cost tap"],
     ["profiles", "Profiles", "profile photo banner header cover instagram reader"],
     ["team", "Team", "bots duties staff"]]; /* 25 Nov 2026: no Messages tab. 29 Nov 2026: no Upcoming tab, its words find Songs */
   function cmdNorm(v) { var s = String(v == null ? "" : v); try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {} return s.toLowerCase().replace(/\s+/g, " ").trim(); }
@@ -2184,11 +2158,11 @@
     }
     return lines;
   }
-  /* the month's ad spend against the cap. Display only. Grey gaps are days that were not read, not money. */
+  /* the month's ad spend. There is no ad cap (Luke, 22 Dec 2026). Display only. Grey gaps are days that were not read, not money. */
   function spendGauge(cap) {
-    var blank = { reported: false, label: "not reported", spent: null, amount: 1000, warn: 750, stop: 900, currency: "USD", parts: [], gaps: [] };
+    var blank = { reported: false, label: "not reported", spent: null, currency: "USD", parts: [], gaps: [] };
     if (!cap || cap.spent == null || !isFinite(Number(cap.spent))) return blank;
-    var cur = cap.currency || "USD", amount = Number(cap.amount) || 1000, parts = [];
+    var cur = cap.currency || "USD", parts = [];
     Object.keys(cap.byPlatform || {}).sort().forEach(function (name) {
       var n = (cap.byPlatform[name] || {})[cur];
       if (n == null || !isFinite(Number(n))) return;
@@ -2196,8 +2170,8 @@
     });
     var gaps = gapNotes(cap.notRead || []);
     var asOf = cap.lastDay ? day(cap.lastDay) : "";
-    return { reported: true, spent: Number(cap.spent), amount: amount, warn: Number(cap.warn) || 750, stop: Number(cap.stop) || 900, currency: cur,
-      parts: parts, gaps: gaps, asOf: asOf, label: money(cap.spent, cur, true) + " of " + money(amount, cur, true) + (asOf ? " as of " + asOf : "") };
+    return { reported: true, spent: Number(cap.spent), currency: cur,
+      parts: parts, gaps: gaps, asOf: asOf, label: money(cap.spent, cur, true) + (asOf ? " as of " + asOf : "") };
   }
 
   /* a decision waiting on Luke: the recommended option is Yes, the other is No. Later is only an option
@@ -3201,7 +3175,7 @@
       dims: { category: dim("category"), song: dim("song"), time: dim("time"), app: dim("app"), edit: dim("edit", function (v) { return v.length >= 2; }) } };
   }
 
-  return { rankParts: rankParts, songTile: songTile, pageLive: pageLive, igStatusLine: igStatusLine, igPostNumbers: igPostNumbers, artistLines: artistLines, preflightLine: preflightLine, sixWeeks: sixWeeks, pitchBlock: pitchBlock, recommendLines: recommendLines, recommendedOption: recommendedOption, releaseTrouble: releaseTrouble, navPad: navPad, signoutWords: signoutWords, peopleLead: peopleLead, signOutConfirm: signOutConfirm, firstTimeHint: firstTimeHint, switchedNote: switchedNote, newPasswordProblem: newPasswordProblem, growthWhen: growthWhen, ago: ago, spMs: spMs, releaseWords: releaseWords, releaseDetail: releaseDetail, healthRows: healthRows, healthState: healthState, median: median, change: change, money: money, attention: attention, briefing: briefing, capCallMessage: capCallMessage, capCallPace: capCallPace, capCallOn: capCallOn, capCallQuestion: capCallQuestion, offHqLine: offHqLine, staleDoneNote: staleDoneNote,
+  return { rankParts: rankParts, songTile: songTile, pageLive: pageLive, igStatusLine: igStatusLine, igPostNumbers: igPostNumbers, artistLines: artistLines, preflightLine: preflightLine, sixWeeks: sixWeeks, pitchBlock: pitchBlock, recommendLines: recommendLines, recommendedOption: recommendedOption, releaseTrouble: releaseTrouble, navPad: navPad, signoutWords: signoutWords, peopleLead: peopleLead, signOutConfirm: signOutConfirm, firstTimeHint: firstTimeHint, switchedNote: switchedNote, newPasswordProblem: newPasswordProblem, growthWhen: growthWhen, ago: ago, spMs: spMs, releaseWords: releaseWords, releaseDetail: releaseDetail, healthRows: healthRows, healthState: healthState, median: median, change: change, money: money, attention: attention, briefing: briefing, offHqLine: offHqLine, staleDoneNote: staleDoneNote,
     snapshot: snapshot, changesSince: changesSince, tiles: tiles, adsBySong: adsBySong, summaryText: summaryText, shortStep: shortStep, day: day,
     slug: slug, workerLabel: workerLabel, sortWorkers: sortWorkers, workerView: workerView, dutyWhen: dutyWhen, workerCounts: workerCounts, seenLine: seenLine, connectorLine: connectorLine,
     novaMessage: novaMessage, liveFeed: liveFeed, spWhen: spWhen, waitLabel: waitLabel, needWords: needWords, reportParts: reportParts, siteCheckLine: siteCheckLine, composeNames: composeNames,

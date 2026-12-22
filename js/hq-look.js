@@ -341,7 +341,7 @@
   function adsPins(o, L) {
     o = o || {};
     var cap = o.cap || {};
-    var spent = num(cap.spent), amount = num(cap.amount) || 1000;
+    var spent = num(cap.spent);
     var missing = [];
     (cap.notRead || []).forEach(function (line) {
       var name = String(line).split(" ")[0];
@@ -366,8 +366,7 @@
     return {
       cap: {
         reported: spent != null,
-        label: spent == null ? "not reported" : money(spent, cap.currency || "USD", L) + " of " + money(amount, cap.currency || "USD", L) + (cap.estimated ? ", estimated" : ""),
-        pct: spent == null ? 0 : Math.max(0, Math.min(100, spent / amount * 100)),
+        label: spent == null ? "not reported" : money(spent, cap.currency || "USD", L) + (cap.estimated ? ", estimated" : ""),
         missing: missing.map(function (n) { return n + " not read"; }),
         source: cap.fetched ? "Ad spend, read " + cap.fetched : "Ad spend"
       },

@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 22 Dec 2026 · No ad cap, only the total spent (#297)
+
+HQ reports ad spend with no limit, warning or stop line. The 750 and 900 alerts, the stop card, the month's override and its endpoint are removed. The bots are told there is no cap, and old cap wording is dropped from their duties. Tests pass on Node 22 and 24 (2,109).
+
 ## 21 Dec 2026 · Farm reporting deployed (#295)
 
 Adds a worker-only observation endpoint and a per-channel Shorts performance card. Improves phone measurement timestamps, session diagnostics, booking references and missing-count handling. Existing posting, approval and retry rules remain in force. The website can run without the new reader. Production matched the release assets. All 2,111 tests passed on Node 22 and 24 at the merged commit. The reporting reader is active and the authenticated channel cards show the latest counts. Check the next scheduled phone observations against the original screens.

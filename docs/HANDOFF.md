@@ -1,5 +1,11 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 22 Dec 2026 · No ad cap, only the total spent (#297)
+
+Luke: "recode the hq to not have any ad cap just report the total amount i've spent". The USD 1,000 month, the 750 warning, the 900 stop line, "Luke's call" and the job that carded him to switch ads off are gone. Ads shows Total spend for the picked dates, and beside it what was spent this month with the last three days' pace. The field is still named `money.cap` in code, with no limit in it.
+
+The bots hear it over any older rule: `NO_CAP` (netlify/lib/offhq.mjs) is in Forge's, Nova's and Alfred's my_day (`ad_cap`), the desk rules and read_guide. `dropCapText` takes old cap wording out of the seeded cards and the sheet's duty rows. luke_briefing keeps its six keys (`cap: "none"`, `left: "no cap"`, `status: "report only"`). Luke still approves every new ad and budget. HQ reads the BADSCANDAL ad account; Glen Power's account is not in the total.
+
 ## 21 Dec 2026 · Farm reporting live (#295)
 
 The Mac can report a fresh reading for a public Short only after a unique channel, page, edit, source post, release and live receipt match. A separate observations record expires after 21 days. Views are read over the first nine days, with distinct checkpoints at publication, 24 hours, 72 hours and seven days. The account card shows measurement coverage and overdue checks. A missing reading stays blank. This reporting path has no publishing or retry operation.

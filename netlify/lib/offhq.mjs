@@ -62,19 +62,24 @@ export function dropMoneyText(text) {
   return r;
 }
 
-/* ---------- the month's cap override: Luke's call (25 Nov 2026; stored by staff.mjs setCapOverride) ---------- */
-export const LUKES_CALL = "lukes_call";
-/* "Past the stop line on Luke's call (note)"; below the stop line: "Luke's call: keep running past the stop line" */
-export function capCallLine(cap) {
-  const o = cap && cap.override;
-  const note = o && o.note ? ` (${o.note})` : "";
-  return cap && cap.spent >= (cap.stop || 900) ? `Past the stop line on Luke's call${note}` : `Luke's call: keep running past the stop line${note}`;
-}
-/* the cap with the month's override applied: past 750/900/1,000 it is Luke's call (amber), never warn/stop/over */
-export function applyCapOverride(cap, override) {
-  if (!cap || !override || override.month !== cap.month) return cap;
-  const out = { ...cap, override, overrideLine: "" };
-  if (cap.status === "warn" || cap.status === "stop" || cap.status === "over") out.status = LUKES_CALL;
-  out.overrideLine = capCallLine(out);
-  return out;
+/* ---------- no ad cap (22 Dec 2026, Luke: "recode the hq to not have any ad cap just report the total amount
+   i've spent") ---------- The seeded cards and the sheet's duty rows still carry the old USD 1,000 rule. A line keeps
+   everything else; a clause that is only about the cap or its 750 / 900 / 1,000 lines goes. */
+export const NO_CAP = "There is no ad cap (Luke, 22 Dec 2026). Ignore any older rule about USD 1,000 a month, a warning at 750 or switching ads off at 900. Never pause or switch off an ad because of the month's total, and send no cap alert. Report the total spent. Luke still approves every new ad and budget.";
+const LIMIT = "(?:USD\\s*|\\$\\s*)?(?:750|900|1,?000)\\b(?!\\s*(?:views|streams|followers|listeners|subscribers))";
+const STAY = /\bmust stay (?:under|inside|within) the cap\b/i;
+const AGAINST = new RegExp("\\s*\\b(?:against|vs\\.?|versus|inside|within|under)\\s+(?:the\\s+|our\\s+)?(?:monthly\\s+)?(?:USD\\s*1,?000\\s*)?(?:monthly\\s+)?(?:ad\\s+)?(?:spend\\s+)?cap\\b", "gi");
+const CAP_LINE = new RegExp("\\b(?:ad|spend|monthly|the|month's)\\s+cap\\b|\\bcap\\s+(?:check|alerts?|rule|pace)\\b|\\bcheck\\s+cap\\b|\\b(?:USD\\s*(?:750|900|1,?000)\\b)|\\b(?:at|past|above|over|off at|flag at)\\s+" + LIMIT, "i");
+export function dropCapText(text) {
+  const t = String(text == null ? "" : text);
+  if (!/\bcap\b|\b(?:750|900|1,?000)\b/i.test(t)) return t;
+  let r = t.replace(/\s*\(([^()]*)\)/g, (all, inner) => (CAP_LINE.test(inner) ? "" : all)).replace(STAY, "at the cap").replace(AGAINST, "");
+  r = r.replace(/\s*inside USD 1,?000 a month(?=\s*[:,.;]|$)/gi, "");
+  if (!CAP_LINE.test(r)) return r === t ? t : r.trim();
+  const parts = r.split(/(\s*,\s+|\s*;\s*|(?<=[.!?])\s+|\s+and then\s+|\s+and\s+(?=checks? the cap\b))/), out = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    if (!parts[i] || !parts[i].trim() || CAP_LINE.test(parts[i])) continue;
+    out.push(out.length ? parts[i - 1] : "", parts[i]);
+  }
+  return out.join("").replace(/^[\s,;:]+|[\s,;:]+$/g, "").trim();
 }

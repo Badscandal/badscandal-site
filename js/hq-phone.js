@@ -33,15 +33,14 @@
 
   function gaugeHtml(g) {
     if (!g || !g.reported) return '<p class="gauge-miss">Ad spend this month: not reported</p>';
-    var max = g.amount || 1, parts = g.parts || [], sum = parts.reduce(function (a, p) { return a + p.amount; }, 0);
+    var max = g.spent || 1, parts = g.parts || [], sum = parts.reduce(function (a, p) { return a + p.amount; }, 0);
     var segs = parts.map(function (p) { return '<i class="g-' + esc(L.slug(p.name)) + '" style="width:' + Math.max(0, p.amount / max * 100).toFixed(2) + '%" title="' + esc(p.name + " " + L.money(p.amount, g.currency)) + '"></i>'; }).join("");
     var rest = Math.max(0, g.spent - sum);
     if (rest > 0.5) segs += '<i class="g-rest" style="width:' + (rest / max * 100).toFixed(2) + '%"></i>';
-    var marks = '<b class="gw" style="left:' + (g.warn / max * 100) + '%"></b><b class="gs" style="left:' + (g.stop / max * 100) + '%"></b>';
     var legend = parts.map(function (p) { return '<span><i class="g-' + esc(L.slug(p.name)) + '"></i>' + esc(p.name) + " " + esc(L.money(p.amount, g.currency)) + "</span>"; }).join("");
     var gap = g.gaps && g.gaps.length ? '<button class="gapbtn" type="button" aria-expanded="false">Days not read</button><p class="gapwhy" hidden>' + esc(g.gaps.join("; ")) + "</p>" : "";
-    return '<div class="gauge" aria-label="' + esc(g.label) + '"><p class="gauge-n"><b>' + esc(g.label) + '</b>' + (g.asOf ? '<span>as of ' + esc(g.asOf) + "</span>" : '<span>750 · 900</span>') + "</p>" +
-      '<div class="gbar" role="img">' + segs + marks + "</div>" +
+    return '<div class="gauge" aria-label="' + esc(g.label) + '"><p class="gauge-n"><b>' + esc(g.label) + '</b>' + (g.asOf ? '<span>as of ' + esc(g.asOf) + "</span>" : "") + "</p>" +
+      '<div class="gbar" role="img">' + segs + "</div>" +
       (legend ? '<p class="gleg">' + legend + "</p>" : "") + gap + "</div>";
   }
 

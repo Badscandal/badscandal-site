@@ -43,7 +43,7 @@ test("staff: eight bots posting at the same moment all land (write only if uncha
 
 test("staff: what a bot says through the connector finishes or blocks today's duty; the sheet's done wins", () => {
   const tasks = [{ id: "D-atlas-1", owner: "Atlas", task: "Log Spotify", deadline: "2026-11-12 09:15", status: "todo" }, { id: "D-kevin-1", owner: "Kevin", task: "Log TikTok", deadline: "2026-11-12 09:10", status: "todo" },
-    { id: "D-forge-1", owner: "Forge", task: "Log spend", deadline: "2026-11-12 09:30", status: "todo" }, { id: "D-forge-2", owner: "Forge", task: "Check cap", deadline: "2026-11-12 23:30", status: "todo" },
+    { id: "D-forge-1", owner: "Forge", task: "Log spend", deadline: "2026-11-12 09:30", status: "todo" }, { id: "D-forge-2", owner: "Forge", task: "Evening spend", deadline: "2026-11-12 23:30", status: "todo" },
     { id: "D-steve-1", owner: "Steve", task: "Log IG", deadline: "2026-11-12 09:10", status: "done" }];
   const ups = [{ at: "2026-11-12T12:01:00Z", sp: "2026-11-12 09:01", bot: "Atlas", status: "done", message: "rows written", duty: "" },
     { at: "2026-11-12T12:02:00Z", sp: "2026-11-12 09:02", bot: "Kevin", status: "blocked", message: "TikTok signed me out", duty: "D-kevin-1" },

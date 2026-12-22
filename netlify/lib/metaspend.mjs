@@ -36,7 +36,7 @@ export function landingPageViews(actions) {
   return a ? count(a.value) : 0;
 }
 
-/* level "ad" for cost per tap; level "account" for the monthly cap (the WHOLE ad account, so
+/* level "ad" for cost per tap; level "account" for the month's total (the WHOLE ad account, so
    boosts made in the Instagram app count too). */
 export function insightsRequest(account, since, until, level = "ad") {
   const q = new URLSearchParams({
@@ -137,35 +137,22 @@ export function spendReport(rows, songs, current) {
   };
 }
 
-/* ---------- the monthly ad cap (README rule 12 in badscandal-hq, Luke 11 Nov 2026) ----------
-   USD 1,000 per calendar month for all ads together; warn at 750, everything switched off at 900.
-   This only DISPLAYS where Meta's ad account stands: nothing here pauses or changes anything.
-   Google and TikTok bill in EUR and are logged by the bots in the Ads Tracker, not here. Currencies
-   are never converted: if the ad account isn't in the cap's currency, the page says so. */
-export const MONTHLY_CAP = { amount: 1000, warn: 750, stop: 900, currency: "USD" };
-
+/* ---------- the month's Meta spend ----------
+   The whole Meta ad account from the 1st to today, in the account's own currency (never converted). There is no ad
+   cap (22 Dec 2026, Luke: "just report the total amount i've spent"). Nothing here pauses or changes an ad. */
 /* rows: fetchInsights(..., "account") for the 1st of the month .. today. today: "YYYY-MM-DD". */
-export function capReport(rows, today, cap = MONTHLY_CAP) {
-  const currency = (rows.find((r) => r.currency) || {}).currency || cap.currency;
+export function monthReport(rows, today) {
+  const currency = (rows.find((r) => r.currency) || {}).currency || "USD";
   const byDay = {};
   for (const r of rows) byDay[r.day] = (byDay[r.day] || 0) + r.spend;
   const days = Object.keys(byDay).sort().map((d) => ({ d, spend: round(byDay[d]) }));
   const spent = round(days.reduce((n, r) => n + r.spend, 0));
   const [y, m, dd] = today.split("-").map(Number);
-  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   /* pace = the last 3 FULL calendar days (today is partial; a paused day counts as 0) */
   const back = (k) => new Date(Date.UTC(y, m - 1, dd - k)).toISOString().slice(0, 10);
   const recent = [1, 2, 3].map(back).filter((d) => d.slice(0, 7) === today.slice(0, 7));
   const perDay = recent.length ? recent.reduce((n, d) => n + (byDay[d] || 0), 0) / recent.length : 0;
-  const sameCurrency = currency === cap.currency;
-  const status = !sameCurrency ? "currency" : spent >= cap.amount ? "over" : spent >= cap.stop ? "stop" : spent >= cap.warn ? "warn" : "ok";
-  /* at the recent pace, on which day of the month would the stop line be reached? */
-  const stopDay = sameCurrency && perDay > 0 && spent < cap.stop ? Math.min(daysInMonth + 1, dd + Math.ceil((cap.stop - spent) / perDay)) : null;
-  return {
-    month: today.slice(0, 7), currency, cap: cap.amount, warn: cap.warn, stop: cap.stop, capCurrency: cap.currency,
-    spent, left: round(cap.amount - spent), pct: Math.round((spent / cap.amount) * 1000) / 10,
-    status, perDay: round(perDay), stopDay: stopDay && stopDay <= daysInMonth ? stopDay : null, days,
-  };
+  return { month: today.slice(0, 7), currency, spent, perDay: round(perDay), days };
 }
 
 function round(n) { return Math.round(n * 100) / 100; }

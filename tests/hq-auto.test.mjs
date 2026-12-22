@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import * as S from "../netlify/lib/staff.mjs";
 import * as C from "../netlify/lib/action-cards.mjs";
 import { pingBot, pingBody } from "../netlify/lib/desk-push.mjs";
-import { capFromRows, mondayDraft, mondayText, pageProblems, listenProblems, readOembed, whoseTrack, runSiteCheck, runCapCheck, runReleaseWatch, runMonday, judgeRelease } from "../netlify/lib/hq-jobs.mjs";
+import { mondayDraft, mondayText, pageProblems, listenProblems, readOembed, whoseTrack, runSiteCheck, runReleaseWatch, runMonday, judgeRelease } from "../netlify/lib/hq-jobs.mjs";
 import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
 import { callTool, TOOLS } from "../netlify/lib/staff-tools.mjs";
 
@@ -154,29 +154,6 @@ test("site check flags a pre-save and stays quiet when nothing changed", async (
   assert.equal(again.skipped, "already");
   assert.ok(pageProblems({ name: "home", status: 500, body: "" }).length);
   assert.deepEqual(listenProblems(200, "{}"), ["listen.json: no title", "listen.json: no cover", "listen.json: no Listen link"]);
-});
-
-test("the cap check alerts at 750 and cards Luke at 900, and never writes an ad", async () => {
-  const d = memoryDesk();
-  const month = "2026-11";
-  const warn = await runCapCheck(d, NOW, roster, { spend: [{ date: "2026-11-02", amount: 760, currency: "USD" }] });
-  assert.equal(warn.level, "warn");
-  const msgs = await S.listMessages(d, NOW, 1);
-  assert.ok(msgs.some((m) => m.to === "Nova" && /750/.test(m.text)));
-  assert.equal(JSON.stringify(msgs).includes("760"), false);
-  const same = await runCapCheck(d, NOW + 1000, roster, { spend: [{ date: "2026-11-02", amount: 760, currency: "USD" }] });
-  assert.equal(same.wrote, false);
-  const stop = await runCapCheck(d, NOW + 2000, roster, { spend: [{ date: "2026-11-02", amount: 910, currency: "USD" }] });
-  assert.equal(stop.level, "stop");
-  const cards = await C.answersFor(d, "Forge");
-  assert.equal(cards[0].kind, "ads");
-  assert.match(cards[0].text, /Switch all ads off/);
-  assert.equal(cards[0].may_act, false);
-  assert.equal(JSON.stringify(cards).includes("910"), false);
-  const foreign = capFromRows([{ date: "2026-11-02", amount: 10, currency: "EUR" }], month);
-  assert.equal(foreign.level, "unread");
-  const gap = capFromRows([{ date: "2026-11-02", amount: 800, currency: "USD" }, { date: "2026-11-03", amount: null, currency: "USD" }], month);
-  assert.equal(gap.level, "unread");
 });
 
 test("release day proposes our track and flags a different profile", async () => {

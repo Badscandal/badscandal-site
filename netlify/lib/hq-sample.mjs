@@ -49,13 +49,13 @@ export function sampleSheets(today, now = Date.now()) {
     ["D-kevin-1", "Kevin", "Log TikTok followers + best post", today + " 09:10", "blocked", "TikTok login expired", today],
     ["D-laura-1", "Laura", "Log YouTube subscribers", today + " 00:30", "todo", "", today],
     ["D-forge-1", "Forge", "Log yesterday's ad spend per platform", today + " 09:30", "done", "", today],
-    ["D-forge-2", "Forge", "Check the monthly ad cap", today + " 23:30", "todo", "", today],
+    ["D-forge-2", "Forge", "Log the evening ad spend", today + " 23:30", "todo", "", today],
     ["D-atlas-0", "Atlas", "Log Spotify numbers (yesterday's duty)", day(today, 1), "done", "", day(today, 1)]];
   /* the Royalties and Income tabs are gone (24 Nov 2026, Luke: "lets fully remove the money section") */
   /* the bots' live log (made up), newest a few minutes ago */
   const ago = (min) => spStamp(now - min * 60000);
   const Updates = [["time", "bot", "status", "message", "link"],
-    [ago(4), "Forge", "working", "Checking the monthly ad cap in the Ads Tracker", ""],
+    [ago(4), "Forge", "working", "Logging today's ad spend in the Ads Tracker", ""],
     [ago(11), "Forge", "done", "Yesterday's spend logged: Google EUR 9.00, TikTok EUR 12.50", ""],
     [ago(26), "Atlas", "done", "Touch Me row for Mon 9 Nov written: 3,540 streams", "https://artists.spotify.com/"],
     [ago(38), "Steve", "done", "Instagram row written: 13,509 followers (+21)", "https://www.instagram.com/badscandal/"],

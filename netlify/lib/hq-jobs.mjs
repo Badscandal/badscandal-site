@@ -87,22 +87,6 @@ export function listenProblems(status, body) {
   return out;
 }
 
-/* account totals only (a row that names a song is that song's, not the month).
-   A non-USD amount is not converted. A gap is not treated as zero. */
-export function capFromRows(rows, month) {
-  const list = (rows || []).filter((r) => r && String(r.date || "").startsWith(month) && !r.song);
-  if (!list.length) return { level: "unread", spent: null, why: "no account totals on the desk for this month" };
-  const foreign = list.filter((r) => r.amount != null && r.currency && r.currency !== "USD");
-  if (foreign.length) return { level: "unread", spent: null, why: "a recorded amount is not in USD, and HQ does not convert it" };
-  const gaps = list.filter((r) => r.amount == null);
-  const nums = list.filter((r) => r.amount != null);
-  if (!nums.length) return { level: "unread", spent: null, why: "spend was not read" };
-  const spent = Math.round(nums.reduce((n, r) => n + Number(r.amount), 0) * 100) / 100;
-  if (gaps.length) return { level: "unread", spent, why: "some days were not read, so the total is not used for the 750 or 900 line" };
-  const level = spent >= 900 ? "stop" : spent >= 750 ? "warn" : "ok";
-  return { level, spent, currency: "USD", why: "" };
-}
-
 export function mondayDraft(ranking) {
   const ranked = ((ranking && ranking.ranked) || []).filter((r) => r && Number(r.views) >= 1000 && r.rate != null && !r.under_1000);
   if (!ranked.length) return { ok: false, why: "no post with at least 1,000 views and a 1-day number" };
@@ -197,44 +181,6 @@ export async function runSiteCheck(store, now, roster, o) {
   const text = "Site check failed: " + problems.slice(0, 8).join("; ") + (problems.length > 8 ? ` (+${problems.length - 8} more)` : "");
   await say(store, now, roster, fetchImpl, { to: "Webmaster", needs: "action", key: "site:" + sig, text });
   return { wrote: true, ok: false, problems };
-}
-
-export async function runCapCheck(store, now, roster, o) {
-  const month = S.spDay(now).slice(0, 7);
-  const rows = o.spend || await S.listSpend(store, now);
-  const cap = capFromRows(rows, month);
-  /* 25 Nov 2026: Luke's call for this month (keep running past the stop line): no 750/900 message, no card */
-  const over = await S.getCapOverride(store, month).catch(() => null);
-  if (over) return { wrote: false, level: S.LUKES_CALL };
-  const state = await getState(store);
-  const prev = state.cap && state.cap.month === month ? state.cap : { level: "", cardId: "" };
-  if (cap.level === "unread") {
-    if (prev.unread === cap.why) return { wrote: false, level: "unread" };
-    await putState(store, (d) => { d.cap = { month, level: "unread", unread: cap.why, cardId: prev.cardId || "" }; return d; });
-    await say(store, now, roster, o.fetch, { to: "Forge", needs: "none", key: "cap-unread:" + month + ":" + cap.why, text: "Ad-cap check: " + cap.why + " HQ did not raise the 750 or 900 line." });
-    return { wrote: true, level: "unread" };
-  }
-  if (prev.level === cap.level) return { wrote: false, level: cap.level };
-  await putState(store, (d) => { d.cap = { month, level: cap.level, cardId: prev.cardId || "", unread: "" }; return d; });
-  if (cap.level === "ok") return { wrote: false, level: "ok" };
-  if (cap.level === "warn" || cap.level === "stop") {
-    const text = cap.level === "stop"
-      ? "Ad spend on the desk has reached the 900 line. A card is with Luke: switch all ads off? HQ will not change an ad."
-      : "Ad spend on the desk has reached the 750 line. HQ will not change an ad.";
-    await say(store, now, roster, o.fetch, { to: "Nova", needs: "none", key: "cap-" + cap.level + ":" + month, text });
-    await say(store, now, roster, o.fetch, { to: "Alfred", needs: "none", key: "cap-" + cap.level + "-alfred:" + month, text });
-  }
-  if (cap.level === "stop" && !prev.cardId) {
-    const card = await C.saveCard(store, now, roster, {
-      by: "HQ", owner: "Forge", kind: "ads", dedupe_key: "cap-stop-" + month, action: "switch all ads off",
-      text: "Switch all ads off?",
-      preview: "Switch all ads off? HQ will not change an ad. Yes means you switch them off yourself.",
-      deadline: S.spDay(now), expires_at: untilNoon(S.spDay(now)), money_at_risk: false,
-    });
-    await putState(store, (d) => { d.cap = { ...(d.cap || {}), month, level: "stop", cardId: card.id }; return d; });
-    return { wrote: true, level: "stop", cardId: card.id };
-  }
-  return { wrote: true, level: cap.level };
 }
 
 export async function judgeRelease(song, html, oembeds) {
@@ -362,7 +308,6 @@ export async function runAuto(o) {
     }
   };
   if (o.fetch) await step("site", () => runSiteCheck(store, now, roster, o));
-  await step("cap", () => runCapCheck(store, now, roster, o));
   if (o.fetch) await step("release", () => runReleaseWatch(store, now, roster, o));
   await step("monday", () => runMonday(store, now, roster, o));
   return out;

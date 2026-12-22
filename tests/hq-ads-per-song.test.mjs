@@ -53,12 +53,12 @@ test("the sheet answer carries each spend row with its song", () => {
    bottom of the page … meta events health can go"): the same two cards, on Pages now: per song first (where Bots & you
    was), the total with the cap last. It was "the total on top, per song in the middle, Meta events health last". */
 /* 19 Dec 2026: Pages goes first inside Ads. Spending includes the report date and coverage. */
-test("BADSCANDAL Ads shows page visits, then spend, budget, platforms, campaigns and songs", () => {
+test("BADSCANDAL Ads shows page visits, then spend, the month's total, platforms, campaigns and songs", () => {
   const page = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   const report = readFileSync(new URL("../js/hq-report.js", import.meta.url), "utf8");
   assert.doesNotMatch(page,/id="pages"|data-tab="ads"/);
   assert.match(page,/id="wsBody" hidden>[\s\S]+<h1>Ads<\/h1>[\s\S]+id="trafficPanel"[\s\S]+id="adsReport"/);
-  assert.match(report,/Total spend[\s\S]+budget\(a\.cap,a\.through,a\.trackerPartial\)[\s\S]+Platforms[\s\S]+section\("Campaigns"[\s\S]+section\("Spend by song"/);
+  assert.match(report,/Total spend[\s\S]+monthSpend\(a\.cap,a\.through,a\.trackerPartial\)[\s\S]+Platforms[\s\S]+section\("Campaigns"[\s\S]+section\("Spend by song"/);
   const at = id=>page.indexOf('id="'+id+'"');
   assert.equal(at("healthCard"), -1);
   for (const id of ["adsPins", "adsGauge", "capCard", "spendCard"]) assert.equal(at(id), -1, id);

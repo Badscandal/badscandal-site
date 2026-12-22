@@ -15,7 +15,7 @@ import { adTaps, LINKS, summarize, utcDaysFor } from "../lib/admin.mjs";
 import { scrub } from "../lib/capi.mjs";
 import { ADS_HEAD, adsRows, csv, DAILY_HEAD, dailyRows, daysBetween, feedRange, keyOk, tapsByDayAd } from "../lib/feed.mjs";
 import { readMeta } from "../lib/metaread.mjs";
-import { CACHE_MS, DEFAULT_ACCOUNT, MONTHLY_CAP } from "../lib/metaspend.mjs";
+import { CACHE_MS, DEFAULT_ACCOUNT } from "../lib/metaspend.mjs";
 import { parseKey, PREFIX } from "../lib/stats.mjs";
 
 const HEAD = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
@@ -53,7 +53,7 @@ export default async (req, context) => {
       return text(502, "Meta error: " + scrub(r.error));
     }
     let body;
-    if (level === "account") body = csv(DAILY_HEAD, dailyRows(r.rows, since, until, MONTHLY_CAP.currency));
+    if (level === "account") body = csv(DAILY_HEAD, dailyRows(r.rows, since, until, "USD"));
     else {
       const days = daysBetween(since, until);
       const events = await listEvents(prod ? getStore("stats") : getDeployStore("stats"), days);

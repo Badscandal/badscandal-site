@@ -86,12 +86,12 @@ test("missing reads are listed and make the figure estimated: a 'not read' sheet
 });
 
 /* ---------- 4. record_spend ---------- */
-test("record_spend: Forge's day per platform, once; the answer is the month so far against the cap", async () => {
+test("record_spend: Forge's day per platform, once; the answer is the month's total so far", async () => {
   const d = memoryDesk();
   const hq = async () => hqModel(sheets(), TODAY, FX, undefined, "", { spend: await S.listSpend(d, NOW) });
   const r = await call(d, "record_spend", { bot: "Forge", platform: "Google", account: "Google Ads", date: "2026-11-14", amount: "20", currency: "EUR" }, { hq });
   assert.equal(r.saved, true);
-  assert.deepEqual(r.month_to_date, { spent: "USD 487.00", cap: "USD 1000", left: "USD 513.00", status: "ok", rate: "1.1 USD per EUR (Rates!B1)", not_read: [], estimated: false });
+  assert.deepEqual(r.month_to_date, { spent: "USD 487.00", rate: "1.1 USD per EUR (Rates!B1)", not_read: [], estimated: false });
   const again = await call(d, "record_spend", { bot: "Forge", platform: "Google", account: "Google Ads", date: "2026-11-14", amount: "20", currency: "EUR" }, { hq });
   assert.equal(again.duplicate, true);
   const fixed = await call(d, "record_spend", { bot: "Forge", platform: "google", account: "Google Ads", date: "2026-11-14", amount: "22.5", currency: "EUR" }, { hq });

@@ -13,7 +13,6 @@ import { needsDesk } from "../netlify/lib/needs.mjs";
 import { callTool, TOOLS } from "../netlify/lib/staff-tools.mjs";
 import { dutiesReport, hqModel } from "../netlify/lib/hq.mjs";
 import { sampleSheets } from "../netlify/lib/hq-sample.mjs";
-import { runCapCheck } from "../netlify/lib/hq-jobs.mjs";
 import { makeSession, sessionCookie } from "../netlify/lib/session.mjs";
 
 const FAKE = new URL("./fixtures/fake-blobs.mjs", import.meta.url).href;
@@ -76,14 +75,14 @@ test("an off-HQ bot is never on Team, quiet, late, counted or in Search; its my_
 test("duty and card text lose their money clauses; Alfred's card has no income line", () => {
   const alfred = R.find((b) => b.name === "Alfred");
   assert.doesNotMatch(JSON.stringify(alfred), /income/i);
-  assert.match(alfred.schedule[0].what, /USD 1,000 cap and yesterday per platform, what needs Luke today, who didn't log yesterday, the next release/);
+  assert.match(alfred.schedule[0].what, /total ad spend this month and yesterday per platform, what needs Luke today, who didn't log yesterday, the next release/);
   const du = dutiesReport([
     { id: "D-alfred-1", owner: "Alfred", task: "Send Luke the 10:00 message: ad spend vs the cap, income received this month per currency, Needs you, next release.", deadline: TODAY + " 10:00", status: "todo" },
     { id: "D-laura-2", owner: "Laura", task: "Check Content ID claims on every video and log them", deadline: TODAY + " 09:10", status: "todo" },
     { id: "D-laura-1", owner: "Laura", task: "Log YouTube subscribers. Check Content ID claims.", deadline: TODAY + " 09:10", status: "todo" },
   ], TODAY);
   const tasks = du.byOwner.flatMap((o) => o.items.map((x) => x.task));
-  assert.ok(tasks.includes("Send Luke the 10:00 message: ad spend vs the cap, Needs you, next release."));
+  assert.ok(tasks.includes("Send Luke the 10:00 message: ad spend, Needs you, next release."));
   assert.ok(tasks.includes("Log YouTube subscribers."));
   assert.equal(tasks.some((t) => /claim|income/i.test(t)), false);
   assert.equal(du.total, 2, "a duty only about claims is not shown");
@@ -95,7 +94,7 @@ test("duty and card text lose their money clauses; Alfred's card has no income l
 test("a seeded card that still talks about income shows without it on Team", () => {
   const roster = R.map((b) => (b.name === "Alfred" ? { ...b, schedule: [{ time: "10:00", what: "The daily message: ad spend vs cap, income received this month per currency, what needs Luke" }] } : b));
   const w = S.workers(roster, { hq: null, updates: [], messages: [], cards: {}, seen: {}, today: TODAY, nowHM: "15:00", now: NOW }).find((x) => x.name === "Alfred");
-  assert.equal(w.schedule[0].what, "The daily message: ad spend vs cap, what needs Luke");
+  assert.equal(w.schedule[0].what, "The daily message: ad spend, what needs Luke");
 });
 
 /* ---------- 3. Needs you never shows a money task ---------- */
@@ -116,85 +115,46 @@ test("a money task from Nova or Ledger is not counted or alerted; an ad-spend ca
   assert.equal(S.offNeeds("Forge", "Meta ad spend USD 912", O.offHqNames(R)), false);
 });
 
-/* ---------- 4. Luke's call on the month's cap ---------- */
-const CAP = { month: "2026-11", amount: 1000, warn: 750, stop: 900, currency: "USD", spent: 932.5, left: 67.5, pct: 93.3, status: "stop", perDay: 30 };
-test("without an override 900 is the stop line as before; with one it is Luke's call, amber, never red", () => {
-  assert.equal(O.applyCapOverride(CAP, null), CAP);
-  assert.equal(O.applyCapOverride(CAP, { by: "Luke", at: "x", note: "", month: "2026-10" }), CAP, "last month's call is gone");
-  const c = O.applyCapOverride(CAP, { by: "Luke", at: "2026-11-25T15:00:00Z", note: "Me Dá Seu Body campaign", month: "2026-11" });
-  assert.equal(c.status, "lukes_call");
-  assert.equal(c.overrideLine, "Past the stop line on Luke's call (Me Dá Seu Body campaign)");
-  assert.equal(c.spent, 932.5); assert.equal(c.left, 67.5); assert.equal(c.perDay, 30);
-  const below = O.applyCapOverride({ ...CAP, spent: 600, left: 400, status: "ok" }, { by: "Luke", at: "x", note: "", month: "2026-11" });
-  assert.equal(below.status, "ok", "below 750 nothing changes but the note");
-  assert.equal(below.overrideLine, "Luke's call: keep running past the stop line");
-  /* the page */
-  const sheet = { money: { cap: c }, releases: [], songs: [] };
+/* ---------- 4. No ad cap (22 Dec 2026, Luke: "recode the hq to not have any ad cap just report the total amount
+   i've spent"). It was Luke's call on the month's cap. ---------- */
+test("a large month raises nothing: no alert, no card, no limit in the briefing or the site's check", async () => {
+  const cap = { month: "2026-11", currency: "USD", spent: 6200, perDay: 200, estimated: false, notRead: [] };
+  const sheet = { money: { cap }, releases: [], songs: [] };
   const att = L.attention({ sheet, ov: null, board: null });
-  const capItem = att.find((a) => a.key === "cap");
-  assert.equal(capItem.tone, "amber");
-  assert.match(capItem.text, /^Past the stop line on Luke's call/);
-  assert.equal(att.some((a) => /every ad (should|must) be off/.test(a.text)), false);
-  assert.ok(L.briefing({ sheet, ov: null, attention: att }).some((x) => /^Past the stop line on Luke's call/.test(x)));
-  assert.match(L.capCallMessage(c), /USD 933 of 1,000, USD 68 left\. At USD 30 a day/);
-  const hqjs = fs.readFileSync(new URL("../js/hq.js", import.meta.url), "utf8");
-  assert.match(hqjs, /Keep ads running past the stop line this month/);
-  /* the site's check */
+  assert.deepEqual(att, []);
+  assert.ok(L.briefing({ sheet, ov: null, attention: att }).includes("Ad spend this month: USD 6,200."));
   const d = memoryDesk();
-  return S.loadDesk(d, NOW).then((desk) => {
-    const rep = S.checkReport({ desk, hq: { money: { cap: c }, team: null }, hqState: { readAt: new Date(NOW).toISOString() }, now: NOW });
-    assert.match(JSON.stringify(rep), /Past the stop line on Luke's call \(Me Dá Seu Body campaign\): report only/);
-    assert.doesNotMatch(JSON.stringify(rep), /every ad must be off/);
-  });
+  const rep = JSON.stringify(S.checkReport({ desk: await S.loadDesk(d, NOW), hq: { money: { cap }, team: null }, hqState: { readAt: new Date(NOW).toISOString() }, now: NOW }));
+  assert.match(rep, /Ad spend this month: USD 6200\.00/);
+  assert.doesNotMatch(rep, /of 1000|750|900|every ad must be off/);
+  const jobs = await import("../netlify/lib/hq-jobs.mjs");
+  assert.equal(jobs.runCapCheck, undefined, "the job that carded Luke at 900 is gone");
+  assert.equal(S.setCapOverride, undefined);
 });
 
-test("only Luke sets it, for this month; the cap job sends no 750/900 message or card while it is set", async () => {
+test("the bots are told there is no cap, over any older rule", async () => {
   const d = memoryDesk();
-  await assert.rejects(S.setCapOverride(d, NOW, R, { by: "Nova", note: "x" }), /Only Luke/);
-  await assert.rejects(S.setCapOverride(d, NOW, R, { by: "Claude", note: "x" }), /Only Luke/);
-  const r = await S.setCapOverride(d, NOW, R, { by: "Luke", note: "Me Dá Seu Body campaign" });
-  assert.equal(r.month, "2026-11");
-  assert.deepEqual(await S.getCapOverride(d, "2026-11"), { by: "Luke", at: new Date(NOW).toISOString(), note: "Me Dá Seu Body campaign", month: "2026-11" });
-  assert.equal(await S.getCapOverride(d, "2026-12"), null, "next month is clean");
-  /* 912 recorded: the job would raise the 900 line; with Luke's call it says nothing */
-  const rows = [{ date: "2026-11-24", platform: "Meta", amount: 912, currency: "USD" }];
-  const out = await runCapCheck(d, NOW, R, { spend: rows, fetch: async () => new Response("{}") });
-  assert.equal(out.level, "lukes_call", JSON.stringify(out));
-  const msgs = await S.listMessages(d, NOW, 1);
-  assert.equal(msgs.some((m) => /900 line|750 line/.test(m.text)), false);
-  /* taken back: the usual rule again */
-  await S.setCapOverride(d, NOW, R, { by: "Luke", off: true });
-  assert.equal(await S.getCapOverride(d, "2026-11"), null);
-  assert.equal((await runCapCheck(d, NOW, R, { spend: rows, fetch: async () => new Response("{}") })).level, "stop", "without it, 900 is the stop line exactly as before");
-});
-
-test("the bots' cap checks say Luke's call: keep running, report only", async () => {
-  const d = memoryDesk();
-  const c = O.applyCapOverride(CAP, { by: "Luke", at: "x", note: "made-up note", month: "2026-11" });
-  const hq = async () => ({ money: { cap: c, rows: [] }, team: { duties: { byOwner: [], total: 0 }, tasks: [] }, releases: [], songs: [] });
-  const forge = await call(d, "my_day", { bot: "Forge" }, hq);
-  assert.match(forge.cap_call, /^Luke's call: keep running, report only\. Past the stop line on Luke's call \(made-up note\)/);
-  const steve = await call(d, "my_day", { bot: "Steve" }, hq);
-  assert.equal(steve.cap_call, undefined, "only the bots that check the cap");
-  const short = await call(d, "luke_short_briefing", { bot: "Alfred" }, hq);
-  assert.match(JSON.stringify(short), /Luke's call: keep running, report only/);
+  const cap = { month: "2026-11", currency: "USD", spent: 6200, estimated: false, notRead: [] };
+  const hq = async () => ({ money: { cap, rows: [] }, team: { duties: { byOwner: [], total: 0 }, tasks: [] }, releases: [], songs: [] });
+  for (const bot of ["Forge", "Nova", "Alfred"]) assert.match((await call(d, "my_day", { bot }, hq)).ad_cap, /no ad cap.*Never pause or switch off an ad because of the month's total/, bot);
+  assert.equal((await call(d, "my_day", { bot: "Steve" }, hq)).ad_cap, undefined);
+  assert.match(JSON.stringify(await call(d, "read_guide", { bot: "Forge" }, hq)), /CURRENT AD SPEND RULE/);
   const brief = await call(d, "luke_briefing", { bot: "Alfred" }, hq);
-  assert.deepEqual(Object.keys(brief.ad_spend).sort(), ["cap", "estimated", "left", "month", "spent", "status"], "luke_briefing keeps its shape");
+  assert.deepEqual(brief.ad_spend, { month: "2026-11", spent: "USD 6200.00", cap: "none", left: "no cap", status: "report only", estimated: false }, "luke_briefing keeps its shape");
+  assert.match((await call(d, "luke_short_briefing", { bot: "Alfred" }, hq)).ad_spend, /^2026-11: USD 6200\.00 spent$/);
 });
 
-test("the route: Luke's cookie from our own page only; Claude's key and the bots get 403", async () => {
-  const { default: staff } = await import("../netlify/functions/staff.mjs");
-  const ctx = { ip: "203.0.113.5", deploy: { context: "production" } };
-  const cookie = sessionCookie(await makeSession("correct horse")).split(";")[0];
-  const ORIGIN = "https://badscandal.com";
-  const post = (headers, body = { note: "made-up note" }) => staff(new Request(ORIGIN + "/api/staff/capover", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }), ctx);
-  assert.equal((await post({ authorization: "Bearer " + ENV.STAFF_CLAUDE_KEY })).status, 403);
-  assert.equal((await post({ authorization: "Bearer " + ENV.STAFF_BOT_KEY })).status, 403);
-  assert.equal((await post({ cookie })).status, 403, "no Origin: refused");
-  assert.equal((await post({ cookie, origin: "https://evil.example" })).status, 403);
-  const ok = await post({ cookie, origin: ORIGIN });
-  assert.equal(ok.status, 200);
-  assert.equal((await ok.json()).override.note, "made-up note");
+test("old cap wording leaves duties and cards; everything else in the line stays", () => {
+  const t = O.dropCapText;
+  assert.equal(t("Check the monthly ad cap"), "");
+  assert.equal(t("Alert at USD 750, at USD 900 and above USD 1,000 of ad spend"), "");
+  assert.equal(t("Month to date + planned budgets must stay under the cap"), "");
+  assert.equal(t("Check month-to-date spend against the USD 1,000 cap (flag at 750, off at 900) and report on the desk"), "Check month-to-date spend and report on the desk");
+  assert.equal(t("09:00 standup; 09:45 cap check (ping Alfred at USD 750/900); 12:00 chase"), "09:00 standup; 12:00 chase");
+  assert.equal(t("Posts with at least 1,000 views"), "Posts with at least 1,000 views");
+  const roster = R.map((b) => (b.name === "Forge" ? { ...b, schedule: [{ time: "09:30", what: "Log spend" }, { time: "at USD 900", what: "Switch every ad off (never delete) and confirm" }] } : b));
+  const w = S.workers(roster, { hq: null, updates: [], messages: [], cards: {}, seen: {}, today: TODAY, nowHM: "15:00", now: NOW }).find((x) => x.name === "Forge");
+  assert.deepEqual(w.schedule.map((x) => x.what), ["Log spend"]);
 });
 
 /* ---------- 5. Small leftovers ---------- */

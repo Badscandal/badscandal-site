@@ -55,7 +55,7 @@ globalThis.fetch = async (u) => {
 const A = await import("../netlify/lib/admin.mjs");
 const { memoryDesk } = await import("../netlify/lib/staff-sample.mjs");
 const { readMeta } = await import("../netlify/lib/metaread.mjs");
-const { capReport, spendReport } = await import("../netlify/lib/metaspend.mjs");
+const { monthReport, spendReport } = await import("../netlify/lib/metaspend.mjs");
 const MD = await import("../netlify/lib/meta-days.mjs");
 const VD = await import("../netlify/lib/visit-days.mjs");
 const D = await import("../netlify/lib/day-index.mjs");
@@ -94,7 +94,7 @@ test("a range put together from kept days = the old one read of that range: the 
     /* the whole account (the cap): the same again */
     const oldCap = await readMeta({ cache: memoryDesk(), token: "t", account: ACCOUNT, since, until, level: "account", key: "cap/x.json", fetchImpl: fakeMeta, now: T });
     const keptCap = await MD.readDays({ cache, token: "t", account: ACCOUNT, level: "account", days: span(since, until), now: T, fetchImpl: fakeMeta });
-    assert.deepEqual(capReport(keptCap.rows, until), capReport(oldCap.rows, until), name + ": the cap's sums");
+    assert.deepEqual(monthReport(keptCap.rows, until), monthReport(oldCap.rows, until), name + ": the cap's sums");
   }
   /* day sums: a range's total is its days' totals added up, in the account's own currency, to the cent */
   const all = await MD.readDays({ cache, token: "t", account: ACCOUNT, level: "ad", days: span("2026-11-01", "2026-11-15"), now: T, fetchImpl: fakeMeta });

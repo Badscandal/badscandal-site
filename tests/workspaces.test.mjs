@@ -159,13 +159,13 @@ test("farm posts and label spend stay out of the official numbers", async () => 
   assert.equal(farm.rollups.viewsPerSong[0].song, "Northwind");
   assert.equal(farm.accounts[0].status, "active");
   const spend = await call(d, "record_spend", { bot: "Forge", workspace: "label", platform: "Meta", genre: "UK garage", date: "2026-11-17", amount: 10, currency: "USD" });
-  assert.match(spend.note, /Not counted in the USD 1,000 cap/);
+  assert.match(spend.note, /Not counted in the month's ad total/);
   const stats = (await W.view(d, NOW, "label")).genres[0].stats;
   assert.deepEqual(stats.spend, [{ currency: "USD", amount: 10 }]);
   assert.equal("roi" in stats || "payout" in stats, false);
   assert.deepEqual(await S.listGrowth(d, NOW), growthBefore);
   assert.deepEqual(await S.listSpend(d, NOW), spendBefore);
-  await rejects(call(d, "record_spend", { bot: "Forge", platform: "Meta", genre: "UK garage", date: "2026-11-17", amount: 1, currency: "USD" }), /not in the USD 1,000 cap/);
+  await rejects(call(d, "record_spend", { bot: "Forge", platform: "Meta", genre: "UK garage", date: "2026-11-17", amount: 1, currency: "USD" }), /not in the month's ad total/);
 });
 
 test("a Farm or Label card uses the Needs you header and stays off the BADSCANDAL list", async () => {

@@ -56,26 +56,23 @@ test("old #ads links, bookmarks and a kept last tab open Pages", () => {
 test("Search has no Ads tab; its words find Pages", () => {
   const tabs = L.cmdIndex({}).filter((x) => x.kind === "tab");
   assert.deepEqual(tabs.map((x) => x.href), ["#today", "#songs", "#pages", "#profiles", "#team"]); /* 29 Nov 2026: no Upcoming tab (part of Songs) */
-  for (const q of ["pages", "ad spend", "cap", "visits"]) assert.equal(L.cmdResults(L.cmdIndex({}), q)[0].href, "#pages", q);
+  for (const q of ["pages", "ad spend", "visits"]) assert.equal(L.cmdResults(L.cmdIndex({}), q)[0].href, "#pages", q);
 });
 
-test("the page's alerts about ads open Pages: the cap at the month's spend, an ad at the songs' list", () => {
-  const cap = { status: "stop", spent: 910, amount: 1000, warn: 750, stop: 900, currency: "USD" };
+test("the page's alerts about ads open Pages: a mismatch at the month's spend, an ad at the songs' list", () => {
+  const cap = { spent: 9100, currency: "USD" }; /* 22 Dec 2026: no ad cap, so no amount spent raises an alert */
   const sheet = { money: { cap, metaSource: { from: "meta", mismatch: ["2026-11-20"] } }, releases: [], sheetErrors: { Spend: { first: "#REF!" } }, team: {} };
   const ov = { recent: { ads7: [{ ad: "Clip 3", spend: 17.5, taps: 0, currency: "USD" }], days: [{ spend: 12, taps: 0 }] }, yesterday: { currency: "USD" } };
   const a = L.attention({ sheet, ov });
   const href = (k) => (a.find((x) => x.key === k) || {}).href;
   assert.equal(a.some((x) => /^#ads/.test(x.href || "")), false, "nothing opens the tab that is gone");
-  assert.equal(href("cap"), "#pages/spend");
+  assert.equal(href("cap"), undefined);
   assert.equal(href("mismatch"), "#pages/spend");
   assert.equal(href("sheet:Spend"), "#pages/spend");
   assert.equal(href("ad:Clip 3"), "#pages/adsongs");
   assert.equal(href("ytaps"), "#pages/adsongs");
-  for (const status of ["lukes_call", "over", "warn"]) {
-    assert.equal(L.attention({ sheet: { ...sheet, money: { cap: { ...cap, status } } } }).find((x) => x.key === "cap").href, "#pages/spend", status);
-  }
   /* on Home it says where it lives: Pages */
-  const note = L.clientNotes(a.filter((x) => x.key === "cap"), [], {})[0];
+  const note = L.clientNotes(a.filter((x) => x.key === "mismatch"), [], {})[0];
   assert.equal(note.where, "Pages");
   assert.equal(note.href, "#pages/spend");
   /* Monday's ad check in the next 7 days */
@@ -93,8 +90,8 @@ test("Ads uses one period for page traffic and spending, both read only", () => 
   assert.doesNotMatch(PAGE,/id="(?:tHumans|tBots|adsTotal|adsSongList|capCall|pickDot)"/);
   for(const id of ["adsRangeSelect","adDates","adsStatus","adsReport","peopleOnly","allTraffic","kTaps","logBody","pagePick"]) assert.equal(PAGE.split('id="'+id+'"').length-1,1);
   const report=read("js/hq-report.js"), ws=read("js/hq-workspaces.js");
-  assert.match(report,/Total spend[\s\S]+budget\(a\.cap,a\.through,a\.trackerPartial\)[\s\S]+Platforms[\s\S]+Campaigns[\s\S]+Spend by song/);
-  assert.match(report,/progress class=[\s\S]+Monthly budget used/);
+  assert.match(report,/Total spend[\s\S]+monthSpend\(a\.cap,a\.through,a\.trackerPartial\)[\s\S]+Platforms[\s\S]+Campaigns[\s\S]+Spend by song/);
+  assert.doesNotMatch(report,/budget used|over budget|Stop at|Warning at/);
   assert.match(report,/data-ad-row="campaign-/);
   assert.match(report,/data-ad-row="song-/);
   assert.match(ws,/ask\("\/api\/admin\/overview\?"\+query\),ask\("\/api\/hq\/data\?view=ads"\)/);
@@ -103,20 +100,13 @@ test("Ads uses one period for page traffic and spending, both read only", () => 
   assert.doesNotMatch(read("js/hq-traffic.js"),/postJSON|capCall|capSave|tHumans/);
 });
 
-test("the ad cards are drawn as before: per song with its taps, cost and ads; Luke's call is display only", () => {
+test("the ad cards are drawn as before: per song with its taps, cost and ads; there is no cap on the page", () => {
   const draw = fnSource(HQJS, "drawAdsTop");
   assert.match(draw, /L\.adsBySong\(\{ ov: ov, rows: rows \}\)/);
-  assert.match(draw, /paintBar\(c, "capFill2", "capWarn2", "capStop2"\)/);
-  assert.match(draw, /drawCapCall\(\);/);
+  assert.doesNotMatch(HQJS, /capover|paintBar|capMessage/);
   assert.match(draw, /kv\("Real Spotify taps", fmt\(s\.taps\)\) \+ kv\("Cost per tap", s\.cpt\)/);
   assert.match(HQJS, /function drawOverview\(\) \{[^\n]*drawAdsTop\(\);/);
   assert.ok(fnSource(HQJS, "drawSheet").includes("drawAdsTop"), "drawn again when the sheet answers");
-  /* Luke's call: his own note to the desk, nothing else. It never names an ad, a campaign or Meta. */
-  const call = HQJS.slice(HQJS.indexOf("function drawCapCall("), HQJS.indexOf("/* ---------- the Instagram reader"));
-  assert.equal((call.match(/postJSON\(/g) || []).length, 1);
-  assert.match(call, /postJSON\("\/api\/staff\/capover", act === "off" \? \{ off: true \} : \{ note: capNote \}\)/);
-  assert.doesNotMatch(call, /graph\.facebook|\/api\/admin|pause|campaign_id/i);
-  assert.match(call, /if \(sample \|\| capBusy\) return;/, "switched off in the sample");
 });
 
 test("Meta events health is gone from the page; the server still keeps the record", () => {

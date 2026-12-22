@@ -222,34 +222,18 @@
       campaigns:direct?s.campaigns||[]:[],ads:direct?s.ads||[]:[],songs:Array.from(songs.values()).sort(order),
       metaCur:direct?s.currency:"",fetched:direct?s.fetched:""};
   }
-  function budget(c,today,partial) {
-    if(!c || !(c.amount>0) || !c.month || !/^[A-Z]{3}$/.test(c.currency))return "";
+  /* 22 Dec 2026 (Luke: "not have any ad cap just report the total amount i've spent"): the month's total, no limit */
+  function monthSpend(c,today,partial) {
+    if(!c || !c.month || !/^[A-Z]{3}$/.test(c.currency))return "";
     var valid=Number.isFinite(c.spent) && !c.missingRate && c.lastDay && c.lastDay.slice(0,7)===c.month;
     var name=new Date(c.month+"-15T12:00Z").toLocaleDateString("en-GB",{month:"long",year:"numeric",timeZone:"UTC"});
-    var pct=valid ? Math.min(100,Math.max(0,c.spent/c.amount*100)):null;
-    var gaps=c.gaps || partial || (today && c.lastDay && c.lastDay<shift(today,-1));
-    var override=c.status==="lukes_call", notes=[];
+    var gaps=c.gaps || partial || (today && c.lastDay && c.lastDay<shift(today,-1)), notes=[];
     if(valid){
-      notes.push((gaps?"Partial reports · ":c.estimated?"Estimated · ":"")+"Through "+dateWord(c.lastDay)+" · "+
-        (Math.round(c.spent/c.amount*1000)/10)+"% used");
-      if(!gaps){
-        if(c.spent>c.amount)notes.push(money(c.spent-c.amount,c.currency)+" over budget");
-        else notes.push(money(c.amount-c.spent,c.currency)+" left");
-        if(c.perDay>0){
-          var pace=money(c.perDay,c.currency)+" a day over the last three days";
-          if(c.stopDay && !override)pace+=" · Stop level around "+dateWord(c.month+"-"+String(c.stopDay).padStart(2,"0"));
-          notes.push(pace);
-        }
-      }
+      notes.push((gaps?"Partial reports · ":c.estimated?"Estimated · ":"")+"Through "+dateWord(c.lastDay));
+      if(!gaps && c.perDay>0)notes.push(money(c.perDay,c.currency)+" a day over the last three days");
     }else notes.push("Awaiting current spending reports");
-    if(override)notes.push("Reporting only this month");
-    else {
-      if(c.warn>0 && c.warn<c.amount)notes.push("Warning at "+money(c.warn,c.currency));
-      if(c.stop>0 && c.stop<c.amount)notes.push("Stop at "+money(c.stop,c.currency));
-    }
-    return '<section class="spend-budget"><h2>'+esc(name)+' budget</h2>'+
-      '<div class="spend-budget-n">'+(valid?esc(money(c.spent,c.currency))+" <small>of "+esc(money(c.amount,c.currency))+"</small>":esc(money(c.amount,c.currency)))+'</div>'+
-      (valid?'<progress class="'+(/^(warn|stop|over)$/.test(c.status)?"caution":"")+'" aria-label="Monthly budget used" max="100" value="'+pct+'"></progress>':'')+
+    return '<section class="spend-budget"><h2>Spent in '+esc(name)+'</h2>'+
+      '<div class="spend-budget-n">'+(valid?esc(money(c.spent,c.currency)):"—")+'</div>'+
       '<p>'+esc(notes.join(" · "))+'</p></section>';
   }
   function adsHtml(a,range) {
@@ -285,7 +269,7 @@
     });
     return '<div class="spend-frame">'+
       '<div class="spend-lead"><section><div class="spend-label">Total spend</div><div class="spend-amount">'+amounts(a.total)+'</div><p>'+
-      esc(span(a.from,a.to))+' · São Paulo'+(a.partial?' · Partial reports':'')+'</p></section>'+budget(a.cap,a.through,a.trackerPartial)+'</div>'+
+      esc(span(a.from,a.to))+' · São Paulo'+(a.partial?' · Partial reports':'')+'</p></section>'+monthSpend(a.cap,a.through,a.trackerPartial)+'</div>'+
       (a.partial ? '<p class="spend-note" role="status">'+(!a.direct?'Meta direct reporting unavailable. ':'')+
         (!a.tracker?'Tracker unavailable. ':a.trackerPartial?'Some tracker rows could not be read. ':a.cap && a.cap.gaps?'Some tracker days are missing. ':'')+
         (plats.length?'Only reported amounts are included.':'No spend reported for this period.')+

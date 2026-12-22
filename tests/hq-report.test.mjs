@@ -185,16 +185,12 @@ test("The Ads song breakdown shows people-only taps and Meta cost per tap with n
   assert.equal(view.match(/Meta cost per tap/g).length,1);
   assert.doesNotMatch(view,/NaN|Infinity|USD 0\.50/);
 });
-test("The monthly budget includes the old thresholds and pace, with no forecast for incomplete reports",()=>{
-  const cap={month:"2026-12",amount:200,currency:"USD",spent:90,lastDay:"2026-12-19",status:"ok",perDay:8,warn:155,stop:180,stopDay:31};
+/* 22 Dec 2026 (Luke: "not have any ad cap just report the total amount i've spent") */
+test("The month shows only its total and pace: no limit, even past the old one; no pace for incomplete reports",()=>{
+  const cap={month:"2026-12",currency:"USD",spent:4321.5,lastDay:"2026-12-19",perDay:200,amount:1000,warn:750,stop:900,left:-3321.5,status:"over"};
   const html=c=>R.adsHtml(R.ads({spend:{connected:true,total:0}},{connected:true,money:{cap:c,rows:[]}}),"today");
   const x=html(cap);
-  assert.match(x,/45%/);assert.match(x,/USD 110\.00 left/);
-  assert.match(x,/USD 155\.00/);assert.match(x,/USD 180\.00/);
-  assert.match(x,/USD 8\.00 a day/);assert.match(x,/31 Dec/);
-  for(const c of [{gaps:2},{missingRate:true},{lastDay:"2026-11-30"}]){
-    assert.doesNotMatch(html({...cap,...c}),/USD 110\.00 left|USD 8\.00 a day|31 Dec/);
-  }
-  assert.match(html({...cap,status:"lukes_call"}),/Reporting only/);
-  assert.doesNotMatch(html({...cap,status:"lukes_call"}),/Stop at/);
+  assert.match(x,/Spent in December 2026/);assert.match(x,/USD 4,?321\.50/);assert.match(x,/USD 200\.00 a day/);
+  assert.doesNotMatch(x,/budget<|1,?000|750|900| left|over budget|<progress|Stop|Warning/);
+  for(const c of [{gaps:2},{missingRate:true},{lastDay:"2026-11-30"}])assert.doesNotMatch(html({...cap,...c}),/a day over/);
 });

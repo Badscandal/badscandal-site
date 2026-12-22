@@ -37,18 +37,18 @@ test("briefing: Luke's example sentences, 3 to 5 of them", () => {
   const b = L.briefing({ sheet, ov, attention: att });
   assert.ok(b.length >= 3 && b.length <= 5, b.length);
   assert.equal(b[0], "Yesterday: USD 25.97 for 25 real Spotify taps (USD 1.04 each).");
-  assert.match(b[1], /^USD \d[\d,]* left this month\.$/);
+  assert.match(b[1], /^Ad spend this month: USD \d[\d,]*\.$/);
   assert.equal(b[2], "Me Dá Seu Body is out in 13 days; 1 step is late (Spotify pitch, Atlas).");
   assert.match(b[b.length - 1], /things? to check below\.$|^Nothing to check today\.$/);
 });
 
-test("briefing: no spend yesterday, a cap warning, everything on time", () => {
+test("briefing: no spend yesterday, the month's total, everything on time", () => {
   const sheet = sheetOf();
-  sheet.money.cap = { ...sheet.money.cap, status: "warn", spent: 802.4, left: 197.6 };
+  sheet.money.cap = { ...sheet.money.cap, spent: 1802.4 };
   sheet.releases = sheet.releases.map((r) => ({ ...r, late: 0, steps: r.steps.map((s) => ({ ...s, late: false })) }));
   const b = L.briefing({ sheet, ov: ovOf({ yesterday: { d: "2026-11-10", people: 12, taps: 3, spend: 0, cpt: null, currency: "USD" } }), attention: [] });
   assert.equal(b[0], "Yesterday: 3 real Spotify taps from 12 people, with no ad spend.");
-  assert.equal(b[1], "Ad spend is past 750: USD 802 of 1,000 this month.");
+  assert.equal(b[1], "Ad spend this month: USD 1,802.");
   assert.equal(b[2], "Me Dá Seu Body is out in 13 days; everything is on time.");
   assert.equal(b[b.length - 1], "Nothing to check today.");
 });
@@ -57,7 +57,7 @@ test("needs attention: every rule, each with its place to go", () => {
   /* 24 Nov 2026, Luke: money removed from HQ. The Income tab is no longer read; a sheet error is checked on Fans.
      29 Nov 2026 (Home): the Growth & Fans page is gone, so a Fans (or Growth) error opens Home */
   const sheet = sheetOf({ Fans: [["#REF!"]] });
-  sheet.money.cap = { ...sheet.money.cap, status: "stop", spent: 910 };
+  sheet.money.cap = { ...sheet.money.cap, spent: 9100 };
   const ov = ovOf({
     metaKey: { state: "expired", text: "The Meta key has expired: make a new one" },
     recent: { days: [...["03", "04", "05", "06", "07", "08", "09"].map((x) => day("2026-11-" + x, 20, 20)), day("2026-11-10", 30, 10)],
@@ -67,7 +67,7 @@ test("needs attention: every rule, each with its place to go", () => {
   const by = (k) => a.filter((x) => x.key.startsWith(k));
   /* 29 Nov 2026 (Luke: "ads and pages should be the same"): the Ads tab is gone. The cap opens the month's ad spend at
      the bottom of Pages, an ad's own alert opens Ad spend per song. */
-  assert.match(by("cap")[0].text, /past 900/); assert.equal(by("cap")[0].href, "#pages/spend");
+  assert.deepEqual(by("cap"), [], "22 Dec 2026: no ad cap, so no cap alert");
   assert.equal(by("ad:")[0].href, "#pages/adsongs"); assert.equal(by("cpt")[0].href, "#pages/adsongs"); assert.equal(by("mismatch")[0].href, "#pages/spend");
   assert.equal(a.some((x) => /^#ads/.test(x.href)), false);
   assert.equal(by("late:")[0].text, "The Spotify pitch for Me Dá Seu Body is late (Atlas, due Tue 10 Nov)"); assert.equal(by("late:")[0].href, "#songs"); /* 29 Nov 2026: Upcoming is part of Songs */

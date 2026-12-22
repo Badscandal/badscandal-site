@@ -201,7 +201,7 @@ test("Steve logs a boost with the post link, the ad id, the spend and paused", a
   assert.equal(saved.saved, true);
   assert.equal(saved.boosts_logged, 1);
   assert.equal(saved.boosts[0].status, "paused");
-  assert.match(saved.note, /not added to the ad cap/);
+  assert.match(saved.note, /not added to the month's ad total/);
   await assert.rejects(call(d, "log_growth", { bot: "Forge", platform: "Instagram", date: "2026-11-19", boosts: [{ link, ad: "100000000000001", spend: 40.12, currency: "USD", status: "paused" }] }), /Steve/);
   await assert.rejects(call(d, "log_growth", { bot: "Steve", platform: "Instagram", date: "2026-11-18", followers: "9", boosts: [{ link, ad: "100000000000001", spend: 40.12, currency: "USD" }] }), /status/);
   await d.setJSON("spend/2026-11.json", [{ id: "s-account", platform: "Meta", account: "Meta", date: "2026-11-19", amount: 11.11, currency: "USD", song: "", by: "HQ", at: "2026-11-19T16:47:00Z" }]);
