@@ -1,6 +1,6 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 22 Dec 2026 · No ad cap, only the total spent (#297)
+## 22 Dec 2026 · No ad cap, only the total spent (#298)
 
 Luke: "recode the hq to not have any ad cap just report the total amount i've spent". The USD 1,000 month, the 750 warning, the 900 stop line, "Luke's call" and the job that carded him to switch ads off are gone. Ads shows Total spend for the picked dates, and beside it what was spent this month with the last three days' pace. The field is still named `money.cap` in code, with no limit in it.
 
