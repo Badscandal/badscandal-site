@@ -1,5 +1,13 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 23 Dec 2026 · Farm screens tidied (#299)
+
+Live on Luke's "deploy". Screens only (`js/hq-edits.js`, `css/hq-glass.css`): no route, phone, schedule, posting or account-setting change. Farm Home is Needs you, iPhones, Coming up, This week and Post a video. Every red line always shows; other lines past five are behind "Show more". Numbers kept by hand, owners, learning, logins and Start over are in "Settings and records" (`state.homeSet`). Yesterday is in Accounts, under Activity.
+
+An account row is one button, named by its iPhone. Its views compare two weeks only from comparable readings (`viewsTrend`); otherwise it shows the views on that account's posts from the last 7 days (`postViews`). Niche locks and phone history are folds that stay open through a redraw (`fold`, `state.folds`). An unfixed problem in a phone's log also shows in What to do. The Calendar no longer carries the Content row. Tests: `tests/farm-tidy.test.mjs`.
+
+**For Nova:** nothing to do. No connector tool, route or instruction changed. Nothing waits on Luke.
+
 ## 21 Dec 2026 · Farm reporting live (#295)
 
 The Mac can report a fresh reading for a public Short only after a unique channel, page, edit, source post, release and live receipt match. A separate observations record expires after 21 days. Views are read over the first nine days, with distinct checkpoints at publication, 24 hours, 72 hours and seven days. The account card shows measurement coverage and overdue checks. A missing reading stays blank. This reporting path has no publishing or retry operation.
@@ -552,7 +560,6 @@ artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
 
-- 23 Dec 2026 · `hq-farm-tidy`: Farm screens tidied (js/hq-edits.js, css/hq-glass.css only; no routes, farm or schedule changes). Home = Needs you, iPhones, Coming up, This week, Post a video; the rest is in Settings and records (`state.homeSet`). Account rows named by iPhone with views (`viewsTrend`, else `postViews`); niche locks and phone history folded (`fold`, `state.folds`). Tests: tests/farm-tidy.test.mjs. Waiting for Luke's "deploy".
 - 19 Dec 2026 · codex/hq-ads-pages-verified records the completed #290 release checks. Documentation only.
 
 
