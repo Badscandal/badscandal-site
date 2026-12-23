@@ -48,6 +48,10 @@ export const ONLINE_MS = 3 * 60 * 1000;
 export const SHOT_MAX = 250 * 1024;
 export const BLOCKED = ["badscandal", "badscandalfanedits"];
 export const FARM_PLATFORMS = ["tiktok", "instagram"];
+/* 23 Dec 2026: every app a phone can run, in posting order. YouTube is on a phone only where Luke put it there
+   (setYoutube below); every other channel stays with the Mac, so "is this a farm app" still asks FARM_PLATFORMS. */
+export const PHONE_APPS = [...FARM_PLATFORMS, "youtube"];
+export const NEVER_YOUTUBE = ["herselfjournal"];   // the Mac uploads this one
 export const FIRST = [{ platform: "tiktok", handle: "good_scandal" }, { platform: "instagram", handle: "badscandalfans" }];
 export const SEARCH_DEFAULT = ["movie edits", "romantic movie edits", "movie flow edits", "romance movies"];
 export const WINDOWS_DEFAULT = [["08:00", "11:00"], ["12:00", "15:00"], ["18:00", "21:00"], ["21:30", "23:30"]];
@@ -94,7 +98,7 @@ export const STORY_SECONDS = 60;
 export const STORY_CHUNK = 3 * 1024 * 1024;
 export const FOLLOW_MAX = 50;
 const STORY_TYPES = ["image/jpeg", "image/png", "video/mp4", "video/quicktime"];
-const ID_RE = /^(tiktok|instagram):[a-z0-9._]{2,30}$/;
+const ID_RE = /^(?:(?:tiktok|instagram):[a-z0-9._]{2,30}|youtube:[a-z0-9._-]{2,30})$/;
 const HANDLE_RE = /^[a-z0-9._]{1,30}$/;
 export const PROFILE_FIELDS = ["name", "username", "bio", "link", "photo"];
 const FILE_RE = /^f[a-z0-9]{8,20}$/;
@@ -111,7 +115,7 @@ const bool = (v, d) => (typeof v === "boolean" ? v : d);
 const list = (d) => (d && Array.isArray(d.items) ? d.items.filter((x) => x && typeof x === "object") : []);
 const handleOf = (h) => String(h || "").trim().replace(/^@/, "").toLowerCase();
 export const idOf = (platform, handle) => platform + ":" + handleOf(handle);
-export const blocked = (id) => BLOCKED.includes(String(id || "").split(":")[1] || "");
+export const blocked = (id) => { const [pl, h = ""] = String(id || "").split(":"); return BLOCKED.includes(h) || (pl === "youtube" && NEVER_YOUTUBE.includes(h)); };
 export const newId = (prefix, now, rand = Math.random) => prefix + now.toString(36) + Math.floor(rand() * 36 ** 5).toString(36).padStart(5, "0");
 /* 11 Dec 2026: "@<its CURRENT handle> (TikTok)": accs = the farm's accounts (or one account); the id's handle only when
    no current one is known (an id never changes when an account is renamed) */
@@ -428,7 +432,7 @@ function cleanSched(s, now) {
   if (!at) return null;
   const it = { id: s.id, account: s.account, kind: s.kind, at, status: s.status };
   const note = str(s.note, 200); if (note) it.note = note;
-  const url = str(s.postUrl, 300); if (/^https:\/\/(www\.)?(tiktok|instagram)\.com\//.test(url)) it.postUrl = url;
+  const url = str(s.postUrl, 300); if (/^https:\/\/(www\.)?(tiktok|instagram|youtube)\.com\//.test(url)) it.postUrl = url;
   return it;
 }
 function cleanAct(a, now) {
@@ -653,7 +657,7 @@ export async function sync(store, body, now) {
         const before = it.status;
         const postedAt = ms(u.postedAt, now);
         if (postedAt) it.postedAt = postedAt;
-        const url = str(u.url, 300); if (/^https:\/\/(www\.)?(tiktok|instagram)\.com\//.test(url)) it.postUrl = url;
+        const url = str(u.url, 300); if (/^https:\/\/(www\.)?(tiktok|instagram|youtube)\.com\//.test(url)) it.postUrl = url;
         if (["link","caption","ambiguous","unavailable"].includes(u.basis)) it.basis = u.basis;
         if (["pending", "verified", "not_visible", "unknown", "reported"].includes(u.verified)) {
           it.verified = u.verified;
@@ -985,7 +989,7 @@ export async function saveSettings(store, body, now, rand = Math.random) {
   if (blocked(id)) fail(accLabel(id) + " is never run by the farm.", 403, "blocked");
   const out = await changeSettings(store, (doc, pages) => {
     let a = doc.accounts.find((x) => x.id === id);
-    if (!a) { const [pl, h] = id.split(":"); if (!FARM_PLATFORMS.includes(pl)) fail("The farm runs TikTok and Instagram only."); a = newAccount(pl, h, null); doc.accounts.push(a); }
+    if (!a) { const [pl, h] = id.split(":"); if (!FARM_PLATFORMS.includes(pl)) fail(pl === "youtube" ? "Put the channel on a phone in Accounts first." : "The farm runs TikTok and Instagram only."); a = newAccount(pl, h, null); doc.accounts.push(a); }
     if (b.warming) a.warming = cleanWarming(b.warming, a.warming);
     if (b.posting) a.posting = cleanPosting(b.posting, a.posting);
     /* 19 Dec 2026: follows (on / off, how many a week, from which day) and engagement (quiet, comments) */
@@ -1007,6 +1011,55 @@ export async function saveSettings(store, body, now, rand = Math.random) {
   if (b.posting) await mutate(store, PACE_PLANNED, {}, (doc) => ({ replace: { ...obj(doc), [id]: paceSig(out) } }));
   return { ok: true, account: out, at: now, ...(b.posting ? { replanned } : {}) };
 }
+/* a YouTube account posts from a phone only while its page says so; the other apps always do */
+const runsHere = (a, page) => a.platform !== "youtube" || (B.youtubeOnPhone(page) && handleOf(page.youtube) === handleOf(a.handle));
+/* this edit was taken after its page's channel went to the phone, so a phone Short belongs to it */
+const phoneShort = (page, rec) => B.youtubeOnPhone(page) && Number(rec.taken.at) >= Number(page.youtubePhone.since);
+/* POST farm/youtube {page, handle, phone} (the HQ owner): that page's YouTube channel runs in the YouTube app on this
+   phone: warm-up first, then its Shorts after TikTok, like the page's other accounts. {page, phone: ""} takes it off.
+   23 Dec 2026. The page is written first: from that moment the Mac can't take a new Short for it. */
+export async function setYoutube(store, body, now) {
+  const b = body && typeof body === "object" ? body : {};
+  const all = await readAll(store, true);
+  const page = (await B.readPagesStrict(store)).find((p) => p.id === String(b.page || "") && !p.retired);
+  if (!page) fail("Those accounts aren't in HQ any more.", 404, "unknown");
+  const open = (id) => all.posts.some((p) => p.account === id && OPEN.includes(p.status));
+  const was = B.youtubeOnPhone(page) ? idOf("youtube", page.youtube) : "";
+  if (!b.phone) {
+    if (!was) fail("This channel isn't on a phone.");
+    if (open(was)) fail("Cancel this channel's booked Shorts first.", 409, "scheduled");
+    await changeSettings(store, (doc) => { const a = doc.accounts.find((x) => x.id === was); if (a) a.enabled = false; });
+    return { ok: true, page: B.pageOut(await B.setYoutubePhone(store, now, page.id, "")) };
+  }
+  const phone = str(b.phone, 60), handle = B.cleanHandle(b.handle, "youtube");
+  if (handle.length < 3) fail("Type the channel's @handle.");
+  const id = idOf("youtube", handle);
+  if (blocked(id)) fail(accLabel(id) + " is never run on a phone.", 403, "blocked");
+  if (!(all.state.phones || []).some((p) => p.udid === phone)) fail("Pick one of the farm's phones.");
+  /* the farm doesn't switch channels inside the app, so a phone holds one */
+  const other = all.settings.accounts.find((a) => a.platform === "youtube" && a.id !== id && a.id !== was && a.enabled && a.phone === phone);
+  if (other) fail("That phone already runs " + accLabel(other.id, other) + ".", 409, "phone");
+  if (was && was !== id && open(was)) fail("Cancel this channel's booked Shorts first.", 409, "scheduled");
+  const saved = await B.setYoutubePhone(store, now, page.id, handle, async () => {
+    /* read inside the write, so a transfer that starts meanwhile is seen */
+    const jobs = await readShorts(store, true);
+    if (jobs.some((x) => x.page === page.id && x.mac && x.claimedAt && !x.doneAt)) fail("The Mac has an upload open for this page. Settle it in YouTube Studio first.", 409, "running");
+  });
+  const account = await changeSettings(store, (doc) => {
+    if (was && was !== id) { const old = doc.accounts.find((x) => x.id === was); if (old) old.enabled = false; }
+    let a = doc.accounts.find((x) => x.id === id);
+    if (!a) {
+      a = newAccount("youtube", handle, page.id);
+      /* the same searches and pace as the page's TikTok, so the three post the same videos at the same rate */
+      const tt = doc.accounts.find((x) => x.page === page.id && x.platform === "tiktok" && x.enabled);
+      if (tt) { a.warming = cleanWarming({ searchOn: tt.warming.searchOn, searchTerms: tt.warming.searchTerms }, a.warming); a.posting = cleanPosting(tt.posting, a.posting); }
+      doc.accounts.push(a);
+    }
+    a.page = page.id; a.phone = phone; a.enabled = true;
+    return { ...a };
+  });
+  return { ok: true, page: B.pageOut(saved), account };
+}
 const MIN_GAP_PAIR = 30 * 60000;
 export const PACE_PLANNED = "farm/paceplanned.json";
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -1021,7 +1074,7 @@ export async function replanStale(store, now, rand = Math.random) {
   const moved = [];
   const ids = new Set(stale.map((a) => a.id));
   for (const a of s.accounts) if (a.enabled !== false && !blocked(a.id) && a.page && stale.some((x) => x.page === a.page)) ids.add(a.id);
-  for (const a of s.accounts.filter((x) => ids.has(x.id)).sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform))) moved.push(...(await replan(store, a.id, now, rand)));
+  for (const a of s.accounts.filter((x) => ids.has(x.id)).sort((x, y) => PHONE_APPS.indexOf(x.platform) - PHONE_APPS.indexOf(y.platform))) moved.push(...(await replan(store, a.id, now, rand)));
   await mutate(store, PACE_PLANNED, {}, (doc) => {
     const d = obj(doc);
     for (const a of stale) d[a.id] = paceSig(a);
@@ -1034,7 +1087,7 @@ export async function replanNiche(store, id, now, rand = Math.random) {
   const s = await readSettings(store);
   const acc = s.accounts.find((a) => a.id === id);
   const mates = s.accounts.filter((a) => a.id === id || (acc && acc.page && a.page === acc.page && a.enabled !== false && !blocked(a.id)))
-    .sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform));
+    .sort((x, y) => PHONE_APPS.indexOf(x.platform) - PHONE_APPS.indexOf(y.platform));
   let out = [];
   for (const a of mates) out = out.concat(await replan(store, a.id, now, rand));
   return out;
@@ -1044,7 +1097,7 @@ export async function replanNiche(store, id, now, rand = Math.random) {
 export async function replan(store, id, now, rand = Math.random) {
   const all = await readAll(store);
   const S = all.settings, tz = S.timezone;
-  const rank = (pl) => FARM_PLATFORMS.indexOf(pl);
+  const rank = (pl) => PHONE_APPS.indexOf(pl);
   const movable = (p) => WAITING.includes(p.status) && p.at && p.at - now >= FREEZE_MS && !p.postNow && !p.calendarPlaced;
   const pool = all.posts.map((p) => ({ ...p }));
   const changed = new Map();
@@ -1146,7 +1199,7 @@ export async function cancel(store, body, now, by) {
   if (hq) {
     const acc = all.settings.accounts.find((a) => a.id === hq.account);
     const mates = all.settings.accounts.filter((a) => a.id === hq.account || (acc && acc.page && a.page === acc.page))
-      .sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform));
+      .sort((x, y) => PHONE_APPS.indexOf(x.platform) - PHONE_APPS.indexOf(y.platform));
     for (const a of mates) replanned = replanned.concat(await replan(store, a.id, now).catch(() => []));
   }
   return { ok: true, item: id, status: "cancelled", ...(hq ? { replanned } : {}) };
@@ -1164,8 +1217,8 @@ export async function stopGoing(store, body, now, by) {
   const posts = list(await store.get(POSTS, { type: "json" }).catch(() => null)).filter((p) => p.edit === name);
   if (posts.some((p) => p.status === "in_progress")) fail("The phone is posting it right now: it can't be stopped half way.", 409, "running");
   const out = posts.filter((p) => ["posted", "verified"].includes(p.status));
-  if (out.length && then !== "stop") fail("It's already out on " + out.map((p) => (p.platform === "instagram" ? "Instagram" : "TikTok")).join(" and ") + ": only the rest can be stopped.", 409, "posted");
-  const waiting = posts.filter((p) => WAITING.includes(p.status)).sort((x, y) => FARM_PLATFORMS.indexOf(y.platform) - FARM_PLATFORMS.indexOf(x.platform));
+  if (out.length && then !== "stop") fail("It's already out on " + out.map((p) => B.PLATFORM_LABEL[p.platform] || p.platform).join(" and ") + ": only the rest can be stopped.", 409, "posted");
+  const waiting = posts.filter((p) => WAITING.includes(p.status)).sort((x, y) => PHONE_APPS.indexOf(y.platform) - PHONE_APPS.indexOf(x.platform));
   let cancelled = 0;
   for (const p of waiting) { await cancel(store, { item: p.id }, now, by); cancelled++; }
   if (then === "ready") await P.putBack(store, { name }, now, { force: true });
@@ -1183,7 +1236,7 @@ function nowChanged() {
 }
 function nowGroup(posts, edit) {
   return posts.filter((p) => p.edit === edit && p.kind !== "story" && WAITING.includes(p.status))
-    .sort((x, y) => FARM_PLATFORMS.indexOf(x.platform) - FARM_PLATFORMS.indexOf(y.platform));
+    .sort((x, y) => PHONE_APPS.indexOf(x.platform) - PHONE_APPS.indexOf(y.platform));
 }
 function reviewVersion(row) {
   return calDigest([row.id, row.edit, row.account, row.page, row.status, row.at, row.caption,
@@ -1225,7 +1278,7 @@ function nowBinding(p, all, rec) {
 }
 // Reconcile the saved account with the current page and device.
 function shortPlan(a, page, now) {
-  const youtube = a.platform === "tiktok" && page.youtube || "";
+  const youtube = a.platform === "tiktok" && !B.youtubeOnPhone(page) && page.youtube || "";
   const mode = !youtube ? "" : B.warmingOf(page).includes("youtube") ? "warming" : previewOwner(page, now) || "linked";
   return { youtube, mode };
 }
@@ -1421,7 +1474,7 @@ export async function move(store, body, now, rand) {
     if (!gapOk(acc, all.posts, tz, day, id)) fail(accLabel(hq.account, all.settings.accounts) + " posts " + paceWords(acc.posting) + ": " + day + " is too close to its other posts.", 409, "pace");
     if (n >= cap) fail(day + " already has " + n + (n === 1 ? " post" : " posts") + " for " + accLabel(hq.account, all.settings.accounts) + ": the limit that day is " + cap + ".", 409, "pace");
     /* 8 Dec 2026: TikTok always goes first: an edit's Instagram post never before its TikTok post */
-    const rank = (pl) => FARM_PLATFORMS.indexOf(pl);
+    const rank = (pl) => PHONE_APPS.indexOf(pl);
     const pair = all.posts.find((p) => p.id !== id && p.edit === hq.edit && counted(p) && p.at && rank(p.platform) !== rank(hq.platform));
     const orderOk = (t) => {
       if (pair && (rank(hq.platform) > rank(pair.platform) ? t <= pair.at : t >= pair.at)) {
@@ -1516,7 +1569,8 @@ export async function autopost(store, body, now, titles, rand) {
   const all = await readAll(store, b.now === true);
   const picked = Array.isArray(b.accounts) ? [...new Set(b.accounts.map((x) => String(x || "").toLowerCase()))] : null;
   if (picked) return autopostTo(store, b, name, picked, all, now, titles, rand);
-  const on0 = all.settings.accounts.filter((a) => a.page === page && a.enabled && !a.paused && FARM_PLATFORMS.includes(a.platform) && !blocked(a.id));
+  const pageNow = (await B.readPages(store)).find((p) => p.id === page);
+  const on0 = all.settings.accounts.filter((a) => a.page === page && a.enabled && !a.paused && PHONE_APPS.includes(a.platform) && !blocked(a.id) && runsHere(a, pageNow));
   if (!on0.length) fail("No phone runs these accounts yet. Put the TikTok or the Instagram account on the iPhone farm first (Accounts).", 409, "noaccounts");
   /* Pamba round 2: never onto a track-only account, or one the phone found signed out, banned, restricted or switched */
   const on = on0.filter((a) => !a.trackOnly && !BAD_STATES.includes((accStatus(all.state, a.id) || {}).status));
@@ -1527,7 +1581,7 @@ export async function autopost(store, body, now, titles, rand) {
   if (wantDay && (!DAY_RE.test(wantDay) || wantDay < dayOf(now, all.settings.timezone))) fail("Pick a day from today on.");
   /* one account per app (rule 2: never the same edit on two accounts of one platform): the group's least busy one */
   const busy = (id) => all.posts.filter((p) => p.account === id && OPEN.includes(p.status)).length;
-  const accs = FARM_PLATFORMS.map((pl) => on.filter((a) => a.platform === pl).sort((x, y) => busy(x.id) - busy(y.id))[0]).filter(Boolean);
+  const accs = PHONE_APPS.map((pl) => on.filter((a) => a.platform === pl).sort((x, y) => busy(x.id) - busy(y.id))[0]).filter(Boolean);
   return autopostMake(store, b, name, accs, page, null, all, now, titles, rand, opts, wantDay);
 }
 /* the accounts ticked on the Library card: each one checked by name, one per app, in TikTok-then-Instagram order */
@@ -1535,9 +1589,10 @@ function pickedAccounts(picked,all) {
   if (!picked.length) fail("Tick the accounts it goes to.");
   if (picked.length > 6) fail("Tick one account per app.");
   const chosen = picked.map((id) => {
-    if (!ID_RE.test(id)) fail(/^youtube:/.test(id) ? "The iPhone farm never posts on YouTube: Laura posts it there." : "Which account?");
+    if (!ID_RE.test(id)) fail("Which account?");
     if (blocked(id)) fail(accLabel(id, all.settings.accounts) + " is never run by the farm.", 403, "blocked");
     const a = all.settings.accounts.find((x) => x.id === id);
+    if (/^youtube:/.test(id) && (!a || !a.enabled)) fail("The iPhone farm never posts on YouTube: Laura posts it there.");
     if (!a || !a.enabled) fail(accLabel(id, all.settings.accounts) + " isn't on the iPhone farm. Put it on the farm first (Accounts), or download the video and post it by hand.", 409, "noaccounts");
     if (a.paused) fail(accLabel(id, all.settings.accounts) + " is paused. Resume it first (Accounts).", 409, "noaccounts");
     if (a.trackOnly) fail(accLabel(id, all.settings.accounts) + " is on track only: nothing is posted on it.", 409, "noaccounts");
@@ -1546,11 +1601,11 @@ function pickedAccounts(picked,all) {
     if (!a.page) fail("Say what " + accLabel(id, all.settings.accounts) + " posts first (Accounts, Manage, Settings).", 409, "nopage");
     return a;
   });
-  for (const pl of FARM_PLATFORMS) {
+  for (const pl of PHONE_APPS) {
     const same = chosen.filter((a) => a.platform === pl);
     if (same.length > 1) fail("Two " + B.PLATFORM_LABEL[pl] + " accounts never post the same video: " + B.PLATFORM_LABEL[pl] + " spots a repeat. Tick one of " + same.map((a) => "@" + a.handle).join(" and ") + ".", 409, "same-app");
   }
-  return FARM_PLATFORMS.map((pl) => chosen.find((a) => a.platform === pl)).filter(Boolean);
+  return PHONE_APPS.map((pl) => chosen.find((a) => a.platform === pl)).filter(Boolean);
 }
 async function autopostTo(store, b, name, picked, all, now, titles, rand) {
   const accs=pickedAccounts(picked,all);
@@ -1733,7 +1788,7 @@ async function calendarPair(b,rec,all,pages,accounts,fresh,now){
 async function readyShortPair(store,rec,all,accounts,now,pages=null,pair=null){
   pages=pages||await B.readPagesStrict(store);
   const page=pages.find(pg=>pg.id===accounts[0]?.page);
-  if(!page || !B.livePlatforms(page).includes("youtube"))return null;
+  if(!page || !B.livePlatforms(page).includes("youtube") || B.youtubeOnPhone(page))return null;
   const shortHash=await P.requireShort(store,rec);
   // Pin native originals to the same API channel too. Older pages without
   // a Mac route can never receive a separate file.
@@ -1898,7 +1953,7 @@ function calendarBuild(ctx,b,now,posts){
   const reject=(code,t)=>({plan:refuse(plan,code,t)});
   const valid=d=>calendarDate(d,today);
   if(!valid(day))return reject("date","Choose a valid date from today onwards.");
-  const byApp=(a,b)=>FARM_PLATFORMS.indexOf(a.platform)-FARM_PLATFORMS.indexOf(b.platform);
+  const byApp=(a,b)=>PHONE_APPS.indexOf(a.platform)-PHONE_APPS.indexOf(b.platform);
   const group=name=>posts.filter(p=>p.edit===name&&p.status!=="cancelled").sort(byApp);
   const title=name=>String(records.get(name)?.title||records.get(name)?.film||name).slice(0,160);
   const account=p=>S.accounts.find(a=>a.id===p.account);
@@ -1927,7 +1982,7 @@ function calendarBuild(ctx,b,now,posts){
     if(!calFile(rec,name)||rec.state!=="taken"||!rec.taken)return "This Library copy is no longer waiting for the phone.";
     const owner=rows.find(p=>p.page===rec.taken.page);
     const expected=rec.taken.platforms;
-    if(!owner||!Array.isArray(expected)||expected.some(pl=>FARM_PLATFORMS.includes(pl)&&
+    if(!owner||!Array.isArray(expected)||expected.some(pl=>(FARM_PLATFORMS.includes(pl)||pl==="youtube"&&phoneShort(pageOf(owner),rec))&&
        !rows.some(p=>p.page===owner.page&&p.platform===pl))||
        rows.some(p=>p.page===owner.page&&!expected.includes(p.platform)||
          p.calendarAccounts!==undefined&&calDigest(p.calendarAccounts)!==calDigest(membership(rows))))
@@ -2053,7 +2108,7 @@ function calendarBuild(ctx,b,now,posts){
     const was=p.id&&posts.find(x=>x.id===p.id);
     plan.changes.push({...label(p),kind:was?"move":"new",from:was?when(was):null,to:when(p)});
     const owner=records.get(p.edit)?.taken?.page||accounts?.[0]?.page;
-    if(p.page===owner&&required(p).includes("youtube")&&!plan.youtube.some(x=>x.edit===p.edit))
+    if(p.page===owner&&required(p).includes("youtube")&&!B.youtubeOnPhone(pageOf(p))&&!plan.youtube.some(x=>x.edit===p.edit))
       plan.youtube.push({edit:p.edit,title:title(p.edit),handle:pageOf(p).youtube,follows:p.day});
   }
   if(options.pair&&!plan.youtube.some(x=>x.edit===edit&&x.handle===options.pair.handle))

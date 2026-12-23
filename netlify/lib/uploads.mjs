@@ -425,13 +425,13 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
   const today = ieDay(now);
   const groups = [], skipped = [];
   const needs = [];
-  for (const page of pages.filter((p) => !p.retired)) {
+  for (const page of pages.filter((p) => !p.retired && !(pl === "youtube" && B.youtubeOnPhone(p)))) {
     const acc = B.accessOf(page, pl).state;
     if (acc !== "ok") needs.push({ page: page.id, name: B.shownName(page, names), styles: B.typesFor(page, pages).map(groupLabel), channel: page[pl] ? "@" + page[pl] : "", light: acc === "lost" ? "red" : "grey",
       what: acc === "lost" ? "You said you lost access: sign in again, then channel_access ok." : page[pl] ? "Sign in to @" + page[pl] + ", then channel_access ok." : "Not set up: once the channel exists and you are signed in, channel_access with its @handle.",
       ...(!page[pl] && pl === "youtube" ? { missing_channel: "This niche has no YouTube channel, so its videos can't go to YouTube. Don't skip it silently: report_issue with this page, type no_channel and a one-line note (no edit). Reporting it again on a later check only counts up." } : {}) });
   }
-  for (const page of pages.filter((p) => !p.retired && p[pl])) {
+  for (const page of pages.filter((p) => !p.retired && p[pl] && !(pl === "youtube" && B.youtubeOnPhone(p)))) {
     if (B.accessOf(page, pl).state !== "ok") continue;
     if (!postsOn(page, pl)) { skipped.push(page.name + ": " + L(pl) + " still warming up"); continue; }
     const upToday = countFor(uploads, page.id, pl, today);
@@ -500,7 +500,7 @@ export async function youtubeWaiting(store, now, strict = false) {
   const seen = await B.readSeen(store, B.monthsBetween(Math.min(now - B.CHECK_DAYS * 86400000, ...holding.map((r) => Number(r.taken.at))) - 86400000, now + 86400000), strict);
   const upRows = await uploadRowsFor(store, now).catch(() => ({}));
   const list = [];
-  for (const page of pages.filter((p) => !p.retired && postsOn(p, "youtube"))) {
+  for (const page of pages.filter((p) => !p.retired && postsOn(p, "youtube") && !B.youtubeOnPhone(p))) {
     const paused = pausing(issues, page.id, "youtube").length > 0;
     for (const rec of holding.filter((r) => waitsFor(r, page, seen, "youtube"))) {
       const route = Mac.routeFor(rec, page, undefined, farmPosts);
@@ -1245,7 +1245,7 @@ function studioLight(p, now, acc, open, releases, uploads, pulse, health) {
 const LIGHT_ORDER = { red: 0, orange: 1, green: 2 };
 export function lauraChannels({ pages, uploads, issues, relItems, names = null, now, pulse=null, health=[] }) {
   const rows = [];
-  for (const p of (pages || []).filter((x) => x && !x.retired)) {
+  for (const p of (pages || []).filter((x) => x && !x.retired && !B.youtubeOnPhone(x))) {
     const niche = B.shownName(p, names) || p.name || "";
     if (!p.youtube) {
       if (B.isNotSet(p) || !(p.tiktok || p.instagram)) continue;
@@ -1396,6 +1396,7 @@ export function sampleYoutube(now) {
 /* The worker generates and durably saves its claim ID before requesting a job.
    A lost response can be replayed. A different machine cannot take over a claim. */
 export function previewOwner(page, now) {
+  if (B.youtubeOnPhone(page)) return null;
   if ((!process.env.MAC_SHORTS_ROUTES && !page.studioRoute) || !page.tiktok || !page.youtube) return null;
   if (page.studioRoute?.paused) return "review";
   try {
@@ -1716,6 +1717,7 @@ export async function setStudio(store, now, b, accounts) {
   const pageId = String(b?.page || "");
   if (!["enable","pause","resume","return","replace"].includes(b?.action) || !pageId) refuse("Choose an account and action.");
   if (process.env.MAC_SHORTS_ROUTES && JSON.parse(process.env.MAC_SHORTS_ROUTES)[pageId]) refuse("This channel is managed by the deployment settings.");
+  if ((await B.readPagesStrict(store)).some(p => p.id===pageId && B.youtubeOnPhone(p))) refuse("A phone uploads this channel. Take it off the phone first.");
   if (b.action==="replace") return replaceStudio(store,now,b,accounts);
   const get = key => store.get(key,{type:"json",consistency:"strong"});
   const [doc, rels, issues, uploads] = await Promise.all([get(FARM_POSTS),get(R.RELEASES_KEY),get(ISSUES_KEY),readUploads(store,monthsAround(now),true)]);
