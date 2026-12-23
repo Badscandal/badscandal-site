@@ -764,9 +764,12 @@ export async function take(store, body, now, titles = {}, opts = {}) {
   const page = pages.find((p) => p.id === String(b.page || ""));
   if (!page) fail("Pick the accounts it's for.", 400, "page");
   if (page.retired) fail("Those accounts were removed from HQ: pick others.", 409, "retired");
-  const paired=B.livePlatforms(page).includes("youtube");
-  const shortHash=paired && first?.state==="ready"?await requireShort(store,first):null;
   const only = opts && Array.isArray(opts.platforms) ? opts.platforms : null;
+  /* 23 Dec 2026: a channel a phone runs is ticked like the phone's other accounts, so it is waited for only when it
+     was ticked. It needs a 9:16 file all the same. */
+  const phoneYt=B.youtubeOnPhone(page), withYt=!phoneYt || !only || only.includes("youtube");
+  const paired=withYt && B.livePlatforms(page).includes("youtube");
+  const shortHash=paired && first?.state==="ready"?await requireShort(store,first):null;
   const legacy = first && !hasPreset(first) ? await presetOfDecision(store, d) : null;
   const at = now;
   let gotPreset = null;
@@ -781,7 +784,7 @@ export async function take(store, body, now, titles = {}, opts = {}) {
     if (opts.expected && JSON.stringify(cur)!==JSON.stringify(opts.expected)) fail("The Library file changed. Preview the calendar again.",409,"stale");
     if(paired && cur.own && (first?.sha256!==cur.sha256 || first?.own!==cur.own ||
         first?.state!=="ready" || JSON.stringify(first.frame)!==JSON.stringify(cur.frame) ||
-        JSON.stringify(first.youtubeFile)!==JSON.stringify(cur.youtubeFile) || (opts.shortHash||null)!==shortHash))
+        JSON.stringify(first.youtubeFile)!==JSON.stringify(cur.youtubeFile) || !phoneYt && (opts.shortHash||null)!==shortHash))
       fail("Check the 9:16 version and use Schedule in Ready or Calendar.",409,"short");
     if (!hasPreset(cur)) cur.presetId = legacy;
     /* 7 Dec 2026 (Make rework): the edit's GROUP decides which pages may post it (no style needed) */
@@ -800,7 +803,7 @@ export async function take(store, body, now, titles = {}, opts = {}) {
     gotPreset = { id: preset ? preset.id : "", name: groupLabel(group), family: group };
     cur.state = "taken";
     /* 5 Dec 2026: the platforms this take waits for, as they are now (a platform still warming up is not one of them) */
-    cur.taken = { page: page.id, pageName: page.name, family: group, by, at, platforms: B.livePlatforms(page).filter((pl) => !only || pl === "youtube" || only.includes(pl)) };
+    cur.taken = { page: page.id, pageName: page.name, family: group, by, at, platforms: B.livePlatforms(page).filter((pl) => !only || (pl === "youtube" && !phoneYt) || only.includes(pl)) };
     if (opts.onReserve) {
       cur.taken.reservation = randomUUID();
       opts.onReserve({ ...cur.taken });

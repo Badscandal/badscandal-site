@@ -134,6 +134,7 @@ test("refusals: the Mac's channels, an unknown phone, a second channel on a phon
   for (const handle of ["badscandal", "badscandalfanedits", "HerselfJournal"]) await assert.rejects(move(s, { handle }), /never run on a phone/);
   await assert.rejects(move(s, { handle: "" }), /@handle/);
   await assert.rejects(move(s, { phone: "00008101-NOTAPHONE" }), /farm's phones/);
+  await assert.rejects(move(s, { phone: undefined }), /farm's phones/);
   await assert.rejects(F.saveSettings(s, { account: "youtube:someone" }, NOW), /on a phone in Accounts/);
   assert.equal((await page(s)).youtube, "example", "nothing changed");
   await move(s);
@@ -166,4 +167,81 @@ test("the route needs the owner's login", async () => {
   assert.equal((await page(s)).youtube, "example");
   assert.equal(await call({ cookie: "__Host-bs_admin=" + (await makeSession(key, NOW)) }), 200);
   assert.equal((await page(s)).youtubePhone.handle, "new-example");
+});
+
+/* ---- the calendar, and the file the phone is handed ---- */
+import { room, accounts as GROUP, NOW as T0, sha } from "./library-caption-fixture.mjs";
+import { movie } from "./clip-fixture.mjs";
+import * as C from "../netlify/lib/library-captions.mjs";
+import * as P from "../netlify/lib/posts.mjs";
+const PHONE_YT = "youtube:phone-shorts";
+async function composer(bytes, ytStatus = "posting") {
+  const { s, send } = await room(), st = await s.get(F.STATE, { type: "json" }), set = await s.get(F.SETTINGS, { type: "json" });
+  const phone = set.accounts.find((a) => a.id === GROUP[0]).phone, [pg] = await s.get(B.PAGES_KEY, { type: "json" });
+  if (!(st.phones || []).some((p) => p.udid === phone)) { st.phones = [...(st.phones || []), { udid: phone, online: true }]; await s.setJSON(F.STATE, st); }
+  await F.setYoutube(s, { page: pg.id, handle: "phone-shorts", phone }, T0 - 1000);
+  const now = await s.get(F.STATE, { type: "json" });
+  now.accounts[PHONE_YT] = { ...now.accounts[GROUP[0]], phone, status: ytStatus, warmDay: ytStatus === "posting" ? 7 : 1 };
+  await s.setJSON(F.STATE, now);
+  const ok = async (p) => { const r = await p, d = await r.json(); assert.equal(r.status, 200, JSON.stringify(d)); return d; };
+  const { name } = await ok(send("posts/upload/begin", { kind: "movie", size: bytes.length, sha256: sha(bytes) }));
+  await ok(send("posts/upload/chunk?name=" + name + "&i=0", bytes));
+  await ok(send("posts/upload/commit", { name, claude: true, calendar: true }));
+  const [q] = await C.waiting(s, T0);
+  await C.answer(s, { ...q, caption: "Example caption #test", frames: 8 }, T0);
+  const req = { op: "add", edit: name, day: "2026-12-10", accounts: [...GROUP, PHONE_YT], pair: { page: pg.id, handle: "phone-shorts", source: GROUP[0], phone: true }, captionVersion: (await C.status(s, name)).draft.version };
+  const attach = async (data) => {
+    const i = await ok(send("posts/upload/short/begin", { name, size: data.length, sha256: sha(data) }));
+    for (let k = 0; k < i.chunks; k++) await ok(send("posts/upload/short/chunk?name=" + name + "&i=" + k + "&sha256=" + sha(data), data.subarray(k * i.chunk, (k + 1) * i.chunk)));
+    return ok(send("posts/upload/short/commit", { name, sha256: sha(data) }));
+  };
+  return { s, send, name, req, attach, page: pg.id };
+}
+
+test("calendar: a phone channel is booked third, never handed to the Mac, and a 16:9 video needs its 9:16 version", async () => {
+  const wide = movie(1920, 1080), tall = movie(1080, 1920), x = await composer(wide);
+  const slots = await F.calendarSlots(x.s, { kind: "movie", day: x.req.day, accounts: x.req.accounts, pair: x.req.pair }, T0);
+  assert.ok(slots.times.length); assert.ok(slots.times.every((r) => r.length === 3 && r[0] < r[1] && r[1] < r[2]));
+  const first = await F.calendar(x.s, x.req, T0);
+  if (first.ok) assert.equal((await F.calendar(x.s, { ...x.req, rev: first.rev }, T0, true).catch((e) => ({ ok: false, e }))).ok, false, "no 9:16 version yet");
+  assert.equal((await x.s.get("post/" + x.name + ".json", { type: "json" })).state, "ready");
+  await x.attach(tall);
+  const plan = await F.calendar(x.s, x.req, T0);
+  assert.equal(plan.ok, true, JSON.stringify(plan)); assert.deepEqual(plan.youtube, []);
+  const done = await F.calendar(x.s, { ...x.req, rev: plan.rev }, T0, true);
+  assert.equal(done.ok, true, JSON.stringify(done));
+  const items = (await x.s.get("farm/posts.json", { type: "json" })).items.filter((i) => i.edit === x.name).sort((a, b) => a.at - b.at);
+  assert.deepEqual(items.map((i) => i.platform), ["tiktok", "instagram", "youtube"]);
+  assert.ok(items.every((i) => !i.youtubePair));
+  assert.ok(items[1].at - items[0].at >= 30 * 60000 && items[2].at - items[1].at >= 30 * 60000);
+  /* each phone post gets its own file */
+  const out = await F.sync(x.s, { accounts: [], phones: [] }, T0 + 1000), file = (pl) => out.posts.find((p) => p.account.startsWith(pl)).file;
+  assert.equal(file("tiktok").sha256, sha(wide)); assert.equal(file("instagram").sha256, sha(wide));
+  const yt = file("youtube"), parts = [];
+  assert.equal(yt.sha256, sha(tall));
+  for (let i = 0; i < yt.parts; i++) parts.push(await F.filePart(x.s, yt.name, i));
+  assert.equal(sha(Buffer.concat(parts)), sha(tall));
+  assert.equal(await F.filePart(x.s, yt.name, yt.parts), null);
+  const doc = await x.s.get("farm/posts.json", { type: "json" });
+  await x.s.setJSON("farm/posts.json", { items: doc.items.map((i) => (i.platform === "youtube" ? { ...i, status: "posted" } : i)) });
+  assert.equal(await F.filePart(x.s, yt.name, 0), null, "only while its post waits");
+});
+
+test("calendar: while the channel warms up the niche still books, without YouTube and without waiting for it", async () => {
+  const x = await composer(movie(1920, 1080), "warming");
+  const no = await F.calendar(x.s, x.req, T0);
+  assert.equal(no.ok, false); assert.match(JSON.stringify(no), /YouTube/);
+  const req = { ...x.req, accounts: GROUP }, plan = await F.calendar(x.s, req, T0);
+  assert.equal(plan.ok, true, JSON.stringify(plan));
+  assert.equal((await F.calendar(x.s, { ...req, rev: plan.rev }, T0, true)).ok, true);
+  const rec = await x.s.get("post/" + x.name + ".json", { type: "json" });
+  assert.deepEqual(rec.taken.platforms, ["tiktok", "instagram"]);
+  assert.equal((await U.youtubeWaiting(x.s, T0 + DAY)).list.length, 0);
+});
+
+test("calendar: a pair that no longer matches is refused, in both directions", async () => {
+  const x = await composer(movie(1080, 1920));
+  for (const pair of [{ ...x.req.pair, phone: undefined }, { ...x.req.pair, handle: "another" }, { ...x.req.pair, source: GROUP[1] }]) assert.equal((await F.calendar(x.s, { ...x.req, pair }, T0)).ok, false);
+  await F.setYoutube(x.s, { page: x.page, phone: "" }, T0);
+  assert.equal((await F.calendar(x.s, x.req, T0)).ok, false);
 });

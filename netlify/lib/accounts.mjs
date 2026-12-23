@@ -158,6 +158,7 @@ export async function removeAccount(store, now, body) {
     const open = (doc && Array.isArray(doc.items) ? doc.items : []).filter((p) => p && p.account === id && OPEN.includes(p.status)).length;
     if (open) fail(F.accLabel(id, farmAcc) + " still has " + open + (open === 1 ? " post" : " posts") + " on the schedule. Cancel " + (open === 1 ? "it" : "them") + " first.", 409, "scheduled");
   }
+  if (cur && a.platform === "youtube" && B.youtubeOnPhone(cur)) await B.setYoutubePhone(store, now, cur.id, "");
   if (cur) {
     if (matesOf(cur, a.platform).length) await B.savePage(store, now, without(cur, a.platform));
     else await B.retirePage(store, now, { id: cur.id, retired: true });

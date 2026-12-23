@@ -560,6 +560,7 @@ artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
 
+- 23 Dec 2026 · youtube-on-phones: a page's YouTube channel can run on a farm phone (warm-up, Shorts after TikTok); that page is then closed to the Mac uploader. Needs the matching farm-link and phone-farm branches first; nothing changes for any page until its owner puts the channel on a phone.
 - 19 Dec 2026 · codex/hq-ads-pages-verified records the completed #290 release checks. Documentation only.
 
 
