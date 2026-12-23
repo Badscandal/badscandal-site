@@ -4283,14 +4283,15 @@
   }
   function engageSetOf(a) { var e = a.engage || {}; return { on: e.on !== false, comments: e.comments === true }; }
   function followSetHtml(a) {
-    var f = followSetOf(a), e = engageSetOf(a), on = f.on && !a.trackOnly, h = "", wk = "";
+    var f = followSetOf(a), e = engageSetOf(a), on = f.on && !a.trackOnly, h = "", wk = "", yt = a.platform === "youtube";   // the farm never follows or comments on YouTube
     for (var i = 0; i <= 7; i++) wk += '<option value="' + i + '"' + (i === f.perWeek ? " selected" : "") + ">" + i + "</option>";
-    h += '<div class="fmrow fmfollowset"><span><b>Follows</b> <span class="fmpill ' + (on ? "s-ok" : "") + '">' + (on ? "On" : "Off") + '</span><small class="dmeta"> ' + esc(followWords(f, a.trackOnly)) + "</small></span>" +
+    if (!yt) h += '<div class="fmrow fmfollowset"><span><b>Follows</b> <span class="fmpill ' + (on ? "s-ok" : "") + '">' + (on ? "On" : "Off") + '</span><small class="dmeta"> ' + esc(followWords(f, a.trackOnly)) + "</small></span>" +
       (a.trackOnly ? "" : '<label>Per week <select data-fmfollowweek="1" aria-label="Follows per week">' + wk + "</select></label>" +
         '<button type="button" class="copybtn" data-fmfollow="' + (f.on ? "off" : "on") + '">' + (f.on ? "Turn follows off" : "Turn follows on") + "</button>") + "</div>";
     h += '<div class="fmrow fmengage"><span><b>Engagement</b> <span class="fmpill ' + (e.on ? "s-ok" : "") + '">' + (e.on ? "On" : "Off") + '</span><small class="dmeta"> ' +
-      (e.on ? "Allows optional actions during sessions. Follows and comments also need their own switches." : "Off. Sessions can browse and search. Optional interactions are disabled.") + "</small></span>" +
+      (yt ? (e.on ? "Allows likes during warm-ups." : "Off. Warm-ups only watch and search.") : e.on ? "Allows optional actions during sessions. Follows and comments also need their own switches." : "Off. Sessions can browse and search. Optional interactions are disabled.") + "</small></span>" +
       '<button type="button" class="copybtn" data-fmengage="' + (e.on ? "off" : "on") + '">' + (e.on ? "Turn engagement off" : "Turn engagement on") + "</button></div>";
+    if (yt) return h;
     var con = e.comments && e.on;
     h += '<div class="fmrow fmcomments"><span><b>Comments</b> <span class="fmpill ' + (con ? "s-warn" : "") + '">' + (con ? "On" : "Off") + '</span><small class="dmeta"> ' +
       (e.comments ? "Comments are written by Claude." + (e.on ? "" : " None are left while engagement is off.") : "Comments are written by Claude. Off until you turn it on.") + "</small></span>" +
@@ -4873,7 +4874,7 @@
     if (!r && d && d.account) r = accountRows([], { accounts: [d.account], phones: [], schedule: d.schedule || [], now: d.now }, null, [])[0];
     if (!r) return back + (d && d.error ? '<p class="ednote edwarn">' + esc(d.error) + "</p>" : '<p class="dmeta">Opening the account…</p>');
     if (r.farm && d && d.error) return back + '<p class="ednote edwarn">' + esc(d.error) + "</p>";
-    var a = d && d.account ? d.account : r.farm, panel = a ? state.fPanel || "" : "", needs = (a && a.needs) || r.needs;
+    var a = d && d.account ? d.account : r.farm, panels = a && r.platform !== "youtube", panel = panels ? state.fPanel || "" : "", needs = (a && a.needs) || r.needs;
     var yt = !a && r.platform === "youtube";
     var tabs = a || yt ? AC_TABS : AC_TABS.filter(function (t) { return t[0] === "overview" || t[0] === "settings"; });
     var tab = tabs.some(function (t) { return t[0] === state.acTab; }) ? state.acTab : "overview";
@@ -4881,8 +4882,8 @@
     h += '<p class="dmeta">' + esc(r.runner) + (r.runBy && !yt && r.runner.indexOf(r.runBy) < 0 ? " · run by " + esc(r.runBy) : "") + (a ? " · " + (a.followers != null ? esc(fNum(a.followers)) + " followers" + (a.followersAt ? " (read " + esc(mcAgo(a.followersAt, Date.now())) + ")" : "") : "followers not read yet") + " · " + esc(a.daysOnFarm || 0) + (a.daysOnFarm === 1 ? " day" : " days") + " on the farm" : "") +
       ' · <a class="fm-text" href="' + esc(profileUrl(r.platform, r.handle)) + '" target="_blank" rel="noopener">Open on ' + esc(r.app) + " ↗</a></p>" + accTotalsLine(r.id) + farmMsgHtml();
     if (needs) h += '<p class="ednote edwarn" role="alert">' + esc(needs) + "</p>";
-    /* the three things done on the phone (Pamba's account page buttons) */
-    h += '<div class="edacts fmaccbtns">' + (r.tracked ? "" : '<button type="button" class="edok" data-acpost="' + esc(r.id) + '">Post a video</button>') + (a ? [["profile", "Edit profile"], ["story", "Post a story"], ["follow", "Follow list"]].map(function (x) {
+    /* the three things done on the phone (Pamba's account page buttons); the farm does none of them on YouTube */
+    h += '<div class="edacts fmaccbtns">' + (r.tracked ? "" : '<button type="button" class="edok" data-acpost="' + esc(r.id) + '">Post a video</button>') + (panels ? [["profile", "Edit profile"], ["story", "Post a story"], ["follow", "Follow list"]].map(function (x) {
       return '<button type="button" class="copybtn" data-fmpanel="' + (panel === x[0] ? "" : x[0]) + '" aria-expanded="' + (panel === x[0]) + '">' + esc(x[1]) + "</button>";
     }).join("") : "") + "</div>";
     h += "</section>";

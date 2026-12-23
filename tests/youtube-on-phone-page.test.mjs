@@ -84,3 +84,16 @@ test("New post: a phone-run group needs no Mac, books its YouTube once it is pos
   assert.equal(x.available, true); assert.equal(x.yt, null); assert.notEqual(x.key, key, "a group chosen earlier is chosen again");
   assert.match(p.H.plannerRoute(x, false, ""), /isn't posting yet, so this video won't go there/);
 });
+
+test("a channel on a phone offers nothing the farm can't do there; TikTok keeps it all", () => {
+  const p = page(), f = { pg: pg({ youtube: "made-up-c", youtubePhone: true }), farm: farm({ accounts: [acc(TT), acc(IG), acc(YT)] }) };
+  p.st.fPanel = "story";
+  const never = /data-fmpanel=|data-fmstoryform|data-fmfollow=|data-fmcomments=/;
+  assert.doesNotMatch(open(p, f, YT), never);
+  const set = open(p, f, YT, "settings");
+  assert.doesNotMatch(set, never); assert.match(set, /data-fmengage=/); assert.match(set, /Allows likes during warm-ups/); assert.match(set, /data-fmsearch=/);
+  p.st.fPanel = "";
+  assert.match(open(p, f, TT), /data-fmpanel="story"/);
+  const tt = open(p, f, TT, "settings");
+  assert.match(tt, /data-fmfollow=/); assert.match(tt, /data-fmcomments=/); assert.match(tt, /Follows and comments also need/);
+});
