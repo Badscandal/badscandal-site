@@ -2738,3 +2738,60 @@ body.ws-farm #netBar:not([hidden]) {display:flex;align-items:center;justify-cont
 #editsBody .yt-marks span {text-align:center; font-variant-numeric:tabular-nums}
 #editsBody .yt-marks span + span {border-left:1px solid var(--glass-line)}
 #editsBody .yt-marks b {display:block; font-size:15px; line-height:1.6}
+
+/* ---------- Farm tidy (23 Dec 2026) ---------- */
+/* Home: iPhones, one line each */
+#editsBody .hmphhead {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#editsBody .hmphs {list-style:none;margin:0;padding:0}
+#editsBody .hmphs li+li {border-top:1px solid var(--glass-line)}
+#editsBody .hmph {display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:9px 0;border:0;border-radius:12px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+#editsBody .hmph .fmphdot {width:14px;height:22px;border-radius:4px}
+#editsBody .hmph .ph-blue {background:#4f7fd9}
+#editsBody .hmph .ph-white {background:#ececec}
+#editsBody .hmph .ph-black {background:#121214}
+#editsBody .hmph .ph-red {background:#c8323a}
+#editsBody .hmph .ph-green {background:#3f9a63}
+#editsBody .hmph .ph-pink {background:#e39bb8}
+#editsBody .hmph .ph-purple {background:#8a6bd1}
+#editsBody .hmph .ph-gold {background:#d6b56a}
+#editsBody .hmph .ph-silver {background:#b8bcc2}
+#editsBody .hmphid {flex:1;min-width:0;display:grid;gap:2px}
+#editsBody .hmphid b {font-weight:590}
+#editsBody .hmphid small {font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#editsBody .hmphid small.edwarn {color:var(--warn)}
+#editsBody .hmph .fmpill {flex:none}
+#editsBody .hmwrap .hmpost {display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;padding:var(--unit)}
+#editsBody .hmwrap .hmpost p {margin:0}
+#editsBody .hmwrap .hmpost .edacts {margin:0;flex:0 1 460px}
+#fmHomeBody.hmwrap:has(.hmlist>li:nth-child(5)) {display:block}
+#editsBody .hmmoreb {min-height:44px}
+#editsBody .hmsetlink {margin:6px 0 0}
+#editsBody .hmsetlink button {min-height:44px}
+#editsBody .hmset {display:grid;gap:4px;justify-items:start;margin-bottom:14px}
+#editsBody .hmset button {min-height:44px}
+#editsBody .hmseth {margin:0;font-size:24px;letter-spacing:-.02em;outline:none}
+/* Accounts: one row, the whole row opens the account */
+#editsBody .aclist .achdr {padding:0 calc(28px + var(--well)) 0 var(--well)}
+#editsBody .aclist .acrow .acmain {position:relative;padding-right:28px;cursor:pointer}
+#editsBody .acmain .acgo {position:absolute;right:6px;top:50%;transform:translateY(-50%);font:500 20px/1 var(--sans);color:var(--muted)}
+#editsBody .acniche .acrow {padding:2px 0}
+#editsBody .acname {flex-wrap:wrap;gap:4px 8px}
+#editsBody .achandle {font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#editsBody .actrend {font-size:13px;overflow-wrap:anywhere}
+#editsBody .actrend small {display:block;font-size:13px;color:var(--muted)}
+#editsBody .actrend .tr-up {color:var(--ok)}
+#editsBody .actrend .tr-down {color:var(--warn)}
+#editsBody .acnext small {display:block;font-size:13px}
+#editsBody .aclockf {border-top:1px solid var(--glass-line)}
+#editsBody .fold>summary>small {margin-left:8px;font-size:13px;font-weight:450;color:var(--muted)}
+#editsBody .aclockf .aclock {margin-top:6px}
+#editsBody .fmphones .su-how {margin:0 0 12px}
+@media (hover:hover) and (pointer:fine) {
+  #editsBody .hmph:hover {background:var(--hover)}
+}
+@media (max-width:820px) {
+  #editsBody .aclist .acrow .acmain {grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;padding-right:24px}
+  #editsBody .aclist .acmain :is(.acwho,.acnext,.acposts,.acneed) {grid-column:1/-1}
+  #editsBody .aclist .acmain .actrend small {display:inline}
+  #editsBody .aclist .acmain .acgo {right:2px}
+}

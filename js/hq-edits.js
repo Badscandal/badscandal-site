@@ -178,6 +178,7 @@
     var pl = placeOf(v) || ["review", ""];
     var was = state.sub;
     if (pl[0] !== was) { state.suMsg = null; state.readyOk = ""; state.ccIns = false; state.ccLearn = false; } /* 15 Dec 2026 (clarity): Insights does not follow you to the next place */ /* 6 Dec 2026 (Pages fix round): a status line stays in the area it was said in */
+    state.homeSet = pl[0] === "home" && /^fm(Learn|LearnSec|Numbers|Team|StartOver|Account)$/.test(to || ""); /* 23 Dec 2026: a link to something kept in Settings opens it */
     state.sub = pl[0];
     if (part || pl[1]) state.post = part || pl[1];
     /* 8 Dec 2026: an area of the other half switches the top tab (state.sub is set first, so fitMode keeps it) */
@@ -403,7 +404,8 @@
      known yet is left out, never shown as 0). Insights opens in place and reads the scores and the farm once. */
   var CC = [["review", "Review"], ["make", "Make"], ["post", "Library"], ["sched", "Calendar"], ["done", "Published"], ["insights", "Insights"]];
   var CC_TO = { post: 'data-farea="post" data-fpost="ready"', done: 'data-farea="post" data-fpost="done"' };
-  function ccShown() { return !isAccArea(state.sub) || state.sub === "sched"; }
+  /* 23 Dec 2026 (Farm tidy): never in the Farm. The Calendar carried Content's own menu; the top switch is the way back. */
+  function ccShown() { return !isAccArea(state.sub); }
   function ccCounts() {
     var W = window.HQWorkspace, p = state.posts, t = state.track, ov = state.overview, s = state.scores, c = {};
     if (Array.isArray(state.review)) c.review = { n: reviewCount(), word: "to review" };
@@ -421,13 +423,12 @@
     if (!ccShown()) return "";
     var c = ccCounts(), cur = state.sub === "post" && state.post === "done" ? "done" : state.sub;
     /* 15 Dec 2026 (clarity): the bar below already holds Review, Library and Make, so in Content this row holds only
-       what the bar lacks (Calendar, Published, Insights). In the Calendar the bar is Accounts', so the row is the way
-       back to Content. No place is offered twice on one screen. */
+       what the bar lacks (Calendar, Published, Insights). No place is offered twice on one screen. */
     /* 15 Dec 2026 (clarity round 4): on the Library the Published shelf is a tab on the same screen, so the row does not
        offer it a second time there (two controls for one place, and both could read as selected) */
-    var inCal = state.sub === "sched", inLib = state.sub === "post";
-    var list = CC.filter(function (x) { return inCal ? x[0] !== "sched" : !/^(review|make|post)$/.test(x[0]) && !(inLib && x[0] === "done"); });
-    return '<nav class="cc-nav" aria-label="' + (inCal ? "Back to Content" : "More in Content") + '">' + list.map(function (x) {
+    var inLib = state.sub === "post";
+    var list = CC.filter(function (x) { return !/^(review|make|post)$/.test(x[0]) && !(inLib && x[0] === "done"); });
+    return '<nav class="cc-nav" aria-label="More in Content">' + list.map(function (x) {
       var k = x[0];
       return '<button type="button" ' + (k === "insights" ? 'data-ccins aria-expanded="' + !!state.ccIns + '"' : CC_TO[k] || 'data-farea="' + k + '"') + (k === cur ? ' aria-current="page"' : "") + "><span>" + x[1] + "</span>" + ccBadge(k, c[k]) + "</button>";
     }).join("") + "</nav>" + (state.ccIns ? '<section class="cc-ins" id="ccIns" aria-label="Insights">' + insightsHtml() + "</section>" : "");
@@ -4086,6 +4087,10 @@
       });
     });
   }
+  /* 23 Dec 2026 (Farm tidy): a fold you opened stays open when the page redraws itself */
+  function fold(key, cls, title, body) {
+    return '<details class="fold ' + cls + '" data-fold="' + esc(key) + '"' + ((state.folds || {})[key] ? " open" : "") + "><summary>" + title + "</summary>" + body + "</details>";
+  }
   function farmPatch() {
     var m = $("fmFarmBody");
     if (m && (state.sub === "farm" || state.sub === "sched" || state.sub === "phones")) {
@@ -4512,18 +4517,65 @@
   }
   function accRow(id) { return allRows().filter(function (r) { return r.id === id; })[0] || null; }
   function appTag(r) { return '<i class="acapp pl-' + esc(r.platform) + '">' + esc(r.app) + "</i>"; }
+  /* 23 Dec 2026 (Farm tidy; Luke, 19 Dec: name the iPhone and the app, handles are often placeholders). The handle
+     always follows, because one phone can hold two accounts of the same app. YouTube and by-hand accounts have no phone. */
+  function placeOfAcc(id) {
+    var f = state.farm && !state.farm.error ? state.farm : {}, a = (f.accounts || []).filter(function (x) { return x.id === id; })[0];
+    if (!a || !a.phone) return "";
+    var ph = (f.phones || []).filter(function (p) { return p.udid === a.phone; })[0];
+    return ph ? phoneName(ph.name || ph.model) : "";
+  }
+  function namedAcc(id, fallback) {
+    var place = placeOfAcc(id), a = place && fAccRec(id), pl = String(id).split(":")[0];
+    return place ? place + " · " + (AV_WORD[pl] || pl) + " (@" + (a.handle || String(id).split(":").slice(1).join(":")) + ")" : fallback || fAcc(id);
+  }
+  function fAccRec(id) { return ((state.farm && state.farm.accounts) || []).filter(function (x) { return x.id === id; })[0] || {}; }
+  /* views gained over the last 7 days of readings, and over the 7 before. Only readings that can be compared, only while
+     the latest is under 3 days old, and never a guess: null when a reading is missing. */
+  function viewsTrend(id) {
+    var f = state.farm && !state.farm.error ? state.farm : null, all = f && f.totals && f.totals.accounts, t = all && all[id];
+    var pts = ((t && t.series) || []).filter(function (x) { return x.views != null && x.comparable !== false; }).map(function (x) { return { d: Date.parse(x.day + "T12:00:00Z") / 86400000, v: Number(x.views) }; });
+    if (pts.length < 2) return null;
+    var last = pts[pts.length - 1], now = ((f.now || Date.now()) / 86400000);
+    if (now - last.d > 3) return null;
+    var near = function (d) { return pts.filter(function (x) { return Math.abs(x.d - d) <= 1; }).sort(function (a, b) { return Math.abs(a.d - d) - Math.abs(b.d - d); })[0] || null; };
+    var a = near(last.d - 7), b = near(last.d - 14);
+    if (!a || last.v < a.v) return null;
+    var gain = Math.round((last.v - a.v) / (last.d - a.d) * 7);
+    var prev = b && a.v >= b.v ? Math.round((a.v - b.v) / (a.d - b.d) * 7) : null;
+    return { gain: gain, prev: prev, dir: prev == null ? "" : gain > prev * 1.1 ? "up" : gain < prev * 0.9 ? "down" : "flat" };
+  }
+  /* where the account's totals can't be compared week to week (most phone readings), what its own posts of the last 7 days
+     have been read at. No arrow there: a newer post has simply had less time. */
+  function postViews(id) {
+    var f = state.farm && !state.farm.error ? state.farm : null, from = ((f && f.now) || Date.now()) - 7 * 86400000, n = 0, v = 0;
+    ((f && f.schedule) || []).forEach(function (r) {
+      if (r.account !== id || r.kind !== "post" || r.removed || !/^(posted|verified)$/.test(r.status) || (r.postedAt || r.at || 0) < from || !r.stats || r.stats.views == null) return;
+      n++; v += Number(r.stats.views) || 0;
+    });
+    return n ? { n: n, views: v } : null;
+  }
+  function trendHtml(id) {
+    var t = viewsTrend(id), p = t ? null : postViews(id);
+    if (p) return '<span class="actrend"><b>' + esc(fNum(p.views)) + "</b> views <small>on " + p.n + (p.n === 1 ? " post" : " posts") + " from the last 7 days</small></span>";
+    if (!t) return '<span class="actrend dmeta">No recent views to compare</span>';
+    return '<span class="actrend"><b>+' + esc(fNum(t.gain)) + "</b> views in 7 days" + (t.dir ? ' <small class="tr-' + t.dir + '">' + (t.dir === "up" ? "↑ up from " : t.dir === "down" ? "↓ down from " : "→ level with ") + esc(fNum(t.prev)) + " the week before</small>" : "") + "</span>";
+  }
   function accRowHtml(r, inNiche) {
     var id = esc(r.id), posts = r.styles.map(famWord).filter(Boolean).join(", ");
     /* inside a niche the heading already says what it posts and which accounts share its videos */
     var meta = inNiche === true ? "" : (posts ? "Posts " + posts : r.page && r.page.notSet ? NOTSET_WORD : r.tracked ? "" : "What it posts isn't set yet") + (r.sameAs.length ? (posts || !r.tracked ? " · " : "") + "same videos as " + mateWords(r.sameAs) : "");
-    return '<article class="acrow t-' + r.tone + '"><button type="button" class="acmain" data-fmacc="' + id + '" aria-label="Manage @' + esc(r.handle) + " on " + esc(r.app) + '">' +
-      '<span class="acname">' + appTag(r) + "<b>@" + esc(r.handle) + "</b></span>" +
+    var place = r.farm ? placeOfAcc(r.id) || (r.farm.phone ? "iPhone not reporting" : "No phone yet") : "";
+    var pace = r.farm && !r.farm.trackOnly && r.farm.posting && r.farm.status === "posting" ? (r.farm.posting.on === false ? "Posting is off" : paceWords(r.farm.posting)) : "";
+    var next = r.next ? "Next: " + r.next.word.toLowerCase() + " " + whenWord(r.next.at) : r.line;
+    /* 23 Dec 2026 (Farm tidy): the whole row opens the account; Post a video is the first button on its page */
+    return '<article class="acrow t-' + r.tone + '"><button type="button" class="acmain" data-fmacc="' + id + '" aria-label="Open ' + esc((place ? place + ", " : "") + "@" + r.handle + " on " + r.app) + '">' +
+      '<span class="acname">' + appTag(r) + (place ? "<b>" + esc(place) + '</b><small class="achandle">@' + esc(r.handle) + "</small>" : "<b>@" + esc(r.handle) + "</b>") + "</span>" +
       '<span class="acstat"><span class="fmpill s-' + r.tone + '">' + esc(r.pill) + "</span></span>" +
-      '<span class="acwho dmeta">' + esc(r.runner) + "</span>" +
-      '<span class="acnext dmeta">' + (r.next ? "Next: " + esc(r.next.word.toLowerCase()) + " " + esc(whenWord(r.next.at)) : esc(r.line)) + "</span>" +
+      '<span class="acwho">' + (r.farm || r.platform === "youtube" ? trendHtml(r.id) : '<span class="dmeta">' + esc(r.runner === "By hand" ? "Run by hand" : "Run by " + r.runner) + "</span>") + "</span>" +
+      '<span class="acnext dmeta">' + esc(next) + (pace ? "<small>" + esc(pace) + "</small>" : "") + "</span>" +
       (meta ? '<span class="acposts dmeta">' + esc(meta) + "</span>" : "") +
-      (r.needs && r.needs!==r.line ? '<span class="acneed">' + esc(r.needs) + "</span>" : "") + "</button>" +
-      '<div class="acacts">' + (r.tracked ? "" : '<button type="button" class="copybtn" data-acpost="' + id + '">Post</button>') + '<button type="button" class="copybtn" data-fmacc="' + id + '">Manage</button></div></article>';
+      (r.needs && r.needs!==r.line ? '<span class="acneed">' + esc(r.needs) + "</span>" : "") + '<i class="acgo" aria-hidden="true">›</i></button></article>';
   }
   /* the sets a new or moved account may join: every other record with no account on that app yet */
   function sameChoices(pl, ownSet) {
@@ -4628,8 +4680,15 @@
     var mine = AV_PL.map(function (x) { return [x[0], rows.filter(function (r) { return r.set === n.id && r.platform === x[0]; })[0] || null]; });
     var have = mine.filter(function (m) { return m[1]; }).length;
     return '<section class="acniche' + (n.missing.length ? " acniche-miss" : "") + '" aria-label="' + esc("Niche: " + n.name) + '"><h3 class="acnichet"><b>' + esc(n.name) + '</b><small class="dmeta">' +
-      (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" + lockRowHtml(n.page) + phoneCheckHtml(n.page) +
-      mine.map(function (m) { return m[1] ? accRowHtml(m[1], true) : missHtml(n, m[0]); }).join("") + "</section>";
+      (have === 3 ? "TikTok · Instagram · YouTube" : have + " of 3 accounts") + "</small></h3>" + phoneCheckHtml(n.page) +
+      mine.map(function (m) { return m[1] ? accRowHtml(m[1], true) : missHtml(n, m[0]); }).join("") + lockFoldHtml(n.page) + "</section>";
+  }
+  /* 23 Dec 2026 (Farm tidy): the lock questions sat above every niche's accounts. Same buttons, folded under them. */
+  function lockFoldHtml(pg) {
+    var body = lockRowHtml(pg);
+    if (!body) return "";
+    var all = stylesOfPg(pg), n = all.filter(function (k) { return lockedOf(pg).indexOf(k) >= 0; }).length;
+    return fold("lock-" + pg.id, "aclockf", "Niche lock <small>" + (n === all.length ? "Locked to these accounts" : n ? n + " of " + all.length + " locked" : "Not locked") + "</small>", body);
   }
   /* 11 Dec 2026 (Luke: "once an instagram account and tiktok account exist in one type of content it asks lock to these
      accounts and that niche is locked in"): per type the niche posts, "Lock <type> to these accounts?" (it has a TikTok
@@ -4680,7 +4739,7 @@
     if (!state.addAcc && tab === "all" && rows.length) h += '<p class="dmeta acnichenote">The phones post TikTok and Instagram. Each YouTube account shows who handles Shorts.</p>';
     if (su && su.error) h += '<p class="ednote edwarn">' + esc(su.error) + "</p>";
     if (!rows.length) h += '<div class="wscard"><p>' + (su ? "No account yet. Add your first TikTok, Instagram or YouTube account." : "Loading the accounts…") + "</p></div>";
-    else h += '<div class="aclist">' + (state.addAcc ? "" : '<p class="achdr" aria-hidden="true"><span>Account</span><span>Status</span><span>Run by</span><span>Next</span></p>') + (tab === "all" ? nichesHtml(rows, su && !su.error ? su.pages : []) : shown.map(accRowHtml).join("")) + "</div>";
+    else h += '<div class="aclist">' + (state.addAcc ? "" : '<p class="achdr" aria-hidden="true"><span>Account</span><span>Status</span><span>Views</span><span>Next</span></p>') + (tab === "all" ? nichesHtml(rows, su && !su.error ? su.pages : []) : shown.map(accRowHtml).join("")) + "</div>";
     if (!state.addAcc && (tab === "all" || tab === "youtube")) h += channelSummaryHtml(f);
     return h + videosHtml(f) + '<p class="ednote edsmall">The phones handle TikTok and Instagram. The Mac handles connected YouTube Shorts.</p>';
   }
@@ -4876,15 +4935,20 @@
     return needHash(JSON.stringify(["account",account,match && match.status,match && match.needs || text,match && match.health && match.health.at]));
   }
   function needsPanel(items,calendar,confirmed) {
-    var inbox=needView(items), active=inbox.shown, old=inbox.cleared;
+    var inbox=needView(items), active=inbox.shown, old=inbox.cleared, total=active.length;
+    /* 23 Dec 2026 (Farm tidy): Home shows what is broken plus enough to make five; the rest is one tap. Clear only ever
+       clears the lines on screen. */
+    var bad=active.filter(function(n){return n.tone==="bad";}).length, room=Math.max(5,bad), more=!calendar && total>room+1;
+    if(more && !state.needsAll)active=active.slice(0,room);
     var list=function(rows){return rows.map(function(x){return x.key;}).join(" ");};
     var h='<section class="wscard '+(calendar?'fmneeds':'hmneeds')+(active.length?' has':'')+'">'+
-      '<div class="hmneeds-head"><h2 class="t-lbl">Needs you'+(active.length?" · "+active.length:"")+'</h2>'+
-      (active.length?'<button type="button" class="copybtn" data-needs-clear="'+list(active)+'" aria-label="Clear all visible alerts">Clear all</button>':'')+'</div>';
+      '<div class="hmneeds-head"><h2 class="t-lbl">Needs you'+(total?" · "+total:"")+'</h2>'+
+      (active.length?'<button type="button" class="copybtn" data-needs-clear="'+list(active)+'" aria-label="Clear all visible alerts">'+(active.length<total?"Clear these":"Clear all")+'</button>':'')+'</div>';
     if(active.length) h+='<ul class="hmlist">'+active.map(function(n){
       return '<li><button type="button" class="hmneed n-'+n.tone+'" '+n.go+'><i></i><span>'+esc(n.text)+'</span><b>›</b></button></li>';
     }).join("")+'</ul>';
     else h+='<p class="dmeta" role="status">'+(old.length?"No new alerts.":confirmed?"Nothing needs you.":"Waiting for a fresh report.")+'</p>';
+    if(more)h+='<button type="button" class="fm-text hmmoreb" data-needsall aria-expanded="'+!!state.needsAll+'">'+(state.needsAll?"Show fewer":"Show "+(total-active.length)+" more")+'</button>';
     if(old.length)h+='<div class="hmrestore"><small class="dmeta">'+old.length+' cleared here</small><button type="button" class="copybtn" data-needs-restore="'+list(old)+'">Restore</button></div>';
     return h+'</section>';
   }
@@ -4926,14 +4990,18 @@
       }
     });
     var n=Object.keys(bad).length;
-    if(n)return {state:"error",text:n+(n===1?" account needs attention":" accounts need attention")};
+    if(n)return {state:"error",bad:Object.keys(bad),text:n+(n===1?" account needs attention":" accounts need attention")};
     if(waiting || !count)return {state:"waiting",text:!f?"Checking accounts…":!count?"No accounts checked":"Waiting for a fresh check"};
     return {state:"ok",text:"All accounts OK"};
   }
   function homeNeeds() {
     var out = [], f = state.farm && !state.farm.error ? state.farm : null, now = (f && f.now) || Date.now(), rows = allRows();
     var add = function (tone, text, go, key) { out.push({ tone: tone, text: text, go: go, key:key||needHash(tone+"|"+go+"|"+text) }); };
-    rows.forEach(function (r) { if (r.needs) add(r.tone === "bad" ? "bad" : "warn", "@" + r.handle + " (" + r.app + "): " + r.needs, 'data-fmacc="' + esc(r.id) + '"',accountNotice(r.id,r.needs)); });
+    rows.forEach(function (r) { if (r.needs) add(r.tone === "bad" ? "bad" : "warn", namedAcc(r.id, "@" + r.handle + " (" + r.app + ")") + ": " + r.needs, 'data-fmacc="' + esc(r.id) + '"',accountNotice(r.id,r.needs)); });
+    /* 23 Dec 2026 (Farm tidy): the Account checks row is gone from Home, so an account it flagged that has no line of its
+       own yet gets one here */
+    var flagged = accountCheck().bad || [];
+    rows.forEach(function (r) { if (!r.needs && flagged.indexOf(r.id) >= 0) add("bad", namedAcc(r.id, "@" + r.handle + " (" + r.app + ")") + ": its last check found a problem.", 'data-fmacc="' + esc(r.id) + '"', accountNotice(r.id, "check")); });
     /* 8 Dec 2026: a niche is three accounts; each one it lacks is said, with the button into + Add account */
     var su0 = state.setup && !state.setup.error ? state.setup : null;
     nicheList(su0 ? su0.pages : []).forEach(function (n) {
@@ -4947,7 +5015,7 @@
     if (f) {
       if (!f.online && (f.accounts || []).length) add("bad", f.lastSync ? "The iPhone farm hasn't checked in since " + mcAgo(f.lastSync, now) + "." : "The iPhone farm hasn't checked in yet.", 'data-farea="phones"',needHash("offline|"+f.lastSync));
       var failed = (f.schedule || []).filter(function (x) { return x.kind === "post" && (x.status === "failed" || x.status === "not_visible") && (x.at || 0) > now - 3 * 86400000; });
-      failed.forEach(function (x) { add("bad", "A post on " + fAcc(x.account) + " " + (x.verified==="unknown"?"couldn’t be confirmed":x.status === "failed" ? "failed" : "isn't visible") + (x.day ? " (" + dayWord(x.day) + ")" : "") + ". Check the account before any retry.", 'data-farea="sched" data-hmtab="failed"',needHash(JSON.stringify([x.id,x.account,x.at,x.status,x.verified,x.ranAt]))); });
+      failed.forEach(function (x) { add("bad", "A post on " + namedAcc(x.account) + " " + (x.verified==="unknown"?"couldn’t be confirmed":x.status === "failed" ? "failed" : "isn't visible") + (x.day ? " (" + dayWord(x.day) + ")" : "") + ". Check the account before any retry.", 'data-farea="sched" data-hmtab="failed"',needHash(JSON.stringify([x.id,x.account,x.at,x.status,x.verified,x.ranAt]))); });
       var lib=SU(), live=lib && lib.suiteNow && lib.suiteNow(f,{max:4});
       if(live){
         var behind=live.late.concat(live.unconfirmed);
@@ -4974,40 +5042,62 @@
     rows.forEach(function (r) {
       if (r.needs) return;
       var a = r.farm;
-      if (a && !r.notReady && !(r.page && r.page.notSet) && r.canSchedule && a.status === "posting" && !(a.scheduled > 0) && readyCount()) add("warn", "@" + r.handle + " (" + r.app + ") has nothing scheduled.", 'data-acpost="' + esc(r.id) + '"');
+      if (a && !r.notReady && !(r.page && r.page.notSet) && r.canSchedule && a.status === "posting" && !(a.scheduled > 0) && readyCount()) {
+        /* the key is the one it had before the iPhone's name was added, so a line already cleared stays cleared */
+        var go = 'data-acpost="' + esc(r.id) + '"', was = "@" + r.handle + " (" + r.app + ") has nothing scheduled.";
+        add("warn", namedAcc(r.id, "@" + r.handle + " (" + r.app + ")") + " has nothing scheduled.", go, needHash("warn|" + go + "|" + was));
+      }
     });
     var rank = { bad: 0, warn: 1, acc: 2 };
     return out.sort(function (x, y) { return rank[x.tone] - rank[y.tone]; });
   }
-  function homeHtml() { return '<div class="fmfarm hmwrap" id="fmHomeBody">' + homeLiveHtml() + "</div>" + homeMoreHtml(); }
+  /* 23 Dec 2026 (Farm tidy; Luke: quality of life). Home is four things: what needs you, what each iPhone is doing, what is
+     next, this week. The accounts list, Account checks and Yesterday repeated other places (Accounts, Needs you,
+     Accounts › Activity). What is not daily (numbers kept by hand, owners, learning, logins, Start over) is one tap away
+     in Settings, the same blocks with the same buttons. */
+  function homeHtml() {
+    if (state.homeSet) return '<div class="fmfarm hmset"><button type="button" class="fm-text" data-hmset="">‹ Farm home</button><h2 class="hmseth" id="hmSetHead" tabindex="-1">Settings and records</h2></div>' + homeMoreHtml();
+    return '<div class="fmfarm hmwrap" id="fmHomeBody">' + homeLiveHtml() + '</div><p class="hmsetlink"><button type="button" class="fm-text" data-hmset="1">Settings and records ›</button></p>';
+  }
+  /* each iPhone in one line: what it does now, else what it does next */
+  function homePhonesHtml(f, now) {
+    var ph = (f.phones || []).slice().sort(function (a, b) { return phoneName(a.name).localeCompare(phoneName(b.name)); }), check = accountCheck();
+    var short = function (id) { var a = fAccRec(id), pl = String(id).split(":")[0]; return (AV_WORD[pl] || pl) + " @" + (a.handle || String(id).split(":").slice(1).join(":")); };
+    return '<section class="wscard hmphones"><div class="hmphhead"><h2 class="t-lbl">iPhones</h2><small class="dmeta">' + (state.farmStale ? "Last known" : (f.online ? "Farm on" : "Farm not heard from") + (f.lastSync ? " · heard " + esc(mcAgo(f.lastSync, now)) : "")) + "</small></div>" +
+      (ph.length ? '<ul class="hmphs">' + ph.map(function (p) {
+        var busy = p.busy, c = phoneColour(p.name), item = busy && busy.item ? (f.schedule || []).filter(function (x) { return x.id === busy.item; })[0] : null;
+        var line = !p.online ? "Not connected to the Mac mini" : busy ? esc(FK_WORD[busy.kind] || busy.kind) + (item ? " · " + esc(short(item.account)) : "") + (busy.since ? " · " + sinceHtml(busy.since) : "")
+          : p.next && p.next.at ? "Free · next " + esc((FK_WORD[p.next.kind] || p.next.kind).toLowerCase()) + " " + esc(whenWord(p.next.at)) : "Free";
+        return '<li><button type="button" class="hmph" data-farea="phones"><span class="fmphdot' + (c ? " ph-" + c : "") + '" aria-hidden="true"></span><span class="hmphid"><b>' + esc(phoneName(p.name || p.model)) + "</b><small>" + line + "</small>" + (p.wifi ? '<small class="edwarn">On Wi-Fi: turn it off on this phone</small>' : "") + "</span>" +
+          '<span class="fmpill ' + (!p.online ? "s-bad" : busy ? "s-run" : "s-ok") + '">' + (!p.online ? "Offline" : busy ? "Working" : "Online") + "</span></button></li>";
+      }).join("") + "</ul>" : '<p class="dmeta">No phone has checked in yet.</p>') +
+      (check.state === "waiting" && allRows().length ? '<p class="dmeta">Account checks: ' + esc(check.text.charAt(0).toLowerCase() + check.text.slice(1)) + ".</p>" : "") + "</section>";
+  }
   function homeLiveHtml() {
-    var f = state.farm, ok = f && !f.error, now = (ok && f.now) || Date.now(), needs = homeNeeds(), rows = allRows();
-    var report = window.HQReport;
-    var h = report ? report.weekHtml(ok ? report.week(f, rows) : null, weekState()) : "";
+    var f = state.farm, ok = f && !f.error, now = (ok && f.now) || Date.now(), rows = allRows(), report = window.HQReport, h = "";
     if (!ok && f && f.error) h = '<p class="ednote edwarn" role="status">' + esc(f.error) + "</p>";
-    h += needsPanel(needs,false,ok && !state.farmStale && f.online);
-    h += (ok ? farmLight(f) : "") + farmMsgHtml();
-    if (window.HQOperators) h += HQOperators.place("accounts");
-    var ready = readyCount(), queue = (ok ? f.schedule || [] : []).filter(function (r) { return /^(scheduled|needs_caption|in_progress)$/.test(r.status); });
-    var phone = queue.filter(function (r) { return r.kind === "post" && r.platform !== "youtube"; });
-    var phones = (ok ? f.accounts || [] : []).filter(function (a) { return a.phone && phone.some(function (r) { return r.account === a.id; }); }).map(function (a) { return a.phone; });
-    if (phones.length && phone.length > 1 && phones.every(function (id) { return id === phones[0]; })) h += '<p class="ednote edwarn">One phone carries all ' + phone.length + ' scheduled posts. Check Phones before changing its connection.</p>';
+    if (state.farmStale) h += '<p class="ednote edwarn">Unable to refresh. Showing last known phone information.</p>';
+    h += needsPanel(homeNeeds(), false, ok && !state.farmStale && f.online) + farmMsgHtml();
     var cover = (ok ? f.accounts || [] : []).filter(function (a) { return a.openDay; });
     var openLine = cover.length ? '<p class="dmeta hmopen"><b>First open day</b> · ' + cover.map(function (a) {
       var days = Math.max(0, Math.round((Date.parse(a.openDay) - Date.parse(fDay(now))) / 86400000));
       return "@" + esc(a.handle) + " " + esc(dayWord(a.openDay)) + (days ? " (" + days + (days === 1 ? " day" : " days") + " covered)" : " (nothing booked today)");
     }).join(" · ") + "</p>" : "";
-    h += '<div class="hmquick"><section class="wscard hmpost"><h2 class="t-lbl">Post a video</h2><p><b>' + esc(ready) + "</b> ready in the Library" + (reviewCount() ? " · " + esc(reviewCount()) + " to review" : "") + '.</p><div class="edacts"><button type="button" class="edok" data-farea="post" data-fpost="ready">Schedule a video</button><button type="button" class="copybtn" data-farea="post" data-fpost="ready" data-upopen="1">Upload a video</button><button type="button" class="copybtn" data-farea="make">Make more</button></div></section></div>';
-    /* coming up: the next things on the schedule */
-    var up = ok ? (f.schedule || []).filter(function (r) { return (r.status === "scheduled" || r.status === "needs_caption" || r.status === "in_progress") && (r.at || 0) > now - 30 * 60000; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); }).slice(0, 6) : [];
-    h += '<div class="hmgrid"><section class="wscard"><h2 class="t-lbl">Coming up</h2>' + (up.length ? '<ol class="hmup">' + up.map(function (r) {
-      return '<li class="g-' + esc(FS_GRP[r.status] || "scheduled") + '"><i></i><time>' + esc(r.at ? whenWord(r.at) : "—") + "</time><span><b>" + esc(FK_WORD[r.kind] || r.kind) + "</b> " + esc(fAcc(r.account)) + (r.status === "needs_caption" ? ' <small class="dmeta">Preparing the caption</small>' : "") + (r.status === "in_progress" ? ' <span class="fmpill s-run">Running now</span>' : "") + ' <small class="dmeta">' + rowLive(r) + "</small></span></li>";
-    }).join("") + "</ol>" : '<p class="dmeta">Nothing on the schedule.</p>') + openLine + '<div class="edacts hmlinks"><button type="button" class="fm-text" data-farea="sched">Open the calendar ›</button><button type="button" class="fm-text" data-farea="farm" data-acview="activity">All activity ›</button></div></section>';
-    h += '<section class="wscard"><h2 class="t-lbl">Accounts · ' + rows.length + "</h2>" + (rows.length ? '<ul class="hmaccs">' + rows.slice(0, 8).map(function (r) {
-      return '<li><button type="button" class="hmacc" data-fmacc="' + esc(r.id) + '">' + appTag(r) + "<b>@" + esc(r.handle) + '</b><span class="fmpill s-' + r.tone + '">' + esc(r.pill) + "</span></button></li>";
-    }).join("") + "</ul>" : '<p class="dmeta">' + (state.setup ? "No account yet." : "Loading…") + "</p>") + '<button type="button" class="fm-text" data-allaccounts data-farea="farm">All accounts and videos ›</button></section></div>';
-    if (ok) h += dailyHtml(f.daily);
+    /* what is running now is on its iPhone's line; here only what no reported phone is showing, then what comes next */
+    var shownRuns = (ok ? f.phones || [] : []).map(function (p) { return p.online && p.busy ? p.busy.item : ""; });
+    var up = ok ? (f.schedule || []).filter(function (r) { return (r.status === "scheduled" || r.status === "needs_caption" || r.status === "in_progress") && (r.at || 0) > now - 30 * 60000 && !(r.status === "in_progress" && shownRuns.indexOf(r.id) >= 0); }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); }).slice(0, 4) : [];
+    h += '<div class="hmgrid">' + (ok ? homePhonesHtml(f, now) : "") + '<section class="wscard"><h2 class="t-lbl">Coming up</h2>' + (up.length ? '<ol class="hmup">' + up.map(function (r) {
+      return '<li class="g-' + esc(FS_GRP[r.status] || "scheduled") + '"><i></i><time>' + esc(r.at ? whenWord(r.at) : "—") + "</time><span><b>" + esc(FK_WORD[r.kind] || r.kind) + "</b> " + esc(namedAcc(r.account)) + (r.status === "needs_caption" ? ' <small class="dmeta">Preparing the caption</small>' : "") + (r.status === "in_progress" ? ' <span class="fmpill s-run">Running now</span>' : "") + ' <small class="dmeta">' + rowLive(r) + "</small></span></li>";
+    }).join("") + "</ol>" : '<p class="dmeta">' + (shownRuns.some(Boolean) ? "Nothing else on the schedule." : "Nothing on the schedule.") + "</p>") + openLine + '<div class="edacts hmlinks"><button type="button" class="fm-text" data-farea="sched">Open the calendar ›</button><button type="button" class="fm-text" data-farea="farm" data-acview="activity">All activity ›</button></div></section></div>';
+    h += report ? report.weekHtml(ok ? report.week(f, rows) : null, weekState()) : "";
+    h += '<section class="wscard hmpost"><p><b>' + esc(readyCount()) + "</b> ready in the Library" + (reviewCount() ? " · " + esc(reviewCount()) + " to review" : "") + '</p><div class="edacts"><button type="button" class="edok" data-farea="post" data-fpost="ready">Schedule a video</button><button type="button" class="copybtn" data-farea="post" data-fpost="ready" data-upopen="1">Upload a video</button><button type="button" class="copybtn" data-farea="make">Make more</button></div></section>';
     return h;
+  }
+  /* 23 Dec 2026: this was on Home; it is about the phones' connection, so it is said on Phones */
+  function onePhoneHtml(f) {
+    var phone = (f.schedule || []).filter(function (r) { return /^(scheduled|needs_caption|in_progress)$/.test(r.status) && r.kind === "post" && r.platform !== "youtube"; });
+    var phones = (f.accounts || []).filter(function (a) { return a.phone && phone.some(function (r) { return r.account === a.id; }); }).map(function (a) { return a.phone; });
+    return phones.length && phone.length > 1 && phones.every(function (id) { return id === phones[0]; }) ? '<p class="ednote edwarn">One phone carries all ' + phone.length + " scheduled posts. Check it before changing its connection.</p>" : "";
   }
   // Keep the drill-down through status refreshes without writing preferences.
   function weekState() {
@@ -5198,7 +5288,7 @@
     var accs = (f.accounts || []).concat(ytAccs()), fa = accs.some(function (a) { return a.id === state.actAcc; }) ? state.actAcc : "";
     var items = (f.activity || []).concat(ytActs()).filter(function (x) { return !fa || x.account === fa; }), rows = (f.schedule || []).filter(function (r) { return !fa || r.account === fa; });
     var pick = accs.length > 1 ? '<label class="fmsacc">Account <select data-actacc="1"><option value="">All accounts</option>' + accs.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === fa ? " selected" : "") + ">" + esc(a.label) + "</option>"; }).join("") + "</select></label>" : "";
-    return '<button type="button" class="fm-text" data-acview="">‹ All accounts</button>' + farmLight(f) + '<section class="wscard"><h2 class="t-lbl">Activity</h2><p class="dmeta">Phone activity and YouTube publishing history. Up to 40 recent events per phone account and 200 phone events overall. Open an account for older events.</p>' + pick + activityHtml(items, { rows: rows, all: true }) + "</section>";
+    return '<button type="button" class="fm-text" data-acview="">‹ All accounts</button>' + farmLight(f) + dailyHtml(f.daily) + '<section class="wscard"><h2 class="t-lbl">Activity</h2><p class="dmeta">Phone activity and YouTube publishing history. Up to 40 recent events per phone account and 200 phone events overall. Open an account for older events.</p>' + pick + activityHtml(items, { rows: rows, all: true }) + "</section>";
   }
   /* a post's options: cover frame, first comment, "any time that day" (Pamba round 2) */
   function optLine(r) {
@@ -6034,11 +6124,11 @@
       '<div class="cs-options"' + (state.csTools ? "" : " hidden") + '>' + pickPhone + pickAcc + (view === "list" ? "" : filterHtml(rows) + '<label>Go to date <input type="date" data-csdate value="' + d + '"></label>') + '<button type="button" data-csreset>Reset</button></div>' +
       '<div class="cs-channels">' + [["","All"],["tiktok","TikTok"],["instagram","Instagram"],["youtube","YouTube"]].filter(function(x) { return !phone || x[0] !== "youtube"; }).map(function (x) { return '<button type="button" class="pl-' + x[0] + '" data-csplat="' + x[0] + '" aria-pressed="' + ((state.fsPlatform || "") === x[0]) + '">' + (x[0] ? "<i></i>" : "") + x[1] + "</button>"; }).join("") + '</div>' + ccFind("sched", "Search the calendar") +
       '</div>' + (phone || fa ? '<div class="cs-active">' + (phone ? '<button type="button" data-csphonejump="" aria-label="Clear phone filter">' + esc(phoneName(phone.name)) + ' ×</button>' : "") + (fa ? '<button type="button" data-csallacc aria-label="Clear account filter">' + esc(fAcc(fa)) + ' ×</button>' : "") + "</div>" : "") +
-      '<div class="cs-info"><span class="' + (f.online && !state.farmStale ? "cs-on" : "cs-off") + '">' + (state.farmStale ? "Last known" : f.online ? "Farm on" : "Farm offline") + "</span> · " + esc(fz().replace("_"," ")) + (n||cleared ? '<button type="button" data-csneeds aria-expanded="' + !!state.csNeeds + '">' + (n?n+(n === 1 ? " needs attention" : " need attention"):cleared+" cleared") + " ›</button>" : "") + "</div>" +
+      '<div class="cs-info"><span class="' + (f.online && !state.farmStale ? "cs-on" : "cs-off") + '">' + (state.farmStale ? "Last known" : f.online ? "Farm on" : "Farm offline") + "</span>" + (f.lastSync && !state.farmStale ? " · heard " + esc(mcAgo(f.lastSync, f.now || Date.now())) : "") + " · " + esc(fz().replace("_"," ")) + (n||cleared ? '<button type="button" data-csneeds aria-expanded="' + !!state.csNeeds + '">' + (n?n+(n === 1 ? " needs attention" : " need attention"):cleared+" cleared") + " ›</button>" : "") + "</div>" +
       (offlinePairs.length && canCompose()?'<p class="pw-alert" role="status">Check YouTube access for '+offlinePairs.map(function(y){return "@"+esc(y.handle);}).join(", ")+'. TikTok bookings stay in place.</p>':"")+
       (state.csNeeds ? needsHtml({ needs: scoped }) : "") + body +
       /* 14 Dec 2026: Library and Create are on the compass above the calendar */
-      (view === "week" ? '<div class="cs-foot"><button type="button" data-fmstab="posted">Done</button></div>' : "") + farmLight(f) + "</section>";
+      (view === "week" ? '<div class="cs-foot"><button type="button" data-fmstab="posted">Done</button></div>' : "") + "</section>";
   }
   function phoneIds(p, f) {
     var ids = new Set((p.accounts || []).concat((f.accounts || []).filter(function (a) { return p.udid && a.phone === p.udid; }).map(function (a) { return a.id; })));
@@ -6091,7 +6181,8 @@
       '<span class="fmpill ' + state3[1] + '">' + state3[0] + "</span></header>" +
       (p.wifi ? '<p class="ednote edwarn">On Wi-Fi: the farm wants mobile data only. Turn Wi-Fi off on this phone.</p>' : "") +
       '<p class="fmphnow"><span>Now</span>' + esc(now) + "</p>";
-    h += slotHtml(p, f);
+    /* 23 Dec 2026 (Farm tidy): what to do comes right after what it is doing; runs and the log are one History fold */
+    h += phoneFixHtml(p, f) + slotHtml(p, f);
     /* 15 Dec 2026 (clarity round 3): each account is listed once, with its last health check on its own row (they were
        listed again in a second "Account checks" list) */
     var chk = phoneChecks(p, f);
@@ -6103,7 +6194,7 @@
     h += '<p class="fmphline"><span>Today</span>' + esc(todayBits.length ? todayBits.join(" · ") : "Nothing planned yet") + "</p>";
     if (p.next) h += '<p class="fmphline"><span>Next</span>' + esc((FK_WORD[p.next.kind] || p.next.kind) + " · " + fAcc(p.next.account) + (p.next.at ? " at " + fTime(p.next.at) : "")) + "</p>";
     if (p.udid && accs.length) h += '<button type="button" class="cs-phjump" data-csphonejump="' + esc(p.udid) + '">View phone schedule <i aria-hidden="true">→</i></button>';
-    return h + phoneFixHtml(p, f) + phoneLogHtml(p, f) + "</section>";
+    return h + phoneHistoryHtml(p, f) + "</section>";
   }
   /* 10 Dec 2026 (Luke: "a log is added to the phone section, and it says what happened and how it was fixed"):
      each problem on the phone, newest first: what happened, how it was fixed, how it ended, and the screen Claude saw */
@@ -6141,7 +6232,7 @@
   function phonesListHtml(f) {
     var ph = (f.phones || []).slice().sort(function (a, b) { return phoneName(a.name).localeCompare(phoneName(b.name)); });
     var free = ph.reduce(function (a, p) { return phoneSlots(p, f).map(function (n, i) { return a[i] + Math.max(0, 2-n); }); }, [0,0]);
-    return farmLight(f) + (ph.length ? '<div class="cs-fleet"><strong>' + ph.length + (ph.length === 1 ? " iPhone" : " iPhones") + '</strong> · Open slots <b>' + free[0] + ' TikTok</b> <b>' + free[1] + ' Instagram</b><small>Planning for two accounts per app on each phone. Includes offline phones.</small><small class="su-own">The Mac mini runs every phone: posts, warm-ups and checks start by themselves. You handle cables, sign-ins and appeals. Pause or resume an account on its own page.</small></div>' + ph.map(function (p) { return phoneCard(p, f); }).join("") : '<section class="wscard fmph"><h2 class="t-lbl">iPhone farm</h2><p>No phone has checked in yet. The first, an iPhone 12, is being set up on the Mac mini.</p></section>');
+    return farmLight(f) + (ph.length ? '<div class="cs-fleet"><strong>' + ph.length + (ph.length === 1 ? " iPhone" : " iPhones") + '</strong> · Open slots <b>' + free[0] + ' TikTok</b> <b>' + free[1] + ' Instagram</b></div>' + fold("how", "su-how", "How the phones work", '<p class="dmeta">Planning for two accounts per app on each phone. Includes offline phones.</p><p class="dmeta su-own">The Mac mini runs every phone: posts, warm-ups and checks start by themselves. You handle cables, sign-ins and appeals. Pause or resume an account on its own page.</p>') + onePhoneHtml(f) + ph.map(function (p) { return phoneCard(p, f); }).join("") : '<section class="wscard fmph"><h2 class="t-lbl">iPhone farm</h2><p>No phone has checked in yet. The first, an iPhone 12, is being set up on the Mac mini.</p></section>');
   }
   function farmBodyHtml() {
     var f = state.farm;
@@ -7030,7 +7121,7 @@
     var L = SU();
     if (!L) return "";
     /* the card's own Wi-Fi line and its log below already say those two */
-    var v = L.suitePhone(p, f, { today: fDay(f.now || Date.now()), skip: ["wifi", "log"] });
+    var v = L.suitePhone(p, f, { today: fDay(f.now || Date.now()), skip: ["wifi"] }); /* 23 Dec 2026: the log is folded, so an unfixed problem in it is said here */
     /* 15 Dec 2026 (clarity round 2): scan order. Something to fix: it is the first thing, with its steps. Nothing to
        fix: one line. Checks fold away while they are routine and open, marked, when the evidence is stale or missing.
        The "who runs this" sentence is said once for the whole page (phonesListHtml), not on every card. */
@@ -7045,10 +7136,14 @@
         (c.who === "phone" ? "The phone handles this by itself." : "Needs you at the phone.") + "</small>" +
         (c.account ? '<button type="button" class="fm-text" data-fmacc="' + esc(c.account) + '">Open the account ›</button>' : c.key === "runs" && p.udid ? '<button type="button" class="fm-text" data-csphonejump="' + esc(p.udid) + '">Open its schedule ›</button>' : "") + "</li>";
     }).join("") + "</ol>";
-    if (v.runs.length) h += '<details class="fold su-runs"><summary>Recent runs · ' + v.runs.length + "</summary><ol>" + v.runs.map(function (r) {
-      return "<li><time>" + esc(logWhen(r.at, f)) + "</time><span><b>" + esc(SU_RUN[r.kind] || r.kind) + "</b> " + esc(String(fAcc(r.account)).replace(/ \([^)]*\)$/, "")) + " · " + esc(SU_RUN_ST[r.status] || r.status) + (r.text ? "<small>" + esc(r.text) + "</small>" : "") + "</span></li>";
-    }).join("") + "</ol></details>";
     return h + "</div>";
+  }
+  function phoneHistoryHtml(p, f) {
+    var L = SU(), runs = L ? L.suitePhone(p, f, {}).runs : [], log = (p.log || []).length;
+    return fold("hist-" + (p.udid || p.name || ""), "su-runs", "History <small>" + runs.length + (runs.length === 1 ? " run" : " recent runs") + " · " + (log ? log + (log === 1 ? " problem" : " problems") : "no problems") + "</small>",
+      (runs.length ? '<h3 class="fmplh">Recent runs</h3><ol>' + runs.map(function (r) {
+        return "<li><time>" + esc(logWhen(r.at, f)) + "</time><span><b>" + esc(SU_RUN[r.kind] || r.kind) + "</b> " + esc(String(fAcc(r.account)).replace(/ \([^)]*\)$/, "")) + " · " + esc(SU_RUN_ST[r.status] || r.status) + (r.text ? "<small>" + esc(r.text) + "</small>" : "") + "</span></li>";
+      }).join("") + "</ol>" : "") + phoneLogHtml(p, f));
   }
   /* one entry per niche that posts: the categories it takes and how many posts a day its fastest phone account needs */
   function suTakers() {
@@ -7470,7 +7565,7 @@
     var nm = d.numbers || {}, roll = d.rollups || {};
     var songs = (roll.viewsPerSong || []).map(function (x) { return "<li><span>" + esc(x.song) + "</span><b>" + esc(plural(x.views, "view", "views")) + "</b></li>"; }).join("");
     return notice + '<p class="fmbig">' + esc(plural(allRows().length, "account", "accounts")) + " · " + esc(plural(nm.posts, "post", "posts")) + " recorded · " + esc(plural(nm.views, "view", "views")) + "</p>" +
-      '<p class="dmeta">Posts recorded by hand. Record one on an account\'s page (Manage › Overview). What the phones posted is counted on Home and on each account.</p>' +
+      '<p class="dmeta">Posts recorded by hand. Record one on an account\'s page (tap it in Accounts, then Overview). What the phones posted is counted on Home and on each account.</p>' +
       (songs ? '<details class="fold"><summary>Views per song</summary><ul class="edrows">' + songs + "</ul></details>" : "") + tapsHtml();
   }
   /* Spotify taps per account, from each account's bio link (a link that names an account HQ doesn't list says so) */
@@ -7496,6 +7591,7 @@
   function pagesPatch() {
     navBadges();
     if (state.sub === "farm" && !acTyping()) { var fb = $("fmFarmBody"); if (fb) replaceHere(fb, farmBodyHtml()); }
+    var hd = $("fmAccHead"); if (hd && state.sub === "farm") hd.textContent = accHead();
     if (state.sub !== "home") return;
     var nn = $("fmFarmNums"); if (nn) nn.innerHTML = numbersHtml();
     var tm = $("fmFarmTeam"); if (tm) tm.innerHTML = teamHtml();
@@ -8062,7 +8158,7 @@
     }
     var ref = ev.target.closest && ev.target.closest("#edMake [data-mkref]");
     if (ref && ref.getAttribute) { watchReference(ref.getAttribute("data-mkref")); return; }
-    var t = ev.target.closest && ev.target.closest("[data-farea],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-hjv],[data-hjfull]," +
+    var t = ev.target.closest && ev.target.closest("[data-farea],[data-hmset],[data-needsall],[data-fpost],[data-esub],[data-eok],[data-eno],[data-elikeopen],[data-elike],[data-enote],[data-ecancel],[data-eundo],[data-etap],[data-emore],[data-egenre],[data-eall],[data-eallyes],[data-eallno],[data-enew],[data-ejcancel],[data-ejyes],[data-ejkeep],[data-ejagain],[data-ejclear],[data-ejclrall],[data-ejclrallyes],[data-ejclrallno],[data-pdl],[data-psave],[data-pfile],[data-pyes],[data-pnot],[data-pundo],[data-cstoolbox],[data-cslearning],[data-mkopen],[data-mkwhy],[data-mkn],[data-mkset],[data-mklast],[data-mkgo],[data-mkback],[data-mkjobs],[data-mkmore],[data-hjv],[data-hjfull]," +
       "[data-fmlogout],[data-fmpeople],[data-elowmake],[data-pbank],[data-ptake],[data-gocancel],[data-gokeep],[data-gothen],[data-pdel],[data-pdelyes],[data-pdelno],[data-pback],[data-pbackyes],[data-pbackno],[data-psort],[data-pmark],[data-pmarkyes],[data-pmarkno],[data-pgthr],[data-capnext],[data-capedit],[data-capdel],[data-capok],[data-capcancel],[data-capadd],[data-capmore]," +
       "[data-soyes],[data-ppick],[data-phand],[data-issuefix],[data-waitpl],[data-upopen],[data-upx],[data-uppause],[data-up-remove]");
     if (!t) return;
@@ -8086,7 +8182,18 @@
       if (ux && t.getAttribute("data-upx") === "no") { ux.arm = false; drawMain(); return; }
       state.up = null; selectUploadFile(null); drawMain(); return;
     }
-    if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); if (t.getAttribute("data-farea") === "farm" && !t.hasAttribute("data-fmacc")) { if (t.hasAttribute("data-allaccounts")) { state.alTab = "all"; state.addAcc = null; state.acRm = null; } state.facc = ""; state.faccData = null; state.fPanel = ""; state.fview = t.getAttribute("data-acview") || ""; state.rp = null; state.af = null; } setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || (t.getAttribute("data-farea") === "post" && state.sub !== "post" ? "ready" : ""), t.getAttribute("data-fto") || ""); return; }
+    if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); if (t.getAttribute("data-farea") === "farm" && !t.hasAttribute("data-fmacc")) { state.facc = ""; state.faccData = null; state.fPanel = ""; state.fview = t.getAttribute("data-acview") || ""; state.rp = null; state.af = null; } setArea(t.getAttribute("data-farea"), t.getAttribute("data-fpost") || (t.getAttribute("data-farea") === "post" && state.sub !== "post" ? "ready" : ""), t.getAttribute("data-fto") || ""); return; }
+    if (t.hasAttribute("data-needsall") && t.closest("#editsBody")) {
+      state.needsAll = !state.needsAll; navBadges();
+      var nb = document.querySelector("[data-needsall]"); if (nb && nb.focus) nb.focus({ preventScroll: true });
+      return;
+    }
+    if (t.hasAttribute("data-hmset") && t.closest("#editsBody")) {
+      state.homeSet = !!t.getAttribute("data-hmset"); drawMain();
+      try { window.scrollTo(0, 0); } catch (e) {}
+      var hf = state.homeSet ? $("hmSetHead") : document.querySelector("[data-hmset]"); if (hf && hf.focus) hf.focus({ preventScroll: true });
+      return;
+    }
     if (t.hasAttribute("data-waitpl") && t.closest("#editsBody")) { state.waitPl = t.getAttribute("data-waitpl"); drawMain(); return; }
     if (t.hasAttribute("data-fpost") && t.closest("#editsBody")) { state.post = t.getAttribute("data-fpost"); state.readyMsg = ""; tap(); setArea("post", state.post); return; }
     if (t.hasAttribute("data-retry-history")) { window.HQWorkspace.reload(); return; }
@@ -8270,7 +8377,7 @@
   document.addEventListener("toggle", function (ev) { var d = ev.target; if (d && d.classList && d.classList.contains("edhand")) state.handOpen = !!d.open; if (d && d.classList && d.classList.contains("edtakenlist")) state.heldOpen = !!d.open; if (d && d.classList && d.classList.contains("fmfin") && d.isConnected!==false) {
       if(d.id==="fmDlFin")state.dlFinOpen=state.mkPanel==="fmDl" && !!d.open;
       else state.finOpen=state.mkPanel==="edJobs" && !!d.open;
-    } if (d && d.id === "fmLearn") state.learnOpen = !!d.open; if (d && d.id === "ccLearn") state.ccLearn = !!d.open; if (d && d.classList && d.classList.contains("fmso")) (state.so || (state.so = {})).open = !!d.open; }, true);
+    } if (d && d.id === "fmLearn") state.learnOpen = !!d.open; if (d && d.id === "ccLearn") state.ccLearn = !!d.open; if (d && d.getAttribute && d.getAttribute("data-fold")) (state.folds || (state.folds = {}))[d.getAttribute("data-fold")] = !!d.open; if (d && d.classList && d.classList.contains("fmso")) (state.so || (state.so = {})).open = !!d.open; }, true);
   /* typing in Set up's forms is kept as it goes (never drawn again under the thumb); the save button follows the name */
   document.addEventListener("input", function (ev) {
     var t = ev.target;
@@ -8830,7 +8937,7 @@
     /* 8 Dec 2026 (Accounts v2), for tests/hq-accounts-v2-page.test.mjs */
     /* 8 Dec 2026 (Accounts v3), for tests/hq-accounts-v3-page.test.mjs */
     schedAccounts: schedAccounts, paceOf: paceOf, paceWords: paceWords, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, plannerPairs: plannerPairs, plannerRoute: plannerRoute, hsHtml: hsHtml, hsSend: hsSend, hsBoxHtml: hsBoxHtml, pickStep: pickStep, pickHtml: pickHtml, pickAskHtml: pickAskHtml, pickTick: pickTick, pickSend: pickSend, fpDone: fpDone, mayGet: mayGet, tickedFor: tickedFor, tickHtml: tickHtml, uploadHtml: uploadHtml, sendUpload: sendUpload, handHtml: handHtml, takenCard: takenCard, lightsOf: lightsOf,
-    inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml,
+    inWord: inWord, sinceWord: sinceWord, feedOf: feedOf, activityAllHtml: activityAllHtml, accRecordsHtml: accRecordsHtml, accTrackedHtml: accTrackedHtml, homeMoreHtml: homeMoreHtml, homeLiveHtml: homeLiveHtml, viewsTrend: viewsTrend, namedAcc: namedAcc,
     numbersHtml: numbersHtml, teamHtml: teamHtml, accVideoSetHtml: accVideoSetHtml, accFarmSetHtml: accFarmSetHtml, areas: function () { return AREAS.map(function (a) { return a[0]; }); },
     accountRows: accountRows, accRowHtml: accRowHtml, phoneCard: phoneCard, phoneName: phoneName, phoneLogHtml: phoneLogHtml, phonesListHtml: phonesListHtml, nicheList: nicheList, nichesHtml: nichesHtml, addNicheHtml: addNicheHtml, accountsListHtml: accountsListHtml, channelSummaryHtml: channelSummaryHtml, homeHtml: homeHtml, homeNeeds: homeNeeds, addAccHtml: addAccHtml, postActs: postActs, sameChoices: sameChoices, accHead: accHead,
     /* 8 Dec 2026 (Pamba round 2), for tests/edits-farm-pamba2-page.test.mjs */
