@@ -44,7 +44,8 @@ test("Farm Home: weekly totals and Needs you come first, then what is coming wit
   st.farm = farm({ accounts: [ACC(TT, { openDay: "2026-12-18" }), ACC(IG)], schedule: [row("a", IG, 5), row("f", IG, -20, { status: "failed" })] });
   const html = E.homeLiveHtml();
   const at = (s) => { const i = html.indexOf(s); assert.ok(i >= 0, s); return i; };
-  assert.ok(at(">This week</strong>") < at(">Views gained<strong>") && at(">Views gained<strong>") < at(">Needs you · ") && at(">Needs you · ") < at(">Coming up</h2>") && at(">Coming up</h2>") < at(">Accounts · "), "the order of the page");
+  /* 23 Dec 2026 (Farm tidy) */ assert.ok(at(">Needs you · ") < at(">iPhones</h2>") && at(">iPhones</h2>") < at(">Coming up</h2>") && at(">Coming up</h2>") < at(">This week</strong>") && at(">This week</strong>") < at(">Views gained<strong>"), "the order of the page");
+  assert.doesNotMatch(html, />Accounts · |Account checks<\/strong>|>Yesterday · /, "said once, in Accounts, Needs you and Activity");
   assert.match(html, /A post on @made_up \(Instagram\) failed/);
   assert.match(html, /<\/ol><p class="dmeta hmopen"><b>First open day<\/b> · @made_up Fri 18 Dec \(3 days covered\)<\/p><div class="edacts hmlinks"><button type="button" class="fm-text" data-farea="sched">Open the calendar ›<\/button>/);
   assert.doesNotMatch(html, /Next open posting day/, "it was a card of its own");
@@ -52,7 +53,7 @@ test("Farm Home: weekly totals and Needs you come first, then what is coming wit
   assert.match(html, /data-needs-clear=/);
   assert.doesNotMatch(html, /Farm reporting|Now and next/);
   /* every action Home had is still there */
-  for (const a of ['data-farea="post" data-fpost="ready">Schedule a video<', 'data-upopen="1">Upload a video<', 'data-farea="make">Make more<', 'data-farea="farm" data-acview="activity">All activity ›<', 'data-allaccounts data-farea="farm">All accounts and videos ›<'])
+  for (const a of ['data-farea="post" data-fpost="ready">Schedule a video<', 'data-upopen="1">Upload a video<', 'data-farea="make">Make more<', 'data-farea="farm" data-acview="activity">All activity ›<'])
     assert.ok(html.includes(a), a);
   // A quiet farm keeps one actionable report in Needs you.
   st.farm = farm({ online: false, lastSync: NOW - 3 * H1, schedule: [row("c", IG, -2)], phones: [{ udid: "p1", name: "x", online: false }] });

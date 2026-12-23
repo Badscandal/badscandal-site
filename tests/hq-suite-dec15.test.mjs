@@ -108,7 +108,8 @@ test("a Mac check: stale or errored evidence is said as such, never as failed wo
      contract this page relies on is unchanged: null, or { online, at } */
   assert.match(PHONE, /info:function\(\)\{return info[^}]*\{online:[^,]+,at:Number\(info\.at\)\|\|0\}:null;\}/);
   // 19 Dec 2026: worker controls are on Farm Home. The old artist wrapper is retired.
-  assert.match(JS,/if \(window.HQOperators\) h \+= HQOperators\.place\("accounts"\);/);
+  // 23 Dec 2026: Farm Home says each flagged account in Needs you; the controls stay on Phones.
+  assert.match(JS,/HQOperators\.place\("phones"\)/);
   assert.doesNotMatch(PHONE,/HQEdits\.nowCard/);
 });
 
@@ -262,7 +263,7 @@ test("a phone card: what to do, each account's check and recent runs; only links
   assert.match(html, /data-fmacc="tiktok:made_up">[\s\S]*?<\/button><p class="su-chk c-ok"><span>Health check<\/span>1 h ago · No restrictions\.<\/p><\/li>/);
   assert.match(html, /data-fmacc="instagram:made_up">[\s\S]*?<\/button><p class="su-chk c-none"><span>Health check<\/span>None reported yet<\/p><\/li>/);
   assert.equal((html.match(/class="fmphacc"/g) || []).length, 2, "each account is a row once");
-  assert.match(fix, /<summary>Recent runs · 1<\/summary><ol><li><time>Today 11:00<\/time><span><b>Warm-up<\/b> @made_up · done<small>Watched 20 videos\.<\/small>/);
+  assert.match(fix, /<summary>History <small>1 run · no problems<\/small><\/summary><h3 class="fmplh">Recent runs<\/h3><ol><li><time>Today 11:00<\/time><span><b>Warm-up<\/b> @made_up · done<small>Watched 20 videos\.<\/small>/);
   assert.doesNotMatch(fix, /Pause or resume an account on its own page\./);
   assert.equal((p.E.phonesListHtml({ ...f, phones: [{ udid: "p1", name: "Blue iPhone13", online: true, accounts: [TT, IG] }, { udid: "p2", name: "Red iPhone12", online: true }] }).match(/Pause or resume an account on its own page\./g) || []).length, 1, "once for the page");
   /* 15 Dec 2026 (clarity round 3): green only on fresh positive evidence. Stale or missing checks are "not confirmed",
@@ -278,12 +279,15 @@ test("a phone card: what to do, each account's check and recent runs; only links
   assert.match(p.E.phoneCard({ udid: "p1", name: "x", online: true, accounts: [TT] }, oldFarm), /<p class="su-chk c-stale"><span>Health check<\/span>Stale: last one 40 h ago · then: No restrictions\.<\/p>/);
   const none = p.S.phoneFixHtml({ udid: "p1", online: true, accounts: [TT, IG] }, farm({ accounts: [okAcc(TT, 2), { ...ACCS[0], id: IG, platform: "instagram", status: "posting", health: null }] }));
   assert.match(none, /Waiting for 1 of 2 account checks\. No fault reported\./);
+  /* 23 Dec 2026 (Farm tidy): + the phone's schedule link and History's fold (it only remembers that it is open) */
   const controls = [...fix.matchAll(/data-[a-z]+(?==)/g)].map((m) => m[0]).filter((v, i, a) => a.indexOf(v) === i);
-  assert.deepEqual(controls, ["data-fmacc"], "no new command: the only control opens the account");
+  assert.deepEqual(controls, ["data-fmacc", "data-csphonejump", "data-fold"], "no new command: they open the account, the schedule and the history");
   assert.doesNotMatch(fix, /disabled/);
-  /* the card's own Wi-Fi line and its log already say those: not repeated as causes */
+  /* the card's own Wi-Fi line already says that one. 23 Dec 2026 (Farm tidy): the log is folded, so what is not fixed in
+     it is said here (it was left out while the log was always open) */
   const wifi = p.S.phoneFixHtml({ udid: "p9", name: "x", online: true, wifi: true, log: [{ at: NOW - H1, tone: "bad", what: "A pop-up stayed open." }] }, farm());
-  assert.doesNotMatch(wifi, /Wi-Fi|pop-up|su-clear|su-unsure|What to do/, "no accounts on it: nothing is claimed either way");
+  assert.doesNotMatch(wifi, /Wi-Fi|su-clear|su-unsure/, "no accounts on it: nothing is claimed either way");
+  assert.match(wifi, /What to do · 1<[\s\S]*Not fixed: A pop-up stayed open\./);
   assert.deepEqual(L.suitePhone({ online: true, wifi: true }, farm(), { skip: ["wifi"] }).causes, []);
   const calm = p.S.phoneFixHtml({ udid: "p2", name: "x", online: true }, farm());
   assert.equal(calm, '<div class="su-fix"></div>', "a phone with no account: no claim, green or otherwise");

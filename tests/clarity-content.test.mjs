@@ -53,13 +53,11 @@ test("the compass never repeats the bar: Content gets what the bar lacks, the Ca
   }
   st.sub = "post"; st.post = "done";
   assert.doesNotMatch(E.compassHtml(), /Published|aria-current/, "on the Published shelf the shelf tab is the one selected control");
-  st.sub = "sched";
-  const cal = E.compassHtml();
-  assert.deepEqual(names(cal), ["Review", "Make", "Library", "Published", "Insights"], "the bar here is Accounts': this row leads back");
-  assert.match(cal, /^<nav class="cc-nav" aria-label="Back to Content">/);
-  for (const sub of ["home", "farm", "phones"]) { st.sub = sub; assert.equal(E.compassHtml(), "", "Accounts has its own bar and no compass"); }
+  /* 23 Dec 2026 (Farm tidy): the Calendar has no Content row; the switch at the top is the way back */
+  for (const sub of ["home", "farm", "sched", "phones"]) { st.sub = sub; assert.equal(E.compassHtml(), "", "Accounts has its own bar and no compass"); }
 });
 
+const PAGE_NAV = readFileSync(new URL("../hq.html", import.meta.url), "utf8").match(/<nav class="nav fmnav" id="farmNav"[\s\S]*?<\/nav>/)[0];
 test("every place is still reachable with the keys the bar and Search use", () => {
   const { E, st, sel, click } = page();
   st.sub = "review";
@@ -69,10 +67,7 @@ test("every place is still reachable with the keys the bar and Search use", () =
   assert.match(content, /<button type="button" data-ccins aria-expanded="false"><span>Insights</);
   click({ "data-farea": "sched" });
   assert.equal(st.sub, "sched"); assert.deepEqual(sel, ["accounts"], "the workspace follows the destination");
-  const back = E.compassHtml();
-  assert.match(back, /<button type="button" data-farea="review"><span>Review</);
-  assert.match(back, /<button type="button" data-farea="make"><span>Make</);
-  assert.match(back, /<button type="button" data-farea="post" data-fpost="ready"><span>Library</);
+  for (const k of ["review", "make", "post"]) assert.match(PAGE_NAV, new RegExp('data-farea="' + k + '"'), k + " is on Content's own bar");
   click({ "data-farea": "make" });
   assert.equal(st.sub, "make"); assert.deepEqual(sel, ["accounts", "farm"], "and back to Content");
   assert.equal(typeof E.setArea, "function"); assert.equal(typeof E.go, "function");

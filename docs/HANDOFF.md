@@ -552,6 +552,7 @@ artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
 
+- 23 Dec 2026 · `hq-farm-tidy`: Farm screens tidied (js/hq-edits.js, css/hq-glass.css only; no routes, farm or schedule changes). Home = Needs you, iPhones, Coming up, This week, Post a video; the rest is in Settings and records (`state.homeSet`). Account rows named by iPhone with views (`viewsTrend`, else `postViews`); niche locks and phone history folded (`fold`, `state.folds`). Tests: tests/farm-tidy.test.mjs. Waiting for Luke's "deploy".
 - 19 Dec 2026 · codex/hq-ads-pages-verified records the completed #290 release checks. Documentation only.
 
 

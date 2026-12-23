@@ -171,7 +171,6 @@ test("Home reports Dublin week gains across platforms and keeps per-account tota
   assert.match(live,/data-week-platform="instagram"[\s\S]*3,400/);
   assert.match(live,/data-week-platform="youtube"[\s\S]*600/);
   assert.doesNotMatch(live,/92K|92,000|Views · last 7 days/);
-  assert.match(live,/data-allaccounts data-farea="farm">All accounts and videos ›/);
   st.farm.totals=T.view({[IG]:two(500,500)},now);
   assert.match(H.homeLiveHtml(),/Views gained<strong>0<\/strong>/);
   st.farm.totals={};delete post.stats;
