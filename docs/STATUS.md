@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 24 Dec 2026 · A YouTube channel can run on a farm iPhone (#300)
+
+Off for every page until the HQ owner turns it on in Accounts. All 2,135 tests passed on Node 22 and 24. The new screens were checked with sample data at phone and desktop widths. A practice upload on a phone reached the Upload button and was discarded; no Short has gone out from a phone yet.
+
 ## 23 Dec 2026 · Farm screens tidied (#299)
 
 Screens only: shorter Farm Home, tap-to-open account rows with views, one menu on the Calendar, folded phone history. All 2,117 tests passed on Node 22 and 24 at the merged commit. The live scripts, styles and service worker matched the release (cache `14bab15587d1`); `/hq` answered 200 and `/mcp` 401. Checked with sample data at phone and desktop widths; the signed-in screens were not opened.

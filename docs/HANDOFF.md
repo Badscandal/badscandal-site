@@ -1,5 +1,13 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 24 Dec 2026 · A YouTube channel can run on a farm iPhone (#300)
+
+Live on Luke's "deploy". A page's YouTube channel can run in the YouTube app on a farm phone, like its TikTok and Instagram: 7 days of warm-up, then its Shorts after TikTok. The HQ owner turns it on for one page in Farm → Accounts → the channel → "Run it on an iPhone" (`POST accounts/youtube-phone`, page flag `youtubePhone`). From then on that page is closed to the Mac uploader. No page changes until its owner does that. The channels the Mac publishes to can never be put on a phone.
+
+A phone-run channel shows only what the farm can do there: no profile edits, stories, follow lists, follows or comments. Engagement off means no likes. Tests: `tests/youtube-on-phone.test.mjs`, `tests/youtube-on-phone-page.test.mjs`. The matching phone-farm and farm-link versions were put live first.
+
+**For Nova:** nothing to do. No connector tool, route or instruction changed. Waiting on Luke: turning it on for the first channel. The first real Short from a phone is watched by a person.
+
 ## 23 Dec 2026 · Farm screens tidied (#299)
 
 Live on Luke's "deploy". Screens only (`js/hq-edits.js`, `css/hq-glass.css`): no route, phone, schedule, posting or account-setting change. Farm Home is Needs you, iPhones, Coming up, This week and Post a video. Every red line always shows; other lines past five are behind "Show more". Numbers kept by hand, owners, learning, logins and Start over are in "Settings and records" (`state.homeSet`). Yesterday is in Accounts, under Activity.
@@ -560,7 +568,6 @@ artist growth bot that all we will need is content and $".
 
 ## In flight (branches not merged)
 
-- 23 Dec 2026 · youtube-on-phones: a page's YouTube channel can run on a farm phone (warm-up, Shorts after TikTok); that page is then closed to the Mac uploader. Needs the matching farm-link and phone-farm branches first; nothing changes for any page until its owner puts the channel on a phone.
 - 19 Dec 2026 · codex/hq-ads-pages-verified records the completed #290 release checks. Documentation only.
 
 
