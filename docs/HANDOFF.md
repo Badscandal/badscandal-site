@@ -6,7 +6,7 @@ Live on Luke's "deploy". A page's YouTube channel can run in the YouTube app on 
 
 A phone-run channel shows only what the farm can do there: no profile edits, stories, follow lists, follows or comments. Engagement off means no likes. Tests: `tests/youtube-on-phone.test.mjs`, `tests/youtube-on-phone-page.test.mjs`. The matching phone-farm and farm-link versions were put live first.
 
-**For Nova:** nothing to do. No connector tool, route or instruction changed. Waiting on Luke: turning it on for the first channel. The first real Short from a phone is watched by a person.
+**For Nova:** nothing to do. No connector tool, route or instruction changed. Checked live on 24 December. Waiting on Luke: turning it on for the first channel. The first real Short from a phone is watched by a person.
 
 ## 23 Dec 2026 · Farm screens tidied (#299)
 

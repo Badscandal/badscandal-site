@@ -2,7 +2,7 @@
 
 ## 24 Dec 2026 · A YouTube channel can run on a farm iPhone (#300)
 
-Off for every page until the HQ owner turns it on in Accounts. All 2,135 tests passed on Node 22 and 24. The new screens were checked with sample data at phone and desktop widths. A practice upload on a phone reached the Upload button and was discarded; no Short has gone out from a phone yet.
+Off for every page until the HQ owner turns it on in Accounts. All 2,135 tests passed on Node 22 and 24. The new screens were checked with sample data at phone and desktop widths. A practice upload on a phone reached the Upload button and was discarded; no Short has gone out from a phone yet. The live scripts, styles and service worker matched the release (cache `e4e6d825a326`); `/hq` answered 200 and `/mcp` 401. The signed-in screens were not opened.
 
 ## 23 Dec 2026 · Farm screens tidied (#299)
 
