@@ -53,7 +53,7 @@ const FARM = (o = {}) => ({ now: NOW, timezone: "Europe/Dublin", online: true, l
 const byId = (rows, id) => rows.find((r) => r.id === id);
 
 test("the list: one row per social account, who runs it, its status and what happens next; never the word group", () => {
-  const H = edits();
+  const H = edits(); H.state().farm = FARM(); /* 23 Dec 2026: the row reads its iPhone's name from the farm */
   const rows = H.accountRows(PAGES(), FARM(), null, [{ id: "d1", platform: "TikTok", handle: "@Made_Up_Tracked", owner: "Nova", status: "active" }, { id: "d2", platform: "Instagram", handle: "made_up_fans", status: "active" }]);
   assert.deepEqual([...rows.map((r) => r.id)].sort(), ["instagram:made_up_fans", "tiktok:badscandal", "tiktok:made_up_edits", "tiktok:made_up_tracked", "youtube:made_up_power", "youtube:made_up_shorts"],
     "every live handle once; the retired record's handle and the account switched off on the farm are not listed; a tracked account already listed isn't listed twice");
@@ -81,11 +81,13 @@ test("the list: one row per social account, who runs it, its status and what hap
   /* drawn */
   const html = rows.map(H.accRowHtml).join("");
   assert.equal((html.match(/<article class="acrow/g) || []).length, 6);
-  assert.match(html, /data-fmacc="tiktok:made_up_edits" aria-label="Manage @made_up_edits on TikTok"/);
+  assert.match(html, /data-fmacc="tiktok:made_up_edits" aria-label="Open Farm 1, @made_up_edits on TikTok"/);
   assert.match(html, /<i class="acapp pl-youtube">YouTube<\/i><b>@made_up_shorts<\/b>/);
   assert.match(html, /Posts Movie edits · same videos as @made_up_fans \(Instagram\) and @made_up_shorts \(YouTube\)/);
   assert.match(html, /Next: post (today|tomorrow) \d\d:\d\d/);
-  assert.match(html, /data-acpost="instagram:made_up_fans">Post<\/button><button type="button" class="copybtn" data-fmacc="instagram:made_up_fans">Manage/);
+  /* 23 Dec 2026 (Farm tidy): the row is the button, named by its iPhone; Post a video is on the account's page */
+  assert.match(html, /<i class="acapp pl-tiktok">TikTok<\/i><b>Farm 1<\/b><small class="achandle">@made_up_edits<\/small>/);
+  assert.doesNotMatch(html, /data-acpost=|>Manage</);
   assert.doesNotMatch(html.split('data-fmacc="tiktok:made_up_tracked"')[1].split("</article>")[0], /data-acpost/, "a tracked account gets no videos from HQ");
   assert.doesNotMatch(html, /group|An old group name|Another old name/i, "the record's name is never shown");
 });
@@ -100,7 +102,7 @@ test("the list page: a filter per app with its count, + Add account, the videos 
   assert.match(html, /data-alpl="tiktok" aria-pressed="false">TikTok · 3</);
   assert.match(html, /data-alpl="youtube" aria-pressed="false">YouTube · 2</);
   assert.match(html, /data-acaddopen="1">\+ Add account</);
-  assert.match(html, /data-fmacc="tiktok:made_up_loose"[\s\S]*?iPhone farm · no phone yet[\s\S]*?What it posts isn&#39;t set yet/);
+  assert.match(html, /data-fmacc="tiktok:made_up_loose"[\s\S]*?No phone yet[\s\S]*?What it posts isn&#39;t set yet/);
   assert.match(html, /aria-label="All videos"/);
   /* 8 Dec 2026 (Accounts v3): no link to the old Groups view (it is gone); Activity across every account instead */
   assert.doesNotMatch(html, /data-farea="pages"|Records kept by hand/);
@@ -209,9 +211,9 @@ test("Home: what needs you goes where it is fixed; coming up; the accounts; noth
   const needs = H.homeNeeds();
   const texts = needs.map((n) => n.tone + " " + n.text);
   assert.match(texts[0], /^bad /, "what is broken comes first");
-  assert.ok(texts.some((t) => /^bad @made_up_edits \(TikTok\): Signed out on the phone/.test(t)));
+  assert.ok(texts.some((t) => /^bad Farm 1 · TikTok \(@made_up_edits\): Signed out on the phone/.test(t)));
   assert.ok(texts.some((t) => /^bad @made_up_power \(YouTube\): Check channel access before publishing/.test(t)));
-  assert.ok(texts.some((t) => /^bad A post on @made_up_fans \(Instagram\) failed/.test(t)));
+  assert.ok(texts.some((t) => /^bad A post on Farm 1 · Instagram \(@made_up_fans\) failed/.test(t)));
   assert.ok(texts.some((t) => t === "acc 2 videos to review."));
   assert.ok(texts.some((t) => t === "warn Movie edits is running low: 1 ready."));
   assert.ok(!texts.some((t) => /made_up_fans \(Instagram\) has nothing scheduled/.test(t)), "it has a post scheduled");
@@ -223,16 +225,16 @@ test("Home: what needs you goes where it is fixed; coming up; the accounts; noth
   const html = H.homeHtml();
   assert.match(html, /id="fmHomeBody"/);
   assert.match(html, new RegExp("Needs you · " + needs.length + "<"));
-  assert.match(html, /<h2 class="t-lbl">Post a video<\/h2><p><b>1<\/b> ready in the Library · 2 to review\.<\/p>[\s\S]*data-farea="post" data-fpost="ready">Schedule a video/);
-  assert.match(html, /Coming up<\/h2><ol class="hmup"><li class="g-scheduled"><i><\/i><time>(today|tomorrow) \d\d:\d\d<\/time><span><b>Post<\/b> @made_up_fans \(Instagram\)/);
-  assert.match(html, /<b>Warming<\/b> @made_up_edits \(TikTok\)/);
-  assert.match(html, /Accounts · 5<[\s\S]*class="hmacc" data-fmacc="youtube:made_up_shorts"/);
+  assert.match(html, /<p><b>1<\/b> ready in the Library · 2 to review<\/p>[\s\S]*data-farea="post" data-fpost="ready">Schedule a video/);
+  assert.match(html, /Coming up<\/h2><ol class="hmup"><li class="g-scheduled"><i><\/i><time>(today|tomorrow) \d\d:\d\d<\/time><span><b>Post<\/b> Farm 1 · Instagram \(@made_up_fans\)/);
+  assert.match(html, /<b>Warming<\/b> Farm 1 · TikTok \(@made_up_edits\)/);
+  assert.doesNotMatch(html, /class="hmacc"/, "23 Dec 2026: the accounts are listed once, in Accounts");
   assert.match(html, /This week[\s\S]+Views gained<strong>/);
   assert.doesNotMatch(html, /account group|An old group name/);
   /* an account that can post with nothing scheduled, and a video ready: said, and it opens the Library for it */
   st.farm.schedule = []; st.farm.accounts[1].scheduled = 0;
   const idle = H.homeNeeds().find((n) => /has nothing scheduled/.test(n.text));
-  assert.deepEqual([idle.text, idle.go], ["@made_up_fans (Instagram) has nothing scheduled.", 'data-acpost="instagram:made_up_fans"']);
+  assert.deepEqual([idle.text, idle.go], ["Farm 1 · Instagram (@made_up_fans) has nothing scheduled.", 'data-acpost="instagram:made_up_fans"']);
   /* nothing at all */
   st.farm = FARM({ accounts: [], schedule: [] }); st.setup = { pages: [], families: [], uploads: null }; st.review = []; st.posts = { items: [], banks: [], pages: [], taken: [] };
   assert.equal(H.homeNeeds().length, 0);

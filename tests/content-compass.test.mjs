@@ -88,23 +88,15 @@ test("the compass: six places between the bar and the row, each opened by a hand
   }
   st.sub = "review";
   assert.match(H.compassHtml(), /<button type="button" data-farea="post" data-fpost="done"><span>Published</, "still one tap away from the other places");
-  /* the Calendar keeps the row as the way back to Content: the other five places, by their old handlers */
-  st.sub = "sched";
-  const cal = H.compassHtml();
-  assert.match(cal, /^<nav class="cc-nav" aria-label="Back to Content">/);
-  assert.deepEqual([...cal.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]), ["Review", "Make", "Library", "Published", "Insights"]);
-  assert.match(cal, /<button type="button" data-farea="review"><span>Review</);
-  assert.match(cal, /<button type="button" data-farea="make"><span>Make</);
-  assert.match(cal, /<button type="button" data-farea="post" data-fpost="ready"><span>Library</);
-  assert.doesNotMatch(cal, /data-farea="sched"/, "the Calendar itself is on the bar there");
-  for (const sub of ["home", "farm", "phones"]) { st.sub = sub; assert.equal(H.compassHtml(), "", sub); }
+  /* 23 Dec 2026 (Farm tidy): the Calendar no longer carries the row: Content's bar is one tap away on the top switch */
+  for (const sub of ["home", "farm", "sched", "phones"]) { st.sub = sub; assert.equal(H.compassHtml(), "", sub); }
   /* Old tabs may still have the retired script loaded. Both states render the same destinations. */
   const bare = edits({ cut: false });
   bare.st.sub = "review";
   assert.doesNotMatch(bare.H.compassHtml(), /Editor|data-cut-open/);
   assert.equal(count(bare.H.compassHtml(), /<button /g), 3);
   bare.st.sub = "sched";
-  assert.equal(count(bare.H.compassHtml(), /<button /g), 5);
+  assert.equal(bare.H.compassHtml(), ""); /* 23 Dec 2026 */
 });
 
 test("the numbers are true: nothing while unknown, never a 0, the same counts as the bar", () => {
@@ -112,7 +104,6 @@ test("the numbers are true: nothing while unknown, never a 0, the same counts as
   st.sub = "review";
   /* 15 Dec 2026 (clarity round): three places in Content's row, five in the Calendar's; the numbers are unchanged */
   assert.equal(count(H.compassHtml(), / hidden><\/b>/g), 3, "nothing is known yet: no number at all");
-  st.sub = "sched"; assert.equal(count(H.compassHtml(), / hidden><\/b>/g), 5); st.sub = "review";
   assert.deepEqual(plain(H.ccCounts()), {});
   st.review = [{ id: "a" }, { id: "b" }, { id: "c" }];
   st.decided = { a: { choice: "approve" } };
@@ -123,14 +114,11 @@ test("the numbers are true: nothing while unknown, never a 0, the same counts as
   st.scores = { total: 10, approved: 8, rate: 80 };
   /* 15 Dec 2026 (clarity round): the same numbers, read from the row that now carries each place: Content's row has
      Calendar, Published, Insights; the Calendar's row has Review, Make, Library, Published, Insights */
-  st.sub = "sched";
-  const back = H.compassHtml();
-  st.sub = "review";
-  const nav = H.compassHtml() + back;
+  const nav = H.compassHtml(), cc = plain(H.ccCounts()); /* 23 Dec 2026: the bar's own places are checked on the counts */
   assert.doesNotMatch(H.compassHtml(), /data-ccn="(review|make|post)"/, "Content's row does not repeat the bar's own counts");
-  assert.match(nav, /<b data-ccn="review" aria-label="2 to review">2<\/b>/, "a decided card isn't waiting any more");
-  assert.match(nav, /<b data-ccn="make" aria-label="2 in progress">2<\/b>/, "only the jobs still open");
-  assert.match(nav, /<b data-ccn="post" aria-label="3 ready">3<\/b>/);
+  assert.deepEqual(cc.review, { n: 2, word: "to review" }, "a decided card isn't waiting any more");
+  assert.deepEqual(cc.make, { n: 2, word: "in progress" }, "only the jobs still open");
+  assert.deepEqual(cc.post, { n: 3, word: "ready" });
   // 19 Dec 2026: keep the current count without the retired verification badge.
   assert.match(nav, /<b data-ccn="sched" aria-label="1 going out">1<\/b>/);
   assert.doesNotMatch(nav,/cc-late|overdue/);
@@ -139,9 +127,8 @@ test("the numbers are true: nothing while unknown, never a 0, the same counts as
   assert.doesNotMatch(nav, /data-ccn="editor"/);
   /* a known zero is no badge either */
   st.review = []; st.posts = { items: [], taken: [] };
-  st.sub = "sched"; const noneBack = H.compassHtml(); st.sub = "review";
-  const none = H.compassHtml() + noneBack; /* 15 Dec 2026 (clarity round): both rows, as above */
-  for (const k of ["review", "post", "sched"]) assert.match(none, new RegExp('<b data-ccn="' + k + '" hidden></b>'), k);
+  assert.match(H.compassHtml(), /<b data-ccn="sched" hidden><\/b>/);
+  assert.equal(H.ccCounts().review.n, 0);
   assert.equal(H.ccCounts().post.n, 0);
   /* an answer that failed is unknown, not zero */
   st.posts = { error: "No connection." }; st.track = { error: "No connection." };

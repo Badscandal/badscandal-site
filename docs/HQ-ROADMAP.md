@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 21 Dec 2026 · Farm results (#295)
+
+Released. Keep reporting separate from publishing. Check the first scheduled device readings, then compare Shorts within each channel at the same age. Leave a missed checkpoint blank.
+
 ## 19 Dec 2026 · Song pages in Ads (#290)
 
 The old Pages measurements and existing ad platforms share one date range in Ads. The song picker opens on the latest release. People only is the default. Keep the public pages and counters unchanged. Verified the selected song, store totals, spend labels and signed-out access on production. Missing tracker days remain visible in the spending section.

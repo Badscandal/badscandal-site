@@ -1,16 +1,32 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 21 Dec 2026 · Finished farm sessions stay on the schedule
+## 24 Dec 2026 · Completed sessions in Calendar (#297, in review)
 
-A past day in the Farm calendar showed only cancelled rows, which read as if every session had been cancelled. The sessions had run: HQ was dropping the farm's "completed" status when it synced. Finished sessions, checks and numbers reads now stay on the schedule as "Done". The farm re-sends the last two days on every sync, so those days fill in by themselves after the deploy; older days stay as they were. After deployment, open the Calendar on yesterday and check its sessions show as Done beside any cancelled ones.
+Calendar keeps finished sessions, health checks and numbers reads beside cancelled tasks. Each finished task says “Done”. Only real posting results can mark a post or story as published. After release, check the last 48 hours after a normal farm sync. Earlier days may have gaps.
 
-## 21 Dec 2026 · Farm reporting candidate
+## 24 Dec 2026 · A YouTube channel can run on a farm iPhone (#300)
+
+Live on Luke's "deploy". A page's YouTube channel can run in the YouTube app on a farm phone, like its TikTok and Instagram: 7 days of warm-up, then its Shorts after TikTok. The HQ owner turns it on for one page in Farm → Accounts → the channel → "Run it on an iPhone" (`POST accounts/youtube-phone`, page flag `youtubePhone`). From then on that page is closed to the Mac uploader. No page changes until its owner does that. The channels the Mac publishes to can never be put on a phone.
+
+A phone-run channel shows only what the farm can do there: no profile edits, stories, follow lists, follows or comments. Engagement off means no likes. Tests: `tests/youtube-on-phone.test.mjs`, `tests/youtube-on-phone-page.test.mjs`. The matching phone-farm and farm-link versions were put live first.
+
+**For Nova:** nothing to do. No connector tool, route or instruction changed. Checked live on 24 December. Waiting on Luke: turning it on for the first channel. The first real Short from a phone is watched by a person.
+
+## 23 Dec 2026 · Farm screens tidied (#299)
+
+Live on Luke's "deploy". Screens only (`js/hq-edits.js`, `css/hq-glass.css`): no route, phone, schedule, posting or account-setting change. Farm Home is Needs you, iPhones, Coming up, This week and Post a video. Every red line always shows; other lines past five are behind "Show more". Numbers kept by hand, owners, learning, logins and Start over are in "Settings and records" (`state.homeSet`). Yesterday is in Accounts, under Activity.
+
+An account row is one button, named by its iPhone. Its views compare two weeks only from comparable readings (`viewsTrend`); otherwise it shows the views on that account's posts from the last 7 days (`postViews`). Niche locks and phone history are folds that stay open through a redraw (`fold`, `state.folds`). An unfixed problem in a phone's log also shows in What to do. The Calendar no longer carries the Content row. Tests: `tests/farm-tidy.test.mjs`.
+
+**For Nova:** nothing to do. No connector tool, route or instruction changed. Nothing waits on Luke.
+
+## 21 Dec 2026 · Farm reporting live (#295)
 
 The Mac can report a fresh reading for a public Short only after a unique channel, page, edit, source post, release and live receipt match. A separate observations record expires after 21 days. Views are read over the first nine days, with distinct checkpoints at publication, 24 hours, 72 hours and seven days. The account card shows measurement coverage and overdue checks. A missing reading stays blank. This reporting path has no publishing or retry operation.
 
 Phone activity carries the original booking ID and limits matches to the same account. Session duration, skips, interruptions and unconfirmed actions are visible. A sync preserves the time followers were actually measured. A sampled or unverified phone total is excluded from weekly comparisons. Phone statistics also accept a 72-hour checkpoint, using the existing daily reading cadence.
 
-After deployment, check the signed-out endpoint, public count against a confirmed receipt, activity timestamps and the next scheduled profile readings. A reporting outage must leave publishing unaffected. Worker installation and activation are separate from the website release.
+Deployed and checked on 21 December. Signed-out requests were rejected, the Mac reader reported successfully and the connected channels displayed fresh counts in HQ. The first regular phone checks will validate the new screen readings. Earlier records without matching evidence stay unmeasured. Keep existing review holds in place.
 
 ## 19 Dec 2026 · Song pages back to one Spotify button (#293)
 

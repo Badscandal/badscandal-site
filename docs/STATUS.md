@@ -1,12 +1,20 @@
 # HQ status (update on every deploy)
 
-## 21 Dec 2026 · Finished farm sessions stay on the schedule (branch `farm-finished-sessions`)
+## 24 Dec 2026 · Completed sessions in Calendar (#297, in review)
 
-Luke: a past day "just showed warmings as cancelled". The farm reports a finished session, account check or numbers read as "completed"; `cleanSched` in `netlify/lib/farm.mjs` did not know that status and dropped the row, so a past day kept only its cancelled rows. "completed" is now kept for everything except posts and stories, and the schedule words it "Done". New test `tests/farm-finished-sessions.test.mjs`. Node 22 and 24 each passed 2,112 tests. Cache `55896969f3dc`.
+The schedule accepts completed tasks and rejects that status for posts and stories. Tests cover sync and the Calendar day view. No change to dispatch, retries or account settings. Cache `760fdf16a047`.
 
-## 21 Dec 2026 · Farm reporting prepared for review
+## 24 Dec 2026 · A YouTube channel can run on a farm iPhone (#300)
 
-Adds a worker-only observation endpoint and a per-channel Shorts performance card. Improves phone measurement timestamps, session diagnostics, booking references and missing-count handling. Existing posting, approval and retry rules remain in force. The website can run without the new reader. Activation and live verification are pending.
+Off for every page until the HQ owner turns it on in Accounts. All 2,135 tests passed on Node 22 and 24. The new screens were checked with sample data at phone and desktop widths. A practice upload on a phone reached the Upload button and was discarded; no Short has gone out from a phone yet. The live scripts, styles and service worker matched the release (cache `e4e6d825a326`); `/hq` answered 200 and `/mcp` 401. The signed-in screens were not opened.
+
+## 23 Dec 2026 · Farm screens tidied (#299)
+
+Screens only: shorter Farm Home, tap-to-open account rows with views, one menu on the Calendar, folded phone history. All 2,117 tests passed on Node 22 and 24 at the merged commit. The live scripts, styles and service worker matched the release (cache `14bab15587d1`); `/hq` answered 200 and `/mcp` 401. Checked with sample data at phone and desktop widths; the signed-in screens were not opened.
+
+## 21 Dec 2026 · Farm reporting deployed (#295)
+
+Adds a worker-only observation endpoint and a per-channel Shorts performance card. Improves phone measurement timestamps, session diagnostics, booking references and missing-count handling. Existing posting, approval and retry rules remain in force. The website can run without the new reader. Production matched the release assets. All 2,111 tests passed on Node 22 and 24 at the merged commit. The reporting reader is active and the authenticated channel cards show the latest counts. Check the next scheduled phone observations against the original screens.
 
 **19 Dec 2026 (branch `farm-follow-setting`, deployed on Luke's "let's get it deployed then"): Follows, Engagement and Comments switches per farm account.** Luke: "let's have follows set to 5 per week after day 8 of warming and it's random the 5 and there should be an option to disable follows in the settings of the accounts section". Account › Settings › Warming and posting has three new rows. Follows (off until turned on; "Per week" 0-7, default 5: each week the phone draws its own number from two fewer up to the setting, so 5 means 3, 4 or 5, on random days, only creators in the account's niche that it meets while scrolling, from day 8 on the farm). Engagement (on: reads comments and visits profiles quietly). Comments (off: written by Claude when turned on). The settings are stored as `follow {on, perWeek, fromDay}` and `engage {on, comments}` and go to farm-link on every sync; an old stored `perDay` is ignored. The typed follow list stays as "Specific accounts to follow, optional" and saving it no longer flips the Follows switch.
 

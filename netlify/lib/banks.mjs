@@ -458,11 +458,17 @@ export const livePlatforms = (page) => { const w = warmingOf(page); return PLATF
    - a retired page: nothing (no bot checks it any more), so it leaves by the no-handle rule (Saved? Yes + 2 min);
    - a platform turned to "Still warming up" after the take: no longer waited for (the bots don't check it either),
      and a handle removed since the take isn't either. */
+/* 23 Dec 2026 (Luke: "integrate it to the farm in the same way ... shorts should be handled upload warming etc"): this
+   page's YouTube channel runs in the YouTube app on a farm phone, so no other uploader (the Mac, a browser) may touch
+   it. The mark names the channel it was made for: a changed channel ends it by itself. */
+export const youtubeOnPhone = (page) => !!(page && page.youtube && page.youtubePhone && low(page.youtubePhone.handle) === low(page.youtube));
 export function required(row, page) {
   const snap = row && Array.isArray(row.platforms) ? row.platforms : null;
   if (!page) return snap ? PLATFORMS.filter((pl) => snap.includes(pl)) : [];
   if (page.retired) return [];
-  const base = snap || livePlatforms(page), warm = warmingOf(page);
+  const base = snap || livePlatforms(page), warm = warmingOf(page).concat(
+    /* taken before the channel moved to the phone: no phone upload was booked for it, so nothing waits for one */
+    youtubeOnPhone(page) && row && Number(row.at) < Number(page.youtubePhone.since) ? ["youtube"] : []);
   return PLATFORMS.filter((pl) => base.includes(pl) && !!page[pl] && !warm.includes(pl));
 }
 function cleanWarming(v) {
@@ -558,6 +564,31 @@ export async function savePage(store, now, body) {
   });
   return saved;
 }
+/* the page's YouTube channel goes to a phone (handle given) or leaves it (handle ""). Going to a phone ends the Mac's
+   route and access in the same write. `check(pages, page)` runs inside the write and may refuse. */
+export async function setYoutubePhone(store, now, id, handle, check) {
+  const h = cleanHandle(handle, "youtube");
+  let saved = null;
+  await mutate(store, PAGES_KEY, [], async (doc) => {
+    const list = listOf(doc), page = list.find((p) => p.id === id && !p.retired);
+    if (!page) fail("Those accounts aren't in HQ any more.", 404, "unknown");
+    if (check) await check(list, page);
+    if (h) {
+      const same = youtubeOnPhone(page) && low(page.youtube) === low(h);
+      page.youtube = h;
+      handleClash(list, page);
+      if (!same) page.youtubePhone = { handle: h, since: now };
+      delete page.studioRoute;
+      delete page.studioObservation;
+      if (page.access) { page.access = { ...page.access }; delete page.access.youtube; }
+      page.warming = warmingOf(page).filter((pl) => pl !== "youtube");
+    } else delete page.youtubePhone;
+    page.updatedAt = iso(now);
+    saved = page;
+    return { replace: list };
+  });
+  return saved;
+}
 export async function retirePage(store, now, body) {
   const b = body && typeof body === "object" ? body : {};
   const id = String(b.id || "");
@@ -578,9 +609,9 @@ export async function retirePage(store, now, body) {
   });
   return saved;
 }
-export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p) });
+export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p), ...(youtubeOnPhone(p) ? { youtubePhone: true } : {}) });
 /* GET setup's list: every stored field, read the new way (styles, youtube) */
-export const pageRead = ({studioObservation, ...p}) => ({ ...p, notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p) });
+export const pageRead = ({studioObservation, ...p}) => ({ ...p, notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p), youtubePhone: youtubeOnPhone(p) });
 /* a stored freq read safely (a damaged one reads as not set) */
 export function freqClean(p) { try { return cleanFreq(p && p.freq); } catch { return {}; } }
 /* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just the

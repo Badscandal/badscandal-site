@@ -17,12 +17,14 @@ test("a finished session stays on the schedule; a post is never 'completed'", as
   const row = (id, kind, status, hoursAgo) => ({ id, account: ACC, kind, at: NOW - hoursAgo * H, status });
   await F.sync(store, { v: 1, phones: [], accounts: [{ id: ACC, phone: PHONE, status: "posting" }], activity: [], posts: [], acks: [],
     schedule: [row("wdone00000000001", "warm", "completed", 20), row("hdone00000000001", "health", "completed", 19), row("sdone00000000001", "stats", "completed", 9),
-      row("wgone00000000001", "warm", "cancelled", 21), row("pfake00000000001", "post", "completed", 12)] }, NOW);
+      row("wgone00000000001", "warm", "cancelled", 21), row("pfake00000000001", "post", "completed", 12),
+      row("sfake00000000001", "story", "completed", 10)] }, NOW);
   const ov = await F.overview(store, NOW);
   const got = Object.fromEntries(ov.schedule.map((r) => [r.id, r.status]));
   assert.equal(got.wdone00000000001, "completed");
   assert.equal(got.hdone00000000001, "completed");
   assert.equal(got.sdone00000000001, "completed");
   assert.equal(got.wgone00000000001, "cancelled");
+  assert.equal(got.sfake00000000001, undefined);
   assert.equal(got.pfake00000000001, undefined);
 });

@@ -758,6 +758,12 @@ async function route(req, ctx) {
     if (!me.owner) throw new E.EditsError("Only the owner can confirm these phones.",403,"owner_only");
     return json(200,await F.reconcileJournalPhones(store(),now,await readBody(req,2048)));
   }
+  /* 23 Dec 2026: a page's YouTube channel on a farm phone, or off it (farm.mjs setYoutube) */
+  if (sub === "accounts/youtube-phone" && req.method === "POST") {
+    admin();
+    if (!me.owner) throw new E.EditsError("Only the owner can change YouTube publishing.",403,"owner_only");
+    return json(200,await F.setYoutube(store(),await readBody(req,2048),now));
+  }
   if (sub === "accounts/studio" && req.method === "POST") {
     admin();
     if (!me.owner) throw new E.EditsError("Only the owner can change Studio routing.",403,"owner_only");

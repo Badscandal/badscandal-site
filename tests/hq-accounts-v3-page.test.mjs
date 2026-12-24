@@ -95,7 +95,11 @@ test("Home's foot holds what the old view kept at its end: numbers kept by hand,
   const home = H.homeHtml();
   assert.match(home, /^<div class="fmfarm hmwrap" id="fmHomeBody">/);
   const live = H.homeLiveHtml(), more = H.homeMoreHtml();
-  assert.equal(home, '<div class="fmfarm hmwrap" id="fmHomeBody">' + live + "</div>" + more);
+  /* 23 Dec 2026 (Farm tidy): the same blocks, one tap from Home in Settings and records */
+  assert.equal(home, '<div class="fmfarm hmwrap" id="fmHomeBody">' + live + '</div><p class="hmsetlink"><button type="button" class="fm-text" data-hmset="1">Settings and records ›</button></p>');
+  st.homeSet = true;
+  assert.ok(H.homeHtml().endsWith(more)); assert.match(H.homeHtml(), /data-hmset="">‹ Farm home</); assert.doesNotMatch(H.homeHtml(), /fmHomeBody/);
+  st.homeSet = false;
   assert.doesNotMatch(live, /fmStartOver|fmFarmNums|fmLearn/, "what is typed or opened below is never redrawn with the live part");
   assert.match(read("js/hq-edits.js"), /var hm = \$\("fmHomeBody"\); if \(hm\) replaceHome\(hm\);/);
   /* numbers kept by hand, with views per song */
@@ -127,7 +131,7 @@ test("an account's page holds its records kept by hand: health, recorded posts, 
   const ig = rows.find((r) => r.id === "instagram:made_up_fans");
   assert.deepEqual([ig.tone, ig.needs, ig.pill], ["bad", "Marked restricted by hand.", "Posting"], "the farm's own word stays on the pill; the row is red");
   assert.equal(rows[0].id, "instagram:made_up_fans", "problems first");
-  assert.ok(H.homeNeeds().some((n) => n.tone === "bad" && /@made_up_fans \(Instagram\): Marked restricted by hand\./.test(n.text)));
+  assert.ok(H.homeNeeds().some((n) => n.tone === "bad" && /\(@made_up_fans\): Marked restricted by hand\./.test(n.text)));
   const rec = H.accRecordsHtml(ig);
   assert.match(rec, /<h2 class="t-lbl">Recorded by hand<\/h2><label class="fmhealth">Health<select data-achealth="instagram:made_up_fans">/);
   assert.match(rec, /<option>active<\/option><option>paused<\/option><option selected>restricted<\/option><option>banned<\/option>/);
@@ -326,7 +330,8 @@ test("the schedule says where each thing stands: Scheduled with a countdown, Run
   st.setup = { pages: PAGES(), families: [], uploads: null }; st.posts = POSTS(); st.review = [];
   st.farm = FARM({ phones: st.farm.phones, schedule: [{ id: "w-run", account: "tiktok:made_up_edits", kind: "warm", at: NOW - 13 * MIN, status: "in_progress" }, { id: "w2", account: "instagram:made_up_fans", kind: "warm", at: NOW + 2 * H1, status: "scheduled" }] });
   const live = H.homeLiveHtml();
-  assert.match(live, /<span class="fmpill s-run">Running now<\/span> <small class="dmeta"> <span class="fmcd fmlive" data-since="\d+">started 12 min ago/);
+  assert.match(live, /<small>Warming · TikTok @made_up_edits · <span class="fmcd fmlive" data-since="\d+">started 12 min ago/, "23 Dec 2026: what runs now is on its iPhone's line");
+  assert.doesNotMatch(live.slice(live.indexOf("Coming up</h2>")), /started 12 min ago/, "and not said a second time");
   assert.match(live, /data-cd="\d+">in (2 h|1 h 59 min)</);
   /* they tick without a redraw, and the schedule's finished tab is "Done" */
   const js = read("js/hq-edits.js");
