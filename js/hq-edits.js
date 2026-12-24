@@ -3989,8 +3989,8 @@
     if (c && (c.studio || c.delivery==="api" || c.delivery==="iphone")) return "";
     if (sample() || !r.page || r.farm || r.neverFarm || !phs.length || f.canManageStudio !== true) return "";
     var d = state.ytp && state.ytp.id === r.id ? state.ytp : {}, sib = (f.accounts || []).filter(function (a) { return a.page === r.page.id && a.phone; })[0];
-    var h = d.handle != null ? d.handle : r.handle, cur = d.phone != null ? d.phone : sib ? sib.phone : "";
-    return '<section class="wscard"><h2 class="t-lbl">Run it on an iPhone</h2><p class="dmeta">Confirm the channel signed in on this iPhone. After seven days of warm-up, the phone can post new Shorts after TikTok. Existing bookings stay as they are.</p>' +
+    var h = d.handle != null ? d.handle : "", cur = d.phone != null ? d.phone : sib ? sib.phone : "";
+    return '<section class="wscard"><h2 class="t-lbl">Run it on an iPhone</h2><p class="dmeta">Open YouTube on the chosen iPhone and enter the exact @handle shown there. After seven days of warm-up, the phone can post new Shorts after TikTok. Existing bookings stay as they are.</p>' +
       '<label class="fmfld">Channel signed in on that iPhone<span class="fmat">@<input type="text" id="ytpHandle" data-ytp="handle" maxlength="31" autocapitalize="none" autocomplete="off" spellcheck="false" value="' + esc(h) + '"></span></label>' +
       '<label class="fmfld">iPhone<select id="ytpPhone" data-ytp="phone"><option value="">Choose a phone</option>' + phs.map(function (p) {
         return '<option value="' + esc(p.udid) + '"' + (p.udid === cur ? " selected" : "") + ">" + esc((p.name || "iPhone") + (p.model ? " · " + p.model : "")) + "</option>"; }).join("") + "</select></label>" +

@@ -2,7 +2,7 @@
 
 ## 24 Dec 2026 · YouTube publishing routes (in review)
 
-The two existing API assignments stay reserved when a check fails. The Calendar and Accounts distinguish phone setup from API access and omit duplicate pending rows. 2,145 tests passed on Node 22 and 24. Checked account, setup, API and pending views at 375 and 1,152 pixels. Cache `26ecd320d70a`. No test upload.
+The two existing API assignments stay reserved when a check fails. The Calendar and Accounts distinguish phone setup from API access and omit duplicate pending rows. 2,145 tests passed on Node 22 and 24. Checked account, setup, API and pending views at 375 and 1,152 pixels. The phone setup requires the channel handle from the device. Cache `5e291b5e9804`. No test upload.
 
 ## 24 Dec 2026 · Codex upload captions (#302, live)
 

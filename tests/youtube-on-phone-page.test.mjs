@@ -31,10 +31,12 @@ function open(p, f, facc, tab = "overview") { p.st.setup = { pages: [f.pg] }; p.
 test("the owner chooses the channel and the iPhone; the niche's own phone is offered first", () => {
   const p = page(), h = open(p, { pg: pg(), farm: farm() }, "youtube:old-one");
   assert.match(h, /Run it on an iPhone/);
-  assert.match(h, /id="ytpHandle"[^>]*value="old-one"/);
+  // 24 Dec 2026. A former API handle can differ from the channel now signed in on the phone.
+  assert.match(h, /id="ytpHandle"[^>]*value=""/);
   assert.match(h, /<option value="p1" selected>Made up iPhone/);
+  p.fields.ytpPhone="p1";
   p.tap({ "data-ytphone": "on" });
-  assert.equal(p.posts.length, 0, "nothing without a channel and a phone");
+  assert.equal(p.posts.length, 0, "a selected phone alone cannot submit an earlier handle");
   Object.assign(p.fields, { ytpHandle: "@Made-Up-C", ytpPhone: "p1" });
   p.tap({ "data-ytphone": "on" });
   assert.equal(p.posts.length, 1);
@@ -103,6 +105,7 @@ test("Accounts distinguishes assigned API channels from those awaiting a phone",
   const data={pg:pg(),farm:farm({youtube:{channels:[c],rows:[]}})};
   const h=open(p,data,c.id);
   assert.match(h,/Choose an iPhone/);
+  assert.match(h,/id="ytpHandle"[^>]*value=""/);
   assert.match(h,/Run YouTube on this iPhone/);
   assert.doesNotMatch(h,/YouTube API|Mac mini|data-studioroute|data-acpost/);
   assert.doesNotMatch(open(p,data,c.id,"settings"),/through the API/);
