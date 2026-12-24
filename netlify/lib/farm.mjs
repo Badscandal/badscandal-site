@@ -63,7 +63,7 @@ export const BY = "iPhone farm";
    "completed". It was dropped here, so a past day kept only its cancelled rows. A post or story never ends "completed". */
 const SCHED_STATUS = ["scheduled", "in_progress", "posted", "verified", "completed", "not_visible", "failed", "being_fixed", "cancelled", "skipped"];
 const FINAL = ["posted", "verified", "not_visible", "failed", "cancelled", "skipped"];
-/* 8 Dec 2026 (contract §0): HQ is the scheduler and Claude writes the caption in HQ. A post item starts as needs_caption
+/* 8 Dec 2026 (contract §0): HQ is the scheduler and Codex writes the caption in HQ. A post item starts as needs_caption
    (with its exact time already picked); once its caption lands it is "scheduled" and only then handed to the farm. */
 const OPEN = ["needs_caption", "scheduled", "in_progress", "being_fixed"];
 const HANDED = ["scheduled", "in_progress", "being_fixed"];
@@ -164,7 +164,7 @@ export function defaultWarming() {
    of the accounts section"): follows are no longer one a day from a typed list. The phone follows creators it meets in
    its normal sessions: follow {on, perWeek 0-7, fromDay 1-60}. on is the account's own switch (off unless turned on). A
    setting saved before ({on, perDay, fromDay}) still reads: perDay is dropped, on is kept only when it was true.
-   engage {on, comments}: quiet engagement (reads comments, visits profiles) is on; comments (written by Claude) are off
+   engage {on, comments}: quiet engagement (reads comments, visits profiles) is on; comments (drafted by Codex) are off
    until turned on, and never go to the phone as on while engagement is off. */
 export const FOLLOW_WEEK_MAX = 7;
 export const defaultFollow = () => ({ on: false, perWeek: 5, fromDay: 8 });
@@ -2312,7 +2312,7 @@ export async function calendar(store,body,now,apply=false,titles={},scheduler=nu
   return result;
 }
 
-/* ---------- captions (contract §0): Claude on the Mac writes them, HQ keeps them ---------- */
+/* ---------- captions (contract §0): Codex on the Mac writes them, HQ keeps them ---------- */
 export function captionEditable(p, now) {
   if (isReviewed(p) || !WAITING.includes(p.status)) return false;
   return !(p.at && p.at - now < FREEZE_MS);
@@ -2355,7 +2355,7 @@ export async function captionAnswer(store, body, now) {
     return { replace: { items }, value: { ok: true, item: id, status: it.status } };
   });
 }
-/* POST farm/caption {item, caption} (Luke edits it) · POST farm/caption/new {item} (ask Claude again) */
+/* POST farm/caption {item, caption} (Luke edits it) · POST farm/caption/new {item} (ask Codex again) */
 export async function editCaption(store, body, now, by) {
   const b = body && typeof body === "object" ? body : {};
   const id = okItem(b.item), caption = stripStock(str(b.caption, 2200));
@@ -2863,7 +2863,7 @@ export function sample(now) {
     { id: "swarm1", account: tt, kind: "warm", at: now + 2 * H + 15 * 60000, day: dayOf(now + 2 * H + 15 * 60000, tz), status: "scheduled" },
     { id: "swarm2", account: ig, kind: "warm", at: now + 3 * H, day: dayOf(now + 3 * H, tz), status: "scheduled" },
     { id: "swarmf", account: ig, kind: "warm", at: now - 7 * H, day: dayOf(now - 7 * H, tz), status: "failed", note: "The phone lost the app half way." },
-    post("spost1", ig, 5, { status: "scheduled", edit: "sample-edit-1", caption: "Some loves are worth the wait. #movieedits #romance", captionBy: "Claude", coverSec: 2.5, firstComment: "Which film is this? 👀", dayOnly: true }),
+    post("spost1", ig, 5, { status: "scheduled", edit: "sample-edit-1", caption: "Some loves are worth the wait. #movieedits #romance", captionBy: "Codex", coverSec: 2.5, firstComment: "Which film is this? 👀", dayOnly: true }),
     post("spost2", ig, 26, { status: "needs_caption", edit: "sample-edit-2" }),
     { id: "sstory1", account: ig, platform: "instagram", kind: "story", at: now + 7 * H, day: dayOf(now + 7 * H, tz), status: "scheduled", fileType: "video/mp4", seconds: 14, hq: true, frozen: false, ranAt: 0, note: "", postUrl: "" },
     post("spost0", ig, -20, { status: "verified", edit: "sample-edit-0", postUrl: "https://www.instagram.com/reel/sample/", postedAt: now - 20 * H, verified: "verified", stats: st(9100, 640, 21, 44, 70) }),

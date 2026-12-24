@@ -115,3 +115,18 @@ test("Calendar shows finished tasks as Done beside cancelled ones without claimi
   assert.doesNotMatch(result, /\bPublished\b|\bcompleted\b/);
   assert.deepEqual(posts, []);
 });
+
+test("Ready explains what Codex receives, respects opt-out and leaves existing results alone", () => {
+  const { H, st, posts } = page();
+  st.posts = { libraryCaptions: true };
+  st.up = { kind: "movie", title: "", song: "", codex: false };
+  const upload = H.uploadHtml();
+  assert.match(upload, /Draft a caption with Codex/);
+  assert.match(upload, /up to 8 stills/);
+  assert.doesNotMatch(upload, /Claude|data-up-draft="1" checked/);
+  st.up.codex = true;
+  assert.match(H.uploadHtml(), /data-up-draft="1" checked/);
+  st.posts.libraryCaptions = false;
+  assert.doesNotMatch(H.uploadHtml(), /data-up-draft=/);
+  assert.deepEqual(posts, []);
+});

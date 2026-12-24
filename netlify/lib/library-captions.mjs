@@ -110,8 +110,8 @@ export async function part(store,ref) {
   return {bytes,digest};
 }
 const reasons={
-  video:"Couldn’t read this video.", claude:"Claude couldn’t finish this draft.",
-  rejected:"The draft didn’t pass the caption checks.", offline:"Claude is unavailable on the Mac."
+  video:"Couldn’t read this video.", claude:"Couldn’t finish this draft.", codex:"Codex couldn’t finish this draft.",
+  rejected:"The draft didn’t pass the caption checks.", offline:"Codex is unavailable on the Mac."
 };
 export async function answer(store,b,now) {
   if(!validRef(b))gone();
@@ -127,7 +127,10 @@ export async function answer(store,b,now) {
       if(!Number.isInteger(b.frames)||b.frames<1||b.frames>8)fail("Check how many frames were used.",400);
       const caption=text(b.caption,true);
       if(d.previous?.text?.toLowerCase()===caption.toLowerCase())fail("Write a different caption.",400);
-      r.libraryCaption={...base,state:"ready",by:"Claude",source:"claude",text:caption,
+      // Replies saved before the worker upgrade had no provider. Preserve their provenance on replay.
+      if(Object.hasOwn(b,"provider") && b.provider!=="codex")fail("Unknown caption provider.",400);
+      const author=b.provider==="codex"?"Codex":"Claude";
+      r.libraryCaption={...base,state:"ready",by:author,source:author.toLowerCase(),text:caption,
         previous:d.previous||null,frames:b.frames};
     }
     return {value:{remove:d.pointer}};
@@ -145,7 +148,7 @@ export async function status(store,name) {
 // just landed. Never leapfrog another person's save, rewrite, undo or booking.
 function canChange(d,b) {
   return d?.version===b.version || (b.action==="save" && d?.answered===b.version &&
-    ((d.state==="ready" && d.source==="claude") || d.state==="error"));
+    ((d.state==="ready" && ["codex","claude"].includes(d.source)) || d.state==="error"));
 }
 export async function update(store,b,now,me) {
   if(!VIDEO.test(b?.name)||!VERSION.test(b?.version)||!me?.name)gone();

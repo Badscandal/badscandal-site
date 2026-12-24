@@ -489,8 +489,10 @@ export async function commitOwn(store, body, now, by) {
   if(by!==undefined && (!by || by!==rec.by))fail("Only the uploader can finish this video.",403,"forbidden");
   if ((body.revision ?? 0) !== (rec.uploadRevision || 0))
     fail("This upload changed in another tab. Check the category and confirm again.",409,"changed");
-  if(body.claude===true && (!by||rec.by!==by))fail("Only the uploader can request this draft.",403,"forbidden");
-  const out = await commit(store, { name: rec.name, calendar:body.calendar===true }, now, rec.uploadRevision || 0, body.claude===true?by:null);
+  // Older cached upload forms used the original opt-in field. Both request the same Mac queue.
+  const draft=body.codex===true || (body.codex===undefined && body.claude===true);
+  if(draft && (!by||rec.by!==by))fail("Only the uploader can request this draft.",403,"forbidden");
+  const out = await commit(store, { name: rec.name, calendar:body.calendar===true }, now, rec.uploadRevision || 0, draft?by:null);
   /* a camera-roll MOV keeps its own ending (commit names every file .mp4) */
   if (rec.type === "video/quicktime" && !out.already) {
     const done = await mutate(store, recKey(rec.name), null, (cur) => { if (!cur || cur.state !== "ready" || !/\.mp4$/.test(cur.fileName || "")) return { skip: true, value: cur }; cur.fileName = cur.fileName.replace(/\.mp4$/, ".mov"); return { value: cur }; }).catch(() => null);

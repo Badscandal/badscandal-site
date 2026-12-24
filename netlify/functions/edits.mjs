@@ -92,7 +92,7 @@
                   size, name, note}]} -> {ok, add:[{id, link, name}], stop:[ids], pollMs, now} (MagnetDown on the Mac)
    The iPhone farm (8 Dec 2026, netlify/lib/farm.mjs; contract farm-link/FARM-HQ-CONTRACT.md on the Mac mini; Luke: "the
    account section should have a similar build to pamba like warmings scheduled, posts scheduled, ability to cancel etc,
-   data on the posts"). HQ is the scheduler (it picks every post's exact time) and Claude writes each caption in HQ:
+   data on the posts"). HQ is the scheduler (it picks every post's exact time) and Codex writes each caption in HQ:
      Worker key:  POST farm/sync {phones, accounts, schedule, activity, posts, acks, log} -> {ok, settings, commands, posts
                   (only captioned ones, with their current at + caption + file)} · POST farm/shot {id, account, at, jpeg}
                   · GET farm/file/<edit>/part/<i> (only while a post item waits for it) · POST captions/answer {item,
@@ -298,7 +298,7 @@ async function route(req, ctx) {
         if (Object.keys(refs).length) r.job.cutReferences = refs;
       }
       r.ideas = await I.waitingIdeas(store(), now).catch(() => []);
-      /* 8 Dec 2026 (farm contract §0): autopost captions Claude writes on the Mac (a read that fails never fails the poll) */
+      /* 8 Dec 2026 (farm contract §0): autopost captions Codex writes on the Mac (a read that fails never fails the poll) */
       r.captions = await F.waitingCaptions(store(), now).catch(() => []);
       /* 11 Dec 2026: her photos & videos added in Make, for the Mac mini to put in the Store folder (never fails the poll) */
       r.hjStore = await HS.pending(store()).catch(() => ({ uploads: [], removes: [] }));
@@ -326,7 +326,7 @@ async function route(req, ctx) {
       return json(200, await I.answerIdeas(store(), await readBody(req), now));
     }
     /* 8 Dec 2026 (the iPhone farm, netlify/lib/farm.mjs; farm-link/FARM-HQ-CONTRACT.md): farm-link reports and is told
-       what to do; a screenshot; an autopost video's pieces (only while a post item waits for it); Claude's captions */
+       what to do; a screenshot; an autopost video's pieces (only while a post item waits for it); Codex captions */
     if (sub === "shorts/metrics") {
       if (!prod || mode !== "mac") return json(404, {error:"Not found"});
       if (req.method !== "POST") return json(405,{error:"Use POST"});
@@ -664,9 +664,10 @@ async function route(req, ctx) {
   if (sub === "posts/upload/chunk" && req.method === "POST") return json(200, await P.chunkOwn(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now, me.name));
   if (sub === "posts/upload/commit" && req.method === "POST"){
     const b=await readBody(req);
-    if(b?.claude===true && (!prod||mode!=="mac"))return json(409,{error:"Claude captions require the Mac."});
+    const draft=b?.codex===true || (b?.codex===undefined && b?.claude===true);
+    if(draft && (!prod||mode!=="mac"))return json(409,{error:"Codex captions require the Mac."});
     const result=await P.commitOwn(store(),b,now,me.name);
-    if(b.claude===true && !result.already)ringLater("caption");
+    if(draft && !result.already)ringLater("caption");
     return json(200,result);
   }
   if(sub==="posts/caption"){

@@ -10,7 +10,7 @@ import {movie} from "./clip-fixture.mjs";
 const clip=movie(1080,1920);
 const draft="That last look said it all. #movieedit";
 const second="The doors close on a different ending. #movieedit";
-const cap = (req,caption=draft)=>({...req,caption,frames:8});
+const cap = (req,caption=draft)=>({...req,caption,frames:8,provider:"codex"});
 const poll={worker:"mac-mini",free:false,libraryCaptions:1};
 const manual=(name,version,caption=second)=>({name,version,action:"save",caption});
 const owner={name:"Fixture",owner:true};
@@ -31,7 +31,7 @@ async function initialize(kind="movie",consent=true,size=clip.length) {
     await ok(send("posts/upload/chunk?name="+name+"&i="+i,buf));
   }
   assert.deepEqual(await C.waiting(s,now),[]);
-  await ok(send("posts/upload/commit",{name,claude:consent}));
+  await ok(send("posts/upload/commit",{name,codex:consent}));
   const [request]=await C.waiting(s,now);
   return {...env,name,get,request,file,bytes};
 }
@@ -101,7 +101,7 @@ test("an accepted reply is idempotent and revokes frame access, unsafe and late 
   assert.deepEqual(await C.waiting(s,now),[]);
   await assert.rejects(C.part(s,{...r,i:0}),{status:409});
   const d=await get();
-  assert.equal(d.by,"Claude");assert.equal(d.text,draft);assert.equal(d.frames,8);assert.equal(d.state,"ready");
+  assert.equal(d.by,"Codex");assert.equal(d.text,draft);assert.equal(d.frames,8);assert.equal(d.state,"ready");
   assert.equal((await send("posts/caption",manual(name,d.version),"owner",true,"https://wrong.test")).status,403);
   await assert.rejects(C.update(s,manual(name,d.version),now,{name:"Stranger"}),{status:403});
   const edit=await ok(send("posts/caption",manual(name,d.version)));
@@ -109,7 +109,7 @@ test("an accepted reply is idempotent and revokes frame access, unsafe and late 
   await assert.rejects(C.answer(s,valid,now+1),{status:409});
   await assert.rejects(C.update(s,manual(name,d.version),now,owner),{status:409});
   const undo=await ok(send("posts/caption",{name,version:edit.draft.version,action:"undo"}));
-  assert.equal(undo.draft.text,draft);assert.equal(undo.draft.source,"claude");
+  assert.equal(undo.draft.text,draft);assert.equal(undo.draft.source,"codex");
 });
 test("rewrite keeps Undo even on failure, manual typing wins over any pending reply",async()=>{
   const {s,send,get,name,request:r}=await initialize();
@@ -120,8 +120,8 @@ test("rewrite keeps Undo even on failure, manual typing wins over any pending re
   const [next]=await C.waiting(s,now);
   assert.ok(next.rewrite);
   await assert.rejects(C.answer(s,cap(next),now),{status:400});
-  await C.answer(s,{...next,error:"claude"},now);
-  assert.match((await get()).reason,/Claude/);
+  await C.answer(s,{...next,error:"codex"},now);
+  assert.match((await get()).reason,/Codex/);
   assert.equal((await act("undo")).text,draft);
   const pending=await act("rewrite");
   const [late]=await C.waiting(s,now);
@@ -193,7 +193,7 @@ test("a backlog of uncommitted requests cannot hide later uploads",async()=>{
   assert.ok(delivered.some(d=>d.version===r.version));
 });
 
-test("Claude drafts respect Studio input restrictions while personal wording gets an advisory",async()=>{
+test("Codex drafts respect Studio input restrictions while personal wording gets an advisory",async()=>{
   const {send,name,request:r,get}=await initialize("movie");
   for(const chars of ["❤️","🔥🔥","🌙\ufe0f","🌙🔥","🥺","🧑‍🎨","😏\ufe0f","\u200d","✨\ufe0e"])
     assert.equal((await send("captions/library/answer",cap(r,"That last look "+chars),"worker")).status,400);
@@ -308,7 +308,7 @@ async function pairedCalendar(kind="movie"){
   return {s,c,pulse,send,people};
 }
 
-test("Calendar upload pins one TikTok first, one YouTube follower, the selected minute and Claude draft",async()=>{
+test("Calendar upload pins one TikTok first, one YouTube follower, the selected minute and Codex draft",async()=>{
   const {s,c}=await pairedCalendar();
   const preview=await F.calendar(s,c,now);
   assert.ok(preview.ok,JSON.stringify(preview));
@@ -319,7 +319,7 @@ test("Calendar upload pins one TikTok first, one YouTube follower, the selected 
   assert.ok((await F.calendar(s,apply,now+1000,true)).applied);
   assert.ok(!(await F.calendar(s,apply,now+2000,true)).applied);
   const rows=(await s.get(F.POSTS,{type:"json"})).items;
-  assert.deepEqual(rows.map(x=>[x.platform,x.caption,x.captionSource,x.status]),[["tiktok",draft,"claude","scheduled"],["instagram",draft,"claude","scheduled"]]);
+  assert.deepEqual(rows.map(x=>[x.platform,x.caption,x.captionSource,x.status]),[["tiktok",draft,"codex","scheduled"],["instagram",draft,"codex","scheduled"]]);
   assert.equal((await s.get("post/"+c.edit+".json",{type:"json"})).taken.platforms.includes("youtube"),true);
 });
 test("A changed pair, stale heartbeat, invalid time or lost grant cannot consume a Calendar upload",async()=>{
@@ -668,4 +668,20 @@ test("Calendar openings respect lead time, Irish summer time and a closing windo
   const none=await ok(send("calendar/slots",request));
   assert.equal(none.day,"");
   assert.deepEqual(none.times,[]);
+});
+
+test("Only a Codex receipt gets Codex credit, and legacy answers keep the original author",async()=>{
+  const {s,request,get}=await initialize("anime");
+  await assert.rejects(C.answer(s,{...cap(request),provider:"unknown"},now),{status:400});
+  assert.equal((await get()).state,"pending");
+  await C.answer(s,{...request,caption:draft,frames:6},now);
+  const old=await get();
+  assert.equal(old.by,"Claude");
+  assert.equal(old.source,"claude");
+  assert.equal(old.text,draft);
+});
+test("Codex drafting still needs consent from the person who uploaded the video",async()=>{
+  const {s,name}=await initialize("movie",false);
+  assert.deepEqual(await C.waiting(s,now),[]);
+  await assert.rejects(P.commitOwn(s,{name,codex:true},now,"Other"),{status:403});
 });
