@@ -2564,7 +2564,7 @@
       return '<button type="button" class="'+(main?'edok':'copybtn')+'" data-draft="'+action+'" data-video="'+id+'"'+(busy?' disabled':'')+'>'+esc(label)+'</button>';
     }
     var h='<div class="libcaphead"><strong>Caption</strong>';
-    if(ready && d.source==="claude")h+='<small class="dmeta">Draft by Claude</small>';
+    if(ready && (d.source==="codex"||d.source==="claude"))h+='<small class="dmeta">'+(d.source==="codex"?"Draft by Codex":"Earlier draft")+'</small>';
     else if(ready && displayOwner(d.by))h+='<small class="dmeta">Saved by '+esc(d.by)+'</small>';
     h+='</div>';
     if(form && editable) {
@@ -2574,13 +2574,13 @@
       h+='<div class="libcapbtns">'+btn('save',busy?'Saving…':'Save caption',true)+btn('cancel','Cancel')+'</div>';
     } else {
       h+='<div role="status">'+(ready?'<p class="libcaptext">'+esc(d.text)+'</p>':
-        '<p class="dmeta">'+esc(wait?(stalled?'Waiting for the Mac. Retry or write your own.':'Claude is drafting your caption…'):d.reason||'Write a caption before scheduling.')+'</p>')+'</div>';
+        '<p class="dmeta">'+esc(wait?(stalled?'Waiting for the Mac. Retry or write your own.':'Codex is drafting your caption…'):d.reason||'Write a caption before scheduling.')+'</p>')+'</div>';
       if(editable) {
         h+='<div class="libcapbtns">'+btn('edit',ready?'Edit':'Write my own')+(!wait||stalled?btn('rewrite',ready?'Rewrite':'Retry'):'')+
            (d.undo?btn('undo','Undo'):'')+'</div>';
       }
       if(ready && d.studioCheck && !(ytData() && (ytData().channels||[]).some(function(y){return y.api;})))h+='<p class="ednote" role="status">Some symbols need a manual check for YouTube Shorts. You can keep them or edit the caption.</p>';
-      if(ready && d.source==="claude")h+='<small class="dmeta">Based on '+esc(d.frames)+' video '+(d.frames===1?'frame':'frames')+'. Schedule to use this caption.</small>';
+      if(ready && (d.source==="codex"||d.source==="claude"))h+='<small class="dmeta">Based on '+esc(d.frames)+' video '+(d.frames===1?'frame':'frames')+'. Schedule to use this caption.</small>';
     }
     if(draftErrors[it.id])h+='<p class="ferr" role="alert">'+esc(draftErrors[it.id])+'</p>';
     return h;
@@ -2947,8 +2947,8 @@
     h += '<label class="fmfld">What is it? <small class="dmeta">required</small><select data-up="kind" required aria-required="true"' + (u.busy ? " disabled" : "") + '><option value=""' + (u.kind ? "" : " selected") + ">Choose a category</option>" + kinds.map(function (x) { return '<option value="' + esc(x.key) + '"' + (u.kind === x.key ? " selected" : "") + ">" + esc(x.label) + "</option>"; }).join("") + "</select></label>";
     if(!u.batch)h += '<label class="fmfld">Name it <small class="dmeta">optional: what its card says</small><input type="text" data-up="title" maxlength="80" value="' + esc(u.title || "") + '"' + (u.busy ? " disabled" : "") + "></label>";
     if (songs.length) h += '<label class="fmfld">Song <small class="dmeta">optional: the sound to post it with</small><select data-up="song"' + (u.busy ? " disabled" : "") + '><option value="">No song</option>' + songs.map(function (x) { var k = x.slug || x.id || ""; return k ? '<option value="' + esc(k) + '"' + (u.song === k ? " selected" : "") + ">" + esc(x.title || k) + "</option>" : ""; }).join("") + "</select></label>";
-    if (!u.busy && !(u.batch&&u.index)) u.showClaude=captionsOn();
-    if (u.showClaude) h += '<label class="libopt"><input type="checkbox" data-up-draft="1"'+(u.claude===false?'':' checked')+(u.busy?' disabled':'')+'><span>Draft a caption with Claude<small class="dmeta">Claude sees up to 8 stills, the category and your song choice. Review or edit the caption in Ready.</small></span></label>';
+    if (!u.busy && !(u.batch&&u.index)) u.showCodex=captionsOn();
+    if (u.showCodex) h += '<label class="libopt"><input type="checkbox" data-up-draft="1"'+(u.codex===false?'':' checked')+(u.busy?' disabled':'')+'><span>Draft a caption with Codex<small class="dmeta">Codex sees up to 8 stills, the category and your song choice. Review or edit the caption in Ready.</small></span></label>';
     if (u.text) h += '<p class="dmeta" role="status" id="upText">' + (u.batch ? (u.index+1)+" of "+u.batch.length+" · ":"") + esc(u.text) + "</p>" + (u.pc != null ? '<div class="dlbar" role="progressbar" aria-label="Upload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + u.pc + '"><i style="width:' + u.pc + '%"></i></div>' : "");
     if (u.err) h += '<p class="ednote edwarn" role="alert">' + (u.batch ? esc(f.name)+" · ":"") + esc(u.err) + "</p>";
     /* 15 Dec 2026 (clarity round 4): what a stop means, said where it happens. HQ keeps the pieces it has for 6 hours
@@ -3026,7 +3026,7 @@
     if (!u.kind || !upKinds().some(function (x) { return x.key === u.kind; })) return Promise.resolve(fail("Choose a category first: what is it?"));
     if (sample()) return Promise.resolve(fail("Sample: nothing is saved."));
     var type = file.type === "video/quicktime" || /\.mov$/i.test(file.name || "") ? "video/quicktime" : "video/mp4";
-    var draftRequested = !!u.showClaude && u.claude!==false;
+    var draftRequested = !!u.showCodex && u.codex!==false;
     u.busy = true; u.err = ""; u.pause = false; u.last = false; u.paused = null; say("Reading the file…");
     var PAUSED = {};
     return Promise.all([readBuf(file), grabPoster(file)]).then(function (got) {
@@ -3071,7 +3071,7 @@
             say("Checking it…", 100);
             var confirmation = { name: name };
             if(composer)confirmation.calendar=true;
-            if (draftRequested) confirmation.claude=true;
+            if (draftRequested) confirmation.codex=true;
             if (res.j.revision) confirmation.revision = res.j.revision || 0;
             return post("posts/upload/commit", confirmation).then(null, function () { return null; }).then(function (r2) {
               check();
@@ -3086,7 +3086,7 @@
               }
               if(u.batch)return batchNext(u,false);
               var kindName = (upKinds().filter(function (x) { return x.key === u.kind; })[0] || {}).label || "";
-              state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; selectUploadFile(null); state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + (confirmation.claude ? ". Claude is drafting the caption." : ". Select accounts and choose Schedule.");
+              state.bank = UP_GROUP[u.kind] || u.kind; state.up = null; selectUploadFile(null); state.upOk = "✓ Uploaded. It is in Ready" + (kindName ? " under " + kindName : "") + (confirmation.codex ? ". Codex is drafting the caption." : ". Select accounts and choose Schedule.");
               asking["posts"] = null; loadPosts(); upRedraw();
               return true;
             });
@@ -4294,7 +4294,7 @@
     if (yt) return h;
     var con = e.comments && e.on;
     h += '<div class="fmrow fmcomments"><span><b>Comments</b> <span class="fmpill ' + (con ? "s-warn" : "") + '">' + (con ? "On" : "Off") + '</span><small class="dmeta"> ' +
-      (e.comments ? "Comments are written by Claude." + (e.on ? "" : " None are left while engagement is off.") : "Comments are written by Claude. Off until you turn it on.") + "</small></span>" +
+      (e.comments ? "Codex drafts comments." + (e.on ? "" : " None are left while engagement is off.") : "Codex drafts comments. Off until you turn it on.") + "</small></span>" +
       '<button type="button" class="copybtn" data-fmcomments="' + (e.comments ? "off" : "on") + '">' + (e.comments ? "Turn comments off" : "Turn comments on") + "</button></div>";
     return h;
   }
@@ -5841,7 +5841,7 @@
       state.fMsg={ok:false,text:"Finish the upload in Ready before starting another."};farmPatch();return;
     }
     composer={day:calDayOk(day)?day:fDay(Date.now()),time:time||"",key:"",id:"",ig:false,back:document.activeElement};
-    state.up={kind:"",title:"",song:"",showClaude:true,claude:true};
+    state.up={kind:"",title:"",song:"",showCodex:true,codex:true};
     selectUploadFile(file||null);
     composerDraw();
     asking.posts=null;loadPosts();
@@ -5971,7 +5971,7 @@
       (c.id?it && it.shortStatus!=="check" && !postWhere(c.id).taken && (attaching||it.draft && !draftBlocked(it)):file && captionsOn()));
     var msg=c.err||u.err||(!loaded?(state.posts&&state.posts.error || "Checking available accounts…"):
       state.farmStale?"Connection lost. Refresh the calendar before continuing.":
-      !captionsOn()&&!c.id?"Claude captions are unavailable. Try again when the Mac is connected.":
+      !captionsOn()&&!c.id?"Codex captions are unavailable. Try again when the Mac is connected.":
       !pairs.length?"No eligible groups. Check API access and the phone accounts in Farm.":
       c.key&&!active?(picked ? picked.issue+" in Farm." : "These accounts changed. Choose the group again."):
       c.id&&!it?"Looking up your saved video in Ready…":
@@ -5997,7 +5997,7 @@
       '<label>TikTok time<input type="time" data-pw-input="time" value="'+esc(c.time)+'"'+off+'></label></div>'+
       (c.slotKey?'<div id="pwSlots" aria-live="polite">'+slotPanel(c,off)+'</div>':'<small>'+esc(fz().replace("_"," "))+' · Choose a group and date to see available times.</small>')+
       (it&&it.hers?'<label class="pw-ig"><input type="checkbox" data-pw-input="rights"'+(c.rights?" checked":"")+'> I have permission to publish this footage.</label>':"")+
-      (it?'<div id="post-'+id+'">'+draftHtml(it)+'</div>':!c.id?'<p>Claude will use up to 8 frames and the category to draft your caption and hashtags. You can edit them before scheduling.</p>':"")+
+      (it?'<div id="post-'+id+'">'+draftHtml(it)+'</div>':!c.id?'<p>Codex will use up to 8 frames and the category to draft your caption and hashtags. You can edit them before scheduling.</p>':"")+
       (u.text?'<div role="status">'+esc(u.text)+'</div>':"")+(msg?'<div role="status" class="pw-info">'+esc(msg)+'</div>':"")+
       '</div></div><footer><button type="button" data-pw-close'+off+'>'+(c.id?"Keep in Ready":"Cancel")+'</button>'+
       (u.busy&&!u.last?'<button type="button" data-pw-pause'+(u.pause?" disabled":"")+'>Pause</button>':"")+
@@ -6017,7 +6017,7 @@
     if(!x||(x.grouped||c.ig)&&!x.ig){c.err="Check the selected accounts again.";composerDraw();return;}
     if(!c.id){
       if(!captionsOn()||!state.up||state.up.busy)return;
-      state.up.kind=x.kind;state.up.claude=true;state.up.showClaude=true;sendUpload();return;
+      state.up.kind=x.kind;state.up.codex=true;state.up.showCodex=true;sendUpload();return;
     }
     if(needsShort(c.frame)&&!c.attached){saveShort(c);return;}
     if(!it||postWhere(c.id).taken||!it.draft||draftBlocked(it)||it.hers&&!c.rights||state.farmStale)return;
@@ -6223,7 +6223,7 @@
     return h + phoneHistoryHtml(p, f) + "</section>";
   }
   /* 10 Dec 2026 (Luke: "a log is added to the phone section, and it says what happened and how it was fixed"):
-     each problem on the phone, newest first: what happened, how it was fixed, how it ended, and the screen Claude saw */
+     each problem on the phone, newest first: what happened, how it was fixed, how it ended, and the screen Codex saw */
   var PL_TONE = { ok: ["Fixed", "s-ok"], wait: ["Fixing", "s-warn"], bad: ["Not fixed", "s-bad"] };
   function phoneLogRow(r, f) {
     var t = PL_TONE[r.tone] || PL_TONE.bad;
@@ -8445,7 +8445,7 @@
       return;
     }
     if (t && t.classList && t.classList.contains("fmao-day")) return;
-    if (t && t.hasAttribute && t.hasAttribute("data-up-draft") && state.up) { state.up.claude=t.checked;return; }
+    if (t && t.hasAttribute && t.hasAttribute("data-up-draft") && state.up) { state.up.codex=t.checked;return; }
     if(t && t.hasAttribute && t.hasAttribute("data-up-title")){
       var row=state.up&&state.up.batch&&state.up.batch[Number(t.getAttribute("data-up-title"))];
       if(row&&!state.up.busy)row.title=t.value;

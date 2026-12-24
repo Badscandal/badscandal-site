@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 24 Dec 2026 · Codex upload captions (in review)
+
+New personal uploads can request a Codex draft from the Mac. Calendar and Ready share that draft and its hashtags. Keep the saved author on old answers, allow the uploader to edit the draft and preserve the original booking checks. No change to scheduling or publishing. Verify the matching Mac worker before relying on the new attribution.
+
 ## 24 Dec 2026 · Completed sessions in Calendar (#297, live)
 
 Calendar keeps finished sessions, health checks and numbers reads beside cancelled tasks. Each finished task says “Done”. Only real posting results can mark a post or story as published. Check the last 48 hours after the next normal farm sync. Earlier days may have gaps.

@@ -234,15 +234,15 @@ test("page: Engagement on / off, and Comments off until turned on", () => {
   const d = H.accFarmSetHtml(ACC);
   assert.match(d, /<b>Engagement<\/b> <span class="fmpill s-ok">On<\/span><small class="dmeta"> Allows optional actions during sessions\. Follows and comments also need their own switches\.<\/small>/);
   assert.match(d, /data-fmengage="off">Turn engagement off<\/button>/);
-  assert.match(d, /<b>Comments<\/b> <span class="fmpill ">Off<\/span><small class="dmeta"> Comments are written by Claude\. Off until you turn it on\.<\/small>/);
+  assert.match(d, /<b>Comments<\/b> <span class="fmpill ">Off<\/span><small class="dmeta"> Codex drafts comments\. Off until you turn it on\.<\/small>/);
   assert.match(d, /data-fmcomments="on">Turn comments on<\/button>/);
   const c = H.accFarmSetHtml({ ...ACC, engage: { on: true, comments: true } });
-  assert.match(c, /<b>Comments<\/b> <span class="fmpill s-warn">On<\/span><small class="dmeta"> Comments are written by Claude\.<\/small>/);
+  assert.match(c, /<b>Comments<\/b> <span class="fmpill s-warn">On<\/span><small class="dmeta"> Codex drafts comments\.<\/small>/);
   assert.match(c, /data-fmcomments="off">Turn comments off<\/button>/);
   const q = H.accFarmSetHtml({ ...ACC, engage: { on: false, comments: true } });
   assert.match(q, /<b>Engagement<\/b> <span class="fmpill ">Off<\/span>/);
   assert.match(q, /data-fmengage="on">Turn engagement on<\/button>/);
-  assert.match(q, /<b>Comments<\/b> <span class="fmpill ">Off<\/span><small class="dmeta"> Comments are written by Claude\. None are left while engagement is off\./);
+  assert.match(q, /<b>Comments<\/b> <span class="fmpill ">Off<\/span><small class="dmeta"> Codex drafts comments\. None are left while engagement is off\./);
 });
 
 test("page: each control sends its own part to farm/settings; the list is labelled optional", () => {
