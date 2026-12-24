@@ -32,7 +32,7 @@ import * as B from "./banks.mjs";
 import * as P from "./posts.mjs";
 import { stripStock, snapshot as draftSnapshot } from "./library-captions.mjs";
 import * as T from "./totals.mjs";
-import { previewOwner } from "./uploads.mjs";
+import { previewOwner, publisherState, apiMember } from "./uploads.mjs";
 import {readReleases as readShorts} from "./yt-release.mjs";
 
 export const SETTINGS = "farm/settings.json";
@@ -1047,6 +1047,9 @@ export async function setYoutube(store, body, now) {
   const page = (await B.readPagesStrict(store)).find((p) => p.id === String(b.page || "") && !p.retired);
   if (!page) fail("Those accounts aren't in HQ any more.", 404, "unknown");
   const open = (id) => all.posts.some((p) => p.account === id && OPEN.includes(p.status));
+  const publisher=await publisherState(store);
+  if (publisher?.apiOnly && page.studioRoute && apiMember(publisher,page))
+    fail("This channel uses the YouTube API. Choose another page for the iPhone.",409,"blocked");
   const was = B.youtubeOnPhone(page) ? idOf("youtube", page.youtube) : "";
   if (b.phone === "") {
     if (!was) fail("This channel isn't on a phone.");
@@ -1786,7 +1789,7 @@ async function calendarPair(b,rec,all,pages,accounts,fresh,now){
   const pg=pages.find(x=>x.id===page), route=pg?.studioRoute;
   if(B.youtubeOnPhone(pg)||b.pair?.phone)return phonePair(b.pair,rec,all,pg,accounts);
   const access=pg && B.accessOf(pg,"youtube"), pulse=await fresh("banks/studio-pulse.json");
-  if(!route || pg.retired || pg.youtube!==handle ||
+  if(!route || pg.retired || pg.youtube!==handle || !apiMember(pulse,pg) ||
       route.handle!==handle || route.channelId!==channelId || route.account!==source ||
       route.paused || route.privacy!=="public" || access?.state!=="ok" || access.channelId!==channelId ||
       !B.livePlatforms(pg).includes("youtube") || accounts[0]?.id!==source || accounts[0].platform!=="tiktok" ||

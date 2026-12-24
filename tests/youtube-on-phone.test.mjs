@@ -245,3 +245,54 @@ test("calendar: a pair that no longer matches is refused, in both directions", a
   await F.setYoutube(x.s, { page: x.page, phone: "" }, T0);
   assert.equal((await F.calendar(x.s, x.req, T0)).ok, false);
 });
+
+/* Only the authenticated listener knows the two approved API channel IDs.
+   Include a stale third mapping, just as a removed channel may still have old bookings. */
+async function splitPublishers(){
+  const s=await fixture(), old=await page(s);
+  const api=["b","c"].map((k,i)=>{
+    const channelId="UC"+k.repeat(22),handle="sample_"+k;
+    return {...old,id:"pgsample"+i,tiktok:handle,instagram:handle,youtube:handle,
+      access:{youtube:{state:"ok",handle,channelId}},
+      studioRoute:{...old.studioRoute,account:"tiktok:"+handle,handle,channelId}};
+  });
+  await s.setJSON(B.PAGES_KEY,[old,...api]);
+  const ids=api.map(x=>x.studioRoute.channelId);
+  const pulse=(channels,status="ok")=>U.studioPulse(s,NOW,{channels,status,apiAccess:Object.fromEntries(channels.map(k=>[k,"ready"]))});
+  assert.equal((await pulse(ids)).ok,true);
+  return {s,old,api,ids,pulse};
+}
+test("a stale third route cannot take a Short or create a Calendar upload, even before phone setup",async()=>{
+  const {s,old,api,ids,pulse}=await splitPublishers();
+  const view=await U.youtubeView(s,NOW);
+  assert.deepEqual(view.channels.map(c=>c.delivery),["setup","api","api"]);
+  assert.ok(!view.channels[0].studio && !view.channels[0].api);
+  assert.ok(!view.rows.some(r=>r.page===old.id && r.status==="scheduled"));
+  assert.equal((await U.youtubeWaiting(s,NOW)).list.length,0);
+  await release(s);
+  assert.equal((await poll(s,NOW+H)).job,null);
+  await assert.rejects(U.setStudio(s,NOW,{action:"enable",page:old.id,handle:old.youtube,channelId:CHANNEL},[]),/iPhone/);
+  await assert.rejects(move(s,{page:api[0].id}),/API/);
+  for(const fake of [[...ids,CHANNEL],[CHANNEL,ids[0]],[CHANNEL]])assert.ok((await pulse(fake)).error);
+  assert.equal((await pulse(ids.slice(0,1),"stale")).ok,true);
+  const partial=await U.youtubeView(s,NOW);
+  assert.deepEqual(partial.channels.map(c=>c.delivery),["setup","api","api"]);
+  assert.equal(partial.channels[2].api,"check");
+  assert.equal((await pulse(ids)).ok,true);
+  await move(s);
+  const after=await U.youtubeView(s,NOW);
+  assert.deepEqual(after.channels.map(c=>c.delivery),["iphone","api","api"]);
+  assert.ok(!after.rows.some(r=>r.page===old.id && r.status==="scheduled"));
+});
+test("approved API routes survive a check-in while a new channel defaults to phone setup",async()=>{
+  const {s,old,api,ids,pulse}=await splitPublishers();
+  const fresh={id:"pgfresh",youtube:"sample_fresh",tiktok:"sample_fresh",family:"anime",name:"New"};
+  await s.setJSON(B.PAGES_KEY,[old,...api,fresh]);
+  assert.equal((await pulse(ids)).ok,true);
+  const result=await U.youtubeView(s,NOW);
+  assert.equal(result.channels[3].delivery,"setup");
+  assert.deepEqual(result.channels.filter(c=>c.api==="ready").map(c=>c.studio.channelId),ids);
+  assert.equal((await U.youtubeView(s,NOW+H)).channels[1].api,"check");
+  await assert.rejects(U.setStudio(s,NOW,{page:fresh.id,action:"enable",handle:fresh.youtube,channelId:CHANNEL},[]),/iPhone/);
+  await assert.rejects(U.setStudio(s,NOW,{page:api[0].id,action:"replace",nextChannelId:CHANNEL},[]),/API/);
+});

@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 24 Dec 2026 · YouTube publishing routes (in review)
+
+The two existing API assignments stay reserved when a check fails. The Calendar and Accounts distinguish phone setup from API access and omit duplicate pending rows. 2,145 tests passed on Node 22 and 24. Checked account, setup, API and pending views at 375 and 1,152 pixels. The phone setup requires the channel handle from the device. Cache `5e291b5e9804`. No test upload.
+
 ## 24 Dec 2026 · Codex upload captions (#302, live)
 
 Codex answers carry an explicit provider. Older cached forms can still request drafts, and existing answers keep their original credit. Updated the English and Portuguese upload lesson. The Mac reviews up to eight sampled stills. All 2,140 tests passed on Node 22 and 24 on both the branch and merged commit. All 15 production assets matched. The installed Mac worker drafted a caption and hashtags for a synthetic clip in isolation. No live upload. Checked the Calendar and upload layouts with sample data at 375 and 1,152 pixels. Cache `a7fc728c5444`.

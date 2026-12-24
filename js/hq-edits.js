@@ -2862,6 +2862,8 @@
     if (pg && pg.youtube && !pg.youtubePhone && (pg.warming || []).indexOf("youtube") < 0) {
       if (pg.macShorts && on.some(function (a) { return a.indexOf("tiktok:") === 0; })) also.push(pg.macShorts === "review" ? "YouTube (@" + pg.youtube + ") is held: its channel needs a check first." : "The Mac posts it on YouTube (@" + pg.youtube + ") after TikTok" + (pg.macShorts === "private" ? ", as a private test." : ", as a public Short."));
       else if (on.length && pg.macShorts) also.push("Select TikTok to include the Short for @" + pg.youtube + ".");
+      else if (on.length && (ytChan(aid("youtube",pg.youtube))||{}).delivery==="setup")
+        also.push("YouTube @"+pg.youtube+" is off. Choose an iPhone in Accounts before scheduling Shorts.");
       else if (on.length) also.push("Check the YouTube connection for @" + pg.youtube + " in Accounts.");
     }
     /* 15 Dec 2026 (clarity round 4): the "Recipients" line is gone. It repeated the accounts ticked right above it and
@@ -3849,7 +3851,9 @@
     return !/^(yt_push|yt_pickup)$/.test(x.kind) && !(x.kind==="yt_note" && x.by && !displayOwner(x.by));
   }).map(function(x){return Object.assign({},x,{by:displayOwner(x.by),text:statusWords(x.text)});}) : []; }
   function ytNotes() { var y = ytData(); return y && Array.isArray(y.notes) ? y.notes.filter(function(n){return (!n.by || displayOwner(n.by)) && statusWords(n.note)===n.note;}) : []; }
-  function ytAccs() { var y = ytData(); return y ? (y.channels || []).map(function (c) { return { id: c.id, label: "@" + c.handle + " (YouTube)" }; }) : []; }
+  function ytAccs() {
+    var y=ytData(), farm=(state.farm || {}).accounts || [];
+    return y ? (y.channels || []).filter(function(c){return !farm.some(function(a){return a.id===c.id;});}).map(function (c) { return { id: c.id, label: "@" + c.handle + " (YouTube)" }; }) : []; }
   function ytLabel(r) { return r.label || String(r.edit || "").replace(/-/g, " "); }
   function ytHealthHtml(c) {
     var hs = c && c.healthLog && c.healthLog.length ? c.healthLog : c && c.health ? [c.health] : [];
@@ -3962,6 +3966,7 @@
   function ytCardHtml(r) { return ytCardMain(r) + ytPhoneCard(r); }
   function ytCardMain(r) {
     var c = ytChan(r.id), L = c && c.light;
+    if (c && (c.delivery==="setup" || c.delivery==="iphone")) return "";
     var control=studioCard(r,c);
     if (c && c.studioCheck && !c.studio && control) return control;
     if (c && c.studio) {
@@ -3980,10 +3985,12 @@
      The @ can be changed here: it is the channel signed in on that phone. The Mac then stops uploading for it. */
   function ytPhoneCard(r) {
     var f = state.farm, phs = f && !f.error && f.phones || [];
+    var c=ytChan(r.id);
+    if (c && (c.studio || c.delivery==="api" || c.delivery==="iphone")) return "";
     if (sample() || !r.page || r.farm || r.neverFarm || !phs.length || f.canManageStudio !== true) return "";
     var d = state.ytp && state.ytp.id === r.id ? state.ytp : {}, sib = (f.accounts || []).filter(function (a) { return a.page === r.page.id && a.phone; })[0];
-    var h = d.handle != null ? d.handle : r.handle, cur = d.phone != null ? d.phone : sib ? sib.phone : "";
-    return '<section class="wscard"><h2 class="t-lbl">Run it on an iPhone</h2><p class="dmeta">The phone warms the channel up for 7 days, then posts its Shorts after TikTok. The Mac stops uploading for this niche.</p>' +
+    var h = d.handle != null ? d.handle : "", cur = d.phone != null ? d.phone : sib ? sib.phone : "";
+    return '<section class="wscard"><h2 class="t-lbl">Run it on an iPhone</h2><p class="dmeta">Open YouTube on the chosen iPhone and enter the exact @handle shown there. After seven days of warm-up, the phone can post new Shorts after TikTok. Existing bookings stay as they are.</p>' +
       '<label class="fmfld">Channel signed in on that iPhone<span class="fmat">@<input type="text" id="ytpHandle" data-ytp="handle" maxlength="31" autocapitalize="none" autocomplete="off" spellcheck="false" value="' + esc(h) + '"></span></label>' +
       '<label class="fmfld">iPhone<select id="ytpPhone" data-ytp="phone"><option value="">Choose a phone</option>' + phs.map(function (p) {
         return '<option value="' + esc(p.udid) + '"' + (p.udid === cur ? " selected" : "") + ">" + esc((p.name || "iPhone") + (p.model ? " · " + p.model : "")) + "</option>"; }).join("") + "</select></label>" +
@@ -4479,6 +4486,15 @@
     } else if (pl === "youtube") {
       var ac = (r.page && r.page.access && r.page.access.youtube) || {state:"waiting"};
       var channel=ytChan(r.id), studio=channel && channel.studio, lt=channel && channel.light;
+      if (channel && (channel.delivery==="setup" || channel.delivery==="iphone")) {
+        var assigned=channel.delivery==="iphone";
+        r.runner=r.neverFarm ? "By hand" : "iPhone farm";
+        r.pill=r.neverFarm ? "By hand" : assigned ? "Check iPhone" : "Choose an iPhone";
+        r.tone=r.neverFarm ? "neu" : "warn";
+        r.line=r.neverFarm ? "Automatic publishing is off." : assigned ? "Waiting for the iPhone account to report." : "Shorts are off until the owner assigns an iPhone.";
+        r.needs=r.neverFarm ? "" : r.line;
+        return;
+      }
       r.runner=studio ? "Mac mini · YouTube API" : "YouTube";
       r.tone="warn"; r.pill="Check channel"; r.line="Pair the channel to enable public Shorts after TikTok.";
       if (studio || r.page && r.page.macShorts) {
@@ -4585,8 +4601,10 @@
     var pace = r.farm && !r.farm.trackOnly && r.farm.posting && r.farm.status === "posting" ? (r.farm.posting.on === false ? "Posting is off" : paceWords(r.farm.posting)) : "";
     var next = r.next ? "Next: " + r.next.word.toLowerCase() + " " + whenWord(r.next.at) : r.line;
     /* 23 Dec 2026 (Farm tidy): the whole row opens the account; Post a video is the first button on its page */
+    var c=r.platform==="youtube" && ytChan(r.id);
+    var route=c && c.delivery==="api" ? "YouTube API" : "";
     return '<article class="acrow t-' + r.tone + '"><button type="button" class="acmain" data-fmacc="' + id + '" aria-label="Open ' + esc((place ? place + ", " : "") + "@" + r.handle + " on " + r.app) + '">' +
-      '<span class="acname">' + appTag(r) + (place ? "<b>" + esc(place) + '</b><small class="achandle">@' + esc(r.handle) + "</small>" : "<b>@" + esc(r.handle) + "</b>") + "</span>" +
+      '<span class="acname">' + appTag(r) + (route ? '<small class="achandle">'+esc(route)+'</small>' : "") + (place ? "<b>" + esc(place) + '</b><small class="achandle">@' + esc(r.handle) + "</small>" : "<b>@" + esc(r.handle) + "</b>") + "</span>" +
       '<span class="acstat"><span class="fmpill s-' + r.tone + '">' + esc(r.pill) + "</span></span>" +
       '<span class="acwho">' + (r.farm || r.platform === "youtube" ? trendHtml(r.id) : '<span class="dmeta">' + esc(r.runner === "By hand" ? "Run by hand" : "Run by " + r.runner) + "</span>") + "</span>" +
       '<span class="acnext dmeta">' + esc(next) + (pace ? "<small>" + esc(pace) + "</small>" : "") + "</span>" +
@@ -4622,7 +4640,7 @@
     var farmable = ["tiktok", "instagram"].filter(function (pl) { return hs[pl] && !never(hs[pl]); });
     if (["tiktok", "instagram"].some(function (pl) { return hs[pl] && never(hs[pl]); })) h += '<p class="ednote">A main account is never put on the iPhone farm. It is listed as posted by hand.</p>';
     if (farmable.length || !(hs.tiktok || hs.instagram)) h += '<label class="fmswitch"><input type="checkbox" data-acadd="farm"' + (f.farm !== false ? " checked" : "") + "> <span><b>Run TikTok and Instagram on the iPhone farm</b><small class=\"dmeta\">They warm up for 7 days, then post once a week. Untick to post them by hand.</small></span></label>";
-    h += '<p class="dmeta edsmall">Paired Shorts use the YouTube API after TikTok is confirmed. Connect the channel before scheduling.</p>';
+    h += '<p class="dmeta edsmall">New YouTube channels use an iPhone. After saving, open the channel in Accounts and choose its phone.</p>';
     if (f.err) h += '<p class="ednote edwarn" role="alert">' + esc(f.err) + "</p>";
     return h + '<div class="edacts"><button type="submit" class="edok"' + (f.busy ? " disabled" : "") + ">" + (f.busy ? "Adding…" : "Add the niche") + '</button><button type="button" class="copybtn" data-acaddx="1">Cancel</button></div>' +
       '<p class="edsmall"><button type="button" class="fm-text" data-acaddone="1">Add one account on its own, or one HQ only keeps numbers for</button></p></form>';
@@ -4646,7 +4664,7 @@
       '<p class="dmeta edsmall">One TikTok, one Instagram and one YouTube can post the same videos. Two accounts on the same app never do.</p>';
     if (pick) h += '<p class="dmeta">It posts what ' + esc(pick.label.split(" + ")[0]) + " posts: " + esc(pick.styles.map(famWord).filter(Boolean).join(", ")) + ".</p>";
     else h += '<p class="fmfldl">What it posts</p>' + famChecks("data-acaddpost", f.posts || [], false);
-    if (pl === "youtube") h += '<p class="dmeta edsmall">Paired Shorts use the YouTube API after TikTok is confirmed. Connect the channel before scheduling.</p>';
+    if (pl === "youtube") h += '<p class="dmeta edsmall">New YouTube channels use an iPhone. After saving, open the channel in Accounts and choose its phone.</p>';
     else if (never) h += '<p class="ednote">@' + esc(normH(f.handle)) + " is a main account: it is never put on the iPhone farm. It is listed as posted by hand.</p>";
     else h += '<label class="fmswitch"><input type="checkbox" data-acadd="farm"' + (f.farm !== false ? " checked" : "") + "> <span><b>Run it on the iPhone farm</b><small class=\"dmeta\">It warms up for 7 days, then posts once a week. Untick to post it by hand.</small></span></label>";
     if (f.err) h += '<p class="ednote edwarn" role="alert">' + esc(f.err) + "</p>";
@@ -4757,13 +4775,15 @@
     if (!rows.length) h += '<div class="wscard"><p>' + (su ? "No account yet. Add your first TikTok, Instagram or YouTube account." : "Loading the accounts…") + "</p></div>";
     else h += '<div class="aclist">' + (state.addAcc ? "" : '<p class="achdr" aria-hidden="true"><span>Account</span><span>Status</span><span>Views</span><span>Next</span></p>') + (tab === "all" ? nichesHtml(rows, su && !su.error ? su.pages : []) : shown.map(accRowHtml).join("")) + "</div>";
     if (!state.addAcc && (tab === "all" || tab === "youtube")) h += channelSummaryHtml(f);
-    return h + videosHtml(f) + '<p class="ednote edsmall">The phones handle TikTok and Instagram, and YouTube where you put it on a phone. The Mac handles connected YouTube Shorts.</p>';
+    return h + videosHtml(f) + '<p class="ednote edsmall">New YouTube channels use an iPhone. Only the two channels marked YouTube API publish through the Mac.</p>';
   }
   // The publisher pulse reports access separately from the result of a transfer.
   // Never infer that a video is public from access, a due time, or a link alone.
   function channelSummaryHtml(f) {
     var channels = f && f.youtube && f.youtube.channels;
     if (!Array.isArray(channels) || !channels.length) return "";
+    channels=channels.filter(function(c){return !c.delivery || c.delivery==="api";});
+    if (!channels.length) return "";
     var connected=channels.filter(function(c){return connectionLabel(c)==="API connected";}).length;
     function priority(c) {
       var l=c.light || {};
@@ -4773,7 +4793,7 @@
       return 1;
     }
     var list=channels.slice().sort(function(a,b){return priority(a)-priority(b);});
-    return '<section class="wscard yt-summary" aria-label="YouTube publishing"><h2 class="t-lbl">YouTube publishing</h2>'+
+    return '<section class="wscard yt-summary" aria-label="YouTube publishing"><h2 class="t-lbl">YouTube publishing · API</h2>'+
       '<p class="lyline">'+connected+' of '+list.length+' channels connected to the API</p><ul class="lylist">'+
       list.map(function(c){
         var l=c.light||{}, status=connectionLabel(c), connected=status==="API connected";
@@ -4850,7 +4870,9 @@
       ch.map(function (c) { return '<option value="' + esc(c.value) + '"' + (same === c.value ? " selected" : "") + ">" + esc(c.label) + "</option>"; }).join("") + "</select></label>";
     if (r.platform === "youtube" && same !== cur) h += '<p class="dmeta edsmall">Check the YouTube connection again after moving the channel.</p>';
     /* 8 Dec 2026 (Luke: "we need to remove posts a day not set"): no Videos a day box; YouTube follows the farm */
-    if (r.platform === "youtube" && !r.farm) h += '<p class="dmeta edsmall">Paired Shorts go public through the API only after a confirmed TikTok, up to three a day.</p>';
+    if (r.platform === "youtube" && !r.farm && (ytChan(r.id)||{}).studio) h += '<p class="dmeta edsmall">Paired Shorts go public through the API only after a confirmed TikTok, up to three a day.</p>';
+    if (r.platform==="youtube" && !r.farm && !r.neverFarm && !(ytChan(r.id)||{}).studio)
+      h += '<p class="dmeta edsmall">Choose an iPhone on the Overview tab to set up Shorts.</p>';
     if (!r.farm) {
       h += '<label class="fmswitch"><input type="checkbox" data-acset="notReady"' + ((dr.notReady != null ? dr.notReady : r.notReady) ? " checked" : "") + "> <span><b>Not ready for posts yet</b><small class=\"dmeta\">Nothing is handed to it until you untick this.</small></span></label>";
     }
@@ -4882,8 +4904,9 @@
     h += '<p class="dmeta">' + esc(r.runner) + (r.runBy && !yt && r.runner.indexOf(r.runBy) < 0 ? " · run by " + esc(r.runBy) : "") + (a ? " · " + (a.followers != null ? esc(fNum(a.followers)) + " followers" + (a.followersAt ? " (read " + esc(mcAgo(a.followersAt, Date.now())) + ")" : "") : "followers not read yet") + " · " + esc(a.daysOnFarm || 0) + (a.daysOnFarm === 1 ? " day" : " days") + " on the farm" : "") +
       ' · <a class="fm-text" href="' + esc(profileUrl(r.platform, r.handle)) + '" target="_blank" rel="noopener">Open on ' + esc(r.app) + " ↗</a></p>" + accTotalsLine(r.id) + farmMsgHtml();
     if (needs) h += '<p class="ednote edwarn" role="alert">' + esc(needs) + "</p>";
-    /* the three things done on the phone (Pamba's account page buttons); the farm does none of them on YouTube */
-    h += '<div class="edacts fmaccbtns">' + (r.tracked ? "" : '<button type="button" class="edok" data-acpost="' + esc(r.id) + '">Post a video</button>') + (panels ? [["profile", "Edit profile"], ["story", "Post a story"], ["follow", "Follow list"]].map(function (x) {
+    var delivery=yt && (ytChan(r.id)||{}).delivery;
+    var canPost=!r.tracked && delivery!=="setup" && delivery!=="iphone";
+    if (canPost || panels) h += '<div class="edacts fmaccbtns">' + (!canPost ? "" : '<button type="button" class="edok" data-acpost="' + esc(r.id) + '">Post a video</button>') + (panels ? [["profile", "Edit profile"], ["story", "Post a story"], ["follow", "Follow list"]].map(function (x) {
       return '<button type="button" class="copybtn" data-fmpanel="' + (panel === x[0] ? "" : x[0]) + '" aria-expanded="' + (panel === x[0]) + '">' + esc(x[1]) + "</button>";
     }).join("") : "") + "</div>";
     h += "</section>";
@@ -5684,7 +5707,13 @@
         if(journal && !it && !personal)return;
         var phone=!!a.page.youtubePhone;
         var ch=phone ? null : channels.find(function(y){return y.page===a.set && y.studio && y.source===a.id && y.handle===a.page.youtube;});
-        if(!ch && !phone)return;
+        if(!ch && !phone){
+          if (a.page.youtube && channels.some(function(y){return y.page===a.set && y.handle===a.page.youtube && y.delivery==="setup";})) {
+            out.push({key:[k.key,a.set,a.id,"setup",a.page.youtube].join("|"),kind:k.key,label:journal?"Herself Journal":k.label,
+              tt:a,grouped:grouped,available:false,issue:"Choose an iPhone in Accounts",pair:{handle:a.page.youtube}});
+          }
+          return;
+        }
         var ig=list.find(function(x){return x.set===a.set && x.platform==="instagram";});
         // A channel on a phone joins the booking once it is posting. Until then its niche books without it.
         var yt=phone && list.find(function(x){return x.set===a.set && x.platform==="youtube";}) || null;
@@ -5705,6 +5734,7 @@
   }
   function plannerRoute(x,includeIg,off) {
     if(!x)return "";
+    if(!x.available && x.issue)return '<div class="pw-route">'+esc(x.issue)+'</div>';
     if(x.phone)return '<div class="pw-route pw-group"><div><b>TikTok</b> @'+esc(x.tt.handle)+'</div>'+
       (x.grouped?'<div><b>Instagram</b> '+(x.ig?'@'+esc(x.ig.handle):'Unavailable')+'</div>':"")+
       (x.yt?'<div><b>YouTube</b> @'+esc(x.pair.handle)+'</div>':"")+
@@ -5714,8 +5744,8 @@
       '<div><b>TikTok</b> @'+esc(x.tt.handle)+'</div>'+
       '<div><b>Instagram</b> '+(x.ig?'@'+esc(x.ig.handle):'Unavailable')+'</div>'+
       '<div><b>YouTube</b> @'+esc(x.pair.handle)+'</div>'+
-      '<span>TikTok first, then Instagram on the phone. YouTube waits for TikTok confirmation.</span></div>';
-    return '<div class="pw-route"><b>TikTok</b> @'+esc(x.tt.handle)+'<span>↓ After confirmation</span><b>YouTube</b> @'+esc(x.pair.handle)+'</div>'+
+      '<span>TikTok first, then Instagram on the phone. YouTube waits for TikTok confirmation. The Mac publishes the Short via the YouTube API.</span></div>';
+    return '<div class="pw-route"><b>TikTok</b> @'+esc(x.tt.handle)+'<span>↓ After confirmation · YouTube API</span><b>YouTube</b> @'+esc(x.pair.handle)+'</div>'+
       (x.ig?'<label class="pw-ig"><input type="checkbox" data-pw-input="ig"'+(includeIg?" checked":"")+off+'> Include Instagram @'+esc(x.ig.handle)+' on phone</label>':"");
   }
   function clearShort(c){
@@ -6139,7 +6169,7 @@
     var q = ccQ("sched"), plats = q ? null : calPlats(accs, fa);
     if (q) rows = rows.filter(function (r) { return ccHas([calTitle(r), r.caption, fAcc(r.account), r.edit].join(" "), q); });
     var body = view === "day" ? dayViewHtml(rows, d, plats) : view === "week" ? weekHtml(rows, d, plats) : view === "month" ? monthHtml(rows, d, plats) : scheduleListHtml(rows, false);
-    var offlinePairs=((ytData()||{}).channels||[]).filter(function(y){return y.api==="check" && y.studio && !y.studio.paused && (!fa||fa===y.source||fa===y.id);});
+    var offlinePairs=((ytData()||{}).channels||[]).filter(function(y){return !phone && y.api==="check" && y.studio && !y.studio.paused && (!fa||fa===y.source||fa===y.id);});
     var scoped = (f.needs || []).filter(function (x) { return (!phone || ids.indexOf(x.account) >= 0) && (!fa || fa === x.account) && (!state.fsPlatform || calPlatform(x) === state.fsPlatform); });
     var visibleNeeds=needView(scoped.map(function(x){return {key:accountNotice(x.account,x.text)};}));
     var n=visibleNeeds.shown.length, cleared=visibleNeeds.cleared.length, filters = (phone ? 1 : 0) + (fa ? 1 : 0) + (view === "list" ? 0 : Object.values(state.fsHide || {}).filter(Boolean).length);
@@ -6148,7 +6178,7 @@
       '<div class="cs-top"><div class="cs-tools"><div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       '<button class="cs-filter" type="button" data-cstools aria-expanded="' + !!state.csTools + '"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h5m4 0h7M2 14h10m4 0h2"/><circle cx="9" cy="6" r="2"/><circle cx="14" cy="14" r="2"/></svg>Filters' + (filters ? " · " + filters : "") + "</button></div>" +
       '<div class="cs-options"' + (state.csTools ? "" : " hidden") + '>' + pickPhone + pickAcc + (view === "list" ? "" : filterHtml(rows) + '<label>Go to date <input type="date" data-csdate value="' + d + '"></label>') + '<button type="button" data-csreset>Reset</button></div>' +
-      '<div class="cs-channels">' + [["","All"],["tiktok","TikTok"],["instagram","Instagram"],["youtube","YouTube"]].filter(function(x) { return !phone || x[0] !== "youtube"; }).map(function (x) { return '<button type="button" class="pl-' + x[0] + '" data-csplat="' + x[0] + '" aria-pressed="' + ((state.fsPlatform || "") === x[0]) + '">' + (x[0] ? "<i></i>" : "") + x[1] + "</button>"; }).join("") + '</div>' + ccFind("sched", "Search the calendar") +
+      '<div class="cs-channels">' + [["","All"],["tiktok","TikTok"],["instagram","Instagram"],["youtube","YouTube"]].filter(function(x) { return !phone || x[0] !== "youtube" || (f.accounts||[]).some(function(a){return a.phone===phone.udid && a.platform==="youtube";}); }).map(function (x) { return '<button type="button" class="pl-' + x[0] + '" data-csplat="' + x[0] + '" aria-pressed="' + ((state.fsPlatform || "") === x[0]) + '">' + (x[0] ? "<i></i>" : "") + x[1] + "</button>"; }).join("") + '</div>' + ccFind("sched", "Search the calendar") +
       '</div>' + (phone || fa ? '<div class="cs-active">' + (phone ? '<button type="button" data-csphonejump="" aria-label="Clear phone filter">' + esc(phoneName(phone.name)) + ' ×</button>' : "") + (fa ? '<button type="button" data-csallacc aria-label="Clear account filter">' + esc(fAcc(fa)) + ' ×</button>' : "") + "</div>" : "") +
       '<div class="cs-info"><span class="' + (f.online && !state.farmStale ? "cs-on" : "cs-off") + '">' + (state.farmStale ? "Last known" : f.online ? "Farm on" : "Farm offline") + "</span>" + (f.lastSync && !state.farmStale ? " · heard " + esc(mcAgo(f.lastSync, f.now || Date.now())) : "") + " · " + esc(fz().replace("_"," ")) + (n||cleared ? '<button type="button" data-csneeds aria-expanded="' + !!state.csNeeds + '">' + (n?n+(n === 1 ? " needs attention" : " need attention"):cleared+" cleared") + " ›</button>" : "") + "</div>" +
       (offlinePairs.length && canCompose()?'<p class="pw-alert" role="status">Check YouTube access for '+offlinePairs.map(function(y){return "@"+esc(y.handle);}).join(", ")+'. TikTok bookings stay in place.</p>':"")+
@@ -8888,7 +8918,7 @@
         if (!(res && res.s === 200 && res.j && res.j.ok)) { bad((res && res.j && res.j.error) || "Couldn't add it. Try again."); return; }
         var acc = res.j.account || {};
         state.addAcc = null;
-        state.fMsg = { ok: true, text: "✓ @" + h + " added. " + (a.platform === "youtube" ? "Connect the YouTube API before scheduling Shorts." : acc.onFarm ? "The iPhone farm warms it up for 7 days, then posts once a week." : "It is posted by hand.") };
+        state.fMsg = { ok: true, text: "✓ @" + h + " added. " + (a.platform === "youtube" ? "Open this channel in Accounts and choose its iPhone for Shorts." : acc.onFarm ? "The iPhone farm warms it up for 7 days, then posts once a week." : "It is posted by hand.") };
         farmPatch(); loadSetup(); loadFarm();
       }, function () { bad("No connection. Try again."); });
       return;

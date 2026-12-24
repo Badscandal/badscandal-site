@@ -31,10 +31,12 @@ function open(p, f, facc, tab = "overview") { p.st.setup = { pages: [f.pg] }; p.
 test("the owner chooses the channel and the iPhone; the niche's own phone is offered first", () => {
   const p = page(), h = open(p, { pg: pg(), farm: farm() }, "youtube:old-one");
   assert.match(h, /Run it on an iPhone/);
-  assert.match(h, /id="ytpHandle"[^>]*value="old-one"/);
+  // 24 Dec 2026. A former API handle can differ from the channel now signed in on the phone.
+  assert.match(h, /id="ytpHandle"[^>]*value=""/);
   assert.match(h, /<option value="p1" selected>Made up iPhone/);
+  p.fields.ytpPhone="p1";
   p.tap({ "data-ytphone": "on" });
-  assert.equal(p.posts.length, 0, "nothing without a channel and a phone");
+  assert.equal(p.posts.length, 0, "a selected phone alone cannot submit an earlier handle");
   Object.assign(p.fields, { ytpHandle: "@Made-Up-C", ytpPhone: "p1" });
   p.tap({ "data-ytphone": "on" });
   assert.equal(p.posts.length, 1);
@@ -96,4 +98,33 @@ test("a channel on a phone offers nothing the farm can't do there; TikTok keeps 
   assert.match(open(p, f, TT), /data-fmpanel="story"/);
   const tt = open(p, f, TT, "settings");
   assert.match(tt, /data-fmfollow=/); assert.match(tt, /data-fmcomments=/); assert.match(tt, /Follows and comments also need/);
+});
+
+test("Accounts distinguishes assigned API channels from those awaiting a phone",()=>{
+  const p=page(),c={id:"youtube:old-one",page:PG,handle:"old-one",delivery:"setup",light:{}};
+  const data={pg:pg(),farm:farm({youtube:{channels:[c],rows:[]}})};
+  const h=open(p,data,c.id);
+  assert.match(h,/Choose an iPhone/);
+  assert.match(h,/id="ytpHandle"[^>]*value=""/);
+  assert.match(h,/Run YouTube on this iPhone/);
+  assert.doesNotMatch(h,/YouTube API|Mac mini|data-studioroute|data-acpost/);
+  assert.doesNotMatch(open(p,data,c.id,"settings"),/through the API/);
+  Object.assign(c,{delivery:"api",api:"check",studio:{paused:false,scheduled:0,channelId:"UC"+"z".repeat(22)}});
+  const api=open(p,data,c.id);
+  assert.match(api,/YouTube API/);
+  assert.doesNotMatch(api,/Run it on an iPhone|data-ytphone/);
+  assert.match(open(p,data,c.id,"settings"),/through the API/);
+});
+
+test("phone setup is visible but cannot book, and the API count excludes phone channels",()=>{
+  const p=page(),channels=[{id:"youtube:old-one",page:PG,handle:"old-one",delivery:"setup",light:{}},
+    ...["sample_a","sample_b"].map((handle,i)=>({id:"youtube:"+handle,handle,page:"pgextra"+i,delivery:"api",api:"ready",studio:{},light:{}}))];
+  const f=farm({youtube:{channels,rows:[]}});
+  open(p,{pg:pg(),farm:f},"");
+  const list=p.H.accountsListHtml(f);
+  assert.match(list,/2 of 2 channels connected to the API/);
+  const [x]=p.H.plannerPairs({family:"movie",hers:false});
+  assert.equal(x.available,false);
+  assert.match(x.issue,/Choose an iPhone/);
+  assert.doesNotMatch(p.H.plannerRoute(x,false,""),/YouTube API/);
 });

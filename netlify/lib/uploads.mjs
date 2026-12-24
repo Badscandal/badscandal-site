@@ -490,7 +490,7 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
 /* every held edit still waiting for YouTube on a channel Laura uploads to, with its turn (ready once every other app
    it goes to shows it posted: the same youtubeTurn upload_queue uses) */
 export async function youtubeWaiting(store, now, strict = false) {
-  const managed=await apiOnly(store);
+  const pulse=await publisherState(store), managed=pulse?.apiOnly===true;
   const [pages, recs, issues, farmPosts] = await Promise.all([
     strict ? B.readPagesStrict(store) : B.readPages(store), held(store),
     strict ? store.get(ISSUES_KEY, {type:"json",consistency:"strong"}).then(listOf) : readIssues(store),
@@ -504,7 +504,7 @@ export async function youtubeWaiting(store, now, strict = false) {
     const paused = pausing(issues, page.id, "youtube").length > 0;
     for (const rec of holding.filter((r) => waitsFor(r, page, seen, "youtube"))) {
       const route = Mac.routeFor(rec, page, undefined, farmPosts);
-      if(managed && (!route || !page.studioRoute))continue;
+      if(managed && (!route || !page.studioRoute || !apiMember(pulse,page)))continue;
       // Recheck older uploads that have no cached frame. Never send an
       // unverified original to the Mac as a substitute for a missing Short.
       const source=route && rec.own && !rec.frame
@@ -1161,8 +1161,26 @@ export function farmToday(farmPosts, page, day) {
 const STUDIO_PULSE_KEY = "banks/studio-pulse.json";
 // Activated by the authenticated API listener. A missing grant, expired heartbeat
 // or older listener cannot hand an attempted upload back to a browser operator.
-async function apiOnly(store){
-  return (await store.get(STUDIO_PULSE_KEY,{type:"json",consistency:"strong"}))?.apiOnly===true;
+export const publisherState = store => store.get(STUDIO_PULSE_KEY,{type:"json",consistency:"strong"});
+async function apiOnly(store){ return (await publisherState(store))?.apiOnly===true; }
+
+// The authenticated Mac checks channel IDs against its private allowlist. Keep those
+// two slots reserved across offline checks. Adding a page never allocates a slot.
+function apiSlots(pulse) {
+  if (pulse?.apiSlots) return pulse.apiSlots;
+  return pulse?.apiOnly && pulse.channels?.length===2 ? pulse.channels : null;
+}
+export function apiMember(pulse,page) {
+  const slots=apiSlots(pulse);
+  if (!slots) return !pulse?.apiOnly || !!page?.studioRoute && pulse.channels?.includes(page.studioRoute.channelId);
+  return !!page?.studioRoute && slots.includes(page.studioRoute.channelId) &&
+    page.studioRoute.handle===page.youtube && !B.youtubeOnPhone(page);
+}
+function delivery(pulse,page) {
+  if (B.youtubeOnPhone(page)) return "iphone";
+  if (apiSlots(pulse)) return apiMember(pulse,page) ? "api" : "setup";
+  if (!page.studioRoute) return "setup";
+  return pulse?.apiOnly ? "api" : "legacy";
 }
 const PULSE_LIMIT = 15 * 60000;
 
@@ -1184,11 +1202,16 @@ export async function studioPulse(store, now, body) {
   const apiAccess=body.apiAccess;
   if(apiAccess!==undefined && (!apiAccess || typeof apiAccess!=="object" || Array.isArray(apiAccess) ||
       Object.entries(apiAccess).some(([id,v])=>!ids.includes(id)||!["ready","check"].includes(v))))return {error:"invalid_request"};
-  await mutate(store, STUDIO_PULSE_KEY, {}, prior => ({replace:{at:now,channels:ids,status:body.status,
-    ...(apiAccess||prior?.apiOnly?{apiOnly:true,apiAccess:apiAccess||{}}:{})}}));
-  return {ok:true};
+  return mutate(store, STUDIO_PULSE_KEY, {}, prior => {
+    const managed=!!apiAccess || prior?.apiOnly;
+    const slots=apiSlots(prior) || (apiAccess && ids.length===2 ? ids : null);
+    if ((managed && ids.length>2) || (slots && ids.some(id=>!slots.includes(id))))
+      return {skip:true,value:{error:"unapproved_route"}};
+    return {value:{ok:true},replace:{at:now,channels:ids,status:body.status,
+      ...(managed?{apiOnly:true,apiAccess:apiAccess||{}}:{}),...(slots?{apiSlots:slots}:{})}};
+  });
 }
-const readPulse = store => store.get(STUDIO_PULSE_KEY,{type:"json",consistency:"strong"}).catch(()=>null);
+const readPulse = store => publisherState(store).catch(()=>null);
 
 // A public receipt on the same route supersedes a transient upload warning.
 // Retain the failed booking, access, rights and separate channel health checks.
@@ -1304,20 +1327,29 @@ export async function youtubeView(store, now) {
   const overview=lauraChannels({ pages, uploads, issues, relItems, names:hnames, now, pulse, health });
   const channels = live.filter((p) => p.youtube).map((p) => {
     const hs = health.filter((h) => h.page === p.id).sort((a, b) => b.at - a.at);
-    const studio=p.studioRoute;
+    const via=delivery(pulse,p);
+    const studio=via==="api" || via==="legacy" ? p.studioRoute : null;
     const observation = currentObservation(p, now), replacement = replacementCheck(p,now);
     const signal=studio && overview.rows.find(row=>row.page===p.id && row.studio);
     const light=signal ? {tone:({green:"ok",orange:"warn",red:"bad"})[signal.light],state:signal.why,text:signal.label,reason:signal.reason,
       verifiedAt:signal.verifiedAt,videoId:signal.videoId,checkedAt:signal.checkedAt} : LA.lauraLight(p, R.pushInfo(relItems, uploads, p.id, now), now);
     const api=studio && pulse?.apiAccess ? (pulse.status==="ok" && pulse.at<=now && now-pulse.at<=PULSE_LIMIT &&
       pulse.apiAccess[studio.channelId]==="ready" ? "ready" : "check") : "";
-    return { id: ytAcc(p), page: p.id, handle: p.youtube,
+    return { id: ytAcc(p), page: p.id, handle: p.youtube, delivery:via,
       ...(api ? {api,source:studio.account} : {}),
-      ...(replacement ? {replacement:{at:replacement.at,handle:replacement.handle}} : {}),
-      ...(observation ? {studioCheck:{at:observation.at, role:observation.role}} : {}),
+      ...(replacement && !apiSlots(pulse) ? {replacement:{at:replacement.at,handle:replacement.handle}} : {}),
+      ...(observation && !apiSlots(pulse) ? {studioCheck:{at:observation.at, role:observation.role}} : {}),
       ...(studio ? { studio:{ paused:!!studio.paused, channelId:studio.channelId, since:studio.since, scheduled:Object.keys(studio.bookings || {}).length } } : {}), light, health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
   });
   const from = addDays(today, -YT_DAYS);
+  // Phone publication is already a farm post. Preserve actual receipts, failures
+  // and open claims, but never invent another upload from the paired TikTok.
+  const showRow = r => {
+    if (r.status!=="scheduled") return true;
+    const route=channels.find(c=>c.page===r.page)?.delivery;
+    const x=rels[R.releaseKey(r.edit,r.page)];
+    return route==="api" || route==="legacy" || (route==="setup" && !pulse?.apiOnly) || !!(x?.mac && (x.claimedAt || x.blocked || x.videoId));
+  };
   const relText = (r) => {
     const x = rels[R.releaseKey(r.edit, r.page)];
     if (x?.mac) {
@@ -1345,7 +1377,7 @@ export async function youtubeView(store, now) {
   return { now, lastCheck, checksToday: times.filter((t) => ieDay(t) === today).length, pushWindow: R.OPEN + " to " + R.CLOSE, pushGapMinutes: R.GAP_MS / 60000, max: DAY_MAX,
     /* 11 Dec 2026: Accounts' "Laura · YouTube" section */
     laura: overview,
-    channels, rows: youtubeRows({ pages, farmPosts, uploads, now }).map(relText).map(row=>attachMetrics(row,channels,metrics)).sort((a,b) => a.at-b.at).map((r) => (byName[r.edit] ? { ...r, label: editLabel(byName[r.edit], titles) } : r)),
+    channels, rows: youtubeRows({ pages, farmPosts, uploads, now }).filter(showRow).map(relText).map(row=>attachMetrics(row,channels,metrics)).sort((a,b) => a.at-b.at).map((r) => (byName[r.edit] ? { ...r, label: editLabel(byName[r.edit], titles) } : r)),
     notes: notes.filter((n) => n.day >= from).sort((a, b) => b.at - a.at).slice(0, 200).map((n) => { const p = live.find((x) => x.id === n.page); return { ...n, account: p && p.youtube ? ytAcc(p) : "", pageName: p ? p.name : "" }; }),
     activity: lauraActivity(log, pages, now) };
 }
@@ -1460,6 +1492,12 @@ export async function macPoll(store, now, body) {
     (page === undefined || x.page === page) && (account === undefined || x.mac.account === account);
   if (doc?.items?.some(x => x.claim === claim && x.blocked && !canResume(x,body,now))) return {job:null, review:true};
   if (!doc?.items?.some(matches)) return { job:null };
+  // The two approved channels retain their routes during a failed check, but
+  // a stale signal cannot start a transfer. Existing receipts still reconcile.
+  const pulse=await publisherState(store);
+  if (apiSlots(pulse) && (!apiSlots(pulse).includes(channelId) || !pulse.channels?.includes(channelId) ||
+      pulse.status!=="ok" || pulse.apiAccess?.[channelId]!=="ready" ||
+      !Number.isSafeInteger(pulse.at) || pulse.at>now || now-pulse.at>PULSE_LIMIT)) return {job:null};
   const [{ list }, rows] = await Promise.all([youtubeWaiting(store, now, true), readUploads(store, monthsAround(now), true)]);
   let result;
   await R.updateReleases(store, releases => {
@@ -1688,6 +1726,9 @@ async function replaceStudio(store,now,b,accounts) {
 }
 
 export async function observeStudio(store, now, b, accounts) {
+  const slots=apiSlots(await publisherState(store));
+  if (slots && (!slots.includes(b?.channelId) || b?.kind==="api-replacement"))
+    refuse("The two API channels are fixed. Set up other channels on an iPhone.");
   if (b?.kind==="api-replacement") return proposeReplacement(store,now,b,accounts);
   const sources = accounts.filter(a => a.page === b?.page && a.platform === "tiktok" &&
     a.enabled && !a.paused && !a.trackOnly && a.posting?.on);
@@ -1718,6 +1759,9 @@ export async function setStudio(store, now, b, accounts) {
   if (!["enable","pause","resume","return","replace"].includes(b?.action) || !pageId) refuse("Choose an account and action.");
   if (process.env.MAC_SHORTS_ROUTES && JSON.parse(process.env.MAC_SHORTS_ROUTES)[pageId]) refuse("This channel is managed by the deployment settings.");
   if ((await B.readPagesStrict(store)).some(p => p.id===pageId && B.youtubeOnPhone(p))) refuse("A phone uploads this channel. Take it off the phone first.");
+  const slots=apiSlots(await publisherState(store));
+  if (slots && (b.action==="replace" || b.action==="enable" || b.action==="return" || !slots.includes(b.channelId)))
+    refuse("The two API channels are fixed. Set up other channels on an iPhone.");
   if (b.action==="replace") return replaceStudio(store,now,b,accounts);
   const get = key => store.get(key,{type:"json",consistency:"strong"});
   const [doc, rels, issues, uploads] = await Promise.all([get(FARM_POSTS),get(R.RELEASES_KEY),get(ISSUES_KEY),readUploads(store,monthsAround(now),true)]);
@@ -1810,7 +1854,7 @@ export async function studioReadiness(store, now, b, accounts) {
   if (yt.channelId && yt.channelId!==b.channelId) return {ready:false,reason:"different Studio ID"};
   if (pausing(listOf(issues),page.id,"youtube").length) return {ready:false,reason:"issue"};
   const r=page.studioRoute;
-  if (!r) return {ready:false,reason:"unassigned"};
+  if (!r || !apiMember(await publisherState(store),page)) return {ready:false,reason:"unassigned"};
   if (r.paused || r.account!==b.account || r.handle!==b.handle || r.channelId!==b.channelId ||
       r.privacy!==b.privacy || previewOwner(page,now)!==b.privacy) return {ready:false,reason:"assignment"};
   return {ready:true,since:r.since,bookings:r.bookings,...(b.check ? {check:await studioCheck(store,now,b)} : {})};
