@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 24 Dec 2026 · Codex captions and reviews (#302)
+
+Released. Check the first new opt-in upload for an editable caption and hashtags. Keep earlier captions and booking details intact.
+
 ## 24 Dec 2026 · Calendar task history (#297)
 
 Released. Keep completed checks separate from verified publication.
