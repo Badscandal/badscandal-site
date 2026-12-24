@@ -4,6 +4,7 @@ import {hasShort,shortStatus} from "./posts.mjs";
 import * as B from "./banks.mjs";
 import * as R from "./yt-release.mjs";
 export function routeFor(rec, page, routes = process.env.MAC_SHORTS_ROUTES, posts = []) {
+  if (B.youtubeOnPhone(page)) return null;   // the phone uploads this channel: never the Mac too, whatever else is set
   const entry = page.studioRoute || (routes && JSON.parse(routes)[page.id]);
   if (!entry) return null;
   // Some older page snapshots record only Instagram and YouTube even though

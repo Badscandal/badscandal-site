@@ -95,6 +95,7 @@ export async function saveAccount(store, now, body) {
     }
   }
   const moving = !!cur && target !== cur;
+  if (moving && pl === "youtube" && B.youtubeOnPhone(cur)) fail("Take the channel off the phone before moving it.", 409, "phone");
   const posts = b.posts != null ? b.posts : !target && cur ? B.stylesOf(cur) : null;
   /* 11 Dec 2026: an empty list = "Not set yet" (it just warms up, posts nothing) */
   if (!target && !Array.isArray(posts)) fail("Pick what it posts, or Not set yet.");
@@ -149,7 +150,7 @@ export async function removeAccount(store, now, body) {
   let pages;
   try { pages = await B.readPagesStrict(store); } catch { fail("HQ couldn't read the accounts just now. Try again.", 503, "busy"); }
   const cur = holderOf(pages, a.platform, a.handle);
-  const farmPl = F.FARM_PLATFORMS.includes(a.platform) && !F.blocked(id);
+  const farmPl = F.PHONE_APPS.includes(a.platform) && !F.blocked(id);
   const farmAcc = farmPl ? (await F.readSettings(store)).accounts.find((x) => x.id === id) : null;
   if (!cur && !farmAcc) fail("That account isn't in HQ any more.", 404, "unknown");
   if (farmAcc) {
@@ -157,6 +158,7 @@ export async function removeAccount(store, now, body) {
     const open = (doc && Array.isArray(doc.items) ? doc.items : []).filter((p) => p && p.account === id && OPEN.includes(p.status)).length;
     if (open) fail(F.accLabel(id, farmAcc) + " still has " + open + (open === 1 ? " post" : " posts") + " on the schedule. Cancel " + (open === 1 ? "it" : "them") + " first.", 409, "scheduled");
   }
+  if (cur && a.platform === "youtube" && B.youtubeOnPhone(cur)) await B.setYoutubePhone(store, now, cur.id, "");
   if (cur) {
     if (matesOf(cur, a.platform).length) await B.savePage(store, now, without(cur, a.platform));
     else await B.retirePage(store, now, { id: cur.id, retired: true });
