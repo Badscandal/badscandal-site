@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 24 Dec 2026 · Completed sessions in Calendar (#297, in review)
+
+Calendar keeps finished sessions, health checks and numbers reads beside cancelled tasks. Each finished task says “Done”. Only real posting results can mark a post or story as published. After release, check the last 48 hours after a normal farm sync. Earlier days may have gaps.
+
 ## 24 Dec 2026 · A YouTube channel can run on a farm iPhone (#300)
 
 Live on Luke's "deploy". A page's YouTube channel can run in the YouTube app on a farm phone, like its TikTok and Instagram: 7 days of warm-up, then its Shorts after TikTok. The HQ owner turns it on for one page in Farm → Accounts → the channel → "Run it on an iPhone" (`POST accounts/youtube-phone`, page flag `youtubePhone`). From then on that page is closed to the Mac uploader. No page changes until its owner does that. The channels the Mac publishes to can never be put on a phone.

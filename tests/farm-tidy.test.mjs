@@ -98,3 +98,20 @@ test("Settings and records opens and closes from Home, sends nothing, and leavin
   tap({ "data-hmset": "1" }); tap({ "data-farea": "phones" }); assert.equal(st.homeSet, false);
   assert.equal(posts.length, 0);
 });
+
+test("Calendar shows finished tasks as Done beside cancelled ones without claiming publication", () => {
+  const { H, st, posts } = page();
+  st.setup = { pages: [] };
+  st.fsDay = "2026-12-19";
+  st.fsView = "day";
+  st.csFocus = "tasks";
+  const row = (kind, status, i) => ({ id: "task0000000000" + i, account: TT, platform: "tiktok", kind, status, at: NOW - D + i * 3600000 });
+  st.farm = farm({ schedule: [row("warm", "completed", 0), row("health", "completed", 1),
+    row("stats", "completed", 2), row("warm", "cancelled", 3)] });
+  const html = H.schedHtml(st.farm), result = text(html);
+  // Check visible summaries separately from the folded detail for each task.
+  assert.deepEqual([...html.matchAll(/<strong class="cs-status [^"]+">([^<]+)<\/strong>/g)].map((m) => m[1]),
+    ["Done", "Done", "Done", "Cancelled"]);
+  assert.doesNotMatch(result, /\bPublished\b|\bcompleted\b/);
+  assert.deepEqual(posts, []);
+});

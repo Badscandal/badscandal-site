@@ -59,7 +59,9 @@ export const WINDOWS_DEFAULT = [["08:00", "11:00"], ["12:00", "15:00"], ["18:00"
 export const TZ_DEFAULT = "Europe/Dublin";
 const TZ_OLD = "America/Sao_Paulo";
 export const BY = "iPhone farm";
-const SCHED_STATUS = ["scheduled", "in_progress", "posted", "verified", "not_visible", "failed", "being_fixed", "cancelled", "skipped"];
+/* 21 Dec 2026 (Luke: a past day "just showed warmings as cancelled"): a finished session, check or numbers read arrives as
+   "completed". It was dropped here, so a past day kept only its cancelled rows. A post or story never ends "completed". */
+const SCHED_STATUS = ["scheduled", "in_progress", "posted", "verified", "completed", "not_visible", "failed", "being_fixed", "cancelled", "skipped"];
 const FINAL = ["posted", "verified", "not_visible", "failed", "cancelled", "skipped"];
 /* 8 Dec 2026 (contract §0): HQ is the scheduler and Claude writes the caption in HQ. A post item starts as needs_caption
    (with its exact time already picked); once its caption lands it is "scheduled" and only then handed to the farm. */
@@ -428,6 +430,7 @@ function cleanAccState(a, now) {
 function cleanSched(s, now) {
   if (!s || typeof s !== "object" || !ITEM_RE.test(String(s.id || "")) || !ID_RE.test(String(s.account || "")) || blocked(s.account)) return null;
   if (!SCHED_KINDS.includes(s.kind) || !SCHED_STATUS.includes(s.status)) return null;
+  if (s.status === "completed" && (s.kind === "post" || s.kind === "story")) return null;
   const at = ms(s.at, now);
   if (!at) return null;
   const it = { id: s.id, account: s.account, kind: s.kind, at, status: s.status };
