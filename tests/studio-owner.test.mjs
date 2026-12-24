@@ -284,3 +284,27 @@ test("check the same draft without claiming, selecting or disclosing a different
  assert.ok((await report("review",t+100)).ok);
  assert.equal((await check({},{},t+200)).check,"review");
 });
+
+test("the two API routes survive an upgrade and still require TikTok confirmation",async()=>{
+ const s=await init();
+ await save(s);
+ const [first]=await B.readPagesStrict(s), other="UC"+"p".repeat(22);
+ await s.setJSON(B.PAGES_KEY,[first,{...first,id:"pgother",youtube:"other",tiktok:"other",studioRoute:{...first.studioRoute,account:"tiktok:other",handle:"other",channelId:other}}]);
+ const pulse={channels:[channelId,other],status:"ok",apiAccess:{[channelId]:"ready",[other]:"ready"}};
+ await s.setJSON("banks/studio-pulse.json",{...pulse,apiOnly:true,at:now});
+ assert.deepEqual((await U.youtubeView(s,now)).channels.map(c=>c.delivery),["api","api"]);
+ assert.ok((await U.studioPulse(s,now+1,pulse)).ok);
+ assert.equal((await U.macPoll(s,now+2,req)).job,null);
+ const {job}=await receipt(s);
+ assert.equal(job.post,source.id);
+ await save(s,"pause");
+ assert.equal((await U.macPoll(s,now+400,req)).job,null);
+ await save(s,"resume");
+ assert.deepEqual((await U.macPoll(s,now+500,req)).job,job);
+ assert.equal((await U.macPoll(s,now+501,{...req,claim:"f".repeat(32)})).job,null);
+ await U.studioPulse(s,now+502,{...pulse,apiAccess:{[channelId]:"check",[other]:"ready"}});
+ assert.equal((await U.macPoll(s,now+503,req)).job,null);
+ await U.studioPulse(s,now+504,pulse);
+ assert.deepEqual((await U.macPoll(s,now+505,req)).job,job);
+ assert.equal((await U.macPoll(s,now+16*60000,req)).job,null);
+});

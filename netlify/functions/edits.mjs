@@ -601,8 +601,10 @@ async function route(req, ctx) {
     r.libraryCaptions=!!(prod && mode==="mac");
     r.canEditDrafts=!!me.owner;
     const owners = new Map((await B.readPagesStrict(store())).map(p=>[p.id,p]));
+    const pulse = await U.publisherState(store());
     for (const page of r.pages || []) {
-      const mac = U.previewOwner(owners.get(page.id) || page,now);
+      const owner=owners.get(page.id) || page;
+      const mac = U.apiMember(pulse,owner) && U.previewOwner(owner,now);
       if (mac) page.macShorts = mac;
     }
     /* 7 Dec 2026 (bot uploads): not enough approved for tomorrow (per group), the bot's checks today, its upload notes */

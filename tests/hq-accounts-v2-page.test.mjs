@@ -1,3 +1,4 @@
+// 24 Dec 2026. A new channel needs an iPhone. Only the two assigned API channels show API instructions.
 // 19 Dec 2026: A historic access row cannot prove a current API pairing. Keep real people, all actions and the lost-access alert.
 /* HQ › Accounts v2 on the page (8 Dec 2026, js/hq-edits.js). Luke: "let's get rid of the groups thing that's
    confusing ... literally make it like Pamba and somehow integrate our content system". What it pins:
@@ -135,7 +136,8 @@ test("an account's page: tabs fit who runs it; Settings has what it posts, same 
   assert.match(ys, /<option value="">Nobody: it gets its own videos<\/option><option value="tiktok:made_up_edits" selected>@made_up_edits \(TikTok\) and @made_up_fans \(Instagram\)<\/option><option value="instagram:made_up_solo">@made_up_solo \(Instagram\)<\/option>/,
     "the accounts it shares with now, then only sets with no YouTube yet (the other YouTube's set is not offered)");
   assert.doesNotMatch(ys, /data-acset="perDay"/, "8 Dec 2026: no Videos a day for YouTube any more");
-  assert.match(ys, /Paired Shorts go public through the API only after a confirmed TikTok, up to three a day/);
+  assert.match(ys, /Choose an iPhone on the Overview tab/);
+  assert.doesNotMatch(ys, /through the API/);
   assert.match(ys, /data-acrm="youtube:made_up_shorts">Remove this account/);
   st.acRm = "youtube:made_up_shorts";
   assert.match(H.accountPageHtml(null), /Remove @made_up_shorts from HQ\? Its old posts and numbers stay\. Nothing is deleted on YouTube\.[\s\S]*data-acrmyes="youtube:made_up_shorts"[\s\S]*data-acrmno="1">Keep it/);
@@ -182,9 +184,10 @@ test("Add an account: app, handle, same videos as, what it posts; the note fits 
   assert.doesNotMatch(joined, /data-acaddpost=/, "it posts what they post: nothing to tick");
   st.addAcc = { platform: "youtube", handle: "", posts: [], sameAs: "", perDay: 0 };
   const yt = H.addAccHtml();
-  assert.match(yt, /Paired Shorts use the YouTube API after TikTok is confirmed/);
+  assert.match(yt, /New YouTube channels use an iPhone/);
   assert.doesNotMatch(yt, /data-acadd="perDay"/, "8 Dec 2026: no Videos a day, YouTube follows the farm");
-  assert.match(yt, /Connect the channel before scheduling/);
+  assert.match(yt, /open the channel in Accounts and choose its phone/);
+  assert.doesNotMatch(yt, /YouTube API/);
   assert.doesNotMatch(yt, /data-acadd="farm"/);
   st.addAcc = { platform: "tiktok", handle: "@BadScandalFanEdits", posts: [], sameAs: "" };
   const never = H.addAccHtml();

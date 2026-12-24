@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 24 Dec 2026 · YouTube publishing routes (in review)
+
+The authenticated Mac identifies two API channels. Only these channels can take API jobs. All other eligible channels use an owner-assigned iPhone. New channels stay off until assigned. The Calendar shows the actual phone booking once and keeps earlier upload receipts and review holds. No channel activation or backfill.
+
 ## 24 Dec 2026 · Codex upload captions (#302, live)
 
 New personal uploads can request a Codex draft from the Mac. Calendar and Ready share that draft and its hashtags. Keep the saved author on old answers, allow the uploader to edit the draft and preserve the original booking checks. No change to scheduling or publishing. The matching Mac worker is active. The signed-in Ready form and Calendar composer both identify Codex. The first personal upload still needs a check.

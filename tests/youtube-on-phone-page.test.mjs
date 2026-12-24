@@ -97,3 +97,31 @@ test("a channel on a phone offers nothing the farm can't do there; TikTok keeps 
   const tt = open(p, f, TT, "settings");
   assert.match(tt, /data-fmfollow=/); assert.match(tt, /data-fmcomments=/); assert.match(tt, /Follows and comments also need/);
 });
+
+test("Accounts distinguishes assigned API channels from those awaiting a phone",()=>{
+  const p=page(),c={id:"youtube:old-one",page:PG,handle:"old-one",delivery:"setup",light:{}};
+  const data={pg:pg(),farm:farm({youtube:{channels:[c],rows:[]}})};
+  const h=open(p,data,c.id);
+  assert.match(h,/Choose an iPhone/);
+  assert.match(h,/Run YouTube on this iPhone/);
+  assert.doesNotMatch(h,/YouTube API|Mac mini|data-studioroute|data-acpost/);
+  assert.doesNotMatch(open(p,data,c.id,"settings"),/through the API/);
+  Object.assign(c,{delivery:"api",api:"check",studio:{paused:false,scheduled:0,channelId:"UC"+"z".repeat(22)}});
+  const api=open(p,data,c.id);
+  assert.match(api,/YouTube API/);
+  assert.doesNotMatch(api,/Run it on an iPhone|data-ytphone/);
+  assert.match(open(p,data,c.id,"settings"),/through the API/);
+});
+
+test("phone setup is visible but cannot book, and the API count excludes phone channels",()=>{
+  const p=page(),channels=[{id:"youtube:old-one",page:PG,handle:"old-one",delivery:"setup",light:{}},
+    ...["sample_a","sample_b"].map((handle,i)=>({id:"youtube:"+handle,handle,page:"pgextra"+i,delivery:"api",api:"ready",studio:{},light:{}}))];
+  const f=farm({youtube:{channels,rows:[]}});
+  open(p,{pg:pg(),farm:f},"");
+  const list=p.H.accountsListHtml(f);
+  assert.match(list,/2 of 2 channels connected to the API/);
+  const [x]=p.H.plannerPairs({family:"movie",hers:false});
+  assert.equal(x.available,false);
+  assert.match(x.issue,/Choose an iPhone/);
+  assert.doesNotMatch(p.H.plannerRoute(x,false,""),/YouTube API/);
+});
