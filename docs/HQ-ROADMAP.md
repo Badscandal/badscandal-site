@@ -1,5 +1,9 @@
 # HQ roadmap: the bots' ideas, ranked (17 Nov 2026)
 
+## 24 Dec 2026 · Calendar task history (#297)
+
+Released. Keep completed checks separate from verified publication.
+
 ## 21 Dec 2026 · Farm results (#295)
 
 Released. Keep reporting separate from publishing. Check the first scheduled device readings, then compare Shorts within each channel at the same age. Leave a missed checkpoint blank.

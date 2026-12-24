@@ -1,8 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 24 Dec 2026 · Completed sessions in Calendar (#297, in review)
+## 24 Dec 2026 · Completed sessions in Calendar (#297, live)
 
-Calendar keeps finished sessions, health checks and numbers reads beside cancelled tasks. Each finished task says “Done”. Only real posting results can mark a post or story as published. After release, check the last 48 hours after a normal farm sync. Earlier days may have gaps.
+Calendar keeps finished sessions, health checks and numbers reads beside cancelled tasks. Each finished task says “Done”. Only real posting results can mark a post or story as published. Check the last 48 hours after the next normal farm sync. Earlier days may have gaps.
 
 ## 24 Dec 2026 · A YouTube channel can run on a farm iPhone (#300)
 
