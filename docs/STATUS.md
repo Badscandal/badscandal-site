@@ -1,8 +1,8 @@
 # HQ status (update on every deploy)
 
-## 24 Dec 2026 · Completed sessions in Calendar (#297, in review)
+## 24 Dec 2026 · Completed sessions in Calendar (#297, live)
 
-The schedule accepts completed tasks and rejects that status for posts and stories. Tests cover sync and the Calendar day view. No change to dispatch, retries or account settings. Cache `760fdf16a047`.
+The schedule accepts completed tasks and rejects that status for posts and stories. Tests cover sync and the Calendar day view. No change to dispatch, retries or account settings. Cache `760fdf16a047`. The preview and production matched all 15 assets. All 2,137 tests passed on Node 22 and 24 at the branch and merged commit. Checked signed-out access and the Calendar with sample data at 375 and 1,152 pixels. Signed-in history still needs a normal sync check.
 
 ## 24 Dec 2026 · A YouTube channel can run on a farm iPhone (#300)
 
