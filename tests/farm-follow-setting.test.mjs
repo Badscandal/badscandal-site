@@ -269,3 +269,16 @@ test("page: each control sends its own part to farm/settings; the list is labell
   assert.match(pg, /<b>Comments<\/b> <span class="fmpill ">Off/);
   st.acTab = ""; st.farm = null;
 });
+
+/* 25 Dec 2026 (Luke: "nothing happens when i press it"): the farm's click listener only reacts to buttons named in its
+   closest() list, so every switch the listener handles must be in that list. */
+test("page: the farm click listener reacts to every button it handles", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const at = js.indexOf('ev.target.closest("[data-fmacc],');
+  assert.ok(at > 0);
+  const end = js.indexOf("\n  });", at), body = js.slice(at, end);
+  const sel = body.slice(0, body.indexOf(");"));
+  const handled = [...new Set([...body.matchAll(/t\.hasAttribute\("(data-[a-z]+)"\)/g)].map((m) => m[1]))];
+  for (const k of ["data-fmfollow", "data-fmengage", "data-fmcomments"]) assert.ok(handled.includes(k), k);
+  for (const k of handled.filter((k) => k !== "data-needscheck")) assert.ok(sel.includes("[" + k + "]"), k + " is handled but the listener never sees it");
+});
