@@ -1,6 +1,10 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 25 Dec 2026 · A farm YouTube channel's page opens
+## 25 Dec 2026 · A named niche shows its name, not "Not set yet"
+
+A niche that posts no HQ video type yet (Not set yet) but was given its own name now shows that name in Accounts (section heading and account rows). Niches the farm made itself are named by an @handle, so they still say "Not set yet: just warming up". The settings box still offers Not set yet. `ownNiche` in `js/hq-edits.js`.
+
+## 25 Dec 2026 · A farm YouTube channel's page opens (#306, live)
 
 Opening a YouTube channel that runs on a farm iPhone stayed on "Opening the account…": the page skipped every YouTube account. Farm-run channels now load their settings (warming, posting, Engagement). Mac and by-hand channels are unchanged.
 

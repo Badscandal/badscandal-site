@@ -4581,7 +4581,7 @@
   function accRowHtml(r, inNiche) {
     var id = esc(r.id), posts = r.styles.map(famWord).filter(Boolean).join(", ");
     /* inside a niche the heading already says what it posts and which accounts share its videos */
-    var meta = inNiche === true ? "" : (posts ? "Posts " + posts : r.page && r.page.notSet ? NOTSET_WORD : r.tracked ? "" : "What it posts isn't set yet") + (r.sameAs.length ? (posts || !r.tracked ? " · " : "") + "same videos as " + mateWords(r.sameAs) : "");
+    var meta = inNiche === true ? "" : (posts ? "Posts " + posts : r.page && r.page.notSet ? (ownNiche(r.page) || NOTSET_WORD) : r.tracked ? "" : "What it posts isn't set yet") + (r.sameAs.length ? (posts || !r.tracked ? " · " : "") + "same videos as " + mateWords(r.sameAs) : "");
     var place = r.farm ? placeOfAcc(r.id) || (r.farm.phone ? "iPhone not reporting" : "No phone yet") : "";
     var pace = r.farm && !r.farm.trackOnly && r.farm.posting && r.farm.status === "posting" ? (r.farm.posting.on === false ? "Posting is off" : paceWords(r.farm.posting)) : "";
     var next = r.next ? "Next: " + r.next.word.toLowerCase() + " " + whenWord(r.next.at) : r.line;
@@ -4658,7 +4658,10 @@
      Laura. A niche is one stored record; it is named by what it posts (the record's own name is never shown), with its
      first handle added when two niches post the same. A missing app is an amber line with a button into + Add account. */
   var MISS_WORD = { tiktok: "add the TikTok account", instagram: "add the Instagram account", youtube: "add the YouTube channel" };
-  function postsWord(p) { if (p && p.notSet) return NOTSET_WORD; return stylesOfPg(p).map(famWord).filter(Boolean).join(", ") || "What it posts isn't set"; }
+  /* 25 Dec 2026 (Luke: "set the niche to dance queen, the not set yet doesn't need to be there, it is set"): a niche that
+     posts no HQ video type yet but was given its own name (not just an @handle) is shown by that name */
+  function ownNiche(p) { var n = p && p.notSet && typeof p.name === "string" ? p.name.trim() : ""; return n && n.charAt(0) !== "@" ? n : ""; }
+  function postsWord(p) { if (ownNiche(p)) return ownNiche(p); if (p && p.notSet) return NOTSET_WORD; return stylesOfPg(p).map(famWord).filter(Boolean).join(", ") || "What it posts isn't set"; }
   // 19 Dec: stock and personal footage are two sources for the same destination.
   function journalGroup(p) { return !!p && p.herPhotos === true && stylesOfPg(p).indexOf("stock") >= 0; }
   function nicheName(p, pages) {
@@ -4800,7 +4803,7 @@
   }
   function accVideosHtml(r) {
     var posts = r.styles.map(famWord).filter(Boolean).join(", ");
-    return '<section class="wscard"><h2 class="t-lbl">Videos</h2><p>' + (posts ? "Posts <b>" + esc(posts) + "</b>" : r.page && r.page.notSet ? esc(NOTSET_WORD) : "What it posts isn't set yet") + (r.sameAs.length ? " · the same videos as " + esc(mateWords(r.sameAs)) : " · its own videos") + ".</p>" +
+    return '<section class="wscard"><h2 class="t-lbl">Videos</h2><p>' + (posts ? "Posts <b>" + esc(posts) + "</b>" : r.page && r.page.notSet ? esc(ownNiche(r.page) || NOTSET_WORD) : "What it posts isn't set yet") + (r.sameAs.length ? " · the same videos as " + esc(mateWords(r.sameAs)) : " · its own videos") + ".</p>" +
       '<div class="edacts"><button type="button" class="copybtn" data-actab="settings">Change</button></div></section>';
   }
   function accOverviewHtml(r, d) {
