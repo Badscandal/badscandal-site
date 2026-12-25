@@ -4,7 +4,7 @@
    The signed-in app checks the session before displaying current reports.
    The cache key is the full URL including the shared script and style hash. */
 var CACHE = "bs-hq-v23"; /* 19 Dec 2026: replace the old artist and Team shell. */
-var V = "af1cfda300b4";
+var V = "afc3af22c664";
 var SHELL = ["/hq",
   "/js/hq-lib.js?v=" + V,
   "/js/hq-motion.js?v=" + V,

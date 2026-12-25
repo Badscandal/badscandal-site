@@ -224,7 +224,7 @@ test("Not set yet: allowed to save (Accounts › Settings, posts []); it posts n
 
 test("page: a Not set yet niche says so, is never in the Library's choices or the pick's lock question; its settings have the Not set yet box", () => {
   const { H, st: s } = page();
-  const ns = { ...FRESH, notSet: true };
+  const ns = { ...FRESH, notSet: true, name: "@made_up_ntok" /* the farm names a new niche by its handle */ };
   s.farm = { ...FARM(), accounts: FARM().accounts.concat([acc("tiktok:made_up_ntok", FRESH.id), acc("instagram:made_up_ngram", FRESH.id)]) };
   s.posts = POSTS([{ ...JOURNAL, herPhotos: true, locked: ["stock"] }, ns]);
   const h = H.postActs(ITEM({ id: STOCK.name, hers: undefined }));
@@ -238,6 +238,19 @@ test("page: a Not set yet niche says so, is never in the Library's choices or th
   assert.match(H.accVideoSetHtml(row), /data-acsetnone="1" checked>/);
   assert.equal(H.nicheList([B.pageOut(ns)])[0].name, "Not set yet: just warming up");
   assert.doesNotMatch(H.lockRowHtml(B.pageOut(ns)), /Lock/);
+});
+
+test("page: a Not set yet niche given its own name is shown by that name; one named by its @handle still says Not set yet", () => {
+  const { H, st: s } = page();
+  const named = { ...FRESH, notSet: true, name: "Made Up Niche" }, handle = { ...FRESH, notSet: true, name: "@made_up_ntok" };
+  s.farm = { ...FARM(), accounts: FARM().accounts.concat([acc("tiktok:made_up_ntok", FRESH.id)]) };
+  s.posts = POSTS([named]);
+  assert.equal(H.nicheList([B.pageOut(named)])[0].name, "Made Up Niche");
+  const row = H.accountRows([B.pageOut(named)], s.farm, null, []).find((r) => r.id === "tiktok:made_up_ntok");
+  assert.match(H.accRowHtml(row), /Made Up Niche/);
+  assert.doesNotMatch(H.accRowHtml(row), /Not set yet/);
+  assert.match(H.accVideoSetHtml(row), /data-acsetnone="1" checked>/, "the settings box still says what it posts");
+  assert.equal(H.nicheList([B.pageOut(handle)])[0].name, "Not set yet: just warming up");
 });
 
 test("the farm adds a new niche as Not set yet, whatever farm-link sends", async () => {
