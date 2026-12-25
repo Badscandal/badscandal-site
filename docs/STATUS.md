@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 25 Dec 2026 · A farm YouTube channel's page opens
+
+`loadFacc` in `js/hq-edits.js` reads farm/account for farm-run YouTube rows. All 2,142 tests passed on Node 22 and 24. Cache `af1cfda300b4`.
+
 ## 25 Dec 2026 · Engagement, Follows and Comments buttons respond (#305, live)
 
 Click listener selector fix in `js/hq-edits.js`, plus a regression test. All 2,141 tests passed on Node 22 and 24. Cache `07a9126d852a`.

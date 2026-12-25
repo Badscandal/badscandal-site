@@ -97,3 +97,11 @@ test("a channel on a phone offers nothing the farm can't do there; TikTok keeps 
   const tt = open(p, f, TT, "settings");
   assert.match(tt, /data-fmfollow=/); assert.match(tt, /data-fmcomments=/); assert.match(tt, /Follows and comments also need/);
 });
+
+/* 25 Dec 2026: opening a YouTube channel the farm runs stayed on "Opening the account…": its farm page was never asked for */
+test("a farm YouTube channel's page is read from the farm; a Mac or by-hand channel's is not", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  const at = js.indexOf("function loadFacc(id)"), body = js.slice(at, js.indexOf("\n  }\n", at));
+  assert.match(body, /\(\/\^youtube:\/\.test\(id\) && !\(r0 && r0\.farm\)\)/);
+  assert.doesNotMatch(body, /if \(\/\^youtube:\/\.test\(id\) \|\|/);
+});
