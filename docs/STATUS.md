@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 25 Dec 2026 · Engagement, Follows and Comments buttons respond (#305, live)
+
+Click listener selector fix in `js/hq-edits.js`, plus a regression test. All 2,141 tests passed on Node 22 and 24. Cache `07a9126d852a`.
+
 ## 24 Dec 2026 · Codex upload captions (#302, live)
 
 Codex answers carry an explicit provider. Older cached forms can still request drafts, and existing answers keep their original credit. Updated the English and Portuguese upload lesson. The Mac reviews up to eight sampled stills. All 2,140 tests passed on Node 22 and 24 on both the branch and merged commit. All 15 production assets matched. The installed Mac worker drafted a caption and hashtags for a synthetic clip in isolation. No live upload. Checked the Calendar and upload layouts with sample data at 375 and 1,152 pixels. Cache `a7fc728c5444`.
