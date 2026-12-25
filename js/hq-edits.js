@@ -4040,7 +4040,8 @@
   function loadFacc(id) {
     /* Accounts v2: only an account the iPhone farm runs has a farm page to read (YouTube and by-hand accounts don't) */
     var r0 = accRow(id);
-    if (/^youtube:/.test(id) || (r0 && !r0.farm && state.farm && !state.farm.error)) { state.faccData = null; farmPatch(); return Promise.resolve(); }
+    /* 25 Dec 2026: a YouTube channel the farm runs on an iPhone has a farm page too (its warming, posting, Engagement) */
+    if ((/^youtube:/.test(id) && !(r0 && r0.farm)) || (r0 && !r0.farm && state.farm && !state.farm.error)) { state.faccData = null; farmPatch(); return Promise.resolve(); }
     /* 11 Dec 2026 (Luke: "when settin the posts it bugs a bit make it instant its glitchy it kept resetting"): an answer
        asked for before a setting was saved, or while one is still saving, is old: it would put the old value back */
     var t0 = Date.now();

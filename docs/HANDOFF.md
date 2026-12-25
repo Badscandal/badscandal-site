@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 25 Dec 2026 · A farm YouTube channel's page opens
+
+Opening a YouTube channel that runs on a farm iPhone stayed on "Opening the account…": the page skipped every YouTube account. Farm-run channels now load their settings (warming, posting, Engagement). Mac and by-hand channels are unchanged.
+
 ## 25 Dec 2026 · Engagement, Follows and Comments buttons respond (#305, live)
 
 In Farm › Accounts › Settings, the three switch buttons did nothing when pressed: the farm click listener never listed them. They're listed now, and a test checks every button the listener handles is in its list. No account settings were changed by the fix.
