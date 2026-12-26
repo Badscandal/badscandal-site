@@ -1,7 +1,8 @@
 /* Content · Accounts (8 Dec 2026). Luke: "the social farm should be content and the 'label' should be changed to
    accounts ... the youtube will be fully run by laura but the tiktok and instagram will be run by the iphone".
    What it pins:
-   - the switch reads BADSCANDAL · Content · Accounts · Label; Content keeps the key "farm" (a saved "farm" still opens it);
+   - the switch reads BADSCANDAL · Content · Accounts · Label; Content keeps the key "farm". Since 26 Dec 2026 (HQ is
+     Farm only) the Content tab is hidden and a saved "farm", a #content link or a Content area opens Farm;
    - Content and Accounts are the one Farm workspace (current() "farm" for both; mode() says which half);
    - each half has its own areas: Content = Review, Post, Make; Accounts = the groups ("pages") and Phones;
    - opening an area of the other half switches the tab; each half remembers its own area;
@@ -27,7 +28,8 @@ function workspaces(saved, linked = false, focus = false, hash = "") {
   const ls = store(saved ? { bs_hq_ws: saved } : {});
   const body = fakeEl();
   if (focus) body.dataset = {hqMode:"content-farm"};
-  const btn = (ws) => { const a = {}; return { getAttribute: (k) => (k === "data-ws" ? ws : a[k]), setAttribute: (k, v) => { a[k] = v; }, addEventListener() {}, _a: a }; };
+  const btn = (ws) => { const a = {}, on = {}; return { getAttribute: (k) => (k === "data-ws" ? ws : a[k]), setAttribute: (k, v) => { a[k] = v; },
+    addEventListener(type, fn) { on[type] = fn; }, click() { if (on.click) on.click(); }, focus() {}, _a: a, _on: on }; };
   const btns = ["badscandal", "farm", "accounts", "label"].map(btn);
   const events = [];
   const doc = { body, readyState: "loading", addEventListener() {}, getElementById: () => null, querySelector: () => null,
@@ -56,6 +58,9 @@ test("the switch reads BADSCANDAL · Content · Farm (Label hidden 8 Dec); the b
   /* 18 Dec 2026 (Luke: put BADSCANDAL back at the top, for the ads): intended. BADSCANDAL is first again, and the
      accounts half keeps the name Farm it has had since 15 Dec (it was "Accounts" before #251) */
   assert.deepEqual(order, ["badscandal:BADSCANDAL", "farm:Content", "accounts:Farm"]);
+  /* 26 Dec 2026 (HQ is Farm only): intended. The Content tab is kept in the page but hidden, and its areas are off the bar */
+  assert.match(html, /<button type="button" role="tab" data-ws="farm" hidden>Content</);
+  assert.match(html, /#farmNav \[data-farea="review"\],#farmNav \[data-farea="post"\],#farmNav \[data-farea="make"\]\{display:none\}/);
   /* 8 Dec 2026 (Accounts v2): intended. Accounts is Home · Accounts · Schedule · Phones; there is no Groups button
      any more, and Content's Post reads Library */
   assert.match(html, /data-farea="home">[\s\S]*?<span>Home<\/span>/);
@@ -68,21 +73,41 @@ test("the switch reads BADSCANDAL · Content · Farm (Label hidden 8 Dec); the b
   assert.match(html, /body\.ws-accounts #farmNav \[data-farea="review"\]/);
 });
 
-test("Content and Accounts are the one Farm workspace; the choice is remembered; an old saved farm opens Content", () => {
+/* 26 Dec 2026 (HQ is Farm only): intended change. Content is gone: a remembered or picked Content opens Farm, and the
+   hidden Content tab is skipped by the arrow keys */
+test("Farm is the one Farm workspace; a remembered or picked Content opens Farm; the Content tab is hidden and skipped by the keys", () => {
   const a = workspaces("accounts");
   assert.equal(a.W.current(), "farm");
   assert.equal(a.W.mode(), "accounts");
   assert.ok(a.body.classList.contains("ws-farm") && a.body.classList.contains("ws-accounts"));
   assert.equal(a.btns[2]._a["aria-selected"], "true");
   assert.equal(a.btns[1]._a["aria-selected"], "false");
+  assert.equal(a.btns[1].hidden, true, "the Content tab is hidden");
+  assert.equal(a.btns[1].tabIndex, -1);
+  assert.equal(a.btns[1]._on.click, undefined, "and does nothing");
   a.W.select("farm");
   assert.equal(a.W.current(), "farm");
-  assert.equal(a.W.mode(), "content");
-  assert.ok(!a.body.classList.contains("ws-accounts"));
-  assert.equal(a.ls.getItem("bs_hq_ws"), "farm");
+  assert.equal(a.W.mode(), "accounts", "picking Content opens Farm");
+  assert.ok(a.body.classList.contains("ws-accounts"));
+  assert.equal(a.ls.getItem("bs_hq_ws"), "accounts");
   const f = workspaces("farm");
-  assert.equal(f.W.mode(), "content");
-  assert.equal(f.btns[1]._a["aria-selected"], "true");
+  assert.equal(f.W.mode(), "accounts", "an old saved Content opens Farm");
+  assert.equal(f.btns[2]._a["aria-selected"], "true");
+  assert.equal(f.ls.getItem("bs_hq_ws"), "accounts", "and the saved choice is put right");
+  assert.equal(workspaces("", false, false, "#content").W.mode(), "accounts", "an old Content link opens Farm");
+  /* the arrow keys move between the visible tabs only: BADSCANDAL and Farm */
+  const k = workspaces("badscandal");
+  const key = (b, name) => b._on.keydown({ key: name, preventDefault() {} });
+  key(k.btns[0], "ArrowRight");
+  assert.equal(k.W.mode(), "accounts", "from BADSCANDAL the next tab is Farm, not Content");
+  key(k.btns[2], "ArrowRight");
+  assert.equal(k.W.current(), "badscandal", "and it wraps back to BADSCANDAL");
+  key(k.btns[0], "ArrowLeft");
+  assert.equal(k.W.mode(), "accounts");
+  key(k.btns[2], "Home");
+  assert.equal(k.W.current(), "badscandal");
+  key(k.btns[0], "End");
+  assert.equal(k.W.mode(), "accounts");
   /* 8 Dec 2026: Label hidden, kept for review: a saved "label" opens BADSCANDAL and the saved choice is put right */
   const l = workspaces("label");
   assert.equal(l.W.current(), "badscandal");
@@ -107,31 +132,39 @@ function edits(mode, saved = {}) {
   return { H: win.HQEdits, ws, ls };
 }
 
-test("each half opens its own area and remembers it; an area of the other half switches the tab", () => {
+/* 26 Dec 2026 (HQ is Farm only): intended change. Content's areas are gone: any remembered or linked Content place opens
+   Farm (Library -> Calendar, the rest -> Home), Farm's own remembered area is kept, and nothing switches back to Content */
+test("Farm opens its own remembered area; a Content area opens Farm and never switches back to Content", () => {
   const c = edits("content", { bs_hq_editstab: "make" });
   c.H.fitMode();
-  assert.equal(c.H.state().sub, "make", "Content keeps its own area");
+  assert.equal(c.H.state().sub, "home", "a remembered Make opens Farm Home");
   const a = edits("accounts", { bs_hq_editstab: "make" });
   a.H.fitMode();
-  assert.equal(a.H.state().sub, "home", "Accounts opens on Home (8 Dec 2026, Accounts v2: it was the groups)");
+  assert.equal(a.H.state().sub, "home");
   const old = edits("accounts", { bs_hq_accarea: "pages" });
   old.H.fitMode();
   assert.equal(old.H.state().sub, "home", "a remembered Groups area opens Home");
   const b = edits("accounts", { bs_hq_editstab: "review", bs_hq_accarea: "phones" });
   b.H.fitMode();
-  assert.equal(b.H.state().sub, "phones", "Accounts' own remembered area");
-  /* from Content, a link to the groups switches to Accounts */
+  assert.equal(b.H.state().sub, "phones", "Farm's own remembered area");
+  const s2 = edits("accounts", { bs_hq_accarea: "sched" });
+  s2.H.fitMode();
+  assert.equal(s2.H.state().sub, "sched");
+  /* from the old Content half, a link to the groups switches to Farm */
   const d = edits("content");
-  /* 8 Dec 2026 (Accounts v3): the old Groups area ("pages") is gone; a link or a remembered place that still names it
-     opens Home, on the Accounts half */
   d.H.setArea("pages");
   assert.deepEqual([...d.ws.selected], ["accounts"]);
   assert.equal(d.H.state().sub, "home");
   assert.equal(d.ls.getItem("bs_hq_accarea"), "home");
   assert.equal(d.H.isAccArea("pages"), false);
   d.H.setArea("review");
-  assert.deepEqual([...d.ws.selected], ["accounts", "farm"]);
-  assert.equal(d.ls.getItem("bs_hq_editstab"), "review");
+  assert.equal(d.H.state().sub, "home");
+  d.H.setArea("post", "done");
+  assert.equal(d.H.state().sub, "sched");
+  d.H.setArea("make");
+  assert.equal(d.H.state().sub, "home");
+  assert.deepEqual([...d.ws.selected], ["accounts"], "nothing switches back to Content");
+  assert.equal(d.ls.getItem("bs_hq_editstab"), null, "no Content place is saved");
   assert.ok(d.H.isAccArea("phones") && !d.H.isAccArea("make"));
 });
 
@@ -242,28 +275,30 @@ test("18 Dec 2026: the page is back in the full mode, so BADSCANDAL shows first 
   assert.doesNotMatch(cmd, /"Accounts home"/);
 });
 
-test("Content and Farm mode (still there, off) keeps the artist workspace out of saved choices, links and keyboard navigation", () => {
+test("Content and Farm mode (still there, off) opens Farm and keeps the artist workspace out of saved choices, links and keyboard navigation", () => {
   for (const prior of ["badscandal", "label", "farm", null]) {
     const a=workspaces(prior,true,true,"#songs/old");
     assert.equal(a.W.current(),"farm");
-    assert.equal(a.W.mode(),"content");
+    assert.equal(a.W.mode(),"accounts","26 Dec 2026: HQ is Farm only");
     assert.equal(a.btns[0].hidden,true);
     assert.equal(a.btns[0].tabIndex,-1);
+    assert.equal(a.btns[1].hidden,true,"the Content tab is hidden too");
     assert.equal(a.btns[2].textContent,"Farm");
     a.W.select("badscandal");
     assert.equal(a.W.current(),"farm");
-    a.W.select("accounts");
+    a.W.select("farm");
     assert.equal(a.W.mode(),"accounts");
     a.ctx.location.hash="#content";a.win.hashchange();
-    assert.equal(a.W.mode(),"content");
+    assert.equal(a.W.mode(),"accounts","an old Content link opens Farm");
     a.ctx.location.hash="#farm";a.win.hashchange();
     assert.equal(a.W.mode(),"accounts");
     a.ctx.location.hash="#team";a.win.hashchange();
     assert.equal(a.W.current(),"farm");
+    assert.equal(a.W.mode(),"accounts");
   }
   assert.equal(workspaces("accounts",false,true).W.mode(),"accounts");
   assert.equal(workspaces("farm",false,true,"#accounts").W.mode(),"accounts");
-  assert.equal(workspaces("accounts",false,true,"#content").W.mode(),"content");
+  assert.equal(workspaces("accounts",false,true,"#content").W.mode(),"accounts");
   assert.equal(workspaces("badscandal").W.current(),"badscandal");
 });
 

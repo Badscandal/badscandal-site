@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const read=f=>fs.readFileSync(new URL('../'+f,import.meta.url),'utf8');
 const flush=()=>new Promise(r=>setImmediate(r));
-test('Navigation reaches the requested Library shelf, insights, all accounts and live phone status',async()=>{
+test('Navigation: an old Library shelf opens the Calendar; insights, all accounts and live phone status',async()=>{
 const docHooks={},timers=[],gets=[],els={};
 const doc={addEventListener(k,f){(docHooks[k]??=[]).push(f)},getElementById:k=>els[k]||null,querySelector:()=>null,querySelectorAll:()=>[],hidden:false};
 const win={addEventListener(){},matchMedia:()=>({matches:false,addEventListener(){}}),scrollTo(){},HQ:{getJSON:url=>{gets.push(url);return url.endsWith("/farm/overview")?Promise.resolve({s:200,j:farm}):new Promise(()=>{})},postJSON(){throw Error('forbidden')}},HQWorkspace:{current:()=>'farm',mode:()=>'accounts',select(){},botCount:()=>0,data:()=>null}};
@@ -23,11 +23,14 @@ tap({'data-cslearning':''});
 assert.equal(st.sub,'home');assert.equal(st.learnOpen,true);assert.equal(st.homeSet,true,'it opens Settings and records, where the scores are');
 assert.match(H.homeMoreHtml(),/id="fmLearnSec"/);
 delete els.editsBody;
+// 26 Dec 2026 (HQ is Farm only): a Library shelf link opens the Calendar, Review opens Home, and the hidden Library rail button too opens the Calendar
 tap({'data-farea':'post','data-fpost':'done'});
+assert.equal(st.sub,'sched');
 tap({'data-farea':'review'},false);
+assert.equal(st.sub,'home');
 const rail=read('hq.html').match(/<button[^>]*data-farea="post"[^>]*>/)[0];
 tap(Object.fromEntries([...rail.matchAll(/(data-\w+)="(\w+)"/g)].map(m=>[m[1],m[2]])),false);
-assert.equal(st.sub,'post');assert.equal(st.post,'ready');
+assert.equal(st.sub,'sched');
 tap({'data-farea':'farm'},false);tap({'data-alpl':'youtube'});tap({'data-farea':'home'},false);
 assert.equal(st.homeSet,false);
 tap({'data-farea':'farm'},false);tap({'data-alpl':'all'});

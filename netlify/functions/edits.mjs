@@ -165,6 +165,7 @@ import { hardBot, spDay, addDays, utcDaysFor } from "../lib/admin.mjs";
 import { dayView } from "../lib/day-index.mjs";
 import { meter, readOnce, timingPart } from "../lib/read-once.mjs";
 import { reply } from "../lib/respond.mjs";
+const LIBRARY_STORED = "The Library is stored. Upload and book videos in Farm › Calendar.";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...NO_STORE } });
@@ -577,6 +578,9 @@ async function route(req, ctx) {
       if (sub === "farm/resume") return json(200, await F.pause(store(), b, now, false));
       if (sub === "farm/caption") return json(200, await F.editCaption(store(), b, now, me.name));
       if (sub === "farm/caption/new") { const r = await F.newCaption(store(), b, now); ringLater("caption"); return json(200, r); }
+      /* 26 Dec 2026 (Luke: HQ is Farm only; "stop and store everything from the content section"): the Library no longer
+         books videos. Uploads are booked in Farm › Calendar; posts already booked carry on. */
+      if (sub === "farm/autopost" && await B.libraryStored(store())) return json(410, { error: LIBRARY_STORED, code: "stored" });
       if (sub === "farm/autopost") { const r = await F.autopost(store(), b.now === true ? { ...b, by: me.name } : b, now, TITLES); ringLater("caption"); return json(200, r); }
     }
     return json(404, { error: "Not found" });
@@ -695,6 +699,13 @@ async function route(req, ctx) {
   if (sub === "posts/unconfirm" && req.method === "POST") return json(200, await P.unconfirm(store(), await readBody(req), now));
   /* 5 Dec 2026 (style banks): none of these needs Drive. The admin ones go through B.isAdmin() (true under C). */
   /* 5 Dec 2026 (separate logins): the take is the logged-in person's; a `by` in the body is ignored */
+  if (sub === "posts/take" && req.method === "POST" && await B.libraryStored(store())) return json(410, { error: LIBRARY_STORED, code: "stored" });
+  if (sub === "library" && req.method === "GET") return json(200, { stored: await B.libraryStored(store()) });
+  if (sub === "library" && req.method === "POST") {
+    if (!me.owner) return json(403, { error: "Owner access required." });
+    const b = await readBody(req);
+    return json(200, await B.setLibraryStored(store(), now, b && b.stored === true, me.name));
+  }
   if (sub === "posts/take" && req.method === "POST") return json(200, await P.take(store(), { ...(await readBody(req)), by: me.name }, now, TITLES));
   const admin = () => { if (!B.isAdmin(me)) throw new E.EditsError("Only an admin can do that.", 403); };
   if (sub === "posts/putback" && req.method === "POST") { admin(); return json(200, await P.putBack(store(), await readBody(req), now)); }

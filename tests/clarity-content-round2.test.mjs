@@ -53,8 +53,10 @@ test("Farm Home: weekly totals and Needs you come first, then what is coming wit
   assert.match(html, /data-needs-clear=/);
   assert.doesNotMatch(html, /Farm reporting|Now and next/);
   /* every action Home had is still there */
-  for (const a of ['data-farea="post" data-fpost="ready">Schedule a video<', 'data-upopen="1">Upload a video<', 'data-farea="make">Make more<', 'data-farea="farm" data-acview="activity">All activity ›<'])
+  /* 26 Dec 2026 (Farm only): Home's posting card opens New post; nothing sends anyone to the Library or Make */
+  for (const a of ['data-calupload="', '>+ New post<', 'data-farea="farm" data-acview="activity">All activity ›<'])
     assert.ok(html.includes(a), a);
+  assert.doesNotMatch(html, /Schedule a video|Make more|data-upopen/);
   // A quiet farm keeps one actionable report in Needs you.
   st.farm = farm({ online: false, lastSync: NOW - 3 * H1, schedule: [row("c", IG, -2)], phones: [{ udid: "p1", name: "x", online: false }] });
   const quiet = E.homeLiveHtml();

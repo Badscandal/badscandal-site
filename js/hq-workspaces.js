@@ -38,14 +38,16 @@
   function destination(fallback){
     var hash=String(location.hash||"").split("/")[0].toLowerCase();
     if(hash==="#farm" || hash==="#accounts")return "accounts";
-    if(hash==="#content")return "farm";
-    if(limited)return fallback==="accounts"?"accounts":"farm";
+    /* 26 Dec 2026 (Luke: "remove the content section from HQ ... we only need the farm section"): an old Content link or
+       remembered Content tab opens Farm */
+    if(hash==="#content")return "accounts";
+    if(limited)return "accounts";
     if(hash || window.HQShell && window.HQShell.linked)return "badscandal";
-    return fallback==="farm" || fallback==="accounts"?fallback:"badscandal";
+    return fallback==="farm" || fallback==="accounts"?"accounts":"badscandal";
   }
   function apply(name,initial,keep){
     var prior=sel;
-    sel=name==="accounts"?"accounts":limited || name==="farm"?"farm":"badscandal";
+    sel=name==="accounts" || name==="farm" || limited?"accounts":"badscandal";
     current=sel==="accounts"?"farm":sel;
     var isAd=current==="badscandal";
     document.body.classList.toggle("ws-on",suite || !isAd);
@@ -85,7 +87,7 @@
   };
   tabs.forEach(function(b){
     var key=b.getAttribute("data-ws");
-    if(key==="label" || limited && key==="badscandal"){b.hidden=true;b.tabIndex=-1;return;}
+    if(key==="label" || key==="farm" || limited && key==="badscandal"){b.hidden=true;b.tabIndex=-1;return;}
     if(key==="accounts")b.textContent="Farm";
     b.addEventListener("click",function(){apply(key);});
     b.addEventListener("keydown",function(ev){

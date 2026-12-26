@@ -285,28 +285,37 @@ test("opening in BADSCANDAL asks for no workspace and no Edits", async () => {
    it carries the bots' Yes / No / Edit cards at its top, so it asks for the workspace once, plus the Edits' answers
    once each and the scores (its learning line) */
 const FARMBOTS = { s: 200, j: Object.assign({}, FARM.j, { auto: { needsYou: [{ id: "c1", bot: "Nova", text: "Confirm the made-up page is only a record.", preview: "Confirm the made-up page is only a record.", buttons: ["Yes", "No", "Edit"] }], held: [], quiet: false } }) };
-test("Content opens Review with a verified session and no staff cards or extra reads", async () => {
+/* 26 Dec 2026 (HQ is Farm only): intended change. Content is gone: an old Content start (the old Farm flag, a saved
+   Content, a #content address) opens Farm Home with a verified session. Farm asks for its own projection once, shows
+   no staff cards, and a refresh asks for no Content list twice. */
+test("an old Content start opens Farm Home with a verified session, no staff cards and no extra reads", async () => {
   const p = makePage({suite:true,view:"content",ls:{bs_hq_farmtab:"farm"},answer:u=>u.startsWith("/api/staff/workspace")?FARMBOTS:undefined});
   const before=Date.now();
   await p.ready();
-  assert.equal(p.sandbox.HQEdits.state().sub,"review");
-  assert.deepEqual(p.api("/api/staff/workspace"),[]);
-  /* 6 Dec 2026 (Pages fix round): + the styles and pages (setup), once, for the Pages and Styles counts on the bar */
-  assert.deepEqual(p.api("/api/edits/").slice().sort(), ["/api/edits/overview", "/api/edits/posts", "/api/edits/review", "/api/edits/scores", "/api/edits/setup", "/api/edits/tracking"]);
+  assert.equal(p.sandbox.HQEdits.state().sub,"home");
+  assert.equal(p.sandbox.HQWorkspace.mode(),"accounts");
+  assert.deepEqual(p.api("/api/staff/workspace"),["/api/staff/workspace?ws=farm&view=accounts"],"the Farm projection, once");
+  assert.equal(p.api("/api/edits/farm/overview").length,1);
   assert.doesNotMatch(p.el("editsBody").innerHTML,/From the bots|fmBotsSlot|Confirm the made-up page/);
   for(const startedAt of [before,Date.now()+1000]){p.fire("hq:refreshed",{loggedIn:true,startedAt});await flush();}
-  assert.deepEqual(p.api("/api/staff/workspace"),[]);
   assert.equal(p.api("/api/edits/review").length,1);
+  assert.equal(p.api("/api/edits/posts").length,1);
 });
 
-test("Make and Styles request no account history. Farm Home asks for its own projection only once.", async () => {
+test("an old saved Make or Styles place opens Farm. Farm Home asks for its own projection only once.", async () => {
   const p=makePage({suite:true,view:"content",ls:{bs_hq_ws:"farm",bs_hq_editstab:"make"},answer:u=>u.startsWith("/api/staff/workspace")?FARM:undefined});
   await p.ready();
-  assert.equal(p.sandbox.HQEdits.state().sub,"make");
-  p.sandbox.HQEdits.setArea("styles");await flush();
-  assert.equal(p.api("/api/staff/workspace").length,0);
-  p.sandbox.HQWorkspace.select("accounts");await flush();
+  assert.equal(p.sandbox.HQEdits.state().sub,"home");
+  assert.equal(p.sandbox.HQWorkspace.mode(),"accounts");
+  assert.equal(p.store.get("bs_hq_ws"),"accounts","the saved choice is put right");
   assert.deepEqual(p.api("/api/staff/workspace"),["/api/staff/workspace?ws=farm&view=accounts"]);
+  p.sandbox.HQEdits.setArea("styles");await flush();
+  assert.equal(p.sandbox.HQEdits.state().sub,"sched");
+  p.sandbox.HQWorkspace.select("farm");await flush();
+  p.sandbox.HQWorkspace.select("accounts");await flush();
+  assert.equal(p.sandbox.HQWorkspace.mode(),"accounts");
+  assert.deepEqual(p.api("/api/staff/workspace"),["/api/staff/workspace?ws=farm&view=accounts"],"asked once");
+  p.sandbox.HQEdits.setArea("home");await flush();
   assert.match(p.el("fmFarmNums").innerHTML,/5 posts recorded · 900 views/);
 });
 
@@ -318,8 +327,10 @@ test("The active shell waits for the real login and never requests the retired d
   assert.deepEqual(p.calls,["/api/admin/session"]);
   assert.equal(p.store.has("bs_hq_last_staff"),false);assert.equal(p.store.has("bs_hq_last_sheet"),false);
   finish({s:200,j:{me:{role:"admin",name:"Sample"}}});await flush();
-  assert.deepEqual(paths(p.calls).filter(u=>!u.startsWith("/api/edits/")),["/api/admin/session"]);
-  assert.ok(p.api("/api/edits/review").length===1);
+  /* 26 Dec 2026: a #content address opens Farm, which reads its own projection; never the desk */
+  assert.deepEqual(paths(p.calls).filter(u=>!u.startsWith("/api/edits/")),["/api/admin/session","/api/staff/workspace"]);
+  assert.doesNotMatch(p.calls.join(" "),/staff\/board|staff\/desk/);
+  assert.ok(p.api("/api/edits/farm/overview").length===1);
 });
 
 /* A saved "label" opens the Ads-only BADSCANDAL view, asks for
@@ -340,84 +351,9 @@ test("Account redraw is local. Legacy cards have no opener, decision handler or 
   assert.doesNotMatch(fnSource(WS, "redraw"), /getJSON|fetch\(/);
 });
 
-/* ================= 4. the Edits' previews ================= */
-
-const ITEMS = Array.from({ length: 6 }, (_, i) => ({ id: "made-up-" + i, line: "Made-up edit " + i, preview: { id: "prev" + i } }));
-const video = (i) => { const v = element("v" + i); v.setAttribute("data-src", "/api/edits/preview/prev" + i); v.setAttribute("data-eid", "made-up-" + i); v.src = ""; v.played = 0; v.play = () => { v.played++; }; v.pause = () => {}; const g = v.getAttribute; v.getAttribute = (k) => (k === "src" ? (v.src || null) : g(k)); return v; };
-async function editsPage(o = {}) {
-  const answers = {};
-  /* 6 Dec 2026 (UI overhaul): the previews are on Review (the Farm opens on Today when nothing is saved) */
-  const p = makePage(Object.assign({ suite:true, view: "content", ls: { bs_hq_ws: "farm", bs_hq_editstab: "review" }, answer: (u) => new Promise((r) => { answers[u] = r; }) }, o));
-  const vids = ITEMS.map((_, i) => video(i));
-  p.el("editsBody").q["video[data-src]"] = vids;
-  await p.ready();
-  return { p, vids, answers };
-}
-
-test("a preview is a <video> with no address of its own (preload none, the address in data-src) until its card is on screen", async () => {
-  const { p, vids, answers } = await editsPage();
-  answers["/api/edits/review"]({ s: 200, j: { items: ITEMS } }); await flush();
-  const html = p.el("editsBody").innerHTML;
-  assert.equal((html.match(/<video /g) || []).length, 6);
-  assert.equal((html.match(/<video muted loop playsinline preload="none" data-src="\/api\/edits\/preview\/prev\d"/g) || []).length, 6);
-  assert.doesNotMatch(html, /<video[^>]* src=/, "no video is given an address when the list is drawn");
-  assert.equal(vids.filter((v) => v.src).length, 0, "and nothing is fetched yet");
-  const io = p.observers.at(-1);
-  assert.equal(io.seen.length, 6, "each card is watched");
-  /* two cards come on screen (half of each or more), one is only peeking in */
-  io.cb([{ target: vids[0], isIntersecting: true, intersectionRatio: 0.9 }, { target: vids[1], isIntersecting: true, intersectionRatio: 0.5 }, { target: vids[2], isIntersecting: true, intersectionRatio: 0.2 }, { target: vids[3], isIntersecting: false, intersectionRatio: 0 }]);
-  /* 8 Dec 2026 (preview speed; intended change): one at a time, top to bottom. The second card starts when the first has
-     its first frame (it was both at once, so the first frame waited behind the second's download). */
-  assert.deepEqual(vids.map((v) => v.src), ["/api/edits/preview/prev0", "", "", "", "", ""]);
-  vids[0].readyState = 2; vids[0].on.loadeddata.forEach((f) => f());
-  assert.deepEqual(vids.map((v) => v.src), ["/api/edits/preview/prev0", "/api/edits/preview/prev1", "", "", "", ""]);
-  assert.deepEqual([vids[0].preload, vids[1].preload], ["auto", "auto"]);
-  /* once both can play on, the card just below gets its first bytes only; nothing further down */
-  vids[0].readyState = 4; vids[1].readyState = 4; vids[1].on.loadeddata.forEach((f) => f());
-  assert.deepEqual(vids.map((v) => v.src), ["/api/edits/preview/prev0", "/api/edits/preview/prev1", "/api/edits/preview/prev2", "", "", ""]);
-  assert.equal(vids[2].preload, "metadata");
-});
-
-test("a card on screen while the Edits side is NOT shown fetches nothing: the Farm side, another workspace, the page behind another tab", async () => {
-  const { p, vids, answers } = await editsPage();
-  answers["/api/edits/review"]({ s: 200, j: { items: ITEMS } }); await flush();
-  const io = p.observers.at(-1), on = (v) => [{ target: v, isIntersecting: true, intersectionRatio: 1 }];
-  p.el("editsBody").hidden = true; /* the Farm side covers it */
-  io.cb(on(vids[0]));
-  p.el("editsBody").hidden = false;
-  p.sandbox.document.hidden = true; /* HQ is behind another tab */
-  io.cb(on(vids[1]));
-  p.sandbox.document.hidden = false;
-  p.sandbox.HQEdits.state().sub = "today"; /* another area is the one picked (6 Dec 2026: it was the Farm side) */
-  io.cb(on(vids[2]));
-  assert.equal(vids.filter((v) => v.src).length, 0);
-  p.sandbox.HQEdits.state().sub = "review";
-  io.cb(on(vids[3]));
-  assert.equal(vids[3].src, "/api/edits/preview/prev3", "shown again: the card on screen loads");
-});
-
-test("a browser that cannot say what is on screen fetches no preview by itself (it used to fetch every one)", async () => {
-  const { p, vids, answers } = await editsPage({ io: false });
-  answers["/api/edits/review"]({ s: 200, j: { items: ITEMS } }); await flush();
-  assert.equal(vids.filter((v) => v.src).length, 0);
-  assert.equal(p.observers.length, 0);
-  assert.doesNotMatch(fnSource(EDITS, "watchVideos"), /v\.src = v\.getAttribute\("data-src"\); v\.preload = "metadata"/);
-});
-
-test("the overview landing after the list does not draw the list again (a preview that was loading is not dropped and asked for twice)", async () => {
-  const { p, answers } = await editsPage();
-  answers["/api/edits/review"]({ s: 200, j: { items: ITEMS } }); await flush();
-  const body = p.el("editsBody"), drawn = body.sets, watchers = p.observers.length;
-  answers["/api/edits/overview"]({ s: 200, j: { songs: [], reasons: [], drive: { ok: false, why: "Made-up reason." } } }); await flush();
-  assert.equal(body.sets, drawn, "the list and its videos are left alone");
-  assert.equal(p.observers.length, watchers, "and nothing is watched a second time");
-  assert.match(p.el("edTop").innerHTML, /Made-up reason\./, "the note above the list is drawn");
-  /* before the list is there, the overview draws the whole side as it always did */
-  const { p: q, answers: a2 } = await editsPage();
-  const first = q.el("editsBody").sets;
-  a2["/api/edits/overview"]({ s: 200, j: { songs: [], reasons: [] } }); await flush();
-  assert.equal(q.el("editsBody").sets, first + 1);
-});
+/* ================= 4. the Edits' previews =================
+   26 Dec 2026 (HQ is Farm only): removed. The lazy previews (video[data-src], watchVideos, the one-at-a-time queue)
+   play only on Review and the Library (vidSub() in js/hq-edits.js), which are no longer reachable. */
 
 /* ================= 5. Profiles: the pictures ================= */
 

@@ -59,7 +59,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var TAB_KEY = "bs_hq_farmtab", SUB_KEY = "bs_hq_editstab";
-  var state = { pgOpen: {}, adding: "", af: null, rp: null, accArm: "", thrBusy: "", pgFlash: "", sub: "review", post: "ready", mcOpen: true, overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {},
+  var state = { pgOpen: {}, adding: "", af: null, rp: null, accArm: "", thrBusy: "", pgFlash: "", sub: "home", post: "ready", mcOpen: true, overview: null, review: null, scores: null, decided: {}, shown: 12, sound: "", busy: false, allArm: 0, why: "", like: "", fresh: null, follow: 0, jcancel: "", jbusy: "", jerr: null, posts: null, dl: {},
     /* 5 Dec 2026 (style banks): the bank shown, who is posting, the page picked per edit, a take on its way, the line
        above the bank, the put-back asking, Posted's answer, Set up's answer and its two forms */
     bank: "", pick: {}, sortPick: {}, taking: {}, readyMsg: "", pbArm: "", delArm: "", delBusy: "", goF: { niche: "", account: "" }, goArm: "", goBusy: "", track: null, setup: null, sf: null, pf: null, suArm: "", suMsg: null, suErr: "", suBusy: false,
@@ -157,7 +157,7 @@
     var k = null; try { k = localStorage.getItem(acc ? ACC_KEY : SUB_KEY); } catch (e) {}
     var pl = placeOf(k);
     /* Accounts v2: Accounts opens on Home; a remembered "pages" (the old Groups area) opens Home too */
-    state.sub = pl && isAccArea(pl[0]) === acc ? pl[0] : acc ? "home" : "review";
+    state.sub = pl && isAccArea(pl[0]) === acc ? pl[0] : "home";
     if (pl && pl[1] && !acc) state.post = pl[1];
   }
   var POSTS3 = [["ready", "Ready"], ["waiting", "Going out"], ["done", "Published"]]; /* Accounts v2: the Library's three shelves (keys unchanged) */
@@ -166,16 +166,25 @@
   function areaWord(a) { var x = AREAS.filter(function (y) { return y[0] === a; })[0]; return x ? x[1] : ""; }
   /* an area (or an old tab name) to [area, post part] */
   function placeOf(v) {
+    return farmOnly(placeOf0(v));
+  }
+  function placeOf0(v) {
     if (AREAS.some(function (a) { return a[0] === v; })) return [v, ""];
     if (/^(waiting|done)$/.test(v || "")) return ["post", v];
     return LEGACY[v] || null;
+  }
+  /* 26 Dec 2026 (Luke: "remove the content section from HQ ... we only need the farm section"): Review, Library and Make
+     are gone. A link or a remembered place in them opens Farm: anything about a post opens Calendar, the rest Home. */
+  function farmOnly(pl) {
+    if (!pl || isAccArea(pl[0])) return pl;
+    return [pl[0] === "post" ? "sched" : "home", ""];
   }
   function saveArea() {
     try { localStorage.setItem(isAccArea(state.sub) ? ACC_KEY : SUB_KEY, state.sub); localStorage.setItem(TAB_KEY, "edits"); localStorage.setItem(POST_KEY, state.post); } catch (e) {}
   }
   /* go to an area (and a Post part); to = an element id to bring into view once it is drawn */
   function setArea(v, part, to) {
-    var pl = placeOf(v) || ["review", ""];
+    var pl = placeOf(v) || ["home", ""];
     var was = state.sub;
     if (pl[0] !== was) { state.suMsg = null; state.readyOk = ""; state.ccIns = false; state.ccLearn = false; } /* 15 Dec 2026 (clarity): Insights does not follow you to the next place */ /* 6 Dec 2026 (Pages fix round): a status line stays in the area it was said in */
     state.homeSet = pl[0] === "home" && /^fm(Learn|LearnSec|Numbers|Team|StartOver|Account)$/.test(to || ""); /* 23 Dec 2026: a link to something kept in Settings opens it */
@@ -5089,7 +5098,8 @@
       }
     }
     var rv = reviewCount();
-    if (rv) add("acc", rv + (rv === 1 ? " video" : " videos") + " to review.", 'data-farea="review"',needHash("review|"+state.review.filter(function(x){return !state.decided[x.id];}).map(function(x){return x.id;}).sort().join("|")));
+    /* 26 Dec 2026 (HQ is Farm only): no Review to send anyone to, and no Library stock to run low */
+    if (false && rv) add("acc", rv + (rv === 1 ? " video" : " videos") + " to review.", 'data-farea="review"',needHash("review|"+state.review.filter(function(x){return !state.decided[x.id];}).map(function(x){return x.id;}).sort().join("|")));
     var red = missingCount();
     if (red) {
       var missing=[];
@@ -5102,7 +5112,7 @@
     if (p) {
       /* a kind of video is "low" only when an account posts it (nobody is waiting for the others) */
       var wanted = {}; rows.forEach(function (r) { r.styles.forEach(function (k) { wanted[k] = 1; }); });
-      bankList(p).filter(function (b) { return b.low && wanted[b.id]; }).forEach(function (b) { add("warn", b.name + " is running low: " + b.ready + " ready.", 'data-elowmake="' + esc(b.id) + '"'); });
+      bankList(p).filter(function (b) { return false && b.low && wanted[b.id]; }).forEach(function (b) { add("warn", b.name + " is running low: " + b.ready + " ready.", 'data-elowmake="' + esc(b.id) + '"'); });
     }
     rows.forEach(function (r) {
       if (r.needs) return;
@@ -5155,7 +5165,8 @@
       return '<li class="g-' + esc(FS_GRP[r.status] || "scheduled") + '"><i></i><time>' + esc(r.at ? whenWord(r.at) : "—") + "</time><span><b>" + esc(FK_WORD[r.kind] || r.kind) + "</b> " + esc(namedAcc(r.account)) + (r.status === "needs_caption" ? ' <small class="dmeta">Preparing the caption</small>' : "") + (r.status === "in_progress" ? ' <span class="fmpill s-run">Running now</span>' : "") + ' <small class="dmeta">' + rowLive(r) + "</small></span></li>";
     }).join("") + "</ol>" : '<p class="dmeta">' + (shownRuns.some(Boolean) ? "Nothing else on the schedule." : "Nothing on the schedule.") + "</p>") + openLine + '<div class="edacts hmlinks"><button type="button" class="fm-text" data-farea="sched">Open the calendar ›</button><button type="button" class="fm-text" data-farea="farm" data-acview="activity">All activity ›</button></div></section></div>';
     h += report ? report.weekHtml(ok ? report.week(f, rows) : null, weekState()) : "";
-    h += '<section class="wscard hmpost"><p><b>' + esc(readyCount()) + "</b> ready in the Library" + (reviewCount() ? " · " + esc(reviewCount()) + " to review" : "") + '</p><div class="edacts"><button type="button" class="edok" data-farea="post" data-fpost="ready">Schedule a video</button><button type="button" class="copybtn" data-farea="post" data-fpost="ready" data-upopen="1">Upload a video</button><button type="button" class="copybtn" data-farea="make">Make more</button></div></section>';
+    /* 26 Dec 2026 (HQ is Farm only): Home's posting card opens New post; the Library, Review and Make are gone */
+    if (canCompose()) h += '<section class="wscard hmpost"><p>Upload a video and book it into the Calendar.</p><div class="edacts"><button type="button" class="edok" data-calupload="' + esc(fDay(Date.now())) + '">+ New post</button></div></section>';
     return h;
   }
   /* 23 Dec 2026: this was on Home; it is about the phones' connection, so it is said on Phones */
@@ -5662,8 +5673,9 @@
       (published || summary ? '<div class="cs-outcomes">' +
         (published ? '<p class="cs-published">' + published + ' published</p>' : "") +
         (summary ? '<p class="ednote edwarn">' + summary + '</p>' : "") + '</div>' : "") +
-      (gap.length ? '<div class="cc-gap" role="status"><span><b>Open</b> · ' + esc(platWords(gap)) + '</span><button type="button" data-ccfill="' + esc(d) + '">Fill from Library</button></div>' : "") +
-      (!sample() && plats && calDayOk(d) ? '<div class="cal-add">' + (gap.length ? "" : '<button type="button" data-caladd="' + esc(d) + '">Add a Library video</button>') + '<button type="button" data-calupload="' + esc(d) + '">Upload your own video</button></div>' : "") +
+      /* 26 Dec 2026 (HQ is Farm only): the Library is stored, so a day offers only an upload */
+      (gap.length ? '<div class="cc-gap" role="status"><span><b>Open</b> · ' + esc(platWords(gap)) + '</span></div>' : "") +
+      (!sample() && plats && calDayOk(d) ? '<div class="cal-add"><button type="button" data-calupload="' + esc(d) + '">Upload your own video</button></div>' : "") +
       (its.length ? '<div class="cs-agenda">' + its.map(function (r) {
         var g = calGroup(r), p = calPlatform(r), out = calOutcome(r), follow = calFollow(r);
         var title = calTitle(r), vid = calEdit(r);
@@ -8707,14 +8719,15 @@
   try {
     var ps = localStorage.getItem(POST_KEY); if (/^(ready|waiting|done)$/.test(ps || "")) state.post = ps;
     var s = localStorage.getItem(SUB_KEY), pl = placeOf(s);
-    if (localStorage.getItem(TAB_KEY) === "farm" || !pl) state.sub = "review";
-    else { state.sub = pl[0]; if (pl[1]) state.post = pl[1]; if (s === "jobs") setTimeout(function () { bringIn("edJobs", 0); }, 600); }
+    /* 26 Dec 2026: Content is gone, so the place Farm last had open (ACC_KEY) is the one to reopen */
+    if (localStorage.getItem(TAB_KEY) === "farm" || !pl || !isAccArea(placeOf0(s) ? placeOf0(s)[0] : "")) { var acc0 = placeOf(localStorage.getItem(ACC_KEY)); pl = acc0 && isAccArea(acc0[0]) ? acc0 : ["home", ""]; s = ""; }
+    state.sub = pl[0]; if (pl[1]) state.post = pl[1];
   } catch (e) {}
   /* 6 Dec 2026 (Social Farm UI overhaul): a Needs you line opens the screen that fixes it */
   function go(sub, preset, to) {
     if (preset) { makeMore(preset); return; }
-    var pl = placeOf(sub) || ["review", ""];
-    setArea(sub === "jobs" ? "jobs" : pl[0], pl[1], to);
+    var pl = placeOf(sub) || ["home", ""];
+    setArea(pl[0], pl[1], to);
   }
   /* ---------- Accounts v2: the person's taps (add, change, remove an account; the list's filter; an account's tabs) ---------- */
   function acSend(path, body, busyId, okText, then) {

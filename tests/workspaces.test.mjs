@@ -36,7 +36,9 @@ test("the switch and Farm note stay, old Label and decisions are absent", () => 
   assert.match(read("js/hq-workspaces.js"), /key==="label"/);
   /* 8 Dec 2026 (Content · Accounts): intended, Luke: "the social farm should be content ... accounts". The switch reads
      BADSCANDAL · Content · Accounts (Label hidden 8 Dec); Content keeps the key "farm" (a saved choice still opens it) */
-  assert.match(html, /data-ws="farm">Content</);
+  /* 26 Dec 2026 (HQ is Farm only): intended, the Content tab stays in the page, hidden, and opens Farm */
+  assert.match(html, /data-ws="farm" hidden>Content</);
+  assert.match(read("js/hq-workspaces.js"), /key==="label" \|\| key==="farm"/);
   /* 18 Dec 2026: intended, the accounts half is called Farm on the switch (its name since 15 Dec, #251) */
   assert.match(html, /data-ws="accounts">Farm</);
   assert.doesNotMatch(html, />Social Farm</);

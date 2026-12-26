@@ -115,7 +115,7 @@ test("Home's foot holds what the old view kept at its end: numbers kept by hand,
   assert.match(more, /<summary>Start over<\/summary>[\s\S]*<b>Library › Ready<\/b> and <b>Library › Going out<\/b>[\s\S]*data-soyes="1" disabled>Delete everything waiting/);
   assert.doesNotMatch(edits({ desk: DESK(), me: { name: "Lilian", role: "admin" } }).H.homeMoreHtml(), /Start over/, "not on anyone else's login");
   /* Home's own links: upload, all activity; the "see how it's learning" link lands here */
-  assert.match(live, /data-farea="post" data-fpost="ready" data-upopen="1">Upload a video</);
+  assert.match(live, /data-calupload="\d{4}-\d\d-\d\d">\+ New post</, "26 Dec 2026: Home uploads through New post");
   assert.match(live, /data-farea="farm" data-acview="activity">All activity ›</);
   /* 15 Dec 2026 (clarity round): Review's "see how it's learning" opens Insights where you are (data-ccinsopen) instead
      of jumping here; Home keeps the fold itself (checked above) and Make's Review results still lands on it */

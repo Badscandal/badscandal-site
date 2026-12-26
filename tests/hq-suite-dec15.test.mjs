@@ -378,7 +378,8 @@ test("the month: open days are marked and named, a day is picked in place with i
   assert.match(html, /open days this month · ringed/);
   assert.match(html, /<div class="su-sugg" role="group" aria-label="Suggested open days"><b>Next open days<\/b><button type="button" data-csday="2026-12-15" aria-pressed="false"><span>Tue 15 Dec<\/span><small>TikTok · Instagram<\/small><\/button>/);
   assert.match(html, /<div class="cs-head"><strong>Fri 18 Dec<\/strong>/, "the picked day's agenda is under the grid");
-  assert.match(html, /data-caladd="2026-12-18"|data-ccfill="2026-12-18"/, "with the same planning buttons as the week");
+  assert.match(html, /data-calupload="2026-12-18">Upload your own video</, "with the same planning buttons as the week");
+  assert.doesNotMatch(html, /data-caladd|data-ccfill/, "26 Dec 2026: no Library video is offered");
   assert.match(html, /<button type="button" class="copybtn" data-calbatch="1">Move several videos<\/button>/);
   assert.deepEqual(plain(p.S.openDays(p.st.farm.schedule, { all: ["tiktok"], open: ["tiktok"] }, 3)).map((x) => x.day), ["2026-12-15", "2026-12-18", "2026-12-20"]);
   assert.deepEqual(plain(p.S.openDays(p.st.farm.schedule, null, 3)), [], "while searching no day is called open");

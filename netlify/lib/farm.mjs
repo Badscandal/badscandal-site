@@ -1973,6 +1973,8 @@ async function calendarInput(store,b,now,doc,hold,scheduler){
       if(shortPair)options.pair=shortPair;
     }
     if(rec?.state!=="ready"||!calFile(rec,edit)||rec.taken)fail("This video is no longer available in the Library.",409,"gone");
+    /* 26 Dec 2026: the Library is stored; only a video uploaded in New post is booked */
+    if(!rec.own && await B.libraryStored(store))fail("The Library is stored. Upload the video in New post.",409,"stored");
     const group=B.groupOf(rec,presets);
     for(const a of accounts){
       const page=pages.find(p=>p.id===a.page);

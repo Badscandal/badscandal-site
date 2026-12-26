@@ -2,10 +2,11 @@
    - one name per place: Make, Calendar, Published (heading, compass and Library shelf agree);
    - the compass never repeats the bar: in Content it holds Calendar, Published and Insights; in the Calendar, where
      the bar is Accounts', it is the way back to Review, Make and Library;
-   - every place is still reachable, by the same data-farea keys Search and the bar use;
+   - every Farm place is reachable, by the same data-farea keys Search and the bar use; since 26 Dec 2026 (HQ is Farm
+     only) an old Review/Make key opens Farm Home and an old Library key opens the Calendar;
    - Insights is self-contained: review's detail opens inside it, Review's "see how it's learning" opens it where
      you are, and it closes when another place is chosen;
-   - the Library opened from the bar lands on Ready; a named shelf is still honoured;
+   - a Library link with a named shelf opens the Calendar;
    - all six Anime cuts are still offered.
    Every name is made up. No browser, no network. */
 import { test } from "node:test";
@@ -58,35 +59,40 @@ test("the compass never repeats the bar: Content gets what the bar lacks, the Ca
 });
 
 const PAGE_NAV = readFileSync(new URL("../hq.html", import.meta.url), "utf8").match(/<nav class="nav fmnav" id="farmNav"[\s\S]*?<\/nav>/)[0];
-test("every place is still reachable with the keys the bar and Search use", () => {
+test("every Farm place is reachable with the keys the bar and Search use; Content's old keys open Farm", () => {
   const { E, st, sel, click } = page();
-  st.sub = "review";
-  const content = E.compassHtml();
-  assert.match(content, /<button type="button" data-farea="sched"><span>Calendar</);
-  assert.match(content, /<button type="button" data-farea="post" data-fpost="done"><span>Published</);
-  assert.match(content, /<button type="button" data-ccins aria-expanded="false"><span>Insights</);
+  for (const k of ["home", "farm", "sched", "phones"]) assert.match(PAGE_NAV, new RegExp('data-farea="' + k + '"'), k + " is on the bar");
+  /* 26 Dec 2026: HQ is Farm only; Review, Library and Make are off the bar everywhere */
+  assert.match(read("hq.html"), /#farmNav \[data-farea="review"\],#farmNav \[data-farea="post"\],#farmNav \[data-farea="make"\]\{display:none\}/);
+  st.sub = "home";
   click({ "data-farea": "sched" });
   assert.equal(st.sub, "sched"); assert.deepEqual(sel, ["accounts"], "the workspace follows the destination");
-  for (const k of ["review", "make", "post"]) assert.match(PAGE_NAV, new RegExp('data-farea="' + k + '"'), k + " is on Content's own bar");
   click({ "data-farea": "make" });
-  assert.equal(st.sub, "make"); assert.deepEqual(sel, ["accounts", "farm"], "and back to Content");
+  assert.equal(st.sub, "home", "an old Make link opens Farm Home");
+  click({ "data-farea": "review" });
+  assert.equal(st.sub, "home", "an old Review link opens Farm Home");
+  click({ "data-farea": "post" });
+  assert.equal(st.sub, "sched", "an old Library link opens the Calendar");
+  assert.deepEqual(sel, ["accounts"], "nothing switches back to Content");
   assert.equal(typeof E.setArea, "function"); assert.equal(typeof E.go, "function");
-  E.setArea("sched"); assert.equal(st.sub, "sched");
-  E.go("post"); assert.equal(st.sub, "post");
+  E.setArea("review"); assert.equal(st.sub, "home");
+  E.go("post"); assert.equal(st.sub, "sched");
+  E.go("make"); assert.equal(st.sub, "home");
+  E.go("phones"); assert.equal(st.sub, "phones");
+  E.go("no-such-place"); assert.equal(st.sub, "home", "an unknown place opens Home");
 });
 
-test("the Library from the bar lands on Ready; a named shelf is honoured; inside the Library the shelf is kept", () => {
+test("a Library link, with or without a named shelf, opens the Calendar", () => {
   const { st, click } = page();
-  st.sub = "review"; st.post = "done";
-  click({ "data-farea": "post" });
-  assert.equal(st.sub, "post"); assert.equal(st.post, "ready");
-  click({ "data-fpost": "waiting" });
-  assert.equal(st.post, "waiting");
-  click({ "data-farea": "post" });
-  assert.equal(st.post, "waiting", "tapping Library while in it does not throw the shelf away");
-  click({ "data-farea": "review" });
+  st.sub = "home";
   click({ "data-farea": "post", "data-fpost": "done" });
-  assert.equal(st.post, "done");
+  assert.equal(st.sub, "sched");
+  st.sub = "home";
+  click({ "data-farea": "post", "data-fpost": "waiting" });
+  assert.equal(st.sub, "sched");
+  st.sub = "home";
+  click({ "data-fpost": "ready" });
+  assert.equal(st.sub, "sched", "a shelf tab left in a drawn card opens the Calendar too");
 });
 
 test("Insights is self-contained: review detail inside it, opened in place, closed on the next place", () => {

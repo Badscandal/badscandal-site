@@ -5,7 +5,7 @@
    - Insights: the approval rate and the last 7 days of posts (per app, views, the top video);
    - Library search across every bank; Calendar search; a redraw keeps what was typed;
    - gaps: a day from today on with no post booked on an app the phones post to is open, on the week and the agenda,
-     and "Fill from Library" opens the Library with that day picked on every card's When;
+     and (26 Dec 2026, HQ is Farm only) such a day offers only "Upload your own video", never a Library video;
    - a booking shows its video while the Library still holds it (nothing is loaded before it is played);
    - contracts kept: the areas, the Library's three shelves, the calendar's Done, the scoped styles.
    Every name is made up. */
@@ -215,7 +215,8 @@ test("gaps: an open day is marked on the week and the agenda, per app, from toda
   assert.match(today, /aria-pressed="true"/);
   assert.match(today, /, open: Instagram" data-ccgap="1">/);
   assert.match(today, /<span class="cc-cov" aria-hidden="true"><i class="pl-tiktok on"><\/i><i class="pl-instagram gap"><\/i><\/span><\/button>$/);
-  assert.match(wk, new RegExp('<div class="cc-gap" role="status"><span><b>Open</b> · Instagram</span><button type="button" data-ccfill="' + TODAY + '">Fill from Library</button></div>'));
+  /* 26 Dec 2026 (HQ is Farm only): the Library is stored, so an open day offers only an upload */
+  assert.match(wk, new RegExp('<div class="cc-gap" role="status"><span><b>Open</b> · Instagram</span></div><div class="cal-add"><button type="button" data-calupload="' + TODAY + '">Upload your own video</button></div>'));
   /* the week's line counts its open days: every day from today on but the one that is booked on both apps */
   const start = monday(TODAY);
   const open = [0, 1, 2, 3, 4, 5, 6].map((i) => shift(start, i)).filter((d) => d >= TODAY && d !== shift(TODAY, 2)).length;
@@ -235,7 +236,7 @@ test("gaps: an open day is marked on the week and the agenda, per app, from toda
   st.fsPlatform = "";
   /* the Day view says it too; last week is never open */
   st.fsView = "day"; st.fsDay = shift(TODAY, 1);
-  assert.match(H.schedHtml(f), new RegExp("<b>Open</b> · TikTok · Instagram</span><button type=\"button\" data-ccfill=\"" + shift(TODAY, 1) + '"'));
+  assert.match(H.schedHtml(f), new RegExp('<b>Open</b> · TikTok · Instagram</span></div><div class="cal-add"><button type="button" data-calupload="' + shift(TODAY, 1) + '">Upload your own video</button></div>'));
   st.fsView = "week"; st.fsDay = shift(TODAY, -7);
   assert.doesNotMatch(H.schedHtml(f), /data-ccgap|class="cc-gap/);
   /* accounts still warming up can't post: no day is called open, the dots still show what is booked */
@@ -268,36 +269,19 @@ test("Calendar search narrows the week and the agenda, and Reset clears it", () 
   assert.equal(count(H.schedHtml(f), /data-csevent=/g), 2);
 });
 
-test("Fill from Library: the day is picked on every card's When, and is forgotten once it can't be used", () => {
-  const { H, st, ws, tap } = edits({ mode: "accounts" });
-  st.farm = farm(); st.sub = "sched";
-  const day = shift(TODAY, 1);
-  tap("data-ccfill", day);
-  assert.equal(st.ccDay, day);
-  assert.equal(st.sub, "post"); assert.equal(st.post, "ready");
-  assert.deepEqual([...ws.selected], ["farm"], "the Library is on the Content half");
-  const btn = H.autoBtn({ id: "edit-a" }, ["tiktok:made_up_a"]);
-  assert.match(btn, new RegExp('<option value="' + day + '" selected>'));
-  assert.equal(count(btn, / selected>/g), 1);
-  assert.match(btn, /data-fmauto="edit-a" data-label="Schedule">Schedule</, "the button is the same one");
-  /* the Library itself is drawn from the sample's own accounts (no farm answer), as in tests/edits-banks-page.test.mjs */
-  const posts = plain(Sample.samplePosts(Date.parse("2026-12-05T15:00:00Z"))), f = st.farm;
-  st.farm = null;
-  assert.match(H.readyHtml(posts), /Scheduling for <b>[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}<\/b> <button type="button" class="fm-text" data-ccdayx>Clear<\/button>/);
-  st.farm = f;
-  tap("data-ccdayx", "");
-  assert.equal(st.ccDay, "");
-  assert.doesNotMatch(H.autoBtn({ id: "edit-a" }, ["tiktok:made_up_a"]), / selected>/, "Next free time again");
-  /* A calendar-selected day outside the old two-week list must stay selected. */
-  tap("data-ccfill", shift(TODAY, 20));
-  assert.equal(st.ccDay, shift(TODAY, 20));
-  assert.match(H.autoBtn({id:"edit-a"},["tiktok:made_up_a"]),new RegExp('<option value="'+st.ccDay+'" selected>'));
-  st.farm = null;
-  assert.match(H.readyHtml(posts), /Scheduling for/);
-  /* a day that has passed is dropped the next time the Library is drawn */
-  st.ccDay = shift(TODAY, -1);
-  assert.doesNotMatch(H.readyHtml(), /Scheduling for/);
-  assert.equal(st.ccDay, "");
+/* 26 Dec 2026 (HQ is Farm only): the Library is stored. A Calendar day no longer offers "Fill from Library" or "Add a
+   Library video"; an open day, and a booked one, offer "Upload your own video" only. */
+test("a Calendar day offers no Library video: no Fill from Library, no Add a Library video, Upload your own video stays", () => {
+  const { H, st } = edits({ mode: "accounts" });
+  const f = st.farm = farm(); st.sub = "sched";
+  for (const view of ["week", "day"]) for (const day of [TODAY, shift(TODAY, 1), shift(TODAY, 2)]) {
+    st.fsView = view; st.fsDay = day;
+    const html = H.schedHtml(f);
+    assert.doesNotMatch(html, /data-ccfill|Fill from Library|data-caladd|Add a Library video/, view + " " + day);
+    assert.match(html, new RegExp('<div class="cal-add"><button type="button" data-calupload="' + day + '">Upload your own video</button></div>'), view + " " + day);
+  }
+  st.fsView = "week"; st.fsDay = shift(TODAY, -7);
+  assert.doesNotMatch(H.schedHtml(f), /data-calupload="[^"]*">Upload your own video/, "a past day can't be booked");
 });
 
 test("a booking shows its video while the Library holds it; nothing loads before it is played", () => {
