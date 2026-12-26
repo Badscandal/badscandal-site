@@ -211,7 +211,7 @@ export const OWN_KINDS = [
   { key: "stock", label: "Female power (English)", group: "stock" },
   { key: "stock-hers", label: "Female power (English) · her photos & videos", group: "stock", hers: true },
 ];
-/* 26 Dec 2026 (Luke: "if i want to add a video myself which i will do a lot for the bikequeen and dance queen"): + one
+/* 26 Dec 2026 (Luke: "if i want to add a video myself, which i will do a lot, for the new niches"): + one
    choice per named "Not set yet" niche (banks.mjs ownNicheName), key "niche:<page id>", labelled with its name. Such an
    upload is filed as group "own" with ownPage, so only that niche may ever take or post it (banks.mjs mayTake/mayPost). */
 export const ownNicheKinds = (pages) => (pages || []).filter((p) => B.ownNicheName(p))

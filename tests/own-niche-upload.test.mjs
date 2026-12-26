@@ -1,5 +1,5 @@
 /* A video uploaded for one named "Not set yet" niche (26 Dec 2026, Luke: "we need to update the account group section
-   in calendar if i want to add a video myself which i will do a lot for the bikequeen and dance queen"). What it pins:
+   in calendar if i want to add a video myself which i will do a lot, for the new niches"). What it pins:
    - the upload choice "niche:<page id>" is offered only for a live niche Not set yet that was given its own name;
    - the upload is accepted with it and filed as group "own" + ownPage; its caption request says the niche's name;
    - only that niche may take, schedule or post it; another niche, a movie niche and a renamed-to-a-type niche can't

@@ -2414,7 +2414,7 @@
   /* 11 Dec 2026 (the niche lock, netlify/lib/banks.mjs mayTake): a type locked to niches is offered only to them */
   function lockedOf(pg) { return pg && Array.isArray(pg.locked) ? pg.locked : []; }
   function lockedAnywhere(pages, fam) { return (pages || []).some(function (x) { return x && !x.retired && lockedOf(x).indexOf(fam) >= 0; }); }
-  /* 26 Dec 2026 (Luke: "if i want to add a video myself which i will do a lot for the bikequeen and dance queen"): a video
+  /* 26 Dec 2026 (Luke: "if i want to add a video myself, which i will do a lot, for the new niches"): a video
      uploaded for one named "Not set yet" niche is filed under "niche:<page id>" (banks.mjs ownBanks / mayTake): only that
      niche's accounts are ever offered it */
   function ownFam(fam) { return typeof fam === "string" && fam.indexOf("niche:") === 0 ? fam.slice(6) : ""; }
@@ -4664,7 +4664,7 @@
      Laura. A niche is one stored record; it is named by what it posts (the record's own name is never shown), with its
      first handle added when two niches post the same. A missing app is an amber line with a button into + Add account. */
   var MISS_WORD = { tiktok: "add the TikTok account", instagram: "add the Instagram account", youtube: "add the YouTube channel" };
-  /* 25 Dec 2026 (Luke: "set the niche to dance queen, the not set yet doesn't need to be there, it is set"): a niche that
+  /* 25 Dec 2026 (Luke: "set the niche to its name, the not set yet doesn't need to be there, it is set"): a niche that
      posts no HQ video type yet but was given its own name (not just an @handle) is shown by that name */
   function ownNiche(p) { var n = p && p.notSet && typeof p.name === "string" ? p.name.trim() : ""; return n && n.charAt(0) !== "@" ? n : ""; }
   function postsWord(p) { if (ownNiche(p)) return ownNiche(p); if (p && p.notSet) return NOTSET_WORD; return stylesOfPg(p).map(famWord).filter(Boolean).join(", ") || "What it posts isn't set"; }

@@ -77,7 +77,7 @@ function validRef(ref) {
   return ref && typeof ref.name==="string" && VIDEO.test(ref.name) && typeof ref.sha256==="string" &&
     SHA.test(ref.sha256) && typeof ref.version==="string" && VERSION.test(ref.version);
 }
-/* 26 Dec 2026 (Luke: "add a video myself ... for the bikequeen and dance queen"): a video uploaded for one named niche
+/* 26 Dec 2026 (Luke: "add a video myself ... for the new niches"): a video uploaded for one named niche
    (group "own", posts.mjs ownNicheKinds) tells Codex its niche's name as the category, the name it was filed with */
 const ownCategory=r=>r.group==="own" && typeof r.ownLabel==="string" ? r.ownLabel.replace(/[\u0000-\u001f<>]/g," ").trim().slice(0,60) : "";
 export async function waiting(store,now,titles={}) {

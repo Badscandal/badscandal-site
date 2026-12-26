@@ -288,7 +288,7 @@ export const isHers = (rec) => !!rec && typeof rec === "object" && (rec.style ==
 export const hersByDefault = (page) => !!page && page.herPhotos === undefined && page.notSet !== true && stylesOf(page).includes("stock");
 export const getsHers = (page) => !!page && !page.retired && (page.herPhotos === true || hersByDefault(page));
 /* 26 Dec 2026 (Luke: "we need to update the account group section in calendar if i want to add a video myself which i
-   will do a lot for the bikequeen and dance queen"): a niche "Not set yet" that was given its own name (page.name, not a
+   will do a lot, for the new niches"): a niche "Not set yet" that was given its own name (page.name, not a
    handle) takes videos uploaded FOR IT: upload kind "niche:<page id>", filed as group "own" with rec.ownPage = that id.
    Such a video belongs to that niche alone: no movie/anime/stock niche, nor any other niche, may take or post it, and it
    stays its niche's after the niche gets a real type (only the upload choice goes away then). */

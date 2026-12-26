@@ -1,6 +1,6 @@
 /* New post's Account group for a named "Not set yet" niche, on screen (26 Dec 2026, js/hq-edits.js; Luke: "we need to
-   update the account group section in calendar if i want to add a video myself which i will do a lot for the bikequeen
-   and dance queen"). What it pins: the niche's own choice shows as a group named by the niche, with its TikTok, its
+   update the account group section in calendar if i want to add a video myself which i will do a lot, for the new niches"). What it pins:
+   the niche's own choice shows as a group named by the niche, with its TikTok, its
    Instagram and its phone YouTube, TikTok first; while an account warms up the group is there but can't be chosen and
    says why; no other niche's accounts are offered its videos; the existing groups are unchanged; the upload form offers
    the niche's choice. Every name is made up. */
