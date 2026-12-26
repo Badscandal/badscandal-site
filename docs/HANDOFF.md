@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 26 Dec 2026 · No YouTube API; every channel posts from an iPhone (#312, live)
+
+A page whose YouTube isn't on a phone keeps youtube owed on the take but no farm item is handed out (TikTok/Instagram go as usual); `accounts/youtube-phone` runs `releaseHeld`, which books one Short per owed take ≥30 min after TikTok. Screens say Needs a phone / Add to a phone / Waiting for a phone. Removed the Studio/API UI, mac-shorts.mjs, shorts-metrics.mjs and the ytrelease schedule; `shorts/*`, `accounts/studio` and `accounts/confirm-phones` answer 410 `retired`; stored studioRoute is stripped on read. YouTube blocks only the main account. Laura's YouTube queue is off (post_complete stays). HQ stamp 1599a39bfd38.
+
 ## 26 Dec 2026 · HQ is Farm only (#311, live)
 
 Content (Review, Library, Make) is hidden; old Content links and remembered places open Farm (post things → Calendar, the rest → Home; Farm reopens its last place). Calendar days offer only Upload your own video; Home's posting card is + New post. Owner switch `GET/POST /api/edits/library {stored}` (key `banks/library.json`): when on, posts/take and farm/autopost answer 410 `stored` and a Calendar booking of a Library video is refused; New post uploads book as before; booked posts carry on. HQ stamp ca174246e738.
