@@ -497,9 +497,9 @@ export function required(row, page) {
   const snap = row && Array.isArray(row.platforms) ? row.platforms : null;
   if (!page) return snap ? PLATFORMS.filter((pl) => snap.includes(pl)) : [];
   if (page.retired) return [];
-  const base = snap || livePlatforms(page), warm = warmingOf(page).concat(
-    /* taken before the channel moved to the phone: no phone upload was booked for it, so nothing waits for one */
-    youtubeOnPhone(page) && row && Number(row.at) < Number(page.youtubePhone.since) ? ["youtube"] : []);
+  /* 26 Dec 2026: a take from before the channel went to a phone still waits for YouTube: its Short held until then and
+     is booked on the phone when it gets there (farm.mjs releaseHeld) */
+  const base = snap || livePlatforms(page), warm = warmingOf(page);
   return PLATFORMS.filter((pl) => base.includes(pl) && !!page[pl] && !warm.includes(pl));
 }
 function cleanWarming(v) {
@@ -595,8 +595,9 @@ export async function savePage(store, now, body) {
   });
   return saved;
 }
-/* the page's YouTube channel goes to a phone (handle given) or leaves it (handle ""). Going to a phone ends the Mac's
-   route and access in the same write. `check(pages, page)` runs inside the write and may refuse. */
+/* the page's YouTube channel goes to a phone (handle given) or leaves it (handle ""). Going to a phone clears what an older
+   HQ kept for the retired Mac route (studioRoute, studioObservation) and Laura's access in the same write.
+   `check(pages, page)` runs inside the write and may refuse. */
 export async function setYoutubePhone(store, now, id, handle, check) {
   const h = cleanHandle(handle, "youtube");
   let saved = null;
@@ -642,7 +643,7 @@ export async function retirePage(store, now, body) {
 }
 export const pageOut = (p) => ({ id: p.id, family: p.family, styles: stylesOf(p), notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), name: p.name, tiktok: p.tiktok || "", instagram: p.instagram || "", youtube: p.youtube || "", warming: warmingOf(p), runBy: p.runBy || "", freq: freqClean(p), access: accessAll(p), ...(youtubeOnPhone(p) ? { youtubePhone: true } : {}) });
 /* GET setup's list: every stored field, read the new way (styles, youtube) */
-export const pageRead = ({studioObservation, ...p}) => ({ ...p, notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p), youtubePhone: youtubeOnPhone(p) });
+export const pageRead = ({studioObservation, studioRoute, ...p}) => ({ ...p, notSet: isNotSet(p), herPhotos: getsHers(p), herDefault: hersByDefault(p), locked: lockedTypes(p), styles: stylesOf(p), youtube: p.youtube || "", freq: freqClean(p), access: accessAll(p), youtubePhone: youtubeOnPhone(p) });
 /* a stored freq read safely (a damaged one reads as not set) */
 export function freqClean(p) { try { return cleanFreq(p && p.freq); } catch { return {}; } }
 /* 7 Dec 2026 (Luke: "posts should remain locked until the bot confirms it has access to the youtube on the HQ not just the
@@ -883,9 +884,12 @@ export function trackView(row, page, seen, now, postState = "taken") {
     else {
       const d = dayFor(row, mine, pl);
       if (d) { state = "day"; at = d.at; bot = d.bot || ""; }
+      /* 26 Dec 2026: a channel not on a phone holds its Short until it is, so it is never late (no red for it) */
+      else if (pl === "youtube" && page && !youtubeOnPhone(page)) state = "waiting";
       else state = now - Number(row.due?.[pl] || row.at) >= RED_MS ? "missing" : "waiting";
     }
-    const words = (manual ? PLATFORM_WORDS.manual(L, bot) : PLATFORM_WORDS[state](L)) + (state === "missing" && !checked ? " · nobody has checked since it was taken" : "");
+    const waitsPhone = !ex && state === "waiting" && pl === "youtube" && page && !youtubeOnPhone(page);
+    const words = (manual ? PLATFORM_WORDS.manual(L, bot) : waitsPhone ? L + ": waiting for a phone" : PLATFORM_WORDS[state](L)) + (state === "missing" && !checked ? " · nobody has checked since it was taken" : "");
     platforms[pl] = { state, words, url, at, bot, checked, ...(row.due?.[pl] ? { dueAt:row.due[pl] } : {}), ...(manual ? { manual: true } : {}) };
   }
   const held = postState === "taken" || postState === "confirming";

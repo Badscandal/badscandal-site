@@ -224,17 +224,17 @@ test("the Library card ticks accounts: one per app, TikTok first; a second TikTo
   assert.deepEqual([...H.tickedFor(it, list)], ["tiktok:made_up_second", "instagram:made_up_fans"]);
   const two = H.postActs(it);
   assert.match(two, /data-label="Schedule to 2 accounts">Schedule to 2 accounts</);
-  assert.doesNotMatch(two, /Check the YouTube connection|The Mac posts it on YouTube|Laura posts it on YouTube/, "the TikTok ticked has no YouTube beside it");
+  assert.doesNotMatch(two, /isn&#39;t on a phone yet|Check the YouTube connection|The Mac posts it on YouTube|Laura posts it on YouTube/, "the TikTok ticked has no YouTube beside it");
   st.tick = { "edit-a": ["tiktok:made_up_edits"] };
-  assert.match(H.postActs(it), /Check the YouTube connection for @made_up_shorts in Accounts\./);
+  assert.match(H.postActs(it), /YouTube \(@made_up_shorts\) isn&#39;t on a phone yet: its Short waits until you add the channel to a phone in Accounts\./);
   st.tick = { "edit-a": [] };
   assert.match(H.postActs(it), /data-label="Tick an account" disabled>Tick an account</);
-  assert.doesNotMatch(H.postActs(it), /Check the YouTube connection|The Mac posts it on YouTube|Laura posts it on YouTube/);
+  assert.doesNotMatch(H.postActs(it), /isn&#39;t on a phone yet|Check the YouTube connection|The Mac posts it on YouTube|Laura posts it on YouTube/);
+  /* 26 Dec 2026: an old Mac flag on the page changes nothing: no Mac, no "Select TikTok" */
   st.posts.pages[0].macShorts="public";
   st.tick={"edit-a":["instagram:made_up_fans"]};
-  assert.match(H.postActs(it),/Select TikTok to include the Short for @made_up_shorts\./);
-  st.tick={"edit-a":["tiktok:made_up_edits"]};
-  assert.match(H.postActs(it),/The Mac posts it on YouTube .*after TikTok/);
+  assert.doesNotMatch(H.postActs(it),/Select TikTok|The Mac posts it/);
+  assert.match(H.postActs(it),/isn&#39;t on a phone yet/);
   delete st.posts.pages[0].macShorts;
   /* from an account's Post button: its accounts are the ones ticked */
   st.tick = {}; st.postFor = "pgmadeup0001";

@@ -16,7 +16,7 @@ async function prepare(overrides={}){
 test('profile confirmation keeps the booking time and does not request another YouTube release',async()=>{
     const s=await prepare();
     const res=await sync(s,{posts:[first]},now);
-    assert.equal(res.youtubePing,true);
+    assert.equal(res.youtubePing,undefined); // 26 Dec 2026: no Desk push for YouTube any more
     const update=await sync(s,{posts:[proof]},now+3600000);
     assert.equal(update.youtubePing,undefined);
     assert.equal((await get(s)).postedAt,now);
@@ -66,7 +66,7 @@ test("a contradictory or missing positive receipt cannot mark a scheduled post o
 test("a valid paired receipt promotes the correct item once, including on a replay or invalid late snapshot",async()=>{
     const s=await prepare();
     const update=await sync(s,{schedule:[report("posted")],posts:[first]},now);
-    assert.equal(update.youtubePing,true);
+    assert.equal(update.youtubePing,undefined);assert.equal((await get(s)).status,"posted");
     const before=await get(s);
     for(const delta of [{postedAt:now-6000},{account:"tiktok:another"},{edit:"unrelated"}]){
         const bad=await sync(s,{schedule:[report()],posts:[{...proof,...delta}]},now+900000);
@@ -99,7 +99,7 @@ test("a concurrent writer accepting the same receipt cancels the superseded rele
 test("two simultaneous phone receipts only confirm one first delivery and a late failure cannot undo it",async()=>{
     const s=await prepare();
     const results=await Promise.all([0,1].map(()=>sync(s,{schedule:[report("posted")],posts:[first]},now)));
-    assert.equal(results.filter(r=>r.youtubePing===true).length,1);
+    assert.equal(results.filter(r=>r.youtubePing!==undefined).length,0);
     const before=await get(s);
     for(const state of ["failed","cancelled","skipped","in_progress","scheduled"]){
         const r=await sync(s,{schedule:[report(state)]},now+1200000);
@@ -114,7 +114,7 @@ test("a contradictory profile observation only holds its own receipt",async()=>{
       schedule:[report(),report("posted",{id:other.id,account:other.account})],
       posts:[{...proof,account:other.account},{...first,item:other.id,account:other.account,edit:other.edit}]
     },now);
-    assert.equal(result.youtubePing,true);
+    assert.equal(result.youtubePing,undefined);
     const [a,b]=(await s.get(POSTS,{type:"json"})).items;
     assert.deepEqual(a,booking);
     assert.equal(b.status,"posted");

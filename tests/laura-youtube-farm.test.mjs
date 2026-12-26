@@ -3,7 +3,10 @@
    Instagram post, the same day, after them; no "Videos a day" any more; Laura checks HQ 12 times a day; never more than
    3 posts a day on any account; her light, her health checks, her activity, the YouTube rows on the schedule, her notes
    for the day and a notification for each upload and each completed edit. One test (or more) per numbered item of the
-   brief. Every page, handle and edit here is made up. */
+   brief. Every page, handle and edit here is made up.
+   26 Dec 2026 (Luke: "remove all links to youtube API's"): every channel posts
+   from an iPhone's YouTube app. Laura uploads nothing; a channel not on a phone holds its Shorts. What is left here pins
+   that, plus her health checks, notes, activity history and notifications, which still work. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -52,47 +55,19 @@ async function farmNiche(n, status = "posted", o = {}) {
   return s;
 }
 const queue = (s, now = NOW) => U.uploadQueue(s, now, { bot: "Laura", secret: SECRET, titles: { touchme: "Touch Me" } });
-/* 10 Dec 2026 (Luke approved: HQ pushes Laura): an edit is in her list only once HQ's release time for it has passed.
-   HQ's job ran at 09:00 Irish time: the ready edits were released at 09:00, 09:10 and 09:20 (10 minutes apart). */
-const release = (s, at = NOW - 3 * H) => U.releaseTick(s, memoryDesk(), at, { rand: () => 0.5 });
 
 /* ---------- 1. YouTube follows the farm; at most 3 a day on every account ---------- */
-test("1. YouTube follows the farm: Laura's list is the edits the niche's TikTok and Instagram posted, each 'now' once both are up, never by a count from the bank", async () => {
-  const s = await farmNiche(2, (i, pl) => (i === 2 && pl === "instagram" ? "scheduled" : "posted"));
-  await s.setJSON("post/touchme__movie-dialogue__bank1.json", rec("touchme__movie-dialogue__bank1", "ready"));
-  /* 10 Dec 2026: before HQ releases it, nothing shows; the edit Instagram doesn't have up yet is never released
-     (it was listed as "wait"; now it is counted in coming_up and pushed when its turn comes) */
-  assert.deepEqual((await queue(s, NOW - 3 * H)).groups[0].waiting_for_you, []);
-  await release(s);
-  const q = await queue(s);
-  const g = q.groups.find((x) => x.page === NICHE.id);
-  assert.equal(g.follows, "@made_up_tt (TikTok) and @made_up_ig (Instagram)");
-  assert.deepEqual(g.waiting_for_you.map((w) => [w.edit, w.upload]), [[ed(1), "now"]]);
-  assert.match(g.waiting_for_you[0].youtube_after, /TikTok and Instagram are up: upload it now/);
-  assert.equal(g.waiting_for_you[0].released, "09:00");
-  assert.match(g.coming_up, /^1 more for this channel: HQ pushes you each one when it is due/);
-  assert.ok(!g.waiting_for_you.some((w) => /bank1/.test(w.edit)), "nothing is picked from the bank");
-  for (const k of ["posts_a_day", "open_slots", "approved_in_bank", "next_in_bank", "slots_ireland"]) assert.equal(g[k], undefined, k);
-  assert.equal(q.not_enough, undefined);
-});
-
-test("1. never more than 3 a day on YouTube: the fourth ready edit says tomorrow; the server refuses a fourth upload the same day", async () => {
+test("1. YouTube follows the farm on the phones: Laura's queue lists nothing to upload; the niche's Shorts wait for a phone; still 3 a day", async () => {
   const s = await farmNiche(4);
-  /* 10 Dec 2026: HQ releases at most 3 a day per channel: the fourth is planned for tomorrow morning, so it isn't in
-     her list today (it used to show as "tomorrow"); coming_up says when it comes */
-  await release(s);
   const q = await queue(s);
-  assert.deepEqual(q.groups[0].waiting_for_you.map((w) => w.upload), ["now", "now", "now"]);
-  assert.match(q.groups[0].coming_up, /^1 more for this channel: .*\(the next at 08:\d\d on .+ Irish time\)/);
+  assert.deepEqual([q.groups, q.needs_channel], [[], []]);
+  assert.equal(q.note, U.YOUTUBE_PHONES);
+  assert.deepEqual(q.going_out.map((x) => x.edit).sort(), [1, 2, 3, 4].map(ed).sort(), "she still closes them with post_complete");
+  for (const x of q.going_out) assert.match(x.lights.youtube, /Waiting for a phone/);
+  /* an upload she still reports is still capped at 3 a day */
   for (const i of [1, 2, 3]) await U.uploadDone(s, NOW + i * MIN, { bot: "Laura", edit: ed(i), url: "https://www.youtube.com/shorts/madeUp0000" + i });
   await assert.rejects(U.uploadDone(s, NOW + 5 * MIN, { bot: "Laura", edit: ed(4), url: "https://www.youtube.com/shorts/madeUp00004" }), (e) => e.code === "day_full");
-  const g = (await queue(s, NOW + 6 * MIN)).groups[0];
-  assert.deepEqual(g.today, { uploaded: 3, of: g.today.of, max: 3, left: 0 });
-  assert.deepEqual(g.waiting_for_you.map((w) => w.upload), []);
-  assert.match(g.coming_up, /^1 more/);
-  /* followOrder still says tomorrow when a channel's 3 are up (an edit released late in the day) */
-  assert.deepEqual(U.followOrder([{ rec: { name: "x", taken: { at: 1 } }, turn: { ready: true } }], 3).map((w) => w.upload), ["tomorrow"]);
-  assert.ok(U.followOrder([], 0).length === 0 && U.DAY_MAX === 3);
+  assert.ok(U.DAY_MAX === 3);
 });
 
 test("1. the farm never posts more than 3 a day on TikTok or Instagram either: the settings cap at 3 and the page offers 0 to 3", () => {
@@ -170,19 +145,17 @@ test("4. youtube_health: Laura records what Studio shows; a warning or problem n
 });
 
 /* ---------- 5. her activity ---------- */
-test("5. activity: 'Picked up' once per edit, 'Uploaded to YouTube' with the link, 'Completed: all three posted', issues; all in youtube.activity", async () => {
+test("5. activity: no 'Picked up' any more, 'Uploaded to YouTube' with the link, 'Completed: all three posted', issues; all in youtube.activity", async () => {
   const s = await farmNiche(1);
-  await release(s); /* 10 Dec 2026: released first (HQ pushes her) */
   await queue(s); await queue(s, NOW + 20 * MIN);
   const up = await U.uploadDone(s, NOW + 30 * MIN, { bot: "Laura", edit: ed(1), url: "https://www.youtube.com/shorts/madeUp00001" });
   const done = await U.postComplete(s, NOW + 40 * MIN, { bot: "Laura", edit: ed(1), titles: { touchme: "Touch Me" } });
   await U.reportIssue(s, NOW + 50 * MIN, { bot: "Laura", page: NICHE.id, type: "rate_limited", note: "too many uploads for a moment" });
   const v = await U.youtubeView(s, NOW + H);
   const kinds = v.activity.map((x) => x.kind);
-  assert.equal(kinds.filter((k) => k === "yt_pickup").length, 1, "picked up once, not on every check");
+  assert.equal(kinds.filter((k) => k === "yt_pickup").length, 0, "26 Dec 2026: HQ hands her nothing to pick up");
   const upRow = v.activity.find((x) => x.kind === "yt_upload");
   assert.equal(upRow.url, "https://www.youtube.com/shorts/madeUp00001"); assert.equal(upRow.account, "youtube:made-up-yt");
-  assert.match(v.activity.find((x) => x.kind === "yt_pickup").text, /^Picked up .+ from HQ$/);
   assert.match(v.activity.find((x) => x.kind === "yt_complete").text, /^Completed: all three posted/);
   assert.ok(kinds.includes("yt_issue"));
   assert.match(up.notify.text, /^YouTube: .+ uploaded on @made-up-yt$/);
@@ -190,21 +163,20 @@ test("5. activity: 'Picked up' once per edit, 'Uploaded to YouTube' with the lin
 });
 
 /* ---------- 6. the schedule and schedule_note ---------- */
-test("6. the schedule: YouTube on the same day as the farm's posts, after them; 'Uploaded HH:MM by Laura' with the link; over 3 a day goes to the next day", async () => {
+test("6. the schedule: YouTube on the same day as the farm's posts, after them; an upload already reported stays posted; the rest wait for a phone, never 'the next day'", async () => {
   const s = await farmNiche(4, (i, pl) => (i === 4 ? "scheduled" : "posted"));
   await U.uploadDone(s, NOW + MIN, { bot: "Laura", edit: ed(1), url: "https://www.youtube.com/shorts/madeUp00001" });
   const v = await U.youtubeView(s, NOW + 2 * MIN);
   const row = (n) => v.rows.find((r) => r.edit === ed(n));
   assert.equal(row(1).status, "posted"); assert.equal(row(1).yt.text, "Uploaded 12:01 by Laura"); assert.equal(row(1).yt.url, "https://www.youtube.com/shorts/madeUp00001");
-  assert.equal(row(3).status, "scheduled"); assert.equal(row(3).yt.text, "YouTube: Laura posts it after TikTok and Instagram");
+  assert.deepEqual([row(3).status, row(3).yt.hold, row(3).yt.text], ["scheduled", "phone", U.NEEDS_PHONE]);
   assert.equal(row(3).day, "2026-12-08", "the same day as the farm posted it");
   assert.ok(row(3).at >= Math.max(...row(3).after.map((a) => a.at)), "after TikTok and Instagram");
   assert.deepEqual(row(3).after.map((a) => a.platform), ["tiktok", "instagram"]);
-  assert.ok(row(2).yt.over, "the latest of the day is the fourth: the uploaded one counts first");
   assert.equal(row(1).kind, "youtube"); assert.equal(row(1).account, "youtube:made-up-yt");
-  /* 4 on one day: the fourth says it goes the next day */
   assert.equal(v.rows.filter((r) => r.day === "2026-12-08").length, 4);
-  assert.ok(v.rows.some((r) => r.yt.over && /YouTube takes 3 a day: Laura posts it the next day/.test(r.yt.text)));
+  assert.ok(!v.rows.some((r) => r.yt.over), "a held Short is never pushed to the next day");
+  assert.doesNotMatch(JSON.stringify(v.rows), /Laura posts it/);
 });
 
 test("6. schedule_note: Laura writes what she did on a day; refused without a note, out of range or with a secret; shown in youtube.notes", async () => {
@@ -226,23 +198,24 @@ test("6. schedule_note: Laura writes what she did on a day; refused without a no
 
 /* ---------- 7. notifications ---------- */
 test("7. an upload and a completed edit each become one notification (Needs you, information only) and one push, once per key", async () => {
-  const s = await farmNiche(1);
+  const s = await farmNiche(1, "posted", { page: { ...NICHE, youtubePhone: { handle: "made-up-yt", phone: "made-up-phone", since: 1 } } }); /* on a phone: no light item beside them */
   const desk = memoryDesk();
   const ctx = { store: desk, now: NOW, role: "bot", hq: async () => null, edits: () => s, linkSecret: SECRET };
   await callTool(TOOLS.find((t) => t.name === "upload_done"), { bot: "Laura", edit: ed(1), url: "https://www.youtube.com/shorts/madeUp00001" }, ctx);
   await callTool(TOOLS.find((t) => t.name === "post_complete"), { bot: "Laura", edit: ed(1) }, { ...ctx, now: NOW + MIN });
   const d = await S.loadDesk(desk, NOW + 2 * MIN);
-  const w = S.waitingOnLuke(d, S.spDay(NOW), NOW + 2 * MIN).filter((x) => x.kind === "laura");
+  /* (the yl: item is the channel's light: it isn't on a phone, laura-lights.test.mjs) */
+  const w = S.waitingOnLuke(d, S.spDay(NOW), NOW + 2 * MIN).filter((x) => x.kind === "laura" && !/^yl:/.test(x.key));
   assert.equal(w.length, 2);
   assert.match(w[0].text, /^YouTube: .+ uploaded on @made-up-yt$/); assert.match(w[1].text, /^All three posted: /);
   assert.equal(w[0].key, "ly:up:" + ed(1) + ":" + NICHE.id);
   assert.ok(w.every((x) => S.needGroup(x) === "note"), "never a question");
-  const cards = needsCount(d, S.spDay(NOW), NOW + 2 * MIN).items.filter((x) => x.kind === "laura");
+  const cards = needsCount(d, S.spDay(NOW), NOW + 2 * MIN).items.filter((x) => x.kind === "laura" && !/^yl:/.test(x.key || ""));
   assert.ok(cards.every((c) => c.type === "note" && !c.yes && !c.reply));
   /* the same again is not a second notification */
   assert.equal(await LA.addNews(desk, NOW + 3 * MIN, { key: "up:" + ed(1) + ":" + NICHE.id, text: "again" }), false);
   /* gone after 48 hours */
-  assert.equal(S.waitingOnLuke(d, S.spDay(NOW), NOW + 49 * H).filter((x) => x.kind === "laura").length, 0);
+  assert.equal(S.waitingOnLuke(d, S.spDay(NOW), NOW + 49 * H).filter((x) => x.kind === "laura" && !/^yl:/.test(x.key)).length, 0);
   /* the push sweep: each key once */
   const tok = "cd".repeat(32), sent = [];
   await desk.setJSON("push/key.json", { keyB64: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"), keyId: "ABCDE12345", teamId: "TEAM123456" });
@@ -256,14 +229,16 @@ test("7. an upload and a completed edit each become one notification (Needs you,
 });
 
 /* ---------- 8. what the bots read ---------- */
-test("8. Laura's lines and upload_queue's how: 12 checks, follow the farm, max 3 a day, youtube_health, schedule_note after each upload, post_complete when all green", async () => {
+test("8. Laura's lines and upload_queue's how (26 Dec 2026: no uploads): 12 checks, follow the farm, max 3 a day, youtube_health, schedule_note after each upload, post_complete when all green", async () => {
   const laura = instructionsFor("Laura", DEFAULT_ROSTER);
   /* 10 Dec 2026: "HQ pushes you" replaced "12 times a day" */
   for (const re of [/HQ pushes you/, /YouTube follows the farm/, /never more than 3/i, /youtube_health/, /schedule_note/, /post_complete only when every light is green/, /Irish time/]) assert.match(laura, re);
   assert.match(laura, /upload_take is gone/);
+  /* 26 Dec 2026: her newest line replaces the upload ones; the queue's how says only not to upload and to close Going out */
+  assert.match(laura, /this replaces every older line about uploading Shorts[\s\S]*Stop uploading Shorts in YouTube Studio/);
   const s = await farmNiche(1);
   const q = await queue(s);
-  for (const re of [/HQ pushes you/, /YouTube follows the farm/, /Never more than 3 uploads a day/, /youtube_health/, /schedule_note for today/, /post_complete/, /no_channel/]) assert.match(q.how, re);
+  for (const re of [/Do not upload or retry any videos/, /post_complete/]) assert.match(q.how, re);
   assert.match(TOOLS.find((t) => t.name === "upload_done").description, /schedule_note/);
   assert.ok(!TOOLS.some((t) => t.name === "upload_take"));
   assert.equal(TOOLS.length, 55); /* 9 Dec 2026: + log_youtube_stats */
@@ -291,17 +266,15 @@ function samplePage() {
   return { E, st, now };
 }
 
-test("3. Historic rows cannot confirm a channel pairing. Keep health, lost access and the no-manual-post controls.", () => {
+test("3. Historic rows cannot confirm a channel. Keep health and the no-manual-post controls; every channel not on a phone says to add it", () => {
   const { E, st } = samplePage();
   const rows = E.accountRows(st.setup.pages, st.farm, null, []);
   const yt = (h) => rows.find((r) => r.id === "youtube:" + h);
-  assert.deepEqual([yt("example_page").tone, yt("example_page").pill], ["warn", "Check channel"]);
-  assert.deepEqual([yt("example_page_three").tone,yt("example_page_three").pill], ["warn","Check channel"]);
-  assert.deepEqual([yt("example_page_four").tone,yt("example_page_four").pill], ["bad","Check access"]);
+  for (const h of ["example_page", "example_page_three", "example_page_four"]) assert.deepEqual([yt(h).tone, yt(h).pill], ["warn", "Add to a phone"], h);
   st.facc = "youtube:example_page"; st.acTab = "overview";
   const html = E.accountPageHtml(null);
-  assert.match(html, /<h2 class="t-lbl">YouTube<\/h2><p>Pair the channel to enable public Shorts after TikTok/);
-  assert.doesNotMatch(html, /Laura|pushes her|API connected|Verified working/);
+  assert.match(html, /<h2 class="t-lbl">YouTube<\/h2><p>Add this channel to a phone\. Its Shorts wait until then; TikTok and Instagram post as usual\./);
+  assert.doesNotMatch(html, /Laura|pushes her|API|Verified working|Pair the channel|Connect YouTube/);
   assert.match(html, /Channel health[\s\S]*Healthy[\s\S]*1\.2K subscribers · 5\.3K views in 48 h/);
   assert.doesNotMatch(html, /run by|id="acRec"|data-achealth|data-acrecpost|Recorded by hand/);
   assert.doesNotMatch(html, /data-studioroute="return"|data-ytpost/);
@@ -331,8 +304,8 @@ test("6. the Schedule: YouTube rows on the farm's days with no buttons; the Day 
   const { E, st, now } = samplePage();
   st.sub = "sched"; st.fsView = "list"; st.fsTab = "scheduled";
   const list = E.farmBodyHtml();
-  assert.match(list, /<li class="fmsrow fmyt s-scheduled[^"]*"><div class="fmsrh"><time>\d\d:\d\d<\/time> <b>YouTube<\/b> · @example_page \(YouTube\) <span class="fmpill ">After TikTok and Instagram<\/span>/);
-  assert.match(list, /Awaiting YouTube confirmation/);
+  assert.match(list, /<li class="fmsrow fmyt s-scheduled[^"]*"><div class="fmsrh"><time>\d\d:\d\d<\/time> <b>YouTube<\/b> · @example_page_three \(YouTube\) <span class="fmpill ">Needs a phone<\/span>/);
+  assert.match(list, /Waiting for a phone: add this channel to a phone in Accounts/);
   assert.doesNotMatch(list,/Laura|Grok/);
   const yRows = list.split('class="fmsrow fmyt').slice(1).map((x) => x.split("</li>")[0]);
   assert.ok(yRows.length && yRows.every((x) => !/<button/.test(x)), "YouTube rows have no buttons");
@@ -361,8 +334,9 @@ test("9. ?sample=1: farm/overview carries Laura's side (green, amber and red cha
   assert.equal(res.status, 200);
   const j = await res.json();
   const y = j.youtube;
-  assert.equal(y.sample, true); assert.equal(y.checksADay, undefined); assert.equal(y.pushWindow, "08:00 to 23:30"); assert.equal(y.pushGapMinutes, 10); /* 11 Dec 2026: 10 minutes (was 30) */ assert.equal(y.max, 3); /* 10 Dec 2026: was checksADay 12 */
-  assert.deepEqual(y.channels.map((c) => c.light.tone), ["ok", "warn", "bad"]);
+  assert.equal(y.sample, true); assert.equal(y.checksADay, undefined); assert.equal(y.pushWindow, undefined, "26 Dec 2026: no pushes"); assert.equal(y.max, 3);
+  assert.deepEqual(y.channels.map((c) => [c.light.tone, !!c.phone]), [["ok", true], ["bad", false], ["bad", false]]);
+  assert.ok(y.channels.every((c) => c.api === undefined && c.studio === undefined));
   assert.ok(y.channels.some((c) => c.health && c.health.state === "warning"));
   assert.ok(y.rows.some((r) => r.status === "posted" && r.yt.url) && y.rows.some((r) => r.status === "scheduled"));
   assert.ok(y.notes.length >= 1);
@@ -384,29 +358,20 @@ test("YouTube's day count follows the farm: the niche's edits on TikTok and Inst
   assert.equal(U.farmToday(posts, page, "2026-12-09"), 2, "a and b; never the cancelled one, another niche's or tomorrow's");
   assert.equal(U.farmToday([], page, "2026-12-09"), 0);
   const js = (await import("node:fs")).readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /esc\(c\.today \|\| 0\) \+ ' uploaded today'/);
   assert.doesNotMatch(js, /esc\(c\.expected\)/, "never present a predicted count as public evidence");
   assert.doesNotMatch(js, /" of " \+ esc\(c\.max \|\| 3\)/);
 });
 
-test("the Studio account row, overview and lights agree on confirmed publication and on failure",()=>{
+test("an old Studio or API channel row changes nothing: the account says to add it to a phone", ()=>{
  const { E, st, now }=samplePage();
- const c=st.farm.youtube.channels.find(c=>c.id==="youtube:example_page");
+ const c=st.farm.youtube.channels.find(c=>c.id==="youtube:example_page_three");
  c.studio={paused:false}; c.api="ready";
  c.light={tone:"ok",state:"verified",text:"Verified working",reason:"Public Short confirmed",videoId:"abcdefghijk",verifiedAt:now,checkedAt:now};
  const row=()=>E.accountRows(st.setup.pages,st.farm,null,[]).find(r=>r.id===c.id);
- assert.deepEqual([row().runner,row().pill,row().tone],["Mac mini · YouTube API","Verified working","ok"]);
+ assert.deepEqual([row().runner,row().pill,row().tone],["YouTube","Add to a phone","warn"]);
  st.facc=c.id; st.acTab="overview";
  const html=E.accountPageHtml(null);
- assert.match(html,/Verified working/);
- assert.match(html,/youtube.com\/shorts\/abcdefghijk/);
- assert.doesNotMatch(html,/Laura is on it|remain with Laura/);
- c.api="check"; assert.equal(row().pill,"Check API access");assert.equal(row().tone,"warn");
- c.api="ready";
- c.light={tone:"warn",state:"late",text:"Upload overdue",reason:"Check Studio"};
- assert.deepEqual([row().tone,row().pill],["warn","Upload overdue"]);
- c.light={tone:"bad",state:"access",text:"Check access",reason:"Confirm the account"};
- assert.equal(row().tone,"bad");
+ assert.doesNotMatch(html,/Verified working|Mac mini|YouTube API|Check API access|Upload overdue/);
 });
 
 test("the YouTube calendar exposes only recorded public evidence, including stale scheduled and unavailable links", () => {

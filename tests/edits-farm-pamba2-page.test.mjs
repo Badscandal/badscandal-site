@@ -273,7 +273,7 @@ test("A busy day leads with publications, flags failed phone tasks and can focus
   assert.deepEqual(f.phones[0].accounts,["tiktok:a"]);
 });
 
-test("Linked destinations use the exact edit key across days and explain the Mac handoff",()=>{
+test("Linked destinations use the exact edit key across days and say YouTube follows both posts",()=>{
   const H=edits(),st=H.state();
   const day=st.fsDay="2026-12-13", at=Date.parse(day+"T08:15:00Z");
   const accounts=["tiktok:a","instagram:a","tiktok:b"].map(id=>({id,label:id,handle:id.split(":")[1],status:"posting"}));
@@ -284,8 +284,8 @@ test("Linked destinations use the exact edit key across days and explain the Mac
   const page=H.schedHtml(f);
   assert.match(page,/Same edit across accounts/);
   assert.match(page,/Mon 14 Dec/);
-  assert.match(page,/After TikTok/);
-  assert.doesNotMatch(page,/Tue 15 Dec/);
+  assert.match(page,/After both posts/);
+  assert.doesNotMatch(page,/Tue 15 Dec|Mac/);
   assert.equal((page.match(/data-csevent=/g)||[]).length,1);
 });
 
@@ -392,12 +392,12 @@ test("Card reasons stay visible when collapsed. Unknown results and YouTube hold
     phone("uncertain", "failed", { verified: "unknown" }), phone("miss", "not_visible"),
     phone("warm", "failed", { kind: "warm", note: "A privacy choice is needed." }));
   f.youtube.rows.push(video("hold", "scheduled", { by: "Mac Mini", review: true, text: "Review required · Channel mismatch" }),
-    video("wait", "scheduled", { by: "Mac Mini" }, { after: [{ platform: "tiktok", status: "failed" }] }));
+    video("wait", "scheduled", { text: "Waiting for a phone: add this channel to a phone in Accounts", hold: "phone" }, { after: [{ platform: "tiktok", status: "failed" }] }));
   const html = page();
   assert.match(summary("fail"), />Failed<\/strong><span class="cs-why">The phone did not return the Photos count/);
   assert.equal(html.split("Photos count").length, 2, "reason appears once in the entire card");
   assert.match(summary("hold"), /Needs check.*cs-why">Channel mismatch/);
-  assert.match(summary("wait"), /Waiting for TikTok.*linked TikTok post failed/);
+  assert.match(summary("wait"), /Needs a phone/, "26 Dec 2026: its channel isn't on a phone yet");
   assert.match(summary("uncertain"), /Needs check.*profile check/);
   assert.match(summary("miss"), /Needs check/);
   assert.match(html, /1 failed post · 1 failed warm-up · 3 posts to verify/);

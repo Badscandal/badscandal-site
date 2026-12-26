@@ -339,53 +339,20 @@ test("once a week: the next edit goes at least 7 days after the last post; every
   assert.ok(F.daysBetween(r1.items[0].day, tt3.day) < 7, "daily pace again: " + tt3.day);
 });
 
-/* 8 Dec 2026 (Luke): "Laura posts the same videos to YouTube": an edit autoposted for the phones waits in Laura's
-   upload_queue for the group's YouTube channel, and stays held until YouTube has it too */
-test("Laura: an autoposted edit is in her YouTube queue for the same group", async () => {
+/* 26 Dec 2026 (no YouTube API, no browser uploads): an edit autoposted for the phones keeps its YouTube Short owed while
+   the group's channel isn't on a phone; Laura is handed nothing to upload; the farm posts TikTok and Instagram as usual */
+test("a channel not on a phone: the autoposted edit holds its Short, Laura gets nothing to upload, TikTok and Instagram go out", async () => {
   const page = { ...PAGE, youtube: "example-yt", freq: { youtube: 1 }, warming: [], access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "example-yt" } } };
   const store = await farmStore({ pages: [page] });
   await onPhone(store);
   await F.sync(store, posting(), NOW);
-  await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  const r = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  assert.deepEqual(r.items.map((i) => i.platform).sort(), ["instagram", "tiktok"]);
+  assert.ok((await store.get("post/edit-a.json", { type: "json" })).taken.platforms.includes("youtube"), "its Short is owed");
   const q = await U.uploadQueue(store, NOW, { bot: "Laura", secret: "made-up-admin-key-for-tests" });
-  const g = q.groups.find((x) => x.page === PAGE.id);
-  assert.ok(g, "the group is in Laura's queue");
-  /* 10 Dec 2026 (HQ pushes Laura): only scheduled on the phones, so not released to her yet: it waits in coming_up
-     (it used to be listed straight away) */
-  assert.deepEqual(g.waiting_for_you, []);
-  assert.match(g.coming_up, /^1 more for this channel: HQ pushes you each one when it is due/);
-});
-
-/* 8 Dec 2026 (Luke: "she sees what was uploaded ... the way the tiktok and instagram did it, her job is youtube"):
-   Laura's item shows what the farm did per app (state, time, caption, link); YouTube waits until both are up */
-test("Laura: a farm-posted edit carries the farm's caption and links, and YouTube waits for TikTok and Instagram", async () => {
-  const page = { ...PAGE, youtube: "example-yt", freq: { youtube: 1 }, warming: [], access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "example-yt" } } };
-  const store = await farmStore({ pages: [page] });
-  await onPhone(store);
-  await F.sync(store, posting(), NOW);
-  await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
-  const doc = await store.get(F.POSTS, { type: "json" });
-  for (const it of doc.items) {
-    it.caption = "Some goodbyes end you. #movieedits #badscandal";
-    if (it.platform === "tiktok") Object.assign(it, { status: "posted", ranAt: NOW + 5 * MIN, postUrl: "https://www.tiktok.com/@example/video/1" });
-  }
-  await store.setJSON(F.POSTS, doc);
-  /* 11 Dec 2026: while Instagram doesn't have it up, HQ doesn't release it; once both are up the same run releases it */
-  const group = async (at) => (await U.uploadQueue(store, at, { bot: "Laura", secret: "made-up-admin-key-for-tests" })).groups.find((x) => x.page === PAGE.id);
-  const tick = (at) => U.releaseTick(store, memoryDesk(), at, { rand: () => 0.5 });
-  assert.equal((await tick(NOW + H)).planned, 0, "Instagram isn't up: nothing planned");
-  assert.deepEqual((await group(NOW + H)).waiting_for_you, []);
-  for (const it of doc.items) if (it.platform === "instagram") Object.assign(it, { status: "posted", ranAt: NOW + 15 * MIN });
-  await store.setJSON(F.POSTS, doc);
-  assert.equal((await tick(NOW + H)).planned, 1);
-  const w = (await group(NOW + H)).waiting_for_you[0];
-  assert.equal(w.farm.tiktok.state, "posted");
-  assert.equal(w.farm.tiktok.link, "https://www.tiktok.com/@example/video/1");
-  assert.equal(w.caption_used, "Some goodbyes end you. #movieedits #badscandal");
-  assert.equal(w.farm.instagram.state, "posted");
-  assert.match(w.youtube_after, /upload it now/);
-  assert.equal(w.upload, "now");
-  assert.match(w.download, /hq-get\.html#edit-a\./, "the video is still there for her");
+  assert.deepEqual(q.groups, []);
+  assert.equal(q.note, U.YOUTUBE_PHONES);
+  assert.match(q.going_out.find((x) => x.edit === "edit-a").lights.youtube, /Waiting for a phone/);
 });
 
 /* 8 Dec 2026 (Luke: "make it post now on Instagram and TikTok") */

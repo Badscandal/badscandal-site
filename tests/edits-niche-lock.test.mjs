@@ -140,13 +140,14 @@ test("Review's YouTube lock follows the niche lock: a locked type needs a confir
   assert.ok(!groupsMissing([{ ...POWER, locked: ["stock"] }, { ...journalYt, locked: ["stock"] }, MOVIES]).includes("stock"));
 });
 
-test("channel_access ok: edits taken for that niche in the last 7 days, still in HQ, now wait for its YouTube channel; Laura is given them there", async () => {
+test("channel_access ok: edits taken for that niche in the last 7 days, still in HQ, now wait for its YouTube channel; its Short is owed there", async () => {
   const store = await filled({ recs: [STOCK, STOCK2, MOVIE] });
   await take(store, STOCK.name, JOURNAL.id);                       /* no YouTube on HQ yet: TikTok and Instagram only */
   await store.setJSON("post/" + STOCK2.name + ".json", { ...STOCK2, state: "taken", taken: { page: JOURNAL.id, pageName: JOURNAL.name, family: "stock", by: "Luke", at: NOW - 9 * 86400000, platforms: ["tiktok", "instagram"] } });
   await take(store, MOVIE.name, MOVIES.id);
   assert.deepEqual((await store.get("post/" + STOCK.name + ".json", { type: "json" })).taken.platforms, ["tiktok", "instagram"]);
-  assert.equal((await U.youtubeWaiting(store, NOW)).list.length, 0, "nowhere to go yet");
+  const owes = async (name) => { const r = await store.get("post/" + name + ".json", { type: "json" }); return B.required(B.rowOfRecord(r), (await B.readPages(store)).find((p) => p.id === r.taken.page)).includes("youtube"); };
+  assert.equal(await owes(STOCK.name), false, "nowhere to go yet");
   const r = await U.setChannelAccess(store, NOW, { bot: "Laura", platform: "youtube", page: JOURNAL.name, channel: "@made-up-journal", access: "ok" });
   assert.equal(r.channel, "@made-up-journal");
   assert.match(r.now_waiting_for_this_channel, /^1 edit already taken for Made-up made_up_journal \(TikTok\/Instagram\) now go to @made-up-journal too/);
@@ -156,22 +157,19 @@ test("channel_access ok: edits taken for that niche in the last 7 days, still in
   assert.deepEqual(rows.find((x) => x.edit === STOCK.name).platforms, ["tiktok", "instagram", "youtube"], "the take row too");
   assert.deepEqual((await store.get("post/" + STOCK2.name + ".json", { type: "json" })).taken.platforms, ["tiktok", "instagram"], "older than 7 days: left");
   assert.deepEqual((await store.get("post/" + MOVIE.name + ".json", { type: "json" })).taken.platforms, ["tiktok", "instagram"], "another niche: left");
-  const w = await U.youtubeWaiting(store, NOW);
-  assert.deepEqual(w.list.map((x) => [x.rec.name, x.page.id]), [[STOCK.name, JOURNAL.id]], "Laura's channel for it is the journal's");
+  assert.deepEqual([await owes(STOCK.name), await owes(MOVIE.name)], [true, false], "its Short is owed to the journal's channel");
   /* a second confirm changes nothing */
   const again = await U.setChannelAccess(store, NOW, { bot: "Laura", platform: "youtube", page: JOURNAL.id, access: "ok" });
   assert.equal(again.now_waiting_for_this_channel, undefined);
 });
 
-test("upload_queue: each channel lists the types its niche actually gets, and the ones locked to it", async () => {
-  const ok = { youtube: { state: "ok", by: "Laura", at: NOW, handle: "made-up-power" } };
-  const store = await filled({ pages: [{ ...POWER, youtube: "made-up-power", access: ok, locked: ["stock"] }, { ...JOURNAL, youtube: "made-up-journal", access: { youtube: { ...ok.youtube, handle: "made-up-journal" } } }], recs: [] });
-  const q = await U.uploadQueue(store, NOW, { bot: "Laura", platform: "youtube", secret: "made-up-secret" });
-  const by = Object.fromEntries(q.groups.map((g) => [g.page, g]));
-  assert.deepEqual(by[POWER.id].styles, ["Female power (English)"]);
-  assert.deepEqual(by[POWER.id].locked_to_this_channel, ["Female power (English)"]);
-  assert.deepEqual(by[JOURNAL.id].styles, [], "stock is locked elsewhere");
-  assert.equal(by[JOURNAL.id].locked_to_this_channel, undefined);
+test("each channel gets the types its niche actually gets, and the ones locked to it", async () => {
+  /* 26 Dec 2026: Laura's upload_queue lists no channels any more (phones post YouTube); the rule lives in banks */
+  const pages = [{ ...POWER, youtube: "made-up-power", locked: ["stock"] }, { ...JOURNAL, youtube: "made-up-journal" }];
+  assert.deepEqual(B.typesFor(pages[0], pages), ["stock"]);
+  assert.deepEqual(B.lockedTypes(pages[0]), ["stock"]);
+  assert.deepEqual(B.typesFor(pages[1], pages), [], "stock is locked elsewhere");
+  assert.deepEqual(B.lockedTypes(pages[1]), []);
 });
 
 /* ---------- the page ---------- */

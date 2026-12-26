@@ -102,7 +102,7 @@ test("Schedule refusals, each in plain words and with nothing made: two accounts
   const no = async (accounts, re, extra = {}) => { await assert.rejects(F.autopost(store, { name: "edit-a", accounts, ...extra }, NOW, {}, rand), re); };
   await no([TT, TT2], /Two TikTok accounts never post the same video: TikTok spots a repeat\. Tick one of @made_up_edits and @made_up_second\./);
   await no([], /Tick the accounts it goes to\./);
-  await no(["youtube:made_up_shorts"], /The iPhone farm never posts on YouTube: Laura posts it there\./);
+  await no(["youtube:made_up_shorts"], /isn't on a phone yet\. Add this channel to a phone \(Accounts\) first\./); /* 26 Dec 2026: phones post YouTube */
   await no(["tiktok:badscandal"], /@badscandal \(TikTok\) is never run by the farm\./);
   await no(["instagram:badscandalfanedits"], /never run by the farm/);
   await no(["tiktok:made_up_nobody"], /@made_up_nobody \(TikTok\) isn't on the iPhone farm\./);
@@ -235,7 +235,7 @@ test("Going out: three lights per video (posted, waiting, problem) and the issue
   const [tt, ig] = await goingOut(store);
   let l = await lightsOf(store, "edit-a");
   assert.deepEqual([l.tiktok, l.instagram, l.youtube, l.t.green, l.t.byHand], ["waiting", "waiting", "waiting", false, false]);
-  assert.deepEqual([l.t.lights[0].text, l.t.lights[0].ahead, l.t.lights[0].handle, l.t.lights[2].text], ["Scheduled", true, "made_up_edits", "Laura posts it after TikTok and Instagram"]); /* 8 Dec 2026: YouTube follows the farm */
+  assert.deepEqual([l.t.lights[0].text, l.t.lights[0].ahead, l.t.lights[0].handle, l.t.lights[2].text], ["Scheduled", true, "made_up_edits", U.NEEDS_PHONE]); /* 26 Dec 2026: its channel isn't on a phone yet */
   /* TikTok posted by the phone; Instagram failed */
   await farmPosted(store, tt, NOW + H, "https://www.tiktok.com/@made_up_edits/video/1");
   await F.sync(store, { schedule: [{ id: ig.id, account: IG, kind: "post", at: NOW + 2 * H, status: "failed", note: "A pop-up the phone couldn't close." }] }, NOW + 2 * H);

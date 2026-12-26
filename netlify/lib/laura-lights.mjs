@@ -33,8 +33,8 @@ export async function syncLauraLights(editsStore, staffStore, now, roster = S.DE
     fresh = []; cleared = []; closeMsgs = [];
     for (const r of bad) {
       const p = prev[r.id];
-      const same = p && p.light === r.light && !!p.studio===!!r.studio;
-      next[r.id] = { ...(r.studio ? {studio:true} : {}), light: r.light, why: r.why, reason: r.reason, handle: r.handle, niche: r.niche, since: same ? p.since : new Date(now).toISOString(), msg: same ? p.msg || "" : "" };
+      const same = p && p.light === r.light && !!p.studio===!!r.studio && !!p.owner===!!r.owner;
+      next[r.id] = { ...(r.studio ? {studio:true} : {}), ...(r.owner ? {owner:true} : {}), light: r.light, why: r.why, reason: r.reason, handle: r.handle, niche: r.niche, since: same ? p.since : new Date(now).toISOString(), msg: same ? p.msg || "" : "" };
       if (!same) { fresh.push(r); if (p && p.msg) closeMsgs.push(p.msg); } /* red -> orange: the new message replaces the old one */
     }
     for (const [id, p] of Object.entries(prev)) if (!next[id]) { cleared.push(id); if (p.msg) closeMsgs.push(p.msg); }
@@ -42,7 +42,8 @@ export async function syncLauraLights(editsStore, staffStore, now, roster = S.DE
     return { replace: { channels: next } };
   });
   let sent = "";
-  const assigned = fresh.filter(r=>!r.studio);
+  /* 26 Dec 2026: a channel waiting for a phone is the owner's (Accounts), never Laura's */
+  const assigned = fresh.filter(r=>!r.studio && !r.owner);
   if (assigned.length) {
     const sentOut = await S.sendMessage(staffStore, now, roster, { from: "HQ", to: "Laura", needs: "action", text: messageText(assigned) }).catch(() => null);
     const m = sentOut && sentOut.message;
@@ -64,7 +65,7 @@ export async function syncLauraLights(editsStore, staffStore, now, roster = S.DE
         for (const id of ids) if (c[id] && !c[id].msg) { delete c[id]; n++; }
         return n ? { replace: { channels: c } } : { skip: true };
       }).catch(() => {});
-      fresh = fresh.filter(r=>r.studio);
+      fresh = fresh.filter(r=>r.studio || r.owner);
     }
   }
   /* a message to Laura is closed once none of its channels is still red or orange */

@@ -107,7 +107,7 @@ test("2. + Add account asks for the niche's three handles; saved with one missin
   const form = H.addAccHtml();
   assert.deepEqual([...form.matchAll(/data-acaddh="([a-z]+)"/g)].map((x) => x[1]), ["tiktok", "instagram", "youtube"]);
   assert.match(form, /Add a niche<\/h2>/);
-  assert.match(form, /Paired Shorts use the YouTube API after TikTok is confirmed\. Connect the channel before scheduling\./);
+  assert.match(form, /Add the YouTube channel to a phone in Accounts: its Shorts wait until then, after TikTok\./); /* 26 Dec 2026: no YouTube API */
   assert.match(form, /data-acaddpost="movie"/);
   assert.match(form, /data-acaddone="1"/, "one account on its own (or numbers only) is still there");
   assert.doesNotMatch(text(form), /\bgroups?\b/i);
@@ -211,19 +211,17 @@ test("4. Laura oversees YouTube for every niche: she reports a niche with no cha
   assert.match(laura, /post_complete only when every light is green/);
   const rt = TOOLS.find((t) => t.name === "report_issue");
   assert.ok(rt.inputSchema.properties.type.enum.includes("no_channel"));
-  /* upload_queue: the how says it, and the niche without a channel carries missing_channel */
+  /* 26 Dec 2026: the phones post YouTube; her newest line says so, and a niche with no channel is still hers to report */
+  assert.match(laura, /26 Dec 2026 \(Luke\), this replaces every older line about uploading Shorts: every fan-page YouTube channel now posts from HQ's iPhone farm/);
   const s = memoryDesk();
   const YT = { id: "pgyt000001", family: "movie", styles: ["movie"], name: "Made Up Movie", tiktok: "made_up_a", instagram: "made_up_a", youtube: "made-up-a", warming: [], freq: { youtube: 2 }, retired: false, access: { youtube: { state: "ok", by: "Laura", at: 1, handle: "made-up-a" } } };
   const BARE = { id: "pgbare0001", family: "stock", styles: ["stock"], name: "Made Up Bare", tiktok: "made_up_b", instagram: "made_up_b", youtube: "", warming: [], freq: {}, retired: false };
   await s.setJSON(B.PAGES_KEY, [YT, BARE]);
   await s.setJSON(B.PRESETS_KEY, []);
   const q = await U.uploadQueue(s, NOW, { bot: "Laura", secret: "made-up-secret" });
-  assert.match(q.how, /^You oversee YouTube for every niche: a niche is three accounts, its TikTok and Instagram posted by the iPhone farm and its YouTube channel posted by you\./);
-  assert.match(q.how, /report it with report_issue \(type no_channel, that page, no edit\)[^.]*never skip it silently/);
-  assert.match(q.how, /Irish time/);
-  const need = q.needs_channel.find((n) => n.page === BARE.id);
-  assert.match(need.missing_channel, /report_issue with this page, type no_channel/);
-  assert.equal(q.needs_channel.find((n) => n.page === YT.id), undefined);
+  assert.match(q.how, /Do not upload or retry any videos/);
+  const fix = U.channelsToFix(U.lauraChannels({ pages: [YT, BARE] }));
+  assert.deepEqual(fix.map((x) => x.niche), [BARE.name], "the niche with no channel, never the one waiting for a phone");
   /* the report: amber, on Luke's list; channel_access ok with the new channel clears it */
   const r = await U.reportIssue(s, NOW, { bot: "Laura", page: BARE.id, type: "no_channel", note: "This niche has no YouTube channel yet" });
   assert.equal(r.saved, true); assert.equal(r.luke, true);

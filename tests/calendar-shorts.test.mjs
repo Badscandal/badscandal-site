@@ -5,11 +5,10 @@ import {memoryDesk} from "../netlify/lib/staff-sample.mjs";
 import * as C from "../netlify/lib/library-captions.mjs";
 import * as F from "../netlify/lib/farm.mjs";
 import * as U from "../netlify/lib/uploads.mjs";
-import * as R from "../netlify/lib/yt-release.mjs";
+import * as B from "../netlify/lib/banks.mjs";
 
 import {movie} from "./clip-fixture.mjs";
 import * as P from "../netlify/lib/posts.mjs";
-import * as Mac from "../netlify/lib/mac-shorts.mjs";
 const wide=movie(1920,1080), portrait=movie(1080,1920);
 async function ok(p){
   const r=await p,d=await r.json();assert.equal(r.status,200,JSON.stringify(d));return d;
@@ -17,11 +16,10 @@ async function ok(p){
 async function fixture(bytes=wide,claude=true){
   const {s,send}=await room();
   const [pg]=await s.get("banks/pages.json",{type:"json"});
-  const pair={page:pg.id,handle:"example_shorts",channelId:"UC"+"q".repeat(22),source:accounts[0]};
-  Object.assign(pg,{youtube:pair.handle,access:{youtube:{state:"ok",handle:pair.handle,channelId:pair.channelId}},
-    studioRoute:{handle:pair.handle,channelId:pair.channelId,privacy:"public",account:pair.source,since:new Date(now-60000).toISOString(),bookings:{}}});
+  /* 26 Dec 2026: no YouTube API. The page's channel isn't on a phone yet, so its Short is held, 9:16 checks and all */
+  const pair={page:pg.id,handle:"example_shorts",source:accounts[0]};
+  Object.assign(pg,{youtube:pair.handle});
   await s.setJSON("banks/pages.json",[pg]);
-  await U.studioPulse(s,now,{channels:[pair.channelId],status:"ok",apiAccess:{[pair.channelId]:"ready"}});
   const {name}=await ok(send("posts/upload/begin",{kind:"movie",size:bytes.length,sha256:sha(bytes)}));
   await ok(send("posts/upload/chunk?name="+name+"&i=0",bytes));
   await ok(send("posts/upload/commit",{name,claude,calendar:true}));
@@ -80,36 +78,21 @@ test("an older wide Ready draft is rechecked and interrupted pieces resume witho
   await s.delete(variant.key);
   assert.ok(!(await F.calendar(s,{...b,rev:plan.rev},now,true)).applied);
 });
-test("phones receive original, only a confirmed TikTok releases the vertical bytes to one Mac claim",async()=>{
+test("phones receive the original; the held Short keeps its 9:16 file and nothing hands it out",async()=>{
   const {s,b,name,attach}=await fixture();
   const short=movie(1920,1080,true,12,true,3145700);
   await ok(attach(short));
   const preview=await F.calendar(s,b,now);
+  assert.match(JSON.stringify(preview.warnings||preview),/isn't on a phone yet/);
   assert.ok((await F.calendar(s,{...b,rev:preview.rev},now,true)).applied);
-  const doc=await s.get(F.POSTS,{type:"json"}),tt=doc.items.find(p=>p.platform==="tiktok");
-  const part=i=>F.filePart(s,"short-"+name,i);
+  const doc=await s.get(F.POSTS,{type:"json"});
+  assert.deepEqual(doc.items.map(p=>p.platform).sort(),["instagram","tiktok"]);
+  assert.ok(doc.items.every(p=>!p.youtubePair));
+  const rec=await s.get("post/"+name+".json",{type:"json"});
+  assert.deepEqual(rec.taken.platforms,["tiktok","instagram","youtube"]);
+  assert.ok(rec.youtubeFile,"the 9:16 file is kept for the phone");
   assert.equal(sha(await F.filePart(s,name,0)),sha(wide));
-  assert.equal(await part(0),null);
-  const at=tt.at+1000,desk=memoryDesk();
-  async function tick(){
-    await s.setJSON(F.POSTS,doc);
-    return (await U.releaseTick(s,desk,at,{send:()=>assert.fail("no messaging"),fetchImpl:()=>assert.fail("no network")})).planned;
-  }
-  Object.assign(tt,{status:"posted",postedAt:at,verified:"pending"});
-  assert.equal(await tick(),0);
-  tt.verified="reported";
-  assert.equal(await tick(),1);assert.equal(await tick(),0);
-  const [rel]=await R.readReleases(s);
-  assert.equal(await part(0),null);
-  const req={channelId:b.pair.channelId,privacy:"public",claim:"a".repeat(32)};
-  const {job}=await U.macPoll(s,Math.max(at,rel.releaseAt),req);
-  assert.equal(job?.sha256,sha(short));assert.equal(job.source.sha256,sha(wide));
-  assert.equal(job.caption,tt.caption);
-  assert.equal(sha(Buffer.concat([await part(0),await part(1)])),sha(short));
-  assert.equal(await part(2),null);
-  assert.equal((await U.macPoll(s,Math.max(at,rel.releaseAt),{...req,claim:"b".repeat(32)})).job,null);
-  delete tt.youtubePair;
-  await s.setJSON(F.POSTS,doc);assert.equal(await part(0),null);
+  assert.equal(await F.filePart(s,"short-"+name,0),null,"no Mac file route");
 });
 test("an active Short cannot be uploaded again under a second original or as another post",async()=>{
   const {s,send,attach}=await fixture();
@@ -190,8 +173,8 @@ test("A Ready companion is usable for both Next free time and date review, with 
     const rows=(await s.get(F.POSTS,{type:"json"})).items;
     assert.equal(rows.length,2);
     const tt=rows.find(p=>p.platform==="tiktok");
-    assert.equal(tt.youtubePair.shortHash,sha(portrait));
-    assert.equal(tt.youtubePair.channelId,b.pair.channelId);
+    assert.ok(!tt.youtubePair);
+    assert.ok((await s.get("post/"+name+".json",{type:"json"})).taken.platforms.includes("youtube"),"its Short is held, not dropped");
     if(!claude){
       assert.equal(await F.filePart(s,name,0),null,"no phone file before a caption");
       await F.captionAnswer(s,{item:tt.id,caption:"Example caption"},now);
@@ -200,7 +183,7 @@ test("A Ready companion is usable for both Next free time and date review, with 
     assert.equal(await F.filePart(s,"short-"+name,0),null);
   }
 });
-test("Unverifiable original, missing piece, or a stale phone mapping fail closed without taking a copy",async()=>{
+test("Unverifiable original or a missing piece fail closed without taking a copy",async()=>{
   const {s,b,send,name,attach}=await fixture();
   const key="post/"+name+".json",get=()=>s.get(key,{type:"json"}),r=await get();
   const legacy={...r};delete legacy.frame;
@@ -208,10 +191,7 @@ test("Unverifiable original, missing piece, or a stale phone mapping fail closed
   assert.equal((await ok(send("posts"))).items[0].shortStatus,"needed");
   const auto=()=>F.autopost(s,{name,accounts,captionVersion:b.captionVersion},now,{});
   await ok(attach(portrait));
-  const saved=await get(),cfg=await s.get(F.SETTINGS,{type:"json"});
-  await s.setJSON(F.SETTINGS,{...cfg,accounts:cfg.accounts.map(x=>({...x,phone:"other-phone"}))});
-  await assert.rejects(auto());
-  await s.setJSON(F.SETTINGS,cfg);
+  const saved=await get();
   await s.delete(P.shortKey(name,saved.youtubeFile,0));
   assert.equal((await ok(send("posts"))).items[0].shortStatus,"check");
   await assert.rejects(auto(),{code:"short"});
@@ -223,55 +203,31 @@ test("Unverifiable original, missing piece, or a stale phone mapping fail closed
   await assert.rejects(auto(),{code:"short"});
   assert.equal((await get()).state,"ready");
 });
-test("An old self-uploaded original of unknown or unsuitable shape never becomes a Mac Short",async()=>{
-  const {s,name,b}=await fixture(portrait);
-  const rec=await s.get("post/"+name+".json",{type:"json"});
-  const [page]=await s.get("banks/pages.json",{type:"json"});
-  rec.taken={page:page.id,at:now,platforms:["tiktok","instagram","youtube"]};
-  const route=Mac.routeFor(rec,page);
-  const post={page:page.id,edit:name,account:b.pair.source,platform:"tiktok",id:"sfixture1",status:"posted",createdAt:now,postedAt:now+1,verified:"reported",caption:"Test"};
-  const event=frame=>Mac.eventFor({...rec,frame},page,[post],route,now+2);
-  assert.ok(event(rec.frame));
-  for(const frame of [undefined,{...rec.frame,width:1920},{...rec.frame,height:1350},{...rec.frame,audio:false},{...rec.frame,seconds:190}])
-    assert.equal(event(frame),null);
-});
-test("Ready hands the same caption and only the chosen 9:16 file to one Mac API claim after TikTok",async()=>{
+test("once the channel is on a phone, the held Short is booked after TikTok with TikTok's caption and its 9:16 file",async()=>{
   for(const original of [portrait,wide]){
     const {s,b,send,name,attach}=await fixture(original);
     if(original!==portrait)await ok(attach(portrait));
     await ok(send("farm/autopost",{name,accounts,captionVersion:b.captionVersion}));
-    const doc=await s.get(F.POSTS,{type:"json"}),tt=doc.items.find(p=>p.platform==="tiktok");
-    const out=async()=>(await ok(send("posts"))).taken.find(x=>x.id===name);
-    assert.equal((await out()).shortStatus,original===portrait?"original":"attached");
-    if(original!==portrait){
-      const other=structuredClone(doc);
-      other.items.find(x=>x.id===tt.id).youtubePair.shortHash="b".repeat(64);
-      await s.setJSON(F.POSTS,other);
-      assert.equal((await out()).shortStatus,"check");
-      await s.setJSON(F.POSTS,doc);
-    }
-    assert.equal(tt.youtubePair?.channelId,b.pair.channelId);
-    assert.equal(tt.youtubePair?.source,b.pair.source);
-    assert.equal(sha(await F.filePart(s,name,0)),sha(original));
-    const at=tt.at+1000,desk=memoryDesk(),tick=async()=>{
-      await s.setJSON(F.POSTS,doc);
-      return (await U.releaseTick(s,desk,at,{send:()=>assert.fail("no messaging"),fetchImpl:()=>assert.fail("no network")})).planned;
-    };
-    Object.assign(tt,{status:"posted",postedAt:at,verified:"pending"});
-    assert.equal(await tick(),0);
-    tt.verified="reported";
-    assert.equal(await tick(),1);assert.equal(await tick(),0);
-    const [rel]=await R.readReleases(s);
-    const req={channelId:b.pair.channelId,privacy:"public",claim:"c".repeat(32)},due=Math.max(at,rel.releaseAt);
-    const {job}=await U.macPoll(s,due,req);
-    assert.equal(job?.sha256,sha(portrait));
-    assert.equal(job.source?.sha256,original===portrait?undefined:sha(original));
-    assert.equal(job.caption,tt.caption);
-    if(original!==portrait)assert.equal(sha(await F.filePart(s,"short-"+name,0)),sha(portrait));
-    assert.equal((await U.macPoll(s,due,{...req,claim:"d".repeat(32)})).job,null);
+    const tt=(await s.get(F.POSTS,{type:"json"})).items.find(p=>p.platform==="tiktok");
+    assert.equal((await ok(send("posts"))).taken.find(x=>x.id===name).shortStatus,original===portrait?"original":"attached");
+    const st=await s.get(F.STATE,{type:"json"}),set=await s.get(F.SETTINGS,{type:"json"});
+    const phone=set.accounts.find(a=>a.id===accounts[0]).phone;
+    if(!(st.phones||[]).some(p=>p.udid===phone)){st.phones=[...(st.phones||[]),{udid:phone,online:true}];await s.setJSON(F.STATE,st);}
+    const r=await F.setYoutube(s,{page:b.pair.page,handle:b.pair.handle,phone},now+1000);
+    assert.deepEqual(r.released.map(x=>x.edit),[name]);
+    const yt=(await s.get(F.POSTS,{type:"json"})).items.find(p=>p.platform==="youtube");
+    assert.equal(yt.account,"youtube:"+b.pair.handle);
+    assert.equal(yt.caption,tt.caption);
+    assert.ok(yt.at>=tt.at+30*60000);
+    const now2=await s.get(F.STATE,{type:"json"});
+    now2.accounts["youtube:"+b.pair.handle]={...now2.accounts[accounts[0]],phone,status:"posting",warmDay:7};
+    await s.setJSON(F.STATE,now2);
+    const out=await F.sync(s,{accounts:[],phones:[]},yt.at-1000),file=out.posts.find(p=>p.account===yt.account)?.file;
+    assert.ok(file,"handed to the phone");
+    assert.equal(file.sha256,sha(portrait));
   }
 });
-test("Going out shows the same Mac publisher as Calendar without exposing the private route",async()=>{
+test("Going out says the Short waits for a phone, and never shows an old route",async()=>{
   for(const original of [wide,portrait]){
     const {s,b,send,name,attach}=await fixture(original);
     if(original===wide)await ok(attach(portrait));
@@ -285,12 +241,7 @@ test("Going out shows the same Mac publisher as Calendar without exposing the pr
       return view.taken.find(t=>t.id===name).lights.find(x=>x.platform==="youtube");
     };
     const yt=await status();
-    assert.equal(yt.state,"waiting");
-    assert.equal(yt.text,"Mac mini posts after confirmed TikTok");
-    const pages=await s.get("banks/pages.json",{type:"json"});
-    pages[0].studioRoute.paused=true;
-    await s.setJSON("banks/pages.json",pages);
-    assert.match((await status()).text,/paused/);
+    assert.deepEqual([yt.state,yt.hold,yt.text],["waiting","phone",U.NEEDS_PHONE]);
     assert.deepEqual(await s.get(F.POSTS,{type:"json"}),before);
   }
 });
