@@ -216,9 +216,32 @@ test("Seven-day schedule keeps platform filters in the agenda and distinguishes 
   st.fsHide={scheduled:true};
   assert.doesNotMatch(H.schedHtml(f),/data-csevent=/);
   const html=H.phonesListHtml(f);
-  assert.match(html,/Open slots <b>2 TikTok<\/b> <b>2 Instagram/);
+  assert.match(html,/Open slots <b>2 TikTok<\/b> <b>2 Instagram<\/b> <b>3 YouTube<\/b>/);
   assert.equal((html.match(/<small>Full<\/small>/g)||[]).length,2);
+  assert.match(html,/<b>YouTube<\/b><span>1 \/ 2<\/span>/);
   assert.deepEqual(f.phones[0].accounts,["tiktok:a","tiktok:a","instagram:b"]);
+});
+
+test("Phones: an account switched off in Accounts leaves its phone's card, and YouTube has its own slots",()=>{
+  const H=edits(),st=H.state();
+  const day="2026-12-13", at=Date.parse(day+"T08:15:00Z");
+  const accounts=[
+    {id:"tiktok:old_one",handle:"old_one",phone:"p",status:"posting",enabled:false},
+    {id:"instagram:old_two",handle:"old_two",phone:"p",status:"posting",enabled:false},
+    {id:"tiktok:new_one",handle:"new_one",phone:"p",status:"warming",enabled:true},
+    {id:"youtube:new_one",handle:"new_one",phone:"p",status:"posting",enabled:true}];
+  const f=st.farm={accounts,online:true,timezone:"Europe/Dublin",now:at,
+    schedule:[{id:"s1",kind:"stats",at,day,status:"failed",account:"tiktok:old_one"}],
+    phones:[{udid:"p",name:"Made Up",online:true,log:[{at,tone:"bad",account:"tiktok:old_one",what:"Stats read failed."}]}]};
+  st.sub="phones";
+  const html=H.phonesListHtml(f);
+  assert.doesNotMatch(html,/old_one|old_two|Stats read failed/);
+  assert.match(html,/@new_one/);
+  assert.match(html,/<b>TikTok<\/b><span>1 \/ 2<\/span>/);
+  assert.match(html,/<b>Instagram<\/b><span>0 \/ 2<\/span>/);
+  assert.match(html,/<b>YouTube<\/b><span>1 \/ 2<\/span>/);
+  assert.match(html,/Open slots <b>1 TikTok<\/b> <b>2 Instagram<\/b> <b>1 YouTube<\/b>/);
+  assert.equal(f.accounts.length,4,"the farm's own list is left as it is");
 });
 
 test("A busy day leads with publications, flags failed phone tasks and can focus on a single phone",()=>{

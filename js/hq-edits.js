@@ -6160,17 +6160,30 @@
       /* 14 Dec 2026: Library and Create are on the compass above the calendar */
       (view === "week" ? '<div class="cs-foot"><button type="button" data-fmstab="posted">Done</button></div>' : "") + "</section>";
   }
+  /* 26 Dec 2026 (Luke: "we also need to add the youtube to the phones, right now it shows tiktok instagram"): a phone
+     has YouTube slots too, counted like TikTok and Instagram (two a phone) */
+  var SLOT_PL = ["tiktok", "instagram", "youtube"], SLOT_APP = ["TikTok", "Instagram", "YouTube"];
+  /* 26 Dec 2026 (Luke: "those accounts have been changed into the new ones, so we can remove those"): an account
+     switched off in Accounts (removed) is not on its phone's card any more: not in its slots, its list, its checks,
+     its runs or its log. The farm still keeps its record. */
+  function livePhones(f) {
+    var off = {}, accounts = (f.accounts || []).filter(function (a) { if (a && a.enabled === false) { off[a.id] = 1; return false; } return true; });
+    var keep = function (r) { return !(r && off[r.account]); };
+    return Object.assign({}, f, { accounts: accounts, schedule: (f.schedule || []).filter(keep), phones: (f.phones || []).map(function (p) {
+      return Object.assign({}, p, { accounts: (p.accounts || []).filter(function (id) { return !off[id]; }), log: (p.log || []).filter(keep), next: p.next && off[p.next.account] ? null : p.next });
+    }) });
+  }
   function phoneIds(p, f) {
     var ids = new Set((p.accounts || []).concat((f.accounts || []).filter(function (a) { return p.udid && a.phone === p.udid; }).map(function (a) { return a.id; })));
     return Array.from(ids);
   }
   function phoneSlots(p, f) {
     var ids = phoneIds(p, f);
-    return ["tiktok", "instagram"].map(function (pl) { return ids.filter(function (id) { return String(id).split(":")[0] === pl; }).length; });
+    return SLOT_PL.map(function (pl) { return ids.filter(function (id) { return String(id).split(":")[0] === pl; }).length; });
   }
   function slotHtml(p, f) {
     return '<div class="cs-slots">' + phoneSlots(p, f).map(function (n, i) {
-      return '<div class="pl-' + (i ? "instagram" : "tiktok") + '"><b>' + (i ? "Instagram" : "TikTok") + '</b><span>' + n + ' / 2</span><em><i class="' + (n ? "used" : "") + '"></i><i class="' + (n >= 2 ? "used" : "") + '"></i></em><small>' + (n > 2 ? "Over target" : n === 2 ? "Full" : (2-n) + " open") + "</small></div>";
+      return '<div class="pl-' + SLOT_PL[i] + '"><b>' + SLOT_APP[i] + '</b><span>' + n + ' / 2</span><em><i class="' + (n ? "used" : "") + '"></i><i class="' + (n >= 2 ? "used" : "") + '"></i></em><small>' + (n > 2 ? "Over target" : n === 2 ? "Full" : (2-n) + " open") + "</small></div>";
     }).join("") + "</div>";
   }
   /* 10 Dec 2026 (Luke: "in the phones section make each phone clearer"): one card per phone, read top to bottom:
@@ -6260,9 +6273,10 @@
   }
   function busyAccount(item, f) { var r = (f.schedule || []).filter(function (x) { return x.id === item; })[0]; return r ? fAcc(r.account) : ""; }
   function phonesListHtml(f) {
+    f = livePhones(f);
     var ph = (f.phones || []).slice().sort(function (a, b) { return phoneName(a.name).localeCompare(phoneName(b.name)); });
-    var free = ph.reduce(function (a, p) { return phoneSlots(p, f).map(function (n, i) { return a[i] + Math.max(0, 2-n); }); }, [0,0]);
-    return farmLight(f) + (ph.length ? '<div class="cs-fleet"><strong>' + ph.length + (ph.length === 1 ? " iPhone" : " iPhones") + '</strong> · Open slots <b>' + free[0] + ' TikTok</b> <b>' + free[1] + ' Instagram</b></div>' + fold("how", "su-how", "How the phones work", '<p class="dmeta">Planning for two accounts per app on each phone. Includes offline phones.</p><p class="dmeta su-own">The Mac mini runs every phone: posts, warm-ups and checks start by themselves. You handle cables, sign-ins and appeals. Pause or resume an account on its own page.</p>') + onePhoneHtml(f) + ph.map(function (p) { return phoneCard(p, f); }).join("") : '<section class="wscard fmph"><h2 class="t-lbl">iPhone farm</h2><p>No phone has checked in yet. The first, an iPhone 12, is being set up on the Mac mini.</p></section>');
+    var free = ph.reduce(function (a, p) { return phoneSlots(p, f).map(function (n, i) { return a[i] + Math.max(0, 2-n); }); }, [0,0,0]);
+    return farmLight(f) + (ph.length ? '<div class="cs-fleet"><strong>' + ph.length + (ph.length === 1 ? " iPhone" : " iPhones") + '</strong> · Open slots <b>' + free[0] + ' TikTok</b> <b>' + free[1] + ' Instagram</b> <b>' + free[2] + ' YouTube</b></div>' + fold("how", "su-how", "How the phones work", '<p class="dmeta">Planning for two accounts per app on each phone. Includes offline phones.</p><p class="dmeta su-own">The Mac mini runs every phone: posts, warm-ups and checks start by themselves. You handle cables, sign-ins and appeals. Pause or resume an account on its own page.</p>') + onePhoneHtml(f) + ph.map(function (p) { return phoneCard(p, f); }).join("") : '<section class="wscard fmph"><h2 class="t-lbl">iPhone farm</h2><p>No phone has checked in yet. The first, an iPhone 12, is being set up on the Mac mini.</p></section>');
   }
   function farmBodyHtml() {
     var f = state.farm;
