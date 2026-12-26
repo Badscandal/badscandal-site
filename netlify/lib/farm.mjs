@@ -1004,10 +1004,13 @@ const runsHere = (a, page) => a.platform !== "youtube" || (B.youtubeOnPhone(page
 /* this edit's YouTube Short is a phone post: its channel is on a phone (26 Dec 2026: one taken before the channel went to
    the phone too; its held Short was booked on the phone then, releaseHeld) */
 const phoneShort = (page) => B.youtubeOnPhone(page);
-/* the farm doesn't switch channels inside the app, so a phone holds one */
+/* 26 Dec 2026 (Luke: two channels on one phone, "switch between the accounts by pressing the cogwheel"): the phone farm
+   switches channels inside the YouTube app now, so a phone holds up to two, like its Instagram slots */
+export const YOUTUBE_PER_PHONE = 2;
 const oneChannel = (accounts, id, phone) => {
-  const other = accounts.find((a) => a.platform === "youtube" && a.id !== id && a.enabled && a.phone === phone);
-  if (other) fail("That phone already runs " + accLabel(other.id, other) + ".", 409, "phone");
+  const others = accounts.filter((a) => a.platform === "youtube" && a.id !== id && a.enabled && a.phone === phone);
+  if (others.length >= YOUTUBE_PER_PHONE)
+    fail("That phone already runs " + others.map((o) => accLabel(o.id, o)).join(" and ") + ". A phone holds " + YOUTUBE_PER_PHONE + " YouTube channels.", 409, "phone");
 };
 /* POST accounts/youtube-phone {page, handle, phone} (the HQ owner): that page's YouTube channel runs in the YouTube app on this
    phone: warm-up first, then its Shorts after TikTok, like the page's other accounts. {page, phone: ""} takes it off.
