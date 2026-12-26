@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 26 Dec 2026 · Own uploads for a named niche with no video type (#309, live)
+
+A Not set yet niche with its own name (`B.ownNicheName`) is an upload kind `niche:<page id>` (posts.mjs `ownNicheKinds` / `uploadKinds` / `kindFor` / `kindsOut`, labelled with the niche's name). The record gets `group: "own"` (`B.OWN_GROUP`), `ownPage`, `ownLabel`. Only that niche may take or post it: `mayTake` / `mayPost` check `page.id === rec.ownPage`; take, sort and farm autopost refuse others with 409 `own`; `readyCounts` leaves own videos out of every type's bank; each named niche has its own Ready bank (`ownBanks`). `calendarSlots` resolves kinds through `kindFor`; `calendarPair` / `phonePair` treat "own" like anime and movie (TikTok and Instagram required, the phone YouTube joins once it is posting). Client: `ownFam`, `plannerPairs` group labelled by the niche, unavailable while an account warms ("TikTok still warming up"). Captions: library-captions sends the niche's name as `category`; the Mac caption worker (outside the repo) accepts a short plain name. Once a niche gets a type it stops being offered; its own videos stay postable by it only. Tests: tests/own-niche-upload.test.mjs, tests/own-niche-upload-page.test.mjs. Cache `77e6927782f7`.
+
 ## 26 Dec 2026 · Phones: YouTube slots; removed accounts leave the phone card (#308, live)
 
 Each phone card in Farm › Phones shows YouTube slots beside TikTok and Instagram (two per phone, `SLOT_PL` / `SLOT_APP`), and the Open slots line counts YouTube. `phonesListHtml` first runs `livePhones(f)`: an account with `enabled === false` (removed in Accounts) is dropped from the phone's slots, account list, checks, runs, next run and log; the farm's own data is left as it is. Tests: tests/edits-farm-pamba2-page.test.mjs. Cache `83e85185d5d7`.

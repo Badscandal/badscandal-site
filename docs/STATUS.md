@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 26 Dec 2026 · Own uploads for a named niche with no video type (#309, live)
+
+New post offers `niche:<page id>` for a Not set yet niche with its own name; the video is filed `group: "own"` + `ownPage` and only that niche may take or post it. Composer group: TikTok, Instagram, phone YouTube; disabled while an account warms. All 2,153 tests passed on Node 22 and 24. Cache `77e6927782f7`.
+
 ## 26 Dec 2026 · Phones: YouTube slots; removed accounts leave the phone card (#308, live)
 
 `livePhones`, `SLOT_PL` / `SLOT_APP` in `js/hq-edits.js`. All 2,144 tests passed on Node 22 and 24. Cache `83e85185d5d7`.
