@@ -148,10 +148,10 @@ test("A missing, paused, remapped or restricted Instagram cannot silently produc
   st.posts.pages[0].instagram="demo_other";
   st.farm.accounts[1]=acc("instagram:demo_other",JOURNAL.id);
   assert.notEqual(H.plannerPairs()[0].key,selected.key);
+  /* 26 Dec 2026: no YouTube API: an old channel row's API state or source changes nothing */
   st.farm.youtube.channels[0].api="check";
-  assert.equal(H.plannerPairs()[0].available,false);
   st.farm.youtube.channels[0].source="tiktok:demo_unrelated";
-  assert.equal(H.plannerPairs().length,0);
+  assert.equal(H.plannerPairs().length,1,"still offered");
 });
 test("Different accounts stay distinct and a stock-only group cannot take a personal draft",()=>{
   const {H,st}=calendarGroup({herPhotos:false});
@@ -177,7 +177,7 @@ test("Different accounts stay distinct and a stock-only group cannot take a pers
   assert.doesNotMatch(H.plannerRoute(movie,false,""),/data-pw-input="ig"/);
   assert.equal(movie.kind,"movie");
 });
-test("Review counts the pinned YouTube destination once in addition to the phones",()=>{
+test("Review counts the held YouTube destination once in addition to the phones",()=>{
   const {H}=calendarGroup(), day=new Date().toISOString().slice(0,10);
   const review=(accounts,pair)=>H.cal.html({req:{op:"add",day,accounts,pair},title:"Example",pick:{},cands:[]});
   const [route]=H.plannerPairs();

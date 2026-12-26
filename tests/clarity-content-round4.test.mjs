@@ -164,9 +164,9 @@ test("a failed piece keeps the upload resumable and says so", async () => {
 test("the Library card says who posts YouTube once, and the move sheet never names a video by its key", () => {
   assert.doesNotMatch(JS, /Recipients · |YouTube, conditional/);
   assert.doesNotMatch(JS, /Laura posts it on YouTube/);
-  assert.match(JS, /also\.push\("Check the YouTube connection for @" \+ pg\.youtube \+ " in Accounts\."\)/);
-  assert.match(JS, /"YouTube \(@" \+ pg\.youtube \+ "\) is held: its channel needs a check first\."/);
-  assert.match(JS, /"The Mac posts it on YouTube \(@" \+ pg\.youtube \+ "\) after TikTok" \+ \(pg\.macShorts === "private" \? ", as a private test\." : ", as a public Short\."\)/);
+  /* 26 Dec 2026: no YouTube API and no Mac: one line, the channel waits for a phone */
+  assert.match(JS, /also\.push\("YouTube \(@" \+ pg\.youtube \+ "\) isn't on a phone yet: its Short waits until you add the channel to a phone in Accounts\."\)/);
+  assert.doesNotMatch(JS, /Check the YouTube connection|The Mac posts it on YouTube|its channel needs a check first/);
   assert.doesNotMatch(JS, /esc\(c\.title \|\| q\.edit\)/);
   assert.match(JS, /<p class="cal-what"><b>' \+ esc\(c\.title \|\| "This video"\)/);
 });

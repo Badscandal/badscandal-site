@@ -58,16 +58,16 @@ test("refusals say the current handle: the take, the farm; the id still matches"
   assert.deepEqual((await F.readSettings(store)).accounts.map((a) => a.id), [OLD, "instagram:made_up_gram", "tiktok:made_up_other"], "ids unchanged");
 });
 
-test("Ready's list and Laura's upload_queue show the current handle; Laura can name the niche either way", async () => {
+test("Ready's list and the YouTube list show the current handle; Laura can name the niche either way", async () => {
   const store = await filled();
   const list = await P.listPosts(store, NOW, {});
   assert.deepEqual(list.pages.find((p) => p.id === PAGE.id).shown, { tiktok: "made_up_new", instagram: "made_up_gram", youtube: "made-up-tube" });
   assert.equal(list.pages.find((p) => p.id === PAGE.id).tiktok, "made_up_old", "the stored handle stays (it is the key)");
+  /* 26 Dec 2026: her queue lists no uploads (phones post YouTube); the niche list still shows the current handle */
   const q = await U.uploadQueue(store, NOW, { bot: "Laura", platform: "youtube", secret: "made-up-secret" });
-  const g = q.groups.find((x) => x.page === PAGE.id);
-  assert.equal(g.name, "@made_up_new (TikTok)");
-  assert.match(g.follows, /^@made_up_new \(TikTok\) and @made_up_gram \(Instagram\)$/);
   assert.doesNotMatch(JSON.stringify(q), /made_up_old/);
+  const v = U.lauraChannels({ pages: await B.readPages(store), names: B.handleNames(SETTINGS.accounts) });
+  assert.equal(v.rows.find((r) => r.page === PAGE.id).niche, "@made_up_new (TikTok)");
   const r = await U.setChannelAccess(store, NOW, { bot: "Laura", platform: "youtube", page: "@made_up_new (TikTok)", access: "ok" });
   assert.equal(r.page, PAGE.id);
   const ff = U.farmFacts([{ edit: "e1", account: OLD, platform: "tiktok", status: "posted", page: PAGE.id }], "e1", PAGE.id, B.handleNames(SETTINGS.accounts));

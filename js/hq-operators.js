@@ -7,7 +7,7 @@
     recovery:["Restart & backup","Checks the Mac startup record and the most recent restore test."],
     instagram:["Instagram","Checks account assignments and recent posting evidence."],
     tiktok:["TikTok","Checks phone assignments, recent activity and overdue posts."],
-    shorts:["YouTube Shorts","Checks channel pairing and the YouTube API publisher. Checking again never uploads a file."],
+    shorts:["YouTube Shorts","Retired 26 Dec 2026: YouTube posts from the iPhone farm. This job uploads nothing."],
     inbox:["Daily brief","Looks for the current briefing in the São Paulo workday."],
     ideas:["Creative directions","Ranks styles with five or more decisions for the next brief."],
     distribution:["RouteNote","Checks distributor replies and store confirmations separately from approval."],

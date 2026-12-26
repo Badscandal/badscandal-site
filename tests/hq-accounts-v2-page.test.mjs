@@ -57,7 +57,7 @@ test("the list: one row per social account, who runs it, its status and what hap
   const rows = H.accountRows(PAGES(), FARM(), null, [{ id: "d1", platform: "TikTok", handle: "@Made_Up_Tracked", owner: "Nova", status: "active" }, { id: "d2", platform: "Instagram", handle: "made_up_fans", status: "active" }]);
   assert.deepEqual([...rows.map((r) => r.id)].sort(), ["instagram:made_up_fans", "tiktok:badscandal", "tiktok:made_up_edits", "tiktok:made_up_tracked", "youtube:made_up_power", "youtube:made_up_shorts"],
     "every live handle once; the retired record's handle and the account switched off on the farm are not listed; a tracked account already listed isn't listed twice");
-  assert.equal(rows[0].id, "youtube:made_up_power", "a problem comes first");
+  assert.ok(rows.findIndex((r) => r.tone === "warn") < rows.findIndex((r) => r.tone === "ok"), "what needs you comes first");
   const tt = byId(rows, "tiktok:made_up_edits");
   assert.equal(tt.pill, "Warming up · day 3 of 7");
   assert.equal(tt.runner, "iPhone farm · Farm 1");
@@ -68,11 +68,12 @@ test("the list: one row per social account, who runs it, its status and what hap
   assert.deepEqual([ig.next.word, ig.next.at], ["Post", NOW + H1], "its next post is sooner than its next scroll session");
   assert.equal(ig.canSchedule, true);
   const yt = byId(rows, "youtube:made_up_shorts");
-  assert.deepEqual([yt.runner, yt.pill, yt.tone], ["YouTube", "Check channel", "warn"]);
-  assert.equal(yt.farm, null, "YouTube is never on the farm");
+  /* 26 Dec 2026: no YouTube API; a channel not on a phone is added to one, never "connected" or "checked" */
+  assert.deepEqual([yt.runner, yt.pill, yt.tone], ["YouTube", "Add to a phone", "warn"]);
+  assert.equal(yt.farm, null, "not on a phone yet");
   const lost = byId(rows, "youtube:made_up_power");
-  assert.deepEqual([lost.tone, lost.pill], ["bad", "Check access"]);
-  assert.match(lost.needs, /Check channel access before publishing/);
+  assert.deepEqual([lost.tone, lost.pill], ["warn", "Add to a phone"], "the old browser access doesn't matter any more");
+  assert.match(lost.needs, /Add this channel to a phone/);
   const main = byId(rows, "tiktok:badscandal");
   assert.deepEqual([main.pill, main.neverFarm, main.runner], ["Posted by hand", true, "Lilian"]);
   assert.match(main.line, /never on the iPhone farm/);
@@ -122,7 +123,8 @@ test("an account's page: tabs fit who runs it; Settings has what it posts, same 
   const yt = H.accountPageHtml(null);
   assert.deepEqual([...yt.matchAll(/role="tab" aria-selected="(?:true|false)" data-actab="([a-z]+)"/g)].map((m) => m[1]), ["overview", "schedule", "activity", "settings"], "8 Dec 2026: Laura's schedule and activity on her channel");
   assert.doesNotMatch(yt, /Laura|API connected/);
-  assert.match(yt, /Pair the channel to enable public Shorts after TikTok/);
+  assert.match(yt, /Add this channel to a phone\. Its Shorts wait until then; TikTok and Instagram post as usual\./);
+  assert.doesNotMatch(yt, /Pair the channel|Connect YouTube|Check (YouTube|API) access|Studio/);
   assert.match(yt, /href="https:\/\/www\.youtube\.com\/@made_up_shorts"/);
   assert.match(yt, /data-acpost="youtube:made_up_shorts">Post a video/);
   assert.doesNotMatch(yt, /data-fmpanel|Edit profile|data-acfarm/);
@@ -135,7 +137,7 @@ test("an account's page: tabs fit who runs it; Settings has what it posts, same 
   assert.match(ys, /<option value="">Nobody: it gets its own videos<\/option><option value="tiktok:made_up_edits" selected>@made_up_edits \(TikTok\) and @made_up_fans \(Instagram\)<\/option><option value="instagram:made_up_solo">@made_up_solo \(Instagram\)<\/option>/,
     "the accounts it shares with now, then only sets with no YouTube yet (the other YouTube's set is not offered)");
   assert.doesNotMatch(ys, /data-acset="perDay"/, "8 Dec 2026: no Videos a day for YouTube any more");
-  assert.match(ys, /Paired Shorts go public through the API only after a confirmed TikTok, up to three a day/);
+  assert.match(ys, /Add this channel to a phone: its Shorts wait until then, then post after TikTok\./);
   assert.match(ys, /data-acrm="youtube:made_up_shorts">Remove this account/);
   st.acRm = "youtube:made_up_shorts";
   assert.match(H.accountPageHtml(null), /Remove @made_up_shorts from HQ\? Its old posts and numbers stay\. Nothing is deleted on YouTube\.[\s\S]*data-acrmyes="youtube:made_up_shorts"[\s\S]*data-acrmno="1">Keep it/);
@@ -182,9 +184,9 @@ test("Add an account: app, handle, same videos as, what it posts; the note fits 
   assert.doesNotMatch(joined, /data-acaddpost=/, "it posts what they post: nothing to tick");
   st.addAcc = { platform: "youtube", handle: "", posts: [], sameAs: "", perDay: 0 };
   const yt = H.addAccHtml();
-  assert.match(yt, /Paired Shorts use the YouTube API after TikTok is confirmed/);
+  assert.match(yt, /Add the YouTube channel to a phone in Accounts: its Shorts wait until then, after TikTok\./);
+  assert.doesNotMatch(yt, /YouTube API|Connect the channel/);
   assert.doesNotMatch(yt, /data-acadd="perDay"/, "8 Dec 2026: no Videos a day, YouTube follows the farm");
-  assert.match(yt, /Connect the channel before scheduling/);
   assert.doesNotMatch(yt, /data-acadd="farm"/);
   st.addAcc = { platform: "tiktok", handle: "@BadScandalFanEdits", posts: [], sameAs: "" };
   const never = H.addAccHtml();
@@ -212,7 +214,7 @@ test("Home: what needs you goes where it is fixed; coming up; the accounts; noth
   const texts = needs.map((n) => n.tone + " " + n.text);
   assert.match(texts[0], /^bad /, "what is broken comes first");
   assert.ok(texts.some((t) => /^bad Farm 1 · TikTok \(@made_up_edits\): Signed out on the phone/.test(t)));
-  assert.ok(texts.some((t) => /^bad @made_up_power \(YouTube\): Check channel access before publishing/.test(t)));
+  assert.ok(texts.some((t) => /^warn @made_up_power \(YouTube\): Add this channel to a phone/.test(t)), "26 Dec 2026: a channel not on a phone");
   assert.ok(texts.some((t) => /^bad A post on Farm 1 · Instagram \(@made_up_fans\) failed/.test(t)));
   assert.ok(!texts.some((t) => /to review\.$/.test(t)), "Farm only: no Review line");
   assert.ok(!texts.some((t) => /is running low/.test(t)), "Farm only: the stored Library never runs low");
@@ -254,7 +256,7 @@ test("the Library card: Schedule when a phone runs the accounts, Take it and dow
   assert.match(on, /data-ptick="edit-a\|tiktok:made_up_edits" checked>[\s\S]*data-ptick="edit-a\|instagram:made_up_fans" checked>/, "TikTok first, then Instagram");
   assert.match(on, /<label class="fmfld fmwhen">When[\s\S]*<select class="fmao-day"><option value="">Next free time<\/option>/);
   assert.match(on, /class="edok edwide" data-fmauto="edit-a" data-label="Schedule to 2 accounts">Schedule to 2 accounts<\/button>/);
-  assert.match(on, /Check the YouTube connection for @made_up_shorts in Accounts\./);
+  assert.match(on, /YouTube \(@made_up_shorts\) isn&#39;t on a phone yet: its Short waits until you add the channel to a phone in Accounts\./);
   assert.match(on, /TikTok first, then Instagram/);
   assert.match(on, /class="fm-text edbyhand" data-ptake="edit-a">Or download it and post by hand/);
   assert.equal((on.match(/class="edok/g) || []).length, 1, "one main button");

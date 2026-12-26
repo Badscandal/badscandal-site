@@ -24,7 +24,9 @@
                           row per Irish day (9 Dec 2026; the phone's sync accounts[].totals and Laura's log_youtube_stats)
    Rules both sides keep: a phone does one thing at a time; never the same edit on two accounts of one platform; a post
    is never retried by itself (Retry is a person's button); pace = warm-up first, then 1 a day for 10 days, then 2.
-   Never: @badscandal (the main account), @badscandalfanedits (Pamba runs it), YouTube (Laura). */
+   Never: @badscandal (the main account) on any app; @badscandalfanedits on TikTok or Instagram (Pamba runs it).
+   26 Dec 2026 (Luke: "remove all links to youtube API's we won't use them anymore"): every YouTube channel posts from a
+   phone's YouTube app, the fan-edits channel too. A channel not on a phone yet holds its Shorts (see releaseHeld). */
 import { createHash } from "node:crypto";
 import { mutate } from "./staff.mjs";
 import { EditsError } from "./edits.mjs";
@@ -32,7 +34,6 @@ import * as B from "./banks.mjs";
 import * as P from "./posts.mjs";
 import { stripStock, snapshot as draftSnapshot } from "./library-captions.mjs";
 import * as T from "./totals.mjs";
-import { previewOwner } from "./uploads.mjs";
 import {readReleases as readShorts} from "./yt-release.mjs";
 
 export const SETTINGS = "farm/settings.json";
@@ -49,9 +50,11 @@ export const SHOT_MAX = 250 * 1024;
 export const BLOCKED = ["badscandal", "badscandalfanedits"];
 export const FARM_PLATFORMS = ["tiktok", "instagram"];
 /* 23 Dec 2026: every app a phone can run, in posting order. YouTube is on a phone only where Luke put it there
-   (setYoutube below); every other channel stays with the Mac, so "is this a farm app" still asks FARM_PLATFORMS. */
+   (setYoutube below); a channel not on a phone yet posts nothing (its Shorts hold), so "is this a farm app" still asks
+   FARM_PLATFORMS. */
 export const PHONE_APPS = [...FARM_PLATFORMS, "youtube"];
-export const NEVER_YOUTUBE = ["herselfjournal"];   // the Mac uploads this one
+/* 26 Dec 2026: on YouTube only the main account stays off the phones (no more Mac / API channels) */
+export const BLOCKED_YOUTUBE = [BLOCKED[0]];
 export const FIRST = [{ platform: "tiktok", handle: "good_scandal" }, { platform: "instagram", handle: "badscandalfans" }];
 export const SEARCH_DEFAULT = ["movie edits", "romantic movie edits", "movie flow edits", "romance movies"];
 export const WINDOWS_DEFAULT = [["08:00", "11:00"], ["12:00", "15:00"], ["18:00", "21:00"], ["21:30", "23:30"]];
@@ -117,7 +120,7 @@ const bool = (v, d) => (typeof v === "boolean" ? v : d);
 const list = (d) => (d && Array.isArray(d.items) ? d.items.filter((x) => x && typeof x === "object") : []);
 const handleOf = (h) => String(h || "").trim().replace(/^@/, "").toLowerCase();
 export const idOf = (platform, handle) => platform + ":" + handleOf(handle);
-export const blocked = (id) => { const [pl, h = ""] = String(id || "").split(":"); return BLOCKED.includes(h) || (pl === "youtube" && NEVER_YOUTUBE.includes(h)); };
+export const blocked = (id) => { const [pl, h = ""] = String(id || "").split(":"); return (pl === "youtube" ? BLOCKED_YOUTUBE : BLOCKED).includes(h); };
 export const newId = (prefix, now, rand = Math.random) => prefix + now.toString(36) + Math.floor(rand() * 36 ** 5).toString(36).padStart(5, "0");
 /* 11 Dec 2026: "@<its CURRENT handle> (TikTok)": accs = the farm's accounts (or one account); the id's handle only when
    no current one is known (an id never changes when an account is renamed) */
@@ -606,17 +609,8 @@ export async function sync(store, body, now) {
   }
 
   /* 3. HQ's post items: the farm's status, time and link (a person's cancel wins), then posted / verified / stats.
-     youtubePing: this sync is the first time a TikTok or Instagram item shows posted or verified, so Laura's Desk
-     push can go out in the same request (11 Dec 2026). A later sync of the same post does not ping again. */
+     (26 Dec 2026: the youtubePing for Laura's Desk push is gone: every YouTube channel posts from a phone.) */
   const toMark = [];
-  let youtubePing = false;
-  const noteReady = (it, before) => {
-    const pl = it.platform || String(it.account || "").split(":")[0];
-    if (pl !== "tiktok" && pl !== "instagram") return;
-    const up = it.status === "posted" || it.status === "verified";
-    const was = before === "posted" || before === "verified";
-    if (up && !was) youtubePing = true;
-  };
   let conflicts = new Set();
   const postSched = sched.filter((s) => s.kind === "post");
   if (postSched.length || postUps.length) {
@@ -624,7 +618,6 @@ export async function sync(store, body, now) {
       // mutate can repeat after a competing writer succeeds. Only the version
       // actually committed may mark a record or signal the Shorts dispatcher.
       toMark.length=0;
-      youtubePing=false;
       const items = list(doc);
       conflicts=conflictingReports(items,postSched,postUps,now);
       for (const s of postSched) {
@@ -645,19 +638,16 @@ export async function sync(store, body, now) {
            retry yet). That put the post back to Failed, and the rule above then refused the farm's "scheduled" and
            "in progress", so HQ said Failed while the phone was posting. A failure from before the retry is ignored. */
         if (it.retriedAt && WAITING.includes(it.status) && ["failed","not_visible","skipped"].includes(s.status) && s.at < it.retriedAt) continue;
-        const before = it.status;
         if (it.status !== s.status) { it.status = s.status; it.updatedAt = now; }
         /* HQ picked the time; the farm may only be later (a busy phone): that real time is kept beside it */
         if (s.status !== "scheduled" && s.at !== it.at) it.ranAt = s.at;
         if (s.note) it.note = s.note;
         if (s.postUrl) it.postUrl = s.postUrl;
-        noteReady(it, before);
       }
       for (const u of postUps) {
         if(conflicts.has(u.item))continue;
         const it = items.find((x) => x.id === u.item);
         if (!it || it.status === "cancelled" || it.status === "needs_caption") continue;
-        const before = it.status;
         const postedAt = ms(u.postedAt, now);
         if (postedAt) it.postedAt = postedAt;
         const url = str(u.url, 300); if (/^https:\/\/(www\.)?(tiktok|instagram|youtube)\.com\//.test(url)) it.postUrl = url;
@@ -676,7 +666,6 @@ export async function sync(store, body, now) {
           if (key && !it.measures?.[key]) it.measures = { ...it.measures, [key]: stats };
         }
         it.updatedAt = now;
-        noteReady(it, before);
         if ((it.status === "posted" || it.status === "verified") && !it.marked) { it.marked = true; toMark.push(it); }
       }
       return { replace: { items } };
@@ -731,6 +720,9 @@ export async function sync(store, body, now) {
   }
   /* an account that can't post right now (signed out, banned, restricted, on another account, track only) gets nothing */
   const held = new Set(all.settings.accounts.filter((a) => a.trackOnly || BAD_STATES.includes((accStatus(all.state, a.id) || {}).status)).map((a) => a.id));
+  /* 26 Dec 2026: a YouTube post whose channel isn't on a phone (any more) holds: it stays booked in HQ, never handed out */
+  const pagesNow = await B.readPages(store).catch(() => null);
+  if (pagesNow) for (const a of all.settings.accounts) if (a.platform === "youtube" && !pagesNow.some((p) => p.id === a.page && !p.retired && runsHere(a, p))) held.add(a.id);
   for (const it of all.posts.filter((x) => HANDED.includes(x.status) && x.caption && x.at && !held.has(x.account))) {
     if (it.nowPending || conflicts.has(it.id)) continue;
     const rec = await store.get("post/" + it.edit + ".json", { type: "json", consistency: "strong" }).catch(() => null);
@@ -782,7 +774,7 @@ export async function sync(store, body, now) {
     all.posts.some(p => p.id === c.item && p.at === c.at && p.nowCommand === c.id) :
     !(c.type === "move" && reviewed.has(c.item)))
     .map(c => c.reviewed ? { id:c.id, created:c.created, type:"move", item:c.item, at:c.at } : c);
-  return { ok: true, now, pollMs: 60000, settings: settingsOut(all.settings, all.state), commands, posts, ...(youtubePing ? { youtubePing: true } : {}) };
+  return { ok: true, now, pollMs: 60000, settings: settingsOut(all.settings, all.state), commands, posts };
 }
 /* what the phone is told: comments are never on while quiet engagement is off */
 const engageOut = (e) => { const x = cleanEngage(e); return { on: x.on, comments: x.on && x.comments }; };
@@ -826,28 +818,6 @@ const phoneFile = (it, rec) => { const f = it.platform === "youtube" && P.hasSho
   return f ? { name: "ytshort-" + rec.name, size: f.size, sha256: f.sha256, parts: f.chunks } : { name: rec.name, size: rec.size, sha256: rec.sha256, parts: rec.chunks }; };
 /* GET farm/file/<edit>/part/<i> (worker key): a post item's video, only while an unfinished item names that edit */
 export async function filePart(store, edit, i) {
-  // A phone always requests the plain edit. The private Short is readable
-  // only during a live Mac claim pinned to the same confirmed phone receipt.
-  const key=/^short-(up[a-z0-9]+)$/.exec(edit);
-  if(key){
-    const name=key[1],n=Number(i);
-    const matches=(await readShorts(store,true)).filter(x=>x.edit===name && x.mac?.source &&
-      x.claim && x.claimedAt && !x.doneAt && !x.blocked && !x.videoId);
-    if(matches.length!==1)return null;
-    const [{mac,page}]=matches;
-    const fresh=k=>store.get(k,{type:"json",consistency:"strong"});
-    const [rec,doc]=await Promise.all([fresh("post/"+name+".json"),fresh(POSTS)]);
-    if(!P.hasShort(rec)||!["taken","confirming"].includes(rec.state)||rec.taken?.page!==page||
-       rec.sha256!==mac.source.sha256||rec.size!==mac.source.size)return null;
-    const f=rec.youtubeFile, rows=list(doc).filter(x=>x.edit===name&&x.platform==="tiktok"&&x.status!=="cancelled");
-    const [p]=rows;
-    if(rows.length!==1||p.id!==mac.post||p.page!==page||p.account!==mac.account||p.postedAt!==mac.at||
-       !["posted","verified"].includes(p.status)||!["reported","verified"].includes(p.verified)||
-       p.youtubePair?.shortHash!==f.sha256||p.youtubePair.channelId!==mac.channelId||
-       f.sha256!==mac.sha256||f.size!==mac.size||f.chunks!==mac.chunks||!Number.isInteger(n)||n<0||n>=f.chunks)return null;
-    const bytes=await store.get(P.shortKey(name,f,n),{type:"arrayBuffer",consistency:"strong"});
-    return bytes?new Uint8Array(bytes):null;
-  }
   /* 23 Dec 2026: that 9:16 version for the phone, only while its YouTube post waits */
   const yk = /^ytshort-(up[a-z0-9]+)$/.exec(edit);
   if (yk) {
@@ -1031,8 +1001,9 @@ export async function saveSettings(store, body, now, rand = Math.random) {
 }
 /* a YouTube account posts from a phone only while its page says so; the other apps always do */
 const runsHere = (a, page) => a.platform !== "youtube" || (B.youtubeOnPhone(page) && handleOf(page.youtube) === handleOf(a.handle));
-/* this edit was taken after its page's channel went to the phone, so a phone Short belongs to it */
-const phoneShort = (page, rec) => B.youtubeOnPhone(page) && Number(rec.taken.at) >= Number(page.youtubePhone.since);
+/* this edit's YouTube Short is a phone post: its channel is on a phone (26 Dec 2026: one taken before the channel went to
+   the phone too; its held Short was booked on the phone then, releaseHeld) */
+const phoneShort = (page) => B.youtubeOnPhone(page);
 /* the farm doesn't switch channels inside the app, so a phone holds one */
 const oneChannel = (accounts, id, phone) => {
   const other = accounts.find((a) => a.platform === "youtube" && a.id !== id && a.enabled && a.phone === phone);
@@ -1040,8 +1011,8 @@ const oneChannel = (accounts, id, phone) => {
 };
 /* POST accounts/youtube-phone {page, handle, phone} (the HQ owner): that page's YouTube channel runs in the YouTube app on this
    phone: warm-up first, then its Shorts after TikTok, like the page's other accounts. {page, phone: ""} takes it off.
-   23 Dec 2026. The page is written first: from that moment the Mac can't take a new Short for it. */
-export async function setYoutube(store, body, now) {
+   23 Dec 2026. 26 Dec 2026: the Shorts that held while the channel wasn't on a phone are booked on it now (releaseHeld). */
+export async function setYoutube(store, body, now, rand = Math.random) {
   const b = body && typeof body === "object" ? body : {};
   const all = await readAll(store, true);
   const page = (await B.readPagesStrict(store)).find((p) => p.id === String(b.page || "") && !p.retired);
@@ -1061,11 +1032,7 @@ export async function setYoutube(store, body, now) {
   if (!(all.state.phones || []).some((p) => p.udid === phone)) fail("Pick one of the farm's phones.");
   oneChannel(all.settings.accounts.filter((a) => a.id !== was), id, phone);
   if (was && was !== id && open(was)) fail("Cancel this channel's booked Shorts first.", 409, "scheduled");
-  const saved = await B.setYoutubePhone(store, now, page.id, handle, async () => {
-    /* read inside the write, so a transfer that starts meanwhile is seen */
-    const jobs = await readShorts(store, true);
-    if (jobs.some((x) => x.page === page.id && x.mac && x.claimedAt && !x.doneAt)) fail("The Mac has an upload open for this page. Settle it in YouTube Studio first.", 409, "running");
-  });
+  const saved = await B.setYoutubePhone(store, now, page.id, handle);
   const account = await changeSettings(store, (doc) => {
     if (was && was !== id) { const old = doc.accounts.find((x) => x.id === was); if (old) old.enabled = false; }
     let a = doc.accounts.find((x) => x.id === id);
@@ -1079,7 +1046,60 @@ export async function setYoutube(store, body, now) {
     a.page = page.id; a.phone = phone; a.enabled = true;
     return { ...a };
   });
-  return { ok: true, page: B.pageOut(saved), account };
+  const released = await releaseHeld(store, page.id, id, now, rand).catch(() => []);
+  return { ok: true, page: B.pageOut(saved), account, released };
+}
+/* 26 Dec 2026 (Luke: until a channel is on a phone its YouTube posts hold, then they go out as normal): every edit still
+   taken for this page that waits for YouTube (the take kept it: B.required) and has no YouTube booking, upload or
+   sighting yet gets its phone post now, after its TikTok post, with the caption its TikTok (or Instagram) post has
+   (none yet: Codex writes one, needs_caption). Oldest take first. -> the new post items */
+const HELD_RECS = ["taken", "confirming"];
+async function heldShorts(store, page, now) {
+  const recs = (await B.postRecords(store)).filter((r) => HELD_RECS.includes(r.state) && r.taken && r.taken.page === page.id &&
+    B.required(B.rowOfRecord(r), page).includes("youtube") && (!r.own || ["attached", "original"].includes(P.shortStatus(r))));
+  if (!recs.length) return [];
+  const from = Math.min(...recs.map((r) => Number(r.taken.at) || now));
+  const months = B.monthsBetween(from - 86400000, now + 86400000);
+  const [seen, ups] = await Promise.all([B.readSeen(store, months).catch(() => []),
+    Promise.all(months.map((m) => store.get("banks/uploads/" + m + ".json", { type: "json" }).catch(() => null)))]);
+  const uploaded = new Set(ups.flatMap((d) => (Array.isArray(d) ? d : [])).filter((u) => u && u.platform === "youtube" && u.result === "uploaded" && u.page === page.id).map((u) => u.edit));
+  return recs.filter((r) => !uploaded.has(r.name) && !B.exactFor(B.rowOfRecord(r), seen, "youtube"))
+    .sort((a, b) => Number(a.taken.at) - Number(b.taken.at));
+}
+export async function releaseHeld(store, pageId, accountId, now, rand = Math.random) {
+  const page = (await B.readPagesStrict(store)).find((p) => p.id === pageId && !p.retired);
+  if (!page || !B.youtubeOnPhone(page) || idOf("youtube", page.youtube) !== accountId) return [];
+  const recs = await heldShorts(store, page, now);
+  if (!recs.length) return [];
+  const all = await readAll(store, true);
+  const acc = all.settings.accounts.find((a) => a.id === accountId);
+  if (!acc || !acc.enabled || !runsHere(acc, page)) return [];
+  const made = [];
+  await mutate(store, POSTS, { items: [] }, (doc) => {
+    made.length = 0;
+    const items = list(doc);
+    for (const rec of recs) {
+      const mates = items.filter((p) => p.edit === rec.name && p.kind !== "story" && p.status !== "cancelled");
+      if (mates.some((p) => p.platform === "youtube" && counted(p))) continue;
+      const tt = mates.filter((p) => p.page === page.id && counted(p)).sort((x, y) => PHONE_APPS.indexOf(x.platform) - PHONE_APPS.indexOf(y.platform));
+      const words = tt.find((p) => p.caption) || null;
+      const after = Math.max(now, ...tt.map((p) => (Number(p.postedAt || p.at) || 0) + MIN_GAP_PAIR));
+      const slot = nextSlot(acc, accStatus(all.state, acc.id), items, all.settings, now, null, rand, after);
+      if (!slot) continue;
+      const it = { id: newId("s", now, rand), account: acc.id, platform: "youtube", page: page.id, edit: rec.name, day: slot.day, at: slot.at,
+        caption: words ? words.caption : "", status: words ? "scheduled" : "needs_caption", ...(words && words.captionBy ? { captionBy: words.captionBy } : {}),
+        createdAt: now, by: BY, heldFrom: Number(rec.taken.at) || 0 };
+      /* a Calendar booking remembers its whole group: the Short joins it */
+      if (tt.some((p) => p.calendarAccounts !== undefined)) {
+        const group = tt.map((p) => p.account).concat(acc.id).sort();
+        for (const p of tt) if (p.calendarAccounts !== undefined) p.calendarAccounts = group;
+        it.calendarAccounts = group;
+      }
+      items.push(it); made.push(it);
+    }
+    return made.length ? { replace: { ...(doc && typeof doc === "object" ? doc : {}), items } } : { skip: true };
+  });
+  return made.map((it) => ({ id: it.id, edit: it.edit, day: it.day, at: it.at, status: it.status }));
 }
 const MIN_GAP_PAIR = 30 * 60000;
 export const PACE_PLANNED = "farm/paceplanned.json";
@@ -1300,7 +1320,8 @@ function nowBinding(p, all, rec) {
 // Reconcile the saved account with the current page and device.
 function shortPlan(a, page, now) {
   const youtube = a.platform === "tiktok" && !B.youtubeOnPhone(page) && page.youtube || "";
-  const mode = !youtube ? "" : B.warmingOf(page).includes("youtube") ? "warming" : previewOwner(page, now) || "linked";
+  /* 26 Dec 2026: a channel not on a phone holds its Short ("linked": waits for a phone); no Mac route any more */
+  const mode = !youtube ? "" : B.warmingOf(page).includes("youtube") ? "warming" : "linked";
   return { youtube, mode };
 }
 async function guardNow(store, all, group, targets, adding, rec, now, delivering = false) {
@@ -1576,7 +1597,7 @@ export async function pause(store, body, now, on) {
    {name, accounts: [<account id>, …]} schedules it to exactly the accounts ticked, in one press. The rules stand:
    ONE account per app (rule 2: an app spots the same video on two of its accounts; a second one is refused in plain
    words), TikTok first and Instagram after it (the order below), never @badscandal / @badscandalfanedits, never YouTube
-   (Laura posts it from the take, as before). The take is for the record of the first account (TikTok's when there is
+   (26 Dec 2026: its YouTube is ticked only when a phone runs the channel; else it holds). The take is for the record of the first account (TikTok's when there is
    one) and waits only for the apps ticked on it; an account ticked from another record gets its item under its own
    record. {…, now: true} then sends them out at once through postNow (TikTok in 2 minutes, Instagram 8 after). */
 export async function autopost(store, body, now, titles, rand) {
@@ -1613,7 +1634,7 @@ function pickedAccounts(picked,all) {
     if (!ID_RE.test(id)) fail("Which account?");
     if (blocked(id)) fail(accLabel(id, all.settings.accounts) + " is never run by the farm.", 403, "blocked");
     const a = all.settings.accounts.find((x) => x.id === id);
-    if (/^youtube:/.test(id) && (!a || !a.enabled)) fail("The iPhone farm never posts on YouTube: Laura posts it there.");
+    if (/^youtube:/.test(id) && (!a || !a.enabled)) fail(accLabel(id, all.settings.accounts) + " isn't on a phone yet. Add this channel to a phone (Accounts) first.", 409, "noaccounts");
     if (!a || !a.enabled) fail(accLabel(id, all.settings.accounts) + " isn't on the iPhone farm. Put it on the farm first (Accounts), or download the video and post it by hand.", 409, "noaccounts");
     if (a.paused) fail(accLabel(id, all.settings.accounts) + " is paused. Resume it first (Accounts).", 409, "noaccounts");
     if (a.trackOnly) fail(accLabel(id, all.settings.accounts) + " is on track only: nothing is posted on it.", 409, "noaccounts");
@@ -1667,7 +1688,7 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
   if (!rec) fail("That edit isn't in Ready to post any more.", 409, "gone");
   // The Library's automatic and immediate paths need the same pinned bytes as
   // a Calendar upload. Do not accept a companion hash supplied by a client.
-  const shortPair=rec.own?await readyShortPair(store,rec,all,accs,now):null;
+  const shortPair=rec.own?await readyShortPair(store,rec,all,accs,now):null;  /* only its 9:16 hash, for the take */
   const items = all.posts.slice(), made = [];
   /* 8 Dec 2026 (Luke: "the post should always go to TikTok first"): accs is in FARM_PLATFORMS order (TikTok, then
      Instagram), and every later platform's time is picked after the earlier ones' (pickAt keeps 30 min on one phone) */
@@ -1693,11 +1714,8 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
     items.push(it); made.push(it);
     after = Math.max(after, slot.at + 60000);
   }
-  if(shortPair){
-    if(made.length!==accs.length || made[0]?.platform!=="tiktok")
-      fail("No room for the full group. Check Calendar for available times.",409,"pace");
-    made[0].youtubePair=shortPair;
-  }
+  if(shortPair && (made.length!==accs.length || made[0]?.platform!=="tiktok"))
+    fail("No room for the full group. Check Calendar for available times.",409,"pace");
   if (b.now === true && made.length !== accs.length) fail("One selected account cannot post. Check the accounts before trying again.", 409, "pace");
   if (!made.length) fail("No day fits in the next 90 days: posting may be off for these accounts.", 409, "pace");
   if (b.now === true) {
@@ -1782,19 +1800,16 @@ function calendarPicks(b,all){
   calCheck(accounts.length===b.accounts.length);
   return accounts;
 }
-async function calendarPair(b,rec,all,pages,accounts,fresh,now){
-  // Bind the composer's exact pair on preview, commit and every conditional retry.
-  const {page,handle,channelId,source}=b.pair||{};
-  const pg=pages.find(x=>x.id===page), route=pg?.studioRoute;
+async function calendarPair(b,rec,all,pages,accounts){
+  // Bind the composer's exact group on preview, commit and every conditional retry.
+  const {page,handle,source}=b.pair||{};
+  const pg=pages.find(x=>x.id===page);
   if(B.youtubeOnPhone(pg)||b.pair?.phone)return phonePair(b.pair,rec,all,pg,accounts);
-  const access=pg && B.accessOf(pg,"youtube"), pulse=await fresh("banks/studio-pulse.json");
-  if(!route || pg.retired || pg.youtube!==handle ||
-      route.handle!==handle || route.channelId!==channelId || route.account!==source ||
-      route.paused || route.privacy!=="public" || access?.state!=="ok" || access.channelId!==channelId ||
-      !B.livePlatforms(pg).includes("youtube") || accounts[0]?.id!==source || accounts[0].platform!=="tiktok" ||
-      accounts.some(a=>a.page!==page) || pulse?.status!=="ok" || pulse.apiAccess?.[channelId]!=="ready" ||
-      !pulse.channels?.includes(channelId) || !Number.isFinite(pulse.at) || pulse.at>now || now-pulse.at>900000)
-    fail("Check the linked TikTok and YouTube accounts and the Mac connection.",409,"pair");
+  /* 26 Dec 2026: no Mac / API route any more. A channel not on a phone is booked with its group all the same: TikTok and
+     Instagram go out as usual, its Short holds until the channel is on a phone (releaseHeld) */
+  if(!pg || pg.retired || !pg.youtube || pg.youtube!==handle || !B.livePlatforms(pg).includes("youtube") ||
+      accounts[0]?.id!==source || accounts[0].platform!=="tiktok" || accounts.some(a=>a.page!==page))
+    fail("The accounts in this group changed. Choose the group again.",409,"pair");
   // New post reserves both phone slots or neither. Reject stale, partial
   // choices on preview, confirmation and retries. Existing moves keep their destinations.
   if(rec.group==="anime" || rec.group==="movie" || rec.group===B.OWN_GROUP || (rec.group==="stock" && B.getsHers(pg))){
@@ -1807,7 +1822,7 @@ async function calendarPair(b,rec,all,pages,accounts,fresh,now){
         fail("Check "+B.PLATFORM_LABEL[platform]+" in Farm and choose the full account group again.",409,"pair");
     }
   }
-  return {page,handle,channelId,source};
+  return {page,handle,source,waiting:true};
 }
 /* 23 Dec 2026: a group whose channel a phone runs. Its YouTube is booked like the other phone accounts (or left out
    while it warms up), so there is no Mac route to pin: {phone: true} never reaches a booking. */
@@ -1826,24 +1841,14 @@ function phonePair(pair,rec,all,pg,accounts){
   }
   return {page:pg.id,handle:pg.youtube,source:pair.source,phone:true};
 }
+/* a group whose channel isn't on a phone still takes its Short with it (it holds until the channel is on a phone): an own
+   upload needs its 9:16 version all the same, pinned to the take (P.take checks the same hash) */
 async function readyShortPair(store,rec,all,accounts,now,pages=null,pair=null){
   pages=pages||await B.readPagesStrict(store);
   const page=pages.find(pg=>pg.id===accounts[0]?.page);
   if(!page || !B.livePlatforms(page).includes("youtube") || B.youtubeOnPhone(page))return null;
   const shortHash=await P.requireShort(store,rec);
-  // Pin native originals to the same API channel too. Older pages without
-  // a Mac route can never receive a separate file.
-  if(!pair && !page.studioRoute && !shortHash)return null;
-  if(rec.libraryCaption?.text && (/[<>]/.test(rec.libraryCaption.text) ||
-      /(?:^|\s)#(?:ad|sponsored|paidpartnership|aigenerated)(?:\s|$)/i.test(rec.libraryCaption.text)))
-    fail("This caption needs a disclosure or formatting check before automatic publishing.",409,"caption");
-  if(!pair){
-    const route=page.studioRoute;
-    const target={page:page.id,source:accounts[0].id,handle:page.youtube,channelId:route?.channelId};
-    const fresh=key=>store.get(key,{type:"json",consistency:"strong"});
-    pair=await calendarPair({pair:target},rec,all,pages,accounts,fresh,now);
-  }
-  return shortHash?{...pair,shortHash}:pair;
+  return shortHash?{...(pair||{}),shortHash}:pair;
 }
 function calendarDate(d,today){
   return typeof d==="string"&&DAY_RE.test(d)&&d>=today&&Number.isFinite(Date.parse(d))&&addDays(d,0)===d;
@@ -1910,7 +1915,7 @@ export async function calendarSlots(store,b,now){
   if(!kind)fail("Choose an account group.");
   if(!calendarDate(b.day,dayOf(now,all.settings.timezone)))fail("Choose a date from today onwards.");
   const accounts=calendarPicks(b,all);
-  const pair=await calendarPair(b,kind,all,pages,accounts,fresh,now);
+  const pair=await calendarPair(b,kind,all,pages,accounts);
   const pg=pages.find(x=>x.id===pair.page);
   if(!B.mayTake(pg,kind,kind.group,pages))fail("Choose a matching account group.",409,"pair");
   return calendarOpenings(all,accounts,b.day,now,[...all.posts,...all.stories.filter(counted)]);
@@ -1962,7 +1967,7 @@ async function calendarInput(store,b,now,doc,hold,scheduler){
     draftSnapshot(rec,b);
     if(b.pair!==undefined){
       if(!rec?.own || !rec.libraryCaption)fail("Choose a video from New post.",409,"pair");
-      options.pair=await calendarPair(b,rec,all,pages,accounts,fresh,now);
+      options.pair=await calendarPair(b,rec,all,pages,accounts);
       if(b.time!==undefined && (typeof b.time!=="string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)))
         fail("Choose a valid posting time.",400,"time");
       if(B.isHers(rec) && b.photoConsent!==true)fail("Confirm permission to share this personal footage.",409,"consent");
@@ -2091,9 +2096,8 @@ function calendarBuild(ctx,b,now,posts){
         at=pickAt(d,a,S.accounts,items,S.windows,tz,now,null,()=>0,after-1);
       if(!at||dayOf(at,tz)!==d)return !early&&made.length?place(rows,d,existing,[],true):null;
       // The take alone only lists apps on the first page. Remember cross-page picks too.
-      const pinned=options.pair && !options.pair.phone && rows===moving && p.platform==="tiktok";
-      const next={...p,at,day:d,dayOnly:!(pinned&&options.time),calendarPlaced:true,calendarAccounts:membership(rows),updatedAt:now,
-        ...(pinned?{youtubePair:options.pair}:{}),...(options.pair?.phone&&options.time&&rows===moving&&p.platform==="tiktok"?{dayOnly:false}:{})};
+      const timed=options.pair && options.time && rows===moving && p.platform==="tiktok";
+      const next={...p,at,day:d,dayOnly:!timed,calendarPlaced:true,calendarAccounts:membership(rows),updatedAt:now};
       made.push(next);items.push(next);after=at+MIN_GAP_PAIR;
     }
     return made;
@@ -2166,9 +2170,10 @@ function calendarBuild(ctx,b,now,posts){
     if(p.page===owner&&required(p).includes("youtube")&&!B.youtubeOnPhone(pageOf(p))&&!plan.youtube.some(x=>x.edit===p.edit))
       plan.youtube.push({edit:p.edit,title:title(p.edit),handle:pageOf(p).youtube,follows:p.day});
   }
-  if(options.pair&&!options.pair.phone&&!plan.youtube.some(x=>x.edit===edit&&x.handle===options.pair.handle))
+  if(options.pair?.handle&&!options.pair.phone&&!plan.youtube.some(x=>x.edit===edit&&x.handle===options.pair.handle))
     return reject("pair","The YouTube destination changed. Check this pair before scheduling.");
-  if(options.pair?.shortHash)plan.warnings.push("Phone accounts use the original. YouTube uses the attached 9:16 Short after TikTok confirms.");
+  /* 26 Dec 2026: a channel not on a phone holds its Short until it is (TikTok and Instagram go out as usual) */
+  for(const y of plan.youtube)plan.warnings.push("YouTube @"+y.handle+" isn't on a phone yet: its Short waits until you add the channel to a phone (Accounts).");
   if(changed.some(p=>!p.caption))plan.warnings.push("A caption is still needed before the phone can post.");
   plan.summary=multi?"Move "+dates.size+" videos and keep their linked accounts together?":old?"Move both videos and keep their linked accounts together?":(adding?"Schedule ":"Move ")+title(edit)+" on "+day+"?";
   plan.ok=true;
@@ -2543,7 +2548,7 @@ export async function saveProfile(store, body, now, by) {
   if (f.username !== undefined) {
     const v = handleOf(f.username);
     if (!USER_RE[a.platform].test(v) || /^\.|\.$|\.\./.test(v)) fail("A " + platLabel(a.platform) + " username is letters, numbers, dots and underscores" + (a.platform === "tiktok" ? ", 2 to 24 of them." : ", up to 30."));
-    if (BLOCKED.includes(v)) fail("@" + v + " is never run by the farm.", 403, "blocked");
+    if (blocked(idOf(a.platform, v))) fail("@" + v + " is never run by the farm.", 403, "blocked");
     if (all.settings.accounts.some((x) => x.id !== a.id && x.platform === a.platform && x.handle === v)) fail("Another farm account is @" + v + ".");
     if (v !== a.handle) { want("username"); fields.username = v; }
   }
@@ -2759,7 +2764,7 @@ async function applyActivity(store, added, now) {
     });
     /* the id stays (it is the key everywhere); the account's handle is the new username from now on */
     for (const r of renames) {
-      if (!HANDLE_RE.test(r.handle) || BLOCKED.includes(r.handle)) continue;
+      if (!HANDLE_RE.test(r.handle) || blocked(idOf(String(r.id).split(":")[0], r.handle))) continue;
       await changeSettings(store, (doc) => { const a = doc.accounts.find((y) => y.id === r.id); if (a) a.handle = r.handle; }).catch(() => {});
     }
   }
@@ -2921,51 +2926,4 @@ export function sampleAccount(now, id) {
   return { sample: true, now, timezone: s.timezone, account: a, schedule: s.schedule.filter((r) => r.account === a.id), activity: s.activity.filter((x) => x.account === a.id),
     profile: profileView(a, pe, now, s.timezone), follow: followView(a, follow, s.timezone, now),
     posts: s.schedule.filter((r) => r.account === a.id && r.kind === "post").map((r) => ({ id: r.id, account: r.account, edit: r.edit, status: r.status, day: r.day, at: r.at, postedAt: r.postedAt || 0, stats: r.stats || null, postUrl: r.postUrl || "", verified: r.verified || "", removed: r.removed || "" })) };
-}
-
-// Same posting state shown on Accounts. No change to warm-up, pace or bookings.
-export async function studioSources(store, now) {
-  const all=await readAll(store);
-  const online=all.state.at>0 && now>=all.state.at && now-all.state.at<ONLINE_MS;
-  return all.settings.accounts.filter(a=>a.platform==="tiktok").map(a=>{
-    const row=accountRow(a,all,{},[]);
-    return {...a, confirmedPosting:!!(online && row.status==="posting" && row.posted>0 && row.lastPost>0 && row.lastPost<=now)};
-  });
-}
-
-// Owner repair for legacy group flags only. Never change phone settings or reservations.
-// Repeat the live evidence checks if another owner changed the group concurrently.
-export async function reconcileJournalPhones(store, now, b) {
-  const stop = () => fail("Check both phones and their recent posts in Accounts. Nothing changed.", 409, "phone_check");
-  if (!b?.page || !b.source || !b.instagram || !b.youtube || !b.channelId || !Array.isArray(b.warming)) stop();
-  await mutate(store, B.PAGES_KEY, [], async pages => {
-    const p = Array.isArray(pages) && pages.find(x => x.id === b.page && !x.retired);
-    const route = p?.studioRoute;
-    if (!p || !B.getsHers(p) || !B.lockedTypes(p).includes("stock") || !B.handlesStyle(p, "stock") ||
-        !route || route.paused || route.channelId !== b.channelId || route.account !== b.source ||
-        route.handle !== b.youtube || p.youtube !== b.youtube || B.accessOf(p,"youtube").state !== "ok" ||
-        B.accessOf(p,"youtube").channelId !== route.channelId || !p.tiktok || !p.instagram ||
-        b.source !== idOf("tiktok",p.tiktok) || b.instagram !== idOf("instagram",p.instagram)) stop();
-    const flags = B.warmingOf(p).filter(pl => FARM_PLATFORMS.includes(pl));
-    if (!flags.length || flags.length !== b.warming.length || flags.some(pl => !b.warming.includes(pl))) stop();
-    const all = await readAll(store,true);
-    const fresh = at => Number.isSafeInteger(at) && at > 0 && at <= now && now - at < ONLINE_MS;
-    if (!fresh(all.state.at)) stop();
-    for (const id of [b.source,b.instagram]) {
-      const match = all.settings.accounts.filter(x => x.id === id);
-      const a = match[0], reported = accStatus(all.state,id);
-      if (match.length !== 1 || a.page !== p.id || a.platform !== id.split(":")[0] || !a.enabled || a.paused || a.trackOnly ||
-          !a.posting?.on || blocked(id) || !reported || reported.id !== id || reported.page !== p.id ||
-          !a.phone || reported.phone !== a.phone || reported.status !== "posting" || !fresh(reported.at) ||
-          !all.state.phones?.some(ph => ph.udid === a.phone && ph.online === true)) stop();
-      if (flags.includes(a.platform) && !all.posts.some(x =>
-          x.page === p.id && x.account === id && x.platform === a.platform &&
-          ["posted","verified"].includes(x.status) && x.verified !== "not_visible" &&
-          Number.isSafeInteger(x.postedAt) && x.postedAt > 0 && x.postedAt <= now)) stop();
-    }
-    p.warming = p.warming.filter(pl => !flags.includes(pl));
-    p.updatedAt = new Date(now).toISOString();
-    return {replace:pages};
-  });
-  return {ok:true};
 }

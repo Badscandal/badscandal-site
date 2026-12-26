@@ -150,7 +150,6 @@ import * as D from "../lib/downloads.mjs";
 import * as M from "../lib/machine.mjs";
 import * as Ops from "../lib/operators.mjs";
 import * as F from "../lib/farm.mjs";
-import { runRelease } from "./ytrelease.mjs";
 import * as AC from "../lib/accounts.mjs"; /* 8 Dec 2026 (Accounts v2): an account, not a group, is what a person adds and changes */
 import * as I from "../lib/ideas.mjs";
 import * as U from "../lib/uploads.mjs";
@@ -248,9 +247,13 @@ async function route(req, ctx) {
     try { ctx.after(p); } catch {}
   };
 
+  /* 26 Dec 2026 (Luke: "remove all links to youtube API's we won't use them anymore"): the Mac's YouTube publisher
+     (shorts/pulse, poll, report, readiness, access, metrics) is retired. Every channel posts from a phone. A clean
+     refusal, before any key check, so the old service stops on its own. */
+  if (sub.startsWith("shorts/")) return json(410, { error: "Retired: YouTube posts from the iPhone farm now. HQ no longer uses the YouTube API.", code: "retired" });
   /* the worker: the cloud, or the Mac mini (status, poll, decisions, upload/* all before the login check) */
   if (sub === "captions/library/part" || sub === "captions/library/answer" || sub === "direction/part" || sub === "direction/stored" || sub === "status" || sub === "poll" || sub === "decisions" || sub.startsWith("upload/") || sub === "downloads/pull" || sub === "machine/log" || sub === "ideas/answer" || sub === "gp-preview" ||
-      sub === "shorts/pulse" || sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness" || sub === "shorts/access" || sub === "shorts/metrics" || sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
+      sub === "farm/sync" || sub === "farm/shot" || sub.startsWith("farm/file/") || sub.startsWith("farm/profile-photo/") || sub === "captions/answer" ||
       sub === "hjstore/part" || sub === "hjstore/ack" || sub === "operators/sync") {
     const token = env("EDITS_WORKER_TOKEN");
     if (!token) return json(404, { error: "Not found" });
@@ -328,21 +331,6 @@ async function route(req, ctx) {
     }
     /* 8 Dec 2026 (the iPhone farm, netlify/lib/farm.mjs; farm-link/FARM-HQ-CONTRACT.md): farm-link reports and is told
        what to do; a screenshot; an autopost video's pieces (only while a post item waits for it); Codex captions */
-    if (sub === "shorts/metrics") {
-      if (!prod || mode !== "mac") return json(404, {error:"Not found"});
-      if (req.method !== "POST") return json(405,{error:"Use POST"});
-      return json(200, await U.shortsMetrics(store(),now,await readBody(req,8192)));
-    }
-    if (sub === "shorts/pulse" || sub === "shorts/poll" || sub === "shorts/report" || sub === "shorts/readiness" || sub === "shorts/access") {
-      if (req.method !== "POST") return json(405, { error: "Use POST" });
-      const body = await readBody(req, 8192);
-      if (sub === "shorts/pulse") return json(200, await U.studioPulse(store(),now,body));
-      if (sub === "shorts/access") return json(200, await U.observeStudio(store(), now, body, await F.studioSources(store(),now)));
-      if (sub === "shorts/readiness") return json(200, await U.studioReadiness(store(), now, body, await F.studioSources(store(),now)));
-      if (sub === "shorts/report" && body?.state==="existing")
-        return json(200,await U.existingDraftIntent(store(),now,body,await F.studioSources(store(),now)));
-      return json(200, sub === "shorts/poll" ? await U.macPoll(store(), now, body) : await U.macReport(store(), now, body));
-    }
     if (sub === "farm/sync") {
       if (req.method !== "POST") return json(405, { error: "Use POST" });
       const body = await readBody(req, 2 * 1024 * 1024);
@@ -351,18 +339,6 @@ async function route(req, ctx) {
       const out = await F.sync(store(), body, now);
       /* 11 Dec 2026: once, the farm's warming-only niches become "Not set yet" (accounts.mjs notSetOnce); never fails the sync */
       await AC.notSetOnce(store(), now).catch(() => console.log("notset fix: couldn't run, tries again at the next sync"));
-      /* 11 Dec 2026 (Luke: ping Laura as soon as both apps are up): this sync just confirmed TikTok or Instagram,
-         so her Desk push goes out in this same request, after the phone has its answer. Deploy previews stay quiet.
-         The every-minute job still covers the 10-minute gap, the 08:00 window, a re-push and a red note. */
-      const ping = out.youtubePing === true;
-      if (Object.prototype.hasOwnProperty.call(out, "youtubePing")) delete out.youtubePing;
-      if (ping && prod && ctx.after) {
-        const editsStore = store();
-        const p = runRelease(editsStore, getStore({ name: "staff", consistency: "strong" }), now, ctx.fetch || fetch).catch((e) => {
-          console.error("yt release failed", e && e.name ? e.name : "Error");
-        });
-        try { ctx.after(p); } catch {}
-      }
       return json(200, newAccounts ? { ...out, newAccounts } : out);
     }
     if (sub === "farm/shot") {
@@ -537,7 +513,7 @@ async function route(req, ctx) {
       return new Response(bytes, { status: 200, headers: { "Content-Type": "image/jpeg", "Content-Length": String(bytes.length), "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex, nofollow" } });
     }
     /* 8 Dec 2026 (YouTube follows the farm): + youtube = Laura's light, health, activity, rows and day notes */
-    if (sub === "farm/overview" && req.method === "GET") { const [o, yt] = await Promise.all([F.overview(store(), now), U.youtubeView(store(), now).catch(() => null)]); return json(200, { ...o, youtube: yt, canManageStudio: me.owner === true, canScheduleOwn: me.scheduleOwn === true }); }
+    if (sub === "farm/overview" && req.method === "GET") { const [o, yt] = await Promise.all([F.overview(store(), now), U.youtubeView(store(), now).catch(() => null)]); return json(200, { ...o, youtube: yt, canManageYoutube: me.owner === true, canScheduleOwn: me.scheduleOwn === true }); }
     if (sub === "farm/account" && req.method === "GET") return json(200, await F.account(store(), url.searchParams.get("id"), now));
     /* Pamba round 2 (8 Dec 2026): a profile picture as it was uploaded; a story file's pieces and the photo come in big */
     const fp = /^farm\/photo\/(p[a-z0-9]{8,20})$/.exec(sub);
@@ -605,10 +581,6 @@ async function route(req, ctx) {
     r.libraryCaptions=!!(prod && mode==="mac");
     r.canEditDrafts=!!me.owner;
     const owners = new Map((await B.readPagesStrict(store())).map(p=>[p.id,p]));
-    for (const page of r.pages || []) {
-      const mac = U.previewOwner(owners.get(page.id) || page,now);
-      if (mac) page.macShorts = mac;
-    }
     /* 7 Dec 2026 (bot uploads): not enough approved for tomorrow (per group), the bot's checks today, its upload notes */
     /* 8 Dec 2026 (YouTube follows the farm): the "not enough approved" lines are gone; Laura's checks stay */
     const [checks, ups] = await Promise.all([U.checksToday(store(), now).catch(() => []), U.uploadRowsFor(store(), now).catch(() => ({}))]);
@@ -619,9 +591,9 @@ async function route(req, ctx) {
     }
     /* 8 Dec 2026 (Accounts v3): Going out is information only: each held edit's lights (TikTok · Instagram · YouTube)
        and the issues Laura reported for it; byHand = a person took it to post themselves (its download lives in Ready) */
-    // The public page summary omits routing. Supply it only to the status
-    // reader so a pending Mac Short uses the same description as Calendar.
-    const statusPages=(r.pages || []).map(p=>({...p,studioRoute:owners.get(p.id)?.studioRoute}));
+    // The page summary carries youtubePhone as a flag only. The status reader needs the stored mark (which channel is on
+    // a phone) to tell a held Short from a phone one.
+    const statusPages=(r.pages || []).map(p=>({...p,youtubePhone:owners.get(p.id)?.youtubePhone}));
     await U.goingOut(store(), now, r.taken || [], statusPages).catch(() => {});
     for (const t of r.taken || []) t.byHand = t.by !== F.BY && !Object.values(U.UPLOAD_BOT).concat(["Nova"]).includes(t.by);
     tidyLater();
@@ -765,22 +737,14 @@ async function route(req, ctx) {
   }
   /* 8 Dec 2026 (Accounts v2): add an account, change what it posts / which accounts post the same videos / posts a day,
      or take it out. The page record underneath is made, changed or retired for the person (netlify/lib/accounts.mjs). */
-  if (sub === "accounts/confirm-phones" && req.method === "POST") {
-    admin();
-    if (!me.owner) throw new E.EditsError("Only the owner can confirm these phones.",403,"owner_only");
-    return json(200,await F.reconcileJournalPhones(store(),now,await readBody(req,2048)));
-  }
+  /* 26 Dec 2026: the Mac Studio pairing and its phone repair are retired with the YouTube API */
+  if ((sub === "accounts/confirm-phones" || sub === "accounts/studio") && req.method === "POST")
+    return json(410, { error: "Retired: YouTube posts from the iPhone farm now. Add the channel to a phone instead.", code: "retired" });
   /* 23 Dec 2026: a page's YouTube channel on a farm phone, or off it (farm.mjs setYoutube) */
   if (sub === "accounts/youtube-phone" && req.method === "POST") {
     admin();
     if (!me.owner) throw new E.EditsError("Only the owner can change YouTube publishing.",403,"owner_only");
     return json(200,await F.setYoutube(store(),await readBody(req,2048),now));
-  }
-  if (sub === "accounts/studio" && req.method === "POST") {
-    admin();
-    if (!me.owner) throw new E.EditsError("Only the owner can change Studio routing.",403,"owner_only");
-    const b=await readBody(req,2048);
-    return json(200,await U.setStudio(store(),now,b,await F.studioSources(store(),now)));
   }
   if (sub === "accounts/save" && req.method === "POST") { admin(); return json(200, await AC.saveAccount(store(), now, await readBody(req))); }
   if (sub === "accounts/niche" && req.method === "POST") { admin(); return json(200, await AC.saveNiche(store(), now, await readBody(req))); }

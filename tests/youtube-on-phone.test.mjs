@@ -1,17 +1,16 @@
-/* A YouTube channel run by a farm phone (23 Dec 2026). What it pins:
-   - one uploader: once a channel is on a phone, neither the Mac nor a browser job can be handed its Shorts, and a
-     channel the Mac is uploading to right now can't be moved;
-   - it warms up and posts like the page's other accounts, TikTok first;
-   - only the owner moves a channel; channels the Mac keeps are refused; one channel a phone.
+/* A YouTube channel run by a farm phone (23 Dec 2026; 26 Dec 2026: the only way a Short goes out). What it pins:
+   - no Mac, no browser: a channel not on a phone holds its Shorts (not handed out, never late, "add it to a phone"),
+     and TikTok and Instagram of the same video carry on;
+   - on a phone it warms up and posts like the page's other accounts, TikTok first, and the Shorts that held are booked;
+   - only the owner moves a channel; only the main account is refused on YouTube; one channel a phone;
+   - the Mac's old YouTube routes answer 410.
    Every name and key is made up. */
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as B from "../netlify/lib/banks.mjs";
 import * as F from "../netlify/lib/farm.mjs";
-import * as R from "../netlify/lib/yt-release.mjs";
 import * as U from "../netlify/lib/uploads.mjs";
 import * as AC from "../netlify/lib/accounts.mjs";
-import { routeFor } from "../netlify/lib/mac-shorts.mjs";
 import { handleEdits } from "../netlify/functions/edits.mjs";
 import { makeSession } from "../netlify/lib/session.mjs";
 import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
@@ -21,10 +20,9 @@ const PHONE = "00008101-0000000000000AAA", PHONE_B = "00008101-0000000000000BBB"
 const TT = "tiktok:example", IG = "instagram:example", YT = "youtube:new-example";
 let seq = 0;
 const rand = () => ((seq = (seq * 9301 + 49297) % 233280) / 233280);
-const saved = process.env.MAC_SHORTS_ROUTES;
-afterEach(() => { if (saved === undefined) delete process.env.MAC_SHORTS_ROUTES; else process.env.MAC_SHORTS_ROUTES = saved; });
 
-/* a page whose YouTube goes out from the Mac, with one TikTok already posted and its Short waiting for the Mac */
+/* a page whose YouTube isn't on a phone (it kept an old Mac route in storage), with one TikTok already posted and its
+   Short held */
 async function fixture() {
   const s = memoryDesk(), at = NOW - 60000;
   await s.setJSON(B.PAGES_KEY, [{ id: "pgexample1", name: "Sample page", family: "movie", styles: ["movie"], tiktok: "example", instagram: "example", youtube: "example", warming: [],
@@ -35,57 +33,88 @@ async function fixture() {
     await s.setJSON("post/" + n + ".json", { name: n, state: "ready", size: 10, chunks: 1, sha256: "b".repeat(64), song: "touchme", film: "Made Up Film", tone: "heartbreak", group: "movie", readyAt: NOW - H });
     await s.set("postpart/" + n + "/0", new Uint8Array(10).fill(7));
   }
-  await s.setJSON("farm/posts.json", { items: [{ id: "s123", account: TT, platform: "tiktok", page: "pgexample1", edit: EDIT, createdAt: at, status: "posted", verified: "pending", postedAt: NOW - 2000, caption: "Example caption" }] });
+  await s.setJSON("farm/posts.json", { items: [{ id: "s123", account: TT, platform: "tiktok", page: "pgexample1", edit: EDIT, createdAt: at, at, status: "posted", verified: "pending", postedAt: NOW - 2000, caption: "Example caption" }] });
   await F.sync(s, { phones: [{ udid: PHONE, model: "iPhone 13", online: true }, { udid: PHONE_B, model: "iPhone 12", online: true }], accounts: [{ id: TT, phone: PHONE, status: "posting", warmDay: 7, postDay: 1 }, { id: IG, phone: PHONE, status: "posting", warmDay: 7, postDay: 1 }] }, NOW);
   await s.setJSON(F.SETTINGS, { timezone: "Europe/Dublin", tzMoved: true, windows: F.WINDOWS_DEFAULT, seeded: true, accounts: [TT, IG].map((id) => ({ id, platform: id.split(":")[0], handle: "example", page: "pgexample1", phone: PHONE, enabled: true,
     warming: { ...F.cleanWarming({ searchOn: true, searchTerms: ["anime edits"] }) }, posting: F.cleanPosting({ on: true, posts: 2, everyDays: 7 }) })) });
   return s;
 }
 const page = async (s) => (await B.readPages(s))[0];
-const release = (s, now = NOW) => U.releaseTick(s, memoryDesk(), now, { rand, send: () => assert.fail("Unexpected message"), fetchImpl: () => assert.fail("Network") });
-const poll = (s, now = NOW, o = {}) => U.macPoll(s, now, { channelId: CHANNEL, claim: "a".repeat(32), privacy: "public", ...o });
-const move = (s, o = {}, now = NOW) => F.setYoutube(s, { page: "pgexample1", handle: "@New-Example", phone: PHONE, ...o }, now);
+const move = (s, o = {}, now = NOW) => F.setYoutube(s, { page: "pgexample1", handle: "@New-Example", phone: PHONE, ...o }, now, rand);
+const posts = async (s) => (await s.get("farm/posts.json", { type: "json" })).items;
+const ytLight = async (s, now = NOW) => {
+  const rec = await s.get("post/" + EDIT + ".json", { type: "json" });
+  return U.lightsFor(rec, await page(s), [], await posts(s), {}, [], now).lights.find((l) => l.platform === "youtube");
+};
 
-test("moving a channel to a phone takes a waiting Short away from the Mac and from every by-hand list", async () => {
+test("a channel not on a phone holds its Short: never late, nobody uploads it, and HQ says to add it to a phone", async () => {
   const s = await fixture();
-  await release(s);
-  assert.equal((await U.youtubeWaiting(s, NOW)).list.length, 1, "the Mac had it");
+  for (const t of [NOW, NOW + 3 * DAY]) {
+    const l = await ytLight(s, t);
+    assert.deepEqual([l.state, l.hold, l.text], ["waiting", "phone", U.NEEDS_PHONE]);
+  }
+  const rec = await s.get("post/" + EDIT + ".json", { type: "json" });
+  const tv = B.trackView(B.rowOfRecord(rec), await page(s), [], NOW + 3 * DAY);
+  assert.equal(tv.platforms.youtube.state, "waiting", "never red while it waits for a phone");
+  assert.match(tv.platforms.youtube.words, /waiting for a phone/);
+  const v = await U.youtubeView(s, NOW);
+  assert.deepEqual([v.channels[0].phone, v.channels[0].light.state, v.channels[0].light.text], [undefined, "needs_phone", "Add this channel to a phone"]);
+  assert.equal(v.channels[0].api, undefined); assert.equal(v.channels[0].studio, undefined);
+  assert.deepEqual(v.laura.rows.map((r) => [r.why, r.reason]), [["phone", "Add this channel to a phone"]]);
+  assert.deepEqual(U.channelsToFix(v.laura), [], "never Laura's to fix");
+  const row = v.rows.find((r) => r.edit === EDIT);
+  assert.deepEqual([row.status, row.yt.hold, row.yt.text], ["scheduled", "phone", U.NEEDS_PHONE]);
+  assert.doesNotMatch(JSON.stringify(v), /Connect YouTube|API|Mac Mini|Laura posts/);
+  const q = await U.uploadQueue(s, NOW, { bot: "Laura", platform: "youtube", secret: "made-up" });
+  assert.deepEqual([q.groups, q.going_out.map((x) => x.edit), q.note], [[], [EDIT], U.YOUTUBE_PHONES]);
+  /* TikTok and Instagram carry on: the farm is handed its Instagram post as usual */
+  const all = await posts(s);
+  await s.setJSON("farm/posts.json", { items: all.concat({ id: "s124", account: IG, platform: "instagram", page: "pgexample1", edit: EDIT, at: NOW + H, status: "scheduled", caption: "Example caption", createdAt: NOW }) });
+  const out = await F.sync(s, { accounts: [] }, NOW + 1000);
+  assert.deepEqual(out.posts.map((p) => p.account), [IG]);
+});
+
+test("putting the channel on a phone books its held Short after TikTok, with TikTok's caption, and clears the old route", async () => {
+  const s = await fixture();
   const r = await move(s);
-  assert.equal(r.page.youtube, "New-Example");
-  assert.equal(r.page.youtubePhone, true);
+  assert.deepEqual([r.page.youtube, r.page.youtubePhone], ["New-Example", true]);
   const pg = await page(s);
   assert.equal(pg.studioRoute, undefined);
   assert.equal(B.accessOf(pg, "youtube").state, "waiting", "the old channel's access is not the new one's");
-  for (const t of [NOW, NOW + H, NOW + DAY]) {
-    await release(s, t);
-    assert.equal((await poll(s, t)).job, null);
-  }
-  assert.equal((await U.youtubeWaiting(s, NOW)).list.length, 0);
-  assert.equal(U.lauraChannels({ pages: [pg], uploads: [], issues: [], relItems: [], now: NOW }).rows.length, 0);
-  const q = await U.uploadQueue(s, NOW, { bot: "Laura", platform: "youtube", secret: "made-up" });
-  assert.deepEqual([q.groups, q.needs_channel], [[], []]);
+  assert.deepEqual(r.released.map((x) => [x.edit, x.status]), [[EDIT, "scheduled"]]);
+  const yt = (await posts(s)).find((p) => p.platform === "youtube");
+  assert.deepEqual([yt.account, yt.page, yt.edit, yt.caption, yt.status], [YT, "pgexample1", EDIT, "Example caption", "scheduled"]);
+  assert.ok(yt.at >= NOW + 6 * DAY, "after its warm-up");
+  assert.deepEqual(B.required(B.rowOfRecord(await s.get("post/" + EDIT + ".json", { type: "json" })), pg), ["tiktok", "instagram", "youtube"], "still waited for");
+  const l = await ytLight(s);
+  assert.deepEqual([l.state, l.hold], ["waiting", undefined], "no longer held for a phone");
+  /* once only: moving it again books nothing twice */
+  assert.deepEqual(await F.releaseHeld(s, "pgexample1", YT, NOW + 1000, rand), []);
+  assert.equal((await posts(s)).filter((p) => p.platform === "youtube").length, 1);
+  /* the phone is handed it once the account posts (here: warm-up done) */
+  const out = await F.sync(s, { phones: [{ udid: PHONE, online: true }], accounts: [TT, IG, YT].map((id) => ({ id, phone: PHONE, status: "posting", warmDay: 7, postDay: 1 })) }, NOW + 2000);
+  assert.ok(out.posts.some((p) => p.account === YT && p.edit === EDIT));
 });
 
-test("the phone wins even when a Mac route is left in the deployment settings or on the page", async () => {
+test("a held Short already uploaded, or one with no 9:16 file, is not booked again", async () => {
+  const s = await fixture();
+  await s.setJSON("banks/uploads/2026-12.json", [{ edit: EDIT, page: "pgexample1", platform: "youtube", result: "uploaded", at: NOW - 1000 }]);
+  await s.setJSON("post/edit-c.json", { name: "edit-c", own: true, state: "taken", size: 9, chunks: 1, sha256: "c".repeat(64), frame: { width: 1920, height: 1080 }, taken: { page: "pgexample1", at: NOW - 30000, platforms: ["tiktok", "instagram", "youtube"] } });
+  const r = await move(s);
+  assert.deepEqual(r.released, []);
+  assert.equal((await posts(s)).filter((p) => p.platform === "youtube").length, 0);
+});
+
+test("a YouTube post whose channel isn't on a phone any more is never handed out", async () => {
   const s = await fixture();
   await move(s);
-  const pg = await page(s), rec = { name: "edit-a", taken: { page: pg.id, at: NOW + 1, platforms: ["tiktok", "youtube"] } };
-  const route = { channelId: CHANNEL, account: TT, privacy: "public", since: new Date(NOW - 90000).toISOString() };
-  assert.equal(routeFor(rec, pg, JSON.stringify({ [pg.id]: route })), null);
-  assert.equal(routeFor(rec, { ...pg, studioRoute: route }), null);
-  assert.ok(routeFor(rec, { ...pg, youtubePhone: undefined, studioRoute: route }), "the same page off the phone");
-  await assert.rejects(U.setStudio(s, NOW, { page: pg.id, action: "enable", handle: "New-Example", channelId: CHANNEL }, []), /off the phone first/);
-});
-
-test("a channel the Mac is uploading to right now stays with the Mac", async () => {
-  const s = await fixture();
-  await release(s);
-  let t = NOW, job = null;
-  while (!job && t < NOW + 3 * H) { t += 5 * 60000; job = (await poll(s, t)).job; }
-  assert.ok(job, "claimed");
-  await assert.rejects(move(s, {}, t), /upload open/);
-  assert.equal((await page(s)).youtube, "example");
-  assert.ok(!(await F.readSettings(s)).accounts.some((a) => a.platform === "youtube"));
+  await F.sync(s, { phones: [{ udid: PHONE, online: true }], accounts: [TT, IG, YT].map((id) => ({ id, phone: PHONE, status: "posting", warmDay: 7, postDay: 1 })) }, NOW + 1000);
+  const [pg] = await s.get(B.PAGES_KEY, { type: "json" });
+  delete pg.youtubePhone;
+  await s.setJSON(B.PAGES_KEY, [pg]);
+  const out = await F.sync(s, { accounts: [] }, NOW + 2000);
+  assert.ok(!out.posts.some((p) => p.account === YT));
+  assert.equal((await posts(s)).find((p) => p.account === YT).status, "scheduled", "it stays booked");
 });
 
 test("the channel joins the farm with the page's searches and pace, and warms up before anything is booked", async () => {
@@ -111,39 +140,34 @@ test("a posted Short counts for its video, and pings nobody to upload it", async
   await F.sync(s, { phones: [{ udid: PHONE, online: true }], accounts: [TT, IG, YT].map((id) => ({ id, phone: PHONE, status: "posting", warmDay: 7, postDay: 1 })) }, NOW + 1000);
   const { items } = await F.autopost(s, { name: "edit-a", page: "pgexample1" }, NOW + 2000, {}, rand);
   const yt = items.find((i) => i.platform === "youtube");
-  await s.setJSON("farm/posts.json", { items: items.map((i) => ({ ...i, caption: "Made up", status: "scheduled" })) });
+  const others = (await posts(s)).filter((i) => i.edit !== "edit-a");
+  await s.setJSON("farm/posts.json", { items: others.concat(items.map((i) => ({ ...i, caption: "Made up", status: "scheduled" }))) });
   const t = yt.at + 5 * 60000, url = "https://www.youtube.com/shorts/abcdefghijk";
   const r = await F.sync(s, { accounts: [], posts: [{ item: yt.id, postedAt: yt.at + 60000, url, verified: "verified", basis: "link" }] }, t);
   assert.equal(r.youtubePing, undefined);
-  const row = (await s.get("farm/posts.json", { type: "json" })).items.find((i) => i.id === yt.id);
+  const row = (await posts(s)).find((i) => i.id === yt.id);
   assert.deepEqual([row.status, row.postUrl], ["verified", url]);
 });
 
-test("a video taken before the move doesn't wait for a phone Short that was never booked", async () => {
+test("refusals: the main account, an unknown phone, a second channel on a phone; the fan-edits channel may go on a phone", async () => {
   const s = await fixture();
-  const rec = await s.get("post/" + EDIT + ".json", { type: "json" });
-  assert.deepEqual(B.required(B.rowOfRecord(rec), await page(s)), ["tiktok", "instagram", "youtube"]);
-  await move(s);
-  const pg = await page(s);
-  assert.deepEqual(B.required(B.rowOfRecord(rec), pg), ["tiktok", "instagram"]);
-  assert.deepEqual(B.required({ ...B.rowOfRecord(rec), at: NOW + 1 }, pg), ["tiktok", "instagram", "youtube"]);
-});
-
-test("refusals: the Mac's channels, an unknown phone, a second channel on a phone, a taken handle", async () => {
-  const s = await fixture();
-  for (const handle of ["badscandal", "badscandalfanedits", "HerselfJournal"]) await assert.rejects(move(s, { handle }), /never run on a phone/);
+  const [main, fan] = F.BLOCKED;
+  await assert.rejects(move(s, { handle: main }), /never run on a phone/);
+  assert.equal(F.blocked("youtube:" + main), true);
+  assert.equal(F.blocked("youtube:" + fan), false, "YouTube from a phone now");
+  assert.deepEqual(["tiktok", "instagram"].map((pl) => F.blocked(pl + ":" + fan)), [true, true], "still never on TikTok or Instagram");
   await assert.rejects(move(s, { handle: "" }), /@handle/);
   await assert.rejects(move(s, { phone: "00008101-NOTAPHONE" }), /farm's phones/);
   await assert.rejects(move(s, { phone: undefined }), /farm's phones/);
   await assert.rejects(F.saveSettings(s, { account: "youtube:someone" }, NOW), /on a phone in Accounts/);
   assert.equal((await page(s)).youtube, "example", "nothing changed");
-  await move(s);
+  const r = await move(s, { handle: fan });
+  assert.equal(r.account.id, "youtube:" + fan);
   await s.setJSON(B.PAGES_KEY, (await B.readPages(s)).concat({ id: "pgexample2", name: "Second", family: "movie", styles: ["movie"], tiktok: "second", warming: [] }));
   await assert.rejects(F.setYoutube(s, { page: "pgexample2", handle: "other-one", phone: PHONE }, NOW), /already runs/);
-  await assert.rejects(F.setYoutube(s, { page: "pgexample2", handle: "new-example", phone: PHONE_B }, NOW), /already/);
 });
 
-test("off the phone: refused with a Short booked, then the farm stops and nothing else starts uploading", async () => {
+test("off the phone: refused with a Short booked, then the farm stops and its Shorts hold again", async () => {
   const s = await fixture();
   await move(s);
   const put = (status) => s.setJSON("farm/posts.json", { items: [{ id: "s9", account: YT, platform: "youtube", page: "pgexample1", edit: "edit-a", status, at: NOW + DAY, createdAt: NOW }] });
@@ -155,7 +179,7 @@ test("off the phone: refused with a Short booked, then the farm stops and nothin
   const r = await move(s, { phone: "" });
   assert.equal(r.page.youtubePhone, undefined);
   assert.equal((await F.readSettings(s)).accounts.find((a) => a.id === YT).enabled, false);
-  assert.equal(routeFor({ name: "x", taken: { page: "pgexample1", at: NOW, platforms: ["tiktok", "youtube"] } }, await page(s)), null);
+  assert.equal((await ytLight(s)).hold, "phone");
 });
 
 test("the route needs the owner's login", async () => {
@@ -167,6 +191,22 @@ test("the route needs the owner's login", async () => {
   assert.equal((await page(s)).youtube, "example");
   assert.equal(await call({ cookie: "__Host-bs_admin=" + (await makeSession(key, NOW)) }), 200);
   assert.equal((await page(s)).youtubePhone.handle, "new-example");
+});
+
+test("the Mac's YouTube publisher routes and the Studio pairing answer 410, with or without a key", async () => {
+  const s = await fixture(), key = "made-up-admin-password", token = "made-up-worker-token-0123456789";
+  const call = async (sub, headers = {}) => {
+    const r = await handleEdits(new Request("https://badscandal.com/api/edits/" + sub, { method: "POST", headers: { origin: "https://badscandal.com", ...headers }, body: "{}" }),
+      { env: (k) => ({ ADMIN_KEY: key, EDITS_WORKER_TOKEN: token, EDITS_WORKER_MODE: "mac" })[k], prod: true, store: () => s, auth: () => memoryDesk(), now: () => NOW, fetch: () => Promise.resolve(new Response("")), statsStore: () => memoryDesk() });
+    return [r.status, (await r.json()).code];
+  };
+  for (const sub of ["shorts/pulse", "shorts/poll", "shorts/report", "shorts/readiness", "shorts/access", "shorts/metrics"]) {
+    assert.deepEqual(await call(sub, { authorization: "Bearer " + token }), [410, "retired"], sub);
+    assert.deepEqual(await call(sub), [410, "retired"], sub);
+  }
+  const owner = { cookie: "__Host-bs_admin=" + (await makeSession(key, NOW)) };
+  for (const sub of ["accounts/studio", "accounts/confirm-phones"]) assert.deepEqual(await call(sub, owner), [410, "retired"], sub);
+  assert.equal((await page(s)).studioRoute.channelId, CHANNEL, "nothing written");
 });
 
 /* ---- the calendar, and the file the phone is handed ---- */
@@ -198,7 +238,7 @@ async function composer(bytes, ytStatus = "posting") {
   return { s, send, name, req, attach, page: pg.id };
 }
 
-test("calendar: a phone channel is booked third, never handed to the Mac, and a 16:9 video needs its 9:16 version", async () => {
+test("calendar: a phone channel is booked third and a 16:9 video needs its 9:16 version", async () => {
   const wide = movie(1920, 1080), tall = movie(1080, 1920), x = await composer(wide);
   const slots = await F.calendarSlots(x.s, { kind: "movie", day: x.req.day, accounts: x.req.accounts, pair: x.req.pair }, T0);
   assert.ok(slots.times.length); assert.ok(slots.times.every((r) => r.length === 3 && r[0] < r[1] && r[1] < r[2]));
@@ -236,7 +276,6 @@ test("calendar: while the channel warms up the niche still books, without YouTub
   assert.equal((await F.calendar(x.s, { ...req, rev: plan.rev }, T0, true)).ok, true);
   const rec = await x.s.get("post/" + x.name + ".json", { type: "json" });
   assert.deepEqual(rec.taken.platforms, ["tiktok", "instagram"]);
-  assert.equal((await U.youtubeWaiting(x.s, T0 + DAY)).list.length, 0);
 });
 
 test("calendar: a pair that no longer matches is refused, in both directions", async () => {

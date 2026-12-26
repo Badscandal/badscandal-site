@@ -178,8 +178,8 @@ test("the farm: scheduling her edit for a niche without herPhotos is refused and
 test("Laura and the bots only see what was taken: her edit never reaches another niche's channel", async () => {
   const store = await filled({ pages: [{ ...JOURNAL, youtube: "made-up-journal" }, { ...POWER, youtube: "made-up-power" }] });
   await assert.rejects(take(store, HERS.name, POWER.id), (e) => e.code === "hers");
-  const w = await U.youtubeWaiting(store, NOW);
-  assert.equal(w.list.length, 0);
+  const v = await U.youtubeView(store, NOW);
+  assert.ok(!v.rows.some((r) => r.edit === HERS.name), "nothing waits for another niche's channel");
   const src = readFileSync(new URL("../netlify/lib/uploads.mjs", import.meta.url), "utf8");
   assert.match(src, /function waitsFor\(rec, page, seen, pl\) \{\n  if \(!rec \|\| !HELD\.includes\(rec\.state\) \|\| !rec\.taken \|\| rec\.taken\.page !== page\.id\) return false;/, "the bots' lists start from the take");
 });

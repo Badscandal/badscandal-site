@@ -302,66 +302,40 @@ test("Content and Farm mode (still there, off) opens Farm and keeps the artist w
   assert.equal(workspaces("badscandal").W.current(),"badscandal");
 });
 
-test("19 Dec 2026: real handles stay intact, Grok bylines and routes disappear, API evidence and a prior hold can coexist",()=>{
+test("19 Dec 2026: real handles stay intact and Grok bylines and routes disappear; 26 Dec 2026: no API words, only add it to a phone",()=>{
   const {H}=edits("accounts"), st=H.state();
   const id="youtube:example_channel", pg={id:"pg_demo",name:"Example",styles:["movie"],youtube:"example_channel",tiktok:"laura.sample",runBy:"Nova",macShorts:"public",access:{youtube:{state:"ok",by:"Laura"}}};
+  /* an old stored channel row with API and Studio fields: none of it is shown */
   const chan={id,handle:pg.youtube,api:"ready",page:pg.id,studio:{scheduled:3,paused:false},
-    light:{state:"blocked",tone:"warn",text:"Needs review",reason:"An upload is on hold · Check the existing video. Do not upload again.",verifiedAt:Date.now()-4000,videoId:"ABCDEFghij1"}};
+    light:{state:"needs_phone",tone:"bad",text:"Add this channel to a phone",reason:"Waiting for a phone: add this channel to a phone in Accounts"}};
   st.setup={pages:[pg],posters:["Nova","Kevin","Steve","Claire"]};
-  st.farm={now:Date.now(),accounts:[],phones:[],schedule:[],online:true,canManageStudio:true,
+  st.farm={now:Date.now(),accounts:[],phones:[],schedule:[],online:true,canManageYoutube:true,
     youtube:{channels:[chan],rows:[],notes:[{by:"Nova",note:"secret old note"}],activity:[]}};
   const rows=H.accountRows([pg],st.farm,null,[]);
   const a=rows.find(x=>x.id===id);
-  assert.match(a.runner,/YouTube API/);assert.match(a.needs,/hold/);
+  assert.equal(a.runner,"YouTube");assert.match(a.needs,/Add this channel to a phone/);
   st.facc=id;
   const html=H.accountPageHtml(null)+rows.map(r=>H.accRowHtml(r)).join("")+H.homeHtml();
   assert.match(html,/@laura\.sample/);
-  assert.match(html,/API connected/i);assert.match(html,/Public Shorts after TikTok/);
-  assert.match(html,/Do not upload again/);assert.match(html,/ABCDEFghij1/);
+  assert.match(html,/Add this channel to a phone/);
+  assert.doesNotMatch(html,/API|Connect YouTube|Check (YouTube|API) access|Pair the channel|Public Shorts after TikTok/);
   assert.doesNotMatch(html,/\b(Nova|Kevin|Steve|Grok|Studio)\b|(?<![@:])Laura\b|\bbots?\b|data-studioroute="return"|secret old note/i);
-  chan.api="check";
-  assert.doesNotMatch(H.accountPageHtml(null),/API connected/i);
 });
 
 
 test("19 Dec 2026: only actionable YouTube issues need an owner and old bylines cannot return via status text",()=>{
   const {H}=edits("accounts"), st=H.state();
   const id="youtube:check_me", pg={id:"pg_demo",styles:["movie"],youtube:"check_me",tiktok:"clip",instagram:"still",macShorts:"public",access:{youtube:{state:"ok"}}};
-  const chan={id,handle:pg.youtube,api:"ready",page:pg.id,studio:{scheduled:1,paused:false},
-    light:{state:"first",tone:"warn",text:"First Short pending",reason:"Connected. A public Short still needs confirmation."}};
+  const chan={id,handle:pg.youtube,api:"ready",page:pg.id,light:{state:"access",tone:"bad",text:"Waiting for Laura",reason:"Laura asks Nova for the channel."}};
   const warm={id:"pg_new",notSet:true,styles:[],tiktok:"fresh",instagram:"new"};
   st.setup={pages:[pg,warm]};
   st.farm={now:Date.now(),accounts:[],phones:[],schedule:[],online:true,youtube:{channels:[chan],rows:[]}};
   const notices=()=>H.homeNeeds().map(x=>x.text).join(" ");
-  assert.doesNotMatch(notices(),/add a YouTube channel|@check_me/);
-  assert.match(H.accountsListHtml(st.farm),/First Short pending/);
+  assert.doesNotMatch(notices(),/add a YouTube channel/);
+  assert.match(notices(),/@check_me \(YouTube\): Add this channel to a phone/, "26 Dec 2026: its Shorts hold until it is on a phone");
   warm.notSet=false;
   assert.match(notices(),/add a YouTube channel/);
-  chan.light={state:"access",tone:"bad",text:"Waiting for Laura",reason:"Laura asks Nova for the channel."};
-  chan.api="check";
-  assert.match(notices(),/@check_me/);
-  assert.doesNotMatch(notices()+H.accountsListHtml(st.farm),/Laura|Nova|API connected/);
-});
-
-test("19 Dec 2026: only an actual, dated public receipt can make a connected channel green",()=>{
-  const {H}=edits("accounts"), st=H.state();
-  const id="youtube:ready_channel", pg={id:"pg_demo",styles:["movie"],youtube:"ready_channel",tiktok:"clip",macShorts:"public",access:{youtube:{state:"ok"}}};
-  const chan={id,handle:pg.youtube,api:"ready",page:pg.id,studio:{scheduled:1,paused:false}};
-  const now=Date.now();
-  st.setup={pages:[pg]};
-  st.farm={now,accounts:[],phones:[],schedule:[],online:true,youtube:{channels:[chan],rows:[]}};
-  st.facc=id;
-  const row=()=>H.accountRows([pg],st.farm,null,[]).find(x=>x.id===id);
-  for (const [at,video] of [[now+30000,"ABcde123456"],[-1,"ABcde123456"],[now-400,"wrong"],[0,""]]){
-    chan.light={state:"verified",text:"Verified working",reason:"Public Short confirmed",tone:"ok",verifiedAt:at,videoId:video};
-    assert.notEqual(row().tone,"ok");
-    const html=H.accountsListHtml(st.farm)+H.accountPageHtml(null);
-    assert.match(html,/API connected/);
-    assert.doesNotMatch(html,/Last public Short|Public Short confirmed|Verified working/);
-  }
-  chan.light.verifiedAt=now-120000;chan.light.videoId="ABcde123456";
-  assert.equal(row().tone,"ok");
-  assert.match(H.accountPageHtml(null),/shorts\/ABcde123456/);
+  assert.doesNotMatch(notices()+H.accountsListHtml(st.farm),/Laura|Nova|API connected|Waiting for Laura/);
 });
 
 test("19 Dec 2026: historical status messages keep useful failure details without former assignments",()=>{
@@ -392,33 +366,3 @@ test("19 Dec 2026: a monitored account hides old owner names even in the edit fo
   assert.match(H.accTrackedHtml(row()),/value="Claude"/);
 });
 
-test("19 Dec 2026: Accounts warns when TikTok leaves little time for the matching public Short, without changing its booking",()=>{
-  const {H}=edits("accounts"), st=H.state();
-  const id="youtube:timing",pg={id:"pg_demo",name:"Example",styles:["movie"],youtube:"timing",tiktok:"clip",macShorts:"public",access:{youtube:{state:"ok"}}};
-  const chan={id,handle:pg.youtube,api:"ready",page:pg.id,studio:{scheduled:1,paused:false},
-    light:{state:"first",tone:"warn",text:"First Short pending"}};
-  const tt={platform:"tiktok",status:"scheduled",at:Date.parse("2026-06-05T22:28:00Z")};
-  const row={kind:"youtube",account:id,edit:"synthetic",status:"scheduled",yt:{by:"Mac Mini"},after:[
-    {platform:"instagram",status:"scheduled",at:Date.parse("2026-06-06T09:00:00Z")},tt]};
-  st.setup={pages:[pg]};
-  st.farm={now:Date.parse("2026-06-05T19:00:00Z"),accounts:[],phones:[],schedule:[],online:true,
-    youtube:{channels:[chan],rows:[row],pushWindow:"08:00 to 23:30"}};
-  st.facc=id;
-  const before=JSON.stringify(st.farm);
-  for (const html of [H.accountsListHtml(st.farm),H.accountPageHtml(null)]) {
-    assert.match(html,/TikTok.*5 Jun.*23:28.*23:30 Dublin/);
-    assert.doesNotMatch(html,/Public Short confirmed|data-.*?reschedule-now/);
-  }
-  assert.equal(JSON.stringify(st.farm),before);
-  const issue=()=>/data-yt-timing/.test(H.accountsListHtml(st.farm));
-  for (const [object,k,v] of [[row,"kind","post"],[row,"account","youtube:wrong"],[row,"status","posted"],
-    [row.yt,"by","Manual"],[row.yt,"review",true],[chan.studio,"paused",true],[tt,"status","verified"],
-    [tt,"platform","instagram"],[tt,"at",st.farm.now-60000],[tt,"at",Date.parse("2026-06-05T21:44:00Z")],
-    [st.farm.youtube,"pushWindow","08:00 to 23:55"],[st.farm.youtube,"error",true]]) {
-    const old=object[k];object[k]=v;
-    assert.equal(issue(),false,k+"="+v);
-    object[k]=old;
-  }
-  tt.at=Date.parse("2026-12-01T23:38:00Z");
-  assert.match(H.accountsListHtml(st.farm),/TikTok.*1 Dec.*23:38.*outside.*23:30 Dublin/);
-});
