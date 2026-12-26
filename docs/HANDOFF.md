@@ -1,6 +1,10 @@
 # Handoff: where HQ is and what's next (read this first)
 
-## 25 Dec 2026 · A named niche shows its name, not "Not set yet"
+## 26 Dec 2026 · Phones: YouTube slots; removed accounts leave the phone card (#308, live)
+
+Each phone card in Farm › Phones shows YouTube slots beside TikTok and Instagram (two per phone, `SLOT_PL` / `SLOT_APP`), and the Open slots line counts YouTube. `phonesListHtml` first runs `livePhones(f)`: an account with `enabled === false` (removed in Accounts) is dropped from the phone's slots, account list, checks, runs, next run and log; the farm's own data is left as it is. Tests: tests/edits-farm-pamba2-page.test.mjs. Cache `83e85185d5d7`.
+
+## 25 Dec 2026 · A named niche shows its name (#307, live), not "Not set yet"
 
 A niche that posts no HQ video type yet (Not set yet) but was given its own name now shows that name in Accounts (section heading and account rows). Niches the farm made itself are named by an @handle, so they still say "Not set yet: just warming up". The settings box still offers Not set yet. `ownNiche` in `js/hq-edits.js`.
 

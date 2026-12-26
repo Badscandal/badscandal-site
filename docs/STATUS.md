@@ -1,6 +1,10 @@
 # HQ status (update on every deploy)
 
-## 25 Dec 2026 · A named niche shows its name
+## 26 Dec 2026 · Phones: YouTube slots; removed accounts leave the phone card (#308, live)
+
+`livePhones`, `SLOT_PL` / `SLOT_APP` in `js/hq-edits.js`. All 2,144 tests passed on Node 22 and 24. Cache `83e85185d5d7`.
+
+## 25 Dec 2026 · A named niche shows its name (#307, live)
 
 `ownNiche` in `js/hq-edits.js`: a Not set yet niche with its own name (not an @handle) is shown by it. All 2,143 tests passed on Node 22 and 24. Cache `afc3af22c664`.
 
