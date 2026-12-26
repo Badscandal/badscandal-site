@@ -2050,6 +2050,15 @@ body.ws-farm .reel-ui .rui-nav .rui-btn {width:44px;height:44px}
 #editsBody .pw-hover,#pwComposer .pw-hover {outline:2px dashed var(--farm);outline-offset:-3px}
 html:has(#pwComposer[open]) {overflow:hidden}
 #pwComposer {position:fixed;inset:0;box-sizing:border-box;width:min(760px,96vw);max-width:96vw;max-height:92dvh;margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;border-radius:24px;border:1px solid var(--edge);background:var(--pane);box-shadow:var(--float);color:var(--paper);font:500 14px/1.45 var(--sans,sans-serif)}
+/* 26 Dec 2026: the phone's keyboard is up while a box here is typed in: the window sits in the space above it, the
+   video steps aside, and the caption box and Save stay in sight (js: composerKeyboard) */
+#pwComposer.pw-kb {top:calc(var(--pw-kb-top,0px) + 4px);bottom:auto;margin:0 auto;max-height:calc(var(--pw-kb-h,92dvh) - 8px)}
+#pwComposer.pw-kb .pw-video {display:none}
+#pwComposer.pw-kb header {padding-block:8px}
+#pwComposer.pw-kb header small {display:none}
+#pwComposer.pw-kb h2 {font-size:18px}
+#pwComposer.pw-kb footer {padding-block:8px}
+#pwComposer.pw-kb .libcaption textarea {min-height:96px;max-height:calc(var(--pw-kb-h,60dvh) * .42)}
 #pwComposer::backdrop {background:#080b1877;backdrop-filter:blur(8px)}
 #pwComposer * {box-sizing:border-box;min-width:0}
 #pwComposer :is(header,footer) {display:flex;align-items:center;justify-content:space-between;padding:18px 22px;gap:8px}
