@@ -306,6 +306,16 @@ test("TikTok first: autopost always puts Instagram after TikTok, on one phone or
   const tt = r.items.find((x) => x.platform === "tiktok"), ig = r.items.find((x) => x.platform === "instagram");
   await assert.rejects(F.move(store, { item: ig.id, at: tt.at - 40 * MIN }, NOW, rand), /TikTok always posts first/);
   await assert.rejects(F.move(store, { item: tt.id, at: ig.at + 40 * MIN }, NOW, rand), /TikTok always posts first/);
+  /* 26 Dec 2026: once the Instagram post has gone up, a retried TikTok post may move after it */
+  const doc = await store.get(F.POSTS, { type: "json" });
+  const it = doc.items.find((x) => x.id === ig.id); it.status = "posted"; it.postedAt = it.at;
+  await store.setJSON(F.POSTS, doc);
+  let moved = null, err = null;
+  for (const m of [40, 60, 90, 120, -60, -120]) {
+    try { moved = await F.move(store, { item: tt.id, at: ig.at + m * MIN }, NOW, rand); break; }
+    catch (e) { err = e; assert.notEqual(e.code, "order", "a posted Instagram post no longer holds the order"); }
+  }
+  assert.ok(moved && moved.ok, err && err.message);
 });
 
 /* 8 Dec 2026 (Luke): Irish time; new accounts post once a week after the warm-up week */

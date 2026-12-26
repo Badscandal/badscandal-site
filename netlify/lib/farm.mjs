@@ -1517,7 +1517,9 @@ export async function move(store, body, now, rand) {
     if (n >= cap) fail(day + " already has " + n + (n === 1 ? " post" : " posts") + " for " + accLabel(hq.account, all.settings.accounts) + ": the limit that day is " + cap + ".", 409, "pace");
     /* 8 Dec 2026: TikTok always goes first: an edit's Instagram post never before its TikTok post */
     const rank = (pl) => PHONE_APPS.indexOf(pl);
-    const pair = all.posts.find((p) => p.id !== id && p.edit === hq.edit && counted(p) && p.at && rank(p.platform) !== rank(hq.platform));
+    /* 26 Dec 2026: only a sibling still waiting holds the order. One that already posted (the Instagram post went up,
+       the TikTok post failed and was retried) can't be overtaken, and a retried TikTok post must still be movable */
+    const pair = all.posts.find((p) => p.id !== id && p.edit === hq.edit && counted(p) && WAITING.includes(p.status) && p.at && rank(p.platform) !== rank(hq.platform));
     const orderOk = (t) => {
       if (pair && (rank(hq.platform) > rank(pair.platform) ? t <= pair.at : t >= pair.at)) {
         fail("TikTok always posts first: " + (rank(hq.platform) > rank(pair.platform) ? "move the Instagram post to after the TikTok one (" : "move the TikTok post to before the Instagram one (") + hmOf(pair.at, tz) + " on " + dayOf(pair.at, tz) + ").", 409, "order");
