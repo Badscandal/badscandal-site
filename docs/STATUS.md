@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 26 Dec 2026 · Two YouTube channels per phone; a posted sibling no longer blocks Move (#313, #314, live)
+
+#313: `YOUTUBE_PER_PHONE = 2` in farm.mjs; a third channel on one phone is refused ("A phone holds 2 YouTube channels"); the phone farm switches channels through the YouTube app's cog. #314: Move's TikTok-first rule only counts a sibling that is still waiting, so a TikTok post retried after its Instagram post already went up can be moved. Server only, no HQ stamp change. 2074 tests on Node 24 and 22.
+
 ## 26 Dec 2026 · No YouTube API; every channel posts from an iPhone (#312, live)
 
 A page whose YouTube isn't on a phone keeps youtube owed on the take but no farm item is handed out (TikTok/Instagram go as usual); `accounts/youtube-phone` runs `releaseHeld`, which books one Short per owed take ≥30 min after TikTok. Screens say Needs a phone / Add to a phone / Waiting for a phone. Removed the Studio/API UI, mac-shorts.mjs, shorts-metrics.mjs and the ytrelease schedule; `shorts/*`, `accounts/studio` and `accounts/confirm-phones` answer 410 `retired`; stored studioRoute is stripped on read. YouTube blocks only the main account. Laura's YouTube queue is off (post_complete stays). HQ stamp 1599a39bfd38.
