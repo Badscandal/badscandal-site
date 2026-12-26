@@ -211,6 +211,14 @@ export const OWN_KINDS = [
   { key: "stock", label: "Female power (English)", group: "stock" },
   { key: "stock-hers", label: "Female power (English) · her photos & videos", group: "stock", hers: true },
 ];
+/* 26 Dec 2026 (Luke: "if i want to add a video myself which i will do a lot for the bikequeen and dance queen"): + one
+   choice per named "Not set yet" niche (banks.mjs ownNicheName), key "niche:<page id>", labelled with its name. Such an
+   upload is filed as group "own" with ownPage, so only that niche may ever take or post it (banks.mjs mayTake/mayPost). */
+export const ownNicheKinds = (pages) => (pages || []).filter((p) => B.ownNicheName(p))
+  .map((p) => ({ key: B.OWN_KIND_PREFIX + p.id, label: B.ownNicheName(p), group: B.OWN_GROUP, ownPage: p.id }));
+export const uploadKinds = (pages) => [...OWN_KINDS, ...ownNicheKinds(pages)];
+export const kindFor = (key, pages) => uploadKinds(pages).find((k) => k.key === key) || null;
+export const kindsOut = (pages) => uploadKinds(pages).map((k) => ({ key: k.key, label: k.label, ...(k.ownPage ? { ownPage: k.ownPage } : {}) }));
 const POSTER_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,90000}$/;
 const ownName = (now, rand) => "up" + now.toString(36) + Math.floor(rand() * 36 ** 5).toString(36).padStart(5, "0");
 const ownRead = (store, key) => store.get(key,{type:"json",consistency:"strong"});
@@ -255,8 +263,10 @@ export async function beginOwn(store, body, now, by, titles = {}, rand = Math.ra
   if (!Number.isInteger(size) || size < 1 || size > MAX_BYTES) fail("That video is too big: up to " + MAX_BYTES / 1048576 + " MB.");
   const hash = String(b.sha256 || "").toLowerCase();
   if (!SHA_RE.test(hash)) fail("sha256: 64 hex characters.");
-  const ok = OWN_KINDS.find((k) => k.key === b.kind && GROUPS.some((g) => g.key === k.group));
-  if (!ok) fail("Choose a category: " + OWN_KINDS.map((k) => k.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".", 400, "kind");
+  /* 26 Dec 2026: a niche's own kind is read from the pages as they are now (a niche given a type is no longer one) */
+  const nichePages = typeof b.kind === "string" && b.kind.startsWith(B.OWN_KIND_PREFIX) ? await B.readPagesStrict(store) : [];
+  const ok = OWN_KINDS.find((k) => k.key === b.kind && GROUPS.some((g) => g.key === k.group)) || ownNicheKinds(nichePages).find((k) => k.key === b.kind);
+  if (!ok) fail("Choose a category: " + uploadKinds(nichePages.length ? nichePages : await B.readPages(store)).map((k) => k.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".", 400, "kind");
   const kind = ok.group;
   const type = b.type == null || b.type === "" ? "video/mp4" : String(b.type).toLowerCase();
   if (!OWN_TYPES.includes(type)) fail("A video file: MP4 or MOV.");
@@ -278,7 +288,7 @@ export async function beginOwn(store, body, now, by, titles = {}, rand = Math.ra
     if(!cur && create){
       const rec={name,state:"uploading",size,sha256:hash,chunks:chunksFor(size),got:{},song,style:"",film:"",tone:"",
         line:"Uploaded by "+who,preview:"",previewSize:0,decidedAt:now,beganAt:new Date(now).toISOString(),
-        presetId:null,group:kind,...(ok.hers?{hers:true}:{}),own:true,by:who,...(uploaderId?{uploaderId}:{}),title:nextTitle,type,...(poster?{poster}:{})};
+        presetId:null,group:kind,...(ok.hers?{hers:true}:{}),...(ok.ownPage?{ownPage:ok.ownPage,ownLabel:ok.label}:{}),own:true,by:who,...(uploaderId?{uploaderId}:{}),title:nextTitle,type,...(poster?{poster}:{})};
       return {replace:rec,value:packet(rec)};
     }
     if(!cur?.own || cur.sha256!==hash || cur.size!==size || cur.state==="expired" || cur.state==="withdrawn")
@@ -286,10 +296,11 @@ export async function beginOwn(store, body, now, by, titles = {}, rand = Math.ra
     if(cur.state!=="uploading")fail("That video is already in the Library.",409,"exists");
     if(cur.by!==who || (cur.uploaderId && cur.uploaderId!==uploaderId))fail("This video is already uploading.",409,"uploading");
     const resume=()=>({...packet(cur),resumed:true});
-    if(cur.group===kind && !!cur.hers===!!ok.hers && cur.title===nextTitle && cur.song===song && cur.type===type)
+    if(cur.group===kind && !!cur.hers===!!ok.hers && (cur.ownPage||"")===(ok.ownPage||"") && cur.title===nextTitle && cur.song===song && cur.type===type)
       return {skip:true,value:resume()};
     cur.group=kind;
     if(ok.hers)cur.hers=true;else delete cur.hers;
+    if(ok.ownPage){cur.ownPage=ok.ownPage;cur.ownLabel=ok.label;}else{delete cur.ownPage;delete cur.ownLabel;}
     cur.song=song;cur.title=nextTitle;cur.type=type;
     cur.uploadRevision=(cur.uploadRevision||0)+1;
     return {value:resume()};
@@ -500,7 +511,7 @@ export async function commitOwn(store, body, now, by) {
   }
   await signal(store, now).catch(() => {});
   if (reference && !out.already) {
-    const key = rec.hers ? "stock-hers" : rec.group;
+    const key = rec.hers ? "stock-hers" : B.ownPageOf(rec) ? B.OWN_KIND_PREFIX + B.ownPageOf(rec) : rec.group;
     const saved = await mutate(store, CUTS, {}, (doc) => {
       const prev = Array.isArray(doc[key]) ? doc[key] : [];
       doc[key] = [{ ...reference, id: rec.name }, ...prev.filter(x => x.id !== rec.name)].slice(0,20);
@@ -678,8 +689,13 @@ export const postView = (r, titles = {}) => ({
 /* + its style (5 Dec 2026): presetId null and "Unsorted" when it has none, or names a style no longer on HQ.
    7 Dec 2026 (Make rework): + group (its bank: banks.mjs groupOf, from its style) and groupLabel; family = the group (the
    pages it may go to); presetName = the group's name (a page still cached tags the card with it) */
-const withPreset = (r, presets, titles) => {
+const withPreset = (r, presets, titles, pages = []) => {
   const p = B.presetFor(r, presets), g = B.groupOf(r, presets);
+  /* 26 Dec 2026: an own-niche video's bank is its niche's ("niche:<page id>", the upload kind), named by the niche */
+  if (g === B.OWN_GROUP) {
+    const k = B.OWN_KIND_PREFIX + B.ownPageOf(r), name = B.ownLabelOf(r, pages);
+    return { ...postView(r, titles), presetId: null, presetName: name, family: k, group: k, groupLabel: name, ownPage: B.ownPageOf(r) };
+  }
   return { ...postView(r, titles), presetId: p ? p.id : null, presetName: g ? groupLabel(g) : "Not sorted", family: g, group: g, groupLabel: groupLabel(g), ...(B.isHers(r) ? { hers: true } : {}) };
 };
 /* 5 Dec 2026: a HELD edit (taken, or said saved: confirming) with its saved marker, its undo and its posted status per
@@ -692,7 +708,7 @@ export const isChecked = (r) => !!(r && r.checked && Number(r.checked.at) > 0);
 const takenView = (r, presets, titles, page = null, seen = [], now = Date.now()) => {
   const st = B.heldStatus(r, page, seen, now);
   const saved = r.state === "confirming";
-  return { ...withPreset(r, presets, titles), page: r.taken.page, pageName: r.taken.pageName, by: r.taken.by, takenAt: r.taken.at, state: r.state,
+  return { ...withPreset(r, presets, titles, page ? [page] : []), page: r.taken.page, pageName: r.taken.pageName, by: r.taken.by, takenAt: r.taken.at, state: r.state,
     saved, canUndo: saved && now < (r.confirmUntil || 0), undoUntil: saved ? r.confirmUntil || 0 : 0, platforms: st.platforms, held: st.held, markable: st.markable, tidyError: r.tidyError || "" };
 };
 export const heldView = (r, presets, titles, page, seen, now) => takenView(r, presets, titles, page, seen, now);
@@ -715,7 +731,7 @@ export async function listPosts(store, now, titles = {}, schedulerId = null, own
   const items = await Promise.all(all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map(async (r) => {
     // Older uploads predate saved dimensions. This read never changes a draft.
     if(r.own && !r.frame)r={...r,frame:await uploadFrame(store,r).catch(()=>null)};
-    const item = withPreset(r, presets, titles);
+    const item = withPreset(r, presets, titles, pages);
     if(r.own){
       const uploader=(schedulerId && r.uploaderId===schedulerId) || (ownerName && r.by===ownerName && !r.uploaderId);
       item.shortStatus=await uploadComplete(store,r).catch(()=>false)?shortStatus(r):"check";
@@ -740,11 +756,11 @@ export async function listPosts(store, now, titles = {}, schedulerId = null, own
   /* 7 Dec 2026 (Make rework): one bank per group, each with its own low-stock line (set in Post) */
   const counts = B.readyCounts(all, presets), groups = B.groupsFrom(gdoc, presets);
   return {
-    items, banks: B.banksFrom(groups, counts), taken, saving, coming: all.filter((r) => r.state === "uploading" && !r.own).length, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
+    items, banks: [...B.banksFrom(groups, counts), ...B.ownBanks(all, pages)], taken, saving, coming: all.filter((r) => r.state === "uploading" && !r.own).length, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
     low: B.lowFrom(groups, counts), pages: pages.filter((p) => !p.retired).map((p) => ({ ...B.pageOut(p), shown: B.shownAll(p, names) })), posters: B.POSTERS.slice(), groups,
     /* 11 Dec 2026: her photos & videos wait in Ready while no live account group gets them */
     ...(items.some((it) => it.hers) && !pages.some((p) => !p.retired && B.getsHers(p)) ? { hersLine: B.HERS_NONE } : {}),
-    uploadKinds: OWN_KINDS.map((k) => ({ key: k.key, label: k.label })),
+    uploadKinds: kindsOut(pages),
   };
 }
 
@@ -792,8 +808,11 @@ export async function take(store, body, now, titles = {}, opts = {}) {
     /* 7 Dec 2026 (Make rework): the edit's GROUP decides which pages may post it (no style needed) */
     const group = B.groupOf(cur, presets);
     if (!group) fail("HQ can't tell what kind of video this is: say what it is first.", 409, "unsorted");
+    /* 26 Dec 2026: a video filed for one named niche goes to that niche's accounts only */
+    if (group === B.OWN_GROUP && !B.mayTake(page, cur, group, pages))
+      fail("This video was uploaded for " + B.ownLabelOf(cur, pages) + " only. Pick its accounts.", 409, "own");
     /* 7 Dec 2026 (Accounts): an account group may handle several styles (banks.mjs stylesOf: an old page = its family) */
-    if (!B.handlesStyle(page, group)) fail((accountsLine(page, names) || "Those accounts") + (accountsLine(page, names).includes(" · ") ? " don't" : " doesn't") + " post " + groupLabel(group) + ". Pick accounts that do.");
+    if (group !== B.OWN_GROUP && !B.handlesStyle(page, group)) fail((accountsLine(page, names) || "Those accounts") + (accountsLine(page, names).includes(" · ") ? " don't" : " doesn't") + " post " + groupLabel(group) + ". Pick accounts that do.");
     /* 11 Dec 2026 (Luke: "Herself Journal only"): her photos & videos only go to accounts marked for them */
     if (!B.mayPost(page, cur)) fail((accountsLine(page, names) || "Those accounts") + " never get her photos & videos. Choose the approved account group.", 409, "hers");
     /* 11 Dec 2026 (the niche lock): a type locked to one or more niches only goes to them */
@@ -802,7 +821,7 @@ export async function take(store, body, now, titles = {}, opts = {}) {
       fail(groupLabel(group) + " is locked to " + (to.join(" and ") || "other accounts") + ". Pick those, or unlock it in Accounts.", 409, "locked");
     }
     const preset = B.presetFor(cur, presets);
-    gotPreset = { id: preset ? preset.id : "", name: groupLabel(group), family: group };
+    gotPreset = { id: preset ? preset.id : "", name: group === B.OWN_GROUP ? B.ownLabelOf(cur, pages) : groupLabel(group), family: group };
     cur.state = "taken";
     /* 5 Dec 2026: the platforms this take waits for, as they are now (a platform still warming up is not one of them) */
     cur.taken = { page: page.id, pageName: page.name, family: group, by, at, platforms: B.livePlatforms(page).filter((pl) => !only || (pl === "youtube" && !phoneYt) || only.includes(pl)) };
@@ -884,6 +903,8 @@ export async function sort(store, body, now) {
   if (!group) fail("Say what it is: " + GROUPS.map((g) => g.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
   await mutate(store, recKey(name), null, (cur) => {
     if (!cur || cur.state !== "ready") fail("Only an edit waiting in Ready to post can be filed.", 409, "gone");
+    /* 26 Dec 2026: an own-niche video stays its niche's */
+    if (B.isOwnFiled(cur)) fail("This video was uploaded for one niche only: it can't be filed under a type.", 409, "own");
     cur.group = group; cur.sortedAt = now;
     if (presetId) cur.presetId = presetId;
     return { value: cur };

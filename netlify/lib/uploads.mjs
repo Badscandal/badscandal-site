@@ -198,7 +198,8 @@ async function editFacts(store, rec, presets, titles) {
   const group = B.groupOf(rec, presets);
   if (!lang && group === "lines") lang = "pt";
   return {
-    edit: rec.name, style: groupLabel(group) || "", song: titles[rec.song] || rec.song || "", film: filmWords(rec.film || ""), line: rec.line || "",
+    /* 26 Dec 2026: a video uploaded for one named niche is said by that niche's name */
+    edit: rec.name, style: (group === B.OWN_GROUP ? String(rec.ownLabel || "") : groupLabel(group)) || "", song: titles[rec.song] || rec.song || "", film: filmWords(rec.film || ""), line: rec.line || "",
     on_screen_text: String((d && d.caption) || ""), length_seconds: d && Number.isFinite(d.duration) ? d.duration : null,
     language: lang === "pt" ? "Portuguese (Brazil)" : lang === "en" ? "English" : lang || "",
     /* 8 Dec 2026 (the bots' round 2): the sound to post it with, and who approved it */

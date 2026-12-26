@@ -287,7 +287,23 @@ export const HER_STYLE = "hj-photo";
 export const isHers = (rec) => !!rec && typeof rec === "object" && (rec.style === HER_STYLE || rec.hers === true);
 export const hersByDefault = (page) => !!page && page.herPhotos === undefined && page.notSet !== true && stylesOf(page).includes("stock");
 export const getsHers = (page) => !!page && !page.retired && (page.herPhotos === true || hersByDefault(page));
-export const mayPost = (page, rec) => !isHers(rec) || getsHers(page);
+/* 26 Dec 2026 (Luke: "we need to update the account group section in calendar if i want to add a video myself which i
+   will do a lot for the bikequeen and dance queen"): a niche "Not set yet" that was given its own name (page.name, not a
+   handle) takes videos uploaded FOR IT: upload kind "niche:<page id>", filed as group "own" with rec.ownPage = that id.
+   Such a video belongs to that niche alone: no movie/anime/stock niche, nor any other niche, may take or post it, and it
+   stays its niche's after the niche gets a real type (only the upload choice goes away then). */
+export const OWN_GROUP = "own";
+export const OWN_KIND_PREFIX = "niche:";
+export const ownNicheName = (page) => {
+  const n = page && isNotSet(page) && !page.retired && typeof page.name === "string" ? page.name.trim() : "";
+  return n && n.charAt(0) !== "@" ? n : "";
+};
+/* the niche a video was filed for ("" when it is not an own-niche video); isOwnFiled: it claims to be one at all
+   (a damaged record with group "own" and no page is refused everywhere) */
+export const isOwnFiled = (rec) => !!rec && typeof rec === "object" && (rec.group === OWN_GROUP || (rec.ownPage != null && rec.ownPage !== ""));
+export const ownPageOf = (rec) => (isOwnFiled(rec) && typeof rec.ownPage === "string" ? rec.ownPage : "");
+const ownMatch = (page, rec) => !!page && !page.retired && !!ownPageOf(rec) && page.id === ownPageOf(rec);
+export const mayPost = (page, rec) => (!isHers(rec) || getsHers(page)) && (!isOwnFiled(rec) || ownMatch(page, rec));
 export const HERS_NONE = "Her photos & videos: no niche gets these yet. Check the account group for Female power (English) in Accounts.";
 /* 11 Dec 2026 (Luke: "movie edits is locked to the correct accounts i wanna do the same with these, that once an
    instagram account and tiktok account exist in one type of content it asks lock to these accounts and that niche is
@@ -299,6 +315,8 @@ export const lockedTypes = (page) => (page && Array.isArray(page.locked) ? GROUP
 export const isLocked = (pages, group) => (pages || []).some((p) => p && !p.retired && lockedTypes(p).includes(group));
 /* may this niche be given an edit of this group (rec: the post record, for her photos & videos)? */
 export function mayTake(page, rec, group, pages) {
+  /* 26 Dec 2026: an own-niche video goes to its niche only (rec: the record, or an upload kind with ownPage) */
+  if (group === OWN_GROUP || isOwnFiled(rec)) return ownMatch(page, rec);
   if (!page || page.retired || !handlesStyle(page, group)) return false;
   if (isHers(rec)) return getsHers(page);
   return !isLocked(pages, group) || lockedTypes(page).includes(group);
@@ -637,6 +655,7 @@ const GROUP_KEYS = GROUPS.map((g) => g.key);
 export function groupOf(rec, presets = []) {
   if (!rec || typeof rec !== "object") return "";
   if (GROUP_KEYS.includes(rec.group)) return rec.group;
+  if (isOwnFiled(rec)) return OWN_GROUP; /* 26 Dec 2026: filed for one named niche (mayTake decides which) */
   const g = groupOfStyle(rec.style) || groupOfJob(rec);
   if (g) return g;
   const p = presetFor(rec, presets);
@@ -677,7 +696,8 @@ export async function saveGroupThreshold(store, now, body) {
 export function readyCounts(records, presets = []) {
   const counts = { [UNSORTED]: 0 };
   for (const g of GROUPS) counts[g.key] = 0;
-  for (const r of records) if (r && r.state === "ready") { const k = groupOf(r, presets); counts[k in counts ? k : UNSORTED]++; } /* 19 Dec 2026: a removed group's old edit counts as not sorted */
+  /* 26 Dec 2026: an own-niche video is in no type's bank (ownBanks lists it under its niche) */
+  for (const r of records) if (r && r.state === "ready" && !isOwnFiled(r)) { const k = groupOf(r, presets); counts[k in counts ? k : UNSORTED]++; } /* 19 Dec 2026: a removed group's old edit counts as not sorted */
   return counts;
 }
 export const lowText = (name, n) => name + " is running low: " + n + " ready";
@@ -694,6 +714,24 @@ export function banksFrom(groups, counts) {
   if (counts[UNSORTED] > 0) out.push({ id: UNSORTED, name: "Not sorted", family: "", familyLabel: "", ready: counts[UNSORTED], threshold: 0, low: false, retired: false });
   return out;
 }
+/* 26 Dec 2026: one bank per named "Not set yet" niche (id = its upload kind, "niche:<page id>"), and one for a niche that
+   no longer is one while its own videos still wait in Ready (retired: shown only while it holds some) */
+export function ownBanks(records, pages) {
+  const live = (pages || []).filter((p) => p && !p.retired);
+  const n = {};
+  for (const r of records || []) if (r && r.state === "ready" && ownPageOf(r)) n[ownPageOf(r)] = (n[ownPageOf(r)] || 0) + 1;
+  const out = live.filter((p) => ownNicheName(p)).map((p) => ({ id: OWN_KIND_PREFIX + p.id, name: ownNicheName(p), family: OWN_KIND_PREFIX + p.id, familyLabel: ownNicheName(p), ready: n[p.id] || 0, threshold: 0, low: false, retired: false, ownPage: p.id }));
+  for (const id of Object.keys(n)) if (!out.some((b) => b.ownPage === id)) {
+    const p = live.find((x) => x.id === id), name = (p && String(p.name || "").trim()) || "Own videos";
+    out.push({ id: OWN_KIND_PREFIX + id, name, family: OWN_KIND_PREFIX + id, familyLabel: name, ready: n[id], threshold: 0, low: false, retired: true, ownPage: id });
+  }
+  return out;
+}
+/* the name an own-niche video is shown under: its niche's name now, else the name it was filed with */
+export const ownLabelOf = (rec, pages) => {
+  const p = (pages || []).find((x) => x && x.id === ownPageOf(rec));
+  return (p && String(p.name || "").trim()) || String((rec && rec.ownLabel) || "").trim() || "Own videos";
+};
 /* overview / setup: every preset with its ready count (old data, read only: HQ no longer offers presets) */
 export function presetsView(presets, counts) {
   return presets.map((p) => ({ ...p, familyLabel: familyLabel(p.family), line: presetLine(p), ready: 0, low: false }));

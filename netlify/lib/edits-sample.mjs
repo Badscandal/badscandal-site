@@ -1,7 +1,7 @@
 /* MADE-UP edits for /hq?sample=1 (25 Nov 2026): Social Farm › Edits without Drive. Nothing here is real,
    nothing is read from Google and nothing is saved. There is no video in the sample (footage never goes
    in this repo): the review cards show a blank frame with the recipe. */
-import { CHUNK_BYTES, CONFIRM_MS, OWN_KINDS, heldView, neutralName } from "./posts.mjs";
+import { CHUNK_BYTES, CONFIRM_MS, heldView, kindsOut, neutralName } from "./posts.mjs";
 import { GROUPS, REASONS, groupLabel, groupOfStyle, jobView, macMinutes, recipeLine, reviewGenre, scoresView, stockView, workerView } from "./edits.mjs";
 import * as B from "./banks.mjs";
 
@@ -190,14 +190,15 @@ export function samplePosts(now = Date.now()) {
   const pages = samplePages(), pageOf = (id) => pages.find((p) => p.id === id);
   return {
     items: recs.sort((a, b) => b.readyAt - a.readyAt).map(view),
-    banks: B.banksFrom(groups, counts), groups,
+    banks: [...B.banksFrom(groups, counts), ...B.ownBanks(recs, samplePages())], groups,
     /* 8 Dec 2026 (Accounts v3): every made-up held edit was taken by a person to post by hand (byHand, as GET posts says) */
     taken: heldRecs.sort((a, b) => b.taken.at - a.taken.at).map((r) => ({ ...heldView(r, presets, titles, pageOf(r.taken.page), seen, now), byHand: true })),
     saving: [], coming: 1, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
     low: B.lowFrom(groups, counts), pages: samplePages().filter((p) => !p.retired).map(B.pageOut), posters: B.POSTERS.slice(),
     /* 11 Dec 2026: the same as GET posts: her edit waits (no sample niche gets hers), and the upload's categories */
     ...(recs.some(B.isHers) && !samplePages().some((p) => !p.retired && B.getsHers(p)) ? { hersLine: B.HERS_NONE } : {}),
-    uploadKinds: OWN_KINDS.map((k) => ({ key: k.key, label: k.label })),
+    /* 26 Dec 2026: + one choice per named "Not set yet" niche (posts.mjs ownNicheKinds), as GET posts */
+    uploadKinds: kindsOut(samplePages()),
   };
 }
 
