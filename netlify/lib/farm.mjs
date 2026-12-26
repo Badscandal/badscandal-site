@@ -1644,6 +1644,8 @@ async function autopostTo(store, b, name, picked, all, now, titles, rand) {
     for (const a of others) {
       const pg = pages.find((p) => p.id === a.page && !p.retired);
       if (!pg) fail("Say what " + accLabel(a.id, all.settings.accounts) + " posts first (Accounts, Manage, Settings).", 409, "nopage");
+      /* 26 Dec 2026: a video uploaded for one named niche goes to its accounts only */
+      if (kind === B.OWN_GROUP && !B.mayTake(pg, rec0, kind, pages)) fail(accLabel(a.id, all.settings.accounts) + " can't post it: it was uploaded for " + B.ownLabelOf(rec0, pages) + " only.", 409, "own");
       if (kind && !B.handlesStyle(pg, kind)) fail(accLabel(a.id, all.settings.accounts) + " doesn't post that kind of video. Untick it, or change what it posts (Accounts, Manage, Settings).", 409, "kind");
       /* 11 Dec 2026: keep personal media in its approved account group (banks.mjs mayPost) */
       if (rec0 && !B.mayPost(pg, rec0)) fail(accLabel(a.id, all.settings.accounts) + " never gets her photos & videos. Choose the approved account group.", 409, "hers");
@@ -1795,7 +1797,7 @@ async function calendarPair(b,rec,all,pages,accounts,fresh,now){
     fail("Check the linked TikTok and YouTube accounts and the Mac connection.",409,"pair");
   // New post reserves both phone slots or neither. Reject stale, partial
   // choices on preview, confirmation and retries. Existing moves keep their destinations.
-  if(rec.group==="anime" || rec.group==="movie" || (rec.group==="stock" && B.getsHers(pg))){
+  if(rec.group==="anime" || rec.group==="movie" || rec.group===B.OWN_GROUP || (rec.group==="stock" && B.getsHers(pg))){
     const live=B.livePlatforms(pg);
     for(const [index,platform] of ["tiktok","instagram"].entries()){
       const a=accounts[index], state=a && accStatus(all.state,a.id);
@@ -1813,7 +1815,8 @@ function phonePair(pair,rec,all,pg,accounts){
   const bad=t=>fail(t,409,"pair");
   if(!pg||pg.retired||!B.youtubeOnPhone(pg)||pair.phone!==true||pair.handle!==pg.youtube||accounts[0]?.id!==pair.source||
       accounts[0].platform!=="tiktok"||accounts.some(a=>a.page!==pg.id))bad("The accounts in this group changed. Choose the group again.");
-  const apps=accounts.map(a=>a.platform), whole=["anime","movie"].includes(rec.group)||rec.group==="stock"&&B.getsHers(pg);
+  /* 26 Dec 2026: a named niche's own video books its whole group too (TikTok, then Instagram, then its phone YouTube) */
+  const apps=accounts.map(a=>a.platform), whole=["anime","movie",B.OWN_GROUP].includes(rec.group)||rec.group==="stock"&&B.getsHers(pg);
   if(whole&&!apps.includes("instagram"))bad("Check Instagram in Farm and choose the full account group again.");
   for(const a of accounts){
     const st=accStatus(all.state,a.id);
@@ -1891,11 +1894,20 @@ function calendarOpenings(all,accounts,requested,now,items){
   return {requested,day:"",times:[],reason};
 }
 export async function calendarSlots(store,b,now){
-  const kind=P.OWN_KINDS.find(x=>x.key===b?.kind);
-  if(!kind || !b.pair || !Array.isArray(b.accounts) || !b.accounts.length)fail("Choose an account group.");
+  if(typeof b?.kind!=="string" || !b.pair || !Array.isArray(b.accounts) || !b.accounts.length)fail("Choose an account group.");
   const fresh=key=>store.get(key,{type:"json",consistency:"strong"});
   const strong=calendarReader(fresh);
   const [all,pages]=await Promise.all([readAll(strong,true),B.readPagesStrict(strong)]);
+  /* 26 Dec 2026: + a named niche's own kind ("niche:<page id>"), from the pages as they are now */
+  /* 26 Dec 2026: + a named niche's own kind ("niche:<page id>"), from the pages as they are now. A saved own video
+     (edit) of a niche that has since been given a type still asks its own niche's times; the booking checks it again. */
+  const own=b.kind.startsWith(B.OWN_KIND_PREFIX)?b.kind.slice(B.OWN_KIND_PREFIX.length):"";
+  let kind=P.kindFor(b.kind,pages);
+  if(!kind&&own&&calName(b.edit)){
+    const rec=await fresh("post/"+b.edit+".json");
+    if(rec?.state==="ready"&&B.ownPageOf(rec)===own)kind={key:b.kind,group:B.OWN_GROUP,ownPage:own};
+  }
+  if(!kind)fail("Choose an account group.");
   if(!calendarDate(b.day,dayOf(now,all.settings.timezone)))fail("Choose a date from today onwards.");
   const accounts=calendarPicks(b,all);
   const pair=await calendarPair(b,kind,all,pages,accounts,fresh,now);

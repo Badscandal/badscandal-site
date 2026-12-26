@@ -77,6 +77,9 @@ function validRef(ref) {
   return ref && typeof ref.name==="string" && VIDEO.test(ref.name) && typeof ref.sha256==="string" &&
     SHA.test(ref.sha256) && typeof ref.version==="string" && VERSION.test(ref.version);
 }
+/* 26 Dec 2026 (Luke: "add a video myself ... for the new niches"): a video uploaded for one named niche
+   (group "own", posts.mjs ownNicheKinds) tells Codex its niche's name as the category, the name it was filed with */
+const ownCategory=r=>r.group==="own" && typeof r.ownLabel==="string" ? r.ownLabel.replace(/[\u0000-\u001f<>]/g," ").trim().slice(0,60) : "";
 export async function waiting(store,now,titles={}) {
   const keys=(await store.list({prefix:PREFIX})).blobs||[];
   const result=[];
@@ -93,7 +96,7 @@ export async function waiting(store,now,titles={}) {
       if(now-ref.at>600000 && r?.libraryCaption?.pointer!==k)await store.delete(k).catch(()=>{});
       continue;
     }
-    result.push({name:r.name,version:ref.version,sha256:r.sha256,size:r.size,chunks:r.chunks,category:r.hers?"stock-hers":r.group,
+    result.push({name:r.name,version:ref.version,sha256:r.sha256,size:r.size,chunks:r.chunks,category:r.hers?"stock-hers":ownCategory(r)||r.group,
       song:Object.hasOwn(titles,r.song)?titles[r.song]:"",rewrite:!!r.libraryCaption.previous});
     if(result.length>=2)break;
   }

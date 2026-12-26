@@ -2395,7 +2395,8 @@
     ((p && p.items) || []).forEach(function (it) { if (!gone(it.id)) { var k = bankKey(it); n[k] = (n[k] || 0) + 1; } });
     return ((p && p.banks) || []).map(function (b) {
       var c = n[b.id] || 0, thr = Number(b.threshold) || 0;
-      return { id: b.id, name: b.name, family: b.family || "", familyLabel: b.familyLabel || "", ready: c, threshold: thr, retired: !!b.retired, low: b.id !== "unsorted" && !b.retired && thr > 0 && c < thr };
+      /* 26 Dec 2026: own = a named niche's own bank (banks.mjs ownBanks): no Make, no low-stock line */
+      return { id: b.id, name: b.name, family: b.family || "", familyLabel: b.familyLabel || "", ready: c, threshold: thr, retired: !!b.retired, own: !!b.ownPage, low: b.id !== "unsorted" && !b.ownPage && !b.retired && thr > 0 && c < thr };
     }).filter(function (b) { return b.id === "unsorted" || b.retired ? b.ready > 0 : true; });
   }
   function currentBank(banks) {
@@ -2413,14 +2414,19 @@
   /* 11 Dec 2026 (the niche lock, netlify/lib/banks.mjs mayTake): a type locked to niches is offered only to them */
   function lockedOf(pg) { return pg && Array.isArray(pg.locked) ? pg.locked : []; }
   function lockedAnywhere(pages, fam) { return (pages || []).some(function (x) { return x && !x.retired && lockedOf(x).indexOf(fam) >= 0; }); }
+  /* 26 Dec 2026 (Luke: "if i want to add a video myself, which i will do a lot, for the new niches"): a video
+     uploaded for one named "Not set yet" niche is filed under "niche:<page id>" (banks.mjs ownBanks / mayTake): only that
+     niche's accounts are ever offered it */
+  function ownFam(fam) { return typeof fam === "string" && fam.indexOf("niche:") === 0 ? fam.slice(6) : ""; }
   function mayTakeIn(pages, pg, it) {
-    var fam = it.family || bankKey(it);
+    var fam = it.family || bankKey(it), own = ownFam(fam) || (it && it.ownPage) || "";
+    if (own) return !!pg && !pg.retired && pg.id === own;
     if (!mayGet(pg, it)) return false;
     if (it && it.hers) return true;
     return !lockedAnywhere(pages, fam) || lockedOf(pg).indexOf(fam) >= 0;
   }
   function pagesForItem(p, it) { var all = (p && p.pages) || []; return pagesFor(p, it.family || bankKey(it)).filter(function (pg) { return mayTakeIn(all, pg, it); }); }
-  function pagesFor(p, family) { return ((p && p.pages) || []).filter(function (pg) { return !!family && !pg.retired && stylesOfPg(pg).indexOf(family) >= 0; }); }
+  function pagesFor(p, family) { var own = ownFam(family); return ((p && p.pages) || []).filter(function (pg) { return !!family && !pg.retired && (own ? pg.id === own : stylesOfPg(pg).indexOf(family) >= 0); }); }
   /* "TikTok @a · YouTube @b", small under a group's name */
   function handlesLine(pg) { return PLATS.filter(function (x) { return pg && pg[x[0]]; }).map(function (x) { return x[1] + " @" + hOf(pg, x[0]); }).join(" · "); }
   /* the page it is for: picked for you when the family has one page */
@@ -2507,7 +2513,7 @@
       if (cov && cov.takers && cov.cover != null) h += '<p class="dmeta su-cover">' + esc(cov.why) + "</p>";
       if (b.low && items.length && !q) h += '<div class="fmlowtop" role="status"><span>Running low: ' + esc(b.ready) + " ready.</span>" + '<button type="button" class="copybtn" data-elowmake="' + esc(b.id) + '">Make more</button></div>';
       if (q) h += '<p class="edhead" role="status">' + items.length + " of " + all.length + " ready</p>" + (items.length ? '<div class="edgrid">' + items.map(postCard).join("") + "</div>" : "");
-      else if (!items.length) h += '<div class="wscard"><p>Nothing in ' + esc(b.name) + " right now.</p>" + (b.id !== "unsorted" ? '<button type="button" class="edok" data-elowmake="' + esc(b.id) + '">Make more</button>' : "") + "</div>";
+      else if (!items.length) h += '<div class="wscard"><p>Nothing in ' + esc(b.name) + " right now.</p>" + (b.id !== "unsorted" && !b.own ? '<button type="button" class="edok" data-elowmake="' + esc(b.id) + '">Make more</button>' : "") + "</div>";
       else h += '<p class="edhead">' + esc(b.name) + " · " + items.length + " ready · newest first</p>" + '<div class="edgrid' + (state.swap ? " edswap" : "") + '">' + items.map(postCard).join("") + "</div>";
       h += bankStockHtml(b);
       state.swap = false; /* the cards rise in once, after a bank was tapped; a refresh never replays it */
@@ -2517,7 +2523,7 @@
   }
   /* the bank's stock line: N ready, warns under T (− / +), Make more when it is low */
   function bankStockHtml(b) {
-    if (!b || b.id === "unsorted") return "";
+    if (!b || b.id === "unsorted" || b.own) return "";
     var thr = Number(b.threshold) || 0, busy = state.thrBusy === b.id;
     return '<div class="fmstock mkstock' + (b.low ? " is-low" : "") + '"><span><b>' + esc(b.name) + "</b> · " + (thr ? "warn me when fewer than this are ready" : "no low-stock warning") + "</span>" +
       '<span class="fmthr"><button type="button" class="edround" data-pgthr="' + esc(b.id) + '|-1" aria-label="Warn at one fewer"' + (busy || thr <= 0 ? " disabled" : "") + '>−</button><output aria-live="polite">' + esc(thr) + '</output><button type="button" class="edround" data-pgthr="' + esc(b.id) + '|1" aria-label="Warn at one more"' + (busy ? " disabled" : "") + ">+</button></span></div>";
@@ -2833,7 +2839,7 @@
   function schedAccounts(it) {
     var p = state.posts, kind = it.family || bankKey(it);
     return accountRows((p && p.pages) || [], state.farm, null, []).filter(function (r) {
-      return !!r.set && r.styles.indexOf(kind) >= 0 && mayTakeIn((p && p.pages) || [], ((p && p.pages) || []).filter(function (x) { return x.id === r.set; })[0], it) && !!r.farm && r.canSchedule && !r.neverFarm && BAD_ACC.indexOf(r.farm.status) < 0 && PHONE_PL.indexOf(r.platform) >= 0;
+      return !!r.set && (ownFam(kind) ? r.set === ownFam(kind) : r.styles.indexOf(kind) >= 0) && mayTakeIn((p && p.pages) || [], ((p && p.pages) || []).filter(function (x) { return x.id === r.set; })[0], it) && !!r.farm && r.canSchedule && !r.neverFarm && BAD_ACC.indexOf(r.farm.status) < 0 && PHONE_PL.indexOf(r.platform) >= 0;
     }).sort(function (a, b) { return PHONE_PL.indexOf(a.platform) - PHONE_PL.indexOf(b.platform) || a.i - b.i; });
   }
   /* the accounts ticked on a card: what the person ticked, else one per app (the picked record's, or the only one there is) */
@@ -4658,7 +4664,7 @@
      Laura. A niche is one stored record; it is named by what it posts (the record's own name is never shown), with its
      first handle added when two niches post the same. A missing app is an amber line with a button into + Add account. */
   var MISS_WORD = { tiktok: "add the TikTok account", instagram: "add the Instagram account", youtube: "add the YouTube channel" };
-  /* 25 Dec 2026 (Luke: "set the niche to dance queen, the not set yet doesn't need to be there, it is set"): a niche that
+  /* 25 Dec 2026 (Luke: "set the niche to its name, the not set yet doesn't need to be there, it is set"): a niche that
      posts no HQ video type yet but was given its own name (not just an @handle) is shown by that name */
   function ownNiche(p) { var n = p && p.notSet && typeof p.name === "string" ? p.name.trim() : ""; return n && n.charAt(0) !== "@" ? n : ""; }
   function postsWord(p) { if (ownNiche(p)) return ownNiche(p); if (p && p.notSet) return NOTSET_WORD; return stylesOfPg(p).map(famWord).filter(Boolean).join(", ") || "What it posts isn't set"; }
@@ -5675,15 +5681,19 @@
     return !!(phone && !row.notReady && phone.page===page && phone.phone && phone.status==="posting" &&
       !(phone.posting && phone.posting.on===false));
   }
+  /* 26 Dec 2026: why an account of a named niche's group can't post yet ("" = Check in Farm, as before) */
+  function stillWarming(r) { return !!r && (r.notReady || !!r.farm && (r.farm.status === "warming" || r.farm.status === "needs_setup")); }
   function plannerPairs(it) {
-    var out=[], channels=(ytData()||{}).channels||[];
-    upKinds().forEach(function(k){
-      var family=UP_GROUP[k.key]||k.key, personal=k.key==="stock-hers";
+    var out=[], channels=(ytData()||{}).channels||[], kinds=upKinds().slice();
+    // 26 Dec 2026: a saved own video keeps its niche's group after that niche is given a type.
+    if(it && ownFam(it.family) && !kinds.some(function(k){return k.key===it.family;}))kinds.push({key:it.family,label:it.groupLabel||"Own videos"});
+    kinds.forEach(function(k){
+      var family=UP_GROUP[k.key]||k.key, personal=k.key==="stock-hers", own=ownFam(family);
       if(it && ((it.family||bankKey(it))!==family || !!it.hers!==personal))return;
       var list=schedAccounts(it||{family:family,hers:personal});
       list.filter(function(a){return a.platform==="tiktok";}).forEach(function(a){
         var journal=family==="stock" && journalGroup(a.page);
-        var grouped=journal || family==="anime" || family==="movie";
+        var grouped=journal || family==="anime" || family==="movie" || !!own;
         // New files use the protective personal-media path. Saved drafts keep their recorded kind.
         if(journal && !it && !personal)return;
         var phone=!!a.page.youtubePhone;
@@ -5694,14 +5704,15 @@
         var yt=phone && list.find(function(x){return x.set===a.set && x.platform==="youtube";}) || null;
         var ytOn=!!yt && groupPhoneReady(yt,a.set);
         var issue=phone || ch.api==="ready" && !ch.studio.paused && (ch.light||{}).state!=="access" ? "" : "Check YouTube access";
+        var warm=false;
         if(grouped){
-          if(!groupPhoneReady(ig,a.set))issue="Check Instagram";
-          if(!groupPhoneReady(a,a.set))issue="Check TikTok";
+          if(!groupPhoneReady(ig,a.set)){issue="Check Instagram";if(own&&stillWarming(ig)){issue="Instagram still warming up";warm=true;}}
+          if(!groupPhoneReady(a,a.set)){issue="Check TikTok";warm=false;if(own&&stillWarming(a)){issue="TikTok still warming up";warm=true;}}
         }
         // Pin the entire selected group across draft processing, refreshes and retries.
         var key=[k.key,a.set,a.id,phone ? "phone" : ch.studio.channelId,a.page.youtube,phone ? (ytOn ? yt.id : "later") : "",grouped ? (ig && ig.id || "missing") : ""].join("|");
         out.push({key:key,kind:k.key,label:journal?"Herself Journal":k.label,tt:a,ig:ig,
-          grouped:grouped,available:!issue,issue:issue,phone:phone,yt:ytOn ? yt : null,
+          grouped:grouped,available:!issue,issue:issue,warm:warm,phone:phone,yt:ytOn ? yt : null,
           pair:phone ? {page:a.set,source:a.id,handle:a.page.youtube,phone:true} : {page:a.set,source:a.id,handle:ch.handle,channelId:ch.studio.channelId}});
       });
     });
@@ -5908,6 +5919,8 @@
   }
   function checkSlots(c,x) {
     var body=x&&(!(x.grouped||c.ig)||x.ig)&&calDayOk(c.day)&&!state.farmStale ? {kind:x.kind,day:c.day,accounts:composerAccounts(c,x),pair:x.pair}:null;
+    // 26 Dec 2026: a saved own video names itself, so its niche's times still come after that niche gets a type.
+    if(body&&c.id&&ownFam(x.kind))body.edit=c.id;
     var key=body&&JSON.stringify(body);
     if(key===c.slotKey && (c.checking || Date.now()-c.slotAt<30000))return;
     c.slotKey=key;c.slots=null;c.slotError="";c.checking=body;
@@ -5977,7 +5990,7 @@
       state.farmStale?"Connection lost. Refresh the calendar before continuing.":
       !captionsOn()&&!c.id?"Codex captions are unavailable. Try again when the Mac is connected.":
       !pairs.length?"No eligible groups. Check API access and the phone accounts in Farm.":
-      c.key&&!active?(picked ? picked.issue+" in Farm." : "These accounts changed. Choose the group again."):
+      c.key&&!active?(picked ? picked.issue+(picked.warm?": posting starts when the warm-up is done.":" in Farm.") : "These accounts changed. Choose the group again."):
       c.id&&!it?"Looking up your saved video in Ready…":
       c.id&&postWhere(c.id).taken?"Already reserved. Check the existing booking.":
       c.id&&it.shortStatus==="check"?"HQ could not verify this file. Check the original upload in Ready.":
@@ -7202,7 +7215,7 @@
   function coverModel() {
     var L = SU(), p = state.posts && !state.posts.error ? state.posts : null, takers = suTakers();
     if (!L || !p || !takers) return null;
-    return L.suiteMakeNext({ banks: bankList(p), takers: takers, approvals: L.suiteApprovals(state.scores && !state.scores.error ? state.scores : null, groupKeyOfStyle) });
+    return L.suiteMakeNext({ banks: bankList(p).filter(function (b) { return !b.own; }), takers: takers, approvals: L.suiteApprovals(state.scores && !state.scores.error ? state.scores : null, groupKeyOfStyle) });
   }
   /* Jobs and downloads have one home. These two controls reveal the real panels in place.
      Count refreshes leave focus, entered links and a manually opened history alone. */
@@ -8801,6 +8814,8 @@
     if (t.hasAttribute("data-acpost")) {
       /* Post on an account's row: the Library, with that account (and the ones that post the same videos) picked */
       var r = accRow(g("data-acpost"));
+      /* 26 Dec 2026: a named niche Not set yet posts its own uploads: its own bank */
+      if (r && r.set && ownNiche(r.page)) { state.postFor = r.set; state.bank = "niche:" + r.set; setArea("post", "ready"); return; }
       if (!r || !r.set || !r.styles.length) { state.facc = g("data-acpost"); state.faccData = null; state.acTab = "settings"; state.fMsg = { ok: false, text: "Say what it posts first, then pick a video." }; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
       var banks = state.posts && !state.posts.error ? bankList(state.posts) : [];
       state.postFor = r.set;
