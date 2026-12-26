@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 26 Dec 2026 · Upload window keeps the caption box above the phone's keyboard (#310, live)
+
+While a box in the upload window (#pwComposer) is typed in and the keyboard is up (visualViewport shorter than the screen by 120 px or more), the window gets `pw-kb`: it sits in the visible space (`--pw-kb-top`, `--pw-kb-h`), the video hides, and the caption box and Save are scrolled into sight (js/hq-edits.js `composerKeyboard`). A Ready card's caption box is scrolled above the keyboard too. HQ stamp f3e393e6af94.
+
 ## 26 Dec 2026 · Own uploads for a named niche with no video type (#309, live)
 
 New post offers `niche:<page id>` for a Not set yet niche with its own name; the video is filed `group: "own"` + `ownPage` and only that niche may take or post it. Composer group: TikTok, Instagram, phone YouTube; disabled while an account warms. All 2,153 tests passed on Node 22 and 24. Cache `77e6927782f7`.

@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 26 Dec 2026 · Upload window keeps the caption box above the phone's keyboard (#310, live)
+
+While a box in the upload window (#pwComposer) is typed in and the keyboard is up (visualViewport shorter than the screen by 120 px or more), the window gets `pw-kb`: it sits in the visible space (`--pw-kb-top`, `--pw-kb-h`), the video hides, and the caption box and Save are scrolled into sight (js/hq-edits.js `composerKeyboard`). A Ready card's caption box is scrolled above the keyboard too. HQ stamp f3e393e6af94.
+
 ## 26 Dec 2026 · Own uploads for a named niche with no video type (#309, live)
 
 A Not set yet niche with its own name (`B.ownNicheName`) is an upload kind `niche:<page id>` (posts.mjs `ownNicheKinds` / `uploadKinds` / `kindFor` / `kindsOut`, labelled with the niche's name). The record gets `group: "own"` (`B.OWN_GROUP`), `ownPage`, `ownLabel`. Only that niche may take or post it: `mayTake` / `mayPost` check `page.id === rec.ownPage`; take, sort and farm autopost refuse others with 409 `own`; `readyCounts` leaves own videos out of every type's bank; each named niche has its own Ready bank (`ownBanks`). `calendarSlots` resolves kinds through `kindFor`; `calendarPair` / `phonePair` treat "own" like anime and movie (TikTok and Instagram required, the phone YouTube joins once it is posting). Client: `ownFam`, `plannerPairs` group labelled by the niche, unavailable while an account warms ("TikTok still warming up"). Captions: library-captions sends the niche's name as `category`; the Mac caption worker (outside the repo) accepts a short plain name. Once a niche gets a type it stops being offered; its own videos stay postable by it only. Tests: tests/own-niche-upload.test.mjs, tests/own-niche-upload-page.test.mjs. Cache `77e6927782f7`.
