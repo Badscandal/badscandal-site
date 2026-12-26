@@ -164,7 +164,11 @@ test("refusals: the main account, an unknown phone, a second channel on a phone;
   const r = await move(s, { handle: fan });
   assert.equal(r.account.id, "youtube:" + fan);
   await s.setJSON(B.PAGES_KEY, (await B.readPages(s)).concat({ id: "pgexample2", name: "Second", family: "movie", styles: ["movie"], tiktok: "second", warming: [] }));
-  await assert.rejects(F.setYoutube(s, { page: "pgexample2", handle: "other-one", phone: PHONE }, NOW), /already runs/);
+  /* 26 Dec 2026: a phone holds two channels (the phone farm switches between them), never a third */
+  const second = await F.setYoutube(s, { page: "pgexample2", handle: "other-one", phone: PHONE }, NOW);
+  assert.equal(second.account.phone, PHONE);
+  await s.setJSON(B.PAGES_KEY, (await B.readPages(s)).concat({ id: "pgexample3", name: "Third", family: "movie", styles: ["movie"], tiktok: "third", warming: [] }));
+  await assert.rejects(F.setYoutube(s, { page: "pgexample3", handle: "third-one", phone: PHONE }, NOW), /already runs .* and .*holds 2 YouTube channels/);
 });
 
 test("off the phone: refused with a Short booked, then the farm stops and its Shorts hold again", async () => {
