@@ -244,7 +244,9 @@ test("the calendar offers the move only on a waiting HQ post, and never in the s
   e.st.farm.schedule = [row()]; e.st.fsDay = DAY; e.st.fsView = "week";
   const cal = e.H.schedHtml(e.st.farm);
   assert.match(cal, /<details class="cs-event pl-tiktok" data-csevent="r1" draggable="true" data-caldrag="mine\.mp4" data-caltitle="Clip"/);
-  assert.match(cal, /data-caladd="2026-12-20">Add a Library video<\/button><button type="button" data-calupload="2026-12-20">Upload your own video</);
+  /* 26 Dec 2026 (HQ is Farm only): the Library is stored; a day offers only an upload */
+  assert.match(cal, /<div class="cal-add"><button type="button" data-calupload="2026-12-20">Upload your own video</);
+  assert.doesNotMatch(cal, /data-caladd|Add a Library video/);
   for (const o of [{ sample: true }, { me: { owner: false } }]) {
     const s = edits(o);
     s.st.farm.accounts = e.st.farm.accounts; s.st.farm.schedule = [row()]; s.st.fsDay = DAY; s.st.fsView = "week";

@@ -704,9 +704,13 @@ test("Make: Look offers the overview's looks plus Mix; a look that can't be pick
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change. The Farm | Edits switch is gone; the old Farm side opens Today
    (tests/edits-banks-page.test.mjs checks every old saved value) */
 /* 6 Dec 2026 (Pages round): intended, Today is gone: Review */
-test("Social Farm opens on Review when the Farm side was the last one picked", () => {
+/* 26 Dec 2026 (HQ is Farm only): intended, Review is gone: the old Farm side, nothing saved or a Content place reopens
+   Farm's own remembered area, else Home (tests/edits-banks-page.test.mjs runs every old saved value) */
+test("Social Farm opens on Farm's remembered area (else Home) when the old Farm side was the last one picked", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /if \(localStorage\.getItem\(TAB_KEY\) === "farm" \|\| !pl\) state\.sub = "review";/);
+  assert.match(js, /if \(localStorage\.getItem\(TAB_KEY\) === "farm" \|\| !pl \|\| !isAccArea\(/);
+  assert.match(js, /var acc0 = placeOf\(localStorage\.getItem\(ACC_KEY\)\); pl = acc0 && isAccArea\(acc0\[0\]\) \? acc0 : \["home", ""\]/);
+  assert.doesNotMatch(js, /state\.sub = "review"/);
 });
 
 /* 6 Dec 2026 (Social Farm UI overhaul): intended new words, they are in Pages › Recorded by hand */

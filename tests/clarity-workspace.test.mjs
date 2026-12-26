@@ -72,8 +72,10 @@ test("Signed-out and rejected sessions clear private account records and ignore 
   }
 });
 test("Content and old links cannot fetch or display the artist board. Ads race and access errors clear the report.",async()=>{
+  /* 26 Dec 2026: HQ is Farm only, so an old Content link opens Farm and reads only the Farm projection */
   const a=app("#content");
-  a.login();assert.equal(a.calls.length,0);
+  assert.equal(a.api.mode(),"accounts");assert.equal(a.calls.length,0);
+  a.login();assert.deepEqual(a.calls.map(c=>c.url),["/api/staff/workspace?ws=farm&view=accounts"]);
   for(const hash of ["#team","#messages","#profiles","#songs/sample","#today","#ads"]) {
     const b=app(hash);
     assert.equal(b.api.mode(),"ads");assert.equal(b.calls.length,0);

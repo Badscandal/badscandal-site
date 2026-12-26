@@ -88,26 +88,32 @@ test("Library counts only its current videos and keeps low-stock details off the
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change. The area is remembered; an old saved tab opens its new place,
    the old Farm side opens Today, nothing saved or something unknown opens Today. */
 /* 6 Dec 2026 (Pages round): intended, Today is gone; Review is the default and the old Farm / Today places open it */
-test("the remembered place: old tabs open their new place (Posted -> Post › Done, Set up -> Pages, Jobs -> Make), Farm and Today -> Review", () => {
-  const at = (ls) => { const st = page({ ls }).P.state(); return st.sub + (st.sub === "post" ? "/" + st.post : ""); };
-  assert.equal(at({ bs_hq_editstab: "posted" }), "post/done");
-  assert.equal(at({ bs_hq_editstab: "ready" }), "post/ready");
-  assert.equal(at({ bs_hq_editstab: "setup" }), "home"); /* 8 Dec 2026 (Accounts v3): the Groups area is gone; its old names open Home */
-  assert.equal(at({ bs_hq_editstab: "jobs" }), "make");
-  assert.equal(at({ bs_hq_editstab: "review" }), "review");
-  assert.equal(at({ bs_hq_editstab: "make" }), "make");
-  assert.equal(at({ bs_hq_editstab: "review", bs_hq_farmtab: "farm" }), "review", "the Farm side was the last one shown");
-  assert.equal(at({ bs_hq_editstab: "today" }), "review");
-  assert.equal(at({ bs_hq_editstab: "styles" }), "post/ready"); /* 7 Dec 2026 (Make rework): intended, no Styles area: Post › Ready (the banks and their low-stock lines) */
-  assert.equal(at({ bs_hq_editstab: "stock" }), "review");
-  assert.equal(at({}), "review");
-  assert.equal(at({ bs_hq_editstab: "post", bs_hq_posttab: "waiting" }), "post/waiting");
-  /* going somewhere keeps it, and the old Farm flag no longer wins */
+/* 26 Dec 2026 (HQ is Farm only): intended change. Review, Library and Make are gone: a remembered place in them (and
+   nothing saved, and the old Farm flag) reopens the place Farm last had open, else Home. A Farm place is kept. */
+test("the remembered place: Content's old places reopen Farm's own remembered place, else Home; a Farm place is kept", () => {
+  const at = (ls) => page({ ls }).P.state().sub;
+  for (const old of ["posted", "ready", "waiting", "styles", "jobs", "review", "make", "today", "stock", "post"]) {
+    assert.equal(at({ bs_hq_editstab: old }), "home", old);
+    assert.equal(at({ bs_hq_editstab: old, bs_hq_accarea: "phones" }), "phones", old + " with Farm's Phones remembered");
+  }
+  assert.equal(at({ bs_hq_editstab: "post", bs_hq_posttab: "waiting", bs_hq_accarea: "sched" }), "sched");
+  assert.equal(at({ bs_hq_editstab: "review", bs_hq_farmtab: "farm" }), "home", "the old Farm side was the last one shown");
+  assert.equal(at({ bs_hq_editstab: "sched", bs_hq_farmtab: "farm", bs_hq_accarea: "phones" }), "phones", "the old Farm flag reopens Farm's own place");
+  assert.equal(at({}), "home");
+  assert.equal(at({ bs_hq_accarea: "sched" }), "sched");
+  assert.equal(at({ bs_hq_accarea: "pages" }), "home", "an old Groups place opens Home");
+  assert.equal(at({ bs_hq_editstab: "setup", bs_hq_accarea: "phones" }), "home", "the old Set up names Home itself");
+  assert.equal(at({ bs_hq_editstab: "phones" }), "phones");
+  assert.equal(at({ bs_hq_editstab: "sched" }), "sched");
+  /* going somewhere keeps it in Farm's own key, and the old Farm flag no longer wins */
   const p = page({ ls: { bs_hq_farmtab: "farm" } });
   p.P.setArea("post", "done");
-  assert.deepEqual([p.mem.bs_hq_editstab, p.mem.bs_hq_posttab, p.mem.bs_hq_farmtab], ["post", "done", "edits"]);
+  assert.equal(p.P.state().sub, "sched");
+  assert.deepEqual([p.mem.bs_hq_accarea, p.mem.bs_hq_farmtab], ["sched", "edits"]);
   p.P.setArea("setup");
   assert.equal(p.P.state().sub, "home", "an old name still finds its place");
+  p.P.setArea("make");
+  assert.equal(p.P.state().sub, "home");
 });
 
 /* ---------- P2: Make (7 Dec 2026, Make rework: intended change) ----------

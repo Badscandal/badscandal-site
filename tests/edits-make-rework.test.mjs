@@ -288,15 +288,16 @@ test("page: + Add my own opens a box in the first empty slot; More ideas posts i
   assert.equal(s.posts.length, 0);
 });
 
-test("page: no Styles area, no banner at the top of Make; an old saved 'styles' place opens Post › Ready", () => {
+test("page: no Styles area, no banner at the top of Make; an old saved 'styles' place opens Farm's Calendar", () => {
   const { P } = page();
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   assert.doesNotMatch(js, /data-farea="styles"|function stylesHtml/);
   P.state().sub = "make"; P.state().overview = { ...OV(), drive: { ok: false, why: "Drive isn't connected." } };
   assert.doesNotMatch(P.topHtml(), /edwarn|edlowline/, "nothing at the top");
   assert.match(P.makeHtml(P.state().overview, { group: "movie" }), /<p class="ednote edwarn" role="status">Drive isn&#39;t connected\.<\/p>/, "said inside the card, where it blocks");
+  /* 26 Dec 2026 (HQ is Farm only): intended, the Library (Post › Ready) is gone; an old Styles link opens the Calendar */
   P.setArea("styles");
-  assert.deepEqual([P.state().sub, P.state().post], ["post", "ready"]);
+  assert.equal(P.state().sub, "sched");
 });
 
 /* 7 Dec 2026 (Luke: "in the jobs section it says no more romantic films tonight let's remove that error right now") */

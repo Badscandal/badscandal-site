@@ -410,6 +410,19 @@ export async function setLock(store, now, body) {
    Every line a person or a bot reads says the current one; ids, matching and keys stay as they are.
    names = {id: handle}; shownHandle(page, pl, names) = the current handle of the page's account on pl. */
 export const FARM_SETTINGS_KEY = "farm/settings.json";
+/* 26 Dec 2026 (Luke: HQ is Farm only, "stop and store everything from the content section"): once stored, the Library
+   books nothing new (no take, no Library autopost, no Calendar booking of a Library video). Every video stays saved and
+   posts already booked carry on. Uploads made in Farm › Calendar › New post book as before. */
+export const LIBRARY_KEY = "banks/library.json";
+export async function libraryStored(store) {
+  const d = await store.get(LIBRARY_KEY, { type: "json", consistency: "strong" }).catch(() => null);
+  return !!(d && d.stored === true);
+}
+export async function setLibraryStored(store, now, on, by) {
+  const d = { stored: on === true, at: new Date(now).toISOString(), by: String(by || "").slice(0, 80) };
+  await store.setJSON(LIBRARY_KEY, d);
+  return { stored: d.stored };
+}
 export function handleNames(accounts) {
   const out = {};
   for (const a of Array.isArray(accounts) ? accounts : []) if (a && typeof a.id === "string" && typeof a.handle === "string" && a.handle.trim()) out[low(a.id)] = a.handle.trim().replace(/^@+/, "");
