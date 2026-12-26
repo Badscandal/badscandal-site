@@ -2613,6 +2613,44 @@
     var target=focus && slot.querySelector(focus);
     if(target && target.focus)target.focus({preventScroll:true});
   }
+  /* 26 Dec 2026 (Luke, writing his own caption on the phone: "the keyboard hides everything"): while a box in the
+     upload window is being typed in, the window fits the space above the phone's keyboard (visualViewport) and keeps
+     the caption box and its Save button in sight. A caption box on a Ready card is scrolled into sight the same way. */
+  function typingBox(a) {
+    return !!(a && /^(TEXTAREA|INPUT)$/.test(a.tagName) && !/^(checkbox|radio|file|button|submit|range)$/i.test(a.type||""));
+  }
+  function keepInSight(box,a,bottom) {
+    var wrap=a.closest(".libcaption")||a, r=wrap.getBoundingClientRect(), top=box?box.getBoundingClientRect().top:0;
+    if(r.height>bottom-top-16)r={top:a.getBoundingClientRect().top,bottom:a.getBoundingClientRect().bottom};
+    var d=r.bottom>bottom-8?Math.min(r.bottom-bottom+8,r.top-top-8):r.top<top+8?r.top-top-8:0;
+    if(!d)return;
+    if(box)box.scrollTop+=d;else window.scrollBy(0,d);
+  }
+  function composerKeyboard() {
+    var vv=window.visualViewport, a=document.activeElement, el=$("pwComposer");
+    if(!vv)return;
+    var kb=typingBox(a) && vv.height<window.innerHeight-120;
+    var inBox=!!(el && el.open && a && el.contains(a));
+    if(el){
+      el.classList.toggle("pw-kb",kb && inBox);
+      if(kb && inBox){
+        el.style.setProperty("--pw-kb-top",Math.round(vv.offsetTop)+"px");
+        el.style.setProperty("--pw-kb-h",Math.round(vv.height)+"px");
+      } else {el.style.removeProperty("--pw-kb-top");el.style.removeProperty("--pw-kb-h");}
+    }
+    if(!kb)return;
+    if(inBox){
+      var foot=el.querySelector("footer"), fb=el.getBoundingClientRect().bottom-(foot?foot.getBoundingClientRect().height:0);
+      keepInSight(el,a,fb);
+    } else if(a.closest && a.closest(".libcaption")) keepInSight(null,a,vv.offsetTop+vv.height);
+  }
+  if(window.visualViewport){
+    var kbLater=function(){setTimeout(composerKeyboard,60);};
+    window.visualViewport.addEventListener("resize",composerKeyboard);
+    window.visualViewport.addEventListener("scroll",composerKeyboard);
+    document.addEventListener("focusin",kbLater);
+    document.addEventListener("focusout",kbLater);
+  }
   function draftAct(id,action) {
     var it=postItem(id), f=draftForms[id];
     if(!draftMay(it)||sample()||draftBusy[id]||state.taking[id])return;
