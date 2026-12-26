@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 26 Dec 2026 · HQ is Farm only (#311, live)
+
+Content (Review, Library, Make) is hidden; old Content links and remembered places open Farm (post things → Calendar, the rest → Home; Farm reopens its last place). Calendar days offer only Upload your own video; Home's posting card is + New post. Owner switch `GET/POST /api/edits/library {stored}` (key `banks/library.json`): when on, posts/take and farm/autopost answer 410 `stored` and a Calendar booking of a Library video is refused; New post uploads book as before; booked posts carry on. HQ stamp ca174246e738.
+
 ## 26 Dec 2026 · Upload window keeps the caption box above the phone's keyboard (#310, live)
 
 While a box in the upload window (#pwComposer) is typed in and the keyboard is up (visualViewport shorter than the screen by 120 px or more), the window gets `pw-kb`: it sits in the visible space (`--pw-kb-top`, `--pw-kb-h`), the video hides, and the caption box and Save are scrolled into sight (js/hq-edits.js `composerKeyboard`). A Ready card's caption box is scrolled above the keyboard too. HQ stamp f3e393e6af94.
