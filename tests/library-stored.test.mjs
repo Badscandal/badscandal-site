@@ -92,6 +92,21 @@ test("on: a video uploaded in New post is still booked on the Calendar", async (
   for (const n of LIB) assert.equal((await rec(x.s, n)).state, "ready", "the Library is untouched");
 });
 
+test("on: the Calendar's Post now (autopost) still takes a video uploaded in New post; a Library one stays 410", async () => {
+  const x = await shelf();
+  await store(x);
+  const bytes = movie(1080, 1920);
+  const { j: begun } = await json(x.send("posts/upload/begin", { kind: "movie", size: bytes.length, sha256: sha(bytes) }));
+  await x.send("posts/upload/chunk?name=" + begun.name + "&i=0", bytes);
+  assert.equal((await json(x.send("posts/upload/commit", { name: begun.name, claude: true, calendar: true }))).status, 200);
+  const [q] = await C.waiting(x.s, NOW);
+  await C.answer(x.s, { ...q, caption: "Made up caption #test", frames: 8 }, NOW);
+  const ap = await json(x.send("farm/autopost", { name: begun.name, accounts, captionVersion: (await C.status(x.s, begun.name)).draft.version }));
+  assert.equal(ap.status, 200, JSON.stringify(ap.j));
+  assert.notEqual(ap.j.code, "stored");
+  assert.equal((await json(x.send("farm/autopost", { name: LIB[1], accounts }))).status, 410);
+});
+
 test("only the owner can flip the switch; any other login gets 403 and nothing changes", async () => {
   const x = await shelf();
   const editor = { id: "u0000000001", name: "Test Editor", role: "admin", hash: "fixture", pv: 1, scheduleOwn: true };

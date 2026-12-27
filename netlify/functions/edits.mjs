@@ -556,7 +556,12 @@ async function route(req, ctx) {
       if (sub === "farm/caption/new") { const r = await F.newCaption(store(), b, now); ringLater("caption"); return json(200, r); }
       /* 26 Dec 2026 (Luke: HQ is Farm only; "stop and store everything from the content section"): the Library no longer
          books videos. Uploads are booked in Farm › Calendar; posts already booked carry on. */
-      if (sub === "farm/autopost" && await B.libraryStored(store())) return json(410, { error: LIBRARY_STORED, code: "stored" });
+      /* 27 Dec 2026: the Calendar's Post now goes through autopost; a video uploaded in New post (own) still goes, as the
+         Calendar's own booking allows. Only a Library video stays stored. */
+      if (sub === "farm/autopost" && await B.libraryStored(store())) {
+        const rec = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/.test(String(b.name || "")) ? await store().get("post/" + b.name + ".json", { type: "json" }).catch(() => null) : null;
+        if (!rec || !rec.own) return json(410, { error: LIBRARY_STORED, code: "stored" });
+      }
       if (sub === "farm/autopost") { const r = await F.autopost(store(), b.now === true ? { ...b, by: me.name } : b, now, TITLES); ringLater("caption"); return json(200, r); }
     }
     return json(404, { error: "Not found" });
