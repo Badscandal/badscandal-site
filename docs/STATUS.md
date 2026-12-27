@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 27 Dec 2026 · Post now in the Calendar's New post (#316, live)
+
+Luke: "a post now option there rather than setting time. so it goes out immediately in that moment". Once the video is uploaded and its caption drafted, New post shows **Post now** beside Review schedule. It asks the same confirm as Ready's Go now and sends `farm/autopost {now: true}` (no server change); the times it goes at (TikTok in about 2 minutes, Instagram 8 after) or the error show above the Calendar. Owner/editors only (`calMay()`), off in sample mode. HQ script stamp `410599fbc98c`. 2075 tests on Node 24 and 22.
+
 ## 27 Dec 2026 · A pending check no longer locks a booked post in the calendar (#315, live)
 
 The farm reports every booked post as `verified: "pending"` before it runs. The calendar's lock rule read any `verified` as started, so no video with a YouTube row could be moved or pushed back. Now only a real check result (`verified`, `reported`, `unknown`, `not_visible`), a posted time or a link locks it. Server only, no HQ stamp change. 2075 tests on Node 24 and 22.
