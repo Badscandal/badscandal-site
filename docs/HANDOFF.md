@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 27 Dec 2026 · A pending check no longer locks a booked post in the calendar (#315, live)
+
+The farm reports every booked post as `verified: "pending"` before it runs. The calendar's lock rule read any `verified` as started, so no video with a YouTube row could be moved or pushed back. Now only a real check result (`verified`, `reported`, `unknown`, `not_visible`), a posted time or a link locks it. Server only, no HQ stamp change. 2075 tests on Node 24 and 22.
+
 ## 26 Dec 2026 · Two YouTube channels per phone; a posted sibling no longer blocks Move (#313, #314, live)
 
 #313: `YOUTUBE_PER_PHONE = 2` in farm.mjs; a third channel on one phone is refused ("A phone holds 2 YouTube channels"); the phone farm switches channels through the YouTube app's cog. #314: Move's TikTok-first rule only counts a sibling that is still waiting, so a TikTok post retried after its Instagram post already went up can be moved. Server only, no HQ stamp change. 2074 tests on Node 24 and 22.
