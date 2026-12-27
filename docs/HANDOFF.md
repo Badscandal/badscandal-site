@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 27 Dec 2026 · Post now ignores daily limits, starts at once, counts down (#317, live)
+
+Luke: "it should override the limits if i press post now always ... like pamba if i press it, it starts a countdown". New post shows **Post now** as soon as a video and an account group are chosen (whatever the time picker says about daily limits: they shape booked times only; the server never applies them to a post now). A new video is uploaded, drafted, then sent (**Upload & post now**); a saved one goes at once. No second confirm. If YouTube still needs its 9:16 Short it waits; TikTok and Instagram go. Above the Calendar: "Posting now · TikTok @x starts in 1:52 · Instagram @y starts in 9:52", then "posting…". HQ stamp `4fbb638f216c`. 2075 tests on Node 24 and 22.
+
 ## 27 Dec 2026 · Post now in the Calendar's New post (#316, live)
 
 Luke: "a post now option there rather than setting time. so it goes out immediately in that moment". Once the video is uploaded and its caption drafted, New post shows **Post now** beside Review schedule. It asks the same confirm as Ready's Go now and sends `farm/autopost {now: true}` (no server change); the times it goes at (TikTok in about 2 minutes, Instagram 8 after) or the error show above the Calendar. Owner/editors only (`calMay()`), off in sample mode. HQ script stamp `410599fbc98c`. 2075 tests on Node 24 and 22.
