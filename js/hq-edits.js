@@ -6356,7 +6356,8 @@
   function askRowNow(button, id) {
     if (state.fBusy || nowReview) return;
     var row = ((state.farm || {}).schedule || []).filter(function (x) { return x.id === id; })[0];
-    if (!sample() && row && !postItem(row.edit)) {
+    /* 27 Dec 2026: a video uploaded in New post ("up…") is never in the Library list: don't wait for it there */
+    if (!sample() && row && !/^up[a-z0-9]{6,22}$/.test(row.edit || "") && !postItem(row.edit)) {
       state.fBusy = true;
       var mark=draftEpoch;
       once("posts").then(function (res) {

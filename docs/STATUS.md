@@ -1,12 +1,14 @@
 # HQ status (update on every deploy)
 
+**27 Dec 2026, late (#320):** Calendar row "Post now" works for videos uploaded in New post. HQ was waiting for the video to appear in the Library list, which own uploads ("up…") never do, so it always said "Check the latest accounts and timing… Nothing was sent". Script stamp b25339dbe248. Known: tests/edits-farm-pamba2-page.test.mjs "schedule: Day / Week / Month…" fails late in the evening on main too (sample times depend on the clock).
+
 ## 27 Dec 2026 · Post now works with the Library stored (#319, live)
 
 Every Calendar Post now since #316 was answered 410 "The Library is stored": `farm/autopost` was switched off with the Library on 26 Dec, and Post now goes through it. It now refuses only a Library video; a video uploaded in New post (`own`) goes, as the Calendar's own booking already allows. Server only, no HQ stamp change. 2076 tests on Node 24 and 22.
 
 ## 27 Dec 2026 · Post now is never refused for a full day; Home shows it with a countdown (#318, live)
 
-Luke pressed Post now and nothing went: the server's `nowCapacity` refused any post now once an account had 3 posts that day ("This account already has 3 posts"). It is now a no-op: Post now always goes; booked times keep every cap. Home gets a **Posting now** card (every Post now of the last 45 minutes: a live "starts in 1:52" to the minute the phone starts each app, then "On the phone now", "✓ Posted" or "Not confirmed"), and Coming up marks those rows "Post now". HQ stamp `27e414b75bd6`. 2075 tests on Node 24 and 22.
+Luke pressed Post now and nothing went: the server's `nowCapacity` refused any post now once an account had 3 posts that day ("This account already has 3 posts"). It is now a no-op: Post now always goes; booked times keep every cap. Home gets a **Posting now** card (every Post now of the last 45 minutes: a live "starts in 1:52" to the minute the phone starts each app, then "On the phone now", "✓ Posted" or "Not confirmed"), and Coming up marks those rows "Post now". HQ stamp `b25339dbe248`. 2075 tests on Node 24 and 22.
 
 ## 27 Dec 2026 · Post now ignores daily limits, starts at once, counts down (#317, live)
 
