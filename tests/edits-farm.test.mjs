@@ -584,6 +584,19 @@ test("Calendar swaps, moves and phone refresh keep the original file, caption, p
   const current=await stored(s);assert.equal(response.posts.length,4);
   for(const p of response.posts)assert.equal(p.at,current.find(x=>x.id===p.item).at);
 });
+/* 27 Dec 2026: the farm reports every booked post with "pending" before it runs; that alone is not "started" */
+test("Calendar moves a video whose unposted rows say their check is pending",async()=>{
+  const s=await calSetup();await book(s,"edit-a",calDay);
+  await s.setJSON(F.POSTS,{items:(await stored(s)).map(r=>({...r,verified:"pending"}))});
+  const b={op:"move",edit:"edit-a",day:"2026-12-18"};
+  const plan=await F.calendar(s,b,NOW);
+  assert.equal(plan.ok,true,JSON.stringify(plan));
+  assert.equal((await F.calendar(s,{...b,rev:plan.rev},NOW+1000,true)).applied,true);
+  const posted=(await stored(s)).map((r,i)=>i?r:{...r,postedAt:NOW-MIN});   // a posted one waiting for its check still locks
+  await s.setJSON(F.POSTS,{items:posted});
+  const back={op:"move",edit:"edit-a",day:calDay};
+  assert.equal((await F.calendar(s,back,NOW)).refusal?.code,"locked");
+});
 test("Calendar refuses started siblings, imminent posts, independent Shorts and stale changes",async()=>{
   const s=await calSetup();await book(s,"edit-a",calDay);
   const old=await stored(s);

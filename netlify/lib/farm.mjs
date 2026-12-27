@@ -2054,7 +2054,7 @@ function calendarBuild(ctx,b,now,posts){
       return "Check all linked bookings before moving this video.";
     for(const p of rows){
       const phone=farmItem(all.state,p.id);
-      if(!["scheduled","needs_caption"].includes(p.status)||p.postedAt||p.postUrl||p.ranAt||p.verified||p.postNow||
+      if(!["scheduled","needs_caption"].includes(p.status)||p.postedAt||p.postUrl||p.ranAt||(p.verified&&p.verified!=="pending")||p.postNow||
           phone&&phone.status!=="scheduled")return "This post has already started or needs review.";
       if(!Number.isFinite(p.at)||p.day&&p.day!==dayOf(p.at,tz)||
          phone&&(phone.account!==p.account||phone.postUrl||phone.kind!=="post"||!Number.isFinite(phone.at))||
