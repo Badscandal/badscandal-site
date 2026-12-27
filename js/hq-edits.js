@@ -5877,6 +5877,9 @@
       (u.text?'<div role="status">'+esc(u.text)+'</div>':"")+(msg?'<div role="status" class="pw-info">'+esc(msg)+'</div>':"")+
       '</div></div><footer><button type="button" data-pw-close'+off+'>'+(c.id?"Keep in Ready":"Cancel")+'</button>'+
       (u.busy&&!u.last?'<button type="button" data-pw-pause'+(u.pause?" disabled":"")+'>Pause</button>':"")+
+      /* 27 Dec 2026 (Luke: "a post now option there rather than setting time"): once the video is drafted, Post now sends
+         it at once, through the same confirm and the same farm/autopost {now} as the Ready card's Go now */
+      (composerNowOk(c,it,attaching)?'<button type="button" data-pw-now'+(can&&(!it.hers||c.rights)?"":" disabled")+'>Post now</button>':"")+
       '<button type="button" class="pw-primary" data-pw-next'+(can&&(attaching||!it||!it.hers||c.rights)?"":" disabled")+'>'+(busy?"Uploading…":attaching?"Save Short":c.id?"Review schedule":u.paused?"Resume":"Upload & draft")+'</button></footer>';
     if(same && el.querySelector("video"))el.querySelector("video").replaceWith(oldVideo);
     if(c.id && c.poster && el.querySelector("video"))el.querySelector("video").poster=c.poster;
@@ -5884,6 +5887,28 @@
     if(!el.open)el.showModal();
     el.scrollTop=previous;
     if(key){var target=el.querySelector('[data-pw-input="'+key+'"]');if(target)target.focus({preventScroll:true});}
+  }
+  function composerNowOk(c,it,attaching) {
+    return !!(c && c.id && it && it.draft && !attaching && calMay() && !sample() && (!needsShort(c.frame)||c.attached));
+  }
+  function composerNow(button) {
+    var c=composer;if(!c||c.sending||!videoReady(c)||state.cal||nowReview)return;
+    var it=c.id&&postItem(c.id);
+    if(!composerNowOk(c,it,false))return;
+    var x=plannerPairs(it).find(function(p){return p.key===c.key&&p.available;});
+    if(!x||(x.grouped||c.ig)&&!x.ig){c.err="Choose the accounts first.";composerDraw();return;}
+    if(postWhere(c.id).taken||draftBlocked(it)||it.hers&&!c.rights||state.farmStale){c.err="Check the post again.";composerDraw();return;}
+    var eid=c.id, version=it.draft.version, accounts=composerAccounts(c,x), consent=!!(it.hers&&c.rights);
+    nowAsk(button, it.title||songTitle(it.song)||eid, function () {
+      var cur=postItem(eid);
+      if(!cur||postWhere(eid).taken||state.taking[eid]||draftBlocked(cur)||!cur.draft||cur.draft.version!==version)return null;
+      return nowSelection(accounts, null, eid);
+    }, function (targets, opened) {
+      var ab={name:eid, now:true, nowTargets:targets, reviewAt:opened, captionVersion:version, accounts:targets.map(function(a){return a.account;})};
+      if(consent)ab.photoConsent=true;
+      composerClose();
+      sendCard(eid, ab, true);
+    }, function () { c.err=nowStale(); composerDraw(); });
   }
   function composerNext() {
     var c=composer;if(!c||c.sending||!videoReady(c)||state.cal)return;
@@ -5922,7 +5947,7 @@
     composerDraw();
   });
   document.addEventListener("click",function(e){
-    var t=e.target&&e.target.closest&&e.target.closest("[data-ready-short],[data-pw-event],[data-pw-close],[data-pw-next],[data-slot],[data-slot-retry],[data-pw-pause]");
+    var t=e.target&&e.target.closest&&e.target.closest("[data-ready-short],[data-pw-event],[data-pw-close],[data-pw-next],[data-pw-now],[data-slot],[data-slot-retry],[data-pw-pause]");
     if(!t||!t.hasAttribute)return;
     if(t.hasAttribute("data-ready-short")){openReadyShort(t.getAttribute("data-ready-short"));return;}
     if(t.hasAttribute("data-pw-event")){
@@ -5933,6 +5958,7 @@
       if(event){event.open=true;event.querySelector("summary").focus({preventScroll:true});event.scrollIntoView({block:"nearest"});}
     }else if(t.hasAttribute("data-pw-close"))composerClose();
     else if(t.hasAttribute("data-pw-next"))composerNext();
+    else if(t.hasAttribute("data-pw-now"))composerNow(t);
     else if(t.hasAttribute("data-slot"))chooseSlot(t.getAttribute("data-slot"));
     else if(composer && t.hasAttribute("data-slot-retry")){composer.slotKey=null;composerDraw();}
     else if(t.hasAttribute("data-pw-pause")&&state.up){state.up.pause=true;composerDraw();}
@@ -6279,7 +6305,7 @@
           targets.map(function (a) { return fAcc(a.account); }).join(" and ") + ".");
       }, function () { state.fErr = { id: id, text: nowStale() }; farmPatch(); });
   }
-  function sendCard(eid, ab) {
+  function sendCard(eid, ab, fromCalendar) {
     if (sample() || state.taking[eid]) return;
     state.taking[eid] = true; state.autoMsg = null; draw();
     post("farm/autopost", ab).then(function (res) {
@@ -6293,8 +6319,12 @@
         if (ab.day) { state.fsDay = ab.day; if (ab.day === state.ccDay) state.ccDay = ""; }
         loadPosts(); loadFarm();
       } else state.autoMsg = { id: eid, ok: false, text: (res && res.j && res.j.error) || "Couldn't schedule it. Try again." };
+      /* sent from the Calendar's Post now: say it in the Calendar too (with the times it goes at) */
+      if (fromCalendar) { state.fMsg = { ok: state.autoMsg.ok, text: state.autoMsg.text.replace(" Check captions in Calendar.", "") }; farmPatch(); }
       draw();
-    }, function () { state.taking[eid] = false; state.autoMsg = { id: eid, ok: false, text: "No connection. Try again." }; draw(); });
+    }, function () { state.taking[eid] = false; state.autoMsg = { id: eid, ok: false, text: "No connection. Try again." };
+      if (fromCalendar) { state.fMsg = { ok: false, text: "No connection. Nothing was sent. Try again." }; farmPatch(); }
+      draw(); });
   }
   function fAct(path, body, id, okText) {
     if (sample()) { state.fMsg = { ok: false, text: "Sample: nothing is saved." }; farmPatch(); return Promise.resolve(false); }
