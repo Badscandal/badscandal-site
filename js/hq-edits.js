@@ -5879,36 +5879,78 @@
       (u.busy&&!u.last?'<button type="button" data-pw-pause'+(u.pause?" disabled":"")+'>Pause</button>':"")+
       /* 27 Dec 2026 (Luke: "a post now option there rather than setting time"): once the video is drafted, Post now sends
          it at once, through the same confirm and the same farm/autopost {now} as the Ready card's Go now */
-      (composerNowOk(c,it,attaching)?'<button type="button" data-pw-now'+(can&&(!it.hers||c.rights)?"":" disabled")+'>Post now</button>':"")+
+      (composerNowOk(c,it,false)?'<button type="button" class="pw-now" data-pw-now'+(c.goNow||busy||(it&&it.hers&&!c.rights)?" disabled":"")+'>'+(c.goNow?(c.id?"Drafting caption…":"Uploading…"):c.id?"Post now":"Upload & post now")+'</button>':"")+
       '<button type="button" class="pw-primary" data-pw-next'+(can&&(attaching||!it||!it.hers||c.rights)?"":" disabled")+'>'+(busy?"Uploading…":attaching?"Save Short":c.id?"Review schedule":u.paused?"Resume":"Upload & draft")+'</button></footer>';
     if(same && el.querySelector("video"))el.querySelector("video").replaceWith(oldVideo);
     if(c.id && c.poster && el.querySelector("video"))el.querySelector("video").poster=c.poster;
     if(oldShort&&oldShort.src===c.shortUrl&&el.querySelector(".pw-short video"))el.querySelector(".pw-short video").replaceWith(oldShort);
     if(!el.open)el.showModal();
     el.scrollTop=previous;
+    if(c.goNow&&!c.nowSent&&c.id&&it&&it.draft)setTimeout(composerGoNow,0);
     if(key){var target=el.querySelector('[data-pw-input="'+key+'"]');if(target)target.focus({preventScroll:true});}
   }
+  /* 27 Dec 2026 (Luke: "it should override the limits if i press post now always ... like pamba if i press it, it
+     starts a countdown"): Post now shows once a video and an account group are chosen, whatever the time picker says
+     about daily limits (those only shape booked times; the server never applies them to a post now). A new video is
+     uploaded and drafted first, then it goes. The press is the go: no second confirm. */
   function composerNowOk(c,it,attaching) {
-    return !!(c && c.id && it && it.draft && !attaching && calMay() && !sample() && (!needsShort(c.frame)||c.attached));
+    return !!(c && !attaching && !c.libraryShort && calMay() && !sample() && c.key && (c.id || state.upFile));
   }
-  function composerNow(button) {
-    var c=composer;if(!c||c.sending||!videoReady(c)||state.cal||nowReview)return;
+  function composerPair(c,it) {
+    return plannerPairs(it).find(function(p){return p.key===c.key;});
+  }
+  function composerNow() {
+    var c=composer;if(!c||c.sending||c.goNow||state.cal)return;
     var it=c.id&&postItem(c.id);
     if(!composerNowOk(c,it,false))return;
-    var x=plannerPairs(it).find(function(p){return p.key===c.key&&p.available;});
-    if(!x||(x.grouped||c.ig)&&!x.ig){c.err="Choose the accounts first.";composerDraw();return;}
-    if(postWhere(c.id).taken||draftBlocked(it)||it.hers&&!c.rights||state.farmStale){c.err="Check the post again.";composerDraw();return;}
-    var eid=c.id, version=it.draft.version, accounts=composerAccounts(c,x), consent=!!(it.hers&&c.rights);
-    nowAsk(button, it.title||songTitle(it.song)||eid, function () {
-      var cur=postItem(eid);
-      if(!cur||postWhere(eid).taken||state.taking[eid]||draftBlocked(cur)||!cur.draft||cur.draft.version!==version)return null;
-      return nowSelection(accounts, null, eid);
-    }, function (targets, opened) {
-      var ab={name:eid, now:true, nowTargets:targets, reviewAt:opened, captionVersion:version, accounts:targets.map(function(a){return a.account;})};
-      if(consent)ab.photoConsent=true;
-      composerClose();
-      sendCard(eid, ab, true);
-    }, function () { c.err=nowStale(); composerDraw(); });
+    var x=composerPair(c,it);
+    if(!x){c.err="Choose the accounts first.";composerDraw();return;}
+    if(!x.available){c.err=x.issue||"These accounts can't post right now.";composerDraw();return;}
+    if(it&&it.hers&&!c.rights){c.err="Confirm permission for this footage first.";composerDraw();return;}
+    c.err="";c.goNow=true;
+    if(!c.id){
+      if(!captionsOn()||!state.up||state.up.busy){c.goNow=false;c.err="Wait for the video to finish loading, then press Post now again.";composerDraw();return;}
+      state.up.kind=x.kind;state.up.codex=true;state.up.showCodex=true;
+      state.fMsg={ok:true,text:"Uploading… it posts as soon as the caption is drafted."};farmPatch();
+      composerDraw();sendUpload();return;
+    }
+    composerDraw();composerGoNow();
+  }
+  /* called from composerDraw too: once the uploaded video has its caption, it goes */
+  function composerGoNow() {
+    var c=composer;if(!c||!c.goNow||c.nowSent||!c.id)return;
+    var it=postItem(c.id);
+    if(!it||!it.draft)return;   /* the caption is still being drafted: composerDraw calls back when it lands */
+    if(postWhere(c.id).taken){c.goNow=false;c.err="It is already booked. Use Post now on its row in the Calendar.";composerDraw();return;}
+    var x=composerPair(c,it);
+    if(!x||!x.available){c.goNow=false;c.err=(x&&x.issue)||"Choose the accounts again.";composerDraw();return;}
+    var accounts=composerAccounts(c,x), note="";
+    if(x.yt&&needsShort(c.frame)&&!c.attached){accounts=accounts.filter(function(id){return id!==x.yt.id;});note=" YouTube waits for its 9:16 Short: add it from Ready.";}
+    var targets=nowSelection(accounts,null,c.id);
+    if(!targets){c.goNow=false;c.err="One of these accounts can't post right now (paused, or a problem on its phone). See Accounts.";composerDraw();return;}
+    c.nowSent=true;
+    var ab={name:c.id,now:true,nowTargets:targets,reviewAt:Date.now(),captionVersion:it.draft.version,accounts:targets.map(function(t){return t.account;})};
+    if(it.hers&&c.rights)ab.photoConsent=true;
+    state.nowNote=note;
+    composerClose();
+    sendCard(ab.name,ab,true);
+  }
+  /* the countdown above the Calendar: each app's start time, then "posting" */
+  var nowTimer=null;
+  function nowCountdown(items) {
+    if(nowTimer)clearInterval(nowTimer);
+    var note=state.nowNote||"";state.nowNote="";
+    var tick=function(){
+      var t=Date.now(), left=items.filter(function(x){return x.at>t-90000;});
+      var parts=items.map(function(x){
+        var s=Math.round((x.at-t)/1000);
+        return fAcc(x.account)+(s>0?" starts in "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0"):" posting…");
+      });
+      state.fMsg={ok:true,text:"Posting now · "+parts.join(" · ")+"."+note};
+      if(!left.length){clearInterval(nowTimer);nowTimer=null;state.fMsg={ok:true,text:"Posting now · the phone is on it. Follow each post in the Calendar."+note};}
+      farmPatch();
+    };
+    tick();nowTimer=setInterval(tick,1000);
   }
   function composerNext() {
     var c=composer;if(!c||c.sending||!videoReady(c)||state.cal)return;
@@ -5958,7 +6000,7 @@
       if(event){event.open=true;event.querySelector("summary").focus({preventScroll:true});event.scrollIntoView({block:"nearest"});}
     }else if(t.hasAttribute("data-pw-close"))composerClose();
     else if(t.hasAttribute("data-pw-next"))composerNext();
-    else if(t.hasAttribute("data-pw-now"))composerNow(t);
+    else if(t.hasAttribute("data-pw-now"))composerNow();
     else if(t.hasAttribute("data-slot"))chooseSlot(t.getAttribute("data-slot"));
     else if(composer && t.hasAttribute("data-slot-retry")){composer.slotKey=null;composerDraw();}
     else if(t.hasAttribute("data-pw-pause")&&state.up){state.up.pause=true;composerDraw();}
@@ -6320,7 +6362,10 @@
         loadPosts(); loadFarm();
       } else state.autoMsg = { id: eid, ok: false, text: (res && res.j && res.j.error) || "Couldn't schedule it. Try again." };
       /* sent from the Calendar's Post now: say it in the Calendar too (with the times it goes at) */
-      if (fromCalendar) { state.fMsg = { ok: state.autoMsg.ok, text: state.autoMsg.text.replace(" Check captions in Calendar.", "") }; farmPatch(); }
+      if (fromCalendar) {
+        if (state.autoMsg.ok) nowCountdown((res.j.items || []).filter(function (x) { return x.at; }));
+        else { state.fMsg = { ok: false, text: state.autoMsg.text + " Nothing was sent." }; farmPatch(); }
+      }
       draw();
     }, function () { state.taking[eid] = false; state.autoMsg = { id: eid, ok: false, text: "No connection. Try again." };
       if (fromCalendar) { state.fMsg = { ok: false, text: "No connection. Nothing was sent. Try again." }; farmPatch(); }

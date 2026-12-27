@@ -2010,6 +2010,9 @@ body.ws-farm .reel-ui .rui-nav .rui-btn {width:44px;height:44px}
 #editsBody .pw-tools span,.pw-grid {display:none}
 #editsBody .pw-tools span {color:var(--muted);font-size:13px}
 #editsBody button.pw-primary,#pwComposer .pw-primary {border:1px solid transparent;background:var(--farm,var(--paper));color:var(--accent-ink);padding:10px 19px;font:650 14px/21px var(--sans,sans-serif);border-radius:14px;min-height:44px}
+/* 27 Dec 2026: Post now in New post, a strong outline beside the filled Review schedule / Upload & draft */
+#pwComposer .pw-now {border:1px solid var(--farm,var(--paper));background:transparent;color:var(--farm,var(--paper));padding:10px 19px;font:650 14px/21px var(--sans,sans-serif);border-radius:14px;min-height:44px}
+#pwComposer .pw-now[disabled] {opacity:.55}
 @container (min-width:880px) {
   #editsBody .pw-tools span {display:block}
   /* The day headings and the seven columns use the same track widths.
