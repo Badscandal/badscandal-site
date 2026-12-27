@@ -1297,14 +1297,9 @@ function checkNowTargets(targets, accounts, all, rows, edit) {
         t.stage !== (r?.status || "") || (r && (r.account !== a.id || r.platform !== a.platform))) nowChanged();
   });
 }
-function nowCapacity(posts, group, tz, now, first) {
-  group.forEach((p, i) => {
-    const day = dayOf(now + (2 + 8 * i) * 60000, tz);
-    const n = posts.filter((x) => x.account === p.account && (first || x.id !== p.id) && counted(x) &&
-      x.kind !== "story" && dayOfItem(x, tz) === day).length;
-    if (n >= DAY_MAX) fail("This account already has " + n + " posts on " + day + ". Choose another day.", 409, "pace");
-  });
-}
+/* 27 Dec 2026 (Luke: "it should override the limits if i press post now always, it should let me do that and begin"):
+   Post now is the person's own call, so the daily maximum no longer refuses it. Booked times keep every limit. */
+function nowCapacity() {}
 function nowUncertain() {
   fail("This request may have been partly saved. Check the Library, Calendar and phone queue before trying again.", 409, "review");
 }
