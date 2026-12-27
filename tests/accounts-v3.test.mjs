@@ -447,17 +447,18 @@ test("a waiting row under review cannot be posted again through Post now", async
   assert.deepEqual(await posts(store),[prior]);
 });
 
-test("Post now checks the daily cap on the actual day of each app before taking a file",async()=>{
+test("Post now goes even when the day is already full (Luke: it overrides the limits)",async()=>{
   for(const [clock,full] of [["2026-12-08T15:00:00Z",TT],["2026-12-08T23:55:00Z",IG]]){
     const store=await farmStore(), now=Date.parse(clock), day=full===TT?"2026-12-08":"2026-12-09";
     const rows=[1,2,3].map(i=>({id:"sold000000"+i,edit:"another"+i,account:full,platform:full.split(":")[0],
       day,at:Date.parse(day+"T12:00:00Z")+i*H,status:"scheduled",page:PAGE.id,caption:"Scheduled"}));
     await store.setJSON(F.POSTS,{items:rows});
     const oldSettings=await F.readSettings(store);
-    await assert.rejects(F.autopost(store,{name:"edit-a",accounts:[TT,IG],now:true},now,{},rand),/already has 3 posts/);
-    assert.deepEqual(await posts(store),rows);
-    assert.equal((await store.get("post/edit-a.json",{type:"json"})).state,"ready");
-    assert.deepEqual(await F.readSettings(store),oldSettings);
+    const out=await F.autopost(store,{name:"edit-a",accounts:[TT,IG],now:true},now,{},rand);
+    assert.equal(out.now,true);
+    assert.deepEqual(out.items.map(x=>x.account),[TT,IG]);
+    assert.equal((await posts(store)).length,rows.length+2);
+    void oldSettings;
   }
 });
 

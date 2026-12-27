@@ -4963,11 +4963,41 @@
       }).join("") + "</ul>" : '<p class="dmeta">No phone has checked in yet.</p>') +
       (check.state === "waiting" && allRows().length ? '<p class="dmeta">Account checks: ' + esc(check.text.charAt(0).toLowerCase() + check.text.slice(1)) + ".</p>" : "") + "</section>";
   }
+  /* 27 Dec 2026 (Luke: "make sure its showing up in activity in home, that we can see what's happening and when the post
+     is coming after we press post now"): every post sent with Post now in the last half hour, with a live countdown to the
+     minute the phone starts it, then what the phone is doing and how it ended */
+  function cdWord(at) {
+    var s = Math.round(((at || 0) - Date.now()) / 1000);
+    return s > 0 ? "starts in " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : "starting…";
+  }
+  var cdTimer = null;
+  function cdTick() {
+    var els = document.querySelectorAll("[data-cd]");
+    if (!els.length) { clearInterval(cdTimer); cdTimer = null; return; }
+    els.forEach(function (el) { el.textContent = cdWord(+el.getAttribute("data-cd")); });
+  }
+  function homeNowHtml(f, now) {
+    if (!f) return "";
+    var rows = (f.schedule || []).filter(function (r) {
+      return r.kind === "post" && r.postNow && (r.postNow.at || 0) > now - 45 * 60000;
+    }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+    if (!rows.length) return "";
+    if (!cdTimer) cdTimer = setInterval(cdTick, 1000);
+    return '<section class="wscard hmnow" aria-live="polite"><h2 class="t-lbl">Posting now</h2><ol class="hmup">' + rows.map(function (r) {
+      var st = r.status, line;
+      if (st === "scheduled" || st === "needs_caption") line = '<small class="dmeta" data-cd="' + (r.at || 0) + '">' + esc(cdWord(r.at)) + "</small>" + (st === "needs_caption" ? ' <small class="dmeta">· preparing the caption</small>' : "");
+      else if (st === "in_progress") line = '<span class="fmpill s-run">On the phone now</span>';
+      else if (st === "posted" || st === "verified" || st === "reported") line = '<span class="fmpill s-ok">✓ Posted</span>';
+      else if (st === "failed" || st === "not_visible") line = '<span class="fmpill s-bad">Not confirmed</span> <small class="dmeta">' + "Check the profile before any retry." + "</small>";
+      else line = '<small class="dmeta">' + rowLive(r) + "</small>";
+      return '<li class="g-' + esc(FS_GRP[st] || "scheduled") + '"><i></i><time>' + esc(r.at ? fTime(r.at) : "—") + "</time><span><b>" + esc(namedAcc(r.account)) + "</b> " + line + "</span></li>";
+    }).join("") + '</ol><p class="dmeta">The phone starts each app at the time shown (TikTok first, the others a few minutes apart). This refreshes by itself.</p></section>';
+  }
   function homeLiveHtml() {
     var f = state.farm, ok = f && !f.error, now = (ok && f.now) || Date.now(), rows = allRows(), report = window.HQReport, h = "";
     if (!ok && f && f.error) h = '<p class="ednote edwarn" role="status">' + esc(f.error) + "</p>";
     if (state.farmStale) h += '<p class="ednote edwarn">Unable to refresh. Showing last known phone information.</p>';
-    h += needsPanel(homeNeeds(), false, ok && !state.farmStale && f.online) + farmMsgHtml();
+    h += homeNowHtml(ok ? f : null, now) + needsPanel(homeNeeds(), false, ok && !state.farmStale && f.online) + farmMsgHtml();
     var cover = (ok ? f.accounts || [] : []).filter(function (a) { return a.openDay; });
     var openLine = cover.length ? '<p class="dmeta hmopen"><b>First open day</b> · ' + cover.map(function (a) {
       var days = Math.max(0, Math.round((Date.parse(a.openDay) - Date.parse(fDay(now))) / 86400000));
@@ -4977,7 +5007,7 @@
     var shownRuns = (ok ? f.phones || [] : []).map(function (p) { return p.online && p.busy ? p.busy.item : ""; });
     var up = ok ? (f.schedule || []).filter(function (r) { return (r.status === "scheduled" || r.status === "needs_caption" || r.status === "in_progress") && (r.at || 0) > now - 30 * 60000 && !(r.status === "in_progress" && shownRuns.indexOf(r.id) >= 0); }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); }).slice(0, 4) : [];
     h += '<div class="hmgrid">' + (ok ? homePhonesHtml(f, now) : "") + '<section class="wscard"><h2 class="t-lbl">Coming up</h2>' + (up.length ? '<ol class="hmup">' + up.map(function (r) {
-      return '<li class="g-' + esc(FS_GRP[r.status] || "scheduled") + '"><i></i><time>' + esc(r.at ? whenWord(r.at) : "—") + "</time><span><b>" + esc(FK_WORD[r.kind] || r.kind) + "</b> " + esc(namedAcc(r.account)) + (r.status === "needs_caption" ? ' <small class="dmeta">Preparing the caption</small>' : "") + (r.status === "in_progress" ? ' <span class="fmpill s-run">Running now</span>' : "") + ' <small class="dmeta">' + rowLive(r) + "</small></span></li>";
+      return '<li class="g-' + esc(FS_GRP[r.status] || "scheduled") + '"><i></i><time>' + esc(r.at ? whenWord(r.at) : "—") + "</time><span><b>" + esc(FK_WORD[r.kind] || r.kind) + "</b> " + esc(namedAcc(r.account)) + (r.status === "needs_caption" ? ' <small class="dmeta">Preparing the caption</small>' : "") + (r.status === "in_progress" ? ' <span class="fmpill s-run">Running now</span>' : "") + (r.postNow && r.status !== "in_progress" ? ' <span class="fmpill s-run">Post now</span>' : "") + ' <small class="dmeta">' + rowLive(r) + "</small></span></li>";
     }).join("") + "</ol>" : '<p class="dmeta">' + (shownRuns.some(Boolean) ? "Nothing else on the schedule." : "Nothing on the schedule.") + "</p>") + openLine + '<div class="edacts hmlinks"><button type="button" class="fm-text" data-farea="sched">Open the calendar ›</button><button type="button" class="fm-text" data-farea="farm" data-acview="activity">All activity ›</button></div></section></div>';
     h += report ? report.weekHtml(ok ? report.week(f, rows) : null, weekState()) : "";
     /* 26 Dec 2026 (HQ is Farm only): Home's posting card opens New post; the Library, Review and Make are gone */

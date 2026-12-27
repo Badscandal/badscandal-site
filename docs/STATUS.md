@@ -1,5 +1,9 @@
 # HQ status (update on every deploy)
 
+## 27 Dec 2026 · Post now is never refused for a full day; Home shows it with a countdown (#318, live)
+
+Luke pressed Post now and nothing went: the server's `nowCapacity` refused any post now once an account had 3 posts that day ("This account already has 3 posts"). It is now a no-op: Post now always goes; booked times keep every cap. Home gets a **Posting now** card (every Post now of the last 45 minutes: a live "starts in 1:52" to the minute the phone starts each app, then "On the phone now", "✓ Posted" or "Not confirmed"), and Coming up marks those rows "Post now". HQ stamp `27e414b75bd6`. 2075 tests on Node 24 and 22.
+
 ## 27 Dec 2026 · Post now ignores daily limits, starts at once, counts down (#317, live)
 
 Luke: "it should override the limits if i press post now always ... like pamba if i press it, it starts a countdown". New post shows **Post now** as soon as a video and an account group are chosen (whatever the time picker says about daily limits: they shape booked times only; the server never applies them to a post now). A new video is uploaded, drafted, then sent (**Upload & post now**); a saved one goes at once. No second confirm. If YouTube still needs its 9:16 Short it waits; TikTok and Instagram go. Above the Calendar: "Posting now · TikTok @x starts in 1:52 · Instagram @y starts in 9:52", then "posting…". HQ stamp `4fbb638f216c`. 2075 tests on Node 24 and 22.
