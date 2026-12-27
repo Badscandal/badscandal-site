@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+## 27 Dec 2026 · Post now works with the Library stored (#319, live)
+
+Every Calendar Post now since #316 was answered 410 "The Library is stored": `farm/autopost` was switched off with the Library on 26 Dec, and Post now goes through it. It now refuses only a Library video; a video uploaded in New post (`own`) goes, as the Calendar's own booking already allows. Server only, no HQ stamp change. 2076 tests on Node 24 and 22.
+
 ## 27 Dec 2026 · Post now is never refused for a full day; Home shows it with a countdown (#318, live)
 
 Luke pressed Post now and nothing went: the server's `nowCapacity` refused any post now once an account had 3 posts that day ("This account already has 3 posts"). It is now a no-op: Post now always goes; booked times keep every cap. Home gets a **Posting now** card (every Post now of the last 45 minutes: a live "starts in 1:52" to the minute the phone starts each app, then "On the phone now", "✓ Posted" or "Not confirmed"), and Coming up marks those rows "Post now". HQ stamp `27e414b75bd6`. 2075 tests on Node 24 and 22.
