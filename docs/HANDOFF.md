@@ -1,5 +1,7 @@
 # Handoff: where HQ is and what's next (read this first)
 
+**28 Dec 2026 · Captions after upload.** Choose the account group, voice and timing before uploading. Once HQ verifies every video and saves the choices, **Finish later** lets you close Calendar while Codex drafts captions and hashtags. Reopen the batch from Drafts to review it. Videos already in Ready stay there. Keep the tab open for unfinished uploads or a pending Post now. Scheduling still requires confirmation. HQ asset stamp `4e503f0cbb9e`.
+
 **28 Dec 2026 · HQ interface in review.** Home, Accounts, Calendar, Phones and Ads share one navigation bar. Search can open New post, Drafts and Ready when permitted. Account shortcuts suggest a destination only when one eligible group matches. Home checks bookings and the groups that can actually use a Ready video before offering a reminder.
 
 Calendar keeps filters behind one control with removable active filters. Upload accepts multiple videos. Batch review surfaces problems first and preserves the booking order. A test batch of 30 videos produced 90 matching simulated posts across six days. Phone summaries distinguish a report from confirmation. Ads keeps totals visible and folds secondary detail. The change is confined to HQ presentation, tests and documentation. No scheduling service, phone contract or account setting changed. HQ asset stamp `b777bb369d39`.
