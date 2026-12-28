@@ -1,5 +1,7 @@
 # HQ status (update on every deploy)
 
+**28 Dec 2026 · Mark posted in review.** Needs-check posts get a "Mark posted" button beside Retry (command `mark_posted`, farm-link branch `mark-posted`). HQ asset stamp `d26a8a23dfc4`.
+
 **28 Dec 2026 · HQ interface in review.** Five shared tabs replace the two visible navigation levels. Calendar has a compact toolbar, active filters, saved video previews and a shorter batch review. Home alerts check actual bookings and eligible Ready groups. Phones and Ads show the most useful information first. Browser testing used simulated accounts, captions and schedules. HQ asset stamp `b777bb369d39`.
 
 **28 Dec 2026 · Calendar visibility fix in review.** Uploads now use the same request mode as Calendar’s working availability checks. An interrupted or refused transfer remains distinct from a booking. Week and Month separate posts and tasks. Confirmed bookings open on their actual date, with protection against delayed refreshes. HQ asset stamp `15cb738901a0`.

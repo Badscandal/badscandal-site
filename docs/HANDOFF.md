@@ -1,5 +1,7 @@
 # Handoff: where HQ is and what's next (read this first)
 
+**28 Dec 2026 · Mark posted (branch `mark-posted`, PR, not merged).** A post that needs a check (failed with the profile check unknown, or not visible) now has "Mark posted" beside Retry: two presses ("Sure? It’s on the app"), then "Marking posted…" until farm-link reports it posted (verified `reported`). Route `POST /api/edits/farm/markposted {item}` queues the farm command `mark_posted {item, account, edit}`; farm-link needs its matching `mark-posted` branch (local commit) before the button does anything. HQ asset stamp `d26a8a23dfc4`.
+
 **28 Dec 2026 · HQ interface in review.** Home, Accounts, Calendar, Phones and Ads share one navigation bar. Search can open New post, Drafts and Ready when permitted. Account shortcuts suggest a destination only when one eligible group matches. Home checks bookings and the groups that can actually use a Ready video before offering a reminder.
 
 Calendar keeps filters behind one control with removable active filters. Upload accepts multiple videos. Batch review surfaces problems first and preserves the booking order. A test batch of 30 videos produced 90 matching simulated posts across six days. Phone summaries distinguish a report from confirmation. Ads keeps totals visible and folds secondary detail. The change is confined to HQ presentation, tests and documentation. No scheduling service, phone contract or account setting changed. HQ asset stamp `b777bb369d39`.
