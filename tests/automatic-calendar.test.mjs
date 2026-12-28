@@ -491,3 +491,87 @@ test("The caption worker books without a browser and an idle poll recovers a mis
     assert.deepEqual([done.batch, done.state, done.posts], [x.body.batch, "done", expected]);
   }
 });
+
+/* ---------- 28 Dec 2026 (HQ audit) ---------- */
+const DAY = 86400000;
+// The status route reads at the fixture clock. A batch finished at a later clock is read from its stored receipt.
+const receipt = async x => (await x.read("calendar-uploads/closed/" + x.body.batch))?.summary;
+
+test("A batch whose captions land after its Start day has passed is booked from today, not refused whole", async () => {
+  const x = await setup(3);
+  await x.submit();
+  for (const i of [0, 1, 2]) await x.answer(i);
+  // The Mac caption service was away: allocation only runs three days later, after the saved Start day.
+  const late = NOW + 3 * DAY, today = F.dayOf(late, "Europe/Dublin");
+  assert.ok(today > start);
+  for (let i = 0; i < 4 && (await x.posts()).length < 9; i++) await x.tick(late);
+  const rows = await x.posts();
+  assert.equal(rows.length, 9, JSON.stringify(await receipt(x)));
+  assert.ok(rows.every(p => p.day >= today && p.at > late));
+  const done = await receipt(x);
+  assert.deepEqual([done.state, done.booked, done.issues], ["done", 3, 0]);
+});
+
+test("A pinned date that has passed and a taken pinned time say so, and the other videos still book", async () => {
+  const passed = await setup(2, { pins:[{ pinDay:start }, {}] });
+  await passed.submit();
+  await passed.answer(0); await passed.answer(1);
+  await passed.tick(NOW + 3 * DAY);
+  let summary = await receipt(passed);
+  assert.deepEqual([summary.state, summary.booked, summary.issues], ["attention", 1, 1]);
+  assert.equal(summary.reason, "Its chosen date has passed. Choose a new date in Drafts.");
+  assert.ok((await passed.posts()).every(p => p.edit === passed.items[1].name));
+
+  const clash = await setup(2, { pins:[{ pinDay:start, pinTime:"12:00" }, { pinDay:start, pinTime:"12:00" }] });
+  await clash.submit();
+  await clash.answer(0); await clash.answer(1);
+  await clash.tick();
+  summary = await clash.summary();
+  assert.deepEqual([summary.state, summary.booked, summary.issues], ["attention", 1, 1]);
+  assert.match(summary.reason, /^This slot is unavailable for the full group\. Pick another time or day\.$/, "the planner's own reason, not the generic one");
+});
+
+test("A caption nobody wrote in six hours no longer holds the batch: the others book, that video stays in Drafts", async () => {
+  const x = await setup(2);
+  await x.submit();
+  await x.answer(0);
+  await x.tick(NOW + 5 * 3600000);
+  assert.deepEqual(await x.posts(), [], "still waiting inside the limit");
+  await x.tick(NOW + 6 * 3600000);
+  const summary = await receipt(x);
+  assert.deepEqual([summary.booked, summary.issues], [1, 1]);
+  assert.match(summary.reason, /caption was not written in time/);
+  assert.ok((await x.posts()).every(p => p.edit === x.items[0].name));
+});
+
+test("An accepted batch can be stopped while it waits for captions; one that has started booking cannot", async () => {
+  const x = await setup(2);
+  await x.submit();
+  await x.answer(0);
+  assert.ok((await x.list()).items.every(r => r.autoPending));
+  const stopped = await x.request(route, { stop:true, batch:x.body.batch });
+  assert.deepEqual(stopped, { ok:true, batch:x.body.batch, count:2 });
+  const summary = await x.summary();
+  assert.deepEqual([summary.state, summary.booked, summary.issues, summary.pending], ["attention", 0, 2, 0]);
+  assert.match(summary.reason, /stopped\. The video stays in Drafts/);
+  const list = await x.list();
+  assert.equal(list.items.length, 2, "both videos are still in Drafts");
+  assert.ok(list.items.every(r => !r.autoPending), "and no longer locked");
+  // The late caption and later heartbeats book nothing.
+  await x.answer(1);
+  await x.tick(); await x.tick();
+  assert.deepEqual(await x.posts(), []);
+  // Another editor cannot stop someone else's batch, and a batch that is being booked is left alone.
+  const y = await setup(1);
+  await y.users(editor);
+  await y.submit();
+  let res = await y.send(route, { stop:true, batch:y.body.batch }, editor);
+  assert.equal(res.status, 409);
+  await y.answer(0);
+  await y.tick();
+  res = await y.send(route, { stop:true, batch:y.body.batch });
+  assert.equal(res.status, 409);
+  assert.equal((await y.posts()).length, 3);
+  res = await y.send(route, { stop:true, batch:"not-a-batch" });
+  assert.equal(res.status, 400);
+});

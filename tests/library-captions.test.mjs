@@ -532,8 +532,16 @@ test("Calendar openings respect lead time, Irish summer time and a closing windo
   assert.match(later.reason,/30 minutes/);
   cfg.windows=[["21:00","21:45"]];
   await s.setJSON(F.SETTINGS,cfg);
+  // 28 Dec 2026 (HQ audit): a time is offered from 25 minutes on (booked from 15), so 21:15 is no longer offered at 21:00
+  assert.equal((await ok(send("calendar/slots",request))).day,"2026-12-09");
+  cfg.windows=[["21:00","21:55"]];
+  await s.setJSON(F.SETTINGS,cfg);
   const today=await ok(send("calendar/slots",request));
-  assert.deepEqual(today.times,[["21:15","21:45"]]);
+  assert.equal(today.day,day);
+  assert.deepEqual(today.times,[["21:25","21:55"]]);
+  assert.equal((await F.calendar(s,{...c,day,time:"21:15"},now)).ok,true,"a typed time 15 minutes ahead is still booked");
+  assert.equal((await F.calendar(s,{...c,day,time:"21:25"},now+9*60000)).ok,true,"the first offered time is still good after 9 minutes on the review");
+  assert.equal((await F.calendar(s,{...c,day,time:"21:25"},now+11*60000)).ok,false);
   const summer={...request,day:"2027-07-12"};
   const result=await ok(send("calendar/slots",summer));
   assert.deepEqual(result.times[0],["21:00","21:30"]);

@@ -133,7 +133,8 @@ test("an account's page holds its records kept by hand: health, recorded posts, 
   assert.match(rec, /<h2 class="t-lbl">Recorded by hand<\/h2><label class="fmhealth">Health<select data-achealth="instagram:made_up_fans">/);
   assert.match(rec, /<option>active<\/option><option>paused<\/option><option selected>restricted<\/option><option>banned<\/option>/);
   assert.match(rec, /Posts recorded by hand · 3 posts · 4,500 views/, "every post, from the server's totals");
-  assert.match(rec, /<li><span>1 Dec · A Made Up Song · clip · <a class="fm-text" href="https:\/\/example\.com\/p\/1"[^>]*>Open ↗<\/a><\/span><b>1,200 views<\/b><\/li>/);
+  /* the page leaves the year out only for a date in the current year: "1 Dec" in 2026, "1 Dec 2026" from 1 Jan 2027 */
+  assert.match(rec, /<li><span>1 Dec(?: 2026)? · A Made Up Song · clip · <a class="fm-text" href="https:\/\/example\.com\/p\/1"[^>]*>Open ↗<\/a><\/span><b>1,200 views<\/b><\/li>/);
   assert.match(rec, /data-acrecpost="instagram:made_up_fans">\+ Record a post</);
   /* an account with no row kept by hand yet: the same box, saved as a new row */
   const tt = rows.find((r) => r.id === "tiktok:made_up_edits");

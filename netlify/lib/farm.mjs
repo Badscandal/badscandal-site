@@ -72,6 +72,7 @@ const OPEN = ["needs_caption", "scheduled", "in_progress", "being_fixed"];
 const HANDED = ["scheduled", "in_progress", "being_fixed"];
 const WAITING = ["needs_caption", "scheduled", "being_fixed"];
 export const SPACING_MS = 30 * 60 * 1000;
+export const OFFER_AHEAD_MS = 10 * 60 * 1000;
 export const FREEZE_MS = 10 * 60 * 1000;
 export const LAST_HM = "23:40";
 export const CAPTION_RETRY_MS = 10 * 60 * 1000;
@@ -531,6 +532,13 @@ function samePostReport(it,u,now) {
       (!postedAt || !u.account || !u.edit || it.basis==="ambiguous")) return false;
   return true;
 }
+export const HAND_NOTE = "Marked posted in HQ";
+/* a late Cancel that lost to the phone: the post is back, with what the farm says */
+function uncancel(it, status, now) {
+  it.status = status; it.updatedAt = now;
+  it.note = "Cancelled too late: the phone had already started it.";
+  delete it.cancelLate; delete it.cancelledBy;
+}
 function conflictingReports(items,postSched,postUps,now) {
   const conflicts=new Set(), byId=new Map(), reports=new Map(), states=new Set();
   for(const it of items) {
@@ -640,6 +648,9 @@ export async function sync(store, body, now) {
   let conflicts = new Set();
   const postSched = sched.filter((s) => s.kind === "post");
   if (postSched.length || postUps.length) {
+    /* the posts a person marked posted in HQ (the command is still waiting for this sync's ack) */
+    const handMarks = new Set(!postUps.some((u) => u.verified === "reported") ? [] :
+      list(await store.get(COMMANDS, { type: "json", consistency: "strong" }).catch(() => null)).filter((c) => c && c.type === "mark_posted").map((c) => c.item));
     await mutate(store, POSTS, { items: [] }, (doc) => {
       // mutate can repeat after a competing writer succeeds. Only the version
       // actually committed may mark a record or signal the Shorts dispatcher.
@@ -649,6 +660,17 @@ export async function sync(store, body, now) {
       for (const s of postSched) {
         if(conflicts.has(s.id))continue;
         const it = items.find((x) => x.id === s.id);
+        if (it && it.status === "cancelled" && it.cancelLate) {
+          /* 28 Dec 2026 (HQ audit): a Cancel pressed when the post's time had come can lose to the phone. The farm
+             confirming the cancel settles it; a post the phone made all the same is recorded, never hidden. */
+          if (s.status === "cancelled") delete it.cancelLate;
+          else if (["posted","verified","not_visible"].includes(s.status) && (!s.account || s.account === it.account)) {
+            uncancel(it, s.status, now);
+            if (s.at !== it.at) it.ranAt = s.at;
+            if (s.postUrl) it.postUrl = s.postUrl;
+          }
+          continue;
+        }
         if (!it || it.status === "cancelled") continue;
         if (it.status === "needs_caption") continue; /* not handed out yet: an old report */
         // A delayed schedule snapshot cannot reopen a finished upload. Only retry
@@ -673,8 +695,9 @@ export async function sync(store, body, now) {
       for (const u of postUps) {
         if(conflicts.has(u.item))continue;
         const it = items.find((x) => x.id === u.item);
-        if (!it || it.status === "cancelled" || it.status === "needs_caption") continue;
         const postedAt = ms(u.postedAt, now);
+        if (it && it.status === "cancelled" && it.cancelLate && postedAt && postedAt > (it.retriedAt || 0)) uncancel(it, "posted", now);
+        if (!it || it.status === "cancelled" || it.status === "needs_caption") continue;
         if (postedAt) it.postedAt = postedAt;
         const url = str(u.url, 300); if (/^https:\/\/(www\.)?(tiktok|instagram|youtube)\.com\//.test(url)) it.postUrl = url;
         if (["link","caption","ambiguous","unavailable"].includes(u.basis)) it.basis = u.basis;
@@ -684,6 +707,12 @@ export async function sync(store, body, now) {
           if (u.verified === "not_visible") it.status = "not_visible";
         }
         if (postedAt && !FINAL.includes(it.status)) it.status = "posted";
+        /* 28 Dec 2026 (HQ audit): Mark posted comes back as this row alone when the post is older than the farm's
+           2-day schedule report. "reported" with a time means posted, whatever HQ's status was. */
+        if (u.verified === "reported" && postedAt && ["failed", "not_visible"].includes(it.status)) {
+          it.status = "posted";
+          if (handMarks.has(it.id)) it.note = HAND_NOTE;
+        }
         const stats = cleanStats(u.stats, now);
         if (stats && stats.readAt >= (it.postedAt || 0) && (!it.stats || stats.readAt >= it.stats.readAt)) {
           it.stats = stats;
@@ -693,6 +722,11 @@ export async function sync(store, body, now) {
         }
         it.updatedAt = now;
         if ((it.status === "posted" || it.status === "verified") && !it.marked) { it.marked = true; toMark.push(it); }
+      }
+      /* a post left failed / not visible although the phone reported it posted (before the rule above existed) */
+      for (const it of items) if (["failed", "not_visible"].includes(it.status) && it.verified === "reported" && it.postedAt) {
+        it.status = "posted"; it.updatedAt = now;
+        if (!it.marked) { it.marked = true; toMark.push(it); }
       }
       return { replace: { items } };
     });
@@ -726,7 +760,10 @@ export async function sync(store, body, now) {
   /* 9 Dec 2026 (Luke: "i changed the posting frequency ... and posting frequency is the same"): an account whose pace
      changed since its posts were planned (a change made before re-planning existed, or anywhere else) is re-planned */
   await replanStale(store, now).catch(() => null);
-  const all = await readAll(store);
+  /* 28 Dec 2026 (HQ audit): a failed read here answered the farm with the 2 seed accounts (unpaused) and no posts, and
+     farm-link kept that as HQ's settings. Now the read is strict: the sync fails, and farm-link keeps what it has and
+     sends the same batch again (nothing above is applied twice). */
+  const all = await readAll(store, true);
   await keepDailyTotal(store, all, now).catch(() => {});
   const posts = [], allowedMoves = new Set(), reviewed = new Set(), holds = new Map();
   // Reviewed moves can be discarded once the owner cancels or the phone starts.
@@ -1247,6 +1284,16 @@ function farmItem(state, id) {
 }
 const okItem = (v) => { const id = String(v || ""); if (!ITEM_RE.test(id)) fail("Which item?"); return id; };
 
+/* a post the farm has been given (a held Post now, or one still waiting for its caption, never left HQ) */
+const handedOut = (p) => !!(p && p.status !== "needs_caption" && p.caption && p.at && !p.nowPending && !p.nowHeld);
+export const START_LATE_MS = 40 * 60 * 1000; /* farm-link starts a post at most 30 minutes late (RUN_WINDOW), + its report */
+function mayHaveStarted(p, all, now) {
+  if (!handedOut(p) || p.status !== "scheduled" || p.at > now || now - p.at >= START_LATE_MS) return false;
+  const row = ((all.state.schedule || {})[p.account] || []).find((s) => s.id === p.id);
+  /* the farm has synced since and holds no such post (a held channel, an account that can't post): nothing to start */
+  if (!row) return !((all.state.at || 0) > p.at);
+  return !(row.status === "scheduled" && (accStatus(all.state, p.account)?.at || 0) > p.at);
+}
 /* POST farm/cancel {item}: frees the slot. A post the phone is on right now can't be stopped half way. */
 export async function cancel(store, body, now, by) {
   const id = okItem(body && body.item);
@@ -1265,9 +1312,16 @@ export async function cancel(store, body, now, by) {
   } else if (hq) {
     if (hq.status === "in_progress") fail("The phone is posting it right now: it can't be stopped half way.", 409, "running");
     if (!WAITING.includes(hq.status)) fail("It isn't waiting any more (" + hq.status.replace("_", " ") + ").", 409, "final");
+    /* 28 Dec 2026 (HQ audit): HQ hears that a post started only at the farm's next sync. Once its time has come, a
+       Cancel waits for a farm report made after that time which still says "scheduled"; without one (the phone may be
+       on it) it is refused until the farm's late-start window is over. */
+    if (mayHaveStarted(hq, all, now)) fail("Its time has come and the phone may be starting it. Wait a minute for the phone's report, then cancel it if it is still waiting.", 409, "starting");
     await mutate(store, POSTS, { items: [] }, (doc) => {
       const items = list(doc), it = items.find((x) => x.id === id);
       if (!it || it.status === "in_progress") fail("The phone just started it: it can't be stopped half way.", 409, "running");
+      if (!WAITING.includes(it.status)) fail("It isn't waiting any more (" + it.status.replace("_", " ") + ").", 409, "final");
+      /* a cancel this close to the time can still lose to the phone: sync records the post if it does */
+      if (handedOut(it) && it.at - now < FREEZE_MS && now - it.at < START_LATE_MS) it.cancelLate = now; else delete it.cancelLate;
       it.status = "cancelled"; it.cancelledBy = by || ""; it.updatedAt = now;
       return { replace: { items } };
     });
@@ -1602,12 +1656,16 @@ export async function retry(store, body, now, rand) {
   const hq = all.posts.find((p) => p.id === id);
   if (!hq) fail("Only a post from HQ can be retried here.", 404);
   if (!["failed", "not_visible"].includes(hq.status)) fail("Only a failed post can be retried.", 409, "state");
+  /* 28 Dec 2026 (HQ audit): Mark posted is waiting for the phone: a Retry beside it would book the post again */
+  if (all.commands.some((c) => c && c.type === "mark_posted" && c.item === id)) fail("Mark posted is waiting for the phone. Wait for it to finish.", 409, "busy");
   const acc = all.settings.accounts.find((a) => a.id === hq.account);
   const slot = acc && nextSlot(acc, accStatus(all.state, hq.account), all.posts, all.settings, now, id, rand);
   if (!slot) fail("No day fits in the next 90 days: is posting on for " + accLabel(hq.account, all.settings.accounts) + "?", 409, "pace");
   await mutate(store, POSTS, { items: [] }, (doc) => {
     const items = list(doc), it = items.find((x) => x.id === id);
     if (!it || !["failed", "not_visible"].includes(it.status)) fail("Only a failed post can be retried.", 409, "state");
+    /* 28 Dec 2026 (HQ audit): a post the phone or a person says is posted is never booked again */
+    if (["reported", "verified"].includes(it.verified)) fail("It is recorded as posted: it can't be retried.", 409, "state");
     if ((it.verified === "unknown" || it.status === "not_visible") && body.checkedAbsent !== true)
       fail("Check the profile and phone schedule first. Only retry if the original post is absent.",409,"review");
     if (it.verified || it.postUrl) {
@@ -1960,7 +2018,9 @@ function calendarOpenings(all,accounts,requested,now,items){
     const day=addDays(requested,i);
     const block=accounts.map(a=>calendarBlock(all,a,items,day,today)).filter(Boolean).join(" ");
     if(block){if(!i)reason=block;continue;}
-    const [tt,...later]=accounts.map(a=>freeMinutes(day,a,S.accounts,items,S.windows,tz,now,null).sort((a,b)=>a-b));
+    /* 28 Dec 2026 (HQ audit): a time is offered from 25 minutes on, booked from 15: the first opening no longer
+       expires while the review is read */
+    const [tt,...later]=accounts.map(a=>freeMinutes(day,a,S.accounts,items,S.windows,tz,now+OFFER_AHEAD_MS,null).sort((a,b)=>a-b));
     // Both apps have distinct accounts. The pair gap also covers same-phone
     // spacing. Sweep both ordered lists just once, keeping the earliest follower.
     const times=[],seen=new Set(),at=later.map(()=>0);
