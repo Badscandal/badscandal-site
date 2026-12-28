@@ -186,6 +186,9 @@ export async function commit(store, body, now, revision, captionOwner) {
     if(draft) {
       if(!cur.own || cur.by!==captionOwner)fail("This upload changed.",409,"changed");
       cur.libraryCaption=draft;
+      // Only a new, explicit Upload & plan commit can join a background
+      // request. Replaying a commit cannot opt an existing upload in.
+      if (body.autoBatch && body.autoBatch === cur.planner?.batch) cur.autoCaption = draft.version;
     }
     Object.assign(cur, { state: "ready", readyAt: now, fileName: neutralName(now) });
     return { value: cur };
@@ -556,7 +559,11 @@ export async function commitOwn(store, body, now, by, me) {
   const draft=body.codex===true || (body.codex===undefined && body.claude===true);
   if(draft && (!by||rec.by!==by))fail("Only the uploader can request this draft.",403,"forbidden");
   if(rec.planner && !draft) fail("Request a Codex caption to finish this Calendar upload.");
-  const out = await commit(store, { name: rec.name, calendar:!!rec.planner || body.calendar===true }, now, rec.uploadRevision || 0, draft?by:null);
+  const autoBatch = body.autoBatch;
+  if (autoBatch !== undefined && (!me || !rec.planner || body.codex !== true || body.calendar !== true ||
+      !autoBatch || autoBatch !== rec.planner.batch || rec.planner.version !== 1 || !mayPlan(rec,me)))
+    fail("Check the selected uploads before scheduling.",409,"changed");
+  const out = await commit(store, { name: rec.name, calendar:!!rec.planner || body.calendar===true, autoBatch }, now, rec.uploadRevision || 0, draft?by:null);
   /* a camera-roll MOV keeps its own ending (commit names every file .mp4) */
   if (rec.type === "video/quicktime" && !out.already) {
     const done = await mutate(store, recKey(rec.name), null, (cur) => { if (!cur || cur.state !== "ready" || !/\.mp4$/.test(cur.fileName || "")) return { skip: true, value: cur }; cur.fileName = cur.fileName.replace(/\.mp4$/, ".mov"); return { value: cur }; }).catch(() => null);

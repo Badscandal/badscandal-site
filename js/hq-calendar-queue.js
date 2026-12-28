@@ -147,7 +147,7 @@
     return !hq?.sample && user?.name && JSON.stringify([user.id, user.name, user.owner, user.role]);
   }
 
-  function create({ active, onChange, concurrency = 2 } = {}) {
+  function create({ active, onChange, autoBatch, concurrency = 2 } = {}) {
     const session = identity(), expectedUploader = window.HQ?.me?.name;
     const jobs = new Map(), waiting = [];
     const max = concurrency === 1 ? 1 : 2;
@@ -270,6 +270,7 @@
     async function transfer(job, short) {
       const row = job.row, file = short ? job.shortFile : job.file;
       const prefix = short ? "/upload/short/" : "/upload/";
+      const fresh = !short && !row.transfer;
       check(job);
       report(job, "reading", { short, progress: 0 });
       check(job);
@@ -338,6 +339,10 @@
       check(job);
       job.pending = true;
       const body = short ? { name, sha256 } : { name, revision: row.revision, codex: true, calendar: true };
+      // Check intent at commit, since planning can stop while a piece is in flight.
+      // This only binds the caption to its upload. Registration is a separate step.
+      const batch = fresh && !part.resumed && autoBatch?.();
+      if (batch && batch === row.planner?.batch) body.autoBatch = batch;
       let result;
       try { result = await request(job, prefix + "commit", body); }
       catch (e) {
@@ -348,6 +353,8 @@
         }
       }
       check(job);
+      if (body.autoBatch && (!result || result.name === name && !result.already && result.state === "ready"))
+        row.autoBatch = body.autoBatch;
       if (!result || !short && (result.name !== name || result.already || result.state !== "ready"))
         return reconcile(job);
       if (!short) {

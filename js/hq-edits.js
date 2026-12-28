@@ -348,6 +348,13 @@
       if(mark!==draftEpoch){asking.posts=null;loadPosts();return;}
       if (res && res.s === 200 && res.j && res.j.items && (!me() || !res.j.me || res.j.me===me().name)) {
         state.posts = res.j;
+        if (state.fMsg?.autoBatch) {
+          var receipt = automaticJobs(state.posts).find(function (job) { return job.batch === state.fMsg.autoBatch; });
+          if (receipt) {
+            state.fMsg = null;
+            if (receipt.booked && state.sub === "sched" && !document.hidden) loadFarm(true);
+          }
+        }
         if(window.HQCalendar)window.HQCalendar.counts(state.posts);
         // The schedule can arrive before the files that give its uploads titles.
         if(state.sub==="sched" && state.farm && !state.fBusy && !state.fEdit && !state.fMove && !state.fOpt &&
@@ -539,7 +546,52 @@
     }
     post("posts/caption",b).then(done,function(){done(null);});
   }
+  function automaticJobs(posts) {
+    if (!me()?.name || posts?.me !== me().name || !canCompose() || !Array.isArray(posts.automatic)) return [];
+    return posts.automatic.filter(function (job) {
+      return job && job.batch && ["writing","scheduling","attention","checking","done"].includes(job.state) &&
+        Number.isSafeInteger(job.count) && job.count > 0 && Number.isSafeInteger(job.booked) && job.booked >= 0 && job.booked <= job.count;
+    });
+  }
+  function automaticPending(job) { return job.state === "writing" || job.state === "scheduling"; }
+  function canReadAutomatic() {
+    return state.sub === "sched" && inFarm() && !document.hidden && canCompose() && !asking.posts &&
+      !state.cal && !state.fBusy && !state.fEdit && !state.fMove && !state.fOpt && !state.fArm &&
+      !window.HQCalendar?.busy?.() && !document.querySelector("dialog[open]") &&
+      !document.activeElement?.closest?.(".cs-calendar :is(input,textarea,select)") &&
+      ![].some.call(document.querySelectorAll(".cs-calendar .cc-pv video"), function (v) { return !v.paused; });
+  }
+  // The timer only watches jobs accepted by HQ. Closing Calendar never stops scheduling.
+  var nextAutomaticRead = 0;
+  function automaticTick() {
+    var path = "posts/auto-plan", now = Date.now(), posts = state.posts;
+    if (!posts?.autoPlan || asking[path] || now < nextAutomaticRead || state.sub !== "sched") return;
+    var pending = automaticJobs(posts).filter(automaticPending);
+    if (!(pending.length || state.fMsg?.autoUntil > now) || !canReadAutomatic()) return;
+    nextAutomaticRead = now + (pending.length && pending.every(function (job) { return now - job.updatedAt > 60000; }) ? 30000 : 10000);
+    var mark = postRead, editor = editorKey();
+    once(path).then(function (res) {
+      // The upload dialog can have opened or the editor changed during a read.
+      if (posts !== state.posts || mark !== postRead || editor !== editorKey() || !canReadAutomatic()) return;
+      if (res?.s === 401 || res?.s === 403 || res?.j?.me && res.j.me !== me()?.name) return uploadsHost().accessLost(res);
+      if (res?.s !== 200 || !Array.isArray(res.j?.automatic) || res.j.me !== me()?.name) return;
+      var jobs = automaticJobs(res.j);
+      var refresh = pending.some(function (old) {
+        var job = jobs.find(function (j) { return j.batch === old.batch; });
+        return !job || !automaticPending(job) || job.booked !== old.booked;
+      });
+      if (state.fMsg?.autoBatch && jobs.some(function (j) { return j.batch === state.fMsg.autoBatch; })) {
+        state.fMsg = null;
+        refresh = true;
+      }
+      var changed = JSON.stringify(posts.automatic) !== JSON.stringify(jobs);
+      posts.automatic = jobs;
+      if (refresh) { loadPosts(); loadFarm(true); }
+      else if (changed) farmPatch();
+    }, function () {});
+  }
   function draftTick() {
+    automaticTick();
     if(sample()||!(composer && composer.id && !state.cal && inFarm() && !document.hidden))return;
     var active=(state.posts && state.posts.items||[]).filter(function(it){
       return it.draft && it.draft.state==="pending" && !draftBusy[it.id] && !draftForms[it.id] &&
@@ -1057,7 +1109,7 @@
       if (state.sub === "sched" && active && active.closest && active.closest(".cs-calendar")) {
         var event = active.closest("[data-csevent]");
         if (event && active.tagName === "SUMMARY") summary = event.getAttribute("data-csevent");
-        keep = ["data-fmcapedit","data-fmmove","data-fmopt","data-fmsday","data-fmstab","data-csfocus","data-csphone","data-csday","data-csplat","data-cstools","data-csremove","data-csreset","data-csneeds","data-fmsnav","data-fmsview","data-fmsfilter","data-fsacc","data-csdate"].find(function(k) { return active.hasAttribute(k); });
+        keep = ["data-fmcapedit","data-fmmove","data-fmopt","data-fmsday","data-fmstab","data-csfocus","data-csphone","data-csday","data-csbooked","data-csupload","data-csplat","data-cstools","data-csremove","data-csreset","data-csneeds","data-fmsnav","data-fmsview","data-fmsfilter","data-fsacc","data-csdate"].find(function(k) { return active.hasAttribute(k); });
       }
       var cq = ccHold();
       replaceHere(m, farmBodyHtml());
@@ -2849,7 +2901,7 @@
       forgetDrafts();
       state.fMsg={ok:false,text:res?.upload ?
         "Upload stopped before scheduling. Check your login, then look in Drafts and Ready before trying again." :
-        "Calendar access changed. Check your login and saved videos before continuing."};
+        "Calendar access changed. Check your login, Calendar and saved videos before trying again."};
       farmPatch();
       if(res?.upload){
         var warning=document.querySelector("#fmFarmBody .edwarn[role=status]");
@@ -2905,7 +2957,8 @@
         if(!active())return;
         selectPosts(day);
         setArea("sched");
-        var nav=day && document.querySelector(".cs-calendar .cs-nav");
+        var nav=state.fMsg?.autoBatch && document.querySelector(".cs-calendar [data-csupload]");
+        if(!nav && day)nav=document.querySelector(".cs-calendar .cs-nav");
         if(nav){
           nav.tabIndex=-1;
           nav.focus({preventScroll:true});
@@ -2934,11 +2987,12 @@
         if(farm)farmUpdate(f && f.s===200 && f.j || null);
         return res.j;
       },
-      finish:function(day,message,items,warning){
+      finish:function(day,message,items,warning,batch){
         if(!active())return;
         if(nowTimer){clearInterval(nowTimer);nowTimer=null;}
         if(day)selectPosts(day);
-        state.fMsg={ok:!!day && !warning,text:message};
+        state.fMsg={ok:!warning && (!!day || !!batch),text:message};
+        if(batch){state.fMsg.autoBatch=batch;state.fMsg.autoUntil=Date.now()+60000;nextAutomaticRead=0;}
         asking.posts=null;
         loadPosts();loadFarm(true);farmPatch();
         if(items && items.length)nowCountdown(items);
@@ -3362,6 +3416,37 @@
       (chips.length > 1 ? '<button type="button" data-csreset>Clear all</button>' : "") + '</div>' : "";
     return { toggle:toggle, panel:panel + active };
   }
+  function automaticHtml(day) {
+    // Keep active jobs and exceptions visible. One recent completion is enough.
+    var jobs = automaticJobs(state.posts), shownDone = false;
+    var notice = state.fMsg?.autoBatch && state.fMsg;
+    var html = notice ? '<div class="cs-upload-status' + (notice.ok ? '' : ' warn') + '"><span>' +
+      esc(notice.text) + (notice.ok ? '<small>You can close this tab.</small>' : '') + '</span></div>' : '';
+    html += jobs.map(function (job) {
+      var text, action = "", warning = false;
+      var count = plural(job.count, "video", "videos");
+      if (job.state === "writing") text = job.count === 1 ? "Codex is writing a caption" : "Codex is writing captions · " + count;
+      else if (job.state === "scheduling") text = job.booked ? "Scheduling · " + fmtN(job.booked) + " of " + count + " booked" : "Scheduling " + count;
+      else if (job.state === "checking") {
+        warning = true;
+        text = "Booking not confirmed. Check Calendar before trying again.";
+      } else if (job.state === "attention") {
+        warning = true;
+        text = job.issues === 1 ? "1 video needs attention" : plural(job.issues, "video", "videos") + " need attention";
+        if (job.booked > 0) text += " · " + fmtN(job.booked) + " booked";
+        action = '<button type="button" data-calupload="' + day + '" data-shelf="draft">Open Drafts</button>';
+      } else {
+        if (shownDone || notice || job.booked !== job.count || !Number.isSafeInteger(job.posts) || job.posts < job.count) return "";
+        shownDone = true;
+        text = count + " scheduled · " + plural(job.posts, "post", "posts");
+        if (calendarDate(job.firstDay)) action = '<button type="button" data-csbooked="' + job.firstDay + '">View ' + esc(dayWord(job.firstDay)) + '</button>';
+      }
+      return '<div class="cs-upload-status' + (warning ? ' warn' : '') + '"><span>' + esc(text) +
+        (automaticPending(job) ? '<small>You can close this tab. HQ will finish scheduling automatically.</small>' :
+          job.state === "attention" && job.reason ? '<small>' + esc(job.reason) + '</small>' : '') + '</span>' + action + '</div>';
+    }).join("");
+    return html ? '<div data-csupload role="status" tabindex="-1" aria-atomic="true">' + html + '</div>' : "";
+  }
   function schedHtml(f) {
     var view = state.fsView || "week", accounts = f.accounts || [];
     var known = new Set(accounts.map(function (a) { return a.id; }));
@@ -3394,13 +3479,14 @@
     var n=visibleNeeds.shown.length, cleared=visibleNeeds.cleared.length;
     var filters=calendarFilters(view,rows,d,phone,fa,pickPhone,pickAcc,apps);
     var uploadDay=calDayOk(d) ? d : fDay(Date.now());
-    return farmMsgHtml() + '<section class="cs-calendar">' +
+    return (state.fMsg?.autoBatch ? "" : farmMsgHtml()) + '<section class="cs-calendar">' +
       '<div class="cs-top">' + (canCompose()?'<div class="pw-tools">' +
         (window.HQCalendar?window.HQCalendar.toolbar(state.posts,uploadDay):"")+
         '<button type="button" class="pw-primary" data-calupload="'+uploadDay+'">+ New post</button></div>':"") +
       '<div class="cs-tools"><div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       filters.toggle + "</div></div>" + filters.panel +
       '<div class="cs-info"><span class="' + (f.online && !state.farmStale ? "cs-on" : "cs-off") + '">' + (state.farmStale ? "Last known" : f.online ? "Farm on" : "Farm offline") + "</span>" + (f.lastSync && !state.farmStale ? " · heard " + esc(mcAgo(f.lastSync, f.now || Date.now())) : "") + " · " + esc(fz().replace("_"," ")) + (n||cleared ? '<button type="button" data-csneeds aria-expanded="' + !!state.csNeeds + '">' + (n?n+(n === 1 ? " needs attention" : " need attention"):cleared+" cleared") + " ›</button>" : "") + "</div>" +
+      automaticHtml(uploadDay) +
       (offPhone.length && canCompose()?'<p class="pw-alert" role="status">Shorts on hold · Add '+offPhone.map(function(y){return "@"+esc(y.handle);}).join(", ")+' to a phone.</p>':"")+
       (state.csNeeds ? needsHtml({ needs: scoped }) : "") + body +
       (view === "week" ? '<div class="cs-foot"><button type="button" data-fmstab="posted">View history</button></div>' : "") + "</section>";
@@ -3713,6 +3799,13 @@
       if (res && res.s === 200 && res.j && res.j.ok) {
         state.fArm = ""; state.fMove = ""; state.fEdit = ""; state.fOpt = ""; state.fRm = null;
         state.fMsg = okText ? { ok: true, text: okText } : null;
+        if ((path === "farm/cancel" || path === "farm/move") && automaticJobs(state.posts).length) {
+          // A move or cancellation invalidates old receipts. Keep watching other
+          // uploads even if this refresh loses its connection.
+          state.posts.automatic = automaticJobs(state.posts).filter(automaticPending);
+          asking.posts = null;
+          loadPosts();
+        }
         loadFarm(); if (state.facc) loadFacc(state.facc);
         return true;
       }
@@ -3858,7 +3951,7 @@
   }
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmnow],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmfollowresume]," +
-      "[data-csrefresh],[data-csfocus],[data-csphonejump],[data-csallacc],[data-cstools],[data-csneeds],[data-csday],[data-csreset],[data-csremove],[data-csplat],[data-fmpanel],[data-fmtrack],[data-fmfollow],[data-fmengage],[data-fmcomments],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
+      "[data-csrefresh],[data-csfocus],[data-csphonejump],[data-csallacc],[data-cstools],[data-csneeds],[data-csday],[data-csbooked],[data-csreset],[data-csremove],[data-csplat],[data-fmpanel],[data-fmtrack],[data-fmfollow],[data-fmengage],[data-fmcomments],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
     if (t.hasAttribute("data-fmacc")) { state.fview = ""; state.rp = null; state.af = null; state.facc = g("data-fmacc"); state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acTab = "overview"; state.acRm = ""; state.acSet = null; state.addAcc = null; state.fErr = null; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
@@ -3886,6 +3979,15 @@
       return;
     }
     if (t.hasAttribute("data-csneeds")) { state.csNeeds = !state.csNeeds; farmPatch(); return; }
+    if (t.hasAttribute("data-csbooked")) {
+      var bookedDay = g("data-csbooked");
+      if (!canCompose() || !calendarDate(bookedDay)) return;
+      clearCalendarScope();
+      state.fsTab = "scheduled";
+      revealCalendarDate(bookedDay, true);
+      loadFarm(true);
+      return;
+    }
     if (t.hasAttribute("data-csday")) {
       revealCalendarDate(g("data-csday"),false);
       return;
@@ -4033,7 +4135,9 @@
      The sheet lives outside every redrawn area, so a refresh never closes it or loses a choice. ---- */
   var calSeq = 0;
   function calMay() { var m = me(); return !sample() && (m ? m.owner === true : !!state.farm && state.farm.canManageYoutube === true); }
-  function calDayOk(d) { var t = fDay(Date.now()); return /^\d{4}-\d{2}-\d{2}$/.test(d || "") && d >= t && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10) === d; }
+  // A receipt may cross midnight. It can still open yesterday, but a new booking cannot.
+  function calendarDate(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || "") && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10) === d; }
+  function calDayOk(d) { return calendarDate(d) && d >= fDay(Date.now()); }
   /* a booking the owner may move as a whole video: an HQ post still waiting, not about to go */
   function calMovable(r) {
     return !!r && r.kind === "post" && !!r.edit && !!r.hq && !r.frozen && !r.postNow && (r.status === "needs_caption" || r.status === "scheduled") && calMay();
@@ -4796,6 +4900,8 @@
   function forgetDrafts() {
     if(nowTimer){clearInterval(nowTimer);nowTimer=null;}
     uploadSession++;postRead++;asking.posts=null;state.posts=null;
+    if(state.fMsg?.autoBatch)state.fMsg=null;
+    asking["posts/auto-plan"]=null;nextAutomaticRead=0;
     asking["farm/overview"]=latestOverview=null;
     // A previous editor's upload permission does not apply to a new session.
     if (state.farm && state.farm.canScheduleOwn) state.farm = Object.assign({}, state.farm, { canScheduleOwn:false });
