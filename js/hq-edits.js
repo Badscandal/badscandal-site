@@ -83,8 +83,35 @@
   function saveArea() {
     try { localStorage.setItem(ACC_KEY, state.sub); localStorage.setItem(TAB_KEY, "edits"); } catch (e) {}
   }
+  // Share the compact touch layout with CSS, including after rotation.
+  function phoneLayout() {
+    return (!window.HQApp || window.HQApp.platform === "ios") && document.body &&
+      window.getComputedStyle?.(document.body).getPropertyValue("--hq-phone").trim() === "1";
+  }
+  function phoneBounds() {
+    var header = document.querySelector("#shell .hdr"), nav = $("farmNav");
+    return { top:(header?.getBoundingClientRect().bottom || 0) + 8,
+      bottom:Math.min(window.innerHeight, nav?.getBoundingClientRect().top || window.innerHeight) - 8 };
+  }
+  // Only an explicit trip from an Accounts list row has a return point.
+  var accountOrigin = null;
+  function accountButton(id) {
+    return document.querySelector('.aclist .acmain[data-fmacc="' + CSS.escape(id) + '"]');
+  }
+  function returnToAccount(origin) {
+    if (!origin || state.sub !== "farm" || !phoneLayout()) return;
+    var filter = document.querySelector('.acfilt [aria-pressed="true"]');
+    var row = state.alTab === origin.tab && accountButton(origin.id);
+    var target = row || filter;
+    if (!target) return;
+    target.focus({preventScroll:true});
+    var bounds = phoneBounds(), rect = target.getBoundingClientRect();
+    var y = row ? Math.max(bounds.top, Math.min(origin.top, bounds.bottom - rect.height)) : bounds.top;
+    window.scrollBy({top:rect.top - y, behavior:"instant"});
+  }
   /* go to an area; to = an element id to bring into view once it is drawn */
   function setArea(v, part, to) {
+    accountOrigin = null;
     var pl = placeOf(v) || ["home", ""];
     var was = state.sub;
     state.homeSet = pl[0] === "home" && /^fm(Learn|LearnSec|Numbers|Team|StartOver|Account)$/.test(to || ""); /* 23 Dec 2026: a link to something kept in Settings opens it */
@@ -134,6 +161,7 @@
   }
   function applyTab() {
     var on = inFarm();
+    if (!on) accountOrigin = null;
     var body = $("editsBody"), ws = $("wsBody");
     if (!body) return;
     body.hidden = !on;
@@ -201,6 +229,25 @@
      before replacement markup is laid out. Reserve its space until the new children
      are in place. If the result is shorter, let the browser clamp to its real end. */
   function replaceHere(node, html) {
+    var active = document.activeElement;
+    var refocus = active?.matches?.(".aclist .acmain[data-fmacc], [data-fmaccback], .acfilt [data-alpl], .actabs [data-actab], .cs-calendar .cs-head") &&
+      node.contains(active) && phoneLayout();
+    replaceContent(node, html);
+    // Keep focus through report redraws without replaying a navigation scroll.
+    if (!refocus) return;
+    var same;
+    if (active.matches(".cs-head")) {
+      same = node.querySelector(".cs-calendar .cs-head");
+      if (same) same.tabIndex = -1;
+    } else if (active.hasAttribute("data-fmaccback")) same = node.querySelector("[data-fmaccback]");
+    else if (active.hasAttribute("data-actab")) same = node.querySelector('.actabs [aria-selected="true"]');
+    else {
+      var id = active.getAttribute("data-fmacc");
+      same = (id && accountButton(id)) || node.querySelector('.acfilt [aria-pressed="true"]');
+    }
+    if (same) same.focus({preventScroll:true});
+  }
+  function replaceContent(node, html) {
     var y = window.scrollY, x = window.scrollX || 0;
     if (!(y > 0) || !node.style || !node.getBoundingClientRect) { node.innerHTML = html; return; }
     var old = node.style.minHeight, height = node.getBoundingClientRect().height;
@@ -2470,6 +2517,22 @@
   function calNav(label) {
     return '<div class="cs-nav"><b>' + esc(label) + '</b><button type="button" data-fmsnav="-1" aria-label="Earlier">‹</button><button type="button" data-fmsnav="0">Today</button><button type="button" data-fmsnav="1" aria-label="Later">›</button></div>';
   }
+  // Keep the Week strip and the first result together where they fit.
+  // On a very short screen, give the focused agenda heading priority.
+  function revealPhoneWeek(heading) {
+    var calendar = heading.closest(".cs-calendar");
+    var week = calendar?.querySelector(".cs-week");
+    if (!week) return false;
+    var first = calendar.querySelector(".cs-event summary, .cs-empty");
+    var bounds = phoneBounds(), room = bounds.bottom - bounds.top;
+    var head = heading.getBoundingClientRect(), start = week.getBoundingClientRect().top;
+    var end = first?.getBoundingClientRect().bottom || head.bottom;
+    if (head.bottom - start > room) start = head.top;
+    if (end - start > room) end = head.bottom;
+    var delta = start < bounds.top ? start - bounds.top : Math.max(0, end - bounds.bottom);
+    if (delta) window.scrollBy({top:delta, behavior:"instant"});
+    return true;
+  }
   // The agenda sits below the grid and is the only list of posts on phones.
   // A new date should open with posts when available, even after viewing Tasks.
   function revealCalendarDate(d, daily) {
@@ -2481,7 +2544,7 @@
     if (heading) {
       heading.tabIndex = -1;
       heading.focus({preventScroll:true});
-      heading.scrollIntoView({block:"start"});
+      if (daily || !phoneLayout() || !revealPhoneWeek(heading)) heading.scrollIntoView({block:"start"});
     }
   }
   function calPlatform(r) { return r.kind === "youtube" ? "youtube" : platOf(r); }
@@ -3976,9 +4039,28 @@
       "[data-csrefresh],[data-csfocus],[data-csphonejump],[data-csallacc],[data-cstools],[data-csneeds],[data-csday],[data-csbooked],[data-csreset],[data-csremove],[data-csplat],[data-fmpanel],[data-fmtrack],[data-fmfollow],[data-fmengage],[data-fmcomments],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
-    if (t.hasAttribute("data-fmacc")) { state.fview = ""; state.rp = null; state.af = null; state.facc = g("data-fmacc"); state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acTab = "overview"; state.acRm = ""; state.acSet = null; state.addAcc = null; state.fErr = null; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
+    if (t.hasAttribute("data-fmacc")) {
+      accountOrigin = state.sub === "farm" && t.matches?.(".aclist .acmain[data-fmacc]") && phoneLayout()
+        ? { id:g("data-fmacc"), tab:state.alTab, top:t.getBoundingClientRect().top } : null;
+      state.fview = ""; state.rp = null; state.af = null; state.facc = g("data-fmacc"); state.faccData = null;
+      state.fMsg = null; state.fPanel = ""; state.acTab = "overview"; state.acRm = ""; state.acSet = null; state.addAcc = null; state.fErr = null;
+      if (state.sub !== "farm") setArea("farm"); else farmPatch();
+      if (accountOrigin) {
+        document.querySelector("[data-fmaccback]")?.focus({preventScroll:true});
+        window.scrollTo({top:0, behavior:"instant"});
+      }
+      loadFacc(state.facc);
+      return;
+    }
     if (t.hasAttribute("data-fmfollowresume")) { fAct("farm/follows/resume", { account: g("data-fmfollowresume") }, "", "✓ Resume follows sent. The farm picks it up within a minute."); return; }
-    if (t.hasAttribute("data-fmaccback")) { state.rp = null; state.af = null; state.facc = ""; state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acRm = ""; state.acSet = null; farmPatch(); return; }
+    if (t.hasAttribute("data-fmaccback")) {
+      var origin = accountOrigin?.id === state.facc && accountOrigin;
+      accountOrigin = null;
+      state.rp = null; state.af = null; state.facc = ""; state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acRm = ""; state.acSet = null;
+      farmPatch();
+      returnToAccount(origin);
+      return;
+    }
     if (t.hasAttribute("data-csrefresh")) { loadFarm(); return; }
     if (t.hasAttribute("data-csphonejump")) {
       if (state.sub === "phones") clearCalendarScope();
@@ -4878,7 +4960,19 @@
     var t = ev.target.closest && ev.target.closest("[data-farea],[data-hmset],[data-needsall],[data-fmlogout],[data-fmpeople],[data-soyes],[data-issuefix],[data-retry-history]");
     if (!t) return;
     /* the Farm's bar (outside #editsBody), a tile or a link to an area */
-    if (t.hasAttribute("data-farea")) { if (!inFarm()) return; tap(); if (t.getAttribute("data-farea") === "farm" && !t.hasAttribute("data-fmacc")) { state.facc = ""; state.faccData = null; state.fPanel = ""; state.fview = t.getAttribute("data-acview") || ""; state.rp = null; state.af = null; } setArea(t.getAttribute("data-farea")); return; }
+    if (t.hasAttribute("data-farea")) {
+      if (!inFarm()) return;
+      tap();
+      var area = t.getAttribute("data-farea");
+      var repeat = state.sub === area && t.closest("#farmNav") && phoneLayout();
+      if (area === "farm" && !t.hasAttribute("data-fmacc")) {
+        state.facc = ""; state.faccData = null; state.fPanel = "";
+        state.fview = t.getAttribute("data-acview") || ""; state.rp = null; state.af = null;
+      }
+      setArea(area);
+      if (repeat) window.scrollTo({top:0, behavior:"instant"});
+      return;
+    }
     if (t.hasAttribute("data-needsall") && t.closest("#editsBody")) {
       state.needsAll = !state.needsAll; navBadges();
       var nb = document.querySelector("[data-needsall]"); if (nb && nb.focus) nb.focus({ preventScroll: true });
@@ -4936,6 +5030,7 @@
   });
   var awaitingLogin = false;
   function forgetDrafts() {
+    accountOrigin = null;
     if(nowTimer){clearInterval(nowTimer);nowTimer=null;}
     uploadSession++;postRead++;asking.posts=null;state.posts=null;
     if(state.fMsg?.autoBatch)state.fMsg=null;

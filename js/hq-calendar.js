@@ -731,7 +731,11 @@
       const active = el && root.contains(el) && !player?.contains(el) && el.dataset;
       const row = active && el.closest("[data-row]")?.dataset.row;
       const selection = active && typeof el.selectionStart === "number" && [el.selectionStart,el.selectionEnd];
-      const scroll = byId("cuBody").scrollTop;
+      // In a shallow phone viewport the dialog itself scrolls, including its
+      // header and actions. Reuse the current scroller across a redraw.
+      const body = byId("cuBody");
+      const scroller = root.scrollTop && window.getComputedStyle(body).overflowY === "visible" ? root : body;
+      const scroll = scroller.scrollTop;
       byId("cuTitle").textContent = view === "review" ? "Review schedule" : view === "result" ? "Booking summary" : "New post";
       byId("cuWhen").textContent = view === "edit" && !inShelf() && host.valid(config.day) ?
         "From " + host.format(config.day) : "";
@@ -769,7 +773,7 @@
           parent.querySelector('[data-do="options"]')?.focus({preventScroll:true});
         }
       }
-      byId("cuBody").scrollTop = top ? 0 : scroll;
+      scroller.scrollTop = top ? 0 : scroll;
       armSlots();
     }
 

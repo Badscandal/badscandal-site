@@ -1473,3 +1473,21 @@ test("Closing Drafts after a redraw focuses the replacement Drafts button, not N
   await ui.click("close");
   assert.deepEqual(focused,["draft"]);
 });
+
+test("New post resets the scrolled surface when switching video source on short phones and desktop",async t=>{
+  const ui = await setup(t);
+  await ui.open("upload");
+  const dialog = ui.dialog(), body = dialog.querySelector("#cuBody");
+  for (const [tab,short] of [["bulk",true],["upload",false]]) {
+    ui.window.getComputedStyle = node => {
+      assert.equal(node,body);
+      return {overflowY:short ? "visible" : "auto"};
+    };
+    dialog.scrollTop = 175;
+    body.scrollTop = short ? 0 : 260;
+    await ui.click("tab",null,tab);
+    assert.equal(body.scrollTop,0);
+    assert.equal(dialog.scrollTop,short ? 0 : 175);
+    assert.equal(ui.count("posts/upload/begin"),0);
+  }
+});

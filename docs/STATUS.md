@@ -1,5 +1,7 @@
 # HQ status (update on every deploy)
 
+**28 Dec 2026 · HQ on compact touch screens.** Calendar has larger view controls, separate post and task counts, and a shorter path to the selected day. New post respects the screen edges in landscape. Accounts restores the selected row. Ads gives the page selector and visit filters separate space. Checked in responsive Chrome with simulated touch and insets. A local batch of 30 test videos produced 90 distinct bookings over six days with simulated captions. No live bookings or physical phone tests. HQ asset stamp `329856fe6d2d`.
+
 **28 Dec 2026 · Posting and farm fixes (HQ audit) in review, branch `posting-farm-fixes`.** Mark posted for posts older than 2 days; Cancel guarded once a post's time has come, and a post the phone made after a late cancel is recorded; `farm/sync` fails instead of answering with seed accounts; delayed Upload & plan batches book from today, say specific reasons, time out a caption after 6 hours and can be stopped; openings offered from 25 minutes ahead; no auto-reload under Farm work; Retry / Mark posted page fixes; two date-bound tests fixed. HQ asset stamp `aaf9470381e5`. Not merged, not deployed.
 
 **28 Dec 2026 · Warming round 2 in review.** "Likes from day" is removed from account settings and server defaults (old values are ignored). Warm-session activity shows the niche share when the phone reports `niche` and `judged`. HQ asset stamp `c344175d3cde`.
