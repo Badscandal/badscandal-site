@@ -99,7 +99,7 @@
                   caption} | {item, error} (409 "gone" once it isn't waiting) · the poll's answer gains captions: [...]
      Luke:        GET farm/overview · GET farm/account?id= · GET farm/shot/<id> · POST farm/settings {account, warming?,
                   posting?, follow?, engage?, enabled?, page?, phone?} · farm/settings/global {timezone?, windows?} · farm/cancel {item} ·
-                  farm/move {item, day[, time] | at} · farm/postnow {item} · farm/retry {item} · farm/pause|resume {account} · farm/caption {item,
+                  farm/move {item, day[, time] | at} · farm/postnow {item} · farm/retry {item} · farm/pause|resume {account} · farm/follows/resume {account} · farm/caption {item,
                   caption} · farm/caption/new {item} · farm/autopost {name, page, day?, coverSec?, firstComment?} (Content ›
                   Ready: rings the doorbell)
    Pamba round 2 (8 Dec 2026; contract "§ Pamba round 2"; Luke: "ok build all that now just no the ai avatar or comments"):
@@ -552,6 +552,7 @@ async function route(req, ctx) {
       if (sub === "farm/retry") return json(200, await F.retry(store(), b, now));
       if (sub === "farm/pause") return json(200, await F.pause(store(), b, now, true));
       if (sub === "farm/resume") return json(200, await F.pause(store(), b, now, false));
+      if (sub === "farm/follows/resume") return json(200, await F.followResume(store(), b, now));
       if (sub === "farm/caption") return json(200, await F.editCaption(store(), b, now, me.name));
       if (sub === "farm/caption/new") { const r = await F.newCaption(store(), b, now); ringLater("caption"); return json(200, r); }
       /* 26 Dec 2026 (Luke: HQ is Farm only; "stop and store everything from the content section"): the Library no longer
