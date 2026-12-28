@@ -170,6 +170,10 @@ test("sync: phones, statuses and schedule; activity once per id; posted marks th
   const acc = await F.account(store, TT, NOW);
   assert.equal(acc.activity.length, 1);
   assert.deepEqual(acc.activity[0].shots.map((s) => s.id), ["shot0001"]);
+  /* 28 Dec 2026 (Luke: "make sure likes work"): a warm-up's checked likes and its unconfirmed ones are kept; unknown keys are not */
+  await F.sync(store, posting({ activity: [{ ...act, id: "act0002", summary: { videos: 10, likes: 2, searches: [], likesChecked: true, likesUnconfirmed: 1, madeUpKey: 5 } }] }), NOW);
+  const liked = (await F.account(store, TT, NOW)).activity.find((a) => a.id === "act0002");
+  assert.deepEqual([liked.summary.likes, liked.summary.likesChecked, liked.summary.likesUnconfirmed, liked.summary.madeUpKey], [2, true, 1, undefined]);
   /* the phone posted it: the schedule says verified, the post carries a link and stats */
   await F.sync(store, posting({ schedule: [{ id: it.id, account: IG, kind: "post", at: it.at + 5 * MIN, status: "verified" }],
     posts: [{ item: it.id, account: IG, edit: "edit-a", postedAt: it.at + 5 * MIN, url: "https://www.instagram.com/reel/abc/", verified: "verified", stats: { views: 1200, likes: 80 } }] }), it.at + 6 * MIN);

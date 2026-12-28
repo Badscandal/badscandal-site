@@ -37,3 +37,4 @@ test("the Calendar names no Cancelled filter or tab", () => {
   assert.doesNotMatch(js, /\["cancelled", "Cancelled"\]/);
   assert.match(js, /\["skipped", "Skipped"\]/);
 });
+
