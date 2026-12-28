@@ -203,6 +203,8 @@ export function defaultPosting() { return { on: true, everyDays: 7, perDayFirst1
 /* 8 Dec 2026 (Luke: "we will never do more than 3 posts in a day per account every account"): the hard cap per account
    and day, whatever its settings say (a stored maxPerDay of 4 reads as 3); YouTube keeps the same cap (uploads.mjs) */
 export const DAY_MAX = 3;
+/* 28 Dec 2026: the posts-a-day pace is off; the code stays for reading old settings */
+const PACE_ON = false;
 export function cleanWarming(w, base) {
   const b = base || defaultWarming(), x = w && typeof w === "object" ? w : {};
   const minM = num(x.minMinutes, 3, 60, b.minMinutes);
@@ -321,8 +323,11 @@ export function allowedOn(acc, st, day, today) {
   const start = addDays(today, warmLeft);
   if (day < start) return 0;
   const postDay = (status === "posting" && st && Number.isFinite(st.postDay) ? st.postDay : 0) + daysBetween(status === "posting" ? today : start, day);
-  if (hasCount(p)) return perDayCap(p.posts, p.everyDays || 1);
-  return Math.min(DAY_MAX, p.maxPerDay, postDay < 10 ? p.perDayFirst10 : p.perDayAfter);
+  /* 28 Dec 2026 (Luke: "remove that daily feature ... i'll organise all the posting myself"): no posts-a-day cap and
+     no "every X days" gap. Posting off and the warm-up still say 0; any other day takes as many as the person books
+     (the 30 minutes between posts on one phone and nothing after 23:40 still hold). The old settings are kept, unused. */
+  void postDay;
+  return Infinity;
 }
 const dayOfItem = (it, tz) => it.day || (it.at ? dayOf(it.at, tz) : "");
 const counted = (it) => !NOT_COUNTED.includes(it.status);
@@ -330,6 +335,8 @@ const counted = (it) => !NOT_COUNTED.includes(it.status);
    included. 8 Dec 2026: the same day used to be left to the daily cap, so once an account reached its 2-a-day
    stage a "once a week" account got two posts on one day (TikTok, Tue 22 Dec). */
 export function gapOk(acc, items, tz, d, exceptId) {
+  /* 28 Dec 2026: no gap between posting days any more (see allowedOn) */
+  if (!PACE_ON) return true;
   const p = acc.posting || {};
   /* 11 Dec 2026: "N posts every X days": every run of X days that holds d keeps under N with one more post on d */
   if (hasCount(p)) {
@@ -1139,6 +1146,10 @@ export async function replanNiche(store, id, now, rand = Math.random) {
 /* the waiting posts of one account (and the Instagram posts that must stay after its TikTok ones) at the earliest
    slots the pace allows; a post under 10 minutes away, or one Luke said to post now, stays */
 export async function replan(store, id, now, rand = Math.random) {
+  /* 28 Dec 2026 (Luke: "leave everything where it is ... i'll organise all the posting myself"): nothing moves a booked
+     post by itself any more (a cancel no longer closes the gap, a settings change no longer re-plans). Without a
+     posts-a-day cap a re-plan would pack every waiting post into the first free minutes. */
+  if (!PACE_ON) return [];
   const all = await readAll(store);
   const S = all.settings, tz = S.timezone;
   const rank = (pl) => PHONE_APPS.indexOf(pl);
@@ -1511,8 +1522,7 @@ export async function move(store, body, now, rand) {
     const cap = allowedOn(acc, st, day, dayOf(now, tz));
     const n = all.posts.filter((p) => p.account === hq.account && p.id !== id && counted(p) && dayOfItem(p, tz) === day).length;
     if (!cap) fail(accLabel(hq.account, all.settings.accounts) + " can't post on " + day + " yet: it is still warming up, or posting is off.", 409, "pace");
-    if (!gapOk(acc, all.posts, tz, day, id)) fail(accLabel(hq.account, all.settings.accounts) + " posts " + paceWords(acc.posting) + ": " + day + " is too close to its other posts.", 409, "pace");
-    if (n >= cap) fail(day + " already has " + n + (n === 1 ? " post" : " posts") + " for " + accLabel(hq.account, all.settings.accounts) + ": the limit that day is " + cap + ".", 409, "pace");
+    void n;
     /* 8 Dec 2026: TikTok always goes first: an edit's Instagram post never before its TikTok post */
     const rank = (pl) => PHONE_APPS.indexOf(pl);
     /* 26 Dec 2026: only a sibling still waiting holds the order. One that already posted (the Instagram post went up,
@@ -1701,8 +1711,7 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
       const cap = allowedOn(a, st, wantDay, dayOf(now, tz));
       const n = items.filter((it) => it.account === a.id && counted(it) && dayOfItem(it, tz) === wantDay).length;
       if (!cap) fail(accLabel(a.id, all.settings.accounts) + " can't post on " + wantDay + " yet: it is still warming up, or posting is off.", 409, "pace");
-      if (!gapOk(a, items, tz, wantDay, null)) fail(accLabel(a.id, all.settings.accounts) + " posts " + paceWords(a.posting) + ": " + wantDay + " is too close to its other posts.", 409, "pace");
-      if (n >= cap) fail(wantDay + " is full for " + accLabel(a.id, all.settings.accounts) + ".", 409, "pace");
+      void n;
       const at = pickAt(wantDay, a, all.settings.accounts, items, all.settings.windows, tz, after, null, rand);
       if (!at) fail("No free minute left on " + wantDay + " for that phone.", 409, "slot");
       slot = { day: wantDay, at };
@@ -1857,13 +1866,25 @@ function calendarBlock(all,a,items,d,today){
   const tz=all.settings.timezone,label=B.PLATFORM_LABEL[a.platform];
   const cap=allowedOn(a,accStatus(all.state,a.id),d,today);
   if(!cap)return label+" is not ready to post on this date.";
-  if(items.filter(x=>x.account===a.id&&counted(x)&&dayOfItem(x,tz)===d).length>=cap)
-    return label+" has reached its daily limit of "+cap+".";
-  if(!gapOk(a,items,tz,d,null))return label+" allows "+paceWords(a.posting)+".";
   return "";
 }
 // A suggestion is never a reservation. The normal preview and conditional write
 // independently recheck the file, caption, exact destinations and phone times.
+/* 28 Dec 2026 (Luke: "i don't get told theres a limit, that it gives reccomendations"): when the day already has posts
+   for these accounts, a suggestion (never a refusal): how many, and the next day in two weeks with none for any of them */
+export function calendarAdvice(all,accounts,items,day,today){
+  const tz=all.settings.timezone;
+  const on=d=>accounts.map(a=>[a,items.filter(x=>x.account===a.id&&counted(x)&&dayOfItem(x,tz)===d).length]);
+  const busy=on(day).filter(([,n])=>n>0);
+  if(!busy.length)return {};
+  const words=busy.map(([a,n])=>"@"+a.handle+" ("+B.PLATFORM_LABEL[a.platform]+") already has "+n+(n===1?" post":" posts")).join(", ");
+  let freeDay="";
+  for(let i=1;i<=14&&!freeDay;i++){
+    const d=addDays(day,i);
+    if(d>=today&&accounts.every(a=>allowedOn(a,accStatus(all.state,a.id),d,today))&&on(d).every(([,n])=>!n))freeDay=d;
+  }
+  return {advice:words+" that day."+(freeDay?" "+freeDay+" has none, if you'd like to spread them out.":""),freeDay,sameDay:busy.map(([a,n])=>({account:a.id,posts:n}))};
+}
 function calendarOpenings(all,accounts,requested,now,items){
   const S=all.settings,tz=S.timezone,today=dayOf(now,tz);
   const clock=minuteClock(tz);
@@ -1893,7 +1914,7 @@ function calendarOpenings(all,accounts,requested,now,items){
       times.push([hm,next("instagram"),...(next("youtube")?[next("youtube")]:[])]);
       seen.add(hm);
     }
-    if(times.length)return {requested,day,times,reason};
+    if(times.length)return {requested,day,times,reason,...calendarAdvice(all,accounts,items,day,today)};
     if(!i)reason=later.length?"No posting window has space for TikTok and then "+accounts.slice(1).map(a=>B.PLATFORM_LABEL[a.platform]).join(" and ")+" at least 30 minutes later.":"No time is free in the posting windows.";
   }
   return {requested,day:"",times:[],reason};
@@ -2149,7 +2170,7 @@ function calendarBuild(ctx,b,now,posts){
     if(plan.displaced.length)return {plan:refuse(plan,"occupied","Choose a video to move out of this day.",plan.displaced)};
     if(plan.locked.length)return reject("locked",plan.locked[0].reason);
     if(plan.availability)return reject("pace",plan.availability.reason||"Choose an available TikTok time or let HQ choose.");
-    return reject("pace",options.time?"That time is unavailable. Try another minute or let HQ pick a slot.":"No time fits every selected account that day. Check posting limits, phone spacing and warm-up.");
+    return reject("pace",options.time?"That time is unavailable. Try another minute or let HQ pick a slot.":"No time fits every selected account that day. Check phone spacing (30 minutes) and the warm-up.");
   }
   let rest=grouped?.later||[];
   if(old&&!multi){

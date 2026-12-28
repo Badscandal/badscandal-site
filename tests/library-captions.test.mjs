@@ -496,39 +496,29 @@ test("Calendar openings isolate phones and fit the second app even with several 
     assert.deepEqual(plan.changes.map(x=>x.to.at),[time,ig]);
   }
 });
-test("Calendar openings explain rolling gaps, daily limits and the next day without moving any booking",async()=>{
+/* 28 Dec 2026 (Luke: "i don't get told theres a limit, that it gives reccomendations"): no pace and no daily limit: the
+   asked day always has its times; a day that already has posts says so and suggests the next day with none */
+test("Calendar openings never refuse for the pace or a daily limit; a busy day suggests a free one; no booking moves",async()=>{
   const {s,c,send}=await pairedCalendar("anime");
   const cfg=await s.get(F.SETTINGS,{type:"json"});
-  const setPace=async gaps=>{
-    accounts.forEach((id,i)=>cfg.accounts.find(a=>a.id===id).posting=F.cleanPosting({on:true,posts:1,everyDays:gaps[i]}));
-    await s.setJSON(F.SETTINGS,cfg);
-  };
-  const rows=day=>accounts.map((account,i)=>({id:"other"+i,account,edit:"prior.mp4",status:"posted",day,at:F.zonedMs(day,"09:0"+i,cfg.timezone)}));
+  accounts.forEach(id=>cfg.accounts.find(a=>a.id===id).posting=F.cleanPosting({on:true,posts:1,everyDays:7}));
+  await s.setJSON(F.SETTINGS,cfg);
+  const rows=day=>accounts.map((account,i)=>({id:"other"+i,account,edit:"prior.mp4",status:"scheduled",day,at:F.zonedMs(day,"09:0"+i,cfg.timezone)}));
   const open=()=>ok(send("calendar/slots",slotQuery(c,"anime")));
-  await setPace([7,5]);
   await s.setJSON(F.POSTS,{items:rows("2026-12-08")});
-  const later=await open();
-  assert.equal(later.requested,c.day);
-  assert.equal(later.day,"2026-12-15");
-  assert.match(later.reason,/TikTok.*7 days/);
-  assert.match(later.reason,/Instagram.*5 days/);
-  const auto=await F.calendar(s,{...c,time:undefined},now);
-  assert.equal(auto.ok,false);
-  assert.deepEqual(auto.availability,later);
-  await setPace([1,1]);
-  const today=await open();
-  assert.equal(today.day,c.day);
-  assert.deepEqual((await F.calendar(s,{...c,time:undefined},now)).changes.map(p=>p.to.at),today.times[0]);
-  const scheduled=await F.calendar(s,c,now);
-  await s.setJSON(F.POSTS,{items:rows(c.day).slice(1)});
-  const full=await open();
-  assert.match(full.reason,/Instagram.*daily limit/i);
-  assert.equal(full.day,"2026-12-11");
-  const stale=await F.calendar(s,{...c,rev:scheduled.rev},now,true);
-  assert.equal(stale.applied,false);
-  assert.equal(stale.stale,true);
-  assert.deepEqual(stale.availability,full);
-  assert.deepEqual((await s.get(F.POSTS,{type:"json"})).items,rows(c.day).slice(1));
+  const free=await open();
+  assert.equal(free.day,c.day,"a once-a-week setting no longer pushes the day");
+  assert.equal(free.reason,"");assert.equal(free.advice,undefined);
+  await s.setJSON(F.POSTS,{items:rows(c.day)});
+  const busy=await open();
+  assert.equal(busy.day,c.day,"the day with posts still has its times");
+  assert.ok(busy.times.length>0);
+  assert.match(busy.advice,/already has 1 post that day/);
+  assert.equal(busy.freeDay,F.addDays(c.day,1));
+  assert.deepEqual(busy.sameDay.map(x=>x.posts),accounts.map(()=>1));
+  const plan=await F.calendar(s,{...c,time:undefined},now);
+  assert.equal(plan.ok,true,JSON.stringify(plan));
+  assert.deepEqual((await s.get(F.POSTS,{type:"json"})).items,rows(c.day),"a preview moves nothing");
 });
 test("Calendar openings respect lead time, Irish summer time and a closing window with no room for Instagram",async()=>{
   const {s,c,send}=await pairedCalendar();

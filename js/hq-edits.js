@@ -4279,14 +4279,9 @@
     } else h += '<small>No recent warm-up reports</small>';
     h += '</div>';
     h += '<p class="fmchips">' + (w.searchTerms || []).map(function (t) { return chip(t, true); }).join("") + '</p><form class="fmaddterm" data-fmaddterm="1"><input type="text" maxlength="40" placeholder="Add a search term" aria-label="Add a search term" id="fmTermIn"><button type="submit" class="copybtn">Add</button></form>';
-    /* 11 Dec 2026 (Luke: "do how often (one post every 1 days) it should give us the option to change posts amount too like
-       2 posts every x or 3 posts every x"): one control, "[N] posts every [X] days" (netlify/lib/farm.mjs paceOf) */
-    var pc = paceOf(p);
-    h += '<div class="fmrow fmpace fmevery"><b>How often</b><label><span class="vh">Posts </span>' + paceSel("posts", pc.posts, 1, 3) + "</label><span>" + (pc.posts === 1 ? "post" : "posts") + " every</span><label><span class=\"vh\">Days </span>" +
-      paceSel("everyDays", pc.everyDays, 1, 30) + "</label><span>" + (pc.everyDays === 1 ? "day" : "days") + "</span></div>";
-    h += '<p class="dmeta fmpacesay">' + esc(paceWords(p)) + ".</p>";
-    if (pc.first10 != null) h += '<p class="dmeta edsmall">An older setting: ' + esc(pc.first10) + " a day in its first 10 posting days. Changing How often drops that.</p>";
-    h += '<p class="ednote edsmall">A new account warms for its first week (no likes or saves on days 1 and 2), then posts once a week. Each post goes out at a random minute inside the posting windows, spread over the days, 30 minutes apart on one phone, never after 23:40, Irish time. No account ever posts more than 3 a day.</p>';
+    /* 28 Dec 2026 (Luke: "remove that daily feature ... i'll organise all the posting myself"): no How often control.
+       The Calendar is where posts are planned: any number a day, with a suggestion when a day already has some */
+    h += '<p class="ednote edsmall">You plan the posts in the Calendar: as many a day as you book. When a day already has posts for an account, HQ suggests a free day. Posts stay 30 minutes apart on one phone and never go after 23:40, Irish time.</p>';
     h += '<div class="fmrow"><span><b>Posting</b> ' + (a.paused ? '<span class="fmpill s-warn">Paused</span>' : a.autoPaused ? '<span class="fmpill s-bad">Paused by itself</span>' : '<span class="fmpill s-ok">On</span>') + "</span>" +
       '<button type="button" class="copybtn" data-fmpause="' + (a.paused ? "resume" : "pause") + '">' + (a.paused ? "Resume this account" : "Pause this account") + "</button></div>";
     if (a.health) h += '<p class="dmeta">Health check ' + esc(fTime(a.health.at)) + ": " + esc(statusWords(a.health.text || a.health.status)) + "</p>";
@@ -4489,7 +4484,7 @@
     /* inside a niche the heading already says what it posts and which accounts share its videos */
     var meta = inNiche === true ? "" : (posts ? "Posts " + posts : r.page && r.page.notSet ? (ownNiche(r.page) || NOTSET_WORD) : r.tracked ? "" : "What it posts isn't set yet") + (r.sameAs.length ? (posts || !r.tracked ? " · " : "") + "same videos as " + mateWords(r.sameAs) : "");
     var place = r.farm ? placeOfAcc(r.id) || (r.farm.phone ? "iPhone not reporting" : "No phone yet") : "";
-    var pace = r.farm && !r.farm.trackOnly && r.farm.posting && r.farm.status === "posting" ? (r.farm.posting.on === false ? "Posting is off" : paceWords(r.farm.posting)) : "";
+    var pace = r.farm && !r.farm.trackOnly && r.farm.posting && r.farm.status === "posting" && r.farm.posting.on === false ? "Posting is off" : "";
     var next = r.next ? "Next: " + r.next.word.toLowerCase() + " " + whenWord(r.next.at) : r.line;
     /* 23 Dec 2026 (Farm tidy): the whole row opens the account; Post a video is the first button on its page */
     return '<article class="acrow t-' + r.tone + '"><button type="button" class="acmain" data-fmacc="' + id + '" aria-label="Open ' + esc((place ? place + ", " : "") + "@" + r.handle + " on " + r.app) + '">' +
@@ -4684,7 +4679,8 @@
       if (warm && need) h += '<p class="dmeta">Warm-up day ' + esc(day) + " of " + esc(need) + ' · posting starts after it</p><div class="acbar" role="img" aria-label="Warm-up day ' + esc(day) + " of " + esc(need) + '"><i style="width:' + Math.round(day / need * 100) + '%"></i></div>';
       else if (!a.trackOnly) h += '<p class="dmeta">' + esc(a.scheduled || 0) + " scheduled · " + esc(a.posted || 0) + " posted" + (a.lastPost ? " · last post " + esc(dayWord(fDay(a.lastPost))) : "") + "</p>";
       /* 11 Dec 2026: how often, in plain words ("2 posts every 3 days") */
-      if (!a.trackOnly && a.posting) h += '<p class="dmeta acpace">Posts ' + esc(paceWords(a.posting)) + (a.posting.on === false ? " (posting is off)" : "") + ' <button type="button" class="fm-text" data-actab="settings">Change</button></p>';
+      /* 28 Dec 2026: no posts-a-day pace any more; only say when posting is off */
+      if (!a.trackOnly && a.posting && a.posting.on === false) h += '<p class="dmeta acpace">Posting is off <button type="button" class="fm-text" data-actab="settings">Change</button></p>';
       if (a.health) h += '<p class="dmeta">Health check ' + esc(dayWord(fDay(a.health.at))) + " " + esc(fTime(a.health.at)) + ": " + esc(statusWords(a.health.text || a.health.status)) + "</p>";
       h += '<div class="edacts"><button type="button" class="copybtn" data-actab="schedule">Its schedule</button><button type="button" class="copybtn" data-actab="activity">What the phone did</button></div></section>';
     } else if (r.platform === "youtube") {
@@ -5771,7 +5767,9 @@
     var rows=a.times, later=a.day!==a.requested, zone=esc(fz().replace("_"," "));
     var h='<div class="pw-slots">';
     if(a.reason)h+='<div class="pw-reason">'+esc(a.reason)+'</div>';
-    if(!rows.length)return h+'<span>No openings in the next 30 days. Check the posting settings in Accounts.</span></div>';
+    /* 28 Dec 2026: a suggestion, never a limit: the day already has posts for these accounts */
+    if(a.advice)h+='<div class="pw-advice">'+esc(a.advice)+(a.freeDay?' <button type="button" data-pw-suggest="'+esc(a.freeDay)+'"'+off+'>Use '+esc(dayWord(a.freeDay))+'</button>':"")+'</div>';
+    if(!rows.length)return h+'<span>No free time in the next 30 days. Check posting is on and the warm-up is done in Accounts.</span></div>';
     var chosen=!later && time && rows.find(function(r){return r[0]===time;});
     if(!later && time && !chosen)h+='<div class="pw-reason">'+esc(time)+' is unavailable for this group. Pick another time.</div>';
     if(later)h+='<strong>Next opening · '+esc(dayWord(a.day))+'</strong>';
@@ -5825,6 +5823,13 @@
       if(el)el.innerHTML=slotPanel(c,c.sending||state.up&&state.up.busy?" disabled":"");
     }
     post("calendar/slots",body).then(done,function(){done(null);});
+  }
+  /* 28 Dec 2026: "Use <day>" from a suggestion: the same group on that day, HQ picks the times again */
+  function suggestDay(d) {
+    if(!calDayOk(d))return;
+    var c=state.cal;
+    if(c){ if(c.busy||c.from!=="composer")return; c.req.day=d; delete c.req.time; c.cands=[];c.pick={};c.needsRoom=false; calPlan(); return; }
+    if(composer && !composer.sending && !(state.up&&state.up.busy)){ composer.day=d;composer.time="";composer.err=""; composerDraw(); }
   }
   function chooseSlot(value) {
     var c=state.cal, a=c ? c.plan&&c.plan.availability : composer&&composer.slots;
@@ -6019,7 +6024,7 @@
     composerDraw();
   });
   document.addEventListener("click",function(e){
-    var t=e.target&&e.target.closest&&e.target.closest("[data-ready-short],[data-pw-event],[data-pw-close],[data-pw-next],[data-pw-now],[data-slot],[data-slot-retry],[data-pw-pause]");
+    var t=e.target&&e.target.closest&&e.target.closest("[data-ready-short],[data-pw-event],[data-pw-close],[data-pw-next],[data-pw-now],[data-slot],[data-pw-suggest],[data-slot-retry],[data-pw-pause]");
     if(!t||!t.hasAttribute)return;
     if(t.hasAttribute("data-ready-short")){openReadyShort(t.getAttribute("data-ready-short"));return;}
     if(t.hasAttribute("data-pw-event")){
@@ -6032,6 +6037,7 @@
     else if(t.hasAttribute("data-pw-next"))composerNext();
     else if(t.hasAttribute("data-pw-now"))composerNow();
     else if(t.hasAttribute("data-slot"))chooseSlot(t.getAttribute("data-slot"));
+    else if(t.hasAttribute("data-pw-suggest"))suggestDay(t.getAttribute("data-pw-suggest"));
     else if(composer && t.hasAttribute("data-slot-retry")){composer.slotKey=null;composerDraw();}
     else if(t.hasAttribute("data-pw-pause")&&state.up){state.up.pause=true;composerDraw();}
   });

@@ -130,7 +130,8 @@ test("the channel joins the farm with the page's searches and pace, and warms up
   const { items } = await F.autopost(s, { name: "edit-a", page: "pgexample1" }, NOW + 2000, {}, rand);
   assert.deepEqual(items.map((i) => i.platform), ["tiktok", "instagram", "youtube"]);
   assert.ok(items[2].at > items[0].at + 30 * 60000 - 1, "after TikTok");
-  assert.ok(items[2].at > NOW + 6 * DAY, "not before its warm-up is done");
+  /* 28 Dec 2026: the warm-up rules out whole days (6 more here); the minute on that day is random */
+  assert.ok(items[2].day >= F.addDays(F.dayOf(NOW, "Europe/Dublin"), 6), "not before its warm-up is done: " + items[2].day);
   assert.deepEqual((await s.get("post/edit-a.json", { type: "json" })).taken.platforms, ["tiktok", "instagram", "youtube"]);
 });
 

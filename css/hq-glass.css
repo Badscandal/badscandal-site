@@ -2110,6 +2110,9 @@ html:has(#pwComposer[open]) {overflow:hidden}
 :is(#pwComposer,#calSheet) .pw-slots-head {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px 8px}
 :is(#pwComposer,#calSheet) .pw-slots span {color:var(--muted);font-size:13px;font-weight:450}
 :is(#pwComposer,#calSheet) .pw-slots .pw-reason {padding:8px 11px;border:1px solid var(--warn-line);background:var(--warn-soft);color:var(--warn);border-radius:11px}
+/* 28 Dec 2026: a suggestion, not a warning */
+:is(#pwComposer,#calSheet) .pw-slots .pw-advice {padding:8px 11px;border:1px solid var(--line);border-radius:11px;color:var(--ink-2,inherit);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+:is(#pwComposer,#calSheet) .pw-slots .pw-advice button {min-height:32px}
 :is(#pwComposer,#calSheet) .pw-quick {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 :is(#pwComposer,#calSheet) .pw-slot-actions {display:flex;gap:6px;flex-wrap:wrap}
 :is(#pwComposer,#calSheet) .pw-slot-actions > * {flex:1 1 124px;min-width:0}

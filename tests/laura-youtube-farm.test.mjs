@@ -70,16 +70,16 @@ test("1. YouTube follows the farm on the phones: Laura's queue lists nothing to 
   assert.ok(U.DAY_MAX === 3);
 });
 
-test("1. the farm never posts more than 3 a day on TikTok or Instagram either: the settings cap at 3 and the page offers 0 to 3", () => {
-  assert.equal(F.DAY_MAX, 3);
+/* 28 Dec 2026 (Luke: "remove that daily feature ... i'll organise all the posting myself"): the farm's TikTok and Instagram
+   bookings have no daily cap and the settings have no How often control. Laura's own YouTube Studio queue keeps
+   uploads.mjs DAY_MAX, which is not the farm's. */
+test("1. the farm's TikTok and Instagram have no daily cap, and the page has no How often control", () => {
   const src = read("netlify/lib/farm.mjs");
-  /* 27 Dec 2026 (Luke: Post now "should override the limits ... always"): booked times keep the cap; Post now does not */
   assert.match(src, /function nowCapacity\(\) \{\}/, "Post now is never refused for a full day");
-  assert.match(src, /return Math\.min\(DAY_MAX, p\.maxPerDay,/);
+  assert.match(src, /const PACE_ON = false;/);
+  assert.doesNotMatch(src, /return Math\.min\(DAY_MAX, p\.maxPerDay,/);
   const js = read("js/hq-edits.js");
-  /* 11 Dec 2026 (one "N posts every X days" control; intended change): the page offers 1 to 3 posts (it was the per-day selects 0 to 3) */
-  assert.match(js, /paceSel\("posts", pc\.posts, 1, 3\)/);
-  assert.match(src, /export const POSTS_MAX = DAY_MAX;/);
+  assert.doesNotMatch(js, /paceSel\("posts", pc\.posts, 1, 3\)/);
 });
 
 test("1. no 'Videos a day' or 'not set' anywhere: Accounts, Home's needs, Laura's queue, Social Farm", async () => {
