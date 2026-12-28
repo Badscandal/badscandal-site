@@ -26,6 +26,7 @@ class Element {
   }
   querySelectorAll() { return []; }
   contains() { return false; }
+  append(el) { el.attached = true; }
   showModal() { this.open = true; }
   close() { this.open = false; }
   remove() {}
@@ -44,7 +45,7 @@ async function setup(t, { time = "11:00", captions = true, intercept, suggest } 
   state.accounts[yt] = {...state.accounts[accounts[0]], id:yt, page:page.id, phone, status:"posting"};
   await s.setJSON(F.STATE,state);
 
-  let number = 0, root, files, writer;
+  let number = 0, root, files, picker, writer;
   const log = [], urls = new Set(), timers = new Map(), clicks = [];
   const count = path => log.filter(row => row.path === path).length;
   async function answer() {
@@ -86,7 +87,17 @@ async function setup(t, { time = "11:00", captions = true, intercept, suggest } 
   const document = Object.assign(new EventTarget(), {
     body:{append:el => {root = el;}}, getElementById:()=>null, querySelector:()=>null, querySelectorAll:()=>[],
     createElement(tag) {
-      if (tag === "input") return {click(){this.files = files; this.onchange();}};
+      if (tag === "input") return {
+        click() {
+          assert.equal(this.attached, true);
+          picker = this;
+          this.files = files;
+          if (files === "pending") return;
+          if (files) this.onchange();
+          else this.oncancel({ stopPropagation: () => { this.stopped = true; } });
+        },
+        remove() { this.attached = false; }
+      };
       // Simulate a browser with no decoder. The server verifies the MP4.
       if (tag === "video") return {set src(_) { queueMicrotask(() => this.onerror?.()); },removeAttribute(){},load(){}};
       return new Element();
@@ -149,9 +160,27 @@ async function setup(t, { time = "11:00", captions = true, intercept, suggest } 
     await choose(list);
   }
   return {open,input,select,click,choose,wait,runTimer,content,html,posts,log,count,read,s,send,desk,window,document,urls,
+    postFromAccount(id) {
+      const target = { closest:sel=>sel.includes("[data-acpost]")?target:null,
+        getAttribute:name=>name==="data-acpost"?id:null, hasAttribute:name=>name==="data-acpost" };
+      for (const listener of clicks) listener({target});
+    },
+    dialog:()=>root, picker:()=>picker,
     escape:()=>root.handlers.cancel({preventDefault(){}}),
     openDialog:()=>root.open, posted:async()=> (await read(F.POSTS))?.items || []};
 }
+
+test("Post a video from Accounts selects the matching eligible group without booking", async t => {
+  const ui = await setup(t);
+  ui.desk.setup = {pages:ui.desk.posts.pages};
+  ui.desk.sub = "farm";
+  ui.postFromAccount(accounts[1]);
+  await ui.wait(()=>ui.dialog()?.open && !/Loading accounts/.test(ui.content()));
+  assert.match(ui.html("Fields"),/option value="[^"]+" selected>Movie edits/);
+  assert.match(ui.html("Fields"),/fixture_movie_ig/);
+  assert.equal(ui.count("calendar/apply"),0);
+  assert.equal(ui.count("posts/upload/commit"),0);
+});
 
 test("Calendar upload retains a manual caption and its voice through Ready, refresh and Undo", async t => {
   const ui = await setup(t);
@@ -686,4 +715,181 @@ test("Stopping a read-only review ignores its late answer and never submits a bo
   assert.doesNotMatch(ui.html("Actions"),/data-do="book"/);
   assert.equal(ui.count("calendar/apply"),0);
   assert.equal((await ui.posts()).items[0].planner.shelf,"draft");
+});
+
+test("Cancelling the file picker leaves New post open and the next selection works",async t=>{
+  const ui = await setup(t);
+  await ui.open("upload");
+  await ui.choose(null);
+  assert.equal(ui.picker().stopped, true);
+  assert.equal(ui.picker().attached, false);
+  assert.equal(ui.openDialog(), true);
+  await ui.choose([clip(1)]);
+  assert.equal(ui.picker().attached, false);
+  assert.match(ui.html("Fields"), /Clip 1/);
+});
+
+test("Upload accepts multiple videos and keeps each folded override attached to its video",async t=>{
+  const ui = await setup(t);
+  await ui.open("upload");
+  ui.input("group",ui.window.HQEdits.plannerPairs()[0].key);
+  await ui.choose([clip(1),clip(2)]);
+  assert.equal(ui.picker().multiple,true);
+  assert.match(ui.html("Tabs"),/data-value="bulk" aria-pressed="true"/);
+  assert.equal(ui.dialog().querySelector("#cuWhen").textContent,"From Tue 29 Dec");
+  assert.match(ui.html("Fields"),/aria-controls="cuOptions-v2" aria-expanded="false"/);
+  assert.match(ui.html("Fields"),/id="cuOptions-v2" hidden/);
+  await ui.click("options","v2");
+  assert.match(ui.html("Fields"),/id="cuOptions-v2">/);
+  ui.input("voice","first","v2");
+  ui.input("pinDay","2026-12-30","v2");
+  ui.input("pinTime","19:00","v2");
+  await ui.click("up","v2");
+  await ui.click("options","v2");
+  const html = ui.html("Fields");
+  assert.ok(html.indexOf("Play Clip 2") < html.indexOf("Play Clip 1"));
+  assert.match(html,/First person · Wed 30 Dec · 19:00/);
+  assert.match(html,/id="cuOptions-v2" hidden/);
+  await ui.click("draft");
+  await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+  const rows = (await ui.posts()).items.sort((a,b)=>a.planner.order-b.planner.order);
+  assert.deepEqual(rows.map(r=>[r.title,r.planner.voice,r.planner.pinDay,r.planner.pinTime]),[
+    ["Clip 2","first","2026-12-30","19:00"],["Clip 1","general","",""]
+  ]);
+  assert.equal(ui.count("calendar/apply"),0);
+});
+
+test("Saved video selection can be cleared even when a search hides the chosen clip",async t=>{
+  const ui = await setup(t);
+  await ui.select([clip(1),clip(2)]);
+  await ui.click("draft");
+  await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+  const it = (await ui.posts()).items.find(r=>r.title==="Clip 1");
+  const {handlers} = ui.dialog();
+  assert.equal(ui.html("Actions"),"");
+  handlers.change({target:{dataset:{select:it.id},checked:true,closest:()=>null}});
+  handlers.input({target:{dataset:{field:"search"},value:"Clip 2",closest:()=>null}});
+  assert.match(ui.html("List"),/Play Clip 2.*Open batch \(2\)/);
+  assert.doesNotMatch(ui.html("List"),/Play Clip 1/);
+  handlers.input({target:{dataset:{field:"search"},value:"absent",closest:()=>null}});
+  assert.match(ui.html("List"),/No matches/);
+  assert.match(ui.html("Actions"),/Use 1 video/);
+  await ui.click("clear-selection");
+  assert.equal(ui.html("Actions"),"");
+  assert.match(ui.html("Fields"),/No matches/);
+  await ui.click("clear-search");
+  assert.match(ui.html("Fields"),/Play Clip 1/);
+  assert.doesNotMatch(ui.html("Fields"),/data-select="[^"]+"[^>]*checked/);
+  assert.equal(ui.count("calendar/apply"),0);
+});
+
+test("Review puts issues first, focuses the requested video and confirms only the original approved order",async t=>{
+  const ui = await setup(t);
+  await ui.select([clip(1),clip(2),clip(3,true)]);
+  const focused = [];
+  ui.dialog().querySelector("#cuTitle").focus = () => focused.push("review");
+  ui.dialog().querySelector('[data-row="v3"]').focus = () => focused.push("clip3");
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes("Schedule 2 videos"));
+  const review = ui.html("Fields");
+  assert.match(review,/Play Clip 3.*9:16 Short.*Play Clip 1.*Play Clip 2/);
+  assert.deepEqual(focused,["review"]);
+  await ui.click("adjust","v3");
+  assert.deepEqual(focused,["review","clip3"]);
+  assert.match(ui.html("Fields"),/aria-controls="cuOptions-v3" aria-expanded="true"/);
+  assert.equal(ui.count("calendar/apply"),0);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes("Schedule 2 videos"));
+  const items = (await ui.posts()).items;
+  await ui.click("book");
+  await ui.wait(()=>ui.content().includes("Review remaining"));
+  assert.deepEqual(ui.log.filter(r=>r.path==="calendar/apply").map(r=>items.find(it=>it.id===r.body.edit).title),
+    ["Clip 1","Clip 2"]);
+});
+
+test("Open batch orders the remaining drafts after a sibling moves to Ready",async t=>{
+  let changed = false;
+  const ui = await setup(t,{async intercept(path,body,send) {
+    if (!changed || path !== "posts") return;
+    const data = await (await send(path,body)).json();
+    data.items.sort((a,b)=>b.planner.order-a.planner.order);
+    data.items[0].planner.shelf = "ready";
+    return Response.json(data);
+  }});
+  await ui.select([clip(1),clip(2),clip(3)]);
+  await ui.click("draft");
+  await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+  const items = (await ui.posts()).items.sort((a,b)=>a.planner.order-b.planner.order);
+  changed = true;
+  await ui.click("refresh");
+  await ui.wait(()=>ui.html("Fields").includes("Open batch (2)"));
+  await ui.click("batch",items[1].id);
+  assert.match(ui.html("Fields"),/Play Clip 1.*Play Clip 2/);
+  assert.doesNotMatch(ui.html("Fields"),/Play Clip 3/);
+  assert.equal(ui.count("calendar/apply"),0);
+});
+
+test("Refreshing Drafts drops a selected video moved into Ready by another editor",async t=>{
+  let changed = false;
+  const ui = await setup(t,{async intercept(path,body,send) {
+    if (!changed || path !== "posts") return;
+    const data = await (await send(path,body)).json();
+    data.items[0].planner.shelf = "ready";
+    return Response.json(data);
+  }});
+  await ui.select([clip(1)]);
+  await ui.click("draft");
+  await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+  const it = (await ui.posts()).items[0];
+  ui.dialog().handlers.change({target:{dataset:{select:it.id},checked:true,closest:()=>null}});
+  assert.match(ui.html("Actions"),/Use 1 video/);
+  changed = true;
+  await ui.click("refresh");
+  await ui.wait(()=>ui.html("Fields").includes("No drafts yet"));
+  assert.doesNotMatch(ui.html("Actions"),/Use 1 video|Clear selection/);
+  assert.equal(ui.count("calendar/apply"),0);
+});
+
+test("A late selection from a replaced picker cannot append an extra clip",async t=>{
+  const ui = await setup(t);
+  await ui.open("upload");
+  await ui.choose("pending");
+  const old = ui.picker();
+  await ui.choose([clip(2)]);
+  old.files = [clip(1)];
+  old.onchange();
+  assert.match(ui.content(),/Clip 2/);
+  assert.doesNotMatch(ui.content(),/Clip 1/);
+  assert.equal(ui.urls.size,1);
+});
+
+test("An editor change invalidates a cached upload grant before another overview resolves",async t=>{
+  const ui = await setup(t);
+  const { HQ, HQEdits:E } = ui.window;
+  HQ.getJSON = () => new Promise(()=>{});
+  HQ.me = {name:"Demo", role:"admin", scheduleOwn:true};
+  ui.document.dispatchEvent(new Event("hq:me"));
+  const granted = ui.desk.farm = {...ui.desk.farm, canScheduleOwn:true};
+  assert.equal(E.canOpenUpload(), true);
+  delete HQ.me.scheduleOwn;
+  ui.document.dispatchEvent(new Event("hq:me"));
+  assert.equal(E.canOpenUpload(), false);
+  assert.equal(granted.canScheduleOwn, true, "previous report is untouched");
+  E.openUpload("draft");
+  assert.ok(!ui.dialog());
+});
+
+test("Closing Drafts after a redraw focuses the replacement Drafts button, not New post or Ready",async t=>{
+  const ui = await setup(t);
+  const focused = [];
+  const launcher = shelf => ({
+    className:shelf ? "cu-shelf" : "pw-primary", dataset:{shelf,calupload:day},
+    hasAttribute:key=>key==="data-calupload", focus:()=>focused.push(shelf)
+  });
+  ui.document.activeElement = launcher("draft");
+  await ui.open("draft");
+  const body = {querySelectorAll:()=>[launcher(null),launcher("ready"),launcher("draft")]};
+  ui.document.getElementById = id=>id==="fmFarmBody" ? body : null;
+  await ui.click("close");
+  assert.deepEqual(focused,["draft"]);
 });

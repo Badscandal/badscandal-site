@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+**28 Dec 2026 · HQ interface in review.** Home, Accounts, Calendar, Phones and Ads share one navigation bar. Search can open New post, Drafts and Ready when permitted. Account shortcuts suggest a destination only when one eligible group matches. Home checks bookings and the groups that can actually use a Ready video before offering a reminder.
+
+Calendar keeps filters behind one control with removable active filters. Upload accepts multiple videos. Batch review surfaces problems first and preserves the booking order. A test batch of 30 videos produced 90 matching simulated posts across six days. Phone summaries distinguish a report from confirmation. Ads keeps totals visible and folds secondary detail. The change is confined to HQ presentation, tests and documentation. No scheduling service, phone contract or account setting changed. HQ asset stamp `b777bb369d39`.
+
 **28 Dec 2026 · Calendar upload and receipt fix.** The upload queue sends requests to the page’s own origin using the same Fetch mode as other HQ writes. This keeps the server’s origin check working under WebKit with the existing no-referrer policy. Redirects stay blocked. A refused upload shows an explicit warning. A schedule preview still requires confirmation.
 
 Week and Month count posts separately from tasks. Selecting a date brings its agenda into view. Closing a confirmed booking opens the first booked day with post filters cleared. A late overview cannot replace a newer read. When a receipt is missing, check the indicated date before retrying. Never infer a booking from the day count. No scheduling service, phone behavior or booked fields changed. HQ asset stamp `15cb738901a0`.

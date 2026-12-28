@@ -55,6 +55,7 @@
     (options.cls ? ' class="cu-' + options.cls + '"' : "") +
     (options.aria ? ' aria-label="' + esc(options.aria) + '"' : "") +
     (options.on != null ? ' aria-pressed="' + !!options.on + '"' : "") +
+    (options.controls ? ' aria-controls="' + esc(options.controls) + '" aria-expanded="' + !!options.expanded + '"' : "") +
     (options.disabled ? " disabled" : "") + ">" + esc(label) + "</button>";
   const line = (msg, tone = "") => msg ? '<p class="cu-note ' + tone + '">' + esc(msg) + '</p>' : "";
   const check = (key, label, checked) => '<label class="cu-check"><input type="checkbox" data-field="' +
@@ -133,6 +134,7 @@
       if (root.open) root.close();
       root.remove();
       if (back?.isConnected) back.focus({ preventScroll:true });
+      else if (back) host.restoreLauncher?.(back);
     }
     current = { root, destroy, here };
     // A selected file has a temporary URL. Only a verified ID is bookable.
@@ -166,7 +168,6 @@
       player.innerHTML = '<header><b>' + esc(r.title) + '</b>' + button("done","×",{aria:"Close preview"}) +
         '</header><video playsinline controls preload="metadata"></video><p hidden>Preview unavailable. Check your connection or try the original file.</p>';
       root.append(player);
-      player.querySelector("button").onclick = closePlayer;
       player.addEventListener("cancel", e => { e.preventDefault(); closePlayer(); });
       const video = player.querySelector("video");
       video.onerror = () => { if (player?.contains(video)) player.querySelector("p").hidden = false; };
@@ -194,9 +195,8 @@
     function shelfRow(it) {
       return { key: it.id, it, title:title(it) };
     }
-    function card(it, list) {
+    function card(it, batchSize) {
       const row = shelfRow(it), d = it.draft, key = row.key;
-      const siblings = it.planner?.batch && list.filter(a => a.planner?.batch === it.planner.batch);
       const issues = [it.shortStatus === "needed" && "Needs Short", it.shortStatus === "check" && "Check video",
         it.hers && "Permission", d.state === "error" && "Check caption"].filter(Boolean);
       return '<article class="cu-card' + (selection.has(key) ? " selected" : "") + '">' + thumbnail(row) +
@@ -205,7 +205,7 @@
         '<p class="cu-excerpt">' + esc(d.text || (d.state === "pending" ? "Codex is writing…" : d.reason || "Needs a caption")) + '</p>' +
         (issues.length ? '<div class="cu-flex">' + issues.map(x => badge(x,"warn")).join("") + '</div>' : "") +
         '<div class="cu-flex">' + button("open","Open",{key, aria:"Open " + row.title}) +
-        (siblings?.length > 1 ? button("batch","Open batch (" + siblings.length + ")",{key}) : "") + '</div></div>' +
+        (batchSize > 1 ? button("batch","Open batch (" + batchSize + ")",{key}) : "") + '</div></div>' +
         '<label class="cu-select"><input type="checkbox" data-select="' + esc(key) + '" aria-label="Select ' +
         esc(row.title) + '"' + (selection.has(key) ? " checked" : "") + '></label></article>';
     }
@@ -225,14 +225,21 @@
       if (!files.length && !list.length) {
         const heading = search ? "No matches" : tab === "ready" ? "Nothing in Ready yet" : "No drafts yet";
         return '<div class="cu-empty"><h3>' + heading + '</h3>' +
-          (!search ? line(tab === "draft" ? "Choose Upload as draft to come back to a video later." :
-            "Choose Keep in Ready on a finished video to find it here.") : "") + '</div>';
+          (search ? button("clear-search","Clear search",{cls:"link"}) :
+            line(tab === "draft" ? "Upload as draft to finish later." : "Open a draft, check its caption and choose Move to Ready.")) + '</div>';
       }
-      return files.map(interrupted).join("") + '<div class="cu-library">' + list.map(it => card(it, all)).join("") + '</div>';
+      // Searching narrows the cards, not the batch that Open batch restores.
+      const sizes = new Map();
+      for (const it of all) {
+        const batch = it.planner?.batch;
+        if (batch) sizes.set(batch,(sizes.get(batch) || 0) + 1);
+      }
+      return files.map(interrupted).join("") + '<div class="cu-library">' +
+        list.map(it => card(it,sizes.get(it.planner?.batch))).join("") + '</div>';
     }
     function shelf() {
       return '<div class="cu-search"><input type="search" data-field="search" aria-label="Search saved videos" ' +
-        'placeholder="Search titles, niches or captions" value="' + esc(search) + '">' +
+        'placeholder="Title, niche or caption" value="' + esc(search) + '">' +
         button("refresh","Refresh",{disabled:loading}) + '</div><div id="cuList">' + shelfList() + '</div>';
     }
     function setFrom(items, transfer) {
@@ -297,7 +304,7 @@
       const b = root.querySelector('.cu-thumb[data-key="' + r.key + '"]');
       if (b) b.outerHTML = thumbnail(r,rows.length === 1 && !inShelf() && view === "edit");
       const short = root.querySelector('[data-short-for="' + r.key + '"]');
-      if (short) short.innerHTML = shortControls(r);
+      if (short) short.innerHTML = shortControls(r,group());
     }
     function plannerFor(r, index, shelf) {
       const p = r.it?.planner || r.transfer?.planner;
@@ -406,7 +413,7 @@
       const immediate = rows.length === 1 && host.owner() && !issue;
       const priority = immediate && host.nowIssue?.(list.map(a => a.id));
       const action = !immediate ? "" : priority ? line(priority,"warn") :
-        line("Post now skips the schedule review. The first app starts about 2 minutes after the video and caption are ready" +
+        line("Post now skips the schedule review. The first app starts about 2 minutes after upload and captioning" +
           (list.length > 1 ? ", then the others follow 8 minutes apart." : "."));
       return '<div class="cu-routes">' + list.map(a => '<div><b>' +
         esc(platforms[["tiktok","instagram","youtube"].indexOf(a.platform)]) + '</b> @' + esc(a.handle) + '</div>').join("") + '</div>' +
@@ -420,47 +427,58 @@
       (active ? " selected" : "") + '>' + esc(label) + '</option>';
     function voiceControls() {
       const selected = rows.length === 1 ? rows[0].voice : config.voice;
-      return '<div class="cu-group"><h4>' + (rows.length > 1 ? "Batch caption voice" : "Caption voice") + '</h4><div class="cu-segment">' +
+      const label = rows.length > 1 ? "Batch caption voice" : "Caption voice";
+      return '<div class="cu-group"><h4 id="cuVoice">' + label + '</h4><div class="cu-segment" role="group" aria-labelledby="cuVoice">' +
         Object.keys(voices).map(v => button("voice",voices[v],{value:v,on:selected === v})).join("") + '</div>' +
-        line(selected === "first" ? "Codex writes as you, using what’s in the video." :
-          "Codex describes the moment, with relevant hashtags.") +
+        line(selected === "first" ? "Codex writes as you, with hashtags." :
+          "Codex describes the video and adds hashtags.") +
         (rows.some(r => r.it?.draft.voice !== r.voice && r.it?.draft.voice) ? line("Choose Rewrite to change existing captions.") : "") + '</div>';
     }
     function paceControls() {
       const mode = config.mode, custom = ![1,2,5].includes(config.pace);
-      return '<div class="cu-group"><label>How should they go out?<select data-field="mode">' +
+      return '<div class="cu-group"><label>Batch timing<select data-field="mode">' +
         option("pace","Videos per day",mode === "pace") + option("next","Next available openings",mode === "next") +
         option("range","Spread across dates",mode === "range") + '</select></label>' +
         (mode === "pace" ? '<div class="cu-segment">' + [1,2,5].map(n => button("pace",n,{value:n,on:n === config.pace,
           aria:n + (n === 1 ? " video" : " videos") + " per day"})).join("") + button("pace","Custom",{value:"custom",on:custom}) +
           '</div>' + (custom ? '<label>Videos per day<input data-field="pace" type="number" inputmode="numeric" min="1" step="1" value="' +
           esc(config.pace || "") + '"></label>' : "") +
-          line("For this batch only. A video counts once across all apps.") :
-          line(mode === "range" ? "Distribute the batch evenly from start to end." : "Use the earliest available times, with no daily limit.")) +
-        (mode !== "next" ? check("spread","Space them out within each day",config.spread) : "") + '</div>';
+          line("Each video counts once across all apps.") :
+          line(mode === "range" ? "Spread evenly between the two dates." : "Use the earliest openings, with no daily limit.")) +
+        (mode !== "next" ? check("spread","Space videos out each day",config.spread) : "") + '</div>';
     }
     function dateField(name,label,value,min = host.today()) {
       return '<label>' + label + '<input type="date" data-field="' + name + '" min="' + esc(min) + '" value="' + esc(value) + '"></label>';
     }
-    function settings() {
-      const choices = pairs(), x = choices.find(a => a.key === config.group), issue = groupIssue(host,x,config.ig);
+    function settings(choices, x) {
+      const issue = groupIssue(host,x,config.ig);
       const multi = bulk(), locked = rows.some(r => r.transfer && !r.it);
       return '<aside class="cu-settings"><div class="cu-group"><label>Account group<select data-field="group"' + off(locked) + '>' +
-        option("",loading ? "Loading accounts…" : "Choose a niche",!x) + choices.map(a =>
+        option("",loading ? "Loading accounts…" : "Choose an account group",!x) + choices.map(a =>
           option(a.key, a.label + " · @" + a.tt.handle + (a.issue ? " · " + a.issue : ""), a.key === config.group)).join("") +
         '</select></label>' + (choices.length || loading ? "" : line("No matching groups. Check Accounts, then refresh.","warn")) +
-        route(x,issue) + '</div>' + voiceControls() +
+        route(x,issue) + '</div>' + voiceControls() + (multi ? paceControls() : "") +
         '<div class="cu-group"><div class="cu-dates">' + dateField("day",multi ? "Start" : "Start date",config.day) +
         (multi ? dateField("end",config.mode === "range" ? "End" : "End (optional)",config.end,config.day) : "") + '</div>' +
-        (!issue ? '<div id="cuNext" class="cu-opening">' + availability() + '</div>' : "") + '</div>' +
-        (multi ? paceControls() : "") + '</aside>';
+        (!issue ? '<div id="cuNext" class="cu-opening" role="status">' + availability() + '</div>' : "") + '</div></aside>';
     }
-    function pinControls(r) {
+    function pinControls(r, expanded = false) {
       const pin = r.pinDay || r.pinTime || r.showPin;
-      return '<div class="cu-pin">' + (!pin ? button("pin","Set date or time",{key:r.key,cls:"link"}) :
-        '<div class="cu-dates">' + dateField("pinDay","Date",r.pinDay,config.day) +
+      return '<div class="cu-pin">' + (!pin && !expanded ? button("pin","Set date or time",{key:r.key,cls:"link"}) :
+        '<div class="cu-dates">' + dateField("pinDay",expanded ? "Date (optional)" : "Date",r.pinDay,config.day) +
         '<label>TikTok time<input type="time" data-field="pinTime" max="23:40" value="' + esc(r.pinTime) + '"></label></div>' +
-        button("auto","Use automatic timing",{key:r.key,cls:"link"})) + '</div>';
+        (pin ? button("auto","Use automatic timing",{key:r.key,cls:"link"}) : "")) + '</div>';
+    }
+    // Keep batch defaults in one place. A row always names its overrides, even
+    // when the controls for ordering, voice and exact timing are folded away.
+    function overrides(r, i) {
+      const key = r.key;
+      return '<div class="cu-overrides" id="cuOptions-' + key + '"' + (r.options ? "" : " hidden") + '>' +
+        '<div class="cu-flex"><label>Caption voice<select data-field="voice" aria-label="Caption voice for ' +
+        esc(r.title) + '">' + Object.keys(voices).map(v => option(v,voices[v],v === r.voice)).join("") +
+        '</select></label>' + button("up","↑",{key,aria:"Move " + r.title + " up",disabled:i === 0}) +
+        button("down","↓",{key,aria:"Move " + r.title + " down",disabled:i === rows.length - 1}) + '</div>' +
+        (!r.gone && !r.error ? pinControls(r,true) : "") + '</div>';
     }
     function caption(r) {
       const d = r.it.draft, key = r.key;
@@ -480,15 +498,16 @@
         (d.studioCheck ? line("Check special characters before posting.","warn") : "") +
         (r.repeat ? line("Similar caption in this batch. Check it or choose Rewrite.","warn") : "") + '</div>';
     }
-    function shortControls(r) {
+    function shortControls(r, destination) {
       const it = r.it, f = it?.frame || r.frame;
       if (it?.shortStatus === "attached") return line("YouTube Short attached.","ok");
-      if (it?.shortStatus === "check") return line("Video verification incomplete. Refresh before scheduling.","warn");
+      const skip = destination && !destination.yt && !destination.held;
+      if (it?.shortStatus === "check") return skip ? "" : line("Video verification incomplete. Refresh before scheduling.","warn");
       const must = it ? it.shortStatus === "needed" :
         f && (Math.abs(f.width * 16 / (9 * f.height) - 1) > 0.005 || f.seconds > 180);
       if (!must && !r.shortFile) return "";
       return '<div class="cu-short">' + line(r.shortFile ? r.shortFile.name :
-        "YouTube needs a 9:16 Short with audio, up to 3 minutes.", "warn") +
+        skip ? "Optional · Add a Short for later." : "YouTube needs a 9:16 Short with audio, up to 3 minutes.", skip ? "" : "warn") +
         (it && !it.canAddShort ? "" : button("short",r.shortFile ? "Change Short" : "Add Short",{key:r.key})) + '</div>';
     }
     function duplicateShort(r) {
@@ -517,25 +536,23 @@
     }
     const needsFile = job => !job.short && !job.id && ["mismatch","file"].includes(job.code);
 
-    function videoRow(r, i) {
+    function videoRow(r, i, destination) {
       const key = r.key, multi = rows.length > 1, locked = busy || working() || intent;
       const size = r.file?.size;
       const meta = [r.it ? tabs[shelfOf(r.it)] : size && (size < 1048576 ? Math.ceil(size / 1024) + " KB" : (size / 1048576).toFixed(1) + " MB"),
-        r.it?.groupLabel, r.gone && "Check Calendar"].filter(Boolean).join(" · ");
-      return '<article class="cu-row" data-row="' + key + '"><div class="cu-row-head">' + thumbnail(r,!multi) +
+        r.it?.groupLabel, multi && r.voice !== config.voice && voices[r.voice],
+        multi && r.pinDay && host.format(r.pinDay), multi && r.pinTime, r.gone && "Check Calendar"].filter(Boolean).join(" · ");
+      return '<article class="cu-row" data-row="' + key + '" tabindex="-1"><div class="cu-row-head">' + thumbnail(r,!multi) +
         '<div class="cu-details">' + (multi ? '<small>Video ' + (i + 1) + '</small>' : "") +
         (r.file && !r.job && !r.transfer && !r.error ?
           '<input class="cu-name" data-field="title" aria-label="Video title" maxlength="80" value="' + esc(r.title) + '">' :
           '<h4>' + esc(r.title) + '</h4>') +
         '<small>' + esc(meta) + '</small>' +
-        (multi ? '<select data-field="voice" aria-label="Caption voice for ' + esc(r.title) + '"' + off(locked) + '>' +
-          Object.keys(voices).map(v => option(v,voices[v],v === r.voice)).join("") + '</select>' : "") +
         (!locked ? '<div class="cu-flex">' + (multi ?
-          button("up","↑",{key,aria:"Move " + r.title + " up",disabled:i === 0}) +
-          button("down","↓",{key,aria:"Move " + r.title + " down",disabled:i === rows.length - 1}) : "") +
-          button("remove",r.it ? "Set aside" : "Remove",{key,cls:"link"}) + '</div>' : "") +
-        '</div></div>' + transferState(r) + line(r.error || r.saveError,"warn") +
-        (!locked && !r.gone && !r.error ? '<div data-short-for="' + key + '">' + shortControls(r) + '</div>' + pinControls(r) : "") +
+          button("options","Options",{key,controls:"cuOptions-" + key,expanded:r.options,aria:"Options for " + r.title}) : "") +
+          button("remove",r.it ? "Set aside" : "Remove",{key,cls:"link",aria:(r.it ? "Set aside " : "Remove ") + r.title}) + '</div>' : "") +
+        '</div></div>' + (multi && !locked ? overrides(r,i) : "") + transferState(r) + line(r.error || r.saveError,"warn") +
+        (!locked && !r.gone && !r.error ? '<div data-short-for="' + key + '">' + shortControls(r,destination) + '</div>' + (multi ? "" : pinControls(r)) : "") +
         (r.it && !r.gone ? caption(r) : "") + '</article>';
     }
     // Surface repeated wording even when the hashtags or punctuation differ.
@@ -555,6 +572,7 @@
     }
     const similar = () => rows.filter(r => r.repeat && !r.issue && complete(r) && r.it.draft.source === "codex");
     function editor() {
+      const choices = pairs(), destination = choices.find(a => a.key === config.group);
       const multi = tab === "bulk";
       const all = rows.length, done = rows.filter(r => r.it || r.job?.id).length;
       const locked = working() || !!intent;
@@ -563,16 +581,15 @@
       const drop = '<button type="button" class="cu-drop" data-do="choose">' +
         '<svg width="37" height="37" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
         '<path d="M18 23V5M11 12l7-7 7 7M5 22v6a3 3 0 003 3h20a3 3 0 003-3v-6"/></svg>' +
-        '<b>' + (multi ? "Choose videos" : "Choose a video") + '</b><span>or drop ' + (multi ? "files" : "a file") +
-        ' here</span><small>MP4 or MOV · 200 MB each</small></button>';
+        '<b>' + (multi ? "Choose videos" : "Choose one or more videos") + '</b><span>or drop videos here</span>' +
+        '<small>MP4 or MOV · 200 MB each</small></button>';
       return '<div class="cu-layout"><div class="cu-media">' +
-        (!all ? drop + line(multi ? "Choose a whole batch. Set the group, voice and pace once, then fine-tune individual videos." :
-          "Already uploaded? Find it in Drafts or Ready.") :
+        (!all ? drop :
           '<div class="cu-split"><b>' + plural(all,"video") + '</b>' + (locked ? '<small>' + done + ' of ' + all + ' saved</small>' :
             button("choose","+ Add more",{cls:"link"})) + '</div>' +
-          (writingCount ? line("Codex is writing " + plural(writingCount,"caption") + ". You can return to Drafts at any time.") : "") +
-          '<div id="cuRows">' + rows.map(videoRow).join("") + '</div>') +
-        '</div>' + settings() + '</div>';
+          (writingCount ? line("Codex is writing " + plural(writingCount,"caption") + "…") : "") +
+          '<div id="cuRows">' + rows.map((r,i) => videoRow(r,i,destination)).join("") + '</div>') +
+        '</div>' + settings(choices,destination) + '</div>';
     }
     const forId = id => rows.find(r => r.it?.id === id);
     function reviewRow(plan) {
@@ -589,7 +606,7 @@
         (issue ? line(issue,"warn") : line(plan.advice) + (plan.warnings || []).map(x => line(x,"warn")).join("")) +
         '<p class="cu-copy">' + esc(r.it.draft.text) + '</p>' + (r.repeat ? line("Similar caption in this batch.","warn") : "") +
         (r.it.draft.studioCheck ? line("Check special characters before posting.","warn") : "") +
-        (!result && !busy ? button("adjust","Edit video",{key:r.key,cls:"link"}) : "") + '</div></article>';
+        (!result && !busy ? button("adjust","Edit video",{key:r.key,cls:"link",aria:"Edit video " + r.title}) : "") + '</div></article>';
     }
     function scheduleDates(report) {
       const days = report.rows.filter(r => report === result ? r.status === "booked" : r.ok).map(r => r.day).sort();
@@ -600,26 +617,31 @@
       const report = result || preview;
       const n = result ? report.booked : report.placed;
       const total = rows.length, rest = total - n;
-      const verb = result ? (result.uncertain ? "confirmed" : "scheduled") : (total === 1 ? "fits" : "fit");
+      const verb = result ? (result.uncertain ? " confirmed" : " scheduled") : "";
       const {range} = scheduleDates(report);
       const other = rows.filter(r => !report.rows.some(p => p.id === r.it?.id));
+      // Surface a missing receipt or failed upload before a long list of
+      // successes. Preserve the plan's actual order for the Schedule action.
+      const ready = p => result ? p.status === "booked" : p.ok;
+      const attention = report.rows.filter(p => !ready(p)).map(reviewRow).join("") +
+        other.map(r => '<article class="cu-review-row">' + (r.url || r.it ? thumbnail(r) : "") +
+          '<div class="cu-details"><h4>' + esc(r.title) + '</h4>' +
+          line(duplicateShort(r) ? uploadIssue(r) : r.issue || uploadIssue(r),"warn") +
+          (!result && !busy ? button("adjust","Edit video",{key:r.key,cls:"link",aria:"Edit video " + r.title}) : "") + '</div></article>').join("");
       const first = report.rows.find(p => p.ok);
       const flagged = result || busy ? 0 : similar().length;
       const route = first?.accounts.map((id,i) => platforms[["tiktok","instagram","youtube"].indexOf(id.split(":")[0])] + " @" + first.handles[i]).join(" · ");
-      return '<section class="cu-summary"><h3>' + n + " of " + plural(total,"video") + " " + verb +
+      return '<section class="cu-summary"><h3>' + (rest ? n + " of " : "") + plural(total,"video") + verb +
         ' · ' + plural(report.posts,"post") + '</h3>' + (range ? line(range + " · Irish time") : "") +
         (route ? line(route) : "") +
-        (flagged ? line("Some captions use the same wording. Rewrite only the flagged Codex lines and review again.","warn") +
+        (flagged ? line("Similar captions found. Rewriting keeps your manual edits.","warn") +
           button("vary","Rewrite " + plural(flagged,"similar caption")) : "") +
         (report.uncertain ? line("A receipt is missing. Check Calendar before retrying. No further requests were sent.","warn") : "") +
-        (rest && !report.uncertain ? line(plural(rest,"video") + (rest === 1 ? " stays" : " stay") + " unscheduled. Review the details below.","warn") : "") +
+        (rest && !report.uncertain ? line(plural(rest,"video") + " unscheduled. Check below.","warn") : "") +
         (!result && report.finishBy ? line("Estimated finish · " + host.format(report.finishBy)) +
           button("extend","Extend to " + host.format(report.finishBy) + " and review",{value:report.finishBy}) : "") +
-        (!result ? line("These times are provisional. Choose Schedule to confirm them. Existing bookings stay in place.") : "") + '</section>' +
-        '<div class="cu-review">' + report.rows.map(reviewRow).join("") +
-        other.map(r => '<article class="cu-row"><h4>' + esc(r.title) + '</h4>' +
-          line(duplicateShort(r) ? uploadIssue(r) : r.issue || uploadIssue(r),"warn") +
-          (!result && !busy ? button("adjust","Edit video",{key:r.key,cls:"link"}) : "") + '</article>').join("") + '</div>';
+        (!result && n ? line("Choose Schedule to confirm these times. Existing bookings stay in place.") : "") + '</section>' +
+        '<div class="cu-review">' + attention + report.rows.filter(ready).map(reviewRow).join("") + '</div>';
     }
     function actions() {
       if (busy) return '<div class="cu-progress" role="status"><b id="cuProgress">' + esc(busy) + '</b></div>' +
@@ -629,8 +651,9 @@
       if (view === "review") return button("back","Back to edit") +
         button("book","Schedule " + plural(preview.placed,"video") + " · " + plural(preview.posts,"post"),
           {cls:"solid",disabled:!preview.placed});
-      if (inShelf()) return (rows.length ? button("return","Back to current videos",{disabled:loading}) : button("close","Close")) +
-        button("use",selection.size ? "Use " + plural(selection.size,"video") : "Use selected",{cls:"solid",disabled:loading || !selection.size});
+      if (inShelf()) return (rows.length ? button("return","Back to current videos",{disabled:loading}) : "") +
+        (selection.size ? button("clear-selection","Clear selection",{cls:"link",disabled:loading}) +
+          button("use","Use " + plural(selection.size,"video"),{cls:"solid",disabled:loading}) : "");
       if (intent || working()) return (intent ? button("stop",intent === "now" ? "Stop Post now" : "Stop planning") : "") +
         '<small>' + (working() ? "Keep this tab open during upload." : "Waiting for captions…") + '</small>';
       const hasNew = !rows.length || rows.some(r => !r.it), x = group(), n = rows.length;
@@ -642,7 +665,7 @@
       return (hasNew ? button("draft","Upload as draft",{disabled:blocked}) :
         rows.some(r => shelfOf(r.it) === "ready") ? button("draft","Move to Drafts",{disabled:blocked}) : "") +
         (!hasNew && rows.some(r => shelfOf(r.it) === "draft") ?
-          button("ready","Keep in Ready",{disabled:blocked || !rows.every(complete)}) : "") +
+          button("ready","Move to Ready",{disabled:blocked || !rows.every(complete)}) : "") +
         (host.owner() && n === 1 ? button("now","Post now",{disabled:cannotPlan ||
           !!host.nowIssue?.(groupRows(x,config.ig).map(a => a.id))}) : "") +
         button("plan",hasNew ? "Upload & plan" : "Review schedule",{cls:"solid",disabled:cannotPlan});
@@ -652,7 +675,7 @@
       if (!el) return;
       const duplicate = view === "edit" && !inShelf() && rows.find(replaceable);
       el.innerHTML = line(problem || notice, problem ? "warn" : "ok") +
-        (problem && !busy && !working() ? (duplicate ? button("inspect","Check duplicate",{key:duplicate.key,cls:"link"}) :
+        (problem && !inShelf() && !busy && !working() ? (duplicate ? button("inspect","Check duplicate",{key:duplicate.key,cls:"link"}) :
           !intent ? button("refresh","Refresh",{cls:"link"}) : "") : "");
       el.hidden = !problem && !notice;
     }
@@ -669,6 +692,8 @@
       const selection = active && typeof el.selectionStart === "number" && [el.selectionStart,el.selectionEnd];
       const scroll = byId("cuBody").scrollTop;
       byId("cuTitle").textContent = view === "review" ? "Review schedule" : view === "result" ? "Booking summary" : "New post";
+      byId("cuWhen").textContent = view === "edit" && !inShelf() && host.valid(config.day) ?
+        "From " + host.format(config.day) : "";
       byId("cuTabs").hidden = view !== "edit";
       byId("cuTabs").innerHTML = Object.entries(tabs).map(([v,label]) =>
         button("tab",label + (v === "draft" || v === "ready" ? " " + count(posts,v) : ""),
@@ -689,13 +714,18 @@
       }
       byId("cuActions").innerHTML = actions();
       announce();
-      if (active && !top) {
+      if (top && root.open && !busy) {
+        const target = view === "edit" ? root.querySelector('#cuTabs [aria-pressed="true"]') : byId("cuTitle");
+        target?.focus({preventScroll:true});
+      } else if (active && !top) {
         const parent = row ? form.querySelector('[data-row="' + row + '"]') : root;
         const match = parent && Array.from(parent.querySelectorAll("button,input,select,textarea")).find(e =>
           ["do","field","value","key","select"].every(k => active[k] === e.dataset[k]) && e.tagName === el.tagName);
         if (match && !match.disabled) {
           match.focus({preventScroll:true});
           if (selection) match.setSelectionRange(...selection);
+        } else if (parent && ["up","down"].includes(active.do)) {
+          parent.querySelector('[data-do="options"]')?.focus({preventScroll:true});
         }
       }
       byId("cuBody").scrollTop = top ? 0 : scroll;
@@ -719,6 +749,12 @@
         return false;
       }
       posts = data;
+      // Preserve choices hidden by a search, but not videos moved or booked
+      // elsewhere while this shelf was open.
+      if (inShelf() && selection.size) {
+        const available = new Set(library(posts).filter(it => shelfOf(it) === tab).map(it => it.id));
+        for (const id of selection) if (!available.has(id)) selection.delete(id);
+      }
       for (const r of rows) {
         const id = r.it?.id || r.job?.id;
         if (!id) continue;
@@ -1062,13 +1098,31 @@
       else scheduleSave();
       draw();
     }
+    let filePicker;
     function chooseFile(action,key) {
-      const input = document.createElement("input");
+      // Keep the native picker attached to the dialog until selection ends,
+      // outside the form that gets redrawn during a background refresh.
+      filePicker?.remove();
+      const source = tab, input = filePicker = document.createElement("input");
+      input.hidden = true;
       input.type = "file";
       input.accept = "video/mp4,video/quicktime,.mp4,.mov,.m4v";
-      input.multiple = action === "choose" && (tab === "bulk" || rows.length > 0);
+      // Selecting several files from Upload enters the same bulk editor.
+      // Replacements, resumed uploads and companion Shorts stay single-file.
+      input.multiple = action === "choose";
+      function release() {
+        input.remove();
+        if (input === filePicker) filePicker = null;
+      }
+      input.oncancel = event => {
+        event.stopPropagation(); // Cancel the picker without dismissing New post.
+        release();
+      };
       input.onchange = () => {
-        if (!here() || !input.files?.length || busy || working()) return;
+        if (input !== filePicker) return;
+        release();
+        if (!here() || view !== "edit" || source !== tab || !input.files?.length ||
+            busy || working() || (intent && action !== "retry")) return;
         const files = Array.from(input.files);
         if (action === "choose") return addFiles(files);
         if (action === "resume-file") {
@@ -1102,6 +1156,7 @@
           drain();
         } else draw();
       };
+      root.append(input);
       input.click();
     }
     function closeSummary(viewCalendar) {
@@ -1127,7 +1182,7 @@
       if (refreshNeeded) host.refresh(false).catch(() => null);
     }
     async function useSaved(items) {
-      if (!items.length || items.some(it => !it)) return fail("Refresh to check these videos.");
+      if (!items.length || items.some(it => !it || shelfOf(it) !== tab)) return fail("Refresh to check these videos.");
       if (!items.every(it => it.family === items[0].family && !!it.hers === !!items[0].hers))
         return fail("Select videos for the same niche and footage permissions.");
       if (!await canReplace()) return;
@@ -1143,6 +1198,7 @@
 
     async function handle(action,key,value) {
       if (!here()) return destroy();
+      if (action === "done") return closePlayer();
       if (action === "stop-review" && reviewing) {
         reviewing = null; busy = "";
         notice = "Review stopped. No bookings were made.";
@@ -1169,6 +1225,13 @@
         return;
       }
       if (working() || intent) return;
+      if (action === "clear-search" || action === "clear-selection") {
+        if (action === "clear-search") search = "";
+        else selection.clear();
+        draw();
+        root.querySelector('[data-field="search"]')?.focus();
+        return;
+      }
       problem = ""; notice = "";
       if (action === "tab" || action === "return") {
         if (rows.some(r => r.edit)) return fail("Save or cancel your caption edit first.");
@@ -1182,8 +1245,10 @@
           await flush();
           loading = true; draw(true);
           await refresh();
-        }
-        draw(true); pollLater(); return;
+          // A slow read can finish after the editor starts typing in Search.
+          draw();
+        } else draw(true);
+        pollLater(); return;
       }
       if (action === "choose" || action === "short" || action === "replace") return chooseFile(action,key);
       if (action === "resume-file") { if (await canReplace()) chooseFile(action,key); return; }
@@ -1195,10 +1260,15 @@
         if (res?.s !== 200) problem = errorMsg(res,help);
         await refresh(); busy = "";
       }
-      if (action === "return" || action === "back" || action === "adjust") {
+      if (action === "back" || action === "adjust") {
         view = "edit"; preview = null; slotKey = "";
+        if (r && rows.length > 1) r.options = true;
         draw(true);
-        if (r) root.querySelector('[data-row="' + key + '"]')?.scrollIntoView({block:"start"});
+        if (r) {
+          const item = root.querySelector('[data-row="' + key + '"]');
+          item?.focus({preventScroll:true});
+          item?.scrollIntoView({block:"start"});
+        }
         return;
       }
       if (action === "refresh") {
@@ -1209,7 +1279,11 @@
       if (action === "open") return useSaved([lookup(key)]);
       if (action === "batch") {
         const batchKey = lookup(key)?.planner?.batch;
-        if (batchKey) return useSaved(library(posts).filter(it => it.planner?.batch === batchKey && shelfOf(it) === tab));
+        // Open batch follows the saved order even if some siblings moved
+        // to the other shelf. Only a complete batch can retain its original ID.
+        if (batchKey) return useSaved(library(posts)
+          .filter(it => it.planner?.batch === batchKey && shelfOf(it) === tab)
+          .sort((a,b) => a.planner.order - b.planner.order));
       }
       if (action === "use") return useSaved([...selection].map(lookup));
       if (action === "locate" && r) {
@@ -1251,6 +1325,7 @@
         if (rows[j]) [rows[i], rows[j]] = [rows[j], rows[i]];
       }
       if (action === "start") config.day = value;
+      if (action === "options") r.options = !r.options;
       if (action === "slots") slotKey = "";
       if (action === "auto") { r.pinDay = r.pinTime = ""; r.showPin = false; }
       if (action === "pin") { r.showPin = true; }
@@ -1264,6 +1339,7 @@
       }
       if (["up","down","start","auto","slot","pace","voice"].includes(action)) scheduleSave();
       draw();
+      if (action === "up" || action === "down") document.activeElement?.scrollIntoView?.({block:"nearest"});
       if (action === "pace" && value === "custom") {
         const field = root.querySelector('[data-field="pace"]');
         field?.focus(); field?.select();
@@ -1303,7 +1379,7 @@
       }
       fail("Couldn’t complete that action. Check saved videos and Calendar before retrying.");
     }
-    root.innerHTML = '<header class="cu-head"><h2 id="cuTitle">New post</h2>' +
+    root.innerHTML = '<header class="cu-head"><h2 id="cuTitle" tabindex="-1">New post</h2><small id="cuWhen"></small>' +
       '<button type="button" id="cuClose" data-do="close" aria-label="Close New post">×</button></header>' +
       '<nav id="cuTabs" aria-label="Video source"></nav><div id="cuBody"><fieldset id="cuFields"></fieldset></div>' +
       '<div id="cuNotice" role="status" hidden></div><footer id="cuActions"></footer>';
@@ -1355,6 +1431,16 @@
     draw(); root.showModal();
     refresh(true).then(ok => {
       if (!here()) return;
+      // From Accounts, suggest a group only if exactly one current, eligible
+      // option includes that account. The user still reviews every destination.
+      if (ok && options.account && !config.group && !rows.length && tab === "upload") {
+        const matches = pairs().filter(x => [x.tt,x.ig,x.yt].some(a => a?.id === options.account));
+        const match = matches[0], includeIg = match?.ig?.id === options.account;
+        if (matches.length === 1 && !groupIssue(host, match, includeIg)) {
+          config.group = match.key;
+          config.ig = includeIg;
+        }
+      }
       if (ok && !posts.libraryCaptions) problem = "Codex captions aren’t available here. You can still browse saved videos.";
       draw(); pollLater();
     }).catch(handleError);

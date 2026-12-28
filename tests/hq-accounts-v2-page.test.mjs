@@ -20,11 +20,11 @@ import vm from "node:vm";
 import * as F from "../netlify/lib/farm.mjs";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-function edits(mode = "accounts", desk = null) {
+function edits(mode = "accounts", desk = null, editor = null) {
   const m = {};
   const ls = { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } };
   const doc = { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], hidden: false };
-  const win = { HQ: null, localStorage: ls, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), scrollTo() {},
+  const win = { HQ: editor ? {me:editor} : null, HQCalendar: editor ? {} : null, localStorage: ls, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), scrollTo() {},
     HQWorkspace: { current: () => "farm", mode: () => mode, select() {}, data: () => (desk ? { workspace: "farm", accounts: desk } : null), botCount: () => 0 } };
   const ctx = { window: win, document: doc, localStorage: ls, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, console, navigator: {}, location: { search: "" },
     IntersectionObserver: undefined, fetch: () => new Promise(() => {}), Intl, Date };
@@ -203,7 +203,8 @@ test("Add an account: app, handle, same videos as, what it posts; the note fits 
 });
 
 test("Home: what needs you goes where it is fixed; coming up; the accounts; nothing to do is said plainly", () => {
-  const H = edits(), st = H.state();
+  const editor = {name:"Test editor"};
+  const H = edits("accounts",null,editor), st = H.state();
   st.setup = { pages: PAGES(), families: [], uploads: null };
   st.farm = FARM({ needs: [], accounts: [acc("tiktok:made_up_edits", { status: "signed_out", autoPaused: true, needs: "Signed out on the phone: sign it in again. Posting is paused until then." }), acc("instagram:made_up_fans", { scheduled: 1 })],
     schedule: FARM().schedule.concat([{ id: "s2", account: "instagram:made_up_fans", platform: "instagram", kind: "post", status: "failed", at: NOW - H1, day: F.dayOf(NOW - H1, "Europe/Dublin"), hq: true },
@@ -231,10 +232,47 @@ test("Home: what needs you goes where it is fixed; coming up; the accounts; noth
   assert.doesNotMatch(html, /class="hmacc"/, "23 Dec 2026: the accounts are listed once, in Accounts");
   assert.match(html, /This week[\s\S]+Views gained<strong>/);
   assert.doesNotMatch(html, /account group|An old group name/);
-  /* an account that can post with nothing scheduled, and a video ready: said, and it opens the Library for it */
-  st.farm.schedule = []; st.farm.accounts[1].scheduled = 0;
+  // A stale summary alone must not trigger a reminder for a booked account.
+  const available = st.posts.items[0];
+  Object.assign(available, { own:true, canResumeBooking:true, draft:{state:"ready"}, planner:{shelf:"ready"} });
+  st.farm.canScheduleOwn = true;
+  st.posts.me = editor.name;
+  st.posts.pages = st.setup.pages;
+  st.farm.accounts[0] = acc("tiktok:made_up_edits",{scheduled:1});
+  st.farm.accounts[1].scheduled = 0;
+  const reminders = () => H.homeNeeds().filter(n => n.text.includes("has nothing scheduled"));
+  assert.equal(reminders().length,0);
+  st.farm.schedule = [];
+  available.planner.shelf = "draft";
+  assert.equal(reminders().length,0);
+  available.planner.shelf = "ready";
+  available.family = "anime";
+  assert.equal(reminders().length,0);
+  available.family = "movie";
+  st.farm.accounts[1].posting = {on:false};
+  assert.equal(reminders().length,0);
+  st.farm.accounts[1].posting.on = true;
+  st.farm.schedule = [{kind:"post",account:st.farm.accounts[1].id,status:"cancelled",at:NOW + H1}];
   const idle = H.homeNeeds().find((n) => /has nothing scheduled/.test(n.text));
   assert.deepEqual([idle.text, idle.go], ["Farm 1 · Instagram (@made_up_fans) has nothing scheduled.", 'data-acpost="instagram:made_up_fans"']);
+  st.farm.accounts[0].posting = {on:false};
+  assert.equal(reminders().length,0,"the required TikTok is off");
+  st.farm.accounts[0].posting.on = true;
+  const tt = st.farm.accounts.shift();
+  assert.equal(reminders().length,0,"the required TikTok is missing");
+  st.farm.accounts.unshift(tt);
+  st.posts.me = "Different editor";
+  assert.equal(reminders().length,0);
+  st.posts.me = editor.name;
+  editor.name = "";
+  assert.equal(reminders().length,0);
+  editor.name = st.posts.me;
+  const page = st.posts.pages[0];
+  Object.assign(page,{notSet:true, name:"Dance", styles:[], family:""});
+  available.family = "niche:" + page.id;
+  assert.equal(reminders().length,1,"a named niche can use its own Ready clip");
+  page.name = "";
+  assert.equal(reminders().length,0,"an unconfigured niche has no action");
   /* nothing at all */
   st.farm = FARM({ accounts: [], schedule: [] }); st.setup = { pages: [], families: [], uploads: null }; st.review = []; st.posts = { items: [], banks: [], pages: [], taken: [] };
   assert.equal(H.homeNeeds().length, 0);

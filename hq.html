@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#060708" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#F1EFEA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111517" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F7F9FA" media="(prefers-color-scheme: light)">
 <title>BADSCANDAL HQ</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="manifest" href="/hq.webmanifest">
@@ -22,21 +22,21 @@
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-motion.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-operators.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-shell.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-report.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-chart.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-traffic.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-calendar-queue.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-calendar-plan.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-calendar.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-edits.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-app.js?v=15cb738901a0">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=15cb738901a0">
+<link rel="preload" as="script" href="js/hq-lib.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-motion.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-operators.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-shell.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-report.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-chart.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-traffic.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-calendar-queue.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-calendar-plan.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-calendar.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-edits.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-app.js?v=b777bb369d39">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=b777bb369d39">
 <!-- Ads, Content and Farm share one login. Sample reports are illustrative only. -->
 <style>
 :root{--ink:#050505;--ink-2:#0C0C0C;--ink-3:#1F1F1F;--ink-4:#2A2A2A;--paper:#F2F2F2;--muted:#8A8A8A;--silver:#6E6E6E;--uv:#B4B4B4;--spot:#1ED760;--grey-mark:#5A5A5A;
@@ -471,7 +471,7 @@ a.t-card:hover{border-color:var(--ink-4)}
 .hp-refresh{width:100%;min-height:48px;margin-top:12px;border-radius:14px;border:1px solid var(--ink-4);background:var(--ink);color:var(--paper);font:600 16px var(--sans);cursor:pointer}
 #healthSheet .hp-out{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:6px;font:500 15px var(--sans);color:var(--muted);cursor:pointer}
 #healthSheet .hp-out:focus-visible{outline:2px solid var(--paper);outline-offset:-2px;border-radius:14px}
-@media(min-width:1180px){#healthSheet .hp-out{display:none}}
+
 @media(min-width:900px){.hpanel{left:auto;right:24px;bottom:auto;top:calc(var(--hdr) + 8px);width:400px;border:1px solid var(--ink-3);border-radius:20px}.hpanel .grab{display:none}}
 .netbar{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:10px 0 0;padding:12px 14px;border:1px solid var(--red);border-radius:14px;font-size:14px;color:var(--paper)}
 .netbar button{flex:none;min-height:44px;padding:0 16px;border-radius:999px;border:0;background:var(--paper);color:var(--ink);font:700 15px var(--sans);cursor:pointer}
@@ -2088,13 +2088,7 @@ body.ws-farm .rangebox,body.ws-farm #healthBtn,body.ws-farm #rangeCustom,body.ws
    a title per area, Post's three parts, Today's tiles, Make with its jobs beside it on a wide screen */
 #farmNav{display:none}
 body.ws-farm #farmNav{display:flex}
-/* 8 Dec 2026 (Content · Accounts): the one bar shows each half's own areas. Content: Review, Library, Make. Accounts (v2): Home, Accounts, Schedule, Phones. Was: the
-   account groups (key "pages") and Phones (the iPhone farm and the Mac mini) */
-body.ws-farm:not(.ws-accounts) #farmNav [data-farea="home"],body.ws-farm:not(.ws-accounts) #farmNav [data-farea="phones"],
-body.ws-farm:not(.ws-accounts) #farmNav [data-farea="farm"],body.ws-farm:not(.ws-accounts) #farmNav [data-farea="sched"],
-body.ws-accounts #farmNav [data-farea="review"],body.ws-accounts #farmNav [data-farea="post"],body.ws-accounts #farmNav [data-farea="make"]{display:none}
-/* 26 Dec 2026: HQ is Farm only; Content (Review, Library, Make) is off the bar everywhere */
-#farmNav [data-farea="review"],#farmNav [data-farea="post"],#farmNav [data-farea="make"]{display:none}
+/* All active sections share one bar. The workspace only changes the report. */
 /* 8 Dec 2026 (Accounts v2; Luke: "get rid of the groups thing ... literally make it like Pamba"): Home, the account
    list (one row per social account; cards on a phone), an account's tabs, Add an account, the Library's Schedule */
 .achead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:4px 0 10px}
@@ -3785,9 +3779,9 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
 }
 @media (max-width:899px){input,select,textarea{font-size:16px !important}}
 </style>
-<link rel="stylesheet" href="css/hq-suite.css?v=15cb738901a0">
-<link rel="stylesheet" href="css/hq-glass.css?v=15cb738901a0">
-<link rel="stylesheet" href="css/hq-calendar.css?v=15cb738901a0">
+<link rel="stylesheet" href="css/hq-suite.css?v=b777bb369d39">
+<link rel="stylesheet" href="css/hq-glass.css?v=b777bb369d39">
+<link rel="stylesheet" href="css/hq-calendar.css?v=b777bb369d39">
 <script id="hq-nozoom">
 /* No pinch or double-tap zoom on /hq (26 Nov 2026). Safari ignores user-scalable=no on purpose, so the gestures
    are stopped here too: gesturestart/change/end (Safari's pinch) and any touchmove with two or more fingers.
@@ -3844,12 +3838,14 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
   <a class="mark" href="#ads" aria-label="BADSCANDAL Ads">
     <span class="wm" data-t="BADSCANDAL">BADSCANDAL</span><span class="hq-tag">HQ</span>
   </a>
+  <span id="hqSection" aria-hidden="true"></span>
   <div class="hdr-tools">
     <button class="iconbtn cmdbtn" id="cmdBtn" type="button" aria-label="Search HQ (⌘K)" title="Find a section" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span class="cmdhint" aria-hidden="true">Search<kbd>⌘K</kbd></span></button>
     <label class="rangebox"><span class="sr">Date range</span><select id="rangeSel" data-range><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="7d">7 days</option><option value="30d">30 days</option><option value="all">All time</option><option value="custom">Custom</option></select></label>
-    <button class="iconbtn hbtn" id="healthBtn" type="button" aria-labelledby="hWord" aria-label="Your account" title="Your account" aria-haspopup="dialog" aria-expanded="false"><span class="hdot" id="hDot"></span><span class="hword" id="hWord">Your account</span><span class="src-short" aria-hidden="true">Account</span></button>
+    <button class="iconbtn hbtn" id="healthBtn" type="button" aria-labelledby="hWord" aria-label="Your account" title="Your account" aria-haspopup="dialog" aria-expanded="false" aria-controls="healthSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9.5" r="3"/><path d="M5.5 18a7.5 7.5 0 0 1 13 0"/></svg><span class="hdot" id="hDot"></span><span class="hword" id="hWord">Your account</span><span class="src-short" aria-hidden="true">Account</span></button>
     <button class="iconbtn" id="refresh" type="button" aria-label="Refresh the numbers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5A8 8 0 1 0 17.7 17.3"/><path d="M20.5 5v6.5H14"/></svg></button>
   </div>
+  <!-- Retain the workspace controls for saved links and older app shells. The visible bar goes straight to each section. -->
   <div class="wsswitch" id="wsSwitch" role="tablist" aria-label="Workspace">
     <button type="button" role="tab" data-ws="badscandal" aria-selected="true">BADSCANDAL</button>
     <button type="button" role="tab" data-ws="accounts">Farm</button>
@@ -3857,7 +3853,13 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
 </header>
 <div class="rangecustom" id="rangeCustom" hidden><label class="sr" for="rFrom">From</label><input type="date" id="rFrom"><label class="sr" for="rTo">To</label><input type="date" id="rTo"></div>
 <nav class="nav fmnav" id="farmNav" aria-label="HQ sections">
-  <button type="button" data-hqads aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m6 10V4m6 16v-7m5 7H2"/></svg><span>Ads</span></button><button type="button" data-farea="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M5.8 9.6V19a1.5 1.5 0 0 0 1.5 1.5h2.9v-5.3h3.6v5.3h2.9a1.5 1.5 0 0 0 1.5-1.5V9.6"/></svg><span>Home</span><i class="nbadge fmb-red" id="fmHomeDot" hidden></i></button><button type="button" data-farea="farm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.5c.8-3.4 3.4-5.2 6.5-5.2s5.7 1.8 6.5 5.2"/><path d="M17.5 4.5l1.5 1.5 2.5-2.8"/></svg><span>Accounts</span></button><button type="button" data-farea="sched"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M8 13.5h3M8 16.5h6"/></svg><span>Calendar</span></button><button type="button" data-farea="phones"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><span>Phones</span></button><button class="railfoot" id="logout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg><span>Log out</span></button></nav>
+  <button type="button" data-farea="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M5.8 9.6V19a1.5 1.5 0 0 0 1.5 1.5h2.9v-5.3h3.6v5.3h2.9a1.5 1.5 0 0 0 1.5-1.5V9.6"/></svg><span>Home</span><i class="nbadge fmb-red" id="fmHomeDot" hidden></i></button>
+  <button type="button" data-farea="farm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.5c.8-3.4 3.4-5.2 6.5-5.2s5.7 1.8 6.5 5.2"/><path d="M17.5 4.5l1.5 1.5 2.5-2.8"/></svg><span>Accounts</span></button>
+  <button type="button" data-farea="sched"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M8 13.5h3M8 16.5h6"/></svg><span>Calendar</span></button>
+  <button type="button" data-farea="phones"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><span>Phones</span></button>
+  <button type="button" data-hqads aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m6 10V4m6 16v-7m5 7H2"/></svg><span>Ads</span></button>
+  <button class="railfoot" id="logout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg><span>Log out</span></button>
+</nav>
 <div class="scrim" id="scrim" hidden></div>
 <div class="moresheet detail" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle" hidden><div class="grab"></div>
   <button class="dclose" id="detailClose" type="button" aria-label="Close">✕</button>
@@ -3865,15 +3867,15 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
 </div>
 <div class="moresheet hpanel" id="healthSheet" role="dialog" aria-labelledby="healthTitle" hidden><div class="grab"></div>
   <div class="source-title"><h2 class="hp-title" id="healthTitle">Your account</h2>
-  <button class="dclose" id="healthClose" type="button" aria-label="Close your account">✕</button>
+  <button class="dclose" id="healthClose" type="button" aria-label="Close account panel">✕</button>
   </div>
-  <details id="hqAbout"><summary>About HQ</summary><p class="dmeta" id="hqAboutInfo">Ads, Content and Farm · Reports are read only.</p></details>
+  <details id="hqAbout"><summary>About HQ</summary><p class="dmeta" id="hqAboutInfo">Ads and Farm reports refresh automatically.</p></details>
 
-  <p class="hp-note">Refreshes every 5 minutes while HQ is open.</p>
+  <p class="hp-note">HQ checks for updates every 5 minutes while open.</p>
   <button class="hp-refresh" id="healthRefresh" type="button">Refresh now</button>
   <!-- 5 Dec 2026 (separate logins): who is logged in on this device, and People (admins only) -->
   <div class="hp-me" id="meRow" hidden><span id="meLine"></span><button class="hp-people" id="peopleBtn" type="button" aria-haspopup="dialog" hidden>People</button></div>
-  <!-- 29 Nov 2026: the phone's Log out (it was in the More sheet, which is gone; the desktop rail has its own) -->
+  <!-- One consistent sign-out action on desktop and phone. -->
   <button class="hp-out" id="logout2" type="button">Log out</button>
 </div>
 <!-- 5 Dec 2026 (separate logins): People (admins only). js/hq.js draws it from GET /api/admin/people. -->
@@ -3900,6 +3902,7 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
   <div id="wsBody" hidden>
     <div class="vhead fmhead report-head">
       <h1>Ads</h1>
+      <button class="fm-text" type="button" data-jump-spend aria-label="Spend for all songs" aria-controls="adsReport">Spend <span aria-hidden="true">↓</span></button>
       <select id="adsRangeSelect" aria-label="Ad reporting period">
         <option value="today">Today</option><option value="yesterday">Yesterday</option>
         <option value="7d" selected>Last 7 days</option><option value="30d">Last 30 days</option>
@@ -3948,24 +3951,29 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
       </details>
       <div class="tile w5"><h3>Visit funnel</h3><p class="sub">One tap per store per visit.</p>
         <div id="funnel"></div>
-        <div class="ctrbox"><div><div class="lbl">By visit</div><div class="big num" id="ctr1">–</div><div class="bench">visits with a Spotify tap</div></div><div><div class="lbl">By person</div><div class="big num" id="ctr2">–</div><div class="bench">people who tapped Spotify</div></div></div>
+        <div class="ctrbox" id="tapRates"><div><div class="lbl">By visit</div><div class="big num" id="ctr1">–</div><div class="bench">visits with a Spotify tap</div></div><div><div class="lbl">By person</div><div class="big num" id="ctr2">–</div><div class="bench">people who tapped Spotify</div></div></div>
       </div>
       <div class="tile w7"><div class="head"><div><h3>Visits vs Spotify taps</h3><p class="sub" id="tsSub">Per day, São Paulo time.</p></div><div class="seg" id="seg" role="group" aria-label="Group visits by"><button type="button" data-u="day" class="on">Day</button><button type="button" data-u="hour">Hour</button></div></div>
         <div class="legend"><span><span class="swatch" style="background:var(--silver)"></span>Visits</span><span><span class="swatch" style="background:var(--spot)"></span>Spotify taps</span></div>
         <div id="ts"></div>
       </div>
-      <div class="tile w12" id="platCard" hidden><h3>Store clicks</h3><p class="sub">Taps and share of all store clicks.</p>
+      <div class="tile w12" id="platCard" hidden><h3>Store clicks</h3><p class="sub">Taps and share by store</p>
         <div id="platforms"></div>
       </div>
-      <div class="tile w6"><div class="head"><div><h3>Sources</h3><p class="sub">Spotify taps, visits and click-through by ad or link.</p></div><abbr class="lbl" title="Spotify taps divided by visits">CTR</abbr></div><div id="byCreative"></div></div>
-      <div class="tile w6"><div class="head"><div><h3>Countries</h3><p class="sub">Spotify taps and visits by country, with the top city.</p></div><abbr class="lbl" title="Spotify taps divided by visits">CTR</abbr></div><div id="bGeo"></div></div>
+      <details class="page-more w12" id="trafficBreakdown">
+        <summary>Sources and countries<span>Spotify taps / visits</span></summary>
+        <div class="pgrid">
+          <div class="tile w6"><div class="head"><h3>Ad or link</h3><abbr class="lbl" title="Spotify taps divided by visits">CTR</abbr></div><div id="byCreative"></div></div>
+          <div class="tile w6"><div class="head"><h3>Country and top city</h3><abbr class="lbl" title="Spotify taps divided by visits">CTR</abbr></div><div id="bGeo"></div></div>
+        </div>
+      </details>
       <details class="page-more w12" id="audience">
         <summary>Audience and measurement<span>Devices, referrals, speed and Meta</span></summary>
         <div class="pgrid">
-          <div class="tile w4"><h3>In-app browser</h3><p class="sub">Where the link was opened.</p><div id="bApp"></div></div>
-          <div class="tile w4"><h3>Devices</h3><p class="sub">Phone and desktop visits.</p><div id="bDev"></div></div>
-          <div class="tile w4"><h3>Referrals</h3><p class="sub">Source tag, app or referring site.</p><div id="bSrc"></div><div class="refs" id="refs"></div></div>
-          <div class="tile w6"><h3>Button speed</h3><p class="sub">Time from opening the page to the Spotify button being ready.</p>
+          <div class="tile w4"><h3>Browser or app</h3><div id="bApp"></div></div>
+          <div class="tile w4"><h3>Devices</h3><div id="bDev"></div></div>
+          <div class="tile w4"><h3>Referrals</h3><div id="bSrc"></div><div class="refs" id="refs"></div></div>
+          <div class="tile w6"><h3>Spotify button speed</h3><p class="sub">Time from page open to first available tap</p>
             <div class="split"><div class="mini"><div class="lbl">Median</div><div class="big num" id="spMed">–</div></div><div class="mini"><div class="lbl">Slowest 10%</div><div class="big num" id="spP90">–</div></div></div>
             <div id="hist"></div><div class="hist-ax"><span>0s</span><span>0.3s</span><span>0.6s</span><span>1s+</span></div>
             <div class="keyrow" style="margin-top:10px"><span>CTR when under 0.3 s</span><b id="spFast">–</b></div><div class="keyrow"><span>CTR when over 0.6 s</span><b id="spSlow">–</b></div>
@@ -3981,7 +3989,7 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
       </details>
       <details class="page-more w12" id="pageLog">
         <summary>Visit log<span id="logCount"></span></summary>
-        <p class="sub">Anonymous visits in São Paulo time. Tapped includes any store. The CSV covers all available visits for this page and period.</p>
+        <p class="sub">São Paulo time. Taps include all stores. Log filters don’t affect the CSV.</p>
         <div class="tools" id="logTools" role="group" aria-label="Filter visits">
           <button class="chip on" type="button" data-f="all">All</button><button class="chip" type="button" data-f="yes">Tapped</button><button class="chip" type="button" data-f="no">Didn't tap</button>
           <select id="fAd" aria-label="Filter by source"><option value="">Every source</option></select>
@@ -3989,14 +3997,18 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
           <button type="button" class="ghost" id="pgClear" hidden>Clear filters</button>
           <a class="btn" id="csv" download>Download all visits (CSV)</a>
         </div>
-        <table class="log" aria-label="Page visits"><thead><tr><th>Time (SP)</th><th>Visitor</th><th>Where</th><th>Device · browser</th><th>Ad / source</th><th>Spotify</th><th>Time to tap</th><th>Button ready</th></tr></thead><tbody id="logBody"></tbody></table>
+        <p class="foot" role="status" id="logFoot"></p>
+        <table class="log" aria-label="Page visits"><thead><tr>
+          <th scope="col">Time</th><th scope="col">Visitor</th><th scope="col">Location</th><th scope="col">Device · browser</th>
+          <th scope="col">Ad / source</th><th scope="col">Stores tapped</th><th scope="col">Time to Spotify tap</th><th scope="col">Button ready</th>
+        </tr></thead><tbody id="logBody"></tbody></table>
         <div class="mobile-log" id="mlog"></div>
         <button class="more-btn" id="more" type="button" hidden>Show more</button>
-        <p class="foot" role="status" id="logFoot"></p>
+        <p class="foot">Anonymous visit details are kept for 90 days, then only daily totals remain.</p>
       </details>
       </div>
     </section>
-    <div class="spend-heading"><h2>Ad spend</h2><span>All songs and platforms</span></div>
+    <div class="spend-heading"><h2 tabindex="-1" id="spendHeading">Ad spend</h2><span>All songs and platforms</span></div>
     <div id="spendStatus" role="status"></div>
     <div id="adsReport"></div>
     <button type="button" class="fm-text" id="adAccount" aria-haspopup="dialog" aria-controls="healthSheet" aria-expanded="false">Your account</button>
@@ -4076,20 +4088,20 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=15cb738901a0" defer></script>
-<script src="js/hq-motion.js?v=15cb738901a0" defer></script>
-<script src="js/hq.js?v=15cb738901a0" defer></script>
-<script src="js/hq-operators.js?v=15cb738901a0" defer></script>
-<script src="js/hq-shell.js?v=15cb738901a0" defer></script>
-<script src="js/hq-report.js?v=15cb738901a0" defer></script>
-<script src="js/hq-chart.js?v=15cb738901a0" defer></script>
-<script src="js/hq-traffic.js?v=15cb738901a0" defer></script>
-<script src="js/hq-workspaces.js?v=15cb738901a0" defer></script>
-<script src="js/hq-calendar-queue.js?v=15cb738901a0" defer></script>
-<script src="js/hq-calendar-plan.js?v=15cb738901a0" defer></script>
-<script src="js/hq-calendar.js?v=15cb738901a0" defer></script>
-<script src="js/hq-edits.js?v=15cb738901a0" defer></script>
-<script src="js/hq-app.js?v=15cb738901a0" defer></script>
-<script src="js/hq-cmd.js?v=15cb738901a0" defer></script>
+<script src="js/hq-lib.js?v=b777bb369d39" defer></script>
+<script src="js/hq-motion.js?v=b777bb369d39" defer></script>
+<script src="js/hq.js?v=b777bb369d39" defer></script>
+<script src="js/hq-operators.js?v=b777bb369d39" defer></script>
+<script src="js/hq-shell.js?v=b777bb369d39" defer></script>
+<script src="js/hq-report.js?v=b777bb369d39" defer></script>
+<script src="js/hq-chart.js?v=b777bb369d39" defer></script>
+<script src="js/hq-traffic.js?v=b777bb369d39" defer></script>
+<script src="js/hq-workspaces.js?v=b777bb369d39" defer></script>
+<script src="js/hq-calendar-queue.js?v=b777bb369d39" defer></script>
+<script src="js/hq-calendar-plan.js?v=b777bb369d39" defer></script>
+<script src="js/hq-calendar.js?v=b777bb369d39" defer></script>
+<script src="js/hq-edits.js?v=b777bb369d39" defer></script>
+<script src="js/hq-app.js?v=b777bb369d39" defer></script>
+<script src="js/hq-cmd.js?v=b777bb369d39" defer></script>
 </body>
 </html>

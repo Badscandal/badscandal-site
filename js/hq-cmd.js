@@ -13,7 +13,7 @@
   var focused = HQ.suite || window.HQWorkspace && window.HQWorkspace.focused;
   if (focused) {
     input.placeholder = "Find a section…";
-    if (btn) { btn.title = "Find a section"; btn.setAttribute("aria-label",HQ.suite?"Search Ads and Farm":"Search Farm"); }
+    if (btn) { btn.title = HQ.suite ? "Search HQ" : "Find a section"; btn.setAttribute("aria-label",HQ.suite?"Search HQ":"Search Farm"); }
   }
   input.setAttribute("aria-label", "Search HQ");
   var esc = HQ.esc, items = [], shown = [], active = 0, back = null;
@@ -34,8 +34,14 @@
   function navigation() {
     if (!$("wsSwitch") || $("wsSwitch").hidden || !$("farmNav")) return [];
     return destinations.filter(function (d) { return usable(workspace(d[0])) && usable(area(d[1])); }).map(function (d) {
-      return { kind: "tab", label: d[2], hint: "Farm", words: d[3], ws: d[0], area: d[1] };
+      var home = HQ.suite && d[1] === "home";
+      return { kind: "tab", label: home ? "Home" : d[2], hint: "Farm", words: home ? "farm home " + d[3] : d[3], ws: d[0], area: d[1] };
     });
+  }
+  function canOpenUpload() {
+    var edits = window.HQEdits;
+    return HQ.suite && edits && typeof edits.canOpenUpload === "function" &&
+      typeof edits.openUpload === "function" && edits.canOpenUpload();
   }
   function highlight(i, scroll) {
     var old = $("cmd-o" + active);
@@ -69,11 +75,20 @@
   function open() {
     if (!box.hidden) { input.focus(); return; }
     if ($("shell") && $("shell").hidden) return; /* only once logged in */
-    if (document.querySelector('[role="dialog"]:not([hidden]):not(#cmdBox)')) return;
+    if (document.querySelector('[role="dialog"]:not([hidden]):not(#cmdBox)') || (HQ.suite && document.querySelector("dialog[open]"))) return;
     back = document.activeElement;
     items = focused ? [] : L.cmdIndex({ board: window.HQStaff ? window.HQStaff.board() : null, songs: HQ.songIndex ? HQ.songIndex() : [] });
-    if (HQ.suite && usable(workspace("badscandal"))) items.push({kind:"tab",label:"Ads",hint:"BADSCANDAL",words:"campaigns spend reporting",ws:"badscandal"});
     items = items.concat(navigation());
+    if (HQ.suite && usable(workspace("badscandal"))) items.push({kind:"tab",label:"Ads",hint:"BADSCANDAL",words:"campaigns spend reporting",ws:"badscandal"});
+    if (HQ.suite) {
+      var upload = canOpenUpload();
+      input.placeholder = upload ? "Find a section or action…" : "Find a section…";
+      if (upload) items.push(
+        { kind:"action", label:"New post", hint:"Calendar", words:"bulk upload videos caption hashtags post now", upload:"upload" },
+        { kind:"action", label:"Drafts", hint:"Calendar", words:"unfinished", upload:"draft" },
+        { kind:"action", label:"Ready", hint:"Calendar", words:"saved videos", upload:"ready" }
+      );
+    }
     input.value = ""; active = 0;
     box.hidden = false; if (scrim) scrim.hidden = false;
     if (btn) btn.setAttribute("aria-expanded", "true");
@@ -90,9 +105,17 @@
   function choose(x) {
     if (!x || box.hidden || ($("shell") && $("shell").hidden)) return;
     close();
+    if (x.upload) {
+      if (canOpenUpload()) window.HQEdits.openUpload(x.upload);
+      return;
+    }
     if (x.ws) {
       var sw = workspace(x.ws);
       if (!usable(sw) || $("wsSwitch").hidden) return;
+      if (HQ.suite && x.ws === "badscandal") {
+        var ads = document.querySelector("#farmNav [data-hqads]");
+        if (usable(ads) && !$("farmNav").hidden) { ads.click(); return; }
+      }
       if (sw.getAttribute("aria-selected") !== "true") sw.click();
       if (x.ws === "badscandal") return;
       var tab = area(x.area);

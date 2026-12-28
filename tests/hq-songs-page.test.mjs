@@ -48,11 +48,11 @@ test("One shared bar for Ads, Farm and Log out without old artist tabs", () => {
   assert.doesNotMatch(css(), /\.nav \.x\{|\.nav a\.bar\d|\.nav-more/);
   assert.match(SHELL, /var TABS = \["today", "songs", "pages", "team", "profiles"\];/);
   assert.doesNotMatch(SHELL, /var MORE\b|moreBtn|moreSheet|openMore|closeMore/);
-  /* 19 Dec: Ads hides the rail below 1180px. Tablets need Log out in Your account too. */
+  /* Log out is in Your account at every width, with a single shared handler. */
   assert.match(nav(), /<button class="railfoot" id="logout" type="button">/);
   const health = PAGE.slice(PAGE.indexOf('id="healthSheet"'), PAGE.indexOf('<div class="cmd-scrim"'));
   assert.match(health, /<button class="hp-out" id="logout2" type="button">Log out<\/button>/);
-  assert.match(css(), /@media\(min-width:1180px\)\{#healthSheet \.hp-out\{display:none\}\}/, "desktop has the rail's own");
+  assert.doesNotMatch(css(), /#healthSheet \.hp-out\{display:none\}/, "Log out stays in Your account on desktop too");
   assert.match(SHELL, /\$\("logout2"\)\.addEventListener\("click", function \(\) \{ closeHealth\(\); \$\("logout"\)\.click\(\); \}\);/);
 });
 

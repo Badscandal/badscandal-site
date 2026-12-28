@@ -279,7 +279,9 @@ test("the schedule says where each thing stands: Scheduled with a countdown, Run
   const js = read("js/hq-edits.js");
   assert.match(js, /setInterval\(liveTick, 20000\)/);
   assert.match(js, /querySelectorAll\("#editsBody \[data-cd\]"\)/);
-  assert.match(H.schedHtml(st.farm), /data-fmstab="posted">Done</);
+  assert.match(H.schedHtml(st.farm), /data-fmstab="posted">View history</);
+  st.fsView = "list";
+  assert.match(H.schedHtml(st.farm), /data-fmstab="posted">Done/);
   assert.match(js, /function fz\(\) \{ return \(state\.farm && state\.farm\.timezone\) \|\| "Europe\/Dublin"; \}/, "Irish time, also before the farm has answered");
 });
 
