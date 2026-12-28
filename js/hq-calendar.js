@@ -1,5 +1,5 @@
-/* Calendar • new posts, drafts, saved media and reviewed scheduling.
-   Upload state is separate from captions. Neither schedules a post. */
+/* Calendar • new posts, drafts, saved media and scheduling.
+   Only a new Upload & plan can hand scheduling to HQ after upload. */
 (function () {
   "use strict";
   const Q = window.HQCalendarQueue, Plan = window.HQCalendarPlan;
@@ -54,6 +54,7 @@
     (options.key ? ' data-key="' + esc(options.key) + '"' : "") +
     (options.cls ? ' class="cu-' + options.cls + '"' : "") +
     (options.aria ? ' aria-label="' + esc(options.aria) + '"' : "") +
+    (options.describe ? ' aria-describedby="cuNotice"' : "") +
     (options.on != null ? ' aria-pressed="' + !!options.on + '"' : "") +
     (options.controls ? ' aria-controls="' + esc(options.controls) + '" aria-expanded="' + !!options.expanded + '"' : "") +
     (options.disabled ? " disabled" : "") + ">" + esc(label) + "</button>";
@@ -86,18 +87,23 @@
     let config = defaults(), rows = [], posts = host.posts(), batch = uid(), serial = 0;
     let tab = Object.hasOwn(tabs, options.tab) ? options.tab : "upload";
     let view = "edit", busy = "", intent = "", notice = "", problem = "", selection = new Set(), search = "";
-    let queue, preview, result, reviewing, nowChoice, autoSave, poll, slots, slotKey = "", slotSequence = 0;
+    let queue, preview, result, reviewing, nowChoice, autoChoice, autoSave, poll, slots, slotKey = "", slotSequence = 0;
     let refreshTask, pollDelay = 2300, jobTimer, dirty = false, saveTask, loading = true, lastProgress = Date.now();
     const here = () => current?.root === root && host.active();
     const inShelf = () => tab === "draft" || tab === "ready";
     const bulk = () => tab === "bulk" || rows.length > 1;
     const find = key => rows.find(r => r.key === key);
     const lookup = id => library(posts).find(it => it.id === id);
+    const selectable = it => it && shelfOf(it) === tab && !it.autoPending;
     const pairs = () => host.pairs(rows.find(r => r.it)?.it);
     const group = () => pairs().find(x => x.key === config.group);
     const byId = id => root.querySelector("#" + id);
     const working = () => rows.some(isWorking);
     const paused = () => rows.some(r => r.job?.status === "paused");
+    const newPlan = () => posts?.autoPlan === true && rows.length > 0 &&
+      rows.every(r => r.file && !r.it && !r.transfer && !r.job);
+    const autoPending = () => rows.some(r => r.it?.autoPending);
+    const pendingMessage = "HQ is already scheduling this upload. Follow progress in Calendar.";
     const byKey = () => "v" + (++serial);
     const sessionAbort = new AbortController();
     // Let a tall set of choices scroll naturally until its last control is
@@ -117,7 +123,7 @@
       rows.forEach(dispose);
       rows = [];
       dirty = false;
-      nowChoice = null;
+      nowChoice = autoChoice = null;
       config = defaults();
       batch = uid();
       clearTimeout(autoSave);
@@ -200,10 +206,12 @@
       const row = shelfRow(it), d = it.draft, key = row.key;
       const issues = [it.shortStatus === "needed" && "Needs Short", it.shortStatus === "check" && "Check video",
         it.hers && "Permission", d.state === "error" && "Check caption"].filter(Boolean);
-      return '<article class="cu-card' + (selection.has(key) ? " selected" : "") + '">' + thumbnail(row) +
+      const info = '<article class="cu-card' + (selection.has(key) ? " selected" : "") + '">' + thumbnail(row) +
         '<div class="cu-details"><h4>' + esc(row.title) + '</h4><small>' +
         esc([it.groupLabel, date(it.readyAt)].filter(Boolean).join(" · ")) + '</small>' +
-        '<p class="cu-excerpt">' + esc(d.text || (d.state === "pending" ? "Codex is writing…" : d.reason || "Needs a caption")) + '</p>' +
+        '<p class="cu-excerpt">' + esc(d.text || (d.state === "pending" ? "Codex is writing…" : d.reason || "Needs a caption")) + '</p>';
+      if (it.autoPending) return info + line("Scheduling automatically · Follow progress in Calendar.","ok") + '</div></article>';
+      return info +
         (issues.length ? '<div class="cu-flex">' + issues.map(x => badge(x,"warn")).join("") + '</div>' : "") +
         '<div class="cu-flex">' + button("open","Open",{key, aria:"Open " + row.title}) +
         (batchSize > 1 ? button("batch","Open batch (" + batchSize + ")",{key}) : "") + '</div></div>' +
@@ -233,7 +241,7 @@
       const sizes = new Map();
       for (const it of all) {
         const batch = it.planner?.batch;
-        if (batch) sizes.set(batch,(sizes.get(batch) || 0) + 1);
+        if (batch && !it.autoPending) sizes.set(batch,(sizes.get(batch) || 0) + 1);
       }
       return files.map(interrupted).join("") + '<div class="cu-library">' +
         list.map(it => card(it,sizes.get(it.planner?.batch))).join("") + '</div>';
@@ -316,7 +324,7 @@
         spread:config.spread, ig:config.ig, pinDay:r.pinDay || "", pinTime:r.pinTime || "" };
     }
     function scheduleSave() {
-      if (!rows.some(r => r.it)) return;
+      if (!rows.some(r => r.it && !r.it.autoPending)) return;
       clearTimeout(autoSave);
       dirty = true;
       autoSave = setTimeout(() => { if (!busy && here()) flush(); }, 650);
@@ -336,7 +344,7 @@
       if (!dirty && !shelf && !rows.some(r => r.saveError)) return true;
       dirty = false;
       const pending = rows.map((r,i) => {
-        if (!r.it || r.gone) return null;
+        if (!r.it || r.gone || r.it.autoPending) return null;
         const before = r.it.planner || { version:0 }, plan = plannerFor(r,i,shelf);
         const delta = Object.fromEntries(Object.entries(plan).filter(([k,v]) => before[k] !== v));
         if (!Object.keys(delta).length) { r.saveError = ""; return null; }
@@ -346,6 +354,7 @@
       const next = async () => {
         while (here() && pending.length) {
           const {r, delta, version} = pending.shift();
+          if (r.it.autoPending) continue;
           const res = await host.post("posts/planner",{name:r.it.id,version,planner:delta}).catch(() => null);
           if (!here()) return;
           const planner = res?.s === 200 && res.j?.planner;
@@ -411,10 +420,11 @@
     function route(x, issue) {
       if (!x) return "";
       const list = groupRows(x,config.ig);
-      const immediate = rows.length === 1 && host.owner() && !issue;
+      const immediate = rows.length === 1 && host.owner() && !issue && !autoPending();
       const priority = immediate && host.nowIssue?.(list.map(a => a.id));
       const action = !immediate ? "" : priority ? line(priority,"warn") :
-        line("Post now skips the schedule review. The first app starts about 2 minutes after upload and captioning" +
+        line((newPlan() ? "Post now starts the first app" : "Post now skips the schedule review. The first app starts") +
+          " about 2 minutes after upload and captioning" +
           (list.length > 1 ? ", then the others follow 8 minutes apart." : "."));
       return '<div class="cu-routes">' + list.map(a => '<div><b>' +
         esc(platforms[["tiktok","instagram","youtube"].indexOf(a.platform)]) + '</b> @' + esc(a.handle) + '</div>').join("") + '</div>' +
@@ -540,6 +550,8 @@
     const needsFile = job => !job.short && !job.id && ["mismatch","file"].includes(job.code);
 
     function videoRow(r, i, destination) {
+      if (r.it?.autoPending) return card(r.it) + (r.edit ?
+        '<p class="cu-copy">' + esc(r.edit.text) + '</p>' + button("cancel-edit","Discard unsaved edit",{key:r.key}) : "");
       const key = r.key, multi = rows.length > 1, locked = busy || working() || intent;
       const size = r.file?.size;
       const meta = [r.it ? tabs[shelfOf(r.it)] : size && (size < 1048576 ? Math.ceil(size / 1024) + " KB" : (size / 1048576).toFixed(1) + " MB"),
@@ -649,7 +661,7 @@
     // Only the caption job lives on after closing. A transfer, an unsaved
     // change or a pending Post now still needs the original tab.
     function canFinishLater() {
-      return intent === "plan" && view === "edit" && !inShelf() && !busy && !loading && !dirty && !saveTask &&
+      return intent === "plan" && view === "edit" && !inShelf() && !autoPending() && !busy && !loading && !dirty && !saveTask &&
         rows.some(writing) && rows.every(r => saved(r.it) && !r.gone && !r.error && !r.edit &&
           !r.conflictPlan && !r.saveError && !r.shortFile && (!r.job || r.job.status === "saved"));
     }
@@ -661,7 +673,7 @@
     }
     function actions() {
       if (busy) return '<div class="cu-progress" role="status"><b id="cuProgress">' + esc(busy) + '</b></div>' +
-        (reviewing ? button("stop-review","Stop review") : "");
+        (reviewing ? button("stop-review","Stop review") : intent === "auto" ? button("stop","Stop planning") : "");
       if (view === "result") return (result.booked < rows.length && !result.uncertain ?
         button("fix","Review remaining") : "") + button("finish","View Calendar",{cls:"solid"});
       if (view === "review") return button("back","Back to edit") +
@@ -671,11 +683,12 @@
         (selection.size ? button("clear-selection","Clear selection",{cls:"link",disabled:loading}) +
           button("use","Use " + plural(selection.size,"video"),{cls:"solid",disabled:loading}) : "");
       if (canFinishLater()) return button("stop","Edit now") + button("later","Finish later",{cls:"solid"});
+      if (intent === "auto") return button("stop","Stop planning");
       if (intent || working()) return (intent && intent !== "draft" ?
         button("stop",intent === "now" ? "Stop Post now" : "Stop planning") : "") +
         '<small>' + (working() ? "Keep this tab open during upload." : "Waiting for captions…") + '</small>';
       const hasNew = !rows.length || rows.some(r => !r.it), x = group(), n = rows.length;
-      const blocked = !n || loading || rows.some(r => r.edit) || (hasNew && (!x || !posts?.libraryCaptions));
+      const blocked = !n || loading || autoPending() || rows.some(r => r.edit) || (hasNew && (!x || !posts?.libraryCaptions));
       const single = n === 1 && rows[0].it;
       const cannotPlan = blocked || !!groupIssue(host,x,config.ig) || (x?.kind === "stock-hers" && !config.rights) ||
         (single && (rows[0].gone || single.draft.state === "error" ||
@@ -686,13 +699,22 @@
           button("ready","Move to Ready",{disabled:blocked || !rows.every(complete)}) : "") +
         (host.owner() && n === 1 ? button("now","Post now",{disabled:cannotPlan ||
           !!host.nowIssue?.(groupRows(x,config.ig).map(a => a.id))}) : "") +
-        button("plan",hasNew ? "Upload & plan" : "Review schedule",{cls:"solid",disabled:cannotPlan});
+        button("plan",hasNew ? "Upload & plan" : "Review schedule",{cls:"solid",disabled:cannotPlan,describe:newPlan()});
     }
     function announce() {
       const el = byId("cuNotice");
       if (!el) return;
       const duplicate = view === "edit" && !inShelf() && rows.find(replaceable);
-      const message = problem || (canFinishLater() ? backgroundNotice() : notice);
+      let message = canFinishLater() ? backgroundNotice() : notice;
+      if (view === "edit" && !inShelf()) {
+        if (intent === "auto") message = "Keep this tab open until HQ accepts the upload for automatic scheduling.";
+        else if (autoPending()) message = pendingMessage;
+        else if (!intent && !busy && newPlan()) message =
+          "Codex writes captions and HQ schedules automatically. Keep this tab open until HQ confirms.";
+        else if (!intent && !busy && posts?.autoPlan && !message && rows.some(r => !r.it))
+          message = "You’ll review captions and times before scheduling.";
+      }
+      if (problem) message = problem + (newPlan() && !inShelf() && !busy && !intent ? " " + message : "");
       el.innerHTML = line(message, problem ? "warn" : "ok") +
         (problem && !inShelf() && !busy && !working() ? (duplicate ? button("inspect","Check duplicate",{key:duplicate.key,cls:"link"}) :
           !intent ? button("refresh","Refresh",{cls:"link"}) : "") : "");
@@ -726,9 +748,9 @@
         sizes.observe(byId("cuBody"));
         sizes.observe(form.querySelector(".cu-settings"));
       }
-      if (working() || intent) {
+      if (working() || intent || !inShelf() && autoPending()) {
         form.querySelectorAll("input,select,textarea,button").forEach(control => {
-          if (!["pause","resume","retry","play"].includes(control.dataset.do)) control.disabled = true;
+          if (!["pause","resume","retry","play","cancel-edit"].includes(control.dataset.do)) control.disabled = true;
         });
       }
       byId("cuActions").innerHTML = actions();
@@ -768,10 +790,11 @@
         return false;
       }
       posts = data;
+      if (problem === pendingMessage && !library(posts).some(it => it.autoPending)) problem = "";
       // Preserve choices hidden by a search, but not videos moved or booked
       // elsewhere while this shelf was open.
       if (inShelf() && selection.size) {
-        const available = new Set(library(posts).filter(it => shelfOf(it) === tab).map(it => it.id));
+        const available = new Set(library(posts).filter(selectable).map(it => it.id));
         for (const id of selection) if (!available.has(id)) selection.delete(id);
       }
       for (const r of rows) {
@@ -820,14 +843,16 @@
     }
     function pollLater() {
       clearTimeout(poll);
+      // Caption-only replies cannot tell us when an automatic booking finishes.
+      const automatic = inShelf() && library(posts).some(it => it.autoPending && shelfOf(it) === tab);
       const pending = inShelf() ? library(posts).some(it => it.draft.state === "pending") : rows.some(writing);
-      if (!here() || view !== "edit" || !pending) return;
+      if (!here() || view !== "edit" || (!pending && !automatic)) return;
       poll = setTimeout(async () => {
-        if (!here() || view !== "edit") return;
+        if (!here() || view !== "edit" || intent === "auto") return;
         if (document.hidden || busy || working() || saveTask || dirty || rows.some(r => r.edit)) return pollLater();
         const old = rows.filter(writing).length;
-        const ok = await readCaptions();
-        if (!here() || view !== "edit" || busy) return;
+        const ok = automatic ? await refresh() : await readCaptions();
+        if (!here() || view !== "edit" || busy || intent === "auto") return;
         const left = rows.filter(writing).length;
         pollDelay = left < old ? 2600 : Math.min(pollDelay + 1400, 13000);
         if (left < old) lastProgress = Date.now();
@@ -841,7 +866,7 @@
         if (intent && !left) return proceed();
         if (inShelf() || left !== old || !ok || !intent) draw();
         pollLater();
-      },pollDelay);
+      },automatic ? Math.max(pollDelay,10000) : pollDelay);
     }
     function showShelf(name, message) {
       clearRows();
@@ -909,7 +934,7 @@
     }
     function ensureQueue() {
       if (queue) return queue;
-      queue = Q.create({active:here,concurrency:2,onChange(job) {
+      queue = Q.create({active:here,concurrency:2,autoBatch:()=>intent === "auto" && autoChoice?.batch,onChange(job) {
         const r = rows.find(row => row.jobKey === job.key);
         if (!r || !here()) return;
         if (job.code === "access" && host.accessLost) return host.accessLost({upload:true});
@@ -937,16 +962,20 @@
         intent = ""; await refresh(); draw(); pollLater(); return;
       }
       progress("Checking saved videos…");
-      const ok = await refresh();
+      const ok = await refresh(intent === "auto");
       if (!here() || token !== watch) return;
       busy = "";
-      if (!ok) { intent = ""; draw(); return; }
+      if (!ok) {
+        if (intent === "auto") return fail("HQ couldn’t verify the upload. Check Drafts before scheduling.");
+        intent = ""; draw(); return;
+      }
       const savedCount = rows.filter(r => r.it && !r.gone).length;
       const incomplete = rows.some(r => !r.it || r.gone || r.job && r.job.status !== "saved");
       if (incomplete) {
         if (intent !== "plan" || !savedCount) intent = "";
         problem = savedCount + " of " + plural(rows.length,"video") + " saved. Check the highlighted uploads.";
       } else { problem = ""; notice = plural(savedCount,"video") + " saved."; }
+      if (intent === "auto") return submitAuto();
       if (intent === "draft") {
         const draftCount = rows.filter(r => r.it && shelfOf(r.it) === "draft").length;
         return showShelf("draft", "Saved to Drafts · " + plural(draftCount,"video") + "." +
@@ -958,6 +987,7 @@
     async function start(action) {
       const x = group();
       if (!rows.length || rows.some(r => r.edit)) return;
+      if (autoPending()) return fail(pendingMessage);
       const media = rows[0].it;
       nowChoice = action === "now" ? {
         caption:complete(rows[0]) ? media.draft.version : "",
@@ -972,6 +1002,18 @@
         problem = "Check your dates and videos per day."; return draw();
       }
       if (rows.some(r => r.conflictPlan)) { problem = "Reopen the updated video in Drafts or Ready."; return draw(); }
+      if (action === "plan" && newPlan()) {
+        const issue = groupIssue(host,x,config.ig);
+        if (issue) return fail(issue);
+        if (x.kind === "stock-hers" && !config.rights) return fail("Confirm permission for this footage.");
+        action = "auto";
+        // After setting a saved clip aside, never reuse its original batch.
+        batch = uid();
+        const targets = groupRows(x,config.ig);
+        autoChoice = {batch, bulk:bulk(), group:config.group, photoConsent:!!config.rights,
+          accounts:targets.map(a => a.id), handles:targets.map(a => a.handle), phones:targets.map(a => a.farm.phone),
+          plans:rows.map((r,i) => plannerFor(r,i))};
+      }
       const shelf = !add && ["draft","ready"].includes(action) ? action : "";
       progress("Saving choices…");
       const ok = await flush(shelf);
@@ -1012,6 +1054,55 @@
       busy = ""; intent = ""; problem = msg || help;
       draw(); pollLater();
     }
+    // Bind the original click to these exact uploads and destinations. A fresh
+    // read may already show a Codex answer or its one automatic retry.
+    async function submitAuto() {
+      const {plans,...request} = autoChoice;
+      const x = group(), targets = groupRows(x,config.ig);
+      if (autoPending()) return fail(pendingMessage);
+      if (posts.autoPlan !== true || groupIssue(host,x,config.ig) || request.group !== config.group ||
+          request.photoConsent !== !!config.rights || targets.length !== request.accounts.length ||
+          targets.some((a,i) => a.id !== request.accounts[i] || a.handle !== request.handles[i] ||
+            a.farm.phone !== request.phones[i]))
+        return fail("HQ couldn’t verify the selected accounts. Check your drafts before scheduling.");
+      const changed = "The upload or its choices changed. Review your drafts before scheduling.";
+      if (request.batch !== batch || request.bulk !== bulk() || plans.length !== rows.length) return fail(changed);
+      request.items = [];
+      for (const [i,r] of rows.entries()) {
+        const {it,job} = r, plan = it.planner, draft = it.draft;
+        const original = draft.retryOf || draft.answered || (draft.state === "pending" && draft.version);
+        if (job?.autoBatch !== batch || job.id !== it.id || job.transfer !== it.id || job.sha256 !== it.sha256 ||
+            (job.shortSha256 || "") !== (it.shortSha256 || "") || !host.pairs(it).some(pair=>pair.key === request.group) ||
+            plan?.version !== 1 || job.planner?.version !== plan.version || plan.time ||
+            Object.entries(plans[i]).some(([key,value]) => plan[key] !== value || job.planner[key] !== value) ||
+            !original || (job.captionRequest && job.captionRequest !== original) || draft.voice !== plan.voice ||
+            draft.undo || (draft.state === "ready" && draft.source !== "codex")) return fail(changed);
+        request.items.push({name:it.id,sha256:it.sha256,captionRequest:job.captionRequest || original,version:plan.version});
+      }
+      // The server keys acceptance by batch. A lost receipt may only retry
+      // that same registration. The browser never creates bookings here.
+      intent = "";
+      notice = "Keep this tab open until HQ accepts the upload.";
+      busy = "Requesting automatic scheduling…"; draw();
+      const target = config.day;
+      let accepted = false;
+      for (let attempt=0; attempt<2; attempt++) {
+        const res = await host.post("posts/auto-plan",request).catch(() => null);
+        if (!here()) return;
+        const receipt = res?.j;
+        accepted = res?.s === 200 && receipt?.ok === true && receipt.batch === request.batch &&
+          receipt.count === request.items.length;
+        if (accepted) break;
+        if (!attempt && res?.s >= 400 && res.s < 500 && res.s !== 408 && receipt?.error && receipt.code !== "uncertain")
+          return fail("Automatic scheduling couldn’t start. " + receipt.error + " Check Drafts.");
+        if (!attempt) progress("Checking whether HQ accepted the upload…");
+      }
+      const message = accepted ? "HQ accepted " + plural(rows.length,"video") + " for automatic scheduling. Follow progress in Calendar." :
+        "Automatic scheduling wasn’t confirmed. Check Calendar before trying again.";
+      destroy();
+      host.finish("",message,null,!accepted,request.batch);
+      host.showCalendar?.(target);
+    }
     // Post now is its own deliberate single-video action. Use the existing
     // service once. A missing reply must never trigger a second submission.
     async function sendNow(item) {
@@ -1051,9 +1142,10 @@
       }
     }
     async function proceed() {
-      if (!here() || !intent) return;
+      if (!here() || !intent || intent === "auto") return;
       progress("Checking videos and accounts…");
       if (!await flush() || !await refresh(true)) return fail(problem);
+      if (autoPending()) return fail(pendingMessage);
       const x = group(), issue = groupIssue(host,x,config.ig);
       if (issue) return fail(issue);
       for (const r of rows) r.issue = eligible(r,x);
@@ -1084,9 +1176,9 @@
       const refreshed = await refresh(true);
       if (!here()) return;
       const x = group();
-      if (!refreshed || groupIssue(host,x,config.ig)) {
+      if (!refreshed || autoPending() || groupIssue(host,x,config.ig)) {
         view = "edit"; preview = null;
-        return fail(problem || groupIssue(host,x,config.ig));
+        return fail(autoPending() ? pendingMessage : problem || groupIssue(host,x,config.ig));
       }
       result = await Plan.book({ rows:preview.rows, request:host.post, current:here,
         onProgress:(done,total) => { if (here()) progress("Scheduling · " + done + " of " + total); } });
@@ -1160,6 +1252,7 @@
         }
         const r = find(key);
         if (!r) return;
+        if (r.it?.autoPending) return fail(pendingMessage);
         if (action === "replace") return addFiles(files,null,r);
         const error = Q.validate(files[0]);
         if (error) return fail(error);
@@ -1193,8 +1286,9 @@
       if (busy) return;
       if (view === "result") return closeSummary(false);
       if (rows.some(r => r.edit)) return fail("Save or cancel your caption edit before closing.");
-      if (working() || paused() || intent === "now") {
-        if (!window.confirm("Stop unfinished uploads and any pending Post now request? Saved videos stay in Calendar.")) return;
+      if (working() || paused() || intent === "now" || intent === "auto") {
+        if (!window.confirm(intent === "auto" ? "Stop uploading and cancel automatic scheduling? Saved videos stay in Drafts." :
+          "Stop unfinished uploads and any pending Post now request? Saved videos stay in Calendar.")) return;
         intent = "";
       }
       if (!await flush() && !window.confirm("Close without the latest choices? Your saved videos will stay in Calendar.")) return;
@@ -1203,10 +1297,12 @@
       if (refreshNeeded) host.refresh(false).catch(() => null);
     }
     async function useSaved(items) {
-      if (!items.length || items.some(it => !it || shelfOf(it) !== tab)) return fail("Refresh to check these videos.");
+      if (items.some(it => it?.autoPending)) return fail(pendingMessage);
+      if (loading || !items.length || !items.every(selectable)) return fail("Refresh to check these videos.");
       if (!items.every(it => it.family === items[0].family && !!it.hers === !!items[0].hers))
         return fail("Select videos for the same niche and footage permissions.");
       if (!await canReplace()) return;
+      if (items.some(it => lookup(it.id) !== it || !selectable(it))) return fail("Refresh to check these videos.");
       clearRows(); setFrom(items);
       draw(true); pollLater();
     }
@@ -1225,9 +1321,15 @@
         notice = "Review stopped. No bookings were made.";
         return draw();
       }
+      if (action === "stop" && intent === "auto") {
+        intent = ""; autoChoice = null;
+        notice = "Automatic scheduling stopped. Finished uploads stay in Drafts.";
+        return draw();
+      }
       if (busy) return;
       const r = find(key);
       if (action === "play") return play(r || (lookup(key) && shelfRow(lookup(key))));
+      if (r?.it?.autoPending && action !== "cancel-edit") return fail(pendingMessage);
       if (action === "finish" && result) return closeSummary(true);
       if (action === "close") return requestClose();
       if (action === "later") {
@@ -1235,8 +1337,16 @@
         intent = "";
         return requestClose();
       }
-      if (action === "pause") return queue?.pause(r.jobKey);
+      if (action === "pause") {
+        if (queue?.pause(r.jobKey) && intent === "auto") {
+          intent = ""; autoChoice = null;
+          notice = "Automatic scheduling stopped. Resume the upload to finish saving.";
+          draw();
+        }
+        return;
+      }
       if (action === "resume" || action === "retry") {
+        if (intent === "auto") { intent = ""; autoChoice = null; }
         if (action === "retry" && needsFile(r.job)) return chooseFile("retry",key);
         const x = group();
         if (!x && !r.it && r.job.status !== "uncertain") return fail("Choose an account group first.");
@@ -1311,11 +1421,13 @@
       }
       if (action === "open") return useSaved([lookup(key)]);
       if (action === "batch") {
-        const batchKey = lookup(key)?.planner?.batch;
+        const first = lookup(key);
+        if (!selectable(first)) return fail(first?.autoPending ? pendingMessage : "Refresh to check these videos.");
+        const batchKey = first.planner?.batch;
         // Open batch follows the saved order even if some siblings moved
         // to the other shelf. Only a complete batch can retain its original ID.
         if (batchKey) return useSaved(library(posts)
-          .filter(it => it.planner?.batch === batchKey && shelfOf(it) === tab)
+          .filter(it => it.planner?.batch === batchKey && selectable(it))
           .sort((a,b) => a.planner.order - b.planner.order));
       }
       if (action === "use") return useSaved([...selection].map(lookup));
@@ -1323,6 +1435,7 @@
         if (!await refresh()) return draw();
         const match = library(posts).find(it => it.sha256 === r.job?.sha256);
         if (!match) return fail("Check for a duplicate in the batch or an existing booking in Calendar.");
+        if (match.autoPending) return fail(pendingMessage);
         const existing = rows.find(row => row.it?.id === match.id);
         if (existing) return fail("Already in this batch as “" + existing.title + "”. Remove the extra file.");
         if (!host.pairs(match).some(p => p.key === config.group)) return fail("This upload belongs to another group. Open it in " + tabs[shelfOf(match)] + ".");
@@ -1382,13 +1495,14 @@
       const field = el.dataset.field;
       if (el.dataset.select) {
         const key = el.dataset.select;
+        if (!selectable(lookup(key))) el.checked = false;
         if (el.checked) selection.add(key);
         else selection.delete(key);
         el.closest(".cu-card")?.classList.toggle("selected",el.checked);
         byId("cuActions").innerHTML = actions();
         return;
       }
-      if (!field || ["search","title","caption"].includes(field) || busy || working()) return;
+      if (!field || ["search","title","caption"].includes(field) || busy || working() || intent) return;
       const r = find(el.closest("[data-row]")?.dataset.row);
       const value = el.type === "checkbox" ? el.checked : el.value;
       if (r) {

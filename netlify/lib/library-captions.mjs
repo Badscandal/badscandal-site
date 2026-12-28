@@ -105,8 +105,11 @@ function validRef(ref) {
 /* 26 Dec 2026 (Luke: "add a video myself ... for the new niches"): a video uploaded for one named niche
    (group "own", posts.mjs ownNicheKinds) tells Codex its niche's name as the category, the name it was filed with */
 const ownCategory=r=>r.group==="own" && typeof r.ownLabel==="string" ? r.ownLabel.replace(/[\u0000-\u001f<>]/g," ").trim().slice(0,60) : "";
+export async function waitingKeys(store) {
+  return (await store.list({prefix:PREFIX})).blobs||[];
+}
 export async function waiting(store,now,titles={}) {
-  const keys=(await store.list({prefix:PREFIX})).blobs||[];
+  const keys=await waitingKeys(store);
   const result=[];
   // Temporarily taken files may keep their request for a future return.
   // Rotate a bounded inspection window so they cannot starve the next upload.

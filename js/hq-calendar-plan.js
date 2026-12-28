@@ -323,8 +323,10 @@
     receipts.set(row, { body, rev: plan.rev, destinationRev: plan.destinationRev });
     return Object.freeze(row);
   }
-  async function preview({ items, start, end = "", pace = 0, spread = false, range = false, request, slots,
-    current = () => true, onSlots, onProgress }) {
+  // Compute one allocation for the whole selection. Both the dialog and HQ's
+  // background runner use this pass, including the same date and pacing rules.
+  async function allocate({ items, start, end = "", pace = 0, spread = false, range = false, request, slots,
+    current = () => true, onSlots }) {
     const list = items.map(snapshot), duplicates = duplicatesIn(list);
     const invalidRange = !validDay(start) || (end && (!validDay(end) || end < start)) || (range && !end) ||
       !Number.isSafeInteger(pace) || pace < 0;
@@ -334,6 +336,11 @@
     let found = list.length - valid.length;
     const { assigned, extension } = await arrange(valid, { start, end, pace, range, spread, current }, reader(request, slots),
       () => { if (onSlots && current()) onSlots(++found, list.length); });
+    return { list, problems, assigned, extension };
+  }
+  async function preview(options) {
+    const { request, current = () => true, onProgress } = options;
+    const { list, problems, assigned, extension } = await allocate(options);
     const suggestion = extension();
     const rows = [];
     let outage = null;
@@ -395,5 +402,8 @@
     return { rows: results, booked, posts, uncertain: unknown, cancelled: !current() };
   }
 
-  window.HQCalendarPlan = Object.freeze({ preview, book });
+  // The HQ shell loads this as a classic script. The server imports the same
+  // file but never shares the dialog's ephemeral review receipts.
+  if (typeof window !== "undefined") window.HQCalendarPlan = Object.freeze({ preview, book });
+  else globalThis[Symbol.for("hq.calendar.plan")] = Object.freeze({ allocate, addBody, matches });
 }());
