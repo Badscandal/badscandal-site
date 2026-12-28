@@ -35,9 +35,10 @@ const ids = (list) => list.map((x) => x.id);
 
 /* ---------- the tab bar ---------- */
 
-test("One shared bar for Ads, Content, Farm and Log out without old artist tabs", () => {
+test("One shared bar for Ads, Farm and Log out without old artist tabs", () => {
   const items = [...nav().matchAll(/<button[^>]*data-farea="([a-z]+)"[^>]*>[\s\S]*?<span>([^<]+)<\/span>/g)].map(m=>[m[1],m[2]]);
-  assert.deepEqual(items,[["review","Review"],["post","Library"],["make","Make"],["home","Home"],["farm","Accounts"],["sched","Calendar"],["phones","Phones"]]);
+  /* 28 Dec 2026: Content's Review, Library and Make are deleted */
+  assert.deepEqual(items,[["home","Home"],["farm","Accounts"],["sched","Calendar"],["phones","Phones"]]);
   assert.match(nav(),/data-hqads[\s\S]+<span>Ads<\/span>/);
   assert.doesNotMatch(nav(),/data-tab=|Profiles|Songs|Team/);
   assert.doesNotMatch(nav(), /Upcoming|More|nav-more|moreBtn/, "no Upcoming item and no More button");

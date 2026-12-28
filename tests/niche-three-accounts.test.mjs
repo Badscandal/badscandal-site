@@ -178,30 +178,6 @@ test("2. + Add account asks for the niche's three handles; saved with one missin
   assert.equal(needs.filter((n) => /Movie edits: no/.test(n.text)).length, 0, "a complete niche needs nothing");
 });
 
-test("3. Going out: a niche with no YouTube channel shows an amber 'No YouTube channel yet' light; it never stops Laura completing it", () => {
-  const page = { id: "pgmadeup0002", name: "x", family: "movie", styles: ["movie"], tiktok: "made_up_second", instagram: "", youtube: "", warming: [], retired: false };
-  const rec = { name: "touchme__movie-dialogue__n1", state: "taken", song: "touchme", style: "movie-dialogue", taken: { page: page.id, pageName: "x", family: "movie", by: "Luke", at: NOW - 2 * H1, platforms: ["tiktok"] } };
-  const seen = [{ page: page.id, platform: "tiktok", match: "exact", edit: rec.name, url: "https://www.tiktok.com/@made_up_second/video/1", day: "2026-12-08", bot: "Kevin", at: NOW - H1 }];
-  const v = U.lightsFor(rec, page, seen, [], {}, [], NOW);
-  const yt = v.lights.find((x) => x.platform === "youtube");
-  assert.deepEqual([yt.state, yt.text], ["missing", "No YouTube channel yet: add it in Accounts"]);
-  assert.equal(v.lights.find((x) => x.platform === "instagram").text, "No Instagram account", "TikTok and Instagram keep their grey line");
-  assert.equal(v.green, true, "TikTok is up: the missing channel never blocks post_complete");
-  /* a channel that exists but came after the take: no "Not going there" (nobody turns YouTube off for one video) */
-  const later = U.lightsFor(rec, { ...page, youtube: "made-up-later" }, seen, [], {}, [], NOW).lights.find((x) => x.platform === "youtube");
-  assert.deepEqual([later.state, later.text], ["none", "Sent before this YouTube channel was ready"]);
-  /* the page: amber, never "No YouTube account"; the card is green once the rest is up */
-  const { H, st } = edits();
-  st.posts = { items: [], banks: [], groups: FAMS, pages: [page], taken: [{ id: rec.name, title: "A made-up video", page: page.id, takenAt: NOW - 2 * H1, by: "Luke", platforms: [{ platform: "tiktok", state: "posted", url: "https://www.tiktok.com/@made_up_second/video/1" }] }] };
-  /* 9 Dec 2026: a video out everywhere it can go leaves Going out; the amber light shows while it is still going */
-  assert.doesNotMatch(H.waitingHtml(), /gocard/);
-  st.posts.taken[0].platforms[0].state = "waiting";
-  const html = H.waitingHtml();
-  assert.match(html, /<li class="golight l-missing"><i aria-hidden="true"><\/i><span class="gol"><b>YouTube<\/b><\/span><span class="got">No YouTube channel yet: add it in Accounts<\/span><\/li>/);
-  assert.doesNotMatch(html, /No YouTube account/);
-  assert.doesNotMatch(html, /gocard gogreen/, "still going out on TikTok");
-  assert.match(read("hq.html"), /\.golight\.l-missing > i\{background:var\(--warn,#FBBF24\)\}/);
-});
 
 test("4. Laura oversees YouTube for every niche: she reports a niche with no channel (report_issue no_channel), never skips it; channel_access clears it", async () => {
   const laura = instructionsFor("Laura", DEFAULT_ROSTER);

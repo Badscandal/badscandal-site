@@ -554,29 +554,8 @@ test("scores: old preset rows still count under their labels, typed rejects add 
   assert.equal(s.total, 6);
 });
 
-test("Review: Reject opens a box only (no preset buttons), Approve is one tap, an optional note on approve", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /Why\? \(be specific: which moment, what's wrong\)/);
-  assert.match(js, /What did you like\? \(optional\)/);
-  assert.match(js, /maxlength="1000"/);
-  assert.doesNotMatch(js, /data-ereason/, "no preset reason buttons");
-  assert.doesNotMatch(js, /overview && state\.overview\.reasons/, "the page never draws the preset list");
-  assert.match(js, /data-enote=/);
-  assert.match(js, /Your notes/);
-  const eok = js.slice(js.indexOf('hasAttribute("data-eok")'), js.indexOf('hasAttribute("data-eno")'));
-  assert.match(eok, /decide\(id, "approve"/, "Approve saves on the first tap");
-});
 
 /* 26 Nov 2026: Luke: approvals quicker, and a green border when approved. */
-test("Review: a tap marks the card at once (green when approved) and only that card is redrawn", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(html, /#workspace \.edcard\.ok\{[^}]*var\(--ok\)/); /* 6 Dec 2026 (UI overhaul): intended, a green edge, no glow */
-  assert.match(js, /function patch\(id\)/);
-  const eok = js.slice(js.indexOf('hasAttribute("data-eok")'), js.indexOf('hasAttribute("data-eno")'));
-  assert.doesNotMatch(eok, /draw\(\)|redraw\(/, "approving never redraws the whole list");
-  assert.match(eok, /patch\(/);
-});
 
 /* 27 Nov 2026 (Fable review): the machine can only learn from a decision if the log says what was in the
    edit: which film and scene, the tone, the caption, the song part and the lengths. */
@@ -607,14 +586,6 @@ test("a decision logs what the machine needs to learn: film, scene, tone, captio
 
 /* 28 Nov 2026 (Luke): "make it simpler, easier to use, and anything that gets rejected gets a red bar around it".
    The machine makes movie dialogue edits only now (romance first), and learns from his approvals and rejections. */
-test("Review: a rejected card gets a red border (approved stays green)", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, a 4 px edge in the status colour instead of a glowing border */
-  assert.match(html, /#workspace \.edcard\.no\{[^}]*border:\.5px solid var\(--bad-line\);[^}]*box-shadow:inset 4px 0 0 var\(--bad\)/);
-  assert.match(html, /#workspace \.edcard\.ok\{[^}]*box-shadow:inset 4px 0 0 var\(--ok\)/);
-  assert.match(js, /"no"\)/, "a rejected card has the class no");
-});
 
 /* 3 Dec 2026: a fourth screen, Ready to post (tests/edits-posts.test.mjs); two by two on a phone, four in a row from 520 px.
    5 Dec 2026 (style banks): intended new behaviour: six screens, Review · Ready to post · Posted · Make · Jobs · Set up;
@@ -628,7 +599,7 @@ test("Review: a rejected card gets a red border (approved stays green)", () => {
    is Review · Post · Make · Pages · Styles; How it's learning is in Styles. */
 /* 7 Dec 2026 (Make rework): intended, Luke: "REMOVE the Styles tab". Four areas: Review · Post · Make · Pages; How it's
    learning is in Pages. */
-test("the Farm has four areas on its own bar: Review, Post (Ready · Waiting · Done), Make (with Jobs), Pages", () => {
+test("the Farm has four areas on its own bar: Home, Accounts, Calendar, Phones", () => {
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
   /* 7 Dec 2026 (Accounts): intended, Luke: "the pages section change that to accounts" (the key stays "pages") */
@@ -637,21 +608,19 @@ test("the Farm has four areas on its own bar: Review, Post (Ready · Waiting · 
   /* 8 Dec 2026 (the Pamba build): intended. Accounts gains Farm (the accounts the iPhones run) and Schedule */
   /* 8 Dec 2026 (Accounts v2): intended, Luke: "let's get rid of the groups thing that's confusing ... make it like
      Pamba". Post reads Library; Accounts is Home · Accounts · Schedule · Phones; "pages" is off the bar (Records) */
-  assert.match(js, /var AREAS = \[\["review", "Review"\], \["post", "Library"\], \["make", "Make"\], \["home", "Home"\], \["farm", "Accounts"\], \["sched", "Calendar"\], \["phones", "Phones"\]\];/); /* 15 Dec 2026 (clarity round): one name per place: the heading and the bar say Calendar, as the compass did (it was Schedule here) */ /* 8 Dec 2026 (Accounts v3): the old Groups view ("pages", Records) is deleted */
+  /* 28 Dec 2026 (Luke: "we can fully delete the old content section now"): intended. Review, Library and Make are deleted */
+  assert.match(js, /var AREAS = \[\["home", "Home"\], \["farm", "Accounts"\], \["sched", "Calendar"\], \["phones", "Phones"\]\];/); /* 15 Dec 2026 (clarity round): one name per place: the heading and the bar say Calendar, as the compass did (it was Schedule here) */ /* 8 Dec 2026 (Accounts v3): the old Groups view ("pages", Records) is deleted */
   assert.doesNotMatch(js, /function pagesHtml|function pageFormHtml|function farmList|data-pgadd|\["pages", "Records"\]/, "the Groups view and its forms are gone");
   assert.doesNotMatch(js, /function stylesHtml|function styleFormHtml|fmStylesDot/, "the Styles area and its form are gone");
-  /* 15 Dec 2026 (clarity round): the third shelf reads Published, the word the compass uses for the same place (it was Posted); its key is unchanged */
-  assert.match(js, /var POSTS3 = \[\["ready", "Ready"\], \["waiting", "Going out"\], \["done", "Published"\]\];/);
   assert.match(js, /How it's learning/);
   assert.doesNotMatch(js, /function stockHtml/);
-  assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["review", "post", "make", "home", "farm", "sched", "phones"]);
+  assert.deepEqual([...html.matchAll(/<button[^>]*data-farea="([a-z]+)"/g)].map((m) => m[1]), ["home", "farm", "sched", "phones"]);
   assert.doesNotMatch(html, /fmStylesDot/);
   assert.match(html, /<nav class="nav fmnav" id="farmNav"/);
   assert.match(html, /body\.ws-farm #farmNav\{display:flex\}/);
   assert.doesNotMatch(html, /id="farmTabs"|class="edsubs"|\.edsubs\{/, "the old switch and tabs are gone");
-  assert.match(html, /\.edbanks\{display:flex;flex-wrap:wrap;/);
-  assert.doesNotMatch(html, /\.edbanks\{[^}]*overflow-x:auto/);
-  assert.match(html, /\.edplat a\{[^}]*min-height:44px;min-width:44px;/, "the Open link is a 44 px target");
+  /* 28 Dec 2026: the Library's bank chips and Open links (and their styles) are deleted with Content */
+  assert.doesNotMatch(html, /\.edbanks\{|\.edplat a\{/);
 });
 
 /* 3 Dec 2026 (Make overhaul): Make no longer asks Tone or Footage. It asks Mood (which limits the songs), Song, Genre
@@ -660,17 +629,6 @@ test("the Farm has four areas on its own bar: Review, Post (Ready · Waiting · 
 /* 7 Dec 2026 (Make rework): intended change. Make asks what you're making first (three group cards); Movie edits then asks
    Vibe, Look, Song (no Mood, Genre or Edit style pickers: the vibe and the look stand for them, and the server maps them,
    tests/edits-make-rework.test.mjs). The job still carries tone, footage and seconds 31 for an old worker. */
-test("Make: the group first, then Vibe, Look and Song for Movie edits (no Mood, Genre or Edit style pickers); the body sends vibe and look", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const form = js.slice(js.indexOf("function makeHtml"), js.indexOf("function jobsHtml"));
-  assert.doesNotMatch(form, /name="styles"|name="seconds"|name="tone"|name="footage"|radio\("mood"|radio\("genre"/, "no style boxes, no length, no tone, no footage, no mood, no genre");
-  for (const n of ["group", "vibe", "look", "song"]) assert.match(form, new RegExp('step\\("' + n + '"'));
-  const body = js.slice(js.indexOf("function makeBody"), js.indexOf("function readLast"));
-  assert.match(body, /var b = \{ vibe: m\.vibe, song: m\.song, couple: m\.couple, n: m\.n, lang: m\.lang, model: m\.model \}/);
-  assert.match(body, /if \(m\.look === MIX_KEY\) b\.look = MIX_KEY;/);
-  const job = E.validateJob({ vibe: "heartbreak", editStyle: "dialogue", styles: ["movie-dialogue"], song: "touchme", n: 3 }, ["touchme"]).job;
-  assert.deepEqual([job.seconds, job.tone, job.footage, job.mood, job.genre, job.vibe], [31, "heartbreak", "romance", "heartbreak", "romance", "heartbreak"]);
-});
 
 /* ---------- Full screen (30 Nov 2026, Luke): the scene fills the screen, glowing words, cut on the beat ---------- */
 test("Full screen is a style of its own that tells a film scene, like the dialogue scene", () => {
@@ -691,15 +649,6 @@ test("Full screen is a style of its own that tells a film scene, like the dialog
 
 /* 7 Dec 2026 (Make rework): intended change. Look is its own step for Movie edits, from the overview's looks (Subtitle
    card, Full screen, Retro film, Song only, Flow edit 16:9) plus Mix (takes turns between the looks that fit) */
-test("Make: Look offers the overview's looks plus Mix; a look that can't be picked is grey with its reason on the card", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const form = js.slice(js.indexOf("function makeHtml"), js.indexOf("function jobsHtml"));
-  assert.match(form, /step\("look", num\+\+, "Look"/);
-  assert.match(js, /m\.looks\.push\(\{ key: MIX_KEY, label: "Mix"/);
-  assert.match(js, /function choiceCard\(cls, name, key, label, hint, on, why, extra, said\) \{\n    if \(why\) return '<button type="button" class="' \+ cls \+ " off"/);
-  assert.match(js, /function onlyScenes\(j\) \{ return !!\(j\.styles && j\.styles\.length && j\.styles\.every\(/);
-  assert.deepEqual(E.LOOKS.map((l) => l.label), ["Subtitle card", "Full screen", "Retro film", "Song only", "Flow edit 16:9", "Flow edit 9:16"]);   /* 8 Dec 2026: + 9:16 */
-});
 
 /* 6 Dec 2026 (Social Farm UI overhaul): intended change. The Farm | Edits switch is gone; the old Farm side opens Today
    (tests/edits-banks-page.test.mjs checks every old saved value) */
@@ -727,16 +676,6 @@ test("Accounts: Numbers only is in + Add account and + Record a post is on the a
 });
 
 /* 30 Nov 2026 (Luke): "when jobs are completed i want the Jobs [card] to be green ... around it". */
-test("Jobs: a finished job gets the same green border as an approved edit", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const html = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  /* 6 Dec 2026 (Social Farm UI overhaul): intended change, the same green 4 px edge as an approved edit (no glow) */
-  assert.match(html, /#workspace \.edjob\.done\{[^}]*box-shadow:inset 4px 0 0 var\(--ok\)/);
-  /* 6 Dec 2026 (Social Farm UI overhaul): intended, the job's kind is worked out in jobKind and drawn by jobCard */
-  const kind = js.slice(js.indexOf("function jobKind"), js.indexOf("\n  function ", js.indexOf("function jobKind") + 10));
-  assert.match(kind, /st === "done"/);
-  assert.match(js, /done: " done"/, "a finished job card has the class done");
-});
 
 
 /* 1 Dec 2026 (Luke): "a lot of the videos make no sense, sometimes it's just talk with friends". Make gets
@@ -756,36 +695,6 @@ test("Couple only: on unless Make turns it off, and only for scenes", () => {
    (a stepper), Made by and Language. Style type (Romantic) is no longer asked: the server still reads an old page's type.
    7 Dec 2026 (Make rework): intended, the new order: group, Vibe, Look, Couple only (where it applies), Song, How many,
    Made by, Language */
-test("Make: Couple only (ticked) where it applies, with the editor first, followed by Vibe, Look, Couple only, Song, How many and Language", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const make = js.slice(js.indexOf("function makeHtml"), js.indexOf("\n  function ", js.indexOf("function makeHtml") + 10));
-  assert.match(make, /type="checkbox" name="couple"' \+ \(m\.couple \? " checked" : ""\)/);
-  const at = (n) => make.indexOf(n);
-  const order = ['step("group"', 'step("model"', 'step("vibe"', 'step("look"', 'step("couple"', 'step("song"', 'step("n"', 'step("lang"'].map(at);
-  assert.ok(order.every((x) => x > 0), JSON.stringify(order));
-  assert.deepEqual(order.slice().sort((a, b) => a - b), order, "in Luke's order");
-  assert.match(js, /mk\.couple !== false/);
-  assert.match(make, /Coming soon|s\.why/);
-});
 
 
 /* 8 Dec 2026 (Luke: "we also need to create a 9:16 version for fullscreen like the flow edits") */
-test("Flow edit 9:16: frame tall only for a flow job the Mac can make; kept on the job, the recipe and its lines; never in Mix", () => {
-  const SONGS = ["touchme", "loveyou"];
-  const base = { vibe: "heartbreak", song: "touchme", n: 2, model: "opus5", editStyle: "flow", styles: ["movie-flow"], frame: "tall" };
-  assert.throws(() => E.validateJobs(base, SONGS, { workerStyles: ["flow"] }), /Flow edit 9:16: the Mac mini can't make it yet/);
-  const j = E.validateJobs(base, SONGS, { workerStyles: ["flow", "flowtall"] }).jobs[0];
-  assert.equal(j.frame, "tall");
-  assert.match(E.jobLine(j), /Flow edit 9:16/);
-  assert.throws(() => E.validateJobs({ ...base, frame: "square" }, SONGS, { workerStyles: ["flow", "flowtall"] }), /Only a Flow edit can be 9:16/);
-  assert.throws(() => E.validateJobs({ ...base, editStyle: "dialogue", styles: ["movie-dialogue"] }, SONGS, { workerStyles: ["dialogue", "flowtall"] }), /Only a Flow edit can be 9:16/);
-  const wide = E.validateJobs({ ...base, frame: undefined }, SONGS, { workerStyles: ["flow", "flowtall"] }).jobs[0];
-  assert.equal(wide.frame, undefined);
-  assert.equal(E.cleanRecipe({ style: "movie-flow", frame: "tall" }).frame, "tall");
-  assert.match(E.recipeLine({ style: "movie-flow", film: "a-made-up-film-2004", tone: "heartbreak", look: "centre", frame: "tall" }), /Flow edit 9:16 \(centred words\)/);
-  assert.ok(!E.mixLooks("touchme", "heartbreak", ["dialogue", "lyric", "flow", "retro", "flowtall"]).some((l) => l.key === "flowtall"));
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /if \(l && l\.frame\) b\.frame = l\.frame;/);
-  assert.match(js, /if \(j\.frame && j\.editStyle==="flow"\) b\.frame = j\.frame;/);
-  assert.match(js, /return !l\.noMix && !lookWhy/);
-});

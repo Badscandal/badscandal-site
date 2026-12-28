@@ -30,7 +30,7 @@ function workspaces(saved, linked = false, focus = false, hash = "") {
   if (focus) body.dataset = {hqMode:"content-farm"};
   const btn = (ws) => { const a = {}, on = {}; return { getAttribute: (k) => (k === "data-ws" ? ws : a[k]), setAttribute: (k, v) => { a[k] = v; },
     addEventListener(type, fn) { on[type] = fn; }, click() { if (on.click) on.click(); }, focus() {}, _a: a, _on: on }; };
-  const btns = ["badscandal", "farm", "accounts", "label"].map(btn);
+  const btns = ["badscandal", "accounts", "label"].map(btn);   /* 28 Dec 2026: the Content tab is deleted */
   const events = [];
   const doc = { body, readyState: "loading", addEventListener() {}, getElementById: () => null, querySelector: () => null,
     querySelectorAll: (q) => (/wsSwitch/.test(q) ? btns : []), dispatchEvent: (e) => events.push(e) };
@@ -52,39 +52,34 @@ test("a link to a dashboard tab opens above a remembered workspace without chang
   }
 });
 
-test("the switch reads BADSCANDAL · Content · Farm (Label hidden 8 Dec); the bar has each half's areas", () => {
+test("the switch reads BADSCANDAL · Farm (Label hidden 8 Dec, Content deleted 28 Dec); the bar has Farm's areas", () => {
   const html = read("hq.html");
   const order = [...html.matchAll(/<button type="button" role="tab" data-ws="([a-z]+)"[^>]*>([^<]+)</g)].map((m) => m[1] + ":" + m[2]);
   /* 18 Dec 2026 (Luke: put BADSCANDAL back at the top, for the ads): intended. BADSCANDAL is first again, and the
      accounts half keeps the name Farm it has had since 15 Dec (it was "Accounts" before #251) */
-  assert.deepEqual(order, ["badscandal:BADSCANDAL", "farm:Content", "accounts:Farm"]);
-  /* 26 Dec 2026 (HQ is Farm only): intended. The Content tab is kept in the page but hidden, and its areas are off the bar */
-  assert.match(html, /<button type="button" role="tab" data-ws="farm" hidden>Content</);
-  assert.match(html, /#farmNav \[data-farea="review"\],#farmNav \[data-farea="post"\],#farmNav \[data-farea="make"\]\{display:none\}/);
+  /* 28 Dec 2026 (Luke: "we can fully delete the old content section now"): intended. The Content tab (hidden since
+     26 Dec) and its three areas' buttons are deleted */
+  assert.deepEqual(order, ["badscandal:BADSCANDAL", "accounts:Farm"]);
+  assert.doesNotMatch(html, /data-ws="farm"|data-farea="(review|post|make)"/);
   /* 8 Dec 2026 (Accounts v2): intended. Accounts is Home · Accounts · Schedule · Phones; there is no Groups button
      any more, and Content's Post reads Library */
   assert.match(html, /data-farea="home">[\s\S]*?<span>Home<\/span>/);
   assert.match(html, /data-farea="farm">[\s\S]*?<span>Accounts<\/span>/);
-  assert.match(html, /data-farea="post">[\s\S]*?<span>Library<\/span>/);
   assert.doesNotMatch(html, /<span>Groups<\/span>|<span>Farm<\/span>|data-farea="pages"><svg/);
   assert.match(html, /data-farea="phones">[\s\S]*?<span>Phones<\/span>/);
-  /* the CSS shows Content's three under Content and Accounts' four under Accounts */
+  /* the CSS shows Farm's four only in Farm */
   assert.match(html, /body\.ws-farm:not\(\.ws-accounts\) #farmNav \[data-farea="home"\]/);
-  assert.match(html, /body\.ws-accounts #farmNav \[data-farea="review"\]/);
 });
 
 /* 26 Dec 2026 (HQ is Farm only): intended change. Content is gone: a remembered or picked Content opens Farm, and the
    hidden Content tab is skipped by the arrow keys */
-test("Farm is the one Farm workspace; a remembered or picked Content opens Farm; the Content tab is hidden and skipped by the keys", () => {
+test("Farm is the one Farm workspace; a remembered or picked Content opens Farm; the keys move between BADSCANDAL and Farm", () => {
   const a = workspaces("accounts");
   assert.equal(a.W.current(), "farm");
   assert.equal(a.W.mode(), "accounts");
   assert.ok(a.body.classList.contains("ws-farm") && a.body.classList.contains("ws-accounts"));
-  assert.equal(a.btns[2]._a["aria-selected"], "true");
-  assert.equal(a.btns[1]._a["aria-selected"], "false");
-  assert.equal(a.btns[1].hidden, true, "the Content tab is hidden");
-  assert.equal(a.btns[1].tabIndex, -1);
-  assert.equal(a.btns[1]._on.click, undefined, "and does nothing");
+  assert.equal(a.btns[1]._a["aria-selected"], "true");
+  assert.equal(a.btns[0]._a["aria-selected"], "false");
   a.W.select("farm");
   assert.equal(a.W.current(), "farm");
   assert.equal(a.W.mode(), "accounts", "picking Content opens Farm");
@@ -92,7 +87,7 @@ test("Farm is the one Farm workspace; a remembered or picked Content opens Farm;
   assert.equal(a.ls.getItem("bs_hq_ws"), "accounts");
   const f = workspaces("farm");
   assert.equal(f.W.mode(), "accounts", "an old saved Content opens Farm");
-  assert.equal(f.btns[2]._a["aria-selected"], "true");
+  assert.equal(f.btns[1]._a["aria-selected"], "true");
   assert.equal(f.ls.getItem("bs_hq_ws"), "accounts", "and the saved choice is put right");
   assert.equal(workspaces("", false, false, "#content").W.mode(), "accounts", "an old Content link opens Farm");
   /* the arrow keys move between the visible tabs only: BADSCANDAL and Farm */
@@ -100,11 +95,11 @@ test("Farm is the one Farm workspace; a remembered or picked Content opens Farm;
   const key = (b, name) => b._on.keydown({ key: name, preventDefault() {} });
   key(k.btns[0], "ArrowRight");
   assert.equal(k.W.mode(), "accounts", "from BADSCANDAL the next tab is Farm, not Content");
-  key(k.btns[2], "ArrowRight");
+  key(k.btns[1], "ArrowRight");
   assert.equal(k.W.current(), "badscandal", "and it wraps back to BADSCANDAL");
   key(k.btns[0], "ArrowLeft");
   assert.equal(k.W.mode(), "accounts");
-  key(k.btns[2], "Home");
+  key(k.btns[1], "Home");
   assert.equal(k.W.current(), "badscandal");
   key(k.btns[0], "End");
   assert.equal(k.W.mode(), "accounts");
@@ -186,7 +181,6 @@ test("Phones: the iPhone farm card and the Mac mini box (moved out of Make)", ()
   assert.match(html, /id="fmMc"[\s\S]*Mac mini/);
   assert.match(html, /details class="fold fmmcfold" open/, "open by default");
   H.state().sub = "make";
-  assert.doesNotMatch(H.makeHtml({ songs: [], jobs: [] }), /fmMc/);
   assert.doesNotMatch(read("js/hq-edits.js").split("function phonesHtml")[0], /id="fmMc"/, "the box is drawn only in Phones");
 });
 
@@ -250,9 +244,7 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
   assert.match(act, /31 videos · 0 like attempts · searched “movie edits” · 1 screenshot/);
   assert.match(act, /src="\/api\/edits\/farm\/shot\/shot1"/);
   st.acTab = "";
-  /* 8 Dec 2026 (Accounts v3): Schedule is for the accounts ticked (tests/hq-accounts-v3-page.test.mjs has the card) */
-  assert.match(H.autoBtn({ id: "edit-a" }, ["instagram:badscandalfans"]), /data-fmauto="edit-a" data-label="Schedule">Schedule</);
-  assert.match(H.autoBtn({ id: "edit-a" }, []), /disabled>Tick an account</, "nothing ticked: nothing to send");
+  /* 28 Dec 2026: the Library card's Schedule button (autoBtn) is deleted with Content; New post books from the Calendar */
   st.farm = null;
 });
 
@@ -281,8 +273,7 @@ test("Content and Farm mode (still there, off) opens Farm and keeps the artist w
     assert.equal(a.W.mode(),"accounts","26 Dec 2026: HQ is Farm only");
     assert.equal(a.btns[0].hidden,true);
     assert.equal(a.btns[0].tabIndex,-1);
-    assert.equal(a.btns[1].hidden,true,"the Content tab is hidden too");
-    assert.equal(a.btns[2].textContent,"Farm");
+    assert.equal(a.btns[1].textContent,"Farm");
     a.W.select("badscandal");
     assert.equal(a.W.current(),"farm");
     a.W.select("farm");
@@ -341,14 +332,7 @@ test("19 Dec 2026: historical status messages keep useful failure details withou
   const {H}=edits("accounts"), st=H.state();
   const now=Date.now();
   st.farm={now,accounts:[],phones:[],schedule:[],online:true,youtube:{channels:[],rows:[]}};
-  const video={id:"fake",by:"Nova",approvedBy:"Laura",title:"A clip",lights:[
-    {platform:"youtube",handle:"laura.sample",label:"YouTube",state:"problem",text:"Laura couldn't upload it: Processing failed"},
-    {platform:"instagram",label:"Instagram",state:"waiting",text:"HQ sent it to Steve at 12:45"}]};
-  const html=H.takenCard(video);
-  assert.match(html,/Processing failed/);assert.match(html,/@laura\.sample/);
-  assert.doesNotMatch(html,/\b(?:Steve|Nova|Laura|Grok)\b/);
-  video.lights[0]={platform:"youtube",handle:"example",label:"YouTube",state:"waiting",text:"Laura posts it after TikTok and Instagram"};
-  assert.doesNotMatch(H.takenCard(video),/Laura|Steve|Nova|Grok/);
+  /* 28 Dec 2026: Going out (takenCard, where these lights were drawn) is deleted with Content */
   const post={id:"p1",account:"tiktok:demo",kind:"post",status:"scheduled",hq:true,at:now+3600000,caption:"A song by Laura",captionBy:"Kevin",frozen:true};
   const item=H.schedRowHtml(post);
   assert.doesNotMatch(item,/Kevin/);assert.match(item,/A song by Laura/);

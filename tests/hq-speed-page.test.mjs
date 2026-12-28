@@ -298,7 +298,8 @@ test("an old Content start opens Farm Home with a verified session, no staff car
   assert.equal(p.api("/api/edits/farm/overview").length,1);
   assert.doesNotMatch(p.el("editsBody").innerHTML,/From the bots|fmBotsSlot|Confirm the made-up page/);
   for(const startedAt of [before,Date.now()+1000]){p.fire("hq:refreshed",{loggedIn:true,startedAt});await flush();}
-  assert.equal(p.api("/api/edits/review").length,1);
+  /* 28 Dec 2026: Review is deleted, so its list is never asked for; New post's videos are read once */
+  assert.equal(p.api("/api/edits/review").length,0);
   assert.equal(p.api("/api/edits/posts").length,1);
 });
 

@@ -227,31 +227,7 @@ function page({ me = { name: "Luke", role: "admin", owner: true }, sample = fals
 const ITEM = (o = {}) => ({ id: "loveyou__hj-photo__0a1b2c3d", fileName: "a.mp4", size: 10, group: "stock", family: "stock", readyAt: NOW - H, title: "Love you", hers: true, ...o });
 const POSTS = (pages, o = {}) => ({ items: [ITEM()], banks: [{ id: "stock", name: "Female power (English)", threshold: 0 }], groups: [{ key: "stock", label: "Female power (English)" }], pages: pages.map(B.pageOut), taken: [], ...o });
 
-test("page: her card offers only niches with herPhotos; with none it says so plainly; a stock card offers every Female power (English) niche", () => {
-  const { H, st } = page();
-  /* 11 Dec 2026 (library-pick-lock): Luke's login now sees the account pick first on a Female power (English) card until
-     that type is set up; "Not now" (pickSkip) gives the plain card this test checks */
-  st.pickSkip = { stock: 1 };
-  st.posts = POSTS([JOURNAL, POWER]);
-  let h = H.postActs(ITEM());
-  assert.match(h, /Her photos &amp; videos: no niche gets these yet\./);
-  assert.doesNotMatch(h, /made_up_power|made_up_journal/);
-  st.posts = POSTS([{ ...JOURNAL, herPhotos: true }, POWER]);
-  h = H.postActs(ITEM());
-  assert.match(h, /made_up_journal/);
-  assert.doesNotMatch(h, /made_up_power/, "the other niche is never offered");
-  const s = H.postActs(ITEM({ id: "loveyou__stock-badgirl__0a1b2c3e", hers: undefined }));
-  assert.match(s, /made_up_journal/);
-  assert.match(s, /made_up_power/);
-  assert.equal(H.mayGet(POWER, ITEM()), false);
-});
 
-test("page: Ready shows the line and tags her cards", () => {
-  const { H } = page();
-  const h = H.readyHtml(POSTS([JOURNAL, POWER], { hersLine: B.HERS_NONE }));
-  assert.match(h, /class="ednote edwarn edhersline" role="status">Her photos &amp; videos: no niche gets these yet/);
-  assert.match(h, /<span class="fmpill edhers">Her photos &amp; videos<\/span>/);
-});
 
 // 19 Dec: retire the separate personal media switch. Keep account locks and stored restrictions.
 test("Accounts has one three-platform heading and no separate footage toggle for anyone", () => {
@@ -269,25 +245,4 @@ test("Accounts has one three-platform heading and no separate footage toggle for
   assert.doesNotMatch(readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8"), /data-acher|pages\/herphotos/);
 });
 
-test("page: the upload asks for a category (required, nothing picked first) and refuses to send without one", async () => {
-  const { H, st, sent } = page();
-  st.posts = POSTS([JOURNAL]);
-  st.up = { kind: "", title: "", song: "" };
-  const form = H.uploadHtml();
-  assert.match(form, /<select data-up="kind" required aria-required="true"><option value="" selected>Choose a category<\/option><option value="movie">Movie edits<\/option><option value="anime">Anime Edits<\/option><option value="stock">Female power \(English\)<\/option><option value="stock-hers">Female power \(English\) · her photos &amp; videos<\/option><\/select>/);
-  st.upFile = { name: "a.mp4", type: "video/mp4", size: 10 };
-  assert.equal(await H.sendUpload(), false);
-  assert.equal(st.up.err, "Choose a category first: what is it?");
-  st.up.kind = "nope";
-  assert.equal(await H.sendUpload(), false);
-  assert.equal(sent.length, 0, "nothing sent");
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /data-upopen"\) && inFarm\(\)\) \{ state\.up = state\.up \|\| \{ kind: "",/, "opening the form picks nothing");
-});
 
-test("page: Make's Her photos & videos keeps Photos / Videos / Random and says Choose one plainly", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /var HJ_KIND_DEF = \[\["photo", "Photos"\], \["video", "Videos"\], \["any", "Random"\]\];/);
-  assert.match(js, /var HJ_PICK_DEF = \[\["random", "Random"\], \["one", "Choose one"\], \["rotate", "Rotate between"\]\];/);
-  assert.match(js, /Tap one to choose it\./);
-});

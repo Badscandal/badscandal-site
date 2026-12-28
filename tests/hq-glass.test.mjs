@@ -76,11 +76,10 @@ test("the pointer's light: a mouse only, one measure a frame, and the class the 
   assert.match(bare, /\.lit\{background-image:radial-gradient\([^}]*var\(--mx,50%\) var\(--my,0%\)/);
 });
 
-test("the full-screen viewer's drawing rules stay inside it: a Songs card is also .rc", () => {
+test("no bare .rc rule lifts a Songs card (also .rc) out of the page (28 Dec 2026: the full-screen viewer is deleted)", () => {
   const css = STYLE.replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(css, /(^|[},\n])\.rc\{[^}]*position:absolute/, "a bare .rc rule lifts every Coming up card out of the page");
-  assert.match(css, /\.reel-chrome \.rc\{position:absolute;inset:0;/);
-  assert.match(read("js/hq-edits.js"), /class="rc rc-tt"/);
+  assert.doesNotMatch(read("js/hq-edits.js"), /class="rc rc-tt"/);
   assert.match(read("js/hq-staff.js"), /relcard rc/);
 });
 

@@ -155,9 +155,7 @@ test("the page (8 Dec 2026): no Videos a day and no 'not enough approved' line o
   assert.doesNotMatch(js, /perDaySel\('data-acset="perDay"'|data-acadd="perDay"/, "the YouTube Videos a day box is gone");
   assert.doesNotMatch(js, /shortHtml\(|Posts a day not set|set how many videos a day Laura posts/);
   assert.doesNotMatch(js, /checksHtml\(p\.uploadChecks\)|function checksHtml\(/);
-  assert.match(js, /if \(nc\) return '<p class="ednote edwarn">Set up a YouTube channel for/);
-  assert.match(js, /!state\.decided\[it\.id\] && !channelMissing\(it\.group\)/, "Approve all skips them");
-  assert.match(js, /\.map\(lightHtml\)/);
+  /* 28 Dec 2026: Review (where Approve waited for a channel) and Going out (its lights) are deleted with Content */
   assert.match(readFileSync(new URL("../netlify/lib/uploads.mjs", import.meta.url), "utf8"), /" couldn't upload it" \+ \(up\.note/);
 });
 test("channel_access: Laura puts the channel on the group and confirms; lost turns it red and stops uploads; the light", async () => {
@@ -321,8 +319,7 @@ test("social_farm: any bot reads Social Farm as text, read only; posts a day not
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   /* 8 Dec 2026 (Accounts v3): said on the YouTube account's row; Going out lost its filter (it is information only) */
   assert.doesNotMatch(js, /Posts a day not set/);
-  // 19 Dec 2026: the short note identifies active work and points to Calendar for results.
-  assert.match(js, /Upcoming and active posts in Dublin time\. See Calendar for results\./);
+  /* 28 Dec 2026: Going out (its short note pointed to Calendar for results) is deleted with Content */
 });
 
 /* 8 Dec 2026 (Luke: "change lauras slot to irish times since the phones are in ireland"): summer time moves the clock */

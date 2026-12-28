@@ -47,7 +47,9 @@ test("/admin, /admin.html and /stats are permanent, forced redirects to /hq; rob
   for (const id of ["loginForm", "wsSwitch", "farmNav", "adsReport", "editsBody"]) assert.match(page, new RegExp('id="' + id + '"'), id);
   for (const id of ["growth", "growth-fans", "ads", "releases","today","songs","pages","team","profiles","messages"]) assert.doesNotMatch(page, new RegExp('id="' + id + '"'), id);
   assert.doesNotMatch(page, /<section[^>]*id="money"/);
-  const order = ["badscandal", "farm", "accounts"].map(s=>page.indexOf('data-ws="'+s+'"'));
+  /* 28 Dec 2026: the Content tab (data-ws="farm") is deleted; BADSCANDAL (Ads) and Farm remain */
+  assert.doesNotMatch(page, /data-ws="farm"/);
+  const order = ["badscandal", "accounts"].map(s=>page.indexOf('data-ws="'+s+'"'));
   assert.ok(order.every((i) => i > 0), "each is in the nav");
   assert.deepEqual([...order].sort((a, b) => a - b), order, "the chip nav is in Luke's order");
 });

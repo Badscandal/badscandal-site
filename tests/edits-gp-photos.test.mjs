@@ -102,12 +102,6 @@ const OV = () => ({ ...Sample.sampleOverview(NOW), drive: { ok: true }, mode: "m
   models: E.MODELS, langs: E.LANGS, maxEdits: 50, vibes: E.VIBES, looks: E.LOOKS, captionMax: 160,
   worker: { online: true, styles: ["dialogue", "badgirl"], library: {}, hjMedia: [] } });
 
-test("page: no group sends a photo, whatever an old saved Make holds", () => {
-  const P = page();
-  assert.equal("photo" in P.makeBody(OV(), { group: "stock", n: 1, photo: "photo-1" }), false);
-  assert.equal(P.makeModel(OV(), { group: "lines", n: 1, photo: "mix" }).group, "", "an old saved Brazil pick opens the chooser");
-  assert.deepEqual(clone(P.makeBody(OV(), { group: "lines", n: 1, photo: "mix" })), {});
-});
 
 /* ---------- the shared big previews (8 Dec 2026), now her photos & videos only ---------- */
 const SIGGED = [["hj-pic-one", "photo"], ["hj-pic-two", "photo"], ["hj-clip-one", "video"], ["hj-clip-two", "video"]].map(([id, kind], i) => ({ id, label: "Made-up " + i, kind, thumb: GREY, sig: "0a1b2c3d" + i }));
@@ -182,33 +176,3 @@ test("previews: an older Mac's gpPhotos are not kept, and a preview for one of t
    Female power (English)) first ideas were still being written when Make started following them; leaving
    Make (or the phone sleeping) stopped the following for good, so the Mac's answer never showed ("Writing ideas…" stayed).
    Female power (English) already had an answered request, so it never met this. */
-test("captions: a request still being written is followed again when Make is drawn, waits (doesn't stop) while Make is away, and stops blocking More ideas when old", async () => {
-  let T = Date.parse("2026-12-08T10:00:00Z");
-  const FakeDate = class extends Date { static now() { return T; } };
-  const JS = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const intervals = [], cleared = [];
-  const doc = { getElementById: () => null, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], hidden: false, hasFocus: () => true };
-  const win = { addEventListener() {}, matchMedia: () => ({ matches: false }) };
-  const waiting = { id: "imadeup0001", family: "badgirl", n: 10, state: "waiting", at: T, lines: [], error: "" };
-  win.HQ = { sample: false, postJSON: () => Promise.resolve({ s: 200, j: { ok: true } }), getJSON: (u) => Promise.resolve(/ideas\?family=badgirl/.test(u) ? { s: 200, j: { request: waiting, dislikes: [] } } : { s: 200, j: {} }) };
-  const ctx = { window: win, document: doc, localStorage: { getItem: () => null, setItem() {} }, fetch: () => new Promise(() => {}),
-    setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: (id) => cleared.push(id), setTimeout: () => 0, clearTimeout() {},
-    Date: FakeDate, JSON, Math, String, Number, Object, Array, Promise, parseInt, isNaN };
-  win.document = doc;
-  vm.createContext(ctx); vm.runInContext(JS, ctx);
-  const P = win.HQEdits, ov = OV(), mk = { group: "stock", n: 3 };
-  const n0 = intervals.length;
-  P.makeHtml(ov, mk);
-  await new Promise((r) => setTimeout(r, 0));
-  assert.equal(intervals.length, n0 + 1, "the waiting request is followed");
-  const tick = intervals[n0], id = n0 + 1;
-  tick();   /* a tick while Make isn't on screen (this page has no Make on screen) */
-  assert.ok(!cleared.includes(id), "it waits instead of stopping for good");
-  T += 4 * 60000 + 1000; tick();   /* past its 4 minutes: this round stops */
-  assert.ok(cleared.includes(id));
-  T += 2 * 60000;
-  const html = P.makeHtml(ov, mk);
-  assert.equal(intervals.length, n0 + 2, "drawn again: the request is followed again");
-  assert.match(html, /data-capmore="1">More ideas</, "a request older than 5 minutes no longer blocks More ideas");
-  assert.match(html, /data-capadd="1">\+ Add my own</);
-});

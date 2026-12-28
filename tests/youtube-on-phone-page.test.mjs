@@ -59,20 +59,16 @@ test("on a phone it reads like the other phone accounts, and comes off through i
   assert.deepEqual({ ...p.posts[0][1] }, { page: PG, phone: "" });
 });
 
-test("scheduling ticks TikTok, Instagram and the phone's YouTube, in that order; a channel not on a phone is a line saying it waits", () => {
+test("scheduling offers TikTok, Instagram and the phone's YouTube, in that order; a channel not on a phone is left out", () => {
   const p = page(), it = { id: "touchme__movie-flow__test1234", family: "movie", style: "movie-flow", state: "ready" };
   const three = farm({ accounts: [acc(YT), acc(IG), acc(TT)] });
   open(p, { pg: pg({ youtube: "made-up-c", youtubePhone: true }), farm: three }, "");
   const list = p.H.schedAccounts(it);
   assert.deepEqual([...list.map((r) => r.id)], [TT, IG, YT]);
-  assert.deepEqual([...p.H.tickedFor(it, list)], [TT, IG, YT]);
-  assert.doesNotMatch(p.H.tickHtml(it, list, p.st.posts.pages), /Mac posts|YouTube connection/);
+  /* 28 Dec 2026: the Library card's ticks (tickedFor, tickHtml) are deleted with Content; New post's line is below */
   open(p, { pg: pg(), farm: farm() }, "");
   const two = p.H.schedAccounts(it);
   assert.deepEqual([...two.map((r) => r.id)], [TT, IG]);
-  const line = p.H.tickHtml(it, two, p.st.posts.pages);
-  assert.match(line, /YouTube \(@old-one\) isn&#39;t on a phone yet: its Short waits until you add the channel to a phone in Accounts/);
-  assert.doesNotMatch(line, /Mac|API|connection/);
 });
 
 test("New post: a phone-run group needs no Mac, books its YouTube once it is posting, and says so while it isn't", () => {

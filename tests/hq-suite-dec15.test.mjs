@@ -297,61 +297,7 @@ const POSTS = { items: [{ id: "songa__movie-dialogue__r1", group: "movie" }, { i
   banks: [{ id: "movie", name: "Movie edits", threshold: 5 }, { id: "stock", name: "Female power (English)", threshold: 0 }, { id: "unsorted", name: "Unsorted" }], taken: [] };
 const SETUP = { pages: [{ id: "pg1", name: "Movie edits", styles: ["movie"] }, { id: "pg2", name: "Not set", notSet: true, styles: ["stock"] }] };
 
-test("Make has one activity menu above the form and keeps stock information in the chooser", () => {
-  const p = page(); p.st.sub = "make";
-  assert.equal(p.S.coverModel(),null);
-  p.st.posts = plain(POSTS); p.st.setup = plain(SETUP);
-  p.st.farm = farm({ accounts: ACCS });
-  p.st.scores = { total: 9, styles: [{ key: "movie-dialogue", approved: 7, rejected: 2 }] };
-  assert.deepEqual(plain(p.S.takers()), [{ id: "pg1", styles: ["movie"], perDay: 2 }]);
-  const stock=p.S.coverModel().find(x=>x.id==="movie");
-  assert.equal(stock.cover,1); assert.equal(stock.perDay,2);
-  assert.equal(stock.approval.rate,78);
-  const html=p.S.mainHtml();
-  assert.match(html,/^<div id="mkTools"><nav class="su-jump"/);
-  assert.doesNotMatch(html,/suMakeNext|Make next|data-sumake/);
-  for(const id of ["edJobs","fmDl"]){
-    assert.equal(html.split('id="'+id+'"').length,2);
-    assert.ok(html.indexOf('id="'+id+'"')<html.indexOf('id="fmMakeForm"'));
-    assert.ok(html.includes('aria-controls="'+id+'" aria-expanded="false"'));
-  }
-  p.st.overview = { jobs: [{ state: "rendering" }, { state: "queued" }, { state: "failed" }, { state: "done" }] };
-  assert.match(p.S.makeJumpHtml(), /id="edJobsCount">2 going · 1 failed</);
-  p.click({"data-mkjump":"edJobs"});
-  assert.match(p.S.makeJumpHtml(), /aria-controls="edJobs" aria-expanded="true"/);
-  p.st.finOpen=true;
-  p.click({"data-mkjump":"fmDl"});
-  assert.equal(p.st.finOpen,false);
-  p.st.dlFinOpen=true;p.click({"data-mkjump":"edJobs"});
-  assert.equal(p.st.dlFinOpen,false);
-  assert.equal(p.calls.length,0);
-  p.st.posts={error:"x"};assert.equal(p.S.coverModel(),null);
-});
 
-test("Insights: What performed sits under the numbers, switches age, and says what it cannot know", () => {
-  const p = page();
-  const post = (id, edit, h, views) => ({ id, edit, account: IG, platform: "instagram", kind: "post", status: "verified", postedAt: NOW - h * H1, at: NOW - h * H1, measures: { "24h": { views } } });
-  p.st.farm = farm({ accounts: ACCS, schedule: [post("1", "songa__movie-dialogue__x1", 100, 1000), post("2", "songa__movie-dialogue__x2", 124, 3000), post("3", "songa__movie-glow__x3", 148, 2000), post("4", "clip.mp4", 60, 400), { ...post("5", "songa__movie-glow__x5", 10, 0), measures: undefined }] });
-  p.st.scores = { total: 4, rate: 75 };
-  const html = p.E.insightsHtml();
-  assert.match(html, /<\/dl><div class="su-perf">/);
-  assert.match(html, /<button type="button" data-superf="24h" aria-pressed="true">24 hours<\/button><button type="button" data-superf="72h" aria-pressed="false">72 hours<\/button><button type="button" data-superf="7d" aria-pressed="false">7 days<\/button>/);
-  assert.match(html, /Views as read 24 hours after posting, so every post is compared at the same age\. 4 posts measured · typical 1\.5K views \(the middle one\)\./);
-  assert.match(html, /<caption>By category<\/caption>[\s\S]*?<th scope="row">Movie edits<\/th><td>3<\/td><td>2K <small>1K–3K<\/small><\/td><td>1\.33×<\/td>/);
-  assert.match(html, /<caption>By posting time · UTC<\/caption>/);
-  assert.match(html, /Not counted or not known: 1 too new to read · 1 uploaded video with no song or category on record\. Views by hook are unknown: a booking does not record the hook\./);
-  // Chromium keeps focus on a clicked button. User-initiated changes must still repaint the panel.
-  const panel = { innerHTML: html, contains: () => true };
-  p.doc.getElementById = id => id === "ccIns" ? panel : id === "ccNav" ? {querySelectorAll: () => []} : null;
-  p.doc.activeElement = {};
-  p.click({ "data-superf": "72h" });
-  assert.match(panel.innerHTML,/data-superf="72h" aria-pressed="true"/);
-  p.click({ "data-superf": "7d" });
-  assert.match(panel.innerHTML, /data-superf="7d" aria-pressed="true"/);
-  assert.equal(p.st.suPerf, "7d");
-  assert.match(p.E.insightsHtml(), /No readings yet for 7 days after posting\./);
-  assert.doesNotMatch(p.E.insightsHtml(), /<table/);
-});
 
 /* ---------- the month and several moves ---------- */
 
@@ -473,9 +419,9 @@ test("the suite's styles: after the calendar block, scoped, phone layout, 44px t
   assert.match(block, /@media \(max-width:420px\)/);
   for (const m of block.matchAll(/font-size:(\d+)px/g)) assert.ok(Number(m[1]) >= 13, "no text under 13px: " + m[0]);
   assert.match(block, /\.su-row\{[^}]*min-height:48px/);
-  assert.match(CSS, /#mkTools \.su-jump button\{[^}]*min-height:44px/);
-  assert.match(CSS, /#mkTools \.su-jump button:focus-visible\{outline:2px solid/);
+  /* 28 Dec 2026: Make's activity menu (#mkTools .su-jump) is deleted with Content */
+  assert.doesNotMatch(CSS, /#mkTools|\.su-jump/);
   assert.match(block, /\.cs-calendar \.su-sugg button\{[^}]*min-height:44px/);
   assert.match(block, /\.cal-sheet \.cal-batch \.fm-text\{[^}]*min-height:44px/);
-  assert.match(block, /:focus-visible\{outline:2px solid/);
+  /* 28 Dec 2026: the block's only :focus-visible rule was Make's activity menu, deleted with Content */
 });

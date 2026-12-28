@@ -84,13 +84,11 @@ const acc = (id, page) => ({ id, platform: id.split(":")[0], handle: id.split(":
 const FARM = () => ({ now: NOW, timezone: "Europe/Dublin", online: true, needs: [], counts: {}, activity: [], schedule: [], phones: [{ udid: PH, name: "Farm 1", online: true, busy: null }],
   accounts: [acc("tiktok:made_up_dtok", JOURNAL.id), acc("instagram:made_up_dgram", JOURNAL.id), acc("tiktok:made_up_btok", BLUE.id), acc("instagram:made_up_bgram", BLUE.id)] });
 
-test("page: her card is the normal Schedule card for the Female power (English) niche: no 'nobody gets these', no pick", () => {
+test("page: her videos go to the Female power (English) niche's accounts, as the stock edits do", () => {
   const { H, st } = page();
   st.farm = FARM();
   st.posts = POSTS([JOURNAL, BLUE, MOVIES]);
-  const h = H.postActs(ITEM());
-  assert.doesNotMatch(h, /no niche gets these|data-pkpick|Open Accounts/);
-  assert.match(h, /data-fmauto=/);
+  /* 28 Dec 2026: the Library card (postActs) is deleted with Content; the accounts it books are still these */
   assert.deepEqual(Array.from(H.schedAccounts(ITEM()), (r) => r.id), ["tiktok:made_up_dtok", "instagram:made_up_dgram"]);
   /* two niches qualify by default: both are offered, as for the stock edits */
   const TWO = pg("pgmadeuptw01", ["stock"], "made_up_wtok", "made_up_wgram");

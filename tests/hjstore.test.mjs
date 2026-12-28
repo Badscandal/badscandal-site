@@ -206,70 +206,11 @@ function page(meName) {
 }
 const fakeFile = (name, size) => ({ name, size, slice: (a, b) => ({ arrayBuffer: () => Promise.resolve(new Uint8Array(Math.max(0, Math.min(size, b) - a)).buffer) }) });
 
-test("page: the Add photos & videos button shows for Luke and Lilian only", () => {
-  const m = { hj: { cur: null, pick: "random" } };
-  assert.match(page("Luke").X.hsHtml(m), /Add photos &amp; videos/);
-  /* 11 Dec 2026 (hs-fixes): the file input moved out of Make (it is made once on the page); the label points at it */
-  assert.match(page("Lilian").X.hsHtml(m), /<button type="button" class="copybtn edwide hsbtn" data-hspick="1">/); /* 11 Dec 2026: a real button opens the picker itself (Lilian: nothing happened) */
-  assert.equal(page("Madeup Helper").X.hsHtml(m), "");
-});
 
 /* 11 Dec 2026 (hs-fixes). Luke: "make fixes to it it's buggy and doesnt show up if we have above 1 selected, and it takes
    time for the option to drop in to open, we need it working well also the text is off center". */
-test("page: the button shows before the login is known (the server refuses anyone else), and the file input is not drawn inside Make", () => {
-  const html = page(null).X.hsHtml({ hj: { cur: null, pick: "random" } });
-  assert.match(html, /Add photos &amp; videos/);
-  assert.match(html, /data-hspick="1"/);
-  assert.doesNotMatch(html, /type="file"/, "the input lives once on the page, outside Make (a redraw while the picker was open lost the files)");
-  assert.doesNotMatch(html, / dis"|aria-disabled/, "no waiting state: the picker opens on the first tap");
-});
-test("page: Make draws Add to her store in every mode: Random, One, Rotate with several ticked, any kind, any How many, an empty store", async () => {
-  const ov = (await call(api("overview") + "?sample=1", { store: memoryDesk() })).j;
-  const ids = (ov.worker.hjMedia || []).map((x) => x.id);
-  assert.ok(ids.length >= 3);
-  const modes = [];
-  for (const kind of ["photo", "video", "any"]) for (const pick of ["random", "one", "rotate"]) for (const n of [1, 10]) modes.push({ group: "stock", fpSrc: "her", hjKind: kind, hjPick: pick, hjSet: ids.slice(0, 3), hjOne: ids[0], n });
-  for (const who of ["Luke", "Lilian", null]) {
-    const { X } = page(who);
-    for (const mk of modes) {
-      const html = X.makeHtml(ov, JSON.parse(JSON.stringify(mk)));
-      assert.match(html, /data-mksec="hjwhich"/, JSON.stringify(mk));
-      assert.match(html, /data-mksec="hsadd"[\s\S]*Add photos &amp; videos/, who + " " + JSON.stringify(mk));
-      assert.ok(html.indexOf('data-mksec="hsadd"') > html.indexOf('data-mksec="hjwhich"'), "under Which ones");
-    }
-    const empty = X.makeHtml({ ...ov, worker: { ...ov.worker, hjMedia: [] } }, { group: "stock", fpSrc: "her" });
-    assert.match(empty, /hasn&#39;t listed her photos yet|hasn't listed her photos yet/);
-    assert.match(empty, /Add photos &amp; videos/, "an empty store is exactly when it's needed");
-  }
-  assert.doesNotMatch(page("Madeup Helper").X.makeHtml(ov, { group: "stock", fpSrc: "her" }), /data-mksec="hsadd"/);
-});
-test("page: the button's label is centred (Make's label rule made it a left-aligned block)", () => {
-  const css = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(css, /#workspace \.edmake \.hsbtn\{display:flex;align-items:center;justify-content:center;text-align:center;[^}]*min-height:48px/);
-  assert.match(css, /#workspace \.edmake \.hsnote\{text-align:center/);
-});
 
-test("page: several files go one after the other in pieces; a wrong type and a refused one are named, the rest still go", async () => {
-  const { X, sent } = page("Lilian");
-  await X.hsSend([fakeFile("one.jpg", 10), fakeFile("notes.txt", 5), fakeFile("bad.jpg", 4), fakeFile("two.MOV", 3)]);
-  const begins = sent.filter((x) => x[0] === "post" && /begin/.test(x[1])).map((x) => x[2].name);
-  assert.deepEqual(begins, ["one.jpg", "bad.jpg", "two.MOV"]);
-  assert.deepEqual(sent.filter((x) => x[0] === "chunk").map((x) => x[2]), [4, 4, 2, 3]);
-  assert.equal(sent.filter((x) => x[0] === "post" && /finish/.test(x[1])).length, 2);
-  const box = X.hsBoxHtml();
-  assert.match(box, /2 files didn&#39;t upload: notes\.txt, bad\.jpg/);
-  assert.match(box, /made-up refusal/);
-  assert.match(box, /✓ 2 files added/);
-});
 
 /* 11 Dec 2026 (Luke: "when lilians presses add photos and videos it doesnt work nothing happens"; "shes using the desktop
    app"): the button opens the picker itself in a capture-phase click handler, the input can be touched, and a login
    called "Lilian <surname>" may add */
-test("the button opens the file picker itself, before anything can redraw Make", () => {
-  const src = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(src, /document\.addEventListener\("click", hsOpen, true\);/);
-  assert.match(src, /function hsOpen\(ev\) \{[\s\S]*?el\.click\(\);/);
-  assert.doesNotMatch(src, /pointer-events:none"; *\n? *document\.body\.appendChild/);
-  assert.equal(HS.mayAdd({ name: "Lilian Power" }), true);
-  assert.equal(HS.mayAdd({ name: "Lily" }), false);
-});

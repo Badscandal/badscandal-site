@@ -396,29 +396,6 @@ test("Style type: Romantic is today's movie-dialogue look with its options; a ty
 });
 
 /* ---------- the page (js/hq-edits.js) ---------- */
-test("the page: pieces fetched one by one and checked against size and sha256; Save to phone is its own tap (share sheet with the file, else a plain download); then Saved to your phone? Yes / Not yet, with Undo", async () => {
-  const { readFileSync } = await import("node:fs");
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /"posts\/" \+ encodeURIComponent\(id\) \+ "\/part\/" \+ i/);
-  assert.match(js, /crypto\.subtle\.digest\("SHA-256"/);
-  assert.match(js, /blob\.size !== it\.size/);
-  assert.match(js, /new File\(\[blob\], it\.fileName, \{ type: "video\/mp4" \}\)/);
-  /* the share sheet needs a fresh tap: it is never called right after the download's awaits */
-  const save = js.slice(js.indexOf("function saveToPhone"), js.indexOf("function confirmSaved"));
-  assert.match(save, /navigator\.canShare\(\{ files: \[f\] \}\)/);
-  assert.match(save, /navigator\.share\(\{ files: \[f\] \}\)/);
-  assert.match(save, /a\.download = /);
-  assert.doesNotMatch(js.slice(js.indexOf("function download"), js.indexOf("function saveToPhone")), /navigator\.share/);
-  assert.match(js, /Saved to your phone\?/);
-  assert.match(js, /post\("posts\/confirm", \{ name: id \}\)/);
-  assert.match(js, /post\("posts\/unconfirm", \{ name: id \}\)/);
-  /* a phone sometimes drops the cookie on one call: a piece's 401 is retried once before "Sign in again" */
-  const fp = js.slice(js.indexOf("function fetchPiece"), js.indexOf("function download"));
-  assert.match(fp, /r\.status === 401 && !re401/);
-  assert.match(fp, /setTimeout\(ok, 600\)/);
-  /* never the internal name as the saved file's name */
-  assert.doesNotMatch(save, /it\.id|\.name \+/);
-});
 
 /* 6 Dec 2026 (Luke: "seeing no preview on unsorted section"): an edit the Mac uploaded without its preview id still
    shows its preview: HQ finds <name>.preview.mp4 among the decision's own files in Drive, once, and keeps it. */
@@ -513,48 +490,10 @@ test("an undo of an approve that never went up (or a reject) still works as befo
 /* 7 Dec 2026 (Luke: "when we download one it comes to our phones as a file we want it to save to camera roll"):
    an iPhone never falls back to a plain download by itself -- the share sheet ("Save Video") or a note saying why;
    Android and a computer download the file (the Gallery shows Downloads) */
-test("Save to camera roll: iPhone share sheet only, never a silent file; Android/computer a plain download", async () => {
-  const { readFileSync } = await import("node:fs");
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const src = js.slice(js.indexOf("  function phoneKind"), js.indexOf("  /* Saved to your phone? Yes: from the download's question"));
-  async function run(ua, opts = {}) {
-    const clicks = [], shared = [];
-    const navigator = { userAgent: ua, maxTouchPoints: opts.touch || 0,
-      canShare: opts.noShare ? undefined : () => true,
-      share: opts.noShare ? undefined : (x) => { shared.push(x); return opts.fail ? Promise.reject({ name: opts.fail }) : Promise.resolve(); } };
-    const document = { createElement: () => ({ click() { clicks.push(this.download); }, remove() {} }), body: { appendChild() {} } };
-    const URL = { createObjectURL: () => "blob:x", revokeObjectURL() {} };
-    const state = { dl: { e1: { phase: "file", file: { name: "VID_1.mp4" } } } };
-    const fn = new Function("navigator", "document", "URL", "state", "patchPost", "setTimeout", src + "; return { saveToPhone, phoneKind };");
-    const api = fn(navigator, document, URL, state, () => {}, () => {});
-    api.saveToPhone("e1", opts.plainOnly);
-    await new Promise((r) => setImmediate(r));
-    return { clicks, shared, d: state.dl.e1, kind: api.phoneKind() };
-  }
-  const IOS = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Version/19.0 Mobile/15E148 Safari/604.1";
-  let r = await run(IOS);
-  assert.equal(r.kind, "ios"); assert.equal(r.shared.length, 1); assert.equal(r.clicks.length, 0); assert.equal(r.d.phase, "ask");
-  r = await run(IOS, { fail: "NotAllowedError" });
-  assert.equal(r.clicks.length, 0); assert.equal(r.d.phase, "file"); assert.match(r.d.note, /didn't open Save Video \(NotAllowedError\)/);
-  r = await run(IOS, { fail: "AbortError" });
-  assert.equal(r.clicks.length, 0); assert.match(r.d.note, /Not saved/);
-  r = await run(IOS, { noShare: true });
-  assert.equal(r.clicks.length, 0); assert.match(r.d.note, /Open HQ in Safari/);
-  r = await run(IOS, { plainOnly: true });
-  assert.deepEqual(r.clicks, ["VID_1.mp4"]);
-  r = await run("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/19.0 Safari/605.1.15", { touch: 5 });
-  assert.equal(r.kind, "ios"); assert.equal(r.shared.length, 1);
-  r = await run("Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140.0 Mobile Safari/537.36");
-  assert.equal(r.kind, "android"); assert.deepEqual(r.clicks, ["VID_1.mp4"]); assert.equal(r.shared.length, 0); assert.equal(r.d.phase, "ask");
-  r = await run("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/140.0 Safari/537.36");
-  assert.equal(r.kind, "computer"); assert.deepEqual(r.clicks, ["VID_1.mp4"]);
-  assert.match(js, /"Save to camera roll" : "Save to phone"/);
-  assert.match(js, /Then tap Save Video\./);
-});
 
 /* 8 Dec 2026 (Luke: "the post page in social farm let's make the previews load there well so we can see them"): a Post
    card's poster is the first frame the Mac sent with the edit, served behind the login; the card loads like Review's */
-test("Post previews: posts/<name>/poster answers the Mac's first frame as a JPEG behind the login; none = 404", async () => {
+test("posts/<name>/poster answers the Mac's first frame as a JPEG behind the login; none = 404", async () => {
   const store = memoryDesk();
   const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40, 7)]);
   await store.setJSON("edit/" + NAME + ".json", { name: NAME, file: "f", poster: "data:image/jpeg;base64," + jpg.toString("base64") });
@@ -565,23 +504,8 @@ test("Post previews: posts/<name>/poster answers the Mac's first frame as a JPEG
   assert.deepEqual(r.buf, jpg);
   assert.equal((await call("/api/edits/posts/nobody__here__x1/poster", { store })).s, 404);
   assert.equal((await call("/api/edits/posts/" + encodeURIComponent("../x") + "/poster", { store })).s, 404);
-  const { readFileSync } = await import("node:fs");
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const card = js.slice(js.indexOf("function postCard(it)"), js.indexOf("function postCard(it)") + 1500);
-  assert.match(card, /muted loop playsinline preload="none" data-src="/);
-  assert.match(card, /"\/poster"/);
-  assert.match(card, /data-etap="/);
-  assert.match(js, /function vidSub\(\) \{ return state\.sub === "review" \|\| state\.sub === "post"; \}/);
+  /* 28 Dec 2026: the Library's cards (where the poster was shown) are deleted with Content; the route stays */
 });
 
 /* 8 Dec 2026 (Luke: "i want it straight to the photos when we click it"): inside the HQ app that says saveVideo, the
    file goes to the app in pieces and the app saves it to Photos; an older app keeps the share sheet */
-test("Save to Photos: the page hands the video to the HQ app only when the app says it can", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /A\.platform === "ios" && A\.saveVideo === true && window\.webkit/);
-  assert.match(js, /if \(appSaves\(\)\) \{ appSave\(id, f\); return; \}/);
-  assert.match(js, /postMessage\(\{ type: "saveVideo", job: job, i: i, n: n, name: f\.name \|\| "video\.mp4", size: f\.size, data:/);
-  assert.match(js, /m\.type === "videoSaved" && m\.job === job/);
-  assert.match(js, /if \(ok\) \{ confirmSaved\(id\); return; \}/);
-  assert.match(js, /"Save to Photos"/);
-});

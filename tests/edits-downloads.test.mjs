@@ -156,44 +156,6 @@ test("sample: GET downloads shows made-up ones, POST saves nothing", async () =>
   assert.equal(await store.get(D.LIST), null);
 });
 
-test("the page: Make has the Downloads box; a card shows name, bar, %, speeds, peers, seeds, time left and the state", () => {
-  const src = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const listeners = [];
-  const doc = { addEventListener: (t, f) => listeners.push(t), getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], hidden: false };
-  const win = { HQ: null, HQWorkspace: { current: () => "farm" }, localStorage: { getItem: () => null, setItem() {} }, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
-  const ctx = { window: win, document: doc, localStorage: win.localStorage, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, console, navigator: {}, location: { search: "" }, IntersectionObserver: undefined };
-  win.window = win;
-  vm.createContext(ctx);
-  vm.runInContext(src, ctx);
-  const H = win.HQEdits;
-  const now = Date.now();
-  const html = H.dlHtml({ app: { online: true, at: now }, items: [
-    { id: "d1", name: "Made <b>Up</b> Film", state: "downloading", progress: 0.4237, down: 8400000, up: 310000, peers: 63, seeds: 41, eta: 540, size: 4.2e9, note: "" },
-    { id: "d2", name: "", state: "downloading", progress: 0, down: 0, up: 0, peers: 0, seeds: 0, eta: null, size: 0, note: "" },
-    { id: "d3", name: "Done one", state: "done", progress: 1, down: 0, up: 0, peers: 0, seeds: 0, eta: null, size: 1e9, note: "" },
-  ] });
-  assert.match(html, /Paste a magnet link/);
-  assert.match(html, /Send to Mac mini/);
-  assert.match(html, /MagnetDown open/);
-  assert.match(html, /Made &lt;b&gt;Up&lt;\/b&gt; Film/, "the name is escaped");
-  assert.match(html, /42\.4%/);
-  assert.match(html, /8\.4 MB\/s/);
-  assert.match(html, /310 KB\/s/);
-  assert.match(html, /63 peers/);
-  assert.match(html, /41 seeds/);
-  assert.match(html, /9 min left/);
-  assert.match(html, /Downloading/);
-  assert.match(html, /Searching for peers…/, "no peers says so");
-  assert.match(html, /Getting the name…/);
-  assert.match(html, /Finished · 1/);
-  assert.match(html, /Completed/, "a finished download says Completed (7 Dec 2026: no seeding)");
-  assert.match(html, /data-dlclear="d3"/);
-  assert.match(html, /data-dlstop="d1"/);
-  assert.match(H.dlHtml({ app: { online: false, at: 0 }, items: [] }), /MagnetDown closed[\s\S]*Links wait here/);
-  assert.equal(H.dlEta(null), "∞");
-  assert.equal(H.dlEta(7500), "2 h 5 min");
-  assert.ok(listeners.includes("submit"));
-});
 
 test("no seeding (7 Dec 2026): MagnetDown reports done once; HQ shows it completed at 100% with no speeds, and never hands it out again", async () => {
   const store = memoryDesk();
