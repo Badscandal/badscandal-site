@@ -131,6 +131,13 @@ async function setup(t, { time = "11:00", captions = true, intercept, suggest } 
     assert.ok(entry,"expected a timer");
     timers.delete(entry[0]); return entry[0]();
   }
+  function blocksUnload() {
+    const event = new Event("beforeunload",{cancelable:true});
+    // The browser's BeforeUnloadEvent has a writable returnValue.
+    Object.defineProperty(event,"returnValue",{value:"",writable:true});
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
   async function open(tab) {
     const attrs = {"data-calupload":day,"data-shelf":tab};
     const target = { closest:sel=>sel.includes("[data-calupload]")?target:null,
@@ -159,7 +166,7 @@ async function setup(t, { time = "11:00", captions = true, intercept, suggest } 
     input("group",group);
     await choose(list);
   }
-  return {open,input,select,click,choose,wait,runTimer,content,html,posts,log,count,read,s,send,desk,window,document,urls,
+  return {open,input,select,click,choose,wait,runTimer,blocksUnload,content,html,posts,log,count,read,s,send,desk,window,document,urls,
     postFromAccount(id) {
       const target = { closest:sel=>sel.includes("[data-acpost]")?target:null,
         getAttribute:name=>name==="data-acpost"?id:null, hasAttribute:name=>name==="data-acpost" };
@@ -514,6 +521,14 @@ test("An immediate request cannot post a different browser’s replacement capti
   await ui.select([clip(1)]);
   await ui.click("now");
   await ui.wait(()=>ui.content().includes("Waiting for captions"));
+  assert.equal(ui.blocksUnload(),true);
+  assert.doesNotMatch(ui.html("Actions"),/data-do="later"/);
+  let prompt;
+  ui.window.confirm = message => { prompt = message; return false; };
+  await ui.click("close");
+  assert.match(prompt,/Post now/);
+  assert.ok(ui.openDialog());
+  assert.match(ui.html("Actions"),/Stop Post now/);
   const [it] = (await ui.posts()).items;
   const r = await ui.send("posts/caption",{name:it.id,version:it.draft.version,action:"save",caption:"Change in another browser"});
   assert.equal(r.status,200);
@@ -677,11 +692,173 @@ test("Metadata saves from another tab survive a stale local edit and the latest 
   assert.equal((await ui.posts()).items[0].planner.day,target);
 });
 
+test("Finish later waits for verified uploads and reopens the saved plan after background captions",async t=>{
+  let release,releasePoll;
+  const ui = await setup(t,{captions:false,async intercept(path) {
+    if (path==="posts/upload/commit" && !release) await new Promise(resolve=>{release=resolve;});
+    if (path.startsWith("posts/caption?names=") && !releasePoll) await new Promise(resolve=>{releasePoll=resolve;});
+  }});
+  await ui.select([clip(1),clip(2)]);
+  ui.input("day","2026-12-30");
+  await ui.click("pace",null,2);
+  ui.input("voice","first","v2");
+  await ui.click("up","v2");
+  await ui.click("plan");
+  await ui.wait(()=>release);
+  assert.equal(ui.blocksUnload(),true,"an upload is still in progress");
+  assert.doesNotMatch(ui.html("Actions"),/data-do="later"/);
+  release();
+  await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
+  assert.equal(ui.blocksUnload(),false,"only caption work remains in HQ");
+  assert.match(ui.html("Actions"),/Finish later/);
+  assert.match(ui.html("Notice"),/Saved to Drafts/);
+  const saved = (await ui.posts()).items.sort((a,b)=>a.planner.order-b.planner.order);
+  assert.deepEqual(saved.map(r=>[r.title,r.planner.voice,r.planner.pace,r.planner.day,r.planner.shelf,r.draft.state]),[
+    ["Clip 2","first",2,"2026-12-30","draft","pending"],
+    ["Clip 1","general",2,"2026-12-30","draft","pending"]
+  ]);
+  assert.ok(saved.every(r=>r.planner.group===ui.window.HQEdits.plannerPairs()[0].key));
+  // A poll already in flight must not reopen review after the user leaves.
+  const poll = ui.runTimer(2000,15000);
+  await ui.wait(()=>releasePoll);
+  await ui.click("later");
+  await ui.wait(()=>!ui.openDialog());
+  assert.equal(ui.urls.size,0);
+  assert.equal(ui.count("calendar/plan"),0);
+  const jobs = await C.waiting(ui.s,Date.now());
+  assert.equal(jobs.length,2);
+  for (const job of jobs) {
+    const caption = job.voice==="first" ? "my favourite detail #film #closeup" : "that ending #film #scene";
+    await C.answer(ui.s,{...job,caption,provider:"codex",frames:5},Date.now());
+  }
+  releasePoll();
+  await poll;
+  assert.equal(ui.openDialog(),false);
+  assert.equal(ui.count("calendar/plan"),0);
+  await ui.open("draft");
+  await ui.click("batch",saved[0].id);
+  assert.match(ui.html("Fields"),/Play Clip 2.*my favourite detail.*Play Clip 1.*that ending/);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes("Schedule 2 videos"));
+  assert.match(ui.html("Fields"),/6 posts.*Wed 30 Dec.*Play Clip 2.*Wed 30 Dec.*Play Clip 1.*Wed 30 Dec/);
+  assert.equal(ui.count("posts/upload/commit"),2);
+  assert.equal(ui.count("calendar/apply"),0);
+  assert.equal(ui.count("farm/autopost"),0);
+  assert.deepEqual(await ui.posted(),[]);
+});
+
+test("Finish later names the right shelves for Ready rewrites and mixed uploads",async t=>{
+  const ui = await setup(t,{captions:false});
+  await ui.select([clip(1)]);
+  await ui.click("draft");
+  await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+  const [job] = await C.waiting(ui.s,Date.now());
+  await C.answer(ui.s,{...job,caption:"a quiet opening #film #scene",provider:"codex",frames:5},Date.now());
+  await ui.click("refresh");
+  await ui.wait(()=>ui.content().includes("a quiet opening"));
+  await ui.click("open",job.name);
+  await ui.click("ready");
+  await ui.wait(()=>ui.content().includes("Saved to Ready"));
+  await ui.click("open",job.name);
+  await ui.click("rewrite",ui.content().match(/data-row="([^"]+)"/)[1]);
+  await ui.wait(()=>ui.content().includes("Codex is writing"));
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
+  assert.match(ui.html("Notice"),/Saved in Ready/);
+  await ui.click("stop");
+  await ui.choose([clip(2)]);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
+  assert.match(ui.html("Notice"),/Drafts and Ready/);
+  await ui.click("later");
+  await ui.wait(()=>!ui.openDialog());
+  const items = (await ui.posts()).items.sort((a,b)=>a.planner.order-b.planner.order);
+  assert.deepEqual(items.map(i=>[i.title,i.planner.shelf]),[["Clip 1","ready"],["Clip 2","draft"]]);
+  assert.equal((await C.waiting(ui.s,Date.now())).length,2);
+  assert.equal(ui.count("calendar/apply"),0);
+});
+
+test("A changed or missing video replaces the background confirmation on refresh",async t=>{
+  for (const missing of [true,false]) {
+    let changed = false;
+    const ui = await setup(t,{captions:false,async intercept(path,body,send) {
+      if (path.startsWith("posts/caption?names=")) return Response.json({}, {status:409});
+      if (path !== "posts" || !changed) return;
+      const data = await (await send(path,body)).json();
+      if (missing) data.items = [];
+      else data.items[0].planner.version++;
+      return Response.json(data);
+    }});
+    await ui.select([clip(1)]);
+    await ui.click("plan");
+    await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
+    changed = true;
+    await ui.runTimer(2000,15000);
+    assert.doesNotMatch(ui.html("Actions"),/Finish later/);
+    assert.doesNotMatch(ui.html("Notice"),/video saved|Saved to Drafts/);
+    assert.match(ui.html("Notice"),missing ? /find this upload/ : /changed elsewhere/);
+    assert.equal(ui.count("calendar/plan"),0);
+    assert.equal(ui.count("calendar/apply"),0);
+  }
+});
+
+test("A paused upload stays guarded until resumed and Edit now clears the waiting notice when Codex finishes",async t=>{
+  let release,prompt;
+  const ui = await setup(t,{captions:false,async intercept(path) {
+    if (path.startsWith("posts/upload/chunk?") && !release) await new Promise(resolve=>{release=resolve;});
+  }});
+  await ui.select([clip(1)]);
+  await ui.click("plan");
+  await ui.wait(()=>release);
+  await ui.click("pause","v1");
+  release();
+  await ui.wait(()=>ui.html("Fields").includes('data-do="resume"'));
+  assert.equal(ui.count("posts/upload/commit"),0);
+  assert.equal((await C.waiting(ui.s,Date.now())).length,0);
+  assert.doesNotMatch(ui.html("Actions"),/data-do="later"/);
+  assert.equal(ui.blocksUnload(),true);
+  ui.window.confirm = message => { prompt = message; return false; };
+  await ui.click("close");
+  assert.match(prompt,/upload/i);
+  assert.ok(ui.openDialog());
+  await ui.click("resume","v1");
+  await ui.wait(()=>ui.html("Fields").includes("Codex is writing"));
+  assert.equal(ui.count("posts/upload/commit"),1);
+  assert.equal(ui.blocksUnload(),false);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
+  await ui.click("stop");
+  assert.doesNotMatch(ui.html("Actions"),/data-do="later"/);
+  const [job] = await C.waiting(ui.s,Date.now());
+  await C.answer(ui.s,{...job,caption:"a different ending #film #scene",provider:"codex",frames:5},Date.now());
+  await ui.runTimer(2000,15000);
+  assert.match(ui.html("Fields"),/a different ending/);
+  assert.doesNotMatch(ui.html("Notice"),/while Codex writes|Codex keeps writing/);
+  assert.equal(ui.count("calendar/plan"),0);
+  assert.equal(ui.count("calendar/apply"),0);
+  assert.equal(ui.count("farm/autopost"),0);
+  assert.deepEqual(await ui.posted(),[]);
+});
+
+test("A partial upload cannot finish later even while a saved sibling waits for Codex",async t=>{
+  const ui = await setup(t,{captions:false,intercept(path,body) {
+    if (path==="posts/upload/begin" && body.title==="Clip 2") return Response.json({error:"Offline"},{status:400});
+  }});
+  await ui.select([clip(1),clip(2)]);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Notice").includes("1 of 2 videos saved"));
+  assert.equal((await ui.posts()).items[0].draft.state,"pending");
+  assert.equal(ui.blocksUnload(),true);
+  assert.doesNotMatch(ui.html("Actions"),/data-do="later"/);
+  assert.match(ui.html("Fields"),/Upload interrupted/);
+  assert.equal(ui.count("calendar/apply"),0);
+});
+
 test("One bounded caption poll covers only the unfinished uploads and uses fresh copy on review", async t => {
   const ui = await setup(t,{captions:false});
   await ui.select([clip(1),clip(2),clip(3)]);
   await ui.click("plan");
-  await ui.wait(()=>ui.content().includes("Waiting for captions"));
+  await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
   const [job] = await C.waiting(ui.s,Date.now());
   const finish = (j,i) => C.answer(ui.s,{...j,caption:"the skyline " + i + " #sky #twilight",provider:"codex",frames:5},Date.now());
   await finish(job,1);

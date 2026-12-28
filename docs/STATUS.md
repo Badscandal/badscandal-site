@@ -1,5 +1,7 @@
 # HQ status (update on every deploy)
 
+**28 Dec 2026 · Background captions in review.** Calendar shows where each upload is saved while Codex works. A two-video Chrome test with the tab closed restored the batch order, voice choices, date and pace. Both videos had captions and hashtags. The review proposed six posts without booking any. Tested with isolated accounts and storage. HQ asset stamp `4e503f0cbb9e`.
+
 **28 Dec 2026 · HQ interface in review.** Five shared tabs replace the two visible navigation levels. Calendar has a compact toolbar, active filters, saved video previews and a shorter batch review. Home alerts check actual bookings and eligible Ready groups. Phones and Ads show the most useful information first. Browser testing used simulated accounts, captions and schedules. HQ asset stamp `b777bb369d39`.
 
 **28 Dec 2026 · Calendar visibility fix in review.** Uploads now use the same request mode as Calendar’s working availability checks. An interrupted or refused transfer remains distinct from a booking. Week and Month separate posts and tasks. Confirmed bookings open on their actual date, with protection against delayed refreshes. HQ asset stamp `15cb738901a0`.

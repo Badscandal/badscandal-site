@@ -97,6 +97,7 @@
     const group = () => pairs().find(x => x.key === config.group);
     const byId = id => root.querySelector("#" + id);
     const working = () => rows.some(isWorking);
+    const paused = () => rows.some(r => r.job?.status === "paused");
     const byKey = () => "v" + (++serial);
     const sessionAbort = new AbortController();
     // Let a tall set of choices scroll naturally until its last control is
@@ -428,10 +429,12 @@
     function voiceControls() {
       const selected = rows.length === 1 ? rows[0].voice : config.voice;
       const label = rows.length > 1 ? "Batch caption voice" : "Caption voice";
+      const afterUpload = !rows.length || rows.some(r => !r.it);
       return '<div class="cu-group"><h4 id="cuVoice">' + label + '</h4><div class="cu-segment" role="group" aria-labelledby="cuVoice">' +
         Object.keys(voices).map(v => button("voice",voices[v],{value:v,on:selected === v})).join("") + '</div>' +
-        line(selected === "first" ? "Codex writes as you, with hashtags." :
-          "Codex describes the video and adds hashtags.") +
+        line(afterUpload ? (selected === "first" ? "After upload, Codex writes as you and adds hashtags." :
+          "After upload, Codex drafts captions and hashtags.") :
+          (selected === "first" ? "Codex writes as you, with hashtags." : "Codex describes the video and adds hashtags.")) +
         (rows.some(r => r.it?.draft.voice !== r.voice && r.it?.draft.voice) ? line("Choose Rewrite to change existing captions.") : "") + '</div>';
     }
     function paceControls() {
@@ -643,6 +646,19 @@
         (!result && n ? line("Choose Schedule to confirm these times. Existing bookings stay in place.") : "") + '</section>' +
         '<div class="cu-review">' + attention + report.rows.filter(ready).map(reviewRow).join("") + '</div>';
     }
+    // Only the caption job lives on after closing. A transfer, an unsaved
+    // change or a pending Post now still needs the original tab.
+    function canFinishLater() {
+      return intent === "plan" && view === "edit" && !inShelf() && !busy && !loading && !dirty && !saveTask &&
+        rows.some(writing) && rows.every(r => saved(r.it) && !r.gone && !r.error && !r.edit &&
+          !r.conflictPlan && !r.saveError && !r.shortFile && (!r.job || r.job.status === "saved"));
+    }
+    function backgroundNotice() {
+      const shelves = new Set(rows.map(r => shelfOf(r.it)));
+      const location = shelves.size > 1 ? "Saved in Drafts and Ready" :
+        shelves.has("draft") ? "Saved to Drafts" : "Saved in Ready";
+      return location + ". Codex keeps writing if you close. Review before scheduling.";
+    }
     function actions() {
       if (busy) return '<div class="cu-progress" role="status"><b id="cuProgress">' + esc(busy) + '</b></div>' +
         (reviewing ? button("stop-review","Stop review") : "");
@@ -654,7 +670,9 @@
       if (inShelf()) return (rows.length ? button("return","Back to current videos",{disabled:loading}) : "") +
         (selection.size ? button("clear-selection","Clear selection",{cls:"link",disabled:loading}) +
           button("use","Use " + plural(selection.size,"video"),{cls:"solid",disabled:loading}) : "");
-      if (intent || working()) return (intent ? button("stop",intent === "now" ? "Stop Post now" : "Stop planning") : "") +
+      if (canFinishLater()) return button("stop","Edit now") + button("later","Finish later",{cls:"solid"});
+      if (intent || working()) return (intent && intent !== "draft" ?
+        button("stop",intent === "now" ? "Stop Post now" : "Stop planning") : "") +
         '<small>' + (working() ? "Keep this tab open during upload." : "Waiting for captions…") + '</small>';
       const hasNew = !rows.length || rows.some(r => !r.it), x = group(), n = rows.length;
       const blocked = !n || loading || rows.some(r => r.edit) || (hasNew && (!x || !posts?.libraryCaptions));
@@ -674,10 +692,11 @@
       const el = byId("cuNotice");
       if (!el) return;
       const duplicate = view === "edit" && !inShelf() && rows.find(replaceable);
-      el.innerHTML = line(problem || notice, problem ? "warn" : "ok") +
+      const message = problem || (canFinishLater() ? backgroundNotice() : notice);
+      el.innerHTML = line(message, problem ? "warn" : "ok") +
         (problem && !inShelf() && !busy && !working() ? (duplicate ? button("inspect","Check duplicate",{key:duplicate.key,cls:"link"}) :
           !intent ? button("refresh","Refresh",{cls:"link"}) : "") : "");
-      el.hidden = !problem && !notice;
+      el.hidden = !message;
     }
     function progress(text) {
       busy = text;
@@ -813,9 +832,11 @@
         pollDelay = left < old ? 2600 : Math.min(pollDelay + 1400, 13000);
         if (left < old) lastProgress = Date.now();
         const stalled = rows.some(r => r.delayed) && (intent !== "plan" || Date.now() - lastProgress > 240000);
-        if (!ok || stalled || rows.some(r => r.gone || r.conflictPlan)) {
+        const changed = rows.find(r => r.gone || r.conflictPlan);
+        if (!ok || stalled || changed) {
           intent = "";
-          if (stalled) problem = "Codex is taking longer than usual. Edit the caption or try Rewrite.";
+          if (changed) problem = changed.error || changed.saveError;
+          else if (stalled) problem = "Codex is taking longer than usual. Edit the caption or try Rewrite.";
         }
         if (intent && !left) return proceed();
         if (inShelf() || left !== old || !ok || !intent) draw();
@@ -912,7 +933,7 @@
       draw();
       await queue.idle();
       if (token !== watch || !here() || working()) return;
-      if (rows.some(r => r.job?.status === "paused")) {
+      if (paused()) {
         intent = ""; await refresh(); draw(); pollLater(); return;
       }
       progress("Checking saved videos…");
@@ -929,7 +950,7 @@
       if (intent === "draft") {
         const draftCount = rows.filter(r => r.it && shelfOf(r.it) === "draft").length;
         return showShelf("draft", "Saved to Drafts · " + plural(draftCount,"video") + "." +
-          (savedCount > draftCount ? " Still in Ready · " + plural(savedCount - draftCount,"video") + "." : " Open a video to finish planning."));
+          (savedCount > draftCount ? " Still in Ready · " + plural(savedCount - draftCount,"video") + "." : " You can close now and review captions here later."));
       }
       if (intent && !rows.some(writing)) return proceed();
       draw(); pollDelay = 2200; pollLater();
@@ -1172,7 +1193,7 @@
       if (busy) return;
       if (view === "result") return closeSummary(false);
       if (rows.some(r => r.edit)) return fail("Save or cancel your caption edit before closing.");
-      if (working() || intent === "now") {
+      if (working() || paused() || intent === "now") {
         if (!window.confirm("Stop unfinished uploads and any pending Post now request? Saved videos stay in Calendar.")) return;
         intent = "";
       }
@@ -1209,6 +1230,11 @@
       if (action === "play") return play(r || (lookup(key) && shelfRow(lookup(key))));
       if (action === "finish" && result) return closeSummary(true);
       if (action === "close") return requestClose();
+      if (action === "later") {
+        if (!canFinishLater()) return;
+        intent = "";
+        return requestClose();
+      }
       if (action === "pause") return queue?.pause(r.jobKey);
       if (action === "resume" || action === "retry") {
         if (action === "retry" && needsFile(r.job)) return chooseFile("retry",key);
@@ -1218,7 +1244,14 @@
         if (queue?.[action](r.jobKey,changes)) return drain();
         return;
       }
-      if (action === "stop") { intent = ""; notice = "Planning stopped. Saved videos stay in Calendar."; return draw(); }
+      if (action === "stop") {
+        const pending = canFinishLater() && rows.find(writing);
+        notice = pending ? "Review captions before scheduling." : "Planning stopped. Saved videos stay in Calendar.";
+        intent = "";
+        draw();
+        if (pending) root.querySelector('[data-do="edit"][data-key="' + pending.key + '"]')?.focus();
+        return;
+      }
       if (action === "inspect" && !working() && replaceable(r)) {
         intent = ""; problem = ""; draw();
         root.querySelector('[data-row="' + key + '"]')?.scrollIntoView({block:"start"});
@@ -1404,7 +1437,7 @@
     root.addEventListener("cancel", e => { e.preventDefault(); requestClose().catch(handleError); });
     document.addEventListener("hq:ws", () => { if (!here()) destroy(); },{signal:sessionAbort.signal});
     window.addEventListener("beforeunload", e => {
-      if (busy || working() || dirty || saveTask || intent || rows.some(r => r.edit)) {
+      if (busy || working() || paused() || dirty || saveTask || (intent && !canFinishLater()) || rows.some(r => r.edit)) {
         e.preventDefault(); e.returnValue = "";
       }
     }, {signal:sessionAbort.signal});

@@ -194,6 +194,50 @@ test("Calendar only accepts Codex suggestions and a repeated rewrite still prese
   assert.equal(draft.answered,undefined);
 });
 
+test("Only a verified Calendar upload lets Codex read the video, and retrying the commit keeps one request",async()=>{
+  const {send}=await room();
+  const data=movie(720,1280,false,25,true,CHUNK_BYTES), options=input(data);
+  const {name,revision}=await ok(send("posts/upload/begin",options));
+  const put=(i,part)=>ok(send("posts/upload/chunk?name="+name+"&i="+i,part));
+  const commit=()=>send("posts/upload/commit",{name,revision,calendar:true,codex:true});
+  const jobs=async()=> (await ok(send("poll",poll,"worker"))).libraryCaptions;
+  const part=version=>send("captions/library/part?"+new URLSearchParams({name,version,sha256:options.sha256,i:0}),null,"worker");
+  async function unavailable(reason){
+    if(reason){
+      const failed=await commit();
+      assert.equal(failed.status,409);
+      assert.equal((await failed.json()).code,reason);
+    }
+    assert.deepEqual(await jobs(),[]);
+    assert.equal((await send("posts/caption?name="+name)).status,409);
+    assert.equal((await part("a".repeat(32))).status,409);
+  }
+  const head=data.subarray(0,CHUNK_BYTES), tail=data.subarray(CHUNK_BYTES);
+  await put(0,head);
+  await unavailable("missing");
+  // This piece has a valid individual digest, but would change the original file.
+  await put(1,Buffer.alloc(tail.length));
+  await unavailable("hash");
+  await put(0,head);
+  await put(1,tail);
+  await unavailable();
+
+  const saved=await ok(commit());
+  const [job]=await jobs();
+  assert.equal(job.name,name);
+  assert.equal(job.version,saved.captionRequest);
+  assert.equal(job.voice,planner.voice);
+  assert.equal((await ok(commit())).already,true);
+  assert.deepEqual(await jobs(),[job]);
+  const first=await part(job.version);
+  assert.equal(first.status,200);
+  assert.deepEqual(Buffer.from(await first.arrayBuffer()),head);
+  const list=await ok(send("posts"));
+  assert.deepEqual(list.items.map(it=>it.planner),[{...planner,version:1}]);
+  assert.deepEqual(list.taken,[]);
+  assert.equal((await ok(send("farm/overview"))).schedule.some(row=>row.edit===name),false);
+});
+
 test("Calendar upload carries one immutable voice to Codex and stays in Drafts until the uploader chooses Ready",async()=>{
   const {s,send}=await room();
   const name=await upload(send);
