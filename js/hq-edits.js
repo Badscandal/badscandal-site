@@ -2407,7 +2407,14 @@
       if (r.verified === "unknown" || r.status === "not_visible") h += '<label class="edq"><input type="checkbox" id="absent-' + id + '"> I checked the profile and phone schedule. The original post is absent.</label>';
       if (r.verified === "unknown") h += '<p class="edwarn">The profile check is inconclusive. Check the post link and phone schedule.</p>';
       if (r.basis === "link" || r.basis === "caption") h += '<p class="ednote">Matched by ' + esc(r.basis) + '</p>';
-      if (r.kind === "post" && r.hq && (r.status === "failed" || r.status === "not_visible")) b.push('<button type="button" class="edok" data-fmretry="' + id + '"' + (r.verified === "unknown" || r.status === "not_visible" ? ' data-needscheck="1"' : "") + (busy ? " disabled" : "") + ">Retry</button>");
+      if (r.kind === "post" && r.hq && (r.status === "failed" || r.status === "not_visible")) b.push('<button type="button" class="edok" data-fmretry="' + id + '"' + (r.verified === "unknown" || r.status === "not_visible" ? ' data-needscheck="1"' : "") + (busy || r.marking ? " disabled" : "") + ">Retry</button>");
+      /* 28 Dec 2026 (Luke: Bike Queen's TikTok said "needs check" with only Retry, a double post if it is live): Mark
+         posted, in two presses, for a post a person found on the profile. Waiting for the farm, it says so. */
+      if (r.kind === "post" && r.hq && (r.status === "not_visible" || (r.status === "failed" && r.verified === "unknown"))) {
+        if (r.marking || (state.fMarked && Date.now() - (state.fMarked[r.id] || 0) < 90000)) b.push('<span class="dmeta">Marking posted…</span>');
+        else if (state.fMark === r.id) b.push('<button type="button" class="copybtn" data-fmmarkyes="' + id + '"' + (busy ? " disabled" : "") + ">Sure? It’s on the app</button>");
+        else b.push('<button type="button" class="copybtn" data-fmmark="' + id + '"' + (busy ? " disabled" : "") + ">Mark posted</button>");
+      }
       /* Pamba round 2: archive or delete a posted video, on the phone */
       if (r.kind === "post" && r.hq && (r.status === "posted" || r.status === "verified") && !r.removed && !(r.removal && r.removal.status === "requested")) {
         b.push('<button type="button" class="copybtn" data-fmrm="archive|' + id + '">Archive on ' + esc(pl) + "</button>");
@@ -3950,7 +3957,7 @@
     }).then(null, function (e) { fail2((e && e.message) || "Couldn't upload it. Try again."); });
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmnow],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmfollowresume]," +
+    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmnow],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmfollowresume],[data-fmmark],[data-fmmarkyes]," +
       "[data-csrefresh],[data-csfocus],[data-csphonejump],[data-csallacc],[data-cstools],[data-csneeds],[data-csday],[data-csbooked],[data-csreset],[data-csremove],[data-csplat],[data-fmpanel],[data-fmtrack],[data-fmfollow],[data-fmengage],[data-fmcomments],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
@@ -4035,6 +4042,8 @@
     if (t.hasAttribute("data-fmrmno")) { state.fRm = null; farmPatch(); return; }
     if (t.hasAttribute("data-fmrmyes")) { var rr = state.fRm || {}; fAct("farm/remove", { item: g("data-fmrmyes"), type: rr.type }, g("data-fmrmyes"), rr.type === "delete" ? "✓ The phone deletes it in the next few minutes." : "✓ The phone archives it in the next few minutes."); return; }
     if (t.hasAttribute("data-fmnow")) { askRowNow(t, g("data-fmnow")); return; }
+    if (t.hasAttribute("data-fmmark")) { state.fMark = g("data-fmmark"); state.fErr = null; farmPatch(); return; }
+    if (t.hasAttribute("data-fmmarkyes")) { var mk = g("data-fmmarkyes"); fAct("farm/markposted", { item: mk }, mk, "✓ Marking posted: the farm picks it up within a minute.").then(function (ok) { if (ok) (state.fMarked || (state.fMarked = {}))[mk] = Date.now(); if (state.fMark === mk) state.fMark = ""; farmPatch(); }); return; }
     if (t.hasAttribute("data-fmretry")) {
       var check = t.hasAttribute("data-needscheck");
       var checked = $("absent-" + g("data-fmretry"));

@@ -1,5 +1,7 @@
 # Handoff: where HQ is and what's next (read this first)
 
+**28 Dec 2026 · Mark posted (branch `mark-posted`, PR, not merged).** A post that needs a check (failed with the profile check unknown, or not visible) now has "Mark posted" beside Retry: two presses ("Sure? It’s on the app"), then "Marking posted…" until farm-link reports it posted (verified `reported`). Route `POST /api/edits/farm/markposted {item}` queues the farm command `mark_posted {item, account, edit}`; farm-link needs its matching `mark-posted` branch (local commit) before the button does anything. HQ asset stamp `d26a8a23dfc4`.
+
 **28 Dec 2026 · Automatic Calendar uploads.** In New post, choose new videos, an account group, a voice and timing. **Upload & plan** authorizes these uploads only. Keep the tab open until HQ accepts them. Codex reads the verified videos and writes captions and hashtags. HQ then books the requested times through the existing Calendar checks. Closing the tab after acceptance is safe.
 
 Calendar shows progress and the first booked date. A caption failure leaves that video in Drafts while other eligible videos continue. If a booking is unconfirmed, check Calendar before retrying. Upload as draft, saved videos, mixed or resumed selections and Post now keep their existing controls. The background work never moves an existing booking. HQ asset stamp `ca12aa178233`.
