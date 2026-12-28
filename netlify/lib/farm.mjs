@@ -79,7 +79,7 @@ const NOT_COUNTED = ["cancelled", "failed", "skipped", "not_visible"];
 const ACC_STATUS = ["warming", "posting", "paused", "restricted", "signed_out", "wrong_account", "needs_setup", "banned", "track_only"]; /* 8 Dec 2026: + wrong_account (farm-link); + banned, track_only (Pamba round 2) */
 const ACT_KINDS = ["warming", "post", "health", "verify", "stats", "note", "profile", "story", "follow", "archive", "delete"];
 const ACT_STATUS = ["completed", "failed", "partial"];
-const CMD_TYPES = ["cancel", "move", "retry", "pause", "resume", "follow_resume", "run_health", "run_stats", "profile", "archive", "delete", "follow_list"];
+const CMD_TYPES = ["cancel", "move", "retry", "mark_posted", "pause", "resume", "follow_resume", "run_health", "run_stats", "profile", "archive", "delete", "follow_list"];
 const SCHED_KINDS = ["warm", "post", "health", "stats", "verify", "story", "profile", "follow", "archive", "delete"];
 /* Pamba round 2: an account the phone finds signed out, banned, restricted or on another account stops posting by
    itself (settingsOut says paused, its posts and stories aren't handed out, autopost skips it) until the farm says
@@ -877,6 +877,7 @@ function schedRows(all, now) {
   const tz = all.settings.timezone;
   const rows = [];
   const hq = new Set(all.posts.map((p) => p.id).concat((all.stories || []).map((x) => x.id)));
+  const marks = new Set((all.commands || []).filter((c) => c && c.type === "mark_posted").map((c) => c.item));
   for (const [acc, items] of Object.entries(all.state.schedule || {})) for (const s of items || []) if (!((s.kind === "post" || s.kind === "story") && hq.has(s.id))) rows.push({ ...s, account: acc });
   for (const p of all.posts) rows.push({ id: p.id, account: p.account, platform: p.platform || String(p.account).split(":")[0], kind: "post", at: p.at || 0, day: p.day || (p.at ? dayOf(p.at, tz) : ""), status: p.status, edit: p.edit, caption: p.caption || "",
     captionBy: p.captionBy || "", captionError: p.captionError || "", frozen: !captionEditable(p, now), ranAt: p.ranAt || 0,
@@ -886,7 +887,9 @@ function schedRows(all, now) {
     /* Pamba round 2: the post's options, when it went out, an archive / delete from the phone */
     postedAt: p.postedAt || 0, coverSec: p.coverSec == null ? null : p.coverSec, firstComment: p.firstComment || "", dayOnly: !!p.dayOnly, postNow: p.postNow || null,
     ...(WAITING.includes(p.status) ? { reviewVersion: reviewVersion(p) } : {}),
-    removal: p.removal || null, removed: p.removed || "" });
+    removal: p.removal || null, removed: p.removed || "",
+    /* 28 Dec 2026: Mark posted pressed, waiting for the farm */
+    ...(marks.has(p.id) ? { marking: true } : {}) });
   for (const x of all.stories || []) rows.push({ id: x.id, account: x.account, platform: String(x.account).split(":")[0], kind: "story", at: x.at || 0, day: x.at ? dayOf(x.at, tz) : "", status: x.status,
     fileType: x.type, seconds: x.seconds || 0, ranAt: x.ranAt || 0, note: x.note || "", postUrl: x.postUrl || "", frozen: !!(x.at && x.at - now < FREEZE_MS), hq: true });
   for (const r of rows) if (!r.day) r.day = r.at ? dayOf(r.at, tz) : "";
@@ -1617,6 +1620,24 @@ export async function retry(store, body, now, rand) {
   });
   await command(store, { type: "retry", item: id, at: slot.at }, now);
   return { ok: true, item: id, ...slot };
+}
+/* 28 Dec 2026 (Luke: Bike Queen's TikTok said "needs check" and only offered Retry, which posts it twice if it is live).
+   POST farm/markposted {item}: a person checked the profile and the post is there. Only a post that needs a check (failed
+   with verified "unknown", or not visible) is accepted; farm-link turns it into posted (verified "reported") and its next
+   sync brings that back here. One waiting ask per post. */
+export async function markPostedHand(store, body, now) {
+  const id = okItem(body && body.item);
+  const all = await readAll(store);
+  const hq = all.posts.find((p) => p.id === id);
+  if (!hq) fail("Only a post from HQ can be marked posted here.", 404);
+  if (!(hq.status === "not_visible" || (hq.status === "failed" && hq.verified === "unknown")))
+    fail("Only a post that needs a check can be marked posted.", 409, "state");
+  const waiting = all.commands.find((c) => c && c.type === "mark_posted" && c.item === id);
+  if (waiting) return { ok: true, item: id, pending: true, command: waiting.id };
+  if (all.commands.some((c) => c && c.item === id && ["cancel", "retry", "postnow", "move"].includes(c.type)))
+    fail("Wait for the phone to finish the previous command.", 409, "busy");
+  const cmd = await command(store, { type: "mark_posted", item: id, account: hq.account, ...(hq.edit ? { edit: hq.edit } : {}) }, now);
+  return { ok: true, item: id, pending: true, command: cmd.id };
 }
 /* POST farm/pause | farm/resume {account} */
 export async function pause(store, body, now, on) {

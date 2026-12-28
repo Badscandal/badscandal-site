@@ -1,5 +1,5 @@
 /* Calendar upload workspace. Reuse the Farm palette in light and dark mode. */
-#editsBody .cs-calendar :is(.cs-head,.cs-nav), #fmFarmBody .edwarn[role=status] {
+#editsBody .cs-calendar :is(.cs-head,.cs-nav,[data-csupload]), #fmFarmBody .edwarn[role=status] {
   scroll-margin-block-start:calc(var(--hdr,60px) + 32px)
 }
 /* Day buttons show posts and background tasks separately, even on days
@@ -28,6 +28,23 @@
 }
 @container (max-width:345px) {
   #editsBody .cs-calendar :is(.cs-week button,button.fmmday) {padding-inline:1px}
+}
+#editsBody .cs-upload-status {
+  display:flex;align-items:center;justify-content:space-between;gap:0 12px;
+  margin-bottom:8px;padding:4px 12px;min-height:44px;border-radius:var(--r-ctl);
+  color:var(--paper);background:color-mix(in srgb,var(--farm) 9%,var(--ink-2));
+  font:600 14px/1.4 var(--sans);font-variant-numeric:tabular-nums
+}
+#editsBody .cs-upload-status.warn {background:var(--warn-soft)}
+#editsBody .cs-upload-status span {min-width:0;overflow-wrap:anywhere;padding-block:5px}
+#editsBody .cs-upload-status small {display:block;font:400 13px/1.4 var(--sans);margin-top:3px}
+#editsBody .cs-upload-status button {
+  flex:none;min-height:44px;padding:0 4px;color:var(--farm);background:none;border:0;
+  font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px
+}
+#editsBody .cs-upload-status.warn button {color:var(--warn)}
+@container (max-width:440px) {
+  #editsBody .cs-upload-status {font-size:13px;gap:0 8px;padding-inline:10px;flex-wrap:wrap}
 }
 #editsBody .pw-tools:has(.cu-shelf) {justify-content:flex-end;gap:8px;flex-wrap:wrap}
 #editsBody .pw-tools:has(.cu-shelf) > span {margin-right:auto}
