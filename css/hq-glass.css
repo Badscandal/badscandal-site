@@ -990,6 +990,10 @@ body.ws-farm .login button[type="submit"],
 #editsBody .hmlist .hmneed span {overflow-wrap:anywhere}
 #editsBody .hmlist .hmneed.n-acc i {background:var(--tone)}
 #editsBody .hmlist .hmneed b {font-weight:500;line-height:1;font-size:20px}
+/* 28 Dec 2026: a Needs you line with its own button (Resume follows) beside it */
+#editsBody .hmlist li.hmneedact {display:flex;align-items:center;gap:8px}
+#editsBody .hmlist li.hmneedact .hmneed {flex:1;min-width:0}
+#editsBody .hmlist li.hmneedact .copybtn {flex:none}
 #editsBody .hmwrap :is(.hmgrid,.hmtop) {gap:16px}
 #editsBody .hmwrap :is(.hmgrid,.hmtop) .wscard {margin:0 0 16px;padding:var(--unit)}
 #editsBody .hmwrap .wscard :is(.hmbig,.hmtoday) {letter-spacing:-.025em}

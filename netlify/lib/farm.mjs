@@ -79,7 +79,7 @@ const NOT_COUNTED = ["cancelled", "failed", "skipped", "not_visible"];
 const ACC_STATUS = ["warming", "posting", "paused", "restricted", "signed_out", "wrong_account", "needs_setup", "banned", "track_only"]; /* 8 Dec 2026: + wrong_account (farm-link); + banned, track_only (Pamba round 2) */
 const ACT_KINDS = ["warming", "post", "health", "verify", "stats", "note", "profile", "story", "follow", "archive", "delete"];
 const ACT_STATUS = ["completed", "failed", "partial"];
-const CMD_TYPES = ["cancel", "move", "retry", "pause", "resume", "run_health", "run_stats", "profile", "archive", "delete", "follow_list"];
+const CMD_TYPES = ["cancel", "move", "retry", "pause", "resume", "follow_resume", "run_health", "run_stats", "profile", "archive", "delete", "follow_list"];
 const SCHED_KINDS = ["warm", "post", "health", "stats", "verify", "story", "profile", "follow", "archive", "delete"];
 /* Pamba round 2: an account the phone finds signed out, banned, restricted or on another account stops posting by
    itself (settingsOut says paused, its posts and stories aren't handed out, autopost skips it) until the farm says
@@ -435,7 +435,18 @@ function cleanAccState(a, now) {
     ...(a.followers != null && Number.isFinite(Number(a.followers)) ? { followers: num(a.followers, 0, 1e10, 0) } : {}),
     ...(Number.isSafeInteger(a.followersAt) && a.followersAt>0 && a.followersAt<=now ? {followersAt:a.followersAt} : {}),
     /* 9 Dec 2026 (Luke: "checks the numbers once a day, the total"): the newest read of the account's own totals */
-    ...(T.cleanTotals(a.totals, now) ? { totals: T.cleanTotals(a.totals, now) } : {}) };
+    ...(T.cleanTotals(a.totals, now) ? { totals: T.cleanTotals(a.totals, now) } : {}),
+    /* 28 Dec 2026 (Luke: a Resume follows button): the farm's own follow stop, null when follows aren't stopped. An
+       older farm-link doesn't send it: nothing is stored then */
+    ...("followStopped" in a ? { followStopped: cleanFollowStop(a.followStopped, now) } : {}) };
+}
+/* {reason (≤300), at (ms)|null} or null */
+export function cleanFollowStop(v, now) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const reason = str(v.reason, 300);
+  if (!reason) return null;
+  const at = ms(v.at, now);
+  return { reason, at: at && at <= now + 60000 ? at : null };
 }
 function cleanSched(s, now) {
   if (!s || typeof s !== "object" || !ITEM_RE.test(String(s.id || "")) || !ID_RE.test(String(s.account || "")) || blocked(s.account)) return null;
@@ -459,7 +470,7 @@ function cleanAct(a, now) {
     it.summary = { videos: num(s.videos, 0, 10000, 0), likes: num(s.likes, 0, 10000, 0), saves: num(s.saves, 0, 10000, 0), follows: num(s.follows, 0, 1000, 0),
       searches: Array.isArray(s.searches) ? s.searches.map((t) => str(t, 40)).filter(Boolean).slice(0, 10) : [] };
     if(a.kind==="warming"){
-      for(const k of ["assessed","unsure","skippedActions","interruptedActions","commentReads","profileVisits","likesUnconfirmed"])
+      for(const k of ["assessed","unsure","skippedActions","interruptedActions","commentReads","profileVisits","likesUnconfirmed","reposts","savesUnconfirmed","repostsUnconfirmed"])
         if(Number.isSafeInteger(s[k]) && s[k]>=0 && s[k]<=10000)it.summary[k]=s[k];
       if(!(it.summary.unsure<=it.summary.assessed))delete it.summary.unsure;
       if(s.followUncertain===true)it.summary.followUncertain=true;
@@ -916,7 +927,16 @@ function accountRow(a, all, names, acts) {
     scheduled: posts.filter((p) => OPEN.includes(p.status)).length, posted: posts.filter((p) => p.status === "posted" || p.status === "verified").length,
     lastPost: posts.reduce((m, p) => Math.max(m, p.postedAt || 0), 0),
     totals: totals(posts), health: h ? { at: h.at, status: h.status, text: h.text } : null,
+    followStop: followStopView(st, all.commands, a.id),
     needs: bad ? NEEDS[bad](a) : "" };
+}
+/* 28 Dec 2026 (Luke: a Resume follows button): the follow stop farm-link last reported, and whether a Resume follows is
+   waiting for the farm (it shows as pending until farm-link acks it and reports the stop gone) */
+function followStopView(st, commands, id) {
+  const fs = st && st.followStopped;
+  if (!fs || !fs.reason) return null;
+  const wait = (commands || []).filter((c) => c && c.type === "follow_resume" && c.account === id).sort((x, y) => (y.created || 0) - (x.created || 0))[0];
+  return { reason: fs.reason, at: fs.at || null, pending: !!wait, ...(wait ? { pendingSince: wait.created || 0 } : {}) };
 }
 /* GET farm/overview -> phones, accounts, schedule, counts, online */
 export const histKey = (id, month) => "farm/acthist/" + id.replace(":", "_") + "/" + month + ".json";
@@ -1603,6 +1623,20 @@ export async function pause(store, body, now, on) {
   });
   await command(store, { type: on ? "pause" : "resume", account: id }, now);
   return { ok: true, account: id, paused: on };
+}
+
+/* 28 Dec 2026 (Luke: "build the resume follows button"). POST farm/follows/resume {account}: asks farm-link to clear
+   the account's follow stop (only that: not a pause, not the account's health). One waiting ask per account. */
+export async function followResume(store, body, now) {
+  const id = String((body && body.account) || "");
+  if (!ID_RE.test(id)) fail("Which account?");
+  if (blocked(id)) fail(accLabel(id) + " is never run by the farm.", 403, "blocked");
+  const all = await readAll(store);
+  if (!all.settings.accounts.some((x) => x.id === id)) fail("That account isn't on the farm.", 404);
+  const waiting = all.commands.find((c) => c && c.type === "follow_resume" && c.account === id);
+  if (waiting) return { ok: true, account: id, pending: true, command: waiting.id };
+  const cmd = await command(store, { type: "follow_resume", account: id }, now);
+  return { ok: true, account: id, pending: true, command: cmd.id };
 }
 
 /* POST farm/autopost {name, page} (Content › Ready to post): the edit is taken for the page by the iPhone farm and one

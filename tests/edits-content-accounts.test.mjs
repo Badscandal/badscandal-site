@@ -247,6 +247,8 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
   assert.match(H.accountPageHtml(acc), /31 videos · 3 likes \(1 unconfirmed\) · searched/);
   acc.activity[0].summary = { ...acc.activity[0].summary, likes: 1, likesUnconfirmed: 0 };
   assert.match(H.accountPageHtml(acc), /31 videos · 1 like · searched/);
+  acc.activity[0].summary = { ...acc.activity[0].summary, saves: 1, reposts: 1, savesUnconfirmed: 1 };
+  assert.match(H.accountPageHtml(acc), /1 like · 1 save · 1 repost · 1 save unconfirmed/);
   assert.match(act, /src="\/api\/edits\/farm\/shot\/shot1"/);
   st.acTab = "";
   /* 28 Dec 2026: the Library card's Schedule button (autoBtn) is deleted with Content; New post books from the Calendar */

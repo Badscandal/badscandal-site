@@ -1167,6 +1167,17 @@
     if (!n) return "Set to 0 a week: follows nobody.";
     return "Follows " + many + who + " that it meets while scrolling, from day " + day + " on the farm.";
   }
+  /* 28 Dec 2026 (Luke: "build the resume follows button"): the farm can stop an account's follows by itself (a warning
+     on screen, a follow it couldn't confirm) even while the switch is on. Say why, and let Luke resume them. After the
+     press it says it is waiting until the farm reports the stop gone */
+  function followStopWords(fs) { return "Follows stopped: " + String(fs.reason || "").replace(/\s+/g, " ").trim(); }
+  function followStopHtml(a) {
+    var fs = a && a.followStop;
+    if (!fs || !fs.reason) return "";
+    return '<div class="fmrow fmfollowstop"><span><b>Follows stopped</b> <span class="fmpill s-warn">' + (fs.pending ? "Resuming" : "Stopped") + '</span><small class="dmeta"> ' +
+      esc(String(fs.reason)) + (fs.at ? " (" + esc(fTime(fs.at)) + ")" : "") + (fs.pending ? " Resume sent: waiting for the farm to pick it up." : "") + "</small></span>" +
+      (fs.pending ? "" : '<button type="button" class="copybtn" data-fmfollowresume="' + esc(a.id) + '">Resume follows</button>') + "</div>";
+  }
   function followSetOf(a) {
     var f = a.follow || {}, w = Number(f.perWeek), d = Number(f.fromDay);
     return { on: f.on === true, perWeek: f.perWeek != null && w >= 0 && w <= 7 ? Math.round(w) : 5, fromDay: d >= 1 && d <= 60 ? Math.round(d) : 8 };
@@ -1178,6 +1189,7 @@
     if (!yt) h += '<div class="fmrow fmfollowset"><span><b>Follows</b> <span class="fmpill ' + (on ? "s-ok" : "") + '">' + (on ? "On" : "Off") + '</span><small class="dmeta"> ' + esc(followWords(f, a.trackOnly)) + "</small></span>" +
       (a.trackOnly ? "" : '<label>Per week <select data-fmfollowweek="1" aria-label="Follows per week">' + wk + "</select></label>" +
         '<button type="button" class="copybtn" data-fmfollow="' + (f.on ? "off" : "on") + '">' + (f.on ? "Turn follows off" : "Turn follows on") + "</button>") + "</div>";
+    if (!yt) h += followStopHtml(a);
     h += '<div class="fmrow fmengage"><span><b>Engagement</b> <span class="fmpill ' + (e.on ? "s-ok" : "") + '">' + (e.on ? "On" : "Off") + '</span><small class="dmeta"> ' +
       (yt ? (e.on ? "Allows likes during warm-ups." : "Off. Warm-ups only watch and search.") : e.on ? "Allows optional actions during sessions. Follows and comments also need their own switches." : "Off. Sessions can browse and search. Optional interactions are disabled.") + "</small></span>" +
       '<button type="button" class="copybtn" data-fmengage="' + (e.on ? "off" : "on") + '">' + (e.on ? "Turn engagement off" : "Turn engagement on") + "</button></div>";
@@ -1786,7 +1798,7 @@
       '<div class="hmneeds-head"><h2 class="t-lbl">Needs you'+(total?" · "+total:"")+'</h2>'+
       (active.length?'<button type="button" class="copybtn" data-needs-clear="'+list(active)+'" aria-label="Clear all visible alerts">'+(active.length<total?"Clear these":"Clear all")+'</button>':'')+'</div>';
     if(active.length) h+='<ul class="hmlist">'+active.map(function(n){
-      return '<li><button type="button" class="hmneed n-'+n.tone+'" '+n.go+'><i></i><span>'+esc(n.text)+'</span><b>›</b></button></li>';
+      return '<li'+(n.act?' class="hmneedact"':'')+'><button type="button" class="hmneed n-'+n.tone+'" '+n.go+'><i></i><span>'+esc(n.text)+'</span><b>›</b></button>'+(n.act||'')+'</li>';
     }).join("")+'</ul>';
     else h+='<p class="dmeta" role="status">'+(old.length?"No new alerts.":confirmed?"Nothing needs you.":"Waiting for a fresh report.")+'</p>';
     if(more)h+='<button type="button" class="fm-text hmmoreb" data-needsall aria-expanded="'+!!state.needsAll+'">'+(state.needsAll?"Show fewer":"Show "+(total-active.length)+" more")+'</button>';
@@ -1837,12 +1849,21 @@
   }
   function homeNeeds() {
     var out = [], f = state.farm && !state.farm.error ? state.farm : null, now = (f && f.now) || Date.now(), rows = allRows();
-    var add = function (tone, text, go, key) { out.push({ tone: tone, text: text, go: go, key:key||needHash(tone+"|"+go+"|"+text) }); };
+    var add = function (tone, text, go, key, act) { var n = { tone: tone, text: text, go: go, key:key||needHash(tone+"|"+go+"|"+text) }; if (act) n.act = act; out.push(n); };
     rows.forEach(function (r) { if (r.needs) add(r.tone === "bad" ? "bad" : "warn", namedAcc(r.id, "@" + r.handle + " (" + r.app + ")") + ": " + r.needs, 'data-fmacc="' + esc(r.id) + '"',accountNotice(r.id,r.needs)); });
     /* 23 Dec 2026 (Farm tidy): the Account checks row is gone from Home, so an account it flagged that has no line of its
        own yet gets one here */
     var flagged = accountCheck().bad || [];
     rows.forEach(function (r) { if (!r.needs && flagged.indexOf(r.id) >= 0) add("bad", namedAcc(r.id, "@" + r.handle + " (" + r.app + ")") + ": its last check found a problem.", 'data-fmacc="' + esc(r.id) + '"', accountNotice(r.id, "check")); });
+    /* 28 Dec 2026 (Luke: a Resume follows button): follows the farm stopped by itself, with the button beside it */
+    rows.forEach(function (r) {
+      var fs = r.farm && r.farm.followStop;
+      if (!fs || !fs.reason || r.platform === "youtube") return;
+      var who = namedAcc(r.id, "@" + r.handle + " (" + r.app + ")");
+      add("warn", who + ": " + followStopWords(fs) + (fs.pending ? " Resume sent: waiting for the farm." : ""), 'data-fmacc="' + esc(r.id) + '"',
+        needHash(JSON.stringify(["followstop", r.id, fs.reason, fs.at, !!fs.pending])),
+        fs.pending ? "" : '<button type="button" class="copybtn" data-fmfollowresume="' + esc(r.id) + '" aria-label="Resume follows on ' + esc(who) + '">Resume follows</button>');
+    });
     /* 8 Dec 2026: a niche is three accounts; each one it lacks is said, with the button into + Add account */
     var su0 = state.setup && !state.setup.error ? state.setup : null;
     nicheList(su0 ? su0.pages : []).forEach(function (n) {
@@ -2083,7 +2104,10 @@
     var s = x.summary, bits = [], r = x.row;
     if (all) { bits.push(fAcc(x.account)); var ph = phoneOf(x.account); if (ph) bits.push(ph); else if (/^yt_/.test(x.kind)) bits.push("YouTube"); }
     if (s) { bits.push(s.videos + (s.videos === 1 ? " video" : " videos")); /* 28 Dec 2026 (Luke: "make sure likes work"): a checked session's likes are ones the phone saw land */
-      bits.push(s.likesChecked ? (s.likes || 0) + (s.likes === 1 ? " like" : " likes") + (s.likesUnconfirmed ? " (" + s.likesUnconfirmed + " unconfirmed)" : "") : (s.likes || 0) + (s.likes === 1 ? " like attempt" : " like attempts")); if (s.saves) bits.push(s.saves + (s.saves === 1 ? " save attempt" : " save attempts"));
+      bits.push(s.likesChecked ? (s.likes || 0) + (s.likes === 1 ? " like" : " likes") + (s.likesUnconfirmed ? " (" + s.likesUnconfirmed + " unconfirmed)" : "") : (s.likes || 0) + (s.likes === 1 ? " like attempt" : " like attempts")); /* 28 Dec 2026: saves and reposts are confirmed on screen in checked sessions */
+      if (s.saves) bits.push(s.saves + (s.likesChecked ? (s.saves === 1 ? " save" : " saves") : (s.saves === 1 ? " save attempt" : " save attempts")));
+      if (s.reposts) bits.push(s.reposts + (s.reposts === 1 ? " repost" : " reposts"));
+      if (s.savesUnconfirmed || s.repostsUnconfirmed) bits.push([s.savesUnconfirmed ? s.savesUnconfirmed + (s.savesUnconfirmed === 1 ? " save" : " saves") : "", s.repostsUnconfirmed ? s.repostsUnconfirmed + (s.repostsUnconfirmed === 1 ? " repost" : " reposts") : ""].filter(Boolean).join(" and ") + " unconfirmed");
       if(s.assessed!=null)bits.push(s.assessed+" assessed");
       if(s.unsure)bits.push(s.unsure+" uncertain");
       if(s.commentReads)bits.push(s.commentReads+" comment sections read");
@@ -3497,11 +3521,12 @@
     }).then(null, function (e) { fail2((e && e.message) || "Couldn't upload it. Try again."); });
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmnow],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause]," +
+    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmnow],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmfollowresume]," +
       "[data-csrefresh],[data-csfocus],[data-csphonejump],[data-csallacc],[data-cstools],[data-csneeds],[data-csday],[data-csreset],[data-csplat],[data-fmpanel],[data-fmtrack],[data-fmfollow],[data-fmengage],[data-fmcomments],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
     if (t.hasAttribute("data-fmacc")) { state.fview = ""; state.rp = null; state.af = null; state.facc = g("data-fmacc"); state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acTab = "overview"; state.acRm = ""; state.acSet = null; state.addAcc = null; state.fErr = null; if (state.sub !== "farm") setArea("farm"); else farmPatch(); loadFacc(state.facc); return; }
+    if (t.hasAttribute("data-fmfollowresume")) { fAct("farm/follows/resume", { account: g("data-fmfollowresume") }, "", "✓ Resume follows sent. The farm picks it up within a minute."); return; }
     if (t.hasAttribute("data-fmaccback")) { state.rp = null; state.af = null; state.facc = ""; state.faccData = null; state.fMsg = null; state.fPanel = ""; state.acRm = ""; state.acSet = null; farmPatch(); return; }
     if (t.hasAttribute("data-csrefresh")) { loadFarm(); return; }
     if (t.hasAttribute("data-csphonejump")) {

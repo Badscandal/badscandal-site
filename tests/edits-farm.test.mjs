@@ -174,6 +174,9 @@ test("sync: phones, statuses and schedule; activity once per id; posted marks th
   await F.sync(store, posting({ activity: [{ ...act, id: "act0002", summary: { videos: 10, likes: 2, searches: [], likesChecked: true, likesUnconfirmed: 1, madeUpKey: 5 } }] }), NOW);
   const liked = (await F.account(store, TT, NOW)).activity.find((a) => a.id === "act0002");
   assert.deepEqual([liked.summary.likes, liked.summary.likesChecked, liked.summary.likesUnconfirmed, liked.summary.madeUpKey], [2, true, 1, undefined]);
+  await F.sync(store, posting({ activity: [{ ...act, id: "act0003", summary: { videos: 10, likes: 1, saves: 1, searches: [], likesChecked: true, reposts: 1, savesUnconfirmed: 2 } }] }), NOW);
+  const rp = (await F.account(store, TT, NOW)).activity.find((a) => a.id === "act0003");
+  assert.deepEqual([rp.summary.saves, rp.summary.reposts, rp.summary.savesUnconfirmed], [1, 1, 2]);
   /* the phone posted it: the schedule says verified, the post carries a link and stats */
   await F.sync(store, posting({ schedule: [{ id: it.id, account: IG, kind: "post", at: it.at + 5 * MIN, status: "verified" }],
     posts: [{ item: it.id, account: IG, edit: "edit-a", postedAt: it.at + 5 * MIN, url: "https://www.instagram.com/reel/abc/", verified: "verified", stats: { views: 1200, likes: 80 } }] }), it.at + 6 * MIN);
