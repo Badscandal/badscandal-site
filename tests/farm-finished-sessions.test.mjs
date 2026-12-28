@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as F from "../netlify/lib/farm.mjs";
 import { memoryDesk } from "../netlify/lib/staff-sample.mjs";
+import { readFileSync } from "node:fs";
 
 const NOW = Date.parse("2026-12-21T05:00:00Z"), H = 3600000;
 const PHONE = "00008110-00000000000000AA", ACC = "tiktok:made_up_tt";
@@ -24,7 +25,15 @@ test("a finished session stays on the schedule; a post is never 'completed'", as
   assert.equal(got.wdone00000000001, "completed");
   assert.equal(got.hdone00000000001, "completed");
   assert.equal(got.sdone00000000001, "completed");
-  assert.equal(got.wgone00000000001, "cancelled");
+  assert.equal(got.wgone00000000001, undefined, "28 Dec 2026: nothing cancelled is listed");
   assert.equal(got.sfake00000000001, undefined);
   assert.equal(got.pfake00000000001, undefined);
+});
+
+/* 28 Dec 2026 (Luke: "any cancelled video should be removed from the farm it shouldnt show as cancelled"): the page has
+   no Cancelled filter or tab; skipped farm tasks get a Skipped one only when there is one */
+test("the Calendar names no Cancelled filter or tab", () => {
+  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
+  assert.doesNotMatch(js, /\["cancelled", "Cancelled"\]/);
+  assert.match(js, /\["skipped", "Skipped"\]/);
 });
