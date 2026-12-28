@@ -319,17 +319,23 @@
   function readyCount() { return Array.isArray(state.posts && state.posts.items) ? state.posts.items.filter(function (it) { return !gone(it.id); }).length : 0; }
   /* 5 Dec 2026 (hold until posted): a saved edit no longer leaves the page, so nothing is "gone" from it any more */
   function gone(id) { return false; }
+  var postRead = 0, uploadSession = 0;
   function loadPosts() {
-    var mark=draftEpoch;
+    var mark=draftEpoch, read=++postRead;
     once("posts").then(function (res) {
+      if(read!==postRead)return;
       if(mark!==draftEpoch){asking.posts=null;loadPosts();return;}
-      if (res && res.s === 200 && res.j && res.j.items) {
+      if (res && res.s === 200 && res.j && res.j.items && (!me() || !res.j.me || res.j.me===me().name)) {
         state.posts = res.j;
+        if(window.HQCalendar)window.HQCalendar.counts(state.posts);
+        // The schedule can arrive before the files that give its uploads titles.
+        if(state.sub==="sched" && state.farm && !state.fBusy && !state.fEdit && !state.fMove && !state.fOpt &&
+           !document.activeElement?.closest?.(".cs-calendar :is(input,textarea,select)"))farmPatch();
       } else if (!state.posts) state.posts = { error: (res && res.j && res.j.error) || "Couldn't read Ready to post." };
       navBadges();
       if(composer && !(state.up && state.up.busy) && !draftForms[composer.id])composerDraw();
 
-    }, function () { if (!state.posts) state.posts = { error: "No connection. Try again in a moment." }; });
+    }, function () { if (read===postRead && !state.posts) state.posts = { error: "No connection. Try again in a moment." }; });
   }
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   /* 7 Dec 2026 (Make rework): one bank per GROUP (the server files each edit by its style) */
@@ -914,6 +920,7 @@
       state.farmStale = false;
     } else if (state.farm && !state.farm.error) state.farmStale = true;
     else state.farm = { error: why || "Couldn't read the farm." };
+    window.HQCalendar?.checkSession();
     nowPatch();
     if (state.sub === "sched" && state.farm && !state.farm.error && (state.fEdit || state.fMove || state.fOpt) && !state.fBusy && !state.fMsg && !state.farmStale) {
       // A late background response must not erase a field being typed.
@@ -2382,7 +2389,7 @@
       label: label ? ", " + label : "" };
   }
   function calTitle(r) {
-    if(calPlatform(r)==="youtube")return ytLabel(r);
+    if(calPlatform(r)==="youtube")return r.label || r.title || calFileTitle(r) || ytLabel(r);
     var p=state.posts, file=r.edit&&p&&!p.error&&(p.taken||[]).concat(p.items||[]).find(function(x){return x.id===r.edit;});
     return r.label || r.title || file&&file.title || r.caption || FK_WORD[r.kind] || r.kind;
   }
@@ -2700,14 +2707,101 @@
       }
     }
   }
-  function composerOpen(day,time,file) {
+  // Calendar owns the dialog. Reuse this workspace's account and media permissions,
+  // current session and existing booking endpoints, including for a dropped batch.
+  function uploadsHost() {
+    var session=uploadSession, editor=me() && me().name;
+    function active(){return session===uploadSession && inFarm() && !sample() && !!editor && me() && me().name===editor && canCompose();}
+    // A session can expire in another tab before HQ refreshes its identity.
+    // Invalidate all pending media reads and writes as soon as the server says so.
+    function accessLost(res){
+      if(session!==uploadSession)return;
+      forgetDrafts();
+      state.fMsg={ok:false,text:"Calendar access changed. Check your login and saved videos before continuing."};
+      farmPatch();
+      if(res?.s===401)window.HQ?.authFail?.(res);
+      else window.HQ?.loadMe?.();
+    }
+    function rejected(res,identity){
+      if(!active())return true;
+      if(res && (res.s===401 || res.s===403 || res.j?.sessionChanged ||
+          identity && res.s===200 && res.j?.me && res.j.me!==editor)){
+        accessLost(res);return true;
+      }
+      return false;
+    }
+    return {
+      active:active, owner:calMay, zone:fz, api:api, pairs:plannerPairs, ready:groupPhoneReady, targets:nowSelection, nowIssue:nowIssue,
+      accessLost:accessLost,
+      post:async function(path,body){
+        if(!active())return null;
+        var res=await post(path,body);
+        if((path.startsWith("posts/") || res?.s===401) && rejected(res))return null;
+        return res;
+      },
+      today:function(){return fDay(Date.now());}, valid:calDayOk, format:dayWord, shift:dayShift,
+      stale:function(){return state.farmStale || !state.farm || !!state.farm.error;},
+      posts:function(){return state.posts;},
+      existing:function(ids,day){
+        var booked = (state.farm.schedule||[]).filter(function(r){
+          return r.kind==="post" && rowDay(r)===day && ids.includes(r.account) &&
+            !["cancelled","failed","skipped","removed"].includes(r.status);
+        });
+        return new Set(booked.map(function(r){return r.edit||r.id;})).size;
+      },
+      captions:async function(ids){
+        if(!active())return null;
+        var res=await get("posts/caption?names="+encodeURIComponent(ids.join(",")));
+        if(rejected(res,true) || res?.s!==200 || !res.j || res.j.me!==editor)return null;
+        return res.j.drafts;
+      },
+      showCalendar:function(day){
+        if(!active())return;
+        if(day)state.fsDay=day;
+        state.fsHide={};state.csPhone=state.fsPlatform=state.fsAcc="";
+        state.csFocus="posts";
+        if(state.ccQ)state.ccQ.sched="";
+        if(state.fsView==="list")state.fsView="day";
+        setArea("sched");
+      },
+      refresh:async function(farm){
+        if(!active())return null;
+        var read=++postRead;
+        asking.posts=null;
+        var results=await Promise.all([get("posts"),farm?get("farm/overview"):null]);
+        if(!active())return null;
+        var res=results[0], f=results[1];
+        if(rejected(res,true) || farm && rejected(f) || res?.s!==200 || !res.j || !Array.isArray(res.j.items) || res.j.me!==editor)return null;
+        if(read===postRead){
+          state.posts=res.j;
+          window.HQCalendar.counts(state.posts);
+          if(farm)farmUpdate(f && f.s===200 && f.j || null);
+        }
+        return read===postRead?res.j:null;
+      },
+      finish:function(day,message,items){
+        if(!active())return;
+        if(nowTimer){clearInterval(nowTimer);nowTimer=null;}
+        if(day)state.fsDay=day;
+        state.fMsg={ok:true,text:message};
+        asking.posts=null;asking["farm/overview"]=null;
+        loadPosts();loadFarm();farmPatch();
+        if(items && items.length)nowCountdown(items);
+      }
+    };
+  }
+  function composerOpen(day,time,file,shelf) {
     if(!inFarm()||!canCompose()||composer)return;
+    if(window.HQCalendar){
+      window.HQCalendar.open(uploadsHost(),{day:day,time:time,files:file ? [].concat(file) : [],tab:shelf});
+      return;
+    }
     if(state.up && (state.upFile||state.up.title||state.up.busy)){
       state.fMsg={ok:false,text:"Finish the upload in Ready before starting another."};farmPatch();return;
     }
     composer={day:calDayOk(day)?day:fDay(Date.now()),time:time||"",key:"",id:"",ig:false,back:document.activeElement};
     state.up={kind:"",title:"",song:"",showCodex:true,codex:true};
-    selectUploadFile(file||null);
+    selectUploadFile(Array.isArray(file)?file[0]:file||null);
     composerDraw();
     asking.posts=null;loadPosts();
   }
@@ -2944,10 +3038,10 @@
       var t=Date.now(), left=items.filter(function(x){return x.at>t-90000;});
       var parts=items.map(function(x){
         var s=Math.round((x.at-t)/1000);
-        return fAcc(x.account)+(s>0?" starts in "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0"):" posting…");
+          return fAcc(x.account)+(s>0?" starts in "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0"):" · check Calendar");
       });
       state.fMsg={ok:true,text:"Posting now · "+parts.join(" · ")+"."+note};
-      if(!left.length){clearInterval(nowTimer);nowTimer=null;state.fMsg={ok:true,text:"Posting now · the phone is on it. Follow each post in the Calendar."+note};}
+      if(!left.length){clearInterval(nowTimer);nowTimer=null;state.fMsg={ok:true,text:"Post now accepted. Follow each post in Calendar."+note};}
       farmPatch();
     };
     tick();nowTimer=setInterval(tick,1000);
@@ -3013,7 +3107,7 @@
       if(action!=="drop")return;
       var file=e.dataTransfer.files[0];if(!file)return;
       if(t.hasAttribute("data-pw-short-drop"))selectShort(file);
-      else if(t.hasAttribute("data-pw-drop"))composerOpen(t.getAttribute("data-pw-drop"),t.getAttribute("data-pw-time"),file);
+      else if(t.hasAttribute("data-pw-drop"))composerOpen(t.getAttribute("data-pw-drop"),t.getAttribute("data-pw-time"),Array.from(e.dataTransfer.files));
       else if(composer&&!composer.id&&state.up&&!state.up.busy){selectUploadFile(file);state.up.err="";composerDraw();}
     });
   });
@@ -3089,7 +3183,9 @@
     var visibleNeeds=needView(scoped.map(function(x){return {key:accountNotice(x.account,x.text)};}));
     var n=visibleNeeds.shown.length, cleared=visibleNeeds.cleared.length, filters = (phone ? 1 : 0) + (fa ? 1 : 0) + (view === "list" ? 0 : Object.values(state.fsHide || {}).filter(Boolean).length);
     return farmMsgHtml() + '<section class="cs-calendar">' +
-      (canCompose()?'<div class="pw-tools"><span>'+(view==="week"?"Drop a video into a time slot":"Choose a day to schedule a video")+'</span><button type="button" class="pw-primary" data-calupload="'+(calDayOk(d)?d:fDay(Date.now()))+'">+ New post</button></div>':"") +
+      (canCompose()?'<div class="pw-tools"><span>'+(view==="week"?"Drop videos into a time slot":"Choose a day to schedule a video")+'</span>'+
+        (window.HQCalendar?window.HQCalendar.toolbar(state.posts,calDayOk(d)?d:fDay(Date.now())):"")+
+        '<button type="button" class="pw-primary" data-calupload="'+(calDayOk(d)?d:fDay(Date.now()))+'">+ New post</button></div>':"") +
       '<div class="cs-top"><div class="cs-tools"><div class="fmseg fmview" role="tablist" aria-label="View">' + SV.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (view === x[0]) + '" data-fmsview="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       '<button class="cs-filter" type="button" data-cstools aria-expanded="' + !!state.csTools + '"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h5m4 0h7M2 14h10m4 0h2"/><circle cx="9" cy="6" r="2"/><circle cx="14" cy="14" r="2"/></svg>Filters' + (filters ? " · " + filters : "") + "</button></div>" +
       '<div class="cs-options"' + (state.csTools ? "" : " hidden") + '>' + pickPhone + pickAcc + (view === "list" ? "" : filterHtml(rows) + '<label>Go to date <input type="date" data-csdate value="' + d + '"></label>') + '<button type="button" data-csreset>Reset</button></div>' +
@@ -3234,8 +3330,20 @@
   function acTyping() { return !!state.addAcc || !!(state.facc && state.acTab === "settings") || !!state.acRm || !!state.rp || !!state.af; }
   function farmAreaHtml() { return '<div class="fmfarm" id="fmFarmBody">' + farmBodyHtml() + "</div>"; }
   /* the person's actions */
-  /* Post now changes the time and can end a warm-up. Never treat an earlier
-     Schedule click or a retained select value as public confirmation. */
+  // The immediate service estimates +2, +10 and +18. Never ask it to end
+  // account warm-up, turn Posting on or put an app beyond today's cutoff.
+  function nowIssue(ids) {
+    var accounts=(state.farm && state.farm.accounts)||[];
+    if(ids.some(function(id){
+      var a=accounts.find(function(row){return row.id===id;});
+      return !a || a.status!=="posting" || (a.posting && a.posting.on===false);
+    }))return "Post now needs an account that has finished warming up with Posting on.";
+    var now=Date.now(), last=now+(2+8*(ids.length-1))*60000;
+    if(fz()!=="Europe/Dublin" || fDay(last)!==fDay(now) || fTime(last)>"23:40")
+      return "Post now would go past 23:40 Irish time. Choose the next opening.";
+    return "";
+  }
+  /* Never treat an earlier Schedule click as public confirmation. */
   var nowReview = null;
   function nowSelection(ids, rows, edit) {
     var f = state.farm || {}, targets = [];
@@ -3265,7 +3373,8 @@
     if (!row) return null;
     var group = rows.filter(function (x) { return x.edit === row.edit; });
     if (group.some(function (x) { return x.status === "being_fixed" || x.postedAt || x.verified === "unknown"; })) return null;
-    return nowSelection(group.map(function (x) { return x.account; }), group, row.edit);
+    var ids=group.map(function (x) { return x.account; });
+    return nowIssue(ids)?null:nowSelection(ids, group, row.edit);
   }
   function nowAsk(trigger, title, read, send, changed) {
     if (nowReview || sample()) return;
@@ -3283,12 +3392,10 @@
       var channel = "YouTube @" + linked.youtube.replace(/^@/, "");
       detail = linked.shortMode === "warming" ? channel + " is on hold while it warms up." : channel + " isn't on a phone yet: its Short waits until it is.";
     }
-    var warm = targets.filter(function (a) { return a.status !== "posting"; });
     modal.innerHTML = '<h2 id="now-title">Post now?</h2><p class="now-video">' + esc(title || "Selected video") + '</p>' +
       '<div id="now-details"><ol>' + targets.map(function (a, i) {
         return '<li><b>' + esc(fAcc(a.account)) + '</b><span>In about ' + (2 + 8 * i) + ' min</span></li>';
       }).join("") + '</ol><p>This skips the usual posting windows.' + (detail ? " " + esc(detail) : "") + '</p>' +
-      (warm.length ? '<p class="now-warning">This also ends warm-up for ' + warm.map(function (a) { return esc(fAcc(a.account)); }).join(" and ") + '.</p>' : '') +
       '</div><div class="now-actions"><button type="button" data-now-no autofocus>Not now</button><button type="button" data-now-yes>Yes, post now</button></div>';
     var no = modal.querySelector("[data-now-no]"), yes = modal.querySelector("[data-now-yes]");
     function close() {
@@ -3866,7 +3973,7 @@
     if (t.hasAttribute("data-calupload")) {
       if (!inFarm() || sample()) return;
       var ud = t.getAttribute("data-calupload");
-      if(canCompose() && document.createElement && typeof HTMLDialogElement!=="undefined")composerOpen(ud,t.getAttribute("data-pw-time"));
+      if(canCompose() && document.createElement && typeof HTMLDialogElement!=="undefined")composerOpen(ud,t.getAttribute("data-pw-time"),null,t.getAttribute("data-shelf"));
       return;
     }
     if (t.hasAttribute("data-calmove")) {
@@ -4421,12 +4528,26 @@
     }
   });
   document.addEventListener("hq:ws", applyTab);
+  function editorKey(){
+    var u=me();
+    return u && JSON.stringify([u.id,u.name,u.owner,u.role,u.scheduleOwn]);
+  }
+  var lastEditor=editorKey();
   document.addEventListener("hq:me", function () {
+    var next=editorKey();
+    if(lastEditor && lastEditor!==next){
+      forgetDrafts();
+      if(next && inFarm())loadPosts();
+    }
+    lastEditor=next;
     ((state.posts && state.posts.items)||[]).forEach(function(it){if(it.draft && !draftForms[it.id] && !draftBusy[it.id])draftPatch(it);});
     var a = $("fmAccount"); if (a) a.outerHTML = accountHtml(); startOverRedraw();
   });
   var awaitingLogin = false;
   function forgetDrafts() {
+    if(nowTimer){clearInterval(nowTimer);nowTimer=null;}
+    uploadSession++;postRead++;asking.posts=null;state.posts=null;
+    if(window.HQCalendar){window.HQCalendar.reset();window.HQCalendar.counts(null);}
     selectUploadFile(null);state.up=null;
     if(composer){composerClose();if(state.cal && state.cal.from==="composer"){calSeq++;state.cal=null;calDraw();}}
     needsCache=Object.create(null);lastNeeds=Object.create(null);

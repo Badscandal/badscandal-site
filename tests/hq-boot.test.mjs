@@ -8,11 +8,12 @@ import vm from "node:vm";
 
 /* 28 Nov 2026: js/crt.js out (no CRT wordmark on HQ), the two motion files in after hq-lib */
 /* 19 Dec 2026: Ads now includes the interactive Pages charts and song traffic report. */
-const HQ_SCRIPTS = ["js/hq-lib.js", "js/hq-motion.js", "js/hq.js", "js/hq-operators.js", "js/hq-shell.js", "js/hq-report.js", "js/hq-chart.js", "js/hq-traffic.js", "js/hq-workspaces.js", "js/hq-edits.js", "js/hq-app.js", "js/hq-cmd.js"];
+const HQ_SCRIPTS = ["js/hq-lib.js", "js/hq-motion.js", "js/hq.js", "js/hq-operators.js", "js/hq-shell.js", "js/hq-report.js", "js/hq-chart.js", "js/hq-traffic.js", "js/hq-workspaces.js", "js/hq-calendar-queue.js", "js/hq-calendar-plan.js", "js/hq-calendar.js", "js/hq-edits.js", "js/hq-app.js", "js/hq-cmd.js"];
+const HQ_ASSETS = [...HQ_SCRIPTS, "css/hq-suite.css", "css/hq-glass.css", "css/hq-calendar.css"];
 
 function contentVersion() {
   const h = createHash("sha256");
-  for (const f of [...HQ_SCRIPTS, "css/hq-suite.css", "css/hq-glass.css"].sort()) {
+  for (const f of HQ_ASSETS.slice().sort()) {
     h.update(f); h.update("\0"); h.update(readFileSync(new URL("../" + f, import.meta.url))); h.update("\0");
   }
   return h.digest("hex").slice(0, 12);
@@ -27,7 +28,7 @@ test("every HQ script url carries the same content hash, and the service worker 
   assert.match(sw, new RegExp('var V = "' + v + '"'));
   assert.match(sw, /var CACHE = "bs-hq-v23"/); /* 19 Dec 2026: clear the retired desk cache. */
   assert.match(sw, /var FETCH_MS = 8000/);
-  for (const s of [...HQ_SCRIPTS, "css/hq-suite.css", "css/hq-glass.css"]) assert.match(sw, new RegExp('"\\/' + s.replace(/\./g, "\\.") + '\\?v=" \\+ V'));
+  for (const s of HQ_ASSETS) assert.match(sw, new RegExp('"\\/' + s.replace(/\./g, "\\.") + '\\?v=" \\+ V'));
   for (const tag of page.matchAll(/<link[^>]*rel="stylesheet"[^>]*>/g)) {
     const href = (tag[0].match(/href="([^"]+)"/) || [])[1] || "";
     if (/^https?:/.test(href)) continue;

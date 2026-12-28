@@ -668,6 +668,7 @@
   })();
   var versionAt = 0, newVersion = "";
   function typing() {
+    if (window.HQCalendar?.busy()) return true;
     var a = document.activeElement;
     if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || "")) return true;
     return [].some.call(document.querySelectorAll("textarea"), function (t) { return !!String(t.value || "").trim() && t.offsetParent !== null; });

@@ -1,0 +1,1349 @@
+/* Calendar • new posts, drafts, saved media and reviewed scheduling.
+   Upload state is separate from captions. Neither schedules a post. */
+(function () {
+  "use strict";
+  const Q = window.HQCalendarQueue, Plan = window.HQCalendarPlan;
+  const tabs = { upload: "Upload", bulk: "Bulk upload", draft: "Drafts", ready: "Ready" };
+  const platforms = ["TikTok", "Instagram", "YouTube"];
+  const voices = { general: "General", first: "First person" };
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, ch =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+  const plural = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
+  const saved = it => it && it.own && it.canResumeBooking && it.draft;
+  const shelfOf = it => it.planner?.shelf === "draft" ? "draft" : "ready";
+  const library = posts => (posts?.items || []).filter(saved);
+  const transfers = posts => posts?.transfers || [];
+  const count = (posts, tab) => !posts?.items ? "…" :
+    library(posts).filter(it => shelfOf(it) === tab).length + (tab === "draft" ? transfers(posts).length : 0);
+  const toolbar = (posts, day) => ["draft", "ready"].map(tab =>
+    '<button type="button" class="cu-shelf" data-shelf="' + tab + '" data-calupload="' + esc(day) + '">' +
+    tabs[tab] + ' <b data-cu-count="' + tab + '">' + count(posts, tab) + '</b></button>').join("");
+  function counts(posts) {
+    document.querySelectorAll("[data-cu-count]").forEach(el => { el.textContent = count(posts, el.dataset.cuCount); });
+  }
+  function title(it) {
+    if (it.title && !/^(?:uploaded video|own video|untitled video)$/i.test(it.title.trim())) return it.title;
+    return (it.groupLabel || "Video") + " · " + date(it.readyAt, true);
+  }
+  function date(ms, time) {
+    return ms ? new Date(ms).toLocaleString("en-IE", { timeZone: "Europe/Dublin", day: "numeric", month: "short",
+      ...(time ? { hour: "2-digit", minute: "2-digit" } : { year: "numeric" }) }) : "Saved video";
+  }
+  function duration(frame) {
+    if (!frame?.seconds) return "";
+    const s = Math.max(1, Math.round(frame.seconds));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  function groupRows(x, ig) {
+    return x ? [x.tt, (x.grouped || ig) && x.ig, x.yt].filter(Boolean) : [];
+  }
+  function groupIssue(host, x, ig) {
+    if (!x) return "Choose an account group.";
+    if (host.zone() !== "Europe/Dublin") return "Check the Calendar time zone before booking in Irish time.";
+    if (!x.available || ((x.grouped || ig) && !x.ig)) return x.issue || "Check Instagram in Accounts.";
+    for (const row of groupRows(x, ig)) {
+      if (!host.ready(row, x.tt.set) || row.neverFarm) {
+        return platforms[["tiktok","instagram","youtube"].indexOf(row.platform)] +
+          (row.farm?.status === "warming" ? " is still warming up." : " isn’t posting. Check Accounts.");
+      }
+    }
+    return host.stale() ? "Refresh to check these accounts." : "";
+  }
+  const button = (action, label, options = {}) => '<button type="button" data-do="' + action + '"' +
+    (options.value != null ? ' data-value="' + esc(options.value) + '"' : "") +
+    (options.key ? ' data-key="' + esc(options.key) + '"' : "") +
+    (options.cls ? ' class="cu-' + options.cls + '"' : "") +
+    (options.aria ? ' aria-label="' + esc(options.aria) + '"' : "") +
+    (options.on != null ? ' aria-pressed="' + !!options.on + '"' : "") +
+    (options.disabled ? " disabled" : "") + ">" + esc(label) + "</button>";
+  const line = (msg, tone = "") => msg ? '<p class="cu-note ' + tone + '">' + esc(msg) + '</p>' : "";
+  const check = (key, label, checked) => '<label class="cu-check"><input type="checkbox" data-field="' +
+    key + '"' + (checked ? " checked" : "") + '>' + esc(label) + '</label>';
+  const badge = (text, tone = "") => '<span class="cu-badge ' + tone + '">' + esc(text) + '</span>';
+  const off = (test) => test ? " disabled" : "";
+  const uid = () => window.crypto.randomUUID();
+  const isWorking = row => ["reading","uploading","checking","queued"].includes(row.job?.status);
+  const writing = r => !r.gone && r.it?.draft.state === "pending";
+  const complete = r => !r.gone && r.it?.draft.state === "ready" && !!r.it.draft.text;
+  const errorMsg = (res, msg) => res?.j?.error || msg;
+  const help = "Check your connection and try again.";
+  let current = null;
+  function reset() { current?.destroy(); }
+
+  function open(host, options = {}) {
+    if (current || !host.active()) return;
+    if (!Q || !Plan) {
+      host.finish("", "Calendar didn’t finish loading. Refresh before uploading.");
+      return;
+    }
+    const root = document.createElement("dialog");
+    root.id = "hqCalendar";
+    root.setAttribute("aria-labelledby","cuTitle");
+    const back = document.activeElement;
+    const day = host.valid(options.day) ? options.day : host.today();
+    const defaults = () => ({ day, end:"", mode:"pace", pace:1, spread:true, voice:"general", ig:false, group:"" });
+    let config = defaults(), rows = [], posts = host.posts(), batch = uid(), serial = 0;
+    let tab = Object.hasOwn(tabs, options.tab) ? options.tab : "upload";
+    let view = "edit", busy = "", intent = "", notice = "", problem = "", selection = new Set(), search = "";
+    let queue, preview, result, reviewing, nowChoice, autoSave, poll, slots, slotKey = "", slotSequence = 0;
+    let refreshTask, pollDelay = 2300, jobTimer, dirty = false, saveTask, loading = true, lastProgress = Date.now();
+    const here = () => current?.root === root && host.active();
+    const inShelf = () => tab === "draft" || tab === "ready";
+    const bulk = () => tab === "bulk" || rows.length > 1;
+    const find = key => rows.find(r => r.key === key);
+    const lookup = id => library(posts).find(it => it.id === id);
+    const pairs = () => host.pairs(rows.find(r => r.it)?.it);
+    const group = () => pairs().find(x => x.key === config.group);
+    const byId = id => root.querySelector("#" + id);
+    const working = () => rows.some(isWorking);
+    const byKey = () => "v" + (++serial);
+    const sessionAbort = new AbortController();
+    // Let a tall set of choices scroll naturally until its last control is
+    // visible. Keep that control beside long batches without a second scrollbar.
+    const sizes = window.ResizeObserver && new window.ResizeObserver(() => {
+      const settings = root.querySelector(".cu-settings"), body = byId("cuBody");
+      if (!here() || !settings || !body) return;
+      settings.style.setProperty("--cu-stick", Math.min(0,body.clientHeight - settings.offsetHeight - 48) + "px");
+    });
+    function dispose(r) {
+      if (r.url) URL.revokeObjectURL(r.url);
+      r.url = "";
+    }
+    function clearRows() {
+      queue?.close();
+      queue = null;
+      rows.forEach(dispose);
+      rows = [];
+      dirty = false;
+      nowChoice = null;
+      config = defaults();
+      batch = uid();
+      clearTimeout(autoSave);
+      slotKey = ""; slots = null; slotSequence++;
+      view = "edit"; intent = ""; preview = result = null;
+    }
+    function destroy() {
+      current = null;
+      sizes?.disconnect();
+      sessionAbort.abort();
+      clearTimeout(poll);
+      clearTimeout(jobTimer);
+      closePlayer();
+      clearRows();
+      if (root.open) root.close();
+      root.remove();
+      if (back?.isConnected) back.focus({ preventScroll:true });
+    }
+    current = { root, destroy, here };
+    // A selected file has a temporary URL. Only a verified ID is bookable.
+    const previewUrl = id => host.api("posts/" + encodeURIComponent(id) + "/preview");
+    const imageUrl = id => host.api("posts/" + encodeURIComponent(id) + "/poster");
+    function thumbnail(r, large = false) {
+      const poster = r.thumb?.poster || (r.it && imageUrl(r.it.id));
+      const time = duration(r.it?.frame || r.frame || r.job?.frame);
+      return '<button type="button" class="cu-thumb' + (large ? " large" : "") + '" data-do="play" data-key="' +
+        esc(r.key) + '" aria-label="Play ' + esc(r.title) + '">' +
+        (poster ? '<img loading="lazy" decoding="async" alt="" src="' + esc(poster) + '">' : "") +
+        '<span class="cu-play" aria-hidden="true"></span>' + (time ? '<small>' + time + '</small>' : "") + '</button>';
+    }
+    let player;
+    function closePlayer() {
+      if (!player) return;
+      const video = player.querySelector("video");
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      if (player.open) player.close();
+      player.remove();
+      player = null;
+    }
+    function play(r) {
+      closePlayer();
+      if (!r?.url && !r?.it) return;
+      player = document.createElement("dialog");
+      player.className = "cu-player";
+      player.setAttribute("aria-label", r.title);
+      player.innerHTML = '<header><b>' + esc(r.title) + '</b>' + button("done","×",{aria:"Close preview"}) +
+        '</header><video playsinline controls preload="metadata"></video><p hidden>Preview unavailable. Check your connection or try the original file.</p>';
+      root.append(player);
+      player.querySelector("button").onclick = closePlayer;
+      player.addEventListener("cancel", e => { e.preventDefault(); closePlayer(); });
+      const video = player.querySelector("video");
+      video.onerror = () => { if (player?.contains(video)) player.querySelector("p").hidden = false; };
+      video.src = r.url || previewUrl(r.it.id);
+      player.showModal();
+      video.play().catch(() => {});
+    }
+    // A missing legacy poster should still have a recognisable first frame.
+    root.addEventListener("error", event => {
+      const img = event.target, btn = img.closest?.(".cu-thumb");
+      if (!btn || img.tagName !== "IMG") return;
+      const r = find(btn.dataset.key), id = r?.it?.id || lookup(btn.dataset.key)?.id;
+      img.remove();
+      if (!id) return;
+      const v = document.createElement("video");
+      v.muted = v.playsInline = true;
+      v.preload = "metadata";
+      v.src = previewUrl(id) + "#t=0.1";
+      v.setAttribute("aria-hidden", "true");
+      btn.prepend(v);
+    }, true);
+
+    // Keep an unfinished batch in place when viewing a shelf. Selecting saved
+    // media is explicit and never publishes, takes a lock or changes its caption.
+    function shelfRow(it) {
+      return { key: it.id, it, title:title(it) };
+    }
+    function card(it, list) {
+      const row = shelfRow(it), d = it.draft, key = row.key;
+      const siblings = it.planner?.batch && list.filter(a => a.planner?.batch === it.planner.batch);
+      const issues = [it.shortStatus === "needed" && "Needs Short", it.shortStatus === "check" && "Check video",
+        it.hers && "Permission", d.state === "error" && "Check caption"].filter(Boolean);
+      return '<article class="cu-card' + (selection.has(key) ? " selected" : "") + '">' + thumbnail(row) +
+        '<div class="cu-details"><h4>' + esc(row.title) + '</h4><small>' +
+        esc([it.groupLabel, date(it.readyAt)].filter(Boolean).join(" · ")) + '</small>' +
+        '<p class="cu-excerpt">' + esc(d.text || (d.state === "pending" ? "Codex is writing…" : d.reason || "Needs a caption")) + '</p>' +
+        (issues.length ? '<div class="cu-flex">' + issues.map(x => badge(x,"warn")).join("") + '</div>' : "") +
+        '<div class="cu-flex">' + button("open","Open",{key, aria:"Open " + row.title}) +
+        (siblings?.length > 1 ? button("batch","Open batch (" + siblings.length + ")",{key}) : "") + '</div></div>' +
+        '<label class="cu-select"><input type="checkbox" data-select="' + esc(key) + '" aria-label="Select ' +
+        esc(row.title) + '"' + (selection.has(key) ? " checked" : "") + '></label></article>';
+    }
+    function interrupted(t) {
+      const size = t.chunks ? Math.round((t.have?.length || 0) * 100 / t.chunks) : 0;
+      return '<article class="cu-transfer"><div><h4>' + esc(t.title || "Unfinished upload") + '</h4>' +
+        line(size + "% uploaded · Select the same file to continue.") + '</div><div class="cu-flex">' +
+        button("resume-file","Resume",{key:t.name}) + button("hide","Dismiss",{key:t.name}) + '</div></article>';
+    }
+    function shelfList() {
+      const all = library(posts).filter(it => shelfOf(it) === tab);
+      const match = fields => fields.join(" ").toLowerCase().includes(search.trim().toLowerCase());
+      const files = tab === "draft" ? transfers(posts).filter(t => match([t.title])) : [];
+      const list = all.filter(it => match([title(it), it.groupLabel, it.draft.text]));
+      if (!files.length && !list.length) {
+        const heading = loading ? "Loading videos…" : search ? "No matches" : tab === "ready" ? "Nothing in Ready yet" : "No drafts yet";
+        return '<div class="cu-empty"><h3>' + heading + '</h3>' +
+          (!loading && !search ? line(tab === "draft" ? "Choose Upload as draft to come back to a video later." :
+            "Choose Keep in Ready on a finished video to find it here.") : "") + '</div>';
+      }
+      return files.map(interrupted).join("") + '<div class="cu-library">' + list.map(it => card(it, all)).join("") + '</div>';
+    }
+    function shelf() {
+      return '<div class="cu-search"><input type="search" data-field="search" aria-label="Search saved videos" ' +
+        'placeholder="Search titles, niches or captions" value="' + esc(search) + '">' +
+        button("refresh","Refresh",{disabled:loading}) + '</div><div id="cuList">' + shelfList() + '</div>';
+    }
+    function setFrom(items, transfer) {
+      const p = items[0]?.planner || transfer?.planner || {};
+      const dateOK = host.valid(p.day);
+      config = { ...defaults(), mode:p.mode || "pace", pace:p.pace || 1, spread:p.spread !== false,
+        day:dateOK ? p.day : day, end:dateOK && p.end >= p.day ? p.end : "",
+        ig:!!p.ig, voice:(items.length > 1 && p.batchVoice) || p.voice || "general", group:p.group || "" };
+      const together = items.length > 1 && !!p.batch && items.every(i => i.planner?.batch === p.batch) &&
+        library(posts).filter(it => it.planner?.batch === p.batch).length === items.length;
+      if (together || transfer) batch = p.batch || uid();
+      if (items.some(it => it.planner?.group !== p.group)) config.group = "";
+      if (together) items.sort((a,b) => a.planner.order - b.planner.order);
+      rows = items.map(it => ({
+        ...shelfRow(it), key:byKey(), voice:it.planner?.voice || it.draft.voice || "general",
+        pinDay:it.planner?.pinDay || "", pinTime:it.planner?.pinTime || ""
+      }));
+      if (config.group && !group()) {
+        notice = "The saved group changed. Choose the accounts again.";
+        config.group = "";
+      }
+      tab = items.length > 1 ? "bulk" : "upload";
+      view = "edit"; selection.clear(); search = "";
+    }
+    const replaceable = r => r?.job?.status === "duplicate" && !r.job.short && !r.job.id && !r.it && !r.transfer;
+    function addFiles(files, transfer, replace) {
+      if (!files.length || busy && !transfer || inShelf()) return;
+      if (replace) {
+        if (!replaceable(replace) || files.length !== 1 || intent || view !== "edit") return;
+        const error = Q.validate(files[0]);
+        if (error) return fail(error);
+        if (!queue?.skip(replace.jobKey)) return fail("Check this upload before replacing the file.");
+      }
+      const additions = files.map(file => {
+        const error = Q.validate(file), key = byKey();
+        const r = { key, file, url:error ? "" : URL.createObjectURL(file), title:transfer?.title || Q.title(file),
+          voice:config.voice, error, transfer, pinDay:transfer?.planner?.pinDay || "", pinTime:transfer?.planner?.pinTime || "" };
+        if (!error) Q.thumbnail(file,sessionAbort.signal).then(thumb => {
+          if (!here() || !find(key) || r.job) return;
+          r.thumb = thumb; r.frame = thumb.frame;
+          updateThumb(r);
+        }).catch(() => {});
+        return r;
+      });
+      if (!rows.length && !transfer && options.time && host.valid(options.day)) {
+        additions[0].pinDay = config.day;
+        additions[0].pinTime = options.time;
+      }
+      if (replace) {
+        // Keep the position and creative choices. A different file gets a
+        // fresh ID, preview and caption. Never carry over a companion Short.
+        const {voice,pinDay,pinTime} = replace;
+        dispose(replace);
+        rows.splice(rows.indexOf(replace),1,Object.assign(additions[0],{voice,pinDay,pinTime}));
+      } else rows.push(...additions);
+      if (rows.length > 1) tab = "bulk";
+      problem = ""; notice = "";
+      if (rows.some(r => r.it)) scheduleSave();
+      draw();
+    }
+    function updateThumb(r) {
+      const b = root.querySelector('.cu-thumb[data-key="' + r.key + '"]');
+      if (b) b.outerHTML = thumbnail(r,rows.length === 1 && !inShelf() && view === "edit");
+      const short = root.querySelector('[data-short-for="' + r.key + '"]');
+      if (short) short.innerHTML = shortControls(r);
+    }
+    function plannerFor(r, index, shelf) {
+      const p = r.it?.planner || r.transfer?.planner;
+      return { shelf:shelf || p?.shelf || "draft", voice:r.voice,
+        ...(rows.length > 1 ? {batchVoice:config.voice} : {}),
+        batch:rows.length > 1 ? batch : p?.batch || batch, order:rows.length > 1 ? index : p?.order || 0,
+        group:config.group, day:config.day, end:config.end, mode:config.mode, pace:config.pace,
+        spread:config.spread, ig:config.ig, pinDay:r.pinDay || "", pinTime:r.pinTime || "" };
+    }
+    function scheduleSave() {
+      if (!rows.some(r => r.it)) return;
+      clearTimeout(autoSave);
+      dirty = true;
+      autoSave = setTimeout(() => { if (!busy && here()) flush(); }, 650);
+    }
+    // Serialize writes per video. Don't write planner metadata during a review
+    // or between the two matching reads of a booking revision.
+    async function flush(shelf) {
+      clearTimeout(autoSave);
+      if (saveTask) await saveTask;
+      if (!here()) return false;
+      if (rows.some(r => r.conflictPlan)) {
+        dirty = false;
+        problem = "This video changed elsewhere. Reopen it from saved videos.";
+        announce();
+        return false;
+      }
+      if (!dirty && !shelf && !rows.some(r => r.saveError)) return true;
+      dirty = false;
+      const pending = rows.map((r,i) => {
+        if (!r.it || r.gone) return null;
+        const before = r.it.planner || { version:0 }, plan = plannerFor(r,i,shelf);
+        const delta = Object.fromEntries(Object.entries(plan).filter(([k,v]) => before[k] !== v));
+        if (!Object.keys(delta).length) { r.saveError = ""; return null; }
+        return { r, delta, version:before.version };
+      }).filter(Boolean);
+      if (!pending.length) return !rows.some(r => r.saveError);
+      const next = async () => {
+        while (here() && pending.length) {
+          const {r, delta, version} = pending.shift();
+          const res = await host.post("posts/planner",{name:r.it.id,version,planner:delta}).catch(() => null);
+          if (!here()) return;
+          const planner = res?.s === 200 && res.j?.planner;
+          if (!planner) {
+            r.saveError = errorMsg(res,"Couldn’t save your choices. " + help);
+            continue;
+          }
+          r.it.planner = planner;
+          const match = lookup(r.it.id);
+          if (match) match.planner = planner;
+          r.saveError = "";
+        }
+      };
+      saveTask = Promise.all([next(),next()]);
+      await saveTask;
+      saveTask = null;
+      if (!here()) return false;
+      counts(posts);
+      const failure = rows.find(r => r.saveError);
+      if (failure) { problem = failure.saveError; announce(); }
+      return !failure && (!dirty || await flush(shelf));
+    }
+
+    function armSlots() {
+      if (!here() || busy || view !== "edit" || inShelf()) return;
+      const x = group();
+      if (groupIssue(host,x,config.ig) || !host.valid(config.day)) return;
+      const accounts = groupRows(x,config.ig).map(a => a.id), edit = rows.find(r => r.it)?.it?.id;
+      const req = {kind:x.kind, pair:x.pair, accounts, day:config.day};
+      if (edit && x.kind.startsWith("niche:")) req.edit = edit;
+      const key = JSON.stringify(req);
+      if (key === slotKey) return;
+      slotKey = key; slots = null;
+      const seq = ++slotSequence;
+      const update = () => { if (byId("cuNext")) byId("cuNext").innerHTML = availability(); };
+      update();
+      host.post("calendar/slots",req).catch(() => null).then(res => {
+        if (!here() || seq !== slotSequence) return;
+        slots = res?.s === 200 && Array.isArray(res.j?.times) ? res.j :
+          { reason:errorMsg(res,"Couldn’t load openings."), times:[], retry:true };
+        update();
+      });
+    }
+    function timeList(times) {
+      return times?.map((t,i) => t ? '<span>' + platforms[i] + ' <strong>' + esc(t) + '</strong></span>' : "").join("") || "";
+    }
+    function availability() {
+      if (!slots) return line("Checking openings…");
+      const {times,day,reason,advice} = slots;
+      if (!times.length) return line(reason || "No openings in the next 30 days.","warn") + button("slots","Check again");
+      const picks = [0,1,2,3].map(i => times[Math.round(i * (times.length - 1) / 3)][0]);
+      const first = rows[0], pinned = first?.pinTime && first.pinDay === day;
+      const choice = pinned && times.find(t => t[0] === first.pinTime);
+      const existing = host.existing?.(groupRows(group(),config.ig).map(a => a.id),config.day);
+      return '<div class="cu-split"><b>' + (choice ? "Selected" : "Next opening") + ' · ' + esc(host.format(day)) +
+        '</b><small>Irish time</small></div><div class="cu-times">' + timeList(choice || times[0]) + '</div>' +
+        (rows.length === 1 ? '<div class="cu-segment compact">' + button("auto","Auto",{key:first.key,on:!first.pinTime && !first.pinDay}) +
+          [...new Set(picks)].map(t => button("slot",t,{value:t,on:pinned && first.pinTime === t})).join("") + '</div>' : "") +
+        (pinned && !choice ? line("That time is unavailable. Try another opening.","warn") : "") +
+        (existing ? line(plural(existing,"video") + " already booked for " + host.format(config.day) + ".") : "") +
+        line(advice || reason) + (slots.freeDay ? button("start","Use " + host.format(slots.freeDay),{value:slots.freeDay}) : "");
+    }
+    function route(x, issue) {
+      if (!x) return "";
+      const list = groupRows(x,config.ig);
+      const immediate = rows.length === 1 && host.owner() && !issue;
+      const priority = immediate && host.nowIssue?.(list.map(a => a.id));
+      const action = !immediate ? "" : priority ? line(priority,"warn") :
+        line("Post now skips the schedule review. The first app starts about 2 minutes after the video and caption are ready" +
+          (list.length > 1 ? ", then the others follow 8 minutes apart." : "."));
+      return '<div class="cu-routes">' + list.map(a => '<div><b>' +
+        esc(platforms[["tiktok","instagram","youtube"].indexOf(a.platform)]) + '</b> @' + esc(a.handle) + '</div>').join("") + '</div>' +
+        (!x.grouped && x.ig ? check("ig","Include Instagram @" + x.ig.handle,config.ig) : "") +
+        (x.held ? line("YouTube @" + x.pair.handle + " will wait for a phone.","warn") :
+         !x.yt ? line("YouTube isn’t posting yet. This video will skip YouTube.","warn") : "") +
+        (x.kind === "stock-hers" ? check("rights","I have permission to publish this footage.",config.rights) : "") +
+        (issue ? line(issue.replace(/[.!?]$/,"") + ". You can still save a draft.","warn") : action);
+    }
+    const option = (value, label, active) => '<option value="' + esc(value) + '"' +
+      (active ? " selected" : "") + '>' + esc(label) + '</option>';
+    function voiceControls() {
+      const selected = rows.length === 1 ? rows[0].voice : config.voice;
+      return '<div class="cu-group"><h4>' + (rows.length > 1 ? "Batch caption voice" : "Caption voice") + '</h4><div class="cu-segment">' +
+        Object.keys(voices).map(v => button("voice",voices[v],{value:v,on:selected === v})).join("") + '</div>' +
+        line(selected === "first" ? "Codex writes as you, using what’s in the video." :
+          "Codex describes the moment, with relevant hashtags.") +
+        (rows.some(r => r.it?.draft.voice !== r.voice && r.it?.draft.voice) ? line("Choose Rewrite to change existing captions.") : "") + '</div>';
+    }
+    function paceControls() {
+      const mode = config.mode, custom = ![1,2,5].includes(config.pace);
+      return '<div class="cu-group"><label>How should they go out?<select data-field="mode">' +
+        option("pace","Videos per day",mode === "pace") + option("next","Next available openings",mode === "next") +
+        option("range","Spread across dates",mode === "range") + '</select></label>' +
+        (mode === "pace" ? '<div class="cu-segment">' + [1,2,5].map(n => button("pace",n,{value:n,on:n === config.pace,
+          aria:n + (n === 1 ? " video" : " videos") + " per day"})).join("") + button("pace","Custom",{value:"custom",on:custom}) +
+          '</div>' + (custom ? '<label>Videos per day<input data-field="pace" type="number" inputmode="numeric" min="1" step="1" value="' +
+          esc(config.pace || "") + '"></label>' : "") +
+          line("For this batch only. A video counts once across all apps.") :
+          line(mode === "range" ? "Distribute the batch evenly from start to end." : "Use the earliest available times, with no daily limit.")) +
+        (mode !== "next" ? check("spread","Space them out within each day",config.spread) : "") + '</div>';
+    }
+    function dateField(name,label,value,min = host.today()) {
+      return '<label>' + label + '<input type="date" data-field="' + name + '" min="' + esc(min) + '" value="' + esc(value) + '"></label>';
+    }
+    function settings() {
+      const choices = pairs(), x = choices.find(a => a.key === config.group), issue = groupIssue(host,x,config.ig);
+      const multi = bulk(), locked = rows.some(r => r.transfer && !r.it);
+      return '<aside class="cu-settings"><div class="cu-group"><label>Account group<select data-field="group"' + off(locked) + '>' +
+        option("",loading ? "Loading accounts…" : "Choose a niche",!x) + choices.map(a =>
+          option(a.key, a.label + " · @" + a.tt.handle + (a.issue ? " · " + a.issue : ""), a.key === config.group)).join("") +
+        '</select></label>' + (choices.length || loading ? "" : line("No matching groups. Check Accounts, then refresh.","warn")) +
+        route(x,issue) + '</div>' + voiceControls() +
+        '<div class="cu-group"><div class="cu-dates">' + dateField("day",multi ? "Start" : "Start date",config.day) +
+        (multi ? dateField("end",config.mode === "range" ? "End" : "End (optional)",config.end,config.day) : "") + '</div>' +
+        (!issue ? '<div id="cuNext" class="cu-opening">' + availability() + '</div>' : "") + '</div>' +
+        (multi ? paceControls() : "") + '</aside>';
+    }
+    function pinControls(r) {
+      const pin = r.pinDay || r.pinTime || r.showPin;
+      return '<div class="cu-pin">' + (!pin ? button("pin","Set date or time",{key:r.key,cls:"link"}) :
+        '<div class="cu-dates">' + dateField("pinDay","Date",r.pinDay,config.day) +
+        '<label>TikTok time<input type="time" data-field="pinTime" max="23:40" value="' + esc(r.pinTime) + '"></label></div>' +
+        button("auto","Use automatic timing",{key:r.key,cls:"link"})) + '</div>';
+    }
+    function caption(r) {
+      const d = r.it.draft, key = r.key;
+      const status = writing(r) ? "Codex is writing…" : d.state === "error" ? "Caption needs attention" :
+        d.source === "manual" ? "Edited" : "Codex" + (d.frames ? " · " + plural(d.frames,"frame") : "");
+      return '<div class="cu-caption"><div class="cu-split"><b>Caption &amp; hashtags</b><small>' + esc(status) + '</small></div>' +
+        (d.state === "error" ? line(d.reason || "Try Rewrite or enter your own caption.","warn") : "") +
+        (r.edit ? '<textarea data-field="caption" rows="4" maxlength="2200" aria-label="Caption and hashtags">' + esc(r.edit.text) + '</textarea>' +
+          (r.conflict ? line("This changed elsewhere. Latest saved copy is shown below.","warn") +
+            '<p class="cu-copy">' + esc(d.text) + '</p>' : "") +
+          '<div class="cu-flex">' + button("save",r.conflict ? "Save my version" : "Save caption",{key,cls:"solid"}) +
+          button("cancel-edit","Cancel",{key}) + '</div>' :
+          (d.text ? '<p class="cu-copy">' + esc(d.text) + '</p>' : "") +
+          '<div class="cu-flex">' + button("edit", d.text ? "Edit" : "Write my own",{key}) +
+          button("rewrite","Rewrite",{key,disabled:writing(r) && r.voice === d.voice && !r.delayed}) +
+          (d.undo ? button("undo","Undo",{key}) : "") + '</div>') +
+        (d.studioCheck ? line("Check special characters before posting.","warn") : "") +
+        (r.repeat ? line("Similar caption in this batch. Check it or choose Rewrite.","warn") : "") + '</div>';
+    }
+    function shortControls(r) {
+      const it = r.it, f = it?.frame || r.frame;
+      if (it?.shortStatus === "attached") return line("YouTube Short attached.","ok");
+      if (it?.shortStatus === "check") return line("Video verification incomplete. Refresh before scheduling.","warn");
+      const must = it ? it.shortStatus === "needed" :
+        f && (Math.abs(f.width * 16 / (9 * f.height) - 1) > 0.005 || f.seconds > 180);
+      if (!must && !r.shortFile) return "";
+      return '<div class="cu-short">' + line(r.shortFile ? r.shortFile.name :
+        "YouTube needs a 9:16 Short with audio, up to 3 minutes.", "warn") +
+        (it && !it.canAddShort ? "" : button("short",r.shortFile ? "Change Short" : "Add Short",{key:r.key})) + '</div>';
+    }
+    function duplicateShort(r) {
+      return replaceable(r) && r.job.sha256 && library(posts).find(it => it.shortSha256 === r.job.sha256);
+    }
+    function uploadIssue(r) {
+      const owner = duplicateShort(r);
+      return owner ? "Already attached as the YouTube Short for “" + title(owner) + "” in " + tabs[shelfOf(owner)] + "." :
+        r.job?.error || r.error || "Check this video.";
+    }
+    function transferState(r) {
+      const j = r.job;
+      if (!j || j.status === "saved") return "";
+      const label = {queued:"Queued",reading:"Checking file",uploading:"Uploading",checking:"Verifying",paused:"Paused",
+        duplicate:"Already uploaded",uncertain:"Checking required",error:"Upload interrupted",skipped:"Skipped"}[j.status];
+      return '<div class="cu-transfer-state"><b>' + (j.short ? "Short · " : "") + label +
+        (isWorking(r) ? ' · ' + j.progress + '%</b><progress value="' + j.progress + '" max="100"></progress>' : '</b>') +
+        line(j.error && uploadIssue(r),"warn") + '<div class="cu-flex">' +
+        (["reading","queued","uploading"].includes(j.status) ? button("pause","Pause",{key:r.key}) :
+          j.status === "paused" ? button("resume","Resume",{key:r.key}) :
+          replaceable(r) ? (duplicateShort(r) ? "" : button("locate","Find saved video",{key:r.key})) +
+            button("replace","Choose another video",{key:r.key}) :
+          ["error","uncertain"].includes(j.status) ? button("retry", j.status === "uncertain" ? "Check save" :
+            needsFile(j) ? "Retry with original file" : "Retry",{key:r.key}) : "") +
+        '</div></div>';
+    }
+    const needsFile = job => !job.short && !job.id && ["mismatch","file"].includes(job.code);
+
+    function videoRow(r, i) {
+      const key = r.key, multi = rows.length > 1, locked = busy || working() || intent;
+      const size = r.file?.size;
+      const meta = [r.it ? tabs[shelfOf(r.it)] : size && (size < 1048576 ? Math.ceil(size / 1024) + " KB" : (size / 1048576).toFixed(1) + " MB"),
+        r.it?.groupLabel, r.gone && "Check Calendar"].filter(Boolean).join(" · ");
+      return '<article class="cu-row" data-row="' + key + '"><div class="cu-row-head">' + thumbnail(r,!multi) +
+        '<div class="cu-details">' + (multi ? '<small>Video ' + (i + 1) + '</small>' : "") +
+        (r.file && !r.job && !r.transfer && !r.error ?
+          '<input class="cu-name" data-field="title" aria-label="Video title" maxlength="80" value="' + esc(r.title) + '">' :
+          '<h4>' + esc(r.title) + '</h4>') +
+        '<small>' + esc(meta) + '</small>' +
+        (multi ? '<select data-field="voice" aria-label="Caption voice for ' + esc(r.title) + '"' + off(locked) + '>' +
+          Object.keys(voices).map(v => option(v,voices[v],v === r.voice)).join("") + '</select>' : "") +
+        (!locked ? '<div class="cu-flex">' + (multi ?
+          button("up","↑",{key,aria:"Move " + r.title + " up",disabled:i === 0}) +
+          button("down","↓",{key,aria:"Move " + r.title + " down",disabled:i === rows.length - 1}) : "") +
+          button("remove",r.it ? "Set aside" : "Remove",{key,cls:"link"}) + '</div>' : "") +
+        '</div></div>' + transferState(r) + line(r.error || r.saveError,"warn") +
+        (!locked && !r.gone && !r.error ? '<div data-short-for="' + key + '">' + shortControls(r) + '</div>' + pinControls(r) : "") +
+        (r.it && !r.gone ? caption(r) : "") + '</article>';
+    }
+    // Surface repeated wording even when the hashtags or punctuation differ.
+    // Manual captions take precedence, regardless of their position.
+    function markSimilar() {
+      const observed = new Set(), manual = r => r.it?.draft.source === "manual";
+      for (const r of [...rows].sort((a,b) => Number(manual(b)) - Number(manual(a)))) {
+        r.repeat = false;
+        if (!complete(r)) continue;
+        const words = r.it.draft.text.toLowerCase().replace(/#\S+/gu,"").replace(/[’']/gu,"").match(/[\p{L}\d]+/gu);
+        if (!words?.length) continue;
+        const line = words.join(" "), opening = words.length >= 5 && words.slice(0,4).join(" ");
+        r.repeat = observed.has(line) || !!opening && observed.has(opening);
+        observed.add(line);
+        if (opening) observed.add(opening);
+      }
+    }
+    const similar = () => rows.filter(r => r.repeat && !r.issue && complete(r) && r.it.draft.source === "codex");
+    function editor() {
+      const multi = tab === "bulk";
+      const all = rows.length, done = rows.filter(r => r.it || r.job?.id).length;
+      const locked = working() || !!intent;
+      const writingCount = rows.filter(writing).length;
+      markSimilar();
+      const drop = '<button type="button" class="cu-drop" data-do="choose">' +
+        '<svg width="37" height="37" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
+        '<path d="M18 23V5M11 12l7-7 7 7M5 22v6a3 3 0 003 3h20a3 3 0 003-3v-6"/></svg>' +
+        '<b>' + (multi ? "Choose videos" : "Choose a video") + '</b><span>or drop ' + (multi ? "files" : "a file") +
+        ' here</span><small>MP4 or MOV · 200 MB each</small></button>';
+      return '<div class="cu-layout"><div class="cu-media">' +
+        (!all ? drop + line(multi ? "Choose a whole batch. Set the group, voice and pace once, then fine-tune individual videos." :
+          "Already uploaded? Find it in Drafts or Ready.") :
+          '<div class="cu-split"><b>' + plural(all,"video") + '</b>' + (locked ? '<small>' + done + ' of ' + all + ' saved</small>' :
+            button("choose","+ Add more",{cls:"link"})) + '</div>' +
+          (writingCount ? line("Codex is writing " + plural(writingCount,"caption") + ". You can return to Drafts at any time.") : "") +
+          '<div id="cuRows">' + rows.map(videoRow).join("") + '</div>') +
+        '</div>' + settings() + '</div>';
+    }
+    const forId = id => rows.find(r => r.it?.id === id);
+    function reviewRow(plan) {
+      const r = forId(plan.id);
+      if (!r) return "";
+      const issue = plan.reason || (plan.status === "skipped" ? "Not submitted" : "");
+      const status = plan.status === "booked" ? badge("Booked","ok") : plan.status === "uncertain" ? badge("Check Calendar","warn") :
+        issue || !plan.ok ? badge("Needs attention","warn") : "";
+      return '<article class="cu-review-row">' + thumbnail(r) + '<div class="cu-details"><div class="cu-split"><h4>' +
+        esc(r.title) + '</h4>' + status + '</div>' +
+        (plan.day && plan.times?.length ?
+          '<b>' + esc(host.format(plan.day)) + '</b><div class="cu-times">' + timeList(plan.times) + '</div>' : "") +
+        (plan.held && plan.ok ? line("YouTube waits for a phone.") : "") +
+        (issue ? line(issue,"warn") : line(plan.advice) + (plan.warnings || []).map(x => line(x,"warn")).join("")) +
+        '<p class="cu-copy">' + esc(r.it.draft.text) + '</p>' + (r.repeat ? line("Similar caption in this batch.","warn") : "") +
+        (r.it.draft.studioCheck ? line("Check special characters before posting.","warn") : "") +
+        (!result && !busy ? button("adjust","Edit video",{key:r.key,cls:"link"}) : "") + '</div></article>';
+    }
+    function review() {
+      const report = result || preview;
+      const n = result ? report.booked : report.placed;
+      const total = rows.length, rest = total - n;
+      const dates = report.rows.filter(r => result ? r.status === "booked" : r.ok).map(r => r.day).sort();
+      const last = dates[dates.length - 1];
+      const range = dates.length ? host.format(dates[0]) + (last !== dates[0] ? " – " + host.format(last) : "") : "";
+      const other = rows.filter(r => !report.rows.some(p => p.id === r.it?.id));
+      const first = report.rows.find(p => p.ok);
+      const flagged = result || busy ? 0 : similar().length;
+      const route = first?.accounts.map((id,i) => platforms[["tiktok","instagram","youtube"].indexOf(id.split(":")[0])] + " @" + first.handles[i]).join(" · ");
+      return '<section class="cu-summary"><h3>' + (result ? n + " of " + plural(total,"video") + " scheduled" : n + " of " + plural(total,"video") + " fit") +
+        (!result && total === 1 ? "s" : "") + ' · ' + plural(report.posts,"post") + '</h3>' + (range ? line(range + " · Irish time") : "") +
+        (route ? line(route) : "") +
+        (flagged ? line("Some captions use the same wording. Rewrite only the flagged Codex lines and review again.","warn") +
+          button("vary","Rewrite " + plural(flagged,"similar caption")) : "") +
+        (report.uncertain ? line("A receipt is missing. Check Calendar before retrying. No further requests were sent.","warn") : "") +
+        (rest && !report.uncertain ? line(plural(rest,"video") + (rest === 1 ? " stays" : " stay") + " unscheduled. Review the details below.","warn") : "") +
+        (!result && report.finishBy ? line("Estimated finish · " + host.format(report.finishBy)) +
+          button("extend","Extend to " + host.format(report.finishBy) + " and review",{value:report.finishBy}) : "") +
+        (!result ? line("Existing bookings stay in place. These times are checked again when you schedule.") : "") + '</section>' +
+        '<div class="cu-review">' + report.rows.map(reviewRow).join("") +
+        other.map(r => '<article class="cu-row"><h4>' + esc(r.title) + '</h4>' +
+          line(duplicateShort(r) ? uploadIssue(r) : r.issue || uploadIssue(r),"warn") +
+          (!result && !busy ? button("adjust","Edit video",{key:r.key,cls:"link"}) : "") + '</article>').join("") + '</div>';
+    }
+    function actions() {
+      if (busy) return '<div class="cu-progress" role="status"><b id="cuProgress">' + esc(busy) + '</b></div>' +
+        (reviewing ? button("stop-review","Stop review") : "");
+      if (view === "result") return (result.booked < rows.length && !result.uncertain ?
+        button("fix","Review remaining") : "") + button("finish","View Calendar",{cls:"solid"});
+      if (view === "review") return button("back","Back to edit") +
+        button("book","Schedule " + plural(preview.placed,"video") + " · " + plural(preview.posts,"post"),
+          {cls:"solid",disabled:!preview.placed});
+      if (inShelf()) return (rows.length ? button("return","Back to current videos") : button("close","Close")) +
+        button("use",selection.size ? "Use " + plural(selection.size,"video") : "Use selected",{cls:"solid",disabled:!selection.size});
+      if (intent || working()) return (intent ? button("stop",intent === "now" ? "Stop Post now" : "Stop planning") : "") +
+        '<small>' + (working() ? "Keep this tab open during upload." : "Waiting for captions…") + '</small>';
+      const hasNew = !rows.length || rows.some(r => !r.it), x = group(), n = rows.length;
+      const blocked = !n || loading || rows.some(r => r.edit) || (hasNew && (!x || !posts?.libraryCaptions));
+      const single = n === 1 && rows[0].it;
+      const cannotPlan = blocked || !!groupIssue(host,x,config.ig) || (x?.kind === "stock-hers" && !config.rights) ||
+        (single && (rows[0].gone || single.draft.state === "error" ||
+          ((x.yt || x.held) && ["needed","check"].includes(single.shortStatus))));
+      return (hasNew ? button("draft","Upload as draft",{disabled:blocked}) :
+        rows.some(r => shelfOf(r.it) === "ready") ? button("draft","Move to Drafts",{disabled:blocked}) : "") +
+        (!hasNew && rows.some(r => shelfOf(r.it) === "draft") ?
+          button("ready","Keep in Ready",{disabled:blocked || !rows.every(complete)}) : "") +
+        (host.owner() && n === 1 ? button("now","Post now",{disabled:cannotPlan ||
+          !!host.nowIssue?.(groupRows(x,config.ig).map(a => a.id))}) : "") +
+        button("plan",hasNew ? "Upload & plan" : "Review schedule",{cls:"solid",disabled:cannotPlan});
+    }
+    function announce() {
+      const el = byId("cuNotice");
+      if (!el) return;
+      const duplicate = view === "edit" && !inShelf() && rows.find(replaceable);
+      el.innerHTML = line(problem || notice, problem ? "warn" : "ok") +
+        (problem && !busy && !working() ? (duplicate ? button("inspect","Check duplicate",{key:duplicate.key,cls:"link"}) :
+          !intent ? button("refresh","Refresh",{cls:"link"}) : "") : "");
+      el.hidden = !problem && !notice;
+    }
+    function progress(text) {
+      busy = text;
+      if (byId("cuProgress")) byId("cuProgress").textContent = text;
+      else draw();
+    }
+    function draw(top = false) {
+      if (!here()) return;
+      const el = document.activeElement;
+      const active = el && root.contains(el) && !player?.contains(el) && el.dataset;
+      const row = active && el.closest("[data-row]")?.dataset.row;
+      const selection = active && typeof el.selectionStart === "number" && [el.selectionStart,el.selectionEnd];
+      const scroll = byId("cuBody").scrollTop;
+      byId("cuTitle").textContent = view === "review" ? "Review schedule" : view === "result" ? "Booking summary" : "New post";
+      byId("cuTabs").hidden = view !== "edit";
+      byId("cuTabs").innerHTML = Object.entries(tabs).map(([v,label]) =>
+        button("tab",label + (v === "draft" || v === "ready" ? " " + count(posts,v) : ""),
+          {value:v,on:tab === v,disabled:!!busy || working() || !!intent})).join("");
+      byId("cuClose").disabled = !!busy;
+      const form = byId("cuFields");
+      form.disabled = !!busy;
+      form.innerHTML = view !== "edit" ? review() : inShelf() ? shelf() : editor();
+      sizes?.disconnect();
+      if (sizes && rows.length > 1 && view === "edit" && !inShelf()) {
+        sizes.observe(byId("cuBody"));
+        sizes.observe(form.querySelector(".cu-settings"));
+      }
+      if (working() || intent) {
+        form.querySelectorAll("input,select,textarea,button").forEach(control => {
+          if (!["pause","resume","retry","play"].includes(control.dataset.do)) control.disabled = true;
+        });
+      }
+      byId("cuActions").innerHTML = actions();
+      announce();
+      if (active && !top) {
+        const parent = row ? form.querySelector('[data-row="' + row + '"]') : root;
+        const match = parent && Array.from(parent.querySelectorAll("button,input,select,textarea")).find(e =>
+          ["do","field","value","key","select"].every(k => active[k] === e.dataset[k]) && e.tagName === el.tagName);
+        if (match && !match.disabled) {
+          match.focus({preventScroll:true});
+          if (selection) match.setSelectionRange(...selection);
+        }
+      }
+      byId("cuBody").scrollTop = top ? 0 : scroll;
+      armSlots();
+    }
+
+    // Refresh saved media in a single read for a whole batch. Never let a
+    // delayed poll replace a caption being edited or roll back a planner save.
+    async function refresh(farm = false) {
+      if (refreshTask) await refreshTask;
+      if (!here()) return false;
+      const before = new Map(rows.filter(r => r.it).map(r => [r.it.id,r.it.draft.version]));
+      const request = host.refresh(farm).catch(() => null);
+      refreshTask = request;
+      const data = await request;
+      if (refreshTask === request) refreshTask = null;
+      if (!here()) return false;
+      loading = false;
+      if (!data) {
+        problem = "Couldn’t refresh saved videos. " + help;
+        return false;
+      }
+      posts = data;
+      for (const r of rows) {
+        const id = r.it?.id || r.job?.id;
+        if (!id) continue;
+        const it = lookup(id);
+        if (!it || r.it && it.sha256 !== r.it.sha256 || !r.it && r.job.sha256 !== it.sha256) {
+          r.gone = true;
+          r.error = "Can’t find this upload. Check Calendar and refresh before retrying.";
+          continue;
+        }
+        if (r.it) {
+          if (before.get(id) !== r.it.draft.version) it.draft = r.it.draft;
+          if (r.it.planner?.version > it.planner?.version) it.planner = r.it.planner;
+          else if (r.it.planner?.version !== it.planner?.version) {
+            r.saveError = "This video changed elsewhere. Reopen it from saved videos.";
+            r.conflictPlan = true;
+          }
+        }
+        r.it = it;
+        if (r.gone) { r.gone = false; r.error = ""; }
+        r.delayed = writing(r) && Date.now() - it.draft.updatedAt > 240000;
+        if (r.job?.status === "saved") { r.shortFile = null; r.error = ""; }
+      }
+      return true;
+    }
+    async function readCaptions() {
+      if (!host.captions) return refresh();
+      const waiting = inShelf() ? library(posts).filter(it => it.draft.state === "pending") : rows.filter(writing).map(r => r.it);
+      const origin = posts;
+      for (let i=0; i<waiting.length; i+=50) {
+        const group = waiting.slice(i,i+50), versions = group.map(it => it.draft.version);
+        const updates = await host.captions(group.map(it => it.id)).catch(() => null);
+        if (!here() || busy || origin !== posts || view !== "edit") return false;
+        if (!Array.isArray(updates) || updates.length !== group.length) return refresh();
+        for (const [k,it] of group.entries()) {
+          const entry = updates[k];
+          if (entry?.name !== it.id || !entry.draft) return refresh();
+          if (it.draft.version !== versions[k]) continue;
+          it.draft = entry.draft;
+          const row = forId(it.id);
+          if (row && row.it === it) row.delayed = writing(row) && Date.now() - it.draft.updatedAt > 240000;
+        }
+      }
+      return true;
+    }
+    function pollLater() {
+      clearTimeout(poll);
+      const pending = inShelf() ? library(posts).some(it => it.draft.state === "pending") : rows.some(writing);
+      if (!here() || view !== "edit" || !pending) return;
+      poll = setTimeout(async () => {
+        if (!here() || view !== "edit") return;
+        if (document.hidden || busy || working() || saveTask || dirty || rows.some(r => r.edit)) return pollLater();
+        const old = rows.filter(writing).length;
+        const ok = await readCaptions();
+        if (!here() || view !== "edit" || busy) return;
+        const left = rows.filter(writing).length;
+        pollDelay = left < old ? 2600 : Math.min(pollDelay + 1400, 13000);
+        if (left < old) lastProgress = Date.now();
+        const stalled = rows.some(r => r.delayed) && (intent !== "plan" || Date.now() - lastProgress > 240000);
+        if (!ok || stalled || rows.some(r => r.gone || r.conflictPlan)) {
+          intent = "";
+          if (stalled) problem = "Codex is taking longer than usual. Edit the caption or try Rewrite.";
+        }
+        if (intent && !left) return proceed();
+        if (inShelf() || left !== old || !ok || !intent) draw();
+        pollLater();
+      },pollDelay);
+    }
+    function showShelf(name, message) {
+      clearRows();
+      selection.clear(); tab = name; search = "";
+      notice = message || ""; problem = ""; busy = "";
+      counts(posts);
+      draw(true); pollLater();
+    }
+    // A user-requested rewrite invalidates the preview, never confirms it.
+    // Each request uses its reviewed version so another editor's changes win.
+    async function varyCaptions() {
+      if (view !== "review" || !preview || result || busy || saveTask || dirty) return;
+      const pending = similar().map(r => ({name:r.it.id,action:"rewrite",voice:r.voice,version:r.it.draft.version}));
+      const total = pending.length;
+      if (!total) return;
+      view = "edit"; preview = null;
+      let done = 0, failed = false;
+      busy = "Requesting new captions…"; draw(true);
+      const next = async () => {
+        while (here() && pending.length) {
+          const body = pending.shift();
+          const res = await host.post("posts/caption",body).catch(() => null);
+          if (!here()) return;
+          if (res?.s !== 200 || res.j?.name !== body.name || !res.j.draft) failed = true;
+          progress("Requesting new captions · " + (++done) + " of " + total);
+        }
+      };
+      await Promise.all([next(),next()]);
+      if (!here()) return;
+      const refreshed = await refresh();
+      if (!here()) return;
+      if (!refreshed) return fail(problem);
+      busy = "";
+      if (failed || rows.some(r => r.gone || r.conflictPlan)) return fail("Some captions changed or couldn’t be rewritten. Check the latest versions before scheduling.");
+      intent = "plan"; lastProgress = Date.now(); pollDelay = 2200;
+      if (!rows.some(writing)) return proceed();
+      draw(); pollLater();
+    }
+    async function updateCaption(r, action) {
+      const d = r.it.draft, edit = r.edit;
+      if (action === "save" && !edit?.text.trim()) { problem = "Write a caption before saving."; announce(); return; }
+      const body = { name:r.it.id, action, version:edit?.version || d.version };
+      if (action === "rewrite") body.voice = r.voice;
+      if (action === "save") body.caption = edit.text.trim();
+      progress("Saving caption…");
+      const res = await host.post("posts/caption",body).catch(() => null);
+      if (!here()) return;
+      if (res?.s === 200 && res.j?.name === body.name && res.j.draft) {
+        r.it.draft = res.j.draft;
+        r.edit = null; r.conflict = false; r.delayed = false;
+        if (action === "undo" && r.it.draft.voice) {
+          r.voice = r.it.draft.voice;
+          if (rows.length === 1) config.voice = r.voice;
+        }
+        scheduleSave();
+        notice = action === "rewrite" ? "" : "Caption saved.";
+      } else {
+        problem = errorMsg(res,"Couldn’t save your caption. " + help);
+        if (res?.s === 409 && await refresh() && edit && !r.gone) {
+          r.conflict = true;
+          edit.version = r.it.draft.version;
+        }
+      }
+      busy = ""; draw(); pollDelay = 2300; pollLater();
+    }
+    function ensureQueue() {
+      if (queue) return queue;
+      queue = Q.create({active:here,concurrency:2,onChange(job) {
+        const r = rows.find(row => row.jobKey === job.key);
+        if (!r || !here()) return;
+        if (job.code === "access" && host.accessLost) return host.accessLost();
+        r.job = job;
+        if (!jobTimer) jobTimer = setTimeout(() => { jobTimer = null; draw(); },120);
+      }});
+      return queue;
+    }
+    function enqueue(r, i, x) {
+      const q = ensureQueue(), t = r.transfer;
+      r.jobKey = byKey();
+      const p = t ? {transfer:t.name, revision:t.revision, sha256:t.sha256, kind:t.kind, planner:t.planner} :
+        r.it ? {id:r.it.id, sha256:r.it.sha256} : {kind:x.kind, planner:plannerFor(r,i)};
+      if (!q.add({key:r.jobKey,title:r.title,file:r.it ? undefined : r.file,shortFile:r.shortFile, ...p})) {
+        r.error = "Couldn’t start the upload. Check your login and refresh.";
+      }
+    }
+    let watch = 0;
+    async function drain() {
+      const token = ++watch;
+      draw();
+      await queue.idle();
+      if (token !== watch || !here() || working()) return;
+      if (rows.some(r => r.job?.status === "paused")) {
+        intent = ""; await refresh(); draw(); pollLater(); return;
+      }
+      progress("Checking saved videos…");
+      const ok = await refresh();
+      if (!here() || token !== watch) return;
+      busy = "";
+      if (!ok) { intent = ""; draw(); return; }
+      const savedCount = rows.filter(r => r.it && !r.gone).length;
+      const incomplete = rows.some(r => !r.it || r.gone || r.job && r.job.status !== "saved");
+      if (incomplete) {
+        if (intent !== "plan" || !savedCount) intent = "";
+        problem = savedCount + " of " + plural(rows.length,"video") + " saved. Check the highlighted uploads.";
+      } else { problem = ""; notice = plural(savedCount,"video") + " saved."; }
+      if (intent === "draft") {
+        const draftCount = rows.filter(r => r.it && shelfOf(r.it) === "draft").length;
+        return showShelf("draft", "Saved to Drafts · " + plural(draftCount,"video") + "." +
+          (savedCount > draftCount ? " Still in Ready · " + plural(savedCount - draftCount,"video") + "." : " Open a video to finish planning."));
+      }
+      if (intent && !rows.some(writing)) return proceed();
+      draw(); pollDelay = 2200; pollLater();
+    }
+    async function start(action) {
+      const x = group();
+      if (!rows.length || rows.some(r => r.edit)) return;
+      const media = rows[0].it;
+      nowChoice = action === "now" ? {
+        caption:complete(rows[0]) ? media.draft.version : "",
+        request:writing(rows[0]) ? media.draft.version : "",
+        accounts:groupRows(x,config.ig).map(a => [a.id,a.handle,a.farm.phone])
+      } : null;
+      const add = rows.some(r => !r.it);
+      if (add && !x) { problem = "Choose an account group first."; return draw(); }
+      if (action === "plan" && (!host.valid(config.day) || bulk() && (
+          config.end && (!host.valid(config.end) || config.end < config.day) ||
+          config.mode === "range" && !config.end || config.mode === "pace" && (!Number.isSafeInteger(config.pace) || config.pace < 1)))) {
+        problem = "Check your dates and videos per day."; return draw();
+      }
+      if (rows.some(r => r.conflictPlan)) { problem = "Reopen the updated video in Drafts or Ready."; return draw(); }
+      const shelf = !add && ["draft","ready"].includes(action) ? action : "";
+      progress("Saving choices…");
+      const ok = await flush(shelf);
+      if (!here()) return;
+      busy = "";
+      if (!ok) return draw();
+      if (shelf) return showShelf(shelf,"Saved to " + tabs[shelf] + " · " + plural(rows.length,"video") + ". Open to play or schedule.");
+      intent = action;
+      lastProgress = Date.now();
+      if (add) {
+        rows.forEach((r,i) => { if (!r.it && !r.job && !r.error) enqueue(r,i,x); });
+        if (queue) return drain();
+        intent = ""; problem = "Check the selected files before uploading."; return draw();
+      }
+      if (rows.some(writing)) { draw(); pollLater(); return; }
+      return proceed();
+    }
+
+    function eligible(r, x) {
+      if (!r.it || r.error || r.gone) return r.error || r.job?.error || "Finish uploading this video first.";
+      if (r.conflictPlan || r.saveError) return r.saveError || "Reopen the updated video.";
+      if (!complete(r)) return "Write a caption or choose Rewrite.";
+      if (r.it.hers && !config.rights) return "Confirm permission for this footage.";
+      if (!host.pairs(r.it).some(a => a.key === x.key)) return "Choose a matching account group.";
+      if (x.held || x.yt) {
+        if (r.it.shortStatus === "needed") return "Add a 9:16 Short with audio for YouTube.";
+        if (!["original","attached"].includes(r.it.shortStatus)) return "Check the video for YouTube before scheduling.";
+      }
+      return "";
+    }
+    function planItem(r,x) {
+      const list = groupRows(x,config.ig);
+      return {id:r.it.id, kind:x.kind, accounts:list.map(a => a.id), pair:x.pair, phones:list.map(a => a.farm.phone),
+        handles:list.map(a => a.handle), captionVersion:r.it.draft.version, day:r.pinDay, time:r.pinTime,
+        photoConsent:!!(r.it.hers && config.rights)};
+    }
+    function fail(msg) {
+      busy = ""; intent = ""; problem = msg || help;
+      draw(); pollLater();
+    }
+    // Post now is its own deliberate single-video action. Use the existing
+    // service once. A missing reply must never trigger a second submission.
+    async function sendNow(item) {
+      if (!host.owner() || rows.length !== 1 || intent !== "now") return fail("Check the selected video and accounts.");
+      const draft = rows[0].it.draft, request = nowChoice?.request || rows[0].job?.captionRequest;
+      const sameCaption = nowChoice?.caption ? nowChoice.caption === item.captionVersion :
+        request && (draft.answered === request || draft.retryOf === request) && draft.source === "codex";
+      if (!sameCaption) return fail("The caption changed. Check it before pressing Post now again.");
+      if (nowChoice.accounts.length !== item.accounts.length || nowChoice.accounts.some(([id,handle,phone],i) =>
+        id !== item.accounts[i] || handle !== item.handles[i] || phone !== item.phones[i]))
+        return fail("The selected accounts changed. Check them before pressing Post now again.");
+      const targets = host.targets(item.accounts,null,item.id);
+      if (!targets || targets.some((t,i) => t.status !== "posting" || t.account !== item.accounts[i] ||
+          t.phone !== item.phones[i] || t.handle !== item.handles[i])) return fail("These accounts changed. Check Accounts first.");
+      const blocked = host.nowIssue?.(item.accounts);
+      if (blocked) return fail(blocked);
+      progress("Requesting Post now…");
+      intent = "";
+      const body = {name:item.id, now:true, nowTargets:targets, reviewAt:Date.now(),
+        accounts:item.accounts, captionVersion:item.captionVersion};
+      if (item.photoConsent) body.photoConsent = true;
+      const res = await host.post("farm/autopost",body).catch(() => null);
+      if (!here()) return;
+      const j = res?.j;
+      if (res?.s === 200 && j?.ok && j.now && j.edit === item.id && j.items?.length === item.accounts.length) {
+        destroy();
+        host.finish(j.items[0]?.day,"Post now accepted. Follow progress in Calendar.",j.items);
+        host.showCalendar?.(j.items[0]?.day);
+      } else if (res?.s >= 400 && res.s < 500 && j?.error && !["uncertain","review"].includes(j.code)) {
+        fail(j.code === "changed" && item.handles.some(h => h.includes("-")) ?
+          "Post now couldn’t verify the selected handle. Review the schedule or check the accounts first." : j.error);
+      } else {
+        destroy();
+        host.finish("","Post now wasn’t confirmed. Check Calendar before trying again.");
+        host.showCalendar?.();
+      }
+    }
+    async function proceed() {
+      if (!here() || !intent) return;
+      progress("Checking videos and accounts…");
+      if (!await flush() || !await refresh(true)) return fail(problem);
+      const x = group(), issue = groupIssue(host,x,config.ig);
+      if (issue) return fail(issue);
+      for (const r of rows) r.issue = eligible(r,x);
+      const items = rows.filter(r => !r.issue).map(r => planItem(r,x));
+      if (!items.length) return fail(rows.find(r => r.issue)?.issue);
+      if (intent === "now") return sendNow(items[0]);
+      intent = "";
+      const range = config.mode === "range", single = !bulk();
+      const token = reviewing = {};
+      const active = () => here() && reviewing === token;
+      busy = "Finding openings…"; draw();
+      const report = await Plan.preview({
+        items, request:host.post, current:active, start:config.day, end:single ? "" : config.end,
+        pace:!single && config.mode === "pace" ? config.pace : 0, range:!single && range,
+        spread:!single && config.mode !== "next" && config.spread,
+        onSlots:(done,total) => progress("Finding openings · " + done + " of " + total),
+        onProgress:(done,total) => progress("Checking times · " + done + " of " + total)
+      });
+      if (!active() || report.cancelled) return;
+      reviewing = null;
+      preview = report;
+      busy = ""; notice = ""; problem = ""; view = "review";
+      draw(true);
+    }
+    async function book() {
+      if (view !== "review" || !preview?.placed || result || busy || saveTask || dirty) return;
+      progress("Checking the latest openings…");
+      const refreshed = await refresh(true);
+      if (!here()) return;
+      const x = group();
+      if (!refreshed || groupIssue(host,x,config.ig)) {
+        view = "edit"; preview = null;
+        return fail(problem || groupIssue(host,x,config.ig));
+      }
+      result = await Plan.book({ rows:preview.rows, request:host.post, current:here,
+        onProgress:(done,total) => { if (here()) progress("Scheduling · " + done + " of " + total); } });
+      if (!here()) return;
+      view = "result"; busy = "";
+      const first = result.rows.filter(p => p.status === "booked").map(p => p.day).sort()[0];
+      host.finish(first, result.uncertain ? "Some bookings weren’t confirmed. Check Calendar before retrying." :
+        plural(result.booked,"video") + " scheduled · " + plural(result.posts,"post") + ".");
+      draw(true);
+    }
+    async function removeRow(r) {
+      if (r.edit) return fail("Save or cancel your caption edit first.");
+      if (r.it && !await flush()) return;
+      if (r.it?.planner?.batch && rows.length > 1) {
+        progress("Setting aside…");
+        const res = await host.post("posts/planner",{name:r.it.id,version:r.it.planner.version,planner:{batch:"",order:0}}).catch(() => null);
+        if (!here()) return;
+        if (!res?.j?.planner) return fail(errorMsg(res,help));
+        r.it.planner = res.j.planner;
+        busy = "";
+      }
+      if (r.jobKey) queue?.skip(r.jobKey);
+      dispose(r); rows = rows.filter(row => row !== r);
+      if (r.it) notice = "Still in " + tabs[shelfOf(r.it)] + ".";
+      if (!rows.length) clearRows();
+      else scheduleSave();
+      draw();
+    }
+    function chooseFile(action,key) {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "video/mp4,video/quicktime,.mp4,.mov,.m4v";
+      input.multiple = action === "choose" && (tab === "bulk" || rows.length > 0);
+      input.onchange = () => {
+        if (!here() || !input.files?.length || busy || working()) return;
+        const files = Array.from(input.files);
+        if (action === "choose") return addFiles(files);
+        if (action === "resume-file") {
+          const t = transfers(posts).find(t => t.name === key);
+          if (!t) return;
+          clearRows(); setFrom([],t);
+          addFiles(files,t);
+          if (!rows[0].error) {
+            intent = "draft";
+            enqueue(rows[0],0);
+            drain();
+          }
+          return;
+        }
+        const r = find(key);
+        if (!r) return;
+        if (action === "replace") return addFiles(files,null,r);
+        const error = Q.validate(files[0]);
+        if (error) return fail(error);
+        if (action === "retry") {
+          dispose(r);
+          r.file = files[0]; r.url = URL.createObjectURL(r.file);
+          r.thumb = null; r.frame = null;
+          if (queue?.retry(r.jobKey,{file:r.file,kind:group()?.kind,planner:plannerFor(r,rows.indexOf(r))})) drain();
+          return;
+        }
+        r.shortFile = files[0];
+        if (r.it) {
+          if (r.job?.short && ["duplicate","error"].includes(r.job.status)) queue.retry(r.jobKey,{shortFile:r.shortFile});
+          else enqueue(r,rows.indexOf(r));
+          drain();
+        } else draw();
+      };
+      input.click();
+    }
+    async function requestClose() {
+      if (!here()) return destroy();
+      if (busy) return;
+      if (view === "result") return destroy();
+      if (rows.some(r => r.edit)) return fail("Save or cancel your caption edit before closing.");
+      if (working() || intent === "now") {
+        if (!window.confirm("Stop unfinished uploads and any pending Post now request? Saved videos stay in Calendar.")) return;
+        intent = "";
+      }
+      if (!await flush() && !window.confirm("Close without the latest choices? Your saved videos will stay in Calendar.")) return;
+      const refreshNeeded = rows.some(r => r.job || r.it);
+      destroy();
+      if (refreshNeeded) host.refresh(false).catch(() => null);
+    }
+    async function useSaved(items) {
+      if (!items.length || items.some(it => !it)) return fail("Refresh to check these videos.");
+      if (!items.every(it => it.family === items[0].family && !!it.hers === !!items[0].hers))
+        return fail("Select videos for the same niche and footage permissions.");
+      if (!await canReplace()) return;
+      clearRows(); setFrom(items);
+      draw(true); pollLater();
+    }
+    async function canReplace() {
+      if (rows.some(r => r.edit)) { fail("Save or cancel your caption edit first."); return false; }
+      if (rows.some(r => !r.it && !r.job?.id) && !window.confirm("Replace the files you haven’t uploaded?")) return false;
+      if (rows.some(r => r.conflictPlan)) return window.confirm("Discard your local choices and reopen the saved version?");
+      return await flush();
+    }
+
+    async function handle(action,key,value) {
+      if (!here()) return destroy();
+      if (action === "stop-review" && reviewing) {
+        reviewing = null; busy = "";
+        notice = "Review stopped. No bookings were made.";
+        return draw();
+      }
+      if (busy) return;
+      const r = find(key);
+      if (action === "play") return play(r || (lookup(key) && shelfRow(lookup(key))));
+      if (action === "finish" && result) {
+        const first = result.rows.filter(p => p.status === "booked" || p.status === "uncertain").map(p => p.day).sort()[0];
+        destroy();
+        return host.showCalendar?.(first);
+      }
+      if (action === "close") return requestClose();
+      if (action === "pause") return queue?.pause(r.jobKey);
+      if (action === "resume" || action === "retry") {
+        if (action === "retry" && needsFile(r.job)) return chooseFile("retry",key);
+        const x = group();
+        if (!x && !r.it && r.job.status !== "uncertain") return fail("Choose an account group first.");
+        const changes = x && !r.it ? {kind:x.kind,planner:plannerFor(r,rows.indexOf(r))} : {};
+        if (queue?.[action](r.jobKey,changes)) return drain();
+        return;
+      }
+      if (action === "stop") { intent = ""; notice = "Planning stopped. Saved videos stay in Calendar."; return draw(); }
+      if (action === "inspect" && !working() && replaceable(r)) {
+        intent = ""; problem = ""; draw();
+        root.querySelector('[data-row="' + key + '"]')?.scrollIntoView({block:"start"});
+        return;
+      }
+      if (working() || intent) return;
+      problem = ""; notice = "";
+      if (action === "tab" || action === "return") {
+        if (rows.some(r => r.edit)) return fail("Save or cancel your caption edit first.");
+        if (action === "return") value = rows.length > 1 ? "bulk" : "upload";
+        if (value === "upload" && rows.length > 1) {
+          if (!await canReplace()) return;
+          clearRows();
+        }
+        tab = value; search = ""; selection.clear();
+        if (inShelf()) {
+          await flush();
+          loading = true; draw(true);
+          await refresh();
+        }
+        draw(true); pollLater(); return;
+      }
+      if (action === "choose" || action === "short" || action === "replace") return chooseFile(action,key);
+      if (action === "resume-file") { if (await canReplace()) chooseFile(action,key); return; }
+      if (action === "hide") {
+        const t = transfers(posts).find(t => t.name === key);
+        if (!t || !window.confirm("Dismiss this unfinished upload?")) return;
+        progress("Dismissing upload…");
+        const res = await host.post("posts/upload/hide",{name:t.name,revision:t.revision}).catch(() => null);
+        if (res?.s !== 200) problem = errorMsg(res,help);
+        await refresh(); busy = "";
+      }
+      if (action === "return" || action === "back" || action === "adjust") {
+        view = "edit"; preview = null; slotKey = "";
+        draw(true);
+        if (r) root.querySelector('[data-row="' + key + '"]')?.scrollIntoView({block:"start"});
+        return;
+      }
+      if (action === "refresh") {
+        if (loading) return;
+        loading = true; draw(); slotKey = "";
+        await refresh(true); pollLater();
+      }
+      if (action === "open") return useSaved([lookup(key)]);
+      if (action === "batch") {
+        const batchKey = lookup(key)?.planner?.batch;
+        if (batchKey) return useSaved(library(posts).filter(it => it.planner?.batch === batchKey && shelfOf(it) === tab));
+      }
+      if (action === "use") return useSaved([...selection].map(lookup));
+      if (action === "locate" && r) {
+        if (!await refresh()) return draw();
+        const match = library(posts).find(it => it.sha256 === r.job?.sha256);
+        if (!match) return fail("Check for a duplicate in the batch or an existing booking in Calendar.");
+        const existing = rows.find(row => row.it?.id === match.id);
+        if (existing) return fail("Already in this batch as “" + existing.title + "”. Remove the extra file.");
+        if (!host.pairs(match).some(p => p.key === config.group)) return fail("This upload belongs to another group. Open it in " + tabs[shelfOf(match)] + ".");
+        r.it = match; r.title = title(match); r.job = null; r.voice = match.planner?.voice || "general";
+        if (rows.length === 1) config.voice = r.voice;
+        notice = "Found in " + tabs[shelfOf(match)] + ".";
+        pollLater();
+      }
+      if (action === "remove") return removeRow(r);
+      if (["edit","cancel-edit","save","rewrite","undo"].includes(action)) {
+        if (action === "edit") r.edit = {version:r.it.draft.version,text:r.it.draft.text || ""};
+        else if (action === "cancel-edit") {r.edit = null; r.conflict = false;}
+        else return updateCaption(r,action);
+        draw();
+        if (r.edit) root.querySelector('[data-row="' + key + '"] textarea')?.focus();
+        pollLater(); return;
+      }
+      if (["draft","now","plan","ready"].includes(action)) return start(action);
+      if (action === "book") return book();
+      if (action === "vary") return varyCaptions();
+      if (action === "extend") {
+        config.end = value; view = "edit"; preview = null;
+        scheduleSave(); return start("plan");
+      }
+      if (action === "fix") {
+        const booked = result.rows.filter(p => p.status === "booked").map(p => p.id);
+        rows = rows.filter(r => { if (!booked.includes(r.it?.id)) return true; dispose(r); return false; });
+        result = preview = null; view = "edit"; slotKey = "";
+        await refresh(true); draw(true); pollLater(); return;
+      }
+      if (action === "up" || action === "down") {
+        const i = rows.indexOf(r), j = i + (action === "up" ? -1 : 1);
+        if (rows[j]) [rows[i], rows[j]] = [rows[j], rows[i]];
+      }
+      if (action === "start") config.day = value;
+      if (action === "slots") slotKey = "";
+      if (action === "auto") { r.pinDay = r.pinTime = ""; r.showPin = false; }
+      if (action === "pin") { r.showPin = true; }
+      if (action === "slot") { rows[0].pinDay = slots.day; rows[0].pinTime = value; }
+      if (action === "pace") {
+        config.pace = value === "custom" ? 3 : Number(value);
+      }
+      if (action === "voice") {
+        config.voice = value;
+        rows.forEach(row => {row.voice = value;});
+      }
+      if (["up","down","start","auto","slot","pace","voice"].includes(action)) scheduleSave();
+      draw();
+      if (action === "pace" && value === "custom") {
+        const field = root.querySelector('[data-field="pace"]');
+        field?.focus(); field?.select();
+      }
+    }
+    function onChange(el) {
+      const field = el.dataset.field;
+      if (el.dataset.select) {
+        const key = el.dataset.select;
+        if (el.checked) selection.add(key);
+        else selection.delete(key);
+        el.closest(".cu-card")?.classList.toggle("selected",el.checked);
+        byId("cuActions").innerHTML = actions();
+        return;
+      }
+      if (!field || ["search","title","caption"].includes(field) || busy || working()) return;
+      const r = find(el.closest("[data-row]")?.dataset.row);
+      const value = el.type === "checkbox" ? el.checked : el.value;
+      if (r) {
+        r[field] = value;
+        if (field === "pinTime" && value && !r.pinDay) r.pinDay = config.day;
+      } else {
+        if (field === "group") { config.ig = config.rights = false; }
+        if (field === "day" && rows.length === 1 && rows[0].pinDay) rows[0].pinDay = value;
+        config[field] = field === "pace" ? Number(value) : value;
+      }
+      problem = ""; notice = "";
+      if (field !== "rights") scheduleSave();
+      draw();
+    }
+    function handleError() {
+      if (!here()) return;
+      reviewing = null;
+      if (view === "review" && busy) {
+        destroy();
+        return host.finish("","Booking wasn’t confirmed. Check Calendar before retrying.");
+      }
+      fail("Couldn’t complete that action. Check saved videos and Calendar before retrying.");
+    }
+    root.innerHTML = '<header class="cu-head"><h2 id="cuTitle">New post</h2>' +
+      '<button type="button" id="cuClose" data-do="close" aria-label="Close New post">×</button></header>' +
+      '<nav id="cuTabs" aria-label="Video source"></nav><div id="cuBody"><fieldset id="cuFields"></fieldset></div>' +
+      '<div id="cuNotice" role="status" hidden></div><footer id="cuActions"></footer>';
+    root.addEventListener("click", event => {
+      const btn = event.target.closest("[data-do]");
+      if (btn && !btn.disabled) handle(btn.dataset.do,btn.dataset.key,btn.dataset.value).catch(handleError);
+    });
+    root.addEventListener("change", e => onChange(e.target));
+    root.addEventListener("input", e => {
+      const el = e.target, r = find(el.closest("[data-row]")?.dataset.row);
+      if (el.dataset.field === "caption" && r?.edit) r.edit.text = el.value;
+      if (el.dataset.field === "title" && r) r.title = el.value;
+      if (el.dataset.field === "search") { search = el.value; byId("cuList").innerHTML = shelfList(); }
+    });
+    for (const name of ["dragover","dragleave","drop"]) root.addEventListener(name, e => {
+      if (!Array.from(e.dataTransfer?.types || []).includes("Files")) return;
+      e.preventDefault(); e.stopPropagation();
+      if (view !== "edit" || inShelf() || busy || intent || working()) return;
+      root.classList.toggle("cu-drag", name === "dragover");
+      if (name === "drop") addFiles(Array.from(e.dataTransfer.files));
+    });
+    root.addEventListener("cancel", e => { e.preventDefault(); requestClose().catch(handleError); });
+    document.addEventListener("hq:ws", () => { if (!here()) destroy(); },{signal:sessionAbort.signal});
+    window.addEventListener("beforeunload", e => {
+      if (busy || working() || dirty || saveTask || intent || rows.some(r => r.edit)) {
+        e.preventDefault(); e.returnValue = "";
+      }
+    }, {signal:sessionAbort.signal});
+    // Keep the focused field above the software keyboard on mobile Safari.
+    const viewport = window.visualViewport;
+    if (viewport) {
+      const fit = () => {
+        const keyboard = viewport.scale === 1 && window.innerHeight - viewport.height > 100;
+        root.classList.toggle("cu-keyboard",keyboard);
+        if (keyboard) {
+          root.style.setProperty("--cu-height", Math.round(viewport.height) + "px");
+          root.style.setProperty("--cu-top", Math.round(viewport.offsetTop) + "px");
+          const el = document.activeElement;
+          if (root.contains(el) && el.matches("textarea,input")) el.scrollIntoView({block:"nearest"});
+        } else {
+          root.style.removeProperty("--cu-height");
+          root.style.removeProperty("--cu-top");
+        }
+      };
+      viewport.addEventListener("resize",fit,{signal:sessionAbort.signal});
+    }
+    document.body.append(root);
+    if (options.files?.length) addFiles(options.files);
+    draw(); root.showModal();
+    refresh(true).then(ok => {
+      if (!here()) return;
+      if (ok && !posts.libraryCaptions) problem = "Codex captions aren’t available here. You can still browse saved videos.";
+      draw(); pollLater();
+    }).catch(handleError);
+  }
+  window.HQCalendar = Object.freeze({ open, counts, toolbar, reset, busy:() => !!current,
+    checkSession:() => { if (current && !current.here()) reset(); } });
+}());
