@@ -1,5 +1,7 @@
 # Handoff: where HQ is and what's next (read this first)
 
+**28 Dec 2026 (likes checked):** Luke: "we need to make sure likes work ... i want it to be working for sure". The phones now check every like on screen (TikTok: the heart turns red on a screenshot; Instagram: Unlike/Liked, the Like button on, or the count up one; YouTube: the Like button on), with one retry that can only like. A warm-up summary's `likes` is then the confirmed ones, with `likesChecked: true` and `likesUnconfirmed`; the sync keeps both keys and Activity reads "3 likes (1 unconfirmed)". Older sessions still read "like attempts". Script stamp 5568579c4a40.
+
 **28 Dec 2026 (suggestion legible):** the Calendar times panel's free-day suggestion (.pw-advice) used a background colour for its text; it is now light text on a light fill. Script stamp c0cab5a3f376.
 
 **28 Dec 2026 (Content deleted, style fix):** after #323 the Calendar drew in a thin column: the Content removal had also taken out style rules that kept screens share (the #editsBody grid for #edTop/#edMain, label, small-text and secondary-button rules listed together with Content classes). css/hq-glass.css, css/hq-suite.css and hq.html's styles are back as they were before #323 (plus #322's Skipped colours); only the Content page code and its markup stay deleted. Unused Content styles are harmless. Script stamp 7b5713c62aba.

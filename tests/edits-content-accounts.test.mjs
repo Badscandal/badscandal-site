@@ -242,6 +242,11 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
   /* 8 Dec 2026 (Accounts v3): the Activity feed is laid out like Pamba's: what, how long, a pill, then a line of what happened */
   assert.match(act, /<b>Warming session<\/b><span class="dmeta"> · 7 min<\/span> <span class="fmpill s-ok">Completed<\/span>/);
   assert.match(act, /31 videos · 0 like attempts · searched “movie edits” · 1 screenshot/);
+  /* 28 Dec 2026 (Luke: "make sure likes work"): a session whose likes the phone checked says likes, and how many it could not confirm */
+  acc.activity[0].summary = { ...acc.activity[0].summary, likes: 3, likesChecked: true, likesUnconfirmed: 1 };
+  assert.match(H.accountPageHtml(acc), /31 videos · 3 likes \(1 unconfirmed\) · searched/);
+  acc.activity[0].summary = { ...acc.activity[0].summary, likes: 1, likesUnconfirmed: 0 };
+  assert.match(H.accountPageHtml(acc), /31 videos · 1 like · searched/);
   assert.match(act, /src="\/api\/edits\/farm\/shot\/shot1"/);
   st.acTab = "";
   /* 28 Dec 2026: the Library card's Schedule button (autoBtn) is deleted with Content; New post books from the Calendar */
