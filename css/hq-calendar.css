@@ -33,19 +33,19 @@
 #editsBody .pw-tools:has(.cu-shelf) > span {margin-right:auto}
 #editsBody .pw-tools button.cu-shelf {
   display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;
-  padding:8px 13px;border:1px solid var(--glass-line);border-radius:14px;
-  background:var(--fill-1);color:var(--paper);font:600 14px/1.3 var(--sans)
+  padding:8px 13px;border:1px solid var(--glass-line);border-radius:var(--r-ctl);
+  background:var(--ink-2);color:var(--paper);font:600 14px/1.3 var(--sans)
 }
 #editsBody .cu-shelf b {color:var(--farm);font-variant-numeric:tabular-nums}
 html:has(#hqCalendar[open]) {overflow:hidden}
 #hqCalendar,#hqCalendar .cu-player {
-  --cu-tint:color-mix(in srgb,var(--farm) 10%,transparent);
+  --cu-tint:color-mix(in srgb,var(--farm) 8%,var(--ink-2));
   --cu-line:color-mix(in srgb,var(--farm) 40%,transparent);
-  --cu-pad:clamp(16px,2.4vw,25px);
+  --cu-pad:clamp(16px,2.4vw,24px);
   position:fixed;inset:0;box-sizing:border-box;width:min(910px,96vw);max-width:96vw;
   max-height:92dvh;max-height:min(92dvh,var(--cu-height,92dvh));min-height:0;
   margin:auto;padding:0;overflow:hidden;overscroll-behavior:contain;
-  border-radius:24px;border:1px solid var(--glass-line);background:var(--ink-2);
+  border-radius:var(--r);border:1px solid var(--glass-line);background:var(--ink-2);
   box-shadow:var(--float);color:var(--paper);font:500 14px/1.45 var(--sans,sans-serif);
   letter-spacing:normal;text-align:left;overflow-wrap:anywhere;isolation:isolate
 }
@@ -53,7 +53,7 @@ html:has(#hqCalendar[open]) {overflow:hidden}
 #hqCalendar.cu-keyboard {top:var(--cu-top);bottom:auto;margin:0 auto}
 #hqCalendar.cu-keyboard #cuTabs {display:none}
 #hqCalendar.cu-keyboard #cuActions {padding-block:5px}
-#hqCalendar::backdrop,#hqCalendar .cu-player::backdrop {background:#080b1877;backdrop-filter:blur(8px)}
+#hqCalendar::backdrop,#hqCalendar .cu-player::backdrop {background:#08121288}
 #hqCalendar * {box-sizing:border-box;min-width:0}
 #hqCalendar [hidden] {display:none!important}
 #hqCalendar :is(header,footer,nav,article,fieldset,aside,section) {
@@ -67,10 +67,10 @@ html:has(#hqCalendar[open]) {overflow:hidden}
 #hqCalendar small {color:var(--muted);font-size:12px;font-weight:500}
 #hqCalendar :is(input,textarea,select,button) {
   margin:0;min-height:44px;max-width:100%;border:1px solid var(--glass-line);
-  border-radius:12px;padding:10px 12px;color:var(--paper);background:var(--fill-1);
+  border-radius:var(--r-ctl);padding:10px 12px;color:var(--paper);background:var(--ink-2);
   font:500 15px/1.4 var(--sans,sans-serif);text-transform:none;letter-spacing:normal;
 }
-#hqCalendar :is(input,textarea,select) {width:100%;background:var(--ink);font-size:16px}
+#hqCalendar :is(input,textarea,select) {width:100%;background:var(--ink);font-size:16px;border-color:color-mix(in srgb,var(--paper) 20%,var(--ink-2))}
 #hqCalendar :is(input,textarea)::placeholder {color:var(--muted)}
 #hqCalendar input[type="date"],#hqCalendar input[type="time"] {display:block;min-width:0;padding-inline:9px}
 #hqCalendar input[type="checkbox"] {width:20px;height:20px;min-height:20px;flex:0 0 20px;accent-color:var(--farm)}
@@ -84,32 +84,35 @@ html:has(#hqCalendar[open]) {overflow:hidden}
   gap:6px;min-width:44px;font-weight:600;font-size:14px;cursor:pointer;line-height:1.25;
   white-space:normal;text-align:center;touch-action:manipulation;box-shadow:none
 }
-#hqCalendar button:disabled,#hqCalendar :disabled {cursor:default;opacity:.5}
-#hqCalendar :is(button,input,textarea,select):focus-visible {outline:2px solid var(--farm);outline-offset:2px}
+#hqCalendar :is(button,input,textarea,select):disabled {cursor:default;opacity:.55}
+#hqCalendar :is(button,input,textarea,select,.cu-row):focus-visible {outline:2px solid var(--farm);outline-offset:2px}
 #hqCalendar button.cu-solid {background:var(--farm);color:var(--accent-ink);padding-inline:19px;border-color:transparent}
 #hqCalendar button.cu-link {background:none;border-color:transparent;color:var(--farm);padding-inline:4px;font-size:13px}
-#hqCalendar button[data-do="now"] {border-color:var(--cu-line);color:var(--farm);background:none}
+#hqCalendar button[data-do="now"] {margin-left:auto}
 #hqCalendar button[aria-pressed="true"] {background:var(--cu-tint);border-color:var(--cu-line);color:var(--farm)}
 #hqCalendar header.cu-head,#hqCalendar .cu-player header,#hqCalendar #cuActions,#hqCalendar #cuNotice {
   display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;padding:14px var(--cu-pad)
 }
-#hqCalendar header.cu-head {padding-block:14px 10px}
-#hqCalendar header button {font-size:24px;border-radius:50%;width:44px;height:44px;line-height:1;font-weight:400}
+#hqCalendar header.cu-head {padding-block:12px 6px}
+#hqCalendar #cuWhen {margin-right:auto;margin-left:4px;font-size:13px}
+#hqCalendar header button {font-size:24px;width:44px;height:44px;line-height:1;font-weight:400;background:none;border-color:transparent}
 #hqCalendar #cuTabs {
-  display:grid;flex:0 0 auto;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;
-  padding:0 var(--cu-pad) 14px;border-bottom:1px solid var(--glass-line)
+  display:flex;flex:0 0 auto;gap:12px;
+  padding:0 var(--cu-pad);border-bottom:1px solid var(--glass-line)
 }
-#hqCalendar #cuTabs button:not([aria-pressed="true"]) {border-color:transparent;color:var(--muted);background:none}
+#hqCalendar #cuTabs button {border:0;border-bottom:3px solid transparent;color:var(--muted);background:none;border-radius:0;padding:8px}
+#hqCalendar #cuTabs button[aria-pressed="true"] {border-color:var(--farm);color:var(--farm)}
 #hqCalendar #cuBody {overflow:auto;overscroll-behavior:contain;flex:1 1 auto;padding:var(--cu-pad);scroll-padding:14px}
 #hqCalendar #cuFields {min-width:0;max-width:100%;display:block}
 #hqCalendar #cuActions {flex-wrap:wrap;justify-content:flex-end;border-top:1px solid var(--glass-line)}
+#hqCalendar #cuActions:empty {display:none}
 #hqCalendar #cuNotice {padding-block:7px;max-height:23dvh;overflow:auto;background:var(--fill-1)}
 #hqCalendar .cu-progress {padding:12px 0;color:var(--farm);margin-right:auto}
 #hqCalendar .cu-flex,#hqCalendar .cu-split,#hqCalendar .cu-segment,#hqCalendar .cu-dates,#hqCalendar .cu-search {display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 #hqCalendar .cu-split {justify-content:space-between}
 #hqCalendar .cu-segment button {flex:1 1 auto;padding-inline:8px}
 #hqCalendar .cu-segment.compact button {font-size:13px;min-width:44px;padding-inline:6px}
-#hqCalendar .cu-dates label {flex:1 1 124px}
+#hqCalendar .cu-dates label {flex:1 1 134px}
 #hqCalendar .cu-note {font-size:13px;line-height:1.5;color:var(--muted)}
 #hqCalendar .ok {color:var(--ok)}
 #hqCalendar .warn {color:var(--warn)}
@@ -117,54 +120,63 @@ html:has(#hqCalendar[open]) {overflow:hidden}
 #hqCalendar :is(.cu-media,.cu-settings,.cu-group,.cu-details,.cu-caption,.cu-transfer-state,.cu-opening,.cu-short,.cu-summary,.cu-review,#cuRows) {
   display:grid;gap:10px;align-content:start;grid-template-columns:minmax(0,1fr)
 }
-#hqCalendar .cu-settings {gap:16px}
+#hqCalendar .cu-settings {gap:14px}
 @media (min-width:721px) {
   #hqCalendar .cu-layout:has(#cuRows .cu-row:nth-child(2)) .cu-settings {position:sticky;top:var(--cu-stick,auto)}
 }
-#hqCalendar .cu-group + .cu-group {padding-top:15px;border-top:1px solid var(--glass-line)}
-#hqCalendar .cu-routes {display:grid;gap:5px;font-size:13px;color:var(--muted)}
+#hqCalendar .cu-group + .cu-group {padding-top:12px;border-top:1px solid var(--glass-line)}
+#hqCalendar .cu-routes {display:grid;gap:2px;font-size:13px;color:var(--muted)}
 #hqCalendar .cu-routes b {display:inline-block;font-size:13px;min-width:80px;color:var(--paper)}
-#hqCalendar .cu-opening,#hqCalendar .cu-summary {padding:14px;background:var(--cu-tint);border-radius:14px;gap:7px}
+#hqCalendar .cu-opening,#hqCalendar .cu-summary {padding:12px 14px;background:var(--cu-tint);border-radius:var(--r-ctl);gap:7px}
 #hqCalendar .cu-summary {margin-bottom:14px}
 #hqCalendar .cu-times {display:flex;flex-wrap:wrap;gap:4px 13px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 #hqCalendar .cu-times strong {color:var(--paper);font-weight:650}
 #hqCalendar .cu-drop {
-  width:100%;min-height:262px;display:flex;flex-direction:column;
-  border:1.5px dashed var(--cu-line);border-radius:18px;background:var(--cu-tint);
+  width:100%;min-height:clamp(228px,35dvh,304px);display:flex;flex-direction:column;
+  border:1.5px dashed var(--cu-line);border-radius:var(--r);background:var(--cu-tint);
   gap:5px;color:var(--muted);font-weight:500
 }
 #hqCalendar .cu-drop svg {color:var(--farm);margin-bottom:10px}
 #hqCalendar .cu-drop b {font-size:17px;color:var(--paper)}
 #hqCalendar .cu-drop small {margin-top:12px}
 #hqCalendar.cu-drag #cuBody {outline:2px dashed var(--farm);outline-offset:-5px}
-#hqCalendar :is(.cu-row,.cu-card,.cu-review-row,.cu-transfer) {
-  padding:14px;border-radius:16px;border:1px solid var(--glass-line);background:var(--fill-1)
+#hqCalendar :is(.cu-card,.cu-transfer) {
+  padding:14px;border-radius:var(--r);border:1px solid var(--glass-line);background:var(--ink-2)
 }
+#hqCalendar :is(.cu-row,.cu-review-row) + article {padding-top:16px;margin-top:6px;border-top:1px solid var(--glass-line)}
+#hqCalendar .cu-overrides {display:grid;gap:10px;margin-top:12px}
+#hqCalendar .cu-overrides>.cu-flex {align-items:end}
+#hqCalendar .cu-overrides>.cu-flex label {flex:1 1 130px}
+#hqCalendar .cu-overrides .cu-flex button {font-size:17px}
+#hqCalendar button[data-do="options"]::after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+#hqCalendar button[data-do="options"][aria-expanded="true"]::after {transform:translateY(2px) rotate(225deg)}
 #hqCalendar :is(.cu-row-head,.cu-card,.cu-review-row) {display:flex;gap:14px;align-items:flex-start}
 #hqCalendar .cu-details {flex:1 1 auto;gap:6px}
 #hqCalendar .cu-details .cu-flex {gap:6px}
 #hqCalendar .cu-badge {display:inline-flex;align-items:center;min-height:23px;padding:2px 7px;border-radius:7px;font-size:12px;background:var(--fill-1)}
 #hqCalendar .cu-thumb {
   position:relative;display:grid;place-items:center;overflow:hidden;
-  width:90px;aspect-ratio:9/14;border-radius:11px;background:#10121b;border:none;padding:0
+  width:82px;aspect-ratio:9/14;border-radius:var(--r-ctl);background:#10121b;border:none;padding:0
 }
 #hqCalendar .cu-thumb.large {width:min(39%,150px);aspect-ratio:9/15}
 #hqCalendar .cu-thumb :is(img,video) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #hqCalendar .cu-play {position:relative;width:38px;height:38px;border-radius:50%;background:#07091499;border:1px solid #fff4}
 #hqCalendar .cu-play::after {content:"";position:absolute;inset:11px auto auto 14px;border:7px solid transparent;border-left:11px solid #fff}
 #hqCalendar .cu-thumb small {position:absolute;inset:auto 5px 5px auto;padding:2px 5px;border-radius:6px;background:#04050bb3;color:#fff;font-size:11px}
-#hqCalendar .cu-caption,#hqCalendar .cu-transfer-state,#hqCalendar .cu-short {border-top:1px solid var(--glass-line);padding-top:12px;margin-top:12px}
+#hqCalendar .cu-caption,#hqCalendar .cu-transfer-state,#hqCalendar .cu-short {margin-top:12px}
 #hqCalendar .cu-copy,#hqCalendar .cu-excerpt {font-size:14px;line-height:1.5;white-space:pre-wrap}
 #hqCalendar .cu-excerpt {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #hqCalendar progress {width:100%;accent-color:var(--farm)}
 #hqCalendar .cu-library {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr));gap:12px}
 #hqCalendar .cu-card.selected {background:var(--cu-tint);border-color:var(--cu-line)}
-#hqCalendar .cu-select {display:grid;place-items:center;flex:0 0 40px;min-height:44px;cursor:pointer;margin:-8px -8px 0 0}
+#hqCalendar .cu-select {display:grid;place-items:center;flex:0 0 44px;min-height:44px;cursor:pointer;margin:-8px -8px 0 0}
 #hqCalendar .cu-search {margin-bottom:15px;flex-wrap:nowrap}
 #hqCalendar .cu-transfer {display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 #hqCalendar .cu-empty {display:grid;gap:5px;place-content:center;text-align:center;min-height:200px}
 #hqCalendar .cu-player {width:fit-content;max-width:min(95vw,900px);background:#10121b;color:#f6f7ff}
 #hqCalendar .cu-player header {min-width:min(85vw,300px)}
+#hqCalendar .cu-player header button {color:inherit}
+#hqCalendar .cu-player header button:focus-visible {outline-color:currentColor}
 #hqCalendar .cu-player video {display:block;max-height:calc(90dvh - 76px);max-width:100%;height:auto;width:100%;background:#05060a}
 #hqCalendar .cu-player p {padding:14px}
 @media (hover:hover) {
@@ -175,7 +187,7 @@ html:has(#hqCalendar[open]) {overflow:hidden}
   #hqCalendar {width:100vw;max-width:100vw;height:100dvh;max-height:var(--cu-height,100dvh);border:0;border-radius:0}
   #hqCalendar header.cu-head {padding-top:max(8px,env(safe-area-inset-top));padding-bottom:6px}
   #hqCalendar h2 {font-size:21px}
-  #hqCalendar #cuTabs {padding:0 9px 10px;gap:3px;grid-template-columns:1fr 1.38fr 1.15fr 1.15fr}
+  #hqCalendar #cuTabs {display:grid;padding:0 9px;gap:3px;grid-template-columns:1fr 1.38fr 1.15fr 1.15fr}
   #hqCalendar #cuTabs button {font-size:13px;padding:6px 3px}
   #hqCalendar #cuActions {padding:10px 12px max(10px,env(safe-area-inset-bottom));gap:6px}
   #hqCalendar #cuActions button {font-size:13px;padding-inline:9px;flex:1 1 auto}
@@ -184,12 +196,15 @@ html:has(#hqCalendar[open]) {overflow:hidden}
   #hqCalendar .cu-drop svg,#hqCalendar .cu-drop small {margin:0}
   #hqCalendar .cu-thumb {width:74px}
   #hqCalendar .cu-thumb.large {width:95px}
-  #hqCalendar :is(.cu-row,.cu-review-row,.cu-card) {padding:11px}
+  #hqCalendar .cu-card {padding:11px}
   #hqCalendar :is(.cu-row-head,.cu-review-row,.cu-card) {gap:10px}
   #hqCalendar :is(.cu-row-head,.cu-card) button:not(.cu-thumb) {font-size:13px;padding-inline:9px}
   #hqCalendar .cu-media:has(#cuRows .cu-row:nth-child(2)) {display:contents}
   #hqCalendar .cu-media > #cuRows:has(.cu-row:nth-child(2)) {order:2}
   #hqCalendar .cu-media > .cu-split {order:-1}
+}
+@media (max-width:400px) {
+  #hqCalendar #cuActions button.cu-solid:nth-child(n+3) {flex-basis:100%}
 }
 @media (max-width:535px) {
   #editsBody .pw-tools:has(.cu-shelf) {display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:6px}

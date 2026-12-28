@@ -40,7 +40,10 @@
     if (logout) {
       state.link = ""; state.unit = "day"; state.bots = false; resetFilters();
       select.innerHTML = ""; $("pageCover").removeAttribute("src");
-      ["pageLog","audience","comparePages"].forEach(function (id) { $(id).open = false; });
+      ["pageLog","audience","comparePages","trafficBreakdown"].forEach(function (id) {
+        var details = $(id);
+        if (details) details.open = false;
+      });
     }
   }
   function syncPicker() {
@@ -140,7 +143,9 @@
   function draw() {
     var day = window.HQLib.day;
     $("trafficPeriod").textContent = day(data.from) + (data.days > 1 ? " – " + day(data.to) : "") + " · São Paulo";
-    $("trafficExcluded").textContent = fmt(data.hidden.visits) + " automated or test visits " + (state.bots ? "included" : "excluded");
+    var hidden = data.hidden.visits;
+    $("trafficExcluded").textContent = hidden ? fmt(hidden) + " automated or test " + (hidden === 1 ? "visit " : "visits ") +
+      (state.bots ? "included" : "excluded") : "";
     drawComparison(); drawKpis(); drawFunnel(); drawPlatforms(); drawSeries(); drawBreakdowns();
     drawSpeed(); drawMeta(); drawCpt(); fillFilters(); drawLog();
   }
@@ -234,7 +239,7 @@
     $("sCpt").innerHTML = "";
     if (!sp || !sp.connected || sp.error) {
       $("kCpt").textContent = "–";
-      $("dCpt").textContent = !sp ? "no ads on this page" : sp.error ? "Meta spend unavailable" : "Meta spend not connected";
+      $("dCpt").textContent = !sp ? "No ads on this page" : sp.error ? "Meta spend unavailable" : "Meta spend not connected";
       return;
     }
     if (sp.song.spend > 0 && !/^[A-Z]{3}$/.test(sp.currency || "")) {
@@ -317,7 +322,8 @@
     };
     $("funnel").innerHTML = v || f.spotify
       ? row("Visits", f.visits, "", false) + row("People", f.unique, "", true) + row("Spotify taps", f.spotify, "s", true) + (f.other ? row("Other stores", f.other, "o", true) : "")
-      : '<p class="empty">No visits in this period yet.</p>';
+      : '<p class="empty">No visits for these dates. Try another page or date range.</p>';
+    if ($("tapRates")) $("tapRates").hidden = !v && !f.spotify;
     $("ctr1").textContent = pct(data.kpis.ctr);
     $("ctr2").textContent = pct(data.kpis.ctrUnique);
   }
@@ -343,7 +349,7 @@
     var unit = data.days === 1 ? "hour" : state.unit;
     pressed($("seg").children, "data-u", unit);
     $("seg").hidden = data.days === 1;
-    $("tsSub").textContent = unit === "hour" ? (data.days === 1 ? "By hour, São Paulo time." : "By hour of day, all " + data.days + " days added up. São Paulo time.") : "Per day, São Paulo time.";
+    $("tsSub").textContent = unit === "hour" ? (data.days === 1 ? "Hourly · São Paulo" : "Hourly totals across " + data.days + " days · São Paulo") : "Daily · São Paulo";
     var rows = unit === "hour"
       ? data.series.hour.map(function (r) { var h = String(r.h).padStart(2, "0"); return { label: h + ":00", tip: h + ":00–" + h + ":59", vs: [r.v, r.t] }; })
       : data.series.day.map(function (r) { return { d: r.d, vs: [r.v, r.t] }; });
@@ -353,7 +359,7 @@
 
   function breakdown(el, rows, name, opts) {
     opts = opts || {};
-    if (!rows.length) { el.innerHTML = '<p class="empty">Nothing yet.</p>'; return; }
+    if (!rows.length) { el.innerHTML = '<p class="empty">No data for these dates.</p>'; return; }
     var mx = Math.max.apply(0, rows.map(function (r) { return Math.max(r.v, r.t); }).concat(1));
     var best = -1;
     if (opts.best) {
@@ -372,6 +378,7 @@
   }
 
   function drawBreakdowns() {
+    if ($("trafficBreakdown")) $("trafficBreakdown").hidden = !data.byAd.length && !data.byCountry.length;
     breakdown($("byCreative"), data.byAd, function (r) { return [adName(r), r.campaign ? r.campaign.toUpperCase() : r.kind === "untagged" ? "No campaign name on the link" : ""]; }, { best: true, max: 12 });
     breakdown($("bGeo"), data.byCountry, function (r) { return [country(r.cc), r.city ? title(r.city) + (r.cities > 1 ? " +" + (r.cities - 1) : "") : ""]; }, { max: 10 });
     breakdown($("bApp"), data.byApp, function (r) { var a = APPS[r.k] || [title(r.k), ""]; return a; });
@@ -415,12 +422,16 @@
       return '<option value="' + esc(c) + '"' + (c === state.fCc ? " selected" : "") + ">" + esc(country(c)) + "</option>";
     }).join("");
     $("csv").href = "/api/admin/csv?" + query();
-    $("logCount").textContent = fmt(data.logTotal) + (data.logTotal === 1 ? " visit" : " visits");
+    // Daily totals can outlive individual visit details. Keep the CSV available.
+    $("logCount").textContent = data.log.length ? fmt(data.logTotal) + (data.logTotal === 1 ? " visit" : " visits") : "No details available";
+    $("fAd").hidden = $("fCc").hidden = !data.log.length;
+    [].forEach.call(document.querySelectorAll("#logTools .chip"), function (chip) { chip.hidden = !data.log.length; });
   }
 
   function drawLog() {
     pressed(document.querySelectorAll("#logTools .chip"), "data-f", state.filter);
-    if ($("pgClear")) $("pgClear").hidden = !(state.fAd || state.fCc || state.filter !== "all");
+    var filtered = data.log.length > 0 && !!(state.fAd || state.fCc || state.filter !== "all");
+    if ($("pgClear")) $("pgClear").hidden = !filtered;
     var rows = data.log.filter(function (r) {
       if (state.filter === "yes" && !window.HQLib.tappedAny(r)) return false;
       if (state.filter === "no" && window.HQLib.tappedAny(r)) return false;
@@ -430,33 +441,35 @@
     });
     var show = rows.slice(0, state.shown), tb = "", mb = "";
     show.forEach(function (r) {
-      var tap = r.spotify ? '<span class="yes">Yes</span>' : '<span class="no">No</span>';
+      // The Tapped filter includes every store, even when there was no Spotify tap.
+      var stores = (r.spotify ? ["Spotify"] : []).concat(r.other.map(window.HQLib.platformName));
+      var tapped = window.HQLib.tappedAny(r);
+      var storeNames = esc(stores.join(" · "));
+      var none = '<span class="no">No tap</span>';
       var ret = (r.returning ? '<span class="ret">BACK</span>' : "") + (r.reloads ? '<span class="ret" title="reloaded within 30 min: counted once">×' + (r.reloads + 1) + "</span>" : "") +
         (r.bot ? '<span class="traffic-tag">' + esc(BOTS[r.bot] || r.bot) + "</span>" : "");
       var where = (r.city ? title(r.city) + ", " : "") + (r.country && r.country !== "xx" ? r.country.toUpperCase() : "?");
       var dev = (DEVICES[r.device] || [title(r.device)])[0] + " · " + (APPS[r.app] || [title(r.app)])[0];
       var time = (window.HQLib ? window.HQLib.day(r.time.slice(0, 10)) : r.time.slice(0, 10)) + " " + r.time.slice(11, 16); /* v18: no US dates */
-      var meta = r.meta === true ? " · Meta" : r.meta === false ? " · not to Meta" : "";
-      var other = r.other.length ? '<div class="m">' + (r.spotify ? "also " : "tapped ") + esc(r.other.map(window.HQLib.platformName).join(", ")) + "</div>" : "";
+      var meta = r.meta === true ? " · Spotify tap sent to Meta" : r.meta === false ? " · Spotify tap not sent to Meta" : "";
+      var tap = tapped ? '<span class="yes">' + storeNames + '</span>' : none;
       tb += "<tr><td class=\"num\">" + esc(time) + '</td><td><span class="vid">' + esc(r.tag) + "</span>" + ret +
-        "</td><td>" + esc(where) + "</td><td>" + esc(dev) + "</td><td>" + esc(adName(r)) + "</td><td>" + tap + "<small class=\"no\">" + esc(meta) + "</small>" + other +
-        '</td><td class="num">' + (r.tapMs != null ? tapTime(r.tapMs) : '<span class="no">—</span>') + '</td><td class="num">' + (r.readyMs != null ? secs(r.readyMs) + " s" : "") + "</td></tr>";
+        "</td><td>" + esc(where) + "</td><td>" + esc(dev) + "</td><td>" + esc(adName(r)) + "</td><td>" + tap + "<small class=\"no\">" + esc(meta) + "</small>" +
+        '</td><td class="num">' + (r.tapMs != null ? tapTime(r.tapMs) : '<span class="no">—</span>') + '</td><td class="num">' + (r.readyMs != null ? secs(r.readyMs) + " s" : '<span class="no">—</span>') + "</td></tr>";
       var ready = r.readyMs == null ? "" : " · Ready in " + secs(r.readyMs) + " s";
-      // Phones have no Spotify column heading. Name every tapped store and
-      // use the same test as the Tapped filter for the outcome on the right.
-      var stores = (r.spotify ? ["Spotify"] : []).concat(r.other.map(window.HQLib.platformName));
-      var result = window.HQLib.tappedAny(r) ? '<span class="yes">Tapped</span>' : '<span class="no">No tap</span>';
-      var storeNames = stores.length ? '<div class="m">' + esc(stores.join(" · ")) + '</div>' : "";
-      mb += '<div class="lr"><div><b>' + esc(where) + "</b> " + ret + '<div class="m">' + esc(time + " · " + dev + " · " + adName(r)) + '</div><div class="m">' + esc(r.tag + ready + meta) + "</div>" + storeNames + "</div>" +
-        '<div style="text-align:right">' + result + '<div class="m">' + tapTime(r.tapMs) + "</div></div></div>";
+      var result = tapped ? '<span class="yes">Tapped</span>' : none;
+      var storeLine = tapped ? '<div class="m">' + storeNames + '</div>' : "";
+      var elapsed = (stores.length > 1 && r.tapMs != null ? "Spotify " : "") + tapTime(r.tapMs);
+      mb += '<div class="lr"><div><b>' + esc(where) + "</b> " + ret + '<div class="m">' + esc(time + " · " + dev + " · " + adName(r)) + '</div><div class="m">' + esc(r.tag + ready + meta) + "</div>" + storeLine + "</div>" +
+        '<div style="text-align:right">' + result + '<div class="m">' + elapsed + "</div></div></div>";
     });
-    var empty = data.log.length ? "No visits match these filters." : "No visits in this date range.";
+    var empty = filtered ? "No matches. Clear filters to see all visits." : "No visit details for these dates.";
     $("logBody").innerHTML = tb || '<tr><td colspan="8" class="empty">' + empty + '</td></tr>';
     $("mlog").innerHTML = mb || '<p class="empty">' + empty + '</p>';
     $("more").hidden = rows.length <= state.shown;
-    $("logFoot").textContent = "Showing " + fmt(show.length) + " of " + fmt(rows.length) +
-      (data.logTotal > data.log.length ? " (latest " + fmt(data.log.length) + " of " + fmt(data.logTotal) + " in this view)" : "") +
-      " · Visit details kept for 90 days, then daily totals only";
+    $("logFoot").textContent = !data.log.length ? "" : "Showing " + fmt(show.length) + " of " + fmt(rows.length) +
+      (filtered ? " matching" : "") + (rows.length === 1 ? " visit" : " visits") +
+      (data.logTotal > data.log.length ? " · Latest " + fmt(data.log.length) + " of " + fmt(data.logTotal) + " available here" : "");
   }
 
   window.HQTraffic = { load: load, compare: compare, invalidate: invalidate };

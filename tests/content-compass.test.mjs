@@ -56,7 +56,7 @@ const ACCS = (status = "posting") => [["tiktok", "TikTok"], ["instagram", "Insta
 const row = (id, pl, day, o = {}) => ({ id, kind: "post", hq: true, account: pl + ":made_up_a", platform: pl, day, at: Date.parse(day + "T12:00:00Z"), status: "scheduled", label: "Clip " + id, ...o });
 /* today: TikTok booked, Instagram failed (so still open); tomorrow: nothing; the day after: both booked */
 function farm(status) {
-  return { online: true, now: CalendarClock.now(), timezone: "UTC", phones: [], needs: [], accounts: ACCS(status), schedule: [
+  return { online: true, canScheduleOwn: true, now: CalendarClock.now(), timezone: "UTC", phones: [], needs: [], accounts: ACCS(status), schedule: [
     row("one", "tiktok", TODAY, { edit: "edit-1" }), row("two", "instagram", TODAY, { status: "failed", edit: "edit-2" }),
     row("three", "tiktok", shift(TODAY, 2)), row("four", "instagram", shift(TODAY, 2))] };
 }
@@ -88,15 +88,16 @@ test("gaps: an open day is marked on the week and the agenda, per app, from toda
   assert.match(today, /<span class="cc-cov" aria-hidden="true"><i class="pl-tiktok on"><\/i><i class="pl-instagram gap"><\/i><\/span><\/button>$/);
   /* 26 Dec 2026 (HQ is Farm only): the Library is stored, so an open day offers only an upload */
   assert.match(wk, new RegExp('<div class="cc-gap" role="status"><span><b>Open</b> · Instagram</span></div><div class="cal-add"><button type="button" data-calupload="' + TODAY + '">Upload your own video</button></div>'));
+  assert.ok(wk.indexOf('class="cs-agenda"') >= 0 && wk.indexOf('class="cs-agenda"') < wk.indexOf('class="cal-add"'), "booked items come before another upload");
   /* the week's line counts its open days: every day from today on but the one that is booked on both apps */
   const start = monday(TODAY);
   const open = [0, 1, 2, 3, 4, 5, 6].map((i) => shift(start, i)).filter((d) => d >= TODAY && d !== shift(TODAY, 2)).length;
   assert.match(wk, new RegExp('<p class="cc-gaps">' + open + (open === 1 ? " open day" : " open days") + "</p>"));
   assert.equal(count(wk, /data-ccgap=/g), open);
-  /* the contracts of the week stay: its days, its colours, Done */
+  /* the contracts of the week stay: its days, its colours and the history link */
   assert.match(wk, new RegExp('data-csday="' + TODAY + '" aria-pressed="true"'));
   assert.match(wk, /class="fmcit g-scheduled"/);
-  assert.match(wk, /<div class="cs-foot"><button type="button" data-fmstab="posted">Done<\/button><\/div>/);
+  assert.match(wk, /<div class="cs-foot"><button type="button" data-fmstab="posted">View history<\/button><\/div>/);
   assert.doesNotMatch(wk, /Ready library|Make an edit/, "the compass has them");
   /* one app in view: TikTok is booked today, so today isn't open */
   st.fsPlatform = "tiktok";
@@ -185,4 +186,73 @@ test("contracts kept: the areas and the scoped styles (28 Dec 2026: the compass,
   assert.match(block, /#editsBody \.cc-gap button \{[^}]*min-height:40px/);
   assert.match(block, /#editsBody \.cc-find input \{[^}]*font-size:16px/, "no zoom on an iPhone");
   /* 28 Dec 2026: the stylesheets are kept whole (unused Content rules do no harm); the page no longer draws the compass */
+});
+
+test("Calendar only offers uploads to editors who can schedule a video", () => {
+  const { H, st } = edits({ mode:"accounts" });
+  const f = st.farm = farm();
+  st.fsDay = TODAY;
+  for (const view of ["week", "month", "day", "list"]) {
+    st.fsView = view;
+    f.canScheduleOwn = false;
+    assert.doesNotMatch(H.schedHtml(f), /data-calupload/, view);
+    f.canScheduleOwn = true;
+    assert.match(H.schedHtml(f), /data-calupload/, view);
+  }
+});
+
+test("Closed filters still identify searched text, platform and hidden statuses, each independently removable", () => {
+  const { H, st, tap } = edits({ mode:"accounts" });
+  const f = st.farm = farm();
+  st.sub = "sched"; st.fsDay = TODAY; st.csFocus = "tasks";
+  st.ccQ = { sched:'<not-a-tag>' };
+  tap("data-csplat","instagram");
+  assert.equal(st.csFocus,"");
+  tap("data-fmsfilter","posted");
+  const html = H.schedHtml(f);
+  assert.match(html, /id="csFilters"[^>]+hidden/);
+  assert.doesNotMatch(html, /<not-a-tag>/);
+  assert.match(html,/Clear “&lt;not-a-tag&gt;”/);
+  assert.match(html,/Clear Instagram/);
+  assert.match(html,/Clear Hidden · Posted/);
+  tap("data-csremove","search");
+  assert.equal(st.ccQ.sched,"");
+  assert.equal(st.fsPlatform,"instagram");
+  assert.equal(st.fsHide.posted,true);
+  tap("data-csremove","posted");
+  assert.equal(st.fsHide.posted,undefined);
+  assert.equal(st.fsPlatform,"instagram");
+  tap("data-csremove","app");
+  assert.equal(st.fsPlatform,"");
+  assert.doesNotMatch(H.schedHtml(f), /class="cs-active"/);
+});
+
+test("Cancelled posts never inflate counts, return through a linked edit or appear as skipped tasks", () => {
+  const { H, st } = edits({ mode: "accounts" });
+  st.sub = "sched";
+  st.fsDay = TODAY;
+  const f = st.farm = farm();
+  f.schedule = [row("valid", "tiktok", TODAY, { edit:"paired" }),
+    row("gone", "instagram", TODAY, { status:"cancelled", edit:"paired" }),
+    row("missed", "instagram", TODAY, { status:"skipped", kind:"warm" })];
+  f.youtube = { rows:[row("held", "youtube", TODAY, { status:"cancelled", kind:"youtube", edit:"paired" })] };
+  for (const view of ["day","week","month","list"]) {
+    st.fsView = view;
+    st.fsTab = "skipped";
+    const html = H.schedHtml(f);
+    assert.doesNotMatch(html, /Clip gone|Clip held|Cancelled|Same edit across accounts/);
+    if (view === "list") assert.match(html, /Skipped <i>1<\/i>/);
+    else assert.match(html, /data-csfocus="posts"[^>]*>1 post</);
+  }
+  assert.equal(f.schedule.length, 3);
+});
+
+test("An account that cannot post is never advertised as an opening", () => {
+  const { H } = edits({ mode: "accounts" });
+  for (const reason of [{posting:{on:false}}, {trackOnly:true}, {autoPaused:true}, {paused:true}, {status:"warming"}]) {
+    const accounts = ACCS();
+    Object.assign(accounts[0], reason);
+    assert.deepEqual(plain(H.calPlats(accounts,accounts[0].id).open), []);
+    assert.deepEqual(plain(H.calPlats(accounts,"").open), ["instagram"]);
+  }
 });

@@ -130,29 +130,7 @@
 .cs-calendar .cs-nav {scroll-margin-top:135px}
 .cs-calendar .cs-foot,.cs-shortcuts {display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0}
 .cs-calendar .cs-foot button,.cs-shortcuts button {display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font:550 13px var(--sans,sans-serif);color:#e4e6ee;border-radius:10px;min-height:40px;padding:8px 13px;border:1px solid #ffffff15;background:#ffffff05}
-.cs-shortcuts button {flex-grow:1}
 .cs-shortcuts button[aria-expanded=true],.cs-shortcuts button:hover,.cs-calendar .cs-foot button:hover {background:#8defd416;color:#9af7df}
-.cs-toolbox {background:#0b0c1180;border-radius:16px;border:1px solid #ffffff14;padding:16px}
-.cs-toolbox h3 {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:16px;font-weight:600;letter-spacing:-.02em;color:white;margin:0 0 8px;flex-wrap:wrap}
-.cs-toolbox h3 small {font-size:12px;color:#c4c7d5;font-weight:520}
-.cs-toolbox h3:not(:first-child) {margin-top:20px}
-.cs-toolbox ul {padding:0;list-style:none;margin:0}
-.cs-toolbox li {display:grid;gap:4px;margin:12px 0}
-.cs-toolbox :is(li,p) {font-size:13px;font-weight:460;color:#b8bdca;line-height:1.5;margin:6px 0}
-.cs-toolbox li b {color:#ebeff5}
-.cs-pool {display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
-.cs-pool>div {display:grid;gap:4px;justify-items:center;background:#ffffff08;padding:10px 2px;border-radius:10px}
-.cs-pool b {color:#8cebcf;font-size:20px}
-.cs-pool small {font-size:12px;color:#c0c5d1}
-#edMake .mkgroups button.mkgroup[data-mkgo] {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto 12px;gap:4px 12px;padding:16px;color:#f5f7fb;border:1px solid #ffffff14;border-radius:16px}
-#edMake .mkgroups button.mkgroup[data-mkgo]:hover {border-color:#ffffff30;background:#ffffff0e}
-#edMake .mkgroups .mkgroup b {font-size:16px;letter-spacing:-.015em}
-#edMake .mkgroups .mkgroup small {grid-column:1;font-size:13px;color:#b5bbc7;line-height:1.45}
-#edMake .mkgroups .mkgroup .edready {grid-column:2;grid-row:1/3;font-size:12px;margin:0;color:#dde2e8;display:grid;gap:4px}
-#edMake .mkgroups .mkgroup .mkgo {position:static;transform:none;grid-column:3;grid-row:1/3;font-size:20px}
-#edJobs .edjob {padding:16px;gap:8px;border-radius:18px}
-#edJobs .edjob .dmeta {font-size:13px;line-height:1.5}
-#edJobs .edjob .eddet summary {font-size:13px;min-height:36px}
 @container(max-width:540px) {
   .cs-calendar .fmmonth {gap:3px}
   .cs-calendar button.fmmday {border-radius:9px;min-height:55px;gap:3px;padding:6px 3px}
@@ -160,13 +138,6 @@
   .cs-calendar .fmmday .cs-total span {display:none}
   .cs-calendar .fmmday .fmmnote {font-size:0;width:4px;height:4px;border-radius:50%;background:#c9b0ff}
   .cs-calendar .cs-foot button {padding:6px 9px;font-size:12px}
-}
-@media(max-width:580px) {
-  .cs-shortcuts {gap:4px}
-  .cs-shortcuts button {font-size:12px;padding:8px 6px}
-  #edMake .mkgroups button.mkgroup[data-mkgo] {grid-template-columns:minmax(0,1fr) 12px;padding:12px;gap:4px 7px}
-  #edMake .mkgroups button.mkgroup .edready {display:flex;align-items:center;grid-column:1;grid-row:3}
-  #edMake .mkgroups button.mkgroup .mkgo {grid-column:2;grid-row:1/4}
 }
 /* Keep daily publishing visible even when the phones run dozens of maintenance tasks. */
 .cs-head {flex-wrap:wrap;gap:4px;margin:17px 0 8px}
@@ -201,14 +172,6 @@
 .cs-route li span {overflow-wrap:anywhere}
 .cs-route li small {font-size:12px}
 .cs-job-reason {line-height:1.55;overflow-wrap:anywhere}
-@container (min-width:735px) {
-  .cs-top {display:grid;grid-template-columns:1fr auto;gap:0 12px}
-  .cs-tools {display:contents}
-  .cs-top .fmview {grid-area:1/1;justify-self:start}
-  .cs-top .cs-filter {grid-area:1/2;align-self:center}
-  .cs-top .cs-channels {grid-area:1/1;margin:0 0 0 281px;justify-content:center}
-  .cs-options {grid-column:1/-1}
-}
 @container (max-width:510px) {
   .cs-route {padding:12px;margin:0 0 10px}
   .cs-route li {grid-template-columns:6px minmax(0,1fr);gap:3px 8px}
@@ -218,138 +181,13 @@
 }
 .cs-stale {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;font-size:13px;border:1px solid #ffc2872d;border-radius:14px;color:#ffd9ac;background:#ffb13b0e;margin-bottom:12px}
 .cs-stale button {flex-shrink:0;cursor:pointer;background:#ffffff0b;border:1px solid #ffffff20;color:inherit;border-radius:9px;padding:0 12px;min-height:40px}
-/* A compact gallery before the vibe is chosen. Only pickable cards become radios. */
-#workspace .edmake .cs-hint {font-size:13px;color:#b5bac6;line-height:1.45;margin:0 0 12px}
-#workspace .edmake .cs-hint b {color:#91e7cf}
-#workspace .edmake .mklooks:has(.cs-preview-look) {grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px}
-.cs-preview-look {background:#ffffff04;border:1px solid #ffffff0f;color:#b0b4bf;padding:10px 4px;display:grid;align-content:center;justify-items:center;gap:7px;border-radius:12px}
-.cs-preview-look b {font-weight:550;font-size:12px;line-height:1.3}
-.cs-look {display:flex;align-items:center;gap:9px;color:#b6bccb}
-.cs-look svg {width:32px;height:26px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.cs-look i {font-size:11px;color:#a0f4dd;background:#85e6ce16;border-radius:6px;font-style:normal;padding:3px 6px;font-weight:600;letter-spacing:0}
-#workspace .edmake .mklooks .edstyle {display:flex;flex-direction:column;justify-content:start;align-items:flex-start;padding:12px;gap:4px}
-#workspace .edmake .mklooks .edstyle .cs-look {order:-1;margin-bottom:4px}
-#workspace .edmake .mklooks label.edstyle small {margin-top:0;line-height:1.4}
-#workspace .edmake .mklooks .edstyle.off {align-self:stretch}
-#workspace .edmake .mklooks label.edstyle.on,#workspace .edmake .mkvibes label.edtile.on {background:linear-gradient(120deg,#8feacd18,#8feacd0c);border-color:#8feacd99}
-#workspace .edmake .mklooks .on .cs-look,#workspace .edmake .edsec:has(input:checked) .edsn {color:#a0f4dd}
-#workspace .edmake .edsec:has(input:checked) .edsn {background:#85e6ce16}
-#workspace .edmake .edsum {white-space:normal;overflow-wrap:anywhere;line-height:1.45}
-#workspace .edmake .edbar .sendbtn {max-width:60%;white-space:normal;line-height:1.25}
-#workspace .edmake .edbar .sendbtn:only-child {margin-left:auto}
-#workspace .edmake .edseg label:has(input[value=codex]:checked) {background:#85e6ce20;border-color:#85e6ce80;color:#b5ffed}
-@media (max-width:520px) {
-  #workspace .edmake .mklooks:has(.cs-preview-look) {grid-template-columns:repeat(3,minmax(0,1fr))}
-  .cs-preview-look b {text-align:center}
-  #workspace .edmake .mklooks .edstyle {padding:10px}
-  #workspace .edmake .mklooks .cs-look svg {width:26px}
-  #workspace .edmake .edbar {gap:12px;padding-bottom:18px;align-items:center}
-  #workspace .edmake .edbar .edsum {font-size:13px;line-height:1.4}
-  #workspace .edmake .edbar .sendbtn {max-width:48%;min-height:48px;padding:8px 14px;scroll-margin-bottom:105px}
-}
-
-@media(max-width:365px) {
-  #workspace .edmake [data-mksec=model] .edseg:has(label:nth-child(4)) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:18px}
-  #workspace .edmake .mklooks .cs-look {gap:4px}
-  #workspace .edmake .mklooks .cs-look i {padding:3px 4px;font-size:10px}
-  #workspace .edmake .edbar .sendbtn {padding:8px 10px}
-}
-
 .fm-search-log {display:grid;gap:7px;margin:10px 0;padding:12px 14px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 14%,transparent);border-radius:14px;font-size:13px;line-height:1.45}
 .fm-search-log p {margin:0 0 3px}
 .fm-search-log div {display:flex;gap:12px;align-items:baseline}
 .fm-search-log time {font-variant-numeric:tabular-nums;opacity:.72;font-size:12px;flex-shrink:0}
 .fm-search-log span {overflow-wrap:anywhere}
-/* Original films stream only when the owner opens one. */
-/* Reference and creative direction accompany Make. These inputs never target Library. */
-#edMake .cs-direction{display:grid;min-width:0;gap:12px}
-#edMake .cs-direction p{margin:0;font-size:14px;line-height:1.45}
-#edMake .cs-session{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
-#edMake .cs-session i{width:7px;height:7px;border-radius:100%;background:#c78d42}
-#edMake .cs-session .ready{background:#39a16c}
-#edMake .cs-session span,#edMake .cs-copy,#edMake .cs-file small,#edMake .cs-reference-name{color:var(--uv)}
-#edMake .cs-file{position:relative;display:flex;min-width:0;align-items:center;gap:16px;cursor:pointer;padding:18px;border:1px dashed var(--accent-line);border-radius:14px;background:var(--accent-soft)}
-#edMake .cs-file:is(:hover,:focus-within,.hover){border-color:var(--accent);border-style:solid}
-#edMake .cs-file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
-#edMake .cs-file svg{width:23px;height:23px;flex-shrink:0;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;fill:none}
-#edMake .cs-file span{min-width:0;overflow-wrap:anywhere;font-size:15px;line-height:1.35}
-#edMake .cs-file small{display:block;font-size:13px;margin-top:3px}
-#edMake .cs-reference-name b{color:var(--ink)}
-#edMake #directionProgress:empty{display:none}
-#edMake .cs-brief{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:13px;align-items:start}
-#edMake .cs-brief label{display:grid;gap:7px;min-width:0;font-size:14px;font-weight:600}
-#edMake .cs-brief :is(input,textarea){font:400 16px/1.4 var(--sans,sans-serif);color:inherit;box-sizing:border-box;min-width:0;width:100%;padding:11px 12px;border:1px solid var(--accent-line);border-radius:11px;background:transparent}
-#edMake .cs-brief textarea{min-height:74px;resize:vertical}
-#edMake .cs-brief :is(input,textarea):focus{outline:2px solid var(--accent);outline-offset:1px}
-#edMake [data-direction-clear]{justify-self:start;min-height:36px}
-@media(max-width:500px){#edMake .cs-file{gap:10px;padding:14px 12px}#edMake .cs-direction .cs-session span{flex-basis:100%;padding-left:15px}}
-#edMake .cs-refs {margin:16px 0}
-#edMake .cs-refs h3 {font:600 14px/1.4 var(--sans,sans-serif);letter-spacing:-.01em;margin:0 0 9px;color:inherit}
-#edMake .cs-refs>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(168px,100%),1fr));gap:8px}
-#edMake .cs-refs button {display:flex;align-items:center;text-align:left;gap:10px;padding:12px;border:1px solid var(--accent-line);border-radius:14px;background:var(--accent-soft);color:inherit;cursor:pointer;font:inherit;letter-spacing:normal;text-transform:none}
-#edMake .cs-refs button:is(:hover,:focus-visible) {border-color:var(--accent)}
-#edMake .cs-refs svg {flex:none;width:30px;height:30px;padding:7px;box-sizing:border-box;border-radius:50%;background:var(--accent);fill:var(--ink)}
-#edMake .cs-refs b,#edMake .cs-refs small {display:block;line-height:1.35}
-#edMake .cs-refs b {font-weight:600;font-size:14px}
-#edMake .cs-refs small {font-size:12px;margin:2px 0 0;color:var(--uv)}
-#csReference {position:fixed;inset:0;margin:auto;padding:0;width:min(960px,96vw);max-width:96vw;max-height:96dvh;background:#101217;color:#f6f7fb;border:1px solid #ffffff24;border-radius:18px;overflow:auto;box-shadow:0 12px 80px #0006}
-#csReference::backdrop {background:#08090de6}
-#csReference header {display:flex;align-items:center;justify-content:space-between;padding:8px 12px 8px 16px;gap:10px}
-#csReference h2 {margin:0;font:600 16px/1.25 var(--sans,sans-serif);letter-spacing:-.02em;color:inherit}
-#csReference button {cursor:pointer;font:550 14px/1 var(--sans,sans-serif);padding:0 14px;min-height:44px;background:#ffffff12;color:inherit;border:0;border-radius:12px}
-#csReference video {display:block;aspect-ratio:16/9;width:100%;max-height:calc(96dvh - 64px);object-fit:contain;background:#000}
-#csReference p {padding:10px 16px;margin:0;font:500 14px/1.45 var(--sans,sans-serif)}
-/* Each segment is proportional to the shot's length in beats. */
-#edMake .cs-anime {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:10px}
-#edMake .cs-anime .edstyle {display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
-#edMake .cs-bars {display:flex;width:100%;height:28px;gap:2px;align-items:end;margin-top:auto;padding-top:10px}
-#edMake .cs-bars i {flex:1;background:#bfabff;border-radius:2px;height:65%}
-#edMake .cs-bars .cs-beat-2 {flex:2;height:86%}
-#edMake .cs-bars .cs-beat-4 {flex:4;height:100%}
-#edMake .cs-bars .cs-beat-6 {flex:6;height:100%}
-#edMake .on .cs-bars i {background:#85e6ce}
-#edMake .cs-bars i:first-child {background:#ffb27b}
-#workspace .edmake .cs-anime .edstyle {gap:6px;padding:14px}
-#workspace .edmake .cs-anime .edstyle small {line-height:1.4;margin:0}
-#workspace .edmake .cs-anime .edstyle.on {border-color:#68c4ad;background:#68c4ad11}
-#workspace .edmake .cs-anime-info {margin:10px 0 0}
-#workspace .edmake .edsec {scroll-margin-top:24px}
-#workspace .edmake [data-mksec=model] .edseg label {text-align:center;line-height:1.2}
-@media (prefers-color-scheme:light) {
-  #workspace .edmake .edseg label:has(input[value=codex]:checked),
-  #workspace .edmake .edsec:has(input:checked) .edsn,
-  #workspace .edmake .mklooks .on .cs-look,#workspace .edmake .cs-look i,#workspace .edmake .cs-hint b {
-    color:#075645;background:#d7f4ed;border-color:#629a90
-  }
-  #workspace .edmake .cs-hint,#workspace .edmake .cs-preview-look,#workspace .edmake .cs-look,
-  #workspace .edmake .mkgroup small,#workspace .edmake .mkgroup .edready {color:var(--uv)}
-  #workspace .edmake .cs-preview-look {background:var(--accent-soft);border-color:var(--accent-line)}
-  #workspace .edmake .mkgroups button.mkgroup[data-mkgo] {color:var(--paper)}
-  #edMake .cs-bars i {background:#9272d4}
-  #edMake .on .cs-bars i {background:#198a77}
-  #edMake .cs-bars i:first-child {background:#dc783a}
-  #workspace .edmake .cs-anime .edstyle.on {background:#e5f6ef;border-color:#198a77}
-}
-
 /* Content compass, Insights, search and calendar gaps (js/hq-edits.js compassHtml, insightsHtml, ccFind, calOpen). */
-#editsBody .cc-nav {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;margin:0 0 18px;background:#111318;border:1px solid #ffffff14;border-radius:16px;font-variant-numeric:tabular-nums}
-#editsBody .cc-nav button {display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:44px;margin:0;padding:0 10px;border:0;border-radius:12px;background:none;color:#a6aab6;font:550 13px/1.2 var(--sans,sans-serif);letter-spacing:normal;cursor:pointer;transition:background .15s,color .15s}
-#editsBody .cc-nav button span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#editsBody .cc-nav button b {flex:none;min-width:20px;box-sizing:border-box;padding:2px 6px;border-radius:20px;background:#ffffff12;color:#f4f6fb;font-size:12px;font-weight:600;line-height:16px;text-align:center}
-#editsBody .cc-nav button b[hidden] {display:none}
-#editsBody .cc-nav button:is([aria-current],[aria-expanded=true]) {background:#ffffff10;color:#fff}
-#editsBody .cc-nav button[aria-current] b {background:#8bebd2;color:#082720}
 #editsBody :is(.cc-nav button,.cc-ins button,.cc-ins a,.cc-gap button):focus-visible {outline:2px solid #93d4ff;outline-offset:2px}
-#editsBody .cc-ins {margin:-8px 0 18px;padding:16px 18px 6px;background:#111318;border:1px solid #ffffff14;border-radius:16px;color:#f4f6fb;font-variant-numeric:tabular-nums}
-#editsBody .cc-ins dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px 24px;margin:0}
-#editsBody .cc-ins dl div {min-width:0}
-#editsBody .cc-ins dt {font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:#a6aab6}
-#editsBody .cc-ins dd {margin:5px 0 0;font-size:26px;line-height:32px;font-weight:570;letter-spacing:-.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#editsBody .cc-ins dd.cc-title {font-size:15px;font-weight:620;letter-spacing:-.01em}
-#editsBody .cc-ins dd.cc-sub {margin-top:2px;font-size:12px;line-height:1.45;font-weight:460;letter-spacing:0;color:#a6aab6;white-space:normal}
-#editsBody .cc-ins a {color:#8bebd2}
-#editsBody .cc-ins p {display:flex;flex-wrap:wrap;gap:0 18px;margin:12px 0 0;padding-top:4px;border-top:1px solid #ffffff12}
-#editsBody .cc-ins p button {display:inline-flex;margin:0;font-size:13px;color:#8bebd2}
 #editsBody .cc-find {display:flex;align-items:center;gap:8px;box-sizing:border-box;max-width:420px;min-height:44px;margin:0 0 12px;padding:0 12px;border:1px solid #ffffff1a;border-radius:12px;background:#ffffff06;color:#a6aab6;transition:border-color .15s}
 #editsBody .cc-find:focus-within {border-color:#8bebd266;color:#fff}
 #editsBody .cc-find svg {flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
@@ -371,16 +209,9 @@
 #editsBody .cc-pv {margin:0 6px 12px}
 #editsBody .cc-pv video {display:block;width:min(180px,46%);aspect-ratio:9/16;border-radius:12px;background:#000;object-fit:cover}
 @media(hover:hover) {
-  #editsBody .cc-nav button:hover {background:#ffffff0c;color:#fff}
   #editsBody .cc-gap button:hover {background:#a8f5e1}
 }
 @media(max-width:760px) {
-  #editsBody .cc-nav {grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px}
-  #editsBody .cc-nav button {gap:5px;padding:0 4px;font-size:12px}
-  #editsBody .cc-nav button b {min-width:18px;padding:1px 5px;font-size:11px}
-  #editsBody .cc-ins {padding:14px 14px 4px}
-  #editsBody .cc-ins dl {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
-  #editsBody .cc-ins dd {font-size:22px;line-height:28px}
   #editsBody .cc-find {max-width:none}
 }
 @media(prefers-reduced-motion:reduce) {#editsBody :is(.cc-nav button,.cc-find) {transition:none}}
@@ -413,15 +244,7 @@
 .op-box :is(.op-filter,.op-desc button){font-weight:600;font-size:13px;border:1px solid var(--op-rule);border-radius:12px;padding:0 12px;margin:0 6px 10px 0}
 .op-box button:hover{background:color-mix(in srgb,currentColor 5%,transparent)}
 @container operator (max-width:340px){.op-box :is(button.op-head,.op-job>button){gap:8px;font-size:13px}.op-box .op-head{padding-inline:12px}.op-box .op-well{padding-inline:12px}.op-box span{font-size:12px}}
-/* Put counts on a separate baseline on narrow screens. */
-@media(max-width:980px){
-  #editsBody .cc-nav{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
-  #editsBody .cc-nav button{font-size:12px;flex-direction:column;gap:5px;padding:6px 1px;min-height:52px}
-  #editsBody .cc-nav button span{max-width:100%}
-  #editsBody .cc-nav button b{font-size:11px;line-height:16px;min-height:16px}
-}
-@media(max-width:360px){#editsBody .cc-nav button{font-size:11px}}
-#editsBody .cc-find input[type=search]{background:transparent!important;color:#fff!important;box-shadow:none!important;border:0!important}
+#editsBody .cc-find input[type=search]{background:transparent!important;color:var(--paper)!important;box-shadow:none!important;border:0!important}
 
 .rn-box {margin:16px 0;padding:20px;overflow-wrap:anywhere}
 .rn-box h3{margin:0 0 8px;font-size:20px;letter-spacing:-.03em}
@@ -600,10 +423,7 @@
   .cal-sheet .cal-batch input[type=date]{width:100%}
 }
 
-/* Measured intervals and owner reports */
-#edMake .cs-bars .cs-beat-3 {flex:3;height:90%}
-#edMake .cs-bars .cs-beat-5 {flex:5;height:100%}
-#edMake .cs-bars .cs-beat-7 {flex:7;height:100%}
+/* Owner reports */
 .op-desc .work-report {margin:12px 0;padding:14px;border:1px solid #87999d44;border-radius:14px;background:#70b9ae0c}
 .work-report dl {margin:10px 0;font-size:14px}
 .work-report dl div {display:flex;justify-content:space-between;gap:12px;border-top:1px solid #87999d2f;padding:6px 0}
@@ -617,13 +437,6 @@
 [data-su-now="home"] .su-now :is(.su-row,.su-fresh button){color:inherit}
 [data-su-now="home"] .su-now :is(.su-head:not(.t-bad,.t-warn),.su-fresh li:not(.f-stale,.f-never)) i{background:#008763}
 .cs-calendar .fmmonth .fmmhead span{color:#c6cedb;font-size:13px}
-
-#editsBody .cc-ins .su-perf{--muted:#bbc3d2;color:#f3f5f9}
-#editsBody .cc-ins .su-perf :is(.dmeta,.ednote){color:#c1c8d6}
-#editsBody .cc-ins .su-perf .fmseg{background:#222630;border:1px solid #444953}
-#editsBody .cc-ins .su-perf .fmseg button{background:transparent;color:#d9dfeb;min-height:44px;padding-inline:12px}
-#editsBody .cc-ins .su-perf .fmseg [aria-pressed=true]{background:#e8edf7;color:#121419}
-#editsBody .cc-ins .su-tab small{display:block;white-space:normal}
 
 #editsBody .fmph .cs-phjump{border:1px solid currentColor;color:inherit;background:color-mix(in srgb,currentColor 5%,transparent)}
 #editsBody .fmph .cs-phjump:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
@@ -694,20 +507,6 @@
   .hdr .wsswitch button{font-size:12px;padding:0 2px}
 }
 
-/* Additional destinations in Content and the return path from Calendar. */
-#editsBody .cc-nav{grid-template-columns:repeat(3,minmax(0,1fr));min-width:0}
-#editsBody .cc-nav:has([data-farea="review"]){grid-template-columns:repeat(5,minmax(0,1fr))}
-#editsBody .cc-nav button{font-size:13px;min-height:44px;padding:4px 6px}
-@media (max-width:480px){
-  #editsBody .cc-nav:has([data-farea="review"]){grid-template-columns:repeat(6,minmax(0,1fr))}
-  #editsBody .cc-nav:has([data-farea="review"]) button{grid-column:span 2}
-  #editsBody .cc-nav:has([data-farea="review"]) button:nth-last-child(-n+2){grid-column:span 3}
-}
-#editsBody .cc-ins .cc-learn{margin:12px 0 4px}
-#editsBody .cc-ins .cc-learn>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
-#editsBody .cc-ins .cc-learn>summary::after{content:"+";margin-left:auto}
-#editsBody .cc-ins .cc-learn[open]>summary::after{content:"−"}
-
 #healthSheet{max-height:calc(94dvh - env(safe-area-inset-top));overflow-y:auto;overscroll-behavior:contain}
 #healthSheet .source-title{position:sticky;top:-10px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;margin:0 0 6px;z-index:4;background:var(--chrome);backdrop-filter:var(--chrome-blur)}
 #healthSheet .source-title .hp-title{margin:0 0 0 6px;padding:0}
@@ -741,14 +540,6 @@
 #cmdBox .cmd-o[aria-selected=true] :is(.cmd-k,.cmd-h,.cmd-l){color:inherit}
 #cmdBox .cmd-o[aria-selected=true] .cmd-k{background:transparent}
 #cmdBox .cmd-o[aria-selected=true] mark{color:inherit;background:transparent;text-decoration:underline}
-#editsBody .cc-nav{border:0;background:transparent;gap:7px;padding:0;grid-auto-flow:row}
-#editsBody .cc-nav button{background:var(--glass);color:var(--paper);border:1px solid var(--glass-line);border-radius:14px;min-height:46px;line-height:1.28;gap:5px}
-#editsBody .cc-nav button b{background:var(--fill-2);color:var(--paper)}
-@media(hover:hover) and (pointer:fine){#editsBody .cc-nav button:hover{background:var(--fill-2);color:var(--paper);border-color:currentColor}}
-#editsBody .cc-nav button:is([aria-current],[aria-expanded=true]){background:var(--paper);color:var(--ink);border-color:transparent}
-#editsBody .cc-nav button:is([aria-current],[aria-expanded=true]) b{background:transparent;color:inherit}
-#editsBody .cc-nav button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
-#editsBody #mkTools .su-jump button{height:auto;min-height:48px;line-height:1.32;padding:10px 12px;font-size:14px}
 #editsBody .eddet>summary{min-height:44px;display:flex;align-items:center}
 #editsBody .cs-calendar :is(.fmview button,.cs-filter,.cs-nav button,.cs-channels button,.cs-options>button,.cs-info button,.cs-foot button){min-height:44px}
 #editsBody .cs-calendar .cs-nav button{min-width:44px}
@@ -759,8 +550,6 @@
   .hdr #cmdBtn svg{flex:none}
   #cmdBox{top:calc(10px + env(safe-area-inset-top));max-height:calc(100dvh - 26px - env(safe-area-inset-top))}
   #cmdBox .cmd-list{max-height:min(420px,55dvh)}
-  #editsBody .cc-nav button{flex-wrap:wrap;flex-direction:row;align-content:center;min-height:48px;gap:4px;padding:6px 4px;letter-spacing:-.02em}
-  #editsBody .cc-nav button b{font-size:12px;padding:2px 4px}
 }
 @media (min-width:370px) and (max-width:899px){
   body.ws-farm .hdr{flex-wrap:nowrap}
@@ -771,10 +560,6 @@
 }
 @media (min-width:370px) and (max-width:409px){
   body.ws-farm .hdr #wsSwitch button{font-size:12px;padding:0 3px}
-}
-@media (max-width:365px){
-  #editsBody .cc-nav button{flex-direction:column;flex-wrap:nowrap;gap:3px}
-  #editsBody #mkTools .su-jump button{flex:1 1 105px;font-size:13px}
 }
 @container(max-width:295px){
   #editsBody .cs-calendar .cs-head{flex-wrap:wrap;gap:6px}
@@ -831,11 +616,6 @@ body.hq-scrolled .hdr{background:var(--ink-2)}
   #logTools select{max-width:100%}
 }
 
-/* Make activity */
-#mkTools .su-jump small{display:block;color:var(--muted);font-weight:500}
-#mkTools .su-jump{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
-#mkTools .su-jump button{flex:1 1 140px;min-height:44px;padding:0 14px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:14px;background:color-mix(in srgb,currentColor 5%,transparent);color:inherit;font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
-#mkTools .su-jump button:focus-visible{outline:2px solid #93d4ff;outline-offset:2px}
 /* "nothing to fix" / "nothing is short": one calm line with a green dot */
 .su-clear{display:flex;align-items:center;gap:9px;margin:0;font-size:14px}
 .su-clear i{flex:none;width:9px;height:9px;border-radius:50%;background:#8bebd2}
@@ -871,8 +651,6 @@ body.hq-scrolled .hdr{background:var(--ink-2)}
 #editsBody .upform .upkeep{margin:6px 0 0}
 #editsBody .upform .edacts{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
 #editsBody .upform [data-uppause]{min-height:44px}
-/* Library: the compass has two places here (Calendar, Insights); keep them equal width */
-#editsBody .cc-nav:has(> button:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
 
 /* Keep the search input within the dialog on narrow screens. */
 #cmdBox .cmd-in input{min-width:0}

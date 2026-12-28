@@ -67,8 +67,9 @@ test("the switch reads BADSCANDAL · Farm (Label hidden 8 Dec, Content deleted 2
   assert.match(html, /data-farea="farm">[\s\S]*?<span>Accounts<\/span>/);
   assert.doesNotMatch(html, /<span>Groups<\/span>|<span>Farm<\/span>|data-farea="pages"><svg/);
   assert.match(html, /data-farea="phones">[\s\S]*?<span>Phones<\/span>/);
-  /* the CSS shows Farm's four only in Farm */
-  assert.match(html, /body\.ws-farm:not\(\.ws-accounts\) #farmNav \[data-farea="home"\]/);
+  // Ads and the four Farm destinations stay in the same bar.
+  assert.doesNotMatch(html, /body\.ws-farm:not\(\.ws-accounts\) #farmNav \[data-farea=/);
+  assert.doesNotMatch(read("css/hq-glass.css"), /ws-ads #farmNav[^{]*\{display:none/);
 });
 
 /* 26 Dec 2026 (HQ is Farm only): intended change. Content is gone: a remembered or picked Content opens Farm, and the
@@ -170,7 +171,8 @@ test("Phones: the iPhone farm card and the Mac mini box (moved out of Make)", ()
   /* 8 Dec 2026 (the Pamba build): the "coming soon" card became the real phones, read from farm/overview */
   H.state().sub = "phones";
   H.state().farm = { online: false, lastSync: 0, phones: [], accounts: [], schedule: [], needs: [] };
-  assert.match(H.farmBodyHtml(), /No phone has checked in yet\. The first, an iPhone 12, is being set up/);
+  assert.match(H.farmBodyHtml(), /No phone has checked in yet\. Check the connection to the Mac mini\./);
+  assert.doesNotMatch(H.farmBodyHtml(), /iPhone 12|being set up/, "an empty report cannot identify a device");
   H.state().farm = { online: true, lastSync: Date.now(), timezone: "America/Sao_Paulo", accounts: [{ id: "tiktok:good_scandal", label: "@good_scandal (TikTok)" }], schedule: [], needs: [],
     phones: [{ udid: "x", name: "Farm 1", model: "iPhone 12", ios: "26.5", online: true, battery: 80, charging: true, wifi: true, busy: null, accounts: ["tiktok:good_scandal"], next: null }] };
   const ph = H.farmBodyHtml();

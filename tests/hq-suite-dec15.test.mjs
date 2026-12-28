@@ -267,7 +267,11 @@ test("a line on BADSCANDAL Home switches to Accounts and lands on the filtered d
   const p = page({ ws: "badscandal" });
   p.st.farm = farm({ accounts: ACCS });
   p.st.fsPlatform = "tiktok"; p.st.csPhone = "p9"; p.st.fsHide = { posted: true };
+  p.st.ccQ = { sched: "unrelated" }; p.st.csTools = true; p.st.csFocus = "tasks";
   p.click({ "data-sugo": "sched", "data-suday": "2026-12-14", "data-suacc": IG });
+  assert.equal(p.st.ccQ.sched, "");
+  assert.equal(p.st.csTools, false);
+  assert.equal(p.st.csFocus, "");
   assert.deepEqual(p.sel, ["accounts"]);
   assert.equal(p.st.sub, "sched"); assert.equal(p.st.fsView, "day"); assert.equal(p.st.fsDay, "2026-12-14"); assert.equal(p.st.fsAcc, IG);
   assert.equal(p.st.fsPlatform, ""); assert.equal(p.st.csPhone, ""); assert.deepEqual(plain(p.st.fsHide), {}, "old filters would hide the row");

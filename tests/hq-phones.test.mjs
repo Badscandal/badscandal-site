@@ -51,7 +51,8 @@ test("a card says which phone, what it is doing, each account's stage, today and
     busy: { kind: "warm", item: "w2", since: NOW - 60000 }, accounts: ["tiktok:made_up_a", "instagram:made_up_b"], next: { kind: "warm", account: "instagram:made_up_b", at: NOW + 2 * 3600000 } };
   const h = H.phoneCard(p, f), t = text(h);
   assert.match(h, /class="wscard fmph fmph2 ph-blue"/);
-  assert.match(t, /Blue iPhone 13 iPhone 13 · iOS 27\.2\.1 · Battery 80% Working/);
+  assert.match(t, /Blue iPhone 13 iOS 27\.2\.1 · Battery 80% Working/);
+  assert.equal((t.match(/iPhone 13/g) || []).length, 1, "the heading already gives the model");
   assert.match(t, /Now Warming · @made_up_a \(TikTok\) · since \d\d:\d\d/);
   assert.match(t, /TikTok @made_up_a Warming up · day 2 of 7/);
   assert.match(t, /Instagram @made_up_b Posting · day 4/);
@@ -84,5 +85,7 @@ test("a missed warm-up, an uncertain post and a failed post have distinct counts
   assert.match(card(),/1 done · 1 failed post · 1 failed warm-up · 1 failed task · 1 post to verify/);
   f.schedule[0].status = "posted";
   assert.doesNotMatch(card(), /failed post/);
+  assert.match(card(), /1 done · 1 reported by phone · 1 failed warm-up/);
+  f.schedule[0].verified = "verified";
   assert.match(card(), /2 done · 1 failed warm-up/);
 });

@@ -69,7 +69,16 @@
     if($("wsBody"))$("wsBody").hidden=!isAd;
     if($("editsBody"))$("editsBody").hidden=isAd;
     if($("workspace"))$("workspace").hidden=false;
-    if($("farmNav"))$("farmNav").hidden=false;
+    if(isAd && $("hqSection"))$("hqSection").textContent="Ads";
+    var nav=$("farmNav");
+    if(nav){
+      nav.hidden=false;
+      var ads=nav.querySelector && nav.querySelector("[data-hqads]");
+      if(ads){
+        if(isAd)ads.setAttribute("aria-current","page");
+        else ads.removeAttribute("aria-current");
+      }
+    }
     if(prior===sel && !initial)return;
     if(!initial && window.scrollTo)window.scrollTo(0,0);
     if(ready)announce();
@@ -101,6 +110,16 @@
       var n=ev.key==="Home"?0:ev.key==="End"?active.length-1:(i+(ev.key==="ArrowLeft"?-1:1)+active.length)%active.length;
       active[n].click();active[n].focus({preventScroll:true});
     });
+  });
+  // The bar belongs to both workspaces. Switch before the existing document
+  // handlers open the requested page, even on a direct link to Ads.
+  var sections=$("farmNav");
+  if(suite && sections && sections.addEventListener)sections.addEventListener("click",function(event){
+    var button=event.target.closest && event.target.closest("[data-hqads],[data-farea]");
+    if(!ready || !button || button.disabled)return;
+    if(button.hasAttribute("data-hqads")){
+      if(current!=="badscandal")apply("badscandal");
+    }else if(current!=="farm")apply("accounts");
   });
   // Load page visits and spending independently while Ads is visible.
   var select=$("adsRangeSelect"), dates=$("adDates"), report=$("adsReport");
@@ -177,7 +196,7 @@
     dates.addEventListener("submit",function(ev){
       ev.preventDefault();
       var a=dates.elements.from.value,b=dates.elements.to.value;
-      if(!a || !b || a>b || b>spToday()){dateError.textContent="Choose a start date before the end date, up to today.";return;}
+      if(!a || !b || a>b || b>spToday()){dateError.textContent="Start on or before the end date. Choose today or earlier.";return;}
       // resolveRange caps custom reads at 120 days. Never show a truncated total.
       if((Date.parse(b)-Date.parse(a))/86400000>=120){
         dateError.textContent="Choose up to 120 days or select All time.";return;
@@ -186,6 +205,12 @@
     });
     document.addEventListener("click",function(e){
       if(!e.target)return;
+      if(e.target.closest && e.target.closest("[data-jump-spend]")){
+        var heading=$("spendHeading");
+        heading.focus({preventScroll:true});
+        heading.scrollIntoView({block:"start"});
+        return;
+      }
       if(e.target.closest && e.target.closest("[data-ads-retry]"))loadAds(true);
       if(e.target.closest && e.target.closest("[data-hqads]")){select.focus({preventScroll:true});window.scrollTo(0,0);}
     });
