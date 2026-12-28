@@ -74,18 +74,13 @@ const own = async (store) => (await P.listPosts(store, NOW, {})).items.filter((x
 test("Pause lands between pieces, Resume sends only what HQ lacks, and one video results", async () => {
   const store = memoryDesk(), bytes = big();
   let p;
-  p = page(store, { afterPiece: (i) => { if (i === 0) p.click({ "data-uppause": "1" }); } });
+  p = page(store, { afterPiece: (i) => { if (i === 0) p.click({ "data-pw-pause": "1" }); } });
   p.st.up = { kind: "movie", title: "Holiday clip", song: "" }; p.st.upFile = video(bytes);
   assert.equal(await p.E.sendUpload(), false, "a pause is not a success");
   assert.deepEqual(p.log, ["POST posts/upload/begin", "PIECE 0"], "the piece in flight finished; the next was not started");
   assert.deepEqual([p.st.up.busy, p.st.up.err, JSON.stringify(p.st.up.paused)], [false, "", '{"have":1,"of":3}']);
   assert.deepEqual(await own(store), [], "nothing is in the Library while paused");
-  const form = p.E.uploadHtml();
-  assert.match(form, /<p class="ednote uppaused" role="status">Paused: 1 of 3 pieces are saved on HQ\. Nothing is in the Library yet\. Resume continues from there\.<\/p>/);
-  assert.match(form, /HQ keeps what it has for 6 hours\. If this page reloads, choose the same file again: it continues, and a saved video is never added twice\./);
-  assert.match(form, /<button type="submit" class="edok">Resume<\/button>/);
-  assert.match(form, /data-up="title" maxlength="80" value="Holiday clip"/);
-  assert.doesNotMatch(form, /data-uppause/, "Pause is only offered while sending");
+  assert.equal(p.st.up.title, "Holiday clip", "what was typed is kept for Resume");
   /* Resume */
   p.log.length = 0;
   assert.equal(await p.E.sendUpload(), true);
@@ -93,26 +88,23 @@ test("Pause lands between pieces, Resume sends only what HQ lacks, and one video
   const items = await own(store);
   assert.equal(items.length, 1); assert.equal(items[0].title, "Holiday clip"); assert.equal(items[0].sha256, await hex(bytes), "the bytes HQ holds are the file chosen");
   assert.equal(p.st.up, null);
-  assert.match(p.st.upOk, /^✓ Uploaded\. It is in Ready/);
 });
 
 test("the last step cannot be paused, and a lost answer never saves the video twice", async () => {
   const store = memoryDesk(), bytes = new Uint8Array(2000).fill(9);
   let lose = true, p;
-  p = page(store, { loseCommit: () => { p.click({ "data-uppause": "1" }); const l = lose; lose = false; return l; } });
+  p = page(store, { loseCommit: () => { p.click({ "data-pw-pause": "1" }); const l = lose; lose = false; return l; } });
   p.st.up = { kind: "movie", title: "One piece", song: "" }; p.st.upFile = video(bytes);
   assert.equal(await p.E.sendUpload(), false);
   assert.equal(p.st.up.paused, null, "Pause pressed during the last step does nothing");
   assert.equal(p.st.up.err, "HQ did not confirm the last step, so it may or may not be saved. Press Try again: HQ checks first and never adds it twice.");
   assert.equal((await own(store)).length, 1, "it WAS saved: only the answer was lost");
-  assert.match(p.E.uploadHtml(), /<button type="submit" class="edok">Try again<\/button>/);
   /* Try again: HQ is asked first and says it has it. No piece, no second save. */
   p.log.length = 0;
   assert.equal(await p.E.sendUpload(), true);
   assert.deepEqual(p.log, ["POST posts/upload/begin"]);
   assert.equal((await own(store)).length, 1, "still one");
   assert.deepEqual([p.st.up, p.st.upFile], [null, null]);
-  assert.equal(p.st.upOk, "✓ This video is already in the Library: nothing was added twice. Look for it in Ready or Going out.");
   /* choosing the very same file again later is answered the same way */
   p.st.up = { kind: "stock", title: "Again", song: "" }; p.st.upFile = video(bytes, "copy.mp4");
   assert.equal(await p.E.sendUpload(), true);
@@ -122,7 +114,7 @@ test("the last step cannot be paused, and a lost answer never saves the video tw
 test("after a reload the same file chosen again continues from the pieces HQ has; nothing was kept on the device", async () => {
   const store = memoryDesk(), bytes = big();
   let a;
-  a = page(store, { afterPiece: (i) => { if (i === 1) a.click({ "data-uppause": "1" }); } });
+  a = page(store, { afterPiece: (i) => { if (i === 1) a.click({ "data-pw-pause": "1" }); } });
   a.st.up = { kind: "movie", title: "Before the reload", song: "" }; a.st.upFile = video(bytes);
   assert.equal(await a.E.sendUpload(), false);
   assert.equal(JSON.stringify(a.st.up.paused), '{"have":2,"of":3}');
@@ -130,7 +122,7 @@ test("after a reload the same file chosen again continues from the pieces HQ has
   /* a fresh page: no upload state at all */
   const b = page(store);
   assert.equal(b.st.up, undefined); assert.equal(b.st.upFile, undefined);
-  b.click({ "data-upopen": "1" });
+  b.st.up = { kind: "", title: "", song: "" };
   b.st.up.kind = "movie"; b.st.up.title = "After the reload"; b.st.upFile = video(bytes, "renamed-copy.mp4");
   assert.equal(await b.E.sendUpload(), true);
   assert.deepEqual(b.log, ["POST posts/upload/begin", "PIECE 2", "POST posts/upload/commit"], "only the missing piece is sent");
@@ -153,19 +145,16 @@ test("a failed piece keeps the upload resumable and says so", async () => {
   q.st.up = { kind: "movie", title: "Bumpy", song: "" }; q.st.upFile = video(bytes);
   assert.equal(await q.E.sendUpload(), false);
   assert.equal(q.st.up.busy, false); assert.ok(q.st.up.err);
-  assert.match(q.E.uploadHtml(), /<button type="submit" class="edok">Try again<\/button>/);
-  assert.match(q.E.uploadHtml(), /HQ keeps what it has for 6 hours\./);
   q.log.length = 0;
   assert.equal(await q.E.sendUpload(), true);
   assert.deepEqual(q.log, ["POST posts/upload/begin", "PIECE 1", "PIECE 2", "POST posts/upload/commit"], "the piece that did arrive is not sent again");
   assert.equal((await own(store)).length, 1);
 });
 
-test("the Library card says who posts YouTube once, and the move sheet never names a video by its key", () => {
+test("no YouTube API wording, and the move sheet never names a video by its key", () => {
   assert.doesNotMatch(JS, /Recipients · |YouTube, conditional/);
   assert.doesNotMatch(JS, /Laura posts it on YouTube/);
-  /* 26 Dec 2026: no YouTube API and no Mac: one line, the channel waits for a phone */
-  assert.match(JS, /also\.push\("YouTube \(@" \+ pg\.youtube \+ "\) isn't on a phone yet: its Short waits until you add the channel to a phone in Accounts\."\)/);
+  /* 28 Dec 2026: the Library card (its YouTube line) is deleted with Content */
   assert.doesNotMatch(JS, /Check the YouTube connection|The Mac posts it on YouTube|its channel needs a check first/);
   assert.doesNotMatch(JS, /esc\(c\.title \|\| q\.edit\)/);
   assert.match(JS, /<p class="cal-what"><b>' \+ esc\(c\.title \|\| "This video"\)/);
@@ -201,52 +190,3 @@ test("A stalled chunk times out, keeps the file, and a retry finishes a single c
   assert.equal((await own(store)).length,1);
 });
 
-test("Ready bulk upload keeps one card per unique file, uses the selected category and never books",async()=>{
-  const store=memoryDesk(),p=page(store);
-  p.st.posts.libraryCaptions=true;
-  p.st.up={kind:"anime",title:"",song:"",claude:true};
-  const first=video(new Uint8Array([5,6,7]),"First.mov"),last=video(new Uint8Array([8,9,10]),"Last.mp4");
-  p.select([first,first,last]);
-  assert.match(p.E.uploadHtml(),/Upload 3 videos/);
-  assert.equal(await p.E.sendUpload(),true);
-  assert.equal(p.st.up,null);
-  assert.equal(p.st.upFile,null);
-  assert.match(p.st.upOk,/2 added to Ready.*1 already in the Library/);
-  assert.deepEqual(p.log,["POST posts/upload/begin","PIECE 0","POST posts/upload/commit","POST posts/upload/begin","POST posts/upload/begin","PIECE 0","POST posts/upload/commit"]);
-  const cards=await own(store);
-  assert.deepEqual(cards.map(x=>x.title).sort(),["First","Last"]);
-  assert.ok(cards.every(x=>x.group==="anime"&&x.draft?.state==="pending"));
-  assert.equal(await store.get("farm/posts.json",{type:"json"}),null);
-});
-test("Ready bulk upload resumes on an uncertain file and never resends earlier files",async()=>{
-  const store=memoryDesk();
-  let i=0;
-  const p=page(store,{loseCommit:()=>++i===2});
-  p.st.up={kind:"movie",title:"",song:""};
-  const files=[1,2,3].map(x=>video(new Uint8Array([x]),"Clip "+x+".mp4"));
-  p.select(files);
-  assert.equal(await p.E.sendUpload(),false);
-  assert.equal(p.st.upFile,files[1]);
-  assert.match(p.E.uploadHtml(),/2 of 3/);
-  assert.equal((await own(store)).length,2);
-  assert.equal(await p.E.sendUpload(),true);
-  assert.equal((await own(store)).length,3);
-  assert.equal(p.log.filter(x=>x==="POST posts/upload/begin").length,4);
-  assert.equal(p.log.filter(x=>x==="PIECE 0").length,3);
-});
-test("Ready bulk upload can pause, resume or drop remaining files without discarding earlier cards",async()=>{
-  const store=memoryDesk();
-  let i=0;
-  const p=page(store,{afterPiece:()=>{if(++i===2)p.click({"data-uppause":"1"});}});
-  p.st.up={kind:"movie",title:"",song:""};
-  p.select([1,2,3].map(x=>video(new Uint8Array([x]),"Cut "+x+".mp4")));
-  assert.equal(await p.E.sendUpload(),false);
-  assert.match(p.E.uploadHtml(),/Resume/);
-  assert.equal((await own(store)).length,1);
-  p.click({"data-upx":"1"});
-  assert.match(p.E.uploadHtml(),/already saved/i);
-  p.click({"data-upx":"yes"});
-  assert.equal(p.st.upFile,null);
-  assert.equal(p.st.up,null);
-  assert.equal((await own(store)).length,1);
-});

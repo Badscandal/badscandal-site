@@ -78,33 +78,4 @@ const OV = (can) => ({ ...Sample.sampleOverview(NOW), drive: { ok: true }, mode:
   moods: M.MOODS, songMoods: M.SONG_MOODS, genres: E.GENRES, editStyles: E.EDIT_STYLES, captions: E.CAPTIONS, models: E.MODELS, langs: E.LANGS, maxEdits: 50,
   worker: { styles: can || ["dialogue", "lyric", "flow", "girlpower"], library: {} } });
 
-test("page: Make has no Female power (Brazil) card; an old saved pick or Make more link for it opens the chooser and sends nothing", () => {
-  const P = page();
-  const m = P.makeModel(OV(), { group: "lines", lang: "en", song: "touchme" });
-  assert.equal(m.group, "");
-  assert.equal(m.missing, "Pick what to make");
-  assert.ok(!m.groups.some((g) => g.key === "lines"));
-  const html = P.makeHtml(OV(), { group: "lines" });
-  assert.match(html, /mk-chooser/);
-  assert.doesNotMatch(html, /Brazil|data-mkgo="lines"|group:lines|Portuguese/);
-  assert.deepEqual(clone(P.makeBody(OV(), { group: "lines", n: 4, model: "codex" })), {});
-  P.state().overview = OV(); P.state().mk = {};
-  P.makeMore("lines");
-  assert.notEqual(P.state().mk.group, "lines", "an old low-stock link changes nothing");
-  P.makeMore("stock");
-  assert.equal(P.state().mk.group, "stock");
-  /* a job from before still draws in Jobs, under its old name */
-  const jobs = P.jobsHtml({ ...OV(), jobs: [{ id: "jold0000001", for: "mac", song: "", styles: ["gp-line"], n: 3, lang: "pt", seconds: 6, editStyle: "girlpower", state: "done", done: 3, total: 3, edits: [], words: "Done: 3 edits",
-    line: "gp-line · Codex", notes: [], group: "lines", groupLabel: "Female power (Brazil)", createdAt: new Date(NOW).toISOString() }] });
-  assert.match(jobs, /<b class="edtag">Female power \(Brazil\)<\/b>/);
-});
 
-test("page: a Girl Power review card shows the line and the post caption", () => {
-  const P = page();
-  const it = { id: "girlpower__gp-line__0a1b2c3d", line: "Female power (Brazil) · Portuguese line", presetName: "Girl Power 1",
-    recipe: { style: "gp-line", hook: { id: "gp", text: "Uma linha inventada." }, post: "Legenda inventada #teste" } };
-  const html = P.reviewCard(it);
-  assert.match(html, /<p class="edhook">“Uma linha inventada\.”<\/p>/);
-  /* 6 Dec 2026 (Social Farm UI overhaul): intended, the caption's class is edcaption (edpost dimmed Ready to post's cards) */
-  assert.match(html, /<p class="edcaption"><span>Post caption:<\/span> Legenda inventada #teste<\/p>/);
-});

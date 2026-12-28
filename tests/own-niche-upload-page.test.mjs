@@ -90,10 +90,3 @@ test("the composer's Account group select lists the niche by name, greyed with i
   assert.match(src, /\(x\.available\?"":" disabled"\)/);
 });
 
-test("the upload form offers the niche's choice by its name", () => {
-  const p = page(); set(p);
-  p.st.up = { kind: "" };
-  const h = p.H.uploadHtml();
-  assert.match(h, /<option value="niche:pgmadeupdance">Made up dance<\/option>/);
-  assert.match(h, /<option value="movie">Movie edits<\/option>/);
-});

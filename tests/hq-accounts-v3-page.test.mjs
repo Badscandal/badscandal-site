@@ -59,7 +59,7 @@ const POSTS = () => ({ items: [ITEM()], banks: [{ id: "movie", name: "Movie edit
 
 test("the old Groups view is gone: no area, no link, an old saved place opens Home, and no screen says group", () => {
   const { H, st } = edits({ desk: DESK(), me: { name: "Luke", role: "admin", owner: true } });
-  assert.deepEqual([...H.areas()], ["review", "post", "make", "home", "farm", "sched", "phones"]);
+  assert.deepEqual([...H.areas()], ["home", "farm", "sched", "phones"]);   /* 28 Dec 2026: Content's three are deleted */
   assert.equal(H.isAccArea("pages"), false);
   assert.deepEqual([...H.placeOf("pages")], ["home", ""]);
   assert.deepEqual([...H.placeOf("setup")], ["home", ""]);
@@ -73,8 +73,8 @@ test("the old Groups view is gone: no area, no link, an old saved place opens Ho
   st.farm = FARM({ schedule: [{ id: "s1", account: "instagram:made_up_fans", platform: "instagram", kind: "post", status: "scheduled", at: NOW + H1, day: F.dayOf(NOW + H1, "Europe/Dublin"), hq: true, caption: "x", edit: "edit-b" }] });
   st.posts = { ...POSTS(), taken: Sample.samplePosts(NOW).taken.map((t) => ({ ...t, page: "pgmadeup0001" })) };
   st.track = Sample.sampleTracking(NOW); st.scores = Sample.sampleScores(); st.review = [];
-  const screens = { home: H.homeHtml(), accounts: H.accountsListHtml(st.farm), add: (st.addAcc = { platform: "tiktok", handle: "", posts: [], sameAs: "", farm: true }, H.addAccHtml()), ready: H.readyHtml(), goingOut: H.waitingHtml(),
-    posted: H.trackingHtml(st.track, true), schedule: H.schedHtml(st.farm), activity: H.activityAllHtml(st.farm) };
+  const screens = { home: H.homeHtml(), accounts: H.accountsListHtml(st.farm), add: (st.addAcc = { platform: "tiktok", handle: "", posts: [], sameAs: "", farm: true }, H.addAccHtml()),
+    /* 28 Dec 2026: Ready, Going out and Published (the Library) are deleted with Content */ schedule: H.schedHtml(st.farm), activity: H.activityAllHtml(st.farm) };
   st.addAcc = null;
   for (const id of ["tiktok:made_up_edits", "youtube:made_up_shorts", "instagram:made_up_hand", "tiktok:made_up_tracked"]) for (const tab of ["overview", "settings"]) {
     st.facc = id; st.acTab = tab;
@@ -112,15 +112,12 @@ test("Home's foot holds what the old view kept at its end: numbers kept by hand,
   /* How it's learning, the login, Start over (Luke's own login only) */
   assert.match(more, /id="edLearn"><details class="fold edlearn" id="fmLearn"><summary>How it's learning: /);
   assert.match(more, /Logged in as <b>Luke<\/b>[\s\S]*data-fmpeople="1">Who can log in to HQ<[\s\S]*data-fmlogout="1">Log out</);
-  assert.match(more, /<summary>Start over<\/summary>[\s\S]*<b>Library › Ready<\/b> and <b>Library › Going out<\/b>[\s\S]*data-soyes="1" disabled>Delete everything waiting/);
+  assert.match(more, /<summary>Start over<\/summary>[\s\S]*<b>Ready<\/b> \(what New post chooses from\) and everything booked but not yet out[\s\S]*data-soyes="1" disabled>Delete everything waiting/);
   assert.doesNotMatch(edits({ desk: DESK(), me: { name: "Lilian", role: "admin" } }).H.homeMoreHtml(), /Start over/, "not on anyone else's login");
   /* Home's own links: upload, all activity; the "see how it's learning" link lands here */
   assert.match(live, /data-calupload="\d{4}-\d\d-\d\d">\+ New post</, "26 Dec 2026: Home uploads through New post");
   assert.match(live, /data-farea="farm" data-acview="activity">All activity ›</);
-  /* 15 Dec 2026 (clarity round): Review's "see how it's learning" opens Insights where you are (data-ccinsopen) instead
-     of jumping here; Home keeps the fold itself (checked above) and Make's Review results still lands on it */
-  assert.match(read("js/hq-edits.js"), /class="fm-text fmlearnlink" data-ccinsopen="1">/);
-  assert.match(read("js/hq-edits.js"), /data-cslearning"\)\) \{ state\.learnOpen = true; setArea\("home","","fmLearnSec"\); return; \}/);
+  /* 28 Dec 2026: Review's and Make's links to How it's learning are deleted with Content; Home keeps the fold (above) */
 });
 
 test("an account's page holds its records kept by hand: health, recorded posts, + Record a post; a health set by hand turns it red and puts it on Home", () => {
@@ -140,7 +137,7 @@ test("an account's page holds its records kept by hand: health, recorded posts, 
   assert.match(rec, /data-acrecpost="instagram:made_up_fans">\+ Record a post</);
   /* an account with no row kept by hand yet: the same box, saved as a new row */
   const tt = rows.find((r) => r.id === "tiktok:made_up_edits");
-  assert.match(H.accRecordsHtml(tt), /<option selected>active<\/option>[\s\S]*None recorded by hand yet\. The videos HQ sent it are in Library › Posted and under Activity\./);
+  assert.match(H.accRecordsHtml(tt), /<option selected>active<\/option>[\s\S]*None recorded by hand yet\. The videos HQ sent it are under Activity\./);
   /* the form opens in place and keeps what was typed through a redraw */
   st.rp = { id: ig.id, vals: { song: "A Made Up Song", views: "12" }, err: "Which of our songs did it use?" };
   const form = H.accRecordsHtml(ig);
@@ -206,65 +203,12 @@ test("Settings has no Run by box (8 Dec 2026); + Add account has Numbers only", 
   st.addAcc = null;
 });
 
-test("the Library card ticks accounts: one per app, TikTok first; a second TikTok is a choice, never both; the button says how many", () => {
-  const { H, st } = edits({ mode: "content" });
-  st.posts = POSTS(); st.farm = FARM();
-  const it = st.posts.items[0];
-  const list = H.schedAccounts(it);
-  assert.deepEqual(Array.from(list, (r) => r.id), ["tiktok:made_up_edits", "tiktok:made_up_second", "instagram:made_up_fans"], "the accounts a phone can post to, TikTok first");
-  assert.deepEqual([...H.tickedFor(it, list)], ["instagram:made_up_fans"], "two TikToks and nothing picked: only the app with one account is ticked");
-  const card = H.postActs(it);
-  assert.match(card, /One TikTok and one Instagram per video: the apps spot a repeat\./);
-  assert.match(card, /data-ptick="edit-a\|tiktok:made_up_edits"><span><i class="acapp pl-tiktok">TikTok<\/i><b>@made_up_edits<\/b><small class="dmeta">Warming up · day 3 of 7<\/small>/);
-  assert.match(card, /data-ptick="edit-a\|instagram:made_up_fans" checked>/);
-  assert.match(card, /data-fmauto="edit-a" data-label="Schedule">Schedule</);
-  assert.match(card, /data-phand="edit-a\|pgmadeup0003"><span>By hand for @made_up_hand \(Instagram\)/);
-  /* what the person ticked wins */
-  st.tick = { "edit-a": ["tiktok:made_up_second", "instagram:made_up_fans", "tiktok:gone_since"] };
-  assert.deepEqual([...H.tickedFor(it, list)], ["tiktok:made_up_second", "instagram:made_up_fans"]);
-  const two = H.postActs(it);
-  assert.match(two, /data-label="Schedule to 2 accounts">Schedule to 2 accounts</);
-  assert.doesNotMatch(two, /isn&#39;t on a phone yet|Check the YouTube connection|The Mac posts it on YouTube|Laura posts it on YouTube/, "the TikTok ticked has no YouTube beside it");
-  st.tick = { "edit-a": ["tiktok:made_up_edits"] };
-  assert.match(H.postActs(it), /YouTube \(@made_up_shorts\) isn&#39;t on a phone yet: its Short waits until you add the channel to a phone in Accounts\./);
-  st.tick = { "edit-a": [] };
-  assert.match(H.postActs(it), /data-label="Tick an account" disabled>Tick an account</);
-  assert.doesNotMatch(H.postActs(it), /isn&#39;t on a phone yet|Check the YouTube connection|The Mac posts it on YouTube|Laura posts it on YouTube/);
-  /* 26 Dec 2026: an old Mac flag on the page changes nothing: no Mac, no "Select TikTok" */
-  st.posts.pages[0].macShorts="public";
-  st.tick={"edit-a":["instagram:made_up_fans"]};
-  assert.doesNotMatch(H.postActs(it),/Select TikTok|The Mac posts it/);
-  assert.match(H.postActs(it),/isn&#39;t on a phone yet/);
-  delete st.posts.pages[0].macShorts;
-  /* from an account's Post button: its accounts are the ones ticked */
-  st.tick = {}; st.postFor = "pgmadeup0001";
-  assert.deepEqual([...H.tickedFor(it, list)], ["tiktok:made_up_edits", "instagram:made_up_fans"]);
-  st.postFor = "";
-  /* an account that can't post now is not offered: signed out, paused, track only, switched off */
-  st.farm = FARM({ accounts: [acc("tiktok:made_up_edits", { status: "signed_out", autoPaused: true }), acc("instagram:made_up_fans", { paused: true }), acc("tiktok:made_up_second", { page: "pgmadeup0002", trackOnly: true })] });
-  assert.equal(H.schedAccounts(it).length, 0);
-  assert.match(H.postActs(it), /Take it and download/);
-  /* the taps: one per app, sent as accounts; now goes as now */
-  const js = read("js/hq-edits.js");
-  assert.match(js, /filter\(function \(x\) \{ return x !== acc && !\(t\.checked && x\.split\(":"\)\[0\] === tpl\); \}\)/, "ticking a second TikTok unticks the first");
-  assert.match(js, /var ab = \{ name: eid, accounts: on0 \}/); assert.match(js, /if \(ad === "now"\) ab\.now = true; else if \(ad\) ab\.day = ad;/);
-});
 
-test("Upload a video: the form in Ready, what it refuses, and the upload itself in pieces (begin, each piece with its sha256, commit)", async () => {
+test("Upload a video: what it refuses, and the upload itself in pieces (begin, each piece with its sha256, commit)", async () => {
   const { H, st } = edits({ mode: "content" });
   st.posts = POSTS(); st.overview = { songs: [{ slug: "touchme", title: "Touch Me" }] };
-  // 19 Dec 2026: the same Ready form takes one or several files.
-  assert.match(H.readyHtml(), /<div class="upbar"><button type="button" class="copybtn" data-upopen="1">\+ Upload videos<\/button><\/div>/);
+  /* 28 Dec 2026: the Library's upload form is deleted with Content; New post uploads through the same sendUpload */
   st.up = { kind: "stock", title: "A made-up <clip>", song: "touchme" };
-  const form = H.uploadHtml();
-  assert.match(form, /<form class="wscard upform" data-upform="1"/);
-  assert.match(form, /<input type="file" data-upfile="1" accept="video\/mp4,video\/quicktime,\.mp4,\.mov,\.m4v" multiple>/);
-  /* 11 Dec 2026 (upload category; intended change): "What is it?" is required with nothing picked first ("Choose a
-     category"), and Female power (English) · her photos & videos is a fourth choice */
-  assert.match(form, /What is it\? <small class="dmeta">required<\/small><select data-up="kind" required aria-required="true"><option value="">Choose a category<\/option><option value="movie">Movie edits<\/option><option value="anime">Anime Edits<\/option><option value="stock" selected>Female power \(English\)<\/option><option value="stock-hers">Female power \(English\) · her photos &amp; videos<\/option><\/select>/); /* 19 Dec 2026: Female power (Brazil) is gone */
-  assert.match(form, /data-up="title" maxlength="80" value="A made-up &lt;clip&gt;"/);
-  assert.match(form, /<option value="">No song<\/option><option value="touchme" selected>Touch Me<\/option>/);
-  assert.match(form, /Your upload goes straight to Ready\. You decide when to schedule it\./);
   assert.equal(await H.sendUpload(), false);
   assert.equal(st.up.err, "Choose the video first.");
   st.upFile = { name: "notes.pdf", type: "application/pdf", size: 10 };
@@ -289,8 +233,7 @@ test("Upload a video: the form in Ready, what it refuses, and the upload itself 
   assert.deepEqual(pieces.map((x) => x.url), ["/api/edits/posts/upload/chunk?name=upmadeup0001&i=1", "/api/edits/posts/upload/chunk?name=upmadeup0001&i=2"], "the piece HQ already has is not sent again");
   assert.deepEqual([pieces[0].o.method, pieces[0].o.headers["x-chunk-sha256"], pieces[1].o.headers["x-chunk-sha256"]], ["POST", await hex(bytes.slice(2, 4)), await hex(bytes.slice(4, 5))]);
   assert.deepEqual(up.sent[1], { url: "/api/edits/posts/upload/commit", body: { name: "upmadeup0001" } });
-  assert.deepEqual([up.st.up, up.st.upFile, up.st.bank], [null, null, "movie"]);
-  assert.equal(up.st.upOk, "✓ Uploaded. It is in Ready under Movie edits. Select accounts and choose Schedule.");
+  assert.deepEqual([up.st.up, up.st.upFile], [null, null]);
   /* 15 Dec 2026 (clarity round 4): "already in the Library" is the end of the job, not an error. It is what HQ answers
      when an earlier upload of this exact video finished (even if its last answer never reached the page), so the form
      closes, nothing is sent again and the message says so. It used to keep the form open under "Try again". */
@@ -298,7 +241,6 @@ test("Upload a video: the form in Ready, what it refuses, and the upload itself 
   had.st.posts = POSTS(); had.st.up = { kind: "movie" }; had.st.upFile = { name: "a.mp4", type: "video/mp4", size: 5, arrayBuffer: async () => bytes.buffer };
   assert.equal(await had.H.sendUpload(), true);
   assert.deepEqual([had.st.up, had.st.upFile], [null, null]);
-  assert.equal(had.st.upOk, "✓ This video is already in the Library: nothing was added twice. Look for it in Ready or Going out.");
   assert.deepEqual(had.sent.map((x) => x.url), ["/api/edits/posts/upload/begin"], "no piece and no second save is sent");
   /* any other refusal says the server's sentence and keeps the form */
   const no = edits({ mode: "content", answer: () => ({ s: 409, j: { error: "The Library has changed. Check Ready before trying again.", code: "changed" } }) });
@@ -414,15 +356,12 @@ test("Activity like Pamba's: one feed by day (what, how long, a pill, what happe
 
 test("css: the new parts keep HQ's rules (nothing under 13 px, 44 px taps), and the 16 px field rule is still the last one", () => {
   const html = read("hq.html");
-  const css = html.slice(html.indexOf("/* 8 Dec 2026 (Accounts v3): the Library's account ticks"), html.indexOf("@media (max-width:899px){input,select,textarea{font-size:16px !important}}"));
-  assert.ok(css.length > 1500);
+  const css = html.slice(html.indexOf("/* 8 Dec 2026 (Accounts v3): a countdown and \"running now\""), html.indexOf("@media (max-width:899px){input,select,textarea{font-size:16px !important}}"));
+  assert.ok(css.length > 1200);
   for (const m of css.matchAll(/font(?:-size)?:[^;}]*?(\d+)px/g)) assert.ok(Number(m[1]) >= 13, "nothing under 13 px: " + m[0]);
-  assert.match(css, /#workspace label\.actk\{[^}]*min-height:44px/);
-  assert.match(css, /\.upbar \.copybtn\{min-height:44px/);
-  assert.match(css, /\.golight a\{[^}]*min-height:44px/);
+  /* 28 Dec 2026: the Library's ticks (.actk), its Upload bar (.upbar) and Going out's lights (.golight) are deleted */
+  assert.doesNotMatch(css, /\.actk\{|\.upbar |\.golight/);
   assert.match(css, /\.actmore > summary\{[^}]*min-height:44px/);
-  assert.match(css, /\.golight\.l-posted > i\{background:#22c55e/); assert.match(css, /\.golight\.l-problem > i\{background:var\(--red\)\}/);
-  assert.match(css, /@media\(max-width:520px\)\{[\s\S]*\.golight\{grid-template-columns:12px minmax\(0,1fr\)\}/);
 });
 
 /* 9 Dec 2026 (Luke: "this phone will have more than one account"): a farm account's Settings picks its phone */
@@ -438,20 +377,3 @@ test("farm account Settings: a Phone picker of the phones the farm reports; choo
   assert.match(read("js/hq-edits.js"), /if \(t\.hasAttribute\("data-fmphone"\)\) \{ if \(t\.value\) fSettings\(\{ phone: t\.value \}\); return; \}/);
 });
 
-test("Ready marks a self-uploaded Short and offers attachment only when permitted",()=>{
-  const {H,st}=edits({mode:"content",me:{owner:true}});
-  st.posts=POSTS();st.farm=FARM();
-  st.posts.pages=st.posts.pages.slice(0,1);
-  const it=st.posts.items[0];
-  assert.doesNotMatch(H.readyHtml(),/data-ready-short/);
-  it.own=true;
-  for(const [status,label] of [["original","9:16 original"],["attached","9:16 attached"],["needed","9:16 needed"],["check","Check video"]]){
-    it.shortStatus=status;it.canAddShort=status==="needed";
-    const view=H.readyHtml();
-    assert.match(view,new RegExp("YouTube Short.*"+label));
-    assert.equal(view.includes('data-ready-short="edit-a"'),status==="needed");
-    assert.equal(/data-fmauto="edit-a"[^>]* disabled/.test(view),["needed","check"].includes(status));
-  }
-  it.shortStatus="needed";it.canAddShort=false;
-  assert.doesNotMatch(H.readyHtml(),/data-ready-short=/);
-});

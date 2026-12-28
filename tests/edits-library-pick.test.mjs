@@ -134,64 +134,9 @@ const FARM = () => ({ now: NOW, timezone: "Europe/Dublin", online: true, needs: 
   accounts: [acc("tiktok:made_up_jtok", JOURNAL.id, { handle: "made_up_jtok_now" }), acc("instagram:made_up_jgram", JOURNAL.id), acc("tiktok:made_up_ptok", POWER.id), acc("instagram:made_up_pgram", POWER.id)] });
 const text = (h) => h.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 
-test("page: her card with nowhere to go shows the account pick (current handles, by niche), not Open Accounts; one per app; the button waits for both", () => {
-  const { H, st } = page();
-  st.posts = POSTS([JOURNAL, POWER, MOVIES]); st.farm = FARM();
-  let h = H.postActs(ITEM());
-  assert.doesNotMatch(h, /Open Accounts/);
-  assert.match(text(h), /Which accounts get Female power \(English\) \(stock and her photos\)\?/);
-  assert.match(h, /data-pkpick="loveyou__hj-photo__0a1b2c51\|tiktok:made_up_jtok"><span><i class="acapp pl-tiktok">TikTok<\/i><b>@made_up_jtok_now<\/b>/, "the current handle; the id stays");
-  assert.match(h, /data-pkpick="[^"]*\|instagram:made_up_pgram"/);
-  assert.match(h, /data-pkgo="loveyou__hj-photo__0a1b2c51" disabled>Use these accounts/);
-  H.pickTick(HERS1.name, "tiktok:made_up_ptok");
-  H.pickTick(HERS1.name, "tiktok:made_up_jtok");
-  H.pickTick(HERS1.name, "instagram:made_up_jgram");
-  assert.deepEqual([...st.pick[HERS1.name].ids], ["tiktok:made_up_jtok", "instagram:made_up_jgram"], "a second TikTok replaces the first");
-  h = H.postActs(ITEM());
-  assert.match(h, /data-pkgo="loveyou__hj-photo__0a1b2c51">Use these accounts/);
-  /* 11 Dec 2026 (hers-default; intended change): a stock card that has niches is the normal card, never the pick */
-  assert.doesNotMatch(H.postActs(ITEM({ id: STOCK.name, hers: undefined })), /data-pkpick/);
-});
 
-test("page: someone else's login sees the plain line, no pick", () => {
-  const { H, st } = page({ me: { name: "Lilian", role: "admin", owner: false } });
-  st.posts = POSTS([JOURNAL, POWER]); st.farm = FARM();
-  const h = H.postActs(ITEM());
-  assert.match(h, /Her photos &amp; videos: no niche gets these yet/);
-  assert.doesNotMatch(h, /data-pkpick/);
-});
 
-test("page: after the pick the card asks to lock, naming who loses it; locked, it is the normal Schedule to that niche", () => {
-  const { H, st } = page();
-  st.farm = FARM();
-  st.posts = POSTS([{ ...JOURNAL, herPhotos: true }, POWER, MOVIES]);
-  st.pickAsk = { stock: JOURNAL.id };
-  let h = H.postActs(ITEM());
-  const t = text(h);
-  assert.match(t, /Lock Female power \(English\), stock and her photos, to @made_up_jgram \(Instagram\) and @made_up_jtok_now \(TikTok\) and @made-up-jtube \(YouTube\)\?/);
-  assert.match(t, /Female power \(English\) · @made_up_ptok will stop getting Female power \(English\)\./);
-  assert.doesNotMatch(t, /made_up_mtok will stop/);
-  assert.match(h, /data-aclock="pgmadeuphj01\|stock\|on">Yes, lock it/);
-  assert.match(h, /data-pknot="stock">Not now/);
-  /* locked: no question, no pick; her two edits and the stock one schedule to the journal's accounts only */
-  st.posts = POSTS([{ ...JOURNAL, herPhotos: true, locked: ["stock"] }, POWER, MOVIES]);
-  for (const it of [ITEM(), ITEM({ id: HERS2.name }), ITEM({ id: STOCK.name, hers: undefined })]) {
-    h = H.postActs(it);
-    assert.doesNotMatch(h, /data-pkpick|data-aclock/);
-    assert.deepEqual(Array.from(H.schedAccounts(it), (r) => r.id), ["tiktok:made_up_jtok", "instagram:made_up_jgram"]);
-    assert.match(h, /data-fmauto=/);
-  }
-});
 
-test("page: ?sample=1 never sends the pick", () => {
-  const { H, st, sent } = page({ sample: true });
-  st.posts = POSTS([JOURNAL, POWER]); st.farm = FARM();
-  H.pickTick(HERS1.name, "tiktok:made_up_jtok"); H.pickTick(HERS1.name, "instagram:made_up_jgram");
-  assert.equal(typeof H.pickSend, "function");
-  H.pickSend(ITEM());
-  assert.equal(sent.length, 0);
-  assert.match(st.pick[HERS1.name].err, /Sample: nothing is saved/);
-});
 
 /* ---------- "Not set yet" (11 Dec 2026). Luke: "no we don't want them posting anything right now i want to be able to
    fully set those accounts up from the settings the niche is not set for those new phones the new tiktok and instagrm
@@ -222,23 +167,6 @@ test("Not set yet: allowed to save (Accounts › Settings, posts []); it posts n
   assert.equal((await call("/api/edits/pages/lock", { body: { id: FRESH.id, type: "anime", on: true }, store })).s, 200);
 });
 
-test("page: a Not set yet niche says so, is never in the Library's choices or the pick's lock question; its settings have the Not set yet box", () => {
-  const { H, st: s } = page();
-  const ns = { ...FRESH, notSet: true, name: "@made_up_ntok" /* the farm names a new niche by its handle */ };
-  s.farm = { ...FARM(), accounts: FARM().accounts.concat([acc("tiktok:made_up_ntok", FRESH.id), acc("instagram:made_up_ngram", FRESH.id)]) };
-  s.posts = POSTS([{ ...JOURNAL, herPhotos: true, locked: ["stock"] }, ns]);
-  const h = H.postActs(ITEM({ id: STOCK.name, hers: undefined }));
-  assert.doesNotMatch(h, /made_up_ntok|made_up_ngram/);
-  s.posts = POSTS([{ ...JOURNAL, herPhotos: true }, POWER, ns]);
-  s.pickAsk = { stock: JOURNAL.id };
-  assert.doesNotMatch(H.postActs(ITEM()), /made_up_ntok will stop/, "it gets nothing, so it loses nothing");
-  const rows = H.accountRows([B.pageOut(JOURNAL), B.pageOut(ns)], s.farm, null, []);
-  const row = rows.find((r) => r.id === "tiktok:made_up_ntok");
-  assert.match(H.accRowHtml(row), /Not set yet: just warming up/);
-  assert.match(H.accVideoSetHtml(row), /data-acsetnone="1" checked>/);
-  assert.equal(H.nicheList([B.pageOut(ns)])[0].name, "Not set yet: just warming up");
-  assert.doesNotMatch(H.lockRowHtml(B.pageOut(ns)), /Lock/);
-});
 
 test("page: a Not set yet niche given its own name is shown by that name; one named by its @handle still says Not set yet", () => {
   const { H, st: s } = page();

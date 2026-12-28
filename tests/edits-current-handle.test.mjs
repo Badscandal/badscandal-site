@@ -90,16 +90,9 @@ function page() {
   return { H: win.HQEdits, st: win.HQEdits.state() };
 }
 
-test("page: the Library's choice, the niche's name and the account rows say the current handle", () => {
+test("page: the niche's name and the account rows say the current handle", () => {
   const { H, st } = page();
-  /* 11 Dec 2026 (library-pick-lock): Luke's login now sees the account pick first on a Female power (English) card until
-     that type is set up; "Not now" (pickSkip) gives the plain card this test checks */
-  st.pickSkip = { stock: 1 };
-  const shown = { ...B.pageOut(PAGE), shown: { tiktok: "made_up_new", instagram: "made_up_gram", youtube: "made-up-tube" } };
-  st.posts = { items: [], banks: [], groups: [], pages: [shown, B.pageOut(OTHER)], taken: [] };
-  const h = H.postActs({ id: STOCK.name, group: "stock", family: "stock", fileName: "a.mp4", size: 10, readyAt: NOW });
-  assert.match(h, /@made_up_new \(TikTok\)/);
-  assert.doesNotMatch(h, /made_up_old/);
+  /* 28 Dec 2026: the Library card (postActs) is deleted with Content; the rows and the niche's name still follow */
   /* without the server's shown: the farm's own record */
   st.farm = { accounts: SETTINGS.accounts.map((a) => ({ ...a, status: "posting" })), phones: [], schedule: [] };
   const rows = H.accountRows([B.pageOut(PAGE), B.pageOut(OTHER)], st.farm, null, []);

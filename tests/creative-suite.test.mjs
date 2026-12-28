@@ -54,10 +54,11 @@ test("An interrupted upload goes to the last confirmed category with the same ch
   assert.deepEqual(Object.keys(refs),["stock-hers"]);
 });
 
-test("Create uses generators only, keeping direct Library uploads and saved projects intact",()=>{
+test("Create uses generators only, keeping direct uploads (New post) and saved projects intact",()=>{
   const text=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
   const boot=[text("hq.html"),text("hq-sw.js"),text("js/hq-edits.js"),text("css/hq-suite.css")].join("\n");
   assert.doesNotMatch(boot,/hq-(?:mp4|cut)\.js|HQCut|data-cut-open|cs-launch|Edit a copy|\.cut-strip|indexedDB\.deleteDatabase/);
   const client=text("js/hq-edits.js");
-  for (const key of ["data-upform","sendUpload()","data-mkgo","data-cstoolbox","data-cslearning","data-fpost="]) assert.ok(client.includes(key),key);
+  /* 28 Dec 2026: the Library's upload form, Make and its studio tools are deleted with Content; New post still uploads */
+  for (const key of ["sendUpload()","data-upfile"]) assert.ok(client.includes(key),key);
 });

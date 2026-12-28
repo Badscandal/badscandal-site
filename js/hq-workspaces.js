@@ -1,5 +1,6 @@
-/* BADSCANDAL is Ads only. Content and Farm share the edit/phone data model.
-   Historical workspace choices and deep links must not mount the retired desk. */
+/* Two workspaces: BADSCANDAL (Ads) and Farm. 28 Dec 2026: the old Content workspace is deleted; an old #content link,
+   a remembered Content tab or "farm" choice opens Farm. Historical workspace choices and deep links must not mount the
+   retired desk. */
 (function () {
   "use strict";
   var $=function(id){return document.getElementById(id);};
@@ -38,8 +39,8 @@
   function destination(fallback){
     var hash=String(location.hash||"").split("/")[0].toLowerCase();
     if(hash==="#farm" || hash==="#accounts")return "accounts";
-    /* 26 Dec 2026 (Luke: "remove the content section from HQ ... we only need the farm section"): an old Content link or
-       remembered Content tab opens Farm */
+    /* 26 Dec 2026 (Luke: "remove the content section from HQ ... we only need the farm section"; deleted 28 Dec 2026):
+       an old Content link or remembered Content tab opens Farm */
     if(hash==="#content")return "accounts";
     if(limited)return "accounts";
     if(hash || window.HQShell && window.HQShell.linked)return "badscandal";
@@ -60,7 +61,7 @@
       b.setAttribute("aria-selected",String(on));b.tabIndex=on?0:-1;
     });
     if(!keep)try{localStorage.setItem(KEY,sel);}catch(e){}
-    var hash=isAd?"#ads":sel==="accounts"?"#farm":"#content";
+    var hash=isAd?"#ads":"#farm";
     try{
       var hist=Object.assign({},history.state||{},{hqWorkspaceHash:hash});
       history.replaceState(hist,"",location.pathname+location.search+hash);
@@ -87,7 +88,7 @@
   };
   tabs.forEach(function(b){
     var key=b.getAttribute("data-ws");
-    if(key==="label" || key==="farm" || limited && key==="badscandal"){b.hidden=true;b.tabIndex=-1;return;}
+    if(key==="label" || limited && key==="badscandal"){b.hidden=true;b.tabIndex=-1;return;}
     if(key==="accounts")b.textContent="Farm";
     b.addEventListener("click",function(){apply(key);});
     b.addEventListener("keydown",function(ev){

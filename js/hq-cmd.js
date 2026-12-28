@@ -13,18 +13,16 @@
   var focused = HQ.suite || window.HQWorkspace && window.HQWorkspace.focused;
   if (focused) {
     input.placeholder = "Find a section…";
-    if (btn) { btn.title = "Find a section"; btn.setAttribute("aria-label",HQ.suite?"Search Ads, Content and Farm":"Search Content and Farm"); }
+    if (btn) { btn.title = "Find a section"; btn.setAttribute("aria-label",HQ.suite?"Search Ads and Farm":"Search Farm"); }
   }
   input.setAttribute("aria-label", "Search HQ");
   var esc = HQ.esc, items = [], shown = [], active = 0, back = null;
   var ICON = { tab: "#", action: "→", message: "!", song: "♪", release: "◷", bot: "@" };
 
   /* Use the same switch and tabs as a tap. Never index arbitrary data-farea
-     buttons inside cards, where a click could select a specific account. */
+     buttons inside cards, where a click could select a specific account.
+     28 Dec 2026: Content (Review, Make, Library) is deleted; only Farm's places are listed. */
   var destinations = [
-    ["farm", "review", "Review", "content videos queue"],
-    ["farm", "make", "Make", "content create edit studio"],
-    ["farm", "post", "Library", "content ready uploads"],
     ["accounts", "home", "Farm home", "farm accounts overview"],
     ["accounts", "farm", "Accounts", "social profiles"],
     ["accounts", "sched", "Calendar", "schedule scheduled posts"],
@@ -36,7 +34,7 @@
   function navigation() {
     if (!$("wsSwitch") || $("wsSwitch").hidden || !$("farmNav")) return [];
     return destinations.filter(function (d) { return usable(workspace(d[0])) && usable(area(d[1])); }).map(function (d) {
-      return { kind: "tab", label: d[2], hint: d[0] === "farm" ? "Content" : "Farm", words: d[3], ws: d[0], area: d[1] };
+      return { kind: "tab", label: d[2], hint: "Farm", words: d[3], ws: d[0], area: d[1] };
     });
   }
   function highlight(i, scroll) {
@@ -55,7 +53,7 @@
     list.innerHTML = shown.length ? shown.map(function (x, i) {
       return '<li id="cmd-o' + i + '" role="option" data-i="' + i + '" class="cmd-o k-' + esc(x.kind) + '" aria-selected="' + (i === active) + '"><span class="cmd-k" aria-hidden="true">' + esc(ICON[x.kind] || "·") +
         '</span><span class="cmd-l">' + esc(x.label) + '</span><span class="cmd-h">' + esc(x.hint || "") + "</span></li>";
-    }).join("") : '<li class="cmd-none" role="option" aria-disabled="true">Nothing found. Try ' + (focused ? 'Make, Calendar or Phones.' : 'a song, a bot or a tab.') + '</li>';
+    }).join("") : '<li class="cmd-none" role="option" aria-disabled="true">Nothing found. Try ' + (focused ? 'Calendar or Phones.' : 'a song, a bot or a tab.') + '</li>';
     highlight(active, true);
   }
   var exit = $("cmdClose");

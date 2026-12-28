@@ -66,138 +66,9 @@ const cell = (html, day) => (html.match(new RegExp('<button type="button" data-c
    (Review, Create, Library) also on the bar under it, and "Create" where the bar said "Make". Now: in Content the
    row holds what the bar lacks; in the Calendar, where the bar is Accounts', it is the way back. Every one of the
    six places is still reached by the same handler: that is what this test keeps checking. */
-test("the compass: six places between the bar and the row, each opened by a handler that already exists", () => {
-  const { H, st } = edits();
-  st.sub = "review";
-  const nav = H.compassHtml();
-  assert.deepEqual([...nav.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]), ["Calendar", "Published", "Insights"], "Review, Make and Library are on the bar");
-  assert.match(nav, /^<nav class="cc-nav" aria-label="More in Content">/);
-  assert.doesNotMatch(nav, /Editor|data-cut-open|Create/);
-  assert.match(nav, /<button type="button" data-farea="sched"><span>Calendar</);
-  assert.match(nav, /<button type="button" data-farea="post" data-fpost="done"><span>Published</);
-  assert.match(nav, /<button type="button" data-ccins aria-expanded="false"><span>Insights</);
-  assert.equal(count(nav, /aria-current="page"/g), 0, "Review is current on the bar, not here");
-  /* Library and Published are two shelves of one area: Published is current only on its shelf */
-  /* 15 Dec 2026 (clarity round 4): inside the Library the Published shelf is a tab on the same screen. The row offered
-     it too, so two controls for one place could both read as selected. The row now leaves it out there (it stays on
-     Review, Make and the Calendar); the shelf tab is the one that is selected. */
-  for (const shelf of ["done", "ready", "waiting"]) {
-    st.sub = "post"; st.post = shelf;
-    assert.deepEqual([...H.compassHtml().matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]), ["Calendar", "Insights"], shelf);
-    assert.doesNotMatch(H.compassHtml(), /aria-current|data-fpost/);
-  }
-  st.sub = "review";
-  assert.match(H.compassHtml(), /<button type="button" data-farea="post" data-fpost="done"><span>Published</, "still one tap away from the other places");
-  /* 23 Dec 2026 (Farm tidy): the Calendar no longer carries the row: Content's bar is one tap away on the top switch */
-  for (const sub of ["home", "farm", "sched", "phones"]) { st.sub = sub; assert.equal(H.compassHtml(), "", sub); }
-  /* Old tabs may still have the retired script loaded. Both states render the same destinations. */
-  const bare = edits({ cut: false });
-  bare.st.sub = "review";
-  assert.doesNotMatch(bare.H.compassHtml(), /Editor|data-cut-open/);
-  assert.equal(count(bare.H.compassHtml(), /<button /g), 3);
-  bare.st.sub = "sched";
-  assert.equal(bare.H.compassHtml(), ""); /* 23 Dec 2026 */
-});
 
-test("the numbers are true: nothing while unknown, never a 0, the same counts as the bar", () => {
-  const { H, st } = edits();
-  st.sub = "review";
-  /* 15 Dec 2026 (clarity round): three places in Content's row, five in the Calendar's; the numbers are unchanged */
-  assert.equal(count(H.compassHtml(), / hidden><\/b>/g), 3, "nothing is known yet: no number at all");
-  assert.deepEqual(plain(H.ccCounts()), {});
-  st.review = [{ id: "a" }, { id: "b" }, { id: "c" }];
-  st.decided = { a: { choice: "approve" } };
-  st.overview = { jobs: [{ id: "j1", state: "rendering" }, { id: "j2", state: "done" }, { id: "j3", state: "queued" }, { id: "j4", state: "failed" }, { id: "j5", state: "cancelled" }] };
-  st.posts = { items: [{ id: "x1", group: "movie" }, { id: "x2", group: "movie" }, { id: "x3", group: "stock" }],
-    taken: [{ id: "t1", lights: [{ platform: "tiktok", state: "waiting" }] }, { id: "t2", lights: [{ platform: "tiktok", state: "posted" }] }] };
-  st.track = { days: 30, counts: { missing: 1 }, pages: [{ items: [{ postState: "used", state: "posted" }, { postState: "taken", state: "waiting" }, { postState: "used", state: "posted" }] }] };
-  st.scores = { total: 10, approved: 8, rate: 80 };
-  /* 15 Dec 2026 (clarity round): the same numbers, read from the row that now carries each place: Content's row has
-     Calendar, Published, Insights; the Calendar's row has Review, Make, Library, Published, Insights */
-  const nav = H.compassHtml(), cc = plain(H.ccCounts()); /* 23 Dec 2026: the bar's own places are checked on the counts */
-  assert.doesNotMatch(H.compassHtml(), /data-ccn="(review|make|post)"/, "Content's row does not repeat the bar's own counts");
-  assert.deepEqual(cc.review, { n: 2, word: "to review" }, "a decided card isn't waiting any more");
-  assert.deepEqual(cc.make, { n: 2, word: "in progress" }, "only the jobs still open");
-  assert.deepEqual(cc.post, { n: 3, word: "ready" });
-  // 19 Dec 2026: keep the current count without the retired verification badge.
-  assert.match(nav, /<b data-ccn="sched" aria-label="1 going out">1<\/b>/);
-  assert.doesNotMatch(nav,/cc-late|overdue/);
-  assert.match(nav, /<b data-ccn="done" aria-label="2 posted in 30 days">2<\/b>/, "what has left Going out");
-  assert.match(nav, /<b data-ccn="insights" aria-label="80% approved">80%<\/b>/);
-  assert.doesNotMatch(nav, /data-ccn="editor"/);
-  /* a known zero is no badge either */
-  st.review = []; st.posts = { items: [], taken: [] };
-  assert.match(H.compassHtml(), /<b data-ccn="sched" hidden><\/b>/);
-  assert.equal(H.ccCounts().review.n, 0);
-  assert.equal(H.ccCounts().post.n, 0);
-  /* an answer that failed is unknown, not zero */
-  st.posts = { error: "No connection." }; st.track = { error: "No connection." };
-  assert.deepEqual(Object.keys(plain(H.ccCounts())).sort(), ["insights", "make", "review"]);
-});
 
-test("Insights opens in place: the approval rate and the last 7 days, per app, with the top video", () => {
-  const { H, st } = edits();
-  st.sub = "review"; st.ccIns = true;
-  const idle = H.compassHtml();
-  assert.match(idle, /data-ccins aria-expanded="true"/);
-  assert.match(idle, /<section class="cc-ins" id="ccIns" aria-label="Insights"><dl>/);
-  assert.equal(count(idle, /<dd>…<\/dd>/g), 2, "still loading: said so, no made-up number");
-  assert.doesNotMatch(idle, /<dd>0/);
-  const now = CalendarClock.now(), f = farm();
-  const out = (id, pl, ago, views, o = {}) => row(id, pl, iso(now - ago), { status: "verified", at: now - ago, postedAt: now - ago, stats: { views, likes: 1, comments: 0, shares: 0, saves: 0 }, ...o });
-  f.schedule = [out("a", "tiktok", DAY, 1000, { label: "Clip <A>", postUrl: "https://example.com/a" }), out("b", "instagram", 2 * DAY, 300), out("c", "tiktok", 3 * DAY, 100), out("old", "tiktok", 10 * DAY, 99999)];
-  f.youtube = { channels: [], rows: [{ id: "y1", kind: "youtube", account: "youtube:made_up_a", status: "posted", at: now - DAY, day: iso(now - DAY) }] };
-  st.farm = f; st.scores = { total: 10, approved: 8, rate: 80 };
-  const html = H.insightsHtml();
-  assert.match(html, /<dt>Approved<\/dt><dd>80%<\/dd><dd class="cc-sub">10 decisions<\/dd>/);
-  assert.match(html, /<dt>Published · 7 days<\/dt><dd>4<\/dd><dd class="cc-sub">TikTok 2 · Instagram 1 · YouTube 1<\/dd>/, "an older post isn't counted; an app with none says 0");
-  assert.match(html, /<dt>Views · 7 days<\/dt><dd>1\.4K<\/dd><dd class="cc-sub">3 videos read<\/dd>/);
-  assert.match(html, /<dt>Top video<\/dt><dd class="cc-title">Clip &lt;A&gt;<\/dd><dd class="cc-sub">1K views · 3\.3× usual · @made_up_a \(TikTok\) · <a href="https:\/\/example\.com\/a" target="_blank" rel="noopener">Open ›<\/a>/);
-  /* 15 Dec 2026 (clarity round): review's detail opens inside Insights (it was a jump to Accounts Home, which changed
-     the workspace with no way back on the bar); the one link left says where it goes */
-  assert.doesNotMatch(html, /data-farea="home"|data-fto=/);
-  assert.match(html, /<details class="fold cc-learn" id="ccLearn"><summary>Review decisions in detail<\/summary><div class="wscard"><h3>Approved<\/h3><p class="ednum">80%<\/p><p>8 of 10 edits in the last 3 months\.<\/p>/);
-  assert.match(html, /data-farea="farm">Videos by account ›</);
-  /* nothing decided, nothing read: a dash, and no Top video */
-  st.scores = { total: 0 }; f.schedule = []; f.youtube = null;
-  const empty = H.insightsHtml();
-  assert.match(empty, /<dt>Approved<\/dt><dd>—<\/dd>/);
-  assert.match(empty, /<dt>Views · 7 days<\/dt><dd>—<\/dd>/);
-  assert.doesNotMatch(empty, /Top video/);
-  st.ccIns = false;
-  assert.doesNotMatch(H.compassHtml(), /ccIns/);
-});
 
-test("Library search looks in every bank and keeps what was typed", () => {
-  const { H, st } = edits();
-  assert.equal(H.ccMatch({ title: "Rainy Night", fileName: "rn_01.mp4", line: "Subtitle card · warm" }, "rainy warm"), true, "every word, anywhere");
-  assert.equal(H.ccMatch({ title: "Rainy Night", fileName: "rn_01.mp4" }, "rainy cold"), false);
-  assert.equal(H.ccMatch({ song: "made_up_song" }, "made_up"), true);
-  assert.equal(H.ccMatch({ title: "Anything" }, ""), true);
-  const posts = plain(Sample.samplePosts(Date.parse("2026-12-05T15:00:00Z")));
-  st.sub = "post"; st.post = "ready";
-  const all = H.readyHtml(posts), total = posts.items.length;
-  assert.ok(total > 4);
-  assert.match(all, /<input type="search" data-ccq="post" value="" placeholder="Search" aria-label="Search the library"/);
-  assert.match(all, /ready · newest first<\/p>/, "nothing typed: the bank, as before");
-  const q = posts.items[0].fileName.toLowerCase(), want = posts.items.filter((it) => H.ccMatch(it, q));
-  assert.ok(want.length >= 1 && want.length < total);
-  st.ccQ = { post: "  " + q.toUpperCase() + " " };
-  const found = H.readyHtml();
-  assert.match(found, new RegExp('<p class="edhead" role="status">' + want.length + " of " + total + " ready</p>"));
-  assert.equal(count(found, /class="edcard edpost"/g), want.length);
-  assert.ok(found.includes('id="post-' + want[0].id + '"'));
-  assert.ok(found.includes('data-ccq="post" value="  ' + q.toUpperCase() + ' "'), "the box keeps exactly what was typed");
-  assert.doesNotMatch(found, /newest first|Running low/);
-  st.ccQ = { post: "nothing-has-this-name" };
-  const none = H.readyHtml();
-  assert.match(none, new RegExp('<p class="edhead" role="status">0 of ' + total + " ready</p>"));
-  assert.equal(count(none, /class="edcard edpost"/g), 0);
-  assert.match(none, /data-pbank=/, "the banks stay, to leave the search by");
-  /* a short shelf has no box */
-  st.ccQ = {};
-  assert.doesNotMatch(H.readyHtml({ ...posts, items: posts.items.slice(0, 3) }), /data-ccq/);
-});
 
 test("gaps: an open day is marked on the week and the agenda, per app, from today on", () => {
   const { H, st } = edits({ mode: "accounts" });
@@ -298,31 +169,20 @@ test("a booking shows its video while the Library holds it; nothing loads before
   assert.doesNotMatch(H.schedHtml(f), /cc-thumb|cc-pv/, "an edit with no preview has none");
 });
 
-test("contracts kept: the areas, the Library's shelves, Make's tools, the scoped styles", () => {
-  const { H, st } = edits();
-  assert.deepEqual([...H.areas()], ["review", "post", "make", "home", "farm", "sched", "phones"]);
-  st.sub = "post"; st.post = "ready";
-  assert.deepEqual([...H.topHtml().matchAll(/data-fpost="([a-z]+)"/g)].map((m) => m[1]), ["ready", "waiting", "done"], "the compass is outside the area's own top");
-  st.sub = "make";
-  const make = H.makeHtml({ songs: [], jobs: [] }, {});
-  assert.doesNotMatch(make, /data-cut-open|cs-launch|Edit a copy/);
-  assert.match(make, /<div class="cs-shortcuts"><button type="button" data-cstoolbox aria-expanded="false">Studio tools/);
-  assert.doesNotMatch(make, /Ready library|data-farea="sched">Calendar/, "said once, on the compass");
-  assert.match(JS, /replaceHere\(body, '<div id="ccNav">' \+ compassHtml\(\) \+ '<\/div><div id="edTop">'/);
-  assert.match(JS, /function navBadges\(\) \{[\s\S]*?ccPatch\(\);\n  \}/, "the numbers follow every answer that lands");
-  assert.doesNotMatch(JS.slice(JS.indexOf("function loadSub()"), JS.indexOf("function wsDraw()")), /\bcc[A-Z]|compass|insights/i, "the compass asks for nothing when an area opens");
-  const css = read("css/hq-suite.css"), at = css.indexOf("/* Content compass, Insights, search and calendar gaps");
+test("contracts kept: the areas and the scoped styles (28 Dec 2026: the compass, Library and Make are deleted)", () => {
+  const { H } = edits();
+  assert.deepEqual([...H.areas()], ["home", "farm", "sched", "phones"]);
+  assert.doesNotMatch(JS, /function (compassHtml|makeHtml|readyHtml|reviewList)\(/);
+  const css = read("css/hq-suite.css"), at = css.indexOf("/* Calendar search and gaps");
   assert.ok(at > 0);
-  const end = css.indexOf("/* End of Content navigation */", at);
+  const end = css.indexOf("/* End of Calendar search and gaps */", at);
   assert.ok(end > at);
   const block = css.slice(at,end);
   for (const line of block.split("\n").slice(1)) {
     if (!line.trim() || /^(@media|\})/.test(line)) continue;
     assert.match(line, /^\s*#editsBody /, "scoped: " + line.slice(0, 60));
   }
-  assert.match(block, /#editsBody \.cc-nav button \{[^}]*min-height:44px/);
   assert.match(block, /#editsBody \.cc-gap button \{[^}]*min-height:40px/);
   assert.match(block, /#editsBody \.cc-find input \{[^}]*font-size:16px/, "no zoom on an iPhone");
-  assert.match(block, /@media\(max-width:760px\) \{\n  #editsBody \.cc-nav \{[^}]*grid-template-columns:repeat\(3,/);
-  assert.match(block, /@media\(prefers-reduced-motion:reduce\)/);
+  assert.doesNotMatch(block, /cc-nav|cc-ins/, "28 Dec 2026: the compass and Insights styles went with them");
 });

@@ -67,85 +67,8 @@ test("Farm Home: weekly totals and Needs you come first, then what is coming wit
   assert.equal((quiet.match(/Open the calendar ›/g) || []).length, 1, "one calendar link on the page");
 });
 
-test("Review: typed words survive a redraw, and a failed save reopens the box with them", async () => {
-  const p = page();
-  p.st.sub = "review";
-  p.st.review = [{ id: "e1", group: "movie", song: "songa" }, { id: "e2", group: "movie", song: "songa" }];
-  p.click({ "data-eno": "e1" });
-  assert.equal(p.st.why, "e1");
-  p.type({ "data-enotefor": "e1" }, "At 0:09 the song cuts in before her line ends.");
-  p.pick({ "data-escopefor": "e1" }, "music");
-  const box = p.E.suite.acts(p.st.review[0]);
-  assert.match(box, /data-enotefor="e1"[^>]*>At 0:09 the song cuts in before her line ends\.<\/textarea>/, "a redraw writes the words back");
-  assert.match(box, /<option value="music" selected>Change music only<\/option>/);
-  /* Back and open again: still there */
-  p.click({ "data-ecancel": "1" });
-  p.click({ "data-eno": "e1" });
-  assert.match(p.E.suite.acts(p.st.review[0]), />At 0:09 the song cuts in before her line ends\.<\/textarea>/);
-  /* send: the save fails */
-  p.els['[data-enotefor="e1"]'] = { value: "At 0:09 the song cuts in before her line ends.", focus() {} };
-  p.els["edscope-e1"] = { value: "music" };
-  let said = ""; p.els['[data-eerr="e1"]'] = { set textContent(v) { said = v; }, hidden: true };
-  p.answers.push({ s: 500, j: { error: "The desk is busy." } });
-  p.click({ "data-enote": "e1" });
-  assert.deepEqual(p.calls[0], { url: "/api/edits/decide", body: { id: "e1", choice: "reject", note: "At 0:09 the song cuts in before her line ends.", scope: "music" } });
-  await settle();
-  assert.equal(p.st.decided.e1, undefined, "the card is not left looking decided");
-  assert.equal(p.st.why, "e1", "the box is open again");
-  assert.match(p.E.suite.acts(p.st.review[0]), />At 0:09 the song cuts in before her line ends\.<\/textarea>/);
-  assert.equal(said, "The desk is busy. Your words are still here: send again when you are ready.");
-  /* no connection is the same */
-  p.answers.push("fail");
-  p.click({ "data-enote": "e1" });
-  await settle();
-  assert.equal(p.st.why, "e1"); assert.match(said, /^No connection\. Nothing changed\. Your words are still here/);
-  /* send again: saved, and the words are dropped */
-  p.click({ "data-enote": "e1" });
-  await settle();
-  assert.equal(p.st.decided.e1.choice, "reject"); assert.equal(p.st.decided.e1.saving, false);
-  assert.deepEqual(Object.keys(p.st.drafts), []);
-  /* an approve with a note recovers the same way; a plain approve has no box to reopen */
-  p.click({ "data-elikeopen": "e2" });
-  p.type({ "data-elikefor": "e2" }, "The pause before the drop.");
-  p.els['[data-elikefor="e2"]'] = { value: "The pause before the drop." };
-  p.answers.push({ s: 500, j: {} });
-  p.click({ "data-elike": "e2" });
-  await settle();
-  assert.equal(p.st.like, "e2");
-  assert.match(p.E.suite.acts(p.st.review[1]), /data-elikefor="e2"[^>]*>The pause before the drop\.<\/textarea>/);
-});
 
-test("Review: with nothing left to decide it offers the next step", () => {
-  const p = page();
-  p.st.sub = "review"; p.st.review = [];
-  let html = p.E.reviewList();
-  assert.match(html, /Nothing to review\./);
-  assert.match(html, /<div class="edacts su-nextacts"><button type="button" class="edok" data-farea="make">Make edits<\/button><\/div>/, "nothing ready either: make some");
-  p.st.posts = { items: [{ id: "r1", group: "movie" }, { id: "r2", group: "movie" }], banks: [], taken: [] };
-  html = p.E.reviewList();
-  assert.match(html, /<button type="button" class="edok" data-farea="post" data-fpost="ready">Schedule 2 ready videos<\/button><button type="button" class="copybtn" data-farea="make">Make edits<\/button>/, "one primary action");
-  p.st.review = [{ id: "e1", group: "movie" }];
-  assert.doesNotMatch(p.E.reviewList(), /su-next/, "while a card waits, the card is the next action");
-  p.st.decided = { e1: { choice: "approve", undoUntil: NOW + 600000 } };
-  assert.match(p.E.reviewList(), /<div class="wscard su-next" role="status"><p>Everything here is decided\. An approved video reaches the Library about 15 minutes after you approve it\.<\/p>/);
-});
 
-test("the Library names its two starts and keeps manual upload", () => {
-  const p = page();
-  p.st.sub = "post"; p.st.post = "ready";
-  p.st.posts = { items: [{ id: "r1", group: "movie" }], banks: [{ id: "movie", name: "Movie edits", threshold: 0 }], taken: [], pages: [] };
-  const html = p.E.readyHtml();
-  const a = html.indexOf('<h2 class="t-lbl su-lbl">New video</h2>'), b = html.indexOf('<h2 class="t-lbl su-lbl">From the Library</h2>'), c = html.indexOf('class="edbanks"');
-  assert.ok(a > 0 && a < b && b < c, "New video, then From the Library, then the shelves");
-  // 19 Dec 2026: the same Ready form takes one or several files.
-  assert.match(html, /<div class="upbar"><button type="button" class="copybtn" data-upopen="1">\+ Upload videos<\/button><\/div>/);
-  assert.match(html, /To have one made instead, use <button type="button" class="fm-text" data-farea="make">Make ›<\/button>/);
-  p.click({ "data-upopen": "1" });
-  const open = p.E.readyHtml();
-  assert.match(open, /<form class="wscard upform" data-upform="1"/);
-  assert.doesNotMatch(open, /su-newnote/, "the form has the space while it is open");
-  assert.ok(open.indexOf("upform") < open.indexOf("From the Library"));
-});
 
 test("a Calendar row says which move keeps the video's accounts together", () => {
   const p = page();
@@ -160,29 +83,6 @@ test("a Calendar row says which move keeps the video's accounts together", () =>
   assert.doesNotMatch(warm, /su-movehint|data-calmove/);
 });
 
-test("Make: Jobs and Film downloads are one tap from the top, and the six Anime cuts are untouched", () => {
-  const p = page();
-  p.st.sub = "make";
-  assert.match(p.E.suite.makeJumpHtml(), /^<nav class="su-jump" aria-label="Make activity">/);
-  p.st.dl2 = { items: [{ state: "downloading" }, { state: "done" }] };
-  assert.match(p.E.suite.makeJumpHtml(), /aria-controls="fmDl" aria-expanded="false"><span>Film downloads<\/span><small id="fmDlCount">1 going</);
-  const seen = [];
-  p.els.mkPanels={hidden:true};
-  p.els.edJobs={hidden:true};
-  p.els.fmDl={hidden:true,scrollIntoView:()=>seen.push("scroll")};
-  p.click({ "data-mkjump": "fmDl" });
-  assert.equal(p.els.mkPanels.hidden,false);
-  assert.equal(p.els.fmDl.hidden,false);
-  assert.equal(p.els.edJobs.hidden,true);
-  assert.deepEqual(seen,[]);
-  p.click({ "data-mkjump": "nope" });
-  assert.equal(p.st.mkPanel,"fmDl");
-  p.click({ "data-mkjump": "fmDl" });
-  assert.equal(p.els.mkPanels.hidden,true);
-  const base = JS.slice(JS.indexOf("var ANIME_CUTS"));
-  assert.equal((base.slice(0, base.indexOf("];")).match(/\{ ?key: "/g) || []).length, 2);
-  for (const k of ["reel", "rush", "lyric-reel", "lyric-rush"]) assert.match(JS, new RegExp('\\{ key: "' + k + '", label: '));
-});
 
 test("Account checks only give the all clear after a fresh phone and account report",()=>{
   const {E,st}=page();

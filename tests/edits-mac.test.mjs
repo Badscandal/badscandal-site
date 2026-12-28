@@ -566,33 +566,6 @@ test("decisions: behind the worker key, newest first, with name, model, referenc
 });
 
 /* ---------- the page ---------- */
-test("HQ page: Direct with Codex, the Mac mini light, Female Power minutes, jobs re-read after Make, new edits to load, By model / reference / film", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const make = js.slice(js.indexOf("function makeHtml"), js.indexOf("\n  function ", js.indexOf("function makeHtml") + 10));
-  assert.match(make,/Direct with Codex/);
-  assert.doesNotMatch(make,/seg\("model"|Opus|Fable/);
-  assert.match(js,/model: m\.model/);
-  assert.match(js,/m\.model="codex"/);
-  assert.match(js, /Mac mini online · idle/);
-  assert.match(js, /Mac mini offline since /);
-  assert.match(js, /The job waits until it is back\./);
-  assert.doesNotMatch(js, /Claude's login on the Mac mini runs out in /);
-  assert.match(js, /minutes on the Mac mini/);
-  assert.match(js, /Math\.max\(30, n \* 15\)/);
-  assert.match(js, /new edits · tap to load|new edit · tap to load/);
-  for (const t of ["By model", "By reference", "By film"]) assert.ok(js.includes(t), t);
-  assert.match(js, /when the Mac mini has made them/);
-  /* the minute's check runs only while HQ has the focus and Luke touched it in the last 5 minutes */
-  const check = js.slice(js.indexOf("function checkNew"), js.indexOf("\n  function ", js.indexOf("function checkNew") + 10));
-  assert.match(check, /document\.hasFocus\(\)/);
-  assert.match(check, /lastTouch/);
-  /* after Make the jobs are read every 2 s for 30 s */
-  assert.match(js, /2000/);
-  assert.match(js, /30000/);
-  /* Review stays blind: the card never names the model or the reference */
-  const card = js.slice(js.indexOf("function card(it)"), js.indexOf("\n  function ", js.indexOf("function card(it)") + 10));
-  assert.doesNotMatch(card, /model|\.ref\b/);
-});
 
 test("sample: a made-up Mac mini, Mac jobs and scores by model, reference and film", () => {
   const ov = Sample.sampleOverview(NOW);
@@ -961,43 +934,7 @@ test("a queued cloud job can be cancelled; a late cloud status is 409 cancelled;
   assert.deepEqual((await status(s2, { job: d, state: "rendering" })).j, { error: "That job is finished and can't be reopened." });
 });
 
-test("HQ page: a Cancel button on open jobs with an inline confirm (Yes, cancel / Keep it), no button on finished ones, the jobs followed after", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const jobs = js.slice(js.indexOf("function jobsHtml"), js.indexOf("function onlyScenes")); /* the card and its buttons (jobActs) */
-  assert.match(jobs, /data-ejcancel/);
-  assert.match(jobs, /waiting\|queued\|claimed\|rendering/);
-  assert.match(jobs, /cancelled/, "a cancelled card gets the finished look");
-  assert.match(js, /Cancel this job\? Edits already in Review stay\./);
-  assert.match(js, /Yes, cancel/);
-  assert.match(js, /Keep it/);
-  assert.match(js, /post\("cancel", \{ job: /);
-  assert.doesNotMatch(js, /window\.confirm|[^.\w]confirm\(/, "an inline confirm, never the browser's");
-  const yes = js.slice(js.indexOf("function cancelJob"), js.indexOf("\n  function ", js.indexOf("function cancelJob") + 10));
-  assert.match(yes, /followJobs\(/);
-  assert.match(yes, /Sample: nothing is saved\./);
-});
 
-test("HQ page: a failed cancel keeps its words through a redraw (state.jerr), even when the job has just finished", () => {
-  const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  const src = js.slice(js.indexOf("function jobActs"), js.indexOf("function onlyScenes"));
-  const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const state = { jcancel: "", jbusy: "", jerr: { id: "jaaaaaaa1", text: "That job is finished and can't be cancelled." } };
-  const jobActs = new Function("state", "esc", src + "\nreturn jobActs;")(state, esc);
-  const done = jobActs({ id: "jaaaaaaa1", state: "done" });
-  assert.match(done, /data-jerr="jaaaaaaa1">That job is finished and can&#?\w*;?t be cancelled\.|data-jerr="jaaaaaaa1">That job is finished and can't be cancelled\./);
-  assert.doesNotMatch(done, /hidden/);
-  assert.match(jobActs({ id: "jaaaaaaa1", state: "rendering" }), /data-jerr="jaaaaaaa1">.*can't be cancelled/);
-  assert.equal(jobActs({ id: "jbbbbbbb2", state: "done" }), "", "another finished card: nothing");
-  assert.match(jobActs({ id: "jbbbbbbb2", state: "waiting" }), /data-jerr="jbbbbbbb2" hidden>/);
-  state.jerr = null;
-  assert.equal(jobActs({ id: "jaaaaaaa1", state: "done" }), "");
-  /* the error lives in state, not only in the DOM; Cancel / Keep it / Yes clear it */
-  const yes = js.slice(js.indexOf("function cancelJob"), js.indexOf("function followJobs"));
-  assert.match(yes, /state\.jerr = \{ id: id, text: text \}/);
-  assert.doesNotMatch(yes, /querySelector\('\[data-jerr/);
-  assert.match(js, /data-ejcancel"\)\) \{[^}]*state\.jerr = null/);
-  assert.match(js, /data-ejkeep"\)\) \{[^}]*state\.jerr = null/);
-});
 
 test("sample: one cancelled job", () => {
   const jobs = Sample.sampleJobs(NOW);

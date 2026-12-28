@@ -184,46 +184,5 @@ function page(postJSON) {
 const OV = (jobs) => ({ ...Sample.sampleOverview(NOW), drive: { ok: true }, mode: "mac", jobs: jobs.map((j) => E.jobView(j)) });
 const card = (h, id) => { const i = h.indexOf('id="job-' + id + '"'); return h.slice(i, h.indexOf("</article>", i)); };
 
-test("page: Clear on failed and cancelled cards only (not done, open or stopping); 44 px text button", () => {
-  const P = page();
-  const h = P.jobsHtml(OV(ALL));
-  for (const j of [FAILED1, FAILED2, GONE]) assert.match(card(h, j.id), new RegExp('data-ejclear="' + j.id + '"'), j.id);
-  for (const j of [DONE, WAITING, RENDERING, STOPPING]) assert.doesNotMatch(card(h, j.id), /data-ejclear/, j.id);
-  assert.match(card(h, FAILED1.id), /class="fm-text" data-ejclear="jclr0001"[^>]*>Clear<\/button>/);
-  const css = readFileSync(new URL("../hq.html", import.meta.url), "utf8");
-  assert.match(css, /\.fm-text\{[^}]*min-height:44px/);
-});
 
-test("page: Clear all failed shows with 2 or more, asks once (Clear N failed jobs?), then posts {all: failed} and drops them", async () => {
-  const sent = [];
-  const P = page((u, b) => { sent.push([u, b]); return Promise.resolve({ s: 200, j: { ok: true, cleared: [FAILED1.id, FAILED2.id, GONE.id] } }); });
-  assert.equal(P.clearAllHtml([E.jobView(FAILED1), E.jobView(DONE)]), "", "one failed job: no Clear all");
-  const ov = OV(ALL);
-  let h = P.jobsHtml(ov);
-  assert.match(h, /data-ejclrall="1">Clear all failed \(3\)<\/button>/);
-  assert.ok(h.indexOf("data-ejclrall") < h.indexOf('class="edjobs"'), "above the list");
-  P.jobsState().jclearAll = true;
-  h = P.jobsHtml(ov);
-  assert.match(h, /Clear 3 failed jobs\?/);
-  assert.match(h, /data-ejclrallyes="1">Yes, clear 3<\/button>/);
-  assert.match(h, /data-ejclrallno="1">Keep them<\/button>/);
-  P.clearJobs({ all: "failed" });
-  await new Promise((r) => setImmediate(r));
-  assert.equal(sent.length, 1);
-  assert.match(sent[0][0], /jobs\/clear$/);
-  assert.deepEqual(JSON.parse(JSON.stringify(sent[0][1])), { all: "failed" });
-  const left = P.jobsState().overview.jobs.map((j) => j.id);
-  assert.deepEqual(left.sort(), [DONE.id, WAITING.id, RENDERING.id, STOPPING.id].sort());
-  assert.equal(P.jobsState().jclearAll, false);
-});
 
-test("page: one Clear posts {job}; a refusal keeps its words on the card", async () => {
-  const P = page(() => Promise.resolve({ s: 409, j: { error: "That job is still open. Cancel it first, then clear it.", code: "open" } }));
-  const ov = OV([FAILED1, DONE]);
-  P.jobsHtml(ov);
-  P.clearJobs({ job: FAILED1.id });
-  await new Promise((r) => setImmediate(r));
-  const h = P.jobsHtml(ov);
-  assert.match(card(h, FAILED1.id), /class="ferr" data-jerr="jclr0001">That job is still open/);
-  assert.equal(P.jobsState().overview.jobs.length, 2, "nothing dropped");
-});

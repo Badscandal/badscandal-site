@@ -29,16 +29,16 @@ const LICENCE = {
 test("the switch and Farm note stay, old Label and decisions are absent", () => {
   const html = read("hq.html");
   assert.match(html, /data-ws="badscandal"/);
-  assert.match(html, /data-ws="farm"/);
+  /* 28 Dec 2026: the Content tab (key "farm") is deleted; a saved "farm" still opens Farm (js/hq-workspaces.js) */
+  assert.doesNotMatch(html, /data-ws="farm"/);
   /* 8 Dec 2026: intended, Luke: "remove label from the top of the app fully, store it for now". The switch reads
      BADSCANDAL · Content · Accounts; Label's code stays, behind LABEL_ON in js/hq-workspaces.js */
   assert.doesNotMatch(html, /data-ws="label"/);
   assert.match(read("js/hq-workspaces.js"), /key==="label"/);
   /* 8 Dec 2026 (Content · Accounts): intended, Luke: "the social farm should be content ... accounts". The switch reads
      BADSCANDAL · Content · Accounts (Label hidden 8 Dec); Content keeps the key "farm" (a saved choice still opens it) */
-  /* 26 Dec 2026 (HQ is Farm only): intended, the Content tab stays in the page, hidden, and opens Farm */
-  assert.match(html, /data-ws="farm" hidden>Content</);
-  assert.match(read("js/hq-workspaces.js"), /key==="label" \|\| key==="farm"/);
+  /* 26 Dec 2026 (HQ is Farm only): the Content tab was hidden. 28 Dec 2026: it is deleted */
+  assert.doesNotMatch(html, />Content</);
   /* 18 Dec 2026: intended, the accounts half is called Farm on the switch (its name since 15 Dec, #251) */
   assert.match(html, /data-ws="accounts">Farm</);
   assert.doesNotMatch(html, />Social Farm</);

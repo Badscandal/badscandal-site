@@ -513,7 +513,7 @@ const setCurrent = (p, el) => { [p.today, p.songs, p.pages].forEach((a) => a.rem
 test("One shared navigation bar uses the current button without the retired sliding pill", () => {
   const nav = PAGE.slice(PAGE.indexOf('<nav class="nav fmnav" id="farmNav"'),PAGE.indexOf("</nav>"));
   assert.equal((PAGE.match(/<nav /g)||[]).length,1);
-  assert.equal((nav.match(/data-farea=/g)||[]).length,7);
+  assert.equal((nav.match(/data-farea=/g)||[]).length,4);   /* 28 Dec 2026: Content's three are deleted */
   assert.match(nav,/data-hqads aria-current="page"/);
   assert.doesNotMatch(PAGE,/class="nav-ind"/);
   // Guard any dormant styling during the transition as well.

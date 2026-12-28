@@ -240,61 +240,13 @@ function withIdeas(P, fam, lines) {
   I2.loaded = true; I2.request = { id: "isample01", family: fam, n: lines.length, state: "done", lines, error: "" };
 }
 
-test("page: the caption lines fill from the ideas (one per edit); Next skips a line (saved as don't like) and takes the next idea; Remove leaves the slot to the Mac", async () => {
-  const { P, posts } = page();
-  const ov = OV();
-  P.state().overview = ov; P.state().mk = { group: "stock", n: 3 };
-  withIdeas(P, "badgirl", ["made-up idea one", "made-up idea two", "made-up idea three", "made-up idea four"]);
-  const html = P.makeHtml(ov, P.state().mk);
-  assert.match(html, /data-mksec="captions"/);
-  assert.equal((html.match(/class="mkcap"/g) || []).length, 3, "one line per edit");
-  assert.match(html, /<span class="mkcapn">1<\/span>made-up idea one/);
-  assert.match(html, /data-capnext="0">Next<\/button><button type="button" class="copybtn" data-capedit="0">Edit<\/button>/);
-  assert.match(html, /\+ Add my own<\/button><button type="button" class="copybtn" data-capmore="1">More ideas</);
-  assert.deepEqual(clone(P.makeBody(ov, P.state().mk).captions), ["made-up idea one", "made-up idea two", "made-up idea three"]);
-  /* Next on line 1: the skip is saved, the fourth idea takes its place */
-  P.capTap(btn("data-capnext", 0));
-  assert.deepEqual(posts[0], { url: "/api/edits/ideas/skip", body: { family: "badgirl", line: "made-up idea one" } });
-  assert.deepEqual(clone(P.makeBody(ov, P.state().mk).captions), ["made-up idea four", "made-up idea two", "made-up idea three"]);
-  /* Next with no ideas left: the slot is the Mac's ("") and it says so */
-  P.capTap(btn("data-capnext", 1));
-  assert.deepEqual(clone(P.makeBody(ov, P.state().mk).captions), ["made-up idea four", "", "made-up idea three"]);
-  assert.match(P.makeHtml(ov, P.state().mk), /No more ideas right now/);
-  /* Remove the last line: trailing empty slots are left off the body */
-  P.capTap(btn("data-capdel", 2));
-  assert.deepEqual(clone(P.makeBody(ov, P.state().mk).captions), ["made-up idea four"]);
-  assert.match(P.makeHtml(ov, P.state().mk), /2 more edits: the Mac mini writes their lines\./);
-  /* the body passes the server */
-  assert.doesNotThrow(() => E.validateJob(P.makeBody(ov, P.state().mk), SONGS, { codex:true, forDirect:true, workerStyles: ["badgirl"] }));
-});
 
-test("page: + Add my own opens a box in the first empty slot; More ideas posts ideas {family, n}; the sample asks nothing", async () => {
-  const { P, posts } = page({ answer: (url) => (url.endsWith("/ideas") ? { s: 200, j: { ok: true, request: { id: "inew000001", family: "badgirl", n: 5, state: "waiting", lines: [] } } } : { s: 200, j: { ok: true } }) });
-  const ov = OV();
-  P.state().overview = ov; P.state().mk = { group: "stock", n: 2 };
-  withIdeas(P, "badgirl", []);
-  P.makeHtml(ov, P.state().mk);
-  P.capTap(btn("data-capadd", 1));
-  const html = P.makeHtml(ov, P.state().mk);
-  assert.match(html, /<textarea id="mkcapin" data-capin="0" maxlength="160"/);
-  assert.match(html, /data-capok="0">Use this line</);
-  P.capTap(btn("data-capmore", 1));
-  await new Promise((r) => setImmediate(r));
-  assert.deepEqual(posts.at(-1), { url: "/api/edits/ideas", body: { family: "badgirl", n: 5 } });
-  assert.match(P.makeHtml(ov, P.state().mk), /Writing ideas…/);
-  const s = page({ sample: true });
-  s.P.state().overview = ov; s.P.state().mk = { group: "stock", n: 2 };
-  assert.equal(await s.P.askIdeas("badgirl", 5), false);
-  assert.equal(s.posts.length, 0);
-});
 
-test("page: no Styles area, no banner at the top of Make; an old saved 'styles' place opens Farm's Calendar", () => {
+test("page: no Styles area; an old saved 'styles' place opens Farm's Calendar", () => {
   const { P } = page();
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
   assert.doesNotMatch(js, /data-farea="styles"|function stylesHtml/);
-  P.state().sub = "make"; P.state().overview = { ...OV(), drive: { ok: false, why: "Drive isn't connected." } };
-  assert.doesNotMatch(P.topHtml(), /edwarn|edlowline/, "nothing at the top");
-  assert.match(P.makeHtml(P.state().overview, { group: "movie" }), /<p class="ednote edwarn" role="status">Drive isn&#39;t connected\.<\/p>/, "said inside the card, where it blocks");
+  /* 28 Dec 2026: Make (where the Drive line was said) is deleted with Content */
   /* 26 Dec 2026 (HQ is Farm only): intended, the Library (Post › Ready) is gone; an old Styles link opens the Calendar */
   P.setArea("styles");
   assert.equal(P.state().sub, "sched");

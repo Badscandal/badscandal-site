@@ -154,19 +154,11 @@ test("schedule: Day / Week / Month with a status filter; a story; captions per a
   st.farm = null; st.fsView = "";
 });
 
-test("Autopost options, the daily summary, all videos with a range and the outlier", () => {
+test("the daily summary, all videos with a range and the outlier", () => {
   const H = edits(), st = H.state();
   const f = F.sample(NOW);
   st.farm = { ...f, accounts: f.accounts.map((a) => ({ ...a, page: "pg1" })) };
-  /* 8 Dec 2026 (Accounts v3): autoBtn takes the accounts ticked on the card (it was the record's id); the button names how many */
-  const ab = H.autoBtn({ id: "edit-a" }, ["tiktok:example_page", "instagram:example_page"]);
-  assert.match(H.autoBtn({ id: "edit-a" }, ["tiktok:example_page"]), /data-fmauto="edit-a" data-label="Schedule">Schedule</);
-  assert.match(H.autoBtn({ id: "edit-a" }, []), /data-fmauto="edit-a" data-label="Tick an account" disabled>Tick an account</);
-  assert.match(ab, /<option value="now">Now · review before posting<\/option>/);
-  assert.match(ab, /class="fmao-day"[\s\S]*Next free time/); /* 8 Dec 2026 (Accounts v2): intended words; the button reads Schedule */
-  assert.match(ab, /class="edok edwide" data-fmauto="edit-a" data-label="Schedule to 2 accounts">Schedule to 2 accounts</);
-  assert.match(ab, /class="fmao-cover"/); assert.doesNotMatch(ab, /class="fmao-comment"/); assert.match(ab,/Automatic comments are disabled/);
-  assert.match(ab, /Each app gets its own caption/);
+  /* 28 Dec 2026: the Library card's Autopost options (autoBtn) are deleted with Content; New post books from the Calendar */
   st.farm = f;
   const d = H.dailyHtml(f.daily);
   assert.match(d, /Yesterday · /); assert.match(d, /<b>9<\/b><span>sessions · 8 went fine/); assert.match(d, /\+9\.1K/); assert.match(d, /signed out on the phone/);

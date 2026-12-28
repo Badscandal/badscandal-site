@@ -22,18 +22,18 @@
      learned of them when the whole page had arrived, and then waited for all 15. Named here, they are fetched
      (from the offline helper's copy) while the rest of the page is still on its way. The same addresses, in the
      same order, as the script tags at the bottom: tests/hq-speed-page.test.mjs keeps the two lists in step. -->
-<link rel="preload" as="script" href="js/hq-lib.js?v=5ddd99b8746f">
-<link rel="preload" as="script" href="js/hq-motion.js?v=5ddd99b8746f">
-<link rel="preload" as="script" href="js/hq.js?v=5ddd99b8746f">
-<link rel="preload" as="script" href="js/hq-operators.js?v=5ddd99b8746f">
-<link rel="preload" as="script" href="js/hq-shell.js?v=5ddd99b8746f">
-<link rel="preload" as="script" href="js/hq-report.js?v=5ddd99b8746f">
-<link rel="preload" as="script" href="js/hq-chart.js?v=5ddd99b8746f">
-<link rel="preload" as="script" href="js/hq-traffic.js?v=5ddd99b8746f">
-<link rel="preload" as="script" href="js/hq-workspaces.js?v=5ddd99b8746f">
-<link rel="preload" as="script" href="js/hq-edits.js?v=5ddd99b8746f">
-<link rel="preload" as="script" href="js/hq-app.js?v=5ddd99b8746f">
-<link rel="preload" as="script" href="js/hq-cmd.js?v=5ddd99b8746f">
+<link rel="preload" as="script" href="js/hq-lib.js?v=99ca67d163e6">
+<link rel="preload" as="script" href="js/hq-motion.js?v=99ca67d163e6">
+<link rel="preload" as="script" href="js/hq.js?v=99ca67d163e6">
+<link rel="preload" as="script" href="js/hq-operators.js?v=99ca67d163e6">
+<link rel="preload" as="script" href="js/hq-shell.js?v=99ca67d163e6">
+<link rel="preload" as="script" href="js/hq-report.js?v=99ca67d163e6">
+<link rel="preload" as="script" href="js/hq-chart.js?v=99ca67d163e6">
+<link rel="preload" as="script" href="js/hq-traffic.js?v=99ca67d163e6">
+<link rel="preload" as="script" href="js/hq-workspaces.js?v=99ca67d163e6">
+<link rel="preload" as="script" href="js/hq-edits.js?v=99ca67d163e6">
+<link rel="preload" as="script" href="js/hq-app.js?v=99ca67d163e6">
+<link rel="preload" as="script" href="js/hq-cmd.js?v=99ca67d163e6">
 <!-- Ads, Content and Farm share one login. Sample reports are illustrative only. -->
 <style>
 :root{--ink:#050505;--ink-2:#0C0C0C;--ink-3:#1F1F1F;--ink-4:#2A2A2A;--paper:#F2F2F2;--muted:#8A8A8A;--silver:#6E6E6E;--uv:#B4B4B4;--spot:#1ED760;--grey-mark:#5A5A5A;
@@ -1486,393 +1486,83 @@ body.ws-farm #workspace input[type=checkbox],body.ws-farm #workspace input[type=
 /* Social Farm › Edits (25 Nov 2026, js/hq-edits.js): phone first, 44 px targets, previews 9:16. 6 Dec 2026 (UI overhaul):
    the Farm | Edits switch and the six tabs are gone (the Farm's own bar, #farmNav) */
 /* 3 Dec 2026: Ready to post (download to the phone) and Make's style types */
-.edpost .edvid{cursor:default}
-.edpost .edvid video{object-fit:contain}
 .edsaved{margin:0 0 10px}
-#workspace .edsaved .edstate{color:#4ade80}
 #workspace .edsoon{opacity:.5}
 #workspace .ednote{color:var(--uv);margin:0 0 12px}
 #workspace .edwarn{color:var(--amber, #FBBF24)}
-#workspace .edhead{color:var(--uv);margin:0 0 10px}
-.edgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-@media(min-width:700px){.edgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(min-width:1100px){.edgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 /* 2 Dec 2026: the Mac mini light on Make, and Review's "N new edits · tap to load" */
-#workspace .edlight{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-weight:600}
-#workspace .edlight::before{content:"";width:10px;height:10px;border-radius:50%;flex:none;background:#6b7280}
-#workspace .edlight.on::before{background:#22c55e;box-shadow:0 0 8px rgba(34,197,94,.6)}
-#workspace .edlight.off{color:var(--uv)}
-.ednew{width:100%;min-height:44px;margin:0 0 10px}
 .edcard{background:var(--glass);border:.5px solid var(--glass-line);border-radius:var(--r-in, 16px);padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
 /* 28 Nov 2026 (Luke): anything rejected gets a red border. 6 Dec 2026 (Social Farm UI overhaul, review R5): a decided
    card says so with a 4 px edge in the status colour (green approved, red rejected, with a red tint) instead of a glowing
    2 px border, the same as jobs, held and posted edits; see the P2 block */
 #workspace .edlearn{margin:0 0 12px}
 #workspace .edlearn summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--uv);font-weight:600}
-.edsaving{font-weight:500;color:var(--uv)}
-.ednotein{width:100%;box-sizing:border-box;min-height:64px;padding:8px 10px;border-radius:12px;border:1px solid var(--glass-line);background:transparent;color:var(--paper);font:500 16px var(--sans, sans-serif);resize:vertical}
-.edvid{position:relative;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#000;cursor:pointer}
-.edvid video{width:100%;height:100%;object-fit:cover;display:block}
-.edcard.wide .edvid{aspect-ratio:16/9}
-.edblank{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;color:var(--uv);font:500 14px var(--sans, sans-serif);background:linear-gradient(160deg,#1c1c22,#050505 70%)}
-.edsound{position:absolute;left:8px;bottom:8px;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font:600 13px var(--sans, sans-serif);pointer-events:none}
-/* Full screen with the app's buttons over it (8 Dec 2026, js/hq-edits.js reelOpen). Sizes in px = the apps' own points,
-   measured from Luke's iPhone screenshots: top items from under the status bar (--sat), bottom items from above the
-   home bar (--sab), the right column from the right edge, so a bigger or smaller phone places them as the apps do.
-   The drawing (.reel-chrome) takes no taps; only the controls (.reel-ui) do, and only while they are showing. */
-.edfull{position:absolute;top:6px;right:6px;z-index:2;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;cursor:pointer;padding:0;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-.edfull::after{content:"";position:absolute;inset:-5px}
-.edfull:focus-visible{outline:2px solid #fff;outline-offset:2px}
-html.reel-open,html.reel-open body{overflow:hidden}
-.reel{position:fixed;inset:0;z-index:2000;background:#000;display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-user-select:none;user-select:none;overscroll-behavior:contain;
-  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;color:#fff}
-.reel-phone{position:absolute;inset:0;overflow:hidden;background:#000}
-.reel-status,.reel-home{display:none}
 /* a computer: a phone-sized frame (390 x 844, an iPhone's points) on a dark backdrop, scaled down to fit */
-@media (min-width:700px){
-  .reel{background:radial-gradient(120% 90% at 50% 40%,#1b1b20 0%,#050506 70%);--sat:47px;--sab:34px}
-  .reel-phone{position:relative;inset:auto;width:390px;height:844px;flex:none;border-radius:54px;box-shadow:0 0 0 10px #101012,0 0 0 11px #2a2a2e,0 40px 120px rgba(0,0,0,.7);transform:scale(var(--reel-k,1))}
-  .reel-status{display:flex;position:absolute;z-index:3;top:0;left:0;right:0;height:47px;align-items:center;justify-content:space-between;padding:4px 30px 0 46px;font:600 16px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;pointer-events:none}
-  .reel-status::before{content:"";position:absolute;left:50%;top:11px;width:120px;height:34px;margin-left:-60px;border-radius:20px;background:#000}
-  .reel-status svg{display:block}
-  .reel-home{display:block;position:absolute;z-index:3;left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#fff;pointer-events:none}
-}
-.reel-stage{position:absolute;left:0;right:0;top:0;bottom:0;background:#000}
-.reel-stage video{width:100%;height:100%;object-fit:cover;display:block;background:#000}
-.reel-phone.wide .reel-stage video{object-fit:contain}
-.reel-phone[data-app="tiktok"] .reel-stage{bottom:calc(49px + var(--sab))}
-.reel-phone[data-app="instagram"] .reel-stage{bottom:calc(50px + var(--sab))}
-.reel-stage.in-up{animation:reelIn .26s cubic-bezier(.2,.8,.2,1) both;--reel-from:48px}
-.reel-stage.in-down{animation:reelIn .26s cubic-bezier(.2,.8,.2,1) both;--reel-from:-48px}
 @keyframes reelIn{from{transform:translateY(var(--reel-from));opacity:.35}to{transform:none;opacity:1}}
-.reel-chrome,.reel-chrome *{pointer-events:none}
-.reel-chrome{position:absolute;inset:0;z-index:1}
-/* 8 Dec 2026 (Liquid Glass pass): these four were plain ".rc", which is also a Songs card (article.relcard.rc): every
-   "Coming up" card was lifted out of the page and laid over its top. They belong to the full-screen drawing only. */
-.reel-chrome .rc{position:absolute;inset:0;text-shadow:0 1px 2px rgba(0,0,0,.35)}
-.reel-chrome .rc svg{display:block;overflow:visible}
-.reel-chrome .rc p{margin:0}
-.reel-chrome .rc b{font-weight:600}
 /* TikTok, For You */
-.tt-top{position:absolute;left:0;right:0;top:calc(var(--sat) + 7px);height:30px;display:flex;align-items:center;justify-content:center;gap:20px}
-.tt-tab{font-size:17px;font-weight:600;color:rgba(255,255,255,.72);letter-spacing:-.1px;position:relative;line-height:30px}
-.tt-tab.on{color:#fff;font-weight:700}
-.tt-tab.on::after{content:"";position:absolute;left:50%;bottom:-4px;width:24px;height:2.5px;margin-left:-12px;border-radius:2px;background:#fff}
-.tt-live{position:absolute;left:14px;top:2px;width:27px;height:27px}
-.tt-search{position:absolute;right:16px;top:3px;width:25px;height:25px}
-.tt-rail{position:absolute;right:7px;bottom:var(--sab);width:48px;top:0}
-.tt-av{position:absolute;left:2px;bottom:392px;width:44px;height:56px}
-.tt-avc{position:absolute;left:0;top:0;width:44px;height:44px;border-radius:50%;border:1.5px solid #fff;box-sizing:border-box;background:linear-gradient(145deg,#6d6d75,#2b2b30);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700}
-.tt-plus{position:absolute;left:50%;top:34px;width:21px;height:21px;margin-left:-10.5px;border-radius:50%;background:#fe2c55;color:#fff;font:700 18px/20px -apple-system,Helvetica,Arial,sans-serif;text-align:center;text-shadow:none}
-.tt-act{position:absolute;left:0;width:48px;height:48px;display:flex;flex-direction:column;align-items:center}
-.tt-act svg{width:32px;height:32px;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.3))}
-.tt-act b{font-size:13px;line-height:16px;font-weight:600}
-.tt-rail .tt-act:nth-child(2){bottom:323px}.tt-rail .tt-act:nth-child(3){bottom:257px}.tt-rail .tt-act:nth-child(4){bottom:191px}.tt-rail .tt-act:nth-child(5){bottom:124px}
-.tt-disc{position:absolute;left:4px;bottom:64px;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle,#3a3a40 0 30%,#151517 31% 100%);display:flex;align-items:center;justify-content:center;animation:ttSpin 5s linear infinite}
-.tt-disc span{width:20px;height:20px;border-radius:50%;background:linear-gradient(135deg,#8b8b93,#3a3a40)}
-.reel-phone.paused .tt-disc{animation-play-state:paused}
 @keyframes ttSpin{to{transform:rotate(360deg)}}
-.tt-meta{position:absolute;left:12px;right:102px;bottom:calc(var(--sab) + 59px)}
-.tt-name{font-size:17px;line-height:22px;font-weight:600;margin-bottom:4px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tt-cap{font-size:15.5px;line-height:20px;color:rgba(255,255,255,.92);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.tt-nav{position:absolute;left:0;right:0;bottom:0;height:calc(49px + var(--sab));padding-bottom:var(--sab);box-sizing:border-box;background:#000;border-top:.5px solid rgba(255,255,255,.1);display:flex;text-shadow:none}
-.tt-ni{flex:1;display:flex;flex-direction:column;align-items:center;padding-top:7px;color:rgba(255,255,255,.75)}
-.tt-ni.on{color:#fff}
-.tt-ni svg{width:26px;height:26px}
-.tt-ni i{font-style:normal;font-size:10.5px;font-weight:600;line-height:14px;margin-top:1px}
-.tt-fr{width:25px;height:25px;border-radius:50%;background:linear-gradient(145deg,#77777f,#36363b);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-bottom:1px}
-.tt-new{position:relative;width:44px;height:29px;margin-top:4px}
-.tt-new::before,.tt-new::after{content:"";position:absolute;top:0;width:40px;height:29px;border-radius:9px}
-.tt-new::before{left:-2px;background:#25f4ee}.tt-new::after{right:-2px;background:#fe2c55}
-.tt-new b{position:absolute;z-index:1;inset:0 3px;border-radius:8px;background:#fff}
-.tt-new b::before,.tt-new b::after{content:"";position:absolute;left:50%;top:50%;background:#000;border-radius:1px}
-.tt-new b::before{width:15px;height:3px;margin:-1.5px 0 0 -7.5px}.tt-new b::after{width:3px;height:15px;margin:-7.5px 0 0 -1.5px}
-/* Instagram, Reels */
-.ig-top{position:absolute;left:0;right:0;top:calc(var(--sat) + 9px);height:32px;display:flex;align-items:center;justify-content:center}
-.ig-plus{position:absolute;left:15px;top:4px;width:25px;height:25px}
-.ig-filter{position:absolute;right:20px;top:3px;width:27px;height:27px}
-.ig-tabs{display:flex;align-items:center;gap:17px;font-size:23.5px;font-weight:700;letter-spacing:-.3px}
-.ig-tabs b{display:flex;align-items:center;font-weight:700}
-.ig-tabs span{color:rgba(255,255,255,.6)}
-.ig-chev{width:15px;height:15px;margin-left:4px}
-.ig-rail{position:absolute;right:9px;bottom:var(--sab);width:44px;top:0}
-.ig-act{position:absolute;left:0;width:44px;height:52px;display:flex;flex-direction:column;align-items:center}
-.ig-act svg{width:28px;height:28px}
-.ig-act b{margin-top:8px;font-size:13px;line-height:16px;font-weight:600}
-.ig-rail .ig-act:nth-child(1){bottom:398px}.ig-rail .ig-act:nth-child(2){bottom:327px}.ig-rail .ig-act:nth-child(3){bottom:254px}.ig-rail .ig-act:nth-child(4){bottom:180px}
-.ig-rail .ig-more{bottom:135px;height:28px}
-.ig-audio{position:absolute;left:7px;bottom:87px;width:30px;height:30px;border-radius:7px;border:2px solid #fff;box-sizing:border-box;overflow:hidden}
-.ig-audioin{display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:linear-gradient(145deg,#77777f,#2f2f34)}
-.ig-meta{position:absolute;left:16px;right:16px;bottom:0;top:0}
-.ig-who{position:absolute;left:0;right:67px;bottom:calc(var(--sab) + 113px);height:36px;display:flex;align-items:center}
-.ig-av{flex:none;width:36px;height:36px;border-radius:50%;background:linear-gradient(145deg,#77777f,#2f2f34);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
-.ig-name{margin-left:8px;font-size:15px;font-weight:600!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.ig-follow{flex:none;margin-left:12px;height:24px;padding:0 9px;border:1.3px solid rgba(255,255,255,.62);border-radius:8px;box-sizing:border-box;font-size:14px;font-weight:600;line-height:21px}
-.ig-cap{position:absolute;left:0;right:67px;bottom:calc(var(--sab) + 84px);font-size:15px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ig-prog{position:absolute;left:0;right:0;bottom:calc(var(--sab) + 56px);height:2px;border-radius:1px;background:rgba(255,255,255,.32);overflow:hidden}
-.ig-prog i{position:absolute;inset:0;background:#fff;transform-origin:0 50%;transform:scaleX(0)}
-.ig-bar{position:absolute;left:22px;right:22px;bottom:max(6px,calc(var(--sab) - 11px));height:58px;border-radius:30px;background:rgba(26,26,28,.9);border:.5px solid rgba(255,255,255,.14);box-sizing:border-box;display:flex;padding:0 14px;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);text-shadow:none}
-.ig-ni{flex:1;position:relative;display:flex;align-items:center;justify-content:center}
-.ig-ni svg{position:relative;width:25px;height:25px}
-.ig-ni.on::before{content:"";position:absolute;left:50%;top:5px;bottom:5px;width:82px;margin-left:-41px;border-radius:24px;background:rgba(255,255,255,.17)}
-.ig-me{position:relative;width:26px;height:26px;border-radius:50%;background:linear-gradient(145deg,#8a8a92,#3a3a40);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
-/* the controls: shown on opening, while paused, after a tap on them; hidden (and untouchable) while it plays */
-.reel-ui{position:absolute;inset:0;z-index:4;pointer-events:none}
-.rui-top,.rui-bottom,.rui-play{opacity:0;transition:opacity .2s ease;pointer-events:none}
-.reel-phone.ui-on .rui-top,.reel-phone.ui-on .rui-bottom{opacity:1;pointer-events:auto}
-.reel-phone.paused .rui-play{opacity:1}
-.rui-top{position:absolute;left:0;right:0;top:0;padding:calc(var(--sat) + 8px) 10px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(12,12,14,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
-.rui-btn{flex:none;width:44px;height:44px;border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
-.rui-btn:disabled{opacity:.3;cursor:default}
-.rui-btn:focus-visible,.rui-seg button:focus-visible,.rui-acts button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.rui-seg{display:flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.14)}
-.rui-seg button{border:0;background:transparent;color:#fff;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;height:38px;padding:0 12px;border-radius:999px;cursor:pointer}
-.rui-seg button[aria-checked="true"]{background:#fff;color:#000}
-.rui-play{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding-left:4px;box-sizing:border-box}
-.rui-bottom{position:absolute;left:0;right:0;bottom:0;padding:12px 14px calc(var(--sab) + 14px);border-radius:22px 22px 0 0;background:rgba(12,12,14,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);display:flex;flex-direction:column;gap:12px}
-.rui-row{display:flex;align-items:center;gap:10px;min-height:40px}
-.rui-line{flex:1;min-width:0;margin:0;font-size:14px;line-height:18px;color:rgba(255,255,255,.82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rui-nav{flex:none;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
-.rui-nav .rui-btn{width:40px;height:40px}
-.rui-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.rui-acts button{height:48px;border-radius:14px;font:650 16px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;cursor:pointer}
-.rui-ok{border:0;background:#fff;color:#000}
-.rui-ok.armed{background:var(--ok,#34c759);color:#000}
-.rui-no{border:1.5px solid rgba(255,255,255,.55);background:transparent;color:#fff}
-.rui-done{margin:0;font-size:17px;font-weight:700}
-.rui-done.ok{color:var(--ok,#34c759)}.rui-done.no{color:var(--bad,#ff453a)}
-#workspace .edline{font-size:13px;line-height:1.35;color:var(--uv);margin:0;overflow-wrap:anywhere}
-#workspace .edhook{font-size:14px;margin:0;overflow-wrap:anywhere}
 /* 6 Dec 2026 (Social Farm UI overhaul, review P3): the caption's class was edpost, which Ready to post's cards also carry,
    so every Ready card was drawn at 80% and 12 px ("Take it and download" looked switched off) */
-#workspace .edcaption{font-size:13px;margin:4px 0 0;color:var(--uv);overflow-wrap:anywhere}
-#workspace .edcaption span{font-weight:600}
 .edacts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .edok,.edno{min-height:48px;border-radius:12px;border:0;font:700 15px var(--sans, sans-serif);cursor:pointer}
 .edok{background:var(--paper);color:var(--ink)}
 .edno{background:transparent;color:var(--paper);border:1px solid var(--glass-line)}
 .edok:disabled,.edno:disabled{opacity:.5}
 /* 2 Dec 2026: no preset reasons (typed only); a small "Approve with a note" under Approve / Reject */
-.edlikebtn{display:block;width:100%;min-height:44px;margin-top:4px;background:transparent;border:0;color:var(--uv);font:500 14px var(--sans, sans-serif);cursor:pointer;text-decoration:underline}
-#workspace .edq,#workspace .edstate{margin:0;font-weight:600}
-.edmore,.edall{width:100%;margin:14px 0 0}
-.edmake fieldset{border:0;padding:0;margin:0 0 10px}
-.edmake legend{font-size:15px;margin:0 0 6px}
-#workspace .edcheck{display:flex;align-items:center;gap:10px;min-height:44px;margin:0 0 4px}
-#workspace .edcheck input{width:22px;min-height:22px;height:22px;margin:0;flex:0 0 22px}
-#workspace .edest{font-weight:600}
-.edjobs{display:grid;gap:8px}
+#workspace .edq{margin:0;font-weight:600}
 /* 2 Dec 2026: a cancelled job is finished, in grey; an open job's Cancel asks first. 6 Dec 2026 (UI overhaul, J2): job
    states are a 4 px edge too (P2 block): accent running, grey waiting, green done, red failed, grey and dimmed cancelled */
-#workspace .edjob .edacts{margin-top:8px}
-#workspace .edjw{font-weight:700;margin:0 0 4px}
 #workspace .ednum{font:700 28px/1.1 var(--sans, sans-serif);margin:0 0 6px}
 .edrows{list-style:none;padding:0;margin:0}
 .edrows li{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-top:.5px solid var(--glass-line)}
 .edrows li span{flex:1;min-width:0;overflow-wrap:anywhere}
 .edrows li i{color:var(--uv);font-style:normal;font-size:13px}
 .edlow{color:var(--amber, #FBBF24)}
-.edmake .edchoice{display:flex;flex-wrap:wrap;gap:0 18px}
-.edmake .edchoice legend{flex-basis:100%}
 #workspace .edsmall{flex-basis:100%;font-size:14px;margin:2px 0 0}
 /* Make overhaul (3 Dec 2026; mac-worker/MAKE-UI-RESEARCH.md): one page, Mood -> Song -> Genre -> Edit style -> its
    options -> How many -> Made by, answered sections folded to one line, a Make bar pinned to the bottom. Only the
    accent marks a pick; amber warns (films left tonight, a song cleared); red is for errors and job problems only. */
-#workspace .edlive,#workspace .edmake .vh{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;opacity:0}
-#workspace .edmake fieldset{border:0;padding:0;margin:0;min-width:0}
-.edsec{margin:0 0 10px;border-radius:var(--r-in, 16px)}
-.edsec.locked{opacity:.45}
-#workspace .edsechead{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin:0 0 6px;padding:0;font:700 13px/1.2 var(--sans, sans-serif);letter-spacing:.08em;text-transform:uppercase;color:var(--uv);background:transparent;border:0;text-align:left}
-#workspace button.edsechead{cursor:pointer;padding:0 12px;border-radius:12px;background:var(--glass-2);border:.5px solid var(--glass-line)}
-#workspace .edsechead b{margin-left:auto;font:600 16px var(--sans, sans-serif);letter-spacing:0;text-transform:none;color:var(--paper);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#workspace .edsechead i{font-style:normal;color:var(--uv);font-size:18px}
+#workspace .edlive{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;opacity:0}
 #workspace .edleg{width:100%;padding:0;margin:0 0 6px}
-#workspace .edleg .edsechead{margin:0}
-.edsn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;border-radius:50%;background:var(--glass-2);border:.5px solid var(--glass-line);font:700 13px var(--sans, sans-serif);letter-spacing:0;color:var(--paper)}
-.edtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-#workspace .edtile,#workspace .edsong,#workspace .edchip,#workspace .edstyle{position:relative;display:flex;margin:0;cursor:pointer;border-radius:var(--r-in, 16px);background:var(--glass-2);border:.5px solid var(--glass-line);color:var(--paper);transition:transform .12s ease,background-color .18s ease,border-color .18s ease;-webkit-tap-highlight-color:transparent}
-#workspace .edtile{flex-direction:column;justify-content:center;gap:2px;min-height:64px;padding:10px}
-#workspace .edtile b{font:600 15px var(--sans, sans-serif)}
-#workspace .edtile small{font-size:13px;color:var(--uv)}
 /* Set up's style form sits in an extra card: two mood tiles a row on a narrow phone so "Heartbreak" fits (review, 5 Dec 2026) */
-@media(max-width:419px){#workspace .edsuform .edtiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#workspace .edtile:active,#workspace .edsong:active,#workspace .edchip:active,#workspace .edstyle:active,.edround:active,.edquick button:active,.edseg label:active{transform:scale(.97)}
-#workspace .edtile.on,#workspace .edsong.on,#workspace .edchip.on,#workspace .edstyle.on{background:var(--accent-soft);border-color:var(--accent-line)}
-#workspace .edtile.on::after,#workspace .edsong.on::after,#workspace .edstyle.on::after{content:"✓";position:absolute;top:8px;right:10px;font:700 14px var(--sans, sans-serif);color:var(--accent)}
-#workspace .edmake :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#workspace .edtile:has(input:focus-visible),#workspace .edsong:has(input:focus-visible),#workspace .edchip:has(input:focus-visible),#workspace .edstyle:has(input:focus-visible),.edseg label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.edsongs{display:grid;gap:6px}
-#workspace .edsong{align-items:center;flex-wrap:wrap;gap:4px 10px;width:100%;min-height:56px;padding:8px 36px 8px 14px;text-align:left;font:inherit}
-#workspace .edsong b{font:600 16px var(--sans, sans-serif)}
 .edpills{display:flex;gap:4px;margin-left:auto}
 .edpills i{font-style:normal;font:500 13px var(--sans, sans-serif);padding:2px 9px;border-radius:999px;border:.5px solid var(--glass-line);color:var(--uv)}
-#workspace .edsong.off,#workspace .edstyle.off{opacity:.5;cursor:not-allowed}
 /* 6 Dec 2026 (UI overhaul, review M4): no line through a song that doesn't fit; it is grey with its reason */
-.edwhy{font-size:13px;color:var(--uv);flex-basis:100%}
-#workspace .edsong.said,#workspace .edstyle.said{opacity:.85;animation:edno .3s ease}
-#workspace .edsong.said .edwhy,#workspace .edstyle.said .edwhy{color:var(--amber, #FBBF24)}
 @keyframes edno{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 .edchips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}
 .edchips::-webkit-scrollbar{display:none}
-#workspace .edchip{flex:none;flex-direction:column;justify-content:center;min-height:44px;padding:6px 18px;border-radius:999px;font:600 15px var(--sans, sans-serif)}
-#workspace .edchip.on{background:var(--paper);color:var(--ink);border-color:transparent}
 .edleft{font:600 13px var(--sans, sans-serif);color:var(--amber, #FBBF24)}
-#workspace .edchip.on .edleft{color:#92400e}
-.edstyles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#workspace .edstyle{flex-direction:column;gap:4px;padding:10px;text-align:left;font:inherit;width:100%}
-/* 7 Dec 2026 (Make rework): the three group cards (full width, one under the other), the stock line on a card and on a
-   Ready bank, the fixed-recipe line, the caption lines (Next / Edit / Remove, each >= 44 px), a cleared-choice note */
-#workspace .mkgroups{display:grid;grid-template-columns:1fr;gap:8px}
-#workspace .mkvibes{grid-template-columns:repeat(2,minmax(0,1fr))}
-#workspace .edstyle.off{opacity:.62}
-#workspace .mkgroup{min-height:64px;padding:12px 14px}
-#workspace .mkgroup b{font-size:17px}
-#workspace .mkgroup .edready{margin-top:2px;font:600 13px var(--sans, sans-serif);color:var(--muted)}
-#workspace .edstyle.off .edwhy,#workspace .edsong.off .edwhy{color:var(--paper);opacity:.9}
-/* 7 Dec 2026 (Make chooser): the chooser's cards open a screen (a › on the right); a group's screen has ‹ Back on top
-   and its name; after Make, the confirmation's buttons stack (each >= 44 px). On a phone the Jobs list is hidden while a
-   group's screen is open (it shows on the chooser and after Make); side by side on a wide screen it stays. */
-#workspace .mk-chooser .edsechead{margin-bottom:10px}
-#workspace button.mkgroup{padding-right:40px;font:inherit}
-#workspace .mkgo{position:absolute;right:14px;top:50%;transform:translateY(-50%);font:400 26px/1 var(--sans, sans-serif);color:var(--muted)}
-#workspace .mktop{margin:-4px 0 4px}
-#workspace .mkback{display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:44px;margin-left:-8px;padding:0 12px 0 8px;border:0;border-radius:999px;background:transparent;color:var(--accent);font:600 16px var(--sans, sans-serif);cursor:pointer}
-#workspace .mkback span{font-size:24px;line-height:1}
-#workspace .mkback:active{background:var(--accent-soft)}
-#workspace .mkh{margin:0 0 4px;font-size:24px;line-height:1.2}
-#workspace .mkh:focus{outline:none}
-#workspace .mkhint{margin:0 0 14px}
-#workspace .mkdoneok{margin:6px 0 16px;font-size:16px;line-height:1.4}
-#workspace .mkdoneacts{display:grid;gap:10px}
-#workspace .mkdoneacts button{min-height:48px;width:100%;justify-content:center}
-#workspace .mkdoneacts .sendbtn{background:var(--accent);color:var(--accent-ink)}
 
-#workspace .mkfixed{margin:2px 0 14px;padding:10px 12px;border-radius:12px;background:var(--glass-2);border:.5px solid var(--glass-line)}
-#workspace .mknote{color:var(--amber, #FBBF24)}
-#workspace .mkcaps{list-style:none;margin:6px 0 8px;padding:0;display:grid;gap:8px}
-#workspace .mkcap{padding:10px 12px;border-radius:12px;background:var(--glass-2);border:.5px solid var(--glass-line)}
-#workspace .mkcapt{margin:0 0 8px;font-size:15px;line-height:1.35;color:var(--paper);overflow-wrap:anywhere}
-#workspace .mkcapn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:8px;border-radius:50%;background:var(--glass-1, transparent);border:.5px solid var(--glass-line);font:700 12px var(--sans, sans-serif);color:var(--muted);vertical-align:1px}
-#workspace .mkown{font:600 11px var(--sans, sans-serif);letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
-#workspace .mkcapacts{display:flex;gap:8px;flex-wrap:wrap}
-#workspace .mkcapacts button,#workspace .mkcapbtns button,#workspace .mkcapedit button{min-height:44px;min-width:64px}
-#workspace .mkcapedit textarea{width:100%;min-height:64px;box-sizing:border-box;padding:10px;border-radius:10px;font:inherit;font-size:16px;color:var(--paper);background:var(--bg, transparent);border:.5px solid var(--glass-line)}
-#workspace .mkcaprest{margin:0 0 8px;font-size:14px;color:var(--muted)}
-#workspace .mkstock{margin:0 0 12px;padding:8px 12px;border-radius:12px;background:var(--glass-2);border:.5px solid var(--glass-line)}
-#workspace .mkstock.is-low{border-color:var(--amber, #FBBF24)}
 /* 8 Dec 2026 (Luke: "let's improve the UI for that photo switching"): Girl Power's photo picker. One big 9:16 preview
    (swipe / ‹ › / arrow keys) with a faint sample of the line where the Mac puts it (top third, centred, black serif:
    Instrument Serif at the Mac's size, 89 of 1080 px wide, 0.92 leading, centre 400 of 1920 px), its place and dots, a
    filmstrip (the one picked framed in the accent; in Rotate between, ticks), One photo | Rotate between above. */
-#workspace .mkpmode{margin:4px 0 10px}
-#workspace .mkpmode .edseg{width:100%}
-#workspace .mkpmode .edseg label{flex:1 1 0;justify-content:center}
 .mkpv{position:relative;width:min(100%,272px,max(200px,calc((100svh - 300px) * .5625)));margin:0 auto;aspect-ratio:9/16;border-radius:22px;overflow:hidden;background:#8b8b8b;container-type:inline-size;box-shadow:0 0 0 .5px var(--glass-edge, rgba(255,255,255,.11)),0 18px 40px rgba(0,0,0,.38);outline:none}
 .mkpv:focus-visible{box-shadow:0 0 0 3px var(--accent),0 18px 40px rgba(0,0,0,.38)}
 .mkpvtrack{display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
 .mkpvtrack::-webkit-scrollbar{display:none}
-.mkpvslide{flex:0 0 100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always}
-.mkpvslide img{display:block;width:100%;height:100%;object-fit:cover;-webkit-user-drag:none;user-select:none}
-.mkpvnone{display:flex;align-items:center;justify-content:center;height:100%;font:600 14px var(--sans, sans-serif);color:#2a2a2a}
 .mkpvline{position:absolute;left:50%;top:20.8%;width:86%;margin:0;transform:translate(-50%,-50%);pointer-events:none;text-align:center;
   font:400 24px/.92 "Instrument Serif",Georgia,"Times New Roman",serif;font-size:8.24cqw;letter-spacing:-.015em;color:#0a0a0a;-webkit-text-stroke:.025em #0a0a0a;opacity:.78;text-wrap:balance;overflow-wrap:break-word}
 .mkpvtag{position:absolute;top:10px;left:10px;padding:3px 9px 4px;border-radius:999px;background:rgba(10,12,18,.42);color:rgba(255,255,255,.88);font:500 11px/1.2 var(--sans, sans-serif);letter-spacing:.02em;pointer-events:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-.mkpvarrow{position:absolute;top:50%;width:44px;height:44px;margin-top:-22px;padding:0;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(10,12,18,.46);color:#fff;font:300 26px/1 var(--sans, sans-serif);cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:opacity .18s ease,transform .12s ease}
-.mkpvarrow span{margin-top:-3px}
-.mkpvarrow.mkprev{left:6px}
-.mkpvarrow.mknext{right:6px}
-.mkpvarrow:active{transform:scale(.92)}
-.mkpvarrow[aria-disabled=true]{opacity:0;pointer-events:none}
-.mkpvarrow:focus-visible,.mkpvtick:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.mkpvtick:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .mkpvtick{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);min-height:44px;padding:0 18px;border:0;border-radius:999px;background:rgba(10,12,18,.62);color:#fff;font:600 15px var(--sans, sans-serif);white-space:nowrap;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .mkpvtick.on{background:var(--accent);color:var(--accent-ink)}
-#workspace .mkpvcap{display:flex;align-items:baseline;justify-content:center;gap:10px;margin:12px 0 0}
-#workspace .mkpvcap b{font:600 17px var(--sans, sans-serif);color:var(--paper)}
-#workspace .mkpvpos{font:500 14px var(--sans, sans-serif);color:var(--muted);font-variant-numeric:tabular-nums}
 #workspace .mkdots{display:flex;justify-content:center;gap:6px;margin:8px 0 14px}
 .mkdots i{display:block;width:6px;height:6px;border-radius:3px;background:var(--muted);opacity:.4;transition:width .2s ease,background-color .2s ease,opacity .2s ease}
 .mkdots i.in{opacity:.9;background:var(--accent)}
 .mkdots i.on{width:18px;opacity:1;background:var(--accent)}
-.edclrall{margin:0 0 10px}  /* 11 Dec 2026: Clear all failed, above the jobs */
 /* 11 Dec 2026: Herself Journal (js/hq-edits.js hjPosHtml / hjFontHtml / hjColorHtml): the caption-height slider, a 9:16
    preview with TikTok's top bar shaded, font chips written in their own look, colour chips. The preview's fonts are
    stand-ins close to what the Mac mini renders with. */
-#workspace .hjy{display:flex;align-items:center;gap:10px;margin:0 0 12px}
-#workspace .hjy span{font:600 14px var(--sans, sans-serif);color:var(--muted);white-space:nowrap}
-#workspace .hjy input[type=range]{flex:1;min-height:44px;margin:0;accent-color:var(--accent);cursor:pointer}
-.hjpv{position:relative;width:min(100%,272px,max(200px,calc((100svh - 300px) * .5625)));margin:0 auto;aspect-ratio:9/16;border-radius:22px;overflow:hidden;background:#8b8b8b;container-type:inline-size;box-shadow:0 0 0 .5px var(--glass-edge, rgba(255,255,255,.11)),0 18px 40px rgba(0,0,0,.38)}
-.hjpv>img{display:block;width:100%;height:100%;object-fit:cover;-webkit-user-drag:none;user-select:none}
-.hjbar{position:absolute;left:0;right:0;top:0;height:8%;background:repeating-linear-gradient(135deg,rgba(0,0,0,.34) 0 6px,rgba(0,0,0,.22) 6px 12px);border-bottom:1px dashed rgba(255,255,255,.55);pointer-events:none}
-.hjline{position:absolute;left:7%;right:7%;margin:0;pointer-events:none;text-align:center;text-wrap:balance;overflow-wrap:break-word;transition:top .08s linear;
-  font:600 16px/1.2 -apple-system,system-ui,"SF Pro Display","Helvetica Neue",sans-serif;font-size:max(13px,6.2cqw);color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.6)}
-.hjf-edits .hjline{font:400 18px/.95 "Instrument Serif",Georgia,serif;font-size:max(13px,8.4cqw);color:#0a0a0a;text-shadow:none;letter-spacing:-.01em}
-.hjf-classic .hjline{font:700 16px/1.2 "TikTok Sans","Proxima Nova",system-ui,sans-serif;font-size:max(13px,6cqw);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.8)}
-.hjf-outline .hjline{font:800 16px/1.15 system-ui,-apple-system,"Arial Black",sans-serif;font-size:max(13px,6.6cqw);color:#fff;-webkit-text-stroke:.06em #111;paint-order:stroke fill;text-shadow:none}
-.hjf-boldserif .hjline{font:900 16px/1.1 "Playfair Display",Georgia,serif;font-size:max(13px,6.8cqw);color:#f3e9d2;-webkit-text-stroke:.05em #1b1410;paint-order:stroke fill;text-shadow:none}
-.hjf-typewriter .hjline{font:500 15px/1.25 "American Typewriter","Courier New",Courier,monospace;font-size:max(13px,5.8cqw);color:#ffd23f;text-shadow:0 1px 4px rgba(0,0,0,.7)}
-.hjf-band .hjline{left:0;right:0;padding:3% 7%;background:#000;color:#fff;text-shadow:none}
-.hjc-yellow .hjline{color:#ffd23f}
-.hjc-orange .hjline{color:#ff8a1f}
-.hjc-white .hjline{color:#fff}
-.hjc-black .hjline{color:#0a0a0a;text-shadow:0 0 6px rgba(255,255,255,.5)}
-.hjc-cream .hjline{color:#f3e9d2}
-.hjf-band.hjc-black .hjline{background:#fff;text-shadow:none}
-.hjtag{position:absolute;bottom:8px;left:8px;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 13px;border:0;border-radius:999px;background:rgba(10,12,18,.62);color:#fff;font:600 13px/1.2 var(--sans, sans-serif);cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.hjtag::before{content:"";position:absolute;inset:-6px}
-.hjtag:active{transform:scale(.96)}
-.hjtag:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.reel-stage .hjstill{position:absolute;top:0;left:50%;width:auto;height:100%;margin:0;border-radius:0;box-shadow:none;transform:translateX(-50%)}
-.reel-phone.still .rui-play{display:none}
-.rui-gap{width:40px;flex:none}
-.hjplay{position:absolute;right:4px;bottom:4px;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:rgba(10,12,18,.62);color:#fff;font:600 13px/1 var(--sans, sans-serif);pointer-events:none}
-#workspace .hjfonts,#workspace .hjcolors{display:flex;flex-wrap:wrap;gap:8px}
-#workspace .hjfont,#workspace .hjcolor{min-height:44px}
-#workspace .hjfont small{font:500 13px/1.3 var(--sans, sans-serif);color:var(--muted)}
-#workspace .hjfont.on small{color:inherit;opacity:.8}
-#workspace .hjf-suggest .hjfname{font:600 15px var(--sans, sans-serif)}
-#workspace .hjf-fp .hjfname{font:600 16px -apple-system,system-ui,"SF Pro Display",sans-serif}
-#workspace .hjf-edits .hjfname{font:400 20px/1 "Instrument Serif",Georgia,serif}
-#workspace .hjf-classic .hjfname{font:700 15px "TikTok Sans","Proxima Nova",system-ui,sans-serif}
-#workspace .hjf-outline .hjfname{font:800 16px system-ui,-apple-system,sans-serif;-webkit-text-stroke:.05em currentColor;letter-spacing:.01em}
-#workspace .hjf-boldserif .hjfname{font:900 17px "Playfair Display",Georgia,serif}
-#workspace .hjf-typewriter .hjfname{font:500 15px "American Typewriter","Courier New",monospace}
-#workspace .hjf-band .hjfname{padding:2px 8px;background:#000;color:#fff;font:600 14px system-ui,-apple-system,sans-serif}
-#workspace .hjcolor{flex-direction:row;align-items:center;gap:8px}
-.hjsw{display:inline-block;width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 1px rgba(127,127,127,.6)}
 .hjsw-auto{background:conic-gradient(#ffd23f,#ff8a1f,#fff,#0a0a0a,#f3e9d2,#ffd23f)}
 .hjsw-yellow{background:#ffd23f}
 .hjsw-orange{background:#ff8a1f}
 .hjsw-white{background:#fff}
 .hjsw-black{background:#0a0a0a}
 .hjsw-cream{background:#f3e9d2}
-@media (prefers-reduced-motion:reduce){.hjline{transition:none}}
-.mkstrip{display:flex;gap:9px;overflow-x:auto;margin:0 -6px 6px;padding:6px 6px 4px;scrollbar-width:none;justify-content:safe center}
-.mkstrip::-webkit-scrollbar{display:none}
-.mkthumb{position:relative;flex:0 0 54px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.mkthumb .mkpimg{position:relative;display:block;width:54px;aspect-ratio:9/16;border-radius:10px;overflow:visible;background:var(--glass-2);box-shadow:0 0 0 .5px var(--glass-line);transition:box-shadow .15s ease,opacity .15s ease,transform .12s ease}
-.mkthumb .mkpimg img{display:block;width:100%;height:100%;border-radius:10px;object-fit:cover}
-.mkthumb .mkpnone{display:flex;align-items:center;justify-content:center;height:100%;font:600 16px var(--sans, sans-serif);color:var(--muted)}
-.mkthumb b{max-width:62px;font:600 12px/1.2 var(--sans, sans-serif);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mkthumb:active .mkpimg{transform:scale(.95)}
-.mkthumb.on .mkpimg{box-shadow:0 0 0 2px var(--ink, #0B0D12),0 0 0 4px var(--accent)}
-.mkthumb.on b{color:var(--accent)}
-.mkthumb:has(input:focus-visible) .mkpimg{outline:2px solid var(--paper);outline-offset:6px}
-.mkstrip.mkrot .mkthumb:not(.on) .mkpimg{opacity:.5}
-.mkstrip.mkrot .mkthumb .mkpimg::after{content:"";position:absolute;top:5px;right:5px;width:18px;height:18px;box-sizing:border-box;border-radius:50%;border:1.5px solid #fff;background:rgba(10,12,18,.35);box-shadow:0 1px 3px rgba(0,0,0,.35)}
-.mkstrip.mkrot .mkthumb.on .mkpimg::after{content:"✓";display:flex;align-items:center;justify-content:center;border-color:var(--accent);background:var(--accent);color:var(--accent-ink);font:700 11px/1 var(--sans, sans-serif)}
-.mkstrip.mkrot .mkthumb.view b{color:var(--paper);text-decoration:underline 2px var(--accent);text-underline-offset:4px}
-#workspace .mkpsay{margin:2px 0 6px;text-align:center;color:var(--paper)}
-@media (prefers-reduced-motion:reduce){.mkpvarrow,.mkdots i,.mkthumb .mkpimg{transition:none}.mkthumb:active .mkpimg,.mkpvarrow:active{transform:none}}
-@media (prefers-color-scheme:light){.mkpv{box-shadow:0 0 0 .5px rgba(18,20,26,.14),0 14px 32px rgba(18,20,26,.22)}.mkpv:focus-visible{box-shadow:0 0 0 3px var(--accent),0 14px 32px rgba(18,20,26,.22)}.mkthumb.on .mkpimg{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--accent)}}
-/* 7 Dec 2026 (Farm UI round 2): Post › Ready's setting sits under the cards (never stretched across a desktop), a low
-   group says so in one amber line on top */
-#workspace .edgrid + .mkstock,#workspace .wscard + .mkstock{margin:16px 0 12px;max-width:560px}
-#workspace .mkstock.is-low{border-color:var(--glass-line)}
-#workspace .fmlowtop{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:0 0 12px;padding:8px 8px 8px 14px;border-radius:12px;border:1px solid var(--warn-line);background:var(--warn-soft);color:var(--paper);font-weight:600;max-width:560px}
-#workspace .fmlowtop .copybtn{min-height:44px}
+@media (prefers-reduced-motion:reduce){.mkdots i{transition:none}}
+@media (prefers-color-scheme:light){.mkpv{box-shadow:0 0 0 .5px rgba(18,20,26,.14),0 14px 32px rgba(18,20,26,.22)}.mkpv:focus-visible{box-shadow:0 0 0 3px var(--accent),0 14px 32px rgba(18,20,26,.22)}}
 /* 7 Dec 2026 (bot uploads): Laura's "not enough approved for tomorrow", the no-YouTube-channel line, Posts a day */
-#workspace .fmshort{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px 10px 14px;border-radius:12px;border:1px solid var(--warn-line);background:var(--warn-soft);color:var(--paper);font-weight:600;max-width:560px}
-#workspace .fmshort .copybtn{min-height:44px}
 #workspace .fmchecks{margin:0 0 12px}
 #workspace .edfreq{display:flex;align-items:center;gap:8px;margin:4px 0 12px;font-size:14px}
 #workspace .edfreq input{width:72px;min-height:44px}
@@ -1900,9 +1590,6 @@ html.reel-open,html.reel-open body{overflow:hidden}
 #workspace .fmdonel time{flex:none;min-width:44px;opacity:.75;font-variant-numeric:tabular-nums}
 #workspace .fmnoted{display:block;margin-top:6px;font-size:.8rem}
 #workspace .fmmnote{font-size:.7rem;opacity:.8;margin-left:4px}
-#workspace .fmtrkgroup{margin-top:14px}
-#workspace .edstyle b{font:600 15px var(--sans, sans-serif)}
-#workspace .edstyle small{font-size:13px;color:var(--uv);line-height:1.3}
 .edthumb{position:relative;display:block;flex:none;align-self:center;width:120px;max-width:100%;aspect-ratio:9/16;margin:0 auto 4px;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,#1c1c22,#050505 70%)}
 .edthumb .edth-pic{position:absolute;left:8%;right:8%;top:26%;height:30%;border-radius:4px;background:linear-gradient(150deg,#3b3f52,#16171d)}
 .edthumb .edth-cap{position:absolute;left:24%;right:24%;top:62%;height:5px;border-radius:3px;background:rgba(255,255,255,.7)}
@@ -1913,133 +1600,36 @@ html.reel-open,html.reel-open body{overflow:hidden}
 .edthumb.flow .edth-cap{left:34%;right:34%;top:46%;height:4px}
 .edsoonpill{align-self:flex-start;padding:2px 9px;border-radius:999px;border:.5px solid var(--glass-line);font:600 13px var(--sans, sans-serif);color:var(--uv)}
 #workspace .edlab{margin:8px 0 6px;font-weight:600}
-.edseg{display:flex;gap:4px;padding:4px;margin:0 0 4px;border-radius:999px;background:rgba(255,255,255,.055);border:.5px solid var(--glass-line)}
-#workspace .edseg label{position:relative;flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;margin:0;padding:0 8px;border-radius:999px;font:600 14px var(--sans, sans-serif);text-align:center;color:var(--uv);cursor:pointer;transition:background-color .18s ease}
-#workspace .edseg label.on{background:var(--paper);color:var(--ink)}
-.edstep{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-.edround{width:44px;height:44px;border-radius:50%;border:.5px solid var(--glass-line);background:var(--glass-2);color:var(--paper);font:600 22px var(--sans, sans-serif);cursor:pointer}
-#workspace .edstep .ednum{min-width:44px;margin:0;text-align:center}
-.edquick{display:flex;gap:6px;margin-left:12px} /* 7 Dec 2026 (Farm UI round 2): beside the − / +, not pushed to the far edge */
-.edquick button{min-width:44px;min-height:44px;border-radius:999px;border:.5px solid var(--glass-line);background:transparent;color:var(--uv);font:600 15px var(--sans, sans-serif);cursor:pointer}
-.edquick button.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--paper)}
-#workspace .edlast{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin:0 0 12px;padding:0 14px;border-radius:999px;border:.5px solid var(--accent-line);background:var(--accent-soft);color:var(--paper);font:600 14px var(--sans, sans-serif);text-align:left;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#workspace .edlang{margin:6px 0 10px}
-.edbar{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;gap:10px;margin:12px -14px -14px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border-top:.5px solid var(--glass-line);border-radius:0 0 var(--r-in, 16px) var(--r-in, 16px)}
-#workspace .edsum{flex:1;min-width:0;margin:0;font-size:14px;color:var(--uv);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.edbar .sendbtn{flex:none;background:var(--accent);color:var(--accent-ink)}
-/* phones (review, 3 Dec 2026): Make lives in the Farm workspace, where the tab bar is hidden (body.ws-on .nav), so
-   the bar sits on the bottom edge and its own padding clears the home indicator. Where the floating pill nav does
-   show (bottom 10 px + safe area, about 69 px tall), the bar sits above it. */
-@media(max-width:899px){body:not(.ws-on) .edbar{bottom:calc(84px + env(safe-area-inset-bottom));padding-bottom:10px}}
-/* 6 Dec 2026 (fix round, persona): in the Farm on a phone the Make bar stacked on the Farm's own bar (about 190 px of
-   the screen) and hid the step names and the "Asked for" line. It is the end of the form there, not sticky. */
-@media(max-width:899px){body.ws-farm .edbar{position:static;margin:16px 0 0;padding:12px 0 0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border:0;border-top:.5px solid var(--glass-line);box-shadow:none}}
-/* (Make is drawn again on every pick, so sections do not animate in: they would flash on each tap) */
-@media(prefers-reduced-motion:reduce){#workspace .edsong.said,#workspace .edstyle.said{animation:none}#workspace .edmake *{transition:none}}
-/* job notes from the Mac (3 Dec 2026): red = a problem with the job, amber = a suggestion */
-.ednotes{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px}
-.ednotes li{display:flex;align-items:baseline;gap:8px;font-size:14px;line-height:1.35}
-.ednb{flex:none;width:10px;height:10px;border-radius:50%;transform:translateY(1px)}
-.ednb.red{background:var(--red, #FF7A7A);box-shadow:0 0 6px rgba(255,122,122,.5)}
-.ednb.yellow{background:var(--amber, #FBBF24);box-shadow:0 0 6px rgba(251,191,36,.45)}
 /* Style banks, fan pages and "was it posted?" (5 Dec 2026, js/hq-edits.js; spec 2026-12-05-hq-style-banks-design).
    Amber = running low / downloaded and waiting; green = a bot matched the video; light green = the page posted that
    day; red = nothing seen 48 h after the take; grey = no handle to check. The accent still marks a pick. */
 #workspace .edlowline{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:6px 6px 6px 14px;border-radius:14px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);color:var(--amber,#FBBF24);font-weight:600;font-size:15px}
 #workspace .edlowline span{flex:1;min-width:0}
 #workspace .edlowline .copybtn{flex:none;min-height:44px;border-color:rgba(251,191,36,.5);color:var(--paper)}
-#workspace .edtag{font-weight:700;color:var(--paper)}
-.edlowpill{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:rgba(251,191,36,.16);border:.5px solid rgba(251,191,36,.55);color:var(--amber,#FBBF24);font:700 13px/18px var(--sans, sans-serif);font-style:normal;letter-spacing:0;text-transform:none}
 #workspace .edpreset{padding:12px}
-#workspace .edpreset .edready{margin-top:2px;font:600 14px var(--sans, sans-serif);color:var(--uv)}
 #workspace .edpreset.low{border-color:rgba(251,191,36,.5)}
 .edfixed{margin:0 0 10px;padding:4px 10px 8px;border-radius:var(--r-in, 16px);border:.5px dashed var(--glass-line);background:rgba(255,255,255,.025)}
-#workspace .edsec.fixed{margin:0}
-#workspace .edsec.fixed .edsechead{margin:0;border-bottom:.5px solid var(--glass-line)}
 .edlock{flex:none;display:inline-flex;align-items:center;color:var(--muted);font-style:normal}
 #workspace .edfixed .ednote{margin:8px 0 0}
 #workspace .edfirst .sendbtn{width:100%;margin-top:8px}
 /* Ready to post: bank chips, who is posting, the page it's for, Take */
-/* every bank in view, Unsorted and the low pill too (review, 5 Dec 2026: no hidden sideways row) */
-.edbanks{display:flex;flex-wrap:wrap;gap:8px;padding:2px 1px 4px;margin:0 0 10px}
-.edbank{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 8px 6px 16px;border-radius:999px;border:.5px solid var(--glass-line);background:var(--glass-2);color:var(--paper);font:600 15px var(--sans, sans-serif);cursor:pointer;transition:transform .12s ease,background-color .18s ease}
-.edbank:active{transform:scale(.97)}
-.edbank .edbn{min-width:26px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.08);font:700 14px/18px var(--sans, sans-serif);text-align:center}
-.edbank.on{background:var(--paper);color:var(--ink);border-color:transparent}
-.edbank.on .edbn{background:rgba(0,0,0,.1)}
-.edbank.low{border-color:rgba(251,191,36,.55)}
-.edbank .edlowpill{margin-left:-2px;margin-right:4px}
 /* the picked bank is light here, so its low pill goes dark amber (about 7:1) */
-.edbank.on .edlowpill{color:#92400e;background:rgba(146,64,14,.12);border-color:rgba(146,64,14,.55)}
 .edposter{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0 0 12px}
 #workspace .edposter .edlab{margin:0;flex:none}
 .edposter .edwho{flex:1;min-width:200px;margin:0}
 /* 5 Dec 2026 (separate logins): "Posting as <name>" replaces the Luke / Lilian choice */
 #workspace p.edposter.edwho{display:block;font-size:14px;color:var(--uv);margin:0 0 12px}
 #workspace p.edposter.edwho b{color:var(--paper);font-weight:700}
-.edseg button{flex:1;min-height:44px;margin:0;padding:0 8px;border:0;border-radius:999px;background:transparent;font:600 15px var(--sans, sans-serif);color:var(--uv);cursor:pointer;transition:background-color .18s ease}
-.edseg button.on{background:var(--paper);color:var(--ink)}
-#workspace .edfor{margin:2px 0 6px;font-size:14px;color:var(--uv)}
-#workspace .edfor select{margin-top:4px}
-#workspace .edfor1{margin:2px 0 6px;font-size:14px;color:var(--uv)}
-#workspace .edfor1 b{color:var(--paper)}
 .edacts.one{grid-template-columns:1fr}
 .edacts + .edacts{margin-top:6px}
-#workspace .edwide{width:100%;margin-top:6px}
-.edtakenlist{margin:0 0 14px}
 #workspace .edsubh{margin:4px 0 8px;font:700 13px/1.2 var(--sans, sans-serif);letter-spacing:.08em;text-transform:uppercase;color:var(--amber,#FBBF24)}
-#workspace .edtakenc{border-color:rgba(251,191,36,.4);margin:0 0 8px}
-#workspace .edtakenc .edline{font-size:15px;color:var(--paper);margin:0 0 2px}
-#workspace .edtakenc .dmeta{margin:0 0 10px}
 /* 5 Dec 2026 (hold until posted everywhere): the held card's line, its platforms, its saved mark, red; warming up */
 #workspace .edheld{margin:0 0 4px;font:600 14px/1.35 var(--sans, sans-serif);color:var(--amber,#FBBF24)}
 #workspace .edheld.s-posted{color:#4ade80}
 #workspace .edheld.s-missing{color:var(--red)}
-#workspace .edtakenc .edplats{margin:0 0 8px}
-#workspace .edtakenc.edredc{border-color:rgba(255,122,122,.55);background:rgba(255,59,69,.06)}
-#workspace .edsavedl{margin:0 0 8px;font-size:14px}
-.edacts.edmarks{margin-top:6px}
-#workspace .edwarmnote{margin:2px 0 6px;color:var(--amber,#FBBF24)}
 #workspace .edwarm{margin:-4px 0 8px;font-size:14px;color:var(--uv)}
-.edgrid.edswap > *,.edarrive{animation:edrise .42s cubic-bezier(.22,.9,.24,1) both}
-.edgrid.edswap > :nth-child(2){animation-delay:40ms}.edgrid.edswap > :nth-child(3){animation-delay:80ms}.edgrid.edswap > :nth-child(4){animation-delay:120ms}.edgrid.edswap > :nth-child(n+5){animation-delay:160ms}
+.edarrive{animation:edrise .42s cubic-bezier(.22,.9,.24,1) both}
 @keyframes edrise{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
-/* Posted: one card per page, every take with its state */
-.edtally{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
-.edtl{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border-radius:999px;border:.5px solid var(--glass-line);font:600 14px var(--sans, sans-serif);color:var(--uv)}
-.edtl b{color:var(--paper)}
-.edtl.s-missing{border-color:rgba(255,122,122,.55)}.edtl.s-missing b{color:var(--red)}
-.edtl.s-downloaded b{color:var(--amber,#FBBF24)}.edtl.s-posted b{color:#4ade80}.edtl.s-day b{color:#a7f3d0}
-#workspace .edtrkpage h3{margin:0 0 2px}
-.edret{font:600 13px var(--sans, sans-serif);color:var(--muted);border:.5px solid var(--glass-line);border-radius:999px;padding:1px 8px;vertical-align:middle}
-#workspace .edchecks{margin:6px 0 10px;font-size:14px;color:var(--uv)}
-.edtrks{display:grid;gap:8px}
-.edtrk{position:relative;padding:12px 12px 12px 16px;border-radius:14px;background:var(--glass-2);border:.5px solid var(--glass-line);overflow:hidden}
-.edtrk::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--muted)}
-.edtrk.s-downloaded::before{background:var(--amber,#FBBF24)}
-.edtrk.s-posted::before{background:#22c55e}
-.edtrk.s-day::before{background:#86efac}
-.edtrk.s-missing{border-color:rgba(255,122,122,.45);background:rgba(255,59,69,.06)}
-.edtrk.s-missing::before{background:var(--red)}
-.edtrkh{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 10px}
-#workspace .edtrkt{flex:1 1 200px;min-width:0;margin:0;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
-.edpill{flex:none;display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 10px;border-radius:999px;font:700 13px/1.3 var(--sans, sans-serif);border:.5px solid var(--glass-line);color:var(--uv)}
-.edpill::before{content:"";width:8px;height:8px;border-radius:50%;flex:none;background:currentColor}
-.edpill.s-downloaded{color:var(--amber,#FBBF24);border-color:rgba(251,191,36,.5)}
-.edpill.s-posted{color:#4ade80;border-color:rgba(74,222,128,.5)}
-.edpill.s-day{color:#a7f3d0;border-color:rgba(167,243,208,.45)}
-.edpill.s-missing{color:var(--red);border-color:rgba(255,122,122,.55)}
-.edpill.s-nohandle{color:var(--muted)}
-#workspace .edtrk .dmeta{margin:6px 0 0}
-.edplats{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
-.edplat{display:flex;align-items:baseline;gap:8px;font-size:14px;line-height:1.35;color:var(--uv)}
-.edpi{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font:800 13px/1 var(--sans, sans-serif);border:.5px solid var(--glass-line);transform:translateY(4px)}
-.edplat.p-posted{color:var(--paper)}.edplat.p-posted .edpi{background:#22c55e;color:#04210f;border-color:transparent}
-.edplat.p-day .edpi{background:#a7f3d0;color:#064e3b;border-color:transparent}
-.edplat.p-missing{color:var(--red)}.edplat.p-missing .edpi{background:var(--red);color:#2a0507;border-color:transparent}
-.edplat.p-waiting .edpi{color:var(--amber,#FBBF24);border-color:rgba(251,191,36,.5)}
-.edplat a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 6px;margin-left:4px;color:var(--accent);font-weight:700;text-decoration:none}
-#workspace .edtrk .edacts{margin-top:10px}
 /* Set up: styles and pages */
 #workspace .edsu h3{margin:0 0 4px}
 #workspace .edfam{margin:14px 0 8px;font:700 13px/1.2 var(--sans, sans-serif);letter-spacing:.08em;text-transform:uppercase;color:var(--uv)}
@@ -2054,12 +1644,10 @@ html.reel-open,html.reel-open body{overflow:hidden}
 #workspace .edsuform{border:1px solid var(--accent-line);background:rgba(255,255,255,.03)}
 #workspace .edsuform h4{margin:0 0 10px;font-size:16px}
 #workspace .edsuform .vh{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;opacity:0}
-#workspace .edsuform .edstyles p.edstyle{margin:0;cursor:not-allowed}
-#workspace .edsuform .edstyle>b,#workspace .edpreset>b{padding-right:16px} /* the ✓ never sits on the name */
+#workspace .edpreset>b{padding-right:16px} /* the ✓ never sits on the name */
 #workspace .edsuform .edacts{margin-top:12px}
 .edretired{margin:8px 0 0}
 .edretired summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--uv);font-weight:600}
-#workspace .edok2{color:#4ade80}
 /* Social Farm UI overhaul (6 Dec 2026). P0: the date range and Sources change nothing in the Farm (Log out and who is
    logged in are at the foot of Pages), and BADSCANDAL's sheet and desk bars are not about the Farm. */
 body.ws-farm .rangebox,body.ws-farm #healthBtn,body.ws-farm #rangeCustom,body.ws-farm #sheetOff,body.ws-farm .livebar,body.ws-farm #netBar{display:none}
@@ -2080,18 +1668,14 @@ body.ws-farm .rangebox,body.ws-farm #healthBtn,body.ws-farm #rangeCustom,body.ws
 #workspace .fmrow .copybtn{flex:none}
 #workspace .fmheld{margin:8px 0 0}
 #workspace .fmheld > summary{color:var(--uv)}
-#workspace .edtakenlist > summary{color:var(--paper)}
 /* P1 (6 Dec 2026): the Farm's own bar / rail (#farmNav, the same .nav look as BADSCANDAL's), no card around the page,
    a title per area, Post's three parts, Today's tiles, Make with its jobs beside it on a wide screen */
 #farmNav{display:none}
 body.ws-farm #farmNav{display:flex}
-/* 8 Dec 2026 (Content · Accounts): the one bar shows each half's own areas. Content: Review, Library, Make. Accounts (v2): Home, Accounts, Schedule, Phones. Was: the
-   account groups (key "pages") and Phones (the iPhone farm and the Mac mini) */
+/* The one bar shows Farm's areas (Home, Accounts, Calendar, Phones) only in Farm; on Ads it holds Ads. 28 Dec 2026: the
+   old Content areas (Review, Library, Make) are deleted */
 body.ws-farm:not(.ws-accounts) #farmNav [data-farea="home"],body.ws-farm:not(.ws-accounts) #farmNav [data-farea="phones"],
-body.ws-farm:not(.ws-accounts) #farmNav [data-farea="farm"],body.ws-farm:not(.ws-accounts) #farmNav [data-farea="sched"],
-body.ws-accounts #farmNav [data-farea="review"],body.ws-accounts #farmNav [data-farea="post"],body.ws-accounts #farmNav [data-farea="make"]{display:none}
-/* 26 Dec 2026: HQ is Farm only; Content (Review, Library, Make) is off the bar everywhere */
-#farmNav [data-farea="review"],#farmNav [data-farea="post"],#farmNav [data-farea="make"]{display:none}
+body.ws-farm:not(.ws-accounts) #farmNav [data-farea="farm"],body.ws-farm:not(.ws-accounts) #farmNav [data-farea="sched"]{display:none}
 /* 8 Dec 2026 (Accounts v2; Luke: "get rid of the groups thing ... literally make it like Pamba"): Home, the account
    list (one row per social account; cards on a phone), an account's tabs, Add an account, the Library's Schedule */
 .achead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:4px 0 10px}
@@ -2125,10 +1709,7 @@ body.ws-accounts #farmNav [data-farea="review"],body.ws-accounts #farmNav [data-
 .fmfldl{font-weight:600;margin:10px 0 0}
 #workspace .acchecks label.fmswitch{margin:0;padding:4px 0;min-height:44px;align-items:center}#workspace .acchecks .fmswitch input{margin:0}
 .acdanger{max-width:640px}
-.acfor{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 #workspace label.fmsacc{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;font-weight:600}#workspace .fmsacc select{min-height:44px;font:inherit;font-weight:400;width:auto;flex:0 1 320px;max-width:100%}
-.fmwhen{margin:6px 0 8px}
-#workspace .edbyhand{display:flex;width:100%;justify-content:center;font-size:14px;margin-top:2px}
 .hmtop{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
 #workspace .hmbig{font:700 44px/1.05 var(--sans,sans-serif);letter-spacing:-.03em;margin:2px 0 4px;font-variant-numeric:tabular-nums}
 .hmpost p{margin:4px 0 10px;font-size:16px}
@@ -2193,20 +1774,13 @@ body.ws-farm #workspace .vhead h1{font-size:34px;letter-spacing:-.025em}
 #workspace .fmhead{margin:2px 0 12px;flex-wrap:wrap}
 #workspace .fmhead .vsub{font-size:15px}
 #workspace .fmhead .vsub b{color:var(--paper)}
-.nav .nbadge.fmb-acc{background:var(--accent);color:var(--accent-ink)}
-.nav .nbadge.fmb-neu{background:var(--ink-3,#2a2a2a);color:var(--paper)}
 .nav .nbadge.fmb-red{background:#DC2F38;color:#fff}
 .fmseg{display:flex;gap:4px;padding:4px;margin:0 0 14px;border-radius:999px;background:var(--glass-2);border:.5px solid var(--glass-line);max-width:520px}
 .fmseg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 8px;border:0;border-radius:999px;background:transparent;color:var(--uv);font:600 15px var(--sans,sans-serif);cursor:pointer}
 .fmseg button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
-.fmcount{display:inline-block;min-width:22px;padding:0 7px;border-radius:999px;font:700 13px/20px var(--sans,sans-serif);text-align:center}
-.fmcount.fmb-neu{background:var(--glass-2);color:inherit;box-shadow:inset 0 0 0 .5px var(--glass-line)}
-.fmcount.fmb-red{background:#DC2F38;color:#fff}
-.fmseg button[aria-selected="true"] .fmcount.fmb-neu{background:rgba(0,0,0,.14);box-shadow:none}
 .fmsec{margin:0 0 24px}
 #workspace h2.t-lbl{margin:0 2px 10px;font:500 13px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .fmstatus{margin:0 0 12px;padding:10px 14px;border-radius:var(--r-in,16px);background:var(--glass);border:.5px solid var(--glass-line)}
-#workspace .fmstatus .edlight{margin:0}
 #workspace .fmstatus .ednote{margin:6px 0 0}
 .fmtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0}
 .fmtile{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;min-height:92px;padding:12px;border-radius:var(--r-in,16px);background:var(--glass);border:.5px solid var(--glass-line);color:var(--paper);text-align:left;cursor:pointer;font:inherit}
@@ -2219,7 +1793,6 @@ body.ws-farm #workspace .vhead h1{font-size:34px;letter-spacing:-.025em}
 .fmtile:active{transform:scale(.98)}
 .fm-text{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;border:0;background:transparent;color:var(--uv);font:600 15px var(--sans,sans-serif);cursor:pointer;text-align:left}
 .fm-text:hover{color:var(--paper)}
-#workspace .fmlearnlink{margin:10px 0 0}
 #workspace .fmfoot{margin:20px 2px 0;font-size:13px;color:var(--muted)}
 #workspace .fmh3{margin:16px 0 8px;font-size:17px}
 #workspace .fmbig{margin:0;font-size:17px;font-weight:600}
@@ -2228,31 +1801,14 @@ body.ws-farm #workspace .vhead h1{font-size:34px;letter-spacing:-.025em}
 .fmpill{display:inline-flex;align-items:center;gap:6px;padding:1px 9px;border-radius:999px;font:600 13px/20px var(--sans,sans-serif);border:.5px solid var(--glass-line);color:var(--uv)}
 .fmpill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .fmpill.s-ok{color:var(--ok,#4ade80)}.fmpill.s-warn{color:var(--warn,#FBBF24)}.fmpill.s-bad{color:var(--red)}
-.fmmake,#fmMakeForm{min-width:0}
-#mkPanels:not([hidden]){margin-bottom:18px}
-#mkPanels[hidden],#mkPanels section[hidden]{display:none}
-/* Downloads (6 Dec 2026, js/hq-edits.js): paste a magnet in Make, MagnetDown on the Mac mini starts it; live progress */
+/* The Mac mini box in Phones (6 Dec 2026, js/hq-edits.js; its Film downloads neighbour was deleted 28 Dec 2026) */
 #workspace .fmdl > .t-lbl{margin:20px 2px 10px}
 @media(min-width:1000px){#workspace .fmdl > .t-lbl{margin-top:0}}
 /* Shared surfaces for downloads and Mac reports. */
 #workspace .fmdl{margin:20px 0 0;padding:0 14px;border-radius:var(--r-in,16px);background:var(--glass);border:.5px solid var(--glass-line)}
 
 #workspace .fmdlcount{margin-left:4px;color:var(--muted);font-weight:500}
-#workspace #fmDlBody{padding:14px 0}
-.fmdlrow{display:flex;gap:8px;align-items:stretch}
-.fmdlrow input{flex:1;min-width:0;min-height:44px;padding:0 12px;border-radius:12px;border:.5px solid var(--glass-line);background:var(--accent-soft);color:var(--paper);font:15px/1.2 var(--mono,ui-monospace,monospace)}
-.fmdlrow .sendbtn{flex:none;min-height:44px;background:var(--accent);color:var(--accent-ink)}
-#fmDlMsg{margin:6px 2px 0;min-height:1em}
 .fmdlapp{margin:4px 2px 10px}
-.fmdlname{font-weight:600;word-break:break-word;margin:6px 0}
-.fmdlbar{height:8px;border-radius:99px;background:var(--glass-line);overflow:hidden;margin:6px 0 4px}
-.fmdlbar i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .5s ease}
-.fmdlcard.s-seeding .fmdlbar i,.fmdlcard.s-done .fmdlbar i{background:var(--ok,#4ade80)}
-.fmdlcard.s-error .fmdlbar i{background:var(--red)}
-#workspace .fmdlcard{box-shadow:inset 4px 0 0 var(--grey-mark)}
-#workspace .fmdlcard.s-downloading{box-shadow:inset 4px 0 0 var(--accent)}
-#workspace .fmdlcard.s-seeding,#workspace .fmdlcard.s-done{box-shadow:inset 4px 0 0 var(--ok)}
-#workspace .fmdlcard.s-error{box-shadow:inset 4px 0 0 var(--red)}
 /* The iPhone farm (8 Dec 2026, js/hq-edits.js farm section): Accounts › Farm, Schedule, Phones */
 .fmfarm{display:grid;gap:12px}
 .fmacards{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
@@ -2352,8 +1908,6 @@ html.shot-open{overflow:hidden}
 .fmmday{display:grid;align-content:start;gap:4px;min-height:64px;min-width:0;padding:6px 4px;border:0;border-radius:10px;background:var(--s1,rgba(127,127,127,.08));color:inherit;font:inherit;cursor:pointer;text-align:left}
 .fmmday b{font-size:13px}.fmmday.fmout2{opacity:.4}
 .fmmdots{display:flex;flex-wrap:wrap;gap:3px}.fmmdots i{width:auto;min-width:9px;height:auto;min-height:9px;padding:0 3px;border-radius:999px;font:700 13px/14px var(--sans,sans-serif);font-style:normal;color:#0b0d12;box-sizing:border-box}
-.fmautowrap{display:grid;gap:6px}
-.fmautoopt summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted)}
 @media(max-width:600px){
   .fmacards{grid-template-columns:minmax(0,1fr)}
   .fmweek{grid-template-columns:minmax(0,1fr)}
@@ -2367,7 +1921,7 @@ html.shot-open{overflow:hidden}
   .fmshots img{height:80px}
   .fmmove{flex-direction:column;align-items:stretch}.fmmove label{display:grid;gap:4px}
 }
-/* Mac mini log (8 Dec 2026, js/hq-edits.js): a fold under Film downloads */
+/* Mac mini log (8 Dec 2026, js/hq-edits.js): a fold in Phones */
 #workspace .fmmc{margin-top:12px}
 #workspace .fmmcfold > summary{min-height:52px}
 #workspace .fmmcfold[open] > #fmMcBody{padding:0 0 14px}
@@ -2391,116 +1945,51 @@ html.shot-open{overflow:hidden}
 :root{--ok:#4ade80;--ok-soft:rgba(74,222,128,.12);--ok-line:rgba(74,222,128,.45);--warn:#FBBF24;--warn-soft:rgba(251,191,36,.10);--warn-line:rgba(251,191,36,.45);
   --bad:var(--red);--bad-soft:var(--red-soft,rgba(255,122,122,.12));--bad-line:var(--red-line,rgba(255,122,122,.42))}
 /* warnings and their pills */
-#workspace .edwarn,#workspace .edwarmnote,.edleft,#workspace .edsong.said .edwhy,#workspace .edstyle.said .edwhy{color:var(--warn)}
-#workspace .edchip.on .edleft{color:var(--warn)}
+#workspace .edwarn,.edleft{color:var(--warn)}
 #workspace .edlowline{border:1px solid var(--warn-line);background:var(--warn-soft);color:var(--warn)}
 #workspace .edlowline .copybtn{border-color:var(--warn-line)}
-.edlowpill,.edbank.on .edlowpill{background:var(--warn-soft);border:.5px solid var(--warn-line);color:var(--warn)}
-#workspace .edpreset.low,.edsucard.low,.edbank.low{border-color:var(--warn-line)}
-.ednb.yellow{background:var(--warn);box-shadow:none}.ednb.red{background:var(--bad);box-shadow:none}
-#workspace .edlight.on::before{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
-#workspace .edok2{color:var(--ok)}
+#workspace .edpreset.low,.edsucard.low{border-color:var(--warn-line)}
 /* status edges */
 #workspace .edcard.done{opacity:1}
 #workspace .edcard.ok{border:.5px solid var(--ok-line);box-shadow:inset 4px 0 0 var(--ok)}
 #workspace .edcard.no{border:.5px solid var(--bad-line);background:var(--bad-soft);box-shadow:inset 4px 0 0 var(--bad)}
-#workspace .edcard.ok .edstate{color:var(--ok)}
-#workspace .edcard.no .edstate{color:var(--bad)}
-#workspace .edjob{box-shadow:inset 4px 0 0 var(--grey-mark)}
-#workspace .edjob.run{box-shadow:inset 4px 0 0 var(--accent)}
-#workspace .edjob.done{border:.5px solid var(--glass-line);box-shadow:inset 4px 0 0 var(--ok)}
-#workspace .edjob.done .edjw{color:var(--ok)}
-#workspace .edjob.cancelled{border:.5px solid var(--glass-line);box-shadow:inset 4px 0 0 var(--grey-mark);opacity:.75}
-#workspace .edjob.cancelled .edjw{color:var(--muted)}
-#workspace .edjob.bad{border-color:var(--bad-line);box-shadow:inset 4px 0 0 var(--bad)}
-#workspace .edjob.bad .edjw{color:var(--bad)}
-#workspace .edtakenc{border-color:var(--glass-line);box-shadow:inset 4px 0 0 var(--warn)}
-#workspace .edtakenc.edredc{border-color:var(--bad-line);background:var(--bad-soft);box-shadow:inset 4px 0 0 var(--bad)}
-#workspace .edtakenc.edsavedc:not(.edredc){box-shadow:inset 4px 0 0 var(--warn)}
 #workspace .edheld{color:var(--warn)}
 #workspace .edheld.s-posted{color:var(--ok)}
 #workspace .edheld.s-missing{color:var(--bad)}
-.edtrk.s-downloaded::before{background:var(--warn)}
-.edtrk.s-posted::before{background:var(--ok)}
-.edtrk.s-day::before{background:var(--ok);opacity:.5}
-.edtrk.s-missing{border-color:var(--bad-line);background:var(--bad-soft)}
-.edtrk.s-missing::before{background:var(--bad)}
-.edpill.s-downloaded{color:var(--warn);border-color:var(--warn-line);background:var(--warn-soft)}
-.edpill.s-posted{color:var(--ok);border-color:var(--ok-line);background:var(--ok-soft)}
-.edpill.s-day{color:var(--ok);border-color:var(--ok-line)}
-.edpill.s-missing{color:var(--bad);border-color:var(--bad-line);background:var(--bad-soft)}
-.edplat.p-posted .edpi{background:var(--ok);color:var(--ink);border-color:transparent}
-.edplat.p-day .edpi{background:var(--ok-soft);color:var(--ok);border-color:var(--ok-line)}
-.edplat.p-missing{color:var(--bad)}.edplat.p-missing .edpi{background:var(--bad);color:#fff;border-color:transparent}
-.edplat.p-waiting .edpi{color:var(--warn);border-color:var(--warn-line)}
 /* the four button tiers */
 #workspace .edok,body.ws-farm #workspace button.wsgo{min-height:48px;padding:0 20px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font:700 15px var(--sans,sans-serif);cursor:pointer}
 #workspace .edno{min-height:48px;padding:0 18px;border-radius:999px;border:.5px solid var(--glass-line);background:rgba(255,255,255,.06);color:var(--paper);font:600 15px var(--sans,sans-serif);cursor:pointer}
-#workspace .edlikebtn{text-decoration:none;font:600 15px var(--sans,sans-serif);color:var(--uv)}
 .fm-danger{min-height:48px;padding:0 18px;border-radius:999px;border:1px solid var(--bad-line);background:transparent;color:var(--bad);font:700 15px var(--sans,sans-serif);cursor:pointer}
 .fm-danger:disabled,.fm-text:disabled{opacity:.5;cursor:default}
 #workspace .edacts .fm-text{justify-content:center}
 /* one selection look */
-#workspace .edseg label.on,.edseg button.on{background:var(--accent-soft);color:var(--paper);box-shadow:inset 0 0 0 .5px var(--accent-line)}
-#workspace .edchip.on{background:var(--accent-soft);color:var(--paper);border-color:var(--accent-line)}
-.edbank.on{background:var(--accent-soft);color:var(--paper);border-color:var(--accent-line)}
-.edbank.on .edbn{background:var(--glass-2)}
 .fmseg button[aria-selected="true"]{background:var(--accent-soft);color:var(--paper);box-shadow:inset 0 0 0 .5px var(--accent-line)}
-.fmseg button[aria-selected="true"] .fmcount.fmb-neu{background:var(--glass-2);box-shadow:inset 0 0 0 .5px var(--glass-line)}
 /* eyebrows (mono, like .t-lbl), card titles 17/600, meta never under 13 */
-#workspace p.edsechead,#workspace legend.edsechead,#workspace .edsubh,#workspace .edfam{font:500 13px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-#workspace .edsuh,#workspace .edsuform h4,#workspace .edtrkpage h3{font-size:17px;font-weight:600}
-#workspace .dmeta,#workspace .edline,#workspace .edsmall{font-size:13px}
+#workspace .edsubh,#workspace .edfam{font:500 13px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+#workspace .edsuh,#workspace .edsuform h4{font-size:17px;font-weight:600}
+#workspace .dmeta,#workspace .edsmall{font-size:13px}
 /* P3 (6 Dec 2026): per screen. Review: the style as a pill (dashed when there is none yet), how it was made behind
    Details, a decided card says so in big letters with Undo beside it and its video dimmed; Approve all asks in a row of
    its own. Under 420 px one card per row, the video on the left and the buttons stacked on the right (two narrow
    columns squeezed Approve and Reject to about 80 px). */
-#workspace .edtag{display:inline-block;padding:1px 8px;margin-right:2px;border-radius:999px;background:var(--accent-soft);box-shadow:inset 0 0 0 .5px var(--accent-line);color:var(--paper);font:600 13px/20px var(--sans,sans-serif)}
-#workspace .edtag.is-none{background:transparent;box-shadow:none;border:1px dashed var(--glass-line);color:var(--muted)}
-#workspace .eddet summary{min-height:44px;display:flex;align-items:center;font:600 14px var(--sans,sans-serif);color:var(--uv);cursor:pointer}
-#workspace .eddet .edsmall,#workspace .eddet .edcaption{margin:0 0 6px;color:var(--muted)}
-#workspace .eddecided{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-#workspace .eddecided .edstate{font:700 17px var(--sans,sans-serif)}
-#workspace .eddecided .copybtn{min-height:44px;padding:0 16px}
-#workspace .ednoteq{margin:4px 0 0;font-size:13px;color:var(--muted)}
-#workspace .edcard.done .edvid{opacity:.45}
-#workspace .fmconfirm{margin:14px 0 0;padding:12px;border-radius:var(--r-in,16px);border:.5px solid var(--accent-line);background:var(--accent-soft)}
-#workspace .fmconfirm .edq{margin:0 0 10px}
-#workspace .edall{max-width:420px}
 #workspace label.edq{display:block;margin:0 0 6px;font-weight:600}
 @media(max-width:419px){
-  body.ws-farm .edgrid{grid-template-columns:minmax(0,1fr)}
   body.ws-farm .edcard:not(.wide){display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);column-gap:10px;align-content:start;grid-auto-flow:row dense}
-  body.ws-farm .edcard:not(.wide) > .edvid{grid-column:1;grid-row:1 / span 8;align-self:start}
-  body.ws-farm .edcard:not(.wide) > :not(.edvid){grid-column:2}
   body.ws-farm .edcard:not(.wide) .edacts{grid-template-columns:minmax(0,1fr)}
-  body.ws-farm .edcard:not(.wide) .edfoot{align-self:start}
 }
 /* P3 Jobs (6 Dec 2026): a pill + the words on one line, accent edge only on the job the Mac is on, the finished ones
    folded */
-#workspace .edjhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px}
-#workspace .edjhead .edjw{margin:0;font-weight:600}
-#workspace .edjob.run .edjw{color:var(--paper)}
 #workspace .fmpill.s-acc{color:var(--paper);background:var(--accent-soft);border-color:var(--accent-line)}
-#workspace .fmfin{margin-top:12px}
-#workspace .fmfin > summary{min-height:44px;display:flex;align-items:center;font:600 15px var(--sans,sans-serif);color:var(--uv);cursor:pointer}
-#workspace .fmfin .edjobs{margin-top:8px}
-#workspace .edmarks{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}
-.edbank{padding:4px 6px 4px 14px;font-size:14px}
 /* P3 Pages and Done (6 Dec 2026): a family with no style yet is one folded line; the bot check line folds; desktop
    keeps Pages, Post and Review lists to a readable width so buttons don't stretch across the screen */
-#workspace .edfamempty,#workspace .edcheckfold{margin:8px 0}
-#workspace .edfamempty > summary,#workspace .edcheckfold > summary{min-height:44px;display:flex;align-items:center;font:600 14px var(--sans,sans-serif);color:var(--uv);cursor:pointer}
+#workspace .edfamempty{margin:8px 0}
+#workspace .edfamempty > summary{min-height:44px;display:flex;align-items:center;font:600 14px var(--sans,sans-serif);color:var(--uv);cursor:pointer}
 #workspace .edfamempty .copybtn{margin:4px 0 8px}
 @media(min-width:900px){
-  body.ws-farm #edMain.fm-pages,body.ws-farm #edMain.fm-post .edtrkpage,body.ws-farm #edMain.fm-today{max-width:880px}
+  body.ws-farm #edMain.fm-pages,body.ws-farm #edMain.fm-today{max-width:880px}
   body.ws-farm #edMain .edacts{max-width:520px}
   body.ws-farm #edMain .edsuform{max-width:640px}
 }
-#workspace .edsavedq{display:flex;align-items:center;flex-wrap:wrap;gap:0 6px;margin:6px 0 0;font-size:14px;color:var(--muted)}
-#workspace .fmsent{margin:0 0 10px;font-weight:600}
-#workspace .edjob.edjnew{outline:2px solid var(--accent-line);outline-offset:2px}
-#workspace .fmflash{outline:3px solid var(--accent);outline-offset:3px;transition:outline-color .6s}
 /* P4 fix round (6 Dec 2026, review re-check + persona re-test), Farm only:
    - the phone header is one row (only search and refresh are left in it), about 56 px back on every screen
    - one primary look: every filled button in the Farm is the accent (Approve all, Make a style first, the Make bar)
@@ -2510,36 +1999,14 @@ html.shot-open{overflow:hidden}
    - desktop: decided buttons line up across a row of Review cards; Waiting keeps a readable width */
 @media(max-width:439px){body.ws-farm .hdr-tools{width:auto;margin-left:auto;flex-wrap:nowrap}}
 body.ws-farm #workspace .sendbtn{background:var(--accent);color:var(--accent-ink)}
-body.ws-farm #workspace .edsu,body.ws-farm #workspace .edtrkpage{background:transparent;border:0;box-shadow:none;padding:0;-webkit-backdrop-filter:none;backdrop-filter:none}
-body.ws-farm #workspace .edtrkpage{margin:0 0 22px}
-body.ws-farm #workspace .edtrkpage > h3{font:600 17px var(--sans,sans-serif);margin:0 0 4px}
-/* 7 Dec 2026 (Farm UI round 2): on a phone the page choice and Take sit beside the video (the column beside it was empty
-   and every card was a phone screen tall); up to four pages are buttons with whole names (js/hq-edits.js postActs) */
-@media(max-width:419px){
-  body.ws-farm #workspace .edcard.edpost:not(.wide) > .edfoot{grid-column:2;margin-top:6px}
-  body.ws-farm #workspace .edcard.edpost:not(.wide) .edfor{display:block;font-size:13px;color:var(--muted)}
-  body.ws-farm #workspace .edcard.edpost:not(.wide) .edfor select{min-height:44px;margin-top:4px;padding:0 26px 0 10px;text-overflow:ellipsis}
-  body.ws-farm #workspace .edcard.edpost:not(.wide) .edok{padding:0 12px;width:100%}
-  body.ws-farm #workspace .edcard.edpost:not(.wide) > .dmeta{margin:0}
-}
-#workspace .edfor select{width:100%;max-width:100%}
-/* 7 Dec 2026 (Farm UI round 2): the page to take an edit for, as buttons (whole names, they wrap, never cut off) */
-#workspace .fmpgpick{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
-#workspace .fmpgp{flex:1 1 100%;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid var(--glass-line);background:transparent;color:var(--paper);font:600 15px/1.25 var(--sans,sans-serif);text-align:left;overflow-wrap:anywhere;cursor:pointer}
-#workspace .fmpgp.on{background:var(--accent-soft);border-color:var(--accent-line);box-shadow:inset 0 0 0 .5px var(--accent-line)}
-#workspace .fmpgp.on::before{content:"✓ ";color:var(--accent)}
+body.ws-farm #workspace .edsu{background:transparent;border:0;box-shadow:none;padding:0;-webkit-backdrop-filter:none;backdrop-filter:none}
 /* 7 Dec 2026 (Accounts): a group's handles small under its name (Post › Ready's choice); the styles it handles and the
    accounts to tick in Mark posted, each a whole-row tap target */
 #workspace .fmpgh2{display:block;margin-top:2px;font:500 13px/1.3 var(--sans,sans-serif);color:var(--uv);overflow-wrap:anywhere}
-#workspace .fmpgp .fmpgh2{font-weight:500}
-#workspace .fmstylepick,#workspace .fmmarkpick{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}
-#workspace .fmstylebox,#workspace .fmmarkbox{margin:0;padding:0 12px;border-radius:12px;border:1px solid var(--glass-line);cursor:pointer}
-#workspace .fmstylebox.on,#workspace .fmmarkbox:has(input:checked){background:var(--accent-soft);border-color:var(--accent-line)}
-#workspace .fmmarkbox span{overflow-wrap:anywhere}
-#workspace p.edfor{margin:2px 0 4px}
+#workspace .fmstylepick{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}
+#workspace .fmstylebox{margin:0;padding:0 12px;border-radius:12px;border:1px solid var(--glass-line);cursor:pointer}
+#workspace .fmstylebox.on{background:var(--accent-soft);border-color:var(--accent-line)}
 body.ws-farm #workspace .fold > summary{color:var(--uv)}
-body.ws-farm .edgrid .edcard .edfoot{margin-top:auto}
-@media(min-width:900px){body.ws-farm #edMain.fm-post .edtakenlist{max-width:880px}}
 /* Pages round (6 Dec 2026): Pages is one list of page cards (a status pill + the 4 px edge, one chip per platform with a
    health dot, a meta line, Details and Edit), Styles has stock cards with a meter and the low-stock number on the card,
    the bots' cards sit at the top of Review as proper cards with the button tiers. Farm only. */
@@ -2579,11 +2046,6 @@ body.ws-farm #workspace .edsuform h4 + .ednote{margin:0 0 10px}
 .fmmeter{height:6px;border-radius:999px;background:var(--glass-2);overflow:hidden;margin:8px 0 6px}
 .fmmeter i{display:block;height:100%;border-radius:inherit;background:var(--uv)}
 .fmmeter.s-warn i{background:var(--warn)}.fmmeter.s-bad i{background:var(--bad)}
-.fmstock{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
-.fmstock b{color:var(--paper);font-weight:600}
-.fmthr{display:inline-flex;align-items:center;gap:6px}
-.fmthr output{min-width:28px;text-align:center;font:700 17px var(--sans,sans-serif);color:var(--paper);font-variant-numeric:tabular-nums}
-.fmthr .edround{width:44px;height:44px}
 .nav .nbadge.fmdot{min-width:10px;width:10px;height:10px;padding:0;border-radius:50%;font-size:0}
 .nav .nbadge.fmb-warn{background:#F59E0B;color:#1A1205}
 /* Pages fix round (6 Dec 2026): the name and the pill share line 1 (the type moved to the meta line); a chip's state
@@ -2714,7 +2176,6 @@ body.ws-farm .fmbots .fmrisk{color:var(--bad)}
   :root{--ok:#047857;--ok-soft:rgba(4,120,87,.10);--ok-line:rgba(4,120,87,.40);--warn:#92400e;--warn-soft:rgba(146,64,14,.08);--warn-line:rgba(146,64,14,.40);
     --bad:#9f1239;--bad-soft:rgba(159,18,57,.08);--bad-line:rgba(159,18,57,.40)}
   body.ws-farm{--accent-soft:rgba(55,48,163,.10);--accent-line:rgba(55,48,163,.35);--glass-2:rgba(18,20,26,.04);--fld-bg:#fff}
-  body.ws-farm .nav .nbadge.fmb-neu{background:#e6e8ee;color:#12141a}
   /* 6 Dec 2026 (review): the sheets (People, Sources, details) stayed dark glass while the text turned dark: 1.2-1.5:1.
      Light glass here, like the header */
   .moresheet{background:rgba(255,255,255,.94)}
@@ -3383,7 +2844,7 @@ body::before{background:var(--grain),
 .view > p.sub{max-width:62ch;margin:0 0 20px}
 .sech,#songs .sech.relh{font-size:24px;line-height:1.1;font-weight:750;letter-spacing:-.03em;margin:36px 0 4px}
 .sech.first,#songs .sech.relh.first{margin-top:12px}
-.t-lbl,.lbl,.lblh,#shell th,#workspace p.edsechead,#workspace legend.edsechead,#workspace .edsubh,#workspace .edfam,.dfrom{font-family:var(--mono);font-weight:500;letter-spacing:.04em;color:var(--muted)}
+.t-lbl,.lbl,.lblh,#shell th,#workspace .edsubh,#workspace .edfam,.dfrom{font-family:var(--mono);font-weight:500;letter-spacing:.04em;color:var(--muted)}
 .num,.t-big,.big{font-feature-settings:"tnum","ss01"}
 @media(min-width:900px){
   .vhead h1,.view > h2,.view > .row h2,#songs .songs-head h2,body.ws-farm #workspace .vhead h1{font-size:64px}
@@ -3439,7 +2900,7 @@ a.t-card:hover,button.t-card:hover,#shell a.tile:hover{border-color:var(--accent
 .pg .toggle,.pg .seg,.fmseg,.wsswitch{background:var(--fill-1);border:1px solid var(--glass-line);border-radius:999px;padding:3px;gap:2px;box-shadow:inset 0 1px 2px rgba(0,0,0,.18)}
 .wsswitch button,.fmseg button{border:0;background:transparent;color:var(--uv);border-radius:999px}
 .wsswitch button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);box-shadow:inset 0 -1px 0 rgba(0,0,0,.14),0 6px 14px -8px rgba(0,0,0,.6)}
-.fmseg button[aria-selected="true"],.pg .toggle button.on,.pg .seg button.on,#workspace .edseg label.on,.edseg button.on{background:var(--lens);color:var(--paper);box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 1px var(--glass-line),0 4px 12px -6px rgba(0,0,0,.5)}
+.fmseg button[aria-selected="true"],.pg .toggle button.on,.pg .seg button.on{background:var(--lens);color:var(--paper);box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 1px var(--glass-line),0 4px 12px -6px rgba(0,0,0,.5)}
 /* progress */
 .capbar{background:var(--fill-1)}
 .capbar i{background:var(--aurora)}
@@ -3691,50 +3152,9 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
 /* No zoom on the phone (26 Nov 2026, Luke: HQ should feel like an app). iOS zooms into any field under 16px when
    it is tapped, so on the phone every input, select and textarea is 16px, whatever rule above set it smaller
    (#rangeSel 14px, #fAd/#fCc 13px, .pg .tools select 11px). Keep this the LAST rule: new fields stay safe. */
-/* 8 Dec 2026 (Accounts v3): the Library's account ticks and Upload, Going out's lights (information only), a countdown
-   and "running now" on the schedule, the Activity feed (laid out like Pamba's), the records kept by hand on an account */
+/* 8 Dec 2026 (Accounts v3): a countdown and "running now" on the schedule, the Activity feed (laid out like Pamba's), the
+   records kept by hand on an account. 28 Dec 2026: the Library's account ticks and Upload, and Going out, are deleted */
 .acheadbtns{display:flex;gap:8px;flex-wrap:wrap}
-.actick{display:grid;gap:6px;margin:0 0 8px}
-/* 11 Dec 2026 (hs-fixes; Luke: "the text is off center"): Make's label rule made it a left-aligned block */
-#workspace .edmake .hsbtn{display:flex;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;min-height:48px;padding:8px 18px;line-height:1.25;margin:0}
-#workspace .edmake .hsnote{text-align:center;margin:0}
-.hsadd{margin:4px 0 0;display:grid;gap:8px}.hsbtn{min-height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}.hsbtn.dis{opacity:.55;pointer-events:none}.hsadd:focus-within .hsbtn{outline:2px solid var(--accent-line,#fff);outline-offset:2px}.hsrows{list-style:none;margin:0;padding:0;display:grid;gap:6px}.hsrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:14px}.hsrow b{overflow-wrap:anywhere}.hsrow progress{flex-basis:100%;height:6px}.hsrow.hs-failed .hsword{color:var(--red,#FF3B45)}.hsword{font-size:13px}
-.edpick{margin:0 0 10px}.edpickset{margin:0 0 6px}.edpickset p{margin:0 0 4px}.edpicklose{margin:4px 0 8px;padding-left:18px;font-size:13px}.edpick .edacts button{min-height:44px}
-#workspace label.actk{display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px;padding:4px 10px;margin:0;border-radius:12px;border:.5px solid var(--glass-line);background:var(--glass-2);cursor:pointer;font-weight:400}
-#workspace label.actk.on{border-color:var(--accent-line)}
-#workspace .actk input{width:22px;min-width:22px;max-width:22px;height:22px;min-height:22px;flex:none;margin:0;padding:0}
-.actk span{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
-.actk b{overflow-wrap:anywhere;min-width:0}.actk small{flex-basis:100%;font-size:13px}
-.actalso{margin:0 0 6px}
-.upbar{margin:0 0 12px}.upbar .copybtn{min-height:44px;padding:0 16px}
-#workspace .upform{max-width:560px;margin:0 0 14px}
-.upname{margin:4px 0 0}
-#workspace .edhand{margin:0 0 14px}
-#workspace .edhand .edhandc{margin-top:8px}
-.golights{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
-/* 9 Dec 2026: Going out shows the video, when each app posts it, who approved it, Cancel, and filters */
-.gofils{display:flex;flex-wrap:wrap;gap:8px 12px;margin:4px 0 12px}
-.gofil{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--muted,#9aa)}
-.gofil select{min-width:140px;min-height:44px}
-.govid{max-width:180px;margin:8px 0;aspect-ratio:9/16;border-radius:10px;overflow:hidden;background:#000}
-.govid video{width:100%;height:100%;object-fit:cover;display:block}
-.gotimes{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;font-size:14px}
-.goask{margin-top:10px}
-.gothen{flex-wrap:wrap}
-.golight{display:grid;grid-template-columns:12px minmax(110px,190px) minmax(0,1fr);gap:4px 10px;align-items:baseline;font-size:14px;line-height:1.4}
-.golight > i{width:12px;height:12px;border-radius:50%;background:var(--muted);align-self:center}
-.golight.l-posted > i{background:#22c55e;box-shadow:0 0 8px rgba(34,197,94,.5)}
-.golight.l-waiting > i{background:var(--warn,#FBBF24)}
-.golight.l-problem > i{background:var(--red)}.golight.l-problem .got{color:var(--red);font-weight:600}
-.golight.l-none{opacity:.55}
-.golight .gol{min-width:0;overflow-wrap:anywhere}.golight .got{min-width:0;color:var(--uv);overflow-wrap:anywhere}
-.golight.l-posted .got{color:var(--paper)}
-.golight a{color:var(--accent);font-weight:700;text-decoration:none;display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
-.goissue{margin:8px 0 0;color:var(--red);font-size:14px}
-.gonext{margin:8px 0 0;color:#4ade80;font-size:14px;font-weight:600}
-#workspace .edtakenc.gocard{border-color:var(--glass-line)}
-#workspace .edtakenc.gocard.gogreen{border-color:rgba(74,222,128,.45)}
-#workspace .edtakenc.gocard.edredc{border-color:rgba(255,122,122,.55)}
 .fmcd{font-variant-numeric:tabular-nums;color:var(--uv);font-size:13px;font-weight:600;white-space:nowrap}
 .fmcd.fmlive{color:var(--warn,#FBBF24)}
 .fmpill.s-run{color:var(--warn,#FBBF24)}.fmpill.s-run::before{animation:fmpulse 1.4s ease-in-out infinite}
@@ -3758,7 +3178,6 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
 .acrecform{margin-top:10px;padding-top:6px;border-top:.5px solid var(--glass-line);max-width:560px}
 #workspace .actrack{max-width:640px}
 @media(max-width:520px){
-  .golight{grid-template-columns:12px minmax(0,1fr)}.golight .got{grid-column:2}
   .pact{grid-template-columns:40px 9px minmax(0,1fr);gap:8px}.pacl::before{left:52px}
   .acheadbtns{width:100%}.acheadbtns .copybtn,.acheadbtns .sendbtn{flex:1}
 }
@@ -3774,7 +3193,6 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
 .acmisst{flex:1 1 200px;min-width:0;color:var(--warn,#FBBF24);font-weight:600;font-size:15px}
 .acmiss .acacts .copybtn{min-height:44px;padding:0 18px}
 .acfornote{margin:0 0 10px;padding:8px 12px;border-radius:12px;background:rgba(251,191,36,.08);border:.5px solid rgba(251,191,36,.4)}
-.golight.l-missing > i{background:var(--warn,#FBBF24)}.golight.l-missing .got{color:var(--warn,#FBBF24);font-weight:600}
 @media(max-width:820px){
   .acniche{padding:8px}
   .acmiss{flex-direction:column;align-items:stretch;padding:10px 10px 10px 14px}.acmisst{flex:none}
@@ -3782,8 +3200,8 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
 }
 @media (max-width:899px){input,select,textarea{font-size:16px !important}}
 </style>
-<link rel="stylesheet" href="css/hq-suite.css?v=5ddd99b8746f">
-<link rel="stylesheet" href="css/hq-glass.css?v=5ddd99b8746f">
+<link rel="stylesheet" href="css/hq-suite.css?v=99ca67d163e6">
+<link rel="stylesheet" href="css/hq-glass.css?v=99ca67d163e6">
 <script id="hq-nozoom">
 /* No pinch or double-tap zoom on /hq (26 Nov 2026). Safari ignores user-scalable=no on purpose, so the gestures
    are stopped here too: gesturestart/change/end (Safari's pinch) and any touchmove with two or more fingers.
@@ -3848,13 +3266,12 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
   </div>
   <div class="wsswitch" id="wsSwitch" role="tablist" aria-label="Workspace">
     <button type="button" role="tab" data-ws="badscandal" aria-selected="true">BADSCANDAL</button>
-    <button type="button" role="tab" data-ws="farm" hidden>Content</button>
     <button type="button" role="tab" data-ws="accounts">Farm</button>
   </div>
 </header>
 <div class="rangecustom" id="rangeCustom" hidden><label class="sr" for="rFrom">From</label><input type="date" id="rFrom"><label class="sr" for="rTo">To</label><input type="date" id="rTo"></div>
 <nav class="nav fmnav" id="farmNav" aria-label="HQ sections">
-  <button type="button" data-hqads aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m6 10V4m6 16v-7m5 7H2"/></svg><span>Ads</span></button><button type="button" data-farea="review"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3.5" width="12" height="17" rx="2.5"/><path d="M9.5 12.2l1.8 1.8 3.5-3.8"/></svg><span>Review</span><i class="nbadge fmb-acc" id="editsCount" hidden></i></button><button type="button" data-fpost="ready" data-farea="post"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg><span>Library</span><i class="nbadge fmb-neu" id="fmPostCount" hidden></i></button><button type="button" data-farea="make"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg><span>Make</span></button><button type="button" data-farea="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M5.8 9.6V19a1.5 1.5 0 0 0 1.5 1.5h2.9v-5.3h3.6v5.3h2.9a1.5 1.5 0 0 0 1.5-1.5V9.6"/></svg><span>Home</span><i class="nbadge fmb-red" id="fmHomeDot" hidden></i></button><button type="button" data-farea="farm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.5c.8-3.4 3.4-5.2 6.5-5.2s5.7 1.8 6.5 5.2"/><path d="M17.5 4.5l1.5 1.5 2.5-2.8"/></svg><span>Accounts</span></button><button type="button" data-farea="sched"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M8 13.5h3M8 16.5h6"/></svg><span>Calendar</span></button><button type="button" data-farea="phones"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><span>Phones</span></button><button class="railfoot" id="logout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg><span>Log out</span></button></nav>
+  <button type="button" data-hqads aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m6 10V4m6 16v-7m5 7H2"/></svg><span>Ads</span></button><button type="button" data-farea="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M5.8 9.6V19a1.5 1.5 0 0 0 1.5 1.5h2.9v-5.3h3.6v5.3h2.9a1.5 1.5 0 0 0 1.5-1.5V9.6"/></svg><span>Home</span><i class="nbadge fmb-red" id="fmHomeDot" hidden></i></button><button type="button" data-farea="farm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.5c.8-3.4 3.4-5.2 6.5-5.2s5.7 1.8 6.5 5.2"/><path d="M17.5 4.5l1.5 1.5 2.5-2.8"/></svg><span>Accounts</span></button><button type="button" data-farea="sched"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M8 13.5h3M8 16.5h6"/></svg><span>Calendar</span></button><button type="button" data-farea="phones"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><span>Phones</span></button><button class="railfoot" id="logout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg><span>Log out</span></button></nav>
 <div class="scrim" id="scrim" hidden></div>
 <div class="moresheet detail" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle" hidden><div class="grab"></div>
   <button class="dclose" id="detailClose" type="button" aria-label="Close">✕</button>
@@ -4073,17 +3490,17 @@ header.pulse > :not(.pulse-n){color:rgba(11,11,13,.72)}
   }, 400);
 })();
 </script>
-<script src="js/hq-lib.js?v=5ddd99b8746f" defer></script>
-<script src="js/hq-motion.js?v=5ddd99b8746f" defer></script>
-<script src="js/hq.js?v=5ddd99b8746f" defer></script>
-<script src="js/hq-operators.js?v=5ddd99b8746f" defer></script>
-<script src="js/hq-shell.js?v=5ddd99b8746f" defer></script>
-<script src="js/hq-report.js?v=5ddd99b8746f" defer></script>
-<script src="js/hq-chart.js?v=5ddd99b8746f" defer></script>
-<script src="js/hq-traffic.js?v=5ddd99b8746f" defer></script>
-<script src="js/hq-workspaces.js?v=5ddd99b8746f" defer></script>
-<script src="js/hq-edits.js?v=5ddd99b8746f" defer></script>
-<script src="js/hq-app.js?v=5ddd99b8746f" defer></script>
-<script src="js/hq-cmd.js?v=5ddd99b8746f" defer></script>
+<script src="js/hq-lib.js?v=99ca67d163e6" defer></script>
+<script src="js/hq-motion.js?v=99ca67d163e6" defer></script>
+<script src="js/hq.js?v=99ca67d163e6" defer></script>
+<script src="js/hq-operators.js?v=99ca67d163e6" defer></script>
+<script src="js/hq-shell.js?v=99ca67d163e6" defer></script>
+<script src="js/hq-report.js?v=99ca67d163e6" defer></script>
+<script src="js/hq-chart.js?v=99ca67d163e6" defer></script>
+<script src="js/hq-traffic.js?v=99ca67d163e6" defer></script>
+<script src="js/hq-workspaces.js?v=99ca67d163e6" defer></script>
+<script src="js/hq-edits.js?v=99ca67d163e6" defer></script>
+<script src="js/hq-app.js?v=99ca67d163e6" defer></script>
+<script src="js/hq-cmd.js?v=99ca67d163e6" defer></script>
 </body>
 </html>

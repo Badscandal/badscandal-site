@@ -190,24 +190,6 @@ function page({ me = { name: "Luke", role: "admin", owner: true } } = {}) {
 const ITEM = (o = {}) => ({ id: STOCK.name, fileName: "a.mp4", size: 10, group: "stock", family: "stock", readyAt: NOW - H, title: "Love you", ...o });
 const POSTS = (pages, o = {}) => ({ items: [ITEM()], banks: [{ id: "stock", name: "Female power (English)", threshold: 0 }], groups: [{ key: "stock", label: "Female power (English)" }], pages: pages.map(B.pageOut), taken: [], ...o });
 
-test("page: the Library offers a locked type only to its niches (no more 'post to anyone'); unlocked, every niche that posts it", () => {
-  const { H, st } = page();
-  /* 11 Dec 2026 (library-pick-lock): Luke's login now sees the account pick first on a Female power (English) card until
-     that type is set up; "Not now" (pickSkip) gives the plain card this test checks */
-  st.pickSkip = { stock: 1 };
-  st.posts = POSTS([POWER, JOURNAL]);
-  let h = H.postActs(ITEM());
-  assert.match(h, /made_up_power/);
-  assert.match(h, /made_up_journal/);
-  st.posts = POSTS([{ ...POWER, locked: ["stock"] }, JOURNAL]);
-  h = H.postActs(ITEM());
-  assert.match(h, /made_up_power/);
-  assert.doesNotMatch(h, /made_up_journal/);
-  /* her photos & videos: the herPhotos niche, whatever stock is locked to */
-  const hers = H.postActs(ITEM({ id: HERS.name, hers: true }));
-  assert.match(hers, /made_up_journal/);
-  assert.doesNotMatch(hers, /made_up_power/);
-});
 
 test("page: Accounts asks 'Lock <type> to these accounts?' once a niche has a TikTok and an Instagram; locked shows Unlock; buttons for Luke only", () => {
   const { H } = page();
@@ -223,8 +205,3 @@ test("page: Accounts asks 'Lock <type> to these accounts?' once a niche has a Ti
   assert.match(lil.lockRowHtml(B.pageOut({ ...POWER, locked: ["stock"] })), /Locked to these accounts/);
 });
 
-test("page: Ready asks too while the bank's type isn't locked anywhere; not once it is", () => {
-  const { H } = page();
-  assert.match(H.readyHtml(POSTS([POWER, JOURNAL])), /Lock Female power \(English\) to these accounts\? <b>@made_up_power/);
-  assert.doesNotMatch(H.readyHtml(POSTS([{ ...POWER, locked: ["stock"] }, JOURNAL])), /Lock Female power \(English\) to these accounts\?/);
-});
