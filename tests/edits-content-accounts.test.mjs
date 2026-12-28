@@ -224,19 +224,21 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
   assert.match(row(), /Cancel this post\?[\s\S]*data-fmcancelyes="s1"/);
   st.fArm = "";
   const page = H.accountPageHtml({ account: { id: "tiktok:good_scandal", label: "@good_scandal (TikTok)", pageName: "Movie edits", status: "warming", warmDay: 3, paused: false,
-    warming: { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, likesFromDay: 3, daysNeeded: 7, searchOn: true, searchTerms: ["movie edits"], followOn: false },
+    warming: { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, daysNeeded: 7, searchOn: true, searchTerms: ["movie edits"], followOn: false },
     posting: { on: true, perDayFirst10: 1, perDayAfter: 2, maxPerDay: 3 } }, schedule: [], posts: [],
     activity: [{ id: "a1", at: now, kind: "warming", status: "completed", durationSec: 420, summary: { videos: 31, likes: 0, saves: 0, follows: 0, searches: ["movie edits"] }, text: "", shots: [{ id: "shot1", url: "/api/edits/farm/shot/shot1" }] }] });
   /* 8 Dec 2026 (Accounts v2): intended, the account's page has tabs: Overview · Schedule · Activity · Settings */
   assert.match(page, /day 3 of 7/);
   assert.deepEqual([...page.matchAll(/data-actab="([a-z]+)"/g)].map((m) => m[1]).slice(0, 4), ["overview", "schedule", "activity", "settings"]);
   const acc = page.match(/data-fmaccback/) && { account: { id: "tiktok:good_scandal", label: "@good_scandal (TikTok)", status: "warming", warmDay: 3, paused: false,
-    warming: { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, likesFromDay: 3, daysNeeded: 7, searchOn: true, searchTerms: ["movie edits"], followOn: false },
+    warming: { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, daysNeeded: 7, searchOn: true, searchTerms: ["movie edits"], followOn: false },
     posting: { on: true, perDayFirst10: 1, perDayAfter: 2, maxPerDay: 3 } }, schedule: [], posts: [],
     activity: [{ id: "a1", at: now, kind: "warming", status: "completed", durationSec: 420, summary: { videos: 31, likes: 0, saves: 0, follows: 0, searches: ["movie edits"] }, text: "", shots: [{ id: "shot1", url: "/api/edits/farm/shot/shot1" }] }] };
   st.acTab = "settings";
   const set = H.accountPageHtml(acc);
   assert.match(set, /data-fmterm="movie edits"/);
+  /* 28 Dec 2026 (Luke: "remove that even option to adjust that from the settings"): no likes-from-day line */
+  assert.doesNotMatch(set, /Likes from day/i);
   /* 28 Dec 2026 (Luke: "remove that daily feature"): no How often control in an account's settings */
   assert.doesNotMatch(set, /data-fmpace=/);
   st.acTab = "activity";
@@ -251,6 +253,11 @@ test("the farm screens: schedule rows, the account page, Autopost", () => {
   assert.match(H.accountPageHtml(acc), /31 videos · 1 like · searched/);
   acc.activity[0].summary = { ...acc.activity[0].summary, saves: 1, reposts: 1, savesUnconfirmed: 1 };
   assert.match(H.accountPageHtml(acc), /1 like · 1 save · 1 repost · 1 save unconfirmed/);
+  /* 28 Dec 2026 (Luke: "every session judges"): the niche share of the judged videos, right after the videos */
+  acc.activity[0].summary = { videos: 42, likes: 3, likesChecked: true, saves: 0, follows: 0, searches: [], niche: 11, judged: 42 };
+  assert.match(H.accountPageHtml(acc), /42 videos · niche 26% · 3 likes/);
+  acc.activity[0].summary = { videos: 42, likes: 3, likesChecked: true, saves: 0, follows: 0, searches: [], niche: 0, judged: 0 };
+  assert.doesNotMatch(H.accountPageHtml(acc), /niche/, "nothing judged: no share");
   assert.match(act, /src="\/api\/edits\/farm\/shot\/shot1"/);
   st.acTab = "";
   /* 28 Dec 2026: the Library card's Schedule button (autoBtn) is deleted with Content; New post books from the Calendar */

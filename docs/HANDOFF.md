@@ -1,5 +1,7 @@
 # Handoff: where HQ is and what's next (read this first)
 
+**28 Dec 2026 · Warming round 2 in review (branch `warming-round2`).** The account setting for when likes start is gone: TikTok accounts like, save and repost from day 1 at normal rates, and Instagram keeps a fixed built-in ramp in farm-link. An old stored value is dropped when read. Warm sessions now report how many videos were judged and how many were on the niche; the Activity line shows the share, e.g. "42 videos · niche 26% · 3 likes". HQ keeps `niche` and `judged` only as whole numbers with niche no larger than judged. Ships with the matching farm-link and phone changes. HQ asset stamp `c344175d3cde`.
+
 **28 Dec 2026 · HQ interface in review.** Home, Accounts, Calendar, Phones and Ads share one navigation bar. Search can open New post, Drafts and Ready when permitted. Account shortcuts suggest a destination only when one eligible group matches. Home checks bookings and the groups that can actually use a Ready video before offering a reminder.
 
 Calendar keeps filters behind one control with removable active filters. Upload accepts multiple videos. Batch review surfaces problems first and preserves the booking order. A test batch of 30 videos produced 90 matching simulated posts across six days. Phone summaries distinguish a report from confirmation. Ads keeps totals visible and folds secondary detail. The change is confined to HQ presentation, tests and documentation. No scheduling service, phone contract or account setting changed. HQ asset stamp `b777bb369d39`.

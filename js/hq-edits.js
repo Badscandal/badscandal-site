@@ -1275,7 +1275,7 @@
     /* 8 Dec 2026 (Luke: "this account is already warmed"): skip the warm-up, or set how many days it needs */
     h += '<div class="fmrow fmpace"><b>Warm-up</b><label>Days before posting ' + wsel("daysNeeded", w.daysNeeded, 0, 14) + "</label>" +
       (warm ? '<button type="button" class="copybtn" data-fmwarmed="1">Already warmed: start posting</button>' : "") + "</div>";
-    h += '<p class="dmeta">' + esc(w.sessionsPerDay) + " sessions a day, " + esc(w.minMinutes) + "–" + esc(w.maxMinutes) + " minutes each. Likes from day " + esc(w.likesFromDay) + ".</p>";
+    h += '<p class="dmeta">' + esc(w.sessionsPerDay) + " sessions a day, " + esc(w.minMinutes) + "–" + esc(w.maxMinutes) + " minutes each.</p>";
     h += followSetHtml(a);
     /* Pamba round 2: "extra scrolling around posts" */
     var mins = ""; for (var mi = 1; mi <= 15; mi++) mins += '<option value="' + mi + '"' + (mi === ap.minutes ? " selected" : "") + ">" + mi + "</option>";
@@ -2202,7 +2202,10 @@
   function actRowHtml(x, all) {
     var s = x.summary, bits = [], r = x.row;
     if (all) { bits.push(fAcc(x.account)); var ph = phoneOf(x.account); if (ph) bits.push(ph); else if (/^yt_/.test(x.kind)) bits.push("YouTube"); }
-    if (s) { bits.push(s.videos + (s.videos === 1 ? " video" : " videos")); /* 28 Dec 2026 (Luke: "make sure likes work"): a checked session's likes are ones the phone saw land */
+    if (s) { bits.push(s.videos + (s.videos === 1 ? " video" : " videos"));
+      /* 28 Dec 2026 (Luke: "every session judges"): the share of judged videos that were on the niche */
+      if (s.judged > 0 && s.niche != null) bits.push("niche " + Math.round(100 * s.niche / s.judged) + "%");
+      /* 28 Dec 2026 (Luke: "make sure likes work"): a checked session's likes are ones the phone saw land */
       bits.push(s.likesChecked ? (s.likes || 0) + (s.likes === 1 ? " like" : " likes") + (s.likesUnconfirmed ? " (" + s.likesUnconfirmed + " unconfirmed)" : "") : (s.likes || 0) + (s.likes === 1 ? " like attempt" : " like attempts")); /* 28 Dec 2026: saves and reposts are confirmed on screen in checked sessions */
       if (s.saves) bits.push(s.saves + (s.likesChecked ? (s.saves === 1 ? " save" : " saves") : (s.saves === 1 ? " save attempt" : " save attempts")));
       if (s.reposts) bits.push(s.reposts + (s.reposts === 1 ? " repost" : " reposts"));

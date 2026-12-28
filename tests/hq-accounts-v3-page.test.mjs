@@ -368,7 +368,7 @@ test("css: the new parts keep HQ's rules (nothing under 13 px, 44 px taps), and 
 test("farm account Settings: a Phone picker of the phones the farm reports; choosing one saves it", () => {
   const { H, st } = edits({ desk: DESK() });
   st.farm = FARM();
-  const a = { ...st.farm.accounts[0], phone: "", warming: { on: true, daysNeeded: 0, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, likesFromDay: 3, aroundPosts: { on: false, minutes: 5 } }, posting: { everyDays: 1, perDayFirst10: 1, perDayAfter: 1, maxPerDay: 3, on: true } };
+  const a = { ...st.farm.accounts[0], phone: "", warming: { on: true, daysNeeded: 0, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, aroundPosts: { on: false, minutes: 5 } }, posting: { everyDays: 1, perDayFirst10: 1, perDayAfter: 1, maxPerDay: 3, on: true } };
   const none = H.accFarmSetHtml(a);
   assert.match(none, /<select aria-label="Phone that runs this account" data-fmphone="1"><option value="" selected>Choose a phone<\/option>/);
   const p0 = st.farm.phones[0];
