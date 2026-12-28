@@ -928,10 +928,22 @@
     }
     farmPatch();
   }
-  function loadFarm() {
-    return once("farm/overview").then(function (res) {
+  // A poll started before a booking may finish after the receipt refresh.
+  // Share an in-flight read, but only the latest request may update Calendar.
+  var latestOverview;
+  function readOverview(fresh) {
+    if (fresh) asking["farm/overview"] = null;
+    latestOverview = once("farm/overview");
+    return latestOverview;
+  }
+  function loadFarm(fresh) {
+    var request = readOverview(fresh);
+    return request.then(function (res) {
+      if (request !== latestOverview) return;
       farmUpdate(res && res.s === 200 && res.j || null, res && res.j && res.j.error);
-    }, function () { farmUpdate(null, "No connection. Try again in a moment."); });
+    }, function () {
+      if (request === latestOverview) farmUpdate(null, "No connection. Try again in a moment.");
+    });
   }
   function loadFacc(id) {
     /* Accounts v2: only an account the iPhone farm runs has a farm page to read (YouTube and by-hand accounts don't) */
@@ -2302,6 +2314,20 @@
   function calNav(label) {
     return '<div class="cs-nav"><b>' + esc(label) + '</b><button type="button" data-fmsnav="-1" aria-label="Earlier">‹</button><button type="button" data-fmsnav="0">Today</button><button type="button" data-fmsnav="1" aria-label="Later">›</button></div>';
   }
+  // The agenda sits below the grid and is the only list of posts on phones.
+  // A new date should open with posts when available, even after viewing Tasks.
+  function revealCalendarDate(d, daily) {
+    state.fsDay = d;
+    state.csFocus = "";
+    if (daily) state.fsView = "day";
+    farmPatch();
+    var heading = document.querySelector(daily ? ".cs-calendar .cs-nav" : ".cs-calendar .cs-head");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({preventScroll:true});
+      heading.scrollIntoView({block:"start"});
+    }
+  }
   function calPlatform(r) { return r.kind === "youtube" ? "youtube" : platOf(r); }
   function calPost(r) { return /^(post|story|youtube)$/.test(r.kind); }
   /* Calendar only. A phone report, a profile match and a future public time are different evidence.
@@ -2387,6 +2413,23 @@
     var label = [counts.published ? counts.published + " published" : "", failureSummary(rows)].filter(Boolean).join(", ");
     return { html: marks ? '<small class="cs-marks" aria-hidden="true" title="' + esc(label) + '">' + marks + '</small>' : "",
       label: label ? ", " + label : "" };
+  }
+  // The time grid contains only posts. Keep tasks visible as their own count,
+  // including when a day contains nothing but warm-ups.
+  function calDayCounts(rows, month) {
+    var posts = rows.filter(calPost).length, tasks = rows.length - posts, marks = calMarks(rows);
+    var labels = [];
+    function count(n, kind) {
+      var word = kind + (n === 1 ? "" : "s");
+      labels.push(n + " " + word);
+      return '<span class="cs-count-' + kind + '">' + n + '<span> ' + word + '</span></span>';
+    }
+    var counts = count(posts, "post") + (tasks ? count(tasks, "task") : "");
+    return { label: labels.join(", ") + marks.label, html: '<small class="cs-counts" aria-hidden="true">' +
+      (month && !rows.length ? "" : counts) + marks.html + '</small>' };
+  }
+  function calCountKey() {
+    return '<div class="cs-count-key" aria-hidden="true"><span class="cs-count-post">Posts</span><span class="cs-count-task">Tasks</span></div>';
   }
   function calTitle(r) {
     if(calPlatform(r)==="youtube")return r.label || r.title || calFileTitle(r) || ytLabel(r);
@@ -2510,7 +2553,7 @@
   // Only the New post flow can use this narrower permission. Library moves and replacements stay separate.
   function canCompose() { return calMay() || (!sample() && !!state.farm && state.farm.canScheduleOwn === true); }
   function plannerGrid(rows, start, day) {
-    var visible=state.csFocus==="tasks"?[]:shownRows(rows).filter(calPost), today=fDay(Date.now()), cells=[];
+    var visible=shownRows(rows).filter(calPost), today=fDay(Date.now()), cells=[];
     for(var i=0;i<7;i++)cells.push(dayShift(start,i));
     var bands=[[0,12,"Morning"],[12,17,"Afternoon"],[17,20,"Evening"],[20,24,"Night"]];
     return '<div class="pw-grid" aria-label="Weekly posting times">'+bands.map(function(b){
@@ -2717,8 +2760,14 @@
     function accessLost(res){
       if(session!==uploadSession)return;
       forgetDrafts();
-      state.fMsg={ok:false,text:"Calendar access changed. Check your login and saved videos before continuing."};
+      state.fMsg={ok:false,text:res?.upload ?
+        "Upload stopped before scheduling. Check your login, then look in Drafts and Ready before trying again." :
+        "Calendar access changed. Check your login and saved videos before continuing."};
       farmPatch();
+      if(res?.upload){
+        var warning=document.querySelector("#fmFarmBody .edwarn[role=status]");
+        if(warning){warning.tabIndex=-1;warning.focus({preventScroll:true});warning.scrollIntoView({block:"nearest"});}
+      }
       if(res?.s===401)window.HQ?.authFail?.(res);
       else window.HQ?.loadMe?.();
     }
@@ -2729,6 +2778,14 @@
         accessLost(res);return true;
       }
       return false;
+    }
+    function selectPosts(day){
+      if(day)state.fsDay=day;
+      state.fsHide={};state.csPhone=state.fsPlatform=state.fsAcc="";
+      state.fsTab="scheduled";
+      state.csFocus="posts";
+      if(state.ccQ)state.ccQ.sched="";
+      if(day || state.fsView==="list")state.fsView="day";
     }
     return {
       active:active, owner:calMay, zone:fz, api:api, pairs:plannerPairs, ready:groupPhoneReady, targets:nowSelection, nowIssue:nowIssue,
@@ -2757,35 +2814,44 @@
       },
       showCalendar:function(day){
         if(!active())return;
-        if(day)state.fsDay=day;
-        state.fsHide={};state.csPhone=state.fsPlatform=state.fsAcc="";
-        state.csFocus="posts";
-        if(state.ccQ)state.ccQ.sched="";
-        if(state.fsView==="list")state.fsView="day";
+        selectPosts(day);
         setArea("sched");
+        var nav=day && document.querySelector(".cs-calendar .cs-nav");
+        if(nav){
+          nav.tabIndex=-1;
+          nav.focus({preventScroll:true});
+          nav.scrollIntoView({block:"start"});
+        }
       },
       refresh:async function(farm){
         if(!active())return null;
         var read=++postRead;
         asking.posts=null;
-        var results=await Promise.all([get("posts"),farm?get("farm/overview"):null]);
+        var overview=farm ? readOverview(true) : null;
+        var results=await Promise.all([get("posts"),overview]);
         if(!active())return null;
         var res=results[0], f=results[1];
         if(rejected(res,true) || farm && rejected(f) || res?.s!==200 || !res.j || !Array.isArray(res.j.items) || res.j.me!==editor)return null;
-        if(read===postRead){
-          state.posts=res.j;
-          window.HQCalendar.counts(state.posts);
-          if(farm)farmUpdate(f && f.s===200 && f.j || null);
+        if(read!==postRead)return null;
+        // A regular poll can overtake a slow video list. Reuse its response
+        // for the account check without another request or an older snapshot.
+        if(farm && overview!==latestOverview){
+          overview=latestOverview;
+          f=await overview;
+          if(rejected(f) || read!==postRead || overview!==latestOverview)return null;
         }
-        return read===postRead?res.j:null;
+        state.posts=res.j;
+        window.HQCalendar.counts(state.posts);
+        if(farm)farmUpdate(f && f.s===200 && f.j || null);
+        return res.j;
       },
-      finish:function(day,message,items){
+      finish:function(day,message,items,warning){
         if(!active())return;
         if(nowTimer){clearInterval(nowTimer);nowTimer=null;}
-        if(day)state.fsDay=day;
-        state.fMsg={ok:true,text:message};
-        asking.posts=null;asking["farm/overview"]=null;
-        loadPosts();loadFarm();farmPatch();
+        if(day)selectPosts(day);
+        state.fMsg={ok:!!day && !warning,text:message};
+        asking.posts=null;
+        loadPosts();loadFarm(true);farmPatch();
         if(items && items.length)nowCountdown(items);
       }
     };
@@ -3114,20 +3180,20 @@
   function weekHtml(rows, d, plats) {
     var s = weekStart(d), today = fDay(Date.now()), end = dayShift(s, 6), openDays = 0;
     var label = (+s.slice(8)) + (s.slice(0,7) === end.slice(0,7) ? "" : " " + MONTHS[+s.slice(5,7)-1]) + " – " + dayWord(end).slice(4) + " " + end.slice(0,4);
-    var h = calNav(label) + '<div class="cs-week" role="group" aria-label="Week starting ' + s + '">', notes = "";
+    var h = calNav(label) + calCountKey() + '<div class="cs-week" role="group" aria-label="Week starting ' + s + '">', notes = "";
     var vis = shownRows(rows);
     for (var i = 0; i < 7; i++) {
       var dd = dayShift(s, i), its = vis.filter(function (r) { return rowDay(r) === dd; });
-      var marks = calMarks(its);
+      var counts = calDayCounts(its);
       var groups = FS_GROUPS.map(function (g) {
         var n = its.filter(function (r) { return calGroup(r) === g[0]; }).length;
         return n ? '<i class="fmcit g-' + g[0] + '" style="flex:' + n + '" title="' + (g[0] === "failed" ? failureSummary(its) : n + " " + g[1]) + '"></i>' : "";
       }).join("");
       /* 14 Dec 2026: a dot per app in view: lit when a post is booked that day, a ring when the day is still open */
-      var cov = plats ? calCover(rows, dd) : {}, gap = calOpenSlots(rows, dd, plats);
+      var cov = plats ? calCover(its, dd) : {}, gap = calOpenSlots(rows, dd, plats);
       if (gap.length) openDays++;
-      h += '<button type="button" data-csday="' + dd + '" aria-pressed="' + (dd === d) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd)) + ", " + its.length + (its.length === 1 ? " item" : " items") + marks.label + (gap.length ? ", open: " + esc(platWords(gap)) : "") + '"' + (gap.length ? ' data-ccgap="' + gap.length + '"' : "") + '>' +
-        '<span>' + DAYS[(i+1)%7] + '</span><b>' + Number(dd.slice(8)) + '</b>' + (marks.html || '<small>' + its.length + '<span>' + (its.length === 1 ? " item" : " items") + '</span></small>') + '<em>' + groups + "</em>" +
+      h += '<button type="button" data-csday="' + dd + '" aria-pressed="' + (dd === d) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd)) + ", " + counts.label + (gap.length ? ", open: " + esc(platWords(gap)) : "") + '"' + (gap.length ? ' data-ccgap="' + gap.length + '"' : "") + '>' +
+        '<span>' + DAYS[(i+1)%7] + '</span><b>' + Number(dd.slice(8)) + '</b>' + counts.html + '<em>' + groups + "</em>" +
         (plats && plats.all.length ? '<span class="cc-cov" aria-hidden="true">' + plats.all.map(function (p) { return '<i class="pl-' + p + (cov[p] ? " on" : gap.indexOf(p) >= 0 ? " gap" : "") + '"></i>'; }).join("") + "</span>" : "") + "</button>";
       if (dayNoted(dd)) notes += '<span>' + esc(dayWord(dd)) + ' · <button type="button" class="fm-text fmnoted" data-fmsday="' + dd + '">Channel notes ›</button></span>';
     }
@@ -3138,16 +3204,16 @@
   function monthHtml(rows, d, plats) {
     var sel = d || fDay(Date.now()), first = sel.slice(0, 8) + "01", s = weekStart(first), today = fDay(Date.now()), month = first.slice(0, 7), vis = shownRows(rows), openDays = 0, shown = false;
     var md = new Date(first + "T12:00:00Z"), h = calNav(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][md.getUTCMonth()] + " " + md.getUTCFullYear());
-    h += '<div class="fmmonth" role="group" aria-label="' + esc(month) + '"><div class="fmmhead" aria-hidden="true">' + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(function (x) { return "<span>" + x + "</span>"; }).join("") + "</div>";
+    h += calCountKey() + '<div class="fmmonth" role="group" aria-label="' + esc(month) + '"><div class="fmmhead" aria-hidden="true">' + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(function (x) { return "<span>" + x + "</span>"; }).join("") + "</div>";
     for (var i = 0; i < 42; i++) {
       var dd = dayShift(s, i);
       if (i % 7 === 0 && i && dd.slice(0, 7) !== month) break;
       var its = vis.filter(function (r) { return rowDay(r) === dd; }), gap = calOpenSlots(rows, dd, plats);
-      var grp = {}, marks = calMarks(its); its.forEach(function (r) { var g = calGroup(r); grp[g] = (grp[g] || 0) + 1; });
+      var grp = {}, counts = calDayCounts(its, true); its.forEach(function (r) { var g = calGroup(r); grp[g] = (grp[g] || 0) + 1; });
       if (gap.length && dd.slice(0, 7) === month) openDays++;
       if (dd === sel) shown = true;
-      h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + (gap.length ? " su-gap" : "") + '" data-csday="' + dd + '" aria-pressed="' + (dd === sel) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd) + ": " + its.length + (its.length === 1 ? " item" : " items") + marks.label + (gap.length ? ", open: " + platWords(gap) : "")) + '"><b>' + Number(dd.slice(8)) + "</b>" + (dayNoted(dd) ? '<small class="fmmnote" aria-hidden="true">✎</small>' : "") +
-        (marks.html || '<small class="cs-total">' + (its.length || "") + (its.length ? "<span>" + (its.length === 1 ? " item" : " items") + "</span>" : "") + '</small>') + '<span class="fmmdots">' + FS_GROUPS.filter(function (g) { return grp[g[0]]; }).map(function (g) { return '<i class="g-' + g[0] + '">' + (grp[g[0]] > 1 ? grp[g[0]] : "") + "</i>"; }).join("") + "</span></button>";
+      h += '<button type="button" class="fmmday' + (dd.slice(0, 7) !== month ? " fmout2" : "") + (dd === today ? " fmtoday" : "") + (gap.length ? " su-gap" : "") + '" data-csday="' + dd + '" aria-pressed="' + (dd === sel) + '"' + (dd === today ? ' aria-current="date"' : "") + ' aria-label="' + esc(dayWord(dd) + ": " + counts.label + (gap.length ? ", open: " + platWords(gap) : "")) + '"><b>' + Number(dd.slice(8)) + "</b>" + (dayNoted(dd) ? '<small class="fmmnote" aria-hidden="true">✎</small>' : "") +
+        counts.html + '<span class="fmmdots">' + FS_GROUPS.filter(function (g) { return grp[g[0]]; }).map(function (g) { return '<i class="g-' + g[0] + '">' + (grp[g[0]] > 1 ? grp[g[0]] : "") + "</i>"; }).join("") + "</span></button>";
     }
     h += "</div>";
     var sugg = suOpenDays(rows, plats, 4), batch = calBatchItems().length;
@@ -3649,9 +3715,7 @@
     if (t.hasAttribute("data-cstools")) { state.csTools = !state.csTools; farmPatch(); return; }
     if (t.hasAttribute("data-csneeds")) { state.csNeeds = !state.csNeeds; farmPatch(); return; }
     if (t.hasAttribute("data-csday")) {
-      state.fsDay = g("data-csday"); farmPatch();
-      /* 15 Dec 2026: in the month the day's agenda is under the grid: bring it into view */
-      if (state.fsView === "month") { var ag = document.querySelector(".cs-calendar .cs-head"); if (ag && ag.scrollIntoView) ag.scrollIntoView({ block: "nearest" }); }
+      revealCalendarDate(g("data-csday"),false);
       return;
     }
     if (t.hasAttribute("data-csreset")) { state.fsHide = {}; if (state.ccQ) state.ccQ.sched = ""; state.csPhone = state.csFocus = state.fsPlatform = state.fsAcc = ""; farmPatch(); return; }
@@ -3665,12 +3729,11 @@
       if (!st0) state.fsDay = fDay(Date.now());
       else if (v0 === "month") { var md = new Date(d0.slice(0, 8) + "01T12:00:00Z"); md.setUTCMonth(md.getUTCMonth() + st0); state.fsDay = md.toISOString().slice(0, 10); }
       else state.fsDay = dayShift(d0, st0 * (v0 === "week" ? 7 : 1));
+      if (state.fsDay !== d0) state.csFocus = "";
       farmPatch(); return;
     }
     if (t.hasAttribute("data-fmsday")) {
-      state.fsDay = g("data-fmsday"); state.fsView = "day"; farmPatch();
-      var day = document.querySelector(".cs-calendar .cs-nav");
-      if (day) { day.tabIndex = -1; day.focus({preventScroll:true}); day.scrollIntoView({block:"nearest"}); }
+      revealCalendarDate(g("data-fmsday"),true);
       return;
     }
     if (t.hasAttribute("data-fmvr")) { state.fvRange = g("data-fmvr"); farmPatch(); return; }
@@ -4547,6 +4610,7 @@
   function forgetDrafts() {
     if(nowTimer){clearInterval(nowTimer);nowTimer=null;}
     uploadSession++;postRead++;asking.posts=null;state.posts=null;
+    asking["farm/overview"]=latestOverview=null;
     if(window.HQCalendar){window.HQCalendar.reset();window.HQCalendar.counts(null);}
     selectUploadFile(null);state.up=null;
     if(composer){composerClose();if(state.cal && state.cal.from==="composer"){calSeq++;state.cal=null;calDraw();}}
@@ -4705,7 +4769,7 @@
     var t = ev.target, f = state.addAcc;
     if (!t || !t.hasAttribute || !inFarm()) return;
     if (t.hasAttribute("data-csphone")) { state.csPhone = t.value; state.fsPlatform = state.fsAcc = ""; farmPatch(); return; }
-    if (t.hasAttribute("data-csdate") && /^\d{4}-\d\d-\d\d$/.test(t.value)) { state.fsDay = t.value; if (state.fsView === "month") state.fsView = "day"; farmPatch(); return; }
+    if (t.hasAttribute("data-csdate") && /^\d{4}-\d\d-\d\d$/.test(t.value)) { state.fsDay = t.value; state.csFocus = ""; if (state.fsView === "month") state.fsView = "day"; farmPatch(); return; }
     if (t.hasAttribute("data-fsacc")) { if (t.value) state.fsPlatform = ""; if (/^youtube:/.test(t.value)) state.csFocus = ""; state.fsAcc = t.value; farmPatch(); return; }
     if (t.hasAttribute("data-actacc")) { state.actAcc = t.value; farmPatch(); return; }
     /* Accounts v3: an account's health, set by hand on its page (the desk's update_account, or add_account the first time) */

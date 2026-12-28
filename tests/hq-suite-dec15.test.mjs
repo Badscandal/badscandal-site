@@ -193,6 +193,38 @@ function page({ sample = false, me = { owner: true }, ws = "farm" } = {}) {
 const ACCS = [{ id: TT, label: "@made_up (TikTok)", handle: "made_up", platform: "tiktok", page: "pg1", phone: "p1", status: "posting", posting: { everyDays: 1, perDayFirst10: 1, perDayAfter: 2, maxPerDay: 3 }, postDay: 20, health: { at: NOW - H1, status: "completed", text: "No restrictions." } },
   { id: IG, label: "@made_up (Instagram)", handle: "made_up", platform: "instagram", page: "pg1", phone: "p1", status: "signed_out", posting: { everyDays: 1, perDayFirst10: 1, perDayAfter: 1, maxPerDay: 3 }, postDay: 3 }];
 
+test("Selecting a date reveals its agenda even after looking at tasks, without dropping account filters", () => {
+  for (const [view,key] of [["week","data-csday"],["month","data-csday"],["week","data-fmsday"]]) {
+    const {st,doc,click,calls} = page();
+    Object.assign(st,{sub:"sched",fsDay:"2026-12-15",fsView:view,fsAcc:TT,csFocus:"tasks"});
+    let focus, scroll;
+    doc.querySelector = selector => /^\.cs-calendar \.cs-(head|nav)$/.test(selector) ? {
+      focus(){focus = selector;}, scrollIntoView(options){scroll = options.block;}
+    } : null;
+    click({[key]:"2026-12-16"});
+    assert.equal(st.fsDay,"2026-12-16");
+    assert.equal(st.fsAcc,TT);
+    assert.equal(st.csFocus,"");
+    assert.equal(st.fsView,key==="data-fmsday" ? "day" : view);
+    assert.equal(focus,key==="data-fmsday" ? ".cs-calendar .cs-nav" : ".cs-calendar .cs-head");
+    assert.equal(scroll,"start");
+    assert.equal(calls.length,0);
+  }
+});
+
+test("Earlier, Today and Later in Day view show posts after viewing another date's tasks", () => {
+  for (const step of [-1,0,1]) {
+    const {st,E,click,calls} = page();
+    const f = farm({ accounts:ACCS, schedule:[row("scheduled",TT,2)] });
+    Object.assign(st,{farm:f,sub:"sched",fsDay:step===1 ? "2026-12-14" : "2026-12-16",fsView:"day",fsAcc:TT,csFocus:"tasks"});
+    click({"data-fmsnav":String(step)});
+    assert.equal(st.fsDay,TODAY);
+    assert.equal(st.fsAcc,TT);
+    assert.match(E.schedHtml(f),/data-csevent="scheduled"/);
+    assert.equal(calls.length,0);
+  }
+});
+
 test("the card: failed and unconfirmed read differently, and every line opens the calendar on that day and account", () => {
   const p = page();
   p.st.farm = farm({ accounts: ACCS, phones: [{ udid: "p1", name: "Blue iPhone 13", online: true }], schedule: [row("a", IG, 3), row("f", IG, -20, { status: "failed", note: "A pop-up." }), row("v", TT, -30, { status: "not_visible" })] });
@@ -316,11 +348,11 @@ test("the month: open days are marked and named, a day is picked in place with i
   const p = monthPage();
   const html = p.E.schedHtml(p.st.farm);
   assert.match(html, /<div class="fmmonth" role="group" aria-label="2026-12">/);
-  assert.match(html, /class="fmmday su-gap" data-csday="2026-12-18" aria-pressed="true" aria-label="Fri 18 Dec: 0 items, open: TikTok · Instagram"/);
+  assert.match(html, /class="fmmday su-gap" data-csday="2026-12-18" aria-pressed="true" aria-label="Fri 18 Dec: 0 posts, open: TikTok · Instagram"/);
   assert.match(html, /class="fmmday fmtoday su-gap" data-csday="2026-12-15" aria-pressed="false" aria-current="date"/);
-  assert.match(html, /class="fmmday" data-csday="2026-12-14" aria-pressed="false" aria-label="Mon 14 Dec: 1 item, 1 published"/, "a past day names the verified publication and is never called open");
-  assert.match(html, /class="fmmday su-gap" data-csday="2026-12-19" aria-pressed="false" aria-label="Sat 19 Dec: 1 item, open: Instagram"/);
-  assert.match(html, /class="fmmday" data-csday="2026-12-16" aria-pressed="false" aria-label="Wed 16 Dec: 2 items"/, "both apps booked: not open");
+  assert.match(html, /class="fmmday" data-csday="2026-12-14" aria-pressed="false" aria-label="Mon 14 Dec: 1 post, 1 published"/, "a past day names the verified publication and is never called open");
+  assert.match(html, /class="fmmday su-gap" data-csday="2026-12-19" aria-pressed="false" aria-label="Sat 19 Dec: 1 post, open: Instagram"/);
+  assert.match(html, /class="fmmday" data-csday="2026-12-16" aria-pressed="false" aria-label="Wed 16 Dec: 2 posts"/, "both apps booked: not open");
   assert.match(html, /open days this month · ringed/);
   assert.match(html, /<div class="su-sugg" role="group" aria-label="Suggested open days"><b>Next open days<\/b><button type="button" data-csday="2026-12-15" aria-pressed="false"><span>Tue 15 Dec<\/span><small>TikTok · Instagram<\/small><\/button>/);
   assert.match(html, /<div class="cs-head"><strong>Fri 18 Dec<\/strong>/, "the picked day's agenda is under the grid");

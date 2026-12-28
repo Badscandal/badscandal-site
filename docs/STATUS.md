@@ -1,5 +1,7 @@
 # HQ status (update on every deploy)
 
+**28 Dec 2026 · Calendar visibility fix in review.** Uploads now use the same request mode as Calendar’s working availability checks. An interrupted or refused transfer remains distinct from a booking. Week and Month separate posts and tasks. Confirmed bookings open on their actual date, with protection against delayed refreshes. HQ asset stamp `15cb738901a0`.
+
 **28 Dec 2026 · Calendar upload preview.** New post now includes Bulk upload, Drafts and Ready. Review a playable video, edit the Codex caption and hashtags, and choose a pace or date range for the batch. One confirmation books the reviewed openings. Unscheduled videos remain available in Calendar. The pace applies to that batch only. Tested with isolated accounts and storage. HQ asset stamp `b7e3c351e035`.
 
 **28 Dec 2026 (saves and reposts shown):** warm-up summaries keep `reposts`, `savesUnconfirmed` and `repostsUnconfirmed`; Activity reads "1 save · 1 repost · 1 save unconfirmed" (saves say "save attempts" only on unchecked older sessions). Script stamp dcc69a6fb58a.

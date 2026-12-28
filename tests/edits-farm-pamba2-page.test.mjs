@@ -255,7 +255,9 @@ test("A busy day leads with publications, flags failed phone tasks and can focus
   assert.doesNotMatch(page(),/1 failed post/);
   f.schedule[0].status="scheduled";delete f.schedule[0].verified;
   st.csFocus="tasks";
-  assert.match(page(),/Event 1/);assert.doesNotMatch(page(),/Event [02]/);
+  const agenda=page().split('<div class="cs-agenda">')[1];
+  assert.match(agenda,/Event 1/);assert.doesNotMatch(agenda,/Event [02]/);
+  assert.deepEqual([...page().matchAll(/data-pw-event="([^"]+)"/g)].map(m=>m[1]), ["q0","q2"]);
   st.csFocus="all";st.csPhone="a";
   assert.match(page(),/Event 0/);assert.match(page(),/Event 1/);assert.doesNotMatch(page(),/Event 2|data-csplat="youtube"/);
   assert.match(page(),/Clear phone filter/);
@@ -336,8 +338,77 @@ function outcomeCalendar() {
   const video = (id, status, yt, extra = {}) => phone(id, status, { kind: "youtube", account: "youtube:demo", platform: "youtube", yt, ...extra });
   const page = (view = "week") => { st.fsView = view; return H.schedHtml(f); };
   const summary = (id, html = page()) => html.split('data-csevent="' + id + '"')[1].split("</summary>")[0];
-  return { H, st, f, at, phone, video, page, summary };
+  const dateButton = html => html.split('data-csday="' + st.fsDay + '"')[1].split("</button>")[0];
+  return { H, st, f, at, phone, video, page, summary, dateButton };
 }
+
+test("Week and month separate two posts from two warm-ups and leave the time grid visible on Tasks", () => {
+  const { st, f, phone, video, page, dateButton } = outcomeCalendar();
+  f.schedule.push(phone("clip", "scheduled"), phone("before", "scheduled", { kind: "warm" }),
+    phone("after", "scheduled", { kind: "warm" }));
+  f.youtube.rows.push(video("short", "scheduled", {}));
+  st.csFocus = "tasks";
+  for (const view of ["week", "month"]) {
+    const html = page(view);
+    const day = dateButton(html);
+    assert.match(day, /aria-label="Thu 17 Dec[:,] 2 posts, 2 tasks"/);
+    assert.match(day, /class="cs-count-post">2<span> posts<.*class="cs-count-task">2<span> tasks</);
+    assert.doesNotMatch(day, /4 items/);
+    assert.match(html, /data-csfocus="tasks" aria-pressed="true">2 tasks/);
+    assert.deepEqual([...html.matchAll(/data-csevent="([^"]+)"/g)].map(m => m[1]), ["before", "after"]);
+    if (view === "week") {
+      assert.deepEqual([...html.matchAll(/data-pw-event="([^"]+)"/g)].map(m => m[1]), ["clip", "short"]);
+    }
+  }
+});
+
+test("A tasks-only day shows zero posts. Hidden statuses reduce the counts and cards together", () => {
+  const { st, f, phone, page, dateButton } = outcomeCalendar();
+  for (let i = 0; i < 4; i++) f.schedule.push(phone("task" + i, "scheduled", { kind: "warm" }));
+  for (const view of ["week", "month"]) {
+    const html = page(view);
+    assert.match(dateButton(html), /Thu 17 Dec[:,] 0 posts, 4 tasks/);
+    assert.match(dateButton(html), /class="cs-count-post">0<span> posts<.*class="cs-count-task">4<span> tasks</);
+    assert.doesNotMatch(html, /data-pw-event=/);
+  }
+  f.schedule.push(phone("current", "scheduled"), phone("published", "verified"));
+  st.fsHide = { scheduled: true };
+  for (const view of ["week", "month"]) {
+    const html = page(view);
+    assert.match(dateButton(html), /Thu 17 Dec[:,] 1 post, 1 published/);
+    assert.match(dateButton(html), /class="cs-count-post">1<span> post<.*class="cs-mark is-published">✓1/);
+    assert.doesNotMatch(html, /data-(?:pw-event|csevent)="(?:current|task\d)"/);
+  }
+});
+
+test("A status filter hides the platform dot without making a booked app appear open", () => {
+  const { st, f, phone, page, dateButton } = outcomeCalendar();
+  const day = st.fsDay = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  f.accounts.push({ id: "tiktok:demo", platform: "tiktok", status: "posting" });
+  f.schedule.push(phone("clip", "scheduled", { day, at: Date.parse(day + "T12:00:00Z") }));
+  assert.match(dateButton(page()), /class="pl-tiktok on"/);
+  st.fsHide = { scheduled: true };
+  const filtered = dateButton(page());
+  assert.match(filtered, /0 posts/);
+  assert.match(filtered, /class="pl-tiktok"/);
+  assert.doesNotMatch(filtered, /open:|data-ccgap/);
+});
+
+test("Crowded days show the full post count alongside issues and the remaining cards", () => {
+  const { f, phone, page, dateButton } = outcomeCalendar();
+  for (let i = 0; i < 11; i++) f.schedule.push(phone("clip" + i, "scheduled"));
+  f.schedule.push(phone("problem", "failed"), phone("task", "failed", { kind: "warm" }));
+  for (const view of ["week", "month"]) {
+    const html = page(view);
+    assert.match(dateButton(html), /12 posts, 1 task, 1 failed post · 1 failed warm-up/);
+    assert.match(dateButton(html), /class="cs-count-post">12<span> posts<.*class="cs-count-task">1<span> task<.*class="cs-mark is-failed">!2/);
+    assert.equal((html.match(/data-csevent=/g) || []).length, 12);
+    if (view === "week") {
+      assert.match(html, /data-pw-event="problem"/);
+      assert.match(html, />\+10 more</);
+    }
+  }
+});
 
 test("Day, week, month and list distinguish actual publications, pending phone reports and future public times", () => {
   const { st, f, at, phone, video, page, summary } = outcomeCalendar();
@@ -355,7 +426,7 @@ test("Day, week, month and list distinguish actual publications, pending phone r
     assert.match(summary("archived", html), />Archived</);
     assert.match(html, /2 published<\/p>/);
     if (view !== "day") {
-      assert.match(html, /6 items, 2 published/);
+      assert.match(html, /5 posts, 1 task, 2 published/);
       assert.match(html, /class="cs-mark is-published">✓2</);
     }
   }
