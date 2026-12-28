@@ -165,6 +165,7 @@ import { dayView } from "../lib/day-index.mjs";
 import { meter, readOnce, timingPart } from "../lib/read-once.mjs";
 import { reply } from "../lib/respond.mjs";
 import { savePlanner } from "../lib/upload-planner.mjs";
+import { automaticStatus, registerAutomatic, runAutomatic } from "../lib/automatic-calendar.mjs";
 const LIBRARY_STORED = "The Library is stored. Upload and book videos in Farm › Calendar.";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
@@ -235,6 +236,17 @@ async function route(req, ctx) {
     if (ctx.after) { try { ctx.after(p); } catch {} }
   };
 
+  const auth = ctx.auth || (() => getStore({ name: "admin-auth", consistency: "strong" }));
+  // The content worker only wakes existing approvals. It never supplies
+  // account choices or permissions. Its next heartbeat recovers missed work.
+  function continueUploads(options) {
+    if (!prod || mode !== "mac" || !ctx.after) return;
+    const task = runAutomatic(store(),{auth,now:ctx.now,titles:TITLES,limit:30,...options})
+      .then(result => { if (result.booked) ringLater("caption"); })
+      .catch(() => console.warn("Calendar upload pending. Will check on the next content poll."));
+    try { ctx.after(task); } catch {}
+  }
+
   /* Drive, when it is set up (the tidy-up after "Saved to your phone" needs it on the worker's poll too) */
   const root = env("EDITS_DRIVE_FOLDER_ID");
   const rawKey = env("GOOGLE_SA_KEY");
@@ -261,7 +273,11 @@ async function route(req, ctx) {
     if (!E.workerOk(req.headers.get("authorization"), token)) return json(401, { error: "Wrong token" });
     if(sub.startsWith("captions/library/")) {
       if(!prod||mode!=="mac")return json(404,{error:"Not found"});
-      if(sub==="captions/library/answer" && req.method==="POST")return json(200,await Drafts.answer(store(),await readBody(req,4096),now));
+      if(sub==="captions/library/answer" && req.method==="POST") {
+        const response = await Drafts.answer(store(),await readBody(req,4096),now);
+        continueUploads({answer:true});
+        return json(200,response);
+      }
       if(sub==="captions/library/part" && req.method==="GET"){
         const {bytes,digest}=await Drafts.part(store(),Object.fromEntries(url.searchParams));
         return new Response(bytes,{headers:{...NO_STORE,"Content-Type":"application/octet-stream","Content-Length":String(bytes.length),
@@ -295,8 +311,10 @@ async function route(req, ctx) {
       /* 11 Dec 2026: up to 320 KB (was 64 KB): Herself Journal lists up to 60 photos and videos with small thumbs */
       const beat=await readBody(req,E.POLL_MAX);
       const r = await E.poll(store(), beat, now, { mode });
-      if(prod && mode==="mac" && beat.worker==="mac-mini" && beat.libraryCaptions===1)
+      if(prod && mode==="mac" && beat.worker==="mac-mini" && beat.libraryCaptions===1) {
         r.libraryCaptions=await Drafts.waiting(store(),now,TITLES).catch(()=>[]);
+        if (!r.libraryCaptions.length) continueUploads();
+      }
       /* 7 Dec 2026 (Make rework): caption ideas waiting for the Mac (an ideas read that fails never fails the poll) */
       if (r.job && !r.resume && r.job.route!==Direct.VERSION) {
         const refs = await P.cutReferences(store()).catch(() => ({}));
@@ -419,7 +437,7 @@ async function route(req, ctx) {
   if (!secret) return json(503, { error: "ADMIN_KEY is not set on Netlify" });
   /* 5 Dec 2026 (separate logins): any enabled admin (netlify/lib/people.mjs who); the person's name goes on Make jobs,
      decisions and takes. ctx.auth: the admin-auth store (tests hand in their own). */
-  const me = await who(req, { secret, now, store: ctx.auth || (() => getStore({ name: "admin-auth", consistency: "strong" })) });
+  const me = await who(req, { secret, now, store: auth });
   if (!me) return json(401, { error: "Not logged in" });
   if (!isAdmin(me)) return json(403, { error: "This login can't open HQ yet." });
   if (req.method === "POST") {
@@ -584,11 +602,23 @@ async function route(req, ctx) {
   /* 11 Dec 2026: Luke clears failed and cancelled jobs from the list (never deleted; the Mac mini is untouched) */
   if (sub === "jobs/clear" && req.method === "POST") return json(200, await E.clearJobs(store(), await readBody(req), now));
   /* Ready to post (3 Dec 2026): Luke's list, pieces, Yes/undo need no Drive; the preview and the tidy-up do */
+  if (sub === "posts/auto-plan") {
+    if (!prod || mode !== "mac" || sample) return json(409,{error:"Automatic scheduling needs the Mac caption service."});
+    if (!me.owner && !me.scheduleOwn) return json(403,{error:"Calendar booking access required."});
+    if (req.method === "GET") return json(200,{me:me.name,automatic:await automaticStatus(store(),me,now)});
+    const accepted = await registerAutomatic(store(),await readBody(req),me,now);
+    continueUploads({batch:accepted.batch});
+    return json(200,accepted);
+  }
   if (sub === "posts" && req.method === "GET") {
     const r = await P.listPosts(store(), now, TITLES, me);
     const upload = url.searchParams.get("upload");
     if (upload) r.uploadCheck = r.transfers.find(t => t.name === upload) || null;
     r.libraryCaptions=!!(prod && mode==="mac");
+    if (r.libraryCaptions && (me.owner || me.scheduleOwn)) {
+      r.autoPlan = !!ctx.after;
+      r.automatic = await automaticStatus(store(),me,now,r.items);
+    }
     r.canEditDrafts=!!me.owner;
     const owners = new Map((await B.readPagesStrict(store())).map(p=>[p.id,p]));
     /* 7 Dec 2026 (bot uploads): not enough approved for tomorrow (per group), the bot's checks today, its upload notes */

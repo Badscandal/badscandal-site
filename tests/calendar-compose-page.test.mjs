@@ -8,6 +8,7 @@ import { webcrypto } from "node:crypto";
 import { setImmediate as tick } from "node:timers/promises";
 import { accounts, room } from "./library-caption-fixture.mjs";
 import { movie } from "./clip-fixture.mjs";
+import { runAutomatic } from "../netlify/lib/automatic-calendar.mjs";
 import * as C from "../netlify/lib/library-captions.mjs";
 import * as F from "../netlify/lib/farm.mjs";
 
@@ -35,9 +36,9 @@ class Element {
   setAttribute() {}
 }
 
-async function setup(t, { time = "11:00", captions = true, intercept, suggest } = {}) {
+async function setup(t, { time = "11:00", captions = true, autoPlan = false, intercept, suggest } = {}) {
   const ms = Date.parse(day + "T" + time + ":00Z");
-  const {s,send} = await room(ms), read = key => s.get(key,{ type:"json" });
+  const {s,send,people} = await room(ms), read = key => s.get(key,{ type:"json" });
   const [page] = await read("banks/pages.json");
   const state = await read(F.STATE), phone = state.accounts[accounts[0]].phone;
   const handle = "demo_shorts", yt = "youtube:" + handle;
@@ -62,6 +63,7 @@ async function setup(t, { time = "11:00", captions = true, intercept, suggest } 
     const path = url.slice("/api/edits/".length);
     log.push({path,body});
     const reply = await intercept?.(path,body,send) || await send(path,body);
+    if (autoPlan && path === "posts" && reply.ok) return Response.json({...await reply.json(),autoPlan:true});
     if (captions && reply.ok && (path === "posts/upload/commit" || body?.action === "rewrite")) {
       writer = (writer || Promise.resolve()).then(answer);
       await writer;
@@ -131,6 +133,13 @@ async function setup(t, { time = "11:00", captions = true, intercept, suggest } 
     assert.ok(entry,"expected a timer");
     timers.delete(entry[0]); return entry[0]();
   }
+  function blocksUnload() {
+    const event = new Event("beforeunload",{cancelable:true});
+    // The browser's BeforeUnloadEvent has a writable returnValue.
+    Object.defineProperty(event,"returnValue",{value:"",writable:true});
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
   async function open(tab) {
     const attrs = {"data-calupload":day,"data-shelf":tab};
     const target = { closest:sel=>sel.includes("[data-calupload]")?target:null,
@@ -159,7 +168,8 @@ async function setup(t, { time = "11:00", captions = true, intercept, suggest } 
     input("group",group);
     await choose(list);
   }
-  return {open,input,select,click,choose,wait,runTimer,content,html,posts,log,count,read,s,send,desk,window,document,urls,
+  return {open,input,select,click,choose,wait,runTimer,blocksUnload,content,html,posts,log,count,read,s,send,desk,window,document,urls,
+    finishCaptions:answer, tickAutomatic:()=>runAutomatic(s,{auth:()=>people,now:()=>ms}),
     postFromAccount(id) {
       const target = { closest:sel=>sel.includes("[data-acpost]")?target:null,
         getAttribute:name=>name==="data-acpost"?id:null, hasAttribute:name=>name==="data-acpost" };
@@ -476,13 +486,15 @@ test("A duplicate can be replaced in place, keeping voice and order without uplo
 });
 
 test("Post now on a new upload uses the exact caption request once, and never changes warming settings",async t=>{
-  const ui = await setup(t);
+  const ui = await setup(t,{autoPlan:true});
   const before = await ui.read(F.SETTINGS);
   await ui.select([clip(1)]);
-  assert.match(ui.content(),/Post now skips the schedule review.*2 minutes.*8 minutes apart/);
+  assert.match(ui.content(),/Post now starts the first app.*2 minutes.*8 minutes apart/);
   await ui.click("now");
   await ui.wait(()=>!ui.openDialog());
   assert.equal(ui.count("farm/autopost"),1);
+  assert.equal(ui.count("posts/auto-plan"),0);
+  assert.equal(ui.log.find(r=>r.path==="posts/upload/commit").body.autoBatch,undefined);
   assert.equal(ui.count("calendar/apply"),0);
   assert.deepEqual(await ui.read(F.SETTINGS),before);
   assert.deepEqual((await ui.posted()).map(p=>p.platform),["tiktok","instagram","youtube"]);
@@ -514,6 +526,14 @@ test("An immediate request cannot post a different browser’s replacement capti
   await ui.select([clip(1)]);
   await ui.click("now");
   await ui.wait(()=>ui.content().includes("Waiting for captions"));
+  assert.equal(ui.blocksUnload(),true);
+  assert.doesNotMatch(ui.html("Actions"),/data-do="later"/);
+  let prompt;
+  ui.window.confirm = message => { prompt = message; return false; };
+  await ui.click("close");
+  assert.match(prompt,/Post now/);
+  assert.ok(ui.openDialog());
+  assert.match(ui.html("Actions"),/Stop Post now/);
   const [it] = (await ui.posts()).items;
   const r = await ui.send("posts/caption",{name:it.id,version:it.draft.version,action:"save",caption:"Change in another browser"});
   assert.equal(r.status,200);
@@ -677,11 +697,571 @@ test("Metadata saves from another tab survive a stale local edit and the latest 
   assert.equal((await ui.posts()).items[0].planner.day,target);
 });
 
+const accepted = body => Response.json({ok:true,batch:body.batch,count:body.items.length});
+const registrations = ui => ui.log.filter(r=>r.path==="posts/auto-plan").map(r=>r.body);
+function noLocalSchedule(ui) {
+  for (const path of ["calendar/plan","calendar/apply","farm/autopost"]) assert.equal(ui.count(path),0,path);
+}
+
+test("Upload & plan sends the ordered new batch once and waits for HQ acceptance, not captions",async t=>{
+  let release;
+  const ui = await setup(t,{autoPlan:true,captions:false,async intercept(path,body,send) {
+    if (path==="posts/auto-plan") {
+      await new Promise(resolve=>{release=resolve;});
+      return send(path,body);
+    }
+  }});
+  await ui.select([clip(1),clip(2)]);
+  ui.input("day","2026-12-30");
+  await ui.click("pace",null,2);
+  ui.input("voice","first","v2");
+  await ui.click("up","v2");
+  const {tt,ig,yt,key} = ui.window.HQEdits.plannerPairs()[0];
+  assert.match(ui.html("Actions"),/data-do="plan"[^>]*aria-describedby="cuNotice"[^>]*>Upload &amp; plan</);
+  assert.match(ui.html("Notice"),/Codex writes captions.*HQ schedules automatically.*Keep this tab open/);
+  await ui.click("plan");
+  await ui.wait(()=>release);
+  assert.equal(ui.blocksUnload(),true);
+  assert.doesNotMatch(ui.html("Actions"),/data-do="(plan|now|stop|later|book)"/);
+  // Even a duplicate click from a stale button cannot re-enter registration.
+  ui.dialog().handlers.click({target:{closest:()=>({dataset:{do:"plan"}})}});
+  ui.escape();
+  await tick();
+  assert.ok(ui.openDialog());
+  const saved = (await ui.posts()).items.sort((a,b)=>a.planner.order-b.planner.order);
+  assert.deepEqual(saved.map(r=>[r.title,r.planner.voice,r.planner.pace,r.planner.day,r.draft.state]),[
+    ["Clip 2","first",2,"2026-12-30","pending"],["Clip 1","general",2,"2026-12-30","pending"]
+  ]);
+  const batch = saved[0].planner.batch;
+  assert.ok(batch && saved.every(r=>r.planner.batch===batch));
+  assert.deepEqual(ui.log.filter(r=>r.path==="posts/upload/commit").map(r=>r.body.autoBatch),[batch,batch]);
+  const targets = [tt,ig,yt];
+  assert.deepEqual(JSON.parse(JSON.stringify(registrations(ui))),[{
+    batch,bulk:true,group:key,photoConsent:false,accounts:targets.map(a=>a.id),
+    handles:targets.map(a=>a.handle),phones:targets.map(a=>a.farm.phone),
+    items:saved.map(r=>({name:r.id,sha256:r.sha256,captionRequest:r.draft.version,version:r.planner.version}))
+  }]);
+  release();
+  await ui.wait(()=>!ui.openDialog());
+  assert.equal(ui.blocksUnload(),false);
+  assert.equal(ui.urls.size,0);
+  assert.equal(ui.desk.fsDay,"2026-12-30");
+  const status = await ui.posts();
+  assert.ok(status.items.every(it=>it.autoPending));
+  assert.deepEqual(status.automatic.map(job=>[job.batch,job.state,job.count]),[[batch,"writing",2]]);
+  assert.equal(registrations(ui).length,1);
+  assert.equal((await C.waiting(ui.s,Date.now())).length,2);
+  assert.equal(ui.log.some(r=>r.path.startsWith("posts/caption?")),false);
+  assert.deepEqual(await ui.posted(),[]);
+  await ui.finishCaptions();
+  await ui.tickAutomatic();
+  const booked = await ui.posted();
+  assert.equal(booked.length,6);
+  assert.deepEqual(booked.map(p=>p.edit),saved.flatMap(it=>[it.id,it.id,it.id]));
+  assert.ok(booked.every(p=>p.day==="2026-12-30" && p.captionSource==="codex"));
+  assert.equal((await ui.posts()).automatic[0].state,"done");
+  noLocalSchedule(ui);
+});
+
+test("Automatic scheduling binds only the main upload and verifies the attached Short before submission",async t=>{
+  for (const changed of [false,true]) {
+    const ui = await setup(t,{autoPlan:true,async intercept(path,body,send) {
+      if (changed && path==="posts") {
+        const data = await (await send(path)).json();
+        if (data.items.length) data.items[0].shortSha256 = "changed";
+        return Response.json(data);
+      }
+    }});
+    // Expose a landscape preview so the picker offers a companion Short.
+    ui.window.HQCalendarQueue.thumbnail = async()=>({frame:{width:1920,height:1080,seconds:12}});
+    await ui.select([clip(1,true)]);
+    await ui.click("voice",null,"first");
+    await ui.choose([clip(2)],"short","v1");
+    await ui.click("plan");
+    if (changed) {
+      await ui.wait(()=>ui.html("Notice").includes("choices changed"));
+      assert.equal(registrations(ui).length,0);
+    } else {
+      await ui.wait(()=>!ui.openDialog());
+      assert.equal(registrations(ui).length,1);
+    }
+    assert.ok(ui.log.find(r=>r.path==="posts/upload/commit").body.autoBatch);
+    assert.equal(ui.log.find(r=>r.path==="posts/upload/short/commit").body.autoBatch,undefined);
+    noLocalSchedule(ui);
+  }
+});
+
+test("Automatic scheduling reconciles a missing receipt once with the identical request and never books locally",async t=>{
+  for (const outcome of ["accepted","unknown","wrong batch","wrong count","rejected"]) {
+    let attempts = 0;
+    const ui = await setup(t,{autoPlan:true,intercept(path,body) {
+      if (path!=="posts/auto-plan") return;
+      attempts++;
+      if (outcome==="rejected") return Response.json({error:"Check the group."},{status:409});
+      if (attempts===1 || outcome==="unknown") throw new Error("Missing reply");
+      if (outcome==="wrong batch") return accepted({...body,batch:"other"});
+      if (outcome==="wrong count") return accepted({...body,items:[]});
+      return accepted(body);
+    }});
+    await ui.select([clip(1)]);
+    await ui.click("plan");
+    if (outcome==="rejected") {
+      await ui.wait(()=>ui.html("Notice").includes("Check the group"));
+      assert.equal(attempts,1);
+      assert.ok(ui.openDialog());
+      assert.match(ui.html("Notice"),/Check Drafts/);
+    } else {
+      await ui.wait(()=>!ui.openDialog());
+      assert.equal(attempts,2);
+      const [a,b] = registrations(ui);
+      assert.deepEqual(a,b);
+      assert.equal(a.bulk,false);
+      const [it] = (await ui.posts()).items;
+      assert.equal(a.items[0].captionRequest,it.draft.answered);
+      assert.match(ui.desk.fMsg.text,outcome==="accepted" ? /accepted 1 video/ : /wasn’t confirmed.*Check Calendar/);
+      assert.equal(ui.desk.fMsg.autoBatch,a.batch);
+      assert.equal(ui.desk.fMsg.ok,outcome==="accepted");
+    }
+    assert.equal(ui.count("posts/upload/commit"),1);
+    noLocalSchedule(ui);
+  }
+});
+
+test("Automatic scheduling only follows a verified commit and matching Codex request after a missing upload reply",async t=>{
+  for (const outcome of ["pending","answered","retry","unverified","already"]) {
+    let request;
+    const ui = await setup(t,{autoPlan:true,captions:false,async intercept(path,body,send) {
+      if (path==="posts/upload/commit") {
+        const reply = await (await send(path,body)).json();
+        request = reply.captionRequest;
+        if (outcome==="already") return Response.json({...reply,already:true});
+        if (outcome==="answered" || outcome==="retry") {
+          const [job] = await C.waiting(ui.s,Date.now());
+          await C.answer(ui.s,{...job,caption:outcome==="retry" ? "no tags" : "the opening #film #scene",
+            provider:"codex",frames:5},Date.now());
+        }
+        throw new Error("Lost commit receipt");
+      }
+      if (path.startsWith("posts?upload=") && outcome==="unverified") throw new Error("No saved record");
+    }});
+    await ui.select([clip(1)]);
+    await ui.click("plan");
+    if (outcome==="unverified" || outcome==="already") {
+      await ui.wait(()=>ui.html("Notice").includes(outcome==="unverified" ? "0 of 1 video saved" : "choices changed"));
+      assert.equal(registrations(ui).length,0);
+    } else {
+      await ui.wait(()=>!ui.openDialog());
+      assert.ok(request);
+      assert.equal(registrations(ui)[0].items[0].captionRequest,request);
+    }
+    assert.equal(ui.count("posts/upload/commit"),1);
+    noLocalSchedule(ui);
+  }
+});
+
+test("Automatic scheduling stops before registration on changed accounts, choices, captions or missing videos",async t=>{
+  for (const change of ["phone","warming","planner","caption","missing"]) {
+    let committed = false;
+    const ui = await setup(t,{autoPlan:true,async intercept(path,body,send) {
+      if (path==="posts/upload/commit") committed = true;
+      if (!committed) return;
+      if (path==="farm/overview" && (change==="phone" || change==="warming")) {
+        const data = await (await send(path)).json();
+        const account = data.accounts.find(a=>a.id===accounts[0]);
+        if (change==="phone") account.phone = "a-different-phone";
+        else account.status = "warming";
+        return Response.json(data);
+      }
+      if (path==="posts") {
+        const data = await (await send(path)).json();
+        if (change==="planner") data.items[0].planner.day = "2026-12-30";
+        if (change==="caption") data.items[0].draft.answered = "changed";
+        if (change==="missing") data.items = [];
+        return Response.json(data);
+      }
+    }});
+    await ui.select([clip(1)]);
+    await ui.click("plan");
+    await ui.wait(()=>/selected accounts|choices changed|0 of 1 video saved/.test(ui.html("Notice")));
+    assert.ok(ui.openDialog());
+    assert.equal(registrations(ui).length,0);
+    noLocalSchedule(ui);
+  }
+});
+
+test("Automatic scheduling can stop during upload or final verification and never registers a partial batch",async t=>{
+  for (const when of ["upload","verification","partial"]) {
+    let release,committed = false;
+    const ui = await setup(t,{autoPlan:true,captions:false,async intercept(path,body) {
+      if (when==="partial" && path==="posts/upload/begin" && body.title==="Clip 2")
+        return Response.json({error:"Offline"},{status:400});
+      if (path==="posts/upload/commit") committed = true;
+      if (when==="upload" && path.startsWith("posts/upload/chunk?") || when==="verification" && committed && path==="posts")
+        await new Promise(resolve=>{release=resolve;});
+    }});
+    await ui.select(when==="partial" ? [clip(1),clip(2)] : [clip(1)]);
+    await ui.click("plan");
+    if (when==="partial") {
+      await ui.wait(()=>ui.html("Notice").includes("1 of 2 videos saved"));
+    } else {
+      await ui.wait(()=>release);
+      assert.equal(ui.blocksUnload(),true);
+      assert.match(ui.html("Actions"),/Stop planning/);
+      await ui.click("stop");
+      release();
+      await ui.wait(()=>ui.html("Actions").includes("Review schedule"));
+      if (when==="upload") assert.equal(ui.log.find(r=>r.path==="posts/upload/commit").body.autoBatch,undefined);
+    }
+    assert.doesNotMatch(ui.html("Actions"),/data-do="later"/);
+    assert.equal((await ui.posts()).items[0].planner.shelf,"draft");
+    assert.equal(registrations(ui).length,0);
+    noLocalSchedule(ui);
+  }
+});
+
+test("Automatic scheduling leaves draft, saved and mixed uploads manual and guards a pending video",async t=>{
+  let pending = false;
+  const ui = await setup(t,{autoPlan:true,async intercept(path,body,send) {
+    if (path==="posts" && pending) {
+      const data = await (await send(path)).json();
+      data.items[0].autoPending = true;
+      return Response.json(data);
+    }
+  }});
+  await ui.select([clip(1)]);
+  await ui.click("draft");
+  await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+  const [item] = (await ui.posts()).items;
+  await ui.click("open",item.id);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes("Schedule 1 video"));
+  await ui.click("back");
+  await ui.choose([clip(2)]);
+  assert.match(ui.html("Notice"),/review captions and times/);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes("Schedule 2 videos"));
+  await ui.click("close");
+  pending = true;
+  await ui.open("draft");
+  const key = ui.desk.posts.items[0].id;
+  assert.match(ui.html("Fields"),/Scheduling automatically/);
+  assert.ok(!ui.html("Fields").includes('data-do="open" data-key="'+key+'"'));
+  ui.dialog().handlers.click({target:{closest:()=>({dataset:{do:"open",key}})}});
+  await tick();
+  assert.match(ui.html("Notice"),/already scheduling/);
+  assert.doesNotMatch(ui.html("Actions"),/data-do="(plan|now|ready)"/);
+  assert.equal(ui.log.some(r=>r.path==="posts/upload/commit" && r.body.autoBatch),false);
+  assert.equal(registrations(ui).length,0);
+  assert.equal(ui.count("calendar/apply"),0);
+  assert.equal(ui.count("farm/autopost"),0);
+});
+
+test("Drafts keeps accepted uploads playable and read-only through captioning until they leave the shelf",async t=>{
+  const ui = await setup(t,{autoPlan:true,captions:false});
+  await ui.select([clip(1),clip(2)]);
+  await ui.click("plan");
+  await ui.wait(()=>!ui.openDialog());
+  await ui.open("draft");
+  const [item] = (await ui.posts()).items;
+  const readOnly = () => {
+    assert.match(ui.html("Fields"),/Play Clip 1/);
+    assert.equal(ui.html("Fields").match(/Scheduling automatically/g)?.length,2);
+    assert.doesNotMatch(ui.html("Fields"),/data-select=|data-do="(open|batch|edit|rewrite)"/);
+  };
+  readOnly();
+  assert.match(ui.html("Fields"),/Codex is writing/);
+  const {handlers} = ui.dialog();
+  handlers.change({target:{dataset:{select:item.id},checked:true,closest:()=>null}});
+  assert.doesNotMatch(ui.html("Actions"),/Use 1 video/);
+  for (const action of ["open","batch"]) {
+    handlers.click({target:{closest:()=>({dataset:{do:action,key:item.id}})}});
+    await tick();
+    assert.match(ui.html("Notice"),/already scheduling/);
+    readOnly();
+  }
+  await ui.finishCaptions();
+  await ui.runTimer(10000,13000);
+  readOnly();
+  assert.doesNotMatch(ui.html("Fields"),/Codex is writing/);
+  await ui.tickAutomatic();
+  await ui.runTimer(10000,13000);
+  assert.match(ui.html("Fields"),/No drafts yet/);
+  assert.equal((await ui.posted()).length,6);
+  assert.equal(ui.count("posts/planner") + ui.count("posts/caption"),0);
+  noLocalSchedule(ui);
+});
+
+test("Finding a duplicate cannot reopen an upload already accepted for scheduling",async t=>{
+  const ui = await setup(t,{autoPlan:true,captions:false});
+  await ui.select([clip(1)]);
+  await ui.click("plan");
+  await ui.wait(()=>!ui.openDialog());
+  await ui.select([clip(1)]);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Notice").includes("0 of 1 video saved"));
+  await ui.click("locate","v1");
+  await ui.wait(()=>ui.html("Notice").includes("already scheduling"));
+  assert.doesNotMatch(ui.html("Fields"),/data-do="(edit|rewrite)"/);
+  assert.equal(registrations(ui).length,1);
+  assert.equal(ui.count("posts/planner") + ui.count("posts/caption"),0);
+  noLocalSchedule(ui);
+});
+
+test("A pending sibling is excluded from selection and Open batch on either shelf",async t=>{
+  for (const tab of ["draft","ready"]) {
+    let active = false;
+    const ui = await setup(t,{autoPlan:true,async intercept(path,body,send) {
+      if (path !== "posts") return;
+      const data = await (await send(path,body)).json();
+      for (const it of data.items) {
+        it.planner.shelf = tab;
+        if (active && it.planner.order === 1) it.autoPending = true;
+      }
+      return Response.json(data);
+    }});
+    await ui.select([clip(1),clip(2),clip(3)]);
+    await ui.click("draft");
+    await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+    await ui.click("tab",null,tab);
+    await ui.wait(()=>ui.html("Fields").includes("Open batch (3)"));
+    const [first,waiting] = (await ui.posts()).items.sort((a,b)=>a.planner.order-b.planner.order);
+    ui.dialog().handlers.change({target:{dataset:{select:waiting.id},checked:true,closest:()=>null}});
+    assert.match(ui.html("Actions"),/Use 1 video/);
+    active = true;
+    await ui.click("refresh");
+    await ui.wait(()=>ui.html("Fields").includes("Open batch (2)"));
+    assert.doesNotMatch(ui.html("Actions"),/Use 1 video/);
+    assert.ok(!ui.html("Fields").includes('data-select="'+waiting.id+'"'));
+    await ui.click("batch",first.id);
+    assert.match(ui.html("Fields"),/Play Clip 1.*Play Clip 3/);
+    assert.doesNotMatch(ui.html("Fields"),/Play Clip 2/);
+    ui.input("day","2026-12-30");
+    await ui.click("close");
+    await ui.wait(()=>!ui.openDialog());
+    const edits = ui.log.filter(r=>r.path==="posts/planner").map(r=>r.body.name);
+    assert.equal(edits.length,2);
+    assert.ok(!edits.includes(waiting.id));
+    noLocalSchedule(ui);
+  }
+});
+
+test("An editor that learns another tab is scheduling cannot write or move the upload",async t=>{
+  let active = false;
+  const ui = await setup(t,{autoPlan:true,async intercept(path,body,send) {
+    if (path !== "posts" || !active) return;
+    const data = await (await send(path,body)).json();
+    data.items[0].autoPending = true;
+    return Response.json(data);
+  }});
+  await ui.select([clip(1)]);
+  await ui.click("draft");
+  await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+  const [it] = (await ui.posts()).items;
+  await ui.click("open",it.id);
+  active = true;
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Notice").includes("already scheduling"));
+  assert.doesNotMatch(ui.html("Fields"),/data-do="(edit|rewrite|remove|short)"/);
+  for (const action of ["plan","now","ready"]) assert.match(ui.html("Actions"),new RegExp('data-do="'+action+'"[^>]*disabled'));
+  ui.input("day","2026-12-30");
+  await ui.click("close");
+  await ui.wait(()=>!ui.openDialog());
+  assert.equal(ui.count("posts/planner") + ui.count("posts/caption"),0);
+  noLocalSchedule(ui);
+});
+
+test("Finish later waits for verified uploads and reopens the saved plan after background captions",async t=>{
+  let release,releasePoll;
+  const ui = await setup(t,{captions:false,async intercept(path) {
+    if (path==="posts/upload/commit" && !release) await new Promise(resolve=>{release=resolve;});
+    if (path.startsWith("posts/caption?names=") && !releasePoll) await new Promise(resolve=>{releasePoll=resolve;});
+  }});
+  await ui.select([clip(1),clip(2)]);
+  ui.input("day","2026-12-30");
+  await ui.click("pace",null,2);
+  ui.input("voice","first","v2");
+  await ui.click("up","v2");
+  await ui.click("plan");
+  await ui.wait(()=>release);
+  assert.equal(ui.blocksUnload(),true,"an upload is still in progress");
+  assert.doesNotMatch(ui.html("Actions"),/data-do="later"/);
+  release();
+  await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
+  assert.equal(ui.blocksUnload(),false,"only caption work remains in HQ");
+  assert.match(ui.html("Actions"),/Finish later/);
+  assert.match(ui.html("Notice"),/Saved to Drafts/);
+  const saved = (await ui.posts()).items.sort((a,b)=>a.planner.order-b.planner.order);
+  assert.deepEqual(saved.map(r=>[r.title,r.planner.voice,r.planner.pace,r.planner.day,r.planner.shelf,r.draft.state]),[
+    ["Clip 2","first",2,"2026-12-30","draft","pending"],
+    ["Clip 1","general",2,"2026-12-30","draft","pending"]
+  ]);
+  assert.ok(saved.every(r=>r.planner.group===ui.window.HQEdits.plannerPairs()[0].key));
+  // A poll already in flight must not reopen review after the user leaves.
+  const poll = ui.runTimer(2000,15000);
+  await ui.wait(()=>releasePoll);
+  await ui.click("later");
+  await ui.wait(()=>!ui.openDialog());
+  assert.equal(ui.urls.size,0);
+  assert.equal(ui.count("calendar/plan"),0);
+  const jobs = await C.waiting(ui.s,Date.now());
+  assert.equal(jobs.length,2);
+  for (const job of jobs) {
+    const caption = job.voice==="first" ? "my favourite detail #film #closeup" : "that ending #film #scene";
+    await C.answer(ui.s,{...job,caption,provider:"codex",frames:5},Date.now());
+  }
+  releasePoll();
+  await poll;
+  assert.equal(ui.openDialog(),false);
+  assert.equal(ui.count("calendar/plan"),0);
+  await ui.open("draft");
+  await ui.click("batch",saved[0].id);
+  assert.match(ui.html("Fields"),/Play Clip 2.*my favourite detail.*Play Clip 1.*that ending/);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes("Schedule 2 videos"));
+  assert.match(ui.html("Fields"),/6 posts.*Wed 30 Dec.*Play Clip 2.*Wed 30 Dec.*Play Clip 1.*Wed 30 Dec/);
+  assert.equal(ui.count("posts/upload/commit"),2);
+  assert.equal(ui.count("calendar/apply"),0);
+  assert.equal(ui.count("farm/autopost"),0);
+  assert.deepEqual(await ui.posted(),[]);
+});
+
+test("Finish later names the right shelves for Ready rewrites and mixed uploads",async t=>{
+  const ui = await setup(t,{captions:false});
+  await ui.select([clip(1)]);
+  await ui.click("draft");
+  await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+  const [job] = await C.waiting(ui.s,Date.now());
+  await C.answer(ui.s,{...job,caption:"a quiet opening #film #scene",provider:"codex",frames:5},Date.now());
+  await ui.click("refresh");
+  await ui.wait(()=>ui.content().includes("a quiet opening"));
+  await ui.click("open",job.name);
+  await ui.click("ready");
+  await ui.wait(()=>ui.content().includes("Saved to Ready"));
+  await ui.click("open",job.name);
+  await ui.click("rewrite",ui.content().match(/data-row="([^"]+)"/)[1]);
+  await ui.wait(()=>ui.content().includes("Codex is writing"));
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
+  assert.match(ui.html("Notice"),/Saved in Ready/);
+  await ui.click("stop");
+  await ui.choose([clip(2)]);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
+  assert.match(ui.html("Notice"),/Drafts and Ready/);
+  await ui.click("later");
+  await ui.wait(()=>!ui.openDialog());
+  const items = (await ui.posts()).items.sort((a,b)=>a.planner.order-b.planner.order);
+  assert.deepEqual(items.map(i=>[i.title,i.planner.shelf]),[["Clip 1","ready"],["Clip 2","draft"]]);
+  assert.equal((await C.waiting(ui.s,Date.now())).length,2);
+  assert.equal(ui.count("calendar/apply"),0);
+});
+
+test("A changed or missing video replaces the background confirmation on refresh",async t=>{
+  for (const missing of [true,false]) {
+    let changed = false;
+    const ui = await setup(t,{captions:false,async intercept(path,body,send) {
+      if (path.startsWith("posts/caption?names=")) return Response.json({}, {status:409});
+      if (path !== "posts" || !changed) return;
+      const data = await (await send(path,body)).json();
+      if (missing) data.items = [];
+      else data.items[0].planner.version++;
+      return Response.json(data);
+    }});
+    await ui.select([clip(1)]);
+    await ui.click("plan");
+    await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
+    changed = true;
+    await ui.runTimer(2000,15000);
+    assert.doesNotMatch(ui.html("Actions"),/Finish later/);
+    assert.doesNotMatch(ui.html("Notice"),/video saved|Saved to Drafts/);
+    assert.match(ui.html("Notice"),missing ? /find this upload/ : /changed elsewhere/);
+    assert.equal(ui.count("calendar/plan"),0);
+    assert.equal(ui.count("calendar/apply"),0);
+  }
+});
+
+test("A paused upload stays guarded until resumed and Edit now clears the waiting notice when Codex finishes",async t=>{
+  let release,prompt;
+  const ui = await setup(t,{autoPlan:true,captions:false,async intercept(path) {
+    if (path.startsWith("posts/upload/chunk?") && !release) await new Promise(resolve=>{release=resolve;});
+  }});
+  await ui.select([clip(1)]);
+  await ui.click("plan");
+  await ui.wait(()=>release);
+  await ui.click("pause","v1");
+  release();
+  await ui.wait(()=>ui.html("Fields").includes('data-do="resume"'));
+  assert.equal(ui.count("posts/upload/commit"),0);
+  assert.equal((await C.waiting(ui.s,Date.now())).length,0);
+  assert.doesNotMatch(ui.html("Actions"),/data-do="later"/);
+  assert.equal(ui.blocksUnload(),true);
+  ui.window.confirm = message => { prompt = message; return false; };
+  await ui.click("close");
+  assert.match(prompt,/upload/i);
+  assert.ok(ui.openDialog());
+  await ui.click("resume","v1");
+  await ui.wait(()=>ui.html("Fields").includes("Codex is writing"));
+  assert.equal(ui.count("posts/upload/commit"),1);
+  assert.equal(ui.log.find(r=>r.path==="posts/upload/commit").body.autoBatch,undefined);
+  assert.equal(registrations(ui).length,0);
+  assert.equal(ui.blocksUnload(),false);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
+  await ui.click("stop");
+  assert.doesNotMatch(ui.html("Actions"),/data-do="later"/);
+  const [job] = await C.waiting(ui.s,Date.now());
+  await C.answer(ui.s,{...job,caption:"a different ending #film #scene",provider:"codex",frames:5},Date.now());
+  await ui.runTimer(2000,15000);
+  assert.match(ui.html("Fields"),/a different ending/);
+  assert.doesNotMatch(ui.html("Notice"),/while Codex writes|Codex keeps writing/);
+  assert.equal(ui.count("calendar/plan"),0);
+  assert.equal(ui.count("calendar/apply"),0);
+  assert.equal(ui.count("farm/autopost"),0);
+  assert.deepEqual(await ui.posted(),[]);
+});
+
+test("Restoring a transfer from Drafts saves the original upload without registering automatic scheduling",async t=>{
+  let interrupted = false;
+  const ui = await setup(t,{autoPlan:true,intercept(path) {
+    if (path.startsWith("posts/upload/chunk?") && !interrupted) {
+      interrupted = true;
+      return Response.json({error:"Interrupted"},{status:400});
+    }
+  }});
+  await ui.select([clip(1)]);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Notice").includes("0 of 1 video saved"));
+  const [transfer] = (await ui.posts()).transfers;
+  await ui.click("close");
+  await ui.open("draft");
+  await ui.choose([clip(1)],"resume-file",transfer.name);
+  await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+  const [item] = (await ui.posts()).items;
+  assert.equal(item.id,transfer.name);
+  assert.equal(ui.log.find(r=>r.path==="posts/upload/commit").body.autoBatch,undefined);
+  assert.equal(registrations(ui).length,0);
+  noLocalSchedule(ui);
+});
+
+test("A partial upload cannot finish later even while a saved sibling waits for Codex",async t=>{
+  const ui = await setup(t,{captions:false,intercept(path,body) {
+    if (path==="posts/upload/begin" && body.title==="Clip 2") return Response.json({error:"Offline"},{status:400});
+  }});
+  await ui.select([clip(1),clip(2)]);
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Notice").includes("1 of 2 videos saved"));
+  assert.equal((await ui.posts()).items[0].draft.state,"pending");
+  assert.equal(ui.blocksUnload(),true);
+  assert.doesNotMatch(ui.html("Actions"),/data-do="later"/);
+  assert.match(ui.html("Fields"),/Upload interrupted/);
+  assert.equal(ui.count("calendar/apply"),0);
+});
+
 test("One bounded caption poll covers only the unfinished uploads and uses fresh copy on review", async t => {
   const ui = await setup(t,{captions:false});
   await ui.select([clip(1),clip(2),clip(3)]);
   await ui.click("plan");
-  await ui.wait(()=>ui.content().includes("Waiting for captions"));
+  await ui.wait(()=>ui.html("Actions").includes('data-do="later"'));
   const [job] = await C.waiting(ui.s,Date.now());
   const finish = (j,i) => C.answer(ui.s,{...j,caption:"the skyline " + i + " #sky #twilight",provider:"codex",frames:5},Date.now());
   await finish(job,1);
