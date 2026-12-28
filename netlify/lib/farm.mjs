@@ -871,6 +871,10 @@ function schedRows(all, now) {
   for (const x of all.stories || []) rows.push({ id: x.id, account: x.account, platform: String(x.account).split(":")[0], kind: "story", at: x.at || 0, day: x.at ? dayOf(x.at, tz) : "", status: x.status,
     fileType: x.type, seconds: x.seconds || 0, ranAt: x.ranAt || 0, note: x.note || "", postUrl: x.postUrl || "", frozen: !!(x.at && x.at - now < FREEZE_MS), hq: true });
   for (const r of rows) if (!r.day) r.day = r.at ? dayOf(r.at, tz) : "";
+  /* 28 Dec 2026 (Luke: "any cancelled video should be removed from the farm it shouldnt show as cancelled it just causes
+     clutter if i cancel it's gone"): nothing cancelled is listed anywhere in HQ (Calendar, account pages, Home). The
+     stored record stays so the farm and the checks still know it was cancelled. */
+  rows.splice(0, rows.length, ...rows.filter((r) => r.status !== "cancelled"));
   return rows.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : (a.at || 0) - (b.at || 0)));
 }
 const health = (acts) => acts.find((a) => a.kind === "health") || null;

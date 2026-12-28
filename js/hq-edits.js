@@ -813,14 +813,15 @@
      Accounts › Schedule: everything planned, list or week, Scheduled · Posted · Failed · Cancelled, with Cancel, Move,
      Retry and each post's caption (editable in HQ until 10 minutes before). Accounts ›
      Phones: each phone and the Mac mini. Times are the farm's own (its time zone), never the browser's. */
-  var FS_TABS = [["scheduled", "Scheduled"], ["posted", "Done"], ["failed", "Failed"], ["cancelled", "Cancelled"]]; /* Accounts v3: "Done" (a finished warm-up session is here too, not only posts) */
+  /* 28 Dec 2026 (Luke: "if i cancel it's gone"): nothing cancelled is listed; a skipped farm task has its own tab, shown only when there is one */
+  var FS_TABS = [["scheduled", "Scheduled"], ["posted", "Done"], ["failed", "Failed"], ["skipped", "Skipped"]]; /* Accounts v3: "Done" (a finished warm-up session is here too, not only posts) */
   var FS_WORD = { needs_caption: "Writing caption", scheduled: "Scheduled", in_progress: "Posting now", being_fixed: "Checking", posted: "Posted", verified: "Verified", completed: "Completed", not_visible: "Not visible", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped" };
   var FK_WORD = { youtube: "YouTube", warm: "Warming", post: "Post", health: "Health check", stats: "Reading numbers", verify: "Checking it's live", story: "Story", profile: "Profile change", follow: "Follow", archive: "Archive", "delete": "Delete" };
   var FA_WORD = { warming: "Warming up", posting: "Posting", paused: "Paused", restricted: "Restricted", signed_out: "Signed out", wrong_account: "Wrong account", needs_setup: "Being set up", banned: "Banned", track_only: "Track only" };
   var FA_TONE = { warming: "s-warn", posting: "s-ok", paused: "s-warn", restricted: "s-bad", signed_out: "s-bad", wrong_account: "s-bad", needs_setup: "", banned: "s-bad", track_only: "" };
   /* Pamba round 2 (8 Dec 2026): the calendar's status filter, one colour per status group */
-  var FS_GROUPS = [["scheduled", "Scheduled"], ["running", "In progress"], ["reported", "Reported"], ["posted", "Posted"], ["review", "Needs check"], ["failed", "Failed"], ["cancelled", "Cancelled"], ["removed", "Removed"]];
-  var FS_GRP = { needs_caption: "scheduled", scheduled: "scheduled", in_progress: "running", being_fixed: "running", posted: "posted", verified: "posted", completed: "posted", not_visible: "failed", failed: "failed", cancelled: "cancelled", skipped: "cancelled" };
+  var FS_GROUPS = [["scheduled", "Scheduled"], ["running", "In progress"], ["reported", "Reported"], ["posted", "Posted"], ["review", "Needs check"], ["failed", "Failed"], ["skipped", "Skipped"], ["removed", "Removed"]];
+  var FS_GRP = { needs_caption: "scheduled", scheduled: "scheduled", in_progress: "running", being_fixed: "running", posted: "posted", verified: "posted", completed: "posted", not_visible: "failed", failed: "failed", cancelled: "skipped", skipped: "skipped" };
   var PL_WORD = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" };
   function fz() { return (state.farm && state.farm.timezone) || "Europe/Dublin"; } /* Accounts v3: Irish time before the farm's answer lands too (it was São Paulo) */
   function fTime(ms) { try { return new Intl.DateTimeFormat("en-GB", { timeZone: fz(), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms)); } catch (e) { return hm(ms); } }
@@ -2239,7 +2240,7 @@
     var tab = state.fsTab || "scheduled";
     var shown = rows.filter(function (r) { return calTab(r) === tab; });
     var hasReview = rows.some(function (r) { return calOutcome(r) === "review"; });
-    var seg = '<div class="fmseg" role="tablist" aria-label="Schedule">' + FS_TABS.map(function (t) {
+    var seg = '<div class="fmseg" role="tablist" aria-label="Schedule">' + FS_TABS.filter(function (t) { return t[0] !== "skipped" || tab === "skipped" || rows.some(function (r) { return calTab(r) === "skipped"; }); }).map(function (t) {
       var n = rows.filter(function (r) { return calTab(r) === t[0]; }).length;
       return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-fmstab="' + t[0] + '">' + (hasReview && t[0] === "failed" ? "Issues" : esc(t[1])) + (n ? " <i>" + n + "</i>" : "") + "</button>";
     }).join("") + "</div>";
@@ -2260,7 +2261,7 @@
   function filterHtml(rows) {
     var hide = state.fsHide || {};
     var groups = FS_GROUPS.filter(function (g) {
-      return !/^(review|reported|removed)$/.test(g[0]) || hide[g[0]] || rows.some(function (r) { return calGroup(r) === g[0]; });
+      return !/^(review|reported|removed|skipped)$/.test(g[0]) || hide[g[0]] || rows.some(function (r) { return calGroup(r) === g[0]; });
     });
     return '<div class="fmfilter" role="group" aria-label="Show">' + groups.map(function (g) {
       return '<button type="button" class="fmfchip g-' + g[0] + '" aria-pressed="' + !hide[g[0]] + '" data-fmsfilter="' + g[0] + '"><i></i>' + esc(g[1]) + "</button>";
@@ -2276,7 +2277,7 @@
   function calOutcome(r) {
     if (!calPost(r)) return r.status === "failed" ? "failed" : "";
     if (r.removed) return "removed";
-    if (FS_GRP[r.status] === "cancelled") return "";
+    if (FS_GRP[r.status] === "skipped") return "";
     var y = r.yt || {};
     if (y.review || r.status === "not_visible" || r.verified === "not_visible" || r.verified === "unknown") return "review";
     if (r.status === "failed") return "failed";
@@ -2373,7 +2374,7 @@
   function calSay(text) { return String(text || "").replace(/\b\d{4}-\d{2}-\d{2}\b/g, function (d) { return calDayOk(d) || /^\d{4}-\d{2}-\d{2}$/.test(d) ? dayWord(d) : d; }); }
   function calCover(rows, d) {
     var c = {};
-    rows.forEach(function (r) { var g = FS_GRP[r.status] || "scheduled"; if (calPost(r) && rowDay(r) === d && g !== "failed" && g !== "cancelled") { var p = calPlatform(r); c[p] = (c[p] || 0) + 1; } });
+    rows.forEach(function (r) { var g = FS_GRP[r.status] || "scheduled"; if (calPost(r) && rowDay(r) === d && g !== "failed" && g !== "skipped") { var p = calPlatform(r); c[p] = (c[p] || 0) + 1; } });
     return c;
   }
   function calOpenSlots(rows, d, plats) {

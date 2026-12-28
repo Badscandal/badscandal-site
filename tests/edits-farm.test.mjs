@@ -185,7 +185,9 @@ test("sync: phones, statuses and schedule; activity once per id; posted marks th
   await F.cancel(store, { item: tt.id }, NOW, "Luke");
   const ans = await F.sync(store, posting({ schedule: [{ id: tt.id, account: TT, kind: "post", at: tt.at, status: "scheduled" }] }), NOW);
   assert.equal(ans.commands.length, 1);
-  assert.equal((await F.overview(store, NOW)).schedule.find((r) => r.id === tt.id).status, "cancelled", "a person's cancel wins");
+  /* 28 Dec 2026 (Luke: "if i cancel it's gone"): a cancelled post is not listed, though the phone still says scheduled */
+  assert.equal((await F.overview(store, NOW)).schedule.find((r) => r.id === tt.id), undefined, "a person's cancel wins");
+  assert.equal((await store.get(F.POSTS, { type: "json" })).items.find((x) => x.id === tt.id).status, "cancelled", "the record is kept");
   assert.equal((await F.sync(store, posting({ acks: [ans.commands[0].id] }), NOW)).commands.length, 0);
 });
 
