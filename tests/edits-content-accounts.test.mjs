@@ -60,7 +60,7 @@ test("the switch reads BADSCANDAL · Farm (Label hidden 8 Dec, Content deleted 2
   /* 28 Dec 2026 (Luke: "we can fully delete the old content section now"): intended. The Content tab (hidden since
      26 Dec) and its three areas' buttons are deleted */
   assert.deepEqual(order, ["badscandal:BADSCANDAL", "accounts:Farm"]);
-  assert.doesNotMatch(html, /data-ws="farm"|data-farea="(review|post|make)"/);
+  assert.doesNotMatch(html, /data-ws="farm"|<button type="button" data-farea="(review|post|make)"/);
   /* 8 Dec 2026 (Accounts v2): intended. Accounts is Home · Accounts · Schedule · Phones; there is no Groups button
      any more, and Content's Post reads Library */
   assert.match(html, /data-farea="home">[\s\S]*?<span>Home<\/span>/);

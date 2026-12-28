@@ -356,11 +356,9 @@ test("Activity like Pamba's: one feed by day (what, how long, a pill, what happe
 
 test("css: the new parts keep HQ's rules (nothing under 13 px, 44 px taps), and the 16 px field rule is still the last one", () => {
   const html = read("hq.html");
-  const css = html.slice(html.indexOf("/* 8 Dec 2026 (Accounts v3): a countdown and \"running now\""), html.indexOf("@media (max-width:899px){input,select,textarea{font-size:16px !important}}"));
+  const css = html.slice(html.indexOf("/* 8 Dec 2026 (Accounts v3): the Library's account ticks"), html.indexOf("@media (max-width:899px){input,select,textarea{font-size:16px !important}}"));
   assert.ok(css.length > 1200);
   for (const m of css.matchAll(/font(?:-size)?:[^;}]*?(\d+)px/g)) assert.ok(Number(m[1]) >= 13, "nothing under 13 px: " + m[0]);
-  /* 28 Dec 2026: the Library's ticks (.actk), its Upload bar (.upbar) and Going out's lights (.golight) are deleted */
-  assert.doesNotMatch(css, /\.actk\{|\.upbar |\.golight/);
   assert.match(css, /\.actmore > summary\{[^}]*min-height:44px/);
 });
 

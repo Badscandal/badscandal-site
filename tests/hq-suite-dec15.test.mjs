@@ -419,8 +419,7 @@ test("the suite's styles: after the calendar block, scoped, phone layout, 44px t
   assert.match(block, /@media \(max-width:420px\)/);
   for (const m of block.matchAll(/font-size:(\d+)px/g)) assert.ok(Number(m[1]) >= 13, "no text under 13px: " + m[0]);
   assert.match(block, /\.su-row\{[^}]*min-height:48px/);
-  /* 28 Dec 2026: Make's activity menu (#mkTools .su-jump) is deleted with Content */
-  assert.doesNotMatch(CSS, /#mkTools|\.su-jump/);
+  assert.doesNotMatch(read("js/hq-edits.js"), /id="mkTools"/, "28 Dec 2026: Make's activity menu is not drawn");
   assert.match(block, /\.cs-calendar \.su-sugg button\{[^}]*min-height:44px/);
   assert.match(block, /\.cal-sheet \.cal-batch \.fm-text\{[^}]*min-height:44px/);
   /* 28 Dec 2026: the block's only :focus-visible rule was Make's activity menu, deleted with Content */

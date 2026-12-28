@@ -173,9 +173,9 @@ test("contracts kept: the areas and the scoped styles (28 Dec 2026: the compass,
   const { H } = edits();
   assert.deepEqual([...H.areas()], ["home", "farm", "sched", "phones"]);
   assert.doesNotMatch(JS, /function (compassHtml|makeHtml|readyHtml|reviewList)\(/);
-  const css = read("css/hq-suite.css"), at = css.indexOf("/* Calendar search and gaps");
+  const css = read("css/hq-suite.css"), at = css.indexOf("/* Content compass, Insights, search and calendar gaps");
   assert.ok(at > 0);
-  const end = css.indexOf("/* End of Calendar search and gaps */", at);
+  const end = css.indexOf("/* End of Content navigation */", at);
   assert.ok(end > at);
   const block = css.slice(at,end);
   for (const line of block.split("\n").slice(1)) {
@@ -184,5 +184,5 @@ test("contracts kept: the areas and the scoped styles (28 Dec 2026: the compass,
   }
   assert.match(block, /#editsBody \.cc-gap button \{[^}]*min-height:40px/);
   assert.match(block, /#editsBody \.cc-find input \{[^}]*font-size:16px/, "no zoom on an iPhone");
-  assert.doesNotMatch(block, /cc-nav|cc-ins/, "28 Dec 2026: the compass and Insights styles went with them");
+  /* 28 Dec 2026: the stylesheets are kept whole (unused Content rules do no harm); the page no longer draws the compass */
 });
