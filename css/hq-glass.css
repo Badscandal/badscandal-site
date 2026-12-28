@@ -170,6 +170,7 @@ body.ws-farm #shell #main {
   margin:0 auto;
 }
 body.ws-farm #workspace {min-width:0}
+#editsBody :is(#edTop,#ccNav,#edMain) {min-width:0}
 
 /* Shared navigation. The tools and the workspace picker retain the same
    hit areas as the page moves. On compact screens the section dock moves
@@ -296,6 +297,8 @@ body[data-hq-mode="content-farm"] #wsSwitch button::before {
   letter-spacing:0;
   font-variant-numeric:tabular-nums;
 }
+#farmNav button .nbadge.fmb-acc {background:var(--tone);color:var(--accent-ink)}
+#farmNav button .nbadge.fmb-neu {background:var(--fill-2);color:var(--paper)}
 #farmNav button .nbadge.fmb-red {background:var(--red-deep);color:#fff}
 @media (min-width:1180px) {
   body.ws-farm #shell .hdr-tools {margin-left:auto;margin-right:54px}
@@ -408,6 +411,8 @@ body.ws-farm #editsBody:not([hidden]) {
   grid-template-columns:minmax(0,1fr) auto;
   align-items:start;
 }
+#editsBody :is(#edTop,#ccNav):not([hidden]) {display:contents}
+#editsBody :is(#edTop>*,#ccNav>*,#edMain) {grid-column:1/-1}
 #editsBody #edTop .fmhead {
   grid-area:1/1/2/2;
   flex-wrap:wrap;
@@ -432,6 +437,64 @@ body.ws-farm #workspace #edTop .fmhead h1 {
   color:var(--muted);
   letter-spacing:-.012em;
 }
+#editsBody #ccNav .cc-nav {
+  grid-area:1/2/2/3;
+  display:flex;
+  align-self:center;
+  gap:2px;
+  padding:3px;
+  margin:0 0 24px;
+  border:1px solid var(--glass-line);
+  border-radius:18px;
+  background:color-mix(in srgb,var(--glass) 62%,transparent);
+}
+#editsBody #ccNav .cc-nav button {
+  min-width:0;
+  min-height:44px;
+  margin:0;
+  padding:0 14px;
+  font:570 14px/1.2 var(--sans);
+  letter-spacing:-.012em;
+  border:1px solid transparent;
+  background:none;
+  color:var(--uv);
+  gap:7px;
+  border-radius:14px;
+}
+#editsBody #ccNav .cc-nav button b {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:21px;
+  min-height:21px;
+  padding:1px 6px;
+  line-height:1;
+  background:var(--fill-2);
+  color:var(--uv);
+  font-size:12px;
+  font-weight:630;
+  font-variant-numeric:tabular-nums;
+}
+#editsBody #ccNav .cc-nav button b[hidden] {display:none}
+#editsBody #ccNav .cc-nav button:is([aria-current],[aria-expanded="true"]) {
+  color:var(--tone);
+  background:var(--accent-soft);
+}
+#editsBody .cc-ins {
+  margin:0 0 20px;
+  padding:var(--unit);
+  border-radius:var(--r-tile);
+  border-color:var(--glass-line);
+  box-shadow:var(--glass-shadow);
+  background:var(--glass);
+  color:var(--paper);
+}
+#editsBody .cc-ins :is(dt,dd.cc-sub) {font-size:13px;color:var(--muted)}
+#editsBody .cc-ins dt {text-transform:none;letter-spacing:0;font-weight:580}
+#editsBody .cc-ins dd {font-weight:680;letter-spacing:-.035em}
+#editsBody .cc-ins :is(a,p button) {color:var(--tone)}
+#editsBody .cc-ins p {border-color:var(--glass-line)}
+#editsBody .cc-ins .cc-learn>summary {color:var(--uv)}
 #editsBody .cc-find {
   background:var(--fld-bg);
   border-color:var(--glass-line);
@@ -443,10 +506,33 @@ body.ws-farm #workspace #edTop .fmhead h1 {
 #editsBody .cc-find input {color:var(--paper);color-scheme:light dark}
 #editsBody .cc-find input::placeholder {color:var(--muted)}
 #editsBody .cc-find input:focus-visible {outline:none}
+@media (hover:hover) and (pointer:fine) {
+  #editsBody #ccNav .cc-nav button:hover {background:var(--fill-2);color:var(--paper)}
+}
+@media(max-width:980px) {
+  #editsBody #ccNav .cc-nav button {padding:0 10px;font-size:13px}
+}
 @media(max-width:849px) {
   #editsBody #edTop .fmhead {grid-area:1/1/2/-1;margin-bottom:16px;gap:4px 12px}
   body.ws-farm #workspace #edTop .fmhead h1 {font-size:clamp(34px,8.5vw,40px)}
   #editsBody .fmhead .vsub {font-size:14px}
+  #editsBody #ccNav .cc-nav {
+    grid-area:2/1/3/-1;
+    justify-self:stretch;
+    margin:0 0 16px;
+    flex-wrap:wrap;
+    gap:0;
+    padding:3px;
+    border-radius:17px;
+  }
+  #editsBody #ccNav .cc-nav button {padding:0 4px;flex:1 1 32%;gap:5px;font-size:13px}
+  #editsBody #ccNav .cc-nav button b {min-width:19px;min-height:19px;padding:1px 4px;font-size:11.5px}
+}
+@media(min-width:555px) and (max-width:849px) {
+  #editsBody #ccNav .cc-nav button {flex-basis:auto}
+}
+@media(max-width:365px) {
+  #editsBody #ccNav .cc-nav button {flex-direction:column;gap:3px;padding:4px 2px}
 }
 
 /* Controls inherit their contrast from the page. A loud colour is reserved
@@ -460,8 +546,19 @@ body.ws-farm #workspace #edTop .fmhead h1 {
   backdrop-filter:none;
 }
 #editsBody .wscard {padding:var(--well)}
+#editsBody :is(.t-lbl,.edsechead,.edsubhead) {
+  color:var(--paper);
+  font:650 17px/1.3 var(--sans);
+  letter-spacing:-.024em;
+  text-transform:none;
+}
 #editsBody .t-lbl {margin:0 0 13px}
+#editsBody :is(.dmeta,.edhead,.ednote):not(.edwarn,.ederr) {
+  letter-spacing:0;
+  line-height:1.48;
+}
 #editsBody :is(.dmeta,.ednote) {font-size:14px}
+#editsBody .edhead {font-size:15px;color:var(--uv)}
 #editsBody .edwarn {color:var(--warn)}
 #editsBody .ederr {color:var(--red)}
 #workspace #editsBody :is(.edok,.sendbtn,button.wsgo),
@@ -485,6 +582,11 @@ body.ws-farm .login button[type="submit"],
   font-weight:580;
   letter-spacing:-.01em;
   box-shadow:none;
+}
+#workspace #editsBody :is(.copybtn,.edno):not(.fm-danger,.edbad) {
+  color:var(--paper);
+  border-color:var(--glass-line);
+  background:var(--fill-1);
 }
 #workspace #editsBody button.fm-danger {color:var(--red);background:var(--red-soft);border-color:var(--red-line)}
 #editsBody button.fm-text {font-weight:560}
@@ -514,10 +616,315 @@ body.ws-farm .login button[type="submit"],
     color:var(--ink);
     background:color-mix(in srgb,var(--paper) 89%,var(--ink));
   }
+  #workspace #editsBody :is(.copybtn,.edno):not(.fm-danger,.edbad):hover {background:var(--fill-2)}
   #workspace #editsBody button.fm-text:hover {color:var(--tone)}
 }
 @media(max-width:1179px) {
   body.ws-farm #farmNav {background-color:color-mix(in srgb,var(--chrome) 30%,var(--ink-2))}
+  #editsBody :is(.t-lbl,.edsechead,.edsubhead) {font-size:16px}
+}
+
+/* Creation. The two disclosures precede the chooser. Icons belong to
+   the type, never to its position in the list. */
+#workspace #editsBody :is(h2.t-lbl,p.edsechead,legend.edsechead,.edsubh,.edfam) {
+  font:650 17px/1.3 var(--sans);
+  text-transform:none;
+  letter-spacing:-.02em;
+  color:var(--paper);
+  margin:0 0 12px;
+}
+#editsBody .fm-make .fmmake {display:block}
+#editsBody .fm-make .fmside {min-width:0}
+#editsBody #edMain .su-jump {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 18px}
+#editsBody #edMain .su-jump button {
+  position:relative;
+  min-height:58px;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  gap:4px 10px;
+  flex-wrap:wrap;
+  padding:12px 38px 12px 18px;
+  text-align:left;
+  color:var(--paper);
+  font:610 15px/1.3 var(--sans);
+  letter-spacing:-.013em;
+  background:color-mix(in srgb,var(--glass) 72%,transparent);
+  border:1px solid var(--glass-line);
+  border-radius:17px;
+  cursor:pointer;
+}
+#editsBody #edMain .su-jump small {font-size:13px;font-weight:490;color:var(--muted);letter-spacing:0}
+#editsBody #edMain .su-jump button::after {
+  content:"";
+  position:absolute;
+  right:21px;
+  top:calc(50% - 6px);
+  border:solid currentColor;
+  border-width:0 1.8px 1.8px 0;
+  width:7px;
+  height:7px;
+  color:var(--muted);
+  transform:rotate(45deg);
+  transition:transform .18s ease;
+}
+#editsBody #edMain .su-jump button[aria-expanded="true"] {background:var(--glass);border-color:var(--accent-line);color:var(--tone)}
+#editsBody #edMain .su-jump button[aria-expanded="true"]::after {transform:rotate(225deg) translate(-3px,-3px)}
+#editsBody :is(.fmjobs,.fmdl):not([hidden]) {margin-bottom:20px}
+#editsBody .fmjobs .edjob {box-shadow:var(--glass-shadow)}
+#editsBody .fmjobs :is(.edjtop,.edjhead) {gap:8px;align-items:center}
+#editsBody .fmjobs .edjob :is(.dmeta,.edline) {font-size:14px}
+#editsBody .fmjobs :is(.eddet,.fold)>summary {font-size:14px}
+#workspace #editsBody #edMake.mk-chooser {
+  background:transparent;
+  margin:25px 0 0;
+  padding:0;
+  border:0;
+  box-shadow:none;
+  border-radius:0;
+}
+#edMake.mk-chooser .edsec {margin:0;padding:0;border:0}
+#workspace #editsBody #edMake.mk-chooser .edsechead,
+#edMake.mk-chooser .cs-refs h3 {
+  min-height:0;
+  margin:0 0 14px;
+  color:var(--paper);
+  font:650 clamp(18px,1.7vw,22px)/1.2 var(--sans);
+  letter-spacing:-.03em;
+}
+#workspace #edMake .mkgroups,
+#edMake.mk-chooser .cs-refs>div {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+#workspace #edMake .mkgroups .mkgroup {
+  --art-side:58px;
+  display:grid;
+  grid-template-columns:var(--art-side) minmax(0,1fr) auto;
+  align-content:center;
+  align-items:center;
+  text-align:left;
+  padding:20px;
+  gap:5px 16px;
+  min-height:111px;
+  border:1px solid var(--glass-line);
+  border-radius:var(--r);
+  background:var(--glass);
+  color:var(--paper);
+  box-shadow:var(--glass-shadow);
+  opacity:1;
+  transition:border-color .15s,background-color .15s,transform .15s;
+}
+#workspace #edMake .mkgroups .mkgroup::before {
+  content:"";
+  grid-area:1/1/4/2;
+  width:var(--art-side);
+  height:var(--art-side);
+  align-self:center;
+  border-radius:28%;
+  background:var(--symbol) center/60% no-repeat,
+             radial-gradient(95% 115% at 92% -16%,#ffffff82,transparent 65%),
+             linear-gradient(135deg,var(--art-1),var(--art-2));
+  box-shadow:inset 0 1px 1px #fff6,inset 0 -2px 6px #2113551a;
+}
+#edMake .mkgroup:is([data-mkgo="movie"],[data-mkwhy="group:movie"]) {
+  --art-1:#8059ea;--art-2:#4835bd;
+  --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 13h24v11a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM4 13l-1-3a2 2 0 0 1 1.6-2.4L24 3a2 2 0 0 1 2.4 1.5l.8 3.2zM9 7l4 4m4-6 4 4'/%3E%3Cpath d='M14 17l5 3-5 3z' fill='white'/%3E%3C/svg%3E");
+}
+#edMake .mkgroup:is([data-mkgo="anime"],[data-mkwhy="group:anime"]) {
+  --art-1:#ff8a53;--art-2:#dd3849;
+  --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='white'%3E%3Cpath d='M19 1 5 18h10l-3 13 15-18H16z'/%3E%3Cpath d='m14 4-9 10m11 14 10-11' stroke='white' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+#edMake .mkgroup:is([data-mkgo="stock"],[data-mkwhy="group:stock"]) {
+  --art-1:#f776bc;--art-2:#bb3979;
+  --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='3' y='6' width='26' height='20' rx='5'/%3E%3Cpath d='M8 16h6m4 0h6M8 21h3m4 0h9'/%3E%3C/svg%3E");
+}
+#workspace #edMake .mkgroup.off::before {filter:saturate(.6)}
+#workspace #edMake .mkgroup :is(b,small,.edready) {grid-column:2;min-width:0;line-height:1.32}
+#workspace #edMake .mkgroup b {font-weight:655;letter-spacing:-.02em;font-size:18px}
+#workspace #edMake .mkgroup small {font-size:14px;letter-spacing:0;margin:0;color:var(--muted);font-weight:450}
+#workspace #edMake .mkgroup .edready {
+  grid-row:auto;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  justify-self:start;
+  flex-wrap:wrap;
+  font-size:13px;
+  margin:0;
+  color:var(--uv);
+  font-weight:580;
+}
+#workspace #edMake .mkgroup .edready .edlowpill {display:inline-flex;margin:0 0 0 1px;font-style:normal}
+#workspace #edMake .mkgroup .mkgo {
+  position:static;
+  grid-area:1/3/4/4;
+  transform:none;
+  line-height:1;
+  font-size:24px;
+  color:var(--muted);
+}
+#workspace #edMake .mkgroup.off {color:var(--uv)}
+#workspace #edMake .mkgroup.off small.edwhy {opacity:1;color:var(--muted)}
+#workspace #edMake .mkgroup.said {border-color:var(--warn-line)}
+#workspace #edMake .mkgroup.said small.edwhy {color:var(--warn)}
+#edMake.mk-chooser .cs-refs {margin:28px 0 20px}
+#edMake .cs-refs [data-mkref] {
+  --track:#6255c2;
+  --beam:#77e1ed;
+  --arc:#9290ff;
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  padding:20px;
+  border:0;
+  border-radius:18px;
+  background:radial-gradient(40% 120% at 85% 140%,var(--beam),transparent 90%),
+             radial-gradient(60% 165% at 108% -40%,var(--arc),transparent 95%),
+             linear-gradient(105deg,#171932 0%,#202042 38%,var(--track));
+  color:#fff;
+  box-shadow:inset 0 1px 0 #fff2,0 6px 15px -9px #08071766;
+  min-height:90px;
+  gap:14px;
+  transition:transform .18s;
+}
+#edMake .cs-refs [data-mkref="keepsake"] {--track:#9b304b;--arc:#f5857f;--beam:#ffbe87}
+#edMake .cs-refs [data-mkref]::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:68%;
+  height:300%;
+  right:-6%;
+  top:-46%;
+  transform:rotate(-18deg);
+  background:repeating-radial-gradient(ellipse 75% 37% at 60% 78%,transparent 0 5px,#ffffff58 5.5px 6px,transparent 6.5px 8px);
+  -webkit-mask:linear-gradient(90deg,transparent 4%,#000 84%);
+  mask:linear-gradient(90deg,transparent 4%,#000 84%);
+  pointer-events:none;
+}
+#edMake .cs-refs [data-mkref="keepsake"]::after {transform:rotate(200deg);top:-157%;right:-26%}
+#edMake .cs-refs [data-mkref] svg {height:42px;width:42px;padding:11px;background:#ffffff20;border:1px solid #ffffff47;fill:white}
+#edMake .cs-refs [data-mkref] b {color:#fff;font-size:17px;font-weight:650;letter-spacing:-.02em}
+#edMake .cs-refs [data-mkref] small {color:#eeedff;font-size:14px;font-weight:450}
+#edMake .cs-shortcuts {margin:0;gap:8px}
+#edMake .cs-shortcuts button {
+  flex:1 1 auto;
+  min-height:46px;
+  text-align:left;
+  padding:0 15px;
+  border-radius:14px;
+  border:1px solid var(--glass-line);
+  color:var(--uv);
+  font-size:14px;
+  background:var(--fill-1);
+}
+#edMake [data-cstoolbox] span {margin-left:auto;font-size:20px}
+#edMake .cs-toolbox {margin-top:12px;background:var(--glass);border-color:var(--glass-line);padding:var(--unit);border-radius:var(--r)}
+#edMake .cs-toolbox :is(h3,li b) {color:var(--paper)}
+#edMake .cs-toolbox :is(h3 small,li,p) {color:var(--muted);font-size:14px}
+#edMake .cs-toolbox .cs-shortcuts {margin-top:16px}
+#edMake .cs-hint,#edMake .cs-look {color:var(--muted)}
+#edMake .cs-direction .cs-file {background:var(--accent-soft);border-color:var(--accent-line);border-radius:16px}
+#edMake .cs-direction .cs-file:focus-within {outline:3px solid var(--focus);outline-offset:2px}
+#edMake .cs-file svg {color:var(--tone)}
+#edMake .cs-direction :is(.cs-file small,.cs-session span,.cs-copy,.cs-reference-name) {color:var(--muted)}
+#edMake .cs-direction .cs-reference-name b {color:var(--paper)}
+#edMake .cs-brief textarea {min-height:96px}
+#edMake .cs-direction [data-direction-clear] {min-height:44px}
+@media (hover:hover) and (pointer:fine) {
+  #workspace #edMake .mkgroups button[data-mkgo]:hover {border-color:var(--accent-line);transform:translateY(-2px)}
+  #edMake .cs-refs [data-mkref]:hover {transform:translateY(-2px)}
+  #edMake .cs-shortcuts button:hover,#editsBody #edMain .su-jump button:hover {background:var(--glass);border-color:var(--accent-line)}
+}
+@media (max-width:849px) {
+  #workspace #edMake .mkgroups {grid-template-columns:minmax(0,1fr);gap:9px}
+  #workspace #edMake .mkgroups .mkgroup {--art-side:46px;min-height:86px;padding:14px;gap:3px 12px;border-radius:17px}
+  #workspace #edMake .mkgroup b {font-size:16px}
+  #workspace #edMake .mkgroup small {font-size:13px}
+  #edMake.mk-chooser .cs-refs {margin:22px 0 16px}
+  #edMake .cs-refs [data-mkref] {padding:16px;min-height:76px}
+  #editsBody #edMain .su-jump {gap:8px}
+  #editsBody #edMain .su-jump button {padding:12px 25px 12px 12px;font-size:14px;gap:2px 6px}
+  #editsBody #edMain .su-jump button::after {right:13px}
+}
+@media (max-width:555px) {
+  #edMake.mk-chooser .cs-refs>div {grid-template-columns:minmax(0,1fr);gap:9px}
+  #edMake .cs-refs [data-mkref] {min-height:72px;padding:13px;gap:12px}
+  #edMake .cs-refs [data-mkref] b {font-size:16px}
+  #edMake .cs-refs [data-mkref] small {font-size:13px}
+  #editsBody #edMain .su-jump button {align-content:center}
+  #editsBody #edMain .su-jump small {flex-basis:100%}
+}
+@media(max-width:359px) {
+  #workspace #edMake .mkgroups .mkgroup {--art-side:37px;gap:4px 9px;padding:12px}
+  #editsBody #edMain .su-jump button {padding:10px 24px 10px 10px}
+  #editsBody #edMain .su-jump button::after {right:12px}
+}
+
+/* The running list is separate from finished work and never repeated. */
+#workspace #edMake .edlight {margin:16px 3px 4px;font-size:14px;color:var(--uv)}
+#workspace #edMake .edlight::before {width:8px;height:8px}
+#workspace #editsBody #edMake.mk-group {padding:var(--unit)}
+#workspace #edMake .edsec {scroll-margin-top:calc(var(--hdr) + 22px)}
+#edMake .edbar {
+  background:color-mix(in srgb,var(--ink-2) 85%,transparent);
+  border:1px solid var(--glass-line);
+  border-radius:17px;
+  margin:16px 0 0;
+  bottom:16px;
+  padding:12px;
+  box-shadow:var(--float);
+  -webkit-backdrop-filter:var(--chrome-blur);
+  backdrop-filter:var(--chrome-blur);
+}
+#edMake .edsum {font-size:14px;color:var(--uv)}
+#edMake .cs-pool>div {background:var(--fill-1)}
+#edMake .cs-pool b {color:var(--tone)}
+#edMake .cs-pool small {color:var(--muted)}
+#workspace #edMake .edsec:has(input:checked) .edsn,
+#workspace #edMake .edseg label:has(input[value="codex"]:checked),
+#workspace #edMake .cs-look i,#workspace #edMake .mklooks .on .cs-look {
+  background:var(--accent-soft);
+  color:var(--tone);
+  border-color:var(--accent-line);
+}
+#workspace #edMake :is(.mklooks,.mkvibes,.cs-anime) :is(.edstyle,.edtile).on {
+  background:var(--accent-soft);
+  border-color:var(--tone);
+}
+#workspace #edMake :is(.edstyle,.edtile,.edsong):has(input:focus-visible) {outline:3px solid var(--focus);outline-offset:3px}
+#workspace #edMake .cs-anime :is(.edstyle,.edtile) {padding:16px}
+#workspace #edMake .cs-anime .edstyle b {padding-right:14px}
+#workspace #edMake .cs-anime .edstyle small {color:var(--muted)}
+#edMake .cs-anime .cs-bars i {background:color-mix(in srgb,var(--muted) 55%,transparent)}
+#edMake .cs-anime .on .cs-bars i {background:var(--tone)}
+#edMake .cs-anime .cs-bars i:first-child {background:var(--warn)}
+#editsBody #mkPanels :is(.edjob,.fmdlcard) {
+  padding:var(--well);
+  margin:0;
+  border-radius:var(--r-in);
+  overflow-wrap:anywhere;
+}
+#editsBody #mkPanels .edjobs {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:12px;align-items:start}
+#editsBody #mkPanels :is(.edjob.run,.fmdlcard.s-downloading) {border-color:var(--accent-line)}
+#editsBody #mkPanels :is(.edjob.bad,.fmdlcard.s-failed) {border-color:var(--bad-line)}
+#editsBody #mkPanels .edjob .edbad {color:var(--red)}
+#editsBody #mkPanels .fmfin {margin-top:12px;border-top:1px solid var(--glass-line)}
+#editsBody #mkPanels .fmfin>summary {padding:12px 4px;min-height:48px}
+#editsBody #mkPanels .edclrall {max-width:max-content;margin:0 0 8px auto}
+#editsBody #mkPanels .edclrall:has(.edacts:not(.one)) {max-width:none}
+#editsBody #mkPanels .edclrall .fm-text {color:var(--muted);font-size:14px}
+#editsBody #mkPanels .fmdl {background:transparent;border:0;padding:0}
+#editsBody #mkPanels .fmdlrow {margin-top:6px;max-width:760px}
+#editsBody #mkPanels .fmdlrow input {min-width:0}
+#editsBody #mkPanels .fmdlrow .sendbtn {background:var(--paper);color:var(--ink)}
+@media(max-width:1179px) {
+  #edMake .edbar {position:static;background:var(--fill-1);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media(max-width:480px) {
+  #editsBody #mkPanels .fmdlrow {display:grid;grid-template-columns:minmax(0,1fr)}
+  #editsBody #mkPanels .edjobs {grid-template-columns:minmax(0,1fr)}
+  #editsBody #mkPanels .edclrall {max-width:none}
+  #edMake .edbar {flex-wrap:wrap}
+  #workspace #edMake .edbar .sendbtn {max-width:100%;width:100%}
 }
 
 /* Farm. Separate status, next action, and detail. */
@@ -1064,14 +1471,88 @@ body.ws-farm .cal-sheet .cal-card {
 
 /* Review and Library. Video keeps its source frame. A missing preview
    always says so, with the same contrast in both colour schemes. */
+#workspace #editsBody .edgrid {gap:14px;align-items:start}
+#workspace #editsBody .edgrid .edcard {padding:10px;gap:8px;min-width:0}
+#editsBody .edcard .edvid {border-radius:14px}
+#editsBody .edvid .edblank {
+  background:linear-gradient(145deg,#242839,#171b29);
+  color:#d5d9ee;
+  gap:10px;
+  flex-direction:column;
+  font:500 14px/1.35 var(--sans);
+}
+#editsBody .edvid .edblank::before {
+  content:"";
+  display:block;
+  width:30px;
+  height:30px;
+  opacity:.72;
+  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23d5d9ee' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='6' y='3' width='20' height='26' rx='4'/%3E%3Cpath d='M13 11l7 5-7 5z'/%3E%3C/svg%3E");
+}
+#editsBody .edgrid :is(.edline,.edhook,.edfoot) {overflow-wrap:anywhere;min-width:0}
+#editsBody .edgrid .edline {font-size:14px;color:var(--uv)}
+#editsBody .edgrid .edhook {line-height:1.45;color:var(--paper)}
+#editsBody .edgrid .edacts {gap:7px}
+#editsBody .edgrid .edcard :is(.edtag,.edpill),#editsBody .edtag {font-size:13px;font-weight:560}
+#editsBody .edtag:not(.is-none) {color:var(--uv);background:var(--fill-1);box-shadow:none;border:1px solid var(--glass-line)}
 #workspace #editsBody .edcard.ok {border-color:var(--ok-line);box-shadow:inset 4px 0 var(--ok)}
 #workspace #editsBody .edcard.no {border-color:var(--red-line);box-shadow:inset 4px 0 var(--red);background:linear-gradient(var(--red-soft),var(--red-soft)),var(--glass)}
+#editsBody .edgrid :is(.edlikebtn,.fm-text) {font-size:14px;line-height:1.35}
+#editsBody .edgrid .edfoot {padding:0 2px 2px}
 /* A single review still has room for a useful preview and the decision
    controls. Give its picture a height budget on short laptops. */
+@media(min-width:620px) {
+  #workspace #editsBody .fm-review .edgrid:has(>.edcard:only-child) {
+    grid-template-columns:minmax(0,1fr);
+    max-width:824px;
+    margin-inline:auto;
+  }
+  #workspace #editsBody .fm-review .edgrid>.edcard:only-child {
+    display:grid;
+    grid-template-columns:clamp(207px,min(34vw,35svh),342px) minmax(0,1fr);
+    grid-template-rows:repeat(5,max-content) minmax(0,1fr);
+    align-content:start;
+    align-items:start;
+    gap:6px clamp(15px,2.1vw,27px);
+    padding:clamp(12px,1.3vw,19px);
+  }
+  #workspace #editsBody .fm-review .edgrid>.edcard.wide:only-child {grid-template-columns:50% minmax(0,1fr)}
+  #workspace #editsBody .fm-review .edcard:only-child>.edvid {width:100%;grid-area:1/1/7/2}
+  #workspace #editsBody .fm-review .edcard:only-child>:not(.edvid) {grid-column:2;min-width:0}
+  #workspace #editsBody .fm-review .edcard:only-child>.edline {font-size:16px;line-height:1.55;color:var(--paper);font-weight:600}
+  #workspace #editsBody .fm-review .edcard:only-child>.edfoot {margin:0;padding:0}
+}
+#workspace #editsBody .fm-review .cs-revise {border-top:1px solid var(--glass-line);margin-top:5px}
+#workspace #editsBody .fm-review .cs-revise[open] {padding-bottom:4px}
+#workspace #editsBody .fm-review .cs-revise label {display:block;font-size:14px;font-weight:580;line-height:1.5}
+#workspace #editsBody .fm-review .cs-revise textarea {display:block;box-sizing:border-box;width:100%;margin-block:5px 8px;line-height:1.35;font-weight:450}
+#workspace #editsBody .fm-review .cs-revise .edsmall {margin:0 0 10px;line-height:1.45}
+#workspace #editsBody .fm-review .cs-revise .ednote:empty {display:none}
+#editsBody .edbanks {gap:7px;margin-bottom:12px;padding:0}
+#editsBody .edbanks .edbank {
+  padding:6px 11px;
+  border-radius:14px;
+  background:var(--fill-1);
+  border:1px solid var(--glass-line);
+  color:var(--uv);
+  font-weight:550;
+  letter-spacing:-.006em;
+  gap:7px;
+  min-height:44px;
+  min-width:0;
+  max-width:100%;
+}
+#editsBody .edbanks .edbank.on {background:var(--accent-soft);border-color:var(--accent-line);color:var(--tone);font-weight:640}
+#editsBody .edbanks .edbank .edbn {background:var(--fill-2);color:inherit;min-width:21px;padding:2px 6px;font-size:12px;font-weight:650;line-height:18px}
+#editsBody .edbanks .edbank.on .edbn {background:var(--pane);color:var(--tone)}
+#editsBody .edbanks .edbank .edlowpill {margin:0;font-size:12px;line-height:18px}
+#editsBody .edbanks .edbank.low:not(.on) {border-color:var(--warn-line)}
+#editsBody :is(.fmbots,.edsec,.fmsec) .dnone {color:var(--muted);font-size:14px}
 #editsBody .fmbots .dcard {border-radius:var(--r)}
 #editsBody .fmbots .drec {font-size:14px;line-height:1.45}
 #editsBody .fmbots .dacts {gap:8px}
-#editsBody .fmseg:not(.fmview) {
+#editsBody #edJobs .edjob .eddet>summary {min-height:44px}
+#editsBody .fmseg:not(.fmview),#editsBody .cc-ins .su-perf .fmseg {
   max-width:100%;
   border-radius:17px;
   background:var(--fill-1);
@@ -1080,7 +1561,7 @@ body.ws-farm .cal-sheet .cal-card {
   padding:4px;
   gap:2px;
 }
-#editsBody .fmseg:not(.fmview) button {
+#editsBody .fmseg:not(.fmview) button,#editsBody .cc-ins .su-perf .fmseg button {
   background:none;
   color:var(--uv);
   min-height:44px;
@@ -1092,15 +1573,165 @@ body.ws-farm .cal-sheet .cal-card {
   font-size:14px;
   font-weight:560;
 }
-#editsBody .fmseg:not(.fmview) button:is([aria-selected="true"],[aria-pressed="true"]) {
+#editsBody .fmseg:not(.fmview) button:is([aria-selected="true"],[aria-pressed="true"]),
+#editsBody .cc-ins .su-perf .fmseg button[aria-pressed="true"] {
   color:var(--paper);
   background:var(--pane);
   box-shadow:inset 0 1px var(--glass-edge),0 1px 5px #0e14301c;
   font-weight:640;
 }
+#editsBody .fmseg .fmcount {font-size:12px}
+#editsBody .cc-ins .su-perf {--muted:var(--uv);color:var(--paper)}
+#editsBody .cc-ins .su-perf :is(.dmeta,.ednote) {color:var(--uv)}
+#editsBody .cc-ins .su-perfh h3 {font-weight:640;letter-spacing:-.018em}
+#editsBody .cc-ins .su-perfh .fmseg button {flex:1 0 auto;white-space:nowrap}
+#editsBody .cc-ins .su-tab {color:var(--paper)}
+#editsBody .cc-ins .su-tab caption {font-size:15px;letter-spacing:-.015em;text-transform:none;color:var(--paper)}
+#editsBody .cc-ins .su-tab small {color:var(--uv)}
 #editsBody #edTop>.fmseg {margin:0 0 16px;width:min(100%,520px)}
+#editsBody #edMain.fm-post>.edhead:first-child {margin:0 0 16px}
+#editsBody #edMain.fm-post .su-lbl:has(+.upbar,+.upform) {
+  position:absolute;
+  width:1px;height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+  margin:0;padding:0;
+}
+#editsBody #edMain .upbar {margin:0 0 8px}
+#workspace #editsBody .upbar [data-upopen] {
+  color:var(--ink);
+  background:var(--paper);
+  border-color:transparent;
+  font-size:15px;
+  font-weight:600;
+  min-height:46px;
+  padding-inline:20px;
+}
+#editsBody #edMain .su-newnote {margin:0 0 12px;line-height:1.45}
+#editsBody #edMain .su-newnote button {font-size:14px;color:var(--tone)}
+#workspace #editsBody .upform {max-width:740px;padding:var(--unit);border-radius:var(--r-tile)}
+#editsBody .upform .fmfld {display:block;margin:16px 0;letter-spacing:-.012em;font-size:15px}
+#editsBody .upform .fmfld :is(input,select) {margin:6px 0 0;min-height:46px;min-width:0;width:100%;padding:10px 12px}
+#editsBody .upform .fmfld .dmeta {font-weight:460;font-size:14px}
+#editsBody .upform .fmfld input[type="file"] {
+  display:block;
+  padding:12px;
+  border:1px dashed var(--accent-line);
+  background:var(--accent-soft);
+  border-radius:14px;
+  text-overflow:ellipsis;
+  overflow:hidden;
+}
+#editsBody .upform input[type="file"]::file-selector-button {
+  min-height:44px;
+  margin-right:12px;
+  padding:0 16px;
+  border:1px solid var(--edge);
+  border-radius:12px;
+  color:var(--paper);
+  background:var(--pane);
+  font:600 14px var(--sans);
+  cursor:pointer;
+}
+#editsBody .upform .edacts {margin-top:14px}
+#editsBody .upform .upname {overflow-wrap:anywhere;color:var(--uv)}
+#editsBody .upform:has(.upname) input[data-upfile] {color:transparent}
+#editsBody .upform {scroll-margin-top:calc(var(--hdr) + 18px)}
+@media(min-width:925px) {
+  #workspace #editsBody .upform:has(.own-preview) {
+    display:grid;
+    grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
+    gap:0 24px;
+    max-width:none;
+    align-items:start;
+  }
+  #editsBody .upform:has(.own-preview)>*:not(video) {grid-column:1;min-width:0}
+  #workspace #editsBody .upform .own-preview {
+    grid-area:1/2/9/3;
+    background:#10121b;
+    max-height:min(480px,58vh);
+    border-radius:18px;
+    margin:0;
+  }
+  #editsBody .upform .fmfld {margin-block:10px}
+}
+#editsBody .fm-post .edhand {margin:0 0 22px}
+#editsBody .fm-post .edhand>summary {border-block:1px solid var(--glass-line);min-height:50px}
+#editsBody .fm-post .edhandc .edacts {max-width:560px}
+#workspace #editsBody .fm-post .edtrkpage {padding:var(--unit);border:1px solid var(--glass-line);max-width:100%;margin-bottom:16px}
+#editsBody .edtrkpage h3 {font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+#editsBody .edtrkpage .edtrk {border-radius:var(--r-in);background:var(--fill-1)}
+#editsBody .edtrkpage .edplat a {color:var(--tone)}
+#editsBody .fm-post .gofils {gap:12px}
+#editsBody .fm-post .gofil {color:var(--uv);font-size:14px;min-width:0;gap:6px}
+#editsBody .fm-post .gofils select {max-width:100%}
+#editsBody .fm-post .gocard {padding:var(--well)}
+#workspace #editsBody .fm-post .gocard.gogreen {border-color:var(--ok-line)}
+#workspace #editsBody .fm-post .gocard.edredc {border-color:var(--red-line)}
+#editsBody .edpost label.actk {padding:9px 10px;border-radius:var(--r-ctl);border-color:var(--glass-line);background:var(--fill-1);gap:10px}
+#editsBody .edpost label.actk.on {background:var(--accent-soft);border-color:var(--accent-line)}
+#editsBody .edpost .actk input {accent-color:var(--tone)}
+#editsBody .edpost .actk .acapp {color:var(--app,var(--uv));background:color-mix(in srgb,currentColor 7%,transparent);border:0}
+#editsBody .edpost .actalso {margin:6px 0 12px}
+#editsBody .edpost .edfoot .edfor {font-size:14px;margin:0 0 8px;color:var(--muted)}
+#editsBody .edpost .fmautowrap {gap:10px}
+#editsBody .edpost .fmwhen {margin:0}
+#editsBody .edpost .fmwhen small {font-weight:460}
+#editsBody .edpost .fmautoopt>summary {color:var(--uv);font-size:14px}
+#workspace #editsBody .edgrid .edpost {display:grid;align-content:start;grid-template-columns:37% minmax(0,1fr);padding:14px;gap:8px 15px}
+#workspace #editsBody .edpost>* {min-width:0}
+#workspace #editsBody .edgrid .edpost>.edvid {grid-area:1/1/2/2;align-self:start;width:100%}
+#workspace #editsBody .edgrid .edpost>.edline {grid-area:2/1/3/2;margin:0;font-weight:615;color:var(--paper);font-size:16px}
+#workspace #editsBody .edgrid .edpost>.dmeta {grid-area:3/1/4/2;margin:0;font-size:13px}
+#workspace #editsBody .edgrid .edpost>.eddet {grid-area:4/1/5/2}
+#workspace #editsBody .edgrid .edpost>.edfoot {grid-area:1/2/5/3;align-self:start;margin:0;padding:0}
+#workspace #editsBody .edgrid .edpost>:is(.eddel,.ferr) {grid-column:1/-1}
+#workspace #editsBody .edgrid .edpost>.eddel {padding-top:6px;border-top:1px solid var(--glass-line)}
+#workspace #editsBody .edgrid .edpost [data-pdel] {color:var(--muted)}
+#workspace #editsBody .fm-post .edgrid:has(.edpost) {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(min-width:800px) {
+  #editsBody #edMain.fm-post:has(>.upbar) {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
+  #editsBody #edMain.fm-post:has(>.upbar)>* {grid-column:1/-1;min-width:0}
+  #editsBody #edMain.fm-post .upbar:has(+.su-newnote) {grid-column:1;margin:0 14px 18px 0}
+  #editsBody #edMain.fm-post .upbar+.su-newnote {grid-column:2;margin:0 0 18px}
+  #editsBody #edMain.fm-post>.edhand {justify-self:stretch}
+}
+@media(max-width:1099px) {
+  #workspace #editsBody .fm-post .edgrid:has(.edpost) {grid-template-columns:minmax(0,1fr)}
+}
+@media(min-width:560px) and (max-width:1099px) {
+  #workspace #editsBody .edgrid .edpost {grid-template-columns:minmax(0,32%) minmax(0,1fr);padding:16px;gap:8px 20px}
+}
 @media(max-width:559px) {
-  #editsBody .fmseg:not(.fmview) button {padding:4px 6px;font-size:13px;letter-spacing:-.02em}
+  #workspace #editsBody .edgrid .edpost:not(.wide) {grid-template-columns:36% minmax(0,1fr);gap:5px 13px;padding:13px}
+  #workspace #editsBody .edgrid .edpost:not(.wide)>.edvid {grid-area:1/1/5/2}
+  #workspace #editsBody .edgrid .edpost:not(.wide)>.edline {grid-area:1/2/2/3}
+  #workspace #editsBody .edgrid .edpost:not(.wide)>.dmeta {grid-area:2/2/3/3}
+  #workspace #editsBody .edgrid .edpost:not(.wide)>.eddet {grid-area:3/2/4/3}
+  #workspace #editsBody .edgrid .edpost>.edfoot {grid-area:5/1/6/-1;margin-top:8px}
+  #workspace #editsBody .edgrid .edpost>.edvid:has(.edblank) {aspect-ratio:1/1}
+  #workspace #editsBody .edgrid .edpost.wide {display:flex;align-items:stretch}
+  #workspace #editsBody .edgrid .edpost.wide>.edvid:has(.edblank) {aspect-ratio:16/6}
+  #editsBody .fm-post .upbar [data-upopen] {width:100%}
+  #editsBody .fm-post .gofils {display:grid;grid-template-columns:minmax(0,1fr)}
+  #editsBody .fm-post .gofil select {width:100%}
+  #editsBody .fmseg:not(.fmview) button,#editsBody .cc-ins .su-perf .fmseg button {padding:4px 6px;font-size:13px;letter-spacing:-.02em}
+  #editsBody .edbanks {gap:6px}
+  #editsBody .edbanks .edbank {font-size:13px;gap:5px;padding:5px 9px}
+}
+@media(max-width:459px) {
+  #workspace #editsBody .fm-review .edgrid {grid-template-columns:minmax(0,1fr)}
+  #workspace #editsBody .fm-review .edgrid .edcard:not(.wide) {display:grid;grid-template-columns:minmax(0,41%) minmax(0,1fr);align-content:start;gap:6px 12px}
+  #workspace #editsBody .fm-review .edcard:not(.wide)>.edvid {grid-area:1/1/9/2;width:100%;align-self:start}
+  #workspace #editsBody .fm-review .edcard:not(.wide)>:not(.edvid) {grid-column:2}
+  #workspace #editsBody .fm-review .edcard:not(.wide) .edacts {grid-template-columns:minmax(0,1fr)}
+  #editsBody .edgrid .edline {font-size:13px}
+  #editsBody .edvid .edblank {font-size:13px}
+  #editsBody .edgrid .edfoot {padding:0}
+}
+@media (hover:hover) and (pointer:fine) {
+  #editsBody .edbanks .edbank:not(.on):hover {background:var(--fill-2);color:var(--paper)}
+  #workspace #editsBody .edgrid .edpost [data-pdel]:hover {color:var(--red)}
 }
 
 /* Native menu text remains large enough on iPhone. The browser still
@@ -1230,6 +1861,15 @@ body.ws-farm dialog[data-now-review]::backdrop {background:#080e2385}
     --header-edge:var(--glass-line);
   }
   body.ws-farm::before,body.ws-farm #login::before {background:var(--ink)}
+  body.ws-farm #editsBody #ccNav .cc-nav,body.ws-farm #edMake .edbar {background:var(--ink-2)}
+}
+@media(prefers-reduced-motion:reduce) {
+  body.ws-farm #shell :is(.hdr,.nav,.nav button,.wsswitch button,.cc-nav button,.edcard,.edstyle,.edseg label,.cs-refs button,.cs-week button,.fmseg button,.wscard,.copybtn,.edok,.fmmday),
+  body.ws-farm #editsBody .su-jump button::after {
+    transition:none;
+    animation:none;
+  }
+  #workspace #edMake .mkgroups button[data-mkgo]:hover,#edMake .cs-refs [data-mkref]:hover {transform:none}
 }
 @media(forced-colors:active) {
   body.ws-farm #shell :is([aria-selected="true"],[aria-current="page"],[aria-pressed="true"],[aria-expanded="true"]) {
@@ -1241,6 +1881,8 @@ body.ws-farm dialog[data-now-review]::backdrop {background:#080e2385}
 
 /* Uploaded films keep their caption adjacent to the player. On narrow
    screens the caption stacks before account selection and scheduling. */
+#workspace #editsBody .edgrid .edpost:has(>.libcaption) {grid-column:1/-1}
+#workspace #editsBody .edgrid .edpost>.libcaption {min-width:0;align-self:start;overflow-wrap:anywhere}
 #workspace #editsBody .libcaption .sr-only {
   position:absolute;
   inline-size:1px;
@@ -1250,6 +1892,29 @@ body.ws-farm dialog[data-now-review]::backdrop {background:#080e2385}
   white-space:nowrap;
 }
 #workspace #editsBody .libcaption .libcapbtns button {width:auto;min-height:44px}
+#workspace #editsBody .libopt {min-height:44px}
+#workspace #editsBody .libopt input[type="checkbox"] {accent-color:var(--tone)}
+@media(min-width:560px) {
+  #workspace #editsBody .edgrid .edpost:has(>.libcaption) {grid-template-rows:max-content max-content max-content 1fr}
+  #workspace #editsBody .edgrid .edpost:has(>.libcaption)>.eddet {align-self:start}
+}
+@media(min-width:925px) {
+  #workspace #editsBody .edgrid .edpost:has(>.libcaption) {
+    grid-template-columns:minmax(0,23%) minmax(0,1fr) minmax(260px,34%);
+    gap:8px 20px;
+    padding:var(--unit);
+  }
+  #workspace #editsBody .edgrid .edpost>.libcaption {grid-area:1/2/5/3}
+  #workspace #editsBody .edgrid .edpost:has(>.libcaption)>.edfoot {grid-area:1/3/5/4}
+}
+@media(min-width:560px) and (max-width:924px) {
+  #workspace #editsBody .edgrid .edpost>.libcaption {grid-area:1/2/5/3}
+  #workspace #editsBody .edgrid .edpost:has(>.libcaption)>.edfoot {grid-area:5/1/6/-1;margin-top:8px}
+}
+@media(max-width:559px) {
+  #workspace #editsBody .edgrid .edpost>.libcaption {grid-area:5/1/6/-1;margin-top:9px}
+  #workspace #editsBody .edgrid .edpost:has(>.libcaption)>.edfoot {grid-area:6/1/7/-1}
+}
 @media(max-width:1179px) {
   body.ws-farm :is(button,input,textarea,select,summary,[tabindex="0"]) {
     scroll-margin-bottom:calc(100px + env(safe-area-inset-bottom));
@@ -1301,10 +1966,43 @@ body.ws-farm dialog[data-now-review]::backdrop {background:#080e2385}
   body.ws-farm #shell #main {padding:14px 0 calc(32px + env(safe-area-inset-bottom))}
   #editsBody #edTop .fmhead {grid-area:1/1/2/2;margin-bottom:12px;align-self:center}
   body.ws-farm #workspace #edTop .fmhead h1 {font-size:31px}
+  #editsBody #ccNav .cc-nav {grid-area:1/2/2/3;margin-bottom:12px;gap:0;padding:2px}
+  #editsBody #ccNav .cc-nav button {flex:0 0 auto;padding:0 8px;font-size:12px}
+  #workspace #editsBody #edMake.mk-chooser {margin-top:16px}
+  #editsBody #edMain .su-jump {gap:10px;margin-bottom:12px}
+  #editsBody #edMain .su-jump button {padding-block:8px;min-height:46px}
+  #workspace #edMake .mkgroups {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #workspace #edMake .mkgroups .mkgroup {padding:11px;gap:4px 10px;--art-side:42px}
 }
 @media(min-width:640px) and (max-width:799px) and (max-height:540px) and (orientation:landscape) {
   #farmNav button[data-farea] svg {display:none}
   #farmNav button[data-farea] {gap:3px;padding-inline:5px}
+  #editsBody #ccNav .cc-nav button {padding-inline:6px}
+}
+
+
+/* Full-screen review. Keep the platform picker between the two controls
+   even at 320px. On short touch screens only the phone mockup scales. */
+body.ws-farm .reel-ui .rui-seg button {height:44px}
+body.ws-farm .reel-ui .rui-nav .rui-btn {width:44px;height:44px}
+@media (max-width:359px) {
+  body.ws-farm .reel-ui .rui-top {padding-inline:6px;gap:4px}
+  body.ws-farm .reel-ui .rui-seg button {padding-inline:7px;font-size:13px}
+}
+@media (pointer:coarse) and (min-width:700px) and (max-height:540px) and (orientation:landscape) {
+  body.ws-farm .reel {overflow:hidden}
+  body.ws-farm .reel-phone {overflow:visible}
+  body.ws-farm .reel-phone .reel-ui {
+    --sat:env(safe-area-inset-top,0px);
+    --sab:env(safe-area-inset-bottom,0px);
+    inset:50% auto auto 50%;
+    width:100vw;
+    height:100dvh;
+    transform:translate(-50%,-50%) scale(calc(1 / var(--reel-k,1)));
+  }
+  body.ws-farm .reel-ui :is(.rui-top,.rui-bottom) {
+    padding-inline:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));
+  }
 }
 
 /* Weekly planner and personal video composer. Keep the date strip on phones. */
@@ -1453,7 +2151,106 @@ html:has(#pwComposer[open]) {overflow:hidden}
   #pwComposer.pw-saved .pw-ig {margin:0}
 }
 
+/* Movie looks share a private player. A preview button is separate from the radio below it. */
+#edMake .mv-films {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#edMake .mv-choice {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  padding:4px;
+  border:1px solid var(--line);
+  background:var(--fill-1);
+  border-radius:17px;
+}
+#edMake .mv-choice.selected {border-color:var(--tone);background:var(--accent-soft)}
+#workspace #edMake .mv-choice :is(.edstyle,.cs-preview-look) {
+  flex:1;
+  background:none;
+  border:0;
+  text-align:left;
+  justify-content:flex-start;
+  align-items:flex-start;
+  padding:11px 9px;
+  gap:6px;
+}
+#workspace #edMake .mv-choice .edstyle b {padding-right:7px;line-height:1.28}
+#workspace #edMake .mv-choice.selected .edstyle b {padding-right:16px}
+#workspace #edMake .mv-choice.selected .edstyle::after {top:11px;right:6px;color:var(--tone)}
+#workspace #edMake :is(.mv-choice,.mv-mix) .edstyle small {color:var(--muted);line-height:1.4;margin:0}
+#edMake .mv-clip {
+  border:0;
+  border-radius:13px;
+  padding:10px 12px;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  color:#fff;
+  text-shadow:0 1px 5px #0909149e;
+  font:600 13px/1.3 var(--sans,sans-serif);
+  min-height:52px;
+  background:#242333;
+}
+#edMake .mv-clip svg {fill:currentColor;width:16px;flex-shrink:0}
+#edMake .mv-clip small {margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;color:#fff}
+#edMake .mv-clip:focus-visible {outline:3px solid var(--focus);outline-offset:2px}
+#edMake [data-film="retro"] .mv-clip {
+  background:radial-gradient(ellipse at 68% 115%,#fbad568c,transparent 58%),linear-gradient(112deg,#35161d,#8b2728 60%,#522629);
+}
+#edMake [data-film="only-tonight"] .mv-clip {
+  background:linear-gradient(118deg,transparent 57%,#ffe8a529 58% 64%,transparent 65%),linear-gradient(110deg,#13383d,#305559 60%,#785331);
+}
+#edMake [data-film="midnight"] .mv-clip {
+  background:radial-gradient(ellipse at 70% 105%,#739bbc91,transparent 60%),linear-gradient(112deg,#141c35,#384877 70%,#1d2242);
+}
+#edMake [data-film="paris"] .mv-clip {
+  background:radial-gradient(ellipse at 64% 110%,#d0487e77,transparent 64%),linear-gradient(116deg,#281943,#553581 62%,#7d3661);
+}
+#workspace #edMake .mv-mix .edstyle {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  column-gap:12px;
+  padding:14px 26px 14px 14px;
+  margin-top:10px;
+}
+#workspace #edMake .mv-mix .edstyle.on {background:var(--accent-soft);border-color:var(--tone)}
+#workspace #edMake .mv-mix .cs-look {grid-area:1/1/3/2;align-self:center;color:var(--tone)}
+#workspace #edMake .mv-mix :is(b,small) {grid-column:2}
+#workspace #edMake .mv-other {margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#csReference.cs-portrait {width:min(468px,94vw,calc((96dvh - 74px)*.5625));min-width:min(94vw,246px)}
+#csReference.cs-portrait video {aspect-ratio:9/16;max-height:calc(96dvh - 74px)}
+#csReference.cs-portrait:has(p:not([hidden])) video {max-height:calc(94dvh - 158px)}
+@media(max-width:940px) {
+  #edMake .mv-films,#workspace #edMake .mv-other {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+}
+@media(max-width:480px) {
+  #edMake .mv-clip {min-height:44px;font-size:12px;gap:4px;padding:8px}
+  #edMake .mv-clip small {font-size:11px}
+  #workspace #edMake .mv-choice :is(.edstyle,.cs-preview-look) {padding:10px 6px}
+}
+@media(max-width:355px) {
+  #edMake .mv-clip span {display:none}
+  #edMake .mv-clip {justify-content:center;gap:8px}
+  #edMake .mv-clip small {margin:0}
+}
+
+/* Ready uploads share category and song. Each file keeps its own title. */
+#editsBody .up-queue {display:grid;gap:6px;min-width:0}
+#editsBody .up-queue ol {list-style:none;padding:0;margin:3px 0;max-height:36dvh;overflow:auto}
+#editsBody .up-queue li {border-top:1px solid var(--glass-line);padding:9px 0}
+#editsBody .up-queue li>div {display:flex;align-items:center;gap:8px;font-size:13px}
+#editsBody .up-queue li>div+div {margin-top:5px}
+#editsBody .up-queue li span {flex:1;overflow-wrap:anywhere;color:var(--muted)}
+#editsBody .up-queue input {flex:1;min-width:0;min-height:44px;font-size:16px;padding:8px 10px}
+#editsBody .up-queue button {min-width:44px;min-height:44px;font-size:19px}
+#editsBody .upform:has(.up-queue) input[data-upfile] {color:transparent}
+
 /* Ready · status belongs to one upload, even in a mixed batch. */
+#editsBody .ready-short {display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;margin-bottom:12px;padding:10px 12px;border:1px solid var(--glass-line);background:var(--fill-1);border-radius:14px;font-size:13px;line-height:1.4;color:var(--paper)}
+#editsBody .ready-short span {color:var(--amber);font-weight:650}
+#editsBody .ready-short.is-ready span {color:var(--ok)}
+#editsBody .ready-short small {flex-basis:100%;font-size:13px;color:var(--muted)}
+#editsBody .ready-short button {width:100%;min-height:44px;background:var(--pane);border:1px solid var(--edge);border-radius:10px;color:var(--farm);font-weight:650;cursor:pointer}
 #pwComposer.pw-library-short {width:min(464px,96vw)}
 #pwComposer .pw-attach {display:grid;gap:12px;padding:0 20px 20px;overflow-wrap:anywhere}
 #pwComposer .pw-attach .pw-short>div {flex:1}

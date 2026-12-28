@@ -619,8 +619,6 @@ test("the Farm has four areas on its own bar: Home, Accounts, Calendar, Phones",
   assert.match(html, /<nav class="nav fmnav" id="farmNav"/);
   assert.match(html, /body\.ws-farm #farmNav\{display:flex\}/);
   assert.doesNotMatch(html, /id="farmTabs"|class="edsubs"|\.edsubs\{/, "the old switch and tabs are gone");
-  /* 28 Dec 2026: the Library's bank chips and Open links (and their styles) are deleted with Content */
-  assert.doesNotMatch(html, /\.edbanks\{|\.edplat a\{/);
 });
 
 /* 3 Dec 2026 (Make overhaul): Make no longer asks Tone or Footage. It asks Mood (which limits the songs), Song, Genre
