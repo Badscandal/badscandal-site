@@ -74,7 +74,7 @@ test("views: a week against the week before only from readings that can be compa
   assert.equal(at(series(line).map((x) => ({ ...x, day: new Date(Date.parse(x.day) - 5 * D).toISOString().slice(0, 10) }))), null, "an old reading is not this week");
   assert.equal(at(series([900, 800, 700, 600, 500, 400, 300, 200])), null, "a total that fell is a reading fault, not a loss");
   const row = () => { st.setup = { pages: [] }; return text(H.accRowHtml(H.accountRows([], st.farm, null, []).find((r) => r.id === TT))); };
-  st.farm = farm(); assert.match(row(), /No recent views to compare/); assert.match(row(), /2 posts every 7 days/);
+  st.farm = farm(); assert.match(row(), /No recent views to compare/); assert.doesNotMatch(row(), /posts? every/, "28 Dec 2026: no pace on the row");
   st.farm = farm({ schedule: [{ id: "a", account: TT, kind: "post", status: "verified", at: NOW - 2 * D, postedAt: NOW - 2 * D, stats: { views: 320 } }, { id: "b", account: TT, kind: "post", status: "verified", at: NOW - 9 * D, postedAt: NOW - 9 * D, stats: { views: 9000 } }] });
   assert.match(row(), /320 views on 1 post from the last 7 days/);
 });

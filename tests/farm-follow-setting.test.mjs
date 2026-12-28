@@ -213,7 +213,7 @@ test("page: the Follows row (pill, per week 0-7, on / off) says the setting in p
   assert.match(one, /<option value="1" selected>1<\/option>/);
   assert.match(H.accFarmSetHtml({ ...ACC, follow: { on: true, perWeek: 0, fromDay: 8 } }), /Set to 0 a week: follows nobody\./);
   /* the row sits with the other switches, in the same look as Track only */
-  assert.ok(on.indexOf("<b>Track only</b>") < on.indexOf("<b>Follows</b>") && on.indexOf("<b>Follows</b>") < on.indexOf("<b>How often</b>"));
+  assert.ok(on.indexOf("<b>Track only</b>") < on.indexOf("<b>Follows</b>") && on.indexOf("<b>Follows</b>") < on.indexOf("<b>Posting</b>"));
   assert.doesNotMatch(on, /Follows (on|off)\.<\/p>/, "the old words under Warm-up are gone");
   /* an account as it was saved before (perDay, no engage) draws with the defaults */
   const old = H.accFarmSetHtml({ ...ACC, follow: { on: true, perDay: 1, fromDay: 8 }, engage: undefined });

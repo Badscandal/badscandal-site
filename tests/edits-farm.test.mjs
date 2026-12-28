@@ -83,14 +83,15 @@ test("settings: the two first accounts are seeded in their group, blocked handle
   assert.deepEqual((await F.saveGlobal(store, { timezone: "Europe/Dublin", windows: [["18:00", "21:00"], ["08:00", "11:00"]] })).windows, [["08:00", "11:00"], ["18:00", "21:00"]]);
 });
 
-test("pace: none while warming, 1 a day for 10 days, then 2, capped", () => {
+/* 28 Dec 2026 (Luke: "remove that daily feature ... i'll organise all the posting myself"): no posts-a-day cap. Posting off
+   and the warm-up still allow nothing; any other day takes as many as are booked */
+test("pace: none while warming or with posting off, otherwise no daily cap", () => {
   const acc = { posting: F.defaultPosting(), warming: F.defaultWarming() };
   const today = "2026-12-08";
   assert.equal(F.allowedOn(acc, { status: "warming", warmDay: 3 }, today, today), 0);
-  assert.equal(F.allowedOn(acc, { status: "warming", warmDay: 3 }, "2026-12-12", today), 1, "warm-up done after 4 more days");
-  assert.equal(F.allowedOn(acc, { status: "posting", postDay: 9 }, today, today), 1);
-  assert.equal(F.allowedOn(acc, { status: "posting", postDay: 9 }, "2026-12-09", today), 2);
-  assert.equal(F.allowedOn({ ...acc, posting: { ...acc.posting, perDayAfter: 4, maxPerDay: 3 } }, { status: "posting", postDay: 20 }, today, today), 3);
+  assert.equal(F.allowedOn(acc, { status: "warming", warmDay: 3 }, "2026-12-12", today), Infinity, "warm-up done after 4 more days");
+  assert.equal(F.allowedOn(acc, { status: "posting", postDay: 9 }, today, today), Infinity);
+  assert.equal(F.allowedOn({ ...acc, posting: { ...acc.posting, posts: 1, everyDays: 7 } }, { status: "posting", postDay: 20 }, today, today), Infinity);
   assert.equal(F.allowedOn({ ...acc, posting: { ...acc.posting, on: false } }, { status: "posting", postDay: 20 }, today, today), 0);
 });
 
@@ -109,9 +110,10 @@ test("autopost: taken for the group, one item per account at an exact time, need
   assert.ok(Math.abs(r.items[0].at - r.items[1].at) >= F.SPACING_MS, "30 min apart on one phone");
   assert.equal((await store.get("post/edit-a.json", { type: "json" })).state, "taken");
   await assert.rejects(F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand), /already queued/);
-  /* a second edit the same day: 1 a day for the first 10 days, so it goes to tomorrow */
+  /* 28 Dec 2026: no daily cap: a second edit can go the same day, still 30 min from every other post on the phone */
   const r2 = await F.autopost(store, { name: "edit-b", page: PAGE.id }, NOW, {}, rand);
-  assert.ok(r2.items.every((it) => it.day > r.items[0].day));
+  assert.equal(r2.items.length, 2);
+  for (const x of r2.items) for (const y of r.items) assert.ok(Math.abs(x.at - y.at) >= F.SPACING_MS, "30 min apart on one phone");
   /* a group without farm accounts */
   await store.setJSON("banks/pages.json", [PAGE, { ...PAGE, id: "pgother00001", name: "Other", tiktok: "someoneelse", instagram: "" }]);
   await assert.rejects(F.autopost(store, { name: "edit-c", page: "pgother00001" }, NOW, {}, rand), /No phone runs these accounts yet/);
@@ -330,7 +332,9 @@ test("Ireland: old São Paulo settings move to Europe/Dublin once; the person's 
   assert.equal(F.defaultWarming().likesFromDay, 3, "no likes or saves on days 1-2");
 });
 
-test("once a week: the next edit goes at least 7 days after the last post; everyDays 1 is the per-day pace", async () => {
+/* 28 Dec 2026 (Luke: "remove that daily feature ... i'll organise all the posting myself"): an old "every 7 days" setting no
+   longer spaces the posts; a move to any day is the person's choice */
+test("no gap between posting days: an old once-a-week setting books the next edit soon, and any day can be chosen", async () => {
   seq = 42;
   const store = await farmStore();
   await onPhone(store);
@@ -339,14 +343,11 @@ test("once a week: the next edit goes at least 7 days after the last post; every
   const r2 = await F.autopost(store, { name: "edit-b", page: PAGE.id }, NOW, {}, rand);
   for (const pl of ["tiktok", "instagram"]) {
     const a = r1.items.find((x) => x.platform === pl), b = r2.items.find((x) => x.platform === pl);
-    assert.ok(F.daysBetween(a.day, b.day) >= 7, pl + ": " + a.day + " then " + b.day);
+    assert.ok(F.daysBetween(a.day, b.day) < 7, pl + ": " + a.day + " then " + b.day);
   }
-  const tt2 = r2.items.find((x) => x.platform === "tiktok");
-  await assert.rejects(F.move(store, { item: tt2.id, day: F.addDays(r1.items[0].day, 2) }, NOW, rand), /posts 1 post every 7 days: .* is too close to its other posts/);  /* 11 Dec 2026 (posts every days; intended change): it said "once every 7 days" */
-  await F.saveSettings(store, { account: TT, posting: { everyDays: 1 } }, NOW);
-  const r3 = await F.autopost(store, { name: "edit-c", page: PAGE.id }, NOW, {}, rand);
-  const tt3 = r3.items.find((x) => x.platform === "tiktok");
-  assert.ok(F.daysBetween(r1.items[0].day, tt3.day) < 7, "daily pace again: " + tt3.day);
+  const ig2 = r2.items.find((x) => x.platform === "instagram");
+  const moved = await F.move(store, { item: ig2.id, day: F.addDays(r1.items[0].day, 2) }, NOW, rand);
+  assert.equal(moved.day, F.addDays(r1.items[0].day, 2));
 });
 
 /* 26 Dec 2026 (no YouTube API, no browser uploads): an edit autoposted for the phones keeps its YouTube Short owed while
@@ -384,14 +385,12 @@ test("Post now: TikTok in 2 minutes, Instagram after it, outside the windows; a 
   await assert.rejects(F.postNow(store, { item: "snope000001" }, NOW, "Luke"), /Only a post/);
 });
 
-/* 8 Dec 2026: two TikTok posts landed on Tue 22 Dec for a once-a-week account in its 2-a-day stage */
-test("once a week means one post that week, even on a day the cap would allow two", () => {
+/* 28 Dec 2026: the gap rule is off: any day is fine for any setting */
+test("gapOk: no day is too close to another post any more", () => {
   const acc = { id: TT, posting: { on: true, everyDays: 7, maxPerDay: 3, perDayFirst10: 1, perDayAfter: 2 } };
   const items = [{ id: "a", account: TT, status: "scheduled", day: "2026-12-22" }];
-  assert.equal(F.gapOk(acc, items, "Europe/Dublin", "2026-12-22"), false, "same day refused");
-  assert.equal(F.gapOk(acc, items, "Europe/Dublin", "2026-12-29"), true, "seven days on is fine");
-  assert.equal(F.gapOk(acc, items, "Europe/Dublin", "2026-12-22", "a"), true, "moving the post itself is fine");
-  assert.equal(F.gapOk({ ...acc, posting: { ...acc.posting, everyDays: 1 } }, items, "Europe/Dublin", "2026-12-22"), true, "daily pace: the cap decides");
+  assert.equal(F.gapOk(acc, items, "Europe/Dublin", "2026-12-22"), true);
+  assert.equal(F.gapOk({ ...acc, posting: { on: true, posts: 1, everyDays: 7 } }, items, "Europe/Dublin", "2026-12-23"), true);
 });
 
 /* 8 Dec 2026 (Luke): "in the phones section it doesn't say what accounts are on the iphone 12" */
@@ -403,80 +402,35 @@ test("Phones: the accounts the farm reports on a phone are listed, without a pho
   assert.ok(o.phones[0].next === null || [IG, TT].includes(o.phones[0].next.account));
 });
 
-/* 8 Dec 2026 (Luke): "when i change posting frequency do they auto sort?" */
-test("a new posting pace re-plans the waiting posts: closer together, TikTok still first", async () => {
+/* 28 Dec 2026 (Luke: "leave everything where it is ... i'll organise all the posting myself"): nothing re-plans booked
+   posts by itself: not a settings change, not a farm sync, not a cancel */
+test("booked posts stay where they are: a settings change, a farm sync and a cancel move nothing", async () => {
   seq = 77;
-  const store = await farmStore();
-  await onPhone(store);
-  await F.sync(store, posting(), NOW);
-  await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
-  await F.autopost(store, { name: "edit-b", page: PAGE.id }, NOW, {}, rand);
-  const posts = async () => (await F.overview(store, NOW)).schedule.filter((x) => x.kind === "post");
-  const gap = (ps, acc) => { const d = ps.filter((x) => x.account === acc).map((x) => x.day).sort(); return F.daysBetween(d[0], d[1]); };
-  assert.ok(gap(await posts(), TT) >= 7, "weekly first");
-  const r = await F.saveSettings(store, { account: TT, posting: { everyDays: 1, perDayFirst10: 1, perDayAfter: 1, maxPerDay: 1 } }, NOW, rand);
-  await F.saveSettings(store, { account: IG, posting: { everyDays: 1, perDayFirst10: 1, perDayAfter: 1, maxPerDay: 1 } }, NOW, rand);
-  assert.ok(Array.isArray(r.replanned) && r.replanned.length >= 1);
-  const ps = await posts();
-  assert.ok(gap(ps, TT) < 7 && gap(ps, IG) < 7, "daily now: " + JSON.stringify(ps.map((x) => [x.account, x.day])));
-  for (const ig of ps.filter((x) => x.account === IG)) {
-    const tt = ps.find((x) => x.account === TT && x.edit === ig.edit);
-    assert.ok(ig.at > tt.at, "TikTok first for " + ig.edit);
-  }
-  const days = ps.filter((x) => x.account === TT).map((x) => x.day);
-  assert.equal(new Set(days).size, days.length, "one a day");
-  const again = await F.saveSettings(store, { account: TT, warming: { minMinutes: 6 } }, NOW, rand);
-  assert.equal(again.replanned, undefined, "only a posting change re-plans");
-});
-
-/* 9 Dec 2026 (Luke: "i changed the posting frequency on the accounts and posting frequency is the same") */
-test("a pace changed before re-planning existed is caught up on the next farm sync, once", async () => {
-  seq = 91;
-  const store = await farmStore();
-  await onPhone(store);
-  await F.sync(store, posting(), NOW);
-  await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
-  await F.autopost(store, { name: "edit-b", page: PAGE.id }, NOW, {}, rand);
-  const tt = async () => (await F.overview(store, NOW)).schedule.filter((x) => x.kind === "post" && x.account === TT).map((x) => x.day).sort();
-  const gap = (d) => F.daysBetween(d[0], d[1]);
-  assert.ok(gap(await tt()) >= 7);
-  /* the old way: the pace changed in the settings with no re-plan */
-  const s = await store.get(F.SETTINGS, { type: "json" });
-  for (const a of s.accounts) a.posting = { ...a.posting, everyDays: 2 };
-  await store.setJSON(F.SETTINGS, s);
-  await F.sync(store, posting(), NOW + 60000);
-  const after = await tt();
-  assert.ok(gap(after) >= 2 && gap(after) < 7, "every 2 days now: " + after);
-  const before2 = JSON.stringify(after);
-  await F.sync(store, posting(), NOW + 120000);
-  assert.equal(JSON.stringify(await tt()), before2, "nothing moves again while the pace stays");
-});
-
-/* 9 Dec 2026 (Luke: "yes" to cancelling closing the gap) */
-test("cancelling a post moves the niche's later posts up into the gap, TikTok still first", async () => {
-  seq = 123;
   const store = await farmStore();
   await onPhone(store);
   await F.sync(store, posting(), NOW);
   for (const n of ["edit-a", "edit-b", "edit-c"]) await F.autopost(store, { name: n, page: PAGE.id }, NOW, {}, rand);
   const posts = async () => (await F.overview(store, NOW)).schedule.filter((x) => x.kind === "post" && (x.status === "scheduled" || x.status === "needs_caption"));
-  const before = await posts();
-  const ttA = before.find((x) => x.account === TT && x.edit === "edit-a");
-  const ttB = before.find((x) => x.account === TT && x.edit === "edit-b");
-  const igB = before.find((x) => x.account === IG && x.edit === "edit-b");
+  const where = async () => JSON.stringify((await posts()).map((x) => [x.id, x.at]).sort());
+  const before = await where();
+  const r = await F.saveSettings(store, { account: TT, posting: { posts: 3, everyDays: 1 } }, NOW, rand);
+  assert.deepEqual(r.replanned, []);
+  assert.equal(await where(), before, "a settings change");
+  const s = await store.get(F.SETTINGS, { type: "json" });
+  for (const a of s.accounts) a.posting = { ...a.posting, everyDays: 2 };
+  await store.setJSON(F.SETTINGS, s);
+  await F.sync(store, posting(), NOW + 60000);
+  assert.equal(await where(), before, "a farm sync");
+  const ttA = (await posts()).find((x) => x.account === TT && x.edit === "edit-a");
   const out = await F.cancel(store, { item: ttA.id }, NOW, "Luke");
-  assert.ok(Array.isArray(out.replanned) && out.replanned.length >= 1);
-  const after = await posts();
-  const ttB2 = after.find((x) => x.account === TT && x.edit === "edit-b"), igB2 = after.find((x) => x.account === IG && x.edit === "edit-b");
-  assert.ok(ttB2.day < ttB.day, "edit-b's TikTok moved up: " + ttB.day + " -> " + ttB2.day);
-  assert.ok(igB2.at > ttB2.at, "Instagram still after its TikTok");
-  assert.ok(igB2.day <= igB.day);
-  assert.equal(after.filter((x) => x.account === TT).length, 2);
+  assert.deepEqual(out.replanned, []);
+  const left = JSON.parse(before).filter(([id]) => id !== ttA.id);
+  assert.equal(await where(), JSON.stringify(left), "a cancel");
 });
 
 /* 9 Dec 2026 (Luke: "an option to cancel the scheduled post - it should then ask if we want to delete the post or send
    it back to ready, if we delete the posts should reorganise and move backwards") */
-test("Going out › Cancel: back to Ready or deleted, and the later posts move up; one already out only stops the rest", async () => {
+test("Going out › Cancel: back to Ready or deleted, the later posts stay; one already out only stops the rest", async () => {
   seq = 151;
   const store = await farmStore({ ready: ["edit-a", "edit-b", "edit-c", "edit-d"] });
   await onPhone(store);
@@ -490,12 +444,12 @@ test("Going out › Cancel: back to Ready or deleted, and the later posts move u
   assert.equal(r1.cancelled, 2);
   assert.equal((await store.get("post/edit-a.json", { type: "json" })).state, "ready");
   assert.ok((await waiting()).every((x) => x.edit !== "edit-a"));
-  assert.ok((await ttDay("edit-b")) < bBefore, "edit-b moved up into the gap");
+  assert.equal(await ttDay("edit-b"), bBefore, "28 Dec 2026: edit-b stays where it was booked");
   /* delete: gone from HQ for good */
   const cBefore = await ttDay("edit-c");
   await F.stopGoing(store, { name: "edit-b", then: "delete" }, NOW, "Luke");
   assert.equal(await store.get("post/edit-b.json", { type: "json" }), null);
-  assert.ok((await ttDay("edit-c")) < cBefore, "edit-c moved up");
+  assert.equal(await ttDay("edit-c"), cBefore, "edit-c stays");
   assert.equal((await P.begin(store, { name: "edit-b", size: 10, sha256: "a".repeat(64) }, NOW)).state, "used", "never sent back by the Mac");
   /* out on TikTok already: back to Ready is refused, Stop the rest cancels Instagram only */
   const posts = await store.get(F.POSTS, { type: "json" });
@@ -546,7 +500,8 @@ test("Calendar preview takes nothing, replacement moves existing IDs together an
   const old=await stored(s);assert.equal(old.length,2);
   const b={op:"add",edit:"edit-b",accounts:[TT,IG],day:calDay,coverSec:2.5};
   const p=await F.calendar(s,b,NOW);
-  assert.equal(p.refusal?.code,"occupied",JSON.stringify(p));assert.equal(p.displaced[0].autoDay,"2026-12-17");
+  /* 28 Dec 2026: a day with a booking is no longer full: adding fits, and moving the other one out stays an option */
+  assert.equal(p.ok,true,JSON.stringify(p));assert.equal(p.refusal,null);assert.equal(p.displaced[0].edit,"edit-a");
   assert.deepEqual(await stored(s),old);
   assert.equal((await s.get("post/edit-b.json",{type:"json"})).state,"ready");
   const swap={...b,op:"replace",out:"edit-a",then:"auto"};
@@ -643,7 +598,8 @@ test("Calendar handles two different edits on one day and a late first app witho
   assert.equal(late.displaced[0].edit,"edit-a");
   b.day="2026-12-11";
   const all=await F.calendar(s,b,NOW);
-  assert.deepEqual(all.displaced[0].choices,["auto"]);assert.equal(all.displaced[0].edit,"@day");
+  /* 28 Dec 2026: no daily cap, so the day fits as it is; moving everything else out ("@day") is still the person's choice */
+  assert.equal(all.ok,true,JSON.stringify(all));assert.equal(all.refusal,null);
   const a={...b,op:"replace",out:"@day",then:"auto"};
   const q=await F.calendar(s,a,NOW);
   assert.equal(q.changes.length,6);
@@ -666,12 +622,11 @@ test("Calendar batch: moves in order under one write, keeps ids, files and capti
   const rows=await stored(s);for(const r of rows){r.caption="Text "+r.edit;r.status="scheduled";}
   await s.setJSON(F.POSTS,{items:rows});
   const before=await stored(s);
-  /* a taken day is never resolved inside a batch: the video is named and nothing is planned */
+  /* 28 Dec 2026: no daily cap: a day that has a video is not taken, so either order fits */
   const taken={op:"batch",moves:[{edit:"edit-a",day:"2026-12-17"},{edit:"edit-b",day:"2027-01-21"}]};
-  const no=await F.calendar(s,taken,NOW);
-  assert.equal(no.ok,false);assert.equal(no.refusal.code,"occupied");assert.match(no.summary,/taken/);assert.equal(no.failed,"edit-a");
-  assert.deepEqual(no.changes,[]);assert.equal(no.rev,"");
-  /* the same two moves in the other order fit: the earlier move frees the day */
+  const yes=await F.calendar(s,taken,NOW);
+  assert.equal(yes.ok,true,JSON.stringify(yes));assert.equal(yes.changes.length,4);
+  /* the other order */
   const b={op:"batch",moves:[{edit:"edit-b",day:"2027-01-21"},{edit:"edit-a",day:"2026-12-17"}]};
   const p=await F.calendar(s,b,NOW);
   assert.equal(p.ok,true,JSON.stringify(p));assert.equal(p.changes.length,4);assert.equal(p.applied,false);
@@ -705,8 +660,8 @@ test("Calendar batch: request shape, single-move protections and a change betwee
   assert.equal(await bad([{edit:"edit-a",day:"2020-01-07"},{edit:"edit-b",day:"2027-01-14"}]),"date","a past day");
   assert.equal(await bad([{edit:"edit-a",day:calDay},{edit:"edit-b",day:"2027-01-14"}]),"same-day");
   assert.equal(await bad([{edit:"edit-a",day:"2027-01-07"},{edit:"edit-zz",day:"2027-01-14"}]),"locked","a video with no booking");
-  /* too close together for the accounts' pace: the second move is refused, so is the first */
-  assert.equal(await bad([{edit:"edit-a",day:"2027-01-07"},{edit:"edit-b",day:"2027-01-08"}]),"pace");
+  /* 28 Dec 2026: days next to each other are fine now (no pace) */
+  assert.equal(await bad([{edit:"edit-a",day:"2027-01-07"},{edit:"edit-b",day:"2027-01-08"}]),undefined);
   const b={op:"batch",moves:[{edit:"edit-a",day:"2027-01-07"},{edit:"edit-b",day:"2027-01-14"}]};
   const p=await F.calendar(s,b,NOW);assert.equal(p.ok,true,JSON.stringify(p));
   /* one of the videos starts on the phone before the confirmation lands */

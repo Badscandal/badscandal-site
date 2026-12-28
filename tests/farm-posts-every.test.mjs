@@ -44,15 +44,13 @@ test("old settings read as the new words and keep their exact pace", () => {
   assert.equal(F.paceWords(daily), "2 posts every day (1 a day for its first 10 posting days)");
   assert.equal(F.paceWords({ ...daily, perDayFirst10: 2 }), "2 posts every day");
   assert.equal(F.paceWords({ ...daily, perDayAfter: 3, maxPerDay: 1 }), "1 post every day", "never above maxPerDay");
-  /* the legacy rules, unchanged */
+  /* 28 Dec 2026 (Luke: "remove that daily feature"): the words still read, but no setting limits a day or spaces the days */
   const acc = { id: "tiktok:made_up_a", posting: daily, warming: F.defaultWarming() };
-  assert.equal(F.allowedOn(acc, { status: "posting", postDay: 3 }, TODAY, TODAY), 1);
-  assert.equal(F.allowedOn(acc, POSTING, TODAY, TODAY), 2);
+  assert.equal(F.allowedOn(acc, { status: "posting", postDay: 3 }, TODAY, TODAY), Infinity);
   const weekly = { id: "tiktok:made_up_a", posting: LEGACY, warming: F.defaultWarming() };
   const items = [{ id: "s1", account: weekly.id, day: TODAY, status: "scheduled" }];
-  assert.equal(F.gapOk(weekly, items, TZ, TODAY, null), false, "one post on a posting day");
-  assert.equal(F.gapOk(weekly, items, TZ, F.addDays(TODAY, 6), null), false);
-  assert.equal(F.gapOk(weekly, items, TZ, F.addDays(TODAY, 7), null), true);
+  assert.equal(F.gapOk(weekly, items, TZ, TODAY, null), true);
+  assert.equal(F.gapOk(weekly, items, TZ, F.addDays(TODAY, 1), null), true);
 });
 
 test("the words: singular and plural", () => {
@@ -76,24 +74,11 @@ function plan(posting, n) {
 }
 const inAnyRun = (offs, x) => Math.max(...offs.map((s) => offs.filter((k) => k >= s && k < s + x).length));
 
-test("the scheduler: N posts in every X days, spread over the days, never more than 3 a day", () => {
-  assert.deepEqual(plan({ posts: 1, everyDays: 1 }, 4), [0, 1, 2, 3]);
-  assert.deepEqual(plan({ posts: 3, everyDays: 1 }, 6), [0, 0, 0, 1, 1, 1]);
-  assert.deepEqual(plan({ posts: 1, everyDays: 7 }, 3), [0, 7, 14]);
-  assert.deepEqual(plan({ posts: 2, everyDays: 3 }, 6), [0, 1, 3, 4, 6, 7]);
-  assert.deepEqual(plan({ posts: 3, everyDays: 2 }, 6), [0, 0, 1, 2, 2, 3]);
-  assert.deepEqual(plan({ posts: 2, everyDays: 7 }, 4), [0, 1, 7, 8]);
-  for (const [n, x] of [[1, 1], [2, 2], [2, 3], [3, 2], [3, 3], [3, 5], [2, 7], [3, 30]]) {
-    const offs = plan({ posts: n, everyDays: x }, 12);
-    assert.ok(inAnyRun(offs, x) <= n, n + " every " + x + ": at most " + n + " in any " + x + " days (" + offs + ")");
-    assert.ok(inAnyRun(offs, 1) <= Math.min(3, Math.ceil(n / x)), n + " every " + x + ": per day");
-  }
-  /* a move onto a day that would break it is refused in the same words */
+/* 28 Dec 2026: "Let HQ choose" takes the first day posting is allowed: no N in X days, no 3 a day */
+test("the scheduler: no posts-a-day pace; nothing while warming or with posting off", () => {
+  assert.deepEqual(plan({ posts: 1, everyDays: 1 }, 4), [0, 0, 0, 0]);
+  assert.deepEqual(plan({ posts: 1, everyDays: 7 }, 5), [0, 0, 0, 0, 0]);
   const acc = { id: "tiktok:made_up_a", posting: F.cleanPosting({ posts: 2, everyDays: 3 }, LEGACY), warming: F.defaultWarming() };
-  const items = [{ id: "a", account: acc.id, day: TODAY, status: "scheduled" }, { id: "b", account: acc.id, day: F.addDays(TODAY, 1), status: "scheduled" }];
-  assert.equal(F.gapOk(acc, items, TZ, F.addDays(TODAY, 2), null), false);
-  assert.equal(F.gapOk(acc, items, TZ, F.addDays(TODAY, 2), "b"), true, "the post being moved doesn't count");
-  assert.equal(F.gapOk(acc, items, TZ, F.addDays(TODAY, 3), null), true);
   assert.equal(F.allowedOn(acc, { status: "warming", warmDay: 1 }, TODAY, TODAY), 0, "still none while warming");
   assert.equal(F.allowedOn({ ...acc, posting: { ...acc.posting, on: false } }, POSTING, TODAY, TODAY), 0);
 });
@@ -124,56 +109,37 @@ function page() {
   return win.HQEdits;
 }
 
-test("page: the same words as the server; How often is two selects (1-3 posts, 1-30 days) with the right singular/plural", () => {
+/* 28 Dec 2026 (Luke: "remove that daily feature, in settings on every account"): no How often control and no pace line */
+test("page: no How often control in an account's settings, and the Overview names no pace", () => {
   const H = page();
-  for (const p of [LEGACY, F.defaultPosting(), { on: true, everyDays: 1, perDayFirst10: 1, perDayAfter: 2, maxPerDay: 3 }, { posts: 1, everyDays: 1 }, { posts: 2, everyDays: 3 }, { posts: 3, everyDays: 1 }]) {
-    assert.equal(H.paceWords(p), F.paceWords(p), JSON.stringify(p));
-  }
   const acc = { id: "tiktok:made_up_a", status: "posting", warming: F.defaultWarming(), posting: { on: true, posts: 2, everyDays: 3 } };
   const h = H.accFarmSetHtml(acc);
-  assert.match(h, /<b>How often<\/b>/);
-  assert.match(h, /<select data-fmpace="posts" aria-label="Posts"><option value="1">1<\/option><option value="2" selected>2<\/option><option value="3">3<\/option><\/select>/);
-  assert.match(h, /<\/label><span>posts every<\/span>/);
-  assert.match(h, /data-fmpace="everyDays"[^>]*>(<option[^>]*>\d+<\/option>){2}<option value="3" selected>3<\/option>/);
-  assert.match(h, /<option value="30">30<\/option><\/select><\/label><span>days<\/span>/);
-  assert.match(h, /fmpacesay">2 posts every 3 days\.<\/p>/);
-  assert.doesNotMatch(h, /perDayFirst10|Posts a day|First 10 days/);
-  const one = H.accFarmSetHtml({ ...acc, posting: { on: true, posts: 1, everyDays: 1 } });
-  assert.match(one, /<span>post every<\/span>.*<span>day<\/span>/);
-  assert.match(one, /1 post every day\./);
-  /* an old per-day setting with a ramp says so, once */
-  const old = H.accFarmSetHtml({ ...acc, posting: { on: true, everyDays: 1, perDayFirst10: 1, perDayAfter: 2, maxPerDay: 3 } });
-  assert.match(old, /An older setting: 1 a day in its first 10 posting days\. Changing How often drops that\./);
+  assert.doesNotMatch(h, /How often|data-fmpace|fmpacesay|posts every|more than 3 a day/);
+  assert.match(h, /You plan the posts in the Calendar: as many a day as you book/);
   const js = readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8");
-  assert.match(js, /if \(t\.hasAttribute\("data-fmpace"\)\) \{[\s\S]{0,400}fSettings\(\{ posting: pv \}\)/, "a change sends both numbers");
-  assert.match(js, /'<p class="dmeta acpace">Posts ' \+ esc\(paceWords\(a\.posting\)\)/, "the account's Overview says it in plain words");
+  assert.doesNotMatch(js, /'<p class="dmeta acpace">Posts ' \+ esc\(paceWords/);
+  assert.match(js, /data-pw-suggest/, "the times panel can suggest a free day");
 });
 
 /* 11 Dec 2026 (Luke: "nothing went out on herselfjournal ijstagram today its supposed to be running the same videos as
    tiktok" / "shouod be matched to tiktok remember we decidedb"): a pace change on the TikTok plans the niche again, so
    its Instagram posts follow the TikTok ones to their new, earlier days; and no caption ever names a stock library */
-test("a TikTok pace change brings its Instagram posts along; captions never name a stock library", async () => {
+test("a posting setting change moves nothing booked; captions never name a stock library", async () => {
   const store = memoryDesk();
   const tt = "tiktok:made_up_t", ig = "instagram:made_up_i", D = 86400000;
-  const pace = F.cleanPosting({ posts: 2, everyDays: 1 }, LEGACY);
   await store.setJSON(F.SETTINGS, { timezone: TZ, tzMoved: true, accounts: [
     { id: tt, platform: "tiktok", handle: "made_up_t", page: "pgmadeup", enabled: true, posting: LEGACY, warming: { ...F.defaultWarming(), daysNeeded: 0 } },
-    { id: ig, platform: "instagram", handle: "made_up_i", page: "pgmadeup", enabled: true, posting: pace, warming: { ...F.defaultWarming(), daysNeeded: 0 } }] });
+    { id: ig, platform: "instagram", handle: "made_up_i", page: "pgmadeup", enabled: true, posting: LEGACY, warming: { ...F.defaultWarming(), daysNeeded: 0 } }] });
   await store.setJSON(F.STATE, { accounts: { [tt]: POSTING, [ig]: POSTING } });
   const items = [];
   for (let i = 0; i < 4; i++) {
     const at = NOW + (7 * i + 7) * D;
-    items.push({ id: "t" + i, account: tt, platform: "tiktok", kind: "post", edit: "e" + i, at, day: F.dayOf(at, TZ), status: "scheduled", caption: "x #storyblocks #made_up", hq: true });
-    items.push({ id: "i" + i, account: ig, platform: "instagram", kind: "post", edit: "e" + i, at: at + 3600000, day: F.dayOf(at + 3600000, TZ), status: "scheduled", caption: "x", hq: true });
+    items.push({ id: "t" + i, account: tt, platform: "tiktok", kind: "post", edit: "e" + i, at, day: F.dayOf(at, TZ), status: "scheduled", caption: "x", hq: true });
   }
   await store.setJSON(F.POSTS, { items });
-  await F.saveSettings(store, { account: tt, posting: { posts: 2, everyDays: 1 } }, NOW);
-  const after = (await store.get(F.POSTS, { type: "json" })).items;
-  const t0 = after.find((x) => x.id === "t0"), i0 = after.find((x) => x.id === "i0"), i3 = after.find((x) => x.id === "i3");
-  assert.ok(t0.at < NOW + 2 * D, "the TikTok post moved up");
-  assert.ok(i0.at < NOW + 3 * D, "its Instagram twin followed it (was a week away)");
-  assert.ok(i0.at >= t0.at + 30 * 60000, "Instagram still after TikTok");
-  assert.ok(i3.at < NOW + 5 * D, "all of them, not only the first");
+  const r = await F.saveSettings(store, { account: tt, posting: { posts: 2, everyDays: 1 } }, NOW);
+  assert.deepEqual(r.replanned, []);
+  assert.deepEqual((await store.get(F.POSTS, { type: "json" })).items.map((x) => x.at), items.map((x) => x.at));
   assert.equal(F.stripStock("she knows ✨ #storyblocks #romanticedits"), "she knows ✨ #romanticedits");
   assert.equal(F.stripStock("a #Story Blocks b\n #pexels"), "a b");
 });

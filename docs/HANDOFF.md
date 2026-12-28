@@ -1,6 +1,8 @@
 # Handoff: where HQ is and what's next (read this first)
 
-**27 Dec 2026, late (#320):** Calendar row "Post now" works for videos uploaded in New post. HQ was waiting for the video to appear in the Library list, which own uploads ("up…") never do, so it always said "Check the latest accounts and timing… Nothing was sent". Script stamp b25339dbe248. Known: tests/edits-farm-pamba2-page.test.mjs "schedule: Day / Week / Month…" fails late in the evening on main too (sample times depend on the clock).
+**28 Dec 2026 (#321, no daily limit):** Luke: "remove that daily feature ... i'll organise all the posting myself". The farm's TikTok, Instagram and YouTube bookings have no posts-a-day cap and no "every X days" gap (farm.mjs `PACE_ON = false`, `allowedOn` gives Infinity unless posting is off or the warm-up isn't done). Account settings lost the How often control; the account page and rows no longer name a pace. Nothing re-plans booked posts by itself any more (`replan` returns []: no re-plan on a settings change, a farm sync or a cancel; a cancelled post leaves a gap). The Calendar's times panel suggests a free day (`calendarAdvice`: "@x already has N posts that day. <day> has none") with a "Use <day>" button; it never refuses. Still enforced: 30 minutes between posts on one phone, nothing after 23:40, the posting windows, TikTok before Instagram before YouTube, warm-up and Posting off. Laura's YouTube Studio queue (uploads.mjs DAY_MAX) is unchanged. The same day, the movie-edits niche's waiting posts (good_scandal, badscandalfans, badscandalfanedits) were moved by hand to one a day per account, same times of day, order kept (64 bookings, none removed). Script stamp dc0811dd799f.
+
+**27 Dec 2026, late (#320):** Calendar row "Post now" works for videos uploaded in New post. HQ was waiting for the video to appear in the Library list, which own uploads ("up…") never do, so it always said "Check the latest accounts and timing… Nothing was sent". Script stamp dc0811dd799f. Known: tests/edits-farm-pamba2-page.test.mjs "schedule: Day / Week / Month…" fails late in the evening on main too (sample times depend on the clock).
 
 ## 27 Dec 2026 · Post now works with the Library stored (#319, live)
 
@@ -8,7 +10,7 @@ Every Calendar Post now since #316 was answered 410 "The Library is stored": `fa
 
 ## 27 Dec 2026 · Post now is never refused for a full day; Home shows it with a countdown (#318, live)
 
-Luke pressed Post now and nothing went: the server's `nowCapacity` refused any post now once an account had 3 posts that day ("This account already has 3 posts"). It is now a no-op: Post now always goes; booked times keep every cap. Home gets a **Posting now** card (every Post now of the last 45 minutes: a live "starts in 1:52" to the minute the phone starts each app, then "On the phone now", "✓ Posted" or "Not confirmed"), and Coming up marks those rows "Post now". HQ stamp `b25339dbe248`. 2075 tests on Node 24 and 22.
+Luke pressed Post now and nothing went: the server's `nowCapacity` refused any post now once an account had 3 posts that day ("This account already has 3 posts"). It is now a no-op: Post now always goes; booked times keep every cap. Home gets a **Posting now** card (every Post now of the last 45 minutes: a live "starts in 1:52" to the minute the phone starts each app, then "On the phone now", "✓ Posted" or "Not confirmed"), and Coming up marks those rows "Post now". HQ stamp `dc0811dd799f`. 2075 tests on Node 24 and 22.
 
 ## 27 Dec 2026 · Post now ignores daily limits, starts at once, counts down (#317, live)
 
