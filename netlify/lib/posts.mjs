@@ -33,6 +33,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { videoFrame, shortVideo } from "./video-frame.mjs";
 import { mutate } from "./staff.mjs";
 import * as Drafts from "./library-captions.mjs";
+import { isUploader, mayPlan, mayReadUpload, plannerOf, startPlanner } from "./upload-planner.mjs";
 import { EditsError, GROUPS, groupLabel, recipeLine, signal } from "./edits.mjs";
 import * as B from "./banks.mjs";
 import { q as driveQuote } from "./gdrive.mjs";
@@ -106,10 +107,12 @@ export async function begin(store, body, now) {
 }
 
 /* PUT upload/chunk?name=&i= (raw bytes, header x-chunk-sha256). The piece must have its exact length and hash. */
-export async function chunk(store, name, i, bytes, given, now) {
+export async function chunk(store, name, i, bytes, given, now, revision) {
   name = okName(name);
   const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
   if (!rec) fail("Begin first.", 404, "not-begun");
+  if (rec.planner && revision === undefined) fail("Only the uploader can add a piece.",403,"forbidden");
+  if (rec.planner && (rec.uploadRevision || 0) !== revision) transferChanged();
   if (rec.state==="expired" || rec.state==="withdrawn")fail("Start the upload again.",409,"changed");
   if (rec.state !== "uploading") return { ok: true, state: rec.state, already: true };
   const n = Number(i);
@@ -129,6 +132,7 @@ export async function chunk(store, name, i, bytes, given, now) {
   } else await store.set(partKey(name,n),buf);
   const after = await mutate(store, recKey(name), null, (cur) => {
     if (!cur || cur.state !== "uploading" || cur.sha256 !== rec.sha256) return { skip: true, value: cur };
+    if (cur.planner && (cur.uploadRevision || 0) !== revision) transferChanged();
     cur.got = { ...(cur.got || {}), [n]: h };
     return { value: cur };
   });
@@ -143,6 +147,9 @@ export async function commit(store, body, now, revision, captionOwner) {
     if (await store.get(usedKey(name), { type: "json" }).catch(() => null)) return { ok: true, state: "used", already: true };
     fail("Begin first.", 404, "not-begun");
   }
+  // The generic worker route cannot finish a private Calendar transfer.
+  if (rec.planner && (!captionOwner || captionOwner !== rec.by || revision === undefined))
+    fail("Only the uploader can finish this video.",403,"forbidden");
   if (rec.state==="expired" || rec.state==="withdrawn")fail("Start the upload again.",409,"changed");
   if (rec.state !== "uploading") return { ok: true, state: rec.state, fileName: rec.fileName, already: true };
   const got = new Set(have(rec));
@@ -172,6 +179,7 @@ export async function commit(store, body, now, revision, captionOwner) {
   const draft = captionOwner && rec.own && rec.by===captionOwner ? await Drafts.begin(store,rec,now) : null;
   const done = await mutate(store, recKey(name), null, (cur) => {
     if (!cur || cur.state !== "uploading" || cur.sha256 !== rec.sha256) return { skip: true, value: cur };
+    if (cur.planner && (!draft || cur.transferHidden || staleOwn(cur,now))) transferChanged();
     if (revision !== undefined && (cur.uploadRevision || 0) !== revision)
       fail("This upload changed in another tab. Check the category and confirm again.",409,"changed");
     if(frame)cur.frame=frame;
@@ -184,7 +192,9 @@ export async function commit(store, body, now, revision, captionOwner) {
   });
   if (!done || done.state==="expired" || done.state==="withdrawn" || done.sha256!==rec.sha256)
     fail("The Library changed as the video was being saved. Check Ready.",409,"changed");
-  return {ok:true,state:done.state,fileName:done.fileName,...(draft && done.libraryCaption?.version!==draft.version?{already:true}:{})};
+  return {ok:true,state:done.state,fileName:done.fileName,
+    ...(draft && done.libraryCaption?.version!==draft.version ? {already:true} :
+      draft && done.planner ? {captionRequest:draft.version} : {})};
 }
 
 /* ---------- a person's own video, straight into the Library (8 Dec 2026, Accounts v3) ----------
@@ -222,7 +232,30 @@ export const kindsOut = (pages) => uploadKinds(pages).map((k) => ({ key: k.key, 
 const POSTER_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,90000}$/;
 const ownName = (now, rand) => "up" + now.toString(36) + Math.floor(rand() * 36 ** 5).toString(36).padStart(5, "0");
 const ownRead = (store, key) => store.get(key,{type:"json",consistency:"strong"});
-const staleOwn = (r, now) => r?.own && r.state==="uploading" && now-(Date.parse(r.beganAt)||0)>OWN_STALE_MS;
+const staleOwn = (r, now) => r?.own && r.state==="uploading" && now-(Date.parse(r.beganAt)||0)>=OWN_STALE_MS;
+const transferChanged = () => fail("This upload changed in another tab. Refresh your saved videos.",409,"changed");
+function transferView(r, now) {
+  const kind = r.hers ? "stock-hers" : B.ownPageOf(r) ? B.OWN_KIND_PREFIX+B.ownPageOf(r) : r.group;
+  const expiresAt = Date.parse(r.beganAt)+OWN_STALE_MS;
+  if (!r.planner || r.transferHidden || r.state!=="uploading" || r.taken ||
+      !Number.isFinite(expiresAt) || expiresAt<=now) return null;
+  return { name:r.name, state:r.state, kind, title:r.title, type:r.type, size:r.size,
+    sha256:r.sha256, revision:r.uploadRevision||0, planner:r.planner, chunks:r.chunks, have:have(r), expiresAt };
+}
+// Dismiss a partial transfer without discarding its pieces. Re-selecting the
+// same file can still resume it until normal expiry. An old commit cannot win.
+export async function hideTransfer(store, b, now, me) {
+  if (typeof b?.name!=="string" || !/^up[a-z0-9]{6,22}$/.test(b.name) ||
+      !Number.isSafeInteger(b.revision) || b.revision<0) fail("Choose an unfinished upload.");
+  return mutate(store, recKey(b.name), null, r => {
+    if (!r || r.name!==b.name) transferChanged();
+    if (!mayPlan(r,me)) fail("Use the login that uploaded this video.",403,"forbidden");
+    if (!transferView(r,now) || (r.uploadRevision||0)!==b.revision) transferChanged();
+    r.transferHidden = true;
+    r.uploadRevision = b.revision+1;
+    return {value:{ok:true}};
+  });
+}
 async function currentUpload(store, r, now) {
   if (!staleOwn(r,now) && r.state!=="expired") return r;
   // A slow commit may have completed since list(). Only the winning state transition
@@ -259,6 +292,11 @@ async function ownSlot(store, hash, now, suggested) {
 }
 export async function beginOwn(store, body, now, by, titles = {}, rand = Math.random, uploaderId = null) {
   const b = body && typeof body === "object" ? body : {};
+  const planner = b.planner===undefined ? null : startPlanner(b.planner);
+  const expected = b.expected;
+  if (expected!==undefined && (!planner || typeof expected?.name!=="string" ||
+      !/^up[a-z0-9]{6,22}$/.test(expected.name) || !Number.isSafeInteger(expected.revision) ||
+      expected.revision<0)) fail("Choose an unfinished upload.");
   const size = Number(b.size);
   if (!Number.isInteger(size) || size < 1 || size > MAX_BYTES) fail("That video is too big: up to " + MAX_BYTES / 1048576 + " MB.");
   const hash = String(b.sha256 || "").toLowerCase();
@@ -279,25 +317,35 @@ export async function beginOwn(store, body, now, by, titles = {}, rand = Math.ra
   const all=(await Promise.all(before.map(r=>currentUpload(store,r,now)))).filter(Boolean);
   const same=all.filter(r=>r.sha256===hash && r.size===size || r.youtubeFile?.sha256===hash);
   if(same.some(r=>r.state!=="uploading"))fail("That video is already in the Library.",409,"exists");
-  if(same.some(r=>!r.own || r.by!==who))fail("This video is already uploading.",409,"uploading");
+  if(same.some(r=>!r.own || r.by!==who || (r.uploaderId||null)!==uploaderId))fail("This video is already uploading.",409,"uploading");
   const mine=same[0];
+  if(expected && (!mine || mine.name!==expected.name || (mine.uploadRevision||0)!==expected.revision ||
+      !transferView(mine,now))) transferChanged();
   const {name,create}=await ownSlot(store,hash,now,{name:mine?.name||ownName(now,rand),create:!mine});
   const nextTitle=title || (song ? "" : "Uploaded video");
   return mutate(store,recKey(name),null,cur=>{
-    const packet=r=>({ok:true,name,state:"uploading",chunk:CHUNK_BYTES,chunks:r.chunks,have:have(r),revision:r.uploadRevision||0});
+    const packet=r=>({ok:true,name,state:"uploading",chunk:CHUNK_BYTES,chunks:r.chunks,have:have(r),revision:r.uploadRevision||0,
+      ...(r.planner ? {planner:r.planner} : {})});
+    if(expected && (!cur || name!==expected.name || (cur.uploadRevision||0)!==expected.revision ||
+        !transferView(cur,now))) transferChanged();
     if(!cur && create){
       const rec={name,state:"uploading",size,sha256:hash,chunks:chunksFor(size),got:{},song,style:"",film:"",tone:"",
         line:"Uploaded by "+who,preview:"",previewSize:0,decidedAt:now,beganAt:new Date(now).toISOString(),
-        presetId:null,group:kind,...(ok.hers?{hers:true}:{}),...(ok.ownPage?{ownPage:ok.ownPage,ownLabel:ok.label}:{}),own:true,by:who,...(uploaderId?{uploaderId}:{}),title:nextTitle,type,...(poster?{poster}:{})};
+        presetId:null,group:kind,...(ok.hers?{hers:true}:{}),...(ok.ownPage?{ownPage:ok.ownPage,ownLabel:ok.label}:{}),own:true,by:who,...(uploaderId?{uploaderId}:{}),title:nextTitle,type,...(poster?{poster}:{}),...(planner?{planner}:{})};
       return {replace:rec,value:packet(rec)};
     }
     if(!cur?.own || cur.sha256!==hash || cur.size!==size || cur.state==="expired" || cur.state==="withdrawn")
       fail("The Library has changed. Check Ready before trying again.",409,"changed");
     if(cur.state!=="uploading")fail("That video is already in the Library.",409,"exists");
-    if(cur.by!==who || (cur.uploaderId && cur.uploaderId!==uploaderId))fail("This video is already uploading.",409,"uploading");
+    if(cur.by!==who || (cur.uploaderId||null)!==uploaderId)fail("This video is already uploading.",409,"uploading");
     const resume=()=>({...packet(cur),resumed:true});
-    if(cur.group===kind && !!cur.hers===!!ok.hers && (cur.ownPage||"")===(ok.ownPage||"") && cur.title===nextTitle && cur.song===song && cur.type===type)
+    if(!cur.transferHidden && JSON.stringify(cur.planner||null)===JSON.stringify(planner) &&
+       cur.group===kind && !!cur.hers===!!ok.hers && (cur.ownPage||"")===(ok.ownPage||"") && cur.title===nextTitle && cur.song===song && cur.type===type)
       return {skip:true,value:resume()};
+    if(cur.planner && (!planner || (!cur.transferHidden && !expected)))
+      fail("This video is already uploading. Resume it from Drafts.",409,"uploading");
+    if(planner)cur.planner=planner;
+    delete cur.transferHidden;
     cur.group=kind;
     if(ok.hers)cur.hers=true;else delete cur.hers;
     if(ok.ownPage){cur.ownPage=ok.ownPage;cur.ownLabel=ok.label;}else{delete cur.ownPage;delete cur.ownLabel;}
@@ -312,10 +360,12 @@ async function ownRec(store, name) {
   if (!rec || !rec.own || rec.state==="expired" || rec.state==="withdrawn") fail("Start the upload again.", 404, "not-begun");
   return rec;
 }
-export async function chunkOwn(store, name, i, bytes, given, now, by) {
+export async function chunkOwn(store, name, i, bytes, given, now, by, me) {
   const r=await ownRec(store,name);
-  if(by!==undefined && (!by || by!==r.by)) fail("Only the uploader can add a piece.",403,"forbidden");
-  return chunk(store,name,i,bytes,given,now);
+  if((by!==undefined && (!by || by!==r.by)) || (me && (!isUploader(r,me) || r.planner && !mayPlan(r,me))))
+    fail("Only the uploader can add a piece.",403,"forbidden");
+  if(r.planner && (r.transferHidden || staleOwn(r,now))) transferChanged();
+  return chunk(store,name,i,bytes,given,now,r.uploadRevision||0);
 }
 // One private companion under the original's part prefix. It never becomes a
 // second post, draft or phone item. Existing withdrawal/expiry removes both.
@@ -363,7 +413,7 @@ export async function requireShort(store,rec){
   return status==="attached"?rec.youtubeFile.sha256:null;
 }
 function checkUploader(r,me){
-  if(!r?.own || !me?.name || (r.uploaderId ? r.uploaderId!==me.id || r.by!==me.name : !me.owner || r.by!==me.name))
+  if(!isUploader(r,me))
     fail("Use the login that uploaded this video.",403,"forbidden");
   if(r.state!=="ready" || r.taken)fail("This video is no longer in Ready.",409,"changed");
 }
@@ -492,18 +542,21 @@ export async function cutReferences(store) {
   }
   return out;
 }
-export async function commitOwn(store, body, now, by) {
+export async function commitOwn(store, body, now, by, me) {
   const rec = await ownRec(store, body && body.name);
   const reference = cleanCut(body.reference);
   if (body.reference != null && (!reference || !by || rec.by !== by || rec.state !== "uploading"))
     fail("A worker reference needs a new, valid edit from this login.");
-  if(by!==undefined && (!by || by!==rec.by))fail("Only the uploader can finish this video.",403,"forbidden");
+  if((by!==undefined && (!by || by!==rec.by)) || (me && (!isUploader(rec,me) || rec.planner && !mayPlan(rec,me))))
+    fail("Only the uploader can finish this video.",403,"forbidden");
+  if(rec.planner && (rec.transferHidden || staleOwn(rec,now))) transferChanged();
   if ((body.revision ?? 0) !== (rec.uploadRevision || 0))
     fail("This upload changed in another tab. Check the category and confirm again.",409,"changed");
   // Older cached upload forms used the original opt-in field. Both request the same Mac queue.
   const draft=body.codex===true || (body.codex===undefined && body.claude===true);
   if(draft && (!by||rec.by!==by))fail("Only the uploader can request this draft.",403,"forbidden");
-  const out = await commit(store, { name: rec.name, calendar:body.calendar===true }, now, rec.uploadRevision || 0, draft?by:null);
+  if(rec.planner && !draft) fail("Request a Codex caption to finish this Calendar upload.");
+  const out = await commit(store, { name: rec.name, calendar:!!rec.planner || body.calendar===true }, now, rec.uploadRevision || 0, draft?by:null);
   /* a camera-roll MOV keeps its own ending (commit names every file .mp4) */
   if (rec.type === "video/quicktime" && !out.already) {
     const done = await mutate(store, recKey(rec.name), null, (cur) => { if (!cur || cur.state !== "ready" || !/\.mp4$/.test(cur.fileName || "")) return { skip: true, value: cur }; cur.fileName = cur.fileName.replace(/\.mp4$/, ".mov"); return { value: cur }; }).catch(() => null);
@@ -520,14 +573,17 @@ export async function commitOwn(store, body, now, by) {
     if (saved) out.referenceSaved = true;
     else out.warning = "Reference unavailable";
   }
-  return { ...out, name: rec.name, group: rec.group };
+  return { ...out, name: rec.name, group: rec.group, ...(rec.planner && out.state==="ready" ? {planner:rec.planner} : {}) };
 }
 /* GET posts/<name>/preview for an own upload: bytes start..end of the file itself, at most to the end of the piece
    `start` is in (the player asks for the next range by itself). -> {bytes, start, end, size, type} or null */
-export async function ownPreview(store, name, start, end) {
+export async function ownPreview(store, name, start, end, me) {
   if (!NAME_RE.test(String(name || ""))) return null;
-  const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
-  if (!rec || !rec.own || (rec.state !== "ready" && rec.state !== "taken" && rec.state !== "confirming")) return null;
+  const rec = await ownRead(store,recKey(name));
+  if (!rec?.own) return null;
+  const available = ["ready","taken","confirming"].includes(rec.state);
+  if (me && (!mayReadUpload(rec,me) || (rec.planner && !available))) fail("Not found",404,"gone");
+  if (!available) return null;
   if (start == null) return { size: rec.size, type: rec.type || "video/mp4" };
   if (!Number.isInteger(start) || start < 0 || start >= rec.size) return null;
   const i = Math.floor(start / CHUNK_BYTES), from = i * CHUNK_BYTES;
@@ -537,10 +593,17 @@ export async function ownPreview(store, name, start, end) {
   return { bytes: new Uint8Array(ab).subarray(start - from, last - from + 1), start, end: last, size: rec.size, type: rec.type || "video/mp4" };
 }
 /* its poster (a small JPEG the page made from the first frame), or "" */
-export async function ownPoster(store, name) {
+export async function ownPoster(store, name, me, now = Date.now()) {
   if (!NAME_RE.test(String(name || ""))) return "";
-  const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
-  return rec && rec.own && typeof rec.poster === "string" && POSTER_RE.test(rec.poster) ? rec.poster : "";
+  const rec = await ownRead(store,recKey(name));
+  if (rec?.planner && !["ready","taken","confirming"].includes(rec.state) && !transferView(rec,now)) return "";
+  return rec && rec.own && (!me || mayReadUpload(rec,me)) && typeof rec.poster === "string" && POSTER_RE.test(rec.poster) ? rec.poster : "";
+}
+
+// Old Content actions cannot reclassify, delete or share a Calendar upload.
+// Only the browser's Library routes set this flag, never the request body.
+function checkLibraryRecord(r) {
+  if (r?.planner) fail("This video is managed in Calendar.",403,"forbidden");
 }
 
 /* 6 Dec 2026 (approve goes up at once): an undo of an approve may take its edit back out of Ready to post, but only
@@ -550,22 +613,34 @@ export async function canWithdraw(store, name) {
   if (!NAME_RE.test(String(name || ""))) return;
   if (await store.get(usedKey(name), { type: "json" }).catch(() => null)) fail("It was already posted from Ready to post, so it can't be undone.", 409, "held");
   const r = await store.get(recKey(name), { type: "json" }).catch(() => null);
+  checkLibraryRecord(r);
   if (r && r.state !== "uploading" && r.state !== "ready") fail((r.taken && r.taken.by ? r.taken.by : "Someone") + " already took it for posting: put it back first, then undo.", 409, "held");
 }
-export async function withdraw(store, name) {
+export async function withdraw(store, name, opts = {libraryOnly:true}) {
   if (!NAME_RE.test(String(name || ""))) return false;
-  let gone = false;
-  await mutate(store, recKey(name), null, (cur) => {
+  const removed = await mutate(store, recKey(name), null, (cur) => {
+    if (opts.libraryOnly) checkLibraryRecord(cur);
     if (!cur || (cur.state !== "uploading" && cur.state !== "ready")) return { skip: true };
-    gone = true;
+    const state = cur.state;
     cur.state = "withdrawn";   /* first marked (a take or a piece arriving now is refused), then deleted */
-    return { value: cur };
+    return { value: {state,sha256:cur.sha256} };
   });
-  if (gone) {
-    await dropParts(store, name).catch(() => {});
-    await store.delete(recKey(name)).catch(() => {});
+  if (!removed) return false;
+  // Only a successful withdrawal may leave a deletion marker. A concurrent
+  // booking or conversion to a private draft must leave no marker or lost parts.
+  if (opts.marker) {
+    try { await store.setJSON(goneKey(name), opts.marker); }
+    catch (e) {
+      await mutate(store,recKey(name),null,cur=>{
+        if (cur?.state!=="withdrawn" || cur.sha256!==removed.sha256) return {skip:true};
+        cur.state=removed.state;
+      });
+      throw e;
+    }
   }
-  return gone;
+  await dropParts(store, name).catch(() => {});
+  await store.delete(recKey(name)).catch(() => {});
+  return true;
 }
 
 /* 9 Dec 2026 (Luke: "add the option to delete things from the ready section in the content library in case we change
@@ -573,13 +648,14 @@ export async function withdraw(store, name) {
    leaves HQ: its record and pieces are deleted (as Undo does) and postgone/<name>.json keeps the Mac mini from sending
    it again. The original in Drive is not touched. */
 const goneKey = (name) => "postgone/" + name + ".json";
-export async function remove(store, body, now, by) {
+export async function remove(store, body, now, by, opts = {}) {
   const name = okName(body && body.name);
   const r = await store.get(recKey(name), { type: "json" }).catch(() => null);
+  if (opts.libraryOnly) checkLibraryRecord(r);
   if (!r) fail("It isn't in Ready any more.", 404, "gone");
   if (r.state !== "ready" && r.state !== "uploading") fail("It's already been taken for posting: it can't be deleted from Ready. Cancel its posts first.", 409, "held");
-  await store.setJSON(goneKey(name), { name, at: now, by: String(by || "") });
-  const gone = await withdraw(store, name);
+  const marker = { name, at: now, by: String(by || "") };
+  const gone = await withdraw(store, name, {libraryOnly:opts.libraryOnly,marker});
   if (!gone) fail("It was just taken for posting: nothing was deleted.", 409, "held");
   return { ok: true, name };
 }
@@ -725,19 +801,29 @@ async function seenFor(store, recs, now) {
    said saved, until it is posted everywhere), each with saved, canUndo, undoUntil, platforms and its held line;
    `saving` = being tidied (finishing; and an old confirmation from before takes); `coming` = uploads on their way;
    low, the live pages, who may post */
-export async function listPosts(store, now, titles = {}, schedulerId = null, ownerName = null) {
+export async function listPosts(store, now, titles = {}, me = null) {
   const [raw, presets, pages, gdoc, names] = await Promise.all([records(store), B.readPresets(store), B.readPages(store), store.get(B.GROUPS_KEY, { type: "json" }).catch(() => null), B.readHandleNames(store)]);
-  const all = await Promise.all(raw.map((r) => (r.state === "uploading" ? r : resolveLegacy(store, r))));
+  const visible = raw.filter(r => !r.planner || mayReadUpload(r,me));
+  const all = await Promise.all(visible.map((r) => (r.state === "uploading" ? r : resolveLegacy(store, r))));
+  const transfers = visible.filter(r => r.planner && mayPlan(r,me)).map(r => transferView(r,now)).filter(Boolean);
   const items = await Promise.all(all.filter((r) => r.state === "ready").sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).map(async (r) => {
     // Older uploads predate saved dimensions. This read never changes a draft.
     if(r.own && !r.frame)r={...r,frame:await uploadFrame(store,r).catch(()=>null)};
     const item = withPreset(r, presets, titles, pages);
     if(r.own){
-      const uploader=(schedulerId && r.uploaderId===schedulerId) || (ownerName && r.by===ownerName && !r.uploaderId);
+      const uploader=!r.taken && mayPlan(r,me);
+      if(me && !mayReadUpload(r,me)) {
+        delete item.draft;
+        item.preview=false;
+      }
       item.shortStatus=await uploadComplete(store,r).catch(()=>false)?shortStatus(r):"check";
       if(item.shortStatus==="check")item.hasShort=false;
       if(uploader && item.shortStatus==="needed")item.canAddShort=true;
-      if(uploader && item.draft)item.canResumeBooking=true;
+      if(uploader && item.draft){
+        item.canResumeBooking=true;
+        item.planner=plannerOf(r);
+        if(item.shortStatus==="attached")item.shortSha256=r.youtubeFile.sha256;
+      }
     }
     return item;
   }));
@@ -760,7 +846,7 @@ export async function listPosts(store, now, titles = {}, schedulerId = null, own
     low: B.lowFrom(groups, counts), pages: pages.filter((p) => !p.retired).map((p) => ({ ...B.pageOut(p), shown: B.shownAll(p, names) })), posters: B.POSTERS.slice(), groups,
     /* 11 Dec 2026: her photos & videos wait in Ready while no live account group gets them */
     ...(items.some((it) => it.hers) && !pages.some((p) => !p.retired && B.getsHers(p)) ? { hersLine: B.HERS_NONE } : {}),
-    uploadKinds: kindsOut(pages),
+    uploadKinds: kindsOut(pages), ...(me ? {transfers} : {}),
   };
 }
 
@@ -779,6 +865,7 @@ export async function take(store, body, now, titles = {}, opts = {}) {
   if (!by) fail("Who is posting? Log in again.");
   const [presets, pages, first, d, names] = await Promise.all([B.readPresets(store), B.readPages(store), store.get(recKey(name), { type: "json" }).catch(() => null),
     store.get("decision/" + name + ".json", { type: "json" }).catch(() => null), B.readHandleNames(store)]);
+  if (opts.libraryOnly) checkLibraryRecord(first);
   const page = pages.find((p) => p.id === String(b.page || ""));
   if (!page) fail("Pick the accounts it's for.", 400, "page");
   if (page.retired) fail("Those accounts were removed from HQ: pick others.", 409, "retired");
@@ -792,6 +879,7 @@ export async function take(store, body, now, titles = {}, opts = {}) {
   const at = now;
   let gotPreset = null;
   const rec = await mutate(store, recKey(name), null, (cur) => {
+    if (opts.libraryOnly) checkLibraryRecord(cur);
     if (cur && (cur.state === "taken" || cur.state === "confirming" || cur.state === "finishing") && cur.taken) {
       const tp = pages.find((p) => p.id === cur.taken.page);
       const e = new EditsError(cur.taken.by + " just took this one for " + (accountsLine(tp, names) || "other accounts") + ".", 409, "taken");
@@ -856,6 +944,7 @@ export async function putBack(store, body, now, opts = {}) {
   const force = !!(opts && opts.force);
   const name = okName(body && body.name);
   const first = await store.get(recKey(name), { type: "json" }).catch(() => null);
+  if (opts.libraryOnly) checkLibraryRecord(first);
   if (!first) {
     if (await store.get(usedKey(name), { type: "json" }).catch(() => null)) fail("It has already left HQ.", 409, "gone");
     fail("That edit isn't in Ready to post any more.", 409, "gone");
@@ -867,6 +956,7 @@ export async function putBack(store, body, now, opts = {}) {
   }
   let was = null;
   await mutate(store, recKey(name), null, (cur) => {
+    if (opts.libraryOnly) checkLibraryRecord(cur);
     if (!cur) fail("That edit isn't in Ready to post any more.", 409, "gone");
     if (cur.state === "confirming" && !force) fail("Undo \"Saved\" first.", 409, "confirming");
     if (cur.state === "finishing") fail("It has already left HQ.", 409, "gone");
@@ -902,6 +992,7 @@ export async function sort(store, body, now) {
   }
   if (!group) fail("Say what it is: " + GROUPS.map((g) => g.label).join(", ").replace(/, ([^,]*)$/, " or $1") + ".");
   await mutate(store, recKey(name), null, (cur) => {
+    checkLibraryRecord(cur);
     if (!cur || cur.state !== "ready") fail("Only an edit waiting in Ready to post can be filed.", 409, "gone");
     /* 26 Dec 2026: an own-niche video stays its niche's */
     if (B.isOwnFiled(cur)) fail("This video was uploaded for one niche only: it can't be filed under a type.", 409, "own");

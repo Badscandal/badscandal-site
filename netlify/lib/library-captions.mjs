@@ -3,6 +3,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import { mutate } from "./staff.mjs";
 import { EditsError } from "./edits.mjs";
+import { isVoice, mayReadUpload } from "./upload-planner.mjs";
 
 const PREFIX = "library-drafts/";
 const VIDEO = /^up[a-z0-9]{6,22}$/;
@@ -38,14 +39,37 @@ function text(value,auto=false) {
     fail("Try a new draft without links, mentions or a long list of tags.",400);
   return clean;
 }
+// The voice belongs to the specific request, even if the user changes their
+// next choice before the worker polls. Legacy jobs keep their original shape.
+const voiceOf = d => isVoice(d?.voice) ? {voice:d.voice} : {};
+// English creator and fan captions share the same writer. Check its line
+// separately from the hashtags so #MyLook can't pass as first-person copy.
+const speaker = /(?<![\p{L}\p{N}_])(?:i|me|my|mine|myself|im|ive|imma)(?![\p{L}\p{N}_])/iu;
+const pluralSpeaker = /(?<![\p{L}\p{N}_])(?:we|us|our|ours|ourselves)(?![\p{L}\p{N}_])/iu;
+const genericTags = new Set(["ad","sponsored","paidpartnership","aigenerated","fy","fyp","viral","viralvideo",
+  "foryou","foryoupage","explorepage","trending","followme","likeforlike"]);
+function checkSuggestion(caption,voice) {
+  const line=caption.replace(/#\S+/gu,"");
+  const first=speaker.test(line);
+  if(voice==="first" ? !first : first || pluralSpeaker.test(line))return voice==="first" ?
+    "This draft still needs a first-person caption. Choose Rewrite or write your own." :
+    "This draft still speaks in the first person. Choose Rewrite or write your own.";
+  const tags=Array.from(caption.matchAll(/(?<!\S)#([\p{L}\p{N}][\p{L}\p{N}_]{1,39})(?=\s|$)/gu),m=>m[1].toLowerCase());
+  if(tags.length<2 || tags.length!==(caption.match(/#/g)||[]).length ||
+     new Set(tags).size!==tags.length || tags.some(tag=>genericTags.has(tag)))
+    return "Choose Rewrite or write your own caption with two or three distinct, relevant hashtags.";
+  return "";
+}
 function current(d) {
-  return d?.text ? {text:d.text,by:d.by,source:d.source,frames:d.frames||0} : null;
+  return d?.text ? {text:d.text,by:d.by,source:d.source,frames:d.frames||0,...voiceOf(d)} : null;
 }
 export function view(r) {
   const d = r?.own && r.libraryCaption;
   if(!d)return null;
   return {version:d.version,state:d.state,text:d.text||"",by:d.by||"",source:d.source||"",
-    frames:d.frames||0,updatedAt:d.updatedAt,reason:d.reason||"",undo:!!d.previous?.text,
+    frames:d.frames||0,updatedAt:d.updatedAt,reason:d.reason||"",undo:!!d.previous?.text,...voiceOf(d),
+    ...(r.planner && !r.taken && d.answered ? {answered:d.answered} : {}),
+    ...(r.planner && !r.taken && d.retryOf ? {retryOf:d.retryOf} : {}),
     ...(d.text && operatorCheck(d.text)?{studioCheck:true}:{})};
 }
 export function snapshot(rec, body) {
@@ -57,17 +81,18 @@ export function snapshot(rec, body) {
 }
 // Publish an opaque index entry first. Uncommitted entries grant no access and
 // expire automatically. A crash after a successful upload cannot lose its request.
-async function queue(store,r,now) {
+async function queue(store,r,now,voice) {
+  if(voice!==undefined && !isVoice(voice))fail("Choose First person or General.",400);
   const version=id(), k=PREFIX+now+"-"+version+".json";
   const ref={name:r.name,sha256:r.sha256,version,at:now};
   const wrote=await store.setJSON(k,ref,{onlyIfNew:true});
   if(wrote?.modified===false || (!wrote?.etag && (await read(store,k))?.version!==version))
     fail("Could not save this caption request. Please try again.",503,"retry");
-  return {state:"pending",version,updatedAt:now,pointer:k};
+  return {state:"pending",version,updatedAt:now,pointer:k,...voiceOf({voice})};
 }
 export async function begin(store,r,now) {
   if(!valid(r)||r.state!=="uploading")gone();
-  return queue(store,r,now);
+  return queue(store,r,now,r.planner?.voice);
 }
 function pending(r,ref) {
   return ready(r,ref.name) && r.sha256===ref.sha256 && r.libraryCaption?.state==="pending" &&
@@ -97,7 +122,7 @@ export async function waiting(store,now,titles={}) {
       continue;
     }
     result.push({name:r.name,version:ref.version,sha256:r.sha256,size:r.size,chunks:r.chunks,category:r.hers?"stock-hers":ownCategory(r)||r.group,
-      song:Object.hasOwn(titles,r.song)?titles[r.song]:"",rewrite:!!r.libraryCaption.previous});
+      song:Object.hasOwn(titles,r.song)?titles[r.song]:"",rewrite:!!(r.libraryCaption.previous||r.libraryCaption.retryOf),...voiceOf(r.libraryCaption)});
     if(result.length>=2)break;
   }
   return result;
@@ -118,55 +143,82 @@ const reasons={
 };
 export async function answer(store,b,now) {
   if(!validRef(b))gone();
-  const result=await mutate(store,key(b.name),null,r=>{
+  let replacement;
+  const result=await mutate(store,key(b.name),null,async r=>{
     if(!ready(r,b.name)||r.sha256!==b.sha256)gone();
-    if(r.libraryCaption?.answered===b.version)return {skip:true,value:{already:true}};
+    if(r.libraryCaption?.answered===b.version || r.libraryCaption?.retryOf===b.version) {
+      // Another copy of this reply won the write. A spare marker from this
+      // attempt must not crowd the bounded worker poll for the rest of a batch.
+      const remove=replacement?.pointer!==r.libraryCaption.pointer ? replacement?.pointer : null;
+      return {skip:true,value:{already:true,remove}};
+    }
     if(!pending(r,b))gone();
-    const d=r.libraryCaption, base={version:id(),updatedAt:now,answered:b.version};
+    const d=r.libraryCaption, base={version:id(),updatedAt:now,answered:b.version,...voiceOf(d),
+      ...(d.retryOf?{retryOf:d.retryOf}:{}),previous:d.previous||null};
+    const calendar=r.planner && isVoice(d.voice);
+    let problem="",caption;
     if(b.error) {
       if(b.caption||!Object.hasOwn(reasons,b.error))fail("Unknown caption failure.",400);
-      r.libraryCaption={...base,state:"error",reason:reasons[b.error],previous:d.previous||null};
+      problem=reasons[b.error];
     } else {
       if(!Number.isInteger(b.frames)||b.frames<1||b.frames>8)fail("Check how many frames were used.",400);
-      const caption=text(b.caption,true);
-      if(d.previous?.text?.toLowerCase()===caption.toLowerCase())fail("Write a different caption.",400);
+      caption=text(b.caption,true);
       // Replies saved before the worker upgrade had no provider. Preserve their provenance on replay.
-      if(Object.hasOwn(b,"provider") && b.provider!=="codex")fail("Unknown caption provider.",400);
+      if((calendar || Object.hasOwn(b,"provider")) && b.provider!=="codex")fail("Unknown caption provider.",400);
+      if(d.previous?.text?.toLowerCase()===caption.toLowerCase()) {
+        if(!calendar)fail("Write a different caption.",400);
+        problem="Codex repeated the previous caption. Choose Rewrite, Undo or write your own.";
+      } else if(calendar)problem=checkSuggestion(caption,d.voice);
+    }
+    // At most one replacement per request, including when the writer itself
+    // rejected the tags. A concurrent planner save can re-run this mutation.
+    // Only the pointer on the current draft grants access to the video.
+    if(problem && calendar && !d.retryOf && (!b.error || b.error==="rejected")) {
+      replacement ??= await queue(store,r,now,d.voice);
+      r.libraryCaption={...replacement,retryOf:d.version,previous:base.previous};
+    } else if(problem) {
+      r.libraryCaption={...base,state:"error",reason:problem};
+    } else {
       const author=b.provider==="codex"?"Codex":"Claude";
-      r.libraryCaption={...base,state:"ready",by:author,source:author.toLowerCase(),text:caption,
-        previous:d.previous||null,frames:b.frames};
+      r.libraryCaption={...base,state:"ready",by:author,source:author.toLowerCase(),text:caption,frames:b.frames};
     }
     return {value:{remove:d.pointer}};
   });
   if(result.remove)await store.delete(result.remove).catch(()=>{});
   return {ok:true,...(result.already?{already:true}:{})};
 }
-export async function status(store,name) {
+export async function status(store,name,me) {
   if(!VIDEO.test(name))gone();
   const r=await read(store,key(name));
   if(!ready(r,name)||!r.libraryCaption)gone();
+  if(me && !mayReadUpload(r,me))fail("Use the login that uploaded this video.",403,"forbidden");
   return {name,draft:view(r)};
 }
 // A person can finish typing even if the answer to that exact request has
 // just landed. Never leapfrog another person's save, rewrite, undo or booking.
 function canChange(d,b) {
-  return d?.version===b.version || (b.action==="save" && d?.answered===b.version &&
+  if(d?.version===b.version)return true;
+  if(b.action!=="save")return false;
+  // Typing may span both attempts. A human edit, Undo or explicit Rewrite
+  // always starts a different chain with neither original request ID.
+  return d?.retryOf===b.version || (d?.answered===b.version &&
     ((d.state==="ready" && ["codex","claude"].includes(d.source)) || d.state==="error"));
 }
 export async function update(store,b,now,me) {
-  if(!VIDEO.test(b?.name)||!VERSION.test(b?.version)||!me?.name)gone();
+  if(typeof b?.name!=="string"||!VIDEO.test(b.name)||typeof b.version!=="string"||!VERSION.test(b.version)||!me?.name)gone();
   const r=await read(store,key(b.name));
   if(!ready(r,b.name)||!r.libraryCaption)gone();
+  if(!mayReadUpload(r,me))fail("Use the login that uploaded this video.",403,"forbidden");
   if(!canChange(r.libraryCaption,b))stale();
-  if(!me.owner && r.by!==me.name)fail("Only the uploader or owner can change this caption.",403,"forbidden");
-  const pendingRequest=b.action==="rewrite"?await queue(store,r,now):null;
+  const voice=b.voice===undefined ? r.planner?.voice || r.libraryCaption.voice : b.voice;
+  const pendingRequest=b.action==="rewrite"?await queue(store,r,now,voice):null;
   const result=await mutate(store,key(b.name),null,cur=>{
-    if(!ready(cur,b.name)||r.sha256!==cur.sha256||cur.by!==r.by)gone();
+    if(!ready(cur,b.name)||r.sha256!==cur.sha256||cur.by!==r.by||!mayReadUpload(cur,me))gone();
     const d=cur.libraryCaption;
     if(!canChange(d,b))stale();
     const base={version:id(),updatedAt:now,state:"ready"};
     if(pendingRequest)cur.libraryCaption={...pendingRequest,previous:current(d)||d.previous||null};
-    else if(b.action==="save")cur.libraryCaption={...base,by:me.name,source:"manual",text:text(b.caption),previous:current(d)||d.previous||null};
+    else if(b.action==="save")cur.libraryCaption={...base,...voiceOf(d),by:me.name,source:"manual",text:text(b.caption),previous:current(d)||d.previous||null};
     else if(b.action==="undo"&&d.previous?.text)cur.libraryCaption={...base,...d.previous,previous:current(d)};
     else fail("Choose Save, Rewrite or Undo.",400);
     return {value:{draft:view(cur),remove:d.pointer}};

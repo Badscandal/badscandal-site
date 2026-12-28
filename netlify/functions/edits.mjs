@@ -164,6 +164,7 @@ import { hardBot, spDay, addDays, utcDaysFor } from "../lib/admin.mjs";
 import { dayView } from "../lib/day-index.mjs";
 import { meter, readOnce, timingPart } from "../lib/read-once.mjs";
 import { reply } from "../lib/respond.mjs";
+import { savePlanner } from "../lib/upload-planner.mjs";
 const LIBRARY_STORED = "The Library is stored. Upload and book videos in Farm › Calendar.";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
@@ -583,7 +584,9 @@ async function route(req, ctx) {
   if (sub === "jobs/clear" && req.method === "POST") return json(200, await E.clearJobs(store(), await readBody(req), now));
   /* Ready to post (3 Dec 2026): Luke's list, pieces, Yes/undo need no Drive; the preview and the tidy-up do */
   if (sub === "posts" && req.method === "GET") {
-    const r = await P.listPosts(store(), now, TITLES, me.scheduleOwn ? me.id : null, me.owner ? me.name : null);
+    const r = await P.listPosts(store(), now, TITLES, me);
+    const upload = url.searchParams.get("upload");
+    if (upload) r.uploadCheck = r.transfers.find(t => t.name === upload) || null;
     r.libraryCaptions=!!(prod && mode==="mac");
     r.canEditDrafts=!!me.owner;
     const owners = new Map((await B.readPagesStrict(store())).map(p=>[p.id,p]));
@@ -617,11 +620,11 @@ async function route(req, ctx) {
   if (pp && req.method === "GET") {
     const rec = NAME_OK.test(pp[1]) ? await store().get("edit/" + pp[1] + ".json", { type: "json" }).catch(() => null) : null;
     /* 8 Dec 2026 (Accounts v3): a video uploaded straight into the Library carries its own poster */
-    const own = rec ? "" : await P.ownPoster(store(), pp[1]);
+    const own = rec ? "" : await P.ownPoster(store(), pp[1], me, now);
     const m = own ? /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(own) : rec && typeof rec.poster === "string" ? /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(rec.poster) : null;
     if (!m) return new Response(null, { status: 404, headers: NO_STORE });
     const jpg = Buffer.from(m[1], "base64");
-    return new Response(jpg, { status: 200, headers: { "Content-Type": "image/jpeg", "Content-Length": String(jpg.length), "Cache-Control": "private, max-age=86400" } });
+    return new Response(jpg, { status: 200, headers: { "Content-Type": "image/jpeg", "Content-Length": String(jpg.length), "Cache-Control": own ? "private, no-store" : "private, max-age=86400", "X-Content-Type-Options": "nosniff" } });
   }
   /* 8 Dec 2026 (Accounts v3): a person's own video, straight into the Library (posts.mjs beginOwn): the same pieces
      and checks as the Mac's upload, behind the login; it lands as Ready. Its preview is the file itself, by Range. */
@@ -642,33 +645,55 @@ async function route(req, ctx) {
     if(sub==="posts/upload/short/chunk")return json(200,await P.shortChunk(store(),url.searchParams.get("name"),url.searchParams.get("i"),url.searchParams.get("sha256"),await readBytes(req),req.headers.get("x-chunk-sha256"),me));
     if(sub==="posts/upload/short/commit")return json(200,await P.commitShort(store(),await readBody(req),me,now));
   }
-  if (sub === "posts/upload/begin" && req.method === "POST") return json(200, await P.beginOwn(store(), await readBody(req, 160 * 1024), now, me.name, TITLES, Math.random, me.owner ? null : me.id));
-  if (sub === "posts/upload/chunk" && req.method === "POST") return json(200, await P.chunkOwn(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now, me.name));
+  if ((sub === "posts/planner" || sub === "posts/upload/hide") && req.method === "POST") {
+    if(!me.owner && !me.scheduleOwn)return json(403,{error:"Calendar permission required."});
+    const body = await readBody(req,4096);
+    return json(200, sub === "posts/planner" ? await savePlanner(store(),body,me) : await P.hideTransfer(store(),body,now,me));
+  }
+  if (sub === "posts/upload/begin" && req.method === "POST") {
+    const body = await readBody(req, 160 * 1024);
+    if (body?.planner !== undefined && !me.owner && !me.scheduleOwn) return json(403,{error:"Calendar permission required."});
+    if (body?.expectedUploader !== undefined && body.expectedUploader !== me.name)
+      return json(409,{error:"This login changed. Reload Calendar before uploading.",code:"changed",sessionChanged:true});
+    return json(200, await P.beginOwn(store(), body, now, me.name, TITLES, Math.random, me.owner ? null : me.id));
+  }
+  if (sub === "posts/upload/chunk" && req.method === "POST") return json(200, await P.chunkOwn(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now, me.name, me));
   if (sub === "posts/upload/commit" && req.method === "POST"){
     const b=await readBody(req);
     const draft=b?.codex===true || (b?.codex===undefined && b?.claude===true);
     if(draft && (!prod||mode!=="mac"))return json(409,{error:"Codex captions require the Mac."});
-    const result=await P.commitOwn(store(),b,now,me.name);
+    const result=await P.commitOwn(store(),b,now,me.name,me);
     if(draft && !result.already)ringLater("caption");
     return json(200,result);
   }
   if(sub==="posts/caption"){
     if(!prod || mode!=="mac")return json(404,{error:"Not found"});
-    if(req.method==="GET")return json(200,await Drafts.status(store(),url.searchParams.get("name")));
+    // Read just the pending captions. A batch poll doesn't need a full media
+    // inventory, poster data or a storage listing for every video in HQ.
+    if(req.method==="GET" && url.searchParams.has("names")){
+      if(!me.owner && !me.scheduleOwn)return json(403,{error:"Calendar permission required."});
+      const names=url.searchParams.get("names").split(",");
+      if(!names.length || names.length>50 || new Set(names).size!==names.length ||
+         names.some(n=>!/^up[a-z0-9]{6,22}$/.test(n)))return json(400,{error:"Check the selected videos."});
+      const data=store();
+      const drafts=await Promise.all(names.map(name=>Drafts.status(data,name,me)));
+      return json(200,{me:me.name,drafts});
+    }
+    if(req.method==="GET")return json(200,await Drafts.status(store(),url.searchParams.get("name"),me));
     const out=await Drafts.update(store(),await readBody(req,16384),now,me);
     if(out.draft.state==="pending")ringLater("caption");
     return json(200,out);
   }
   if (pm && req.method === "GET" && pm[3] == null) {
-    const info = await P.ownPreview(store(), pm[1]);
+    const info = await P.ownPreview(store(), pm[1], undefined, undefined, me);
     if (info) {
-      const r = parseRange(req.headers.get("range"), info.size);
+      const r = parseRange(req.headers.get("range"), info.size, P.CHUNK_BYTES);
       if (!r) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + info.size, ...NO_STORE } });
-      const got = await P.ownPreview(store(), pm[1], r.start, r.end);
+      const got = await P.ownPreview(store(), pm[1], r.start, r.end, me);
       if (!got) return json(404, { error: "Not found" });
       const whole = got.start === 0 && got.end === info.size - 1;
       if (!r.partial && !whole) return json(416, { error: "Ask for a range." });
-      const headers = { "Content-Type": got.type, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=300", "X-Robots-Tag": "noindex, nofollow", "Content-Length": String(got.bytes.length) };
+      const headers = { "Content-Type": got.type, "Accept-Ranges": "bytes", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Content-Length": String(got.bytes.length), "X-Content-Type-Options":"nosniff" };
       if (r.partial) headers["Content-Range"] = "bytes " + got.start + "-" + got.end + "/" + info.size;
       return new Response(got.bytes, { status: r.partial ? 206 : 200, headers });
     }
@@ -684,10 +709,10 @@ async function route(req, ctx) {
     const b = await readBody(req);
     return json(200, await B.setLibraryStored(store(), now, b && b.stored === true, me.name));
   }
-  if (sub === "posts/take" && req.method === "POST") return json(200, await P.take(store(), { ...(await readBody(req)), by: me.name }, now, TITLES));
+  if (sub === "posts/take" && req.method === "POST") return json(200, await P.take(store(), { ...(await readBody(req)), by: me.name }, now, TITLES, {libraryOnly:true}));
   const admin = () => { if (!B.isAdmin(me)) throw new E.EditsError("Only an admin can do that.", 403); };
-  if (sub === "posts/putback" && req.method === "POST") { admin(); return json(200, await P.putBack(store(), await readBody(req), now)); }
-  if (sub === "posts/delete" && req.method === "POST") { admin(); return json(200, await P.remove(store(), await readBody(req), now, me.name)); }
+  if (sub === "posts/putback" && req.method === "POST") { admin(); return json(200, await P.putBack(store(), await readBody(req), now, {libraryOnly:true})); }
+  if (sub === "posts/delete" && req.method === "POST") { admin(); return json(200, await P.remove(store(), await readBody(req), now, me.name, {libraryOnly:true})); }
   if (sub === "posts/sort" && req.method === "POST") { admin(); return json(200, await P.sort(store(), await readBody(req), now)); }
   /* 5 Dec 2026 (hold until posted): "Mark posted on <platform>" by hand, under the login's name; the tidy-up runs after */
   if (sub === "posts/posted" && req.method === "POST") { admin(); const r = await P.markPosted(store(), await readBody(req), now, me.name); tidyLater(); return json(200, r); }
