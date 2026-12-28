@@ -216,14 +216,16 @@
         button("resume-file","Resume",{key:t.name}) + button("hide","Dismiss",{key:t.name}) + '</div></article>';
     }
     function shelfList() {
+      // Do not open a cached draft while a newer date or caption is in flight.
+      if (loading) return '<div class="cu-empty" role="status"><h3>Loading videos…</h3></div>';
       const all = library(posts).filter(it => shelfOf(it) === tab);
       const match = fields => fields.join(" ").toLowerCase().includes(search.trim().toLowerCase());
       const files = tab === "draft" ? transfers(posts).filter(t => match([t.title])) : [];
       const list = all.filter(it => match([title(it), it.groupLabel, it.draft.text]));
       if (!files.length && !list.length) {
-        const heading = loading ? "Loading videos…" : search ? "No matches" : tab === "ready" ? "Nothing in Ready yet" : "No drafts yet";
+        const heading = search ? "No matches" : tab === "ready" ? "Nothing in Ready yet" : "No drafts yet";
         return '<div class="cu-empty"><h3>' + heading + '</h3>' +
-          (!loading && !search ? line(tab === "draft" ? "Choose Upload as draft to come back to a video later." :
+          (!search ? line(tab === "draft" ? "Choose Upload as draft to come back to a video later." :
             "Choose Keep in Ready on a finished video to find it here.") : "") + '</div>';
       }
       return files.map(interrupted).join("") + '<div class="cu-library">' + list.map(it => card(it, all)).join("") + '</div>';
@@ -589,19 +591,23 @@
         (r.it.draft.studioCheck ? line("Check special characters before posting.","warn") : "") +
         (!result && !busy ? button("adjust","Edit video",{key:r.key,cls:"link"}) : "") + '</div></article>';
     }
+    function scheduleDates(report) {
+      const days = report.rows.filter(r => report === result ? r.status === "booked" : r.ok).map(r => r.day).sort();
+      const first = days[0], last = days[days.length - 1];
+      return {first, range:first ? host.format(first) + (last !== first ? " – " + host.format(last) : "") : ""};
+    }
     function review() {
       const report = result || preview;
       const n = result ? report.booked : report.placed;
       const total = rows.length, rest = total - n;
-      const dates = report.rows.filter(r => result ? r.status === "booked" : r.ok).map(r => r.day).sort();
-      const last = dates[dates.length - 1];
-      const range = dates.length ? host.format(dates[0]) + (last !== dates[0] ? " – " + host.format(last) : "") : "";
+      const verb = result ? (result.uncertain ? "confirmed" : "scheduled") : (total === 1 ? "fits" : "fit");
+      const {range} = scheduleDates(report);
       const other = rows.filter(r => !report.rows.some(p => p.id === r.it?.id));
       const first = report.rows.find(p => p.ok);
       const flagged = result || busy ? 0 : similar().length;
       const route = first?.accounts.map((id,i) => platforms[["tiktok","instagram","youtube"].indexOf(id.split(":")[0])] + " @" + first.handles[i]).join(" · ");
-      return '<section class="cu-summary"><h3>' + (result ? n + " of " + plural(total,"video") + " scheduled" : n + " of " + plural(total,"video") + " fit") +
-        (!result && total === 1 ? "s" : "") + ' · ' + plural(report.posts,"post") + '</h3>' + (range ? line(range + " · Irish time") : "") +
+      return '<section class="cu-summary"><h3>' + n + " of " + plural(total,"video") + " " + verb +
+        ' · ' + plural(report.posts,"post") + '</h3>' + (range ? line(range + " · Irish time") : "") +
         (route ? line(route) : "") +
         (flagged ? line("Some captions use the same wording. Rewrite only the flagged Codex lines and review again.","warn") +
           button("vary","Rewrite " + plural(flagged,"similar caption")) : "") +
@@ -609,7 +615,7 @@
         (rest && !report.uncertain ? line(plural(rest,"video") + (rest === 1 ? " stays" : " stay") + " unscheduled. Review the details below.","warn") : "") +
         (!result && report.finishBy ? line("Estimated finish · " + host.format(report.finishBy)) +
           button("extend","Extend to " + host.format(report.finishBy) + " and review",{value:report.finishBy}) : "") +
-        (!result ? line("Existing bookings stay in place. These times are checked again when you schedule.") : "") + '</section>' +
+        (!result ? line("These times are provisional. Choose Schedule to confirm them. Existing bookings stay in place.") : "") + '</section>' +
         '<div class="cu-review">' + report.rows.map(reviewRow).join("") +
         other.map(r => '<article class="cu-row"><h4>' + esc(r.title) + '</h4>' +
           line(duplicateShort(r) ? uploadIssue(r) : r.issue || uploadIssue(r),"warn") +
@@ -623,8 +629,8 @@
       if (view === "review") return button("back","Back to edit") +
         button("book","Schedule " + plural(preview.placed,"video") + " · " + plural(preview.posts,"post"),
           {cls:"solid",disabled:!preview.placed});
-      if (inShelf()) return (rows.length ? button("return","Back to current videos") : button("close","Close")) +
-        button("use",selection.size ? "Use " + plural(selection.size,"video") : "Use selected",{cls:"solid",disabled:!selection.size});
+      if (inShelf()) return (rows.length ? button("return","Back to current videos",{disabled:loading}) : button("close","Close")) +
+        button("use",selection.size ? "Use " + plural(selection.size,"video") : "Use selected",{cls:"solid",disabled:loading || !selection.size});
       if (intent || working()) return (intent ? button("stop",intent === "now" ? "Stop Post now" : "Stop planning") : "") +
         '<small>' + (working() ? "Keep this tab open during upload." : "Waiting for captions…") + '</small>';
       const hasNew = !rows.length || rows.some(r => !r.it), x = group(), n = rows.length;
@@ -849,7 +855,7 @@
       queue = Q.create({active:here,concurrency:2,onChange(job) {
         const r = rows.find(row => row.jobKey === job.key);
         if (!r || !here()) return;
-        if (job.code === "access" && host.accessLost) return host.accessLost();
+        if (job.code === "access" && host.accessLost) return host.accessLost({upload:true});
         r.job = job;
         if (!jobTimer) jobTimer = setTimeout(() => { jobTimer = null; draw(); },120);
       }});
@@ -970,6 +976,7 @@
       const body = {name:item.id, now:true, nowTargets:targets, reviewAt:Date.now(),
         accounts:item.accounts, captionVersion:item.captionVersion};
       if (item.photoConsent) body.photoConsent = true;
+      const requestDay = host.today();
       const res = await host.post("farm/autopost",body).catch(() => null);
       if (!here()) return;
       const j = res?.j;
@@ -983,7 +990,7 @@
       } else {
         destroy();
         host.finish("","Post now wasn’t confirmed. Check Calendar before trying again.");
-        host.showCalendar?.();
+        host.showCalendar?.(requestDay);
       }
     }
     async function proceed() {
@@ -1028,9 +1035,13 @@
         onProgress:(done,total) => { if (here()) progress("Scheduling · " + done + " of " + total); } });
       if (!here()) return;
       view = "result"; busy = "";
-      const first = result.rows.filter(p => p.status === "booked").map(p => p.day).sort()[0];
-      host.finish(first, result.uncertain ? "Some bookings weren’t confirmed. Check Calendar before retrying." :
-        plural(result.booked,"video") + " scheduled · " + plural(result.posts,"post") + ".");
+      const {first, range} = scheduleDates(result);
+      const partial = result.booked < rows.length;
+      const count = partial ? result.booked + " of " + plural(rows.length,"video") : plural(result.booked,"video");
+      const summary = count + (result.uncertain ? " confirmed" : " scheduled") + " · " +
+        plural(result.posts,"post") + (range ? " · " + range : "") + ".";
+      host.finish(first, summary + (result.uncertain ? " A receipt is missing. Check Calendar before retrying." : ""),
+        null, partial);
       draw(true);
     }
     async function removeRow(r) {
@@ -1093,10 +1104,18 @@
       };
       input.click();
     }
+    function closeSummary(viewCalendar) {
+      // Only a confirmed row can choose the landing day automatically. An
+      // explicit check can also open a day whose receipt never arrived.
+      const {first} = scheduleDates(result);
+      const target = first || result.rows.find(p => p.status === "uncertain")?.day;
+      destroy();
+      if (first || viewCalendar) host.showCalendar?.(target);
+    }
     async function requestClose() {
       if (!here()) return destroy();
       if (busy) return;
-      if (view === "result") return destroy();
+      if (view === "result") return closeSummary(false);
       if (rows.some(r => r.edit)) return fail("Save or cancel your caption edit before closing.");
       if (working() || intent === "now") {
         if (!window.confirm("Stop unfinished uploads and any pending Post now request? Saved videos stay in Calendar.")) return;
@@ -1132,11 +1151,7 @@
       if (busy) return;
       const r = find(key);
       if (action === "play") return play(r || (lookup(key) && shelfRow(lookup(key))));
-      if (action === "finish" && result) {
-        const first = result.rows.filter(p => p.status === "booked" || p.status === "uncertain").map(p => p.day).sort()[0];
-        destroy();
-        return host.showCalendar?.(first);
-      }
+      if (action === "finish" && result) return closeSummary(true);
       if (action === "close") return requestClose();
       if (action === "pause") return queue?.pause(r.jobKey);
       if (action === "resume" || action === "retry") {

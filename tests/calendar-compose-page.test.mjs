@@ -71,12 +71,16 @@ async function setup(t, { time = "11:00", captions = true, intercept, suggest } 
     const res = await request(url,b);
     return {s:res.status,j:await res.json()};
   };
-  const fetch = (url,options) => request(url,options.headers?.["Content-Type"] === "application/octet-stream" ?
-    Buffer.from(options.body) : options.body && JSON.parse(options.body));
+  const origin = "https://hq.test";
+  const fetch = (url,options) => {
+    assert.ok(url.startsWith(origin + "/api/edits/posts"));
+    return request(url.slice(origin.length),options.headers?.["Content-Type"] === "application/octet-stream" ?
+      Buffer.from(options.body) : options.body && JSON.parse(options.body));
+  };
   const posts = async () => (await send("posts")).json();
   const me = {name:(await posts()).me,role:"admin",owner:true};
   const window = Object.assign(new EventTarget(), {
-    crypto:webcrypto, HQ:{me, getJSON:json, postJSON:json}, HQWorkspace:{current:()=>"farm",ready:()=>true},
+    location:{origin}, crypto:webcrypto, HQ:{me, getJSON:json, postJSON:json}, HQWorkspace:{current:()=>"farm",ready:()=>true},
     confirm:()=>true, scrollTo() {}
   });
   const document = Object.assign(new EventTarget(), {
@@ -145,6 +149,7 @@ async function setup(t, { time = "11:00", captions = true, intercept, suggest } 
     await choose(list);
   }
   return {open,input,select,click,choose,wait,runTimer,content,html,posts,log,count,read,s,send,desk,window,document,urls,
+    escape:()=>root.handlers.cancel({preventDefault(){}}),
     openDialog:()=>root.open, posted:async()=> (await read(F.POSTS))?.items || []};
 }
 
@@ -210,7 +215,119 @@ test("Bulk Upload from Home reopens an ordered batch and confirms it once across
   await ui.click("finish");
   assert.equal(ui.desk.sub,"sched");
   assert.equal(ui.desk.fsDay,day);
+  assert.match(ui.desk.fMsg.text,/6 videos scheduled · 18 posts · Tue 29 Dec – Thu 31 Dec/);
   assert.equal(ui.openDialog(),false);
+});
+
+test("Closing a confirmed summary reveals the booked day from every Calendar view", async t => {
+  for (const [view,close] of [["week","close"],["month","escape"],["list","finish"],["day","close"]]) {
+    const ui = await setup(t);
+    Object.assign(ui.desk,{fsDay:day,fsView:view,fsTab:"posted",fsHide:{scheduled:true},csFocus:"tasks",fsAcc:accounts[0],
+      fsPlatform:"tiktok",csPhone:"other",ccQ:{sched:"hidden by search",farm:"keep"}});
+    await ui.select([clip(1)]);
+    ui.input("day","2026-12-30");
+    await ui.click("plan");
+    await ui.wait(()=>ui.html("Actions").includes("Schedule 1 video"));
+    await ui.click("book");
+    await ui.wait(()=>ui.content().includes("View Calendar"));
+    if (close === "escape") ui.escape();
+    else await ui.click(close);
+    await ui.wait(()=>ui.desk.farm.schedule.some(p=>p.kind==="post"));
+    assert.equal(ui.openDialog(),false);
+    assert.equal(ui.desk.fsView,"day");
+    assert.equal(ui.desk.fsDay,"2026-12-30");
+    assert.equal(ui.desk.csFocus,"posts");
+    assert.equal(ui.desk.fsTab,"scheduled");
+    assert.equal(ui.desk.ccQ.farm,"keep");
+    assert.equal(ui.count("calendar/apply"),1);
+    const agenda = ui.window.HQEdits.schedHtml(ui.desk.farm);
+    assert.equal((agenda.match(/data-csevent="/g)||[]).length,3);
+    assert.match(agenda,/Wed 30 Dec/);
+  }
+});
+
+test("An earlier overview reply or error cannot overwrite a confirmed booking", async t => {
+  for (const fail of [false,true]) {
+    let hold = false, release;
+    const ui = await setup(t,{async intercept(path,body,send) {
+      if (!hold || path !== "farm/overview") return;
+      hold = false;
+      const before = await send(path,body);
+      await new Promise(resolve=>{release=resolve;});
+      if (fail) throw new Error("Old connection failed");
+      return before;
+    }});
+    await ui.select([clip(1)]);
+    await ui.click("plan");
+    await ui.wait(()=>ui.html("Actions").includes("Schedule 1 video"));
+    hold = true;
+    ui.window.HQEdits.setArea("sched");
+    await ui.wait(()=>release);
+    await ui.click("book");
+    await ui.wait(()=>ui.content().includes("View Calendar"));
+    await ui.click("finish");
+    const posts = ()=>ui.desk.farm.schedule.filter(p=>p.kind==="post" && p.day===day);
+    await ui.wait(()=>posts().length===3);
+    release();
+    await tick();
+    assert.equal(posts().length,3);
+    assert.equal(ui.desk.farmStale,false);
+    assert.equal(ui.count("calendar/apply"),1);
+  }
+});
+
+test("A poll during a slow video list supplies the current booking checks",async t=>{
+  for (const warming of [false,true]) {
+    let hold = false, release, checked = false;
+    const ui = await setup(t,{async intercept(path,body,send) {
+      if (hold && path === "posts") {
+        hold = false;
+        await new Promise(resolve=>{release=resolve;});
+      }
+      if ((hold || release) && !checked && path === "farm/overview") {
+        const reply = await send(path,body);
+        checked = true;
+        return reply;
+      }
+    }});
+    await ui.select([clip(1)]);
+    await ui.click("plan");
+    await ui.wait(()=>ui.html("Actions").includes("Schedule 1 video"));
+    const before = ui.count("farm/overview");
+    hold = true;
+    await ui.click("book");
+    // Let the first overview complete while /posts remains deliberately
+    // blocked. Otherwise the next poll can just reuse that first request.
+    await ui.wait(()=>checked && release);
+    if (warming) {
+      const state = await ui.read(F.STATE);
+      state.accounts[accounts[0]].status = "warming";
+      await ui.s.setJSON(F.STATE,state);
+    }
+    ui.window.HQEdits.setArea("sched");
+    assert.equal(ui.count("farm/overview"),before+2);
+    release();
+    await ui.wait(()=>ui.html("Actions").includes(warming ? "Review schedule" : "View Calendar"));
+    assert.equal(ui.count("calendar/apply"),warming ? 0 : 1);
+    if (warming) assert.match(ui.html("Actions"),/data-do="now"[^>]*disabled/);
+  }
+});
+
+test("A session change invalidates pending overview reads",async t=>{
+  let release;
+  const ui = await setup(t,{async intercept(path) {
+    if (path === "farm/overview") {
+      await new Promise(resolve=>{release=resolve;});
+      return Response.json({schedule:[],oldSession:true});
+    }
+  }});
+  ui.window.HQEdits.setArea("sched");
+  await ui.wait(()=>release);
+  ui.document.dispatchEvent(new Event("hq:logout"));
+  release();
+  await tick();
+  assert.equal(ui.desk.farm.oldSession,undefined);
+  assert.equal(ui.desk.posts,null);
 });
 
 test("A remaining row shows its own voice, while Add more retains the batch default",async t=>{
@@ -225,6 +342,22 @@ test("A remaining row shows its own voice, while Add more retains the batch defa
   await ui.wait(()=>ui.html("Actions").includes("Schedule 2 videos"));
   const items = (await ui.posts()).items.sort((a,b)=>a.planner.order-b.planner.order);
   assert.deepEqual(items.map(i=>i.draft.voice),["first","general"]);
+});
+
+test("A refused upload leaves an explicit warning and never tries to book the video", async t=>{
+  const ui = await setup(t,{intercept(path) {
+    if (path==="posts/upload/begin") return Response.json({error:"Forbidden"},{status:403});
+  }});
+  await ui.select([clip(1)]);
+  await ui.click("plan");
+  await ui.wait(()=>!ui.openDialog());
+  assert.equal(ui.desk.fMsg.ok,false);
+  assert.match(ui.desk.fMsg.text,/Upload stopped before scheduling.*Drafts and Ready/);
+  assert.equal(ui.count("posts/upload/begin"),1);
+  assert.equal(ui.count("posts/upload/commit"),0);
+  assert.equal(ui.count("calendar/apply"),0);
+  assert.equal(ui.desk.posts,null);
+  assert.equal(ui.urls.size,0);
 });
 
 test("Denied caption rewrites clear private files and stop at the two in-flight requests",async t=>{
@@ -326,6 +459,27 @@ test("Post now on a new upload uses the exact caption request once, and never ch
   assert.deepEqual((await ui.posted()).map(p=>p.platform),["tiktok","instagram","youtube"]);
 });
 
+test("A missing Post now receipt opens the day of the request and never repeats it",async t=>{
+  const ui = await setup(t,{async intercept(path,body,send) {
+    if (path === "farm/autopost") {
+      await send(path,body);
+      throw new Error("Missing receipt");
+    }
+  }});
+  ui.desk.fsDay = "2026-12-31";
+  await ui.select([clip(1)]);
+  await ui.click("now");
+  await ui.wait(()=>!ui.openDialog());
+  await ui.wait(()=>ui.desk.farm.schedule.some(p=>p.kind==="post"));
+  assert.equal(ui.desk.fMsg.ok,false);
+  assert.match(ui.desk.fMsg.text,/wasn’t confirmed/);
+  assert.equal(ui.desk.fsDay,day);
+  assert.equal(ui.desk.fsView,"day");
+  assert.equal(ui.count("farm/autopost"),1);
+  assert.equal(ui.count("calendar/apply"),0);
+  assert.equal((await ui.posted()).length,3);
+});
+
 test("An immediate request cannot post a different browser’s replacement caption",async t=>{
   const ui = await setup(t,{captions:false});
   await ui.select([clip(1)]);
@@ -407,6 +561,33 @@ test("A missing apply receipt stops the rest and returns to Calendar without aut
   assert.equal(ui.count("calendar/apply"),1);
   assert.equal((await ui.posted()).length,3);
   assert.equal((await ui.posts()).items.length,1);
+  await ui.click("finish");
+  assert.equal(ui.desk.fMsg.ok,false);
+  assert.match(ui.desk.fMsg.text,/receipt is missing/);
+  assert.equal(ui.count("calendar/apply"),1);
+});
+
+test("A mixed receipt opens the earliest confirmed day and warns about the missing reply",async t=>{
+  let count = 0;
+  const ui = await setup(t,{async intercept(path,b,send){
+    if (path === "calendar/apply" && ++count === 2) {
+      await send(path,b);
+      throw new Error("Missing reply");
+    }
+  }});
+  await ui.select([clip(1),clip(2)]);
+  ui.input("pinDay","2026-12-30","v1");
+  ui.input("pinDay",day,"v2");
+  await ui.click("plan");
+  await ui.wait(()=>ui.html("Actions").includes("Schedule 2 videos"));
+  await ui.click("book");
+  await ui.wait(()=>ui.content().includes("View Calendar"));
+  await ui.click("finish");
+  assert.equal(ui.desk.fsDay,"2026-12-30");
+  assert.equal(ui.desk.fMsg.ok,false);
+  assert.match(ui.desk.fMsg.text,/1 of 2 videos confirmed.*receipt is missing/);
+  assert.equal((await ui.posted()).length,6);
+  assert.equal(ui.count("calendar/apply"),2);
 });
 
 test("After a retry the updated voice is sent, and a login change discards private text and files",async t=>{
@@ -433,7 +614,13 @@ test("After a retry the updated voice is sent, and a login change discards priva
 });
 
 test("Metadata saves from another tab survive a stale local edit and the latest draft can be reopened",async t=>{
-  const ui = await setup(t);
+  let hold = false, release;
+  const ui = await setup(t,{async intercept(path) {
+    if (path === "posts" && hold) {
+      hold = false;
+      await new Promise(resolve=>{release=resolve;});
+    }
+  }});
   await ui.select([clip(1)]);
   await ui.click("draft");
   await ui.wait(()=>ui.content().includes("Saved to Drafts"));
@@ -441,7 +628,13 @@ test("Metadata saves from another tab survive a stale local edit and the latest 
   await ui.click("open",it.id);
   const target = "2026-12-31";
   assert.equal((await ui.send("posts/planner",{name:it.id,version:it.planner.version,planner:{day:target}})).status,200);
+  hold = true;
   await ui.click("tab",null,"draft");
+  await ui.wait(()=>release);
+  assert.match(ui.content(),/Loading videos/);
+  assert.doesNotMatch(ui.content(),/Open Clip 1/);
+  assert.match(ui.html("Actions"),/data-do="return"[^>]*disabled/);
+  release();
   await ui.wait(()=>ui.content().includes("Open Clip 1"));
   await ui.click("return");
   ui.input("day","2026-12-30");

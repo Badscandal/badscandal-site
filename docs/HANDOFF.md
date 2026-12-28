@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+**28 Dec 2026 · Calendar upload and receipt fix.** The upload queue sends requests to the page’s own origin using the same Fetch mode as other HQ writes. This keeps the server’s origin check working under WebKit with the existing no-referrer policy. Redirects stay blocked. A refused upload shows an explicit warning. A schedule preview still requires confirmation.
+
+Week and Month count posts separately from tasks. Selecting a date brings its agenda into view. Closing a confirmed booking opens the first booked day with post filters cleared. A late overview cannot replace a newer read. When a receipt is missing, check the indicated date before retrying. Never infer a booking from the day count. No scheduling service, phone behavior or booked fields changed. HQ asset stamp `15cb738901a0`.
+
 **28 Dec 2026 · Calendar uploads, in review.** New post handles single videos and batches. Drafts and Ready open the same searchable, playable videos. An upload stays in Drafts until the editor changes it. The upload record keeps the group, voice, order and timing choices. Completed transfers survive a refresh. An unfinished one needs the original file to resume. Codex receives the chosen voice and may retry an unsuitable suggestion once. Review flags similar lines and can request new versions of just those Codex suggestions. Manual edits take precedence.
 
 Batch review uses Calendar openings and checks each new booking again before applying it. A changed time needs another review. If a receipt is missing, check Calendar before retrying. Post now is a separate single-video action. The existing service can skip the windows and space apps eight minutes apart. Its countdown does not confirm publication or a resumed session. No scheduler or phone contract changed. HQ asset stamp `b7e3c351e035`.

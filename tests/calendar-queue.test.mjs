@@ -23,6 +23,7 @@ const input = (key = 1, file = clip(key)) => ({
 });
 const response = (status, data) => new Response(JSON.stringify(data), { status });
 const POSTER = "data:image/jpeg;base64," + "e".repeat(220);
+const SITE = "https://hq.test:8443";
 
 async function fixture(intercept) {
   const { s, send } = await room();
@@ -39,6 +40,7 @@ async function fixture(intercept) {
     revokeObjectURL(url) { live.delete(url); }
   };
   const document = new EventTarget();
+  document.baseURI = "https://elsewhere.test/";
   document.createElement = tag => {
     if (tag === "canvas") return {
       getContext: () => ({ drawImage() {} }),
@@ -55,9 +57,12 @@ async function fixture(intercept) {
       removeAttribute() {}, load() {}
     };
   };
-  const window = { HQ: { me: { ...OWNER } } };
+  const window = { location: { origin: SITE }, HQ: { me: { ...OWNER } } };
   async function fetch(url, opts) {
-    const path = url.replace(/^\/api\/edits\//, "");
+    const target = new globalThis.URL(url, document.baseURI);
+    assert.equal(target.origin, SITE);
+    assert.ok(url.startsWith(SITE + "/api/edits/posts"));
+    const path = url.slice((SITE + "/api/edits/").length);
     const raw = opts.headers?.["Content-Type"] === "application/octet-stream";
     const body = raw ? Buffer.from(opts.body) : opts.body && JSON.parse(opts.body);
     const call = { path, opts, body, raw };
@@ -95,6 +100,54 @@ test("Calendar file titles, local metadata, poster cleanup and validation stay b
   assert.equal(q.get(1).code, "file");
   assert.equal(q.get(2).code, "group");
   assert.deepEqual(calls, []);
+});
+
+test("WebKit under no-referrer sees a valid Origin on every upload step, even with an unrelated base URL", async () => {
+  const {create, calls} = await fixture(({opts}, next) => {
+    // In WebKit a same-origin mode POST with no-referrer has an opaque Origin.
+    const origin = (opts.mode ?? "cors") === "cors" ? SITE : "null";
+    return origin === SITE ? next() : response(403,{error:"Forbidden"});
+  });
+  const q = create();
+  q.add({ ...input(1, clip(1, {w:1920,h:1080})), shortFile:clip(2) });
+  await q.idle();
+  assert.equal(q.get(1).status,"saved",q.get(1).error);
+  assert.deepEqual(calls.map(x=>x.path.split("?")[0]), ["begin","chunk","commit"].map(step=>"posts/upload/"+step)
+    .concat(["begin","chunk","commit"].map(step=>"posts/upload/short/"+step)));
+  for (const {opts} of calls) {
+    assert.equal(opts.credentials,"same-origin");
+    assert.equal(opts.referrerPolicy,"no-referrer");
+    assert.equal(opts.redirect,"error");
+    assert.equal(opts.cache,"no-store");
+    assert.equal(new Headers(opts.headers).has("origin"),false);
+  }
+});
+
+test("The upload handler refuses a missing or foreign Origin before storing a transfer", async () => {
+  const {send} = await fixture();
+  const file = clip();
+  const body = {kind:"movie",sha256:sha(Buffer.from(await file.arrayBuffer())),size:file.size,planner:input().planner};
+  for (const origin of ["", "null", "https://elsewhere.test"]) {
+    const res = await send("posts/upload/begin",body,"owner",true,origin);
+    assert.equal(res.status,403);
+    assert.equal((await res.json()).error,"Forbidden");
+  }
+  const list = await (await send("posts")).json();
+  assert.equal(list.transfers.length,0);
+  assert.equal(list.items.length,0);
+  assert.equal((await send("posts/upload/begin",body)).status,200);
+});
+
+test("Calendar never uploads from an opaque or absent page origin", async () => {
+  for (const origin of ["null",undefined,"file://", "https://other.test/path"]) {
+    const {create, window, calls} = await fixture();
+    window.location.origin = origin;
+    const q = create();
+    q.add(input(1));
+    await q.idle();
+    assert.equal(q.get(1).code,"browser");
+    assert.equal(calls.length,0);
+  }
 });
 
 test("30 Calendar uploads queue distinct Codex requests. Only original media, posters and planning choices leave the browser", async () => {

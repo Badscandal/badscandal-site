@@ -201,13 +201,19 @@
     // send another file after a session change or loss of access.
     async function request(job, path, body, pieceHash) {
       check(job);
+      // Under HQ's no-referrer policy, WebKit can send Origin: null for a POST
+      // with mode "same-origin". Use normal Fetch like HQ's other writes, pin
+      // the URL to this page's origin (independent of <base>) and refuse redirects.
+      const origin = window.location?.origin;
+      if (!/^https?:\/\/[^/?#@\s]+$/.test(origin || ""))
+        throw failure("browser", "Open Calendar in HQ to upload this file.");
       const controller = new AbortController();
       const stop = () => controller.abort();
       const signal = job.run.signal;
       signal.addEventListener("abort", stop, { once: true });
       const timeout = setTimeout(stop, 120000);
-      const opts = { credentials: "same-origin", mode: "same-origin", cache: "no-store",
-        redirect: "error", signal: controller.signal };
+      const opts = { credentials: "same-origin", mode: "cors", cache: "no-store",
+        referrerPolicy: "no-referrer", redirect: "error", signal: controller.signal };
       if (body) {
         opts.method = "POST";
         opts.headers = pieceHash
@@ -216,7 +222,7 @@
         opts.body = pieceHash ? body : JSON.stringify(body);
       }
       try {
-        const res = await fetch("/api/edits/posts" + path, opts);
+        const res = await fetch(origin + "/api/edits/posts" + path, opts);
         check(job);
         if (res.status === 401 || res.status === 403) { deny(); throw STOP; }
         const data = await res.json().catch(() => null);
