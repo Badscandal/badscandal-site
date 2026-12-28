@@ -1225,7 +1225,7 @@ body.ws-farm .login button[type="submit"],
 #editsBody .cs-calendar .g-posted {--stat:var(--g-posted)}
 #editsBody .cs-calendar .g-running {--stat:var(--g-running)}
 #editsBody .cs-calendar .g-failed {--stat:var(--g-failed)}
-#editsBody .cs-calendar :is(.g-cancelled,.g-removed) {--stat:var(--g-cancelled)}
+#editsBody .cs-calendar :is(.g-cancelled,.g-skipped,.g-removed) {--stat:var(--g-cancelled)}
 #editsBody .cs-calendar .g-review {--stat:var(--warn)}
 #editsBody .cs-calendar .g-reported {--stat:var(--g-scheduled)}
 #editsBody .cs-calendar .fmsrow:is(.g-review,.g-reported) {border-left-color:var(--stat)}
