@@ -1,5 +1,7 @@
 # HQ status (update on every deploy)
 
+**28 Dec 2026 · Warming round 2 in review.** "Likes from day" is removed from account settings and server defaults (old values are ignored). Warm-session activity shows the niche share when the phone reports `niche` and `judged`. HQ asset stamp `c344175d3cde`.
+
 **28 Dec 2026 · Mark posted in review.** Needs-check posts get a "Mark posted" button beside Retry (command `mark_posted`, farm-link branch `mark-posted`). HQ asset stamp `d26a8a23dfc4`.
 
 **28 Dec 2026 · Upload & plan.** New uploads now finish captioning and scheduling after HQ accepts them, even with Calendar closed. In isolated Chrome tests, two videos scheduled six posts across two days at one per day. Two first-person videos scheduled six posts on one day at two per day. Tests with 30 videos at one, two and five per day each produced 90 posts. Tests covered missing acknowledgements, overlapping workers, revoked access, changed accounts and cancellations. No phone behavior, scheduling rules or booking fields changed. HQ asset stamp `ca12aa178233`.

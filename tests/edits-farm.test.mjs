@@ -177,6 +177,14 @@ test("sync: phones, statuses and schedule; activity once per id; posted marks th
   await F.sync(store, posting({ activity: [{ ...act, id: "act0003", summary: { videos: 10, likes: 1, saves: 1, searches: [], likesChecked: true, reposts: 1, savesUnconfirmed: 2 } }] }), NOW);
   const rp = (await F.account(store, TT, NOW)).activity.find((a) => a.id === "act0003");
   assert.deepEqual([rp.summary.saves, rp.summary.reposts, rp.summary.savesUnconfirmed], [1, 1, 2]);
+  /* 28 Dec 2026 (Luke: "every session judges"): a warm-up's niche and judged counts are kept as whole numbers */
+  await F.sync(store, posting({ activity: [{ ...act, id: "act0004", summary: { videos: 42, likes: 3, searches: [], niche: 11, judged: 42 } }] }), NOW);
+  const nj = (await F.account(store, TT, NOW)).activity.find((a) => a.id === "act0004");
+  assert.deepEqual([nj.summary.niche, nj.summary.judged], [11, 42]);
+  await F.sync(store, posting({ activity: [{ ...act, id: "act0005", summary: { videos: 10, likes: 0, searches: [], niche: 12, judged: 5 } }, { ...act, id: "act0006", summary: { videos: 10, likes: 0, searches: [], niche: 1.5, judged: "9" } }] }), NOW);
+  const bad = (await F.account(store, TT, NOW)).activity.filter((a) => a.id === "act0005" || a.id === "act0006");
+  assert.equal(bad.length, 2);
+  for (const b of bad) assert.deepEqual([b.summary.niche, b.summary.judged], [undefined, undefined], "more niche than judged, or not whole numbers: dropped");
   /* the phone posted it: the schedule says verified, the post carries a link and stats */
   await F.sync(store, posting({ schedule: [{ id: it.id, account: IG, kind: "post", at: it.at + 5 * MIN, status: "verified" }],
     posts: [{ item: it.id, account: IG, edit: "edit-a", postedAt: it.at + 5 * MIN, url: "https://www.instagram.com/reel/abc/", verified: "verified", stats: { views: 1200, likes: 80 } }] }), it.at + 6 * MIN);
@@ -330,6 +338,20 @@ test("TikTok first: autopost always puts Instagram after TikTok, on one phone or
 });
 
 /* 8 Dec 2026 (Luke): Irish time; new accounts post once a week after the warm-up week */
+/* 28 Dec 2026 (Luke: "It's okay for new accounts to like, save, and repost from day one"): an old stored "likes from day"
+   reads harmlessly and is not kept or saved again */
+test("likes from day: an old stored value is dropped when read and when warming is saved", async () => {
+  const store = await farmStore();
+  const seeded = F.seed([PAGE]);
+  seeded.accounts = seeded.accounts.map((a) => ({ ...a, warming: { ...a.warming, likesFromDay: 5 } }));
+  await store.setJSON(F.SETTINGS, seeded);
+  const st = await F.readSettings(store);
+  assert.ok(st.accounts.length > 0);
+  for (const a of st.accounts) assert.equal("likesFromDay" in a.warming, false);
+  assert.equal("likesFromDay" in F.cleanWarming({ likesFromDay: 9, sessionsPerDay: 4 }), false);
+  assert.equal(F.cleanWarming({ likesFromDay: 9, sessionsPerDay: 4 }).sessionsPerDay, 4);
+});
+
 test("Ireland: old São Paulo settings move to Europe/Dublin once; the person's later choice stays", async () => {
   const store = await farmStore();
   await store.setJSON(F.SETTINGS, { ...F.seed([PAGE]), timezone: "America/Sao_Paulo", tzMoved: undefined });
@@ -338,7 +360,8 @@ test("Ireland: old São Paulo settings move to Europe/Dublin once; the person's 
   assert.equal((await F.readSettings(store)).timezone, "America/Sao_Paulo", "chosen after the move: kept");
   assert.equal(F.defaultPosting().everyDays, 7);
   assert.equal(F.defaultWarming().daysNeeded, 7);
-  assert.equal(F.defaultWarming().likesFromDay, 3, "no likes or saves on days 1-2");
+  /* 28 Dec 2026 (Luke: "remove that even option to adjust that from the settings"): no "likes from day" setting */
+  assert.equal("likesFromDay" in F.defaultWarming(), false);
 });
 
 /* 28 Dec 2026 (Luke: "remove that daily feature ... i'll organise all the posting myself"): an old "every 7 days" setting no

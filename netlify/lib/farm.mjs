@@ -158,7 +158,7 @@ export const hmOf = (t, tz) => minuteClock(tz).format(new Date(t));
 
 /* ---------- settings ---------- */
 export function defaultWarming() {
-  return { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, likesFromDay: 3, daysNeeded: 7, searchOn: true, searchTerms: SEARCH_DEFAULT.slice(), followOn: false,
+  return { on: true, sessionsPerDay: 3, minMinutes: 6, maxMinutes: 8, daysNeeded: 7, searchOn: true, searchTerms: SEARCH_DEFAULT.slice(), followOn: false,
     aroundPosts: { on: false, minutes: 5 } };
 }
 /* Pamba round 2: "extra scrolling around posts" (N minutes before and after each post), the follow list's pace (1 a day
@@ -187,9 +187,13 @@ function cleanAround(x, b) {
   return { on: bool(v.on, !!base.on), minutes: num(v.minutes, 1, 15, num(base.minutes, 1, 15, 5)) };
 }
 /* an account as saved before round 2 gets the new parts with their defaults */
+/* 28 Dec 2026 (Luke: "It's okay for new accounts to like, save, and repost from day one on TikTok ... remove that even
+   option to adjust that from the settings"): there is no "likes from day" setting. A value saved before is dropped when
+   read; farm-link no longer asks for it (TikTok likes from day 1, Instagram keeps its own fixed ramp). */
 function fill(a) {
   const w = a.warming && typeof a.warming === "object" ? a.warming : defaultWarming();
   a.warming = { ...defaultWarming(), ...w, aroundPosts: cleanAround(w.aroundPosts) };
+  delete a.warming.likesFromDay;
   a.follow = cleanFollow(a.follow);
   a.engage = cleanEngage(a.engage);
   a.switches = { blockAiComments: !!(a.switches && a.switches.blockAiComments) && a.platform === "tiktok", autoAppeal: !!(a.switches && a.switches.autoAppeal) };
@@ -211,7 +215,7 @@ export function cleanWarming(w, base) {
   const terms = Array.isArray(x.searchTerms) ? x.searchTerms.map((t) => str(t, 40).toLowerCase()).filter((t, i, a) => t && a.indexOf(t) === i).slice(0, 12) : b.searchTerms;
   return {
     on: bool(x.on, b.on), sessionsPerDay: num(x.sessionsPerDay, 1, 6, b.sessionsPerDay), minMinutes: minM,
-    maxMinutes: Math.max(minM, num(x.maxMinutes, 3, 60, Math.max(minM, b.maxMinutes))), likesFromDay: num(x.likesFromDay, 1, 14, b.likesFromDay),
+    maxMinutes: Math.max(minM, num(x.maxMinutes, 3, 60, Math.max(minM, b.maxMinutes))),
     daysNeeded: num(x.daysNeeded, 0, 30, b.daysNeeded), searchOn: bool(x.searchOn, b.searchOn), searchTerms: terms, followOn: bool(x.followOn, b.followOn),
     aroundPosts: cleanAround(x.aroundPosts, b.aroundPosts),
   };
@@ -470,9 +474,11 @@ function cleanAct(a, now) {
     it.summary = { videos: num(s.videos, 0, 10000, 0), likes: num(s.likes, 0, 10000, 0), saves: num(s.saves, 0, 10000, 0), follows: num(s.follows, 0, 1000, 0),
       searches: Array.isArray(s.searches) ? s.searches.map((t) => str(t, 40)).filter(Boolean).slice(0, 10) : [] };
     if(a.kind==="warming"){
-      for(const k of ["assessed","unsure","skippedActions","interruptedActions","commentReads","profileVisits","likesUnconfirmed","reposts","savesUnconfirmed","repostsUnconfirmed"])
+      /* 28 Dec 2026 (Luke: "every session judges"): niche = videos judged on-niche, judged = videos the phone judged */
+      for(const k of ["niche","judged","assessed","unsure","skippedActions","interruptedActions","commentReads","profileVisits","likesUnconfirmed","reposts","savesUnconfirmed","repostsUnconfirmed"])
         if(Number.isSafeInteger(s[k]) && s[k]>=0 && s[k]<=10000)it.summary[k]=s[k];
       if(!(it.summary.unsure<=it.summary.assessed))delete it.summary.unsure;
+      if(!(it.summary.niche<=it.summary.judged)){delete it.summary.niche;delete it.summary.judged;}
       if(s.followUncertain===true)it.summary.followUncertain=true;
       /* 28 Dec 2026 (Luke: "make sure likes work"): the phone saw each of these likes land; older sessions only tried */
       if(s.likesChecked===true)it.summary.likesChecked=true;
