@@ -165,7 +165,7 @@ import { dayView } from "../lib/day-index.mjs";
 import { meter, readOnce, timingPart } from "../lib/read-once.mjs";
 import { reply } from "../lib/respond.mjs";
 import { savePlanner } from "../lib/upload-planner.mjs";
-import { automaticStatus, registerAutomatic, runAutomatic } from "../lib/automatic-calendar.mjs";
+import { automaticStatus, cancelAutomatic, registerAutomatic, runAutomatic } from "../lib/automatic-calendar.mjs";
 const LIBRARY_STORED = "The Library is stored. Upload and book videos in Farm › Calendar.";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
@@ -606,7 +606,10 @@ async function route(req, ctx) {
     if (!prod || mode !== "mac" || sample) return json(409,{error:"Automatic scheduling needs the Mac caption service."});
     if (!me.owner && !me.scheduleOwn) return json(403,{error:"Calendar booking access required."});
     if (req.method === "GET") return json(200,{me:me.name,automatic:await automaticStatus(store(),me,now)});
-    const accepted = await registerAutomatic(store(),await readBody(req),me,now);
+    const asked = await readBody(req);
+    /* 28 Dec 2026 (HQ audit): {stop: true, batch} stops an accepted batch that is still waiting for its captions */
+    if (asked?.stop === true) return json(200,await cancelAutomatic(store(),asked,me,now));
+    const accepted = await registerAutomatic(store(),asked,me,now);
     continueUploads({batch:accepted.batch});
     return json(200,accepted);
   }

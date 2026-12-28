@@ -1435,7 +1435,9 @@
     var facc = {}, phones = {}, sched = (f && f.schedule) || [];
     ((f && f.accounts) || []).forEach(function (a) { if (a && a.id) facc[a.id] = a; });
     ((f && f.phones) || []).forEach(function (p) { phones[p.udid] = p; });
-    var nextPost = function (id) { return sched.filter(function (r) { return r.account === id && r.kind === "post" && (r.status === "scheduled" || r.status === "needs_caption") && r.at; }).sort(function (a, b) { return a.at - b.at; })[0] || null; };
+    var nextPost = function (id) { return sched.filter(function (r) { return r.account === id && r.kind === "post" && (r.status === "scheduled" || r.status === "needs_caption") && r.at > now; }).sort(function (a, b) { return a.at - b.at; })[0] || null; };
+    /* 28 Dec 2026 (HQ audit): a post whose time has passed is not "Next": it is said as overdue beside the real next step */
+    var latePost = function (id) { return sched.filter(function (r) { return r.account === id && r.kind === "post" && (r.status === "scheduled" || r.status === "needs_caption") && r.at && r.at <= now - 15 * 60000; }).sort(function (a, b) { return a.at - b.at; })[0] || null; };
     (pages || []).filter(function (p) { return p && !p.retired; }).forEach(function (p) {
       var mates = AV_PL.filter(function (x) { return p[x[0]]; }).map(function (x) { return { id: aid(x[0], p[x[0]]), platform: x[0], handle: hOf(p, x[0]) }; });
       mates.forEach(function (m) {
@@ -1460,7 +1462,7 @@
       rows.push({ id: id, platform: pl, handle: normH(d.handle), set: "", page: null, styles: [], sameAs: [], runBy: displayOwner(d.owner), perDay: 0, notReady: false, farm: null, up: null, desk: d, tracked: true });
       seen[id] = 1;
     });
-    rows.forEach(function (r, i) { r.i = i; accFacts(r, phones, nextPost(r.id), now); });
+    rows.forEach(function (r, i) { r.i = i; accFacts(r, phones, nextPost(r.id), now); var lp = r.farm && latePost(r.id); if (lp) r.overdue = { at: lp.at, status: lp.status }; });
     var rank = { bad: 0, warn: 1, ok: 2, neu: 3 };
     return rows.sort(function (a, b) { return rank[a.tone] - rank[b.tone] || a.i - b.i; });
   }
@@ -1562,12 +1564,15 @@
     if (postingOff(r.farm) && (action === "Post" || action === "Story")) return (action === "Story" ? "Story booked " : "Booked ") + when;
     return (compact ? "Next: " + action.toLowerCase() : action) + " " + when;
   }
+  /* 28 Dec 2026 (HQ audit): a booked post whose time has passed and that has not gone out */
+  function overdueWords(r) { return "Post overdue since " + whenWord(r.overdue.at) + (r.overdue.status === "needs_caption" ? " (no caption yet)" : ""); }
   function accRowHtml(r, inNiche) {
     var id = esc(r.id), posts = r.styles.map(famWord).filter(Boolean).join(", ");
     /* inside a niche the heading already says what it posts and which accounts share its videos */
     var meta = inNiche === true ? "" : (posts ? "Posts " + posts : r.page && r.page.notSet ? (ownNiche(r.page) || NOTSET_WORD) : r.tracked ? "" : "What it posts isn't set yet") + (r.sameAs.length ? (posts || !r.tracked ? " · " : "") + "same videos as " + mateWords(r.sameAs) : "");
     var place = r.farm ? placeOfAcc(r.id) || (r.farm.phone ? "iPhone not reporting" : "No phone yet") : "";
     var next = r.next ? nextAccountLine(r, true) : r.line;
+    if (r.overdue) next = overdueWords(r) + (r.next ? " · " + next : "");
     if (!r.farm && !r.neverFarm && r.platform === "youtube" && r.needs === r.line) next = "Shorts are on hold.";
     var reason = r.needs && r.needs !== r.line;
     var key = "ac-" + needHash(r.id);
@@ -1760,6 +1765,7 @@
     if (a) {
       var w = a.warming || {}, warm = a.status === "warming" || a.status === "needs_setup", need = Number(w.daysNeeded != null ? w.daysNeeded : a.warmDaysNeeded) || 0, day = Math.min(Number(a.warmDay) || 0, need);
       h += '<section class="wscard acnextc"><h2 class="t-lbl">What happens next</h2>';
+      if (r.overdue) h += '<p class="edwarn">' + esc(overdueWords(r)) + ". Cancel or move it in the Calendar.</p>";
       h += "<p><b>" + (r.next ? esc(nextAccountLine(r, false)) : a.trackOnly ? "Nothing: track only" : a.paused || a.autoPaused ? "Nothing: posting is paused" : "Nothing planned yet") + "</b></p>";
       if (warm && need) h += '<p class="dmeta">Warm-up day ' + esc(day) + " of " + esc(need) + ' · posting starts after it</p><div class="acbar" role="img" aria-label="Warm-up day ' + esc(day) + " of " + esc(need) + '"><i style="width:' + Math.round(day / need * 100) + '%"></i></div>';
       else if (!a.trackOnly) h += '<p class="dmeta">' + esc(a.scheduled || 0) + " scheduled · " + esc(a.posted || 0) + " posted" + (a.lastPost ? " · last post " + esc(dayWord(fDay(a.lastPost))) : "") + "</p>";
@@ -2407,10 +2413,10 @@
       if (calMovable(r) && waiting) b.push('<p class="dmeta su-movehint">Move video takes every account of this video to the new day, with a preview first. Change only this account’s time leaves the others where they are.</p>');
       if (r.kind === "post" && r.hq && waiting && r.status !== "being_fixed" && !r.postedAt && r.verified !== "unknown" && !(r.postNow && r.at && r.at - Date.now() < 15 * 60000)) b.push('<button type="button" class="edok" data-fmnow="' + id + '">Post now</button>');
       if (waiting || r.status === "scheduled") b.push('<button type="button" class="copybtn" data-fmcancel="' + id + '">Cancel</button>');
-      if (r.verified === "unknown" || r.status === "not_visible") h += '<label class="edq"><input type="checkbox" id="absent-' + id + '"> I checked the profile and phone schedule. The original post is absent.</label>';
+      if (r.verified === "unknown" || r.status === "not_visible") h += '<label class="edq"><input type="checkbox" id="absent-' + id + '" data-fmabsent="' + id + '"' + (state.fAbsent && state.fAbsent[r.id] ? " checked" : "") + '> I checked the profile and phone schedule. The original post is absent.</label>';
       if (r.verified === "unknown") h += '<p class="edwarn">The profile check is inconclusive. Check the post link and phone schedule.</p>';
       if (r.basis === "link" || r.basis === "caption") h += '<p class="ednote">Matched by ' + esc(r.basis) + '</p>';
-      if (r.kind === "post" && r.hq && (r.status === "failed" || r.status === "not_visible")) b.push('<button type="button" class="edok" data-fmretry="' + id + '"' + (r.verified === "unknown" || r.status === "not_visible" ? ' data-needscheck="1"' : "") + (busy || r.marking ? " disabled" : "") + ">Retry</button>");
+      if (r.kind === "post" && r.hq && (r.status === "failed" || r.status === "not_visible")) b.push('<button type="button" class="edok" data-fmretry="' + id + '"' + (r.verified === "unknown" || r.status === "not_visible" ? ' data-needscheck="1"' : "") + (busy || r.marking || (state.fMarked && Date.now() - (state.fMarked[r.id] || 0) < 90000) ? " disabled" : "") + ">Retry</button>");
       /* 28 Dec 2026 (Luke: Bike Queen's TikTok said "needs check" with only Retry, a double post if it is live): Mark
          posted, in two presses, for a post a person found on the profile. Waiting for the farm, it says so. */
       if (r.kind === "post" && r.hq && (r.status === "not_visible" || (r.status === "failed" && r.verified === "unknown"))) {
@@ -2513,7 +2519,8 @@
   function calWord(r) {
     var out = calOutcome(r);
     if (out === "removed") return r.removed === "archive" ? "Archived" : "Deleted";
-    if (out === "reported") return r.kind === "youtube" ? "Upload reported" : "Phone reported";
+    /* 28 Dec 2026 (HQ audit): a person marked it posted in HQ: the phone reported nothing */
+    if (out === "reported") return r.kind === "youtube" ? "Upload reported" : r.note === "Marked posted in HQ" ? "Marked posted in HQ" : "Phone reported";
     if (out === "review") return "Needs check";
     if (out === "published") return "Published";
     if (out === "scheduled") return "Scheduled";
@@ -3435,7 +3442,12 @@
     html += jobs.map(function (job) {
       var text, action = "", warning = false;
       var count = plural(job.count, "video", "videos");
-      if (job.state === "writing") text = job.count === 1 ? "Codex is writing a caption" : "Codex is writing captions · " + count;
+      if (job.state === "writing") {
+        text = job.count === 1 ? "Codex is writing a caption" : "Codex is writing captions · " + count;
+        /* 28 Dec 2026 (HQ audit): an accepted batch can be stopped while it waits for its captions (two presses) */
+        if (!sample()) action = state.fAutoStop === job.batch ? '<button type="button" data-autostopyes="' + esc(job.batch) + '"' + (state.fBusy === "autostop" ? " disabled" : "") + '>Sure? The videos stay in Drafts</button>' :
+          '<button type="button" data-autostop="' + esc(job.batch) + '">Stop</button>';
+      }
       else if (job.state === "scheduling") text = job.booked ? "Scheduling · " + fmtN(job.booked) + " of " + count + " booked" : "Scheduling " + count;
       else if (job.state === "checking") {
         warning = true;
@@ -3960,7 +3972,7 @@
     }).then(null, function (e) { fail2((e && e.message) || "Couldn't upload it. Try again."); });
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmnow],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmfollowresume],[data-fmmark],[data-fmmarkyes]," +
+    var t = ev.target.closest && ev.target.closest("[data-fmacc],[data-fmaccback],[data-fmstab],[data-fmsview],[data-fmcancel],[data-fmcancelyes],[data-fmcancelno],[data-fmmove],[data-fmnow],[data-fmmovex],[data-fmretry],[data-fmcapedit],[data-fmcapx],[data-fmcapnew],[data-fmwarm],[data-fmwarmed],[data-fmsearch],[data-fmterm],[data-fmpause],[data-fmfollowresume],[data-fmmark],[data-fmmarkyes],[data-autostop],[data-autostopyes]," +
       "[data-csrefresh],[data-csfocus],[data-csphonejump],[data-csallacc],[data-cstools],[data-csneeds],[data-csday],[data-csbooked],[data-csreset],[data-csremove],[data-csplat],[data-fmpanel],[data-fmtrack],[data-fmfollow],[data-fmengage],[data-fmcomments],[data-fmaroundon],[data-fmopt],[data-fmoptx],[data-fmrm],[data-fmrmyes],[data-fmrmno],[data-fmsfilter],[data-fmsnav],[data-fmsday],[data-fmvr],[data-fmstorywhen]");
     if (!t || !inFarm()) return;
     var g = function (k) { return t.getAttribute(k); };
@@ -4045,13 +4057,26 @@
     if (t.hasAttribute("data-fmrmno")) { state.fRm = null; farmPatch(); return; }
     if (t.hasAttribute("data-fmrmyes")) { var rr = state.fRm || {}; fAct("farm/remove", { item: g("data-fmrmyes"), type: rr.type }, g("data-fmrmyes"), rr.type === "delete" ? "✓ The phone deletes it in the next few minutes." : "✓ The phone archives it in the next few minutes."); return; }
     if (t.hasAttribute("data-fmnow")) { askRowNow(t, g("data-fmnow")); return; }
+    if (t.hasAttribute("data-autostop")) { state.fAutoStop = g("data-autostop"); farmPatch(); return; }
+    if (t.hasAttribute("data-autostopyes")) {
+      var stopBatch = g("data-autostopyes");
+      state.fBusy = "autostop"; farmPatch();
+      post("posts/auto-plan", { stop: true, batch: stopBatch }).then(function (res) {
+        state.fBusy = ""; state.fAutoStop = "";
+        state.fMsg = res && res.s === 200 && res.j && res.j.ok ? { ok: true, text: "✓ Stopped. The videos stay in Drafts." } : { ok: false, text: (res && res.j && res.j.error) || "Couldn't stop it. Try again." };
+        asking.posts = null; asking["posts/auto-plan"] = null; nextAutomaticRead = 0;
+        loadPosts(); farmPatch();
+      }, function () { state.fBusy = ""; state.fMsg = { ok: false, text: "No connection. Try again." }; farmPatch(); });
+      return;
+    }
     if (t.hasAttribute("data-fmmark")) { state.fMark = g("data-fmmark"); state.fErr = null; farmPatch(); return; }
     if (t.hasAttribute("data-fmmarkyes")) { var mk = g("data-fmmarkyes"); fAct("farm/markposted", { item: mk }, mk, "✓ Marking posted: the farm picks it up within a minute.").then(function (ok) { if (ok) (state.fMarked || (state.fMarked = {}))[mk] = Date.now(); if (state.fMark === mk) state.fMark = ""; farmPatch(); }); return; }
     if (t.hasAttribute("data-fmretry")) {
       var check = t.hasAttribute("data-needscheck");
-      var checked = $("absent-" + g("data-fmretry"));
-      if (check && !(checked && checked.checked)) { if (checked) checked.focus(); return; }
-      fAct("farm/retry", { item: g("data-fmretry"), checkedAbsent:check }, g("data-fmretry"), "✓ Back on the schedule."); return; }
+      var rid = g("data-fmretry"), checked = $("absent-" + rid);
+      /* 28 Dec 2026 (HQ audit): an unticked box said nothing (a dead button on a phone); the tick now survives a refresh */
+      if (check && !(checked ? checked.checked : state.fAbsent && state.fAbsent[rid])) { state.fErr = { id: rid, text: "Tick the box first: check the profile and the phone schedule, and retry only if the original post is absent." }; farmPatch(); return; }
+      fAct("farm/retry", { item: rid, checkedAbsent:check }, rid, "✓ Back on the schedule.").then(function (ok) { if (ok && state.fAbsent) delete state.fAbsent[rid]; }); return; }
     if (t.hasAttribute("data-fmcapedit")) { state.fEdit = g("data-fmcapedit"); farmPatch(); var c = $("fmCapIn"); if (c) c.focus({ preventScroll:true }); return; }
     if (t.hasAttribute("data-fmcapx")) { closeScheduleForm("fEdit","data-fmcapedit"); return; }
     if (t.hasAttribute("data-fmcapnew")) { fAct("farm/caption/new", { item: g("data-fmcapnew") }, g("data-fmcapnew"), "✓ Preparing a new caption."); return; }
@@ -4072,6 +4097,7 @@
   document.addEventListener("change", function (ev) {
     var t = ev.target;
     if (!t || !t.hasAttribute || !inFarm()) return;
+    if (t.hasAttribute("data-fmabsent")) { (state.fAbsent = state.fAbsent || {})[t.getAttribute("data-fmabsent")] = !!t.checked; if (t.checked && state.fErr && state.fErr.id === t.getAttribute("data-fmabsent")) { state.fErr = null; farmPatch(); } return; }
     if (t.hasAttribute("data-fmphoto")) { sendPhoto(t.files && t.files[0]); return; }
     if (t.hasAttribute("data-fmstoryfile")) { pickStory(t.files && t.files[0]); return; }
     if (t.hasAttribute("data-fmsw")) { (state.fSw = state.fSw || {})[t.getAttribute("data-fmsw")] = !!t.checked; return; }
@@ -5208,7 +5234,10 @@
       acSend("accounts/save", b, "acset", "✓ Saved.");
     }
   });
-  window.HQEdits = { accountCheck:accountCheck, poster: poster, scoresHtml: scoresHtml, dlBytes: dlBytes, schedAccounts: schedAccounts, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, plannerPairs: plannerPairs, plannerRoute: plannerRoute, mayGet: mayGet, sendUpload: sendUpload,apply: applyTab, state: function () { return state; }, go: go,
+  /* 28 Dec 2026 (HQ audit): work a reload would lose (a story or upload being sent, an open edit / move / options /
+     cancel form, a profile draft). js/hq.js asks before it reloads for a new version. */
+  function editsBusy() { var s = state; return !!(s.fBusy || (s.up && s.up.busy) || s.fEdit || s.fMove || s.fOpt || s.fArm || s.fDraft); }
+  window.HQEdits = { busy: editsBusy, calWord: calWord, accountCheck:accountCheck, poster: poster, scoresHtml: scoresHtml, dlBytes: dlBytes, schedAccounts: schedAccounts, lockRowHtml: lockRowHtml, lockAskHtml: lockAskHtml, mayTakeIn: mayTakeIn, plannerPairs: plannerPairs, plannerRoute: plannerRoute, mayGet: mayGet, sendUpload: sendUpload,apply: applyTab, state: function () { return state; }, go: go,
     /* 15 Dec 2026: the suite (tests/hq-suite-dec15.test.mjs) */
     nowCard: nowCard, suite: { nowHtml: nowHtml, phoneFixHtml: phoneFixHtml, monthHtml: monthHtml, openDays: suOpenDays, batchItems: calBatchItems, batchMoves: calBatchMoves, batchOpen: calBatchOpen, mainHtml: mainHtml },
     topHtml: topHtml,

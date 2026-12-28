@@ -18,6 +18,17 @@ import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import vm from "node:vm";
 
+/* 28 Dec 2026 (HQ audit): this file read the real clock, and the "All" range starts on a fixed day (ALL_FROM) while the
+   hourly job sums the last 80 days: from 31 Dec 2026 the suite went red with no code change. The clock here starts at a
+   fixed moment inside those 80 days and runs on from it (so timings still pass), whatever the real date is. */
+{
+  const Real = Date, shift = Real.parse("2026-12-20T15:00:00Z") - Real.now();
+  globalThis.Date = class extends Real {
+    constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); }
+    static now() { return Real.now() + shift; }
+  };
+}
+
 const FAKE = new URL("./fixtures/slow-blobs.mjs", import.meta.url).href;
 registerHooks({ resolve(spec, ctx, next) { return spec === "@netlify/blobs" ? { url: FAKE, shortCircuit: true } : next(spec, ctx); } });
 const { slow } = await import("./fixtures/slow-blobs.mjs");

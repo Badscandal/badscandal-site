@@ -1,5 +1,7 @@
 # HQ status (update on every deploy)
 
+**28 Dec 2026 · Posting and farm fixes (HQ audit) in review, branch `posting-farm-fixes`.** Mark posted for posts older than 2 days; Cancel guarded once a post's time has come, and a post the phone made after a late cancel is recorded; `farm/sync` fails instead of answering with seed accounts; delayed Upload & plan batches book from today, say specific reasons, time out a caption after 6 hours and can be stopped; openings offered from 25 minutes ahead; no auto-reload under Farm work; Retry / Mark posted page fixes; two date-bound tests fixed. HQ asset stamp `aaf9470381e5`. Not merged, not deployed.
+
 **28 Dec 2026 · Warming round 2 in review.** "Likes from day" is removed from account settings and server defaults (old values are ignored). Warm-session activity shows the niche share when the phone reports `niche` and `judged`. HQ asset stamp `c344175d3cde`.
 
 **28 Dec 2026 · Mark posted in review.** Needs-check posts get a "Mark posted" button beside Retry (command `mark_posted`, farm-link branch `mark-posted`). HQ asset stamp `d26a8a23dfc4`.

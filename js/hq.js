@@ -677,6 +677,11 @@
     if (!newVersion || typing()) return false;
     var desk = window.HQStaff;
     if (desk && desk.pendingEdits && desk.pendingEdits()) return false;
+    /* 28 Dec 2026 (HQ audit): never under Farm work in progress (a story or video being sent, an open move, edit or
+       options form, a profile draft) or an open dialog: the reload waits for the next time HQ comes back on screen */
+    var farm = window.HQEdits;
+    if (farm && farm.busy && farm.busy()) return false;
+    if (document.querySelector("dialog[open]")) return false;
     try { location.reload(); } catch (e) {}
     return true;
   }

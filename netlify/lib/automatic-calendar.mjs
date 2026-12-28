@@ -46,6 +46,14 @@ const uploadIssue = "The upload or its saved choices changed.";
 const accessIssue = "Calendar access changed.";
 const missed = "Check your dates and available openings.";
 const unknown = "Check Calendar before retrying.";
+const datesPassed = "The chosen dates have passed. Choose new dates in Drafts.";
+const pinPassed = "Its chosen date has passed. Choose a new date in Drafts.";
+const captionLate = "The caption was not written in time. Check it in Drafts.";
+const stoppedByHand = "Automatic scheduling was stopped. The video stays in Drafts.";
+export const CAPTION_WAIT_MS = 6*3600000;
+// The planner's own reason, when it says what to change (a full date, a range with no room, a taken time).
+const why = issue => ["time","overflow","unavailable","date"].includes(issue?.code) && issue.reason ?
+  issue.reason + (issue.code === "overflow" && issue.nextDay ? " The next opening is " + issue.nextDay + "." : "") : missed;
 const apps = ["tiktok","instagram","youtube"];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const identity = me => ({id:me.id, name:me.name, owner:!!me.owner, pv:me.pv || 0});
@@ -168,11 +176,17 @@ async function allocate(s,job,me,now) {
   let pending = false;
   const items = [], picks = [];
   let settings;
+  // 28 Dec 2026 (HQ audit): captions can land hours after the upload was accepted. A Start day that has passed
+  // begins today. A caption nobody answered in CAPTION_WAIT_MS no longer holds the other videos.
+  const today = F.dayOf(now,"Europe/Dublin");
+  const overdue = now-job.at >= CAPTION_WAIT_MS;
   for (const [i,r] of records.entries()) {
     const item = job.items[i];
     let reason;
     if (!uploadMatches(r,item,job,me)) reason = uploadIssue;
-    else if (r.libraryCaption.state === "pending") pending = true;
+    else if (r.libraryCaption.state === "pending") { if (overdue) reason = captionLate; else pending = true; }
+    else if (r.planner.end && r.planner.end < today) reason = datesPassed;
+    else if (r.planner.pinDay && r.planner.pinDay < today) reason = pinPassed;
     else if (r.libraryCaption.state !== "ready" || !r.libraryCaption.text || r.libraryCaption.source !== "codex")
       reason = "Check the caption in Drafts.";
     else if ((!job.pair.phone || job.accounts.some(id=>id.startsWith("youtube:"))) &&
@@ -199,7 +213,7 @@ async function allocate(s,job,me,now) {
     }
   };
   const {list,problems,assigned} = await Plan.allocate({
-    items,start:day,end:job.bulk ? end : "",pace:job.bulk && mode==="pace" ? pace : 0,
+    items,start:day < today ? today : day,end:job.bulk ? end : "",pace:job.bulk && mode==="pace" ? pace : 0,
     spread:job.bulk && mode!=="next" && spread,range:job.bulk && mode==="range",request
   });
   if (unreadable) throw new Error("Cannot read Calendar openings");
@@ -207,7 +221,7 @@ async function allocate(s,job,me,now) {
   return picks.map(issue => {
     if (issue) return issue;
     const i = index++, item = list[i], pick = assigned.get(item);
-    if (problems[i] || !pick?.times) return {reason:missed};
+    if (problems[i] || !pick?.times) return {reason:why(problems[i] || pick)};
     return {day:pick.day,time:pick.time,times:pick.times,captionVersion:item.captionVersion};
   });
 }
@@ -332,6 +346,21 @@ async function advance(s,job,options) {
     if (result.status === "checking") break;
   }
   await finish(s,job,progress(job,results,picks,now()),results);
+}
+
+// 28 Dec 2026 (HQ audit): an accepted batch could not be stopped while it waited for its captions. Stopping claims
+// the batch's allocation with a reason for every video (the same single claim a real allocation makes, so a booking
+// that has started always wins), then closes it. Nothing is booked and every video stays in Drafts.
+export async function cancelAutomatic(s,b,me,now) {
+  if (!permitted(me)) fail("Calendar booking access required.",403);
+  if (typeof b?.batch !== "string" || !uuid.test(b.batch)) fail("Choose the upload to stop.",400);
+  const job = await get(s,open(b.batch));
+  if (!job || !samePerson(job,me)) fail("That upload is no longer waiting.");
+  const allocation = parts(job.batch)+"slots";
+  const picks = job.items.map(() => ({reason:stoppedByHand}));
+  if (await get(s,allocation) || !await create(s,allocation,picks)) fail("HQ has already started booking this upload. Check Calendar.");
+  await advance(s,job,{now:()=>now,left:job.items.length,booked:0,until:Date.now()+16000});
+  return {ok:true,batch:job.batch,count:job.items.length};
 }
 
 // Invoked by the existing content-worker heartbeat and by caption answers.
