@@ -470,10 +470,12 @@ function cleanAct(a, now) {
     it.summary = { videos: num(s.videos, 0, 10000, 0), likes: num(s.likes, 0, 10000, 0), saves: num(s.saves, 0, 10000, 0), follows: num(s.follows, 0, 1000, 0),
       searches: Array.isArray(s.searches) ? s.searches.map((t) => str(t, 40)).filter(Boolean).slice(0, 10) : [] };
     if(a.kind==="warming"){
-      for(const k of ["assessed","unsure","skippedActions","interruptedActions","commentReads","profileVisits"])
+      for(const k of ["assessed","unsure","skippedActions","interruptedActions","commentReads","profileVisits","likesUnconfirmed","reposts","savesUnconfirmed","repostsUnconfirmed"])
         if(Number.isSafeInteger(s[k]) && s[k]>=0 && s[k]<=10000)it.summary[k]=s[k];
       if(!(it.summary.unsure<=it.summary.assessed))delete it.summary.unsure;
       if(s.followUncertain===true)it.summary.followUncertain=true;
+      /* 28 Dec 2026 (Luke: "make sure likes work"): the phone saw each of these likes land; older sessions only tried */
+      if(s.likesChecked===true)it.summary.likesChecked=true;
     }
   }
   it.shots = Array.isArray(a.shots) ? a.shots.map((x) => String(x)).filter((x) => SHOT_RE.test(x)).slice(0, 30) : [];
