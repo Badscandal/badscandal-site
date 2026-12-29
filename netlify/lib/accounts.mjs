@@ -31,10 +31,12 @@ export function parseId(v) {
   return m ? { platform: m[1].toLowerCase(), handle: m[2] } : null;
 }
 /* the live record that holds this handle on this app */
-export const holderOf = (pages, pl, handle) => (pages || []).find((p) => p && !p.retired && !!p[pl] && low(p[pl]) === low(handle)) || null;
+/* 29 Dec 2026: names (the accounts' current handles): an account renamed since it was added is found by its new @ too */
+export const holderOf = (pages, pl, handle, names = null) => (pages || []).find((p) => p && !p.retired && !!p[pl] && low(p[pl]) === low(handle)) ||
+  (names ? (pages || []).find((p) => p && !p.retired && !!p[pl] && low(B.shownHandle(p, pl, names)) === low(handle)) : null) || null;
 /* the other accounts on the same record: the ones that post the same videos */
-export const matesOf = (page, pl) => B.PLATFORMS.filter((x) => x !== pl && page && page[x]).map((x) => ({ id: accId(x, page[x]), platform: x, handle: page[x] }));
-export const accountOut = (page, pl) => ({ id: accId(pl, page[pl]), platform: pl, handle: page[pl], set: page.id, posts: B.stylesOf(page), sameAs: matesOf(page, pl),
+export const matesOf = (page, pl, names = null) => B.PLATFORMS.filter((x) => x !== pl && page && page[x]).map((x) => ({ id: accId(x, page[x]), platform: x, handle: B.shownHandle(page, x, names) }));
+export const accountOut = (page, pl, names = null) => ({ id: accId(pl, page[pl]), platform: pl, handle: B.shownHandle(page, pl, names), set: page.id, posts: B.stylesOf(page), sameAs: matesOf(page, pl, names),
   perDay: B.freqClean(page)[pl] || 0, runBy: page.runBy || "", notReady: B.warmingOf(page).includes(pl) });
 
 /* a record's name is never shown; it only has to be unique among the live ones */
@@ -77,8 +79,9 @@ export async function saveAccount(store, now, body) {
   if (b.farm === true && !farmPl) fail("The iPhone farm runs TikTok and Instagram only. YouTube is Laura's.");
   if (b.farm === true && never) fail(F.accLabel(id) + " is never run by the farm.", 403, "blocked");
 
-  const cur = holderOf(pages, pl, handle);
-  if (!given && cur) fail("@" + B.shownHandle(cur, pl, await B.readHandleNames(store)) + " on " + label(pl) + " is already in HQ.", 409, "exists");
+  const names = await B.readHandleNames(store);
+  const cur = given ? holderOf(pages, pl, handle) : holderOf(pages, pl, handle, names);
+  if (!given && cur) fail("@" + B.shownHandle(cur, pl, names) + " on " + label(pl) + " is already in HQ.", 409, "exists");
   const perDay = cleanPerDay(b.perDay, pl);
 
   /* where it ends up: the record it is on now, another account's record, or a new record of its own */
@@ -136,7 +139,7 @@ export async function saveAccount(store, now, body) {
       onFarm = !!(out.account && out.account.enabled);
     }
   }
-  return { ok: true, account: { ...accountOut(saved, pl), onFarm, neverFarm: never } };
+  return { ok: true, account: { ...accountOut(saved, pl, await B.readHandleNames(store)), onFarm, neverFarm: never } };
 }
 
 /* POST accounts/remove {id}: the account leaves HQ. Refused while it still has posts on the schedule (cancel them
@@ -187,8 +190,8 @@ export async function saveNiche(store, now, body) {
   let pages;
   try { pages = await B.readPagesStrict(store); } catch { fail("HQ couldn't read the accounts just now. Try again.", 503, "busy"); }
   for (const pl of given) {
-    const cur = holderOf(pages, pl, handles[pl]);
-    if (cur) fail("@" + B.shownHandle(cur, pl, await B.readHandleNames(store)) + " on " + label(pl) + " is already in HQ.", 409, "exists");
+    const names = await B.readHandleNames(store), cur = holderOf(pages, pl, handles[pl], names);
+    if (cur) fail("@" + B.shownHandle(cur, pl, names) + " on " + label(pl) + " is already in HQ.", 409, "exists");
   }
   const perDay = cleanPerDay(b.perDay, "youtube");
   const added = [];

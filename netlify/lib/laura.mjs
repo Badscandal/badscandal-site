@@ -64,9 +64,11 @@ export async function logLaura(store, now, row) {
   return added ? r : null;
 }
 
-const findPage = (pages, g) => {
+/* 29 Dec 2026: names = the accounts' current handles: a renamed channel is found by its new @ too, and shown with it */
+const findPage = (pages, g, names = null) => {
   const live = pages.filter((p) => !p.retired), h = low(String(g).replace(/^@+/, ""));
-  return live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || live.find((p) => p.youtube && low(p.youtube) === h) || null;
+  return live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || (names ? live.find((p) => B.nameMatches(p, g, names)) : null) ||
+    live.find((p) => p.youtube && (low(p.youtube) === h || low(B.shownHandle(p, "youtube", names)) === h)) || null;
 };
 const whoOk = (bot) => { if (!["Laura", "Nova"].includes(bot)) refuse("Only Laura records the YouTube channels (Nova may). " + NOTHING_SAVED, "not_allowed"); };
 const count = (v, what) => {
@@ -81,7 +83,7 @@ export async function youtubeHealth(store, now, a) {
   whoOk(a.bot);
   const state = low(a.state);
   if (!HEALTH_STATES.includes(state)) refuse("state: ok (nothing wrong), warning (something to watch: a dip, a limited video, a notice) or problem (a strike, a restriction, a video taken down, lost monetisation). " + NOTHING_SAVED);
-  const page = findPage(await B.readPages(store), String(a.page == null ? "" : a.page).trim());
+  const names = await B.readHandleNames(store), page = findPage(await B.readPages(store), String(a.page == null ? "" : a.page).trim(), names), yt = page ? B.shownHandle(page, "youtube", names) : "";
   if (!page) refuse(`No niche called "${cleanLine(a.page, 40)}" on HQ. upload_queue lists them with their ids. ${NOTHING_SAVED}`, "not_found");
   if (!page.youtube) refuse(page.name + " has no YouTube channel on HQ yet, so there is no health to record. Report it with report_issue type no_channel instead. " + NOTHING_SAVED);
   const subscribers = count(a.subscribers, "subscribers"), views48h = count(a.views_48h, "views_48h");
@@ -92,10 +94,10 @@ export async function youtubeHealth(store, now, a) {
   await mutate(store, HEALTH_KEY, { items: [] }, (doc) => ({ replace: { items: items(doc).concat(row).slice(-HEALTH_MAX) } }));
   const bits = [subscribers != null ? subscribers + " subscribers" : "", views48h != null ? views48h + " views in 48 h" : ""].filter(Boolean);
   await logLaura(store, now, { page: page.id, kind: "health", by: a.bot, ok: state !== "problem", text: HEALTH_WORD[state] + (bits.length ? " · " + bits.join(" · ") : "") + (note ? ". " + note : "") });
-  return { saved: true, page: page.id, name: page.name, channel: "@" + page.youtube, state, ...(subscribers != null ? { subscribers } : {}), ...(views48h != null ? { views_48h: views48h } : {}),
+  return { saved: true, page: page.id, name: B.shownName(page, names), channel: "@" + yt, state, ...(subscribers != null ? { subscribers } : {}), ...(views48h != null ? { views_48h: views48h } : {}),
     recorded: ieDay(now) + " " + ieHm(now) + " Irish time",
-    status: "Recorded: " + HEALTH_WORD[state].toLowerCase() + " on @" + page.youtube + ". It shows on its page in HQ › Accounts" + (state === "problem" ? ", red. If it stops you uploading, also report_issue." : "."),
-    shown_on: "badscandal.com/hq, Accounts › @" + page.youtube + " (YouTube)" };
+    status: "Recorded: " + HEALTH_WORD[state].toLowerCase() + " on @" + yt + ". It shows on its page in HQ › Accounts" + (state === "problem" ? ", red. If it stops you uploading, also report_issue." : "."),
+    shown_on: "badscandal.com/hq, Accounts › @" + yt + " (YouTube)" };
 }
 export const HEALTH_WORD = { ok: "Healthy", warning: "Something to watch", problem: "A problem" };
 
@@ -105,7 +107,7 @@ export const HEALTH_WORD = { ok: "Healthy", warning: "Something to watch", probl
    newest of the Irish day wins) and logged in that channel's activity. */
 export async function youtubeStats(store, now, a) {
   whoOk(a.bot);
-  const page = findPage(await B.readPages(store), String(a.page == null ? "" : a.page).trim());
+  const names = await B.readHandleNames(store), page = findPage(await B.readPages(store), String(a.page == null ? "" : a.page).trim(), names), yt = page ? B.shownHandle(page, "youtube", names) : "";
   if (!page) refuse(`No niche called "${cleanLine(a.page, 40)}" on HQ. upload_queue lists them with their ids. ${NOTHING_SAVED}`, "not_found");
   if (!page.youtube) refuse(page.name + " has no YouTube channel on HQ yet, so there are no numbers to log. Report it with report_issue type no_channel instead. " + NOTHING_SAVED);
   const views = count(a.views, "views"), subscribers = count(a.subscribers, "subscribers"), videos = count(a.videos, "videos");
@@ -117,10 +119,10 @@ export async function youtubeStats(store, now, a) {
   const fmt = (n) => n.toLocaleString("en-GB");
   const text = "Channel numbers: " + fmt(views) + " views · " + fmt(subscribers) + " subscribers" + (videos != null ? " · " + fmt(videos) + " videos" : "");
   await logLaura(store, now, { page: page.id, kind: "stats", by: a.bot, text });
-  return { saved: true, page: page.id, name: page.name, channel: "@" + page.youtube, account, views, subscribers, ...(videos != null ? { videos } : {}),
+  return { saved: true, page: page.id, name: B.shownName(page, names), channel: "@" + yt, account, views, subscribers, ...(videos != null ? { videos } : {}),
     day: ieDay(now), recorded: ieDay(now) + " " + ieHm(now) + " Irish time",
-    status: "Logged for " + ieDay(now) + " on @" + page.youtube + ". Logging again today replaces today's numbers. They count in HQ's Home views and show on the channel's page.",
-    shown_on: "badscandal.com/hq, Accounts › Home (Views) and Accounts › @" + page.youtube + " (YouTube)" };
+    status: "Logged for " + ieDay(now) + " on @" + yt + ". Logging again today replaces today's numbers. They count in HQ's Home views and show on the channel's page.",
+    shown_on: "badscandal.com/hq, Accounts › Home (Views) and Accounts › @" + yt + " (YouTube)" };
 }
 
 /* schedule_note {day, page?, edit?, note}: a line on a day of the Schedule (what she did that day: an upload, a delay) */
@@ -135,7 +137,7 @@ export async function scheduleNote(store, now, a) {
   if (secretIn(note)) refuse(`That looks like ${secretIn(note)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
   let page = null;
   if (a.page != null && a.page !== "") {
-    page = findPage(await B.readPages(store), String(a.page).trim());
+    page = findPage(await B.readPages(store), String(a.page).trim(), await B.readHandleNames(store));
     if (!page) refuse(`No niche called "${cleanLine(a.page, 40)}" on HQ. Leave page out, or use an id from upload_queue. ${NOTHING_SAVED}`, "not_found");
   }
   const edit = a.edit == null || a.edit === "" ? "" : String(a.edit).trim();

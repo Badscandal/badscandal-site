@@ -414,8 +414,9 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
   const needs = [];
   for (const page of pages.filter((p) => !p.retired && !(pl === "youtube" && B.youtubeOnPhone(p)))) {
     const acc = B.accessOf(page, pl).state;
-    if (acc !== "ok") needs.push({ page: page.id, name: B.shownName(page, names), styles: B.typesFor(page, pages).map(groupLabel), channel: page[pl] ? "@" + page[pl] : "", light: acc === "lost" ? "red" : "grey",
-      what: acc === "lost" ? "You said you lost access: sign in again, then channel_access ok." : page[pl] ? "Sign in to @" + page[pl] + ", then channel_access ok." : "Not set up: once the channel exists and you are signed in, channel_access with its @handle.",
+    const now_ = page[pl] ? B.shownHandle(page, pl, names) : "";   /* 29 Dec 2026: the channel's current handle */
+    if (acc !== "ok") needs.push({ page: page.id, name: B.shownName(page, names), styles: B.typesFor(page, pages).map(groupLabel), channel: now_ ? "@" + now_ : "", light: acc === "lost" ? "red" : "grey",
+      what: acc === "lost" ? "You said you lost access: sign in again, then channel_access ok." : now_ ? "Sign in to @" + now_ + ", then channel_access ok." : "Not set up: once the channel exists and you are signed in, channel_access with its @handle.",
       ...(!page[pl] && pl === "youtube" ? { missing_channel: "This niche has no YouTube channel, so its videos can't go to YouTube. Don't skip it silently: report_issue with this page, type no_channel and a one-line note (no edit). Reporting it again on a later check only counts up." } : {}) });
   }
   for (const page of pages.filter((p) => !p.retired && p[pl] && !(pl === "youtube" && B.youtubeOnPhone(p)))) {
@@ -442,9 +443,10 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     }
     const acc = B.accessOf(page, pl);
     const stop = pausing(issues, page.id, pl).map(issueView);
-    groups.push({ page: page.id, name: B.shownName(page, names), handle: "@" + page[pl], profile: B.profileOf(pl, page[pl]), styles: B.typesFor(page, pages).map(groupLabel), ...(B.lockedTypes(page).length ? { locked_to_this_channel: B.lockedTypes(page).map(groupLabel) } : {}),
+    const shown = B.shownHandle(page, pl, names);
+    groups.push({ page: page.id, name: B.shownName(page, names), handle: "@" + shown, profile: B.profileOf(pl, shown), styles: B.typesFor(page, pages).map(groupLabel), ...(B.lockedTypes(page).length ? { locked_to_this_channel: B.lockedTypes(page).map(groupLabel) } : {}),
       follows: ["tiktok", "instagram"].filter((x) => page[x]).map((x) => "@" + B.shownHandle(page, x, names) + " (" + L(x) + ")").join(" and ") || "nothing yet: this niche has no TikTok or Instagram account",
-      channel: { handle: "@" + page[pl], ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { your_role: acc.role } : {}), ...(acc.device ? { posts_from: acc.device } : {}), last_confirmed: acc.at ? ieStamp(acc.at) : "" },
+      channel: { handle: "@" + shown, ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { your_role: acc.role } : {}), ...(acc.device ? { posts_from: acc.device } : {}), last_confirmed: acc.at ? ieStamp(acc.at) : "" },
       last_checked: checked[pl] && checked[pl][page.id] ? ieStamp(Number(checked[pl][page.id])) : "never",
       today: { uploaded: upToday, of: farmToday(farmPosts, page, today), max: DAY_MAX, left: Math.max(0, DAY_MAX - upToday) }, waiting_for_you: items,
         ...(later.length ? { coming_up: later.length + " more for this channel: HQ pushes you each one when it is due" + (Number.isFinite(nextAt) ? " (the next at " + hm(nextAt) + (ieDay(nextAt) === today ? "" : " on " + dayWords(ieDay(nextAt))) + " Irish time)" : "") + ". Nothing to do until then." } : {}),
@@ -607,9 +609,11 @@ export async function setChannelAccess(store, now, a) {
     const live = list.filter((p) => !p.retired);
     const page = live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || live.find((p) => B.nameMatches(p, g, names)) || null;
     if (!page) refuse(`No account group called "${cleanLine(g, 40)}" on HQ. upload_queue lists them under needs_channel. ${NOTHING_SAVED}`, "not_found");
-    const handle = channel || page[pl] || "";
-    if (!handle) refuse(`${page.name} has no ${L(pl)} channel on HQ yet: give channel (its @handle). ${NOTHING_SAVED}`);
-    if (page[pl] && channel && low(page[pl]) !== low(channel) && B.accessOf(page, pl).state === "ok") refuse(`${page.name} already has @${page[pl]} on ${L(pl)}, confirmed. Ask Luke to change it in Accounts first. ${NOTHING_SAVED}`);
+    if (!channel && !page[pl]) refuse(`${page.name} has no ${L(pl)} channel on HQ yet: give channel (its @handle). ${NOTHING_SAVED}`);
+    /* 29 Dec 2026: the channel's current handle (a renamed channel) is the same channel: the page keeps the one it holds */
+    const same = !!page[pl] && !!channel && (low(page[pl]) === low(channel) || low(B.shownHandle(page, pl, names)) === low(channel));
+    if (page[pl] && channel && !same && B.accessOf(page, pl).state === "ok") refuse(`${B.shownName(page, names)} already has @${B.shownHandle(page, pl, names)} on ${L(pl)}, confirmed. Ask Luke to change it in Accounts first. ${NOTHING_SAVED}`);
+    const handle = same ? page[pl] : channel || page[pl] || "";
     const next = { ...page, [pl]: handle };
     try { B.handleClash(list, next); } catch (e) { refuse(String(e.message) + " " + NOTHING_SAVED); }
     const was = page.access && typeof page.access === "object" && page.access[pl] && typeof page.access[pl] === "object" && low(page.access[pl].handle) === low(handle) ? page.access[pl] : {};
@@ -626,10 +630,10 @@ export async function setChannelAccess(store, now, a) {
      her post there"): edits taken for this niche in the last CHECK_DAYS, still in HQ, whose take didn't wait for this
      platform (no channel on HQ when they were taken) now wait for it too, so they reach this channel */
   const backfilled = access === "ok" && pl === "youtube" ? await backfillChannel(store, now, out, pl).catch(() => []) : [];
-  const acc = B.accessOf(out, pl);
-  return { saved: true, page: out.id, name: out.name, platform: pl, channel: "@" + out[pl], access, ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { role: acc.role } : {}), ...(acc.device ? { device: acc.device } : {}),
-    ...(backfilled.length ? { now_waiting_for_this_channel: backfilled.length + " edit" + (backfilled.length === 1 ? "" : "s") + " already taken for " + out.name + " (TikTok/Instagram) now go to @" + out[pl] + " too: they come in upload_queue / HQ's push when due" } : {}),
-    status: access === "ok" ? `${out.name}: @${out[pl]} confirmed. Its light in Accounts is green and its genres can be reviewed now.` : `${out.name}: @${out[pl]} marked lost. Its light is red, uploads to it stop, and Luke sees it.`,
+  const acc = B.accessOf(out, pl), sh = B.shownHandle(out, pl, names), nm = B.shownName(out, names);
+  return { saved: true, page: out.id, name: nm, platform: pl, channel: "@" + sh, access, ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { role: acc.role } : {}), ...(acc.device ? { device: acc.device } : {}),
+    ...(backfilled.length ? { now_waiting_for_this_channel: backfilled.length + " edit" + (backfilled.length === 1 ? "" : "s") + " already taken for " + nm + " (TikTok/Instagram) now go to @" + sh + " too: they come in upload_queue / HQ's push when due" } : {}),
+    status: access === "ok" ? `${nm}: @${sh} confirmed. Its light in Accounts is green and its genres can be reviewed now.` : `${nm}: @${sh} marked lost. Its light is red, uploads to it stop, and Luke sees it.`,
     shown_on: "badscandal.com/hq, Social Farm › Accounts" };
 }
 export const NEEDS_CHANNEL_CODE = "needs-youtube";
@@ -994,7 +998,7 @@ export function lauraChannels({ pages, names = null }) {
       continue;
     }
     /* owner: Luke's to move (Accounts), never a message to Laura (laura-lights.mjs) */
-    rows.push({ id: "youtube:" + low(p.youtube), page: p.id, niche, handle: p.youtube, light: "red", why: "phone", owner: true, reason: ADD_TO_PHONE,
+    rows.push({ id: "youtube:" + low(p.youtube), page: p.id, niche, handle: B.shownHandle(p, "youtube", names), light: "red", why: "phone", owner: true, reason: ADD_TO_PHONE,
       fix: ADD_TO_PHONE + " in Accounts. Its Shorts wait until then; TikTok and Instagram post as usual.", confirmedAt: 0, lastUploadAt: 0, waiting: 0 });
   }
   rows.sort((a, b) => LIGHT_ORDER[a.light] - LIGHT_ORDER[b.light] || (a.niche < b.niche ? -1 : a.niche > b.niche ? 1 : 0));
@@ -1023,7 +1027,7 @@ export async function youtubeView(store, now) {
     const hs = health.filter((h) => h.page === p.id).sort((a, b) => b.at - a.at);
     const phone = B.youtubeOnPhone(p);
     const light = phone ? { tone: "ok", state: "phone", text: "On a phone" } : { tone: "bad", state: "needs_phone", text: ADD_TO_PHONE, reason: NEEDS_PHONE };
-    return { id: ytAcc(p), page: p.id, handle: p.youtube, ...(phone ? { phone: true } : {}), light, health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
+    return { id: ytAcc(p), page: p.id, handle: B.shownHandle(p, "youtube", hnames), ...(phone ? { phone: true } : {}), light, health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
   });
   const from = addDays(today, -YT_DAYS);
   return { now, lastCheck, checksToday: times.filter((t) => ieDay(t) === today).length, max: DAY_MAX,

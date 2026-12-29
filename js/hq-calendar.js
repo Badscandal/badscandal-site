@@ -429,7 +429,7 @@
       return '<div class="cu-routes">' + list.map(a => '<div><b>' +
         esc(platforms[["tiktok","instagram","youtube"].indexOf(a.platform)]) + '</b> @' + esc(a.handle) + '</div>').join("") + '</div>' +
         (!x.grouped && x.ig ? check("ig","Include Instagram @" + x.ig.handle,config.ig) : "") +
-        (x.held ? line("YouTube @" + x.pair.handle + " will wait for a phone.","warn") :
+        (x.held ? line("YouTube @" + (x.ytShown || x.pair.handle) + " will wait for a phone.","warn") :
          !x.yt ? line("YouTube isn’t posting yet. This video will skip YouTube.","warn") : "") +
         (x.kind === "stock-hers" ? check("rights","I have permission to publish this footage.",config.rights) : "") +
         (issue ? line(issue.replace(/[.!?]$/,"") + ". You can still save a draft.","warn") : action);

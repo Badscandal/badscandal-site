@@ -850,7 +850,7 @@ export async function listPosts(store, now, titles = {}, me = null) {
   const counts = B.readyCounts(all, presets), groups = B.groupsFrom(gdoc, presets);
   return {
     items, banks: [...B.banksFrom(groups, counts), ...B.ownBanks(all, pages)], taken, saving, coming: all.filter((r) => r.state === "uploading" && !r.own).length, chunk: CHUNK_BYTES, confirmMinutes: CONFIRM_MS / 60000, now,
-    low: B.lowFrom(groups, counts), pages: pages.filter((p) => !p.retired).map((p) => ({ ...B.pageOut(p), shown: B.shownAll(p, names) })), posters: B.POSTERS.slice(), groups,
+    low: B.lowFrom(groups, counts), pages: pages.filter((p) => !p.retired).map((p) => ({ ...B.pageOut(p), shown: B.shownAll(p, names), shownName: B.shownName(p, names) })), posters: B.POSTERS.slice(), groups,
     /* 11 Dec 2026: her photos & videos wait in Ready while no live account group gets them */
     ...(items.some((it) => it.hers) && !pages.some((p) => !p.retired && B.getsHers(p)) ? { hersLine: B.HERS_NONE } : {}),
     uploadKinds: kindsOut(pages), ...(me ? {transfers} : {}),
