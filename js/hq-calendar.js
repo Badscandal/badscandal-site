@@ -10,10 +10,24 @@
      but we should always control the hashtags"). The caption is the description only; the hashtags are Luke's. */
   const captionModes = { codex: "Codex writes it", manual: "Write it myself" };
   const MAX_TAGS = 30, MAX_TAG_CHARS = 400;
+  // The same app limits as netlify/lib/hashtags.mjs TAG_LIMIT and CAPTION_LIMIT.
+  const TAG_LIMIT = { tiktok:MAX_TAGS, instagram:5, youtube:15 }, CAPTION_LIMIT = { tiktok:2200, instagram:2200, youtube:5000 };
+  const appTagHint = (p, platform) => {
+    const most = TAG_LIMIT[platform] || MAX_TAGS, name = platforms[["tiktok","instagram","youtube"].indexOf(platform)] || "The app";
+    return p.tags.length > most ? name + " takes " + most + " hashtags on a post: the phone types the first " + most + "." : "";
+  };
+  // A planner value as saved: hashtags is an object, so compare its contents, not the object.
+  const sameValue = (a, b) => {
+    if (a && b && typeof a === "object" && typeof b === "object") {
+      const ka = Object.keys(a), kb = Object.keys(b);
+      return ka.length === kb.length && ka.every(k => Object.hasOwn(b, k) && sameValue(a[k], b[k]));
+    }
+    return a === b;
+  };
   // The same rules as netlify/lib/hashtags.mjs parseHashtags (tests/hashtags.test.mjs keeps them equal).
   function hashtags(input) {
     const tags = [], seen = new Set(), bad = [];
-    for (const piece of String(input || "").normalize("NFC").split(/[\s,;\u3001\uff0c]+/u)) {
+    for (const piece of String(input || "").normalize("NFC").split(/[\s,;\u3001\uff0c]+/u).flatMap(w => w.split(/(?<=[^#\uff03])(?=[#\uff03])/u))) {
       if (!piece) continue;
       const body = piece.replace(/^[#\uff03]+/u, "");
       if (!body) continue;
@@ -26,7 +40,7 @@
       seen.add(key); tags.push("#" + body);
     }
     const text = tags.join(" ");
-    const over = tags.length > MAX_TAGS ? "At most " + MAX_TAGS + " hashtags on a post (Instagram refuses more)." :
+    const over = tags.length > MAX_TAGS ? "At most " + MAX_TAGS + " hashtags on a post." :
       [...text].length > MAX_TAG_CHARS ? "Keep the hashtags under " + MAX_TAG_CHARS + " characters." : "";
     return { tags, text, bad, over };
   }
@@ -386,7 +400,7 @@
       const pending = rows.map((r,i) => {
         if (!r.it || r.gone || r.it.autoPending) return null;
         const before = r.it.planner || { version:0 }, plan = plannerFor(r,i,shelf);
-        const delta = Object.fromEntries(Object.entries(plan).filter(([k,v]) => before[k] !== v));
+        const delta = Object.fromEntries(Object.entries(plan).filter(([k,v]) => !sameValue(before[k], v)));
         if (!Object.keys(delta).length) { r.saveError = ""; return null; }
         return { r, delta, version:before.version };
       }).filter(Boolean);
@@ -503,7 +517,7 @@
         if (p.tags.length) none = false;
         return '<label>' + esc(name) + ' @' + esc(a.handle) + '<input data-field="hashtags" data-account="' + esc(a.id) +
           '" value="' + esc(value) + '"' + off(busy || working() || !!intent) + ' placeholder="#movieedit #scene" maxlength="2000" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Hashtags for ' +
-          esc(name) + ' @' + esc(a.handle) + '"></label>' + line(tagIssue(p),"warn");
+          esc(name) + ' @' + esc(a.handle) + '"></label>' + line(tagIssue(p) || appTagHint(p, a.platform),"warn");
       }).join("");
       return '<div class="cu-group cu-tags"><h4>Hashtags</h4>' + fields +
         line(none ? "No hashtags yet. The post goes out with the description only." :
@@ -1106,6 +1120,12 @@
       if (!complete(r)) return r.it.draft.state === "manual" ? "Write the description first." : "Write a caption or choose Rewrite.";
       const tagged = groupRows(x,config.ig).find(a => tagIssue(hashtags(tagsValue(a))));
       if (tagged) return "Check the hashtags for @" + tagged.handle + ".";
+      const long = groupRows(x,config.ig).find(a => {
+        const tags = hashtags(tagsValue(a)).text, words = String(r.it.draft.text || "").trim();
+        return tags && [...words].length + (words ? 2 : 0) + [...tags].length > (CAPTION_LIMIT[a.platform] || 2200);
+      });
+      if (long) return "The description and hashtags for @" + long.handle + " are over " + (CAPTION_LIMIT[long.platform] || 2200) +
+        " characters together. Shorten the description or use fewer hashtags.";
       if (r.it.hers && !config.rights) return "Confirm permission for this footage.";
       if (!host.pairs(r.it).some(a => a.key === x.key)) return "Choose a matching account group.";
       if (x.held || x.yt) {
@@ -1671,6 +1691,6 @@
       draw(); pollLater();
     }).catch(handleError);
   }
-  window.HQCalendar = Object.freeze({ open, counts, toolbar, reset, busy:() => !!current, hashtags,
+  window.HQCalendar = Object.freeze({ open, counts, toolbar, reset, busy:() => !!current, hashtags, sameValue,
     checkSession:() => { if (current && !current.here()) reset(); } });
 }());

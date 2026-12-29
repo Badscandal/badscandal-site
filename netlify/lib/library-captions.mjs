@@ -171,10 +171,14 @@ export async function answer(store,b,now) {
       problem=reasons[b.error];
     } else {
       if(!Number.isInteger(b.frames)||b.frames<1||b.frames>8)fail("Check how many frames were used.",400);
-      caption=text(b.caption,true);
+      // 29 Dec 2026: a reply that was only hashtags is a failed draft (one retry, then an error in Ready), never a
+      // refusal that leaves the request pending for the worker to answer the same way again.
+      const onlyTags=typeof b.caption==="string" && !!b.caption.trim() && !stripHashtags(b.caption);
+      if(!onlyTags)caption=text(b.caption,true);
       // Replies saved before the worker upgrade had no provider. Preserve their provenance on replay.
       if((calendar || Object.hasOwn(b,"provider")) && b.provider!=="codex")fail("Unknown caption provider.",400);
-      if(d.previous?.text?.toLowerCase()===caption.toLowerCase()) {
+      if(onlyTags)problem="The draft was only hashtags. Choose Rewrite or write the description yourself.";
+      else if(d.previous?.text?.toLowerCase()===caption.toLowerCase()) {
         if(!calendar)fail("Write a different caption.",400);
         problem="Codex repeated the previous caption. Choose Rewrite, Undo or write your own.";
       } else if(calendar)problem=checkSuggestion(caption,d.voice);

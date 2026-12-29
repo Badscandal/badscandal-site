@@ -944,6 +944,17 @@ export async function filePart(store, edit, i) {
 }
 
 /* ---------- Luke's side ---------- */
+/* what the phone types, and a sentence when some of Luke's hashtags don't fit (29 Dec 2026) */
+function sentOf(p) {
+  const parts = H.farmParts(p, stripStock), tagsLeft = H.leftOffWords(parts, p.platform || String(p.account || "").split(":")[0]);
+  return { sent: parts.text, ...(tagsLeft ? { tagsLeft } : {}) };
+}
+/* Luke is typing the description or the hashtags: over the app's caption limit together is his to fix now */
+function fitsOrFail(it) {
+  const parts = H.farmParts(it, stripStock);
+  if (parts.why === "length") fail("The description and hashtags are over " + (H.CAPTION_LIMIT[it.platform] || 2200) + " characters together. Shorten the description or use fewer hashtags.");
+  return parts;
+}
 function schedRows(all, now) {
   const tz = all.settings.timezone;
   const rows = [];
@@ -951,7 +962,7 @@ function schedRows(all, now) {
   const marks = new Set((all.commands || []).filter((c) => c && c.type === "mark_posted").map((c) => c.item));
   for (const [acc, items] of Object.entries(all.state.schedule || {})) for (const s of items || []) if (!((s.kind === "post" || s.kind === "story") && hq.has(s.id))) rows.push({ ...s, account: acc });
   for (const p of all.posts) rows.push({ id: p.id, account: p.account, platform: p.platform || String(p.account).split(":")[0], kind: "post", at: p.at || 0, day: p.day || (p.at ? dayOf(p.at, tz) : ""), status: p.status, edit: p.edit, caption: p.caption || "",
-    hashtags: p.hashtags || "", sent: H.farmCaption(p, stripStock),
+    hashtags: p.hashtags || "", ...sentOf(p),
     captionBy: p.captionBy || "", captionError: p.captionError || "", frozen: !captionEditable(p, now), ranAt: p.ranAt || 0,
     postUrl: p.postUrl || "", note: OPEN.includes(p.status) && (p.nowPending || p.nowHeld) ?
       (p.status === "in_progress" ? "The phone has started. Check the original run before taking action." : p.nowPending ? "Post now was interrupted. Check the phone, then cancel this booking if it has not started." :
@@ -1218,8 +1229,14 @@ export async function releaseHeld(store, pageId, accountId, now, rand = Math.ran
         caption: words ? words.caption : "", status: words ? "scheduled" : "needs_caption", ...(words && words.captionBy ? { captionBy: words.captionBy } : {}),
         createdAt: now, by: BY, heldFrom: Number(rec.taken.at) || 0 };
       /* 29 Dec 2026: the channel's own hashtags (saved on the upload, else its last set), else its group's */
-      const ytTags = tagsFor(rec, acc.id, lastTags) || (words && words.hashtags) || "";
-      if (ytTags) it.hashtags = ytTags;
+      /* "" saved for the channel on the upload = Luke cleared it: no fallback to the group's tags then */
+      const savedYt = rec && rec.planner && rec.planner.hashtags && typeof rec.planner.hashtags === "object" && Object.hasOwn(rec.planner.hashtags, acc.id);
+      const ytTags = tagsFor(rec, acc.id, lastTags) || (!savedYt && words && words.hashtags) || "";
+      if (ytTags) {
+        it.hashtags = ytTags;
+        /* a Codex/Claude description never keeps hashtags of its own once Luke's are there */
+        if (it.caption && ["Codex", "Claude"].includes(it.captionBy)) it.caption = H.stripHashtags(it.caption) || it.caption;
+      }
       /* a Calendar booking remembers its whole group: the Short joins it */
       if (tt.some((p) => p.calendarAccounts !== undefined)) {
         const group = tt.map((p) => p.account).concat(acc.id).sort();
@@ -2565,7 +2582,10 @@ export async function captionAnswer(store, body, now) {
   const b = body && typeof body === "object" ? body : {};
   const id = okItem(b.item);
   /* 29 Dec 2026: whatever hashtags the writer still adds are taken out: they come from Luke only */
-  const caption = stripStock(H.stripHashtags(str(b.caption, 2200))), error = str(b.error, 200);
+  const raw = str(b.caption, 2200), caption = stripStock(H.stripHashtags(raw));
+  /* an answer that was only hashtags is a failed try (asked again after CAPTION_RETRY_MS), never a refusal the Mac
+     would repeat on every poll */
+  const error = str(b.error, 200) || (!caption && raw.trim() ? "Wrote only hashtags, no description." : "");
   if (!caption && !error) fail("A caption or an error, please.");
   return mutate(store, POSTS, { items: [] }, (doc) => {
     const items = list(doc), it = items.find((x) => x.id === id);
@@ -2591,7 +2611,8 @@ export async function editCaption(store, body, now, by) {
     if (!captionEditable(it, now)) fail("Its caption is fixed now: it posts in under 10 minutes, or it already went.", 409, "frozen");
     it.caption = caption; it.captionBy = by || "you"; delete it.captionSource; delete it.captionVersion; if (it.status === "needs_caption") it.status = "scheduled"; delete it.captionError; delete it.captionErrorAt; it.updatedAt = now;
     if (tags !== undefined) { if (tags) it.hashtags = tags; else delete it.hashtags; }
-    return { replace: { items }, value: { ok: true, item: id, caption, hashtags: it.hashtags || "", sent: H.farmCaption(it, stripStock), status: it.status, account: it.account } };
+    fitsOrFail(it);
+    return { replace: { items }, value: { ok: true, item: id, caption, hashtags: it.hashtags || "", ...sentOf(it), status: it.status, account: it.account } };
   });
   if (tags) await H.remember(store, { [out.account]: tags }, now).catch(() => {});
   delete out.account;
@@ -2606,10 +2627,11 @@ export async function editHashtags(store, body, now) {
     const items = list(doc), it = items.find((x) => x.id === id);
     if (!it) fail("That post isn't on the schedule.", 404);
     if (!captionEditable(it, now)) fail("Its hashtags are fixed now: it posts in under 10 minutes, or it already went.", 409, "frozen");
-    if ((it.hashtags || "") === tags) return { skip: true, value: { ok: true, item: id, hashtags: tags, sent: H.farmCaption(it, stripStock), status: it.status, account: it.account } };
+    if ((it.hashtags || "") === tags) return { skip: true, value: { ok: true, item: id, hashtags: tags, ...sentOf(it), status: it.status, account: it.account } };
     if (tags) it.hashtags = tags; else delete it.hashtags;
+    fitsOrFail(it);
     it.updatedAt = now;
-    return { replace: { items }, value: { ok: true, item: id, hashtags: tags, sent: H.farmCaption(it, stripStock), status: it.status, account: it.account } };
+    return { replace: { items }, value: { ok: true, item: id, hashtags: tags, ...sentOf(it), status: it.status, account: it.account } };
   });
   if (tags) await H.remember(store, { [out.account]: tags }, now).catch(() => {});
   delete out.account;

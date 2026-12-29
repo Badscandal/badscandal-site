@@ -289,3 +289,33 @@ test("calendar: a pair that no longer matches is refused, in both directions", a
   await F.setYoutube(x.s, { page: x.page, phone: "" }, T0);
   assert.equal((await F.calendar(x.s, x.req, T0)).ok, false);
 });
+
+/* 29 Dec 2026 (hashtags are Luke's): the held Short takes the channel's own hashtags from the upload; a set Luke cleared
+   for the channel stays cleared (no fallback to TikTok's); with none saved it takes TikTok's, and a Codex description
+   loses its own tags either way. The YouTube upload bot's caption_used is what the phone types. */
+test("the held Short's hashtags: the channel's own, cleared stays cleared, else TikTok's", async () => {
+  for (const [saved, want] of [[{ [YT]: "" }, undefined], [undefined, "#tt1 #tt2"], [{ [YT]: "#mine" }, "#mine"], [{ [TT]: "#other" }, "#tt1 #tt2"]]) {
+    const s = await fixture();
+    const doc = await s.get("farm/posts.json", { type: "json" });
+    Object.assign(doc.items[0], { caption: "Example caption #codexown", captionBy: "Codex", hashtags: "#tt1 #tt2" });
+    await s.setJSON("farm/posts.json", doc);
+    if (saved) {
+      const rec = await s.get("post/" + EDIT + ".json", { type: "json" });
+      await s.setJSON("post/" + EDIT + ".json", { ...rec, planner: { version: 1, hashtags: saved } });
+    }
+    await move(s);
+    const yt = (await posts(s)).find((p) => p.platform === "youtube");
+    assert.equal(yt.hashtags, want, JSON.stringify(saved));
+    assert.equal(yt.caption, want ? "Example caption" : "Example caption #codexown", JSON.stringify(saved));
+  }
+});
+
+test("the YouTube upload bot's caption_used is the caption the phone typed, hashtags and all", () => {
+  const ff = U.farmFacts([{ edit: "e1", account: TT, platform: "tiktok", status: "posted", page: "pgexample1", caption: "Quiet words", hashtags: "#film #scene" }], "e1", "pgexample1");
+  assert.equal(ff.caption_used, "Quiet words\n\n#film #scene");
+  assert.equal(ff.farm.tiktok.caption, "Quiet words\n\n#film #scene");
+  const old = U.farmFacts([{ edit: "e1", account: TT, platform: "tiktok", status: "posted", page: "pgexample1", caption: "Old words #film" }], "e1", "pgexample1");
+  assert.equal(old.caption_used, "Old words #film", "an old post is unchanged");
+  const tagsOnly = U.farmFacts([{ edit: "e1", account: TT, platform: "tiktok", status: "scheduled", page: "pgexample1", caption: "", hashtags: "#film" }], "e1", "pgexample1");
+  assert.equal(tagsOnly.caption_used, "#film");
+});

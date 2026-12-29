@@ -91,7 +91,7 @@ test("Mac part is authenticated, complete and available only for this exact pend
 test("an accepted reply is idempotent and revokes frame access, unsafe and late answers cannot replace it",async()=>{
   const {s,send,name,request:r,get}=await initialize("stock-hers");
   assert.equal(r.category,"stock-hers");
-  for(const invalid of ["hello @owner","https://example.com","<button>","StoryBlocks","#only","x".repeat(281),"one\ntwo\nthree","... #only"])
+  for(const invalid of ["hello @owner","https://example.com","<button>","StoryBlocks","x".repeat(281),"one\ntwo\nthree","... #only"])
     assert.equal((await send("captions/library/answer",cap(r,invalid),"worker")).status,400);
   for(const frames of [0,9,"8",true])assert.equal((await send("captions/library/answer",{...cap(r),frames},"worker")).status,400);
   const valid=cap(r);
@@ -569,4 +569,12 @@ test("Codex drafting still needs consent from the person who uploaded the video"
   const {s,name}=await initialize("movie",false);
   assert.deepEqual(await C.waiting(s,now),[]);
   await assert.rejects(P.commitOwn(s,{name,codex:true},now,"Other"),{status:403});
+});
+test("a draft that is only hashtags is a failed draft, not a refusal the worker would repeat (29 Dec 2026)",async()=>{
+  const {s,send,request:r,get}=await initialize("stock-hers");
+  assert.ok((await (await send("captions/library/answer",cap(r,"#only #tags"),"worker")).json()).ok);
+  const d=await get();
+  assert.equal(d.state,"error");
+  assert.match(d.reason,/only hashtags/);
+  assert.deepEqual(await C.waiting(s,now),[]);
 });

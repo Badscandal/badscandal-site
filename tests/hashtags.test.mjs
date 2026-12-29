@@ -79,7 +79,7 @@ test("the page's copy of the rules gives the server's answers", () => {
   vm.createContext(ctx);
   vm.runInContext(readFileSync(new URL("../js/hq-calendar.js", import.meta.url), "utf8"), ctx);
   const page = ctx.window.HQCalendar.hashtags;
-  for (const raw of ["movieedit, #SnakeEncounter\n#movieedit", "#a.b #ok", "#2024 #x", "", "##double ＃wide", "#cinéma,#CINÉMA",
+  for (const raw of ["movieedit, #SnakeEncounter\n#movieedit", "#a.b #ok", "#2024 #x", "", "##double ＃wide", "#cinéma,#CINÉMA", "#movieedit#scene", "snake#edit##x",
     Array.from({ length: 31 }, (_, i) => "#t" + i + "x").join(" "), "#" + "z".repeat(61)]) {
     const a = H.parseHashtags(raw), b = page(raw);
     assert.deepEqual([[...b.tags], b.text, [...b.bad], b.over], [a.tags, a.text, a.bad, a.over], raw);
@@ -97,13 +97,34 @@ test("composing: description, a blank line, the hashtags; never a tag twice; old
   /* old posts: no hashtags field, the caption goes as it always did */
   assert.equal(H.farmCaption({ caption: "Old one #film #scene", platform: "tiktok" }), "Old one #film #scene");
   assert.equal(H.farmCaption({ caption: "New one", hashtags: "#film", platform: "youtube" }), "New one\n\n#film");
-  /* limits: TikTok 2200 characters; Instagram 30 hashtags in all */
+  /* limits: TikTok 2200 characters; hashtags per post: Instagram 5, YouTube 15, TikTok 30 (the description's own count) */
   const long = "x".repeat(2190);
   assert.equal(H.composeCaption(long, "#abc #defgh", "tiktok"), long + "\n\n#abc");
   assert.equal(H.composeCaption("x".repeat(2199), "#abc", "tiktok"), "x".repeat(2199));
   const own = Array.from({ length: 29 }, (_, i) => "#own" + i + "x").join(" ");
-  assert.equal(H.composeCaption("Hi " + own, "#one #two", "instagram"), "Hi " + own + "\n\n#one");
-  assert.equal(H.composeCaption("Hi " + own, "#one #two", "tiktok"), "Hi " + own + "\n\n#one #two");
+  assert.equal(H.composeCaption("Hi " + own, "#one #two", "tiktok"), "Hi " + own + "\n\n#one");
+  const seven = "#a1x #b1x #c1x #d1x #e1x #f1x #g1x";
+  assert.equal(H.composeCaption("Hi #mine", seven, "instagram"), "Hi #mine\n\n#a1x #b1x #c1x #d1x");
+  assert.equal(H.composeCaption("Hi", seven, "tiktok"), "Hi\n\n" + seven);
+  const twenty = Array.from({ length: 20 }, (_, i) => "#t" + i + "x").join(" ");
+  assert.equal(H.tagsIn(H.composeCaption("Hi", twenty, "youtube")).size, 15);
+});
+
+test("tags left off are said, never dropped quietly", () => {
+  const ig = H.composeParts("Hi", "#a1x #b1x #c1x #d1x #e1x #f1x", "instagram");
+  assert.deepEqual([ig.left, ig.why], [["#f1x"], "count"]);
+  assert.equal(H.leftOffWords(ig, "instagram"), "Instagram takes 5 hashtags on a post, so the phone leaves off this hashtag: #f1x.");
+  const tt = H.composeParts("x".repeat(2195), "#abc #defgh", "tiktok");
+  assert.deepEqual([tt.left, tt.why], [["#abc", "#defgh"], "length"]);
+  assert.match(H.leftOffWords(tt, "tiktok"), /over 2200 characters together, so the phone leaves off these 2 hashtags: #abc #defgh\./);
+  assert.equal(H.leftOffWords(H.composeParts("Hi", "#a", "tiktok"), "tiktok"), "");
+  assert.deepEqual(H.composeParts("Hi #a", "#a", "instagram").left, [], "a tag already in the description is not left off");
+});
+
+test("tags typed without a space are split", () => {
+  assert.equal(H.cleanHashtags("#movieedit#scene"), "#movieedit #scene");
+  assert.equal(H.cleanHashtags("##film#Scene #film"), "#film #Scene");
+  assert.equal(H.cleanHashtags("snake#edit"), "#snake #edit");
 });
 
 test("Codex output: hashtags are taken out, the words stay", () => {
@@ -123,7 +144,14 @@ test("the Mac is asked for the description only, and any hashtags it sends are t
   assert.ok(w.length === 2 && w.every((x) => x.hashtags === false));
   await F.captionAnswer(store, { item: made[0].id, caption: "Some loves wait. #movieedits #fyp", provider: "codex" }, NOW);
   assert.equal((await items(store)).find((p) => p.id === made[0].id).caption, "Some loves wait.");
-  await assert.rejects(F.captionAnswer(store, { item: made[1].id, caption: "#only #tags" }, NOW), /A caption or an error/);
+  /* an answer that is only hashtags is a failed try: recorded, asked again after the retry wait, never on every poll */
+  const r = await F.captionAnswer(store, { item: made[1].id, caption: "#only #tags", provider: "codex" }, NOW);
+  assert.equal(r.status, "needs_caption");
+  const it = (await items(store)).find((p) => p.id === made[1].id);
+  assert.ok(it.captionError && it.captionErrorAt === NOW && !it.caption);
+  assert.deepEqual((await F.waitingCaptions(store, NOW + MIN)).map((x) => x.item), []);
+  assert.deepEqual((await F.waitingCaptions(store, NOW + 11 * MIN)).map((x) => x.item), [made[1].id]);
+  await assert.rejects(F.captionAnswer(store, { item: made[1].id, caption: "  " }, NOW), /A caption or an error/);
 });
 
 test("bookings take each account's last hashtags, the farm types description then hashtags, and edits follow the caption's rules", async () => {
@@ -214,4 +242,86 @@ test("the upload keeps each destination's hashtags (normalised only) and the cap
   assert.deepEqual(booked.map((r) => [r.account, r.caption, r.hashtags]), [[ROOM_ACCOUNTS[0], "A quiet scene that says it all.", "#one #two"], [ROOM_ACCOUNTS[1], "A quiet scene that says it all.", undefined]]);
   assert.equal((await H.readLast(s))[ROOM_ACCOUNTS[0]], "#one #two");
   assert.equal((await H.readLast(s))[ROOM_ACCOUNTS[1]], undefined);
+});
+
+/* ---------- 29 Dec 2026 review round: the page's Hashtags field, what Edit caption sends, platform limits ---------- */
+function editsPage(fields = {}) {
+  const sent = [], on = {};
+  const doc = { addEventListener(k, fn) { (on[k] = on[k] || []).push(fn); }, getElementById: (id) => fields[id] || null, querySelector: () => null, querySelectorAll: () => [], hidden: false };
+  const ls = { getItem: () => null, setItem() {} };
+  const win = { HQ: { postJSON: (url, body) => { sent.push([url.replace("/api/edits/", ""), JSON.parse(JSON.stringify(body))]); return new Promise(() => {}); } }, localStorage: ls, addEventListener() {},
+    matchMedia: () => ({ matches: false, addEventListener() {} }), scrollTo() {}, HQWorkspace: { current: () => "farm", mode: () => "accounts", select() {} } };
+  const ctx = { window: win, document: doc, localStorage: ls, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, console, navigator: {}, location: { search: "" },
+    IntersectionObserver: undefined, fetch: () => new Promise(() => {}), Intl, Date };
+  win.window = win;
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL("../js/hq-edits.js", import.meta.url), "utf8"), ctx);
+  const submit = (attrs) => {
+    const form = { hasAttribute: (k) => Object.hasOwn(attrs, k), getAttribute: (k) => attrs[k] };
+    for (const fn of on.submit || []) fn({ target: form, preventDefault() {} });
+  };
+  return { E: win.HQEdits, sent, submit };
+}
+
+test("Edit caption: a Hashtags field beside the description; a post with no description yet saves the hashtags alone", () => {
+  const { E } = editsPage(), st = E.state();
+  const row = { id: "sx1", kind: "post", platform: "tiktok", account: TT, status: "scheduled", at: Date.now() + 3 * H1, caption: "Words <b>", hashtags: "#film #scene", hq: true };
+  st.fEdit = "sx1";
+  const form = E.schedRowHtml(row, false);
+  assert.match(form, /data-fmcapform="sx1">/);
+  assert.match(form, /<textarea id="fmCapIn"[^>]*>Words &lt;b&gt;<\/textarea>/);
+  assert.match(form, /Hashtags <small class="dmeta">typed after the description[^<]*<\/small><input id="fmTagsIn"[^>]*value="#film #scene"/);
+  assert.doesNotMatch(form, /data-fmcapnone/, "a written description is not saved as hashtags only");
+  assert.match(E.schedRowHtml({ ...row, caption: "", status: "needs_caption" }, false), /data-fmcapform="sx1" data-fmcapnone="1">/);
+  st.fEdit = "";
+  const shown = E.schedRowHtml({ ...row, tagsLeft: "Instagram takes 5 hashtags on a post, so the phone leaves off this hashtag: #f." }, false);
+  assert.match(shown, /<small class="fmcapl">Hashtags<\/small> #film #scene/);
+  assert.match(shown, /<p class="dmeta">Instagram takes 5 hashtags on a post, so the phone leaves off this hashtag: #f\.<\/p>/);
+  assert.match(E.schedRowHtml({ ...row, hashtags: "" }, false), /No hashtags on this post\. Edit caption to add yours\./);
+});
+
+test("Edit caption: clearing a written description goes to farm/caption (which asks for words), never quietly to farm/hashtags", () => {
+  const fields = { fmCapIn: { value: "  " }, fmTagsIn: { value: "#film" } };
+  const { sent, submit } = editsPage(fields);
+  submit({ "data-fmcapform": "sx1" });
+  assert.deepEqual(sent.map((x) => x[0]), ["farm/caption"]);
+  assert.deepEqual(sent[0][1], { item: "sx1", caption: "", hashtags: "#film" });
+  sent.length = 0;
+  submit({ "data-fmcapform": "sx2", "data-fmcapnone": "1" });
+  assert.deepEqual(sent, [["farm/hashtags", { item: "sx2", hashtags: "#film" }]]);
+  sent.length = 0;
+  fields.fmCapIn.value = "New words";
+  submit({ "data-fmcapform": "sx2", "data-fmcapnone": "1" });
+  assert.deepEqual(sent, [["farm/caption", { item: "sx2", caption: "New words", hashtags: "#film" }]]);
+});
+
+test("the planner save sees an unchanged hashtags set as unchanged", () => {
+  const ctx = { window: {}, document: {}, console };
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL("../js/hq-calendar.js", import.meta.url), "utf8"), ctx);
+  const same = ctx.window.HQCalendar.sameValue;
+  assert.equal(same({ [TT]: "#a", [IG]: "" }, { [IG]: "", [TT]: "#a" }), true);
+  assert.equal(same({ [TT]: "#a" }, { [TT]: "#b" }), false);
+  assert.equal(same({ [TT]: "#a" }, { [TT]: "#a", [IG]: "" }), false);
+  assert.equal(same(undefined, {}), false);
+  assert.equal(same("pace", "pace"), true);
+});
+
+test("Edit caption and farm/hashtags refuse a description and hashtags over the app's limit together; rows say what's left off", async () => {
+  const store = await farmStore();
+  const { items: made } = await F.autopost(store, { name: "edit-a", page: PAGE.id }, NOW, {}, rand);
+  const tt = made.find((p) => p.account === TT), ig = made.find((p) => p.account === IG);
+  const long = "x".repeat(2195);
+  await assert.rejects(F.editCaption(store, { item: tt.id, caption: long, hashtags: "#film #scene" }, NOW, "you"), /over 2200 characters together/);
+  assert.equal((await items(store)).find((p) => p.id === tt.id).caption, "", "nothing saved");
+  await F.editCaption(store, { item: tt.id, caption: long }, NOW, "you");
+  await assert.rejects(F.editHashtags(store, { item: tt.id, hashtags: "#film" }, NOW), /over 2200 characters together/);
+  /* Instagram's 5: saved, typed as the first 5, and the row says which are left off */
+  const r = await F.editCaption(store, { item: ig.id, caption: "Words", hashtags: "#a1x #b1x #c1x #d1x #e1x #f1x #g1x" }, NOW, "you");
+  assert.equal(r.sent, "Words\n\n#a1x #b1x #c1x #d1x #e1x");
+  assert.match(r.tagsLeft, /Instagram takes 5 hashtags on a post, so the phone leaves off these 2 hashtags: #f1x #g1x\./);
+  const row = (await F.overview(store, NOW)).schedule.find((x) => x.id === ig.id);
+  assert.equal(row.hashtags, "#a1x #b1x #c1x #d1x #e1x #f1x #g1x");
+  assert.equal(row.tagsLeft, r.tagsLeft);
+  assert.equal((await F.sync(store, posting(), NOW)).posts.find((p) => p.item === ig.id).caption, "Words\n\n#a1x #b1x #c1x #d1x #e1x");
 });

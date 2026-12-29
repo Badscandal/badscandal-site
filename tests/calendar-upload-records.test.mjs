@@ -131,8 +131,17 @@ test("Hashtags are no longer the writer's job: missing or repeated tags need no 
   assert.equal(retry.hashtags,false);
   await ok(respond(retry,"I’m keeping that last frame\n#cinéma #finalshot #film"));
   assert.equal((await status()).text,"I’m keeping that last frame");
+  /* 29 Dec 2026: a reply that is only hashtags is a failed draft: one retry, then an error in Ready, never a 400
+     that leaves the request waiting for the worker to send the same again */
   const only=await suggestion("general");
-  assert.equal((await only.respond(only.job,"#film #scene")).status,400);
+  await ok(only.respond(only.job,"#film #scene"));
+  const [again]=await waiting(only.s,NOW);
+  assert.ok(again && again.rewrite===true && again.hashtags===false);
+  await ok(only.respond(again,"#film"));
+  const failed=await only.status();
+  assert.equal(failed.state,"error");
+  assert.match(failed.reason,/only hashtags/);
+  assert.deepEqual(await waiting(only.s,NOW),[]);
 });
 
 test("Typing into the initial draft wins before or after a replacement arrives, never after another manual change",async()=>{

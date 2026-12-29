@@ -6,13 +6,17 @@
 import { EditsError } from "./edits.mjs";
 import { mutate } from "./staff.mjs";
 
-export const MAX_TAGS = 30;          /* Instagram refuses a caption with more than 30 hashtags */
+export const MAX_TAGS = 30;          /* the most one post keeps */
 export const MAX_CHARS = 400;        /* the hashtags line itself */
 const MAX_TAG = 60;                  /* one tag, without its # */
 /* what the farm may type into each app's caption box. YouTube uses the caption as the Short's title: the farm takes
    the first line, then adds hashtags while the title stays within 100 characters (farm-link titleFrom), so a YouTube
    caption is joined the same way and the farm trims it. */
 export const CAPTION_LIMIT = { tiktok: 2200, instagram: 2200, youtube: 5000 };
+/* how many hashtags each app takes on one post (the description's own count too): Instagram has been limiting posts
+   to 5 hashtags since Dec 2025, and YouTube ignores every hashtag on a video that carries more than 15. The phone types
+   the first ones; the post's row says which were left off. */
+export const TAG_LIMIT = { tiktok: MAX_TAGS, instagram: 5, youtube: 15 };
 export const LAST_KEY = "farm/hashtags.json";
 
 const fail = (message, status = 400, code = "hashtags") => { throw new EditsError(message, status, code); };
@@ -26,7 +30,8 @@ const chars = (s) => [...String(s || "")].length;
 export function parseHashtags(input) {
   const raw = Array.isArray(input) ? input.join(" ") : typeof input === "string" ? input : "";
   const tags = [], seen = new Set(), bad = [];
-  for (const piece of raw.normalize("NFC").split(/[\s,;\u3001\uff0c]+/u)) {
+  /* "#movieedit#scene" (no space) is two tags */
+  for (const piece of raw.normalize("NFC").split(/[\s,;\u3001\uff0c]+/u).flatMap((w) => w.split(/(?<=[^#\uff03])(?=[#\uff03])/u))) {
     if (!piece) continue;
     const body = piece.replace(/^[#\uff03]+/u, "");
     if (!body) continue;
@@ -36,7 +41,7 @@ export function parseHashtags(input) {
     seen.add(key); tags.push("#" + body);
   }
   const text = tags.join(" ");
-  const over = tags.length > MAX_TAGS ? "At most " + MAX_TAGS + " hashtags on a post (Instagram refuses more)." :
+  const over = tags.length > MAX_TAGS ? "At most " + MAX_TAGS + " hashtags on a post." :
     chars(text) > MAX_CHARS ? "Keep the hashtags under " + MAX_CHARS + " characters." : "";
   return { tags, text, bad, over };
 }
@@ -68,27 +73,44 @@ export function stripHashtags(text) {
 
 /* what the phone types: the description, a blank line, then the hashtags (or just one of them). A tag the
    description already carries is not typed twice, so an old caption that ends with its tags stays as it was. The
-   result keeps within the app's caption limit and Instagram's 30 hashtags: tags that don't fit are left off. */
-export function composeCaption(caption, hashtags, platform) {
+   result keeps within the app's caption limit and its hashtag count (TAG_LIMIT): tags that don't fit are left off,
+   and composeParts says which (left) and why (why: "count" | "length"). */
+export function composeParts(caption, hashtags, platform) {
   const words = String(caption || "").trim();
-  if (!hashtags) return words;
-  const have = tagsIn(words), limit = CAPTION_LIMIT[platform] || 2200;
-  const add = [];
+  if (!hashtags) return { text: words, left: [], why: "" };
+  const have = tagsIn(words), limit = CAPTION_LIMIT[platform] || 2200, most = TAG_LIMIT[platform] || MAX_TAGS;
+  const add = [], left = [];
+  let why = "";
   for (const t of parseHashtags(hashtags).tags) {
     const key = lower(t.slice(1));
     if (have.has(key)) continue;
-    if (platform === "instagram" && have.size + add.length >= MAX_TAGS) break;
+    if (left.length) { left.push(t); continue; }
+    if (have.size + add.length >= most) { left.push(t); why = "count"; continue; }
     const next = add.concat(t).join(" ");
-    if (chars(words) + (words ? 2 : 0) + chars(next) > limit) break;
+    if (chars(words) + (words ? 2 : 0) + chars(next) > limit) { left.push(t); why = "length"; continue; }
     add.push(t);
   }
-  if (!add.length) return words;
-  return words ? words + "\n\n" + add.join(" ") : add.join(" ");
+  const text = !add.length ? words : words ? words + "\n\n" + add.join(" ") : add.join(" ");
+  return { text, left, why };
+}
+export function composeCaption(caption, hashtags, platform) {
+  return composeParts(caption, hashtags, platform).text;
+}
+/* a sentence for the post's row when some of Luke's hashtags won't be typed, else "" */
+export function leftOffWords(parts, platform) {
+  if (!parts || !parts.left || !parts.left.length) return "";
+  const app = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" }[platform] || "The app";
+  const n = parts.left.length, them = n === 1 ? "this hashtag" : "these " + n + " hashtags";
+  return parts.why === "count" ? app + " takes " + (TAG_LIMIT[platform] || MAX_TAGS) + " hashtags on a post, so the phone leaves off " + them + ": " + parts.left.join(" ") + "."
+    : "The description and hashtags are over " + (CAPTION_LIMIT[platform] || 2200) + " characters together, so the phone leaves off " + them + ": " + parts.left.join(" ") + ".";
 }
 
 /* the one place the farm's caption comes from */
 export function farmCaption(post, strip = (s) => s) {
-  return composeCaption(strip(post && post.caption), post && post.hashtags, post && post.platform);
+  return farmParts(post, strip).text;
+}
+export function farmParts(post, strip = (s) => s) {
+  return composeParts(strip(post && post.caption), post && post.hashtags, post && post.platform);
 }
 
 /* ---------- each account's last hashtags (New post starts with them) ---------- */

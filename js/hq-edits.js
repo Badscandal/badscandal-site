@@ -2425,12 +2425,13 @@
       /* each app has its own post item and its own caption (Pamba round 2: said plainly) */
       /* 29 Dec 2026 (Luke: "we should always control the hashtags"): the caption is the description; the hashtags are
          Luke's own, kept apart, and the farm types them after it. Old posts without hashtags show as they always did. */
-      if (state.fEdit === r.id) h += '<form class="fmcapedit" data-fmcapform="' + id + '"><label class="fmfld">' + esc(pl) + ' caption<textarea id="fmCapIn" maxlength="2200" rows="3">' + esc(r.caption || "") + '</textarea></label>' +
+      if (state.fEdit === r.id) h += '<form class="fmcapedit" data-fmcapform="' + id + '"' + (r.caption ? "" : ' data-fmcapnone="1"') + '><label class="fmfld">' + esc(pl) + ' caption<textarea id="fmCapIn" maxlength="2200" rows="3">' + esc(r.caption || "") + '</textarea></label>' +
         '<label class="fmfld">Hashtags <small class="dmeta">typed after the description, like #movieedit #scene</small><input id="fmTagsIn" maxlength="2000" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(r.hashtags || "") + '"></label>' +
         '<div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Save caption</button><button type="button" class="copybtn" data-fmcapx="1">Cancel</button></div></form>';
       else h += '<p class="fmcap">' + (r.caption ? '<small class="fmcapl">' + esc(pl) + " caption</small> " + esc(r.caption) + ' <small class="dmeta">' + (displayOwner(r.captionBy) ? "by " + esc(r.captionBy) : "") + "</small>" : r.status === "needs_caption" ? '<span class="dmeta">Preparing the caption for ' + esc(pl) + "…" + (r.captionError ? " (last try: " + esc(statusWords(r.captionError,"Caption needs review")) + ")" : "") + "</span>" : "") + "</p>" +
         (r.hashtags ? '<p class="fmcap fmtags"><small class="fmcapl">Hashtags</small> ' + esc(r.hashtags) + "</p>" :
-          r.hq && waiting && !r.frozen && !hasTag(r.caption) ? '<p class="dmeta">No hashtags on this post. Edit caption to add yours.</p>' : "");
+          r.hq && waiting && !r.frozen && !hasTag(r.caption) ? '<p class="dmeta">No hashtags on this post. Edit caption to add yours.</p>' : "") +
+        (r.tagsLeft && waiting ? '<p class="dmeta">' + esc(r.tagsLeft) + "</p>" : "");
       h += optLine(r);
       if (r.ranAt && r.ranAt !== r.at) h += '<p class="dmeta">The phone was busy: it went at ' + esc(fTime(r.ranAt)) + ".</p>";
       if (!issue && r.note) h += '<p class="dmeta">' + esc(statusWords(r.note)) + "</p>";
@@ -4241,8 +4242,9 @@
       ev.preventDefault();
       var id = f.getAttribute("data-fmcapform"), c = $("fmCapIn"), tg = $("fmTagsIn");
       var words = c ? c.value.trim() : "", tags = tg ? tg.value : "";
-      /* no description yet (Codex still writing it): save just the hashtags */
-      if (!words) fAct("farm/hashtags", { item: id, hashtags: tags }, id, "✓ Hashtags saved.");
+      /* no description yet (Codex still writing it): save just the hashtags. A description Luke cleared goes to
+         farm/caption, which says to write one or press New caption. */
+      if (!words && f.hasAttribute("data-fmcapnone")) fAct("farm/hashtags", { item: id, hashtags: tags }, id, "✓ Hashtags saved.");
       else fAct("farm/caption", { item: id, caption: words, hashtags: tags }, id, "✓ Caption saved.");
       return;
     }
